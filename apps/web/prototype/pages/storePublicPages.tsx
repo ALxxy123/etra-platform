@@ -15,6 +15,7 @@ import {
 } from '../fixtures/storeSubscriptions'
 import { addCourseToCart, courseToCartItem, isEtraSessionAuthed } from '../lib/cartStorage'
 import { backendPost } from '../lib/backendClient'
+import { searchCoursesFromBackend } from '../lib/backendData'
 import { formatArCurrency } from '../lib/formatAr'
 import './store-page.css'
 
@@ -219,19 +220,52 @@ export function StoreProductsPage() {
     [searchParams, setSearchParams],
   )
 
+  // بحث خادمي حقيقي عبر كامل الكتالوج عند إدخال استعلام (حرفان+)، مع debounce.
+  const [liveResults, setLiveResults] = useState<StoreCourse[] | null>(null)
+  const [searching, setSearching] = useState(false)
+  useEffect(() => {
+    if (q.length < 2) {
+      setLiveResults(null)
+      setSearching(false)
+      return
+    }
+    let cancelled = false
+    setSearching(true)
+    const timer = setTimeout(() => {
+      searchCoursesFromBackend(q)
+        .then((results) => {
+          if (!cancelled) setLiveResults(results)
+        })
+        .catch(() => {
+          if (!cancelled) setLiveResults(null)
+        })
+        .finally(() => {
+          if (!cancelled) setSearching(false)
+        })
+    }, 350)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [q])
+
+  const usingLive = liveResults !== null
+  const sourceCourses = liveResults ?? sampleCourses
+
   const uniqueDomains = useMemo(() => {
     const s = new Set<string>()
-    sampleCourses.forEach((c) => s.add(c.domain))
+    sourceCourses.forEach((c) => s.add(c.domain))
     return [...s].sort((a, b) => a.localeCompare(b, 'ar'))
-  }, [])
+  }, [sourceCourses])
 
   const filtered = useMemo(() => {
-    let list = [...sampleCourses]
+    let list = [...sourceCourses]
     if (kindFilter) list = list.filter((c) => c.filterKey === kindFilter)
     if (domainParam !== 'all') list = list.filter((c) => c.domain === domainParam)
     list = list.filter((c) => matchesPrice(c, priceFilter))
     list = list.filter((c) => matchesDuration(c, durationFilter))
-    if (q) {
+    // البحث النصّي المحلي فقط عند عدم استخدام بحث الباكند (لتفادي إخفاء نتائج طابقت الوصف).
+    if (q && !usingLive) {
       list = list.filter(
         (c) =>
           c.title.toLowerCase().includes(q) ||
@@ -256,7 +290,7 @@ export function StoreProductsPage() {
       }
     })
     return list
-  }, [domainParam, durationFilter, kindFilter, priceFilter, q, sortKey])
+  }, [sourceCourses, usingLive, domainParam, durationFilter, kindFilter, priceFilter, q, sortKey])
 
   const handleAddToCart = (courseId: string) => {
     if (!isEtraSessionAuthed()) {
@@ -394,7 +428,14 @@ export function StoreProductsPage() {
             <div className="store-page__content">
               <div className="store-page__toolbar">
                 <span className="store-page__count">
-                  <span>{formatArNumber(filtered.length)}</span> منتج متاح
+                  {searching ? (
+                    'جارٍ البحث في كل الدورات...'
+                  ) : (
+                    <>
+                      <span>{formatArNumber(filtered.length)}</span> منتج متاح
+                      {usingLive ? ' (نتائج بحث مباشرة)' : ''}
+                    </>
+                  )}
                 </span>
                 <div className="store-page__sort">
                   <SelectField
@@ -413,7 +454,11 @@ export function StoreProductsPage() {
               </div>
               {filtered.length === 0 ? (
                 <p className="store-products__empty" role="status">
-                  لا توجد منتجات مطابقة. جرّب توسيع البحث أو إعادة ضبط الفلاتر.
+                  {searching
+                    ? 'جارٍ البحث...'
+                    : usingLive
+                      ? 'لا توجد دورات مطابقة لبحثك في المنصة.'
+                      : 'لا توجد منتجات مطابقة. جرّب توسيع البحث أو إعادة ضبط الفلاتر.'}
                 </p>
               ) : (
                 <div className="store-page__grid">

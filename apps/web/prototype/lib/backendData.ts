@@ -53,6 +53,19 @@ export async function hydratePrototypeFromBackend() {
   setPublishedBlogCount(blogPage.total)
 }
 
+/**
+ * بحث خادمي حقيقي عبر كامل الكتالوج (وليس فقط الدورات المُحمّلة مسبقاً).
+ * يعيد بطاقات بنفس شكل الـ fixtures عبر mapCourse.
+ */
+export async function searchCoursesFromBackend(query: string): Promise<PrototypeCourse[]> {
+  const q = query.trim()
+  if (q.length < 2) return []
+  const page = await get<{ items: ApiCourse[]; total: number }>(
+    `/courses?search=${encodeURIComponent(q)}&pageSize=48`,
+  )
+  return page.items.map(mapCourse)
+}
+
 export async function loginToBackend(input: { email: string; password: string }) {
   const res = await fetch(`${API_URL}/auth/login`, {
     method: 'POST',
