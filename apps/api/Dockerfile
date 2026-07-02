@@ -1,0 +1,26 @@
+# ETRA API — build context = repo root:  docker build -f apps/api/Dockerfile .
+FROM node:20-alpine AS builder
+RUN corepack enable
+WORKDIR /app
+
+# نسخ الـ manifests أولاً للاستفادة من طبقات الكاش
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
+COPY packages ./packages
+COPY apps/api ./apps/api
+
+RUN pnpm install --frozen-lockfile
+RUN pnpm -r --filter "./packages/*" build
+RUN pnpm --filter @etra/api db:generate
+RUN pnpm --filter @etra/api build
+
+# ---- مرحلة التشغيل ----
+FROM node:20-alpine AS runner
+RUN corepack enable
+WORKDIR /app
+ENV NODE_ENV=production
+
+# ننسخ الشجرة كاملة (node_modules + symlinks الخاصة بـ pnpm + الـ dist المبني)
+COPY --from=builder /app ./
+
+EXPOSE 4000
+CMD ["node", "apps/api/dist/main.js"]

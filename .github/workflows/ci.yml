@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    env:
+      # لا يتصل بقاعدة أثناء generate/build — قيمة وهمية تكفي لتحميل prisma.config.ts
+      DATABASE_URL: 'postgresql://ci:ci@localhost:5432/etra_ci?sslmode=disable'
+      NEXT_PUBLIC_API_URL: 'http://localhost:4000/api'
+      NEXT_PUBLIC_WS_URL: 'http://localhost:4000'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared packages
+        run: pnpm -r --filter "./packages/*" build
+
+      - name: Prisma generate
+        run: pnpm --filter @etra/api db:generate
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build API
+        run: pnpm --filter @etra/api build
+
+      - name: Build Web
+        run: pnpm --filter @etra/web build

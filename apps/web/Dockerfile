@@ -1,0 +1,29 @@
+# ETRA Web — build context = repo root:  docker build -f apps/web/Dockerfile .
+FROM node:20-alpine AS builder
+RUN corepack enable
+WORKDIR /app
+
+# عنوان الـ API يُحقن وقت البناء (NEXT_PUBLIC_* تُدمج في حزمة المتصفح)
+ARG NEXT_PUBLIC_API_URL=http://localhost:4000/api
+ARG NEXT_PUBLIC_WS_URL=http://localhost:4000
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_WS_URL=$NEXT_PUBLIC_WS_URL
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
+COPY packages ./packages
+COPY apps/web ./apps/web
+
+RUN pnpm install --frozen-lockfile
+RUN pnpm -r --filter "./packages/*" build
+RUN pnpm --filter @etra/web build
+
+# ---- مرحلة التشغيل ----
+FROM node:20-alpine AS runner
+RUN corepack enable
+WORKDIR /app
+ENV NODE_ENV=production
+
+COPY --from=builder /app ./
+
+EXPOSE 3000
+CMD ["pnpm", "--filter", "@etra/web", "start"]
