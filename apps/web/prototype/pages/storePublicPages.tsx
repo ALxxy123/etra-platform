@@ -301,6 +301,33 @@ export function StoreProductsPage() {
     if (item) addCourseToCart(item)
   }
 
+  // تسجيل مباشر في دورة مجانية عبر الباكند (بدل السلة).
+  const [enrollingId, setEnrollingId] = useState<string | null>(null)
+  const enrollFree = async (courseId: string) => {
+    if (!isEtraSessionAuthed()) {
+      navigate(`/login?next=${encodeURIComponent('/store/products')}`)
+      return
+    }
+    setEnrollingId(courseId)
+    try {
+      await backendPost('/enrollments', { courseId })
+      navigate('/student/courses')
+    } catch (err) {
+      // 409 = مسجّل مسبقاً → انتقل لدوراتي؛ غير ذلك رسالة خطأ.
+      if (err instanceof Error && err.message.includes('409')) {
+        navigate('/student/courses')
+      } else {
+        window.alert('تعذّر التسجيل في الدورة. تأكد من تسجيل الدخول وحاول مجدداً.')
+      }
+    } finally {
+      setEnrollingId(null)
+    }
+  }
+
+  const primaryAction = (c: StoreCourse) =>
+    c.priceSar === 0 ? () => void enrollFree(c.id) : () => handleAddToCart(c.id)
+  const primaryLabel = (c: StoreCourse) => (c.priceSar === 0 ? 'سجّل مجاناً' : 'شراء / تسجيل')
+
   useEffect(() => {
     if (!detail) return
     const onKey = (e: KeyboardEvent) => {
@@ -475,8 +502,8 @@ export function StoreProductsPage() {
                       statusBadge={c.cardBadge}
                       cta="التفاصيل"
                       onDetailsClick={() => setDetail(c)}
-                      onAddToCart={() => handleAddToCart(c.id)}
-                      primaryActionLabel="شراء / تسجيل"
+                      onAddToCart={primaryAction(c)}
+                      primaryActionLabel={primaryLabel(c)}
                     />
                   ))}
                 </div>
@@ -501,12 +528,13 @@ export function StoreProductsPage() {
                 <Button
                   type="button"
                   variant="primary"
+                  disabled={enrollingId === detail.id}
                   onClick={() => {
-                    handleAddToCart(detail.id)
-                    setDetail(null)
+                    primaryAction(detail)()
+                    if (detail.priceSar !== 0) setDetail(null)
                   }}
                 >
-                  شراء / تسجيل
+                  {primaryLabel(detail)}
                 </Button>
               </div>
             </div>
