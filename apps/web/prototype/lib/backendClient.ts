@@ -1,0 +1,108 @@
+import { useEffect, useState } from 'react'
+import { readBackendAccessToken, readBackendUser, type BackendSessionUser } from './cartStorage'
+
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api'
+
+type Wrapped<T> = { success: boolean; data: T }
+
+export async function backendGet<T>(path: string, auth = true): Promise<T> {
+  const headers: Record<string, string> = {}
+  const token = readBackendAccessToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+  if (auth && !token) throw new Error('missing_session')
+
+  const res = await fetch(`${API_URL}${path}`, {
+    credentials: 'include',
+    headers,
+  })
+  if (!res.ok) throw new Error(`backend_${res.status}`)
+  const payload = (await res.json()) as Wrapped<T>
+  return payload.data
+}
+
+export async function backendPost<T>(path: string, body: unknown, auth = true): Promise<T> {
+  return backendWrite<T>('POST', path, body, auth)
+}
+
+export async function backendPatch<T>(path: string, body: unknown, auth = true): Promise<T> {
+  return backendWrite<T>('PATCH', path, body, auth)
+}
+
+export async function backendDelete<T>(path: string, auth = true): Promise<T> {
+  return backendWrite<T>('DELETE', path, undefined, auth)
+}
+
+async function backendWrite<T>(
+  method: 'POST' | 'PATCH' | 'DELETE',
+  path: string,
+  body: unknown,
+  auth: boolean,
+): Promise<T> {
+  const headers: Record<string, string> = {}
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const token = readBackendAccessToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+  if (auth && !token) throw new Error('missing_session')
+
+  const res = await fetch(`${API_URL}${path}`, {
+    method,
+    credentials: 'include',
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(`backend_${res.status}`)
+  const payload = (await res.json()) as Wrapped<T>
+  return payload.data
+}
+
+export function useBackendData<T>(
+  path: string | null,
+  initial: T,
+  auth = true,
+  reloadKey?: unknown,
+): T {
+  const [data, setData] = useState<T>(initial)
+
+  useEffect(() => {
+    let cancelled = false
+    if (!path) {
+      setData(initial)
+      return () => {
+        cancelled = true
+      }
+    }
+
+    backendGet<T>(path, auth)
+      .then((value) => {
+        if (!cancelled) setData(value)
+      })
+      .catch(() => {
+        if (!cancelled) setData(initial)
+      })
+
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auth, path, reloadKey])
+
+  return data
+}
+
+export function useBackendUser(): BackendSessionUser | null {
+  const [user, setUser] = useState<BackendSessionUser | null>(() => readBackendUser())
+
+  useEffect(() => {
+    const sync = () => setUser(readBackendUser())
+    window.addEventListener('etra-auth-changed', sync)
+    return () => window.removeEventListener('etra-auth-changed', sync)
+  }, [])
+
+  return user
+}
+
+export function firstName(fullName?: string | null): string {
+  const name = fullName?.trim()
+  if (!name) return 'المستخدم'
+  return name.split(/\s+/)[0] ?? name
+}

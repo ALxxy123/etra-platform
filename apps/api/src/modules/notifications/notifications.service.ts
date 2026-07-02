@@ -1,0 +1,83 @@
+import { Injectable } from '@nestjs/common';
+import type { Notification, NotificationType, Prisma } from '@prisma/client';
+import { SOCKET_EVENTS } from '@etra/constants';
+import type { PaginatedResult } from '@etra/types';
+import { PrismaService } from '../../database/prisma/prisma.service';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
+
+export interface CreateNotificationParams {
+  userId: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  data?: Prisma.InputJsonValue;
+}
+
+@Injectable()
+export class NotificationsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtime: RealtimeGateway,
+  ) {}
+
+  /** يحفظ الإشعار في DB ويبثّه فوراً عبر Socket.io */
+  async create(params: CreateNotificationParams): Promise<Notification> {
+    const notification = await this.prisma.notification.create({
+      data: {
+        userId: params.userId,
+        type: params.type,
+        title: params.title,
+        message: params.message,
+        data: params.data,
+      },
+    });
+    this.realtime.emitToUser(
+      params.userId,
+      SOCKET_EVENTS.NOTIFICATION_NEW,
+      notification,
+    );
+    return notification;
+  }
+
+  async listForUser(
+    userId: string,
+    page = 1,
+    pageSize = 20,
+  ): Promise<PaginatedResult<Notification>> {
+    const p = Math.max(1, page);
+    const size = Math.min(100, Math.max(1, pageSize));
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.notification.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        skip: (p - 1) * size,
+        take: size,
+      }),
+      this.prisma.notification.count({ where: { userId } }),
+    ]);
+    return { items, total, page: p, pageSize: size, totalPages: Math.ceil(total / size) };
+  }
+
+  async unreadCount(userId: string): Promise<{ count: number }> {
+    const count = await this.prisma.notification.count({
+      where: { userId, isRead: false },
+    });
+    return { count };
+  }
+
+  async markRead(userId: string, id: string): Promise<{ success: boolean }> {
+    await this.prisma.notification.updateMany({
+      where: { id, userId },
+      data: { isRead: true, readAt: new Date() },
+    });
+    return { success: true };
+  }
+
+  async markAllRead(userId: string): Promise<{ success: boolean }> {
+    await this.prisma.notification.updateMany({
+      where: { userId, isRead: false },
+      data: { isRead: true, readAt: new Date() },
+    });
+    return { success: true };
+  }
+}

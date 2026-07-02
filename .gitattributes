@@ -1,0 +1,13 @@
+# توحيد نهايات الأسطر على LF لكل الملفات النصية
+* text=auto eol=lf
+
+# ملفات ثنائية — لا تُطبَّع
+*.woff2 binary
+*.woff  binary
+*.ttf   binary
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.pdf   binary

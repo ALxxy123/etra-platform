@@ -1,0 +1,313 @@
+import { randomBytes } from 'node:crypto';
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Prisma, User } from '@prisma/client';
+import type { Role, UserStatus } from '@etra/constants';
+import type { PaginatedResult } from '@etra/types';
+import { PrismaService } from '../../database/prisma/prisma.service';
+import {
+  USERS_REPOSITORY,
+  type IUsersRepository,
+} from './users.repository';
+
+/** يحذف الحقول الحساسة قبل إرجاع المستخدم للعميل */
+export type SafeUser = Omit<User, 'passwordHash'>;
+
+function toSafeUser(user: User): SafeUser {
+  const { passwordHash: _omit, ...safe } = user;
+  return safe;
+}
+
+@Injectable()
+export class UsersService {
+  constructor(
+    @Inject(USERS_REPOSITORY)
+    private readonly users: IUsersRepository,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  async findByIdOrThrow(id: string): Promise<SafeUser> {
+    const user = await this.users.findById(id);
+    if (!user) throw new NotFoundException('المستخدم غير موجود');
+    return toSafeUser(user);
+  }
+
+  async list(params: {
+    page: number;
+    pageSize: number;
+    where?: Prisma.UserWhereInput;
+  }): Promise<PaginatedResult<SafeUser>> {
+    const page = Math.max(1, params.page);
+    const pageSize = Math.min(100, Math.max(1, params.pageSize));
+    const [items, total] = await this.users.list({
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      where: params.where,
+    });
+    return {
+      items: items.map(toSafeUser),
+      total,
+      page,
+      pageSize,
+      totalPages: Math.ceil(total / pageSize),
+    };
+  }
+
+  async softDelete(id: string): Promise<SafeUser> {
+    await this.findByIdOrThrow(id);
+    return toSafeUser(await this.users.softDelete(id));
+  }
+
+  async adminSummary() {
+    const [
+      totalUsers,
+      activeUsers,
+      pendingUsers,
+      suspendedUsers,
+      students,
+      mentors,
+      ambassadors,
+      admins,
+    ] = await this.prisma.$transaction([
+      this.prisma.user.count({ where: { deletedAt: null } }),
+      this.prisma.user.count({ where: { deletedAt: null, status: 'ACTIVE' } }),
+      this.prisma.user.count({ where: { deletedAt: null, status: 'PENDING' } }),
+      this.prisma.user.count({
+        where: { deletedAt: null, status: 'SUSPENDED' },
+      }),
+      this.prisma.user.count({ where: { deletedAt: null, role: 'STUDENT' } }),
+      this.prisma.user.count({ where: { deletedAt: null, role: 'MENTOR' } }),
+      this.prisma.user.count({
+        where: { deletedAt: null, role: 'AMBASSADOR' },
+      }),
+      this.prisma.user.count({ where: { deletedAt: null, role: 'ADMIN' } }),
+    ]);
+
+    return {
+      totalUsers,
+      activeUsers,
+      pendingUsers,
+      suspendedUsers,
+      byRole: { students, mentors, ambassadors, admins },
+    };
+  }
+
+  async mentorDashboard(mentorId: string) {
+    const [students, pendingSubmissions, reviewedSubmissions] =
+      await Promise.all([
+        this.listStudentsForMentor(mentorId),
+        this.prisma.assignmentSubmission.count({
+          where: {
+            status: 'SUBMITTED',
+            student: { assignedMentors: { some: { mentorId } } },
+          },
+        }),
+        this.prisma.assignmentSubmission.count({
+          where: { reviewedById: mentorId },
+        }),
+      ]);
+
+    return {
+      totalStudents: students.length,
+      pendingSubmissions,
+      reviewedSubmissions,
+      recentStudents: students.slice(0, 6),
+    };
+  }
+
+  async updateRole(id: string, role: Role): Promise<SafeUser> {
+    await this.findByIdOrThrow(id);
+    const ambassadorCode =
+      role === 'AMBASSADOR' ? await this.generateAmbassadorCode() : undefined;
+
+    const user = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({
+        where: { id },
+        data: { role },
+      });
+
+      await tx.wallet.upsert({
+        where: { userId: id },
+        update: {},
+        create: { userId: id },
+      });
+
+      if (role === 'MENTOR') {
+        await tx.mentorProfile.upsert({
+          where: { userId: id },
+          update: {},
+          create: { userId: id, expertise: [] },
+        });
+      }
+
+      if (role === 'AMBASSADOR') {
+        await tx.ambassadorProfile.upsert({
+          where: { userId: id },
+          update: {},
+          create: { userId: id, code: ambassadorCode ?? `ETRA${Date.now()}` },
+        });
+      }
+
+      return updated;
+    });
+
+    return toSafeUser(user);
+  }
+
+  async updateStatus(id: string, status: UserStatus): Promise<SafeUser> {
+    await this.findByIdOrThrow(id);
+    return toSafeUser(await this.users.update(id, { status }));
+  }
+
+  async assignMentor(
+    studentId: string,
+    params: { mentorId: string; courseId?: string },
+  ) {
+    const [student, mentor] = await this.prisma.$transaction([
+      this.prisma.user.findFirst({
+        where: { id: studentId, role: 'STUDENT', deletedAt: null },
+      }),
+      this.prisma.user.findFirst({
+        where: { id: params.mentorId, role: 'MENTOR', deletedAt: null },
+      }),
+    ]);
+    if (!student) throw new NotFoundException('الطالب غير موجود');
+    if (!mentor) throw new NotFoundException('المرشد غير موجود');
+
+    const assignment = await this.prisma.mentorStudent.upsert({
+      where: {
+        mentorId_studentId: { mentorId: params.mentorId, studentId },
+      },
+      update: { deletedAt: null },
+      create: { mentorId: params.mentorId, studentId },
+    });
+
+    const enrollments = await this.prisma.enrollment.updateMany({
+      where: {
+        studentId,
+        deletedAt: null,
+        status: 'ACTIVE',
+        ...(params.courseId ? { courseId: params.courseId } : {}),
+      },
+      data: { mentorId: params.mentorId },
+    });
+
+    return { assignment, linkedEnrollments: enrollments.count };
+  }
+
+  /** تحديث الملف الشخصي للمستخدم الحالي */
+  async updateProfile(
+    id: string,
+    data: {
+      fullName?: string;
+      phone?: string;
+      bio?: string;
+      avatarUrl?: string;
+    },
+  ): Promise<SafeUser> {
+    await this.findByIdOrThrow(id);
+    // نتجاهل القيم الفارغة حتى لا نمسح حقولاً بالخطأ
+    const patch: Prisma.UserUpdateInput = {};
+    if (data.fullName) patch.fullName = data.fullName;
+    if (data.phone !== undefined) patch.phone = data.phone || null;
+    if (data.bio !== undefined) patch.bio = data.bio || null;
+    if (data.avatarUrl !== undefined) patch.avatarUrl = data.avatarUrl || null;
+    return toSafeUser(await this.users.update(id, patch));
+  }
+
+  async listStudentsForMentor(mentorId: string) {
+    const [directAssignments, enrollmentAssignments] = await this.prisma.$transaction([
+      this.prisma.mentorStudent.findMany({
+        where: { mentorId, deletedAt: null },
+        orderBy: { assignedAt: 'desc' },
+        include: {
+          student: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              status: true,
+              lastLoginAt: true,
+              enrollments: {
+                where: { deletedAt: null },
+                orderBy: { enrolledAt: 'desc' },
+                take: 1,
+                include: { course: { select: { title: true } } },
+              },
+            },
+          },
+        },
+      }),
+      this.prisma.enrollment.findMany({
+        where: { mentorId, deletedAt: null },
+        orderBy: { enrolledAt: 'desc' },
+        include: {
+          student: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              status: true,
+              lastLoginAt: true,
+            },
+          },
+          course: { select: { title: true } },
+        },
+      }),
+    ]);
+
+    const byStudent = new Map<
+      string,
+      {
+        id: string;
+        name: string;
+        email: string;
+        status: string;
+        track: string;
+        progress: number;
+        lastActive: Date | null;
+      }
+    >();
+
+    directAssignments.forEach((row) => {
+      const latest = row.student.enrollments[0];
+      byStudent.set(row.student.id, {
+        id: row.student.id,
+        name: row.student.fullName,
+        email: row.student.email,
+        status: row.student.status,
+        track: latest?.course.title ?? 'غير محدد',
+        progress: latest?.progressPercent ?? 0,
+        lastActive: row.student.lastLoginAt,
+      });
+    });
+
+    enrollmentAssignments.forEach((row) => {
+      byStudent.set(row.student.id, {
+        id: row.student.id,
+        name: row.student.fullName,
+        email: row.student.email,
+        status: row.student.status,
+        track: row.course.title,
+        progress: row.progressPercent,
+        lastActive: row.student.lastLoginAt,
+      });
+    });
+
+    return Array.from(byStudent.values());
+  }
+
+  private async generateAmbassadorCode(): Promise<string> {
+    for (let i = 0; i < 5; i++) {
+      const code = `ETRA${randomBytes(3).toString('hex').toUpperCase()}`;
+      const exists = await this.prisma.ambassadorProfile.findUnique({
+        where: { code },
+      });
+      if (!exists) return code;
+    }
+    return `ETRA${Date.now().toString(36).toUpperCase()}`;
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "etra-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ETRA LMS Platform — Turborepo monorepo (web + api + shared packages)",
+  "packageManager": "pnpm@10.33.2",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "format": "prettier --write \"**/*.{ts,tsx,md}\"",
+    "db:generate": "pnpm --filter @etra/api db:generate",
+    "db:migrate": "pnpm --filter @etra/api db:migrate",
+    "db:deploy": "pnpm --filter @etra/api db:deploy",
+    "db:studio": "pnpm --filter @etra/api db:studio"
+  },
+  "devDependencies": {
+    "prettier": "^3.4.2",
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.2"
+  }
+}

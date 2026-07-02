@@ -1,0 +1,55 @@
+import { randomUUID } from 'node:crypto';
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type {
+  CreatePaymentParams,
+  CreatePaymentResult,
+  IPaymentProvider,
+  VerifiedWebhook,
+} from './payment-provider.interface';
+
+@Injectable()
+export class MockPaymentProvider implements IPaymentProvider {
+  readonly name = 'MOCK' as const;
+
+  constructor(private readonly config: ConfigService) {}
+
+  // eslint-disable-next-line @typescript-eslint/require-await
+  async createPayment(
+    _params: CreatePaymentParams,
+  ): Promise<CreatePaymentResult> {
+    const providerPaymentId = `mock_${randomUUID()}`;
+    return {
+      providerPaymentId,
+      paymentUrl: `${this.apiBase()}/payments/mock/checkout/${providerPaymentId}`,
+    };
+  }
+
+  // Useful for automated local tests or future mock webhooks.
+  // eslint-disable-next-line @typescript-eslint/require-await
+  async verifyWebhook(payload: unknown): Promise<VerifiedWebhook> {
+    const body = payload as {
+      id?: string;
+      status?: string;
+      amount?: number;
+      metadata?: Record<string, string>;
+    };
+    return {
+      providerPaymentId: body.id ?? '',
+      status:
+        body.status === 'paid'
+          ? 'paid'
+          : body.status === 'failed'
+            ? 'failed'
+            : 'pending',
+      amount: body.amount ?? 0,
+      metadata: body.metadata ?? {},
+    };
+  }
+
+  private apiBase(): string {
+    return (
+      this.config.get<string>('API_PUBLIC_URL') ?? 'http://localhost:4000/api'
+    ).replace(/\/+$/, '');
+  }
+}

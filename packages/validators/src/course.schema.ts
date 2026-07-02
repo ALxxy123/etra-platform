@@ -1,0 +1,48 @@
+import { z } from 'zod';
+import { COURSE_LEVEL, COURSE_STATUS } from '@etra/constants';
+
+export const createCourseSchema = z.object({
+  title: z.string().min(3).max(200),
+  slug: z
+    .string()
+    .min(3)
+    .max(200)
+    .regex(/^[a-z0-9-]+$/, 'slug يجب أن يكون أحرف صغيرة وأرقام وشرطات فقط'),
+  shortDescription: z.string().max(300).optional(),
+  description: z.string().optional(),
+  thumbnailUrl: z.string().url().optional(),
+  price: z.number().nonnegative().default(0),
+  isFree: z.boolean().default(false),
+  level: z
+    .enum([
+      COURSE_LEVEL.BEGINNER,
+      COURSE_LEVEL.INTERMEDIATE,
+      COURSE_LEVEL.ADVANCED,
+    ])
+    .default(COURSE_LEVEL.BEGINNER),
+  status: z
+    .enum([
+      COURSE_STATUS.DRAFT,
+      COURSE_STATUS.PUBLISHED,
+      COURSE_STATUS.ARCHIVED,
+    ])
+    .default(COURSE_STATUS.DRAFT),
+  language: z.string().default('ar'),
+  categoryId: z.string().uuid().optional(),
+});
+export type CreateCourseInput = z.infer<typeof createCourseSchema>;
+
+export const updateCourseSchema = createCourseSchema.partial();
+export type UpdateCourseInput = z.infer<typeof updateCourseSchema>;
+
+export const enrollSchema = z.object({
+  courseId: z.string().uuid(),
+});
+export type EnrollInput = z.infer<typeof enrollSchema>;
+
+export const updateProgressSchema = z.object({
+  lessonId: z.string().uuid(),
+  watchedSeconds: z.number().int().nonnegative(),
+  completed: z.boolean().default(false),
+});
+export type UpdateProgressInput = z.infer<typeof updateProgressSchema>;

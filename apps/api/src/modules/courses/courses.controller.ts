@@ -1,0 +1,93 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ROLES } from '@etra/constants';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Public } from '../../common/decorators/public.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { CoursesService } from './courses.service';
+import { CreateCourseDto, UpdateCourseDto } from './dto/course.dto';
+
+@ApiTags('courses')
+@Controller('courses')
+export class CoursesController {
+  constructor(private readonly courses: CoursesService) {}
+
+  @Public()
+  @Get()
+  listPublic(
+    @Query('page') page = '1',
+    @Query('pageSize') pageSize = '12',
+    @Query('categoryId') categoryId?: string,
+    @Query('level') level?: string,
+    @Query('search') search?: string,
+  ) {
+    return this.courses.listPublic({
+      page: Number(page),
+      pageSize: Number(pageSize),
+      categoryId,
+      level,
+      search,
+    });
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
+  @Get('admin')
+  listAll(
+    @Query('page') page = '1',
+    @Query('pageSize') pageSize = '20',
+    @Query('status') status?: string,
+  ) {
+    return this.courses.listAll({
+      page: Number(page),
+      pageSize: Number(pageSize),
+      status,
+    });
+  }
+
+  @Public()
+  @Get('slug/:slug')
+  getBySlug(@Param('slug') slug: string) {
+    return this.courses.getBySlugOrThrow(slug);
+  }
+
+  @Public()
+  @Get(':id/structure')
+  getStructure(@Param('id', ParseUUIDPipe) id: string) {
+    return this.courses.getStructureOrThrow(id);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
+  @Post()
+  create(@Body() dto: CreateCourseDto, @CurrentUser('id') userId: string) {
+    return this.courses.create(dto, userId);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
+  @Patch(':id')
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateCourseDto,
+  ) {
+    return this.courses.update(id, dto);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
+  @Delete(':id')
+  remove(@Param('id', ParseUUIDPipe) id: string) {
+    return this.courses.remove(id);
+  }
+}

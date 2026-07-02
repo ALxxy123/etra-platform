@@ -1,0 +1,286 @@
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Payment, SubscriptionPlan } from '@prisma/client';
+import { DEFAULT_CURRENCY } from '@etra/constants';
+import type {
+  CreateCoursePaymentInput,
+  CreateSubscriptionInput,
+} from '@etra/validators';
+import { PrismaService } from '../../database/prisma/prisma.service';
+import { AmbassadorsService } from '../ambassadors/ambassadors.service';
+import { EnrollmentsService } from '../enrollments/enrollments.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service';
+import {
+  PAYMENT_PROVIDER,
+  type IPaymentProvider,
+} from './providers/payment-provider.interface';
+
+/** أسعار خطط الاشتراك (ريال) — قابلة للنقل إلى جدول settings لاحقاً */
+const PLAN_PRICES: Record<SubscriptionPlan, number> = {
+  MONTHLY: 49,
+  YEARLY: 499,
+};
+
+@Injectable()
+export class PaymentsService {
+  private readonly logger = new Logger(PaymentsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+    @Inject(PAYMENT_PROVIDER) private readonly provider: IPaymentProvider,
+    private readonly enrollments: EnrollmentsService,
+    private readonly subscriptions: SubscriptionsService,
+    private readonly ambassadors: AmbassadorsService,
+    private readonly notifications: NotificationsService,
+  ) {}
+
+  /** بدء دفع لمرة واحدة لدورة */
+  async createCoursePayment(
+    userId: string,
+    input: CreateCoursePaymentInput,
+  ): Promise<{ payment: Payment; paymentUrl: string }> {
+    const course = await this.prisma.course.findFirst({
+      where: { id: input.courseId, deletedAt: null },
+    });
+    if (!course) throw new NotFoundException('الدورة غير موجودة');
+    if (course.isFree) {
+      throw new BadRequestException('هذه الدورة مجانية — سجّل مباشرة');
+    }
+
+    const payment = await this.prisma.payment.create({
+      data: {
+        userId,
+        type: 'ONE_TIME',
+        status: 'PENDING',
+        provider: this.provider.name,
+        amount: course.price,
+        currency: DEFAULT_CURRENCY,
+        courseId: course.id,
+        ambassadorCode: input.ambassadorCode,
+        description: `شراء دورة: ${course.title}`,
+        metadata: { gateway: this.provider.name },
+      },
+    });
+
+    const { providerPaymentId, paymentUrl } = await this.provider.createPayment({
+      amount: Number(course.price),
+      currency: DEFAULT_CURRENCY,
+      description: payment.description ?? 'ETRA course',
+      callbackUrl: this.callbackUrl(payment.id),
+      metadata: { paymentId: payment.id },
+    });
+
+    const updated = await this.prisma.payment.update({
+      where: { id: payment.id },
+      data: { moyasarPaymentId: providerPaymentId },
+    });
+    return { payment: updated, paymentUrl };
+  }
+
+  /** بدء اشتراك (شهري/سنوي) مع كود سفير اختياري */
+  async createSubscriptionPayment(
+    userId: string,
+    input: CreateSubscriptionInput,
+  ): Promise<{ payment: Payment; paymentUrl: string }> {
+    const amount = PLAN_PRICES[input.plan];
+
+    // ربط السفير إن وُجد كود صالح
+    const ambassador = input.ambassadorCode
+      ? await this.ambassadors.findByCode(input.ambassadorCode)
+      : null;
+
+    const subscription = await this.subscriptions.createPending({
+      userId,
+      plan: input.plan,
+      amount,
+      ambassadorId: ambassador?.id,
+      ambassadorCode: ambassador ? input.ambassadorCode : undefined,
+    });
+
+    const payment = await this.prisma.payment.create({
+      data: {
+        userId,
+        type: 'SUBSCRIPTION',
+        status: 'PENDING',
+        provider: this.provider.name,
+        amount,
+        currency: DEFAULT_CURRENCY,
+        subscriptionId: subscription.id,
+        ambassadorCode: ambassador ? input.ambassadorCode : undefined,
+        description: `اشتراك ${input.plan === 'MONTHLY' ? 'شهري' : 'سنوي'}`,
+        metadata: { gateway: this.provider.name },
+      },
+    });
+
+    const { providerPaymentId, paymentUrl } = await this.provider.createPayment({
+      amount,
+      currency: DEFAULT_CURRENCY,
+      description: payment.description ?? 'ETRA subscription',
+      callbackUrl: this.callbackUrl(payment.id),
+      metadata: { paymentId: payment.id },
+    });
+
+    const updated = await this.prisma.payment.update({
+      where: { id: payment.id },
+      data: { moyasarPaymentId: providerPaymentId },
+    });
+    return { payment: updated, paymentUrl };
+  }
+
+  /** معالجة webhook الدفع (idempotent) */
+  async handleWebhook(payload: unknown, signature?: string): Promise<void> {
+    const verified = await this.provider.verifyWebhook(payload, signature);
+    const paymentId = verified.metadata.paymentId;
+    if (!paymentId && !verified.providerPaymentId) {
+      this.logger.warn('Webhook بدون paymentId في الـ metadata');
+      return;
+    }
+
+    const payment = paymentId
+      ? await this.prisma.payment.findUnique({ where: { id: paymentId } })
+      : await this.prisma.payment.findFirst({
+          where: { moyasarPaymentId: verified.providerPaymentId },
+        });
+    if (!payment) return;
+
+    await this.settlePayment(payment, verified.status === 'paid');
+  }
+
+  async confirmMockPayment(
+    providerPaymentId: string,
+    status: 'paid' | 'failed',
+  ): Promise<Payment> {
+    const payment = await this.prisma.payment.findFirst({
+      where: { moyasarPaymentId: providerPaymentId },
+    });
+    if (!payment) throw new NotFoundException('عملية الدفع غير موجودة');
+    if (payment.provider !== 'MOCK') {
+      throw new BadRequestException('هذه العملية ليست على بوابة الدفع الوهمية');
+    }
+    return this.settlePayment(payment, status === 'paid');
+  }
+
+  listMine(userId: string) {
+    return this.prisma.payment.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  listAllForAdmin() {
+    return this.prisma.payment.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      include: {
+        user: { select: { fullName: true, email: true } },
+        course: { select: { title: true } },
+        subscription: { select: { plan: true, status: true } },
+      },
+    });
+  }
+
+  async adminSummary() {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const startOfYear = new Date(now.getFullYear(), 0, 1);
+
+    const [today, month, year, total, pending, failed] = await this.prisma.$transaction([
+      this.prisma.payment.aggregate({
+        where: { status: 'PAID', paidAt: { gte: startOfToday } },
+        _sum: { amount: true },
+        _count: true,
+      }),
+      this.prisma.payment.aggregate({
+        where: { status: 'PAID', paidAt: { gte: startOfMonth } },
+        _sum: { amount: true },
+        _count: true,
+      }),
+      this.prisma.payment.aggregate({
+        where: { status: 'PAID', paidAt: { gte: startOfYear } },
+        _sum: { amount: true },
+        _count: true,
+      }),
+      this.prisma.payment.aggregate({
+        where: { status: 'PAID' },
+        _sum: { amount: true },
+        _count: true,
+      }),
+      this.prisma.payment.count({ where: { status: 'PENDING' } }),
+      this.prisma.payment.count({ where: { status: 'FAILED' } }),
+    ]);
+
+    return {
+      todayRevenue: today._sum.amount ?? 0,
+      monthRevenue: month._sum.amount ?? 0,
+      yearRevenue: year._sum.amount ?? 0,
+      totalRevenue: total._sum.amount ?? 0,
+      paidCount: total._count,
+      todayPaidCount: today._count,
+      monthPaidCount: month._count,
+      yearPaidCount: year._count,
+      pendingCount: pending,
+      failedCount: failed,
+    };
+  }
+
+  private callbackUrl(paymentId: string): string {
+    const web = this.config.get<string>('WEB_ORIGIN') ?? 'http://localhost:3000';
+    return `${web}/payment/callback?paymentId=${paymentId}`;
+  }
+
+  mockCallbackUrl(payment: Payment): string {
+    const web = this.config.get<string>('WEB_ORIGIN') ?? 'http://localhost:3000';
+    return `${web}/payment/callback?paymentId=${payment.id}&status=${payment.status.toLowerCase()}`;
+  }
+
+  private async settlePayment(
+    payment: Payment,
+    paid: boolean,
+  ): Promise<Payment> {
+    if (payment.status === 'PAID') return payment;
+    if (!paid) {
+      if (payment.status === 'FAILED') return payment;
+      return this.prisma.payment.update({
+        where: { id: payment.id },
+        data: { status: 'FAILED' },
+      });
+    }
+
+    const updated = await this.prisma.payment.update({
+      where: { id: payment.id },
+      data: { status: 'PAID', paidAt: new Date() },
+    });
+
+    if (payment.type === 'ONE_TIME' && payment.courseId) {
+      await this.enrollments.enroll(payment.userId, payment.courseId);
+    } else if (payment.type === 'SUBSCRIPTION' && payment.subscriptionId) {
+      const sub = await this.subscriptions.activate(payment.subscriptionId);
+      if (sub.ambassadorId) {
+        await this.ambassadors.recordReferral({
+          ambassadorId: sub.ambassadorId,
+          subscriptionId: sub.id,
+          referredUserId: payment.userId,
+        });
+      }
+    }
+
+    await this.notifications.create({
+      userId: payment.userId,
+      type: 'PAYMENT',
+      title: 'تم استلام الدفع',
+      message: `تم تأكيد دفعتك بمبلغ ${Number(payment.amount)} ${payment.currency}`,
+      data: { paymentId: payment.id },
+    });
+
+    return updated;
+  }
+}

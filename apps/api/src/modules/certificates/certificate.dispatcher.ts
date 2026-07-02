@@ -1,0 +1,47 @@
+import { InjectQueue } from '@nestjs/bullmq';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { Queue } from 'bullmq';
+import { QUEUES } from '@etra/constants';
+import { CertificatesService } from './certificates.service';
+
+export interface GenerateCertificatePayload {
+  enrollmentId: string;
+  studentId: string;
+  courseId: string;
+}
+
+/**
+ * يوجّه توليد الشهادة:
+ * - مع Redis: يضيف مهمة لطابور BullMQ (معالجة غير متزامنة).
+ * - بدون Redis: يولّد الشهادة مباشرةً (synchronously) — يعمل محلياً.
+ */
+@Injectable()
+export class CertificateDispatcher {
+  private readonly logger = new Logger(CertificateDispatcher.name);
+
+  constructor(
+    private readonly certificates: CertificatesService,
+    @Optional()
+    @InjectQueue(QUEUES.CERTIFICATE)
+    private readonly queue?: Queue,
+  ) {}
+
+  async dispatch(payload: GenerateCertificatePayload): Promise<void> {
+    if (this.queue) {
+      await this.queue.add('generate-certificate', payload, {
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 5000 },
+      });
+      return;
+    }
+    // لا Redis → توليد مباشر
+    try {
+      await this.certificates.generate(payload);
+    } catch (err) {
+      this.logger.error(
+        'فشل توليد الشهادة مباشرةً',
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  }
+}

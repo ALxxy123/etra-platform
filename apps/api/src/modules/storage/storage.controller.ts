@@ -1,0 +1,33 @@
+import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ROLES } from '@etra/constants';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { StorageService } from './storage.service';
+import {
+  CreateFileUploadDto,
+  CreateVideoUploadDto,
+} from './dto/storage.dto';
+
+@ApiTags('storage')
+@ApiBearerAuth()
+@Controller('storage')
+export class StorageController {
+  constructor(private readonly storage: StorageService) {}
+
+  @Get('video/:id/playback')
+  playback(@Param('id') id: string) {
+    return this.storage.getVideoPlaybackUrl(id);
+  }
+
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
+  @Post('video/upload')
+  videoUpload(@Body() dto: CreateVideoUploadDto) {
+    return this.storage.createVideoUpload(dto.title);
+  }
+
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
+  @Post('file/upload')
+  fileUpload(@Body() dto: CreateFileUploadDto) {
+    return this.storage.createFileUpload(dto.fileName, dto.contentType);
+  }
+}

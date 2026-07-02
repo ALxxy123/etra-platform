@@ -1,0 +1,38 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# builds
+dist/
+.next/
+out/
+build/
+
+# turbo
+.turbo/
+
+# env — never commit real secrets; only *.example templates are tracked
+.env
+.env.local
+.env.*.local
+.env.production
+.env.development
+.env.test
+!.env.example
+!.env.production.example
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# prisma
+apps/api/prisma/migrations/dev.db*
+
+# misc
+.DS_Store
+*.pem
+coverage/
+.vscode/*
+!.vscode/extensions.json

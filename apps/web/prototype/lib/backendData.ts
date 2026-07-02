@@ -1,0 +1,149 @@
+import { replaceBlogPosts, type BlogPost } from '../fixtures/blogPosts'
+import {
+  formatArCurrency,
+  formatArNumber,
+  replaceCourses,
+  setPublishedBlogCount,
+  type PrototypeCourse,
+} from '../fixtures/common'
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api'
+
+type Wrapped<T> = { success: boolean; data: T }
+
+type ApiCourse = {
+  id: string
+  title: string
+  slug: string
+  shortDescription?: string | null
+  description?: string | null
+  price?: number | string | null
+  isFree: boolean
+  level: string
+  durationMinutes?: number | null
+  category?: { name?: string | null } | null
+}
+
+type ApiBlogPost = {
+  id: string
+  title: string
+  slug: string
+  excerpt?: string | null
+  content?: string | null
+  publishedAt?: string | null
+  author?: { fullName?: string | null } | null
+}
+
+async function get<T>(path: string): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, { credentials: 'include' })
+  if (!res.ok) throw new Error(`Backend request failed: ${res.status}`)
+  const payload = (await res.json()) as Wrapped<T>
+  return payload.data
+}
+
+export async function hydratePrototypeFromBackend() {
+  const [coursePage, blogPage] = await Promise.all([
+    get<{ items: ApiCourse[]; total: number }>('/courses?pageSize=24'),
+    get<{ items: ApiBlogPost[]; total: number }>('/blog/posts?pageSize=24'),
+  ])
+
+  replaceCourses(coursePage.items.map(mapCourse))
+  const posts = blogPage.items.map(mapBlogPost)
+  replaceBlogPosts(posts)
+  setPublishedBlogCount(blogPage.total)
+}
+
+export async function loginToBackend(input: { email: string; password: string }) {
+  const res = await fetch(`${API_URL}/auth/login`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  if (!res.ok) throw new Error('login_failed')
+  const payload = (await res.json()) as Wrapped<{
+    accessToken: string
+    user: { id: string; email: string; fullName: string; role: string }
+  }>
+  return payload.data
+}
+
+export async function registerInBackend(input: {
+  fullName: string
+  email: string
+  password: string
+  phone?: string
+  role: 'STUDENT' | 'MENTOR' | 'AMBASSADOR'
+}) {
+  const res = await fetch(`${API_URL}/auth/register`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  if (!res.ok) throw new Error('register_failed')
+  const payload = (await res.json()) as Wrapped<{
+    accessToken: string
+    user: { id: string; email: string; fullName: string; role: string }
+  }>
+  return payload.data
+}
+
+function mapCourse(course: ApiCourse, index: number): PrototypeCourse {
+  const priceSar = Number(course.price ?? 0)
+  const domain = course.category?.name ?? levelLabel(course.level)
+  const gradient = (['a', 'b', 'c', 'd'] as const)[index % 4] ?? 'a'
+  return {
+    id: course.id,
+    domain,
+    title: course.title,
+    instructor: 'منصة إترا',
+    price: course.isFree || priceSar === 0 ? 'مجاناً' : formatArCurrency(priceSar),
+    rating: '—',
+    ratingValue: 0,
+    reviews: '0',
+    progress: 0,
+    filterKey: course.isFree ? 'bit' : 'bootcamp',
+    cardBadge: course.isFree ? 'مجاني' : 'دورة منشورة',
+    org: 'منصة إترا',
+    visualTitle: domain,
+    gradient,
+    priceSar,
+    durationHours: Math.max(1, Math.round((course.durationMinutes ?? 60) / 60)),
+    durationLabel: `${formatArNumber(Math.max(1, Math.round((course.durationMinutes ?? 60) / 60)))} ساعة`,
+    summary: course.shortDescription ?? course.description ?? 'دورة منشورة في منصة إترا.',
+    detailBullets: [course.shortDescription ?? 'محتوى مرتبط بقاعدة بيانات المنصة.'],
+  }
+}
+
+function mapBlogPost(post: ApiBlogPost, index: number): BlogPost {
+  const gradient = (['a', 'b', 'c', 'd'] as const)[index % 4] ?? 'a'
+  const date = post.publishedAt
+    ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(post.publishedAt))
+    : ''
+  return {
+    slug: post.slug,
+    title: post.title,
+    topic: 'تقنية',
+    gradient,
+    date,
+    readMin: '٥',
+    excerpt: post.excerpt ?? '',
+    seoTitle: `${post.title} | مدونة إترا`,
+    seoDescription: post.excerpt ?? post.title,
+    isFeatured: index === 0,
+    author: {
+      name: post.author?.fullName ?? 'منصة إترا',
+      role: 'فريق إترا',
+      bio: 'محتوى منشور من لوحة إدارة إترا.',
+    },
+    content: [{ type: 'p', text: post.content ?? post.excerpt ?? post.title }],
+  }
+}
+
+function levelLabel(level: string): string {
+  if (level === 'BEGINNER') return 'مبتدئ'
+  if (level === 'INTERMEDIATE') return 'متوسط'
+  if (level === 'ADVANCED') return 'متقدم'
+  return 'تعليم'
+}

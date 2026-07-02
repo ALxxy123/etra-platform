@@ -1,0 +1,85 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type {
+  CreatePaymentParams,
+  CreatePaymentResult,
+  IPaymentProvider,
+  VerifiedWebhook,
+} from './payment-provider.interface';
+
+interface MoyasarInvoice {
+  id: string;
+  status: string;
+  amount: number;
+  url: string;
+  metadata?: Record<string, string>;
+}
+
+/** تنفيذ بوابة Moyasar (Apple Pay + مدى + STC Pay + بطاقات) */
+@Injectable()
+export class MoyasarProvider implements IPaymentProvider {
+  readonly name = 'MOYASAR' as const;
+  private readonly logger = new Logger(MoyasarProvider.name);
+  private readonly apiBase = 'https://api.moyasar.com/v1';
+
+  constructor(private readonly config: ConfigService) {}
+
+  async createPayment(
+    params: CreatePaymentParams,
+  ): Promise<CreatePaymentResult> {
+    const secret = this.config.get<string>('MOYASAR_SECRET_KEY');
+    if (!secret) {
+      throw new Error('MOYASAR_SECRET_KEY غير مهيّأ');
+    }
+
+    // Moyasar يستخدم أصغر وحدة (هللة)
+    const res = await fetch(`${this.apiBase}/invoices`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Basic ${Buffer.from(`${secret}:`).toString('base64')}`,
+      },
+      body: JSON.stringify({
+        amount: Math.round(params.amount * 100),
+        currency: params.currency,
+        description: params.description,
+        callback_url: params.callbackUrl,
+        metadata: params.metadata,
+      }),
+    });
+
+    if (!res.ok) {
+      const text = await res.text();
+      this.logger.error(`Moyasar createPayment failed: ${res.status} ${text}`);
+      throw new Error('فشل إنشاء عملية الدفع');
+    }
+
+    const invoice = (await res.json()) as MoyasarInvoice;
+    return { providerPaymentId: invoice.id, paymentUrl: invoice.url };
+  }
+
+  // eslint-disable-next-line @typescript-eslint/require-await
+  async verifyWebhook(payload: unknown): Promise<VerifiedWebhook> {
+    // TODO: التحقق من توقيع الـ webhook عبر MOYASAR_WEBHOOK_SECRET
+    const body = payload as {
+      data?: { id: string; status: string; amount: number; metadata?: Record<string, string> };
+      id?: string;
+      status?: string;
+      amount?: number;
+      metadata?: Record<string, string>;
+    };
+    const data = body.data ?? body;
+    const status =
+      data.status === 'paid'
+        ? 'paid'
+        : data.status === 'failed'
+          ? 'failed'
+          : 'pending';
+    return {
+      providerPaymentId: data.id ?? '',
+      status,
+      amount: (data.amount ?? 0) / 100,
+      metadata: data.metadata ?? {},
+    };
+  }
+}

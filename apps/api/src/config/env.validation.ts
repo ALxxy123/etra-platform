@@ -1,0 +1,67 @@
+import { z } from 'zod';
+
+/**
+ * مخطط متغيرات البيئة. يُتحقق منه عند الإقلاع — الفشل المبكر أفضل من الفشل المتأخر.
+ */
+export const envSchema = z.object({
+  NODE_ENV: z
+    .enum(['development', 'production', 'test'])
+    .default('development'),
+  PORT: z.coerce.number().default(4000),
+  DATABASE_URL: z.string().url(),
+
+  // Auth
+  JWT_ACCESS_SECRET: z.string().min(16),
+  JWT_REFRESH_SECRET: z.string().min(16),
+  ADMIN_BOOTSTRAP_TOKEN: z.string().min(12).optional(),
+
+  // Redis (BullMQ + cache) — معطّل افتراضياً محلياً
+  REDIS_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  REDIS_URL: z.string().url().optional(),
+
+  // CORS
+  WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
+
+  // Public API URL used in generated payment links. Include /api.
+  API_PUBLIC_URL: z.string().url().default('http://localhost:4000/api'),
+
+  // Payments
+  PAYMENT_GATEWAY: z.enum(['mock', 'moyasar']).default('mock'),
+
+  // Moyasar
+  MOYASAR_SECRET_KEY: z.string().optional(),
+  MOYASAR_WEBHOOK_SECRET: z.string().optional(),
+
+  // Bunny.net
+  BUNNY_STREAM_LIBRARY_ID: z.string().optional(),
+  BUNNY_STREAM_API_KEY: z.string().optional(),
+
+  // Cloudflare R2
+  R2_ACCOUNT_ID: z.string().optional(),
+  R2_ACCESS_KEY_ID: z.string().optional(),
+  R2_SECRET_ACCESS_KEY: z.string().optional(),
+  R2_BUCKET: z.string().optional(),
+
+  // Meilisearch
+  MEILI_HOST: z.string().url().optional(),
+  MEILI_MASTER_KEY: z.string().optional(),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+export function validateEnv(config: Record<string, unknown>): Env {
+  const parsed = envSchema.safeParse(config);
+  if (!parsed.success) {
+    throw new Error(
+      `❌ Invalid environment variables:\n${JSON.stringify(
+        parsed.error.flatten().fieldErrors,
+        null,
+        2,
+      )}`,
+    );
+  }
+  return parsed.data;
+}

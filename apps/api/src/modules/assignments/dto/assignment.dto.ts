@@ -1,0 +1,31 @@
+import { createZodDto } from 'nestjs-zod';
+import { z } from 'zod';
+
+export const createAssignmentSchema = z.object({
+  courseId: z.string().uuid(),
+  lessonId: z.string().uuid().optional(),
+  title: z.string().min(2).max(200),
+  description: z.string().max(10_000).optional(),
+  maxScore: z.number().int().min(1).max(1000).default(100),
+  dueAt: z.string().datetime().optional(),
+});
+
+export const updateAssignmentSchema = createAssignmentSchema
+  .omit({ courseId: true })
+  .partial();
+
+export const submitAssignmentSchema = z.object({
+  content: z.string().max(10_000).optional(),
+  fileUrl: z.string().url().optional(),
+});
+
+export const reviewSubmissionSchema = z.object({
+  score: z.number().int().min(0).max(100),
+  feedback: z.string().max(5_000).optional(),
+  status: z.enum(['REVIEWED', 'GRADED', 'RETURNED']).default('GRADED'),
+});
+
+export class CreateAssignmentDto extends createZodDto(createAssignmentSchema) {}
+export class UpdateAssignmentDto extends createZodDto(updateAssignmentSchema) {}
+export class SubmitAssignmentDto extends createZodDto(submitAssignmentSchema) {}
+export class ReviewSubmissionDto extends createZodDto(reviewSubmissionSchema) {}

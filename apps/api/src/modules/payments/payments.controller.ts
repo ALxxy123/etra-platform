@@ -1,0 +1,142 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Query,
+  Res,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import type { Response } from 'express';
+import { ROLES } from '@etra/constants';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Public } from '../../common/decorators/public.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { PaymentsService } from './payments.service';
+import {
+  CreateCoursePaymentDto,
+  CreateSubscriptionDto,
+} from './dto/payment.dto';
+
+@ApiTags('payments')
+@Controller('payments')
+export class PaymentsController {
+  constructor(private readonly payments: PaymentsService) {}
+
+  @ApiBearerAuth()
+  @Post('course')
+  payCourse(
+    @CurrentUser('id') userId: string,
+    @Body() dto: CreateCoursePaymentDto,
+  ) {
+    return this.payments.createCoursePayment(userId, dto);
+  }
+
+  @ApiBearerAuth()
+  @Post('subscription')
+  paySubscription(
+    @CurrentUser('id') userId: string,
+    @Body() dto: CreateSubscriptionDto,
+  ) {
+    return this.payments.createSubscriptionPayment(userId, dto);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get('admin/summary')
+  adminSummary() {
+    return this.payments.adminSummary();
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get('admin')
+  adminList() {
+    return this.payments.listAllForAdmin();
+  }
+
+  @ApiBearerAuth()
+  @Get('mine')
+  mine(@CurrentUser('id') userId: string) {
+    return this.payments.listMine(userId);
+  }
+
+  /** webhook عام من Moyasar (بدون مصادقة JWT، يُتحقق بالتوقيع) */
+  @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 60 } })
+  @HttpCode(HttpStatus.OK)
+  @Post('webhook')
+  async webhook(
+    @Body() payload: unknown,
+    @Headers('x-moyasar-signature') signature?: string,
+  ) {
+    await this.payments.handleWebhook(payload, signature);
+    return { received: true };
+  }
+
+  @Public()
+  @Get('mock/checkout/:providerPaymentId')
+  mockCheckout(
+    @Param('providerPaymentId') providerPaymentId: string,
+    @Res() res: Response,
+  ) {
+    res.type('html').send(this.mockCheckoutHtml(providerPaymentId));
+  }
+
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @Post('mock/confirm/:providerPaymentId')
+  async confirmMock(
+    @Param('providerPaymentId') providerPaymentId: string,
+    @Query('status') status: 'paid' | 'failed' = 'paid',
+    @Res() res: Response,
+  ) {
+    const payment = await this.payments.confirmMockPayment(
+      providerPaymentId,
+      status === 'failed' ? 'failed' : 'paid',
+    );
+    res.redirect(this.payments.mockCallbackUrl(payment));
+  }
+
+  private mockCheckoutHtml(providerPaymentId: string): string {
+    const encodedId = encodeURIComponent(providerPaymentId);
+    const safeId = providerPaymentId.replace(/[<>&"']/g, '');
+    return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>بوابة الدفع التجريبية | ETRA</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: Arial, sans-serif; background: #f7faf8; color: #17211b; }
+    main { width: min(92vw, 440px); background: white; border: 1px solid #dfe8e2; border-radius: 12px; padding: 28px; box-shadow: 0 18px 55px rgba(23, 33, 27, .08); }
+    h1 { margin: 0 0 10px; font-size: 26px; }
+    p { color: #607268; line-height: 1.7; }
+    code { direction: ltr; display: block; overflow-wrap: anywhere; background: #f1f5f2; padding: 10px; border-radius: 8px; margin: 16px 0; }
+    form { display: grid; gap: 10px; }
+    button { border: 0; border-radius: 8px; padding: 12px 16px; font-weight: 700; cursor: pointer; }
+    .success { background: #166534; color: white; }
+    .failed { background: #fff1f2; color: #be123c; border: 1px solid #fecdd3; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>بوابة الدفع التجريبية</h1>
+    <p>هذه صفحة دفع وهمية للتطوير والاختبار، ولا تنفّذ أي عملية مالية حقيقية.</p>
+    <code>${safeId}</code>
+    <form method="post" action="/api/payments/mock/confirm/${encodedId}?status=paid">
+      <button class="success" type="submit">تأكيد الدفع</button>
+    </form>
+    <form method="post" action="/api/payments/mock/confirm/${encodedId}?status=failed">
+      <button class="failed" type="submit">محاكاة فشل الدفع</button>
+    </form>
+  </main>
+</body>
+</html>`;
+  }
+}

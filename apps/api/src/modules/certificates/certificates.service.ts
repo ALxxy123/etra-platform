@@ -1,0 +1,128 @@
+import { randomBytes } from 'node:crypto';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import type { Certificate } from '@prisma/client';
+import { PrismaService } from '../../database/prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { SOCKET_EVENTS } from '@etra/constants';
+
+@Injectable()
+export class CertificatesService {
+  private readonly logger = new Logger(CertificatesService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+    private readonly realtime: RealtimeGateway,
+  ) {}
+
+  /** يُستدعى من الـ processor عند إتمام الدورة 100% */
+  async generate(params: {
+    enrollmentId: string;
+    studentId: string;
+    courseId: string;
+  }): Promise<Certificate> {
+    const existing = await this.prisma.certificate.findUnique({
+      where: { enrollmentId: params.enrollmentId },
+    });
+    if (existing) return existing; // idempotent — لا نكرّر الشهادة
+
+    const course = await this.prisma.course.findUnique({
+      where: { id: params.courseId },
+    });
+    if (!course) throw new NotFoundException('الدورة غير موجودة');
+
+    const certificateNumber = await this.uniqueNumber();
+    const verificationCode = randomBytes(8).toString('hex');
+
+    // TODO: توليد PDF فعلي ورفعه إلى Cloudflare R2 — هنا نخزّن المرجع
+    const pdfUrl = `https://certificates.etra.sa/${certificateNumber}.pdf`;
+
+    const certificate = await this.prisma.certificate.create({
+      data: {
+        enrollmentId: params.enrollmentId,
+        studentId: params.studentId,
+        courseId: params.courseId,
+        certificateNumber,
+        verificationCode,
+        pdfUrl,
+        status: 'ISSUED',
+      },
+    });
+
+    await this.notifications.create({
+      userId: params.studentId,
+      type: 'CERTIFICATE',
+      title: 'شهادتك جاهزة 🎓',
+      message: `تهانينا! حصلت على شهادة إتمام "${course.title}"`,
+      data: { certificateId: certificate.id, certificateNumber },
+    });
+    this.realtime.emitToUser(params.studentId, SOCKET_EVENTS.CERTIFICATE_READY, {
+      certificateId: certificate.id,
+      certificateNumber,
+      pdfUrl,
+    });
+
+    this.logger.log(`Certificate ${certificateNumber} issued for ${params.studentId}`);
+    return certificate;
+  }
+
+  listMine(studentId: string) {
+    return this.prisma.certificate.findMany({
+      where: { studentId, status: 'ISSUED' },
+      orderBy: { issuedAt: 'desc' },
+      include: { course: true },
+    });
+  }
+
+  listAllForAdmin() {
+    return this.prisma.certificate.findMany({
+      orderBy: { issuedAt: 'desc' },
+      take: 100,
+      include: {
+        course: { select: { title: true } },
+        student: { select: { fullName: true, email: true } },
+      },
+    });
+  }
+
+  async revoke(id: string): Promise<Certificate> {
+    const certificate = await this.prisma.certificate.findUnique({
+      where: { id },
+    });
+    if (!certificate) throw new NotFoundException('الشهادة غير موجودة');
+    return this.prisma.certificate.update({
+      where: { id },
+      data: { status: 'REVOKED', revokedAt: new Date() },
+    });
+  }
+
+  async verify(code: string) {
+    const cert = await this.prisma.certificate.findUnique({
+      where: { verificationCode: code },
+      include: { course: true, student: { select: { fullName: true } } },
+    });
+    if (!cert || cert.status !== 'ISSUED') {
+      throw new NotFoundException('شهادة غير صالحة');
+    }
+    return {
+      valid: true,
+      certificateNumber: cert.certificateNumber,
+      studentName: cert.student.fullName,
+      courseTitle: cert.course.title,
+      issuedAt: cert.issuedAt,
+    };
+  }
+
+  private async uniqueNumber(): Promise<string> {
+    const year = new Date().getFullYear();
+    for (let i = 0; i < 5; i++) {
+      const n = `ETRA-${year}-${randomBytes(4).toString('hex').toUpperCase()}`;
+      const exists = await this.prisma.certificate.findUnique({
+        where: { certificateNumber: n },
+      });
+      if (!exists) return n;
+    }
+    return `ETRA-${year}-${Date.now().toString(36).toUpperCase()}`;
+  }
+}

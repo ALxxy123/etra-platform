@@ -1,0 +1,68 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD, APP_PIPE } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ZodValidationPipe } from 'nestjs-zod';
+import { AppController } from './app.controller';
+import { validateEnv } from './config/env.validation';
+import { PrismaModule } from './database/prisma/prisma.module';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { RolesGuard } from './common/guards/roles.guard';
+import { AuthModule } from './modules/auth/auth.module';
+import { UsersModule } from './modules/users/users.module';
+import { QueuesModule } from './modules/queues/queues.module';
+import { RealtimeModule } from './modules/realtime/realtime.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { CoursesModule } from './modules/courses/courses.module';
+import { ContentModule } from './modules/content/content.module';
+import { EnrollmentsModule } from './modules/enrollments/enrollments.module';
+import { AssignmentsModule } from './modules/assignments/assignments.module';
+import { QuizzesModule } from './modules/quizzes/quizzes.module';
+import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
+import { AmbassadorsModule } from './modules/ambassadors/ambassadors.module';
+import { PaymentsModule } from './modules/payments/payments.module';
+import { CertificatesModule } from './modules/certificates/certificates.module';
+import { BlogModule } from './modules/blog/blog.module';
+import { WalletModule } from './modules/wallet/wallet.module';
+import { StorageModule } from './modules/storage/storage.module';
+import { SearchModule } from './modules/search/search.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      cache: true,
+      validate: validateEnv,
+    }),
+    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
+    // البنية التحتية
+    PrismaModule,
+    QueuesModule.forRoot(),
+    RealtimeModule,
+    NotificationsModule,
+    // الوحدات الوظيفية
+    AuthModule,
+    UsersModule,
+    CoursesModule,
+    ContentModule,
+    EnrollmentsModule,
+    AssignmentsModule,
+    QuizzesModule,
+    SubscriptionsModule,
+    AmbassadorsModule,
+    PaymentsModule,
+    CertificatesModule,
+    BlogModule,
+    WalletModule,
+    StorageModule,
+    SearchModule,
+  ],
+  controllers: [AppController],
+  providers: [
+    { provide: APP_PIPE, useClass: ZodValidationPipe },
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
+  ],
+})
+export class AppModule {}

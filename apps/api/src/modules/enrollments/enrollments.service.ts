@@ -1,0 +1,153 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Enrollment } from '@prisma/client';
+import { SOCKET_EVENTS } from '@etra/constants';
+import { PrismaService } from '../../database/prisma/prisma.service';
+import { CertificateDispatcher } from '../certificates/certificate.dispatcher';
+import { NotificationsService } from '../notifications/notifications.service';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
+import type { UpdateProgressInput } from '@etra/validators';
+
+@Injectable()
+export class EnrollmentsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+    private readonly realtime: RealtimeGateway,
+    private readonly certificateDispatcher: CertificateDispatcher,
+  ) {}
+
+  /** تسجيل مباشر (للدورات المجانية) أو يُستدعى من PaymentsService بعد الدفع */
+  async enroll(studentId: string, courseId: string): Promise<Enrollment> {
+    const course = await this.prisma.course.findFirst({
+      where: { id: courseId, deletedAt: null },
+    });
+    if (!course) throw new NotFoundException('الدورة غير موجودة');
+
+    const existing = await this.prisma.enrollment.findUnique({
+      where: { studentId_courseId: { studentId, courseId } },
+    });
+    if (existing) throw new ConflictException('أنت مسجّل في هذه الدورة بالفعل');
+
+    const enrollment = await this.prisma.enrollment.create({
+      data: { studentId, courseId, status: 'ACTIVE' },
+    });
+
+    await this.notifications.create({
+      userId: studentId,
+      type: 'ENROLLMENT',
+      title: 'تم تسجيلك في الدورة',
+      message: `تم تسجيلك بنجاح في "${course.title}"`,
+      data: { courseId },
+    });
+    this.realtime.emitToUser(studentId, SOCKET_EVENTS.ENROLLMENT_CONFIRMED, {
+      courseId,
+      enrollmentId: enrollment.id,
+    });
+
+    return enrollment;
+  }
+
+  listMine(studentId: string) {
+    return this.prisma.enrollment.findMany({
+      where: { studentId, deletedAt: null },
+      orderBy: { enrolledAt: 'desc' },
+      include: { course: { include: { category: true } } },
+    });
+  }
+
+  async getProgress(studentId: string, courseId: string) {
+    const enrollment = await this.prisma.enrollment.findUnique({
+      where: { studentId_courseId: { studentId, courseId } },
+      include: { lessonProgress: true },
+    });
+    if (!enrollment) throw new NotFoundException('لست مسجّلاً في هذه الدورة');
+    return enrollment;
+  }
+
+  /** تحديث تقدّم درس + إعادة حساب النسبة + توليد شهادة عند 100% */
+  async updateLessonProgress(
+    studentId: string,
+    input: UpdateProgressInput,
+  ): Promise<{ progressPercent: number; completed: boolean }> {
+    const lesson = await this.prisma.lesson.findFirst({
+      where: { id: input.lessonId, deletedAt: null },
+      include: { module: true },
+    });
+    if (!lesson) throw new NotFoundException('الدرس غير موجود');
+
+    const courseId = lesson.module.courseId;
+    const enrollment = await this.prisma.enrollment.findUnique({
+      where: { studentId_courseId: { studentId, courseId } },
+    });
+    if (!enrollment) throw new BadRequestException('لست مسجّلاً في هذه الدورة');
+
+    await this.prisma.lessonProgress.upsert({
+      where: {
+        enrollmentId_lessonId: {
+          enrollmentId: enrollment.id,
+          lessonId: input.lessonId,
+        },
+      },
+      create: {
+        enrollmentId: enrollment.id,
+        lessonId: input.lessonId,
+        studentId,
+        watchedSeconds: input.watchedSeconds,
+        status: input.completed ? 'COMPLETED' : 'IN_PROGRESS',
+        completedAt: input.completed ? new Date() : null,
+      },
+      update: {
+        watchedSeconds: input.watchedSeconds,
+        ...(input.completed
+          ? { status: 'COMPLETED', completedAt: new Date() }
+          : {}),
+      },
+    });
+
+    const [totalLessons, completedLessons] = await this.prisma.$transaction([
+      this.prisma.lesson.count({
+        where: { module: { courseId, deletedAt: null }, deletedAt: null },
+      }),
+      this.prisma.lessonProgress.count({
+        where: { enrollmentId: enrollment.id, status: 'COMPLETED' },
+      }),
+    ]);
+
+    const progressPercent =
+      totalLessons === 0
+        ? 0
+        : Math.round((completedLessons / totalLessons) * 100);
+    const completed = progressPercent >= 100;
+
+    await this.prisma.enrollment.update({
+      where: { id: enrollment.id },
+      data: {
+        progressPercent,
+        ...(completed && enrollment.status !== 'COMPLETED'
+          ? { status: 'COMPLETED', completedAt: new Date() }
+          : {}),
+      },
+    });
+
+    this.realtime.emitToUser(studentId, SOCKET_EVENTS.COURSE_PROGRESS_UPDATED, {
+      courseId,
+      progressPercent,
+    });
+
+    // عند الإتمام لأول مرة: ولّد الشهادة (طابور مع Redis، أو مباشرة بدونه)
+    if (completed && enrollment.status !== 'COMPLETED') {
+      await this.certificateDispatcher.dispatch({
+        enrollmentId: enrollment.id,
+        studentId,
+        courseId,
+      });
+    }
+
+    return { progressPercent, completed };
+  }
+}

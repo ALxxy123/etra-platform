@@ -1,0 +1,44 @@
+import { createZodDto } from 'nestjs-zod';
+import { z } from 'zod';
+
+export const createModuleSchema = z.object({
+  courseId: z.string().uuid(),
+  title: z.string().min(2).max(200),
+  description: z.string().optional(),
+  order: z.number().int().nonnegative().default(0),
+});
+
+export const updateModuleSchema = createModuleSchema
+  .omit({ courseId: true })
+  .partial();
+
+export const createLessonSchema = z.object({
+  moduleId: z.string().uuid(),
+  title: z.string().min(2).max(200),
+  description: z.string().optional(),
+  type: z.enum(['VIDEO', 'PDF', 'FILE', 'TEXT']).default('VIDEO'),
+  order: z.number().int().nonnegative().default(0),
+  isPreview: z.boolean().default(false),
+  bunnyVideoId: z.string().optional(),
+  videoUrl: z.string().url().optional(),
+  durationSeconds: z.number().int().nonnegative().default(0),
+  content: z.string().optional(),
+});
+
+export const updateLessonSchema = createLessonSchema
+  .omit({ moduleId: true })
+  .partial();
+
+export const createResourceSchema = z.object({
+  lessonId: z.string().uuid(),
+  title: z.string().min(1).max(200),
+  fileUrl: z.string().url(),
+  fileType: z.string().optional(),
+  fileSize: z.number().int().nonnegative().optional(),
+});
+
+export class CreateModuleDto extends createZodDto(createModuleSchema) {}
+export class UpdateModuleDto extends createZodDto(updateModuleSchema) {}
+export class CreateLessonDto extends createZodDto(createLessonSchema) {}
+export class UpdateLessonDto extends createZodDto(updateLessonSchema) {}
+export class CreateResourceDto extends createZodDto(createResourceSchema) {}

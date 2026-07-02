@@ -1,0 +1,173 @@
+/**
+ * @etra/constants — مصدر الحقيقة الوحيد للقيم الثابتة المشتركة
+ * بين الواجهة (web) والخادم (api). تطابق enums في Prisma schema.
+ */
+
+export const ROLES = {
+  ADMIN: 'ADMIN',
+  MENTOR: 'MENTOR',
+  STUDENT: 'STUDENT',
+  AMBASSADOR: 'AMBASSADOR',
+} as const;
+export type Role = (typeof ROLES)[keyof typeof ROLES];
+
+export const PERMISSIONS = {
+  PLATFORM_MANAGE: 'platform:manage',
+  USERS_MANAGE: 'users:manage',
+  COURSES_MANAGE: 'courses:manage',
+  CONTENT_MANAGE: 'content:manage',
+  PAYMENTS_MANAGE: 'payments:manage',
+  BLOG_MANAGE: 'blog:manage',
+  STUDENTS_MENTOR: 'students:mentor',
+  ASSIGNMENTS_REVIEW: 'assignments:review',
+  COURSES_LEARN: 'courses:learn',
+  ASSIGNMENTS_SUBMIT: 'assignments:submit',
+  PAYMENTS_CREATE: 'payments:create',
+  CERTIFICATES_READ: 'certificates:read',
+  AMBASSADOR_READ: 'ambassador:read',
+  AMBASSADOR_EARNINGS: 'ambassador:earnings',
+  PROFILE_MANAGE: 'profile:manage',
+  NOTIFICATIONS_READ: 'notifications:read',
+} as const;
+export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
+
+export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
+  [ROLES.ADMIN]: Object.values(PERMISSIONS),
+  [ROLES.MENTOR]: [
+    PERMISSIONS.PROFILE_MANAGE,
+    PERMISSIONS.NOTIFICATIONS_READ,
+    PERMISSIONS.COURSES_MANAGE,
+    PERMISSIONS.CONTENT_MANAGE,
+    PERMISSIONS.STUDENTS_MENTOR,
+    PERMISSIONS.ASSIGNMENTS_REVIEW,
+  ],
+  [ROLES.STUDENT]: [
+    PERMISSIONS.PROFILE_MANAGE,
+    PERMISSIONS.NOTIFICATIONS_READ,
+    PERMISSIONS.COURSES_LEARN,
+    PERMISSIONS.ASSIGNMENTS_SUBMIT,
+    PERMISSIONS.PAYMENTS_CREATE,
+    PERMISSIONS.CERTIFICATES_READ,
+  ],
+  [ROLES.AMBASSADOR]: [
+    PERMISSIONS.PROFILE_MANAGE,
+    PERMISSIONS.NOTIFICATIONS_READ,
+    PERMISSIONS.AMBASSADOR_READ,
+    PERMISSIONS.AMBASSADOR_EARNINGS,
+    PERMISSIONS.PAYMENTS_CREATE,
+  ],
+};
+
+export const USER_STATUS = {
+  PENDING: 'PENDING',
+  ACTIVE: 'ACTIVE',
+  INACTIVE: 'INACTIVE',
+  SUSPENDED: 'SUSPENDED',
+} as const;
+export type UserStatus = (typeof USER_STATUS)[keyof typeof USER_STATUS];
+
+export const COURSE_STATUS = {
+  DRAFT: 'DRAFT',
+  PUBLISHED: 'PUBLISHED',
+  ARCHIVED: 'ARCHIVED',
+} as const;
+export type CourseStatus = (typeof COURSE_STATUS)[keyof typeof COURSE_STATUS];
+
+export const COURSE_LEVEL = {
+  BEGINNER: 'BEGINNER',
+  INTERMEDIATE: 'INTERMEDIATE',
+  ADVANCED: 'ADVANCED',
+} as const;
+export type CourseLevel = (typeof COURSE_LEVEL)[keyof typeof COURSE_LEVEL];
+
+export const ENROLLMENT_STATUS = {
+  ACTIVE: 'ACTIVE',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED',
+  EXPIRED: 'EXPIRED',
+} as const;
+export type EnrollmentStatus =
+  (typeof ENROLLMENT_STATUS)[keyof typeof ENROLLMENT_STATUS];
+
+export const PAYMENT_TYPE = {
+  ONE_TIME: 'ONE_TIME',
+  SUBSCRIPTION: 'SUBSCRIPTION',
+} as const;
+export type PaymentType = (typeof PAYMENT_TYPE)[keyof typeof PAYMENT_TYPE];
+
+export const PAYMENT_STATUS = {
+  PENDING: 'PENDING',
+  PAID: 'PAID',
+  FAILED: 'FAILED',
+  REFUNDED: 'REFUNDED',
+} as const;
+export type PaymentStatus = (typeof PAYMENT_STATUS)[keyof typeof PAYMENT_STATUS];
+
+export const PAYMENT_PROVIDER = {
+  MOYASAR: 'MOYASAR',
+  MOCK: 'MOCK',
+} as const;
+export type PaymentProvider =
+  (typeof PAYMENT_PROVIDER)[keyof typeof PAYMENT_PROVIDER];
+
+export const SUBSCRIPTION_PLAN = {
+  MONTHLY: 'MONTHLY',
+  YEARLY: 'YEARLY',
+} as const;
+export type SubscriptionPlan =
+  (typeof SUBSCRIPTION_PLAN)[keyof typeof SUBSCRIPTION_PLAN];
+
+export const SUBSCRIPTION_STATUS = {
+  PENDING: 'PENDING',
+  ACTIVE: 'ACTIVE',
+  CANCELLED: 'CANCELLED',
+  EXPIRED: 'EXPIRED',
+} as const;
+export type SubscriptionStatus =
+  (typeof SUBSCRIPTION_STATUS)[keyof typeof SUBSCRIPTION_STATUS];
+
+export const COMMISSION_STATUS = {
+  PENDING: 'PENDING',
+  APPROVED: 'APPROVED',
+  PAID: 'PAID',
+  CANCELLED: 'CANCELLED',
+} as const;
+export type CommissionStatus =
+  (typeof COMMISSION_STATUS)[keyof typeof COMMISSION_STATUS];
+
+export const CERTIFICATE_STATUS = {
+  ISSUED: 'ISSUED',
+  REVOKED: 'REVOKED',
+} as const;
+export type CertificateStatus =
+  (typeof CERTIFICATE_STATUS)[keyof typeof CERTIFICATE_STATUS];
+
+/** قيمة العمولة الافتراضية للسفير (ريال سعودي) لكل اشتراك */
+export const DEFAULT_AMBASSADOR_COMMISSION_SAR = 15;
+
+/** العملة الافتراضية */
+export const DEFAULT_CURRENCY = 'SAR';
+
+/** مدد التوكنات */
+export const AUTH = {
+  ACCESS_TOKEN_TTL: '15m',
+  REFRESH_TOKEN_TTL: '7d',
+  REFRESH_COOKIE_NAME: 'etra_rt',
+} as const;
+
+/** أحداث Socket.io في الوقت الحقيقي */
+export const SOCKET_EVENTS = {
+  NOTIFICATION_NEW: 'notification:new',
+  ASSIGNMENT_SUBMITTED: 'assignment:submitted',
+  ASSIGNMENT_REVIEWED: 'assignment:reviewed',
+  ENROLLMENT_CONFIRMED: 'enrollment:confirmed',
+  CERTIFICATE_READY: 'certificate:ready',
+  COURSE_PROGRESS_UPDATED: 'course:progress-updated',
+} as const;
+
+/** أسماء طوابير BullMQ */
+export const QUEUES = {
+  EMAIL: 'email-queue',
+  CERTIFICATE: 'certificate-queue',
+  PAYMENT: 'payment-queue',
+} as const;
