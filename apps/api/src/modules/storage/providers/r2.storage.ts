@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { IFileStorage } from './file-storage.interface';
 
@@ -13,12 +13,10 @@ export class R2Storage implements IFileStorage {
 
   constructor(private readonly config: ConfigService) {}
 
-  // eslint-disable-next-line @typescript-eslint/require-await
-  async getUploadUrl(key: string, _contentType: string): Promise<string> {
-    const account = this.config.get<string>('R2_ACCOUNT_ID');
-    const bucket = this.config.get<string>('R2_BUCKET') ?? 'etra-files';
-    // عنوان نقطة R2 S3 — يُوقّع لاحقاً عبر SDK
-    return `https://${account ?? 'ACCOUNT'}.r2.cloudflarestorage.com/${bucket}/${key}`;
+  async getUploadUrl(_key: string, _contentType: string): Promise<string> {
+    throw new ServiceUnavailableException(
+      'رفع الملفات غير مفعّل حتى يتم توفير روابط موقعة آمنة',
+    );
   }
 
   getPublicUrl(key: string): string {

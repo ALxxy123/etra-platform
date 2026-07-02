@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ROLES } from '@etra/constants';
+import type { AuthUser } from '@etra/types';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -44,6 +45,7 @@ export class CoursesController {
   @Roles(ROLES.ADMIN, ROLES.MENTOR)
   @Get('admin')
   listAll(
+    @CurrentUser() user: AuthUser,
     @Query('page') page = '1',
     @Query('pageSize') pageSize = '20',
     @Query('status') status?: string,
@@ -52,6 +54,7 @@ export class CoursesController {
       page: Number(page),
       pageSize: Number(pageSize),
       status,
+      user,
     });
   }
 
@@ -61,10 +64,14 @@ export class CoursesController {
     return this.courses.getBySlugOrThrow(slug);
   }
 
-  @Public()
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN, ROLES.MENTOR, ROLES.STUDENT)
   @Get(':id/structure')
-  getStructure(@Param('id', ParseUUIDPipe) id: string) {
-    return this.courses.getStructureOrThrow(id);
+  getStructure(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.courses.getStructureOrThrow(id, user);
   }
 
   @ApiBearerAuth()
@@ -80,14 +87,15 @@ export class CoursesController {
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCourseDto,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.courses.update(id, dto);
+    return this.courses.update(id, dto, user);
   }
 
   @ApiBearerAuth()
   @Roles(ROLES.ADMIN, ROLES.MENTOR)
   @Delete(':id')
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.courses.remove(id);
+  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.courses.remove(id, user);
   }
 }

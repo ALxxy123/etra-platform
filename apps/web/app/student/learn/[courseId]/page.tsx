@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   fetchCourseProgress,
   fetchCourseStructure,
@@ -15,7 +15,7 @@ export default function CoursePlayerPage() {
   const params = useParams<{ courseId: string }>();
   const courseId = params.courseId;
   const qc = useQueryClient();
-  const [activeLesson, setActiveLesson] = useState<LessonNode | null>(null);
+  const [activeLessonId, setActiveLessonId] = useState<string | null>(null);
 
   const structure = useQuery({
     queryKey: ['course-structure', courseId],
@@ -26,13 +26,12 @@ export default function CoursePlayerPage() {
     queryFn: () => fetchCourseProgress(courseId),
   });
 
-  // اختر أول درس تلقائياً
-  useEffect(() => {
-    if (!activeLesson && structure.data) {
-      const first = structure.data.modules[0]?.lessons[0];
-      if (first) setActiveLesson(first);
-    }
-  }, [structure.data, activeLesson]);
+  const lessons = useMemo(
+    () => structure.data?.modules.flatMap((m) => m.lessons) ?? [],
+    [structure.data],
+  );
+  const activeLesson =
+    lessons.find((lesson) => lesson.id === activeLessonId) ?? lessons[0] ?? null;
 
   const complete = useMutation({
     mutationFn: (lesson: LessonNode) =>
@@ -177,7 +176,7 @@ export default function CoursePlayerPage() {
               return (
                 <button
                   key={l.id}
-                  onClick={() => setActiveLesson(l)}
+                  onClick={() => setActiveLessonId(l.id)}
                   style={{
                     display: 'flex',
                     width: '100%',

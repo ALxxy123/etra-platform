@@ -3,12 +3,13 @@ import {
   ConflictException,
   Injectable,
   Logger,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as argon2 from 'argon2';
 import type { User } from '@prisma/client';
-import { ROLE_PERMISSIONS } from '@etra/constants';
+import { ROLE_PERMISSIONS, ROLES } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
 import type {
   BootstrapAdminInput,
@@ -26,6 +27,13 @@ export interface AuthResult {
 }
 
 const RESET_TTL_MS = 60 * 60 * 1000; // ساعة واحدة
+
+interface PasswordResetDeliveryConfig {
+  webhookUrl: string;
+  resetBaseUrl: string;
+  token?: string;
+  from?: string;
+}
 
 @Injectable()
 export class AuthService {
@@ -56,16 +64,9 @@ export class AuthService {
         passwordHash,
         fullName: input.fullName,
         phone: input.phone,
-        role: input.role,
+        role: ROLES.STUDENT,
         status: 'ACTIVE',
         wallet: { create: {} },
-        ...(input.role === 'AMBASSADOR'
-          ? {
-              ambassadorProfile: {
-                create: { code: await this.generateAmbassadorCode() },
-              },
-            }
-          : {}),
       },
     });
 
@@ -143,7 +144,7 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({
       where: { id: rotated.userId },
     });
-    if (!user || user.deletedAt) {
+    if (!user || user.deletedAt || user.status !== 'ACTIVE') {
       throw new UnauthorizedException('جلسة غير صالحة');
     }
 
@@ -158,8 +159,15 @@ export class AuthService {
     if (rawToken) await this.tokens.revokeRefreshToken(rawToken);
   }
 
-  /** يولّد توكن إعادة تعيين كلمة المرور (يُرسل عبر البريد لاحقاً) */
+  /** يولّد رابط إعادة تعيين كلمة المرور ويرسله عبر مزود التسليم المكوّن. */
   async requestPasswordReset(email: string): Promise<{ token: string } | null> {
+    const delivery = this.passwordResetDeliveryConfig();
+    if (!delivery) {
+      throw new ServiceUnavailableException(
+        'خدمة إعادة تعيين كلمة المرور غير مفعّلة حالياً',
+      );
+    }
+
     const user = await this.prisma.user.findFirst({
       where: { email: email.toLowerCase(), deletedAt: null },
     });
@@ -174,6 +182,7 @@ export class AuthService {
         expiresAt: new Date(Date.now() + RESET_TTL_MS),
       },
     });
+    await this.deliverPasswordResetEmail(delivery, user.email, raw);
     return { token: raw };
   }
 
@@ -232,14 +241,71 @@ export class AuthService {
     };
   }
 
-  private async generateAmbassadorCode(): Promise<string> {
-    for (let i = 0; i < 5; i++) {
-      const code = `ETRA${randomBytes(3).toString('hex').toUpperCase()}`;
-      const exists = await this.prisma.ambassadorProfile.findUnique({
-        where: { code },
-      });
-      if (!exists) return code;
-    }
-    return `ETRA${Date.now().toString(36).toUpperCase()}`;
+  private passwordResetDeliveryConfig(): PasswordResetDeliveryConfig | null {
+    const webhookUrl = this.config.get<string>('PASSWORD_RESET_DELIVERY_URL');
+    if (!webhookUrl) return null;
+
+    const webOrigin = this.config.get<string>('WEB_ORIGIN') ?? 'http://localhost:3000';
+    return {
+      webhookUrl,
+      resetBaseUrl:
+        this.config.get<string>('PASSWORD_RESET_URL') ?? `${webOrigin}/reset-password`,
+      token: this.config.get<string>('PASSWORD_RESET_DELIVERY_TOKEN'),
+      from: this.config.get<string>('PASSWORD_RESET_FROM'),
+    };
   }
+
+  private async deliverPasswordResetEmail(
+    delivery: PasswordResetDeliveryConfig,
+    email: string,
+    token: string,
+  ): Promise<void> {
+    const resetUrl = new URL(delivery.resetBaseUrl);
+    resetUrl.searchParams.set('token', token);
+
+    const subject = 'إعادة تعيين كلمة المرور - إترا';
+    const text = [
+      'وصلنا طلب إعادة تعيين كلمة المرور لحسابك في إترا.',
+      `استخدم الرابط التالي خلال ساعة واحدة: ${resetUrl.toString()}`,
+      'إذا لم تطلب ذلك، تجاهل هذه الرسالة.',
+    ].join('\n\n');
+    const html = [
+      '<p>وصلنا طلب إعادة تعيين كلمة المرور لحسابك في إترا.</p>',
+      `<p><a href="${escapeHtml(resetUrl.toString())}">إعادة تعيين كلمة المرور</a></p>`,
+      '<p>ينتهي الرابط خلال ساعة واحدة. إذا لم تطلب ذلك، تجاهل هذه الرسالة.</p>',
+    ].join('');
+
+    try {
+      const response = await fetch(delivery.webhookUrl, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(delivery.token ? { authorization: `Bearer ${delivery.token}` } : {}),
+        },
+        body: JSON.stringify({
+          from: delivery.from,
+          to: email,
+          subject,
+          text,
+          html,
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(`Password reset delivery failed: ${response.status}`);
+      }
+    } catch (error) {
+      this.logger.error('Password reset delivery failed', error);
+      throw new ServiceUnavailableException(
+        'تعذر إرسال رابط إعادة تعيين كلمة المرور حالياً',
+      );
+    }
+  }
+}
+
+function escapeHtml(input: string): string {
+  return input
+    .replaceAll('&', '&amp;')
+    .replaceAll('"', '&quot;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
 }

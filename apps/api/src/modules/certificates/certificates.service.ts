@@ -35,9 +35,6 @@ export class CertificatesService {
     const certificateNumber = await this.uniqueNumber();
     const verificationCode = randomBytes(8).toString('hex');
 
-    // TODO: توليد PDF فعلي ورفعه إلى Cloudflare R2 — هنا نخزّن المرجع
-    const pdfUrl = `https://certificates.etra.sa/${certificateNumber}.pdf`;
-
     const certificate = await this.prisma.certificate.create({
       data: {
         enrollmentId: params.enrollmentId,
@@ -45,7 +42,7 @@ export class CertificatesService {
         courseId: params.courseId,
         certificateNumber,
         verificationCode,
-        pdfUrl,
+        pdfUrl: null,
         status: 'ISSUED',
       },
     });
@@ -60,7 +57,7 @@ export class CertificatesService {
     this.realtime.emitToUser(params.studentId, SOCKET_EVENTS.CERTIFICATE_READY, {
       certificateId: certificate.id,
       certificateNumber,
-      pdfUrl,
+      pdfUrl: certificate.pdfUrl,
     });
 
     this.logger.log(`Certificate ${certificateNumber} issued for ${params.studentId}`);

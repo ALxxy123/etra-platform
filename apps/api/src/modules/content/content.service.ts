@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Lesson, LessonResource, Module } from '@prisma/client';
+import type { AuthUser } from '@etra/types';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { CourseAccessService } from '../courses/course-access.service';
 import type {
   CreateLessonDto,
   CreateModuleDto,
@@ -11,20 +13,30 @@ import type {
 
 @Injectable()
 export class ContentService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: CourseAccessService,
+  ) {}
 
   // ---- Modules ----
-  createModule(dto: CreateModuleDto): Promise<Module> {
+  async createModule(dto: CreateModuleDto, user: AuthUser): Promise<Module> {
+    await this.access.ensureCanManageCourse(user, dto.courseId);
     return this.prisma.module.create({ data: dto });
   }
 
-  async updateModule(id: string, dto: UpdateModuleDto): Promise<Module> {
-    await this.ensureModule(id);
+  async updateModule(
+    id: string,
+    dto: UpdateModuleDto,
+    user: AuthUser,
+  ): Promise<Module> {
+    const module = await this.ensureModule(id);
+    await this.access.ensureCanManageCourse(user, module.courseId);
     return this.prisma.module.update({ where: { id }, data: dto });
   }
 
-  async deleteModule(id: string): Promise<Module> {
-    await this.ensureModule(id);
+  async deleteModule(id: string, user: AuthUser): Promise<Module> {
+    const module = await this.ensureModule(id);
+    await this.access.ensureCanManageCourse(user, module.courseId);
     return this.prisma.module.update({
       where: { id },
       data: { deletedAt: new Date() },
@@ -32,17 +44,25 @@ export class ContentService {
   }
 
   // ---- Lessons ----
-  createLesson(dto: CreateLessonDto): Promise<Lesson> {
+  async createLesson(dto: CreateLessonDto, user: AuthUser): Promise<Lesson> {
+    const module = await this.ensureModule(dto.moduleId);
+    await this.access.ensureCanManageCourse(user, module.courseId);
     return this.prisma.lesson.create({ data: dto });
   }
 
-  async updateLesson(id: string, dto: UpdateLessonDto): Promise<Lesson> {
-    await this.ensureLesson(id);
+  async updateLesson(
+    id: string,
+    dto: UpdateLessonDto,
+    user: AuthUser,
+  ): Promise<Lesson> {
+    const lesson = await this.ensureLesson(id);
+    await this.access.ensureCanManageCourse(user, lesson.module.courseId);
     return this.prisma.lesson.update({ where: { id }, data: dto });
   }
 
-  async deleteLesson(id: string): Promise<Lesson> {
-    await this.ensureLesson(id);
+  async deleteLesson(id: string, user: AuthUser): Promise<Lesson> {
+    const lesson = await this.ensureLesson(id);
+    await this.access.ensureCanManageCourse(user, lesson.module.courseId);
     return this.prisma.lesson.update({
       where: { id },
       data: { deletedAt: new Date() },
@@ -50,30 +70,42 @@ export class ContentService {
   }
 
   // ---- Resources ----
-  createResource(dto: CreateResourceDto): Promise<LessonResource> {
+  async createResource(
+    dto: CreateResourceDto,
+    user: AuthUser,
+  ): Promise<LessonResource> {
+    const lesson = await this.ensureLesson(dto.lessonId);
+    await this.access.ensureCanManageCourse(user, lesson.module.courseId);
     return this.prisma.lessonResource.create({ data: dto });
   }
 
-  async deleteResource(id: string): Promise<LessonResource> {
-    const r = await this.prisma.lessonResource.findUnique({ where: { id } });
+  async deleteResource(id: string, user: AuthUser): Promise<LessonResource> {
+    const r = await this.prisma.lessonResource.findUnique({
+      where: { id },
+      include: { lesson: { include: { module: true } } },
+    });
     if (!r) throw new NotFoundException('الملف غير موجود');
+    await this.access.ensureCanManageCourse(user, r.lesson.module.courseId);
     return this.prisma.lessonResource.update({
       where: { id },
       data: { deletedAt: new Date() },
     });
   }
 
-  private async ensureModule(id: string): Promise<void> {
+  private async ensureModule(id: string): Promise<Module> {
     const m = await this.prisma.module.findFirst({
       where: { id, deletedAt: null },
     });
     if (!m) throw new NotFoundException('الوحدة غير موجودة');
+    return m;
   }
 
-  private async ensureLesson(id: string): Promise<void> {
+  private async ensureLesson(id: string) {
     const l = await this.prisma.lesson.findFirst({
       where: { id, deletedAt: null },
+      include: { module: true },
     });
     if (!l) throw new NotFoundException('الدرس غير موجود');
+    return l;
   }
 }

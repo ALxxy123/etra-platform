@@ -25,20 +25,23 @@ async function bootstrap(): Promise<void> {
   app.useGlobalFilters(new AllExceptionsFilter());
   app.useGlobalInterceptors(new TransformInterceptor());
 
-  // Swagger / OpenAPI
-  const config = new DocumentBuilder()
-    .setTitle('ETRA Platform API')
-    .setDescription('منصة إترا التعليمية — REST API')
-    .setVersion('1.0')
-    .addBearerAuth()
-    .build();
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api/docs', app, document);
+  if (process.env.NODE_ENV !== 'production') {
+    const config = new DocumentBuilder()
+      .setTitle('ETRA Platform API')
+      .setDescription('منصة إترا التعليمية — REST API')
+      .setVersion('1.0')
+      .addBearerAuth()
+      .build();
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('api/docs', app, document);
+  }
 
   const port = Number(process.env.PORT ?? 4000);
   await app.listen(port);
   logger.log(`🚀 API running on http://localhost:${port}/api`);
-  logger.log(`📚 Swagger on http://localhost:${port}/api/docs`);
+  if (process.env.NODE_ENV !== 'production') {
+    logger.log(`📚 Swagger on http://localhost:${port}/api/docs`);
+  }
 }
 
 void bootstrap();

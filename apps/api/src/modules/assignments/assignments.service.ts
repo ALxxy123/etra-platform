@@ -1,7 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Assignment, AssignmentSubmission } from '@prisma/client';
 import { SOCKET_EVENTS } from '@etra/constants';
+import type { AuthUser } from '@etra/types';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { CourseAccessService } from '../courses/course-access.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import type {
@@ -17,20 +19,23 @@ export class AssignmentsService {
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
     private readonly realtime: RealtimeGateway,
+    private readonly access: CourseAccessService,
   ) {}
 
-  listForCourse(courseId: string): Promise<Assignment[]> {
+  async listForCourse(courseId: string, user: AuthUser): Promise<Assignment[]> {
+    await this.access.ensureCanAccessCourse(user, courseId);
     return this.prisma.assignment.findMany({
       where: { courseId, deletedAt: null },
       orderBy: { createdAt: 'asc' },
     });
   }
 
-  async create(dto: CreateAssignmentDto): Promise<Assignment> {
+  async create(dto: CreateAssignmentDto, user: AuthUser): Promise<Assignment> {
     const course = await this.prisma.course.findFirst({
       where: { id: dto.courseId, deletedAt: null },
     });
     if (!course) throw new NotFoundException('الدورة غير موجودة');
+    await this.access.ensureCanManageCourse(user, dto.courseId);
 
     return this.prisma.assignment.create({
       data: {
@@ -40,8 +45,13 @@ export class AssignmentsService {
     });
   }
 
-  async update(id: string, dto: UpdateAssignmentDto): Promise<Assignment> {
-    await this.ensureAssignment(id);
+  async update(
+    id: string,
+    dto: UpdateAssignmentDto,
+    user: AuthUser,
+  ): Promise<Assignment> {
+    const assignment = await this.ensureAssignment(id);
+    await this.access.ensureCanManageCourse(user, assignment.courseId);
     return this.prisma.assignment.update({
       where: { id },
       data: {
@@ -51,8 +61,9 @@ export class AssignmentsService {
     });
   }
 
-  async delete(id: string): Promise<Assignment> {
-    await this.ensureAssignment(id);
+  async delete(id: string, user: AuthUser): Promise<Assignment> {
+    const assignment = await this.ensureAssignment(id);
+    await this.access.ensureCanManageCourse(user, assignment.courseId);
     return this.prisma.assignment.update({
       where: { id },
       data: { deletedAt: new Date() },
@@ -69,6 +80,7 @@ export class AssignmentsService {
       where: { id: assignmentId, deletedAt: null },
     });
     if (!assignment) throw new NotFoundException('المهمة غير موجودة');
+    await this.access.ensureStudentCourseEnrollment(studentId, assignment.courseId);
 
     const submission = await this.prisma.assignmentSubmission.upsert({
       where: { assignmentId_studentId: { assignmentId, studentId } },
@@ -89,8 +101,13 @@ export class AssignmentsService {
     });
 
     // إشعار المرشد المشرف على الطالب في هذه الدورة
-    const enrollment = await this.prisma.enrollment.findUnique({
-      where: { studentId_courseId: { studentId, courseId: assignment.courseId } },
+    const enrollment = await this.prisma.enrollment.findFirst({
+      where: {
+        studentId,
+        courseId: assignment.courseId,
+        deletedAt: null,
+        status: { in: ['ACTIVE', 'COMPLETED'] },
+      },
     });
     if (enrollment?.mentorId) {
       await this.notifications.create({
@@ -127,15 +144,19 @@ export class AssignmentsService {
 
   /** تصحيح المرشد للتسليم → إشعار الطالب */
   async review(
-    reviewerId: string,
+    user: AuthUser,
     submissionId: string,
     dto: ReviewSubmissionDto,
   ): Promise<AssignmentSubmission> {
+    await this.access.ensureCanReviewSubmission(user, submissionId);
     const existing = await this.prisma.assignmentSubmission.findUnique({
       where: { id: submissionId },
       include: { assignment: { select: { title: true } } },
     });
     if (!existing) throw new NotFoundException('التسليم غير موجود');
+    if (user.role !== 'ADMIN' && existing.studentId === user.id) {
+      throw new ForbiddenException('لا يمكنك مراجعة تسليمك');
+    }
 
     const submission = await this.prisma.assignmentSubmission.update({
       where: { id: submissionId },
@@ -143,7 +164,7 @@ export class AssignmentsService {
         score: dto.score,
         feedback: dto.feedback,
         status: dto.status,
-        reviewedById: reviewerId,
+        reviewedById: user.id,
         reviewedAt: new Date(),
       },
     });

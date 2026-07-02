@@ -25,6 +25,12 @@ export const envSchema = z.object({
   // CORS
   WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
 
+  // Password reset delivery webhook. The webhook receives the email payload.
+  PASSWORD_RESET_URL: z.string().url().optional(),
+  PASSWORD_RESET_DELIVERY_URL: z.string().url().optional(),
+  PASSWORD_RESET_DELIVERY_TOKEN: z.string().min(8).optional(),
+  PASSWORD_RESET_FROM: z.string().optional(),
+
   // Public API URL used in generated payment links. Include /api.
   API_PUBLIC_URL: z.string().url().default('http://localhost:4000/api'),
 

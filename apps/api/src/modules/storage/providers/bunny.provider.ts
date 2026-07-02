@@ -46,7 +46,7 @@ export class BunnyVideoProvider implements IVideoProvider {
     return {
       videoId: video.guid,
       uploadUrl: `https://video.bunnycdn.com/library/${libraryId}/videos/${video.guid}`,
-      headers: { AccessKey: apiKey },
+      headers: {},
     };
   }
 }

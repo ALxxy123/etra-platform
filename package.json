@@ -8,10 +8,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "turbo run build",
-    "dev": "turbo run dev",
-    "lint": "turbo run lint",
-    "typecheck": "turbo run typecheck",
+    "build": "pnpm -r --filter \"./packages/*\" build && pnpm --filter @etra/api build && pnpm --filter @etra/web build",
+    "dev": "pnpm --parallel --filter @etra/api --filter @etra/web dev",
+    "lint": "pnpm --filter @etra/api lint && pnpm --filter @etra/web lint",
+    "typecheck": "pnpm -r --filter \"./packages/*\" typecheck && pnpm --filter @etra/api typecheck && pnpm --filter @etra/web typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",

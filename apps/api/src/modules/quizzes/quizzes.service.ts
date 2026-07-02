@@ -5,28 +5,36 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { QuizAttempt } from '@prisma/client';
+import type { AuthUser } from '@etra/types';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { CourseAccessService } from '../courses/course-access.service';
 import type { CreateQuizDto, SubmitAttemptDto, UpdateQuizDto } from './dto/quiz.dto';
 
 @Injectable()
 export class QuizzesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: CourseAccessService,
+  ) {}
 
-  async create(dto: CreateQuizDto) {
+  async create(dto: CreateQuizDto, user: AuthUser) {
     const course = await this.prisma.course.findFirst({
       where: { id: dto.courseId, deletedAt: null },
     });
     if (!course) throw new NotFoundException('الدورة غير موجودة');
+    await this.access.ensureCanManageCourse(user, dto.courseId);
     return this.prisma.quiz.create({ data: dto });
   }
 
-  async update(quizId: string, dto: UpdateQuizDto) {
-    await this.ensureQuiz(quizId);
+  async update(quizId: string, dto: UpdateQuizDto, user: AuthUser) {
+    const quiz = await this.ensureQuiz(quizId);
+    await this.access.ensureCanManageCourse(user, quiz.courseId);
     return this.prisma.quiz.update({ where: { id: quizId }, data: dto });
   }
 
-  async delete(quizId: string) {
-    await this.ensureQuiz(quizId);
+  async delete(quizId: string, user: AuthUser) {
+    const quiz = await this.ensureQuiz(quizId);
+    await this.access.ensureCanManageCourse(user, quiz.courseId);
     return this.prisma.quiz.update({
       where: { id: quizId },
       data: { deletedAt: new Date() },
@@ -34,7 +42,7 @@ export class QuizzesService {
   }
 
   /** يعيد الاختبار بأسئلته وخياراته بدون كشف الإجابات الصحيحة */
-  async getForStudent(quizId: string) {
+  async getForStudent(quizId: string, user: AuthUser) {
     const quiz = await this.prisma.quiz.findFirst({
       where: { id: quizId, deletedAt: null },
       include: {
@@ -50,6 +58,7 @@ export class QuizzesService {
       },
     });
     if (!quiz) throw new NotFoundException('الاختبار غير موجود');
+    await this.access.ensureCanAccessCourse(user, quiz.courseId);
     return quiz;
   }
 
@@ -58,6 +67,7 @@ export class QuizzesService {
       where: { id: quizId, deletedAt: null },
     });
     if (!quiz) throw new NotFoundException('الاختبار غير موجود');
+    await this.access.ensureStudentCourseEnrollment(studentId, quiz.courseId);
 
     const prior = await this.prisma.quizAttempt.count({
       where: { quizId, studentId },
@@ -89,6 +99,10 @@ export class QuizzesService {
     if (!attempt || attempt.studentId !== studentId) {
       throw new NotFoundException('المحاولة غير موجودة');
     }
+    await this.access.ensureStudentCourseEnrollment(
+      studentId,
+      attempt.quiz.courseId,
+    );
     if (attempt.status !== 'IN_PROGRESS') {
       throw new BadRequestException('تم تسليم هذه المحاولة مسبقاً');
     }
@@ -140,7 +154,9 @@ export class QuizzesService {
     return { score, passed };
   }
 
-  listMyAttempts(studentId: string, quizId: string) {
+  async listMyAttempts(studentId: string, quizId: string) {
+    const quiz = await this.ensureQuiz(quizId);
+    await this.access.ensureStudentCourseEnrollment(studentId, quiz.courseId);
     return this.prisma.quizAttempt.findMany({
       where: { studentId, quizId },
       orderBy: { attemptNo: 'desc' },

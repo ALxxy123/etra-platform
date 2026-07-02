@@ -1,13 +1,18 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
+import { ROLE_PERMISSIONS } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
+import { PrismaService } from '../../../database/prisma/prisma.service';
 import type { AccessTokenPayload } from '../tokens.service';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(config: ConfigService) {
+  constructor(
+    config: ConfigService,
+    private readonly prisma: PrismaService,
+  ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
@@ -16,12 +21,20 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   /** ما يُرجَع هنا يُحقن في request.user */
-  validate(payload: AccessTokenPayload): AuthUser {
+  async validate(payload: AccessTokenPayload): Promise<AuthUser> {
+    const user = await this.prisma.user.findFirst({
+      where: { id: payload.sub, deletedAt: null },
+      select: { id: true, email: true, role: true, fullName: true, status: true },
+    });
+    if (!user || user.status !== 'ACTIVE') {
+      throw new UnauthorizedException('جلسة غير صالحة');
+    }
     return {
-      id: payload.sub,
-      email: payload.email,
-      role: payload.role,
-      fullName: payload.fullName,
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      fullName: user.fullName,
+      permissions: ROLE_PERMISSIONS[user.role],
     };
   }
 }

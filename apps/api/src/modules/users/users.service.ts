@@ -128,6 +128,10 @@ export class UsersService {
         where: { id },
         data: { role },
       });
+      await tx.refreshToken.updateMany({
+        where: { userId: id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
 
       await tx.wallet.upsert({
         where: { userId: id },
@@ -159,7 +163,15 @@ export class UsersService {
 
   async updateStatus(id: string, status: UserStatus): Promise<SafeUser> {
     await this.findByIdOrThrow(id);
-    return toSafeUser(await this.users.update(id, { status }));
+    const user = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({ where: { id }, data: { status } });
+      await tx.refreshToken.updateMany({
+        where: { userId: id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      return updated;
+    });
+    return toSafeUser(user);
   }
 
   async assignMentor(

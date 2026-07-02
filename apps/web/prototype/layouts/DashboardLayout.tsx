@@ -1,11 +1,22 @@
 import { useMemo } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { dashboardPathForRole, isEtraSessionAuthed, readEtraRole } from '../lib/cartStorage'
 import { navForPath } from '../nav/config'
 import './DashboardLayout.css'
 
 export function DashboardLayout() {
   const { pathname } = useLocation()
   const navItems = useMemo(() => navForPath(pathname), [pathname])
+  const role = readEtraRole()
+  const expectedPrefix = `/${role}`
+
+  if (!isEtraSessionAuthed()) {
+    return <Navigate to="/login" replace />
+  }
+
+  if (!pathname.startsWith(expectedPrefix)) {
+    return <Navigate to={dashboardPathForRole(role)} replace />
+  }
 
   return (
     <div className="dash-shell">

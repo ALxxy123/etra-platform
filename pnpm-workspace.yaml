@@ -1,6 +1,11 @@
 packages:
   - "apps/*"
   - "packages/*"
+overrides:
+  "@hono/node-server": "^1.19.13"
+  "js-yaml": "^4.3.0"
+  "multer": "^2.2.0"
+  "postcss": "^8.5.16"
 allowBuilds:
   '@prisma/client': true
   '@prisma/engines': true

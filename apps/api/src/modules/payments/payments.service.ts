@@ -261,7 +261,7 @@ export class PaymentsService {
     });
 
     if (payment.type === 'ONE_TIME' && payment.courseId) {
-      await this.enrollments.enroll(payment.userId, payment.courseId);
+      await this.enrollments.enrollAfterPayment(payment.userId, payment.courseId);
     } else if (payment.type === 'SUBSCRIPTION' && payment.subscriptionId) {
       const sub = await this.subscriptions.activate(payment.subscriptionId);
       if (sub.ambassadorId) {

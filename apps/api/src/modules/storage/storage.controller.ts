@@ -1,6 +1,8 @@
 import { Body, Controller, Get, Param, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ROLES } from '@etra/constants';
+import type { AuthUser } from '@etra/types';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { StorageService } from './storage.service';
 import {
@@ -15,8 +17,8 @@ export class StorageController {
   constructor(private readonly storage: StorageService) {}
 
   @Get('video/:id/playback')
-  playback(@Param('id') id: string) {
-    return this.storage.getVideoPlaybackUrl(id);
+  playback(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.storage.getVideoPlaybackUrl(id, user);
   }
 
   @Roles(ROLES.ADMIN, ROLES.MENTOR)

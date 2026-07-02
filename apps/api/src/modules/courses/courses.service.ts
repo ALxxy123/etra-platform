@@ -5,8 +5,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Course, Prisma } from '@prisma/client';
+import { ROLES } from '@etra/constants';
 import type { PaginatedResult } from '@etra/types';
+import type { AuthUser } from '@etra/types';
 import type { CreateCourseInput, UpdateCourseInput } from '@etra/validators';
+import { CourseAccessService } from './course-access.service';
 import {
   COURSES_REPOSITORY,
   type ICoursesRepository,
@@ -17,6 +20,7 @@ export class CoursesService {
   constructor(
     @Inject(COURSES_REPOSITORY)
     private readonly courses: ICoursesRepository,
+    private readonly access: CourseAccessService,
   ) {}
 
   async listPublic(params: {
@@ -41,20 +45,25 @@ export class CoursesService {
     page: number;
     pageSize: number;
     status?: string;
+    user: AuthUser;
   }): Promise<PaginatedResult<Course>> {
-    const where: Prisma.CourseWhereInput = params.status
-      ? { status: params.status as never }
-      : {};
+    const where: Prisma.CourseWhereInput = {
+      ...(params.status ? { status: params.status as never } : {}),
+      ...(params.user.role === ROLES.MENTOR ? { createdById: params.user.id } : {}),
+    };
     return this.paginate(params.page, params.pageSize, where);
   }
 
   async getBySlugOrThrow(slug: string): Promise<Course> {
     const course = await this.courses.findBySlug(slug);
-    if (!course) throw new NotFoundException('الدورة غير موجودة');
+    if (!course || course.status !== 'PUBLISHED') {
+      throw new NotFoundException('الدورة غير موجودة');
+    }
     return course;
   }
 
-  async getStructureOrThrow(id: string): Promise<Course> {
+  async getStructureOrThrow(id: string, user: AuthUser): Promise<Course> {
+    await this.access.ensureCanAccessCourse(user, id);
     const course = await this.courses.findStructure(id);
     if (!course) throw new NotFoundException('الدورة غير موجودة');
     return course;
@@ -74,23 +83,21 @@ export class CoursesService {
     } as Prisma.CourseCreateInput);
   }
 
-  async update(id: string, input: UpdateCourseInput): Promise<Course> {
-    await this.getByIdOrThrow(id);
+  async update(
+    id: string,
+    input: UpdateCourseInput,
+    user: AuthUser,
+  ): Promise<Course> {
+    await this.access.ensureCanManageCourse(user, id);
     return this.courses.update(id, {
       ...input,
       ...(input.status === 'PUBLISHED' ? { publishedAt: new Date() } : {}),
     } as Prisma.CourseUpdateInput);
   }
 
-  async remove(id: string): Promise<Course> {
-    await this.getByIdOrThrow(id);
+  async remove(id: string, user: AuthUser): Promise<Course> {
+    await this.access.ensureCanManageCourse(user, id);
     return this.courses.softDelete(id);
-  }
-
-  private async getByIdOrThrow(id: string): Promise<Course> {
-    const course = await this.courses.findById(id);
-    if (!course) throw new NotFoundException('الدورة غير موجودة');
-    return course;
   }
 
   private async paginate(

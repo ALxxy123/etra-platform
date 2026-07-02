@@ -1,0 +1,131 @@
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { ROLES } from '@etra/constants';
+import type { AuthUser } from '@etra/types';
+import { PrismaService } from '../../database/prisma/prisma.service';
+
+const ACTIVE_ENROLLMENT_STATUSES = ['ACTIVE', 'COMPLETED'] as const;
+
+@Injectable()
+export class CourseAccessService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async ensureCanManageCourse(user: AuthUser, courseId: string) {
+    const course = await this.prisma.course.findFirst({
+      where: { id: courseId, deletedAt: null },
+      select: { id: true, status: true, createdById: true },
+    });
+    if (!course) throw new NotFoundException('الدورة غير موجودة');
+    if (user.role === ROLES.ADMIN) return course;
+    if (user.role === ROLES.MENTOR && course.createdById === user.id) {
+      return course;
+    }
+    throw new ForbiddenException('ليس لديك صلاحية إدارة هذه الدورة');
+  }
+
+  async ensureCanAccessCourse(user: AuthUser, courseId: string) {
+    if (user.role === ROLES.ADMIN || user.role === ROLES.MENTOR) {
+      return this.ensureCanManageCourse(user, courseId);
+    }
+    if (user.role === ROLES.STUDENT) {
+      return this.ensureStudentCourseEnrollment(user.id, courseId);
+    }
+    throw new ForbiddenException('ليس لديك صلاحية الوصول لهذه الدورة');
+  }
+
+  async ensureStudentCourseEnrollment(studentId: string, courseId: string) {
+    const enrollment = await this.prisma.enrollment.findFirst({
+      where: {
+        studentId,
+        courseId,
+        deletedAt: null,
+        status: { in: [...ACTIVE_ENROLLMENT_STATUSES] },
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        course: { deletedAt: null, status: 'PUBLISHED' },
+      },
+      select: { id: true, courseId: true },
+    });
+    if (!enrollment) {
+      throw new ForbiddenException('لست مسجلاً في هذه الدورة');
+    }
+    return enrollment;
+  }
+
+  async ensureCanAccessLesson(user: AuthUser, lessonId: string) {
+    const lesson = await this.prisma.lesson.findFirst({
+      where: { id: lessonId, deletedAt: null },
+      include: { module: { include: { course: true } } },
+    });
+    if (!lesson || lesson.module.deletedAt || lesson.module.course.deletedAt) {
+      throw new NotFoundException('الدرس غير موجود');
+    }
+    if (
+      lesson.isPreview &&
+      lesson.module.course.status === 'PUBLISHED' &&
+      user.role !== ROLES.AMBASSADOR
+    ) {
+      return lesson;
+    }
+    await this.ensureCanAccessCourse(user, lesson.module.courseId);
+    return lesson;
+  }
+
+  async ensureCanAccessVideo(user: AuthUser, videoId: string) {
+    const lesson = await this.prisma.lesson.findFirst({
+      where: { bunnyVideoId: videoId, deletedAt: null },
+      include: { module: { include: { course: true } } },
+    });
+    if (!lesson || lesson.module.deletedAt || lesson.module.course.deletedAt) {
+      throw new NotFoundException('الفيديو غير موجود');
+    }
+    if (
+      lesson.isPreview &&
+      lesson.module.course.status === 'PUBLISHED' &&
+      user.role !== ROLES.AMBASSADOR
+    ) {
+      return lesson;
+    }
+    await this.ensureCanAccessCourse(user, lesson.module.courseId);
+    return lesson;
+  }
+
+  async ensureCanReviewSubmission(user: AuthUser, submissionId: string) {
+    if (user.role === ROLES.ADMIN) return;
+    if (user.role !== ROLES.MENTOR) {
+      throw new ForbiddenException('ليس لديك صلاحية مراجعة هذا التسليم');
+    }
+
+    const submission = await this.prisma.assignmentSubmission.findUnique({
+      where: { id: submissionId },
+      include: { assignment: { select: { courseId: true, deletedAt: true } } },
+    });
+    if (!submission || submission.assignment.deletedAt) {
+      throw new NotFoundException('التسليم غير موجود');
+    }
+
+    const assignment = await this.prisma.mentorStudent.findFirst({
+      where: {
+        mentorId: user.id,
+        studentId: submission.studentId,
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+    const enrollment = await this.prisma.enrollment.findFirst({
+      where: {
+        mentorId: user.id,
+        studentId: submission.studentId,
+        courseId: submission.assignment.courseId,
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+
+    if (!assignment && !enrollment) {
+      throw new ForbiddenException('ليس لديك صلاحية مراجعة هذا التسليم');
+    }
+  }
+}

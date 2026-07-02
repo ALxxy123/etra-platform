@@ -23,10 +23,29 @@ export class EnrollmentsService {
 
   /** تسجيل مباشر (للدورات المجانية) أو يُستدعى من PaymentsService بعد الدفع */
   async enroll(studentId: string, courseId: string): Promise<Enrollment> {
+    return this.createEnrollment(studentId, courseId, { allowPaid: false });
+  }
+
+  /** تسجيل بعد دفعة مؤكدة من مزود الدفع */
+  async enrollAfterPayment(
+    studentId: string,
+    courseId: string,
+  ): Promise<Enrollment> {
+    return this.createEnrollment(studentId, courseId, { allowPaid: true });
+  }
+
+  private async createEnrollment(
+    studentId: string,
+    courseId: string,
+    options: { allowPaid: boolean },
+  ): Promise<Enrollment> {
     const course = await this.prisma.course.findFirst({
-      where: { id: courseId, deletedAt: null },
+      where: { id: courseId, deletedAt: null, status: 'PUBLISHED' },
     });
     if (!course) throw new NotFoundException('الدورة غير موجودة');
+    if (!options.allowPaid && (!course.isFree || Number(course.price) > 0)) {
+      throw new BadRequestException('هذه الدورة تتطلب دفعاً قبل التسجيل');
+    }
 
     const existing = await this.prisma.enrollment.findUnique({
       where: { studentId_courseId: { studentId, courseId } },
@@ -85,6 +104,16 @@ export class EnrollmentsService {
       where: { studentId_courseId: { studentId, courseId } },
     });
     if (!enrollment) throw new BadRequestException('لست مسجّلاً في هذه الدورة');
+    if (!['ACTIVE', 'COMPLETED'].includes(enrollment.status)) {
+      throw new BadRequestException('تسجيلك في هذه الدورة غير نشط');
+    }
+    if (
+      input.completed &&
+      lesson.durationSeconds > 0 &&
+      input.watchedSeconds < Math.ceil(lesson.durationSeconds * 0.9)
+    ) {
+      throw new BadRequestException('لم يتم استيفاء مدة مشاهدة الدرس');
+    }
 
     await this.prisma.lessonProgress.upsert({
       where: {

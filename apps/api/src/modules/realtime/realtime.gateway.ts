@@ -18,7 +18,10 @@ function userRoom(userId: string): string {
  * وتضع كل مستخدم في غرفة خاصة به ليتلقى أحداثه فقط.
  */
 @WebSocketGateway({
-  cors: { origin: true, credentials: true },
+  cors: {
+    origin: (process.env.WEB_ORIGIN ?? 'http://localhost:3000').split(','),
+    credentials: true,
+  },
 })
 export class RealtimeGateway implements OnGatewayConnection {
   private readonly logger = new Logger(RealtimeGateway.name);

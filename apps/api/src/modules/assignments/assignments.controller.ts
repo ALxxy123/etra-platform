@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ROLES } from '@etra/constants';
+import type { AuthUser } from '@etra/types';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { AssignmentsService } from './assignments.service';
@@ -27,15 +28,19 @@ import {
 export class AssignmentsController {
   constructor(private readonly assignments: AssignmentsService) {}
 
+  @Roles(ROLES.ADMIN, ROLES.MENTOR, ROLES.STUDENT)
   @Get()
-  listForCourse(@Query('courseId', ParseUUIDPipe) courseId: string) {
-    return this.assignments.listForCourse(courseId);
+  listForCourse(
+    @Query('courseId', ParseUUIDPipe) courseId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.assignments.listForCourse(courseId, user);
   }
 
   @Roles(ROLES.ADMIN, ROLES.MENTOR)
   @Post()
-  create(@Body() dto: CreateAssignmentDto) {
-    return this.assignments.create(dto);
+  create(@Body() dto: CreateAssignmentDto, @CurrentUser() user: AuthUser) {
+    return this.assignments.create(dto, user);
   }
 
   @Roles(ROLES.ADMIN, ROLES.MENTOR)
@@ -43,14 +48,15 @@ export class AssignmentsController {
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateAssignmentDto,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.assignments.update(id, dto);
+    return this.assignments.update(id, dto, user);
   }
 
   @Roles(ROLES.ADMIN, ROLES.MENTOR)
   @Delete(':id')
-  delete(@Param('id', ParseUUIDPipe) id: string) {
-    return this.assignments.delete(id);
+  delete(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.assignments.delete(id, user);
   }
 
   @Roles(ROLES.STUDENT)
@@ -78,10 +84,10 @@ export class AssignmentsController {
   @Roles(ROLES.MENTOR, ROLES.ADMIN)
   @Patch('submissions/:id/review')
   review(
-    @CurrentUser('id') reviewerId: string,
+    @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ReviewSubmissionDto,
   ) {
-    return this.assignments.review(reviewerId, id, dto);
+    return this.assignments.review(user, id, dto);
   }
 }
