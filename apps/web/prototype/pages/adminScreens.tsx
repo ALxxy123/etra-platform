@@ -20,7 +20,7 @@ import { InputField, TextAreaField } from '../components/InputField/InputField'
 import { PageHeader } from '../components/PageHeader/PageHeader'
 import { StatCard } from '../components/StatCard/StatCard'
 import { Table } from '../components/Table/Table'
-import { backendDelete, backendPatch, useBackendData } from '../lib/backendClient'
+import { backendDelete, backendPatch, backendPost, useBackendData } from '../lib/backendClient'
 import { formatArCurrency, formatArNumber } from '../lib/formatAr'
 
 type AdminPaymentSummary = {
@@ -670,27 +670,143 @@ export function AdminPlatformSettings() {
   )
 }
 
+const COURSE_LEVELS = ['BEGINNER', 'INTERMEDIATE', 'ADVANCED'] as const
+function levelLabelAr(level: string) {
+  if (level === 'INTERMEDIATE') return 'متوسط'
+  if (level === 'ADVANCED') return 'متقدم'
+  return 'مبتدئ'
+}
+
+const EMPTY_COURSE_FORM = { title: '', slug: '', price: '0', level: 'BEGINNER' as string, isFree: true, status: 'DRAFT' as string }
+
 export function AdminTracks() {
-  const { courses } = useAdminData()
-  const rows = courses.items.map((course) => ({
-    n: course.title,
-    st: statusLabel(course.status),
-    c: '—',
-  }))
+  const [reloadKey, setReloadKey] = useState(0)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [showForm, setShowForm] = useState(false)
+  const [form, setForm] = useState(EMPTY_COURSE_FORM)
+  const courses = useBackendData('/courses/admin?pageSize=100', EMPTY_COURSES, true, reloadKey)
+  const reload = () => setReloadKey((k) => k + 1)
+
+  async function run(id: string, action: () => Promise<unknown>) {
+    setBusyId(id)
+    setError(null)
+    try {
+      await action()
+      reload()
+    } catch {
+      setError('تعذّر تنفيذ العملية. تأكد من صلاحيات الإدارة.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  function togglePublish(course: AdminCourse) {
+    const status = course.status === 'PUBLISHED' ? 'DRAFT' : 'PUBLISHED'
+    void run(course.id, () => backendPatch(`/courses/${course.id}`, { status }))
+  }
+
+  function removeCourse(course: AdminCourse) {
+    if (!window.confirm(`حذف الدورة «${course.title}»؟`)) return
+    void run(course.id, () => backendDelete(`/courses/${course.id}`))
+  }
+
+  async function createCourse() {
+    setError(null)
+    if (form.title.trim().length < 3 || !/^[a-z0-9-]+$/.test(form.slug.trim())) {
+      setError('العنوان (٣ أحرف+) والـ slug (أحرف صغيرة/أرقام/شرطات) مطلوبان.')
+      return
+    }
+    setBusyId('new')
+    try {
+      await backendPost('/courses', {
+        title: form.title.trim(),
+        slug: form.slug.trim(),
+        price: Number(form.price) || 0,
+        isFree: form.isFree,
+        level: form.level,
+        status: form.status,
+      })
+      setForm(EMPTY_COURSE_FORM)
+      setShowForm(false)
+      reload()
+    } catch {
+      setError('تعذّر إنشاء الدورة. قد يكون الـ slug مستخدماً مسبقاً.')
+    } finally {
+      setBusyId(null)
+    }
+  }
 
   return (
     <Container>
-      <PageHeader title="إدارة المسارات" actions={<Button variant="primary">إضافة مسار +</Button>} />
-      <Table
-        rowKey={(r) => r.n}
-        columns={[
-          { key: 'n', header: 'المسار', render: (r) => r.n },
-          { key: 'st', header: 'الحالة', render: (r) => <Badge tone="success">{r.st}</Badge> },
-          { key: 'c', header: 'الطلاب', render: (r) => r.c },
-        ]}
-        rows={rows}
+      <PageHeader
+        title="إدارة المسارات"
+        actions={
+          <Button variant="primary" onClick={() => setShowForm((s) => !s)}>
+            {showForm ? 'إلغاء' : 'إضافة مسار +'}
+          </Button>
+        }
       />
-      {!rows.length ? <AdminEmpty text="لا توجد مسارات أو دورات محفوظة حالياً." /> : null}
+      {error ? <AdminEmpty text={error} /> : null}
+      {showForm ? (
+        <Card style={{ marginBottom: 16, display: 'grid', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <InputField label="عنوان الدورة" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+            <InputField label="slug (إنجليزي)" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} placeholder="intro-python" />
+            <InputField label="السعر (ريال)" type="number" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
+            <label style={{ display: 'grid', gap: 4 }}>
+              <span className="etra-small" style={{ fontWeight: 700 }}>المستوى</span>
+              <select value={form.level} onChange={(e) => setForm({ ...form, level: e.target.value })}>
+                {COURSE_LEVELS.map((l) => <option key={l} value={l}>{levelLabelAr(l)}</option>)}
+              </select>
+            </label>
+            <label style={{ display: 'grid', gap: 4 }}>
+              <span className="etra-small" style={{ fontWeight: 700 }}>الحالة</span>
+              <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+                <option value="DRAFT">مسودة</option>
+                <option value="PUBLISHED">منشورة</option>
+              </select>
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, alignSelf: 'end' }}>
+              <input type="checkbox" checked={form.isFree} onChange={(e) => setForm({ ...form, isFree: e.target.checked })} />
+              <span>دورة مجانية</span>
+            </label>
+          </div>
+          <div>
+            <Button variant="primary" onClick={createCourse} disabled={busyId === 'new'}>
+              {busyId === 'new' ? 'جارٍ الإنشاء...' : 'إنشاء الدورة'}
+            </Button>
+          </div>
+        </Card>
+      ) : null}
+      <Table
+        rowKey={(r) => r.id}
+        columns={[
+          { key: 'n', header: 'المسار', render: (r) => r.title },
+          { key: 'p', header: 'السعر', render: (r) => (r.price ? formatArCurrency(Number(r.price)) : 'مجاناً') },
+          {
+            key: 'st',
+            header: 'الحالة',
+            render: (r) => <Badge tone={r.status === 'PUBLISHED' ? 'success' : 'gray'}>{statusLabel(r.status)}</Badge>,
+          },
+          {
+            key: 'a',
+            header: '',
+            render: (r) => (
+              <div style={{ display: 'flex', gap: 6 }}>
+                <Button size="sm" variant="ghost" disabled={busyId === r.id} onClick={() => togglePublish(r)}>
+                  {r.status === 'PUBLISHED' ? 'إلغاء النشر' : 'نشر'}
+                </Button>
+                <Button size="sm" variant="danger" disabled={busyId === r.id} onClick={() => removeCourse(r)}>
+                  حذف
+                </Button>
+              </div>
+            ),
+          },
+        ]}
+        rows={courses.items}
+      />
+      {!courses.items.length ? <AdminEmpty text="لا توجد مسارات أو دورات محفوظة حالياً." /> : null}
     </Container>
   )
 }
