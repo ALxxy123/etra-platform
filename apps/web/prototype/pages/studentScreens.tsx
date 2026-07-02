@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Avatar } from '../components/Avatar/Avatar'
-import { backendPatch, firstName, useBackendData, useBackendUser } from '../lib/backendClient'
+import { backendPatch, backendPost, firstName, useBackendData, useBackendUser } from '../lib/backendClient'
 import { updateBackendUser } from '../lib/cartStorage'
 import { formatArNumber, formatArPercent } from '../lib/formatAr'
 import './student-dashboard.css'
@@ -24,8 +24,11 @@ type StudentEnrollment = {
 
 type StudentAssignment = {
   id: string
+  assignmentId?: string | null
   score?: number | null
   status: string
+  content?: string | null
+  feedback?: string | null
   createdAt?: string
   submittedAt?: string | null
   assignment?: { title?: string | null; courseId?: string | null } | null
@@ -476,22 +479,76 @@ export function StudentAssignments() {
 }
 
 export function StudentAssignmentDetail() {
+  const params = useParams<{ id: string }>()
+  const [reloadKey, setReloadKey] = useState(0)
+  const submissions = useBackendData('/assignments/mine', EMPTY_ASSIGNMENTS, true, reloadKey)
+  const submission = submissions.find((s) => s.id === params.id)
+  const [content, setContent] = useState('')
+  const [save, setSave] = useState<SaveState>({ kind: 'idle' })
+
+  useEffect(() => {
+    setContent(submission?.content ?? '')
+  }, [submission?.id, submission?.content])
+
+  const graded = submission?.status === 'GRADED'
+
+  async function submit() {
+    if (!submission?.assignmentId) {
+      setSave({ kind: 'error', message: 'تعذّر تحديد المهمة المرتبطة بهذا التسليم.' })
+      return
+    }
+    setSave({ kind: 'saving' })
+    try {
+      await backendPost(`/assignments/${submission.assignmentId}/submit`, { content: content.trim() })
+      setReloadKey((k) => k + 1)
+      setSave({ kind: 'ok', message: 'تم إرسال التسليم بنجاح.' })
+    } catch {
+      setSave({ kind: 'error', message: 'تعذّر الإرسال. تأكد من تسجيل الدخول وأن الواجب متاح.' })
+    }
+  }
+
   return (
-    <StudentPage title="تفاصيل الواجب" eyebrow="تظهر بيانات الواجب بعد اختيار مهمة من الباكند" action={<Badge tone="gray">غير محدد</Badge>}>
-      <div className="student-layout student-layout--main">
-        <Panel title="تعليمات الواجب">
-          <p>لا توجد تعليمات محفوظة لهذه المهمة حالياً.</p>
-          <pre className="student-code-snippet">{`// تظهر تعليمات الواجب هنا عند إضافتها من لوحة الإدارة`}</pre>
+    <StudentPage
+      title="تفاصيل الواجب"
+      eyebrow={submission?.assignment?.title ?? 'اختر مهمة من قائمة الواجبات'}
+      action={submission ? <Badge tone={graded ? 'success' : 'info'}>{graded ? 'مُقيَّم' : 'قيد المتابعة'}</Badge> : <Badge tone="gray">غير محدد</Badge>}
+    >
+      {submission ? (
+        <div className="student-layout student-layout--main">
+          <Panel title="التسليم">
+            <label className="student-form-wide">
+              نص التسليم
+              <textarea
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                rows={8}
+                maxLength={10000}
+                placeholder="اكتب حلّك أو أرفق رابطاً للمستودع/الملف..."
+                disabled={graded}
+              />
+            </label>
+            {save.message ? (
+              <p className={save.kind === 'error' ? 'student-empty-line' : 'student-text-link'} role="status">{save.message}</p>
+            ) : null}
+            <Button variant="primary" onClick={submit} disabled={save.kind === 'saving' || graded}>
+              {graded ? 'تم التقييم' : save.kind === 'saving' ? 'جارٍ الإرسال...' : 'تقديم الواجب'}
+            </Button>
+          </Panel>
+          <Panel title="التقييم">
+            <div className="student-feedback">
+              <strong>الدرجة</strong>
+              <p>{submission.score === null || submission.score === undefined ? 'بانتظار التقييم' : formatArNumber(submission.score)}</p>
+              <strong>ملاحظات المرشد</strong>
+              <p>{submission.feedback ?? 'سيظهر التقييم هنا بعد المراجعة.'}</p>
+            </div>
+          </Panel>
+        </div>
+      ) : (
+        <Panel>
+          <EmptyLine text="لم يُعثر على هذا التسليم. ارجع لقائمة الواجبات واختر مهمة." />
+          <Link to="/student/assignments" className="student-text-link">العودة للواجبات</Link>
         </Panel>
-        <Panel title="التسليم">
-          <div className="student-upload">اسحب ملفات PDF أو ZIP أو الصور هنا</div>
-          <Button variant="primary" block>تقديم الواجب</Button>
-          <div className="student-feedback">
-            <strong>ملاحظات المرشد</strong>
-            <p>سيظهر التقييم هنا بعد المراجعة.</p>
-          </div>
-        </Panel>
-      </div>
+      )}
     </StudentPage>
   )
 }
