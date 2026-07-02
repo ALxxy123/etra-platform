@@ -810,3 +810,138 @@ export function AdminTracks() {
     </Container>
   )
 }
+
+type AdminBlogPost = {
+  id: string
+  title: string
+  slug: string
+  status: string
+  excerpt?: string | null
+  author?: { fullName?: string | null } | null
+  category?: { name?: string | null } | null
+}
+
+const EMPTY_BLOG_POSTS: AdminBlogPost[] = []
+const EMPTY_POST_FORM = { title: '', slug: '', excerpt: '', content: '', status: 'DRAFT' as string }
+
+export function AdminBlog() {
+  const [reloadKey, setReloadKey] = useState(0)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [showForm, setShowForm] = useState(false)
+  const [form, setForm] = useState(EMPTY_POST_FORM)
+  const posts = useBackendData('/blog/admin/posts', EMPTY_BLOG_POSTS, true, reloadKey)
+  const reload = () => setReloadKey((k) => k + 1)
+
+  async function run(id: string, action: () => Promise<unknown>) {
+    setBusyId(id)
+    setError(null)
+    try {
+      await action()
+      reload()
+    } catch {
+      setError('تعذّر تنفيذ العملية. تأكد من صلاحيات الإدارة.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  function togglePublish(post: AdminBlogPost) {
+    const status = post.status === 'PUBLISHED' ? 'DRAFT' : 'PUBLISHED'
+    void run(post.id, () => backendPatch(`/blog/posts/${post.id}`, { status }))
+  }
+
+  function removePost(post: AdminBlogPost) {
+    if (!window.confirm(`حذف المقال «${post.title}»؟`)) return
+    void run(post.id, () => backendDelete(`/blog/posts/${post.id}`))
+  }
+
+  async function createPost() {
+    setError(null)
+    if (form.title.trim().length < 3 || !/^[a-z0-9-]+$/.test(form.slug.trim()) || form.content.trim().length < 1) {
+      setError('العنوان (٣ أحرف+)، الـ slug (أحرف صغيرة/أرقام/شرطات)، والمحتوى مطلوبة.')
+      return
+    }
+    setBusyId('new')
+    try {
+      await backendPost('/blog/posts', {
+        title: form.title.trim(),
+        slug: form.slug.trim(),
+        excerpt: form.excerpt.trim() || undefined,
+        content: form.content.trim(),
+        status: form.status,
+      })
+      setForm(EMPTY_POST_FORM)
+      setShowForm(false)
+      reload()
+    } catch {
+      setError('تعذّر إنشاء المقال. قد يكون الـ slug مستخدماً مسبقاً.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  return (
+    <Container>
+      <PageHeader
+        title="إدارة المدونة"
+        actions={
+          <Button variant="primary" onClick={() => setShowForm((s) => !s)}>
+            {showForm ? 'إلغاء' : 'مقال جديد +'}
+          </Button>
+        }
+      />
+      {error ? <AdminEmpty text={error} /> : null}
+      {showForm ? (
+        <Card style={{ marginBottom: 16, display: 'grid', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <InputField label="عنوان المقال" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+            <InputField label="slug (إنجليزي)" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} placeholder="my-post" />
+          </div>
+          <InputField label="مقتطف قصير (اختياري)" value={form.excerpt} onChange={(e) => setForm({ ...form, excerpt: e.target.value })} />
+          <TextAreaField label="المحتوى" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} rows={6} />
+          <label style={{ display: 'grid', gap: 4, maxWidth: 200 }}>
+            <span className="etra-small" style={{ fontWeight: 700 }}>الحالة</span>
+            <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+              <option value="DRAFT">مسودة</option>
+              <option value="PUBLISHED">منشور</option>
+            </select>
+          </label>
+          <div>
+            <Button variant="primary" onClick={createPost} disabled={busyId === 'new'}>
+              {busyId === 'new' ? 'جارٍ الإنشاء...' : 'نشر المقال'}
+            </Button>
+          </div>
+        </Card>
+      ) : null}
+      <Table
+        rowKey={(r) => r.id}
+        columns={[
+          { key: 't', header: 'العنوان', render: (r) => r.title },
+          { key: 'au', header: 'الكاتب', render: (r) => r.author?.fullName ?? '—' },
+          {
+            key: 'st',
+            header: 'الحالة',
+            render: (r) => <Badge tone={r.status === 'PUBLISHED' ? 'success' : 'gray'}>{statusLabel(r.status)}</Badge>,
+          },
+          {
+            key: 'a',
+            header: '',
+            render: (r) => (
+              <div style={{ display: 'flex', gap: 6 }}>
+                <Button size="sm" variant="ghost" disabled={busyId === r.id} onClick={() => togglePublish(r)}>
+                  {r.status === 'PUBLISHED' ? 'إلغاء النشر' : 'نشر'}
+                </Button>
+                <Button size="sm" variant="danger" disabled={busyId === r.id} onClick={() => removePost(r)}>
+                  حذف
+                </Button>
+              </div>
+            ),
+          },
+        ]}
+        rows={posts}
+      />
+      {!posts.length ? <AdminEmpty text="لا توجد مقالات محفوظة بعد." /> : null}
+    </Container>
+  )
+}

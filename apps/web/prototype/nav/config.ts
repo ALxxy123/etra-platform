@@ -52,6 +52,7 @@ export const ADMIN_NAV: NavItem[] = [
   { to: '/admin/support', label: 'تذاكر الدعم', icon: '🎫' },
   { to: '/admin/settings', label: 'إعدادات المنصة', icon: '⚙️' },
   { to: '/admin/tracks', label: 'إدارة المسارات', icon: '🗺️' },
+  { to: '/admin/blog', label: 'إدارة المدونة', icon: '📝' },
 ]
 
 export function navForPath(pathname: string): NavItem[] {

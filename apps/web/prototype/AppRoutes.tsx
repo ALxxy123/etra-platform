@@ -27,6 +27,7 @@ import {
 import {
   AdminAmbassadorDetail,
   AdminAnnouncements,
+  AdminBlog,
   AdminContentModeration,
   AdminEmailBroadcast,
   AdminFinance,
@@ -164,6 +165,7 @@ export function AppRoutes() {
           <Route path="support" element={<AdminSupportTickets />} />
           <Route path="settings" element={<AdminPlatformSettings />} />
           <Route path="tracks" element={<AdminTracks />} />
+          <Route path="blog" element={<AdminBlog />} />
         </Route>
       </Route>
 
