@@ -9,7 +9,11 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { bufferLogs: false });
+  // rawBody: true يحفظ الجسم الخام للطلبات — ضروري للتحقق من توقيع HMAC لـ webhook الدفع
+  const app = await NestFactory.create(AppModule, {
+    bufferLogs: false,
+    rawBody: true,
+  });
   const logger = new Logger('Bootstrap');
 
   app.setGlobalPrefix('api');

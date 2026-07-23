@@ -35,11 +35,17 @@ export const envSchema = z.object({
   API_PUBLIC_URL: z.string().url().default('http://localhost:4000/api'),
 
   // Payments
-  PAYMENT_GATEWAY: z.enum(['mock', 'moyasar']).default('mock'),
+  PAYMENT_GATEWAY: z.enum(['mock', 'moyasar', 'streampay']).default('mock'),
 
   // Moyasar
   MOYASAR_SECRET_KEY: z.string().optional(),
   MOYASAR_WEBHOOK_SECRET: z.string().optional(),
+
+  // StreamPay (streampay.sa) — x-api-key = base64("API_KEY:API_SECRET")
+  STREAMPAY_API_KEY: z.string().optional(),
+  STREAMPAY_API_SECRET: z.string().optional(),
+  STREAMPAY_WEBHOOK_SECRET: z.string().optional(),
+  STREAMPAY_API_BASE: z.string().url().optional(),
 
   // Bunny.net
   BUNNY_STREAM_LIBRARY_ID: z.string().optional(),

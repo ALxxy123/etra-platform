@@ -59,9 +59,10 @@ export class MoyasarProvider implements IPaymentProvider {
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await
-  async verifyWebhook(payload: unknown): Promise<VerifiedWebhook> {
-    // TODO: التحقق من توقيع الـ webhook عبر MOYASAR_WEBHOOK_SECRET
-    const body = payload as {
+  async verifyWebhook(rawBody: string): Promise<VerifiedWebhook> {
+    // ⚠️ Moyasar بوابة غير نشطة حالياً (البوابة النشطة StreamPay مع تحقق توقيع كامل).
+    // لا تفعّل Moyasar في الإنتاج قبل تطبيق التحقق من التوقيع عبر MOYASAR_WEBHOOK_SECRET.
+    const body = JSON.parse(rawBody || '{}') as {
       data?: { id: string; status: string; amount: number; metadata?: Record<string, string> };
       id?: string;
       status?: string;

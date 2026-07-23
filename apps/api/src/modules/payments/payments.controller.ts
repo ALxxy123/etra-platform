@@ -8,11 +8,13 @@ import {
   Param,
   Post,
   Query,
+  Req,
   Res,
+  type RawBodyRequest,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { ROLES } from '@etra/constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
@@ -66,16 +68,20 @@ export class PaymentsController {
     return this.payments.listMine(userId);
   }
 
-  /** webhook عام من Moyasar (بدون مصادقة JWT، يُتحقق بالتوقيع) */
+  /**
+   * webhook عام من بوابة الدفع (بدون مصادقة JWT — يُتحقق بتوقيع HMAC على الجسم الخام).
+   * StreamPay يرسل الترويسة `x-webhook-signature: t=..,v1=..`.
+   */
   @Public()
   @Throttle({ default: { ttl: 60_000, limit: 60 } })
   @HttpCode(HttpStatus.OK)
   @Post('webhook')
   async webhook(
-    @Body() payload: unknown,
-    @Headers('x-moyasar-signature') signature?: string,
+    @Req() req: RawBodyRequest<Request>,
+    @Headers('x-webhook-signature') signature?: string,
   ) {
-    await this.payments.handleWebhook(payload, signature);
+    const rawBody = req.rawBody?.toString('utf8') ?? '';
+    await this.payments.handleWebhook(rawBody, signature);
     return { received: true };
   }
 

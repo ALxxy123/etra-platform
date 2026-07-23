@@ -76,6 +76,7 @@ export class PaymentsService {
       description: payment.description ?? 'ETRA course',
       callbackUrl: this.callbackUrl(payment.id),
       metadata: { paymentId: payment.id },
+      productRef: { kind: 'course', id: course.id, name: course.title },
     });
 
     const updated = await this.prisma.payment.update({
@@ -126,6 +127,11 @@ export class PaymentsService {
       description: payment.description ?? 'ETRA subscription',
       callbackUrl: this.callbackUrl(payment.id),
       metadata: { paymentId: payment.id },
+      productRef: {
+        kind: 'subscription',
+        id: input.plan,
+        name: payment.description ?? `اشتراك ${input.plan}`,
+      },
     });
 
     const updated = await this.prisma.payment.update({
@@ -135,9 +141,9 @@ export class PaymentsService {
     return { payment: updated, paymentUrl };
   }
 
-  /** معالجة webhook الدفع (idempotent) */
-  async handleWebhook(payload: unknown, signature?: string): Promise<void> {
-    const verified = await this.provider.verifyWebhook(payload, signature);
+  /** معالجة webhook الدفع (idempotent) — يتحقق من التوقيع عبر الموفّر */
+  async handleWebhook(rawBody: string, signature?: string): Promise<void> {
+    const verified = await this.provider.verifyWebhook(rawBody, signature);
     const paymentId = verified.metadata.paymentId;
     if (!paymentId && !verified.providerPaymentId) {
       this.logger.warn('Webhook بدون paymentId في الـ metadata');

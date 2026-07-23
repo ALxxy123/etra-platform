@@ -27,8 +27,8 @@ export class MockPaymentProvider implements IPaymentProvider {
 
   // Useful for automated local tests or future mock webhooks.
   // eslint-disable-next-line @typescript-eslint/require-await
-  async verifyWebhook(payload: unknown): Promise<VerifiedWebhook> {
-    const body = payload as {
+  async verifyWebhook(rawBody: string): Promise<VerifiedWebhook> {
+    const body = JSON.parse(rawBody || '{}') as {
       id?: string;
       status?: string;
       amount?: number;

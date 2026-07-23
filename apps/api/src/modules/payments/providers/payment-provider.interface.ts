@@ -1,6 +1,18 @@
 export const PAYMENT_PROVIDER = Symbol('PAYMENT_PROVIDER');
 
-export type PaymentProviderName = 'MOYASAR' | 'MOCK';
+export type PaymentProviderName = 'MOYASAR' | 'MOCK' | 'STREAMPAY';
+
+/**
+ * مرجع لما يُباع بمصطلحات إترا. تحتاجه البوابات القائمة على كتالوج منتجات
+ * (مثل StreamPay) لتوفير/مطابقة منتج مقابل قبل إنشاء رابط الدفع.
+ * البوابات الأخرى (Moyasar/Mock) تتجاهله.
+ */
+export interface PaymentProductRef {
+  kind: 'course' | 'subscription';
+  /** معرّف الدورة، أو اسم خطة الاشتراك (MONTHLY/YEARLY) */
+  id: string;
+  name: string;
+}
 
 export interface CreatePaymentParams {
   amount: number; // بالريال
@@ -10,6 +22,8 @@ export interface CreatePaymentParams {
   callbackUrl: string;
   /** بيانات نربطها بالدفعة لاسترجاعها في الـ webhook */
   metadata: Record<string, string>;
+  /** ما الذي يُباع — للبوابات القائمة على المنتجات */
+  productRef?: PaymentProductRef;
 }
 
 export interface CreatePaymentResult {
@@ -32,8 +46,14 @@ export interface VerifiedWebhook {
 export interface IPaymentProvider {
   readonly name: PaymentProviderName;
   createPayment(params: CreatePaymentParams): Promise<CreatePaymentResult>;
+  /**
+   * يتحقق من الـ webhook ويستخرج نتيجته.
+   * @param rawBody الجسم الخام (بايتات) كما وصل — ضروري لحساب توقيع HMAC.
+   * @param signature قيمة ترويسة التوقيع.
+   * يجب أن يرمي إذا كان التوقيع غير صالح (fail closed).
+   */
   verifyWebhook(
-    payload: unknown,
+    rawBody: string,
     signature?: string,
   ): Promise<VerifiedWebhook>;
 }

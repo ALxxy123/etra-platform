@@ -76,6 +76,7 @@ enum PaymentStatus {
 enum PaymentProvider {
   MOYASAR
   MOCK
+  STREAMPAY
 }
 
 enum SubscriptionPlan {
@@ -368,6 +369,8 @@ model Course {
   categoryId       String?      @db.Uuid
   createdById      String?      @db.Uuid
   publishedAt      DateTime?
+  // معرّف المنتج المقابل في StreamPay (يُنشأ تلقائياً عند أول شراء)
+  streampayProductId String?    @db.Uuid
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt

@@ -8,6 +8,7 @@ import { PaymentsService } from './payments.service';
 import { PAYMENT_PROVIDER } from './providers/payment-provider.interface';
 import { MockPaymentProvider } from './providers/mock.provider';
 import { MoyasarProvider } from './providers/moyasar.provider';
+import { StreamPayProvider } from './providers/streampay.provider';
 
 @Module({
   imports: [EnrollmentsModule, SubscriptionsModule, AmbassadorsModule],
@@ -16,17 +17,30 @@ import { MoyasarProvider } from './providers/moyasar.provider';
     PaymentsService,
     MockPaymentProvider,
     MoyasarProvider,
+    StreamPayProvider,
     {
       provide: PAYMENT_PROVIDER,
       useFactory: (
         config: ConfigService,
         mock: MockPaymentProvider,
         moyasar: MoyasarProvider,
-      ) =>
-        config.get<string>('PAYMENT_GATEWAY') === 'moyasar'
-          ? moyasar
-          : mock,
-      inject: [ConfigService, MockPaymentProvider, MoyasarProvider],
+        streampay: StreamPayProvider,
+      ) => {
+        switch (config.get<string>('PAYMENT_GATEWAY')) {
+          case 'streampay':
+            return streampay;
+          case 'moyasar':
+            return moyasar;
+          default:
+            return mock;
+        }
+      },
+      inject: [
+        ConfigService,
+        MockPaymentProvider,
+        MoyasarProvider,
+        StreamPayProvider,
+      ],
     },
   ],
   exports: [PaymentsService],
