@@ -128,14 +128,18 @@ export class AuthController {
   }
 
   private cookieOptions(maxAge?: number) {
-    // في الإنتاج الواجهة على دومين مختلف عن الـAPI، و`lax` يمنع المتصفح من
-    // إرسال كوكي التجديد مع طلبات cross-site → الجلسة تنقطع عند كل تحديث صفحة.
-    // `none` يتطلب secure (متوفّر عبر HTTPS في الإنتاج).
+    // الواجهة تُقدَّم من نفس أصل الـAPI ⇒ `lax` يكفي ويحمي من CSRF.
+    // إن استُضيفت الواجهة على دومين آخر يلزم COOKIE_SAMESITE=none (مع HTTPS)،
+    // وإلا لن يرسل المتصفح كوكي التجديد وستنقطع الجلسة عند كل تحديث صفحة.
     const isProduction = process.env.NODE_ENV === 'production';
+    const sameSite = (process.env.COOKIE_SAMESITE ?? 'lax') as
+      | 'none'
+      | 'lax'
+      | 'strict';
     return {
       httpOnly: true,
-      secure: isProduction,
-      sameSite: (isProduction ? 'none' : 'lax') as 'none' | 'lax',
+      secure: isProduction || sameSite === 'none',
+      sameSite,
       path: '/api/auth',
       ...(maxAge ? { maxAge } : {}),
     };

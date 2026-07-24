@@ -8,9 +8,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "pnpm -r --filter \"./packages/*\" build && pnpm --filter @etra/api db:generate && pnpm --filter @etra/api build",
+    "build": "pnpm -r --filter \"./packages/*\" build && pnpm --filter @etra/api db:generate && pnpm --filter @etra/api build && pnpm run build:web",
+    "build:api": "pnpm -r --filter \"./packages/*\" build && pnpm --filter @etra/api db:generate && pnpm --filter @etra/api build",
     "build:web": "pnpm --filter @etra/web build",
-    "build:all": "pnpm run build && pnpm run build:web",
+    "build:all": "pnpm run build",
     "start": "pnpm --filter @etra/api db:deploy && node apps/api/dist/main.js",
     "dev": "pnpm --parallel --filter @etra/api --filter @etra/web dev",
     "lint": "pnpm --filter @etra/api lint && pnpm --filter @etra/web lint",
