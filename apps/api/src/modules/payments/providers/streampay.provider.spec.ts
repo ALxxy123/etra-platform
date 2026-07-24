@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { UnauthorizedException } from '@nestjs/common';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   StreamPayProvider,
   verifyStreamPaySignature,
@@ -129,6 +129,47 @@ describe('StreamPayProvider.verifyWebhook', () => {
     expect(result.providerSubscriptionId).toBe('sub_1');
     expect(result.providerLinkId).toBe('link_9');
     expect(result.periodEnd?.toISOString()).toBe('2026-09-01T00:00:00.000Z');
+  });
+
+  it('SUBSCRIPTION_CYCLE_RENEWED_SUCCESSFULLY: يجلب الاشتراك ليأخذ آخر فاتورة ونهاية الدورة', async () => {
+    const provider = providerWith({
+      STREAMPAY_WEBHOOK_SECRET: SECRET,
+      STREAMPAY_API_KEY: 'key',
+      STREAMPAY_API_SECRET: 'secret',
+    });
+    // ردّ مختلف لكل مسار — الموفّر يجلب الاشتراك ثم الفاتورة
+    const fetchMock = vi.fn().mockImplementation((url: string) => ({
+      ok: true,
+      json: async () =>
+        url.includes('/subscriptions/')
+          ? {
+              id: 'sub_1',
+              latest_invoice_id: 'inv_5',
+              current_period_end: '2026-10-01T00:00:00Z',
+              amount: '49.000',
+            }
+          : { id: 'inv_5', payment_link_id: 'link_9', subscription_id: 'sub_1' },
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const body = JSON.stringify({
+      event_type: 'SUBSCRIPTION_CYCLE_RENEWED_SUCCESSFULLY',
+      entity_type: 'SUBSCRIPTION',
+      entity_id: 'sub_1',
+      data: {},
+    });
+    const result = await provider.verifyWebhook(body, signHeader(body));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/subscriptions/sub_1'),
+      expect.objectContaining({ method: 'GET' }),
+    );
+    expect(result.status).toBe('paid');
+    expect(result.providerSubscriptionId).toBe('sub_1');
+    expect(result.providerInvoiceId).toBe('inv_5');
+    expect(result.periodEnd?.toISOString()).toBe('2026-10-01T00:00:00.000Z');
+    expect(result.amount).toBe(49);
+    vi.unstubAllGlobals();
   });
 
   it('maps SUBSCRIPTION_CYCLE_RENEWAL_FAILED to failed', async () => {

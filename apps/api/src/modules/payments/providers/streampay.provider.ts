@@ -34,6 +34,12 @@ interface StreamPayInvoice {
   period_end?: string | null;
   total_amount?: string | number | null;
 }
+interface StreamPaySubscription {
+  id: string;
+  latest_invoice_id?: string | null;
+  current_period_end?: string | null;
+  amount?: string | number | null;
+}
 
 /** أحداث تعني «وصلنا مال» */
 const PAID_EVENTS = new Set([
@@ -41,6 +47,9 @@ const PAID_EVENTS = new Set([
   'PAYMENT_MARKED_AS_PAID',
   // اكتمال الفاتورة = دورة الاشتراك تجدّدت بنجاح (توثيق StreamPay)
   'INVOICE_COMPLETED',
+  // موجود في لوحة StreamPay وغير موثّق — ندعمه احتياطاً لأن التجديد
+  // يجب أن يعمل أياً كان الحدث الذي ترسله البوابة فعلياً
+  'SUBSCRIPTION_CYCLE_RENEWED_SUCCESSFULLY',
 ]);
 
 /** أحداث تعني فشل/إلغاء الدفع */
@@ -221,16 +230,29 @@ export class StreamPayProvider implements IPaymentProvider {
       data.metadata,
     );
 
-    const isInvoiceEntity = body.entity_type === 'INVOICE';
     let providerInvoiceId =
-      data.invoice?.id ?? (isInvoiceEntity ? body.entity_id : undefined);
+      data.invoice?.id ??
+      (body.entity_type === 'INVOICE' ? body.entity_id : undefined);
     let providerLinkId = data.payment_link?.id ?? data.invoice?.payment_link_id;
     let providerSubscriptionId =
-      data.subscription?.id ?? data.invoice?.subscription_id;
+      data.subscription?.id ??
+      data.invoice?.subscription_id ??
+      (body.entity_type === 'SUBSCRIPTION' ? body.entity_id : undefined);
     let periodEnd = parseDate(
       data.invoice?.period_end ?? data.subscription?.current_period_end,
     );
     let amount = toNumber(data.payment?.amount ?? data.invoice?.total_amount);
+
+    // حدث تجديد على مستوى الاشتراك لا يحمل فاتورة — نجلب الاشتراك لنأخذ
+    // آخر فاتورة (مفتاح تفرّد الدورة) ونهاية الدورة.
+    if (status === 'paid' && !providerInvoiceId && providerSubscriptionId) {
+      const subscription = await this.getSubscription(providerSubscriptionId);
+      if (subscription) {
+        providerInvoiceId = subscription.latest_invoice_id ?? undefined;
+        periodEnd = periodEnd ?? parseDate(subscription.current_period_end);
+        if (!amount) amount = toNumber(subscription.amount);
+      }
+    }
 
     // حمولة أحداث الفواتير مختصرة ({id, url}) — نجلب الفاتورة لنعرف
     // رابط الدفع الأصلي والاشتراك ونهاية الدورة (مفاتيح ربط التجديد).
@@ -240,7 +262,6 @@ export class StreamPayProvider implements IPaymentProvider {
     ) {
       const invoice = await this.getInvoice(providerInvoiceId);
       if (invoice) {
-        providerInvoiceId = invoice.id ?? providerInvoiceId;
         providerLinkId = providerLinkId ?? invoice.payment_link_id ?? undefined;
         providerSubscriptionId =
           providerSubscriptionId ?? invoice.subscription_id ?? undefined;
@@ -260,6 +281,20 @@ export class StreamPayProvider implements IPaymentProvider {
       providerInvoiceId: providerInvoiceId ?? undefined,
       periodEnd,
     };
+  }
+
+  private async getSubscription(
+    id: string,
+  ): Promise<StreamPaySubscription | null> {
+    try {
+      return await this.request<StreamPaySubscription>(
+        'GET',
+        `/subscriptions/${id}`,
+      );
+    } catch (err) {
+      this.logger.warn(`تعذّر جلب اشتراك StreamPay ${id}: ${String(err)}`);
+      return null;
+    }
   }
 
   private async getInvoice(id: string): Promise<StreamPayInvoice | null> {
