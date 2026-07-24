@@ -21,11 +21,96 @@ const SIGNATURE_TOLERANCE_SEC = 300;
 interface StreamPayProduct {
   id: string;
   price: string | number;
+  type?: string;
 }
 interface StreamPayPaymentLink {
   id: string;
   url: string;
 }
+interface StreamPayInvoice {
+  id: string;
+  payment_link_id?: string | null;
+  subscription_id?: string | null;
+  period_end?: string | null;
+  total_amount?: string | number | null;
+}
+
+/** أحداث تعني «وصلنا مال» */
+const PAID_EVENTS = new Set([
+  'PAYMENT_SUCCEEDED',
+  'PAYMENT_MARKED_AS_PAID',
+  // اكتمال الفاتورة = دورة الاشتراك تجدّدت بنجاح (توثيق StreamPay)
+  'INVOICE_COMPLETED',
+]);
+
+/** أحداث تعني فشل/إلغاء الدفع */
+const FAILED_EVENTS = new Set([
+  'PAYMENT_FAILED',
+  'PAYMENT_CANCELED',
+  'PAYMENT_LINK_PAY_ATTEMPT_FAILED',
+  'SUBSCRIPTION_CYCLE_RENEWAL_FAILED',
+]);
+
+interface StreamPayWebhookBody {
+  event_type?: string;
+  entity_id?: string;
+  entity_type?: string;
+  data?: {
+    payment?: { id?: string; amount?: string | number };
+    invoice?: {
+      id?: string;
+      total_amount?: string | number | null;
+      payment_link_id?: string | null;
+      subscription_id?: string | null;
+      period_end?: string | null;
+      custom_metadata?: Record<string, unknown>;
+    };
+    subscription?: {
+      id?: string;
+      current_period_end?: string | null;
+      custom_metadata?: Record<string, unknown>;
+    };
+    payment_link?: { id?: string; custom_metadata?: Record<string, unknown> };
+    custom_metadata?: Record<string, unknown>;
+    metadata?: Record<string, unknown>;
+  };
+}
+
+/**
+ * يدمج كل أوعية الميتاداتا الممكنة في خريطة نصّية.
+ * الأخير يفوز، والقيم غير البدائية (كائنات متداخلة) تُتجاهل.
+ */
+function flattenMetadata(
+  ...sources: Array<Record<string, unknown> | undefined>
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const source of sources) {
+    if (!source) continue;
+    for (const [key, value] of Object.entries(source)) {
+      if (value === null || value === undefined) continue;
+      if (typeof value === 'object') continue;
+      out[key] = String(value);
+    }
+  }
+  return out;
+}
+
+function parseDate(value?: string | null): Date | undefined {
+  if (!value) return undefined;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? undefined : d;
+}
+
+function toNumber(value?: string | number | null): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** خريطة خطط إترا إلى دورة فوترة StreamPay */
+const PLAN_INTERVALS: Record<string, { interval: string; count: number }> = {
+  MONTHLY: { interval: 'MONTH', count: 1 },
+  YEARLY: { interval: 'YEAR', count: 1 },
+};
 
 /**
  * تحقق نقيّ من توقيع webhook الخاص بـ StreamPay.
@@ -116,40 +201,74 @@ export class StreamPayProvider implements IPaymentProvider {
       throw new UnauthorizedException('توقيع webhook غير صالح');
     }
 
-    const body = JSON.parse(rawBody) as {
-      event_type?: string;
-      entity_id?: string;
-      data?: {
-        payment?: { id?: string; amount?: number };
-        invoice?: { total_amount?: number };
-        payment_link?: { custom_metadata?: Record<string, string> };
-        custom_metadata?: Record<string, string>;
-      };
-    };
-
+    const body = JSON.parse(rawBody) as StreamPayWebhookBody;
+    const data = body.data ?? {};
     const event = body.event_type ?? '';
-    const status: VerifiedWebhook['status'] =
-      event === 'PAYMENT_SUCCEEDED' || event === 'PAYMENT_MARKED_AS_PAID'
-        ? 'paid'
-        : event === 'PAYMENT_FAILED' ||
-            event === 'PAYMENT_CANCELED' ||
-            event === 'PAYMENT_LINK_PAY_ATTEMPT_FAILED'
-          ? 'failed'
-          : 'pending';
 
-    const metadata =
-      body.data?.custom_metadata ??
-      body.data?.payment_link?.custom_metadata ??
-      {};
-    const amount =
-      body.data?.payment?.amount ?? body.data?.invoice?.total_amount ?? 0;
+    const status: VerifiedWebhook['status'] = PAID_EVENTS.has(event)
+      ? 'paid'
+      : FAILED_EVENTS.has(event)
+        ? 'failed'
+        : 'pending';
+
+    // StreamPay يمرّر custom_metadata الخاص برابط الدفع تحت `data.metadata`
+    // (كما في التوثيق)؛ نقبل كل الأشكال الممكنة حتى لا نفقد paymentId.
+    const metadata = flattenMetadata(
+      data.invoice?.custom_metadata,
+      data.subscription?.custom_metadata,
+      data.payment_link?.custom_metadata,
+      data.custom_metadata,
+      data.metadata,
+    );
+
+    const isInvoiceEntity = body.entity_type === 'INVOICE';
+    let providerInvoiceId =
+      data.invoice?.id ?? (isInvoiceEntity ? body.entity_id : undefined);
+    let providerLinkId = data.payment_link?.id ?? data.invoice?.payment_link_id;
+    let providerSubscriptionId =
+      data.subscription?.id ?? data.invoice?.subscription_id;
+    let periodEnd = parseDate(
+      data.invoice?.period_end ?? data.subscription?.current_period_end,
+    );
+    let amount = toNumber(data.payment?.amount ?? data.invoice?.total_amount);
+
+    // حمولة أحداث الفواتير مختصرة ({id, url}) — نجلب الفاتورة لنعرف
+    // رابط الدفع الأصلي والاشتراك ونهاية الدورة (مفاتيح ربط التجديد).
+    if (
+      providerInvoiceId &&
+      (!providerLinkId || !providerSubscriptionId || !periodEnd)
+    ) {
+      const invoice = await this.getInvoice(providerInvoiceId);
+      if (invoice) {
+        providerInvoiceId = invoice.id ?? providerInvoiceId;
+        providerLinkId = providerLinkId ?? invoice.payment_link_id ?? undefined;
+        providerSubscriptionId =
+          providerSubscriptionId ?? invoice.subscription_id ?? undefined;
+        periodEnd = periodEnd ?? parseDate(invoice.period_end);
+        if (!amount) amount = toNumber(invoice.total_amount);
+      }
+    }
 
     return {
-      providerPaymentId: body.data?.payment?.id ?? body.entity_id ?? '',
+      providerPaymentId: data.payment?.id ?? body.entity_id ?? '',
       status,
       amount,
       metadata,
+      eventType: event,
+      providerLinkId: providerLinkId ?? undefined,
+      providerSubscriptionId: providerSubscriptionId ?? undefined,
+      providerInvoiceId: providerInvoiceId ?? undefined,
+      periodEnd,
     };
+  }
+
+  private async getInvoice(id: string): Promise<StreamPayInvoice | null> {
+    try {
+      return await this.request<StreamPayInvoice>('GET', `/invoices/${id}`);
+    } catch (err) {
+      this.logger.warn(`تعذّر جلب فاتورة StreamPay ${id}: ${String(err)}`);
+      return null;
+    }
   }
 
   // ----- المنتجات (عكس دورات/خطط إترا في StreamPay) -----
@@ -163,19 +282,40 @@ export class StreamPayProvider implements IPaymentProvider {
         ? await this.courseProductId(ref.id)
         : await this.settingProductId(ref.id);
 
-    // أعِد استخدام المنتج فقط إن طابق السعر الحالي؛ وإلا أنشئ منتجاً بالسعر الصحيح
+    // الاشتراكات منتجات متكررة (تولّد subscription في StreamPay وتُجدَّد تلقائياً)،
+    // والدورات منتجات لمرة واحدة.
+    const recurring = ref.kind === 'subscription';
+    const desiredType = recurring ? 'RECURRING' : 'ONE_OFF';
+
+    // أعِد استخدام المنتج فقط إن طابق السعر **والنوع**؛ وإلا أنشئ منتجاً صحيحاً
+    // (منتجات الاشتراك القديمة أُنشئت ONE_OFF فلا تُجدَّد — يجب استبدالها).
     if (cachedId) {
       const existing = await this.getProduct(cachedId);
-      if (existing && Number(existing.price) === params.amount) {
+      if (
+        existing &&
+        Number(existing.price) === params.amount &&
+        (existing.type ?? desiredType) === desiredType
+      ) {
         return cachedId;
       }
+    }
+
+    const interval = recurring ? PLAN_INTERVALS[ref.id] : undefined;
+    if (recurring && !interval) {
+      throw new Error(`خطة اشتراك غير معروفة لـ StreamPay: ${ref.id}`);
     }
 
     const created = await this.request<StreamPayProduct>('POST', '/products', {
       name: ref.name,
       price: params.amount,
       currency: params.currency,
-      type: 'ONE_OFF',
+      type: desiredType,
+      ...(interval
+        ? {
+            recurring_interval: interval.interval,
+            recurring_interval_count: interval.count,
+          }
+        : {}),
       external_metadata: { etra_kind: ref.kind, etra_id: ref.id },
     });
 

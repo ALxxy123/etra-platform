@@ -87,6 +87,61 @@ describe('StreamPayProvider.verifyWebhook', () => {
     expect(result.providerPaymentId).toBe('pay_123');
   });
 
+  it('extracts paymentId from data.metadata — الشكل الذي يرسله StreamPay فعلياً', async () => {
+    const provider = providerWith({ STREAMPAY_WEBHOOK_SECRET: SECRET });
+    const body = JSON.stringify({
+      event_type: 'PAYMENT_SUCCEEDED',
+      entity_type: 'PAYMENT',
+      entity_id: 'pay_123',
+      data: {
+        payment: { id: 'pay_123', amount: '499.000' },
+        payment_link: { id: 'link_9' },
+        metadata: { paymentId: 'etra-payment-1', campaign_source: 'email' },
+      },
+    });
+    const result = await provider.verifyWebhook(body, signHeader(body));
+    expect(result.metadata.paymentId).toBe('etra-payment-1');
+    // معرّف رابط الدفع هو ما نخزّنه عند الإنشاء — لازم للمطابقة الاحتياطية
+    expect(result.providerLinkId).toBe('link_9');
+    expect(result.amount).toBe(499);
+  });
+
+  it('maps INVOICE_COMPLETED to paid with subscription/invoice refs (تجديد)', async () => {
+    const provider = providerWith({ STREAMPAY_WEBHOOK_SECRET: SECRET });
+    const body = JSON.stringify({
+      event_type: 'INVOICE_COMPLETED',
+      entity_type: 'INVOICE',
+      entity_id: 'inv_77',
+      data: {
+        invoice: {
+          id: 'inv_77',
+          subscription_id: 'sub_1',
+          payment_link_id: 'link_9',
+          period_end: '2026-09-01T00:00:00Z',
+          total_amount: '49.000',
+        },
+      },
+    });
+    const result = await provider.verifyWebhook(body, signHeader(body));
+    expect(result.status).toBe('paid');
+    expect(result.eventType).toBe('INVOICE_COMPLETED');
+    expect(result.providerInvoiceId).toBe('inv_77');
+    expect(result.providerSubscriptionId).toBe('sub_1');
+    expect(result.providerLinkId).toBe('link_9');
+    expect(result.periodEnd?.toISOString()).toBe('2026-09-01T00:00:00.000Z');
+  });
+
+  it('maps SUBSCRIPTION_CYCLE_RENEWAL_FAILED to failed', async () => {
+    const provider = providerWith({ STREAMPAY_WEBHOOK_SECRET: SECRET });
+    const body = JSON.stringify({
+      event_type: 'SUBSCRIPTION_CYCLE_RENEWAL_FAILED',
+      data: { subscription: { id: 'sub_1' } },
+    });
+    const result = await provider.verifyWebhook(body, signHeader(body));
+    expect(result.status).toBe('failed');
+    expect(result.providerSubscriptionId).toBe('sub_1');
+  });
+
   it('maps PAYMENT_FAILED to failed', async () => {
     const provider = providerWith({ STREAMPAY_WEBHOOK_SECRET: SECRET });
     const body = JSON.stringify({ event_type: 'PAYMENT_FAILED', data: {} });

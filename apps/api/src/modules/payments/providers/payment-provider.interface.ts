@@ -37,6 +37,16 @@ export interface VerifiedWebhook {
   status: 'paid' | 'failed' | 'pending';
   amount: number;
   metadata: Record<string, string>;
+  /** نوع الحدث كما أرسلته البوابة — لتمييز تجديد الاشتراك عن الدفعة الأولى */
+  eventType?: string;
+  /** معرّف رابط الدفع لدى البوابة (هو ما نخزّنه عند إنشاء الدفعة) */
+  providerLinkId?: string;
+  /** معرّف الاشتراك لدى البوابة — يظهر في فواتير التجديد */
+  providerSubscriptionId?: string;
+  /** معرّف الفاتورة — مفتاح تفرّد دورة التجديد (idempotency) */
+  providerInvoiceId?: string;
+  /** نهاية الدورة كما تحسبها البوابة */
+  periodEnd?: Date;
 }
 
 /**

@@ -20,6 +20,7 @@ import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import {
   PAYMENT_PROVIDER,
   type IPaymentProvider,
+  type VerifiedWebhook,
 } from './providers/payment-provider.interface';
 
 /** أسعار خطط الاشتراك (ريال) — قابلة للنقل إلى جدول settings لاحقاً */
@@ -144,20 +145,168 @@ export class PaymentsService {
   /** معالجة webhook الدفع (idempotent) — يتحقق من التوقيع عبر الموفّر */
   async handleWebhook(rawBody: string, signature?: string): Promise<void> {
     const verified = await this.provider.verifyWebhook(rawBody, signature);
-    const paymentId = verified.metadata.paymentId;
-    if (!paymentId && !verified.providerPaymentId) {
-      this.logger.warn('Webhook بدون paymentId في الـ metadata');
+
+    // إلغاء الاشتراك من طرف البوابة لا يرتبط بدفعة
+    if (verified.eventType === 'SUBSCRIPTION_CANCELED') {
+      await this.cancelSubscriptionFromWebhook(verified);
       return;
     }
 
-    const payment = paymentId
-      ? await this.prisma.payment.findUnique({ where: { id: paymentId } })
-      : await this.prisma.payment.findFirst({
-          where: { moyasarPaymentId: verified.providerPaymentId },
-        });
-    if (!payment) return;
+    const payment = await this.findPaymentForWebhook(verified);
+    if (!payment) {
+      this.logger.warn(
+        `Webhook (${verified.eventType ?? 'غير معروف'}) بلا دفعة مطابقة — ` +
+          `link=${verified.providerLinkId ?? '-'} invoice=${verified.providerInvoiceId ?? '-'}`,
+      );
+      return;
+    }
+
+    if (await this.tryRecordRenewal(payment, verified)) return;
 
     await this.settlePayment(payment, verified.status === 'paid');
+  }
+
+  /**
+   * يطابق حدث البوابة بدفعة إترا. الترتيب من الأدق للأعمّ:
+   * metadata.paymentId → معرّف رابط الدفع (ما نخزّنه) → معرّف الدفعة لدى البوابة
+   * → معرّف الاشتراك لدى البوابة (فواتير التجديد لا تحمل شيئاً من سابقاتها).
+   */
+  private async findPaymentForWebhook(
+    verified: VerifiedWebhook,
+  ): Promise<Payment | null> {
+    const paymentId = verified.metadata.paymentId;
+    if (paymentId) {
+      const byId = await this.prisma.payment.findUnique({
+        where: { id: paymentId },
+      });
+      if (byId) return byId;
+    }
+
+    for (const providerRef of [
+      verified.providerLinkId,
+      verified.providerPaymentId,
+    ]) {
+      if (!providerRef) continue;
+      const match = await this.prisma.payment.findFirst({
+        where: { moyasarPaymentId: providerRef },
+      });
+      if (match) return match;
+    }
+
+    if (verified.providerSubscriptionId) {
+      const sub = await this.subscriptions.findByProviderSubscriptionId(
+        verified.providerSubscriptionId,
+      );
+      if (sub) {
+        return this.prisma.payment.findFirst({
+          where: { subscriptionId: sub.id, status: 'PAID' },
+          orderBy: { createdAt: 'desc' },
+        });
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * تجديد دورة اشتراك: StreamPay يرسل `INVOICE_COMPLETED` لكل دورة ناجحة.
+   * أول فاتورة = الشراء الأصلي (نسجّل معرّفها على الدفعة)، وأي فاتورة لاحقة
+   * بمعرّف مختلف = تجديد → دفعة جديدة + تمديد الاشتراك.
+   * @returns true إذا عولج الحدث كتجديد (أو كتكرار لتجديد سابق).
+   */
+  private async tryRecordRenewal(
+    payment: Payment,
+    verified: VerifiedWebhook,
+  ): Promise<boolean> {
+    const invoiceId = verified.providerInvoiceId;
+    if (
+      verified.status !== 'paid' ||
+      !invoiceId ||
+      payment.type !== 'SUBSCRIPTION' ||
+      !payment.subscriptionId
+    ) {
+      return false;
+    }
+
+    if (verified.providerSubscriptionId) {
+      await this.subscriptions.linkProviderSubscription(
+        payment.subscriptionId,
+        verified.providerSubscriptionId,
+      );
+    }
+
+    const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
+    const knownInvoiceId = metadata.invoiceId;
+
+    // أول فاتورة نراها لهذه الدفعة = فاتورة الشراء الأصلي، نثبّتها للمقارنة لاحقاً
+    if (!knownInvoiceId) {
+      await this.prisma.payment.update({
+        where: { id: payment.id },
+        data: { metadata: { ...metadata, invoiceId } },
+      });
+      return false;
+    }
+    if (knownInvoiceId === invoiceId) return false; // تكرار لنفس الفاتورة
+
+    // تجديد: لا نكرّر إن سبق تسجيله (إعادة إرسال webhook)
+    const already = await this.prisma.payment.findFirst({
+      where: { moyasarPaymentId: invoiceId },
+    });
+    if (already) return true;
+
+    const renewal = await this.prisma.payment.create({
+      data: {
+        userId: payment.userId,
+        type: 'SUBSCRIPTION',
+        status: 'PAID',
+        provider: payment.provider,
+        amount: verified.amount > 0 ? verified.amount : payment.amount,
+        currency: payment.currency,
+        subscriptionId: payment.subscriptionId,
+        moyasarPaymentId: invoiceId,
+        description: 'تجديد اشتراك',
+        metadata: { gateway: this.provider.name, renewal: true, invoiceId },
+        paidAt: new Date(),
+      },
+    });
+
+    await this.subscriptions.renew(
+      payment.subscriptionId,
+      verified.periodEnd,
+      verified.providerSubscriptionId,
+    );
+
+    await this.notifications.create({
+      userId: payment.userId,
+      type: 'PAYMENT',
+      title: 'تم تجديد اشتراكك',
+      message: `تم تجديد اشتراكك بمبلغ ${Number(renewal.amount)} ${renewal.currency}`,
+      data: { paymentId: renewal.id },
+    });
+
+    this.logger.log(
+      `تجديد اشتراك ${payment.subscriptionId} عبر فاتورة ${invoiceId}`,
+    );
+    return true;
+  }
+
+  private async cancelSubscriptionFromWebhook(
+    verified: VerifiedWebhook,
+  ): Promise<void> {
+    if (!verified.providerSubscriptionId) return;
+    const sub = await this.subscriptions.findByProviderSubscriptionId(
+      verified.providerSubscriptionId,
+    );
+    if (!sub || sub.status === 'CANCELLED') return;
+
+    await this.subscriptions.cancelFromProvider(sub.id);
+    await this.notifications.create({
+      userId: sub.userId,
+      type: 'SUBSCRIPTION',
+      title: 'تم إلغاء اشتراكك',
+      message: 'تم إلغاء اشتراكك — يبقى وصولك فعّالاً حتى نهاية الدورة الحالية.',
+      data: { subscriptionId: sub.id },
+    });
   }
 
   async confirmMockPayment(

@@ -55,6 +55,70 @@ export class SubscriptionsService {
   }
 
   /**
+   * يجدّد دورة اشتراك قائمة بعد نجاح فاتورة التجديد لدى البوابة.
+   * يمدّ الدورة من نهايتها الحالية (لا من «الآن») حتى لا تضيع أيام،
+   * ويعيد تفعيل اشتراك منتهٍ إن جدّده المستخدم.
+   */
+  async renew(
+    subscriptionId: string,
+    periodEnd?: Date,
+    providerSubscriptionId?: string,
+  ): Promise<Subscription> {
+    const sub = await this.prisma.subscription.findUnique({
+      where: { id: subscriptionId },
+    });
+    if (!sub) throw new NotFoundException('الاشتراك غير موجود');
+
+    const now = new Date();
+    const start =
+      sub.currentPeriodEnd && sub.currentPeriodEnd > now
+        ? sub.currentPeriodEnd
+        : now;
+    const end =
+      periodEnd ??
+      new Date(start.getTime() + PLAN_DURATION_DAYS[sub.plan] * 24 * 60 * 60 * 1000);
+
+    return this.prisma.subscription.update({
+      where: { id: subscriptionId },
+      data: {
+        status: 'ACTIVE',
+        currentPeriodStart: start,
+        currentPeriodEnd: end,
+        ...(providerSubscriptionId
+          ? { moyasarSubscriptionId: providerSubscriptionId }
+          : {}),
+      },
+    });
+  }
+
+  /** يربط اشتراك إترا بمعرّف الاشتراك لدى البوابة (يُستخدم لاحقاً لمطابقة الأحداث) */
+  async linkProviderSubscription(
+    subscriptionId: string,
+    providerSubscriptionId: string,
+  ): Promise<void> {
+    await this.prisma.subscription.updateMany({
+      where: { id: subscriptionId, moyasarSubscriptionId: null },
+      data: { moyasarSubscriptionId: providerSubscriptionId },
+    });
+  }
+
+  findByProviderSubscriptionId(
+    providerSubscriptionId: string,
+  ): Promise<Subscription | null> {
+    return this.prisma.subscription.findFirst({
+      where: { moyasarSubscriptionId: providerSubscriptionId },
+    });
+  }
+
+  /** إلغاء صادر من البوابة نفسها (webhook) — بلا تحقق ملكية */
+  async cancelFromProvider(subscriptionId: string): Promise<Subscription> {
+    return this.prisma.subscription.update({
+      where: { id: subscriptionId },
+      data: { status: 'CANCELLED', cancelledAt: new Date(), autoRenew: false },
+    });
+  }
+
+  /**
    * يلغي الاشتراك. مهم: لا نحذف الاشتراك ولا الإحالة المرتبطة —
    * تبقى بحالة CANCELLED للتاريخ المالي للسفير.
    */
