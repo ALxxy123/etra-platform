@@ -20,6 +20,15 @@ export function Providers({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (bootstrapped.current) return;
     bootstrapped.current = true;
+
+    // الزائر المجهول ليس لديه كوكي تجديد؛ محاولة الاستعادة له تعني طلب 401
+    // لكل زيارة (وضغطاً على حدّ المعدّل بلا فائدة). نجرّب فقط لمن سبق أن سجّل دخوله.
+    const hasStoredSession =
+      typeof window !== 'undefined' &&
+      (sessionStorage.getItem('etra-auth') === '1' ||
+        localStorage.getItem('etra-role') !== null);
+    if (!hasStoredSession) return;
+
     void refreshSession().then((session) => {
       if (session) setSession(session.user, session.accessToken);
     });

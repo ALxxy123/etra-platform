@@ -41,7 +41,15 @@ api.interceptors.response.use(
       | (InternalAxiosRequestConfig & { _retry?: boolean })
       | undefined;
 
-    if (error.response?.status === 401 && original && !original._retry) {
+    // فشل التجديد نفسه لا يُعالَج بتجديد آخر — وإلا دارت حلقة لا تنتهي
+    const isRefreshCall = original?.url?.includes('/auth/refresh') ?? false;
+
+    if (
+      error.response?.status === 401 &&
+      original &&
+      !original._retry &&
+      !isRefreshCall
+    ) {
       original._retry = true;
 
       if (isRefreshing) {
@@ -58,6 +66,7 @@ api.interceptors.response.use(
       }
 
       isRefreshing = true;
+      const hadSession = accessToken !== null;
       try {
         const { data } = await axios.post<{ data: { accessToken: string } }>(
           `${API_URL}/auth/refresh`,
@@ -71,7 +80,14 @@ api.interceptors.response.use(
         return api(original);
       } catch (refreshErr) {
         flushQueue(null);
-        if (typeof window !== 'undefined') {
+        setAccessToken(null);
+        // نعيد التوجيه فقط لمن كانت لديه جلسة فعلاً وانتهت. الزائر المجهول
+        // ليس لديه ما يُجدَّد، وإعادة توجيهه تُعيد تحميل الصفحة فتتكرر المحاولة.
+        if (
+          typeof window !== 'undefined' &&
+          hadSession &&
+          !window.location.pathname.startsWith('/login')
+        ) {
           window.location.href = '/login';
         }
         return Promise.reject(refreshErr);
