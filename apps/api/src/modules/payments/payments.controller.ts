@@ -72,6 +72,18 @@ export class PaymentsController {
    * webhook عام من بوابة الدفع (بدون مصادقة JWT — يُتحقق بتوقيع HMAC على الجسم الخام).
    * StreamPay يرسل الترويسة `x-webhook-signature: t=..,v1=..`.
    */
+  /**
+   * ردّ تحقق للوحة البوابة: بعض البوابات تتحقق من صلاحية الرابط بطلب GET
+   * وتتوقع 2xx قبل السماح بحفظ الـwebhook. لا يكشف شيئاً ولا يغيّر حالة.
+   */
+  @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 60 } })
+  @HttpCode(HttpStatus.OK)
+  @Get('webhook')
+  webhookProbe() {
+    return { ok: true };
+  }
+
   @Public()
   @Throttle({ default: { ttl: 60_000, limit: 60 } })
   @HttpCode(HttpStatus.OK)
