@@ -25,6 +25,12 @@ export const envSchema = z.object({
   // CORS
   WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
 
+  // البريد: Resend مباشرة، أو webhook عام لمزوّدك الخاص. بدونهما لا تُرسل رسائل.
+  RESEND_API_KEY: z.string().optional(),
+  MAIL_FROM: z.string().optional(),
+  MAIL_WEBHOOK_URL: z.string().url().optional(),
+  MAIL_WEBHOOK_TOKEN: z.string().min(8).optional(),
+
   // Password reset delivery webhook. The webhook receives the email payload.
   PASSWORD_RESET_URL: z.string().url().optional(),
   PASSWORD_RESET_DELIVERY_URL: z.string().url().optional(),

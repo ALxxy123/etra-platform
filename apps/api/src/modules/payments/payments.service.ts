@@ -17,6 +17,8 @@ import { AmbassadorsService } from '../ambassadors/ambassadors.service';
 import { EnrollmentsService } from '../enrollments/enrollments.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
+import { MailService } from '../mail/mail.service';
+import { paymentReceiptEmail } from '../mail/mail.templates';
 import {
   PAYMENT_PROVIDER,
   type IPaymentProvider,
@@ -41,6 +43,7 @@ export class PaymentsService {
     private readonly subscriptions: SubscriptionsService,
     private readonly ambassadors: AmbassadorsService,
     private readonly notifications: NotificationsService,
+    private readonly mail: MailService,
   ) {}
 
   /** بدء دفع لمرة واحدة لدورة */
@@ -472,6 +475,32 @@ export class PaymentsService {
       data: { paymentId: payment.id },
     });
 
+    await this.emailReceipt(updated);
+
     return updated;
+  }
+
+  /** إيصال الشراء بالبريد — لا يُفشل العملية إن تعذّر الإرسال */
+  private async emailReceipt(payment: Payment): Promise<void> {
+    try {
+      const user = await this.prisma.user.findUnique({
+        where: { id: payment.userId },
+        select: { email: true, fullName: true },
+      });
+      if (!user) return;
+
+      await this.mail.send(
+        paymentReceiptEmail({
+          to: user.email,
+          fullName: user.fullName,
+          description: payment.description ?? 'عملية شراء في إترا',
+          amount: Number(payment.amount),
+          currency: payment.currency,
+          paymentId: payment.id,
+        }),
+      );
+    } catch (error) {
+      this.logger.error(`تعذّر إرسال إيصال الدفعة ${payment.id}: ${String(error)}`);
+    }
   }
 }

@@ -13,6 +13,7 @@ import { UsersModule } from './modules/users/users.module';
 import { QueuesModule } from './modules/queues/queues.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { MailModule } from './modules/mail/mail.module';
 import { CoursesModule } from './modules/courses/courses.module';
 import { ContentModule } from './modules/content/content.module';
 import { EnrollmentsModule } from './modules/enrollments/enrollments.module';
@@ -40,6 +41,7 @@ import { SearchModule } from './modules/search/search.module';
     QueuesModule.forRoot(),
     RealtimeModule,
     NotificationsModule,
+    MailModule,
     // الوحدات الوظيفية
     AuthModule,
     UsersModule,

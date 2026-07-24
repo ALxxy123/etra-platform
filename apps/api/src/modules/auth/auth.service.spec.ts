@@ -24,7 +24,12 @@ describe('AuthService.register', () => {
       issueRefreshToken: vi.fn().mockResolvedValue('refresh-token'),
     };
     const config = { get: vi.fn() };
-    const service = new AuthService(prisma as never, tokens as never, config as never);
+    const service = new AuthService(
+      prisma as never,
+      tokens as never,
+      config as never,
+      { isConfigured: true, send: vi.fn().mockResolvedValue(true) } as never,
+    );
 
     const result = await service.register({
       fullName: 'Mentor User',
@@ -41,7 +46,7 @@ describe('AuthService.register', () => {
 });
 
 describe('AuthService.requestPasswordReset', () => {
-  it('fails closed when password reset delivery is not configured', async () => {
+  it('fails closed when no mail provider is configured', async () => {
     const prisma = {
       user: { findFirst: vi.fn() },
       passwordResetToken: { create: vi.fn() },
@@ -50,6 +55,7 @@ describe('AuthService.requestPasswordReset', () => {
       prisma as never,
       {} as never,
       { get: vi.fn().mockReturnValue(undefined) } as never,
+      { isConfigured: false, send: vi.fn() } as never,
     );
 
     await expect(service.requestPasswordReset('user@example.com')).rejects.toBeInstanceOf(
@@ -59,7 +65,7 @@ describe('AuthService.requestPasswordReset', () => {
     expect(prisma.passwordResetToken.create).not.toHaveBeenCalled();
   });
 
-  it('stores a hashed token and sends the raw reset link through the delivery webhook', async () => {
+  it('stores only a hash of the token and mails the raw reset link', async () => {
     const prisma = {
       user: {
         findFirst: vi.fn().mockResolvedValue({
@@ -69,23 +75,25 @@ describe('AuthService.requestPasswordReset', () => {
       },
       passwordResetToken: { create: vi.fn().mockResolvedValue({}) },
     };
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 202 });
-    vi.stubGlobal('fetch', fetchMock);
+    const send = vi.fn().mockResolvedValue(true);
     const config = {
-      get: vi.fn((key: string) => {
-        const values: Record<string, string> = {
-          PASSWORD_RESET_DELIVERY_URL: 'https://mail.example.com/send',
-          PASSWORD_RESET_DELIVERY_TOKEN: 'delivery-secret',
-          PASSWORD_RESET_URL: 'https://etra.example.com/reset-password',
-        };
-        return values[key];
-      }),
+      get: vi.fn((key: string) =>
+        key === 'PASSWORD_RESET_URL'
+          ? 'https://etra.example.com/reset-password'
+          : undefined,
+      ),
     };
-    const service = new AuthService(prisma as never, {} as never, config as never);
+    const service = new AuthService(
+      prisma as never,
+      {} as never,
+      config as never,
+      { isConfigured: true, send } as never,
+    );
 
     const result = await service.requestPasswordReset('user@example.com');
 
     expect(result?.token).toHaveLength(64);
+    // المخزَّن هاش لا الرمز نفسه — تسريب قاعدة البيانات لا يمنح إعادة تعيين
     expect(prisma.passwordResetToken.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -93,11 +101,28 @@ describe('AuthService.requestPasswordReset', () => {
         }),
       }),
     );
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(init.headers).toMatchObject({ authorization: 'Bearer delivery-secret' });
-    const body = JSON.parse(String(init.body)) as { to: string; text: string };
-    expect(body.to).toBe('user@example.com');
-    expect(body.text).toContain('https://etra.example.com/reset-password?token=');
-    expect(body.text).toContain(result?.token);
+    const message = send.mock.calls[0]?.[0] as { to: string; text: string };
+    expect(message.to).toBe('user@example.com');
+    expect(message.text).toContain('https://etra.example.com/reset-password?token=');
+    expect(message.text).toContain(result?.token);
+  });
+
+  it('surfaces a service error when the provider refuses the message', async () => {
+    const prisma = {
+      user: {
+        findFirst: vi.fn().mockResolvedValue({ id: 'u', email: 'u@e.com' }),
+      },
+      passwordResetToken: { create: vi.fn().mockResolvedValue({}) },
+    };
+    const service = new AuthService(
+      prisma as never,
+      {} as never,
+      { get: vi.fn().mockReturnValue(undefined) } as never,
+      { isConfigured: true, send: vi.fn().mockResolvedValue(false) } as never,
+    );
+
+    await expect(service.requestPasswordReset('u@e.com')).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
   });
 });

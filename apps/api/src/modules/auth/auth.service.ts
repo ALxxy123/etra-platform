@@ -18,6 +18,8 @@ import type {
   ResetPasswordInput,
 } from '@etra/validators';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { MailService } from '../mail/mail.service';
+import { passwordResetEmail } from '../mail/mail.templates';
 import { TokensService } from './tokens.service';
 
 export interface AuthResult {
@@ -28,13 +30,6 @@ export interface AuthResult {
 
 const RESET_TTL_MS = 60 * 60 * 1000; // ساعة واحدة
 
-interface PasswordResetDeliveryConfig {
-  webhookUrl: string;
-  resetBaseUrl: string;
-  token?: string;
-  from?: string;
-}
-
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -43,6 +38,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly tokens: TokensService,
     private readonly config: ConfigService,
+    private readonly mail: MailService,
   ) {}
 
   async register(
@@ -161,8 +157,7 @@ export class AuthService {
 
   /** يولّد رابط إعادة تعيين كلمة المرور ويرسله عبر مزود التسليم المكوّن. */
   async requestPasswordReset(email: string): Promise<{ token: string } | null> {
-    const delivery = this.passwordResetDeliveryConfig();
-    if (!delivery) {
+    if (!this.mail.isConfigured) {
       throw new ServiceUnavailableException(
         'خدمة إعادة تعيين كلمة المرور غير مفعّلة حالياً',
       );
@@ -182,7 +177,7 @@ export class AuthService {
         expiresAt: new Date(Date.now() + RESET_TTL_MS),
       },
     });
-    await this.deliverPasswordResetEmail(delivery, user.email, raw);
+    await this.deliverPasswordResetEmail(user.email, raw);
     return { token: raw };
   }
 
@@ -241,71 +236,26 @@ export class AuthService {
     };
   }
 
-  private passwordResetDeliveryConfig(): PasswordResetDeliveryConfig | null {
-    const webhookUrl = this.config.get<string>('PASSWORD_RESET_DELIVERY_URL');
-    if (!webhookUrl) return null;
-
-    const webOrigin = this.config.get<string>('WEB_ORIGIN') ?? 'http://localhost:3000';
-    return {
-      webhookUrl,
-      resetBaseUrl:
-        this.config.get<string>('PASSWORD_RESET_URL') ?? `${webOrigin}/reset-password`,
-      token: this.config.get<string>('PASSWORD_RESET_DELIVERY_TOKEN'),
-      from: this.config.get<string>('PASSWORD_RESET_FROM'),
-    };
-  }
-
   private async deliverPasswordResetEmail(
-    delivery: PasswordResetDeliveryConfig,
     email: string,
     token: string,
   ): Promise<void> {
-    const resetUrl = new URL(delivery.resetBaseUrl);
+    const webOrigin =
+      this.config.get<string>('WEB_ORIGIN') ?? 'http://localhost:3000';
+    const resetUrl = new URL(
+      this.config.get<string>('PASSWORD_RESET_URL') ??
+        `${webOrigin}/reset-password`,
+    );
     resetUrl.searchParams.set('token', token);
 
-    const subject = 'إعادة تعيين كلمة المرور - إترا';
-    const text = [
-      'وصلنا طلب إعادة تعيين كلمة المرور لحسابك في إترا.',
-      `استخدم الرابط التالي خلال ساعة واحدة: ${resetUrl.toString()}`,
-      'إذا لم تطلب ذلك، تجاهل هذه الرسالة.',
-    ].join('\n\n');
-    const html = [
-      '<p>وصلنا طلب إعادة تعيين كلمة المرور لحسابك في إترا.</p>',
-      `<p><a href="${escapeHtml(resetUrl.toString())}">إعادة تعيين كلمة المرور</a></p>`,
-      '<p>ينتهي الرابط خلال ساعة واحدة. إذا لم تطلب ذلك، تجاهل هذه الرسالة.</p>',
-    ].join('');
-
-    try {
-      const response = await fetch(delivery.webhookUrl, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          ...(delivery.token ? { authorization: `Bearer ${delivery.token}` } : {}),
-        },
-        body: JSON.stringify({
-          from: delivery.from,
-          to: email,
-          subject,
-          text,
-          html,
-        }),
-      });
-      if (!response.ok) {
-        throw new Error(`Password reset delivery failed: ${response.status}`);
-      }
-    } catch (error) {
-      this.logger.error('Password reset delivery failed', error);
+    const delivered = await this.mail.send(
+      passwordResetEmail(email, resetUrl.toString()),
+    );
+    if (!delivered) {
+      // لا نُبقي المستخدم ينتظر رسالة لن تصل
       throw new ServiceUnavailableException(
         'تعذر إرسال رابط إعادة تعيين كلمة المرور حالياً',
       );
     }
   }
-}
-
-function escapeHtml(input: string): string {
-  return input
-    .replaceAll('&', '&amp;')
-    .replaceAll('"', '&quot;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;');
 }

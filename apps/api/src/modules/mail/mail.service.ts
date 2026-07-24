@@ -1,0 +1,115 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+
+export interface MailMessage {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+}
+
+/**
+ * إرسال البريد عبر مزوّد واحد من اثنين حسب البيئة:
+ *  1. Resend (RESEND_API_KEY) — واجهة HTTPS، لا حاجة لـSMTP.
+ *  2. Webhook عام (MAIL_WEBHOOK_URL) — لمن يربط مزوّده الخاص أو Zapier/n8n.
+ * وبدون أيٍّ منهما لا نُسقط العملية التجارية: نُسجّل تحذيراً ونُكمل، لأن فشل
+ * إرسال إيصال يجب ألا يمنع إتمام شراء دُفع فعلاً.
+ */
+@Injectable()
+export class MailService {
+  private readonly logger = new Logger(MailService.name);
+
+  constructor(private readonly config: ConfigService) {}
+
+  get isConfigured(): boolean {
+    return Boolean(
+      this.config.get<string>('RESEND_API_KEY') ??
+        this.config.get<string>('MAIL_WEBHOOK_URL') ??
+        this.config.get<string>('PASSWORD_RESET_DELIVERY_URL'),
+    );
+  }
+
+  private from(): string {
+    return (
+      this.config.get<string>('MAIL_FROM') ??
+      this.config.get<string>('PASSWORD_RESET_FROM') ??
+      'ETRA <onboarding@resend.dev>'
+    );
+  }
+
+  /** @returns true إذا سُلّمت الرسالة للمزوّد فعلاً */
+  async send(message: MailMessage): Promise<boolean> {
+    const resendKey = this.config.get<string>('RESEND_API_KEY');
+    if (resendKey) return this.sendViaResend(resendKey, message);
+
+    const webhook =
+      this.config.get<string>('MAIL_WEBHOOK_URL') ??
+      this.config.get<string>('PASSWORD_RESET_DELIVERY_URL');
+    if (webhook) return this.sendViaWebhook(webhook, message);
+
+    this.logger.warn(
+      `لا مزوّد بريد مهيّأ — لم تُرسل رسالة «${message.subject}» إلى ${message.to}. ` +
+        'اضبط RESEND_API_KEY أو MAIL_WEBHOOK_URL.',
+    );
+    return false;
+  }
+
+  private async sendViaResend(
+    apiKey: string,
+    message: MailMessage,
+  ): Promise<boolean> {
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${apiKey}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: this.from(),
+          to: [message.to],
+          subject: message.subject,
+          html: message.html,
+          text: message.text,
+        }),
+      });
+      if (!res.ok) {
+        this.logger.error(
+          `Resend رفض الرسالة (${res.status}): ${(await res.text()).slice(0, 200)}`,
+        );
+        return false;
+      }
+      return true;
+    } catch (error) {
+      this.logger.error(`تعذّر الاتصال بـResend: ${String(error)}`);
+      return false;
+    }
+  }
+
+  private async sendViaWebhook(
+    url: string,
+    message: MailMessage,
+  ): Promise<boolean> {
+    const token =
+      this.config.get<string>('MAIL_WEBHOOK_TOKEN') ??
+      this.config.get<string>('PASSWORD_RESET_DELIVERY_TOKEN');
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ from: this.from(), ...message }),
+      });
+      if (!res.ok) {
+        this.logger.error(`webhook البريد رفض الرسالة (${res.status})`);
+        return false;
+      }
+      return true;
+    } catch (error) {
+      this.logger.error(`تعذّر الاتصال بـwebhook البريد: ${String(error)}`);
+      return false;
+    }
+  }
+}
