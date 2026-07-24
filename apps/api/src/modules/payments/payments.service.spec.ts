@@ -43,6 +43,10 @@ function buildService(options: {
     cancelFromProvider: vi.fn().mockResolvedValue({}),
   };
   const notifications = { create: vi.fn().mockResolvedValue({}) };
+  const enrollments = {
+    enrollAfterPayment: vi.fn().mockResolvedValue({}),
+    revokeAfterRefund: vi.fn().mockResolvedValue(undefined),
+  };
   const provider = {
     name: 'STREAMPAY',
     verifyWebhook: vi.fn().mockResolvedValue({
@@ -58,13 +62,21 @@ function buildService(options: {
     prisma as never,
     { get: () => undefined } as never,
     provider as never,
-    { enrollAfterPayment: vi.fn() } as never,
+    enrollments as never,
     subscriptions as never,
     { recordReferral: vi.fn() } as never,
     notifications as never,
   );
 
-  return { service, prisma, subscriptions, notifications, paymentCreate, paymentUpdate };
+  return {
+    service,
+    prisma,
+    subscriptions,
+    enrollments,
+    notifications,
+    paymentCreate,
+    paymentUpdate,
+  };
 }
 
 describe('PaymentsService.handleWebhook — تجديد الاشتراك', () => {
@@ -146,6 +158,66 @@ describe('PaymentsService.handleWebhook — تجديد الاشتراك', () => 
 
     expect(paymentCreate).not.toHaveBeenCalled();
     expect(subscriptions.renew).not.toHaveBeenCalled();
+  });
+
+  it('PAYMENT_REFUNDED يسحب التسجيل ويعلّم الدفعة REFUNDED', async () => {
+    const { service, prisma, enrollments, notifications, paymentUpdate } =
+      buildService({
+        verified: {
+          eventType: 'PAYMENT_REFUNDED',
+          status: 'refunded',
+          providerInvoiceId: 'inv_9',
+        },
+        payment: {
+          id: 'etra-payment-2',
+          userId: 'user-1',
+          type: 'ONE_TIME',
+          status: 'PAID',
+          provider: 'STREAMPAY',
+          amount: 499,
+          currency: 'SAR',
+          courseId: 'course-1',
+          metadata: {},
+        },
+      });
+
+    await service.handleWebhook('{}', 'sig');
+
+    expect(paymentUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'REFUNDED' }),
+      }),
+    );
+    expect(enrollments.revokeAfterRefund).toHaveBeenCalledWith(
+      'user-1',
+      'course-1',
+    );
+    expect(notifications.create).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'تم استرداد مبلغ دفعتك' }),
+    );
+    expect(prisma.payment.create).not.toHaveBeenCalled();
+  });
+
+  it('لا يكرّر الاسترداد لدفعة مستردّة أصلاً', async () => {
+    const { service, paymentUpdate, enrollments } = buildService({
+      verified: { eventType: 'PAYMENT_REFUNDED', status: 'refunded' },
+      payment: {
+        id: 'etra-payment-2',
+        userId: 'user-1',
+        type: 'ONE_TIME',
+        status: 'REFUNDED',
+        provider: 'STREAMPAY',
+        amount: 499,
+        currency: 'SAR',
+        courseId: 'course-1',
+        metadata: {},
+      },
+    });
+
+    await service.handleWebhook('{}', 'sig');
+
+    expect(paymentUpdate).not.toHaveBeenCalled();
+    expect(enrollments.revokeAfterRefund).not.toHaveBeenCalled();
   });
 
   it('SUBSCRIPTION_CANCELED يلغي الاشتراك المطابق ولا يلمس الدفعات', async () => {

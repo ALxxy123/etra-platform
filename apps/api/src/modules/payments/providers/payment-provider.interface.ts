@@ -34,7 +34,7 @@ export interface CreatePaymentResult {
 
 export interface VerifiedWebhook {
   providerPaymentId: string;
-  status: 'paid' | 'failed' | 'pending';
+  status: 'paid' | 'failed' | 'pending' | 'refunded';
   amount: number;
   metadata: Record<string, string>;
   /** نوع الحدث كما أرسلته البوابة — لتمييز تجديد الاشتراك عن الدفعة الأولى */

@@ -20,7 +20,33 @@ async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap');
 
   app.setGlobalPrefix('api');
-  app.use(helmet());
+  // CSP الافتراضي في helmet يمنع السكربتات الداخلية التي تحقن بها Next بيانات
+  // الإقلاع (script-src 'self' فقط) ⇒ الواجهة لا تُقلع أصلاً. التصدير الثابت
+  // لا يسمح باستراتيجية nonce (تحتاج خادم يولّدها لكل طلب)، فنسمح بـ inline
+  // مع إبقاء بقية القيود مشدودة: لا إطارات، لا كائنات، الاتصال بنفس الأصل فقط.
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        useDefaults: true,
+        directives: {
+          'default-src': ["'self'"],
+          'script-src': ["'self'", "'unsafe-inline'"],
+          'style-src': ["'self'", "'unsafe-inline'"],
+          'img-src': ["'self'", 'data:', 'blob:', 'https:'],
+          'media-src': ["'self'", 'https:'],
+          'font-src': ["'self'", 'data:'],
+          'connect-src': ["'self'", 'https:', 'wss:'],
+          'frame-src': ["'self'", 'https:'],
+          'frame-ancestors': ["'none'"],
+          'object-src': ["'none'"],
+          'base-uri': ["'self'"],
+          'form-action': ["'self'"],
+          'upgrade-insecure-requests': [],
+        },
+      },
+      crossOriginEmbedderPolicy: false,
+    }),
+  );
   app.use(cookieParser());
 
   app.enableCors({

@@ -13,10 +13,25 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
 
-const ADMIN_EMAIL = 'admin@etra.test';
-const ADMIN_PASSWORD = 'Admin123!';
+const ADMIN_EMAIL = process.env.SEED_ADMIN_EMAIL ?? 'admin@etra.test';
+/**
+ * كلمة مرور المدير تأتي من البيئة. الافتراضية للتطوير فقط —
+ * وفي الإنتاج نرفض العمل بها كي لا يبقى حساب بكلمة مرور معروفة على خادم حيّ.
+ */
+const DEFAULT_DEV_PASSWORD = 'Admin123!';
+const ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD ?? DEFAULT_DEV_PASSWORD;
 
 async function main() {
+  if (
+    process.env.NODE_ENV === 'production' &&
+    ADMIN_PASSWORD === DEFAULT_DEV_PASSWORD
+  ) {
+    throw new Error(
+      'رفض البذر في الإنتاج بكلمة مرور المدير الافتراضية. ' +
+        'اضبط SEED_ADMIN_PASSWORD (وSEED_ADMIN_EMAIL) بقيم قوية قبل التشغيل.',
+    );
+  }
+
   // 1) حساب المدير (يُعاد ضبط كلمة المرور في كل تشغيل).
   const passwordHash = await argon2.hash(ADMIN_PASSWORD);
   const admin = await prisma.user.upsert({

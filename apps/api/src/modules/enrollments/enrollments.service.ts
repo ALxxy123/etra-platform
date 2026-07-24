@@ -34,6 +34,17 @@ export class EnrollmentsService {
     return this.createEnrollment(studentId, courseId, { allowPaid: true });
   }
 
+  /**
+   * سحب التسجيل بعد استرداد الدفعة. لا نحذف السجل — نُلغيه فقط ليبقى التاريخ
+   * والتقدّم لو أعاد الطالب الشراء لاحقاً. لا يرمي إن لم يوجد تسجيل.
+   */
+  async revokeAfterRefund(studentId: string, courseId: string): Promise<void> {
+    await this.prisma.enrollment.updateMany({
+      where: { studentId, courseId, status: { not: 'CANCELLED' } },
+      data: { status: 'CANCELLED' },
+    });
+  }
+
   private async createEnrollment(
     studentId: string,
     courseId: string,

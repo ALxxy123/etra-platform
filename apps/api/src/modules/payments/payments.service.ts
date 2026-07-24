@@ -161,9 +161,45 @@ export class PaymentsService {
       return;
     }
 
+    if (verified.status === 'refunded') {
+      await this.refundPayment(payment);
+      return;
+    }
+
     if (await this.tryRecordRenewal(payment, verified)) return;
 
     await this.settlePayment(payment, verified.status === 'paid');
+  }
+
+  /**
+   * استرداد: نسحب ما اشتراه العميل. بدون هذا يبقى وصوله للمحتوى بعد استرجاع ماله.
+   * idempotent — تكرار الحدث لا يغيّر شيئاً.
+   */
+  private async refundPayment(payment: Payment): Promise<void> {
+    if (payment.status === 'REFUNDED') return;
+
+    await this.prisma.payment.update({
+      where: { id: payment.id },
+      data: { status: 'REFUNDED', refundedAt: new Date() },
+    });
+
+    if (payment.type === 'ONE_TIME' && payment.courseId) {
+      await this.enrollments.revokeAfterRefund(payment.userId, payment.courseId);
+    } else if (payment.type === 'SUBSCRIPTION' && payment.subscriptionId) {
+      await this.subscriptions.cancelFromProvider(payment.subscriptionId);
+    }
+
+    await this.notifications.create({
+      userId: payment.userId,
+      type: 'PAYMENT',
+      title: 'تم استرداد مبلغ دفعتك',
+      message:
+        `تم استرداد ${Number(payment.amount)} ${payment.currency}، ` +
+        'وأُوقف الوصول المرتبط بهذه العملية.',
+      data: { paymentId: payment.id },
+    });
+
+    this.logger.log(`استرداد الدفعة ${payment.id} وسحب الوصول المرتبط بها`);
   }
 
   /**

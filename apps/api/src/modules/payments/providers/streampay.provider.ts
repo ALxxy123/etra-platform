@@ -214,11 +214,14 @@ export class StreamPayProvider implements IPaymentProvider {
     const data = body.data ?? {};
     const event = body.event_type ?? '';
 
-    const status: VerifiedWebhook['status'] = PAID_EVENTS.has(event)
-      ? 'paid'
-      : FAILED_EVENTS.has(event)
-        ? 'failed'
-        : 'pending';
+    const status: VerifiedWebhook['status'] =
+      event === 'PAYMENT_REFUNDED'
+        ? 'refunded'
+        : PAID_EVENTS.has(event)
+          ? 'paid'
+          : FAILED_EVENTS.has(event)
+            ? 'failed'
+            : 'pending';
 
     // StreamPay يمرّر custom_metadata الخاص برابط الدفع تحت `data.metadata`
     // (كما في التوثيق)؛ نقبل كل الأشكال الممكنة حتى لا نفقد paymentId.
