@@ -63,6 +63,14 @@ export const envSchema = z.object({
   R2_SECRET_ACCESS_KEY: z.string().optional(),
   R2_BUCKET: z.string().optional(),
 
+  // فاتورة ZATCA — الرقم الضريبي شرط لإصدار رمز QR نظامي
+  ZATCA_SELLER_NAME: z.string().optional(),
+  ZATCA_VAT_NUMBER: z
+    .string()
+    .regex(/^3\d{13}3$/, 'الرقم الضريبي يجب أن يكون 15 رقماً يبدأ وينتهي بالرقم 3')
+    .optional(),
+  ZATCA_VAT_RATE: z.string().optional(),
+
   // Meilisearch
   MEILI_HOST: z.string().url().optional(),
   MEILI_MASTER_KEY: z.string().optional(),

@@ -17,6 +17,7 @@ import { AmbassadorsService } from '../ambassadors/ambassadors.service';
 import { EnrollmentsService } from '../enrollments/enrollments.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
+import { InvoicesService } from '../invoices/invoices.service';
 import { MailService } from '../mail/mail.service';
 import { paymentReceiptEmail } from '../mail/mail.templates';
 import {
@@ -44,6 +45,7 @@ export class PaymentsService {
     private readonly ambassadors: AmbassadorsService,
     private readonly notifications: NotificationsService,
     private readonly mail: MailService,
+    private readonly invoices: InvoicesService,
   ) {}
 
   /** بدء دفع لمرة واحدة لدورة */
@@ -480,15 +482,27 @@ export class PaymentsService {
     return updated;
   }
 
-  /** إيصال الشراء بالبريد — لا يُفشل العملية إن تعذّر الإرسال */
+  /**
+   * فاتورة ضريبية + إيصال بالبريد. الاثنان لا يُسقطان عملية دُفعت فعلاً:
+   * الفشل يُسجَّل فقط، لأن العميل دفع ووصوله للمحتوى أهم من إشعار.
+   */
   private async emailReceipt(payment: Payment): Promise<void> {
     try {
-      const user = await this.prisma.user.findUnique({
-        where: { id: payment.userId },
-        select: { email: true, fullName: true },
-      });
+      const [user, invoice] = await Promise.all([
+        this.prisma.user.findUnique({
+          where: { id: payment.userId },
+          select: { email: true, fullName: true },
+        }),
+        this.invoices.issueForPayment(payment).catch((error: unknown) => {
+          this.logger.error(
+            `تعذّر إصدار فاتورة الدفعة ${payment.id}: ${String(error)}`,
+          );
+          return null;
+        }),
+      ]);
       if (!user) return;
 
+      const webOrigin = this.config.get<string>('WEB_ORIGIN');
       await this.mail.send(
         paymentReceiptEmail({
           to: user.email,
@@ -497,6 +511,10 @@ export class PaymentsService {
           amount: Number(payment.amount),
           currency: payment.currency,
           paymentId: payment.id,
+          invoiceUrl:
+            invoice && webOrigin
+              ? `${webOrigin}/student/invoices?id=${invoice.id}`
+              : undefined,
         }),
       );
     } catch (error) {

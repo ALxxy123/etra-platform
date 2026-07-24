@@ -185,6 +185,7 @@ model User {
   enrollments         Enrollment[]
   lessonProgress      LessonProgress[]
   payments            Payment[]
+  invoices            Invoice[]
   subscriptions       Subscription[]
   certificates        Certificate[]
   submissions         AssignmentSubmission[]
@@ -699,6 +700,7 @@ model Payment {
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   course       Course?       @relation(fields: [courseId], references: [id])
   subscription Subscription? @relation(fields: [subscriptionId], references: [id])
+  invoice      Invoice?
 
   @@index([userId])
   @@index([status])
@@ -707,6 +709,41 @@ model Payment {
   @@index([subscriptionId])
   @@index([moyasarPaymentId])
   @@map("payments")
+}
+
+/// فاتورة ضريبية مبسّطة متوافقة مع هيئة الزكاة والضريبة والجمارك (المرحلة الأولى).
+/// تُنشأ تلقائياً عند نجاح الدفع ولا تُعدَّل بعدها — الأرقام محفوظة كما صدرت.
+model Invoice {
+  id        String @id @default(uuid()) @db.Uuid
+  /// رقم متسلسل للعرض: ETRA-2026-000123
+  number    String @unique
+  paymentId String @unique @db.Uuid
+  userId    String @db.Uuid
+
+  sellerName      String
+  sellerVatNumber String?
+  buyerName       String?
+  buyerEmail      String?
+
+  /// المبلغ قبل الضريبة، والضريبة، والإجمالي المدفوع فعلاً
+  subtotal  Decimal  @db.Decimal(10, 2)
+  vatRate   Decimal  @db.Decimal(5, 4)
+  vatAmount Decimal  @db.Decimal(10, 2)
+  total     Decimal  @db.Decimal(10, 2)
+  currency  String   @default("SAR")
+  issuedAt  DateTime @default(now())
+
+  /// رمز QR بترميز TLV ثم Base64 كما تشترطه الهيئة
+  qrBase64 String?
+
+  createdAt DateTime @default(now())
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([issuedAt])
+  @@map("invoices")
 }
 
 model Subscription {

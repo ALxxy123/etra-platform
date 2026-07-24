@@ -67,6 +67,7 @@ function buildService(options: {
     { recordReferral: vi.fn() } as never,
     notifications as never,
     { isConfigured: true, send: vi.fn().mockResolvedValue(true) } as never,
+    { issueForPayment: vi.fn().mockResolvedValue(null) } as never,
   );
 
   return {

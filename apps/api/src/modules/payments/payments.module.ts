@@ -1,3 +1,4 @@
+import { InvoicesModule } from '../invoices/invoices.module';
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AmbassadorsModule } from '../ambassadors/ambassadors.module';
@@ -11,7 +12,7 @@ import { MoyasarProvider } from './providers/moyasar.provider';
 import { StreamPayProvider } from './providers/streampay.provider';
 
 @Module({
-  imports: [EnrollmentsModule, SubscriptionsModule, AmbassadorsModule],
+  imports: [InvoicesModule, EnrollmentsModule, SubscriptionsModule, AmbassadorsModule],
   controllers: [PaymentsController],
   providers: [
     PaymentsService,

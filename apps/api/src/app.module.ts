@@ -14,6 +14,7 @@ import { QueuesModule } from './modules/queues/queues.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { MailModule } from './modules/mail/mail.module';
+import { InvoicesModule } from './modules/invoices/invoices.module';
 import { CoursesModule } from './modules/courses/courses.module';
 import { ContentModule } from './modules/content/content.module';
 import { EnrollmentsModule } from './modules/enrollments/enrollments.module';
@@ -42,6 +43,7 @@ import { SearchModule } from './modules/search/search.module';
     RealtimeModule,
     NotificationsModule,
     MailModule,
+    InvoicesModule,
     // الوحدات الوظيفية
     AuthModule,
     UsersModule,
