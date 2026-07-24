@@ -9,6 +9,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { AUTH } from '@etra/constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -41,6 +42,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @Post('register')
   async register(
     @Body() dto: RegisterDto,
@@ -52,6 +54,8 @@ export class AuthController {
   }
 
   @Public()
+  // حدّ ضيّق ضد تخمين كلمات المرور — الحدّ العام (120/دقيقة) واسع جداً لتسجيل الدخول
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @HttpCode(HttpStatus.OK)
   @Post('login')
   async login(
@@ -124,10 +128,14 @@ export class AuthController {
   }
 
   private cookieOptions(maxAge?: number) {
+    // في الإنتاج الواجهة على دومين مختلف عن الـAPI، و`lax` يمنع المتصفح من
+    // إرسال كوكي التجديد مع طلبات cross-site → الجلسة تنقطع عند كل تحديث صفحة.
+    // `none` يتطلب secure (متوفّر عبر HTTPS في الإنتاج).
+    const isProduction = process.env.NODE_ENV === 'production';
     return {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax' as const,
+      secure: isProduction,
+      sameSite: (isProduction ? 'none' : 'lax') as 'none' | 'lax',
       path: '/api/auth',
       ...(maxAge ? { maxAge } : {}),
     };

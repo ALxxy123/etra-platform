@@ -5,6 +5,7 @@ import {
   Headers,
   HttpCode,
   HttpStatus,
+  NotFoundException,
   Param,
   Post,
   Query,
@@ -103,6 +104,7 @@ export class PaymentsController {
     @Param('providerPaymentId') providerPaymentId: string,
     @Res() res: Response,
   ) {
+    this.assertMockGatewayAllowed();
     res.type('html').send(this.mockCheckoutHtml(providerPaymentId));
   }
 
@@ -114,11 +116,19 @@ export class PaymentsController {
     @Query('status') status: 'paid' | 'failed' = 'paid',
     @Res() res: Response,
   ) {
+    this.assertMockGatewayAllowed();
     const payment = await this.payments.confirmMockPayment(
       providerPaymentId,
       status === 'failed' ? 'failed' : 'paid',
     );
     res.redirect(this.payments.mockCallbackUrl(payment));
+  }
+
+  /** بوابة الدفع الوهمية أداة تطوير — لا تُعرض إطلاقاً على خادم إنتاج */
+  private assertMockGatewayAllowed(): void {
+    if (process.env.NODE_ENV === 'production') {
+      throw new NotFoundException();
+    }
   }
 
   private mockCheckoutHtml(providerPaymentId: string): string {
