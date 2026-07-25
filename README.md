@@ -94,3 +94,20 @@ pnpm lint
 
 - CranL PostgreSQL عبر المنفذ الخارجي لا يدعم TLS → `sslmode=disable`.
 - Prisma 7 يتصل عبر driver adapter (`@prisma/adapter-pg`)؛ رابط القاعدة في `apps/api/prisma.config.ts` (للـ migrate) وفي `DATABASE_URL` (للتشغيل).
+
+## متغيّرات البيئة الأساسية للإنتاج
+
+| المتغيّر | لماذا | بدونه |
+|---|---|---|
+| `DATABASE_URL` | اتصال PostgreSQL | التطبيق لا يُقلع |
+| `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | توقيع الجلسات | لا يُقلع |
+| `PAYMENT_GATEWAY=streampay` | اختيار البوابة | يعمل بالبوابة الوهمية |
+| `STREAMPAY_API_KEY` / `_SECRET` | إنشاء روابط الدفع | الشراء يفشل |
+| `STREAMPAY_WEBHOOK_SECRET` | التحقق من توقيع الأحداث | كل webhook يُرفض 401 ولا يُفعَّل شراء |
+| `RESEND_API_KEY` أو `MAIL_WEBHOOK_URL` | البريد | لا استعادة كلمة مرور ولا إيصالات |
+| `ZATCA_VAT_NUMBER` | رمز QR للفاتورة الضريبية | تصدر الفاتورة بلا QR نظامي |
+| `WEB_ORIGIN` | CORS + روابط الإرجاع بعد الدفع | إعادة توجيه خاطئة بعد الدفع |
+| `API_PUBLIC_URL` | روابط عامة (التحقق من الشهادة) | روابط محليّة داخل الرسائل |
+
+الواجهة تُبنى تصديراً ثابتاً ويقدّمها الـAPI من نفس الأصل — لا حاجة لنشرها منفصلة،
+ولا لضبط `NEXT_PUBLIC_API_URL` (يفترض `/api` نسبياً).
