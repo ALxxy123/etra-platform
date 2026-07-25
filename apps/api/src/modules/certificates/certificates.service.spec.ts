@@ -22,6 +22,7 @@ describe('CertificatesService.generate', () => {
       prisma as never,
       notifications as never,
       realtime as never,
+      { get: vi.fn() } as never,
     );
 
     const certificate = await service.generate({

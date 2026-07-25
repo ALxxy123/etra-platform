@@ -1,4 +1,5 @@
-import { Controller, Get, Param, ParseUUIDPipe, Patch } from '@nestjs/common';
+import { Controller, Get, Param, ParseUUIDPipe, Patch, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ROLES } from '@etra/constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -30,6 +31,13 @@ export class CertificatesController {
   @Patch('admin/:id/revoke')
   revoke(@Param('id', ParseUUIDPipe) id: string) {
     return this.certificates.revoke(id);
+  }
+
+  /** مستند الشهادة للطباعة أو الحفظ كـPDF (عام برمز التحقق) */
+  @Public()
+  @Get('document/:code')
+  async document(@Param('code') code: string, @Res() res: Response) {
+    res.type('html').send(await this.certificates.renderDocument(code));
   }
 
   /** تحقق عام من صحة الشهادة برمز التحقق */

@@ -1,7 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { Certificate } from '@prisma/client';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { renderCertificateHtml } from './certificate-document';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { SOCKET_EVENTS } from '@etra/constants';
@@ -14,6 +16,7 @@ export class CertificatesService {
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
     private readonly realtime: RealtimeGateway,
+    private readonly config: ConfigService,
   ) {}
 
   /** يُستدعى من الـ processor عند إتمام الدورة 100% */
@@ -109,6 +112,30 @@ export class CertificatesService {
       courseTitle: cert.course.title,
       issuedAt: cert.issuedAt,
     };
+  }
+
+  /**
+   * مستند الشهادة القابل للطباعة/الحفظ كـPDF. عام عمداً: رمز التحقق نفسه
+   * هو المفتاح (عشوائي 64-بت)، فصاحب العمل يفتح الرابط دون حساب.
+   */
+  async renderDocument(code: string): Promise<string> {
+    const cert = await this.prisma.certificate.findUnique({
+      where: { verificationCode: code },
+      include: { course: true, student: { select: { fullName: true } } },
+    });
+    if (!cert) throw new NotFoundException('شهادة غير موجودة');
+
+    const publicApi =
+      this.config.get<string>('API_PUBLIC_URL') ?? 'http://localhost:4000/api';
+    return renderCertificateHtml({
+      studentName: cert.student.fullName,
+      courseTitle: cert.course.title,
+      certificateNumber: cert.certificateNumber,
+      verificationCode: cert.verificationCode,
+      issuedAt: cert.issuedAt,
+      verifyUrl: `${publicApi}/certificates/verify/${cert.verificationCode}`,
+      status: cert.status === 'REVOKED' ? 'REVOKED' : 'ISSUED',
+    });
   }
 
   private async uniqueNumber(): Promise<string> {
