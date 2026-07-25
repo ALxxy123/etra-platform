@@ -244,9 +244,10 @@ model AmbassadorProfile {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  referrals Referral[]
-  payouts   AmbassadorPayout[]
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  referrals     Referral[]
+  payouts       AmbassadorPayout[]
+  subscriptions Subscription[]     @relation("AmbassadorSubscriptions")
 
   @@index([code])
   @@index([isActive])
@@ -389,6 +390,7 @@ model Course {
   @@index([slug])
   @@index([status])
   @@index([categoryId])
+  @@index([createdById])
   @@index([level])
   @@index([deletedAt])
   @@map("courses")
@@ -614,6 +616,7 @@ model QuizAnswer {
 
   @@index([attemptId])
   @@index([questionId])
+  @@index([selectedOptionId])
   @@map("quiz_answers")
 }
 
@@ -767,8 +770,9 @@ model Subscription {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  referredUser User?     @relation("SubscriptionReferredUser", fields: [referredUserId], references: [id])
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  referredUser User?              @relation("SubscriptionReferredUser", fields: [referredUserId], references: [id])
+  ambassador   AmbassadorProfile? @relation("AmbassadorSubscriptions", fields: [ambassadorId], references: [id], onDelete: SetNull)
   payments     Payment[]
   referral     Referral?
 
@@ -777,6 +781,7 @@ model Subscription {
   @@index([plan])
   @@index([ambassadorId])
   @@index([ambassadorCode])
+  @@index([referredUserId])
   @@map("subscriptions")
 }
 

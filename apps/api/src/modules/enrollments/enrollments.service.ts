@@ -58,14 +58,28 @@ export class EnrollmentsService {
       throw new BadRequestException('هذه الدورة تتطلب دفعاً قبل التسجيل');
     }
 
+    // التسجيل لا يُحذف عند الاسترداد أو الانتهاء — يبقى السطر بحالة CANCELLED
+    // ليُحفظ التقدّم (انظر revokeAfterRefund). وقيد @@unique([studentId, courseId])
+    // يمنع إنشاء سطر جديد، فإعادة الشراء تُعيد تفعيل السطر القائم بدل أن تفشل.
     const existing = await this.prisma.enrollment.findUnique({
       where: { studentId_courseId: { studentId, courseId } },
     });
-    if (existing) throw new ConflictException('أنت مسجّل في هذه الدورة بالفعل');
+    const isLive =
+      existing !== null &&
+      existing.deletedAt === null &&
+      existing.status !== 'CANCELLED' &&
+      existing.status !== 'EXPIRED';
+    if (isLive) throw new ConflictException('أنت مسجّل في هذه الدورة بالفعل');
 
-    const enrollment = await this.prisma.enrollment.create({
-      data: { studentId, courseId, status: 'ACTIVE' },
-    });
+    const enrollment = existing
+      ? await this.prisma.enrollment.update({
+          where: { id: existing.id },
+          // التقدّم يبقى كما هو؛ نرفع الحجب فقط ونمنح وصولاً جديداً
+          data: { status: 'ACTIVE', deletedAt: null, expiresAt: null },
+        })
+      : await this.prisma.enrollment.create({
+          data: { studentId, courseId, status: 'ACTIVE' },
+        });
 
     await this.notifications.create({
       userId: studentId,

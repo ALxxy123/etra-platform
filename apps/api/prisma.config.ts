@@ -1,10 +1,14 @@
 import 'dotenv/config';
 import path from 'node:path';
-import { defineConfig, env } from 'prisma/config';
+import { defineConfig } from 'prisma/config';
 
 /**
  * Prisma 7 config — بديل `datasource.url` في schema.prisma وبديل مفتاح `prisma`
  * في package.json. يُحمّل `.env` يدوياً لأن prisma.config.ts لا يحمّله تلقائياً.
+ *
+ * الهجرات تحتاج صلاحية DDL، بينما التطبيق وقت التشغيل يتصل بدور مقيّد لا يملكها
+ * (تقليل أثر أي اختراق). لذا تُقرأ الهجرات من MIGRATE_DATABASE_URL إن وُجد،
+ * وإلا تعود إلى DATABASE_URL كما كانت — Prisma 7 لا يدعم directUrl هنا.
  */
 export default defineConfig({
   schema: path.join('prisma', 'schema.prisma'),
@@ -12,6 +16,6 @@ export default defineConfig({
     seed: `ts-node --compiler-options {"module":"CommonJS"} prisma/seed.ts`,
   },
   datasource: {
-    url: env('DATABASE_URL'),
+    url: process.env.MIGRATE_DATABASE_URL ?? process.env.DATABASE_URL,
   },
 });

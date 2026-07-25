@@ -26,10 +26,24 @@ export class PrismaUsersRepository implements IUsersRepository {
     return this.prisma.user.update({ where: { id }, data });
   }
 
-  softDelete(id: string): Promise<User> {
+  /**
+   * حذف ناعم. البريد يحمل قيد تفرّد على مستوى القاعدة، فلو تركناه كما هو بقي
+   * العنوان محجوزاً للأبد ولم يستطع صاحبه التسجيل من جديد. نُلحق به وسم حذف
+   * ليتحرّر العنوان الأصلي مع بقائه مقروءاً في السجل (نسخة الفاتورة تحتفظ
+   * ببريد المشتري وقت الشراء مستقلاً، فلا يتأثر الأثر الضريبي).
+   */
+  async softDelete(id: string): Promise<User> {
+    const current = await this.prisma.user.findUniqueOrThrow({
+      where: { id },
+      select: { email: true },
+    });
     return this.prisma.user.update({
       where: { id },
-      data: { deletedAt: new Date(), status: 'INACTIVE' },
+      data: {
+        deletedAt: new Date(),
+        status: 'INACTIVE',
+        email: `${current.email}#deleted-${Date.now()}`,
+      },
     });
   }
 
