@@ -16,6 +16,8 @@ export default defineConfig({
     seed: `ts-node --compiler-options {"module":"CommonJS"} prisma/seed.ts`,
   },
   datasource: {
-    url: process.env.MIGRATE_DATABASE_URL ?? process.env.DATABASE_URL,
+    // متغيّر مضبوط بقيمة فارغة يعني «غير مستخدم» — لوحات النشر لا تسمح بحذف
+    // متغيّر، فالتفريغ هو طريقة تعطيله. لذا || لا ?? (?? يمرّر "" فتفشل الهجرة).
+    url: process.env.MIGRATE_DATABASE_URL?.trim() || process.env.DATABASE_URL,
   },
 });

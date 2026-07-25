@@ -12,10 +12,13 @@
  */
 import { Client } from 'pg';
 
-const OWNER_URL = process.env.MIGRATE_DATABASE_URL ?? process.env.DATABASE_URL;
-const LEGACY_URL = process.env.LEGACY_DATABASE_URL;
-const APP_USER = process.env.APP_DB_USER ?? 'etra_app';
-const APP_PASSWORD = process.env.APP_DB_PASSWORD;
+// متغيّر بقيمة فارغة = معطّل. لوحات النشر لا تحذف متغيّراً، بل تُفرّغه، فلا
+// يصحّ استعمال ?? هنا (يمرّر "" كقيمة صالحة).
+const OWNER_URL =
+  process.env.MIGRATE_DATABASE_URL?.trim() || process.env.DATABASE_URL?.trim();
+const LEGACY_URL = process.env.LEGACY_DATABASE_URL?.trim();
+const APP_USER = process.env.APP_DB_USER?.trim() || 'etra_app';
+const APP_PASSWORD = process.env.APP_DB_PASSWORD?.trim();
 
 /** جداول لا تُنقل: تاريخ الهجرات يخصّ كل قاعدة على حدة */
 const SKIP_TABLES = new Set(['_prisma_migrations']);
