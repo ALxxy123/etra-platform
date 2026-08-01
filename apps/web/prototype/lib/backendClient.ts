@@ -5,6 +5,49 @@ export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000
 
 type Wrapped<T> = { success: boolean; data: T }
 
+/**
+ * خطأ يحمل رسالة الخادم العربية كما هي. الواجهة تعرضها للمستخدم مباشرة —
+ * رسائل رفض الكوبون مثلاً تُصاغ في الـAPI ولا معنى لإعادة صياغتها هنا.
+ */
+export class BackendError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message)
+    this.name = 'BackendError'
+  }
+}
+
+const STATUS_FALLBACK: Record<number, string> = {
+  401: 'انتهت الجلسة — سجّل الدخول من جديد',
+  403: 'لا تملك صلاحية لهذا الإجراء',
+  404: 'العنصر غير موجود',
+  429: 'محاولات كثيرة — انتظر قليلاً ثم أعد المحاولة',
+}
+
+/** يستخرج نص الخطأ من مغلّف AllExceptionsFilter: `{ error }` نصاً أو كائناً. */
+async function toBackendError(res: Response): Promise<BackendError> {
+  let message = ''
+  try {
+    const body = (await res.json()) as {
+      error?: string | { message?: string | string[] }
+    }
+    const error = body.error
+    if (typeof error === 'string') {
+      message = error
+    } else if (error && typeof error === 'object') {
+      message = Array.isArray(error.message)
+        ? error.message.join('، ')
+        : (error.message ?? '')
+    }
+  } catch {
+    // جسم غير JSON (وسيط أو خطأ شبكة) — نكتفي بالرسالة الافتراضية
+  }
+  const fallback = STATUS_FALLBACK[res.status] ?? 'تعذّر إتمام الطلب — حاول مجدداً'
+  return new BackendError(message || fallback, res.status)
+}
+
 export async function backendGet<T>(path: string, auth = true): Promise<T> {
   const headers: Record<string, string> = {}
   const token = readBackendAccessToken()
@@ -15,7 +58,7 @@ export async function backendGet<T>(path: string, auth = true): Promise<T> {
     credentials: 'include',
     headers,
   })
-  if (!res.ok) throw new Error(`backend_${res.status}`)
+  if (!res.ok) throw await toBackendError(res)
   const payload = (await res.json()) as Wrapped<T>
   return payload.data
 }
@@ -50,9 +93,18 @@ async function backendWrite<T>(
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   })
-  if (!res.ok) throw new Error(`backend_${res.status}`)
+  if (!res.ok) throw await toBackendError(res)
   const payload = (await res.json()) as Wrapped<T>
   return payload.data
+}
+
+/** نص صالح للعرض من أي خطأ ملتقَط. */
+export function backendErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof BackendError) return error.message
+  if (error instanceof Error && error.message === 'missing_session') {
+    return 'سجّل الدخول أولاً'
+  }
+  return fallback
 }
 
 export function useBackendData<T>(

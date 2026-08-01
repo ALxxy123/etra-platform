@@ -45,6 +45,7 @@ import {
   AdminUsers,
   AdminWordFilters,
 } from './pages/adminScreens'
+import { AdminCoupons } from './pages/adminCoupons'
 import { AdminPortalPage } from './pages/adminPortal'
 import {
   MentorAssignments,
@@ -152,6 +153,7 @@ export function AppRoutes() {
           <Route path="transactions" element={<AdminTransactions />} />
           <Route path="payouts" element={<AdminPayouts />} />
           <Route path="reports" element={<AdminReports />} />
+          <Route path="coupons" element={<AdminCoupons />} />
           <Route path="users" element={<AdminUsers />} />
           <Route path="users/students/:id" element={<AdminStudentDetail />} />
           <Route path="users/mentors/:id" element={<AdminMentorDetail />} />

@@ -27,6 +27,7 @@ import {
   type EtraCartItem,
 } from '../lib/cartStorage'
 import { loginToBackend, registerInBackend } from '../lib/backendData'
+import { backendErrorMessage, backendPost } from '../lib/backendClient'
 import './landing-shaguf.css'
 import './register-page.css'
 import './cart-page.css'
@@ -1238,14 +1239,75 @@ function formatCheckoutSar(value: number): string {
   return `${value.toLocaleString('ar-SA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ر.س`
 }
 
+type CouponPreview = {
+  code: string
+  discount: number
+  finalAmount: number
+  originalAmount: number
+  isFullyCovered: boolean
+}
+
 function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
   const [payMethod, setPayMethod] = useState<'card' | 'tamara'>('card')
   const [couponOn, setCouponOn] = useState(true)
   const [couponCode, setCouponCode] = useState('')
+  const [preview, setPreview] = useState<CouponPreview | null>(null)
+  const [couponError, setCouponError] = useState<string | null>(null)
+  const [checkoutError, setCheckoutError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<'coupon' | 'checkout' | null>(null)
 
-  const totalInclVat = items.reduce((s, i) => s + Math.max(0, i.priceSar), 0)
+  // الدفع يُنشأ لدورة واحدة في الـAPI، فالسلّة تُشترى دورةً دورة بدءاً بالأولى.
+  const current = items[0]
+  const cartTotal = items.reduce((s, i) => s + Math.max(0, i.priceSar), 0)
+  const currentPrice = Math.max(0, current?.priceSar ?? 0)
+  const discount = preview?.discount ?? 0
+  const totalInclVat = Math.max(0, currentPrice - discount)
   const subExVat = totalInclVat > 0 ? totalInclVat / 1.15 : 0
   const vatAmount = totalInclVat - subExVat
+
+  /** تغيير السلّة يُبطل معاينة كوبون حُسبت على دورة أخرى. */
+  useEffect(() => {
+    setPreview(null)
+    setCouponError(null)
+  }, [current?.id])
+
+  async function applyCoupon() {
+    const code = couponCode.trim()
+    if (!code || !current) return
+    setBusy('coupon')
+    setCouponError(null)
+    try {
+      const result = await backendPost<CouponPreview>('/coupons/preview', {
+        code,
+        courseId: current.id,
+      })
+      setPreview(result)
+    } catch (error) {
+      setPreview(null)
+      setCouponError(backendErrorMessage(error, 'تعذّر التحقق من الكوبون.'))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function checkout() {
+    if (!current) return
+    setBusy('checkout')
+    setCheckoutError(null)
+    try {
+      const code = couponOn ? couponCode.trim() : ''
+      const result = await backendPost<{ paymentUrl: string }>('/payments/course', {
+        courseId: current.id,
+        ...(code ? { couponCode: code } : {}),
+      })
+      // الشراء المجاني بالكوبون يُسوّى في الخادم ويعيد رابط صفحة النتيجة
+      removeFromCart(current.id)
+      window.location.href = result.paymentUrl
+    } catch (error) {
+      setCheckoutError(backendErrorMessage(error, 'تعذّر بدء عملية الدفع. حاول مجدداً.'))
+      setBusy(null)
+    }
+  }
 
   return (
     <div className="checkout-page">
@@ -1256,6 +1318,22 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
           <aside>
             <div className="checkout-card">
               <h2 className="checkout-card__title">ملخص الطلب</h2>
+              {items.length > 1 ? (
+                <p className="checkout-summary__muted">
+                  الدفع يتم لكل دورة على حدة. ستُشترى «{current?.title}» الآن، ويبقى{' '}
+                  {items.length - 1} في سلتك.
+                </p>
+              ) : null}
+              <div className="checkout-summary__row">
+                <span>سعر الدورة</span>
+                <span dir="ltr">{formatCheckoutSar(currentPrice)}</span>
+              </div>
+              {discount > 0 ? (
+                <div className="checkout-summary__row">
+                  <span>خصم الكوبون</span>
+                  <span dir="ltr">−{formatCheckoutSar(discount)}</span>
+                </div>
+              ) : null}
               <div className="checkout-summary__row">
                 <span>المجموع الفرعي</span>
                 <span dir="ltr">{formatCheckoutSar(subExVat)}</span>
@@ -1265,10 +1343,13 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                 <span dir="ltr">{formatCheckoutSar(vatAmount)}</span>
               </div>
               <div className="checkout-summary__row checkout-summary__row--total">
-                <span>المجموع</span>
+                <span>الإجمالي المستحق الآن</span>
                 <span dir="ltr">{formatCheckoutSar(totalInclVat)}</span>
               </div>
-              <p className="checkout-summary__muted">شامل ضريبة القيمة المضافة</p>
+              <p className="checkout-summary__muted">
+                شامل ضريبة القيمة المضافة
+                {items.length > 1 ? ` · إجمالي السلة ${formatCheckoutSar(cartTotal)}` : ''}
+              </p>
             </div>
 
             <div className="checkout-card">
@@ -1304,9 +1385,28 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                   <span>قسّم فاتورتك على ٣ دفعات — تمارا</span>
                 </label>
               </div>
-              <button type="button" className="checkout-pay__submit">
-                إكمال الطلب
+              <button
+                type="button"
+                className="checkout-pay__submit"
+                onClick={checkout}
+                disabled={busy !== null || !current}
+              >
+                {busy === 'checkout'
+                  ? 'جارٍ التحويل للدفع...'
+                  : preview?.isFullyCovered
+                    ? 'إتمام الطلب مجاناً'
+                    : 'إكمال الطلب'}
               </button>
+              {checkoutError ? (
+                <p className="checkout-summary__muted" role="alert">
+                  {checkoutError}
+                </p>
+              ) : null}
+              {payMethod === 'tamara' ? (
+                <p className="checkout-summary__muted">
+                  التقسيط عبر تمارا غير مفعّل بعد — سيُكمل الطلب ببطاقة بنكية.
+                </p>
+              ) : null}
             </div>
 
             <div className="checkout-card">
@@ -1326,18 +1426,41 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                 </button>
               </div>
               {couponOn ? (
-                <div className="checkout-coupon__row">
-                  <input
-                    className="checkout-coupon__input"
-                    placeholder="رمز الخصم"
-                    value={couponCode}
-                    onChange={(e) => setCouponCode(e.target.value)}
-                    aria-label="رمز الخصم"
-                  />
-                  <button type="button" className="checkout-coupon__activate">
-                    تفعيل
-                  </button>
-                </div>
+                <>
+                  <div className="checkout-coupon__row">
+                    <input
+                      className="checkout-coupon__input"
+                      placeholder="رمز الخصم"
+                      value={couponCode}
+                      onChange={(e) => {
+                        setCouponCode(e.target.value)
+                        setPreview(null)
+                        setCouponError(null)
+                      }}
+                      aria-label="رمز الخصم"
+                      dir="ltr"
+                    />
+                    <button
+                      type="button"
+                      className="checkout-coupon__activate"
+                      onClick={applyCoupon}
+                      disabled={busy !== null || couponCode.trim().length < 3}
+                    >
+                      {busy === 'coupon' ? '...' : 'تفعيل'}
+                    </button>
+                  </div>
+                  {couponError ? (
+                    <p className="checkout-summary__muted" role="alert">
+                      {couponError}
+                    </p>
+                  ) : null}
+                  {preview ? (
+                    <p className="checkout-summary__muted">
+                      طُبّق الكوبون {preview.code} — وفّرت {formatCheckoutSar(preview.discount)}
+                      {preview.isFullyCovered ? ' (الدورة مجانية بالكامل)' : ''}
+                    </p>
+                  ) : null}
+                </>
               ) : null}
             </div>
           </aside>

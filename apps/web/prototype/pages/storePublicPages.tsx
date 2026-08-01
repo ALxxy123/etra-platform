@@ -14,7 +14,7 @@ import {
   type SubscriptionTier,
 } from '../fixtures/storeSubscriptions'
 import { addCourseToCart, courseToCartItem, isEtraSessionAuthed } from '../lib/cartStorage'
-import { backendPost } from '../lib/backendClient'
+import { backendErrorMessage, backendPost, useBackendData } from '../lib/backendClient'
 import { searchCoursesFromBackend } from '../lib/backendData'
 import { formatArCurrency } from '../lib/formatAr'
 import './store-page.css'
@@ -35,6 +35,11 @@ type SortKey = 'ratingDesc' | 'priceAsc' | 'priceDesc' | 'durationAsc' | 'durati
 
 type StoreCourse = (typeof sampleCourses)[number]
 
+/** خطة اشتراك كما يعرّفها الخادم في `/settings/plans`. */
+type PlanOption = { plan: 'MONTHLY' | 'YEARLY'; name: string; price: number }
+
+const EMPTY_PLANS: PlanOption[] = []
+
 function tierPrice(tier: SubscriptionTier, period: BillingPeriod): number {
   return period === 'yearly' ? tier.yearlySar : tier.monthlySar
 }
@@ -51,7 +56,14 @@ function featureLines(f: SubscriptionTier['features']): { label: string; value: 
 
 export function StoreSubscriptionsPage() {
   const [period, setPeriod] = useState<BillingPeriod>('monthly')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const navigate = useNavigate()
+
+  // الأسعار تُقرأ من إعدادات المنصة لا من ثوابت الواجهة: تغييرها من لوحة
+  // الأدمن يسري على الشراء فوراً، فبطاقة بسعر ثابت كانت ستعرض غير ما يُحاسَب به.
+  const plans = useBackendData<PlanOption[]>('/settings/plans', EMPTY_PLANS, false)
+  const activePlan = plans.find((plan) => plan.plan === (period === 'yearly' ? 'YEARLY' : 'MONTHLY'))
 
   async function startSubscriptionCheckout() {
     if (!isEtraSessionAuthed()) {
@@ -59,10 +71,17 @@ export function StoreSubscriptionsPage() {
       return
     }
 
-    const checkout = await backendPost<{ paymentUrl: string }>('/payments/subscription', {
-      plan: period === 'yearly' ? 'YEARLY' : 'MONTHLY',
-    })
-    window.location.href = checkout.paymentUrl
+    setBusy(true)
+    setError(null)
+    try {
+      const checkout = await backendPost<{ paymentUrl: string }>('/payments/subscription', {
+        plan: period === 'yearly' ? 'YEARLY' : 'MONTHLY',
+      })
+      window.location.href = checkout.paymentUrl
+    } catch (err) {
+      setError(backendErrorMessage(err, 'تعذّر بدء الاشتراك. حاول مجدداً.'))
+      setBusy(false)
+    }
   }
 
   return (
@@ -117,10 +136,12 @@ export function StoreSubscriptionsPage() {
                     <Badge tone="brand">{tier.badge}</Badge>
                   </div>
                 ) : null}
-                <h2 className="store-subs-card__name">{tier.name}</h2>
+                <h2 className="store-subs-card__name">{activePlan?.name ?? tier.name}</h2>
                 <p className="store-subs-card__desc">{tier.description}</p>
                 <p className="store-subs-card__price">
-                  <span className="store-subs-card__amount">{formatArCurrency(tierPrice(tier, period))}</span>
+                  <span className="store-subs-card__amount">
+                    {formatArCurrency(activePlan?.price ?? tierPrice(tier, period))}
+                  </span>
                   <span className="store-subs-card__period">{period === 'yearly' ? '/ سنة' : '/ شهر'}</span>
                 </p>
                 <div className="store-subs-card__domains">
@@ -139,9 +160,20 @@ export function StoreSubscriptionsPage() {
                     </li>
                   ))}
                 </ul>
-                <Button variant="primary" block className="store-subs-card__cta" onClick={startSubscriptionCheckout}>
-                  اشترك الآن
+                <Button
+                  variant="primary"
+                  block
+                  className="store-subs-card__cta"
+                  onClick={startSubscriptionCheckout}
+                  disabled={busy}
+                >
+                  {busy ? 'جارٍ التحويل للدفع...' : 'اشترك الآن'}
                 </Button>
+                {error ? (
+                  <p className="store-subs-card__desc" role="alert">
+                    {error}
+                  </p>
+                ) : null}
               </article>
             ))}
           </div>

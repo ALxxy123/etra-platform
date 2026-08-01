@@ -2,12 +2,66 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { Icon } from '../../../prototype/components/Icon/Icon';
+import { backendGet } from '../../../prototype/lib/backendClient';
+
+type MyPayment = { id: string; status: string };
+
+/** كم ننتظر تأكيد البوابة قبل أن نطلب من العميل التحقق لاحقاً. */
+const POLL_INTERVAL_MS = 3000;
+const POLL_TIMEOUT_MS = 90_000;
+
+/**
+ * البوابة تعيد العميل إلى هنا بـ`paymentId` فقط — الحالة تصل عبر webhook
+ * بعدها بلحظات. بلا استطلاع كانت الصفحة تعلن «بانتظار التأكيد» إلى الأبد
+ * حتى بعد نجاح الدفع فعلاً، فيظن العميل أن عمليته فشلت.
+ */
+function usePaymentStatus(paymentId: string | null, initial: string | null) {
+  const [status, setStatus] = useState<string | null>(initial);
+
+  useEffect(() => {
+    if (!paymentId || initial === 'paid' || initial === 'failed') return;
+
+    let cancelled = false;
+    const startedAt = Date.now();
+
+    async function check() {
+      try {
+        const payments = await backendGet<MyPayment[]>('/payments/mine');
+        const found = payments.find((p) => p.id === paymentId);
+        if (found && !cancelled) {
+          setStatus(found.status.toLowerCase());
+          return found.status === 'PAID' || found.status === 'FAILED';
+        }
+      } catch {
+        // جلسة منتهية أو شبكة — نُبقي حالة الانتظار ونعيد المحاولة
+      }
+      return false;
+    }
+
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      const settled = await check();
+      if (cancelled || settled) return;
+      if (Date.now() - startedAt >= POLL_TIMEOUT_MS) return;
+      timer = setTimeout(() => void tick(), POLL_INTERVAL_MS);
+    };
+    void tick();
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [paymentId, initial]);
+
+  return status;
+}
 
 export function PaymentCallbackClient() {
   const params = useSearchParams();
-  const status = params.get('status');
   const paymentId = params.get('paymentId');
+  const status = usePaymentStatus(paymentId, params.get('status'));
   const paid = status === 'paid';
   const failed = status === 'failed';
 
@@ -54,7 +108,7 @@ export function PaymentCallbackClient() {
             ? 'تم تفعيل العملية بنجاح. يمكنك العودة إلى لوحتك ومتابعة التعلم.'
             : failed
               ? 'لم تكتمل عملية الدفع. يمكنك المحاولة مرة أخرى من صفحة الاشتراك.'
-              : 'إذا أكملت الدفع من بوابة خارجية فقد يحتاج التأكيد لحظات قليلة.'}
+              : 'نتحقق من البوابة الآن — تُحدَّث الصفحة تلقائياً خلال ثوانٍ.'}
         </p>
         {paymentId && (
           <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-xs)' }}>

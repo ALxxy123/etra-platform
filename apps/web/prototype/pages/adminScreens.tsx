@@ -20,7 +20,13 @@ import { InputField, TextAreaField } from '../components/InputField/InputField'
 import { PageHeader } from '../components/PageHeader/PageHeader'
 import { StatCard } from '../components/StatCard/StatCard'
 import { Table } from '../components/Table/Table'
-import { backendDelete, backendPatch, backendPost, useBackendData } from '../lib/backendClient'
+import {
+  backendDelete,
+  backendErrorMessage,
+  backendPatch,
+  backendPost,
+  useBackendData,
+} from '../lib/backendClient'
 import { formatArCurrency, formatArNumber } from '../lib/formatAr'
 
 type AdminPaymentSummary = {
@@ -324,28 +330,255 @@ export function AdminPayouts() {
   )
 }
 
+type ReportOverview = {
+  revenue: number
+  orders: number
+  averageOrderValue: number
+  discountGiven: number
+  refundedAmount: number
+  refundedCount: number
+  newCustomers: number
+  revenueChangePct: number | null
+  ordersChangePct: number | null
+  conversionRatePct: number
+  paymentStatusCounts: { paid: number; pending: number; failed: number; refunded: number }
+}
+
+type RevenuePoint = { bucket: string; revenue: number; orders: number }
+type TopCourseRow = { courseId: string | null; title: string; revenue: number; sales: number }
+type CouponReportRow = {
+  couponId: string | null
+  code: string
+  usesInRange: number
+  revenue: number
+  discountGiven: number
+}
+type CouponReport = {
+  items: CouponReportRow[]
+  totalDiscountGiven: number
+  totalRevenueWithCoupon: number
+}
+type SubscriptionsReport = {
+  activeCount: number
+  mrr: number
+  newInRange: number
+  cancelledInRange: number
+  churnRatePct: number
+  renewalRevenue: number
+  renewalCount: number
+  byPlan: Array<{ plan: string; count: number; revenue: number }>
+}
+
+const EMPTY_OVERVIEW: ReportOverview = {
+  revenue: 0,
+  orders: 0,
+  averageOrderValue: 0,
+  discountGiven: 0,
+  refundedAmount: 0,
+  refundedCount: 0,
+  newCustomers: 0,
+  revenueChangePct: null,
+  ordersChangePct: null,
+  conversionRatePct: 0,
+  paymentStatusCounts: { paid: 0, pending: 0, failed: 0, refunded: 0 },
+}
+const EMPTY_SERIES: RevenuePoint[] = []
+const EMPTY_TOP_COURSES: TopCourseRow[] = []
+const EMPTY_COUPON_REPORT: CouponReport = {
+  items: [],
+  totalDiscountGiven: 0,
+  totalRevenueWithCoupon: 0,
+}
+const EMPTY_SUBSCRIPTIONS: SubscriptionsReport = {
+  activeCount: 0,
+  mrr: 0,
+  newInRange: 0,
+  cancelledInRange: 0,
+  churnRatePct: 0,
+  renewalRevenue: 0,
+  renewalCount: 0,
+  byPlan: [],
+}
+
+const REPORT_RANGES = [
+  { days: 7, label: 'آخر ٧ أيام', granularity: 'day' },
+  { days: 30, label: 'آخر ٣٠ يوماً', granularity: 'day' },
+  { days: 90, label: 'آخر ٣ أشهر', granularity: 'week' },
+  { days: 365, label: 'آخر سنة', granularity: 'month' },
+] as const
+
+type ReportRange = (typeof REPORT_RANGES)[number]
+
+/** نمو من صفر لا نسبة له — الـAPI يرسل null، فنعرضه «جديد» بلا اتجاه كاذب. */
+function changeTrend(pct: number | null): { direction: 'up' | 'down'; text: string } | undefined {
+  if (pct === null) return undefined
+  const sign = pct > 0 ? '+' : ''
+  return {
+    direction: pct >= 0 ? 'up' : 'down',
+    text: `${sign}${formatArNumber(pct)}٪ عن الفترة السابقة`,
+  }
+}
+
+function bucketLabel(iso: string, granularity: string): string {
+  const date = new Date(iso)
+  if (granularity === 'month') {
+    return date.toLocaleDateString('ar-SA', { month: 'short', year: 'numeric' })
+  }
+  return date.toLocaleDateString('ar-SA', { day: 'numeric', month: 'short' })
+}
+
 export function AdminReports() {
+  const [range, setRange] = useState<ReportRange>(REPORT_RANGES[1])
+
+  // المدى يُحسب مرة لكل اختيار: تاريخ جديد في كل تصيير يبدّل مسار الطلب
+  // بلا نهاية فيدخل الخطّاف في حلقة جلب.
+  const query = useMemo(() => {
+    const to = new Date()
+    const from = new Date(to.getTime() - range.days * 86_400_000)
+    return `from=${from.toISOString()}&to=${to.toISOString()}&granularity=${range.granularity}`
+  }, [range.days, range.granularity])
+
+  const overview = useBackendData(`/reports/admin/overview?${query}`, EMPTY_OVERVIEW)
+  const series = useBackendData(`/reports/admin/revenue?${query}`, EMPTY_SERIES)
+  const topCourses = useBackendData(`/reports/admin/top-courses?${query}&limit=10`, EMPTY_TOP_COURSES)
+  const coupons = useBackendData(`/reports/admin/coupons?${query}`, EMPTY_COUPON_REPORT)
+  const subscriptions = useBackendData(`/reports/admin/subscriptions?${query}`, EMPTY_SUBSCRIPTIONS)
+
+  const chartData = series.map((point) => ({
+    label: bucketLabel(point.bucket, range.granularity),
+    revenue: point.revenue,
+  }))
+
   return (
     <Container>
-      <PageHeader title="التقارير" />
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }} className="dash-two-col">
-        {['تقرير الأرباح والخسائر', 'إيرادات حسب المسار', 'تقرير المصاريف', 'الأداء السنوي'].map((t) => (
-          <Card key={t}>
-            <h3 className="etra-h4">{t}</h3>
-            <div style={{ marginTop: 16, display: 'flex', gap: 8 }}>
-              <Button size="sm" variant="secondary">
-                PDF
+      <PageHeader
+        title="التقارير"
+        actions={
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {REPORT_RANGES.map((option) => (
+              <Button
+                key={option.days}
+                size="sm"
+                variant={option.days === range.days ? 'primary' : 'ghost'}
+                onClick={() => setRange(option)}
+              >
+                {option.label}
               </Button>
-              <Button size="sm" variant="ghost">
-                Excel
-              </Button>
-            </div>
-          </Card>
-        ))}
+            ))}
+          </div>
+        }
+      />
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }} className="dash-grid-4">
+        <StatCard
+          icon="💰"
+          label="الإيراد"
+          value={formatArCurrency(overview.revenue)}
+          trend={changeTrend(overview.revenueChangePct)}
+        />
+        <StatCard
+          icon="🧾"
+          label="عدد العمليات"
+          value={formatArNumber(overview.orders)}
+          trend={changeTrend(overview.ordersChangePct)}
+        />
+        <StatCard
+          icon="📊"
+          label="متوسط قيمة العملية"
+          value={formatArCurrency(overview.averageOrderValue)}
+        />
+        <StatCard
+          icon="✅"
+          label="نسبة إتمام الدفع"
+          value={`${formatArNumber(overview.conversionRatePct)}٪`}
+        />
       </div>
-      <label className="etra-small" style={{ display: 'flex', gap: 8, marginTop: 24, alignItems: 'center' }}>
-        <input type="checkbox" /> إرسال تلقائي شهرياً للبريد
-      </label>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginTop: 16 }} className="dash-grid-4">
+        <StatCard icon="🏷️" label="خصومات ممنوحة" value={formatArCurrency(overview.discountGiven)} />
+        <StatCard icon="↩️" label="مبالغ مستردّة" value={formatArCurrency(overview.refundedAmount)} />
+        <StatCard icon="🧑‍🎓" label="عملاء جدد" value={formatArNumber(overview.newCustomers)} />
+        <StatCard
+          icon="🔁"
+          label="الإيراد الشهري المتكرر"
+          value={formatArCurrency(subscriptions.mrr)}
+        />
+      </div>
+
+      <Card style={{ marginTop: 24 }}>
+        <h3 className="etra-h4">منحنى الإيراد</h3>
+        <div style={{ height: 260, marginTop: 12 }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={chartData}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="label" />
+              <YAxis />
+              <Tooltip formatter={(value: number) => formatArCurrency(value)} />
+              <Area type="monotone" dataKey="revenue" stroke="#5234B7" fill="#C4B5FD" />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+        {!chartData.some((point) => point.revenue > 0) ? (
+          <AdminEmpty text="لا مبيعات مسجّلة في هذه الفترة." />
+        ) : null}
+      </Card>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, marginTop: 24 }} className="dash-two-col">
+        <Card>
+          <h3 className="etra-h4">الأكثر مبيعاً</h3>
+          <Table
+            rowKey={(r) => r.courseId ?? r.title}
+            columns={[
+              { key: 't', header: 'الدورة', render: (r) => r.title },
+              { key: 's', header: 'المبيعات', render: (r) => formatArNumber(r.sales) },
+              { key: 'r', header: 'الإيراد', render: (r) => formatArCurrency(r.revenue) },
+            ]}
+            rows={topCourses}
+          />
+          {!topCourses.length ? <AdminEmpty text="لا مبيعات دورات في هذه الفترة." /> : null}
+        </Card>
+
+        <Card>
+          <h3 className="etra-h4">أداء الكوبونات</h3>
+          <Table
+            rowKey={(r) => r.couponId ?? r.code}
+            columns={[
+              { key: 'c', header: 'الرمز', render: (r) => <span dir="ltr">{r.code}</span> },
+              { key: 'u', header: 'مرات', render: (r) => formatArNumber(r.usesInRange) },
+              { key: 'd', header: 'الخصم', render: (r) => formatArCurrency(r.discountGiven) },
+              { key: 'r', header: 'الإيراد', render: (r) => formatArCurrency(r.revenue) },
+            ]}
+            rows={coupons.items}
+          />
+          {coupons.items.length ? (
+            <p className="etra-small" style={{ marginTop: 12, fontWeight: 700 }}>
+              إجمالي الخصومات {formatArCurrency(coupons.totalDiscountGiven)} مقابل إيراد{' '}
+              {formatArCurrency(coupons.totalRevenueWithCoupon)}
+            </p>
+          ) : (
+            <AdminEmpty text="لم يُستخدم أي كوبون في هذه الفترة." />
+          )}
+        </Card>
+      </div>
+
+      <Card style={{ marginTop: 24 }}>
+        <h3 className="etra-h4">
+          الاشتراكات — {formatArNumber(subscriptions.activeCount)} نشط،{' '}
+          {formatArNumber(overview.paymentStatusCounts.pending)} دفعة معلّقة
+        </h3>
+        <div
+          style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginTop: 12 }}
+          className="dash-grid-4"
+        >
+          <StatCard icon="🆕" label="اشتراكات جديدة" value={formatArNumber(subscriptions.newInRange)} />
+          <StatCard icon="🚪" label="إلغاءات" value={formatArNumber(subscriptions.cancelledInRange)} />
+          <StatCard icon="📉" label="نسبة التسرّب" value={`${formatArNumber(subscriptions.churnRatePct)}٪`} />
+          <StatCard
+            icon="🔄"
+            label={`إيراد التجديدات (${formatArNumber(subscriptions.renewalCount)})`}
+            value={formatArCurrency(subscriptions.renewalRevenue)}
+          />
+        </div>
+      </Card>
     </Container>
   )
 }
@@ -650,22 +883,105 @@ export function AdminSupportTickets() {
   )
 }
 
+type AdminSetting = {
+  key: string
+  label: string
+  group: string
+  isPublic: boolean
+  value: string | number
+  defaultValue: string | number
+}
+
+const EMPTY_SETTINGS: AdminSetting[] = []
+
+const SETTING_GROUP_LABELS: Record<string, string> = {
+  store: 'المتجر',
+  plans: 'خطط الاشتراك',
+  zatca: 'الفوترة الضريبية (ZATCA)',
+}
+
 export function AdminPlatformSettings() {
+  const [reloadKey, setReloadKey] = useState(0)
+  const [draft, setDraft] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [saved, setSaved] = useState(false)
+  const settings = useBackendData('/settings/admin', EMPTY_SETTINGS, true, reloadKey)
+
+  // المسودّة تحمل المعدَّل فقط، فالقيم القادمة من الخادم تبقى مرجعاً
+  // وزر «حفظ» يرسل ما تغيّر لا الكتالوج كله.
+  const groups = useMemo(() => {
+    const byGroup = new Map<string, AdminSetting[]>()
+    for (const setting of settings) {
+      const list = byGroup.get(setting.group) ?? []
+      list.push(setting)
+      byGroup.set(setting.group, list)
+    }
+    return [...byGroup.entries()]
+  }, [settings])
+
+  const dirtyKeys = Object.keys(draft).filter((key) => {
+    const setting = settings.find((s) => s.key === key)
+    return setting !== undefined && draft[key] !== String(setting.value)
+  })
+
+  async function save() {
+    setBusy(true)
+    setError(null)
+    setSaved(false)
+    try {
+      const patch: Record<string, string | number> = {}
+      for (const key of dirtyKeys) {
+        const setting = settings.find((s) => s.key === key)
+        if (!setting) continue
+        const raw = draft[key] ?? ''
+        patch[key] = typeof setting.value === 'number' ? Number(raw) : raw
+      }
+      await backendPatch('/settings/admin', patch)
+      setDraft({})
+      setSaved(true)
+      setReloadKey((k) => k + 1)
+    } catch (err) {
+      setError(backendErrorMessage(err, 'تعذّر حفظ الإعدادات.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <Container>
-      <PageHeader title="إعدادات المنصة" />
-      <Card>
-        <InputField label="اسم المنصة" defaultValue="إترا" />
-        <div style={{ marginTop: 12 }}>
-          <InputField label="Moyasar — المفتاح العام" />
-        </div>
-        <p className="etra-xs" style={{ marginTop: 16 }}>
-          SMTP، النقاط، الأمان، ٢FA...
-        </p>
-        <Button variant="primary" style={{ marginTop: 16 }}>
-          حفظ
-        </Button>
-      </Card>
+      <PageHeader
+        title="إعدادات المنصة"
+        actions={
+          <Button variant="primary" onClick={save} disabled={busy || dirtyKeys.length === 0}>
+            {busy ? 'جارٍ الحفظ...' : `حفظ${dirtyKeys.length ? ` (${formatArNumber(dirtyKeys.length)})` : ''}`}
+          </Button>
+        }
+      />
+
+      {error ? <AdminEmpty text={error} /> : null}
+      {saved && !dirtyKeys.length ? <AdminEmpty text="حُفظت الإعدادات وسرت على المتجر فوراً." /> : null}
+
+      {groups.map(([group, items]) => (
+        <Card key={group} style={{ marginBottom: 16 }}>
+          <h3 className="etra-h4">{SETTING_GROUP_LABELS[group] ?? group}</h3>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }}>
+            {items.map((setting) => (
+              <InputField
+                key={setting.key}
+                id={`setting-${setting.key}`}
+                label={setting.label}
+                type={typeof setting.value === 'number' ? 'number' : 'text'}
+                value={draft[setting.key] ?? String(setting.value)}
+                onChange={(e) => setDraft({ ...draft, [setting.key]: e.target.value })}
+                hint={setting.isPublic ? 'يظهر للزوار' : 'داخلي'}
+              />
+            ))}
+          </div>
+        </Card>
+      ))}
+
+      {!settings.length ? <AdminEmpty text="تعذّر تحميل الإعدادات — تأكد من صلاحيات الإدارة." /> : null}
     </Container>
   )
 }
