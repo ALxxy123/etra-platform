@@ -9,6 +9,9 @@ export default defineConfig({
     // اختبار e2e يبني المخطط ويشغّل تطبيق Nest كاملاً — أبطأ من مهلة الـ5 ثوانٍ
     testTimeout: 60_000,
     hookTimeout: 180_000,
+    // ملفات e2e تتشارك قاعدة اختبار واحدة وتُعيد بناء مخططها في beforeAll،
+    // فتشغيلها بالتوازي يجعل ملفاً يمسح بيانات ملف آخر أثناء عمله.
+    fileParallelism: false,
   },
   // esbuild (محوّل vitest الافتراضي) لا يصدر `design:paramtypes`، فحاوية
   // Nest لا تجد أنواع معاملات الباني وتفشل بـ«can't resolve dependencies».

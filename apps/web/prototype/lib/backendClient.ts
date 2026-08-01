@@ -71,12 +71,16 @@ export async function backendPatch<T>(path: string, body: unknown, auth = true):
   return backendWrite<T>('PATCH', path, body, auth)
 }
 
+export async function backendPut<T>(path: string, body: unknown, auth = true): Promise<T> {
+  return backendWrite<T>('PUT', path, body, auth)
+}
+
 export async function backendDelete<T>(path: string, auth = true): Promise<T> {
   return backendWrite<T>('DELETE', path, undefined, auth)
 }
 
 async function backendWrite<T>(
-  method: 'POST' | 'PATCH' | 'DELETE',
+  method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string,
   body: unknown,
   auth: boolean,

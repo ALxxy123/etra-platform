@@ -27,6 +27,7 @@ import {
   backendPost,
   useBackendData,
 } from '../lib/backendClient'
+import { datedFileName, downloadCsv } from '../lib/csv'
 import { formatArCurrency, formatArNumber } from '../lib/formatAr'
 
 type AdminPaymentSummary = {
@@ -267,9 +268,32 @@ export function AdminTransactions() {
     s: statusLabel(payment.status),
   }))
 
+  function exportCsv() {
+    downloadCsv(
+      datedFileName('etra-transactions'),
+      ['المعرّف', 'العميل', 'البريد', 'المنتج', 'المبلغ', 'الحالة', 'التاريخ'],
+      payments.map((payment) => [
+        payment.id,
+        payment.user?.fullName ?? '',
+        payment.user?.email ?? '',
+        payment.course?.title ?? (payment.type === 'SUBSCRIPTION' ? 'اشتراك' : 'منتج'),
+        Number(payment.amount ?? 0),
+        statusLabel(payment.status),
+        payment.createdAt,
+      ]),
+    )
+  }
+
   return (
     <Container>
-      <PageHeader title="المعاملات" actions={<Button variant="secondary">تصدير Excel</Button>} />
+      <PageHeader
+        title="المعاملات"
+        actions={
+          <Button variant="secondary" disabled={!payments.length} onClick={exportCsv}>
+            تصدير CSV
+          </Button>
+        }
+      />
       <Table
         rowKey={(r) => r.id}
         columns={[
@@ -286,46 +310,118 @@ export function AdminTransactions() {
   )
 }
 
+type AdminPayout = {
+  id: string
+  amount: number | string
+  currency: string
+  status: string
+  reference?: string | null
+  paidAt?: string | null
+  createdAt: string
+  ambassador?: { user?: { fullName?: string | null; email?: string | null } | null } | null
+}
+
+const EMPTY_PAYOUTS: AdminPayout[] = []
+
+const PAYOUT_STATUS_LABELS: Record<string, string> = {
+  PENDING: 'بانتظار الموافقة',
+  PROCESSING: 'قيد التحويل',
+  PAID: 'مدفوع',
+  FAILED: 'مرفوض/فشل',
+}
+
+function payoutTone(status: string): 'success' | 'warning' | 'error' | 'info' {
+  if (status === 'PAID') return 'success'
+  if (status === 'PROCESSING') return 'info'
+  if (status === 'FAILED') return 'error'
+  return 'warning'
+}
+
 export function AdminPayouts() {
-  const { ambassadors } = useAdminData()
-  const rows = ambassadors.map((ambassador) => ({
-    id: ambassador.id,
-    n: ambassador.user?.fullName ?? ambassador.user?.email ?? 'سفير',
-    a: formatArCurrency(Number(ambassador.commissionPerSubscription ?? 0)),
-    s: statusLabel(ambassador.user?.status ?? ''),
-  }))
+  const [reloadKey, setReloadKey] = useState(0)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const payouts = useBackendData('/ambassadors/admin/payouts', EMPTY_PAYOUTS, true, reloadKey)
+
+  async function act(id: string, action: 'approve' | 'paid' | 'reject') {
+    setBusyId(id)
+    setError(null)
+    try {
+      await backendPatch(`/ambassadors/admin/payouts/${id}/${action}`, undefined)
+      setReloadKey((k) => k + 1)
+    } catch (err) {
+      setError(backendErrorMessage(err, 'تعذّر تحديث حالة الطلب.'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  function exportCsv() {
+    downloadCsv(
+      datedFileName('etra-payouts'),
+      ['السفير', 'البريد', 'المبلغ', 'العملة', 'الحالة', 'المرجع', 'تاريخ الإنشاء', 'تاريخ الصرف'],
+      payouts.map((p) => [
+        p.ambassador?.user?.fullName ?? '',
+        p.ambassador?.user?.email ?? '',
+        Number(p.amount),
+        p.currency,
+        PAYOUT_STATUS_LABELS[p.status] ?? p.status,
+        p.reference ?? '',
+        p.createdAt,
+        p.paidAt ?? '',
+      ]),
+    )
+  }
 
   return (
     <Container>
-      <PageHeader title="المدفوعات" />
-      <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-        <Badge tone="brand">مرشدون</Badge>
-        <Badge tone="gray">سفراء</Badge>
-      </div>
+      <PageHeader
+        title="مدفوعات السفراء"
+        actions={
+          <Button variant="secondary" disabled={!payouts.length} onClick={exportCsv}>
+            تصدير CSV
+          </Button>
+        }
+      />
+      {error ? <AdminEmpty text={error} /> : null}
       <Table
         rowKey={(r) => r.id}
         columns={[
-          { key: 'n', header: 'الاسم', render: (r) => r.n },
-          { key: 'a', header: 'المبلغ', render: (r) => r.a },
-          { key: 's', header: 'الحالة', render: (r) => <Badge tone="warning">{r.s}</Badge> },
+          { key: 'n', header: 'السفير', render: (r) => r.ambassador?.user?.fullName ?? r.ambassador?.user?.email ?? 'سفير' },
+          { key: 'a', header: 'المبلغ', render: (r) => formatArCurrency(Number(r.amount)) },
+          {
+            key: 's',
+            header: 'الحالة',
+            render: (r) => <Badge tone={payoutTone(r.status)}>{PAYOUT_STATUS_LABELS[r.status] ?? r.status}</Badge>,
+          },
+          { key: 'r', header: 'المرجع', render: (r) => r.reference ?? '—' },
           {
             key: 'x',
             header: '',
-            render: () => (
-              <>
-                <Button size="sm" variant="primary">
-                  موافقة
-                </Button>{' '}
-                <Button size="sm" variant="ghost">
-                  رفض
-                </Button>
-              </>
+            render: (r) => (
+              <div style={{ display: 'flex', gap: 6 }}>
+                {r.status === 'PENDING' ? (
+                  <Button size="sm" variant="primary" disabled={busyId === r.id} onClick={() => act(r.id, 'approve')}>
+                    موافقة
+                  </Button>
+                ) : null}
+                {r.status === 'PROCESSING' ? (
+                  <Button size="sm" variant="primary" disabled={busyId === r.id} onClick={() => act(r.id, 'paid')}>
+                    تأكيد الصرف
+                  </Button>
+                ) : null}
+                {r.status !== 'PAID' && r.status !== 'FAILED' ? (
+                  <Button size="sm" variant="ghost" disabled={busyId === r.id} onClick={() => act(r.id, 'reject')}>
+                    رفض
+                  </Button>
+                ) : null}
+              </div>
             ),
           },
         ]}
-        rows={rows}
+        rows={payouts}
       />
-      {!rows.length ? <AdminEmpty text="لا توجد ملفات سفراء أو مدفوعات معلقة حالياً." /> : null}
+      {!payouts.length ? <AdminEmpty text="لا توجد طلبات صرف مسجّلة بعد." /> : null}
     </Container>
   )
 }
@@ -767,118 +863,6 @@ export function AdminContentModeration() {
         rows={[] as Array<{ id: string; c: string; rs: string }>}
       />
       <AdminEmpty text="لا توجد عناصر محتوى بانتظار الإشراف حالياً." />
-    </Container>
-  )
-}
-
-export function AdminWordFilters() {
-  return (
-    <Container>
-      <PageHeader title="فلاتر الكلمات" />
-      <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-        <Badge tone="brand">العربية</Badge>
-        <Badge tone="gray">الإنجليزية</Badge>
-      </div>
-      <Card>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          <AdminEmpty text="لا توجد كلمات محظورة محفوظة بعد." />
-        </div>
-        <div style={{ marginTop: 16, display: 'flex', gap: 8 }}>
-          <InputField label="إضافة كلمة" id="wf" />
-          <Button variant="primary">إضافة</Button>
-        </div>
-      </Card>
-    </Container>
-  )
-}
-
-export function AdminInternalChat() {
-  return (
-    <Container>
-      <PageHeader title="المحادثات الداخلية" />
-      <Card>
-        <p className="etra-body">لا توجد قنوات داخلية محفوظة حالياً.</p>
-      </Card>
-    </Container>
-  )
-}
-
-export function AdminEmailBroadcast() {
-  return (
-    <Container>
-      <PageHeader title="البث البريدي" />
-      <Card>
-        <p className="etra-small">الجمهور: طلاب، مرشدون، سفراء...</p>
-        <div style={{ marginTop: 12 }}>
-          <InputField label="العنوان" />
-        </div>
-        <div style={{ marginTop: 12 }}>
-          <TextAreaField label="المحتوى" rows={6} defaultValue="" />
-        </div>
-        <div style={{ marginTop: 16, display: 'flex', gap: 8 }}>
-          <Button variant="primary">إرسال الآن</Button>
-          <Button variant="secondary">جدولة</Button>
-        </div>
-      </Card>
-    </Container>
-  )
-}
-
-export function AdminAnnouncements() {
-  return (
-    <Container>
-      <PageHeader title="الإعلانات" actions={<Button variant="primary">إنشاء إعلان +</Button>} />
-      <Card>
-        <InputField label="العنوان" />
-        <div style={{ marginTop: 12 }}>
-          <TextAreaField label="المحتوى" rows={4} />
-        </div>
-      </Card>
-    </Container>
-  )
-}
-
-export function AdminInternalFiles() {
-  return (
-    <Container>
-      <PageHeader title="الملفات الداخلية" />
-      <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: 24 }}>
-        <Card>
-          <AdminEmpty text="لا توجد مجلدات داخلية محفوظة." />
-        </Card>
-        <Card>
-          <Table
-            rowKey={(r) => r.n}
-            columns={[
-              { key: 'n', header: 'الاسم', render: (r) => r.n },
-              { key: 't', header: 'النوع', render: (r) => r.t },
-              { key: 's', header: 'الحجم', render: (r) => r.s },
-            ]}
-            rows={[] as Array<{ n: string; t: string; s: string }>}
-          />
-          <AdminEmpty text="لا توجد ملفات داخلية محفوظة." />
-        </Card>
-      </div>
-    </Container>
-  )
-}
-
-export function AdminSupportTickets() {
-  return (
-    <Container>
-      <PageHeader title="تذاكر الدعم" />
-      <Table
-        rowKey={(r) => r.id}
-        columns={[
-          { key: 'id', header: '#', render: (r) => r.id },
-          { key: 'st', header: 'الطالب', render: (r) => r.st },
-          { key: 't', header: 'الموضوع', render: (r) => r.t },
-          { key: 'p', header: 'الأولوية', render: (r) => <Badge tone="error">{r.p}</Badge> },
-          { key: 's', header: 'الحالة', render: (r) => <Badge tone="info">{r.s}</Badge> },
-        ]}
-        rows={[] as Array<{ id: string; st: string; t: string; p: string; s: string }>}
-      />
-      <AdminEmpty text="لا توجد تذاكر دعم مفتوحة حالياً." />
     </Container>
   )
 }

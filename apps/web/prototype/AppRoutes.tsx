@@ -26,25 +26,25 @@ import {
 } from './pages/ambassadorScreens'
 import {
   AdminAmbassadorDetail,
-  AdminAnnouncements,
   AdminBlog,
   AdminContentModeration,
-  AdminEmailBroadcast,
   AdminFinance,
   AdminHome,
-  AdminInternalChat,
-  AdminInternalFiles,
   AdminMentorDetail,
   AdminPlatformSettings,
   AdminPayouts,
   AdminReports,
   AdminStudentDetail,
-  AdminSupportTickets,
   AdminTracks,
   AdminTransactions,
   AdminUsers,
-  AdminWordFilters,
 } from './pages/adminScreens'
+import {
+  AdminAnnouncements,
+  AdminEmailBroadcast,
+  AdminSupportTickets,
+  AdminWordFilters,
+} from './pages/adminOperations'
 import { AdminCoupons } from './pages/adminCoupons'
 import { AdminPortalPage } from './pages/adminPortal'
 import {
@@ -160,10 +160,8 @@ export function AppRoutes() {
           <Route path="users/ambassadors/:id" element={<AdminAmbassadorDetail />} />
           <Route path="content" element={<AdminContentModeration />} />
           <Route path="word-filters" element={<AdminWordFilters />} />
-          <Route path="chat" element={<AdminInternalChat />} />
           <Route path="email" element={<AdminEmailBroadcast />} />
           <Route path="announcements" element={<AdminAnnouncements />} />
-          <Route path="files" element={<AdminInternalFiles />} />
           <Route path="support" element={<AdminSupportTickets />} />
           <Route path="settings" element={<AdminPlatformSettings />} />
           <Route path="tracks" element={<AdminTracks />} />

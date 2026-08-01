@@ -3,7 +3,15 @@ import { Link, useParams } from 'react-router-dom'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Avatar } from '../components/Avatar/Avatar'
-import { backendPatch, backendPost, firstName, useBackendData, useBackendUser } from '../lib/backendClient'
+import {
+  backendErrorMessage,
+  backendGet,
+  backendPatch,
+  backendPost,
+  firstName,
+  useBackendData,
+  useBackendUser,
+} from '../lib/backendClient'
 import { updateBackendUser } from '../lib/cartStorage'
 import { formatArNumber, formatArPercent } from '../lib/formatAr'
 import './student-dashboard.css'
@@ -822,25 +830,207 @@ export function StudentProfile() {
   )
 }
 
+type MyTicket = {
+  id: string
+  subject: string
+  category: string
+  priority: string
+  status: string
+  lastReplyAt: string
+  _count?: { messages: number }
+}
+
+type MyTicketMessage = {
+  id: string
+  body: string
+  isStaff: boolean
+  createdAt: string
+}
+
+type MyTicketDetail = MyTicket & { messages: MyTicketMessage[] }
+
+const EMPTY_MY_TICKETS: MyTicket[] = []
+
+const MY_TICKET_STATUS: Record<string, string> = {
+  OPEN: 'مفتوحة',
+  PENDING: 'بانتظار ردّك',
+  RESOLVED: 'محلولة',
+  CLOSED: 'مغلقة',
+}
+
+const NEW_TICKET_FORM = {
+  subject: '',
+  category: 'TECHNICAL',
+  priority: 'MEDIUM',
+  body: '',
+}
+
 export function StudentSupport() {
+  const [reloadKey, setReloadKey] = useState(0)
+  const [form, setForm] = useState(NEW_TICKET_FORM)
+  const [open, setOpen] = useState<MyTicketDetail | null>(null)
+  const [reply, setReply] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
+  const tickets = useBackendData('/support/tickets/mine', EMPTY_MY_TICKETS, true, reloadKey)
+
+  async function submit() {
+    setMessage(null)
+    if (form.subject.trim().length < 3 || form.body.trim().length < 2) {
+      setMessage({ kind: 'error', text: 'اكتب موضوعاً (٣ أحرف+) ووصفاً للمشكلة.' })
+      return
+    }
+    setBusy(true)
+    try {
+      await backendPost('/support/tickets', {
+        subject: form.subject.trim(),
+        category: form.category,
+        priority: form.priority,
+        body: form.body.trim(),
+      })
+      setForm(NEW_TICKET_FORM)
+      setMessage({ kind: 'ok', text: 'أُرسلت التذكرة — سيصلك إشعار عند الرد.' })
+      setReloadKey((k) => k + 1)
+    } catch (error) {
+      setMessage({ kind: 'error', text: backendErrorMessage(error, 'تعذّر إرسال التذكرة.') })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function openTicket(id: string) {
+    setMessage(null)
+    try {
+      setOpen(await backendGet<MyTicketDetail>(`/support/tickets/${id}`))
+      setReply('')
+    } catch (error) {
+      setMessage({ kind: 'error', text: backendErrorMessage(error, 'تعذّر فتح التذكرة.') })
+    }
+  }
+
+  async function sendReply() {
+    if (!open || reply.trim().length < 2) return
+    setBusy(true)
+    setMessage(null)
+    try {
+      await backendPost(`/support/tickets/${open.id}/messages`, { body: reply.trim() })
+      await openTicket(open.id)
+      setReloadKey((k) => k + 1)
+    } catch (error) {
+      setMessage({ kind: 'error', text: backendErrorMessage(error, 'تعذّر إرسال الرد.') })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
-    <StudentPage title="الدعم الفني" eyebrow="افتح تذكرة وتابع الردود" action={<Button variant="primary">فتح تذكرة جديدة</Button>}>
+    <StudentPage title="الدعم الفني" eyebrow="افتح تذكرة وتابع الردود">
       <div className="student-layout">
         <Panel title="تذكرة جديدة">
           <div className="student-form-grid">
-            <label>الموضوع<input placeholder="" /></label>
-            <label>التصنيف<select><option>تقني</option><option>فوترة</option><option>محتوى</option></select></label>
-            <label>الأولوية<select><option>متوسطة</option><option>عالية</option><option>منخفضة</option></select></label>
+            <label>
+              الموضوع
+              <input
+                value={form.subject}
+                onChange={(e) => setForm({ ...form, subject: e.target.value })}
+              />
+            </label>
+            <label>
+              التصنيف
+              <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+                <option value="TECHNICAL">تقني</option>
+                <option value="BILLING">فوترة</option>
+                <option value="CONTENT">محتوى</option>
+                <option value="OTHER">أخرى</option>
+              </select>
+            </label>
+            <label>
+              الأولوية
+              <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
+                <option value="MEDIUM">متوسطة</option>
+                <option value="HIGH">عالية</option>
+                <option value="LOW">منخفضة</option>
+              </select>
+            </label>
           </div>
-          <label className="student-form-wide">الوصف<textarea placeholder="اكتب تفاصيل المشكلة..." /></label>
-          <Button variant="primary">إرسال التذكرة</Button>
+          <label className="student-form-wide">
+            الوصف
+            <textarea
+              placeholder="اكتب تفاصيل المشكلة..."
+              value={form.body}
+              onChange={(e) => setForm({ ...form, body: e.target.value })}
+            />
+          </label>
+          {message ? (
+            <p className={message.kind === 'error' ? 'student-empty-line' : 'student-text-link'} role="status">
+              {message.text}
+            </p>
+          ) : null}
+          <Button variant="primary" disabled={busy} onClick={submit}>
+            {busy ? 'جارٍ الإرسال...' : 'إرسال التذكرة'}
+          </Button>
         </Panel>
+
         <Panel title="تذاكري">
           <div className="student-card-list">
-            <EmptyLine text="لا توجد تذاكر دعم محفوظة لهذا الحساب." />
+            {tickets.length ? (
+              tickets.map((ticket) => (
+                <button
+                  key={ticket.id}
+                  type="button"
+                  className="student-card-row"
+                  onClick={() => openTicket(ticket.id)}
+                  style={{ textAlign: 'start', cursor: 'pointer' }}
+                >
+                  <strong>{ticket.subject}</strong>
+                  <span className="student-text-link">
+                    {MY_TICKET_STATUS[ticket.status] ?? ticket.status} ·{' '}
+                    {formatArNumber(ticket._count?.messages ?? 0)} رسالة
+                  </span>
+                </button>
+              ))
+            ) : (
+              <EmptyLine text="لا توجد تذاكر دعم محفوظة لهذا الحساب." />
+            )}
           </div>
         </Panel>
       </div>
+
+      {open ? (
+        <Panel title={open.subject}>
+          <div style={{ display: 'grid', gap: 10 }}>
+            {open.messages.map((item) => (
+              <div
+                key={item.id}
+                style={{
+                  border: '1px solid var(--border-default)',
+                  borderRadius: 'var(--radius-card)',
+                  padding: 12,
+                  background: item.isStaff ? 'var(--bg-section-gray)' : 'transparent',
+                }}
+              >
+                <p className="etra-xs" style={{ margin: 0, fontWeight: 700 }}>
+                  {item.isStaff ? 'فريق الدعم' : 'أنت'}
+                </p>
+                <p style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap' }}>{item.body}</p>
+              </div>
+            ))}
+          </div>
+          {open.status !== 'CLOSED' ? (
+            <>
+              <label className="student-form-wide">
+                ردّك
+                <textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={3} />
+              </label>
+              <Button variant="primary" disabled={busy || reply.trim().length < 2} onClick={sendReply}>
+                {busy ? 'جارٍ الإرسال...' : 'إرسال'}
+              </Button>
+            </>
+          ) : (
+            <EmptyLine text="هذه التذكرة مغلقة. افتح تذكرة جديدة إن بقيت المشكلة." />
+          )}
+        </Panel>
+      ) : null}
     </StudentPage>
   )
 }
