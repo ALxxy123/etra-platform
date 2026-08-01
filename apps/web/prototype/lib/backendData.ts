@@ -81,6 +81,28 @@ export async function loginToBackend(input: { email: string; password: string })
   return payload.data
 }
 
+/**
+ * يستعيد الجلسة من كوكي التجديد. تُستخدم بعد عودة المتصفح من قوقل: الخادم
+ * يضع الكوكي فقط ولا يمرّر أي رمز في العنوان، فالواجهة تطلب رمز الوصول هنا.
+ */
+export async function refreshSessionFromCookie() {
+  const res = await fetch(`${API_URL}/auth/refresh`, {
+    method: 'POST',
+    credentials: 'include',
+  })
+  if (!res.ok) throw new Error('refresh_failed')
+  const payload = (await res.json()) as Wrapped<{
+    accessToken: string
+    user: { id: string; email: string; fullName: string; role: string }
+  }>
+  return payload.data
+}
+
+/** يبدأ تدفّق قوقل بمغادرة الصفحة إلى الخادم ثم إلى قوقل. */
+export function startGoogleLogin(): void {
+  window.location.href = `${API_URL}/auth/google`
+}
+
 export async function registerInBackend(input: {
   fullName: string
   email: string

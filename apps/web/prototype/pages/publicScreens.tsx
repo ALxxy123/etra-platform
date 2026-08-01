@@ -26,7 +26,12 @@ import {
   subscribeCart,
   type EtraCartItem,
 } from '../lib/cartStorage'
-import { loginToBackend, registerInBackend } from '../lib/backendData'
+import {
+  loginToBackend,
+  refreshSessionFromCookie,
+  registerInBackend,
+  startGoogleLogin,
+} from '../lib/backendData'
 import { backendErrorMessage, backendPost } from '../lib/backendClient'
 import './landing-shaguf.css'
 import './register-page.css'
@@ -2141,7 +2146,11 @@ export function RegisterPage() {
         <div className="register-page__divider" role="separator">
           <span>أو</span>
         </div>
-        <button type="button" className="register-page__google">
+        <button
+          type="button"
+          className="register-page__google"
+          onClick={startGoogleLogin}
+        >
           <RegisterGoogleMark />
           استخدام Google
         </button>
@@ -2159,10 +2168,48 @@ export function LoginPage() {
   const asMentor = searchParams.get('as') === 'mentor'
   const asAmbassador = searchParams.get('as') === 'ambassador'
   const nextPath = searchParams.get('next')
+  const googleResult = searchParams.get('google')
   const [showPassword, setShowPassword] = useState(false)
   const [emailError, setEmailError] = useState('')
   const [formError, setFormError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  /**
+   * العودة من قوقل: الخادم وضع كوكي التجديد فقط، فنستبدله برمز وصول ونحفظ
+   * الجلسة ثم ندخل اللوحة. لا شيء حسّاس مرّ عبر العنوان.
+   */
+  useEffect(() => {
+    if (googleResult === 'disabled') {
+      setFormError('الدخول عبر قوقل غير مفعّل بعد. استخدم بريدك وكلمة المرور.')
+      return
+    }
+    if (googleResult === 'error') {
+      setFormError('تعذّر الدخول عبر قوقل. جرّب مرة أخرى أو استخدم بريدك.')
+      return
+    }
+    if (googleResult !== 'ok') return
+
+    let cancelled = false
+    setIsSubmitting(true)
+    refreshSessionFromCookie()
+      .then((session) => {
+        if (cancelled) return
+        saveBackendSession(session)
+        navigate(dashboardPathForRole(roleFromBackend(session.user.role)), {
+          replace: true,
+        })
+      })
+      .catch(() => {
+        if (!cancelled) setFormError('انتهت جلسة قوقل قبل إكمالها. أعد المحاولة.')
+      })
+      .finally(() => {
+        if (!cancelled) setIsSubmitting(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [googleResult, navigate])
 
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -2270,7 +2317,12 @@ export function LoginPage() {
               <div className="login-page__divider" role="separator">
                 <span>أو</span>
               </div>
-              <button type="button" className="login-page__google">
+              <button
+                type="button"
+                className="login-page__google"
+                onClick={startGoogleLogin}
+                disabled={isSubmitting}
+              >
                 <RegisterGoogleMark />
                 استخدام قوقل
               </button>

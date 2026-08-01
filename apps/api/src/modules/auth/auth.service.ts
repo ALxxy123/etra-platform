@@ -21,6 +21,7 @@ import { PrismaService } from '../../database/prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { passwordResetEmail } from '../mail/mail.templates';
 import { TokensService } from './tokens.service';
+import type { GoogleProfile } from './google.service';
 
 export interface AuthResult {
   user: AuthUser;
@@ -118,6 +119,14 @@ export class AuthService {
     });
     if (!user) throw new UnauthorizedException('بيانات الدخول غير صحيحة');
 
+    // حساب أُنشئ عبر قوقل لا كلمة مرور له — نوجّهه بدل «بيانات غير صحيحة»
+    // التي تجعله يجرّب كلمات مرور لا وجود لها
+    if (!user.passwordHash) {
+      throw new UnauthorizedException(
+        'هذا الحساب يسجّل الدخول عبر قوقل — استخدم زر «استخدام قوقل»',
+      );
+    }
+
     const valid = await argon2.verify(user.passwordHash, input.password);
     if (!valid) throw new UnauthorizedException('بيانات الدخول غير صحيحة');
 
@@ -129,6 +138,77 @@ export class AuthService {
       where: { id: user.id },
       data: { lastLoginAt: new Date() },
     });
+
+    return this.issueSession(user, meta);
+  }
+
+  /**
+   * دخول/تسجيل عبر قوقل.
+   *
+   * البريد غير الموثّق مرفوض تماماً: لو قبلناه لأمكن إنشاء حساب قوقل ببريد
+   * شخص آخر والاستيلاء على حسابه هنا، ولو أنشأنا حساباً منفصلاً بدل الربط
+   * لاصطدمنا بقيد تفرّد البريد. والرفض لا يضرّ أحداً — حسابات قوقل العادية
+   * بريدها موثّق دائماً.
+   *
+   * ثم المطابقة: `googleId` أولاً (الثابت الذي لا يتغيّر بتغيّر البريد)،
+   * فالبريد (ربط بحساب قائم بدل تكراره)، فإنشاء حساب جديد.
+   */
+  async loginWithGoogle(
+    profile: GoogleProfile,
+    meta?: { userAgent?: string; ipAddress?: string },
+  ): Promise<AuthResult> {
+    if (!profile.emailVerified) {
+      throw new UnauthorizedException(
+        'بريد حساب قوقل غير موثّق — فعّله لدى قوقل أو سجّل ببريدك وكلمة مرور',
+      );
+    }
+
+    const byGoogleId = await this.prisma.user.findUnique({
+      where: { googleId: profile.googleId },
+    });
+
+    let user =
+      byGoogleId ??
+      (await this.prisma.user.findFirst({
+        where: { email: profile.email, deletedAt: null },
+      }));
+
+    if (user && user.deletedAt) {
+      throw new UnauthorizedException('هذا الحساب محذوف');
+    }
+
+    if (user) {
+      user = await this.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          googleId: profile.googleId,
+          lastLoginAt: new Date(),
+          emailVerifiedAt: user.emailVerifiedAt ?? new Date(),
+          avatarUrl: user.avatarUrl ?? profile.avatarUrl,
+        },
+      });
+      this.logger.log(`Google login: ${user.id}`);
+    } else {
+      user = await this.prisma.user.create({
+        data: {
+          email: profile.email,
+          googleId: profile.googleId,
+          fullName: profile.fullName,
+          avatarUrl: profile.avatarUrl,
+          role: ROLES.STUDENT,
+          // بريد قوقل الموثّق يغني عن رسالة التفعيل
+          status: 'ACTIVE',
+          emailVerifiedAt: new Date(),
+          lastLoginAt: new Date(),
+          wallet: { create: {} },
+        },
+      });
+      this.logger.log(`New user via Google: ${user.id}`);
+    }
+
+    if (user.status === 'SUSPENDED') {
+      throw new UnauthorizedException('الحساب موقوف، تواصل مع الدعم');
+    }
 
     return this.issueSession(user, meta);
   }

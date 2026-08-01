@@ -10,6 +10,7 @@ import {
   unwrap,
 } from './e2e-setup';
 import type { PrismaService } from '../src/database/prisma/prisma.service';
+import { AuthService } from '../src/modules/auth/auth.service';
 
 /**
  * عمليات المنصة على قاعدة حقيقية: تذاكر الدعم (بما فيها عزل الوصول)،
@@ -288,5 +289,88 @@ describeE2E('عمليات المنصة (e2e)', () => {
       .get('/api/ambassadors/admin/payouts')
       .set('Authorization', `Bearer ${studentToken}`)
       .expect(403);
+  });
+
+  // ───────────────────────── تسجيل الدخول عبر قوقل ─────────────────────────
+
+  it('يعطّل مسار قوقل بلا مفاتيح ويعيد المستخدم برسالة لا بخطأ خام', async () => {
+    // بيئة الاختبار بلا GOOGLE_CLIENT_ID
+    const res = await http().get('/api/auth/google').expect(302);
+    expect(res.headers.location).toContain('/login?google=disabled');
+  });
+
+  it('عودة قوقل بلا state صالح لا تُنشئ جلسة', async () => {
+    for (const query of [
+      '?error=access_denied',
+      '?code=abc&state=forged',
+      '?code=abc',
+    ]) {
+      const res = await http()
+        .get(`/api/auth/google/callback${query}`)
+        .expect(302);
+      expect(res.headers.location).toContain('/login?google=error');
+      // لا كوكي تجديد يُسلَّم في أي من الحالات
+      expect(res.headers['set-cookie']?.join(' ') ?? '').not.toContain(
+        'etra_refresh',
+      );
+    }
+  });
+
+  it('يربط حساب قوقل ببريد موثّق قائم بدل إنشاء حساب مكرر', async () => {
+    const auth = app.get(AuthService);
+    const before = await prisma.user.count();
+
+    const session = await auth.loginWithGoogle({
+      googleId: 'google-sub-1',
+      email: 'student@ops.test', // نفس بريد الطالب المسجَّل بكلمة مرور
+      emailVerified: true,
+      fullName: 'طالب الدعم',
+    });
+
+    expect(await prisma.user.count()).toBe(before);
+    const linked = await prisma.user.findUniqueOrThrow({
+      where: { email: 'student@ops.test' },
+    });
+    expect(linked.googleId).toBe('google-sub-1');
+    expect(linked.id).toBe(session.user.id);
+    // كلمة المرور القديمة تبقى صالحة — الربط لا يُلغي طريقة دخول
+    expect(linked.passwordHash).not.toBeNull();
+  });
+
+  it('يرفض بريد قوقل غير الموثّق ولا يمسّ الحساب القائم', async () => {
+    const auth = app.get(AuthService);
+    const before = await prisma.user.count();
+
+    // بريد شخص آخر بحساب قوقل غير موثّق = محاولة استيلاء
+    await expect(
+      auth.loginWithGoogle({
+        googleId: 'google-sub-2',
+        email: 'other@ops.test',
+        emailVerified: false,
+        fullName: 'منتحل محتمل',
+      }),
+    ).rejects.toThrow();
+
+    expect(await prisma.user.count()).toBe(before);
+    const original = await prisma.user.findFirstOrThrow({
+      where: { email: 'other@ops.test' },
+    });
+    expect(original.googleId).toBeNull();
+  });
+
+  it('حساب قوقل بلا كلمة مرور يُوجَّه لزر قوقل لا يُرفض بغموض', async () => {
+    const auth = app.get(AuthService);
+    await auth.loginWithGoogle({
+      googleId: 'google-sub-3',
+      email: 'googleonly@ops.test',
+      emailVerified: true,
+      fullName: 'مستخدم قوقل',
+    });
+
+    const res = await http()
+      .post('/api/auth/login')
+      .send({ email: 'googleonly@ops.test', password: 'AnyPass123' })
+      .expect(401);
+    expect(JSON.stringify(res.body)).toContain('عبر قوقل');
   });
 });

@@ -40,6 +40,11 @@ export const envSchema = z.object({
   // Public API URL used in generated payment links. Include /api.
   API_PUBLIC_URL: z.string().url().default('http://localhost:4000/api'),
 
+  // تسجيل الدخول عبر قوقل — بدونهما يُعطَّل الزر ويرجع المسار 503
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  GOOGLE_CALLBACK_URL: z.string().url().optional(),
+
   // Payments
   PAYMENT_GATEWAY: z.enum(['mock', 'moyasar', 'streampay']).default('mock'),
 

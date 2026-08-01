@@ -162,7 +162,10 @@ enum WalletTxnType {
 model User {
   id              String     @id @default(uuid()) @db.Uuid
   email           String     @unique
-  passwordHash    String
+  /// اختيارية: حساب أُنشئ بتسجيل دخول قوقل لا كلمة مرور له
+  passwordHash    String?
+  /// معرّف حساب قوقل (sub) — ثابت لا يتغيّر بتغيّر البريد
+  googleId        String?    @unique
   fullName        String
   phone           String?
   avatarUrl       String?

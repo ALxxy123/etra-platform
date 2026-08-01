@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Query,
   Req,
   Res,
 } from '@nestjs/common';
@@ -15,6 +16,7 @@ import { AUTH } from '@etra/constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { AuthService, type AuthResult } from './auth.service';
+import { GoogleService } from './google.service';
 import {
   BootstrapAdminDto,
   LoginDto,
@@ -24,11 +26,16 @@ import {
 } from './dto/auth.dto';
 
 const REFRESH_COOKIE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
+const GOOGLE_STATE_COOKIE = 'etra_oauth_state';
+const GOOGLE_STATE_MAX_AGE = 10 * 60 * 1000;
 
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly google: GoogleService,
+  ) {}
 
   @Public()
   @Post('bootstrap-admin')
@@ -94,6 +101,68 @@ export class AuthController {
   @Get('me')
   me(@CurrentUser() user: unknown) {
     return user;
+  }
+
+  /** بداية تدفّق قوقل: نحفظ state في كوكي قصير العمر ثم نحوّل المتصفح. */
+  @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 20 } })
+  @Get('google')
+  startGoogle(@Res() res: Response) {
+    // المتصفح هنا في تنقّل عادي، فرسالة JSON بحالة 503 تظهر كصفحة خطأ خام.
+    // نعيده لصفحة الدخول برسالة مفهومة بدلاً منها.
+    if (!this.google.isConfigured) {
+      const web = process.env.WEB_ORIGIN?.trim() || 'http://localhost:3000';
+      return res.redirect(`${web}/login?google=disabled`);
+    }
+
+    const state = this.google.createState();
+    res.cookie(GOOGLE_STATE_COOKIE, state, {
+      ...this.cookieOptions(GOOGLE_STATE_MAX_AGE),
+      // يجب أن يعود مع طلب قوقل القادم من نطاق خارجي
+      sameSite: 'lax',
+    });
+    res.redirect(this.google.authorizeUrl(state));
+  }
+
+  /**
+   * عودة قوقل. النتيجة **إعادة توجيه** لا JSON: المتصفح هنا في تنقّل عادي.
+   * الجلسة تُسلَّم عبر كوكي التجديد فقط — لا رمز وصول في عنوان الصفحة
+   * (يُسجَّل في تاريخ المتصفح وسجلات الوسطاء).
+   */
+  @Public()
+  @Get('google/callback')
+  async googleCallback(
+    @Query('code') code: string | undefined,
+    @Query('state') state: string | undefined,
+    @Query('error') error: string | undefined,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const web =
+      process.env.WEB_ORIGIN?.trim() || 'http://localhost:3000';
+    const expected = req.cookies?.[GOOGLE_STATE_COOKIE] as string | undefined;
+    res.clearCookie(GOOGLE_STATE_COOKIE, this.cookieOptions());
+
+    // المستخدم ألغى، أو state مفقود/مختلف ⇒ لا نكمل
+    if (error || !code || !state || !expected || state !== expected) {
+      return res.redirect(`${web}/login?google=error`);
+    }
+
+    try {
+      const profile = await this.google.exchangeCode(code);
+      const result = await this.authService.loginWithGoogle(
+        profile,
+        this.meta(req),
+      );
+      res.cookie(
+        AUTH.REFRESH_COOKIE_NAME,
+        result.refreshToken,
+        this.cookieOptions(REFRESH_COOKIE_MAX_AGE),
+      );
+      return res.redirect(`${web}/login?google=ok`);
+    } catch {
+      return res.redirect(`${web}/login?google=error`);
+    }
   }
 
   @Public()
