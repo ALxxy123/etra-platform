@@ -4,8 +4,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   BOOTSTRAP_TOKEN,
   applyTestEnv,
+  captureOtpCodes,
   createTestApp,
   hasTestDatabase,
+  registerAndVerify,
   resetTestSchema,
   unwrap,
 } from './e2e-setup';
@@ -35,6 +37,7 @@ describeE2E('عمليات المنصة (e2e)', () => {
     resetTestSchema();
     ({ app, prisma } = await createTestApp());
     http = () => request(app.getHttpServer());
+    const codes = await captureOtpCodes(app);
 
     adminToken = await register('/api/auth/bootstrap-admin', {
       fullName: 'مالك المنصة',
@@ -42,18 +45,18 @@ describeE2E('عمليات المنصة (e2e)', () => {
       password: 'OwnerPass123',
       token: BOOTSTRAP_TOKEN,
     });
-    studentToken = await register('/api/auth/register', {
+    studentToken = await registerAndVerify(http, codes, {
       fullName: 'طالب الدعم',
       email: 'student@ops.test',
       password: 'StudentPass123',
     });
-    otherToken = await register('/api/auth/register', {
+    otherToken = await registerAndVerify(http, codes, {
       fullName: 'طالب آخر',
       email: 'other@ops.test',
       password: 'OtherPass123',
     });
 
-    const ambassador = await register('/api/auth/register', {
+    const ambassador = await registerAndVerify(http, codes, {
       fullName: 'سفير إترا',
       email: 'amb@ops.test',
       password: 'AmbPass123',

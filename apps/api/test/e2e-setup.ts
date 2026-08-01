@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
+import request from 'supertest';
+import { vi } from 'vitest';
 import type { PrismaService } from '../src/database/prisma/prisma.service';
 
 /**
@@ -103,6 +105,51 @@ export async function createTestApp(): Promise<{
   await app.init();
 
   return { app, prisma: app.get(PrismaService) };
+}
+
+/**
+ * يعترض البريد ويلتقط رموز التحقق كما يراها المستخدم في رسالته.
+ * الرمز لا يُقرأ من القاعدة لأن المخزَّن بصمته لا نصّه.
+ *
+ * @returns خريطة من البريد إلى آخر رمز أُرسل إليه
+ */
+export async function captureOtpCodes(
+  app: INestApplication,
+): Promise<Map<string, string>> {
+  const { MailService } = await import('../src/modules/mail/mail.service');
+  const codes = new Map<string, string>();
+  const mail = app.get(MailService);
+
+  vi.spyOn(mail, 'send').mockImplementation(
+    async (message: { to: string; text: string }) => {
+      const match = /(\d{6})/.exec(message.text);
+      if (match?.[1]) codes.set(message.to, match[1]);
+      return true;
+    },
+  );
+  vi.spyOn(mail, 'isConfigured', 'get').mockReturnValue(true);
+  return codes;
+}
+
+/**
+ * تسجيل مستخدم كامل: إنشاء الحساب ثم التحقق بالرمز الواصل بالبريد.
+ * التسجيل وحده لم يعد يمنح جلسة، فأي اختبار يحتاج مستخدماً جاهزاً يمرّ من هنا.
+ */
+export async function registerAndVerify(
+  http: () => request.Agent,
+  codes: Map<string, string>,
+  body: { fullName: string; email: string; password: string },
+): Promise<string> {
+  await http().post('/api/auth/register').send(body).expect(201);
+
+  const code = codes.get(body.email);
+  if (!code) throw new Error(`لم يصل رمز تحقق إلى ${body.email}`);
+
+  const res = await http()
+    .post('/api/auth/verify-otp')
+    .send({ email: body.email, code, purpose: 'REGISTER' })
+    .expect(200);
+  return unwrap<{ accessToken: string }>(res.body).accessToken;
 }
 
 /** ترويسة توقيع StreamPay الحقيقية: `t=<ثوانٍ>,v1=<hmac(t.body)>`. */

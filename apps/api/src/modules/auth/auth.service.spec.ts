@@ -2,6 +2,12 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthService } from './auth.service';
 
+/** بدائل التبعيات الجديدة — هذه الاختبارات لا تفحص مسار الرمز نفسه. */
+const otpStub = () =>
+  ({ issue: vi.fn().mockResolvedValue({ sent: true }), verify: vi.fn() }) as never;
+/** الافتراضي هنا: لا رمز عند الدخول، حتى تبقى اختبارات كلمة المرور مباشرة. */
+const settingsStub = () => ({ get: vi.fn().mockResolvedValue(false) }) as never;
+
 describe('AuthService.register', () => {
   it('creates public registrations as STUDENT even when a privileged role is requested', async () => {
     const createdUsers: unknown[] = [];
@@ -29,6 +35,8 @@ describe('AuthService.register', () => {
       tokens as never,
       config as never,
       { isConfigured: true, send: vi.fn().mockResolvedValue(true) } as never,
+      otpStub(),
+      settingsStub(),
     );
 
     const result = await service.register({
@@ -38,8 +46,9 @@ describe('AuthService.register', () => {
       role: 'MENTOR',
     });
 
-    expect(result.user.role).toBe('STUDENT');
-    expect(createdUsers[0]).toMatchObject({ role: 'STUDENT', status: 'ACTIVE' });
+    // التسجيل لم يعد يمنح جلسة: يرجع تحدّي رمز والحساب يبقى معلّقاً
+    expect(result).toMatchObject({ requiresOtp: true, purpose: 'REGISTER' });
+    expect(createdUsers[0]).toMatchObject({ role: 'STUDENT', status: 'PENDING' });
     expect(createdUsers[0]).not.toHaveProperty('mentorProfile');
     expect(createdUsers[0]).not.toHaveProperty('ambassadorProfile');
   });
@@ -56,6 +65,8 @@ describe('AuthService.requestPasswordReset', () => {
       {} as never,
       { get: vi.fn().mockReturnValue(undefined) } as never,
       { isConfigured: false, send: vi.fn() } as never,
+      otpStub(),
+      settingsStub(),
     );
 
     await expect(service.requestPasswordReset('user@example.com')).rejects.toBeInstanceOf(
@@ -88,6 +99,8 @@ describe('AuthService.requestPasswordReset', () => {
       {} as never,
       config as never,
       { isConfigured: true, send } as never,
+      otpStub(),
+      settingsStub(),
     );
 
     const result = await service.requestPasswordReset('user@example.com');
@@ -119,6 +132,8 @@ describe('AuthService.requestPasswordReset', () => {
       {} as never,
       { get: vi.fn().mockReturnValue(undefined) } as never,
       { isConfigured: true, send: vi.fn().mockResolvedValue(false) } as never,
+      otpStub(),
+      settingsStub(),
     );
 
     await expect(service.requestPasswordReset('u@e.com')).rejects.toBeInstanceOf(

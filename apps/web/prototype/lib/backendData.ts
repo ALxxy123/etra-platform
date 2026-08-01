@@ -66,19 +66,26 @@ export async function searchCoursesFromBackend(query: string): Promise<Prototype
   return page.items.map(mapCourse)
 }
 
-export async function loginToBackend(input: { email: string; password: string }) {
+/** @returns جلسة جاهزة، أو تحدّي رمز تحقق حين يكون الدخول بخطوتين مفعّلاً. */
+export async function loginToBackend(input: {
+  email: string
+  password: string
+}): Promise<BackendSession | OtpChallenge> {
   const res = await fetch(`${API_URL}/auth/login`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   })
-  if (!res.ok) throw new Error('login_failed')
-  const payload = (await res.json()) as Wrapped<{
-    accessToken: string
-    user: { id: string; email: string; fullName: string; role: string }
-  }>
-  return payload.data
+  const payload = (await res.json()) as
+    | Wrapped<BackendSession | OtpChallenge>
+    | { error?: string | { message?: string } }
+  if (!res.ok) {
+    throw new Error(
+      readApiError(payload, 'تعذر تسجيل الدخول. تحقق من البريد وكلمة المرور.'),
+    )
+  }
+  return (payload as Wrapped<BackendSession | OtpChallenge>).data
 }
 
 /**
@@ -103,6 +110,70 @@ export function startGoogleLogin(): void {
   window.location.href = `${API_URL}/auth/google`
 }
 
+export type OtpChallenge = {
+  requiresOtp: true
+  purpose: 'REGISTER' | 'LOGIN'
+  email: string
+  emailSent: boolean
+}
+
+export type BackendSession = {
+  accessToken: string
+  user: { id: string; email: string; fullName: string; role: string }
+}
+
+export function isOtpChallenge(
+  result: BackendSession | OtpChallenge,
+): result is OtpChallenge {
+  return 'requiresOtp' in result
+}
+
+/** يتحقق من رمز البريد ويعيد الجلسة — نقطة إصدار الجلسة للتسجيل والدخول معاً. */
+export async function verifyOtpInBackend(input: {
+  email: string
+  code: string
+  purpose: 'REGISTER' | 'LOGIN'
+}): Promise<BackendSession> {
+  const res = await fetch(`${API_URL}/auth/verify-otp`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  const payload = (await res.json()) as
+    | Wrapped<BackendSession>
+    | { error?: string | { message?: string } }
+  if (!res.ok) throw new Error(readApiError(payload, 'تعذّر التحقق من الرمز'))
+  return (payload as Wrapped<BackendSession>).data
+}
+
+export async function resendOtpInBackend(input: {
+  email: string
+  purpose: 'REGISTER' | 'LOGIN'
+}): Promise<OtpChallenge> {
+  const res = await fetch(`${API_URL}/auth/resend-otp`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  const payload = (await res.json()) as
+    | Wrapped<OtpChallenge>
+    | { error?: string | { message?: string } }
+  if (!res.ok) throw new Error(readApiError(payload, 'تعذّر إرسال رمز جديد'))
+  return (payload as Wrapped<OtpChallenge>).data
+}
+
+/** رسائل الخادم عربية وجاهزة للعرض — نفضّلها على نص عام. */
+function readApiError(payload: unknown, fallback: string): string {
+  const error = (payload as { error?: string | { message?: string } })?.error
+  if (typeof error === 'string') return error
+  if (error && typeof error === 'object' && typeof error.message === 'string') {
+    return error.message
+  }
+  return fallback
+}
+
 export async function registerInBackend(input: {
   fullName: string
   email: string
@@ -116,12 +187,12 @@ export async function registerInBackend(input: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   })
-  if (!res.ok) throw new Error('register_failed')
-  const payload = (await res.json()) as Wrapped<{
-    accessToken: string
-    user: { id: string; email: string; fullName: string; role: string }
-  }>
-  return payload.data
+  const payload = (await res.json()) as
+    | Wrapped<OtpChallenge>
+    | { error?: string | { message?: string } }
+  if (!res.ok) throw new Error(readApiError(payload, 'تعذّر إنشاء الحساب'))
+  // التسجيل يعيد تحدّي رمز لا جلسة — الجلسة بعد التحقق
+  return (payload as Wrapped<OtpChallenge>).data
 }
 
 function mapCourse(course: ApiCourse, index: number): PrototypeCourse {

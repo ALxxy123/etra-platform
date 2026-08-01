@@ -4,8 +4,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   BOOTSTRAP_TOKEN,
   applyTestEnv,
+  captureOtpCodes,
   createTestApp,
   hasTestDatabase,
+  registerAndVerify,
   resetTestSchema,
   signWebhook,
   unwrap,
@@ -72,9 +74,10 @@ describeE2E('المسار المالي (e2e)', () => {
 
     ({ app, prisma } = await createTestApp());
     http = () => request(app.getHttpServer());
+    const codes = await captureOtpCodes(app);
 
     adminToken = await bootstrapAdmin();
-    studentToken = await registerStudent();
+    studentToken = await registerAndVerify(http, codes, student);
     courseId = await createPaidCourse();
   }, 120_000);
 
@@ -89,14 +92,6 @@ describeE2E('المسار المالي (e2e)', () => {
     const res = await http()
       .post('/api/auth/bootstrap-admin')
       .send({ ...admin, token: BOOTSTRAP_TOKEN })
-      .expect(201);
-    return unwrap<{ accessToken: string }>(res.body).accessToken;
-  }
-
-  async function registerStudent(): Promise<string> {
-    const res = await http()
-      .post('/api/auth/register')
-      .send(student)
       .expect(201);
     return unwrap<{ accessToken: string }>(res.body).accessToken;
   }

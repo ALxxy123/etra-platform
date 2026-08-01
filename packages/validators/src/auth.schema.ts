@@ -32,6 +32,28 @@ export const bootstrapAdminSchema = registerSchema
   });
 export type BootstrapAdminInput = z.infer<typeof bootstrapAdminSchema>;
 
+/** رمز التحقق: ٦ أرقام فقط — نقبل المسافات لأن اللصق من البريد يجلبها. */
+const otpCodeSchema = z
+  .string()
+  .trim()
+  .transform((value) => value.replace(/\s+/g, ''))
+  .pipe(z.string().regex(/^\d{6}$/, 'الرمز ٦ أرقام'));
+
+const otpPurposeSchema = z.enum(['REGISTER', 'LOGIN']);
+
+export const verifyOtpSchema = z.object({
+  email: z.string().email('بريد إلكتروني غير صالح'),
+  code: otpCodeSchema,
+  purpose: otpPurposeSchema.default('REGISTER'),
+});
+export type VerifyOtpInput = z.infer<typeof verifyOtpSchema>;
+
+export const resendOtpSchema = z.object({
+  email: z.string().email('بريد إلكتروني غير صالح'),
+  purpose: otpPurposeSchema.default('REGISTER'),
+});
+export type ResendOtpInput = z.infer<typeof resendOtpSchema>;
+
 export const loginSchema = z.object({
   email: z.string().email('بريد إلكتروني غير صالح'),
   password: z.string().min(1, 'كلمة المرور مطلوبة'),

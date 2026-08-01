@@ -23,7 +23,8 @@ export class MailService {
 
   get isConfigured(): boolean {
     return Boolean(
-      this.config.get<string>('RESEND_API_KEY') ??
+      this.config.get<string>('SNDR_API_KEY') ??
+        this.config.get<string>('RESEND_API_KEY') ??
         this.config.get<string>('MAIL_WEBHOOK_URL') ??
         this.config.get<string>('PASSWORD_RESET_DELIVERY_URL'),
     );
@@ -39,6 +40,9 @@ export class MailService {
 
   /** @returns true إذا سُلّمت الرسالة للمزوّد فعلاً */
   async send(message: MailMessage): Promise<boolean> {
+    const sndrKey = this.config.get<string>('SNDR_API_KEY')?.trim();
+    if (sndrKey) return this.sendViaSndr(sndrKey, message);
+
     const resendKey = this.config.get<string>('RESEND_API_KEY');
     if (resendKey) return this.sendViaResend(resendKey, message);
 
@@ -52,6 +56,44 @@ export class MailService {
         'اضبط RESEND_API_KEY أو MAIL_WEBHOOK_URL.',
     );
     return false;
+  }
+
+  /**
+   * SNDR (sndr.sh) — المزوّد المعتمد لإترا، ونطاق etra.sa موثّق عنده
+   * (SPF/DKIM/DMARC). الواجهة: `POST https://api.sndr.sh/emails` بترويسة
+   * `Authorization: Bearer`. نسجّل نص الخطأ لأن رسائله واضحة
+   * (`invalid token`، نطاق غير موثّق…) وتختصر التشخيص.
+   */
+  private async sendViaSndr(
+    apiKey: string,
+    message: MailMessage,
+  ): Promise<boolean> {
+    try {
+      const res = await fetch('https://api.sndr.sh/emails', {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${apiKey}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: this.from(),
+          to: message.to,
+          subject: message.subject,
+          html: message.html,
+          text: message.text,
+        }),
+      });
+      if (!res.ok) {
+        this.logger.error(
+          `SNDR رفض الرسالة (${res.status}): ${(await res.text()).slice(0, 300)}`,
+        );
+        return false;
+      }
+      return true;
+    } catch (error) {
+      this.logger.error(`تعذّر الاتصال بـSNDR: ${String(error)}`);
+      return false;
+    }
   }
 
   private async sendViaResend(

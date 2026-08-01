@@ -27,11 +27,15 @@ import {
   type EtraCartItem,
 } from '../lib/cartStorage'
 import {
+  isOtpChallenge,
   loginToBackend,
   refreshSessionFromCookie,
   registerInBackend,
   startGoogleLogin,
+  type BackendSession,
+  type OtpChallenge,
 } from '../lib/backendData'
+import { OtpForm } from '../components/OtpForm/OtpForm'
 import { backendErrorMessage, backendPost } from '../lib/backendClient'
 import './landing-shaguf.css'
 import './register-page.css'
@@ -2035,6 +2039,7 @@ export function RegisterPage() {
   const [emailError, setEmailError] = useState('')
   const [formError, setFormError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [otpChallenge, setOtpChallenge] = useState<OtpChallenge | null>(null)
 
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -2057,20 +2062,45 @@ export function RegisterPage() {
     setFormError('')
     setIsSubmitting(true)
     try {
-      const session = await registerInBackend({
-        fullName,
-        email,
-        password,
-        phone: phone || undefined,
-        role,
-      })
-      saveBackendSession(session)
-      navigate(dashboardPathForRole(roleFromBackend(session.user.role)))
-    } catch {
-      setFormError('تعذر إنشاء الحساب. تأكد من البيانات أو جرّب بريداً آخر.')
+      // الحساب يُنشأ معلّقاً ويصل رمز تأكيد — لا جلسة قبل إثبات ملكية البريد
+      setOtpChallenge(
+        await registerInBackend({
+          fullName,
+          email,
+          password,
+          phone: phone || undefined,
+          role,
+        }),
+      )
+    } catch (error) {
+      setFormError(
+        error instanceof Error
+          ? error.message
+          : 'تعذر إنشاء الحساب. تأكد من البيانات أو جرّب بريداً آخر.',
+      )
     } finally {
       setIsSubmitting(false)
     }
+  }
+
+  if (otpChallenge) {
+    return (
+      <div className="register-page">
+        <div className="register-page__card">
+          <h1 className="register-page__title">تأكيد بريدك</h1>
+          <OtpForm
+            email={otpChallenge.email}
+            purpose={otpChallenge.purpose}
+            emailSent={otpChallenge.emailSent}
+            onVerified={(session) => {
+              saveBackendSession(session)
+              navigate(dashboardPathForRole(roleFromBackend(session.user.role)))
+            }}
+            onBack={() => setOtpChallenge(null)}
+          />
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -2173,6 +2203,7 @@ export function LoginPage() {
   const [emailError, setEmailError] = useState('')
   const [formError, setFormError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [otpChallenge, setOtpChallenge] = useState<OtpChallenge | null>(null)
 
   /**
    * العودة من قوقل: الخادم وضع كوكي التجديد فقط، فنستبدله برمز وصول ونحفظ
@@ -2211,6 +2242,17 @@ export function LoginPage() {
     }
   }, [googleResult, navigate])
 
+  /** ينهي الدخول: يحفظ الجلسة ويوجّه حسب الدور أو المسار المطلوب. */
+  const completeLogin = (session: BackendSession) => {
+    saveBackendSession(session)
+    const role = roleFromBackend(session.user.role)
+    if (nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//')) {
+      navigate(nextPath)
+    } else {
+      navigate(dashboardPathForRole(role))
+    }
+  }
+
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const fd = new FormData(e.currentTarget)
@@ -2224,22 +2266,46 @@ export function LoginPage() {
     setFormError('')
     setIsSubmitting(true)
     try {
-      const session = await loginToBackend({ email, password })
-      saveBackendSession(session)
-      const role = roleFromBackend(session.user.role)
-      if (nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//')) {
-        navigate(nextPath)
+      const result = await loginToBackend({ email, password })
+      // الدخول بخطوتين مفعّل، أو الحساب لم يُفعَّل بعد ⇒ شاشة الرمز
+      if (isOtpChallenge(result)) {
+        setOtpChallenge(result)
       } else {
-        navigate(dashboardPathForRole(role))
+        completeLogin(result)
       }
-    } catch {
-      setFormError('تعذر تسجيل الدخول. تحقق من البريد وكلمة المرور.')
+    } catch (error) {
+      setFormError(
+        error instanceof Error
+          ? error.message
+          : 'تعذر تسجيل الدخول. تحقق من البريد وكلمة المرور.',
+      )
     } finally {
       setIsSubmitting(false)
     }
   }
 
   const loginTitle = asAmbassador ? 'تسجيل الدخول كسفير' : asMentor ? 'تسجيل الدخول كمرشد' : 'تسجيل الدخول كمتعلم'
+
+  if (otpChallenge) {
+    return (
+      <div className={`login-page${asMentor ? ' login-page--mentor' : ''}`.trim()}>
+        <div className="login-page__card">
+          <div className="login-page__form-col">
+            <h1 className="login-page__title">
+              {otpChallenge.purpose === 'REGISTER' ? 'تأكيد بريدك' : 'رمز تسجيل الدخول'}
+            </h1>
+            <OtpForm
+              email={otpChallenge.email}
+              purpose={otpChallenge.purpose}
+              emailSent={otpChallenge.emailSent}
+              onVerified={completeLogin}
+              onBack={() => setOtpChallenge(null)}
+            />
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className={`login-page${asMentor ? ' login-page--mentor' : ''}`.trim()}>

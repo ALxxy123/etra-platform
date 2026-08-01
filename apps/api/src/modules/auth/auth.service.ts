@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
@@ -15,18 +16,37 @@ import type {
   BootstrapAdminInput,
   LoginInput,
   RegisterInput,
+  ResendOtpInput,
   ResetPasswordInput,
+  VerifyOtpInput,
 } from '@etra/validators';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { passwordResetEmail } from '../mail/mail.templates';
+import { SettingsService } from '../settings/settings.service';
 import { TokensService } from './tokens.service';
+import { OtpService } from './otp.service';
 import type { GoogleProfile } from './google.service';
 
 export interface AuthResult {
   user: AuthUser;
   accessToken: string;
   refreshToken: string;
+}
+
+/** ردّ «لم تكتمل المصادقة بعد» — الواجهة تعرض شاشة الرمز عند رؤيته. */
+export interface OtpChallenge {
+  requiresOtp: true;
+  purpose: 'REGISTER' | 'LOGIN';
+  email: string;
+  /** هل قبِل مزوّد البريد الرسالة فعلاً — يفرّق بين «لم يصل» و«لم يُرسَل». */
+  emailSent: boolean;
+}
+
+export function isOtpChallenge(
+  result: AuthResult | OtpChallenge,
+): result is OtpChallenge {
+  return 'requiresOtp' in result;
 }
 
 const RESET_TTL_MS = 60 * 60 * 1000; // ساعة واحدة
@@ -40,12 +60,18 @@ export class AuthService {
     private readonly tokens: TokensService,
     private readonly config: ConfigService,
     private readonly mail: MailService,
+    private readonly otp: OtpService,
+    private readonly settings: SettingsService,
   ) {}
 
+  /**
+   * التسجيل لا يمنح جلسة مباشرة: يُنشأ الحساب معلّقاً ويُرسل رمز تحقق، فلا
+   * يدخل أحد ببريد لا يملكه. الجلسة تُصدر بعد `verifyOtp`.
+   */
   async register(
     input: RegisterInput,
-    meta?: { userAgent?: string; ipAddress?: string },
-  ): Promise<AuthResult> {
+    _meta?: { userAgent?: string; ipAddress?: string },
+  ): Promise<OtpChallenge> {
     const email = input.email.toLowerCase();
     const existing = await this.prisma.user.findUnique({ where: { email } });
     if (existing) {
@@ -62,13 +88,82 @@ export class AuthService {
         fullName: input.fullName,
         phone: input.phone,
         role: ROLES.STUDENT,
-        status: 'ACTIVE',
+        status: 'PENDING',
         wallet: { create: {} },
       },
     });
 
-    this.logger.log(`New user registered: ${user.id} (${user.role})`);
-    return this.issueSession(user, meta);
+    this.logger.log(`New user registered (pending verification): ${user.id}`);
+    const { sent } = await this.otp.issue(user, 'REGISTER');
+    return {
+      requiresOtp: true,
+      purpose: 'REGISTER',
+      email: user.email,
+      emailSent: sent,
+    };
+  }
+
+  /**
+   * التحقق من الرمز ثم إصدار الجلسة. عند التسجيل يُفعَّل الحساب هنا — وهذه
+   * أول لحظة نتأكد فيها أن البريد يخصّ صاحبه فعلاً.
+   */
+  async verifyOtp(
+    input: VerifyOtpInput,
+    meta?: { userAgent?: string; ipAddress?: string },
+  ): Promise<AuthResult> {
+    const user = await this.prisma.user.findFirst({
+      where: { email: input.email.toLowerCase(), deletedAt: null },
+    });
+    // لا نكشف عدم وجود البريد — نفس رسالة الرمز الخاطئ
+    if (!user) {
+      throw new BadRequestException('الرمز غير صحيح أو منتهي الصلاحية');
+    }
+
+    await this.otp.verify(user.id, input.purpose, input.code);
+
+    const activated =
+      input.purpose === 'REGISTER'
+        ? await this.prisma.user.update({
+            where: { id: user.id },
+            data: {
+              status: 'ACTIVE',
+              emailVerifiedAt: user.emailVerifiedAt ?? new Date(),
+              lastLoginAt: new Date(),
+            },
+          })
+        : await this.prisma.user.update({
+            where: { id: user.id },
+            data: { lastLoginAt: new Date() },
+          });
+
+    if (activated.status === 'SUSPENDED') {
+      throw new UnauthorizedException('الحساب موقوف، تواصل مع الدعم');
+    }
+
+    this.logger.log(`OTP verified (${input.purpose}): ${activated.id}`);
+    return this.issueSession(activated, meta);
+  }
+
+  /**
+   * إعادة إرسال الرمز. لا يكشف وجود البريد من عدمه — يرجع نفس الرد دائماً،
+   * وإلا صار أداة لمعرفة من هو مسجَّل في المنصة.
+   */
+  async resendOtp(input: ResendOtpInput): Promise<OtpChallenge> {
+    const user = await this.prisma.user.findFirst({
+      where: { email: input.email.toLowerCase(), deletedAt: null },
+    });
+
+    let sent = false;
+    if (user && user.status !== 'SUSPENDED') {
+      ({ sent } = await this.otp.issue(user, input.purpose));
+    }
+
+    return {
+      requiresOtp: true,
+      purpose: input.purpose,
+      email: input.email.toLowerCase(),
+      emailSent: sent,
+    };
   }
 
   async bootstrapAdmin(
@@ -113,7 +208,7 @@ export class AuthService {
   async login(
     input: LoginInput,
     meta?: { userAgent?: string; ipAddress?: string },
-  ): Promise<AuthResult> {
+  ): Promise<AuthResult | OtpChallenge> {
     const user = await this.prisma.user.findFirst({
       where: { email: input.email.toLowerCase(), deletedAt: null },
     });
@@ -132,6 +227,29 @@ export class AuthService {
 
     if (user.status === 'SUSPENDED') {
       throw new UnauthorizedException('الحساب موقوف، تواصل مع الدعم');
+    }
+
+    // حساب لم يُفعَّل بعد: كلمة مروره صحيحة لكنه لم يثبت ملكية بريده —
+    // نعيد إرسال رمز التسجيل بدل رفضه برسالة تحيّره
+    if (user.status === 'PENDING') {
+      const { sent } = await this.otp.issue(user, 'REGISTER');
+      return {
+        requiresOtp: true,
+        purpose: 'REGISTER',
+        email: user.email,
+        emailSent: sent,
+      };
+    }
+
+    // التحقق بخطوتين عند الدخول — يُفعَّل/يُعطَّل من إعدادات المنصة
+    if (await this.settings.get('auth.requireLoginOtp')) {
+      const { sent } = await this.otp.issue(user, 'LOGIN');
+      return {
+        requiresOtp: true,
+        purpose: 'LOGIN',
+        email: user.email,
+        emailSent: sent,
+      };
     }
 
     await this.prisma.user.update({

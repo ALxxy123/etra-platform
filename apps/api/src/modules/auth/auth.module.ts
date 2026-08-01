@@ -4,6 +4,7 @@ import { PassportModule } from '@nestjs/passport';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { GoogleService } from './google.service';
+import { OtpService } from './otp.service';
 import { TokensService } from './tokens.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { UsersModule } from '../users/users.module';
@@ -15,7 +16,7 @@ import { UsersModule } from '../users/users.module';
     UsersModule,
   ],
   controllers: [AuthController],
-  providers: [AuthService, TokensService, GoogleService, JwtStrategy],
-  exports: [AuthService, TokensService],
+  providers: [AuthService, TokensService, GoogleService, OtpService, JwtStrategy],
+  exports: [AuthService, TokensService, OtpService],
 })
 export class AuthModule {}

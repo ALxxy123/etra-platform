@@ -24,7 +24,7 @@ export class MaintenanceService {
     const resetCutoff = new Date(now - RESET_GRACE_MS);
 
     try {
-      const [refresh, reset] = await this.prisma.$transaction([
+      const [refresh, reset, otps] = await this.prisma.$transaction([
         this.prisma.refreshToken.deleteMany({
           where: {
             OR: [
@@ -41,11 +41,15 @@ export class MaintenanceService {
             ],
           },
         }),
+        // رموز التحقق تُنشأ عند كل تسجيل ودخول — أكثرها تراكماً
+        this.prisma.emailOtp.deleteMany({
+          where: { expiresAt: { lt: new Date(now - RESET_GRACE_MS) } },
+        }),
       ]);
 
-      if (refresh.count > 0 || reset.count > 0) {
+      if (refresh.count > 0 || reset.count > 0 || otps.count > 0) {
         this.logger.log(
-          `حذف توكنات منتهية: ${refresh.count} تجديد، ${reset.count} استعادة كلمة مرور`,
+          `حذف توكنات منتهية: ${refresh.count} تجديد، ${reset.count} استعادة كلمة مرور، ${otps.count} رمز تحقق`,
         );
       }
     } catch (error) {

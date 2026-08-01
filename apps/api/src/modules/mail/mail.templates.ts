@@ -34,6 +34,51 @@ function button(url: string, label: string): string {
   return `<p style="margin:20px 0"><a href="${escapeHtml(url)}" style="background:${BRAND};color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;display:inline-block">${escapeHtml(label)}</a></p>`;
 }
 
+/**
+ * رمز التحقق. الرمز يُعرض كبيراً ومتباعد الأرقام لأنه يُقرأ ويُنسخ يدوياً،
+ * ويُكرَّر في النص العادي لعملاء البريد التي لا تعرض HTML.
+ */
+export function otpEmail(params: {
+  to: string;
+  fullName: string;
+  code: string;
+  purpose: 'REGISTER' | 'LOGIN';
+  minutes: number;
+}): MailMessage {
+  const isRegister = params.purpose === 'REGISTER';
+  const title = isRegister ? 'تأكيد بريدك الإلكتروني' : 'رمز تسجيل الدخول';
+  const lead = isRegister
+    ? 'أهلاً بك في إترا. استخدم هذا الرمز لتأكيد بريدك وتفعيل حسابك:'
+    : 'استخدم هذا الرمز لإكمال تسجيل دخولك:';
+
+  return {
+    to: params.to,
+    subject: `${params.code} — ${title} | إترا`,
+    html: layout(
+      title,
+      `<p>مرحباً ${escapeHtml(params.fullName)}،</p>
+       <p>${lead}</p>
+       <p style="margin:24px 0;text-align:center">
+         <span style="display:inline-block;background:#f4f2fb;color:${BRAND};
+           font-size:34px;font-weight:bold;letter-spacing:10px;
+           padding:14px 26px;border-radius:12px;direction:ltr">${escapeHtml(params.code)}</span>
+       </p>
+       <p>الرمز صالح لمدة ${params.minutes} دقائق ولمرة واحدة فقط.</p>
+       <p style="color:#6b7280;font-size:13px">
+         إن لم تطلب هذا الرمز فتجاهل الرسالة، ولا تشاركه مع أحد إطلاقاً —
+         فريق إترا لن يطلبه منك أبداً.
+       </p>`,
+    ),
+    text: [
+      `مرحباً ${params.fullName}،`,
+      lead,
+      `الرمز: ${params.code}`,
+      `صالح ${params.minutes} دقائق ولمرة واحدة.`,
+      'إن لم تطلبه فتجاهل الرسالة، ولا تشاركه مع أحد.',
+    ].join('\n\n'),
+  };
+}
+
 export function passwordResetEmail(to: string, resetUrl: string): MailMessage {
   const title = 'إعادة تعيين كلمة المرور';
   return {

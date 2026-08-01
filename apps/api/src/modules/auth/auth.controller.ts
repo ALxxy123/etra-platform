@@ -15,14 +15,16 @@ import type { Request, Response } from 'express';
 import { AUTH } from '@etra/constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
-import { AuthService, type AuthResult } from './auth.service';
+import { AuthService, isOtpChallenge, type AuthResult } from './auth.service';
 import { GoogleService } from './google.service';
 import {
   BootstrapAdminDto,
   LoginDto,
   RegisterDto,
   RequestResetDto,
+  ResendOtpDto,
   ResetPasswordDto,
+  VerifyOtpDto,
 } from './dto/auth.dto';
 
 const REFRESH_COOKIE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
@@ -48,16 +50,35 @@ export class AuthController {
     return this.respondWithSession(res, result);
   }
 
+  /** التسجيل يعيد تحدّي رمز التحقق لا جلسة — الجلسة بعد `verify-otp`. */
   @Public()
   @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @Post('register')
-  async register(
-    @Body() dto: RegisterDto,
+  async register(@Body() dto: RegisterDto, @Req() req: Request) {
+    return this.authService.register(dto, this.meta(req));
+  }
+
+  /** التحقق من الرمز: هنا تُصدر الجلسة للتسجيل والدخول معاً. */
+  @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  @HttpCode(HttpStatus.OK)
+  @Post('verify-otp')
+  async verifyOtp(
+    @Body() dto: VerifyOtpDto,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.authService.register(dto, this.meta(req));
+    const result = await this.authService.verifyOtp(dto, this.meta(req));
     return this.respondWithSession(res, result);
+  }
+
+  /** حدّ ضيّق: كل نداء يرسل بريداً فعلياً. */
+  @Public()
+  @Throttle({ default: { ttl: 300_000, limit: 5 } })
+  @HttpCode(HttpStatus.OK)
+  @Post('resend-otp')
+  resendOtp(@Body() dto: ResendOtpDto) {
+    return this.authService.resendOtp(dto);
   }
 
   @Public()
@@ -71,6 +92,8 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.authService.login(dto, this.meta(req));
+    // تحدّي رمز: لا كوكي ولا رمز وصول حتى يُتحقَّق منه
+    if (isOtpChallenge(result)) return result;
     return this.respondWithSession(res, result);
   }
 

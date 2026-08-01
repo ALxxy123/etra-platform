@@ -213,6 +213,8 @@ model User {
   blogPosts      BlogPost[]
   blogComments   BlogComment[]
 
+  emailOtps        EmailOtp[]
+
   // Support + announcements
   supportTickets   SupportTicket[]  @relation("TicketRequester")
   assignedTickets  SupportTicket[]  @relation("TicketAssignee")
@@ -1134,6 +1136,32 @@ model Setting {
   @@index([key])
   @@index([group])
   @@map("settings")
+}
+
+enum OtpPurpose {
+  REGISTER
+  LOGIN
+}
+
+/// رمز تحقق لمرة واحدة يُرسل بالبريد. الرمز **لا يُخزَّن نصاً** — نحفظ بصمته
+/// فقط، فتسريب القاعدة لا يمنح أحداً رموزاً صالحة.
+model EmailOtp {
+  id         String     @id @default(uuid()) @db.Uuid
+  userId     String     @db.Uuid
+  purpose    OtpPurpose
+  codeHash   String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  /// محاولات خاطئة — يُبطَل الرمز عند تجاوز الحد فلا يُخمَّن بالتكرار
+  attempts   Int        @default(0)
+
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+  @@map("email_otps")
 }
 
 // ============================================================================

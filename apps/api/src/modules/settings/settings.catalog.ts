@@ -54,6 +54,13 @@ export const SETTINGS_CATALOG = {
     publicRead: true,
     label: 'اسم الخطة السنوية',
   },
+  'auth.requireLoginOtp': {
+    schema: z.boolean(),
+    default: true,
+    group: 'auth',
+    publicRead: false,
+    label: 'طلب رمز تحقق عند كل تسجيل دخول',
+  },
   'finance.mentorSharePct': {
     schema: z.number().min(0).max(100),
     default: 40,

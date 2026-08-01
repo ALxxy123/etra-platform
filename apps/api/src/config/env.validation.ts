@@ -26,6 +26,7 @@ export const envSchema = z.object({
   WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
 
   // البريد: Resend مباشرة، أو webhook عام لمزوّدك الخاص. بدونهما لا تُرسل رسائل.
+  SNDR_API_KEY: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   MAIL_FROM: z.string().optional(),
   MAIL_WEBHOOK_URL: z.string().url().optional(),
