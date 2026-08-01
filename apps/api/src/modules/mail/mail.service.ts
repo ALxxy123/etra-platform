@@ -9,6 +9,14 @@ export interface MailMessage {
 }
 
 /**
+ * يستخرج البريد المجرّد من صيغة `الاسم <a@b.c>`. بعض المزوّدين (SNDR) يقبل
+ * البريد وحده ويرفض الصيغة المركّبة.
+ */
+function bareEmail(value: string): string {
+  return /<([^>]+)>/.exec(value)?.[1]?.trim() ?? value.trim();
+}
+
+/**
  * إرسال البريد عبر مزوّد واحد من اثنين حسب البيئة:
  *  1. Resend (RESEND_API_KEY) — واجهة HTTPS، لا حاجة لـSMTP.
  *  2. Webhook عام (MAIL_WEBHOOK_URL) — لمن يربط مزوّده الخاص أو Zapier/n8n.
@@ -60,24 +68,29 @@ export class MailService {
 
   /**
    * SNDR (sndr.sh) — المزوّد المعتمد لإترا، ونطاق etra.sa موثّق عنده
-   * (SPF/DKIM/DMARC). الواجهة: `POST https://api.sndr.sh/emails` بترويسة
-   * `Authorization: Bearer`. نسجّل نص الخطأ لأن رسائله واضحة
-   * (`invalid token`، نطاق غير موثّق…) وتختصر التشخيص.
+   * (SPF/DKIM/DMARC).
+   *
+   * تفاصيل الواجهة اكتُشفت بالفحص المباشر لأنها غير موثّقة علناً:
+   *   - الإرسال على `POST /v1/send` لا `/emails` (الأخير يرد `invalid token`
+   *     مضلِّلاً حتى بمفتاح صحيح، و`POST /v1/emails` يرد 405).
+   *   - `to` مصفوفة لا نصاً.
+   *   - `from` **بريد مجرّد**: صيغة `الاسم <bريد>` تُرفض بـ
+   *     `field "from" failed validation rule "email"`.
    */
   private async sendViaSndr(
     apiKey: string,
     message: MailMessage,
   ): Promise<boolean> {
     try {
-      const res = await fetch('https://api.sndr.sh/emails', {
+      const res = await fetch('https://api.sndr.sh/v1/send', {
         method: 'POST',
         headers: {
           authorization: `Bearer ${apiKey}`,
           'content-type': 'application/json',
         },
         body: JSON.stringify({
-          from: this.from(),
-          to: message.to,
+          from: bareEmail(this.from()),
+          to: [message.to],
           subject: message.subject,
           html: message.html,
           text: message.text,
