@@ -59,4 +59,28 @@ export class AmbassadorsController {
   createPayout(@Body() dto: CreatePayoutDto) {
     return this.ambassadors.createPayout(dto);
   }
+
+  @Roles(ROLES.ADMIN)
+  @Get('admin/payouts')
+  listPayouts() {
+    return this.ambassadors.listPayoutsForAdmin();
+  }
+
+  @Roles(ROLES.ADMIN)
+  @Patch('admin/payouts/:id/approve')
+  approvePayout(@Param('id', ParseUUIDPipe) id: string) {
+    return this.ambassadors.updatePayoutStatus(id, 'PROCESSING');
+  }
+
+  @Roles(ROLES.ADMIN)
+  @Patch('admin/payouts/:id/paid')
+  markPayoutPaid(@Param('id', ParseUUIDPipe) id: string) {
+    return this.ambassadors.updatePayoutStatus(id, 'PAID');
+  }
+
+  @Roles(ROLES.ADMIN)
+  @Patch('admin/payouts/:id/reject')
+  rejectPayout(@Param('id', ParseUUIDPipe) id: string) {
+    return this.ambassadors.updatePayoutStatus(id, 'FAILED');
+  }
 }

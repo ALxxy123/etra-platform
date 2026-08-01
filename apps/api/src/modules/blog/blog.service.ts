@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -6,6 +7,7 @@ import {
 import type { BlogComment, BlogPost } from '@prisma/client';
 import type { PaginatedResult } from '@etra/types';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { ModerationService } from '../moderation/moderation.service';
 import type {
   CreateCommentDto,
   CreatePostDto,
@@ -14,7 +16,10 @@ import type {
 
 @Injectable()
 export class BlogService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly moderation: ModerationService,
+  ) {}
 
   async listPublished(
     page = 1,
@@ -119,6 +124,15 @@ export class BlogService {
     dto: CreateCommentDto,
   ): Promise<BlogComment> {
     await this.ensurePost(dto.postId);
+
+    // الفلترة تسبق الحفظ: التعليق المرفوض لا يصل قائمة المراجعة أصلاً
+    const banned = await this.moderation.findBanned(dto.content);
+    if (banned) {
+      throw new BadRequestException(
+        'تعليقك يحتوي كلمة غير مسموح بها — عدّل النص وأعد الإرسال',
+      );
+    }
+
     return this.prisma.blogComment.create({
       data: {
         postId: dto.postId,

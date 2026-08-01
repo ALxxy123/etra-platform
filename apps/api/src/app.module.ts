@@ -16,6 +16,7 @@ import { RealtimeModule } from './modules/realtime/realtime.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { MailModule } from './modules/mail/mail.module';
 import { SettingsModule } from './modules/settings/settings.module';
+import { ModerationModule } from './modules/moderation/moderation.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
 import { CoursesModule } from './modules/courses/courses.module';
 import { ContentModule } from './modules/content/content.module';
@@ -32,6 +33,8 @@ import { WalletModule } from './modules/wallet/wallet.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { SearchModule } from './modules/search/search.module';
 import { ReportsModule } from './modules/reports/reports.module';
+import { SupportModule } from './modules/support/support.module';
+import { AnnouncementsModule } from './modules/announcements/announcements.module';
 import { MaintenanceModule } from './modules/maintenance/maintenance.module';
 
 @Module({
@@ -51,6 +54,7 @@ import { MaintenanceModule } from './modules/maintenance/maintenance.module';
     NotificationsModule,
     MailModule,
     SettingsModule,
+    ModerationModule,
     InvoicesModule,
     // الوحدات الوظيفية
     AuthModule,
@@ -70,6 +74,8 @@ import { MaintenanceModule } from './modules/maintenance/maintenance.module';
     StorageModule,
     SearchModule,
     ReportsModule,
+    SupportModule,
+    AnnouncementsModule,
   ],
   controllers: [AppController],
   providers: [

@@ -1,0 +1,292 @@
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  BOOTSTRAP_TOKEN,
+  applyTestEnv,
+  createTestApp,
+  hasTestDatabase,
+  resetTestSchema,
+  unwrap,
+} from './e2e-setup';
+import type { PrismaService } from '../src/database/prisma/prisma.service';
+
+/**
+ * عمليات المنصة على قاعدة حقيقية: تذاكر الدعم (بما فيها عزل الوصول)،
+ * الإعلانات وبثّها، فلترة الكلمات في تعليقات المدونة، وحالات صرف عمولات
+ * السفراء.
+ */
+
+const describeE2E = hasTestDatabase ? describe : describe.skip;
+
+describeE2E('عمليات المنصة (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let http: () => request.Agent;
+
+  let adminToken = '';
+  let studentToken = '';
+  let otherToken = '';
+  let ambassadorUserId = '';
+
+  beforeAll(async () => {
+    applyTestEnv();
+    resetTestSchema();
+    ({ app, prisma } = await createTestApp());
+    http = () => request(app.getHttpServer());
+
+    adminToken = await register('/api/auth/bootstrap-admin', {
+      fullName: 'مالك المنصة',
+      email: 'owner@ops.test',
+      password: 'OwnerPass123',
+      token: BOOTSTRAP_TOKEN,
+    });
+    studentToken = await register('/api/auth/register', {
+      fullName: 'طالب الدعم',
+      email: 'student@ops.test',
+      password: 'StudentPass123',
+    });
+    otherToken = await register('/api/auth/register', {
+      fullName: 'طالب آخر',
+      email: 'other@ops.test',
+      password: 'OtherPass123',
+    });
+
+    const ambassador = await register('/api/auth/register', {
+      fullName: 'سفير إترا',
+      email: 'amb@ops.test',
+      password: 'AmbPass123',
+    });
+    expect(ambassador.length).toBeGreaterThan(0);
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { email: 'amb@ops.test' },
+    });
+    ambassadorUserId = user.id;
+  }, 120_000);
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  async function register(path: string, body: unknown): Promise<string> {
+    const res = await http().post(path).send(body).expect(201);
+    return unwrap<{ accessToken: string }>(res.body).accessToken;
+  }
+
+  // ─────────────────────────────── تذاكر الدعم ───────────────────────────────
+
+  let ticketId = '';
+
+  it('يفتح الطالب تذكرة فتصل الأدمن ويُشعَر بها', async () => {
+    const res = await http()
+      .post('/api/support/tickets')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({
+        subject: 'لا يفتح درس البرمجة',
+        category: 'TECHNICAL',
+        priority: 'HIGH',
+        body: 'الفيديو لا يعمل على المتصفح.',
+      })
+      .expect(201);
+
+    ticketId = unwrap<{ id: string }>(res.body).id;
+    expect(await prisma.supportMessage.count({ where: { ticketId } })).toBe(1);
+
+    const list = await http()
+      .get('/api/support/admin/tickets')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(unwrap<{ total: number }>(list.body).total).toBe(1);
+
+    // إشعار داخل المنصة لكل أدمن نشط
+    const admin = await prisma.user.findUniqueOrThrow({
+      where: { email: 'owner@ops.test' },
+    });
+    expect(
+      await prisma.notification.count({ where: { userId: admin.id } }),
+    ).toBeGreaterThan(0);
+  });
+
+  it('يمنع مستخدماً آخر من قراءة تذكرة ليست له', async () => {
+    await http()
+      .get(`/api/support/tickets/${ticketId}`)
+      .set('Authorization', `Bearer ${otherToken}`)
+      .expect(403);
+  });
+
+  it('ردّ الفريق يُشعر صاحب التذكرة ويضعها بانتظار العميل', async () => {
+    await http()
+      .post(`/api/support/tickets/${ticketId}/messages`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ body: 'جرّب متصفحاً آخر وأخبرنا بالنتيجة.' })
+      .expect(201);
+
+    const ticket = await prisma.supportTicket.findUniqueOrThrow({
+      where: { id: ticketId },
+    });
+    expect(ticket.status).toBe('PENDING');
+
+    const detail = await http()
+      .get(`/api/support/tickets/${ticketId}`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .expect(200);
+    const messages = unwrap<{ messages: Array<{ isStaff: boolean }> }>(
+      detail.body,
+    ).messages;
+    expect(messages).toHaveLength(2);
+    expect(messages[1]?.isStaff).toBe(true);
+  });
+
+  it('التذكرة المغلقة لا تقبل ردوداً جديدة', async () => {
+    await http()
+      .patch(`/api/support/admin/tickets/${ticketId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'CLOSED' })
+      .expect(200);
+
+    await http()
+      .post(`/api/support/tickets/${ticketId}/messages`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ body: 'ما زالت المشكلة قائمة' })
+      .expect(403);
+  });
+
+  // ──────────────────────────────── الإعلانات ────────────────────────────────
+
+  it('نشر إعلان للطلاب يصل الطلاب وحدهم', async () => {
+    const before = await prisma.notification.count();
+
+    const res = await http()
+      .post('/api/announcements/admin')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        title: 'انطلاق مسار جديد',
+        body: 'تم نشر مسار تطوير الويب.',
+        audience: 'STUDENTS',
+        publish: true,
+      })
+      .expect(201);
+
+    const announcement = unwrap<{ notifiedCount: number; emailedCount: number }>(
+      res.body,
+    );
+    // ثلاثة طلاب مسجّلين (الطالب، الآخر، السفير قبل ترقيته)
+    expect(announcement.notifiedCount).toBe(3);
+    // لا مزوّد بريد في بيئة الاختبار ⇒ صفر رسائل، والنشر لا يفشل
+    expect(announcement.emailedCount).toBe(0);
+    expect(await prisma.notification.count()).toBe(before + 3);
+
+    const active = await http()
+      .get('/api/announcements/active')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .expect(200);
+    expect(unwrap<unknown[]>(active.body)).toHaveLength(1);
+  });
+
+  it('لا يُنشر الإعلان مرتين فلا تتكرّر الإشعارات', async () => {
+    const announcement = await prisma.announcement.findFirstOrThrow();
+    await http()
+      .post(`/api/announcements/admin/${announcement.id}/publish`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({})
+      .expect(400);
+  });
+
+  it('يمنع غير الأدمن من إدارة الإعلانات', async () => {
+    await http()
+      .get('/api/announcements/admin')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .expect(403);
+  });
+
+  // ───────────────────────────── فلاتر الكلمات ─────────────────────────────
+
+  it('الكلمة المحظورة ترفض التعليق قبل حفظه', async () => {
+    await http()
+      .put('/api/moderation/admin/banned-words')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ words: ['سبام', 'Spam'] })
+      .expect(200);
+
+    const post = await http()
+      .post('/api/blog/posts')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        title: 'مقال الاختبار',
+        slug: 'ops-post',
+        content: 'محتوى المقال',
+        status: 'PUBLISHED',
+      })
+      .expect(201);
+    const postId = unwrap<{ id: string }>(post.body).id;
+
+    // المطابقة تتجاهل التشكيل واختلاف الهمزة
+    const rejected = await http()
+      .post('/api/blog/comments')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ postId, content: 'هذا سبَام مزعج' })
+      .expect(400);
+    expect(JSON.stringify(rejected.body)).toContain('كلمة غير مسموح');
+
+    await http()
+      .post('/api/blog/comments')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ postId, content: 'مقال مفيد، شكراً' })
+      .expect(201);
+
+    expect(await prisma.blogComment.count()).toBe(1);
+  });
+
+  // ──────────────────────────── مدفوعات السفراء ────────────────────────────
+
+  it('يمرّ طلب الصرف بحالاته ويُشعر السفير، ولا يُعدَّل بعد الدفع', async () => {
+    await http()
+      .patch(`/api/users/${ambassadorUserId}/role`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ role: 'AMBASSADOR' })
+      .expect(200);
+
+    const profile = await prisma.ambassadorProfile.findUniqueOrThrow({
+      where: { userId: ambassadorUserId },
+    });
+
+    const created = await http()
+      .post('/api/ambassadors/admin/payouts')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ ambassadorId: profile.id, amount: 250 })
+      .expect(201);
+    const payoutId = unwrap<{ id: string }>(created.body).id;
+
+    await http()
+      .patch(`/api/ambassadors/admin/payouts/${payoutId}/approve`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+
+    const paid = await http()
+      .patch(`/api/ambassadors/admin/payouts/${payoutId}/paid`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(unwrap<{ status: string; paidAt: string }>(paid.body).status).toBe(
+      'PAID',
+    );
+
+    expect(
+      await prisma.notification.count({
+        where: { userId: ambassadorUserId, type: 'COMMISSION' },
+      }),
+    ).toBe(2);
+
+    // المدفوع نهائي — لا يُعاد فتحه
+    await http()
+      .patch(`/api/ambassadors/admin/payouts/${payoutId}/reject`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(400);
+  });
+
+  it('يمنع غير الأدمن من إدارة المدفوعات', async () => {
+    await http()
+      .get('/api/ambassadors/admin/payouts')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .expect(403);
+  });
+});

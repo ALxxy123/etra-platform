@@ -124,6 +124,41 @@ export const COUPON_SCOPE = {
 } as const;
 export type CouponScope = (typeof COUPON_SCOPE)[keyof typeof COUPON_SCOPE];
 
+export const SUPPORT_CATEGORY = {
+  TECHNICAL: 'TECHNICAL',
+  BILLING: 'BILLING',
+  CONTENT: 'CONTENT',
+  OTHER: 'OTHER',
+} as const;
+export type SupportCategory =
+  (typeof SUPPORT_CATEGORY)[keyof typeof SUPPORT_CATEGORY];
+
+export const SUPPORT_PRIORITY = {
+  LOW: 'LOW',
+  MEDIUM: 'MEDIUM',
+  HIGH: 'HIGH',
+} as const;
+export type SupportPriority =
+  (typeof SUPPORT_PRIORITY)[keyof typeof SUPPORT_PRIORITY];
+
+export const SUPPORT_STATUS = {
+  OPEN: 'OPEN',
+  PENDING: 'PENDING',
+  RESOLVED: 'RESOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+export type SupportStatus =
+  (typeof SUPPORT_STATUS)[keyof typeof SUPPORT_STATUS];
+
+export const ANNOUNCEMENT_AUDIENCE = {
+  ALL: 'ALL',
+  STUDENTS: 'STUDENTS',
+  MENTORS: 'MENTORS',
+  AMBASSADORS: 'AMBASSADORS',
+} as const;
+export type AnnouncementAudience =
+  (typeof ANNOUNCEMENT_AUDIENCE)[keyof typeof ANNOUNCEMENT_AUDIENCE];
+
 export const SUBSCRIPTION_PLAN = {
   MONTHLY: 'MONTHLY',
   YEARLY: 'YEARLY',

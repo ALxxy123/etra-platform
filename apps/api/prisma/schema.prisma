@@ -210,6 +210,12 @@ model User {
   blogPosts      BlogPost[]
   blogComments   BlogComment[]
 
+  // Support + announcements
+  supportTickets   SupportTicket[]  @relation("TicketRequester")
+  assignedTickets  SupportTicket[]  @relation("TicketAssignee")
+  supportMessages  SupportMessage[]
+  announcements    Announcement[]   @relation("AnnouncementAuthor")
+
   @@index([role])
   @@index([status])
   @@index([deletedAt])
@@ -1125,4 +1131,103 @@ model Setting {
   @@index([key])
   @@index([group])
   @@map("settings")
+}
+
+// ============================================================================
+// 13) SUPPORT + ANNOUNCEMENTS
+// ============================================================================
+
+enum SupportCategory {
+  TECHNICAL
+  BILLING
+  CONTENT
+  OTHER
+}
+
+enum SupportPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum SupportStatus {
+  OPEN
+  PENDING
+  RESOLVED
+  CLOSED
+}
+
+model SupportTicket {
+  id           String          @id @default(uuid()) @db.Uuid
+  userId       String          @db.Uuid
+  assignedToId String?         @db.Uuid
+  subject      String
+  category     SupportCategory @default(TECHNICAL)
+  priority     SupportPriority @default(MEDIUM)
+  status       SupportStatus   @default(OPEN)
+  /// آخر نشاط (رسالة جديدة) — الفرز عليه لا على تاريخ الإنشاء
+  lastReplyAt  DateTime        @default(now())
+  closedAt     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user       User             @relation("TicketRequester", fields: [userId], references: [id], onDelete: Cascade)
+  assignedTo User?            @relation("TicketAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  messages   SupportMessage[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([assignedToId])
+  @@index([lastReplyAt])
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id       String  @id @default(uuid()) @db.Uuid
+  ticketId String  @db.Uuid
+  authorId String  @db.Uuid
+  body     String
+  /// ردّ من فريق الدعم لا من صاحب التذكرة — يُحسب وقت الاستجابة عليه
+  isStaff  Boolean @default(false)
+
+  createdAt DateTime @default(now())
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
+  @@index([authorId])
+  @@map("support_messages")
+}
+
+enum AnnouncementAudience {
+  ALL
+  STUDENTS
+  MENTORS
+  AMBASSADORS
+}
+
+model Announcement {
+  id          String               @id @default(uuid()) @db.Uuid
+  title       String
+  body        String
+  audience    AnnouncementAudience @default(ALL)
+  isPublished Boolean              @default(false)
+  publishedAt DateTime?
+  expiresAt   DateTime?
+  /// عدد المستخدمين الذين وصلهم الإعلان عند النشر (إشعار داخل المنصة)
+  notifiedCount Int                @default(0)
+  /// عدد رسائل البريد المُرسلة فعلاً (صفر إن كان البريد غير مضبوط)
+  emailedCount  Int                @default(0)
+  createdById String?              @db.Uuid
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  createdBy User? @relation("AnnouncementAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([isPublished, publishedAt])
+  @@index([audience])
+  @@map("announcements")
 }
