@@ -1,0 +1,314 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Coupon, Prisma } from '@prisma/client';
+import type {
+  CreateCouponInput,
+  ListCouponsQuery,
+  PreviewCouponInput,
+  UpdateCouponInput,
+} from '@etra/validators';
+import { PrismaService } from '../../database/prisma/prisma.service';
+import { PricingService } from '../settings/pricing.service';
+import {
+  COUPON_REJECTION_MESSAGES,
+  applyDiscount,
+  findRejection,
+  type DiscountableCoupon,
+  type PurchaseContext,
+} from './coupon-discount';
+
+export type ResolvedCoupon = {
+  coupon: Coupon;
+  discount: number;
+  finalAmount: number;
+};
+
+/**
+ * نافذة «الحجز»: دفعة معلّقة تحمل الكوبون تُحتسب ضمن الحصة خلال هذه المدة.
+ * بدونها يستطيع مستخدم إنشاء عدة عمليات معلّقة بكوبون حدّه واحد ثم يدفعها
+ * كلها — لأن الاستهلاك لا يُسجَّل إلا عند الدفع. وبعد انقضائها تُحرَّر الحصة
+ * تلقائياً فلا تُجمّد السلال المهجورة الكوبون إلى الأبد.
+ */
+const PENDING_HOLD_MINUTES = 60;
+
+@Injectable()
+export class CouponsService {
+  private readonly logger = new Logger(CouponsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly pricing: PricingService,
+  ) {}
+
+  // ─────────────────────────── التطبيق على الشراء ───────────────────────────
+
+  /**
+   * معاينة الخصم قبل الدفع. يحسب سعر القائمة بنفس المصدر الذي سيستخدمه
+   * إنشاء الدفعة، فما يراه العميل هنا هو ما سيُخصم فعلاً.
+   */
+  async preview(userId: string, input: PreviewCouponInput) {
+    const context: PurchaseContext = input.courseId
+      ? {
+          kind: 'course',
+          courseId: input.courseId,
+          amount: await this.pricing.coursePrice(input.courseId),
+        }
+      : { kind: 'subscription', amount: await this.pricing.planPrice(input.plan!) };
+
+    const { coupon, discount, finalAmount } = await this.resolveForPurchase(
+      input.code,
+      userId,
+      context,
+    );
+
+    return {
+      code: coupon.code,
+      description: coupon.description,
+      type: coupon.type,
+      originalAmount: context.amount,
+      discount,
+      finalAmount,
+      isFullyCovered: finalAmount === 0,
+    };
+  }
+
+  /**
+   * يتحقق من الكوبون ويحسب الخصم لعملية شراء بعينها.
+   * يرمي BadRequest برسالة عربية واضحة إن رُفض — الواجهة تعرضها كما هي.
+   */
+  async resolveForPurchase(
+    code: string,
+    userId: string,
+    context: PurchaseContext,
+  ): Promise<ResolvedCoupon> {
+    const coupon = await this.prisma.coupon.findUnique({
+      where: { code: code.trim().toUpperCase() },
+    });
+    if (!coupon) throw new NotFoundException('رمز الكوبون غير صحيح');
+
+    const heldSince = new Date(Date.now() - PENDING_HOLD_MINUTES * 60_000);
+    const pendingHold = {
+      couponId: coupon.id,
+      status: 'PENDING' as const,
+      createdAt: { gte: heldSince },
+    };
+    const [redemptions, userHolds, allHolds] = await Promise.all([
+      this.prisma.couponRedemption.count({
+        where: { couponId: coupon.id, userId },
+      }),
+      this.prisma.payment.count({ where: { ...pendingHold, userId } }),
+      this.prisma.payment.count({ where: pendingHold }),
+    ]);
+
+    // الحصة المتبقّية تُحسب على المستهلَك + المحجوز، فلا يتجاوز أحد الحدّ
+    // بفتح عدة عمليات دفع متوازية بنفس الكوبون قبل أن يُسجَّل أي استهلاك.
+    const rejection = findRejection(
+      {
+        ...toDiscountable(coupon),
+        redemptionCount: coupon.redemptionCount + allHolds,
+      },
+      context,
+      redemptions + userHolds,
+    );
+    if (rejection) {
+      throw new BadRequestException(COUPON_REJECTION_MESSAGES[rejection]);
+    }
+
+    const { discount, finalAmount } = applyDiscount(
+      toDiscountable(coupon),
+      context.amount,
+    );
+    return { coupon, discount, finalAmount };
+  }
+
+  /**
+   * يسجّل استهلاك الكوبون عند نجاح الدفع — لا عند إنشائه، فالسلّة المهجورة
+   * يجب ألا تستنزف الحصة.
+   *
+   * `paymentId` فريد في الجدول، والعدّاد يزيد في نفس المعاملة، فإعادة إرسال
+   * الـwebhook لا تخصم مرتين.
+   */
+  async recordRedemption(input: {
+    couponId: string;
+    userId: string;
+    paymentId: string;
+    discountAmount: number;
+  }): Promise<void> {
+    try {
+      await this.prisma.$transaction([
+        this.prisma.couponRedemption.create({ data: input }),
+        this.prisma.coupon.update({
+          where: { id: input.couponId },
+          data: { redemptionCount: { increment: 1 } },
+        }),
+      ]);
+      this.logger.log(
+        `استُهلك الكوبون ${input.couponId} في الدفعة ${input.paymentId}`,
+      );
+    } catch (error) {
+      // P2002 = الدفعة مسجّلة أصلاً (إعادة إرسال webhook) — ليست حالة خطأ
+      if (isUniqueViolation(error)) return;
+      throw error;
+    }
+  }
+
+  // ────────────────────────────── إدارة الأدمن ──────────────────────────────
+
+  async create(input: CreateCouponInput, createdById?: string): Promise<Coupon> {
+    await this.assertCoursesExist(input.scope, input.courseIds);
+    try {
+      return await this.prisma.coupon.create({
+        data: { ...input, createdById },
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('يوجد كوبون بهذا الرمز مسبقاً');
+      }
+      throw error;
+    }
+  }
+
+  async update(id: string, input: UpdateCouponInput): Promise<Coupon> {
+    const current = await this.prisma.coupon.findUnique({ where: { id } });
+    if (!current) throw new NotFoundException('الكوبون غير موجود');
+
+    // القواعد المركّبة (نطاق/تواريخ) تُفحص على الحالة بعد الدمج لا على الحقول
+    // المرسلة وحدها، وإلا مرّر تحديث جزئي كوبوناً غير متّسق.
+    const merged = { ...toDiscountable(current), ...input };
+    if (
+      merged.scope === 'SPECIFIC_COURSES' &&
+      (merged.courseIds?.length ?? 0) === 0
+    ) {
+      throw new BadRequestException(
+        'اختر دورة واحدة على الأقل عند تحديد النطاق بدورات بعينها',
+      );
+    }
+    if (merged.startsAt && merged.expiresAt && merged.startsAt >= merged.expiresAt) {
+      throw new BadRequestException('تاريخ الانتهاء يجب أن يلي تاريخ البدء');
+    }
+    if (input.courseIds) {
+      await this.assertCoursesExist(merged.scope, input.courseIds);
+    }
+
+    try {
+      return await this.prisma.coupon.update({ where: { id }, data: input });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('يوجد كوبون بهذا الرمز مسبقاً');
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * كوبون استُخدم لا يُحذف — سجلّ الاستهلاك جزء من التاريخ المالي.
+   * التعطيل يمنع أي استخدام لاحق ويُبقي الأثر.
+   */
+  async remove(id: string): Promise<{ deleted: boolean; deactivated: boolean }> {
+    const coupon = await this.prisma.coupon.findUnique({
+      where: { id },
+      select: { id: true, redemptionCount: true },
+    });
+    if (!coupon) throw new NotFoundException('الكوبون غير موجود');
+
+    if (coupon.redemptionCount > 0) {
+      await this.prisma.coupon.update({
+        where: { id },
+        data: { isActive: false },
+      });
+      return { deleted: false, deactivated: true };
+    }
+
+    await this.prisma.coupon.delete({ where: { id } });
+    return { deleted: true, deactivated: false };
+  }
+
+  async listForAdmin(query: ListCouponsQuery) {
+    const where: Prisma.CouponWhereInput = {
+      ...(query.isActive === undefined ? {} : { isActive: query.isActive }),
+      ...(query.search
+        ? {
+            OR: [
+              { code: { contains: query.search, mode: 'insensitive' } },
+              { description: { contains: query.search, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
+
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.coupon.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        include: { _count: { select: { redemptions: true } } },
+      }),
+      this.prisma.coupon.count({ where }),
+    ]);
+
+    return { items, total, page: query.page, pageSize: query.pageSize };
+  }
+
+  async getForAdmin(id: string) {
+    const coupon = await this.prisma.coupon.findUnique({
+      where: { id },
+      include: {
+        redemptions: {
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+          include: {
+            user: { select: { fullName: true, email: true } },
+            payment: { select: { amount: true, status: true, paidAt: true } },
+          },
+        },
+      },
+    });
+    if (!coupon) throw new NotFoundException('الكوبون غير موجود');
+    return coupon;
+  }
+
+  /** نطاق «دورات بعينها» بمعرّف دورة محذوفة يجعل الكوبون غير قابل للاستخدام. */
+  private async assertCoursesExist(
+    scope: string | undefined,
+    courseIds: string[] | undefined,
+  ): Promise<void> {
+    if (scope !== 'SPECIFIC_COURSES' || !courseIds?.length) return;
+    const found = await this.prisma.course.count({
+      where: { id: { in: courseIds }, deletedAt: null },
+    });
+    if (found !== courseIds.length) {
+      throw new BadRequestException('بعض الدورات المحدّدة غير موجودة');
+    }
+  }
+}
+
+function toDiscountable(coupon: Coupon): DiscountableCoupon {
+  return {
+    type: coupon.type,
+    value: Number(coupon.value),
+    maxDiscount: coupon.maxDiscount === null ? null : Number(coupon.maxDiscount),
+    minAmount: coupon.minAmount === null ? null : Number(coupon.minAmount),
+    scope: coupon.scope,
+    courseIds: coupon.courseIds,
+    maxRedemptions: coupon.maxRedemptions,
+    maxPerUser: coupon.maxPerUser,
+    redemptionCount: coupon.redemptionCount,
+    startsAt: coupon.startsAt,
+    expiresAt: coupon.expiresAt,
+    isActive: coupon.isActive,
+  };
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { code?: string }).code === 'P2002'
+  );
+}

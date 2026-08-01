@@ -1,0 +1,37 @@
+import { z } from 'zod';
+
+/** أقصى نافذة تقرير — يمنع استعلاماً يمسح سنوات ويعلّق القاعدة. */
+const MAX_RANGE_DAYS = 366 * 3;
+
+const rangeShape = {
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+  granularity: z.enum(['day', 'week', 'month']).default('day'),
+};
+
+/** قيود المدى تُطبَّق على كل مخطط يرث الشكل، لا على الأساس وحده. */
+function withRangeRules<T extends z.ZodTypeAny>(schema: T) {
+  return schema
+    .refine((v: z.infer<T>) => !v.from || !v.to || v.from < v.to, {
+      message: 'تاريخ البداية يجب أن يسبق تاريخ النهاية',
+      path: ['to'],
+    })
+    .refine(
+      (v: z.infer<T>) =>
+        !v.from ||
+        !v.to ||
+        (v.to.getTime() - v.from.getTime()) / 86_400_000 <= MAX_RANGE_DAYS,
+      { message: 'المدى الزمني أطول من الحد المسموح', path: ['to'] },
+    );
+}
+
+export const reportRangeSchema = withRangeRules(z.object(rangeShape));
+export type ReportRangeQuery = z.infer<typeof reportRangeSchema>;
+
+export const topCoursesQuerySchema = withRangeRules(
+  z.object({
+    ...rangeShape,
+    limit: z.coerce.number().int().positive().max(50).default(10),
+  }),
+);
+export type TopCoursesQuery = z.infer<typeof topCoursesQuerySchema>;

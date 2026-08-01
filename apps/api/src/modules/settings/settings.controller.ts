@@ -1,0 +1,45 @@
+import { Body, Controller, Get, Patch } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ROLES } from '@etra/constants';
+import { Public } from '../../common/decorators/public.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { SettingsService } from './settings.service';
+import { PricingService } from './pricing.service';
+import { UpdateSettingsDto } from './dto/settings.dto';
+
+@ApiTags('settings')
+@Controller('settings')
+export class SettingsController {
+  constructor(
+    private readonly settings: SettingsService,
+    private readonly pricing: PricingService,
+  ) {}
+
+  /** إعدادات العرض العامة — تحتاجها صفحة الأسعار قبل تسجيل الدخول. */
+  @Public()
+  @Get('public')
+  publicSettings() {
+    return this.settings.getPublic();
+  }
+
+  /** خطط الاشتراك بأسعارها الحالية — تستهلكها بطاقات المتجر. */
+  @Public()
+  @Get('plans')
+  plans() {
+    return this.pricing.listPlans();
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get('admin')
+  adminSettings() {
+    return this.settings.describeForAdmin();
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Patch('admin')
+  update(@Body() dto: UpdateSettingsDto) {
+    return this.settings.update(dto);
+  }
+}

@@ -4,12 +4,10 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import type { Invoice, Payment } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
 import { buildZatcaQr, splitVatInclusive } from './zatca-qr';
-
-const DEFAULT_VAT_RATE = 0.15;
 
 @Injectable()
 export class InvoicesService {
@@ -17,7 +15,7 @@ export class InvoicesService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
+    private readonly settings: SettingsService,
   ) {}
 
   /**
@@ -30,14 +28,15 @@ export class InvoicesService {
     });
     if (existing) return existing;
 
-    const sellerName =
-      this.config.get<string>('ZATCA_SELLER_NAME') ?? 'منصة إترا التعليمية';
-    const vatNumber = this.config.get<string>('ZATCA_VAT_NUMBER');
-    const vatRate = Number(
-      this.config.get<string>('ZATCA_VAT_RATE') ?? DEFAULT_VAT_RATE,
-    );
+    const [sellerName, vatNumber, vatRate] = await Promise.all([
+      this.settings.get('zatca.sellerName'),
+      this.settings.get('zatca.vatNumber'),
+      this.settings.get('zatca.vatRate'),
+    ]);
 
+    // المبلغ المدفوع فعلاً هو أساس الضريبة — الخصم يُعرض للتوثيق فقط
     const total = Number(payment.amount);
+    const discountAmount = Number(payment.discountAmount ?? 0);
     const { subtotal, vatAmount } = splitVatInclusive(total, vatRate);
     const issuedAt = payment.paidAt ?? new Date();
 
@@ -69,12 +68,13 @@ export class InvoicesService {
         paymentId: payment.id,
         userId: payment.userId,
         sellerName,
-        sellerVatNumber: vatNumber ?? null,
+        sellerVatNumber: vatNumber || null,
         buyerName: buyer?.fullName ?? null,
         buyerEmail: buyer?.email ?? null,
         subtotal,
         vatRate,
         vatAmount,
+        discountAmount,
         total,
         currency: payment.currency,
         issuedAt,

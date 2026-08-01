@@ -1,0 +1,160 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../../database/prisma/prisma.service';
+import {
+  SETTINGS_CATALOG,
+  SETTING_KEYS,
+  isSettingKey,
+  type SettingKey,
+  type SettingValues,
+  type UpdateSettingsInput,
+} from './settings.catalog';
+
+/**
+ * متغيّرات بيئة تُستخدم كقيمة ابتدائية عند غياب المفتاح من القاعدة.
+ * تُبقي النشر الحالي يعمل كما هو بعد نقل الإعدادات إلى اللوحة.
+ */
+const ENV_FALLBACK: Partial<Record<SettingKey, string>> = {
+  'zatca.sellerName': 'ZATCA_SELLER_NAME',
+  'zatca.vatNumber': 'ZATCA_VAT_NUMBER',
+  'zatca.vatRate': 'ZATCA_VAT_RATE',
+};
+
+/** عمر التخزين المؤقت — قصير كفاية ليلتقط تغييرات نسخة أخرى من التطبيق. */
+const CACHE_TTL_MS = 30_000;
+
+@Injectable()
+export class SettingsService {
+  private readonly logger = new Logger(SettingsService.name);
+  private cache: SettingValues | null = null;
+  private cachedAt = 0;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+  ) {}
+
+  /** قيمة إعداد واحد بنوعه الصحيح. */
+  async get<K extends SettingKey>(key: K): Promise<SettingValues[K]> {
+    const all = await this.getAll();
+    return all[key];
+  }
+
+  /** كل الإعدادات: الافتراضي ← متغيّر البيئة ← القاعدة. */
+  async getAll(): Promise<SettingValues> {
+    if (this.cache && Date.now() - this.cachedAt < CACHE_TTL_MS) {
+      return this.cache;
+    }
+
+    const rows = await this.prisma.setting.findMany({
+      where: { key: { in: SETTING_KEYS } },
+    });
+    const stored = new Map(rows.map((row) => [row.key, row.value]));
+
+    // الكتابة عبر Record: TypeScript لا يضيّق النوع المُعيَّن عندما يكون
+    // المفتاح اتحاداً، فالتعيين المباشر يُستنتج never.
+    const values = {} as SettingValues;
+    const sink = values as Record<string, unknown>;
+    for (const key of SETTING_KEYS) {
+      sink[key] = this.resolve(key, stored.get(key));
+    }
+
+    this.cache = values;
+    this.cachedAt = Date.now();
+    return values;
+  }
+
+  /** الإعدادات المسموح بقراءتها بلا مصادقة (تُستخدم في واجهة المتجر). */
+  async getPublic(): Promise<Partial<SettingValues>> {
+    const all = await this.getAll();
+    const out: Partial<SettingValues> = {};
+    const sink = out as Record<string, unknown>;
+    for (const key of SETTING_KEYS) {
+      if (SETTINGS_CATALOG[key].publicRead) {
+        sink[key] = all[key];
+      }
+    }
+    return out;
+  }
+
+  /** وصف الكتالوج للوحة الأدمن (تسمية ومجموعة وقيمة حالية). */
+  async describeForAdmin() {
+    const all = await this.getAll();
+    return SETTING_KEYS.map((key) => ({
+      key,
+      label: SETTINGS_CATALOG[key].label,
+      group: SETTINGS_CATALOG[key].group,
+      isPublic: SETTINGS_CATALOG[key].publicRead,
+      value: all[key],
+      defaultValue: SETTINGS_CATALOG[key].default,
+    }));
+  }
+
+  /**
+   * تحديث جزئي. المفاتيح مُتحقَّق منها بمخطط zod في الـpipe العام،
+   * فما يصل هنا صالح — نكتبه ونُبطل التخزين المؤقت فوراً.
+   */
+  async update(input: UpdateSettingsInput): Promise<SettingValues> {
+    const entries = Object.entries(input).filter(
+      ([key, value]) => isSettingKey(key) && value !== undefined,
+    ) as [SettingKey, SettingValues[SettingKey]][];
+
+    await this.prisma.$transaction(
+      entries.map(([key, value]) =>
+        this.prisma.setting.upsert({
+          where: { key },
+          create: {
+            key,
+            value: value as never,
+            group: SETTINGS_CATALOG[key].group,
+          },
+          update: { value: value as never },
+        }),
+      ),
+    );
+
+    this.invalidate();
+    this.logger.log(`حُدّثت الإعدادات: ${entries.map(([k]) => k).join('، ')}`);
+    return this.getAll();
+  }
+
+  invalidate(): void {
+    this.cache = null;
+    this.cachedAt = 0;
+  }
+
+  /**
+   * يبني قيمة مفتاح واحد. القيمة المخزّنة قد تكون قديمة أو تالفة بعد تغيير
+   * المخطط، فنتحقق منها ونسقط للافتراضي بدل أن نُسقط الطلب كله.
+   */
+  private resolve<K extends SettingKey>(
+    key: K,
+    storedValue: unknown,
+  ): SettingValues[K] {
+    const entry = SETTINGS_CATALOG[key];
+
+    if (storedValue !== undefined && storedValue !== null) {
+      const parsed = entry.schema.safeParse(storedValue);
+      if (parsed.success) return parsed.data as SettingValues[K];
+      this.logger.warn(
+        `قيمة الإعداد "${key}" في القاعدة غير صالحة — استُخدم الافتراضي`,
+      );
+    }
+
+    const envName = ENV_FALLBACK[key];
+    if (envName) {
+      // متغيّر بيئة فارغ = معطّل لا قيمة (لوحة CranL تُفرّغ ولا تحذف)
+      const raw = this.config.get<string>(envName)?.trim();
+      if (raw) {
+        const coerced = typeof entry.default === 'number' ? Number(raw) : raw;
+        const parsed = entry.schema.safeParse(coerced);
+        if (parsed.success) return parsed.data as SettingValues[K];
+        this.logger.warn(
+          `متغيّر البيئة ${envName} لا يطابق مخطط الإعداد "${key}" — أُهمل`,
+        );
+      }
+    }
+
+    return entry.default as SettingValues[K];
+  }
+}

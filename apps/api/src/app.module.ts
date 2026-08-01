@@ -15,6 +15,7 @@ import { QueuesModule } from './modules/queues/queues.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { MailModule } from './modules/mail/mail.module';
+import { SettingsModule } from './modules/settings/settings.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
 import { CoursesModule } from './modules/courses/courses.module';
 import { ContentModule } from './modules/content/content.module';
@@ -23,12 +24,14 @@ import { AssignmentsModule } from './modules/assignments/assignments.module';
 import { QuizzesModule } from './modules/quizzes/quizzes.module';
 import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
 import { AmbassadorsModule } from './modules/ambassadors/ambassadors.module';
+import { CouponsModule } from './modules/coupons/coupons.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { CertificatesModule } from './modules/certificates/certificates.module';
 import { BlogModule } from './modules/blog/blog.module';
 import { WalletModule } from './modules/wallet/wallet.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { SearchModule } from './modules/search/search.module';
+import { ReportsModule } from './modules/reports/reports.module';
 import { MaintenanceModule } from './modules/maintenance/maintenance.module';
 
 @Module({
@@ -47,6 +50,7 @@ import { MaintenanceModule } from './modules/maintenance/maintenance.module';
     RealtimeModule,
     NotificationsModule,
     MailModule,
+    SettingsModule,
     InvoicesModule,
     // الوحدات الوظيفية
     AuthModule,
@@ -58,12 +62,14 @@ import { MaintenanceModule } from './modules/maintenance/maintenance.module';
     QuizzesModule,
     SubscriptionsModule,
     AmbassadorsModule,
+    CouponsModule,
     PaymentsModule,
     CertificatesModule,
     BlogModule,
     WalletModule,
     StorageModule,
     SearchModule,
+    ReportsModule,
   ],
   controllers: [AppController],
   providers: [

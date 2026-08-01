@@ -14,7 +14,7 @@ export class MockPaymentProvider implements IPaymentProvider {
 
   constructor(private readonly config: ConfigService) {}
 
-  // eslint-disable-next-line @typescript-eslint/require-await
+   
   async createPayment(
     _params: CreatePaymentParams,
   ): Promise<CreatePaymentResult> {
@@ -26,7 +26,7 @@ export class MockPaymentProvider implements IPaymentProvider {
   }
 
   // Useful for automated local tests or future mock webhooks.
-  // eslint-disable-next-line @typescript-eslint/require-await
+   
   async verifyWebhook(rawBody: string): Promise<VerifiedWebhook> {
     const body = JSON.parse(rawBody || '{}') as {
       id?: string;

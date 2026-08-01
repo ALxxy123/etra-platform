@@ -121,7 +121,7 @@ export class PaymentsController {
       providerPaymentId,
       status === 'failed' ? 'failed' : 'paid',
     );
-    res.redirect(this.payments.mockCallbackUrl(payment));
+    res.redirect(this.payments.resultUrl(payment));
   }
 
   /** بوابة الدفع الوهمية أداة تطوير — لا تُعرض إطلاقاً على خادم إنتاج */

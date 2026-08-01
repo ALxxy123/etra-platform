@@ -11,6 +11,26 @@ const PLAN_DURATION_DAYS: Record<SubscriptionPlan, number> = {
 export class SubscriptionsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * هل لدى المستخدم اشتراك يمنحه وصولاً الآن؟ يمنع شراء اشتراك ثانٍ متوازٍ
+   * (دفعتان مقابل وصول واحد). المُلغى الذي لم تنتهِ فترته يبقى محتسباً —
+   * العميل دفع عنها فعلاً.
+   */
+  async hasActiveSubscription(userId: string): Promise<boolean> {
+    const now = new Date();
+    const active = await this.prisma.subscription.findFirst({
+      where: {
+        userId,
+        OR: [
+          { status: 'ACTIVE' },
+          { status: 'CANCELLED', currentPeriodEnd: { gt: now } },
+        ],
+      },
+      select: { id: true },
+    });
+    return active !== null;
+  }
+
   /** ينشئ اشتراكاً معلّقاً (PENDING) بانتظار الدفع */
   createPending(params: {
     userId: string;

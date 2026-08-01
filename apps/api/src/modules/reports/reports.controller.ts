@@ -1,0 +1,39 @@
+import { Controller, Get, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ROLES } from '@etra/constants';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { ReportsService } from './reports.service';
+import { ReportRangeDto, TopCoursesQueryDto } from './dto/report.dto';
+
+@ApiTags('reports')
+@ApiBearerAuth()
+@Roles(ROLES.ADMIN)
+@Controller('reports/admin')
+export class ReportsController {
+  constructor(private readonly reports: ReportsService) {}
+
+  @Get('overview')
+  overview(@Query() query: ReportRangeDto) {
+    return this.reports.overview(query);
+  }
+
+  @Get('revenue')
+  revenue(@Query() query: ReportRangeDto) {
+    return this.reports.revenueSeries(query);
+  }
+
+  @Get('top-courses')
+  topCourses(@Query() query: TopCoursesQueryDto) {
+    return this.reports.topCourses(query);
+  }
+
+  @Get('subscriptions')
+  subscriptions(@Query() query: ReportRangeDto) {
+    return this.reports.subscriptions(query);
+  }
+
+  @Get('coupons')
+  coupons(@Query() query: ReportRangeDto) {
+    return this.reports.coupons(query);
+  }
+}

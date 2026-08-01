@@ -78,8 +78,23 @@ export const envSchema = z.object({
 
 export type Env = z.infer<typeof envSchema>;
 
+/**
+ * متغيّر بيئة فارغ = معطّل لا قيمة. لوحات النشر (CranL) تُفرّغ المتغيّر ولا
+ * تحذفه، و`z.string().url().optional()` يرفض `""` — فمتغيّر اختياري فُرّغ كان
+ * يُسقط إقلاع الخادم كله. الحذف قبل التحقق يعيد المفتاح إلى حالة «غير مضبوط»
+ * فتسري قيمته الافتراضية.
+ */
+function dropEmpty(config: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(config)) {
+    if (typeof value === 'string' && value.trim() === '') continue;
+    out[key] = value;
+  }
+  return out;
+}
+
 export function validateEnv(config: Record<string, unknown>): Env {
-  const parsed = envSchema.safeParse(config);
+  const parsed = envSchema.safeParse(dropEmpty(config));
   if (!parsed.success) {
     throw new Error(
       `❌ Invalid environment variables:\n${JSON.stringify(

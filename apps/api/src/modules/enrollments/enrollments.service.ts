@@ -45,6 +45,23 @@ export class EnrollmentsService {
     });
   }
 
+  /**
+   * هل يملك الطالب وصولاً سارياً لهذه الدورة؟ يستخدمه إنشاء الدفع ليمنع
+   * شراءً مكرراً لا يضيف شيئاً (نفس شرط التعارض في createEnrollment).
+   */
+  async hasLiveEnrollment(studentId: string, courseId: string): Promise<boolean> {
+    const existing = await this.prisma.enrollment.findUnique({
+      where: { studentId_courseId: { studentId, courseId } },
+      select: { status: true, deletedAt: true },
+    });
+    return (
+      existing !== null &&
+      existing.deletedAt === null &&
+      existing.status !== 'CANCELLED' &&
+      existing.status !== 'EXPIRED'
+    );
+  }
+
   private async createEnrollment(
     studentId: string,
     courseId: string,

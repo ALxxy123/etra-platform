@@ -186,6 +186,7 @@ model User {
   lessonProgress      LessonProgress[]
   payments            Payment[]
   invoices            Invoice[]
+  couponRedemptions   CouponRedemption[]
   subscriptions       Subscription[]
   certificates        Certificate[]
   submissions         AssignmentSubmission[]
@@ -371,8 +372,11 @@ model Course {
   categoryId       String?      @db.Uuid
   createdById      String?      @db.Uuid
   publishedAt      DateTime?
-  // معرّف المنتج المقابل في StreamPay (يُنشأ تلقائياً عند أول شراء)
-  streampayProductId String?    @db.Uuid
+  // معرّف المنتج المقابل في StreamPay (يُنشأ تلقائياً عند أول شراء).
+  // نصّ لا uuid: المعرّف تصدره بوابة خارجية وشكله ليس عقداً معنا — تقييده
+  // بـuuid يعني 500 عند الشراء لو غيّرت البوابة شكل معرّفاتها. بقية معرّفات
+  // البوابات في هذا المخطط نصّية للسبب نفسه.
+  streampayProductId String?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -697,13 +701,20 @@ model Payment {
   paidAt           DateTime?
   refundedAt       DateTime?
 
+  /// سعر القائمة قبل الخصم — يبقى محفوظاً حتى لو تغيّر سعر الدورة أو الخطة لاحقاً
+  originalAmount Decimal? @db.Decimal(10, 2)
+  discountAmount Decimal? @db.Decimal(10, 2)
+  couponId       String?  @db.Uuid
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  course       Course?       @relation(fields: [courseId], references: [id])
-  subscription Subscription? @relation(fields: [subscriptionId], references: [id])
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course       Course?            @relation(fields: [courseId], references: [id])
+  subscription Subscription?      @relation(fields: [subscriptionId], references: [id])
   invoice      Invoice?
+  coupon       Coupon?            @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  redemption   CouponRedemption?
 
   @@index([userId])
   @@index([status])
@@ -711,7 +722,91 @@ model Payment {
   @@index([courseId])
   @@index([subscriptionId])
   @@index([moyasarPaymentId])
+  @@index([couponId])
+  /// تقارير الإيرادات تفلتر PAID وترتّب بـpaidAt
+  @@index([status, paidAt])
   @@map("payments")
+}
+
+enum CouponType {
+  /// نسبة مئوية من المبلغ (value = 10 يعني 10%)
+  PERCENTAGE
+  /// مبلغ ثابت بالريال
+  FIXED
+}
+
+enum CouponScope {
+  /// كل المشتريات
+  ALL
+  /// الدورات فقط
+  COURSES
+  /// الاشتراكات فقط
+  SUBSCRIPTIONS
+  /// دورات محدّدة بأعيانها (courseIds)
+  SPECIFIC_COURSES
+}
+
+/// كوبون خصم يُطبَّق قبل إنشاء عملية الدفع لدى البوابة.
+/// الاستهلاك يُسجَّل عند نجاح الدفع فقط، فالسلال المهجورة لا تستنزف الحصة.
+model Coupon {
+  id          String  @id @default(uuid()) @db.Uuid
+  /// يُخزَّن بأحرف كبيرة دائماً — المطابقة غير حسّاسة لحالة الأحرف
+  code        String  @unique
+  description String?
+
+  type  CouponType
+  value Decimal    @db.Decimal(10, 2)
+  /// سقف الخصم بالريال (للنِسَب فقط) — بلا سقف إن كان null
+  maxDiscount Decimal? @db.Decimal(10, 2)
+  /// أقل مبلغ شراء يفعّل الكوبون
+  minAmount   Decimal? @db.Decimal(10, 2)
+
+  scope     CouponScope @default(ALL)
+  /// يُقرأ فقط عندما scope = SPECIFIC_COURSES
+  courseIds String[]    @db.Uuid
+
+  /// حدّ استخدام إجمالي (null = بلا حدّ) وحدّ لكل مستخدم
+  maxRedemptions  Int?
+  maxPerUser      Int  @default(1)
+  redemptionCount Int  @default(0)
+
+  startsAt  DateTime?
+  expiresAt DateTime?
+  isActive  Boolean   @default(true)
+
+  createdById String? @db.Uuid
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  payments    Payment[]
+  redemptions CouponRedemption[]
+
+  @@index([code])
+  @@index([isActive])
+  @@index([expiresAt])
+  @@map("coupons")
+}
+
+/// استهلاك فعلي لكوبون. صفّ واحد لكل دفعة مدفوعة (paymentId فريد)
+/// فإعادة إرسال webhook لا تخصم من الحصة مرتين.
+model CouponRedemption {
+  id             String  @id @default(uuid()) @db.Uuid
+  couponId       String  @db.Uuid
+  userId         String  @db.Uuid
+  paymentId      String  @unique @db.Uuid
+  discountAmount Decimal @db.Decimal(10, 2)
+
+  createdAt DateTime @default(now())
+
+  coupon  Coupon  @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([couponId])
+  @@index([userId])
+  @@index([couponId, userId])
+  @@map("coupon_redemptions")
 }
 
 /// فاتورة ضريبية مبسّطة متوافقة مع هيئة الزكاة والضريبة والجمارك (المرحلة الأولى).
@@ -732,6 +827,8 @@ model Invoice {
   subtotal  Decimal  @db.Decimal(10, 2)
   vatRate   Decimal  @db.Decimal(5, 4)
   vatAmount Decimal  @db.Decimal(10, 2)
+  /// خصم الكوبون المطبَّق قبل الدفع — للتوثيق، خارج حساب الضريبة
+  discountAmount Decimal @default(0) @db.Decimal(10, 2)
   total     Decimal  @db.Decimal(10, 2)
   currency  String   @default("SAR")
   issuedAt  DateTime @default(now())

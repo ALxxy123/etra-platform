@@ -110,6 +110,20 @@ export const PAYMENT_PROVIDER = {
 export type PaymentProvider =
   (typeof PAYMENT_PROVIDER)[keyof typeof PAYMENT_PROVIDER];
 
+export const COUPON_TYPE = {
+  PERCENTAGE: 'PERCENTAGE',
+  FIXED: 'FIXED',
+} as const;
+export type CouponType = (typeof COUPON_TYPE)[keyof typeof COUPON_TYPE];
+
+export const COUPON_SCOPE = {
+  ALL: 'ALL',
+  COURSES: 'COURSES',
+  SUBSCRIPTIONS: 'SUBSCRIPTIONS',
+  SPECIFIC_COURSES: 'SPECIFIC_COURSES',
+} as const;
+export type CouponScope = (typeof COUPON_SCOPE)[keyof typeof COUPON_SCOPE];
+
 export const SUBSCRIPTION_PLAN = {
   MONTHLY: 'MONTHLY',
   YEARLY: 'YEARLY',

@@ -58,7 +58,7 @@ export class MoyasarProvider implements IPaymentProvider {
     return { providerPaymentId: invoice.id, paymentUrl: invoice.url };
   }
 
-  // eslint-disable-next-line @typescript-eslint/require-await
+   
   async verifyWebhook(rawBody: string): Promise<VerifiedWebhook> {
     // ⚠️ Moyasar بوابة غير نشطة حالياً (البوابة النشطة StreamPay مع تحقق توقيع كامل).
     // لا تفعّل Moyasar في الإنتاج قبل تطبيق التحقق من التوقيع عبر MOYASAR_WEBHOOK_SECRET.

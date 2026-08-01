@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Payment, SubscriptionPlan } from '@prisma/client';
+import type { Payment } from '@prisma/client';
 import { DEFAULT_CURRENCY } from '@etra/constants';
 import type {
   CreateCoursePaymentInput,
@@ -20,16 +20,21 @@ import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { InvoicesService } from '../invoices/invoices.service';
 import { MailService } from '../mail/mail.service';
 import { paymentReceiptEmail } from '../mail/mail.templates';
+import { CouponsService } from '../coupons/coupons.service';
+import type { PurchaseContext } from '../coupons/coupon-discount';
+import { PricingService } from '../settings/pricing.service';
 import {
   PAYMENT_PROVIDER,
   type IPaymentProvider,
   type VerifiedWebhook,
 } from './providers/payment-provider.interface';
 
-/** أسعار خطط الاشتراك (ريال) — قابلة للنقل إلى جدول settings لاحقاً */
-const PLAN_PRICES: Record<SubscriptionPlan, number> = {
-  MONTHLY: 49,
-  YEARLY: 499,
+/** ما يحمله الكوبون المطبَّق إلى سجل الدفعة. */
+type AppliedCoupon = {
+  couponId: string;
+  originalAmount: number;
+  discountAmount: number;
+  amount: number;
 };
 
 @Injectable()
@@ -46,9 +51,31 @@ export class PaymentsService {
     private readonly notifications: NotificationsService,
     private readonly mail: MailService,
     private readonly invoices: InvoicesService,
+    private readonly coupons: CouponsService,
+    private readonly pricing: PricingService,
   ) {}
 
-  /** بدء دفع لمرة واحدة لدورة */
+  /**
+   * يحوّل رمز كوبون اختياري إلى مبالغ الدفعة. بلا كوبون: المبلغ كما هو.
+   * الاستهلاك لا يُسجَّل هنا — فقط عند نجاح الدفع.
+   */
+  private async applyCoupon(
+    code: string | undefined,
+    userId: string,
+    context: PurchaseContext,
+  ): Promise<AppliedCoupon | null> {
+    if (!code) return null;
+    const { coupon, discount, finalAmount } =
+      await this.coupons.resolveForPurchase(code, userId, context);
+    return {
+      couponId: coupon.id,
+      originalAmount: context.amount,
+      discountAmount: discount,
+      amount: finalAmount,
+    };
+  }
+
+  /** بدء دفع لمرة واحدة لدورة، مع كوبون خصم اختياري */
   async createCoursePayment(
     userId: string,
     input: CreateCoursePaymentInput,
@@ -60,6 +87,19 @@ export class PaymentsService {
     if (course.isFree) {
       throw new BadRequestException('هذه الدورة مجانية — سجّل مباشرة');
     }
+    // بلا هذا الفحص يستطيع الطالب الدفع مرتين لنفس الدورة: التسجيل يبقى
+    // واحداً (قيد فريد) فيدفع مقابل لا شيء.
+    if (await this.enrollments.hasLiveEnrollment(userId, course.id)) {
+      throw new BadRequestException('أنت مسجّل في هذه الدورة بالفعل');
+    }
+
+    const listPrice = Number(course.price);
+    const applied = await this.applyCoupon(input.couponCode, userId, {
+      kind: 'course',
+      courseId: course.id,
+      amount: listPrice,
+    });
+    const amount = applied?.amount ?? listPrice;
 
     const payment = await this.prisma.payment.create({
       data: {
@@ -67,17 +107,25 @@ export class PaymentsService {
         type: 'ONE_TIME',
         status: 'PENDING',
         provider: this.provider.name,
-        amount: course.price,
+        amount,
         currency: DEFAULT_CURRENCY,
         courseId: course.id,
         ambassadorCode: input.ambassadorCode,
         description: `شراء دورة: ${course.title}`,
         metadata: { gateway: this.provider.name },
+        couponId: applied?.couponId,
+        originalAmount: applied?.originalAmount,
+        discountAmount: applied?.discountAmount,
       },
     });
 
+    // خصم يغطّي المبلغ كاملاً: لا معنى لإرسال 0 ريال إلى البوابة
+    if (amount === 0) {
+      return this.settleFreeCheckout(payment);
+    }
+
     const { providerPaymentId, paymentUrl } = await this.provider.createPayment({
-      amount: Number(course.price),
+      amount,
       currency: DEFAULT_CURRENCY,
       description: payment.description ?? 'ETRA course',
       callbackUrl: this.callbackUrl(payment.id),
@@ -92,12 +140,27 @@ export class PaymentsService {
     return { payment: updated, paymentUrl };
   }
 
-  /** بدء اشتراك (شهري/سنوي) مع كود سفير اختياري */
+  /** بدء اشتراك (شهري/سنوي) مع كود سفير وكوبون اختياريين */
   async createSubscriptionPayment(
     userId: string,
     input: CreateSubscriptionInput,
   ): Promise<{ payment: Payment; paymentUrl: string }> {
-    const amount = PLAN_PRICES[input.plan];
+    // اشتراك نشط قائم: دفعة ثانية تعني اشتراكين متوازيين على نفس الحساب
+    // ودفعتين مقابل وصول واحد. التجديد يتم من البوابة لا بشراء جديد.
+    if (await this.subscriptions.hasActiveSubscription(userId)) {
+      throw new BadRequestException('لديك اشتراك نشط بالفعل');
+    }
+
+    const [listPrice, planName] = await Promise.all([
+      this.pricing.planPrice(input.plan),
+      this.pricing.planName(input.plan),
+    ]);
+
+    const applied = await this.applyCoupon(input.couponCode, userId, {
+      kind: 'subscription',
+      amount: listPrice,
+    });
+    const amount = applied?.amount ?? listPrice;
 
     // ربط السفير إن وُجد كود صالح
     const ambassador = input.ambassadorCode
@@ -122,10 +185,17 @@ export class PaymentsService {
         currency: DEFAULT_CURRENCY,
         subscriptionId: subscription.id,
         ambassadorCode: ambassador ? input.ambassadorCode : undefined,
-        description: `اشتراك ${input.plan === 'MONTHLY' ? 'شهري' : 'سنوي'}`,
+        description: planName,
         metadata: { gateway: this.provider.name },
+        couponId: applied?.couponId,
+        originalAmount: applied?.originalAmount,
+        discountAmount: applied?.discountAmount,
       },
     });
+
+    if (amount === 0) {
+      return this.settleFreeCheckout(payment);
+    }
 
     const { providerPaymentId, paymentUrl } = await this.provider.createPayment({
       amount,
@@ -136,7 +206,7 @@ export class PaymentsService {
       productRef: {
         kind: 'subscription',
         id: input.plan,
-        name: payment.description ?? `اشتراك ${input.plan}`,
+        name: payment.description ?? planName,
       },
     });
 
@@ -145,6 +215,17 @@ export class PaymentsService {
       data: { moyasarPaymentId: providerPaymentId },
     });
     return { payment: updated, paymentUrl };
+  }
+
+  /**
+   * شراء مجاني بالكامل بعد خصم 100%: نسوّيه محلياً بنفس مسار الدفع المعتاد
+   * (تسجيل/تفعيل اشتراك + فاتورة + إشعار) ونعيد رابط صفحة النتيجة مباشرة.
+   */
+  private async settleFreeCheckout(
+    payment: Payment,
+  ): Promise<{ payment: Payment; paymentUrl: string }> {
+    const settled = await this.settlePayment(payment, true);
+    return { payment: settled, paymentUrl: this.resultUrl(settled) };
   }
 
   /** معالجة webhook الدفع (idempotent) — يتحقق من التوقيع عبر الموفّر */
@@ -433,7 +514,8 @@ export class PaymentsService {
     return `${web}/payment/callback?paymentId=${paymentId}`;
   }
 
-  mockCallbackUrl(payment: Payment): string {
+  /** صفحة نتيجة الدفع في الواجهة، بالحالة النهائية جاهزة للعرض. */
+  resultUrl(payment: Payment): string {
     const web = this.config.get<string>('WEB_ORIGIN') ?? 'http://localhost:3000';
     return `${web}/payment/callback?paymentId=${payment.id}&status=${payment.status.toLowerCase()}`;
   }
@@ -456,17 +538,47 @@ export class PaymentsService {
       data: { status: 'PAID', paidAt: new Date() },
     });
 
-    if (payment.type === 'ONE_TIME' && payment.courseId) {
-      await this.enrollments.enrollAfterPayment(payment.userId, payment.courseId);
-    } else if (payment.type === 'SUBSCRIPTION' && payment.subscriptionId) {
-      const sub = await this.subscriptions.activate(payment.subscriptionId);
-      if (sub.ambassadorId) {
-        await this.ambassadors.recordReferral({
-          ambassadorId: sub.ambassadorId,
-          subscriptionId: sub.id,
-          referredUserId: payment.userId,
-        });
+    // منح الوصول لا يُسقط بقية التسوية: الدفعة صارت PAID قبل هذه النقطة،
+    // فرمي استثناء هنا (مثلاً تسجيل قائم أصلاً) كان يمنع الفاتورة الضريبية
+    // والإشعار وتسجيل الكوبون **نهائياً** — إعادة إرسال الـwebhook تعود
+    // مبكراً لأن الحالة PAID. الفشل يُسجَّل ويُكمَّل الباقي.
+    try {
+      if (payment.type === 'ONE_TIME' && payment.courseId) {
+        await this.enrollments.enrollAfterPayment(
+          payment.userId,
+          payment.courseId,
+        );
+      } else if (payment.type === 'SUBSCRIPTION' && payment.subscriptionId) {
+        const sub = await this.subscriptions.activate(payment.subscriptionId);
+        if (sub.ambassadorId) {
+          await this.ambassadors.recordReferral({
+            ambassadorId: sub.ambassadorId,
+            subscriptionId: sub.id,
+            referredUserId: payment.userId,
+          });
+        }
       }
+    } catch (error) {
+      this.logger.error(
+        `الدفعة ${payment.id} دُفعت لكن تعذّر منح الوصول المرتبط بها: ${String(error)}`,
+      );
+    }
+
+    // الكوبون يُستهلك عند الدفع لا عند إنشاء العملية — السلال المهجورة
+    // لا تستنزف الحصة. الفشل هنا لا يُسقط شراءً تمّ فعلاً.
+    if (payment.couponId) {
+      await this.coupons
+        .recordRedemption({
+          couponId: payment.couponId,
+          userId: payment.userId,
+          paymentId: payment.id,
+          discountAmount: Number(payment.discountAmount ?? 0),
+        })
+        .catch((error: unknown) => {
+          this.logger.error(
+            `تعذّر تسجيل استهلاك كوبون الدفعة ${payment.id}: ${String(error)}`,
+          );
+        });
     }
 
     await this.notifications.create({

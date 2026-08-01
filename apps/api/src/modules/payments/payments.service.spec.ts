@@ -43,9 +43,14 @@ function buildService(options: {
     cancelFromProvider: vi.fn().mockResolvedValue({}),
   };
   const notifications = { create: vi.fn().mockResolvedValue({}) };
+  const coupons = {
+    resolveForPurchase: vi.fn(),
+    recordRedemption: vi.fn().mockResolvedValue(undefined),
+  };
   const enrollments = {
     enrollAfterPayment: vi.fn().mockResolvedValue({}),
     revokeAfterRefund: vi.fn().mockResolvedValue(undefined),
+    hasLiveEnrollment: vi.fn().mockResolvedValue(false),
   };
   const provider = {
     name: 'STREAMPAY',
@@ -68,6 +73,8 @@ function buildService(options: {
     notifications as never,
     { isConfigured: true, send: vi.fn().mockResolvedValue(true) } as never,
     { issueForPayment: vi.fn().mockResolvedValue(null) } as never,
+    coupons as never,
+    { planPrice: vi.fn(), planName: vi.fn(), coursePrice: vi.fn() } as never,
   );
 
   return {
@@ -76,10 +83,150 @@ function buildService(options: {
     subscriptions,
     enrollments,
     notifications,
+    coupons,
     paymentCreate,
     paymentUpdate,
   };
 }
+
+describe('PaymentsService — الكوبونات', () => {
+  /** بيئة كافية لاختبار createCoursePayment مع كوبون */
+  function buildCheckout(options: { discount: number; listPrice: number }) {
+    const finalAmount = options.listPrice - options.discount;
+    const created = {
+      id: 'payment-1',
+      userId: 'user-1',
+      type: 'ONE_TIME',
+      status: 'PENDING',
+      provider: 'STREAMPAY',
+      amount: finalAmount,
+      currency: 'SAR',
+      courseId: 'course-1',
+      couponId: 'coupon-1',
+      discountAmount: options.discount,
+      description: 'شراء دورة: دورة',
+      metadata: {},
+    };
+    const prisma = {
+      course: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'course-1',
+          title: 'دورة',
+          price: options.listPrice,
+          isFree: false,
+        }),
+      },
+      payment: {
+        create: vi.fn().mockResolvedValue(created),
+        update: vi
+          .fn()
+          .mockImplementation(({ data }) =>
+            Promise.resolve({ ...created, ...data }),
+          ),
+      },
+      user: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({ email: 'a@b.co', fullName: 'أحمد' }),
+      },
+    };
+    const coupons = {
+      resolveForPurchase: vi.fn().mockResolvedValue({
+        coupon: { id: 'coupon-1', code: 'SAVE' },
+        discount: options.discount,
+        finalAmount,
+      }),
+      recordRedemption: vi.fn().mockResolvedValue(undefined),
+    };
+    const enrollments = {
+      enrollAfterPayment: vi.fn().mockResolvedValue({}),
+      hasLiveEnrollment: vi.fn().mockResolvedValue(false),
+    };
+    const provider = {
+      name: 'STREAMPAY',
+      createPayment: vi
+        .fn()
+        .mockResolvedValue({ providerPaymentId: 'pl_1', paymentUrl: 'https://pay' }),
+    };
+
+    const service = new PaymentsService(
+      prisma as never,
+      { get: () => 'https://etra.test' } as never,
+      provider as never,
+      enrollments as never,
+      { activate: vi.fn() } as never,
+      { recordReferral: vi.fn() } as never,
+      { create: vi.fn().mockResolvedValue({}) } as never,
+      { isConfigured: true, send: vi.fn().mockResolvedValue(true) } as never,
+      { issueForPayment: vi.fn().mockResolvedValue(null) } as never,
+      coupons as never,
+      { planPrice: vi.fn(), planName: vi.fn() } as never,
+    );
+    return { service, prisma, coupons, provider, enrollments };
+  }
+
+  it('يخصم قيمة الكوبون ويحفظ سعر القائمة على الدفعة', async () => {
+    const { service, prisma, provider } = buildCheckout({
+      listPrice: 499,
+      discount: 100,
+    });
+
+    await service.createCoursePayment('user-1', {
+      courseId: 'course-1',
+      couponCode: 'SAVE',
+    } as never);
+
+    expect(prisma.payment.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          amount: 399,
+          originalAmount: 499,
+          discountAmount: 100,
+          couponId: 'coupon-1',
+        }),
+      }),
+    );
+    // البوابة تُحصّل المبلغ بعد الخصم لا سعر القائمة
+    expect(provider.createPayment).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 399 }),
+    );
+  });
+
+  it('خصم 100% يسجّل الشراء محلياً بلا مرور على البوابة', async () => {
+    const { service, provider, enrollments, coupons } = buildCheckout({
+      listPrice: 499,
+      discount: 499,
+    });
+
+    const { payment, paymentUrl } = await service.createCoursePayment('user-1', {
+      courseId: 'course-1',
+      couponCode: 'FREE100',
+    } as never);
+
+    expect(provider.createPayment).not.toHaveBeenCalled();
+    expect(payment.status).toBe('PAID');
+    expect(enrollments.enrollAfterPayment).toHaveBeenCalledWith(
+      'user-1',
+      'course-1',
+    );
+    expect(paymentUrl).toContain('/payment/callback?paymentId=payment-1');
+    // الاستهلاك يُسجَّل لأن الشراء تمّ فعلاً
+    expect(coupons.recordRedemption).toHaveBeenCalledWith(
+      expect.objectContaining({ couponId: 'coupon-1', discountAmount: 499 }),
+    );
+  });
+
+  it('لا يستهلك الكوبون عند إنشاء دفعة تنتظر السداد', async () => {
+    const { service, coupons } = buildCheckout({ listPrice: 499, discount: 100 });
+
+    await service.createCoursePayment('user-1', {
+      courseId: 'course-1',
+      couponCode: 'SAVE',
+    } as never);
+
+    expect(coupons.recordRedemption).not.toHaveBeenCalled();
+  });
+});
 
 describe('PaymentsService.handleWebhook — تجديد الاشتراك', () => {
   it('لا يعتبر فاتورة الشراء الأولى تجديداً، بل يثبّت معرّفها على الدفعة', async () => {
