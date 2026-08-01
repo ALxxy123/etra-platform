@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { ReportRangeQuery, TopCoursesQuery } from '@etra/validators';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
 
 /**
  * المنطقة الزمنية المرجعية للتقارير. أعمدة التاريخ تُخزَّن UTC، فيوم المبيعات
@@ -16,7 +17,10 @@ type Bucket = { bucket: Date; revenue: number; orders: number };
 
 @Injectable()
 export class ReportsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: SettingsService,
+  ) {}
 
   /** لوحة مؤشرات واحدة تغطي الفترة المطلوبة مع مقارنة بالفترة السابقة. */
   async overview(query: ReportRangeQuery) {
@@ -276,6 +280,85 @@ export class ReportsService {
       ),
       totalRevenueWithCoupon: round2(
         rows.reduce((sum, row) => sum + row.revenue, 0),
+      ),
+    };
+  }
+
+  /**
+   * إيراد كل مرشد من دوراته، وحصّته حسب النسبة المضبوطة في الإعدادات.
+   * النسبة قابلة للتغيير من اللوحة، فالصفحة لا تعرض رقماً مكتوباً في الكود.
+   */
+  async mentorRevenue(query: ReportRangeQuery) {
+    const { from, to } = resolveRange(query);
+    const sharePct = await this.settings.get('finance.mentorSharePct');
+
+    const grouped = await this.prisma.payment.groupBy({
+      by: ['courseId'],
+      where: {
+        status: 'PAID',
+        type: 'ONE_TIME',
+        courseId: { not: null },
+        paidAt: { gte: from, lt: to },
+      },
+      _sum: { amount: true },
+      _count: { _all: true },
+    });
+
+    const courseIds = grouped
+      .map((row) => row.courseId)
+      .filter((id): id is string => id !== null);
+    const courses = await this.prisma.course.findMany({
+      where: { id: { in: courseIds } },
+      select: {
+        id: true,
+        createdById: true,
+        createdBy: { select: { fullName: true, email: true, role: true } },
+      },
+    });
+    const byCourse = new Map(courses.map((course) => [course.id, course]));
+
+    // دورات بلا منشئ (استُوردت أو حُذف حسابه) تُجمع تحت «المنصة» بدل إسقاطها
+    const totals = new Map<
+      string,
+      { name: string; email: string | null; revenue: number; sales: number; courses: Set<string> }
+    >();
+
+    for (const row of grouped) {
+      const course = row.courseId ? byCourse.get(row.courseId) : undefined;
+      const key = course?.createdById ?? 'platform';
+      const entry = totals.get(key) ?? {
+        name: course?.createdBy?.fullName ?? 'المنصة',
+        email: course?.createdBy?.email ?? null,
+        revenue: 0,
+        sales: 0,
+        courses: new Set<string>(),
+      };
+      entry.revenue += Number(row._sum.amount ?? 0);
+      entry.sales += row._count._all;
+      if (row.courseId) entry.courses.add(row.courseId);
+      totals.set(key, entry);
+    }
+
+    const items = [...totals.entries()]
+      .map(([mentorId, entry]) => ({
+        mentorId: mentorId === 'platform' ? null : mentorId,
+        name: entry.name,
+        email: entry.email,
+        courses: entry.courses.size,
+        sales: entry.sales,
+        revenue: round2(entry.revenue),
+        mentorShare: round2((entry.revenue * sharePct) / 100),
+        platformShare: round2((entry.revenue * (100 - sharePct)) / 100),
+      }))
+      .sort((a, b) => b.revenue - a.revenue);
+
+    return {
+      range: { from, to },
+      mentorSharePct: sharePct,
+      items,
+      totalRevenue: round2(items.reduce((sum, row) => sum + row.revenue, 0)),
+      totalMentorShare: round2(
+        items.reduce((sum, row) => sum + row.mentorShare, 0),
       ),
     };
   }

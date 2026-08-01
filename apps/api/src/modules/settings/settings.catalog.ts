@@ -54,6 +54,13 @@ export const SETTINGS_CATALOG = {
     publicRead: true,
     label: 'اسم الخطة السنوية',
   },
+  'finance.mentorSharePct': {
+    schema: z.number().min(0).max(100),
+    default: 40,
+    group: 'finance',
+    publicRead: false,
+    label: 'حصة المرشد من إيراد دوراته (٪)',
+  },
   'zatca.sellerName': {
     schema: z.string().trim().min(1).max(200),
     default: 'منصة إترا التعليمية',

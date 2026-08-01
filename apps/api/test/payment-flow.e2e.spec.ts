@@ -431,6 +431,25 @@ describeE2E('المسار المالي (e2e)', () => {
     expect(series.reduce((sum, row) => sum + row.revenue, 0)).toBe(300);
   });
 
+  it('تقرير المرشدين ينسب الإيراد لمنشئ الدورة ويقسّمه بالنسبة المضبوطة', async () => {
+    const res = await http()
+      .get('/api/reports/admin/mentors')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+
+    const report = unwrap<{
+      mentorSharePct: number;
+      totalRevenue: number;
+      totalMentorShare: number;
+      items: Array<{ name: string; revenue: number; mentorShare: number }>;
+    }>(res.body);
+
+    expect(report.mentorSharePct).toBe(40);
+    expect(report.totalRevenue).toBe(300);
+    expect(report.totalMentorShare).toBe(120);
+    expect(report.items[0]?.name).toBe(admin.fullName);
+  });
+
   it('يمنع غير الأدمن من قراءة التقارير', async () => {
     await http()
       .get('/api/reports/admin/overview')

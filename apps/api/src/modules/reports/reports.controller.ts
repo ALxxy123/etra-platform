@@ -36,4 +36,9 @@ export class ReportsController {
   coupons(@Query() query: ReportRangeDto) {
     return this.reports.coupons(query);
   }
+
+  @Get('mentors')
+  mentors(@Query() query: ReportRangeDto) {
+    return this.reports.mentorRevenue(query);
+  }
 }

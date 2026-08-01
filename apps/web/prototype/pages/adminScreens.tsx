@@ -228,31 +228,118 @@ export function AdminHome() {
   )
 }
 
+type MentorRevenueRow = {
+  mentorId: string | null
+  name: string
+  email: string | null
+  courses: number
+  sales: number
+  revenue: number
+  mentorShare: number
+  platformShare: number
+}
+
+type MentorRevenueReport = {
+  mentorSharePct: number
+  items: MentorRevenueRow[]
+  totalRevenue: number
+  totalMentorShare: number
+}
+
+const EMPTY_MENTOR_REVENUE: MentorRevenueReport = {
+  mentorSharePct: 0,
+  items: [],
+  totalRevenue: 0,
+  totalMentorShare: 0,
+}
+
 export function AdminFinance() {
-  const { users, paymentSummary } = useAdminData()
-  const mentorRows = users.items
-    .filter((user) => user.role === 'MENTOR')
-    .map((user) => ({ n: user.fullName, s: '—', t: formatArCurrency(0) }))
+  const [days, setDays] = useState(365)
+  const { paymentSummary } = useAdminData()
+
+  const query = useMemo(() => {
+    const to = new Date()
+    const from = new Date(to.getTime() - days * 86_400_000)
+    return `from=${from.toISOString()}&to=${to.toISOString()}`
+  }, [days])
+
+  const report = useBackendData(`/reports/admin/mentors?${query}`, EMPTY_MENTOR_REVENUE)
+
+  function exportCsv() {
+    downloadCsv(
+      datedFileName('etra-mentor-revenue'),
+      ['المرشد', 'البريد', 'الدورات', 'المبيعات', 'الإيراد', 'حصة المرشد', 'حصة المنصة'],
+      report.items.map((row) => [
+        row.name,
+        row.email ?? '',
+        row.courses,
+        row.sales,
+        row.revenue,
+        row.mentorShare,
+        row.platformShare,
+      ]),
+    )
+  }
 
   return (
     <Container>
-      <PageHeader title="نظرة مالية" />
-      <Card>
-        <p className="etra-h2" style={{ textAlign: 'center' }}>
-          ٦٠٪ ETRA — ٤٠٪ المرشدون
-        </p>
-      </Card>
-      <div style={{ marginTop: 24 }}>
-        <Table
-          rowKey={(r) => r.n}
-          columns={[
-          { key: 'n', header: 'المرشد', render: (r) => r.n },
-          { key: 's', header: 'الطلاب', render: (r) => r.s },
-          { key: 't', header: 'إجمالي الإيراد', render: (r) => r.t },
-        ]}
-          rows={mentorRows}
+      <PageHeader
+        title="نظرة مالية"
+        actions={
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {[30, 90, 365].map((option) => (
+              <Button
+                key={option}
+                size="sm"
+                variant={option === days ? 'primary' : 'ghost'}
+                onClick={() => setDays(option)}
+              >
+                {option === 365 ? 'آخر سنة' : `آخر ${formatArNumber(option)} يوماً`}
+              </Button>
+            ))}
+            <Button size="sm" variant="secondary" disabled={!report.items.length} onClick={exportCsv}>
+              تصدير CSV
+            </Button>
+          </div>
+        }
+      />
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }} className="dash-grid-4">
+        <StatCard icon="💰" label="إيراد الفترة" value={formatArCurrency(report.totalRevenue)} />
+        <StatCard
+          icon="🧑‍🏫"
+          label={`حصة المرشدين (${formatArNumber(report.mentorSharePct)}٪)`}
+          value={formatArCurrency(report.totalMentorShare)}
         />
-        {!mentorRows.length ? <AdminEmpty text={`لا توجد إيرادات مرشدين مفصلة حالياً. إجمالي إيرادات المنصة: ${formatArCurrency(paymentSummary.totalRevenue)}`} /> : null}
+        <StatCard
+          icon="🏛️"
+          label="حصة المنصة"
+          value={formatArCurrency(report.totalRevenue - report.totalMentorShare)}
+        />
+        <StatCard icon="📈" label="إجمالي الإيراد التاريخي" value={formatArCurrency(paymentSummary.totalRevenue)} />
+      </div>
+
+      <p className="etra-small" style={{ marginTop: 16 }}>
+        النسبة تُضبط من «إعدادات المنصة» ← حصة المرشد، وتُحتسب على مبيعات دورات كل
+        مرشد (الدورات التي أنشأها).
+      </p>
+
+      <div style={{ marginTop: 16 }}>
+        <Table
+          rowKey={(r) => r.mentorId ?? 'platform'}
+          columns={[
+            { key: 'n', header: 'المرشد', render: (r) => r.name },
+            { key: 'c', header: 'دورات مُباعة', render: (r) => formatArNumber(r.courses) },
+            { key: 's', header: 'عدد المبيعات', render: (r) => formatArNumber(r.sales) },
+            { key: 't', header: 'إجمالي الإيراد', render: (r) => formatArCurrency(r.revenue) },
+            { key: 'm', header: 'حصة المرشد', render: (r) => formatArCurrency(r.mentorShare) },
+            { key: 'p', header: 'حصة المنصة', render: (r) => formatArCurrency(r.platformShare) },
+          ]}
+          rows={report.items}
+        />
+        {!report.items.length ? (
+          <AdminEmpty text="لا مبيعات دورات في هذه الفترة." />
+        ) : null}
       </div>
     </Container>
   )
@@ -881,6 +968,7 @@ const EMPTY_SETTINGS: AdminSetting[] = []
 const SETTING_GROUP_LABELS: Record<string, string> = {
   store: 'المتجر',
   plans: 'خطط الاشتراك',
+  finance: 'التوزيع المالي',
   zatca: 'الفوترة الضريبية (ZATCA)',
 }
 
