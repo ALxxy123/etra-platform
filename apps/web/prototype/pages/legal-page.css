@@ -1,0 +1,215 @@
+/* صفحات المستندات النظامية: الخصوصية والشروط.
+   تخطيط عمودان على الشاشات الواسعة (فهرس لاصق + نص)، وعمود واحد على الجوال. */
+
+.legal-page {
+  background: var(--bg-page);
+  padding-bottom: 72px;
+}
+
+.legal-page__hero {
+  background: var(--bg-section-alt);
+  border-bottom: 1px solid var(--border-default);
+  padding: 56px 0 40px;
+  margin-bottom: 40px;
+}
+
+.legal-page__badge {
+  display: inline-block;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-bold);
+  color: var(--text-brand);
+  background: var(--bg-tag-purple);
+  border-radius: var(--radius-pill);
+  padding: 4px 14px;
+  margin: 0 0 16px;
+}
+
+.legal-page__title {
+  font-size: var(--fs-h1);
+  font-weight: var(--fw-extrabold);
+  color: var(--text-primary);
+  margin: 0 0 12px;
+  line-height: 1.3;
+}
+
+.legal-page__lead {
+  font-size: var(--fs-body-lg);
+  color: var(--text-secondary);
+  line-height: 1.9;
+  max-width: 68ch;
+  margin: 0 0 18px;
+}
+
+.legal-page__updated {
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.legal-page__layout {
+  display: grid;
+  grid-template-columns: 250px 1fr;
+  gap: 48px;
+  align-items: start;
+}
+
+.legal-page__toc {
+  position: sticky;
+  top: 96px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+  padding: 20px 18px;
+  box-shadow: var(--shadow-card);
+}
+
+.legal-page__toc-title {
+  font-size: var(--fs-label);
+  font-weight: var(--fw-bold);
+  color: var(--text-muted);
+  margin: 0 0 12px;
+}
+
+.legal-page__toc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.legal-page__toc-list a {
+  display: block;
+  font-size: var(--fs-small);
+  color: var(--text-secondary);
+  text-decoration: none;
+  padding: 6px 10px;
+  border-radius: var(--radius-button);
+  line-height: 1.6;
+}
+
+.legal-page__toc-list a:hover {
+  color: var(--text-brand);
+  background: var(--bg-section-gray);
+}
+
+.legal-page__toc-list a:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.legal-page__body {
+  min-width: 0;
+}
+
+.legal-page__section {
+  scroll-margin-top: 96px;
+  margin-bottom: 40px;
+}
+
+.legal-page__section:last-child {
+  margin-bottom: 0;
+}
+
+.legal-page__h2 {
+  font-size: var(--fs-h3);
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
+  margin: 0 0 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-default);
+  line-height: 1.5;
+}
+
+.legal-page__section p {
+  font-size: var(--fs-body);
+  color: var(--text-secondary);
+  line-height: 2;
+  margin: 0 0 14px;
+  max-width: 72ch;
+}
+
+.legal-page__section p:last-child {
+  margin-bottom: 0;
+}
+
+.legal-page__list {
+  margin: 0 0 14px;
+  padding-inline-start: 22px;
+  max-width: 72ch;
+}
+
+.legal-page__list li {
+  font-size: var(--fs-body);
+  color: var(--text-secondary);
+  line-height: 2;
+  margin-bottom: 8px;
+}
+
+.legal-page__list li:last-child {
+  margin-bottom: 0;
+}
+
+.legal-page__list strong {
+  color: var(--text-primary);
+  font-weight: var(--fw-bold);
+}
+
+.legal-page__callout {
+  background: var(--bg-section-gray);
+  border-inline-start: 3px solid var(--color-primary);
+  border-radius: var(--radius-button);
+  padding: 16px 18px;
+  margin: 0 0 14px;
+  max-width: 72ch;
+}
+
+.legal-page__callout p {
+  margin-bottom: 0;
+}
+
+.legal-page__contact {
+  background: var(--bg-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+  padding: 24px;
+  margin-top: 8px;
+  box-shadow: var(--shadow-card);
+}
+
+.legal-page__contact-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  margin-top: 12px;
+}
+
+.legal-page__contact-row a {
+  font-size: var(--fs-body);
+  color: var(--text-brand);
+  font-weight: var(--fw-bold);
+  text-decoration: none;
+}
+
+.legal-page__contact-row a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 900px) {
+  .legal-page__layout {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+
+  .legal-page__toc {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  .legal-page__hero {
+    padding: 40px 0 32px;
+    margin-bottom: 28px;
+  }
+}

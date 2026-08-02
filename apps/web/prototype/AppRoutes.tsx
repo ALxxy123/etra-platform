@@ -16,6 +16,7 @@ import {
   RegisterPage,
   ResetPasswordPage,
 } from './pages/publicScreens'
+import { PrivacyPage, TermsPage } from './pages/legalScreens'
 import { StoreProductsPage, StoreSubscriptionsPage } from './pages/storePublicPages'
 import {
   AmbassadorAnalytics,
@@ -102,6 +103,8 @@ export function AppRoutes() {
         <Route path="register" element={<RegisterPage />} />
         <Route path="login" element={<LoginPage />} />
         <Route path="reset-password" element={<ResetPasswordPage />} />
+        <Route path="privacy" element={<PrivacyPage />} />
+        <Route path="terms" element={<TermsPage />} />
         <Route path="dev/ui-states" element={<UiStatesGalleryPage />} />
 
         <Route path="student" element={<DashboardLayout />}>

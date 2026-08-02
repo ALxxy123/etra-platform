@@ -2164,8 +2164,8 @@ export function RegisterPage() {
           <label className="register-page__terms">
             <input type="checkbox" name="terms" required />
             <span>
-              أوافق على{' '}
-              <Link to="/about">الشروط والأحكام</Link>
+              أوافق على <Link to="/terms">الشروط والأحكام</Link> و
+              <Link to="/privacy">سياسة الخصوصية</Link>
             </span>
           </label>
           <button type="submit" className="register-page__submit">

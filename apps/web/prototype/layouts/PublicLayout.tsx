@@ -324,7 +324,8 @@ export function PublicLayout() {
                   ))}
                 </ul>
                 <nav className="public-footer__quick" aria-label="روابط سريعة">
-                  <Link to="/about">الشروط والأحكام</Link>
+                  <Link to="/terms">الشروط والأحكام</Link>
+                  <Link to="/privacy">سياسة الخصوصية</Link>
                 </nav>
               </div>
             </div>
