@@ -1,4 +1,8 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthService } from './auth.service';
 
@@ -51,6 +55,140 @@ describe('AuthService.register', () => {
     expect(createdUsers[0]).toMatchObject({ role: 'STUDENT', status: 'PENDING' });
     expect(createdUsers[0]).not.toHaveProperty('mentorProfile');
     expect(createdUsers[0]).not.toHaveProperty('ambassadorProfile');
+  });
+});
+
+describe('AuthService.loginWithGoogle', () => {
+  /** مستخدم قائم مربوط بقوقل — الحالة التي يقع فيها مدير المنصة. */
+  const googleUser = {
+    id: 'user-g1',
+    email: 'admin@example.com',
+    fullName: 'Admin',
+    role: 'ADMIN',
+    status: 'ACTIVE',
+    deletedAt: null,
+    emailVerifiedAt: new Date(),
+    avatarUrl: null,
+  };
+  const profile = {
+    googleId: 'g-123',
+    email: 'admin@example.com',
+    fullName: 'Admin',
+    emailVerified: true,
+    avatarUrl: undefined,
+  };
+
+  const buildService = (
+    requireLoginOtp: boolean,
+    issue = vi.fn(),
+    role = 'STUDENT',
+  ) => {
+    const user = { ...googleUser, role };
+    const prisma = {
+      user: {
+        findUnique: vi.fn().mockResolvedValue(user),
+        findFirst: vi.fn().mockResolvedValue(user),
+        update: vi.fn(async ({ data }) => ({ ...user, ...data })),
+      },
+    };
+    const tokens = {
+      signAccessToken: vi.fn().mockReturnValue('access-token'),
+      issueRefreshToken: vi.fn().mockResolvedValue('refresh-token'),
+    };
+    const service = new AuthService(
+      prisma as never,
+      tokens as never,
+      { get: vi.fn() } as never,
+      { isConfigured: true, send: vi.fn().mockResolvedValue(true) } as never,
+      { issue, verify: vi.fn() } as never,
+      { get: vi.fn().mockResolvedValue(requireLoginOtp) } as never,
+    );
+    return { service, prisma, tokens };
+  };
+
+  it('يطلب رمز تحقق عند تفعيل الإعداد ولا يمنح جلسة', async () => {
+    const issue = vi.fn().mockResolvedValue({ sent: true });
+    const { service, tokens } = buildService(true, issue);
+
+    const result = await service.loginWithGoogle(profile);
+
+    expect(result).toMatchObject({
+      requiresOtp: true,
+      purpose: 'LOGIN',
+      email: googleUser.email,
+    });
+    expect(issue).toHaveBeenCalledWith(
+      expect.objectContaining({ id: googleUser.id }),
+      'LOGIN',
+    );
+    // لا جلسة تُصدَر قبل التحقق من الرمز
+    expect(tokens.issueRefreshToken).not.toHaveBeenCalled();
+    expect(JSON.stringify(result)).not.toContain('access-token');
+  });
+
+  it('يمنح الجلسة مباشرة عند تعطيل الإعداد', async () => {
+    const issue = vi.fn();
+    const { service, tokens } = buildService(false, issue);
+
+    const result = await service.loginWithGoogle(profile);
+
+    expect(result).toMatchObject({ accessToken: 'access-token' });
+    expect(issue).not.toHaveBeenCalled();
+    expect(tokens.issueRefreshToken).toHaveBeenCalled();
+  });
+
+  it('الإدارة مستثناة من الرمز حتى مع تفعيل الإعداد', async () => {
+    // الاستثناء متعمّد: حساب الإدارة على قوقل بلا كلمة مرور، وتعطّل البريد
+    // بدونه يقفل اللوحة كلها
+    const issue = vi.fn();
+    const { service } = buildService(true, issue, 'ADMIN');
+
+    const result = await service.loginWithGoogle(profile);
+
+    expect(result).toMatchObject({ accessToken: 'access-token' });
+    expect(issue).not.toHaveBeenCalled();
+  });
+
+  it('التهدئة (429) تُوصله لشاشة الرمز بدل إسقاط الدخول', async () => {
+    // رمز صالح أُرسل قبل أقل من دقيقة ولم يُستهلك — إسقاط الطلب هنا يحبس
+    // المستخدم في «فشل الدخول عبر قوقل» رغم أن الرمز في بريده
+    const issue = vi
+      .fn()
+      .mockRejectedValue(
+        new HttpException('انتظر 42 ثانية', HttpStatus.TOO_MANY_REQUESTS),
+      );
+    const { service } = buildService(true, issue);
+
+    const result = await service.loginWithGoogle(profile);
+
+    expect(result).toMatchObject({
+      requiresOtp: true,
+      purpose: 'LOGIN',
+      emailSent: false,
+    });
+  });
+
+  it('يعيد رمي أخطاء الرمز غير المتعلقة بالتهدئة', async () => {
+    const issue = vi.fn().mockRejectedValue(new Error('مزوّد البريد انهار'));
+    const { service } = buildService(true, issue);
+
+    await expect(service.loginWithGoogle(profile)).rejects.toThrow(
+      'مزوّد البريد انهار',
+    );
+  });
+
+  it('لا يسجّل lastLoginAt قبل اجتياز الرمز', async () => {
+    const { service, prisma } = buildService(
+      true,
+      vi.fn().mockResolvedValue({ sent: true }),
+    );
+
+    await service.loginWithGoogle(profile);
+
+    const wroteLastLogin = prisma.user.update.mock.calls.some(
+      ([args]) => (args as { data?: Record<string, unknown> }).data?.lastLoginAt,
+    );
+    expect(wroteLastLogin).toBe(false);
   });
 });
 

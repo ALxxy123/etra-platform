@@ -177,6 +177,18 @@ export class AuthController {
         profile,
         this.meta(req),
       );
+
+      // التحقق بخطوتين مفعّل ⇒ لا جلسة بعد. نعيده لصفحة الدخول وقد فُتحت على
+      // شاشة الرمز. البريد وحده في العنوان — لا سرّ فيه، والجلسة لم تُصدر.
+      if (isOtpChallenge(result)) {
+        const params = new URLSearchParams({
+          google: 'otp',
+          email: result.email,
+          sent: result.emailSent ? '1' : '0',
+        });
+        return res.redirect(`${web}/login?${params.toString()}`);
+      }
+
       res.cookie(
         AUTH.REFRESH_COOKIE_NAME,
         result.refreshToken,

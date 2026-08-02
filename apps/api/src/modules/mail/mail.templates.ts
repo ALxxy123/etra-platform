@@ -11,27 +11,138 @@ export function escapeHtml(value: string): string {
 }
 
 const BRAND = '#5234b7';
+const BRAND_SOFT = '#8b5cf6';
+const INK = '#17211b';
+const MUTED = '#6b7280';
+const SURFACE = '#f4f5fa';
+const BORDER = '#e7e9f2';
+const FONT = "'Segoe UI',Tahoma,Arial,'Helvetica Neue',sans-serif";
 
-function layout(title: string, bodyHtml: string): string {
+/**
+ * أصل الموقع وقت الإرسال لا وقت تحميل الوحدة — الاختبارات تضبط البيئة بعد
+ * الاستيراد، والقيمة تُقرأ هنا فتبقى صحيحة في الحالتين.
+ */
+function webOrigin(): string {
+  return (
+    process.env.WEB_ORIGIN?.trim().replace(/\/+$/, '') || 'https://etra.sa'
+  );
+}
+
+/**
+ * لوقو البريد نسخة مقصوصة على حدود الكلمة بخلفية بيضاء صريحة: النسخة
+ * المربّعة تظهر ضئيلة وسط فراغها، والشفافة تنقلب سوداء في بعض العملاء.
+ */
+function logoUrl(): string {
+  return `${webOrigin()}/logo-email.png`;
+}
+
+/**
+ * الهيكل المشترك لكل رسائل المنصة.
+ *
+ * مبني على جداول لا على `div`: Outlook يتجاهل معظم تخطيط CSS الحديث، والجدول
+ * هو ما يُعرض متوقّعاً في كل عميل بريد. وكل التنسيق سطري (inline) لأن كثيراً
+ * من العملاء يحذف `<style>` من الرأس.
+ *
+ * @param preheader النص الذي يظهر في قائمة الوارد بجانب العنوان — إن تُرك
+ *   فارغاً عرض العميل أول سطر من المتن وهو غالباً «مرحباً فلان».
+ */
+export function layout(
+  title: string,
+  bodyHtml: string,
+  preheader?: string,
+): string {
+  const year = new Date().getFullYear();
+  const site = webOrigin();
   return `<!doctype html>
-<html lang="ar" dir="rtl">
-<body style="margin:0;padding:24px;background:#f6f7fb;font-family:Tahoma,Arial,sans-serif;color:#17211b">
-  <div style="max-width:560px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #e6e8ef">
-    <div style="background:${BRAND};color:#fff;padding:18px 24px;font-size:20px;font-weight:bold">إترا</div>
-    <div style="padding:24px;line-height:1.9;font-size:15px">
-      <h1 style="margin:0 0 12px;font-size:19px">${escapeHtml(title)}</h1>
-      ${bodyHtml}
-    </div>
-    <div style="padding:14px 24px;background:#fafbfd;color:#6b7280;font-size:12px">
-      هذه رسالة آلية من منصة إترا التعليمية.
-    </div>
-  </div>
+<html lang="ar" dir="rtl" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta http-equiv="x-ua-compatible" content="ie=edge" />
+  <meta name="color-scheme" content="light" />
+  <meta name="supported-color-schemes" content="light" />
+  <title>${escapeHtml(title)}</title>
+</head>
+<body style="margin:0;padding:0;background:${SURFACE};font-family:${FONT};color:${INK};-webkit-font-smoothing:antialiased">
+  ${
+    preheader
+      ? `<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all">${escapeHtml(preheader)}</div>`
+      : ''
+  }
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${SURFACE}">
+    <tr>
+      <td align="center" style="padding:32px 16px">
+
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid ${BORDER};border-radius:16px;overflow:hidden">
+
+          <tr>
+            <td style="height:4px;line-height:4px;font-size:0;background:${BRAND};background-image:linear-gradient(90deg,${BRAND} 0%,${BRAND_SOFT} 100%)">&nbsp;</td>
+          </tr>
+
+          <tr>
+            <td align="center" style="padding:30px 32px 22px">
+              <a href="${escapeHtml(site)}" style="text-decoration:none;border:0">
+                <img src="${escapeHtml(logoUrl())}" width="168" height="49" alt="إترا"
+                     style="display:block;border:0;outline:none;text-decoration:none;width:168px;height:auto;max-width:70%" />
+              </a>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:0 32px"><div style="height:1px;background:${BORDER};font-size:0;line-height:0">&nbsp;</div></td>
+          </tr>
+
+          <tr>
+            <td style="padding:28px 32px 32px;font-size:15px;line-height:1.9;color:${INK}">
+              <h1 style="margin:0 0 18px;font-size:21px;line-height:1.5;font-weight:700;color:${INK}">${escapeHtml(title)}</h1>
+              ${bodyHtml}
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:20px 32px 26px;background:#fbfbfe;border-top:1px solid ${BORDER}">
+              <p style="margin:0 0 6px;font-size:13px;color:${MUTED};line-height:1.8">
+                هذه رسالة آلية من <strong style="color:${INK}">منصة إترا التعليمية</strong> — لا حاجة للرد عليها.
+              </p>
+              <p style="margin:0;font-size:12px;color:${MUTED};line-height:1.8">
+                <a href="${escapeHtml(site)}" style="color:${BRAND};text-decoration:none">${escapeHtml(site.replace(/^https?:\/\//, ''))}</a>
+                &nbsp;·&nbsp; جميع الحقوق محفوظة © ${year}
+              </p>
+            </td>
+          </tr>
+
+        </table>
+
+      </td>
+    </tr>
+  </table>
 </body>
 </html>`;
 }
 
+/**
+ * زر رئيسي موسَّط. الحشو على الوسم `a` نفسه ليبقى قابلاً للنقر كاملاً في
+ * Outlook، والتوسيط بـ`align` لا بـCSS لأن جدول shrink-to-fit داخل سياق RTL
+ * ينزلق إلى اليسار في كثير من عملاء البريد.
+ */
 function button(url: string, label: string): string {
-  return `<p style="margin:20px 0"><a href="${escapeHtml(url)}" style="background:${BRAND};color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;display:inline-block">${escapeHtml(label)}</a></p>`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0">
+      <tr><td align="center">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+          <tr><td align="center" style="border-radius:10px;background:${BRAND}">
+            <a href="${escapeHtml(url)}"
+               style="display:inline-block;padding:14px 32px;font-family:${FONT};font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px">${escapeHtml(label)}</a>
+          </td></tr>
+        </table>
+      </td></tr>
+    </table>`;
+}
+
+/** فقرة تحذير/طمأنة بخلفية خفيفة — تُستخدم لملاحظات الأمان. */
+function note(html: string): string {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 0;background:#f7f6fd;border-radius:10px">
+      <tr><td style="padding:14px 16px;font-size:13px;line-height:1.9;color:${MUTED}">${html}</td></tr>
+    </table>`;
 }
 
 /**
@@ -44,37 +155,49 @@ export function otpEmail(params: {
   code: string;
   purpose: 'REGISTER' | 'LOGIN';
   minutes: number;
+  /** بعد كم دقيقة يُسمح بطلب رمز جديد — يُذكر صراحةً فلا ينتظر المستخدم حائراً. */
+  resendMinutes?: number;
 }): MailMessage {
   const isRegister = params.purpose === 'REGISTER';
   const title = isRegister ? 'تأكيد بريدك الإلكتروني' : 'رمز تسجيل الدخول';
   const lead = isRegister
-    ? 'أهلاً بك في إترا. استخدم هذا الرمز لتأكيد بريدك وتفعيل حسابك:'
-    : 'استخدم هذا الرمز لإكمال تسجيل دخولك:';
+    ? 'أهلاً بك في إترا. استخدم الرمز التالي لتأكيد بريدك وتفعيل حسابك:'
+    : 'استخدم الرمز التالي لإكمال تسجيل دخولك:';
+  const resendLine = params.resendMinutes
+    ? `لم يصلك الرمز؟ يمكنك طلب رمز جديد من الصفحة نفسها بعد ${minutesLabel(params.resendMinutes)}.`
+    : null;
 
   return {
     to: params.to,
     subject: `${params.code} — ${title} | إترا`,
     html: layout(
       title,
-      `<p>مرحباً ${escapeHtml(params.fullName)}،</p>
-       <p>${lead}</p>
-       <p style="margin:24px 0;text-align:center">
-         <span style="display:inline-block;background:#f4f2fb;color:${BRAND};
-           font-size:34px;font-weight:bold;letter-spacing:10px;
-           padding:14px 26px;border-radius:12px;direction:ltr">${escapeHtml(params.code)}</span>
-       </p>
-       <p>الرمز صالح لمدة ${params.minutes} دقائق ولمرة واحدة فقط.</p>
-       <p style="color:#6b7280;font-size:13px">
-         إن لم تطلب هذا الرمز فتجاهل الرسالة، ولا تشاركه مع أحد إطلاقاً —
-         فريق إترا لن يطلبه منك أبداً.
-       </p>`,
+      `<p style="margin:0 0 6px">مرحباً ${escapeHtml(params.fullName)}،</p>
+       <p style="margin:0 0 4px;color:${MUTED}">${lead}</p>
+
+       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0">
+         <tr><td align="center" style="background:#f4f2fb;border:1px solid #e4dffa;border-radius:14px;padding:22px 16px">
+           <div style="font-family:${FONT};font-size:38px;font-weight:700;letter-spacing:12px;color:${BRAND};direction:ltr;line-height:1.2">${escapeHtml(params.code)}</div>
+           <div style="margin-top:10px;font-size:12px;color:${MUTED}">صالح ${minutesLabel(params.minutes)} · لمرة واحدة فقط</div>
+         </td></tr>
+       </table>
+
+       ${resendLine ? `<p style="margin:0;font-size:14px;color:${MUTED}">${escapeHtml(resendLine)}</p>` : ''}
+
+       ${note(
+         `<strong style="color:${INK}">لا تشارك هذا الرمز مع أحد إطلاقاً.</strong><br />
+          فريق إترا لن يطلبه منك في أي مكالمة أو رسالة. وإن لم تكن أنت من طلبه،
+          فتجاهل هذه الرسالة — لن يحدث شيء لحسابك.`,
+       )}`,
+      isRegister ? 'رمز تأكيد بريدك في إترا' : 'رمز تسجيل الدخول إلى إترا',
     ),
     text: [
       `مرحباً ${params.fullName}،`,
       lead,
       `الرمز: ${params.code}`,
-      `صالح ${params.minutes} دقائق ولمرة واحدة.`,
-      'إن لم تطلبه فتجاهل الرسالة، ولا تشاركه مع أحد.',
+      `صالح ${minutesLabel(params.minutes)} ولمرة واحدة.`,
+      ...(resendLine ? [resendLine] : []),
+      'لا تشاركه مع أحد. إن لم تطلبه فتجاهل الرسالة.',
     ].join('\n\n'),
   };
 }
@@ -86,9 +209,17 @@ export function passwordResetEmail(to: string, resetUrl: string): MailMessage {
     subject: `${title} — إترا`,
     html: layout(
       title,
-      `<p>وصلنا طلب إعادة تعيين كلمة المرور لحسابك في إترا.</p>
+      `<p style="margin:0 0 6px">وصلنا طلب إعادة تعيين كلمة المرور لحسابك في إترا.</p>
+       <p style="margin:0;color:${MUTED}">اضغط الزر أدناه لاختيار كلمة مرور جديدة:</p>
        ${button(resetUrl, 'إعادة تعيين كلمة المرور')}
-       <p>ينتهي الرابط خلال ساعة واحدة. إن لم تطلب ذلك فتجاهل الرسالة، ولن يتغيّر شيء.</p>`,
+       <p style="margin:0;font-size:14px;color:${MUTED}">
+         ينتهي الرابط خلال ساعة واحدة. إن لم يعمل الزر، انسخ هذا العنوان والصقه في المتصفح:
+       </p>
+       <p style="margin:8px 0 0;font-size:12px;direction:ltr;text-align:left;word-break:break-all;color:${BRAND}">${escapeHtml(resetUrl)}</p>
+       ${note(
+         `إن لم تطلب إعادة التعيين فتجاهل هذه الرسالة — كلمة مرورك الحالية تبقى كما هي.`,
+       )}`,
+      'رابط إعادة تعيين كلمة المرور صالح لساعة واحدة',
     ),
     text: [
       'وصلنا طلب إعادة تعيين كلمة المرور لحسابك في إترا.',
@@ -96,6 +227,25 @@ export function passwordResetEmail(to: string, resetUrl: string): MailMessage {
       'إن لم تطلب ذلك فتجاهل هذه الرسالة.',
     ].join('\n\n'),
   };
+}
+
+/**
+ * صياغة المدة بالعربية الصحيحة: المفرد والمثنّى بلا رقم («دقيقة»، «دقيقتان»)،
+ * والجمع بصيغته حسب العدد. «2 دقيقتين» خطأ شائع يفضح أن النص مولَّد آلياً.
+ */
+function minutesLabel(n: number): string {
+  if (n === 1) return 'دقيقة واحدة';
+  if (n === 2) return 'دقيقتين';
+  if (n <= 10) return `${n} دقائق`;
+  return `${n} دقيقة`;
+}
+
+/** صف في جدول التفاصيل — عنوان رمادي وقيمة داكنة. */
+function row(label: string, value: string, ltr = false): string {
+  return `<tr>
+      <td style="padding:11px 0;border-bottom:1px solid ${BORDER};font-size:14px;color:${MUTED};white-space:nowrap">${escapeHtml(label)}</td>
+      <td style="padding:11px 0;border-bottom:1px solid ${BORDER};font-size:14px;color:${INK};text-align:left;font-weight:600${ltr ? ';direction:ltr' : ''}">${escapeHtml(value)}</td>
+    </tr>`;
 }
 
 export function paymentReceiptEmail(params: {
@@ -114,14 +264,20 @@ export function paymentReceiptEmail(params: {
     subject: `${title} — إترا`,
     html: layout(
       title,
-      `<p>أهلاً ${escapeHtml(params.fullName)}، شكراً لشرائك من إترا.</p>
-       <table style="width:100%;border-collapse:collapse;margin:16px 0">
-         <tr><td style="padding:8px 0;color:#6b7280">المشترى</td><td style="padding:8px 0;text-align:left">${escapeHtml(params.description)}</td></tr>
-         <tr><td style="padding:8px 0;color:#6b7280">المبلغ</td><td style="padding:8px 0;text-align:left;font-weight:bold">${escapeHtml(amount)}</td></tr>
-         <tr><td style="padding:8px 0;color:#6b7280">رقم العملية</td><td style="padding:8px 0;text-align:left;direction:ltr">${escapeHtml(params.paymentId)}</td></tr>
+      `<p style="margin:0 0 6px">أهلاً ${escapeHtml(params.fullName)}، شكراً لشرائك من إترا.</p>
+       <p style="margin:0;color:${MUTED}">هذا ملخّص عمليتك:</p>
+
+       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 0;border-collapse:collapse">
+         ${row('المشترى', params.description)}
+         ${row('المبلغ', amount, true)}
+         ${row('رقم العملية', params.paymentId, true)}
        </table>
+
        ${params.invoiceUrl ? button(params.invoiceUrl, 'عرض الفاتورة الضريبية') : ''}
-       <p>صار بإمكانك الدخول إلى ما اشتريته من لوحتك في إترا مباشرة.</p>`,
+       <p style="margin:${params.invoiceUrl ? '0' : '22px 0 0'}">
+         صار بإمكانك الدخول إلى ما اشتريته من لوحتك في إترا مباشرة.
+       </p>`,
+      `${amount} · ${params.description}`,
     ),
     text: [
       `أهلاً ${params.fullName}، شكراً لشرائك من إترا.`,
@@ -150,9 +306,17 @@ export function subscriptionRenewedEmail(params: {
     subject: `${title} — إترا`,
     html: layout(
       title,
-      `<p>أهلاً ${escapeHtml(params.fullName)}، تم تجديد اشتراكك بنجاح بمبلغ ${escapeHtml(amount)}.</p>
-       ${until ? `<p>اشتراكك سارٍ حتى <strong>${escapeHtml(until)}</strong>.</p>` : ''}
-       <p>يمكنك إدارة الاشتراك أو إيقاف التجديد من صفحة الاشتراكات في حسابك.</p>`,
+      `<p style="margin:0 0 6px">أهلاً ${escapeHtml(params.fullName)}، تم تجديد اشتراكك بنجاح.</p>
+
+       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 0;border-collapse:collapse">
+         ${row('المبلغ', amount, true)}
+         ${until ? row('سارٍ حتى', until, true) : ''}
+       </table>
+
+       <p style="margin:22px 0 0;color:${MUTED}">
+         يمكنك إدارة الاشتراك أو إيقاف التجديد التلقائي من صفحة الاشتراكات في حسابك.
+       </p>`,
+      until ? `اشتراكك سارٍ حتى ${until}` : `تم تجديد اشتراكك بمبلغ ${amount}`,
     ),
     text: [
       `أهلاً ${params.fullName}، تم تجديد اشتراكك بمبلغ ${amount}.`,

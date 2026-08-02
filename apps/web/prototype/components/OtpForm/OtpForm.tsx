@@ -5,8 +5,19 @@ import {
   type BackendSession,
 } from '../../lib/backendData'
 
-/** فترة التهدئة عند الخادم — نعكسها هنا فلا يضغط المستخدم زراً سيُرفض. */
-const RESEND_COOLDOWN_SECONDS = 60
+/**
+ * فترة التهدئة عند الخادم — نعكسها هنا فلا يضغط المستخدم زراً سيُرفض.
+ * يجب أن تطابق `RESEND_COOLDOWN_MS` في `otp.service.ts`.
+ */
+const RESEND_COOLDOWN_SECONDS = 120
+
+/** ٩٥ ثانية ⇒ «١:٣٥» — العدّ بالثواني وحدها يصير طويلاً ومزعجاً بعد الدقيقة. */
+function formatCooldown(seconds: number): string {
+  if (seconds < 60) return `${seconds} ثانية`
+  const m = Math.floor(seconds / 60)
+  const s = seconds % 60
+  return `${m}:${String(s).padStart(2, '0')} دقيقة`
+}
 
 export type OtpFormProps = {
   email: string
@@ -147,7 +158,9 @@ export function OtpForm({
           disabled={busy || cooldown > 0}
           style={{ background: 'none', border: 0, cursor: cooldown > 0 ? 'default' : 'pointer' }}
         >
-          {cooldown > 0 ? `إعادة الإرسال بعد ${cooldown} ثانية` : 'إعادة إرسال الرمز'}
+          {cooldown > 0
+            ? `إعادة الإرسال بعد ${formatCooldown(cooldown)}`
+            : 'إعادة إرسال الرمز'}
         </button>
         {onBack ? (
           <button

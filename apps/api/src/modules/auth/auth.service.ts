@@ -2,6 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
+  HttpStatus,
   Injectable,
   Logger,
   ServiceUnavailableException,
@@ -205,6 +207,19 @@ export class AuthService {
     return this.issueSession(user, meta);
   }
 
+  /**
+   * هل يلزم هذا المستخدمَ رمزٌ عند الدخول؟ مصدر القرار واحد لمسار كلمة المرور
+   * ومسار قوقل معاً، فلا ينفلت أحدهما من البوّابة كما حصل سابقاً.
+   *
+   * الإدارة مستثناة بقرار مالك المنصة: حسابات الإدارة هنا مربوطة بقوقل بلا
+   * كلمة مرور، فتعطّل البريد يقفل اللوحة كلها بلا طريق دخول بديل.
+   * المقابل مقبولٌ ما دامت حسابات الإدارة على قوقل (وله تحققه بخطوتين).
+   */
+  private async requiresLoginOtp(user: User): Promise<boolean> {
+    if (user.role === ROLES.ADMIN) return false;
+    return this.settings.get('auth.requireLoginOtp');
+  }
+
   async login(
     input: LoginInput,
     meta?: { userAgent?: string; ipAddress?: string },
@@ -242,7 +257,7 @@ export class AuthService {
     }
 
     // التحقق بخطوتين عند الدخول — يُفعَّل/يُعطَّل من إعدادات المنصة
-    if (await this.settings.get('auth.requireLoginOtp')) {
+    if (await this.requiresLoginOtp(user)) {
       const { sent } = await this.otp.issue(user, 'LOGIN');
       return {
         requiresOtp: true,
@@ -270,11 +285,15 @@ export class AuthService {
    *
    * ثم المطابقة: `googleId` أولاً (الثابت الذي لا يتغيّر بتغيّر البريد)،
    * فالبريد (ربط بحساب قائم بدل تكراره)، فإنشاء حساب جديد.
+   *
+   * وإعداد `auth.requireLoginOtp` يسري هنا كما يسري على كلمة المرور: نصّه
+   * «عند كل تسجيل دخول»، فاستثناء قوقل منه يجعل الإعداد يكذب على مفعّله —
+   * ويترك أي حساب مربوط بقوقل (ومنها حسابات الإدارة) خارج البوّابة كلياً.
    */
   async loginWithGoogle(
     profile: GoogleProfile,
     meta?: { userAgent?: string; ipAddress?: string },
-  ): Promise<AuthResult> {
+  ): Promise<AuthResult | OtpChallenge> {
     if (!profile.emailVerified) {
       throw new UnauthorizedException(
         'بريد حساب قوقل غير موثّق — فعّله لدى قوقل أو سجّل ببريدك وكلمة مرور',
@@ -300,7 +319,6 @@ export class AuthService {
         where: { id: user.id },
         data: {
           googleId: profile.googleId,
-          lastLoginAt: new Date(),
           emailVerifiedAt: user.emailVerifiedAt ?? new Date(),
           avatarUrl: user.avatarUrl ?? profile.avatarUrl,
         },
@@ -317,7 +335,6 @@ export class AuthService {
           // بريد قوقل الموثّق يغني عن رسالة التفعيل
           status: 'ACTIVE',
           emailVerifiedAt: new Date(),
-          lastLoginAt: new Date(),
           wallet: { create: {} },
         },
       });
@@ -327,6 +344,35 @@ export class AuthService {
     if (user.status === 'SUSPENDED') {
       throw new UnauthorizedException('الحساب موقوف، تواصل مع الدعم');
     }
+
+    // نفس بوّابة كلمة المرور. `lastLoginAt` يُكتب بعدها لا قبلها، وإلا سجّلنا
+    // دخولاً لم يكتمل — و`verifyOtp` هو من يكتبه عند اجتياز الرمز.
+    if (await this.requiresLoginOtp(user)) {
+      // التهدئة (429) تعني أن رمزاً صالحاً أُرسل قبل قليل ولم يُستهلك. مسار
+      // قوقل إعادة توجيه لا JSON، فرمي الخطأ هنا يحوّله إلى «فشل الدخول»
+      // ويحبس المستخدم رغم أن الرمز في بريده — نمرّره لشاشة الرمز بدلاً منه.
+      let sent = false;
+      try {
+        ({ sent } = await this.otp.issue(user, 'LOGIN'));
+      } catch (error) {
+        const isCooldown =
+          error instanceof HttpException &&
+          error.getStatus() === HttpStatus.TOO_MANY_REQUESTS;
+        if (!isCooldown) throw error;
+      }
+
+      return {
+        requiresOtp: true,
+        purpose: 'LOGIN',
+        email: user.email,
+        emailSent: sent,
+      };
+    }
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date() },
+    });
 
     return this.issueSession(user, meta);
   }

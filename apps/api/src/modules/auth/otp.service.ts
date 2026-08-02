@@ -16,8 +16,12 @@ import { otpEmail } from '../mail/mail.templates';
 const OTP_TTL_MS = 10 * 60 * 1000;
 /** أقصى محاولات خاطئة قبل إبطال الرمز — يمنع تخمين مليون احتمال. */
 const MAX_ATTEMPTS = 5;
-/** أقل فاصل بين طلبَي إرسال — يمنع استخدام منصتك كأداة إزعاج بريدي. */
-const RESEND_COOLDOWN_MS = 60 * 1000;
+/**
+ * أقل فاصل بين طلبَي إرسال — يمنع استخدام منصتك كأداة إزعاج بريدي.
+ * دقيقتان: تكفي لوصول رسالة متأخرة قبل أن يطلب المستخدم بديلاً عنها.
+ * أي تغيير هنا يجب أن يقابله تغيير `RESEND_COOLDOWN_SECONDS` في `OtpForm`.
+ */
+const RESEND_COOLDOWN_MS = 2 * 60 * 1000;
 
 @Injectable()
 export class OtpService {
@@ -78,6 +82,7 @@ export class OtpService {
         code,
         purpose,
         minutes: OTP_TTL_MS / 60_000,
+        resendMinutes: RESEND_COOLDOWN_MS / 60_000,
       }),
     );
 

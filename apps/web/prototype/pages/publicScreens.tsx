@@ -2218,6 +2218,21 @@ export function LoginPage() {
       setFormError('تعذّر الدخول عبر قوقل. جرّب مرة أخرى أو استخدم بريدك.')
       return
     }
+    // التحقق بخطوتين مفعّل: قوقل أثبت الهوية لكن الجلسة لم تُصدر بعد
+    if (googleResult === 'otp') {
+      const email = searchParams.get('email')
+      if (!email) {
+        setFormError('تعذّر إكمال الدخول عبر قوقل. أعد المحاولة.')
+        return
+      }
+      setOtpChallenge({
+        requiresOtp: true,
+        purpose: 'LOGIN',
+        email,
+        emailSent: searchParams.get('sent') !== '0',
+      })
+      return
+    }
     if (googleResult !== 'ok') return
 
     let cancelled = false
@@ -2240,7 +2255,7 @@ export function LoginPage() {
     return () => {
       cancelled = true
     }
-  }, [googleResult, navigate])
+  }, [googleResult, navigate, searchParams])
 
   /** ينهي الدخول: يحفظ الجلسة ويوجّه حسب الدور أو المسار المطلوب. */
   const completeLogin = (session: BackendSession) => {
