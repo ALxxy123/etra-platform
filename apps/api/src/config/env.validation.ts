@@ -77,6 +77,12 @@ export const envSchema = z.object({
     .optional(),
   ZATCA_VAT_RATE: z.string().optional(),
 
+  // مراقبة الأخطاء — بلا DSN تُعطَّل المراقبة كلياً بلا أي أثر على التشغيل
+  SENTRY_DSN: z.string().url().optional(),
+  SENTRY_ENVIRONMENT: z.string().optional(),
+  SENTRY_RELEASE: z.string().optional(),
+  SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).optional(),
+
   // Meilisearch
   MEILI_HOST: z.string().url().optional(),
   MEILI_MASTER_KEY: z.string().optional(),

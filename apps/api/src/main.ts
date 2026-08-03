@@ -1,3 +1,5 @@
+// ⚠️ يبقى أول سطر: Sentry يرقّع وحدات Node عند تحميله، فما حُمِّل قبله لا يُرصد.
+import './instrument';
 import 'reflect-metadata';
 import { existsSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
