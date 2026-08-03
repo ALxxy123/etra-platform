@@ -37,8 +37,8 @@
   },
   "devDependencies": {
     "@swc/core": "^1.15.47",
-    "prettier": "^3.4.2",
-    "turbo": "^2.3.3",
+    "prettier": "^3.9.6",
+    "turbo": "^2.10.8",
     "typescript": "^5.7.2",
     "unplugin-swc": "^1.5.9",
     "vitest": "^3.2.6"
