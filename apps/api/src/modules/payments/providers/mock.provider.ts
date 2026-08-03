@@ -5,6 +5,8 @@ import type {
   CreatePaymentParams,
   CreatePaymentResult,
   IPaymentProvider,
+  RefundParams,
+  RefundResult,
   VerifiedWebhook,
 } from './payment-provider.interface';
 
@@ -27,6 +29,11 @@ export class MockPaymentProvider implements IPaymentProvider {
 
   // Useful for automated local tests or future mock webhooks.
    
+  /** لا بوابة حقيقية هنا — ينجح دائماً ليعمل مسار الاسترداد كاملاً محلياً. */
+  async refund(params: RefundParams): Promise<RefundResult> {
+    return { providerRefundId: `mock_refund_${params.providerPaymentId}` };
+  }
+
   async verifyWebhook(rawBody: string): Promise<VerifiedWebhook> {
     const body = JSON.parse(rawBody || '{}') as {
       id?: string;

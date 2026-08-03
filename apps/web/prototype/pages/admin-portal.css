@@ -530,3 +530,14 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* رسالة خطأ إجراء في جدول الإدارة (استرداد، تعديل حالة…) */
+.admin-error-line {
+  margin: 0.75rem 0 0;
+  color: var(--color-error);
+  font-size: 0.875rem;
+}
+
+.admin-muted {
+  color: var(--text-muted);
+}

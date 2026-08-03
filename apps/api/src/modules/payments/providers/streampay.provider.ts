@@ -11,6 +11,8 @@ import type {
   CreatePaymentResult,
   IPaymentProvider,
   PaymentProductRef,
+  RefundParams,
+  RefundResult,
   VerifiedWebhook,
 } from './payment-provider.interface';
 
@@ -404,6 +406,44 @@ export class StreamPayProvider implements IPaymentProvider {
       return await this.request<StreamPayProduct>('GET', `/products/${id}`);
     } catch (err) {
       this.logger.warn(`تعذّر جلب منتج StreamPay ${id}: ${String(err)}`);
+      return null;
+    }
+  }
+
+  /**
+   * استرداد دفعة.
+   *
+   * ⚠️ ما نخزّنه في `moyasarPaymentId` هو معرّف **رابط الدفع** لا معرّف
+   * الدفعة، ومسار الاسترداد يقبل معرّف الدفعة وحده. فنحلّه أولاً عبر الفاتورة
+   * المرتبطة، ثم نستردّ.
+   */
+  async refund(params: RefundParams): Promise<RefundResult> {
+    const paymentId = await this.resolvePaymentId(params);
+    if (!paymentId) {
+      throw new Error(
+        'تعذّر تحديد الدفعة لدى StreamPay — نفّذ الاسترداد من لوحة StreamPay.',
+      );
+    }
+
+    await this.request('POST', `/payments/${paymentId}/refund`, {
+      refund_reason: params.reason,
+      ...(params.note ? { refund_note: params.note.slice(0, 512) } : {}),
+    });
+
+    return { providerRefundId: paymentId };
+  }
+
+  /** يحوّل ما نخزّنه إلى معرّف الدفعة لدى StreamPay. */
+  private async resolvePaymentId(params: RefundParams): Promise<string | null> {
+    if (!params.providerInvoiceId) return null;
+    try {
+      const page = await this.request<{ items?: Array<{ id?: string }> }>(
+        'GET',
+        `/payments?invoice_id=${encodeURIComponent(params.providerInvoiceId)}&limit=1`,
+      );
+      return page.items?.[0]?.id ?? null;
+    } catch (err) {
+      this.logger.warn(`تعذّر حلّ معرّف دفعة StreamPay: ${String(err)}`);
       return null;
     }
   }

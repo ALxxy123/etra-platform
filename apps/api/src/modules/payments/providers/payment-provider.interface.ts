@@ -49,6 +49,32 @@ export interface VerifiedWebhook {
   periodEnd?: Date;
 }
 
+/** أسباب الاسترداد كما تعرّفها البوابة. */
+export type RefundReason =
+  | 'REQUESTED_BY_CUSTOMER'
+  | 'DUPLICATE'
+  | 'FRAUDULENT'
+  | 'OTHER';
+
+export interface RefundParams {
+  /**
+   * ما خزّناه عن الدفعة لدى البوابة. يُمرَّر كاملاً لأن ما نخزّنه ليس دائماً
+   * معرّف «الدفعة» لدى البوابة: في StreamPay هو معرّف **رابط الدفع**، ولا
+   * يقبله مسار الاسترداد — فيلزم المزوّد أن يحلّه بنفسه.
+   */
+  providerPaymentId: string;
+  providerInvoiceId?: string;
+  /** بالريال — للبوابات التي تدعم الاسترداد الجزئي */
+  amount: number;
+  reason: RefundReason;
+  note?: string;
+}
+
+export interface RefundResult {
+  /** معرّف عملية الاسترداد لدى البوابة، إن أعادته */
+  providerRefundId?: string;
+}
+
 /**
  * عقد بوابة الدفع (Strategy Pattern).
  * Moyasar اليوم — أي بوابة أخرى غداً تنفّذ نفس العقد دون تغيير باقي الكود.
@@ -56,6 +82,14 @@ export interface VerifiedWebhook {
 export interface IPaymentProvider {
   readonly name: PaymentProviderName;
   createPayment(params: CreatePaymentParams): Promise<CreatePaymentResult>;
+  /**
+   * يطلب الاسترداد من البوابة.
+   *
+   * لا يغيّر حالة الدفعة عندنا: البوابة تُرسل `PAYMENT_REFUNDED` بعد نجاحه
+   * فيسري المسار نفسه الذي يسري على استرداد بُدئ من لوحة البوابة — مسار واحد
+   * لا مساران يتباعدان.
+   */
+  refund(params: RefundParams): Promise<RefundResult>;
   /**
    * يتحقق من الـ webhook ويستخرج نتيجته.
    * @param rawBody الجسم الخام (بايتات) كما وصل — ضروري لحساب توقيع HMAC.

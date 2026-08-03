@@ -346,13 +346,42 @@ export function AdminFinance() {
 }
 
 export function AdminTransactions() {
-  const { payments } = useAdminData()
+  const [reloadKey, setReloadKey] = useState(0)
+  const payments = useBackendData('/payments/admin', EMPTY_PAYMENTS, true, reloadKey)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  /**
+   * استرداد بطلب من الإدارة. سياسة الاسترداد معلنة في «الشروط» ولم يكن لها
+   * زرّ ينفّذها — كان لا بدّ من الدخول للوحة البوابة يدوياً.
+   */
+  async function refund(payment: AdminPayment) {
+    const amount = formatArCurrency(Number(payment.amount ?? 0))
+    const who = payment.user?.fullName ?? payment.user?.email ?? 'العميل'
+    if (!window.confirm(`استرداد ${amount} إلى ${who}؟ سيُسحب الوصول المرتبط بهذه العملية.`)) {
+      return
+    }
+    setBusyId(payment.id)
+    setError(null)
+    try {
+      await backendPost(`/payments/admin/${payment.id}/refund`, {
+        reason: 'REQUESTED_BY_CUSTOMER',
+      })
+      setReloadKey((k) => k + 1)
+    } catch (err) {
+      setError(backendErrorMessage(err, 'تعذّر تنفيذ الاسترداد.'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   const rows = payments.map((payment) => ({
     id: payment.id.slice(0, 8),
     st: payment.user?.fullName ?? payment.user?.email ?? 'مستخدم',
     p: payment.course?.title ?? (payment.subscription?.plan === 'YEARLY' ? 'اشتراك سنوي' : payment.type === 'SUBSCRIPTION' ? 'اشتراك شهري' : 'منتج'),
     a: formatArCurrency(Number(payment.amount ?? 0)),
     s: statusLabel(payment.status),
+    payment,
   }))
 
   function exportCsv() {
@@ -389,9 +418,32 @@ export function AdminTransactions() {
           { key: 'p', header: 'المنتج', render: (r) => r.p },
           { key: 'a', header: 'المبلغ', render: (r) => r.a },
           { key: 's', header: 'الحالة', render: (r) => <Badge tone={r.s === 'مدفوع' || r.s === 'نشط' ? 'success' : r.s === 'فشل' ? 'error' : 'warning'}>{r.s}</Badge> },
+          {
+            key: 'act',
+            header: 'إجراء',
+            // الاسترداد للمدفوعة وحدها: البوابة ترفض غيرها، فإظهار الزرّ
+            // عليها يَعِد بما لا يمكن تنفيذه.
+            render: (r) =>
+              r.payment.status === 'PAID' ? (
+                <Button
+                  variant="secondary"
+                  disabled={busyId !== null}
+                  onClick={() => void refund(r.payment)}
+                >
+                  {busyId === r.payment.id ? 'جارٍ…' : 'استرداد'}
+                </Button>
+              ) : (
+                <span className="admin-muted">—</span>
+              ),
+          },
         ]}
         rows={rows}
       />
+      {error ? (
+        <p className="admin-error-line" role="alert">
+          {error}
+        </p>
+      ) : null}
       {!rows.length ? <AdminEmpty text="لا توجد معاملات مسجلة بعد." /> : null}
     </Container>
   )

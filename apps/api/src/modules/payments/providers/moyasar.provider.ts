@@ -4,6 +4,8 @@ import type {
   CreatePaymentParams,
   CreatePaymentResult,
   IPaymentProvider,
+  RefundParams,
+  RefundResult,
   VerifiedWebhook,
 } from './payment-provider.interface';
 
@@ -59,6 +61,31 @@ export class MoyasarProvider implements IPaymentProvider {
   }
 
    
+  async refund(params: RefundParams): Promise<RefundResult> {
+    const key = this.config.get<string>('MOYASAR_SECRET_KEY');
+    if (!key) throw new Error('MOYASAR_SECRET_KEY غير مهيّأ');
+
+    const res = await fetch(
+      `${this.apiBase}/payments/${params.providerPaymentId}/refund`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${key}:`).toString('base64')}`,
+          'Content-Type': 'application/json',
+        },
+        // مويسر يحسب بالهللات؛ إغفال المبلغ يعني استرداداً كاملاً.
+        body: JSON.stringify({ amount: Math.round(params.amount * 100) }),
+      },
+    );
+    if (!res.ok) {
+      const text = await res.text();
+      this.logger.error(`Moyasar refund → ${res.status} ${text}`);
+      throw new Error(`فشل استرداد مويسر (${res.status})`);
+    }
+    const body = (await res.json()) as { id?: string };
+    return { providerRefundId: body.id };
+  }
+
   async verifyWebhook(rawBody: string): Promise<VerifiedWebhook> {
     // ⚠️ Moyasar بوابة غير نشطة حالياً (البوابة النشطة StreamPay مع تحقق توقيع كامل).
     // لا تفعّل Moyasar في الإنتاج قبل تطبيق التحقق من التوقيع عبر MOYASAR_WEBHOOK_SECRET.

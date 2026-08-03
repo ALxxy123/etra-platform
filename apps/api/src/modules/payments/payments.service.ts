@@ -26,6 +26,7 @@ import { PricingService } from '../settings/pricing.service';
 import {
   PAYMENT_PROVIDER,
   type IPaymentProvider,
+  type RefundReason,
   type VerifiedWebhook,
 } from './providers/payment-provider.interface';
 
@@ -255,6 +256,49 @@ export class PaymentsService {
     if (await this.tryRecordRenewal(payment, verified)) return;
 
     await this.settlePayment(payment, verified.status === 'paid');
+  }
+
+  /**
+   * استرداد يبدأه الأدمن من لوحة إترا.
+   *
+   * قبله كان الاسترداد يبدأ من لوحة البوابة وحدها، ويصل إلينا حدثاً — فسياسة
+   * الاسترداد المعلنة في «الشروط» لم يكن لها زرّ ينفّذها.
+   *
+   * نسحب الوصول **فوراً** بعد قبول البوابة، ولا ننتظر `PAYMENT_REFUNDED`:
+   * الحدث قد يكون غير مفعّل أصلاً في لوحة البوابة، فيبقى العميل مستفيداً من
+   * المحتوى وقد استعاد ماله. ووصول الحدث لاحقاً لا يضرّ — `refundPayment`
+   * يخرج فوراً إن كانت الدفعة مستردّة.
+   */
+  async refundByAdmin(
+    paymentId: string,
+    reason: RefundReason,
+    note?: string,
+  ): Promise<{ status: string }> {
+    const payment = await this.prisma.payment.findUnique({
+      where: { id: paymentId },
+    });
+    if (!payment) throw new NotFoundException('الدفعة غير موجودة');
+    if (payment.status === 'REFUNDED') return { status: 'REFUNDED' };
+    if (payment.status !== 'PAID') {
+      throw new BadRequestException('لا تُستردّ إلا دفعة مدفوعة');
+    }
+    if (!payment.moyasarPaymentId) {
+      throw new BadRequestException('الدفعة بلا معرّف لدى البوابة');
+    }
+
+    const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
+    await this.provider.refund({
+      providerPaymentId: payment.moyasarPaymentId,
+      providerInvoiceId:
+        typeof metadata.invoiceId === 'string' ? metadata.invoiceId : undefined,
+      amount: Number(payment.amount),
+      reason,
+      note,
+    });
+
+    await this.refundPayment(payment);
+    this.logger.log(`استرداد الدفعة ${payment.id} بطلب من الأدمن (${reason})`);
+    return { status: 'REFUNDED' };
   }
 
   /**

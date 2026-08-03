@@ -24,6 +24,7 @@ import { PaymentsService } from './payments.service';
 import {
   CreateCoursePaymentDto,
   CreateSubscriptionDto,
+  RefundPaymentDto,
 } from './dto/payment.dto';
 
 @ApiTags('payments')
@@ -61,6 +62,13 @@ export class PaymentsController {
   @Get('admin')
   adminList() {
     return this.payments.listAllForAdmin();
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Post('admin/:id/refund')
+  adminRefund(@Param('id') id: string, @Body() dto: RefundPaymentDto) {
+    return this.payments.refundByAdmin(id, dto.reason, dto.note);
   }
 
   @ApiBearerAuth()

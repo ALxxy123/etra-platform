@@ -393,3 +393,75 @@ describe('PaymentsService.handleWebhook — تجديد الاشتراك', () => 
     );
   });
 });
+
+describe('PaymentsService.refundByAdmin', () => {
+  function buildRefund(payment: unknown) {
+    const built = buildService({ verified: {}, payment });
+    const refund = vi.fn().mockResolvedValue({ providerRefundId: 'r_1' });
+    // البوابة في الحزمة الأساسية بلا refund — نُلحقه هنا
+    (built.service as unknown as { provider: { refund: unknown } }).provider = {
+      ...(built.service as unknown as { provider: object }).provider,
+      refund,
+    };
+    return { ...built, refund };
+  }
+
+  const paidCoursePayment = {
+    id: 'p-1',
+    userId: 'user-1',
+    type: 'ONE_TIME',
+    status: 'PAID',
+    amount: 499,
+    currency: 'SAR',
+    courseId: 'course-1',
+    moyasarPaymentId: 'link_abc',
+    metadata: { invoiceId: 'inv_9' },
+  };
+
+  it('يطلب الاسترداد من البوابة ثم يسحب الوصول فوراً', async () => {
+    const { service, refund, enrollments, paymentUpdate } =
+      buildRefund(paidCoursePayment);
+
+    await expect(service.refundByAdmin('p-1', 'REQUESTED_BY_CUSTOMER')).resolves.toEqual({
+      status: 'REFUNDED',
+    });
+
+    // معرّف الفاتورة يُمرَّر: مسار استرداد StreamPay لا يقبل معرّف رابط الدفع
+    expect(refund).toHaveBeenCalledWith(
+      expect.objectContaining({
+        providerPaymentId: 'link_abc',
+        providerInvoiceId: 'inv_9',
+        amount: 499,
+        reason: 'REQUESTED_BY_CUSTOMER',
+      }),
+    );
+    expect(paymentUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'REFUNDED' }) }),
+    );
+    // لا ننتظر webhook: قد يكون الحدث غير مفعّل فيبقى الوصول قائماً
+    expect(enrollments.revokeAfterRefund).toHaveBeenCalledWith('user-1', 'course-1');
+  });
+
+  it('لا يسحب الوصول إذا رفضت البوابة الاسترداد', async () => {
+    const { service, refund, enrollments, paymentUpdate } =
+      buildRefund(paidCoursePayment);
+    refund.mockRejectedValue(new Error('فشل طلب StreamPay (400)'));
+
+    await expect(service.refundByAdmin('p-1', 'OTHER')).rejects.toThrow();
+
+    expect(paymentUpdate).not.toHaveBeenCalled();
+    expect(enrollments.revokeAfterRefund).not.toHaveBeenCalled();
+  });
+
+  it('يرفض استرداد دفعة غير مدفوعة، ويمرّ بلا أثر على المستردّة أصلاً', async () => {
+    const pending = buildRefund({ ...paidCoursePayment, status: 'PENDING' });
+    await expect(pending.service.refundByAdmin('p-1', 'OTHER')).rejects.toThrow();
+    expect(pending.refund).not.toHaveBeenCalled();
+
+    const already = buildRefund({ ...paidCoursePayment, status: 'REFUNDED' });
+    await expect(already.service.refundByAdmin('p-1', 'OTHER')).resolves.toEqual({
+      status: 'REFUNDED',
+    });
+    expect(already.refund).not.toHaveBeenCalled();
+  });
+});
