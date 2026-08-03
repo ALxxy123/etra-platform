@@ -1,0 +1,66 @@
+import { BadRequestException } from '@nestjs/common';
+import { describe, expect, it, vi } from 'vitest';
+import { StorageService } from './storage.service';
+
+function build() {
+  const files = {
+    name: 'R2',
+    getUploadUrl: vi.fn(async (key: string) => `https://r2.test/${key}?sig=x`),
+    getPublicUrl: (key: string) => `https://files.etra.sa/${key}`,
+  };
+  const service = new StorageService({} as never, files as never, {} as never);
+  return { service, files };
+}
+
+describe('StorageService.createFileUpload', () => {
+  it('يرفض أنواع الملفات الخطرة', async () => {
+    const { service, files } = build();
+
+    await expect(service.createFileUpload('x.html', 'text/html')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await expect(
+      service.createFileUpload('x.svg', 'image/svg+xml'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(files.getUploadUrl).not.toHaveBeenCalled();
+  });
+
+  it('يقبل النوع مع معاملاته وبأحرف كبيرة', async () => {
+    const { service } = build();
+
+    await expect(
+      service.createFileUpload('a.txt', 'TEXT/PLAIN; charset=utf-8'),
+    ).resolves.toMatchObject({ uploadUrl: expect.stringContaining('https://r2.test/') });
+  });
+
+  it('لا يستعمل الاسم الأصلي مفتاحاً — يمنع الخروج من المسار', async () => {
+    const { service } = build();
+
+    const { key } = await service.createFileUpload(
+      '../../etc/passwd.pdf',
+      'application/pdf',
+    );
+
+    expect(key).not.toContain('..');
+    expect(key.split('/')).toHaveLength(2); // التاريخ + الاسم فقط
+    expect(key.endsWith('.pdf')).toBe(true);
+  });
+
+  it('يبقي الاسم العربي مقروءاً ويضمن التفرّد', async () => {
+    const { service } = build();
+
+    const first = await service.createFileUpload('ملخص الدرس.pdf', 'application/pdf');
+    const second = await service.createFileUpload('ملخص الدرس.pdf', 'application/pdf');
+
+    expect(first.key).toContain('ملخص-الدرس');
+    expect(first.key).not.toBe(second.key);
+  });
+
+  it('يعيد الرابط العام مطابقاً للمفتاح', async () => {
+    const { service } = build();
+
+    const result = await service.createFileUpload('slides.pdf', 'application/pdf');
+
+    expect(result.publicUrl).toBe(`https://files.etra.sa/${result.key}`);
+  });
+});

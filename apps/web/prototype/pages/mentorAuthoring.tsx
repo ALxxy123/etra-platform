@@ -457,12 +457,11 @@ export function MentorContentEditor() {
 }
 
 /**
- * مرفقات الدرس.
+ * مرفقات الدرس — بالرفع المباشر أو بلصق رابط.
  *
- * تُضاف برابط لا برفع ملف: `getUploadUrl` في مزوّد R2 يرمي استثناءً صريحاً
- * («حتى يتم توفير روابط موقعة آمنة»)، و`R2_*` غير مضبوطة على الإنتاج، و
- * `@aws-sdk/client-s3` غير مثبَّت. فواجهة «اختر ملفاً» ستفشل في كل مرة.
- * الرابط يعمل اليوم: الخادم يقبل `fileUrl` مهما كان مضيفه.
+ * الرفع يمرّ من المتصفح إلى R2 مباشرة برابط موقّع يصدره الخادم، فالبايتات لا
+ * تلمس الـAPI. وإن لم يكن تخزين R2 مهيّأً يردّ الخادم ٥٠٣ برسالة صريحة،
+ * فيبقى إدخال الرابط اليدوي متاحاً دائماً كمخرج.
  */
 function LessonResources({
   lessonId,
@@ -478,6 +477,39 @@ function LessonResources({
   const [title, setTitle] = useState('')
   const [url, setUrl] = useState('')
   const [touched, setTouched] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState<string | null>(null)
+
+  /**
+   * يرفع الملف المختار ثم يملأ حقل الرابط بنتيجته — لا يُنشئ المرفق بنفسه.
+   * الفصل مقصود: المرشد يراجع الاسم قبل الإضافة، والرابط يبقى قابلاً للّصق
+   * يدوياً كما هو.
+   */
+  async function uploadFile(file: File) {
+    setUploadError(null)
+    setUploading(true)
+    try {
+      const ticket = await backendPost<{ uploadUrl: string; publicUrl: string }>(
+        '/storage/file/upload',
+        { fileName: file.name, contentType: file.type || 'application/octet-stream' },
+      )
+      // PUT مباشرة إلى R2 بالرابط الموقّع. نوع المحتوى جزء من التوقيع،
+      // فأي اختلاف عمّا طلبناه يجعل R2 يرفض الرفع.
+      const put = await fetch(ticket.uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type || 'application/octet-stream' },
+        body: file,
+      })
+      if (!put.ok) throw new Error(`رفض التخزين الرفع (${put.status})`)
+      setUrl(ticket.publicUrl)
+      if (!title.trim()) setTitle(file.name)
+      setTouched(false)
+    } catch (error) {
+      setUploadError(backendErrorMessage(error, 'تعذّر رفع الملف.'))
+    } finally {
+      setUploading(false)
+    }
+  }
 
   const trimmedUrl = url.trim()
   const urlValid = isHttpUrl(trimmedUrl)
@@ -562,10 +594,29 @@ function LessonResources({
           onBlur={() => setTouched(true)}
         />
       </div>
-      <p className="mentor-hint-box">
-        ارفع الملف على أي مستضيف (Drive أو Bunny أو مساحتك) وألصق رابطه المباشر
-        هنا. الرفع من داخل المنصة يحتاج تفعيل تخزين R2 أولاً.
-      </p>
+      <div className="mentor-upload-row">
+        <label className="mentor-upload-label">
+          <input
+            type="file"
+            disabled={busy || uploading}
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              // تصفير القيمة يسمح بإعادة اختيار الملف نفسه بعد فشل الرفع.
+              e.target.value = ''
+              if (file) void uploadFile(file)
+            }}
+          />
+          <span>{uploading ? 'جارٍ الرفع…' : 'اختر ملفاً من جهازك'}</span>
+        </label>
+        <span className="mentor-upload-or">أو ألصق رابطاً في الحقل أعلاه</span>
+      </div>
+
+      {uploadError ? (
+        <p className="mentor-error-line" role="alert">
+          {uploadError}
+        </p>
+      ) : null}
+
       <Button variant="secondary" onClick={add} disabled={!canAdd}>
         إضافة مرفق
       </Button>

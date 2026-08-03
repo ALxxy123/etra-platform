@@ -68,6 +68,8 @@ export const envSchema = z.object({
   R2_ACCESS_KEY_ID: z.string().optional(),
   R2_SECRET_ACCESS_KEY: z.string().optional(),
   R2_BUCKET: z.string().optional(),
+  // نطاق عام للحاوية (نطاق مخصّص أو r2.dev) — بدونه تُبنى الروابط على نطاق الحساب
+  R2_PUBLIC_BASE_URL: z.string().url().optional(),
 
   // فاتورة ZATCA — الرقم الضريبي شرط لإصدار رمز QR نظامي
   ZATCA_SELLER_NAME: z.string().optional(),

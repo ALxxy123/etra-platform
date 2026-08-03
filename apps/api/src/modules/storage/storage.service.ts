@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import type { AuthUser } from '@etra/types';
 import { CourseAccessService } from '../courses/course-access.service';
 import {
@@ -32,8 +32,66 @@ export class StorageService {
   }
 
   async createFileUpload(fileName: string, contentType: string) {
-    const key = `${randomUUID()}-${fileName}`;
+    assertAllowedContentType(contentType);
+    const key = buildObjectKey(fileName);
     const uploadUrl = await this.files.getUploadUrl(key, contentType);
     return { key, uploadUrl, publicUrl: this.files.getPublicUrl(key) };
   }
+}
+
+/**
+ * أنواع المحتوى المسموح رفعها.
+ *
+ * قائمة سماح لا قائمة منع: نوع مثل `text/html` أو `image/svg+xml` يُقدَّم من
+ * نطاق ملفاتنا يصير ثغرة XSS مخزَّنة، وقائمة المنع تنسى دائماً حالة.
+ */
+const ALLOWED_CONTENT_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'application/pdf',
+  'application/zip',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'text/plain',
+  'text/csv',
+  'video/mp4',
+  'video/webm',
+  'audio/mpeg',
+  'audio/mp4',
+]);
+
+function assertAllowedContentType(contentType: string): void {
+  const normalized = contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+  if (!ALLOWED_CONTENT_TYPES.has(normalized)) {
+    throw new BadRequestException(`نوع الملف غير مسموح: ${contentType}`);
+  }
+}
+
+/**
+ * مفتاح الكائن في التخزين.
+ *
+ * الاسم الأصلي **لا يُستعمل مفتاحاً**: قد يحوي `../` أو شرطات مائلة فيكتب خارج
+ * المسار المقصود، وقد يصطدم باسم موجود فيدهسه. نبقي منه اللاحقة وجزءاً
+ * منظَّفاً للقراءة البشرية فقط، والتفرّد من UUID.
+ */
+function buildObjectKey(fileName: string): string {
+  const base = fileName.split(/[\\/]/).pop() ?? fileName;
+  const dot = base.lastIndexOf('.');
+  const extension =
+    dot > 0 ? base.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) : '';
+  const stem = (dot > 0 ? base.slice(0, dot) : base)
+    // العربية والحروف اللاتينية والأرقام فقط؛ ما عداها يصير شرطة.
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+
+  const today = new Date().toISOString().slice(0, 10);
+  const name = [stem, randomUUID()].filter(Boolean).join('-');
+  return extension ? `${today}/${name}.${extension}` : `${today}/${name}`;
 }

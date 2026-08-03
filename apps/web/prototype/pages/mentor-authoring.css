@@ -347,3 +347,59 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* رفع مرفق الدرس: زر ملف مموّه فوق input الأصلي (لا يمكن تنسيقه مباشرة). */
+.mentor-upload-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block: 0.75rem;
+}
+
+.mentor-upload-label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 1.1rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: 0.75rem;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.mentor-upload-label:hover {
+  border-color: var(--color-primary);
+  color: var(--text-brand);
+}
+
+.mentor-upload-label:focus-within {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.mentor-upload-label input[type='file'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.mentor-upload-label:has(input:disabled) {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.mentor-upload-or {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.mentor-error-line {
+  margin: 0.25rem 0 0;
+  color: var(--color-error);
+  font-size: 0.85rem;
+}
