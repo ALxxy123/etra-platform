@@ -323,7 +323,7 @@ describeE2E('عمليات المنصة (e2e)', () => {
     const auth = app.get(AuthService);
     const before = await prisma.user.count();
 
-    const session = await auth.loginWithGoogle({
+    const outcome = await auth.loginWithGoogle({
       googleId: 'google-sub-1',
       email: 'student@ops.test', // نفس بريد الطالب المسجَّل بكلمة مرور
       emailVerified: true,
@@ -335,9 +335,18 @@ describeE2E('عمليات المنصة (e2e)', () => {
       where: { email: 'student@ops.test' },
     });
     expect(linked.googleId).toBe('google-sub-1');
-    expect(linked.id).toBe(session.user.id);
     // كلمة المرور القديمة تبقى صالحة — الربط لا يُلغي طريقة دخول
     expect(linked.passwordHash).not.toBeNull();
+
+    // `auth.requireLoginOtp` مفعّل افتراضياً ويسري على مسار قوقل كما يسري على
+    // كلمة المرور: لا تُسلَّم جلسة قبل الرمز. الرمز موجَّه لبريد الحساب القائم
+    // نفسه، وهو الدليل على الربط لا على إنشاء حساب جديد.
+    expect(outcome).toMatchObject({
+      requiresOtp: true,
+      purpose: 'LOGIN',
+      email: 'student@ops.test',
+    });
+    expect(outcome).not.toHaveProperty('accessToken');
   });
 
   it('يرفض بريد قوقل غير الموثّق ولا يمسّ الحساب القائم', async () => {

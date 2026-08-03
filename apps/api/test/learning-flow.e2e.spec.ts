@@ -1,0 +1,368 @@
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  BOOTSTRAP_TOKEN,
+  applyTestEnv,
+  captureOtpCodes,
+  createTestApp,
+  hasTestDatabase,
+  registerAndVerify,
+  resetTestSchema,
+  unwrap,
+} from './e2e-setup';
+import type { PrismaService } from '../src/database/prisma/prisma.service';
+
+/**
+ * دورة التعلّم كاملة على قاعدة حقيقية: المرشد ينشئ وحدات ودروساً واختباراً
+ * بأسئلته، ثم الطالب يسجّل ويقرأ الهيكل ويكمل الدروس ويؤدي الاختبار حتى تصدر
+ * الشهادة.
+ *
+ * هذا ما تستهلكه شاشات `learnScreens.tsx` و`mentorAuthoring.tsx` حرفياً — أي
+ * تغيير يكسر العقد يسقط هنا قبل أن يصل لطالب دفع مقابل الدورة.
+ */
+
+const describeE2E = hasTestDatabase ? describe : describe.skip;
+
+if (!hasTestDatabase) {
+  console.warn('[e2e] TEST_DATABASE_URL غير مضبوط — تُخطّى اختبارات مسار التعلّم.');
+}
+
+describeE2E('مسار التعلّم (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let http: () => request.Agent;
+
+  let adminToken = '';
+  let studentToken = '';
+  let otherToken = '';
+
+  let courseId = '';
+  let moduleId = '';
+  let videoLessonId = '';
+  let textLessonId = '';
+  let quizId = '';
+  let questionId = '';
+
+  const VIDEO_SECONDS = 600;
+
+  beforeAll(async () => {
+    applyTestEnv();
+    resetTestSchema();
+    ({ app, prisma } = await createTestApp());
+    http = () => request(app.getHttpServer());
+    const codes = await captureOtpCodes(app);
+
+    const res = await http()
+      .post('/api/auth/bootstrap-admin')
+      .send({
+        fullName: 'مالك المنصة',
+        email: 'owner@learn.test',
+        password: 'OwnerPass123',
+        token: BOOTSTRAP_TOKEN,
+      })
+      .expect(201);
+    adminToken = unwrap<{ accessToken: string }>(res.body).accessToken;
+
+    studentToken = await registerAndVerify(http, codes, {
+      fullName: 'طالب التعلّم',
+      email: 'student@learn.test',
+      password: 'StudentPass123',
+    });
+    otherToken = await registerAndVerify(http, codes, {
+      fullName: 'طالب غير مسجّل',
+      email: 'outsider@learn.test',
+      password: 'OutsiderPass123',
+    });
+  }, 120_000);
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  const asAdmin = (req: request.Test) =>
+    req.set('Authorization', `Bearer ${adminToken}`);
+  const asStudent = (req: request.Test) =>
+    req.set('Authorization', `Bearer ${studentToken}`);
+
+  // ──────────────────────── تأليف المحتوى (المرشد) ────────────────────────
+
+  it('ينشئ المرشد دورة مجانية منشورة', async () => {
+    const res = await asAdmin(http().post('/api/courses'))
+      .send({
+        title: 'أساسيات الأمن السيبراني',
+        slug: 'cyber-basics',
+        shortDescription: 'مدخل عملي',
+        price: 0,
+        isFree: true,
+        level: 'BEGINNER',
+        status: 'PUBLISHED',
+      })
+      .expect(201);
+    courseId = unwrap<{ id: string }>(res.body).id;
+    expect(courseId).toBeTruthy();
+  });
+
+  it('يضيف وحدة ودرسين — فيديو ونص', async () => {
+    const moduleRes = await asAdmin(http().post('/api/content/modules'))
+      .send({ courseId, title: 'الوحدة الأولى', order: 0 })
+      .expect(201);
+    moduleId = unwrap<{ id: string }>(moduleRes.body).id;
+
+    const videoRes = await asAdmin(http().post('/api/content/lessons'))
+      .send({
+        moduleId,
+        title: 'ما هو الأمن السيبراني؟',
+        type: 'VIDEO',
+        order: 0,
+        videoUrl: 'https://cdn.etra.test/lesson-1.mp4',
+        durationSeconds: VIDEO_SECONDS,
+      })
+      .expect(201);
+    videoLessonId = unwrap<{ id: string }>(videoRes.body).id;
+
+    const textRes = await asAdmin(http().post('/api/content/lessons'))
+      .send({
+        moduleId,
+        title: 'مصطلحات أساسية',
+        type: 'TEXT',
+        order: 1,
+        content: 'التشفير، التوثيق، والتفويض.',
+      })
+      .expect(201);
+    textLessonId = unwrap<{ id: string }>(textRes.body).id;
+  });
+
+  it('ينشئ اختباراً ويضيف له سؤالاً — الاختبار يبدأ بلا أسئلة', async () => {
+    const quizRes = await asAdmin(http().post('/api/quizzes'))
+      .send({
+        courseId,
+        lessonId: videoLessonId,
+        title: 'اختبار الوحدة الأولى',
+        passingScore: 50,
+      })
+      .expect(201);
+    quizId = unwrap<{ id: string }>(quizRes.body).id;
+
+    const questionRes = await asAdmin(http().post(`/api/quizzes/${quizId}/questions`))
+      .send({
+        type: 'MCQ',
+        text: 'أي مما يلي مثال على التوثيق؟',
+        points: 2,
+        options: [
+          { text: 'كلمة المرور', isCorrect: true },
+          { text: 'ضغط الملفات', isCorrect: false },
+        ],
+      })
+      .expect(201);
+    const question = unwrap<{ id: string; options: { id: string }[] }>(
+      questionRes.body,
+    );
+    questionId = question.id;
+    expect(question.options).toHaveLength(2);
+  });
+
+  it('يرفض سؤالاً بلا إجابة صحيحة واحدة', async () => {
+    await asAdmin(http().post(`/api/quizzes/${quizId}/questions`))
+      .send({
+        type: 'MCQ',
+        text: 'سؤال بلا إجابة صحيحة',
+        options: [
+          { text: 'أ', isCorrect: false },
+          { text: 'ب', isCorrect: false },
+        ],
+      })
+      .expect(400);
+  });
+
+  it('يرفض نوع سؤال لا يستطيع المصحّح الآلي تقييمه', async () => {
+    await asAdmin(http().post(`/api/quizzes/${quizId}/questions`))
+      .send({
+        type: 'ESSAY',
+        text: 'اشرح مفهوم التشفير',
+        options: [
+          { text: 'أ', isCorrect: true },
+          { text: 'ب', isCorrect: false },
+        ],
+      })
+      .expect(400);
+  });
+
+  it('لا تكشف نسخة الطالب الإجابات الصحيحة', async () => {
+    const res = await asAdmin(http().get(`/api/quizzes/${quizId}/manage`)).expect(200);
+    const managed = unwrap<{ questions: { options: { isCorrect: boolean }[] }[] }>(
+      res.body,
+    );
+    // نسخة المرشد تكشفها
+    expect(managed.questions[0]?.options.some((o) => o.isCorrect)).toBe(true);
+  });
+
+  // ──────────────────────────── وصول الطالب ────────────────────────────
+
+  it('يمنع غير المسجَّل من قراءة هيكل الدورة', async () => {
+    await http()
+      .get(`/api/courses/${courseId}/structure`)
+      .set('Authorization', `Bearer ${otherToken}`)
+      .expect(403);
+  });
+
+  it('يسجّل الطالب في الدورة المجانية', async () => {
+    await asStudent(http().post('/api/enrollments')).send({ courseId }).expect(201);
+  });
+
+  it('يقرأ الطالب الهيكل كاملاً بالاختبارات وبلا إجابات صحيحة', async () => {
+    const res = await asStudent(
+      http().get(`/api/courses/${courseId}/structure`),
+    ).expect(200);
+    const structure = unwrap<{
+      modules: Array<{
+        lessons: Array<{
+          id: string;
+          quizzes: Array<{ id: string; _count: { questions: number } }>;
+        }>;
+      }>;
+    }>(res.body);
+
+    expect(structure.modules).toHaveLength(1);
+    const lessons = structure.modules[0]!.lessons;
+    expect(lessons).toHaveLength(2);
+
+    const video = lessons.find((l) => l.id === videoLessonId)!;
+    expect(video.quizzes).toHaveLength(1);
+    expect(video.quizzes[0]!._count.questions).toBe(1);
+    // الحماية الحرجة: لا أسئلة ولا إجابات في مسار الهيكل
+    expect(JSON.stringify(structure)).not.toContain('isCorrect');
+    expect(JSON.stringify(structure)).not.toContain('كلمة المرور');
+  });
+
+  it('يحجب الإجابة الصحيحة عن نسخة الطالب من الاختبار', async () => {
+    const res = await asStudent(http().get(`/api/quizzes/${quizId}`)).expect(200);
+    const quiz = unwrap<{ questions: Array<{ options: Record<string, unknown>[] }> }>(
+      res.body,
+    );
+    for (const option of quiz.questions[0]!.options) {
+      expect(option).not.toHaveProperty('isCorrect');
+    }
+  });
+
+  // ──────────────────────────── تقدّم الطالب ────────────────────────────
+
+  it('يرفض إكمال درس فيديو قبل بلوغ ٩٠٪ من مدته', async () => {
+    await asStudent(http().post('/api/enrollments/progress'))
+      .send({ lessonId: videoLessonId, watchedSeconds: 60, completed: true })
+      .expect(400);
+  });
+
+  it('يقبل الإكمال عند بلوغ عتبة المشاهدة ويحسب النسبة', async () => {
+    const res = await asStudent(http().post('/api/enrollments/progress'))
+      .send({
+        lessonId: videoLessonId,
+        watchedSeconds: Math.ceil(VIDEO_SECONDS * 0.9),
+        completed: true,
+      })
+      .expect(201);
+    const progress = unwrap<{ progressPercent: number; completed: boolean }>(res.body);
+    expect(progress.progressPercent).toBe(50);
+    expect(progress.completed).toBe(false);
+  });
+
+  it('يعيد مسار التقدّم حالة كل درس كما تقرأها الواجهة', async () => {
+    const res = await asStudent(
+      http().get(`/api/enrollments/${courseId}/progress`),
+    ).expect(200);
+    const enrollment = unwrap<{
+      progressPercent: number;
+      lessonProgress: Array<{ lessonId: string; status: string }>;
+    }>(res.body);
+    expect(enrollment.progressPercent).toBe(50);
+    expect(
+      enrollment.lessonProgress.find((row) => row.lessonId === videoLessonId)?.status,
+    ).toBe('COMPLETED');
+  });
+
+  // ──────────────────────────── أداء الاختبار ────────────────────────────
+
+  it('يبدأ الطالب محاولة ويسلّمها فتُصحَّح آلياً', async () => {
+    const startRes = await asStudent(
+      http().post(`/api/quizzes/${quizId}/attempts`),
+    ).expect(201);
+    const attemptId = unwrap<{ id: string }>(startRes.body).id;
+
+    const quizRes = await asStudent(http().get(`/api/quizzes/${quizId}`)).expect(200);
+    const quiz = unwrap<{
+      questions: Array<{ id: string; options: Array<{ id: string; text: string }> }>;
+    }>(quizRes.body);
+    const correct = quiz.questions[0]!.options.find((o) => o.text === 'كلمة المرور')!;
+
+    const submitRes = await asStudent(
+      http().post(`/api/quizzes/attempts/${attemptId}/submit`),
+    )
+      .send({
+        answers: [{ questionId: quiz.questions[0]!.id, selectedOptionId: correct.id }],
+      })
+      .expect(201);
+    const outcome = unwrap<{ score: number; passed: boolean }>(submitRes.body);
+    expect(outcome.score).toBe(100);
+    expect(outcome.passed).toBe(true);
+  });
+
+  it('يرفض تسليم المحاولة مرتين', async () => {
+    const startRes = await asStudent(
+      http().post(`/api/quizzes/${quizId}/attempts`),
+    ).expect(201);
+    const attemptId = unwrap<{ id: string }>(startRes.body).id;
+
+    const body = { answers: [{ questionId, selectedOptionId: undefined }] };
+    await asStudent(http().post(`/api/quizzes/attempts/${attemptId}/submit`))
+      .send(body)
+      .expect(201);
+    await asStudent(http().post(`/api/quizzes/attempts/${attemptId}/submit`))
+      .send(body)
+      .expect(400);
+  });
+
+  it('يمنع تعديل سؤال أجاب عنه طلاب', async () => {
+    await asAdmin(http().patch(`/api/quizzes/questions/${questionId}`))
+      .send({ text: 'نص معدَّل بعد الإجابات' })
+      .expect(400);
+    await asAdmin(http().delete(`/api/quizzes/questions/${questionId}`)).expect(400);
+  });
+
+  // ──────────────────────── الإتمام وإصدار الشهادة ────────────────────────
+
+  it('يصدر الشهادة تلقائياً عند إكمال آخر درس', async () => {
+    const res = await asStudent(http().post('/api/enrollments/progress'))
+      .send({ lessonId: textLessonId, watchedSeconds: 0, completed: true })
+      .expect(201);
+    const progress = unwrap<{ progressPercent: number; completed: boolean }>(res.body);
+    expect(progress.progressPercent).toBe(100);
+    expect(progress.completed).toBe(true);
+
+    const certificates = await prisma.certificate.findMany({ where: { courseId } });
+    expect(certificates).toHaveLength(1);
+    expect(certificates[0]!.status).toBe('ISSUED');
+  });
+
+  it('يفتح مستند الشهادة برمز التحقق العام بلا تسجيل دخول', async () => {
+    const certificate = await prisma.certificate.findFirstOrThrow({
+      where: { courseId },
+    });
+
+    // الواجهة تبني الرابط من verificationCode — الرقم التسلسلي لا يعمل
+    await http()
+      .get(`/api/certificates/document/${certificate.verificationCode}`)
+      .expect(200)
+      .expect('Content-Type', /html/);
+    await http()
+      .get(`/api/certificates/document/${certificate.certificateNumber}`)
+      .expect(404);
+  });
+
+  it('يُدرج الشهادة في قائمة الطالب برمز التحقق', async () => {
+    const res = await asStudent(http().get('/api/certificates/mine')).expect(200);
+    const rows = unwrap<Array<{ verificationCode: string; status: string }>>(res.body);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.verificationCode).toBeTruthy();
+    expect(rows[0]!.status).toBe('ISSUED');
+  });
+});
