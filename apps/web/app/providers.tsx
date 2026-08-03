@@ -4,12 +4,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { AppErrorBoundary } from '../components/AppErrorBoundary';
 import { refreshSession } from '../lib/auth-api';
+import { identifyUser, initAnalytics } from '../lib/analytics';
 import { identifyForMonitoring, initErrorMonitoring } from '../lib/observability';
 import { useAuthStore } from '../store/auth.store';
 
 // خارج المكوّن عمداً: يبدأ الرصد لحظة تحميل الحزمة، فيلتقط حتى أخطاء أول رسم
 // (وهي تحديداً الأخطاء التي تُفرِغ الشاشة قبل أن يعمل أي useEffect).
 initErrorMonitoring();
+initAnalytics();
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(
@@ -39,6 +41,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       if (!session) return;
       setSession(session.user, session.accessToken);
       identifyForMonitoring(session.user);
+      identifyUser(session.user);
     });
   }, [setSession]);
 

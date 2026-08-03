@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../../prototype/components/Icon/Icon';
 import { backendGet } from '../../../prototype/lib/backendClient';
+import { AnalyticsEvent, track } from '../../../lib/analytics';
 
 type MyPayment = { id: string; status: string };
 
@@ -58,11 +59,26 @@ function usePaymentStatus(paymentId: string | null, initial: string | null) {
   return status;
 }
 
+/**
+ * حدث الشراء يُسجَّل هنا لا عند الضغط على «ادفع»: هذه أول لحظة نعرف فيها أن
+ * البوابة سوّت الدفعة فعلاً. والحارس يمنع تكرار الحدث عند إعادة تحميل الصفحة.
+ */
+function usePurchaseTracking(paid: boolean, paymentId: string | null): void {
+  const reported = useRef(false);
+
+  useEffect(() => {
+    if (!paid || !paymentId || reported.current) return;
+    reported.current = true;
+    track(AnalyticsEvent.PURCHASE, { paymentId });
+  }, [paid, paymentId]);
+}
+
 export function PaymentCallbackClient() {
   const params = useSearchParams();
   const paymentId = params.get('paymentId');
   const status = usePaymentStatus(paymentId, params.get('status'));
   const paid = status === 'paid';
+  usePurchaseTracking(paid, paymentId);
   const failed = status === 'failed';
 
   return (

@@ -16,6 +16,7 @@ import {
   getRelatedPosts,
 } from '../fixtures/blogPosts'
 import { sampleCourses, statsLanding, trustLine } from '../fixtures/common'
+import { AnalyticsEvent, track } from '../../lib/analytics'
 import {
   dashboardPathForRole,
   isEtraSessionAuthed,
@@ -1305,6 +1306,7 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
     setCheckoutError(null)
     try {
       const code = couponOn ? couponCode.trim() : ''
+      track(AnalyticsEvent.CHECKOUT_STARTED, { kind: 'course', courseId: current.id })
       const result = await backendPost<{ paymentUrl: string }>('/payments/course', {
         courseId: current.id,
         ...(code ? { couponCode: code } : {}),
@@ -2072,6 +2074,9 @@ export function RegisterPage() {
           role,
         }),
       )
+      // يُسجَّل عند إنشاء الحساب لا عند تأكيد الرمز: القمع يقيس نيّة التسجيل،
+      // وتأكيد البريد خطوة تالية لها معدّل تسرّب مستقل يُقاس وحده.
+      track(AnalyticsEvent.SIGNUP, { role })
     } catch (error) {
       setFormError(
         error instanceof Error

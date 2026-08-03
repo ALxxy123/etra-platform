@@ -17,6 +17,7 @@ import { addCourseToCart, courseToCartItem, isEtraSessionAuthed } from '../lib/c
 import { backendErrorMessage, backendPost, useBackendData } from '../lib/backendClient'
 import { fetchCourseBySlug, searchCoursesFromBackend } from '../lib/backendData'
 import { formatArCurrency } from '../lib/formatAr'
+import { AnalyticsEvent, track } from '../../lib/analytics'
 import './store-page.css'
 
 type StoreKindFilter = 'mentoring' | 'bootcamp' | 'workshop' | 'bit'
@@ -74,6 +75,7 @@ export function StoreSubscriptionsPage() {
     setBusy(true)
     setError(null)
     try {
+      track(AnalyticsEvent.CHECKOUT_STARTED, { kind: 'subscription', period })
       const checkout = await backendPost<{ paymentUrl: string }>('/payments/subscription', {
         plan: period === 'yearly' ? 'YEARLY' : 'MONTHLY',
       })
@@ -366,6 +368,7 @@ export function StoreProductsPage() {
     setEnrollingId(courseId)
     try {
       await backendPost('/enrollments', { courseId })
+      track(AnalyticsEvent.ENROLL_FREE, { courseId })
       navigate('/student/courses')
     } catch (err) {
       // 409 = مسجّل مسبقاً → انتقل لدوراتي؛ غير ذلك رسالة خطأ.
