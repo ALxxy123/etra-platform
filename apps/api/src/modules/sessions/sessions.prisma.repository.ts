@@ -1,0 +1,239 @@
+import { Injectable } from '@nestjs/common';
+import type {
+  LiveSession,
+  MentorSchedule,
+  Prisma,
+  SessionActionItem,
+  SessionParticipant,
+} from '@prisma/client';
+import { PrismaService } from '../../database/prisma/prisma.service';
+import type {
+  ISessionsRepository,
+  SessionListFilter,
+  SessionWithRelations,
+} from './sessions.repository';
+
+/** الحقول المعروضة عن أي مستخدم داخل الجلسة — لا بريد ولا هاتف. */
+const PUBLIC_USER = { id: true, fullName: true, avatarUrl: true } as const;
+
+const SESSION_INCLUDE = {
+  mentor: { select: PUBLIC_USER },
+  course: { select: { id: true, title: true } },
+  participants: {
+    include: { student: { select: PUBLIC_USER } },
+    orderBy: { createdAt: 'asc' },
+  },
+  actionItems: { orderBy: { order: 'asc' } },
+} satisfies Prisma.LiveSessionInclude;
+
+@Injectable()
+export class PrismaSessionsRepository implements ISessionsRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** شرط النطاق الزمني — `upcoming` يقيس بنهاية الجلسة لا ببدايتها، فجلسة
+   *  جارية الآن ما زالت «قادمة» بالنسبة لمن سيلتحق بها. */
+  private scopeWhere(filter: SessionListFilter): Prisma.LiveSessionWhereInput {
+    if (filter.scope === 'upcoming') return { endAt: { gte: filter.now } };
+    if (filter.scope === 'past') return { endAt: { lt: filter.now } };
+    return {};
+  }
+
+  findById(id: string): Promise<SessionWithRelations | null> {
+    return this.prisma.liveSession.findFirst({
+      where: { id, deletedAt: null },
+      include: SESSION_INCLUDE,
+    }) as Promise<SessionWithRelations | null>;
+  }
+
+  create(data: Prisma.LiveSessionCreateInput): Promise<LiveSession> {
+    return this.prisma.liveSession.create({ data });
+  }
+
+  createBooking(params: {
+    schedule: MentorSchedule;
+    studentId: string;
+    goals?: string;
+  }): Promise<LiveSession> {
+    const { schedule, studentId, goals } = params;
+    // إسناد قياسي لـ`scheduleId` و`mentorId` (unchecked create): يصدر INSERT
+    // واحداً بالقيمة كما هي، فيحكم فيه فهرس التفرّد ويرتدّ التكرار بـP2002.
+    // استعمال `connect` هنا يجعل Prisma تفصل الجلسة القائمة عن الفتحة أولاً.
+    return this.prisma.liveSession.create({
+      data: {
+        mentorId: schedule.mentorId,
+        scheduleId: schedule.id,
+        title: schedule.title,
+        description: schedule.description,
+        kind: 'ONE_ON_ONE',
+        capacity: 1,
+        startAt: schedule.startAt,
+        endAt: schedule.endAt,
+        meetingUrl: schedule.meetingUrl,
+        participants: { create: { studentId, goals } },
+      },
+    });
+  }
+
+  update(id: string, data: Prisma.LiveSessionUpdateInput): Promise<LiveSession> {
+    return this.prisma.liveSession.update({ where: { id }, data });
+  }
+
+  listForMentor(
+    mentorId: string,
+    filter: SessionListFilter,
+  ): Promise<SessionWithRelations[]> {
+    return this.prisma.liveSession.findMany({
+      where: { mentorId, deletedAt: null, ...this.scopeWhere(filter) },
+      include: SESSION_INCLUDE,
+      orderBy: { startAt: filter.scope === 'past' ? 'desc' : 'asc' },
+      take: 100,
+    }) as Promise<SessionWithRelations[]>;
+  }
+
+  listForStudent(
+    studentId: string,
+    filter: SessionListFilter,
+  ): Promise<SessionWithRelations[]> {
+    return this.prisma.liveSession.findMany({
+      where: {
+        deletedAt: null,
+        participants: { some: { studentId } },
+        ...this.scopeWhere(filter),
+      },
+      include: SESSION_INCLUDE,
+      orderBy: { startAt: filter.scope === 'past' ? 'desc' : 'asc' },
+      take: 100,
+    }) as Promise<SessionWithRelations[]>;
+  }
+
+  listOpenGroupSessions(now: Date): Promise<SessionWithRelations[]> {
+    return this.prisma.liveSession.findMany({
+      where: {
+        deletedAt: null,
+        kind: 'GROUP',
+        status: 'SCHEDULED',
+        startAt: { gte: now },
+      },
+      include: SESSION_INCLUDE,
+      orderBy: { startAt: 'asc' },
+      take: 50,
+    }) as Promise<SessionWithRelations[]>;
+  }
+
+  countParticipants(sessionId: string): Promise<number> {
+    return this.prisma.sessionParticipant.count({ where: { sessionId } });
+  }
+
+  findParticipant(
+    sessionId: string,
+    studentId: string,
+  ): Promise<SessionParticipant | null> {
+    return this.prisma.sessionParticipant.findUnique({
+      where: { sessionId_studentId: { sessionId, studentId } },
+    });
+  }
+
+  addParticipant(
+    sessionId: string,
+    studentId: string,
+    goals?: string,
+  ): Promise<SessionParticipant> {
+    return this.prisma.sessionParticipant.create({
+      data: { sessionId, studentId, goals },
+    });
+  }
+
+  async removeParticipant(sessionId: string, studentId: string): Promise<void> {
+    await this.prisma.sessionParticipant.delete({
+      where: { sessionId_studentId: { sessionId, studentId } },
+    });
+  }
+
+  setAttendance(
+    sessionId: string,
+    studentId: string,
+    attended: boolean,
+  ): Promise<SessionParticipant> {
+    return this.prisma.sessionParticipant.update({
+      where: { sessionId_studentId: { sessionId, studentId } },
+      data: { attended },
+    });
+  }
+
+  addActionItem(
+    sessionId: string,
+    text: string,
+    order: number,
+  ): Promise<SessionActionItem> {
+    return this.prisma.sessionActionItem.create({
+      data: { sessionId, text, order },
+    });
+  }
+
+  updateActionItem(
+    id: string,
+    data: { text?: string; done?: boolean; order?: number },
+  ): Promise<SessionActionItem> {
+    return this.prisma.sessionActionItem.update({ where: { id }, data });
+  }
+
+  findActionItem(id: string): Promise<SessionActionItem | null> {
+    return this.prisma.sessionActionItem.findUnique({ where: { id } });
+  }
+
+  async deleteActionItem(id: string): Promise<void> {
+    await this.prisma.sessionActionItem.delete({ where: { id } });
+  }
+
+  countActionItems(sessionId: string): Promise<number> {
+    return this.prisma.sessionActionItem.count({ where: { sessionId } });
+  }
+
+  findSchedule(id: string): Promise<MentorSchedule | null> {
+    return this.prisma.mentorSchedule.findFirst({
+      where: { id, deletedAt: null },
+    });
+  }
+
+  createSchedule(data: Prisma.MentorScheduleCreateInput): Promise<MentorSchedule> {
+    return this.prisma.mentorSchedule.create({ data });
+  }
+
+  deleteSchedule(id: string): Promise<MentorSchedule> {
+    return this.prisma.mentorSchedule.update({
+      where: { id },
+      data: { deletedAt: new Date() },
+    });
+  }
+
+  listSchedules(
+    mentorId: string,
+    from: Date,
+  ): Promise<Array<MentorSchedule & { session: LiveSession | null }>> {
+    return this.prisma.mentorSchedule.findMany({
+      where: { mentorId, deletedAt: null, endAt: { gte: from } },
+      include: { session: true },
+      orderBy: { startAt: 'asc' },
+      take: 200,
+    });
+  }
+
+  listOpenSchedules(
+    from: Date,
+    mentorId?: string,
+  ): Promise<Array<MentorSchedule & { mentor: { id: string; fullName: string } }>> {
+    return this.prisma.mentorSchedule.findMany({
+      where: {
+        deletedAt: null,
+        startAt: { gte: from },
+        // فتحة شاغرة = لا جلسة مرتبطة بها. القيد @unique على scheduleId يضمن
+        // أن الارتباط واحد لواحد، فغياب السجل كافٍ للحكم بالشغور.
+        session: { is: null },
+        ...(mentorId ? { mentorId } : {}),
+      },
+      include: { mentor: { select: { id: true, fullName: true } } },
+      orderBy: { startAt: 'asc' },
+      take: 200,
+    });
+  }
+}

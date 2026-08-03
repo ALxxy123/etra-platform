@@ -1,0 +1,494 @@
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { describe, expect, it, vi } from 'vitest';
+import { SessionsService } from './sessions.service';
+import {
+  createSessionSchema,
+  updateSessionSchema,
+} from './dto/session.dto';
+
+const NOW = new Date('2026-08-03T10:00:00.000Z');
+const FUTURE = new Date('2026-08-04T10:00:00.000Z');
+const PAST = new Date('2026-08-02T10:00:00.000Z');
+
+const STUDENT = { id: 'student-1', role: 'STUDENT' } as never;
+const MENTOR = { id: 'mentor-1', role: 'MENTOR' } as never;
+
+/** ساعة ثابتة: قواعد «لا حجز في الماضي» لا تُختبر بساعة تتحرّك. */
+class TestSessionsService extends SessionsService {
+  protected override now(): Date {
+    return NOW;
+  }
+}
+
+function build(overrides: {
+  repository?: Record<string, unknown>;
+  access?: Record<string, unknown>;
+}) {
+  const notifications = { create: vi.fn().mockResolvedValue({}) };
+  const service = new TestSessionsService(
+    overrides.repository as never,
+    overrides.access as never,
+    notifications as never,
+  );
+  return { service, notifications };
+}
+
+function uniqueViolation() {
+  return new Prisma.PrismaClientKnownRequestError('duplicate', {
+    code: 'P2002',
+    clientVersion: '7.9.0',
+  });
+}
+
+describe('SessionsService.book', () => {
+  it('يرفض الحجز في موعد مضى', async () => {
+    const { service } = build({
+      repository: {
+        findSchedule: vi.fn().mockResolvedValue({
+          id: 'slot-1',
+          mentorId: 'mentor-1',
+          startAt: PAST,
+          endAt: PAST,
+          title: 'موعد قديم',
+        }),
+      },
+    });
+
+    await expect(
+      service.book('student-1', { scheduleId: 'slot-1' } as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('يرفض موعداً غير موجود', async () => {
+    const { service } = build({
+      repository: { findSchedule: vi.fn().mockResolvedValue(null) },
+    });
+
+    await expect(
+      service.book('student-1', { scheduleId: 'missing' } as never),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('يحوّل سباق الحجز على الفتحة نفسها إلى 409 لا 500', async () => {
+    // قيد @unique على scheduleId هو خط الدفاع؛ الخدمة تترجم انتهاكه لرسالة مفهومة
+    const { service } = build({
+      repository: {
+        findSchedule: vi.fn().mockResolvedValue({
+          id: 'slot-1',
+          mentorId: 'mentor-1',
+          startAt: FUTURE,
+          endAt: FUTURE,
+          title: 'استشارة',
+        }),
+        createBooking: vi.fn().mockRejectedValue(uniqueViolation()),
+      },
+    });
+
+    await expect(
+      service.book('student-1', { scheduleId: 'slot-1' } as never),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('يحجز عبر createBooking لا عبر create — منعاً لسرقة الفتحة', async () => {
+    // `create` مع `schedule: { connect }` يفكّ ارتباط الجلسة السابقة بالفتحة
+    // بدل أن يصطدم بقيد التفرّد، فيسرق الحاجزُ الثاني موعدَ الأول بصمت.
+    const createBooking = vi.fn().mockResolvedValue({ id: 'session-1' });
+    const create = vi.fn();
+    const schedule = {
+      id: 'slot-1',
+      mentorId: 'mentor-1',
+      startAt: FUTURE,
+      endAt: FUTURE,
+      title: 'استشارة',
+      description: null,
+      meetingUrl: null,
+    };
+    const { service, notifications } = build({
+      repository: {
+        findSchedule: vi.fn().mockResolvedValue(schedule),
+        createBooking,
+        create,
+      },
+    });
+
+    await service.book('student-1', {
+      scheduleId: 'slot-1',
+      goals: 'مراجعة المشروع',
+    } as never);
+
+    expect(create).not.toHaveBeenCalled();
+    expect(createBooking).toHaveBeenCalledWith({
+      schedule,
+      studentId: 'student-1',
+      goals: 'مراجعة المشروع',
+    });
+    expect(notifications.create).toHaveBeenCalledOnce();
+  });
+});
+
+describe('SessionsService.join', () => {
+  const groupSession = {
+    id: 'session-1',
+    kind: 'GROUP',
+    status: 'SCHEDULED',
+    capacity: 3,
+    startAt: FUTURE,
+    title: 'ورشة',
+    mentorId: 'mentor-1',
+    participants: [],
+  };
+
+  it('يرفض الانضمام لجلسة فردية', async () => {
+    const { service } = build({
+      access: {
+        getSessionOrThrow: vi
+          .fn()
+          .mockResolvedValue({ ...groupSession, kind: 'ONE_ON_ONE' }),
+      },
+      repository: {},
+    });
+
+    await expect(
+      service.join('student-1', 'session-1', {} as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('يرفض الانضمام لجلسة ملغاة', async () => {
+    const { service } = build({
+      access: {
+        getSessionOrThrow: vi
+          .fn()
+          .mockResolvedValue({ ...groupSession, status: 'CANCELLED' }),
+      },
+      repository: {},
+    });
+
+    await expect(
+      service.join('student-1', 'session-1', {} as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('يرفض الانضمام بعد اكتمال المقاعد', async () => {
+    const { service } = build({
+      access: { getSessionOrThrow: vi.fn().mockResolvedValue(groupSession) },
+      repository: { countParticipants: vi.fn().mockResolvedValue(3) },
+    });
+
+    await expect(
+      service.join('student-1', 'session-1', {} as never),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('يترجم الانضمام المكرر إلى 409', async () => {
+    const { service } = build({
+      access: { getSessionOrThrow: vi.fn().mockResolvedValue(groupSession) },
+      repository: {
+        countParticipants: vi.fn().mockResolvedValue(1),
+        addParticipant: vi.fn().mockRejectedValue(uniqueViolation()),
+      },
+    });
+
+    await expect(
+      service.join('student-1', 'session-1', {} as never),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('ينضم بنجاح حين يتوفّر مقعد', async () => {
+    const addParticipant = vi.fn().mockResolvedValue({ id: 'p-1' });
+    const { service } = build({
+      access: { getSessionOrThrow: vi.fn().mockResolvedValue(groupSession) },
+      repository: {
+        countParticipants: vi.fn().mockResolvedValue(1),
+        addParticipant,
+      },
+    });
+
+    await expect(
+      service.join('student-1', 'session-1', { goals: 'أتعلم' } as never),
+    ).resolves.toEqual({ id: 'p-1' });
+    expect(addParticipant).toHaveBeenCalledWith('session-1', 'student-1', 'أتعلم');
+  });
+});
+
+describe('SessionsService.leave', () => {
+  const oneOnOne = {
+    id: 'session-1',
+    kind: 'ONE_ON_ONE',
+    status: 'SCHEDULED',
+    startAt: FUTURE,
+    title: 'استشارة',
+    mentorId: 'mentor-1',
+    participants: [{ studentId: 'student-1' }],
+  };
+
+  it('يلغي الجلسة الفردية بانسحاب صاحبها ويُشعر المرشد', async () => {
+    const update = vi.fn().mockResolvedValue({});
+    const { service, notifications } = build({
+      access: { getSessionOrThrow: vi.fn().mockResolvedValue(oneOnOne) },
+      repository: {
+        findParticipant: vi.fn().mockResolvedValue({ id: 'p-1' }),
+        removeParticipant: vi.fn().mockResolvedValue(undefined),
+        update,
+      },
+    });
+
+    await service.leave('student-1', 'session-1');
+
+    expect(update).toHaveBeenCalledWith('session-1', { status: 'CANCELLED' });
+    expect(notifications.create).toHaveBeenCalledOnce();
+  });
+
+  it('لا يلغي الجلسة الجماعية بانسحاب مشارك واحد', async () => {
+    const update = vi.fn();
+    const { service } = build({
+      access: {
+        getSessionOrThrow: vi
+          .fn()
+          .mockResolvedValue({ ...oneOnOne, kind: 'GROUP', capacity: 5 }),
+      },
+      repository: {
+        findParticipant: vi.fn().mockResolvedValue({ id: 'p-1' }),
+        removeParticipant: vi.fn().mockResolvedValue(undefined),
+        update,
+      },
+    });
+
+    await service.leave('student-1', 'session-1');
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('يرفض الانسحاب بعد بدء الجلسة', async () => {
+    const { service } = build({
+      access: {
+        getSessionOrThrow: vi
+          .fn()
+          .mockResolvedValue({ ...oneOnOne, startAt: PAST }),
+      },
+      repository: {},
+    });
+
+    await expect(service.leave('student-1', 'session-1')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+  });
+
+  it('يرفض انسحاب من ليس مشاركاً', async () => {
+    const { service } = build({
+      access: { getSessionOrThrow: vi.fn().mockResolvedValue(oneOnOne) },
+      repository: { findParticipant: vi.fn().mockResolvedValue(null) },
+    });
+
+    await expect(service.leave('other', 'session-1')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+});
+
+describe('SessionsService.update', () => {
+  const session = {
+    id: 'session-1',
+    status: 'SCHEDULED',
+    title: 'ورشة',
+    participants: [{ studentId: 's1' }, { studentId: 's2' }],
+  };
+
+  it('يرفض خفض السعة تحت عدد المشاركين الحاليين', async () => {
+    const { service } = build({
+      access: { ensureCanManage: vi.fn().mockResolvedValue(session) },
+      repository: {},
+    });
+
+    await expect(
+      service.update(MENTOR, 'session-1', { capacity: 1 } as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('يُشعر المشاركين عند تغيّر الموعد', async () => {
+    const { service, notifications } = build({
+      access: { ensureCanManage: vi.fn().mockResolvedValue(session) },
+      repository: { update: vi.fn().mockResolvedValue({}) },
+    });
+
+    await service.update(MENTOR, 'session-1', {
+      startAt: FUTURE,
+      endAt: FUTURE,
+    } as never);
+
+    expect(notifications.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('لا يُشعر أحداً عند تعديل العنوان وحده', async () => {
+    const { service, notifications } = build({
+      access: { ensureCanManage: vi.fn().mockResolvedValue(session) },
+      repository: { update: vi.fn().mockResolvedValue({}) },
+    });
+
+    await service.update(MENTOR, 'session-1', { title: 'عنوان جديد' } as never);
+    expect(notifications.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('SessionsService.complete', () => {
+  const session = {
+    id: 'session-1',
+    status: 'SCHEDULED',
+    title: 'ورشة',
+    participants: [{ studentId: 's1' }],
+  };
+
+  it('يرفض حضوراً لمعرّف ليس مشاركاً', async () => {
+    const { service } = build({
+      access: { ensureCanManage: vi.fn().mockResolvedValue(session) },
+      repository: { setAttendance: vi.fn() },
+    });
+
+    await expect(
+      service.complete(MENTOR, 'session-1', {
+        attendance: { intruder: true },
+      } as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('يرفض إنهاء جلسة ملغاة', async () => {
+    const { service } = build({
+      access: {
+        ensureCanManage: vi
+          .fn()
+          .mockResolvedValue({ ...session, status: 'CANCELLED' }),
+      },
+      repository: {},
+    });
+
+    await expect(
+      service.complete(MENTOR, 'session-1', {} as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('يسجّل الحضور ويُرسل الملخص', async () => {
+    const setAttendance = vi.fn().mockResolvedValue({});
+    const { service, notifications } = build({
+      access: { ensureCanManage: vi.fn().mockResolvedValue(session) },
+      repository: { setAttendance, update: vi.fn().mockResolvedValue({}) },
+    });
+
+    await service.complete(MENTOR, 'session-1', {
+      summary: 'راجعنا المشروع',
+      attendance: { s1: true },
+    } as never);
+
+    expect(setAttendance).toHaveBeenCalledWith('session-1', 's1', true);
+    expect(notifications.create).toHaveBeenCalledOnce();
+  });
+});
+
+describe('SessionsService.create', () => {
+  it('يثبّت سعة الجلسة الفردية على واحد مهما أُرسل', async () => {
+    const create = vi.fn().mockResolvedValue({ id: 's' });
+    const { service } = build({ repository: { create } });
+
+    await service.create(MENTOR, {
+      title: 'فردية',
+      kind: 'ONE_ON_ONE',
+      capacity: 50,
+      startAt: FUTURE,
+      endAt: FUTURE,
+    } as never);
+
+    expect((create.mock.calls[0]![0] as { capacity: number }).capacity).toBe(1);
+  });
+
+  it('يرفع سعة الجلسة الجماعية إلى مقعدين على الأقل', async () => {
+    const create = vi.fn().mockResolvedValue({ id: 's' });
+    const { service } = build({ repository: { create } });
+
+    await service.create(MENTOR, {
+      title: 'جماعية',
+      kind: 'GROUP',
+      capacity: 1,
+      startAt: FUTURE,
+      endAt: FUTURE,
+    } as never);
+
+    expect((create.mock.calls[0]![0] as { capacity: number }).capacity).toBe(2);
+  });
+
+  it('يرفض جلسة تبدأ في الماضي', async () => {
+    const { service } = build({ repository: { create: vi.fn() } });
+
+    await expect(
+      service.create(MENTOR, {
+        title: 'قديمة',
+        kind: 'GROUP',
+        capacity: 5,
+        startAt: PAST,
+        endAt: PAST,
+      } as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('مخططات الجلسة', () => {
+  const base = {
+    title: 'ورشة عملية',
+    startAt: '2026-08-04T10:00:00.000Z',
+    endAt: '2026-08-04T11:00:00.000Z',
+  };
+
+  it('يقبل نافذة صحيحة ويحوّل النص إلى تاريخ', () => {
+    const parsed = createSessionSchema.parse(base);
+    expect(parsed.startAt).toBeInstanceOf(Date);
+    expect(parsed.kind).toBe('GROUP');
+  });
+
+  it('يرفض نهاية قبل البداية', () => {
+    const result = createSessionSchema.safeParse({
+      ...base,
+      endAt: '2026-08-04T09:00:00.000Z',
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('يرفض جلسة تتجاوز ٨ ساعات', () => {
+    const result = createSessionSchema.safeParse({
+      ...base,
+      endAt: '2026-08-04T20:00:00.000Z',
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('يرفض تعديل التوقيت بطرف واحد', () => {
+    expect(updateSessionSchema.safeParse({ startAt: base.startAt }).success).toBe(
+      false,
+    );
+    expect(
+      updateSessionSchema.safeParse({ startAt: base.startAt, endAt: base.endAt })
+        .success,
+    ).toBe(true);
+  });
+
+  it('يسمح بتعديل لا يمسّ التوقيت', () => {
+    expect(updateSessionSchema.safeParse({ title: 'جديد' }).success).toBe(true);
+  });
+});
+
+describe('SessionsService.listMine', () => {
+  it('يوجّه الطالب لقائمة المشاركة والمرشد لقائمة الجلسات التي يقودها', async () => {
+    const listForStudent = vi.fn().mockResolvedValue([]);
+    const listForMentor = vi.fn().mockResolvedValue([]);
+    const { service } = build({
+      repository: { listForStudent, listForMentor },
+    });
+
+    await service.listMine(STUDENT, 'upcoming');
+    expect(listForStudent).toHaveBeenCalledOnce();
+    expect(listForMentor).not.toHaveBeenCalled();
+
+    await service.listMine(MENTOR, 'upcoming');
+    expect(listForMentor).toHaveBeenCalledOnce();
+  });
+});

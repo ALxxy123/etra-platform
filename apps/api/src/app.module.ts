@@ -36,6 +36,10 @@ import { ReportsModule } from './modules/reports/reports.module';
 import { SupportModule } from './modules/support/support.module';
 import { AnnouncementsModule } from './modules/announcements/announcements.module';
 import { MaintenanceModule } from './modules/maintenance/maintenance.module';
+import { SessionsModule } from './modules/sessions/sessions.module';
+import { CommunityModule } from './modules/community/community.module';
+import { ChatModule } from './modules/chat/chat.module';
+import { PlaygroundModule } from './modules/playground/playground.module';
 
 @Module({
   imports: [
@@ -76,6 +80,10 @@ import { MaintenanceModule } from './modules/maintenance/maintenance.module';
     ReportsModule,
     SupportModule,
     AnnouncementsModule,
+    SessionsModule,
+    CommunityModule,
+    ChatModule,
+    PlaygroundModule,
   ],
   controllers: [AppController],
   providers: [

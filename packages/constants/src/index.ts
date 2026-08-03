@@ -212,6 +212,8 @@ export const SOCKET_EVENTS = {
   ENROLLMENT_CONFIRMED: 'enrollment:confirmed',
   CERTIFICATE_READY: 'certificate:ready',
   COURSE_PROGRESS_UPDATED: 'course:progress-updated',
+  CHAT_MESSAGE_NEW: 'chat:message',
+  CHAT_CONVERSATION_NEW: 'chat:conversation',
 } as const;
 
 /** أسماء طوابير BullMQ */

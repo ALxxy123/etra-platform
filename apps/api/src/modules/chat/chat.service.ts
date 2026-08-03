@@ -1,0 +1,159 @@
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { ROLES, SOCKET_EVENTS } from '@etra/constants';
+import type { AuthUser } from '@etra/types';
+import { ModerationService } from '../moderation/moderation.service';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { ChatAccessService } from './chat-access.service';
+import {
+  CHAT_REPOSITORY,
+  type ConversationSummary,
+  type IChatRepository,
+  type MessageWithSender,
+} from './chat.repository';
+import type { SendMessageDto, StartConversationDto } from './dto/chat.dto';
+
+const PAGE_SIZE = 50;
+
+@Injectable()
+export class ChatService {
+  constructor(
+    @Inject(CHAT_REPOSITORY) private readonly repository: IChatRepository,
+    private readonly access: ChatAccessService,
+    private readonly realtime: RealtimeGateway,
+    private readonly moderation: ModerationService,
+  ) {}
+
+  /** قائمة المحادثات مع عدّاد غير المقروء لكل واحدة. */
+  async listMine(userId: string) {
+    const [conversations, unread] = await Promise.all([
+      this.repository.listForUser(userId),
+      this.repository.countUnread(userId),
+    ]);
+    return conversations.map((conversation) => ({
+      ...conversation,
+      unreadCount: unread.get(conversation.id) ?? 0,
+    }));
+  }
+
+  /**
+   * يفتح محادثة مع طرف، أو يعيد القائمة بينهما إن وُجدت.
+   * إعادة استعمال المحادثة القائمة مقصودة: نسختان لنفس الطرفين تشتّتان السجل
+   * وتجعلان «غير المقروء» بلا معنى.
+   */
+  async start(user: AuthUser, dto: StartConversationDto) {
+    await this.access.ensureCanStartWith(user, dto.userId);
+
+    const existing = await this.repository.findDirectBetween(user.id, dto.userId);
+    const conversation = existing
+      ? await this.getOrThrow(existing.id)
+      : await this.repository.createDirect(user.id, dto.userId, dto.subject);
+
+    if (!existing) {
+      this.realtime.emitToUser(
+        dto.userId,
+        SOCKET_EVENTS.CHAT_CONVERSATION_NEW,
+        { conversationId: conversation.id },
+      );
+    }
+    if (dto.message) {
+      await this.sendMessage(user, conversation.id, { body: dto.message });
+      return this.getOrThrow(conversation.id);
+    }
+    return conversation;
+  }
+
+  async getOne(user: AuthUser, id: string): Promise<ConversationSummary> {
+    const conversation = await this.getOrThrow(id);
+    this.ensureMember(user, conversation);
+    return conversation;
+  }
+
+  /**
+   * الرسائل من الأحدث للأقدم مع ترحيل بالمؤشّر الزمني.
+   * الترحيل بالإزاحة يتخطّى رسائل أو يكرّرها حين تصل رسالة جديدة أثناء التصفّح،
+   * فالمؤشّر (`before`) هو الصحيح هنا.
+   */
+  async listMessages(
+    user: AuthUser,
+    conversationId: string,
+    before?: string,
+  ): Promise<MessageWithSender[]> {
+    const conversation = await this.getOrThrow(conversationId);
+    this.ensureMember(user, conversation);
+
+    const cursor = before ? new Date(before) : undefined;
+    return this.repository.listMessages({
+      conversationId,
+      before: cursor && !Number.isNaN(cursor.getTime()) ? cursor : undefined,
+      take: PAGE_SIZE,
+    });
+  }
+
+  async sendMessage(
+    user: AuthUser,
+    conversationId: string,
+    dto: SendMessageDto,
+  ): Promise<MessageWithSender> {
+    const conversation = await this.getOrThrow(conversationId);
+    this.ensureMember(user, conversation);
+
+    const banned = await this.moderation.findBanned(dto.body);
+    if (banned) {
+      throw new ForbiddenException('الرسالة تحتوي كلمات غير مسموح بها');
+    }
+
+    const message = await this.repository.createMessage({
+      conversationId,
+      senderId: user.id,
+      body: dto.body,
+    });
+
+    for (const participant of conversation.participants) {
+      if (participant.userId === user.id) continue;
+      this.realtime.emitToUser(
+        participant.userId,
+        SOCKET_EVENTS.CHAT_MESSAGE_NEW,
+        message,
+      );
+    }
+    return message;
+  }
+
+  async markRead(user: AuthUser, conversationId: string): Promise<void> {
+    const conversation = await this.getOrThrow(conversationId);
+    this.ensureMember(user, conversation);
+    await this.repository.markRead(conversationId, user.id, new Date());
+  }
+
+  /** حذف رسالة: كاتبها أو المدير. الحذف ناعم ليبقى أثر الإشراف. */
+  async deleteMessage(user: AuthUser, messageId: string): Promise<void> {
+    const message = await this.repository.findMessage(messageId);
+    if (!message) throw new NotFoundException('الرسالة غير موجودة');
+    if (message.senderId !== user.id && user.role !== ROLES.ADMIN) {
+      throw new ForbiddenException('لا تملك صلاحية حذف هذه الرسالة');
+    }
+    await this.repository.softDeleteMessage(messageId);
+  }
+
+  // ─────────────────────────────── مساعدات ───────────────────────────────
+
+  private async getOrThrow(id: string): Promise<ConversationSummary> {
+    const conversation = await this.repository.findById(id);
+    if (!conversation) throw new NotFoundException('المحادثة غير موجودة');
+    return conversation;
+  }
+
+  /**
+   * العضوية شرط الوصول — والمدير ليس استثناءً هنا عمداً: قراءة رسائل خاصة بين
+   * طرفين آخرين ليست صلاحية إدارية، وأي تدخّل يبدأ بمحادثة يُدعى إليها.
+   */
+  private ensureMember(user: AuthUser, conversation: ConversationSummary): void {
+    const member = conversation.participants.some((p) => p.userId === user.id);
+    if (!member) throw new ForbiddenException('لست طرفاً في هذه المحادثة');
+  }
+}

@@ -221,6 +221,19 @@ model User {
   supportMessages  SupportMessage[]
   announcements    Announcement[]   @relation("AnnouncementAuthor")
 
+  // Live sessions
+  mentoredSessions    LiveSession[]        @relation("SessionMentor")
+  sessionParticipation SessionParticipant[] @relation("SessionStudent")
+
+  // Community + direct messages
+  forumThreads   ForumThread[]             @relation("ThreadAuthor")
+  forumReplies   ForumReply[]              @relation("ReplyAuthor")
+  conversations  ConversationParticipant[] @relation("ConversationMember")
+  sentMessages   Message[]                 @relation("MessageSender")
+
+  // Code playground
+  codeSnippets CodeSnippet[] @relation("SnippetAuthor")
+
   @@index([role])
   @@index([status])
   @@index([deletedAt])
@@ -313,7 +326,9 @@ model MentorSchedule {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  mentor User @relation(fields: [mentorId], references: [id], onDelete: Cascade)
+  mentor  User         @relation(fields: [mentorId], references: [id], onDelete: Cascade)
+  /// الجلسة المحجوزة على هذه الفتحة، إن حُجزت
+  session LiveSession?
 
   @@index([mentorId])
   @@index([startAt])
@@ -401,6 +416,7 @@ model Course {
   enrollments  Enrollment[]
   payments     Payment[]
   certificates Certificate[]
+  liveSessions LiveSession[]
 
   @@index([slug])
   @@index([status])
@@ -450,8 +466,9 @@ model Lesson {
 
   module      Module           @relation(fields: [moduleId], references: [id], onDelete: Cascade)
   resources   LessonResource[]
-  progress    LessonProgress[]
-  assignments Assignment[]
+  progress     LessonProgress[]
+  assignments  Assignment[]
+  codeSnippets CodeSnippet[]
   quizzes     Quiz[]
 
   @@index([moduleId])
@@ -1261,4 +1278,257 @@ model Announcement {
   @@index([isPublished, publishedAt])
   @@index([audience])
   @@map("announcements")
+}
+
+// ============================================================================
+// 11) LIVE SESSIONS — الجلسات المباشرة وملاحظاتها
+// ============================================================================
+
+enum SessionKind {
+  ONE_ON_ONE
+  GROUP
+}
+
+enum SessionStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+/// جلسة مباشرة بين مرشد وطالب واحد أو مجموعة.
+/// `scheduleId` يربط الجلسة بفتحة توفّر من تقويم المرشد حين تُحجز منها؛
+/// الجلسات الجماعية التي ينشئها المرشد مباشرةً تتركه فارغاً. القيد `@unique`
+/// عليه هو ما يمنع حجز الفتحة نفسها مرتين — الحماية في القاعدة لا في الكود.
+model LiveSession {
+  id           String        @id @default(uuid()) @db.Uuid
+  mentorId     String        @db.Uuid
+  courseId     String?       @db.Uuid
+  scheduleId   String?       @unique @db.Uuid
+  title        String
+  description  String?
+  kind         SessionKind   @default(ONE_ON_ONE)
+  status       SessionStatus @default(SCHEDULED)
+  startAt      DateTime
+  endAt        DateTime
+  meetingUrl   String?
+  /// الحد الأقصى للمشاركين — واحد للجلسة الفردية
+  capacity     Int           @default(1)
+  /// ملخص يكتبه المرشد عند إنهاء الجلسة ويُرسل للمشاركين
+  summary      String?
+  recordingUrl String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  mentor       User                 @relation("SessionMentor", fields: [mentorId], references: [id], onDelete: Cascade)
+  course       Course?              @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  schedule     MentorSchedule?      @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  participants SessionParticipant[]
+  actionItems  SessionActionItem[]
+
+  @@index([mentorId, startAt])
+  @@index([status])
+  @@index([startAt])
+  @@map("live_sessions")
+}
+
+model SessionParticipant {
+  id        String  @id @default(uuid()) @db.Uuid
+  sessionId String  @db.Uuid
+  studentId String  @db.Uuid
+  /// ما يريد الطالب تحقيقه من الجلسة — يكتبه عند الحجز
+  goals     String?
+  attended  Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  session LiveSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student User        @relation("SessionStudent", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, studentId])
+  @@index([studentId])
+  @@map("session_participants")
+}
+
+/// أهداف الجلسة ومهام ما بعدها — قائمة مرتّبة يحدّثها المرشد
+model SessionActionItem {
+  id        String  @id @default(uuid()) @db.Uuid
+  sessionId String  @db.Uuid
+  text      String
+  done      Boolean @default(false)
+  order     Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  session LiveSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@map("session_action_items")
+}
+
+// ============================================================================
+// 12) COMMUNITY — منتدى المجتمع
+// ============================================================================
+
+enum ThreadStatus {
+  OPEN
+  LOCKED
+  HIDDEN
+}
+
+model ForumCategory {
+  id          String  @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String  @unique
+  description String?
+  order       Int     @default(0)
+  isActive    Boolean @default(true)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  threads ForumThread[]
+
+  @@index([isActive, order])
+  @@map("forum_categories")
+}
+
+model ForumThread {
+  id          String       @id @default(uuid()) @db.Uuid
+  categoryId  String       @db.Uuid
+  authorId    String       @db.Uuid
+  title       String
+  body        String
+  status      ThreadStatus @default(OPEN)
+  isPinned    Boolean      @default(false)
+  viewCount   Int          @default(0)
+  replyCount  Int          @default(0)
+  /// يُحدَّث مع كل ردّ لترتيب القائمة بلا تجميع على جدول الردود
+  lastReplyAt DateTime?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  category ForumCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  author   User          @relation("ThreadAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  replies  ForumReply[]
+
+  @@index([categoryId, isPinned, lastReplyAt])
+  @@index([authorId])
+  @@index([status])
+  @@map("forum_threads")
+}
+
+model ForumReply {
+  id       String  @id @default(uuid()) @db.Uuid
+  threadId String  @db.Uuid
+  authorId String  @db.Uuid
+  /// ردّ على ردّ — علاقة ذاتية بمستوى تداخل واحد
+  parentId String? @db.Uuid
+  body     String
+  /// وسمها كاتب الموضوع إجابةً معتمدة
+  isAnswer Boolean @default(false)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  thread   ForumThread  @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  author   User         @relation("ReplyAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  parent   ForumReply?  @relation("ReplyThread", fields: [parentId], references: [id], onDelete: Cascade)
+  children ForumReply[] @relation("ReplyThread")
+
+  @@index([threadId, createdAt])
+  @@index([authorId])
+  @@map("forum_replies")
+}
+
+// ============================================================================
+// 13) DIRECT MESSAGES — المحادثات
+// ============================================================================
+
+model Conversation {
+  id            String    @id @default(uuid()) @db.Uuid
+  subject       String?
+  /// يُحدَّث مع كل رسالة لترتيب قائمة المحادثات بلا تجميع
+  lastMessageAt DateTime?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  participants ConversationParticipant[]
+  messages     Message[]
+
+  @@index([lastMessageAt])
+  @@map("conversations")
+}
+
+model ConversationParticipant {
+  id             String    @id @default(uuid()) @db.Uuid
+  conversationId String    @db.Uuid
+  userId         String    @db.Uuid
+  /// آخر لحظة قرأ فيها المستخدم المحادثة — تُشتقّ منها الرسائل غير المقروءة
+  lastReadAt     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation("ConversationMember", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_participants")
+}
+
+model Message {
+  id             String @id @default(uuid()) @db.Uuid
+  conversationId String @db.Uuid
+  senderId       String @db.Uuid
+  body           String
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@index([senderId])
+  @@map("messages")
+}
+
+// ============================================================================
+// 14) CODE PLAYGROUND — محرر الأكواد
+// ============================================================================
+
+/// حفظ محاولات الطالب في محرر الأكواد لكل درس.
+/// التنفيذ يجري في متصفح الطالب (WebAssembly) لا على الخادم — لا يُشغَّل كود
+/// مستخدم داخل عمليتنا إطلاقاً، فلا سطح هجوم من تنفيذ عشوائي.
+model CodeSnippet {
+  id         String  @id @default(uuid()) @db.Uuid
+  userId     String  @db.Uuid
+  lessonId   String? @db.Uuid
+  language   String  @default("python")
+  source     String
+  /// آخر مخرجات نفّذها الطالب في المتصفح — تُعرض عند العودة للدرس
+  lastOutput String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user   User    @relation("SnippetAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  lesson Lesson? @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId, language])
+  @@index([userId])
+  @@map("code_snippets")
 }

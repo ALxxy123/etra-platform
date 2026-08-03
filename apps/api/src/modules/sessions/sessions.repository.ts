@@ -1,0 +1,106 @@
+import type {
+  LiveSession,
+  MentorSchedule,
+  Prisma,
+  SessionActionItem,
+  SessionParticipant,
+} from '@prisma/client';
+
+export const SESSIONS_REPOSITORY = Symbol('SESSIONS_REPOSITORY');
+
+/**
+ * حدود الوصول للتخزين في وحدة الجلسات (عكس الاعتماد — D في SOLID).
+ * الخدمة تعتمد على هذا العقد لا على Prisma، فيبقى منطق الحجز والإنهاء قابلاً
+ * للاختبار بلا قاعدة بيانات، ويبقى استبدال طبقة التخزين ممكناً بلا مساسٍ به.
+ */
+export interface ISessionsRepository {
+  // ---- الجلسات ----
+  findById(id: string): Promise<SessionWithRelations | null>;
+  create(data: Prisma.LiveSessionCreateInput): Promise<LiveSession>;
+  /**
+   * حجز فتحة تقويم: ينشئ الجلسة ويضمّ الطالب في عملية واحدة.
+   *
+   * منفصلة عن `create` عمداً — الحجز يجب أن يُسنِد `scheduleId` كحقل قياسي لا
+   * عبر `connect`. الأخير يفكّ ارتباط الجلسة السابقة بالفتحة بدل أن يصطدم
+   * بقيد التفرّد، فيسرق حاجزٌ ثانٍ الموعدَ من الأول بلا خطأ.
+   */
+  createBooking(params: {
+    schedule: MentorSchedule;
+    studentId: string;
+    goals?: string;
+  }): Promise<LiveSession>;
+  update(id: string, data: Prisma.LiveSessionUpdateInput): Promise<LiveSession>;
+  listForMentor(
+    mentorId: string,
+    filter: SessionListFilter,
+  ): Promise<SessionWithRelations[]>;
+  listForStudent(
+    studentId: string,
+    filter: SessionListFilter,
+  ): Promise<SessionWithRelations[]>;
+  /** الجلسات الجماعية المفتوحة للانضمام (لم تمتلئ ولم يبدأ وقتها) */
+  listOpenGroupSessions(now: Date): Promise<SessionWithRelations[]>;
+
+  // ---- المشاركون ----
+  countParticipants(sessionId: string): Promise<number>;
+  findParticipant(
+    sessionId: string,
+    studentId: string,
+  ): Promise<SessionParticipant | null>;
+  addParticipant(
+    sessionId: string,
+    studentId: string,
+    goals?: string,
+  ): Promise<SessionParticipant>;
+  removeParticipant(sessionId: string, studentId: string): Promise<void>;
+  setAttendance(
+    sessionId: string,
+    studentId: string,
+    attended: boolean,
+  ): Promise<SessionParticipant>;
+
+  // ---- المهام والأهداف ----
+  addActionItem(
+    sessionId: string,
+    text: string,
+    order: number,
+  ): Promise<SessionActionItem>;
+  updateActionItem(
+    id: string,
+    data: { text?: string; done?: boolean; order?: number },
+  ): Promise<SessionActionItem>;
+  findActionItem(id: string): Promise<SessionActionItem | null>;
+  deleteActionItem(id: string): Promise<void>;
+  countActionItems(sessionId: string): Promise<number>;
+
+  // ---- فتحات تقويم المرشد ----
+  findSchedule(id: string): Promise<MentorSchedule | null>;
+  createSchedule(data: Prisma.MentorScheduleCreateInput): Promise<MentorSchedule>;
+  deleteSchedule(id: string): Promise<MentorSchedule>;
+  listSchedules(
+    mentorId: string,
+    from: Date,
+  ): Promise<Array<MentorSchedule & { session: LiveSession | null }>>;
+  /** الفتحات الشاغرة لكل المرشدين ابتداءً من `from` — لشاشة حجز الطالب */
+  listOpenSchedules(
+    from: Date,
+    mentorId?: string,
+  ): Promise<Array<MentorSchedule & { mentor: { id: string; fullName: string } }>>;
+}
+
+export type SessionListFilter = {
+  /** `upcoming` يشمل الجلسات المجدولة التي لم ينتهِ وقتها بعد */
+  scope: 'upcoming' | 'past' | 'all';
+  now: Date;
+};
+
+export type SessionWithRelations = LiveSession & {
+  mentor: { id: string; fullName: string; avatarUrl: string | null };
+  course: { id: string; title: string } | null;
+  participants: Array<
+    SessionParticipant & {
+      student: { id: string; fullName: string; avatarUrl: string | null };
+    }
+  >;
+  actionItems: SessionActionItem[];
+};
