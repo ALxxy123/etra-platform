@@ -324,3 +324,47 @@ export function subscriptionRenewedEmail(params: {
     ].join('\n'),
   };
 }
+
+/**
+ * تذكير بعملية شراء بدأت ولم تكتمل.
+ *
+ * ⚠️ الرسالة تُرسل مرة واحدة فقط لكل عملية. التذكير المتكرّر بشراء لم يتمّ
+ * يُقرأ إلحاحاً لا خدمة، ويكلّف اشتراك البريد سمعته لدى مزوّدي البريد.
+ */
+export function abandonedCheckoutEmail(params: {
+  to: string;
+  fullName: string;
+  description: string;
+  amount: number;
+  currency: string;
+  resumeUrl: string;
+}): MailMessage {
+  const title = 'أكمل عمليتك في إترا';
+  const amount = `${params.amount.toFixed(2)} ${params.currency}`;
+  return {
+    to: params.to,
+    subject: `${title} — ${params.description}`,
+    html: layout(
+      title,
+      `<p style="margin:0 0 6px">أهلاً ${escapeHtml(params.fullName)}، بدأت عملية شراء ولم تكتمل.</p>
+       <p style="margin:0;color:${MUTED}">ما زال بإمكانك إكمالها الآن:</p>
+
+       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 0;border-collapse:collapse">
+         ${row('المطلوب', params.description)}
+         ${row('المبلغ', amount, true)}
+       </table>
+
+       ${button(params.resumeUrl, 'إكمال الشراء')}
+       <p style="margin:0;color:${MUTED}">
+         إن كنت قد عدلت عن الشراء فتجاهل هذه الرسالة — لن نذكّرك بها مجدداً.
+       </p>`,
+      `${amount} · ${params.description}`,
+    ),
+    text: [
+      `أهلاً ${params.fullName}، بدأت عملية شراء في إترا ولم تكتمل.`,
+      `المطلوب: ${params.description}`,
+      `المبلغ: ${amount}`,
+      `لإكمالها: ${params.resumeUrl}`,
+    ].join('\n'),
+  };
+}

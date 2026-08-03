@@ -79,6 +79,14 @@ export const envSchema = z.object({
     .optional(),
   ZATCA_VAT_RATE: z.string().optional(),
 
+  // قناة الرسائل خارج المنصّة. الافتراضي `none`: قناة نشطة بلا قصد ترسل
+  // إلى أرقام حقيقية وتكلّف مالاً.
+  MESSAGE_CHANNEL_PROVIDER: z.enum(['none', 'whatsapp']).default('none'),
+  WHATSAPP_TOKEN: z.string().optional(),
+  WHATSAPP_PHONE_ID: z.string().optional(),
+  WHATSAPP_TEMPLATE_LANG: z.string().optional(),
+  WHATSAPP_TEMPLATE_ABANDONED: z.string().optional(),
+
   // مراقبة الأخطاء — بلا DSN تُعطَّل المراقبة كلياً بلا أي أثر على التشغيل
   SENTRY_DSN: z.string().url().optional(),
   SENTRY_ENVIRONMENT: z.string().optional(),

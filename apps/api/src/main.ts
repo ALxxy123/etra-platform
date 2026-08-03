@@ -130,9 +130,13 @@ function serveWebApp(
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
 
     const requested = decodeURIComponent(req.path).replace(/^\/+/, '');
-    // منع الخروج من مجلّد الواجهة (path traversal)
-    const target = resolve(webDist, requested);
-    if (requested && !target.startsWith(webDist)) return next();
+    // منع الخروج من مجلّد الواجهة (path traversal).
+    // الجذر يُمرَّر عبر `resolve` أيضاً: `WEB_DIST` قد يصل بشرطات أمامية على
+    // ويندوز بينما `resolve` يعيد شرطات خلفية، فالمقارنة النصّية تفشل
+    // ويُرفض كل مسار عدا `/` — أي تُقدَّم الواجهة على الجذر وحده.
+    const root = resolve(webDist);
+    const target = resolve(root, requested);
+    if (requested && !target.startsWith(root)) return next();
 
     for (const candidate of [
       join(target, 'index.html'),

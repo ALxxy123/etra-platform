@@ -1,0 +1,118 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { PrismaService } from '../../database/prisma/prisma.service';
+import { MailService } from '../mail/mail.service';
+import { abandonedCheckoutEmail } from '../mail/mail.templates';
+import { MessagingService } from '../notifications/messaging.service';
+import { NotificationsService } from '../notifications/notifications.service';
+
+/** لا نذكّر قبل ساعتين: العميل قد يكون ما زال في صفحة الدفع. */
+const MIN_AGE_MS = 2 * 60 * 60 * 1000;
+/** ولا بعد يومين: تذكير بعملية نسيها العميل تماماً يُقرأ إزعاجاً. */
+const MAX_AGE_MS = 48 * 60 * 60 * 1000;
+/** حدّ لكل دورة تشغيل — يمنع دفعة ضخمة تُغرق مزوّد البريد دفعة واحدة. */
+const BATCH_SIZE = 50;
+
+/**
+ * استرجاع العمليات غير المكتملة.
+ *
+ * «السلة المتروكة» في إترا ليست جدولاً جديداً: كل ضغطة على «ادفع» تُنشئ
+ * `Payment` بحالة `PENDING`، ودفعة بقيت معلّقة ساعتين تعني بالضبط أن العميل
+ * بدأ الشراء ولم يكمله. البناء على ما هو مسجَّل أصلاً أدقّ من تتبّع سلة في
+ * المتصفح — التي تضيع بمسح الكاش ولا تعرف عنها المنصّة شيئاً.
+ */
+@Injectable()
+export class AbandonedCheckoutService {
+  private readonly logger = new Logger(AbandonedCheckoutService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
+    private readonly messaging: MessagingService,
+    private readonly notifications: NotificationsService,
+    private readonly config: ConfigService,
+  ) {}
+
+  @Cron(CronExpression.EVERY_HOUR, { name: 'abandoned-checkout-reminders' })
+  async remindAll(): Promise<number> {
+    const now = Date.now();
+    const candidates = await this.prisma.payment.findMany({
+      where: {
+        status: 'PENDING',
+        createdAt: {
+          gte: new Date(now - MAX_AGE_MS),
+          lte: new Date(now - MIN_AGE_MS),
+        },
+      },
+      include: {
+        user: { select: { id: true, email: true, fullName: true } },
+        course: { select: { title: true, slug: true } },
+      },
+      orderBy: { createdAt: 'asc' },
+      take: BATCH_SIZE,
+    });
+
+    let sent = 0;
+    for (const payment of candidates) {
+      const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
+      // مرة واحدة لكل عملية: التذكير المتكرّر يُقرأ إلحاحاً، ويكلّف اشتراك
+      // البريد سمعته لدى مزوّدي البريد.
+      if (metadata.abandonedReminderAt) continue;
+      if (!payment.user?.email) continue;
+
+      const description =
+        payment.course?.title ??
+        payment.description ??
+        (payment.type === 'SUBSCRIPTION' ? 'اشتراك إترا' : 'عملية شراء');
+
+      const ok = await this.mail.send(
+        abandonedCheckoutEmail({
+          to: payment.user.email,
+          fullName: payment.user.fullName,
+          description,
+          amount: Number(payment.amount),
+          currency: payment.currency,
+          resumeUrl: this.resumeUrl(payment.course?.slug),
+        }),
+      );
+
+      // القناة الخارجية إضافة لا بديل: متى كانت معطّلة يبقى البريد كافياً.
+      await this.messaging.sendToUser(payment.userId, {
+        text: `أهلاً ${payment.user.fullName}، عمليتك في إترا (${description}) لم تكتمل بعد.`,
+        templateKey: this.config.get<string>('WHATSAPP_TEMPLATE_ABANDONED'),
+        variables: [payment.user.fullName, description],
+      });
+
+      await this.notifications.create({
+        userId: payment.userId,
+        type: 'PAYMENT',
+        title: 'عمليتك لم تكتمل',
+        message: `ما زال بإمكانك إكمال شراء «${description}».`,
+        data: { paymentId: payment.id },
+      });
+
+      // تُختم دائماً حتى لو فشل الإرسال: إعادة المحاولة كل ساعة على بريد
+      // مرفوض تُحوّل عطلاً مؤقتاً إلى إزعاج دائم.
+      await this.prisma.payment.update({
+        where: { id: payment.id },
+        data: {
+          metadata: { ...metadata, abandonedReminderAt: new Date().toISOString() },
+        },
+      });
+      if (ok) sent += 1;
+    }
+
+    if (sent) this.logger.log(`ذُكِّر ${sent} عميلاً بعملية غير مكتملة`);
+    return sent;
+  }
+
+  private resumeUrl(courseSlug?: string | null): string {
+    const origin = (
+      this.config.get<string>('WEB_ORIGIN') ?? 'https://etra.sa'
+    )
+      .split(',')[0]!
+      .replace(/\/+$/, '');
+    return courseSlug ? `${origin}/courses/${courseSlug}` : `${origin}/pricing`;
+  }
+}

@@ -7,6 +7,7 @@ import { EnrollmentsModule } from '../enrollments/enrollments.module';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
+import { AbandonedCheckoutService } from './abandoned-checkout.service';
 import { PAYMENT_PROVIDER } from './providers/payment-provider.interface';
 import { MockPaymentProvider } from './providers/mock.provider';
 import { MoyasarProvider } from './providers/moyasar.provider';
@@ -23,6 +24,7 @@ import { StreamPayProvider } from './providers/streampay.provider';
   controllers: [PaymentsController],
   providers: [
     PaymentsService,
+    AbandonedCheckoutService,
     MockPaymentProvider,
     MoyasarProvider,
     StreamPayProvider,
