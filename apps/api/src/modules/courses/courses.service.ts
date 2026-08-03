@@ -4,7 +4,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Course, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import type { Course } from '@prisma/client';
 import { ROLES } from '@etra/constants';
 import type { PaginatedResult } from '@etra/types';
 import type { AuthUser } from '@etra/types';
@@ -72,15 +73,17 @@ export class CoursesService {
   async create(input: CreateCourseInput, createdById: string): Promise<Course> {
     const existing = await this.courses.findBySlug(input.slug);
     if (existing) throw new ConflictException('الـ slug مستخدم مسبقاً');
-    return this.courses.create({
-      ...input,
-      ...(input.categoryId
-        ? { category: { connect: { id: input.categoryId } } }
-        : {}),
-      categoryId: undefined,
-      createdBy: { connect: { id: createdById } },
-      ...(input.status === 'PUBLISHED' ? { publishedAt: new Date() } : {}),
-    } as Prisma.CourseCreateInput);
+    return this.guardSlug(() =>
+      this.courses.create({
+        ...input,
+        ...(input.categoryId
+          ? { category: { connect: { id: input.categoryId } } }
+          : {}),
+        categoryId: undefined,
+        createdBy: { connect: { id: createdById } },
+        ...(input.status === 'PUBLISHED' ? { publishedAt: new Date() } : {}),
+      } as Prisma.CourseCreateInput),
+    );
   }
 
   async update(
@@ -89,15 +92,43 @@ export class CoursesService {
     user: AuthUser,
   ): Promise<Course> {
     await this.access.ensureCanManageCourse(user, id);
-    return this.courses.update(id, {
-      ...input,
-      ...(input.status === 'PUBLISHED' ? { publishedAt: new Date() } : {}),
-    } as Prisma.CourseUpdateInput);
+    // تعديل الـslug لم يكن يُفحص إطلاقاً، فنقله إلى معرّف دورة أخرى كان يرتدّ
+    // خطأ خادم بدل رسالة مفهومة.
+    if (input.slug) {
+      const clash = await this.courses.findBySlug(input.slug);
+      if (clash && clash.id !== id) {
+        throw new ConflictException('الـ slug مستخدم مسبقاً');
+      }
+    }
+    return this.guardSlug(() =>
+      this.courses.update(id, {
+        ...input,
+        ...(input.status === 'PUBLISHED' ? { publishedAt: new Date() } : {}),
+      } as Prisma.CourseUpdateInput),
+    );
   }
 
   async remove(id: string, user: AuthUser): Promise<Course> {
     await this.access.ensureCanManageCourse(user, id);
     return this.courses.softDelete(id);
+  }
+
+  /**
+   * شبكة أمان لسباق التفرّد: «افحص ثم أدرج» ليس ذرّياً، وطلبان متزامنان بنفس
+   * الـslug قد يجتازان الفحص معاً. القيد يوقف الثاني ونحوّله إلى 409 لا 500.
+   */
+  private async guardSlug<T>(action: () => Promise<T>): Promise<T> {
+    try {
+      return await action();
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException('الـ slug مستخدم مسبقاً');
+      }
+      throw error;
+    }
   }
 
   private async paginate(

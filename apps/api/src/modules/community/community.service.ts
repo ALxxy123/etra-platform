@@ -6,6 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import type { ForumCategory, ForumReply, ForumThread } from '@prisma/client';
 import { ROLES } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
@@ -46,7 +47,7 @@ export class CommunityService {
   async createCategory(dto: CreateCategoryDto): Promise<ForumCategory> {
     const existing = await this.repository.findCategoryBySlug(dto.slug);
     if (existing) throw new ConflictException('الـ slug مستخدم مسبقاً');
-    return this.repository.createCategory(dto);
+    return this.guardSlug(() => this.repository.createCategory(dto));
   }
 
   async updateCategory(
@@ -60,12 +61,43 @@ export class CommunityService {
         throw new ConflictException('الـ slug مستخدم مسبقاً');
       }
     }
-    return this.repository.updateCategory(id, dto);
+    return this.guardSlug(() => this.repository.updateCategory(id, dto));
   }
 
+  /**
+   * حذف ناعم يُحرّر الـslug.
+   *
+   * القيد `@unique` على `slug` يشمل الصفوف المحذوفة ناعماً، بينما فحص التكرار
+   * يستثنيها — فلو بقي الـslug كما هو لظلّ محجوزاً إلى الأبد: يمرّ الفحص ثم
+   * ينفجر الإدراج بـP2002. إعادة تسميته تُبقي السجل للتاريخ وتُعيد الاسم
+   * متاحاً لمن يريد إنشاء الفئة من جديد.
+   */
   async deleteCategory(id: string): Promise<ForumCategory> {
-    await this.getCategoryOrThrow(id);
-    return this.repository.updateCategory(id, { deletedAt: new Date() });
+    const category = await this.getCategoryOrThrow(id);
+    return this.repository.updateCategory(id, {
+      deletedAt: new Date(),
+      isActive: false,
+      slug: `${category.slug}-deleted-${Date.now().toString(36)}`,
+    });
+  }
+
+  /**
+   * شبكة أمان لسباق التفرّد: فحصٌ ثم إدراج ليس ذرّياً، وطلبان متزامنان بنفس
+   * الـslug قد يجتازان الفحص معاً. القيد يوقف الثاني، ونحوّله إلى 409 مفهومة
+   * بدل 500.
+   */
+  private async guardSlug<T>(action: () => Promise<T>): Promise<T> {
+    try {
+      return await action();
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException('الـ slug مستخدم مسبقاً');
+      }
+      throw error;
+    }
   }
 
   // ──────────────────────────── المواضيع ────────────────────────────

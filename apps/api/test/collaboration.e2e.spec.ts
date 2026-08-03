@@ -324,6 +324,109 @@ describeE2E('التعاون: جلسات ومجتمع ومحادثات (e2e)', ()
       .expect(409);
   });
 
+  it('يعيد الفئة حقل الترتيب الذي تعتمده شاشة الأدمن', async () => {
+    const res = await auth(http().get('/api/community/categories'), adminToken).expect(
+      200,
+    );
+    const rows = unwrap<Array<{ id: string; order: number; isActive: boolean }>>(
+      res.body,
+    );
+    const created = rows.find((c) => c.id === categoryId);
+    expect(created?.order).toBe(0);
+    expect(created?.isActive).toBe(true);
+  });
+
+  it('يعدّل المدير اسم الفئة وترتيبها ويرفض slug مأخوذاً', async () => {
+    const other = await auth(http().post('/api/community/categories'), adminToken)
+      .send({ name: 'أمن سيبراني', slug: 'security', order: 5 })
+      .expect(201);
+    const otherId = unwrap<{ id: string }>(other.body).id;
+
+    await auth(http().patch(`/api/community/categories/${categoryId}`), adminToken)
+      .send({ name: 'تطوير الويب والواجهات', order: 2 })
+      .expect(200);
+
+    // نقل slug فئة إلى أخرى قائمة يجب أن يُرفض لا أن يُنشئ تعارضاً صامتاً
+    await auth(http().patch(`/api/community/categories/${categoryId}`), adminToken)
+      .send({ slug: 'security' })
+      .expect(409);
+
+    // لكن إبقاء الـslug كما هو على الفئة نفسها ليس تعارضاً
+    await auth(http().patch(`/api/community/categories/${categoryId}`), adminToken)
+      .send({ slug: 'web-dev', name: 'تطوير الويب' })
+      .expect(200);
+
+    await auth(http().delete(`/api/community/categories/${otherId}`), adminToken).expect(
+      200,
+    );
+  });
+
+  it('الفئة المعطّلة تختفي عن الطالب ويراها المدير، ولا تقبل نشراً', async () => {
+    const created = await auth(http().post('/api/community/categories'), adminToken)
+      .send({ name: 'مؤرشفة', slug: 'archived', isActive: false })
+      .expect(201);
+    const archivedId = unwrap<{ id: string }>(created.body).id;
+
+    const asAdminList = await auth(
+      http().get('/api/community/categories'),
+      adminToken,
+    ).expect(200);
+    expect(
+      unwrap<Array<{ id: string }>>(asAdminList.body).map((c) => c.id),
+    ).toContain(archivedId);
+
+    const asStudentList = await auth(
+      http().get('/api/community/categories'),
+      studentToken,
+    ).expect(200);
+    expect(
+      unwrap<Array<{ id: string }>>(asStudentList.body).map((c) => c.id),
+    ).not.toContain(archivedId);
+
+    await auth(http().post('/api/community/threads'), studentToken)
+      .send({
+        categoryId: archivedId,
+        title: 'محاولة نشر في فئة معطّلة',
+        body: 'نصّ طويل بما يكفي لتجاوز الحد الأدنى.',
+      })
+      .expect(400);
+
+    await auth(http().delete(`/api/community/categories/${archivedId}`), adminToken).expect(
+      200,
+    );
+  });
+
+  it('الفئة المحذوفة تختفي عن الجميع ولا تقبل نشراً', async () => {
+    const created = await auth(http().post('/api/community/categories'), adminToken)
+      .send({ name: 'للحذف', slug: 'to-delete' })
+      .expect(201);
+    const doomedId = unwrap<{ id: string }>(created.body).id;
+
+    await auth(http().delete(`/api/community/categories/${doomedId}`), adminToken).expect(
+      200,
+    );
+
+    const list = await auth(http().get('/api/community/categories'), adminToken).expect(
+      200,
+    );
+    expect(unwrap<Array<{ id: string }>>(list.body).map((c) => c.id)).not.toContain(
+      doomedId,
+    );
+
+    await auth(http().post('/api/community/threads'), studentToken)
+      .send({
+        categoryId: doomedId,
+        title: 'نشر في فئة محذوفة',
+        body: 'نصّ طويل بما يكفي لتجاوز الحد الأدنى.',
+      })
+      .expect(404);
+
+    // الـslug يتحرّر بعد الحذف فيمكن إعادة استعماله
+    await auth(http().post('/api/community/categories'), adminToken)
+      .send({ name: 'إعادة استخدام', slug: 'to-delete' })
+      .expect(201);
+  });
+
   it('ينشر الطالب موضوعاً', async () => {
     const res = await auth(http().post('/api/community/threads'), studentToken)
       .send({

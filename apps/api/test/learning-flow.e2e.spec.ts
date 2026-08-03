@@ -103,6 +103,36 @@ describeE2E('مسار التعلّم (e2e)', () => {
     expect(courseId).toBeTruthy();
   });
 
+  it('يحرّر حذفُ الدورة معرّفَها فيمكن إنشاؤها من جديد', async () => {
+    // الحذف ناعم و`slug` فريد على مستوى الجدول كله: بلا تحرير المعرّف يجتاز
+    // الإنشاء الجديدُ فحصَ التكرار ثم ينفجر الإدراج بخطأ خادم.
+    const created = await asAdmin(http().post('/api/courses'))
+      .send({ title: 'دورة مؤقتة', slug: 'temp-course', price: 0, isFree: true })
+      .expect(201);
+    const tempId = unwrap<{ id: string }>(created.body).id;
+
+    await asAdmin(http().post('/api/courses'))
+      .send({ title: 'تعارض', slug: 'temp-course', price: 0, isFree: true })
+      .expect(409);
+
+    await asAdmin(http().delete(`/api/courses/${tempId}`)).expect(200);
+
+    await asAdmin(http().post('/api/courses'))
+      .send({ title: 'دورة بنفس المعرّف', slug: 'temp-course', price: 0, isFree: true })
+      .expect(201);
+  });
+
+  it('يرفض نقل معرّف دورة إلى معرّف دورة أخرى قائمة', async () => {
+    await asAdmin(http().patch(`/api/courses/${courseId}`))
+      .send({ slug: 'temp-course' })
+      .expect(409);
+
+    // وتعديل الدورة بمعرّفها نفسه ليس تعارضاً
+    await asAdmin(http().patch(`/api/courses/${courseId}`))
+      .send({ slug: 'cyber-basics' })
+      .expect(200);
+  });
+
   it('يضيف وحدة ودرسين — فيديو ونص', async () => {
     const moduleRes = await asAdmin(http().post('/api/content/modules'))
       .send({ courseId, title: 'الوحدة الأولى', order: 0 })

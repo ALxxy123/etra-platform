@@ -23,10 +23,26 @@ export class PrismaCoursesRepository implements ICoursesRepository {
     return this.prisma.course.update({ where: { id }, data });
   }
 
-  softDelete(id: string): Promise<Course> {
+  /**
+   * حذف ناعم يُحرّر الـslug.
+   *
+   * القيد `@unique` على `slug` يشمل الصفوف المحذوفة ناعماً، بينما `findBySlug`
+   * يستثنيها. إبقاء الـslug كما هو يعني أن إعادة إنشاء دورة بنفس المعرّف تجتاز
+   * فحص التكرار ثم ينفجر الإدراج بـP2002 (500). إعادة التسمية تُبقي السجل
+   * للتاريخ وتُعيد المعرّف متاحاً.
+   */
+  async softDelete(id: string): Promise<Course> {
+    const course = await this.prisma.course.findUniqueOrThrow({
+      where: { id },
+      select: { slug: true },
+    });
     return this.prisma.course.update({
       where: { id },
-      data: { deletedAt: new Date(), status: 'ARCHIVED' },
+      data: {
+        deletedAt: new Date(),
+        status: 'ARCHIVED',
+        slug: `${course.slug}-deleted-${Date.now().toString(36)}`,
+      },
     });
   }
 
