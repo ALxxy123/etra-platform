@@ -1,0 +1,229 @@
+import { useCallback, useEffect, useState } from 'react'
+import { backendErrorMessage, backendGet } from './backendClient'
+
+// ---------------------------------------------------------------------------
+// عقود الباكند لوحدات الجلسات والمجتمع والمحادثات ومحرر الأكواد.
+// مصدر واحد للأنواع تشترك فيه شاشات الطالب والمرشد بدل تكرارها في كل ملف.
+// ---------------------------------------------------------------------------
+
+export type PublicUser = {
+  id: string
+  fullName: string
+  avatarUrl?: string | null
+  role?: string
+}
+
+export type SessionActionItem = {
+  id: string
+  text: string
+  done: boolean
+  order: number
+}
+
+export type SessionParticipant = {
+  id: string
+  studentId: string
+  goals?: string | null
+  attended: boolean
+  student: PublicUser
+}
+
+export type LiveSession = {
+  id: string
+  mentorId: string
+  title: string
+  description?: string | null
+  kind: 'ONE_ON_ONE' | 'GROUP'
+  status: 'SCHEDULED' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW'
+  startAt: string
+  endAt: string
+  meetingUrl?: string | null
+  capacity: number
+  summary?: string | null
+  recordingUrl?: string | null
+  mentor: PublicUser
+  course?: { id: string; title: string } | null
+  participants: SessionParticipant[]
+  actionItems: SessionActionItem[]
+  /** يُضاف في `/sessions/group-open` فقط */
+  seatsLeft?: number
+}
+
+export type ScheduleSlot = {
+  id: string
+  mentorId: string
+  title: string
+  description?: string | null
+  startAt: string
+  endAt: string
+  meetingUrl?: string | null
+  mentor?: PublicUser
+  session?: { id: string; status: string } | null
+}
+
+export type ForumCategory = {
+  id: string
+  name: string
+  slug: string
+  description?: string | null
+  isActive: boolean
+}
+
+export type ForumThreadSummary = {
+  id: string
+  title: string
+  body: string
+  status: 'OPEN' | 'LOCKED' | 'HIDDEN'
+  isPinned: boolean
+  viewCount: number
+  replyCount: number
+  lastReplyAt?: string | null
+  createdAt: string
+  author: PublicUser
+  category: { id: string; name: string; slug: string }
+}
+
+export type ForumReply = {
+  id: string
+  body: string
+  parentId?: string | null
+  isAnswer: boolean
+  createdAt: string
+  authorId: string
+  author: PublicUser
+}
+
+export type ForumThreadDetail = ForumThreadSummary & {
+  authorId: string
+  replies: ForumReply[]
+}
+
+export type ChatMessage = {
+  id: string
+  conversationId: string
+  senderId: string
+  body: string
+  createdAt: string
+  sender: PublicUser
+}
+
+export type Conversation = {
+  id: string
+  subject?: string | null
+  lastMessageAt?: string | null
+  participants: Array<{ userId: string; lastReadAt?: string | null; user: PublicUser }>
+  messages: Array<{ id: string; body: string; createdAt: string; sender: PublicUser }>
+  unreadCount: number
+}
+
+export type CodeSnippet = {
+  id: string
+  lessonId?: string | null
+  language: string
+  source: string
+  lastOutput?: string | null
+  updatedAt: string
+}
+
+// ---------------------------------------------------------------------------
+// خطّاف تحميل موحّد يُبقي الخطأ ظاهراً بدل ابتلاعه
+// ---------------------------------------------------------------------------
+
+export type Loadable<T> = {
+  data: T
+  loading: boolean
+  error: string
+  reload: () => void
+}
+
+/**
+ * يحمّل من الباكند ويحتفظ بآخر قيمة صالحة أثناء إعادة التحميل.
+ * `useBackendData` يعيد القيمة الابتدائية عند أي خطأ فتبدو الشاشة فارغة بدل
+ * أن تشرح ما جرى؛ هنا نفصل الخطأ عن البيانات.
+ */
+export function useLoadable<T>(
+  path: string | null,
+  initial: T,
+  fallbackMessage = 'تعذّر تحميل البيانات',
+): Loadable<T> {
+  const [data, setData] = useState<T>(initial)
+  const [loading, setLoading] = useState(Boolean(path))
+  const [error, setError] = useState('')
+  const [nonce, setNonce] = useState(0)
+
+  const reload = useCallback(() => setNonce((n) => n + 1), [])
+
+  useEffect(() => {
+    if (!path) {
+      setData(initial)
+      setLoading(false)
+      return
+    }
+    let cancelled = false
+    setLoading(true)
+    backendGet<T>(path)
+      .then((value) => {
+        if (cancelled) return
+        setData(value)
+        setError('')
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(backendErrorMessage(err, fallbackMessage))
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, nonce])
+
+  return { data, loading, error, reload }
+}
+
+// ---------------------------------------------------------------------------
+// تنسيق التواريخ بالعربية
+// ---------------------------------------------------------------------------
+
+export function formatDateTime(value: string | Date): string {
+  return new Intl.DateTimeFormat('ar-SA', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(new Date(value))
+}
+
+export function formatDay(value: string | Date): string {
+  return new Intl.DateTimeFormat('ar-SA', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).format(new Date(value))
+}
+
+export function formatTime(value: string | Date): string {
+  return new Intl.DateTimeFormat('ar-SA', {
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(value))
+}
+
+/** «قبل ٣ دقائق» — للرسائل وقوائم النقاش. */
+export function formatRelative(value: string | Date): string {
+  const diffMs = Date.now() - new Date(value).getTime()
+  const minutes = Math.round(diffMs / 60_000)
+  const rtf = new Intl.RelativeTimeFormat('ar', { numeric: 'auto' })
+  if (Math.abs(minutes) < 60) return rtf.format(-minutes, 'minute')
+  const hours = Math.round(minutes / 60)
+  if (Math.abs(hours) < 24) return rtf.format(-hours, 'hour')
+  const days = Math.round(hours / 24)
+  if (Math.abs(days) < 30) return rtf.format(-days, 'day')
+  return formatDateTime(value)
+}
+
+export const SESSION_STATUS_LABEL: Record<LiveSession['status'], string> = {
+  SCHEDULED: 'مجدولة',
+  COMPLETED: 'منتهية',
+  CANCELLED: 'ملغاة',
+  NO_SHOW: 'لم تُحضر',
+}

@@ -1,0 +1,1043 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Badge } from '../components/Badge/Badge'
+import { Button } from '../components/Button/Button'
+import { Card } from '../components/Card/Card'
+import { Container } from '../components/Container/Container'
+import { InputField, SelectField, TextAreaField } from '../components/InputField/InputField'
+import { PageHeader } from '../components/PageHeader/PageHeader'
+import {
+  backendDelete,
+  backendErrorMessage,
+  backendGet,
+  backendPatch,
+  backendPost,
+  useBackendData,
+} from '../lib/backendClient'
+import { formatArNumber, formatArPercent } from '../lib/formatAr'
+import type { CourseLesson, CourseModule, CourseStructure } from './learnScreens'
+import './mentor-dashboard.css'
+import './mentor-authoring.css'
+
+type MentorCourse = { id: string; title: string; status?: string }
+type MentorCoursePage = { items: MentorCourse[]; total: number }
+
+const EMPTY_COURSE_PAGE: MentorCoursePage = { items: [], total: 0 }
+
+const LESSON_TYPES = [
+  { value: 'VIDEO', label: 'فيديو' },
+  { value: 'TEXT', label: 'نص' },
+  { value: 'PDF', label: 'ملف PDF' },
+  { value: 'FILE', label: 'مرفق' },
+] as const
+
+type Notice = { tone: 'ok' | 'error'; text: string } | null
+
+/** شريط رسائل موحّد: كل إجراء كتابة هنا يؤكّد نجاحه أو يعرض رسالة الخادم. */
+function NoticeLine({ notice }: { notice: Notice }) {
+  if (!notice) return null
+  return (
+    <p
+      className={notice.tone === 'error' ? 'mentor-notice mentor-notice--error' : 'mentor-notice'}
+      role="status"
+    >
+      {notice.text}
+    </p>
+  )
+}
+
+/** اختيار الدورة المشترك بين المحرر ومنشئ الاختبارات. */
+function useCoursePicker() {
+  const courses = useBackendData('/courses/admin?pageSize=100', EMPTY_COURSE_PAGE)
+  const [courseId, setCourseId] = useState('')
+
+  useEffect(() => {
+    const first = courses.items[0]
+    if (!courseId && first) setCourseId(first.id)
+  }, [courses.items, courseId])
+
+  return { courses: courses.items, courseId, setCourseId }
+}
+
+// ===========================================================================
+// محرر المحتوى
+// ===========================================================================
+
+type LessonDraft = {
+  title: string
+  description: string
+  type: CourseLesson['type']
+  order: number
+  isPreview: boolean
+  videoUrl: string
+  bunnyVideoId: string
+  durationSeconds: number
+  content: string
+}
+
+function emptyLessonDraft(order: number): LessonDraft {
+  return {
+    title: '',
+    description: '',
+    type: 'VIDEO',
+    order,
+    isPreview: false,
+    videoUrl: '',
+    bunnyVideoId: '',
+    durationSeconds: 0,
+    content: '',
+  }
+}
+
+function draftFromLesson(lesson: CourseLesson): LessonDraft {
+  return {
+    title: lesson.title,
+    description: lesson.description ?? '',
+    type: lesson.type,
+    order: lesson.order,
+    isPreview: lesson.isPreview,
+    videoUrl: lesson.videoUrl ?? '',
+    bunnyVideoId: lesson.bunnyVideoId ?? '',
+    durationSeconds: lesson.durationSeconds,
+    content: lesson.content ?? '',
+  }
+}
+
+/**
+ * الحقول الاختيارية تُرسَل فقط حين تحمل قيمة: مخطط الباكند يرفض `videoUrl: ''`
+ * لأنه يشترط رابطاً صالحاً، ويرفض `undefined` بلا مشكلة.
+ */
+function lessonPayload(draft: LessonDraft) {
+  return {
+    title: draft.title.trim(),
+    type: draft.type,
+    order: draft.order,
+    isPreview: draft.isPreview,
+    durationSeconds: draft.durationSeconds,
+    ...(draft.description.trim() ? { description: draft.description.trim() } : {}),
+    ...(draft.videoUrl.trim() ? { videoUrl: draft.videoUrl.trim() } : {}),
+    ...(draft.bunnyVideoId.trim() ? { bunnyVideoId: draft.bunnyVideoId.trim() } : {}),
+    ...(draft.content.trim() ? { content: draft.content.trim() } : {}),
+  }
+}
+
+export function MentorContentEditor() {
+  const { courses, courseId, setCourseId } = useCoursePicker()
+  const [structure, setStructure] = useState<CourseStructure | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [notice, setNotice] = useState<Notice>(null)
+  const [busy, setBusy] = useState(false)
+
+  const [newModuleTitle, setNewModuleTitle] = useState('')
+  const [editingLesson, setEditingLesson] = useState<
+    { moduleId: string; lessonId?: string; draft: LessonDraft } | null
+  >(null)
+
+  const load = useCallback(async () => {
+    if (!courseId) {
+      setStructure(null)
+      return
+    }
+    setLoading(true)
+    try {
+      setStructure(await backendGet<CourseStructure>(`/courses/${courseId}/structure`))
+    } catch (error) {
+      setStructure(null)
+      setNotice({ tone: 'error', text: backendErrorMessage(error, 'تعذّر تحميل هيكل الدورة') })
+    } finally {
+      setLoading(false)
+    }
+  }, [courseId])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const course = courses.find((c) => c.id === courseId)
+  const lessonCount = useMemo(
+    () => structure?.modules.reduce((sum, m) => sum + m.lessons.length, 0) ?? 0,
+    [structure],
+  )
+
+  async function run(action: () => Promise<unknown>, successText: string) {
+    setBusy(true)
+    setNotice(null)
+    try {
+      await action()
+      await load()
+      setNotice({ tone: 'ok', text: successText })
+    } catch (error) {
+      setNotice({ tone: 'error', text: backendErrorMessage(error, 'تعذّر تنفيذ الإجراء') })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function addModule() {
+    const title = newModuleTitle.trim()
+    if (title.length < 2) {
+      setNotice({ tone: 'error', text: 'عنوان الوحدة يحتاج حرفين على الأقل' })
+      return
+    }
+    void run(async () => {
+      await backendPost('/content/modules', {
+        courseId,
+        title,
+        order: structure?.modules.length ?? 0,
+      })
+      setNewModuleTitle('')
+    }, 'أُضيفت الوحدة')
+  }
+
+  function renameModule(module: CourseModule) {
+    const title = window.prompt('عنوان الوحدة', module.title)?.trim()
+    if (!title || title === module.title) return
+    void run(
+      () => backendPatch(`/content/modules/${module.id}`, { title }),
+      'حُدّث عنوان الوحدة',
+    )
+  }
+
+  function removeModule(module: CourseModule) {
+    const warning = module.lessons.length
+      ? `سيُحذف ${formatArNumber(module.lessons.length)} درساً داخل «${module.title}». متابعة؟`
+      : `حذف الوحدة «${module.title}»؟`
+    if (!window.confirm(warning)) return
+    void run(() => backendDelete(`/content/modules/${module.id}`), 'حُذفت الوحدة')
+  }
+
+  function saveLesson() {
+    if (!editingLesson) return
+    const { moduleId, lessonId, draft } = editingLesson
+    if (draft.title.trim().length < 2) {
+      setNotice({ tone: 'error', text: 'عنوان الدرس يحتاج حرفين على الأقل' })
+      return
+    }
+    void run(async () => {
+      if (lessonId) {
+        await backendPatch(`/content/lessons/${lessonId}`, lessonPayload(draft))
+      } else {
+        await backendPost('/content/lessons', { moduleId, ...lessonPayload(draft) })
+      }
+      setEditingLesson(null)
+    }, lessonId ? 'حُفظ الدرس' : 'أُضيف الدرس')
+  }
+
+  function removeLesson(lesson: CourseLesson) {
+    if (!window.confirm(`حذف الدرس «${lesson.title}»؟`)) return
+    void run(() => backendDelete(`/content/lessons/${lesson.id}`), 'حُذف الدرس')
+  }
+
+  function publish(status: 'PUBLISHED' | 'DRAFT') {
+    if (status === 'PUBLISHED' && lessonCount === 0) {
+      setNotice({ tone: 'error', text: 'لا يمكن نشر دورة بلا دروس' })
+      return
+    }
+    void run(
+      () => backendPatch(`/courses/${courseId}`, { status }),
+      status === 'PUBLISHED' ? 'نُشرت الدورة' : 'أُعيدت الدورة إلى مسودة',
+    )
+  }
+
+  return (
+    <Container>
+      <PageHeader
+        title="إدارة المحتوى"
+        actions={
+          course ? (
+            <>
+              <Badge tone={course.status === 'PUBLISHED' ? 'success' : 'gray'}>
+                {course.status === 'PUBLISHED' ? 'منشورة' : 'مسودة'}
+              </Badge>
+              {course.status === 'PUBLISHED' ? (
+                <Button variant="secondary" onClick={() => publish('DRAFT')} disabled={busy}>
+                  إعادة إلى مسودة
+                </Button>
+              ) : (
+                <Button variant="primary" onClick={() => publish('PUBLISHED')} disabled={busy}>
+                  نشر الدورة
+                </Button>
+              )}
+            </>
+          ) : undefined
+        }
+      />
+
+      <Card className="mentor-card mentor-authoring-bar">
+        <SelectField
+          label="الدورة"
+          id="authoring-course"
+          value={courseId}
+          onChange={(e) => setCourseId(e.target.value)}
+        >
+          {courses.length ? (
+            courses.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.title}
+              </option>
+            ))
+          ) : (
+            <option value="">لا توجد دورات</option>
+          )}
+        </SelectField>
+        <p className="mentor-authoring-bar__meta">
+          {formatArNumber(structure?.modules.length ?? 0)} وحدة ·{' '}
+          {formatArNumber(lessonCount)} درساً
+        </p>
+      </Card>
+
+      <NoticeLine notice={notice} />
+
+      {!courses.length ? (
+        <Card className="mentor-card">
+          <p className="mentor-empty-line">
+            لا توجد دورات مسندة إليك. تُنشأ الدورات من لوحة الإدارة ← إدارة المسارات.
+          </p>
+        </Card>
+      ) : loading ? (
+        <Card className="mentor-card">
+          <p className="mentor-empty-line">جارٍ تحميل هيكل الدورة...</p>
+        </Card>
+      ) : (
+        <div className="mentor-editor">
+          <div className="mentor-authoring-tree">
+            <Card className="mentor-card">
+              <div className="mentor-card__head">
+                <h3>وحدات الدورة</h3>
+              </div>
+              <div className="mentor-authoring-add">
+                <InputField
+                  label="وحدة جديدة"
+                  value={newModuleTitle}
+                  placeholder="مثال: أساسيات الشبكات"
+                  onChange={(e) => setNewModuleTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') addModule()
+                  }}
+                />
+                <Button variant="secondary" onClick={addModule} disabled={busy}>
+                  إضافة
+                </Button>
+              </div>
+
+              {structure?.modules.length ? (
+                structure.modules.map((module, index) => (
+                  <section className="mentor-authoring-module" key={module.id}>
+                    <header>
+                      <strong>
+                        {formatArNumber(index + 1)}. {module.title}
+                      </strong>
+                      <div className="mentor-authoring-module__tools">
+                        <button type="button" onClick={() => renameModule(module)} disabled={busy}>
+                          تعديل
+                        </button>
+                        <button
+                          type="button"
+                          className="is-danger"
+                          onClick={() => removeModule(module)}
+                          disabled={busy}
+                        >
+                          حذف
+                        </button>
+                      </div>
+                    </header>
+
+                    <ul>
+                      {module.lessons.map((lesson) => (
+                        <li key={lesson.id}>
+                          <button
+                            type="button"
+                            className={
+                              editingLesson?.lessonId === lesson.id ? 'is-current' : undefined
+                            }
+                            onClick={() =>
+                              setEditingLesson({
+                                moduleId: module.id,
+                                lessonId: lesson.id,
+                                draft: draftFromLesson(lesson),
+                              })
+                            }
+                          >
+                            {lesson.title}
+                            <small>
+                              {LESSON_TYPES.find((t) => t.value === lesson.type)?.label}
+                              {lesson.quizzes.length
+                                ? ` · ${formatArNumber(lesson.quizzes.length)} اختبار`
+                                : ''}
+                            </small>
+                          </button>
+                          <button
+                            type="button"
+                            className="is-danger"
+                            onClick={() => removeLesson(lesson)}
+                            disabled={busy}
+                            aria-label={`حذف ${lesson.title}`}
+                          >
+                            ×
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() =>
+                        setEditingLesson({
+                          moduleId: module.id,
+                          draft: emptyLessonDraft(module.lessons.length),
+                        })
+                      }
+                    >
+                      + درس جديد
+                    </Button>
+                  </section>
+                ))
+              ) : (
+                <p className="mentor-empty-line">لا توجد وحدات — ابدأ بإضافة وحدة.</p>
+              )}
+            </Card>
+          </div>
+
+          <Card className="mentor-card">
+            <div className="mentor-card__head">
+              <h3>{editingLesson?.lessonId ? 'تعديل الدرس' : 'درس جديد'}</h3>
+              {editingLesson ? (
+                <button
+                  type="button"
+                  className="mentor-link-btn"
+                  onClick={() => setEditingLesson(null)}
+                >
+                  إلغاء
+                </button>
+              ) : null}
+            </div>
+
+            {editingLesson ? (
+              <LessonForm
+                draft={editingLesson.draft}
+                busy={busy}
+                onChange={(draft) => setEditingLesson({ ...editingLesson, draft })}
+                onSave={saveLesson}
+              />
+            ) : (
+              <p className="mentor-empty-line">
+                اختر درساً من القائمة لتعديله، أو أضف درساً جديداً لوحدة.
+              </p>
+            )}
+          </Card>
+        </div>
+      )}
+    </Container>
+  )
+}
+
+function LessonForm({
+  draft,
+  busy,
+  onChange,
+  onSave,
+}: {
+  draft: LessonDraft
+  busy: boolean
+  onChange: (draft: LessonDraft) => void
+  onSave: () => void
+}) {
+  const set = <K extends keyof LessonDraft>(key: K, value: LessonDraft[K]) =>
+    onChange({ ...draft, [key]: value })
+
+  return (
+    <>
+      <div className="mentor-form-grid">
+        <InputField
+          label="عنوان الدرس"
+          value={draft.title}
+          onChange={(e) => set('title', e.target.value)}
+        />
+        <SelectField
+          label="نوع الدرس"
+          id="lesson-type"
+          value={draft.type}
+          onChange={(e) => set('type', e.target.value as LessonDraft['type'])}
+        >
+          {LESSON_TYPES.map((t) => (
+            <option key={t.value} value={t.value}>
+              {t.label}
+            </option>
+          ))}
+        </SelectField>
+      </div>
+
+      <TextAreaField
+        label="وصف الدرس"
+        id="lesson-desc"
+        rows={3}
+        value={draft.description}
+        onChange={(e) => set('description', e.target.value)}
+      />
+
+      {draft.type === 'VIDEO' ? (
+        <>
+          <div className="mentor-form-grid">
+            <InputField
+              label="رابط الفيديو المباشر"
+              placeholder="https://..."
+              hint="اتركه فارغاً إن كان الفيديو على Bunny Stream"
+              value={draft.videoUrl}
+              onChange={(e) => set('videoUrl', e.target.value)}
+            />
+            <InputField
+              label="معرّف Bunny Stream"
+              value={draft.bunnyVideoId}
+              onChange={(e) => set('bunnyVideoId', e.target.value)}
+            />
+          </div>
+          <InputField
+            label="مدة الفيديو بالدقائق"
+            type="number"
+            min={0}
+            hint="يفتح زر «إكمال الدرس» للطالب بعد مشاهدة ٩٠٪ من هذه المدة. اتركها صفراً للسماح بالإكمال في أي وقت."
+            value={draft.durationSeconds ? Math.round(draft.durationSeconds / 60) : ''}
+            onChange={(e) =>
+              set('durationSeconds', Math.max(0, Number(e.target.value) || 0) * 60)
+            }
+          />
+        </>
+      ) : null}
+
+      {draft.type === 'TEXT' ? (
+        <TextAreaField
+          label="نص الدرس"
+          id="lesson-content"
+          rows={10}
+          value={draft.content}
+          onChange={(e) => set('content', e.target.value)}
+        />
+      ) : null}
+
+      {draft.type === 'PDF' || draft.type === 'FILE' ? (
+        <p className="mentor-hint-box">
+          يُعرض للطالب أول مرفق في هذا الدرس. تُضاف المرفقات بعد حفظ الدرس عبر رفع
+          الملف من صفحة الموارد.
+        </p>
+      ) : null}
+
+      <label className="mentor-checkbox">
+        <input
+          type="checkbox"
+          checked={draft.isPreview}
+          onChange={(e) => set('isPreview', e.target.checked)}
+        />
+        درس تجريبي مجاني (يظهر لغير المسجَّلين)
+      </label>
+
+      <Button variant="primary" onClick={onSave} disabled={busy} style={{ marginTop: 14 }}>
+        {busy ? 'جارٍ الحفظ...' : 'حفظ الدرس'}
+      </Button>
+    </>
+  )
+}
+
+// ===========================================================================
+// منشئ الاختبارات
+// ===========================================================================
+
+type ManagedOption = { id?: string; text: string; isCorrect: boolean; order: number }
+type ManagedQuestion = {
+  id: string
+  type: 'MCQ' | 'TRUE_FALSE'
+  text: string
+  points: number
+  order: number
+  options: Array<{ id: string; text: string; isCorrect: boolean; order: number }>
+}
+type ManagedQuiz = {
+  id: string
+  courseId: string
+  lessonId?: string | null
+  title: string
+  description?: string | null
+  passingScore: number
+  timeLimitMin?: number | null
+  maxAttempts: number
+  questions: ManagedQuestion[]
+}
+type QuizListRow = {
+  id: string
+  title: string
+  passingScore: number
+  lesson?: { id: string; title: string } | null
+  _count: { questions: number; attempts: number }
+}
+
+type QuestionDraft = {
+  type: 'MCQ' | 'TRUE_FALSE'
+  text: string
+  points: number
+  options: ManagedOption[]
+}
+
+const TRUE_FALSE_OPTIONS: ManagedOption[] = [
+  { text: 'صح', isCorrect: true, order: 0 },
+  { text: 'خطأ', isCorrect: false, order: 1 },
+]
+
+function emptyQuestionDraft(): QuestionDraft {
+  return {
+    type: 'MCQ',
+    text: '',
+    points: 1,
+    options: [
+      { text: '', isCorrect: true, order: 0 },
+      { text: '', isCorrect: false, order: 1 },
+    ],
+  }
+}
+
+export function MentorQuizBuilder() {
+  const { courses, courseId, setCourseId } = useCoursePicker()
+  const [quizzes, setQuizzes] = useState<QuizListRow[]>([])
+  const [quizId, setQuizId] = useState('')
+  const [quiz, setQuiz] = useState<ManagedQuiz | null>(null)
+  const [notice, setNotice] = useState<Notice>(null)
+  const [busy, setBusy] = useState(false)
+  const [draft, setDraft] = useState<QuestionDraft | null>(null)
+  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null)
+
+  const [newQuiz, setNewQuiz] = useState({ title: '', passingScore: 60 })
+
+  const loadQuizzes = useCallback(async () => {
+    if (!courseId) {
+      setQuizzes([])
+      return
+    }
+    try {
+      const rows = await backendGet<QuizListRow[]>(`/quizzes/course/${courseId}`)
+      setQuizzes(rows)
+      setQuizId((current) => (rows.some((r) => r.id === current) ? current : rows[0]?.id ?? ''))
+    } catch (error) {
+      setQuizzes([])
+      setNotice({ tone: 'error', text: backendErrorMessage(error, 'تعذّر تحميل الاختبارات') })
+    }
+  }, [courseId])
+
+  const loadQuiz = useCallback(async () => {
+    if (!quizId) {
+      setQuiz(null)
+      return
+    }
+    try {
+      setQuiz(await backendGet<ManagedQuiz>(`/quizzes/${quizId}/manage`))
+    } catch (error) {
+      setQuiz(null)
+      setNotice({ tone: 'error', text: backendErrorMessage(error, 'تعذّر تحميل الاختبار') })
+    }
+  }, [quizId])
+
+  useEffect(() => {
+    void loadQuizzes()
+  }, [loadQuizzes])
+  useEffect(() => {
+    void loadQuiz()
+    setDraft(null)
+    setEditingQuestionId(null)
+  }, [loadQuiz])
+
+  async function run(action: () => Promise<unknown>, successText: string) {
+    setBusy(true)
+    setNotice(null)
+    try {
+      await action()
+      await loadQuizzes()
+      await loadQuiz()
+      setNotice({ tone: 'ok', text: successText })
+    } catch (error) {
+      setNotice({ tone: 'error', text: backendErrorMessage(error, 'تعذّر تنفيذ الإجراء') })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function createQuiz() {
+    const title = newQuiz.title.trim()
+    if (title.length < 2) {
+      setNotice({ tone: 'error', text: 'عنوان الاختبار يحتاج حرفين على الأقل' })
+      return
+    }
+    void run(async () => {
+      const created = await backendPost<{ id: string }>('/quizzes', {
+        courseId,
+        title,
+        passingScore: newQuiz.passingScore,
+      })
+      setNewQuiz({ title: '', passingScore: 60 })
+      setQuizId(created.id)
+    }, 'أُنشئ الاختبار')
+  }
+
+  function saveQuestion() {
+    if (!draft || !quizId) return
+    const text = draft.text.trim()
+    if (text.length < 2) {
+      setNotice({ tone: 'error', text: 'نص السؤال يحتاج حرفين على الأقل' })
+      return
+    }
+    const options = draft.options
+      .map((option, index) => ({ ...option, text: option.text.trim(), order: index }))
+      .filter((option) => option.text)
+    if (options.length < 2) {
+      setNotice({ tone: 'error', text: 'السؤال يحتاج خيارين على الأقل بنص غير فارغ' })
+      return
+    }
+    if (options.filter((option) => option.isCorrect).length !== 1) {
+      setNotice({ tone: 'error', text: 'حدّد إجابة صحيحة واحدة بالضبط' })
+      return
+    }
+
+    const payload = { type: draft.type, text, points: draft.points, options }
+    void run(async () => {
+      if (editingQuestionId) {
+        await backendPatch(`/quizzes/questions/${editingQuestionId}`, payload)
+      } else {
+        await backendPost(`/quizzes/${quizId}/questions`, {
+          ...payload,
+          order: quiz?.questions.length ?? 0,
+        })
+      }
+      setDraft(null)
+      setEditingQuestionId(null)
+    }, editingQuestionId ? 'حُفظ السؤال' : 'أُضيف السؤال')
+  }
+
+  function removeQuestion(question: ManagedQuestion) {
+    if (!window.confirm('حذف هذا السؤال؟')) return
+    void run(() => backendDelete(`/quizzes/questions/${question.id}`), 'حُذف السؤال')
+  }
+
+  function editQuestion(question: ManagedQuestion) {
+    setEditingQuestionId(question.id)
+    setDraft({
+      type: question.type,
+      text: question.text,
+      points: question.points,
+      options: question.options.map((o) => ({
+        text: o.text,
+        isCorrect: o.isCorrect,
+        order: o.order,
+      })),
+    })
+  }
+
+  const selected = quizzes.find((q) => q.id === quizId)
+  const locked = (selected?._count.attempts ?? 0) > 0
+
+  return (
+    <Container>
+      <PageHeader
+        title="منشئ الاختبارات"
+        meta="أسئلة اختيار متعدد وصح/خطأ تُصحَّح آلياً فور تسليم الطالب."
+      />
+
+      <Card className="mentor-card mentor-authoring-bar">
+        <SelectField
+          label="الدورة"
+          id="quiz-course"
+          value={courseId}
+          onChange={(e) => setCourseId(e.target.value)}
+        >
+          {courses.length ? (
+            courses.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.title}
+              </option>
+            ))
+          ) : (
+            <option value="">لا توجد دورات</option>
+          )}
+        </SelectField>
+        <SelectField
+          label="الاختبار"
+          id="quiz-select"
+          value={quizId}
+          onChange={(e) => setQuizId(e.target.value)}
+        >
+          {quizzes.length ? (
+            quizzes.map((q) => (
+              <option key={q.id} value={q.id}>
+                {q.title} ({formatArNumber(q._count.questions)} أسئلة)
+              </option>
+            ))
+          ) : (
+            <option value="">لا توجد اختبارات</option>
+          )}
+        </SelectField>
+      </Card>
+
+      <NoticeLine notice={notice} />
+
+      <div className="mentor-editor mentor-editor--quiz">
+        <Card className="mentor-card">
+          <div className="mentor-card__head">
+            <h3>أسئلة الاختبار</h3>
+            {quizId ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy || locked}
+                onClick={() => {
+                  setEditingQuestionId(null)
+                  setDraft(emptyQuestionDraft())
+                }}
+              >
+                + سؤال
+              </Button>
+            ) : null}
+          </div>
+
+          {locked ? (
+            <p className="mentor-hint-box">
+              سجّل {formatArNumber(selected?._count.attempts ?? 0)} طالب محاولات على هذا
+              الاختبار — لم يعد قابلاً للتعديل حفاظاً على صحة النتائج. أنشئ اختباراً
+              جديداً بدلاً منه.
+            </p>
+          ) : null}
+
+          {quiz?.questions.length ? (
+            <ol className="mentor-question-list">
+              {quiz.questions.map((question, index) => (
+                <li key={question.id}>
+                  <div>
+                    <strong>
+                      {formatArNumber(index + 1)}. {question.text}
+                    </strong>
+                    <small>
+                      {question.type === 'TRUE_FALSE' ? 'صح/خطأ' : 'اختيار متعدد'} ·{' '}
+                      {formatArNumber(question.points)} نقطة ·{' '}
+                      {formatArNumber(question.options.length)} خيارات
+                    </small>
+                  </div>
+                  <div className="mentor-authoring-module__tools">
+                    <button
+                      type="button"
+                      onClick={() => editQuestion(question)}
+                      disabled={busy || locked}
+                    >
+                      تعديل
+                    </button>
+                    <button
+                      type="button"
+                      className="is-danger"
+                      onClick={() => removeQuestion(question)}
+                      disabled={busy || locked}
+                    >
+                      حذف
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          ) : quizId ? (
+            <p className="mentor-empty-line">
+              لا أسئلة بعد — الاختبار لن يظهر للطالب حتى تُضاف أسئلة.
+            </p>
+          ) : (
+            <p className="mentor-empty-line">أنشئ اختباراً لهذه الدورة أولاً.</p>
+          )}
+
+          <div className="mentor-authoring-newquiz">
+            <h4>اختبار جديد</h4>
+            <div className="mentor-form-grid">
+              <InputField
+                label="العنوان"
+                value={newQuiz.title}
+                placeholder="اختبار الوحدة الأولى"
+                onChange={(e) => setNewQuiz({ ...newQuiz, title: e.target.value })}
+              />
+              <InputField
+                label="درجة النجاح ٪"
+                type="number"
+                min={0}
+                max={100}
+                value={newQuiz.passingScore}
+                onChange={(e) =>
+                  setNewQuiz({
+                    ...newQuiz,
+                    passingScore: Math.min(100, Math.max(0, Number(e.target.value) || 0)),
+                  })
+                }
+              />
+            </div>
+            <Button variant="secondary" onClick={createQuiz} disabled={busy || !courseId}>
+              إنشاء الاختبار
+            </Button>
+          </div>
+        </Card>
+
+        <Card className="mentor-card">
+          <div className="mentor-card__head">
+            <h3>{editingQuestionId ? 'تعديل السؤال' : 'سؤال جديد'}</h3>
+            {draft ? (
+              <button
+                type="button"
+                className="mentor-link-btn"
+                onClick={() => {
+                  setDraft(null)
+                  setEditingQuestionId(null)
+                }}
+              >
+                إلغاء
+              </button>
+            ) : null}
+          </div>
+
+          {draft ? (
+            <QuestionForm
+              draft={draft}
+              busy={busy}
+              onChange={setDraft}
+              onSave={saveQuestion}
+              quizPassingScore={quiz?.passingScore ?? 60}
+            />
+          ) : (
+            <p className="mentor-empty-line">اختر سؤالاً لتعديله أو أضف سؤالاً جديداً.</p>
+          )}
+        </Card>
+      </div>
+    </Container>
+  )
+}
+
+function QuestionForm({
+  draft,
+  busy,
+  onChange,
+  onSave,
+  quizPassingScore,
+}: {
+  draft: QuestionDraft
+  busy: boolean
+  onChange: (draft: QuestionDraft) => void
+  onSave: () => void
+  quizPassingScore: number
+}) {
+  function setType(type: QuestionDraft['type']) {
+    onChange({
+      ...draft,
+      type,
+      // صح/خطأ خياران ثابتان — تحويل النوع يعيد ضبطهما بدل ترك خيارات معلّقة
+      options: type === 'TRUE_FALSE' ? TRUE_FALSE_OPTIONS.map((o) => ({ ...o })) : draft.options,
+    })
+  }
+
+  function setOption(index: number, patch: Partial<ManagedOption>) {
+    onChange({
+      ...draft,
+      options: draft.options.map((option, i) =>
+        i === index ? { ...option, ...patch } : option,
+      ),
+    })
+  }
+
+  function markCorrect(index: number) {
+    onChange({
+      ...draft,
+      options: draft.options.map((option, i) => ({ ...option, isCorrect: i === index })),
+    })
+  }
+
+  return (
+    <>
+      <div className="mentor-form-grid">
+        <SelectField
+          label="نوع السؤال"
+          id="question-type"
+          value={draft.type}
+          onChange={(e) => setType(e.target.value as QuestionDraft['type'])}
+        >
+          <option value="MCQ">اختيار متعدد</option>
+          <option value="TRUE_FALSE">صح أم خطأ</option>
+        </SelectField>
+        <InputField
+          label="النقاط"
+          type="number"
+          min={1}
+          value={draft.points}
+          onChange={(e) =>
+            onChange({ ...draft, points: Math.max(1, Number(e.target.value) || 1) })
+          }
+        />
+      </div>
+
+      <TextAreaField
+        label="نص السؤال"
+        id="question-text"
+        rows={3}
+        value={draft.text}
+        onChange={(e) => onChange({ ...draft, text: e.target.value })}
+      />
+
+      <fieldset className="mentor-options">
+        <legend>الخيارات — اختر الدائرة أمام الإجابة الصحيحة</legend>
+        {draft.options.map((option, index) => (
+          <div className="mentor-options__row" key={index}>
+            <input
+              type="radio"
+              name="correct-option"
+              checked={option.isCorrect}
+              onChange={() => markCorrect(index)}
+              aria-label={`الخيار ${index + 1} هو الصحيح`}
+            />
+            <input
+              className="etra-input"
+              value={option.text}
+              placeholder={`الخيار ${index + 1}`}
+              readOnly={draft.type === 'TRUE_FALSE'}
+              onChange={(e) => setOption(index, { text: e.target.value })}
+            />
+            {draft.type === 'MCQ' && draft.options.length > 2 ? (
+              <button
+                type="button"
+                className="is-danger"
+                aria-label={`حذف الخيار ${index + 1}`}
+                onClick={() =>
+                  onChange({
+                    ...draft,
+                    options: draft.options.filter((_, i) => i !== index),
+                  })
+                }
+              >
+                ×
+              </button>
+            ) : null}
+          </div>
+        ))}
+
+        {draft.type === 'MCQ' && draft.options.length < 10 ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() =>
+              onChange({
+                ...draft,
+                options: [
+                  ...draft.options,
+                  { text: '', isCorrect: false, order: draft.options.length },
+                ],
+              })
+            }
+          >
+            + خيار
+          </Button>
+        ) : null}
+      </fieldset>
+
+      <p className="mentor-hint-box">
+        ينجح الطالب عند {formatArPercent(quizPassingScore)} من مجموع النقاط.
+      </p>
+
+      <Button variant="primary" onClick={onSave} disabled={busy} style={{ marginTop: 14 }}>
+        {busy ? 'جارٍ الحفظ...' : 'حفظ السؤال'}
+      </Button>
+    </>
+  )
+}

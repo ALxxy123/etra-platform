@@ -1,0 +1,335 @@
+/* شاشات التعلّم: صفحة الدورة، مشغّل الدرس، والاختبار.
+   تعتمد على متغيّرات ومكوّنات student-dashboard.css ولا تكرّرها. */
+
+.learn-message {
+  width: min(100%, 640px);
+  margin: 60px auto;
+  padding: 34px;
+  border-radius: 18px;
+  border: 1px solid rgba(82, 52, 183, 0.12);
+  background: #fff;
+  box-shadow: 0 18px 52px rgba(82, 52, 183, 0.08);
+  text-align: center;
+  color: #111827;
+}
+
+.learn-message h2 {
+  margin: 0 0 10px;
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.learn-message p {
+  margin: 0 0 18px;
+  color: #6b7280;
+  line-height: 1.7;
+}
+
+/* ---- صفحة الدورة ---- */
+
+.learn-course-progress {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 20px;
+  align-items: center;
+  margin-bottom: 22px;
+}
+
+.learn-course-progress > div:first-child {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.learn-course-progress strong {
+  font-size: 30px;
+  font-weight: 800;
+  color: #5234b7;
+}
+
+.learn-course-progress span {
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.learn-course-progress p {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+  color: #6b7280;
+  font-size: 14px;
+}
+
+.learn-modules {
+  display: grid;
+  gap: 18px;
+}
+
+.learn-module__desc {
+  margin: -8px 0 14px;
+  color: #6b7280;
+  line-height: 1.7;
+}
+
+.learn-lesson-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.learn-lesson-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(82, 52, 183, 0.1);
+  background: rgba(248, 247, 255, 0.7);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.learn-lesson-list li:hover {
+  border-color: rgba(82, 52, 183, 0.32);
+  background: #fff;
+}
+
+.learn-lesson-list li.is-done {
+  background: rgba(236, 253, 245, 0.7);
+  border-color: rgba(16, 185, 129, 0.22);
+}
+
+.learn-lesson-list li > a {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  text-decoration: none;
+  color: inherit;
+  min-width: 0;
+}
+
+.learn-lesson-list__mark {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid rgba(82, 52, 183, 0.18);
+  font-size: 13px;
+}
+
+.learn-lesson-list li.is-done .learn-lesson-list__mark {
+  background: #10b981;
+  border-color: #10b981;
+  color: #fff;
+  font-weight: 700;
+}
+
+.learn-lesson-list__title {
+  flex: 1;
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.learn-lesson-list__title em {
+  font-style: normal;
+  color: #7c3aed;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.learn-lesson-list__meta {
+  flex: none;
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.learn-lesson-list__status {
+  flex: none;
+}
+
+/* ---- مشغّل الدرس ---- */
+
+.learn-video-frame {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 14px;
+  background: #0f172a;
+  display: block;
+}
+
+.learn-video-frame--placeholder {
+  display: grid;
+  place-items: center;
+  color: #cbd5e1;
+  font-size: 15px;
+}
+
+.learn-text-content {
+  padding: 6px 2px;
+  line-height: 1.9;
+  font-size: 16px;
+  color: #1f2937;
+}
+
+.learn-text-content p {
+  margin: 0 0 14px;
+}
+
+.learn-file-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 22px;
+  border-radius: 14px;
+  border: 1px dashed rgba(82, 52, 183, 0.28);
+  background: rgba(248, 247, 255, 0.8);
+}
+
+.learn-lesson__desc {
+  margin: 16px 0 0;
+  color: #4b5563;
+  line-height: 1.8;
+}
+
+.learn-watch-meter {
+  margin-top: 16px;
+}
+
+.learn-watch-meter small {
+  display: block;
+  margin-top: 6px;
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.learn-resources,
+.learn-quiz-links,
+.learn-attempts {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(82, 52, 183, 0.1);
+}
+
+.learn-resources h3,
+.learn-quiz-links h3,
+.learn-attempts h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.learn-resources ul,
+.learn-attempts ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.learn-resources li a {
+  color: #5234b7;
+  font-weight: 600;
+}
+
+.learn-attempts li {
+  color: #4b5563;
+  font-size: 14px;
+}
+
+.learn-quiz-links__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(248, 247, 255, 0.8);
+  border: 1px solid rgba(82, 52, 183, 0.12);
+}
+
+.learn-quiz-links__row + .learn-quiz-links__row {
+  margin-top: 8px;
+}
+
+.learn-quiz-links__row strong {
+  display: block;
+  font-weight: 700;
+}
+
+.learn-quiz-links__row small {
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.learn-lesson-nav {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(82, 52, 183, 0.1);
+  justify-content: space-between;
+}
+
+/* ---- الاختبار ---- */
+
+.learn-quiz-intro ul {
+  list-style: none;
+  margin: 0 0 18px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  color: #4b5563;
+}
+
+.learn-quiz-intro > p {
+  margin: 0 0 14px;
+  color: #4b5563;
+  line-height: 1.8;
+}
+
+.learn-quiz-result {
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+
+.learn-quiz-result strong {
+  font-size: 48px;
+  font-weight: 800;
+  color: #5234b7;
+  line-height: 1;
+}
+
+.learn-quiz-result p {
+  margin: 0;
+  color: #6b7280;
+}
+
+@media (max-width: 720px) {
+  .learn-lesson-list li {
+    flex-wrap: wrap;
+    padding: 8px;
+  }
+
+  .learn-lesson-list li > a {
+    padding: 6px;
+  }
+
+  .learn-lesson-list__meta {
+    display: none;
+  }
+
+  .learn-lesson-nav {
+    justify-content: stretch;
+  }
+}

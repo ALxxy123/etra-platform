@@ -1,0 +1,1009 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Badge } from '../components/Badge/Badge'
+import { Button } from '../components/Button/Button'
+import {
+  backendErrorMessage,
+  backendGet,
+  backendPost,
+} from '../lib/backendClient'
+import { formatArNumber, formatArPercent } from '../lib/formatAr'
+import './student-dashboard.css'
+import './learn.css'
+
+// ---------------------------------------------------------------------------
+// عقود الباكند — مطابقة لما يعيده `GET /courses/:id/structure` فعلياً
+// ---------------------------------------------------------------------------
+
+export type LessonQuiz = {
+  id: string
+  title: string
+  description?: string | null
+  passingScore: number
+  timeLimitMin?: number | null
+  maxAttempts: number
+  _count?: { questions: number }
+}
+
+export type LessonResource = {
+  id: string
+  title: string
+  fileUrl: string
+  fileType?: string | null
+}
+
+export type CourseLesson = {
+  id: string
+  title: string
+  description?: string | null
+  type: 'VIDEO' | 'PDF' | 'FILE' | 'TEXT'
+  order: number
+  isPreview: boolean
+  bunnyVideoId?: string | null
+  videoUrl?: string | null
+  durationSeconds: number
+  content?: string | null
+  resources: LessonResource[]
+  quizzes: LessonQuiz[]
+}
+
+export type CourseModule = {
+  id: string
+  title: string
+  description?: string | null
+  order: number
+  lessons: CourseLesson[]
+}
+
+export type CourseStructure = {
+  id: string
+  title: string
+  description?: string | null
+  level?: string | null
+  modules: CourseModule[]
+  category?: { name?: string | null } | null
+}
+
+type LessonProgressRow = {
+  lessonId: string
+  status: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED'
+  watchedSeconds: number
+}
+
+type EnrollmentProgress = {
+  id: string
+  progressPercent: number
+  status: string
+  lessonProgress: LessonProgressRow[]
+}
+
+// ---------------------------------------------------------------------------
+// أدوات مشتركة
+// ---------------------------------------------------------------------------
+
+type Async<T> =
+  | { state: 'loading' }
+  | { state: 'error'; message: string }
+  | { state: 'ready'; data: T }
+
+/** التقاطع يوزَّع على أعضاء الاتحاد، فيبقى التمييز بـ`state` صالحاً للتضييق. */
+type AsyncHandle<T> = Async<T> & { reload: () => void }
+
+/**
+ * `useBackendData` يبتلع الأخطاء ويعيد القيمة الابتدائية، وهو مقبول للوحات
+ * الملخّص لكنه كارثي هنا: «لست مسجلاً في هذه الدورة» يظهر كدورة فارغة. هذا
+ * الخطّاف يُبقي الخطأ ظاهراً.
+ */
+function useAsync<T>(load: () => Promise<T>, deps: unknown[]): AsyncHandle<T> {
+  const [result, setResult] = useState<Async<T>>({ state: 'loading' })
+  const [nonce, setNonce] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    setResult({ state: 'loading' })
+    load()
+      .then((data) => {
+        if (!cancelled) setResult({ state: 'ready', data })
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setResult({
+            state: 'error',
+            message: backendErrorMessage(error, 'تعذّر تحميل البيانات'),
+          })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [...deps, nonce])
+
+  return { ...result, reload: () => setNonce((n) => n + 1) }
+}
+
+function flattenLessons(course: CourseStructure): CourseLesson[] {
+  return course.modules.flatMap((m) => m.lessons)
+}
+
+function durationLabel(seconds: number): string {
+  if (seconds <= 0) return 'بدون مدة محددة'
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) return `${formatArNumber(minutes)} دقيقة`
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest
+    ? `${formatArNumber(hours)} ساعة و${formatArNumber(rest)} دقيقة`
+    : `${formatArNumber(hours)} ساعة`
+}
+
+const LESSON_TYPE_ICON: Record<CourseLesson['type'], string> = {
+  VIDEO: '▶',
+  TEXT: '📄',
+  PDF: '📕',
+  FILE: '📎',
+}
+
+function LearnMessage({
+  title,
+  text,
+  action,
+}: {
+  title: string
+  text: string
+  action?: React.ReactNode
+}) {
+  return (
+    <div className="learn-message">
+      <h2>{title}</h2>
+      <p>{text}</p>
+      {action}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// صفحة الدورة — الهيكل الحقيقي وحالة الإكمال
+// ---------------------------------------------------------------------------
+
+function useCourseLearning(courseId?: string) {
+  const structure = useAsync(
+    () =>
+      courseId
+        ? backendGet<CourseStructure>(`/courses/${courseId}/structure`)
+        : Promise.reject(new Error('missing_course')),
+    [courseId],
+  )
+  const progress = useAsync(
+    () =>
+      courseId
+        ? backendGet<EnrollmentProgress>(`/enrollments/${courseId}/progress`)
+        : Promise.reject(new Error('missing_course')),
+    [courseId],
+  )
+  return { structure, progress }
+}
+
+export function StudentCoursePage() {
+  const { courseId } = useParams<{ courseId: string }>()
+  const { structure, progress } = useCourseLearning(courseId)
+
+  const completedIds = useMemo(() => {
+    if (progress.state !== 'ready') return new Set<string>()
+    return new Set(
+      progress.data.lessonProgress
+        .filter((row) => row.status === 'COMPLETED')
+        .map((row) => row.lessonId),
+    )
+  }, [progress])
+
+  if (structure.state === 'loading') {
+    return <LearnMessage title="جارٍ التحميل" text="نجهّز محتوى الدورة..." />
+  }
+  if (structure.state === 'error') {
+    return (
+      <LearnMessage
+        title="تعذّر فتح الدورة"
+        text={structure.message}
+        action={
+          <Button to="/student/courses" variant="secondary">
+            العودة لدوراتي
+          </Button>
+        }
+      />
+    )
+  }
+
+  const course = structure.data
+  const lessons = flattenLessons(course)
+  const totalSeconds = lessons.reduce((sum, l) => sum + l.durationSeconds, 0)
+  const percent = progress.state === 'ready' ? progress.data.progressPercent : 0
+  const firstUnfinished = lessons.find((l) => !completedIds.has(l.id)) ?? lessons[0]
+
+  return (
+    <section className="student-page">
+      <div className="student-page__header">
+        <div>
+          <p className="student-page__eyebrow">
+            {course.category?.name ?? 'دورة'} · {formatArNumber(lessons.length)} درساً ·{' '}
+            {durationLabel(totalSeconds)}
+          </p>
+          <h1>{course.title}</h1>
+        </div>
+        {firstUnfinished ? (
+          <div className="student-page__action">
+            <Button
+              to={`/student/courses/${course.id}/lessons/${firstUnfinished.id}`}
+              variant="primary"
+            >
+              {percent > 0 ? 'متابعة التعلم' : 'ابدأ الدورة'}
+            </Button>
+          </div>
+        ) : null}
+      </div>
+
+      <article className="student-panel learn-course-progress">
+        <div>
+          <strong>{formatArPercent(percent)}</strong>
+          <span>نسبة الإتمام</span>
+        </div>
+        <div className="student-progress" aria-label={`نسبة التقدم ${percent}%`}>
+          <span style={{ width: `${percent}%` }} />
+        </div>
+        <p>
+          {formatArNumber(completedIds.size)} من {formatArNumber(lessons.length)} درساً مكتمل
+          {percent >= 100 ? ' — شهادتك جاهزة في صفحة الشهادات.' : ''}
+        </p>
+      </article>
+
+      {course.modules.length ? (
+        <div className="learn-modules">
+          {course.modules.map((module, moduleIndex) => (
+            <article className="student-panel" key={module.id}>
+              <h2 className="student-panel__title">
+                الوحدة {formatArNumber(moduleIndex + 1)} · {module.title}
+              </h2>
+              {module.description ? (
+                <p className="learn-module__desc">{module.description}</p>
+              ) : null}
+              {module.lessons.length ? (
+                <ol className="learn-lesson-list">
+                  {module.lessons.map((lesson) => {
+                    const done = completedIds.has(lesson.id)
+                    return (
+                      <li key={lesson.id} className={done ? 'is-done' : ''}>
+                        <Link to={`/student/courses/${course.id}/lessons/${lesson.id}`}>
+                          <span className="learn-lesson-list__mark" aria-hidden="true">
+                            {done ? '✓' : LESSON_TYPE_ICON[lesson.type]}
+                          </span>
+                          <span className="learn-lesson-list__title">
+                            {lesson.title}
+                            {lesson.quizzes.length ? (
+                              <em> · يتضمن اختباراً</em>
+                            ) : null}
+                          </span>
+                          <span className="learn-lesson-list__meta">
+                            {lesson.durationSeconds > 0
+                              ? durationLabel(lesson.durationSeconds)
+                              : ''}
+                          </span>
+                        </Link>
+                        <span className="learn-lesson-list__status">
+                          {done ? (
+                            <Badge tone="success">مكتمل</Badge>
+                          ) : (
+                            <Badge tone="gray">لم يبدأ</Badge>
+                          )}
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ol>
+              ) : (
+                <p className="student-empty-line">لم تُضَف دروس لهذه الوحدة بعد.</p>
+              )}
+            </article>
+          ))}
+        </div>
+      ) : (
+        <article className="student-panel">
+          <p className="student-empty-line">
+            لم يُنشر محتوى هذه الدورة بعد. سيصلك إشعار فور إضافة الدروس.
+          </p>
+        </article>
+      )}
+    </section>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// مشغّل الدرس
+// ---------------------------------------------------------------------------
+
+/** ثوانٍ يجب بلوغها قبل السماح بالإكمال — يطابق شرط الباكند (٩٠٪). */
+function requiredSeconds(lesson: CourseLesson): number {
+  return lesson.durationSeconds > 0 ? Math.ceil(lesson.durationSeconds * 0.9) : 0
+}
+
+/**
+ * يعدّ ثواني المشاهدة. لدرس فيديو مستضاف عند Bunny نقرأ الوقت من عنصر
+ * `<video>` حين يكون متاحاً؛ ومع إطار التضمين لا يمكن قراءة موضع التشغيل من
+ * صفحتنا، فنعدّ الزمن الفعلي والتبويب ظاهر — تقدير محافظ لا يمنح إكمالاً
+ * لدرس لم يُفتح.
+ */
+function useWatchTimer(lesson: CourseLesson | undefined, initialSeconds: number) {
+  const [seconds, setSeconds] = useState(initialSeconds)
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+
+  useEffect(() => {
+    setSeconds(initialSeconds)
+  }, [lesson?.id, initialSeconds])
+
+  useEffect(() => {
+    if (!lesson || lesson.durationSeconds <= 0) return
+    const tick = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      const video = videoRef.current
+      if (video && !video.paused && Number.isFinite(video.currentTime)) {
+        setSeconds((s) => Math.max(s, Math.floor(video.currentTime)))
+        return
+      }
+      if (video && video.paused) return
+      setSeconds((s) => s + 1)
+    }, 1000)
+    return () => window.clearInterval(tick)
+  }, [lesson?.id, lesson?.durationSeconds])
+
+  return { seconds, videoRef }
+}
+
+function LessonMedia({
+  lesson,
+  videoRef,
+}: {
+  lesson: CourseLesson
+  videoRef: React.MutableRefObject<HTMLVideoElement | null>
+}) {
+  const playback = useAsync(
+    () =>
+      lesson.bunnyVideoId
+        ? backendGet<{ url: string }>(`/storage/video/${lesson.bunnyVideoId}/playback`)
+        : Promise.resolve(null),
+    [lesson.bunnyVideoId],
+  )
+
+  if (lesson.type === 'TEXT') {
+    return lesson.content ? (
+      <div className="learn-text-content">
+        {lesson.content.split('\n').map((line, index) =>
+          line.trim() ? <p key={index}>{line}</p> : <br key={index} />,
+        )}
+      </div>
+    ) : (
+      <p className="student-empty-line">لا يوجد نص لهذا الدرس.</p>
+    )
+  }
+
+  if (lesson.type === 'PDF' || lesson.type === 'FILE') {
+    const file = lesson.resources[0]
+    return file ? (
+      <div className="learn-file-box">
+        <strong>{file.title}</strong>
+        <a href={file.fileUrl} target="_blank" rel="noreferrer" className="etra-btn etra-btn--primary etra-btn--md">
+          فتح الملف
+        </a>
+      </div>
+    ) : (
+      <p className="student-empty-line">لم يُرفَق ملف هذا الدرس بعد.</p>
+    )
+  }
+
+  // VIDEO
+  if (lesson.bunnyVideoId) {
+    if (playback.state === 'loading') {
+      return <div className="learn-video-frame learn-video-frame--placeholder">جارٍ تجهيز الفيديو...</div>
+    }
+    if (playback.state === 'error') {
+      return <p className="student-empty-line">{playback.message}</p>
+    }
+    if (playback.data?.url) {
+      return (
+        <iframe
+          className="learn-video-frame"
+          src={playback.data.url}
+          title={lesson.title}
+          allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"
+          allowFullScreen
+        />
+      )
+    }
+  }
+
+  if (lesson.videoUrl) {
+    return (
+      <video
+        ref={videoRef}
+        className="learn-video-frame"
+        src={lesson.videoUrl}
+        controls
+        controlsList="nodownload"
+        playsInline
+      />
+    )
+  }
+
+  return <p className="student-empty-line">لم يُرفَع فيديو هذا الدرس بعد.</p>
+}
+
+export function StudentLessonPage() {
+  const { courseId, lessonId } = useParams<{ courseId: string; lessonId: string }>()
+  const navigate = useNavigate()
+  const { structure, progress } = useCourseLearning(courseId)
+  const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
+
+  const course = structure.state === 'ready' ? structure.data : null
+  const lessons = useMemo(() => (course ? flattenLessons(course) : []), [course])
+  const index = lessons.findIndex((l) => l.id === lessonId)
+  const lesson = index >= 0 ? lessons[index] : undefined
+
+  const savedProgress =
+    progress.state === 'ready'
+      ? progress.data.lessonProgress.find((row) => row.lessonId === lessonId)
+      : undefined
+  const alreadyDone = savedProgress?.status === 'COMPLETED'
+
+  const { seconds, videoRef } = useWatchTimer(lesson, savedProgress?.watchedSeconds ?? 0)
+
+  const needed = lesson ? requiredSeconds(lesson) : 0
+  const canComplete = !lesson ? false : needed === 0 || seconds >= needed
+
+  const markComplete = useCallback(async () => {
+    if (!lesson) return
+    setSaving(true)
+    setNotice(null)
+    try {
+      const result = await backendPost<{ progressPercent: number; completed: boolean }>(
+        '/enrollments/progress',
+        { lessonId: lesson.id, watchedSeconds: seconds, completed: true },
+      )
+      progress.reload()
+      setNotice({
+        tone: 'ok',
+        text: result.completed
+          ? 'أكملت الدورة بالكامل — شهادتك قيد الإصدار.'
+          : `تم حفظ التقدم (${formatArPercent(result.progressPercent)}).`,
+      })
+      const next = lessons[index + 1]
+      if (next && !result.completed) {
+        window.setTimeout(
+          () => navigate(`/student/courses/${courseId}/lessons/${next.id}`),
+          900,
+        )
+      }
+    } catch (error) {
+      setNotice({
+        tone: 'error',
+        text: backendErrorMessage(error, 'تعذّر حفظ التقدم — حاول مجدداً'),
+      })
+    } finally {
+      setSaving(false)
+    }
+  }, [lesson, seconds, lessons, index, courseId, navigate, progress])
+
+  if (structure.state === 'loading') {
+    return <LearnMessage title="جارٍ التحميل" text="نفتح الدرس..." />
+  }
+  if (structure.state === 'error') {
+    return (
+      <LearnMessage
+        title="تعذّر فتح الدرس"
+        text={structure.message}
+        action={
+          <Button to="/student/courses" variant="secondary">
+            العودة لدوراتي
+          </Button>
+        }
+      />
+    )
+  }
+  if (!lesson || !course) {
+    return (
+      <LearnMessage
+        title="الدرس غير موجود"
+        text="ربما حُذف هذا الدرس أو تغيّر رابطه."
+        action={
+          <Button to={`/student/courses/${courseId}`} variant="secondary">
+            العودة لصفحة الدورة
+          </Button>
+        }
+      />
+    )
+  }
+
+  const previous = lessons[index - 1]
+  const next = lessons[index + 1]
+  const completedIds =
+    progress.state === 'ready'
+      ? new Set(
+          progress.data.lessonProgress
+            .filter((row) => row.status === 'COMPLETED')
+            .map((row) => row.lessonId),
+        )
+      : new Set<string>()
+
+  return (
+    <section className="student-page">
+      <div className="student-page__header">
+        <div>
+          <p className="student-page__eyebrow">
+            <Link to={`/student/courses/${course.id}`} className="student-text-link">
+              {course.title}
+            </Link>{' '}
+            · الدرس {formatArNumber(index + 1)} من {formatArNumber(lessons.length)}
+          </p>
+          <h1>{lesson.title}</h1>
+        </div>
+        <div className="student-page__action">
+          {alreadyDone ? <Badge tone="success">مكتمل</Badge> : null}
+        </div>
+      </div>
+
+      <div className="student-player-layout">
+        <aside className="student-lesson-sidebar">
+          <h2>محتوى الدورة</h2>
+          {course.modules.map((module) => (
+            <details key={module.id} open={module.lessons.some((l) => l.id === lesson.id)}>
+              <summary>
+                {module.title}
+                <span>{formatArNumber(module.lessons.length)} دروس</span>
+              </summary>
+              {module.lessons.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={item.id === lesson.id ? 'is-current' : ''}
+                  onClick={() => navigate(`/student/courses/${course.id}/lessons/${item.id}`)}
+                >
+                  {completedIds.has(item.id) ? '✓' : LESSON_TYPE_ICON[item.type]} {item.title}
+                </button>
+              ))}
+            </details>
+          ))}
+        </aside>
+
+        <article className="student-panel student-player-panel">
+          <LessonMedia lesson={lesson} videoRef={videoRef} />
+
+          {lesson.description ? (
+            <p className="learn-lesson__desc">{lesson.description}</p>
+          ) : null}
+
+          {lesson.durationSeconds > 0 ? (
+            <div className="learn-watch-meter">
+              <div className="student-progress" aria-label="نسبة المشاهدة">
+                <span
+                  style={{
+                    width: `${Math.min(100, Math.round((seconds / Math.max(1, lesson.durationSeconds)) * 100))}%`,
+                  }}
+                />
+              </div>
+              <small>
+                {canComplete
+                  ? 'يمكنك تعليم الدرس كمكتمل الآن.'
+                  : `يُفتح زر الإكمال بعد مشاهدة ${durationLabel(needed)} من ${durationLabel(lesson.durationSeconds)}.`}
+              </small>
+            </div>
+          ) : null}
+
+          {lesson.resources.length ? (
+            <div className="learn-resources">
+              <h3>مرفقات الدرس</h3>
+              <ul>
+                {lesson.resources.map((resource) => (
+                  <li key={resource.id}>
+                    <a href={resource.fileUrl} target="_blank" rel="noreferrer">
+                      {resource.title}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {lesson.quizzes.length ? (
+            <div className="learn-quiz-links">
+              <h3>اختبارات هذا الدرس</h3>
+              {lesson.quizzes.map((quiz) => (
+                <div className="learn-quiz-links__row" key={quiz.id}>
+                  <div>
+                    <strong>{quiz.title}</strong>
+                    <small>
+                      درجة النجاح {formatArPercent(quiz.passingScore)}
+                      {quiz._count ? ` · ${formatArNumber(quiz._count.questions)} أسئلة` : ''}
+                    </small>
+                  </div>
+                  <Button
+                    to={`/student/quiz/${quiz.id}`}
+                    variant="secondary"
+                    size="sm"
+                    disabled={quiz._count?.questions === 0}
+                  >
+                    {quiz._count?.questions === 0 ? 'لم تُضَف أسئلة' : 'ابدأ الاختبار'}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          {notice ? (
+            <p
+              className={notice.tone === 'error' ? 'student-empty-line' : 'student-text-link'}
+              role="status"
+            >
+              {notice.text}
+            </p>
+          ) : null}
+
+          <div className="student-actions-row learn-lesson-nav">
+            <Button
+              variant="ghost"
+              disabled={!previous}
+              onClick={() =>
+                previous && navigate(`/student/courses/${course.id}/lessons/${previous.id}`)
+              }
+            >
+              الدرس السابق
+            </Button>
+            {alreadyDone ? (
+              <Badge tone="success">تم إكمال هذا الدرس</Badge>
+            ) : (
+              <Button
+                variant="primary"
+                onClick={markComplete}
+                disabled={saving || !canComplete}
+              >
+                {saving ? 'جارٍ الحفظ...' : 'إكمال الدرس'}
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              disabled={!next}
+              onClick={() => next && navigate(`/student/courses/${course.id}/lessons/${next.id}`)}
+            >
+              الدرس التالي
+            </Button>
+          </div>
+        </article>
+      </div>
+    </section>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// الاختبار
+// ---------------------------------------------------------------------------
+
+type QuizOption = { id: string; text: string; order: number }
+type QuizQuestion = {
+  id: string
+  type: string
+  text: string
+  points: number
+  order: number
+  options: QuizOption[]
+}
+type StudentQuiz = {
+  id: string
+  courseId: string
+  lessonId?: string | null
+  title: string
+  description?: string | null
+  passingScore: number
+  timeLimitMin?: number | null
+  maxAttempts: number
+  questions: QuizQuestion[]
+}
+type QuizAttemptRow = {
+  id: string
+  attemptNo: number
+  score?: number | null
+  passed: boolean
+  status: string
+  submittedAt?: string | null
+}
+
+function formatClock(totalSeconds: number): string {
+  const safe = Math.max(0, totalSeconds)
+  const minutes = Math.floor(safe / 60)
+  const seconds = safe % 60
+  return `${formatArNumber(minutes)}:${seconds.toString().padStart(2, '0')}`
+}
+
+export function StudentQuizPage() {
+  const { quizId } = useParams<{ quizId: string }>()
+  const quiz = useAsync(
+    () =>
+      quizId
+        ? backendGet<StudentQuiz>(`/quizzes/${quizId}`)
+        : Promise.reject(new Error('missing_quiz')),
+    [quizId],
+  )
+  const attempts = useAsync(
+    () =>
+      quizId
+        ? backendGet<QuizAttemptRow[]>(`/quizzes/${quizId}/attempts`)
+        : Promise.reject(new Error('missing_quiz')),
+    [quizId],
+  )
+
+  const [attemptId, setAttemptId] = useState<string | null>(null)
+  const [answers, setAnswers] = useState<Record<string, string>>({})
+  const [current, setCurrent] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [result, setResult] = useState<{ score: number; passed: boolean } | null>(null)
+  /** لحظة انتهاء الاختبار (epoch ms). الوقت المتبقي يُشتقّ منها، فلا ينزاح
+   *  العدّاد مع كل إعادة رسم كما يحدث لو خزّنّا الثواني وأنقصناها. */
+  const [deadline, setDeadline] = useState<number | null>(null)
+  const [remaining, setRemaining] = useState<number | null>(null)
+
+  const questions = quiz.state === 'ready' ? quiz.data.questions : []
+
+  /** يمنع تسليماً مزدوجاً: نبضة المؤقّت الأخيرة قد تسبق تحديث الحالة، والخادم
+   *  يرفض المحاولة الثانية بخطأ يطمس النتيجة الصحيحة. */
+  const submittingRef = useRef(false)
+
+  const submit = useCallback(
+    async (auto = false) => {
+      if (!attemptId || submittingRef.current) return
+      submittingRef.current = true
+      setBusy(true)
+      setError('')
+      try {
+        const payload = questions
+          .map((question) => ({
+            questionId: question.id,
+            selectedOptionId: answers[question.id],
+          }))
+          .filter((row) => row.selectedOptionId !== undefined)
+        if (!payload.length && questions[0]) {
+          // الباكند يشترط إجابة واحدة على الأقل؛ نرسل أول سؤال بلا اختيار كي
+          // تُحتسب المحاولة صفراً بدل أن تبقى معلّقة إلى الأبد عند انتهاء الوقت.
+          payload.push({ questionId: questions[0].id, selectedOptionId: undefined })
+        }
+        const outcome = await backendPost<{ score: number; passed: boolean }>(
+          `/quizzes/attempts/${attemptId}/submit`,
+          { answers: payload },
+        )
+        setResult(outcome)
+        setAttemptId(null)
+        setDeadline(null)
+        setRemaining(null)
+        attemptsRef.current()
+      } catch (err) {
+        setError(
+          backendErrorMessage(
+            err,
+            auto ? 'انتهى الوقت لكن تعذّر التسليم' : 'تعذّر تسليم الاختبار',
+          ),
+        )
+      } finally {
+        submittingRef.current = false
+        setBusy(false)
+      }
+    },
+    [attemptId, answers, questions],
+  )
+
+  // `attempts` كائن جديد كل رسم؛ الإشارة تمنع إعادة إنشاء `submit` وبالتالي
+  // إعادة تشغيل المؤقّت مع كل تغيّر حالة.
+  const attemptsRef = useRef(attempts.reload)
+  attemptsRef.current = attempts.reload
+
+  const submitRef = useRef(submit)
+  submitRef.current = submit
+
+  // مؤقّت الاختبار — يسلّم تلقائياً عند الصفر
+  useEffect(() => {
+    if (deadline === null) {
+      setRemaining(null)
+      return
+    }
+    const sync = () => {
+      const left = Math.ceil((deadline - Date.now()) / 1000)
+      setRemaining(Math.max(0, left))
+      if (left <= 0) void submitRef.current(true)
+    }
+    sync()
+    const timer = window.setInterval(sync, 1000)
+    return () => window.clearInterval(timer)
+  }, [deadline])
+
+  async function start() {
+    if (!quizId) return
+    setBusy(true)
+    setError('')
+    setResult(null)
+    try {
+      const attempt = await backendPost<QuizAttemptRow>(`/quizzes/${quizId}/attempts`, {})
+      setAttemptId(attempt.id)
+      setAnswers({})
+      setCurrent(0)
+      const limit = quiz.state === 'ready' ? quiz.data.timeLimitMin : null
+      setDeadline(limit ? Date.now() + limit * 60_000 : null)
+    } catch (err) {
+      setError(backendErrorMessage(err, 'تعذّر بدء المحاولة'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (quiz.state === 'loading') {
+    return <LearnMessage title="جارٍ التحميل" text="نجهّز الاختبار..." />
+  }
+  if (quiz.state === 'error') {
+    return (
+      <LearnMessage
+        title="تعذّر فتح الاختبار"
+        text={quiz.message}
+        action={
+          <Button to="/student/courses" variant="secondary">
+            العودة لدوراتي
+          </Button>
+        }
+      />
+    )
+  }
+
+  const data = quiz.data
+  const priorAttempts = attempts.state === 'ready' ? attempts.data : []
+  const used = priorAttempts.length
+  const exhausted = data.maxAttempts > 0 && used >= data.maxAttempts
+  const best = priorAttempts.reduce(
+    (top, row) => (row.score !== null && row.score !== undefined && row.score > top ? row.score : top),
+    0,
+  )
+  const question = questions[current]
+  const answeredCount = Object.keys(answers).length
+
+  return (
+    <section className="student-page">
+      <div className="student-page__header">
+        <div>
+          <p className="student-page__eyebrow">
+            درجة النجاح {formatArPercent(data.passingScore)} ·{' '}
+            {data.maxAttempts > 0
+              ? `${formatArNumber(used)} من ${formatArNumber(data.maxAttempts)} محاولات`
+              : 'محاولات غير محدودة'}
+          </p>
+          <h1>{data.title}</h1>
+        </div>
+        {attemptId && remaining !== null ? (
+          <div className="student-page__action">
+            <Badge tone={remaining < 60 ? 'error' : 'warning'}>
+              الوقت المتبقي {formatClock(remaining)}
+            </Badge>
+          </div>
+        ) : null}
+      </div>
+
+      {!questions.length ? (
+        <article className="student-panel">
+          <p className="student-empty-line">
+            لم تُضَف أسئلة لهذا الاختبار بعد. تواصل مع مرشد الدورة.
+          </p>
+        </article>
+      ) : result ? (
+        <article className="student-panel learn-quiz-result">
+          <Badge tone={result.passed ? 'success' : 'error'}>
+            {result.passed ? 'ناجح' : 'راسب'}
+          </Badge>
+          <strong>{formatArPercent(result.score)}</strong>
+          <p>
+            {result.passed
+              ? 'أحسنت — تجاوزت درجة النجاح.'
+              : `تحتاج ${formatArPercent(data.passingScore)} للنجاح.`}
+          </p>
+          <div className="student-actions-row">
+            {data.maxAttempts === 0 || used < data.maxAttempts ? (
+              <Button variant="secondary" onClick={start} disabled={busy}>
+                محاولة جديدة
+              </Button>
+            ) : null}
+            <Button to={`/student/courses/${data.courseId}`} variant="ghost">
+              العودة للدورة
+            </Button>
+          </div>
+        </article>
+      ) : !attemptId ? (
+        <article className="student-panel learn-quiz-intro">
+          {data.description ? <p>{data.description}</p> : null}
+          <ul>
+            <li>عدد الأسئلة: {formatArNumber(questions.length)}</li>
+            <li>
+              مدة الاختبار:{' '}
+              {data.timeLimitMin ? `${formatArNumber(data.timeLimitMin)} دقيقة` : 'بدون حد زمني'}
+            </li>
+            {used ? <li>أفضل نتيجة سابقة: {formatArPercent(best)}</li> : null}
+          </ul>
+          {error ? <p className="student-empty-line">{error}</p> : null}
+          {exhausted ? (
+            <p className="student-empty-line">استنفدت عدد المحاولات المسموح بها.</p>
+          ) : (
+            <Button variant="primary" onClick={start} disabled={busy}>
+              {busy ? 'جارٍ البدء...' : used ? 'محاولة جديدة' : 'ابدأ الاختبار'}
+            </Button>
+          )}
+
+          {priorAttempts.length ? (
+            <div className="learn-attempts">
+              <h3>محاولاتك السابقة</h3>
+              <ul>
+                {priorAttempts.map((attempt) => (
+                  <li key={attempt.id}>
+                    المحاولة {formatArNumber(attempt.attemptNo)} —{' '}
+                    {attempt.status === 'GRADED'
+                      ? `${formatArPercent(attempt.score ?? 0)} (${attempt.passed ? 'ناجح' : 'راسب'})`
+                      : 'غير مكتملة'}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </article>
+      ) : (
+        <article className="student-panel">
+          <div className="student-quiz-head">
+            <Badge tone="info">
+              السؤال {formatArNumber(current + 1)} من {formatArNumber(questions.length)}
+            </Badge>
+            <div className="student-progress" aria-label="تقدم الاختبار">
+              <span style={{ width: `${(answeredCount / questions.length) * 100}%` }} />
+            </div>
+          </div>
+
+          <h2 className="student-question">{question?.text}</h2>
+          <div className="student-options">
+            {question?.options.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                className={answers[question.id] === option.id ? 'is-selected' : ''}
+                onClick={() =>
+                  setAnswers((prev) => ({ ...prev, [question.id]: option.id }))
+                }
+              >
+                {option.text}
+              </button>
+            ))}
+          </div>
+
+          {error ? <p className="student-empty-line">{error}</p> : null}
+
+          <div className="student-actions-row">
+            <Button
+              variant="ghost"
+              disabled={current === 0}
+              onClick={() => setCurrent((c) => Math.max(0, c - 1))}
+            >
+              السابق
+            </Button>
+            <Button
+              variant="primary"
+              disabled={current >= questions.length - 1}
+              onClick={() => setCurrent((c) => Math.min(questions.length - 1, c + 1))}
+            >
+              التالي
+            </Button>
+            <Button variant="secondary" onClick={() => submit()} disabled={busy}>
+              {busy
+                ? 'جارٍ التسليم...'
+                : `إنهاء الاختبار (${formatArNumber(answeredCount)}/${formatArNumber(questions.length)})`}
+            </Button>
+          </div>
+        </article>
+      )}
+    </section>
+  )
+}

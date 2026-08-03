@@ -1,0 +1,948 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Avatar } from '../components/Avatar/Avatar'
+import { Badge } from '../components/Badge/Badge'
+import { Button } from '../components/Button/Button'
+import {
+  backendDelete,
+  backendErrorMessage,
+  backendPatch,
+  backendPost,
+  useBackendUser,
+} from '../lib/backendClient'
+import {
+  formatDateTime,
+  formatDay,
+  formatRelative,
+  formatTime,
+  useLoadable,
+  SESSION_STATUS_LABEL,
+  type ChatMessage,
+  type Conversation,
+  type ForumCategory,
+  type ForumThreadDetail,
+  type ForumThreadSummary,
+  type LiveSession,
+  type ScheduleSlot,
+} from '../lib/collaborationApi'
+import { formatArNumber } from '../lib/formatAr'
+import './student-dashboard.css'
+import './collaboration.css'
+
+const NO_SESSIONS: LiveSession[] = []
+const NO_SLOTS: ScheduleSlot[] = []
+const NO_CATEGORIES: ForumCategory[] = []
+const NO_CONVERSATIONS: Conversation[] = []
+const EMPTY_THREADS = { items: [] as ForumThreadSummary[], total: 0 }
+
+type Notice = { tone: 'ok' | 'error'; text: string } | null
+
+function NoticeLine({ notice }: { notice: Notice }) {
+  if (!notice) return null
+  return (
+    <p className={notice.tone === 'error' ? 'collab-notice is-error' : 'collab-notice'} role="status">
+      {notice.text}
+    </p>
+  )
+}
+
+function Page({
+  title,
+  eyebrow,
+  action,
+  children,
+}: {
+  title: string
+  eyebrow?: string
+  action?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <section className="student-page">
+      <div className="student-page__header">
+        <div>
+          {eyebrow ? <p className="student-page__eyebrow">{eyebrow}</p> : null}
+          <h1>{title}</h1>
+        </div>
+        {action ? <div className="student-page__action">{action}</div> : null}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function Panel({
+  title,
+  children,
+  className = '',
+}: {
+  title?: string
+  children: React.ReactNode
+  className?: string
+}) {
+  return (
+    <article className={`student-panel ${className}`.trim()}>
+      {title ? <h2 className="student-panel__title">{title}</h2> : null}
+      {children}
+    </article>
+  )
+}
+
+function StateLine({ loading, error, empty }: { loading: boolean; error: string; empty: string }) {
+  if (loading) return <p className="student-empty-line">جارٍ التحميل...</p>
+  if (error) return <p className="student-empty-line">{error}</p>
+  return <p className="student-empty-line">{empty}</p>
+}
+
+// ===========================================================================
+// الجلسات المباشرة
+// ===========================================================================
+
+function SessionCard({
+  session,
+  onJoin,
+  busy,
+}: {
+  session: LiveSession
+  onJoin?: () => void
+  busy?: boolean
+}) {
+  const full = session.seatsLeft === 0
+  return (
+    <article className="collab-session-card">
+      <div className="collab-session-card__when">
+        <strong>{formatDay(session.startAt)}</strong>
+        <span>
+          {formatTime(session.startAt)} — {formatTime(session.endAt)}
+        </span>
+      </div>
+      <div className="collab-session-card__body">
+        <div className="collab-session-card__head">
+          <h3>{session.title}</h3>
+          <Badge
+            tone={
+              session.status === 'CANCELLED'
+                ? 'error'
+                : session.status === 'COMPLETED'
+                  ? 'gray'
+                  : 'success'
+            }
+          >
+            {SESSION_STATUS_LABEL[session.status]}
+          </Badge>
+        </div>
+        <p className="collab-muted">
+          {session.mentor.fullName} ·{' '}
+          {session.kind === 'GROUP'
+            ? `جماعية · ${formatArNumber(session.participants.length)}/${formatArNumber(session.capacity)}`
+            : 'فردية'}
+        </p>
+        {session.description ? <p className="collab-muted">{session.description}</p> : null}
+      </div>
+      <div className="collab-session-card__actions">
+        <Button to={`/student/sessions/${session.id}`} variant="secondary" size="sm">
+          التفاصيل
+        </Button>
+        {onJoin ? (
+          <Button variant="primary" size="sm" onClick={onJoin} disabled={busy || full}>
+            {full ? 'اكتملت المقاعد' : 'انضم'}
+          </Button>
+        ) : null}
+        {session.meetingUrl && session.status === 'SCHEDULED' ? (
+          <a
+            className="etra-btn etra-btn--discord etra-btn--sm"
+            href={session.meetingUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            دخول الجلسة
+          </a>
+        ) : null}
+      </div>
+    </article>
+  )
+}
+
+export function StudentLiveSessions() {
+  const upcoming = useLoadable('/sessions/mine?scope=upcoming', NO_SESSIONS)
+  const past = useLoadable('/sessions/mine?scope=past', NO_SESSIONS)
+  const groups = useLoadable('/sessions/group-open', NO_SESSIONS)
+  const [notice, setNotice] = useState<Notice>(null)
+  const [busy, setBusy] = useState(false)
+
+  const mySessionIds = useMemo(
+    () => new Set(upcoming.data.map((s) => s.id)),
+    [upcoming.data],
+  )
+
+  async function join(sessionId: string) {
+    setBusy(true)
+    setNotice(null)
+    try {
+      await backendPost(`/sessions/${sessionId}/join`, {})
+      upcoming.reload()
+      groups.reload()
+      setNotice({ tone: 'ok', text: 'انضممت للجلسة — ستجدها في جلساتك القادمة.' })
+    } catch (error) {
+      setNotice({ tone: 'error', text: backendErrorMessage(error, 'تعذّر الانضمام') })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const openGroups = groups.data.filter((s) => !mySessionIds.has(s.id))
+
+  return (
+    <Page
+      title="الجلسات المباشرة"
+      eyebrow="جلساتك مع المرشدين والورش المفتوحة"
+      action={
+        <Button to="/student/sessions-calendar" variant="primary">
+          احجز جلسة جديدة
+        </Button>
+      }
+    >
+      <NoticeLine notice={notice} />
+
+      <Panel title="جلساتي القادمة">
+        {upcoming.data.length ? (
+          <div className="collab-session-list">
+            {upcoming.data.map((session) => (
+              <SessionCard key={session.id} session={session} />
+            ))}
+          </div>
+        ) : (
+          <StateLine
+            loading={upcoming.loading}
+            error={upcoming.error}
+            empty="لا توجد جلسات قادمة — احجز موعداً من التقويم."
+          />
+        )}
+      </Panel>
+
+      <Panel title="ورش مفتوحة للانضمام">
+        {openGroups.length ? (
+          <div className="collab-session-list">
+            {openGroups.map((session) => (
+              <SessionCard
+                key={session.id}
+                session={session}
+                busy={busy}
+                onJoin={() => void join(session.id)}
+              />
+            ))}
+          </div>
+        ) : (
+          <StateLine
+            loading={groups.loading}
+            error={groups.error}
+            empty="لا توجد ورش مفتوحة حالياً."
+          />
+        )}
+      </Panel>
+
+      <Panel title="جلسات سابقة">
+        {past.data.length ? (
+          <div className="collab-session-list">
+            {past.data.map((session) => (
+              <SessionCard key={session.id} session={session} />
+            ))}
+          </div>
+        ) : (
+          <StateLine
+            loading={past.loading}
+            error={past.error}
+            empty="لا توجد جلسات سابقة."
+          />
+        )}
+      </Panel>
+    </Page>
+  )
+}
+
+export function StudentSessionsCalendar() {
+  const slots = useLoadable('/sessions/slots', NO_SLOTS)
+  const [selected, setSelected] = useState<ScheduleSlot | null>(null)
+  const [goals, setGoals] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<Notice>(null)
+  const navigate = useNavigate()
+
+  // تجميع الفتحات بيوم — التقويم يعرض أياماً لا فتحات متفرقة
+  const byDay = useMemo(() => {
+    const map = new Map<string, ScheduleSlot[]>()
+    for (const slot of slots.data) {
+      const key = new Date(slot.startAt).toDateString()
+      map.set(key, [...(map.get(key) ?? []), slot])
+    }
+    return [...map.entries()]
+  }, [slots.data])
+
+  async function book() {
+    if (!selected) return
+    setBusy(true)
+    setNotice(null)
+    try {
+      const session = await backendPost<{ id: string }>('/sessions/book', {
+        scheduleId: selected.id,
+        ...(goals.trim() ? { goals: goals.trim() } : {}),
+      })
+      setSelected(null)
+      setGoals('')
+      slots.reload()
+      navigate(`/student/sessions/${session.id}`)
+    } catch (error) {
+      setNotice({ tone: 'error', text: backendErrorMessage(error, 'تعذّر الحجز') })
+      slots.reload()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Page title="حجز جلسة" eyebrow="اختر موعداً متاحاً من تقويم المرشدين">
+      <NoticeLine notice={notice} />
+
+      {byDay.length ? (
+        <div className="collab-calendar">
+          {byDay.map(([day, daySlots]) => (
+            <Panel key={day} title={formatDay(day)}>
+              <div className="collab-slot-grid">
+                {daySlots.map((slot) => (
+                  <button
+                    key={slot.id}
+                    type="button"
+                    className={selected?.id === slot.id ? 'is-selected' : ''}
+                    onClick={() => setSelected(slot)}
+                  >
+                    <strong>{formatTime(slot.startAt)}</strong>
+                    <span>{slot.title}</span>
+                    <small>{slot.mentor?.fullName ?? 'مرشد إترا'}</small>
+                  </button>
+                ))}
+              </div>
+            </Panel>
+          ))}
+        </div>
+      ) : (
+        <Panel>
+          <StateLine
+            loading={slots.loading}
+            error={slots.error}
+            empty="لا توجد مواعيد متاحة حالياً — عاود التحقق لاحقاً."
+          />
+        </Panel>
+      )}
+
+      {selected ? (
+        <Panel title="تأكيد الحجز" className="collab-booking">
+          <p>
+            <strong>{selected.title}</strong> — {formatDateTime(selected.startAt)} مع{' '}
+            {selected.mentor?.fullName ?? 'مرشد إترا'}
+          </p>
+          <label className="collab-field">
+            ما الذي تريد تحقيقه من الجلسة؟ (اختياري)
+            <textarea
+              rows={4}
+              value={goals}
+              maxLength={2000}
+              onChange={(e) => setGoals(e.target.value)}
+              placeholder="مثال: مراجعة مشروع التخرج وخطة الأسبوع القادم"
+            />
+          </label>
+          <div className="student-actions-row">
+            <Button variant="primary" onClick={book} disabled={busy}>
+              {busy ? 'جارٍ الحجز...' : 'تأكيد الحجز'}
+            </Button>
+            <Button variant="ghost" onClick={() => setSelected(null)} disabled={busy}>
+              إلغاء
+            </Button>
+          </div>
+        </Panel>
+      ) : null}
+    </Page>
+  )
+}
+
+export function StudentSessionDetail() {
+  const { id } = useParams<{ id: string }>()
+  const session = useLoadable<LiveSession | null>(id ? `/sessions/${id}` : null, null)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<Notice>(null)
+  const navigate = useNavigate()
+
+  const data = session.data
+
+  async function leave() {
+    if (!id || !window.confirm('هل تريد الانسحاب من هذه الجلسة؟')) return
+    setBusy(true)
+    try {
+      await backendDelete(`/sessions/${id}/leave`)
+      navigate('/student/live-sessions')
+    } catch (error) {
+      setNotice({ tone: 'error', text: backendErrorMessage(error, 'تعذّر الانسحاب') })
+      setBusy(false)
+    }
+  }
+
+  if (!data) {
+    return (
+      <Page title="تفاصيل الجلسة">
+        <Panel>
+          <StateLine
+            loading={session.loading}
+            error={session.error}
+            empty="الجلسة غير موجودة."
+          />
+          <Link to="/student/live-sessions" className="student-text-link">
+            العودة للجلسات
+          </Link>
+        </Panel>
+      </Page>
+    )
+  }
+
+  const upcoming = data.status === 'SCHEDULED' && new Date(data.startAt) > new Date()
+
+  return (
+    <Page
+      title={data.title}
+      eyebrow={`${formatDateTime(data.startAt)} · ${data.mentor.fullName}`}
+      action={<Badge tone={data.status === 'CANCELLED' ? 'error' : 'success'}>
+        {SESSION_STATUS_LABEL[data.status]}
+      </Badge>}
+    >
+      <NoticeLine notice={notice} />
+
+      <div className="student-layout">
+        <Panel title="عن الجلسة">
+          <p className="collab-muted">{data.description ?? 'لا يوجد وصف.'}</p>
+          <dl className="collab-meta">
+            <div>
+              <dt>النوع</dt>
+              <dd>{data.kind === 'GROUP' ? 'جماعية' : 'فردية'}</dd>
+            </div>
+            <div>
+              <dt>الوقت</dt>
+              <dd>
+                {formatTime(data.startAt)} — {formatTime(data.endAt)}
+              </dd>
+            </div>
+            <div>
+              <dt>المشاركون</dt>
+              <dd>{formatArNumber(data.participants.length)}</dd>
+            </div>
+          </dl>
+          {data.meetingUrl && upcoming ? (
+            <a
+              className="etra-btn etra-btn--discord etra-btn--md"
+              href={data.meetingUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              دخول الجلسة
+            </a>
+          ) : null}
+        </Panel>
+
+        <Panel title="أهداف الجلسة ومهامها">
+          {data.actionItems.length ? (
+            <ul className="collab-checklist">
+              {data.actionItems.map((item) => (
+                <li key={item.id} className={item.done ? 'is-done' : ''}>
+                  <span aria-hidden="true">{item.done ? '✓' : '○'}</span>
+                  {item.text}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="student-empty-line">لم يضف المرشد مهاماً بعد.</p>
+          )}
+        </Panel>
+      </div>
+
+      {data.summary ? (
+        <Panel title="ملخّص الجلسة">
+          <p className="collab-summary">{data.summary}</p>
+          {data.recordingUrl ? (
+            <a href={data.recordingUrl} target="_blank" rel="noreferrer" className="student-text-link">
+              مشاهدة التسجيل
+            </a>
+          ) : null}
+        </Panel>
+      ) : null}
+
+      {upcoming ? (
+        <div className="student-actions-row">
+          <Button variant="danger" onClick={leave} disabled={busy}>
+            الانسحاب من الجلسة
+          </Button>
+        </div>
+      ) : null}
+    </Page>
+  )
+}
+
+// ===========================================================================
+// المجتمع
+// ===========================================================================
+
+export function StudentCommunity() {
+  const categories = useLoadable('/community/categories', NO_CATEGORIES)
+  const [categoryId, setCategoryId] = useState('')
+  const [search, setSearch] = useState('')
+  const [query, setQuery] = useState('')
+  const [composing, setComposing] = useState(false)
+  const [draft, setDraft] = useState({ title: '', body: '' })
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<Notice>(null)
+  const navigate = useNavigate()
+
+  const path = `/community/threads?${new URLSearchParams({
+    ...(categoryId ? { categoryId } : {}),
+    ...(query ? { search: query } : {}),
+  }).toString()}`
+  const threads = useLoadable(path, EMPTY_THREADS)
+
+  async function createThread() {
+    const target = categoryId || categories.data[0]?.id
+    if (!target) {
+      setNotice({ tone: 'error', text: 'لا توجد فئات متاحة للنشر.' })
+      return
+    }
+    setBusy(true)
+    setNotice(null)
+    try {
+      const created = await backendPost<{ id: string }>('/community/threads', {
+        categoryId: target,
+        title: draft.title.trim(),
+        body: draft.body.trim(),
+      })
+      navigate(`/student/community/${created.id}`)
+    } catch (error) {
+      setNotice({ tone: 'error', text: backendErrorMessage(error, 'تعذّر نشر الموضوع') })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Page
+      title="المجتمع"
+      eyebrow="نقاشات المتعلمين والمرشدين"
+      action={
+        <Button variant="primary" onClick={() => setComposing((v) => !v)}>
+          {composing ? 'إغلاق' : 'موضوع جديد'}
+        </Button>
+      }
+    >
+      <NoticeLine notice={notice} />
+
+      {composing ? (
+        <Panel title="موضوع جديد">
+          <div className="collab-form-grid">
+            <label className="collab-field">
+              الفئة
+              <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                {categories.data.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="collab-field">
+              العنوان
+              <input
+                value={draft.title}
+                maxLength={200}
+                onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+                placeholder="اكتب سؤالاً واضحاً"
+              />
+            </label>
+          </div>
+          <label className="collab-field">
+            التفاصيل
+            <textarea
+              rows={6}
+              value={draft.body}
+              maxLength={20000}
+              onChange={(e) => setDraft({ ...draft, body: e.target.value })}
+              placeholder="اشرح ما جرّبته وما الذي تعثّرت فيه"
+            />
+          </label>
+          <Button variant="primary" onClick={createThread} disabled={busy}>
+            {busy ? 'جارٍ النشر...' : 'نشر الموضوع'}
+          </Button>
+        </Panel>
+      ) : null}
+
+      <div className="collab-community-layout">
+        <Panel title="الفئات">
+          <button
+            type="button"
+            className={`collab-category ${categoryId === '' ? 'is-active' : ''}`}
+            onClick={() => setCategoryId('')}
+          >
+            الكل
+          </button>
+          {categories.data.map((category) => (
+            <button
+              key={category.id}
+              type="button"
+              className={`collab-category ${categoryId === category.id ? 'is-active' : ''}`}
+              onClick={() => setCategoryId(category.id)}
+            >
+              {category.name}
+            </button>
+          ))}
+          {!categories.data.length ? (
+            <StateLine
+              loading={categories.loading}
+              error={categories.error}
+              empty="لا توجد فئات بعد."
+            />
+          ) : null}
+        </Panel>
+
+        <div>
+          <form
+            className="collab-search"
+            onSubmit={(e) => {
+              e.preventDefault()
+              setQuery(search.trim())
+            }}
+          >
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="ابحث في المواضيع..."
+            />
+            <Button variant="secondary" type="submit">
+              بحث
+            </Button>
+          </form>
+
+          {threads.data.items.length ? (
+            <div className="collab-thread-list">
+              {threads.data.items.map((thread) => (
+                <Link
+                  key={thread.id}
+                  to={`/student/community/${thread.id}`}
+                  className="collab-thread-row"
+                >
+                  <Avatar name={thread.author.fullName} size="sm" />
+                  <div>
+                    <h3>
+                      {thread.isPinned ? <span aria-label="مثبّت">📌 </span> : null}
+                      {thread.title}
+                      {thread.status === 'LOCKED' ? <em> · مقفل</em> : null}
+                    </h3>
+                    <p className="collab-muted">
+                      {thread.author.fullName} · {thread.category.name} ·{' '}
+                      {formatRelative(thread.lastReplyAt ?? thread.createdAt)}
+                    </p>
+                  </div>
+                  <div className="collab-thread-row__stats">
+                    <span>{formatArNumber(thread.replyCount)} ردّ</span>
+                    <span>{formatArNumber(thread.viewCount)} مشاهدة</span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <Panel>
+              <StateLine
+                loading={threads.loading}
+                error={threads.error}
+                empty="لا توجد مواضيع بعد — كن أول من ينشر."
+              />
+            </Panel>
+          )}
+        </div>
+      </div>
+    </Page>
+  )
+}
+
+export function StudentThreadDetail() {
+  const { id } = useParams<{ id: string }>()
+  const user = useBackendUser()
+  const thread = useLoadable<ForumThreadDetail | null>(
+    id ? `/community/threads/${id}` : null,
+    null,
+  )
+  const [body, setBody] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<Notice>(null)
+
+  const data = thread.data
+  const isAuthor = Boolean(user && data && data.authorId === user.id)
+
+  async function reply() {
+    if (!id || body.trim().length < 2) return
+    setBusy(true)
+    setNotice(null)
+    try {
+      await backendPost(`/community/threads/${id}/replies`, { body: body.trim() })
+      setBody('')
+      thread.reload()
+    } catch (error) {
+      setNotice({ tone: 'error', text: backendErrorMessage(error, 'تعذّر إرسال الردّ') })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function accept(replyId: string) {
+    setBusy(true)
+    try {
+      await backendPost(`/community/replies/${replyId}/accept`, {})
+      thread.reload()
+    } catch (error) {
+      setNotice({ tone: 'error', text: backendErrorMessage(error, 'تعذّر اعتماد الإجابة') })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!data) {
+    return (
+      <Page title="الموضوع">
+        <Panel>
+          <StateLine
+            loading={thread.loading}
+            error={thread.error}
+            empty="الموضوع غير موجود."
+          />
+          <Link to="/student/community" className="student-text-link">
+            العودة للمجتمع
+          </Link>
+        </Panel>
+      </Page>
+    )
+  }
+
+  return (
+    <Page
+      title={data.title}
+      eyebrow={`${data.category.name} · ${data.author.fullName} · ${formatRelative(data.createdAt)}`}
+      action={data.status === 'LOCKED' ? <Badge tone="warning">مقفل</Badge> : null}
+    >
+      <NoticeLine notice={notice} />
+
+      <Panel>
+        <p className="collab-post-body">{data.body}</p>
+      </Panel>
+
+      <h2 className="collab-section-title">
+        {formatArNumber(data.replies.length)} ردّ
+      </h2>
+
+      <div className="collab-reply-list">
+        {data.replies.map((item) => (
+          <article key={item.id} className={`collab-reply ${item.isAnswer ? 'is-answer' : ''}`}>
+            <Avatar name={item.author.fullName} size="sm" />
+            <div>
+              <div className="collab-reply__head">
+                <strong>{item.author.fullName}</strong>
+                <span className="collab-muted">{formatRelative(item.createdAt)}</span>
+                {item.isAnswer ? <Badge tone="success">إجابة معتمدة</Badge> : null}
+              </div>
+              <p className="collab-post-body">{item.body}</p>
+              {isAuthor && !item.isAnswer && item.authorId !== data.authorId ? (
+                <button
+                  type="button"
+                  className="collab-link-btn"
+                  onClick={() => void accept(item.id)}
+                  disabled={busy}
+                >
+                  اعتماد كإجابة
+                </button>
+              ) : null}
+            </div>
+          </article>
+        ))}
+        {!data.replies.length ? (
+          <p className="student-empty-line">لا ردود بعد.</p>
+        ) : null}
+      </div>
+
+      {data.status === 'OPEN' ? (
+        <Panel title="أضف ردّك">
+          <textarea
+            className="collab-textarea"
+            rows={5}
+            value={body}
+            maxLength={10000}
+            onChange={(e) => setBody(e.target.value)}
+            placeholder="شارك ما تعرفه..."
+          />
+          <Button variant="primary" onClick={reply} disabled={busy || body.trim().length < 2}>
+            {busy ? 'جارٍ الإرسال...' : 'إرسال الردّ'}
+          </Button>
+        </Panel>
+      ) : (
+        <Panel>
+          <p className="student-empty-line">هذا الموضوع مقفل ولا يقبل ردوداً جديدة.</p>
+        </Panel>
+      )}
+    </Page>
+  )
+}
+
+// ===========================================================================
+// المحادثات
+// ===========================================================================
+
+export function StudentChat() {
+  const user = useBackendUser()
+  const conversations = useLoadable('/chat/conversations', NO_CONVERSATIONS)
+  const [activeId, setActiveId] = useState('')
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<Notice>(null)
+  const bottomRef = useRef<HTMLDivElement | null>(null)
+
+  const messages = useLoadable<ChatMessage[]>(
+    activeId ? `/chat/conversations/${activeId}/messages` : null,
+    [],
+  )
+
+  useEffect(() => {
+    const first = conversations.data[0]
+    if (!activeId && first) setActiveId(first.id)
+  }, [conversations.data, activeId])
+
+  // تعليم المحادثة مقروءة عند فتحها — العدّاد يعكس ما لم يُقرأ فعلاً
+  useEffect(() => {
+    if (!activeId) return
+    backendPatch(`/chat/conversations/${activeId}/read`, {})
+      .then(() => conversations.reload())
+      .catch(() => {
+        // فشل التعليم لا يمنع القراءة — العدّاد يصحّ في التحميل التالي
+      })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeId])
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ block: 'end' })
+  }, [messages.data])
+
+  const active = conversations.data.find((c) => c.id === activeId)
+  const other = active?.participants.find((p) => p.userId !== user?.id)?.user
+
+  // الخادم يعيد الأحدث أولاً للترحيل؛ العرض يحتاج الترتيب الزمني
+  const ordered = useMemo(() => [...messages.data].reverse(), [messages.data])
+
+  async function send() {
+    if (!activeId || !draft.trim()) return
+    setBusy(true)
+    setNotice(null)
+    try {
+      await backendPost(`/chat/conversations/${activeId}/messages`, {
+        body: draft.trim(),
+      })
+      setDraft('')
+      messages.reload()
+      conversations.reload()
+    } catch (error) {
+      setNotice({ tone: 'error', text: backendErrorMessage(error, 'تعذّر إرسال الرسالة') })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Page title="المحادثات" eyebrow="تواصل مع مرشدك أو الدعم">
+      <NoticeLine notice={notice} />
+
+      <div className="collab-chat-layout">
+        <Panel className="collab-chat-list">
+          {conversations.data.length ? (
+            conversations.data.map((conversation) => {
+              const peer = conversation.participants.find((p) => p.userId !== user?.id)
+              const last = conversation.messages[0]
+              return (
+                <button
+                  key={conversation.id}
+                  type="button"
+                  className={conversation.id === activeId ? 'is-active' : ''}
+                  onClick={() => setActiveId(conversation.id)}
+                >
+                  <Avatar name={peer?.user.fullName ?? 'إترا'} size="sm" />
+                  <div>
+                    <strong>{peer?.user.fullName ?? 'إترا'}</strong>
+                    <small>{last ? last.body.slice(0, 40) : 'لا رسائل بعد'}</small>
+                  </div>
+                  {conversation.unreadCount > 0 ? (
+                    <span className="collab-unread">
+                      {formatArNumber(conversation.unreadCount)}
+                    </span>
+                  ) : null}
+                </button>
+              )
+            })
+          ) : (
+            <StateLine
+              loading={conversations.loading}
+              error={conversations.error}
+              empty="لا توجد محادثات — تبدأ المحادثة من صفحة مرشدك أو الدعم."
+            />
+          )}
+        </Panel>
+
+        <Panel className="collab-chat-thread">
+          {active ? (
+            <>
+              <div className="collab-chat-thread__head">
+                <Avatar name={other?.fullName ?? 'إترا'} size="sm" />
+                <strong>{other?.fullName ?? 'إترا'}</strong>
+              </div>
+
+              <div className="collab-chat-messages">
+                {ordered.map((message) => (
+                  <div
+                    key={message.id}
+                    className={`collab-bubble ${message.senderId === user?.id ? 'is-mine' : ''}`}
+                  >
+                    <p>{message.body}</p>
+                    <time>{formatRelative(message.createdAt)}</time>
+                  </div>
+                ))}
+                {!ordered.length ? (
+                  <StateLine
+                    loading={messages.loading}
+                    error={messages.error}
+                    empty="ابدأ المحادثة برسالة."
+                  />
+                ) : null}
+                <div ref={bottomRef} />
+              </div>
+
+              <form
+                className="collab-chat-input"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void send()
+                }}
+              >
+                <input
+                  value={draft}
+                  maxLength={5000}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder="اكتب رسالة..."
+                />
+                <Button variant="primary" type="submit" disabled={busy || !draft.trim()}>
+                  إرسال
+                </Button>
+              </form>
+            </>
+          ) : (
+            <p className="student-empty-line">اختر محادثة من القائمة.</p>
+          )}
+        </Panel>
+      </div>
+    </Page>
+  )
+}
