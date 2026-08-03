@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Container } from '../components/Container/Container'
@@ -15,7 +15,7 @@ import {
 } from '../fixtures/storeSubscriptions'
 import { addCourseToCart, courseToCartItem, isEtraSessionAuthed } from '../lib/cartStorage'
 import { backendErrorMessage, backendPost, useBackendData } from '../lib/backendClient'
-import { searchCoursesFromBackend } from '../lib/backendData'
+import { fetchCourseBySlug, searchCoursesFromBackend } from '../lib/backendData'
 import { formatArCurrency } from '../lib/formatAr'
 import './store-page.css'
 
@@ -283,6 +283,29 @@ export function StoreProductsPage() {
 
   const usingLive = liveResults !== null
   const sourceCourses = liveResults ?? sampleCourses
+
+  // الرابط العام `/courses/:slug` يفتح تفاصيل الدورة مباشرة. الجلب من الخادم
+  // لا من القائمة المحمّلة: زائر يصل من نتيجة بحث أو رابط مشارَك لم يمرّ على
+  // الكتالوج أصلاً، فقد لا تكون دورته ضمن ما حُمِّل.
+  const { slug: routeSlug } = useParams<{ slug?: string }>()
+  useEffect(() => {
+    if (!routeSlug) return
+    const known = sourceCourses.find((c) => c.slug === routeSlug)
+    if (known) {
+      setDetail(known)
+      return
+    }
+    let cancelled = false
+    void fetchCourseBySlug(routeSlug).then((course) => {
+      if (!cancelled && course) setDetail(course)
+    })
+    return () => {
+      cancelled = true
+    }
+    // القائمة تُعاد بناؤها مع كل بحث؛ الاعتماد على الـslug وحده يمنع إعادة
+    // فتح النافذة بعد أن يغلقها المستخدم.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeSlug])
 
   const uniqueDomains = useMemo(() => {
     const s = new Set<string>()

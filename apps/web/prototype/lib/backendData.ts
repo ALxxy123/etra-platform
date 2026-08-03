@@ -66,6 +66,19 @@ export async function searchCoursesFromBackend(query: string): Promise<Prototype
   return page.items.map(mapCourse)
 }
 
+/**
+ * دورة واحدة بمعرّفها النصّي — يستدعيها الرابط العام `/courses/:slug`.
+ * @returns الدورة، أو `null` إن لم تكن موجودة أو غير منشورة.
+ */
+export async function fetchCourseBySlug(slug: string): Promise<PrototypeCourse | null> {
+  try {
+    const course = await get<ApiCourse>(`/courses/slug/${encodeURIComponent(slug)}`)
+    return mapCourse(course, 0)
+  } catch {
+    return null
+  }
+}
+
 /** @returns جلسة جاهزة، أو تحدّي رمز تحقق حين يكون الدخول بخطوتين مفعّلاً. */
 export async function loginToBackend(input: {
   email: string
@@ -201,6 +214,7 @@ function mapCourse(course: ApiCourse, index: number): PrototypeCourse {
   const gradient = (['a', 'b', 'c', 'd'] as const)[index % 4] ?? 'a'
   return {
     id: course.id,
+    slug: course.slug,
     domain,
     title: course.title,
     instructor: 'منصة إترا',

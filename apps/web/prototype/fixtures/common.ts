@@ -2,6 +2,8 @@ import { formatArCurrency, formatArNumber, formatArPercent } from '../lib/format
 
 export type PrototypeCourse = {
   id: string
+  /** المعرّف النصّي في الرابط العام `/courses/:slug` — مصدره الباكند. */
+  slug: string
   domain: string
   title: string
   instructor: string

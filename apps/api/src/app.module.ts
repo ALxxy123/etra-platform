@@ -41,6 +41,7 @@ import { SessionsModule } from './modules/sessions/sessions.module';
 import { CommunityModule } from './modules/community/community.module';
 import { ChatModule } from './modules/chat/chat.module';
 import { PlaygroundModule } from './modules/playground/playground.module';
+import { SeoModule } from './modules/seo/seo.module';
 
 @Module({
   imports: [
@@ -63,6 +64,7 @@ import { PlaygroundModule } from './modules/playground/playground.module';
     SettingsModule,
     ModerationModule,
     InvoicesModule,
+    SeoModule,
     // الوحدات الوظيفية
     AuthModule,
     UsersModule,

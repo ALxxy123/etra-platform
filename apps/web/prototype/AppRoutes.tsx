@@ -101,6 +101,8 @@ export function AppRoutes() {
         <Route path="store" element={<Navigate to="/store/products" replace />} />
         <Route path="store/subscriptions" element={<StoreSubscriptionsPage />} />
         <Route path="store/products" element={<StoreProductsPage />} />
+        {/* رابط عام مستقل لكل دورة — بدونه لا شيء يُفهرَس ولا يُشارَك. */}
+        <Route path="courses/:slug" element={<StoreProductsPage />} />
         <Route path="cart" element={<CartPage />} />
         <Route path="blog" element={<BlogListPage />} />
         <Route path="blog/:slug" element={<BlogDetailPage />} />
