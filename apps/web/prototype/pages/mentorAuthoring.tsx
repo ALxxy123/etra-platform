@@ -14,7 +14,12 @@ import {
   useBackendData,
 } from '../lib/backendClient'
 import { formatArNumber, formatArPercent } from '../lib/formatAr'
-import type { CourseLesson, CourseModule, CourseStructure } from './learnScreens'
+import type {
+  CourseLesson,
+  CourseModule,
+  CourseStructure,
+  LessonResource,
+} from './learnScreens'
 import './mentor-dashboard.css'
 import './mentor-authoring.css'
 
@@ -157,6 +162,17 @@ export function MentorContentEditor() {
     () => structure?.modules.reduce((sum, m) => sum + m.lessons.length, 0) ?? 0,
     [structure],
   )
+
+  /** مرفقات الدرس المفتوح تُقرأ من الهيكل المحمَّل — لا مسار منفصل لجلبها. */
+  const editingLessonResources = useMemo(() => {
+    const id = editingLesson?.lessonId
+    if (!id || !structure) return []
+    return (
+      structure.modules
+        .flatMap((m) => m.lessons)
+        .find((lesson) => lesson.id === id)?.resources ?? []
+    )
+  }, [editingLesson?.lessonId, structure])
 
   async function run(action: () => Promise<unknown>, successText: string) {
     setBusy(true)
@@ -414,12 +430,20 @@ export function MentorContentEditor() {
             </div>
 
             {editingLesson ? (
-              <LessonForm
-                draft={editingLesson.draft}
-                busy={busy}
-                onChange={(draft) => setEditingLesson({ ...editingLesson, draft })}
-                onSave={saveLesson}
-              />
+              <>
+                <LessonForm
+                  draft={editingLesson.draft}
+                  busy={busy}
+                  onChange={(draft) => setEditingLesson({ ...editingLesson, draft })}
+                  onSave={saveLesson}
+                />
+                <LessonResources
+                  lessonId={editingLesson.lessonId}
+                  resources={editingLessonResources}
+                  busy={busy}
+                  run={run}
+                />
+              </>
             ) : (
               <p className="mentor-empty-line">
                 اختر درساً من القائمة لتعديله، أو أضف درساً جديداً لوحدة.
@@ -430,6 +454,144 @@ export function MentorContentEditor() {
       )}
     </Container>
   )
+}
+
+/**
+ * مرفقات الدرس.
+ *
+ * تُضاف برابط لا برفع ملف: `getUploadUrl` في مزوّد R2 يرمي استثناءً صريحاً
+ * («حتى يتم توفير روابط موقعة آمنة»)، و`R2_*` غير مضبوطة على الإنتاج، و
+ * `@aws-sdk/client-s3` غير مثبَّت. فواجهة «اختر ملفاً» ستفشل في كل مرة.
+ * الرابط يعمل اليوم: الخادم يقبل `fileUrl` مهما كان مضيفه.
+ */
+function LessonResources({
+  lessonId,
+  resources,
+  busy,
+  run,
+}: {
+  lessonId?: string
+  resources: LessonResource[]
+  busy: boolean
+  run: (action: () => Promise<unknown>, ok: string) => Promise<void>
+}) {
+  const [title, setTitle] = useState('')
+  const [url, setUrl] = useState('')
+  const [touched, setTouched] = useState(false)
+
+  const trimmedUrl = url.trim()
+  const urlValid = isHttpUrl(trimmedUrl)
+  const canAdd = Boolean(lessonId) && title.trim().length >= 1 && urlValid && !busy
+
+  function add() {
+    if (!lessonId || !canAdd) {
+      setTouched(true)
+      return
+    }
+    void run(async () => {
+      await backendPost('/content/resources', {
+        lessonId,
+        title: title.trim(),
+        fileUrl: trimmedUrl,
+        ...(guessFileType(trimmedUrl) ? { fileType: guessFileType(trimmedUrl) } : {}),
+      })
+      setTitle('')
+      setUrl('')
+      setTouched(false)
+    }, 'أُضيف المرفق.')
+  }
+
+  if (!lessonId) {
+    return (
+      <div className="mentor-resources">
+        <h4>المرفقات</h4>
+        <p className="mentor-empty-line">احفظ الدرس أولاً ثم أضف مرفقاته.</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="mentor-resources">
+      <h4>المرفقات ({formatArNumber(resources.length)})</h4>
+
+      {resources.length ? (
+        <ul className="mentor-resource-list">
+          {resources.map((resource) => (
+            <li key={resource.id}>
+              <div>
+                <strong>{resource.title}</strong>
+                <a href={resource.fileUrl} target="_blank" rel="noreferrer">
+                  {resource.fileUrl}
+                </a>
+              </div>
+              <button
+                type="button"
+                className="is-danger"
+                disabled={busy}
+                aria-label={`حذف ${resource.title}`}
+                onClick={() => {
+                  if (!window.confirm(`حذف المرفق «${resource.title}»؟`)) return
+                  void run(
+                    () => backendDelete(`/content/resources/${resource.id}`),
+                    'حُذف المرفق.',
+                  )
+                }}
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mentor-empty-line">لا مرفقات لهذا الدرس.</p>
+      )}
+
+      <div className="mentor-form-grid">
+        <InputField
+          label="اسم المرفق"
+          value={title}
+          placeholder="ملخّص الوحدة (PDF)"
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        <InputField
+          label="رابط الملف"
+          value={url}
+          placeholder="https://..."
+          error={touched && !urlValid ? 'أدخل رابطاً يبدأ بـ https://' : undefined}
+          onChange={(e) => setUrl(e.target.value)}
+          onBlur={() => setTouched(true)}
+        />
+      </div>
+      <p className="mentor-hint-box">
+        ارفع الملف على أي مستضيف (Drive أو Bunny أو مساحتك) وألصق رابطه المباشر
+        هنا. الرفع من داخل المنصة يحتاج تفعيل تخزين R2 أولاً.
+      </p>
+      <Button variant="secondary" onClick={add} disabled={!canAdd}>
+        إضافة مرفق
+      </Button>
+    </div>
+  )
+}
+
+/** الخادم يشترط رابطاً صالحاً؛ نفحصه هنا لنمنع ٤٠٠ بعد الإرسال. */
+function isHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
+/** امتداد الملف من مسار الرابط — يتجاهل معاملات الاستعلام. */
+function guessFileType(value: string): string | undefined {
+  try {
+    const path = new URL(value).pathname
+    const match = /\.([a-z0-9]{2,5})$/i.exec(path)
+    return match?.[1]?.toLowerCase()
+  } catch {
+    return undefined
+  }
 }
 
 function LessonForm({
@@ -517,8 +679,8 @@ function LessonForm({
 
       {draft.type === 'PDF' || draft.type === 'FILE' ? (
         <p className="mentor-hint-box">
-          يُعرض للطالب أول مرفق في هذا الدرس. تُضاف المرفقات بعد حفظ الدرس عبر رفع
-          الملف من صفحة الموارد.
+          يُعرض للطالب <strong>أول مرفق</strong> في هذا الدرس — أضِفه من قسم
+          «المرفقات» أسفل هذا النموذج بعد حفظ الدرس.
         </p>
       ) : null}
 

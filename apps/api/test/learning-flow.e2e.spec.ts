@@ -43,6 +43,7 @@ describeE2E('مسار التعلّم (e2e)', () => {
   let textLessonId = '';
   let quizId = '';
   let questionId = '';
+  let resourceId = '';
 
   const VIDEO_SECONDS = 600;
 
@@ -163,6 +164,32 @@ describeE2E('مسار التعلّم (e2e)', () => {
     textLessonId = unwrap<{ id: string }>(textRes.body).id;
   });
 
+  it('يضيف المرشد مرفقاً للدرس ويرفض رابطاً غير صالح', async () => {
+    await asAdmin(http().post('/api/content/resources'))
+      .send({ lessonId: textLessonId, title: 'ملخص', fileUrl: 'ليس رابطاً' })
+      .expect(400);
+
+    const res = await asAdmin(http().post('/api/content/resources'))
+      .send({
+        lessonId: textLessonId,
+        title: 'ملخّص الوحدة الأولى',
+        fileUrl: 'https://files.etra.test/unit-1.pdf',
+        fileType: 'pdf',
+      })
+      .expect(201);
+    resourceId = unwrap<{ id: string }>(res.body).id;
+  });
+
+  it('يمنع الطالب من إضافة مرفق', async () => {
+    await asStudent(http().post('/api/content/resources'))
+      .send({
+        lessonId: textLessonId,
+        title: 'مرفق مهرَّب',
+        fileUrl: 'https://files.etra.test/x.pdf',
+      })
+      .expect(403);
+  });
+
   it('ينشئ اختباراً ويضيف له سؤالاً — الاختبار يبدأ بلا أسئلة', async () => {
     const quizRes = await asAdmin(http().post('/api/quizzes'))
       .send({
@@ -248,6 +275,7 @@ describeE2E('مسار التعلّم (e2e)', () => {
       modules: Array<{
         lessons: Array<{
           id: string;
+          resources: Array<{ id: string; title: string; fileUrl: string }>;
           quizzes: Array<{ id: string; _count: { questions: number } }>;
         }>;
       }>;
@@ -260,6 +288,11 @@ describeE2E('مسار التعلّم (e2e)', () => {
     const video = lessons.find((l) => l.id === videoLessonId)!;
     expect(video.quizzes).toHaveLength(1);
     expect(video.quizzes[0]!._count.questions).toBe(1);
+
+    // المرفق الذي أضافه المرشد يصل الطالب في المسار نفسه
+    const text = lessons.find((l) => l.id === textLessonId)!;
+    expect(text.resources).toHaveLength(1);
+    expect(text.resources[0]!.fileUrl).toBe('https://files.etra.test/unit-1.pdf');
     // الحماية الحرجة: لا أسئلة ولا إجابات في مسار الهيكل
     expect(JSON.stringify(structure)).not.toContain('isCorrect');
     expect(JSON.stringify(structure)).not.toContain('كلمة المرور');
@@ -386,6 +419,21 @@ describeE2E('مسار التعلّم (e2e)', () => {
     await http()
       .get(`/api/certificates/document/${certificate.certificateNumber}`)
       .expect(404);
+  });
+
+  it('يختفي المرفق المحذوف عن الطالب', async () => {
+    await asAdmin(http().delete(`/api/content/resources/${resourceId}`)).expect(200);
+
+    const res = await asStudent(
+      http().get(`/api/courses/${courseId}/structure`),
+    ).expect(200);
+    const structure = unwrap<{
+      modules: Array<{ lessons: Array<{ id: string; resources: unknown[] }> }>;
+    }>(res.body);
+    const text = structure.modules
+      .flatMap((m) => m.lessons)
+      .find((l) => l.id === textLessonId)!;
+    expect(text.resources).toHaveLength(0);
   });
 
   it('يُدرج الشهادة في قائمة الطالب برمز التحقق', async () => {
