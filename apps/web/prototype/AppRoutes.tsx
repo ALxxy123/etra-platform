@@ -28,7 +28,6 @@ import {
 import {
   AdminAmbassadorDetail,
   AdminBlog,
-  AdminContentModeration,
   AdminFinance,
   AdminHome,
   AdminMentorDetail,
@@ -47,6 +46,7 @@ import {
   AdminWordFilters,
 } from './pages/adminOperations'
 import { AdminCoupons } from './pages/adminCoupons'
+import { AdminCommunity } from './pages/adminCommunity'
 import { AdminPortalPage } from './pages/adminPortal'
 import {
   MentorAssignments,
@@ -167,7 +167,7 @@ export function AppRoutes() {
           <Route path="users/students/:id" element={<AdminStudentDetail />} />
           <Route path="users/mentors/:id" element={<AdminMentorDetail />} />
           <Route path="users/ambassadors/:id" element={<AdminAmbassadorDetail />} />
-          <Route path="content" element={<AdminContentModeration />} />
+          <Route path="community" element={<AdminCommunity />} />
           <Route path="word-filters" element={<AdminWordFilters />} />
           <Route path="email" element={<AdminEmailBroadcast />} />
           <Route path="announcements" element={<AdminAnnouncements />} />

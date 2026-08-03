@@ -1,0 +1,178 @@
+/* شاشة أدمن المجتمع — تعتمد رموز التصميم العامة في admin-portal.css */
+
+.adm-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.adm-tabs button {
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default, rgba(82, 52, 183, 0.2));
+  background: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  color: #4b5563;
+}
+
+.adm-tabs button:hover {
+  border-color: #5234b7;
+}
+
+.adm-tabs button.is-active {
+  background: #5234b7;
+  border-color: #5234b7;
+  color: #fff;
+}
+
+.adm-notice {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  color: #065f46;
+  font-weight: 600;
+}
+
+.adm-notice.is-error {
+  background: rgba(239, 68, 68, 0.08);
+  border-color: rgba(239, 68, 68, 0.28);
+  color: #991b1b;
+}
+
+.adm-community-layout {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.adm-card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 16px;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.adm-link-btn {
+  border: 0;
+  background: none;
+  color: #5234b7;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.adm-muted {
+  margin: 4px 0 0;
+  color: #6b7280;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.adm-slug {
+  display: inline-block;
+  margin-inline-start: 8px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: rgba(82, 52, 183, 0.08);
+  color: #5234b7;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  direction: ltr;
+}
+
+.adm-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  align-items: center;
+}
+
+.adm-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #374151;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.adm-checkbox input {
+  width: 17px;
+  height: 17px;
+  accent-color: #5234b7;
+  cursor: pointer;
+}
+
+.adm-order {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.adm-order button {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid rgba(82, 52, 183, 0.2);
+  background: #fff;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  color: #5234b7;
+}
+
+.adm-order button:hover:not(:disabled) {
+  border-color: #5234b7;
+}
+
+.adm-order button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.adm-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.adm-filters {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) 1fr;
+  gap: 16px;
+  align-items: end;
+  margin-bottom: 12px;
+}
+
+.adm-search {
+  display: flex;
+  gap: 10px;
+  align-items: end;
+}
+
+.adm-search > :first-child {
+  flex: 1;
+}
+
+.adm-move {
+  min-width: 140px;
+}
+
+@media (max-width: 1000px) {
+  .adm-community-layout,
+  .adm-filters,
+  .adm-form-row {
+    grid-template-columns: 1fr;
+  }
+}

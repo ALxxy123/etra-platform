@@ -923,37 +923,6 @@ export function AdminAmbassadorDetail() {
   )
 }
 
-export function AdminContentModeration() {
-  return (
-    <Container>
-      <PageHeader title="قائمة الإشراف على المحتوى" />
-      <Table
-        rowKey={(r) => r.id}
-        columns={[
-          { key: 'c', header: 'المحتوى', render: (r) => r.c },
-          { key: 'rs', header: 'السبب', render: (r) => r.rs },
-          {
-            key: 'a',
-            header: '',
-            render: () => (
-              <>
-                <Button size="sm" variant="ghost">
-                  احتفاظ
-                </Button>
-                <Button size="sm" variant="danger">
-                  حذف
-                </Button>
-              </>
-            ),
-          },
-        ]}
-        rows={[] as Array<{ id: string; c: string; rs: string }>}
-      />
-      <AdminEmpty text="لا توجد عناصر محتوى بانتظار الإشراف حالياً." />
-    </Container>
-  )
-}
-
 type AdminSetting = {
   key: string
   label: string

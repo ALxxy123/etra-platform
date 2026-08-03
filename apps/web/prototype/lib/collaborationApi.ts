@@ -66,6 +66,7 @@ export type ForumCategory = {
   name: string
   slug: string
   description?: string | null
+  order: number
   isActive: boolean
 }
 

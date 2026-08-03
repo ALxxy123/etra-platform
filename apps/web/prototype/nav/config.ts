@@ -45,7 +45,7 @@ export const ADMIN_NAV: NavItem[] = [
   { to: '/admin/reports', label: 'التقارير', icon: '📑' },
   { to: '/admin/coupons', label: 'الكوبونات', icon: '🏷️' },
   { to: '/admin/users', label: 'المستخدمون', icon: '👥' },
-  { to: '/admin/content', label: 'الإشراف على المحتوى', icon: '📚' },
+  { to: '/admin/community', label: 'المجتمع والإشراف', icon: '💬' },
   { to: '/admin/word-filters', label: 'فلاتر الكلمات', icon: '🔤' },
   { to: '/admin/email', label: 'البث البريدي', icon: '📣' },
   { to: '/admin/announcements', label: 'الإعلانات', icon: '📢' },
