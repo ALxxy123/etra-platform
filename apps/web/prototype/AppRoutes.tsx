@@ -51,36 +51,40 @@ import { AdminPortalPage } from './pages/adminPortal'
 import {
   MentorAssignments,
   MentorCertificates,
-  MentorContentEditor,
   MentorEarnings,
   MentorHome,
   MentorProfile,
-  MentorQuizBuilder,
-  MentorSessionNotes,
-  MentorSessions,
   MentorStudentDetail,
   MentorStudents,
 } from './pages/mentorScreens'
+import { MentorContentEditor, MentorQuizBuilder } from './pages/mentorAuthoring'
+import { MentorSessionNotes, MentorSessions } from './pages/mentorSessions'
 import {
   StudentAchievements,
   StudentAssignmentDetail,
   StudentAssignments,
   StudentCertificates,
-  StudentChat,
-  StudentCodePlayground,
-  StudentCommunity,
   StudentCourses,
   StudentHome,
-  StudentLiveSessions,
   StudentNotifications,
   StudentProfile,
   StudentProgressMap,
-  StudentQuiz,
+  StudentSupport,
+} from './pages/studentScreens'
+import {
+  StudentChat,
+  StudentCommunity,
+  StudentLiveSessions,
   StudentSessionDetail,
   StudentSessionsCalendar,
-  StudentSupport,
-  StudentVideoLesson,
-} from './pages/studentScreens'
+  StudentThreadDetail,
+} from './pages/collaborationScreens'
+import { StudentCodePlayground } from './pages/playgroundScreen'
+import {
+  StudentCoursePage,
+  StudentLessonPage,
+  StudentQuizPage,
+} from './pages/learnScreens'
 import { Error500Page, MaintenancePage, NotFoundPage, UiStatesGalleryPage } from './pages/sharedScreens'
 
 export function AppRoutes() {
@@ -110,9 +114,10 @@ export function AppRoutes() {
         <Route path="student" element={<DashboardLayout />}>
           <Route index element={<StudentHome />} />
           <Route path="courses" element={<StudentCourses />} />
-          <Route path="learn/video" element={<StudentVideoLesson />} />
+          <Route path="courses/:courseId" element={<StudentCoursePage />} />
+          <Route path="courses/:courseId/lessons/:lessonId" element={<StudentLessonPage />} />
+          <Route path="quiz/:quizId" element={<StudentQuizPage />} />
           <Route path="learn/code" element={<StudentCodePlayground />} />
-          <Route path="quiz" element={<StudentQuiz />} />
           <Route path="live-sessions" element={<StudentLiveSessions />} />
           <Route path="progress-map" element={<StudentProgressMap />} />
           <Route path="assignments" element={<StudentAssignments />} />
@@ -122,6 +127,7 @@ export function AppRoutes() {
           <Route path="certificates" element={<StudentCertificates />} />
           <Route path="achievements" element={<StudentAchievements />} />
           <Route path="community" element={<StudentCommunity />} />
+          <Route path="community/:id" element={<StudentThreadDetail />} />
           <Route path="chat" element={<StudentChat />} />
           <Route path="notifications" element={<StudentNotifications />} />
           <Route path="profile" element={<StudentProfile />} />

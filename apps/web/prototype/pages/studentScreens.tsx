@@ -4,6 +4,7 @@ import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Avatar } from '../components/Avatar/Avatar'
 import {
+  API_URL,
   backendErrorMessage,
   backendGet,
   backendPatch,
@@ -20,6 +21,7 @@ type Tone = 'brand' | 'success' | 'warning' | 'error' | 'info' | 'gray'
 
 type StudentEnrollment = {
   id: string
+  courseId: string
   progressPercent: number
   status: string
   course: {
@@ -53,11 +55,14 @@ type StudentNotification = {
 type StudentCertificate = {
   id: string
   certificateNumber: string
+  /** مفتاح مستند الشهادة والتحقق العام — لا يقبل الخادم `certificateNumber`. */
+  verificationCode: string
   status: string
   course?: { title?: string | null } | null
 }
 
 type StudentCourseView = {
+  courseId: string
   title: string
   domain: string
   mentor: string
@@ -87,6 +92,7 @@ function todayLabel() {
 function courseView(enrollment: StudentEnrollment): StudentCourseView {
   const progress = enrollment.progressPercent ?? 0
   return {
+    courseId: enrollment.courseId,
     title: enrollment.course.title,
     domain: enrollment.course.category?.name ?? levelLabel(enrollment.course.level),
     mentor: 'منصة إترا',
@@ -119,6 +125,29 @@ function assignmentView(assignment: StudentAssignment) {
 
 function EmptyLine({ text }: { text: string }) {
   return <p className="student-empty-line">{text}</p>
+}
+
+/** نسخ يعمل بلا HTTPS أيضاً — `navigator.clipboard` غير متاح على أصل غير آمن. */
+async function copyToClipboard(text: string, onCopied: (value: string) => void) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+    } else {
+      const field = document.createElement('textarea')
+      field.value = text
+      field.setAttribute('readonly', '')
+      field.style.position = 'fixed'
+      field.style.opacity = '0'
+      document.body.appendChild(field)
+      field.select()
+      document.execCommand('copy')
+      document.body.removeChild(field)
+    }
+    onCopied(text)
+    window.setTimeout(() => onCopied(''), 2500)
+  } catch {
+    // فشل النسخ ليس عطلاً — الرابط ظاهر في زر «عرض الشهادة» بجانبه
+  }
 }
 
 function StudentPage({ title, eyebrow, children, action }: { title: string; eyebrow?: string; children: React.ReactNode; action?: React.ReactNode }) {
@@ -167,8 +196,8 @@ function CourseTile({ course }: { course: StudentCourseView }) {
           <Progress value={course.progress} />
           <strong>{course.progress}٪</strong>
         </div>
-        <Button to="/student/learn/video" variant="primary" size="sm">
-          متابعة التعلم
+        <Button to={`/student/courses/${course.courseId}`} variant="primary" size="sm">
+          {course.progress >= 100 ? 'مراجعة الدورة' : course.progress > 0 ? 'متابعة التعلم' : 'ابدأ الدورة'}
         </Button>
       </div>
     </article>
@@ -242,7 +271,7 @@ export function StudentHome() {
                 <p>آخر تقدم محفوظ من الباكند</p>
                 <Progress value={currentCourse.progress} />
                 <div className="student-actions-row">
-                  <Button to="/student/learn/video" variant="primary">متابعة التعلم</Button>
+                  <Button to={`/student/courses/${currentCourse.courseId}`} variant="primary">متابعة التعلم</Button>
                   <Button to="/student/progress-map" variant="secondary">عرض الخريطة</Button>
                 </div>
               </div>
@@ -311,122 +340,6 @@ export function StudentCourses() {
         ) : (
           <EmptyLine text={courses.length ? 'لا توجد دورات ضمن هذا التصنيف.' : 'لا توجد دورات مسجلة بعد.'} />
         )}
-      </div>
-    </StudentPage>
-  )
-}
-
-export function StudentVideoLesson() {
-  const { enrollments } = useStudentData()
-  const currentCourse = enrollments.map(courseView).find((course) => course.progress < 100) ?? enrollments.map(courseView)[0]
-  const modules = ['محتوى الدورة']
-  return (
-    <StudentPage title="درس الفيديو" eyebrow={currentCourse?.title ?? 'لا توجد دورة محددة'}>
-      <div className="student-player-layout">
-        <aside className="student-lesson-sidebar">
-          <h2>محتوى الدورة</h2>
-          {modules.map((m, index) => (
-            <details key={m} open={index < 2}>
-              <summary>{m}<span>{formatArNumber(0)} دروس</span></summary>
-              <button type="button" className={index === 0 ? 'is-current' : ''}>▶ يظهر الدرس هنا بعد إضافة المحتوى</button>
-              <button type="button" disabled>🔒 اختبار الوحدة</button>
-            </details>
-          ))}
-        </aside>
-        <Panel className="student-player-panel">
-          <div className="student-video-box">
-            <button type="button">▶</button>
-            <span>مشغل الفيديو · ١٦:٩</span>
-          </div>
-          <div className="student-video-controls">
-            <span>٠:٢٤</span>
-            <Progress value={38} />
-            <span>١٢:٤٠</span>
-            <Badge tone="gray">1.25x</Badge>
-            <Badge tone="gray">1080p</Badge>
-          </div>
-          <div className="student-tabs">
-            {['الملاحظات', 'الموارد', 'المناقشة'].map((t, i) => <button type="button" className={i === 0 ? 'is-active' : ''} key={t}>{t}</button>)}
-          </div>
-          <textarea className="student-textarea" placeholder="اكتب ملاحظاتك وسيتم حفظها تلقائياً..." rows={5} />
-          <div className="student-actions-row">
-            <Button variant="ghost">الدرس السابق</Button>
-            <Button to="/student/learn/code" variant="primary">الدرس التالي</Button>
-          </div>
-        </Panel>
-      </div>
-    </StudentPage>
-  )
-}
-
-export function StudentCodePlayground() {
-  return (
-    <StudentPage title="محرر الأكواد" eyebrow="طبّق أثناء التعلم">
-      <div className="student-code-layout">
-        <Panel title="الفيديو المصغّر">
-          <div className="student-mini-video">▶ شرح التحدي</div>
-        </Panel>
-        <Panel title="محرر Python">
-          <pre className="student-code-editor">{`items = []\nfor item in items:\n    print(item)`}</pre>
-          <div className="student-actions-row">
-            <Button variant="gradient">تشغيل الكود</Button>
-            <Button variant="secondary">ملء الشاشة</Button>
-          </div>
-          <pre className="student-console">Console: لا توجد مخرجات حتى الآن</pre>
-        </Panel>
-      </div>
-    </StudentPage>
-  )
-}
-
-export function StudentQuiz() {
-  return (
-    <StudentPage title="اختبار الوحدة الثانية" eyebrow="السؤال ٣ من ١٠">
-      <Panel>
-        <div className="student-quiz-head">
-          <Badge tone="warning">الوقت المتبقي ٧:٣٢</Badge>
-          <Progress value={30} />
-        </div>
-        <h2 className="student-question">ما الفرق بين let و const في JavaScript؟</h2>
-        <div className="student-options">
-          {['let قابل لإعادة التعيين و const ثابت', 'كلاهما ثابت دائماً', 'لا يوجد فرق بينهما', 'const يستخدم للدوال فقط'].map((o, i) => (
-            <button key={o} type="button" className={i === 0 ? 'is-selected' : ''}>{o}</button>
-          ))}
-        </div>
-        <div className="student-actions-row">
-          <Button variant="ghost">السابق</Button>
-          <Button variant="primary">التالي</Button>
-          <Button variant="secondary">إنهاء الاختبار</Button>
-        </div>
-      </Panel>
-    </StudentPage>
-  )
-}
-
-export function StudentLiveSessions() {
-  return (
-    <StudentPage title="الجلسات المباشرة" eyebrow="تقويم أسبوعي وجلسات Discord" action={<Button to="/student/sessions-calendar" variant="primary">احجز جلسة جديدة</Button>}>
-      <Panel title="جلساتي القادمة">
-        <div className="student-week-calendar">
-          {['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'].map((d) => (
-            <div key={d}>
-              <strong>{d}</strong>
-              <span>لا يوجد</span>
-            </div>
-          ))}
-        </div>
-      </Panel>
-      <div className="student-layout">
-        <Panel title="Discord">
-          <div className="student-discord-card">
-            <strong>جلسة مراجعة المشروع</strong>
-            <p>سيتم فتح رابط Discord قبل الموعد بـ ١٥ دقيقة.</p>
-            <Button variant="discord">انضم للجلسة</Button>
-          </div>
-        </Panel>
-        <Panel title="التسجيلات السابقة">
-          <EmptyLine text="لا توجد تسجيلات مرتبطة بحسابك حالياً." />
-        </Panel>
       </div>
     </StudentPage>
   )
@@ -561,71 +474,50 @@ export function StudentAssignmentDetail() {
   )
 }
 
-export function StudentSessionsCalendar() {
-  return (
-    <StudentPage title="جدولة الجلسات" eyebrow="اختر وقتاً مناسباً مع مرشدك">
-      <div className="student-calendar-grid">
-        {Array.from({ length: 28 }, (_, i) => (
-          <button key={i} type="button">
-            <strong>{i + 1}</strong>
-            <span>—</span>
-          </button>
-        ))}
-      </div>
-      <Panel title="تأكيد الحجز">
-        <div className="student-booking-flow">
-          <span>١. اختر الموعد</span>
-          <span>٢. اكتب أهداف الجلسة</span>
-          <span>٣. استلم رابط Discord</span>
-        </div>
-      </Panel>
-    </StudentPage>
-  )
-}
-
-export function StudentSessionDetail() {
-  return (
-    <StudentPage title="تفاصيل الجلسة" eyebrow="لا توجد جلسة محددة">
-      <div className="student-layout">
-        <Panel title="أهداف الجلسة">
-          <ul className="student-checklist">
-            <li>تظهر أهداف الجلسة بعد إنشائها من الباكند.</li>
-          </ul>
-        </Panel>
-        <Panel title="ملاحظات مشتركة">
-          <textarea className="student-textarea" rows={6} defaultValue="" />
-        </Panel>
-      </div>
-      <Panel title="المهام بعد الجلسة">
-        <div className="student-card-list">
-          <EmptyLine text="لا توجد مهام بعد الجلسة حالياً." />
-        </div>
-      </Panel>
-    </StudentPage>
-  )
-}
-
 export function StudentCertificates() {
   const certificates = useBackendData('/certificates/mine', EMPTY_CERTIFICATES)
+  const [copied, setCopied] = useState('')
 
   return (
     <StudentPage title="الشهادات" eyebrow="شهاداتك المكتملة وقيد الإنجاز">
       <div className="student-certificate-grid">
-        {certificates.length ? certificates.map((certificate) => (
-          <Panel key={certificate.id} className="student-certificate">
-            <div className="student-certificate__frame">
-              <span>ETRA</span>
-              <strong>شهادة إتمام</strong>
-              <small>{certificate.course?.title ?? certificate.certificateNumber}</small>
-              <em>QR</em>
-            </div>
-            <div className="student-actions-row">
-              <Button variant="secondary" size="sm">تحميل PDF</Button>
-              <Button variant="ghost" size="sm">مشاركة</Button>
-            </div>
-            <Badge tone={certificate.status === 'ISSUED' ? 'success' : 'gray'}>{certificate.status === 'ISSUED' ? 'مكتملة' : 'غير نشطة'}</Badge>
-          </Panel>
-        )) : <EmptyLine text="لا توجد شهادات صادرة لهذا الحساب بعد." />}
+        {certificates.length ? certificates.map((certificate) => {
+          const issued = certificate.status === 'ISSUED'
+          // المستند صفحة HTML عامة برمز التحقق — تُطبع أو تُحفظ PDF من المتصفح،
+          // ويصلح الرابط نفسه للمشاركة لأن التحقق لا يتطلب تسجيل دخول.
+          const documentUrl = `${API_URL}/certificates/document/${certificate.verificationCode}`
+          return (
+            <Panel key={certificate.id} className="student-certificate">
+              <div className="student-certificate__frame">
+                <span>ETRA</span>
+                <strong>شهادة إتمام</strong>
+                <small>{certificate.course?.title ?? certificate.certificateNumber}</small>
+                <em>{certificate.certificateNumber}</em>
+              </div>
+              <div className="student-actions-row">
+                <a
+                  className="etra-btn etra-btn--secondary etra-btn--sm"
+                  href={documentUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-disabled={issued ? undefined : true}
+                  onClick={(e) => { if (!issued) e.preventDefault() }}
+                >
+                  عرض الشهادة وطباعتها
+                </a>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={!issued}
+                  onClick={() => { void copyToClipboard(documentUrl, setCopied) }}
+                >
+                  {copied === documentUrl ? 'تم نسخ الرابط' : 'نسخ رابط التحقق'}
+                </Button>
+              </div>
+              <Badge tone={issued ? 'success' : 'gray'}>{issued ? 'صادرة' : 'ملغاة'}</Badge>
+            </Panel>
+          )
+        }) : <EmptyLine text="لا توجد شهادات صادرة لهذا الحساب بعد." />}
       </div>
     </StudentPage>
   )
@@ -663,41 +555,6 @@ export function StudentAchievements() {
           <EmptyLine text="لا توجد بيانات ترتيب منشورة بعد." />
         </div>
       </Panel>
-    </StudentPage>
-  )
-}
-
-export function StudentCommunity() {
-  return (
-    <StudentPage title="المجتمع" eyebrow="نقاشات المتعلمين والمرشدين" action={<Button variant="primary">إنشاء موضوع جديد</Button>}>
-      <div className="student-community-layout">
-        <Panel title="الفئات">
-          {['الكل', 'الأمن السيبراني', 'تطوير الويب', 'تحليل البيانات', 'تصميم UI/UX'].map((c) => <button className="student-category" type="button" key={c}>{c}</button>)}
-        </Panel>
-        <div className="student-card-list">
-          <Panel>
-            <EmptyLine text="لا توجد منشورات مجتمع منشورة بعد." />
-          </Panel>
-        </div>
-      </div>
-    </StudentPage>
-  )
-}
-
-export function StudentChat() {
-  return (
-    <StudentPage title="المحادثات" eyebrow="تواصل مباشر مع المرشدين والدعم">
-      <div className="student-chat-layout">
-        <Panel>
-          <input className="student-search-input" placeholder="ابحث في المحادثات..." />
-          <EmptyLine text="لا توجد محادثات محفوظة لهذا الحساب." />
-        </Panel>
-        <Panel className="student-thread">
-          <div className="student-thread__head"><Avatar name="إترا" size="sm" /><strong>المحادثة</strong><Badge tone="gray">فارغة</Badge></div>
-          <EmptyLine text="اختر محادثة عند توفر رسائل حقيقية." />
-          <div className="student-thread__input"><input placeholder="اكتب رسالة..." /><Button variant="primary">إرسال</Button></div>
-        </Panel>
-      </div>
     </StudentPage>
   )
 }

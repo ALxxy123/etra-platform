@@ -87,8 +87,6 @@ const EMPTY_DASHBOARD: MentorDashboardData = {
   recentStudents: [],
 }
 
-const contentTree: Array<{ module: string; lessons: string[] }> = []
-
 function useMentorData() {
   return {
     user: useBackendUser(),
@@ -277,130 +275,6 @@ export function MentorStudentDetail() {
         <MentorPanel title="ملاحظات خاصة">
           <TextAreaField label="ملاحظات لا تظهر للطالب" rows={8} defaultValue="" />
           <Button variant="primary" style={{ marginTop: 14 }}>حفظ الملاحظة</Button>
-        </MentorPanel>
-      </div>
-    </Container>
-  )
-}
-
-export function MentorContentEditor() {
-  const { courses } = useMentorData()
-
-  return (
-    <Container>
-      <PageHeader title="إدارة المحتوى" actions={<><Button variant="secondary">معاينة</Button><Button variant="primary">نشر</Button></>} />
-      <div className="mentor-editor">
-        <MentorPanel title="هيكل الدورة" action={<Button size="sm" variant="ghost">+ وحدة</Button>}>
-          <div className="mentor-course-tree">
-            {contentTree.map((item) => (
-              <details key={item.module} open>
-                <summary>{item.module}</summary>
-                {item.lessons.map((lesson) => <p key={lesson}>{lesson}</p>)}
-              </details>
-            ))}
-            {!contentTree.length ? (
-              courses.items.length ? courses.items.map((course) => (
-                <details key={course.id}>
-                  <summary>{course.title}</summary>
-                  <p>أضف وحدات ودروس هذه الدورة من الباكند.</p>
-                </details>
-              )) : <MentorEmpty text="لا توجد دورات لإدارة محتواها حالياً." />
-            ) : null}
-          </div>
-        </MentorPanel>
-        <MentorPanel title="محرر الدرس">
-          <div className="mentor-form-grid">
-            <InputField label="عنوان الدرس" defaultValue="" />
-            <SelectField label="حالة النشر" defaultValue="draft">
-              <option value="draft">مسودة</option>
-              <option value="published">منشور</option>
-            </SelectField>
-          </div>
-          <div className="mentor-upload">رفع فيديو الدرس أو التسجيل</div>
-          <TextAreaField label="وصف الدرس" rows={5} defaultValue="" />
-          <div className="mentor-code-box">
-            <span>مثال كود</span>
-            <code>{`// يظهر مثال الدرس هنا بعد إضافته`}</code>
-          </div>
-        </MentorPanel>
-      </div>
-    </Container>
-  )
-}
-
-export function MentorQuizBuilder() {
-  return (
-    <Container>
-      <PageHeader title="منشئ الاختبارات" actions={<Button variant="secondary">معاينة الاختبار</Button>} />
-      <div className="mentor-editor mentor-editor--quiz">
-        <MentorPanel title="قائمة الأسئلة" action={<Button size="sm" variant="ghost">+ سؤال</Button>}>
-          {['اختيار متعدد', 'صح أم خطأ', 'إكمال الكود', 'سؤال نصي'].map((type, index) => (
-            <div key={type} className="mentor-question-row">
-              <span>{index + 1}</span>
-              <strong>{type}</strong>
-            </div>
-          ))}
-        </MentorPanel>
-        <MentorPanel title="تحرير السؤال">
-          <div className="mentor-form-grid">
-            <SelectField label="نوع السؤال" defaultValue="multiple">
-              <option value="multiple">اختيار متعدد</option>
-              <option value="truefalse">صح أم خطأ</option>
-              <option value="code">إكمال الكود</option>
-            </SelectField>
-            <InputField label="النقاط" defaultValue="" />
-          </div>
-          <TextAreaField label="نص السؤال" rows={4} defaultValue="" />
-          <div className="mentor-answer-grid">
-            <InputField label="الخيار ١" defaultValue="" />
-            <InputField label="الخيار ٢" defaultValue="" />
-            <InputField label="الخيار ٣" defaultValue="" />
-            <InputField label="الخيار ٤" defaultValue="" />
-          </div>
-          <TextAreaField label="شرح الإجابة" rows={3} defaultValue="" />
-          <Button variant="primary" style={{ marginTop: 14 }}>حفظ السؤال</Button>
-        </MentorPanel>
-      </div>
-    </Container>
-  )
-}
-
-export function MentorSessions() {
-  return (
-    <Container>
-      <PageHeader title="جدولة الجلسات" actions={<Button variant="primary">إنشاء جلسة جماعية</Button>} />
-      <div className="mentor-grid mentor-grid--sessions">
-        <MentorPanel title="تقويم التوفر">
-          <div className="mentor-calendar">
-            {Array.from({ length: 21 }).map((_, i) => (
-              <button key={i}>
-                {i + 1}
-              </button>
-            ))}
-          </div>
-        </MentorPanel>
-        <MentorPanel title="الجلسات القادمة">
-          <MentorEmpty text="لا توجد جلسات قادمة حالياً." />
-        </MentorPanel>
-      </div>
-    </Container>
-  )
-}
-
-export function MentorSessionNotes() {
-  return (
-    <Container>
-      <PageHeader title="ملاحظات الجلسة" meta="ملخص الجلسة، الأهداف، المهام، والروابط المشتركة." />
-      <div className="mentor-grid mentor-grid--notes">
-        <MentorPanel title="بيانات الجلسة">
-          <p className="mentor-muted">لا توجد جلسة محددة.</p>
-          <div className="mentor-checklist">
-            <MentorEmpty text="تظهر أهداف الجلسة بعد إنشائها." />
-          </div>
-        </MentorPanel>
-        <MentorPanel title="ملاحظات مشتركة">
-          <TextAreaField label="ملخص الجلسة" rows={7} defaultValue="" />
-          <Button variant="danger" style={{ marginTop: 14 }}>إنهاء الجلسة وإرسال الملخص</Button>
         </MentorPanel>
       </div>
     </Container>
