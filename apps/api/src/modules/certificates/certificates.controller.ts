@@ -40,6 +40,19 @@ export class CertificatesController {
     res.type('html').send(await this.certificates.renderDocument(code));
   }
 
+  /** الشهادة ملفَّ PDF (عام برمز التحقق) — للإرفاق والمشاركة */
+  @Public()
+  @Get('document/:code/pdf')
+  async pdf(@Param('code') code: string, @Res() res: Response) {
+    const file = await this.certificates.renderPdf(code);
+    res
+      .type('application/pdf')
+      // inline: يفتح في المتصفح، والمستخدم يحفظه إن أراد — أفضل من تنزيل
+      // إجباري لملف لم يره بعد.
+      .set('Content-Disposition', `inline; filename="etra-${code}.pdf"`)
+      .send(Buffer.from(file));
+  }
+
   /** تحقق عام من صحة الشهادة برمز التحقق */
   @Public()
   @Get('verify/:code')

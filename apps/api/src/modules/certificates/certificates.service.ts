@@ -3,7 +3,11 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { Certificate } from '@prisma/client';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma/prisma.service';
-import { renderCertificateHtml } from './certificate-document';
+import {
+  renderCertificateHtml,
+  type CertificateDocumentData,
+} from './certificate-document';
+import { renderCertificatePdf } from './certificate-pdf';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { SOCKET_EVENTS } from '@etra/constants';
@@ -45,7 +49,9 @@ export class CertificatesService {
         courseId: params.courseId,
         certificateNumber,
         verificationCode,
-        pdfUrl: null,
+        // رابط تولّد الشهادة عنده عند الطلب. لا نخزّن ملفاً: الشهادة قد
+        // تُسحب، وملفٌ محفوظ في التخزين يبقى قابلاً للتنزيل بعد سحبها.
+        pdfUrl: this.pdfUrlFor(verificationCode),
         status: 'ISSUED',
       },
     });
@@ -119,6 +125,15 @@ export class CertificatesService {
    * هو المفتاح (عشوائي 64-بت)، فصاحب العمل يفتح الرابط دون حساب.
    */
   async renderDocument(code: string): Promise<string> {
+    return renderCertificateHtml(await this.documentData(code));
+  }
+
+  /** الشهادة ملفَّ PDF جاهزاً للإرفاق بسيرة ذاتية أو المشاركة على لينكدإن. */
+  async renderPdf(code: string): Promise<Uint8Array> {
+    return renderCertificatePdf(await this.documentData(code));
+  }
+
+  private async documentData(code: string): Promise<CertificateDocumentData> {
     const cert = await this.prisma.certificate.findUnique({
       where: { verificationCode: code },
       include: { course: true, student: { select: { fullName: true } } },
@@ -127,7 +142,7 @@ export class CertificatesService {
 
     const publicApi =
       this.config.get<string>('API_PUBLIC_URL') ?? 'http://localhost:4000/api';
-    return renderCertificateHtml({
+    return {
       studentName: cert.student.fullName,
       courseTitle: cert.course.title,
       certificateNumber: cert.certificateNumber,
@@ -135,7 +150,13 @@ export class CertificatesService {
       issuedAt: cert.issuedAt,
       verifyUrl: `${publicApi}/certificates/verify/${cert.verificationCode}`,
       status: cert.status === 'REVOKED' ? 'REVOKED' : 'ISSUED',
-    });
+    };
+  }
+
+  private pdfUrlFor(verificationCode: string): string {
+    const publicApi =
+      this.config.get<string>('API_PUBLIC_URL') ?? 'http://localhost:4000/api';
+    return `${publicApi}/certificates/document/${verificationCode}/pdf`;
   }
 
   private async uniqueNumber(): Promise<string> {

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CertificatesService } from './certificates.service';
 
 describe('CertificatesService.generate', () => {
-  it('does not issue a fake PDF URL before a real certificate renderer is configured', async () => {
+  it('يربط الشهادة برابط PDF حقيقي يولّده الخادم عند الطلب', async () => {
     const prisma = {
       certificate: {
         findUnique: vi.fn().mockResolvedValue(null),
@@ -31,16 +31,18 @@ describe('CertificatesService.generate', () => {
       courseId: 'course-1',
     });
 
-    expect(certificate.pdfUrl).toBeNull();
+    expect(certificate.pdfUrl).toMatch(
+      /\/certificates\/document\/[a-f0-9]+\/pdf$/,
+    );
     expect(prisma.certificate.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ pdfUrl: null }),
+        data: expect.objectContaining({ pdfUrl: expect.stringContaining('/pdf') }),
       }),
     );
     expect(realtime.emitToUser).toHaveBeenCalledWith(
       'student-1',
       expect.any(String),
-      expect.objectContaining({ pdfUrl: null }),
+      expect.objectContaining({ pdfUrl: expect.stringContaining('/pdf') }),
     );
   });
 });

@@ -486,6 +486,8 @@ export function StudentCertificates() {
           // المستند صفحة HTML عامة برمز التحقق — تُطبع أو تُحفظ PDF من المتصفح،
           // ويصلح الرابط نفسه للمشاركة لأن التحقق لا يتطلب تسجيل دخول.
           const documentUrl = `${API_URL}/certificates/document/${certificate.verificationCode}`
+          // الملف نفسه يُولَّد عند الطلب — هو ما يُرفق بسيرة ذاتية أو يُرفع على لينكدإن.
+          const pdfUrl = `${documentUrl}/pdf`
           return (
             <Panel key={certificate.id} className="student-certificate">
               <div className="student-certificate__frame">
@@ -503,7 +505,17 @@ export function StudentCertificates() {
                   aria-disabled={issued ? undefined : true}
                   onClick={(e) => { if (!issued) e.preventDefault() }}
                 >
-                  عرض الشهادة وطباعتها
+                  عرض الشهادة
+                </a>
+                <a
+                  className="etra-btn etra-btn--secondary etra-btn--sm"
+                  href={pdfUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-disabled={issued ? undefined : true}
+                  onClick={(e) => { if (!issued) e.preventDefault() }}
+                >
+                  تحميل PDF
                 </a>
                 <Button
                   variant="ghost"

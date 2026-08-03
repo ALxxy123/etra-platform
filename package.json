@@ -41,6 +41,7 @@
     "turbo": "^2.10.8",
     "typescript": "^5.7.2",
     "unplugin-swc": "^1.5.9",
-    "vitest": "^3.2.6"
+    "vitest": "^3.2.6",
+    "wawoff2": "^2.0.1"
   }
 }
