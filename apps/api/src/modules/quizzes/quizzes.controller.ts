@@ -14,7 +14,13 @@ import type { AuthUser } from '@etra/types';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { QuizzesService } from './quizzes.service';
-import { CreateQuizDto, SubmitAttemptDto, UpdateQuizDto } from './dto/quiz.dto';
+import {
+  CreateQuestionDto,
+  CreateQuizDto,
+  SubmitAttemptDto,
+  UpdateQuestionDto,
+  UpdateQuizDto,
+} from './dto/quiz.dto';
 
 @ApiTags('quizzes')
 @ApiBearerAuth()
@@ -42,6 +48,52 @@ export class QuizzesController {
   @Delete(':id')
   delete(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
     return this.quizzes.delete(id, user);
+  }
+
+  // مسارات الإدارة تُعلَن قبل `:id` كي لا يبتلع الجزءَ الثابت أيُّ مطابقة عامة
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
+  @Get('course/:courseId')
+  listForCourse(
+    @Param('courseId', ParseUUIDPipe) courseId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.quizzes.listForCourse(courseId, user);
+  }
+
+  /** نسخة المرشد: تكشف الإجابات الصحيحة، بخلاف `GET :id` الموجّهة للطالب */
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
+  @Get(':id/manage')
+  manage(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.quizzes.getForManagement(id, user);
+  }
+
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
+  @Post(':id/questions')
+  createQuestion(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateQuestionDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.quizzes.createQuestion(id, dto, user);
+  }
+
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
+  @Patch('questions/:questionId')
+  updateQuestion(
+    @Param('questionId', ParseUUIDPipe) questionId: string,
+    @Body() dto: UpdateQuestionDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.quizzes.updateQuestion(questionId, dto, user);
+  }
+
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
+  @Delete('questions/:questionId')
+  deleteQuestion(
+    @Param('questionId', ParseUUIDPipe) questionId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.quizzes.deleteQuestion(questionId, user);
   }
 
   @Roles(ROLES.ADMIN, ROLES.MENTOR, ROLES.STUDENT)

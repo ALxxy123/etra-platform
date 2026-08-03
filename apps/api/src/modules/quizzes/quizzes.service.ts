@@ -8,7 +8,13 @@ import type { QuizAttempt } from '@prisma/client';
 import type { AuthUser } from '@etra/types';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { CourseAccessService } from '../courses/course-access.service';
-import type { CreateQuizDto, SubmitAttemptDto, UpdateQuizDto } from './dto/quiz.dto';
+import type {
+  CreateQuestionDto,
+  CreateQuizDto,
+  SubmitAttemptDto,
+  UpdateQuestionDto,
+  UpdateQuizDto,
+} from './dto/quiz.dto';
 
 @Injectable()
 export class QuizzesService {
@@ -152,6 +158,135 @@ export class QuizzesService {
     });
 
     return { score, passed };
+  }
+
+  // ---- إدارة الأسئلة (مرشد/مدير) ----
+
+  /** الاختبار كاملاً بالإجابات الصحيحة — للمرشد المالك أو المدير فقط. */
+  async getForManagement(quizId: string, user: AuthUser) {
+    const quiz = await this.ensureQuiz(quizId);
+    await this.access.ensureCanManageCourse(user, quiz.courseId);
+    return this.prisma.quiz.findFirst({
+      where: { id: quizId },
+      include: {
+        questions: {
+          orderBy: { order: 'asc' },
+          include: { options: { orderBy: { order: 'asc' } } },
+        },
+      },
+    });
+  }
+
+  /** اختبارات دورة واحدة مع عدد أسئلة كل اختبار — لقائمة منشئ الاختبارات. */
+  async listForCourse(courseId: string, user: AuthUser) {
+    await this.access.ensureCanManageCourse(user, courseId);
+    return this.prisma.quiz.findMany({
+      where: { courseId, deletedAt: null },
+      orderBy: { createdAt: 'asc' },
+      include: {
+        lesson: { select: { id: true, title: true } },
+        _count: { select: { questions: true, attempts: true } },
+      },
+    });
+  }
+
+  async createQuestion(quizId: string, dto: CreateQuestionDto, user: AuthUser) {
+    const quiz = await this.ensureQuiz(quizId);
+    await this.access.ensureCanManageCourse(user, quiz.courseId);
+    return this.prisma.quizQuestion.create({
+      data: {
+        quizId,
+        type: dto.type,
+        text: dto.text,
+        points: dto.points,
+        order: dto.order,
+        options: {
+          create: dto.options.map((option, index) => ({
+            text: option.text,
+            isCorrect: option.isCorrect,
+            order: option.order || index,
+          })),
+        },
+      },
+      include: { options: { orderBy: { order: 'asc' } } },
+    });
+  }
+
+  async updateQuestion(
+    questionId: string,
+    dto: UpdateQuestionDto,
+    user: AuthUser,
+  ) {
+    const question = await this.ensureEditableQuestion(questionId, user);
+
+    // الخيارات تُستبدل كاملة حين تُرسَل: مقارنة تفاضلية بالمعرّفات تُعقّد الواجهة
+    // بلا مكسب، وسجل الإجابات محميّ أصلاً بمنع التعديل بعد أول محاولة.
+    if (dto.options) {
+      const type = dto.type ?? question.type;
+      if (type === 'TRUE_FALSE' && dto.options.length !== 2) {
+        throw new BadRequestException(
+          'سؤال صح/خطأ يجب أن يحتوي على خيارين فقط',
+        );
+      }
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      if (dto.options) {
+        await tx.quizQuestionOption.deleteMany({ where: { questionId } });
+      }
+      return tx.quizQuestion.update({
+        where: { id: questionId },
+        data: {
+          ...(dto.type === undefined ? {} : { type: dto.type }),
+          ...(dto.text === undefined ? {} : { text: dto.text }),
+          ...(dto.points === undefined ? {} : { points: dto.points }),
+          ...(dto.order === undefined ? {} : { order: dto.order }),
+          ...(dto.options
+            ? {
+                options: {
+                  create: dto.options.map((option, index) => ({
+                    text: option.text,
+                    isCorrect: option.isCorrect,
+                    order: option.order || index,
+                  })),
+                },
+              }
+            : {}),
+        },
+        include: { options: { orderBy: { order: 'asc' } } },
+      });
+    });
+  }
+
+  async deleteQuestion(questionId: string, user: AuthUser) {
+    await this.ensureEditableQuestion(questionId, user);
+    return this.prisma.quizQuestion.delete({ where: { id: questionId } });
+  }
+
+  /**
+   * السؤال قابل للتعديل ما دام لم يُجب عليه أحد. بعد أول إجابة يصير تعديله
+   * تزويراً للنتائج المحفوظة (حذف خيار يُفرّغ `selectedOptionId` في إجابات
+   * سابقة)، فنمنعه ونطلب إنشاء اختبار جديد.
+   */
+  private async ensureEditableQuestion(questionId: string, user: AuthUser) {
+    const question = await this.prisma.quizQuestion.findUnique({
+      where: { id: questionId },
+      include: { quiz: { select: { courseId: true, deletedAt: true } } },
+    });
+    if (!question || question.quiz.deletedAt) {
+      throw new NotFoundException('السؤال غير موجود');
+    }
+    await this.access.ensureCanManageCourse(user, question.quiz.courseId);
+
+    const answered = await this.prisma.quizAnswer.count({
+      where: { questionId },
+    });
+    if (answered > 0) {
+      throw new BadRequestException(
+        'لا يمكن تعديل سؤال أجاب عنه طلاب — أنشئ اختباراً جديداً بدلاً من ذلك',
+      );
+    }
+    return question;
   }
 
   async listMyAttempts(studentId: string, quizId: string) {

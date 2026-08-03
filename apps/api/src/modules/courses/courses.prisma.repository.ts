@@ -49,7 +49,7 @@ export class PrismaCoursesRepository implements ICoursesRepository {
     ]);
   }
 
-  /** هيكل الدورة الكامل (وحدات + دروس) لمشغّل المحتوى */
+  /** هيكل الدورة الكامل (وحدات + دروس + اختبارات) لمشغّل المحتوى */
   findStructure(id: string): Promise<Course | null> {
     return this.prisma.course.findFirst({
       where: { id, deletedAt: null },
@@ -62,7 +62,25 @@ export class PrismaCoursesRepository implements ICoursesRepository {
             lessons: {
               where: { deletedAt: null },
               orderBy: { order: 'asc' },
-              include: { resources: { where: { deletedAt: null } } },
+              include: {
+                resources: { where: { deletedAt: null } },
+                // بيانات الاختبار التعريفية فقط — الأسئلة والإجابات تُطلب من
+                // `GET /quizzes/:id` الذي يحجب `isCorrect`. لا تُضِف `questions`
+                // هنا: هذا المسار متاح للطالب وسيكشف الإجابات الصحيحة.
+                quizzes: {
+                  where: { deletedAt: null },
+                  orderBy: { createdAt: 'asc' },
+                  select: {
+                    id: true,
+                    title: true,
+                    description: true,
+                    passingScore: true,
+                    timeLimitMin: true,
+                    maxAttempts: true,
+                    _count: { select: { questions: true } },
+                  },
+                },
+              },
             },
           },
         },
