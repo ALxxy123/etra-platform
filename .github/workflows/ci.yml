@@ -46,3 +46,35 @@ jobs:
 
       - name: Build Web
         run: pnpm --filter @etra/web build
+
+  # النشر لا يبدأ إلا بعد خضرة `build-and-test` — فما يصل الإنتاج مُختبَر دائماً.
+  deploy:
+    name: Deploy to production
+    needs: build-and-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # نشرتان متوازيتان على التطبيق نفسه تتسابقان على الحاوية.
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Deploy to CranL and verify
+        env:
+          CRANL_API_TOKEN: ${{ secrets.CRANL_API_TOKEN }}
+          CRANL_APP_ID: ${{ secrets.CRANL_APP_ID }}
+          HEALTH_URL: ${{ vars.HEALTH_URL || 'https://etra.sa/api/health' }}
+        run: |
+          # بلا مفاتيح: تخطٍّ صامت بدل تحويل كل دفعة إلى بناء أحمر.
+          if [ -z "${CRANL_API_TOKEN}" ] || [ -z "${CRANL_APP_ID}" ]; then
+            echo '↷ CRANL_API_TOKEN/CRANL_APP_ID غير مضبوطين — يُتخطّى النشر الآلي.'
+            echo '  اضبطهما في Settings → Secrets and variables → Actions.'
+            exit 0
+          fi
+          node scripts/cranl-deploy.mjs
