@@ -47,10 +47,69 @@ jobs:
       - name: Build Web
         run: pnpm --filter @etra/web build
 
-  # النشر لا يبدأ إلا بعد خضرة `build-and-test` — فما يصل الإنتاج مُختبَر دائماً.
+  # اختبارات تشغّل تطبيق Nest كاملاً فوق PostgreSQL حقيقي: HTTP → حراس →
+  # تحقق zod → خدمات → SQL. تُتخطّى في `build-and-test` لغياب قاعدة، فتبقى
+  # أثمن تغطية عندنا بلا حارس. هنا تعمل في كل دفعة.
+  #
+  # وظيفة مستقلة لا خطوة داخل الأولى: قاعدة البيانات تُقلع مع الوظيفة كلها،
+  # فدمجها كان يبطّئ كل بناء بخدمة لا تحتاجها معظم خطواته.
+  e2e:
+    name: E2E (قاعدة حقيقية)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        # نفس إصدار الإنتاج: فروق الإصدارات تظهر في SQL لا في الكود.
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: etra_test
+        ports:
+          - 5432:5432
+        # بلا فحص صحّة تبدأ الخطوات قبل أن تقبل القاعدة اتصالاً.
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      TEST_DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/etra_test'
+      # يقرأه prisma.config.ts عند `generate`؛ الاختبارات تمرّر رابطها صراحةً.
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/etra_test'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared packages
+        run: pnpm -r --filter "./packages/*" build
+
+      - name: Prisma generate
+        run: pnpm --filter @etra/api db:generate
+
+      # مجلّد الاختبارات وحده: اختبارات الوحدة غطّتها الوظيفة الأولى.
+      - name: Run e2e
+        run: pnpm exec vitest run apps/api/test
+
+  # النشر لا يبدأ إلا بعد خضرة الاختبارين معاً — فما يصل الإنتاج مُختبَر دائماً،
+  # بالوحدات وبالمسار الكامل فوق قاعدة حقيقية.
   deploy:
     name: Deploy to production
-    needs: build-and-test
+    needs: [build-and-test, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25

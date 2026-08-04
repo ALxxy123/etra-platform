@@ -35,6 +35,23 @@ TEST_DATABASE_URL="postgresql://postgres:PASSWORD@localhost:5432/etra_test" pnpm
 createdb etra_test
 ```
 
+لتشغيل مجلّد e2e وحده بلا اختبارات الوحدة (وهو ما تفعله CI بالضبط):
+
+```bash
+TEST_DATABASE_URL="postgresql://postgres:PASSWORD@localhost:5432/etra_test" \
+  pnpm exec vitest run apps/api/test
+```
+
+## في CI
+
+وظيفة `e2e` في [`.github/workflows/ci.yml`](../../../.github/workflows/ci.yml)
+تُقلع خدمة `postgres:18` — نفس إصدار الإنتاج، لأن فروق الإصدارات تظهر في SQL
+لا في الكود — وتشغّل هذه الاختبارات في **كل دفعة**. والنشر لا يبدأ إلا بعد
+خضرتها مع اختبارات الوحدة معاً.
+
+وظيفة مستقلة لا خطوة داخل `build-and-test`: قاعدة البيانات تُقلع مع الوظيفة
+كلها، فدمجها كان يبطّئ كل بناء بخدمة لا تحتاجها معظم خطواته.
+
 ## ⚠️ قاعدة مخصّصة للاختبار فقط
 
 `beforeAll` ينفّذ `prisma db push --force-reset` على القاعدة المشار إليها، أي
