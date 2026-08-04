@@ -71,13 +71,9 @@ export const envSchema = z.object({
   // نطاق عام للحاوية (نطاق مخصّص أو r2.dev) — بدونه تُبنى الروابط على نطاق الحساب
   R2_PUBLIC_BASE_URL: z.string().url().optional(),
 
-  // فاتورة ZATCA — الرقم الضريبي شرط لإصدار رمز QR نظامي
-  ZATCA_SELLER_NAME: z.string().optional(),
-  ZATCA_VAT_NUMBER: z
-    .string()
-    .regex(/^3\d{13}3$/, 'الرقم الضريبي يجب أن يكون 15 رقماً يبدأ وينتهي بالرقم 3')
-    .optional(),
-  ZATCA_VAT_RATE: z.string().optional(),
+  // اسم البائع في الفاتورة. إترا معفاة من ضريبة القيمة المضافة، فلا رقم
+  // ضريبي ولا نسبة ولا رمز QR نظامي.
+  INVOICE_SELLER_NAME: z.string().optional(),
 
   // قناة الرسائل خارج المنصّة. الافتراضي `none`: قناة نشطة بلا قصد ترسل
   // إلى أرقام حقيقية وتكلّف مالاً.

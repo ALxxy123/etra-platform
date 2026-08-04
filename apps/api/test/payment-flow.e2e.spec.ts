@@ -16,7 +16,7 @@ import type { PrismaService } from '../src/database/prisma/prisma.service';
 
 /**
  * المسار المالي كاملاً على قاعدة حقيقية وتطبيق Nest حقيقي:
- * تسجيل → كوبون → دفع → webhook موقّع → تسجيل بالدورة + فاتورة ZATCA.
+ * تسجيل → كوبون → دفع → webhook موقّع → تسجيل بالدورة + إصدار الفاتورة.
  *
  * البوابة الخارجية وحدها مُحاكاة (stub على fetch)، فكل ما عداها هو الكود
  * الذي يعمل في الإنتاج.
@@ -220,15 +220,14 @@ describeE2E('المسار المالي (e2e)', () => {
     });
     expect(enrollment).not.toBeNull();
 
-    // فاتورة ZATCA بالمبلغ المدفوع فعلاً، والضريبة مفصولة من مبلغ شامل
+    // الفاتورة بالمبلغ المدفوع فعلاً. إترا معفاة من ضريبة القيمة المضافة،
+    // فالمجموع الفرعي يساوي الإجمالي ولا يوجد مبلغ ضريبة.
     const invoice = await prisma.invoice.findUniqueOrThrow({
       where: { paymentId: payment.id },
     });
     expect(Number(invoice.total)).toBe(300);
     expect(Number(invoice.discountAmount)).toBe(100);
-    expect(
-      Number(invoice.subtotal) + Number(invoice.vatAmount),
-    ).toBeCloseTo(300, 2);
+    expect(Number(invoice.subtotal)).toBe(300);
     expect(invoice.number).toMatch(/^ETRA-\d{4}-\d{6}$/);
 
     // استهلاك الكوبون مُسجَّل مرة واحدة وعدّاده زاد
@@ -472,11 +471,11 @@ describeE2E('المسار المالي (e2e)', () => {
     expect(Number(payment.amount)).toBe(79);
   });
 
-  it('لا يكشف الرقم الضريبي في الإعدادات العامة', async () => {
+  it('لا يكشف إعدادات الفوترة الداخلية في الإعدادات العامة', async () => {
     const res = await http().get('/api/settings/public').expect(200);
     const publicSettings = unwrap<Record<string, unknown>>(res.body);
     expect(publicSettings['plans.monthly.price']).toBe(79);
-    expect(publicSettings).not.toHaveProperty('zatca.vatNumber');
+    expect(publicSettings).not.toHaveProperty('invoice.sellerName');
   });
 });
 

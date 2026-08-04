@@ -15,9 +15,7 @@ import {
  * تُبقي النشر الحالي يعمل كما هو بعد نقل الإعدادات إلى اللوحة.
  */
 const ENV_FALLBACK: Partial<Record<SettingKey, string>> = {
-  'zatca.sellerName': 'ZATCA_SELLER_NAME',
-  'zatca.vatNumber': 'ZATCA_VAT_NUMBER',
-  'zatca.vatRate': 'ZATCA_VAT_RATE',
+  'invoice.sellerName': 'INVOICE_SELLER_NAME',
 };
 
 /** عمر التخزين المؤقت — قصير كفاية ليلتقط تغييرات نسخة أخرى من التطبيق. */

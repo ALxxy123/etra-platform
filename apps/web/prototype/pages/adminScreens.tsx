@@ -990,7 +990,7 @@ const SETTING_GROUP_LABELS: Record<string, string> = {
   store: 'المتجر',
   plans: 'خطط الاشتراك',
   finance: 'التوزيع المالي',
-  zatca: 'الفوترة الضريبية (ZATCA)',
+  invoice: 'الفوترة',
 }
 
 export function AdminPlatformSettings() {

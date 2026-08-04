@@ -5,7 +5,7 @@ import { z } from 'zod';
  *
  * كل مفتاح يحمل مخطط zod وقيمة افتراضية ومجموعة، وعلامة `publicRead`
  * تحدّد ما يظهر للزوار (الأسعار واسم المتجر) مقابل ما يبقى للأدمن
- * (الرقم الضريبي). الجدول في القاعدة يحمل الفروق عن الافتراضي فقط،
+ * (اسم البائع في الفاتورة). الجدول في القاعدة يحمل الفروق عن الافتراضي فقط،
  * فأي مفتاح جديد يعمل فوراً بلا هجرة.
  */
 
@@ -68,31 +68,12 @@ export const SETTINGS_CATALOG = {
     publicRead: false,
     label: 'حصة المرشد من إيراد دوراته (٪)',
   },
-  'zatca.sellerName': {
+  'invoice.sellerName': {
     schema: z.string().trim().min(1).max(200),
     default: 'منصة إترا التعليمية',
-    group: 'zatca',
+    group: 'invoice',
     publicRead: false,
     label: 'الاسم النظامي للبائع',
-  },
-  'zatca.vatNumber': {
-    // الرقم الضريبي السعودي: 15 رقماً يبدأ وينتهي بـ3
-    schema: z
-      .string()
-      .trim()
-      .regex(/^3\d{13}3$/, 'الرقم الضريبي يجب أن يكون 15 رقماً يبدأ وينتهي بـ3')
-      .or(z.literal('')),
-    default: '',
-    group: 'zatca',
-    publicRead: false,
-    label: 'الرقم الضريبي',
-  },
-  'zatca.vatRate': {
-    schema: z.number().min(0).max(1),
-    default: 0.15,
-    group: 'zatca',
-    publicRead: false,
-    label: 'نسبة ضريبة القيمة المضافة',
   },
 } as const;
 

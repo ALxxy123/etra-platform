@@ -1271,9 +1271,8 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
   const cartTotal = items.reduce((s, i) => s + Math.max(0, i.priceSar), 0)
   const currentPrice = Math.max(0, current?.priceSar ?? 0)
   const discount = preview?.discount ?? 0
-  const totalInclVat = Math.max(0, currentPrice - discount)
-  const subExVat = totalInclVat > 0 ? totalInclVat / 1.15 : 0
-  const vatAmount = totalInclVat - subExVat
+  // إترا معفاة من ضريبة القيمة المضافة: السعر المعروض هو المستحق كاملاً.
+  const amountDue = Math.max(0, currentPrice - discount)
 
   /** تغيير السلّة يُبطل معاينة كوبون حُسبت على دورة أخرى. */
   useEffect(() => {
@@ -1345,22 +1344,15 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                   <span dir="ltr">−{formatCheckoutSar(discount)}</span>
                 </div>
               ) : null}
-              <div className="checkout-summary__row">
-                <span>المجموع الفرعي</span>
-                <span dir="ltr">{formatCheckoutSar(subExVat)}</span>
-              </div>
-              <div className="checkout-summary__row">
-                <span>ضريبة القيمة المضافة ١٥٪</span>
-                <span dir="ltr">{formatCheckoutSar(vatAmount)}</span>
-              </div>
               <div className="checkout-summary__row checkout-summary__row--total">
                 <span>الإجمالي المستحق الآن</span>
-                <span dir="ltr">{formatCheckoutSar(totalInclVat)}</span>
+                <span dir="ltr">{formatCheckoutSar(amountDue)}</span>
               </div>
-              <p className="checkout-summary__muted">
-                شامل ضريبة القيمة المضافة
-                {items.length > 1 ? ` · إجمالي السلة ${formatCheckoutSar(cartTotal)}` : ''}
-              </p>
+              {items.length > 1 ? (
+                <p className="checkout-summary__muted">
+                  إجمالي السلة {formatCheckoutSar(cartTotal)}
+                </p>
+              ) : null}
             </div>
 
             <div className="checkout-card">

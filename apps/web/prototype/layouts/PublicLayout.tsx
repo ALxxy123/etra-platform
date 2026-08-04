@@ -361,7 +361,6 @@ export function PublicLayout() {
             </div>
 
             <div className="public-footer__bottom">
-              <p className="public-footer__vat">الأسعار المعروضة تشمل ضريبة القيمة المضافة وفق الأنظمة المعمول بها.</p>
               <p className="public-footer__copy">جميع الحقوق محفوظة لمنصة إترا التعليمية ٢٠٢٦</p>
             </div>
           </Container>

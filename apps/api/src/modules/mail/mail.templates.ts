@@ -273,7 +273,7 @@ export function paymentReceiptEmail(params: {
          ${row('رقم العملية', params.paymentId, true)}
        </table>
 
-       ${params.invoiceUrl ? button(params.invoiceUrl, 'عرض الفاتورة الضريبية') : ''}
+       ${params.invoiceUrl ? button(params.invoiceUrl, 'عرض الفاتورة') : ''}
        <p style="margin:${params.invoiceUrl ? '0' : '22px 0 0'}">
          صار بإمكانك الدخول إلى ما اشتريته من لوحتك في إترا مباشرة.
        </p>`,

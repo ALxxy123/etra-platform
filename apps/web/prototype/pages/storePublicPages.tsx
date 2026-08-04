@@ -203,7 +203,7 @@ export function StoreSubscriptionsPage() {
               </table>
             </div>
             <p className="store-subs-compare__note">
-              الدفع الآمن عبر Moyasar ومدى وفيزا وApple Pay. الأسعار تشمل ضريبة القيمة المضافة حيث ينطبق.
+              الدفع الآمن عبر مدى وفيزا وماستركارد وApple Pay. الأسعار نهائية ولا تُضاف عليها ضرائب.
             </p>
           </section>
         </Container>

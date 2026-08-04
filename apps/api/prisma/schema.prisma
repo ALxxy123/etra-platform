@@ -846,23 +846,18 @@ model Invoice {
   paymentId String @unique @db.Uuid
   userId    String @db.Uuid
 
-  sellerName      String
-  sellerVatNumber String?
-  buyerName       String?
-  buyerEmail      String?
+  sellerName String
+  buyerName  String?
+  buyerEmail String?
 
-  /// المبلغ قبل الضريبة، والضريبة، والإجمالي المدفوع فعلاً
-  subtotal  Decimal  @db.Decimal(10, 2)
-  vatRate   Decimal  @db.Decimal(5, 4)
-  vatAmount Decimal  @db.Decimal(10, 2)
-  /// خصم الكوبون المطبَّق قبل الدفع — للتوثيق، خارج حساب الضريبة
-  discountAmount Decimal @default(0) @db.Decimal(10, 2)
-  total     Decimal  @db.Decimal(10, 2)
-  currency  String   @default("SAR")
-  issuedAt  DateTime @default(now())
-
-  /// رمز QR بترميز TLV ثم Base64 كما تشترطه الهيئة
-  qrBase64 String?
+  /// إترا معفاة من ضريبة القيمة المضافة، فالفاتورة تجارية لا ضريبية:
+  /// لا نسبة ولا مبلغ ضريبة ولا رمز QR نظامي.
+  /// المجموع قبل الخصم، ثم الخصم، ثم المدفوع فعلاً.
+  subtotal       Decimal  @db.Decimal(10, 2)
+  discountAmount Decimal  @default(0) @db.Decimal(10, 2)
+  total          Decimal  @db.Decimal(10, 2)
+  currency       String   @default("SAR")
+  issuedAt       DateTime @default(now())
 
   createdAt DateTime @default(now())
 

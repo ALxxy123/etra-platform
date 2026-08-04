@@ -1,26 +1,27 @@
 import {
   ForbiddenException,
   Injectable,
-  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { Invoice, Payment } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
-import { buildZatcaQr, splitVatInclusive } from './zatca-qr';
 
 @Injectable()
 export class InvoicesService {
-  private readonly logger = new Logger(InvoicesService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
   ) {}
 
   /**
-   * يصدر فاتورة ضريبية مبسّطة لدفعة مدفوعة. idempotent: الدفعة الواحدة
-   * لها فاتورة واحدة لا تتغيّر أرقامها بعد الإصدار.
+   * يصدر فاتورة لدفعة مدفوعة. idempotent: الدفعة الواحدة لها فاتورة واحدة
+   * لا تتغيّر أرقامها بعد الإصدار.
+   *
+   * ⚠️ **إترا معفاة من ضريبة القيمة المضافة**، فالفاتورة تجارية لا ضريبية:
+   * لا نسبة ضريبة ولا مبلغ ضريبة ولا رمز QR نظامي. المبلغ المدفوع هو المبلغ
+   * كاملاً. لو سُجّلت المنشأة في الضريبة لاحقاً فالمطلوب إضافة الحقول
+   * والرمز — لا إعادة بناء الفوترة، فبنيتها وترقيمها باقيان كما هما.
    */
   async issueForPayment(payment: Payment): Promise<Invoice | null> {
     const existing = await this.prisma.invoice.findUnique({
@@ -28,34 +29,11 @@ export class InvoicesService {
     });
     if (existing) return existing;
 
-    const [sellerName, vatNumber, vatRate] = await Promise.all([
-      this.settings.get('zatca.sellerName'),
-      this.settings.get('zatca.vatNumber'),
-      this.settings.get('zatca.vatRate'),
-    ]);
+    const sellerName = await this.settings.get('invoice.sellerName');
 
-    // المبلغ المدفوع فعلاً هو أساس الضريبة — الخصم يُعرض للتوثيق فقط
     const total = Number(payment.amount);
     const discountAmount = Number(payment.discountAmount ?? 0);
-    const { subtotal, vatAmount } = splitVatInclusive(total, vatRate);
     const issuedAt = payment.paidAt ?? new Date();
-
-    // بلا رقم ضريبي لا يجوز إصدار QR نظامي — نُصدر الفاتورة بلا رمز ونُنبّه،
-    // فالسجل المالي يجب أن يوجد على أي حال.
-    let qrBase64: string | null = null;
-    if (vatNumber) {
-      qrBase64 = buildZatcaQr({
-        sellerName,
-        vatNumber,
-        timestamp: issuedAt,
-        totalWithVat: total,
-        vatAmount,
-      });
-    } else {
-      this.logger.warn(
-        `ZATCA_VAT_NUMBER غير مضبوط — صدرت الفاتورة بلا رمز QR نظامي (الدفعة ${payment.id})`,
-      );
-    }
 
     const buyer = await this.prisma.user.findUnique({
       where: { id: payment.userId },
@@ -68,17 +46,15 @@ export class InvoicesService {
         paymentId: payment.id,
         userId: payment.userId,
         sellerName,
-        sellerVatNumber: vatNumber || null,
         buyerName: buyer?.fullName ?? null,
         buyerEmail: buyer?.email ?? null,
-        subtotal,
-        vatRate,
-        vatAmount,
+        // بلا ضريبة يتساوى المجموع الفرعي والإجمالي. يبقى الحقلان معاً لأن
+        // الخصم يفصل بينهما في الفواتير التي طُبِّق عليها كوبون.
+        subtotal: total,
         discountAmount,
         total,
         currency: payment.currency,
         issuedAt,
-        qrBase64,
       },
     });
   }
