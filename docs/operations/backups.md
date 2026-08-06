@@ -13,7 +13,7 @@
 | `BACKUP_ENCRYPTION_PASSPHRASE` | عبارة تشفير طويلة عشوائية |
 
 اختيارية — نسخة خارج GitHub على Cloudflare R2:
-`R2_ACCESS_KEY_ID` · `R2_SECRET_ACCESS_KEY` · `R2_ACCOUNT_ID` · `R2_BACKUP_BUCKET`.
+`R2_ACCESS_KEY_ID` · `R2_SECRET_ACCESS_KEY` · `R2_ENDPOINT` · `R2_BACKUP_BUCKET`.
 متى غابت، تُتخطّى الخطوة بلا فشل.
 
 ### ⚠️ فخّان يخصّان إنتاج إترا

@@ -63,12 +63,17 @@ export const envSchema = z.object({
   BUNNY_STREAM_LIBRARY_ID: z.string().optional(),
   BUNNY_STREAM_API_KEY: z.string().optional(),
 
-  // Cloudflare R2
+  // Cloudflare R2 — عنوان S3 للتوقيع والرفع، ونطاق مخصّص لعرض الملفات.
+  // خلطهما عطل شائع: الروابط الموقّعة لا تعمل عبر النطاق المخصّص.
+  R2_ENDPOINT: z.string().url().optional(),
+  // بديل لـR2_ENDPOINT حين يُعرف معرّف الحساب وحده
   R2_ACCOUNT_ID: z.string().optional(),
   R2_ACCESS_KEY_ID: z.string().optional(),
   R2_SECRET_ACCESS_KEY: z.string().optional(),
+  R2_BUCKET_NAME: z.string().optional(),
   R2_BUCKET: z.string().optional(),
-  // نطاق عام للحاوية (نطاق مخصّص أو r2.dev) — بدونه تُبنى الروابط على نطاق الحساب
+  // النطاق الذي يفتحه الطالب (مثل https://files.etra.sa)
+  R2_PUBLIC_URL: z.string().url().optional(),
   R2_PUBLIC_BASE_URL: z.string().url().optional(),
 
   // اسم البائع في الفاتورة. إترا معفاة من ضريبة القيمة المضافة، فلا رقم

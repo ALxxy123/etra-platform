@@ -19,11 +19,43 @@ export class R2Storage implements IFileStorage {
   readonly name = 'R2';
   private readonly logger = new Logger(R2Storage.name);
   private client: S3Client | null = null;
+  private warnedAboutPublicUrl = false;
 
   constructor(private readonly config: ConfigService) {}
 
+  /**
+   * أول قيمة مضبوطة من أسماء متغيّرات مترادفة.
+   *
+   * سبب وجوده: لوحة Cloudflare تسمّي العنوان `R2_ENDPOINT`، والاسم الشائع
+   * للحاوية `R2_BUCKET_NAME`، وللنطاق العام `R2_PUBLIC_URL`. ضبط أيٍّ من
+   * هذه بالاسم «الخطأ» كان يعني أن الخادم لا يرى الإعداد أصلاً فيردّ
+   * «غير مهيّأ» — وهو أسوأ أنواع الأعطال: الإعداد صحيح والرسالة تقول إنه ناقص.
+   */
+  private firstOf(...keys: string[]): string | undefined {
+    for (const key of keys) {
+      const value = this.config.get<string>(key)?.trim();
+      if (value) return value;
+    }
+    return undefined;
+  }
+
   private get bucket(): string {
-    return this.config.get<string>('R2_BUCKET') ?? 'etra-files';
+    return this.firstOf('R2_BUCKET_NAME', 'R2_BUCKET') ?? 'etra-files';
+  }
+
+  /**
+   * عنوان واجهة S3 — للتوقيع والرفع والحذف.
+   *
+   * ⚠️ ليس النطاق العام: الروابط الموقّعة تُحسب على هذا العنوان تحديداً،
+   * ووضع `files.etra.sa` مكانه يجعل كل توقيع غير صالح.
+   */
+  private get endpoint(): string | undefined {
+    const explicit = this.firstOf('R2_ENDPOINT');
+    if (explicit) return explicit.replace(/\/+$/, '');
+    const accountId = this.firstOf('R2_ACCOUNT_ID');
+    return accountId
+      ? `https://${accountId}.r2.cloudflarestorage.com`
+      : undefined;
   }
 
   /**
@@ -33,23 +65,24 @@ export class R2Storage implements IFileStorage {
   private getClient(): S3Client {
     if (this.client) return this.client;
 
-    const accountId = this.config.get<string>('R2_ACCOUNT_ID');
-    const accessKeyId = this.config.get<string>('R2_ACCESS_KEY_ID');
-    const secretAccessKey = this.config.get<string>('R2_SECRET_ACCESS_KEY');
+    const endpoint = this.endpoint;
+    const accessKeyId = this.firstOf('R2_ACCESS_KEY_ID');
+    const secretAccessKey = this.firstOf('R2_SECRET_ACCESS_KEY');
 
-    if (!accountId || !accessKeyId || !secretAccessKey) {
+    if (!endpoint || !accessKeyId || !secretAccessKey) {
       throw new ServiceUnavailableException(
-        'رفع الملفات غير مهيّأ — اضبط R2_ACCOUNT_ID و R2_ACCESS_KEY_ID و R2_SECRET_ACCESS_KEY.',
+        'رفع الملفات غير مهيّأ — اضبط R2_ENDPOINT (أو R2_ACCOUNT_ID) و' +
+          ' R2_ACCESS_KEY_ID و R2_SECRET_ACCESS_KEY.',
       );
     }
 
     this.client = new S3Client({
       // R2 لا مناطق له؛ `auto` هي القيمة التي يتوقّعها توقيع SigV4.
       region: 'auto',
-      endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+      endpoint,
       credentials: { accessKeyId, secretAccessKey },
     });
-    this.logger.log(`R2 مهيّأ على الحاوية ${this.bucket}`);
+    this.logger.log(`R2 مهيّأ على الحاوية ${this.bucket} عبر ${endpoint}`);
     return this.client;
   }
 
@@ -68,14 +101,24 @@ export class R2Storage implements IFileStorage {
   }
 
   /**
-   * الرابط العام. يُفضَّل نطاق مخصّص أو نطاق `r2.dev` للحاوية عبر
-   * `R2_PUBLIC_BASE_URL`، ونقع على نطاق الحساب حين لا يُضبط.
+   * الرابط الذي يفتحه الطالب — نطاق مخصّص مربوط بالحاوية (`files.etra.sa`).
+   *
+   * ⚠️ الاحتياطي عند غياب الإعداد هو عنوان S3، وهو **لا يُفتح من المتصفح**
+   * (كل طلب عليه يحتاج توقيعاً). فيُسجَّل تحذير مرة واحدة بدل أن يُكتشف
+   * الأمر من طالب يضغط مرفقاً فيرى خطأ صلاحية.
    */
   getPublicUrl(key: string): string {
-    const base = this.config.get<string>('R2_PUBLIC_BASE_URL')?.replace(/\/+$/, '');
-    if (base) return `${base}/${key}`;
+    const cleanKey = key.replace(/^\/+/, '');
+    const base = this.firstOf('R2_PUBLIC_URL', 'R2_PUBLIC_BASE_URL');
+    if (base) return `${base.replace(/\/+$/, '')}/${cleanKey}`;
 
-    const accountId = this.config.get<string>('R2_ACCOUNT_ID') ?? '';
-    return `https://${accountId}.r2.cloudflarestorage.com/${this.bucket}/${key}`;
+    if (!this.warnedAboutPublicUrl) {
+      this.warnedAboutPublicUrl = true;
+      this.logger.warn(
+        'R2_PUBLIC_URL غير مضبوط — تُبنى روابط الملفات على عنوان S3 وهو لا ' +
+          'يُفتح من المتصفح. اربط نطاقاً مخصّصاً بالحاوية واضبطه.',
+      );
+    }
+    return `${this.endpoint ?? ''}/${this.bucket}/${cleanKey}`;
   }
 }
