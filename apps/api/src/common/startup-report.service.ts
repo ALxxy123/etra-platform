@@ -1,0 +1,95 @@
+import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+
+/**
+ * تقرير حالة التكاملات عند الإقلاع.
+ *
+ * سبب وجوده: كل تكامل هنا يُفعَّل بمتغيّر بيئة، وكلها **تفشل بصمت** حين
+ * تغيب — الرفع يردّ «غير مهيّأ»، والمراقبة لا ترسل، والرسائل لا تخرج. وحتى
+ * لو ضُبطت، فمتغيّرات البيئة تُقرأ عند الإقلاع وحده، فتعديلها بلا إعادة
+ * تشغيل لا يصل العملية العاملة.
+ *
+ * فبلا هذا السطر كان السؤال «هل وصل المفتاح؟» يحتاج محاولة حقيقية بحساب
+ * مصرَّح له. الآن يجيب عنه السجل مباشرة بعد كل نشر.
+ *
+ * ⚠️ يطبع **حالة** لا **قيماً**: أسماء حاويات ونطاقات عامة فقط. لا مفتاح
+ * ولا سرّ ولا جزء منه — السجلات تُقرأ من لوحة الاستضافة ومن أي أداة تجمعها.
+ */
+@Injectable()
+export class StartupReportService implements OnApplicationBootstrap {
+  private readonly logger = new Logger('Startup');
+
+  constructor(private readonly config: ConfigService) {}
+
+  private has(...keys: string[]): boolean {
+    return keys.some((key) => Boolean(this.config.get<string>(key)?.trim()));
+  }
+
+  /** يُظهر مضيف الرابط فقط — لا مساره ولا معاملاته. */
+  private host(...keys: string[]): string | null {
+    for (const key of keys) {
+      const value = this.config.get<string>(key)?.trim();
+      if (!value) continue;
+      try {
+        return new URL(value).host;
+      } catch {
+        return value.slice(0, 40);
+      }
+    }
+    return null;
+  }
+
+  onApplicationBootstrap(): void {
+    const storageReady = this.has('R2_ENDPOINT', 'R2_ACCOUNT_ID') &&
+      this.has('R2_ACCESS_KEY_ID') &&
+      this.has('R2_SECRET_ACCESS_KEY');
+    const publicHost = this.host('R2_PUBLIC_URL', 'R2_PUBLIC_BASE_URL');
+    const bucket =
+      this.config.get<string>('R2_BUCKET_NAME') ??
+      this.config.get<string>('R2_BUCKET') ??
+      'etra-files';
+
+    const rows: Array<[string, string]> = [
+      [
+        'التخزين (R2)',
+        storageReady
+          ? `مهيّأ · ${bucket} → ${publicHost ?? '⚠ بلا نطاق عرض'}`
+          : 'معطّل — الرفع سيردّ «غير مهيّأ»',
+      ],
+      [
+        'الفيديو (Bunny)',
+        this.has('BUNNY_STREAM_API_KEY') ? 'مهيّأ' : 'معطّل',
+      ],
+      [
+        'بوابة الدفع',
+        `${this.config.get<string>('PAYMENT_GATEWAY') ?? 'mock'} · ` +
+          (this.has('STREAMPAY_WEBHOOK_SECRET')
+            ? 'سرّ webhook مضبوط'
+            : '⚠ بلا سرّ webhook — كل حدث يُرفض'),
+      ],
+      [
+        'البريد',
+        this.has('SNDR_API_KEY', 'RESEND_API_KEY', 'MAIL_WEBHOOK_URL')
+          ? 'مهيّأ'
+          : '⚠ معطّل — لا رموز تحقق ولا إيصالات',
+      ],
+      [
+        'قناة الرسائل',
+        this.config.get<string>('MESSAGE_CHANNEL_PROVIDER') ?? 'none',
+      ],
+      [
+        'مراقبة الأخطاء',
+        this.has('SENTRY_DSN') ? 'مهيّأة' : 'معطّلة',
+      ],
+      ['البحث (Meili)', this.has('MEILI_HOST') ? 'مهيّأ' : 'احتياطي على القاعدة'],
+      ['الطوابير (Redis)', this.has('REDIS_URL') ? 'مهيّأ' : 'معطّل'],
+      ['دخول قوقل', this.has('GOOGLE_CLIENT_ID') ? 'مهيّأ' : 'معطّل'],
+    ];
+
+    const width = Math.max(...rows.map(([label]) => label.length));
+    this.logger.log('حالة التكاملات:');
+    for (const [label, state] of rows) {
+      this.logger.log(`  ${label.padEnd(width)}  ${state}`);
+    }
+  }
+}

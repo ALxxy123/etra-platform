@@ -1,0 +1,62 @@
+import { Logger } from '@nestjs/common';
+import { describe, expect, it, vi } from 'vitest';
+import { StartupReportService } from './startup-report.service';
+
+function report(env: Record<string, string>): string {
+  const lines: string[] = [];
+  vi.spyOn(Logger.prototype, 'log').mockImplementation((message: unknown) => {
+    lines.push(String(message));
+  });
+  new StartupReportService({ get: (k: string) => env[k] } as never).onApplicationBootstrap();
+  vi.restoreAllMocks();
+  return lines.join('\n');
+}
+
+const CONFIGURED = {
+  R2_ENDPOINT: 'https://acc.r2.cloudflarestorage.com',
+  R2_ACCESS_KEY_ID: 'key',
+  R2_SECRET_ACCESS_KEY: 'super-secret-value',
+  R2_BUCKET_NAME: 'etra-files',
+  R2_PUBLIC_URL: 'https://files.etra.sa',
+  STREAMPAY_WEBHOOK_SECRET: 'whsec_realsecret',
+  PAYMENT_GATEWAY: 'streampay',
+  SNDR_API_KEY: 'mail-key',
+  SENTRY_DSN: 'https://abc@o1.ingest.sentry.io/1',
+};
+
+describe('StartupReportService', () => {
+  it('يُظهر التخزين مهيّأً باسم الحاوية ونطاق العرض', () => {
+    const out = report(CONFIGURED);
+
+    expect(out).toContain('etra-files → files.etra.sa');
+    expect(out).toContain('سرّ webhook مضبوط');
+  });
+
+  it('لا يطبع أي سرّ ولا جزءاً منه', () => {
+    const out = report(CONFIGURED);
+
+    for (const secret of [
+      'super-secret-value',
+      'whsec_realsecret',
+      'mail-key',
+      'key',
+      CONFIGURED.SENTRY_DSN,
+    ]) {
+      expect(out).not.toContain(secret);
+    }
+  });
+
+  it('ينبّه على تخزين بلا نطاق عرض — وهو عطل صامت', () => {
+    const out = report({ ...CONFIGURED, R2_PUBLIC_URL: '' });
+
+    expect(out).toContain('بلا نطاق عرض');
+  });
+
+  it('يقول صراحةً ماذا يحدث حين يغيب الإعداد', () => {
+    const out = report({});
+
+    expect(out).toContain('الرفع سيردّ «غير مهيّأ»');
+    expect(out).toContain('كل حدث يُرفض');
+    expect(out).toContain('لا رموز تحقق ولا إيصالات');
+  });
+});
