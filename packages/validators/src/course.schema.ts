@@ -29,6 +29,20 @@ export const createCourseSchema = z.object({
     .default(COURSE_STATUS.DRAFT),
   language: z.string().default('ar'),
   categoryId: z.string().uuid().optional(),
+
+  // ---- المعسكر ----
+  kind: z.enum(['COURSE', 'BOOTCAMP']).default('COURSE'),
+  /**
+   * سعر الشطب. `null` صراحةً لإزالة عرض قائم — لو اكتفينا بـ`optional` لما
+   * أمكن مسحه، إذ يُقرأ الحقل الغائب «لا تغيّره».
+   */
+  compareAtPrice: z.number().positive().nullable().optional(),
+  mentorId: z.string().uuid().nullable().optional(),
+  startsAt: z.coerce.date().nullable().optional(),
+  endsAt: z.coerce.date().nullable().optional(),
+  seats: z.number().int().positive().nullable().optional(),
+  enrollmentClosesAt: z.coerce.date().nullable().optional(),
+  discordUrl: z.string().url().nullable().optional(),
 });
 export type CreateCourseInput = z.infer<typeof createCourseSchema>;
 

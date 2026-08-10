@@ -73,13 +73,15 @@ export class CoursesService {
   async create(input: CreateCourseInput, createdById: string): Promise<Course> {
     const existing = await this.courses.findBySlug(input.slug);
     if (existing) throw new ConflictException('الـ slug مستخدم مسبقاً');
+    const { mentorId, ...rest } = input;
     return this.guardSlug(() =>
       this.courses.create({
-        ...input,
+        ...rest,
         ...(input.categoryId
           ? { category: { connect: { id: input.categoryId } } }
           : {}),
         categoryId: undefined,
+        ...relationFor('mentor', mentorId),
         createdBy: { connect: { id: createdById } },
         ...(input.status === 'PUBLISHED' ? { publishedAt: new Date() } : {}),
       } as Prisma.CourseCreateInput),
@@ -100,10 +102,12 @@ export class CoursesService {
         throw new ConflictException('الـ slug مستخدم مسبقاً');
       }
     }
+    const { mentorId, ...rest } = stripCommerceFields(input, user);
     return this.guardSlug(() =>
       this.courses.update(id, {
-        ...input,
-        ...(input.status === 'PUBLISHED' ? { publishedAt: new Date() } : {}),
+        ...rest,
+        ...(mentorId === undefined ? {} : relationFor('mentor', mentorId)),
+        ...(rest.status === 'PUBLISHED' ? { publishedAt: new Date() } : {}),
       } as Prisma.CourseUpdateInput),
     );
   }
@@ -151,4 +155,42 @@ export class CoursesService {
       totalPages: Math.ceil(total / size),
     };
   }
+}
+
+/**
+ * حقول **تجارية أو تحكّمية** يملكها الأدمن وحده.
+ *
+ * المرشد المسنَد يدير محتوى معسكره، ولو تُرك له تعديل السعر أو النشر أو
+ * المقاعد أو رابط الدخول لاستطاع تسعير منتج المنصّة ونشره وفتح الوصول —
+ * وهي قرارات ليست له. تُحذف صامتةً لا برفض الطلب كلّه: الواجهة لا تعرضها له
+ * أصلاً، فوصولها يعني حقلاً منسياً في نموذج لا محاولة تجاوز.
+ */
+const ADMIN_ONLY_FIELDS = [
+  'price',
+  'compareAtPrice',
+  'isFree',
+  'status',
+  'seats',
+  'mentorId',
+  'discordUrl',
+  'enrollmentClosesAt',
+] as const;
+
+export function stripCommerceFields<T extends Record<string, unknown>>(
+  input: T,
+  user: AuthUser,
+): T {
+  if (user.role === ROLES.ADMIN) return input;
+  const out = { ...input };
+  for (const field of ADMIN_ONLY_FIELDS) delete out[field];
+  return out;
+}
+
+/** `null` يفكّ الارتباط، و`undefined` يتركه كما هو. */
+function relationFor(
+  name: 'mentor',
+  id: string | null | undefined,
+): Record<string, unknown> {
+  if (id === undefined) return {};
+  return { [name]: id === null ? { disconnect: true } : { connect: { id } } };
 }
