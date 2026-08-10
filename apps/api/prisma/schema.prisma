@@ -1352,6 +1352,9 @@ model LiveSession {
   /// ملخص يكتبه المرشد عند إنهاء الجلسة ويُرسل للمشاركين
   summary      String?
   recordingUrl String?
+  /// وقت إرسال كل تذكير — بدونه تُعيد المهمة المجدولة الإرسال في كل دورة
+  remindedDayBeforeAt   DateTime?
+  remindedBeforeStartAt DateTime?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt

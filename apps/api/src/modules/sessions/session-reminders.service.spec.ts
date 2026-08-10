@@ -1,0 +1,97 @@
+import { describe, expect, it, vi } from 'vitest';
+import { SessionRemindersService } from './session-reminders.service';
+
+const NOW = new Date('2026-12-07T10:00:00Z');
+
+function session(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 's-1',
+    title: 'اليوم الأول',
+    courseId: 'c-1',
+    startAt: new Date('2026-12-08T09:00:00Z'),
+    participants: [{ studentId: 'st-1' }, { studentId: 'st-2' }],
+    course: { title: 'معسكر الذكاء الاصطناعي' },
+    ...overrides,
+  };
+}
+
+function build(byReminder: { dayBefore?: unknown[]; beforeStart?: unknown[] } = {}) {
+  const findMany = vi.fn().mockImplementation(({ where }) =>
+    Promise.resolve(
+      where.remindedDayBeforeAt === null
+        ? (byReminder.dayBefore ?? [])
+        : (byReminder.beforeStart ?? []),
+    ),
+  );
+  const update = vi.fn().mockResolvedValue({});
+  const create = vi.fn().mockResolvedValue({});
+  const service = new SessionRemindersService(
+    { liveSession: { findMany, update } } as never,
+    { create } as never,
+  );
+  return { service, findMany, update, create };
+}
+
+describe('تذكيرات الجلسات', () => {
+  it('يذكّر كل مشارك مرة، ويختم الجلسة حتى لا تتكرّر', async () => {
+    const { service, update, create } = build({ dayBefore: [session()] });
+
+    await expect(service.dispatch(NOW)).resolves.toBe(2);
+
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 's-1' },
+      data: { remindedDayBeforeAt: NOW },
+    });
+  });
+
+  it('يبحث بعتبة لا بنافذة — فيلتقط ما فات بعد تعطّل الخادم', async () => {
+    const { service, findMany } = build();
+
+    await service.dispatch(NOW);
+
+    const dayBefore = findMany.mock.calls[0]![0].where;
+    // «تبدأ بعد الآن وخلال ٢٤ ساعة» لا «بعد ٢٤ ساعة ± دقائق»
+    expect(dayBefore.startAt.gt).toEqual(NOW);
+    expect(dayBefore.startAt.lte).toEqual(new Date('2026-12-08T10:00:00Z'));
+    expect(dayBefore.remindedDayBeforeAt).toBeNull();
+    // ولا يذكّر بجلسة ملغاة
+    expect(dayBefore.status).toBe('SCHEDULED');
+  });
+
+  it('يستعمل أفق ربع ساعة للتذكير الثاني', async () => {
+    const { service, findMany } = build();
+
+    await service.dispatch(NOW);
+
+    const beforeStart = findMany.mock.calls[1]![0].where;
+    expect(beforeStart.startAt.lte).toEqual(new Date('2026-12-07T10:15:00Z'));
+    expect(beforeStart.remindedBeforeStartAt).toBeNull();
+  });
+
+  it('يذكر اسم المعسكر مع اسم الجلسة', async () => {
+    const { service, create } = build({ dayBefore: [session()] });
+
+    await service.dispatch(NOW);
+
+    expect(create.mock.calls[0]![0].message).toContain('معسكر الذكاء الاصطناعي');
+    expect(create.mock.calls[0]![0].message).toContain('اليوم الأول');
+  });
+
+  it('يعمل مع جلسة بلا معسكر (إرشاد فردي)', async () => {
+    const { service, create } = build({
+      dayBefore: [session({ course: null, courseId: null, participants: [{ studentId: 'st-1' }] })],
+    });
+
+    await expect(service.dispatch(NOW)).resolves.toBe(1);
+    expect(create.mock.calls[0]![0].message).toContain('اليوم الأول');
+  });
+
+  it('لا يفعل شيئاً حين لا جلسات مستحقّة', async () => {
+    const { service, create, update } = build();
+
+    await expect(service.dispatch(NOW)).resolves.toBe(0);
+    expect(create).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+});
