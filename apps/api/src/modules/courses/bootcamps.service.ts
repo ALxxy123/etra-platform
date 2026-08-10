@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Course } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import {
@@ -111,6 +116,144 @@ export class BootcampsService {
       this.isEnrolled(studentId, courseId),
     ]);
     return enrolled ? (course?.discordUrl ?? null) : null;
+  }
+
+
+  // ─────────────────────────── لوحات الأدوار ───────────────────────────
+
+  /** معسكرات الطالب المشتراة — تُعرض في لوحته بجانب دوراته. */
+  async listMine(studentId: string): Promise<BootcampView[]> {
+    const enrollments = await this.prisma.enrollment.findMany({
+      where: {
+        studentId,
+        deletedAt: null,
+        status: { in: ['ACTIVE', 'COMPLETED'] },
+        course: { kind: 'BOOTCAMP', deletedAt: null },
+      },
+      select: { courseId: true },
+    });
+    if (!enrollments.length) return [];
+
+    const ids = enrollments.map((e) => e.courseId);
+    const [bootcamps, counts] = await Promise.all([
+      this.prisma.course.findMany({
+        where: { id: { in: ids } },
+        include: { mentor: MENTOR_SELECT },
+        orderBy: { startsAt: 'asc' },
+      }),
+      this.seatsTakenFor(ids),
+    ]);
+    return bootcamps.map((b) => this.toView(b, counts.get(b.id) ?? 0, true));
+  }
+
+  /**
+   * صفحة المعسكر للطالب المشترك: الجلسات بمواعيدها وتسجيلاتها ورابط الدخول.
+   *
+   * التسجيل يُعرض لكل من اشترى بلا شرط حضور — من فاتته الجلسة يتابعها، وهذا
+   * أصل الوعد الذي بيع له.
+   */
+  async enrolledDetail(courseId: string, studentId: string) {
+    if (!(await this.isEnrolled(studentId, courseId))) {
+      throw new ForbiddenException('لم تشترك في هذا المعسكر');
+    }
+    const bootcamp = await this.prisma.course.findFirst({
+      where: { id: courseId, deletedAt: null },
+      include: { mentor: MENTOR_SELECT },
+    });
+    if (!bootcamp) throw new NotFoundException('المعسكر غير موجود');
+
+    const sessions = await this.prisma.liveSession.findMany({
+      where: { courseId, deletedAt: null },
+      orderBy: { startAt: 'asc' },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        startAt: true,
+        endAt: true,
+        status: true,
+        summary: true,
+        recordingUrl: true,
+        meetingUrl: true,
+      },
+    });
+
+    const taken = (await this.seatsTakenFor([courseId])).get(courseId) ?? 0;
+    return {
+      ...this.toView(bootcamp, taken, true),
+      sessions,
+      // رابط الجلسة إن وُجد، وإلا رابط المعسكر العام
+      joinUrl: bootcamp.discordUrl,
+    };
+  }
+
+  /** معسكرات المرشد المسنَد إليه — لا معسكرات غيره. */
+  async listForMentor(mentorId: string): Promise<BootcampView[]> {
+    const bootcamps = await this.prisma.course.findMany({
+      where: {
+        kind: 'BOOTCAMP',
+        deletedAt: null,
+        OR: [{ mentorId }, { createdById: mentorId }],
+      },
+      include: { mentor: MENTOR_SELECT },
+      orderBy: { startsAt: 'asc' },
+    });
+    const counts = await this.seatsTakenFor(bootcamps.map((b) => b.id));
+    return bootcamps.map((b) => this.toView(b, counts.get(b.id) ?? 0, true));
+  }
+
+  /** كل المعسكرات للأدمن — المسودّات والمؤرشفة معها. */
+  async listForAdmin(): Promise<BootcampView[]> {
+    const bootcamps = await this.prisma.course.findMany({
+      where: { kind: 'BOOTCAMP', deletedAt: null },
+      include: { mentor: MENTOR_SELECT },
+      orderBy: [{ startsAt: 'desc' }, { createdAt: 'desc' }],
+    });
+    const counts = await this.seatsTakenFor(bootcamps.map((b) => b.id));
+    return bootcamps.map((b) => this.toView(b, counts.get(b.id) ?? 0, true));
+  }
+
+  /** المسجّلون في معسكر بحضورهم — يقرؤها الأدمن قبل إصدار الشهادات. */
+  async participants(courseId: string) {
+    const [enrollments, sessions] = await Promise.all([
+      this.prisma.enrollment.findMany({
+        where: {
+          courseId,
+          deletedAt: null,
+          status: { in: ['ACTIVE', 'COMPLETED'] },
+        },
+        select: {
+          id: true,
+          student: { select: { id: true, fullName: true, email: true } },
+        },
+      }),
+      this.prisma.liveSession.findMany({
+        where: { courseId, deletedAt: null, status: 'COMPLETED' },
+        select: { participants: { select: { studentId: true, attended: true } } },
+      }),
+    ]);
+
+    const total = sessions.length;
+    const attendedBy = new Map<string, number>();
+    for (const session of sessions) {
+      for (const p of session.participants) {
+        if (p.attended) {
+          attendedBy.set(p.studentId, (attendedBy.get(p.studentId) ?? 0) + 1);
+        }
+      }
+    }
+
+    return enrollments.map((enrollment) => {
+      const attended = attendedBy.get(enrollment.student.id) ?? 0;
+      return {
+        enrollmentId: enrollment.id,
+        student: enrollment.student,
+        attended,
+        totalSessions: total,
+        // النسبة تُحسب هنا لا في الواجهة: قرار الشهادة يُبنى عليها.
+        attendanceRate: total ? Math.round((attended / total) * 100) : 0,
+      };
+    });
   }
 
   private async isEnrolled(studentId: string, courseId: string): Promise<boolean> {

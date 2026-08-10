@@ -112,6 +112,11 @@ export class CoursesService {
     );
   }
 
+  /** يرمي إن لم يكن للمستخدم صلاحية إدارة الدورة — للمسارات التي تقرأ فقط. */
+  async assertManageable(id: string, user: AuthUser): Promise<void> {
+    await this.access.ensureCanManageCourse(user, id);
+  }
+
   async remove(id: string, user: AuthUser): Promise<Course> {
     await this.access.ensureCanManageCourse(user, id);
     return this.courses.softDelete(id);

@@ -38,6 +38,53 @@ export class CoursesController {
    * صفحة المعسكر العامة. رابط الدخول لا يُكشف إلا لمن اشترى، ولذلك يُمرَّر
    * المستخدم حين يوجد — والمسار يبقى عاماً ليعمل للزائر غير المسجَّل.
    */
+
+  /** معسكرات الطالب المشتراة */
+  @ApiBearerAuth()
+  @Get('bootcamps/mine/list')
+  myBootcamps(@CurrentUser('id') userId: string) {
+    return this.bootcamps.listMine(userId);
+  }
+
+  /** صفحة المعسكر بعد الشراء: الجلسات والتسجيلات ورابط الدخول */
+  @ApiBearerAuth()
+  @Get('bootcamps/:id/enrolled')
+  enrolledBootcamp(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.bootcamps.enrolledDetail(id, userId);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.MENTOR, ROLES.ADMIN)
+  @Get('bootcamps/mentor/list')
+  mentorBootcamps(@CurrentUser() user: AuthUser) {
+    return user.role === ROLES.ADMIN
+      ? this.bootcamps.listForAdmin()
+      : this.bootcamps.listForMentor(user.id);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get('bootcamps/admin/list')
+  adminBootcamps() {
+    return this.bootcamps.listForAdmin();
+  }
+
+  /** المسجّلون وحضورهم — يقرؤها الأدمن والمرشد المسؤول قبل إصدار الشهادات */
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
+  @Get('bootcamps/:id/participants')
+  bootcampParticipants(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.courses
+      .assertManageable(id, user)
+      .then(() => this.bootcamps.participants(id));
+  }
+
   @Public()
   @Get('bootcamps/:slug')
   getBootcamp(@Param('slug') slug: string, @CurrentUser() user?: AuthUser) {
