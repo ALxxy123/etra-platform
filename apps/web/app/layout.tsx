@@ -24,6 +24,7 @@ import '../prototype/pages/about-page.css';
 import '../prototype/pages/admin-portal.css';
 import '../prototype/pages/ambassador-dashboard.css';
 import '../prototype/pages/blog-page.css';
+import '../prototype/pages/bootcamps.css';
 import '../prototype/pages/cart-page.css';
 import '../prototype/pages/landing-shaguf.css';
 import '../prototype/pages/legal-page.css';

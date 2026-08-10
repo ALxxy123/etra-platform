@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest'
+import { bootcampBadge, discountPercent, type Bootcamp } from './bootcamps'
+
+function bootcamp(overrides: Partial<Bootcamp> = {}, course: Partial<Bootcamp['course']> = {}): Bootcamp {
+  return {
+    state: 'UPCOMING',
+    enrollmentOpen: true,
+    closedReason: null,
+    seatsLeft: 20,
+    seatsTaken: 20,
+    refundable: true,
+    mentor: null,
+    discordUrl: null,
+    ...overrides,
+    course: {
+      id: 'c1',
+      title: 'معسكر الذكاء الاصطناعي',
+      slug: 'ai-bootcamp',
+      shortDescription: null,
+      description: null,
+      thumbnailUrl: null,
+      price: 330,
+      compareAtPrice: 650,
+      isFree: false,
+      level: 'INTERMEDIATE',
+      durationMinutes: 2160,
+      startsAt: '2026-12-08T17:00:00.000Z',
+      endsAt: '2026-12-18T20:00:00.000Z',
+      seats: 40,
+      ...course,
+    },
+  }
+}
+
+describe('نسبة الخصم', () => {
+  it('تُحسب من السعرين', () => {
+    expect(discountPercent(bootcamp())).toBe(49)
+  })
+
+  it('لا شارة خصم بلا سعر شطب', () => {
+    expect(discountPercent(bootcamp({}, { compareAtPrice: null }))).toBeNull()
+  })
+
+  it('لا شارة خصم حين لا يكون خصماً', () => {
+    // الخادم يمنع هذا بقيد، والواجهة لا تعرضه ولو تسرّب
+    expect(discountPercent(bootcamp({}, { compareAtPrice: 200 }))).toBeNull()
+  })
+})
+
+describe('شارة البطاقة', () => {
+  it('تقدّم الحالة على الخصم', () => {
+    expect(bootcampBadge(bootcamp({ state: 'RUNNING' }))?.text).toBe('جارٍ الآن')
+    expect(bootcampBadge(bootcamp({ state: 'ENDED' }))?.text).toBe('مسجَّل — تسجيلات')
+  })
+
+  it('تقدّم نفاد المقاعد على الخصم', () => {
+    const soldOut = bootcamp({ closedReason: 'SOLD_OUT', seatsLeft: 0, enrollmentOpen: false })
+
+    expect(bootcampBadge(soldOut)?.text).toBe('اكتملت المقاعد')
+  })
+
+  it('تذكر الندرة حين تكون حقيقية فقط', () => {
+    expect(bootcampBadge(bootcamp({ seatsLeft: 3 }))?.text).toBe('باقي 3 مقاعد')
+    // ٢٠ مقعداً ليست ندرة — ادّعاؤها يُفقد الثقة
+    expect(bootcampBadge(bootcamp({ seatsLeft: 20 }))?.text).toBe('خصم 49%')
+  })
+
+  it('لا شارة لمعسكر عادي بلا خصم ولا ندرة', () => {
+    expect(bootcampBadge(bootcamp({ seatsLeft: null }, { compareAtPrice: null }))).toBeNull()
+  })
+})

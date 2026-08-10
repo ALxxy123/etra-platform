@@ -112,6 +112,7 @@ const STORE_MENU_ID = 'public-nav-store-menu'
 
 const storeNavItems: { to: string; label: string; emoji: string }[] = [
   { to: '/store/products', label: 'المنتجات', emoji: '🛒' },
+  { to: '/bootcamps', label: 'المعسكرات', emoji: '🎯' },
   { to: '/store/subscriptions', label: 'الاشتراكات', emoji: '💳' },
 ]
 
@@ -337,6 +338,7 @@ export function PublicLayout() {
                   <NavLink to="/">الرئيسية</NavLink>
                   <NavLink to="/about">عن إترا</NavLink>
                   <NavLink to="/store/products">المتجر</NavLink>
+                  <NavLink to="/bootcamps">المعسكرات</NavLink>
                   <NavLink to="/blog">المدونة</NavLink>
                 </div>
               </div>
@@ -345,6 +347,7 @@ export function PublicLayout() {
                 <div className="public-footer__col-links">
                   <Link to="/register">ابدأ الآن</Link>
                   <Link to="/store/products">المسارات</Link>
+                  <Link to="/bootcamps">المعسكرات</Link>
                   <Link to="/about">الأسئلة الشائعة</Link>
                   <Link to="/mentor-join">انضم كمعلم</Link>
                 </div>

@@ -1,0 +1,277 @@
+/* ===== قسم المعسكرات ===== */
+
+.bootcamps-page {
+  padding-bottom: 4rem;
+}
+
+.bootcamps-hero {
+  background: var(--bg-section-alt);
+  border-bottom: 1px solid var(--border-default);
+  padding: 3rem 0 2.5rem;
+  margin-bottom: 2.5rem;
+  text-align: center;
+}
+
+.bootcamps-hero__badge {
+  margin: 0 0 0.5rem;
+  color: var(--text-brand);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.bootcamps-hero__title {
+  margin: 0 0 0.75rem;
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+}
+
+.bootcamps-hero__lead {
+  margin: 0 auto;
+  max-width: 44rem;
+  color: var(--text-secondary);
+  line-height: 1.9;
+}
+
+/* `auto-fill` مع حدّ أدنى: البطاقات تتوزّع على أي عرض شاشة بلا نقاط توقّف
+   يدوية، ولا تتمدّد بطاقة واحدة على السطر كله حين تكون وحدها. */
+.bootcamps-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 1.5rem;
+}
+
+.bootcamps-empty,
+.bootcamps-error {
+  padding: 2rem 0;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.bootcamps-error {
+  padding: 0.5rem 0 0;
+  color: var(--color-error);
+  text-align: start;
+  font-size: 0.875rem;
+}
+
+/* ===== البطاقة ===== */
+
+.bootcamp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border-default);
+  border-radius: 1rem;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.bootcamp-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-card-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bootcamp-card {
+    transition: none;
+  }
+  .bootcamp-card:hover {
+    transform: none;
+  }
+}
+
+.bootcamp-card__media {
+  position: relative;
+  display: block;
+  /* نسبة ثابتة: صور المعسكرات تأتي بأبعاد مختلفة، وبلا نسبة تتفاوت أطوال
+     البطاقات في الشبكة فيبدو الصف مكسوراً. */
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  background: var(--bg-section-gray);
+}
+
+.bootcamp-card__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bootcamp-card__placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text-placeholder);
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+}
+
+.bootcamp-card__badge {
+  position: absolute;
+  inset-block-start: 0.6rem;
+  inset-inline-start: 0.6rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.bootcamp-card__badge--brand {
+  background: var(--color-primary);
+}
+.bootcamp-card__badge--success {
+  background: var(--color-success);
+}
+.bootcamp-card__badge--warning {
+  background: var(--color-warning);
+  color: #3a2a00;
+}
+.bootcamp-card__badge--gray {
+  background: var(--text-muted);
+}
+
+.bootcamp-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  flex: 1;
+}
+
+.bootcamp-card__title {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.bootcamp-card__title a {
+  color: var(--text-primary);
+}
+
+.bootcamp-card__title a:hover {
+  color: var(--text-brand);
+}
+
+.bootcamp-card__desc {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  line-height: 1.75;
+  /* سطران: الوصف يختلف طوله بين معسكر وآخر، وقصّه يبقي البطاقات متساوية */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.bootcamp-card__meta {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.bootcamp-card__price {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0;
+}
+
+.bootcamp-card__price-now {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+/* المشطوب أصغر وأخفت: مرجع للمقارنة لا رقم يُقرأ أولاً */
+.bootcamp-card__price-was {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+/* ===== صفحة المعسكر العامة ===== */
+
+.bootcamp-detail {
+  padding-bottom: 4rem;
+}
+
+.bootcamp-detail__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(min(100%, 18rem), 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+
+@media (max-width: 800px) {
+  .bootcamp-detail__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.bootcamp-detail__cover {
+  width: 100%;
+  border-radius: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.bootcamp-detail__desc {
+  color: var(--text-secondary);
+  line-height: 2;
+  white-space: pre-line;
+}
+
+.bootcamp-detail__side {
+  position: sticky;
+  top: 1.5rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border-default);
+  border-radius: 1rem;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+}
+
+.bootcamp-detail__facts {
+  margin: 1rem 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.bootcamp-detail__facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.875rem;
+}
+
+.bootcamp-detail__facts dt {
+  color: var(--text-muted);
+}
+
+.bootcamp-detail__facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.bootcamp-detail__note {
+  margin: 0 0 1rem;
+  padding: 0.75rem;
+  border-radius: 0.6rem;
+  background: var(--bg-section-gray);
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  line-height: 1.8;
+}
+
+.bootcamp-detail__policy {
+  margin: 0.75rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.bootcamp-detail__back {
+  margin-top: 2rem;
+}

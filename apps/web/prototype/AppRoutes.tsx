@@ -86,6 +86,7 @@ import {
   StudentQuizPage,
 } from './pages/learnScreens'
 import { Error500Page, MaintenancePage, NotFoundPage, UiStatesGalleryPage } from './pages/sharedScreens'
+import { BootcampDetailPage, BootcampsPage } from './pages/bootcampScreens'
 
 export function AppRoutes() {
   return (
@@ -101,6 +102,8 @@ export function AppRoutes() {
         <Route path="store" element={<Navigate to="/store/products" replace />} />
         <Route path="store/subscriptions" element={<StoreSubscriptionsPage />} />
         <Route path="store/products" element={<StoreProductsPage />} />
+        <Route path="bootcamps" element={<BootcampsPage />} />
+        <Route path="bootcamps/:slug" element={<BootcampDetailPage />} />
         {/* رابط عام مستقل لكل دورة — بدونه لا شيء يُفهرَس ولا يُشارَك. */}
         <Route path="courses/:slug" element={<StoreProductsPage />} />
         <Route path="cart" element={<CartPage />} />

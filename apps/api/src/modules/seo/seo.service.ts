@@ -40,6 +40,12 @@ const STATIC_PAGES: Record<string, { title: string; description: string; priorit
     description: 'عضوية واحدة تفتح المكتبة والجلسات المباشرة ومحرر الأكواد.',
     priority: '0.8',
   },
+  '/bootcamps': {
+    title: 'معسكرات إترا التقنية',
+    description:
+      'معسكرات مباشرة مع مرشد بمواعيد محدّدة ومقاعد محدودة، وتسجيلات تبقى معك بعد انتهاء المعسكر.',
+    priority: '0.9',
+  },
   '/blog': {
     title: 'مدونة إترا',
     description: 'مقالات تقنية بالعربية عن التعلّم والبرمجة والمسارات المهنية.',
@@ -86,11 +92,16 @@ export class SeoService {
   }
 
   async sitemap(): Promise<string> {
-    const [courses, posts] = await Promise.all([
+    const [courses, bootcamps, posts] = await Promise.all([
       this.prisma.course.findMany({
-        where: { status: 'PUBLISHED', deletedAt: null },
+        where: { kind: 'COURSE', status: 'PUBLISHED', deletedAt: null },
         select: { slug: true, updatedAt: true },
         orderBy: { updatedAt: 'desc' },
+      }),
+      this.prisma.course.findMany({
+        where: { kind: 'BOOTCAMP', status: 'PUBLISHED', deletedAt: null },
+        select: { slug: true, updatedAt: true },
+        orderBy: { startsAt: 'asc' },
       }),
       this.prisma.blogPost.findMany({
         where: { status: 'PUBLISHED', deletedAt: null },
@@ -105,6 +116,9 @@ export class SeoService {
     }
     for (const course of courses) {
       entries.push(this.urlEntry(`/courses/${course.slug}`, course.updatedAt, '0.8'));
+    }
+    for (const bootcamp of bootcamps) {
+      entries.push(this.urlEntry(`/bootcamps/${bootcamp.slug}`, bootcamp.updatedAt, '0.8'));
     }
     for (const post of posts) {
       entries.push(this.urlEntry(`/blog/${post.slug}`, post.updatedAt, '0.6'));
@@ -148,6 +162,49 @@ export class SeoService {
         description: trim(course.shortDescription ?? course.description ?? 'دورة على منصة إترا التعليمية.'),
         canonical: `${this.origin}${clean}`,
         image: course.thumbnailUrl ?? undefined,
+        type: 'website',
+      };
+    }
+
+    const bootcampMatch = /^\/bootcamps\/([^/]+)$/.exec(clean);
+    if (bootcampMatch) {
+      const bootcamp = await this.prisma.course.findFirst({
+        where: {
+          slug: decodeURIComponent(bootcampMatch[1] ?? ''),
+          kind: 'BOOTCAMP',
+          status: 'PUBLISHED',
+          deletedAt: null,
+        },
+        select: {
+          title: true,
+          shortDescription: true,
+          description: true,
+          thumbnailUrl: true,
+          startsAt: true,
+        },
+      });
+      if (!bootcamp) return null;
+      // الموعد داخل الوصف عمداً: هو أول ما يريد معرفته من يرى الرابط مشاركاً
+      // في واتساب، ومن يراه في نتائج البحث.
+      const when = bootcamp.startsAt
+        ? `يبدأ ${new Intl.DateTimeFormat('ar-SA', {
+            day: 'numeric',
+            month: 'long',
+            timeZone: 'Asia/Riyadh',
+            calendar: 'gregory',
+            numberingSystem: 'latn',
+          }).format(bootcamp.startsAt)} — `
+        : '';
+      return {
+        title: `${bootcamp.title} — معسكرات إترا`,
+        description: trim(
+          when +
+            (bootcamp.shortDescription ??
+              bootcamp.description ??
+              'معسكر مباشر مع مرشد على منصة إترا.'),
+        ),
+        canonical: `${this.origin}${clean}`,
+        image: bootcamp.thumbnailUrl ?? undefined,
         type: 'website',
       };
     }
