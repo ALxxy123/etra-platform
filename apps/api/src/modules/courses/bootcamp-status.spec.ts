@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest';
+import {
+  evaluateBootcamp,
+  isSessionJoinable,
+  isSessionLive,
+  type BootcampTiming,
+} from './bootcamp-status';
+
+const DEC_08 = new Date('2026-12-08T17:00:00Z');
+const DEC_18 = new Date('2026-12-18T20:00:00Z');
+
+const scheduled: BootcampTiming = {
+  startsAt: DEC_08,
+  endsAt: DEC_18,
+  enrollmentClosesAt: null,
+  seats: 40,
+};
+
+const at = (iso: string) => new Date(iso);
+
+describe('حالة المعسكر', () => {
+  it('قادم قبل البدء، جارٍ بينهما، منتهٍ بعد النهاية', () => {
+    expect(evaluateBootcamp(scheduled, 0, at('2026-12-01T00:00:00Z')).state).toBe(
+      'UPCOMING',
+    );
+    expect(evaluateBootcamp(scheduled, 0, at('2026-12-12T00:00:00Z')).state).toBe(
+      'RUNNING',
+    );
+    expect(evaluateBootcamp(scheduled, 0, at('2026-12-20T00:00:00Z')).state).toBe(
+      'ENDED',
+    );
+  });
+
+  it('بلا تاريخ بدء يكون غير مجدول', () => {
+    const draft = { ...scheduled, startsAt: null, endsAt: null };
+
+    expect(evaluateBootcamp(draft, 0).state).toBe('UNSCHEDULED');
+  });
+
+  it('يبقى جارياً بلا تاريخ نهاية بدل ادّعاء انتهائه', () => {
+    const openEnded = { ...scheduled, endsAt: null };
+
+    expect(evaluateBootcamp(openEnded, 0, at('2027-05-01T00:00:00Z')).state).toBe(
+      'RUNNING',
+    );
+  });
+});
+
+describe('التسجيل والمقاعد', () => {
+  it('يبقى مفتوحاً بعد انتهاء المعسكر — المشتري يحصل على التسجيلات', () => {
+    const after = evaluateBootcamp(scheduled, 10, at('2026-12-25T00:00:00Z'));
+
+    expect(after.state).toBe('ENDED');
+    expect(after.enrollmentOpen).toBe(true);
+  });
+
+  it('يُغلق عند اكتمال المقاعد ويحسب المتبقّي', () => {
+    expect(evaluateBootcamp(scheduled, 39, at('2026-12-01T00:00:00Z'))).toMatchObject(
+      { seatsLeft: 1, enrollmentOpen: true },
+    );
+
+    const full = evaluateBootcamp(scheduled, 40, at('2026-12-01T00:00:00Z'));
+    expect(full).toMatchObject({
+      seatsLeft: 0,
+      enrollmentOpen: false,
+      closedReason: 'SOLD_OUT',
+    });
+  });
+
+  it('لا يعطي مقاعد سالبة لو تجاوز المسجّلون السعة', () => {
+    // يحدث بتغيير الأدمن السعة بعد البيع — لا يجوز أن يظهر «-٥ مقاعد»
+    expect(evaluateBootcamp(scheduled, 45, at('2026-12-01T00:00:00Z')).seatsLeft).toBe(0);
+  });
+
+  it('بلا سعة لا حدّ ولا نفاد', () => {
+    const unlimited = { ...scheduled, seats: null };
+
+    expect(evaluateBootcamp(unlimited, 5_000)).toMatchObject({
+      seatsLeft: null,
+      enrollmentOpen: true,
+    });
+  });
+
+  it('يُغلق بموعد الإقفال، ويقدّم «اكتملت المقاعد» حين يصدق الاثنان', () => {
+    const closing = { ...scheduled, enrollmentClosesAt: at('2026-12-07T00:00:00Z') };
+    const afterClose = at('2026-12-07T12:00:00Z');
+
+    expect(evaluateBootcamp(closing, 0, afterClose).closedReason).toBe(
+      'ENROLLMENT_CLOSED',
+    );
+    // الأدقّ للزائر أن يعرف أن غيره سبقه لا أن التوقيت فاته
+    expect(evaluateBootcamp(closing, 40, afterClose).closedReason).toBe('SOLD_OUT');
+  });
+});
+
+describe('الاسترداد', () => {
+  it('متاح قبل البدء ومرفوض بعده', () => {
+    expect(evaluateBootcamp(scheduled, 0, at('2026-12-07T23:59:00Z')).refundable).toBe(
+      true,
+    );
+    // بدأ المعسكر: المقعد حُجز وحُرم منه غيره
+    expect(evaluateBootcamp(scheduled, 0, at('2026-12-08T17:00:01Z')).refundable).toBe(
+      false,
+    );
+  });
+});
+
+describe('الدخول للجلسة', () => {
+  const session = {
+    startAt: at('2026-12-08T17:00:00Z'),
+    endAt: at('2026-12-08T20:00:00Z'),
+  };
+
+  it('يفتح قبل الموعد بربع ساعة ويبقى حتى النهاية', () => {
+    expect(isSessionJoinable(session, at('2026-12-08T16:44:00Z'))).toBe(false);
+    expect(isSessionJoinable(session, at('2026-12-08T16:46:00Z'))).toBe(true);
+    expect(isSessionJoinable(session, at('2026-12-08T19:59:00Z'))).toBe(true);
+    expect(isSessionJoinable(session, at('2026-12-08T20:01:00Z'))).toBe(false);
+  });
+
+  it('«مباشر الآن» لا تسبق الموعد بخلاف فتح الرابط', () => {
+    // الرابط يُفتح مبكراً حتى لا يظنّ الطالب أنه فاته الموعد،
+    // لكن الشارة لا تكذب: لا تقول «مباشر» قبل أن يبدأ فعلاً.
+    expect(isSessionJoinable(session, at('2026-12-08T16:50:00Z'))).toBe(true);
+    expect(isSessionLive(session, at('2026-12-08T16:50:00Z'))).toBe(false);
+    expect(isSessionLive(session, at('2026-12-08T18:00:00Z'))).toBe(true);
+  });
+});

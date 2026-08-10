@@ -75,6 +75,8 @@ function buildService(options: {
     { issueForPayment: vi.fn().mockResolvedValue(null) } as never,
     coupons as never,
     { planPrice: vi.fn(), planName: vi.fn(), coursePrice: vi.fn() } as never,
+    // معسكرات: الدورة العادية تمرّ بلا قيد، والمعسكر يُفحص في اختباراته
+    { ensurePurchasable: vi.fn(), ensureRefundable: vi.fn() } as never,
   );
 
   return {
@@ -161,6 +163,7 @@ describe('PaymentsService — الكوبونات', () => {
       { issueForPayment: vi.fn().mockResolvedValue(null) } as never,
       coupons as never,
       { planPrice: vi.fn(), planName: vi.fn() } as never,
+      { ensurePurchasable: vi.fn(), ensureRefundable: vi.fn() } as never,
     );
     return { service, prisma, coupons, provider, enrollments };
   }

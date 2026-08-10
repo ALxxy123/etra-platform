@@ -1,6 +1,7 @@
 import { InvoicesModule } from '../invoices/invoices.module';
 import { Module } from '@nestjs/common';
 import { CouponsModule } from '../coupons/coupons.module';
+import { CoursesModule } from '../courses/courses.module';
 import { ConfigService } from '@nestjs/config';
 import { AmbassadorsModule } from '../ambassadors/ambassadors.module';
 import { EnrollmentsModule } from '../enrollments/enrollments.module';
@@ -20,6 +21,7 @@ import { StreamPayProvider } from './providers/streampay.provider';
     SubscriptionsModule,
     AmbassadorsModule,
     CouponsModule,
+    CoursesModule,
   ],
   controllers: [PaymentsController],
   providers: [

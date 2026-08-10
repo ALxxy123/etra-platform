@@ -37,14 +37,10 @@ ALTER TABLE "courses"
   ADD CONSTRAINT "courses_dates_ordered"
   CHECK ("startsAt" IS NULL OR "endsAt" IS NULL OR "endsAt" >= "startsAt");
 
--- إقفال التسجيل بعد بدء المعسكر بلا معنى.
-ALTER TABLE "courses"
-  ADD CONSTRAINT "courses_enrollment_closes_before_start"
-  CHECK (
-    "enrollmentClosesAt" IS NULL
-    OR "startsAt" IS NULL
-    OR "enrollmentClosesAt" <= "startsAt"
-  );
+-- ملاحظة: لا قيد يربط `enrollmentClosesAt` بـ`startsAt` عمداً. المعسكر يبقى
+-- قابلاً للبيع بعد انتهائه (المشتري يحصل على التسجيلات)، والتسجيل المتأخر
+-- بعد بدء المعسكر حالة مشروعة أيضاً. الإقفال قرار تسويقي يضبطه الأدمن متى
+-- شاء، لا قاعدة زمنية تفرضها القاعدة.
 
 -- صفر مقعد يعني معسكراً لا يُشترى أصلاً؛ والسالب بلا معنى.
 ALTER TABLE "courses"

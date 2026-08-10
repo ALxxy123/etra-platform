@@ -23,6 +23,7 @@ import { paymentReceiptEmail } from '../mail/mail.templates';
 import { CouponsService } from '../coupons/coupons.service';
 import type { PurchaseContext } from '../coupons/coupon-discount';
 import { PricingService } from '../settings/pricing.service';
+import { BootcampsService } from '../courses/bootcamps.service';
 import {
   PAYMENT_PROVIDER,
   type IPaymentProvider,
@@ -54,6 +55,7 @@ export class PaymentsService {
     private readonly invoices: InvoicesService,
     private readonly coupons: CouponsService,
     private readonly pricing: PricingService,
+    private readonly bootcamps: BootcampsService,
   ) {}
 
   /**
@@ -93,6 +95,9 @@ export class PaymentsService {
     if (await this.enrollments.hasLiveEnrollment(userId, course.id)) {
       throw new BadRequestException('أنت مسجّل في هذه الدورة بالفعل');
     }
+    // المعسكر له مقاعد وموعد إقفال. الفحص هنا قبل إرسال العميل للبوابة —
+    // ورفضه بعد الدفع كان سيعني عميلاً دفع ولا مقعد له.
+    await this.bootcamps.ensurePurchasable(course.id);
 
     const listPrice = Number(course.price);
     const applied = await this.applyCoupon(input.couponCode, userId, {
@@ -285,6 +290,8 @@ export class PaymentsService {
     if (!payment.moyasarPaymentId) {
       throw new BadRequestException('الدفعة بلا معرّف لدى البوابة');
     }
+
+    await this.bootcamps.ensureRefundable(payment.courseId);
 
     const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
     await this.provider.refund({

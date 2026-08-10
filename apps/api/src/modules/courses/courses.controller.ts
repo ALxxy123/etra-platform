@@ -16,12 +16,33 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CoursesService } from './courses.service';
+import { BootcampsService } from './bootcamps.service';
 import { CreateCourseDto, UpdateCourseDto } from './dto/course.dto';
 
 @ApiTags('courses')
 @Controller('courses')
 export class CoursesController {
-  constructor(private readonly courses: CoursesService) {}
+  constructor(
+    private readonly courses: CoursesService,
+    private readonly bootcamps: BootcampsService,
+  ) {}
+
+  /** قائمة المعسكرات المنشورة — عامة ليفهرسها قوقل ويتصفّحها الزائر. */
+  @Public()
+  @Get('bootcamps')
+  listBootcamps() {
+    return this.bootcamps.listPublished();
+  }
+
+  /**
+   * صفحة المعسكر العامة. رابط الدخول لا يُكشف إلا لمن اشترى، ولذلك يُمرَّر
+   * المستخدم حين يوجد — والمسار يبقى عاماً ليعمل للزائر غير المسجَّل.
+   */
+  @Public()
+  @Get('bootcamps/:slug')
+  getBootcamp(@Param('slug') slug: string, @CurrentUser() user?: AuthUser) {
+    return this.bootcamps.getBySlug(slug, user?.id);
+  }
 
   @Public()
   @Get()

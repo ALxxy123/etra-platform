@@ -13,14 +13,24 @@ const ACTIVE_ENROLLMENT_STATUSES = ['ACTIVE', 'COMPLETED'] as const;
 export class CourseAccessService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * صلاحية إدارة **المحتوى** — لا التجارة.
+   *
+   * المرشد يدير ما أنشأه، وما أسنده إليه الأدمن عبر `mentorId` (وهو ما يربط
+   * المرشد بالمعسكر). السعر والنشر والاسترداد تبقى للأدمن وحده، ولذلك
+   * تُحرسها الأدوار على المسارات نفسها لا هذه الدالة.
+   */
   async ensureCanManageCourse(user: AuthUser, courseId: string) {
     const course = await this.prisma.course.findFirst({
       where: { id: courseId, deletedAt: null },
-      select: { id: true, status: true, createdById: true },
+      select: { id: true, status: true, createdById: true, mentorId: true },
     });
     if (!course) throw new NotFoundException('الدورة غير موجودة');
     if (user.role === ROLES.ADMIN) return course;
-    if (user.role === ROLES.MENTOR && course.createdById === user.id) {
+    if (
+      user.role === ROLES.MENTOR &&
+      (course.createdById === user.id || course.mentorId === user.id)
+    ) {
       return course;
     }
     throw new ForbiddenException('ليس لديك صلاحية إدارة هذه الدورة');
