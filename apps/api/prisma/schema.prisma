@@ -35,6 +35,19 @@ enum CourseStatus {
   ARCHIVED
 }
 
+/// نوع المنتج التعليمي.
+///
+/// المعسكر ليس كياناً مستقلاً بل `Course` بصفات إضافية: تواريخ ومقاعد ومرشد
+/// مسؤول. القرار مقصود — لو كان كياناً منفصلاً لأعدنا بناء الدفع والاسترداد
+/// والكوبونات والتسجيل والشهادات والمحادثات والفهرسة من الصفر، ولانقسمت
+/// «دوراتي» عند الطالب شاشتين.
+enum CourseKind {
+  /// دورة مسجّلة يدرسها الطالب بوتيرته
+  COURSE
+  /// معسكر بجلسات مباشرة في مواعيد محدّدة
+  BOOTCAMP
+}
+
 enum CourseLevel {
   BEGINNER
   INTERMEDIATE
@@ -210,6 +223,7 @@ model User {
 
   // Authoring
   createdCourses Course[]      @relation("CourseCreator")
+  mentoredCourses Course[]     @relation("CourseMentor")
   blogPosts      BlogPost[]
   blogComments   BlogComment[]
 
@@ -390,9 +404,14 @@ model Course {
   thumbnailUrl     String?
   promoVideoUrl    String?
   price            Decimal      @default(0) @db.Decimal(10, 2)
+  /// سعر الشطب المعروض بجانب السعر (٦٥٠ مشطوباً ← ٣٣٠). للعرض فقط ولا
+  /// يدخل أي حساب — الخصم الفعلي عند الدفع من الكوبونات وحدها. يُترك فارغاً
+  /// حين لا يوجد عرض، ويجب أن يكون أعلى من `price` وإلا صار العرض كذباً.
+  compareAtPrice   Decimal?     @db.Decimal(10, 2)
   isFree           Boolean      @default(false)
   level            CourseLevel  @default(BEGINNER)
   status           CourseStatus @default(DRAFT)
+  kind             CourseKind   @default(COURSE)
   language         String       @default("ar")
   durationMinutes  Int          @default(0)
   categoryId       String?      @db.Uuid
@@ -404,12 +423,30 @@ model Course {
   // البوابات في هذا المخطط نصّية للسبب نفسه.
   streampayProductId String?
 
+  // ---- حقول المعسكر (kind = BOOTCAMP) ----
+  /// المرشد المسؤول. يملك محتوى المعسكر وجلساته وتسجيلاته — ولا يملك سعره
+  /// ولا نشره. منفصل عن `createdById` الذي هو أثر إداري لمن أنشأ السجل.
+  mentorId              String?   @db.Uuid
+  /// أول جلسة وآخر جلسة. منهما تُشتق حالة المعسكر (قادم/جارٍ/منتهٍ) ولا
+  /// تُخزَّن الحالة: حالة محسوبة من الوقت لا تحتاج مهمة مجدولة لتحديثها،
+  /// وحالة مخزَّنة تصير خاطئة لحظة تعطّل تلك المهمة.
+  startsAt              DateTime?
+  endsAt                DateTime?
+  /// عدد المقاعد. `null` = بلا حدّ. الجلسة المباشرة لها سعة حقيقية، وبيعٌ
+  /// بلا حدّ يعني طلبات استرداد.
+  seats                 Int?
+  /// يُقفل التسجيل قبل البدء. بلا قيمة يُقفل عند `startsAt`.
+  enrollmentClosesAt    DateTime?
+  /// رابط دعوة ديسكورد خاص بهذا المعسكر — لا يُكشف إلا لمن اشترى.
+  discordUrl            String?
+
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
   category     Category?     @relation(fields: [categoryId], references: [id])
   createdBy    User?         @relation("CourseCreator", fields: [createdById], references: [id])
+  mentor       User?         @relation("CourseMentor", fields: [mentorId], references: [id], onDelete: SetNull)
   modules      Module[]
   assignments  Assignment[]
   quizzes      Quiz[]
@@ -422,6 +459,9 @@ model Course {
   @@index([status])
   @@index([categoryId])
   @@index([createdById])
+  @@index([mentorId])
+  @@index([kind, status])
+  @@index([startsAt])
   @@index([level])
   @@index([deletedAt])
   @@map("courses")
