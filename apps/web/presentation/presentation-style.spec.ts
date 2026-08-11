@@ -11,7 +11,7 @@ describe("presentation motion styles", () => {
 
   it("preserves horizontal centering while revealing the MVP definition", () => {
     expect(css).toMatch(
-      /\.mvp-hero__definition\.reveal\s*\{[^}]*animation-name:\s*etra-reveal-centered/,
+      /\.etra-slide-shell\.is-active\s+\.mvp-hero__definition\.reveal\s*\{[^}]*animation-name:\s*etra-reveal-centered/,
     );
     expect(css).toMatch(
       /@keyframes etra-reveal-centered\s*\{[\s\S]*?translate\(-50%,\s*24px\)[\s\S]*?translate\(-50%,\s*0\)/,
@@ -54,9 +54,26 @@ describe("presentation motion styles", () => {
     expect(css).toMatch(/prefers-reduced-motion:[\s\S]*animation:\s*none/);
   });
 
+  it("starts entry motion only when the slide shell becomes active", () => {
+    expect(css).toMatch(
+      /\.etra-slide-shell\.is-active\s+\.etra-title-block\s*\{[^}]*animation:\s*etra-title-entry/,
+    );
+    expect(css).toMatch(
+      /\.etra-slide-shell\.is-active\s+\.reveal\s*\{[^}]*animation:\s*etra-reveal/,
+    );
+    expect(css).toMatch(
+      /\.etra-slide-shell\.is-active\s+\.etra-illustration--float\s*\{[^}]*animation:[^}]*etra-illustration-entry[^}]*etra-illustration-float/s,
+    );
+    expect(css).not.toMatch(/(?:^|\n)\.etra-title-block\s*\{[^}]*animation:/);
+    expect(css).not.toMatch(/(?:^|\n)\.reveal\s*\{[^}]*animation:/);
+    expect(css).not.toMatch(
+      /(?:^|\n)\.etra-illustration(?:--(?:float|drift|pulse|none))?\s*\{[^}]*animation:/,
+    );
+  });
+
   it("styles the frame corner and sizes the fill-image illustration parent", () => {
     expect(css).toMatch(
-      /\.etra-slide__corner-mark\s*\{[^}]*position:\s*absolute[^}]*width:\s*180px[^}]*height:\s*8px[^}]*background:\s*var\(--etra-primary\)/s,
+      /\.etra-slide__corner-mark\s*\{[^}]*position:\s*absolute[^}]*width:\s*180px[^}]*height:\s*8px[^}]*background:\s*var\(--etra-primary\)[^}]*opacity:\s*0\.0[0-5]/s,
     );
     expect(css).toMatch(
       /\.etra-illustration\s*\{[^}]*position:\s*absolute[^}]*width:\s*720px[^}]*height:\s*720px/s,
@@ -70,5 +87,24 @@ describe("presentation motion styles", () => {
     expect(css).toMatch(/@media print[\s\S]*animation:\s*none\s*!important/);
     expect(css).toMatch(/@media print[\s\S]*opacity:\s*1\s*!important/);
     expect(css).toMatch(/@media print[\s\S]*transform:\s*none\s*!important/);
+  });
+
+  it("preserves static layout transforms when motion is disabled or printed", () => {
+    const reducedMotionCss = css.slice(
+      css.indexOf("@media (prefers-reduced-motion: reduce)"),
+      css.indexOf("@page"),
+    );
+    const printCss = css.slice(css.indexOf("@media print"));
+    const broadTransformReset =
+      /(?:\.etra-title-block|\.etra-illustration|\.reveal|\*)[^\{]*\{[^}]*transform:\s*none/;
+
+    expect(reducedMotionCss).not.toMatch(broadTransformReset);
+    expect(printCss).not.toMatch(broadTransformReset);
+    expect(reducedMotionCss).toMatch(
+      /\.mvp-hero__definition\.reveal\s*\{[^}]*transform:\s*translateX\(-50%\)/,
+    );
+    expect(printCss).toMatch(
+      /\.mvp-hero__definition\.reveal\s*\{[^}]*transform:\s*translateX\(-50%\)\s*!important/,
+    );
   });
 });
