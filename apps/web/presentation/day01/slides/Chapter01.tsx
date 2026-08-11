@@ -138,21 +138,22 @@ export function Slide04IdeaVsProduct() {
       className="idea-product"
     >
       <SlideTitle eyebrow="حوّل الفكرة إلى قرار">الفكرة ≠ المنتج</SlideTitle>
-      <div className="etra-layout-process idea-product__flow">
-        <div aria-hidden="true" />
-        {stages.map((stage, index) => (
-          <section
-            className={`idea-stage reveal reveal--${index + 1}`}
-            key={stage.label}
-          >
-            <IconDisc icon={stage.icon} />
-            <div>
-              <span>{stage.label}</span>
-              <p>{stage.text}</p>
-            </div>
-          </section>
-        ))}
-        <SlideIllustration slide={4} />
+      <div className="idea-product__body">
+        <div className="idea-product__flow">
+          {stages.map((stage, index) => (
+            <section
+              className={`idea-stage reveal reveal--${index + 1}`}
+              key={stage.label}
+            >
+              <IconDisc icon={stage.icon} />
+              <div>
+                <span>{stage.label}</span>
+                <p>{stage.text}</p>
+              </div>
+            </section>
+          ))}
+        </div>
+        <SlideIllustration slide={4} className="idea-product__visual" />
       </div>
       <blockquote className="idea-product__takeaway reveal reveal--4">
         لا تبدأ بالسؤال: <span>وش أبني؟</span>

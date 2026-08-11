@@ -11,7 +11,7 @@ const earlyChapters = [
   "apps/web/presentation/day01/slides/Chapter02.tsx",
   "apps/web/presentation/day01/slides/Chapter03.tsx",
 ].map(read);
-const [, chapter02, chapter03] = earlyChapters;
+const [chapter01, chapter02, chapter03] = earlyChapters;
 const allChapters = Array.from({ length: 7 }, (_, index) =>
   read(`apps/web/presentation/day01/slides/Chapter0${index + 1}.tsx`),
 );
@@ -96,5 +96,39 @@ describe("Day 01 presentation source conventions", () => {
     );
     expect(chapter05).toContain("aria-label={relationships[index].label}");
     expect(chapter05).toContain("{relationships[index].cardinality}");
+  });
+
+  it("measures the stage before first paint without breaking server rendering", () => {
+    const presentation = read("apps/web/components/presentation/Presentation.tsx");
+
+    expect(presentation).toContain("useLayoutEffect");
+    expect(presentation).toContain("useState(0)");
+    expect(presentation).not.toContain("useState(1)");
+    expect(presentation).toMatch(
+      /useLayoutEffect\(\(\) => \{[\s\S]*?initialScale[\s\S]*?style\.width[\s\S]*?style\.transform/,
+    );
+    expect(presentation).toMatch(
+      /requestAnimationFrame\(\(\) => setScale\(initialScale\)\)/,
+    );
+  });
+
+  it("uses full-width in-flow compositions on slides 3 and 4", () => {
+    expect(getDay01Illustration(3).alt).toBe("شخص يحول فكرة مبهمة إلى تصور واضح");
+    expect(chapter01).toContain('className="idea-product__body"');
+    expect(chapter01).toContain('className="idea-product__visual"');
+    expect(chapter01).not.toContain('className="etra-layout-process idea-product__flow"');
+  });
+
+  it("expresses acceptance and readiness checks semantically and conditionally", () => {
+    const chapter06 = allChapters[5]!;
+    const chapter07 = allChapters[6]!;
+
+    expect(chapter06).toContain('className="acceptance-label"');
+    expect(chapter06).toContain("aria-labelledby=");
+    expect(chapter07).toContain("إذا تحققت العلامات الست، فالخطة جاهزة لليوم الثاني");
+    expect(chapter07).toContain("كل الإجابات نعم؟");
+    expect(chapter07).toContain('<ul className="readiness-checks">');
+    expect(chapter07).toMatch(/questions\.map\([\s\S]*?<li/);
+    expect(chapter07).not.toContain("نعم. الخطة جاهزة لليوم الثاني.");
   });
 });

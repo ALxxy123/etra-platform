@@ -1,7 +1,7 @@
 'use client'
 
 import type { ComponentType } from 'react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PresentationControls } from './PresentationControls'
 import {
   getIndexForKey,
@@ -26,9 +26,11 @@ type PresentationProps = {
 
 export function Presentation({ slides }: PresentationProps) {
   const rootRef = useRef<HTMLElement>(null)
+  const slotRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [currentIndex, setCurrentIndex] = useState(0)
-  const [scale, setScale] = useState(1)
+  const [scale, setScale] = useState(0)
   const [controlsVisible, setControlsVisible] = useState(true)
   const [controlsPinnedHidden, setControlsPinnedHidden] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
@@ -53,8 +55,21 @@ export function Presentation({ slides }: PresentationProps) {
     await document.exitFullscreen()
   }, [])
 
-  useEffect(() => {
-    const initialFrame = requestAnimationFrame(updateScale)
+  useLayoutEffect(() => {
+    const padding = document.fullscreenElement ? 0 : 28
+    const initialScale = calculatePresentationScale(
+      window.innerWidth,
+      window.innerHeight,
+      padding,
+    )
+    if (slotRef.current) {
+      slotRef.current.style.width = `${PRESENTATION_WIDTH * initialScale}px`
+      slotRef.current.style.height = `${PRESENTATION_HEIGHT * initialScale}px`
+    }
+    if (stageRef.current) {
+      stageRef.current.style.transform = `scale(${initialScale})`
+    }
+    const initialFrame = requestAnimationFrame(() => setScale(initialScale))
     window.addEventListener('resize', updateScale)
     return () => {
       cancelAnimationFrame(initialFrame)
@@ -127,6 +142,7 @@ export function Presentation({ slides }: PresentationProps) {
       onPointerDown={showControlsTemporarily}
     >
       <div
+        ref={slotRef}
         className="etra-presentation-stage-slot"
         style={{
           width: PRESENTATION_WIDTH * scale,
@@ -134,6 +150,7 @@ export function Presentation({ slides }: PresentationProps) {
         }}
       >
         <div
+          ref={stageRef}
           className="etra-presentation-stage"
           style={{ transform: `scale(${scale})` }}
         >

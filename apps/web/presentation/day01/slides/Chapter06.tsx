@@ -11,13 +11,13 @@ export function Slide22AcceptanceCriteria() {
       <div className="acceptance-composition">
         <SlideTitle eyebrow="وضوح تعريف الإنجاز">متى نقول إن الـFeature خلصت؟</SlideTitle>
         <div className="etra-layout-compare acceptance-compare">
-          <section className="acceptance-requirement reveal reveal--2">
-            <span>REQUIREMENT</span>
-            <h2>صفحة المستشارين</h2>
+          <section className="acceptance-requirement reveal reveal--2" aria-labelledby="acceptance-requirement-label">
+            <h2 className="acceptance-label" id="acceptance-requirement-label">REQUIREMENT</h2>
+            <h3>صفحة المستشارين</h3>
             <p>نحتاج صفحة واضحة تساعد المستخدم على اكتشاف المستشار المناسب.</p>
           </section>
-          <section className="acceptance-check reveal reveal--3">
-            <span>ACCEPTANCE CHECK</span>
+          <section className="acceptance-check reveal reveal--3" aria-labelledby="acceptance-check-label">
+            <h2 className="acceptance-label" id="acceptance-check-label">ACCEPTANCE CHECK</h2>
             <ul>
               {criteria.map((item) => <li key={item}><Check aria-hidden="true" />{item}</li>)}
             </ul>

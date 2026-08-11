@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-08-11T18:11:15.615Z",
+  "generatedAt": "2026-08-11T19:11:38.113Z",
   "url": "http://localhost:3000/presentation/day-01",
   "chrome": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   "httpStatus": 200,
@@ -10,6 +10,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "120px",
       "titleText": "اليوم الأول",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -21,7 +22,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 2,
@@ -29,6 +31,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "هدف اليوم",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -40,26 +43,29 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 3,
       "slideBackground": "rgb(255, 255, 255)",
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
-      "titleFontSize": "82px",
+      "titleFontSize": "76px",
       "titleText": "وش بنبني أصلًا؟",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
         {
-          "alt": "فريق يحول فكرة مبهمة إلى تصور واضح",
+          "alt": "شخص يحول فكرة مبهمة إلى تصور واضح",
           "complete": true,
           "naturalWidth": 155,
           "naturalHeight": 150,
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 4,
@@ -67,6 +73,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "الفكرة ≠ المنتج",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -78,7 +85,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 5,
@@ -86,6 +94,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "66px",
       "titleText": "المشروع التطبيقي",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -97,7 +106,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 6,
@@ -105,6 +115,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "ما المشكلة التي نحلها؟",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -116,7 +127,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 7,
@@ -124,6 +136,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "دورك الآن",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -135,7 +148,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 8,
@@ -143,6 +157,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "من هو المستخدم؟",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -154,7 +169,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 9,
@@ -162,6 +178,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "ليش المستخدم يختارك؟",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -173,7 +190,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 10,
@@ -181,6 +199,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "MVP",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -192,7 +211,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 11,
@@ -200,6 +220,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "الـMVP بوضوح",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -211,7 +232,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 12,
@@ -219,6 +241,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "نختصر النطاق، لا القيمة",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -230,7 +253,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 13,
@@ -238,6 +262,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "ما الذي يدخل النسخة الأولى؟",
+      "titleLineCount": 2,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -249,7 +274,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 14,
@@ -257,6 +283,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "قاعدة ETRA للـMVP",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -268,7 +295,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 15,
@@ -276,6 +304,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "الذكاء الاصطناعي مستشار… مو صاحب القرار.",
+      "titleLineCount": 2,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -287,7 +316,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 16,
@@ -295,6 +325,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "كيف نعطي AI مهمة واضحة؟",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -306,7 +337,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 17,
@@ -314,6 +346,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "PRD",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -325,7 +358,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 18,
@@ -333,6 +367,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "بنية PRD متماسكة",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -344,7 +379,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 19,
@@ -352,6 +388,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "User Flow",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -363,7 +400,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 20,
@@ -371,6 +409,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "خريطة الصفحات",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -382,7 +421,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 21,
@@ -390,6 +430,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "بيانات المنتج الأساسية",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -401,7 +442,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 22,
@@ -409,6 +451,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "متى نقول إن الـFeature خلصت؟",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -420,7 +463,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 23,
@@ -428,6 +472,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "نحوّل الخطة إلى مهام",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -439,7 +484,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 24,
@@ -447,6 +493,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "تقدر تشرح منتجك في 30 ثانية؟",
+      "titleLineCount": 2,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -458,7 +505,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 25,
@@ -466,6 +514,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "من فكرة مبهمة… إلى خطة قابلة للبناء.",
+      "titleLineCount": 2,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -477,7 +526,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 26,
@@ -485,6 +535,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "هل خطتك جاهزة للبناء؟",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -496,7 +547,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 27,
@@ -504,6 +556,7 @@
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
       "titleFontSize": "76px",
       "titleText": "قبل اليوم الثاني",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -515,14 +568,16 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     },
     {
       "slide": 28,
       "slideBackground": "rgb(255, 255, 255)",
       "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
-      "titleFontSize": "104px",
+      "titleFontSize": "76px",
       "titleText": "اليوم عرّفنا المنتج.",
+      "titleLineCount": 1,
       "direction": "rtl",
       "illustrationCount": 1,
       "illustrationImages": [
@@ -534,7 +589,8 @@
           "objectFit": "contain"
         }
       ],
-      "overflow": []
+      "overflow": [],
+      "ideaProductOverlap": 0
     }
   ],
   "pixels": [
@@ -625,7 +681,7 @@
         ]
       },
       "cornersWhite": true,
-      "purpleFraction": 0.0175,
+      "purpleFraction": 0.01736,
       "purpleNotDominant": true
     },
     {
@@ -655,7 +711,7 @@
         ]
       },
       "cornersWhite": true,
-      "purpleFraction": 0.01958,
+      "purpleFraction": 0.01375,
       "purpleNotDominant": true
     },
     {
@@ -715,7 +771,7 @@
         ]
       },
       "cornersWhite": true,
-      "purpleFraction": 0.02813,
+      "purpleFraction": 0.02819,
       "purpleNotDominant": true
     },
     {
@@ -1315,7 +1371,7 @@
         ]
       },
       "cornersWhite": true,
-      "purpleFraction": 0.00799,
+      "purpleFraction": 0.01014,
       "purpleNotDominant": true
     },
     {
@@ -1375,7 +1431,7 @@
         ]
       },
       "cornersWhite": true,
-      "purpleFraction": 0.03417,
+      "purpleFraction": 0.0259,
       "purpleNotDominant": true
     }
   ],
@@ -1411,7 +1467,7 @@
       "imageCount": 1,
       "images": [
         {
-          "alt": "فريق يحول فكرة مبهمة إلى تصور واضح",
+          "alt": "شخص يحول فكرة مبهمة إلى تصور واضح",
           "hasArabicAlt": true,
           "complete": true,
           "naturalWidth": 155,
@@ -1754,10 +1810,10 @@
           "height": 900
         },
         "slot": {
-          "x": 24,
-          "y": 58.5,
-          "width": 1392,
-          "height": 783,
+          "x": 28,
+          "y": 60.75,
+          "width": 1384,
+          "height": 778.5,
           "ratio": 1.777778
         },
         "canvasFullyVisible": true,
@@ -1773,6 +1829,62 @@
           }
         },
         "titleFontSize": "120px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 3,
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "slot": {
+          "x": 28,
+          "y": 60.75,
+          "width": 1384,
+          "height": 778.5,
+          "ratio": 1.777778
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 551.5,
+            "y": 832,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 4,
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "slot": {
+          "x": 28,
+          "y": 60.75,
+          "width": 1384,
+          "height": 778.5,
+          "ratio": 1.777778
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 551.5,
+            "y": 832,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
         "fontSizeUnchanged": true
       },
       {
@@ -1944,6 +2056,34 @@
         "fontSizeUnchanged": true
       },
       {
+        "slide": 26,
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "slot": {
+          "x": 28,
+          "y": 60.75,
+          "width": 1384,
+          "height": 778.5,
+          "ratio": 1.777778
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 551.5,
+            "y": 832,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
         "slide": 28,
         "viewport": {
           "width": 1440,
@@ -1968,7 +2108,7 @@
             "height": 56
           }
         },
-        "titleFontSize": "104px",
+        "titleFontSize": "76px",
         "fontSizeUnchanged": true
       }
     ],
@@ -2002,6 +2142,62 @@
         "fontSizeUnchanged": true
       },
       {
+        "slide": 3,
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "slot": {
+          "x": 50.13,
+          "y": 28,
+          "width": 1265.77,
+          "height": 712,
+          "ratio": 1.777761
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 514.5,
+            "y": 702,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 4,
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "slot": {
+          "x": 50.13,
+          "y": 28,
+          "width": 1265.77,
+          "height": 712,
+          "ratio": 1.777761
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 514.5,
+            "y": 702,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
         "slide": 7,
         "viewport": {
           "width": 1366,
@@ -2170,6 +2366,34 @@
         "fontSizeUnchanged": true
       },
       {
+        "slide": 26,
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "slot": {
+          "x": 50.13,
+          "y": 28,
+          "width": 1265.77,
+          "height": 712,
+          "ratio": 1.777761
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 514.5,
+            "y": 702,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
         "slide": 28,
         "viewport": {
           "width": 1366,
@@ -2194,17 +2418,63 @@
             "height": 56
           }
         },
-        "titleFontSize": "104px",
+        "titleFontSize": "76px",
         "fontSizeUnchanged": true
       }
     ]
   },
+  "fullscreen": [
+    {
+      "slide": 3,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullscreenElement": true,
+      "rootPadding": "0px",
+      "slotMaxWidth": "none",
+      "slotMaxHeight": "none",
+      "slot": {
+        "x": 0,
+        "y": 45,
+        "width": 1440,
+        "height": 810,
+        "ratio": 1.777778
+      },
+      "expectedScale": 0.75,
+      "fullyVisible": true,
+      "fillsLimitingDimension": true,
+      "noScroll": true
+    },
+    {
+      "slide": 4,
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "fullscreenElement": true,
+      "rootPadding": "0px",
+      "slotMaxWidth": "none",
+      "slotMaxHeight": "none",
+      "slot": {
+        "x": 0.34,
+        "y": 0,
+        "width": 1365.33,
+        "height": 768,
+        "ratio": 1.777771
+      },
+      "expectedScale": 0.711111,
+      "fullyVisible": true,
+      "fillsLimitingDimension": true,
+      "noScroll": true
+    }
+  ],
   "normalMotion": [
     {
       "slide": 1,
       "start": {
         "title": {
-          "opacity": "0.790635",
+          "opacity": "0.96382",
           "animations": [
             {
               "name": "etra-reveal",
@@ -2227,7 +2497,7 @@
           ]
         },
         "illustration": {
-          "opacity": "0.608782",
+          "opacity": "0.924083",
           "animations": [
             {
               "name": "etra-illustration-entry",
@@ -2284,7 +2554,7 @@
       "slide": 15,
       "start": {
         "title": {
-          "opacity": "0.228396",
+          "opacity": "0.22825",
           "animations": [
             {
               "name": "etra-title-entry",
@@ -2483,11 +2753,14 @@
   "summary": {
     "slideCount": 28,
     "overflowCount": 0,
+    "slides3And4TitlesSingleLine": true,
+    "slide4IllustrationDoesNotOverlapTakeaway": true,
     "allCornersWhite": true,
     "purpleNeverDominant": true,
     "allSlidesHaveOneIllustration": true,
     "allIllustrationsAccessible": true,
     "allResponsiveChecksPass": true,
+    "allFullscreenChecksPass": true,
     "allNormalMotionChecksPass": true,
     "allReducedMotionChecksPass": true,
     "browserErrors": 0,

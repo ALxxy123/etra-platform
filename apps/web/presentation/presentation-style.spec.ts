@@ -6,6 +6,27 @@ const presentationCssPath = fileURLToPath(
   new URL("../styles/presentation.css", import.meta.url),
 );
 
+const hexToRgb = (hex: string) =>
+  [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16));
+
+const relativeLuminance = (hex: string) => {
+  const channels = hexToRgb(hex).map((channel) => {
+    const normalized = channel / 255;
+    return normalized <= 0.04045
+      ? normalized / 12.92
+      : ((normalized + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!;
+};
+
+const contrastRatio = (foreground: string, background: string) => {
+  const [lighter, darker] = [
+    relativeLuminance(foreground),
+    relativeLuminance(background),
+  ].sort((a, b) => b - a);
+  return (lighter! + 0.05) / (darker! + 0.05);
+};
+
 describe("presentation motion styles", () => {
   const css = readFileSync(presentationCssPath, "utf8");
 
@@ -149,6 +170,59 @@ describe("presentation motion styles", () => {
     );
     expect(css).toMatch(
       /\.priority-slide \.mvp-side li\s*\{[^}]*padding:\s*7px 0/s,
+    );
+  });
+
+  it("lets fullscreen override every responsive padding and stage cap", () => {
+    const lastResponsiveRule = Math.max(
+      css.lastIndexOf("@media screen and (max-width: 1440px)"),
+      css.lastIndexOf("@media screen and (max-height: 800px)"),
+    );
+    const resetCss = css.slice(
+      lastResponsiveRule,
+      css.indexOf("@media (prefers-reduced-motion", lastResponsiveRule),
+    );
+    expect(resetCss).toMatch(/\.etra-presentation-root:fullscreen\s*\{[^}]*padding:\s*0/);
+    expect(resetCss).toMatch(
+      /\.etra-presentation-root:fullscreen\s+\.etra-presentation-stage-slot\s*\{[^}]*max-width:\s*none[^}]*max-height:\s*none/s,
+    );
+  });
+
+  it("removes the stale outer grids and keeps slides 3 and 4 inside one composition", () => {
+    expect(css).toMatch(/\.question-slide \.etra-slide__content\s*\{[^}]*display:\s*block/);
+    expect(css).toMatch(
+      /\.question-copy \.etra-title-block h1\s*\{[^}]*font-size:\s*76px[^}]*white-space:\s*nowrap/s,
+    );
+    expect(css).toMatch(/\.idea-product \.etra-slide__content\s*\{[^}]*display:\s*block/);
+    expect(css).toMatch(
+      /\.idea-product__body\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:/s,
+    );
+    expect(css).toMatch(
+      /\.idea-product__visual\s*\{[^}]*position:\s*relative[^}]*inset:\s*auto/s,
+    );
+    expect(css).toMatch(/\.idea-product__takeaway\s*\{[^}]*position:\s*static/s);
+  });
+
+  it("uses compliant small labels and title sizes", () => {
+    for (const selector of [
+      ".prompt-step > span",
+      ".prd-section > span",
+      ".entity li b",
+      ".task-stage > span",
+    ]) {
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      expect(css).toMatch(new RegExp(`${escaped}\\s*\\{[^}]*font:[^;]*15px`, "s"));
+    }
+    expect(css).toMatch(/\.closing-layout__copy h1\s*\{[^}]*font-size:\s*76px/);
+  });
+
+  it("keeps soft-background labels at WCAG AA contrast", () => {
+    expect(contrastRatio("#5234b7", "#f5f2fa")).toBeGreaterThanOrEqual(4.5);
+    expect(css).toMatch(
+      /\.acceptance-label\s*\{[^}]*color:\s*var\(--etra-primary\)/s,
+    );
+    expect(css).toMatch(
+      /\.readiness-status span\s*\{[^}]*color:\s*var\(--etra-primary\)/s,
     );
   });
 });

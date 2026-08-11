@@ -10,13 +10,13 @@ export function Slide26Checklist() {
     <SlideFrame number={26} title="هل خطتك جاهزة للبناء؟" className="final-check-slide">
       <div className="etra-layout-focus readiness-focus">
         <SlideTitle eyebrow="فحص الجاهزية النهائي">هل خطتك جاهزة للبناء؟</SlideTitle>
-        <div className="readiness-status reveal reveal--2"><span>READY</span><strong>نعم. الخطة جاهزة لليوم الثاني.</strong></div>
+        <div className="readiness-status reveal reveal--2"><span>كل الإجابات نعم؟</span><strong>إذا تحققت العلامات الست، فالخطة جاهزة لليوم الثاني.</strong></div>
         <SlideIllustration slide={26} className="readiness-focus__visual" />
-        <div className="readiness-checks">
+        <ul className="readiness-checks">
           {questions.map((question, index) => (
-            <span className={`reveal reveal--${(index % 4) + 1}`} key={question}><Check aria-hidden="true" />{question}</span>
+            <li className={`reveal reveal--${(index % 4) + 1}`} key={question}><Check aria-hidden="true" />{question}</li>
           ))}
-        </div>
+        </ul>
       </div>
     </SlideFrame>
   )

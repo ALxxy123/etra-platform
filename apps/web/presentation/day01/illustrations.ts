@@ -27,7 +27,7 @@ export const day01Illustrations = [
   {
     slide: 3,
     src: "/illustrations/day-01/03-build-idea.svg",
-    alt: "فريق يحول فكرة مبهمة إلى تصور واضح",
+    alt: "شخص يحول فكرة مبهمة إلى تصور واضح",
     motion: "float",
     placement: "end",
   },
