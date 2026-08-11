@@ -111,4 +111,13 @@ describe("presentation motion styles", () => {
   it("contains absolute step numbers inside their idea stage", () => {
     expect(css).toMatch(/\.idea-stage\s*\{[^}]*position:\s*relative/);
   });
+
+  it("keeps late-slide illustrations bounded in their in-flow grid cells", () => {
+    expect(css).toMatch(
+      /\.advisor-layout \.etra-illustration,[\s\S]*?\.closing-layout \.etra-illustration\s*\{[^}]*position:\s*relative[^}]*inset:\s*auto[^}]*max-height:\s*100%/,
+    );
+    expect(css).toMatch(
+      /\.prompt-composition,[\s\S]*?\.tasks-composition\s*\{[^}]*grid-template-rows:\s*auto minmax\(0, 1fr\) auto[^}]*min-height:\s*0/,
+    );
+  });
 });

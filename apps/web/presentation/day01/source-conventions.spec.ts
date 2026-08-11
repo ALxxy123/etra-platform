@@ -12,6 +12,9 @@ const earlyChapters = [
   "apps/web/presentation/day01/slides/Chapter03.tsx",
 ].map(read);
 const [, chapter02, chapter03] = earlyChapters;
+const allChapters = Array.from({ length: 7 }, (_, index) =>
+  read(`apps/web/presentation/day01/slides/Chapter0${index + 1}.tsx`),
+);
 
 describe("Day 01 presentation source conventions", () => {
   it("renders one light slide style while chapters migrate", () => {
@@ -55,5 +58,27 @@ describe("Day 01 presentation source conventions", () => {
     expect(chapter02).not.toContain('top: "560px"');
     expect(chapter03).toContain("mvp-comparison__visual");
     expect(chapter03).toContain("decision-focus");
+  });
+
+  it("uses one illustration per slide across the complete deck", () => {
+    const source = allChapters.join("\n");
+
+    for (let slide = 1; slide <= 28; slide += 1) {
+      expect(source).toContain(`<SlideIllustration slide={${slide}}`);
+    }
+    expect(source.match(/<SlideIllustration slide=\{/g)).toHaveLength(28);
+    expect(source).not.toMatch(/tone="dark"|inverted|StorysetCredit|storyset\.com/);
+  });
+
+  it("removes all legacy dark and attribution compatibility APIs", () => {
+    const frame = read("apps/web/components/presentation/SlideFrame.tsx");
+    const primitives = read(
+      "apps/web/components/presentation/SlidePrimitives.tsx",
+    );
+
+    expect(frame).not.toContain("tone?: 'light' | 'dark'");
+    expect(primitives).not.toContain("inverted");
+    expect(primitives).not.toContain("StorysetCredit");
+    expect(primitives).not.toContain("storyset.com");
   });
 });

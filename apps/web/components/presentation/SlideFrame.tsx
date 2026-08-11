@@ -5,7 +5,6 @@ import { formatSlideNumber } from '../../presentation/core/navigation'
 type SlideFrameProps = {
   number: number
   title: string
-  tone?: 'light' | 'dark'
   className?: string
   children: ReactNode
 }

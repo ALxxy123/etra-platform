@@ -1,31 +1,27 @@
-import { Check, FileText, GitBranch, MessageSquareQuote, Scissors, Target } from 'lucide-react'
+import { Check, FileText, GitBranch, MessageSquareQuote, Scissors } from 'lucide-react'
 import { SlideFrame } from '../../../components/presentation/SlideFrame'
+import { SlideIllustration } from '../../../components/presentation/SlideIllustration'
 import { SlideTitle } from '../../../components/presentation/SlidePrimitives'
 
 export function Slide26Checklist() {
-  const questions = [
-    'هل المشكلة واضحة؟',
-    'هل المستخدم محدد؟',
-    'هل القيمة واضحة؟',
-    'هل الـMVP صغير ومركز؟',
-    'هل الـPRD جاهز؟',
-    'هل الـFlow واضح؟',
-  ]
+  const questions = ['المشكلة واضحة', 'المستخدم محدد', 'القيمة قابلة للشرح', 'الـMVP صغير ومركز', 'الـPRD مكتمل', 'الـFlow متصل']
 
   return (
     <SlideFrame number={26} title="هل خطتك جاهزة للبناء؟" className="final-check-slide">
-      <SlideTitle eyebrow="ست إشارات على الجاهزية">هل خطتك جاهزة للبناء؟</SlideTitle>
-      <div className="final-check-grid">
-        {questions.map((question, index) => (
-          <section className={`reveal reveal--${(index % 4) + 1}`} key={question}>
-            <Check aria-hidden="true" /><span>{String(index + 1).padStart(2, '0')}</span><p>{question}</p>
-          </section>
-        ))}
+      <div className="etra-layout-focus readiness-focus">
+        <SlideTitle eyebrow="فحص الجاهزية النهائي">هل خطتك جاهزة للبناء؟</SlideTitle>
+        <div className="readiness-status reveal reveal--2"><span>READY</span><strong>نعم. الخطة جاهزة لليوم الثاني.</strong></div>
+        <SlideIllustration slide={26} className="readiness-focus__visual" />
+        <div className="readiness-checks">
+          {questions.map((question, index) => (
+            <span className={`reveal reveal--${(index % 4) + 1}`} key={question}><Check aria-hidden="true" />{question}</span>
+          ))}
+        </div>
       </div>
-      <div className="ready-banner reveal reveal--5"><span>كل الإجابات: نعم</span><strong>جاهز لليوم الثاني.</strong></div>
     </SlideFrame>
   )
 }
+
 export function Slide27Homework() {
   const tasks = [
     { number: '01', text: 'راجع PRD', icon: FileText },
@@ -35,14 +31,20 @@ export function Slide27Homework() {
   ]
 
   return (
-    <SlideFrame number={27} title="قبل اليوم الثاني" tone="dark" className="homework-slide">
-      <SlideTitle eyebrow="أربع خطوات تحفظ زخم اليوم" inverted>قبل اليوم الثاني</SlideTitle>
-      <div className="homework-path" dir="ltr">
-        {tasks.map(({ number, text, icon: Icon }, index) => (
-          <section className={`homework-step reveal reveal--${index + 2}`} key={number}>
-            <span>{number}</span><Icon aria-hidden="true" /><p dir="rtl">{text}</p>
-          </section>
-        ))}
+    <SlideFrame number={27} title="قبل اليوم الثاني" className="homework-slide">
+      <div className="etra-layout-split homework-layout">
+        <div className="homework-layout__copy">
+          <SlideTitle eyebrow="أربع خطوات تحفظ زخم اليوم">قبل اليوم الثاني</SlideTitle>
+          <p className="homework-layout__lead reveal reveal--2">ثبّت قرارات اليوم حتى تبدأ البناء بلا غموض.</p>
+          <ol className="homework-list">
+            {tasks.map(({ number, text, icon: Icon }, index) => (
+              <li className={`reveal reveal--${index + 2}`} key={number}>
+                <span>{number}</span><Icon aria-hidden="true" /><strong>{text}</strong>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <SlideIllustration slide={27} className="homework-layout__visual" />
       </div>
     </SlideFrame>
   )
@@ -50,17 +52,19 @@ export function Slide27Homework() {
 
 export function Slide28Closing() {
   return (
-    <SlideFrame number={28} title="اليوم عرّفنا المنتج" tone="dark" className="closing-slide">
-      <div className="closing-copy">
-        <span className="closing-kicker reveal">أغلِق الغموض. افتح طريق البناء.</span>
-        <h1 className="reveal reveal--2">اليوم عرّفنا المنتج.</h1>
-        <p className="reveal reveal--3">بكرة نعلّم الذكاء الاصطناعي كيف يشتغل معنا.</p>
+    <SlideFrame number={28} title="اليوم عرّفنا المنتج" className="closing-slide">
+      <div className="etra-layout-closing closing-layout">
+        <div className="closing-layout__copy">
+          <span className="closing-kicker reveal">من وضوح المنتج إلى قوة التنفيذ</span>
+          <h1 className="reveal reveal--2">اليوم عرّفنا المنتج.</h1>
+          <p className="reveal reveal--3">غدًا نعلّم الذكاء الاصطناعي كيف يعمل معنا كفريق تقني.</p>
+          <div className="closing-next reveal reveal--4">
+            <span>اليوم الثاني</span>
+            <strong>إدارة الذكاء الاصطناعي كفريق تقني</strong>
+          </div>
+        </div>
+        <SlideIllustration slide={28} className="closing-layout__visual" />
       </div>
-      <div className="closing-next reveal reveal--4">
-        <span>اليوم الثاني</span>
-        <strong>إدارة الذكاء الاصطناعي كفريق تقني</strong>
-      </div>
-      <div className="closing-symbol" aria-hidden="true"><Target /></div>
     </SlideFrame>
   )
 }
