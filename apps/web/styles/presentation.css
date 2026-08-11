@@ -499,7 +499,7 @@ body:has(.etra-presentation-root) {
 
 .idea-product .etra-slide__content { display: grid; grid-template-columns: 45fr 55fr; gap: 70px; align-items: start; }
 .idea-product__flow { margin-top: 92px; display: grid; gap: 8px; }
-.idea-stage { display: flex; align-items: center; gap: 25px; padding: 24px 0; border-bottom: 1px solid var(--etra-line); }
+.idea-stage { position: relative; display: flex; align-items: center; gap: 25px; padding: 24px 0; border-bottom: 1px solid var(--etra-line); }
 .idea-stage span { color: var(--etra-secondary); font-size: 17px; font-weight: 700; }
 .idea-stage p { margin: 8px 0 0; max-width: 720px; color: var(--etra-ink); font-size: 29px; line-height: 1.38; }
 .idea-product__takeaway { position: absolute; right: 0; bottom: 30px; width: 720px; margin: 0; padding: 28px 32px; color: var(--etra-muted); border-right: 4px solid var(--etra-secondary); background: var(--etra-soft); font-size: 27px; line-height: 1.5; }

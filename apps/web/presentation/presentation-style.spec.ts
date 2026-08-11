@@ -107,4 +107,8 @@ describe("presentation motion styles", () => {
       /\.mvp-hero__definition\.reveal\s*\{[^}]*transform:\s*translateX\(-50%\)\s*!important/,
     );
   });
+
+  it("contains absolute step numbers inside their idea stage", () => {
+    expect(css).toMatch(/\.idea-stage\s*\{[^}]*position:\s*relative/);
+  });
 });
