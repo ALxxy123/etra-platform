@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { day01Illustrations } from './illustrations'
 
 const root = process.cwd()
 const layoutPath = resolve(root, 'apps/web/app/presentation/day-01/layout.tsx')
@@ -19,5 +20,15 @@ describe('Day 01 presentation assets', () => {
     expect(layout).toContain("variable: '--font-presentation'")
     expect(existsSync(fontPath)).toBe(true)
     expect(existsSync(licensePath)).toBe(true)
+  })
+
+  it('documents the source and license for every Day 01 illustration', () => {
+    const assets = readFileSync(resolve(root, 'docs/ASSETS.md'), 'utf8')
+
+    expect(assets).toContain('https://undraw.co/license')
+    expect(assets).toContain('2026-08-11')
+    for (const item of day01Illustrations) {
+      expect(assets).toContain(item.src.split('/').at(-1)!)
+    }
   })
 })
