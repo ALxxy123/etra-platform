@@ -13,19 +13,17 @@ type SlideFrameProps = {
 export function SlideFrame({
   number,
   title,
-  tone = 'light',
   className = '',
   children,
 }: SlideFrameProps) {
   return (
     <article
-      className={`etra-slide etra-slide--${tone} ${className}`}
+      className={`etra-slide etra-slide--light ${className}`}
       aria-label={`${formatSlideNumber(number)} — ${title}`}
     >
-      <div className="etra-slide__glow" aria-hidden="true" />
-      <div className="etra-slide__contours" aria-hidden="true" />
+      <div className="etra-slide__corner-mark" aria-hidden="true" />
       <header className="etra-slide__chrome">
-        <EtraLogo tone={tone} />
+        <EtraLogo />
         <span className="etra-slide__number" aria-hidden="true">
           {formatSlideNumber(number)}
         </span>

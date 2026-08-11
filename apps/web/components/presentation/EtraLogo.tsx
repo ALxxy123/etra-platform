@@ -1,13 +1,5 @@
-type EtraLogoProps = {
-  tone?: 'light' | 'dark'
-}
-
-export function EtraLogo({ tone = 'light' }: EtraLogoProps) {
+export function EtraLogo() {
   return (
-    <span
-      className={`etra-logo etra-logo--${tone}`}
-      role="img"
-      aria-label="ETRA"
-    />
+    <span className="etra-logo" role="img" aria-label="ETRA" />
   )
 }
