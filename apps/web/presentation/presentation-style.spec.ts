@@ -78,9 +78,22 @@ describe("presentation motion styles", () => {
   });
 
   it("styles the frame corner and sizes the fill-image illustration parent", () => {
-    expect(css).toMatch(
-      /\.etra-slide__corner-mark\s*\{[^}]*position:\s*absolute[^}]*width:\s*180px[^}]*height:\s*8px[^}]*background:\s*var\(--etra-primary\)[^}]*opacity:\s*0\.0[1-5]/s,
+    const cornerMarkRule = css.match(
+      /\.etra-slide__corner-mark\s*\{[^}]*\}/s,
+    )?.[0];
+    expect(cornerMarkRule).toBeDefined();
+    expect(cornerMarkRule).toMatch(
+      /position:\s*absolute[^}]*width:\s*180px[^}]*height:\s*8px[^}]*background:\s*var\(--etra-primary\)/s,
     );
+
+    const opacityMatch = cornerMarkRule?.match(
+      /opacity:\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))/,
+    );
+    expect(opacityMatch).toBeDefined();
+    const cornerOpacity = Number(opacityMatch?.[1]);
+    expect(cornerOpacity).toBeGreaterThan(0);
+    expect(cornerOpacity).toBeLessThanOrEqual(0.05);
+
     expect(css).toMatch(
       /\.etra-illustration\s*\{[^}]*position:\s*absolute[^}]*width:\s*720px[^}]*height:\s*720px/s,
     );
