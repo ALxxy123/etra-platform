@@ -73,8 +73,19 @@ pnpm --filter @etra/web dev
 ```
 
 - الواجهة: <http://localhost:3000>
+- عرض معسكر ETRA — اليوم الأول: <http://localhost:3000/presentation/day-01>
 - الـ API + Swagger: <http://localhost:4000/api> · <http://localhost:4000/api/docs>
 - فحص الصحة: <http://localhost:4000/api/health>
+
+### محرك عروض ETRA
+
+المسار `/presentation/day-01` يعرض 28 شريحة عربية على لوحة 16:9 ثابتة، مع التنقل بلوحة المفاتيح، وضع ملء الشاشة، وشريط تقدم وتصدير PDF عبر طباعة المتصفح.
+
+- تعديل الشرائح: `apps/web/presentation/day01/slides/`
+- إضافة شريحة أو إنشاء Day 02: راجع `docs/PRESENTATION.md`
+- نظام التصميم: `docs/DESIGN.md`
+- مصادر الأصول والتراخيص: `docs/ASSETS.md`
+- التصدير: افتح العرض، اضغط زر الطباعة، ثم اختر “Save as PDF” وأخفِ ترويسة المتصفح وتذييله.
 
 ## البناء والفحص
 
