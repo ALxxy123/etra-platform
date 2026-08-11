@@ -25,6 +25,10 @@ describe('Day 01 presentation assets', () => {
   it('documents the source and license for every Day 01 illustration', () => {
     const assets = readFileSync(resolve(root, 'docs/ASSETS.md'), 'utf8')
 
+    expect(assets).toContain('Legacy / unused by current Day 01 deck')
+    expect(assets).not.toContain(
+      'The presentation includes a visible “Illustration by Storyset” link on every slide using these assets.',
+    )
     expect(assets).toContain('https://undraw.co/license')
     expect(assets).toContain('2026-08-11')
     for (const item of day01Illustrations) {
