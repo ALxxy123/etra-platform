@@ -15,6 +15,7 @@ const [, chapter02, chapter03] = earlyChapters;
 const allChapters = Array.from({ length: 7 }, (_, index) =>
   read(`apps/web/presentation/day01/slides/Chapter0${index + 1}.tsx`),
 );
+const chapter05 = allChapters[4]!;
 
 describe("Day 01 presentation source conventions", () => {
   it("renders one light slide style while chapters migrate", () => {
@@ -80,5 +81,20 @@ describe("Day 01 presentation source conventions", () => {
     expect(primitives).not.toContain("inverted");
     expect(primitives).not.toContain("StorysetCredit");
     expect(primitives).not.toContain("storyset.com");
+  });
+
+  it("keeps booking relationship cardinalities in their semantic order", () => {
+    const userBookings =
+      "{ cardinality: '1 — ∞', label: 'مستخدم واحد يرتبط بعدة حجوزات' }";
+    const bookingConsultant =
+      "{ cardinality: '∞ — 1', label: 'عدة حجوزات ترتبط بمستشار واحد' }";
+
+    expect(chapter05).toContain(userBookings);
+    expect(chapter05).toContain(bookingConsultant);
+    expect(chapter05.indexOf(userBookings)).toBeLessThan(
+      chapter05.indexOf(bookingConsultant),
+    );
+    expect(chapter05).toContain("aria-label={relationships[index].label}");
+    expect(chapter05).toContain("{relationships[index].cardinality}");
   });
 });

@@ -63,6 +63,10 @@ export function Slide21Data() {
     { name: 'BOOKING', icon: CalendarCheck, fields: ['User', 'Consultant', 'Date', 'Status'] },
     { name: 'CONSULTANT', icon: UserRoundSearch, fields: ['Specialty', 'Bio', 'Availability'] },
   ]
+  const relationships = [
+    { cardinality: '1 — ∞', label: 'مستخدم واحد يرتبط بعدة حجوزات' },
+    { cardinality: '∞ — 1', label: 'عدة حجوزات ترتبط بمستشار واحد' },
+  ]
 
   return (
     <SlideFrame number={21} title="بيانات المنتج الأساسية" className="data-slide">
@@ -76,7 +80,11 @@ export function Slide21Data() {
                   <header><Icon aria-hidden="true" /><h2>{name}</h2></header>
                   <ul>{fields.map((field) => <li key={field}><code>{field}</code><b>{field === 'Status' ? 'enum' : 'string'}</b></li>)}</ul>
                 </section>
-                {index < entities.length - 1 ? <span className="entity-relation" aria-label="علاقة واحد إلى متعدد">1 — ∞</span> : null}
+                {relationships[index] ? (
+                  <span className="entity-relation" aria-label={relationships[index].label}>
+                    {relationships[index].cardinality}
+                  </span>
+                ) : null}
               </div>
             ))}
           </div>
