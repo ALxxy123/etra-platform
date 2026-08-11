@@ -225,4 +225,17 @@ describe("presentation motion styles", () => {
       /\.readiness-status span\s*\{[^}]*color:\s*var\(--etra-primary\)/s,
     );
   });
+
+  it("uses Alexandria without Latin tracking for the Arabic readiness label", () => {
+    const readinessLabelRule = css.match(
+      /\.readiness-status span\s*\{[^}]*\}/s,
+    )?.[0];
+
+    expect(readinessLabelRule).toBeDefined();
+    expect(readinessLabelRule).toMatch(
+      /font-family:\s*var\(--font-presentation\),\s*Arial,\s*sans-serif/,
+    );
+    expect(readinessLabelRule).toMatch(/letter-spacing:\s*normal/);
+    expect(readinessLabelRule).not.toContain("--font-jetbrains");
+  });
 });

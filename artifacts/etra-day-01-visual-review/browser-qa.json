@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-08-11T19:11:38.113Z",
+  "generatedAt": "2026-08-11T19:21:49.507Z",
   "url": "http://localhost:3000/presentation/day-01",
   "chrome": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   "httpStatus": 200,
@@ -1371,7 +1371,7 @@
         ]
       },
       "cornersWhite": true,
-      "purpleFraction": 0.01014,
+      "purpleFraction": 0.01063,
       "purpleNotDominant": true
     },
     {
@@ -2474,7 +2474,7 @@
       "slide": 1,
       "start": {
         "title": {
-          "opacity": "0.96382",
+          "opacity": "0.998861",
           "animations": [
             {
               "name": "etra-reveal",
@@ -2497,7 +2497,7 @@
           ]
         },
         "illustration": {
-          "opacity": "0.924083",
+          "opacity": "0.995374",
           "animations": [
             {
               "name": "etra-illustration-entry",
@@ -2554,7 +2554,7 @@
       "slide": 15,
       "start": {
         "title": {
-          "opacity": "0.22825",
+          "opacity": "0.227251",
           "animations": [
             {
               "name": "etra-title-entry",
