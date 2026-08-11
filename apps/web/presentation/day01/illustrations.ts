@@ -22,7 +22,7 @@ export const day01Illustrations = [
     src: "/illustrations/day-01/02-clear-goal.svg",
     alt: "هدف واضح في مركز لوحة التخطيط",
     motion: "pulse",
-    placement: "start",
+    placement: "spot",
   },
   {
     slide: 3,

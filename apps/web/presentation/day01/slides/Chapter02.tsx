@@ -1,4 +1,4 @@
-import { ArrowDown, CircleUserRound, Clock3, Compass } from "lucide-react";
+import { CircleUserRound, Clock3, Compass } from "lucide-react";
 import { SlideFrame } from "../../../components/presentation/SlideFrame";
 import { SlideIllustration } from "../../../components/presentation/SlideIllustration";
 import {
@@ -110,23 +110,22 @@ export function Slide07Exercise() {
 export function Slide08TargetUser() {
   return (
     <SlideFrame number={8} title="من هو المستخدم؟" className="persona-slide">
-      <div className="etra-layout-focus">
-        <div>
+      <div className="etra-layout-focus persona-focus">
+        <div className="persona-focus__copy">
           <SlideTitle eyebrow="لا تصمم للجميع">من هو المستخدم؟</SlideTitle>
           <p className="persona-quote reveal reveal--2">
             إذا كان منتجك للجميع…{" "}
             <strong>فأنت غالبًا لم تحدد مستخدمك بعد.</strong>
           </p>
-          <div
-            className="persona-core reveal reveal--3"
-            style={{ position: "absolute", top: "560px" }}
-          >
+          <div className="persona-definition reveal reveal--3">
             <CircleUserRound aria-hidden="true" />
-            <span>المستخدم الأساسي</span>
-            <h2>صاحب مشروع صغير أو ناشئ يريد قرارًا أوضح وحجزًا مباشرًا.</h2>
+            <div>
+              <span>المستخدم الأساسي</span>
+              <h2>صاحب مشروع صغير أو ناشئ يريد قرارًا أوضح وحجزًا مباشرًا.</h2>
+            </div>
           </div>
         </div>
-        <SlideIllustration slide={8} />
+        <SlideIllustration slide={8} className="persona-focus__visual" />
       </div>
     </SlideFrame>
   );
@@ -141,27 +140,32 @@ export function Slide09Value() {
 
   return (
     <SlideFrame number={9} title="ليش المستخدم يختارك؟" className="value-slide">
-      <SlideTitle eyebrow="القيمة في مسار واحد">
-        ليش المستخدم يختارك؟
-      </SlideTitle>
-      <div className="etra-layout-process value-formula">
-        {steps.map((step, index) => (
-          <section
-            className={`value-step reveal reveal--${index + 1}`}
-            key={step.label}
-          >
-            <span>{step.label}</span>
-            <strong>{step.value}</strong>
-            {index < steps.length - 1 ? <ArrowDown aria-hidden="true" /> : null}
-          </section>
-        ))}
-        <div aria-hidden="true" />
-        <SlideIllustration slide={9} />
+      <div className="etra-layout-process value-process">
+        <div className="value-process__copy">
+          <SlideTitle eyebrow="القيمة في مسار واحد">
+            ليش المستخدم يختارك؟
+          </SlideTitle>
+          <div className="value-timeline" aria-label="المشكلة إلى النتيجة">
+            {steps.map((step, index) => (
+              <section
+                className={`value-node reveal reveal--${index + 1}`}
+                key={step.label}
+              >
+                <span className="value-node__index">
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+                <span className="value-node__label">{step.label}</span>
+                <strong>{step.value}</strong>
+              </section>
+            ))}
+          </div>
+          <p className="value-process__summary reveal reveal--4">
+            نساعد أصحاب المشاريع على الوصول إلى المستشار المناسب وحجز جلسة معه،
+            <strong> بدون البحث والتنسيق اليدوي.</strong>
+          </p>
+        </div>
+        <SlideIllustration slide={9} className="value-process__visual" />
       </div>
-      <p className="value-sentence reveal reveal--4">
-        نساعد أصحاب المشاريع على الوصول إلى المستشار المناسب وحجز جلسة معه،
-        <strong> بدون البحث والتنسيق اليدوي.</strong>
-      </p>
     </SlideFrame>
   );
 }

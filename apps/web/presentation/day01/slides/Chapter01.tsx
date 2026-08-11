@@ -64,27 +64,27 @@ export function Slide02Goal() {
 
   return (
     <SlideFrame number={2} title="هدف اليوم">
-      <div className="etra-layout-focus">
-        <div>
+      <div className="etra-layout-focus goal-focus">
+        <div className="goal-focus__copy">
           <SlideTitle eyebrow="النتيجة التي نريدها">هدف اليوم</SlideTitle>
           <p className="goal-statement reveal">
             بنهاية اليوم، تتحول فكرتك إلى{" "}
             <strong>خطة منتج واضحة وقابلة للبناء.</strong>
           </p>
-          <div className="goal-pillars">
-            {outcomes.map((outcome, index) => (
-              <section
-                className={`goal-pillar reveal reveal--${index + 2}`}
-                key={outcome.number}
-              >
-                <span>{outcome.number}</span>
-                <h2>{outcome.title}</h2>
-                <p style={{ fontSize: "27px" }}>{outcome.copy}</p>
-              </section>
-            ))}
-          </div>
         </div>
-        <SlideIllustration slide={2} />
+        <SlideIllustration slide={2} className="goal-focus__visual" />
+        <div className="goal-outcomes">
+          {outcomes.map((outcome, index) => (
+            <section
+              className={`goal-outcome reveal reveal--${index + 2}`}
+              key={outcome.number}
+            >
+              <span>{outcome.number}</span>
+              <h2>{outcome.title}</h2>
+              <p>{outcome.copy}</p>
+            </section>
+          ))}
+        </div>
       </div>
     </SlideFrame>
   );

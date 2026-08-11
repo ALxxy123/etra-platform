@@ -38,37 +38,39 @@ export function Slide11MvpMeaning() {
 
   return (
     <SlideFrame number={11} title="ما هو الـMVP؟" className="mvp-meaning">
-      <SlideTitle eyebrow="اختصار واعٍ، لا اختصار جودة">
-        الـMVP بوضوح
-      </SlideTitle>
-      <div className="etra-layout-compare mvp-sides">
-        <section className="mvp-side mvp-side--not reveal reveal--2">
-          <header>
-            <X aria-hidden="true" />
-            <h2>الحل الكامل</h2>
-          </header>
-          <ul>
-            {fullSolution.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </section>
-        <section className="mvp-side mvp-side--is reveal reveal--3">
-          <header>
-            <Check aria-hidden="true" />
-            <h2>النسخة المركزة</h2>
-          </header>
-          <ul>
-            {focusedVersion.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </section>
-        <SlideIllustration slide={11} />
+      <div className="mvp-comparison">
+        <SlideTitle eyebrow="اختصار واعٍ، لا اختصار جودة">
+          الـMVP بوضوح
+        </SlideTitle>
+        <div className="etra-layout-compare mvp-comparison__body">
+          <section className="mvp-comparison__side reveal reveal--2">
+            <header>
+              <X aria-hidden="true" />
+              <h2>الحل الكامل</h2>
+            </header>
+            <ul>
+              {fullSolution.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </section>
+          <SlideIllustration slide={11} className="mvp-comparison__visual" />
+          <section className="mvp-comparison__side mvp-comparison__side--focused reveal reveal--3">
+            <header>
+              <Check aria-hidden="true" />
+              <h2>النسخة المركزة</h2>
+            </header>
+            <ul>
+              {focusedVersion.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </section>
+        </div>
+        <p className="mvp-comparison__summary reveal reveal--4">
+          نصغّر النطاق… ونحافظ على القيمة.
+        </p>
       </div>
-      <p className="mvp-meaning__bottom reveal reveal--4">
-        نصغّر النطاق… ونحافظ على القيمة.
-      </p>
     </SlideFrame>
   );
 }
@@ -179,15 +181,15 @@ export function Slide14EtraMvpRule() {
       title="قاعدة ETRA للـMVP"
       className="etra-rule-slide"
     >
-      <div className="etra-layout-focus">
-        <div>
+      <div className="etra-layout-focus decision-focus">
+        <div className="decision-focus__copy">
           <SlideTitle eyebrow="ثلاثة أسئلة قبل إضافة أي Feature">
             قاعدة ETRA للـMVP
           </SlideTitle>
-          <div className="etra-rule-questions">
+          <div className="decision-list">
             {questions.map((question, index) => (
               <section
-                className={`etra-rule-question reveal reveal--${index + 2}`}
+                className={`decision-item reveal reveal--${index + 2}`}
                 key={question}
               >
                 <Check aria-hidden="true" />
@@ -195,11 +197,11 @@ export function Slide14EtraMvpRule() {
               </section>
             ))}
           </div>
-          <p className="etra-rule-footer reveal reveal--4">
+          <p className="decision-footer reveal reveal--4">
             إذا لم تختبر القيمة… فهي ليست أولوية الآن.
           </p>
         </div>
-        <SlideIllustration slide={14} />
+        <SlideIllustration slide={14} className="decision-focus__visual" />
       </div>
     </SlideFrame>
   );
