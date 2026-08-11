@@ -38,6 +38,12 @@ describe("presentation motion styles", () => {
     expect(css).toContain("font-family: var(--font-presentation)");
   });
 
+  it("keeps typography fixed to the 1920 by 1080 canvas at responsive viewports", () => {
+    expect(css.match(/--etra-title-size:\s*76px/g) ?? []).toHaveLength(2);
+    expect(css.match(/--etra-body-size:\s*32px/g) ?? []).toHaveLength(2);
+    expect(css).not.toMatch(/--etra-(?:title|body)-size:\s*clamp\(/);
+  });
+
   it("keeps every slide white and has no dark slide variant", () => {
     expect(css).toMatch(/\.etra-slide\s*\{[^}]*background:\s*#fff/is);
     expect(css).not.toContain(".etra-slide--dark");
@@ -73,7 +79,7 @@ describe("presentation motion styles", () => {
 
   it("styles the frame corner and sizes the fill-image illustration parent", () => {
     expect(css).toMatch(
-      /\.etra-slide__corner-mark\s*\{[^}]*position:\s*absolute[^}]*width:\s*180px[^}]*height:\s*8px[^}]*background:\s*var\(--etra-primary\)[^}]*opacity:\s*0\.0[0-5]/s,
+      /\.etra-slide__corner-mark\s*\{[^}]*position:\s*absolute[^}]*width:\s*180px[^}]*height:\s*8px[^}]*background:\s*var\(--etra-primary\)[^}]*opacity:\s*0\.0[1-5]/s,
     );
     expect(css).toMatch(
       /\.etra-illustration\s*\{[^}]*position:\s*absolute[^}]*width:\s*720px[^}]*height:\s*720px/s,
@@ -118,6 +124,18 @@ describe("presentation motion styles", () => {
     );
     expect(css).toMatch(
       /\.prompt-composition,[\s\S]*?\.tasks-composition\s*\{[^}]*grid-template-rows:\s*auto minmax\(0, 1fr\) auto[^}]*min-height:\s*0/,
+    );
+  });
+
+  it("keeps the exercise illustration and priority list inside their layout bounds", () => {
+    expect(css).toMatch(
+      /\.exercise-slide \.etra-illustration\s*\{[^}]*inset-inline-start:\s*0/s,
+    );
+    expect(css).toMatch(
+      /\.priority-slide \.mvp-side\s*\{[^}]*padding:\s*28px 44px/s,
+    );
+    expect(css).toMatch(
+      /\.priority-slide \.mvp-side li\s*\{[^}]*padding:\s*7px 0/s,
     );
   });
 });

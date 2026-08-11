@@ -7,8 +7,8 @@
   --etra-line: #e8e3ed;
   --etra-canvas: #fff;
   --etra-shadow: 0 28px 80px rgb(24 21 29 / 12%);
-  --etra-title-size: clamp(66px, 4.3vw, 76px);
-  --etra-body-size: clamp(27px, 1.8vw, 32px);
+  --etra-title-size: 76px;
+  --etra-body-size: 32px;
   font-family: var(--font-presentation), Arial, sans-serif;
   color: var(--etra-ink);
   background: #eeeaf2;
@@ -25,8 +25,8 @@
   --etra-line: #e8e3ed;
   --etra-canvas: #fff;
   --etra-shadow: 0 28px 80px rgb(24 21 29 / 12%);
-  --etra-title-size: clamp(66px, 4.3vw, 76px);
-  --etra-body-size: clamp(27px, 1.8vw, 32px);
+  --etra-title-size: 76px;
+  --etra-body-size: 32px;
   --etra-ease: cubic-bezier(0.22, 1, 0.36, 1);
   font-family: var(--font-presentation), Arial, sans-serif;
   color: var(--etra-ink);
@@ -259,6 +259,10 @@ body:has(.etra-presentation-root) {
 .etra-illustration--start {
   inset-inline-start: 118px;
   top: 190px;
+}
+
+.exercise-slide .etra-illustration {
+  inset-inline-start: 0;
 }
 
 .etra-illustration--end {
@@ -701,7 +705,8 @@ body:has(.etra-presentation-root) {
 .mvp-comparison .etra-illustration { align-self: stretch; width: 390px; height: auto; min-height: 460px; border-inline: 1px solid var(--etra-line); }
 .mvp-comparison__summary { margin: 22px 0 0; color: var(--etra-primary); font-size: 29px; font-weight: 700; text-align: center; }
 
-.priority-slide .mvp-side li { font-size: 27px; }
+.priority-slide .mvp-side { padding: 28px 44px; }
+.priority-slide .mvp-side li { padding: 7px 0; font-size: 27px; }
 
 .decision-focus {
   grid-template-columns: minmax(0, 1fr) 590px;
