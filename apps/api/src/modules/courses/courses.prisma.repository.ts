@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type { Course, Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
-import type { ICoursesRepository } from './courses.repository';
+import type {
+  CourseWithCategory,
+  ICoursesRepository,
+} from './courses.repository';
 
 @Injectable()
 export class PrismaCoursesRepository implements ICoursesRepository {
@@ -13,6 +16,13 @@ export class PrismaCoursesRepository implements ICoursesRepository {
 
   findBySlug(slug: string): Promise<Course | null> {
     return this.prisma.course.findFirst({ where: { slug, deletedAt: null } });
+  }
+
+  findPublicBySlug(slug: string): Promise<CourseWithCategory | null> {
+    return this.prisma.course.findFirst({
+      where: { slug, deletedAt: null },
+      include: { category: true },
+    });
   }
 
   create(data: Prisma.CourseCreateInput): Promise<Course> {
@@ -51,7 +61,7 @@ export class PrismaCoursesRepository implements ICoursesRepository {
     take: number;
     where?: Prisma.CourseWhereInput;
     orderBy?: Prisma.CourseOrderByWithRelationInput;
-  }): Promise<[Course[], number]> {
+  }): Promise<[CourseWithCategory[], number]> {
     const where: Prisma.CourseWhereInput = { deletedAt: null, ...params.where };
     return this.prisma.$transaction([
       this.prisma.course.findMany({

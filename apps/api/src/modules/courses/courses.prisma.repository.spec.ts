@@ -1,0 +1,24 @@
+import { describe, expect, it, vi } from 'vitest';
+import { PrismaCoursesRepository } from './courses.prisma.repository';
+
+describe('PrismaCoursesRepository public course payload', () => {
+  it('loads the category relation for a public course detail', async () => {
+    const course = {
+      id: 'course-1',
+      slug: 'product-foundations',
+      category: { id: 'category-1', name: 'المنتجات' },
+    };
+    const prisma = {
+      course: { findFirst: vi.fn().mockResolvedValue(course) },
+    };
+    const repository = new PrismaCoursesRepository(prisma as never);
+
+    const result = await repository.findPublicBySlug('product-foundations');
+
+    expect(result?.category).toEqual({ id: 'category-1', name: 'المنتجات' });
+    expect(prisma.course.findFirst).toHaveBeenCalledWith({
+      where: { slug: 'product-foundations', deletedAt: null },
+      include: { category: true },
+    });
+  });
+});

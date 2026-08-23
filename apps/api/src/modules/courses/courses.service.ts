@@ -13,8 +13,31 @@ import type { CreateCourseInput, UpdateCourseInput } from '@etra/validators';
 import { CourseAccessService } from './course-access.service';
 import {
   COURSES_REPOSITORY,
+  type CourseWithCategory,
   type ICoursesRepository,
 } from './courses.repository';
+
+type PrivateCourseField = 'discordUrl' | 'createdById' | 'streampayProductId';
+
+export type PublicCourseView<T extends Course = Course> = Omit<
+  T,
+  PrivateCourseField
+>;
+
+type PublicCatalogCourseView = PublicCourseView<CourseWithCategory>;
+
+/** Removes fields that identify private access, ownership, or payment records. */
+export function toPublicCourse<T extends Course>(
+  course: T,
+): PublicCourseView<T> {
+  const {
+    discordUrl: _discordUrl,
+    createdById: _createdById,
+    streampayProductId: _streampayProductId,
+    ...publicCourse
+  } = course;
+  return publicCourse;
+}
 
 @Injectable()
 export class CoursesService {
@@ -30,7 +53,7 @@ export class CoursesService {
     categoryId?: string;
     level?: string;
     search?: string;
-  }): Promise<PaginatedResult<Course>> {
+  }): Promise<PaginatedResult<PublicCatalogCourseView>> {
     const where: Prisma.CourseWhereInput = {
       status: 'PUBLISHED',
       ...(params.categoryId ? { categoryId: params.categoryId } : {}),
@@ -39,7 +62,8 @@ export class CoursesService {
         ? { title: { contains: params.search, mode: 'insensitive' } }
         : {}),
     };
-    return this.paginate(params.page, params.pageSize, where);
+    const result = await this.paginate(params.page, params.pageSize, where);
+    return { ...result, items: result.items.map(toPublicCourse) };
   }
 
   async listAll(params: {
@@ -55,12 +79,12 @@ export class CoursesService {
     return this.paginate(params.page, params.pageSize, where);
   }
 
-  async getBySlugOrThrow(slug: string): Promise<Course> {
-    const course = await this.courses.findBySlug(slug);
+  async getBySlugOrThrow(slug: string): Promise<PublicCatalogCourseView> {
+    const course = await this.courses.findPublicBySlug(slug);
     if (!course || course.status !== 'PUBLISHED') {
       throw new NotFoundException('الدورة غير موجودة');
     }
-    return course;
+    return toPublicCourse(course);
   }
 
   async getStructureOrThrow(id: string, user: AuthUser): Promise<Course> {
@@ -144,7 +168,7 @@ export class CoursesService {
     page: number,
     pageSize: number,
     where: Prisma.CourseWhereInput,
-  ): Promise<PaginatedResult<Course>> {
+  ): Promise<PaginatedResult<CourseWithCategory>> {
     const p = Math.max(1, page);
     const size = Math.min(100, Math.max(1, pageSize));
     const [items, total] = await this.courses.list({
