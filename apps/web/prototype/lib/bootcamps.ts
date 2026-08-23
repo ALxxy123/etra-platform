@@ -78,6 +78,9 @@ export function bootcampBadge(
   if (bootcamp.closedReason === 'SOLD_OUT') {
     return { text: 'اكتملت المقاعد', tone: 'gray' }
   }
+  if (bootcamp.closedReason === 'ENROLLMENT_CLOSED') {
+    return { text: 'أُغلق التسجيل', tone: 'gray' }
+  }
   // الندرة تُذكر حين تكون حقيقية فقط — «باقي مقعدان» وهي ٤٠ تُفقد الثقة.
   if (bootcamp.seatsLeft !== null && bootcamp.seatsLeft <= 5) {
     return { text: `باقي ${bootcamp.seatsLeft} مقاعد`, tone: 'warning' }

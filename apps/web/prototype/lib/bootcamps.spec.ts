@@ -59,6 +59,14 @@ describe('شارة البطاقة', () => {
     expect(bootcampBadge(soldOut)?.text).toBe('اكتملت المقاعد')
   })
 
+  it('يعرض إقفال التسجيل قبل الخصم', () => {
+    const closed = bootcamp({
+      enrollmentOpen: false,
+      closedReason: 'ENROLLMENT_CLOSED',
+    })
+    expect(bootcampBadge(closed)?.text).toBe('أُغلق التسجيل')
+  })
+
   it('تذكر الندرة حين تكون حقيقية فقط', () => {
     expect(bootcampBadge(bootcamp({ seatsLeft: 3 }))?.text).toBe('باقي 3 مقاعد')
     // ٢٠ مقعداً ليست ندرة — ادّعاؤها يُفقد الثقة
