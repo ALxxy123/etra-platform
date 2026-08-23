@@ -4,6 +4,7 @@ import localFont from 'next/font/local';
 import { Providers } from './providers';
 import './globals.css';
 import '../prototype/index.css';
+import '../prototype/theme/public-editorial.css';
 import '../prototype/layouts/PublicLayout.css';
 import '../prototype/layouts/DashboardLayout.css';
 import '../prototype/components/Avatar/Avatar.css';

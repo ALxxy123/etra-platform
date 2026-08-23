@@ -1,0 +1,38 @@
+.public-layout {
+  --etra-public-paper: #f6f3ed;
+  --etra-public-paper-bright: #fffdf8;
+  --etra-public-ink: #111016;
+  --etra-public-muted: #625d68;
+  --etra-public-violet: #5234b7;
+  --etra-public-violet-soft: #9e59cd;
+  --etra-public-rule: rgba(17, 16, 22, 0.22);
+  --etra-public-radius: 8px;
+  --etra-public-gutter: clamp(18px, 3.2vw, 52px);
+  --etra-public-max: 1440px;
+  color: var(--etra-public-ink);
+  background: var(--etra-public-paper);
+}
+
+.public-layout :where(h1, h2, h3) {
+  color: var(--etra-public-ink);
+  text-wrap: balance;
+}
+
+.public-layout :where(p) {
+  text-wrap: pretty;
+}
+
+.public-editorial-rule {
+  border-block-start: 1px solid var(--etra-public-rule);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-layout *,
+  .public-layout *::before,
+  .public-layout *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -62,7 +62,7 @@
   --radius-pill: 20px;
 
   /* Typography — Cairo + JetBrains Mono */
-  --font-ui: 'Cairo', system-ui, sans-serif;
+  --font-ui: var(--font-ui-loaded, 'Thmanyah Sans'), system-ui, sans-serif;
   --font-code: 'JetBrains Mono', ui-monospace, monospace;
 
   --fs-display: 48px;
