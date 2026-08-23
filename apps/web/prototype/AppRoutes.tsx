@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { DashboardLayout } from './layouts/DashboardLayout'
 import { PublicLayout } from './layouts/PublicLayout'
+import { LandingPage } from './pages/editorial/LandingPage'
 import {
   AboutPage,
   AmbassadorJoinPage,
@@ -8,7 +9,6 @@ import {
   BlogListPage,
   CartPage,
   CreatorsGatePage,
-  LandingPage,
   LoginPage,
   MentorJoinPage,
   PricingPage,

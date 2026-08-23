@@ -1,5 +1,7 @@
 /* إترا — الصفحة الرئيسية بإيقاع مشابه لشغوف، ألوان #5234B7 → #9E59CD */
 
+/* Shared by the remaining public/about/auth screens. The homepage composition
+   now lives beside LandingPage in editorial/landing-editorial.css. */
 .landing-blobs__title,
 .landing-stages__title,
 .landing-testimonials__title,
