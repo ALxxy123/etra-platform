@@ -22,6 +22,21 @@ describe('approved ETRA homepage content', () => {
     expect(source).not.toContain('avatarUrl')
   })
 
+  it('gates derived tracks and mentors on their source resources', () => {
+    const source = readFileSync(file, 'utf8')
+    expect(source).toContain('status={courses.status}')
+    expect(source).toContain('subject="tracks"')
+    expect(source).toContain('status={bootcamps.status}')
+    expect(source).toContain('subject="mentors"')
+  })
+
+  it('never consumes backend thumbnails on the no-human public landing', () => {
+    const source = readFileSync(file, 'utf8')
+    expect(source).not.toContain('thumbnailUrl:')
+    expect(source).not.toContain('course.thumbnailUrl')
+    expect(source).toContain('src={courseFallback(course)}')
+  })
+
   it('keeps the approved full-page section order', () => {
     const source = readFileSync(file, 'utf8')
     const ordered = [

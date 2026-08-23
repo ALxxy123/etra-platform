@@ -14,6 +14,25 @@ type Props = {
   variant: 'featured' | 'supporting' | 'list'
 }
 
+function programmeStillLife(bootcamp: Bootcamp) {
+  const context = `${bootcamp.course.title} ${bootcamp.course.level}`.toLowerCase()
+  return /(بيانات|data|أمن|امن|security|جوال|mobile)/.test(context)
+    ? '/editorial/etra-data-fallback.webp'
+    : '/editorial/etra-code-fallback.webp'
+}
+
+function programmePrice(bootcamp: Bootcamp) {
+  const { isFree, price } = bootcamp.course
+  if (isFree || Number(price) === 0) return 'مجاني'
+  const numericPrice = Number(price)
+  if (!Number.isFinite(numericPrice)) return 'السعر يُعلن قريباً'
+  return new Intl.NumberFormat('ar-SA', {
+    style: 'currency',
+    currency: 'SAR',
+    maximumFractionDigits: 0,
+  }).format(numericPrice)
+}
+
 export function BootcampProgramme({ bootcamp, variant }: Props) {
   const { course } = bootcamp
   const badge = bootcampBadge(bootcamp)
@@ -26,12 +45,8 @@ export function BootcampProgramme({ bootcamp, variant }: Props) {
     >
       <div className="editorial-programme__media">
         <img
-          src={course.thumbnailUrl ?? '/editorial/etra-workshop-fallback.webp'}
+          src={programmeStillLife(bootcamp)}
           alt={`مساحة عمل تقنية لمعسكر ${course.title}`}
-          onError={(event) => {
-            event.currentTarget.onerror = null
-            event.currentTarget.src = '/editorial/etra-code-fallback.webp'
-          }}
         />
         {badge ? (
           <span
@@ -57,6 +72,10 @@ export function BootcampProgramme({ bootcamp, variant }: Props) {
           <div>
             <dt>المدة</dt>
             <dd>{formatCohortDuration(bootcamp)}</dd>
+          </div>
+          <div>
+            <dt>السعر</dt>
+            <dd>{programmePrice(bootcamp)}</dd>
           </div>
           {bootcamp.seatsLeft !== null ? (
             <div>

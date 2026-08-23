@@ -4,6 +4,7 @@ import { selectEditorialBootcamps } from '../../lib/bootcampEditorial'
 import { useBackendResource } from '../../lib/useBackendResource'
 import { BootcampProgramme } from './BootcampProgramme'
 import { BootcampResourceState } from './BootcampResourceState'
+import { EditorialDerivedState } from './EditorialDerivedState'
 import './landing-editorial.css'
 
 type PublicCourse = {
@@ -11,7 +12,6 @@ type PublicCourse = {
   title: string
   slug: string
   shortDescription: string | null
-  thumbnailUrl: string | null
   price: string | number
   isFree: boolean
   level: string
@@ -311,7 +311,14 @@ export function LandingPage() {
             </div>
             <Link to="/store/products" className="editorial-text-link">عرض الكتالوج ←</Link>
           </div>
-          {categories.length ? (
+          <EditorialDerivedState
+            status={courses.status}
+            subject="tracks"
+            error={courses.error}
+            onRetry={courses.retry}
+            hasContent={categories.length > 0}
+            emptyCopy="نجهّز تصنيفات المسارات من الدورات المنشورة — ستظهر هنا فور توفرها."
+          >
             <ol className="editorial-tracks__grid">
               {categories.map((category, index) => (
                 <li key={category}>
@@ -321,11 +328,7 @@ export function LandingPage() {
                 </li>
               ))}
             </ol>
-          ) : (
-            <p className="editorial-preparation-state" role="status">
-              نجهّز تصنيفات المسارات من الدورات المنشورة — ستظهر هنا فور توفرها.
-            </p>
-          )}
+          </EditorialDerivedState>
         </div>
       </section>
 
@@ -390,12 +393,8 @@ export function LandingPage() {
                   <article key={course.id} className="editorial-course-card">
                     <Link to={`/courses/${course.slug}`} className="editorial-course-card__media">
                       <img
-                        src={course.thumbnailUrl ?? courseFallback(course)}
+                        src={courseFallback(course)}
                         alt={`مشهد تقني لدورة ${course.title}`}
-                        onError={(event) => {
-                          event.currentTarget.onerror = null
-                          event.currentTarget.src = courseFallback(course)
-                        }}
                       />
                     </Link>
                     <div className="editorial-course-card__body">
@@ -434,7 +433,14 @@ export function LandingPage() {
             </div>
             <Link to="/mentor-join" className="editorial-text-link">انضم كمرشد ←</Link>
           </div>
-          {mentors.length ? (
+          <EditorialDerivedState
+            status={bootcamps.status}
+            subject="mentors"
+            error={bootcamps.error}
+            onRetry={bootcamps.retry}
+            hasContent={mentors.length > 0}
+            emptyCopy="لا توجد ملفات مرشدين منشورة ضمن المعسكرات الحالية."
+          >
             <div className="editorial-mentors__grid">
               {mentors.map((mentor) => (
                 <article key={mentor.id}>
@@ -448,11 +454,7 @@ export function LandingPage() {
                 </article>
               ))}
             </div>
-          ) : (
-            <p className="editorial-preparation-state" role="status">
-              لا توجد ملفات مرشدين منشورة ضمن المعسكرات الحالية.
-            </p>
-          )}
+          </EditorialDerivedState>
         </div>
       </section>
 
