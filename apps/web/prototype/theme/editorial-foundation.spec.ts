@@ -34,4 +34,22 @@ describe('ETRA public editorial foundation', () => {
     expect(css).toContain('--etra-public-radius: 8px')
     expect(css).toContain('--etra-public-rule: rgba(17, 16, 22, 0.22)')
   })
+
+  it('loads editorial paper after the public-layout background it overrides', () => {
+    const layout = readFileSync(resolve(root, 'apps/web/app/layout.tsx'), 'utf8')
+    const publicLayoutCss = readFileSync(
+      resolve(root, 'apps/web/prototype/layouts/PublicLayout.css'),
+      'utf8',
+    )
+    const publicLayoutImport = layout.indexOf(
+      "import '../prototype/layouts/PublicLayout.css';",
+    )
+    const editorialImport = layout.indexOf(
+      "import '../prototype/theme/public-editorial.css';",
+    )
+
+    expect(publicLayoutCss).toContain('background: var(--bg-page)')
+    expect(publicLayoutImport).toBeGreaterThan(-1)
+    expect(editorialImport).toBeGreaterThan(publicLayoutImport)
+  })
 })
