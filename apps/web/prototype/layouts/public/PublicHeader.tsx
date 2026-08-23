@@ -91,7 +91,7 @@ export function PublicHeader() {
             aria-label="إترا — الرئيسية"
             className="editorial-header__brand"
           >
-            <Logo height={42} />
+            <Logo height={26} />
           </NavLink>
 
           <nav className="editorial-header__nav" aria-label="التنقل الرئيسي">

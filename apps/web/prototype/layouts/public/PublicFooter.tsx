@@ -65,7 +65,7 @@ export function PublicFooter() {
       <div className="editorial-footer__inner">
         <div className="editorial-footer__brand">
           <Link to="/" aria-label="إترا — الرئيسية">
-            <Logo height={40} />
+            <Logo height={28} />
           </Link>
           <p>تعلّم التقنية بمسار واضح، وابنِ منتجًا حقيقيًا.</p>
         </div>

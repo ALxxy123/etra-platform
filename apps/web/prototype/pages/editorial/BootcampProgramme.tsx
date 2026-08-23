@@ -16,9 +16,22 @@ type Props = {
 
 function programmeStillLife(bootcamp: Bootcamp) {
   const context = `${bootcamp.course.title} ${bootcamp.course.level}`.toLowerCase()
-  return /(بيانات|data|أمن|امن|security|جوال|mobile)/.test(context)
-    ? '/editorial/etra-data-fallback.webp'
-    : '/editorial/etra-code-fallback.webp'
+  if (/(أمن|امن|security|cyber)/.test(context)) {
+    return '/editorial/etra-security-fallback.webp'
+  }
+  if (/(جوال|mobile|تطبيقات)/.test(context)) {
+    return '/editorial/etra-mobile-fallback.webp'
+  }
+  if (/(واجه|interface|design system|ui)/.test(context)) {
+    return '/editorial/etra-interface-fallback.webp'
+  }
+  if (/(منتج|product|ux|تجربة المستخدم)/.test(context)) {
+    return '/editorial/etra-product-fallback.webp'
+  }
+  if (/(بيانات|data|تحليل|analytics)/.test(context)) {
+    return '/editorial/etra-data-fallback.webp'
+  }
+  return '/editorial/etra-code-fallback.webp'
 }
 
 function programmePrice(bootcamp: Bootcamp) {

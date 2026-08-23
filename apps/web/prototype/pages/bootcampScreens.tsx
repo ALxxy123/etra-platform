@@ -29,9 +29,22 @@ const isMissingBootcamp = (bootcamp: Bootcamp | null) => bootcamp === null
 
 function publicBootcampStillLife(bootcamp: Bootcamp) {
   const context = `${bootcamp.course.title} ${bootcamp.course.level}`.toLowerCase()
-  return /(بيانات|data|أمن|امن|security|جوال|mobile)/.test(context)
-    ? '/editorial/etra-data-fallback.webp'
-    : '/editorial/etra-code-fallback.webp'
+  if (/(أمن|امن|security|cyber)/.test(context)) {
+    return '/editorial/etra-security-fallback.webp'
+  }
+  if (/(جوال|mobile|تطبيقات)/.test(context)) {
+    return '/editorial/etra-mobile-fallback.webp'
+  }
+  if (/(واجه|interface|design system|ui)/.test(context)) {
+    return '/editorial/etra-interface-fallback.webp'
+  }
+  if (/(منتج|product|ux|تجربة المستخدم)/.test(context)) {
+    return '/editorial/etra-product-fallback.webp'
+  }
+  if (/(بيانات|data|تحليل|analytics)/.test(context)) {
+    return '/editorial/etra-data-fallback.webp'
+  }
+  return '/editorial/etra-code-fallback.webp'
 }
 
 export function BootcampsPage() {
@@ -233,47 +246,16 @@ export function BootcampDetailPage() {
         </p>
 
         <header className="bootcamp-detail__header">
-          <div>
+          <div className="bootcamp-detail__copy">
             <p className="bootcamp-detail__eyebrow">معسكر تطبيقي مباشر</p>
             <h1>{course.title}</h1>
+            <p className="bootcamp-detail__desc">
+              {course.description ?? course.shortDescription ?? 'تفاصيل البرنامج ستُنشر قريباً.'}
+            </p>
           </div>
-          {badge ? <span className="bootcamp-detail__status">{badge.text}</span> : null}
-          <p className="bootcamp-detail__desc">
-            {course.description ?? course.shortDescription ?? 'تفاصيل البرنامج ستُنشر قريباً.'}
-          </p>
-        </header>
-
-        <img
-          className="bootcamp-detail__cover"
-          src={publicBootcampStillLife(bootcamp)}
-          alt={`مساحة عمل تقنية لمعسكر ${course.title}`}
-        />
-
-        <div className="bootcamp-detail__grid">
-          <dl className="bootcamp-detail__facts">
-            <div>
-              <dt>المواعيد</dt>
-              <dd>{formatBootcampRange(bootcamp)}</dd>
-            </div>
-            <div>
-              <dt>المدة</dt>
-              <dd>{formatCohortDuration(bootcamp)}</dd>
-            </div>
-            <div>
-              <dt>المرشد</dt>
-              <dd>{bootcamp.mentor?.fullName ?? 'يُعلن قريباً'}</dd>
-            </div>
-            <div>
-              <dt>المقاعد المتبقية</dt>
-              <dd>
-                {bootcamp.seatsLeft === null
-                  ? 'السعة تُعلن قريباً'
-                  : formatArNumber(bootcamp.seatsLeft)}
-              </dd>
-            </div>
-          </dl>
 
           <aside className="bootcamp-detail__side">
+            {badge ? <span className="bootcamp-detail__status">{badge.text}</span> : null}
             <p className="bootcamp-detail__price">
               <span>
                 {course.isFree ? 'مجاناً' : formatArCurrency(Number(course.price))}
@@ -323,6 +305,37 @@ export function BootcampDetailPage() {
                 : 'بدأ المعسكر — لا استرداد بعد الانطلاق.'}
             </p>
           </aside>
+        </header>
+
+        <img
+          className="bootcamp-detail__cover"
+          src={publicBootcampStillLife(bootcamp)}
+          alt={`مساحة عمل تقنية لمعسكر ${course.title}`}
+        />
+
+        <div className="bootcamp-detail__grid">
+          <dl className="bootcamp-detail__facts">
+            <div>
+              <dt>المواعيد</dt>
+              <dd>{formatBootcampRange(bootcamp)}</dd>
+            </div>
+            <div>
+              <dt>المدة</dt>
+              <dd>{formatCohortDuration(bootcamp)}</dd>
+            </div>
+            <div>
+              <dt>المرشد</dt>
+              <dd>{bootcamp.mentor?.fullName ?? 'يُعلن قريباً'}</dd>
+            </div>
+            <div>
+              <dt>المقاعد المتبقية</dt>
+              <dd>
+                {bootcamp.seatsLeft === null
+                  ? 'السعة تُعلن قريباً'
+                  : formatArNumber(bootcamp.seatsLeft)}
+              </dd>
+            </div>
+          </dl>
         </div>
       </Container>
     </div>

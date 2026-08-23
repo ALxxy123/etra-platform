@@ -18,8 +18,9 @@ describe('ETRA public editorial foundation', () => {
       resolve(root, 'apps/web/prototype/components/Logo/Logo.tsx'),
       'utf8',
     )
-    expect(logo).toContain("'/etralogo.png'")
+    expect(logo).toContain("'/logo-email.png'")
     expect(logo).toContain("'/logo-ETRA-alt.png'")
+    expect(logo).not.toContain("'/etralogo.png'")
     expect(logo).not.toContain('<text')
   })
 
