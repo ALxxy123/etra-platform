@@ -19,6 +19,23 @@ const primaryLinks = [
   { to: '/about', label: 'عن إترا' },
 ] as const
 
+type PrimaryLinkTo = (typeof primaryLinks)[number]['to']
+
+export function activePrimaryLinkTo(
+  pathname: string,
+  hash: string,
+): PrimaryLinkTo | null {
+  if (pathname === '/about') {
+    return hash === '#learning-experience'
+      ? '/about#learning-experience'
+      : '/about'
+  }
+  if (pathname === '/') return '/'
+  if (pathname === '/bootcamps' || pathname.startsWith('/bootcamps/'))
+    return '/bootcamps'
+  return null
+}
+
 export function PublicHeader() {
   const location = useLocation()
   const navigate = useNavigate()
@@ -44,6 +61,10 @@ export function PublicHeader() {
 
   const showCartButton = !sessionAuthed || userRole === 'student'
   const dashboardPath = dashboardPathForRole(userRole)
+  const activePrimaryLink = activePrimaryLinkTo(
+    location.pathname,
+    location.hash,
+  )
 
   const onLogout = () => {
     logoutEtraSession()
@@ -75,16 +96,16 @@ export function PublicHeader() {
 
           <nav className="editorial-header__nav" aria-label="التنقل الرئيسي">
             {primaryLinks.map((link) => (
-              <NavLink
+              <Link
                 key={link.to}
                 to={link.to}
-                end={'end' in link ? link.end : undefined}
-                className={({ isActive }) =>
-                  `editorial-header__nav-link${isActive ? ' editorial-header__nav-link--active' : ''}`
+                className={`editorial-header__nav-link${link.to === activePrimaryLink ? ' editorial-header__nav-link--active' : ''}`}
+                aria-current={
+                  link.to === activePrimaryLink ? 'page' : undefined
                 }
               >
                 {link.label}
-              </NavLink>
+              </Link>
             ))}
           </nav>
 
@@ -151,16 +172,16 @@ export function PublicHeader() {
             aria-label="التنقل الرئيسي للجوال"
           >
             {primaryLinks.map((link) => (
-              <NavLink
+              <Link
                 key={link.to}
                 to={link.to}
-                end={'end' in link ? link.end : undefined}
-                className={({ isActive }) =>
-                  `editorial-header__drawer-link${isActive ? ' editorial-header__drawer-link--active' : ''}`
+                className={`editorial-header__drawer-link${link.to === activePrimaryLink ? ' editorial-header__drawer-link--active' : ''}`}
+                aria-current={
+                  link.to === activePrimaryLink ? 'page' : undefined
                 }
               >
                 {link.label}
-              </NavLink>
+              </Link>
             ))}
           </nav>
 

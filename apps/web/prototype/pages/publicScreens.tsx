@@ -992,7 +992,7 @@ export function AboutPage() {
         </Container>
       </section>
 
-      <section className="about-page__section about-page__section--surface">
+      <section id="learning-experience" className="about-page__section about-page__section--surface">
         <Container>
           <h2 className="about-page__h2">من نحن</h2>
           <p className="about-page__sub">
