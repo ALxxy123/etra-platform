@@ -665,7 +665,7 @@ Use case: website hero photography
 Asset type: ETRA editorial homepage hero, 3:2 landscape
 Primary request: a premium Saudi technology workspace still life with an open laptop showing believable code, additional monitors showing product interfaces, a paper notebook filled with product wireframes, a black ceramic cup with no visible brand, stacked technical books, and one controlled violet light across a wall of prototype notes
 Style/medium: realistic editorial photography, high-fashion Arabic technology magazine, black-and-white base with restrained ETRA violet overprint
-Composition/framing: wide 3:2 crop, dense working table in the lower half, usable negative space without looking empty, no UI screenshot and no text
+Composition/framing: wide 3:2 crop, dense working table in the lower half, usable negative space without looking empty, no marketing copy, logos, or legible brand text; code-like screen texture is allowed
 Lighting/mood: low-key studio light, tactile paper detail, precise and confident
 Color palette: near-black, warm paper, ETRA violet #5234B7
 Constraints: absolutely no people, faces, bodies, hands, silhouettes, or human reflections; no logos, words, watermark, robots, glowing brains, cyberpunk, or stock photography gestures
@@ -684,7 +684,7 @@ Use the same prompt with these changed fields:
 
 ```text
 Asset type: ETRA web/software programme fallback image, 4:3 landscape
-Composition/framing: close crop of code screens, keyboard edge, notebook, and controlled violet light; no cup; no text and no human presence
+Composition/framing: close crop of code screens, keyboard edge, notebook, and controlled violet light; no cup, marketing copy, logos, or legible brand text; code-like editor texture is allowed; no human presence
 ```
 
 Convert:
@@ -706,7 +706,7 @@ ffprobe -v error -show_entries stream=width,height -of csv=p=0 apps/web/public/e
 node C:\Users\Gamer\.agents\skills\impeccable\scripts\embed-prompt.mjs --scan apps/web/public/editorial
 ```
 
-Expected: `1800,1200`, `1200,900`, and no missing provenance after embedding the exact prompts when the scan requests them.
+Expected dimensions: `1800,1200`, `1200,900`, and `1200,900`. The bundled provenance tool does not embed metadata into WebP; for WebP assets, its generated `<image>.webp.json` sidecar plus the exact prompt in `docs/ASSETS.md` is the authoritative provenance record. A scan may still report WebP metadata as missing and must not be treated as asset failure when the matching sidecar and documentation exist.
 
 - [ ] **Step 4: Document the assets**
 
@@ -723,7 +723,7 @@ Append to `docs/ASSETS.md`:
 - [ ] **Step 5: Commit Task 4**
 
 ```powershell
-git add -- apps/web/public/editorial/etra-workshop-hero.webp apps/web/public/editorial/etra-code-fallback.webp apps/web/public/editorial/etra-data-fallback.webp docs/ASSETS.md
+git add -- apps/web/public/editorial/etra-workshop-hero.webp apps/web/public/editorial/etra-workshop-hero.webp.json apps/web/public/editorial/etra-code-fallback.webp apps/web/public/editorial/etra-code-fallback.webp.json apps/web/public/editorial/etra-data-fallback.webp apps/web/public/editorial/etra-data-fallback.webp.json docs/ASSETS.md
 git commit -m "feat(web): add ETRA editorial workshop imagery"
 ```
 
