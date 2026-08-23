@@ -17,6 +17,7 @@
 - Use warm paper, near-black ink, square or 4–12px corners, fine rules, flat surfaces, and almost no shadow.
 - Do not add emoji, fake ratings, fake testimonials, fake metrics, AI robots, brains, circuitry heads, neon cyberpunk, glassmorphism, floating blobs, or card-inside-card layouts.
 - Do not show humans in any raster asset: no faces, bodies, hands, silhouettes, reflections, or photographic avatars. Mentor cards are typographic with geometric, non-human identifiers.
+- Do not render backend-controlled `thumbnailUrl` values on the public landing or bootcamp discovery surfaces until the backend exposes an explicit media-approval invariant. Use only the approved local no-human editorial assets in this plan.
 - The homepage follows the selected reference's complete section order: announcement, header, hero, live indicators, tracks, learning steps, courses/bootcamps, mentors, companies, verified experiences, closing CTA, footer.
 - The backend is authoritative for `state`, `enrollmentOpen`, `closedReason`, `seatsLeft`, `refundable`, payment, and access control.
 - Preserve every existing route and role behavior; no database migration is authorized by this plan.
@@ -1016,7 +1017,7 @@ The JSX order must be:
 10. live indicator strip: published bootcamp count from successful bootcamp data, course total from `PublicCoursePage.total`, unique mentor count derived from bootcamp mentors, and an unavailable marker for community size because no public aggregate exists; never fabricate counts
 11. professional tracks derived from unique `course.category.name` values; when no categories exist, show one honest preparation state instead of six invented tracks
 12. four numbered learning steps
-13. published courses and bootcamps with real state, date, duration, price, and seats; course images use `thumbnailUrl` first, then `etra-code-fallback.webp` or `etra-data-fallback.webp` by deterministic category/level mapping
+13. published courses and bootcamps with real state, date, duration, price, and seats; images use only `etra-code-fallback.webp` or `etra-data-fallback.webp` by deterministic category/level mapping. Do not render raw `thumbnailUrl` because no public media-approval invariant exists yet.
 14. verified mentor records deduplicated from `bootcamp.mentor`, rendered as name, specialization context, and geometric initials without `avatarUrl` or any `<img>`
 15. ETRA for companies CTA
 16. approved learner reviews only; because no public reviews endpoint exists in this plan, render the honest empty state «سننشر تجارب موثقة هنا فور اعتمادها» and no quote/name/rating
