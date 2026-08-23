@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { backendErrorMessage, backendGet } from './backendClient'
+import { BackendError, backendErrorMessage, backendGet } from './backendClient'
 import {
   resourceFailure,
   resourceLoading,
@@ -35,7 +35,13 @@ export function useBackendResource<T>(params: {
       })
       .catch((error: unknown) => {
         if (!cancelled) {
-          setState(resourceFailure(initial, backendErrorMessage(error, errorMessage)))
+          setState(
+            resourceFailure(
+              initial,
+              backendErrorMessage(error, errorMessage),
+              error instanceof BackendError ? error.status : null,
+            ),
+          )
         }
       })
 

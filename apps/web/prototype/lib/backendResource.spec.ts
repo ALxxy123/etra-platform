@@ -16,6 +16,16 @@ describe('backend resource state', () => {
       status: 'error',
       data: [],
       error: 'تعذر تحميل المعسكرات',
+      errorStatus: null,
+    })
+  })
+
+  it('preserves a backend 404 so detail screens can render not-found without retry', () => {
+    expect(resourceFailure(null, 'هذا المعسكر غير موجود', 404)).toEqual({
+      status: 'error',
+      data: null,
+      error: 'هذا المعسكر غير موجود',
+      errorStatus: 404,
     })
   })
 
@@ -24,6 +34,7 @@ describe('backend resource state', () => {
       status: 'success',
       data: [1],
       error: null,
+      errorStatus: null,
     })
   })
 })

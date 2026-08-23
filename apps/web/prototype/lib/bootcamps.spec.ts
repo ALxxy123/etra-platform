@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { bootcampPrimaryAction } from './bootcampEditorial'
 import { bootcampBadge, discountPercent, type Bootcamp } from './bootcamps'
 
 function bootcamp(overrides: Partial<Bootcamp> = {}, course: Partial<Bootcamp['course']> = {}): Bootcamp {
@@ -76,4 +77,12 @@ describe('شارة البطاقة', () => {
   it('لا شارة لمعسكر عادي بلا خصم ولا ندرة', () => {
     expect(bootcampBadge(bootcamp({ seatsLeft: null }, { compareAtPrice: null }))).toBeNull()
   })
+})
+
+it('لا يعرض دعوة شراء لمعسكر مغلق', () => {
+  expect(
+    bootcampPrimaryAction(
+      bootcamp({ enrollmentOpen: false, closedReason: 'ENROLLMENT_CLOSED' }),
+    ),
+  ).toBe('أُغلق التسجيل')
 })

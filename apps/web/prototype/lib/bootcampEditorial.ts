@@ -1,5 +1,17 @@
 import type { Bootcamp } from './bootcamps'
 
+type DetailResourceStatus = 'loading' | 'success' | 'empty' | 'error'
+
+export function bootcampDetailResourceView(
+  status: DetailResourceStatus,
+  errorStatus: number | null,
+): DetailResourceStatus | 'not-found' {
+  if (status === 'empty' || (status === 'error' && errorStatus === 404)) {
+    return 'not-found'
+  }
+  return status
+}
+
 export function selectEditorialBootcamps(rows: Bootcamp[]): {
   featured: Bootcamp | null
   supporting: Bootcamp[]

@@ -1,11 +1,11 @@
 export type ResourceState<T> =
-  | { status: 'loading'; data: T; error: null }
-  | { status: 'success'; data: T; error: null }
-  | { status: 'empty'; data: T; error: null }
-  | { status: 'error'; data: T; error: string }
+  | { status: 'loading'; data: T; error: null; errorStatus: null }
+  | { status: 'success'; data: T; error: null; errorStatus: null }
+  | { status: 'empty'; data: T; error: null; errorStatus: null }
+  | { status: 'error'; data: T; error: string; errorStatus: number | null }
 
 export function resourceLoading<T>(data: T): ResourceState<T> {
-  return { status: 'loading', data, error: null }
+  return { status: 'loading', data, error: null, errorStatus: null }
 }
 
 export function resourceSuccess<T>(
@@ -13,10 +13,14 @@ export function resourceSuccess<T>(
   isEmpty: (value: T) => boolean,
 ): ResourceState<T> {
   return isEmpty(data)
-    ? { status: 'empty', data, error: null }
-    : { status: 'success', data, error: null }
+    ? { status: 'empty', data, error: null, errorStatus: null }
+    : { status: 'success', data, error: null, errorStatus: null }
 }
 
-export function resourceFailure<T>(data: T, error: string): ResourceState<T> {
-  return { status: 'error', data, error }
+export function resourceFailure<T>(
+  data: T,
+  error: string,
+  errorStatus: number | null = null,
+): ResourceState<T> {
+  return { status: 'error', data, error, errorStatus }
 }

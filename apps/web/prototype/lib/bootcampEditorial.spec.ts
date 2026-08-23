@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Bootcamp } from './bootcamps'
 import {
+  bootcampDetailResourceView,
   bootcampPrimaryAction,
   formatCohortDuration,
   selectEditorialBootcamps,
@@ -74,5 +75,13 @@ describe('editorial bootcamp copy', () => {
         row('sold', { enrollmentOpen: false, closedReason: 'SOLD_OUT', seatsLeft: 0 }),
       ),
     ).toBe('اكتملت المقاعد')
+  })
+})
+
+describe('bootcamp detail resource view', () => {
+  it('renders backend 404 as not-found while other failures remain retryable errors', () => {
+    expect(bootcampDetailResourceView('error', 404)).toBe('not-found')
+    expect(bootcampDetailResourceView('error', 500)).toBe('error')
+    expect(bootcampDetailResourceView('empty', null)).toBe('not-found')
   })
 })
