@@ -52,4 +52,15 @@ describe('ETRA public editorial foundation', () => {
     expect(publicLayoutImport).toBeGreaterThan(-1)
     expect(editorialImport).toBeGreaterThan(publicLayoutImport)
   })
+
+  it('keeps the approved primary public navigation and removes emoji navigation', () => {
+    const header = readFileSync(
+      resolve(root, 'apps/web/prototype/layouts/public/PublicHeader.tsx'),
+      'utf8',
+    )
+    for (const label of ['الرئيسية', 'المعسكرات', 'تجربة التعلّم', 'عن إترا']) {
+      expect(header).toContain(label)
+    }
+    expect(header).not.toMatch(/[🎯🛒💳🎓🏆]/u)
+  })
 })
