@@ -16,6 +16,8 @@
 - Keep ETRA purple `#5234B7` and `#9E59CD` as decisive accents, not page-wide generic gradients.
 - Use warm paper, near-black ink, square or 4–12px corners, fine rules, flat surfaces, and almost no shadow.
 - Do not add emoji, fake ratings, fake testimonials, fake metrics, AI robots, brains, circuitry heads, neon cyberpunk, glassmorphism, floating blobs, or card-inside-card layouts.
+- Do not show humans in any raster asset: no faces, bodies, hands, silhouettes, reflections, or photographic avatars. Mentor cards are typographic with geometric, non-human identifiers.
+- The homepage follows the selected reference's complete section order: announcement, header, hero, live indicators, tracks, learning steps, courses/bootcamps, mentors, companies, verified experiences, closing CTA, footer.
 - The backend is authoritative for `state`, `enrollmentOpen`, `closedReason`, `seatsLeft`, `refundable`, payment, and access control.
 - Preserve every existing route and role behavior; no database migration is authorized by this plan.
 - Keep all Arabic dates in the existing Riyadh/Gregorian formatting contract.
@@ -25,7 +27,7 @@
 
 ## Program Split
 
-This plan ships a complete first subsystem: public brand introduction plus the full anonymous bootcamp discovery/detail/checkout entry. After its visual and functional checkpoint, create separate execution plans for:
+This plan ships a complete first subsystem: the full public landing narrative plus anonymous bootcamp discovery/detail/checkout. After its visual and functional checkpoint, create separate execution plans for:
 
 1. Store, subscriptions, cart, pricing, about, blog, join pages, and portals.
 2. Student, mentor, ambassador, and admin shells and screens.
@@ -48,13 +50,15 @@ This plan ships a complete first subsystem: public brand introduction plus the f
 - `apps/web/prototype/layouts/public/PublicHeader.tsx` — responsive public masthead with real auth/cart destinations.
 - `apps/web/prototype/layouts/public/PublicFooter.tsx` — restrained editorial footer with existing legal/contact links.
 - `apps/web/prototype/layouts/public/public-shell.css` — shell styling.
-- `apps/web/prototype/pages/editorial/LandingPage.tsx` — approved “about ETRA then bootcamps” home surface.
+- `apps/web/prototype/pages/editorial/LandingPage.tsx` — approved full reference-ordered public home surface.
 - `apps/web/prototype/pages/editorial/landing-editorial.css` — exact desktop/mobile composition.
 - `apps/web/prototype/pages/editorial/BootcampProgramme.tsx` — shared editorial bootcamp entry.
 - `apps/web/prototype/pages/editorial/BootcampResourceState.tsx` — loading/empty/error presentation.
-- `apps/web/public/editorial/etra-workshop-hero.webp` — production hero image without text or identifiable faces.
-- `apps/web/public/editorial/etra-workshop-fallback.webp` — fallback programme image.
-- `apps/api/src/modules/courses/bootcamps.service.spec.ts` — anonymous/private response boundary tests.
+- `apps/web/public/editorial/etra-workshop-hero.webp` — production hero still life with no human presence.
+- `apps/web/public/editorial/etra-code-fallback.webp` — fallback for web/software programmes.
+- `apps/web/public/editorial/etra-data-fallback.webp` — fallback for data/security/mobile programmes.
+- `apps/api/src/modules/courses/bootcamps.service.spec.ts` — anonymous/private bootcamp response boundary tests.
+- `apps/api/src/modules/courses/courses.service.spec.ts` — anonymous published-course privacy tests.
 - `apps/web/DESIGN.md` — built platform design system, written only after the final visual review.
 
 ### Modify
@@ -70,6 +74,7 @@ This plan ships a complete first subsystem: public brand introduction plus the f
 - `apps/web/prototype/lib/bootcamps.ts` — focused display helpers only; do not compute business state.
 - `apps/web/prototype/lib/bootcamps.spec.ts` — CTA/display copy coverage.
 - `apps/api/src/modules/courses/bootcamps.service.ts` — omit private `course.discordUrl` from anonymous public views.
+- `apps/api/src/modules/courses/courses.service.ts` — return a sanitized public course projection from anonymous list/detail routes.
 - `docs/ASSETS.md` — image source/prompt/provenance.
 
 ### Retire After Replacement
@@ -643,12 +648,13 @@ For the patch selection, stage only the `ENROLLMENT_CLOSED` display branch added
 
 **Files:**
 - Create: `apps/web/public/editorial/etra-workshop-hero.webp`
-- Create: `apps/web/public/editorial/etra-workshop-fallback.webp`
+- Create: `apps/web/public/editorial/etra-code-fallback.webp`
+- Create: `apps/web/public/editorial/etra-data-fallback.webp`
 - Modify: `docs/ASSETS.md`
 
 **Interfaces:**
-- Consumes: the approved comp and its black/white workshop-photo treatment.
-- Produces: a 3:2 hero source and 4:3 fallback source with embedded provenance.
+- Consumes: the final approved full-page comp and its black/violet technology still-life treatment.
+- Produces: a 3:2 hero source and two 4:3 programme fallbacks with embedded provenance and zero human presence.
 
 - [ ] **Step 1: Generate the hero source with Image Gen**
 
@@ -657,12 +663,12 @@ Use the built-in Image Gen tool with this exact prompt and the approved comp att
 ```text
 Use case: website hero photography
 Asset type: ETRA editorial homepage hero, 3:2 landscape
-Primary request: a premium Saudi technology workshop still life with an open laptop showing believable code, a paper notebook filled with product wireframes, a black ceramic cup with no visible brand, stacked technical books, and a projector casting one controlled violet beam across a wall of prototype notes
+Primary request: a premium Saudi technology workspace still life with an open laptop showing believable code, additional monitors showing product interfaces, a paper notebook filled with product wireframes, a black ceramic cup with no visible brand, stacked technical books, and one controlled violet light across a wall of prototype notes
 Style/medium: realistic editorial photography, high-fashion Arabic technology magazine, black-and-white base with restrained ETRA violet overprint
 Composition/framing: wide 3:2 crop, dense working table in the lower half, usable negative space without looking empty, no UI screenshot and no text
-Lighting/mood: low-key studio light, tactile paper detail, confident and human
+Lighting/mood: low-key studio light, tactile paper detail, precise and confident
 Color palette: near-black, warm paper, ETRA violet #5234B7
-Constraints: no identifiable faces, no logos, no words, no watermark, no robots, no glowing brains, no cyberpunk, no stock handshake
+Constraints: absolutely no people, faces, bodies, hands, silhouettes, or human reflections; no logos, words, watermark, robots, glowing brains, cyberpunk, or stock photography gestures
 ```
 
 Save the original generated output under `output/imagegen/etra-workshop-hero-source.png`, then convert it:
@@ -677,15 +683,17 @@ ffmpeg -y -i output/imagegen/etra-workshop-hero-source.png -vf "scale=1800:1200:
 Use the same prompt with these changed fields:
 
 ```text
-Asset type: ETRA programme fallback image, 4:3 landscape
-Composition/framing: close crop of wireframes, keyboard edge, pen, and controlled violet light; no cup; no text
+Asset type: ETRA web/software programme fallback image, 4:3 landscape
+Composition/framing: close crop of code screens, keyboard edge, notebook, and controlled violet light; no cup; no text and no human presence
 ```
 
 Convert:
 
 ```powershell
-ffmpeg -y -i output/imagegen/etra-workshop-fallback-source.png -vf "scale=1200:900:force_original_aspect_ratio=increase,crop=1200:900" -c:v libwebp -quality 84 apps/web/public/editorial/etra-workshop-fallback.webp
+ffmpeg -y -i output/imagegen/etra-code-fallback-source.png -vf "scale=1200:900:force_original_aspect_ratio=increase,crop=1200:900" -c:v libwebp -quality 84 apps/web/public/editorial/etra-code-fallback.webp
 ```
+
+Generate a second 4:3 fallback for data/security/mobile programmes: an empty premium desk with a data dashboard, security interface, and smartphone product UI under restrained violet light. Apply the same absolute no-human constraint and save it as `etra-data-fallback.webp`.
 
 - [ ] **Step 3: Verify dimensions and provenance**
 
@@ -693,7 +701,8 @@ Run:
 
 ```powershell
 ffprobe -v error -show_entries stream=width,height -of csv=p=0 apps/web/public/editorial/etra-workshop-hero.webp
-ffprobe -v error -show_entries stream=width,height -of csv=p=0 apps/web/public/editorial/etra-workshop-fallback.webp
+ffprobe -v error -show_entries stream=width,height -of csv=p=0 apps/web/public/editorial/etra-code-fallback.webp
+ffprobe -v error -show_entries stream=width,height -of csv=p=0 apps/web/public/editorial/etra-data-fallback.webp
 node C:\Users\Gamer\.agents\skills\impeccable\scripts\embed-prompt.mjs --scan apps/web/public/editorial
 ```
 
@@ -706,14 +715,15 @@ Append to `docs/ASSETS.md`:
 ```markdown
 ## ETRA Editorial Platform
 
-- `apps/web/public/editorial/etra-workshop-hero.webp` — generated for the approved 2026-08-23 editorial homepage; prompt embedded in file metadata; no identifiable faces or third-party marks.
-- `apps/web/public/editorial/etra-workshop-fallback.webp` — generated programme fallback in the same visual family; prompt embedded in file metadata; no identifiable faces or third-party marks.
+- `apps/web/public/editorial/etra-workshop-hero.webp` — generated for the approved 2026-08-23 editorial homepage; prompt embedded in file metadata; no human presence or third-party marks.
+- `apps/web/public/editorial/etra-code-fallback.webp` — generated software-programme fallback in the same visual family; prompt embedded in file metadata; no human presence or third-party marks.
+- `apps/web/public/editorial/etra-data-fallback.webp` — generated data/security/mobile fallback in the same visual family; prompt embedded in file metadata; no human presence or third-party marks.
 ```
 
 - [ ] **Step 5: Commit Task 4**
 
 ```powershell
-git add -- apps/web/public/editorial/etra-workshop-hero.webp apps/web/public/editorial/etra-workshop-fallback.webp docs/ASSETS.md
+git add -- apps/web/public/editorial/etra-workshop-hero.webp apps/web/public/editorial/etra-code-fallback.webp apps/web/public/editorial/etra-data-fallback.webp docs/ASSETS.md
 git commit -m "feat(web): add ETRA editorial workshop imagery"
 ```
 
@@ -878,7 +888,7 @@ const file = resolve(import.meta.dirname, 'LandingPage.tsx')
 describe('approved ETRA homepage content', () => {
   it('introduces ETRA before rendering live bootcamps', () => {
     const source = readFileSync(file, 'utf8')
-    const aboutIndex = source.indexOf('إترا، مساحة تبني فيها مهارتك التقنية')
+    const aboutIndex = source.indexOf('تعلّم التقنية بمسار واضح')
     const bootcampIndex = source.indexOf('المعسكرات القادمة')
     expect(aboutIndex).toBeGreaterThan(-1)
     expect(bootcampIndex).toBeGreaterThan(aboutIndex)
@@ -889,6 +899,26 @@ describe('approved ETRA homepage content', () => {
     expect(source).toContain("path: '/courses/bootcamps'")
     expect(source).not.toContain('آلاف المتعلّمين')
     expect(source).not.toContain('★★★★★')
+  })
+
+  it('keeps the approved full-page section order', () => {
+    const source = readFileSync(file, 'utf8')
+    const ordered = [
+      'المؤشرات الحية',
+      'المسارات الاحترافية',
+      'كيف نتعلّم في إترا؟',
+      'الدورات والمعسكرات',
+      'مرشدين ممارسين',
+      'إترا للشركات',
+      'تجارب متعلمي إترا',
+      'جاهز تبدأ رحلتك التقنية؟',
+    ]
+    let cursor = -1
+    for (const label of ordered) {
+      const next = source.indexOf(label)
+      expect(next).toBeGreaterThan(cursor)
+      cursor = next
+    }
   })
 })
 ```
@@ -972,7 +1002,14 @@ The JSX order must be:
 7. `<section className="editorial-bootcamps" aria-labelledby="home-bootcamps-title">`
 8. `<p className="editorial-index">02 / المعسكرات القادمة</p>`
 9. real resource state or featured/supporting programmes
-10. restrained links to `/about#learning-experience`, `/blog`, and `/store/products` below the main bootcamp block; do not rebuild the old long stack in this phase.
+10. live indicator strip using only safe public aggregates or honest unavailable markers; never fabricate counts
+11. professional tracks derived from published course categories
+12. four numbered learning steps
+13. published courses and bootcamps with real state, date, duration, price, and seats
+14. verified mentor records rendered without photographic avatars
+15. ETRA for companies CTA
+16. approved learner reviews only, with an honest empty state when no public source exists
+17. closing CTA and the full public footer
 
 - [ ] **Step 6: Match the approved composition in CSS**
 
@@ -1193,15 +1230,17 @@ git commit -m "feat(web): redesign public bootcamp journey"
 
 ---
 
-### Task 8: Harden the Anonymous Bootcamp API Contract
+### Task 8: Harden Anonymous Course and Bootcamp API Contracts
 
 **Files:**
 - Create: `apps/api/src/modules/courses/bootcamps.service.spec.ts`
+- Create: `apps/api/src/modules/courses/courses.service.spec.ts`
 - Modify: `apps/api/src/modules/courses/bootcamps.service.ts`
+- Modify: `apps/api/src/modules/courses/courses.service.ts`
 
 **Interfaces:**
 - Consumes: Prisma `Course`, `evaluateBootcamp`, and existing role-specific service methods.
-- Produces: anonymous views with no nested or top-level `discordUrl`; enrolled/admin/mentor views retain authorized private data.
+- Produces: anonymous bootcamp and published-course views with no nested or top-level `discordUrl`, `createdById`, or payment-provider identifiers; enrolled/admin/mentor views retain authorized private data.
 
 - [ ] **Step 1: Write the failing privacy test**
 
@@ -1323,11 +1362,26 @@ pnpm --filter @etra/api typecheck
 
 Expected: PASS.
 
-- [ ] **Step 6: Commit Task 8**
+- [ ] **Step 6: Add public course list/detail privacy tests and sanitize their projection**
+
+In `courses.service.spec.ts`, prove that anonymous `list()` and `findBySlug()` results omit `discordUrl`, `createdById`, and `streampayProductId` while preserving the public fields consumed by cards and detail pages (`id`, `title`, `slug`, `thumbnailUrl`, `price`, `isFree`, `level`, `category`, dates, duration, and seat count). Run the test before implementation and confirm it fails on the current raw Prisma result.
+
+Implement one shared private-field omission helper or explicit public mapper in `courses.service.ts`; do not change admin/mentor service methods or the purchased bootcamp detail contract.
+
+Run:
 
 ```powershell
-git add -- apps/api/src/modules/courses/bootcamps.service.ts apps/api/src/modules/courses/bootcamps.service.spec.ts
-git commit -m "fix(api): protect private bootcamp join links"
+pnpm exec vitest run apps/api/src/modules/courses/courses.service.spec.ts apps/api/src/modules/courses/bootcamps.service.spec.ts
+pnpm --filter @etra/api typecheck
+```
+
+Expected: PASS.
+
+- [ ] **Step 7: Commit Task 8**
+
+```powershell
+git add -- apps/api/src/modules/courses/bootcamps.service.ts apps/api/src/modules/courses/bootcamps.service.spec.ts apps/api/src/modules/courses/courses.service.ts apps/api/src/modules/courses/courses.service.spec.ts
+git commit -m "fix(api): protect private course and bootcamp fields"
 ```
 
 ---
@@ -1373,7 +1427,7 @@ Expected: API on `http://localhost:4000`, web on `http://localhost:3000`, and at
 
 Capture `/` at 1440×1024 after fonts and images settle. Save it as `.impeccable/review/hero-repro.png`. Compare beside:
 
-`docs/superpowers/specs/assets/2026-08-23-etra-editorial-platform-approved.png`
+`docs/superpowers/specs/assets/2026-08-23-etra-editorial-platform-approved.png` (the final full-page, no-human revision)
 
 One batched fix pass must address:
 
@@ -1438,7 +1492,7 @@ Thmanyah Sans 300/400/500/700/800 is the UI and display family. Display lines ar
 Use the `--etra-public-*` variables in `prototype/theme/public-editorial.css`. Corners are 4–12px; shadows are exceptional; rules and alignment provide separation.
 
 ## Imagery
-Use ETRA-owned or generated workshop photography with non-identifiable subjects, restrained violet treatment, and embedded provenance. Never use robots, glowing brains, fake profiles, or stock-photo gestures.
+Use ETRA-owned or generated technology still-life photography with no human presence, restrained violet treatment, and embedded provenance. Never use photographic avatars, people, hands, silhouettes, reflections, robots, glowing brains, fake profiles, or stock-photo gestures.
 
 ## Components
 The public header is compact and task-focused. Programme entries use uneven editorial composition. Dashboards inherit typography and tokens later but keep operational density.
