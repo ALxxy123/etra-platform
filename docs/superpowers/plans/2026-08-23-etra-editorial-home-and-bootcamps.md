@@ -871,7 +871,7 @@ git commit -m "feat(web): rebuild public editorial shell"
 - Modify: `apps/web/prototype/pages/landing-shaguf.css`
 
 **Interfaces:**
-- Consumes: `useBackendResource<Bootcamp[]>`, `selectEditorialBootcamps`, `formatBootcampDate`, `formatCohortDuration`, `bootcampBadge`, and `/courses/bootcamps`.
+- Consumes: `useBackendResource<Bootcamp[]>`, `useBackendResource<PublicCoursePage>`, `selectEditorialBootcamps`, `formatBootcampDate`, `formatCohortDuration`, `bootcampBadge`, `/courses/bootcamps`, and `/courses?pageSize=24`.
 - Produces: `LandingPage`, `BootcampProgramme`, and reusable resource-state UI.
 
 - [ ] **Step 1: Add a homepage content contract test**
@@ -897,8 +897,10 @@ describe('approved ETRA homepage content', () => {
   it('uses the real public bootcamp endpoint and no fake trust claims', () => {
     const source = readFileSync(file, 'utf8')
     expect(source).toContain("path: '/courses/bootcamps'")
+    expect(source).toContain("path: '/courses?pageSize=24'")
     expect(source).not.toContain('آلاف المتعلّمين')
     expect(source).not.toContain('★★★★★')
+    expect(source).not.toContain('avatarUrl')
   })
 
   it('keeps the approved full-page section order', () => {
@@ -981,15 +983,24 @@ const NO_BOOTCAMPS: Bootcamp[] = []
 const isEmptyBootcamps = (rows: Bootcamp[]) => rows.length === 0
 
 export function LandingPage() {
-  const resource = useBackendResource<Bootcamp[]>({
+  const bootcamps = useBackendResource<Bootcamp[]>({
     path: '/courses/bootcamps',
     initial: NO_BOOTCAMPS,
     auth: false,
     isEmpty: isEmptyBootcamps,
     errorMessage: 'تعذّر تحميل المعسكرات. حاول مجدداً.',
   })
-  const { featured, supporting } = selectEditorialBootcamps(resource.data)
+  const courses = useBackendResource<PublicCoursePage>({
+    path: '/courses?pageSize=24',
+    initial: EMPTY_COURSE_PAGE,
+    auth: false,
+    isEmpty: (page) => page.items.length === 0,
+    errorMessage: 'تعذّر تحميل الدورات. حاول مجدداً.',
+  })
+  const { featured, supporting } = selectEditorialBootcamps(bootcamps.data)
 ```
+
+Define `PublicCourse` locally with only the sanitized public fields consumed by the page: `id`, `title`, `slug`, `shortDescription`, `thumbnailUrl`, `price`, `isFree`, `level`, `durationMinutes`, and optional `category.name`. Do not type or consume private course fields.
 
 The JSX order must be:
 
@@ -1002,13 +1013,13 @@ The JSX order must be:
 7. `<section className="editorial-bootcamps" aria-labelledby="home-bootcamps-title">`
 8. `<p className="editorial-index">02 / المعسكرات القادمة</p>`
 9. real resource state or featured/supporting programmes
-10. live indicator strip using only safe public aggregates or honest unavailable markers; never fabricate counts
-11. professional tracks derived from published course categories
+10. live indicator strip: published bootcamp count from successful bootcamp data, course total from `PublicCoursePage.total`, unique mentor count derived from bootcamp mentors, and an unavailable marker for community size because no public aggregate exists; never fabricate counts
+11. professional tracks derived from unique `course.category.name` values; when no categories exist, show one honest preparation state instead of six invented tracks
 12. four numbered learning steps
-13. published courses and bootcamps with real state, date, duration, price, and seats
-14. verified mentor records rendered without photographic avatars
+13. published courses and bootcamps with real state, date, duration, price, and seats; course images use `thumbnailUrl` first, then `etra-code-fallback.webp` or `etra-data-fallback.webp` by deterministic category/level mapping
+14. verified mentor records deduplicated from `bootcamp.mentor`, rendered as name, specialization context, and geometric initials without `avatarUrl` or any `<img>`
 15. ETRA for companies CTA
-16. approved learner reviews only, with an honest empty state when no public source exists
+16. approved learner reviews only; because no public reviews endpoint exists in this plan, render the honest empty state «سننشر تجارب موثقة هنا فور اعتمادها» and no quote/name/rating
 17. closing CTA and the full public footer
 
 - [ ] **Step 6: Match the approved composition in CSS**
