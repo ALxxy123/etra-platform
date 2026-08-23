@@ -73,6 +73,15 @@ describe('editorial bootcamp programme', () => {
     expect(markup).toContain('مجاني')
   })
 
+  it('renders unavailable copy for empty, whitespace, and non-finite prices', () => {
+    for (const price of ['', '   ', Number.POSITIVE_INFINITY]) {
+      const markup = renderProgramme(bootcamp({ isFree: false, price }))
+
+      expect(markup).toContain('السعر يُعلن قريباً')
+      expect(markup).not.toContain('مجاني')
+    }
+  })
+
   it('ignores backend thumbnails and selects an approved deterministic still life', () => {
     const markup = renderProgramme(
       bootcamp({

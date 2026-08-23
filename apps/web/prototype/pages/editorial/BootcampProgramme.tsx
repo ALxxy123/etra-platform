@@ -23,9 +23,10 @@ function programmeStillLife(bootcamp: Bootcamp) {
 
 function programmePrice(bootcamp: Bootcamp) {
   const { isFree, price } = bootcamp.course
-  if (isFree || Number(price) === 0) return 'مجاني'
+  if (typeof price === 'string' && price.trim() === '') return 'السعر يُعلن قريباً'
   const numericPrice = Number(price)
   if (!Number.isFinite(numericPrice)) return 'السعر يُعلن قريباً'
+  if (isFree || numericPrice === 0) return 'مجاني'
   return new Intl.NumberFormat('ar-SA', {
     style: 'currency',
     currency: 'SAR',

@@ -18,6 +18,13 @@ import './bootcamps.css'
 
 const NO_BOOTCAMPS: Bootcamp[] = []
 
+function publicBootcampStillLife(bootcamp: Bootcamp) {
+  const context = `${bootcamp.course.title} ${bootcamp.course.level}`.toLowerCase()
+  return /(بيانات|data|أمن|امن|security|جوال|mobile)/.test(context)
+    ? '/editorial/etra-data-fallback.webp'
+    : '/editorial/etra-code-fallback.webp'
+}
+
 export function BootcampsPage() {
   const bootcamps = useBackendData<Bootcamp[]>('/courses/bootcamps', NO_BOOTCAMPS, false)
 
@@ -79,11 +86,11 @@ export function BootcampCard({ bootcamp }: { bootcamp: Bootcamp }) {
   return (
     <article className="bootcamp-card">
       <Link to={`/bootcamps/${course.slug}`} className="bootcamp-card__media">
-        {course.thumbnailUrl ? (
-          <img src={course.thumbnailUrl} alt="" loading="lazy" />
-        ) : (
-          <span className="bootcamp-card__placeholder">ETRA</span>
-        )}
+        <img
+          src={publicBootcampStillLife(bootcamp)}
+          alt={`مشهد تقني لمعسكر ${course.title}`}
+          loading="lazy"
+        />
         {badge ? (
           <span className={`bootcamp-card__badge bootcamp-card__badge--${badge.tone}`}>
             {badge.text}
@@ -177,13 +184,11 @@ export function BootcampDetailPage() {
 
         <div className="bootcamp-detail__grid">
           <div className="bootcamp-detail__main">
-            {course.thumbnailUrl ? (
-              <img
-                className="bootcamp-detail__cover"
-                src={course.thumbnailUrl}
-                alt={course.title}
-              />
-            ) : null}
+            <img
+              className="bootcamp-detail__cover"
+              src={publicBootcampStillLife(bootcamp)}
+              alt={`مشهد تقني لمعسكر ${course.title}`}
+            />
             <p className="bootcamp-detail__desc">
               {course.description ?? course.shortDescription ?? ''}
             </p>
