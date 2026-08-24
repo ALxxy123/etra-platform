@@ -10,7 +10,9 @@ export const createCourseSchema = z.object({
     .regex(/^[a-z0-9-]+$/, 'slug يجب أن يكون أحرف صغيرة وأرقام وشرطات فقط'),
   shortDescription: z.string().max(300).optional(),
   description: z.string().optional(),
-  thumbnailUrl: z.string().url().optional(),
+  // `null` يمسح صورة قائمة. بلا ذلك كان الأدمن يضع غلافاً ولا يستطيع نزعه:
+  // الحقل الغائب يُقرأ «لا تغيّره»، والنصّ الفارغ يرتدّ بخطأ `url()`.
+  thumbnailUrl: z.string().url().nullable().optional(),
   price: z.number().nonnegative().default(0),
   isFree: z.boolean().default(false),
   level: z
@@ -28,7 +30,11 @@ export const createCourseSchema = z.object({
     ])
     .default(COURSE_STATUS.DRAFT),
   language: z.string().default('ar'),
-  categoryId: z.string().uuid().optional(),
+  // موجودان في `schema.prisma` ولم يكن أي مسار يكتبهما، فكانت الواجهة تعرض
+  // مدّة مختلَقة (ساعة واحدة) لكل دورة. صفر = «غير محدّدة» فلا تُعرض.
+  durationMinutes: z.number().int().nonnegative().optional(),
+  promoVideoUrl: z.string().url().nullable().optional(),
+  categoryId: z.string().uuid().nullable().optional(),
 
   // ---- المعسكر ----
   kind: z.enum(['COURSE', 'BOOTCAMP']).default('COURSE'),
@@ -60,3 +66,29 @@ export const updateProgressSchema = z.object({
   completed: z.boolean().default(false),
 });
 export type UpdateProgressInput = z.infer<typeof updateProgressSchema>;
+
+/**
+ * تصنيف الدورات (المجال: برمجة، تصميم، بيانات…). كان الجدول موجوداً في
+ * المخطّط بلا أي مسار يكتبه، فبقي `categoryId` فارغاً دائماً وعرضت الواجهة
+ * اسم المستوى («مبتدئ») مكان المجال.
+ */
+export const createCourseCategorySchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  slug: z
+    .string()
+    .trim()
+    .min(2)
+    .max(80)
+    .regex(/^[a-z0-9-]+$/, 'slug يجب أن يكون أحرف صغيرة وأرقام وشرطات فقط'),
+  description: z.string().trim().max(300).nullable().optional(),
+  iconUrl: z.string().url().nullable().optional(),
+  order: z.number().int().nonnegative().default(0),
+});
+export type CreateCourseCategoryInput = z.infer<
+  typeof createCourseCategorySchema
+>;
+
+export const updateCourseCategorySchema = createCourseCategorySchema.partial();
+export type UpdateCourseCategoryInput = z.infer<
+  typeof updateCourseCategorySchema
+>;

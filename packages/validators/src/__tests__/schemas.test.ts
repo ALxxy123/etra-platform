@@ -64,6 +64,43 @@ describe('createCourseSchema', () => {
   })
 
   it('يرفض سعراً سالباً', () => {
-    expect(createCourseSchema.safeParse({ title: 'دورة', slug: 'ok', price: -5 }).success).toBe(false)
+    // slug صالح عمداً: بـ`ok` كان الاختبار ينجح بسبب قِصَر الـslug لا بسبب السعر
+    expect(createCourseSchema.safeParse({ title: 'دورة', slug: 'ok-slug', price: -5 }).success).toBe(
+      false,
+    )
+  })
+
+  it('يقبل thumbnailUrl فارغاً بـnull ليمسح غلافاً قائماً', () => {
+    const base = { title: 'دورة', slug: 'ok-slug' }
+    expect(createCourseSchema.safeParse({ ...base, thumbnailUrl: null }).success).toBe(true)
+    // النصّ الفارغ ليس رابطاً — يبقى مرفوضاً
+    expect(createCourseSchema.safeParse({ ...base, thumbnailUrl: '' }).success).toBe(false)
+  })
+})
+
+describe('حقول المعسكر', () => {
+  const base = { title: 'معسكر', slug: 'bootcamp', kind: 'BOOTCAMP' as const }
+
+  it('تقبل null لمسح قيمة قائمة', () => {
+    const parsed = createCourseSchema.parse({
+      ...base,
+      compareAtPrice: null,
+      seats: null,
+      startsAt: null,
+      discordUrl: null,
+    })
+    expect(parsed.seats).toBeNull()
+    expect(parsed.startsAt).toBeNull()
+  })
+
+  it('ترفض مقاعد صفراً أو كسراً — القيد نفسه في القاعدة', () => {
+    expect(createCourseSchema.safeParse({ ...base, seats: 0 }).success).toBe(false)
+    expect(createCourseSchema.safeParse({ ...base, seats: 2.5 }).success).toBe(false)
+    expect(createCourseSchema.safeParse({ ...base, seats: 40 }).success).toBe(true)
+  })
+
+  it('تحوّل التاريخ النصّي إلى Date', () => {
+    const parsed = createCourseSchema.parse({ ...base, startsAt: '2026-12-08T17:00:00.000Z' })
+    expect(parsed.startsAt).toBeInstanceOf(Date)
   })
 })

@@ -56,6 +56,10 @@ export class CoursesService {
   }): Promise<PaginatedResult<PublicCatalogCourseView>> {
     const where: Prisma.CourseWhereInput = {
       status: 'PUBLISHED',
+      // المعسكر `Course` بـ`kind = BOOTCAMP`، فبلا هذا الفلتر يتسرّب إلى
+      // كتالوج الدورات في الرئيسية والمتجر والبحث. له مساراته الخاصة
+      // (`/courses/bootcamps`) وصفحته الخاصة، ولا يُباع كدورة مسجّلة.
+      kind: 'COURSE',
       ...(params.categoryId ? { categoryId: params.categoryId } : {}),
       ...(params.level ? { level: params.level as never } : {}),
       ...(params.search
@@ -81,7 +85,9 @@ export class CoursesService {
 
   async getBySlugOrThrow(slug: string): Promise<PublicCatalogCourseView> {
     const course = await this.courses.findPublicBySlug(slug);
-    if (!course || course.status !== 'PUBLISHED') {
+    // المعسكر يُقدَّم من `/courses/bootcamps/:slug` بحالته ومقاعده وجلساته.
+    // تقديمه هنا كدورة يعطي صفحة بلا موعد ولا مقاعد ولا زرّ تسجيل صحيح.
+    if (!course || course.status !== 'PUBLISHED' || course.kind === 'BOOTCAMP') {
       throw new NotFoundException('الدورة غير موجودة');
     }
     return toPublicCourse(course);
@@ -97,14 +103,11 @@ export class CoursesService {
   async create(input: CreateCourseInput, createdById: string): Promise<Course> {
     const existing = await this.courses.findBySlug(input.slug);
     if (existing) throw new ConflictException('الـ slug مستخدم مسبقاً');
-    const { mentorId, ...rest } = input;
+    const { mentorId, categoryId, ...rest } = input;
     return this.guardSlug(() =>
       this.courses.create({
         ...rest,
-        ...(input.categoryId
-          ? { category: { connect: { id: input.categoryId } } }
-          : {}),
-        categoryId: undefined,
+        ...relationFor('category', categoryId),
         ...relationFor('mentor', mentorId),
         createdBy: { connect: { id: createdById } },
         ...(input.status === 'PUBLISHED' ? { publishedAt: new Date() } : {}),
@@ -126,10 +129,13 @@ export class CoursesService {
         throw new ConflictException('الـ slug مستخدم مسبقاً');
       }
     }
-    const { mentorId, ...rest } = stripCommerceFields(input, user);
+    const { mentorId, categoryId, ...rest } = stripCommerceFields(input, user);
     return this.guardSlug(() =>
       this.courses.update(id, {
         ...rest,
+        // العلاقة تُمرَّر كـconnect/disconnect لا كمفتاح قياسي: الأخير يمرّ
+        // بلا اعتراض من `as` ثم يرتدّ من Prisma وقت التنفيذ.
+        ...relationFor('category', categoryId),
         ...(mentorId === undefined ? {} : relationFor('mentor', mentorId)),
         ...(rest.status === 'PUBLISHED' ? { publishedAt: new Date() } : {}),
       } as Prisma.CourseUpdateInput),
@@ -217,7 +223,7 @@ export function stripCommerceFields<T extends Record<string, unknown>>(
 
 /** `null` يفكّ الارتباط، و`undefined` يتركه كما هو. */
 function relationFor(
-  name: 'mentor',
+  name: 'mentor' | 'category',
   id: string | null | undefined,
 ): Record<string, unknown> {
   if (id === undefined) return {};
