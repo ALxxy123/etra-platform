@@ -222,7 +222,11 @@ describe('AuthService.requestPasswordReset', () => {
           email: 'user@example.com',
         }),
       },
-      passwordResetToken: { create: vi.fn().mockResolvedValue({}) },
+      passwordResetToken: {
+        create: vi.fn().mockResolvedValue({}),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      $transaction: vi.fn().mockResolvedValue([]),
     };
     const send = vi.fn().mockResolvedValue(true);
     const config = {
@@ -258,12 +262,51 @@ describe('AuthService.requestPasswordReset', () => {
     expect(message.text).toContain(result?.token);
   });
 
+  /**
+   * إصدار رابط جديد يجب أن يُبطل ما سبقه: بدونه تتعايش عدّة روابط صالحة
+   * للمستخدم نفسه، فيكفي تسريب أقدمها لاختطاف الحساب رغم أن صاحبه طلب أحدث.
+   */
+  it('يُبطل روابط الاستعادة السابقة قبل إصدار رابط جديد', async () => {
+    const prisma = {
+      user: {
+        findFirst: vi.fn().mockResolvedValue({ id: 'user-1', email: 'u@e.com' }),
+      },
+      passwordResetToken: {
+        create: vi.fn().mockResolvedValue({}),
+        updateMany: vi.fn().mockResolvedValue({ count: 2 }),
+      },
+      $transaction: vi.fn().mockResolvedValue([]),
+    };
+    const service = new AuthService(
+      prisma as never,
+      {} as never,
+      { get: vi.fn().mockReturnValue(undefined) } as never,
+      { isConfigured: true, send: vi.fn().mockResolvedValue(true) } as never,
+      otpStub(),
+      settingsStub(),
+    );
+
+    await service.requestPasswordReset('u@e.com');
+
+    expect(prisma.passwordResetToken.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ userId: 'user-1', usedAt: null }),
+      }),
+    );
+    // الإبطال والإنشاء في معاملة واحدة: لا لحظة يبقى فيها المستخدم بلا رمز حيّ
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+  });
+
   it('surfaces a service error when the provider refuses the message', async () => {
     const prisma = {
       user: {
         findFirst: vi.fn().mockResolvedValue({ id: 'u', email: 'u@e.com' }),
       },
-      passwordResetToken: { create: vi.fn().mockResolvedValue({}) },
+      passwordResetToken: {
+        create: vi.fn().mockResolvedValue({}),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      $transaction: vi.fn().mockResolvedValue([]),
     };
     const service = new AuthService(
       prisma as never,

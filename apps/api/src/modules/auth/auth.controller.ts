@@ -200,7 +200,15 @@ export class AuthController {
     }
   }
 
+  /**
+   * حدّ ضيّق كـ`resend-otp`: كل نداء يرسل بريداً فعلياً.
+   *
+   * الحدّ العام (١٢٠/دقيقة) يعني قصف أي بريد مسجَّل بـ٧٬٢٠٠ رسالة/ساعة —
+   * وليس إزعاج الضحية وحدها: يستنزف حصة المُرسِل المدفوعة، وقد يوسم نطاقنا
+   * كمُرسِل مزعج فيتعطّل بريد المنصّة كلّه (رموز الدخول والإيصالات والشهادات).
+   */
   @Public()
+  @Throttle({ default: { ttl: 300_000, limit: 5 } })
   @HttpCode(HttpStatus.OK)
   @Post('request-reset')
   async requestReset(@Body() dto: RequestResetDto) {
@@ -209,7 +217,12 @@ export class AuthController {
     return { message: 'إن كان البريد مسجلاً فستصلك رسالة إعادة التعيين' };
   }
 
+  /**
+   * الرمز ٢٥٦ بت مُجزَّأ ووحيد الاستعمال، فالتخمين غير عملي أصلاً — الحدّ هنا
+   * انضباط لا دفاع أوّل، ويمنع العبث بالمسار.
+   */
   @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @HttpCode(HttpStatus.OK)
   @Post('reset-password')
   async resetPassword(@Body() dto: ResetPasswordDto) {

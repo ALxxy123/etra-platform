@@ -12,7 +12,10 @@ export const envSchema = z.object({
 
   // Auth
   JWT_ACCESS_SECRET: z.string().min(16),
-  JWT_REFRESH_SECRET: z.string().min(16),
+  // تاريخي: كانت رموز التجديد JWT. اليوم رموز التجديد عشوائية مُخزَّنة
+  // مُجزَّأة (sha256) في القاعدة — المتغيّر مقبول للتوافق مع النشر القديم
+  // لكنه غير مستخدم.
+  JWT_REFRESH_SECRET: z.string().min(16).optional(),
   ADMIN_BOOTSTRAP_TOKEN: z.string().min(12).optional(),
 
   // Redis (BullMQ + cache) — معطّل افتراضياً محلياً
