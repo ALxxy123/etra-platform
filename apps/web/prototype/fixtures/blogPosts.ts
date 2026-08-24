@@ -1,7 +1,18 @@
-export const BLOG_TOPIC_FILTERS = ['الكل', 'برمجية', 'تصميم', 'تقنية'] as const
-export type BlogTopicFilter = (typeof BLOG_TOPIC_FILTERS)[number]
+export const ALL_TOPICS = 'الكل'
 
-export type BlogTopic = 'برمجية' | 'تصميم' | 'تقنية'
+/** تصنيف المقال كما سُجّل في الباكند. غائب حتى يُسنده الأدمن. */
+export type BlogTopic = string
+
+/**
+ * قائمة التصنيفات تُبنى من المقالات المنشورة فعلاً، بدل ثلاثة أسماء ثابتة
+ * في الكود كانت تعرض فلاتر لا يطابقها مقال واحد.
+ */
+export function blogTopicFilters(): string[] {
+  const topics = Array.from(
+    new Set(BLOG_POSTS.map((post) => post.topic).filter((t): t is string => Boolean(t))),
+  )
+  return [ALL_TOPICS, ...topics]
+}
 
 export type BlogContentBlock =
   | { type: 'p'; text: string }
@@ -10,14 +21,15 @@ export type BlogContentBlock =
 
 export type BlogAuthor = {
   name: string
-  role: string
-  bio: string
+  /** لا يُختلق منصب ولا سيرة لكاتب حقيقي — يُخفيان حين يغيبان. */
+  role?: string
+  bio?: string
 }
 
 export type BlogPost = {
   slug: string
   title: string
-  topic: BlogTopic
+  topic?: BlogTopic
   gradient: 'a' | 'b' | 'c' | 'd'
   date: string
   readMin: string

@@ -91,12 +91,3 @@
   color: var(--text-primary);
 }
 
-.etra-course-card__rating {
-  font-size: 13px;
-  color: var(--text-muted);
-}
-
-.etra-course-card__stars {
-  color: #f59e0b;
-  letter-spacing: 1px;
-}

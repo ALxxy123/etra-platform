@@ -3,11 +3,9 @@ import { sampleCourses } from '../fixtures/common'
 export type EtraCartItem = {
   id: string
   title: string
-  instructor: string
-  org: string
-  domain: string
+  /** المجال من التصنيفات — غائب حتى يسنده الأدمن، فلا تُعرض شارته. */
+  domain?: string
   priceSar: number
-  visualTitle?: string
   gradient?: 'a' | 'b' | 'c' | 'd'
 }
 
@@ -166,11 +164,8 @@ export function courseToCartItem(courseId: string): EtraCartItem | null {
   return {
     id: c.id,
     title: c.title,
-    instructor: c.instructor,
-    org: c.org,
     domain: c.domain,
     priceSar: c.priceSar,
-    visualTitle: c.visualTitle,
     gradient: c.gradient,
   }
 }

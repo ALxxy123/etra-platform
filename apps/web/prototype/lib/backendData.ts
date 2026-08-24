@@ -20,7 +20,10 @@ type ApiCourse = {
   price?: number | string | null
   isFree: boolean
   level: string
+  /** `COURSE` أو `BOOTCAMP` — مصدر التصنيف الحقيقي في المتجر. */
+  kind?: string | null
   durationMinutes?: number | null
+  thumbnailUrl?: string | null
   category?: { name?: string | null } | null
 }
 
@@ -32,6 +35,7 @@ type ApiBlogPost = {
   content?: string | null
   publishedAt?: string | null
   author?: { fullName?: string | null } | null
+  category?: { name?: string | null } | null
 }
 
 async function get<T>(path: string): Promise<T> {
@@ -177,6 +181,39 @@ export async function resendOtpInBackend(input: {
   return (payload as Wrapped<OtpChallenge>).data
 }
 
+/** يطلب رابط إعادة تعيين كلمة المرور. الخادم يعيد رسالة موحّدة لعدم كشف البريد. */
+export async function requestPasswordResetInBackend(email: string): Promise<string> {
+  const res = await fetch(`${API_URL}/auth/request-reset`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  })
+  const payload = (await res.json()) as
+    | Wrapped<{ message: string }>
+    | { error?: string | { message?: string } }
+  if (!res.ok) throw new Error(readApiError(payload, 'تعذّر إرسال رابط الاستعادة. حاول مجدداً.'))
+  return (payload as Wrapped<{ message: string }>).data.message
+}
+
+/** يعيّن كلمة المرور الجديدة عبر رمز الرابط القادم من البريد. */
+export async function resetPasswordInBackend(input: {
+  token: string
+  password: string
+}): Promise<string> {
+  const res = await fetch(`${API_URL}/auth/reset-password`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  const payload = (await res.json()) as
+    | Wrapped<{ message: string }>
+    | { error?: string | { message?: string } }
+  if (!res.ok) throw new Error(readApiError(payload, 'تعذّر تغيير كلمة المرور. الرمز قد يكون منتهياً.'))
+  return (payload as Wrapped<{ message: string }>).data.message
+}
+
 /** رسائل الخادم عربية وجاهزة للعرض — نفضّلها على نص عام. */
 function readApiError(payload: unknown, fallback: string): string {
   const error = (payload as { error?: string | { message?: string } })?.error
@@ -208,31 +245,38 @@ export async function registerInBackend(input: {
   return (payload as Wrapped<OtpChallenge>).data
 }
 
-function mapCourse(course: ApiCourse, index: number): PrototypeCourse {
+/**
+ * تحويل دورة الباكند إلى بطاقة عرض. **القاعدة: ما لا يعرفه الباكند لا
+ * يُختلق هنا** — الحقل الناقص يُترك `undefined` فتُخفيه الواجهة.
+ *
+ * قبل ذلك كانت هذه الدالة تلفّق: مدّة ساعة لكل دورة بلا مدة، واسم المنصّة
+ * كمدرّب، ونصوص حشو للوصف، وتصنّف **كل دورة مدفوعة على أنها «معسكر»**.
+ */
+export function mapCourse(course: ApiCourse, index: number): PrototypeCourse {
   const priceSar = Number(course.price ?? 0)
-  const domain = course.category?.name ?? levelLabel(course.level)
   const gradient = (['a', 'b', 'c', 'd'] as const)[index % 4] ?? 'a'
+  const isBootcamp = course.kind === 'BOOTCAMP'
+  // صفر أو غياب = «غير محدّدة». لا تقريب لأعلى: كان `Math.max(1, …)` يحوّل
+  // كل دورة بلا مدة إلى «١ ساعة».
+  const minutes = course.durationMinutes ?? 0
+  const hours = minutes > 0 ? Math.round(minutes / 60) : undefined
+  const summary = course.shortDescription ?? course.description ?? undefined
   return {
     id: course.id,
     slug: course.slug,
-    domain,
+    domain: course.category?.name ?? undefined,
     title: course.title,
-    instructor: 'منصة إترا',
     price: course.isFree || priceSar === 0 ? 'مجاناً' : formatArCurrency(priceSar),
-    rating: '—',
-    ratingValue: 0,
-    reviews: '0',
     progress: 0,
-    filterKey: course.isFree ? 'bit' : 'bootcamp',
-    cardBadge: course.isFree ? 'مجاني' : 'دورة منشورة',
-    org: 'منصة إترا',
-    visualTitle: domain,
+    filterKey: isBootcamp ? 'bootcamp' : 'course',
+    cardBadge: course.isFree ? 'مجاني' : isBootcamp ? 'معسكر' : levelLabel(course.level),
+    thumbnailUrl: course.thumbnailUrl ?? undefined,
     gradient,
     priceSar,
-    durationHours: Math.max(1, Math.round((course.durationMinutes ?? 60) / 60)),
-    durationLabel: `${formatArNumber(Math.max(1, Math.round((course.durationMinutes ?? 60) / 60)))} ساعة`,
-    summary: course.shortDescription ?? course.description ?? 'دورة منشورة في منصة إترا.',
-    detailBullets: [course.shortDescription ?? 'محتوى مرتبط بقاعدة بيانات المنصة.'],
+    durationHours: hours,
+    durationLabel: hours ? `${formatArNumber(hours)} ساعة` : undefined,
+    summary,
+    detailBullets: summary ? [summary] : [],
   }
 }
 
@@ -241,23 +285,26 @@ function mapBlogPost(post: ApiBlogPost, index: number): BlogPost {
   const date = post.publishedAt
     ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(post.publishedAt))
     : ''
+  const body = post.content ?? post.excerpt ?? ''
   return {
     slug: post.slug,
     title: post.title,
-    topic: 'تقنية',
+    topic: post.category?.name ?? undefined,
     gradient,
     date,
-    readMin: '٥',
+    // محسوبة من طول النصّ فعلاً (≈٢٠٠ كلمة/دقيقة) بدل «٥ دقائق» لكل مقال.
+    readMin: formatArNumber(Math.max(1, Math.round(body.trim().split(/\s+/).length / 200))),
     excerpt: post.excerpt ?? '',
     seoTitle: `${post.title} | مدونة إترا`,
     seoDescription: post.excerpt ?? post.title,
     isFeatured: index === 0,
     author: {
       name: post.author?.fullName ?? 'منصة إترا',
-      role: 'فريق إترا',
-      bio: 'محتوى منشور من لوحة إدارة إترا.',
+      // لا نخترع منصباً ولا سيرة لكاتب حقيقي.
+      role: undefined,
+      bio: undefined,
     },
-    content: [{ type: 'p', text: post.content ?? post.excerpt ?? post.title }],
+    content: [{ type: 'p', text: body || post.title }],
   }
 }
 
