@@ -15,6 +15,7 @@ import {
 const primaryLinks = [
   { to: '/', label: 'الرئيسية', end: true },
   { to: '/bootcamps', label: 'المعسكرات' },
+  { to: '/pricing', label: 'الأسعار' },
   { to: '/about#learning-experience', label: 'تجربة التعلّم' },
   { to: '/about', label: 'عن إترا' },
 ] as const
@@ -31,6 +32,7 @@ export function activePrimaryLinkTo(
       : '/about'
   }
   if (pathname === '/') return '/'
+  if (pathname === '/pricing') return '/pricing'
   if (pathname === '/bootcamps' || pathname.startsWith('/bootcamps/'))
     return '/bootcamps'
   return null

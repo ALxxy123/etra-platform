@@ -122,7 +122,24 @@ function serveWebApp(
       .catch(next);
   });
 
-  server.use(express.static(webDist, { index: false, maxAge: '1h' }));
+  // مسارات الوسوم المولَّدة في Next (`opengraph-image`، `icon`، `apple-icon`)
+  // تُكتب **بلا امتداد**، و`express.static` يشتقّ نوع المحتوى من الامتداد —
+  // فتُقدَّم `application/octet-stream`. وزواحف واتساب وتويتر وفيسبوك ترفض
+  // حينها عرض الصورة، فتضيع معاينة الرابط كلها رغم صحّة الوسوم.
+  const METADATA_IMAGE_ROUTES = /^\/(opengraph-image|twitter-image|icon|apple-icon)$/;
+
+  server.use(
+    express.static(webDist, {
+      index: false,
+      maxAge: '1h',
+      setHeaders: (res, filePath) => {
+        const name = filePath.replace(/\\/g, '/').replace(/^.*\//, '');
+        if (METADATA_IMAGE_ROUTES.test(`/${name}`)) {
+          res.type('image/png');
+        }
+      },
+    }),
+  );
 
   const shell = readFileSync(join(webDist, 'index.html'), 'utf8');
 

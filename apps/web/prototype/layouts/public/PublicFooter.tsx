@@ -1,15 +1,8 @@
-import {
-  AtSign,
-  Briefcase,
-  Camera,
-  Mail,
-  MessageCircle,
-  Music2,
-  Send,
-} from 'lucide-react'
+import { Mail, MessageCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Logo } from '../../components/Logo/Logo'
+import { CONTACT_EMAIL, WHATSAPP_URL, mailtoUrl } from '../../lib/contact'
 
 const platformLinks = [
   { to: '/', label: 'الرئيسية' },
@@ -21,41 +14,22 @@ const platformLinks = [
 
 const learnerLinks = [
   { to: '/register', label: 'ابدأ الآن' },
+  { to: '/pricing', label: 'العضويات والأسعار' },
   { to: '/store/products', label: 'المسارات' },
-  { to: '/bootcamps', label: 'المعسكرات' },
   { to: '/mentor-join', label: 'انضم كمرشد' },
 ] as const
 
+/** قنوات تواصل حقيقية فقط — لا روابط وهمية لحسابات لم تُنشأ بعد. */
 const socialLinks: { href: string; label: string; icon: ReactNode }[] = [
   {
-    href: 'https://www.linkedin.com/company/etra',
-    label: 'لينكدإن',
-    icon: <Briefcase size={18} aria-hidden />,
-  },
-  {
-    href: 'https://x.com/etra',
-    label: 'إكس',
-    icon: <AtSign size={18} aria-hidden />,
-  },
-  {
-    href: 'https://www.instagram.com/etra',
-    label: 'إنستغرام',
-    icon: <Camera size={18} aria-hidden />,
-  },
-  {
-    href: 'https://www.tiktok.com/@etra',
-    label: 'تيك توك',
-    icon: <Music2 size={18} aria-hidden />,
-  },
-  {
-    href: 'https://t.me/etra',
-    label: 'تيليجرام',
-    icon: <Send size={18} aria-hidden />,
-  },
-  {
-    href: 'https://wa.me/966551459985',
+    href: WHATSAPP_URL,
     label: 'واتساب',
     icon: <MessageCircle size={18} aria-hidden />,
+  },
+  {
+    href: mailtoUrl(),
+    label: 'البريد الإلكتروني',
+    icon: <Mail size={18} aria-hidden />,
   },
 ]
 
@@ -90,12 +64,12 @@ export function PublicFooter() {
 
         <div className="editorial-footer__column editorial-footer__contact">
           <h2>تواصل معنا</h2>
-          <a href="mailto:etrahub@gmail.com">
+          <a href={mailtoUrl()}>
             <Mail size={18} aria-hidden />
-            <span dir="ltr">etrahub@gmail.com</span>
+            <span dir="ltr">{CONTACT_EMAIL}</span>
           </a>
           <a
-            href="https://wa.me/966551459985"
+            href={WHATSAPP_URL}
             target="_blank"
             rel="noopener noreferrer"
           >

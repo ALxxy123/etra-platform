@@ -14,25 +14,29 @@ import {
   type SubscriptionTier,
 } from '../fixtures/storeSubscriptions'
 import { addCourseToCart, courseToCartItem, isEtraSessionAuthed } from '../lib/cartStorage'
-import { backendErrorMessage, backendPost, useBackendData } from '../lib/backendClient'
+import { backendErrorMessage, backendPost } from '../lib/backendClient'
+import { useBackendResource } from '../lib/useBackendResource'
 import { fetchCourseBySlug, searchCoursesFromBackend } from '../lib/backendData'
 import { formatArCurrency } from '../lib/formatAr'
 import { AnalyticsEvent, track } from '../../lib/analytics'
 import './store-page.css'
 
-type StoreKindFilter = 'mentoring' | 'bootcamp' | 'workshop' | 'bit'
-const STORE_KIND_KEYS = new Set<StoreKindFilter>(['mentoring', 'bootcamp', 'workshop', 'bit'])
+/**
+ * نوعا المنتج الحقيقيان في قاعدة البيانات (`CourseKind`) لا غير. كانت هنا
+ * أربعة خيارات: اثنان بلا أي منتج يطابقهما أبداً، و«معسكر» يُسنَد لكل دورة
+ * مدفوعة لأن التصنيف كان يُشتقّ من السعر لا من النوع.
+ */
+type StoreKindFilter = 'course' | 'bootcamp'
+const STORE_KIND_KEYS = new Set<StoreKindFilter>(['course', 'bootcamp'])
 
 const STORE_KIND_LABELS: Record<StoreKindFilter, string> = {
-  mentoring: 'إرشاد تقني',
-  bootcamp: 'معسكرات تقنية',
-  workshop: 'ورش تقنية',
-  bit: 'إترا Bit',
+  course: 'دورات',
+  bootcamp: 'معسكرات',
 }
 
 type PriceFilter = 'all' | 'free' | 'under200' | '200to280' | 'over280'
 type DurationFilter = 'all' | 'short' | 'medium' | 'long'
-type SortKey = 'ratingDesc' | 'priceAsc' | 'priceDesc' | 'durationAsc' | 'durationDesc'
+type SortKey = 'priceAsc' | 'priceDesc' | 'durationAsc' | 'durationDesc'
 
 type StoreCourse = (typeof sampleCourses)[number]
 
@@ -40,10 +44,6 @@ type StoreCourse = (typeof sampleCourses)[number]
 type PlanOption = { plan: 'MONTHLY' | 'YEARLY'; name: string; price: number }
 
 const EMPTY_PLANS: PlanOption[] = []
-
-function tierPrice(tier: SubscriptionTier, period: BillingPeriod): number {
-  return period === 'yearly' ? tier.yearlySar : tier.monthlySar
-}
 
 function featureLines(f: SubscriptionTier['features']): { label: string; value: string }[] {
   return [
@@ -63,8 +63,20 @@ export function StoreSubscriptionsPage() {
 
   // الأسعار تُقرأ من إعدادات المنصة لا من ثوابت الواجهة: تغييرها من لوحة
   // الأدمن يسري على الشراء فوراً، فبطاقة بسعر ثابت كانت ستعرض غير ما يُحاسَب به.
-  const plans = useBackendData<PlanOption[]>('/settings/plans', EMPTY_PLANS, false)
-  const activePlan = plans.find((plan) => plan.plan === (period === 'yearly' ? 'YEARLY' : 'MONTHLY'))
+  //
+  // ولهذا لا يوجد سعر احتياطي هنا: الارتداد إلى ثابت في الكود عند فشل الطلب
+  // كان يعرض ٤٩ ريالاً بينما يحاسب الخادم بما ضبطه الأدمن.
+  const plans = useBackendResource<PlanOption[]>({
+    path: '/settings/plans',
+    initial: EMPTY_PLANS,
+    auth: false,
+    isEmpty: (value) => value.length === 0,
+    errorMessage: 'تعذّر تحميل الأسعار. حاول مجدداً.',
+  })
+  const activePlan = plans.data.find(
+    (plan) => plan.plan === (period === 'yearly' ? 'YEARLY' : 'MONTHLY'),
+  )
+  const pricesReady = Boolean(activePlan)
 
   async function startSubscriptionCheckout() {
     if (!isEtraSessionAuthed()) {
@@ -141,11 +153,29 @@ export function StoreSubscriptionsPage() {
                 <h2 className="store-subs-card__name">{activePlan?.name ?? tier.name}</h2>
                 <p className="store-subs-card__desc">{tier.description}</p>
                 <p className="store-subs-card__price">
-                  <span className="store-subs-card__amount">
-                    {formatArCurrency(activePlan?.price ?? tierPrice(tier, period))}
-                  </span>
-                  <span className="store-subs-card__period">{period === 'yearly' ? '/ سنة' : '/ شهر'}</span>
+                  {activePlan ? (
+                    <>
+                      <span className="store-subs-card__amount">
+                        {formatArCurrency(activePlan.price)}
+                      </span>
+                      <span className="store-subs-card__period">
+                        {period === 'yearly' ? '/ سنة' : '/ شهر'}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="store-subs-card__amount" role="status">
+                      {plans.status === 'loading' ? 'جارٍ تحميل السعر...' : 'السعر غير متاح حالياً'}
+                    </span>
+                  )}
                 </p>
+                {plans.status === 'error' ? (
+                  <p className="store-subs-card__desc" role="alert">
+                    {plans.error}{' '}
+                    <button type="button" className="store-subs__cross-link" onClick={plans.retry}>
+                      إعادة المحاولة
+                    </button>
+                  </p>
+                ) : null}
                 <div className="store-subs-card__domains">
                   <p className="store-subs-card__domains-label">المجالات والمسارات</p>
                   <ul>
@@ -167,7 +197,7 @@ export function StoreSubscriptionsPage() {
                   block
                   className="store-subs-card__cta"
                   onClick={startSubscriptionCheckout}
-                  disabled={busy}
+                  disabled={busy || !pricesReady}
                 >
                   {busy ? 'جارٍ التحويل للدفع...' : 'اشترك الآن'}
                 </Button>
@@ -224,6 +254,8 @@ function matchesPrice(c: StoreCourse, pf: PriceFilter): boolean {
 function matchesDuration(c: StoreCourse, df: DurationFilter): boolean {
   if (df === 'all') return true
   const h = c.durationHours
+  // بلا مدّة مُسنَدة لا تُطابق أي نطاق: إدراجها في «قصيرة» ادّعاء لا نملكه.
+  if (h === undefined) return false
   if (df === 'short') return h <= 10
   if (df === 'medium') return h > 10 && h <= 35
   if (df === 'long') return h > 35
@@ -242,7 +274,7 @@ export function StoreProductsPage() {
   const domainParam = searchParams.get('domain') ?? 'all'
   const priceFilter = (searchParams.get('price') ?? 'all') as PriceFilter
   const durationFilter = (searchParams.get('dur') ?? 'all') as DurationFilter
-  const sortKey = (searchParams.get('sort') ?? 'ratingDesc') as SortKey
+  const sortKey = (searchParams.get('sort') ?? 'priceAsc') as SortKey
 
   const setParam = useCallback(
     (key: string, value: string) => {
@@ -311,7 +343,10 @@ export function StoreProductsPage() {
 
   const uniqueDomains = useMemo(() => {
     const s = new Set<string>()
-    sourceCourses.forEach((c) => s.add(c.domain))
+    // الدورات بلا تصنيف لا تضيف خياراً فارغاً إلى قائمة المجالات.
+    sourceCourses.forEach((c) => {
+      if (c.domain) s.add(c.domain)
+    })
     return [...s].sort((a, b) => a.localeCompare(b, 'ar'))
   }, [sourceCourses])
 
@@ -326,24 +361,25 @@ export function StoreProductsPage() {
       list = list.filter(
         (c) =>
           c.title.toLowerCase().includes(q) ||
-          c.domain.toLowerCase().includes(q) ||
-          c.instructor.toLowerCase().includes(q) ||
+          (c.domain?.toLowerCase().includes(q) ?? false) ||
+          (c.summary?.toLowerCase().includes(q) ?? false) ||
           c.cardBadge.toLowerCase().includes(q),
       )
     }
     list.sort((a, b) => {
+      // الدورات بلا مدّة مُسنَدة تُرتَّب أخيراً بدل أن تُعامَل كصفر ساعة.
+      const aHours = a.durationHours ?? Number.POSITIVE_INFINITY
+      const bHours = b.durationHours ?? Number.POSITIVE_INFINITY
       switch (sortKey) {
-        case 'priceAsc':
-          return a.priceSar - b.priceSar
         case 'priceDesc':
           return b.priceSar - a.priceSar
         case 'durationAsc':
-          return a.durationHours - b.durationHours
+          return aHours - bHours
         case 'durationDesc':
-          return b.durationHours - a.durationHours
-        case 'ratingDesc':
+          return (b.durationHours ?? 0) - (a.durationHours ?? 0)
+        case 'priceAsc':
         default:
-          return b.ratingValue - a.ratingValue
+          return a.priceSar - b.priceSar
       }
     })
     return list
@@ -490,10 +526,8 @@ export function StoreProductsPage() {
                     onChange={(e) => setParam('kind', e.target.value === 'all' ? '' : e.target.value)}
                   >
                     <option value="all">الكل</option>
-                    <option value="mentoring">إرشاد تقني</option>
-                    <option value="bootcamp">معسكر تقني</option>
-                    <option value="workshop">ورشة عمل</option>
-                    <option value="bit">إترا Bit</option>
+                    <option value="course">دورات</option>
+                    <option value="bootcamp">معسكرات</option>
                   </SelectField>
                 </div>
                 <div className="store-sidebar__actions">
@@ -529,7 +563,6 @@ export function StoreProductsPage() {
                     value={sortKey}
                     onChange={(e) => setParam('sort', e.target.value)}
                   >
-                    <option value="ratingDesc">الأعلى تقييماً</option>
                     <option value="priceAsc">السعر: من الأقل للأعلى</option>
                     <option value="priceDesc">السعر: من الأعلى للأقل</option>
                     <option value="durationAsc">المدة: الأقصر أولاً</option>
@@ -552,10 +585,8 @@ export function StoreProductsPage() {
                       key={c.id}
                       domain={c.domain}
                       title={c.title}
-                      instructor={c.instructor}
                       price={c.price}
-                      rating={c.rating}
-                      reviewCount={c.reviews}
+                      thumbnail={c.thumbnailUrl}
                       durationLabel={c.durationLabel}
                       statusBadge={c.cardBadge}
                       cta="التفاصيل"
@@ -605,33 +636,42 @@ export function StoreProductsPage() {
               <Badge tone="brand">{detail.domain}</Badge>
               <Badge tone="info">{detail.cardBadge}</Badge>
             </div>
-            <p className="store-products-modal__lead">{detail.summary}</p>
+            {detail.summary ? (
+              <p className="store-products-modal__lead">{detail.summary}</p>
+            ) : null}
+            {/* لا صفوف لحقول لا يعرفها الباكند: صفّ فارغ أسوأ من غيابه. */}
             <dl className="store-products-modal__dl">
               <div>
-                <dt>المرشد</dt>
-                <dd>{detail.instructor}</dd>
+                <dt>النوع</dt>
+                <dd>{STORE_KIND_LABELS[detail.filterKey]}</dd>
               </div>
+              {detail.domain ? (
+                <div>
+                  <dt>المجال</dt>
+                  <dd>{detail.domain}</dd>
+                </div>
+              ) : null}
+              {detail.durationLabel ? (
+                <div>
+                  <dt>المدة</dt>
+                  <dd>{detail.durationLabel}</dd>
+                </div>
+              ) : null}
               <div>
-                <dt>المدة</dt>
-                <dd>{detail.durationLabel}</dd>
-              </div>
-              <div>
-                <dt>التقييم</dt>
-                <dd>
-                  {detail.rating} ({detail.reviews})
-                </dd>
-              </div>
-              <div>
-                <dt>الجهة</dt>
-                <dd>{detail.org}</dd>
+                <dt>السعر</dt>
+                <dd>{detail.price}</dd>
               </div>
             </dl>
-            <h3 className="store-products-modal__h3">ما الذي ستستفيد منه؟</h3>
-            <ul className="store-products-modal__bullets">
-              {detail.detailBullets.map((b) => (
-                <li key={b}>{b}</li>
-              ))}
-            </ul>
+            {detail.detailBullets.length ? (
+              <>
+                <h3 className="store-products-modal__h3">ما الذي ستستفيد منه؟</h3>
+                <ul className="store-products-modal__bullets">
+                  {detail.detailBullets.map((b) => (
+                    <li key={b}>{b}</li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
           </div>
         ) : null}
       </Modal>

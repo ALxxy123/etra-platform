@@ -3,6 +3,7 @@ import { Card } from '../components/Card/Card'
 import { Container } from '../components/Container/Container'
 import { EmptyState } from '../components/EmptyState/EmptyState'
 import { Skeleton } from '../components/Skeleton/Skeleton'
+import { WHATSAPP_URL } from '../lib/contact'
 
 export function NotFoundPage() {
   return (
@@ -32,9 +33,14 @@ export function Error500Page() {
         <Button variant="primary" onClick={() => window.location.reload()}>
           حاول مجدداً
         </Button>
-        <Button to="/" variant="secondary">
+        <a
+          className="etra-btn etra-btn--secondary etra-btn--md"
+          href={WHATSAPP_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           تواصل معنا
-        </Button>
+        </a>
       </div>
     </Container>
   )
@@ -45,7 +51,13 @@ export function MaintenancePage() {
     <Container style={{ paddingBlock: 100, textAlign: 'center' }}>
       <h1 className="etra-h2">المنصة تحت الصيانة</h1>
       <p className="etra-body" style={{ marginTop: 12 }}>
-        سنعود قريباً — العد التنازلي (نموذج): ٠١:٥٩:٤٥
+        نُجري تحديثات على المنصة ونعود قريباً جداً.
+      </p>
+      <p className="etra-small" style={{ marginTop: 8 }}>
+        لأي استفسار:{' '}
+        <a href="https://wa.me/966551459985" target="_blank" rel="noopener noreferrer">
+          تواصل معنا
+        </a>
       </p>
     </Container>
   )

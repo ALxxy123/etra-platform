@@ -23,4 +23,9 @@ describe('public header About navigation', () => {
     expect(activePrimaryLinkTo('/about', '#other')).toBe('/about')
     expect(activePrimaryLinkTo('/bootcamps/example', '')).toBe('/bootcamps')
   })
+
+  it('highlights pricing on the pricing page only', () => {
+    expect(activePrimaryLinkTo('/pricing', '')).toBe('/pricing')
+    expect(activePrimaryLinkTo('/store/products', '')).toBeNull()
+  })
 })

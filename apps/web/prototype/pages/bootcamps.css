@@ -37,8 +37,8 @@
   margin: 0;
   font-size: clamp(42px, 7.2vw, 104px);
   font-weight: 850;
-  letter-spacing: -0.055em;
-  line-height: 0.98;
+  letter-spacing: 0;
+  line-height: 1.4;
 }
 
 .bootcamps-hero__copy > p {
@@ -359,7 +359,7 @@
 @media (max-width: 560px) {
   .bootcamps-hero__copy h1,
   .bootcamp-detail__header h1 {
-    letter-spacing: -0.035em;
+    letter-spacing: 0;
   }
 
   .bootcamps-grid .editorial-programme--list {

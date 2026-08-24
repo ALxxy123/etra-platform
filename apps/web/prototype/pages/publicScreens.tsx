@@ -7,10 +7,10 @@ import { Container } from '../components/Container/Container'
 import { Logo } from '../components/Logo/Logo'
 import { InputField } from '../components/InputField/InputField'
 import {
+  ALL_TOPICS,
   BLOG_POSTS,
-  BLOG_TOPIC_FILTERS,
+  blogTopicFilters,
   type BlogPost,
-  type BlogTopicFilter,
   getFeaturedPost,
   getPostBySlug,
   getRelatedPosts,
@@ -32,6 +32,8 @@ import {
   loginToBackend,
   refreshSessionFromCookie,
   registerInBackend,
+  requestPasswordResetInBackend,
+  resetPasswordInBackend,
   startGoogleLogin,
   type BackendSession,
   type OtpChallenge,
@@ -729,7 +731,6 @@ type CouponPreview = {
 }
 
 function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
-  const [payMethod, setPayMethod] = useState<'card' | 'tamara'>('card')
   const [couponOn, setCouponOn] = useState(true)
   const [couponCode, setCouponCode] = useState('')
   const [preview, setPreview] = useState<CouponPreview | null>(null)
@@ -829,14 +830,12 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
             <div className="checkout-card">
               <h2 className="checkout-card__title">طريقة الدفع</h2>
               <div className="checkout-pay__options" role="radiogroup" aria-label="طريقة الدفع">
-                <label
-                  className={`checkout-pay__option${payMethod === 'card' ? ' checkout-pay__option--selected' : ''}`.trim()}
-                >
+                <label className="checkout-pay__option checkout-pay__option--selected">
                   <input
                     type="radio"
                     name="pay"
-                    checked={payMethod === 'card'}
-                    onChange={() => setPayMethod('card')}
+                    checked
+                    readOnly
                   />
                   <span>بطاقة بنكية / ائتمانية</span>
                   <span className="checkout-pay__logos" aria-hidden>
@@ -846,17 +845,6 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                     <span>·</span>
                     <span>MC</span>
                   </span>
-                </label>
-                <label
-                  className={`checkout-pay__option${payMethod === 'tamara' ? ' checkout-pay__option--selected' : ''}`.trim()}
-                >
-                  <input
-                    type="radio"
-                    name="pay"
-                    checked={payMethod === 'tamara'}
-                    onChange={() => setPayMethod('tamara')}
-                  />
-                  <span>قسّم فاتورتك على ٣ دفعات — تمارا</span>
                 </label>
               </div>
               <button
@@ -874,11 +862,6 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
               {checkoutError ? (
                 <p className="checkout-summary__muted" role="alert">
                   {checkoutError}
-                </p>
-              ) : null}
-              {payMethod === 'tamara' ? (
-                <p className="checkout-summary__muted">
-                  التقسيط عبر تمارا غير مفعّل بعد — سيُكمل الطلب ببطاقة بنكية.
                 </p>
               ) : null}
             </div>
@@ -942,7 +925,7 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
           <div>
             {items.map((item) => {
               const g = item.gradient ?? 'a'
-              const label = item.visualTitle ?? item.domain
+              const label = item.domain ?? item.title
               return (
                 <article key={item.id} className="checkout-line">
                   <button
@@ -960,16 +943,14 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                   </div>
                   <div className="checkout-line__body">
                     <h3 className="checkout-line__title">{item.title}</h3>
-                    <div className="checkout-line__meta">
-                      <div className="checkout-line__meta-row">
-                        <span aria-hidden>🎓</span>
-                        <span>{item.org}</span>
+                    {item.domain ? (
+                      <div className="checkout-line__meta">
+                        <div className="checkout-line__meta-row">
+                          <span aria-hidden>🎓</span>
+                          <span>{item.domain}</span>
+                        </div>
                       </div>
-                      <div className="checkout-line__meta-row">
-                        <span aria-hidden>👤</span>
-                        <span>{item.instructor}</span>
-                      </div>
-                    </div>
+                    ) : null}
                   </div>
                   <div className="checkout-line__price" dir="ltr">
                     {item.priceSar > 0 ? formatCheckoutSar(item.priceSar) : 'مجاناً'}
@@ -1151,13 +1132,13 @@ function BlogShareBar({ title, text }: { title: string; text: string }) {
 export function BlogListPage() {
   useBlogListingSeo()
   const [searchQuery, setSearchQuery] = useState('')
-  const [activeTopic, setActiveTopic] = useState<BlogTopicFilter>('الكل')
+  const [activeTopic, setActiveTopic] = useState<string>(ALL_TOPICS)
   const [page, setPage] = useState(1)
   const featured = getFeaturedPost()
 
   const filtered = useMemo(() => {
     let list = BLOG_POSTS
-    if (activeTopic !== 'الكل') {
+    if (activeTopic !== ALL_TOPICS) {
       list = list.filter((p) => p.topic === activeTopic)
     }
     const q = searchQuery.trim().toLowerCase()
@@ -1203,7 +1184,7 @@ export function BlogListPage() {
                 <div className={`landing-shaghuf-card__visual landing-shaghuf-card__visual--${featured.gradient}`} aria-hidden />
               </div>
               <div className="blog-featured__body">
-                <Badge tone="brand">{featured.topic}</Badge>
+                {featured.topic ? <Badge tone="brand">{featured.topic}</Badge> : null}
                 <h2 id="blog-featured-title" className="blog-featured__title">
                   {featured.title}
                 </h2>
@@ -1234,7 +1215,7 @@ export function BlogListPage() {
               />
             </div>
             <div className="blog-page__chips" role="tablist" aria-label="تصنيف المقالات">
-              {BLOG_TOPIC_FILTERS.map((c) => (
+              {blogTopicFilters().map((c) => (
                 <button
                   key={c}
                   type="button"
@@ -1265,7 +1246,7 @@ export function BlogListPage() {
                       <div className={`landing-shaghuf-card__visual landing-shaghuf-card__visual--${p.gradient}`} aria-hidden />
                     </div>
                     <div className="blog-card__body">
-                      <Badge tone="info">{p.topic}</Badge>
+                      {p.topic ? <Badge tone="info">{p.topic}</Badge> : null}
                       <h3 className="blog-card__title">{p.title}</h3>
                       <p className="blog-card__excerpt">{p.excerpt}</p>
                       <p className="blog-card__meta">
@@ -1368,9 +1349,11 @@ export function BlogDetailPage() {
             {' › '}
             <span>{post.title}</span>
           </nav>
-          <Badge tone="brand" className="blog-page__article-badge">
-            {post.topic}
-          </Badge>
+          {post.topic ? (
+            <Badge tone="brand" className="blog-page__article-badge">
+              {post.topic}
+            </Badge>
+          ) : null}
           <h1>{post.title}</h1>
           <p className="blog-page__article-meta">
             {post.author.name} · {post.date} · {post.readMin} دقائق قراءة
@@ -1772,7 +1755,7 @@ export function LoginPage() {
   if (otpChallenge) {
     return (
       <div className={`login-page${asMentor ? ' login-page--mentor' : ''}`.trim()}>
-        <div className="login-page__card">
+        <div className="login-page__card login-page__card--solo">
           <div className="login-page__form-col">
             <h1 className="login-page__title">
               {otpChallenge.purpose === 'REGISTER' ? 'تأكيد بريدك' : 'رمز تسجيل الدخول'}
@@ -1792,8 +1775,9 @@ export function LoginPage() {
 
   return (
     <div className={`login-page${asMentor ? ' login-page--mentor' : ''}`.trim()}>
-      <div className="login-page__card">
+      <div className={`login-page__card${asMentor ? '' : ' login-page__card--split'}`.trim()}>
         <div className="login-page__form-col">
+          {!asMentor ? <span className="login-page__kicker">مرحباً بعودتك</span> : null}
           <h1 className="login-page__title">{loginTitle}</h1>
           <p className="login-page__role-switch">
             {asMentor ? (
@@ -1904,14 +1888,77 @@ export function LoginPage() {
               </div>
             </div>
           </div>
-        ) : null}
+        ) : (
+          <aside className="login-page__brand" aria-label="عن منصة إترا">
+            <div className="login-page__brand-orb login-page__brand-orb--a" aria-hidden />
+            <div className="login-page__brand-orb login-page__brand-orb--b" aria-hidden />
+            <span className="login-page__brand-eyebrow">منصة إترا التعليمية</span>
+            <p className="login-page__brand-title">
+              رحلتك التقنية
+              <br />
+              تبدأ من <span>هنا</span>
+            </p>
+            <ul className="login-page__brand-points">
+              <li>
+                <span className="login-page__brand-check" aria-hidden>
+                  ✓
+                </span>
+                مسارات عملية بمشاريع حقيقية
+              </li>
+              <li>
+                <span className="login-page__brand-check" aria-hidden>
+                  ✓
+                </span>
+                مرشد يرافقك خطوة بخطوة
+              </li>
+              <li>
+                <span className="login-page__brand-check" aria-hidden>
+                  ✓
+                </span>
+                شهادات ومجتمع يدعم تقدّمك
+              </li>
+            </ul>
+            <div className="login-page__brand-rule" aria-hidden />
+            <p className="login-page__brand-quote">تعلّم التقنية بمسار واضح، وابنِ منتجاً حقيقياً.</p>
+          </aside>
+        )}
       </div>
     </div>
   )
 }
 
+/**
+ * استعادة كلمة المرور — مسارَان حسب وجود الرمز في العنوان:
+ * بلا رمز: نموذج البريد لإرسال رابط الاستعادة.
+ * برمز (?token=...): تعيين كلمة المرور الجديدة مباشرة.
+ */
 export function ResetPasswordPage() {
-  const [step, setStep] = useState(0)
+  const [searchParams] = useSearchParams()
+  const token = searchParams.get('token') ?? ''
+  return token ? <ResetPasswordConfirm token={token} /> : <ResetPasswordRequest />
+}
+
+function ResetPasswordRequest() {
+  const [email, setEmail] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setFormError(null)
+    try {
+      await requestPasswordResetInBackend(email.trim())
+      setSent(true)
+    } catch (error) {
+      setFormError(backendErrorMessage(error, 'تعذّر إرسال رابط الاستعادة. حاول مجدداً.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <Container style={{ paddingBlock: 48, maxWidth: 440 }}>
       <Card>
@@ -1920,50 +1967,104 @@ export function ResetPasswordPage() {
             <Logo height={36} />
           </div>
         </div>
-        {step === 0 && (
+        {sent ? (
           <>
+            <p style={{ textAlign: 'center', fontSize: 48, marginTop: 24 }}>✉️</p>
+            <h3 className="etra-h3" style={{ textAlign: 'center' }}>
+              تحقق من بريدك
+            </h3>
+            <p className="etra-small" style={{ marginTop: 8, textAlign: 'center' }}>
+              إن كان البريد مسجلاً لدينا فستصلك رسالة فيها رابط إعادة تعيين كلمة المرور.
+            </p>
+            <Button to="/login" variant="primary" block style={{ marginTop: 16 }}>
+              العودة لتسجيل الدخول
+            </Button>
+          </>
+        ) : (
+          <form onSubmit={submit}>
             <h3 className="etra-h3" style={{ marginTop: 24 }}>
               أدخل بريدك الإلكتروني
             </h3>
             <p className="etra-small" style={{ marginTop: 8 }}>
               سنرسل لك رابط إعادة تعيين كلمة المرور
             </p>
-            <InputField label="البريد" type="email" style={{ marginTop: 16 }} />
-            <Button variant="primary" block style={{ marginTop: 16 }} onClick={() => setStep(1)}>
-              إرسال رابط الاسترداد
+            <InputField
+              label="البريد"
+              type="email"
+              style={{ marginTop: 16 }}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+            {formError ? (
+              <p className="register-page__error" role="alert" style={{ marginTop: 12 }}>
+                {formError}
+              </p>
+            ) : null}
+            <Button variant="primary" block style={{ marginTop: 16 }} disabled={busy || !email.trim()}>
+              {busy ? 'جارٍ الإرسال...' : 'إرسال رابط الاسترداد'}
             </Button>
-          </>
+            <p className="etra-small" style={{ marginTop: 16, textAlign: 'center' }}>
+              تذكرت كلمة المرور؟ <Link to="/login">تسجيل الدخول</Link>
+            </p>
+          </form>
         )}
-        {step === 1 && (
+      </Card>
+    </Container>
+  )
+}
+
+/** مطابقة قواعد الخادم: 8+ أحرف، حرف كبير وصغير ورقم. */
+function validateNewPassword(password: string): string | null {
+  if (password.length < 8) return 'كلمة المرور يجب أن تكون 8 أحرف على الأقل'
+  if (!/[A-Z]/.test(password)) return 'يجب أن تحتوي على حرف كبير'
+  if (!/[a-z]/.test(password)) return 'يجب أن تحتوي على حرف صغير'
+  if (!/[0-9]/.test(password)) return 'يجب أن تحتوي على رقم'
+  return null
+}
+
+function ResetPasswordConfirm({ token }: { token: string }) {
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (busy) return
+    const invalid = validateNewPassword(password)
+    if (invalid) {
+      setFormError(invalid)
+      return
+    }
+    if (password !== confirm) {
+      setFormError('كلمتا المرور غير متطابقتين')
+      return
+    }
+    setBusy(true)
+    setFormError(null)
+    try {
+      await resetPasswordInBackend({ token, password })
+      setDone(true)
+    } catch (error) {
+      setFormError(backendErrorMessage(error, 'تعذّر تغيير كلمة المرور. الرمز قد يكون منتهياً.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Container style={{ paddingBlock: 48, maxWidth: 440 }}>
+      <Card>
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ display: 'inline-block' }}>
+            <Logo height={36} />
+          </div>
+        </div>
+        {done ? (
           <>
-            <h3 className="etra-h3" style={{ marginTop: 24 }}>
-              رمز التحقق
-            </h3>
-            <div style={{ display: 'flex', gap: 8, marginTop: 16, justifyContent: 'center' }}>
-              {[0, 1, 2, 3, 4, 5].map((i) => (
-                <input key={i} maxLength={1} style={{ width: 52, height: 60, textAlign: 'center', fontSize: 24, borderRadius: 8, border: '1.5px solid var(--border-default)' }} />
-              ))}
-            </div>
-            <Button variant="ghost" block style={{ marginTop: 16 }} onClick={() => setStep(2)}>
-              متابعة
-            </Button>
-          </>
-        )}
-        {step === 2 && (
-          <>
-            <h3 className="etra-h3" style={{ marginTop: 24 }}>
-              كلمة المرور الجديدة
-            </h3>
-            <InputField label="كلمة المرور" type="password" />
-            <InputField label="تأكيد" type="password" />
-            <Button variant="primary" block style={{ marginTop: 16 }} onClick={() => setStep(3)}>
-              تحديث كلمة المرور
-            </Button>
-          </>
-        )}
-        {step === 3 && (
-          <>
-            <p style={{ textAlign: 'center', fontSize: 48 }}>✓</p>
+            <p style={{ textAlign: 'center', fontSize: 48, marginTop: 24 }}>✓</p>
             <h3 className="etra-h3" style={{ textAlign: 'center' }}>
               تم تغيير كلمة المرور بنجاح
             </h3>
@@ -1971,6 +2072,34 @@ export function ResetPasswordPage() {
               تسجيل الدخول
             </Button>
           </>
+        ) : (
+          <form onSubmit={submit}>
+            <h3 className="etra-h3" style={{ marginTop: 24 }}>
+              كلمة المرور الجديدة
+            </h3>
+            <InputField
+              label="كلمة المرور"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+            <InputField
+              label="تأكيد كلمة المرور"
+              type="password"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              required
+            />
+            {formError ? (
+              <p className="register-page__error" role="alert" style={{ marginTop: 12 }}>
+                {formError}
+              </p>
+            ) : null}
+            <Button variant="primary" block style={{ marginTop: 16 }} disabled={busy}>
+              {busy ? 'جارٍ التحديث...' : 'تحديث كلمة المرور'}
+            </Button>
+          </form>
         )}
       </Card>
     </Container>

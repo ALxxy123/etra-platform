@@ -1,14 +1,11 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Container } from '../components/Container/Container'
+import { CONTACT_EMAIL, CONTACT_PHONE_DISPLAY, WHATSAPP_URL } from '../lib/contact'
 import './legal-page.css'
 
 /** آخر مراجعة للمستندين — يُحدَّث يدوياً عند أي تعديل جوهري */
 const LAST_UPDATED = '٢ أغسطس ٢٠٢٦'
-
-const CONTACT_EMAIL = 'etrahub@gmail.com'
-const CONTACT_PHONE = '+966551459985'
-const CONTACT_PHONE_DISPLAY = '+966 55 145 9985'
 
 type Section = {
   id: string
@@ -77,7 +74,7 @@ function ContactCard({ intro }: { intro: string }) {
       <p>{intro}</p>
       <div className="legal-page__contact-row">
         <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
-        <a href={`https://wa.me/${CONTACT_PHONE.replace('+', '')}`} target="_blank" rel="noopener noreferrer">
+        <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
           <span dir="ltr">{CONTACT_PHONE_DISPLAY}</span>
         </a>
       </div>

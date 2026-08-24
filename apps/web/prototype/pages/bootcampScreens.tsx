@@ -104,11 +104,8 @@ function BootcampListAction({ bootcamp }: { bootcamp: Bootcamp }) {
     addCourseToCart({
       id: course.id,
       title: course.title,
-      instructor: bootcamp.mentor?.fullName ?? 'منصة إترا',
-      org: 'منصة إترا',
       domain: 'معسكر',
       priceSar: Number(course.price),
-      visualTitle: course.title,
       gradient: 'a',
     })
     track(AnalyticsEvent.CHECKOUT_STARTED, { kind: 'bootcamp', slug: course.slug })

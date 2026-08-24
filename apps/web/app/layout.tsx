@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { JetBrains_Mono } from 'next/font/google';
 import localFont from 'next/font/local';
 import { Providers } from './providers';
@@ -54,8 +54,45 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'ETRA — منصة إترا التعليمية',
-  description: 'منصة تعليمية سعودية متكاملة',
+  // في الإنتاج تُقدَّم الواجهة من نفس أصل الـAPI، والخادم يحقن canonical
+  // ووسوم المشاركة لكل مسار — هذا الأصل احتياط لحلّ الصور النسبية فقط.
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://etra.sa'),
+  title: {
+    default: 'ETRA — منصة إترا التعليمية',
+    template: '%s — إترا',
+  },
+  description:
+    'منصة تعليمية سعودية متكاملة — دورات ومعسكرات تقنية بالعربية، مع شهادات ومجتمع ومرشدين.',
+  applicationName: 'ETRA',
+  manifest: '/manifest.webmanifest',
+  icons: {
+    icon: [
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+    ],
+    apple: [{ url: '/etralogo.png' }],
+  },
+  // لا `images` هنا: `app/opengraph-image.tsx` يولّدها ١٢٠٠×٦٣٠ ويحقن وسومها.
+  // تعريفها في الموضعين يُخرج وسمَي `og:image` متعارضين.
+  openGraph: {
+    type: 'website',
+    locale: 'ar_SA',
+    siteName: 'منصة إترا التعليمية',
+    title: 'ETRA — منصة إترا التعليمية',
+    description:
+      'دورات ومعسكرات تقنية بالعربية، مع شهادات ومجتمع ومرشدين. ابدأ رحلتك التقنية مع إترا.',
+  },
+  twitter: {
+    // الصورة عريضة الآن، فالبطاقة الكبيرة هي المناسبة لا `summary`.
+    card: 'summary_large_image',
+    title: 'ETRA — منصة إترا التعليمية',
+    description: 'دورات ومعسكرات تقنية بالعربية مع شهادات ومجتمع ومرشدين.',
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: '#5234b7',
+  width: 'device-width',
+  initialScale: 1,
 };
 
 export default function RootLayout({
