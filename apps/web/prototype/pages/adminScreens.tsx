@@ -16,7 +16,7 @@ import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Card } from '../components/Card/Card'
 import { Container } from '../components/Container/Container'
-import { InputField, TextAreaField } from '../components/InputField/InputField'
+import { InputField, SelectField, TextAreaField } from '../components/InputField/InputField'
 import { PageHeader } from '../components/PageHeader/PageHeader'
 import { StatCard } from '../components/StatCard/StatCard'
 import { Table } from '../components/Table/Table'
@@ -27,6 +27,16 @@ import {
   backendPost,
   useBackendData,
 } from '../lib/backendClient'
+import { uploadFileToStorage } from '../lib/storageUpload'
+import type { CourseCategory } from './adminCategories'
+import {
+  EMPTY_COURSE_FORM,
+  courseToForm,
+  coursePayload,
+  validateCourseForm,
+  type AdminCourseRow,
+  type CourseFormValues,
+} from '../lib/courseForm'
 import { datedFileName, downloadCsv } from '../lib/csv'
 import { formatArCurrency, formatArNumber } from '../lib/formatAr'
 
@@ -75,12 +85,7 @@ type AdminPaginated<T> = {
   total: number
 }
 
-type AdminCourse = {
-  id: string
-  title: string
-  status: string
-  price?: number | string | null
-}
+type AdminCourse = AdminCourseRow
 
 type AdminAmbassador = {
   id: string
@@ -1086,25 +1091,82 @@ function levelLabelAr(level: string) {
   return 'مبتدئ'
 }
 
-const EMPTY_COURSE_FORM = { title: '', slug: '', price: '0', level: 'BEGINNER' as string, isFree: true, status: 'DRAFT' as string }
+const COURSE_STATUSES: Array<[string, string]> = [
+  ['DRAFT', 'مسودة'],
+  ['PUBLISHED', 'منشورة'],
+  ['ARCHIVED', 'مؤرشفة'],
+]
 
+function courseStatusLabel(status: string): string {
+  return COURSE_STATUSES.find(([value]) => value === status)?.[1] ?? 'مسودة'
+}
+
+function courseStatusTone(status: string): 'success' | 'warning' | 'gray' {
+  if (status === 'PUBLISHED') return 'success'
+  if (status === 'ARCHIVED') return 'gray'
+  return 'warning'
+}
+
+const NO_CATEGORIES: CourseCategory[] = []
+
+/**
+ * إدارة الدورات. كانت تُنشئ وتنشر وتحذف فقط بستة حقول من أصل خمسة عشر —
+ * فلا غلاف ولا وصف ولا مدة ولا تصنيف، وهي بالضبط الحقول التي تجعل الدورة
+ * تبدو حقيقية في الكتالوج. الآن محرّر كامل بزرّ تعديل لكل صف.
+ *
+ * المعسكرات لا تظهر هنا: لها `/admin/bootcamps` بحقولها الخاصة.
+ */
 export function AdminTracks() {
   const [reloadKey, setReloadKey] = useState(0)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState(EMPTY_COURSE_FORM)
+  const [uploading, setUploading] = useState(false)
+  const [form, setForm] = useState<CourseFormValues>(EMPTY_COURSE_FORM)
+
   const courses = useBackendData('/courses/admin?pageSize=100', EMPTY_COURSES, true, reloadKey)
+  const categories = useBackendData<CourseCategory[]>('/categories', NO_CATEGORIES, false, reloadKey)
   const reload = () => setReloadKey((k) => k + 1)
 
-  async function run(id: string, action: () => Promise<unknown>) {
+  // المعسكر `Course` بـ`kind = BOOTCAMP`، ولوحته منفصلة بحقول المواعيد
+  // والمقاعد. خلطهما هنا يعني تعديل معسكر بنموذج لا يعرض تواريخه.
+  const rows = useMemo(
+    () => courses.items.filter((course) => (course.kind ?? 'COURSE') === 'COURSE'),
+    [courses.items],
+  )
+
+  function set(patch: Partial<CourseFormValues>) {
+    setForm((current) => ({ ...current, ...patch }))
+  }
+
+  function openCreate() {
+    setEditingId(null)
+    setForm(EMPTY_COURSE_FORM)
+    setShowForm(true)
+    setError(null)
+    setNotice(null)
+  }
+
+  function openEdit(course: AdminCourse) {
+    setEditingId(course.id)
+    setForm(courseToForm(course))
+    setShowForm(true)
+    setError(null)
+    setNotice(null)
+  }
+
+  async function run(id: string, action: () => Promise<unknown>, fallback: string) {
     setBusyId(id)
     setError(null)
     try {
       await action()
       reload()
-    } catch {
-      setError('تعذّر تنفيذ العملية. تأكد من صلاحيات الإدارة.')
+      return true
+    } catch (err) {
+      setError(backendErrorMessage(err, fallback))
+      return false
     } finally {
       setBusyId(null)
     }
@@ -1112,99 +1174,283 @@ export function AdminTracks() {
 
   function togglePublish(course: AdminCourse) {
     const status = course.status === 'PUBLISHED' ? 'DRAFT' : 'PUBLISHED'
-    void run(course.id, () => backendPatch(`/courses/${course.id}`, { status }))
+    void run(
+      course.id,
+      () => backendPatch(`/courses/${course.id}`, { status }),
+      'تعذّر تغيير حالة النشر.',
+    )
   }
 
   function removeCourse(course: AdminCourse) {
     if (!window.confirm(`حذف الدورة «${course.title}»؟`)) return
-    void run(course.id, () => backendDelete(`/courses/${course.id}`))
+    void run(course.id, () => backendDelete(`/courses/${course.id}`), 'تعذّر حذف الدورة.')
   }
 
-  async function createCourse() {
-    setError(null)
-    if (form.title.trim().length < 3 || !/^[a-z0-9-]+$/.test(form.slug.trim())) {
-      setError('العنوان (٣ أحرف+) والـ slug (أحرف صغيرة/أرقام/شرطات) مطلوبان.')
+  async function save() {
+    const problem = validateCourseForm(form)
+    if (problem) {
+      setError(problem)
       return
     }
-    setBusyId('new')
-    try {
-      await backendPost('/courses', {
-        title: form.title.trim(),
-        slug: form.slug.trim(),
-        price: Number(form.price) || 0,
-        isFree: form.isFree,
-        level: form.level,
-        status: form.status,
-      })
-      setForm(EMPTY_COURSE_FORM)
+    const body = coursePayload(form)
+    const ok = await run(
+      editingId ?? 'new',
+      () =>
+        editingId ? backendPatch(`/courses/${editingId}`, body) : backendPost('/courses', body),
+      'تعذّر حفظ الدورة. قد يكون الـ slug مستخدماً مسبقاً.',
+    )
+    if (ok) {
       setShowForm(false)
-      reload()
-    } catch {
-      setError('تعذّر إنشاء الدورة. قد يكون الـ slug مستخدماً مسبقاً.')
+      setEditingId(null)
+      setForm(EMPTY_COURSE_FORM)
+      setNotice(editingId ? 'حُفظت التعديلات.' : 'أُنشئت الدورة.')
+    }
+  }
+
+  /** رفع الغلاف عبر نفس مسار التخزين الذي يستعمله محرّر المرشد. */
+  async function uploadThumbnail(file: File) {
+    setUploading(true)
+    setError(null)
+    try {
+      set({ thumbnailUrl: await uploadFileToStorage(file) })
+    } catch (err) {
+      setError(backendErrorMessage(err, 'تعذّر رفع الصورة.'))
     } finally {
-      setBusyId(null)
+      setUploading(false)
     }
   }
 
   return (
     <Container>
       <PageHeader
-        title="إدارة المسارات"
+        title="إدارة الدورات"
+        subtitle="كل ما يُملأ هنا هو ما يراه الزائر في الكتالوج — والدورة لا تظهر للعامة حتى تُنشر."
         actions={
-          <Button variant="primary" onClick={() => setShowForm((s) => !s)}>
-            {showForm ? 'إلغاء' : 'إضافة مسار +'}
+          <Button variant="primary" onClick={showForm ? () => setShowForm(false) : openCreate}>
+            {showForm ? 'إلغاء' : 'إضافة دورة +'}
           </Button>
         }
       />
+
       {error ? <AdminEmpty text={error} /> : null}
+      {notice ? (
+        <p className="etra-small" role="status" style={{ fontWeight: 700, marginBottom: 12 }}>
+          {notice}
+        </p>
+      ) : null}
+
       {showForm ? (
         <Card style={{ marginBottom: 16, display: 'grid', gap: 12 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <InputField label="عنوان الدورة" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
-            <InputField label="slug (إنجليزي)" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} placeholder="intro-python" />
-            <InputField label="السعر (ريال)" type="number" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
+            <InputField
+              id="course-title"
+              label="عنوان الدورة"
+              value={form.title}
+              onChange={(e) => set({ title: e.target.value })}
+            />
+            <InputField
+              id="course-slug"
+              label="slug (إنجليزي)"
+              value={form.slug}
+              placeholder="intro-python"
+              onChange={(e) => set({ slug: e.target.value })}
+            />
+          </div>
+
+          <InputField
+            id="course-short"
+            label="الوصف المختصر (يظهر على البطاقة)"
+            value={form.shortDescription}
+            onChange={(e) => set({ shortDescription: e.target.value })}
+          />
+          <TextAreaField
+            id="course-desc"
+            label="الوصف الكامل"
+            value={form.description}
+            onChange={(e) => set({ description: e.target.value })}
+          />
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <InputField
+              id="course-thumb"
+              label="رابط صورة الغلاف"
+              value={form.thumbnailUrl}
+              placeholder="https://…"
+              onChange={(e) => set({ thumbnailUrl: e.target.value })}
+            />
             <label style={{ display: 'grid', gap: 4 }}>
-              <span className="etra-small" style={{ fontWeight: 700 }}>المستوى</span>
-              <select value={form.level} onChange={(e) => setForm({ ...form, level: e.target.value })}>
-                {COURSE_LEVELS.map((l) => <option key={l} value={l}>{levelLabelAr(l)}</option>)}
-              </select>
-            </label>
-            <label style={{ display: 'grid', gap: 4 }}>
-              <span className="etra-small" style={{ fontWeight: 700 }}>الحالة</span>
-              <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
-                <option value="DRAFT">مسودة</option>
-                <option value="PUBLISHED">منشورة</option>
-              </select>
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, alignSelf: 'end' }}>
-              <input type="checkbox" checked={form.isFree} onChange={(e) => setForm({ ...form, isFree: e.target.checked })} />
-              <span>دورة مجانية</span>
+              <span className="etra-small" style={{ fontWeight: 700 }}>
+                أو ارفع صورة
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                disabled={uploading}
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) void uploadThumbnail(file)
+                }}
+              />
+              {uploading ? <span className="etra-small">جارٍ الرفع...</span> : null}
             </label>
           </div>
+
+          {form.thumbnailUrl ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <img
+                src={form.thumbnailUrl}
+                alt="معاينة الغلاف"
+                style={{ width: 160, borderRadius: 8, objectFit: 'cover' }}
+              />
+              <Button size="sm" variant="ghost" onClick={() => set({ thumbnailUrl: '' })}>
+                إزالة الغلاف
+              </Button>
+            </div>
+          ) : null}
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+            <InputField
+              id="course-price"
+              label="السعر (ريال)"
+              type="number"
+              value={form.price}
+              onChange={(e) => set({ price: e.target.value })}
+            />
+            <InputField
+              id="course-compare"
+              label="سعر الشطب (اختياري)"
+              type="number"
+              value={form.compareAtPrice}
+              onChange={(e) => set({ compareAtPrice: e.target.value })}
+            />
+            <InputField
+              id="course-duration"
+              label="المدة (ساعات)"
+              type="number"
+              value={form.durationHours}
+              placeholder="غير محدّدة"
+              onChange={(e) => set({ durationHours: e.target.value })}
+            />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+            <SelectField
+              id="course-category"
+              label="التصنيف"
+              value={form.categoryId}
+              onChange={(e) => set({ categoryId: e.target.value })}
+            >
+              <option value="">بلا تصنيف</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              id="course-level"
+              label="المستوى"
+              value={form.level}
+              onChange={(e) => set({ level: e.target.value })}
+            >
+              {COURSE_LEVELS.map((level) => (
+                <option key={level} value={level}>
+                  {levelLabelAr(level)}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              id="course-status"
+              label="حالة النشر"
+              value={form.status}
+              onChange={(e) => set({ status: e.target.value })}
+            >
+              {COURSE_STATUSES.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+
+          {!categories.length ? (
+            <p className="etra-small">
+              لا توجد تصنيفات بعد — أنشئها من «التصنيفات» ليظهر مجال الدورة على بطاقتها.
+            </p>
+          ) : null}
+
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input
+              type="checkbox"
+              checked={form.isFree}
+              onChange={(e) => set({ isFree: e.target.checked })}
+            />
+            <span>دورة مجانية</span>
+          </label>
+
           <div>
-            <Button variant="primary" onClick={createCourse} disabled={busyId === 'new'}>
-              {busyId === 'new' ? 'جارٍ الإنشاء...' : 'إنشاء الدورة'}
+            <Button variant="primary" onClick={save} disabled={busyId !== null || uploading}>
+              {busyId !== null ? 'جارٍ الحفظ...' : editingId ? 'حفظ التعديل' : 'إنشاء الدورة'}
             </Button>
           </div>
         </Card>
       ) : null}
+
       <Table
         rowKey={(r) => r.id}
         columns={[
-          { key: 'n', header: 'المسار', render: (r) => r.title },
-          { key: 'p', header: 'السعر', render: (r) => (r.price ? formatArCurrency(Number(r.price)) : 'مجاناً') },
+          {
+            key: 'n',
+            header: 'الدورة',
+            render: (r) => (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                {r.thumbnailUrl ? (
+                  <img
+                    src={r.thumbnailUrl}
+                    alt=""
+                    style={{ width: 44, height: 30, borderRadius: 4, objectFit: 'cover' }}
+                  />
+                ) : null}
+                <span>{r.title}</span>
+              </div>
+            ),
+          },
+          {
+            key: 'cat',
+            header: 'التصنيف',
+            render: (r) => categories.find((c) => c.id === r.categoryId)?.name ?? '—',
+          },
+          {
+            key: 'd',
+            header: 'المدة',
+            render: (r) =>
+              r.durationMinutes && r.durationMinutes > 0
+                ? `${formatArNumber(Math.round(r.durationMinutes / 60))} ساعة`
+                : '—',
+          },
+          {
+            key: 'p',
+            header: 'السعر',
+            render: (r) =>
+              r.isFree || !Number(r.price) ? 'مجاناً' : formatArCurrency(Number(r.price)),
+          },
           {
             key: 'st',
             header: 'الحالة',
-            render: (r) => <Badge tone={r.status === 'PUBLISHED' ? 'success' : 'gray'}>{statusLabel(r.status)}</Badge>,
+            render: (r) => (
+              <Badge tone={courseStatusTone(r.status)}>{courseStatusLabel(r.status)}</Badge>
+            ),
           },
           {
             key: 'a',
             header: '',
             render: (r) => (
               <div style={{ display: 'flex', gap: 6 }}>
+                <Button size="sm" variant="ghost" disabled={busyId === r.id} onClick={() => openEdit(r)}>
+                  تعديل
+                </Button>
                 <Button size="sm" variant="ghost" disabled={busyId === r.id} onClick={() => togglePublish(r)}>
-                  {r.status === 'PUBLISHED' ? 'إلغاء النشر' : 'نشر'}
+                  {r.status === 'PUBLISHED' ? 'إخفاء' : 'نشر'}
                 </Button>
                 <Button size="sm" variant="danger" disabled={busyId === r.id} onClick={() => removeCourse(r)}>
                   حذف
@@ -1213,12 +1459,13 @@ export function AdminTracks() {
             ),
           },
         ]}
-        rows={courses.items}
+        rows={rows}
       />
-      {!courses.items.length ? <AdminEmpty text="لا توجد مسارات أو دورات محفوظة حالياً." /> : null}
+      {!rows.length ? <AdminEmpty text="لا توجد دورات محفوظة حالياً." /> : null}
     </Container>
   )
 }
+
 
 type AdminBlogPost = {
   id: string

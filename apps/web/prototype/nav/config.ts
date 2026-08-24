@@ -52,6 +52,8 @@ export const ADMIN_NAV: NavItem[] = [
   { to: '/admin/support', label: 'تذاكر الدعم', icon: '🎫' },
   { to: '/admin/settings', label: 'إعدادات المنصة', icon: '⚙️' },
   { to: '/admin/tracks', label: 'إدارة المسارات', icon: '🗺️' },
+  { to: '/admin/bootcamps', label: 'إدارة المعسكرات', icon: '🚀' },
+  { to: '/admin/categories', label: 'التصنيفات', icon: '🏷️' },
   { to: '/admin/blog', label: 'إدارة المدونة', icon: '📝' },
 ]
 
