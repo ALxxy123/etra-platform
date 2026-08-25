@@ -13,6 +13,7 @@ import {
   backendPost,
   useBackendData,
 } from '../lib/backendClient'
+import { uploadFileToStorage } from '../lib/storageUpload'
 import { formatArNumber, formatArPercent } from '../lib/formatAr'
 import type {
   CourseLesson,
@@ -489,19 +490,7 @@ function LessonResources({
     setUploadError(null)
     setUploading(true)
     try {
-      const ticket = await backendPost<{ uploadUrl: string; publicUrl: string }>(
-        '/storage/file/upload',
-        { fileName: file.name, contentType: file.type || 'application/octet-stream' },
-      )
-      // PUT مباشرة إلى R2 بالرابط الموقّع. نوع المحتوى جزء من التوقيع،
-      // فأي اختلاف عمّا طلبناه يجعل R2 يرفض الرفع.
-      const put = await fetch(ticket.uploadUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': file.type || 'application/octet-stream' },
-        body: file,
-      })
-      if (!put.ok) throw new Error(`رفض التخزين الرفع (${put.status})`)
-      setUrl(ticket.publicUrl)
+      setUrl(await uploadFileToStorage(file))
       if (!title.trim()) setTitle(file.name)
       setTouched(false)
     } catch (error) {

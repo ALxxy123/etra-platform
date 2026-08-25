@@ -1,53 +1,72 @@
+import { Bell, BookOpen, ClipboardList, MessagesSquare, Search } from 'lucide-react'
 import { Button } from '../components/Button/Button'
 import { Card } from '../components/Card/Card'
 import { Container } from '../components/Container/Container'
 import { EmptyState } from '../components/EmptyState/EmptyState'
 import { Skeleton } from '../components/Skeleton/Skeleton'
+import { WHATSAPP_URL } from '../lib/contact'
 
 export function NotFoundPage() {
   return (
-    <Container style={{ paddingBlock: 80, textAlign: 'center' }}>
-      <div style={{ fontSize: 120, opacity: 0.15, color: 'var(--color-primary)' }}>٤٠٤</div>
-      <h1 className="etra-h1" style={{ marginTop: 16 }}>
-        الصفحة غير موجودة
-      </h1>
-      <p className="etra-body" style={{ marginTop: 12 }}>
-        الرابط غير صحيح أو أُزيلت الصفحة.
-      </p>
-      <Button to="/" variant="primary" style={{ marginTop: 24 }}>
-        العودة للرئيسية
-      </Button>
-    </Container>
+    <main id="main-content">
+      <Container style={{ paddingBlock: 80, textAlign: 'center' }}>
+        <div style={{ fontSize: 120, opacity: 0.15, color: 'var(--color-primary)' }}>٤٠٤</div>
+        <h1 className="etra-h1" style={{ marginTop: 16 }}>
+          الصفحة غير موجودة
+        </h1>
+        <p className="etra-body" style={{ marginTop: 12 }}>
+          الرابط غير صحيح أو أُزيلت الصفحة.
+        </p>
+        <Button to="/" variant="primary" style={{ marginTop: 24 }}>
+          العودة للرئيسية
+        </Button>
+      </Container>
+    </main>
   )
 }
 
 export function Error500Page() {
   return (
-    <Container style={{ paddingBlock: 80, textAlign: 'center' }}>
-      <h1 className="etra-h1">٥٠٠ — حدث خطأ غير متوقع</h1>
-      <p className="etra-body" style={{ marginTop: 12 }}>
-        نحن نعمل على حله، يرجى المحاولة لاحقاً.
-      </p>
-      <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginTop: 24 }}>
-        <Button variant="primary" onClick={() => window.location.reload()}>
-          حاول مجدداً
-        </Button>
-        <Button to="/" variant="secondary">
-          تواصل معنا
-        </Button>
-      </div>
-    </Container>
+    <main id="main-content">
+      <Container style={{ paddingBlock: 80, textAlign: 'center' }}>
+        <h1 className="etra-h1">٥٠٠ — حدث خطأ غير متوقع</h1>
+        <p className="etra-body" style={{ marginTop: 12 }}>
+          نحن نعمل على حله، يرجى المحاولة لاحقاً.
+        </p>
+        <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginTop: 24 }}>
+          <Button variant="primary" onClick={() => window.location.reload()}>
+            حاول مجدداً
+          </Button>
+          <a
+            className="etra-btn etra-btn--secondary etra-btn--md"
+            href={WHATSAPP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            تواصل معنا
+          </a>
+        </div>
+      </Container>
+    </main>
   )
 }
 
 export function MaintenancePage() {
   return (
-    <Container style={{ paddingBlock: 100, textAlign: 'center' }}>
-      <h1 className="etra-h2">المنصة تحت الصيانة</h1>
-      <p className="etra-body" style={{ marginTop: 12 }}>
-        سنعود قريباً — العد التنازلي (نموذج): ٠١:٥٩:٤٥
-      </p>
-    </Container>
+    <main id="main-content">
+      <Container style={{ paddingBlock: 100, textAlign: 'center' }}>
+        <h1 className="etra-h2">المنصة تحت الصيانة</h1>
+        <p className="etra-body" style={{ marginTop: 12 }}>
+          نُجري تحديثات على المنصة ونعود قريباً جداً.
+        </p>
+        <p className="etra-small" style={{ marginTop: 8 }}>
+          لأي استفسار:{' '}
+          <a href="https://wa.me/966551459985" target="_blank" rel="noopener noreferrer">
+            تواصل معنا
+          </a>
+        </p>
+      </Container>
+    </main>
   )
 }
 
@@ -85,27 +104,37 @@ export function UiStatesGalleryPage() {
       <div style={{ display: 'grid', gap: 24, marginTop: 16 }}>
         <Card>
           <EmptyState
-            icon="📚"
+            icon={<BookOpen size={28} strokeWidth={1.6} aria-hidden />}
             title="لم تنضم لأي دورة بعد"
             description="استكشف المتجر واختر أول مسار لك."
             action={<Button to="/store/products" variant="primary">تصفح المتجر</Button>}
           />
         </Card>
         <Card>
-          <EmptyState icon="📝" title="لا واجبات معلقة — أحسنت!" />
-        </Card>
-        <Card>
-          <EmptyState icon="🔔" title="أنت على اطلاع بكل شيء ✓" />
+          <EmptyState
+            icon={<ClipboardList size={28} strokeWidth={1.6} aria-hidden />}
+            title="لا واجبات معلقة — أحسنت!"
+          />
         </Card>
         <Card>
           <EmptyState
-            icon="💬"
+            icon={<Bell size={28} strokeWidth={1.6} aria-hidden />}
+            title="أنت على اطلاع بكل شيء ✓"
+          />
+        </Card>
+        <Card>
+          <EmptyState
+            icon={<MessagesSquare size={28} strokeWidth={1.6} aria-hidden />}
             title="لا رسائل بعد"
             action={<Button to="/student/chat" variant="secondary">ابدأ محادثة</Button>}
           />
         </Card>
         <Card>
-          <EmptyState icon="🔎" title={`لا نتائج لـ «React»`} action={<Button variant="ghost">مسح البحث</Button>} />
+          <EmptyState
+            icon={<Search size={28} strokeWidth={1.6} aria-hidden />}
+            title={`لا نتائج لـ «React»`}
+            action={<Button variant="ghost">مسح البحث</Button>}
+          />
         </Card>
       </div>
     </Container>

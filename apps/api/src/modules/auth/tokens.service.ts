@@ -50,7 +50,12 @@ export class TokensService {
     return raw;
   }
 
-  /** يتحقق من refresh token ويُدوّره (rotation): يُبطل القديم ويصدر جديداً */
+  /**
+   * يتحقق من refresh token ويُدوّره (rotation): يُبطل القديم ويصدر جديداً.
+   * الإبطال ذرّي (`updateMany` بشرط `revokedAt: null`) — لو وصل الطلب نفسه
+   * مرتين بالتزامن (شبكة متقطعة، تبويبان) يفوز واحد فقط، والثاني يُرفض
+   * فلا تُصدَر جلستان من رمزٍ واحد (كشف إعادة استخدام الرمز).
+   */
   async rotateRefreshToken(rawToken: string): Promise<{
     userId: string;
     newRawToken: string;
@@ -62,10 +67,11 @@ export class TokensService {
     if (!record || record.revokedAt || record.expiresAt < new Date()) {
       return null;
     }
-    await this.prisma.refreshToken.update({
-      where: { id: record.id },
+    const revoked = await this.prisma.refreshToken.updateMany({
+      where: { id: record.id, revokedAt: null, expiresAt: { gt: new Date() } },
       data: { revokedAt: new Date() },
     });
+    if (revoked.count === 0) return null;
     const newRawToken = await this.issueRefreshToken(record.userId, {
       userAgent: record.userAgent ?? undefined,
       ipAddress: record.ipAddress ?? undefined,

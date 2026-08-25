@@ -1,6 +1,8 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { DashboardLayout } from './layouts/DashboardLayout'
 import { PublicLayout } from './layouts/PublicLayout'
+import { LandingPage } from './pages/editorial/LandingPage'
 import {
   AboutPage,
   AmbassadorJoinPage,
@@ -8,16 +10,14 @@ import {
   BlogListPage,
   CartPage,
   CreatorsGatePage,
-  LandingPage,
   LoginPage,
   MentorJoinPage,
-  PricingPage,
   ProjectConsultingGatePage,
   RegisterPage,
   ResetPasswordPage,
 } from './pages/publicScreens'
 import { PrivacyPage, TermsPage } from './pages/legalScreens'
-import { StoreProductsPage, StoreSubscriptionsPage } from './pages/storePublicPages'
+import { StoreProductsPage } from './pages/storePublicPages'
 import {
   AmbassadorAnalytics,
   AmbassadorEarnings,
@@ -45,9 +45,10 @@ import {
   AdminSupportTickets,
   AdminWordFilters,
 } from './pages/adminOperations'
+import { AdminBootcamps } from './pages/adminBootcamps'
+import { AdminCategories } from './pages/adminCategories'
 import { AdminCoupons } from './pages/adminCoupons'
 import { AdminCommunity } from './pages/adminCommunity'
-import { AdminPortalPage } from './pages/adminPortal'
 import {
   MentorAssignments,
   MentorCertificates,
@@ -85,8 +86,20 @@ import {
   StudentLessonPage,
   StudentQuizPage,
 } from './pages/learnScreens'
-import { Error500Page, MaintenancePage, NotFoundPage, UiStatesGalleryPage } from './pages/sharedScreens'
+import { Error500Page, MaintenancePage, NotFoundPage } from './pages/sharedScreens'
 import { BootcampDetailPage, BootcampsPage } from './pages/bootcampScreens'
+
+/**
+ * شاشتان للتطوير فقط (معرض حالات الواجهة وبوابة أدمن قديمة) — تُحمَّلان
+ * بشكل كسول ولا تدخلان حزمة الإنتاج إطلاقاً.
+ */
+const isDev = process.env.NODE_ENV !== 'production'
+const DevUiStatesGallery = isDev
+  ? lazy(() => import('./pages/sharedScreens').then((m) => ({ default: m.UiStatesGalleryPage })))
+  : null
+const DevAdminPortal = isDev
+  ? lazy(() => import('./pages/adminPortal').then((m) => ({ default: m.AdminPortalPage })))
+  : null
 
 export function AppRoutes() {
   return (
@@ -98,9 +111,15 @@ export function AppRoutes() {
         <Route path="mentor-join" element={<MentorJoinPage />} />
         <Route path="creators-gate" element={<CreatorsGatePage />} />
         <Route path="project-consulting-gate" element={<ProjectConsultingGatePage />} />
-        <Route path="pricing" element={<PricingPage />} />
+        {/*
+          بيع الاشتراك موقوف حتى يمنح وصولاً فعلياً، وكلتا الصفحتين كانتا
+          تبيعانه وحده. تُوجَّهان إلى المتجر ولا تُحذفان: الرابطان كانا في
+          خريطة الموقع وقد يكونان مُشارَكَين، و٤٠٤ لزائر قادم من رابط قديم
+          خسارة بلا سبب.
+        */}
+        <Route path="pricing" element={<Navigate to="/store/products" replace />} />
         <Route path="store" element={<Navigate to="/store/products" replace />} />
-        <Route path="store/subscriptions" element={<StoreSubscriptionsPage />} />
+        <Route path="store/subscriptions" element={<Navigate to="/store/products" replace />} />
         <Route path="store/products" element={<StoreProductsPage />} />
         <Route path="bootcamps" element={<BootcampsPage />} />
         <Route path="bootcamps/:slug" element={<BootcampDetailPage />} />
@@ -114,7 +133,16 @@ export function AppRoutes() {
         <Route path="reset-password" element={<ResetPasswordPage />} />
         <Route path="privacy" element={<PrivacyPage />} />
         <Route path="terms" element={<TermsPage />} />
-        <Route path="dev/ui-states" element={<UiStatesGalleryPage />} />
+        {DevUiStatesGallery ? (
+          <Route
+            path="dev/ui-states"
+            element={
+              <Suspense fallback={null}>
+                <DevUiStatesGallery />
+              </Suspense>
+            }
+          />
+        ) : null}
 
         <Route path="student" element={<DashboardLayout />}>
           <Route index element={<StudentHome />} />
@@ -179,12 +207,23 @@ export function AppRoutes() {
           <Route path="support" element={<AdminSupportTickets />} />
           <Route path="settings" element={<AdminPlatformSettings />} />
           <Route path="tracks" element={<AdminTracks />} />
+          <Route path="bootcamps" element={<AdminBootcamps />} />
+          <Route path="categories" element={<AdminCategories />} />
           <Route path="blog" element={<AdminBlog />} />
         </Route>
       </Route>
 
       <Route path="maintenance" element={<MaintenancePage />} />
-      <Route path="admin-portal" element={<AdminPortalPage />} />
+      {DevAdminPortal ? (
+        <Route
+          path="admin-portal"
+          element={
+            <Suspense fallback={null}>
+              <DevAdminPortal />
+            </Suspense>
+          }
+        />
+      ) : null}
       <Route path="500" element={<Error500Page />} />
       <Route path="home" element={<Navigate to="/" replace />} />
       <Route path="*" element={<NotFoundPage />} />

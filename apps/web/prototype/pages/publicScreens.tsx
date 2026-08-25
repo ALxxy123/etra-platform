@@ -1,5 +1,18 @@
 import { type FormEvent, type RefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import {
+  CheckCircle2,
+  GraduationCap,
+  HardDrive,
+  Lightbulb,
+  Mail,
+  MailCheck,
+  MessagesSquare,
+  Rocket,
+  Tent,
+  Wrench,
+  RadioTower,
+} from 'lucide-react'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Card } from '../components/Card/Card'
@@ -7,15 +20,16 @@ import { Container } from '../components/Container/Container'
 import { Logo } from '../components/Logo/Logo'
 import { InputField } from '../components/InputField/InputField'
 import {
+  ALL_TOPICS,
   BLOG_POSTS,
-  BLOG_TOPIC_FILTERS,
+  blogTopicFilters,
   type BlogPost,
-  type BlogTopicFilter,
   getFeaturedPost,
   getPostBySlug,
   getRelatedPosts,
 } from '../fixtures/blogPosts'
-import { sampleCourses, statsLanding, trustLine } from '../fixtures/common'
+import { statsLanding, trustLine } from '../fixtures/common'
+import { mailtoUrl } from '../lib/contact'
 import { AnalyticsEvent, track } from '../../lib/analytics'
 import {
   dashboardPathForRole,
@@ -32,6 +46,8 @@ import {
   loginToBackend,
   refreshSessionFromCookie,
   registerInBackend,
+  requestPasswordResetInBackend,
+  resetPasswordInBackend,
   startGoogleLogin,
   type BackendSession,
   type OtpChallenge,
@@ -44,541 +60,12 @@ import './cart-page.css'
 import './about-page.css'
 import './blog-page.css'
 
-const heroPhoneTeachers = [
-  { name: 'مرشد معتمد', line: 'تظهر بيانات المرشدين بعد نشرها من الباكند' },
-  { name: 'مسار منشور', line: 'تظهر المسارات عند إضافتها من لوحة الإدارة' },
-  { name: 'جلسة مباشرة', line: 'تظهر الجلسات بعد جدولتها' },
-]
-
-const landingProgramCards = [
-  {
-    key: 'progressive',
-    title: 'تطوير تصاعدي',
-    description: 'مسار واضح يبدأ من مستواك ويطوّر مهاراتك خطوة بخطوة.',
-  },
-  {
-    key: 'assessment',
-    title: 'اختبار شامل',
-    description: 'تقييم مختصر يوضح مستواك ونقاط القوة وفرص التحسين.',
-  },
-  {
-    key: 'capstone',
-    title: 'مشروع تطبيقي',
-    description: 'مشروع عملي تبنيه بإرشاد وتضيفه إلى معرض أعمالك.',
-  },
-]
-
-const howItWorksSteps = [
-  {
-    key: 'register',
-    number: '١',
-    title: 'سجّل حسابك',
-    description: 'أنشئ حسابك واختر نوع الدخول المناسب لك خلال دقائق.',
-  },
-  {
-    key: 'track',
-    number: '٢',
-    title: 'اختر مسارك',
-    description: 'حدّد المجال التقني الذي يناسب هدفك ومستواك الحالي.',
-  },
-  {
-    key: 'mentor',
-    number: '٣',
-    title: 'تعلّم مع مرشدك',
-    description: 'تابع محتوى منظم وجلسات مباشرة وملاحظات عملية من المرشد.',
-  },
-  {
-    key: 'certificate',
-    number: '٤',
-    title: 'احصل على شهادتك',
-    description: 'أنهِ المتطلبات واعرض مشروعك وشهادتك بثقة.',
-  },
-]
-
-const etraPortalCards = [
-  {
-    key: 'creators',
-    title: 'بوابة المبدعين',
-    description: 'مساحة مخصصة للمبدعين في إترا لعرض المبادرات والفرص القادمة.',
-    path: '/creators-gate',
-    action: 'ادخل البوابة',
-  },
-  {
-    key: 'consulting',
-    title: 'بوابة استشارات المشاريع',
-    description: 'نقطة وصول لخدمات استشارات المشاريع التقنية وربطها بفريق إترا.',
-    path: '/project-consulting-gate',
-    action: 'استعرض البوابة',
-  },
-]
-
 /** شعارات شركاء النجاح (ملفات في public/) — ترتيب من اليمين لليسار في RTL */
 const landingPartners: { src: string; alt: string; logoClass?: string }[] = [
   { src: '/partner-jada30.png', alt: 'جادة ٣٠', logoClass: 'landing-partners__logo landing-partners__logo--jada' },
   { src: '/partner-bank.png', alt: 'بنك التنمية الاجتماعية' },
   { src: '/cranl-light.png', alt: 'CranL', logoClass: 'landing-partners__logo landing-partners__logo--cranl' },
 ]
-
-const stages = [
-  {
-    key: 'graduates',
-    icon: '🎓',
-    cls: 'landing-stage-card__icon--1',
-    title: 'الخريجون الجدد',
-    description: 'ابنِ خبرة عملية وجهّز أعمالك الأولى لسوق العمل.',
-  },
-  {
-    key: 'career-shift',
-    icon: '💼',
-    cls: 'landing-stage-card__icon--2',
-    title: 'التحول المهني',
-    description: 'ابدأ من الأساسيات بخطة واضحة لدخول المجال التقني.',
-  },
-  {
-    key: 'university',
-    icon: '👥',
-    cls: 'landing-stage-card__icon--3',
-    title: 'طلاب الجامعات',
-    description: 'حوّل ما تتعلمه في الجامعة إلى تطبيق ومشاريع.',
-  },
-  {
-    key: 'tech-employees',
-    icon: '⚙️',
-    cls: 'landing-stage-card__icon--4',
-    title: 'موظفو التقنية',
-    description: 'طوّر مهاراتك وواكب الأدوات المطلوبة في العمل.',
-  },
-]
-
-const testimonialCopy: Array<{ text: string; name: string; rating: string }> = []
-
-type ShaghufGradient = 'a' | 'b' | 'c' | 'd'
-
-function LandingShaghufCourseCard({
-  title,
-  instructor,
-  price,
-  cardBadge,
-  org,
-  visualTitle,
-  gradient,
-  discountPct,
-  to = '/store/products',
-}: {
-  title: string
-  instructor: string
-  price: string
-  cardBadge: string
-  org: string
-  visualTitle: string
-  gradient: ShaghufGradient
-  discountPct?: number
-  to?: string
-}) {
-  return (
-    <article className="landing-shaghuf-card">
-      <Link to={to} className="landing-shaghuf-card__link">
-        <div className={`landing-shaghuf-card__visual landing-shaghuf-card__visual--${gradient}`}>
-          <div className="landing-shaghuf-card__deco" aria-hidden />
-          {discountPct != null ? (
-            <span className="landing-shaghuf-card__ribbon">{discountPct}٪</span>
-          ) : null}
-          <span className="landing-shaghuf-card__badge">{cardBadge}</span>
-          <span className="landing-shaghuf-card__visual-title">{visualTitle}</span>
-        </div>
-        <div className="landing-shaghuf-card__body">
-          <h3 className="landing-shaghuf-card__title">{title}</h3>
-          <p className="landing-shaghuf-card__meta">
-            <span className="landing-shaghuf-card__meta-icon" aria-hidden>
-              🎓
-            </span>
-            {org}
-          </p>
-          <p className="landing-shaghuf-card__meta">
-            <span className="landing-shaghuf-card__meta-icon" aria-hidden>
-              👤
-            </span>
-            {instructor}
-          </p>
-          <div className="landing-shaghuf-card__price">{price}</div>
-        </div>
-      </Link>
-    </article>
-  )
-}
-
-const faqItems = [
-  {
-    q: 'هل البرامج مناسبة للمبتدئين؟',
-    a: 'نعم. تبدأ المسارات من الأساسيات ثم تنتقل تدريجياً إلى التطبيق، حتى لو كانت خلفيتك التقنية بسيطة.',
-  },
-  {
-    q: 'كيف يعمل الإرشاد في إترا؟',
-    a: 'تتعلم بخطة واضحة، وتحصل على متابعة من مرشد يساعدك في ترتيب خطواتك، مراجعة تقدمك، وتحويل المعرفة إلى تطبيق عملي.',
-  },
-  {
-    q: 'هل الإرشاد فردي أم جماعي؟',
-    a: 'يعتمد على البرنامج المختار. بعض البرامج تكون فردية، وبعضها ضمن مجموعات صغيرة مع متابعة وتوجيه.',
-  },
-  {
-    q: 'هل أحتاج خبرة برمجية سابقة؟',
-    a: 'ليس دائماً. نساعدك على اختيار المسار المناسب لمستواك الحالي، سواء كنت تبدأ من الصفر أو تريد تطوير مهارة محددة.',
-  },
-  {
-    q: 'ما الفرق بين إترا والدورات المسجلة؟',
-    a: 'إترا لا يكتفي بالمحتوى المسجل؛ تحصل على توجيه، تطبيقات عملية، ومتابعة تساعدك على بناء مهارات قابلة للاستخدام.',
-  },
-]
-
-export function LandingPage() {
-  const [openFaq, setOpenFaq] = useState<number | null>(0)
-  const featuredCourses = sampleCourses.slice(0, 4)
-
-  return (
-    <>
-      <section className="landing-hero-v2">
-        <div className="landing-hero-v2__blobs" aria-hidden>
-          <span className="landing-hero-v2__blob landing-hero-v2__blob--1" />
-          <span className="landing-hero-v2__blob landing-hero-v2__blob--2" />
-        </div>
-        <Container>
-          <div className="landing-hero-v2__grid">
-            <div>
-              <p className="landing-hero-v2__badge">إترا للتمكين التقني</p>
-              <h1 className="landing-hero-v2__title">
-                مرشدك الأول
-                <br />
-                نحو التمكين التقني
-              </h1>
-              <p className="landing-hero-v2__lead">
-                نربط الفجوة بين التعليم النظري ومتطلبات سوق العمل من خلال التعلّم، والتطبيق، وبناء مشاريع حقيقية
-              </p>
-              <div className="landing-hero-v2__actions">
-                <Link to="/store/products" className="landing-cta-pill">
-                  ابدأ رحلتك
-                </Link>
-              </div>
-              <div className="landing-hero-v2__trust">
-                <span className="landing-hero-v2__trust-stars">★★★★★</span>
-                <span>آلاف المتعلّمين يثقون بتجربة إترا</span>
-              </div>
-            </div>
-            <div className="landing-hero-v2__visual">
-              <span className="landing-float landing-float--stars" aria-hidden>
-                ★★★★★
-              </span>
-              <span className="landing-float landing-float--1" aria-hidden>
-                👍
-              </span>
-              <span className="landing-float landing-float--2" aria-hidden>
-                ❤️
-              </span>
-              <span className="landing-float landing-float--3" aria-hidden>
-                🤩
-              </span>
-              <div className="landing-phone">
-                <div className="landing-phone__inner">
-                  <div className="landing-phone__bar">
-                    <Logo height={26} className="landing-phone__logo" />
-                  </div>
-                  <div className="landing-phone__list">
-                    {heroPhoneTeachers.map((t) => (
-                      <div key={t.name} className="landing-phone-card">
-                        <div className="landing-phone-card__avatar" aria-hidden />
-                        <div>
-                          <div className="landing-phone-card__name">{t.name}</div>
-                          <div className="landing-phone-card__meta">
-                            <span>5.0</span> <span aria-hidden>★</span> · {t.line}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </Container>
-      </section>
-
-      <section className="landing-stats">
-        <Container>
-          <div className="landing-stats__grid">
-            {statsLanding.map((s) => (
-              <div key={s.label} className="landing-stats__cell">
-                <div className="landing-stats__num">
-                  {s.prefix}
-                  {s.value}
-                </div>
-                <div className="landing-stats__label">{s.label}</div>
-              </div>
-            ))}
-          </div>
-        </Container>
-      </section>
-
-      <section className="landing-portals" aria-labelledby="landing-portals-heading">
-        <Container>
-          <div className="landing-portals__head">
-            <p className="landing-portals__eyebrow">بوابات إترا</p>
-            <h2 id="landing-portals-heading">خدمات إضافية تابعة لإترا</h2>
-            <p>بوابات مستقلة نجهّزها لتكون امتدادًا للمنصة، وتقدر تدخلين لها من الصفحة الرئيسية مباشرة.</p>
-          </div>
-          <div className="landing-portals__grid">
-            {etraPortalCards.map((portal) => (
-              <article key={portal.key} className={`landing-portal-card landing-portal-card--${portal.key}`}>
-                <div className="landing-portal-card__mark" aria-hidden>
-                  {portal.key === 'creators' ? '✦' : '⌁'}
-                </div>
-                <div>
-                  <h3>{portal.title}</h3>
-                  <p>{portal.description}</p>
-                </div>
-                <Link to={portal.path} className="landing-portal-card__button">
-                  {portal.action}
-                </Link>
-              </article>
-            ))}
-          </div>
-        </Container>
-      </section>
-
-      <section className="landing-how" aria-labelledby="landing-how-heading">
-        <Container>
-          <div className="landing-how__head">
-            <h2 id="landing-how-heading" className="landing-how__title">كيف تعمل المنصة؟</h2>
-            <p className="landing-how__lead">رحلة واضحة من التسجيل إلى الشهادة، بخطوات بسيطة ومتابعة إرشادية.</p>
-          </div>
-          <div className="landing-how__flow" role="list">
-            {howItWorksSteps.map((step) => (
-              <article key={step.key} className="landing-how-card" role="listitem">
-                <span className="landing-how-card__num" aria-hidden>{step.number}</span>
-                <h3>{step.title}</h3>
-                <p>{step.description}</p>
-              </article>
-            ))}
-          </div>
-        </Container>
-      </section>
-
-      <section className="landing-blobs" aria-labelledby="landing-blobs-heading">
-        <div className="landing-blobs__ambient" aria-hidden>
-          <span className="landing-blobs__ambient-orb landing-blobs__ambient-orb--1" />
-          <span className="landing-blobs__ambient-orb landing-blobs__ambient-orb--2" />
-        </div>
-        <Container>
-          <h2 id="landing-blobs-heading" className="landing-blobs__title">
-            تعلّم مع أفضل المرشدين
-          </h2>
-          <p className="landing-blobs__lead">
-            من الصفر إلى الاحتراف — محتوى منظم، جلسات مباشرة، وإرشاد يقودك خطوة بخطوة نحو أهدافك التقنية.
-          </p>
-          <div className="landing-blobs__grid" role="list">
-            {landingProgramCards.map((card, index) => (
-              <article key={card.key} className="landing-blobs-card" role="listitem">
-                <span className="landing-blobs-card__step" aria-hidden>
-                  {index + 1}
-                </span>
-                <div className="landing-blobs-card__ribbon">
-                  <span>{card.title}</span>
-                </div>
-                <p className="landing-blobs-card__label">{card.description}</p>
-              </article>
-            ))}
-          </div>
-          <div className="landing-blobs__cta">
-            <Link to="/store/products" className="landing-cta-pill">
-              تعلّم معنا
-            </Link>
-          </div>
-        </Container>
-      </section>
-
-      <section className="landing-stages">
-        <Container>
-          <h2 className="landing-stages__title">إترا منصة الجميع</h2>
-          <div className="landing-stages__grid">
-            {stages.map((s) => (
-              <article key={s.key} className="landing-stage-card">
-                <div className={`landing-stage-card__icon ${s.cls}`}>{s.icon}</div>
-                <h3>{s.title}</h3>
-                <p>{s.description}</p>
-              </article>
-            ))}
-          </div>
-          <div className="landing-stages__footer">
-            <Link to="/store/products" className="landing-cta-pill landing-cta-pill--block">
-              ابدأ رحلتك مع إترا
-            </Link>
-          </div>
-        </Container>
-      </section>
-
-      <section className="landing-courses">
-        <Container>
-          <div className="landing-courses__head">
-            <h2 className="landing-courses__title">نماذج من البرامج</h2>
-            <p className="landing-courses__lead">مختارات سريعة من مسارات إترا، والتفاصيل الكاملة تجدها في المتجر.</p>
-          </div>
-          <div className="landing-courses-grid landing-courses-grid--shaghuf">
-            {featuredCourses.map((c) => (
-              <LandingShaghufCourseCard
-                key={c.id}
-                title={c.title}
-                instructor={c.instructor}
-                price={c.price}
-                cardBadge={c.cardBadge ?? c.domain}
-                org={c.org ?? 'إترا'}
-                visualTitle={c.visualTitle ?? c.domain}
-                gradient={(c.gradient ?? 'a') as ShaghufGradient}
-                discountPct={c.discountPct}
-              />
-            ))}
-          </div>
-          <div className="landing-courses__browse">
-            <Link to="/store/products" className="landing-cta-pill">
-              استعرض كل البرامج
-            </Link>
-          </div>
-        </Container>
-      </section>
-
-      <section className="landing-testimonials">
-        <Container>
-          <h2 className="landing-testimonials__title">آراء طلابنا</h2>
-          <p className="landing-testimonials__lead">مقتبسات حقيقية من تجارب المتعلّمين على إترا.</p>
-          <div className="landing-testimonials__grid">
-            {testimonialCopy.length ? testimonialCopy.map((item) => (
-              <article key={item.name} className="landing-t-card">
-                <div className="landing-t-card__head">
-                  <span className="etra-small" style={{ fontWeight: 700 }}>
-                    {item.name}
-                  </span>
-                  <span className="landing-t-card__rating">{item.rating} ★★★★★</span>
-                </div>
-                <p className="etra-body" style={{ margin: 0, color: 'var(--text-secondary)' }}>
-                  {item.text}
-                </p>
-              </article>
-            )) : (
-              <article className="landing-t-card">
-                <p className="etra-body" style={{ margin: 0, color: 'var(--text-secondary)' }}>
-                  لا توجد آراء منشورة من الباكند حالياً.
-                </p>
-              </article>
-            )}
-          </div>
-        </Container>
-      </section>
-
-      <section className="landing-partners" aria-labelledby="landing-partners-heading">
-        <Container>
-          <h2 id="landing-partners-heading" className="landing-partners__title">
-            شركاء النجاح
-          </h2>
-          <p className="landing-partners__lead">
-            نفخر بالتعاون مع شركائنا الداعمين لمنصة إترا.
-          </p>
-          <div className="landing-partners__row" role="list">
-            {landingPartners.map((p) => (
-              <div key={p.src} className="landing-partners__logo-wrap" role="listitem">
-                <img
-                  src={p.src}
-                  alt={p.alt}
-                  className={p.logoClass ?? 'landing-partners__logo'}
-                  loading="lazy"
-                  decoding="async"
-                />
-              </div>
-            ))}
-          </div>
-        </Container>
-      </section>
-
-      <section className="landing-join-split">
-        <Container>
-          <div className="landing-join-split__grid">
-            <div className="landing-join-col">
-              <div className="landing-join-col__illus" aria-hidden>
-                🎓
-              </div>
-              <h3>كن من أصدقاء إترا المميزين</h3>
-              <ul>
-                <li>مسارات واضحة تناسب مستواك</li>
-                <li>متابعة تساعدك على الاستمرار</li>
-                <li>مشاريع عملية تضيفها لأعمالك</li>
-              </ul>
-              <Link to="/register" className="landing-cta-pill landing-cta-pill--block">
-                انضم كمتعلم
-              </Link>
-            </div>
-            <div className="landing-join-col">
-              <div className="landing-join-col__illus" aria-hidden>
-                🧭
-              </div>
-              <h3>انضم كمرشد</h3>
-              <ul>
-                <li>عمل مرن وعن بُعد</li>
-                <li>جدول يتوافق مع وقتك</li>
-                <li>عائد مالي ممتاز</li>
-              </ul>
-              <Link to="/mentor-join" className="landing-cta-pill landing-cta-pill--block">
-                انضم كمرشد
-              </Link>
-            </div>
-            <div className="landing-join-col">
-              <div className="landing-join-col__illus" aria-hidden>
-                📣
-              </div>
-              <h3>كن أحد سفرائنا المبدعين</h3>
-              <ul>
-                <li>تحقيق عوائد مادية</li>
-                <li>استقطاب المتعلمين</li>
-                <li>استقطاب المرشدين</li>
-              </ul>
-              <Link to="/ambassador-join" className="landing-cta-pill landing-cta-pill--block">
-                انضم كسفير
-              </Link>
-            </div>
-          </div>
-        </Container>
-      </section>
-
-      <section className="landing-faq">
-        <Container>
-          <h2 className="landing-faq__title">الأسئلة الشائعة</h2>
-          <div className="landing-faq__list">
-            {faqItems.map((item, i) => {
-              const open = openFaq === i
-              return (
-                <div key={item.q} className="landing-faq-item">
-                  <button
-                    type="button"
-                    className="landing-faq-item__btn"
-                    onClick={() => setOpenFaq(open ? null : i)}
-                    aria-expanded={open}
-                    aria-controls={`faq-panel-${i}`}
-                  >
-                    {item.q}
-                    <span className="landing-faq-item__toggle" aria-hidden>
-                      {open ? '×' : '+'}
-                    </span>
-                  </button>
-                  {open ? (
-                    <div className="landing-faq-item__panel" id={`faq-panel-${i}`} role="region">
-                      {item.a}
-                    </div>
-                  ) : null}
-                </div>
-              )
-            })}
-          </div>
-        </Container>
-      </section>
-
-    </>
-  )
-}
 
 function PortalPlaceholderPage({
   title,
@@ -646,6 +133,15 @@ export function ProjectConsultingGatePage() {
   )
 }
 
+/**
+ * الانضمام يمرّ ببريد إترا لا بنموذج تسجيل: **لا يوجد نظام طلبات في المنصّة**
+ * (لا جدول ولا مسار API)، و`auth.service` يفرض دور الطالب على كل تسجيل. فزرّ
+ * «انضم» الذي كان يوجّه إلى `/register?as=mentor` كان يحوّل المتقدّم إلى طالب
+ * بصمت ولا يصله ردّ أبداً. الموضوع يسبق البريد ليصل مصنَّفاً.
+ */
+const MENTOR_SUBJECT = 'طلب انضمام كمرشد'
+const AMBASSADOR_SUBJECT = 'طلب انضمام كسفير'
+
 const ambassadorPerks = [
   { title: 'عوائد مالية واضحة', text: 'احصل على عمولة مقابل التحويلات الناجحة من روابطك الخاصة.' },
   { title: 'روابط وكوبونات جاهزة', text: 'شارك روابط إحالة مخصصة للمنصة أو للمسارات والاشتراكات.' },
@@ -654,16 +150,17 @@ const ambassadorPerks = [
 ]
 
 const ambassadorJourney = [
-  { title: 'عبّئ نموذج الطلب', icon: '📝' },
-  { title: 'يصلك قبولك بالبريد', icon: '✉️' },
-  { title: 'ابدأ مشاركة رابطك', icon: '🚀' },
+  { title: 'راسلنا بنبذة عنك', icon: <Mail size={20} strokeWidth={1.8} aria-hidden /> },
+  { title: 'نتفق على التفاصيل', icon: <MessagesSquare size={20} strokeWidth={1.8} aria-hidden /> },
+  { title: 'نفعّل حسابك كسفير', icon: <Rocket size={20} strokeWidth={1.8} aria-hidden /> },
 ]
 
 const ambassadorTestimonials: Array<{ name: string; text: string }> = []
 
 const ambassadorFaqs = [
   { q: 'ما هي مهامي كسفير؟', a: 'مشاركة روابط إترا، تعريف المتعلمين بالمسارات المناسبة، ومتابعة نتائج حملاتك من لوحة السفير.' },
-  { q: 'أين أجد الروابط الخاصة بي؟', a: 'بعد قبولك وتسجيل دخولك، تظهر لك روابط الإحالة والكوبونات داخل داش بورد السفير.' },
+  { q: 'كيف أنضم كسفير؟', a: 'راسلنا على بريد إترا بنبذة عنك وطريقتك في الوصول للمتعلمين، ونتفق معك على التفاصيل ثم نفعّل حسابك.' },
+  { q: 'أين أجد الروابط الخاصة بي؟', a: 'بعد تفعيل حسابك كسفير وتسجيل دخولك، تظهر لك روابط الإحالة والكوبونات داخل لوحة السفير.' },
   { q: 'هل تُخصم العمولة من المتعلم أو المرشد؟', a: 'لا. العمولة تُحتسب من نظام الإحالة ولا تغيّر سعر المتعلم أو مستحقات المرشد.' },
   { q: 'متى أستطيع طلب السحب؟', a: 'يمكنك طلب السحب عند وصول رصيدك للحد الأدنى الموضح داخل لوحة الأرباح.' },
 ]
@@ -687,17 +184,17 @@ const mentorTools = [
 ]
 
 const mentorJourney = [
-  { title: 'قدّم طلب الانضمام', text: 'أرسل بياناتك وخبرتك التعليمية والتقنية.' },
-  { title: 'راجع محتواك معنا', text: 'نساعدك على ترتيب طريقة الشرح وتجهيز التجربة.' },
-  { title: 'ابدأ مع المتعلمين', text: 'قدّم جلساتك ومحتواك وتابع تقدم طلابك.' },
+  { title: 'راسلنا بخبرتك', text: 'أرسل لنا نبذة عن خبرتك التعليمية والتقنية على بريد إترا.' },
+  { title: 'نتحدّث ونرتّب المحتوى', text: 'نتفق على المسار ونساعدك في تجهيز طريقة الشرح.' },
+  { title: 'نفعّل حسابك كمرشد', text: 'نرقّي حسابك، فتبدأ بجلساتك ومحتواك ومتابعة طلابك.' },
 ]
 
 const mentorTestimonials: Array<{ name: string; text: string }> = []
 
 const mentorFaqs = [
   { q: 'ما هي منصة إترا؟', a: 'إترا منصة تمكين تقني تجمع بين التعلم، الإرشاد، والمشاريع العملية لمساعدة المتعلمين على دخول سوق العمل.' },
-  { q: 'كيف أنضم كمرشد في إترا؟', a: 'ابدأ من زر الانضمام، عبّئ بياناتك، ثم نراجع الطلب ونرسل لك الخطوات التالية.' },
-  { q: 'كيف يمكنني الحصول على المحتوى التعليمي؟', a: 'بعد قبولك كمرشد، تستطيع إدارة المحتوى والجلسات من لوحة المرشد الخاصة بك.' },
+  { q: 'كيف أنضم كمرشد في إترا؟', a: 'راسلنا على بريد إترا بنبذة عن خبرتك، ونتحدّث معك على التفاصيل ثم نفعّل حسابك كمرشد.' },
+  { q: 'كيف يمكنني الحصول على المحتوى التعليمي؟', a: 'بعد تفعيل حسابك كمرشد، تستطيع إدارة المحتوى والجلسات من لوحة المرشد الخاصة بك.' },
   { q: 'ماهو الدخل المتوقع عند انضمامي كمرشد؟', a: 'يعتمد على عدد المتعلمين والجلسات والمحتوى المقدم، وتظهر تفاصيل الأرباح داخل لوحة المرشد.' },
   { q: 'هل يوجد راتب شهري للمرشد؟', a: 'النموذج يعتمد على العوائد المرتبطة بالجلاسات أو الاشتراكات حسب آلية المنصة.' },
 ]
@@ -713,9 +210,12 @@ export function AmbassadorJoinPage() {
             <p>
               ساهم في إيصال التعلم التقني للمتعلمين، شارك روابطك الخاصة، وتابع أرباحك وتحويلاتك من لوحة سفير واحدة.
             </p>
-            <Link to="/register?as=ambassador" className="landing-cta-pill">
-              انضم كسفير الآن
-            </Link>
+            <a
+                href={mailtoUrl(AMBASSADOR_SUBJECT)}
+                className="landing-cta-pill"
+              >
+                تواصل معنا للانضمام كسفير
+            </a>
           </div>
           <div className="ambassador-public-float ambassador-public-float--a">عوائد مالية</div>
           <div className="ambassador-public-float ambassador-public-float--b">روابط خاصة</div>
@@ -771,9 +271,12 @@ export function AmbassadorJoinPage() {
               </article>
             ))}
           </div>
-          <Link to="/register?as=ambassador" className="landing-cta-pill">
-            انضم كسفير الآن
-          </Link>
+          <a
+              href={mailtoUrl(AMBASSADOR_SUBJECT)}
+              className="landing-cta-pill"
+            >
+              تواصل معنا للانضمام كسفير
+          </a>
         </Container>
       </section>
 
@@ -784,7 +287,7 @@ export function AmbassadorJoinPage() {
             {ambassadorTestimonials.length ? ambassadorTestimonials.map((item) => (
               <article key={item.name}>
                 <strong>{item.name}</strong>
-                <span>★★★★★ 5</span>
+                
                 <p>{item.text}</p>
               </article>
             )) : (
@@ -825,9 +328,12 @@ export function MentorJoinPage() {
             <p>
               انضم كمرشد في إترا وساعد المتعلمين على بناء مهاراتهم من خلال محتوى منظم، جلسات مباشرة، ومتابعة عملية.
             </p>
-            <Link to="/register?as=mentor" className="landing-cta-pill">
-              انضم كمرشد الآن
-            </Link>
+            <a
+                href={mailtoUrl(MENTOR_SUBJECT)}
+                className="landing-cta-pill"
+              >
+                تواصل معنا للانضمام كمرشد
+            </a>
           </div>
           <div className="ambassador-public-float ambassador-public-float--a">عمل مرن</div>
           <div className="ambassador-public-float ambassador-public-float--b">دروس مباشرة</div>
@@ -911,9 +417,9 @@ export function MentorJoinPage() {
               </article>
             ))}
           </div>
-          <Link to="/register?as=mentor" className="landing-cta-pill">
-            انضم كمرشد
-          </Link>
+          <a href={mailtoUrl(MENTOR_SUBJECT)} className="landing-cta-pill">
+            تواصل معنا للانضمام كمرشد
+          </a>
         </Container>
       </section>
 
@@ -924,7 +430,7 @@ export function MentorJoinPage() {
             {mentorTestimonials.length ? mentorTestimonials.map((item) => (
               <article key={item.name}>
                 <strong>{item.name}</strong>
-                <span>★★★★★ 5</span>
+                
                 <p>{item.text}</p>
               </article>
             )) : (
@@ -934,9 +440,12 @@ export function MentorJoinPage() {
               </article>
             )}
           </div>
-          <Link to="/register?as=mentor" className="landing-cta-pill mentor-public-bottom-cta">
-            انضم كمرشد
-          </Link>
+          <a
+              href={mailtoUrl(MENTOR_SUBJECT)}
+              className="landing-cta-pill mentor-public-bottom-cta"
+            >
+              انضم كمرشد
+          </a>
         </Container>
       </section>
 
@@ -976,23 +485,27 @@ export function AboutPage() {
         </Container>
       </section>
 
-      <section className="landing-stats" aria-label="أرقام إترا">
-        <Container>
-          <div className="landing-stats__grid">
-            {statsLanding.map((s) => (
-              <div key={s.label} className="landing-stats__cell">
-                <div className="landing-stats__num">
-                  {s.prefix}
-                  {s.value}
-                </div>
-                <div className="landing-stats__label">{s.label}</div>
-              </div>
-            ))}
-          </div>
-        </Container>
-      </section>
+      {statsLanding.some((s) => s.value !== '0') ? (
+        <section className="landing-stats" aria-label="أرقام إترا">
+          <Container>
+            <div className="landing-stats__grid">
+              {statsLanding
+                .filter((s) => s.value !== '0')
+                .map((s) => (
+                  <div key={s.label} className="landing-stats__cell">
+                    <div className="landing-stats__num">
+                      {s.prefix}
+                      {s.value}
+                    </div>
+                    <div className="landing-stats__label">{s.label}</div>
+                  </div>
+                ))}
+            </div>
+          </Container>
+        </section>
+      ) : null}
 
-      <section className="about-page__section about-page__section--surface">
+      <section id="learning-experience" className="about-page__section about-page__section--surface">
         <Container>
           <h2 className="about-page__h2">من نحن</h2>
           <p className="about-page__sub">
@@ -1015,7 +528,7 @@ export function AboutPage() {
               </div>
             </div>
             <div className="about-page__visual-card" aria-hidden>
-              <span className="about-page__visual-emoji">🎓📡</span>
+              <span className="about-page__visual-icons"><GraduationCap size={30} strokeWidth={1.5} /><RadioTower size={30} strokeWidth={1.5} /></span>
               <p className="about-page__visual-caption">تعلّم · إرشاد · مشاريع · مجتمع</p>
             </div>
           </div>
@@ -1029,28 +542,28 @@ export function AboutPage() {
           <div className="about-page__pillars">
             <Link to="/store/products?kind=mentoring" className="about-page__pillar">
               <div className="about-page__pillar-icon" aria-hidden>
-                💡
+                <Lightbulb size={24} strokeWidth={1.6} />
               </div>
               <h3 className="about-page__pillar-title">إرشاد تقني</h3>
               <p className="about-page__pillar-desc">جلسات مع مرشد من السوق لترتيب مسارك والإجابة عن استفساراتك العملية.</p>
             </Link>
             <Link to="/store/products?kind=bootcamp" className="about-page__pillar">
               <div className="about-page__pillar-icon" aria-hidden>
-                ⛺
+                <Tent size={24} strokeWidth={1.6} />
               </div>
               <h3 className="about-page__pillar-title">معسكرات تقنية</h3>
               <p className="about-page__pillar-desc">تجربة مكثّفة لبناء مهارة كاملة عبر وحدات متتابعة وتمارين قريبة من الواقع.</p>
             </Link>
             <Link to="/store/products?kind=workshop" className="about-page__pillar">
               <div className="about-page__pillar-icon" aria-hidden>
-                🛠️
+                <Wrench size={24} strokeWidth={1.6} />
               </div>
               <h3 className="about-page__pillar-title">ورش تقنية</h3>
               <p className="about-page__pillar-desc">جلسات عملية مركّزة على موضوع محدّد يمكن إكماله في وقت أقصر.</p>
             </Link>
             <Link to="/store/products?kind=bit" className="about-page__pillar">
               <div className="about-page__pillar-icon" aria-hidden>
-                💾
+                <HardDrive size={24} strokeWidth={1.6} />
               </div>
               <h3 className="about-page__pillar-title">إترا Bit</h3>
               <p className="about-page__pillar-desc">ملخصات وأدوات وأخبار تقنية مرتّبة للمبتدئين بأقل وقت ممكن.</p>
@@ -1136,77 +649,6 @@ export function AboutPage() {
   )
 }
 
-export function PricingPage() {
-  const [yearly, setYearly] = useState(false)
-  return (
-    <Container style={{ paddingBlock: 48, textAlign: 'center' }}>
-      <h2 className="etra-h2">اشتراكات إترا</h2>
-      <p className="etra-body" style={{ marginTop: 8 }}>
-        اختر الخطة المناسبة لمسارك
-      </p>
-      <div style={{ marginTop: 24, display: 'inline-flex', background: 'var(--bg-section-gray)', padding: 4, borderRadius: 999 }}>
-        <button
-          type="button"
-          className={`etra-btn etra-btn--md ${!yearly ? 'etra-btn--primary' : 'etra-btn--ghost'}`}
-          onClick={() => setYearly(false)}
-        >
-          شهري
-        </button>
-        <button
-          type="button"
-          className={`etra-btn etra-btn--md ${yearly ? 'etra-btn--primary' : 'etra-btn--ghost'}`}
-          onClick={() => setYearly(true)}
-        >
-          سنوي — وفّر ٢٠٪
-        </button>
-      </div>
-      <div
-        className="pricing-grid"
-        style={{ marginTop: 40, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 24, textAlign: 'start' }}
-      >
-        {[
-          { name: 'عضوية إترا', price: yearly ? '٤٩٩' : '٤٩', feat: ['محتوى منشور', 'إدارة الاشتراك', 'دفع مرتبط بالباكند'], highlight: true },
-        ].map((p) => (
-          <Card
-            key={p.name}
-            style={
-              p.highlight
-                ? { borderWidth: 2, borderColor: 'var(--color-primary)', transform: 'scale(1.02)' }
-                : undefined
-            }
-          >
-            {p.highlight ? (
-              <div style={{ textAlign: 'center', marginBottom: 12 }}>
-                <Badge tone="brand">الأكثر شيوعاً</Badge>
-              </div>
-            ) : null}
-            <h3 className="etra-h3">{p.name}</h3>
-            <p className="etra-display" style={{ fontSize: 40, marginTop: 8 }}>
-              {p.price}{' '}
-              <span className="etra-small" style={{ color: 'var(--text-muted)' }}>
-                {yearly ? 'ريال/سنة' : 'ريال/شهر'}
-              </span>
-            </p>
-            <ul className="etra-small" style={{ marginTop: 16, paddingInlineStart: 20 }}>
-              {p.feat.map((f) => (
-                <li key={f} style={{ marginBottom: 8 }}>
-                  ✓ {f}
-                </li>
-              ))}
-            </ul>
-            <Button variant="primary" block style={{ marginTop: 20 }} to="/store/subscriptions">
-              اشترك الآن
-            </Button>
-          </Card>
-        ))}
-      </div>
-      <p className="etra-small" style={{ marginTop: 40 }}>
-        الدفع الآمن عبر Moyasar + مدى + فيزا + Apple Pay
-      </p>
-    </Container>
-  )
-}
-
 function CartEmptyIllustration() {
   return (
     <svg className="cart-page__svg" viewBox="0 0 260 240" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
@@ -1258,7 +700,6 @@ type CouponPreview = {
 }
 
 function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
-  const [payMethod, setPayMethod] = useState<'card' | 'tamara'>('card')
   const [couponOn, setCouponOn] = useState(true)
   const [couponCode, setCouponCode] = useState('')
   const [preview, setPreview] = useState<CouponPreview | null>(null)
@@ -1358,14 +799,12 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
             <div className="checkout-card">
               <h2 className="checkout-card__title">طريقة الدفع</h2>
               <div className="checkout-pay__options" role="radiogroup" aria-label="طريقة الدفع">
-                <label
-                  className={`checkout-pay__option${payMethod === 'card' ? ' checkout-pay__option--selected' : ''}`.trim()}
-                >
+                <label className="checkout-pay__option checkout-pay__option--selected">
                   <input
                     type="radio"
                     name="pay"
-                    checked={payMethod === 'card'}
-                    onChange={() => setPayMethod('card')}
+                    checked
+                    readOnly
                   />
                   <span>بطاقة بنكية / ائتمانية</span>
                   <span className="checkout-pay__logos" aria-hidden>
@@ -1375,17 +814,6 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                     <span>·</span>
                     <span>MC</span>
                   </span>
-                </label>
-                <label
-                  className={`checkout-pay__option${payMethod === 'tamara' ? ' checkout-pay__option--selected' : ''}`.trim()}
-                >
-                  <input
-                    type="radio"
-                    name="pay"
-                    checked={payMethod === 'tamara'}
-                    onChange={() => setPayMethod('tamara')}
-                  />
-                  <span>قسّم فاتورتك على ٣ دفعات — تمارا</span>
                 </label>
               </div>
               <button
@@ -1403,11 +831,6 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
               {checkoutError ? (
                 <p className="checkout-summary__muted" role="alert">
                   {checkoutError}
-                </p>
-              ) : null}
-              {payMethod === 'tamara' ? (
-                <p className="checkout-summary__muted">
-                  التقسيط عبر تمارا غير مفعّل بعد — سيُكمل الطلب ببطاقة بنكية.
                 </p>
               ) : null}
             </div>
@@ -1471,7 +894,7 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
           <div>
             {items.map((item) => {
               const g = item.gradient ?? 'a'
-              const label = item.visualTitle ?? item.domain
+              const label = item.domain ?? item.title
               return (
                 <article key={item.id} className="checkout-line">
                   <button
@@ -1489,16 +912,14 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                   </div>
                   <div className="checkout-line__body">
                     <h3 className="checkout-line__title">{item.title}</h3>
-                    <div className="checkout-line__meta">
-                      <div className="checkout-line__meta-row">
-                        <span aria-hidden>🎓</span>
-                        <span>{item.org}</span>
+                    {item.domain ? (
+                      <div className="checkout-line__meta">
+                        <div className="checkout-line__meta-row">
+                          <span aria-hidden><GraduationCap size={14} strokeWidth={1.8} /></span>
+                          <span>{item.domain}</span>
+                        </div>
                       </div>
-                      <div className="checkout-line__meta-row">
-                        <span aria-hidden>👤</span>
-                        <span>{item.instructor}</span>
-                      </div>
-                    </div>
+                    ) : null}
                   </div>
                   <div className="checkout-line__price" dir="ltr">
                     {item.priceSar > 0 ? formatCheckoutSar(item.priceSar) : 'مجاناً'}
@@ -1541,6 +962,14 @@ export function CartPage() {
         </div>
         <p className="cart-page__message">لم تقم بإضافة أي منتجات</p>
         <p className="cart-page__hint cart-page__hint--flush">سجّل الدخول لعرض سلتك وإتمام الدفع.</p>
+        <div className="cart-page__actions">
+          <Link to="/login" className="cart-page__btn cart-page__btn--primary">
+            تسجيل الدخول
+          </Link>
+          <Link to="/store/products" className="cart-page__btn cart-page__btn--ghost">
+            تصفّح المتجر
+          </Link>
+        </div>
       </div>
     )
   }
@@ -1680,13 +1109,13 @@ function BlogShareBar({ title, text }: { title: string; text: string }) {
 export function BlogListPage() {
   useBlogListingSeo()
   const [searchQuery, setSearchQuery] = useState('')
-  const [activeTopic, setActiveTopic] = useState<BlogTopicFilter>('الكل')
+  const [activeTopic, setActiveTopic] = useState<string>(ALL_TOPICS)
   const [page, setPage] = useState(1)
   const featured = getFeaturedPost()
 
   const filtered = useMemo(() => {
     let list = BLOG_POSTS
-    if (activeTopic !== 'الكل') {
+    if (activeTopic !== ALL_TOPICS) {
       list = list.filter((p) => p.topic === activeTopic)
     }
     const q = searchQuery.trim().toLowerCase()
@@ -1732,7 +1161,7 @@ export function BlogListPage() {
                 <div className={`landing-shaghuf-card__visual landing-shaghuf-card__visual--${featured.gradient}`} aria-hidden />
               </div>
               <div className="blog-featured__body">
-                <Badge tone="brand">{featured.topic}</Badge>
+                {featured.topic ? <Badge tone="brand">{featured.topic}</Badge> : null}
                 <h2 id="blog-featured-title" className="blog-featured__title">
                   {featured.title}
                 </h2>
@@ -1763,7 +1192,7 @@ export function BlogListPage() {
               />
             </div>
             <div className="blog-page__chips" role="tablist" aria-label="تصنيف المقالات">
-              {BLOG_TOPIC_FILTERS.map((c) => (
+              {blogTopicFilters().map((c) => (
                 <button
                   key={c}
                   type="button"
@@ -1794,7 +1223,7 @@ export function BlogListPage() {
                       <div className={`landing-shaghuf-card__visual landing-shaghuf-card__visual--${p.gradient}`} aria-hidden />
                     </div>
                     <div className="blog-card__body">
-                      <Badge tone="info">{p.topic}</Badge>
+                      {p.topic ? <Badge tone="info">{p.topic}</Badge> : null}
                       <h3 className="blog-card__title">{p.title}</h3>
                       <p className="blog-card__excerpt">{p.excerpt}</p>
                       <p className="blog-card__meta">
@@ -1897,9 +1326,11 @@ export function BlogDetailPage() {
             {' › '}
             <span>{post.title}</span>
           </nav>
-          <Badge tone="brand" className="blog-page__article-badge">
-            {post.topic}
-          </Badge>
+          {post.topic ? (
+            <Badge tone="brand" className="blog-page__article-badge">
+              {post.topic}
+            </Badge>
+          ) : null}
           <h1>{post.title}</h1>
           <p className="blog-page__article-meta">
             {post.author.name} · {post.date} · {post.readMin} دقائق قراءة
@@ -2112,7 +1543,7 @@ export function RegisterPage() {
             </label>
             <div className="register-page__phone-row">
               <select className="register-page__phone-cc" name="countryCode" defaultValue="+966" aria-label="رمز الدولة">
-                <option value="+966">🇸🇦 +966</option>
+                <option value="+966">+966 — السعودية</option>
               </select>
               <input
                 id="register-phone"
@@ -2301,7 +1732,7 @@ export function LoginPage() {
   if (otpChallenge) {
     return (
       <div className={`login-page${asMentor ? ' login-page--mentor' : ''}`.trim()}>
-        <div className="login-page__card">
+        <div className="login-page__card login-page__card--solo">
           <div className="login-page__form-col">
             <h1 className="login-page__title">
               {otpChallenge.purpose === 'REGISTER' ? 'تأكيد بريدك' : 'رمز تسجيل الدخول'}
@@ -2321,8 +1752,9 @@ export function LoginPage() {
 
   return (
     <div className={`login-page${asMentor ? ' login-page--mentor' : ''}`.trim()}>
-      <div className="login-page__card">
+      <div className={`login-page__card${asMentor ? '' : ' login-page__card--split'}`.trim()}>
         <div className="login-page__form-col">
+          {!asMentor ? <span className="login-page__kicker">مرحباً بعودتك</span> : null}
           <h1 className="login-page__title">{loginTitle}</h1>
           <p className="login-page__role-switch">
             {asMentor ? (
@@ -2402,7 +1834,7 @@ export function LoginPage() {
                 disabled={isSubmitting}
               >
                 <RegisterGoogleMark />
-                استخدام قوقل
+                استخدام Google
               </button>
             </>
           ) : null}
@@ -2433,14 +1865,77 @@ export function LoginPage() {
               </div>
             </div>
           </div>
-        ) : null}
+        ) : (
+          <aside className="login-page__brand" aria-label="عن منصة إترا">
+            <div className="login-page__brand-orb login-page__brand-orb--a" aria-hidden />
+            <div className="login-page__brand-orb login-page__brand-orb--b" aria-hidden />
+            <span className="login-page__brand-eyebrow">منصة إترا التعليمية</span>
+            <p className="login-page__brand-title">
+              رحلتك التقنية
+              <br />
+              تبدأ من <span>هنا</span>
+            </p>
+            <ul className="login-page__brand-points">
+              <li>
+                <span className="login-page__brand-check" aria-hidden>
+                  ✓
+                </span>
+                مسارات عملية بمشاريع حقيقية
+              </li>
+              <li>
+                <span className="login-page__brand-check" aria-hidden>
+                  ✓
+                </span>
+                مرشد يرافقك خطوة بخطوة
+              </li>
+              <li>
+                <span className="login-page__brand-check" aria-hidden>
+                  ✓
+                </span>
+                شهادات ومجتمع يدعم تقدّمك
+              </li>
+            </ul>
+            <div className="login-page__brand-rule" aria-hidden />
+            <p className="login-page__brand-quote">تعلّم التقنية بمسار واضح، وابنِ منتجاً حقيقياً.</p>
+          </aside>
+        )}
       </div>
     </div>
   )
 }
 
+/**
+ * استعادة كلمة المرور — مسارَان حسب وجود الرمز في العنوان:
+ * بلا رمز: نموذج البريد لإرسال رابط الاستعادة.
+ * برمز (?token=...): تعيين كلمة المرور الجديدة مباشرة.
+ */
 export function ResetPasswordPage() {
-  const [step, setStep] = useState(0)
+  const [searchParams] = useSearchParams()
+  const token = searchParams.get('token') ?? ''
+  return token ? <ResetPasswordConfirm token={token} /> : <ResetPasswordRequest />
+}
+
+function ResetPasswordRequest() {
+  const [email, setEmail] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setFormError(null)
+    try {
+      await requestPasswordResetInBackend(email.trim())
+      setSent(true)
+    } catch (error) {
+      setFormError(backendErrorMessage(error, 'تعذّر إرسال رابط الاستعادة. حاول مجدداً.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <Container style={{ paddingBlock: 48, maxWidth: 440 }}>
       <Card>
@@ -2449,50 +1944,108 @@ export function ResetPasswordPage() {
             <Logo height={36} />
           </div>
         </div>
-        {step === 0 && (
+        {sent ? (
           <>
+            <p style={{ display: 'flex', justifyContent: 'center', marginTop: 24, color: 'var(--color-primary)' }}>
+              <MailCheck size={48} strokeWidth={1.6} aria-hidden />
+            </p>
+            <h3 className="etra-h3" style={{ textAlign: 'center' }}>
+              تحقق من بريدك
+            </h3>
+            <p className="etra-small" style={{ marginTop: 8, textAlign: 'center' }}>
+              إن كان البريد مسجلاً لدينا فستصلك رسالة فيها رابط إعادة تعيين كلمة المرور.
+            </p>
+            <Button to="/login" variant="primary" block style={{ marginTop: 16 }}>
+              العودة لتسجيل الدخول
+            </Button>
+          </>
+        ) : (
+          <form onSubmit={submit}>
             <h3 className="etra-h3" style={{ marginTop: 24 }}>
               أدخل بريدك الإلكتروني
             </h3>
             <p className="etra-small" style={{ marginTop: 8 }}>
               سنرسل لك رابط إعادة تعيين كلمة المرور
             </p>
-            <InputField label="البريد" type="email" style={{ marginTop: 16 }} />
-            <Button variant="primary" block style={{ marginTop: 16 }} onClick={() => setStep(1)}>
-              إرسال رابط الاسترداد
+            <InputField
+              label="البريد"
+              type="email"
+              style={{ marginTop: 16 }}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+            {formError ? (
+              <p className="register-page__error" role="alert" style={{ marginTop: 12 }}>
+                {formError}
+              </p>
+            ) : null}
+            <Button variant="primary" block style={{ marginTop: 16 }} disabled={busy || !email.trim()}>
+              {busy ? 'جارٍ الإرسال...' : 'إرسال رابط الاسترداد'}
             </Button>
-          </>
+            <p className="etra-small" style={{ marginTop: 16, textAlign: 'center' }}>
+              تذكرت كلمة المرور؟ <Link to="/login">تسجيل الدخول</Link>
+            </p>
+          </form>
         )}
-        {step === 1 && (
+      </Card>
+    </Container>
+  )
+}
+
+/** مطابقة قواعد الخادم: 8+ أحرف، حرف كبير وصغير ورقم. */
+function validateNewPassword(password: string): string | null {
+  if (password.length < 8) return 'كلمة المرور يجب أن تكون 8 أحرف على الأقل'
+  if (!/[A-Z]/.test(password)) return 'يجب أن تحتوي على حرف كبير'
+  if (!/[a-z]/.test(password)) return 'يجب أن تحتوي على حرف صغير'
+  if (!/[0-9]/.test(password)) return 'يجب أن تحتوي على رقم'
+  return null
+}
+
+function ResetPasswordConfirm({ token }: { token: string }) {
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (busy) return
+    const invalid = validateNewPassword(password)
+    if (invalid) {
+      setFormError(invalid)
+      return
+    }
+    if (password !== confirm) {
+      setFormError('كلمتا المرور غير متطابقتين')
+      return
+    }
+    setBusy(true)
+    setFormError(null)
+    try {
+      await resetPasswordInBackend({ token, password })
+      setDone(true)
+    } catch (error) {
+      setFormError(backendErrorMessage(error, 'تعذّر تغيير كلمة المرور. الرمز قد يكون منتهياً.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Container style={{ paddingBlock: 48, maxWidth: 440 }}>
+      <Card>
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ display: 'inline-block' }}>
+            <Logo height={36} />
+          </div>
+        </div>
+        {done ? (
           <>
-            <h3 className="etra-h3" style={{ marginTop: 24 }}>
-              رمز التحقق
-            </h3>
-            <div style={{ display: 'flex', gap: 8, marginTop: 16, justifyContent: 'center' }}>
-              {[0, 1, 2, 3, 4, 5].map((i) => (
-                <input key={i} maxLength={1} style={{ width: 52, height: 60, textAlign: 'center', fontSize: 24, borderRadius: 8, border: '1.5px solid var(--border-default)' }} />
-              ))}
-            </div>
-            <Button variant="ghost" block style={{ marginTop: 16 }} onClick={() => setStep(2)}>
-              متابعة
-            </Button>
-          </>
-        )}
-        {step === 2 && (
-          <>
-            <h3 className="etra-h3" style={{ marginTop: 24 }}>
-              كلمة المرور الجديدة
-            </h3>
-            <InputField label="كلمة المرور" type="password" />
-            <InputField label="تأكيد" type="password" />
-            <Button variant="primary" block style={{ marginTop: 16 }} onClick={() => setStep(3)}>
-              تحديث كلمة المرور
-            </Button>
-          </>
-        )}
-        {step === 3 && (
-          <>
-            <p style={{ textAlign: 'center', fontSize: 48 }}>✓</p>
+            <p style={{ display: 'flex', justifyContent: 'center', marginTop: 24, color: 'var(--color-success)' }}>
+              <CheckCircle2 size={48} strokeWidth={1.6} aria-hidden />
+            </p>
             <h3 className="etra-h3" style={{ textAlign: 'center' }}>
               تم تغيير كلمة المرور بنجاح
             </h3>
@@ -2500,6 +2053,34 @@ export function ResetPasswordPage() {
               تسجيل الدخول
             </Button>
           </>
+        ) : (
+          <form onSubmit={submit}>
+            <h3 className="etra-h3" style={{ marginTop: 24 }}>
+              كلمة المرور الجديدة
+            </h3>
+            <InputField
+              label="كلمة المرور"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+            <InputField
+              label="تأكيد كلمة المرور"
+              type="password"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              required
+            />
+            {formError ? (
+              <p className="register-page__error" role="alert" style={{ marginTop: 12 }}>
+                {formError}
+              </p>
+            ) : null}
+            <Button variant="primary" block style={{ marginTop: 16 }} disabled={busy}>
+              {busy ? 'جارٍ التحديث...' : 'تحديث كلمة المرور'}
+            </Button>
+          </form>
         )}
       </Card>
     </Container>

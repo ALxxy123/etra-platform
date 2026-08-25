@@ -1,277 +1,376 @@
-/* ===== قسم المعسكرات ===== */
+.bootcamps-page,
+.bootcamp-detail {
+  min-height: 70vh;
+  background: var(--etra-public-paper);
+  color: var(--etra-public-ink);
+}
 
 .bootcamps-page {
-  padding-bottom: 4rem;
+  padding-block: clamp(44px, 7vw, 104px) clamp(72px, 10vw, 144px);
+}
+
+.bootcamps-page__frame,
+.bootcamp-detail__frame {
+  max-width: var(--etra-public-max);
 }
 
 .bootcamps-hero {
-  background: var(--bg-section-alt);
-  border-bottom: 1px solid var(--border-default);
-  padding: 3rem 0 2.5rem;
-  margin-bottom: 2.5rem;
-  text-align: center;
+  display: grid;
+  grid-template-columns: minmax(150px, 0.32fr) minmax(0, 1fr);
+  gap: clamp(26px, 5vw, 76px);
+  align-items: start;
+  padding-block-end: clamp(34px, 6vw, 74px);
 }
 
-.bootcamps-hero__badge {
-  margin: 0 0 0.5rem;
-  color: var(--text-brand);
-  font-size: 0.875rem;
-  font-weight: 600;
+.bootcamps-index,
+.bootcamp-detail__eyebrow {
+  margin: 0;
+  color: var(--etra-public-violet);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
 }
 
-.bootcamps-hero__title {
-  margin: 0 0 0.75rem;
-  font-size: clamp(1.75rem, 4vw, 2.5rem);
+.bootcamps-hero__copy h1,
+.bootcamp-detail__header h1,
+.bootcamp-detail__not-found h1 {
+  margin: 0;
+  font-size: clamp(42px, 7.2vw, 104px);
+  font-weight: 850;
+  letter-spacing: 0;
+  line-height: 1.4;
 }
 
-.bootcamps-hero__lead {
-  margin: 0 auto;
-  max-width: 44rem;
-  color: var(--text-secondary);
-  line-height: 1.9;
+.bootcamps-hero__copy > p {
+  max-width: 660px;
+  margin: clamp(22px, 3vw, 38px) 0 0;
+  color: var(--etra-public-muted);
+  font-size: clamp(15px, 1.5vw, 19px);
+  line-height: 1.95;
 }
 
-/* `auto-fill` مع حدّ أدنى: البطاقات تتوزّع على أي عرض شاشة بلا نقاط توقّف
-   يدوية، ولا تتمدّد بطاقة واحدة على السطر كله حين تكون وحدها. */
 .bootcamps-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
-  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+  border-block: 1px solid var(--etra-public-rule);
 }
 
-.bootcamps-empty,
-.bootcamps-error {
-  padding: 2rem 0;
-  color: var(--text-muted);
-  text-align: center;
-}
-
-.bootcamps-error {
-  padding: 0.5rem 0 0;
-  color: var(--color-error);
-  text-align: start;
-  font-size: 0.875rem;
-}
-
-/* ===== البطاقة ===== */
-
-.bootcamp-card {
+.bootcamps-listing {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  padding: 0.75rem;
-  border: 1px solid var(--border-default);
-  border-radius: 1rem;
-  background: var(--bg-card);
-  box-shadow: var(--shadow-card);
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  background: var(--etra-public-paper-bright);
 }
 
-.bootcamp-card:hover {
-  transform: translateY(-3px);
-  box-shadow: var(--shadow-card-hover);
+.bootcamps-listing:nth-child(even) {
+  border-inline-start: 1px solid var(--etra-public-rule);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .bootcamp-card {
-    transition: none;
-  }
-  .bootcamp-card:hover {
-    transform: none;
-  }
+.bootcamps-listing:nth-child(n + 3) {
+  border-block-start: 1px solid var(--etra-public-rule);
 }
 
-.bootcamp-card__media {
-  position: relative;
-  display: block;
-  /* نسبة ثابتة: صور المعسكرات تأتي بأبعاد مختلفة، وبلا نسبة تتفاوت أطوال
-     البطاقات في الشبكة فيبدو الصف مكسوراً. */
-  aspect-ratio: 4 / 3;
-  overflow: hidden;
-  border-radius: 0.75rem;
-  background: var(--bg-section-gray);
+.bootcamps-listing:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
-.bootcamp-card__media img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.bootcamps-listing:last-child:nth-child(odd) .editorial-programme--list {
+  grid-template-columns: minmax(280px, 0.55fr) minmax(0, 1.45fr);
 }
 
-.bootcamp-card__placeholder {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: var(--text-placeholder);
-  font-size: 1.5rem;
-  font-weight: 800;
-  letter-spacing: 0.2em;
+.bootcamps-listing:last-child:nth-child(odd) .bootcamps-listing__commerce {
+  justify-content: center;
 }
 
-.bootcamp-card__badge {
-  position: absolute;
-  inset-block-start: 0.6rem;
-  inset-inline-start: 0.6rem;
-  padding: 0.3rem 0.7rem;
-  border-radius: 999px;
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: #fff;
-}
-
-.bootcamp-card__badge--brand {
-  background: var(--color-primary);
-}
-.bootcamp-card__badge--success {
-  background: var(--color-success);
-}
-.bootcamp-card__badge--warning {
-  background: var(--color-warning);
-  color: #3a2a00;
-}
-.bootcamp-card__badge--gray {
-  background: var(--text-muted);
-}
-
-.bootcamp-card__body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
+.bootcamps-grid .editorial-programme--list {
   flex: 1;
+  grid-template-columns: minmax(150px, 0.52fr) minmax(0, 1fr);
+  border: 0;
 }
 
-.bootcamp-card__title {
-  margin: 0;
-  font-size: 1rem;
-  line-height: 1.6;
+.bootcamps-grid .editorial-programme--list + .editorial-programme--list {
+  border-block-start: 0;
 }
 
-.bootcamp-card__title a {
-  color: var(--text-primary);
+.bootcamps-grid .editorial-programme--list .editorial-programme__media {
+  min-height: 280px;
 }
 
-.bootcamp-card__title a:hover {
-  color: var(--text-brand);
-}
-
-.bootcamp-card__desc {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 0.85rem;
-  line-height: 1.75;
-  /* سطران: الوصف يختلف طوله بين معسكر وآخر، وقصّه يبقي البطاقات متساوية */
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.bootcamp-card__meta {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 0.8rem;
-}
-
-.bootcamp-card__price {
+.bootcamps-listing__commerce {
   display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  margin: 0.25rem 0 0;
+  justify-content: flex-end;
+  padding: 0 clamp(20px, 3vw, 38px) clamp(22px, 3vw, 36px);
 }
 
-.bootcamp-card__price-now {
-  font-size: 1.15rem;
-  font-weight: 800;
-  color: var(--text-primary);
+.bootcamps-listing__action,
+.bootcamp-detail__action {
+  min-height: 48px;
+  border-radius: 3px;
+  box-shadow: none;
 }
 
-/* المشطوب أصغر وأخفت: مرجع للمقارنة لا رقم يُقرأ أولاً */
-.bootcamp-card__price-was {
-  color: var(--text-muted);
-  font-size: 0.9rem;
+.bootcamps-listing__action {
+  min-width: 150px;
 }
 
-/* ===== صفحة المعسكر العامة ===== */
+.bootcamps-page .editorial-resource {
+  border-inline: 1px solid var(--etra-public-rule);
+}
 
 .bootcamp-detail {
-  padding-bottom: 4rem;
+  padding-block: clamp(30px, 5vw, 72px) clamp(72px, 10vw, 144px);
 }
 
-.bootcamp-detail__grid {
+.bootcamp-detail__back {
+  display: inline-block;
+  margin-block-end: clamp(24px, 3vw, 38px);
+  padding-block-end: 4px;
+  color: var(--etra-public-muted);
+  border-block-end: 1px solid currentColor;
+  font-size: 12px;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.bootcamp-detail__back:hover {
+  color: var(--etra-public-violet);
+}
+
+.bootcamp-detail > .etra-container > .bootcamps-index {
+  padding-block-end: 20px;
+  border-block-end: 1px solid var(--etra-public-rule);
+}
+
+.bootcamp-detail__header {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(min(100%, 18rem), 1fr);
-  gap: 2rem;
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.65fr);
+  gap: clamp(28px, 5vw, 72px);
   align-items: start;
+  padding-block: clamp(28px, 4vw, 50px);
 }
 
-@media (max-width: 800px) {
-  .bootcamp-detail__grid {
-    grid-template-columns: 1fr;
-  }
+.bootcamp-detail__eyebrow {
+  margin-block-end: 14px;
 }
 
-.bootcamp-detail__cover {
-  width: 100%;
-  border-radius: 1rem;
-  margin-bottom: 1.25rem;
+.bootcamp-detail__header h1 {
+  max-width: 1020px;
+  font-size: clamp(44px, 5.6vw, 78px);
+}
+
+.bootcamp-detail__status {
+  display: inline-block;
+  width: fit-content;
+  margin-block-end: 18px;
+  padding-block: 8px;
+  color: var(--etra-public-violet);
+  border-block: 1px solid var(--etra-public-violet);
+  font-size: 12px;
+  font-weight: 800;
 }
 
 .bootcamp-detail__desc {
-  color: var(--text-secondary);
-  line-height: 2;
+  max-width: 820px;
+  margin: clamp(18px, 2vw, 28px) 0 0;
+  color: var(--etra-public-muted);
+  font-size: clamp(15px, 1.5vw, 19px);
+  line-height: 1.95;
   white-space: pre-line;
 }
 
-.bootcamp-detail__side {
-  position: sticky;
-  top: 1.5rem;
-  padding: 1.25rem;
-  border: 1px solid var(--border-default);
-  border-radius: 1rem;
-  background: var(--bg-card);
-  box-shadow: var(--shadow-card);
+.bootcamp-detail__cover {
+  display: block;
+  width: 100%;
+  max-height: 540px;
+  aspect-ratio: 16 / 7.5;
+  object-fit: cover;
+  filter: saturate(0.25) contrast(1.08);
+  border-block: 1px solid var(--etra-public-rule);
+}
+
+.bootcamp-detail__grid {
+  display: block;
+  padding-block-start: clamp(32px, 5vw, 70px);
 }
 
 .bootcamp-detail__facts {
-  margin: 1rem 0;
   display: grid;
-  gap: 0.6rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  border-block-start: 1px solid var(--etra-public-rule);
 }
 
-.bootcamp-detail__facts div {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  font-size: 0.875rem;
+.bootcamp-detail__facts > div {
+  display: grid;
+  grid-template-columns: minmax(100px, 0.65fr) minmax(0, 1fr);
+  gap: 20px;
+  padding-block: 22px;
+  border-block-end: 1px solid var(--etra-public-rule);
+}
+
+.bootcamp-detail__facts > div:nth-child(odd) {
+  padding-inline-end: clamp(20px, 3vw, 42px);
+  border-inline-end: 1px solid var(--etra-public-rule);
+}
+
+.bootcamp-detail__facts > div:nth-child(even) {
+  padding-inline-start: clamp(20px, 3vw, 42px);
 }
 
 .bootcamp-detail__facts dt {
-  color: var(--text-muted);
+  color: var(--etra-public-muted);
+  font-size: 11px;
 }
 
 .bootcamp-detail__facts dd {
   margin: 0;
-  font-weight: 600;
+  color: var(--etra-public-ink);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.7;
+}
+
+.bootcamp-detail__side {
+  padding-block-start: 20px;
+  border-block-start: 4px solid var(--etra-public-ink);
+}
+
+.bootcamp-detail__price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 14px;
+  margin: 0 0 24px;
+}
+
+.bootcamp-detail__price span {
+  color: var(--etra-public-ink);
+  font-size: clamp(26px, 3vw, 42px);
+  font-weight: 850;
+}
+
+.bootcamp-detail__price s {
+  color: var(--etra-public-muted);
+  font-size: 14px;
 }
 
 .bootcamp-detail__note {
-  margin: 0 0 1rem;
-  padding: 0.75rem;
-  border-radius: 0.6rem;
-  background: var(--bg-section-gray);
-  color: var(--text-secondary);
-  font-size: 0.85rem;
+  margin: 0 0 18px;
+  padding: 16px 0;
+  color: var(--etra-public-muted);
+  border-block: 1px solid var(--etra-public-rule);
+  font-size: 13px;
   line-height: 1.8;
 }
 
 .bootcamp-detail__policy {
-  margin: 0.75rem 0 0;
-  color: var(--text-muted);
-  font-size: 0.8rem;
-  text-align: center;
+  margin: 16px 0 0;
+  color: var(--etra-public-muted);
+  font-size: 11px;
+  line-height: 1.8;
+  text-align: start;
 }
 
-.bootcamp-detail__back {
-  margin-top: 2rem;
+.bootcamps-error {
+  margin: 14px 0 0;
+  color: #a12020;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.bootcamp-detail__not-found {
+  min-height: 420px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 22px;
+  padding-block: clamp(40px, 8vw, 120px);
+  border-block: 1px solid var(--etra-public-rule);
+}
+
+.bootcamp-detail__not-found h1 {
+  font-size: clamp(42px, 6vw, 84px);
+}
+
+.bootcamp-detail__not-found > p:last-child {
+  margin: 0;
+  color: var(--etra-public-muted);
+  line-height: 1.8;
+}
+
+@media (max-width: 1080px) {
+  .bootcamps-grid .editorial-programme--list {
+    grid-template-columns: 1fr;
+  }
+
+  .bootcamps-listing:last-child:nth-child(odd) .editorial-programme--list {
+    grid-template-columns: 1fr;
+  }
+
+  .bootcamps-grid .editorial-programme--list .editorial-programme__media {
+    min-height: 220px;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--etra-public-rule);
+  }
+
+  .bootcamp-detail__facts {
+    grid-template-columns: 1fr;
+  }
+
+  .bootcamp-detail__facts > div:nth-child(odd),
+  .bootcamp-detail__facts > div:nth-child(even) {
+    padding-inline: 0;
+    border-inline-end: 0;
+  }
+}
+
+@media (max-width: 820px) {
+  .bootcamps-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .bootcamps-grid,
+  .bootcamp-detail__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .bootcamps-listing:nth-child(even) {
+    border-inline-start: 0;
+  }
+
+  .bootcamps-listing + .bootcamps-listing {
+    border-block-start: 1px solid var(--etra-public-rule);
+  }
+
+  .bootcamp-detail__header {
+    grid-template-columns: 1fr;
+  }
+
+  .bootcamp-detail__status {
+    justify-self: start;
+  }
+
+  .bootcamp-detail__cover {
+    aspect-ratio: 4 / 3;
+  }
+
+}
+
+@media (max-width: 560px) {
+  .bootcamps-hero__copy h1,
+  .bootcamp-detail__header h1 {
+    letter-spacing: 0;
+  }
+
+  .bootcamps-grid .editorial-programme--list {
+    display: block;
+  }
+
+  .bootcamps-listing__commerce {
+    justify-content: stretch;
+  }
+
+  .bootcamps-listing__action {
+    width: 100%;
+  }
 }

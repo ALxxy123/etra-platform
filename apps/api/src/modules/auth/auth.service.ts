@@ -414,13 +414,22 @@ export class AuthService {
     if (!user) return null;
 
     const raw = randomBytes(32).toString('hex');
-    await this.prisma.passwordResetToken.create({
-      data: {
-        userId: user.id,
-        token: createHash('sha256').update(raw).digest('hex'),
-        expiresAt: new Date(Date.now() + RESET_TTL_MS),
-      },
-    });
+    // إصدار رابط جديد يُبطل ما سبقه: بدونه تتعايش عدّة روابط صالحة للمستخدم
+    // نفسه، فيكفي تسريب أقدمها (بريد مُعاد توجيهه، جهاز مشترك) لاختطاف الحساب
+    // رغم أن صاحبه طلب رابطاً أحدث. المعاملة تضمن ألّا تمرّ لحظة بلا رمز حيّ.
+    await this.prisma.$transaction([
+      this.prisma.passwordResetToken.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: new Date() },
+      }),
+      this.prisma.passwordResetToken.create({
+        data: {
+          userId: user.id,
+          token: createHash('sha256').update(raw).digest('hex'),
+          expiresAt: new Date(Date.now() + RESET_TTL_MS),
+        },
+      }),
+    ]);
     await this.deliverPasswordResetEmail(user.email, raw);
     return { token: raw };
   }

@@ -1,0 +1,51 @@
+.public-layout {
+  --etra-public-paper: #f6f3ed;
+  --etra-public-paper-bright: #fffdf8;
+  --etra-public-ink: #111016;
+  --etra-public-muted: #625d68;
+  --etra-public-violet: #5234b7;
+  --etra-public-violet-soft: #9e59cd;
+  --etra-public-rule: rgba(17, 16, 22, 0.22);
+  --etra-public-radius: 8px;
+  --etra-public-gutter: clamp(16px, 2.2vw, 40px);
+  /*
+   * سقف عرض الصفحات العامة. كان 1520px فيترك على شاشة 1920 نحو 200px فراغاً
+   * ميتاً على كل جانب، فيبدو المحتوى محشوراً في المنتصف.
+   *
+   * ورُفع السقف ولم يُستبدل بنسبة من العرض (مثل `min(94vw, …)`) عمداً: النسبة
+   * تُضيّق كل شاشة أصغر من السقف — 43px فراغاً جديداً على 1440، و11px على
+   * الجوال حيث لا فراغ اليوم — أي تُصلح الشاشات العريضة وتُفسد الباقي. السقف
+   * الثابت لا يمسّ إلا ما تجاوزه فعلاً:
+   *   1920 ⇒ الفراغ 200px ← 40px   ·   ≤1840 ⇒ بلا تغيير
+   *
+   * وطول السطر محميّ مستقلاً بـ`max-width: 58ch` على الفقرات، فاتّساع الإطار
+   * لا يُنتج أسطراً يصعب تتبّعها.
+   */
+  --etra-public-max: 1840px;
+  color: var(--etra-public-ink);
+  background: var(--etra-public-paper);
+}
+
+.public-layout :where(h1, h2, h3) {
+  color: var(--etra-public-ink);
+  text-wrap: balance;
+}
+
+.public-layout :where(p) {
+  text-wrap: pretty;
+}
+
+.public-editorial-rule {
+  border-block-start: 1px solid var(--etra-public-rule);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-layout *,
+  .public-layout *::before,
+  .public-layout *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

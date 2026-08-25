@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useState } from 'react'
+import { mailtoUrl } from '../../lib/contact'
 import './PublicChatWidget.css'
 
 function IconChatFab() {
@@ -65,7 +66,6 @@ function IconNavMessages({ active }: { active: boolean }) {
   )
 }
 
-const SUPPORT_MAIL = 'etrahub@gmail.com'
 
 export function PublicChatWidget() {
   const [open, setOpen] = useState(false)
@@ -83,7 +83,7 @@ export function PublicChatWidget() {
     return () => window.removeEventListener('keydown', onEscape)
   }, [open, onEscape])
 
-  const mailtoSuggest = `mailto:${SUPPORT_MAIL}?subject=${encodeURIComponent('اقتراح لمنصة إترا')}`
+  const mailtoSuggest = mailtoUrl('اقتراح لمنصة إترا')
 
   return (
     <div className="public-chat">
@@ -106,7 +106,7 @@ export function PublicChatWidget() {
               </div>
             </div>
             <p id={titleId} className="public-chat__greeting">
-              أهلاً 👋
+              أهلاً بك
             </p>
             <p className="public-chat__greeting-en">How can we help?</p>
           </div>
@@ -114,7 +114,7 @@ export function PublicChatWidget() {
           <div className="public-chat__body">
             {tab === 'home' ? (
               <>
-                <a href={`mailto:${SUPPORT_MAIL}`} className="public-chat__card public-chat__card--row">
+                <a href={mailtoUrl()} className="public-chat__card public-chat__card--row">
                   <p className="public-chat__card-title">أرسل لنا رسالة</p>
                   <span className="public-chat__card-chevron" aria-hidden>
                     ‹

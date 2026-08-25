@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest'
+import type { Bootcamp } from './bootcamps'
+import {
+  bootcampDetailResourceView,
+  bootcampPrimaryAction,
+  formatCohortDuration,
+  selectEditorialBootcamps,
+} from './bootcampEditorial'
+
+function row(id: string, overrides: Partial<Bootcamp> = {}): Bootcamp {
+  return {
+    state: 'UPCOMING',
+    enrollmentOpen: true,
+    closedReason: null,
+    seatsLeft: 18,
+    seatsTaken: 2,
+    refundable: true,
+    mentor: null,
+    discordUrl: null,
+    ...overrides,
+    course: {
+      id,
+      title: `معسكر ${id}`,
+      slug: id,
+      shortDescription: null,
+      description: null,
+      thumbnailUrl: null,
+      price: 330,
+      compareAtPrice: null,
+      isFree: false,
+      level: 'BEGINNER',
+      durationMinutes: 0,
+      startsAt: '2026-09-07T15:00:00.000Z',
+      endsAt: '2026-10-05T15:00:00.000Z',
+      seats: 20,
+    },
+  }
+}
+
+describe('editorial bootcamp selection', () => {
+  it('features the first open upcoming or running cohort', () => {
+    const ended = row('ended', { state: 'ENDED' })
+    const open = row('open')
+    const third = row('third')
+    expect(selectEditorialBootcamps([ended, open, third])).toEqual({
+      featured: open,
+      supporting: [ended, third],
+    })
+  })
+
+  it('falls back to the first published cohort', () => {
+    const first = row('first', { state: 'ENDED', enrollmentOpen: false })
+    expect(selectEditorialBootcamps([first])).toEqual({
+      featured: first,
+      supporting: [],
+    })
+  })
+})
+
+describe('editorial bootcamp copy', () => {
+  it('derives cohort weeks from server dates', () => {
+    expect(formatCohortDuration(row('duration'))).toBe('٤ أسابيع')
+  })
+
+  it('never fabricates duration without both dates', () => {
+    const bootcamp = row('unscheduled')
+    bootcamp.course.endsAt = null
+    expect(formatCohortDuration(bootcamp)).toBe('المدة تُعلن قريباً')
+  })
+
+  it('uses backend closure reason for the primary action', () => {
+    expect(bootcampPrimaryAction(row('open'))).toBe('اكتشف المعسكر')
+    expect(
+      bootcampPrimaryAction(
+        row('sold', { enrollmentOpen: false, closedReason: 'SOLD_OUT', seatsLeft: 0 }),
+      ),
+    ).toBe('اكتملت المقاعد')
+  })
+})
+
+describe('bootcamp detail resource view', () => {
+  it('renders backend 404 as not-found while other failures remain retryable errors', () => {
+    expect(bootcampDetailResourceView('error', 404)).toBe('not-found')
+    expect(bootcampDetailResourceView('error', 500)).toBe('error')
+    expect(bootcampDetailResourceView('empty', null)).toBe('not-found')
+  })
+})

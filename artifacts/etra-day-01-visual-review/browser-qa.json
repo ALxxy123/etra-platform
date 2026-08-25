@@ -1,0 +1,2769 @@
+{
+  "generatedAt": "2026-08-11T19:21:49.507Z",
+  "url": "http://localhost:3000/presentation/day-01",
+  "chrome": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "httpStatus": 200,
+  "dom": [
+    {
+      "slide": 1,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "120px",
+      "titleText": "اليوم الأول",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "رحلة مرئية تنتقل من الفكرة إلى منتج قابل للتنفيذ",
+          "complete": true,
+          "naturalWidth": 150,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 2,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "هدف اليوم",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "هدف واضح في مركز لوحة التخطيط",
+          "complete": true,
+          "naturalWidth": 298,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 3,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "وش بنبني أصلًا؟",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "شخص يحول فكرة مبهمة إلى تصور واضح",
+          "complete": true,
+          "naturalWidth": 155,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 4,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "الفكرة ≠ المنتج",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "مراحل تحول الفكرة الأولية إلى منتج",
+          "complete": true,
+          "naturalWidth": 183,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 5,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "66px",
+      "titleText": "المشروع التطبيقي",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "منصة تربط المستخدم بمستشار محترف",
+          "complete": true,
+          "naturalWidth": 146,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 6,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "ما المشكلة التي نحلها؟",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "تحليل منظم لاكتشاف جذور المشكلة",
+          "complete": true,
+          "naturalWidth": 201,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 7,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "دورك الآن",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "فريق يشارك في ورشة كتابة الأفكار",
+          "complete": true,
+          "naturalWidth": 252,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 8,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "من هو المستخدم؟",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "شخصية مستخدم تمثل الفئة المستهدفة",
+          "complete": true,
+          "naturalWidth": 200,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 9,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "ليش المستخدم يختارك؟",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "قيمة المنتج تنتقل بوضوح إلى المستخدم",
+          "complete": true,
+          "naturalWidth": 165,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 10,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "MVP",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "إطلاق نسخة أولى صغيرة قابلة للاختبار",
+          "complete": true,
+          "naturalWidth": 199,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 11,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "الـMVP بوضوح",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "مقارنة بين حل واسع ونسخة مركزة",
+          "complete": true,
+          "naturalWidth": 136,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 12,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "نختصر النطاق، لا القيمة",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "إزالة الزوائد للوصول إلى نطاق أصغر",
+          "complete": true,
+          "naturalWidth": 168,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 13,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "ما الذي يدخل النسخة الأولى؟",
+      "titleLineCount": 2,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "اختيار الخصائص الأساسية للنسخة الأولى",
+          "complete": true,
+          "naturalWidth": 159,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 14,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "قاعدة ETRA للـMVP",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "قائمة تحقق تدعم قرار اختيار الخصائص",
+          "complete": true,
+          "naturalWidth": 222,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 15,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "الذكاء الاصطناعي مستشار… مو صاحب القرار.",
+      "titleLineCount": 2,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "تعاون الإنسان مع مساعد ذكاء اصطناعي",
+          "complete": true,
+          "naturalWidth": 201,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 16,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "كيف نعطي AI مهمة واضحة؟",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "تعليمة واضحة منظمة إلى أجزاء مترابطة",
+          "complete": true,
+          "naturalWidth": 212,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 17,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "PRD",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "كتابة مستند متطلبات المنتج بشكل منظم",
+          "complete": true,
+          "naturalWidth": 178,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 18,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "بنية PRD متماسكة",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "أقسام وثيقة مترابطة تكوّن مواصفات كاملة",
+          "complete": true,
+          "naturalWidth": 119,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 19,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "User Flow",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "مسار متسلسل يوضح رحلة المستخدم",
+          "complete": true,
+          "naturalWidth": 295,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 20,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "خريطة الصفحات",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "خريطة هرمية تربط صفحات المنتج",
+          "complete": true,
+          "naturalWidth": 232,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 21,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "بيانات المنتج الأساسية",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "عناصر بيانات مترابطة داخل قاعدة منظمة",
+          "complete": true,
+          "naturalWidth": 300,
+          "naturalHeight": 142,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 22,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "متى نقول إن الـFeature خلصت؟",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "فحص جودة يطابق النتيجة مع معايير القبول",
+          "complete": true,
+          "naturalWidth": 206,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 23,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "نحوّل الخطة إلى مهام",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "خطة مهام مرتبة تنقل الفريق إلى التنفيذ",
+          "complete": true,
+          "naturalWidth": 198,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 24,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "تقدر تشرح منتجك في 30 ثانية؟",
+      "titleLineCount": 2,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "متحدث يقدم قصة المنتج بوضوح",
+          "complete": true,
+          "naturalWidth": 178,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 25,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "من فكرة مبهمة… إلى خطة قابلة للبناء.",
+      "titleLineCount": 2,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "حزمة مخرجات منظمة وجاهزة للتسليم",
+          "complete": true,
+          "naturalWidth": 258,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 26,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "هل خطتك جاهزة للبناء؟",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "فحص نهائي يؤكد جاهزية خطة المنتج",
+          "complete": true,
+          "naturalWidth": 200,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 27,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "قبل اليوم الثاني",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "استعداد المتدرب للواجب واليوم التالي",
+          "complete": true,
+          "naturalWidth": 220,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    },
+    {
+      "slide": 28,
+      "slideBackground": "rgb(255, 255, 255)",
+      "fontFamily": "alexandria, \"alexandria Fallback\", Arial, sans-serif",
+      "titleFontSize": "76px",
+      "titleText": "اليوم عرّفنا المنتج.",
+      "titleLineCount": 1,
+      "direction": "rtl",
+      "illustrationCount": 1,
+      "illustrationImages": [
+        {
+          "alt": "مستقبل منتج يصنعه الإنسان مع الذكاء الاصطناعي",
+          "complete": true,
+          "naturalWidth": 140,
+          "naturalHeight": 150,
+          "objectFit": "contain"
+        }
+      ],
+      "overflow": [],
+      "ideaProductOverlap": 0
+    }
+  ],
+  "pixels": [
+    {
+      "slide": 1,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.02562,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 2,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.00688,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 3,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.01736,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 4,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.01375,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 5,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.015,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 6,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.02819,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 7,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.00625,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 8,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.01063,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 9,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.00618,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 10,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.01035,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 11,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.01549,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 12,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.00639,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 13,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.0091,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 14,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.00701,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 15,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.02903,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 16,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.00701,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 17,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.00951,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 18,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.01285,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 19,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.00229,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 20,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.02104,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 21,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.00736,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 22,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.0084,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 23,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.00569,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 24,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.02917,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 25,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.00729,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 26,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.01063,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 27,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.00542,
+      "purpleNotDominant": true
+    },
+    {
+      "slide": 28,
+      "width": 1920,
+      "height": 1080,
+      "corners": {
+        "topLeft": [
+          246,
+          245,
+          251
+        ],
+        "topRight": [
+          255,
+          255,
+          255
+        ],
+        "bottomLeft": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ]
+      },
+      "cornersWhite": true,
+      "purpleFraction": 0.0259,
+      "purpleNotDominant": true
+    }
+  ],
+  "accessibility": [
+    {
+      "slide": 1,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "رحلة مرئية تنتقل من الفكرة إلى منتج قابل للتنفيذ",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 150,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 2,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "هدف واضح في مركز لوحة التخطيط",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 298,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 3,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "شخص يحول فكرة مبهمة إلى تصور واضح",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 155,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 4,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "مراحل تحول الفكرة الأولية إلى منتج",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 183,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 5,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "منصة تربط المستخدم بمستشار محترف",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 146,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 6,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "تحليل منظم لاكتشاف جذور المشكلة",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 201,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 7,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "فريق يشارك في ورشة كتابة الأفكار",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 252,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 8,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "شخصية مستخدم تمثل الفئة المستهدفة",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 200,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 9,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "قيمة المنتج تنتقل بوضوح إلى المستخدم",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 165,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 10,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "إطلاق نسخة أولى صغيرة قابلة للاختبار",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 199,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 11,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "مقارنة بين حل واسع ونسخة مركزة",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 136,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 12,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "إزالة الزوائد للوصول إلى نطاق أصغر",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 168,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 13,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "اختيار الخصائص الأساسية للنسخة الأولى",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 159,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 14,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "قائمة تحقق تدعم قرار اختيار الخصائص",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 222,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 15,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "تعاون الإنسان مع مساعد ذكاء اصطناعي",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 201,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 16,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "تعليمة واضحة منظمة إلى أجزاء مترابطة",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 212,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 17,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "كتابة مستند متطلبات المنتج بشكل منظم",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 178,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 18,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "أقسام وثيقة مترابطة تكوّن مواصفات كاملة",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 119,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 19,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "مسار متسلسل يوضح رحلة المستخدم",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 295,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 20,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "خريطة هرمية تربط صفحات المنتج",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 232,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 21,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "عناصر بيانات مترابطة داخل قاعدة منظمة",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 300,
+          "naturalHeight": 142
+        }
+      ]
+    },
+    {
+      "slide": 22,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "فحص جودة يطابق النتيجة مع معايير القبول",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 206,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 23,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "خطة مهام مرتبة تنقل الفريق إلى التنفيذ",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 198,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 24,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "متحدث يقدم قصة المنتج بوضوح",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 178,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 25,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "حزمة مخرجات منظمة وجاهزة للتسليم",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 258,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 26,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "فحص نهائي يؤكد جاهزية خطة المنتج",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 200,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 27,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "استعداد المتدرب للواجب واليوم التالي",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 220,
+          "naturalHeight": 150
+        }
+      ]
+    },
+    {
+      "slide": 28,
+      "imageCount": 1,
+      "images": [
+        {
+          "alt": "مستقبل منتج يصنعه الإنسان مع الذكاء الاصطناعي",
+          "hasArabicAlt": true,
+          "complete": true,
+          "naturalWidth": 140,
+          "naturalHeight": 150
+        }
+      ]
+    }
+  ],
+  "responsive": {
+    "1440x900": [
+      {
+        "slide": 1,
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "slot": {
+          "x": 28,
+          "y": 60.75,
+          "width": 1384,
+          "height": 778.5,
+          "ratio": 1.777778
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 551.5,
+            "y": 832,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "120px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 3,
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "slot": {
+          "x": 28,
+          "y": 60.75,
+          "width": 1384,
+          "height": 778.5,
+          "ratio": 1.777778
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 551.5,
+            "y": 832,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 4,
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "slot": {
+          "x": 28,
+          "y": 60.75,
+          "width": 1384,
+          "height": 778.5,
+          "ratio": 1.777778
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 551.5,
+            "y": 832,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 7,
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "slot": {
+          "x": 28,
+          "y": 60.75,
+          "width": 1384,
+          "height": 778.5,
+          "ratio": 1.777778
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 551.5,
+            "y": 832,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 10,
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "slot": {
+          "x": 28,
+          "y": 60.75,
+          "width": 1384,
+          "height": 778.5,
+          "ratio": 1.777778
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 551.5,
+            "y": 832,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 13,
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "slot": {
+          "x": 28,
+          "y": 60.75,
+          "width": 1384,
+          "height": 778.5,
+          "ratio": 1.777778
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 551.5,
+            "y": 832,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 15,
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "slot": {
+          "x": 28,
+          "y": 60.75,
+          "width": 1384,
+          "height": 778.5,
+          "ratio": 1.777778
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 551.5,
+            "y": 832,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 18,
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "slot": {
+          "x": 28,
+          "y": 60.75,
+          "width": 1384,
+          "height": 778.5,
+          "ratio": 1.777778
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 551.5,
+            "y": 832,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 22,
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "slot": {
+          "x": 28,
+          "y": 60.75,
+          "width": 1384,
+          "height": 778.5,
+          "ratio": 1.777778
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 551.5,
+            "y": 832,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 26,
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "slot": {
+          "x": 28,
+          "y": 60.75,
+          "width": 1384,
+          "height": 778.5,
+          "ratio": 1.777778
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 551.5,
+            "y": 832,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 28,
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "slot": {
+          "x": 28,
+          "y": 60.75,
+          "width": 1384,
+          "height": 778.5,
+          "ratio": 1.777778
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 551.5,
+            "y": 832,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      }
+    ],
+    "1366x768": [
+      {
+        "slide": 1,
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "slot": {
+          "x": 50.13,
+          "y": 28,
+          "width": 1265.77,
+          "height": 712,
+          "ratio": 1.777761
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 514.5,
+            "y": 702,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "120px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 3,
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "slot": {
+          "x": 50.13,
+          "y": 28,
+          "width": 1265.77,
+          "height": 712,
+          "ratio": 1.777761
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 514.5,
+            "y": 702,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 4,
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "slot": {
+          "x": 50.13,
+          "y": 28,
+          "width": 1265.77,
+          "height": 712,
+          "ratio": 1.777761
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 514.5,
+            "y": 702,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 7,
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "slot": {
+          "x": 50.13,
+          "y": 28,
+          "width": 1265.77,
+          "height": 712,
+          "ratio": 1.777761
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 514.5,
+            "y": 702,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 10,
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "slot": {
+          "x": 50.13,
+          "y": 28,
+          "width": 1265.77,
+          "height": 712,
+          "ratio": 1.777761
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 514.5,
+            "y": 702,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 13,
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "slot": {
+          "x": 50.13,
+          "y": 28,
+          "width": 1265.77,
+          "height": 712,
+          "ratio": 1.777761
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 514.5,
+            "y": 702,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 15,
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "slot": {
+          "x": 50.13,
+          "y": 28,
+          "width": 1265.77,
+          "height": 712,
+          "ratio": 1.777761
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 514.5,
+            "y": 702,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 18,
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "slot": {
+          "x": 50.13,
+          "y": 28,
+          "width": 1265.77,
+          "height": 712,
+          "ratio": 1.777761
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 514.5,
+            "y": 702,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 22,
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "slot": {
+          "x": 50.13,
+          "y": 28,
+          "width": 1265.77,
+          "height": 712,
+          "ratio": 1.777761
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 514.5,
+            "y": 702,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 26,
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "slot": {
+          "x": 50.13,
+          "y": 28,
+          "width": 1265.77,
+          "height": 712,
+          "ratio": 1.777761
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 514.5,
+            "y": 702,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      },
+      {
+        "slide": 28,
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "slot": {
+          "x": 50.13,
+          "y": 28,
+          "width": 1265.77,
+          "height": 712,
+          "ratio": 1.777761
+        },
+        "canvasFullyVisible": true,
+        "noHorizontalScroll": true,
+        "controls": {
+          "visible": true,
+          "reachable": true,
+          "rect": {
+            "x": 514.5,
+            "y": 702,
+            "width": 337,
+            "height": 56
+          }
+        },
+        "titleFontSize": "76px",
+        "fontSizeUnchanged": true
+      }
+    ]
+  },
+  "fullscreen": [
+    {
+      "slide": 3,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullscreenElement": true,
+      "rootPadding": "0px",
+      "slotMaxWidth": "none",
+      "slotMaxHeight": "none",
+      "slot": {
+        "x": 0,
+        "y": 45,
+        "width": 1440,
+        "height": 810,
+        "ratio": 1.777778
+      },
+      "expectedScale": 0.75,
+      "fullyVisible": true,
+      "fillsLimitingDimension": true,
+      "noScroll": true
+    },
+    {
+      "slide": 4,
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "fullscreenElement": true,
+      "rootPadding": "0px",
+      "slotMaxWidth": "none",
+      "slotMaxHeight": "none",
+      "slot": {
+        "x": 0.34,
+        "y": 0,
+        "width": 1365.33,
+        "height": 768,
+        "ratio": 1.777771
+      },
+      "expectedScale": 0.711111,
+      "fullyVisible": true,
+      "fillsLimitingDimension": true,
+      "noScroll": true
+    }
+  ],
+  "normalMotion": [
+    {
+      "slide": 1,
+      "start": {
+        "title": {
+          "opacity": "0.998861",
+          "animations": [
+            {
+              "name": "etra-reveal",
+              "delay": 90,
+              "duration": 520,
+              "iterations": 1,
+              "keyframes": [
+                {
+                  "offset": 0,
+                  "opacity": "0",
+                  "translate": "0px 16px"
+                },
+                {
+                  "offset": 1,
+                  "opacity": "1",
+                  "translate": "0px"
+                }
+              ]
+            }
+          ]
+        },
+        "illustration": {
+          "opacity": "0.995374",
+          "animations": [
+            {
+              "name": "etra-illustration-entry",
+              "delay": 140,
+              "duration": 520,
+              "iterations": 1,
+              "keyframes": [
+                {
+                  "offset": 0,
+                  "opacity": "0"
+                },
+                {
+                  "offset": 1,
+                  "opacity": "1"
+                }
+              ]
+            },
+            {
+              "name": "etra-illustration-drift",
+              "delay": 800,
+              "duration": 7000,
+              "iterations": null,
+              "keyframes": [
+                {
+                  "offset": 0,
+                  "transform": "translate3d(0px, 0px, 0px)"
+                },
+                {
+                  "offset": 0.5,
+                  "transform": "translate3d(5px, -4px, 0px)"
+                },
+                {
+                  "offset": 1,
+                  "transform": "translate3d(0px, 0px, 0px)"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "final": {
+        "titleOpacity": "1",
+        "illustrationOpacity": "1"
+      },
+      "checks": {
+        "titleEntrySubtle": true,
+        "illustrationDelayAbout140ms": true,
+        "loopingMovementWithin6px": true,
+        "finalVisible": true,
+        "maxLoopOffsetPx": 5
+      }
+    },
+    {
+      "slide": 15,
+      "start": {
+        "title": {
+          "opacity": "0.227251",
+          "animations": [
+            {
+              "name": "etra-title-entry",
+              "delay": 0,
+              "duration": 520,
+              "iterations": 1,
+              "keyframes": [
+                {
+                  "offset": 0,
+                  "opacity": "0",
+                  "translate": "0px 16px"
+                },
+                {
+                  "offset": 1,
+                  "opacity": "1",
+                  "translate": "0px"
+                }
+              ]
+            }
+          ]
+        },
+        "illustration": {
+          "opacity": "0",
+          "animations": [
+            {
+              "name": "etra-illustration-entry",
+              "delay": 140,
+              "duration": 520,
+              "iterations": 1,
+              "keyframes": [
+                {
+                  "offset": 0,
+                  "opacity": "0"
+                },
+                {
+                  "offset": 1,
+                  "opacity": "1"
+                }
+              ]
+            },
+            {
+              "name": "etra-illustration-float",
+              "delay": 800,
+              "duration": 5600,
+              "iterations": null,
+              "keyframes": [
+                {
+                  "offset": 0,
+                  "transform": "translateY(0px)"
+                },
+                {
+                  "offset": 0.5,
+                  "transform": "translateY(-6px)"
+                },
+                {
+                  "offset": 1,
+                  "transform": "translateY(0px)"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "final": {
+        "titleOpacity": "1",
+        "illustrationOpacity": "1"
+      },
+      "checks": {
+        "titleEntrySubtle": true,
+        "illustrationDelayAbout140ms": true,
+        "loopingMovementWithin6px": true,
+        "finalVisible": true,
+        "maxLoopOffsetPx": 6
+      }
+    },
+    {
+      "slide": 28,
+      "start": {
+        "title": {
+          "opacity": "0",
+          "animations": [
+            {
+              "name": "etra-reveal",
+              "delay": 90,
+              "duration": 520,
+              "iterations": 1,
+              "keyframes": [
+                {
+                  "offset": 0,
+                  "opacity": "0",
+                  "translate": "0px 16px"
+                },
+                {
+                  "offset": 1,
+                  "opacity": "1",
+                  "translate": "0px"
+                }
+              ]
+            }
+          ]
+        },
+        "illustration": {
+          "opacity": "0",
+          "animations": [
+            {
+              "name": "etra-illustration-entry",
+              "delay": 140,
+              "duration": 520,
+              "iterations": 1,
+              "keyframes": [
+                {
+                  "offset": 0,
+                  "opacity": "0"
+                },
+                {
+                  "offset": 1,
+                  "opacity": "1"
+                }
+              ]
+            },
+            {
+              "name": "etra-illustration-float",
+              "delay": 800,
+              "duration": 5600,
+              "iterations": null,
+              "keyframes": [
+                {
+                  "offset": 0,
+                  "transform": "translateY(0px)"
+                },
+                {
+                  "offset": 0.5,
+                  "transform": "translateY(-6px)"
+                },
+                {
+                  "offset": 1,
+                  "transform": "translateY(0px)"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "final": {
+        "titleOpacity": "1",
+        "illustrationOpacity": "1"
+      },
+      "checks": {
+        "titleEntrySubtle": true,
+        "illustrationDelayAbout140ms": true,
+        "loopingMovementWithin6px": true,
+        "finalVisible": true,
+        "maxLoopOffsetPx": 6
+      }
+    }
+  ],
+  "reducedMotion": [
+    {
+      "slide": 1,
+      "titleOpacity": "1",
+      "illustrationOpacity": "1",
+      "titleAnimations": 0,
+      "illustrationAnimations": 0,
+      "titleAnimationName": "none",
+      "illustrationAnimationName": "none",
+      "immediatelyVisibleAndStatic": true
+    },
+    {
+      "slide": 15,
+      "titleOpacity": "1",
+      "illustrationOpacity": "1",
+      "titleAnimations": 0,
+      "illustrationAnimations": 0,
+      "titleAnimationName": "none",
+      "illustrationAnimationName": "none",
+      "immediatelyVisibleAndStatic": true
+    },
+    {
+      "slide": 28,
+      "titleOpacity": "1",
+      "illustrationOpacity": "1",
+      "titleAnimations": 0,
+      "illustrationAnimations": 0,
+      "titleAnimationName": "none",
+      "illustrationAnimationName": "none",
+      "immediatelyVisibleAndStatic": true
+    }
+  ],
+  "browserDiagnostics": {
+    "consoleMessages": [],
+    "pageErrors": [],
+    "failedRequests": [],
+    "failedResponses": [],
+    "externalRequests": []
+  },
+  "summary": {
+    "slideCount": 28,
+    "overflowCount": 0,
+    "slides3And4TitlesSingleLine": true,
+    "slide4IllustrationDoesNotOverlapTakeaway": true,
+    "allCornersWhite": true,
+    "purpleNeverDominant": true,
+    "allSlidesHaveOneIllustration": true,
+    "allIllustrationsAccessible": true,
+    "allResponsiveChecksPass": true,
+    "allFullscreenChecksPass": true,
+    "allNormalMotionChecksPass": true,
+    "allReducedMotionChecksPass": true,
+    "browserErrors": 0,
+    "externalRequestCount": 0
+  }
+}

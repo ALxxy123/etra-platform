@@ -1,15 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { shouldBypassSpaRewrite } from './proxy-routes';
 
 export function proxy(req: NextRequest): NextResponse {
   const { pathname } = req.nextUrl;
 
-  if (
-    pathname === '/' ||
-    pathname.startsWith('/api') ||
-    pathname.startsWith('/payment/callback') ||
-    pathname.startsWith('/_next') ||
-    pathname.includes('.')
-  ) {
+  if (shouldBypassSpaRewrite(pathname)) {
     return NextResponse.next();
   }
 

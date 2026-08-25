@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react'
-import { readBackendAccessToken, readBackendUser, type BackendSessionUser } from './cartStorage'
+import {
+  logoutEtraSession,
+  readBackendAccessToken,
+  readBackendUser,
+  saveBackendSession,
+  type BackendSessionUser,
+} from './cartStorage'
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api'
 
@@ -48,16 +54,71 @@ async function toBackendError(res: Response): Promise<BackendError> {
   return new BackendError(message || fallback, res.status)
 }
 
-export async function backendGet<T>(path: string, auth = true): Promise<T> {
-  const headers: Record<string, string> = {}
-  const token = readBackendAccessToken()
-  if (token) headers.Authorization = `Bearer ${token}`
+/**
+ * تجديد الجلسة عند انتهاء رمز الوصول (15 دقيقة): نداء واحد مشترك
+ * (single-flight) مهما تزامنت الطلبات، ثم تُعاد محاولة الطلب الأصلي.
+ * مسارات `/auth/` مستثناة — فشل الدخول 401 لا يعني انتهاء جلسة.
+ */
+let refreshInFlight: Promise<boolean> | null = null
+
+function tryRefreshSession(): Promise<boolean> {
+  refreshInFlight ??= (async () => {
+    try {
+      const res = await fetch(`${API_URL}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+      })
+      if (!res.ok) return false
+      const payload = (await res.json()) as Wrapped<{
+        accessToken: string
+        user: { id: string; email: string; fullName: string; role: string }
+      }>
+      saveBackendSession(payload.data)
+      return true
+    } catch {
+      return false
+    } finally {
+      refreshInFlight = null
+    }
+  })()
+  return refreshInFlight
+}
+
+/** انتهت الجلسة نهائياً: تنظيف وتحويل لصفحة الدخول مع حفظ الوجهة. */
+function expireSession(): never {
+  logoutEtraSession()
+  const here = `${window.location.pathname}${window.location.search}`
+  const inDashboard = /^\/(student|mentor|admin|ambassador)(\/|$)/.test(here)
+  const target = inDashboard ? `/login?next=${encodeURIComponent(here)}` : '/login'
+  window.location.assign(target)
+  throw new BackendError(STATUS_FALLBACK[401] ?? 'انتهت الجلسة', 401)
+}
+
+/** يغلّف الطلب: عند 401 من مسار غير auth يجدّد الجلسة ويعيد المحاولة مرة. */
+async function withSessionRetry(
+  path: string,
+  run: (token: string | null) => Promise<Response>,
+  auth: boolean,
+): Promise<Response> {
+  let token = readBackendAccessToken()
   if (auth && !token) throw new Error('missing_session')
 
-  const res = await fetch(`${API_URL}${path}`, {
-    credentials: 'include',
-    headers,
-  })
+  let res = await run(token)
+  if (res.status === 401 && !path.startsWith('/auth/')) {
+    if (!(await tryRefreshSession())) expireSession()
+    token = readBackendAccessToken()
+    res = await run(token)
+    if (res.status === 401) expireSession()
+  }
+  return res
+}
+
+export async function backendGet<T>(path: string, auth = true): Promise<T> {
+  const res = await withSessionRetry(path, (token) => {
+    const headers: Record<string, string> = {}
+    if (token) headers.Authorization = `Bearer ${token}`
+    return fetch(`${API_URL}${path}`, { credentials: 'include', headers })
+  }, auth)
   if (!res.ok) throw await toBackendError(res)
   const payload = (await res.json()) as Wrapped<T>
   return payload.data
@@ -85,18 +146,17 @@ async function backendWrite<T>(
   body: unknown,
   auth: boolean,
 ): Promise<T> {
-  const headers: Record<string, string> = {}
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
-  const token = readBackendAccessToken()
-  if (token) headers.Authorization = `Bearer ${token}`
-  if (auth && !token) throw new Error('missing_session')
-
-  const res = await fetch(`${API_URL}${path}`, {
-    method,
-    credentials: 'include',
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
+  const res = await withSessionRetry(path, (token) => {
+    const headers: Record<string, string> = {}
+    if (body !== undefined) headers['Content-Type'] = 'application/json'
+    if (token) headers.Authorization = `Bearer ${token}`
+    return fetch(`${API_URL}${path}`, {
+      method,
+      credentials: 'include',
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  }, auth)
   if (!res.ok) throw await toBackendError(res)
   const payload = (await res.json()) as Wrapped<T>
   return payload.data

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { CirclePlay, FileText, FolderOpen, Paperclip } from 'lucide-react'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import {
@@ -137,11 +138,17 @@ function durationLabel(seconds: number): string {
     : `${formatArNumber(hours)} ساعة`
 }
 
-const LESSON_TYPE_ICON: Record<CourseLesson['type'], string> = {
-  VIDEO: '▶',
-  TEXT: '📄',
-  PDF: '📕',
-  FILE: '📎',
+const LESSON_TYPE_ICON: Record<CourseLesson['type'], React.ReactNode> = {
+  VIDEO: <CirclePlay size={15} strokeWidth={1.8} aria-hidden />,
+  TEXT: <FileText size={15} strokeWidth={1.8} aria-hidden />,
+  PDF: <FileText size={15} strokeWidth={1.8} aria-hidden />,
+  FILE: <Paperclip size={15} strokeWidth={1.8} aria-hidden />,
+}
+const SIDEBAR_LESSON_ICON: Record<CourseLesson['type'], React.ReactNode> = {
+  VIDEO: <CirclePlay size={14} strokeWidth={1.8} aria-hidden />,
+  TEXT: <FileText size={14} strokeWidth={1.8} aria-hidden />,
+  PDF: <FileText size={14} strokeWidth={1.8} aria-hidden />,
+  FILE: <FolderOpen size={14} strokeWidth={1.8} aria-hidden />,
 }
 
 function LearnMessage({
@@ -565,7 +572,7 @@ export function StudentLessonPage() {
                   className={item.id === lesson.id ? 'is-current' : ''}
                   onClick={() => navigate(`/student/courses/${course.id}/lessons/${item.id}`)}
                 >
-                  {completedIds.has(item.id) ? '✓' : LESSON_TYPE_ICON[item.type]} {item.title}
+                  {completedIds.has(item.id) ? '✓' : SIDEBAR_LESSON_ICON[item.type]} {item.title}
                 </button>
               ))}
             </details>

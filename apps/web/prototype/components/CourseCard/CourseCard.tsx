@@ -5,12 +5,12 @@ import { Avatar } from '../Avatar/Avatar'
 import './CourseCard.css'
 
 export type CourseCardProps = {
-  domain: string
+  /** مجال المحتوى من التصنيفات. تُخفى الشارة حين لا يُسنده الأدمن. */
+  domain?: string
   title: string
-  instructor: string
+  /** اسم المرشد الحقيقي. يُخفى حين لا يكون للمنتج مرشد مسنَد. */
+  instructor?: string
   price: string
-  rating: string
-  reviewCount: string
   cta: string
   /** When set, the CTA is a client-side link (avoids nesting interactive elements). */
   ctaTo?: string
@@ -32,8 +32,6 @@ export function CourseCard({
   title,
   instructor,
   price,
-  rating,
-  reviewCount,
   cta,
   ctaTo,
   onDetailsClick,
@@ -50,21 +48,22 @@ export function CourseCard({
         {thumbnail ? (
           <img className="etra-course-card__thumb" src={thumbnail} alt="" />
         ) : null}
-        <div className="etra-course-card__tag">
-          <Badge tone="brand">{domain}</Badge>
-        </div>
+        {domain ? (
+          <div className="etra-course-card__tag">
+            <Badge tone="brand">{domain}</Badge>
+          </div>
+        ) : null}
       </div>
       <div className="etra-course-card__body">
         {statusBadge ? <Badge tone="info">{statusBadge}</Badge> : null}
         <h3 className="etra-course-card__title">{title}</h3>
         {durationLabel ? <p className="etra-course-card__duration">{durationLabel}</p> : null}
-        <div className="etra-course-card__meta">
-          <Avatar name={instructor} size="sm" />
-          <span>{instructor}</span>
-        </div>
-        <div className="etra-course-card__rating">
-          <span className="etra-course-card__stars">★★★★★</span> {rating} ({reviewCount})
-        </div>
+        {instructor ? (
+          <div className="etra-course-card__meta">
+            <Avatar name={instructor} size="sm" />
+            <span>{instructor}</span>
+          </div>
+        ) : null}
         {progress !== undefined ? <ProgressBar value={progress} label={`${progress}٪`} /> : null}
         <div className="etra-course-card__footer">
           <span className="etra-course-card__price">{price}</span>

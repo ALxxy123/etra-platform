@@ -1,0 +1,220 @@
+/**
+ * نموذج إنشاء المعسكر وتعديله — تحويلات وتحقّق، بلا React.
+ *
+ * منفصل عن الشاشة لأن فيه ثلاثة قرارات تخطئ بصمت لو بقيت داخل JSX:
+ * توقيت الرياض، وما يُرسل `null` وما يُرسل نصاً فارغاً، ومرآة قيود القاعدة.
+ */
+
+export type BootcampFormValues = {
+  title: string
+  slug: string
+  shortDescription: string
+  description: string
+  thumbnailUrl: string
+  price: string
+  compareAtPrice: string
+  seats: string
+  /** قيم `datetime-local` — دائماً بتوقيت الرياض لا بتوقيت جهاز الأدمن */
+  startsAt: string
+  endsAt: string
+  enrollmentClosesAt: string
+  discordUrl: string
+  mentorId: string
+  level: string
+  status: string
+}
+
+export const EMPTY_BOOTCAMP_FORM: BootcampFormValues = {
+  title: '',
+  slug: '',
+  shortDescription: '',
+  description: '',
+  thumbnailUrl: '',
+  price: '0',
+  compareAtPrice: '',
+  seats: '',
+  startsAt: '',
+  endsAt: '',
+  enrollmentClosesAt: '',
+  discordUrl: '',
+  mentorId: '',
+  level: 'INTERMEDIATE',
+  status: 'DRAFT',
+}
+
+/**
+ * السعودية على +03:00 طوال السنة بلا توقيت صيفي، فالإزاحة ثابتة ولا تحتاج
+ * مكتبة مناطق زمنية.
+ *
+ * ولماذا الرياض لا جهاز الأدمن: الموعد يُعرض للطالب بتوقيت الرياض في كل
+ * مكان. لو قُرئ ما يكتبه الأدمن بتوقيت جهازه لكتب أدمن مسافر «١٠ صباحاً»
+ * فبدأ المعسكر عند الطالب العاشرة إلا كذا — بلا أن يظهر الخطأ لأحد.
+ */
+const RIYADH_OFFSET_MS = 3 * 60 * 60 * 1000
+
+/** ISO ← حقل `datetime-local` مقروءاً بتوقيت الرياض. */
+export function riyadhInputToIso(local: string): string | null {
+  const value = local.trim()
+  if (!value) return null
+  const withSeconds = value.length === 16 ? `${value}:00` : value
+  const date = new Date(`${withSeconds}.000+03:00`)
+  return Number.isNaN(date.getTime()) ? null : date.toISOString()
+}
+
+/** حقل `datetime-local` ← ISO، معروضاً بتوقيت الرياض. */
+export function isoToRiyadhInput(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Date(date.getTime() + RIYADH_OFFSET_MS).toISOString().slice(0, 16)
+}
+
+const SLUG_PATTERN = /^[a-z0-9-]+$/
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'http:' || url.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * أول خطأ يمنع الحفظ، أو `null`.
+ *
+ * أكثره **مرآة لقيود CHECK في القاعدة**: القاعدة ترفض الصفّ المخالف برسالة
+ * Postgres إنجليزية لا تُعرض لأحد، فالأدمن يرى «تعذّر الحفظ» بلا سبب.
+ * الفحص هنا يسمّي السبب؛ والقاعدة تبقى الحارس الحقيقي.
+ */
+export function validateBootcampForm(form: BootcampFormValues): string | null {
+  if (form.title.trim().length < 3) return 'العنوان مطلوب (٣ أحرف فأكثر).'
+  const slug = form.slug.trim()
+  if (slug.length < 3 || !SLUG_PATTERN.test(slug)) {
+    return 'الـ slug مطلوب: أحرف إنجليزية صغيرة وأرقام وشرطات فقط.'
+  }
+
+  const price = Number(form.price)
+  if (!Number.isFinite(price) || price < 0) return 'السعر رقم غير سالب.'
+
+  if (form.compareAtPrice.trim()) {
+    const compareAt = Number(form.compareAtPrice)
+    if (!Number.isFinite(compareAt) || compareAt <= 0) {
+      return 'سعر الشطب رقم موجب.'
+    }
+    // قيد `courses_compare_at_above_price` — شطب أقل من السعر عرض كاذب
+    if (compareAt <= price) return 'سعر الشطب يجب أن يكون أعلى من السعر الحالي.'
+  }
+
+  if (form.seats.trim()) {
+    const seats = Number(form.seats)
+    // قيد `courses_seats_positive`
+    if (!Number.isInteger(seats) || seats <= 0) {
+      return 'المقاعد عدد صحيح موجب — اتركه فارغاً لمقاعد بلا حدّ.'
+    }
+  }
+
+  const startsAt = riyadhInputToIso(form.startsAt)
+  const endsAt = riyadhInputToIso(form.endsAt)
+  if (form.startsAt.trim() && !startsAt) return 'تاريخ البداية غير صالح.'
+  if (form.endsAt.trim() && !endsAt) return 'تاريخ النهاية غير صالح.'
+  // نهاية بلا بداية لا ترفضها القاعدة، لكن الحالة تبقى «غير مجدول» أبداً
+  // مهما مرّ الوقت — فالنهاية وحدها لا تُقرأ إطلاقاً.
+  if (endsAt && !startsAt) return 'حدّد تاريخ البداية قبل تاريخ النهاية.'
+  // قيد `courses_dates_ordered`
+  if (startsAt && endsAt && endsAt < startsAt) {
+    return 'تاريخ النهاية قبل تاريخ البداية.'
+  }
+  if (form.enrollmentClosesAt.trim() && !riyadhInputToIso(form.enrollmentClosesAt)) {
+    return 'تاريخ إقفال التسجيل غير صالح.'
+  }
+
+  if (form.discordUrl.trim() && !isHttpUrl(form.discordUrl.trim())) {
+    return 'رابط ديسكورد يجب أن يبدأ بـ https://'
+  }
+  if (form.thumbnailUrl.trim() && !isHttpUrl(form.thumbnailUrl.trim())) {
+    return 'رابط الصورة يجب أن يبدأ بـ https://'
+  }
+  return null
+}
+
+/**
+ * جسم الطلب لـ`POST /courses` و`PATCH /courses/:id` معاً.
+ *
+ * الفرق بين `null` و`''` هنا مقصود لا اعتباطاً: حقول المعسكر معرَّفة
+ * `nullable` فيمسحها `null`، وحقول النصّ الحرّ معرَّفة نصّاً فيمسحها النصّ
+ * الفارغ. إرسال `null` لحقل نصّي يرتدّ بخطأ تحقّق، وإرسال `''` لحقل تاريخ
+ * كذلك — فلا يصحّ توحيدهما.
+ */
+export function bootcampPayload(form: BootcampFormValues): Record<string, unknown> {
+  const price = Number(form.price) || 0
+  const trimmed = (value: string) => value.trim()
+
+  return {
+    kind: 'BOOTCAMP',
+    title: trimmed(form.title),
+    slug: trimmed(form.slug),
+    shortDescription: trimmed(form.shortDescription),
+    description: trimmed(form.description),
+    thumbnailUrl: trimmed(form.thumbnailUrl) || null,
+    price,
+    // مشتقّ لا خانة مستقلّة: خانة «مجاني» مع سعر ٣٣٠ تناقض يظهر للعميل
+    // سعراً ويمرّره بلا دفع.
+    isFree: price === 0,
+    level: form.level,
+    status: form.status,
+    compareAtPrice: trimmed(form.compareAtPrice) ? Number(form.compareAtPrice) : null,
+    seats: trimmed(form.seats) ? Number(form.seats) : null,
+    mentorId: trimmed(form.mentorId) || null,
+    startsAt: riyadhInputToIso(form.startsAt),
+    endsAt: riyadhInputToIso(form.endsAt),
+    enrollmentClosesAt: riyadhInputToIso(form.enrollmentClosesAt),
+    discordUrl: trimmed(form.discordUrl) || null,
+  }
+}
+
+type BootcampLike = {
+  mentor?: { id: string } | null
+  course: {
+    title: string
+    slug: string
+    shortDescription?: string | null
+    description?: string | null
+    thumbnailUrl?: string | null
+    price: string | number
+    compareAtPrice?: string | number | null
+    seats?: number | null
+    startsAt?: string | null
+    endsAt?: string | null
+    enrollmentClosesAt?: string | null
+    discordUrl?: string | null
+    mentorId?: string | null
+    level?: string | null
+    status?: string | null
+  }
+}
+
+/** يملأ النموذج من معسكر قائم للتعديل. */
+export function bootcampToForm(bootcamp: BootcampLike): BootcampFormValues {
+  const { course } = bootcamp
+  return {
+    title: course.title,
+    slug: course.slug,
+    shortDescription: course.shortDescription ?? '',
+    description: course.description ?? '',
+    thumbnailUrl: course.thumbnailUrl ?? '',
+    price: String(Number(course.price)),
+    compareAtPrice:
+      course.compareAtPrice === null || course.compareAtPrice === undefined
+        ? ''
+        : String(Number(course.compareAtPrice)),
+    seats: course.seats === null || course.seats === undefined ? '' : String(course.seats),
+    startsAt: isoToRiyadhInput(course.startsAt),
+    endsAt: isoToRiyadhInput(course.endsAt),
+    enrollmentClosesAt: isoToRiyadhInput(course.enrollmentClosesAt),
+    discordUrl: course.discordUrl ?? '',
+    mentorId: course.mentorId ?? bootcamp.mentor?.id ?? '',
+    level: course.level ?? 'INTERMEDIATE',
+    status: course.status ?? 'DRAFT',
+  }
+}

@@ -37,3 +37,9 @@ apps/api/prisma/migrations/dev.db*
 coverage/
 .vscode/*
 !.vscode/extensions.json
+
+# مخرجات أدوات مساعدة ومسوّدات محلية — ليست من المشروع
+.impeccable/
+.superpowers/
+output/
+tmp/

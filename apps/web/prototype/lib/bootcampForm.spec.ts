@@ -1,0 +1,187 @@
+import { describe, expect, it } from 'vitest'
+import {
+  EMPTY_BOOTCAMP_FORM,
+  bootcampPayload,
+  bootcampToForm,
+  isoToRiyadhInput,
+  riyadhInputToIso,
+  validateBootcampForm,
+  type BootcampFormValues,
+} from './bootcampForm'
+
+function form(overrides: Partial<BootcampFormValues> = {}): BootcampFormValues {
+  return {
+    ...EMPTY_BOOTCAMP_FORM,
+    title: 'معسكر الذكاء الاصطناعي',
+    slug: 'ai-bootcamp',
+    price: '330',
+    ...overrides,
+  }
+}
+
+describe('توقيت الرياض', () => {
+  it('يقرأ ما يكتبه الأدمن بتوقيت الرياض لا بتوقيت جهازه', () => {
+    // ٨:٠٠ مساءً بالرياض = ١٧:٠٠ UTC مهما كان جهاز الأدمن
+    expect(riyadhInputToIso('2026-12-08T20:00')).toBe('2026-12-08T17:00:00.000Z')
+  })
+
+  it('يعيد العرض بتوقيت الرياض', () => {
+    expect(isoToRiyadhInput('2026-12-08T17:00:00.000Z')).toBe('2026-12-08T20:00')
+  })
+
+  it('يدور دورة كاملة بلا انزياح', () => {
+    const local = '2026-01-01T00:30'
+    expect(isoToRiyadhInput(riyadhInputToIso(local))).toBe(local)
+  })
+
+  it('يقبل القيمة بثوانٍ كما ترسلها بعض المتصفّحات', () => {
+    expect(riyadhInputToIso('2026-12-08T20:00:00')).toBe('2026-12-08T17:00:00.000Z')
+  })
+
+  it('الفارغ والتالف يصيران null لا Invalid Date', () => {
+    expect(riyadhInputToIso('')).toBeNull()
+    expect(riyadhInputToIso('  ')).toBeNull()
+    expect(riyadhInputToIso('ليس تاريخاً')).toBeNull()
+    expect(isoToRiyadhInput(null)).toBe('')
+    expect(isoToRiyadhInput('ليس تاريخاً')).toBe('')
+  })
+})
+
+describe('التحقّق — مرآة قيود القاعدة', () => {
+  it('يقبل نموذجاً سليماً', () => {
+    expect(validateBootcampForm(form())).toBeNull()
+  })
+
+  it('يرفض سعر شطب لا يفوق السعر (courses_compare_at_above_price)', () => {
+    expect(validateBootcampForm(form({ compareAtPrice: '330' }))).toMatch(/أعلى من السعر/)
+    expect(validateBootcampForm(form({ compareAtPrice: '200' }))).toMatch(/أعلى من السعر/)
+    expect(validateBootcampForm(form({ compareAtPrice: '650' }))).toBeNull()
+  })
+
+  it('يرفض نهاية قبل بداية (courses_dates_ordered)', () => {
+    const bad = form({ startsAt: '2026-12-18T20:00', endsAt: '2026-12-08T20:00' })
+    expect(validateBootcampForm(bad)).toMatch(/النهاية قبل تاريخ البداية/)
+  })
+
+  it('يقبل تساوي البداية والنهاية — القاعدة تقبله', () => {
+    const same = form({ startsAt: '2026-12-08T20:00', endsAt: '2026-12-08T20:00' })
+    expect(validateBootcampForm(same)).toBeNull()
+  })
+
+  it('يرفض مقاعد صفراً أو كسراً (courses_seats_positive)', () => {
+    expect(validateBootcampForm(form({ seats: '0' }))).toMatch(/عدد صحيح موجب/)
+    expect(validateBootcampForm(form({ seats: '-5' }))).toMatch(/عدد صحيح موجب/)
+    expect(validateBootcampForm(form({ seats: '2.5' }))).toMatch(/عدد صحيح موجب/)
+    // الفراغ = مقاعد بلا حدّ، لا خطأ
+    expect(validateBootcampForm(form({ seats: '' }))).toBeNull()
+    expect(validateBootcampForm(form({ seats: '40' }))).toBeNull()
+  })
+
+  it('يرفض نهاية بلا بداية — تبقى الحالة «غير مجدول» أبداً', () => {
+    expect(validateBootcampForm(form({ endsAt: '2026-12-18T20:00' }))).toMatch(
+      /البداية قبل تاريخ النهاية/,
+    )
+  })
+
+  it('يرفض slug عربياً أو بحروف كبيرة', () => {
+    expect(validateBootcampForm(form({ slug: 'معسكر' }))).toMatch(/slug/)
+    expect(validateBootcampForm(form({ slug: 'AI-Bootcamp' }))).toMatch(/slug/)
+  })
+
+  it('يرفض رابط ديسكورد غير صالح ويقبل https', () => {
+    expect(validateBootcampForm(form({ discordUrl: 'discord.gg/etra' }))).toMatch(/ديسكورد/)
+    expect(validateBootcampForm(form({ discordUrl: 'https://discord.gg/etra' }))).toBeNull()
+  })
+
+  it('يقبل معسكراً بلا تواريخ — «غير مجدول» حالة مشروعة', () => {
+    expect(validateBootcampForm(form({ startsAt: '', endsAt: '' }))).toBeNull()
+  })
+})
+
+describe('جسم الطلب', () => {
+  it('يمسح حقول المعسكر بـnull ويمسح النصّ الحرّ بنصّ فارغ', () => {
+    // الفرق ليس اعتباطاً: `null` لحقل نصّي و`''` لحقل تاريخ كلاهما يرتدّ
+    // بخطأ تحقّق من الخادم.
+    const payload = bootcampPayload(form())
+
+    expect(payload.compareAtPrice).toBeNull()
+    expect(payload.seats).toBeNull()
+    expect(payload.startsAt).toBeNull()
+    expect(payload.mentorId).toBeNull()
+    expect(payload.discordUrl).toBeNull()
+    expect(payload.thumbnailUrl).toBeNull()
+    expect(payload.shortDescription).toBe('')
+    expect(payload.description).toBe('')
+  })
+
+  it('يعلن النوع معسكراً — بدونه يُنشأ دورة عادية', () => {
+    expect(bootcampPayload(form()).kind).toBe('BOOTCAMP')
+  })
+
+  it('يشتقّ المجانية من السعر لا من خانة مستقلّة', () => {
+    expect(bootcampPayload(form({ price: '330' })).isFree).toBe(false)
+    expect(bootcampPayload(form({ price: '0' })).isFree).toBe(true)
+  })
+
+  it('يحوّل الأرقام والتواريخ لا يمرّرها نصّاً', () => {
+    const payload = bootcampPayload(
+      form({ compareAtPrice: '650', seats: '40', startsAt: '2026-12-08T20:00' }),
+    )
+
+    expect(payload.price).toBe(330)
+    expect(payload.compareAtPrice).toBe(650)
+    expect(payload.seats).toBe(40)
+    expect(payload.startsAt).toBe('2026-12-08T17:00:00.000Z')
+  })
+})
+
+describe('ملء النموذج للتعديل', () => {
+  it('يعيد ما أُرسل كما هو — دورة كاملة بلا انزياح', () => {
+    const filled = form({
+      compareAtPrice: '650',
+      seats: '40',
+      startsAt: '2026-12-08T20:00',
+      endsAt: '2026-12-18T23:00',
+      enrollmentClosesAt: '2026-12-07T20:00',
+      discordUrl: 'https://discord.gg/etra',
+      thumbnailUrl: 'https://cdn.etra.sa/a.png',
+      shortDescription: 'عشرة أيام',
+      mentorId: '11111111-1111-1111-1111-111111111111',
+      status: 'PUBLISHED',
+    })
+    const payload = bootcampPayload(filled)
+
+    const roundTripped = bootcampToForm({
+      mentor: null,
+      course: {
+        title: payload.title as string,
+        slug: payload.slug as string,
+        shortDescription: payload.shortDescription as string,
+        description: payload.description as string,
+        thumbnailUrl: payload.thumbnailUrl as string,
+        // الخادم يعيد الأسعار نصّاً (Decimal) لا رقماً
+        price: String(payload.price),
+        compareAtPrice: String(payload.compareAtPrice),
+        seats: payload.seats as number,
+        startsAt: payload.startsAt as string,
+        endsAt: payload.endsAt as string,
+        enrollmentClosesAt: payload.enrollmentClosesAt as string,
+        discordUrl: payload.discordUrl as string,
+        mentorId: payload.mentorId as string,
+        level: payload.level as string,
+        status: payload.status as string,
+      },
+    })
+
+    expect(roundTripped).toEqual(filled)
+  })
+
+  it('يقرأ المرشد من العلاقة حين لا يصل mentorId مسطّحاً', () => {
+    const values = bootcampToForm({
+      mentor: { id: 'm-1' },
+      course: { title: 'ت', slug: 's', price: 0 },
+    })
+
+    expect(values.mentorId).toBe('m-1')
+  })
+})

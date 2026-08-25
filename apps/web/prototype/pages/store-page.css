@@ -62,8 +62,8 @@
   margin: 0 0 10px;
   font-size: clamp(26px, 3.2vw, 38px);
   font-weight: var(--fw-extrabold);
-  line-height: 1.2;
-  letter-spacing: -0.02em;
+  line-height: 1.45;
+  letter-spacing: 0;
   background: linear-gradient(135deg, #5234b7 0%, #9e59cd 100%);
   -webkit-background-clip: text;
   background-clip: text;

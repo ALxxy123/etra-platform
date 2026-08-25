@@ -1,14 +1,90 @@
-import { useMemo } from 'react'
-import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
-import { dashboardPathForRole, isEtraSessionAuthed, readEtraRole } from '../lib/cartStorage'
-import { navForPath } from '../nav/config'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { LogOut, Menu, X } from 'lucide-react'
+import {
+  dashboardPathForRole,
+  isEtraSessionAuthed,
+  logoutEtraSession,
+  readEtraRole,
+} from '../lib/cartStorage'
+import { navGroupsForPath, type NavGroup } from '../nav/config'
 import './DashboardLayout.css'
+
+const ROLE_LABELS: Record<string, string> = {
+  student: 'لوحة الطالب',
+  mentor: 'لوحة المرشد',
+  ambassador: 'لوحة السفير',
+  admin: 'لوحة الإدارة',
+}
+
+function SidebarNav({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () => void }) {
+  return (
+    <>
+      {groups.map((group) => (
+        <div key={group.title} className="dash-nav-group">
+          <p className="dash-nav-group__title" aria-hidden>
+            {group.title}
+          </p>
+          <div className="dash-nav-group__items">
+            {group.items.map((item) => {
+              const Icon = item.icon
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={
+                    item.to === '/student' ||
+                    item.to === '/mentor' ||
+                    item.to === '/ambassador' ||
+                    item.to === '/admin'
+                  }
+                  onClick={onNavigate}
+                  className={({ isActive }) =>
+                    `dash-sidebar__link ${isActive ? 'dash-sidebar__link--active' : ''}`.trim()
+                  }
+                >
+                  <span className="dash-sidebar__icon">
+                    <Icon size={18} strokeWidth={1.8} aria-hidden />
+                  </span>
+                  <span className="dash-sidebar__label">{item.label}</span>
+                </NavLink>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+    </>
+  )
+}
 
 export function DashboardLayout() {
   const { pathname } = useLocation()
-  const navItems = useMemo(() => navForPath(pathname), [pathname])
+  const navigate = useNavigate()
+  const navGroups = useMemo(() => navGroupsForPath(pathname), [pathname])
   const role = readEtraRole()
   const expectedPrefix = `/${role}`
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    setDrawerOpen(false)
+  }, [pathname])
+
+  useEffect(() => {
+    if (!drawerOpen) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setDrawerOpen(false)
+        menuButtonRef.current?.focus()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.body.style.overflow = ''
+    }
+  }, [drawerOpen])
 
   if (!isEtraSessionAuthed()) {
     return <Navigate to="/login" replace />
@@ -18,35 +94,83 @@ export function DashboardLayout() {
     return <Navigate to={dashboardPathForRole(role)} replace />
   }
 
+  const roleLabel = ROLE_LABELS[role] ?? 'لوحة إترا'
+
+  const onLogout = () => {
+    setDrawerOpen(false)
+    logoutEtraSession()
+    navigate('/')
+  }
+
   return (
     <div className="dash-shell">
+      <a className="skip-link" href="#main-content">
+        تخطَّ إلى المحتوى
+      </a>
+
+      <div className="dash-mobile-bar">
+        <button
+          ref={menuButtonRef}
+          type="button"
+          className="dash-mobile-bar__menu"
+          aria-label={drawerOpen ? 'إغلاق قائمة التنقل' : 'فتح قائمة التنقل'}
+          aria-expanded={drawerOpen}
+          aria-controls="dash-drawer"
+          onClick={() => setDrawerOpen((open) => !open)}
+        >
+          {drawerOpen ? <X size={22} strokeWidth={1.8} aria-hidden /> : <Menu size={22} strokeWidth={1.8} aria-hidden />}
+        </button>
+        <span className="dash-mobile-bar__title">{roleLabel}</span>
+        <button type="button" className="dash-mobile-bar__logout" onClick={onLogout}>
+          <LogOut size={18} strokeWidth={1.8} aria-hidden />
+          خروج
+        </button>
+      </div>
+
       <div className="dash-body">
         <aside className="dash-sidebar" aria-label="القائمة الجانبية">
-          <nav className="dash-sidebar__nav">
-            {navItems.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={
-                  item.to === '/student' ||
-                  item.to === '/mentor' ||
-                  item.to === '/ambassador' ||
-                  item.to === '/admin'
-                }
-                className={({ isActive }) =>
-                  `dash-sidebar__link ${isActive ? 'dash-sidebar__link--active' : ''}`.trim()
-                }
-              >
-                <span className="dash-sidebar__icon">{item.icon}</span>
-                <span className="dash-sidebar__label">{item.label}</span>
-              </NavLink>
-            ))}
+          <nav className="dash-sidebar__nav" aria-label={`${roleLabel} — أقسام`}>
+            <SidebarNav groups={navGroups} />
           </nav>
         </aside>
-        <div className="dash-main-wrap">
-          <div className="dash-content">
-            <Outlet />
+
+        {drawerOpen ? (
+          <div className="dash-drawer-backdrop" aria-hidden onClick={() => setDrawerOpen(false)} />
+        ) : null}
+        <div
+          id="dash-drawer"
+          className={`dash-drawer ${drawerOpen ? 'dash-drawer--open' : ''}`.trim()}
+          role="dialog"
+          aria-modal="true"
+          aria-label="قائمة التنقل"
+        >
+          <div className="dash-drawer__head">
+            <span className="dash-drawer__title">{roleLabel}</span>
+            <button
+              type="button"
+              className="dash-drawer__close"
+              aria-label="إغلاق القائمة"
+              onClick={() => {
+                setDrawerOpen(false)
+                menuButtonRef.current?.focus()
+              }}
+            >
+              <X size={20} strokeWidth={1.8} aria-hidden />
+            </button>
           </div>
+          <nav className="dash-sidebar__nav dash-drawer__nav" aria-label={`${roleLabel} — الأقسام`}>
+            <SidebarNav groups={navGroups} onNavigate={() => setDrawerOpen(false)} />
+          </nav>
+          <button type="button" className="dash-drawer__logout" onClick={onLogout}>
+            <LogOut size={18} strokeWidth={1.8} aria-hidden />
+            تسجيل الخروج
+          </button>
+        </div>
+
+        <div className="dash-main-wrap">
+          <main id="main-content" className="dash-content">
+            <Outlet />
+          </main>
         </div>
       </div>
     </div>

@@ -39,6 +39,15 @@ export type Bootcamp = {
     startsAt: string | null
     endsAt: string | null
     seats: number | null
+    /**
+     * الحقول أدناه يعيدها الخادم لكل معسكر، ولا تُقرأ إلا في لوحتي الأدمن
+     * والمرشد — الصفحة العامة لا تعرض مسودّة ولا موعد إقفال.
+     */
+    status?: string
+    kind?: string
+    mentorId?: string | null
+    enrollmentClosesAt?: string | null
+    discordUrl?: string | null
   }
 }
 
@@ -62,6 +71,22 @@ export function formatBootcampDate(iso: string | null): string {
   }).format(new Date(iso))
 }
 
+/** «٨ ديسمبر ٨:٠٠ م» — للجداول واللوحات حيث الساعة تفرق. */
+export function formatBootcampDateTime(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat('ar-SA', {
+    day: 'numeric',
+    month: 'long',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'Asia/Riyadh',
+    calendar: 'gregory',
+    numberingSystem: 'latn',
+  }).format(date)
+}
+
 export function formatBootcampRange(bootcamp: Bootcamp): string {
   const { startsAt, endsAt } = bootcamp.course
   if (!startsAt) return 'التواريخ قريباً'
@@ -77,6 +102,9 @@ export function bootcampBadge(
   if (bootcamp.state === 'ENDED') return { text: 'مسجَّل — تسجيلات', tone: 'gray' }
   if (bootcamp.closedReason === 'SOLD_OUT') {
     return { text: 'اكتملت المقاعد', tone: 'gray' }
+  }
+  if (bootcamp.closedReason === 'ENROLLMENT_CLOSED') {
+    return { text: 'أُغلق التسجيل', tone: 'gray' }
   }
   // الندرة تُذكر حين تكون حقيقية فقط — «باقي مقعدان» وهي ٤٠ تُفقد الثقة.
   if (bootcamp.seatsLeft !== null && bootcamp.seatsLeft <= 5) {

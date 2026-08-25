@@ -10,14 +10,18 @@ import {
   evaluateBootcamp,
   type BootcampAvailability,
 } from './bootcamp-status';
+import { toPublicCourse, type PublicCourseView } from './courses.service';
+
+type BootcampCourseView = PublicCourseView &
+  Partial<Pick<Course, 'discordUrl' | 'createdById' | 'streampayProductId'>>;
 
 /** معسكر بحالته المحسوبة كما تُعرض في القائمة والصفحة العامة. */
 export interface BootcampView extends BootcampAvailability {
-  course: Course;
+  course: BootcampCourseView;
   seatsTaken: number;
   mentor: { id: string; fullName: string; avatarUrl: string | null } | null;
   /** لا يُكشف إلا لمن اشترى — انظر `revealJoinLink`. */
-  discordUrl: string | null;
+  discordUrl?: string | null;
 }
 
 const MENTOR_SELECT = {
@@ -290,15 +294,17 @@ export class BootcampsService {
   private toView(
     course: Course & { mentor: BootcampView['mentor'] },
     seatsTaken: number,
-    enrolled: boolean,
+    canSeePrivate: boolean,
   ): BootcampView {
-    const { mentor, ...rest } = course;
+    const { mentor, ...courseWithoutMentor } = course;
     return {
       ...evaluateBootcamp(course, seatsTaken),
-      course: rest as Course,
+      course: canSeePrivate
+        ? courseWithoutMentor
+        : toPublicCourse(courseWithoutMentor),
       seatsTaken,
       mentor,
-      discordUrl: enrolled ? course.discordUrl : null,
+      ...(canSeePrivate ? { discordUrl: course.discordUrl } : {}),
     };
   }
 }

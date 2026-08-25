@@ -3,59 +3,98 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Container } from '../components/Container/Container'
-import { PageHeader } from '../components/PageHeader/PageHeader'
-import { backendErrorMessage, backendPost, useBackendData } from '../lib/backendClient'
-import { addCourseToCart, isEtraSessionAuthed } from '../lib/cartStorage'
-import { AnalyticsEvent, track } from '../../lib/analytics'
+import { backendErrorMessage, backendPost } from '../lib/backendClient'
+import {
+  bootcampDetailResourceView,
+  bootcampPrimaryAction,
+  formatCohortDuration,
+} from '../lib/bootcampEditorial'
 import {
   bootcampBadge,
   discountPercent,
   formatBootcampRange,
   type Bootcamp,
 } from '../lib/bootcamps'
+import { addCourseToCart, isEtraSessionAuthed } from '../lib/cartStorage'
 import { formatArCurrency, formatArNumber } from '../lib/formatAr'
+import { useBackendResource } from '../lib/useBackendResource'
+import { AnalyticsEvent, track } from '../../lib/analytics'
+import { BootcampProgramme } from './editorial/BootcampProgramme'
+import { BootcampResourceState } from './editorial/BootcampResourceState'
 import './bootcamps.css'
 
 const NO_BOOTCAMPS: Bootcamp[] = []
+const isEmptyBootcamps = (rows: Bootcamp[]) => rows.length === 0
+const isMissingBootcamp = (bootcamp: Bootcamp | null) => bootcamp === null
+
+function publicBootcampStillLife(bootcamp: Bootcamp) {
+  const context = `${bootcamp.course.title} ${bootcamp.course.level}`.toLowerCase()
+  if (/(أمن|امن|security|cyber)/.test(context)) {
+    return '/editorial/etra-security-fallback.webp'
+  }
+  if (/(جوال|mobile|تطبيقات)/.test(context)) {
+    return '/editorial/etra-mobile-fallback.webp'
+  }
+  if (/(واجه|interface|design system|ui)/.test(context)) {
+    return '/editorial/etra-interface-fallback.webp'
+  }
+  if (/(منتج|product|ux|تجربة المستخدم)/.test(context)) {
+    return '/editorial/etra-product-fallback.webp'
+  }
+  if (/(بيانات|data|تحليل|analytics)/.test(context)) {
+    return '/editorial/etra-data-fallback.webp'
+  }
+  return '/editorial/etra-code-fallback.webp'
+}
 
 export function BootcampsPage() {
-  const bootcamps = useBackendData<Bootcamp[]>('/courses/bootcamps', NO_BOOTCAMPS, false)
+  const bootcamps = useBackendResource<Bootcamp[]>({
+    path: '/courses/bootcamps',
+    initial: NO_BOOTCAMPS,
+    auth: false,
+    isEmpty: isEmptyBootcamps,
+    errorMessage: 'تعذّر تحميل المعسكرات. حاول مجدداً.',
+  })
 
   return (
     <div className="bootcamps-page">
-      <header className="bootcamps-hero">
-        <Container>
-          <p className="bootcamps-hero__badge">معسكرات إترا التقنية</p>
-          <h1 className="bootcamps-hero__title">تدرّب مباشرةً مع مرشد</h1>
-          <p className="bootcamps-hero__lead">
-            جلسات حيّة بمواعيد محدّدة، ومقاعد محدودة، وتسجيلات تبقى معك بعد
-            انتهاء المعسكر.
-          </p>
-        </Container>
-      </header>
+      <Container className="bootcamps-page__frame">
+        <header className="bootcamps-hero" aria-labelledby="bootcamps-title">
+          <p className="bootcamps-index">01 / المعسكرات</p>
+          <div className="bootcamps-hero__copy">
+            <h1 id="bootcamps-title">معسكرات حيّة، ومشاريع تُعرض.</h1>
+            <p>
+              جلسات مباشرة ضمن دفعة صغيرة، يتبعها تطبيق عملي ومراجعة واضحة من
+              مرشد ممارس حتى يصبح مشروعك جاهزاً للعرض.
+            </p>
+          </div>
+        </header>
 
-      <Container>
-        {bootcamps.length ? (
+        {bootcamps.status === 'success' ? (
           <div className="bootcamps-grid">
-            {bootcamps.map((bootcamp) => (
-              <BootcampCard key={bootcamp.course.id} bootcamp={bootcamp} />
+            {bootcamps.data.map((bootcamp) => (
+              <div className="bootcamps-listing" key={bootcamp.course.id}>
+                <BootcampProgramme bootcamp={bootcamp} variant="list" />
+                <BootcampListAction bootcamp={bootcamp} />
+              </div>
             ))}
           </div>
         ) : (
-          <p className="bootcamps-empty" role="status">
-            لا معسكرات معلنة حالياً — تابعنا، القادم قريب.
-          </p>
+          <BootcampResourceState
+            status={bootcamps.status}
+            error={bootcamps.error}
+            onRetry={bootcamps.retry}
+          />
         )}
       </Container>
     </div>
   )
 }
 
-export function BootcampCard({ bootcamp }: { bootcamp: Bootcamp }) {
+function BootcampListAction({ bootcamp }: { bootcamp: Bootcamp }) {
   const { course } = bootcamp
-  const badge = bootcampBadge(bootcamp)
-  const off = discountPercent(bootcamp)
   const navigate = useNavigate()
+  const action = bootcampPrimaryAction(bootcamp)
 
   function addToCart() {
     if (!isEtraSessionAuthed()) {
@@ -65,11 +104,8 @@ export function BootcampCard({ bootcamp }: { bootcamp: Bootcamp }) {
     addCourseToCart({
       id: course.id,
       title: course.title,
-      instructor: bootcamp.mentor?.fullName ?? 'منصة إترا',
-      org: 'منصة إترا',
       domain: 'معسكر',
       priceSar: Number(course.price),
-      visualTitle: course.title,
       gradient: 'a',
     })
     track(AnalyticsEvent.CHECKOUT_STARTED, { kind: 'bootcamp', slug: course.slug })
@@ -77,79 +113,104 @@ export function BootcampCard({ bootcamp }: { bootcamp: Bootcamp }) {
   }
 
   return (
-    <article className="bootcamp-card">
-      <Link to={`/bootcamps/${course.slug}`} className="bootcamp-card__media">
-        {course.thumbnailUrl ? (
-          <img src={course.thumbnailUrl} alt="" loading="lazy" />
-        ) : (
-          <span className="bootcamp-card__placeholder">ETRA</span>
-        )}
-        {badge ? (
-          <span className={`bootcamp-card__badge bootcamp-card__badge--${badge.tone}`}>
-            {badge.text}
-          </span>
-        ) : null}
-      </Link>
-
-      <div className="bootcamp-card__body">
-        <h3 className="bootcamp-card__title">
-          <Link to={`/bootcamps/${course.slug}`}>{course.title}</Link>
-        </h3>
-        {course.shortDescription ? (
-          <p className="bootcamp-card__desc">{course.shortDescription}</p>
-        ) : null}
-
-        <p className="bootcamp-card__meta">{formatBootcampRange(bootcamp)}</p>
-
-        <p className="bootcamp-card__price">
-          {/* السعر الحالي أولاً وأكبر — المشطوب مرجع لا عرض */}
-          <span className="bootcamp-card__price-now">
-            {course.isFree ? 'مجاناً' : formatArCurrency(Number(course.price))}
-          </span>
-          {off ? (
-            <s className="bootcamp-card__price-was">
-              {formatArCurrency(Number(course.compareAtPrice))}
-            </s>
-          ) : null}
-        </p>
-      </div>
-
+    <div className="bootcamps-listing__commerce">
       {bootcamp.enrollmentOpen ? (
-        <Button variant="secondary" block onClick={addToCart}>
+        <Button className="bootcamps-listing__action" variant="secondary" onClick={addToCart}>
           إضافة للسلة
         </Button>
       ) : (
-        <Button variant="secondary" block disabled>
-          {bootcamp.closedReason === 'SOLD_OUT' ? 'اكتملت المقاعد' : 'أُغلق التسجيل'}
+        <Button
+          className="bootcamps-listing__action"
+          variant="secondary"
+          disabled
+          aria-label={`${course.title}: ${action}`}
+        >
+          {action}
         </Button>
       )}
-    </article>
+    </div>
   )
 }
 
 export function BootcampDetailPage() {
   const { slug } = useParams<{ slug: string }>()
-  const bootcamp = useBackendData<Bootcamp | null>(
-    `/courses/bootcamps/${slug}`,
-    null,
-    false,
-  )
+  const resource = useBackendResource<Bootcamp | null>({
+    path: slug ? `/courses/bootcamps/${slug}` : null,
+    initial: null,
+    auth: false,
+    isEmpty: isMissingBootcamp,
+    errorMessage: 'تعذّر تحميل تفاصيل المعسكر. حاول مجدداً.',
+  })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const navigate = useNavigate()
+  const resourceView = bootcampDetailResourceView(
+    resource.status,
+    resource.errorStatus,
+  )
 
-  if (!bootcamp) {
+  if (resourceView === 'loading') {
     return (
-      <Container>
-        <p className="bootcamps-empty" role="status">
-          جارٍ التحميل…
-        </p>
-      </Container>
+      <div className="bootcamp-detail">
+        <Container className="bootcamp-detail__frame">
+          <BootcampResourceState status="loading" />
+        </Container>
+      </div>
     )
   }
 
+  if (resourceView === 'not-found') {
+    return (
+      <div className="bootcamp-detail">
+        <Container className="bootcamp-detail__frame">
+          <Link className="bootcamp-detail__back" to="/bootcamps">
+            كل المعسكرات ←
+          </Link>
+          <section className="bootcamp-detail__not-found" role="status">
+            <p className="bootcamps-index">404 / معسكر غير موجود</p>
+            <h1>
+              {resource.status === 'error'
+                ? resource.error
+                : 'لم نجد هذا المعسكر.'}
+            </h1>
+            <p>ربما تغيّر الرابط أو لم يعد المعسكر منشوراً.</p>
+          </section>
+        </Container>
+      </div>
+    )
+  }
+
+  if (resourceView === 'error') {
+    return (
+      <div className="bootcamp-detail">
+        <Container className="bootcamp-detail__frame">
+          <Link className="bootcamp-detail__back" to="/bootcamps">
+            كل المعسكرات ←
+          </Link>
+          <BootcampResourceState
+            status="error"
+            error={resource.error}
+            onRetry={resource.retry}
+          />
+        </Container>
+      </div>
+    )
+  }
+
+  if (!resource.data) return null
+
+  const bootcamp = resource.data
   const { course } = bootcamp
+  const badge = bootcampBadge(bootcamp)
   const off = discountPercent(bootcamp)
+  const action = bootcampPrimaryAction(bootcamp)
+  const status = bootcamp.enrollmentOpen
+    ? bootcamp.state === 'RUNNING'
+      ? 'جارٍ الآن'
+      : bootcamp.state === 'ENDED'
+        ? 'التسجيلات والمواد متاحة'
+        : 'التسجيل مفتوح'
+    : action
 
   async function buyNow() {
     if (!isEtraSessionAuthed()) {
@@ -172,53 +233,32 @@ export function BootcampDetailPage() {
 
   return (
     <div className="bootcamp-detail">
-      <Container>
-        <PageHeader title={course.title} />
+      <Container className="bootcamp-detail__frame">
+        <Link className="bootcamp-detail__back" to="/bootcamps">
+          كل المعسكرات ←
+        </Link>
 
-        <div className="bootcamp-detail__grid">
-          <div className="bootcamp-detail__main">
-            {course.thumbnailUrl ? (
-              <img
-                className="bootcamp-detail__cover"
-                src={course.thumbnailUrl}
-                alt={course.title}
-              />
-            ) : null}
+        <p className="bootcamps-index">
+          01 / <span>{status}</span>
+        </p>
+
+        <header className="bootcamp-detail__header">
+          <div className="bootcamp-detail__copy">
+            <p className="bootcamp-detail__eyebrow">معسكر تطبيقي مباشر</p>
+            <h1>{course.title}</h1>
             <p className="bootcamp-detail__desc">
-              {course.description ?? course.shortDescription ?? ''}
+              {course.description ?? course.shortDescription ?? 'تفاصيل البرنامج ستُنشر قريباً.'}
             </p>
           </div>
 
           <aside className="bootcamp-detail__side">
-            <p className="bootcamp-card__price">
-              <span className="bootcamp-card__price-now">
+            {badge ? <span className="bootcamp-detail__status">{badge.text}</span> : null}
+            <p className="bootcamp-detail__price">
+              <span>
                 {course.isFree ? 'مجاناً' : formatArCurrency(Number(course.price))}
               </span>
-              {off ? (
-                <s className="bootcamp-card__price-was">
-                  {formatArCurrency(Number(course.compareAtPrice))}
-                </s>
-              ) : null}
+              {off ? <s>{formatArCurrency(Number(course.compareAtPrice))}</s> : null}
             </p>
-
-            <dl className="bootcamp-detail__facts">
-              <div>
-                <dt>المواعيد</dt>
-                <dd>{formatBootcampRange(bootcamp)}</dd>
-              </div>
-              {bootcamp.mentor ? (
-                <div>
-                  <dt>المرشد</dt>
-                  <dd>{bootcamp.mentor.fullName}</dd>
-                </div>
-              ) : null}
-              {bootcamp.seatsLeft !== null ? (
-                <div>
-                  <dt>المقاعد المتبقية</dt>
-                  <dd>{formatArNumber(bootcamp.seatsLeft)}</dd>
-                </div>
-              ) : null}
-            </dl>
 
             {bootcamp.state === 'ENDED' ? (
               <p className="bootcamp-detail__note">
@@ -229,14 +269,24 @@ export function BootcampDetailPage() {
             ) : null}
 
             {bootcamp.enrollmentOpen ? (
-              <Button variant="primary" block onClick={() => void buyNow()} disabled={busy}>
+              <Button
+                className="bootcamp-detail__action"
+                variant="primary"
+                block
+                onClick={() => void buyNow()}
+                disabled={busy}
+              >
                 {busy ? 'جارٍ التحويل للدفع…' : 'سجّل الآن'}
               </Button>
             ) : (
-              <Button variant="primary" block disabled>
-                {bootcamp.closedReason === 'SOLD_OUT'
-                  ? 'اكتملت المقاعد'
-                  : 'أُغلق التسجيل'}
+              <Button
+                className="bootcamp-detail__action"
+                variant="primary"
+                block
+                disabled
+                aria-label={`${course.title}: ${action}`}
+              >
+                {action}
               </Button>
             )}
 
@@ -246,18 +296,44 @@ export function BootcampDetailPage() {
               </p>
             ) : null}
 
-            {/* الاسترداد وعدٌ يُعرض قبل الدفع لا بعده */}
             <p className="bootcamp-detail__policy">
               {bootcamp.refundable
                 ? 'الاسترداد متاح حتى موعد انطلاق المعسكر.'
                 : 'بدأ المعسكر — لا استرداد بعد الانطلاق.'}
             </p>
           </aside>
-        </div>
+        </header>
 
-        <p className="bootcamp-detail__back">
-          <Link to="/bootcamps">← كل المعسكرات</Link>
-        </p>
+        <img
+          className="bootcamp-detail__cover"
+          src={publicBootcampStillLife(bootcamp)}
+          alt={`مساحة عمل تقنية لمعسكر ${course.title}`}
+        />
+
+        <div className="bootcamp-detail__grid">
+          <dl className="bootcamp-detail__facts">
+            <div>
+              <dt>المواعيد</dt>
+              <dd>{formatBootcampRange(bootcamp)}</dd>
+            </div>
+            <div>
+              <dt>المدة</dt>
+              <dd>{formatCohortDuration(bootcamp)}</dd>
+            </div>
+            <div>
+              <dt>المرشد</dt>
+              <dd>{bootcamp.mentor?.fullName ?? 'يُعلن قريباً'}</dd>
+            </div>
+            <div>
+              <dt>المقاعد المتبقية</dt>
+              <dd>
+                {bootcamp.seatsLeft === null
+                  ? 'السعة تُعلن قريباً'
+                  : formatArNumber(bootcamp.seatsLeft)}
+              </dd>
+            </div>
+          </dl>
+        </div>
       </Container>
     </div>
   )

@@ -1,5 +1,7 @@
 /* إترا — الصفحة الرئيسية بإيقاع مشابه لشغوف، ألوان #5234B7 → #9E59CD */
 
+/* Shared by the remaining public/about/auth screens. The homepage composition
+   now lives beside LandingPage in editorial/landing-editorial.css. */
 .landing-blobs__title,
 .landing-stages__title,
 .landing-testimonials__title,
@@ -69,8 +71,8 @@
   margin: 0;
   font-size: clamp(28px, 4vw, 42px);
   font-weight: var(--fw-extrabold);
-  line-height: 1.25;
-  letter-spacing: -0.02em;
+  line-height: 1.5;
+  letter-spacing: 0;
   background: linear-gradient(135deg, #5234b7 0%, #9e59cd 100%);
   -webkit-background-clip: text;
   background-clip: text;
@@ -175,7 +177,7 @@
 }
 
 .landing-phone-card__meta {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -621,8 +623,8 @@
   margin: 0;
   text-align: center;
   font-weight: var(--fw-extrabold);
-  line-height: 1.2;
-  letter-spacing: -0.02em;
+  line-height: 1.5;
+  letter-spacing: 0;
   background: linear-gradient(135deg, #5234b7 0%, #9e59cd 100%);
   -webkit-background-clip: text;
   background-clip: text;
@@ -1240,8 +1242,8 @@
   margin: 0;
   text-align: center;
   font-weight: var(--fw-extrabold);
-  line-height: 1.25;
-  letter-spacing: -0.02em;
+  line-height: 1.5;
+  letter-spacing: 0;
   background: linear-gradient(135deg, #5234b7 0%, #9e59cd 100%);
   -webkit-background-clip: text;
   background-clip: text;
@@ -1296,11 +1298,13 @@
   object-position: center;
 }
 
-/* CranL أبيض */
+/* CranL أبيض — يحتاج رقاقة داكنة كي يظهر على البطاقة الفاتحة */
 .landing-partners__logo--cranl {
   max-height: 46px;
   max-width: min(100%, 180px);
-  filter: drop-shadow(0 1px 1px rgba(82, 52, 183, 0.2));
+  padding: 9px 20px;
+  border-radius: 10px;
+  background: var(--etra-public-ink);
 }
 
 /* جادة — أكبر داخل البوكس */

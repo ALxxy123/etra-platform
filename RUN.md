@@ -17,7 +17,32 @@ pnpm --filter "./packages/*" build
 pnpm --filter @etra/api db:generate
 ```
 
-> ملف `apps/api/.env` مهيّأ مسبقاً (رابط قاعدة CranL + أسرار التطوير).
+> انسخ `apps/api/.env.example` إلى `apps/api/.env` — وهو مضبوط على قاعدة محلية.
+>
+> ⛔ **لا توجّه التطوير المحلي إلى قاعدة الإنتاج.** كان هذا السطر يقول إن
+> `.env` مهيّأ على «قاعدة CranL»، فبقي الرابط يشير إليها؛ ولمّا دُوّرت كلمة
+> المرور صار كل مسار يقرأ القاعدة يردّ **«Internal server error»**، وشُخِّص
+> خطأً على أنه عطل في الخادم الخارجي بينما الخادم سليم.
+
+### قاعدة التطوير المحلية
+
+```bash
+docker compose up -d db      # المسار المقصود — بياناته تطابق .env.example
+```
+
+بلا Docker (على ويندوز مع PostgreSQL مثبَّتاً) — عنقود مستقلّ على منفذ غير
+قياسي حتى لا يصطدم بأي خادم على 5432:
+
+```bash
+PGBIN="/c/Program Files/PostgreSQL/18/bin"
+"$PGBIN/initdb.exe"  -D "$HOME/etra-dev-db" -U postgres -A trust -E UTF8
+"$PGBIN/pg_ctl.exe"  -D "$HOME/etra-dev-db" -o "-p 55432" -l "$HOME/etra-dev-db/server.log" start
+"$PGBIN/createdb.exe" -h localhost -p 55432 -U postgres etra_platform
+```
+
+ثم في `.env`: `DATABASE_URL="postgresql://postgres@localhost:55432/etra_platform"`
+وطبّق المخطّط بـ`pnpm --filter @etra/api db:deploy`.
+(العنقود لا يبدأ تلقائياً بعد إعادة التشغيل — أعِد أمر `pg_ctl … start` وحده.)
 
 ---
 

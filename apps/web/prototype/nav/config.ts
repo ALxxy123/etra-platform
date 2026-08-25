@@ -1,64 +1,193 @@
-export type NavItem = { to: string; label: string; icon: string }
+import type { ComponentType } from 'react'
+import {
+  BarChart3,
+  Bell,
+  BookOpen,
+  CalendarDays,
+  ClipboardList,
+  Code2,
+  CreditCard,
+  FileText,
+  GraduationCap,
+  Home,
+  LifeBuoy,
+  Link2,
+  Map,
+  Megaphone,
+  MessageCircle,
+  MessagesSquare,
+  NotebookPen,
+  ReceiptText,
+  Rocket,
+  Route,
+  Send,
+  Settings,
+  Tags,
+  Trophy,
+  Upload,
+  UserRound,
+  Users,
+  Wallet,
+} from 'lucide-react'
 
-export const STUDENT_NAV: NavItem[] = [
-  { to: '/student', label: 'الرئيسية', icon: '🏠' },
-  { to: '/student/courses', label: 'دوراتي', icon: '📚' },
-  { to: '/student/assignments', label: 'الواجبات', icon: '📝' },
-  { to: '/student/progress-map', label: 'خريطة التقدم', icon: '🗺️' },
-  { to: '/student/certificates', label: 'الشهادات', icon: '🎓' },
-  { to: '/student/achievements', label: 'إنجازاتي', icon: '🏆' },
-  { to: '/student/live-sessions', label: 'الجلسات المباشرة', icon: '🎥' },
-  { to: '/student/community', label: 'المجتمع', icon: '💬' },
-  { to: '/student/chat', label: 'المحادثات', icon: '💭' },
-  { to: '/student/learn/code', label: 'محرر الأكواد', icon: '💻' },
-  { to: '/student/notifications', label: 'الإشعارات', icon: '🔔' },
-  { to: '/student/support', label: 'الدعم الفني', icon: '🎫' },
-  { to: '/student/profile', label: 'الملف الشخصي', icon: '👤' },
+export type NavIcon = ComponentType<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean }>
+
+export type NavItem = { to: string; label: string; icon: NavIcon }
+
+export type NavGroup = { title: string; items: NavItem[] }
+
+export const STUDENT_NAV_GROUPS: NavGroup[] = [
+  {
+    title: 'التعلّم',
+    items: [
+      { to: '/student', label: 'الرئيسية', icon: Home },
+      { to: '/student/courses', label: 'دوراتي', icon: BookOpen },
+      { to: '/student/assignments', label: 'الواجبات', icon: ClipboardList },
+      { to: '/student/progress-map', label: 'خريطة التقدم', icon: Route },
+    ],
+  },
+  {
+    title: 'المخرجات',
+    items: [
+      { to: '/student/certificates', label: 'الشهادات', icon: GraduationCap },
+      { to: '/student/achievements', label: 'إنجازاتي', icon: Trophy },
+    ],
+  },
+  {
+    title: 'الجلسات والمجتمع',
+    items: [
+      { to: '/student/live-sessions', label: 'الجلسات المباشرة', icon: CalendarDays },
+      { to: '/student/community', label: 'المجتمع', icon: MessagesSquare },
+      { to: '/student/chat', label: 'المحادثات', icon: MessageCircle },
+      { to: '/student/learn/code', label: 'محرر الأكواد', icon: Code2 },
+    ],
+  },
+  {
+    title: 'الحساب',
+    items: [
+      { to: '/student/notifications', label: 'الإشعارات', icon: Bell },
+      { to: '/student/support', label: 'الدعم الفني', icon: LifeBuoy },
+      { to: '/student/profile', label: 'الملف الشخصي', icon: UserRound },
+    ],
+  },
 ]
 
-export const MENTOR_NAV: NavItem[] = [
-  { to: '/mentor', label: 'الرئيسية', icon: '🏠' },
-  { to: '/mentor/students', label: 'طلابي', icon: '👥' },
-  { to: '/mentor/content', label: 'إدارة المحتوى', icon: '📤' },
-  { to: '/mentor/quizzes', label: 'منشئ الاختبارات', icon: '❓' },
-  { to: '/mentor/sessions', label: 'الجلسات', icon: '📅' },
-  { to: '/mentor/session-notes', label: 'ملاحظات الجلسة', icon: '📝' },
-  { to: '/mentor/assignments', label: 'الواجبات', icon: '📋' },
-  { to: '/mentor/certificates', label: 'الشهادات', icon: '🎓' },
-  { to: '/mentor/earnings', label: 'أرباحي', icon: '💰' },
-  { to: '/mentor/profile', label: 'الملف الشخصي', icon: '👤' },
+export const MENTOR_NAV_GROUPS: NavGroup[] = [
+  {
+    title: 'التوجيه',
+    items: [
+      { to: '/mentor', label: 'الرئيسية', icon: Home },
+      { to: '/mentor/students', label: 'طلابي', icon: Users },
+    ],
+  },
+  {
+    title: 'المحتوى والتقييم',
+    items: [
+      { to: '/mentor/content', label: 'إدارة المحتوى', icon: Upload },
+      { to: '/mentor/quizzes', label: 'منشئ الاختبارات', icon: NotebookPen },
+      { to: '/mentor/assignments', label: 'الواجبات', icon: ClipboardList },
+    ],
+  },
+  {
+    title: 'الجلسات',
+    items: [
+      { to: '/mentor/sessions', label: 'الجلسات', icon: CalendarDays },
+      { to: '/mentor/session-notes', label: 'ملاحظات الجلسة', icon: FileText },
+    ],
+  },
+  {
+    title: 'الحساب والأرباح',
+    items: [
+      { to: '/mentor/certificates', label: 'الشهادات', icon: GraduationCap },
+      { to: '/mentor/earnings', label: 'أرباحي', icon: Wallet },
+      { to: '/mentor/profile', label: 'الملف الشخصي', icon: UserRound },
+    ],
+  },
 ]
 
-export const AMBASSADOR_NAV: NavItem[] = [
-  { to: '/ambassador', label: 'الرئيسية', icon: '🏠' },
-  { to: '/ambassador/links', label: 'روابط الإحالة', icon: '🔗' },
-  { to: '/ambassador/analytics', label: 'التحليلات', icon: '📊' },
-  { to: '/ambassador/earnings', label: 'الأرباح', icon: '💰' },
-  { to: '/ambassador/profile', label: 'الملف الشخصي', icon: '👤' },
+export const AMBASSADOR_NAV_GROUPS: NavGroup[] = [
+  {
+    title: 'النشاط',
+    items: [
+      { to: '/ambassador', label: 'الرئيسية', icon: Home },
+      { to: '/ambassador/links', label: 'روابط الإحالة', icon: Link2 },
+    ],
+  },
+  {
+    title: 'الأداء والأرباح',
+    items: [
+      { to: '/ambassador/analytics', label: 'التحليلات', icon: BarChart3 },
+      { to: '/ambassador/earnings', label: 'الأرباح', icon: Wallet },
+    ],
+  },
+  {
+    title: 'الحساب',
+    items: [{ to: '/ambassador/profile', label: 'الملف الشخصي', icon: UserRound }],
+  },
 ]
 
-export const ADMIN_NAV: NavItem[] = [
-  { to: '/admin', label: 'الرئيسية', icon: '🏠' },
-  { to: '/admin/finance', label: 'نظرة مالية', icon: '💰' },
-  { to: '/admin/transactions', label: 'المعاملات', icon: '🧾' },
-  { to: '/admin/payouts', label: 'المدفوعات', icon: '💳' },
-  { to: '/admin/reports', label: 'التقارير', icon: '📑' },
-  { to: '/admin/coupons', label: 'الكوبونات', icon: '🏷️' },
-  { to: '/admin/users', label: 'المستخدمون', icon: '👥' },
-  { to: '/admin/community', label: 'المجتمع والإشراف', icon: '💬' },
-  { to: '/admin/word-filters', label: 'فلاتر الكلمات', icon: '🔤' },
-  { to: '/admin/email', label: 'البث البريدي', icon: '📣' },
-  { to: '/admin/announcements', label: 'الإعلانات', icon: '📢' },
-  { to: '/admin/support', label: 'تذاكر الدعم', icon: '🎫' },
-  { to: '/admin/settings', label: 'إعدادات المنصة', icon: '⚙️' },
-  { to: '/admin/tracks', label: 'إدارة المسارات', icon: '🗺️' },
-  { to: '/admin/blog', label: 'إدارة المدونة', icon: '📝' },
+export const ADMIN_NAV_GROUPS: NavGroup[] = [
+  {
+    title: 'نظرة عامة',
+    items: [
+      { to: '/admin', label: 'الرئيسية', icon: Home },
+      { to: '/admin/reports', label: 'التقارير', icon: FileText },
+    ],
+  },
+  {
+    title: 'المالية',
+    items: [
+      { to: '/admin/finance', label: 'نظرة مالية', icon: Wallet },
+      { to: '/admin/transactions', label: 'المعاملات', icon: ReceiptText },
+      { to: '/admin/payouts', label: 'المدفوعات', icon: CreditCard },
+      { to: '/admin/coupons', label: 'الكوبونات', icon: Tags },
+    ],
+  },
+  {
+    title: 'المستخدمون والدعم',
+    items: [
+      { to: '/admin/users', label: 'المستخدمون', icon: Users },
+      { to: '/admin/community', label: 'المجتمع والإشراف', icon: MessagesSquare },
+      { to: '/admin/support', label: 'تذاكر الدعم', icon: LifeBuoy },
+    ],
+  },
+  {
+    title: 'المحتوى',
+    items: [
+      { to: '/admin/tracks', label: 'إدارة المسارات', icon: Map },
+      { to: '/admin/bootcamps', label: 'إدارة المعسكرات', icon: Rocket },
+      { to: '/admin/categories', label: 'التصنيفات', icon: Tags },
+      { to: '/admin/blog', label: 'إدارة المدونة', icon: NotebookPen },
+    ],
+  },
+  {
+    title: 'التواصل والإعدادات',
+    items: [
+      { to: '/admin/email', label: 'البث البريدي', icon: Send },
+      { to: '/admin/announcements', label: 'الإعلانات', icon: Megaphone },
+      { to: '/admin/settings', label: 'إعدادات المنصة', icon: Settings },
+    ],
+  },
 ]
+
+function flatten(groups: NavGroup[]): NavItem[] {
+  return groups.flatMap((group) => group.items)
+}
+
+const GROUPS_BY_PREFIX: Array<{ prefix: string; groups: NavGroup[] }> = [
+  { prefix: '/student', groups: STUDENT_NAV_GROUPS },
+  { prefix: '/mentor', groups: MENTOR_NAV_GROUPS },
+  { prefix: '/ambassador', groups: AMBASSADOR_NAV_GROUPS },
+  { prefix: '/admin', groups: ADMIN_NAV_GROUPS },
+]
+
+export function navGroupsForPath(pathname: string): NavGroup[] {
+  const match = [...GROUPS_BY_PREFIX]
+    .sort((a, b) => b.prefix.length - a.prefix.length)
+    .find((entry) => pathname.startsWith(entry.prefix))
+  return match ? match.groups : STUDENT_NAV_GROUPS
+}
 
 export function navForPath(pathname: string): NavItem[] {
-  if (pathname.startsWith('/student')) return STUDENT_NAV
-  if (pathname.startsWith('/mentor')) return MENTOR_NAV
-  if (pathname.startsWith('/ambassador')) return AMBASSADOR_NAV
-  if (pathname.startsWith('/admin')) return ADMIN_NAV
-  return STUDENT_NAV
+  return flatten(navGroupsForPath(pathname))
 }
