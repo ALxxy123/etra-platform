@@ -1,6 +1,28 @@
 import { useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import {
+  Activity,
+  BadgePercent,
+  Ban,
+  CalendarDays,
+  CalendarRange,
+  ChartColumn,
+  CheckCircle2,
+  DoorOpen,
+  Hourglass,
+  Landmark,
+  ReceiptText,
+  RefreshCcw,
+  Repeat,
+  Sparkles,
+  TrendingDown,
+  TrendingUp,
+  Undo2,
+  UserPlus,
+  Users,
+  Wallet,
+} from 'lucide-react'
+import {
   Area,
   AreaChart,
   CartesianGrid,
@@ -163,20 +185,20 @@ export function AdminHome() {
     <Container>
       <PageHeader title="لوحة تحكم إترا" actions={<Button variant="secondary">تصدير تقرير</Button>} />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }} className="dash-grid-4">
-        <StatCard icon="💰" label="إيرادات اليوم" value={formatArCurrency(paymentSummary.todayRevenue)} />
-        <StatCard icon="📅" label="إيرادات الشهر" value={formatArCurrency(paymentSummary.monthRevenue)} />
-        <StatCard icon="📆" label="إيرادات السنة" value={formatArCurrency(paymentSummary.yearRevenue)} />
-        <StatCard icon="📈" label="عمليات مدفوعة" value={formatArNumber(paymentSummary.paidCount)} />
+        <StatCard icon={<Wallet size={18} strokeWidth={1.8} aria-hidden />} label="إيرادات اليوم" value={formatArCurrency(paymentSummary.todayRevenue)} />
+        <StatCard icon={<CalendarDays size={18} strokeWidth={1.8} aria-hidden />} label="إيرادات الشهر" value={formatArCurrency(paymentSummary.monthRevenue)} />
+        <StatCard icon={<CalendarRange size={18} strokeWidth={1.8} aria-hidden />} label="إيرادات السنة" value={formatArCurrency(paymentSummary.yearRevenue)} />
+        <StatCard icon={<TrendingUp size={18} strokeWidth={1.8} aria-hidden />} label="عمليات مدفوعة" value={formatArNumber(paymentSummary.paidCount)} />
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginTop: 16 }} className="dash-grid-4">
-        <StatCard icon="👥" label="إجمالي المستخدمين" value={formatArNumber(userSummary.totalUsers)} />
-        <StatCard icon="✨" label="بانتظار التفعيل" value={formatArNumber(userSummary.pendingUsers)} />
-        <StatCard icon="🔥" label="النشطون" value={formatArNumber(userSummary.activeUsers)} />
-        <StatCard icon="⛔" label="الموقوفون" value={formatArNumber(userSummary.suspendedUsers)} />
+        <StatCard icon={<Users size={18} strokeWidth={1.8} aria-hidden />} label="إجمالي المستخدمين" value={formatArNumber(userSummary.totalUsers)} />
+        <StatCard icon={<Hourglass size={18} strokeWidth={1.8} aria-hidden />} label="بانتظار التفعيل" value={formatArNumber(userSummary.pendingUsers)} />
+        <StatCard icon={<Activity size={18} strokeWidth={1.8} aria-hidden />} label="النشطون" value={formatArNumber(userSummary.activeUsers)} />
+        <StatCard icon={<Ban size={18} strokeWidth={1.8} aria-hidden />} label="الموقوفون" value={formatArNumber(userSummary.suspendedUsers)} />
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 24, marginTop: 24 }} className="dash-two-col">
         <Card style={{ height: 300 }}>
-          <h3 className="etra-h4">اتجاه الإيرادات</h3>
+          <h2 className="etra-h4">اتجاه الإيرادات</h2>
           <ResponsiveContainer>
             <AreaChart data={revenue}>
               <defs>
@@ -194,7 +216,7 @@ export function AdminHome() {
           </ResponsiveContainer>
         </Card>
         <Card style={{ height: 300 }}>
-          <h3 className="etra-h4">توزيع المستخدمين</h3>
+          <h2 className="etra-h4">توزيع المستخدمين</h2>
           <ResponsiveContainer>
             <PieChart>
               <Pie data={rolePie} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90}>
@@ -209,7 +231,7 @@ export function AdminHome() {
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, marginTop: 24 }} className="dash-two-col">
         <Card>
-          <h3 className="etra-h4">أفضل ٥ دورات</h3>
+          <h2 className="etra-h4">أفضل ٥ دورات</h2>
           <Table
             rowKey={(r) => r.t}
             columns={[
@@ -222,7 +244,7 @@ export function AdminHome() {
           {!courses.items.length ? <AdminEmpty text="لا توجد دورات منشورة بعد." /> : null}
         </Card>
         <Card>
-          <h3 className="etra-h4">إجراءات معلقة</h3>
+          <h2 className="etra-h4">إجراءات معلقة</h2>
           <p className="etra-small">{formatArNumber(userSummary.pendingUsers)} مستخدمين بانتظار التفعيل + {formatArNumber(paymentSummary.pendingCount)} مدفوعات معلقة</p>
           <Button variant="ghost" style={{ marginTop: 12 }}>
             عرض
@@ -310,18 +332,18 @@ export function AdminFinance() {
       />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }} className="dash-grid-4">
-        <StatCard icon="💰" label="إيراد الفترة" value={formatArCurrency(report.totalRevenue)} />
+        <StatCard icon={<Wallet size={18} strokeWidth={1.8} aria-hidden />} label="إيراد الفترة" value={formatArCurrency(report.totalRevenue)} />
         <StatCard
-          icon="🧑‍🏫"
+          icon={<Users size={18} strokeWidth={1.8} aria-hidden />}
           label={`حصة المرشدين (${formatArNumber(report.mentorSharePct)}٪)`}
           value={formatArCurrency(report.totalMentorShare)}
         />
         <StatCard
-          icon="🏛️"
+          icon={<Landmark size={18} strokeWidth={1.8} aria-hidden />}
           label="حصة المنصة"
           value={formatArCurrency(report.totalRevenue - report.totalMentorShare)}
         />
-        <StatCard icon="📈" label="إجمالي الإيراد التاريخي" value={formatArCurrency(paymentSummary.totalRevenue)} />
+        <StatCard icon={<TrendingUp size={18} strokeWidth={1.8} aria-hidden />} label="إجمالي الإيراد التاريخي" value={formatArCurrency(paymentSummary.totalRevenue)} />
       </div>
 
       <p className="etra-small" style={{ marginTop: 16 }}>
@@ -711,41 +733,41 @@ export function AdminReports() {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }} className="dash-grid-4">
         <StatCard
-          icon="💰"
+          icon={<Wallet size={18} strokeWidth={1.8} aria-hidden />}
           label="الإيراد"
           value={formatArCurrency(overview.revenue)}
           trend={changeTrend(overview.revenueChangePct)}
         />
         <StatCard
-          icon="🧾"
+          icon={<ReceiptText size={18} strokeWidth={1.8} aria-hidden />}
           label="عدد العمليات"
           value={formatArNumber(overview.orders)}
           trend={changeTrend(overview.ordersChangePct)}
         />
         <StatCard
-          icon="📊"
+          icon={<ChartColumn size={18} strokeWidth={1.8} aria-hidden />}
           label="متوسط قيمة العملية"
           value={formatArCurrency(overview.averageOrderValue)}
         />
         <StatCard
-          icon="✅"
+          icon={<CheckCircle2 size={18} strokeWidth={1.8} aria-hidden />}
           label="نسبة إتمام الدفع"
           value={`${formatArNumber(overview.conversionRatePct)}٪`}
         />
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginTop: 16 }} className="dash-grid-4">
-        <StatCard icon="🏷️" label="خصومات ممنوحة" value={formatArCurrency(overview.discountGiven)} />
-        <StatCard icon="↩️" label="مبالغ مستردّة" value={formatArCurrency(overview.refundedAmount)} />
-        <StatCard icon="🧑‍🎓" label="عملاء جدد" value={formatArNumber(overview.newCustomers)} />
+        <StatCard icon={<BadgePercent size={18} strokeWidth={1.8} aria-hidden />} label="خصومات ممنوحة" value={formatArCurrency(overview.discountGiven)} />
+        <StatCard icon={<Undo2 size={18} strokeWidth={1.8} aria-hidden />} label="مبالغ مستردّة" value={formatArCurrency(overview.refundedAmount)} />
+        <StatCard icon={<UserPlus size={18} strokeWidth={1.8} aria-hidden />} label="عملاء جدد" value={formatArNumber(overview.newCustomers)} />
         <StatCard
-          icon="🔁"
+          icon={<Repeat size={18} strokeWidth={1.8} aria-hidden />}
           label="الإيراد الشهري المتكرر"
           value={formatArCurrency(subscriptions.mrr)}
         />
       </div>
 
       <Card style={{ marginTop: 24 }}>
-        <h3 className="etra-h4">منحنى الإيراد</h3>
+        <h2 className="etra-h4">منحنى الإيراد</h2>
         <div style={{ height: 260, marginTop: 12 }}>
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chartData}>
@@ -764,7 +786,7 @@ export function AdminReports() {
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, marginTop: 24 }} className="dash-two-col">
         <Card>
-          <h3 className="etra-h4">الأكثر مبيعاً</h3>
+          <h2 className="etra-h4">الأكثر مبيعاً</h2>
           <Table
             rowKey={(r) => r.courseId ?? r.title}
             columns={[
@@ -778,7 +800,7 @@ export function AdminReports() {
         </Card>
 
         <Card>
-          <h3 className="etra-h4">أداء الكوبونات</h3>
+          <h2 className="etra-h4">أداء الكوبونات</h2>
           <Table
             rowKey={(r) => r.couponId ?? r.code}
             columns={[
@@ -801,19 +823,19 @@ export function AdminReports() {
       </div>
 
       <Card style={{ marginTop: 24 }}>
-        <h3 className="etra-h4">
+        <h2 className="etra-h4">
           الاشتراكات — {formatArNumber(subscriptions.activeCount)} نشط،{' '}
           {formatArNumber(overview.paymentStatusCounts.pending)} دفعة معلّقة
-        </h3>
+        </h2>
         <div
           style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginTop: 12 }}
           className="dash-grid-4"
         >
-          <StatCard icon="🆕" label="اشتراكات جديدة" value={formatArNumber(subscriptions.newInRange)} />
-          <StatCard icon="🚪" label="إلغاءات" value={formatArNumber(subscriptions.cancelledInRange)} />
-          <StatCard icon="📉" label="نسبة التسرّب" value={`${formatArNumber(subscriptions.churnRatePct)}٪`} />
+          <StatCard icon={<Sparkles size={18} strokeWidth={1.8} aria-hidden />} label="اشتراكات جديدة" value={formatArNumber(subscriptions.newInRange)} />
+          <StatCard icon={<DoorOpen size={18} strokeWidth={1.8} aria-hidden />} label="إلغاءات" value={formatArNumber(subscriptions.cancelledInRange)} />
+          <StatCard icon={<TrendingDown size={18} strokeWidth={1.8} aria-hidden />} label="نسبة التسرّب" value={`${formatArNumber(subscriptions.churnRatePct)}٪`} />
           <StatCard
-            icon="🔄"
+            icon={<RefreshCcw size={18} strokeWidth={1.8} aria-hidden />}
             label={`إيراد التجديدات (${formatArNumber(subscriptions.renewalCount)})`}
             value={formatArCurrency(subscriptions.renewalRevenue)}
           />
@@ -1062,7 +1084,7 @@ export function AdminPlatformSettings() {
 
       {groups.map(([group, items]) => (
         <Card key={group} style={{ marginBottom: 16 }}>
-          <h3 className="etra-h4">{SETTING_GROUP_LABELS[group] ?? group}</h3>
+          <h2 className="etra-h4">{SETTING_GROUP_LABELS[group] ?? group}</h2>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }}>
             {items.map((setting) => (
               <InputField

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Inbox } from 'lucide-react'
 import './EmptyState.css'
 
 export type EmptyStateProps = {
@@ -8,7 +9,7 @@ export type EmptyStateProps = {
   action?: ReactNode
 }
 
-export function EmptyState({ icon = '📭', title, description, action }: EmptyStateProps) {
+export function EmptyState({ icon = <Inbox size={28} strokeWidth={1.6} aria-hidden />, title, description, action }: EmptyStateProps) {
   return (
     <div className="etra-empty">
       <div className="etra-empty__icon">{icon}</div>

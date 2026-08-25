@@ -177,7 +177,7 @@
 }
 
 .landing-phone-card__meta {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -1298,11 +1298,13 @@
   object-position: center;
 }
 
-/* CranL أبيض */
+/* CranL أبيض — يحتاج رقاقة داكنة كي يظهر على البطاقة الفاتحة */
 .landing-partners__logo--cranl {
   max-height: 46px;
   max-width: min(100%, 180px);
-  filter: drop-shadow(0 1px 1px rgba(82, 52, 183, 0.2));
+  padding: 9px 20px;
+  border-radius: 10px;
+  background: var(--etra-public-ink);
 }
 
 /* جادة — أكبر داخل البوكس */

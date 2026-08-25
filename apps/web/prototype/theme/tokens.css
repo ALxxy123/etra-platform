@@ -10,12 +10,12 @@
   /* Backgrounds */
   --bg-page: #ffffff;
   --bg-section-alt: #f8f5ff;
-  --bg-section-gray: #f9fafb;
+  --bg-section-gray: #f8f7fb;
   --bg-card: #ffffff;
   --bg-input: #ffffff;
   --bg-sidebar: #ffffff;
   --bg-topbar: #ffffff;
-  --bg-table-header: #f3f4f6;
+  --bg-table-header: #f1eef8;
   --bg-table-hover: #f8f5ff;
   --bg-tag-purple: #ede9fe;
   --bg-tag-green: #dcfce7;
@@ -23,16 +23,16 @@
   --bg-tag-red: #fee2e2;
 
   /* Text */
-  --text-primary: #111827;
-  --text-secondary: #374151;
-  --text-muted: #6b7280;
-  --text-placeholder: #9ca3af;
+  --text-primary: #17141f;
+  --text-secondary: #2a2536;
+  --text-muted: #5d5a6b;
+  --text-placeholder: #8b8798;
   --text-brand: #5234b7;
   --text-on-primary: #ffffff;
 
   /* Borders */
-  --border-default: #e5e7eb;
-  --border-strong: #d1d5db;
+  --border-default: #e7e3f0;
+  --border-strong: #cfc9dd;
   --border-focus: #5234b7;
 
   /* Status */
@@ -44,7 +44,7 @@
   /* Shadows */
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
   --shadow-card-hover: 0 8px 24px rgba(82, 52, 183, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
-  --shadow-navbar: 0 1px 0 #e5e7eb;
+  --shadow-navbar: 0 1px 0 #e7e3f0;
   --shadow-navbar-scroll: 0 2px 12px rgba(0, 0, 0, 0.08);
   --shadow-modal: 0 20px 60px rgba(0, 0, 0, 0.15);
   --shadow-dropdown: 0 8px 24px rgba(0, 0, 0, 0.1);
@@ -54,14 +54,14 @@
   --sidebar-width: 240px;
   --topbar-height: 64px;
   --public-nav-height: 80px;
-  --radius-button: 8px;
-  --radius-input: 8px;
-  --radius-card: 14px;
-  --radius-card-lg: 16px;
-  --radius-modal: 16px;
+  --radius-button: 12px;
+  --radius-input: 12px;
+  --radius-card: 18px;
+  --radius-card-lg: 22px;
+  --radius-modal: 24px;
   --radius-pill: 20px;
 
-  /* Typography — Cairo + JetBrains Mono */
+  /* Typography — Thmanyah Sans + JetBrains Mono */
   --font-ui: var(--font-ui-loaded, 'Thmanyah Sans'), system-ui, sans-serif;
   --font-code: 'JetBrains Mono', ui-monospace, monospace;
 

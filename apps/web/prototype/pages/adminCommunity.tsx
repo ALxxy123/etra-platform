@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Pin } from 'lucide-react'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Card } from '../components/Card/Card'
@@ -557,7 +558,7 @@ function ThreadsTab({
               render: (row) => (
                 <div>
                   <strong>
-                    {row.isPinned ? '📌 ' : ''}
+                    {row.isPinned ? <Pin size={14} strokeWidth={1.8} aria-hidden /> : null}
                     {row.title}
                   </strong>
                   <p className="adm-muted">

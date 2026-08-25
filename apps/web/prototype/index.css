@@ -88,6 +88,26 @@ textarea {
   border: 0;
 }
 
+.skip-link {
+  position: absolute;
+  inset-inline-start: 16px;
+  top: -48px;
+  z-index: 200;
+  padding: 10px 16px;
+  color: #fff;
+  background: var(--color-primary);
+  border-radius: 0 0 10px 10px;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  text-decoration: none;
+  transition: top 0.15s ease;
+}
+
+.skip-link:focus-visible {
+  top: 0;
+  outline-offset: -4px;
+}
+
 /* Typography scale — Section 3.2 */
 .etra-display {
   font-size: var(--fs-display);

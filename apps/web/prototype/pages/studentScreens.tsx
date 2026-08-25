@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import {
+  Bell,
+  BookOpen,
+  ClipboardList,
+  Flame,
+  Lock,
+  Star,
+  Video,
+} from 'lucide-react'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Avatar } from '../components/Avatar/Avatar'
@@ -212,25 +221,25 @@ export function StudentHome() {
   const pendingAssignments = assignments.filter((assignment) => assignment.status !== 'GRADED')
   const stats = [
     {
-      icon: '📚',
+      icon: <BookOpen size={18} strokeWidth={1.8} aria-hidden />, 
       label: 'الدورات المكتملة',
       value: `${formatArNumber(completedCount)} من ${formatArNumber(courseCards.length)}`,
       hint: courseCards.length ? 'من بيانات تسجيلك الحالية' : 'لا توجد دورات مسجلة',
     },
     {
-      icon: '📝',
+      icon: <ClipboardList size={18} strokeWidth={1.8} aria-hidden />, 
       label: 'الواجبات المعلقة',
       value: formatArNumber(pendingAssignments.length),
       hint: pendingAssignments.length ? 'بانتظار الإجراء أو التقييم' : 'لا توجد واجبات معلقة',
     },
     {
-      icon: '🎥',
+      icon: <Video size={18} strokeWidth={1.8} aria-hidden />, 
       label: 'الجلسة القادمة',
       value: 'لا توجد',
       hint: 'تظهر هنا عند جدولة جلسة من الباكند',
     },
     {
-      icon: '⭐',
+      icon: <Star size={18} strokeWidth={1.8} aria-hidden />, 
       label: 'متوسط التقدم',
       value: formatArPercent(courseCards.length ? courseCards.reduce((sum, course) => sum + course.progress, 0) / courseCards.length : 0),
       hint: 'محسوب من تسجيلاتك',
@@ -244,7 +253,7 @@ export function StudentHome() {
       action={
         <div className="student-header-badges">
           <Badge tone="brand">متعلم</Badge>
-          <Badge tone="warning">٧ أيام متتالية 🔥</Badge>
+          <Badge tone="warning"><Flame size={14} strokeWidth={2} aria-hidden /> سبعة أيام متتالية</Badge>
           <Badge tone="info">المستوى: متوسط</Badge>
         </div>
       }
@@ -356,7 +365,15 @@ export function StudentProgressMap() {
         <div className="student-roadmap">
           {nodes.map((n, i) => (
             <div key={`${n}-${i}`} className={i < 3 ? 'is-done' : i === 3 ? 'is-current' : 'is-locked'}>
-              <span>{avgProgress >= (i + 1) * 16 ? '✓' : avgProgress > i * 16 ? '•' : '🔒'}</span>
+              <span>
+                {avgProgress >= (i + 1) * 16 ? (
+                  '✓'
+                ) : avgProgress > i * 16 ? (
+                  '•'
+                ) : (
+                  <Lock size={14} strokeWidth={1.8} aria-hidden />
+                )}
+              </span>
               <strong>{n}</strong>
               <small>{avgProgress >= (i + 1) * 16 ? 'مكتمل' : avgProgress > i * 16 ? 'الحالي' : 'قيد الانتظار'}</small>
             </div>
@@ -612,7 +629,7 @@ export function StudentNotifications() {
         <div className="student-card-list">
           {notifications.length ? notifications.map((n) => (
             <button className="student-notification" key={n.id} type="button" onClick={() => markOneRead(n.id)} title="تعليم كمقروء">
-              <span>🔔</span>
+              <span><Bell size={18} strokeWidth={1.8} aria-hidden /></span>
               <div><strong>{n.title}</strong><small>{n.type} · {new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(n.createdAt))}</small></div>
               <i />
             </button>

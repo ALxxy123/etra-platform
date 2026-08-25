@@ -1,5 +1,18 @@
 import { type FormEvent, type RefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import {
+  CheckCircle2,
+  GraduationCap,
+  HardDrive,
+  Lightbulb,
+  Mail,
+  MailCheck,
+  MessagesSquare,
+  Rocket,
+  Tent,
+  Wrench,
+  RadioTower,
+} from 'lucide-react'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Card } from '../components/Card/Card'
@@ -137,9 +150,9 @@ const ambassadorPerks = [
 ]
 
 const ambassadorJourney = [
-  { title: 'راسلنا بنبذة عنك', icon: '✉️' },
-  { title: 'نتفق على التفاصيل', icon: '💬' },
-  { title: 'نفعّل حسابك كسفير', icon: '🚀' },
+  { title: 'راسلنا بنبذة عنك', icon: <Mail size={20} strokeWidth={1.8} aria-hidden /> },
+  { title: 'نتفق على التفاصيل', icon: <MessagesSquare size={20} strokeWidth={1.8} aria-hidden /> },
+  { title: 'نفعّل حسابك كسفير', icon: <Rocket size={20} strokeWidth={1.8} aria-hidden /> },
 ]
 
 const ambassadorTestimonials: Array<{ name: string; text: string }> = []
@@ -274,7 +287,7 @@ export function AmbassadorJoinPage() {
             {ambassadorTestimonials.length ? ambassadorTestimonials.map((item) => (
               <article key={item.name}>
                 <strong>{item.name}</strong>
-                <span>★★★★★ 5</span>
+                
                 <p>{item.text}</p>
               </article>
             )) : (
@@ -417,7 +430,7 @@ export function MentorJoinPage() {
             {mentorTestimonials.length ? mentorTestimonials.map((item) => (
               <article key={item.name}>
                 <strong>{item.name}</strong>
-                <span>★★★★★ 5</span>
+                
                 <p>{item.text}</p>
               </article>
             )) : (
@@ -472,21 +485,25 @@ export function AboutPage() {
         </Container>
       </section>
 
-      <section className="landing-stats" aria-label="أرقام إترا">
-        <Container>
-          <div className="landing-stats__grid">
-            {statsLanding.map((s) => (
-              <div key={s.label} className="landing-stats__cell">
-                <div className="landing-stats__num">
-                  {s.prefix}
-                  {s.value}
-                </div>
-                <div className="landing-stats__label">{s.label}</div>
-              </div>
-            ))}
-          </div>
-        </Container>
-      </section>
+      {statsLanding.some((s) => s.value !== '0') ? (
+        <section className="landing-stats" aria-label="أرقام إترا">
+          <Container>
+            <div className="landing-stats__grid">
+              {statsLanding
+                .filter((s) => s.value !== '0')
+                .map((s) => (
+                  <div key={s.label} className="landing-stats__cell">
+                    <div className="landing-stats__num">
+                      {s.prefix}
+                      {s.value}
+                    </div>
+                    <div className="landing-stats__label">{s.label}</div>
+                  </div>
+                ))}
+            </div>
+          </Container>
+        </section>
+      ) : null}
 
       <section id="learning-experience" className="about-page__section about-page__section--surface">
         <Container>
@@ -511,7 +528,7 @@ export function AboutPage() {
               </div>
             </div>
             <div className="about-page__visual-card" aria-hidden>
-              <span className="about-page__visual-emoji">🎓📡</span>
+              <span className="about-page__visual-icons"><GraduationCap size={30} strokeWidth={1.5} /><RadioTower size={30} strokeWidth={1.5} /></span>
               <p className="about-page__visual-caption">تعلّم · إرشاد · مشاريع · مجتمع</p>
             </div>
           </div>
@@ -525,28 +542,28 @@ export function AboutPage() {
           <div className="about-page__pillars">
             <Link to="/store/products?kind=mentoring" className="about-page__pillar">
               <div className="about-page__pillar-icon" aria-hidden>
-                💡
+                <Lightbulb size={24} strokeWidth={1.6} />
               </div>
               <h3 className="about-page__pillar-title">إرشاد تقني</h3>
               <p className="about-page__pillar-desc">جلسات مع مرشد من السوق لترتيب مسارك والإجابة عن استفساراتك العملية.</p>
             </Link>
             <Link to="/store/products?kind=bootcamp" className="about-page__pillar">
               <div className="about-page__pillar-icon" aria-hidden>
-                ⛺
+                <Tent size={24} strokeWidth={1.6} />
               </div>
               <h3 className="about-page__pillar-title">معسكرات تقنية</h3>
               <p className="about-page__pillar-desc">تجربة مكثّفة لبناء مهارة كاملة عبر وحدات متتابعة وتمارين قريبة من الواقع.</p>
             </Link>
             <Link to="/store/products?kind=workshop" className="about-page__pillar">
               <div className="about-page__pillar-icon" aria-hidden>
-                🛠️
+                <Wrench size={24} strokeWidth={1.6} />
               </div>
               <h3 className="about-page__pillar-title">ورش تقنية</h3>
               <p className="about-page__pillar-desc">جلسات عملية مركّزة على موضوع محدّد يمكن إكماله في وقت أقصر.</p>
             </Link>
             <Link to="/store/products?kind=bit" className="about-page__pillar">
               <div className="about-page__pillar-icon" aria-hidden>
-                💾
+                <HardDrive size={24} strokeWidth={1.6} />
               </div>
               <h3 className="about-page__pillar-title">إترا Bit</h3>
               <p className="about-page__pillar-desc">ملخصات وأدوات وأخبار تقنية مرتّبة للمبتدئين بأقل وقت ممكن.</p>
@@ -898,7 +915,7 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                     {item.domain ? (
                       <div className="checkout-line__meta">
                         <div className="checkout-line__meta-row">
-                          <span aria-hidden>🎓</span>
+                          <span aria-hidden><GraduationCap size={14} strokeWidth={1.8} /></span>
                           <span>{item.domain}</span>
                         </div>
                       </div>
@@ -945,6 +962,14 @@ export function CartPage() {
         </div>
         <p className="cart-page__message">لم تقم بإضافة أي منتجات</p>
         <p className="cart-page__hint cart-page__hint--flush">سجّل الدخول لعرض سلتك وإتمام الدفع.</p>
+        <div className="cart-page__actions">
+          <Link to="/login" className="cart-page__btn cart-page__btn--primary">
+            تسجيل الدخول
+          </Link>
+          <Link to="/store/products" className="cart-page__btn cart-page__btn--ghost">
+            تصفّح المتجر
+          </Link>
+        </div>
       </div>
     )
   }
@@ -1518,7 +1543,7 @@ export function RegisterPage() {
             </label>
             <div className="register-page__phone-row">
               <select className="register-page__phone-cc" name="countryCode" defaultValue="+966" aria-label="رمز الدولة">
-                <option value="+966">🇸🇦 +966</option>
+                <option value="+966">+966 — السعودية</option>
               </select>
               <input
                 id="register-phone"
@@ -1809,7 +1834,7 @@ export function LoginPage() {
                 disabled={isSubmitting}
               >
                 <RegisterGoogleMark />
-                استخدام قوقل
+                استخدام Google
               </button>
             </>
           ) : null}
@@ -1921,7 +1946,9 @@ function ResetPasswordRequest() {
         </div>
         {sent ? (
           <>
-            <p style={{ textAlign: 'center', fontSize: 48, marginTop: 24 }}>✉️</p>
+            <p style={{ display: 'flex', justifyContent: 'center', marginTop: 24, color: 'var(--color-primary)' }}>
+              <MailCheck size={48} strokeWidth={1.6} aria-hidden />
+            </p>
             <h3 className="etra-h3" style={{ textAlign: 'center' }}>
               تحقق من بريدك
             </h3>
@@ -2016,7 +2043,9 @@ function ResetPasswordConfirm({ token }: { token: string }) {
         </div>
         {done ? (
           <>
-            <p style={{ textAlign: 'center', fontSize: 48, marginTop: 24 }}>✓</p>
+            <p style={{ display: 'flex', justifyContent: 'center', marginTop: 24, color: 'var(--color-success)' }}>
+              <CheckCircle2 size={48} strokeWidth={1.6} aria-hidden />
+            </p>
             <h3 className="etra-h3" style={{ textAlign: 'center' }}>
               تم تغيير كلمة المرور بنجاح
             </h3>

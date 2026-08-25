@@ -106,7 +106,7 @@ export function PublicChatWidget() {
               </div>
             </div>
             <p id={titleId} className="public-chat__greeting">
-              أهلاً 👋
+              أهلاً بك
             </p>
             <p className="public-chat__greeting-en">How can we help?</p>
           </div>

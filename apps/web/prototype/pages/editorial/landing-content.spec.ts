@@ -24,8 +24,6 @@ describe('approved ETRA homepage content', () => {
 
   it('gates derived tracks and mentors on their source resources', () => {
     const source = readFileSync(file, 'utf8')
-    expect(source).toContain('status={courses.status}')
-    expect(source).toContain('subject="tracks"')
     expect(source).toContain('status={bootcamps.status}')
     expect(source).toContain('subject="mentors"')
   })
@@ -40,14 +38,10 @@ describe('approved ETRA homepage content', () => {
   it('keeps the approved full-page section order', () => {
     const source = readFileSync(file, 'utf8')
     const ordered = [
-      'المؤشرات الحية',
-      'المسارات الاحترافية',
-      'كيف نتعلّم في إترا؟',
+      'المعسكرات القادمة',
       'الدورات والمعسكرات',
       'مرشدين ممارسين',
-      'إترا للشركات',
       'تجارب متعلمي إترا',
-      'جاهز تبدأ رحلتك التقنية؟',
     ]
     let cursor = -1
     for (const label of ordered) {

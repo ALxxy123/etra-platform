@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Pin } from 'lucide-react'
 import { Avatar } from '../components/Avatar/Avatar'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
@@ -634,7 +635,7 @@ export function StudentCommunity() {
                   <Avatar name={thread.author.fullName} size="sm" />
                   <div>
                     <h3>
-                      {thread.isPinned ? <span aria-label="مثبّت">📌 </span> : null}
+                      {thread.isPinned ? <span aria-label="مثبّت"><Pin size={14} strokeWidth={1.8} aria-hidden /> </span> : null}
                       {thread.title}
                       {thread.status === 'LOCKED' ? <em> · مقفل</em> : null}
                     </h3>

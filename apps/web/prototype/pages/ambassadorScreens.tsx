@@ -9,6 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { CheckCircle2, Link2, TrendingUp, Wallet } from 'lucide-react'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Card } from '../components/Card/Card'
@@ -199,10 +200,10 @@ export function AmbassadorHome() {
       </section>
 
       <div className="ambassador-stats">
-        <StatCard icon="🔗" label="إجمالي الإحالات" value={formatArNumber(dashboard.totalReferrals)} />
-        <StatCard icon="✅" label="التحويلات" value={formatArNumber(dashboard.activeReferrals)} />
-        <StatCard icon="💰" label="أرباح معلقة" value={formatArCurrency(dashboard.pendingEarnings)} />
-        <StatCard icon="📈" label="إجمالي الأرباح المدفوعة" value={formatArCurrency(dashboard.paidEarnings)} />
+        <StatCard icon={<Link2 size={18} strokeWidth={1.8} aria-hidden />} label="إجمالي الإحالات" value={formatArNumber(dashboard.totalReferrals)} />
+        <StatCard icon={<CheckCircle2 size={18} strokeWidth={1.8} aria-hidden />} label="التحويلات" value={formatArNumber(dashboard.activeReferrals)} />
+        <StatCard icon={<Wallet size={18} strokeWidth={1.8} aria-hidden />} label="أرباح معلقة" value={formatArCurrency(dashboard.pendingEarnings)} />
+        <StatCard icon={<TrendingUp size={18} strokeWidth={1.8} aria-hidden />} label="إجمالي الأرباح المدفوعة" value={formatArCurrency(dashboard.paidEarnings)} />
       </div>
 
       <div className="ambassador-grid ambassador-grid--home">

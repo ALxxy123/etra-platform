@@ -9,6 +9,14 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import {
+  Activity,
+  ClipboardList,
+  Hourglass,
+  TrendingUp,
+  Users,
+  Wallet,
+} from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Avatar } from '../components/Avatar/Avatar'
 import { Badge } from '../components/Badge/Badge'
@@ -164,10 +172,10 @@ export function MentorHome() {
       </section>
 
       <div className="mentor-stats">
-        <StatCard icon="👥" label="إجمالي الطلاب" value={formatArNumber(dashboard.totalStudents)} />
-        <StatCard icon="✨" label="الطلاب النشطون" value={formatArNumber(dashboard.recentStudents.length)} />
-        <StatCard icon="📝" label="الواجبات المعلقة" value={formatArNumber(dashboard.pendingSubmissions)} />
-        <StatCard icon="💰" label="أرباح هذا الشهر" value={formatArCurrency(0)} />
+        <StatCard icon={<Users size={18} strokeWidth={1.8} aria-hidden />} label="إجمالي الطلاب" value={formatArNumber(dashboard.totalStudents)} />
+        <StatCard icon={<Activity size={18} strokeWidth={1.8} aria-hidden />} label="الطلاب النشطون" value={formatArNumber(dashboard.recentStudents.length)} />
+        <StatCard icon={<ClipboardList size={18} strokeWidth={1.8} aria-hidden />} label="الواجبات المعلقة" value={formatArNumber(dashboard.pendingSubmissions)} />
+        <StatCard icon={<Wallet size={18} strokeWidth={1.8} aria-hidden />} label="أرباح هذا الشهر" value={formatArCurrency(0)} />
       </div>
 
       <div className="mentor-grid mentor-grid--home">
@@ -350,9 +358,9 @@ export function MentorEarnings() {
     <Container>
       <PageHeader title="لوحة الأرباح" actions={<Button variant="secondary">تصدير CSV</Button>} />
       <div className="mentor-stats mentor-stats--three">
-        <StatCard icon="💰" label="أرباح هذا الشهر" value={formatArCurrency(0)} />
-        <StatCard icon="📈" label="إجمالي الأرباح" value={formatArCurrency(0)} />
-        <StatCard icon="⏳" label="المدفوعات القادمة" value={formatArCurrency(0)} />
+        <StatCard icon={<Wallet size={18} strokeWidth={1.8} aria-hidden />} label="أرباح هذا الشهر" value={formatArCurrency(0)} />
+        <StatCard icon={<TrendingUp size={18} strokeWidth={1.8} aria-hidden />} label="إجمالي الأرباح" value={formatArCurrency(0)} />
+        <StatCard icon={<Hourglass size={18} strokeWidth={1.8} aria-hidden />} label="المدفوعات القادمة" value={formatArCurrency(0)} />
       </div>
       <div className="mentor-grid mentor-grid--earnings">
         <MentorPanel title="أرباح آخر ٦ أشهر">

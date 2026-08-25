@@ -35,47 +35,10 @@ const EMPTY_COURSE_PAGE: PublicCoursePage = { items: [], total: 0 }
 const isEmptyBootcamps = (rows: Bootcamp[]) => rows.length === 0
 const isEmptyCourses = (page: PublicCoursePage) => page.items.length === 0
 
-const learningSteps = [
-  {
-    number: '01',
-    title: 'اختر مسارك',
-    description: 'ابدأ من هدف واضح وبرنامج يناسب مستواك ووقتك.',
-  },
-  {
-    number: '02',
-    title: 'تعلّم مباشرة',
-    description: 'تعلّم ضمن دفعة صغيرة في جلسات يقودها ممارس.',
-  },
-  {
-    number: '03',
-    title: 'ابنِ مشروعك',
-    description: 'حوّل المعرفة إلى منتج قابل للعرض والمراجعة.',
-  },
-  {
-    number: '04',
-    title: 'شارك إنجازك',
-    description: 'وثّق ما بنيته واتخذ خطوتك التالية بثقة.',
-  },
-] as const
-
 const LEVEL_LABELS: Record<string, string> = {
   BEGINNER: 'مبتدئ',
   INTERMEDIATE: 'متوسط',
   ADVANCED: 'متقدم',
-}
-
-function successful(status: string) {
-  return status === 'success' || status === 'empty'
-}
-
-function uniqueCategories(courses: PublicCourse[]) {
-  return Array.from(
-    new Set(
-      courses
-        .map((course) => course.category?.name?.trim())
-        .filter((name): name is string => Boolean(name)),
-    ),
-  )
 }
 
 function uniqueMentors(bootcamps: Bootcamp[]): EditorialMentor[] {
@@ -201,10 +164,7 @@ export function LandingPage() {
     errorMessage: 'تعذّر تحميل الدورات. حاول مجدداً.',
   })
   const { featured, supporting } = selectEditorialBootcamps(bootcamps.data)
-  const categories = uniqueCategories(courses.data.items)
   const mentors = uniqueMentors(bootcamps.data)
-  const bootcampDataReady = successful(bootcamps.status)
-  const courseDataReady = successful(courses.status)
 
   return (
     <div className="editorial-landing">
@@ -273,96 +233,13 @@ export function LandingPage() {
                 </div>
               ) : null}
             </div>
-          ) : (
+) : (
             <BootcampResourceState
               status={bootcamps.status === 'success' ? 'empty' : bootcamps.status}
               error={bootcamps.error}
               onRetry={bootcamps.retry}
             />
           )}
-        </div>
-      </section>
-
-      <section className="editorial-live" aria-labelledby="editorial-live-title">
-        <div className="editorial-frame">
-          <div className="editorial-section-head editorial-section-head--compact">
-            <p className="editorial-index">المؤشرات الحية</p>
-            <h2 id="editorial-live-title">بيانات منشورة، بلا أرقام تقديرية</h2>
-          </div>
-          <dl className="editorial-live__grid">
-            <div>
-              <dt>المعسكرات المنشورة</dt>
-              <dd>{bootcampDataReady ? bootcamps.data.length.toLocaleString('ar-SA') : '—'}</dd>
-              <small>{bootcampDataReady ? 'من الواجهة العامة' : 'بانتظار البيانات'}</small>
-            </div>
-            <div>
-              <dt>الدورات المتاحة</dt>
-              <dd>{courseDataReady ? courses.data.total.toLocaleString('ar-SA') : '—'}</dd>
-              <small>{courseDataReady ? 'إجمالي الكتالوج المنشور' : 'بانتظار البيانات'}</small>
-            </div>
-            <div>
-              <dt>المرشدون المنشورون</dt>
-              <dd>{bootcampDataReady ? mentors.length.toLocaleString('ar-SA') : '—'}</dd>
-              <small>{bootcampDataReady ? 'سجلات فريدة في المعسكرات' : 'بانتظار البيانات'}</small>
-            </div>
-            <div className="editorial-live__unavailable">
-              <dt>حجم المجتمع</dt>
-              <dd>غير متاح</dd>
-              <small>لا يتوفر إجمالي عام موثّق</small>
-            </div>
-          </dl>
-        </div>
-      </section>
-
-      <section className="editorial-tracks" aria-labelledby="editorial-tracks-title">
-        <div className="editorial-frame">
-          <div className="editorial-section-head">
-            <p className="editorial-index">03 / المسارات الاحترافية</p>
-            <div>
-              <h2 id="editorial-tracks-title">المسارات الاحترافية</h2>
-              <p>مجالات مستخرجة من تصنيفات الدورات المنشورة حالياً.</p>
-            </div>
-            <Link to="/store/products" className="editorial-text-link">عرض الكتالوج ←</Link>
-          </div>
-          <EditorialDerivedState
-            status={courses.status}
-            subject="tracks"
-            error={courses.error}
-            onRetry={courses.retry}
-            hasContent={categories.length > 0}
-            emptyCopy="نجهّز تصنيفات المسارات من الدورات المنشورة — ستظهر هنا فور توفرها."
-          >
-            <ol className="editorial-tracks__grid">
-              {categories.map((category, index) => (
-                <li key={category}>
-                  <span>{String(index + 1).padStart(2, '0')}</span>
-                  <strong>{category}</strong>
-                  <Link to="/store/products">استكشف المجال</Link>
-                </li>
-              ))}
-            </ol>
-          </EditorialDerivedState>
-        </div>
-      </section>
-
-      <section className="editorial-learning" aria-labelledby="editorial-learning-title">
-        <div className="editorial-frame">
-          <div className="editorial-section-head">
-            <p className="editorial-index">04 / كيف نتعلّم في إترا؟</p>
-            <div>
-              <h2 id="editorial-learning-title">كيف نتعلّم في إترا؟</h2>
-              <p>أربع خطوات واضحة من الاختيار إلى مشاركة الإنجاز.</p>
-            </div>
-          </div>
-          <ol className="editorial-learning__steps">
-            {learningSteps.map((step) => (
-              <li key={step.number}>
-                <span>{step.number}</span>
-                <h3>{step.title}</h3>
-                <p>{step.description}</p>
-              </li>
-            ))}
-          </ol>
         </div>
       </section>
 
@@ -471,22 +348,6 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section className="editorial-companies" aria-labelledby="editorial-companies-title">
-        <div className="editorial-frame editorial-companies__grid">
-          <p className="editorial-index">07 / إترا للشركات</p>
-          <div>
-            <h2 id="editorial-companies-title">إترا للشركات</h2>
-            <p>
-              برامج تطبيقية تصمم حول احتياج فريقك، من تشخيص المهارات إلى بناء
-              مشروع يرتبط بسياق العمل.
-            </p>
-          </div>
-          <Link className="editorial-button editorial-button--light" to="/project-consulting-gate">
-            ناقش احتياج فريقك
-          </Link>
-        </div>
-      </section>
-
       <section className="editorial-reviews" aria-labelledby="editorial-reviews-title">
         <div className="editorial-frame">
           <div className="editorial-section-head">
@@ -500,19 +361,6 @@ export function LandingPage() {
             <span aria-hidden>“</span>
             <p>سننشر تجارب موثقة هنا فور اعتمادها</p>
           </div>
-        </div>
-      </section>
-
-      <section className="editorial-closing" aria-labelledby="editorial-closing-title">
-        <div className="editorial-frame editorial-closing__grid">
-          <p className="editorial-index">09 / خطوتك التالية</p>
-          <div>
-            <h2 id="editorial-closing-title">جاهز تبدأ رحلتك التقنية؟</h2>
-            <p>اختر معسكراً منشوراً وابدأ ببناء شيء تستطيع عرضه بثقة.</p>
-          </div>
-          <Link className="editorial-button editorial-button--primary" to="/bootcamps">
-            استكشف المعسكرات
-          </Link>
         </div>
       </section>
     </div>
