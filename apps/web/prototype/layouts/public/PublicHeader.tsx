@@ -15,7 +15,7 @@ import {
 const primaryLinks = [
   { to: '/', label: 'الرئيسية', end: true },
   { to: '/bootcamps', label: 'المعسكرات' },
-  { to: '/pricing', label: 'الأسعار' },
+  { to: '/store/products', label: 'المتجر' },
   { to: '/about#learning-experience', label: 'تجربة التعلّم' },
   { to: '/about', label: 'عن إترا' },
 ] as const
@@ -32,7 +32,10 @@ export function activePrimaryLinkTo(
       : '/about'
   }
   if (pathname === '/') return '/'
-  if (pathname === '/pricing') return '/pricing'
+  // المتجر يشمل صفحة الدورة المفردة `/courses/:slug` — يفتحها الزائر القادم من
+  // بحث أو رابط مُشارَك، والمدخل يجب أن يبقى مُعلَّماً وهو فيها.
+  if (pathname === '/store/products' || pathname.startsWith('/courses/'))
+    return '/store/products'
   if (pathname === '/bootcamps' || pathname.startsWith('/bootcamps/'))
     return '/bootcamps'
   return null

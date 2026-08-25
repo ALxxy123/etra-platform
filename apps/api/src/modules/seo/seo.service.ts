@@ -25,20 +25,14 @@ const STATIC_PAGES: Record<string, { title: string; description: string; priorit
     description: 'قصة إترا ورسالتها في بناء قدرات تقنية سعودية.',
     priority: '0.5',
   },
-  '/pricing': {
-    title: 'الأسعار والباقات — إترا',
-    description: 'اشتراك شهري أو سنوي يفتح محتوى إترا كاملاً، أو اشترِ دورة بمفردها.',
-    priority: '0.9',
-  },
+  // `/pricing` و`/store/subscriptions` أُزيلا: بيع الاشتراك موقوف حتى يمنح
+  // وصولاً فعلياً (انظر `payments.controller.ts::paySubscription`). وإبقاؤهما
+  // هنا يدعو محرّكات البحث إلى صفحتين محذوفتين، ووصفهما نفسه كان يَعِد بما
+  // لا يُسلَّم: «عضوية واحدة تفتح المكتبة والجلسات المباشرة».
   '/store/products': {
     title: 'الدورات — إترا',
     description: 'تصفّح دورات إترا بالعربية: تطوير الويب، الذكاء الاصطناعي، البيانات وغيرها.',
     priority: '0.9',
-  },
-  '/store/subscriptions': {
-    title: 'عضوية إترا',
-    description: 'عضوية واحدة تفتح المكتبة والجلسات المباشرة ومحرر الأكواد.',
-    priority: '0.8',
   },
   '/bootcamps': {
     title: 'معسكرات إترا التقنية',

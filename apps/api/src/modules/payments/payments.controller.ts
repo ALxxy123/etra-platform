@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Headers,
   HttpCode,
@@ -41,13 +42,34 @@ export class PaymentsController {
     return this.payments.createCoursePayment(userId, dto);
   }
 
+  /**
+   * ⛔ **بيع الاشتراك موقوف.**
+   *
+   * الاشتراك كان يُباع (٤٩ ريال/شهر، ٤٩٩/سنة) ويُنشئ سجلّاً صحيحاً — **ولا
+   * يمنح المشترك الوصول إلى أي محتوى**: `CourseAccessService` يشترط تسجيلاً
+   * في الدورة بعينها ولا يفحص الاشتراك، و`hasActiveSubscription` لا تُستدعى
+   * إلا لمنع شراء اشتراك ثانٍ. أي أنه يأخذ مالاً متكرّراً مقابل لا شيء،
+   * ولا واجهة تُمكّن المشترك من الإلغاء.
+   *
+   * أُغلق هنا لا في الواجهة وحدها: إخفاء الصفحة لا يمنع نداء المسار مباشرة.
+   *
+   * **شرط إعادة الفتح** — الاثنان معاً لا أحدهما:
+   * ١. `ensureCanAccessCourse` يمنح الوصول لحاملي اشتراك نشط.
+   * ٢. شاشة للطالب يرى فيها اشتراكه ويُلغيه (`/subscriptions/mine` و
+   *    `DELETE /subscriptions/:id` جاهزان بلا مستهلك).
+   *
+   * أُغلق وعدد الاشتراكات النشطة **صفر** (٤ معلَّقة لم تُدفع قط)، فلم يتأثّر
+   * أحد. والمنطق أسفله (`createSubscriptionPayment`) سليم ويبقى كما هو.
+   */
   @ApiBearerAuth()
   @Post('subscription')
   paySubscription(
-    @CurrentUser('id') userId: string,
-    @Body() dto: CreateSubscriptionDto,
-  ) {
-    return this.payments.createSubscriptionPayment(userId, dto);
+    @CurrentUser('id') _userId: string,
+    @Body() _dto: CreateSubscriptionDto,
+  ): never {
+    throw new ForbiddenException(
+      'الاشتراك غير متاح للشراء حالياً. الدورات والمعسكرات تُشترى كلٌّ على حدة.',
+    );
   }
 
   @ApiBearerAuth()

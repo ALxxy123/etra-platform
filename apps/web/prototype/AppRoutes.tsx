@@ -12,13 +12,12 @@ import {
   CreatorsGatePage,
   LoginPage,
   MentorJoinPage,
-  PricingPage,
   ProjectConsultingGatePage,
   RegisterPage,
   ResetPasswordPage,
 } from './pages/publicScreens'
 import { PrivacyPage, TermsPage } from './pages/legalScreens'
-import { StoreProductsPage, StoreSubscriptionsPage } from './pages/storePublicPages'
+import { StoreProductsPage } from './pages/storePublicPages'
 import {
   AmbassadorAnalytics,
   AmbassadorEarnings,
@@ -112,9 +111,15 @@ export function AppRoutes() {
         <Route path="mentor-join" element={<MentorJoinPage />} />
         <Route path="creators-gate" element={<CreatorsGatePage />} />
         <Route path="project-consulting-gate" element={<ProjectConsultingGatePage />} />
-        <Route path="pricing" element={<PricingPage />} />
+        {/*
+          بيع الاشتراك موقوف حتى يمنح وصولاً فعلياً، وكلتا الصفحتين كانتا
+          تبيعانه وحده. تُوجَّهان إلى المتجر ولا تُحذفان: الرابطان كانا في
+          خريطة الموقع وقد يكونان مُشارَكَين، و٤٠٤ لزائر قادم من رابط قديم
+          خسارة بلا سبب.
+        */}
+        <Route path="pricing" element={<Navigate to="/store/products" replace />} />
         <Route path="store" element={<Navigate to="/store/products" replace />} />
-        <Route path="store/subscriptions" element={<StoreSubscriptionsPage />} />
+        <Route path="store/subscriptions" element={<Navigate to="/store/products" replace />} />
         <Route path="store/products" element={<StoreProductsPage />} />
         <Route path="bootcamps" element={<BootcampsPage />} />
         <Route path="bootcamps/:slug" element={<BootcampDetailPage />} />

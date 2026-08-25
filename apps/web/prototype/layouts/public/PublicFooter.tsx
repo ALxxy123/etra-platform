@@ -14,7 +14,6 @@ const platformLinks = [
 
 const learnerLinks = [
   { to: '/register', label: 'ابدأ الآن' },
-  { to: '/pricing', label: 'العضويات والأسعار' },
   { to: '/store/products', label: 'المسارات' },
   { to: '/mentor-join', label: 'انضم كمرشد' },
 ] as const

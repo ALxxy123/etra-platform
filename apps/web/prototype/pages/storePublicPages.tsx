@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Container } from '../components/Container/Container'
@@ -7,17 +7,9 @@ import { CourseCard } from '../components/CourseCard/CourseCard'
 import { InputField, SelectField } from '../components/InputField/InputField'
 import { Modal } from '../components/Modal/Modal'
 import { formatArNumber, sampleCourses } from '../fixtures/common'
-import {
-  SUBSCRIPTION_COMPARISON,
-  SUBSCRIPTION_TIERS,
-  type BillingPeriod,
-  type SubscriptionTier,
-} from '../fixtures/storeSubscriptions'
 import { addCourseToCart, courseToCartItem, isEtraSessionAuthed } from '../lib/cartStorage'
-import { backendErrorMessage, backendPost } from '../lib/backendClient'
-import { useBackendResource } from '../lib/useBackendResource'
+import { backendPost } from '../lib/backendClient'
 import { fetchCourseBySlug, searchCoursesFromBackend } from '../lib/backendData'
-import { formatArCurrency } from '../lib/formatAr'
 import { AnalyticsEvent, track } from '../../lib/analytics'
 import './store-page.css'
 
@@ -40,208 +32,6 @@ type SortKey = 'priceAsc' | 'priceDesc' | 'durationAsc' | 'durationDesc'
 
 type StoreCourse = (typeof sampleCourses)[number]
 
-/** خطة اشتراك كما يعرّفها الخادم في `/settings/plans`. */
-type PlanOption = { plan: 'MONTHLY' | 'YEARLY'; name: string; price: number }
-
-const EMPTY_PLANS: PlanOption[] = []
-
-function featureLines(f: SubscriptionTier['features']): { label: string; value: string }[] {
-  return [
-    { label: 'الفيديوهات المسجّلة', value: f.videoLibrary ? 'مشمول' : '—' },
-    { label: 'محرر الأكواد', value: f.codeEditor ? 'مشمول' : '—' },
-    { label: 'الجلسات المباشرة', value: f.liveSessions ? 'مشمول' : '—' },
-    { label: 'جلسات الإرشاد', value: f.mentoringSessions > 0 ? `${formatArNumber(f.mentoringSessions)} / شهر` : '—' },
-    { label: 'ديسكورد إترا', value: f.discord ? 'مشمول' : '—' },
-  ]
-}
-
-export function StoreSubscriptionsPage() {
-  const [period, setPeriod] = useState<BillingPeriod>('monthly')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const navigate = useNavigate()
-
-  // الأسعار تُقرأ من إعدادات المنصة لا من ثوابت الواجهة: تغييرها من لوحة
-  // الأدمن يسري على الشراء فوراً، فبطاقة بسعر ثابت كانت ستعرض غير ما يُحاسَب به.
-  //
-  // ولهذا لا يوجد سعر احتياطي هنا: الارتداد إلى ثابت في الكود عند فشل الطلب
-  // كان يعرض ٤٩ ريالاً بينما يحاسب الخادم بما ضبطه الأدمن.
-  const plans = useBackendResource<PlanOption[]>({
-    path: '/settings/plans',
-    initial: EMPTY_PLANS,
-    auth: false,
-    isEmpty: (value) => value.length === 0,
-    errorMessage: 'تعذّر تحميل الأسعار. حاول مجدداً.',
-  })
-  const activePlan = plans.data.find(
-    (plan) => plan.plan === (period === 'yearly' ? 'YEARLY' : 'MONTHLY'),
-  )
-  const pricesReady = Boolean(activePlan)
-
-  async function startSubscriptionCheckout() {
-    if (!isEtraSessionAuthed()) {
-      navigate(`/register?next=${encodeURIComponent('/store/subscriptions')}`)
-      return
-    }
-
-    setBusy(true)
-    setError(null)
-    try {
-      track(AnalyticsEvent.CHECKOUT_STARTED, { kind: 'subscription', period })
-      const checkout = await backendPost<{ paymentUrl: string }>('/payments/subscription', {
-        plan: period === 'yearly' ? 'YEARLY' : 'MONTHLY',
-      })
-      window.location.href = checkout.paymentUrl
-    } catch (err) {
-      setError(backendErrorMessage(err, 'تعذّر بدء الاشتراك. حاول مجدداً.'))
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div className="store-page store-page--subs">
-      <header className="store-page__hero">
-        <Container>
-          <div className="store-page__hero-inner">
-            <p className="store-page__badge">متجر إترا — الاشتراكات</p>
-            <h1 className="store-page__title">باقات العضوية</h1>
-            <p className="store-page__lead">
-              عضوية واحدة مرتبطة بالباكند، مع اختيار فوترة شهرية أو سنوية.
-            </p>
-            <p className="store-subs__cross">
-              <Link to="/store/products" className="store-subs__cross-link">
-                ← الدورات والخدمات الفردية
-              </Link>
-            </p>
-          </div>
-        </Container>
-      </header>
-
-      <div className="store-page__main">
-        <Container>
-          <div className="store-subs__toggle-row">
-            <div className="store-subs__toggle-wrap" role="group" aria-label="دورة الفوترة">
-            <button
-              type="button"
-              className={`store-subs__toggle${period === 'monthly' ? ' store-subs__toggle--active' : ''}`.trim()}
-              onClick={() => setPeriod('monthly')}
-            >
-              شهري
-            </button>
-            <button
-              type="button"
-              className={`store-subs__toggle${period === 'yearly' ? ' store-subs__toggle--active' : ''}`.trim()}
-              onClick={() => setPeriod('yearly')}
-            >
-              سنوي
-              <span className="store-subs__toggle-hint"> وفّر حتى ٢٠٪</span>
-            </button>
-            </div>
-          </div>
-
-          <div className="store-subs__cards">
-            {SUBSCRIPTION_TIERS.map((tier) => (
-              <article
-                key={tier.id}
-                className="store-subs-card store-subs-card--featured"
-              >
-                {tier.badge ? (
-                  <div className="store-subs-card__badge-wrap">
-                    <Badge tone="brand">{tier.badge}</Badge>
-                  </div>
-                ) : null}
-                <h2 className="store-subs-card__name">{activePlan?.name ?? tier.name}</h2>
-                <p className="store-subs-card__desc">{tier.description}</p>
-                <p className="store-subs-card__price">
-                  {activePlan ? (
-                    <>
-                      <span className="store-subs-card__amount">
-                        {formatArCurrency(activePlan.price)}
-                      </span>
-                      <span className="store-subs-card__period">
-                        {period === 'yearly' ? '/ سنة' : '/ شهر'}
-                      </span>
-                    </>
-                  ) : (
-                    <span className="store-subs-card__amount" role="status">
-                      {plans.status === 'loading' ? 'جارٍ تحميل السعر...' : 'السعر غير متاح حالياً'}
-                    </span>
-                  )}
-                </p>
-                {plans.status === 'error' ? (
-                  <p className="store-subs-card__desc" role="alert">
-                    {plans.error}{' '}
-                    <button type="button" className="store-subs__cross-link" onClick={plans.retry}>
-                      إعادة المحاولة
-                    </button>
-                  </p>
-                ) : null}
-                <div className="store-subs-card__domains">
-                  <p className="store-subs-card__domains-label">المجالات والمسارات</p>
-                  <ul>
-                    {tier.domainsIncluded.map((d) => (
-                      <li key={d}>{d}</li>
-                    ))}
-                  </ul>
-                </div>
-                <ul className="store-subs-card__features">
-                  {featureLines(tier.features).map((row) => (
-                    <li key={row.label}>
-                      <span className="store-subs-card__feat-label">{row.label}</span>
-                      <span className="store-subs-card__feat-val">{row.value}</span>
-                    </li>
-                  ))}
-                </ul>
-                <Button
-                  variant="primary"
-                  block
-                  className="store-subs-card__cta"
-                  onClick={startSubscriptionCheckout}
-                  disabled={busy || !pricesReady}
-                >
-                  {busy ? 'جارٍ التحويل للدفع...' : 'اشترك الآن'}
-                </Button>
-                {error ? (
-                  <p className="store-subs-card__desc" role="alert">
-                    {error}
-                  </p>
-                ) : null}
-              </article>
-            ))}
-          </div>
-
-          <section className="store-subs-compare" aria-labelledby="store-subs-compare-title">
-            <h2 id="store-subs-compare-title" className="store-subs-compare__title">
-              جدول مقارنة المميزات
-            </h2>
-            <div className="store-subs-compare__scroll">
-              <table className="store-subs-compare__table">
-                <thead>
-                  <tr>
-                    <th scope="col">الميزة</th>
-                    <th scope="col">عضوية إترا</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {SUBSCRIPTION_COMPARISON.map((row) => (
-                    <tr key={row.label}>
-                      <th scope="row">{row.label}</th>
-                      <td>{row.value}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="store-subs-compare__note">
-              الدفع الآمن عبر مدى وفيزا وماستركارد وApple Pay. الأسعار نهائية ولا تُضاف عليها ضرائب.
-            </p>
-          </section>
-        </Container>
-      </div>
-    </div>
-  )
-}
-
 function matchesPrice(c: StoreCourse, pf: PriceFilter): boolean {
   if (pf === 'all') return true
   if (pf === 'free') return c.priceSar === 0
@@ -261,6 +51,7 @@ function matchesDuration(c: StoreCourse, df: DurationFilter): boolean {
   if (df === 'long') return h > 35
   return true
 }
+
 
 export function StoreProductsPage() {
   const navigate = useNavigate()
@@ -447,11 +238,6 @@ export function StoreProductsPage() {
                 يعرض الآن: {STORE_KIND_LABELS[kindFilter]}
               </p>
             ) : null}
-            <p className="store-subs__cross">
-              <Link to="/store/subscriptions" className="store-subs__cross-link">
-                باقات الاشتراك الشهرية والسنوية ←
-              </Link>
-            </p>
           </div>
         </Container>
       </header>

@@ -16,6 +16,7 @@ import {
   getRelatedPosts,
 } from '../fixtures/blogPosts'
 import { statsLanding, trustLine } from '../fixtures/common'
+import { mailtoUrl } from '../lib/contact'
 import { AnalyticsEvent, track } from '../../lib/analytics'
 import {
   dashboardPathForRole,
@@ -119,6 +120,15 @@ export function ProjectConsultingGatePage() {
   )
 }
 
+/**
+ * الانضمام يمرّ ببريد إترا لا بنموذج تسجيل: **لا يوجد نظام طلبات في المنصّة**
+ * (لا جدول ولا مسار API)، و`auth.service` يفرض دور الطالب على كل تسجيل. فزرّ
+ * «انضم» الذي كان يوجّه إلى `/register?as=mentor` كان يحوّل المتقدّم إلى طالب
+ * بصمت ولا يصله ردّ أبداً. الموضوع يسبق البريد ليصل مصنَّفاً.
+ */
+const MENTOR_SUBJECT = 'طلب انضمام كمرشد'
+const AMBASSADOR_SUBJECT = 'طلب انضمام كسفير'
+
 const ambassadorPerks = [
   { title: 'عوائد مالية واضحة', text: 'احصل على عمولة مقابل التحويلات الناجحة من روابطك الخاصة.' },
   { title: 'روابط وكوبونات جاهزة', text: 'شارك روابط إحالة مخصصة للمنصة أو للمسارات والاشتراكات.' },
@@ -127,16 +137,17 @@ const ambassadorPerks = [
 ]
 
 const ambassadorJourney = [
-  { title: 'عبّئ نموذج الطلب', icon: '📝' },
-  { title: 'يصلك قبولك بالبريد', icon: '✉️' },
-  { title: 'ابدأ مشاركة رابطك', icon: '🚀' },
+  { title: 'راسلنا بنبذة عنك', icon: '✉️' },
+  { title: 'نتفق على التفاصيل', icon: '💬' },
+  { title: 'نفعّل حسابك كسفير', icon: '🚀' },
 ]
 
 const ambassadorTestimonials: Array<{ name: string; text: string }> = []
 
 const ambassadorFaqs = [
   { q: 'ما هي مهامي كسفير؟', a: 'مشاركة روابط إترا، تعريف المتعلمين بالمسارات المناسبة، ومتابعة نتائج حملاتك من لوحة السفير.' },
-  { q: 'أين أجد الروابط الخاصة بي؟', a: 'بعد قبولك وتسجيل دخولك، تظهر لك روابط الإحالة والكوبونات داخل داش بورد السفير.' },
+  { q: 'كيف أنضم كسفير؟', a: 'راسلنا على بريد إترا بنبذة عنك وطريقتك في الوصول للمتعلمين، ونتفق معك على التفاصيل ثم نفعّل حسابك.' },
+  { q: 'أين أجد الروابط الخاصة بي؟', a: 'بعد تفعيل حسابك كسفير وتسجيل دخولك، تظهر لك روابط الإحالة والكوبونات داخل لوحة السفير.' },
   { q: 'هل تُخصم العمولة من المتعلم أو المرشد؟', a: 'لا. العمولة تُحتسب من نظام الإحالة ولا تغيّر سعر المتعلم أو مستحقات المرشد.' },
   { q: 'متى أستطيع طلب السحب؟', a: 'يمكنك طلب السحب عند وصول رصيدك للحد الأدنى الموضح داخل لوحة الأرباح.' },
 ]
@@ -160,17 +171,17 @@ const mentorTools = [
 ]
 
 const mentorJourney = [
-  { title: 'قدّم طلب الانضمام', text: 'أرسل بياناتك وخبرتك التعليمية والتقنية.' },
-  { title: 'راجع محتواك معنا', text: 'نساعدك على ترتيب طريقة الشرح وتجهيز التجربة.' },
-  { title: 'ابدأ مع المتعلمين', text: 'قدّم جلساتك ومحتواك وتابع تقدم طلابك.' },
+  { title: 'راسلنا بخبرتك', text: 'أرسل لنا نبذة عن خبرتك التعليمية والتقنية على بريد إترا.' },
+  { title: 'نتحدّث ونرتّب المحتوى', text: 'نتفق على المسار ونساعدك في تجهيز طريقة الشرح.' },
+  { title: 'نفعّل حسابك كمرشد', text: 'نرقّي حسابك، فتبدأ بجلساتك ومحتواك ومتابعة طلابك.' },
 ]
 
 const mentorTestimonials: Array<{ name: string; text: string }> = []
 
 const mentorFaqs = [
   { q: 'ما هي منصة إترا؟', a: 'إترا منصة تمكين تقني تجمع بين التعلم، الإرشاد، والمشاريع العملية لمساعدة المتعلمين على دخول سوق العمل.' },
-  { q: 'كيف أنضم كمرشد في إترا؟', a: 'ابدأ من زر الانضمام، عبّئ بياناتك، ثم نراجع الطلب ونرسل لك الخطوات التالية.' },
-  { q: 'كيف يمكنني الحصول على المحتوى التعليمي؟', a: 'بعد قبولك كمرشد، تستطيع إدارة المحتوى والجلسات من لوحة المرشد الخاصة بك.' },
+  { q: 'كيف أنضم كمرشد في إترا؟', a: 'راسلنا على بريد إترا بنبذة عن خبرتك، ونتحدّث معك على التفاصيل ثم نفعّل حسابك كمرشد.' },
+  { q: 'كيف يمكنني الحصول على المحتوى التعليمي؟', a: 'بعد تفعيل حسابك كمرشد، تستطيع إدارة المحتوى والجلسات من لوحة المرشد الخاصة بك.' },
   { q: 'ماهو الدخل المتوقع عند انضمامي كمرشد؟', a: 'يعتمد على عدد المتعلمين والجلسات والمحتوى المقدم، وتظهر تفاصيل الأرباح داخل لوحة المرشد.' },
   { q: 'هل يوجد راتب شهري للمرشد؟', a: 'النموذج يعتمد على العوائد المرتبطة بالجلاسات أو الاشتراكات حسب آلية المنصة.' },
 ]
@@ -186,9 +197,12 @@ export function AmbassadorJoinPage() {
             <p>
               ساهم في إيصال التعلم التقني للمتعلمين، شارك روابطك الخاصة، وتابع أرباحك وتحويلاتك من لوحة سفير واحدة.
             </p>
-            <Link to="/register?as=ambassador" className="landing-cta-pill">
-              انضم كسفير الآن
-            </Link>
+            <a
+                href={mailtoUrl(AMBASSADOR_SUBJECT)}
+                className="landing-cta-pill"
+              >
+                تواصل معنا للانضمام كسفير
+            </a>
           </div>
           <div className="ambassador-public-float ambassador-public-float--a">عوائد مالية</div>
           <div className="ambassador-public-float ambassador-public-float--b">روابط خاصة</div>
@@ -244,9 +258,12 @@ export function AmbassadorJoinPage() {
               </article>
             ))}
           </div>
-          <Link to="/register?as=ambassador" className="landing-cta-pill">
-            انضم كسفير الآن
-          </Link>
+          <a
+              href={mailtoUrl(AMBASSADOR_SUBJECT)}
+              className="landing-cta-pill"
+            >
+              تواصل معنا للانضمام كسفير
+          </a>
         </Container>
       </section>
 
@@ -298,9 +315,12 @@ export function MentorJoinPage() {
             <p>
               انضم كمرشد في إترا وساعد المتعلمين على بناء مهاراتهم من خلال محتوى منظم، جلسات مباشرة، ومتابعة عملية.
             </p>
-            <Link to="/register?as=mentor" className="landing-cta-pill">
-              انضم كمرشد الآن
-            </Link>
+            <a
+                href={mailtoUrl(MENTOR_SUBJECT)}
+                className="landing-cta-pill"
+              >
+                تواصل معنا للانضمام كمرشد
+            </a>
           </div>
           <div className="ambassador-public-float ambassador-public-float--a">عمل مرن</div>
           <div className="ambassador-public-float ambassador-public-float--b">دروس مباشرة</div>
@@ -384,9 +404,9 @@ export function MentorJoinPage() {
               </article>
             ))}
           </div>
-          <Link to="/register?as=mentor" className="landing-cta-pill">
-            انضم كمرشد
-          </Link>
+          <a href={mailtoUrl(MENTOR_SUBJECT)} className="landing-cta-pill">
+            تواصل معنا للانضمام كمرشد
+          </a>
         </Container>
       </section>
 
@@ -407,9 +427,12 @@ export function MentorJoinPage() {
               </article>
             )}
           </div>
-          <Link to="/register?as=mentor" className="landing-cta-pill mentor-public-bottom-cta">
-            انضم كمرشد
-          </Link>
+          <a
+              href={mailtoUrl(MENTOR_SUBJECT)}
+              className="landing-cta-pill mentor-public-bottom-cta"
+            >
+              انضم كمرشد
+          </a>
         </Container>
       </section>
 
@@ -606,77 +629,6 @@ export function AboutPage() {
         </Container>
       </section>
     </div>
-  )
-}
-
-export function PricingPage() {
-  const [yearly, setYearly] = useState(false)
-  return (
-    <Container style={{ paddingBlock: 48, textAlign: 'center' }}>
-      <h2 className="etra-h2">اشتراكات إترا</h2>
-      <p className="etra-body" style={{ marginTop: 8 }}>
-        اختر الخطة المناسبة لمسارك
-      </p>
-      <div style={{ marginTop: 24, display: 'inline-flex', background: 'var(--bg-section-gray)', padding: 4, borderRadius: 999 }}>
-        <button
-          type="button"
-          className={`etra-btn etra-btn--md ${!yearly ? 'etra-btn--primary' : 'etra-btn--ghost'}`}
-          onClick={() => setYearly(false)}
-        >
-          شهري
-        </button>
-        <button
-          type="button"
-          className={`etra-btn etra-btn--md ${yearly ? 'etra-btn--primary' : 'etra-btn--ghost'}`}
-          onClick={() => setYearly(true)}
-        >
-          سنوي — وفّر ٢٠٪
-        </button>
-      </div>
-      <div
-        className="pricing-grid"
-        style={{ marginTop: 40, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 24, textAlign: 'start' }}
-      >
-        {[
-          { name: 'عضوية إترا', price: yearly ? '٤٩٩' : '٤٩', feat: ['محتوى منشور', 'إدارة الاشتراك', 'دفع مرتبط بالباكند'], highlight: true },
-        ].map((p) => (
-          <Card
-            key={p.name}
-            style={
-              p.highlight
-                ? { borderWidth: 2, borderColor: 'var(--color-primary)', transform: 'scale(1.02)' }
-                : undefined
-            }
-          >
-            {p.highlight ? (
-              <div style={{ textAlign: 'center', marginBottom: 12 }}>
-                <Badge tone="brand">الأكثر شيوعاً</Badge>
-              </div>
-            ) : null}
-            <h3 className="etra-h3">{p.name}</h3>
-            <p className="etra-display" style={{ fontSize: 40, marginTop: 8 }}>
-              {p.price}{' '}
-              <span className="etra-small" style={{ color: 'var(--text-muted)' }}>
-                {yearly ? 'ريال/سنة' : 'ريال/شهر'}
-              </span>
-            </p>
-            <ul className="etra-small" style={{ marginTop: 16, paddingInlineStart: 20 }}>
-              {p.feat.map((f) => (
-                <li key={f} style={{ marginBottom: 8 }}>
-                  ✓ {f}
-                </li>
-              ))}
-            </ul>
-            <Button variant="primary" block style={{ marginTop: 20 }} to="/store/subscriptions">
-              اشترك الآن
-            </Button>
-          </Card>
-        ))}
-      </div>
-      <p className="etra-small" style={{ marginTop: 40 }}>
-        الدفع الآمن عبر Moyasar + مدى + فيزا + Apple Pay
-      </p>
-    </Container>
   )
 }
 

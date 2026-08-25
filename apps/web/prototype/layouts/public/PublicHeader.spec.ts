@@ -24,8 +24,13 @@ describe('public header About navigation', () => {
     expect(activePrimaryLinkTo('/bootcamps/example', '')).toBe('/bootcamps')
   })
 
-  it('highlights pricing on the pricing page only', () => {
-    expect(activePrimaryLinkTo('/pricing', '')).toBe('/pricing')
-    expect(activePrimaryLinkTo('/store/products', '')).toBeNull()
+  it('يُعلّم المتجر في صفحته وفي صفحة الدورة المفردة', () => {
+    expect(activePrimaryLinkTo('/store/products', '')).toBe('/store/products')
+    expect(activePrimaryLinkTo('/courses/intro-python', '')).toBe('/store/products')
+  })
+
+  /** `/pricing` أُزيل مع إيقاف بيع الاشتراك ويُوجَّه إلى المتجر. */
+  it('لا يُعلّم شيئاً على المسار المُزال', () => {
+    expect(activePrimaryLinkTo('/pricing', '')).toBeNull()
   })
 })

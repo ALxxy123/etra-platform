@@ -37,7 +37,10 @@ describe('SeoService', () => {
     expect(xml).toContain('<lastmod>2026-08-01</lastmod>');
     expect(xml).toContain('<loc>https://etra.sa/blog/why-arabic-content</loc>');
     // الصفحات الثابتة تبقى موجودة مع المحتوى الديناميكي
-    expect(xml).toContain('<loc>https://etra.sa/pricing</loc>');
+    expect(xml).toContain('<loc>https://etra.sa/store/products</loc>');
+    // بيع الاشتراك موقوف، فلا تُدعى محرّكات البحث إلى صفحتيه المحذوفتين
+    expect(xml).not.toContain('/pricing');
+    expect(xml).not.toContain('/store/subscriptions');
   });
 
   it('يهرب المحارف الخاصة في الروابط', async () => {
@@ -94,8 +97,16 @@ describe('SeoService', () => {
   });
 
   it('يتجاهل الشرطة الأخيرة والاستعلام', async () => {
-    const meta = await build().metaFor('/pricing/?utm_source=x');
+    const meta = await build().metaFor('/store/products/?utm_source=x');
 
-    expect(meta?.canonical).toBe('https://etra.sa/pricing');
+    expect(meta?.canonical).toBe('https://etra.sa/store/products');
+  });
+
+  /** المسار مُزال مع إيقاف بيع الاشتراك — لا وسوم مشاركة لصفحة لم تعد تُقدَّم. */
+  it('لا يعيد وسوماً للمسارات المُزالة', async () => {
+    const service = build();
+
+    expect(await service.metaFor('/pricing')).toBeNull();
+    expect(await service.metaFor('/store/subscriptions')).toBeNull();
   });
 });
