@@ -1,5 +1,10 @@
 .dash-shell {
-  min-height: calc(100vh - 80px);
+  /*
+   * الشاشة كاملة: كان الحساب `calc(100vh - 80px)` يطرح ارتفاع الرأس العام،
+   * **والرأس لا يُعرض في اللوحة أصلاً** (`PublicLayout` يخفيه على مساراتها،
+   * ويخفي التذييل معه). فكانت تنقص ٨٠px تملؤها خلفية الغلاف.
+   */
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
   background:
@@ -19,9 +24,15 @@
   background: rgba(255, 255, 255, 0.9);
   border-inline-end: 1px solid rgba(82, 52, 183, 0.12);
   position: sticky;
-  top: 80px;
+  /*
+   * نفس خطأ `.dash-shell`: الإزاحة والطرح كانا لرأسٍ عام لا يُعرض في اللوحة،
+   * فيبدأ الشريط ٨٠px تحت أعلى الشاشة ويقصر عنها بالقدر نفسه. والشريط مخفيّ
+   * أصلاً دون 1024px (حيث يحلّ محلّه `.dash-mobile-bar`)، فلا يُعرض قطّ في
+   * سياق فيه رأس عام.
+   */
+  top: 0;
   align-self: flex-start;
-  height: calc(100vh - 80px);
+  height: 100vh;
   display: flex;
   flex-direction: column;
   padding: 20px 12px;
@@ -116,6 +127,22 @@
   flex: 1;
   padding: 28px;
   overflow-y: auto;
+}
+
+/*
+ * صفحات اللوحة تستعمل `<Container>` المشترك، وسقفه `--container-max: 1200px`
+ * كان يحصر الجداول والبطاقات في المنتصف ويترك ~245px فراغاً على كل جانب داخل
+ * منطقة أعرض منه أصلاً بعد الشريط الجانبي.
+ *
+ * والحشو يُصفَّر لأن `.dash-content` يوفّره (28px، و16px في الشاشات الصغيرة)،
+ * فتركه يعني حشواً مزدوجاً.
+ *
+ * ويُحصر التجاوز هنا ولا يُرفع الرمز العام: سقف 1200px مقصود في سياقات القراءة
+ * خارج اللوحة.
+ */
+.dash-content .etra-container {
+  max-width: none;
+  padding-inline: 0;
 }
 
 .dash-mobile-bar {
