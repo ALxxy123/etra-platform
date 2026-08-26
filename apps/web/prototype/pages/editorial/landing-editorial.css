@@ -84,10 +84,19 @@
   background: var(--etra-public-paper-bright);
 }
 
+/*
+ * الهيرو طبقيّ: النصّ فوق والصورة تحته بعرض كامل.
+ *
+ * كان تقسيماً جانبياً (1.1fr / 0.9fr) مصمَّماً لصورة فوتوغرافية داكنة تُقتطع
+ * خلف النصّ. وصورة الهيرو اليوم **إنفوجرافيك** يحمل نصوصاً عربية صغيرة، وفي
+ * عمود ~792px تصير غير مقروءة — أي معلومة تتظاهر بأنها زينة.
+ *
+ * و`min-height` أُزيل: كان يملأ الشاشة حين كان العمودان متجاورين، ومع التكديس
+ * يضيف فراغاً بلا داعٍ.
+ */
 .editorial-intro__grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-  min-height: min(620px, calc(100vh - 84px));
+  grid-template-columns: minmax(0, 1fr);
   border-block-end: 1px solid var(--etra-public-rule);
 }
 
@@ -96,7 +105,6 @@
   flex-direction: column;
   justify-content: center;
   padding-block: clamp(34px, 4vw, 50px);
-  padding-inline-end: clamp(20px, 3vw, 60px);
 }
 
 .editorial-intro__eyebrow {
@@ -189,62 +197,40 @@
   background: transparent;
 }
 
-.editorial-manifesto {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 22px 0 0;
-  padding: 0;
-  border-block: 1px solid var(--etra-public-rule);
-  list-style: none;
-}
-
-.editorial-manifesto li {
-  min-height: 66px;
-  padding: 15px 14px;
-  color: var(--etra-public-ink);
-  border-inline-start: 1px solid var(--etra-public-rule);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.editorial-manifesto li:first-child {
-  border-inline-start: 0;
-}
-
-.editorial-manifesto span {
-  display: block;
-  margin-block-end: 8px;
-  color: var(--etra-public-violet);
-  font-size: 12px;
-}
-
 .editorial-intro__media {
-  position: relative;
   min-width: 0;
   margin: 0;
-  overflow: hidden;
-  border-inline-start: 1px solid var(--etra-public-rule);
+  padding-block-end: clamp(28px, 4vw, 44px);
+  border-block-start: 1px solid var(--etra-public-rule);
 }
 
+/*
+ * حُذفت ثلاث خصائص كانت تُفسد الإنفوجرافيك: `object-fit: cover` (يقتطع
+ * بطاقاته الطرفية)، و`filter: saturate(0.2)` (يسحب البنفسجي إلى الرمادي —
+ * وُضع ليُبعد صورة فوتوغرافية خلف النصّ)، و`min-height: 540px` (يفرض ارتفاعاً
+ * يخالف نسبته).
+ *
+ * و`max-width` عند المقاس الأصلي مقصود: الإطار العام 1840px، فبلا سقف تُمدّ
+ * الصورة 1.15× فوق مقاسها وتفقد حدّة نصوصها الصغيرة — وقراءة تلك النصوص هي
+ * سبب عرضها كاملةً أصلاً. فلا تكبير يُشوّش، ولا تصغير يُخفي.
+ */
 .editorial-intro__media img {
+  display: block;
   width: 100%;
-  height: 100%;
-  min-height: 540px;
-  object-fit: cover;
-  filter: saturate(0.2) contrast(1.05);
+  max-width: 1535px;
+  height: auto;
+  margin-inline: auto;
 }
 
+/* سطر عادي تحت الصورة: التسمية كانت مطبوعة فوقها بخلفية داكنة، وهو ما يناسب
+   صورة فوتوغرافية داكنة لا إنفوجرافيك فاتحاً. */
 .editorial-intro__media figcaption {
-  position: absolute;
-  inset-inline: 18px;
-  inset-block-end: 18px;
-  width: fit-content;
-  max-width: calc(100% - 36px);
-  padding: 9px 12px;
-  color: var(--etra-public-paper-bright);
-  background: var(--etra-public-ink);
-  border-radius: 6px;
-  font-size: 12px;
+  max-width: 1535px;
+  margin-inline: auto;
+  padding-block-start: 14px;
+  color: var(--etra-public-muted);
+  font-size: 13px;
+  text-align: center;
 }
 
 .editorial-bootcamps {
@@ -901,8 +887,6 @@
 
 @media (max-width: 820px) {
   .editorial-intro__grid {
-    grid-template-columns: 1fr;
-    min-height: auto;
     padding-inline: 0;
   }
 
@@ -915,36 +899,12 @@
     font-size: clamp(44px, 13vw, 72px);
   }
 
-  .editorial-intro__media {
-    border-block-start: 1px solid var(--etra-public-rule);
-    border-inline-start: 0;
-  }
-
-  .editorial-intro__media img {
-    min-height: 340px;
-  }
-
   .editorial-actions {
     flex-direction: column;
   }
 
   .editorial-button {
     width: 100%;
-  }
-
-  .editorial-manifesto {
-    grid-template-columns: 1fr;
-  }
-
-  .editorial-manifesto li,
-  .editorial-manifesto li:first-child {
-    min-height: 0;
-    border-inline-start: 0;
-    border-block-start: 1px solid var(--etra-public-rule);
-  }
-
-  .editorial-manifesto li:first-child {
-    border-block-start: 0;
   }
 
   .editorial-section-head,
