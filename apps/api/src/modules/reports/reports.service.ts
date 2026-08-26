@@ -89,6 +89,19 @@ export class ReportsService {
 
     // `unit` من enum مغلق في المخطط، لكنه يُحقن في SQL كثابت لا كمعامل،
     // فنمرّره عبر Prisma.raw بعد تقييده بقائمة بيضاء صريحة.
+    //
+    // ⚠️ في `sales` أدناه: **تحويل واحد** لا اثنان. `paidAt` من نوع timestamptz،
+    // فـ`at time zone <tz>` وحده يعطي وقت الرياض المحلي (timestamp بلا منطقة)
+    // وهو ما يطابق نوع `series.bucket` وقيمته.
+    //
+    // كان قبله `at time zone 'UTC' at time zone <tz>`: الأول يعطي UTC ساذجاً
+    // صحيحاً، لكن الثاني يُعيد **تفسير** ذلك الساذج على أنه توقيت الرياض،
+    // فيرجع timestamptz مزاحاً ٣ ساعات للخلف. فيختلف طرفا الربط نوعاً وقيمةً،
+    // ولا يطابق شيئاً، فتظهر كل الإيرادات **صفراً** في الرسم البياني.
+    //
+    // وبما أن الإزاحة ٣ ساعات، كان اليوم يختلف فقط حين يقع وقت الرياض بين
+    // منتصف الليل والثالثة فجراً — عطل كامن يظهر في تلك الساعات وحدها، وهو
+    // ما جعله يمرّ في الاختبارات شهوراً ثم يُسقط CI فجأة.
     const truncUnit = Prisma.raw(`'${whitelistUnit(unit)}'`);
     const tz = Prisma.raw(`'${REPORT_TZ}'`);
 
@@ -102,7 +115,7 @@ export class ReportsService {
       ),
       sales as (
         select
-          date_trunc(${truncUnit}, "paidAt" at time zone 'UTC' at time zone ${tz}) as bucket,
+          date_trunc(${truncUnit}, "paidAt" at time zone ${tz}) as bucket,
           coalesce(sum(amount), 0)::float8 as revenue,
           count(*)::int as orders
         from payments

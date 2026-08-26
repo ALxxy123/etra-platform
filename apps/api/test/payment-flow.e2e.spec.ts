@@ -451,7 +451,7 @@ describeE2E('المسار المالي (e2e)', () => {
       .expect(403);
   });
 
-  it('تغيير سعر الخطة من الإعدادات ينعكس على الشراء فوراً', async () => {
+  it('تغيير سعر الخطة من الإعدادات ينعكس في الخطط المعروضة', async () => {
     await http()
       .patch('/api/settings/admin')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -461,14 +461,21 @@ describeE2E('المسار المالي (e2e)', () => {
     const plansRes = await http().get('/api/settings/plans').expect(200);
     const plans = unwrap<Array<{ plan: string; price: number }>>(plansRes.body);
     expect(plans.find((p) => p.plan === 'MONTHLY')?.price).toBe(79);
+  });
 
-    const res = await http()
+  /**
+   * كان هذا الاختبار يشتري اشتراكاً ويتحقّق أن السعر الجديد سرى عليه. وبيع
+   * الاشتراك أُوقف لأنه كان يأخذ مالاً متكرّراً ولا يمنح الوصول لأي محتوى
+   * (انظر `payments.controller.ts::paySubscription`)، فصار المتوقَّع رفضاً.
+   *
+   * ويُفحص هنا لا في الواجهة وحدها: إخفاء الصفحة لا يمنع نداء المسار مباشرة.
+   */
+  it('شراء الاشتراك موقوف ويردّ رفضاً واضحاً', async () => {
+    await http()
       .post('/api/payments/subscription')
       .set('Authorization', `Bearer ${studentToken}`)
       .send({ plan: 'MONTHLY' })
-      .expect(201);
-    const { payment } = unwrap<{ payment: { amount: string } }>(res.body);
-    expect(Number(payment.amount)).toBe(79);
+      .expect(403);
   });
 
   it('لا يكشف إعدادات الفوترة الداخلية في الإعدادات العامة', async () => {
