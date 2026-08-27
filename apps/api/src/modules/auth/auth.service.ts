@@ -400,7 +400,15 @@ export class AuthService {
   }
 
   /** يولّد رابط إعادة تعيين كلمة المرور ويرسله عبر مزود التسليم المكوّن. */
-  async requestPasswordReset(email: string): Promise<{ token: string } | null> {
+  /**
+   * @param deliver يرسل رسالة «إعادة تعيين كلمة المرور» القياسية. يُمرَّر
+   * `false` حين يتولّى المستدعي إرسال رسالة بسياقه هو (قبول طلب الإرشاد)،
+   * فلا تصل رسالتان إحداهما بلا سياق.
+   */
+  async requestPasswordReset(
+    email: string,
+    deliver = true,
+  ): Promise<{ token: string } | null> {
     if (!this.mail.isConfigured) {
       throw new ServiceUnavailableException(
         'خدمة إعادة تعيين كلمة المرور غير مفعّلة حالياً',
@@ -430,7 +438,7 @@ export class AuthService {
         },
       }),
     ]);
-    await this.deliverPasswordResetEmail(user.email, raw);
+    if (deliver) await this.deliverPasswordResetEmail(user.email, raw);
     return { token: raw };
   }
 
@@ -489,10 +497,12 @@ export class AuthService {
     };
   }
 
-  private async deliverPasswordResetEmail(
-    email: string,
-    token: string,
-  ): Promise<void> {
+  /**
+   * رابط تعيين كلمة المرور من رمز خام. عامّ لأن مسارات أخرى تُصدر الرمز ثم
+   * ترسله برسالة سياقها مختلف — قبول طلب الإرشاد مثلاً يرحّب بالمرشد بدل أن
+   * يخبره أن أحداً طلب إعادة تعيين.
+   */
+  passwordResetUrl(token: string): string {
     const webOrigin =
       this.config.get<string>('WEB_ORIGIN') ?? 'http://localhost:3000';
     const resetUrl = new URL(
@@ -500,9 +510,15 @@ export class AuthService {
         `${webOrigin}/reset-password`,
     );
     resetUrl.searchParams.set('token', token);
+    return resetUrl.toString();
+  }
 
+  private async deliverPasswordResetEmail(
+    email: string,
+    token: string,
+  ): Promise<void> {
     const delivered = await this.mail.send(
-      passwordResetEmail(email, resetUrl.toString()),
+      passwordResetEmail(email, this.passwordResetUrl(token)),
     );
     if (!delivered) {
       // لا نُبقي المستخدم ينتظر رسالة لن تصل

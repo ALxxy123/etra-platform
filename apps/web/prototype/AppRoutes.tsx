@@ -47,6 +47,7 @@ import {
 } from './pages/adminOperations'
 import { AdminBootcamps } from './pages/adminBootcamps'
 import { AdminCategories } from './pages/adminCategories'
+import { AdminMentorRequests } from './pages/adminMentorRequests'
 import { AdminCoupons } from './pages/adminCoupons'
 import { AdminCommunity } from './pages/adminCommunity'
 import {
@@ -209,6 +210,7 @@ export function AppRoutes() {
           <Route path="tracks" element={<AdminTracks />} />
           <Route path="bootcamps" element={<AdminBootcamps />} />
           <Route path="categories" element={<AdminCategories />} />
+          <Route path="mentor-requests" element={<AdminMentorRequests />} />
           <Route path="blog" element={<AdminBlog />} />
         </Route>
       </Route>
