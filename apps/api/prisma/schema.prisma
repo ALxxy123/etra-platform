@@ -234,6 +234,7 @@ model User {
   assignedTickets  SupportTicket[]  @relation("TicketAssignee")
   supportMessages  SupportMessage[]
   announcements    Announcement[]   @relation("AnnouncementAuthor")
+  reviewedMentorApplications MentorApplication[] @relation("MentorApplicationReviewer")
 
   // Live sessions
   mentoredSessions    LiveSession[]        @relation("SessionMentor")
@@ -1569,4 +1570,52 @@ model CodeSnippet {
   @@unique([userId, lessonId, language])
   @@index([userId])
   @@map("code_snippets")
+}
+
+// ============================================================================
+// طلبات الانضمام كمرشد
+// ============================================================================
+
+enum MentorApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// طلب انضمام كمرشد يملؤه زائر بلا حساب.
+///
+/// المرشد **لا يسجّل نفسه** في المنصة: التسجيل العام يُنشئ طالباً دائماً
+/// (`auth.service.ts`)، وحساب المرشد يُنشأ عند قبول طلبه فيدخل ولا يسجّل.
+/// ولذلك هذا الجدول مستقلّ عن `User` — المتقدّم ليس مستخدماً بعد.
+model MentorApplication {
+  id                String                  @id @default(uuid()) @db.Uuid
+  fullName          String
+  email             String
+  phone             String?
+  /// مجال الإرشاد من مجالات إترا المعتمدة
+  domain            String
+  yearsOfExperience Int
+  /// لينكدإن أو جيتهب أو معرض أعمال
+  link              String?
+  bio               String
+  status            MentorApplicationStatus @default(PENDING)
+
+  /// أثر المراجعة: من بتّ في الطلب ومتى، وسبب الرفض إن وُجد
+  reviewedAt   DateTime?
+  reviewedById String?   @db.Uuid
+  reviewNote   String?
+
+  /// الحساب المُنشأ عند القبول — يربط الطلب بالمرشد الذي صار عضواً
+  createdUserId String? @db.Uuid
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  reviewedBy User? @relation("MentorApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  // البريد ليس فريداً مطلقاً: من رُفض قد يتقدّم ثانيةً بخبرة أحدث. ويُمنع
+  // التكرار **المعلَّق** وحده في الخدمة، فلا يزدحم على الأدمن طلبان لشخص واحد.
+  @@index([status, createdAt])
+  @@index([email])
+  @@map("mentor_applications")
 }

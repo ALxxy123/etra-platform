@@ -26,6 +26,7 @@ import {
   Trophy,
   Upload,
   UserRound,
+  UserPlus,
   Users,
   Wallet,
 } from 'lucide-react'
@@ -147,6 +148,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     title: 'المستخدمون والدعم',
     items: [
       { to: '/admin/users', label: 'المستخدمون', icon: Users },
+      { to: '/admin/mentor-requests', label: 'طلبات انضمام إرشاد', icon: UserPlus },
       { to: '/admin/community', label: 'المجتمع والإشراف', icon: MessagesSquare },
       { to: '/admin/support', label: 'تذاكر الدعم', icon: LifeBuoy },
     ],

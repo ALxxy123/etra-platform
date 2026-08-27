@@ -368,3 +368,70 @@ export function abandonedCheckoutEmail(params: {
     ].join('\n'),
   };
 }
+
+/** يصل المتقدّم عند قبول طلبه — ومعه رابط تعيين كلمة المرور لحسابه الجديد. */
+export function mentorApplicationApprovedEmail(params: {
+  to: string;
+  fullName: string;
+  setPasswordUrl: string;
+}): MailMessage {
+  const title = 'قُبل طلب انضمامك كمرشد في إترا';
+  return {
+    to: params.to,
+    subject: `${title} 🎉`,
+    html: layout(
+      title,
+      `<p style="margin:0 0 6px">أهلاً ${escapeHtml(params.fullName)}،</p>
+       <p style="margin:0;color:${MUTED}">
+         سعداء بانضمامك إلى مرشدي إترا. أنشأنا حسابك، ويبقى أن تختار كلمة مرورك
+         للدخول إلى لوحة المرشد.
+       </p>
+       ${button(params.setPasswordUrl, 'تعيين كلمة المرور')}
+       <p style="margin:0;font-size:14px;color:${MUTED}">
+         ينتهي الرابط خلال ساعة واحدة. إن انتهى فاطلب رابطاً جديداً من صفحة
+         «نسيت كلمة المرور» ببريدك هذا.
+       </p>
+       <p style="margin:8px 0 0;font-size:12px;direction:ltr;text-align:left;word-break:break-all;color:${BRAND}">${escapeHtml(params.setPasswordUrl)}</p>`,
+      'قُبل طلبك — عيّن كلمة مرورك للدخول',
+    ),
+    text: [
+      `أهلاً ${params.fullName}،`,
+      'قُبل طلب انضمامك كمرشد في إترا، وأنشأنا حسابك.',
+      `عيّن كلمة مرورك خلال ساعة: ${params.setPasswordUrl}`,
+      'إن انتهى الرابط فاطلب رابطاً جديداً من صفحة «نسيت كلمة المرور».',
+    ].join('\n\n'),
+  };
+}
+
+/** يصل المتقدّم عند الرفض. سبب الرفض يُذكر إن كتبه الأدمن. */
+export function mentorApplicationRejectedEmail(params: {
+  to: string;
+  fullName: string;
+  reviewNote?: string | null;
+}): MailMessage {
+  const title = 'بخصوص طلب انضمامك كمرشد في إترا';
+  const reason = params.reviewNote?.trim();
+  return {
+    to: params.to,
+    subject: `${title}`,
+    html: layout(
+      title,
+      `<p style="margin:0 0 6px">أهلاً ${escapeHtml(params.fullName)}،</p>
+       <p style="margin:0;color:${MUTED}">
+         شكراً لاهتمامك بالانضمام إلى مرشدي إترا. لم نتمكّن من قبول طلبك في هذه
+         المرحلة.
+       </p>
+       ${reason ? note(escapeHtml(reason)) : ''}
+       <p style="margin:16px 0 0;color:${MUTED}">
+         بابنا يبقى مفتوحاً — يسعدنا أن تتقدّم مجدداً حين تتغيّر خبرتك أو مجالك.
+       </p>`,
+      'تحديث بخصوص طلب الانضمام',
+    ),
+    text: [
+      `أهلاً ${params.fullName}،`,
+      'شكراً لاهتمامك بالانضمام إلى مرشدي إترا. لم نتمكّن من قبول طلبك في هذه المرحلة.',
+      ...(reason ? [`الملاحظة: ${reason}`] : []),
+      'يسعدنا أن تتقدّم مجدداً حين تتغيّر خبرتك أو مجالك.',
+    ].join('\n\n'),
+  };
+}

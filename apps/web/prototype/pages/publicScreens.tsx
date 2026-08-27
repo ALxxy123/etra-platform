@@ -18,7 +18,7 @@ import { Button } from '../components/Button/Button'
 import { Card } from '../components/Card/Card'
 import { Container } from '../components/Container/Container'
 import { Logo } from '../components/Logo/Logo'
-import { InputField } from '../components/InputField/InputField'
+import { InputField, SelectField, TextAreaField } from '../components/InputField/InputField'
 import {
   ALL_TOPICS,
   BLOG_POSTS,
@@ -54,6 +54,7 @@ import {
 } from '../lib/backendData'
 import { OtpForm } from '../components/OtpForm/OtpForm'
 import { backendErrorMessage, backendPost } from '../lib/backendClient'
+import { MENTOR_DOMAINS } from '@etra/validators'
 import './landing-shaguf.css'
 import './register-page.css'
 import './cart-page.css'
@@ -134,12 +135,10 @@ export function ProjectConsultingGatePage() {
 }
 
 /**
- * الانضمام يمرّ ببريد إترا لا بنموذج تسجيل: **لا يوجد نظام طلبات في المنصّة**
- * (لا جدول ولا مسار API)، و`auth.service` يفرض دور الطالب على كل تسجيل. فزرّ
- * «انضم» الذي كان يوجّه إلى `/register?as=mentor` كان يحوّل المتقدّم إلى طالب
- * بصمت ولا يصله ردّ أبداً. الموضوع يسبق البريد ليصل مصنَّفاً.
+ * انضمام السفير ما زال يمرّ ببريد إترا: لا يوجد نظام طلبات للسفراء بعد
+ * (بخلاف المرشد الذي صار له نموذج ومسار وجدول). والموضوع يسبق البريد ليصل
+ * مصنَّفاً.
  */
-const MENTOR_SUBJECT = 'طلب انضمام كمرشد'
 const AMBASSADOR_SUBJECT = 'طلب انضمام كسفير'
 
 const ambassadorPerks = [
@@ -172,28 +171,38 @@ const mentorPerks = [
   { title: 'أدوات تفاعلية', text: 'اختبارات، واجبات، وملاحظات تساعدك على توجيه المتعلمين بوضوح.' },
 ]
 
+/**
+ * ما يقدّمه المرشد فعلاً في إترا. حُذف منها «تجميعات» و«مواد جامعية»
+ * و«قدرات وتحصيلي»: مفاهيم اختبارات مدرسية وجامعية لا تخصّ منصّة تقنية،
+ * ولا يوجد في المنصّة ما يقابلها.
+ *
+ * وما بقي مبنيّ على قدرات موجودة فعلاً: محرّر المحتوى (دروس مسجّلة)، والجلسات
+ * المباشرة، والمعسكرات، ومنشئ الاختبارات، والواجبات بمراجعتها، ومحرّر الأكواد.
+ */
 const mentorTools = [
-  'دروس مسجلة',
-  'دروس مباشرة',
-  'اختبارات',
-  'تجميعات',
-  'مواد تعليمية',
-  'مواد جامعية',
-  'معسكرات تدريبية',
-  'قدرات وتحصيلي',
+  'دروس مسجّلة',
+  'جلسات مباشرة',
+  'معسكرات تقنية',
+  'اختبارات قصيرة',
+  'واجبات ومراجعتها',
+  'تمارين في محرّر الأكواد',
+  'مشاريع تطبيقية',
+  'إرشاد فردي',
 ]
 
 const mentorJourney = [
-  { title: 'راسلنا بخبرتك', text: 'أرسل لنا نبذة عن خبرتك التعليمية والتقنية على بريد إترا.' },
-  { title: 'نتحدّث ونرتّب المحتوى', text: 'نتفق على المسار ونساعدك في تجهيز طريقة الشرح.' },
-  { title: 'نفعّل حسابك كمرشد', text: 'نرقّي حسابك، فتبدأ بجلساتك ومحتواك ومتابعة طلابك.' },
+  { title: 'عبّئ نموذج الطلب', text: 'اذكر مجالك وخبرتك ونبذة عمّا تريد تقديمه في إترا.' },
+  { title: 'نراجع طلبك', text: 'يصل الطلب لفريق إترا مباشرة، ونتواصل معك إن احتجنا تفاصيل.' },
+  { title: 'نُنشئ حسابك كمرشد', text: 'عند القبول يصلك رابط لتعيين كلمة مرورك، فتدخل لوحة المرشد.' },
 ]
 
 const mentorTestimonials: Array<{ name: string; text: string }> = []
 
 const mentorFaqs = [
   { q: 'ما هي منصة إترا؟', a: 'إترا منصة تمكين تقني تجمع بين التعلم، الإرشاد، والمشاريع العملية لمساعدة المتعلمين على دخول سوق العمل.' },
-  { q: 'كيف أنضم كمرشد في إترا؟', a: 'راسلنا على بريد إترا بنبذة عن خبرتك، ونتحدّث معك على التفاصيل ثم نفعّل حسابك كمرشد.' },
+  { q: 'كيف أنضم كمرشد في إترا؟', a: 'عبّئ نموذج الطلب في هذه الصفحة. يصل الطلب لفريق إترا، وعند القبول نُنشئ حسابك ويصلك رابط لتعيين كلمة المرور.' },
+  { q: 'هل أسجّل حساباً بنفسي كمرشد؟', a: 'لا. حساب المرشد يُنشأ بعد قبول طلبك، ثم تدخل به. والتسجيل العام في المنصة للمتعلمين.' },
+  { q: 'ما المجالات التي تقبلونها؟', a: 'مجالات إترا التقنية: البرمجة، والشبكات، وتصميم UI/UX، وتحليل البيانات، والذكاء الاصطناعي، والأمن السيبراني.' },
   { q: 'كيف يمكنني الحصول على المحتوى التعليمي؟', a: 'بعد تفعيل حسابك كمرشد، تستطيع إدارة المحتوى والجلسات من لوحة المرشد الخاصة بك.' },
   { q: 'ماهو الدخل المتوقع عند انضمامي كمرشد؟', a: 'يعتمد على عدد المتعلمين والجلسات والمحتوى المقدم، وتظهر تفاصيل الأرباح داخل لوحة المرشد.' },
   { q: 'هل يوجد راتب شهري للمرشد؟', a: 'النموذج يعتمد على العوائد المرتبطة بالجلاسات أو الاشتراكات حسب آلية المنصة.' },
@@ -317,6 +326,117 @@ export function AmbassadorJoinPage() {
   )
 }
 
+/**
+ * نموذج طلب الانضمام كمرشد.
+ *
+ * زائر بلا حساب يملؤه — فالمرشد لا يسجّل نفسه في إترا: التسجيل العام يُنشئ
+ * طالباً دائماً، وحساب المرشد يُنشأ عند قبول طلبه فيدخل ولا يسجّل.
+ * والمجالات تُقرأ من `@etra/validators` فتبقى قائمة واحدة مع الباكند.
+ */
+function MentorApplicationForm() {
+  const [sent, setSent] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const form = new FormData(event.currentTarget)
+    setBusy(true)
+    setError(null)
+    try {
+      await backendPost(
+        '/mentor-applications',
+        {
+          fullName: String(form.get('fullName') ?? '').trim(),
+          email: String(form.get('email') ?? '').trim(),
+          phone: String(form.get('phone') ?? '').trim() || undefined,
+          domain: String(form.get('domain') ?? ''),
+          yearsOfExperience: Number(form.get('yearsOfExperience') ?? 0),
+          link: String(form.get('link') ?? '').trim() || undefined,
+          bio: String(form.get('bio') ?? '').trim(),
+        },
+        false,
+      )
+      setSent(true)
+    } catch (err) {
+      setError(backendErrorMessage(err, 'تعذّر إرسال الطلب. حاول مجدداً.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (sent) {
+    return (
+      <Card style={{ display: 'grid', gap: 10, textAlign: 'center' }}>
+        <p style={{ fontSize: 44, margin: 0 }}>✅</p>
+        <h3 className="etra-h3" style={{ margin: 0 }}>
+          وصلنا طلبك
+        </h3>
+        <p className="etra-small" style={{ margin: 0 }}>
+          يراجعه فريق إترا، وعند القبول يصلك بريد فيه رابط لتعيين كلمة مرورك
+          والدخول إلى لوحة المرشد.
+        </p>
+      </Card>
+    )
+  }
+
+  return (
+    <Card>
+      <form onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+          <InputField id="ma-name" name="fullName" label="الاسم الكامل" required />
+          <InputField id="ma-email" name="email" type="email" label="البريد الإلكتروني" required />
+          <InputField id="ma-phone" name="phone" label="الجوال (اختياري)" placeholder="05xxxxxxxx" />
+          <SelectField id="ma-domain" name="domain" label="المجال" required defaultValue="">
+            <option value="" disabled>
+              اختر مجالك
+            </option>
+            {MENTOR_DOMAINS.map((domain) => (
+              <option key={domain} value={domain}>
+                {domain}
+              </option>
+            ))}
+          </SelectField>
+          <InputField
+            id="ma-years"
+            name="yearsOfExperience"
+            type="number"
+            min={0}
+            max={60}
+            label="سنوات الخبرة"
+            required
+          />
+          <InputField
+            id="ma-link"
+            name="link"
+            label="رابط أعمالك (اختياري)"
+            placeholder="لينكدإن أو جيتهب"
+          />
+        </div>
+        <TextAreaField
+          id="ma-bio"
+          name="bio"
+          label="نبذة عنك وعمّا تريد تقديمه"
+          required
+          rows={5}
+        />
+        {error ? (
+          <p className="register-page__error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <Button variant="primary" block disabled={busy}>
+          {busy ? 'جارٍ الإرسال...' : 'أرسل الطلب'}
+        </Button>
+        <p className="etra-small" style={{ margin: 0, textAlign: 'center' }}>
+          حساب المرشد يُنشأ بعد قبول الطلب — لا تحتاج تسجيلاً.
+        </p>
+      </form>
+    </Card>
+  )
+}
+
 export function MentorJoinPage() {
   return (
     <div className="ambassador-public mentor-public">
@@ -328,11 +448,8 @@ export function MentorJoinPage() {
             <p>
               انضم كمرشد في إترا وساعد المتعلمين على بناء مهاراتهم من خلال محتوى منظم، جلسات مباشرة، ومتابعة عملية.
             </p>
-            <a
-                href={mailtoUrl(MENTOR_SUBJECT)}
-                className="landing-cta-pill"
-              >
-                تواصل معنا للانضمام كمرشد
+            <a href="#mentor-apply" className="landing-cta-pill">
+                قدّم طلب الانضمام
             </a>
           </div>
           <div className="ambassador-public-float ambassador-public-float--a">عمل مرن</div>
@@ -417,9 +534,20 @@ export function MentorJoinPage() {
               </article>
             ))}
           </div>
-          <a href={mailtoUrl(MENTOR_SUBJECT)} className="landing-cta-pill">
-            تواصل معنا للانضمام كمرشد
+          <a href="#mentor-apply" className="landing-cta-pill">
+            قدّم طلب الانضمام
           </a>
+        </Container>
+      </section>
+
+      <section id="mentor-apply" className="ambassador-public-section">
+        <Container style={{ maxWidth: 760 }}>
+          <h2>نموذج طلب الانضمام</h2>
+          <p className="etra-small" style={{ marginBlock: '8px 20px' }}>
+            يصل طلبك إلى فريق إترا مباشرة. وعند القبول نُنشئ حسابك ويصلك رابط
+            لتعيين كلمة المرور.
+          </p>
+          <MentorApplicationForm />
         </Container>
       </section>
 
@@ -441,10 +569,10 @@ export function MentorJoinPage() {
             )}
           </div>
           <a
-              href={mailtoUrl(MENTOR_SUBJECT)}
+              href="#mentor-apply"
               className="landing-cta-pill mentor-public-bottom-cta"
             >
-              انضم كمرشد
+              قدّم طلب الانضمام
           </a>
         </Container>
       </section>

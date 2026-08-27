@@ -21,6 +21,7 @@ import { SettingsModule } from './modules/settings/settings.module';
 import { ModerationModule } from './modules/moderation/moderation.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
 import { CategoriesModule } from './modules/categories/categories.module';
+import { MentorApplicationsModule } from './modules/mentor-applications/mentor-applications.module';
 import { CoursesModule } from './modules/courses/courses.module';
 import { ContentModule } from './modules/content/content.module';
 import { EnrollmentsModule } from './modules/enrollments/enrollments.module';
@@ -72,6 +73,7 @@ import { SeoModule } from './modules/seo/seo.module';
     UsersModule,
     CoursesModule,
     CategoriesModule,
+    MentorApplicationsModule,
     ContentModule,
     EnrollmentsModule,
     AssignmentsModule,
