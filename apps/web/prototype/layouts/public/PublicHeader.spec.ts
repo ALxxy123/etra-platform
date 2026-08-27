@@ -5,32 +5,46 @@ import { activePrimaryLinkTo } from './PublicHeader'
 
 const root = resolve(import.meta.dirname, '../../../../..')
 
-describe('public header About navigation', () => {
-  it('points the learning-experience link at a real About section', () => {
-    const aboutPage = readFileSync(
-      resolve(root, 'apps/web/prototype/pages/publicScreens.tsx'),
+describe('public header primary navigation', () => {
+  /**
+   * كان في الشريط مدخلان لوجهة واحدة: «تجربة التعلّم» ⇒
+   * `/about#learning-experience` و«عن إترا» ⇒ `/about`. وكان الاختبار السابق
+   * يكتفي بأن المرساة موجودة، فمرّ رغم أنها تقع على قسم عنوانه «من نحن» —
+   * أي أن التسمية تناقض وجهتها. الحارس الآن على عدم تكرار الوجهة نفسها.
+   */
+  it('لا يشير مدخلان في الشريط إلى الوجهة نفسها', () => {
+    const header = readFileSync(
+      resolve(root, 'apps/web/prototype/layouts/public/PublicHeader.tsx'),
       'utf8',
     )
+    const block = header.slice(
+      header.indexOf('const primaryLinks'),
+      header.indexOf('] as const'),
+    )
+    const targets = [...block.matchAll(/to: '([^']+)'/g)].map((m) => m[1] ?? '')
 
-    expect(aboutPage).toContain('id="learning-experience"')
+    expect(targets.length).toBeGreaterThan(0)
+    expect(new Set(targets).size).toBe(targets.length)
+    // ولا مرساة داخل صفحة: المسار وحده يحسم أي مدخل نشط
+    expect(targets.every((t) => !t.includes('#'))).toBe(true)
   })
 
-  it('selects exactly one About-family link from pathname and hash', () => {
-    expect(activePrimaryLinkTo('/about', '#learning-experience')).toBe(
-      '/about#learning-experience',
-    )
-    expect(activePrimaryLinkTo('/about', '')).toBe('/about')
-    expect(activePrimaryLinkTo('/about', '#other')).toBe('/about')
-    expect(activePrimaryLinkTo('/bootcamps/example', '')).toBe('/bootcamps')
+  it('يُعلّم «عن إترا» على صفحتها', () => {
+    expect(activePrimaryLinkTo('/about')).toBe('/about')
   })
 
   it('يُعلّم المتجر في صفحته وفي صفحة الدورة المفردة', () => {
-    expect(activePrimaryLinkTo('/store/products', '')).toBe('/store/products')
-    expect(activePrimaryLinkTo('/courses/intro-python', '')).toBe('/store/products')
+    expect(activePrimaryLinkTo('/store/products')).toBe('/store/products')
+    expect(activePrimaryLinkTo('/courses/intro-python')).toBe('/store/products')
+  })
+
+  it('يُعلّم المعسكرات في صفحتها وفي صفحة المعسكر المفرد', () => {
+    expect(activePrimaryLinkTo('/bootcamps')).toBe('/bootcamps')
+    expect(activePrimaryLinkTo('/bootcamps/example')).toBe('/bootcamps')
   })
 
   /** `/pricing` أُزيل مع إيقاف بيع الاشتراك ويُوجَّه إلى المتجر. */
   it('لا يُعلّم شيئاً على المسار المُزال', () => {
-    expect(activePrimaryLinkTo('/pricing', '')).toBeNull()
+    expect(activePrimaryLinkTo('/pricing')).toBeNull()
   })
 })

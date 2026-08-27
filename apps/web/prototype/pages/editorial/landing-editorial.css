@@ -197,12 +197,17 @@
   background: transparent;
 }
 
+/*
+ * بلا خطّ فاصل بين العمودين: المسافة (`padding-inline-start`) وحدها تفصل.
+ * كان الخطّ من التخطيط القديم حين كانت الصورة فوتوغرافية داكنة تلتصق بحافة
+ * العمود فيفصل بين داكن وفاتح — أمّا مع الإنفوجرافيك الفاتح فيقع بين بياضين
+ * ويقرأ كشقّ لا كتقسيم.
+ */
 .editorial-intro__media {
   min-width: 0;
   margin: 0;
   padding-block: clamp(20px, 3vw, 36px);
   padding-inline-start: clamp(16px, 2.4vw, 44px);
-  border-inline-start: 1px solid var(--etra-public-rule);
 }
 
 /*
@@ -895,9 +900,9 @@
     padding: 48px var(--etra-public-gutter) 42px;
   }
 
+  /* الفاصل هنا أفقيّ لأن الصورة تتكدّس تحت النصّ فتلتصق كتلتان فعلاً. */
   .editorial-intro__media {
     padding-inline: var(--etra-public-gutter);
-    border-inline-start: 0;
     border-block-start: 1px solid var(--etra-public-rule);
   }
 

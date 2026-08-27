@@ -59,9 +59,16 @@ describe('ETRA public editorial foundation', () => {
       resolve(root, 'apps/web/prototype/layouts/public/PublicHeader.tsx'),
       'utf8',
     )
-    for (const label of ['الرئيسية', 'المعسكرات', 'تجربة التعلّم', 'عن إترا']) {
+    for (const label of ['الرئيسية', 'المعسكرات', 'المتجر', 'عن إترا']) {
       expect(header).toContain(label)
     }
+    // المدخل المُزال يُفحص داخل كتلة الروابط وحدها: فحص الملف كلّه يلتقط ذكره
+    // في التعليقات فيفشل زوراً.
+    const links = header.slice(
+      header.indexOf('const primaryLinks'),
+      header.indexOf('] as const'),
+    )
+    expect(links).not.toContain('تجربة التعلّم')
     expect(header).not.toMatch(/[🎯🛒💳🎓🏆]/u)
   })
 })
