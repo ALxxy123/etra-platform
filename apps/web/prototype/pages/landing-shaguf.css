@@ -1787,7 +1787,14 @@
 
 .ambassador-public-faq summary {
   min-height: 88px;
-  padding: 22px 34px 22px 86px;
+  /*
+   * حشو منطقي لا فيزيائي: الأيقونة تُوضع بـ`inset-inline-start` أي على اليمين
+   * في العربية، بينما `padding: … 86px` الفيزيائي كان يحجز المساحة على
+   * **اليسار** — فيمرّ النصّ تحت علامة `+` ويُقصّ أوّله.
+   */
+  padding-block: 22px;
+  padding-inline-start: 86px;
+  padding-inline-end: 34px;
   color: #111827;
   font-weight: var(--fw-bold);
   font-size: clamp(19px, 2vw, 24px);
@@ -1825,9 +1832,12 @@
   font-size: 30px;
 }
 
+/* الجواب يُحاذي سؤاله — نفس الحشو المنطقي. */
 .ambassador-public-faq p {
   margin: 0;
-  padding: 0 34px 28px 86px;
+  padding-block: 0 28px;
+  padding-inline-start: 86px;
+  padding-inline-end: 34px;
   color: #64748b;
   font-size: clamp(16px, 1.7vw, 20px);
   font-weight: var(--fw-medium);
