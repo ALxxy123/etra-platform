@@ -43,11 +43,18 @@ jobs:
           BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
           BACKUP_DIR: backups
         run: |
+          if [ -z "${BACKUP_DATABASE_URL}" ] || [ -z "${BACKUP_ENCRYPTION_PASSPHRASE}" ]; then
+            echo '↷ إعدادات النسخ الاحتياطي غير مكتملة — تُتخطّى عملية النسخ.'
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "skipped=false" >> "$GITHUB_OUTPUT"
           chmod +x scripts/backup-db.sh
           ./scripts/backup-db.sh
 
       # الأثر مشفّر بـAES256: من يملك صلاحية قراءة المستودع لا يملك البيانات.
       - name: Upload artifact
+        if: ${{ steps.backup.outputs.file != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: etra-db-${{ steps.backup.outputs.stamp }}
@@ -58,6 +65,7 @@ jobs:
       # نسخة خارج GitHub: نسخة احتياطية تعيش في المكان نفسه الذي قد يُفقد
       # الوصول إليه ليست نسخة احتياطية. تعمل فقط متى ضُبطت مفاتيح R2.
       - name: Copy off-site to Cloudflare R2
+        if: ${{ steps.backup.outputs.file != '' }}
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -79,6 +87,7 @@ jobs:
           echo "✔ نُسخت خارجياً إلى R2."
 
       - name: Summary
+        if: ${{ steps.backup.outputs.file != '' }}
         run: |
           {
             echo '### ✅ نسخة احتياطية ناجحة'
@@ -86,4 +95,13 @@ jobs:
             echo "- الجداول: ${{ steps.backup.outputs.tables }}"
             echo "- الملف: \`${{ steps.backup.outputs.file }}\`"
             echo '- مشفّرة بـAES256، تُحفظ ٣٠ يوماً.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Skipped summary
+        if: ${{ steps.backup.outputs.skipped == 'true' }}
+        run: |
+          {
+            echo '### ↷ نُسخة احتياطية متخطّاة'
+            echo ''
+            echo '- السبب: متغيّرات BACKUP_DATABASE_URL أو BACKUP_ENCRYPTION_PASSPHRASE غير مضبوطة.'
           } >> "$GITHUB_STEP_SUMMARY"
