@@ -12,25 +12,27 @@ import {
   type EtraUserRole,
 } from '../../lib/cartStorage'
 
+/*
+ * كان هنا مدخل «تجربة التعلّم» يشير إلى `/about#learning-experience`، أي إلى
+ * **الصفحة نفسها** التي يشير إليها «عن إترا» — مدخلان في الشريط لوجهة واحدة.
+ * والأسوأ أن المرساة تقع على قسم عنوانه «من نحن»، فالتسمية تناقض وجهتها،
+ * ولا يوجد في الموقع محتوى يصف تجربة التعلّم أصلاً ليشير إليه.
+ */
 const primaryLinks = [
   { to: '/', label: 'الرئيسية', end: true },
   { to: '/bootcamps', label: 'المعسكرات' },
   { to: '/store/products', label: 'المتجر' },
-  { to: '/about#learning-experience', label: 'تجربة التعلّم' },
   { to: '/about', label: 'عن إترا' },
 ] as const
 
 type PrimaryLinkTo = (typeof primaryLinks)[number]['to']
 
-export function activePrimaryLinkTo(
-  pathname: string,
-  hash: string,
-): PrimaryLinkTo | null {
-  if (pathname === '/about') {
-    return hash === '#learning-experience'
-      ? '/about#learning-experience'
-      : '/about'
-  }
+/**
+ * أي مدخل في الشريط يُعلَّم نشطاً لهذا المسار. لا يأخذ `hash`: لم يعد أي مدخل
+ * يشير إلى مرساة داخل صفحة، فالمسار وحده يحسم.
+ */
+export function activePrimaryLinkTo(pathname: string): PrimaryLinkTo | null {
+  if (pathname === '/about') return '/about'
   if (pathname === '/') return '/'
   // المتجر يشمل صفحة الدورة المفردة `/courses/:slug` — يفتحها الزائر القادم من
   // بحث أو رابط مُشارَك، والمدخل يجب أن يبقى مُعلَّماً وهو فيها.
@@ -66,10 +68,7 @@ export function PublicHeader() {
 
   const showCartButton = !sessionAuthed || userRole === 'student'
   const dashboardPath = dashboardPathForRole(userRole)
-  const activePrimaryLink = activePrimaryLinkTo(
-    location.pathname,
-    location.hash,
-  )
+  const activePrimaryLink = activePrimaryLinkTo(location.pathname)
 
   const onLogout = () => {
     logoutEtraSession()

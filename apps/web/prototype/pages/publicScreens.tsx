@@ -505,7 +505,9 @@ export function AboutPage() {
         </section>
       ) : null}
 
-      <section id="learning-experience" className="about-page__section about-page__section--surface">
+      {/* المعرّف يطابق العنوان: كان `learning-experience` على قسم «من نحن»،
+          وهو ما جعل مدخل «تجربة التعلّم» في الشريط يقفز إلى محتوى «عن إترا». */}
+      <section id="about-who-we-are" className="about-page__section about-page__section--surface">
         <Container>
           <h2 className="about-page__h2">من نحن</h2>
           <p className="about-page__sub">
