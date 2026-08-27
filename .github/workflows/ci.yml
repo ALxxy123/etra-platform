@@ -17,9 +17,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # بلا `version`: حقل `packageManager` في package.json هو المصدر الوحيد.
+      # تمرير الاثنين معاً يجعل الإجراء يرمي 'Multiple versions specified'
+      # ويسقط البناء في ثوانٍ — `version: 10` تعارض `pnpm@10.33.2` المثبّتة.
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10
 
       - uses: actions/setup-node@v4
         with:
@@ -83,9 +84,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # بلا `version`: حقل `packageManager` في package.json هو المصدر الوحيد.
+      # تمرير الاثنين معاً يجعل الإجراء يرمي 'Multiple versions specified'
+      # ويسقط البناء في ثوانٍ — `version: 10` تعارض `pnpm@10.33.2` المثبّتة.
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10
 
       - uses: actions/setup-node@v4
         with:
