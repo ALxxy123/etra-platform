@@ -7,9 +7,36 @@ export default function App() {
   return (
     <BrowserRouter>
       <PageviewTracker />
+      <HashScroller />
       <AppRoutes />
     </BrowserRouter>
   )
+}
+
+/**
+ * ينقل العرض إلى المرساة عند الانتقال إلى `/مسار#قسم`.
+ *
+ * المتصفّح يتولّى المراسي داخل الصفحة الواحدة وحدها. أمّا الانتقال بين صفحتين
+ * عبر الموجّه فلا تحميل فيه، فلا يقفز المتصفّح إلى شيء — ورابط يَعِد بقسم ثم
+ * يُنزل الزائر في أعلى الصفحة وعدٌ لا يُوفى.
+ *
+ * ولا يُمسّ الانتقال بلا مرساة: إضافة تمرير إلى الأعلى هناك تغيير سلوك أوسع
+ * من هذا الإصلاح.
+ */
+function HashScroller() {
+  const { pathname, hash } = useLocation()
+
+  useEffect(() => {
+    if (!hash) return
+    const id = decodeURIComponent(hash.slice(1))
+    // العنصر قد لا يكون في الشجرة بعد عند أول تصيير للمسار الجديد
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(id)?.scrollIntoView({ block: 'start' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [pathname, hash])
+
+  return null
 }
 
 /**

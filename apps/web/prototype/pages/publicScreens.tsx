@@ -1968,8 +1968,21 @@ export function LoginPage() {
               </button>
             </>
           ) : null}
+          {/*
+            المرشد يُوجَّه إلى نموذج الطلب لا إلى التسجيل: التسجيل العام يُنشئ
+            طالباً دائماً مهما أُرسل من دور، فكان «انضم كمرشد» يحوّل المتقدّم
+            إلى طالب بصمت ولا يصله ردّ. حساب المرشد يُنشأ عند قبول طلبه.
+          */}
           <p className="login-page__signup-hint">
-            ليس لديك حساب؟ <Link to={asMentor ? '/register?as=mentor' : '/register'}>{asMentor ? 'انضم كمرشد' : 'إنشاء حساب'}</Link>
+            {asMentor ? (
+              <>
+                ليس لديك حساب؟ <Link to="/mentor-join#mentor-apply">قدّم طلب انضمام كمرشد</Link>
+              </>
+            ) : (
+              <>
+                ليس لديك حساب؟ <Link to="/register">إنشاء حساب</Link>
+              </>
+            )}
           </p>
         </div>
         {asMentor ? (
