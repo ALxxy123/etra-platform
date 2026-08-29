@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { Logo3D } from '../../components/Logo3D/Logo3D'
 import { type Bootcamp } from '../../lib/bootcamps'
 import { selectEditorialBootcamps } from '../../lib/bootcampEditorial'
 import { useBackendResource } from '../../lib/useBackendResource'
@@ -191,31 +192,12 @@ export function LandingPage() {
           </div>
 
           {/*
-            إنفوجرافيك لا صورة تزيينية: يحمل مراحل الرحلة والمجالات، ولذلك
-            يُعرض بعرض كامل بلا اقتطاع ولا فلتر — ولذلك أيضاً `alt` يسرد ما
-            فيه بدل وصفه بـ«صورة توضيحية»، فمن لا يراه يجب أن يصله مضمونه.
-
-            و`fetchPriority="high"` بلا `loading="lazy"`: هذه صورة LCP، وتأجيلها
-            يؤخّر أهمّ مقياس في الصفحة. والمقاسان يحجزان النسبة فلا تقفز
-            الصفحة عند وصولها.
+            الشعار مجسَّماً بدل الإنفوجرافيك: متجهّه فيبقى حادّاً في كل مقاس،
+            وببضعة كيلوبايت بدل صورة تُحمَّل — فلم يعد للهيرو عنصر LCP ثقيل.
           */}
-          <figure className="editorial-intro__media">
-            <img
-              src="/editorial/etra-platform-journey.webp"
-              width={1535}
-              height={1024}
-              fetchPriority="high"
-              decoding="async"
-              alt={
-                'رحلة التعلّم في إترا بأربع مراحل: تعلّم بمحتوى منظم من الأساس إلى المتقدم، ' +
-                'ثم تدرّب بتمارين عملية وتطبيق مباشر، ثم نفّذ مشاريع واقعية خطوة بخطوة، ' +
-                'ثم أطلق منتجًا رقميًا جاهزًا للاستخدام. ويظهر معها واجهة مسارات التعلّم ' +
-                'ولوحة تحكّم، وستّة مجالات: البرمجة، والشبكات، وتصميم UI/UX، وتحليل البيانات، ' +
-                'والذكاء الاصطناعي، والأمن السيبراني.'
-              }
-            />
-            <figcaption>من أول درس إلى منتج تطلقه — أربع مراحل وستّة مجالات.</figcaption>
-          </figure>
+          <div className="editorial-intro__media">
+            <Logo3D />
+          </div>
         </div>
       </section>
 

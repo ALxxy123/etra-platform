@@ -200,40 +200,18 @@
 /*
  * بلا خطّ فاصل بين العمودين: المسافة (`padding-inline-start`) وحدها تفصل.
  * كان الخطّ من التخطيط القديم حين كانت الصورة فوتوغرافية داكنة تلتصق بحافة
- * العمود فيفصل بين داكن وفاتح — أمّا مع الإنفوجرافيك الفاتح فيقع بين بياضين
- * ويقرأ كشقّ لا كتقسيم.
+ * العمود فيفصل بين داكن وفاتح — ومع محتوى فاتح يقع بين بياضين فيقرأ كشقّ.
+ *
+ * وقواعد `img` و`figcaption` أُزيلت مع الإنفوجرافيك: صار المحتوى مجسَّم
+ * الشعار، ويحمل مقاسه وتوسيطه في `Logo3D.css`.
  */
 .editorial-intro__media {
   min-width: 0;
   margin: 0;
+  display: grid;
+  place-items: center;
   padding-block: clamp(20px, 3vw, 36px);
   padding-inline-start: clamp(16px, 2.4vw, 44px);
-}
-
-/*
- * `contain` لا `cover`: الاقتطاع يقصّ بطاقات الإنفوجرافيك الطرفية، وهي معلومة
- * لا حشو. وبلا `filter: saturate(0.2)` الذي كان يسحب البنفسجي إلى الرمادي —
- * وُضع أصلاً ليُبعد صورة فوتوغرافية داكنة خلف النصّ.
- *
- * و`max-width` عند المقاس الأصلي: بلا سقف تُمدّ الصورة فوق مقاسها وتفقد حدّة
- * نصوصها الصغيرة، وهي أوّل ما يضيع فيها.
- */
-.editorial-intro__media img {
-  display: block;
-  width: 100%;
-  max-width: 1535px;
-  height: auto;
-  margin-inline: auto;
-  object-fit: contain;
-}
-
-.editorial-intro__media figcaption {
-  max-width: 1535px;
-  margin-inline: auto;
-  padding-block-start: 14px;
-  color: var(--etra-public-muted);
-  font-size: 13px;
-  text-align: center;
 }
 
 .editorial-bootcamps {
