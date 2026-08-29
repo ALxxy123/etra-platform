@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { BRAND } from '@etra/constants';
 import { PrismaService } from '../../database/prisma/prisma.service';
 
 /** وسوم صفحة واحدة كما تُحقن في `index.html` قبل إرسالها. */
@@ -14,15 +15,19 @@ export interface PageMeta {
 
 /** الصفحات العامة الثابتة: المسار ← عنوانه ووصفه. */
 const STATIC_PAGES: Record<string, { title: string; description: string; priority: string }> = {
+  // العنوان والوصف من `@etra/constants` لا نصّاً: `apps/web/app/layout.tsx`
+  // يعرّفهما أيضاً، وفي الإنتاج هذا الملف هو من يفوز لأن الـAPI يقدّم التصدير
+  // الثابت ويستبدل الوسوم. كتابة القيمة في الموضعين أنتجت عنوانين مختلفين،
+  // أحدهما فقط يصل لجوجل وواتساب. يحرس تطابقهما `brand-consistency.spec.ts`.
   '/': {
-    title: 'إترا — منصة التعلّم والمسارات المهنية',
-    description:
-      'منصة سعودية لتعلّم البرمجة والتقنية بمسارات عملية ودورات بالعربية، مع شهادات ومجتمع ومرشدين.',
+    title: BRAND.titleHome,
+    description: BRAND.metaDescription,
     priority: '1.0',
   },
   '/about': {
     title: 'عن إترا',
-    description: 'قصة إترا ورسالتها في بناء قدرات تقنية سعودية.',
+    description:
+      'رسالة إترا وركائزها الستّ: دورات ومعسكرات وورش وإرشاد وملخّصات تقنية وشهادات ومجتمع.',
     priority: '0.5',
   },
   // `/pricing` و`/store/subscriptions` أُزيلا: بيع الاشتراك موقوف حتى يمنح
@@ -30,8 +35,9 @@ const STATIC_PAGES: Record<string, { title: string; description: string; priorit
   // هنا يدعو محرّكات البحث إلى صفحتين محذوفتين، ووصفهما نفسه كان يَعِد بما
   // لا يُسلَّم: «عضوية واحدة تفتح المكتبة والجلسات المباشرة».
   '/store/products': {
-    title: 'الدورات — إترا',
-    description: 'تصفّح دورات إترا بالعربية: تطوير الويب، الذكاء الاصطناعي، البيانات وغيرها.',
+    title: 'المتجر — إترا',
+    description:
+      'كتالوج إترا كاملاً: دورات ومعسكرات وورش وجلسات إرشاد، بأسعارها ومددها وحالة مقاعدها.',
     priority: '0.9',
   },
   '/bootcamps': {
@@ -45,18 +51,30 @@ const STATIC_PAGES: Record<string, { title: string; description: string; priorit
     description: 'مقالات تقنية بالعربية عن التعلّم والبرمجة والمسارات المهنية.',
     priority: '0.7',
   },
+  // لا ذكر لعمولة ولا لاشتراك: الاشتراكات موقوفة، و`recordReferral` لا يُستدعى
+  // إلا في فرع الاشتراك، فلا مسار يصرف للسفير شيئاً اليوم. الوصف السابق كان
+  // يَعِد بمنتج ملغى وبعائد غير قابل للتنفيذ معاً.
   '/ambassador-join': {
-    title: 'انضم كسفير — إترا',
-    description: 'اربح عمولة على كل اشتراك يأتي عبر رابطك.',
+    title: 'برنامج سفراء إترا',
+    description: 'برنامج سفراء إترا قيد التفعيل. سجّل اهتمامك الآن لنتواصل معك عند فتح التسجيل.',
     priority: '0.6',
   },
   '/mentor-join': {
     title: 'انضم كمرشد — إترا',
-    description: 'شارك خبرتك ودرّب طلاباً على منصة إترا.',
+    description:
+      'قدّم خبرتك التقنية في إترا: دروس مسجّلة وجلسات مباشرة ومعسكرات، بجدولة تناسبك.',
     priority: '0.6',
   },
-  '/privacy': { title: 'سياسة الخصوصية — إترا', description: 'كيف نجمع بياناتك ونحميها.', priority: '0.3' },
-  '/terms': { title: 'الشروط والأحكام — إترا', description: 'شروط استخدام منصة إترا وسياسة الاسترداد.', priority: '0.3' },
+  '/privacy': {
+    title: 'سياسة الخصوصية — إترا',
+    description: 'البيانات التي تجمعها إترا، وأوجه استخدامها، وكيفية حمايتها، وحقوقك تجاهها.',
+    priority: '0.3',
+  },
+  '/terms': {
+    title: 'الشروط والأحكام — إترا',
+    description: 'شروط استخدام منصة إترا، وأحكام الشراء والوصول للمحتوى، وسياسة الاسترداد.',
+    priority: '0.3',
+  },
 };
 
 /**
@@ -74,7 +92,7 @@ export class SeoService {
 
   /** أصل الموقع بلا شرطة أخيرة — كل الروابط المطلقة تُبنى عليه. */
   private get origin(): string {
-    const raw = this.config.get<string>('WEB_ORIGIN') ?? 'https://etra.sa';
+    const raw = this.config.get<string>('WEB_ORIGIN') ?? BRAND.origin;
     return (raw.split(',')[0] ?? raw).replace(/\/+$/, '');
   }
 

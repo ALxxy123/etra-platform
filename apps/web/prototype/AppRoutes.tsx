@@ -9,10 +9,8 @@ import {
   BlogDetailPage,
   BlogListPage,
   CartPage,
-  CreatorsGatePage,
   LoginPage,
   MentorJoinPage,
-  ProjectConsultingGatePage,
   RegisterPage,
   ResetPasswordPage,
 } from './pages/publicScreens'
@@ -110,8 +108,14 @@ export function AppRoutes() {
         <Route path="about" element={<AboutPage />} />
         <Route path="ambassador-join" element={<AmbassadorJoinPage />} />
         <Route path="mentor-join" element={<MentorJoinPage />} />
-        <Route path="creators-gate" element={<CreatorsGatePage />} />
-        <Route path="project-consulting-gate" element={<ProjectConsultingGatePage />} />
+        {/*
+          «بوابة المبدعين» و«بوابة استشارات المشاريع» كانتا صفحتين تمهيديتين
+          يعترف نصّهما بأنه مؤقّت، ولا يرتبط بهما رابط من الهيدر ولا الفوتر ولا
+          القوائم. حُذف المحتوى، وبقي المساران تحويلاً للرئيسية على نفس مبدأ
+          الاشتراكات أسفله: الرابط قد يكون مُشارَكاً، و٤٠٤ خسارة بلا سبب.
+        */}
+        <Route path="creators-gate" element={<Navigate to="/" replace />} />
+        <Route path="project-consulting-gate" element={<Navigate to="/" replace />} />
         {/*
           بيع الاشتراك موقوف حتى يمنح وصولاً فعلياً، وكلتا الصفحتين كانتا
           تبيعانه وحده. تُوجَّهان إلى المتجر ولا تُحذفان: الرابطان كانا في

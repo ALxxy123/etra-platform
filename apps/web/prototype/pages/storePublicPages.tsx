@@ -227,11 +227,11 @@ export function StoreProductsPage() {
       <header className="store-page__hero">
         <Container>
           <div className="store-page__hero-inner">
-            <p className="store-page__badge">متجر إترا — المنتجات</p>
-            <h1 className="store-page__title">دورات، معسكرات، وورش</h1>
+            <p className="store-page__badge">متجر إترا</p>
+            <h1 className="store-page__title">دورات ومعسكرات وورش وإرشاد</h1>
             <p className="store-page__lead">
-              اشترِ دورة أو ورشة أو معسكراً كخدمة فردية — صفِّ حسب المجال والسعر والمدة، واطلع على التفاصيل قبل
-              الشراء.
+              كل برنامج معروض بسعره ومدّته وتفاصيله. صفِّ حسب المجال أو السعر أو
+              المدّة، واطّلع على ما يشمله البرنامج قبل الشراء.
             </p>
             {kindFilter ? (
               <p className="store-page__filter-chip" role="status">

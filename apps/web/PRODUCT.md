@@ -1,16 +1,22 @@
 # ETRA Platform Product Truth
 
-ETRA is an Arabic educational platform centered on live technical bootcamps, mentor guidance, practical application, and graduation projects. It also supports courses, subscriptions, payments, ambassadors, a blog, certificates, community, chat, support, and role-specific operations.
+ETRA (إترا) is a comprehensive Arabic technical learning platform. It is not organised around a single flagship product: courses, bootcamps, workshops, mentoring, «إترا Bit» summaries, and certificates with community are six pillars presented at one level, and a learner may enter through any of them.
+
+Supporting systems: payments, ambassadors, a blog, chat, support, and role-specific operations.
+
+Canonical wording for all six pillars, the platform descriptor, and the one-sentence summary lives in `packages/constants/src/brand.ts` and is documented in `docs/COPY.md`. Do not restate ETRA's identity in prose — import it.
+
+> Subscriptions are **discontinued**. Purchase is refused at `payments.controller.ts::paySubscription`, and `/pricing` and `/store/subscriptions` redirect to `/store/products`. No public copy may promise them.
 
 ## Primary Public Outcome
 
-A first-time visitor understands what ETRA is, sees real published bootcamps, evaluates dates/seats/format, and opens or registers for a suitable programme.
+A first-time visitor understands what ETRA is, sees the real published catalogue across its pillars, evaluates price/duration/format (and dates and seats where the product is a live cohort), and opens or registers for a suitable programme.
 
 ## Roles
 
 - Student: discover, buy, attend, submit, progress, and earn certificates.
 - Mentor: manage assigned cohorts, sessions, students, reviews, and content.
-- Ambassador: manage links, analytics, and earnings.
+- Ambassador: manage links and analytics. **Earnings are not payable today** — `recordReferral` fires only in the `SUBSCRIPTION` branch of `payments.service.ts`, and subscription purchase is refused. Public ambassador copy must therefore promise no commission until referrals are wired to one-time purchases.
 - Admin: manage users, bootcamps, content, finance, operations, and settings.
 
 ## Non-Negotiable Product Rules

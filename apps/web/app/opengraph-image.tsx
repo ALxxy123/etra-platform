@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { BRAND } from '@etra/constants';
 import { ImageResponse } from 'next/og';
 
 /**
@@ -9,7 +10,8 @@ import { ImageResponse } from 'next/og';
  * ١٢٠٠×٦٣٠ لأنه المقاس الذي تتوقّعه المنصّات: الشعار المربّع ١٦٠٠×١٦٠٠ كان
  * يُقصّ أو يُصغَّر إلى مصغّرة جانبية، وهو أسوأ ما يظهر لمنصّة تنتشر بالمشاركة.
  */
-export const alt = 'منصة إترا التعليمية — دورات ومعسكرات تقنية بالعربية';
+// نصّ بديل فقط: لا يمرّ بـSatori فلا يقيّده طول السطر.
+export const alt = BRAND.metaDescription;
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
@@ -137,8 +139,10 @@ export default async function OpengraphImage() {
             marginTop: 36,
           }}
         />
+        {/* ركائز مختصرة لا `BRAND.metaDescription`: التحذير أعلاه يوجب سطوراً
+            قصيرة، ووصف الميتا أطول من أن يقيسه Satori بلا فراغات زائدة. */}
         <RtlLine
-          text="دورات ومعسكرات تقنية بالعربية — بشهادات ومرشدين"
+          text="دورات ومعسكرات وورش وإرشاد"
           style={{ fontSize: 32, color: '#c9b6ff', marginTop: 18 }}
         />
         <div

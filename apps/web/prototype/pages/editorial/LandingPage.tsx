@@ -172,21 +172,26 @@ export function LandingPage() {
       <section className="editorial-intro" aria-labelledby="etra-intro-title">
         <div className="editorial-intro__grid editorial-frame">
           <div className="editorial-intro__copy">
-            <p className="editorial-index">01 / عن إترا</p>
-            <p className="editorial-intro__eyebrow">منصة سعودية · تعلّم يقود إلى عمل حقيقي</p>
+            {/* تسميات `editorial-index` تصنيفية لا رقمية: كان الترقيم يعرض
+                ٠١ ثم ٠٢ ثم ٠٥ ثم ٠٦ ثم ٠٨ بعد حذف أقسام ولم يُعَد ترتيبه،
+                فتظهر فجوات في تخطيط مرقَّم عمداً. والعنصر يبقى لأنه العمود
+                الأول في شبكة `editorial-section-head`. */}
+            <p className="editorial-index">عن إترا</p>
+            <p className="editorial-intro__eyebrow">منصة سعودية للتعلّم التقني</p>
             <h1 id="etra-intro-title" className="editorial-intro__title">
-              تعلّم التقنية بمسار واضح، وابنِ منتجًا حقيقيًا.
+              ستّ طرق لتتعلّم التقنية، ومسار واحد يجمعها.
             </h1>
             <p className="editorial-intro__definition">
-              مسارات عملية مبنية على مشاريع حقيقية، بإشراف خبراء ممارسين من
-              السوق السعودي، ومراجعة دقيقة لما تبنيه في كل خطوة.
+              دورات مسجّلة، ومعسكرات مباشرة، وورش مركّزة، وجلسات إرشاد،
+              وملخّصات «إترا Bit». تختار ما يناسب وقتك ومستواك، وتتابع تقدّمك
+              من لوحة واحدة.
             </p>
             <div className="editorial-actions">
-              <Link className="editorial-button editorial-button--primary" to="/bootcamps">
-                ابدأ مسارك
+              <Link className="editorial-button editorial-button--primary" to="/store/products">
+                استعرض البرامج
               </Link>
               <Link className="editorial-button editorial-button--secondary" to="/about">
-                كيف تعمل المنصة؟
+                عن إترا
               </Link>
             </div>
           </div>
@@ -203,7 +208,7 @@ export function LandingPage() {
 
       <section className="editorial-bootcamps" aria-labelledby="home-bootcamps-title">
         <div className="editorial-frame editorial-section-head">
-          <p className="editorial-index">02 / المعسكرات القادمة</p>
+          <p className="editorial-index">المعسكرات</p>
           <div>
             <h2 id="home-bootcamps-title">المعسكرات القادمة</h2>
             <p>دفعات مباشرة بمواعيد ومقاعد منشورة من المنصة.</p>
@@ -242,12 +247,12 @@ export function LandingPage() {
       <section className="editorial-catalogue" aria-labelledby="editorial-catalogue-title">
         <div className="editorial-frame">
           <div className="editorial-section-head">
-            <p className="editorial-index">05 / الدورات والمعسكرات</p>
+            <p className="editorial-index">البرامج</p>
             <div>
-              <h2 id="editorial-catalogue-title">الدورات والمعسكرات</h2>
+              <h2 id="editorial-catalogue-title">البرامج المنشورة</h2>
               <p>برامج منشورة بتفاصيلها الفعلية من السعر والمدة إلى حالة المقاعد.</p>
             </div>
-            <Link to="/store/products" className="editorial-text-link">عرض كل الدورات ←</Link>
+            <Link to="/store/products" className="editorial-text-link">استعرض المتجر ←</Link>
           </div>
 
           <div className="editorial-catalogue__group">
@@ -312,7 +317,7 @@ export function LandingPage() {
       <section className="editorial-mentors" aria-labelledby="editorial-mentors-title">
         <div className="editorial-frame">
           <div className="editorial-section-head">
-            <p className="editorial-index">06 / مرشدين ممارسين</p>
+            <p className="editorial-index">المرشدون</p>
             <div>
               <h2 id="editorial-mentors-title">تعلّم مع مرشدين ممارسين</h2>
               <p>أسماء منشورة مع معسكراتها الحالية، من دون صور شخصية أو ملفات وهمية.</p>
@@ -347,9 +352,9 @@ export function LandingPage() {
       <section className="editorial-reviews" aria-labelledby="editorial-reviews-title">
         <div className="editorial-frame">
           <div className="editorial-section-head">
-            <p className="editorial-index">08 / تجارب متعلمي إترا</p>
+            <p className="editorial-index">التجارب</p>
             <div>
-              <h2 id="editorial-reviews-title">تجارب متعلمي إترا</h2>
+              <h2 id="editorial-reviews-title">تجارب متعلّمي إترا</h2>
               <p>لا ننشر اقتباساً أو تقييماً قبل التحقق من مصدره.</p>
             </div>
           </div>

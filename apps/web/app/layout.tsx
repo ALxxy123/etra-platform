@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { BRAND } from '@etra/constants';
 import { JetBrains_Mono } from 'next/font/google';
 import localFont from 'next/font/local';
 import { Providers } from './providers';
@@ -56,14 +57,16 @@ const jetbrains = JetBrains_Mono({
 export const metadata: Metadata = {
   // في الإنتاج تُقدَّم الواجهة من نفس أصل الـAPI، والخادم يحقن canonical
   // ووسوم المشاركة لكل مسار — هذا الأصل احتياط لحلّ الصور النسبية فقط.
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://etra.sa'),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? BRAND.origin),
+  // العنوان والوصف من `@etra/constants` لا نصّاً: الـAPI يحقن وسومه الخاصة
+  // لمسارات `STATIC_PAGES`، وكتابة القيمة هنا مرّة وهناك مرّة أنتجت عنوانين
+  // مختلفين — أحدهما فقط يصل لجوجل. يحرسهما `brand-consistency.spec.ts`.
   title: {
-    default: 'ETRA — منصة إترا التعليمية',
-    template: '%s — إترا',
+    default: BRAND.titleHome,
+    template: BRAND.titleTemplate,
   },
-  description:
-    'منصة تعليمية سعودية متكاملة — دورات ومعسكرات تقنية بالعربية، مع شهادات ومجتمع ومرشدين.',
-  applicationName: 'ETRA',
+  description: BRAND.metaDescription,
+  applicationName: BRAND.nameLatin,
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [
@@ -76,16 +79,15 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     locale: 'ar_SA',
-    siteName: 'منصة إترا التعليمية',
-    title: 'ETRA — منصة إترا التعليمية',
-    description:
-      'دورات ومعسكرات تقنية بالعربية، مع شهادات ومجتمع ومرشدين. ابدأ رحلتك التقنية مع إترا.',
+    siteName: BRAND.legalName,
+    title: BRAND.titleHome,
+    description: BRAND.metaDescription,
   },
   twitter: {
     // الصورة عريضة الآن، فالبطاقة الكبيرة هي المناسبة لا `summary`.
     card: 'summary_large_image',
-    title: 'ETRA — منصة إترا التعليمية',
-    description: 'دورات ومعسكرات تقنية بالعربية مع شهادات ومجتمع ومرشدين.',
+    title: BRAND.titleHome,
+    description: BRAND.metaDescription,
   },
 };
 

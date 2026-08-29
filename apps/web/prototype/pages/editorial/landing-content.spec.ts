@@ -7,10 +7,20 @@ const file = resolve(import.meta.dirname, 'LandingPage.tsx')
 describe('approved ETRA homepage content', () => {
   it('introduces ETRA before rendering live bootcamps', () => {
     const source = readFileSync(file, 'utf8')
-    const aboutIndex = source.indexOf('تعلّم التقنية بمسار واضح')
+    const aboutIndex = source.indexOf('ستّ طرق لتتعلّم التقنية')
     const bootcampIndex = source.indexOf('المعسكرات القادمة')
     expect(aboutIndex).toBeGreaterThan(-1)
     expect(bootcampIndex).toBeGreaterThan(aboutIndex)
+  })
+
+  /**
+   * كان التخطيط المرقَّم يعرض ٠١ ثم ٠٢ ثم ٠٥ ثم ٠٦ ثم ٠٨: حُذفت أقسام ولم
+   * يُعَد ترتيب الباقي، فرأى الزائر فجوات في ترقيم مقصود. التسميات صارت
+   * تصنيفية، فلا يعود الترقيم.
+   */
+  it('labels sections by category, never by a sequence number', () => {
+    const source = readFileSync(file, 'utf8')
+    expect(source).not.toMatch(/editorial-index">\s*\d/)
   })
 
   it('uses the real public bootcamp endpoint and no fake trust claims', () => {
@@ -39,9 +49,9 @@ describe('approved ETRA homepage content', () => {
     const source = readFileSync(file, 'utf8')
     const ordered = [
       'المعسكرات القادمة',
-      'الدورات والمعسكرات',
+      'البرامج المنشورة',
       'مرشدين ممارسين',
-      'تجارب متعلمي إترا',
+      'تجارب متعلّمي إترا',
     ]
     let cursor = -1
     for (const label of ordered) {

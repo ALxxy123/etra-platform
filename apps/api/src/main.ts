@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { BRAND } from '@etra/constants';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import helmet from 'helmet';
@@ -190,7 +191,10 @@ function injectMeta(html: string, meta: PageMeta): string {
     `<meta name="description" content="${escapeAttr(meta.description)}">`,
     `<link rel="canonical" href="${escapeAttr(meta.canonical)}">`,
     `<meta property="og:type" content="${meta.type}">`,
-    `<meta property="og:site_name" content="إترا">`,
+    // يطابق `openGraph.siteName` في `apps/web/app/layout.tsx`: هذا الحقن يفوز
+    // لمسارات `STATIC_PAGES` والقشرة تفوز لما عداها، فاختلافهما يعني اسم موقع
+    // متغيّراً بحسب صفحة الوصول.
+    `<meta property="og:site_name" content="${escapeAttr(BRAND.legalName)}">`,
     `<meta property="og:locale" content="ar_SA">`,
     `<meta property="og:title" content="${escapeAttr(meta.title)}">`,
     `<meta property="og:description" content="${escapeAttr(meta.description)}">`,

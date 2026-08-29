@@ -73,7 +73,7 @@ export function renderCertificateHtml(data: CertificateDocumentData): string {
   <div class="sheet">
     ${revoked ? '<div class="revoked">⚠ هذه الشهادة ملغاة ولم تعد سارية.</div>' : ''}
     <div class="brand">إترا</div>
-    <div class="kicker">منصة إترا التعليمية — التمكين التقني</div>
+    <div class="kicker">منصة إترا التعليمية</div>
 
     <h1>شهادة إتمام دورة</h1>
     <p>تشهد منصة إترا بأن</p>

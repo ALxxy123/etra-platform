@@ -1,6 +1,8 @@
 import { type FormEvent, type RefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
+  Award,
+  BookOpen,
   CheckCircle2,
   GraduationCap,
   HardDrive,
@@ -13,6 +15,17 @@ import {
   Wrench,
   RadioTower,
 } from 'lucide-react'
+import { BRAND, PILLARS } from '@etra/constants'
+
+/** أيقونة كل ركيزة. النصّ مصدره `@etra/constants`، والأيقونة شأن العرض وحده. */
+const PILLAR_ICONS = {
+  course: BookOpen,
+  bootcamp: Tent,
+  workshop: Wrench,
+  mentoring: Lightbulb,
+  bit: HardDrive,
+  community: Award,
+} as const
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Card } from '../components/Card/Card'
@@ -68,71 +81,15 @@ const landingPartners: { src: string; alt: string; logoClass?: string }[] = [
   { src: '/cranl-light.png', alt: 'CranL', logoClass: 'landing-partners__logo landing-partners__logo--cranl' },
 ]
 
-function PortalPlaceholderPage({
-  title,
-  label,
-  description,
-  bullets,
-}: {
-  title: string
-  label: string
-  description: string
-  bullets: string[]
-}) {
-  return (
-    <section className="portal-placeholder">
-      <Container>
-        <div className="portal-placeholder__shell">
-          <div className="portal-placeholder__content">
-            <p className="portal-placeholder__eyebrow">{label}</p>
-            <h1>{title}</h1>
-            <p>{description}</p>
-            <div className="portal-placeholder__actions">
-              <Link to="/" className="landing-cta-pill">
-                العودة للرئيسية
-              </Link>
-              <span>سيتم ربط هذه البوابة بالموقع الخارجي لاحقًا.</span>
-            </div>
-          </div>
-          <div className="portal-placeholder__preview" aria-hidden>
-            <div className="portal-placeholder__window">
-              <span />
-              <span />
-              <span />
-            </div>
-            <div className="portal-placeholder__panel">
-              {bullets.map((item) => (
-                <div key={item}>{item}</div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </Container>
-    </section>
-  )
-}
-
-export function CreatorsGatePage() {
-  return (
-    <PortalPlaceholderPage
-      label="بوابة مستقلة"
-      title="بوابة المبدعين"
-      description="هذه صفحة تمهيدية لبوابة المبدعين التابعة لإترا. الهدف منها يكون واضح للمستخدم أن البوابة جزء مستقل سيتم ربطه لاحقًا."
-      bullets={['ملفات المبدعين', 'فرص التعاون', 'مشاريع ومبادرات']}
-    />
-  )
-}
-
-export function ProjectConsultingGatePage() {
-  return (
-    <PortalPlaceholderPage
-      label="بوابة مستقلة"
-      title="بوابة استشارات المشاريع"
-      description="هذه صفحة تمهيدية لبوابة استشارات المشاريع التابعة لإترا. لاحقًا يمكن ربطها بنظام الاستشارات أو نموذج حجز مستقل."
-      bullets={['تقييم فكرة المشروع', 'جلسات استشارية', 'خطة تطوير أولية']}
-    />
-  )
-}
+/*
+ * حُذفت هنا `PortalPlaceholderPage` وصفحتا «بوابة المبدعين» و«بوابة استشارات
+ * المشاريع»: مساران عامّان لا يرتبط بهما رابط واحد من الهيدر ولا الفوتر ولا
+ * القوائم، ونصّهما نفسه يعترف بأنه مؤقّت («هذه صفحة تمهيدية… سيتم ربطه لاحقًا»).
+ * إعادة صياغة صفحة تعلن عن نفسها أنها غير جاهزة لا تجعلها احترافية.
+ *
+ * إن عادت البوابتان فلتَعُدْ بمحتوى فعلي، مع مدخل في `DISALLOWED` بـ`seo.service`
+ * إن كانتا مجرّد تحويل لموقع خارجي.
+ */
 
 /**
  * انضمام السفير ما زال يمرّ ببريد إترا: لا يوجد نظام طلبات للسفراء بعد
@@ -141,11 +98,22 @@ export function ProjectConsultingGatePage() {
  */
 const AMBASSADOR_SUBJECT = 'طلب انضمام كسفير'
 
+/**
+ * ⚠️ **لا وعد مالي في هذه الصفحة.**
+ *
+ * `recordReferral` في `payments.service.ts` لا يُستدعى إلا في فرع `SUBSCRIPTION`،
+ * وشراء الاشتراك مرفوض بـForbidden في `payments.controller.ts`. أي أن لا مسار
+ * يصرف للسفير شيئاً اليوم. ذكر عمولة أو أرباح هنا وعدٌ لا يستطيع النظام الوفاء
+ * به، ويخالف قاعدة `PRODUCT.md`: كل ادّعاء عام له مصدر حقيقي.
+ *
+ * **شرط إعادة الوعد:** ربط الإحالة بالشراء المباشر (`ONE_TIME`) في
+ * `payments.service.ts::markPaid`. عندها تُراجَع هذه الصفحة.
+ */
 const ambassadorPerks = [
-  { title: 'عوائد مالية واضحة', text: 'احصل على عمولة مقابل التحويلات الناجحة من روابطك الخاصة.' },
-  { title: 'روابط وكوبونات جاهزة', text: 'شارك روابط إحالة مخصصة للمنصة أو للمسارات والاشتراكات.' },
-  { title: 'متابعة الأداء', text: 'راقب النقرات، التسجيلات، والتحويلات من لوحة سفير منظمة.' },
-  { title: 'محتوى تسويقي مساعد', text: 'استخدم رسائل مختصرة وأفكار نشر تساعدك في الوصول للمتعلمين.' },
+  { title: 'روابط إحالة خاصة', text: 'رابط باسمك تشارك به برامج إترا مع من حولك.' },
+  { title: 'متابعة الأداء', text: 'تتبّع النقرات والتسجيلات القادمة من روابطك في لوحة السفير.' },
+  { title: 'محتوى جاهز للنشر', text: 'رسائل مختصرة وأفكار نشر تعينك على تعريف المتعلّمين بالبرامج.' },
+  { title: 'قناة تواصل مباشرة', text: 'صلة مباشرة بفريق إترا لاقتراح ما يناسب جمهورك من البرامج.' },
 ]
 
 const ambassadorJourney = [
@@ -157,18 +125,18 @@ const ambassadorJourney = [
 const ambassadorTestimonials: Array<{ name: string; text: string }> = []
 
 const ambassadorFaqs = [
-  { q: 'ما هي مهامي كسفير؟', a: 'مشاركة روابط إترا، تعريف المتعلمين بالمسارات المناسبة، ومتابعة نتائج حملاتك من لوحة السفير.' },
-  { q: 'كيف أنضم كسفير؟', a: 'راسلنا على بريد إترا بنبذة عنك وطريقتك في الوصول للمتعلمين، ونتفق معك على التفاصيل ثم نفعّل حسابك.' },
-  { q: 'أين أجد الروابط الخاصة بي؟', a: 'بعد تفعيل حسابك كسفير وتسجيل دخولك، تظهر لك روابط الإحالة والكوبونات داخل لوحة السفير.' },
-  { q: 'هل تُخصم العمولة من المتعلم أو المرشد؟', a: 'لا. العمولة تُحتسب من نظام الإحالة ولا تغيّر سعر المتعلم أو مستحقات المرشد.' },
-  { q: 'متى أستطيع طلب السحب؟', a: 'يمكنك طلب السحب عند وصول رصيدك للحد الأدنى الموضح داخل لوحة الأرباح.' },
+  { q: 'ما هي مهامي كسفير؟', a: 'مشاركة روابط إترا، وتعريف المتعلّمين بالبرامج المناسبة لهم، ومتابعة نتائج روابطك من لوحة السفير.' },
+  { q: 'كيف أنضم كسفير؟', a: 'راسلنا على بريد إترا بنبذة عنك وطريقتك في الوصول للمتعلّمين، ونتواصل معك عند فتح باب التسجيل.' },
+  { q: 'هل البرنامج مفتوح الآن؟', a: 'البرنامج قيد التفعيل. نستقبل طلبات الاهتمام حالياً، ونعلن شروط المشاركة والعوائد قبل تشغيله رسمياً.' },
+  { q: 'أين أجد الروابط الخاصة بي؟', a: 'بعد تفعيل حسابك كسفير وتسجيل دخولك، تظهر لك روابط الإحالة داخل لوحة السفير.' },
+  { q: 'هل تؤثّر مشاركتي على سعر المتعلّم؟', a: 'لا. رابط الإحالة لا يغيّر سعر البرنامج على المتعلّم ولا مستحقّات المرشد.' },
 ]
 
 const mentorPerks = [
-  { title: 'عمل مرن وعن بُعد', text: 'قدّم جلساتك ومحتواك في الأوقات المناسبة لك، من أي مكان.' },
-  { title: 'دروس مباشرة ومسجلة', text: 'استخدم الجلسات المباشرة والمحتوى المسجل لتقديم تجربة تعليمية متوازنة.' },
-  { title: 'متابعة أرباحك', text: 'راقب مستحقاتك وتفاصيل جلساتك من لوحة مرشد منظمة.' },
-  { title: 'أدوات تفاعلية', text: 'اختبارات، واجبات، وملاحظات تساعدك على توجيه المتعلمين بوضوح.' },
+  { title: 'عمل مرن وعن بُعد', text: 'تقدّم جلساتك ومحتواك في الأوقات التي تختارها، من أي مكان.' },
+  { title: 'دروس مباشرة ومسجّلة', text: 'تجمع بين الجلسة المباشرة والدرس المسجّل في البرنامج الواحد.' },
+  { title: 'متابعة المستحقّات', text: 'تعرض لوحة المرشد مستحقّاتك وتفاصيل جلساتك أولاً بأول.' },
+  { title: 'أدوات تقييم', text: 'اختبارات وواجبات وملاحظات مراجعة توجّه المتعلّم خطوة بخطوة.' },
 ]
 
 /**
@@ -199,13 +167,13 @@ const mentorJourney = [
 const mentorTestimonials: Array<{ name: string; text: string }> = []
 
 const mentorFaqs = [
-  { q: 'ما هي منصة إترا؟', a: 'إترا منصة تمكين تقني تجمع بين التعلم، الإرشاد، والمشاريع العملية لمساعدة المتعلمين على دخول سوق العمل.' },
+  { q: 'ما هي منصة إترا؟', a: BRAND.summary },
   { q: 'كيف أنضم كمرشد في إترا؟', a: 'عبّئ نموذج الطلب في هذه الصفحة. يصل الطلب لفريق إترا، وعند القبول نُنشئ حسابك ويصلك رابط لتعيين كلمة المرور.' },
   { q: 'هل أسجّل حساباً بنفسي كمرشد؟', a: 'لا. حساب المرشد يُنشأ بعد قبول طلبك، ثم تدخل به. والتسجيل العام في المنصة للمتعلمين.' },
   { q: 'ما المجالات التي تقبلونها؟', a: 'مجالات إترا التقنية: البرمجة، والشبكات، وتصميم UI/UX، وتحليل البيانات، والذكاء الاصطناعي، والأمن السيبراني.' },
   { q: 'كيف يمكنني الحصول على المحتوى التعليمي؟', a: 'بعد تفعيل حسابك كمرشد، تستطيع إدارة المحتوى والجلسات من لوحة المرشد الخاصة بك.' },
-  { q: 'ماهو الدخل المتوقع عند انضمامي كمرشد؟', a: 'يعتمد على عدد المتعلمين والجلسات والمحتوى المقدم، وتظهر تفاصيل الأرباح داخل لوحة المرشد.' },
-  { q: 'هل يوجد راتب شهري للمرشد؟', a: 'النموذج يعتمد على العوائد المرتبطة بالجلاسات أو الاشتراكات حسب آلية المنصة.' },
+  { q: 'ما الدخل المتوقّع عند انضمامي كمرشد؟', a: 'يعتمد على عدد المتعلّمين والجلسات والمحتوى المقدَّم، وتظهر تفاصيل مستحقّاتك داخل لوحة المرشد.' },
+  { q: 'هل يوجد راتب شهري للمرشد؟', a: 'لا. النموذج قائم على حصة من إيراد ما تقدّمه من دورات وجلسات، لا على راتب ثابت.' },
 ]
 
 export function AmbassadorJoinPage() {
@@ -214,22 +182,23 @@ export function AmbassadorJoinPage() {
       <section className="ambassador-public-hero">
         <Container>
           <div className="ambassador-public-hero__content">
-            <span className="ambassador-public__badge">برنامج سفراء إترا</span>
-            <h1>كن صوت إترا في مجتمعك التقني</h1>
+            <span className="ambassador-public__badge">برنامج سفراء إترا · قيد التفعيل</span>
+            <h1>عرّف مجتمعك التقني ببرامج إترا</h1>
             <p>
-              ساهم في إيصال التعلم التقني للمتعلمين، شارك روابطك الخاصة، وتابع أرباحك وتحويلاتك من لوحة سفير واحدة.
+              نستقبل اليوم طلبات الاهتمام بالانضمام إلى سفراء إترا. سجّل اهتمامك
+              لنتواصل معك بشروط المشاركة عند تشغيل البرنامج رسمياً.
             </p>
             <a
                 href={mailtoUrl(AMBASSADOR_SUBJECT)}
                 className="landing-cta-pill"
               >
-                تواصل معنا للانضمام كسفير
+                سجّل اهتمامك بالانضمام
             </a>
           </div>
-          <div className="ambassador-public-float ambassador-public-float--a">عوائد مالية</div>
-          <div className="ambassador-public-float ambassador-public-float--b">روابط خاصة</div>
-          <div className="ambassador-public-float ambassador-public-float--c">متابعة أرباحك</div>
-          <div className="ambassador-public-float ambassador-public-float--d">استقطاب المتعلمين</div>
+          <div className="ambassador-public-float ambassador-public-float--a">روابط خاصة</div>
+          <div className="ambassador-public-float ambassador-public-float--b">متابعة الأداء</div>
+          <div className="ambassador-public-float ambassador-public-float--c">محتوى جاهز</div>
+          <div className="ambassador-public-float ambassador-public-float--d">تعريف بالبرامج</div>
         </Container>
       </section>
 
@@ -249,20 +218,22 @@ export function AmbassadorJoinPage() {
 
       <section className="ambassador-public-visual">
         <Container>
+          {/* تسميات لا أرقام: كانت اللقطة تعلن «٠ تحويل» و«٠ ريال أرباح الشهر»،
+              أي أنها تعرض على الزائر صفراً وتَعِده بعائد لا يصرفه النظام. */}
           <div className="ambassador-public-phone" aria-hidden>
             <div className="ambassador-public-phone__screen">
-              <span>إحصائيات السفير</span>
-              <strong>٠ تحويل</strong>
-              <p>٠ ريال أرباح الشهر</p>
+              <span>لوحة السفير</span>
+              <strong>روابطك ونتائجها</strong>
+              <p>نقرات وتسجيلات في مكان واحد</p>
             </div>
           </div>
           <div className="ambassador-public-feature ambassador-public-feature--right">
-            <p>التسويق بالروابط</p>
-            <p>استقطاب المتعلمين</p>
+            <p>التعريف بالروابط</p>
+            <p>وصول للمتعلّمين</p>
             <p>محتوى جاهز للنشر</p>
           </div>
           <div className="ambassador-public-feature ambassador-public-feature--left">
-            <p>عمولة ٥٪</p>
+            <p>لوحة سفير</p>
             <p>قوالب تسويقية</p>
             <p>تقارير أداء</p>
           </div>
@@ -271,7 +242,7 @@ export function AmbassadorJoinPage() {
 
       <section className="ambassador-public-journey">
         <Container>
-          <h2>رحلة انضمامك كسفير</h2>
+          <h2>خطوات الانضمام</h2>
           <div className="ambassador-public-journey__grid">
             {ambassadorJourney.map((step) => (
               <article key={step.title}>
@@ -284,7 +255,7 @@ export function AmbassadorJoinPage() {
               href={mailtoUrl(AMBASSADOR_SUBJECT)}
               className="landing-cta-pill"
             >
-              تواصل معنا للانضمام كسفير
+              سجّل اهتمامك بالانضمام
           </a>
         </Container>
       </section>
@@ -444,9 +415,10 @@ export function MentorJoinPage() {
         <Container>
           <div className="ambassador-public-hero__content">
             <span className="ambassador-public__badge">برنامج مرشدي إترا</span>
-            <h1>علّم بخبرتك واصنع أثراً تقنياً</h1>
+            <h1>قدّم خبرتك التقنية لمن يبدأ الطريق</h1>
             <p>
-              انضم كمرشد في إترا وساعد المتعلمين على بناء مهاراتهم من خلال محتوى منظم، جلسات مباشرة، ومتابعة عملية.
+              يقدّم مرشدو إترا دروساً مسجّلة وجلسات مباشرة ومعسكرات، بجدولة
+              يختارونها، ولوحة تجمع محتواهم وطلابهم ومستحقّاتهم.
             </p>
             <a href="#mentor-apply" className="landing-cta-pill">
                 قدّم طلب الانضمام
@@ -522,7 +494,7 @@ export function MentorJoinPage() {
 
       <section className="ambassador-public-journey mentor-public-journey">
         <Container>
-          <h2>رحلتك كمرشد في إترا</h2>
+          <h2>خطوات الانضمام كمرشد</h2>
           <div className="mentor-public-journey__grid">
             {mentorJourney.map((step, index) => (
               <article key={step.title}>
@@ -600,15 +572,13 @@ export function AboutPage() {
       <section className="about-page__hero" aria-labelledby="about-hero-title">
         <Container>
           <div className="about-page__hero-inner">
-            <p className="about-page__badge">إترا للتمكين التقني</p>
+            <p className="about-page__badge">{BRAND.descriptor}</p>
             <h1 id="about-hero-title" className="about-page__title">
               عن إترا
             </h1>
-            <p className="about-page__lead">
-              إترا منصة سعودية للتعلّم التقني والإرشاد: نربط الفجوة بين التعليم النظري ومتطلبات سوق العمل من خلال
-              التعلّم، والتطبيق، وبناء مشاريع حقيقية — مع مسارات واضحة، وجلسات مباشرة مع مرشدين من السوق، ومحتوى
-              يجمع بين النظرية والتطبيق.
-            </p>
+            {/* التعريف من `@etra/constants`: كانت هذه الفقرة أحد تسعة تعريفات
+                متضاربة لإترا في المنصة. */}
+            <p className="about-page__lead">{BRAND.summary}</p>
           </div>
         </Container>
       </section>
@@ -639,22 +609,28 @@ export function AboutPage() {
         <Container>
           <h2 className="about-page__h2">من نحن</h2>
           <p className="about-page__sub">
-            نعمل على تمكين المتعلّم العربي بمهارات رقمية قابلة للقياس، عبر تجربة تعليمية واحدة تجمع المحتوى،
-            والتقييم، والمجتمع.
+            نبني للمتعلّم العربي مهارات تقنية قابلة للقياس، في تجربة واحدة تجمع
+            المحتوى والتقييم والمجتمع.
           </p>
           <div className="about-page__split about-grid">
             <div>
               <p className="about-page__prose">
-                تقدّم إترا إرشاداً تقنياً، ومعسكرات وورشاً عملية، وملخصات «إترا Bit»، مع لوحة متعلّم تسهّل
-                متابعة التقدّم والواجبات والجلسات المباشرة. هدفنا أن يخرج المتعلّم بمخرجات يمكن عرضها في السيرة
-                الذاتية ومقابلات العمل — لا مجرد شهادة نظرية.
+                يختار المتعلّم في إترا ما يناسب وقته ومستواه: دورة مسجّلة يتقدّم
+                فيها بوتيرته، أو معسكراً مباشراً ضمن دفعة محدودة، أو ورشة مركّزة،
+                أو جلسة إرشاد فردية. وتجمع لوحة واحدة تقدّمه وواجباته وجلساته
+                وشهاداته.
               </p>
               <p className="about-page__prose">
-                المنصة مصممة لتكون عربية الواجهة، واضحة التنظيم، وقريبة من احتياجات المتعلّمين والمرشدين في
-                المملكة والمنطقة.
+                الغاية أن يخرج المتعلّم بعمل يمكن عرضه في سيرته الذاتية وفي
+                مقابلة العمل، لا بشهادة نظرية وحدها. ولذلك تُراجَع المشاريع
+                والواجبات مراجعة فعلية من مرشد ممارس.
+              </p>
+              <p className="about-page__prose">
+                واجهة المنصة عربية بالكامل، وتصميمها قريب من احتياجات المتعلّمين
+                والمرشدين في المملكة والمنطقة.
               </p>
               <div className="about-page__trust" role="note">
-                {trustLine} — أحد مؤشرات التزامنا بربط التعلّم بالفرص.
+                {trustLine}: لا نعرض رقماً ولا تجربة ما لم تصدر عن الباكند.
               </div>
             </div>
             <div className="about-page__visual-card" aria-hidden>
@@ -668,36 +644,26 @@ export function AboutPage() {
       <section className="about-page__section">
         <Container>
           <h2 className="about-page__h2">ماذا نقدّم؟</h2>
-          <p className="about-page__sub">مسارات ومنتجات تغطي مراحل مختلفة من رحلتك التقنية.</p>
+          <p className="about-page__sub">ستّ ركائز في مستوى واحد، تدخل من أيّها شئت.</p>
+          {/* الركائز من `@etra/constants` بترتيبها الثابت: كانت أربعاً مكتوبة
+              يدوياً هنا، فبدت الدورات والشهادات خارج ما تقدّمه المنصة. */}
           <div className="about-page__pillars">
-            <Link to="/store/products?kind=mentoring" className="about-page__pillar">
-              <div className="about-page__pillar-icon" aria-hidden>
-                <Lightbulb size={24} strokeWidth={1.6} />
-              </div>
-              <h3 className="about-page__pillar-title">إرشاد تقني</h3>
-              <p className="about-page__pillar-desc">جلسات مع مرشد من السوق لترتيب مسارك والإجابة عن استفساراتك العملية.</p>
-            </Link>
-            <Link to="/store/products?kind=bootcamp" className="about-page__pillar">
-              <div className="about-page__pillar-icon" aria-hidden>
-                <Tent size={24} strokeWidth={1.6} />
-              </div>
-              <h3 className="about-page__pillar-title">معسكرات تقنية</h3>
-              <p className="about-page__pillar-desc">تجربة مكثّفة لبناء مهارة كاملة عبر وحدات متتابعة وتمارين قريبة من الواقع.</p>
-            </Link>
-            <Link to="/store/products?kind=workshop" className="about-page__pillar">
-              <div className="about-page__pillar-icon" aria-hidden>
-                <Wrench size={24} strokeWidth={1.6} />
-              </div>
-              <h3 className="about-page__pillar-title">ورش تقنية</h3>
-              <p className="about-page__pillar-desc">جلسات عملية مركّزة على موضوع محدّد يمكن إكماله في وقت أقصر.</p>
-            </Link>
-            <Link to="/store/products?kind=bit" className="about-page__pillar">
-              <div className="about-page__pillar-icon" aria-hidden>
-                <HardDrive size={24} strokeWidth={1.6} />
-              </div>
-              <h3 className="about-page__pillar-title">إترا Bit</h3>
-              <p className="about-page__pillar-desc">ملخصات وأدوات وأخبار تقنية مرتّبة للمبتدئين بأقل وقت ممكن.</p>
-            </Link>
+            {PILLARS.map((pillar) => {
+              const Icon = PILLAR_ICONS[pillar.key]
+              return (
+                <Link
+                  key={pillar.key}
+                  to={pillar.kind ? `/store/products?kind=${pillar.kind}` : '/student/certificates'}
+                  className="about-page__pillar"
+                >
+                  <div className="about-page__pillar-icon" aria-hidden>
+                    <Icon size={24} strokeWidth={1.6} />
+                  </div>
+                  <h3 className="about-page__pillar-title">{pillar.title}</h3>
+                  <p className="about-page__pillar-desc">{pillar.blurb}</p>
+                </Link>
+              )
+            })}
           </div>
         </Container>
       </section>
@@ -705,32 +671,32 @@ export function AboutPage() {
       <section className="about-page__section about-page__section--surface">
         <Container>
           <h2 className="about-page__h2">الرسالة والرؤية والقيم</h2>
-          <p className="about-page__sub">إطار عملنا الداخلي — ما نصبو إليه وكيف نتصرف يومياً.</p>
+          <p className="about-page__sub">إطار عملنا: ما نقصده، وكيف نعمل يومياً.</p>
           <div className="about-page__mvc">
             <article className="about-page__mvc-card">
               <span className="about-page__mvc-label">الرسالة</span>
-              <h3 className="about-page__mvc-title">تمكين عملي يُحسَس في السوق</h3>
+              <h3 className="about-page__mvc-title">تعلّم تقني يصل إلى العمل</h3>
               <p className="about-page__mvc-body">
-                أن نمنح كل متعلّم عربي مساراً واضحاً يقوده من أساسيات المجال إلى تطبيق حقيقي، مع دعم مرشدين
-                يفهمون متطلبات العمل اليوم.
+                أن نمنح كل متعلّم عربي طريقاً واضحاً من أساسيات المجال إلى تطبيق
+                حقيقي، بإشراف مرشدين يعرفون ما يطلبه سوق العمل اليوم.
               </p>
             </article>
             <article className="about-page__mvc-card">
               <span className="about-page__mvc-label">الرؤية</span>
-              <h3 className="about-page__mvc-title">منصة مرجعية للتعلّم التقني المنظّم</h3>
+              <h3 className="about-page__mvc-title">مرجع التعلّم التقني بالعربية</h3>
               <p className="about-page__mvc-body">
-                أن نكون الخيار الموثوق لمن يريد دخول التقنية أو تطوير مساره — بجودة محتوى، وتجربة استخدام
-                مريحة، ومجتمع متعلّمين نشطاً.
+                أن تكون إترا الخيار الموثوق لمن يدخل التقنية أو يطوّر مساره فيها،
+                بجودة المحتوى، ووضوح التجربة، ومجتمع متعلّمين نشط.
               </p>
             </article>
             <article className="about-page__mvc-card">
               <span className="about-page__mvc-label">القيم</span>
               <h3 className="about-page__mvc-title">وضوح، احترام، ومخرجات</h3>
               <ul className="about-page__list">
-                <li>الوضوح في المسارات والتوقعات قبل وبعد الاشتراك.</li>
+                <li>الوضوح في تفاصيل البرنامج وتوقّعاته قبل الشراء وبعده.</li>
                 <li>احترام وقت المتعلّم والمرشد، وجدولة مرنة حيث ينطبق.</li>
-                <li>التركيز على مخرجات قابلة للعرض: مشاريع، تقييم، وشهادات عند توفرها.</li>
-                <li>الشراكة مع مؤسسات وشركاء يدعمون رحلة التعلّم والتوظيف.</li>
+                <li>التركيز على مخرجات قابلة للعرض: مشاريع، وتقييم، وشهادات عند توفّرها.</li>
+                <li>الشراكة مع مؤسسات تدعم التعلّم والتوظيف.</li>
               </ul>
             </article>
           </div>
@@ -762,8 +728,8 @@ export function AboutPage() {
       <section className="about-page__section">
         <Container>
           <div className="about-page__cta">
-            <h2 className="about-page__cta-title">جاهز تبدأ مع إترا؟</h2>
-            <p className="about-page__cta-lead">أنشئ حساباً، اختر دورتك أو مسارك، ثم تابع تقدّمك من لوحة واحدة.</p>
+            <h2 className="about-page__cta-title">ابدأ مع إترا</h2>
+            <p className="about-page__cta-lead">أنشئ حساباً، واختر البرنامج المناسب لك، وتابع تقدّمك من لوحة واحدة.</p>
             <div className="about-page__cta-row">
               <Link to="/register" className="landing-cta-pill">
                 إنشاء حساب
@@ -2014,16 +1980,16 @@ export function LoginPage() {
             <div className="login-page__brand-orb login-page__brand-orb--b" aria-hidden />
             <span className="login-page__brand-eyebrow">منصة إترا التعليمية</span>
             <p className="login-page__brand-title">
-              رحلتك التقنية
+              ستّ ركائز
               <br />
-              تبدأ من <span>هنا</span>
+              لتعلّم <span>التقنية</span>
             </p>
             <ul className="login-page__brand-points">
               <li>
                 <span className="login-page__brand-check" aria-hidden>
                   ✓
                 </span>
-                مسارات عملية بمشاريع حقيقية
+                دورات ومعسكرات وورش بمشاريع تطبيقية
               </li>
               <li>
                 <span className="login-page__brand-check" aria-hidden>
@@ -2039,7 +2005,7 @@ export function LoginPage() {
               </li>
             </ul>
             <div className="login-page__brand-rule" aria-hidden />
-            <p className="login-page__brand-quote">تعلّم التقنية بمسار واضح، وابنِ منتجاً حقيقياً.</p>
+            <p className="login-page__brand-quote">{BRAND.descriptor}</p>
           </aside>
         )}
       </div>

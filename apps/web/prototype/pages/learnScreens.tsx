@@ -909,7 +909,7 @@ export function StudentQuizPage() {
           <strong>{formatArPercent(result.score)}</strong>
           <p>
             {result.passed
-              ? 'أحسنت — تجاوزت درجة النجاح.'
+              ? 'تجاوزت درجة النجاح المطلوبة.'
               : `تحتاج ${formatArPercent(data.passingScore)} للنجاح.`}
           </p>
           <div className="student-actions-row">

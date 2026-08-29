@@ -1,11 +1,19 @@
+import { BRAND, CONTACT, WHATSAPP_URL } from '@etra/constants'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Container } from '../components/Container/Container'
-import { CONTACT_EMAIL, CONTACT_PHONE_DISPLAY, WHATSAPP_URL } from '../lib/contact'
 import './legal-page.css'
 
-/** آخر مراجعة للمستندين — يُحدَّث يدوياً عند أي تعديل جوهري */
-const LAST_UPDATED = '٢ أغسطس ٢٠٢٦'
+/**
+ * آخر مراجعة للمستندين — **يُحدَّث يدوياً** عند أي تعديل جوهري.
+ *
+ * لا يُحسب من `new Date()` كسنة الفوتر: تاريخ مراجعة وثيقة نظامية يجب أن يدلّ
+ * على آخر تغيير فعلي في نصّها، وتحديثه تلقائياً يجعله يدّعي مراجعة لم تحدث.
+ */
+const LAST_UPDATED = '٢٩ أغسطس ٢٠٢٦'
+
+/** نطاق الموقع كما يظهر للقارئ، مشتقّاً من مصدر الهوية الواحد. */
+const SITE_HOST = BRAND.origin.replace(/^https?:\/\//, '')
 
 type Section = {
   id: string
@@ -73,9 +81,9 @@ function ContactCard({ intro }: { intro: string }) {
     <div className="legal-page__contact">
       <p>{intro}</p>
       <div className="legal-page__contact-row">
-        <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+        <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a>
         <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
-          <span dir="ltr">{CONTACT_PHONE_DISPLAY}</span>
+          <span dir="ltr">{CONTACT.phoneDisplay}</span>
         </a>
       </div>
     </div>
@@ -93,8 +101,8 @@ const privacySections: Section[] = [
     content: (
       <>
         <p>
-          توضّح هذه السياسة البيانات التي تجمعها منصة إترا التعليمية عبر الموقع{' '}
-          <span dir="ltr">etra.sa</span> وكل خدماتها، وكيف نستخدمها ونحميها، وما هي حقوقك تجاهها.
+          توضّح هذه السياسة البيانات التي تجمعها {BRAND.legalName} عبر الموقع{' '}
+          <span dir="ltr">{SITE_HOST}</span> وكل خدماتها، وكيف نستخدمها ونحميها، وما هي حقوقك تجاهها.
         </p>
         <p>
           باستخدامك المنصة أو إنشاء حساب فيها فأنت توافق على ما ورد هنا. إن لم توافق على أي بند،
@@ -326,7 +334,7 @@ const termsSections: Section[] = [
     title: 'قبول الشروط',
     content: (
       <p>
-        تنظّم هذه الشروط علاقتك بمنصة إترا التعليمية عبر <span dir="ltr">etra.sa</span>. بإنشائك
+        تنظّم هذه الشروط علاقتك بـ{BRAND.legalName} عبر <span dir="ltr">{SITE_HOST}</span>. بإنشائك
         حساباً أو شرائك أي خدمة فأنت تقرّ بقراءتها وقبولها. وهي تُقرأ مع{' '}
         <Link to="/privacy">سياسة الخصوصية</Link> بوصفهما وثيقة واحدة.
       </p>

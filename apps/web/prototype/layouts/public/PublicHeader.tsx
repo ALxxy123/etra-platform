@@ -18,10 +18,12 @@ import {
  * والأسوأ أن المرساة تقع على قسم عنوانه «من نحن»، فالتسمية تناقض وجهتها،
  * ولا يوجد في الموقع محتوى يصف تجربة التعلّم أصلاً ليشير إليه.
  */
+// المتجر قبل المعسكرات: المتجر يعرض الركائز كلّها، والمعسكرات واحدة منها.
+// تقديم المعسكرات كان يقرأ كأن المنصة معسكرات وما عداها تابع.
 const primaryLinks = [
   { to: '/', label: 'الرئيسية', end: true },
-  { to: '/bootcamps', label: 'المعسكرات' },
   { to: '/store/products', label: 'المتجر' },
+  { to: '/bootcamps', label: 'المعسكرات' },
   { to: '/about', label: 'عن إترا' },
 ] as const
 
@@ -78,13 +80,18 @@ export function PublicHeader() {
 
   return (
     <>
-      <aside className="editorial-announcement" aria-label="إعلان التسجيل">
+      {/*
+        كان النصّ «التسجيل متاح للدفعة القادمة»: ادّعاء عن توفّر المقاعد مكتوب
+        في الكود، فيظهر حتى حين لا تكون أي دفعة مفتوحة. حالة المقاعد يعرفها
+        الباكند وحده، فبقي الشريط تعريفاً بالبرامج لا وعداً بتسجيل مفتوح.
+      */}
+      <aside className="editorial-announcement" aria-label="تعريف بالبرامج">
         <div className="editorial-announcement__inner">
-          <span>التسجيل متاح للدفعة القادمة</span>
+          <span>دورات ومعسكرات وورش وإرشاد بالعربية</span>
           <span className="editorial-announcement__separator" aria-hidden>
             ·
           </span>
-          <Link to="/bootcamps">استكشف المعسكرات</Link>
+          <Link to="/store/products">استعرض البرامج</Link>
         </div>
       </aside>
 

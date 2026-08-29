@@ -1,8 +1,9 @@
+import { BRAND, CONTACT, WHATSAPP_URL, mailtoUrl } from '@etra/constants'
 import { Mail, MessageCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Logo } from '../../components/Logo/Logo'
-import { CONTACT_EMAIL, WHATSAPP_URL, mailtoUrl } from '../../lib/contact'
+import { formatArNumber } from '../../lib/formatAr'
 
 const platformLinks = [
   { to: '/', label: 'الرئيسية' },
@@ -40,7 +41,9 @@ export function PublicFooter() {
           <Link to="/" aria-label="إترا — الرئيسية">
             <Logo height={28} />
           </Link>
-          <p>تعلّم التقنية بمسار واضح، وابنِ منتجًا حقيقيًا.</p>
+          {/* لا نسخة من عنوان الرئيسية: تكرارها نصّاً جعل الفوتر مصدراً ثانياً
+              للهوية يتخلّف عن الرئيسية عند كل تعديل. */}
+          <p>{BRAND.summary}</p>
         </div>
 
         <nav className="editorial-footer__column" aria-label="روابط المنصة">
@@ -65,7 +68,7 @@ export function PublicFooter() {
           <h2>تواصل معنا</h2>
           <a href={mailtoUrl()}>
             <Mail size={18} aria-hidden />
-            <span dir="ltr">{CONTACT_EMAIL}</span>
+            <span dir="ltr">{CONTACT.email}</span>
           </a>
           <a
             href={WHATSAPP_URL}
@@ -73,7 +76,7 @@ export function PublicFooter() {
             rel="noopener noreferrer"
           >
             <MessageCircle size={18} aria-hidden />
-            <span dir="ltr">+966 55 145 9985</span>
+            <span dir="ltr">{CONTACT.phoneDisplay}</span>
           </a>
         </div>
       </div>
@@ -102,7 +105,12 @@ export function PublicFooter() {
           <Link to="/privacy">سياسة الخصوصية</Link>
         </nav>
 
-        <p>جميع الحقوق محفوظة لمنصة إترا التعليمية ٢٠٢٦</p>
+        {/* السنة محسوبة لا مكتوبة: كانت ٢٠٢٦ ثابتة هنا بينما تذييل البريد
+            يحسبها، فيفترق الموضعان في أول يناير. */}
+        <p>
+          جميع الحقوق محفوظة لـ{BRAND.legalName}{' '}
+          {formatArNumber(new Date().getFullYear())}
+        </p>
       </div>
     </footer>
   )

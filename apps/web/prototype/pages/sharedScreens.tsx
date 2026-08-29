@@ -29,9 +29,9 @@ export function Error500Page() {
   return (
     <main id="main-content">
       <Container style={{ paddingBlock: 80, textAlign: 'center' }}>
-        <h1 className="etra-h1">٥٠٠ — حدث خطأ غير متوقع</h1>
+        <h1 className="etra-h1">٥٠٠ · حدث خطأ غير متوقّع</h1>
         <p className="etra-body" style={{ marginTop: 12 }}>
-          نحن نعمل على حله، يرجى المحاولة لاحقاً.
+          وصلنا تنبيه بالمشكلة ونعمل على معالجتها. أعد المحاولة بعد قليل.
         </p>
         <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginTop: 24 }}>
           <Button variant="primary" onClick={() => window.location.reload()}>
@@ -57,11 +57,11 @@ export function MaintenancePage() {
       <Container style={{ paddingBlock: 100, textAlign: 'center' }}>
         <h1 className="etra-h2">المنصة تحت الصيانة</h1>
         <p className="etra-body" style={{ marginTop: 12 }}>
-          نُجري تحديثات على المنصة ونعود قريباً جداً.
+          نُجري تحديثات على المنصة، وتعود الخدمة قريباً.
         </p>
         <p className="etra-small" style={{ marginTop: 8 }}>
           لأي استفسار:{' '}
-          <a href="https://wa.me/966551459985" target="_blank" rel="noopener noreferrer">
+          <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
             تواصل معنا
           </a>
         </p>
@@ -113,13 +113,13 @@ export function UiStatesGalleryPage() {
         <Card>
           <EmptyState
             icon={<ClipboardList size={28} strokeWidth={1.6} aria-hidden />}
-            title="لا واجبات معلقة — أحسنت!"
+            title="لا واجبات معلّقة"
           />
         </Card>
         <Card>
           <EmptyState
             icon={<Bell size={28} strokeWidth={1.6} aria-hidden />}
-            title="أنت على اطلاع بكل شيء ✓"
+            title="لا إشعارات جديدة"
           />
         </Card>
         <Card>

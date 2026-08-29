@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BRAND } from '@etra/constants';
 
 /**
  * كتالوج إعدادات المنصة — مصدر الحقيقة الوحيد.
@@ -12,9 +13,11 @@ import { z } from 'zod';
 const sar = z.number().nonnegative().max(1_000_000);
 
 export const SETTINGS_CATALOG = {
+  // ⚠️ افتراضي فقط: الجدول في القاعدة يحمل الفروق، فإن كُتب صفّ لهذا المفتاح
+  // فهو من يظهر في الإنتاج ولا يصله تعديل الكود.
   'store.name': {
     schema: z.string().trim().min(1).max(120),
-    default: 'منصة إترا التعليمية',
+    default: BRAND.legalName,
     group: 'store',
     publicRead: true,
     label: 'اسم المتجر',
@@ -70,7 +73,7 @@ export const SETTINGS_CATALOG = {
   },
   'invoice.sellerName': {
     schema: z.string().trim().min(1).max(200),
-    default: 'منصة إترا التعليمية',
+    default: BRAND.legalName,
     group: 'invoice',
     publicRead: false,
     label: 'الاسم النظامي للبائع',

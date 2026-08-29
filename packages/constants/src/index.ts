@@ -3,6 +3,10 @@
  * بين الواجهة (web) والخادم (api). تطابق enums في Prisma schema.
  */
 
+// نصوص الهوية: الاسم والواصف والعنوان ووصف الميتا والركائز وبيانات التواصل.
+// لاحقة `.js` مطلوبة — الحزمة على `moduleResolution: NodeNext`.
+export * from './brand.js';
+
 export const ROLES = {
   ADMIN: 'ADMIN',
   MENTOR: 'MENTOR',

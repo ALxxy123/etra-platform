@@ -60,12 +60,14 @@ export function BootcampsPage() {
     <div className="bootcamps-page">
       <Container className="bootcamps-page__frame">
         <header className="bootcamps-hero" aria-labelledby="bootcamps-title">
-          <p className="bootcamps-index">01 / المعسكرات</p>
+          {/* تسمية تصنيفية لا رقم: الترقيم على الرئيسية كان يعرض فجوات بعد حذف
+              أقسام، فوُحّد النمط في الصفحات التحريرية كلّها. */}
+          <p className="bootcamps-index">المعسكرات</p>
           <div className="bootcamps-hero__copy">
-            <h1 id="bootcamps-title">معسكرات حيّة، ومشاريع تُعرض.</h1>
+            <h1 id="bootcamps-title">معسكرات مباشرة تنتهي بمشروع</h1>
             <p>
-              جلسات مباشرة ضمن دفعة صغيرة، يتبعها تطبيق عملي ومراجعة واضحة من
-              مرشد ممارس حتى يصبح مشروعك جاهزاً للعرض.
+              يجتمع المعسكر في دفعة محدودة المقاعد بمواعيد معلنة. تتبع كل جلسة
+              مباشرة تطبيقاً عملياً، ويراجع مرشد ممارس ما تبنيه حتى يكتمل مشروعك.
             </p>
           </div>
         </header>
