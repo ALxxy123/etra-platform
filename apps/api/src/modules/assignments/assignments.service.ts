@@ -127,12 +127,29 @@ export class AssignmentsService {
     return submission;
   }
 
-  /** قائمة التسليمات بانتظار المراجعة (للمرشد) */
+  /**
+   * قائمة التسليمات بانتظار المراجعة (للمرشد).
+   *
+   * الشرط `OR` لا `assignedMentors` وحده: الإسناد المباشر (`MentorStudent`)
+   * يغطّي الإرشاد الفردي، لكن مرشد المعسكر لا يُسنَد إليه الطلاب فرداً فرداً —
+   * علاقته بهم عبر الدورة نفسها (`Course.mentorId`). فبالشرط الأول وحده كانت
+   * قائمة مراجعة مرشد المعسكر تبقى فارغة أبداً مهما سلّم طلابه، وهو ما يجعل
+   * `ensureCanReviewSubmission` بلا مدخل يقود إليه.
+   */
   listPendingForMentor(mentorId: string): Promise<AssignmentSubmission[]> {
     return this.prisma.assignmentSubmission.findMany({
       where: {
         status: 'SUBMITTED',
-        student: { assignedMentors: { some: { mentorId } } },
+        OR: [
+          { student: { assignedMentors: { some: { mentorId } } } },
+          {
+            assignment: {
+              course: {
+                OR: [{ mentorId }, { createdById: mentorId }],
+              },
+            },
+          },
+        ],
       },
       orderBy: { submittedAt: 'asc' },
       include: {

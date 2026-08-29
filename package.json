@@ -17,6 +17,7 @@
     "lint": "pnpm --filter @etra/api lint && pnpm --filter @etra/web lint",
     "typecheck": "pnpm -r --filter \"./packages/*\" typecheck && pnpm --filter @etra/api typecheck && pnpm --filter @etra/web typecheck",
     "test": "vitest run",
+    "verify:production": "node scripts/verify-production.mjs",
     "test:watch": "vitest",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
     "db:generate": "pnpm --filter @etra/api db:generate",

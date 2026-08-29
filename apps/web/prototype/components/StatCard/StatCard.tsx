@@ -4,7 +4,7 @@ import './StatCard.css'
 export type StatCardProps = {
   icon: ReactNode
   label: string
-  value: string
+  value: ReactNode
   trend?: { direction: 'up' | 'down'; text: string }
 }
 

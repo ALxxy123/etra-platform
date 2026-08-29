@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest'
+import { coverCrop, outputSize, validateProductImage } from './productImage'
+
+describe('product image validation', () => {
+  it('accepts only jpeg/png/webp within 12MB and at least 1280×720', () => {
+    expect(
+      validateProductImage(
+        { type: 'image/webp', size: 2_000_000 },
+        { width: 1920, height: 1080 },
+      ),
+    ).toBeNull()
+    expect(
+      validateProductImage(
+        { type: 'image/svg+xml', size: 1 },
+        { width: 1920, height: 1080 },
+      ),
+    ).toMatch(/JPG|PNG|WebP/)
+    expect(
+      validateProductImage(
+        { type: 'image/png', size: 13 * 1024 * 1024 },
+        { width: 1920, height: 1080 },
+      ),
+    ).toMatch(/12MB/)
+    expect(
+      validateProductImage(
+        { type: 'image/png', size: 1 },
+        { width: 1200, height: 700 },
+      ),
+    ).toMatch(/1280×720/)
+  })
+})
+
+describe('16:9 crop', () => {
+  it('centers a landscape source and clamps offsets', () => {
+    expect(coverCrop({ width: 2400, height: 1600 }, 1, 0, 0)).toEqual({
+      x: 0,
+      y: 125,
+      width: 2400,
+      height: 1350,
+    })
+    const moved = coverCrop({ width: 2400, height: 1600 }, 1.2, 99, -99)
+    expect(moved.x).toBeGreaterThanOrEqual(0)
+    expect(moved.y).toBeGreaterThanOrEqual(0)
+    expect(moved.x + moved.width).toBeLessThanOrEqual(2400)
+  })
+
+  it('never upscales output', () => {
+    expect(outputSize({ x: 0, y: 0, width: 1600, height: 900 })).toEqual({
+      width: 1600,
+      height: 900,
+    })
+    expect(outputSize({ x: 0, y: 0, width: 3200, height: 1800 })).toEqual({
+      width: 1920,
+      height: 1080,
+    })
+  })
+})

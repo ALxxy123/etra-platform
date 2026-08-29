@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { BRAND, CONTACT } from '@etra/constants'
 import { describe, expect, it } from 'vitest'
@@ -168,6 +168,23 @@ describe('انضباط الكتابة', () => {
   })
 
   /**
+   * أسماء المنصات الأجنبية بأبجديتها: كان حقل «رابط أعمالك» يقترح «لينكدإن أو
+   * جيتهب»، والنقل الحرفي يجعل النصّ يبدو مترجَماً آلياً — عكس المقصود تماماً.
+   *
+   * يشمل الفحص التعليقات كذلك (فلا يمرّ عبر `codeOf`): الاسم الواحد يُكتب
+   * بصورة واحدة في المستودع كلّه.
+   *
+   * `واتساب` ليست هنا: تعرّبت فعلاً واستقرّت في الاستعمال العربي.
+   */
+  it('لا يُنقَل اسم منصة أجنبية حرفياً إلى العربية', () => {
+    const transliterated = ['جيتهب', 'قيتهب', 'لينكدإن', 'لينكد إن', 'جيت هب']
+    for (const name of transliterated) {
+      const hits = FILES.filter((file) => readFileSync(file, 'utf8').includes(name))
+      expect(hits, `اسم منقول حرفياً «${name}»`).toEqual([])
+    }
+  })
+
+  /**
    * اسم المنصة لا يُستعمل حشواً مكان بيانات يجهلها الباكند: كان يُعرض مدرّباً
    * لكل دورة، واسمَ دورة لكل واجب.
    */
@@ -175,5 +192,41 @@ describe('انضباط الكتابة', () => {
     for (const fabrication of ["mentor: 'منصة إترا'", "course: 'منصة إترا'"]) {
       expect(findFilesContaining(fabrication), `تلفيق عرض «${fabrication}»`).toEqual([])
     }
+  })
+})
+
+describe('أصول الصور المشار إليها', () => {
+  /**
+   * عطل بلّغ عنه المستخدم: بطاقتا «شركاء النجاح» تعرضان أيقونة صورة مكسورة.
+   * كان `landingPartners` يشير إلى `/partner-jada30-new.png` و
+   * `/partner-bank-new.png` ولا وجود لهما في `public/` — والمتصفّح لا يشتكي،
+   * بل يعرض النصّ البديل، فيمرّ العطل إلى الإنتاج بلا أن يوقفه بناء ولا اختبار.
+   */
+  it('كل مسار صورة في الشيفرة له ملف فعلي في public', () => {
+    const publicDir = resolve(APPS, 'web/public')
+    const webSrc = resolve(APPS, 'web')
+    const missing: string[] = []
+
+    // ملفات الواجهة وحدها وبلا اختبارات: مسارات الأصول في الـAPI تخصّ التخزين
+    // السحابي (مفاتيح R2) لا مجلّد public، وما في ملفات الـspec بيانات وهمية.
+    const assetFiles = FILES.filter(
+      (file) => file.startsWith(webSrc) && !/\.spec\.tsx?$/.test(file),
+    )
+
+    for (const file of assetFiles) {
+      const source = readFileSync(file, 'utf8')
+      // مسارات جذرية لأصول ثابتة داخل نصوص الشيفرة.
+      for (const [, url] of source.matchAll(
+        /['"`](\/[\w./-]+\.(?:png|jpe?g|svg|webp|avif|gif))['"`]/g,
+      )) {
+        // `noUncheckedIndexedAccess` يجعل التقاط التعبير `string | undefined`.
+        if (!url) continue
+        if (!existsSync(join(publicDir, url))) {
+          missing.push(`${url}  ←  ${file.replace(APPS, 'apps')}`)
+        }
+      }
+    }
+
+    expect(missing, `أصول مفقودة:\n${missing.join('\n')}`).toEqual([])
   })
 })

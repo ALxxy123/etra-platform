@@ -6,8 +6,13 @@ import { Container } from '../components/Container/Container'
 import { CourseCard } from '../components/CourseCard/CourseCard'
 import { InputField, SelectField } from '../components/InputField/InputField'
 import { Modal } from '../components/Modal/Modal'
+import { SaudiRiyalAmount } from '../components/SaudiRiyalAmount/SaudiRiyalAmount'
 import { formatArNumber, sampleCourses } from '../fixtures/common'
-import { addCourseToCart, courseToCartItem, isEtraSessionAuthed } from '../lib/cartStorage'
+import {
+  addCourseToCart,
+  courseToCartItem,
+  isEtraSessionAuthed,
+} from '../lib/cartStorage'
 import { backendPost } from '../lib/backendClient'
 import { fetchCourseBySlug, searchCoursesFromBackend } from '../lib/backendData'
 import { AnalyticsEvent, track } from '../../lib/analytics'
@@ -52,7 +57,6 @@ function matchesDuration(c: StoreCourse, df: DurationFilter): boolean {
   return true
 }
 
-
 export function StoreProductsPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -61,7 +65,9 @@ export function StoreProductsPage() {
   const q = (searchParams.get('q') ?? '').trim().toLowerCase()
   const kindParam = searchParams.get('kind')
   const kindFilter: StoreKindFilter | null =
-    kindParam && STORE_KIND_KEYS.has(kindParam as StoreKindFilter) ? (kindParam as StoreKindFilter) : null
+    kindParam && STORE_KIND_KEYS.has(kindParam as StoreKindFilter)
+      ? (kindParam as StoreKindFilter)
+      : null
   const domainParam = searchParams.get('domain') ?? 'all'
   const priceFilter = (searchParams.get('price') ?? 'all') as PriceFilter
   const durationFilter = (searchParams.get('dur') ?? 'all') as DurationFilter
@@ -144,7 +150,8 @@ export function StoreProductsPage() {
   const filtered = useMemo(() => {
     let list = [...sourceCourses]
     if (kindFilter) list = list.filter((c) => c.filterKey === kindFilter)
-    if (domainParam !== 'all') list = list.filter((c) => c.domain === domainParam)
+    if (domainParam !== 'all')
+      list = list.filter((c) => c.domain === domainParam)
     list = list.filter((c) => matchesPrice(c, priceFilter))
     list = list.filter((c) => matchesDuration(c, durationFilter))
     // البحث النصّي المحلي فقط عند عدم استخدام بحث الباكند (لتفادي إخفاء نتائج طابقت الوصف).
@@ -174,7 +181,16 @@ export function StoreProductsPage() {
       }
     })
     return list
-  }, [sourceCourses, usingLive, domainParam, durationFilter, kindFilter, priceFilter, q, sortKey])
+  }, [
+    sourceCourses,
+    usingLive,
+    domainParam,
+    durationFilter,
+    kindFilter,
+    priceFilter,
+    q,
+    sortKey,
+  ])
 
   const handleAddToCart = (courseId: string) => {
     if (!isEtraSessionAuthed()) {
@@ -202,7 +218,9 @@ export function StoreProductsPage() {
       if (err instanceof Error && err.message.includes('409')) {
         navigate('/student/courses')
       } else {
-        window.alert('تعذّر التسجيل في الدورة. تأكد من تسجيل الدخول وحاول مجدداً.')
+        window.alert(
+          'تعذّر التسجيل في الدورة. تأكد من تسجيل الدخول وحاول مجدداً.',
+        )
       }
     } finally {
       setEnrollingId(null)
@@ -211,7 +229,8 @@ export function StoreProductsPage() {
 
   const primaryAction = (c: StoreCourse) =>
     c.priceSar === 0 ? () => void enrollFree(c.id) : () => handleAddToCart(c.id)
-  const primaryLabel = (c: StoreCourse) => (c.priceSar === 0 ? 'سجّل مجاناً' : 'شراء / تسجيل')
+  const primaryLabel = (c: StoreCourse) =>
+    c.priceSar === 0 ? 'سجّل مجاناً' : 'شراء / تسجيل'
 
   useEffect(() => {
     if (!detail) return
@@ -284,9 +303,9 @@ export function StoreProductsPage() {
                   >
                     <option value="all">كل الأسعار</option>
                     <option value="free">مجاني</option>
-                    <option value="under200">أقل من ٢٠٠ ر.س</option>
-                    <option value="200to280">٢٠٠ — ٢٨٠ ر.س</option>
-                    <option value="over280">أعلى من ٢٨٠ ر.س</option>
+                    <option value="under200">أقل من ٢٠٠</option>
+                    <option value="200to280">من ٢٠٠ إلى ٢٨٠</option>
+                    <option value="over280">أعلى من ٢٨٠</option>
                   </SelectField>
                 </div>
                 <p className="store-sidebar__section-label">المدة (تقريبية)</p>
@@ -309,7 +328,12 @@ export function StoreProductsPage() {
                     id="store-kind"
                     aria-label="تصفية حسب نوع المنتج"
                     value={kindParam ?? 'all'}
-                    onChange={(e) => setParam('kind', e.target.value === 'all' ? '' : e.target.value)}
+                    onChange={(e) =>
+                      setParam(
+                        'kind',
+                        e.target.value === 'all' ? '' : e.target.value,
+                      )
+                    }
                   >
                     <option value="all">الكل</option>
                     <option value="course">دورات</option>
@@ -371,7 +395,7 @@ export function StoreProductsPage() {
                       key={c.id}
                       domain={c.domain}
                       title={c.title}
-                      price={c.price}
+                      priceSar={c.priceSar}
                       thumbnail={c.thumbnailUrl}
                       durationLabel={c.durationLabel}
                       statusBadge={c.cardBadge}
@@ -395,9 +419,15 @@ export function StoreProductsPage() {
         footer={
           detail ? (
             <div className="store-products-modal__footer">
-              <span className="store-products-modal__price">{detail.price}</span>
+              <span className="store-products-modal__price">
+                <SaudiRiyalAmount amount={detail.priceSar} />
+              </span>
               <div className="store-products-modal__actions">
-                <Button type="button" variant="secondary" onClick={() => setDetail(null)}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setDetail(null)}
+                >
                   إغلاق
                 </Button>
                 <Button
@@ -445,12 +475,16 @@ export function StoreProductsPage() {
               ) : null}
               <div>
                 <dt>السعر</dt>
-                <dd>{detail.price}</dd>
+                <dd>
+                  <SaudiRiyalAmount amount={detail.priceSar} />
+                </dd>
               </div>
             </dl>
             {detail.detailBullets.length ? (
               <>
-                <h3 className="store-products-modal__h3">ما الذي ستستفيد منه؟</h3>
+                <h3 className="store-products-modal__h3">
+                  ما الذي ستستفيد منه؟
+                </h3>
                 <ul className="store-products-modal__bullets">
                   {detail.detailBullets.map((b) => (
                     <li key={b}>{b}</li>

@@ -125,15 +125,15 @@ export function validateBootcampForm(form: BootcampFormValues): string | null {
   if (startsAt && endsAt && endsAt < startsAt) {
     return 'تاريخ النهاية قبل تاريخ البداية.'
   }
-  if (form.enrollmentClosesAt.trim() && !riyadhInputToIso(form.enrollmentClosesAt)) {
+  if (
+    form.enrollmentClosesAt.trim() &&
+    !riyadhInputToIso(form.enrollmentClosesAt)
+  ) {
     return 'تاريخ إقفال التسجيل غير صالح.'
   }
 
   if (form.discordUrl.trim() && !isHttpUrl(form.discordUrl.trim())) {
     return 'رابط ديسكورد يجب أن يبدأ بـ https://'
-  }
-  if (form.thumbnailUrl.trim() && !isHttpUrl(form.thumbnailUrl.trim())) {
-    return 'رابط الصورة يجب أن يبدأ بـ https://'
   }
   return null
 }
@@ -146,7 +146,9 @@ export function validateBootcampForm(form: BootcampFormValues): string | null {
  * الفارغ. إرسال `null` لحقل نصّي يرتدّ بخطأ تحقّق، وإرسال `''` لحقل تاريخ
  * كذلك — فلا يصحّ توحيدهما.
  */
-export function bootcampPayload(form: BootcampFormValues): Record<string, unknown> {
+export function bootcampPayload(
+  form: BootcampFormValues,
+): Record<string, unknown> {
   const price = Number(form.price) || 0
   const trimmed = (value: string) => value.trim()
 
@@ -163,7 +165,9 @@ export function bootcampPayload(form: BootcampFormValues): Record<string, unknow
     isFree: price === 0,
     level: form.level,
     status: form.status,
-    compareAtPrice: trimmed(form.compareAtPrice) ? Number(form.compareAtPrice) : null,
+    compareAtPrice: trimmed(form.compareAtPrice)
+      ? Number(form.compareAtPrice)
+      : null,
     seats: trimmed(form.seats) ? Number(form.seats) : null,
     mentorId: trimmed(form.mentorId) || null,
     startsAt: riyadhInputToIso(form.startsAt),
@@ -208,7 +212,10 @@ export function bootcampToForm(bootcamp: BootcampLike): BootcampFormValues {
       course.compareAtPrice === null || course.compareAtPrice === undefined
         ? ''
         : String(Number(course.compareAtPrice)),
-    seats: course.seats === null || course.seats === undefined ? '' : String(course.seats),
+    seats:
+      course.seats === null || course.seats === undefined
+        ? ''
+        : String(course.seats),
     startsAt: isoToRiyadhInput(course.startsAt),
     endsAt: isoToRiyadhInput(course.endsAt),
     enrollmentClosesAt: isoToRiyadhInput(course.enrollmentClosesAt),

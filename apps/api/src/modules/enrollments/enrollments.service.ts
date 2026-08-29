@@ -88,14 +88,30 @@ export class EnrollmentsService {
       existing.status !== 'EXPIRED';
     if (isLive) throw new ConflictException('أنت مسجّل في هذه الدورة بالفعل');
 
+    /*
+     * `mentorId` يُنسخ من الدورة عند التسجيل.
+     *
+     * كان يُترك فارغاً دائماً، وهو الحقل الذي تقرؤه ثلاثة حرّاس مستقلّة:
+     * `chat-access` (يسمح بمراسلة المرشد)، و`course-access::ensureCanReviewSubmission`
+     * (يسمح للمرشد بتقييم التسليم)، و`assignments::submit` (يُشعر المرشد). فبقاؤه
+     * فارغاً كان يعطّل الثلاثة معاً لكل مشترٍ — وأوضحها المعسكر، إذ يشتري المتعلّم
+     * معسكراً لمرشد معلوم ثم لا يستطيع مراسلته ولا يستطيع المرشد تقييم تسليمه.
+     *
+     * وعند إعادة التفعيل لا يُمحى مرشد مُسنَد يدوياً حين تكون الدورة بلا مرشد.
+     */
     const enrollment = existing
       ? await this.prisma.enrollment.update({
           where: { id: existing.id },
           // التقدّم يبقى كما هو؛ نرفع الحجب فقط ونمنح وصولاً جديداً
-          data: { status: 'ACTIVE', deletedAt: null, expiresAt: null },
+          data: {
+            status: 'ACTIVE',
+            deletedAt: null,
+            expiresAt: null,
+            mentorId: course.mentorId ?? existing.mentorId,
+          },
         })
       : await this.prisma.enrollment.create({
-          data: { studentId, courseId, status: 'ACTIVE' },
+          data: { studentId, courseId, status: 'ACTIVE', mentorId: course.mentorId },
         });
 
     await this.notifications.create({

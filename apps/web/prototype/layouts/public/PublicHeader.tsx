@@ -2,11 +2,11 @@ import { Menu, ShoppingBag, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Logo } from '../../components/Logo/Logo'
+import { logoutEverywhere } from '../../lib/backendClient'
 import {
   authedCartCount,
   dashboardPathForRole,
   isEtraSessionAuthed,
-  logoutEtraSession,
   readEtraRole,
   subscribeCart,
   type EtraUserRole,
@@ -72,9 +72,10 @@ export function PublicHeader() {
   const dashboardPath = dashboardPathForRole(userRole)
   const activePrimaryLink = activePrimaryLinkTo(location.pathname)
 
-  const onLogout = () => {
-    logoutEtraSession()
+  // يُبطل الجلسة على الخادم أيضاً — انظر `logoutEverywhere`.
+  const onLogout = async () => {
     setMobileOpen(false)
+    await logoutEverywhere()
     navigate('/')
   }
 

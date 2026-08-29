@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { Notification, NotificationType, Prisma } from '@prisma/client';
 import { SOCKET_EVENTS } from '@etra/constants';
 import type { PaginatedResult } from '@etra/types';
@@ -15,6 +15,8 @@ export interface CreateNotificationParams {
 
 @Injectable()
 export class NotificationsService {
+  private readonly logger = new Logger(NotificationsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeGateway,
@@ -37,6 +39,28 @@ export class NotificationsService {
       notification,
     );
     return notification;
+  }
+
+  /**
+   * إشعار كل مدير نشط — لأحداث التشغيل التي لا صاحب لها.
+   *
+   * لا يرمي: يُنادى من مسارات لا يجوز أن تفشل بسببه (تسوية دفعة مثلاً، حيث
+   * المال أُخذ فعلاً وفشل الإشعار أهون من فشل منح الوصول).
+   */
+  async notifyAdmins(
+    params: Omit<CreateNotificationParams, 'userId'>,
+  ): Promise<void> {
+    try {
+      const admins = await this.prisma.user.findMany({
+        where: { role: 'ADMIN', deletedAt: null, status: { not: 'SUSPENDED' } },
+        select: { id: true },
+      });
+      await Promise.all(
+        admins.map((admin) => this.create({ ...params, userId: admin.id })),
+      );
+    } catch (error) {
+      this.logger.error(`تعذّر إشعار المديرين: ${String(error)}`);
+    }
   }
 
   async listForUser(

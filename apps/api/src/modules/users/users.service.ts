@@ -118,6 +118,68 @@ export class UsersService {
     };
   }
 
+  async mentorStudentDetail(mentorId: string, studentId: string) {
+    const assignment = await this.prisma.mentorStudent.findFirst({
+      where: {
+        mentorId,
+        studentId,
+        deletedAt: null,
+        student: { deletedAt: null, role: 'STUDENT' },
+      },
+      select: {
+        student: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            status: true,
+            lastLoginAt: true,
+            enrollments: {
+              where: { deletedAt: null },
+              orderBy: { enrolledAt: 'desc' },
+              select: {
+                id: true,
+                status: true,
+                progressPercent: true,
+                enrolledAt: true,
+                completedAt: true,
+                course: { select: { id: true, title: true } },
+              },
+            },
+            submissions: {
+              orderBy: { updatedAt: 'desc' },
+              select: {
+                id: true,
+                status: true,
+                score: true,
+                feedback: true,
+                submittedAt: true,
+                reviewedAt: true,
+                assignment: { select: { id: true, title: true } },
+              },
+            },
+            sessionParticipation: {
+              where: { session: { mentorId, deletedAt: null } },
+              orderBy: { session: { startAt: 'desc' } },
+              select: {
+                attended: true,
+                goals: true,
+                session: {
+                  select: { id: true, title: true, status: true, startAt: true, endAt: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    })
+
+    if (!assignment) {
+      throw new NotFoundException('الطالب غير مرتبط بهذا المرشد')
+    }
+    return assignment.student
+  }
+
   async updateRole(id: string, role: Role): Promise<SafeUser> {
     await this.findByIdOrThrow(id);
     const ambassadorCode =

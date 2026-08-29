@@ -16,9 +16,9 @@ describe('StorageService.createFileUpload', () => {
   it('يرفض أنواع الملفات الخطرة', async () => {
     const { service, files } = build();
 
-    await expect(service.createFileUpload('x.html', 'text/html')).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
+    await expect(
+      service.createFileUpload('x.html', 'text/html'),
+    ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
       service.createFileUpload('x.svg', 'image/svg+xml'),
     ).rejects.toBeInstanceOf(BadRequestException);
@@ -30,7 +30,9 @@ describe('StorageService.createFileUpload', () => {
 
     await expect(
       service.createFileUpload('a.txt', 'TEXT/PLAIN; charset=utf-8'),
-    ).resolves.toMatchObject({ uploadUrl: expect.stringContaining('https://r2.test/') });
+    ).resolves.toMatchObject({
+      uploadUrl: expect.stringContaining('https://r2.test/'),
+    });
   });
 
   it('لا يستعمل الاسم الأصلي مفتاحاً — يمنع الخروج من المسار', async () => {
@@ -49,8 +51,14 @@ describe('StorageService.createFileUpload', () => {
   it('يبقي الاسم العربي مقروءاً ويضمن التفرّد', async () => {
     const { service } = build();
 
-    const first = await service.createFileUpload('ملخص الدرس.pdf', 'application/pdf');
-    const second = await service.createFileUpload('ملخص الدرس.pdf', 'application/pdf');
+    const first = await service.createFileUpload(
+      'ملخص الدرس.pdf',
+      'application/pdf',
+    );
+    const second = await service.createFileUpload(
+      'ملخص الدرس.pdf',
+      'application/pdf',
+    );
 
     expect(first.key).toContain('ملخص-الدرس');
     expect(first.key).not.toBe(second.key);
@@ -59,8 +67,36 @@ describe('StorageService.createFileUpload', () => {
   it('يعيد الرابط العام مطابقاً للمفتاح', async () => {
     const { service } = build();
 
-    const result = await service.createFileUpload('slides.pdf', 'application/pdf');
+    const result = await service.createFileUpload(
+      'slides.pdf',
+      'application/pdf',
+    );
 
     expect(result.publicUrl).toBe(`https://files.etra.sa/${result.key}`);
+  });
+});
+
+describe('StorageService.createProductImageUpload', () => {
+  it('issues only product-image types under a dedicated prefix', async () => {
+    const { service } = build();
+    const ticket = await service.createProductImageUpload(
+      'غلاف.png',
+      'image/png',
+      2_000_000,
+    );
+    expect(ticket.key).toMatch(/^product-images\/\d{4}-\d{2}-\d{2}\//);
+    expect(ticket.publicUrl).toBe(`https://files.etra.sa/${ticket.key}`);
+  });
+
+  it.each([
+    ['x.svg', 'image/svg+xml', 20_000],
+    ['x.gif', 'image/gif', 20_000],
+    ['x.png', 'image/png', 12 * 1024 * 1024 + 1],
+  ])('rejects an invalid product image %s', async (name, type, size) => {
+    const { service, files } = build();
+    await expect(
+      service.createProductImageUpload(name, type, size),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(files.getUploadUrl).not.toHaveBeenCalled();
   });
 });

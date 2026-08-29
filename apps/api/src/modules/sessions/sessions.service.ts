@@ -223,6 +223,9 @@ export class SessionsService {
     if (session.kind !== 'GROUP') {
       throw new BadRequestException('هذه جلسة فردية تُحجز من التقويم');
     }
+    // جلسة مرتبطة بدورة أو معسكر: الوصول يأتي من التسجيل لا من حجز مباشر.
+    // بدون هذا الشرط كان أي طالب ينضم لجلسة معسكر مدفوع مجاناً.
+    this.ensureNotCourseBound(session);
 
     const taken = await this.repository.countParticipants(sessionId);
     if (taken >= session.capacity) {
@@ -247,6 +250,9 @@ export class SessionsService {
     const session = await this.access.getSessionOrThrow(sessionId);
     this.ensureOpen(session);
     this.ensureFuture(session.startAt, 'لا يمكن الانسحاب من جلسة بدأت');
+    // الانسحاب ممنوع من جلسة الدفعة كما الانضمام: صفّ المشاركة هو ما يمنح
+    // المشتري رؤية الجلسة، فحذفه يحبسه خارج جلسة دفع ثمنها.
+    this.ensureNotCourseBound(session, 'لا يمكن الانسحاب من جلسة معسكر');
 
     const participant = await this.repository.findParticipant(sessionId, userId);
     if (!participant) throw new NotFoundException('لست مشاركاً في هذه الجلسة');
@@ -336,6 +342,22 @@ export class SessionsService {
   private ensureOpen(session: { status: string }): void {
     if (session.status !== 'SCHEDULED') {
       throw new BadRequestException('هذه الجلسة لم تعد مجدولة');
+    }
+  }
+
+  /**
+   * الجلسة المرتبطة بدورة أو معسكر لا تُحجز ولا يُنسحب منها فرداً: صفوف
+   * المشاركة فيها يقودها التسجيل في الدورة (`BootcampRosterService`)، وفتحها
+   * للحجز المباشر يمنح وصولاً مجانياً لمحتوى مدفوع.
+   */
+  private ensureNotCourseBound(
+    session: { courseId?: string | null },
+    message = 'جلسة معسكر — الوصول يكون بشراء المعسكر',
+  ): void {
+    // `!= null` مقصود: يلتقط `null` و`undefined` معاً. القاعدة تعيد `null`
+    // دائماً، لكن الشرط الصارم `!== null` كان يرمي لأي جلسة بلا الحقل أصلاً.
+    if (session.courseId != null) {
+      throw new BadRequestException(message);
     }
   }
 

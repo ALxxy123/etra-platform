@@ -1,6 +1,7 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ROLES } from '@etra/constants';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { ReportsService } from './reports.service';
 import { ReportRangeDto, TopCoursesQueryDto } from './dto/report.dto';
@@ -40,5 +41,18 @@ export class ReportsController {
   @Get('mentors')
   mentors(@Query() query: ReportRangeDto) {
     return this.reports.mentorRevenue(query);
+  }
+}
+
+@ApiTags('reports')
+@ApiBearerAuth()
+@Roles(ROLES.MENTOR)
+@Controller('reports/mentor')
+export class MentorReportsController {
+  constructor(private readonly reports: ReportsService) {}
+
+  @Get('earnings')
+  earnings(@CurrentUser('id') mentorId: string) {
+    return this.reports.mentorEarnings(mentorId);
   }
 }

@@ -128,7 +128,7 @@ export class CertificatesService {
     return renderCertificateHtml(await this.documentData(code));
   }
 
-  /** الشهادة ملفَّ PDF جاهزاً للإرفاق بسيرة ذاتية أو المشاركة على لينكدإن. */
+  /** الشهادة ملفَّ PDF جاهزاً للإرفاق بسيرة ذاتية أو المشاركة على LinkedIn. */
   async renderPdf(code: string): Promise<Uint8Array> {
     return renderCertificatePdf(await this.documentData(code));
   }

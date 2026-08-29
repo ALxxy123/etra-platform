@@ -18,6 +18,7 @@ import '../prototype/components/InputField/InputField.css';
 import '../prototype/components/Modal/Modal.css';
 import '../prototype/components/PageHeader/PageHeader.css';
 import '../prototype/components/ProgressBar/ProgressBar.css';
+import '../prototype/components/ResourceState/ResourceState.css';
 import '../prototype/components/PublicChatWidget/PublicChatWidget.css';
 import '../prototype/components/Skeleton/Skeleton.css';
 import '../prototype/components/StatCard/StatCard.css';

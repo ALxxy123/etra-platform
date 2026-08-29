@@ -1,14 +1,18 @@
 import type { Bootcamp } from './bootcamps'
+import type { ResourceState } from './backendResource'
 
-type DetailResourceStatus = 'loading' | 'success' | 'empty' | 'error'
+type DetailResourceStatus = ResourceState<unknown>['status']
+type DetailResourceView =
+  'loading' | 'success' | 'empty' | 'error' | 'not-found'
 
 export function bootcampDetailResourceView(
   status: DetailResourceStatus,
   errorStatus: number | null,
-): DetailResourceStatus | 'not-found' {
+): DetailResourceView {
   if (status === 'empty' || (status === 'error' && errorStatus === 404)) {
     return 'not-found'
   }
+  if (status === 'unauthorized' || status === 'forbidden') return 'error'
   return status
 }
 
@@ -18,8 +22,12 @@ export function selectEditorialBootcamps(rows: Bootcamp[]): {
 } {
   const featured =
     rows.find(
-      (row) => row.enrollmentOpen && (row.state === 'UPCOMING' || row.state === 'RUNNING'),
-    ) ?? rows[0] ?? null
+      (row) =>
+        row.enrollmentOpen &&
+        (row.state === 'UPCOMING' || row.state === 'RUNNING'),
+    ) ??
+    rows[0] ??
+    null
 
   return {
     featured,
@@ -37,7 +45,10 @@ export function formatCohortDuration(bootcamp: Bootcamp): string {
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
     return 'المدة تُعلن قريباً'
   }
-  const weeks = Math.max(1, Math.round((end - start) / (7 * 24 * 60 * 60 * 1000)))
+  const weeks = Math.max(
+    1,
+    Math.round((end - start) / (7 * 24 * 60 * 60 * 1000)),
+  )
   return `${weeks.toLocaleString('ar-SA')} أسابيع`
 }
 

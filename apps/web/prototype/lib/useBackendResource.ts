@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { BackendError, backendErrorMessage, backendGet } from './backendClient'
 import {
   resourceFailure,
@@ -15,30 +15,38 @@ export function useBackendResource<T>(params: {
   errorMessage: string
 }): ResourceState<T> & { retry: () => void } {
   const { path, initial, auth = true, isEmpty, errorMessage } = params
+  const initialRef = useRef(initial)
+  const isEmptyRef = useRef(isEmpty)
+  const errorMessageRef = useRef(errorMessage)
+  initialRef.current = initial
+  isEmptyRef.current = isEmpty
+  errorMessageRef.current = errorMessage
   const [retryKey, setRetryKey] = useState(0)
-  const [state, setState] = useState<ResourceState<T>>(() => resourceLoading(initial))
+  const [state, setState] = useState<ResourceState<T>>(() =>
+    resourceLoading(initial),
+  )
   const retry = useCallback(() => setRetryKey((key) => key + 1), [])
 
   useEffect(() => {
     let cancelled = false
     if (!path) {
-      setState(resourceSuccess(initial, isEmpty))
+      setState(resourceSuccess(initialRef.current, isEmptyRef.current))
       return () => {
         cancelled = true
       }
     }
 
-    setState(resourceLoading(initial))
+    setState(resourceLoading(initialRef.current))
     backendGet<T>(path, auth)
       .then((data) => {
-        if (!cancelled) setState(resourceSuccess(data, isEmpty))
+        if (!cancelled) setState(resourceSuccess(data, isEmptyRef.current))
       })
       .catch((error: unknown) => {
         if (!cancelled) {
           setState(
             resourceFailure(
-              initial,
-              backendErrorMessage(error, errorMessage),
+              initialRef.current,
+              backendErrorMessage(error, errorMessageRef.current),
               error instanceof BackendError ? error.status : null,
             ),
           )
@@ -48,7 +56,7 @@ export function useBackendResource<T>(params: {
     return () => {
       cancelled = true
     }
-  }, [auth, errorMessage, initial, isEmpty, path, retryKey])
+  }, [auth, path, retryKey])
 
   return { ...state, retry }
 }

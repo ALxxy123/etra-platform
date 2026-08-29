@@ -599,6 +599,13 @@ export class PaymentsService {
           payment.userId,
           payment.courseId,
         );
+        // بعد منح الوصول لا قبله: المقعد الأخير قد يكون بيع لغيره أثناء وجود
+        // العميل في البوابة، والمال أُخذ. فيُمنح الوصول أولاً ثم يُنبَّه الأدمن،
+        // حتى لا يكلّف تنبيهٌ فاشل العميلَ وصولَه.
+        await this.bootcamps.noteOversellAtSettlement(
+          payment.courseId,
+          payment.userId,
+        );
       } else if (payment.type === 'SUBSCRIPTION' && payment.subscriptionId) {
         const sub = await this.subscriptions.activate(payment.subscriptionId);
         if (sub.ambassadorId) {

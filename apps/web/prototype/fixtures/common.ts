@@ -1,4 +1,4 @@
-import { formatArCurrency, formatArNumber, formatArPercent } from '../lib/formatAr'
+import { formatArNumber, formatArPercent } from '../lib/formatAr'
 
 /**
  * بطاقة منتج في الكتالوج. **كل حقل هنا مصدره الباكند** — ما لا تعرفه قاعدة
@@ -15,7 +15,6 @@ export type PrototypeCourse = {
   /** مجال المحتوى من جدول التصنيفات. غائب حتى يسنده الأدمن. */
   domain?: string
   title: string
-  price: string
   progress: number
   /** نوع المنتج الحقيقي من `kind` في الباكند — لا يُشتقّ من السعر. */
   filterKey: 'course' | 'bootcamp'
@@ -39,7 +38,11 @@ export const domains: Array<{ name: string; desc: string }> = []
  * أرقام تُحدَّث من الباكند وحده. حُذف منها «٤ أدوار مفعلة» و«١ بوابة دفع»:
  * مقاييس بنية داخلية لا معنى لها لزائر صفحة تسويقية، وثابتة في الكود.
  */
-export const statsLanding: Array<{ value: string; label: string; prefix?: string }> = [
+export const statsLanding: Array<{
+  value: string
+  label: string
+  prefix?: string
+}> = [
   { value: '0', label: 'دورة منشورة', prefix: '' },
   { value: '0', label: 'مقال منشور', prefix: '' },
 ]
@@ -51,7 +54,11 @@ export function replaceCourses(courses: PrototypeCourse[]) {
 
   // الدورات بلا تصنيف مسنَد لا تُنتج مجالاً وهمياً — تُستبعد حتى يسنده الأدمن.
   const nextDomains = Array.from(
-    new Set(courses.map((course) => course.domain).filter((name): name is string => Boolean(name))),
+    new Set(
+      courses
+        .map((course) => course.domain)
+        .filter((name): name is string => Boolean(name)),
+    ),
   ).map((name) => ({ name, desc: `مسار ${name} في منصة إترا` }))
   domains.splice(0, domains.length, ...nextDomains)
 
@@ -70,4 +77,4 @@ export function setPublishedBlogCount(count: number) {
   }
 }
 
-export { formatArCurrency, formatArNumber, formatArPercent }
+export { formatArNumber, formatArPercent }

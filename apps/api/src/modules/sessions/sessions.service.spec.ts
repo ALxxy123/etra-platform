@@ -492,3 +492,65 @@ describe('SessionsService.listMine', () => {
     expect(listForMentor).toHaveBeenCalledOnce();
   });
 });
+
+/**
+ * جلسات الدفعة لا تُحجز فردياً.
+ *
+ * كان `listOpenGroupSessions` يعرض جلسات المعسكر المدفوعة في «ورش مفتوحة
+ * للانضمام»، و`join` يفحص الحالة والوقت والنوع والسعة ولا يفحص الشراء — فأي
+ * طالب مسجَّل دخول ينضم لجلسة معسكر مدفوع مجاناً.
+ */
+describe('SessionsService — جلسات مرتبطة بدورة', () => {
+  const cohortSession = {
+    id: 'session-1',
+    kind: 'GROUP',
+    status: 'SCHEDULED',
+    capacity: 30,
+    startAt: FUTURE,
+    title: 'جلسة معسكر',
+    mentorId: 'mentor-1',
+    courseId: 'course-1',
+    participants: [],
+  };
+
+  it('يرفض الانضمام المباشر لجلسة معسكر', async () => {
+    const { service } = build({
+      access: { getSessionOrThrow: vi.fn().mockResolvedValue(cohortSession) },
+      repository: {},
+    });
+
+    await expect(
+      service.join('student-1', 'session-1', {} as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('يرفض الانسحاب من جلسة معسكر', async () => {
+    // صفّ المشاركة هو ما يمنح المشتري رؤية الجلسة؛ حذفه يحبسه خارج ما دفع ثمنه.
+    const { service } = build({
+      access: { getSessionOrThrow: vi.fn().mockResolvedValue(cohortSession) },
+      repository: {},
+    });
+
+    await expect(service.leave('student-1', 'session-1')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+  });
+
+  it('لا يمنع الانضمام لورشة عامة بلا دورة', async () => {
+    const { service } = build({
+      access: {
+        getSessionOrThrow: vi
+          .fn()
+          .mockResolvedValue({ ...cohortSession, courseId: null }),
+      },
+      repository: {
+        countParticipants: vi.fn().mockResolvedValue(0),
+        addParticipant: vi.fn().mockResolvedValue({ id: 'p-1' }),
+      },
+    });
+
+    await expect(
+      service.join('student-1', 'session-1', {} as never),
+    ).resolves.toEqual({ id: 'p-1' });
+  });
+});

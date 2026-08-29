@@ -135,3 +135,65 @@ describe('EnrollmentsService.updateLessonProgress', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 });
+
+/**
+ * `mentorId` على التسجيل هو ما يفتح ثلاثة حرّاس: مراسلة المرشد
+ * (`chat-access`)، وتقييمه للتسليم (`course-access::ensureCanReviewSubmission`)،
+ * وإشعاره عند التسليم. وكان يُترك فارغاً دائماً فتُعطَّل الثلاثة معاً.
+ */
+describe('EnrollmentsService — مرشد التسجيل', () => {
+  const bootcamp = {
+    id: 'course-1',
+    title: 'معسكر الشبكات',
+    isFree: false,
+    price: 900,
+    status: 'PUBLISHED',
+    kind: 'BOOTCAMP',
+    mentorId: 'mentor-9',
+  };
+
+  it('ينسخ مرشد الدورة إلى التسجيل الجديد', async () => {
+    const create = vi.fn().mockResolvedValue({ id: 'enr-1' });
+    const service = serviceWithPrisma({
+      course: { findFirst: vi.fn().mockResolvedValue(bootcamp) },
+      enrollment: { findUnique: vi.fn().mockResolvedValue(null), create },
+    });
+
+    await service.enrollAfterPayment('student-1', 'course-1');
+
+    expect(create).toHaveBeenCalledWith({
+      data: {
+        studentId: 'student-1',
+        courseId: 'course-1',
+        status: 'ACTIVE',
+        mentorId: 'mentor-9',
+      },
+    });
+  });
+
+  it('لا يمحو مرشداً مُسنَداً يدوياً حين تكون الدورة بلا مرشد', async () => {
+    const update = vi.fn().mockResolvedValue({ id: 'enr-1' });
+    const service = serviceWithPrisma({
+      course: {
+        findFirst: vi.fn().mockResolvedValue({ ...bootcamp, mentorId: null }),
+      },
+      enrollment: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'enr-1',
+          status: 'CANCELLED',
+          deletedAt: null,
+          mentorId: 'mentor-manual',
+        }),
+        update,
+      },
+    });
+
+    await service.enrollAfterPayment('student-1', 'course-1');
+
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ mentorId: 'mentor-manual' }),
+      }),
+    );
+  });
+});

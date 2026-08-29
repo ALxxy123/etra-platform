@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
-import { ReportsController } from './reports.controller';
+import { MentorReportsController, ReportsController } from './reports.controller';
 import { ReportsService } from './reports.service';
 
 @Module({
-  controllers: [ReportsController],
+  controllers: [ReportsController, MentorReportsController],
   providers: [ReportsService],
   exports: [ReportsService],
 })

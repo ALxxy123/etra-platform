@@ -73,6 +73,15 @@ export class UsersController {
     return this.usersService.listStudentsForMentor(mentorId);
   }
 
+  @Roles(ROLES.MENTOR)
+  @Get('mentor/students/:id')
+  mentorStudentDetail(
+    @CurrentUser('id') mentorId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.usersService.mentorStudentDetail(mentorId, id);
+  }
+
   @Roles(ROLES.ADMIN)
   @Get(':id')
   getOne(@Param('id', ParseUUIDPipe) id: string) {

@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Home, LogOut, Menu, X } from 'lucide-react'
-import { firstName, useBackendUser } from '../lib/backendClient'
+import { firstName, logoutEverywhere, useBackendUser } from '../lib/backendClient'
 import {
   dashboardPathForRole,
   isEtraSessionAuthed,
-  logoutEtraSession,
   readEtraRole,
 } from '../lib/cartStorage'
 import { navGroupsForPath, type NavGroup } from '../nav/config'
@@ -101,9 +100,11 @@ export function DashboardLayout() {
   // الاسم الأول وحده يكفي للتعريف، ولا يفيض عن عرض الشريط.
   const userName = firstName(user?.fullName) || 'حسابك'
 
-  const onLogout = () => {
+  // `logoutEverywhere` لا `logoutEtraSession`: الثاني ينظّف المتصفّح وحده
+  // ويترك كعكة التحديث وصفّها في القاعدة صالحَين أسبوعاً.
+  const onLogout = async () => {
     setDrawerOpen(false)
-    logoutEtraSession()
+    await logoutEverywhere()
     navigate('/')
   }
 

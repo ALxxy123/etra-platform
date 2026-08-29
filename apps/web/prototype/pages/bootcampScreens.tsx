@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Container } from '../components/Container/Container'
+import { SaudiRiyalAmount } from '../components/SaudiRiyalAmount/SaudiRiyalAmount'
 import { backendErrorMessage, backendPost } from '../lib/backendClient'
 import {
   bootcampDetailResourceView,
@@ -16,7 +17,7 @@ import {
   type Bootcamp,
 } from '../lib/bootcamps'
 import { addCourseToCart, isEtraSessionAuthed } from '../lib/cartStorage'
-import { formatArCurrency, formatArNumber } from '../lib/formatAr'
+import { formatArNumber } from '../lib/formatAr'
 import { useBackendResource } from '../lib/useBackendResource'
 import { AnalyticsEvent, track } from '../../lib/analytics'
 import { BootcampProgramme } from './editorial/BootcampProgramme'
@@ -28,7 +29,8 @@ const isEmptyBootcamps = (rows: Bootcamp[]) => rows.length === 0
 const isMissingBootcamp = (bootcamp: Bootcamp | null) => bootcamp === null
 
 function publicBootcampStillLife(bootcamp: Bootcamp) {
-  const context = `${bootcamp.course.title} ${bootcamp.course.level}`.toLowerCase()
+  const context =
+    `${bootcamp.course.title} ${bootcamp.course.level}`.toLowerCase()
   if (/(أمن|امن|security|cyber)/.test(context)) {
     return '/editorial/etra-security-fallback.webp'
   }
@@ -67,7 +69,8 @@ export function BootcampsPage() {
             <h1 id="bootcamps-title">معسكرات مباشرة تنتهي بمشروع</h1>
             <p>
               يجتمع المعسكر في دفعة محدودة المقاعد بمواعيد معلنة. تتبع كل جلسة
-              مباشرة تطبيقاً عملياً، ويراجع مرشد ممارس ما تبنيه حتى يكتمل مشروعك.
+              مباشرة تطبيقاً عملياً، ويراجع مرشد ممارس ما تبنيه حتى يكتمل
+              مشروعك.
             </p>
           </div>
         </header>
@@ -110,14 +113,21 @@ function BootcampListAction({ bootcamp }: { bootcamp: Bootcamp }) {
       priceSar: Number(course.price),
       gradient: 'a',
     })
-    track(AnalyticsEvent.CHECKOUT_STARTED, { kind: 'bootcamp', slug: course.slug })
+    track(AnalyticsEvent.CHECKOUT_STARTED, {
+      kind: 'bootcamp',
+      slug: course.slug,
+    })
     navigate('/cart')
   }
 
   return (
     <div className="bootcamps-listing__commerce">
       {bootcamp.enrollmentOpen ? (
-        <Button className="bootcamps-listing__action" variant="secondary" onClick={addToCart}>
+        <Button
+          className="bootcamps-listing__action"
+          variant="secondary"
+          onClick={addToCart}
+        >
           إضافة للسلة
         </Button>
       ) : (
@@ -222,10 +232,16 @@ export function BootcampDetailPage() {
     setBusy(true)
     setError(null)
     try {
-      track(AnalyticsEvent.CHECKOUT_STARTED, { kind: 'bootcamp', slug: course.slug })
-      const checkout = await backendPost<{ paymentUrl: string }>('/payments/course', {
-        courseId: course.id,
+      track(AnalyticsEvent.CHECKOUT_STARTED, {
+        kind: 'bootcamp',
+        slug: course.slug,
       })
+      const checkout = await backendPost<{ paymentUrl: string }>(
+        '/payments/course',
+        {
+          courseId: course.id,
+        },
+      )
       window.location.href = checkout.paymentUrl
     } catch (err) {
       setError(backendErrorMessage(err, 'تعذّر بدء الشراء. حاول مجدداً.'))
@@ -249,17 +265,25 @@ export function BootcampDetailPage() {
             <p className="bootcamp-detail__eyebrow">معسكر تطبيقي مباشر</p>
             <h1>{course.title}</h1>
             <p className="bootcamp-detail__desc">
-              {course.description ?? course.shortDescription ?? 'تفاصيل البرنامج ستُنشر قريباً.'}
+              {course.description ??
+                course.shortDescription ??
+                'تفاصيل البرنامج ستُنشر قريباً.'}
             </p>
           </div>
 
           <aside className="bootcamp-detail__side">
-            {badge ? <span className="bootcamp-detail__status">{badge.text}</span> : null}
+            {badge ? (
+              <span className="bootcamp-detail__status">{badge.text}</span>
+            ) : null}
             <p className="bootcamp-detail__price">
-              <span>
-                {course.isFree ? 'مجاناً' : formatArCurrency(Number(course.price))}
-              </span>
-              {off ? <s>{formatArCurrency(Number(course.compareAtPrice))}</s> : null}
+              <SaudiRiyalAmount
+                amount={course.isFree ? 0 : Number(course.price)}
+              />
+              {off ? (
+                <s>
+                  <SaudiRiyalAmount amount={Number(course.compareAtPrice)} />
+                </s>
+              ) : null}
             </p>
 
             {bootcamp.state === 'ENDED' ? (

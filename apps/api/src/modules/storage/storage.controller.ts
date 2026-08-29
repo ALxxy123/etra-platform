@@ -7,6 +7,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { StorageService } from './storage.service';
 import {
   CreateFileUploadDto,
+  CreateProductImageUploadDto,
   CreateVideoUploadDto,
 } from './dto/storage.dto';
 
@@ -31,5 +32,15 @@ export class StorageController {
   @Post('file/upload')
   fileUpload(@Body() dto: CreateFileUploadDto) {
     return this.storage.createFileUpload(dto.fileName, dto.contentType);
+  }
+
+  @Roles(ROLES.ADMIN)
+  @Post('product-image/upload')
+  productImageUpload(@Body() dto: CreateProductImageUploadDto) {
+    return this.storage.createProductImageUpload(
+      dto.fileName,
+      dto.contentType,
+      dto.fileSize,
+    );
   }
 }

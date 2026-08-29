@@ -28,7 +28,14 @@ function service() {
       findFirst: vi.fn().mockResolvedValue(null),
     },
   };
-  return { prisma, bootcamps: new BootcampsService(prisma as never) };
+  // إشعار المديرين لا يخصّ هذه الاختبارات (خصوصية الحقول العامة)، لكن الخدمة
+  // تعتمده لتنبيه تجاوز السعة عند التسوية.
+  const notifications = { notifyAdmins: vi.fn().mockResolvedValue(undefined) };
+  return {
+    prisma,
+    notifications,
+    bootcamps: new BootcampsService(prisma as never, notifications as never),
+  };
 }
 
 describe('BootcampsService public privacy', () => {
@@ -94,3 +101,59 @@ describe('BootcampsService public privacy', () => {
     }
   });
 });
+
+/**
+ * تجاوز السعة عند التسوية.
+ *
+ * المال أُخذ فعلاً، فالوصول يُمنح دائماً — والدالّة تُشعر ولا ترمي. لو رمت
+ * لسقطت التسوية كلها ولخسر عميلٌ دفع ثمنه وصولَه.
+ */
+describe('BootcampsService.noteOversellAtSettlement', () => {
+  const full = {
+    kind: 'BOOTCAMP',
+    title: 'معسكر ممتلئ',
+    seats: 1,
+    startsAt: new Date('2030-01-01T00:00:00.000Z'),
+    endsAt: null,
+    enrollmentClosesAt: null,
+  };
+
+  it('يُشعر المديرين ولا يرمي حين تكتمل المقاعد', async () => {
+    const { bootcamps, notifications, prisma } = service();
+    prisma.course.findFirst.mockResolvedValue(full);
+    prisma.enrollment.groupBy.mockResolvedValue([
+      { courseId: 'course-1', _count: { _all: 1 } },
+    ]);
+
+    await expect(
+      bootcamps.noteOversellAtSettlement('course-1', 'student-1'),
+    ).resolves.toBeUndefined();
+
+    expect(notifications.notifyAdmins).toHaveBeenCalledTimes(1);
+  });
+
+  it('لا يُشعر حين تبقى مقاعد', async () => {
+    const { bootcamps, notifications, prisma } = service();
+    prisma.course.findFirst.mockResolvedValue({ ...full, seats: 50 });
+    prisma.enrollment.groupBy.mockResolvedValue([]);
+
+    await bootcamps.noteOversellAtSettlement('course-1', 'student-1');
+
+    expect(notifications.notifyAdmins).not.toHaveBeenCalled();
+  });
+
+  it('يبتلع خطأ القاعدة ولا يُسقط التسوية', async () => {
+    const { bootcamps } = service();
+    prismaThrows(bootcamps);
+
+    await expect(
+      bootcamps.noteOversellAtSettlement('course-1', 'student-1'),
+    ).resolves.toBeUndefined();
+  });
+});
+
+function prismaThrows(bootcamps: unknown) {
+  // الوصول للـprisma الداخلي مقصود: نحاكي عطل قاعدة أثناء التسوية.
+  (bootcamps as { prisma: { course: { findFirst: unknown } } }).prisma.course.findFirst =
+    vi.fn().mockRejectedValue(new Error('db down'));
+}

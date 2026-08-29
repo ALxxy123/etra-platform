@@ -106,6 +106,13 @@ export class PrismaSessionsRepository implements ISessionsRepository {
     }) as Promise<SessionWithRelations[]>;
   }
 
+  /**
+   * الورش المفتوحة للانضمام المجاني.
+   *
+   * `courseId: null` شرط أمني لا تجميلي: جلسة مرتبطة بدورة أو معسكر وصولُها
+   * يتبع الشراء، وبدون هذا الشرط كانت جلسات المعسكر المدفوعة تُعرض لكل طالب
+   * مسجَّل دخول في «ورش مفتوحة للانضمام» ويستطيع حجزها مجاناً.
+   */
   listOpenGroupSessions(now: Date): Promise<SessionWithRelations[]> {
     return this.prisma.liveSession.findMany({
       where: {
@@ -113,6 +120,7 @@ export class PrismaSessionsRepository implements ISessionsRepository {
         kind: 'GROUP',
         status: 'SCHEDULED',
         startAt: { gte: now },
+        courseId: null,
       },
       include: SESSION_INCLUDE,
       orderBy: { startAt: 'asc' },

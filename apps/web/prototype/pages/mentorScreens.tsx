@@ -2,33 +2,39 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Line,
-  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts'
-import {
-  Activity,
-  ClipboardList,
-  Hourglass,
-  TrendingUp,
-  Users,
-  Wallet,
-} from 'lucide-react'
-import type { ReactNode } from 'react'
+import { ClipboardList, TrendingUp, Users, Wallet } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { useParams } from 'react-router-dom'
 import { Avatar } from '../components/Avatar/Avatar'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Card } from '../components/Card/Card'
 import { Container } from '../components/Container/Container'
-import { InputField, SelectField, TextAreaField } from '../components/InputField/InputField'
+import {
+  InputField,
+  SelectField,
+  TextAreaField,
+} from '../components/InputField/InputField'
 import { PageHeader } from '../components/PageHeader/PageHeader'
+import { DashboardResourceState } from '../components/ResourceState/ResourceState'
+import { SaudiRiyalAmount } from '../components/SaudiRiyalAmount/SaudiRiyalAmount'
 import { StatCard } from '../components/StatCard/StatCard'
 import { Table } from '../components/Table/Table'
-import { firstName, useBackendData, useBackendUser } from '../lib/backendClient'
-import { formatArCurrency, formatArNumber, formatArPercent } from '../lib/formatAr'
+import {
+  backendErrorMessage,
+  backendPatch,
+  firstName,
+  useBackendUser,
+} from '../lib/backendClient'
+import { updateBackendUser } from '../lib/cartStorage'
+import { datedFileName, downloadCsv } from '../lib/csv'
+import { formatArNumber, formatArPercent } from '../lib/formatAr'
+import { useBackendResource } from '../lib/useBackendResource'
 import './mentor-dashboard.css'
 
 type MentorStudent = {
@@ -51,20 +57,80 @@ type MentorDashboardData = {
 type MentorSubmission = {
   id: string
   status: string
+  content?: string | null
+  fileUrl?: string | null
+  score?: number | null
+  feedback?: string | null
   submittedAt?: string | null
   assignment?: { title?: string | null } | null
   student?: { fullName?: string | null } | null
 }
 
-type MentorCourse = {
+type MentorSession = {
   id: string
   title: string
-  status?: string
+  status: string
+  startAt: string
+  endAt?: string | null
 }
 
-type MentorCoursePage = {
-  items: MentorCourse[]
-  total: number
+type MentorEarningsData = {
+  monthAmount: number
+  totalAmount: number
+  sharePct: number
+  series: Array<{ month: string; value: number }>
+  rows: Array<{
+    id: string
+    studentName: string
+    courseTitle: string
+    grossAmount: number
+    shareAmount: number
+    paidAt: string
+  }>
+}
+
+type MentorStudentDetailData = {
+  id: string
+  fullName: string
+  email: string
+  status: string
+  lastLoginAt?: string | null
+  enrollments: Array<{
+    id: string
+    status: string
+    progressPercent: number
+    enrolledAt: string
+    completedAt?: string | null
+    course: { id: string; title: string }
+  }>
+  submissions: Array<{
+    id: string
+    status: string
+    score?: number | null
+    feedback?: string | null
+    submittedAt?: string | null
+    reviewedAt?: string | null
+    assignment: { id: string; title: string }
+  }>
+  sessionParticipation: Array<{
+    attended: boolean
+    goals?: string | null
+    session: {
+      id: string
+      title: string
+      status: string
+      startAt: string
+      endAt: string
+    }
+  }>
+}
+
+type MentorProfileData = {
+  id: string
+  email: string
+  fullName: string
+  phone?: string | null
+  bio?: string | null
 }
 
 type MentorStudentRow = {
@@ -86,8 +152,24 @@ type MentorSubmissionRow = {
 
 const EMPTY_STUDENTS: MentorStudent[] = []
 const EMPTY_SUBMISSIONS: MentorSubmission[] = []
-const EMPTY_EARNINGS: Array<{ month: string; value: number }> = []
-const EMPTY_COURSE_PAGE: MentorCoursePage = { items: [], total: 0 }
+const EMPTY_SESSIONS: MentorSession[] = []
+const BLANK_MENTOR_REVENUE: MentorEarningsData = {
+  monthAmount: 0,
+  totalAmount: 0,
+  sharePct: 0,
+  series: [],
+  rows: [],
+}
+const EMPTY_STUDENT_DETAIL: MentorStudentDetailData = {
+  id: '',
+  fullName: '',
+  email: '',
+  status: '',
+  enrollments: [],
+  submissions: [],
+  sessionParticipation: [],
+}
+const EMPTY_PROFILE: MentorProfileData = { id: '', email: '', fullName: '' }
 const EMPTY_DASHBOARD: MentorDashboardData = {
   totalStudents: 0,
   pendingSubmissions: 0,
@@ -98,10 +180,36 @@ const EMPTY_DASHBOARD: MentorDashboardData = {
 function useMentorData() {
   return {
     user: useBackendUser(),
-    dashboard: useBackendData('/users/mentor/dashboard', EMPTY_DASHBOARD),
-    students: useBackendData('/users/mentor/students', EMPTY_STUDENTS),
-    submissions: useBackendData('/assignments/submissions/pending', EMPTY_SUBMISSIONS),
-    courses: useBackendData('/courses/admin?pageSize=100', EMPTY_COURSE_PAGE),
+    dashboard: useBackendResource({
+      path: '/users/mentor/dashboard',
+      initial: EMPTY_DASHBOARD,
+      isEmpty: () => false,
+      errorMessage: 'تعذّر تحميل ملخص لوحة المرشد',
+    }),
+    students: useBackendResource({
+      path: '/users/mentor/students',
+      initial: EMPTY_STUDENTS,
+      isEmpty: () => false,
+      errorMessage: 'تعذّر تحميل الطلاب المرتبطين بك',
+    }),
+    submissions: useBackendResource({
+      path: '/assignments/submissions/pending',
+      initial: EMPTY_SUBMISSIONS,
+      isEmpty: () => false,
+      errorMessage: 'تعذّر تحميل التسليمات',
+    }),
+    sessions: useBackendResource({
+      path: '/sessions/mine?scope=upcoming',
+      initial: EMPTY_SESSIONS,
+      isEmpty: () => false,
+      errorMessage: 'تعذّر تحميل الجلسات القادمة',
+    }),
+    earnings: useBackendResource({
+      path: '/reports/mentor/earnings',
+      initial: BLANK_MENTOR_REVENUE,
+      isEmpty: () => false,
+      errorMessage: 'تعذّر تحميل بيانات الأرباح',
+    }),
   }
 }
 
@@ -111,7 +219,11 @@ function studentRow(student: MentorStudent): MentorStudentRow {
     name: student.name,
     track: student.track || 'غير محدد',
     progress: formatArPercent(student.progress ?? 0),
-    active: student.lastActive ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(student.lastActive)) : 'لا يوجد نشاط',
+    active: student.lastActive
+      ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(
+          new Date(student.lastActive),
+        )
+      : 'لا يوجد نشاط',
     plan: student.status === 'ACTIVE' ? 'نشط' : 'غير نشط',
   }
 }
@@ -121,8 +233,13 @@ function submissionRow(submission: MentorSubmission): MentorSubmissionRow {
     id: submission.id,
     student: submission.student?.fullName ?? 'طالب',
     assignment: submission.assignment?.title ?? 'مهمة بدون عنوان',
-    submitted: submission.submittedAt ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(submission.submittedAt)) : 'غير محدد',
-    status: submission.status === 'SUBMITTED' ? 'بانتظار التقييم' : submission.status,
+    submitted: submission.submittedAt
+      ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(
+          new Date(submission.submittedAt),
+        )
+      : 'غير محدد',
+    status:
+      submission.status === 'SUBMITTED' ? 'بانتظار التقييم' : submission.status,
   }
 }
 
@@ -130,7 +247,15 @@ function MentorEmpty({ text }: { text: string }) {
   return <p className="mentor-empty-line">{text}</p>
 }
 
-function MentorPanel({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+function MentorPanel({
+  title,
+  children,
+  action,
+}: {
+  title: string
+  children: ReactNode
+  action?: ReactNode
+}) {
   return (
     <Card className="mentor-card">
       <div className="mentor-card__head">
@@ -153,12 +278,14 @@ function ProgressBar({ value }: { value: string }) {
 }
 
 export function MentorHome() {
-  const { user, dashboard, submissions } = useMentorData()
-  const pendingRows = submissions.map(submissionRow)
+  const { user, dashboard, submissions, sessions, earnings } = useMentorData()
 
   return (
     <Container>
-      <PageHeader title={`مرحباً، ${firstName(user?.fullName)}`} meta="لوحة متابعة الطلاب، الجلسات، التسليمات، والأرباح." />
+      <PageHeader
+        title={`مرحباً، ${firstName(user?.fullName)}`}
+        meta="لوحة متابعة الطلاب، الجلسات، التسليمات، والأرباح."
+      />
       <section className="mentor-hero">
         <div>
           {/* لا شارة تخصّص مكتوبة: كانت «مرشد تطوير ويب» تظهر لكل مرشد أياً
@@ -168,263 +295,900 @@ export function MentorHome() {
           <p>إدارة جلساتك ومحتواك وتسليمات طلابك في مكان واحد.</p>
         </div>
         <div className="mentor-hero__actions">
-          <Button to="/mentor/sessions" variant="secondary">إضافة وقت متاح</Button>
-          <Button to="/mentor/content" variant="primary">إدارة المحتوى</Button>
+          <Button to="/mentor/sessions" variant="secondary">
+            إضافة وقت متاح
+          </Button>
+          <Button to="/mentor/content" variant="primary">
+            إدارة المحتوى
+          </Button>
         </div>
       </section>
-
-      <div className="mentor-stats">
-        <StatCard icon={<Users size={18} strokeWidth={1.8} aria-hidden />} label="إجمالي الطلاب" value={formatArNumber(dashboard.totalStudents)} />
-        <StatCard icon={<Activity size={18} strokeWidth={1.8} aria-hidden />} label="الطلاب النشطون" value={formatArNumber(dashboard.recentStudents.length)} />
-        <StatCard icon={<ClipboardList size={18} strokeWidth={1.8} aria-hidden />} label="الواجبات المعلقة" value={formatArNumber(dashboard.pendingSubmissions)} />
-        <StatCard icon={<Wallet size={18} strokeWidth={1.8} aria-hidden />} label="أرباح هذا الشهر" value={formatArCurrency(0)} />
-      </div>
-
-      <div className="mentor-grid mentor-grid--home">
-        <MentorPanel title="جدول اليوم" action={<Button to="/mentor/sessions" size="sm" variant="ghost">عرض التقويم</Button>}>
-          <MentorEmpty text="لا توجد جلسات مجدولة اليوم." />
-        </MentorPanel>
-        <MentorPanel title="أحدث التسليمات" action={<Button to="/mentor/assignments" size="sm" variant="ghost">كل الواجبات</Button>}>
-          <div className="mentor-list">
-            {pendingRows.length ? pendingRows.map((item) => (
-              <div key={item.id} className="mentor-list__item">
-                <div>
-                  <strong>{item.student}</strong>
-                  <span>{item.assignment} — {item.submitted}</span>
+      <DashboardResourceState
+        state={dashboard}
+        emptyTitle="لا توجد بيانات للوحة المرشد"
+        onRetry={dashboard.retry}
+      >
+        {(summary) => (
+          <DashboardResourceState
+            state={earnings}
+            emptyTitle="لا توجد بيانات أرباح"
+            onRetry={earnings.retry}
+          >
+            {(earningsData) => (
+              <>
+                <div className="mentor-stats">
+                  <StatCard
+                    icon={<Users size={18} strokeWidth={1.8} aria-hidden />}
+                    label="إجمالي الطلاب"
+                    value={formatArNumber(summary.totalStudents)}
+                  />
+                  <StatCard
+                    icon={
+                      <ClipboardList size={18} strokeWidth={1.8} aria-hidden />
+                    }
+                    label="التقييمات المكتملة"
+                    value={formatArNumber(summary.reviewedSubmissions)}
+                  />
+                  <StatCard
+                    icon={
+                      <ClipboardList size={18} strokeWidth={1.8} aria-hidden />
+                    }
+                    label="الواجبات المعلقة"
+                    value={formatArNumber(summary.pendingSubmissions)}
+                  />
+                  <StatCard
+                    icon={<Wallet size={18} strokeWidth={1.8} aria-hidden />}
+                    label="أرباح هذا الشهر"
+                    value={
+                      <SaudiRiyalAmount amount={earningsData.monthAmount} />
+                    }
+                  />
                 </div>
-                <Button to="/mentor/assignments" size="sm" variant="primary">تقييم</Button>
-              </div>
-            )) : <MentorEmpty text="لا توجد تسليمات بانتظار التقييم." />}
-          </div>
-        </MentorPanel>
-      </div>
 
-      <MentorPanel title="أرباح الشهر">
-        <div className="mentor-chart">
-          <ResponsiveContainer>
-            <LineChart data={EMPTY_EARNINGS}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(82,52,183,0.12)" />
-              <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-              <YAxis tick={{ fontSize: 12 }} />
-              <Tooltip />
-              <Line type="monotone" dataKey="value" stroke="#5234B7" strokeWidth={3} dot={false} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      </MentorPanel>
+                <div className="mentor-grid mentor-grid--home">
+                  <DashboardResourceState
+                    state={sessions}
+                    emptyTitle="لا توجد جلسات قادمة"
+                    onRetry={sessions.retry}
+                  >
+                    {(sessionRows) => (
+                      <MentorPanel
+                        title="الجلسات القادمة"
+                        action={
+                          <Button
+                            to="/mentor/sessions"
+                            size="sm"
+                            variant="ghost"
+                          >
+                            عرض التقويم
+                          </Button>
+                        }
+                      >
+                        <div className="mentor-list">
+                          {sessionRows.length ? (
+                            sessionRows.slice(0, 4).map((session) => (
+                              <div
+                                key={session.id}
+                                className="mentor-list__item"
+                              >
+                                <div>
+                                  <strong>{session.title}</strong>
+                                  <span>
+                                    {new Intl.DateTimeFormat('ar-SA', {
+                                      dateStyle: 'medium',
+                                      timeStyle: 'short',
+                                    }).format(new Date(session.startAt))}
+                                  </span>
+                                </div>
+                                <Badge tone="brand">{session.status}</Badge>
+                              </div>
+                            ))
+                          ) : (
+                            <MentorEmpty text="لا توجد جلسات قادمة في حسابك." />
+                          )}
+                        </div>
+                      </MentorPanel>
+                    )}
+                  </DashboardResourceState>
+                  <DashboardResourceState
+                    state={submissions}
+                    emptyTitle="لا توجد تسليمات"
+                    onRetry={submissions.retry}
+                  >
+                    {(submissionData) => {
+                      const pendingRows = submissionData.map(submissionRow)
+                      return (
+                        <MentorPanel
+                          title="أحدث التسليمات"
+                          action={
+                            <Button
+                              to="/mentor/assignments"
+                              size="sm"
+                              variant="ghost"
+                            >
+                              كل الواجبات
+                            </Button>
+                          }
+                        >
+                          <div className="mentor-list">
+                            {pendingRows.length ? (
+                              pendingRows.slice(0, 4).map((item) => (
+                                <div
+                                  key={item.id}
+                                  className="mentor-list__item"
+                                >
+                                  <div>
+                                    <strong>{item.student}</strong>
+                                    <span>
+                                      {item.assignment} — {item.submitted}
+                                    </span>
+                                  </div>
+                                  <Button
+                                    to="/mentor/assignments"
+                                    size="sm"
+                                    variant="primary"
+                                  >
+                                    تقييم
+                                  </Button>
+                                </div>
+                              ))
+                            ) : (
+                              <MentorEmpty text="لا توجد تسليمات بانتظار التقييم." />
+                            )}
+                          </div>
+                        </MentorPanel>
+                      )
+                    }}
+                  </DashboardResourceState>
+                </div>
+
+                <MentorPanel title="أرباح آخر ٦ أشهر">
+                  {earningsData.series.some((entry) => entry.value > 0) ? (
+                    <div className="mentor-chart">
+                      <ResponsiveContainer>
+                        <BarChart data={earningsData.series}>
+                          <CartesianGrid
+                            strokeDasharray="3 3"
+                            stroke="rgba(82,52,183,0.12)"
+                          />
+                          <XAxis dataKey="month" tick={{ fontSize: 12 }} />
+                          <YAxis tick={{ fontSize: 12 }} />
+                          <Tooltip />
+                          <Bar
+                            dataKey="value"
+                            fill="#9E59CD"
+                            radius={[8, 8, 0, 0]}
+                          />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  ) : (
+                    <MentorEmpty text="لا توجد أرباح مدفوعة خلال الأشهر الستة الأخيرة." />
+                  )}
+                </MentorPanel>
+              </>
+            )}
+          </DashboardResourceState>
+        )}
+      </DashboardResourceState>
     </Container>
   )
 }
 
 export function MentorStudents() {
   const { students } = useMentorData()
-  const rows = students.map(studentRow)
+  const [search, setSearch] = useState('')
+  const [track, setTrack] = useState('all')
 
   return (
     <Container>
-      <PageHeader title="طلابي" actions={<Button variant="secondary">تصدير القائمة</Button>} />
-      <div className="mentor-filters">
-        <InputField label="بحث" placeholder="ابحث باسم الطالب" />
-        <SelectField label="المسار" defaultValue="all">
-          <option value="all">كل المسارات</option>
-          <option value="web">تطوير الويب</option>
-          <option value="cyber">الأمن السيبراني</option>
-        </SelectField>
-        <SelectField label="النشاط" defaultValue="active">
-          <option value="active">الأكثر نشاطاً</option>
-          <option value="low">يحتاج متابعة</option>
-        </SelectField>
-      </div>
-      <MentorPanel title="قائمة الطلاب">
-        <Table
-          rowKey={(r) => r.id}
-          columns={[
-            {
-              key: 'name',
-              header: 'الطالب',
-              render: (r) => <span className="mentor-person"><Avatar name={r.name} size="sm" />{r.name}</span>,
-            },
-            { key: 'track', header: 'المسار', render: (r) => r.track },
-            { key: 'progress', header: 'التقدّم', render: (r) => <ProgressBar value={r.progress} /> },
-            { key: 'active', header: 'آخر نشاط', render: (r) => r.active },
-            { key: 'plan', header: 'الاشتراك', render: (r) => <Badge tone="brand">{r.plan}</Badge> },
-            { key: 'action', header: '', render: (r) => <Button to={`/mentor/students/${r.id}`} size="sm" variant="ghost">عرض</Button> },
-          ]}
-          rows={rows}
-        />
-        {!rows.length ? <MentorEmpty text="لا يوجد طلاب مرتبطون بهذا المرشد حالياً." /> : null}
-      </MentorPanel>
+      <PageHeader title="طلابي" />
+      <DashboardResourceState
+        state={students}
+        emptyTitle="لا يوجد طلاب مرتبطون بك حالياً"
+        onRetry={students.retry}
+      >
+        {(data) => {
+          const tracks = Array.from(
+            new Set(data.map((student) => student.track).filter(Boolean)),
+          )
+          const query = search.trim().toLocaleLowerCase('ar')
+          const visible = data.filter((student) => {
+            const matchesSearch =
+              !query ||
+              `${student.name} ${student.email}`
+                .toLocaleLowerCase('ar')
+                .includes(query)
+            return matchesSearch && (track === 'all' || student.track === track)
+          })
+          const rows = visible.map(studentRow)
+          return (
+            <>
+              <div className="mentor-filters">
+                <InputField
+                  label="بحث"
+                  placeholder="ابحث باسم الطالب أو بريده"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+                <SelectField
+                  label="المسار"
+                  value={track}
+                  onChange={(event) => setTrack(event.target.value)}
+                >
+                  <option value="all">كل المسارات</option>
+                  {tracks.map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </SelectField>
+                <Button
+                  variant="secondary"
+                  disabled={!rows.length}
+                  onClick={() =>
+                    downloadCsv(
+                      datedFileName('etra-mentor-students'),
+                      [
+                        'الطالب',
+                        'البريد الإلكتروني',
+                        'المسار',
+                        'التقدم',
+                        'آخر نشاط',
+                        'الحالة',
+                      ],
+                      visible.map((student) => [
+                        student.name,
+                        student.email,
+                        student.track,
+                        student.progress,
+                        student.lastActive ?? '',
+                        student.status,
+                      ]),
+                    )
+                  }
+                >
+                  تصدير القائمة
+                </Button>
+              </div>
+              <MentorPanel title="قائمة الطلاب">
+                <Table
+                  rowKey={(r) => r.id}
+                  columns={[
+                    {
+                      key: 'name',
+                      header: 'الطالب',
+                      render: (r) => (
+                        <span className="mentor-person">
+                          <Avatar name={r.name} size="sm" />
+                          {r.name}
+                        </span>
+                      ),
+                    },
+                    { key: 'track', header: 'المسار', render: (r) => r.track },
+                    {
+                      key: 'progress',
+                      header: 'التقدّم',
+                      render: (r) => <ProgressBar value={r.progress} />,
+                    },
+                    {
+                      key: 'active',
+                      header: 'آخر نشاط',
+                      render: (r) => r.active,
+                    },
+                    {
+                      key: 'plan',
+                      header: 'الحالة',
+                      render: (r) => <Badge tone="brand">{r.plan}</Badge>,
+                    },
+                    {
+                      key: 'action',
+                      header: '',
+                      render: (r) => (
+                        <Button
+                          to={`/mentor/students/${r.id}`}
+                          size="sm"
+                          variant="ghost"
+                        >
+                          عرض
+                        </Button>
+                      ),
+                    },
+                  ]}
+                  rows={rows}
+                />
+                {!rows.length ? (
+                  <MentorEmpty text="لا توجد نتائج مطابقة للبحث." />
+                ) : null}
+              </MentorPanel>
+            </>
+          )
+        }}
+      </DashboardResourceState>
     </Container>
   )
 }
 
 export function MentorStudentDetail() {
+  const { id } = useParams<{ id: string }>()
+  const student = useBackendResource({
+    path: id ? `/users/mentor/students/${id}` : null,
+    initial: EMPTY_STUDENT_DETAIL,
+    isEmpty: (value) => !value.id,
+    errorMessage: 'تعذّر تحميل بيانات الطالب',
+  })
+
   return (
     <Container>
-      <section className="mentor-student-hero">
-        <Avatar name="طالب" size="lg" />
-        <div>
-          <h2>تفاصيل الطالب</h2>
-          <p>اختر طالباً من القائمة لعرض بياناته الحقيقية.</p>
-          <div className="mentor-inline-actions">
-            <Button variant="secondary">إرسال رسالة</Button>
-            <Button to="/mentor/sessions" variant="primary">جدولة جلسة</Button>
-          </div>
-        </div>
-        <Badge tone="success">نشط</Badge>
-      </section>
-      <div className="mentor-tabs">
-        {['مسار التعلّم', 'الواجبات', 'الجلسات', 'ملاحظاتي الخاصة'].map((tab, index) => (
-          <Badge key={tab} tone={index === 0 ? 'brand' : 'gray'}>{tab}</Badge>
-        ))}
-      </div>
-      <div className="mentor-grid mentor-grid--student">
-        <MentorPanel title="مسار التعلّم">
-          <MentorEmpty text="لا توجد بيانات مسار لهذا الطالب حالياً." />
-        </MentorPanel>
-        <MentorPanel title="ملاحظات خاصة">
-          <TextAreaField label="ملاحظات لا تظهر للطالب" rows={8} defaultValue="" />
-          <Button variant="primary" style={{ marginTop: 14 }}>حفظ الملاحظة</Button>
-        </MentorPanel>
-      </div>
+      <DashboardResourceState
+        state={student}
+        emptyTitle="لم يتم تحديد طالب"
+        notFoundTitle="الطالب غير مرتبط بك"
+        notFoundDescription="لا يمكنك عرض طالب غير مرتبط بحساب المرشد الخاص بك."
+        onRetry={student.retry}
+      >
+        {(data) => (
+          <>
+            <section className="mentor-student-hero">
+              <Avatar name={data.fullName} size="lg" />
+              <div>
+                <h2>{data.fullName}</h2>
+                <p>{data.email}</p>
+                <div className="mentor-inline-actions">
+                  <Button to="/mentor/sessions" variant="primary">
+                    جدولة جلسة
+                  </Button>
+                </div>
+              </div>
+              <Badge tone={data.status === 'ACTIVE' ? 'success' : 'gray'}>
+                {data.status === 'ACTIVE' ? 'نشط' : data.status}
+              </Badge>
+            </section>
+            <div className="mentor-grid mentor-grid--student">
+              <MentorPanel title="مسار التعلّم">
+                <Table
+                  rowKey={(row) => row.id}
+                  columns={[
+                    {
+                      key: 'course',
+                      header: 'الدورة',
+                      render: (row) => row.course.title,
+                    },
+                    {
+                      key: 'progress',
+                      header: 'التقدّم',
+                      render: (row) => (
+                        <ProgressBar
+                          value={formatArPercent(row.progressPercent)}
+                        />
+                      ),
+                    },
+                    {
+                      key: 'status',
+                      header: 'الحالة',
+                      render: (row) => <Badge tone="brand">{row.status}</Badge>,
+                    },
+                  ]}
+                  rows={data.enrollments}
+                />
+                {!data.enrollments.length ? (
+                  <MentorEmpty text="لا توجد تسجيلات دراسية لهذا الطالب." />
+                ) : null}
+              </MentorPanel>
+              <MentorPanel title="الواجبات">
+                <Table
+                  rowKey={(row) => row.id}
+                  columns={[
+                    {
+                      key: 'assignment',
+                      header: 'الواجب',
+                      render: (row) => row.assignment.title,
+                    },
+                    {
+                      key: 'status',
+                      header: 'الحالة',
+                      render: (row) => row.status,
+                    },
+                    {
+                      key: 'score',
+                      header: 'الدرجة',
+                      render: (row) => row.score ?? 'لم يُقيّم',
+                    },
+                    {
+                      key: 'date',
+                      header: 'تاريخ التسليم',
+                      render: (row) =>
+                        row.submittedAt
+                          ? new Intl.DateTimeFormat('ar-SA', {
+                              dateStyle: 'medium',
+                            }).format(new Date(row.submittedAt))
+                          : 'غير مسلّم',
+                    },
+                  ]}
+                  rows={data.submissions}
+                />
+                {!data.submissions.length ? (
+                  <MentorEmpty text="لا توجد واجبات مسجلة لهذا الطالب." />
+                ) : null}
+              </MentorPanel>
+              <MentorPanel title="الجلسات">
+                <Table
+                  rowKey={(row) => row.session.id}
+                  columns={[
+                    {
+                      key: 'title',
+                      header: 'الجلسة',
+                      render: (row) => row.session.title,
+                    },
+                    {
+                      key: 'date',
+                      header: 'الموعد',
+                      render: (row) =>
+                        new Intl.DateTimeFormat('ar-SA', {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                        }).format(new Date(row.session.startAt)),
+                    },
+                    {
+                      key: 'attendance',
+                      header: 'الحضور',
+                      render: (row) => (row.attended ? 'حضر' : 'غير مسجل'),
+                    },
+                    {
+                      key: 'status',
+                      header: 'الحالة',
+                      render: (row) => row.session.status,
+                    },
+                  ]}
+                  rows={data.sessionParticipation}
+                />
+                {!data.sessionParticipation.length ? (
+                  <MentorEmpty text="لا توجد جلسات مشتركة مع هذا الطالب." />
+                ) : null}
+              </MentorPanel>
+            </div>
+          </>
+        )}
+      </DashboardResourceState>
     </Container>
   )
 }
 
 export function MentorAssignments() {
   const { submissions } = useMentorData()
-  const rows = submissions.map(submissionRow)
+  const [selected, setSelected] = useState<MentorSubmission | null>(null)
+  const [score, setScore] = useState('')
+  const [feedback, setFeedback] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [actionError, setActionError] = useState('')
+
+  async function review(status: 'RETURNED' | 'GRADED') {
+    if (!selected) return
+    const numericScore = Number(score)
+    if (
+      !Number.isInteger(numericScore) ||
+      numericScore < 0 ||
+      numericScore > 100
+    ) {
+      setActionError('أدخل درجة صحيحة من ٠ إلى ١٠٠')
+      return
+    }
+    setBusy(true)
+    setActionError('')
+    try {
+      await backendPatch(`/assignments/submissions/${selected.id}/review`, {
+        score: numericScore,
+        feedback: feedback.trim() || undefined,
+        status,
+      })
+      setSelected(null)
+      setScore('')
+      setFeedback('')
+      submissions.retry()
+    } catch (error) {
+      setActionError(backendErrorMessage(error, 'تعذّر حفظ التقييم'))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <Container>
-      <PageHeader title="قائمة انتظار الواجبات" actions={<Button variant="secondary">تقييم جماعي</Button>} />
-      <div className="mentor-grid mentor-grid--assignments">
-        <MentorPanel title="التسليمات">
-          <Table
-            rowKey={(r) => r.id}
-            columns={[
-              { key: 'student', header: 'الطالب', render: (r) => r.student },
-              { key: 'assignment', header: 'الواجب', render: (r) => r.assignment },
-              { key: 'submitted', header: 'وقت التسليم', render: (r) => r.submitted },
-              { key: 'status', header: 'الحالة', render: (r) => <Badge tone={r.status === 'إعادة مراجعة' ? 'warning' : 'brand'}>{r.status}</Badge> },
-            ]}
-            rows={rows}
-          />
-          {!rows.length ? <MentorEmpty text="لا توجد تسليمات بانتظار التقييم." /> : null}
-        </MentorPanel>
-        <MentorPanel title="لوحة التقييم">
-          <div className="mentor-submission-preview">معاينة ملف الطالب / ZIP / PDF</div>
-          <InputField label="الدرجة من ٢٠" defaultValue="" />
-          <TextAreaField label="ملاحظات للطالب" rows={4} defaultValue="" />
-          <div className="mentor-inline-actions">
-            <Button variant="secondary">إرجاع للتعديل</Button>
-            <Button variant="primary">اعتماد التقييم</Button>
-          </div>
-        </MentorPanel>
-      </div>
+      <PageHeader title="قائمة انتظار الواجبات" />
+      <DashboardResourceState
+        state={submissions}
+        emptyTitle="لا توجد تسليمات بانتظار التقييم"
+        onRetry={submissions.retry}
+      >
+        {(data) => {
+          const rows = data.map(submissionRow)
+          return (
+            <div className="mentor-grid mentor-grid--assignments">
+              <MentorPanel title="التسليمات">
+                <Table
+                  rowKey={(r) => r.id}
+                  columns={[
+                    {
+                      key: 'student',
+                      header: 'الطالب',
+                      render: (r) => r.student,
+                    },
+                    {
+                      key: 'assignment',
+                      header: 'الواجب',
+                      render: (r) => r.assignment,
+                    },
+                    {
+                      key: 'submitted',
+                      header: 'وقت التسليم',
+                      render: (r) => r.submitted,
+                    },
+                    {
+                      key: 'status',
+                      header: 'الحالة',
+                      render: (r) => <Badge tone="brand">{r.status}</Badge>,
+                    },
+                    {
+                      key: 'action',
+                      header: '',
+                      render: (r) => (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            const source =
+                              data.find((item) => item.id === r.id) ?? null
+                            setSelected(source)
+                            setScore(
+                              source?.score === null ||
+                                source?.score === undefined
+                                ? ''
+                                : String(source.score),
+                            )
+                            setFeedback(source?.feedback ?? '')
+                            setActionError('')
+                          }}
+                        >
+                          فتح التقييم
+                        </Button>
+                      ),
+                    },
+                  ]}
+                  rows={rows}
+                />
+                {!rows.length ? (
+                  <MentorEmpty text="لا توجد تسليمات بانتظار التقييم." />
+                ) : null}
+              </MentorPanel>
+              <MentorPanel title="لوحة التقييم">
+                {selected ? (
+                  <>
+                    <div className="mentor-submission-preview">
+                      <strong>{selected.student?.fullName ?? 'الطالب'}</strong>
+                      <span>{selected.assignment?.title ?? 'الواجب'}</span>
+                      {selected.content ? <p>{selected.content}</p> : null}
+                      {selected.fileUrl ? (
+                        <a
+                          href={selected.fileUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          فتح الملف المرفق
+                        </a>
+                      ) : null}
+                      {!selected.content && !selected.fileUrl ? (
+                        <MentorEmpty text="لم يرفق الطالب نصاً أو ملفاً." />
+                      ) : null}
+                    </div>
+                    <InputField
+                      label="الدرجة من ١٠٠"
+                      type="number"
+                      min={0}
+                      max={100}
+                      inputMode="numeric"
+                      value={score}
+                      onChange={(event) => setScore(event.target.value)}
+                    />
+                    <TextAreaField
+                      label="ملاحظات للطالب"
+                      rows={4}
+                      value={feedback}
+                      onChange={(event) => setFeedback(event.target.value)}
+                    />
+                    {actionError ? (
+                      <p role="alert" className="mentor-empty-line">
+                        {actionError}
+                      </p>
+                    ) : null}
+                    <div className="mentor-inline-actions">
+                      <Button
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={() => review('RETURNED')}
+                      >
+                        إرجاع للتعديل
+                      </Button>
+                      <Button
+                        variant="primary"
+                        disabled={busy}
+                        onClick={() => review('GRADED')}
+                      >
+                        {busy ? 'جارٍ الحفظ…' : 'حفظ التقييم'}
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <MentorEmpty text="اختر تسليماً من القائمة لعرض محتواه وتقييمه." />
+                )}
+              </MentorPanel>
+            </div>
+          )
+        }}
+      </DashboardResourceState>
     </Container>
   )
 }
 
 export function MentorCertificates() {
-  const { students } = useMentorData()
-  const rows = students.map(studentRow)
-
   return (
     <Container>
-      <PageHeader title="اعتماد الشهادات" />
-      <MentorPanel title="طلاب مكتملو المتطلبات">
-        <Table
-          rowKey={(r) => r.id}
-          columns={[
-            { key: 'name', header: 'الطالب', render: (r) => r.name },
-            { key: 'lessons', header: 'الدروس', render: () => <Badge tone="gray">بانتظار تحقق</Badge> },
-            { key: 'quizzes', header: 'الاختبارات', render: () => <Badge tone="gray">بانتظار تحقق</Badge> },
-            { key: 'assignments', header: 'الواجبات', render: () => <Badge tone="gray">بانتظار تحقق</Badge> },
-            { key: 'project', header: 'المشروع', render: () => <Badge tone="gray">بانتظار تحقق</Badge> },
-            { key: 'action', header: '', render: () => <Button size="sm" variant="primary">اعتماد الشهادة</Button> },
-          ]}
-          rows={rows}
-        />
-        {!rows.length ? <MentorEmpty text="لا يوجد طلاب مؤهلون للشهادة حالياً." /> : null}
+      <PageHeader title="الشهادات" />
+      <MentorPanel title="إصدار الشهادات">
+        <MentorEmpty text="تصدر الشهادات من النظام بعد اكتمال متطلبات الدورة. لا توجد موافقات يدوية معلقة ضمن صلاحيات المرشد." />
       </MentorPanel>
     </Container>
   )
 }
 
 export function MentorEarnings() {
-  const { students } = useMentorData()
-  const rows = students.map(studentRow)
+  const earnings = useBackendResource({
+    path: '/reports/mentor/earnings',
+    initial: BLANK_MENTOR_REVENUE,
+    isEmpty: () => false,
+    errorMessage: 'تعذّر تحميل بيانات الأرباح',
+  })
 
   return (
     <Container>
-      <PageHeader title="لوحة الأرباح" actions={<Button variant="secondary">تصدير CSV</Button>} />
-      <div className="mentor-stats mentor-stats--three">
-        <StatCard icon={<Wallet size={18} strokeWidth={1.8} aria-hidden />} label="أرباح هذا الشهر" value={formatArCurrency(0)} />
-        <StatCard icon={<TrendingUp size={18} strokeWidth={1.8} aria-hidden />} label="إجمالي الأرباح" value={formatArCurrency(0)} />
-        <StatCard icon={<Hourglass size={18} strokeWidth={1.8} aria-hidden />} label="المدفوعات القادمة" value={formatArCurrency(0)} />
-      </div>
-      <div className="mentor-grid mentor-grid--earnings">
-        <MentorPanel title="أرباح آخر ٦ أشهر">
-          <div className="mentor-chart">
-            <ResponsiveContainer>
-              <BarChart data={EMPTY_EARNINGS}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(82,52,183,0.12)" />
-                <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip />
-                <Bar dataKey="value" fill="#9E59CD" radius={[8, 8, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </MentorPanel>
-        {/* بلا نسبة مكتوبة: `finance.mentorSharePct` إعداد يعدّله الأدمن
-            (افتراضه ٤٠) ويعيده الباكند في `mentorSharePct`. تثبيت «٤٠٪» هنا
-            يعرض على المرشد نسبةً خاطئة عن مستحقّاته إن غُيّر الإعداد. */}
-        <MentorPanel title="تفصيل الإيرادات">
-          <Table
-            rowKey={(r) => r.id}
-            columns={[
-              { key: 'name', header: 'الطالب', render: (r) => r.name },
-              { key: 'plan', header: 'الخطة', render: (r) => r.plan },
-              { key: 'amount', header: 'المبلغ', render: () => formatArCurrency(0) },
-              { key: 'share', header: 'حصتي', render: () => formatArCurrency(0) },
-            ]}
-            rows={rows}
-          />
-          {!rows.length ? <MentorEmpty text="لا توجد إيرادات مسجّلة لهذا المرشد حالياً." /> : null}
-        </MentorPanel>
-      </div>
+      <PageHeader title="لوحة الأرباح" />
+      <DashboardResourceState
+        state={earnings}
+        emptyTitle="لا توجد بيانات أرباح"
+        onRetry={earnings.retry}
+      >
+        {(data) => (
+          <>
+            <div className="mentor-inline-actions">
+              <Button
+                variant="secondary"
+                disabled={!data.rows.length}
+                onClick={() =>
+                  downloadCsv(
+                    datedFileName('etra-mentor-earnings'),
+                    [
+                      'الطالب',
+                      'الدورة',
+                      'المبلغ المدفوع',
+                      'حصة المرشد',
+                      'تاريخ الدفع',
+                    ],
+                    data.rows.map((row) => [
+                      row.studentName,
+                      row.courseTitle,
+                      row.grossAmount,
+                      row.shareAmount,
+                      row.paidAt,
+                    ]),
+                  )
+                }
+              >
+                تصدير CSV
+              </Button>
+            </div>
+            <div className="mentor-stats mentor-stats--three">
+              <StatCard
+                icon={<Wallet size={18} strokeWidth={1.8} aria-hidden />}
+                label="أرباح هذا الشهر"
+                value={<SaudiRiyalAmount amount={data.monthAmount} />}
+              />
+              <StatCard
+                icon={<TrendingUp size={18} strokeWidth={1.8} aria-hidden />}
+                label="إجمالي الأرباح"
+                value={<SaudiRiyalAmount amount={data.totalAmount} />}
+              />
+              <StatCard
+                icon={<TrendingUp size={18} strokeWidth={1.8} aria-hidden />}
+                label="نسبة المرشد الحالية"
+                value={formatArPercent(data.sharePct)}
+              />
+            </div>
+            <div className="mentor-grid mentor-grid--earnings">
+              <MentorPanel title="أرباح آخر ٦ أشهر">
+                {data.series.some((entry) => entry.value > 0) ? (
+                  <div className="mentor-chart">
+                    <ResponsiveContainer>
+                      <BarChart data={data.series}>
+                        <CartesianGrid
+                          strokeDasharray="3 3"
+                          stroke="rgba(82,52,183,0.12)"
+                        />
+                        <XAxis dataKey="month" tick={{ fontSize: 12 }} />
+                        <YAxis tick={{ fontSize: 12 }} />
+                        <Tooltip />
+                        <Bar
+                          dataKey="value"
+                          fill="#9E59CD"
+                          radius={[8, 8, 0, 0]}
+                        />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                ) : (
+                  <MentorEmpty text="لا توجد أرباح مدفوعة خلال الأشهر الستة الأخيرة." />
+                )}
+              </MentorPanel>
+              <MentorPanel title="تفصيل الإيرادات">
+                <Table
+                  rowKey={(row) => row.id}
+                  columns={[
+                    {
+                      key: 'student',
+                      header: 'الطالب',
+                      render: (row) => row.studentName,
+                    },
+                    {
+                      key: 'course',
+                      header: 'الدورة',
+                      render: (row) => row.courseTitle,
+                    },
+                    {
+                      key: 'amount',
+                      header: 'المبلغ المدفوع',
+                      render: (row) => (
+                        <SaudiRiyalAmount amount={row.grossAmount} />
+                      ),
+                    },
+                    {
+                      key: 'share',
+                      header: 'حصتي',
+                      render: (row) => (
+                        <SaudiRiyalAmount amount={row.shareAmount} />
+                      ),
+                    },
+                    {
+                      key: 'date',
+                      header: 'تاريخ الدفع',
+                      render: (row) =>
+                        new Intl.DateTimeFormat('ar-SA', {
+                          dateStyle: 'medium',
+                        }).format(new Date(row.paidAt)),
+                    },
+                  ]}
+                  rows={data.rows}
+                />
+                {!data.rows.length ? (
+                  <MentorEmpty text="لا توجد إيرادات مدفوعة مسجّلة لهذا المرشد حالياً." />
+                ) : null}
+              </MentorPanel>
+            </div>
+          </>
+        )}
+      </DashboardResourceState>
     </Container>
   )
 }
 
 export function MentorProfile() {
-  const user = useBackendUser()
+  const profile = useBackendResource({
+    path: '/users/me',
+    initial: EMPTY_PROFILE,
+    isEmpty: (value) => !value.id,
+    errorMessage: 'تعذّر تحميل بيانات الحساب',
+  })
+  const [fullName, setFullName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [bio, setBio] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const [saved, setSaved] = useState(false)
+
+  useEffect(() => {
+    if (profile.status !== 'success') return
+    setFullName(profile.data.fullName)
+    setPhone(profile.data.phone ?? '')
+    setBio(profile.data.bio ?? '')
+  }, [profile.data, profile.status])
+
+  async function saveProfile() {
+    if (!fullName.trim()) {
+      setActionError('الاسم مطلوب')
+      return
+    }
+    setBusy(true)
+    setSaved(false)
+    setActionError('')
+    try {
+      const updated = await backendPatch<MentorProfileData>('/users/me', {
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        bio: bio.trim(),
+      })
+      updateBackendUser({ fullName: updated.fullName })
+      setFullName(updated.fullName)
+      setPhone(updated.phone ?? '')
+      setBio(updated.bio ?? '')
+      setSaved(true)
+    } catch (error) {
+      setActionError(backendErrorMessage(error, 'تعذّر حفظ بيانات الحساب'))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <Container>
       <PageHeader title="الملف الشخصي" />
-      <div className="mentor-grid mentor-grid--profile">
-        <MentorPanel title="بطاقة المرشد">
-          <div className="mentor-profile-card">
-            <Avatar name={user?.fullName ?? 'المرشد'} size="lg" />
-            <h3>{user?.fullName ?? 'المرشد'}</h3>
-            <p>مرشد في منصة إترا</p>
-            <Badge tone="brand">مرشد معتمد</Badge>
+      <DashboardResourceState
+        state={profile}
+        emptyTitle="تعذّر العثور على بيانات الحساب"
+        onRetry={profile.retry}
+      >
+        {(data) => (
+          <div className="mentor-grid mentor-grid--profile">
+            <MentorPanel title="بطاقة المرشد">
+              <div className="mentor-profile-card">
+                <Avatar name={fullName || data.fullName} size="lg" />
+                <h3>{fullName || data.fullName}</h3>
+                <p>مرشد في منصة إترا</p>
+                <Badge tone="brand">حساب مرشد</Badge>
+              </div>
+            </MentorPanel>
+            <MentorPanel title="بيانات الحساب">
+              <div className="mentor-form-grid">
+                <InputField
+                  label="الاسم"
+                  value={fullName}
+                  onChange={(event) => setFullName(event.target.value)}
+                />
+                <InputField
+                  label="البريد الإلكتروني"
+                  value={data.email}
+                  readOnly
+                />
+                <InputField
+                  label="رقم الجوال"
+                  value={phone}
+                  onChange={(event) => setPhone(event.target.value)}
+                />
+              </div>
+              <TextAreaField
+                label="نبذة مختصرة"
+                rows={4}
+                value={bio}
+                onChange={(event) => setBio(event.target.value)}
+              />
+              {actionError ? (
+                <p role="alert" className="mentor-empty-line">
+                  {actionError}
+                </p>
+              ) : null}
+              {saved ? (
+                <p role="status" className="mentor-empty-line">
+                  تم حفظ التغييرات.
+                </p>
+              ) : null}
+              <Button
+                variant="primary"
+                disabled={busy}
+                onClick={saveProfile}
+                style={{ marginTop: 14 }}
+              >
+                {busy ? 'جارٍ الحفظ…' : 'حفظ التغييرات'}
+              </Button>
+            </MentorPanel>
           </div>
-        </MentorPanel>
-        <MentorPanel title="بيانات الحساب">
-          <div className="mentor-form-grid">
-            <InputField label="الاسم" defaultValue={user?.fullName ?? ''} />
-            <InputField label="البريد الإلكتروني" defaultValue={user?.email ?? ''} />
-            <InputField label="رقم الجوال" defaultValue="" />
-            <InputField label="التخصص" defaultValue="" />
-          </div>
-          <TextAreaField label="نبذة مختصرة" rows={4} defaultValue="" />
-          <Button variant="primary" style={{ marginTop: 14 }}>حفظ التغييرات</Button>
-        </MentorPanel>
-      </div>
+        )}
+      </DashboardResourceState>
     </Container>
   )
 }

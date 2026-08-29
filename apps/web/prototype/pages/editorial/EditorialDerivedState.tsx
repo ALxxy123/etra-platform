@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
+import type { ResourceState } from '../../lib/backendResource'
 
 type Props = {
-  status: 'loading' | 'success' | 'empty' | 'error'
+  status: ResourceState<unknown>['status']
   subject: 'tracks' | 'mentors'
   error?: string | null
   hasContent: boolean
@@ -37,15 +38,26 @@ export function EditorialDerivedState({
         aria-live="polite"
       >
         {[0, 1, 2].map((row) => (
-          <span key={row} className="editorial-resource__loading-row" aria-hidden />
+          <span
+            key={row}
+            className="editorial-resource__loading-row"
+            aria-hidden
+          />
         ))}
       </div>
     )
   }
 
-  if (status === 'error') {
+  if (
+    status === 'error' ||
+    status === 'unauthorized' ||
+    status === 'forbidden'
+  ) {
     return (
-      <div className="editorial-resource editorial-resource--error editorial-derived-state" role="alert">
+      <div
+        className="editorial-resource editorial-resource--error editorial-derived-state"
+        role="alert"
+      >
         <p>{error ?? fallbackError[subject]}</p>
         <button type="button" onClick={onRetry}>
           إعادة المحاولة

@@ -72,7 +72,11 @@ describe('editorial bootcamp copy', () => {
     expect(bootcampPrimaryAction(row('open'))).toBe('اكتشف المعسكر')
     expect(
       bootcampPrimaryAction(
-        row('sold', { enrollmentOpen: false, closedReason: 'SOLD_OUT', seatsLeft: 0 }),
+        row('sold', {
+          enrollmentOpen: false,
+          closedReason: 'SOLD_OUT',
+          seatsLeft: 0,
+        }),
       ),
     ).toBe('اكتملت المقاعد')
   })
@@ -83,5 +87,7 @@ describe('bootcamp detail resource view', () => {
     expect(bootcampDetailResourceView('error', 404)).toBe('not-found')
     expect(bootcampDetailResourceView('error', 500)).toBe('error')
     expect(bootcampDetailResourceView('empty', null)).toBe('not-found')
+    expect(bootcampDetailResourceView('unauthorized', 401)).toBe('error')
+    expect(bootcampDetailResourceView('forbidden', 403)).toBe('error')
   })
 })

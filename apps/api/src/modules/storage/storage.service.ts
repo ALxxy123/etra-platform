@@ -24,7 +24,10 @@ export class StorageService {
     user: AuthUser,
   ): Promise<{ url: string; provider: string }> {
     await this.access.ensureCanAccessVideo(user, videoId);
-    return { url: this.video.getPlaybackUrl(videoId), provider: this.video.name };
+    return {
+      url: this.video.getPlaybackUrl(videoId),
+      provider: this.video.name,
+    };
   }
 
   createVideoUpload(title: string) {
@@ -35,6 +38,28 @@ export class StorageService {
     assertAllowedContentType(contentType);
     const key = buildObjectKey(fileName);
     const uploadUrl = await this.files.getUploadUrl(key, contentType);
+    return { key, uploadUrl, publicUrl: this.files.getPublicUrl(key) };
+  }
+
+  async createProductImageUpload(
+    fileName: string,
+    contentType: string,
+    fileSize: number,
+  ) {
+    const normalizedType = contentType.toLowerCase();
+    const allowed = new Set(['image/jpeg', 'image/png', 'image/webp']);
+    if (!allowed.has(normalizedType)) {
+      throw new BadRequestException('نوع صورة المنتج غير مسموح');
+    }
+    if (
+      !Number.isInteger(fileSize) ||
+      fileSize <= 0 ||
+      fileSize > 12 * 1024 * 1024
+    ) {
+      throw new BadRequestException('حجم صورة المنتج يجب ألا يتجاوز 12MB');
+    }
+    const key = buildObjectKey(fileName, 'product-images');
+    const uploadUrl = await this.files.getUploadUrl(key, normalizedType);
     return { key, uploadUrl, publicUrl: this.files.getPublicUrl(key) };
   }
 }
@@ -80,11 +105,17 @@ function assertAllowedContentType(contentType: string): void {
  * المسار المقصود، وقد يصطدم باسم موجود فيدهسه. نبقي منه اللاحقة وجزءاً
  * منظَّفاً للقراءة البشرية فقط، والتفرّد من UUID.
  */
-function buildObjectKey(fileName: string): string {
+function buildObjectKey(fileName: string, prefix?: string): string {
   const base = fileName.split(/[\\/]/).pop() ?? fileName;
   const dot = base.lastIndexOf('.');
   const extension =
-    dot > 0 ? base.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) : '';
+    dot > 0
+      ? base
+          .slice(dot + 1)
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, '')
+          .slice(0, 8)
+      : '';
   const stem = (dot > 0 ? base.slice(0, dot) : base)
     // العربية والحروف اللاتينية والأرقام فقط؛ ما عداها يصير شرطة.
     .replace(/[^\p{L}\p{N}]+/gu, '-')
@@ -93,5 +124,6 @@ function buildObjectKey(fileName: string): string {
 
   const today = new Date().toISOString().slice(0, 10);
   const name = [stem, randomUUID()].filter(Boolean).join('-');
-  return extension ? `${today}/${name}.${extension}` : `${today}/${name}`;
+  const file = extension ? `${name}.${extension}` : name;
+  return [prefix, today, file].filter(Boolean).join('/');
 }

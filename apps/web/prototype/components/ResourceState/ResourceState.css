@@ -1,0 +1,44 @@
+.dashboard-resource {
+  min-height: 11rem;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 12px;
+  padding: 28px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-input);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  text-align: center;
+}
+
+.dashboard-resource--loading .etra-skeleton {
+  width: min(100%, 34rem);
+}
+
+.dashboard-resource--error {
+  color: var(--color-error);
+}
+
+.dashboard-resource--error h3,
+.dashboard-resource--error p {
+  margin: 0;
+}
+
+.dashboard-resource--error h3 {
+  font-size: var(--fs-h4);
+}
+
+.dashboard-resource--error p {
+  max-width: 65ch;
+  margin-block-start: 6px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .dashboard-resource {
+    min-height: 9rem;
+    padding: 22px 16px;
+  }
+}

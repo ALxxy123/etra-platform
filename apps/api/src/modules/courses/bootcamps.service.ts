@@ -2,10 +2,12 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { Course } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   evaluateBootcamp,
   type BootcampAvailability,
@@ -30,7 +32,12 @@ const MENTOR_SELECT = {
 
 @Injectable()
 export class BootcampsService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(BootcampsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   /** المعسكرات المنشورة — أقربها بداية أولاً، وغير المجدولة في الآخر. */
   async listPublished(): Promise<BootcampView[]> {
@@ -60,11 +67,11 @@ export class BootcampsService {
   }
 
   /**
-   * يمنع بيع مقعد غير موجود.
+   * يمنع بيع مقعد غير موجود — **قبل إنشاء الدفعة فقط**.
    *
-   * ⚠️ يُستدعى قبل إنشاء الدفعة **وعند تسويتها**: بين الضغط على «ادفع»
-   * والعودة من البوابة تمرّ دقائق قد يُباع فيها آخر مقعد لغيره. الفحص مرة
-   * واحدة عند البدء يترك بابين مفتوحين لبيع المقعد نفسه مرّتين.
+   * لا يُنادى عند التسوية عمداً: هناك يكون المال قد أُخذ فعلاً، ورمي استثناء
+   * يعني عميلاً دفع ولم يحصل على شيء. حالة التسوية يعالجها
+   * `noteOversellAtSettlement` أدناه بالتسجيل والإشعار لا بالمنع.
    */
   async ensurePurchasable(courseId: string): Promise<void> {
     const course = await this.prisma.course.findFirst({
@@ -89,6 +96,56 @@ export class BootcampsService {
         ? 'اكتملت مقاعد هذا المعسكر'
         : 'أُغلق التسجيل في هذا المعسكر',
     );
+  }
+
+  /**
+   * تجاوز السعة عند التسوية: يُسجَّل ويُشعَر به الأدمن، **ولا يُرمى أبداً**.
+   *
+   * بين الضغط على «ادفع» والعودة من البوابة تمرّ دقائق قد يُباع فيها آخر مقعد
+   * لغيره. والقرار أن يُمنح الوصول على أي حال: المال أُخذ، ومقعد زائد في معسكر
+   * أونلاين مشكلة إدارية صغيرة، أمّا أخذ المال بلا وصول فكارثة ثقة.
+   *
+   * ولأن النتيجة إشعار لا منع، **فلا حاجة لقفل ولا معاملة**: تسويتان متزامنتان
+   * تُشعران معاً، وهو مقبول. هذا هو سبب صحّة النسخة البسيطة.
+   */
+  async noteOversellAtSettlement(
+    courseId: string,
+    studentId: string,
+  ): Promise<void> {
+    try {
+      const course = await this.prisma.course.findFirst({
+        where: { id: courseId, deletedAt: null },
+        select: {
+          kind: true,
+          title: true,
+          seats: true,
+          startsAt: true,
+          endsAt: true,
+          enrollmentClosesAt: true,
+        },
+      });
+      if (!course || course.kind !== 'BOOTCAMP') return;
+
+      const taken = (await this.seatsTakenFor([courseId])).get(courseId) ?? 0;
+      const availability = evaluateBootcamp(course, taken);
+      if (availability.enrollmentOpen) return;
+
+      const reason =
+        availability.closedReason === 'SOLD_OUT'
+          ? 'اكتملت المقاعد'
+          : 'أُغلق التسجيل';
+      await this.notifications.notifyAdmins({
+        type: 'SYSTEM',
+        title: 'تسجيل يتجاوز سعة معسكر',
+        message:
+          `اكتملت تسوية دفعة لمعسكر «${course.title}» بعد أن ${reason}. ` +
+          'مُنح المتعلّم وصوله لأن الدفعة تمّت — راجع السعة.',
+        data: { courseId, studentId, seatsTaken: taken },
+      });
+    } catch (error) {
+      // لا يُفشل التسوية بحال: الإشعار مساعِد لا شرط لمنح الوصول.
+      this.logger.error(`تعذّر فحص سعة المعسكر ${courseId}: ${String(error)}`);
+    }
   }
 
   /**

@@ -3,17 +3,15 @@ import {
   Bell,
   BookOpen,
   CalendarDays,
-  ClipboardList,
   Code2,
-  CreditCard,
   FileText,
+  Filter,
   GraduationCap,
   Home,
   LifeBuoy,
   Link2,
   Map,
   Megaphone,
-  MessageCircle,
   MessagesSquare,
   NotebookPen,
   ReceiptText,
@@ -42,7 +40,10 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/student', label: 'الرئيسية', icon: Home },
       { to: '/student/courses', label: 'دوراتي', icon: BookOpen },
-      { to: '/student/assignments', label: 'الواجبات', icon: ClipboardList },
+      // أُخفي «الواجبات»: `POST /assignments` بلا مستهلك في المنتج كلّه، فلا
+      // مرشد يستطيع إنشاء واجب — لا في لوحته ولا في محرّر المحتوى. والشاشة
+      // تقرأ التسليمات لا الواجبات، فلا تمتلئ مهما كانت البيانات.
+      // **شرط الإعادة:** واجهة إنشاء الواجب للمرشد. المسار والشيفرة باقيان.
       { to: '/student/progress-map', label: 'خريطة التقدم', icon: Route },
     ],
   },
@@ -58,7 +59,10 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/student/live-sessions', label: 'الجلسات المباشرة', icon: CalendarDays },
       { to: '/student/community', label: 'المجتمع', icon: MessagesSquare },
-      { to: '/student/chat', label: 'المحادثات', icon: MessageCircle },
+      // أُخفيت «المحادثات»: `POST /chat/conversations` بلا مستهلك، فلا سبيل
+      // لبدء محادثة. الشاشة تقرأ وترسل وتعلّم مقروءاً، وحالتها الفارغة كانت
+      // تُحيل المستخدم إلى زرّ لا وجود له في صفحة المرشد ولا الدعم.
+      // **شرط الإعادة:** زرّ «راسل مرشدك» ينشئ محادثة.
       { to: '/student/learn/code', label: 'محرر الأكواد', icon: Code2 },
     ],
   },
@@ -85,7 +89,9 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/mentor/content', label: 'إدارة المحتوى', icon: Upload },
       { to: '/mentor/quizzes', label: 'منشئ الاختبارات', icon: NotebookPen },
-      { to: '/mentor/assignments', label: 'الواجبات', icon: ClipboardList },
+      // أُخفيت «الواجبات»: الشاشة تقييم فقط، ولا واجهة لإنشاء واجب في المنتج
+      // (`POST /assignments` بلا مستهلك)، فقائمة الانتظار لا تمتلئ أبداً.
+      // **شرط الإعادة:** واجهة إنشاء الواجب — وتعود مع نظيرتها عند الطالب.
     ],
   },
   {
@@ -98,7 +104,9 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
   {
     title: 'الحساب والأرباح',
     items: [
-      { to: '/mentor/certificates', label: 'الشهادات', icon: GraduationCap },
+      // أُخفيت «الشهادات»: جسم الصفحة جملة ثابتة واحدة بلا أي نداء للباكند
+      // ولا إجراء — لا تتغيّر مهما كانت البيانات.
+      // **شرط الإعادة:** قدرة فعلية للمرشد على الشهادات.
       { to: '/mentor/earnings', label: 'أرباحي', icon: Wallet },
       { to: '/mentor/profile', label: 'الملف الشخصي', icon: UserRound },
     ],
@@ -141,7 +149,10 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/admin/finance', label: 'نظرة مالية', icon: Wallet },
       { to: '/admin/transactions', label: 'المعاملات', icon: ReceiptText },
-      { to: '/admin/payouts', label: 'المدفوعات', icon: CreditCard },
+      // أُخفيت «المدفوعات»: الشاشة تعتمد وتدفع وترفض صفوفاً لا يستطيع أحد
+      // إنشاءها — `POST /ambassadors/admin/payouts` بلا مستهلك، ولا واجهة
+      // لاعتماد الإحالات فتبقى `PENDING` أبداً.
+      // **شرط الإعادة:** نموذج إنشاء دفعة + إجراءا اعتماد/إلغاء الإحالة.
       { to: '/admin/coupons', label: 'الكوبونات', icon: Tags },
     ],
   },
@@ -151,6 +162,9 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
       { to: '/admin/users', label: 'المستخدمون', icon: Users },
       { to: '/admin/mentor-requests', label: 'طلبات انضمام إرشاد', icon: UserPlus },
       { to: '/admin/community', label: 'المجتمع والإشراف', icon: MessagesSquare },
+      // كانت شاشة موصولة بـ`GET/PUT /moderation/admin/banned-words` وبلا مدخل،
+      // فلا يبلغها المشرف إلا بكتابة العنوان.
+      { to: '/admin/word-filters', label: 'مرشّح الكلمات', icon: Filter },
       { to: '/admin/support', label: 'تذاكر الدعم', icon: LifeBuoy },
     ],
   },

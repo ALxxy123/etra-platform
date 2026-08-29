@@ -13,10 +13,13 @@ const platformLinks = [
   { to: '/blog', label: 'المدونة' },
 ] as const
 
+// `/ambassador-join` كان مساراً بلا رابط واحد في المستودع كلّه: الصفحة تعمل
+// ولا يبلغها زائر إلا بكتابة العنوان يدوياً، فقمع السفراء غير مرئي تماماً.
 const learnerLinks = [
   { to: '/register', label: 'ابدأ الآن' },
   { to: '/store/products', label: 'المسارات' },
   { to: '/mentor-join', label: 'انضم كمرشد' },
+  { to: '/ambassador-join', label: 'انضم كسفير' },
 ] as const
 
 /** قنوات تواصل حقيقية فقط — لا روابط وهمية لحسابات لم تُنشأ بعد. */
@@ -110,6 +113,9 @@ export function PublicFooter() {
         <p>
           جميع الحقوق محفوظة لـ{BRAND.legalName}{' '}
           {formatArNumber(new Date().getFullYear())}
+        </p>
+        <p className="editorial-footer__version">
+          الإصدار {BRAND.version}
         </p>
       </div>
     </footer>

@@ -376,6 +376,80 @@ export class ReportsService {
     };
   }
 
+  async mentorEarnings(mentorId: string) {
+    const sharePct = await this.settings.get('finance.mentorSharePct');
+    const now = new Date();
+    const firstSeriesMonth = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1),
+    );
+    const payments = await this.prisma.payment.findMany({
+      where: {
+        status: 'PAID',
+        type: 'ONE_TIME',
+        paidAt: { not: null },
+        course: {
+          is: {
+            deletedAt: null,
+            OR: [{ mentorId }, { createdById: mentorId }],
+          },
+        },
+      },
+      orderBy: { paidAt: 'desc' },
+      select: {
+        id: true,
+        amount: true,
+        paidAt: true,
+        user: { select: { fullName: true } },
+        course: { select: { title: true } },
+      },
+    });
+
+    const rows = payments
+      .filter((payment): payment is typeof payment & { paidAt: Date; course: { title: string } } =>
+        payment.paidAt !== null && payment.course !== null,
+      )
+      .map((payment) => {
+        const grossAmount = Number(payment.amount);
+        return {
+          id: payment.id,
+          studentName: payment.user.fullName,
+          courseTitle: payment.course.title,
+          grossAmount,
+          shareAmount: round2((grossAmount * sharePct) / 100),
+          paidAt: payment.paidAt.toISOString(),
+        };
+      });
+
+    const series = Array.from({ length: 6 }, (_, index) => {
+      const month = new Date(
+        Date.UTC(firstSeriesMonth.getUTCFullYear(), firstSeriesMonth.getUTCMonth() + index, 1),
+      );
+      const key = reportMonthKey(month);
+      return {
+        month: new Intl.DateTimeFormat('ar-SA', { month: 'short', timeZone: REPORT_TZ }).format(month),
+        key,
+        value: round2(
+          rows
+            .filter((row) => reportMonthKey(new Date(row.paidAt)) === key)
+            .reduce((sum, row) => sum + row.shareAmount, 0),
+        ),
+      };
+    });
+
+    const currentMonth = reportMonthKey(now);
+    return {
+      monthAmount: round2(
+        rows
+          .filter((row) => reportMonthKey(new Date(row.paidAt)) === currentMonth)
+          .reduce((sum, row) => sum + row.shareAmount, 0),
+      ),
+      totalAmount: round2(rows.reduce((sum, row) => sum + row.shareAmount, 0)),
+      sharePct,
+      series: series.map(({ key: _key, ...entry }) => entry),
+      rows,
+    };
+  }
+
   private async sumPaid(from: Date, to: Date) {
     const result = await this.prisma.payment.aggregate({
       where: { status: 'PAID', paidAt: { gte: from, lt: to } },
@@ -388,6 +462,17 @@ export class ReportsService {
       orders: result._count,
     };
   }
+}
+
+function reportMonthKey(value: Date): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    timeZone: REPORT_TZ,
+  }).formatToParts(value);
+  const year = parts.find((part) => part.type === 'year')?.value ?? '';
+  const month = parts.find((part) => part.type === 'month')?.value ?? '';
+  return `${year}-${month}`;
 }
 
 function resolveRange(query: ReportRangeQuery): { from: Date; to: Date } {

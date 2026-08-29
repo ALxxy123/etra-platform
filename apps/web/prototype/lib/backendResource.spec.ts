@@ -8,7 +8,9 @@ import {
 describe('backend resource state', () => {
   it('distinguishes a real empty result from loading', () => {
     expect(resourceLoading<unknown[]>([]).status).toBe('loading')
-    expect(resourceSuccess<unknown[]>([], (rows) => rows.length === 0).status).toBe('empty')
+    expect(
+      resourceSuccess<unknown[]>([], (rows) => rows.length === 0).status,
+    ).toBe('empty')
   })
 
   it('keeps an error distinct from an empty result', () => {
@@ -26,6 +28,21 @@ describe('backend resource state', () => {
       data: null,
       error: 'هذا المعسكر غير موجود',
       errorStatus: 404,
+    })
+  })
+
+  it('maps authentication and authorization failures to explicit non-empty states', () => {
+    expect(resourceFailure([], 'انتهت الجلسة', 401)).toEqual({
+      status: 'unauthorized',
+      data: [],
+      error: 'انتهت الجلسة',
+      errorStatus: 401,
+    })
+    expect(resourceFailure([], 'لا تملك صلاحية', 403)).toEqual({
+      status: 'forbidden',
+      data: [],
+      error: 'لا تملك صلاحية',
+      errorStatus: 403,
     })
   })
 

@@ -1,4 +1,11 @@
-import { type FormEvent, type RefObject, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type FormEvent,
+  type RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Award,
@@ -31,7 +38,12 @@ import { Button } from '../components/Button/Button'
 import { Card } from '../components/Card/Card'
 import { Container } from '../components/Container/Container'
 import { Logo } from '../components/Logo/Logo'
-import { InputField, SelectField, TextAreaField } from '../components/InputField/InputField'
+import { SaudiRiyalAmount } from '../components/SaudiRiyalAmount/SaudiRiyalAmount'
+import {
+  InputField,
+  SelectField,
+  TextAreaField,
+} from '../components/InputField/InputField'
 import {
   ALL_TOPICS,
   BLOG_POSTS,
@@ -77,9 +89,23 @@ import './blog-page.css'
 
 /** شعارات شركاء النجاح (ملفات في public/) — ترتيب من اليمين لليسار في RTL */
 const landingPartners: { src: string; alt: string; logoClass?: string }[] = [
-  { src: '/partner-jada30.png', alt: 'جادة ٣٠', logoClass: 'landing-partners__logo landing-partners__logo--jada' },
-  { src: '/partner-bank.png', alt: 'بنك التنمية الاجتماعية' },
-  { src: '/cranl-light.png', alt: 'CranL', logoClass: 'landing-partners__logo landing-partners__logo--cranl' },
+  {
+    src: '/partner-jada30.jpeg',
+    alt: 'جادة ٣٠',
+    logoClass:
+      'landing-partners__logo landing-partners__logo--partner landing-partners__logo--tile landing-partners__logo--jada',
+  },
+  {
+    src: '/partner-bank.jpeg',
+    alt: 'بنك التنمية الاجتماعية',
+    logoClass:
+      'landing-partners__logo landing-partners__logo--partner landing-partners__logo--tile landing-partners__logo--bank',
+  },
+  {
+    src: '/cranl-light.png',
+    alt: 'CranL',
+    logoClass: 'landing-partners__logo landing-partners__logo--cranl',
+  },
 ]
 
 /*
@@ -111,33 +137,81 @@ const AMBASSADOR_SUBJECT = 'طلب انضمام كسفير'
  * `payments.service.ts::markPaid`. عندها تُراجَع هذه الصفحة.
  */
 const ambassadorPerks = [
-  { title: 'روابط إحالة خاصة', text: 'رابط باسمك تشارك به برامج إترا مع من حولك.' },
-  { title: 'متابعة الأداء', text: 'تتبّع النقرات والتسجيلات القادمة من روابطك في لوحة السفير.' },
-  { title: 'محتوى جاهز للنشر', text: 'رسائل مختصرة وأفكار نشر تعينك على تعريف المتعلّمين بالبرامج.' },
-  { title: 'قناة تواصل مباشرة', text: 'صلة مباشرة بفريق إترا لاقتراح ما يناسب جمهورك من البرامج.' },
+  {
+    title: 'روابط إحالة خاصة',
+    text: 'رابط باسمك تشارك به برامج إترا مع من حولك.',
+  },
+  {
+    title: 'متابعة الأداء',
+    text: 'تتبّع النقرات والتسجيلات القادمة من روابطك في لوحة السفير.',
+  },
+  {
+    title: 'محتوى جاهز للنشر',
+    text: 'رسائل مختصرة وأفكار نشر تعينك على تعريف المتعلّمين بالبرامج.',
+  },
+  {
+    title: 'قناة تواصل مباشرة',
+    text: 'صلة مباشرة بفريق إترا لاقتراح ما يناسب جمهورك من البرامج.',
+  },
 ]
 
 const ambassadorJourney = [
-  { title: 'راسلنا بنبذة عنك', icon: <Mail size={20} strokeWidth={1.8} aria-hidden /> },
-  { title: 'نتفق على التفاصيل', icon: <MessagesSquare size={20} strokeWidth={1.8} aria-hidden /> },
-  { title: 'نفعّل حسابك كسفير', icon: <Rocket size={20} strokeWidth={1.8} aria-hidden /> },
+  {
+    title: 'راسلنا بنبذة عنك',
+    icon: <Mail size={20} strokeWidth={1.8} aria-hidden />,
+  },
+  {
+    title: 'نتفق على التفاصيل',
+    icon: <MessagesSquare size={20} strokeWidth={1.8} aria-hidden />,
+  },
+  {
+    title: 'نفعّل حسابك كسفير',
+    icon: <Rocket size={20} strokeWidth={1.8} aria-hidden />,
+  },
 ]
 
 const ambassadorTestimonials: Array<{ name: string; text: string }> = []
 
 const ambassadorFaqs = [
-  { q: 'ما هي مهامي كسفير؟', a: 'مشاركة روابط إترا، وتعريف المتعلّمين بالبرامج المناسبة لهم، ومتابعة نتائج روابطك من لوحة السفير.' },
-  { q: 'كيف أنضم كسفير؟', a: 'راسلنا على بريد إترا بنبذة عنك وطريقتك في الوصول للمتعلّمين، ونتواصل معك عند فتح باب التسجيل.' },
-  { q: 'هل البرنامج مفتوح الآن؟', a: 'البرنامج قيد التفعيل. نستقبل طلبات الاهتمام حالياً، ونعلن شروط المشاركة والعوائد قبل تشغيله رسمياً.' },
-  { q: 'أين أجد الروابط الخاصة بي؟', a: 'بعد تفعيل حسابك كسفير وتسجيل دخولك، تظهر لك روابط الإحالة داخل لوحة السفير.' },
-  { q: 'هل تؤثّر مشاركتي على سعر المتعلّم؟', a: 'لا. رابط الإحالة لا يغيّر سعر البرنامج على المتعلّم ولا مستحقّات المرشد.' },
+  {
+    q: 'ما هي مهامي كسفير؟',
+    a: 'مشاركة روابط إترا، وتعريف المتعلّمين بالبرامج المناسبة لهم، ومتابعة نتائج روابطك من لوحة السفير.',
+  },
+  {
+    q: 'كيف أنضم كسفير؟',
+    a: 'راسلنا على بريد إترا بنبذة عنك وطريقتك في الوصول للمتعلّمين، ونتواصل معك عند فتح باب التسجيل.',
+  },
+  {
+    q: 'هل البرنامج مفتوح الآن؟',
+    a: 'البرنامج قيد التفعيل. نستقبل طلبات الاهتمام حالياً، ونعلن شروط المشاركة والعوائد قبل تشغيله رسمياً.',
+  },
+  {
+    q: 'أين أجد الروابط الخاصة بي؟',
+    a: 'بعد تفعيل حسابك كسفير وتسجيل دخولك، تظهر لك روابط الإحالة داخل لوحة السفير.',
+  },
+  {
+    q: 'هل تؤثّر مشاركتي على سعر المتعلّم؟',
+    a: 'لا. رابط الإحالة لا يغيّر سعر البرنامج على المتعلّم ولا مستحقّات المرشد.',
+  },
 ]
 
 const mentorPerks = [
-  { title: 'عمل مرن وعن بُعد', text: 'تقدّم جلساتك ومحتواك في الأوقات التي تختارها، من أي مكان.' },
-  { title: 'دروس مباشرة ومسجّلة', text: 'تجمع بين الجلسة المباشرة والدرس المسجّل في البرنامج الواحد.' },
-  { title: 'متابعة المستحقّات', text: 'تعرض لوحة المرشد مستحقّاتك وتفاصيل جلساتك أولاً بأول.' },
-  { title: 'أدوات تقييم', text: 'اختبارات وواجبات وملاحظات مراجعة توجّه المتعلّم خطوة بخطوة.' },
+  {
+    title: 'عمل مرن وعن بُعد',
+    text: 'تقدّم جلساتك ومحتواك في الأوقات التي تختارها، من أي مكان.',
+  },
+  {
+    title: 'دروس مباشرة ومسجّلة',
+    text: 'تجمع بين الجلسة المباشرة والدرس المسجّل في البرنامج الواحد.',
+  },
+  {
+    title: 'متابعة المستحقّات',
+    text: 'تعرض لوحة المرشد مستحقّاتك وتفاصيل جلساتك أولاً بأول.',
+  },
+  {
+    title: 'أدوات تقييم',
+    text: 'اختبارات وواجبات وملاحظات مراجعة توجّه المتعلّم خطوة بخطوة.',
+  },
 ]
 
 /**
@@ -160,21 +234,48 @@ const mentorTools = [
 ]
 
 const mentorJourney = [
-  { title: 'عبّئ نموذج الطلب', text: 'اذكر مجالك وخبرتك ونبذة عمّا تريد تقديمه في إترا.' },
-  { title: 'نراجع طلبك', text: 'يصل الطلب لفريق إترا مباشرة، ونتواصل معك إن احتجنا تفاصيل.' },
-  { title: 'نُنشئ حسابك كمرشد', text: 'عند القبول يصلك رابط لتعيين كلمة مرورك، فتدخل لوحة المرشد.' },
+  {
+    title: 'عبّئ نموذج الطلب',
+    text: 'اذكر مجالك وخبرتك ونبذة عمّا تريد تقديمه في إترا.',
+  },
+  {
+    title: 'نراجع طلبك',
+    text: 'يصل الطلب لفريق إترا مباشرة، ونتواصل معك إن احتجنا تفاصيل.',
+  },
+  {
+    title: 'نُنشئ حسابك كمرشد',
+    text: 'عند القبول يصلك رابط لتعيين كلمة مرورك، فتدخل لوحة المرشد.',
+  },
 ]
 
 const mentorTestimonials: Array<{ name: string; text: string }> = []
 
 const mentorFaqs = [
   { q: 'ما هي منصة إترا؟', a: BRAND.summary },
-  { q: 'كيف أنضم كمرشد في إترا؟', a: 'عبّئ نموذج الطلب في هذه الصفحة. يصل الطلب لفريق إترا، وعند القبول نُنشئ حسابك ويصلك رابط لتعيين كلمة المرور.' },
-  { q: 'هل أسجّل حساباً بنفسي كمرشد؟', a: 'لا. حساب المرشد يُنشأ بعد قبول طلبك، ثم تدخل به. والتسجيل العام في المنصة للمتعلّمين.' },
-  { q: 'ما المجالات التي تقبلونها؟', a: 'مجالات إترا التقنية: البرمجة، والشبكات، وتصميم UI/UX، وتحليل البيانات، والذكاء الاصطناعي، والأمن السيبراني.' },
-  { q: 'كيف يمكنني الحصول على المحتوى التعليمي؟', a: 'بعد تفعيل حسابك كمرشد، تستطيع إدارة المحتوى والجلسات من لوحة المرشد الخاصة بك.' },
-  { q: 'ما الدخل المتوقّع عند انضمامي كمرشد؟', a: 'يعتمد على عدد المتعلّمين والجلسات والمحتوى المقدَّم، وتظهر تفاصيل مستحقّاتك داخل لوحة المرشد.' },
-  { q: 'هل يوجد راتب شهري للمرشد؟', a: 'لا. النموذج قائم على حصة من إيراد ما تقدّمه من دورات وجلسات، لا على راتب ثابت.' },
+  {
+    q: 'كيف أنضم كمرشد في إترا؟',
+    a: 'عبّئ نموذج الطلب في هذه الصفحة. يصل الطلب لفريق إترا، وعند القبول نُنشئ حسابك ويصلك رابط لتعيين كلمة المرور.',
+  },
+  {
+    q: 'هل أسجّل حساباً بنفسي كمرشد؟',
+    a: 'لا. حساب المرشد يُنشأ بعد قبول طلبك، ثم تدخل به. والتسجيل العام في المنصة للمتعلّمين.',
+  },
+  {
+    q: 'ما المجالات التي تقبلونها؟',
+    a: 'مجالات إترا التقنية: البرمجة، والشبكات، وتصميم UI/UX، وتحليل البيانات، والذكاء الاصطناعي، والأمن السيبراني.',
+  },
+  {
+    q: 'كيف يمكنني الحصول على المحتوى التعليمي؟',
+    a: 'بعد تفعيل حسابك كمرشد، تستطيع إدارة المحتوى والجلسات من لوحة المرشد الخاصة بك.',
+  },
+  {
+    q: 'ما الدخل المتوقّع عند انضمامي كمرشد؟',
+    a: 'يعتمد على عدد المتعلّمين والجلسات والمحتوى المقدَّم، وتظهر تفاصيل مستحقّاتك داخل لوحة المرشد.',
+  },
+  {
+    q: 'هل يوجد راتب شهري للمرشد؟',
+    a: 'لا. النموذج قائم على حصة من إيراد ما تقدّمه من دورات وجلسات، لا على راتب ثابت.',
+  },
 ]
 
 export function AmbassadorJoinPage() {
@@ -183,23 +284,33 @@ export function AmbassadorJoinPage() {
       <section className="ambassador-public-hero">
         <Container>
           <div className="ambassador-public-hero__content">
-            <span className="ambassador-public__badge">برنامج سفراء إترا · قيد التفعيل</span>
+            <span className="ambassador-public__badge">
+              برنامج سفراء إترا · قيد التفعيل
+            </span>
             <h1>عرّف مجتمعك التقني ببرامج إترا</h1>
             <p>
               نستقبل اليوم طلبات الاهتمام بالانضمام إلى سفراء إترا. سجّل اهتمامك
               لنتواصل معك بشروط المشاركة عند تشغيل البرنامج رسمياً.
             </p>
             <a
-                href={mailtoUrl(AMBASSADOR_SUBJECT)}
-                className="landing-cta-pill"
-              >
-                سجّل اهتمامك بالانضمام
+              href={mailtoUrl(AMBASSADOR_SUBJECT)}
+              className="landing-cta-pill"
+            >
+              سجّل اهتمامك بالانضمام
             </a>
           </div>
-          <div className="ambassador-public-float ambassador-public-float--a">روابط خاصة</div>
-          <div className="ambassador-public-float ambassador-public-float--b">متابعة الأداء</div>
-          <div className="ambassador-public-float ambassador-public-float--c">محتوى جاهز</div>
-          <div className="ambassador-public-float ambassador-public-float--d">تعريف بالبرامج</div>
+          <div className="ambassador-public-float ambassador-public-float--a">
+            روابط خاصة
+          </div>
+          <div className="ambassador-public-float ambassador-public-float--b">
+            متابعة الأداء
+          </div>
+          <div className="ambassador-public-float ambassador-public-float--c">
+            محتوى جاهز
+          </div>
+          <div className="ambassador-public-float ambassador-public-float--d">
+            تعريف بالبرامج
+          </div>
         </Container>
       </section>
 
@@ -252,11 +363,8 @@ export function AmbassadorJoinPage() {
               </article>
             ))}
           </div>
-          <a
-              href={mailtoUrl(AMBASSADOR_SUBJECT)}
-              className="landing-cta-pill"
-            >
-              سجّل اهتمامك بالانضمام
+          <a href={mailtoUrl(AMBASSADOR_SUBJECT)} className="landing-cta-pill">
+            سجّل اهتمامك بالانضمام
           </a>
         </Container>
       </section>
@@ -265,13 +373,15 @@ export function AmbassadorJoinPage() {
         <Container>
           <h2>آراء سفراء إترا</h2>
           <div className="ambassador-public-testimonials">
-            {ambassadorTestimonials.length ? ambassadorTestimonials.map((item) => (
-              <article key={item.name}>
-                <strong>{item.name}</strong>
-                
-                <p>{item.text}</p>
-              </article>
-            )) : (
+            {ambassadorTestimonials.length ? (
+              ambassadorTestimonials.map((item) => (
+                <article key={item.name}>
+                  <strong>{item.name}</strong>
+
+                  <p>{item.text}</p>
+                </article>
+              ))
+            ) : (
               <article>
                 <strong>لا توجد آراء منشورة حالياً</strong>
                 <p>تظهر التجارب هنا بعد إضافتها من الباكند.</p>
@@ -356,11 +466,35 @@ function MentorApplicationForm() {
   return (
     <Card>
       <form onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-          <InputField id="ma-name" name="fullName" label="الاسم الكامل" required />
-          <InputField id="ma-email" name="email" type="email" label="البريد الإلكتروني" required />
-          <InputField id="ma-phone" name="phone" label="الجوال (اختياري)" placeholder="05xxxxxxxx" />
-          <SelectField id="ma-domain" name="domain" label="المجال" required defaultValue="">
+        <div
+          style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}
+        >
+          <InputField
+            id="ma-name"
+            name="fullName"
+            label="الاسم الكامل"
+            required
+          />
+          <InputField
+            id="ma-email"
+            name="email"
+            type="email"
+            label="البريد الإلكتروني"
+            required
+          />
+          <InputField
+            id="ma-phone"
+            name="phone"
+            label="الجوال (اختياري)"
+            placeholder="05xxxxxxxx"
+          />
+          <SelectField
+            id="ma-domain"
+            name="domain"
+            label="المجال"
+            required
+            defaultValue=""
+          >
             <option value="" disabled>
               اختر مجالك
             </option>
@@ -383,7 +517,7 @@ function MentorApplicationForm() {
             id="ma-link"
             name="link"
             label="رابط أعمالك (اختياري)"
-            placeholder="لينكدإن أو جيتهب"
+            placeholder="LinkedIn أو GitHub"
           />
         </div>
         <TextAreaField
@@ -398,7 +532,10 @@ function MentorApplicationForm() {
             {error}
           </p>
         ) : null}
-        <Button variant="primary" block disabled={busy}>
+        {/* `type="submit"` إلزامي: افتراض `Button` هو `type="button"`
+            (Button.tsx)، فبدونه لا يصل النقر إلى `onSubmit` أعلاه ويبقى
+            الزرّ خاملاً تماماً. */}
+        <Button type="submit" variant="primary" block disabled={busy}>
           {busy ? 'جارٍ الإرسال...' : 'أرسل الطلب'}
         </Button>
         <p className="etra-small" style={{ margin: 0, textAlign: 'center' }}>
@@ -422,13 +559,21 @@ export function MentorJoinPage() {
               يختارونها، ولوحة تجمع محتواهم وطلابهم ومستحقّاتهم.
             </p>
             <a href="#mentor-apply" className="landing-cta-pill">
-                قدّم طلب الانضمام
+              قدّم طلب الانضمام
             </a>
           </div>
-          <div className="ambassador-public-float ambassador-public-float--a">عمل مرن</div>
-          <div className="ambassador-public-float ambassador-public-float--b">دروس مباشرة</div>
-          <div className="ambassador-public-float ambassador-public-float--c">متابعة أرباحك</div>
-          <div className="ambassador-public-float ambassador-public-float--d">أدوات تفاعلية</div>
+          <div className="ambassador-public-float ambassador-public-float--a">
+            عمل مرن
+          </div>
+          <div className="ambassador-public-float ambassador-public-float--b">
+            دروس مباشرة
+          </div>
+          <div className="ambassador-public-float ambassador-public-float--c">
+            متابعة أرباحك
+          </div>
+          <div className="ambassador-public-float ambassador-public-float--d">
+            أدوات تفاعلية
+          </div>
         </Container>
       </section>
 
@@ -439,7 +584,7 @@ export function MentorJoinPage() {
             <div className="mentor-public-screen__body">
               <div>
                 <strong>الإحصائيات</strong>
-                <span>٠ ريال</span>
+                <span>تظهر من حسابك</span>
               </div>
               <div>
                 <strong>الإشعارات</strong>
@@ -467,7 +612,10 @@ export function MentorJoinPage() {
       <section className="ambassador-public-section">
         <Container>
           <h2>تجربة تعليم ذكية لطلابك</h2>
-          <p className="mentor-public-lead">نوفر لك أدوات تساعدك في الشرح، المتابعة، وقياس تقدّم المتعلّمين بطرق عملية.</p>
+          <p className="mentor-public-lead">
+            نوفر لك أدوات تساعدك في الشرح، المتابعة، وقياس تقدّم المتعلّمين بطرق
+            عملية.
+          </p>
           <div className="ambassador-public-perks">
             {mentorPerks.map((perk) => (
               <article key={perk.title} className="ambassador-public-card">
@@ -528,13 +676,15 @@ export function MentorJoinPage() {
         <Container>
           <h2>مرشدو إترا</h2>
           <div className="ambassador-public-testimonials">
-            {mentorTestimonials.length ? mentorTestimonials.map((item) => (
-              <article key={item.name}>
-                <strong>{item.name}</strong>
-                
-                <p>{item.text}</p>
-              </article>
-            )) : (
+            {mentorTestimonials.length ? (
+              mentorTestimonials.map((item) => (
+                <article key={item.name}>
+                  <strong>{item.name}</strong>
+
+                  <p>{item.text}</p>
+                </article>
+              ))
+            ) : (
               <article>
                 <strong>لا توجد آراء منشورة حالياً</strong>
                 <p>تظهر تجارب المرشدين هنا بعد إضافتها من الباكند.</p>
@@ -542,10 +692,10 @@ export function MentorJoinPage() {
             )}
           </div>
           <a
-              href="#mentor-apply"
-              className="landing-cta-pill mentor-public-bottom-cta"
-            >
-              قدّم طلب الانضمام
+            href="#mentor-apply"
+            className="landing-cta-pill mentor-public-bottom-cta"
+          >
+            قدّم طلب الانضمام
           </a>
         </Container>
       </section>
@@ -606,7 +756,10 @@ export function AboutPage() {
 
       {/* المعرّف يطابق العنوان: كان `learning-experience` على قسم «من نحن»،
           وهو ما جعل مدخل «تجربة التعلّم» في الشريط يقفز إلى محتوى «عن إترا». */}
-      <section id="about-who-we-are" className="about-page__section about-page__section--surface">
+      <section
+        id="about-who-we-are"
+        className="about-page__section about-page__section--surface"
+      >
         <Container>
           <h2 className="about-page__h2">من نحن</h2>
           {/* «نمكّن من بناء» لا «نبني له»: إترا تهيّئ الأدوات والفهم والتطبيق،
@@ -620,9 +773,9 @@ export function AboutPage() {
             <div>
               <p className="about-page__prose">
                 يختار المتعلّم في إترا ما يناسب وقته ومستواه: دورة مسجّلة يتقدّم
-                فيها بوتيرته، أو معسكراً مباشراً ضمن دفعة محدودة، أو ورشة مركّزة،
-                أو جلسة إرشاد فردية. وتجمع لوحة واحدة تقدّمه وواجباته وجلساته
-                وشهاداته.
+                فيها بوتيرته، أو معسكراً مباشراً ضمن دفعة محدودة، أو ورشة
+                مركّزة، أو جلسة إرشاد فردية. وتجمع لوحة واحدة تقدّمه وواجباته
+                وجلساته وشهاداته.
               </p>
               <p className="about-page__prose">
                 الغاية أن يخرج المتعلّم بعمل يمكن عرضه في سيرته الذاتية وفي
@@ -638,8 +791,13 @@ export function AboutPage() {
               </div>
             </div>
             <div className="about-page__visual-card" aria-hidden>
-              <span className="about-page__visual-icons"><GraduationCap size={30} strokeWidth={1.5} /><RadioTower size={30} strokeWidth={1.5} /></span>
-              <p className="about-page__visual-caption">تعلّم · إرشاد · مشاريع · مجتمع</p>
+              <span className="about-page__visual-icons">
+                <GraduationCap size={30} strokeWidth={1.5} />
+                <RadioTower size={30} strokeWidth={1.5} />
+              </span>
+              <p className="about-page__visual-caption">
+                تعلّم · إرشاد · مشاريع · مجتمع
+              </p>
             </div>
           </div>
         </Container>
@@ -648,7 +806,9 @@ export function AboutPage() {
       <section className="about-page__section">
         <Container>
           <h2 className="about-page__h2">ماذا نقدّم؟</h2>
-          <p className="about-page__sub">ستّ ركائز في مستوى واحد، تدخل من أيّها شئت.</p>
+          <p className="about-page__sub">
+            ستّ ركائز في مستوى واحد، تدخل من أيّها شئت.
+          </p>
           {/* الركائز من `@etra/constants` بترتيبها الثابت: كانت أربعاً مكتوبة
               يدوياً هنا، فبدت الدورات والشهادات خارج ما تقدّمه المنصة. */}
           <div className="about-page__pillars">
@@ -657,7 +817,11 @@ export function AboutPage() {
               return (
                 <Link
                   key={pillar.key}
-                  to={pillar.kind ? `/store/products?kind=${pillar.kind}` : '/student/certificates'}
+                  to={
+                    pillar.kind
+                      ? `/store/products?kind=${pillar.kind}`
+                      : '/student/certificates'
+                  }
                   className="about-page__pillar"
                 >
                   <div className="about-page__pillar-icon" aria-hidden>
@@ -675,11 +839,15 @@ export function AboutPage() {
       <section className="about-page__section about-page__section--surface">
         <Container>
           <h2 className="about-page__h2">الرسالة والرؤية والقيم</h2>
-          <p className="about-page__sub">إطار عملنا: ما نقصده، وكيف نعمل يومياً.</p>
+          <p className="about-page__sub">
+            إطار عملنا: ما نقصده، وكيف نعمل يومياً.
+          </p>
           <div className="about-page__mvc">
             <article className="about-page__mvc-card">
               <span className="about-page__mvc-label">الرسالة</span>
-              <h3 className="about-page__mvc-title">تعلّم تقني يصل إلى العمل</h3>
+              <h3 className="about-page__mvc-title">
+                تعلّم تقني يصل إلى العمل
+              </h3>
               <p className="about-page__mvc-body">
                 أن نمنح كل متعلّم عربي طريقاً واضحاً من أساسيات المجال إلى تطبيق
                 حقيقي، بإشراف مرشدين يعرفون ما يطلبه سوق العمل اليوم.
@@ -687,10 +855,12 @@ export function AboutPage() {
             </article>
             <article className="about-page__mvc-card">
               <span className="about-page__mvc-label">الرؤية</span>
-              <h3 className="about-page__mvc-title">مرجع التعلّم التقني بالعربية</h3>
+              <h3 className="about-page__mvc-title">
+                مرجع التعلّم التقني بالعربية
+              </h3>
               <p className="about-page__mvc-body">
-                أن تكون إترا الخيار الموثوق لمن يدخل التقنية أو يطوّر مساره فيها،
-                بجودة المحتوى، ووضوح التجربة، ومجتمع متعلّمين نشط.
+                أن تكون إترا الخيار الموثوق لمن يدخل التقنية أو يطوّر مساره
+                فيها، بجودة المحتوى، ووضوح التجربة، ومجتمع متعلّمين نشط.
               </p>
             </article>
             <article className="about-page__mvc-card">
@@ -699,7 +869,10 @@ export function AboutPage() {
               <ul className="about-page__list">
                 <li>الوضوح في تفاصيل البرنامج وتوقّعاته قبل الشراء وبعده.</li>
                 <li>احترام وقت المتعلّم والمرشد، وجدولة مرنة حيث ينطبق.</li>
-                <li>التركيز على مخرجات قابلة للعرض: مشاريع، وتقييم، وشهادات عند توفّرها.</li>
+                <li>
+                  التركيز على مخرجات قابلة للعرض: مشاريع، وتقييم، وشهادات عند
+                  توفّرها.
+                </li>
                 <li>الشراكة مع مؤسسات تدعم التعلّم والتوظيف.</li>
               </ul>
             </article>
@@ -707,15 +880,24 @@ export function AboutPage() {
         </Container>
       </section>
 
-      <section className="landing-partners" aria-labelledby="about-partners-heading">
+      <section
+        className="landing-partners"
+        aria-labelledby="about-partners-heading"
+      >
         <Container>
           <h2 id="about-partners-heading" className="landing-partners__title">
             شركاء النجاح
           </h2>
-          <p className="landing-partners__lead">نفخر بالتعاون مع شركائنا الداعمين لمنصة إترا.</p>
+          <p className="landing-partners__lead">
+            نفخر بالتعاون مع شركائنا الداعمين لمنصة إترا.
+          </p>
           <div className="landing-partners__row" role="list">
             {landingPartners.map((p) => (
-              <div key={p.src} className="landing-partners__logo-wrap" role="listitem">
+              <div
+                key={p.src}
+                className="landing-partners__logo-wrap"
+                role="listitem"
+              >
                 <img
                   src={p.src}
                   alt={p.alt}
@@ -733,12 +915,19 @@ export function AboutPage() {
         <Container>
           <div className="about-page__cta">
             <h2 className="about-page__cta-title">ابدأ مع إترا</h2>
-            <p className="about-page__cta-lead">أنشئ حساباً، واختر البرنامج المناسب لك، وتابع تقدّمك من لوحة واحدة.</p>
+            <p className="about-page__cta-lead">
+              أنشئ حساباً، واختر البرنامج المناسب لك، وتابع تقدّمك من لوحة
+              واحدة.
+            </p>
             <div className="about-page__cta-row">
               <Link to="/register" className="landing-cta-pill">
                 إنشاء حساب
               </Link>
-              <Link to="/store/products" className="landing-cta-pill landing-cta-pill--ghost" style={{ borderColor: 'rgba(255,255,255,0.65)', color: '#fff' }}>
+              <Link
+                to="/store/products"
+                className="landing-cta-pill landing-cta-pill--ghost"
+                style={{ borderColor: 'rgba(255,255,255,0.65)', color: '#fff' }}
+              >
                 تصفّح المتجر
               </Link>
             </div>
@@ -751,7 +940,13 @@ export function AboutPage() {
 
 function CartEmptyIllustration() {
   return (
-    <svg className="cart-page__svg" viewBox="0 0 260 240" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
+    <svg
+      className="cart-page__svg"
+      viewBox="0 0 260 240"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden
+    >
       <path
         d="M48 52c28-18 72-22 108-8s62 44 68 82"
         stroke="currentColor"
@@ -778,17 +973,38 @@ function CartEmptyIllustration() {
           strokeLinejoin="round"
           fill="none"
         />
-        <path d="M12 8L4 0H0" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" fill="none" />
-        <path d="M34 118h64" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-        <circle cx="48" cy="132" r="10" stroke="currentColor" strokeWidth="2.5" fill="none" />
-        <circle cx="108" cy="132" r="10" stroke="currentColor" strokeWidth="2.5" fill="none" />
+        <path
+          d="M12 8L4 0H0"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          fill="none"
+        />
+        <path
+          d="M34 118h64"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+        />
+        <circle
+          cx="48"
+          cy="132"
+          r="10"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          fill="none"
+        />
+        <circle
+          cx="108"
+          cy="132"
+          r="10"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          fill="none"
+        />
       </g>
     </svg>
   )
-}
-
-function formatCheckoutSar(value: number): string {
-  return `${value.toLocaleString('ar-SA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ر.س`
 }
 
 type CouponPreview = {
@@ -846,16 +1062,24 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
     setCheckoutError(null)
     try {
       const code = couponOn ? couponCode.trim() : ''
-      track(AnalyticsEvent.CHECKOUT_STARTED, { kind: 'course', courseId: current.id })
-      const result = await backendPost<{ paymentUrl: string }>('/payments/course', {
+      track(AnalyticsEvent.CHECKOUT_STARTED, {
+        kind: 'course',
         courseId: current.id,
-        ...(code ? { couponCode: code } : {}),
       })
+      const result = await backendPost<{ paymentUrl: string }>(
+        '/payments/course',
+        {
+          courseId: current.id,
+          ...(code ? { couponCode: code } : {}),
+        },
+      )
       // الشراء المجاني بالكوبون يُسوّى في الخادم ويعيد رابط صفحة النتيجة
       removeFromCart(current.id)
       window.location.href = result.paymentUrl
     } catch (error) {
-      setCheckoutError(backendErrorMessage(error, 'تعذّر بدء عملية الدفع. حاول مجدداً.'))
+      setCheckoutError(
+        backendErrorMessage(error, 'تعذّر بدء عملية الدفع. حاول مجدداً.'),
+      )
       setBusy(null)
     }
   }
@@ -871,41 +1095,43 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
               <h2 className="checkout-card__title">ملخص الطلب</h2>
               {items.length > 1 ? (
                 <p className="checkout-summary__muted">
-                  الدفع يتم لكل دورة على حدة. ستُشترى «{current?.title}» الآن، ويبقى{' '}
-                  {items.length - 1} في سلتك.
+                  الدفع يتم لكل دورة على حدة. ستُشترى «{current?.title}» الآن،
+                  ويبقى {items.length - 1} في سلتك.
                 </p>
               ) : null}
               <div className="checkout-summary__row">
                 <span>سعر الدورة</span>
-                <span dir="ltr">{formatCheckoutSar(currentPrice)}</span>
+                <SaudiRiyalAmount amount={currentPrice} fractionDigits={2} />
               </div>
               {discount > 0 ? (
                 <div className="checkout-summary__row">
                   <span>خصم الكوبون</span>
-                  <span dir="ltr">−{formatCheckoutSar(discount)}</span>
+                  <span>
+                    −<SaudiRiyalAmount amount={discount} fractionDigits={2} />
+                  </span>
                 </div>
               ) : null}
               <div className="checkout-summary__row checkout-summary__row--total">
                 <span>الإجمالي المستحق الآن</span>
-                <span dir="ltr">{formatCheckoutSar(amountDue)}</span>
+                <SaudiRiyalAmount amount={amountDue} fractionDigits={2} />
               </div>
               {items.length > 1 ? (
                 <p className="checkout-summary__muted">
-                  إجمالي السلة {formatCheckoutSar(cartTotal)}
+                  إجمالي السلة{' '}
+                  <SaudiRiyalAmount amount={cartTotal} fractionDigits={2} />
                 </p>
               ) : null}
             </div>
 
             <div className="checkout-card">
               <h2 className="checkout-card__title">طريقة الدفع</h2>
-              <div className="checkout-pay__options" role="radiogroup" aria-label="طريقة الدفع">
+              <div
+                className="checkout-pay__options"
+                role="radiogroup"
+                aria-label="طريقة الدفع"
+              >
                 <label className="checkout-pay__option checkout-pay__option--selected">
-                  <input
-                    type="radio"
-                    name="pay"
-                    checked
-                    readOnly
-                  />
+                  <input type="radio" name="pay" checked readOnly />
                   <span>بطاقة بنكية / ائتمانية</span>
                   <span className="checkout-pay__logos" aria-hidden>
                     <span>VISA</span>
@@ -937,7 +1163,10 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
 
             <div className="checkout-card">
               <div className="checkout-coupon__head">
-                <span className="checkout-coupon__label" id="coupon-toggle-label">
+                <span
+                  className="checkout-coupon__label"
+                  id="coupon-toggle-label"
+                >
                   إضافة كوبون
                 </span>
                 <button
@@ -982,7 +1211,11 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                   ) : null}
                   {preview ? (
                     <p className="checkout-summary__muted">
-                      طُبّق الكوبون {preview.code} — وفّرت {formatCheckoutSar(preview.discount)}
+                      طُبّق الكوبون {preview.code} — وفّرت{' '}
+                      <SaudiRiyalAmount
+                        amount={preview.discount}
+                        fractionDigits={2}
+                      />
                       {preview.isFullyCovered ? ' (الدورة مجانية بالكامل)' : ''}
                     </p>
                   ) : null}
@@ -1006,8 +1239,12 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                     ×
                   </button>
                   <div className="checkout-line__thumb">
-                    <div className={`landing-shaghuf-card__visual landing-shaghuf-card__visual--${g}`}>
-                      <span className="landing-shaghuf-card__visual-title">{label}</span>
+                    <div
+                      className={`landing-shaghuf-card__visual landing-shaghuf-card__visual--${g}`}
+                    >
+                      <span className="landing-shaghuf-card__visual-title">
+                        {label}
+                      </span>
                     </div>
                   </div>
                   <div className="checkout-line__body">
@@ -1015,14 +1252,19 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                     {item.domain ? (
                       <div className="checkout-line__meta">
                         <div className="checkout-line__meta-row">
-                          <span aria-hidden><GraduationCap size={14} strokeWidth={1.8} /></span>
+                          <span aria-hidden>
+                            <GraduationCap size={14} strokeWidth={1.8} />
+                          </span>
                           <span>{item.domain}</span>
                         </div>
                       </div>
                     ) : null}
                   </div>
-                  <div className="checkout-line__price" dir="ltr">
-                    {item.priceSar > 0 ? formatCheckoutSar(item.priceSar) : 'مجاناً'}
+                  <div className="checkout-line__price">
+                    <SaudiRiyalAmount
+                      amount={item.priceSar}
+                      fractionDigits={2}
+                    />
                   </div>
                 </article>
               )
@@ -1061,12 +1303,17 @@ export function CartPage() {
           <CartEmptyIllustration />
         </div>
         <p className="cart-page__message">لم تقم بإضافة أي منتجات</p>
-        <p className="cart-page__hint cart-page__hint--flush">سجّل الدخول لعرض سلتك وإتمام الدفع.</p>
+        <p className="cart-page__hint cart-page__hint--flush">
+          سجّل الدخول لعرض سلتك وإتمام الدفع.
+        </p>
         <div className="cart-page__actions">
           <Link to="/login" className="cart-page__btn cart-page__btn--primary">
             تسجيل الدخول
           </Link>
-          <Link to="/store/products" className="cart-page__btn cart-page__btn--ghost">
+          <Link
+            to="/store/products"
+            className="cart-page__btn cart-page__btn--ghost"
+          >
             تصفّح المتجر
           </Link>
         </div>
@@ -1083,7 +1330,10 @@ export function CartPage() {
         </div>
         <p className="cart-page__message">لم تقم بإضافة أي منتجات</p>
         <div className="cart-page__actions">
-          <Link to="/store/products" className="cart-page__btn cart-page__btn--primary">
+          <Link
+            to="/store/products"
+            className="cart-page__btn cart-page__btn--primary"
+          >
             تصفّح المتجر
           </Link>
         </div>
@@ -1131,7 +1381,11 @@ function useArticleSeo(post: BlogPost) {
   }, [post.seoDescription, post.seoTitle, post.slug])
 }
 
-function BlogReadingProgress({ articleRef }: { articleRef: RefObject<HTMLElement | null> }) {
+function BlogReadingProgress({
+  articleRef,
+}: {
+  articleRef: RefObject<HTMLElement | null>
+}) {
   const [pct, setPct] = useState(0)
 
   useEffect(() => {
@@ -1229,12 +1483,17 @@ export function BlogListPage() {
 
   const gridSource = useMemo(() => {
     if (!featured) return filtered
-    return filtered.some((p) => p.slug === featured.slug) ? filtered.filter((p) => p.slug !== featured.slug) : filtered
+    return filtered.some((p) => p.slug === featured.slug)
+      ? filtered.filter((p) => p.slug !== featured.slug)
+      : filtered
   }, [filtered, featured])
 
   const totalPages = Math.max(1, Math.ceil(gridSource.length / BLOG_PAGE_SIZE))
   const safePage = Math.min(page, totalPages)
-  const pageSlice = gridSource.slice((safePage - 1) * BLOG_PAGE_SIZE, safePage * BLOG_PAGE_SIZE)
+  const pageSlice = gridSource.slice(
+    (safePage - 1) * BLOG_PAGE_SIZE,
+    safePage * BLOG_PAGE_SIZE,
+  )
 
   return (
     <div className="blog-page">
@@ -1244,7 +1503,8 @@ export function BlogListPage() {
             <p className="blog-page__badge">مدونة إترا</p>
             <h1 className="blog-page__title">مقالات برمجية وتصميم وتقنية</h1>
             <p className="blog-page__lead">
-              محتوى عام موجّه لمحركات البحث وسريع التحميل — ابحث، صفِّ حسب التصنيف، وتنقّل بين الصفحات.
+              محتوى عام موجّه لمحركات البحث وسريع التحميل — ابحث، صفِّ حسب
+              التصنيف، وتنقّل بين الصفحات.
             </p>
           </div>
         </Container>
@@ -1253,17 +1513,28 @@ export function BlogListPage() {
       <div className="blog-page__main">
         <Container>
           {featured ? (
-            <article className="blog-featured" aria-labelledby="blog-featured-title">
+            <article
+              className="blog-featured"
+              aria-labelledby="blog-featured-title"
+            >
               <div className="blog-featured__media">
-                <div className={`landing-shaghuf-card__visual landing-shaghuf-card__visual--${featured.gradient}`} aria-hidden />
+                <div
+                  className={`landing-shaghuf-card__visual landing-shaghuf-card__visual--${featured.gradient}`}
+                  aria-hidden
+                />
               </div>
               <div className="blog-featured__body">
-                {featured.topic ? <Badge tone="brand">{featured.topic}</Badge> : null}
+                {featured.topic ? (
+                  <Badge tone="brand">{featured.topic}</Badge>
+                ) : null}
                 <h2 id="blog-featured-title" className="blog-featured__title">
                   {featured.title}
                 </h2>
                 <p className="blog-featured__excerpt">{featured.excerpt}</p>
-                <Link to={`/blog/${featured.slug}`} className="landing-cta-pill blog-featured__cta">
+                <Link
+                  to={`/blog/${featured.slug}`}
+                  className="landing-cta-pill blog-featured__cta"
+                >
                   اقرأ المزيد
                 </Link>
               </div>
@@ -1288,7 +1559,11 @@ export function BlogListPage() {
                 autoComplete="off"
               />
             </div>
-            <div className="blog-page__chips" role="tablist" aria-label="تصنيف المقالات">
+            <div
+              className="blog-page__chips"
+              role="tablist"
+              aria-label="تصنيف المقالات"
+            >
               {blogTopicFilters().map((c) => (
                 <button
                   key={c}
@@ -1317,7 +1592,10 @@ export function BlogListPage() {
                 <li key={p.slug} className="blog-page__grid-item">
                   <Link to={`/blog/${p.slug}`} className="blog-card">
                     <div className="blog-card__media">
-                      <div className={`landing-shaghuf-card__visual landing-shaghuf-card__visual--${p.gradient}`} aria-hidden />
+                      <div
+                        className={`landing-shaghuf-card__visual landing-shaghuf-card__visual--${p.gradient}`}
+                        aria-hidden
+                      />
                     </div>
                     <div className="blog-card__body">
                       {p.topic ? <Badge tone="info">{p.topic}</Badge> : null}
@@ -1344,18 +1622,20 @@ export function BlogListPage() {
                 السابق
               </button>
               <ol className="blog-pagination__pages">
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
-                  <li key={n}>
-                    <button
-                      type="button"
-                      className={`blog-pagination__page${n === safePage ? ' blog-pagination__page--current' : ''}`.trim()}
-                      onClick={() => setPage(n)}
-                      aria-current={n === safePage ? 'page' : undefined}
-                    >
-                      {n.toLocaleString('ar-SA')}
-                    </button>
-                  </li>
-                ))}
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map(
+                  (n) => (
+                    <li key={n}>
+                      <button
+                        type="button"
+                        className={`blog-pagination__page${n === safePage ? ' blog-pagination__page--current' : ''}`.trim()}
+                        onClick={() => setPage(n)}
+                        aria-current={n === safePage ? 'page' : undefined}
+                      >
+                        {n.toLocaleString('ar-SA')}
+                      </button>
+                    </li>
+                  ),
+                )}
               </ol>
               <button
                 type="button"
@@ -1411,7 +1691,10 @@ export function BlogDetailPage() {
 
   return (
     <div className="blog-page blog-page--article">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: jsonLd }}
+      />
       <BlogReadingProgress articleRef={articleRef} />
 
       <header className="blog-page__article-hero">
@@ -1439,7 +1722,10 @@ export function BlogDetailPage() {
       <div className="blog-page__article-wrap">
         <Container>
           <div className="blog-page__article-inner">
-            <article ref={articleRef} className="blog-page__article-body etra-body-lg">
+            <article
+              ref={articleRef}
+              className="blog-page__article-body etra-body-lg"
+            >
               {post.content.map((block, i) => {
                 if (block.type === 'p') {
                   return <p key={i}>{block.text}</p>
@@ -1453,14 +1739,25 @@ export function BlogDetailPage() {
                 }
                 return (
                   <figure key={i} className="blog-article__figure">
-                    <div className="blog-article__figure-visual" role="img" aria-label={block.alt} />
-                    {block.caption ? <figcaption className="blog-article__caption">{block.caption}</figcaption> : null}
+                    <div
+                      className="blog-article__figure-visual"
+                      role="img"
+                      aria-label={block.alt}
+                    />
+                    {block.caption ? (
+                      <figcaption className="blog-article__caption">
+                        {block.caption}
+                      </figcaption>
+                    ) : null}
                   </figure>
                 )
               })}
             </article>
 
-            <aside className="blog-author" aria-labelledby="blog-author-heading">
+            <aside
+              className="blog-author"
+              aria-labelledby="blog-author-heading"
+            >
               <div className="blog-author__avatar" aria-hidden>
                 {post.author.name.charAt(0)}
               </div>
@@ -1474,20 +1771,28 @@ export function BlogDetailPage() {
             </aside>
 
             {related.length > 0 ? (
-              <section className="blog-related" aria-labelledby="blog-related-heading">
+              <section
+                className="blog-related"
+                aria-labelledby="blog-related-heading"
+              >
                 <h2 id="blog-related-heading" className="blog-related__title">
                   مقالات ذات صلة
                 </h2>
                 <ul className="blog-related__grid">
                   {related.map((r) => (
                     <li key={r.slug}>
-                      <Link to={`/blog/${r.slug}`} className="blog-related__card">
+                      <Link
+                        to={`/blog/${r.slug}`}
+                        className="blog-related__card"
+                      >
                         <div
                           className={`landing-shaghuf-card__visual landing-shaghuf-card__visual--${r.gradient} blog-related__thumb`}
                           aria-hidden
                         />
                         <p className="blog-related__card-title">{r.title}</p>
-                        <span className="blog-related__meta">{r.readMin} دقائق</span>
+                        <span className="blog-related__meta">
+                          {r.readMin} دقائق
+                        </span>
                       </Link>
                     </li>
                   ))}
@@ -1497,12 +1802,18 @@ export function BlogDetailPage() {
 
             <div className="blog-page__cta blog-page__cta--article">
               <h2>انضم إلى منصة إترا</h2>
-              <p>سجّل مجاناً واختر مسارك: إرشاد تقني، معسكرات، ورش، وملخصات إترا Bit — وابدأ التعلّم بجدول يناسبك.</p>
+              <p>
+                سجّل مجاناً واختر مسارك: إرشاد تقني، معسكرات، ورش، وملخصات إترا
+                Bit — وابدأ التعلّم بجدول يناسبك.
+              </p>
               <div className="blog-page__cta-row">
                 <Link to="/register" className="landing-cta-pill">
                   إنشاء حساب
                 </Link>
-                <Link to="/store/products" className="landing-cta-pill landing-cta-pill--ghost">
+                <Link
+                  to="/store/products"
+                  className="landing-cta-pill landing-cta-pill--ghost"
+                >
                   تصفّح المتجر
                 </Link>
               </div>
@@ -1540,14 +1851,30 @@ function RegisterGoogleMark() {
 function IconEye({ open }: { open: boolean }) {
   if (open) {
     return (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        aria-hidden
+      >
         <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
         <line x1="1" y1="1" x2="23" y2="23" />
       </svg>
     )
   }
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      aria-hidden
+    >
       <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
       <circle cx="12" cy="12" r="3" />
     </svg>
@@ -1580,7 +1907,12 @@ export function RegisterPage() {
     }
     setEmailError('')
     const as = searchParams.get('as')
-    const role = as === 'mentor' ? 'MENTOR' : as === 'ambassador' ? 'AMBASSADOR' : 'STUDENT'
+    const role =
+      as === 'mentor'
+        ? 'MENTOR'
+        : as === 'ambassador'
+          ? 'AMBASSADOR'
+          : 'STUDENT'
     setFormError('')
     setIsSubmitting(true)
     try {
@@ -1633,13 +1965,24 @@ export function RegisterPage() {
       <div className="register-page__card">
         <h1 className="register-page__title">تسجيل حساب جديد</h1>
         <form className="register-page__form" onSubmit={onSubmit}>
-          <InputField id="register-name" name="name" label="الاسم" autoComplete="name" placeholder="" />
+          <InputField
+            id="register-name"
+            name="name"
+            label="الاسم"
+            autoComplete="name"
+            placeholder=""
+          />
           <div className="register-page__field">
             <label className="etra-field__label" htmlFor="register-phone">
               رقم الجوال
             </label>
             <div className="register-page__phone-row">
-              <select className="register-page__phone-cc" name="countryCode" defaultValue="+966" aria-label="رمز الدولة">
+              <select
+                className="register-page__phone-cc"
+                name="countryCode"
+                defaultValue="+966"
+                aria-label="رمز الدولة"
+              >
                 <option value="+966">+966 — السعودية</option>
               </select>
               <input
@@ -1680,7 +2023,9 @@ export function RegisterPage() {
                 type="button"
                 className="register-page__pw-toggle"
                 onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                aria-label={
+                  showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'
+                }
               >
                 <IconEye open={showPassword} />
               </button>
@@ -1696,7 +2041,9 @@ export function RegisterPage() {
           <button type="submit" className="register-page__submit">
             {isSubmitting ? 'جارٍ التسجيل...' : 'تسجيل'}
           </button>
-          {formError ? <p className="register-page__error">{formError}</p> : null}
+          {formError ? (
+            <p className="register-page__error">{formError}</p>
+          ) : null}
         </form>
         <div className="register-page__divider" role="separator">
           <span>أو</span>
@@ -1771,7 +2118,8 @@ export function LoginPage() {
         })
       })
       .catch(() => {
-        if (!cancelled) setFormError('انتهت جلسة قوقل قبل إكمالها. أعد المحاولة.')
+        if (!cancelled)
+          setFormError('انتهت جلسة قوقل قبل إكمالها. أعد المحاولة.')
       })
       .finally(() => {
         if (!cancelled) setIsSubmitting(false)
@@ -1824,15 +2172,23 @@ export function LoginPage() {
     }
   }
 
-  const loginTitle = asAmbassador ? 'تسجيل الدخول كسفير' : asMentor ? 'تسجيل الدخول كمرشد' : 'تسجيل الدخول كمتعلم'
+  const loginTitle = asAmbassador
+    ? 'تسجيل الدخول كسفير'
+    : asMentor
+      ? 'تسجيل الدخول كمرشد'
+      : 'تسجيل الدخول كمتعلم'
 
   if (otpChallenge) {
     return (
-      <div className={`login-page${asMentor ? ' login-page--mentor' : ''}`.trim()}>
+      <div
+        className={`login-page${asMentor ? ' login-page--mentor' : ''}`.trim()}
+      >
         <div className="login-page__card login-page__card--solo">
           <div className="login-page__form-col">
             <h1 className="login-page__title">
-              {otpChallenge.purpose === 'REGISTER' ? 'تأكيد بريدك' : 'رمز تسجيل الدخول'}
+              {otpChallenge.purpose === 'REGISTER'
+                ? 'تأكيد بريدك'
+                : 'رمز تسجيل الدخول'}
             </h1>
             <OtpForm
               email={otpChallenge.email}
@@ -1848,10 +2204,16 @@ export function LoginPage() {
   }
 
   return (
-    <div className={`login-page${asMentor ? ' login-page--mentor' : ''}`.trim()}>
-      <div className={`login-page__card${asMentor ? '' : ' login-page__card--split'}`.trim()}>
+    <div
+      className={`login-page${asMentor ? ' login-page--mentor' : ''}`.trim()}
+    >
+      <div
+        className={`login-page__card${asMentor ? '' : ' login-page__card--split'}`.trim()}
+      >
         <div className="login-page__form-col">
-          {!asMentor ? <span className="login-page__kicker">مرحباً بعودتك</span> : null}
+          {!asMentor ? (
+            <span className="login-page__kicker">مرحباً بعودتك</span>
+          ) : null}
           <h1 className="login-page__title">{loginTitle}</h1>
           <p className="login-page__role-switch">
             {asMentor ? (
@@ -1864,8 +2226,7 @@ export function LoginPage() {
               </>
             ) : (
               <>
-                لست متعلماً؟{' '}
-                <Link to="/login?as=ambassador">أدخل كسفير</Link>
+                لست متعلماً؟ <Link to="/login?as=ambassador">أدخل كسفير</Link>
                 <span aria-hidden> أو </span>
                 <Link to="/login?as=mentor">كمرشد</Link>
               </>
@@ -1899,17 +2260,19 @@ export function LoginPage() {
                   type="button"
                   className="login-page__pw-toggle"
                   onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                  aria-label={
+                    showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'
+                  }
                 >
                   <IconEye open={showPassword} />
                 </button>
               </div>
             </div>
+            {/* حُذف مربّع «تذكرني»: الحقل `remember` لم يُقرأ في أي موضع —
+                لا في `onSubmit` هنا ولا في الباكند — فكان يَعِد المستخدم
+                بسلوك لا يقع. مدّة الجلسة يحكمها `AUTH.REFRESH_TOKEN_TTL`
+                وحده. يعود المربّع حين يقبل الباكند مدّة اختيارية. */}
             <div className="login-page__options">
-              <label className="login-page__remember">
-                <input type="checkbox" name="remember" />
-                تذكرني
-              </label>
               <Link to="/reset-password" className="login-page__forgot">
                 نسيت كلمة المرور؟
               </Link>
@@ -1917,7 +2280,9 @@ export function LoginPage() {
             <button type="submit" className="login-page__submit">
               {isSubmitting ? 'جارٍ الدخول...' : 'تسجيل الدخول'}
             </button>
-            {formError ? <p className="register-page__error">{formError}</p> : null}
+            {formError ? (
+              <p className="register-page__error">{formError}</p>
+            ) : null}
           </form>
           {!asMentor ? (
             <>
@@ -1943,7 +2308,10 @@ export function LoginPage() {
           <p className="login-page__signup-hint">
             {asMentor ? (
               <>
-                ليس لديك حساب؟ <Link to="/mentor-join#mentor-apply">قدّم طلب انضمام كمرشد</Link>
+                ليس لديك حساب؟{' '}
+                <Link to="/mentor-join#mentor-apply">
+                  قدّم طلب انضمام كمرشد
+                </Link>
               </>
             ) : (
               <>
@@ -1962,7 +2330,9 @@ export function LoginPage() {
               <div className="login-page__mentor-center">
                 <span className="login-page__mentor-kicker">منطقة المرشد</span>
                 <strong>وجّه المتعلّمين باحتراف</strong>
-                <small>تابع الجلسات، الملاحظات، وخطوات التطور من مكان واحد.</small>
+                <small>
+                  تابع الجلسات، الملاحظات، وخطوات التطور من مكان واحد.
+                </small>
               </div>
               <div className="login-page__mentor-node login-page__mentor-node--right">
                 <span>خطة واضحة</span>
@@ -1977,8 +2347,14 @@ export function LoginPage() {
           </div>
         ) : (
           <aside className="login-page__brand" aria-label="عن إترا">
-            <div className="login-page__brand-orb login-page__brand-orb--a" aria-hidden />
-            <div className="login-page__brand-orb login-page__brand-orb--b" aria-hidden />
+            <div
+              className="login-page__brand-orb login-page__brand-orb--a"
+              aria-hidden
+            />
+            <div
+              className="login-page__brand-orb login-page__brand-orb--b"
+              aria-hidden
+            />
             <span className="login-page__brand-eyebrow">{BRAND.nameAr}</span>
             <p className="login-page__brand-title">
               ستّ ركائز
@@ -2007,6 +2383,7 @@ export function LoginPage() {
             </ul>
             <div className="login-page__brand-rule" aria-hidden />
             <p className="login-page__brand-quote">{BRAND.descriptor}</p>
+            <p className="login-page__brand-version">الإصدار {BRAND.version}</p>
           </aside>
         )}
       </div>
@@ -2022,7 +2399,11 @@ export function LoginPage() {
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams()
   const token = searchParams.get('token') ?? ''
-  return token ? <ResetPasswordConfirm token={token} /> : <ResetPasswordRequest />
+  return token ? (
+    <ResetPasswordConfirm token={token} />
+  ) : (
+    <ResetPasswordRequest />
+  )
 }
 
 function ResetPasswordRequest() {
@@ -2040,7 +2421,9 @@ function ResetPasswordRequest() {
       await requestPasswordResetInBackend(email.trim())
       setSent(true)
     } catch (error) {
-      setFormError(backendErrorMessage(error, 'تعذّر إرسال رابط الاستعادة. حاول مجدداً.'))
+      setFormError(
+        backendErrorMessage(error, 'تعذّر إرسال رابط الاستعادة. حاول مجدداً.'),
+      )
     } finally {
       setBusy(false)
     }
@@ -2056,16 +2439,32 @@ function ResetPasswordRequest() {
         </div>
         {sent ? (
           <>
-            <p style={{ display: 'flex', justifyContent: 'center', marginTop: 24, color: 'var(--color-primary)' }}>
+            <p
+              style={{
+                display: 'flex',
+                justifyContent: 'center',
+                marginTop: 24,
+                color: 'var(--color-primary)',
+              }}
+            >
               <MailCheck size={48} strokeWidth={1.6} aria-hidden />
             </p>
             <h3 className="etra-h3" style={{ textAlign: 'center' }}>
               تحقق من بريدك
             </h3>
-            <p className="etra-small" style={{ marginTop: 8, textAlign: 'center' }}>
-              إن كان البريد مسجّلاً لدينا فستصلك رسالة فيها رابط إعادة تعيين كلمة المرور.
+            <p
+              className="etra-small"
+              style={{ marginTop: 8, textAlign: 'center' }}
+            >
+              إن كان البريد مسجّلاً لدينا فستصلك رسالة فيها رابط إعادة تعيين
+              كلمة المرور.
             </p>
-            <Button to="/login" variant="primary" block style={{ marginTop: 16 }}>
+            <Button
+              to="/login"
+              variant="primary"
+              block
+              style={{ marginTop: 16 }}
+            >
               العودة لتسجيل الدخول
             </Button>
           </>
@@ -2086,14 +2485,27 @@ function ResetPasswordRequest() {
               required
             />
             {formError ? (
-              <p className="register-page__error" role="alert" style={{ marginTop: 12 }}>
+              <p
+                className="register-page__error"
+                role="alert"
+                style={{ marginTop: 12 }}
+              >
                 {formError}
               </p>
             ) : null}
-            <Button variant="primary" block style={{ marginTop: 16 }} disabled={busy || !email.trim()}>
+            <Button
+              type="submit"
+              variant="primary"
+              block
+              style={{ marginTop: 16 }}
+              disabled={busy || !email.trim()}
+            >
               {busy ? 'جارٍ الإرسال...' : 'إرسال رابط الاسترداد'}
             </Button>
-            <p className="etra-small" style={{ marginTop: 16, textAlign: 'center' }}>
+            <p
+              className="etra-small"
+              style={{ marginTop: 16, textAlign: 'center' }}
+            >
               تذكرت كلمة المرور؟ <Link to="/login">تسجيل الدخول</Link>
             </p>
           </form>
@@ -2137,7 +2549,12 @@ function ResetPasswordConfirm({ token }: { token: string }) {
       await resetPasswordInBackend({ token, password })
       setDone(true)
     } catch (error) {
-      setFormError(backendErrorMessage(error, 'تعذّر تغيير كلمة المرور. الرمز قد يكون منتهياً.'))
+      setFormError(
+        backendErrorMessage(
+          error,
+          'تعذّر تغيير كلمة المرور. الرمز قد يكون منتهياً.',
+        ),
+      )
     } finally {
       setBusy(false)
     }
@@ -2153,13 +2570,25 @@ function ResetPasswordConfirm({ token }: { token: string }) {
         </div>
         {done ? (
           <>
-            <p style={{ display: 'flex', justifyContent: 'center', marginTop: 24, color: 'var(--color-success)' }}>
+            <p
+              style={{
+                display: 'flex',
+                justifyContent: 'center',
+                marginTop: 24,
+                color: 'var(--color-success)',
+              }}
+            >
               <CheckCircle2 size={48} strokeWidth={1.6} aria-hidden />
             </p>
             <h3 className="etra-h3" style={{ textAlign: 'center' }}>
               تم تغيير كلمة المرور بنجاح
             </h3>
-            <Button to="/login" variant="primary" block style={{ marginTop: 16 }}>
+            <Button
+              to="/login"
+              variant="primary"
+              block
+              style={{ marginTop: 16 }}
+            >
               تسجيل الدخول
             </Button>
           </>
@@ -2183,11 +2612,21 @@ function ResetPasswordConfirm({ token }: { token: string }) {
               required
             />
             {formError ? (
-              <p className="register-page__error" role="alert" style={{ marginTop: 12 }}>
+              <p
+                className="register-page__error"
+                role="alert"
+                style={{ marginTop: 12 }}
+              >
                 {formError}
               </p>
             ) : null}
-            <Button variant="primary" block style={{ marginTop: 16 }} disabled={busy}>
+            <Button
+              type="submit"
+              variant="primary"
+              block
+              style={{ marginTop: 16 }}
+              disabled={busy}
+            >
               {busy ? 'جارٍ التحديث...' : 'تحديث كلمة المرور'}
             </Button>
           </form>

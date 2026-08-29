@@ -1370,6 +1370,8 @@ model LiveSession {
   @@index([mentorId, startAt])
   @@index([status])
   @@index([startAt])
+  /// كل استعلامات المعسكر ترشّح على `courseId` — جلسات الدفعة وسجلّ مشاركيها.
+  @@index([courseId])
   @@map("live_sessions")
 }
 

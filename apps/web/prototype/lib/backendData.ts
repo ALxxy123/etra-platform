@@ -1,6 +1,5 @@
 import { replaceBlogPosts, type BlogPost } from '../fixtures/blogPosts'
 import {
-  formatArCurrency,
   formatArNumber,
   replaceCourses,
   setPublishedBlogCount,
@@ -61,7 +60,9 @@ export async function hydratePrototypeFromBackend() {
  * بحث خادمي حقيقي عبر كامل الكتالوج (وليس فقط الدورات المُحمّلة مسبقاً).
  * يعيد بطاقات بنفس شكل الـ fixtures عبر mapCourse.
  */
-export async function searchCoursesFromBackend(query: string): Promise<PrototypeCourse[]> {
+export async function searchCoursesFromBackend(
+  query: string,
+): Promise<PrototypeCourse[]> {
   const q = query.trim()
   if (q.length < 2) return []
   const page = await get<{ items: ApiCourse[]; total: number }>(
@@ -74,9 +75,13 @@ export async function searchCoursesFromBackend(query: string): Promise<Prototype
  * دورة واحدة بمعرّفها النصّي — يستدعيها الرابط العام `/courses/:slug`.
  * @returns الدورة، أو `null` إن لم تكن موجودة أو غير منشورة.
  */
-export async function fetchCourseBySlug(slug: string): Promise<PrototypeCourse | null> {
+export async function fetchCourseBySlug(
+  slug: string,
+): Promise<PrototypeCourse | null> {
   try {
-    const course = await get<ApiCourse>(`/courses/slug/${encodeURIComponent(slug)}`)
+    const course = await get<ApiCourse>(
+      `/courses/slug/${encodeURIComponent(slug)}`,
+    )
     return mapCourse(course, 0)
   } catch {
     return null
@@ -158,8 +163,7 @@ export async function verifyOtpInBackend(input: {
     body: JSON.stringify(input),
   })
   const payload = (await res.json()) as
-    | Wrapped<BackendSession>
-    | { error?: string | { message?: string } }
+    Wrapped<BackendSession> | { error?: string | { message?: string } }
   if (!res.ok) throw new Error(readApiError(payload, 'تعذّر التحقق من الرمز'))
   return (payload as Wrapped<BackendSession>).data
 }
@@ -175,14 +179,15 @@ export async function resendOtpInBackend(input: {
     body: JSON.stringify(input),
   })
   const payload = (await res.json()) as
-    | Wrapped<OtpChallenge>
-    | { error?: string | { message?: string } }
+    Wrapped<OtpChallenge> | { error?: string | { message?: string } }
   if (!res.ok) throw new Error(readApiError(payload, 'تعذّر إرسال رمز جديد'))
   return (payload as Wrapped<OtpChallenge>).data
 }
 
 /** يطلب رابط إعادة تعيين كلمة المرور. الخادم يعيد رسالة موحّدة لعدم كشف البريد. */
-export async function requestPasswordResetInBackend(email: string): Promise<string> {
+export async function requestPasswordResetInBackend(
+  email: string,
+): Promise<string> {
   const res = await fetch(`${API_URL}/auth/request-reset`, {
     method: 'POST',
     credentials: 'include',
@@ -190,9 +195,11 @@ export async function requestPasswordResetInBackend(email: string): Promise<stri
     body: JSON.stringify({ email }),
   })
   const payload = (await res.json()) as
-    | Wrapped<{ message: string }>
-    | { error?: string | { message?: string } }
-  if (!res.ok) throw new Error(readApiError(payload, 'تعذّر إرسال رابط الاستعادة. حاول مجدداً.'))
+    Wrapped<{ message: string }> | { error?: string | { message?: string } }
+  if (!res.ok)
+    throw new Error(
+      readApiError(payload, 'تعذّر إرسال رابط الاستعادة. حاول مجدداً.'),
+    )
   return (payload as Wrapped<{ message: string }>).data.message
 }
 
@@ -208,9 +215,11 @@ export async function resetPasswordInBackend(input: {
     body: JSON.stringify(input),
   })
   const payload = (await res.json()) as
-    | Wrapped<{ message: string }>
-    | { error?: string | { message?: string } }
-  if (!res.ok) throw new Error(readApiError(payload, 'تعذّر تغيير كلمة المرور. الرمز قد يكون منتهياً.'))
+    Wrapped<{ message: string }> | { error?: string | { message?: string } }
+  if (!res.ok)
+    throw new Error(
+      readApiError(payload, 'تعذّر تغيير كلمة المرور. الرمز قد يكون منتهياً.'),
+    )
   return (payload as Wrapped<{ message: string }>).data.message
 }
 
@@ -238,8 +247,7 @@ export async function registerInBackend(input: {
     body: JSON.stringify(input),
   })
   const payload = (await res.json()) as
-    | Wrapped<OtpChallenge>
-    | { error?: string | { message?: string } }
+    Wrapped<OtpChallenge> | { error?: string | { message?: string } }
   if (!res.ok) throw new Error(readApiError(payload, 'تعذّر إنشاء الحساب'))
   // التسجيل يعيد تحدّي رمز لا جلسة — الجلسة بعد التحقق
   return (payload as Wrapped<OtpChallenge>).data
@@ -266,10 +274,13 @@ export function mapCourse(course: ApiCourse, index: number): PrototypeCourse {
     slug: course.slug,
     domain: course.category?.name ?? undefined,
     title: course.title,
-    price: course.isFree || priceSar === 0 ? 'مجاناً' : formatArCurrency(priceSar),
     progress: 0,
     filterKey: isBootcamp ? 'bootcamp' : 'course',
-    cardBadge: course.isFree ? 'مجاني' : isBootcamp ? 'معسكر' : levelLabel(course.level),
+    cardBadge: course.isFree
+      ? 'مجاني'
+      : isBootcamp
+        ? 'معسكر'
+        : levelLabel(course.level),
     thumbnailUrl: course.thumbnailUrl ?? undefined,
     gradient,
     priceSar,
@@ -283,7 +294,9 @@ export function mapCourse(course: ApiCourse, index: number): PrototypeCourse {
 function mapBlogPost(post: ApiBlogPost, index: number): BlogPost {
   const gradient = (['a', 'b', 'c', 'd'] as const)[index % 4] ?? 'a'
   const date = post.publishedAt
-    ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(post.publishedAt))
+    ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(
+        new Date(post.publishedAt),
+      )
     : ''
   const body = post.content ?? post.excerpt ?? ''
   return {
@@ -293,7 +306,9 @@ function mapBlogPost(post: ApiBlogPost, index: number): BlogPost {
     gradient,
     date,
     // محسوبة من طول النصّ فعلاً (≈٢٠٠ كلمة/دقيقة) بدل «٥ دقائق» لكل مقال.
-    readMin: formatArNumber(Math.max(1, Math.round(body.trim().split(/\s+/).length / 200))),
+    readMin: formatArNumber(
+      Math.max(1, Math.round(body.trim().split(/\s+/).length / 200)),
+    ),
     excerpt: post.excerpt ?? '',
     seoTitle: `${post.title} | مدونة إترا`,
     seoDescription: post.excerpt ?? post.title,

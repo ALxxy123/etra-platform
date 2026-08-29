@@ -1,173 +1,221 @@
-import { useMemo, useState } from 'react'
-import { Badge } from '../components/Badge/Badge'
-import { Button } from '../components/Button/Button'
-import { Card } from '../components/Card/Card'
-import { Container } from '../components/Container/Container'
-import { InputField, SelectField, TextAreaField } from '../components/InputField/InputField'
-import { PageHeader } from '../components/PageHeader/PageHeader'
-import { Table } from '../components/Table/Table'
+import { useMemo, useState } from "react";
+import { Badge } from "../components/Badge/Badge";
+import { Button } from "../components/Button/Button";
+import { Card } from "../components/Card/Card";
+import { Container } from "../components/Container/Container";
+import {
+  InputField,
+  SelectField,
+  TextAreaField,
+} from "../components/InputField/InputField";
+import { PageHeader } from "../components/PageHeader/PageHeader";
+import { ProductImageUploader } from "../components/ProductImageUploader/ProductImageUploader";
+import { DashboardResourceState } from "../components/ResourceState/ResourceState";
+import { SaudiRiyalAmount } from "../components/SaudiRiyalAmount/SaudiRiyalAmount";
+import { Table } from "../components/Table/Table";
 import {
   backendDelete,
   backendErrorMessage,
   backendPatch,
   backendPost,
-  useBackendData,
-} from '../lib/backendClient'
+} from "../lib/backendClient";
 import {
   EMPTY_BOOTCAMP_FORM,
   bootcampPayload,
   bootcampToForm,
   validateBootcampForm,
   type BootcampFormValues,
-} from '../lib/bootcampForm'
+} from "../lib/bootcampForm";
 import {
   bootcampBadge,
   discountPercent,
   formatBootcampDateTime,
   type Bootcamp,
-} from '../lib/bootcamps'
-import { formatArCurrency, formatArNumber } from '../lib/formatAr'
+} from "../lib/bootcamps";
+import { formatArNumber } from "../lib/formatAr";
+import { useBackendResource } from "../lib/useBackendResource";
 
-type MentorOption = { id: string; fullName: string; email: string; role: string }
-type Paginated<T> = { items: T[]; total: number }
+type MentorOption = {
+  id: string;
+  fullName: string;
+  email: string;
+  role: string;
+};
+type Paginated<T> = { items: T[]; total: number };
 
-const NO_BOOTCAMPS: Bootcamp[] = []
-const NO_MENTORS: Paginated<MentorOption> = { items: [], total: 0 }
+const NO_BOOTCAMPS: Bootcamp[] = [];
+const NO_MENTORS: Paginated<MentorOption> = { items: [], total: 0 };
 
 const LEVELS: Array<[string, string]> = [
-  ['BEGINNER', 'مبتدئ'],
-  ['INTERMEDIATE', 'متوسط'],
-  ['ADVANCED', 'متقدم'],
-]
+  ["BEGINNER", "مبتدئ"],
+  ["INTERMEDIATE", "متوسط"],
+  ["ADVANCED", "متقدم"],
+];
 
 const STATUSES: Array<[string, string]> = [
-  ['DRAFT', 'مسودة'],
-  ['PUBLISHED', 'منشور'],
-  ['ARCHIVED', 'مؤرشف'],
-]
+  ["DRAFT", "مسودة"],
+  ["PUBLISHED", "منشور"],
+  ["ARCHIVED", "مؤرشف"],
+];
 
-function statusTone(status: string | undefined): 'success' | 'warning' | 'gray' {
-  if (status === 'PUBLISHED') return 'success'
-  if (status === 'ARCHIVED') return 'gray'
-  return 'warning'
+function statusTone(
+  status: string | undefined,
+): "success" | "warning" | "gray" {
+  if (status === "PUBLISHED") return "success";
+  if (status === "ARCHIVED") return "gray";
+  return "warning";
 }
 
 function statusLabel(status: string | undefined): string {
-  return STATUSES.find(([value]) => value === status)?.[1] ?? 'مسودة'
+  return STATUSES.find(([value]) => value === status)?.[1] ?? "مسودة";
 }
 
 export function AdminBootcamps() {
-  const [reloadKey, setReloadKey] = useState(0)
-  const [busyId, setBusyId] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   /** `null` = النموذج مغلق · `'new'` = إنشاء · معرّف = تعديل */
-  const [editing, setEditing] = useState<string | null>(null)
-  const [form, setForm] = useState<BootcampFormValues>(EMPTY_BOOTCAMP_FORM)
+  const [editing, setEditing] = useState<string | null>(null);
+  const [imageBusy, setImageBusy] = useState(false);
+  const [form, setForm] = useState<BootcampFormValues>(EMPTY_BOOTCAMP_FORM);
 
-  const bootcamps = useBackendData<Bootcamp[]>(
-    '/courses/bootcamps/admin/list',
-    NO_BOOTCAMPS,
-    true,
-    reloadKey,
-  )
-  const mentors = useBackendData<Paginated<MentorOption>>(
-    '/users?role=MENTOR&pageSize=100',
-    NO_MENTORS,
-    true,
-  )
+  const bootcampsResource = useBackendResource<Bootcamp[]>({
+    path: "/courses/bootcamps/admin/list",
+    initial: NO_BOOTCAMPS,
+    isEmpty: (items) => items.length === 0,
+    errorMessage: "تعذّر تحميل المعسكرات.",
+  });
+  const mentorsResource = useBackendResource<Paginated<MentorOption>>({
+    path: "/users?role=MENTOR&pageSize=100",
+    initial: NO_MENTORS,
+    isEmpty: () => false,
+    errorMessage: "تعذّر تحميل قائمة المرشدين.",
+  });
+  const bootcamps = bootcampsResource.data;
+  const mentors = mentorsResource.data;
 
-  const reload = () => setReloadKey((key) => key + 1)
-  const set = (patch: Partial<BootcampFormValues>) => setForm((f) => ({ ...f, ...patch }))
+  const reload = bootcampsResource.retry;
+  const set = (patch: Partial<BootcampFormValues>) =>
+    setForm((f) => ({ ...f, ...patch }));
 
   const totals = useMemo(
     () => ({
-      published: bootcamps.filter((b) => b.course.status === 'PUBLISHED').length,
+      published: bootcamps.filter((b) => b.course.status === "PUBLISHED")
+        .length,
       seatsTaken: bootcamps.reduce((sum, b) => sum + b.seatsTaken, 0),
     }),
     [bootcamps],
-  )
+  );
 
   function openCreate() {
-    setEditing('new')
-    setForm(EMPTY_BOOTCAMP_FORM)
-    setError(null)
-    setNotice(null)
+    setEditing("new");
+    setForm(EMPTY_BOOTCAMP_FORM);
+    setError(null);
+    setNotice(null);
   }
 
   function openEdit(bootcamp: Bootcamp) {
-    setEditing(bootcamp.course.id)
-    setForm(bootcampToForm(bootcamp))
-    setError(null)
-    setNotice(null)
+    setEditing(bootcamp.course.id);
+    setForm(bootcampToForm(bootcamp));
+    setError(null);
+    setNotice(null);
   }
 
   function closeForm() {
-    setEditing(null)
-    setForm(EMPTY_BOOTCAMP_FORM)
+    setEditing(null);
+    setForm(EMPTY_BOOTCAMP_FORM);
   }
 
-  async function run(id: string, action: () => Promise<unknown>, done?: string) {
-    setBusyId(id)
-    setError(null)
-    setNotice(null)
+  async function run(
+    id: string,
+    action: () => Promise<unknown>,
+    done?: string,
+  ) {
+    setBusyId(id);
+    setError(null);
+    setNotice(null);
     try {
-      await action()
-      if (done) setNotice(done)
-      reload()
-      return true
+      await action();
+      if (done) setNotice(done);
+      reload();
+      return true;
     } catch (err) {
-      setError(backendErrorMessage(err, 'تعذّر تنفيذ العملية. تأكد من صلاحيات الإدارة.'))
-      return false
+      setError(
+        backendErrorMessage(
+          err,
+          "تعذّر تنفيذ العملية. تأكد من صلاحيات الإدارة.",
+        ),
+      );
+      return false;
     } finally {
-      setBusyId(null)
+      setBusyId(null);
     }
   }
 
   async function save() {
-    const invalid = validateBootcampForm(form)
+    const invalid = validateBootcampForm(form);
     if (invalid) {
-      setError(invalid)
-      setNotice(null)
-      return
+      setError(invalid);
+      setNotice(null);
+      return;
     }
-    const payload = bootcampPayload(form)
-    const creating = editing === 'new'
+    const payload = bootcampPayload(form);
+    const creating = editing === "new";
     const ok = await run(
-      editing ?? 'new',
+      editing ?? "new",
       () =>
         creating
-          ? backendPost('/courses', payload)
+          ? backendPost("/courses", payload)
           : backendPatch(`/courses/${editing}`, payload),
-      creating ? 'أُنشئ المعسكر.' : 'حُفظت التعديلات.',
-    )
-    if (ok) closeForm()
+      creating ? "أُنشئ المعسكر." : "حُفظت التعديلات.",
+    );
+    if (ok) closeForm();
   }
 
   function togglePublish(bootcamp: Bootcamp) {
-    const publishing = bootcamp.course.status !== 'PUBLISHED'
+    const publishing = bootcamp.course.status !== "PUBLISHED";
     void run(
       bootcamp.course.id,
       () =>
         backendPatch(`/courses/${bootcamp.course.id}`, {
-          status: publishing ? 'PUBLISHED' : 'DRAFT',
+          status: publishing ? "PUBLISHED" : "DRAFT",
         }),
-      publishing ? 'نُشر المعسكر وصار ظاهراً في المتجر.' : 'أُخفي المعسكر عن المتجر.',
-    )
+      publishing
+        ? "نُشر المعسكر وصار ظاهراً في المتجر."
+        : "أُخفي المعسكر عن المتجر.",
+    );
   }
 
   function remove(bootcamp: Bootcamp) {
     // المقاعد المحجوزة مدفوعة: الحذف يخفي المعسكر عن مشترين دفعوا فعلاً.
-    const paid = bootcamp.seatsTaken
+    const paid = bootcamp.seatsTaken;
     const warning = paid
       ? `«${bootcamp.course.title}» فيه ${formatArNumber(paid)} مشترك دفعوا. حذفه يحجب المعسكر عنهم. متأكد؟`
-      : `حذف المعسكر «${bootcamp.course.title}»؟`
-    if (!window.confirm(warning)) return
+      : `حذف المعسكر «${bootcamp.course.title}»؟`;
+    if (!window.confirm(warning)) return;
     void run(
       bootcamp.course.id,
       () => backendDelete(`/courses/${bootcamp.course.id}`),
-      'حُذف المعسكر.',
-    )
+      "حُذف المعسكر.",
+    );
+  }
+
+  if (
+    mentorsResource.status !== "success" &&
+    mentorsResource.status !== "empty"
+  ) {
+    return (
+      <Container>
+        <PageHeader title="إدارة المعسكرات" />
+        <DashboardResourceState
+          state={mentorsResource}
+          emptyTitle="لا يوجد مرشدون"
+          onRetry={mentorsResource.retry}
+        >
+          {() => null}
+        </DashboardResourceState>
+      </Container>
+    );
   }
 
   return (
@@ -177,13 +225,17 @@ export function AdminBootcamps() {
         subtitle={`${formatArNumber(bootcamps.length)} معسكراً · ${formatArNumber(totals.published)} منشور · ${formatArNumber(totals.seatsTaken)} مقعداً مباعاً`}
         actions={
           <Button variant="primary" onClick={editing ? closeForm : openCreate}>
-            {editing ? 'إغلاق النموذج' : 'معسكر جديد +'}
+            {editing ? "إغلاق النموذج" : "معسكر جديد +"}
           </Button>
         }
       />
 
       {error ? (
-        <p className="etra-small" role="alert" style={{ fontWeight: 700, color: 'var(--etra-error, #b91c1c)' }}>
+        <p
+          className="etra-small"
+          role="alert"
+          style={{ fontWeight: 700, color: "var(--etra-error, #b91c1c)" }}
+        >
           {error}
         </p>
       ) : null}
@@ -194,12 +246,14 @@ export function AdminBootcamps() {
       ) : null}
 
       {editing ? (
-        <Card style={{ marginBottom: 16, display: 'grid', gap: 12 }}>
+        <Card style={{ marginBottom: 16, display: "grid", gap: 12 }}>
           <h3 className="etra-h4" style={{ margin: 0 }}>
-            {editing === 'new' ? 'معسكر جديد' : `تعديل: ${form.title}`}
+            {editing === "new" ? "معسكر جديد" : `تعديل: ${form.title}`}
           </h3>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div
+            style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
+          >
             <InputField
               id="bc-title"
               label="عنوان المعسكر"
@@ -231,19 +285,24 @@ export function AdminBootcamps() {
             value={form.description}
             onChange={(e) => set({ description: e.target.value })}
           />
-          <InputField
-            id="bc-thumb"
-            label="رابط صورة الغلاف"
-            value={form.thumbnailUrl}
-            onChange={(e) => set({ thumbnailUrl: e.target.value })}
-            placeholder="https://…"
-            hint="اتركه فارغاً لإزالة الغلاف"
+          <ProductImageUploader
+            label="صورة غلاف المعسكر"
+            value={form.thumbnailUrl || null}
+            disabled={busyId !== null}
+            onBusyChange={setImageBusy}
+            onChange={(url) => set({ thumbnailUrl: url ?? "" })}
           />
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr 1fr",
+              gap: 12,
+            }}
+          >
             <InputField
               id="bc-price"
-              label="السعر (ريال)"
+              label="السعر"
               type="number"
               min={0}
               value={form.price}
@@ -270,7 +329,13 @@ export function AdminBootcamps() {
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr 1fr",
+              gap: 12,
+            }}
+          >
             <InputField
               id="bc-starts"
               label="بداية المعسكر"
@@ -297,7 +362,9 @@ export function AdminBootcamps() {
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div
+            style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
+          >
             <InputField
               id="bc-discord"
               label="رابط ديسكورد"
@@ -322,7 +389,9 @@ export function AdminBootcamps() {
             </SelectField>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div
+            style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
+          >
             <SelectField
               id="bc-level"
               label="المستوى"
@@ -349,127 +418,158 @@ export function AdminBootcamps() {
             </SelectField>
           </div>
 
-          <div style={{ display: 'flex', gap: 8 }}>
-            <Button variant="primary" onClick={() => void save()} disabled={busyId !== null}>
+          <div style={{ display: "flex", gap: 8 }}>
+            <Button
+              variant="primary"
+              onClick={() => void save()}
+              disabled={busyId !== null || imageBusy}
+            >
               {busyId !== null
-                ? 'جارٍ الحفظ…'
-                : editing === 'new'
-                  ? 'إنشاء المعسكر'
-                  : 'حفظ التعديلات'}
+                ? "جارٍ الحفظ…"
+                : editing === "new"
+                  ? "إنشاء المعسكر"
+                  : "حفظ التعديلات"}
             </Button>
-            <Button variant="ghost" onClick={closeForm} disabled={busyId !== null}>
+            <Button
+              variant="ghost"
+              onClick={closeForm}
+              disabled={busyId !== null}
+            >
               إلغاء
             </Button>
           </div>
         </Card>
       ) : null}
 
-      <Table
-        rowKey={(row) => row.course.id}
-        rows={bootcamps}
-        columns={[
-          {
-            key: 'title',
-            header: 'المعسكر',
-            render: (row) => (
-              <div style={{ display: 'grid', gap: 4 }}>
-                <strong>{row.course.title}</strong>
-                <span className="etra-small">/{row.course.slug}</span>
-              </div>
-            ),
-          },
-          {
-            key: 'dates',
-            header: 'المواعيد (الرياض)',
-            render: (row) =>
-              row.course.startsAt ? (
-                <span className="etra-small">
-                  {formatBootcampDateTime(row.course.startsAt)}
-                  {row.course.endsAt ? ` ← ${formatBootcampDateTime(row.course.endsAt)}` : ''}
-                </span>
-              ) : (
-                <span className="etra-small">غير مجدول</span>
-              ),
-          },
-          {
-            key: 'price',
-            header: 'السعر',
-            render: (row) => {
-              const off = discountPercent(row)
-              return (
-                <span>
-                  {row.course.isFree ? 'مجاناً' : formatArCurrency(Number(row.course.price))}
-                  {off ? (
-                    <s className="etra-small" style={{ marginInlineStart: 6, opacity: 0.7 }}>
-                      {formatArCurrency(Number(row.course.compareAtPrice))}
-                    </s>
-                  ) : null}
-                </span>
-              )
-            },
-          },
-          {
-            key: 'seats',
-            header: 'المقاعد',
-            render: (row) =>
-              row.course.seats === null || row.course.seats === undefined
-                ? `${formatArNumber(row.seatsTaken)} (بلا حدّ)`
-                : `${formatArNumber(row.seatsTaken)} / ${formatArNumber(row.course.seats)}`,
-          },
-          {
-            key: 'mentor',
-            header: 'المرشد',
-            render: (row) => row.mentor?.fullName ?? '—',
-          },
-          {
-            key: 'state',
-            header: 'الحالة',
-            render: (row) => {
-              const badge = bootcampBadge(row)
-              return (
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  <Badge tone={statusTone(row.course.status)}>
-                    {statusLabel(row.course.status)}
-                  </Badge>
-                  {badge ? <Badge tone={badge.tone}>{badge.text}</Badge> : null}
-                </div>
-              )
-            },
-          },
-          {
-            key: 'actions',
-            header: '',
-            render: (row) => (
-              <div style={{ display: 'flex', gap: 6 }}>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busyId !== null}
-                  onClick={() => openEdit(row)}
-                >
-                  تعديل
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busyId !== null}
-                  onClick={() => togglePublish(row)}
-                >
-                  {row.course.status === 'PUBLISHED' ? 'إخفاء' : 'نشر'}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="danger"
-                  disabled={busyId !== null}
-                  onClick={() => remove(row)}
-                >
-                  حذف
-                </Button>
-              </div>
-            ),
-          },
-        ]}
-      />
+      <DashboardResourceState
+        state={bootcampsResource}
+        emptyTitle="لا توجد معسكرات بعد"
+        emptyDescription="أنشئ أول معسكر ليظهر هنا، ولن يظهر في المتجر حتى تنشره."
+        emptyAction={<Button onClick={openCreate}>إنشاء معسكر</Button>}
+        onRetry={bootcampsResource.retry}
+      >
+        {() => (
+          <Table
+            rowKey={(row) => row.course.id}
+            rows={bootcamps}
+            columns={[
+              {
+                key: "title",
+                header: "المعسكر",
+                render: (row) => (
+                  <div style={{ display: "grid", gap: 4 }}>
+                    <strong>{row.course.title}</strong>
+                    <span className="etra-small">/{row.course.slug}</span>
+                  </div>
+                ),
+              },
+              {
+                key: "dates",
+                header: "المواعيد (الرياض)",
+                render: (row) =>
+                  row.course.startsAt ? (
+                    <span className="etra-small">
+                      {formatBootcampDateTime(row.course.startsAt)}
+                      {row.course.endsAt
+                        ? ` ← ${formatBootcampDateTime(row.course.endsAt)}`
+                        : ""}
+                    </span>
+                  ) : (
+                    <span className="etra-small">غير مجدول</span>
+                  ),
+              },
+              {
+                key: "price",
+                header: "السعر",
+                render: (row) => {
+                  const off = discountPercent(row);
+                  return (
+                    <span>
+                      <SaudiRiyalAmount
+                        amount={
+                          row.course.isFree ? 0 : Number(row.course.price)
+                        }
+                      />
+                      {off ? (
+                        <s
+                          className="etra-small"
+                          style={{ marginInlineStart: 6, opacity: 0.7 }}
+                        >
+                          <SaudiRiyalAmount
+                            amount={Number(row.course.compareAtPrice)}
+                          />
+                        </s>
+                      ) : null}
+                    </span>
+                  );
+                },
+              },
+              {
+                key: "seats",
+                header: "المقاعد",
+                render: (row) =>
+                  row.course.seats === null || row.course.seats === undefined
+                    ? `${formatArNumber(row.seatsTaken)} (بلا حدّ)`
+                    : `${formatArNumber(row.seatsTaken)} / ${formatArNumber(row.course.seats)}`,
+              },
+              {
+                key: "mentor",
+                header: "المرشد",
+                render: (row) => row.mentor?.fullName ?? "—",
+              },
+              {
+                key: "state",
+                header: "الحالة",
+                render: (row) => {
+                  const badge = bootcampBadge(row);
+                  return (
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      <Badge tone={statusTone(row.course.status)}>
+                        {statusLabel(row.course.status)}
+                      </Badge>
+                      {badge ? (
+                        <Badge tone={badge.tone}>{badge.text}</Badge>
+                      ) : null}
+                    </div>
+                  );
+                },
+              },
+              {
+                key: "actions",
+                header: "",
+                render: (row) => (
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busyId !== null}
+                      onClick={() => openEdit(row)}
+                    >
+                      تعديل
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busyId !== null}
+                      onClick={() => togglePublish(row)}
+                    >
+                      {row.course.status === "PUBLISHED" ? "إخفاء" : "نشر"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      disabled={busyId !== null}
+                      onClick={() => remove(row)}
+                    >
+                      حذف
+                    </Button>
+                  </div>
+                ),
+              },
+            ]}
+          />
+        )}
+      </DashboardResourceState>
 
       {!bootcamps.length ? (
         <p className="etra-small" style={{ fontWeight: 700 }}>
@@ -477,5 +577,5 @@ export function AdminBootcamps() {
         </p>
       ) : null}
     </Container>
-  )
+  );
 }

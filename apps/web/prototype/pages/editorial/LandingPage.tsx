@@ -1,7 +1,9 @@
 import { Link } from 'react-router-dom'
 import { Logo3D } from '../../components/Logo3D/Logo3D'
+import { SaudiRiyalAmount } from '../../components/SaudiRiyalAmount/SaudiRiyalAmount'
 import { type Bootcamp } from '../../lib/bootcamps'
 import { selectEditorialBootcamps } from '../../lib/bootcampEditorial'
+import type { ResourceState } from '../../lib/backendResource'
 import { useBackendResource } from '../../lib/useBackendResource'
 import { BootcampProgramme } from './BootcampProgramme'
 import { BootcampResourceState } from './BootcampResourceState'
@@ -67,7 +69,12 @@ function uniqueMentors(bootcamps: Bootcamp[]): EditorialMentor[] {
 
 function mentorInitials(fullName: string) {
   const parts = fullName.trim().split(/\s+/).filter(Boolean)
-  return parts.slice(0, 2).map((part) => part[0]).join('') || 'إ'
+  return (
+    parts
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join('') || 'إ'
+  )
 }
 
 function courseFallback(course: PublicCourse) {
@@ -98,14 +105,11 @@ function courseDuration(minutes: number) {
 }
 
 function coursePrice(course: PublicCourse) {
-  if (course.isFree || Number(course.price) === 0) return 'مجاني'
+  if (course.isFree || Number(course.price) === 0)
+    return <SaudiRiyalAmount amount={0} />
   const price = Number(course.price)
   if (!Number.isFinite(price)) return 'السعر يُعلن قريباً'
-  return new Intl.NumberFormat('ar-SA', {
-    style: 'currency',
-    currency: 'SAR',
-    maximumFractionDigits: 0,
-  }).format(price)
+  return <SaudiRiyalAmount amount={price} />
 }
 
 function CourseResourceState({
@@ -113,7 +117,7 @@ function CourseResourceState({
   error,
   onRetry,
 }: {
-  status: 'loading' | 'empty' | 'error'
+  status: Exclude<ResourceState<unknown>['status'], 'success'>
   error?: string | null
   onRetry: () => void
 }) {
@@ -140,7 +144,10 @@ function CourseResourceState({
   }
 
   return (
-    <div className="editorial-course-state editorial-course-state--error" role="alert">
+    <div
+      className="editorial-course-state editorial-course-state--error"
+      role="alert"
+    >
       <p>{error ?? 'تعذّر تحميل الدورات. حاول مجدداً.'}</p>
       <button type="button" onClick={onRetry}>
         إعادة المحاولة
@@ -177,20 +184,28 @@ export function LandingPage() {
                 فتظهر فجوات في تخطيط مرقَّم عمداً. والعنصر يبقى لأنه العمود
                 الأول في شبكة `editorial-section-head`. */}
             <p className="editorial-index">عن إترا</p>
-            <p className="editorial-intro__eyebrow">منصة سعودية للتعلّم التقني</p>
+            <p className="editorial-intro__eyebrow">
+              منصة سعودية للتعلّم التقني
+            </p>
             <h1 id="etra-intro-title" className="editorial-intro__title">
               ستّ طرق لتتعلّم التقنية، ومسار واحد يجمعها.
             </h1>
             <p className="editorial-intro__definition">
-              دورات مسجّلة، ومعسكرات مباشرة، وورش مركّزة، وجلسات إرشاد،
-              وملخّصات «إترا Bit». تختار ما يناسب وقتك ومستواك، وتتابع تقدّمك
-              من لوحة واحدة.
+              دورات مسجّلة، ومعسكرات مباشرة، وورش مركّزة، وجلسات إرشاد، وملخّصات
+              «إترا Bit». تختار ما يناسب وقتك ومستواك، وتتابع تقدّمك من لوحة
+              واحدة.
             </p>
             <div className="editorial-actions">
-              <Link className="editorial-button editorial-button--primary" to="/store/products">
+              <Link
+                className="editorial-button editorial-button--primary"
+                to="/store/products"
+              >
                 استعرض البرامج
               </Link>
-              <Link className="editorial-button editorial-button--secondary" to="/about">
+              <Link
+                className="editorial-button editorial-button--secondary"
+                to="/about"
+              >
                 عن إترا
               </Link>
             </div>
@@ -206,14 +221,19 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section className="editorial-bootcamps" aria-labelledby="home-bootcamps-title">
+      <section
+        className="editorial-bootcamps"
+        aria-labelledby="home-bootcamps-title"
+      >
         <div className="editorial-frame editorial-section-head">
           <p className="editorial-index">المعسكرات</p>
           <div>
             <h2 id="home-bootcamps-title">المعسكرات القادمة</h2>
             <p>دفعات مباشرة بمواعيد ومقاعد منشورة من المنصة.</p>
           </div>
-          <Link to="/bootcamps" className="editorial-text-link">كل المعسكرات ←</Link>
+          <Link to="/bootcamps" className="editorial-text-link">
+            كل المعسكرات ←
+          </Link>
         </div>
 
         <div className="editorial-frame">
@@ -234,9 +254,11 @@ export function LandingPage() {
                 </div>
               ) : null}
             </div>
-) : (
+          ) : (
             <BootcampResourceState
-              status={bootcamps.status === 'success' ? 'empty' : bootcamps.status}
+              status={
+                bootcamps.status === 'success' ? 'empty' : bootcamps.status
+              }
               error={bootcamps.error}
               onRetry={bootcamps.retry}
             />
@@ -244,15 +266,22 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section className="editorial-catalogue" aria-labelledby="editorial-catalogue-title">
+      <section
+        className="editorial-catalogue"
+        aria-labelledby="editorial-catalogue-title"
+      >
         <div className="editorial-frame">
           <div className="editorial-section-head">
             <p className="editorial-index">البرامج</p>
             <div>
               <h2 id="editorial-catalogue-title">البرامج المنشورة</h2>
-              <p>برامج منشورة بتفاصيلها الفعلية من السعر والمدة إلى حالة المقاعد.</p>
+              <p>
+                برامج منشورة بتفاصيلها الفعلية من السعر والمدة إلى حالة المقاعد.
+              </p>
             </div>
-            <Link to="/store/products" className="editorial-text-link">استعرض المتجر ←</Link>
+            <Link to="/store/products" className="editorial-text-link">
+              استعرض المتجر ←
+            </Link>
           </div>
 
           <div className="editorial-catalogue__group">
@@ -282,7 +311,10 @@ export function LandingPage() {
               <div className="editorial-courses__grid">
                 {courses.data.items.slice(0, 6).map((course) => (
                   <article key={course.id} className="editorial-course-card">
-                    <Link to={`/courses/${course.slug}`} className="editorial-course-card__media">
+                    <Link
+                      to={`/courses/${course.slug}`}
+                      className="editorial-course-card__media"
+                    >
                       <img
                         src={courseFallback(course)}
                         alt={`مشهد تقني لدورة ${course.title}`}
@@ -290,13 +322,24 @@ export function LandingPage() {
                     </Link>
                     <div className="editorial-course-card__body">
                       <p>{course.category?.name ?? 'دورة تقنية'}</p>
-                      <h4><Link to={`/courses/${course.slug}`}>{course.title}</Link></h4>
+                      <h4>
+                        <Link to={`/courses/${course.slug}`}>
+                          {course.title}
+                        </Link>
+                      </h4>
                       <p className="editorial-course-card__description">
-                        {course.shortDescription ?? 'تفاصيل الدورة ستُنشر قريباً.'}
+                        {course.shortDescription ??
+                          'تفاصيل الدورة ستُنشر قريباً.'}
                       </p>
                       <dl>
-                        <div><dt>المستوى</dt><dd>{LEVEL_LABELS[course.level] ?? course.level}</dd></div>
-                        <div><dt>المدة</dt><dd>{courseDuration(course.durationMinutes)}</dd></div>
+                        <div>
+                          <dt>المستوى</dt>
+                          <dd>{LEVEL_LABELS[course.level] ?? course.level}</dd>
+                        </div>
+                        <div>
+                          <dt>المدة</dt>
+                          <dd>{courseDuration(course.durationMinutes)}</dd>
+                        </div>
                       </dl>
                       <strong>{coursePrice(course)}</strong>
                     </div>
@@ -314,7 +357,10 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section className="editorial-mentors" aria-labelledby="editorial-mentors-title">
+      <section
+        className="editorial-mentors"
+        aria-labelledby="editorial-mentors-title"
+      >
         <div className="editorial-frame">
           <div className="editorial-section-head">
             <p className="editorial-index">المرشدون</p>
@@ -325,7 +371,9 @@ export function LandingPage() {
                   إلا ما هو موثّق — يُقال إثباتاً لا نفياً. */}
               <p>أسماء منشورة مع معسكراتها الحالية، كما اعتمدها كل مرشد.</p>
             </div>
-            <Link to="/mentor-join" className="editorial-text-link">انضم كمرشد ←</Link>
+            <Link to="/mentor-join" className="editorial-text-link">
+              انضم كمرشد ←
+            </Link>
           </div>
           <EditorialDerivedState
             status={bootcamps.status}
@@ -352,7 +400,10 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section className="editorial-reviews" aria-labelledby="editorial-reviews-title">
+      <section
+        className="editorial-reviews"
+        aria-labelledby="editorial-reviews-title"
+      >
         <div className="editorial-frame">
           <div className="editorial-section-head">
             <p className="editorial-index">التجارب</p>

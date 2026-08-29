@@ -1,5 +1,7 @@
+import type { ResourceState } from '../../lib/backendResource'
+
 type Props = {
-  status: 'loading' | 'empty' | 'error'
+  status: Exclude<ResourceState<unknown>['status'], 'success'>
   error?: string | null
   onRetry?: () => void
 }
@@ -13,7 +15,11 @@ export function BootcampResourceState({ status, error, onRetry }: Props) {
         aria-live="polite"
       >
         {[0, 1, 2].map((row) => (
-          <span key={row} className="editorial-resource__loading-row" aria-hidden />
+          <span
+            key={row}
+            className="editorial-resource__loading-row"
+            aria-hidden
+          />
         ))}
       </div>
     )
@@ -21,7 +27,10 @@ export function BootcampResourceState({ status, error, onRetry }: Props) {
 
   if (status === 'empty') {
     return (
-      <div className="editorial-resource editorial-resource--empty" role="status">
+      <div
+        className="editorial-resource editorial-resource--empty"
+        role="status"
+      >
         <p>لا توجد معسكرات معلنة الآن — سنعرض الدفعة القادمة هنا فور نشرها.</p>
       </div>
     )

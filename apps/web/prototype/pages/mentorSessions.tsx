@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Card } from '../components/Card/Card'
@@ -382,13 +383,25 @@ export function MentorSessionNotes() {
   const [itemText, setItemText] = useState('')
   const [attendance, setAttendance] = useState<Record<string, boolean>>({})
 
-  // معرّف الجلسة يأتي من الرابط عند القدوم من صفحة الجلسات
-  const initial = useMemo(() => {
-    if (typeof window === 'undefined') return ''
-    return new URLSearchParams(window.location.search).get('sessionId') ?? ''
-  }, [])
+  /*
+   * معرّف الجلسة يأتي من الرابط عند القدوم من صفحة الجلسات.
+   *
+   * كان يُقرأ بـ`useMemo` باعتماديات فارغة من `window.location`، وتغيّر معامل
+   * الاستعلام وحده لا يُعيد تركيب المكوّن في React Router — فيبقى المرشد على
+   * ملاحظات أول جلسة فتحها مهما ضغط على غيرها. و`useSearchParams` يُعيد
+   * التصيير عند كل تغيّر.
+   *
+   * والاختيار اليدوي يُلغى حين يتغيّر معامل الرابط، وإلا حجب اختيارٌ سابق كلَّ
+   * رابط لاحق — وهو الوجه الثاني للعطل نفسه.
+   */
+  const [searchParams] = useSearchParams()
+  const fromUrl = searchParams.get('sessionId') ?? ''
 
-  const activeId = sessionId || initial || sessions.data[0]?.id || ''
+  useEffect(() => {
+    setSessionId('')
+  }, [fromUrl])
+
+  const activeId = sessionId || fromUrl || sessions.data[0]?.id || ''
   const detail = useLoadable<LiveSession | null>(
     activeId ? `/sessions/${activeId}` : null,
     null,

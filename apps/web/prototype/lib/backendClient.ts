@@ -162,6 +162,35 @@ async function backendWrite<T>(
   return payload.data
 }
 
+/**
+ * خروج كامل: يُبطل الجلسة على الخادم ثم ينظّف المتصفّح.
+ *
+ * **لماذا لا يكفي `logoutEtraSession` وحده:** هو يمسح التخزين المحلي فقط، بينما
+ * كعكة التحديث `httpOnly` لا تراها الجافاسكربت، وصفّ التوكن في القاعدة يبقى
+ * صالحاً سبعة أيام (`AUTH.REFRESH_TOKEN_TTL`). فمن يجلس على الجهاز بعد «تسجيل
+ * الخروج» يستطيع نداء `POST /auth/refresh` والحصول على توكن وصول جديد.
+ * و`POST /auth/logout` هو ما يمسح الكعكة ويُبطل الصفّ.
+ *
+ * `credentials: 'include'` إلزامي — بدونه لا تُرسل الكعكة ولا تُمسح.
+ *
+ * والتنظيف المحلي في `finally`: لو منع عطلُ شبكة النداءَ، فحبس المستخدم داخل
+ * جلسة يريد الخروج منها أسوأ من ترك صفّ توكن حيّاً على الخادم.
+ */
+export async function logoutEverywhere(): Promise<void> {
+  try {
+    const token = readBackendAccessToken()
+    await fetch(`${API_URL}/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+  } catch {
+    // الشبكة ليست شرطاً للخروج محلياً — يُكمَّل في `finally`
+  } finally {
+    logoutEtraSession()
+  }
+}
+
 /** نص صالح للعرض من أي خطأ ملتقَط. */
 export function backendErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof BackendError) return error.message

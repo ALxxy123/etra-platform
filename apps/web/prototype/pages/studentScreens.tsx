@@ -1,17 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import {
-  Bell,
-  BookOpen,
-  ClipboardList,
-  Flame,
-  Lock,
-  Star,
-  Video,
-} from 'lucide-react'
+import { Bell, BookOpen, ClipboardList, Lock, Star } from 'lucide-react'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Avatar } from '../components/Avatar/Avatar'
+import { DashboardResourceState } from '../components/ResourceState/ResourceState'
 import {
   API_URL,
   backendErrorMessage,
@@ -19,12 +12,13 @@ import {
   backendPatch,
   backendPost,
   firstName,
-  useBackendData,
   useBackendUser,
 } from '../lib/backendClient'
+import type { ResourceState } from '../lib/backendResource'
 import { updateBackendUser } from '../lib/cartStorage'
 import { copyText } from '../lib/clipboard'
 import { formatArNumber, formatArPercent } from '../lib/formatAr'
+import { useBackendResource } from '../lib/useBackendResource'
 import './student-dashboard.css'
 
 type Tone = 'brand' | 'success' | 'warning' | 'error' | 'info' | 'gray'
@@ -89,18 +83,45 @@ const EMPTY_ENROLLMENTS: StudentEnrollment[] = []
 const EMPTY_ASSIGNMENTS: StudentAssignment[] = []
 const EMPTY_NOTIFICATIONS: StudentNotification[] = []
 const EMPTY_CERTIFICATES: StudentCertificate[] = []
+const noRows = <T,>(rows: T[]) => rows.length === 0
+
+function loadedEmpty<T>(state: ResourceState<T>): ResourceState<T> {
+  return state.status === 'empty'
+    ? { status: 'success', data: state.data, error: null, errorStatus: null }
+    : state
+}
 
 function useStudentData() {
   return {
     user: useBackendUser(),
-    enrollments: useBackendData('/enrollments/my-courses', EMPTY_ENROLLMENTS),
-    assignments: useBackendData('/assignments/mine', EMPTY_ASSIGNMENTS),
-    notifications: useBackendData('/notifications', EMPTY_NOTIFICATIONS),
+    enrollments: useBackendResource({
+      path: '/enrollments/my-courses',
+      initial: EMPTY_ENROLLMENTS,
+      isEmpty: noRows,
+      errorMessage: 'تعذّر تحميل دوراتك.',
+    }),
+    assignments: useBackendResource({
+      path: '/assignments/mine',
+      initial: EMPTY_ASSIGNMENTS,
+      isEmpty: noRows,
+      errorMessage: 'تعذّر تحميل واجباتك.',
+    }),
+    notifications: useBackendResource({
+      path: '/notifications',
+      initial: EMPTY_NOTIFICATIONS,
+      isEmpty: noRows,
+      errorMessage: 'تعذّر تحميل إشعاراتك.',
+    }),
   }
 }
 
 function todayLabel() {
-  return new Intl.DateTimeFormat('ar-SA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date())
+  return new Intl.DateTimeFormat('ar-SA', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date())
 }
 
 function courseView(enrollment: StudentEnrollment): StudentCourseView {
@@ -108,10 +129,15 @@ function courseView(enrollment: StudentEnrollment): StudentCourseView {
   return {
     courseId: enrollment.courseId,
     title: enrollment.course.title,
-    domain: enrollment.course.category?.name ?? levelLabel(enrollment.course.level),
+    domain:
+      enrollment.course.category?.name ?? levelLabel(enrollment.course.level),
     progress,
-    state: progress >= 100 ? 'مكتملة' : progress > 0 ? 'قيد التعلّم' : 'غير مبدوءة',
-    duration: `${formatArNumber(Math.max(1, Math.round((enrollment.course.durationMinutes ?? 60) / 60)))} ساعة`,
+    state:
+      progress >= 100 ? 'مكتملة' : progress > 0 ? 'قيد التعلّم' : 'غير مبدوءة',
+    duration:
+      enrollment.course.durationMinutes && enrollment.course.durationMinutes > 0
+        ? `${formatArNumber(Math.max(1, Math.round(enrollment.course.durationMinutes / 60)))} ساعة`
+        : 'المدة غير محددة',
   }
 }
 
@@ -125,28 +151,62 @@ function levelLabel(level?: string | null) {
 function assignmentView(assignment: StudentAssignment) {
   const submitted = assignment.status === 'SUBMITTED'
   const graded = assignment.status === 'GRADED'
+  const returned = assignment.status === 'RETURNED'
   return {
     id: assignment.id,
     title: assignment.assignment?.title ?? 'مهمة بدون عنوان',
-    due: assignment.submittedAt ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(assignment.submittedAt)) : 'لم يحدد',
-    status: graded ? 'مُقيَّم' : submitted ? 'مُقدَّم' : 'معلق',
-    tone: graded ? 'success' as Tone : submitted ? 'info' as Tone : 'warning' as Tone,
-    grade: assignment.score === null || assignment.score === undefined ? 'بانتظار التقييم' : formatArNumber(assignment.score),
+    timing: assignment.submittedAt
+      ? `تاريخ التسليم: ${new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(assignment.submittedAt))}`
+      : 'لم يُرسل بعد',
+    status: graded
+      ? 'مُقيَّم'
+      : returned
+        ? 'مُعاد'
+        : submitted
+          ? 'مُقدَّم'
+          : 'معلق',
+    tone: graded
+      ? ('success' as Tone)
+      : returned
+        ? ('error' as Tone)
+        : submitted
+          ? ('info' as Tone)
+          : ('warning' as Tone),
+    grade:
+      assignment.score === null || assignment.score === undefined
+        ? 'بانتظار التقييم'
+        : formatArNumber(assignment.score),
   }
 }
+
+const ASSIGNMENT_TABS = ['الكل', 'معلق', 'مُقدَّم', 'مُقيَّم', 'مُعاد'] as const
+type AssignmentTab = (typeof ASSIGNMENT_TABS)[number]
 
 function EmptyLine({ text }: { text: string }) {
   return <p className="student-empty-line">{text}</p>
 }
 
 /** يؤكّد النسخ حين ينجح وحده — منطق النسخ نفسه في `lib/clipboard`. */
-async function copyToClipboard(text: string, onCopied: (value: string) => void) {
+async function copyToClipboard(
+  text: string,
+  onCopied: (value: string) => void,
+) {
   if (!(await copyText(text))) return
   onCopied(text)
   window.setTimeout(() => onCopied(''), 2500)
 }
 
-function StudentPage({ title, eyebrow, children, action }: { title: string; eyebrow?: string; children: React.ReactNode; action?: React.ReactNode }) {
+function StudentPage({
+  title,
+  eyebrow,
+  children,
+  action,
+}: {
+  title: string
+  eyebrow?: string
+  children: React.ReactNode
+  action?: React.ReactNode
+}) {
   return (
     <section className="student-page">
       <div className="student-page__header">
@@ -161,7 +221,15 @@ function StudentPage({ title, eyebrow, children, action }: { title: string; eyeb
   )
 }
 
-function Panel({ title, children, className = '' }: { title?: string; children: React.ReactNode; className?: string }) {
+function Panel({
+  title,
+  children,
+  className = '',
+}: {
+  title?: string
+  children: React.ReactNode
+  className?: string
+}) {
   return (
     <article className={`student-panel ${className}`.trim()}>
       {title ? <h2 className="student-panel__title">{title}</h2> : null}
@@ -185,15 +253,35 @@ function CourseTile({ course }: { course: StudentCourseView }) {
         <span>{course.domain}</span>
       </div>
       <div className="student-course-tile__body">
-        <Badge tone={course.progress === 100 ? 'success' : course.progress === 0 ? 'gray' : 'brand'}>{course.state}</Badge>
+        <Badge
+          tone={
+            course.progress === 100
+              ? 'success'
+              : course.progress === 0
+                ? 'gray'
+                : 'brand'
+          }
+        >
+          {course.state}
+        </Badge>
         <h3>{course.title}</h3>
-        <p>{course.domain} · {course.duration}</p>
+        <p>
+          {course.domain} · {course.duration}
+        </p>
         <div className="student-course-tile__progress-row">
           <Progress value={course.progress} />
           <strong>{course.progress}٪</strong>
         </div>
-        <Button to={`/student/courses/${course.courseId}`} variant="primary" size="sm">
-          {course.progress >= 100 ? 'مراجعة الدورة' : course.progress > 0 ? 'متابعة التعلّم' : 'ابدأ الدورة'}
+        <Button
+          to={`/student/courses/${course.courseId}`}
+          variant="primary"
+          size="sm"
+        >
+          {course.progress >= 100
+            ? 'مراجعة الدورة'
+            : course.progress > 0
+              ? 'متابعة التعلّم'
+              : 'ابدأ الدورة'}
         </Button>
       </div>
     </article>
@@ -202,33 +290,41 @@ function CourseTile({ course }: { course: StudentCourseView }) {
 
 export function StudentHome() {
   const { user, enrollments, assignments, notifications } = useStudentData()
-  const courseCards = enrollments.map(courseView)
-  const currentCourse = courseCards.find((course) => course.progress < 100) ?? courseCards[0]
-  const completedCount = courseCards.filter((course) => course.progress >= 100).length
-  const pendingAssignments = assignments.filter((assignment) => assignment.status !== 'GRADED')
+  const courseCards = enrollments.data.map(courseView)
+  const currentCourse =
+    courseCards.find((course) => course.progress < 100) ?? courseCards[0]
+  const completedCount = courseCards.filter(
+    (course) => course.progress >= 100,
+  ).length
+  const pendingAssignments = assignments.data.filter(
+    (assignment) => assignment.status !== 'GRADED',
+  )
   const stats = [
     {
-      icon: <BookOpen size={18} strokeWidth={1.8} aria-hidden />, 
+      icon: <BookOpen size={18} strokeWidth={1.8} aria-hidden />,
       label: 'الدورات المكتملة',
       value: `${formatArNumber(completedCount)} من ${formatArNumber(courseCards.length)}`,
-      hint: courseCards.length ? 'من بيانات تسجيلك الحالية' : 'لا توجد دورات مسجّلة',
+      hint: courseCards.length
+        ? 'من بيانات تسجيلك الحالية'
+        : 'لا توجد دورات مسجّلة',
     },
     {
-      icon: <ClipboardList size={18} strokeWidth={1.8} aria-hidden />, 
+      icon: <ClipboardList size={18} strokeWidth={1.8} aria-hidden />,
       label: 'الواجبات المعلقة',
       value: formatArNumber(pendingAssignments.length),
-      hint: pendingAssignments.length ? 'بانتظار الإجراء أو التقييم' : 'لا توجد واجبات معلقة',
+      hint: pendingAssignments.length
+        ? 'بانتظار الإجراء أو التقييم'
+        : 'لا توجد واجبات معلقة',
     },
     {
-      icon: <Video size={18} strokeWidth={1.8} aria-hidden />, 
-      label: 'الجلسة القادمة',
-      value: 'لا توجد',
-      hint: 'تظهر هنا عند جدولة جلسة من الباكند',
-    },
-    {
-      icon: <Star size={18} strokeWidth={1.8} aria-hidden />, 
+      icon: <Star size={18} strokeWidth={1.8} aria-hidden />,
       label: 'متوسط التقدّم',
-      value: formatArPercent(courseCards.length ? courseCards.reduce((sum, course) => sum + course.progress, 0) / courseCards.length : 0),
+      value: formatArPercent(
+        courseCards.length
+          ? courseCards.reduce((sum, course) => sum + course.progress, 0) /
+              courseCards.length
+          : 0,
+      ),
       hint: 'محسوب من تسجيلاتك',
     },
   ]
@@ -240,69 +336,114 @@ export function StudentHome() {
       action={
         <div className="student-header-badges">
           <Badge tone="brand">متعلم</Badge>
-          <Badge tone="warning"><Flame size={14} strokeWidth={2} aria-hidden /> سبعة أيام متتالية</Badge>
-          <Badge tone="info">المستوى: متوسط</Badge>
         </div>
       }
     >
-      <div className="student-stats-grid">
-        {stats.map((s) => (
-          <Panel key={s.label} className="student-stat">
-            <span className="student-stat__icon">{s.icon}</span>
-            <p>{s.label}</p>
-            <strong>{s.value}</strong>
-            <small>{s.hint}</small>
-          </Panel>
-        ))}
-      </div>
+      <DashboardResourceState
+        state={loadedEmpty(enrollments)}
+        emptyTitle="لا توجد دورات مسجّلة"
+        onRetry={enrollments.retry}
+      >
+        {() => (
+          <DashboardResourceState
+            state={loadedEmpty(assignments)}
+            emptyTitle="لا توجد واجبات"
+            onRetry={assignments.retry}
+          >
+            {() => (
+              <DashboardResourceState
+                state={loadedEmpty(notifications)}
+                emptyTitle="لا توجد إشعارات"
+                onRetry={notifications.retry}
+              >
+                {() => (
+                  <>
+                    <div className="student-stats-grid">
+                      {stats.map((stat) => (
+                        <Panel key={stat.label} className="student-stat">
+                          <span className="student-stat__icon">
+                            {stat.icon}
+                          </span>
+                          <p>{stat.label}</p>
+                          <strong>{stat.value}</strong>
+                          <small>{stat.hint}</small>
+                        </Panel>
+                      ))}
+                    </div>
 
-      <div className="student-layout student-layout--main">
-        <Panel title="استمر من حيث توقفت">
-          {currentCourse ? (
-            <div className="student-current-course">
-              <div className="student-current-course__visual">{currentCourse.domain}</div>
-              <div>
-                <Badge tone="brand">{currentCourse.domain}</Badge>
-                <h3>{currentCourse.title}</h3>
-                <p>آخر تقدم محفوظ من الباكند</p>
-                <Progress value={currentCourse.progress} />
-                <div className="student-actions-row">
-                  <Button to={`/student/courses/${currentCourse.courseId}`} variant="primary">متابعة التعلّم</Button>
-                  <Button to="/student/progress-map" variant="secondary">عرض الخريطة</Button>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <EmptyLine text="لا توجد دورات مسجّلة لهذا الحساب بعد." />
-          )}
-        </Panel>
+                    <div className="student-layout student-layout--main">
+                      <Panel title="استمر من حيث توقفت">
+                        {currentCourse ? (
+                          <div className="student-current-course">
+                            <div className="student-current-course__visual">
+                              {currentCourse.domain}
+                            </div>
+                            <div>
+                              <Badge tone="brand">{currentCourse.domain}</Badge>
+                              <h3>{currentCourse.title}</h3>
+                              <p>آخر تقدّم محفوظ</p>
+                              <Progress value={currentCourse.progress} />
+                              <div className="student-actions-row">
+                                <Button
+                                  to={`/student/courses/${currentCourse.courseId}`}
+                                  variant="primary"
+                                >
+                                  متابعة التعلّم
+                                </Button>
+                                <Button
+                                  to="/student/progress-map"
+                                  variant="secondary"
+                                >
+                                  عرض الخريطة
+                                </Button>
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <EmptyLine text="لا توجد دورات مسجّلة لهذا الحساب بعد." />
+                        )}
+                      </Panel>
 
-        <Panel title="جلساتك القادمة">
-          <EmptyLine text="لا توجد جلسات مجدولة حالياً." />
-          <Link to="/student/sessions-calendar" className="student-text-link">عرض الجدول الكامل</Link>
-        </Panel>
-      </div>
+                      <Panel title="إجراءات سريعة">
+                        <div className="student-quick-actions">
+                          <Button to="/student/assignments" variant="secondary">
+                            رفع واجب
+                          </Button>
+                          <Button
+                            to="/student/sessions-calendar"
+                            variant="secondary"
+                          >
+                            احجز جلسة
+                          </Button>
+                          <Button to="/student/community" variant="ghost">
+                            المجتمع
+                          </Button>
+                        </div>
+                      </Panel>
+                    </div>
 
-      <div className="student-layout">
-        <Panel title="آخر نشاط">
-          {notifications.length ? (
-            <ol className="student-timeline">
-              {notifications.slice(0, 4).map((notification) => (
-                <li key={notification.id}>{notification.title} — {notification.message}</li>
-              ))}
-            </ol>
-          ) : (
-            <EmptyLine text="لا يوجد نشاط حديث لهذا الحساب." />
-          )}
-        </Panel>
-        <Panel title="إجراءات سريعة">
-          <div className="student-quick-actions">
-            <Button to="/student/assignments" variant="secondary">رفع واجب</Button>
-            <Button to="/student/sessions-calendar" variant="secondary">احجز جلسة</Button>
-            <Button to="/student/community" variant="ghost">المجتمع</Button>
-          </div>
-        </Panel>
-      </div>
+                    <Panel title="آخر نشاط">
+                      {notifications.data.length ? (
+                        <ol className="student-timeline">
+                          {notifications.data
+                            .slice(0, 4)
+                            .map((notification) => (
+                              <li key={notification.id}>
+                                {notification.title} — {notification.message}
+                              </li>
+                            ))}
+                        </ol>
+                      ) : (
+                        <EmptyLine text="لا يوجد نشاط حديث لهذا الحساب." />
+                      )}
+                    </Panel>
+                  </>
+                )}
+              </DashboardResourceState>
+            )}
+          </DashboardResourceState>
+        )}
+      </DashboardResourceState>
     </StudentPage>
   )
 }
@@ -320,95 +461,214 @@ function matchesTab(course: StudentCourseView, tab: CourseTab): boolean {
 export function StudentCourses() {
   const { enrollments } = useStudentData()
   const [tab, setTab] = useState<CourseTab>('الكل')
-  const courses = useMemo(() => enrollments.map(courseView), [enrollments])
-  const visible = useMemo(() => courses.filter((course) => matchesTab(course, tab)), [courses, tab])
+  const courses = useMemo(
+    () => enrollments.data.map(courseView),
+    [enrollments.data],
+  )
+  const visible = useMemo(
+    () => courses.filter((course) => matchesTab(course, tab)),
+    [courses, tab],
+  )
 
   return (
     <StudentPage title="دوراتي" eyebrow="تابع تقدّمك في المسارات المسجّلة">
-      <div className="student-tabs">
-        {COURSE_TABS.map((t) => (
-          <button className={t === tab ? 'is-active' : ''} key={t} type="button" onClick={() => setTab(t)}>{t}</button>
-        ))}
-      </div>
-      <div className="student-courses-grid">
-        {visible.length ? (
-          visible.map((course) => <CourseTile key={course.title} course={course} />)
-        ) : (
-          <EmptyLine text={courses.length ? 'لا توجد دورات ضمن هذا التصنيف.' : 'لا توجد دورات مسجّلة بعد.'} />
+      <DashboardResourceState
+        state={enrollments}
+        emptyTitle="لا توجد دورات مسجّلة بعد"
+        emptyDescription="ستظهر دوراتك هنا بعد التسجيل."
+        onRetry={enrollments.retry}
+      >
+        {() => (
+          <>
+            <div className="student-tabs">
+              {COURSE_TABS.map((courseTab) => (
+                <button
+                  className={courseTab === tab ? 'is-active' : ''}
+                  key={courseTab}
+                  type="button"
+                  aria-pressed={courseTab === tab}
+                  onClick={() => setTab(courseTab)}
+                >
+                  {courseTab}
+                </button>
+              ))}
+            </div>
+            <div className="student-courses-grid">
+              {visible.length ? (
+                visible.map((course) => (
+                  <CourseTile key={course.courseId} course={course} />
+                ))
+              ) : (
+                <EmptyLine text="لا توجد دورات ضمن هذا التصنيف." />
+              )}
+            </div>
+          </>
         )}
-      </div>
+      </DashboardResourceState>
     </StudentPage>
   )
 }
 
 export function StudentProgressMap() {
   const { enrollments, assignments } = useStudentData()
-  const courses = enrollments.map(courseView)
-  const avgProgress = courses.length ? courses.reduce((sum, course) => sum + course.progress, 0) / courses.length : 0
+  const courses = enrollments.data.map(courseView)
+  const avgProgress = courses.length
+    ? courses.reduce((sum, course) => sum + course.progress, 0) / courses.length
+    : 0
   const nodes = ['بداية', 'تعلم', 'تطبيق', 'مراجعة', 'إتمام', 'شهادة']
   return (
     <StudentPage title="خريطة التقدّم" eyebrow="مسارك من أول درس حتى الشهادة">
-      <Panel>
-        <div className="student-roadmap">
-          {nodes.map((n, i) => (
-            <div key={`${n}-${i}`} className={i < 3 ? 'is-done' : i === 3 ? 'is-current' : 'is-locked'}>
-              <span>
-                {avgProgress >= (i + 1) * 16 ? (
-                  '✓'
-                ) : avgProgress > i * 16 ? (
-                  '•'
-                ) : (
-                  <Lock size={14} strokeWidth={1.8} aria-hidden />
-                )}
-              </span>
-              <strong>{n}</strong>
-              <small>{avgProgress >= (i + 1) * 16 ? 'مكتمل' : avgProgress > i * 16 ? 'الحالي' : 'قيد الانتظار'}</small>
-            </div>
-          ))}
-        </div>
-      </Panel>
-      <Panel title="ملخص التقدّم">
-        <div className="student-summary-row">
-          <Badge tone="success">{formatArNumber(courses.filter((course) => course.progress >= 100).length)} مكتمل</Badge>
-          <Badge tone="brand">{formatArPercent(avgProgress)} متوسط التقدّم</Badge>
-          <Badge tone="warning">{formatArNumber(assignments.filter((assignment) => assignment.status !== 'GRADED').length)} مهام متبقية</Badge>
-        </div>
-      </Panel>
+      <DashboardResourceState
+        state={loadedEmpty(enrollments)}
+        emptyTitle="لا يوجد تقدّم بعد"
+        onRetry={enrollments.retry}
+      >
+        {() => (
+          <DashboardResourceState
+            state={loadedEmpty(assignments)}
+            emptyTitle="لا توجد واجبات"
+            onRetry={assignments.retry}
+          >
+            {() => (
+              <>
+                <Panel>
+                  <div className="student-roadmap">
+                    {nodes.map((node, index) => (
+                      <div
+                        key={node}
+                        className={
+                          avgProgress >= (index + 1) * 16
+                            ? 'is-done'
+                            : avgProgress > index * 16
+                              ? 'is-current'
+                              : 'is-locked'
+                        }
+                      >
+                        <span>
+                          {avgProgress >= (index + 1) * 16 ? (
+                            '✓'
+                          ) : avgProgress > index * 16 ? (
+                            '•'
+                          ) : (
+                            <Lock size={14} strokeWidth={1.8} aria-hidden />
+                          )}
+                        </span>
+                        <strong>{node}</strong>
+                        <small>
+                          {avgProgress >= (index + 1) * 16
+                            ? 'مكتمل'
+                            : avgProgress > index * 16
+                              ? 'الحالي'
+                              : 'قيد الانتظار'}
+                        </small>
+                      </div>
+                    ))}
+                  </div>
+                </Panel>
+                <Panel title="ملخص التقدّم">
+                  <div className="student-summary-row">
+                    <Badge tone="success">
+                      {formatArNumber(
+                        courses.filter((course) => course.progress >= 100)
+                          .length,
+                      )}{' '}
+                      مكتمل
+                    </Badge>
+                    <Badge tone="brand">
+                      {formatArPercent(avgProgress)} متوسط التقدّم
+                    </Badge>
+                    <Badge tone="warning">
+                      {formatArNumber(
+                        assignments.data.filter(
+                          (assignment) => assignment.status !== 'GRADED',
+                        ).length,
+                      )}{' '}
+                      مهام متبقية
+                    </Badge>
+                  </div>
+                </Panel>
+              </>
+            )}
+          </DashboardResourceState>
+        )}
+      </DashboardResourceState>
     </StudentPage>
   )
 }
 
 export function StudentAssignments() {
   const { assignments } = useStudentData()
-  const rows = assignments.map(assignmentView)
+  const [assignmentTab, setAssignmentTab] = useState<AssignmentTab>('الكل')
+  const rows = assignments.data.map(assignmentView)
+  const filteredAssignments =
+    assignmentTab === 'الكل'
+      ? rows
+      : rows.filter((assignment) => assignment.status === assignmentTab)
 
   return (
     <StudentPage title="الواجبات" eyebrow="مرتبة حسب أقرب موعد تسليم">
-      <div className="student-tabs">
-        {['الكل', 'معلق', 'مُقدَّم', 'مُقيَّم', 'مُعاد'].map((t, i) => <button type="button" className={i === 0 ? 'is-active' : ''} key={t}>{t}</button>)}
-      </div>
-      <div className="student-card-list">
-        {rows.length ? rows.map((a) => (
-          <Panel key={a.id} className="student-assignment-card">
-            <div>
-              <Badge tone={a.tone}>{a.status}</Badge>
-              <h3>{a.title}</h3>
-              {/* لا اسم دورة مختلَق: `assignment` لا يحمل عنوان دورته. */}
-              <p>الموعد: {a.due} · الدرجة: {a.grade}</p>
+      <DashboardResourceState
+        state={assignments}
+        emptyTitle="لا توجد واجبات مرتبطة بحسابك"
+        onRetry={assignments.retry}
+      >
+        {() => (
+          <>
+            <div className="student-tabs">
+              {ASSIGNMENT_TABS.map((tab) => (
+                <button
+                  type="button"
+                  className={assignmentTab === tab ? 'is-active' : ''}
+                  key={tab}
+                  aria-pressed={assignmentTab === tab}
+                  onClick={() => setAssignmentTab(tab)}
+                >
+                  {tab}
+                </button>
+              ))}
             </div>
-            <Button to={`/student/assignments/${a.id}`} variant="secondary">عرض التفاصيل</Button>
-          </Panel>
-        )) : <EmptyLine text="لا توجد واجبات مرتبطة بحسابك حالياً." />}
-      </div>
+            <div className="student-card-list">
+              {filteredAssignments.length ? (
+                filteredAssignments.map((assignment) => (
+                  <Panel
+                    key={assignment.id}
+                    className="student-assignment-card"
+                  >
+                    <div>
+                      <Badge tone={assignment.tone}>{assignment.status}</Badge>
+                      <h3>{assignment.title}</h3>
+                      <p>
+                        {assignment.timing} · الدرجة: {assignment.grade}
+                      </p>
+                    </div>
+                    <Button
+                      to={`/student/assignments/${assignment.id}`}
+                      variant="secondary"
+                    >
+                      عرض التفاصيل
+                    </Button>
+                  </Panel>
+                ))
+              ) : (
+                <EmptyLine text="لا توجد واجبات ضمن هذا التصنيف." />
+              )}
+            </div>
+          </>
+        )}
+      </DashboardResourceState>
     </StudentPage>
   )
 }
 
 export function StudentAssignmentDetail() {
   const params = useParams<{ id: string }>()
-  const [reloadKey, setReloadKey] = useState(0)
-  const submissions = useBackendData('/assignments/mine', EMPTY_ASSIGNMENTS, true, reloadKey)
-  const submission = submissions.find((s) => s.id === params.id)
+  const submissions = useBackendResource({
+    path: '/assignments/mine',
+    initial: EMPTY_ASSIGNMENTS,
+    isEmpty: noRows,
+    errorMessage: 'تعذّر تحميل تفاصيل الواجب.',
+  })
+  const submission = submissions.data.find((item) => item.id === params.id)
   const [content, setContent] = useState('')
   const [save, setSave] = useState<SaveState>({ kind: 'idle' })
 
@@ -420,16 +680,24 @@ export function StudentAssignmentDetail() {
 
   async function submit() {
     if (!submission?.assignmentId) {
-      setSave({ kind: 'error', message: 'تعذّر تحديد المهمة المرتبطة بهذا التسليم.' })
+      setSave({
+        kind: 'error',
+        message: 'تعذّر تحديد المهمة المرتبطة بهذا التسليم.',
+      })
       return
     }
     setSave({ kind: 'saving' })
     try {
-      await backendPost(`/assignments/${submission.assignmentId}/submit`, { content: content.trim() })
-      setReloadKey((k) => k + 1)
+      await backendPost(`/assignments/${submission.assignmentId}/submit`, {
+        content: content.trim(),
+      })
+      submissions.retry()
       setSave({ kind: 'ok', message: 'تم إرسال التسليم بنجاح.' })
     } catch {
-      setSave({ kind: 'error', message: 'تعذّر الإرسال. تأكد من تسجيل الدخول وأن الواجب متاح.' })
+      setSave({
+        kind: 'error',
+        message: 'تعذّر الإرسال. تأكد من تسجيل الدخول وأن الواجب متاح.',
+      })
     }
   }
 
@@ -437,169 +705,280 @@ export function StudentAssignmentDetail() {
     <StudentPage
       title="تفاصيل الواجب"
       eyebrow={submission?.assignment?.title ?? 'اختر مهمة من قائمة الواجبات'}
-      action={submission ? <Badge tone={graded ? 'success' : 'info'}>{graded ? 'مُقيَّم' : 'قيد المتابعة'}</Badge> : <Badge tone="gray">غير محدد</Badge>}
+      action={
+        submission ? (
+          <Badge tone={graded ? 'success' : 'info'}>
+            {graded ? 'مُقيَّم' : 'قيد المتابعة'}
+          </Badge>
+        ) : (
+          <Badge tone="gray">غير محدد</Badge>
+        )
+      }
     >
-      {submission ? (
-        <div className="student-layout student-layout--main">
-          <Panel title="التسليم">
-            <label className="student-form-wide">
-              نص التسليم
-              <textarea
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                rows={8}
-                maxLength={10000}
-                placeholder="اكتب حلّك أو أرفق رابطاً للمستودع/الملف..."
-                disabled={graded}
-              />
-            </label>
-            {save.message ? (
-              <p className={save.kind === 'error' ? 'student-empty-line' : 'student-text-link'} role="status">{save.message}</p>
-            ) : null}
-            <Button variant="primary" onClick={submit} disabled={save.kind === 'saving' || graded}>
-              {graded ? 'تم التقييم' : save.kind === 'saving' ? 'جارٍ الإرسال...' : 'تقديم الواجب'}
-            </Button>
-          </Panel>
-          <Panel title="التقييم">
-            <div className="student-feedback">
-              <strong>الدرجة</strong>
-              <p>{submission.score === null || submission.score === undefined ? 'بانتظار التقييم' : formatArNumber(submission.score)}</p>
-              <strong>ملاحظات المرشد</strong>
-              <p>{submission.feedback ?? 'سيظهر التقييم هنا بعد المراجعة.'}</p>
+      <DashboardResourceState
+        state={submissions}
+        emptyTitle="لم يُعثر على هذا التسليم"
+        emptyDescription="ارجع لقائمة الواجبات واختر مهمة."
+        onRetry={submissions.retry}
+      >
+        {() =>
+          submission ? (
+            <div className="student-layout student-layout--main">
+              <Panel title="التسليم">
+                <label className="student-form-wide">
+                  نص التسليم
+                  <textarea
+                    value={content}
+                    onChange={(e) => setContent(e.target.value)}
+                    rows={8}
+                    maxLength={10000}
+                    placeholder="اكتب حلّك أو أرفق رابطاً للمستودع/الملف..."
+                    disabled={graded}
+                  />
+                </label>
+                {save.message ? (
+                  <p
+                    className={
+                      save.kind === 'error'
+                        ? 'student-empty-line'
+                        : 'student-text-link'
+                    }
+                    role="status"
+                  >
+                    {save.message}
+                  </p>
+                ) : null}
+                <Button
+                  variant="primary"
+                  onClick={submit}
+                  disabled={save.kind === 'saving' || graded}
+                >
+                  {graded
+                    ? 'تم التقييم'
+                    : save.kind === 'saving'
+                      ? 'جارٍ الإرسال...'
+                      : 'تقديم الواجب'}
+                </Button>
+              </Panel>
+              <Panel title="التقييم">
+                <div className="student-feedback">
+                  <strong>الدرجة</strong>
+                  <p>
+                    {submission.score === null || submission.score === undefined
+                      ? 'بانتظار التقييم'
+                      : formatArNumber(submission.score)}
+                  </p>
+                  <strong>ملاحظات المرشد</strong>
+                  <p>
+                    {submission.feedback ?? 'سيظهر التقييم هنا بعد المراجعة.'}
+                  </p>
+                </div>
+              </Panel>
             </div>
-          </Panel>
-        </div>
-      ) : (
-        <Panel>
-          <EmptyLine text="لم يُعثر على هذا التسليم. ارجع لقائمة الواجبات واختر مهمة." />
-          <Link to="/student/assignments" className="student-text-link">العودة للواجبات</Link>
-        </Panel>
-      )}
+          ) : (
+            <Panel>
+              <EmptyLine text="لم يُعثر على هذا التسليم. ارجع لقائمة الواجبات واختر مهمة." />
+              <Link to="/student/assignments" className="student-text-link">
+                العودة للواجبات
+              </Link>
+            </Panel>
+          )
+        }
+      </DashboardResourceState>
     </StudentPage>
   )
 }
 
 export function StudentCertificates() {
-  const certificates = useBackendData('/certificates/mine', EMPTY_CERTIFICATES)
+  const certificates = useBackendResource({
+    path: '/certificates/mine',
+    initial: EMPTY_CERTIFICATES,
+    isEmpty: noRows,
+    errorMessage: 'تعذّر تحميل شهاداتك.',
+  })
   const [copied, setCopied] = useState('')
 
   return (
     <StudentPage title="الشهادات" eyebrow="شهاداتك المكتملة وقيد الإنجاز">
-      <div className="student-certificate-grid">
-        {certificates.length ? certificates.map((certificate) => {
-          const issued = certificate.status === 'ISSUED'
-          // المستند صفحة HTML عامة برمز التحقق — تُطبع أو تُحفظ PDF من المتصفح،
-          // ويصلح الرابط نفسه للمشاركة لأن التحقق لا يتطلب تسجيل دخول.
-          const documentUrl = `${API_URL}/certificates/document/${certificate.verificationCode}`
-          // الملف نفسه يُولَّد عند الطلب — هو ما يُرفق بسيرة ذاتية أو يُرفع على لينكدإن.
-          const pdfUrl = `${documentUrl}/pdf`
-          return (
-            <Panel key={certificate.id} className="student-certificate">
-              <div className="student-certificate__frame">
-                <span>ETRA</span>
-                <strong>شهادة إتمام</strong>
-                <small>{certificate.course?.title ?? certificate.certificateNumber}</small>
-                <em>{certificate.certificateNumber}</em>
-              </div>
-              <div className="student-actions-row">
-                <a
-                  className="etra-btn etra-btn--secondary etra-btn--sm"
-                  href={documentUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-disabled={issued ? undefined : true}
-                  onClick={(e) => { if (!issued) e.preventDefault() }}
-                >
-                  عرض الشهادة
-                </a>
-                <a
-                  className="etra-btn etra-btn--secondary etra-btn--sm"
-                  href={pdfUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-disabled={issued ? undefined : true}
-                  onClick={(e) => { if (!issued) e.preventDefault() }}
-                >
-                  تحميل PDF
-                </a>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={!issued}
-                  onClick={() => { void copyToClipboard(documentUrl, setCopied) }}
-                >
-                  {copied === documentUrl ? 'تم نسخ الرابط' : 'نسخ رابط التحقق'}
-                </Button>
-              </div>
-              <Badge tone={issued ? 'success' : 'gray'}>{issued ? 'صادرة' : 'ملغاة'}</Badge>
-            </Panel>
-          )
-        }) : <EmptyLine text="لا توجد شهادات صادرة لهذا الحساب بعد." />}
-      </div>
+      <DashboardResourceState
+        state={certificates}
+        emptyTitle="لا توجد شهادات صادرة بعد"
+        emptyDescription="ستظهر الشهادة هنا بعد استيفاء متطلبات الإصدار."
+        onRetry={certificates.retry}
+      >
+        {() => (
+          <div className="student-certificate-grid">
+            {certificates.data.map((certificate) => {
+              const issued = certificate.status === 'ISSUED'
+              // المستند صفحة HTML عامة برمز التحقق — تُطبع أو تُحفظ PDF من المتصفح،
+              // ويصلح الرابط نفسه للمشاركة لأن التحقق لا يتطلب تسجيل دخول.
+              const documentUrl = `${API_URL}/certificates/document/${certificate.verificationCode}`
+              // الملف نفسه يُولَّد عند الطلب — هو ما يُرفق بسيرة ذاتية أو يُرفع على LinkedIn.
+              const pdfUrl = `${documentUrl}/pdf`
+              return (
+                <Panel key={certificate.id} className="student-certificate">
+                  <div className="student-certificate__frame">
+                    <span>ETRA</span>
+                    <strong>شهادة إتمام</strong>
+                    <small>
+                      {certificate.course?.title ??
+                        certificate.certificateNumber}
+                    </small>
+                    <em>{certificate.certificateNumber}</em>
+                  </div>
+                  <div className="student-actions-row">
+                    <a
+                      className="etra-btn etra-btn--secondary etra-btn--sm"
+                      href={documentUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-disabled={issued ? undefined : true}
+                      onClick={(e) => {
+                        if (!issued) e.preventDefault()
+                      }}
+                    >
+                      عرض الشهادة
+                    </a>
+                    <a
+                      className="etra-btn etra-btn--secondary etra-btn--sm"
+                      href={pdfUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-disabled={issued ? undefined : true}
+                      onClick={(e) => {
+                        if (!issued) e.preventDefault()
+                      }}
+                    >
+                      تحميل PDF
+                    </a>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={!issued}
+                      onClick={() => {
+                        void copyToClipboard(documentUrl, setCopied)
+                      }}
+                    >
+                      {copied === documentUrl
+                        ? 'تم نسخ الرابط'
+                        : 'نسخ رابط التحقق'}
+                    </Button>
+                  </div>
+                  <Badge tone={issued ? 'success' : 'gray'}>
+                    {issued ? 'صادرة' : 'ملغاة'}
+                  </Badge>
+                </Panel>
+              )
+            })}
+          </div>
+        )}
+      </DashboardResourceState>
     </StudentPage>
   )
 }
 
 export function StudentAchievements() {
   const { user, enrollments, assignments } = useStudentData()
-  const courseCards = enrollments.map(courseView)
-  const avgProgress = courseCards.length ? courseCards.reduce((sum, course) => sum + course.progress, 0) / courseCards.length : 0
+  const courseCards = enrollments.data.map(courseView)
+  const avgProgress = courseCards.length
+    ? courseCards.reduce((sum, course) => sum + course.progress, 0) /
+      courseCards.length
+    : 0
 
   return (
     <StudentPage title="إنجازاتي" eyebrow="مستواك وشاراتك داخل إترا">
-      <Panel className="student-achievement-hero">
-        <Avatar name={user?.fullName ?? 'المستخدم'} size="xl" />
-        <div>
-          <h2>{user?.fullName ?? 'المستخدم'}</h2>
-          <Badge tone="brand">متعلم</Badge>
-          <Progress value={avgProgress} />
-          <p>تظهر النقاط والمستويات بعد تسجيل نشاط حقيقي.</p>
-        </div>
-      </Panel>
-      <div className="student-stats-grid">
-        <Panel className="student-stat"><strong>{formatArNumber(courseCards.filter((course) => course.progress >= 100).length)}</strong><p>الدورات المكتملة</p></Panel>
-        <Panel className="student-stat"><strong>{formatArNumber(assignments.length)}</strong><p>الواجبات المسجّلة</p></Panel>
-        <Panel className="student-stat"><strong>{formatArPercent(avgProgress)}</strong><p>متوسط التقدّم</p></Panel>
-        <Panel className="student-stat"><strong>{formatArNumber(0)}</strong><p>اختبارات ناجحة</p></Panel>
-      </div>
-      <Panel title="الشارات">
-        <div className="student-badges-grid">
-          <span>لا توجد شارات صادرة لهذا الحساب بعد.</span>
-        </div>
-      </Panel>
-      <Panel title="لوحة المتصدرين">
-        <div className="student-leaderboard">
-          <EmptyLine text="لا توجد بيانات ترتيب منشورة بعد." />
-        </div>
-      </Panel>
+      <DashboardResourceState
+        state={loadedEmpty(enrollments)}
+        emptyTitle="لا توجد إنجازات بعد"
+        onRetry={enrollments.retry}
+      >
+        {() => (
+          <DashboardResourceState
+            state={loadedEmpty(assignments)}
+            emptyTitle="لا توجد واجبات"
+            onRetry={assignments.retry}
+          >
+            {() => (
+              <>
+                <Panel className="student-achievement-hero">
+                  <Avatar name={user?.fullName ?? 'المستخدم'} size="xl" />
+                  <div>
+                    <h2>{user?.fullName ?? 'المستخدم'}</h2>
+                    <Badge tone="brand">متعلم</Badge>
+                    <Progress value={avgProgress} />
+                    <p>تظهر النقاط والمستويات بعد تسجيل نشاط حقيقي.</p>
+                  </div>
+                </Panel>
+                <div className="student-stats-grid">
+                  <Panel className="student-stat">
+                    <strong>
+                      {formatArNumber(
+                        courseCards.filter((course) => course.progress >= 100)
+                          .length,
+                      )}
+                    </strong>
+                    <p>الدورات المكتملة</p>
+                  </Panel>
+                  <Panel className="student-stat">
+                    <strong>{formatArNumber(assignments.data.length)}</strong>
+                    <p>الواجبات المسجّلة</p>
+                  </Panel>
+                  <Panel className="student-stat">
+                    <strong>{formatArPercent(avgProgress)}</strong>
+                    <p>متوسط التقدّم</p>
+                  </Panel>
+                </div>
+                <Panel title="الشارات">
+                  <div className="student-badges-grid">
+                    <span>لا توجد شارات صادرة لهذا الحساب بعد.</span>
+                  </div>
+                </Panel>
+                <Panel title="لوحة المتصدرين">
+                  <div className="student-leaderboard">
+                    <EmptyLine text="لا توجد بيانات ترتيب منشورة بعد." />
+                  </div>
+                </Panel>
+              </>
+            )}
+          </DashboardResourceState>
+        )}
+      </DashboardResourceState>
     </StudentPage>
   )
 }
 
 export function StudentNotifications() {
-  const [reloadKey, setReloadKey] = useState(0)
   const [busy, setBusy] = useState(false)
-  const notifications = useBackendData('/notifications', EMPTY_NOTIFICATIONS, true, reloadKey)
-  const reload = () => setReloadKey((k) => k + 1)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const notifications = useBackendResource({
+    path: '/notifications',
+    initial: EMPTY_NOTIFICATIONS,
+    isEmpty: noRows,
+    errorMessage: 'تعذّر تحميل الإشعارات.',
+  })
 
   async function markAllRead() {
     setBusy(true)
+    setActionError(null)
     try {
       await backendPatch('/notifications/read-all', {})
-      reload()
-    } catch {
-      // تجاهل بصمت — تبقى الإشعارات ظاهرة
+      notifications.retry()
+    } catch (error) {
+      setActionError(
+        backendErrorMessage(error, 'تعذّر تعليم الإشعارات كمقروءة.'),
+      )
     } finally {
       setBusy(false)
     }
   }
 
   async function markOneRead(id: string) {
+    setActionError(null)
     try {
       await backendPatch(`/notifications/${id}/read`, {})
-      reload()
-    } catch {
-      // تجاهل بصمت
+      notifications.retry()
+    } catch (error) {
+      setActionError(backendErrorMessage(error, 'تعذّر تحديث الإشعار.'))
     }
   }
 
@@ -608,22 +987,55 @@ export function StudentNotifications() {
       title="الإشعارات"
       eyebrow="كل تحديثاتك في مكان واحد"
       action={
-        <Button variant="ghost" onClick={markAllRead} disabled={busy || notifications.length === 0}>
+        <Button
+          variant="ghost"
+          onClick={markAllRead}
+          disabled={busy || notifications.data.length === 0}
+        >
           {busy ? 'جارٍ التعليم...' : 'تعليم الكل كمقروء'}
         </Button>
       }
     >
-      <Panel title="الأحدث">
-        <div className="student-card-list">
-          {notifications.length ? notifications.map((n) => (
-            <button className="student-notification" key={n.id} type="button" onClick={() => markOneRead(n.id)} title="تعليم كمقروء">
-              <span><Bell size={18} strokeWidth={1.8} aria-hidden /></span>
-              <div><strong>{n.title}</strong><small>{n.type} · {new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(n.createdAt))}</small></div>
-              <i />
-            </button>
-          )) : <EmptyLine text="لا توجد إشعارات حالياً." />}
-        </div>
-      </Panel>
+      {actionError ? (
+        <p className="student-empty-line" role="alert">
+          {actionError}
+        </p>
+      ) : null}
+      <DashboardResourceState
+        state={notifications}
+        emptyTitle="لا توجد إشعارات حالياً"
+        onRetry={notifications.retry}
+      >
+        {() => (
+          <Panel title="الأحدث">
+            <div className="student-card-list">
+              {notifications.data.map((n) => (
+                <button
+                  className="student-notification"
+                  key={n.id}
+                  type="button"
+                  onClick={() => markOneRead(n.id)}
+                  title="تعليم كمقروء"
+                >
+                  <span>
+                    <Bell size={18} strokeWidth={1.8} aria-hidden />
+                  </span>
+                  <div>
+                    <strong>{n.title}</strong>
+                    <small>
+                      {n.type} ·{' '}
+                      {new Intl.DateTimeFormat('ar-SA', {
+                        dateStyle: 'medium',
+                      }).format(new Date(n.createdAt))}
+                    </small>
+                  </div>
+                  <i />
+                </button>
+              ))}
+            </div>
+          </Panel>
+        )}
+      </DashboardResourceState>
     </StudentPage>
   )
 }
@@ -650,7 +1062,12 @@ export function StudentProfile() {
     }),
     [sessionUser?.id, sessionUser?.email, sessionUser?.fullName],
   )
-  const profile = useBackendData<ProfileData>('/users/me', fallback)
+  const profile = useBackendResource<ProfileData>({
+    path: '/users/me',
+    initial: fallback,
+    isEmpty: (value) => !value.id,
+    errorMessage: 'تعذّر تحميل ملفك الشخصي.',
+  })
 
   const [fullName, setFullName] = useState('')
   const [phone, setPhone] = useState('')
@@ -659,10 +1076,15 @@ export function StudentProfile() {
 
   // ازرع الحقول من بيانات الباكند عند وصولها.
   useEffect(() => {
-    setFullName(profile.fullName ?? '')
-    setPhone(profile.phone ?? '')
-    setBio(profile.bio ?? '')
-  }, [profile.id, profile.fullName, profile.phone, profile.bio])
+    setFullName(profile.data.fullName ?? '')
+    setPhone(profile.data.phone ?? '')
+    setBio(profile.data.bio ?? '')
+  }, [
+    profile.data.id,
+    profile.data.fullName,
+    profile.data.phone,
+    profile.data.bio,
+  ])
 
   async function handleSave() {
     setSave({ kind: 'saving' })
@@ -675,31 +1097,80 @@ export function StudentProfile() {
       updateBackendUser({ fullName: updated.fullName })
       setSave({ kind: 'ok', message: 'تم حفظ التغييرات بنجاح.' })
     } catch {
-      setSave({ kind: 'error', message: 'تعذّر الحفظ. تأكد من صحة رقم الجوال (صيغة سعودية) وأنك مسجّل الدخول.' })
+      setSave({
+        kind: 'error',
+        message:
+          'تعذّر الحفظ. تأكد من صحة رقم الجوال (صيغة سعودية) وأنك مسجّل الدخول.',
+      })
     }
   }
 
   return (
     <StudentPage title="الملف الشخصي" eyebrow="إعدادات الحساب والأمان">
-      <div className="student-profile-layout">
-        <Panel>
-          {['المعلومات الشخصية', 'الأمان', 'الإشعارات', 'حساب Discord', 'المدفوعات'].map((t, i) => <button className={i === 0 ? 'is-active' : ''} type="button" key={t}>{t}</button>)}
-        </Panel>
-        <Panel title="المعلومات الشخصية">
-          <div className="student-form-grid">
-            <label>الاسم الكامل<input value={fullName} onChange={(e) => setFullName(e.target.value)} /></label>
-            <label>البريد الإلكتروني<input value={profile.email} readOnly disabled /></label>
-            <label>رقم الجوال<input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="05xxxxxxxx" inputMode="tel" /></label>
+      <DashboardResourceState
+        state={profile}
+        emptyTitle="تعذّر تحديد الحساب"
+        onRetry={profile.retry}
+      >
+        {() => (
+          <div className="student-profile-layout">
+            <Panel>
+              <p className="is-active">المعلومات الشخصية</p>
+            </Panel>
+            <Panel title="المعلومات الشخصية">
+              <div className="student-form-grid">
+                <label>
+                  الاسم الكامل
+                  <input
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                  />
+                </label>
+                <label>
+                  البريد الإلكتروني
+                  <input value={profile.data.email} readOnly disabled />
+                </label>
+                <label>
+                  رقم الجوال
+                  <input
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="05xxxxxxxx"
+                    inputMode="tel"
+                  />
+                </label>
+              </div>
+              <label className="student-form-wide">
+                نبذة مختصرة
+                <textarea
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value)}
+                  maxLength={1000}
+                />
+              </label>
+              {save.message ? (
+                <p
+                  className={
+                    save.kind === 'error'
+                      ? 'student-empty-line'
+                      : 'student-text-link'
+                  }
+                  role="status"
+                >
+                  {save.message}
+                </p>
+              ) : null}
+              <Button
+                variant="primary"
+                onClick={handleSave}
+                disabled={save.kind === 'saving'}
+              >
+                {save.kind === 'saving' ? 'جارٍ الحفظ...' : 'حفظ التغييرات'}
+              </Button>
+            </Panel>
           </div>
-          <label className="student-form-wide">نبذة مختصرة<textarea value={bio} onChange={(e) => setBio(e.target.value)} maxLength={1000} /></label>
-          {save.message ? (
-            <p className={save.kind === 'error' ? 'student-empty-line' : 'student-text-link'} role="status">{save.message}</p>
-          ) : null}
-          <Button variant="primary" onClick={handleSave} disabled={save.kind === 'saving'}>
-            {save.kind === 'saving' ? 'جارٍ الحفظ...' : 'حفظ التغييرات'}
-          </Button>
-        </Panel>
-      </div>
+        )}
+      </DashboardResourceState>
     </StudentPage>
   )
 }
@@ -740,18 +1211,28 @@ const NEW_TICKET_FORM = {
 }
 
 export function StudentSupport() {
-  const [reloadKey, setReloadKey] = useState(0)
   const [form, setForm] = useState(NEW_TICKET_FORM)
   const [open, setOpen] = useState<MyTicketDetail | null>(null)
   const [reply, setReply] = useState('')
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
-  const tickets = useBackendData('/support/tickets/mine', EMPTY_MY_TICKETS, true, reloadKey)
+  const [message, setMessage] = useState<{
+    kind: 'ok' | 'error'
+    text: string
+  } | null>(null)
+  const tickets = useBackendResource({
+    path: '/support/tickets/mine',
+    initial: EMPTY_MY_TICKETS,
+    isEmpty: noRows,
+    errorMessage: 'تعذّر تحميل تذاكر الدعم.',
+  })
 
   async function submit() {
     setMessage(null)
     if (form.subject.trim().length < 3 || form.body.trim().length < 2) {
-      setMessage({ kind: 'error', text: 'اكتب موضوعاً (٣ أحرف+) ووصفاً للمشكلة.' })
+      setMessage({
+        kind: 'error',
+        text: 'اكتب موضوعاً (٣ أحرف+) ووصفاً للمشكلة.',
+      })
       return
     }
     setBusy(true)
@@ -763,10 +1244,16 @@ export function StudentSupport() {
         body: form.body.trim(),
       })
       setForm(NEW_TICKET_FORM)
-      setMessage({ kind: 'ok', text: 'أُرسلت التذكرة — سيصلك إشعار عند الرد.' })
-      setReloadKey((k) => k + 1)
+      setMessage({
+        kind: 'ok',
+        text: 'أُرسلت التذكرة — سيصلك إشعار عند الرد.',
+      })
+      tickets.retry()
     } catch (error) {
-      setMessage({ kind: 'error', text: backendErrorMessage(error, 'تعذّر إرسال التذكرة.') })
+      setMessage({
+        kind: 'error',
+        text: backendErrorMessage(error, 'تعذّر إرسال التذكرة.'),
+      })
     } finally {
       setBusy(false)
     }
@@ -778,7 +1265,10 @@ export function StudentSupport() {
       setOpen(await backendGet<MyTicketDetail>(`/support/tickets/${id}`))
       setReply('')
     } catch (error) {
-      setMessage({ kind: 'error', text: backendErrorMessage(error, 'تعذّر فتح التذكرة.') })
+      setMessage({
+        kind: 'error',
+        text: backendErrorMessage(error, 'تعذّر فتح التذكرة.'),
+      })
     }
   }
 
@@ -787,11 +1277,16 @@ export function StudentSupport() {
     setBusy(true)
     setMessage(null)
     try {
-      await backendPost(`/support/tickets/${open.id}/messages`, { body: reply.trim() })
+      await backendPost(`/support/tickets/${open.id}/messages`, {
+        body: reply.trim(),
+      })
       await openTicket(open.id)
-      setReloadKey((k) => k + 1)
+      tickets.retry()
     } catch (error) {
-      setMessage({ kind: 'error', text: backendErrorMessage(error, 'تعذّر إرسال الرد.') })
+      setMessage({
+        kind: 'error',
+        text: backendErrorMessage(error, 'تعذّر إرسال الرد.'),
+      })
     } finally {
       setBusy(false)
     }
@@ -811,7 +1306,10 @@ export function StudentSupport() {
             </label>
             <label>
               التصنيف
-              <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+              <select
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+              >
                 <option value="TECHNICAL">تقني</option>
                 <option value="BILLING">فوترة</option>
                 <option value="CONTENT">محتوى</option>
@@ -820,7 +1318,10 @@ export function StudentSupport() {
             </label>
             <label>
               الأولوية
-              <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
+              <select
+                value={form.priority}
+                onChange={(e) => setForm({ ...form, priority: e.target.value })}
+              >
                 <option value="MEDIUM">متوسطة</option>
                 <option value="HIGH">عالية</option>
                 <option value="LOW">منخفضة</option>
@@ -836,7 +1337,14 @@ export function StudentSupport() {
             />
           </label>
           {message ? (
-            <p className={message.kind === 'error' ? 'student-empty-line' : 'student-text-link'} role="status">
+            <p
+              className={
+                message.kind === 'error'
+                  ? 'student-empty-line'
+                  : 'student-text-link'
+              }
+              role="status"
+            >
               {message.text}
             </p>
           ) : null}
@@ -845,29 +1353,33 @@ export function StudentSupport() {
           </Button>
         </Panel>
 
-        <Panel title="تذاكري">
-          <div className="student-card-list">
-            {tickets.length ? (
-              tickets.map((ticket) => (
-                <button
-                  key={ticket.id}
-                  type="button"
-                  className="student-card-row"
-                  onClick={() => openTicket(ticket.id)}
-                  style={{ textAlign: 'start', cursor: 'pointer' }}
-                >
-                  <strong>{ticket.subject}</strong>
-                  <span className="student-text-link">
-                    {MY_TICKET_STATUS[ticket.status] ?? ticket.status} ·{' '}
-                    {formatArNumber(ticket._count?.messages ?? 0)} رسالة
-                  </span>
-                </button>
-              ))
-            ) : (
-              <EmptyLine text="لا توجد تذاكر دعم محفوظة لهذا الحساب." />
-            )}
-          </div>
-        </Panel>
+        <DashboardResourceState
+          state={tickets}
+          emptyTitle="لا توجد تذاكر دعم"
+          onRetry={tickets.retry}
+        >
+          {() => (
+            <Panel title="تذاكري">
+              <div className="student-card-list">
+                {tickets.data.map((ticket) => (
+                  <button
+                    key={ticket.id}
+                    type="button"
+                    className="student-card-row"
+                    onClick={() => openTicket(ticket.id)}
+                    style={{ textAlign: 'start', cursor: 'pointer' }}
+                  >
+                    <strong>{ticket.subject}</strong>
+                    <span className="student-text-link">
+                      {MY_TICKET_STATUS[ticket.status] ?? ticket.status} ·{' '}
+                      {formatArNumber(ticket._count?.messages ?? 0)} رسالة
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </Panel>
+          )}
+        </DashboardResourceState>
       </div>
 
       {open ? (
@@ -880,13 +1392,17 @@ export function StudentSupport() {
                   border: '1px solid var(--border-default)',
                   borderRadius: 'var(--radius-card)',
                   padding: 12,
-                  background: item.isStaff ? 'var(--bg-section-gray)' : 'transparent',
+                  background: item.isStaff
+                    ? 'var(--bg-section-gray)'
+                    : 'transparent',
                 }}
               >
                 <p className="etra-xs" style={{ margin: 0, fontWeight: 700 }}>
                   {item.isStaff ? 'فريق الدعم' : 'أنت'}
                 </p>
-                <p style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap' }}>{item.body}</p>
+                <p style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap' }}>
+                  {item.body}
+                </p>
               </div>
             ))}
           </div>
@@ -894,9 +1410,17 @@ export function StudentSupport() {
             <>
               <label className="student-form-wide">
                 ردّك
-                <textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={3} />
+                <textarea
+                  value={reply}
+                  onChange={(e) => setReply(e.target.value)}
+                  rows={3}
+                />
               </label>
-              <Button variant="primary" disabled={busy || reply.trim().length < 2} onClick={sendReply}>
+              <Button
+                variant="primary"
+                disabled={busy || reply.trim().length < 2}
+                onClick={sendReply}
+              >
                 {busy ? 'جارٍ الإرسال...' : 'إرسال'}
               </Button>
             </>

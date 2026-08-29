@@ -1287,15 +1287,35 @@
     0 1px 2px rgba(82, 52, 183, 0.05);
 }
 
-/* بنك التنمية — وزن بصري وسط */
-.landing-partners__logo {
-  display: block;
-  width: auto;
-  height: auto;
+/* شعار موحد للشركاء — خلفية بيضاء نظيفة داخل الكرت، خلفية شفافة للصورة */
+.landing-partners__logo--partner {
+  max-height: 56px;
+  max-width: min(100%, 220px);
+  filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.08));
+}
+
+/*
+ * شعارا البنك وجادة ملفّا JPEG، والـJPEG لا يحمل شفافية: تأتي خلفية كل شعار
+ * مطبوعة فيه — رمادية فاتحة في البنك، وكحلية داكنة في جادة. ووضعها كما هي على
+ * البطاقة البنفسجية يُظهر مستطيلاً غريباً لا شعاراً.
+ *
+ * فتُدوَّر الحواف ليُقرأ المربّع بلاطةً مقصودة كما في رقاقة CranL الداكنة أسفله.
+ * **الإصلاح الجذري نسخة PNG أو SVG بخلفية شفافة** — عندها يكفي الصنف أعلاه.
+ */
+.landing-partners__logo--tile {
+  border-radius: 10px;
+}
+
+/* جادة مربّع ١:١ — يحتاج ارتفاعاً أكبر ليوازن الشعارات العريضة بصرياً. */
+.landing-partners__logo--jada {
+  max-height: 66px;
+  max-width: min(100%, 66px);
+}
+
+/* البنك ٦٦٤×٣٤٩ تقريباً ٩:٥. */
+.landing-partners__logo--bank {
+  max-height: 54px;
   max-width: min(100%, 200px);
-  max-height: 50px;
-  object-fit: contain;
-  object-position: center;
 }
 
 /* CranL أبيض — يحتاج رقاقة داكنة كي يظهر على البطاقة الفاتحة */
@@ -1305,12 +1325,6 @@
   padding: 9px 20px;
   border-radius: 10px;
   background: var(--etra-public-ink);
-}
-
-/* جادة — أكبر داخل البوكس */
-.landing-partners__logo--jada {
-  max-height: 72px;
-  max-width: min(100%, 280px);
 }
 
 @media (max-width: 640px) {
@@ -1333,9 +1347,8 @@
     max-height: 40px;
   }
 
-  .landing-partners__logo--jada {
-    max-height: 60px;
-    max-width: 100%;
+  .landing-partners__logo--partner {
+    max-height: 48px;
   }
 }
 
