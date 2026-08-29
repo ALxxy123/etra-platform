@@ -1,6 +1,5 @@
 import type { ComponentType } from 'react'
 import {
-  BarChart3,
   Bell,
   BookOpen,
   CalendarDays,
@@ -111,15 +110,17 @@ export const AMBASSADOR_NAV_GROUPS: NavGroup[] = [
     title: 'النشاط',
     items: [
       { to: '/ambassador', label: 'الرئيسية', icon: Home },
-      { to: '/ambassador/links', label: 'روابط الإحالة', icon: Link2 },
+      // «رابط الإحالة» مفرداً: الباكند يصدر رمزاً واحداً لكل سفير
+      // (`dashboard.code`)، ولا مسار لإنشاء روابط مخصّصة.
+      { to: '/ambassador/links', label: 'رابط الإحالة', icon: Link2 },
     ],
   },
   {
-    title: 'الأداء والأرباح',
-    items: [
-      { to: '/ambassador/analytics', label: 'التحليلات', icon: BarChart3 },
-      { to: '/ambassador/earnings', label: 'الأرباح', icon: Wallet },
-    ],
+    // حُذف مدخل «التحليلات»: شاشته كانت رسمين بيانيين يُغذّيان بمصفوفة فارغة
+    // دائماً وقمع تحويل قمّته صفر ثابت — الباكند لا يعدّ الزيارات ولا يُرجع
+    // سلاسل زمنية. تُعاد الشاشة مع مسارها.
+    title: 'العوائد',
+    items: [{ to: '/ambassador/earnings', label: 'العوائد', icon: Wallet }],
   },
   {
     title: 'الحساب',

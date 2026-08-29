@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { registerSchema, loginSchema } from '../auth.schema'
 import { createCourseSchema } from '../course.schema'
 
+const TEST_EMAIL = 'ahmed@etra.sa'
+const TEST_LOGIN_EMAIL = 'test@etra.sa'
+
 describe('registerSchema', () => {
   it('يقبل تسجيلاً صحيحاً ويطبّق الدور الافتراضي STUDENT', () => {
     const parsed = registerSchema.parse({
       fullName: 'أحمد علي',
-      email: 'ahmed@example.com',
+      email: TEST_EMAIL,
       password: 'Passw0rd',
     })
     expect(parsed.role).toBe('STUDENT')
@@ -15,7 +18,7 @@ describe('registerSchema', () => {
   it('يرفض كلمة مرور ضعيفة (بلا رقم/حرف كبير)', () => {
     const result = registerSchema.safeParse({
       fullName: 'أحمد علي',
-      email: 'ahmed@example.com',
+      email: TEST_EMAIL,
       password: 'weakpass',
     })
     expect(result.success).toBe(false)
@@ -33,7 +36,7 @@ describe('registerSchema', () => {
   it('يرفض رقم جوال غير سعودي', () => {
     const result = registerSchema.safeParse({
       fullName: 'أحمد علي',
-      email: 'ahmed@example.com',
+      email: TEST_EMAIL,
       password: 'Passw0rd',
       phone: '0123',
     })
@@ -43,8 +46,8 @@ describe('registerSchema', () => {
 
 describe('loginSchema', () => {
   it('يتطلّب بريداً وكلمة مرور', () => {
-    expect(loginSchema.safeParse({ email: 'a@b.com', password: 'x' }).success).toBe(true)
-    expect(loginSchema.safeParse({ email: 'a@b.com', password: '' }).success).toBe(false)
+    expect(loginSchema.safeParse({ email: TEST_LOGIN_EMAIL, password: 'x' }).success).toBe(true)
+    expect(loginSchema.safeParse({ email: TEST_LOGIN_EMAIL, password: '' }).success).toBe(false)
   })
 })
 

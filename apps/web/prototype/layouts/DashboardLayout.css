@@ -145,6 +145,91 @@
   padding-inline: 0;
 }
 
+/*
+ * تذييل الشريط الجانبي — الهوية، والعودة للموقع، وتسجيل الخروج.
+ *
+ * `.dash-sidebar` عمود مرن و`.dash-sidebar__nav` يحمل `flex:1`، فيلتصق هذا
+ * التذييل بالأسفل مهما طالت القائمة. وهو مسار الخروج الوحيد فوق 1023px: زرّا
+ * الخروج الآخران داخل `.dash-mobile-bar` و`.dash-drawer` وكلاهما مخفيّ هنا.
+ */
+.dash-sidebar__footer {
+  margin-block-start: 12px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid rgba(82, 52, 183, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dash-sidebar__identity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px 8px;
+  min-width: 0;
+}
+
+.dash-sidebar__identity-name {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: var(--fw-semibold);
+  color: var(--color-ink, #17211b);
+  /* الأسماء الطويلة تكسر عرض الشريط الثابت. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash-sidebar__identity-role {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: rgba(23, 33, 27, 0.55);
+}
+
+.dash-sidebar__site-link,
+.dash-sidebar__logout {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding-inline: 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: var(--fw-medium, 500);
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.dash-sidebar__site-link {
+  color: rgba(23, 33, 27, 0.72);
+}
+
+.dash-sidebar__site-link:hover {
+  background: rgba(82, 52, 183, 0.06);
+  color: var(--color-primary, #5234b7);
+}
+
+/* أحمر كنظيره في الدُرج: الخروج إجراء يُميَّز عن التنقّل. */
+.dash-sidebar__logout {
+  border-color: rgba(220, 38, 38, 0.25);
+  color: #b91c1c;
+  font-weight: var(--fw-semibold);
+}
+
+.dash-sidebar__logout:hover {
+  background: rgba(220, 38, 38, 0.06);
+}
+
+.dash-sidebar__site-link:focus-visible,
+.dash-sidebar__logout:focus-visible {
+  outline: 2px solid var(--color-primary, #5234b7);
+  outline-offset: 2px;
+}
+
 .dash-mobile-bar {
   display: none;
 }

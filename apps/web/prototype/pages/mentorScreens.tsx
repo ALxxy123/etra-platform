@@ -161,9 +161,11 @@ export function MentorHome() {
       <PageHeader title={`مرحباً، ${firstName(user?.fullName)}`} meta="لوحة متابعة الطلاب، الجلسات، التسليمات، والأرباح." />
       <section className="mentor-hero">
         <div>
-          <Badge tone="brand">مرشد تطوير ويب</Badge>
-          <h2>تابع أداء متعلميك ووجّههم بخطوات واضحة</h2>
-          <p>كل ما تحتاجه لإدارة جلساتك، محتواك، وتسليمات الطلاب في مكان واحد.</p>
+          {/* لا شارة تخصّص مكتوبة: كانت «مرشد تطوير ويب» تظهر لكل مرشد أياً
+              كان مجاله، والباكند لا يعيد تخصّصاً في لوحة المرشد. */}
+          <Badge tone="brand">لوحة المرشد</Badge>
+          <h2>تابع أداء متعلّميك ووجّههم بخطوات واضحة</h2>
+          <p>إدارة جلساتك ومحتواك وتسليمات طلابك في مكان واحد.</p>
         </div>
         <div className="mentor-hero__actions">
           <Button to="/mentor/sessions" variant="secondary">إضافة وقت متاح</Button>
@@ -243,7 +245,7 @@ export function MentorStudents() {
               render: (r) => <span className="mentor-person"><Avatar name={r.name} size="sm" />{r.name}</span>,
             },
             { key: 'track', header: 'المسار', render: (r) => r.track },
-            { key: 'progress', header: 'التقدم', render: (r) => <ProgressBar value={r.progress} /> },
+            { key: 'progress', header: 'التقدّم', render: (r) => <ProgressBar value={r.progress} /> },
             { key: 'active', header: 'آخر نشاط', render: (r) => r.active },
             { key: 'plan', header: 'الاشتراك', render: (r) => <Badge tone="brand">{r.plan}</Badge> },
             { key: 'action', header: '', render: (r) => <Button to={`/mentor/students/${r.id}`} size="sm" variant="ghost">عرض</Button> },
@@ -272,12 +274,12 @@ export function MentorStudentDetail() {
         <Badge tone="success">نشط</Badge>
       </section>
       <div className="mentor-tabs">
-        {['مسار التعلم', 'الواجبات', 'الجلسات', 'ملاحظاتي الخاصة'].map((tab, index) => (
+        {['مسار التعلّم', 'الواجبات', 'الجلسات', 'ملاحظاتي الخاصة'].map((tab, index) => (
           <Badge key={tab} tone={index === 0 ? 'brand' : 'gray'}>{tab}</Badge>
         ))}
       </div>
       <div className="mentor-grid mentor-grid--student">
-        <MentorPanel title="مسار التعلم">
+        <MentorPanel title="مسار التعلّم">
           <MentorEmpty text="لا توجد بيانات مسار لهذا الطالب حالياً." />
         </MentorPanel>
         <MentorPanel title="ملاحظات خاصة">
@@ -376,7 +378,10 @@ export function MentorEarnings() {
             </ResponsiveContainer>
           </div>
         </MentorPanel>
-        <MentorPanel title="تفصيل الإيرادات ٤٠٪">
+        {/* بلا نسبة مكتوبة: `finance.mentorSharePct` إعداد يعدّله الأدمن
+            (افتراضه ٤٠) ويعيده الباكند في `mentorSharePct`. تثبيت «٤٠٪» هنا
+            يعرض على المرشد نسبةً خاطئة عن مستحقّاته إن غُيّر الإعداد. */}
+        <MentorPanel title="تفصيل الإيرادات">
           <Table
             rowKey={(r) => r.id}
             columns={[
@@ -387,7 +392,7 @@ export function MentorEarnings() {
             ]}
             rows={rows}
           />
-          {!rows.length ? <MentorEmpty text="لا توجد إيرادات مسجلة لهذا المرشد حالياً." /> : null}
+          {!rows.length ? <MentorEmpty text="لا توجد إيرادات مسجّلة لهذا المرشد حالياً." /> : null}
         </MentorPanel>
       </div>
     </Container>

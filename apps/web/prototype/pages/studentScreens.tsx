@@ -23,6 +23,7 @@ import {
   useBackendUser,
 } from '../lib/backendClient'
 import { updateBackendUser } from '../lib/cartStorage'
+import { copyText } from '../lib/clipboard'
 import { formatArNumber, formatArPercent } from '../lib/formatAr'
 import './student-dashboard.css'
 
@@ -74,7 +75,11 @@ type StudentCourseView = {
   courseId: string
   title: string
   domain: string
-  mentor: string
+  /**
+   * لا حقل `mentor` هنا: `GET /enrollments/my-courses` لا يعيد المرشد، وكان
+   * يُملأ باسم المنصة فيظهر «منصة إترا» مدرّباً لكل دورة. ما لا يعرفه الباكند
+   * لا يُعرض.
+   */
   progress: number
   state: string
   duration: string
@@ -104,9 +109,8 @@ function courseView(enrollment: StudentEnrollment): StudentCourseView {
     courseId: enrollment.courseId,
     title: enrollment.course.title,
     domain: enrollment.course.category?.name ?? levelLabel(enrollment.course.level),
-    mentor: 'منصة إترا',
     progress,
-    state: progress >= 100 ? 'مكتملة' : progress > 0 ? 'قيد التعلم' : 'غير مبدوءة',
+    state: progress >= 100 ? 'مكتملة' : progress > 0 ? 'قيد التعلّم' : 'غير مبدوءة',
     duration: `${formatArNumber(Math.max(1, Math.round((enrollment.course.durationMinutes ?? 60) / 60)))} ساعة`,
   }
 }
@@ -124,7 +128,6 @@ function assignmentView(assignment: StudentAssignment) {
   return {
     id: assignment.id,
     title: assignment.assignment?.title ?? 'مهمة بدون عنوان',
-    course: 'منصة إترا',
     due: assignment.submittedAt ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(assignment.submittedAt)) : 'لم يحدد',
     status: graded ? 'مُقيَّم' : submitted ? 'مُقدَّم' : 'معلق',
     tone: graded ? 'success' as Tone : submitted ? 'info' as Tone : 'warning' as Tone,
@@ -136,27 +139,11 @@ function EmptyLine({ text }: { text: string }) {
   return <p className="student-empty-line">{text}</p>
 }
 
-/** نسخ يعمل بلا HTTPS أيضاً — `navigator.clipboard` غير متاح على أصل غير آمن. */
+/** يؤكّد النسخ حين ينجح وحده — منطق النسخ نفسه في `lib/clipboard`. */
 async function copyToClipboard(text: string, onCopied: (value: string) => void) {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-    } else {
-      const field = document.createElement('textarea')
-      field.value = text
-      field.setAttribute('readonly', '')
-      field.style.position = 'fixed'
-      field.style.opacity = '0'
-      document.body.appendChild(field)
-      field.select()
-      document.execCommand('copy')
-      document.body.removeChild(field)
-    }
-    onCopied(text)
-    window.setTimeout(() => onCopied(''), 2500)
-  } catch {
-    // فشل النسخ ليس عطلاً — الرابط ظاهر في زر «عرض الشهادة» بجانبه
-  }
+  if (!(await copyText(text))) return
+  onCopied(text)
+  window.setTimeout(() => onCopied(''), 2500)
 }
 
 function StudentPage({ title, eyebrow, children, action }: { title: string; eyebrow?: string; children: React.ReactNode; action?: React.ReactNode }) {
@@ -185,7 +172,7 @@ function Panel({ title, children, className = '' }: { title?: string; children: 
 
 function Progress({ value }: { value: number }) {
   return (
-    <div className="student-progress" aria-label={`نسبة التقدم ${value}%`}>
+    <div className="student-progress" aria-label={`نسبة التقدّم ${value}%`}>
       <span style={{ width: `${value}%` }} />
     </div>
   )
@@ -200,13 +187,13 @@ function CourseTile({ course }: { course: StudentCourseView }) {
       <div className="student-course-tile__body">
         <Badge tone={course.progress === 100 ? 'success' : course.progress === 0 ? 'gray' : 'brand'}>{course.state}</Badge>
         <h3>{course.title}</h3>
-        <p>{course.mentor} · {course.duration}</p>
+        <p>{course.domain} · {course.duration}</p>
         <div className="student-course-tile__progress-row">
           <Progress value={course.progress} />
           <strong>{course.progress}٪</strong>
         </div>
         <Button to={`/student/courses/${course.courseId}`} variant="primary" size="sm">
-          {course.progress >= 100 ? 'مراجعة الدورة' : course.progress > 0 ? 'متابعة التعلم' : 'ابدأ الدورة'}
+          {course.progress >= 100 ? 'مراجعة الدورة' : course.progress > 0 ? 'متابعة التعلّم' : 'ابدأ الدورة'}
         </Button>
       </div>
     </article>
@@ -224,7 +211,7 @@ export function StudentHome() {
       icon: <BookOpen size={18} strokeWidth={1.8} aria-hidden />, 
       label: 'الدورات المكتملة',
       value: `${formatArNumber(completedCount)} من ${formatArNumber(courseCards.length)}`,
-      hint: courseCards.length ? 'من بيانات تسجيلك الحالية' : 'لا توجد دورات مسجلة',
+      hint: courseCards.length ? 'من بيانات تسجيلك الحالية' : 'لا توجد دورات مسجّلة',
     },
     {
       icon: <ClipboardList size={18} strokeWidth={1.8} aria-hidden />, 
@@ -240,7 +227,7 @@ export function StudentHome() {
     },
     {
       icon: <Star size={18} strokeWidth={1.8} aria-hidden />, 
-      label: 'متوسط التقدم',
+      label: 'متوسط التقدّم',
       value: formatArPercent(courseCards.length ? courseCards.reduce((sum, course) => sum + course.progress, 0) / courseCards.length : 0),
       hint: 'محسوب من تسجيلاتك',
     },
@@ -280,13 +267,13 @@ export function StudentHome() {
                 <p>آخر تقدم محفوظ من الباكند</p>
                 <Progress value={currentCourse.progress} />
                 <div className="student-actions-row">
-                  <Button to={`/student/courses/${currentCourse.courseId}`} variant="primary">متابعة التعلم</Button>
+                  <Button to={`/student/courses/${currentCourse.courseId}`} variant="primary">متابعة التعلّم</Button>
                   <Button to="/student/progress-map" variant="secondary">عرض الخريطة</Button>
                 </div>
               </div>
             </div>
           ) : (
-            <EmptyLine text="لا توجد دورات مسجلة لهذا الحساب بعد." />
+            <EmptyLine text="لا توجد دورات مسجّلة لهذا الحساب بعد." />
           )}
         </Panel>
 
@@ -320,12 +307,12 @@ export function StudentHome() {
   )
 }
 
-const COURSE_TABS = ['الكل', 'قيد التعلم', 'مكتملة', 'غير مبدوءة'] as const
+const COURSE_TABS = ['الكل', 'قيد التعلّم', 'مكتملة', 'غير مبدوءة'] as const
 type CourseTab = (typeof COURSE_TABS)[number]
 
 function matchesTab(course: StudentCourseView, tab: CourseTab): boolean {
   if (tab === 'مكتملة') return course.progress >= 100
-  if (tab === 'قيد التعلم') return course.progress > 0 && course.progress < 100
+  if (tab === 'قيد التعلّم') return course.progress > 0 && course.progress < 100
   if (tab === 'غير مبدوءة') return course.progress === 0
   return true
 }
@@ -337,7 +324,7 @@ export function StudentCourses() {
   const visible = useMemo(() => courses.filter((course) => matchesTab(course, tab)), [courses, tab])
 
   return (
-    <StudentPage title="دوراتي" eyebrow="تابع تقدمك في المسارات المسجلة">
+    <StudentPage title="دوراتي" eyebrow="تابع تقدّمك في المسارات المسجّلة">
       <div className="student-tabs">
         {COURSE_TABS.map((t) => (
           <button className={t === tab ? 'is-active' : ''} key={t} type="button" onClick={() => setTab(t)}>{t}</button>
@@ -347,7 +334,7 @@ export function StudentCourses() {
         {visible.length ? (
           visible.map((course) => <CourseTile key={course.title} course={course} />)
         ) : (
-          <EmptyLine text={courses.length ? 'لا توجد دورات ضمن هذا التصنيف.' : 'لا توجد دورات مسجلة بعد.'} />
+          <EmptyLine text={courses.length ? 'لا توجد دورات ضمن هذا التصنيف.' : 'لا توجد دورات مسجّلة بعد.'} />
         )}
       </div>
     </StudentPage>
@@ -360,7 +347,7 @@ export function StudentProgressMap() {
   const avgProgress = courses.length ? courses.reduce((sum, course) => sum + course.progress, 0) / courses.length : 0
   const nodes = ['بداية', 'تعلم', 'تطبيق', 'مراجعة', 'إتمام', 'شهادة']
   return (
-    <StudentPage title="خريطة التقدم" eyebrow="رحلتك من البداية حتى الشهادة">
+    <StudentPage title="خريطة التقدّم" eyebrow="مسارك من أول درس حتى الشهادة">
       <Panel>
         <div className="student-roadmap">
           {nodes.map((n, i) => (
@@ -380,10 +367,10 @@ export function StudentProgressMap() {
           ))}
         </div>
       </Panel>
-      <Panel title="ملخص التقدم">
+      <Panel title="ملخص التقدّم">
         <div className="student-summary-row">
           <Badge tone="success">{formatArNumber(courses.filter((course) => course.progress >= 100).length)} مكتمل</Badge>
-          <Badge tone="brand">{formatArPercent(avgProgress)} متوسط التقدم</Badge>
+          <Badge tone="brand">{formatArPercent(avgProgress)} متوسط التقدّم</Badge>
           <Badge tone="warning">{formatArNumber(assignments.filter((assignment) => assignment.status !== 'GRADED').length)} مهام متبقية</Badge>
         </div>
       </Panel>
@@ -406,7 +393,8 @@ export function StudentAssignments() {
             <div>
               <Badge tone={a.tone}>{a.status}</Badge>
               <h3>{a.title}</h3>
-              <p>{a.course} · الموعد: {a.due} · الدرجة: {a.grade}</p>
+              {/* لا اسم دورة مختلَق: `assignment` لا يحمل عنوان دورته. */}
+              <p>الموعد: {a.due} · الدرجة: {a.grade}</p>
             </div>
             <Button to={`/student/assignments/${a.id}`} variant="secondary">عرض التفاصيل</Button>
           </Panel>
@@ -570,8 +558,8 @@ export function StudentAchievements() {
       </Panel>
       <div className="student-stats-grid">
         <Panel className="student-stat"><strong>{formatArNumber(courseCards.filter((course) => course.progress >= 100).length)}</strong><p>الدورات المكتملة</p></Panel>
-        <Panel className="student-stat"><strong>{formatArNumber(assignments.length)}</strong><p>الواجبات المسجلة</p></Panel>
-        <Panel className="student-stat"><strong>{formatArPercent(avgProgress)}</strong><p>متوسط التقدم</p></Panel>
+        <Panel className="student-stat"><strong>{formatArNumber(assignments.length)}</strong><p>الواجبات المسجّلة</p></Panel>
+        <Panel className="student-stat"><strong>{formatArPercent(avgProgress)}</strong><p>متوسط التقدّم</p></Panel>
         <Panel className="student-stat"><strong>{formatArNumber(0)}</strong><p>اختبارات ناجحة</p></Panel>
       </div>
       <Panel title="الشارات">

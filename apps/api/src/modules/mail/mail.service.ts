@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { BRAND } from '@etra/constants';
 
 export interface MailMessage {
   to: string;
@@ -38,11 +39,18 @@ export class MailService {
     );
   }
 
+  /**
+   * المُرسِل. الاحتياطي على نطاق إترا الموثَّق لدى المزوّد، لا على صندوق
+   * `onboarding@resend.dev` التجريبي: ذاك يسلّم للمالك وحده، فرسالة إعادة تعيين
+   * كلمة المرور لا تصل صاحبها إن غاب `MAIL_FROM` — وهو فشل صامت.
+   *
+   * واسم العرض بالعربية: هو ما يقرؤه المستلم في صندوقه.
+   */
   private from(): string {
     return (
       this.config.get<string>('MAIL_FROM') ??
       this.config.get<string>('PASSWORD_RESET_FROM') ??
-      'ETRA <onboarding@resend.dev>'
+      `${BRAND.nameAr} <no-reply@${BRAND.origin.replace(/^https?:\/\//, '')}>`
     );
   }
 

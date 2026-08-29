@@ -114,7 +114,7 @@ export function AdminCommunity() {
     <Container>
       <PageHeader
         title="المجتمع"
-        subtitle="الفئات التي ينشر فيها المتعلمون، والإشراف على المواضيع المنشورة."
+        subtitle="الفئات التي ينشر فيها المتعلّمون، والإشراف على المواضيع المنشورة."
       />
 
       <div className="adm-tabs">

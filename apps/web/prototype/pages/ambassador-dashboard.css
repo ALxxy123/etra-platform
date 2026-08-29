@@ -29,13 +29,6 @@
   line-height: 1.9;
 }
 
-.ambassador-hero__share {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 22px;
-}
-
 .ambassador-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -59,63 +52,85 @@
   gap: 22px;
 }
 
-.ambassador-grid--home,
-.ambassador-grid--charts,
+/* بقي `--profile` وحده: شاشتا الرئيسية والتحليلات لم تعودا تستعملان شبكة. */
 .ambassador-grid--profile {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-top: 22px;
 }
 
+/*
+ * بطاقة الرابط. عمود واحد لا شبكة من عمودين: زال العمود الثاني بزوال مولّد
+ * الـQR الوهمي (مربّعات عشوائية كانت تُعرض بـ`aria-label` يسمّيها «رمز QR»،
+ * وهي لا تُقرأ بأي ماسح).
+ */
 .ambassador-referral {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 18px;
-  align-items: center;
-}
-
-.ambassador-referral--compact {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
   color: #111827;
   background: rgba(255, 255, 255, 0.94);
 }
 
-.ambassador-referral h3 {
-  margin: 8px 0 0;
-  font-size: 22px;
-  font-weight: var(--fw-bold);
-}
-
-.ambassador-referral p:last-child {
-  margin-top: 8px;
-  color: #64748b;
-  direction: ltr;
-  text-align: right;
-}
-
-.ambassador-referral__actions {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-}
-
-.ambassador-qr {
-  width: 96px;
-  aspect-ratio: 1;
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 5px;
-  padding: 10px;
-  border-radius: 18px;
+/* الرابط لاتيني داخل صفحة RTL: يلزمه اتجاهه وكسر آمن للأسطر الطويلة. */
+.ambassador-referral__url {
+  margin: 0;
+  padding: 10px 14px;
+  width: 100%;
+  border-radius: 12px;
   background: #f8f5ff;
   border: 1px solid rgba(82, 52, 183, 0.14);
+  font-family: var(--font-mono, monospace);
+  font-size: 14px;
+  color: #4c1d95;
+  overflow-wrap: anywhere;
 }
 
-.ambassador-qr span {
-  border-radius: 4px;
-  background: rgba(82, 52, 183, 0.1);
+/* إشعار حالة البرنامج — يسبق كل شيء في شاشات السفير. */
+.ambassador-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
+  border-inline-start: 3px solid #d97706;
+  background: #fffbeb;
 }
 
-.ambassador-qr span.is-filled {
-  background: linear-gradient(135deg, #5234b7 0%, #9e59cd 100%);
+.ambassador-notice__text {
+  margin: 8px 0 0;
+  max-width: 68ch;
+  color: #78350f;
+  line-height: 1.7;
+}
+
+.ambassador-notice__link {
+  color: #92400e;
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+
+.ambassador-steps {
+  margin: 12px 0 0;
+  padding-inline-start: 20px;
+  display: grid;
+  gap: 8px;
+  color: #475569;
+  line-height: 1.7;
+}
+
+.ambassador-code-line {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(82, 52, 183, 0.12);
+  color: #475569;
+}
+
+.ambassador-code-line strong {
+  font-family: var(--font-mono, monospace);
+  font-size: 16px;
+  color: #4c1d95;
 }
 
 .ambassador-timeline {
@@ -134,67 +149,16 @@
   font-size: 14px;
 }
 
-.ambassador-mini-chart,
-.ambassador-chart {
-  width: 100%;
-  height: 250px;
-  margin-top: 12px;
-}
-
 .ambassador-section {
   margin-top: 22px;
 }
 
-.ambassador-section__head,
+/* بقيت وحدها بعد زوال ترويسة القسم ذات الزرّ، فدُمج تعريفاها. */
 .ambassador-balance {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 16px;
-  align-items: end;
-}
-
-.ambassador-custom-link {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 16px;
-  align-items: end;
-  margin-top: 22px;
-}
-
-.ambassador-filters {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 22px;
-}
-
-.ambassador-funnel {
-  margin-top: 22px;
-}
-
-.ambassador-funnel__row {
-  width: 100%;
-  min-height: 56px;
-  margin-top: 12px;
-  padding: 0 18px;
-  border-radius: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: #fff;
-  background: linear-gradient(135deg, #5234b7 0%, #9e59cd 100%);
-}
-
-.ambassador-funnel__row--mid {
-  width: 76%;
-}
-
-.ambassador-funnel__row--low {
-  width: 48%;
-}
-
-.ambassador-balance {
   grid-template-columns: 1.2fr 0.8fr;
+  gap: 16px;
+  align-items: end;
 }
 
 .ambassador-balance__main strong {
@@ -209,23 +173,6 @@
   display: block;
   margin-top: 6px;
   color: #64748b;
-}
-
-.ambassador-payout-history {
-  display: grid;
-  gap: 10px;
-  margin-top: 14px;
-}
-
-.ambassador-payout-history p {
-  margin: 0;
-  display: flex;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: #fbfaff;
-  color: #475569;
 }
 
 .ambassador-profile-card {
@@ -262,43 +209,8 @@
   line-height: 1.8;
 }
 
-.ambassador-tier {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 10px;
-  align-items: center;
-  margin: 22px 0 12px;
-}
-
-.ambassador-tier div {
-  height: 9px;
-  border-radius: 999px;
-  background: rgba(82, 52, 183, 0.12);
-  overflow: hidden;
-}
-
-.ambassador-tier i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(135deg, #5234b7 0%, #9e59cd 100%);
-}
-
-.ambassador-form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: 16px;
-}
-
-.ambassador-form-title {
-  margin-top: 24px;
-}
-
 @media (max-width: 1023px) {
   .ambassador-hero,
-  .ambassador-grid--home,
-  .ambassador-grid--charts,
   .ambassador-grid--profile,
   .ambassador-balance {
     grid-template-columns: 1fr;
@@ -307,21 +219,15 @@
   .ambassador-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .ambassador-notice {
+    align-items: flex-start;
+  }
 }
 
 @media (max-width: 767px) {
-  .ambassador-stats,
-  .ambassador-referral,
-  .ambassador-section__head,
-  .ambassador-custom-link,
-  .ambassador-filters,
-  .ambassador-form-grid {
+  /* `.ambassador-referral` صار عموداً مرناً، فلا يحتاج تجاوزاً هنا. */
+  .ambassador-stats {
     grid-template-columns: 1fr;
-  }
-
-  .ambassador-funnel__row,
-  .ambassador-funnel__row--mid,
-  .ambassador-funnel__row--low {
-    width: 100%;
   }
 }

@@ -55,8 +55,8 @@ export function PublicFooter() {
           ))}
         </nav>
 
-        <nav className="editorial-footer__column" aria-label="روابط المتعلمين">
-          <h2>للمتعلمين</h2>
+        <nav className="editorial-footer__column" aria-label="روابط المتعلّمين">
+          <h2>للمتعلّمين</h2>
           {learnerLinks.map((link) => (
             <Link key={link.to} to={link.to}>
               {link.label}

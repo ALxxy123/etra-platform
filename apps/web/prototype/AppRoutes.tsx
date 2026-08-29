@@ -17,7 +17,6 @@ import {
 import { PrivacyPage, TermsPage } from './pages/legalScreens'
 import { StoreProductsPage } from './pages/storePublicPages'
 import {
-  AmbassadorAnalytics,
   AmbassadorEarnings,
   AmbassadorHome,
   AmbassadorLinks,
@@ -189,7 +188,9 @@ export function AppRoutes() {
         <Route path="ambassador" element={<DashboardLayout />}>
           <Route index element={<AmbassadorHome />} />
           <Route path="links" element={<AmbassadorLinks />} />
-          <Route path="analytics" element={<AmbassadorAnalytics />} />
+          {/* حُذفت شاشة التحليلات (رسوم بمصفوفة فارغة وقمع تحويل صفر ثابت).
+              المسار يُحوَّل للعوائد بدل ٤٠٤ لمن حفظ الرابط. */}
+          <Route path="analytics" element={<Navigate to="/ambassador/earnings" replace />} />
           <Route path="earnings" element={<AmbassadorEarnings />} />
           <Route path="profile" element={<AmbassadorProfile />} />
         </Route>

@@ -26,7 +26,7 @@ describe('MailService — SNDR', () => {
     });
 
     const sent = await service.send({
-      to: 'student@example.com',
+      to: 'student@etra.sa',
       subject: 'رمز التحقق',
       html: '<p>123456</p>',
       text: '123456',
@@ -42,7 +42,7 @@ describe('MailService — SNDR', () => {
     };
     // اسم العرض يُرفض من SNDR — نرسل البريد وحده
     expect(body.from).toBe('no-reply@etra.sa');
-    expect(body.to).toEqual(['student@example.com']);
+    expect(body.to).toEqual(['student@etra.sa']);
     expect((init.headers as Record<string, string>).authorization).toBe(
       'Bearer sndr_live_test',
     );
@@ -62,7 +62,7 @@ describe('MailService — SNDR', () => {
 
     const service = serviceWith({ SNDR_API_KEY: 'bad' });
     await expect(
-      service.send({ to: 'a@b.co', subject: 's', html: 'h', text: 't' }),
+      service.send({ to: 'test@etra.sa', subject: 's', html: 'h', text: 't' }),
     ).resolves.toBe(false);
 
     vi.unstubAllGlobals();
@@ -72,7 +72,7 @@ describe('MailService — SNDR', () => {
     const service = serviceWith({});
     expect(service.isConfigured).toBe(false);
     await expect(
-      service.send({ to: 'a@b.co', subject: 's', html: 'h', text: 't' }),
+      service.send({ to: 'test@etra.sa', subject: 's', html: 'h', text: 't' }),
     ).resolves.toBe(false);
   });
 });

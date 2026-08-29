@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { LogOut, Menu, X } from 'lucide-react'
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Home, LogOut, Menu, X } from 'lucide-react'
+import { firstName, useBackendUser } from '../lib/backendClient'
 import {
   dashboardPathForRole,
   isEtraSessionAuthed,
@@ -65,6 +66,8 @@ export function DashboardLayout() {
   const expectedPrefix = `/${role}`
   const [drawerOpen, setDrawerOpen] = useState(false)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
+  // فوق العودة المبكّرة أدناه: الخطّافات لا تُستدعى شرطياً.
+  const user = useBackendUser()
 
   useEffect(() => {
     setDrawerOpen(false)
@@ -95,6 +98,8 @@ export function DashboardLayout() {
   }
 
   const roleLabel = ROLE_LABELS[role] ?? 'لوحة إترا'
+  // الاسم الأول وحده يكفي للتعريف، ولا يفيض عن عرض الشريط.
+  const userName = firstName(user?.fullName) || 'حسابك'
 
   const onLogout = () => {
     setDrawerOpen(false)
@@ -132,6 +137,28 @@ export function DashboardLayout() {
           <nav className="dash-sidebar__nav" aria-label={`${roleLabel} — أقسام`}>
             <SidebarNav groups={navGroups} />
           </nav>
+
+          {/*
+            تذييل الشريط الجانبي. كان زرّا الخروج الوحيدان داخل `dash-mobile-bar`
+            و`dash-drawer`، وكلاهما `display:none` فوق 1023px — فلا سبيل لأي دور
+            أن يسجّل خروجه على سطح المكتب. والأدمن أسوأ المتضرّرين: مساراته كلها
+            تحت `/admin`، ولا مدخل هنا يعيده للموقع العام، فيبقى الحلّ الوحيد
+            تعديل شريط العنوان يدوياً.
+          */}
+          <div className="dash-sidebar__footer">
+            <div className="dash-sidebar__identity">
+              <span className="dash-sidebar__identity-name">{userName}</span>
+              <span className="dash-sidebar__identity-role">{roleLabel}</span>
+            </div>
+            <Link to="/" className="dash-sidebar__site-link">
+              <Home size={16} strokeWidth={1.8} aria-hidden />
+              الموقع العام
+            </Link>
+            <button type="button" className="dash-sidebar__logout" onClick={onLogout}>
+              <LogOut size={16} strokeWidth={1.8} aria-hidden />
+              تسجيل الخروج
+            </button>
+          </div>
         </aside>
 
         {drawerOpen ? (

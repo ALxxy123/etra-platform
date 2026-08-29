@@ -116,8 +116,22 @@ describe('صدق النصوص العامة', () => {
    * «Public claims, testimonials, ratings, and metrics must come from real sources.»
    */
   it('لا يَعِد أيّ نصّ عام بعمولة أو أرباح للسفير', () => {
-    for (const claim of ['عمولة ٥٪', 'عمولة ٥ ٪', 'أرباح الشهر', '٠ تحويل']) {
+    for (const claim of ['أرباح الشهر', '٠ تحويل']) {
       expect(findFilesContaining(claim, PUBLIC_MARKETING), `ادّعاء «${claim}»`).toEqual([])
+    }
+  })
+
+  /**
+   * نسبة العمولة ممنوعة في **كل** الشيفرة لا في الصفحات العامة وحدها: كانت
+   * «٥٪» تعيش أيضاً عنواناً لعمود في جدول لوحة السفير. والباكند يدفع مبلغاً
+   * ثابتاً لكل إحالة (`commissionPerSubscription`) يختلف بين حساب وآخر، فأي
+   * نسبة مكتوبة رقمٌ لا يخصّ من يقرؤه.
+   *
+   * ومثلها حصّة المرشد: `finance.mentorSharePct` إعداد يعدّله الأدمن.
+   */
+  it('لا نسبة عمولة ولا حصّة مكتوبة في أي مكان', () => {
+    for (const pct of ['عمولة ٥٪', 'عمولة ٥ ٪', 'الإيرادات ٤٠٪', 'عمولة 5%']) {
+      expect(findFilesContaining(pct), `نسبة مثبّتة «${pct}»`).toEqual([])
     }
   })
 
@@ -131,6 +145,35 @@ describe('مصدر واحد لبيانات التواصل', () => {
   it('لا يُكتب الهاتف ولا البريد نصّاً خارج وحدة الثوابت', () => {
     for (const literal of [CONTACT.phoneE164, CONTACT.phoneDisplay, CONTACT.email]) {
       expect(findFilesContaining(literal), `بيانات تواصل مكرّرة «${literal}»`).toEqual([])
+    }
+  })
+
+  /** البريد انتقل إلى نطاق إترا؛ العنوان القديم لا يعود في أي سطح. */
+  it('لا أثر لبريد النطاق القديم', () => {
+    expect(findFilesContaining('etrahub@gmail.com')).toEqual([])
+    expect(CONTACT.email.endsWith('@etra.sa')).toBe(true)
+  })
+})
+
+describe('انضباط الكتابة', () => {
+  /**
+   * الشدّة: `docs/COPY.md` يعتمد الصور المشدّدة. كانت المنصة تخلط بين
+   * «المتعلمين» و«المتعلّمين» و«التعلم» و«التعلّم» في الشاشة الواحدة.
+   */
+  it('يلتزم الصور المشدّدة المعتمدة', () => {
+    const unshadda = ['المتعلمين', 'المتعلم ', 'التعلم', 'متعلمي', 'تقدمك', 'المسجلة']
+    for (const word of unshadda) {
+      expect(findFilesContaining(word), `صورة بلا شدّة «${word}»`).toEqual([])
+    }
+  })
+
+  /**
+   * اسم المنصة لا يُستعمل حشواً مكان بيانات يجهلها الباكند: كان يُعرض مدرّباً
+   * لكل دورة، واسمَ دورة لكل واجب.
+   */
+  it('لا يُملأ حقل مجهول باسم المنصة', () => {
+    for (const fabrication of ["mentor: 'منصة إترا'", "course: 'منصة إترا'"]) {
+      expect(findFilesContaining(fabrication), `تلفيق عرض «${fabrication}»`).toEqual([])
     }
   })
 })

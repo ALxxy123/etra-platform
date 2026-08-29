@@ -5,7 +5,7 @@ import { MentorApplicationsService } from './mentor-applications.service';
 const APPLICATION = {
   id: 'app-1',
   fullName: 'سارة',
-  email: 'sara@example.com',
+  email: 'sara@etra.sa',
   phone: null,
   domain: 'البرمجة',
   yearsOfExperience: 5,
@@ -19,6 +19,7 @@ const APPLICATION = {
   createdAt: new Date(),
   updatedAt: new Date(),
   reviewedBy: null,
+  createdUser: null,
 };
 
 function build(overrides: Record<string, unknown> = {}) {
@@ -61,7 +62,7 @@ describe('MentorApplicationsService — التقديم', () => {
     const { service } = build({ findPendingByEmail: vi.fn().mockResolvedValue(APPLICATION) });
 
     await expect(
-      service.apply({ ...APPLICATION, email: 'sara@example.com' } as never),
+      service.apply({ ...APPLICATION, email: 'sara@etra.sa' } as never),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
@@ -120,7 +121,7 @@ describe('MentorApplicationsService — القرار', () => {
       }),
     );
     // `false` = لا تُرسل الرسالة القياسية، فرسالة الترحيب تحلّ محلّها
-    expect(auth.requestPasswordReset).toHaveBeenCalledWith('sara@example.com', false);
+    expect(auth.requestPasswordReset).toHaveBeenCalledWith('sara@etra.sa', false);
     expect(mail.send).toHaveBeenCalled();
   });
 

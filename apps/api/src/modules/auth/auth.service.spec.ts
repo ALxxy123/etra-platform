@@ -45,7 +45,7 @@ describe('AuthService.register', () => {
 
     const result = await service.register({
       fullName: 'Mentor User',
-      email: 'mentor@example.com',
+      email: 'mentor@etra.sa',
       password: 'Passw0rd',
       role: 'MENTOR',
     });
@@ -62,7 +62,7 @@ describe('AuthService.loginWithGoogle', () => {
   /** مستخدم قائم مربوط بقوقل — الحالة التي يقع فيها مدير المنصة. */
   const googleUser = {
     id: 'user-g1',
-    email: 'admin@example.com',
+    email: 'admin@etra.sa',
     fullName: 'Admin',
     role: 'ADMIN',
     status: 'ACTIVE',
@@ -72,7 +72,7 @@ describe('AuthService.loginWithGoogle', () => {
   };
   const profile = {
     googleId: 'g-123',
-    email: 'admin@example.com',
+    email: 'admin@etra.sa',
     fullName: 'Admin',
     emailVerified: true,
     avatarUrl: undefined,
@@ -207,7 +207,7 @@ describe('AuthService.requestPasswordReset', () => {
       settingsStub(),
     );
 
-    await expect(service.requestPasswordReset('user@example.com')).rejects.toBeInstanceOf(
+    await expect(service.requestPasswordReset('user@etra.sa')).rejects.toBeInstanceOf(
       ServiceUnavailableException,
     );
     expect(prisma.user.findFirst).not.toHaveBeenCalled();
@@ -219,7 +219,7 @@ describe('AuthService.requestPasswordReset', () => {
       user: {
         findFirst: vi.fn().mockResolvedValue({
           id: 'user-1',
-          email: 'user@example.com',
+          email: 'user@etra.sa',
         }),
       },
       passwordResetToken: {
@@ -232,7 +232,7 @@ describe('AuthService.requestPasswordReset', () => {
     const config = {
       get: vi.fn((key: string) =>
         key === 'PASSWORD_RESET_URL'
-          ? 'https://etra.example.com/reset-password'
+          ? 'https://etra.sa/reset-password'
           : undefined,
       ),
     };
@@ -257,8 +257,8 @@ describe('AuthService.requestPasswordReset', () => {
       }),
     );
     const message = send.mock.calls[0]?.[0] as { to: string; text: string };
-    expect(message.to).toBe('user@example.com');
-    expect(message.text).toContain('https://etra.example.com/reset-password?token=');
+    expect(message.to).toBe('user@etra.sa');
+    expect(message.text).toContain('https://etra.sa/reset-password?token=');
     expect(message.text).toContain(result?.token);
   });
 
@@ -269,7 +269,7 @@ describe('AuthService.requestPasswordReset', () => {
   it('يُبطل روابط الاستعادة السابقة قبل إصدار رابط جديد', async () => {
     const prisma = {
       user: {
-        findFirst: vi.fn().mockResolvedValue({ id: 'user-1', email: 'u@e.com' }),
+        findFirst: vi.fn().mockResolvedValue({ id: 'user-1', email: 'user@etra.sa' }),
       },
       passwordResetToken: {
         create: vi.fn().mockResolvedValue({}),
@@ -300,7 +300,7 @@ describe('AuthService.requestPasswordReset', () => {
   it('surfaces a service error when the provider refuses the message', async () => {
     const prisma = {
       user: {
-        findFirst: vi.fn().mockResolvedValue({ id: 'u', email: 'u@e.com' }),
+        findFirst: vi.fn().mockResolvedValue({ id: 'user-1', email: 'user@etra.sa' }),
       },
       passwordResetToken: {
         create: vi.fn().mockResolvedValue({}),

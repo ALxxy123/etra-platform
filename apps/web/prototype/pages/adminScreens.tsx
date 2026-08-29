@@ -471,7 +471,7 @@ export function AdminTransactions() {
           {error}
         </p>
       ) : null}
-      {!rows.length ? <AdminEmpty text="لا توجد معاملات مسجلة بعد." /> : null}
+      {!rows.length ? <AdminEmpty text="لا توجد معاملات مسجّلة بعد." /> : null}
     </Container>
   )
 }
@@ -965,7 +965,7 @@ export function AdminStudentDetail() {
     <Container>
       <PageHeader title={`طالب #${id ?? '—'}`} actions={<Button variant="danger">تعليق</Button>} />
       <div style={{ display: 'flex', gap: 8 }}>
-        {['المعلومات', 'الاشتراك', 'التقدم', 'المدفوعات', 'النشاط', 'ملاحظات'].map((t, i) => (
+        {['المعلومات', 'الاشتراك', 'التقدّم', 'المدفوعات', 'النشاط', 'ملاحظات'].map((t, i) => (
           <Badge key={t} tone={i === 0 ? 'brand' : 'gray'}>
             {t}
           </Badge>

@@ -64,4 +64,29 @@ describe('قماش لوحة التحكّم وبنيتها', () => {
     expect(tsx).toMatch(/isDashboardPath \? \(\s*<div className="public-main">/)
     expect(tsx).toMatch(/!isDashboardPath \? \(\s*<a className="skip-link"/)
   })
+
+  /**
+   * عطل بلّغ عنه المستخدم: «الأدمن ما يقدر يطلع إذا سجّل».
+   *
+   * كان زرّا الخروج الوحيدان داخل `.dash-mobile-bar` و`.dash-drawer`، وكلاهما
+   * `display:none` فوق 1023px. فوق ذلك العرض لم يكن لأي دور مخرج من اللوحة،
+   * والأدمن أشدّهم حصاراً: مساراته كلها تحت `/admin` ولا مدخل يعيده للموقع
+   * العام، فيبقى تعديل شريط العنوان يدوياً هو الحلّ الوحيد.
+   */
+  it('يتيح تسجيل الخروج على سطح المكتب لا في الجوّال وحده', () => {
+    const dash = read('apps/web/prototype/layouts/DashboardLayout.tsx')
+    const css = read(DASH_CSS)
+
+    // الزرّ موجود في الشريط الجانبي — وهو الظاهر وحده فوق 1023px.
+    expect(dash).toContain('dash-sidebar__logout')
+    expect(dash).toContain('dash-sidebar__footer')
+
+    // ومخرج إلى الموقع العام بجانبه.
+    expect(dash).toContain('dash-sidebar__site-link')
+
+    // ولا يُخفى تذييل الشريط في أي استعلام وسائط.
+    const desktopOnly = css.slice(0, css.indexOf('@media (max-width: 1023px)'))
+    expect(desktopOnly).toContain('.dash-sidebar__footer')
+    expect(desktopOnly).toContain('.dash-sidebar__logout')
+  })
 })

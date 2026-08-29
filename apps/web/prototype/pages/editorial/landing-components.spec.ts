@@ -86,12 +86,12 @@ describe('editorial bootcamp programme', () => {
     const markup = renderProgramme(
       bootcamp({
         title: 'معسكر تحليل البيانات',
-        thumbnailUrl: 'https://example.com/person.jpg',
+        thumbnailUrl: 'https://external-test.example.com/person.jpg',
       }),
     )
 
     expect(markup).toContain('/editorial/etra-data-fallback.webp')
-    expect(markup).not.toContain('https://example.com/person.jpg')
+    expect(markup).not.toContain('https://external-test.example.com/person.jpg')
     expect(markup).not.toContain('etra-workshop-fallback.webp')
   })
 })

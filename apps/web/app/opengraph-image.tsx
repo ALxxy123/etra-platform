@@ -131,7 +131,7 @@ export default async function OpengraphImage() {
           <img src={logo} width={150} height={150} alt="" />
         </div>
         <RtlLine
-          text="منصة إترا"
+          text="إترا"
           style={{
             fontSize: 72,
             fontWeight: 400,

@@ -92,7 +92,7 @@ type AsyncHandle<T> = Async<T> & { reload: () => void }
 
 /**
  * `useBackendData` يبتلع الأخطاء ويعيد القيمة الابتدائية، وهو مقبول للوحات
- * الملخّص لكنه كارثي هنا: «لست مسجلاً في هذه الدورة» يظهر كدورة فارغة. هذا
+ * الملخّص لكنه كارثي هنا: «لست مسجّلاً في هذه الدورة» يظهر كدورة فارغة. هذا
  * الخطّاف يُبقي الخطأ ظاهراً.
  */
 function useAsync<T>(load: () => Promise<T>, deps: unknown[]): AsyncHandle<T> {
@@ -243,7 +243,7 @@ export function StudentCoursePage() {
               to={`/student/courses/${course.id}/lessons/${firstUnfinished.id}`}
               variant="primary"
             >
-              {percent > 0 ? 'متابعة التعلم' : 'ابدأ الدورة'}
+              {percent > 0 ? 'متابعة التعلّم' : 'ابدأ الدورة'}
             </Button>
           </div>
         ) : null}
@@ -254,7 +254,7 @@ export function StudentCoursePage() {
           <strong>{formatArPercent(percent)}</strong>
           <span>نسبة الإتمام</span>
         </div>
-        <div className="student-progress" aria-label={`نسبة التقدم ${percent}%`}>
+        <div className="student-progress" aria-label={`نسبة التقدّم ${percent}%`}>
           <span style={{ width: `${percent}%` }} />
         </div>
         <p>
@@ -479,7 +479,7 @@ export function StudentLessonPage() {
         tone: 'ok',
         text: result.completed
           ? 'أكملت الدورة بالكامل — شهادتك قيد الإصدار.'
-          : `تم حفظ التقدم (${formatArPercent(result.progressPercent)}).`,
+          : `تم حفظ التقدّم (${formatArPercent(result.progressPercent)}).`,
       })
       const next = lessons[index + 1]
       if (next && !result.completed) {
@@ -491,7 +491,7 @@ export function StudentLessonPage() {
     } catch (error) {
       setNotice({
         tone: 'error',
-        text: backendErrorMessage(error, 'تعذّر حفظ التقدم — حاول مجدداً'),
+        text: backendErrorMessage(error, 'تعذّر حفظ التقدّم — حاول مجدداً'),
       })
     } finally {
       setSaving(false)

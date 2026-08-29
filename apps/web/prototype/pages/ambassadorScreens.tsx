@@ -1,26 +1,35 @@
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
-import { CheckCircle2, Link2, TrendingUp, Wallet } from 'lucide-react'
+import { useState } from 'react'
+import { CheckCircle2, Copy, Link2, Wallet } from 'lucide-react'
+import { BRAND, CONTACT, mailtoUrl } from '@etra/constants'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Card } from '../components/Card/Card'
 import { Container } from '../components/Container/Container'
-import { InputField, SelectField } from '../components/InputField/InputField'
 import { PageHeader } from '../components/PageHeader/PageHeader'
 import { StatCard } from '../components/StatCard/StatCard'
 import { Table } from '../components/Table/Table'
 import { firstName, useBackendData, useBackendUser } from '../lib/backendClient'
+import { copyText } from '../lib/clipboard'
 import { formatArCurrency, formatArNumber } from '../lib/formatAr'
 import './ambassador-dashboard.css'
+
+/**
+ * لوحة السفير.
+ *
+ * **ما يوفّره الباكند لهذا الدور ثلاثة مسارات قراءة فقط:** `/ambassadors/dashboard`
+ * و`/ambassadors/referrals` و`/ambassadors/earnings`. لا مسار لإنشاء رابط مخصّص،
+ * ولا لطلب سحب (السحوبات يُنشئها الأدمن عبر `POST /ambassadors/admin/payouts`)،
+ * ولا لحفظ بيانات بنكية، ولا لتتبّع النقرات.
+ *
+ * فحُذف من هذه الصفحة كل زرّ ومقياس لا يقابله شيء: مولّد QR وهمي مرسوم بمربّعات
+ * عشوائية، ورسوم بيانية تُغذّى بمصفوفة فارغة أبداً، وعدّاد نقرات ثابت على صفر،
+ * ومستويات سفير لا وجود لها في المخطّط، ومرشّحات لا ترشّح.
+ *
+ * **وحالة البرنامج معلنة في أعلى الصفحة:** `recordReferral` لا يُستدعى إلا في
+ * فرع `SUBSCRIPTION` من `payments.service`، وشراء الاشتراك مرفوض في
+ * `payments.controller`. أي أن الرصيد لا يتحرّك اليوم مهما بلغت المشاركة، وإخفاء
+ * ذلك عن السفير وتركه ينتظر عائداً لا يأتي أسوأ من مصارحته.
+ */
 
 type AmbassadorDashboardData = {
   code: string
@@ -37,12 +46,6 @@ type AmbassadorReferral = {
   status: string
   commissionAmount: number
   createdAt: string
-  subscription?: {
-    plan?: string
-    status?: string
-    createdAt?: string
-    user?: { fullName?: string | null; email?: string | null } | null
-  } | null
 }
 
 type AmbassadorPayout = {
@@ -51,31 +54,6 @@ type AmbassadorPayout = {
   status: string
   createdAt: string
   reference?: string | null
-}
-
-type AmbassadorLinkRow = {
-  id: string
-  name: string
-  url: string
-  clicks: string
-  conversions: string
-}
-
-type AmbassadorEventRow = {
-  id: string
-  date: string
-  link: string
-  action: string
-  result: string
-}
-
-type AmbassadorPayoutRow = {
-  id: string
-  product: string
-  date: string
-  amount: string
-  commission: string
-  status: string
 }
 
 const EMPTY_DASHBOARD: AmbassadorDashboardData = {
@@ -89,7 +67,6 @@ const EMPTY_DASHBOARD: AmbassadorDashboardData = {
 }
 const EMPTY_REFERRALS: AmbassadorReferral[] = []
 const EMPTY_PAYOUTS: AmbassadorPayout[] = []
-const EMPTY_TREND: Array<{ day: string; clicks: number; conversions: number }> = []
 
 function useAmbassadorData() {
   return {
@@ -102,257 +79,185 @@ function useAmbassadorData() {
 
 function referralUrl(code: string): string {
   if (!code) return ''
-  const origin = typeof window === 'undefined' ? 'https://etra.sa' : window.location.origin
+  const origin = typeof window === 'undefined' ? BRAND.origin : window.location.origin
   return `${origin}/r/${code}`
 }
 
-function linkRows(dashboard: AmbassadorDashboardData): AmbassadorLinkRow[] {
-  const url = referralUrl(dashboard.code)
-  if (!url) return []
-  return [{
-    id: 'general',
-    name: 'رابط الإحالة العام',
-    url,
-    clicks: formatArNumber(0),
-    conversions: formatArNumber(dashboard.totalReferrals),
-  }]
+function arDate(value: string): string {
+  return new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(value))
 }
 
-function eventRows(referrals: AmbassadorReferral[]): AmbassadorEventRow[] {
-  return referrals.map((referral) => ({
-    id: referral.id,
-    date: new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(referral.createdAt)),
-    link: 'رابط الإحالة العام',
-    action: 'اشتراك',
-    result: statusLabel(referral.status),
-  }))
-}
-
-function payoutRows(referrals: AmbassadorReferral[]): AmbassadorPayoutRow[] {
-  return referrals.map((referral) => ({
-    id: referral.id,
-    product: referral.subscription?.plan === 'YEARLY' ? 'اشتراك سنوي' : 'اشتراك شهري',
-    date: new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(referral.createdAt)),
-    amount: formatArCurrency(0),
-    commission: formatArCurrency(Number(referral.commissionAmount ?? 0)),
-    status: statusLabel(referral.status),
-  }))
-}
-
-function statusLabel(status: string) {
+function statusLabel(status: string): string {
   if (status === 'PAID') return 'مدفوع'
   if (status === 'APPROVED') return 'معتمد'
-  if (status === 'CANCELLED') return 'ملغي'
-  return 'معلق'
+  if (status === 'CANCELLED') return 'ملغى'
+  return 'قيد المراجعة'
+}
+
+function statusTone(status: string): 'success' | 'brand' | 'gray' | 'warning' {
+  if (status === 'PAID') return 'success'
+  if (status === 'APPROVED') return 'brand'
+  if (status === 'CANCELLED') return 'gray'
+  return 'warning'
 }
 
 function AmbassadorEmpty({ text }: { text: string }) {
   return <p className="ambassador-empty-line">{text}</p>
 }
 
-function QRMock() {
+/**
+ * إشعار حالة البرنامج. يظهر في كل شاشات السفير لأن القيد يسري عليها جميعاً.
+ */
+function ProgramNotice() {
   return (
-    <div className="ambassador-qr" aria-label="رمز QR لرابط الإحالة">
-      {Array.from({ length: 25 }).map((_, i) => (
-        <span key={i} className={i % 2 === 0 || i === 7 || i === 18 ? 'is-filled' : ''} />
-      ))}
-    </div>
+    <Card className="ambassador-card ambassador-notice" role="note">
+      <div>
+        <Badge tone="warning">البرنامج قيد التفعيل</Badge>
+        <p className="ambassador-notice__text">
+          رابط الإحالة يعمل وتُسجَّل زياراته، غير أنّ احتساب العوائد لم يُفعَّل بعد.
+          سنعلن آلية الاحتساب وشروطها قبل تشغيلها، ولن يضيع ما يُسجَّل باسمك في
+          هذه المرحلة.
+        </p>
+      </div>
+      <a className="ambassador-notice__link" href={mailtoUrl('استفسار عن برنامج السفراء')}>
+        استفسر عن البرنامج
+      </a>
+    </Card>
   )
 }
 
-function ReferralWidget({ compact = false, url }: { compact?: boolean; url: string }) {
+/** بطاقة الرابط. النسخ يعمل فعلاً، ويؤكّد فقط حين ينجح. */
+function ReferralCard({ url }: { url: string }) {
+  const [copied, setCopied] = useState(false)
+
+  const onCopy = async () => {
+    const ok = await copyText(url)
+    if (!ok) return
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 2000)
+  }
+
   return (
-    <Card className={`ambassador-card ambassador-referral${compact ? ' ambassador-referral--compact' : ''}`.trim()}>
-      <div>
-        <p className="ambassador-kicker">رابط الإحالة</p>
-        <h3>شارك رابطك وابدأ بجمع العمولات</h3>
-        <p>{url || 'يظهر الرابط بعد تفعيل ملف السفير'}</p>
-      </div>
-      <div className="ambassador-referral__actions">
-        <QRMock />
-        <Button variant="primary" size="sm">نسخ الرابط</Button>
-        <Button variant="secondary" size="sm">تحميل QR</Button>
-      </div>
+    <Card className="ambassador-card ambassador-referral">
+      <p className="ambassador-kicker">رابط الإحالة الخاص بك</p>
+      {url ? (
+        <>
+          <p className="ambassador-referral__url" dir="ltr">{url}</p>
+          <Button variant="primary" size="sm" onClick={() => { void onCopy() }}>
+            <Copy size={16} strokeWidth={1.8} aria-hidden />
+            {copied ? 'نُسخ الرابط' : 'نسخ الرابط'}
+          </Button>
+          {/* تأكيد للقارئات الشاشية أيضاً، لا للبصر وحده.
+              `.visually-hidden` معرَّف في `prototype/index.css`. */}
+          <span className="visually-hidden" role="status">
+            {copied ? 'نُسخ رابط الإحالة إلى الحافظة' : ''}
+          </span>
+        </>
+      ) : (
+        <AmbassadorEmpty text="لم يُفعَّل رمز إحالة لهذا الحساب بعد. تواصل مع فريق إترا لتفعيله." />
+      )}
     </Card>
   )
 }
 
 export function AmbassadorHome() {
-  const { dashboard, referrals } = useAmbassadorData()
+  const { user, dashboard, referrals } = useAmbassadorData()
   const url = referralUrl(dashboard.code)
-  const activity = eventRows(referrals)
+  const recent = referrals.slice(0, 5)
 
   return (
     <Container>
-      <PageHeader title="لوحة السفير" meta="تابع روابطك، التحويلات، والأرباح من مكان واحد." />
+      <PageHeader
+        title={`مرحباً، ${firstName(user?.fullName)}`}
+        meta="رابط الإحالة الخاص بك، وما سُجّل عبره حتى الآن."
+      />
+
+      <ProgramNotice />
+
       <section className="ambassador-hero">
         <div>
-          <Badge tone="brand">أنت على المسار الصحيح</Badge>
-          <h2>شارك إترا مع مجتمعك التقني</h2>
-          <p>استخدم روابط الإحالة، تابع الأداء، واطلب سحب أرباحك بسهولة.</p>
-          <div className="ambassador-hero__share">
-            <Button variant="secondary" size="sm">واتساب</Button>
-            <Button variant="secondary" size="sm">X</Button>
-            <Button variant="secondary" size="sm">لينكدإن</Button>
-          </div>
+          <h2>عرّف مجتمعك التقني ببرامج إترا</h2>
+          <p>
+            شارك رابطك مع من ترى أنّ برامج إترا تناسبه. كل تسجيل يصل عبره يُنسب
+            إليك ويظهر في هذه اللوحة.
+          </p>
         </div>
-        <ReferralWidget compact url={url} />
+        <ReferralCard url={url} />
       </section>
 
+      {/* المقاييس الأربعة كلّها من `/ambassadors/dashboard` — لا رقم مشتقّ ولا
+          مقدَّر. حُذف «النقرات» لأن الباكند لا يعدّها. */}
       <div className="ambassador-stats">
-        <StatCard icon={<Link2 size={18} strokeWidth={1.8} aria-hidden />} label="إجمالي الإحالات" value={formatArNumber(dashboard.totalReferrals)} />
-        <StatCard icon={<CheckCircle2 size={18} strokeWidth={1.8} aria-hidden />} label="التحويلات" value={formatArNumber(dashboard.activeReferrals)} />
-        <StatCard icon={<Wallet size={18} strokeWidth={1.8} aria-hidden />} label="أرباح معلقة" value={formatArCurrency(dashboard.pendingEarnings)} />
-        <StatCard icon={<TrendingUp size={18} strokeWidth={1.8} aria-hidden />} label="إجمالي الأرباح المدفوعة" value={formatArCurrency(dashboard.paidEarnings)} />
+        <StatCard
+          icon={<Link2 size={18} strokeWidth={1.8} aria-hidden />}
+          label="إجمالي الإحالات"
+          value={formatArNumber(dashboard.totalReferrals)}
+        />
+        <StatCard
+          icon={<CheckCircle2 size={18} strokeWidth={1.8} aria-hidden />}
+          label="إحالات نشطة"
+          value={formatArNumber(dashboard.activeReferrals)}
+        />
+        <StatCard
+          icon={<Wallet size={18} strokeWidth={1.8} aria-hidden />}
+          label="رصيد قيد المراجعة"
+          value={formatArCurrency(dashboard.pendingEarnings)}
+        />
+        <StatCard
+          icon={<Wallet size={18} strokeWidth={1.8} aria-hidden />}
+          label="إجمالي المدفوع"
+          value={formatArCurrency(dashboard.paidEarnings)}
+        />
       </div>
 
-      <div className="ambassador-grid ambassador-grid--home">
-        <Card className="ambassador-card">
-          <h3 className="etra-h4">أحدث النشاط</h3>
+      <Card className="ambassador-card ambassador-section">
+        <h3 className="etra-h4">أحدث الإحالات</h3>
+        {recent.length ? (
           <div className="ambassador-timeline">
-            {activity.length ? activity.slice(0, 5).map((item) => (
-              <p key={item.id}>{item.action} · {item.result}</p>
-            )) : <AmbassadorEmpty text="لا توجد إحالات مسجلة بعد." />}
+            {recent.map((referral) => (
+              <p key={referral.id}>
+                <strong>{arDate(referral.createdAt)}</strong>
+                <span>
+                  {formatArCurrency(Number(referral.commissionAmount ?? 0))} ·{' '}
+                  {statusLabel(referral.status)}
+                </span>
+              </p>
+            ))}
           </div>
-        </Card>
-        <Card className="ambassador-card">
-          <h3 className="etra-h4">نظرة سريعة</h3>
-          <div className="ambassador-mini-chart">
-            <ResponsiveContainer>
-              <LineChart data={EMPTY_TREND}>
-                <XAxis dataKey="day" hide />
-                <YAxis hide />
-                <Tooltip />
-                <Line type="monotone" dataKey="clicks" stroke="#5234B7" strokeWidth={3} dot={false} />
-                <Line type="monotone" dataKey="conversions" stroke="#9E59CD" strokeWidth={3} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-      </div>
+        ) : (
+          <AmbassadorEmpty text="لا توجد إحالات مسجّلة بعد. شارك رابطك لتبدأ." />
+        )}
+      </Card>
     </Container>
   )
 }
 
 export function AmbassadorLinks() {
   const { dashboard } = useAmbassadorData()
-  const rows = linkRows(dashboard)
+  const url = referralUrl(dashboard.code)
 
   return (
     <Container>
-      <PageHeader title="روابط الإحالة" actions={<Button variant="primary">إنشاء رابط مخصص</Button>} />
-      <ReferralWidget url={referralUrl(dashboard.code)} />
-      <Card className="ambassador-card ambassador-section">
-        <div className="ambassador-section__head">
-          <div>
-            <h3 className="etra-h4">روابط المنتجات</h3>
-            <p className="etra-small">روابط جاهزة لكل مسار أو اشتراك مع إحصاءات مختصرة.</p>
-          </div>
-          <SelectField aria-label="اختيار الرابط" defaultValue="all">
-            <option value="all">كل الروابط</option>
-            <option value="courses">المسارات</option>
-            <option value="subscriptions">الاشتراكات</option>
-          </SelectField>
-        </div>
-        <Table
-          rowKey={(r) => r.id}
-          columns={[
-            { key: 'name', header: 'المنتج', render: (r) => r.name },
-            { key: 'url', header: 'الرابط', render: (r) => <span dir="ltr">{r.url}</span> },
-            { key: 'clicks', header: 'النقرات', render: (r) => r.clicks },
-            { key: 'conversions', header: 'التحويلات', render: (r) => r.conversions },
-            { key: 'action', header: '', render: () => <Button size="sm" variant="ghost">نسخ</Button> },
-          ]}
-          rows={rows}
-        />
-        {!rows.length ? <AmbassadorEmpty text="لا يوجد رابط إحالة مفعل لهذا الحساب." /> : null}
-      </Card>
-      <Card className="ambassador-card ambassador-custom-link">
-        <h3 className="etra-h4">مولّد QR</h3>
-        <QRMock />
-        <InputField label="اسم الحملة" placeholder="" />
-        <Button variant="secondary">توليد رابط وQR</Button>
-      </Card>
-    </Container>
-  )
-}
+      <PageHeader title="رابط الإحالة" meta="رابط واحد باسمك، تنسب إليه كل التسجيلات القادمة عبره." />
 
-export function AmbassadorAnalytics() {
-  const { dashboard, referrals } = useAmbassadorData()
-  const links = linkRows(dashboard)
-  const events = eventRows(referrals)
+      <ProgramNotice />
 
-  return (
-    <Container>
-      <PageHeader title="التحليلات" actions={<Button variant="secondary">تغيير المدة</Button>} />
-      <div className="ambassador-filters">
-        <InputField label="من" type="date" defaultValue="" />
-        <InputField label="إلى" type="date" defaultValue="" />
-        <SelectField label="الرابط" defaultValue="all">
-          <option value="all">كل الروابط</option>
-          <option value="general">الرابط العام</option>
-          <option value="pro">اشتراك متقدم</option>
-        </SelectField>
-      </div>
-      <div className="ambassador-grid ambassador-grid--charts">
-        <Card className="ambassador-card">
-          <h3 className="etra-h4">النقرات والتحويلات</h3>
-          <div className="ambassador-chart">
-            <ResponsiveContainer>
-              <LineChart data={EMPTY_TREND}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(82,52,183,0.12)" />
-                <XAxis dataKey="day" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip />
-                <Line type="monotone" dataKey="clicks" stroke="#5234B7" strokeWidth={3} name="النقرات" />
-                <Line type="monotone" dataKey="conversions" stroke="#9E59CD" strokeWidth={3} name="التحويلات" />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-        <Card className="ambassador-card">
-          <h3 className="etra-h4">أفضل المنتجات أداءً</h3>
-          <div className="ambassador-chart">
-            <ResponsiveContainer>
-              <BarChart data={links}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(82,52,183,0.12)" />
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip />
-                <Bar dataKey="clicks" fill="#9E59CD" radius={[8, 8, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-      </div>
-      <Card className="ambassador-card ambassador-funnel">
-        <h3 className="etra-h4">قمع التحويل</h3>
-        <div className="ambassador-funnel__row">
-          <span>زيارات</span>
-          <strong>{formatArNumber(0)}</strong>
-        </div>
-        <div className="ambassador-funnel__row ambassador-funnel__row--mid">
-          <span>تسجيل</span>
-          <strong>{formatArNumber(dashboard.totalReferrals)}</strong>
-        </div>
-        <div className="ambassador-funnel__row ambassador-funnel__row--low">
-          <span>شراء</span>
-          <strong>{formatArNumber(dashboard.activeReferrals)}</strong>
-        </div>
-      </Card>
+      <ReferralCard url={url} />
+
       <Card className="ambassador-card ambassador-section">
-        <h3 className="etra-h4">سجل الأحداث</h3>
-        <Table
-          rowKey={(r) => r.id}
-          columns={[
-            { key: 'date', header: 'التاريخ', render: (r) => r.date },
-            { key: 'link', header: 'الرابط', render: (r) => r.link },
-            { key: 'action', header: 'الإجراء', render: (r) => r.action },
-            { key: 'result', header: 'النتيجة', render: (r) => <Badge tone={r.action === 'شراء' ? 'success' : 'brand'}>{r.result}</Badge> },
-          ]}
-          rows={events}
-        />
-        {!events.length ? <AmbassadorEmpty text="لا توجد أحداث إحالة مسجلة بعد." /> : null}
+        <h3 className="etra-h4">كيف يُحتسب التسجيل؟</h3>
+        <ol className="ambassador-steps">
+          <li>تشارك رابطك، فيفتح الزائر منصة إترا من خلاله.</li>
+          <li>يُنشئ الزائر حساباً ويشتري برنامجاً.</li>
+          <li>تُسجَّل الإحالة باسمك وتظهر في «أحدث الإحالات» بحالتها.</li>
+          <li>يراجع فريق إترا الإحالة قبل اعتمادها.</li>
+        </ol>
+        {/* الرمز نفسه يُعرض: مفيد للمشاركة الشفهية وفي المواد المطبوعة. */}
+        {dashboard.code ? (
+          <p className="ambassador-code-line">
+            رمزك: <strong dir="ltr">{dashboard.code}</strong>
+          </p>
+        ) : null}
       </Card>
     </Container>
   )
@@ -360,48 +265,84 @@ export function AmbassadorAnalytics() {
 
 export function AmbassadorEarnings() {
   const { dashboard, referrals, payouts } = useAmbassadorData()
-  const commissions = payoutRows(referrals)
 
   return (
     <Container>
-      <PageHeader title="الأرباح" actions={<Button variant="primary">طلب سحب</Button>} />
+      <PageHeader title="العوائد" meta="ما سُجّل باسمك، وما صُرف منه." />
+
+      <ProgramNotice />
+
       <section className="ambassador-balance">
         <Card className="ambassador-card ambassador-balance__main">
-          <p className="ambassador-kicker">الرصيد المتاح</p>
+          <p className="ambassador-kicker">رصيد قيد المراجعة</p>
           <strong>{formatArCurrency(dashboard.pendingEarnings)}</strong>
-          <span>الحد الأدنى للسحب: ١٠٠ ريال</span>
+          <span>يُعتمد بعد مراجعة فريق إترا للإحالات المرتبطة به.</span>
         </Card>
         <Card className="ambassador-card">
-          <h3 className="etra-h4">الصرف القادم</h3>
-          <p className="etra-body">تظهر معلومات الصرف عند إنشاء طلب دفع.</p>
-          <Badge tone="warning">بانتظار طلب</Badge>
+          <h3 className="etra-h4">الصرف</h3>
+          {/* لا زرّ «طلب سحب»: السحوبات يُنشئها الأدمن وحده
+              (`POST /ambassadors/admin/payouts`)، ولا مسار يقدّم به السفير طلباً.
+              زرٌّ بلا مسار يَعِد بإجراء لا يقع. */}
+          <p className="etra-body">
+            يتولّى فريق إترا صرف المستحقّات المعتمدة. للاستفسار عن دفعة، راسلنا
+            على <span dir="ltr">{CONTACT.email}</span>.
+          </p>
         </Card>
       </section>
+
       <Card className="ambassador-card ambassador-section">
-        <h3 className="etra-h4">تفصيل العمولات</h3>
+        <h3 className="etra-h4">تفصيل الإحالات</h3>
+        {/* العمود «العمولة» لا «عمولة ٥٪»: الباكند يدفع مبلغاً ثابتاً لكل إحالة
+            (`commissionPerSubscription`) لا نسبة مئوية، والقيمة تختلف بين حساب
+            وآخر. عنوان يثبّت نسبة يعرض على السفير رقماً لا يخصّه. */}
         <Table
           rowKey={(r) => r.id}
           columns={[
-            { key: 'product', header: 'المنتج', render: (r) => r.product },
-            { key: 'date', header: 'تاريخ البيع', render: (r) => r.date },
-            { key: 'amount', header: 'المبلغ', render: (r) => r.amount },
-            { key: 'commission', header: 'عمولة ٥٪', render: (r) => r.commission },
-            { key: 'status', header: 'الحالة', render: (r) => <Badge tone={r.status === 'مدفوع' ? 'success' : r.status === 'معالجة' ? 'info' : 'warning'}>{r.status}</Badge> },
+            { key: 'date', header: 'التاريخ', render: (r) => arDate(r.createdAt) },
+            {
+              key: 'commission',
+              header: 'العمولة',
+              render: (r) => formatArCurrency(Number(r.commissionAmount ?? 0)),
+            },
+            {
+              key: 'status',
+              header: 'الحالة',
+              render: (r) => <Badge tone={statusTone(r.status)}>{statusLabel(r.status)}</Badge>,
+            },
           ]}
-          rows={commissions}
+          rows={referrals}
         />
-        {!commissions.length ? <AmbassadorEmpty text="لا توجد عمولات مسجلة بعد." /> : null}
+        {!referrals.length ? <AmbassadorEmpty text="لا توجد إحالات مسجّلة بعد." /> : null}
       </Card>
+
       <Card className="ambassador-card ambassador-section">
-        <h3 className="etra-h4">سجل السحوبات</h3>
-        <div className="ambassador-payout-history">
-          {payouts.length ? payouts.map((payout) => (
-            <p key={payout.id}>
-              <strong>{new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(payout.createdAt))}</strong>
-              <span>{formatArCurrency(Number(payout.amount ?? 0))} — {statusLabel(payout.status)}</span>
-            </p>
-          )) : <AmbassadorEmpty text="لا توجد سحوبات محفوظة لهذا الحساب." />}
-        </div>
+        <h3 className="etra-h4">سجل الصرف</h3>
+        {payouts.length ? (
+          <Table
+            rowKey={(r) => r.id}
+            columns={[
+              { key: 'date', header: 'التاريخ', render: (r) => arDate(r.createdAt) },
+              {
+                key: 'amount',
+                header: 'المبلغ',
+                render: (r) => formatArCurrency(Number(r.amount ?? 0)),
+              },
+              {
+                key: 'reference',
+                header: 'المرجع',
+                render: (r) => (r.reference ? <span dir="ltr">{r.reference}</span> : '—'),
+              },
+              {
+                key: 'status',
+                header: 'الحالة',
+                render: (r) => <Badge tone={statusTone(r.status)}>{statusLabel(r.status)}</Badge>,
+              },
+            ]}
+            rows={payouts}
+          />
+        ) : (
+          <AmbassadorEmpty text="لا توجد عمليات صرف على هذا الحساب." />
+        )}
       </Card>
     </Container>
   )
@@ -412,36 +353,47 @@ export function AmbassadorProfile() {
 
   return (
     <Container>
-      <PageHeader title="الملف الشخصي" />
+      <PageHeader title="الملف الشخصي" meta="بيانات حسابك كسفير في إترا." />
+
       <div className="ambassador-grid ambassador-grid--profile">
         <Card className="ambassador-card ambassador-profile-card">
-          <div className="ambassador-profile-card__avatar">{firstName(user?.fullName).slice(0, 1)}</div>
-          <h3>{user?.fullName ?? 'السفير'}</h3>
-          <p>سفير إترا في مجتمع التقنية</p>
-          <Badge tone="brand">عمولة {formatArCurrency(dashboard.commissionPerSubscription)}</Badge>
-          <div className="ambassador-tier">
-            <span>{formatArNumber(dashboard.totalReferrals)}</span>
-            <div><i style={{ width: `${Math.min(100, dashboard.totalReferrals * 10)}%` }} /></div>
-            <span>{formatArNumber(10)}</span>
+          <div className="ambassador-profile-card__avatar" aria-hidden>
+            {firstName(user?.fullName).slice(0, 1)}
           </div>
-          <p className="etra-small">تظهر مستويات السفير حسب الإحالات المسجلة في الباكند.</p>
+          <h3>{user?.fullName ?? 'سفير إترا'}</h3>
+          {user?.email ? <p dir="ltr">{user.email}</p> : null}
+          {/* لا شارة «عمولة …» حين تكون صفراً: الحساب غير مُعدّ بعد، وعرض صفر
+              كأنه قيمة معتمدة تضليل. ولا «مستويات سفير» — لا وجود لها في المخطّط. */}
+          {dashboard.commissionPerSubscription > 0 ? (
+            <Badge tone="brand">
+              العمولة لكل إحالة: {formatArCurrency(dashboard.commissionPerSubscription)}
+            </Badge>
+          ) : (
+            <Badge tone="gray">لم تُحدَّد قيمة العمولة بعد</Badge>
+          )}
         </Card>
+
         <Card className="ambassador-card">
-          <h3 className="etra-h4">البيانات الشخصية</h3>
-          <div className="ambassador-form-grid">
-            <InputField label="الاسم" defaultValue={user?.fullName ?? ''} />
-            <InputField label="البريد الإلكتروني" defaultValue={user?.email ?? ''} />
-            <InputField label="رقم الجوال" defaultValue="" />
-            <InputField label="المدينة" defaultValue="" />
-          </div>
-          <h3 className="etra-h4 ambassador-form-title">طريقة الدفع</h3>
-          <div className="ambassador-form-grid">
-            <InputField label="اسم البنك" defaultValue="" />
-            <InputField label="IBAN" defaultValue="" dir="ltr" />
-          </div>
-          <Button variant="primary" style={{ marginTop: 16 }}>حفظ التغييرات</Button>
+          <h3 className="etra-h4">تعديل البيانات</h3>
+          {/* لا نموذج هنا: لا يملك السفير مساراً لحفظ بياناته الشخصية ولا
+              البنكية. حقول تُملأ ولا تُحفظ أسوأ من غيابها. */}
+          <p className="etra-body">
+            لتحديث اسمك أو بيانات التحويل البنكي، راسل فريق إترا على{' '}
+            <a href={mailtoUrl('تحديث بيانات حساب السفير')} dir="ltr">
+              {CONTACT.email}
+            </a>
+            .
+          </p>
         </Card>
       </div>
     </Container>
   )
 }
+
+/**
+ * التحليلات: أُزيلت الشاشة ولم يبقَ لها مدخل في `nav/config.ts`.
+ *
+ * كانت تعرض رسمين بيانيين يُغذّيان بمصفوفة فارغة دائماً، وقمع تحويل قمّته صفر
+ * ثابت لأن الباكند لا يعدّ الزيارات، ومرشّحات تاريخ ونطاق لا ترشّح شيئاً. تُعاد
+ * حين يُضاف عدّ النقرات ومسار يُرجع سلاسل زمنية.
+ */

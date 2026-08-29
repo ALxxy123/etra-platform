@@ -530,7 +530,7 @@ export function StudentCommunity() {
   return (
     <Page
       title="المجتمع"
-      eyebrow="نقاشات المتعلمين والمرشدين"
+      eyebrow="نقاشات المتعلّمين والمرشدين"
       action={
         <Button variant="primary" onClick={() => setComposing((v) => !v)}>
           {composing ? 'إغلاق' : 'موضوع جديد'}

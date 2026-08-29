@@ -43,6 +43,7 @@ import {
 } from '../fixtures/blogPosts'
 import { statsLanding, trustLine } from '../fixtures/common'
 import { mailtoUrl } from '../lib/contact'
+import { copyText } from '../lib/clipboard'
 import { AnalyticsEvent, track } from '../../lib/analytics'
 import {
   dashboardPathForRole,
@@ -169,7 +170,7 @@ const mentorTestimonials: Array<{ name: string; text: string }> = []
 const mentorFaqs = [
   { q: 'ما هي منصة إترا؟', a: BRAND.summary },
   { q: 'كيف أنضم كمرشد في إترا؟', a: 'عبّئ نموذج الطلب في هذه الصفحة. يصل الطلب لفريق إترا، وعند القبول نُنشئ حسابك ويصلك رابط لتعيين كلمة المرور.' },
-  { q: 'هل أسجّل حساباً بنفسي كمرشد؟', a: 'لا. حساب المرشد يُنشأ بعد قبول طلبك، ثم تدخل به. والتسجيل العام في المنصة للمتعلمين.' },
+  { q: 'هل أسجّل حساباً بنفسي كمرشد؟', a: 'لا. حساب المرشد يُنشأ بعد قبول طلبك، ثم تدخل به. والتسجيل العام في المنصة للمتعلّمين.' },
   { q: 'ما المجالات التي تقبلونها؟', a: 'مجالات إترا التقنية: البرمجة، والشبكات، وتصميم UI/UX، وتحليل البيانات، والذكاء الاصطناعي، والأمن السيبراني.' },
   { q: 'كيف يمكنني الحصول على المحتوى التعليمي؟', a: 'بعد تفعيل حسابك كمرشد، تستطيع إدارة المحتوى والجلسات من لوحة المرشد الخاصة بك.' },
   { q: 'ما الدخل المتوقّع عند انضمامي كمرشد؟', a: 'يعتمد على عدد المتعلّمين والجلسات والمحتوى المقدَّم، وتظهر تفاصيل مستحقّاتك داخل لوحة المرشد.' },
@@ -452,7 +453,7 @@ export function MentorJoinPage() {
           </div>
           <div className="ambassador-public-feature ambassador-public-feature--right">
             <p>دروس مباشرة</p>
-            <p>دروس مسجلة</p>
+            <p>دروس مسجّلة</p>
             <p>أسئلة واختبارات</p>
           </div>
           <div className="ambassador-public-feature ambassador-public-feature--left">
@@ -466,7 +467,7 @@ export function MentorJoinPage() {
       <section className="ambassador-public-section">
         <Container>
           <h2>تجربة تعليم ذكية لطلابك</h2>
-          <p className="mentor-public-lead">نوفر لك أدوات تساعدك في الشرح، المتابعة، وقياس تقدم المتعلمين بطرق عملية.</p>
+          <p className="mentor-public-lead">نوفر لك أدوات تساعدك في الشرح، المتابعة، وقياس تقدّم المتعلّمين بطرق عملية.</p>
           <div className="ambassador-public-perks">
             {mentorPerks.map((perk) => (
               <article key={perk.title} className="ambassador-public-card">
@@ -608,9 +609,12 @@ export function AboutPage() {
       <section id="about-who-we-are" className="about-page__section about-page__section--surface">
         <Container>
           <h2 className="about-page__h2">من نحن</h2>
+          {/* «نمكّن من بناء» لا «نبني له»: إترا تهيّئ الأدوات والفهم والتطبيق،
+              والمتعلّم هو من يبني مهارته. الصياغة الأولى كانت تنسب البناء
+              للمنصة، وهو ما لا يحدث ولا يُراد. */}
           <p className="about-page__sub">
-            نبني للمتعلّم العربي مهارات تقنية قابلة للقياس، في تجربة واحدة تجمع
-            المحتوى والتقييم والمجتمع.
+            نمكّن المتعلّم العربي من بناء مهارات تقنية قابلة للقياس، في تجربة
+            واحدة تجمع المحتوى والتقييم والمجتمع.
           </p>
           <div className="about-page__split about-grid">
             <div>
@@ -1164,14 +1168,11 @@ function BlogShareBar({ title, text }: { title: string; text: string }) {
   const shareUrl = encodeURIComponent(url)
   const shareText = encodeURIComponent(`${title} — ${text}`.slice(0, 200))
 
+  // عبر `lib/clipboard`: النداء المباشر على `navigator.clipboard` يفشل بصمت
+  // على أصل غير آمن (http على غير localhost).
   const onCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(url)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setCopied(false)
-    }
+    setCopied(await copyText(url))
+    window.setTimeout(() => setCopied(false), 2000)
   }
 
   return (
@@ -1960,14 +1961,14 @@ export function LoginPage() {
               </div>
               <div className="login-page__mentor-center">
                 <span className="login-page__mentor-kicker">منطقة المرشد</span>
-                <strong>وجّه المتعلمين باحتراف</strong>
+                <strong>وجّه المتعلّمين باحتراف</strong>
                 <small>تابع الجلسات، الملاحظات، وخطوات التطور من مكان واحد.</small>
               </div>
               <div className="login-page__mentor-node login-page__mentor-node--right">
                 <span>خطة واضحة</span>
               </div>
               <div className="login-page__mentor-node login-page__mentor-node--left">
-                <span>متابعة التقدم</span>
+                <span>متابعة التقدّم</span>
               </div>
               <div className="login-page__mentor-node login-page__mentor-node--bottom">
                 <span>مخرجات عملية</span>
@@ -1975,10 +1976,10 @@ export function LoginPage() {
             </div>
           </div>
         ) : (
-          <aside className="login-page__brand" aria-label="عن منصة إترا">
+          <aside className="login-page__brand" aria-label="عن إترا">
             <div className="login-page__brand-orb login-page__brand-orb--a" aria-hidden />
             <div className="login-page__brand-orb login-page__brand-orb--b" aria-hidden />
-            <span className="login-page__brand-eyebrow">منصة إترا التعليمية</span>
+            <span className="login-page__brand-eyebrow">{BRAND.nameAr}</span>
             <p className="login-page__brand-title">
               ستّ ركائز
               <br />
@@ -2062,7 +2063,7 @@ function ResetPasswordRequest() {
               تحقق من بريدك
             </h3>
             <p className="etra-small" style={{ marginTop: 8, textAlign: 'center' }}>
-              إن كان البريد مسجلاً لدينا فستصلك رسالة فيها رابط إعادة تعيين كلمة المرور.
+              إن كان البريد مسجّلاً لدينا فستصلك رسالة فيها رابط إعادة تعيين كلمة المرور.
             </p>
             <Button to="/login" variant="primary" block style={{ marginTop: 16 }}>
               العودة لتسجيل الدخول
