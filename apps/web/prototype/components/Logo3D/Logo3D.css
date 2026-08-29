@@ -1,95 +1,130 @@
+/*
+ * الكلمة عريضة (نحو 2.6:1 بعد هامش العمق والانعكاس)، فالمقاس يُحكم بالعرض لا
+ * بمربّع. و`perspective` هنا على الجذر لا على المسرح: المسرح نفسه يدور مع
+ * المؤشّر، وعنصرٌ لا يرث منظوراً من نفسه — فلو بقي عليه لبدا الميلان تشويهاً
+ * مسطَّحاً لا التفاتاً في فضاء.
+ */
 .etra-logo3d {
   position: relative;
   display: grid;
   place-items: center;
-  /*
-   * يملأ عمود الهيرو دون أن يطغى. السقف 460px: أكبر منه يبتلع النصّ المجاور،
-   * وأصغر من 240px يجعل العمود يبدو فارغاً — وهي الشكوى التي سبقت.
-   */
-  inline-size: clamp(240px, 30vw, 460px);
+  inline-size: min(100%, clamp(300px, 34vw, 560px));
   margin-inline: auto;
-  aspect-ratio: 1;
+  perspective: 1400px;
 }
 
-/* توهّج خلفيّ يملأ محيط الشعار فلا يقرأ العمود فراغاً */
+/* توهّج خلفيّ يملأ محيط الكلمة فلا يقرأ العمود فراغاً */
 .etra-logo3d__glow {
   position: absolute;
-  inset: -12%;
+  inset-inline: -14%;
+  inset-block: -36%;
   border-radius: 50%;
   background: radial-gradient(
-    circle at 50% 45%,
-    rgba(134, 59, 255, 0.22) 0%,
-    rgba(71, 191, 255, 0.12) 38%,
-    transparent 68%
+    ellipse at 50% 42%,
+    rgba(134, 59, 255, 0.2) 0%,
+    rgba(71, 191, 255, 0.11) 42%,
+    transparent 70%
   );
-  filter: blur(6px);
+  filter: blur(8px);
   pointer-events: none;
 }
 
 /*
- * `perspective` على الحاوية لا على العنصر: الميلان عندها يُحسب من نقطة نظر
- * واحدة، فيبدو المجسَّم مائلاً في فضاء لا مشوَّهاً في مستوٍ.
+ * الميلان يتبع المؤشّر عبر متغيّرين يكتبهما JS. القيمة الابتدائية صفر، فإن لم
+ * يعمل JS إطلاقاً بقي الشعار مستقيماً بلا عطب.
  */
 .etra-logo3d__stage {
   position: relative;
   inline-size: 100%;
-  perspective: 900px;
+  transform: rotateX(var(--etra-tilt-x, 0deg)) rotateY(var(--etra-tilt-y, 0deg));
+  transform-style: preserve-3d;
+  transition: transform 320ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
+/*
+ * الميلان الأساس والطفو على العنصر نفسه، والميلان التفاعلي على المسرح فوقه —
+ * ولو اجتمعا على `transform` واحد لدهس أحدهما الآخر.
+ */
 .etra-logo3d__svg {
   display: block;
   inline-size: 100%;
   block-size: auto;
   overflow: visible;
-  transform: rotateX(12deg) rotateY(-16deg);
+  transform: rotateX(9deg) rotateY(-11deg);
   transform-style: preserve-3d;
   animation: etra-logo3d-float 7s ease-in-out infinite;
-  filter: drop-shadow(0 18px 28px rgba(30, 11, 77, 0.28));
-  transition: transform 420ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  filter: drop-shadow(0 16px 26px rgba(47, 16, 128, 0.24));
 }
 
-.etra-logo3d:hover .etra-logo3d__svg {
-  transform: rotateX(6deg) rotateY(-6deg) scale(1.03);
+/* اللمعة تعبر الوجه ببطء — زينة بحتة تتوقّف عند طلب تقليل الحركة */
+.etra-logo3d__sweep {
+  animation: etra-logo3d-sweep 8s ease-in-out infinite;
 }
 
-/* ظلّ ملامسة أرضيّ — يثبّت المجسَّم على سطح بدل أن يطفو بلا مرجع */
+/*
+ * ظلّ الملامسة يجب أن يقع **على خطّ المرآة** لا تحته، وإلّا انفصل عن الانعكاس
+ * وبدا بقعةً سائبة. الخطّ عند 15.8% من أسفل الإطار، وارتفاع الظلّ 7%، فمركزه
+ * يستقيم عند 15.8% − 3.5%.
+ */
 .etra-logo3d__shadow {
   position: absolute;
-  inset-block-end: 4%;
-  inline-size: 46%;
+  inset-block-end: 12.3%;
+  inline-size: 58%;
   block-size: 7%;
   border-radius: 50%;
   background: radial-gradient(
     ellipse at center,
-    rgba(30, 11, 77, 0.28) 0%,
+    rgba(47, 16, 128, 0.22) 0%,
     transparent 70%
   );
-  filter: blur(5px);
+  filter: blur(7px);
   pointer-events: none;
 }
 
 @keyframes etra-logo3d-float {
   0%,
   100% {
-    transform: rotateX(12deg) rotateY(-16deg) translateY(0);
+    transform: rotateX(9deg) rotateY(-11deg) translateY(0);
   }
   50% {
-    transform: rotateX(10deg) rotateY(-13deg) translateY(-10px);
+    transform: rotateX(7deg) rotateY(-9deg) translateY(-9px);
   }
 }
 
-/* حركة الطفو والميلان زينة بحتة — تتوقّف كاملةً عند طلب تقليل الحركة. */
+/* الإزاحة بوحدات مستخدِم الـSVG: عرض الإطار زائد عرض الشريط نفسه */
+@keyframes etra-logo3d-sweep {
+  0% {
+    transform: translateX(0);
+  }
+  55%,
+  100% {
+    transform: translateX(1270px);
+  }
+}
+
+/*
+ * الطفو والميلان واللمعة زينة بحتة — تتوقّف كاملةً عند طلب تقليل الحركة.
+ * (والإمالة مع المؤشّر يمنعها حارسٌ في JS كذلك، إذ لا يكفي إلغاء الانتقال.)
+ */
 @media (prefers-reduced-motion: reduce) {
-  .etra-logo3d__svg,
-  .etra-logo3d:hover .etra-logo3d__svg {
+  .etra-logo3d__svg {
     animation: none;
+    transform: rotateX(9deg) rotateY(-11deg);
+  }
+
+  .etra-logo3d__sweep {
+    animation: none;
+    opacity: 0;
+  }
+
+  .etra-logo3d__stage {
     transition: none;
-    transform: rotateX(12deg) rotateY(-16deg);
+    transform: none;
   }
 }
 
 @media (max-width: 820px) {
   .etra-logo3d {
-    inline-size: clamp(190px, 52vw, 300px);
+    inline-size: min(100%, clamp(240px, 74vw, 420px));
   }
 }
