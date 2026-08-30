@@ -18,6 +18,8 @@ import {
   fetchCourseBySlug,
   searchCoursesFromBackend,
 } from "../lib/backendData";
+import { newestPublishedId } from "../lib/productCatalogue";
+import { useInteractiveCatalogue } from "../lib/useInteractiveCatalogue";
 import { AnalyticsEvent, track } from "../../lib/analytics";
 import "./store-page.css";
 
@@ -116,7 +118,10 @@ export function StoreProductsPage() {
   }, [q]);
 
   const usingLive = liveResults !== null;
-  const sourceCourses = liveResults ?? sampleCourses;
+  // المجموعة الأصلية وحدها تمنح «جديد»؛ البحث لا يرقّي نتيجة أقدم.
+  const sourceCourses = sampleCourses;
+  const displayedCourses = liveResults ?? sourceCourses;
+  const newestId = newestPublishedId(sourceCourses);
 
   // الرابط العام `/courses/:slug` يفتح تفاصيل الدورة مباشرة. الجلب من الخادم
   // لا من القائمة المحمّلة: زائر يصل من نتيجة بحث أو رابط مشارَك لم يمرّ على
@@ -124,7 +129,7 @@ export function StoreProductsPage() {
   const { slug: routeSlug } = useParams<{ slug?: string }>();
   useEffect(() => {
     if (!routeSlug) return;
-    const known = sourceCourses.find((c) => c.slug === routeSlug);
+    const known = displayedCourses.find((c) => c.slug === routeSlug);
     if (known) {
       setDetail(known);
       return;
@@ -144,14 +149,14 @@ export function StoreProductsPage() {
   const uniqueDomains = useMemo(() => {
     const s = new Set<string>();
     // الدورات بلا تصنيف لا تضيف خياراً فارغاً إلى قائمة المجالات.
-    sourceCourses.forEach((c) => {
+    displayedCourses.forEach((c) => {
       if (c.domain) s.add(c.domain);
     });
     return [...s].sort((a, b) => a.localeCompare(b, "ar"));
-  }, [sourceCourses]);
+  }, [displayedCourses]);
 
   const filtered = useMemo(() => {
-    let list = [...sourceCourses];
+    let list = [...displayedCourses];
     if (kindFilter) list = list.filter((c) => c.filterKey === kindFilter);
     if (domainParam !== "all")
       list = list.filter((c) => c.domain === domainParam);
@@ -185,7 +190,7 @@ export function StoreProductsPage() {
     });
     return list;
   }, [
-    sourceCourses,
+    displayedCourses,
     usingLive,
     domainParam,
     durationFilter,
@@ -194,6 +199,9 @@ export function StoreProductsPage() {
     q,
     sortKey,
   ]);
+  const catalogue = useInteractiveCatalogue(
+    filtered.map((course) => course.id),
+  );
 
   const handleAddToCart = (courseId: string) => {
     if (!isEtraSessionAuthed()) {
@@ -394,23 +402,30 @@ export function StoreProductsPage() {
                       : "لا توجد منتجات مطابقة. جرّب توسيع البحث أو إعادة ضبط الفلاتر."}
                 </p>
               ) : (
-                <div className="store-page__grid">
-                  {filtered.map((c) => (
-                    <CourseCard
-                      key={c.id}
-                      domain={c.domain}
-                      title={c.title}
-                      priceSar={c.priceSar}
-                      compareAtPriceSar={c.compareAtPriceSar}
-                      thumbnail={c.thumbnailUrl}
-                      durationLabel={c.durationLabel}
-                      statusBadge={c.cardBadge}
-                      cta="التفاصيل"
-                      onDetailsClick={() => setDetail(c)}
-                      onAddToCart={primaryAction(c)}
-                      primaryActionLabel={primaryLabel(c)}
-                    />
-                  ))}
+                <div className="store-page__grid" ref={catalogue.rootRef}>
+                  {filtered.map((c) => {
+                    const interaction = catalogue.cardProps(c.id);
+                    return (
+                      <CourseCard
+                        key={c.id}
+                        id={c.id}
+                        domain={c.domain}
+                        title={c.title}
+                        summary={c.summary}
+                        priceSar={c.priceSar}
+                        compareAtPriceSar={c.compareAtPriceSar}
+                        thumbnail={c.thumbnailUrl}
+                        durationLabel={c.durationLabel}
+                        statusBadge={c.cardBadge}
+                        isNew={c.id === newestId}
+                        cta="التفاصيل"
+                        onDetailsClick={() => setDetail(c)}
+                        onAddToCart={primaryAction(c)}
+                        primaryActionLabel={primaryLabel(c)}
+                        {...interaction}
+                      />
+                    );
+                  })}
                 </div>
               )}
             </div>

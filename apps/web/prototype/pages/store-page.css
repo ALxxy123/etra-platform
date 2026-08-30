@@ -232,7 +232,9 @@
 .store-page__grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
   gap: 22px;
+  isolation: isolate;
 }
 
 @media (max-width: 1100px) {
@@ -244,6 +246,10 @@
 @media (max-width: 640px) {
   .store-page__grid {
     grid-template-columns: 1fr;
+  }
+
+  .store-page__grid .etra-course-card--pinned {
+    grid-column: auto;
   }
 }
 

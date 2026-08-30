@@ -34,6 +34,8 @@ import {
 } from "../lib/bootcampFilters";
 import { bootcampCover } from "../lib/bootcampMedia";
 import { bootcampPricing } from "../lib/bootcampPricing";
+import { newestPublishedId } from "../lib/productCatalogue";
+import { useInteractiveCatalogue } from "../lib/useInteractiveCatalogue";
 import { BootcampResourceState } from "./editorial/BootcampResourceState";
 import "./bootcamps.css";
 
@@ -51,7 +53,14 @@ export function BootcampsPage() {
   });
   const [filters, setFilters] = useState<BootcampFilters>(NO_FILTERS);
   const levels = availableLevels(bootcamps.data);
+  const newestId = newestPublishedId(bootcamps.data.map(({ course }) => ({
+    id: course.id,
+    createdAt: course.createdAt,
+  })));
   const visible = filterBootcamps(bootcamps.data, filters);
+  const catalogue = useInteractiveCatalogue(
+    visible.map(({ course }) => course.id),
+  );
 
   return (
     <div className="bootcamps-page">
@@ -86,9 +95,14 @@ export function BootcampsPage() {
 
         {bootcamps.status === "success" ? (
           visible.length ? (
-            <div className="camp-grid">
+            <div className="camp-grid" ref={catalogue.rootRef}>
               {visible.map((bootcamp) => (
-                <CampCard key={bootcamp.course.id} bootcamp={bootcamp} />
+                <CampCard
+                  key={bootcamp.course.id}
+                  bootcamp={bootcamp}
+                  isNew={bootcamp.course.id === newestId}
+                  {...catalogue.cardProps(bootcamp.course.id)}
+                />
               ))}
             </div>
           ) : (
