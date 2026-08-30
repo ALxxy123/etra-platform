@@ -1,63 +1,129 @@
 .etra-course-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-card);
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-width: 0;
+  height: 100%;
+  background: var(--etra-public-paper-bright, #fffdf8);
+  border: 1px solid var(--etra-public-rule, rgba(17, 16, 22, 0.22));
+  border-radius: 14px;
   overflow: hidden;
-  box-shadow: var(--shadow-card);
   transition:
-    box-shadow 0.2s ease,
-    border-color 0.2s ease,
-    transform 0.2s ease;
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s ease;
 }
 
-.etra-course-card:hover {
-  box-shadow: var(--shadow-card-hover);
-  border-color: rgba(82, 52, 183, 0.3);
-  transform: translateY(-4px);
+.etra-course-card--expanded {
+  z-index: 3;
+  border-color: rgba(82, 52, 183, 0.42);
+  transform: translateY(-3px) scale(1.018);
+}
+
+.etra-course-card--pinned {
+  grid-column: span 2;
+  grid-template-columns: minmax(260px, 0.9fr) minmax(0, 1.1fr);
+  grid-template-rows: 1fr;
+  transform: none;
 }
 
 .etra-course-card__media {
   position: relative;
   aspect-ratio: 16 / 9;
+  min-height: 150px;
+  overflow: hidden;
   background: var(--bg-section-gray);
 }
 
+.etra-course-card--pinned .etra-course-card__media {
+  aspect-ratio: auto;
+  min-height: 100%;
+}
+
 .etra-course-card__thumb {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  display: block;
+  object-position: center 40%;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.etra-course-card--expanded .etra-course-card__thumb {
+  transform: scale(1.025);
 }
 
 .etra-course-card__tag {
   position: absolute;
+  inset-block-start: 12px;
   inset-inline-end: 12px;
-  top: 12px;
+}
+
+.etra-course-card__new {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-start: 12px;
+  z-index: 1;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #0f7a4a;
+  color: #fff;
+  font-size: 12px;
+  font-weight: var(--fw-bold, 700);
 }
 
 .etra-course-card__body {
-  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+  padding: 18px;
 }
 
 .etra-course-card__title {
-  font-size: 16px;
-  font-weight: var(--fw-bold);
-  color: var(--text-primary);
-  line-height: 1.45;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  margin: 0;
   overflow: hidden;
+  color: var(--text-primary);
+  font-size: clamp(17px, 1.35vw, 21px);
+  font-weight: var(--fw-bold);
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.etra-course-card__summary {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.8;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.etra-course-card__details {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.etra-course-card__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
 }
 
 .etra-course-card__duration {
   margin: 0;
-  font-size: 12px;
+  color: #5234b7;
+  font-size: 13px;
   font-weight: var(--fw-semibold);
-  color: #7c3aed;
   line-height: 1.4;
 }
 
@@ -65,17 +131,41 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
   color: var(--text-muted);
+  font-size: 13px;
+}
+
+.etra-course-card__expand {
+  align-self: flex-start;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #5234b7;
+  font: inherit;
+  font-size: 13px;
+  font-weight: var(--fw-bold, 700);
+  cursor: pointer;
+}
+
+.etra-course-card__expand:hover {
+  color: #4228a0;
+}
+
+.etra-course-card__expand:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid #5234b7;
+  outline-offset: 4px;
 }
 
 .etra-course-card__footer {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 4px;
   flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  margin-block-start: auto;
+  padding-block-start: 14px;
+  border-block-start: 1px solid var(--etra-public-rule, rgba(17, 16, 22, 0.14));
 }
 
 .etra-course-card__foot-actions {
@@ -95,14 +185,14 @@
 }
 
 .etra-course-card__price-now {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: var(--fw-bold);
 }
 
 .etra-course-card__price-before {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
+  align-items: center;
   gap: 7px;
   color: var(--text-secondary, #625d68);
   font-size: 12px;
@@ -119,4 +209,35 @@
   color: #0f7a4a;
   font-weight: var(--fw-semibold);
   white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .etra-course-card--pinned {
+    grid-column: auto;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .etra-course-card--pinned .etra-course-card__media {
+    aspect-ratio: 16 / 9;
+    min-height: 150px;
+  }
+}
+
+@media (hover: none) {
+  .etra-course-card--expanded:not(.etra-course-card--pinned) {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .etra-course-card,
+  .etra-course-card__thumb {
+    transition: none;
+  }
+
+  .etra-course-card--expanded,
+  .etra-course-card--expanded .etra-course-card__thumb {
+    transform: none;
+  }
 }
