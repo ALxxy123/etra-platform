@@ -4,7 +4,11 @@ import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Card } from '../components/Card/Card'
 import { Container } from '../components/Container/Container'
-import { InputField, TextAreaField } from '../components/InputField/InputField'
+import {
+  InputField,
+  SelectField,
+  TextAreaField,
+} from '../components/InputField/InputField'
 import { PageHeader } from '../components/PageHeader/PageHeader'
 import {
   backendDelete,
@@ -22,12 +26,14 @@ import {
   type ScheduleSlot,
 } from '../lib/collaborationApi'
 import { formatArNumber } from '../lib/formatAr'
+import type { Bootcamp } from '../lib/bootcamps'
 import './mentor-dashboard.css'
 import './mentor-authoring.css'
 import './collaboration.css'
 
 const NO_SLOTS: ScheduleSlot[] = []
 const NO_SESSIONS: LiveSession[] = []
+const NO_BOOTCAMPS: Bootcamp[] = []
 
 type Notice = { tone: 'ok' | 'error'; text: string } | null
 
@@ -69,6 +75,14 @@ function addHour(local: string): string {
 export function MentorSessions() {
   const slots = useLoadable('/sessions/schedule', NO_SLOTS)
   const upcoming = useLoadable('/sessions/mine?scope=upcoming', NO_SESSIONS)
+  /*
+   * معسكرات المرشد — ليربط الجلسة بأحدها.
+   *
+   * كانت واجهة الإنشاء لا ترسل `courseId` إطلاقاً، فكل جلسة تُنشأ مستقلّة
+   * ولا ترتبط بمعسكر أبداً. والنتيجة أن صفحة المعسكر عند الطالب تقول «لم
+   * يُنشر جدول الجلسات بعد» **للأبد** مهما أنشأ المرشد من جلسات.
+   */
+  const bootcamps = useLoadable('/courses/bootcamps/mentor/list', NO_BOOTCAMPS)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Notice>(null)
 
@@ -86,6 +100,8 @@ export function MentorSessions() {
       endAt: addHour(start),
       capacity: 10,
       meetingUrl: '',
+      /** فارغ = جلسة مستقلّة لا تخصّ معسكراً. */
+      courseId: '',
     }
   })
 
@@ -151,8 +167,15 @@ export function MentorSessions() {
           ...(groupDraft.meetingUrl.trim()
             ? { meetingUrl: groupDraft.meetingUrl.trim() }
             : {}),
+          /*
+           * الربط بالمعسكر يجعل الخادم يضيف المشتركين إلى الجلسة تلقائياً،
+           * وتظهر في جدول كل واحد منهم.
+           */
+          ...(groupDraft.courseId ? { courseId: groupDraft.courseId } : {}),
         }),
-      'أُنشئت الورشة الجماعية.',
+      groupDraft.courseId
+        ? 'أُنشئت الجلسة وأُضيفت لجدول مشتركي المعسكر.'
+        : 'أُنشئت الورشة الجماعية.',
     )
   }
 
@@ -311,6 +334,27 @@ export function MentorSessions() {
             value={groupDraft.meetingUrl}
             onChange={(e) => setGroupDraft({ ...groupDraft, meetingUrl: e.target.value })}
           />
+          {/*
+            بلا هذا الحقل تبقى كل جلسة مستقلّة، وجدول المعسكر عند مشتريه فارغاً
+            أبداً. ولا يُعرض حين لا معسكر للمرشد أصلاً — خيار بلا محتوى.
+          */}
+          {bootcamps.data.length ? (
+            <SelectField
+              label="اربطها بمعسكر (اختياري)"
+              value={groupDraft.courseId}
+              onChange={(e) =>
+                setGroupDraft({ ...groupDraft, courseId: e.target.value })
+              }
+              hint="عند الربط تُضاف الجلسة لجدول كل مشترك في المعسكر."
+            >
+              <option value="">جلسة مستقلّة</option>
+              {bootcamps.data.map((bootcamp) => (
+                <option key={bootcamp.course.id} value={bootcamp.course.id}>
+                  {bootcamp.course.title}
+                </option>
+              ))}
+            </SelectField>
+          ) : null}
           <Button variant="primary" onClick={createGroup} disabled={busy}>
             إنشاء الورشة
           </Button>
@@ -380,6 +424,7 @@ export function MentorSessionNotes() {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Notice>(null)
   const [summary, setSummary] = useState('')
+  const [recordingUrl, setRecordingUrl] = useState('')
   const [itemText, setItemText] = useState('')
   const [attendance, setAttendance] = useState<Record<string, boolean>>({})
 
@@ -428,6 +473,26 @@ export function MentorSessionNotes() {
       await backendPost(`/sessions/${activeId}/action-items`, { text: itemText.trim() })
       setItemText('')
     }, 'أُضيفت المهمة.')
+  }
+
+  /*
+   * رفع رابط التسجيل.
+   *
+   * `PATCH /sessions/:id` يقبل `recordingUrl` منذ البداية ولم يكن له مستهلك
+   * في الواجهة كلّها — فصفحة المعسكر عند الطالب تقول «التسجيل يُرفع قريباً»
+   * أبداً. ومتابعة التسجيلات بعد انتهاء المعسكر أصل الوعد الذي بيع له.
+   */
+  function saveRecording() {
+    if (!activeId) return
+    const url = recordingUrl.trim()
+    if (!url) {
+      setNotice({ tone: 'error', text: 'ضع رابط التسجيل أولاً' })
+      return
+    }
+    void run(
+      () => backendPatch(`/sessions/${activeId}`, { recordingUrl: url }),
+      'حُفظ رابط التسجيل — يظهر الآن لمشتركي المعسكر.',
+    )
   }
 
   function complete() {
@@ -599,6 +664,40 @@ export function MentorSessionNotes() {
               {session.status === 'SCHEDULED'
                 ? 'إنهاء الجلسة وإرسال الملخّص'
                 : 'الجلسة منتهية'}
+            </Button>
+          </Card>
+
+          <Card className="mentor-card">
+            <div className="mentor-card__head">
+              <h3>تسجيل الجلسة</h3>
+            </div>
+            {session.recordingUrl ? (
+              <p className="collab-summary">
+                التسجيل منشور:{' '}
+                <a
+                  href={session.recordingUrl}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                >
+                  افتحه
+                </a>
+              </p>
+            ) : null}
+            <InputField
+              label="رابط التسجيل"
+              id="session-recording"
+              placeholder="https://..."
+              value={recordingUrl}
+              onChange={(e) => setRecordingUrl(e.target.value)}
+              hint="يظهر لمشتركي المعسكر فور حفظه، ويبقى متاحاً بعد انتهائه."
+            />
+            <Button
+              variant="primary"
+              onClick={saveRecording}
+              disabled={busy}
+              style={{ marginTop: 14 }}
+            >
+              {session.recordingUrl ? 'تحديث الرابط' : 'نشر التسجيل'}
             </Button>
           </Card>
         </div>
