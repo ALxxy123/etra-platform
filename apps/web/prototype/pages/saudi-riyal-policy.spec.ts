@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 
 const read = (name: string) =>
   readFileSync(new URL(name, import.meta.url), 'utf8')
+const amountCss = () =>
+  read('../components/SaudiRiyalAmount/SaudiRiyalAmount.css')
 const priceSurfaces = [
   '../components/CourseCard/CourseCard.tsx',
   './storePublicPages.tsx',
@@ -44,6 +46,20 @@ describe('Saudi Riyal visual policy', () => {
     )
     expect(priceBlock).toContain('وفّرت')
     expect(priceBlock).not.toContain('٪')
+  })
+
+  it('renders old prices muted with an upward diagonal strike', () => {
+    const css = amountCss()
+    const struck = css.slice(
+      css.indexOf('.saudi-riyal-amount--struck {'),
+      css.indexOf('.saudi-riyal-amount--struck::after'),
+    )
+    const strike = css.slice(css.indexOf('.saudi-riyal-amount--struck::after'))
+
+    expect(struck).toContain('color: #868ba4')
+    expect(struck).toContain('font-weight: var(--fw-regular, 400)')
+    expect(strike).toContain('transform: rotate(-8deg)')
+    expect(strike).toContain('background: currentColor')
   })
 
   it('imports the official amount component on every monetary surface', () => {

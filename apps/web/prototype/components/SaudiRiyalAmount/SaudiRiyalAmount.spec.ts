@@ -1,6 +1,12 @@
 import { readFileSync } from "node:fs";
+import * as React from "react";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { formatArCurrencyText } from "../../lib/formatAr";
+import { SaudiRiyalAmount } from "./SaudiRiyalAmount";
+
+;(globalThis as typeof globalThis & { React: typeof React }).React = React;
 
 const component = readFileSync(
   new URL("./SaudiRiyalAmount.tsx", import.meta.url),
@@ -24,6 +30,20 @@ it("renders a number, official mark, and free state through explicit branches", 
 it("keeps halalas on financial amounts by default", () => {
   expect(component).toContain("fractionDigits = 2");
   expect(formatArCurrencyText(49.5, 2)).toContain("٤٩٫٥٠");
+});
+
+it("uses western digits visually for the struck old price", () => {
+  const markup = renderToStaticMarkup(
+    createElement(SaudiRiyalAmount, {
+      amount: 249,
+      fractionDigits: 0,
+      struck: true,
+    }),
+  );
+
+  expect(markup).toContain(">249<");
+  expect(markup).not.toContain(">٢٤٩<");
+  expect(markup).toContain("السعر قبل الخصم ٢٤٩ ريال سعودي");
 });
 
 /**

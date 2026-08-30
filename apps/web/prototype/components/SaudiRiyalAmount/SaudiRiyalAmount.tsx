@@ -38,6 +38,14 @@ export function SaudiRiyalAmount({
     return <span className={className}>مجاناً</span>;
   }
 
+  const numberOptions = {
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+  };
+  const visualAmount = struck
+    ? amount.toLocaleString("en-US", numberOptions)
+    : formatArNumber(amount, numberOptions);
+
   return (
     <span
       className={`saudi-riyal-amount${struck ? " saudi-riyal-amount--struck" : ""} ${className}`.trim()}
@@ -47,12 +55,7 @@ export function SaudiRiyalAmount({
         {formatArCurrencyText(amount, fractionDigits)}
       </span>
       <span className="saudi-riyal-amount__visual" aria-hidden="true">
-        <span>
-          {formatArNumber(amount, {
-            minimumFractionDigits: fractionDigits,
-            maximumFractionDigits: fractionDigits,
-          })}
-        </span>
+        <span>{visualAmount}</span>
         <span
           className="saudi-riyal-amount__symbol"
           style={{

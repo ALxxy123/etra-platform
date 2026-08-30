@@ -66,3 +66,64 @@
 - [x] Console, tests, lint, typecheck, and production build
 
 final result: passed
+
+---
+
+# Diagonal Discount Price — Design QA
+
+## Comparison target
+
+- Source visual truth: `artifacts/discount-price-qa/source-target.png` (durable copy of the supplied reference).
+- Source pixels: 62 × 46 at its supplied density; no resampling was used for the focused comparison.
+- Browser-rendered implementation captures: `artifacts/discount-price-qa/implementation-desktop-full.png` and `artifacts/discount-price-qa/implementation-mobile-full.png`.
+- Implementation pixels / CSS viewport: 1280 × 720 desktop and 390 × 844 mobile at device scale 1.
+- Combined focused comparison: `artifacts/discount-price-qa/comparison.png` (326 × 67).
+- State: old price 249 Saudi riyals, `struck` enabled, zero fraction digits, light background.
+
+## Full-view evidence
+
+- Both browser captures center the real shared `SaudiRiyalAmount` component in a temporary Next.js verification surface using the platform's own typography, symbol asset, and compiled CSS.
+- Desktop and mobile captures show the amount without clipping, wrapping, or responsive drift.
+
+## Focused evidence
+
+- The combined comparison places the supplied source and final browser-rendered implementation in one image.
+- The final browser state reports visual text `249`, computed color `rgb(134, 139, 164)`, regular weight `400`, and a computed −8° transform matrix on the 1.5 px strike.
+- A focused region is necessary because the supplied reference is a 62 × 46 crop; full-page comparison would make the price illegible.
+
+## Required fidelity surfaces
+
+- Fonts and typography: the old price uses the platform font at regular weight and western digits exactly as the source; the hidden accessible text remains Arabic.
+- Spacing and layout rhythm: the inline amount and official symbol remain one unbroken unit at both viewports.
+- Colors and visual tokens: the sampled dominant source color is RGB 134/139/164 and the final computed foreground and strike color is the same.
+- Image quality and asset fidelity: the existing official Saudi-riyal symbol asset remains mask-backed; no substitute glyph or handcrafted icon was introduced.
+- Copy and content: visible old-price content is `249`; assistive technology receives «السعر قبل الخصم ٢٤٩ ريال سعودي».
+
+## Interaction and runtime evidence
+
+- The component has no interactive control; primary interaction testing is not applicable.
+- Browser warning/error log after the final desktop and mobile renders: none.
+- The temporary verification route was removed after capture and is not part of the delivered platform.
+
+## Comparison history
+
+1. Initial pass found a P2 color mismatch: the theme token resolved much darker than the blue-gray source.
+2. The color was sampled from the supplied image and fixed to `#868ba4`; the follow-up computed style matched RGB 134/139/164.
+3. The first combined comparison then exposed a P1 numeral mismatch: the implementation rendered `٢٤٩` while the source rendered `249`.
+4. The struck visual branch was changed to western digits while retaining Arabic screen-reader text. The final combined comparison shows no remaining P0, P1, or P2 mismatch.
+
+## Findings
+
+- No actionable P0, P1, or P2 findings remain.
+
+## Implementation checklist
+
+- [x] Western `249` visual digits
+- [x] Official Saudi-riyal symbol
+- [x] Sampled blue-gray foreground and strike
+- [x] Thin upward diagonal line
+- [x] Desktop and 390 × 844 mobile capture
+- [x] Arabic assistive copy retained
+- [x] Browser console checked
+
+final result: passed

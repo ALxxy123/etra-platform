@@ -36,6 +36,8 @@
  */
 .saudi-riyal-amount--struck {
   position: relative;
+  color: #868ba4;
+  font-weight: var(--fw-regular, 400);
 }
 
 .saudi-riyal-amount--struck::after {
@@ -47,6 +49,8 @@
   height: 1.5px;
   background: currentColor;
   border-radius: 1px;
+  transform: rotate(-8deg);
+  transform-origin: center;
   /* الخطّ زينة بصرية؛ النصّ البديل يقول «السعر قبل الخصم». */
   pointer-events: none;
 }
