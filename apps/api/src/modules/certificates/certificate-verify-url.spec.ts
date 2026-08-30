@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -10,8 +11,13 @@ import { describe, expect, it } from 'vitest';
  * — في اللحظة الوحيدة التي تُعرض فيها إترا على جهة توظيف.
  */
 describe('certificate verify URL', () => {
+  // `import.meta` ممنوع هنا: هذه الحزمة تُبنى CommonJS.
   const service = readFileSync(
-    new URL('./certificates.service.ts', import.meta.url),
+    resolve(
+      process.cwd().endsWith('apps\api') || process.cwd().endsWith('apps/api')
+        ? 'src/modules/certificates/certificates.service.ts'
+        : 'apps/api/src/modules/certificates/certificates.service.ts',
+    ),
     'utf8',
   );
 
