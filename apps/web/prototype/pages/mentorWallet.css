@@ -1,0 +1,44 @@
+/* ── محفظة المرشد ── */
+
+.mentor-wallet__summary {
+  text-align: start;
+}
+
+.mentor-wallet__label {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.mentor-wallet__balance {
+  margin: 8px 0 0;
+  font-size: clamp(30px, 4vw, 44px);
+  font-weight: var(--fw-bold);
+  line-height: 1.2;
+}
+
+.mentor-wallet__pending {
+  color: var(--text-secondary);
+  font-size: 16px;
+  font-weight: var(--fw-medium);
+}
+
+.mentor-wallet__note {
+  margin: 14px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.mentor-wallet__amount {
+  white-space: nowrap;
+  font-weight: var(--fw-semibold);
+}
+
+.mentor-wallet__amount--in {
+  color: #0f7a4a;
+}
+
+.mentor-wallet__amount--out {
+  color: #92400e;
+}

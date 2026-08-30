@@ -65,6 +65,12 @@ function buildService(options: {
     } satisfies VerifiedWebhook),
   };
 
+  // المحفظة: تُقيَّد حصّة المرشد عند التسوية وتُعكس عند الاسترداد.
+  const wallet = {
+    creditMentorShare: vi.fn().mockResolvedValue(null),
+    reverseMentorShare: vi.fn().mockResolvedValue(null),
+  };
+
   const service = new PaymentsService(
     prisma as never,
     { get: () => undefined } as never,
@@ -75,6 +81,7 @@ function buildService(options: {
     notifications as never,
     { isConfigured: true, send: vi.fn().mockResolvedValue(true) } as never,
     { issueForPayment: vi.fn().mockResolvedValue(null) } as never,
+    wallet as never,
     coupons as never,
     { planPrice: vi.fn(), planName: vi.fn(), coursePrice: vi.fn() } as never,
     // معسكرات: الدورة العادية تمرّ بلا قيد، والمعسكر يُفحص في اختباراته
@@ -87,6 +94,7 @@ function buildService(options: {
 
   return {
     service,
+    wallet,
     prisma,
     subscriptions,
     enrollments,
@@ -171,6 +179,10 @@ describe("PaymentsService — الكوبونات", () => {
       { create: vi.fn().mockResolvedValue({}) } as never,
       { isConfigured: true, send: vi.fn().mockResolvedValue(true) } as never,
       { issueForPayment: vi.fn().mockResolvedValue(null) } as never,
+      {
+        creditMentorShare: vi.fn().mockResolvedValue(null),
+        reverseMentorShare: vi.fn().mockResolvedValue(null),
+      } as never,
       coupons as never,
       {
         planPrice: vi.fn(),

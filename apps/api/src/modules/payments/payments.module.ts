@@ -1,4 +1,5 @@
 import { InvoicesModule } from '../invoices/invoices.module';
+import { WalletModule } from '../wallet/wallet.module';
 import { Module } from '@nestjs/common';
 import { CouponsModule } from '../coupons/coupons.module';
 import { CoursesModule } from '../courses/courses.module';
@@ -15,7 +16,7 @@ import { MoyasarProvider } from './providers/moyasar.provider';
 import { StreamPayProvider } from './providers/streampay.provider';
 
 @Module({
-  imports: [
+  imports: [WalletModule, 
     InvoicesModule,
     EnrollmentsModule,
     SubscriptionsModule,

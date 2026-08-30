@@ -18,6 +18,7 @@ import { EnrollmentsService } from "../enrollments/enrollments.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { SubscriptionsService } from "../subscriptions/subscriptions.service";
 import { InvoicesService } from "../invoices/invoices.service";
+import { WalletService } from "../wallet/wallet.service";
 import { MailService } from "../mail/mail.service";
 import { paymentReceiptEmail } from "../mail/mail.templates";
 import { CouponsService } from "../coupons/coupons.service";
@@ -53,6 +54,7 @@ export class PaymentsService {
     private readonly notifications: NotificationsService,
     private readonly mail: MailService,
     private readonly invoices: InvoicesService,
+    private readonly wallet: WalletService,
     private readonly coupons: CouponsService,
     private readonly pricing: PricingService,
     private readonly bootcamps: BootcampsService,
@@ -340,6 +342,26 @@ export class PaymentsService {
       );
     } else if (payment.type === "SUBSCRIPTION" && payment.subscriptionId) {
       await this.subscriptions.cancelFromProvider(payment.subscriptionId);
+    }
+
+    /*
+     * عكس حصّة المرشد: المال عاد للعميل، فلا يبقى مستحقّاً لأحد.
+     *
+     * بقيد مقابل لا بحذف القيد الأصلي — السجلّ المالي يُقرأ تاريخاً، ومحو ما
+     * حدث يجعل الرصيد غير قابل للتفسير.
+     */
+    if (payment.earningMentorId && payment.mentorShareAmount) {
+      await this.wallet
+        .reverseMentorShare({
+          mentorId: payment.earningMentorId,
+          paymentId: payment.id,
+          amount: Number(payment.mentorShareAmount),
+        })
+        .catch((error: unknown) => {
+          this.logger.error(
+            `تعذّر عكس حصّة المرشد للدفعة ${payment.id}: ${String(error)}`,
+          );
+        });
     }
 
     await this.notifications.create({
@@ -659,6 +681,30 @@ export class PaymentsService {
         .catch((error: unknown) => {
           this.logger.error(
             `تعذّر تسجيل استهلاك كوبون الدفعة ${payment.id}: ${String(error)}`,
+          );
+        });
+    }
+
+    /*
+     * قيد حصّة المرشد في محفظته.
+     *
+     * اللقطة مأخوذة وقت البيع (`mentorShareAmount`)، فالقيد يستعملها لا نسبة
+     * تُحسب الآن — تغيير النسبة لاحقاً لا يُعيد كتابة ما استُحقّ.
+     *
+     * والفشل يُسجَّل ولا يُرمى، كالفاتورة والإشعار: العميل دفع ووصوله للمحتوى
+     * أهمّ. والقيد **قابل لإعادة التشغيل** بأمان بفضل قيد التفرّد، فيمكن
+     * ردمه لاحقاً بلا خطر ازدواج.
+     */
+    if (updated.earningMentorId && updated.mentorShareAmount) {
+      await this.wallet
+        .creditMentorShare({
+          mentorId: updated.earningMentorId,
+          paymentId: updated.id,
+          amount: Number(updated.mentorShareAmount),
+        })
+        .catch((error: unknown) => {
+          this.logger.error(
+            `تعذّر قيد حصّة المرشد للدفعة ${updated.id} — يلزم ردمها يدوياً: ${String(error)}`,
           );
         });
     }

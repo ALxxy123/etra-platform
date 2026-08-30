@@ -80,6 +80,7 @@ import { SearchPage } from './pages/searchScreen'
 import { AdminCertificates } from './pages/adminCertificates'
 import { AdminComments } from './pages/adminComments'
 import { AdminReferrals } from './pages/adminReferrals'
+import { MentorWallet } from './pages/mentorWallet'
 import {
   StudentChat,
   StudentCommunity,
@@ -206,6 +207,7 @@ export function AppRoutes() {
           <Route path="quizzes" element={<MentorQuizBuilder />} />
           <Route path="sessions" element={<MentorSessions />} />
           <Route path="session-notes" element={<MentorSessionNotes />} />
+          <Route path="wallet" element={<MentorWallet />} />
           <Route path="assignments" element={<MentorAssignments />} />
           <Route path="certificates" element={<MentorCertificates />} />
           <Route path="earnings" element={<MentorEarnings />} />

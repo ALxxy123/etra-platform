@@ -247,6 +247,17 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     ],
     writes: ["/sessions", "/sessions/schedule", "/sessions/:id"],
   },
+  /*
+   * المحفظة كانت نموذجاً ميّتاً: لا كاتب واحد لها في المنصة. صار الخادم
+   * يقيّد حصّة المرشد عند التسوية ويعكسها عند الاسترداد، فصار للشاشة ما تعرضه.
+   */
+  {
+    route: "/mentor/wallet",
+    role: "MENTOR",
+    source: "apps/web/prototype/pages/mentorWallet.tsx",
+    reads: ["/wallet", "/wallet/transactions"],
+    writes: [],
+  },
   {
     route: "/mentor/session-notes",
     role: "MENTOR",
