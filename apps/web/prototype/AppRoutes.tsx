@@ -76,6 +76,10 @@ import {
 } from './pages/studentBootcamps'
 import { CertificateVerifyPage } from './pages/certificateVerify'
 import { StudentInvoices } from './pages/studentInvoices'
+import { SearchPage } from './pages/searchScreen'
+import { AdminCertificates } from './pages/adminCertificates'
+import { AdminComments } from './pages/adminComments'
+import { AdminReferrals } from './pages/adminReferrals'
 import {
   StudentChat,
   StudentCommunity,
@@ -138,6 +142,7 @@ export function AppRoutes() {
           من صاحب عمل يعني ألّا يتحقّق أحد أبداً.
         */}
         <Route path="verify/:code" element={<CertificateVerifyPage />} />
+        <Route path="search" element={<SearchPage />} />
         {/* رابط عام مستقل لكل دورة — بدونه لا شيء يُفهرَس ولا يُشارَك. */}
         <Route path="courses/:slug" element={<StoreProductsPage />} />
         <Route path="cart" element={<CartPage />} />
@@ -239,6 +244,14 @@ export function AppRoutes() {
           <Route path="categories" element={<AdminCategories />} />
           <Route path="mentor-requests" element={<AdminMentorRequests />} />
           <Route path="blog" element={<AdminBlog />} />
+          {/*
+            ثلاث شاشات لإجراءات كانت **غير قابلة للوصول**: لا واجهة تعرض
+            معرّف شهادة أو إحالة أو تعليق منتظر، فبقيت نقاط الاعتماد والسحب
+            بلا سبيل لاستدعائها.
+          */}
+          <Route path="certificates" element={<AdminCertificates />} />
+          <Route path="referrals" element={<AdminReferrals />} />
+          <Route path="comments" element={<AdminComments />} />
         </Route>
       </Route>
 

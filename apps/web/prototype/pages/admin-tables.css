@@ -1,0 +1,184 @@
+/*
+ * جداول إدارية مشتركة.
+ *
+ * ملفّ واحد لشاشات الأدمن الجديدة بدل نسخ الأنماط في كل شاشة: الجداول هنا
+ * تؤدّي الوظيفة نفسها (صفوف، حالة، إجراءات)، ونسخها يجعلها تتباعد بصرياً مع
+ * كل تعديل.
+ */
+
+.admin-card {
+  margin-block-start: 20px;
+}
+
+.admin-notice {
+  margin: 16px 0 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(15, 122, 74, 0.3);
+  background: rgba(15, 122, 74, 0.07);
+  color: #0f7a4a;
+  font-size: 14px;
+}
+
+.admin-notice--error {
+  border-color: rgba(180, 83, 9, 0.35);
+  background: rgba(180, 83, 9, 0.07);
+  color: #92400e;
+}
+
+.admin-toolbar {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-block-end: 18px;
+}
+
+.admin-toolbar > .etra-field {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.admin-toolbar__count {
+  margin: 0 0 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/*
+ * التمرير داخل الحاوية لا في الصفحة: جداول الأدمن تحمل ستّة أعمدة وأرقاماً
+ * لا تنكسر، وتمرير الصفحة أفقياً يكسر التخطيط كلّه على الشاشات الصغيرة.
+ */
+.admin-table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--border-default, rgba(17, 16, 22, 0.12));
+  border-radius: 10px;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.admin-table th,
+.admin-table td {
+  padding: 12px 14px;
+  text-align: start;
+  vertical-align: top;
+}
+
+.admin-table thead th {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+  border-block-end: 1px solid var(--border-default, rgba(17, 16, 22, 0.12));
+}
+
+.admin-table tbody tr + tr th,
+.admin-table tbody tr + tr td {
+  border-block-start: 1px solid var(--border-subtle, rgba(17, 16, 22, 0.07));
+}
+
+/*
+ * رموز نظامية (رقم شهادة، رمز إحالة) تُقارن بالعين حرفاً بحرف: خطّ ثابت
+ * العرض، و`ltr` لأن رمزاً لاتينياً داخل صفّ عربي ينقلب ترتيبه بلا عزل.
+ */
+.admin-table__code {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+
+.admin-table__sub {
+  display: block;
+  margin-block-start: 3px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.admin-table__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+/* الحالة تُميَّز بالنصّ واللون معاً — اللون وحده لا يصل من لا يميّزه. */
+.admin-pill {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+
+.admin-pill--ok {
+  background: rgba(15, 122, 74, 0.12);
+  color: #0f7a4a;
+}
+
+.admin-pill--danger {
+  background: rgba(180, 83, 9, 0.12);
+  color: #92400e;
+}
+
+.admin-pill--pending {
+  background: rgba(82, 52, 183, 0.1);
+  color: #5234b7;
+}
+
+.admin-pill--muted {
+  background: rgba(17, 16, 22, 0.07);
+  color: var(--text-secondary);
+}
+
+.admin-empty-line {
+  margin: 0;
+  padding-block: 28px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+/* ── مراجعة التعليقات ── */
+
+.admin-comments {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 12px;
+}
+
+.admin-comment {
+  padding: 16px;
+  border: 1px solid var(--border-default, rgba(17, 16, 22, 0.12));
+  border-radius: 10px;
+}
+
+.admin-comment__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.admin-comment__meta strong {
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.admin-comment__body {
+  margin: 10px 0 14px;
+  font-size: 14px;
+  line-height: 1.85;
+  /* نصّ القارئ كما كتبه: أسطره تُحترم، ولا HTML يُحقن. */
+  white-space: pre-line;
+}

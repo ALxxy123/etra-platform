@@ -480,6 +480,30 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: ["/mentor-applications/admin/:id"],
   },
   {
+    route: "/admin/certificates",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminCertificates.tsx",
+    reads: ["/certificates/admin"],
+    writes: ["/certificates/admin/:id/revoke"],
+  },
+  {
+    route: "/admin/referrals",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminReferrals.tsx",
+    reads: ["/ambassadors/admin/referrals"],
+    writes: [
+      "/ambassadors/admin/referrals/:id/approve",
+      "/ambassadors/admin/referrals/:id/cancel",
+    ],
+  },
+  {
+    route: "/admin/comments",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminComments.tsx",
+    reads: ["/blog/admin/comments"],
+    writes: ["/blog/comments/:id/approve"],
+  },
+  {
     route: "/admin/blog",
     role: "ADMIN",
     source: "apps/web/prototype/pages/adminScreens.tsx",

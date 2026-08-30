@@ -93,6 +93,20 @@ export class BlogController {
   }
 
   @ApiBearerAuth()
+  /**
+   * التعليقات المنتظرة للأدمن.
+   *
+   * بلا هذه النقطة كان `approve` أدناه **غير قابل للوصول**: `listComments`
+   * تعيد المعتمَدة وحدها، فلا شاشة تعرض معرّف تعليق منتظر. تعليق يُكتب ولا
+   * يراه أحد ولا يُعتمد أبداً.
+   */
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get('admin/comments')
+  pendingComments() {
+    return this.blog.listPendingComments();
+  }
+
   @Roles(ROLES.ADMIN)
   @Patch('comments/:id/approve')
   approve(@Param('id', ParseUUIDPipe) id: string) {

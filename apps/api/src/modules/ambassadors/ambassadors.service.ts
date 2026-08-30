@@ -133,6 +133,35 @@ export class AmbassadorsService {
     });
   }
 
+  /**
+   * إحالات كل السفراء — للأدمن وحده.
+   *
+   * محدودة بـ٢٠٠ كأخواتها: صفحة إدارية تُقرأ بالعين لا تُستهلك آلياً، وقائمة
+   * بلا سقف تصير بطيئة بصمت مع نموّ المنصة.
+   */
+  listReferralsForAdmin() {
+    return this.prisma.referral.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      include: {
+        ambassador: {
+          select: {
+            id: true,
+            code: true,
+            user: { select: { fullName: true, email: true } },
+          },
+        },
+        subscription: {
+          select: {
+            plan: true,
+            status: true,
+            user: { select: { fullName: true, email: true } },
+          },
+        },
+      },
+    });
+  }
+
   listProfilesForAdmin() {
     return this.prisma.ambassadorProfile.findMany({
       where: { deletedAt: null },

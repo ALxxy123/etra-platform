@@ -42,6 +42,19 @@ export class AmbassadorsController {
     return this.ambassadors.listProfilesForAdmin();
   }
 
+  /**
+   * إحالات كل السفراء للأدمن.
+   *
+   * بلا هذه النقطة كان `approve`/`cancel` أدناه **غير قابلين للوصول**: لا
+   * شاشة تعرض معرّف إحالة، و`listReferrals` تطلب معرّف السفير نفسه. فوُجد
+   * إجراءان لا سبيل لاستدعائهما.
+   */
+  @Roles(ROLES.ADMIN)
+  @Get('admin/referrals')
+  adminReferrals() {
+    return this.ambassadors.listReferralsForAdmin();
+  }
+
   @Roles(ROLES.ADMIN)
   @Patch('admin/referrals/:id/approve')
   approveReferral(@Param('id', ParseUUIDPipe) id: string) {

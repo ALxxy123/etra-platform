@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { AnnouncementBanner } from '../components/AnnouncementBanner/AnnouncementBanner'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Home, LogOut, Menu, X } from 'lucide-react'
 import { firstName, logoutEverywhere, useBackendUser } from '../lib/backendClient'
@@ -197,6 +198,11 @@ export function DashboardLayout() {
 
         <div className="dash-main-wrap">
           <main id="main-content" className="dash-content">
+            {/*
+              الإعلانات أعلى المحتوى في كل لوحة: الخادم يرشّحها بدور القارئ
+              وبتاريخ سريانها، فما يصل هنا معنيّ به وسارٍ الآن.
+            */}
+            <AnnouncementBanner />
             <Outlet />
           </main>
         </div>

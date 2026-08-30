@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import {
+  Award,
   Bell,
   BookOpen,
   CalendarDays,
@@ -12,6 +13,7 @@ import {
   Link2,
   Map,
   Megaphone,
+  MessageCircle,
   MessagesSquare,
   NotebookPen,
   ReceiptText,
@@ -19,6 +21,7 @@ import {
   Route,
   Send,
   Settings,
+  Share2,
   Tags,
   Trophy,
   Upload,
@@ -195,6 +198,9 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
       { to: "/admin/bootcamps", label: "إدارة المعسكرات", icon: Rocket },
       { to: "/admin/categories", label: "التصنيفات", icon: Tags },
       { to: "/admin/blog", label: "إدارة المدونة", icon: NotebookPen },
+      { to: "/admin/comments", label: "التعليقات", icon: MessageCircle },
+      { to: "/admin/certificates", label: "الشهادات", icon: Award },
+      { to: "/admin/referrals", label: "إحالات السفراء", icon: Share2 },
     ],
   },
   {

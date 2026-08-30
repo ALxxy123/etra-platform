@@ -152,6 +152,19 @@ export class BlogService {
     });
   }
 
+  /** التعليقات المنتظرة للمراجعة — الأقدم أولاً، فمن انتظر أطول يُقرأ أولاً. */
+  listPendingComments() {
+    return this.prisma.blogComment.findMany({
+      where: { isApproved: false, deletedAt: null },
+      orderBy: { createdAt: 'asc' },
+      take: 200,
+      include: {
+        user: { select: { fullName: true, email: true } },
+        post: { select: { title: true, slug: true } },
+      },
+    });
+  }
+
   async approveComment(id: string): Promise<BlogComment> {
     return this.prisma.blogComment.update({
       where: { id },
