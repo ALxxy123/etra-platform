@@ -75,6 +75,7 @@ import {
   StudentBootcamps,
 } from './pages/studentBootcamps'
 import { CertificateVerifyPage } from './pages/certificateVerify'
+import { StudentInvoices } from './pages/studentInvoices'
 import {
   StudentChat,
   StudentCommunity,
@@ -178,6 +179,11 @@ export function AppRoutes() {
           <Route path="sessions-calendar" element={<StudentSessionsCalendar />} />
           <Route path="sessions/:id" element={<StudentSessionDetail />} />
           <Route path="certificates" element={<StudentCertificates />} />
+          {/*
+            الشروط تنصّ أن الفاتورة «تجدها في حسابك» — وكان `/invoices/mine`
+            بلا مستهلك، فالمنصة تَعِد في وثيقة نظامية بما لا سبيل إليه.
+          */}
+          <Route path="invoices" element={<StudentInvoices />} />
           <Route path="achievements" element={<StudentAchievements />} />
           <Route path="community" element={<StudentCommunity />} />
           <Route path="community/:id" element={<StudentThreadDetail />} />

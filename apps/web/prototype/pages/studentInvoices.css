@@ -1,0 +1,68 @@
+/* ── فواتير المشتري ── */
+
+.student-invoices__head h1 {
+  margin: 0;
+  font-size: clamp(22px, 2.4vw, 30px);
+  font-weight: var(--fw-bold);
+}
+
+.student-invoices__head p {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+}
+
+/*
+ * الجدول يمرّر أفقياً داخل حاويته لا الصفحة كلّها: أربعة أعمدة بأرقام لا
+ * تنكسر تتجاوز عرض الجوال، وتمرير الصفحة أفقياً يكسر التخطيط كلّه.
+ */
+.student-invoices__scroll {
+  margin-block-start: 24px;
+  overflow-x: auto;
+  border: 1px solid var(--border-default, rgba(17, 16, 22, 0.12));
+  border-radius: 10px;
+  background: var(--bg-surface, #fff);
+}
+
+.student-invoices__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.student-invoices__table th,
+.student-invoices__table td {
+  padding: 12px 16px;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.student-invoices__table thead th {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: var(--fw-semibold);
+  border-block-end: 1px solid var(--border-default, rgba(17, 16, 22, 0.12));
+}
+
+.student-invoices__table tbody tr + tr th,
+.student-invoices__table tbody tr + tr td {
+  border-block-start: 1px solid var(--border-subtle, rgba(17, 16, 22, 0.07));
+}
+
+/*
+ * رقم الفاتورة سجلّ نظامي يُقتبس حرفاً بحرف: خطّ ثابت العرض، و`ltr` لأن رمزاً
+ * لاتينياً داخل صفّ عربي ينقلب ترتيبه بلا عزل.
+ */
+.student-invoices__number {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-weight: var(--fw-semibold);
+}
+
+.student-invoices__total {
+  font-weight: var(--fw-bold);
+}
+
+.student-invoices__none {
+  color: var(--text-secondary);
+}

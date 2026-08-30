@@ -123,6 +123,17 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     reads: ["/certificates/mine"],
     writes: [],
   },
+  /*
+   * الشروط تنصّ أن الفاتورة «تجدها في حسابك»، و`/invoices/mine` كان بلا
+   * مستهلك — فالمنصة تَعِد في وثيقة نظامية بما لا سبيل إليه.
+   */
+  {
+    route: "/student/invoices",
+    role: "STUDENT",
+    source: "apps/web/prototype/pages/studentInvoices.tsx",
+    reads: ["/invoices/mine"],
+    writes: [],
+  },
   {
     route: "/student/achievements",
     role: "STUDENT",
@@ -229,7 +240,11 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/mentor/sessions",
     role: "MENTOR",
     source: "apps/web/prototype/pages/mentorSessions.tsx",
-    reads: ["/sessions/mine", "/sessions/schedule"],
+    reads: [
+      "/sessions/mine",
+      "/sessions/schedule",
+      "/courses/bootcamps/mentor/list",
+    ],
     writes: ["/sessions", "/sessions/schedule", "/sessions/:id"],
   },
   {

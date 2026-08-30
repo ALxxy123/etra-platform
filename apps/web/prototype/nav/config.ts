@@ -46,6 +46,7 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
       { to: "/student/courses", label: "دوراتي", icon: BookOpen },
       // مدخل مستقلّ: المعسكر جدول جلسات ورابط دخول، لا دروس ونسبة إنجاز.
       { to: "/student/bootcamps", label: "معسكراتي", icon: CalendarDays },
+      { to: "/student/invoices", label: "فواتيري", icon: ReceiptText },
       // أُخفي «الواجبات»: `POST /assignments` بلا مستهلك في المنتج كلّه، فلا
       // مرشد يستطيع إنشاء واجب — لا في لوحته ولا في محرّر المحتوى. والشاشة
       // تقرأ التسليمات لا الواجبات، فلا تمتلئ مهما كانت البيانات.
