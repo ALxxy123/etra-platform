@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -11,15 +11,19 @@ import { describe, expect, it } from 'vitest';
  * — في اللحظة الوحيدة التي تُعرض فيها إترا على جهة توظيف.
  */
 describe('certificate verify URL', () => {
-  // `import.meta` ممنوع هنا: هذه الحزمة تُبنى CommonJS.
-  const service = readFileSync(
-    resolve(
-      process.cwd().endsWith('apps\api') || process.cwd().endsWith('apps/api')
-        ? 'src/modules/certificates/certificates.service.ts'
-        : 'apps/api/src/modules/certificates/certificates.service.ts',
-    ),
-    'utf8',
-  );
+  /*
+   * `import.meta` ممنوع هنا: هذه الحزمة تُبنى CommonJS، و`nest build` يرفضه.
+   *
+   * والمسار يُجرَّب لا يُخمَّن من `cwd`: الفحص يعمل من جذر المستودع ومن
+   * `apps/api` معاً، وتخمين الدليل بمقارنة نصّية يسقط على أحدهما بصمت.
+   */
+  const candidates = [
+    'src/modules/certificates/certificates.service.ts',
+    'apps/api/src/modules/certificates/certificates.service.ts',
+  ].map((path) => resolve(path));
+  const servicePath = candidates.find((path) => existsSync(path));
+  if (!servicePath) throw new Error('لم يُعثر على certificates.service.ts');
+  const service = readFileSync(servicePath, 'utf8');
 
   it('points at the public page, not the JSON endpoint', () => {
     expect(service).toContain('`${webOrigin}/verify/${cert.verificationCode}`');
