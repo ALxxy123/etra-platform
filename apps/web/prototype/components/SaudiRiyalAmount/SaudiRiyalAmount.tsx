@@ -7,14 +7,26 @@ export type SaudiRiyalAmountProps = {
   amount: number;
   fractionDigits?: number;
   className?: string;
+  /**
+   * يعرض «مجاناً» بدل الصفر — **لسعر منتج فقط**، لا لأي مبلغ.
+   *
+   * كان هذا سلوك المكوّن الافتراضي، فكانت لوحة الأدمن تقول «مجاناً» في خانة
+   * الإيراد: «إيراد اليوم: مجاناً» و«حصة المرشد: مجاناً» و«إجمالي الإيراد:
+   * مجاناً». والصفر في تقرير مالي رقمٌ لا وصف — يعني «لم يُبَع شيء» لا «بلا
+   * مقابل». فصار الأصل رقماً، و«مجاناً» اختياراً صريحاً حيث يكون سعراً.
+   */
+  freeLabel?: boolean;
 };
 
 export function SaudiRiyalAmount({
   amount,
   fractionDigits = 2,
   className = "",
+  freeLabel = false,
 }: SaudiRiyalAmountProps) {
-  if (amount === 0) return <span className={className}>مجاناً</span>;
+  if (amount === 0 && freeLabel) {
+    return <span className={className}>مجاناً</span>;
+  }
 
   return (
     <span className={`saudi-riyal-amount ${className}`.trim()}>

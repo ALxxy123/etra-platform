@@ -15,7 +15,7 @@ it("uses the local official asset and preserves text for assistive technology", 
 });
 
 it("renders a number, official mark, and free state through explicit branches", () => {
-  expect(component).toContain("if (amount === 0)");
+  expect(component).toContain("if (amount === 0 && freeLabel)");
   expect(component).toContain("formatArNumber(amount");
   expect(component).toContain("saudi-riyal-amount__symbol");
   expect(component).toContain("maskImage: `url(${SAUDI_RIYAL_SYMBOL_URL})`");
@@ -24,4 +24,38 @@ it("renders a number, official mark, and free state through explicit branches", 
 it("keeps halalas on financial amounts by default", () => {
   expect(component).toContain("fractionDigits = 2");
   expect(formatArCurrencyText(49.5, 2)).toContain("٤٩٫٥٠");
+});
+
+/**
+ * «مجاناً» وصف سعر، والصفر في تقرير مالي رقم.
+ *
+ * كان المكوّن يعرض «مجاناً» لكل صفر، فكانت لوحة الأدمن تقول «إيراد اليوم:
+ * مجاناً» و«حصة المرشد: مجاناً» — وهي جملة بلا معنى: الصفر هناك يعني «لم
+ * يُبَع شيء» لا «بلا مقابل». فصار الرقم هو الأصل، و«مجاناً» اختياراً صريحاً.
+ */
+it("لا يعرض «مجاناً» إلا حين يُطلب صراحةً", () => {
+  expect(component).toContain("freeLabel = false");
+  expect(component).toContain("if (amount === 0 && freeLabel)");
+});
+
+it("أسعار المنتجات وحدها تطلب «مجاناً» — لا أي مبلغ في لوحة الأدمن", () => {
+  const priceSurfaces = [
+    "../CourseCard/CourseCard.tsx",
+    "../../pages/storePublicPages.tsx",
+    "../../pages/bootcampScreens.tsx",
+  ];
+  for (const path of priceSurfaces) {
+    const source = readFileSync(new URL(path, import.meta.url), "utf8");
+    expect(source, path).toContain("freeLabel");
+  }
+
+  // لوحة الأدمن تعرض مبالغ لا أسعاراً: إيرادات وحصصاً ومعاملات.
+  const adminSurfaces = [
+    "../../pages/adminScreens.tsx",
+    "../../pages/adminCoupons.tsx",
+  ];
+  for (const path of adminSurfaces) {
+    const source = readFileSync(new URL(path, import.meta.url), "utf8");
+    expect(source, path).not.toContain("freeLabel");
+  }
 });

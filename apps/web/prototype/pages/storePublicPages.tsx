@@ -425,7 +425,7 @@ export function StoreProductsPage() {
           detail ? (
             <div className="store-products-modal__footer">
               <span className="store-products-modal__price">
-                <SaudiRiyalAmount amount={detail.priceSar} fractionDigits={0} />
+                <SaudiRiyalAmount amount={detail.priceSar} fractionDigits={0} freeLabel />
               </span>
               <div className="store-products-modal__actions">
                 <Button
@@ -484,6 +484,7 @@ export function StoreProductsPage() {
                   <SaudiRiyalAmount
                     amount={detail.priceSar}
                     fractionDigits={0}
+                    freeLabel
                   />
                 </dd>
               </div>

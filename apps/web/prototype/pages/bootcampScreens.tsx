@@ -283,6 +283,7 @@ export function BootcampDetailPage() {
               <SaudiRiyalAmount
                 amount={course.isFree ? 0 : Number(course.price)}
                 fractionDigits={0}
+                freeLabel
               />
               {off ? (
                 <s>

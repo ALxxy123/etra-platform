@@ -72,7 +72,8 @@ export function CourseCard({
         ) : null}
         <div className="etra-course-card__footer">
           <span className="etra-course-card__price">
-            <SaudiRiyalAmount amount={priceSar} fractionDigits={0} />
+            {/* سعر منتج: الصفر هنا يعني «بلا مقابل» فعلاً، لا «لا مبيعات». */}
+            <SaudiRiyalAmount amount={priceSar} fractionDigits={0} freeLabel />
           </span>
           <div className="etra-course-card__foot-actions">
             {onDetailsClick ? (
