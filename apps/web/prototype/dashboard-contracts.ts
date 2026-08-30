@@ -23,6 +23,25 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     reads: ["/enrollments/my-courses"],
     writes: [],
   },
+  /*
+   * مساران كان الخادم يوفّرهما ولا تستهلكهما أي واجهة: فمن دفع ثمن معسكر
+   * يراه بطاقةَ دورة عادية بحالة «غير مبدوءة» — بلا مواعيد ولا رابط دخول
+   * ولا تسجيلات.
+   */
+  {
+    route: "/student/bootcamps",
+    role: "STUDENT",
+    source: "apps/web/prototype/pages/studentBootcamps.tsx",
+    reads: ["/courses/bootcamps/mine/list"],
+    writes: [],
+  },
+  {
+    route: "/student/bootcamps/:courseId",
+    role: "STUDENT",
+    source: "apps/web/prototype/pages/studentBootcamps.tsx",
+    reads: ["/courses/bootcamps/:courseId/enrolled"],
+    writes: [],
+  },
   {
     route: "/student/courses/:courseId",
     role: "STUDENT",

@@ -30,6 +30,8 @@ type StudentEnrollment = {
   status: string
   course: {
     title: string
+    /** `COURSE` أو `BOOTCAMP` — يقرّر إلى أين تقود البطاقة. */
+    kind?: string | null
     level?: string | null
     durationMinutes?: number | null
     category?: { name?: string | null } | null
@@ -68,6 +70,8 @@ type StudentCertificate = {
 type StudentCourseView = {
   courseId: string
   title: string
+  /** المعسكر ليس دورة: لا دروس فيه ولا نسبة إنجاز. */
+  isBootcamp: boolean
   domain: string
   /**
    * لا حقل `mentor` هنا: `GET /enrollments/my-courses` لا يعيد المرشد، وكان
@@ -126,14 +130,25 @@ function todayLabel() {
 
 function courseView(enrollment: StudentEnrollment): StudentCourseView {
   const progress = enrollment.progressPercent ?? 0
+  const isBootcamp = enrollment.course.kind === 'BOOTCAMP'
   return {
     courseId: enrollment.courseId,
     title: enrollment.course.title,
+    isBootcamp,
     domain:
       enrollment.course.category?.name ?? levelLabel(enrollment.course.level),
     progress,
-    state:
-      progress >= 100 ? 'مكتملة' : progress > 0 ? 'قيد التعلّم' : 'غير مبدوءة',
+    /*
+     * المعسكر لا يُقاس بنسبة إنجاز دروس — لا دروس فيه. وكان يُعرض «غير
+     * مبدوءة» لمعسكر مباشر لم ينطلق موعده بعد: جملة بلا معنى تُقرأ عطلاً.
+     */
+    state: isBootcamp
+      ? 'معسكر مباشر'
+      : progress >= 100
+        ? 'مكتملة'
+        : progress > 0
+          ? 'قيد التعلّم'
+          : 'غير مبدوءة',
     duration:
       enrollment.course.durationMinutes && enrollment.course.durationMinutes > 0
         ? `${formatArNumber(Math.max(1, Math.round(enrollment.course.durationMinutes / 60)))} ساعة`
@@ -268,20 +283,36 @@ function CourseTile({ course }: { course: StudentCourseView }) {
         <p>
           {course.domain} · {course.duration}
         </p>
-        <div className="student-course-tile__progress-row">
-          <Progress value={course.progress} />
-          <strong>{course.progress}٪</strong>
-        </div>
+        {/*
+          شريط التقدّم للدورات وحدها: المعسكر لا دروس فيه تُحتسب، فالشريط
+          يبقى صفراً أبداً ويُقرأ تعثّراً.
+        */}
+        {course.isBootcamp ? null : (
+          <div className="student-course-tile__progress-row">
+            <Progress value={course.progress} />
+            <strong>{course.progress}٪</strong>
+          </div>
+        )}
+        {/*
+          وجهة البطاقة تتبع نوع المنتج. كان المعسكر يقود إلى مشغّل دورة بلا
+          دروس — شاشة فارغة لمن دفع للتوّ.
+        */}
         <Button
-          to={`/student/courses/${course.courseId}`}
+          to={
+            course.isBootcamp
+              ? `/student/bootcamps/${course.courseId}`
+              : `/student/courses/${course.courseId}`
+          }
           variant="primary"
           size="sm"
         >
-          {course.progress >= 100
-            ? 'مراجعة الدورة'
-            : course.progress > 0
-              ? 'متابعة التعلّم'
-              : 'ابدأ الدورة'}
+          {course.isBootcamp
+            ? 'افتح المعسكر'
+            : course.progress >= 100
+              ? 'مراجعة الدورة'
+              : course.progress > 0
+                ? 'متابعة التعلّم'
+                : 'ابدأ الدورة'}
         </Button>
       </div>
     </article>
@@ -384,11 +415,18 @@ export function StudentHome() {
                               <p>آخر تقدّم محفوظ</p>
                               <Progress value={currentCourse.progress} />
                               <div className="student-actions-row">
+                                {/* وجهة تتبع النوع كبطاقة «دوراتي» تماماً. */}
                                 <Button
-                                  to={`/student/courses/${currentCourse.courseId}`}
+                                  to={
+                                    currentCourse.isBootcamp
+                                      ? `/student/bootcamps/${currentCourse.courseId}`
+                                      : `/student/courses/${currentCourse.courseId}`
+                                  }
                                   variant="primary"
                                 >
-                                  متابعة التعلّم
+                                  {currentCourse.isBootcamp
+                                    ? 'افتح المعسكر'
+                                    : 'متابعة التعلّم'}
                                 </Button>
                                 <Button
                                   to="/student/progress-map"

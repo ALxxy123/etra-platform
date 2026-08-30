@@ -71,6 +71,10 @@ import {
   StudentSupport,
 } from './pages/studentScreens'
 import {
+  StudentBootcampDetail,
+  StudentBootcamps,
+} from './pages/studentBootcamps'
+import {
   StudentChat,
   StudentCommunity,
   StudentLiveSessions,
@@ -151,6 +155,12 @@ export function AppRoutes() {
         <Route path="student" element={<DashboardLayout />}>
           <Route index element={<StudentHome />} />
           <Route path="courses" element={<StudentCourses />} />
+          {/*
+            المعسكر مسار مستقلّ لا دورة: جدول جلسات ورابط دخول وتسجيلات، لا
+            دروس ونسبة إنجاز. وكان مشتري المعسكر يُساق إلى مشغّل دورة فارغ.
+          */}
+          <Route path="bootcamps" element={<StudentBootcamps />} />
+          <Route path="bootcamps/:courseId" element={<StudentBootcampDetail />} />
           <Route path="courses/:courseId" element={<StudentCoursePage />} />
           <Route path="courses/:courseId/lessons/:lessonId" element={<StudentLessonPage />} />
           <Route path="quiz/:quizId" element={<StudentQuizPage />} />

@@ -1,0 +1,233 @@
+/* ── معسكرات الطالب ── */
+
+.student-bootcamps__head h1,
+.student-bootcamp__head h1 {
+  margin: 0;
+  font-size: clamp(22px, 2.4vw, 30px);
+  font-weight: var(--fw-bold);
+}
+
+.student-bootcamps__head p {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+}
+
+.student-bootcamps__list {
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 12px;
+}
+
+.student-bootcamps__row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+  border: 1px solid var(--border-default, rgba(17, 16, 22, 0.12));
+  border-radius: 10px;
+  background: var(--bg-surface, #fff);
+  color: inherit;
+  text-decoration: none;
+  transition:
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.student-bootcamps__row:hover {
+  border-color: var(--color-primary, #5234b7);
+  box-shadow: 0 8px 22px rgba(17, 16, 22, 0.07);
+}
+
+.student-bootcamps__row:focus-visible {
+  outline: 2px solid var(--color-primary, #5234b7);
+  outline-offset: 2px;
+}
+
+.student-bootcamps__row img {
+  width: 120px;
+  /* نسبة محجوزة تمنع قفزة الصفّ عند تحميل الصور. */
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 6px;
+  flex: none;
+}
+
+.student-bootcamps__row-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.student-bootcamps__row-copy h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: var(--fw-semibold);
+}
+
+.student-bootcamps__row-copy p {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+/* ── صفحة المعسكر ── */
+
+.student-bootcamp__back {
+  display: inline-block;
+  margin-block-end: 18px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.student-bootcamp__back:hover {
+  color: var(--color-primary, #5234b7);
+}
+
+.student-bootcamp__range,
+.student-bootcamp__progress {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+/*
+ * الجلسة التالية مبرزة: السؤال الأول لمن اشترى «متى وأين ألحق؟» — لا أن
+ * يمسح جدولاً بحثاً عنها.
+ */
+.student-bootcamp__next {
+  margin-block-start: 22px;
+  padding: 18px 20px;
+  border: 1px solid var(--color-primary, #5234b7);
+  border-radius: 10px;
+  background: rgba(82, 52, 183, 0.05);
+}
+
+.student-bootcamp__next-label {
+  margin: 0;
+  color: var(--color-primary, #5234b7);
+  font-size: 12px;
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.04em;
+}
+
+.student-bootcamp__next h2 {
+  margin: 6px 0 0;
+  font-size: 19px;
+  font-weight: var(--fw-bold);
+}
+
+.student-bootcamp__next > p {
+  margin: 6px 0 14px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.student-bootcamp__section {
+  margin: 34px 0 0;
+  font-size: 18px;
+  font-weight: var(--fw-bold);
+}
+
+.student-bootcamp__sessions {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+
+.student-bootcamp__session {
+  display: flex;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--border-default, rgba(17, 16, 22, 0.12));
+  border-radius: 10px;
+  background: var(--bg-surface, #fff);
+}
+
+/* الجارية تُميَّز بالحدّ لا باللون وحده — والشارة تحمل الحالة نصّاً. */
+.student-bootcamp__session--running {
+  border-color: #0f7a4a;
+  background: rgba(15, 122, 74, 0.04);
+}
+
+.student-bootcamp__session--ended {
+  opacity: 0.82;
+}
+
+.student-bootcamp__session--cancelled .student-bootcamp__session-head h3 {
+  text-decoration: line-through;
+}
+
+.student-bootcamp__session-mark {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(82, 52, 183, 0.1);
+  color: var(--color-primary, #5234b7);
+  font-size: 13px;
+  font-weight: var(--fw-bold);
+}
+
+.student-bootcamp__session-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.student-bootcamp__session-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.student-bootcamp__session-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: var(--fw-semibold);
+}
+
+.student-bootcamp__session-when {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.student-bootcamp__session-desc {
+  margin-block-start: 10px;
+  font-size: 14px;
+}
+
+.student-bootcamp__session-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-block-start: 14px;
+}
+
+/* لا صفّ إجراءات فارغ يترك فراغاً معلّقاً. */
+.student-bootcamp__session-actions:empty {
+  display: none;
+}
+
+.student-bootcamp__pending,
+.student-bootcamp__empty {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.student-bootcamp__empty {
+  margin: 16px 0 0;
+}
+
+@media (max-width: 560px) {
+  .student-bootcamps__row img {
+    width: 88px;
+  }
+}
