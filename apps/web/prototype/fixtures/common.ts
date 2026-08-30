@@ -10,6 +10,8 @@ import { formatArNumber, formatArPercent } from '../lib/formatAr'
  */
 export type PrototypeCourse = {
   id: string
+  /** تاريخ إنشاء سجل المنتج كما يعيده الباكند؛ لا يُستبدل بترتيب العرض. */
+  createdAt?: string
   /** المعرّف النصّي في الرابط العام `/courses/:slug` — مصدره الباكند. */
   slug: string
   /** مجال المحتوى من جدول التصنيفات. غائب حتى يسنده الأدمن. */

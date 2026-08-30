@@ -12,6 +12,7 @@ type Wrapped<T> = { success: boolean; data: T }
 
 type ApiCourse = {
   id: string
+  createdAt?: string | null
   title: string
   slug: string
   shortDescription?: string | null
@@ -276,6 +277,7 @@ export function mapCourse(course: ApiCourse, index: number): PrototypeCourse {
   const summary = course.shortDescription ?? course.description ?? undefined
   return {
     id: course.id,
+    createdAt: course.createdAt ?? undefined,
     slug: course.slug,
     domain: course.category?.name ?? undefined,
     title: course.title,

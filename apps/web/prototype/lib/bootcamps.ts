@@ -26,6 +26,8 @@ export type Bootcamp = {
   discordUrl: string | null
   course: {
     id: string
+    /** قد يغيب من استجابة قديمة؛ عندها لا تُخترع شارة «جديد». */
+    createdAt?: string
     title: string
     slug: string
     shortDescription: string | null

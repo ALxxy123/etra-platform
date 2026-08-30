@@ -62,4 +62,17 @@ describe('mapCourse — لا يختلق ما لا يعرفه الباكند', ()
     expect(card.reviews).toBeUndefined()
     expect(card.ratingValue).toBeUndefined()
   })
+
+  it('يحافظ على تاريخ الإنشاء القادم من الباكند لاختيار شارة جديد', () => {
+    const card = mapCourse(
+      { ...base, createdAt: '2026-08-31T08:00:00.000Z' },
+      0,
+    )
+
+    expect(card.createdAt).toBe('2026-08-31T08:00:00.000Z')
+  })
+
+  it('لا يختلق تاريخ إنشاء حين يغيب عن الاستجابة', () => {
+    expect(mapCourse(base, 0).createdAt).toBeUndefined()
+  })
 })

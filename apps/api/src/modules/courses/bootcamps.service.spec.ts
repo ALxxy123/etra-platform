@@ -14,6 +14,7 @@ const course = {
   discordUrl: 'https://discord.gg/private',
   createdById: 'admin-1',
   streampayProductId: 'streampay-product-1',
+  createdAt: new Date('2026-08-30T08:00:00.000Z'),
   mentor: null,
 } as const;
 
@@ -48,6 +49,10 @@ describe('BootcampsService public privacy', () => {
     expect(view?.course).not.toHaveProperty('discordUrl');
     expect(view?.course).not.toHaveProperty('createdById');
     expect(view?.course).not.toHaveProperty('streampayProductId');
+    expect(view?.course).toHaveProperty(
+      'createdAt',
+      new Date('2026-08-30T08:00:00.000Z'),
+    );
   });
 
   it('does not expose private course fields to an anonymous detail viewer', async () => {
