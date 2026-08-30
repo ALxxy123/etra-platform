@@ -106,7 +106,8 @@ export class PaymentsService {
       amount: listPrice,
     });
     const amount = applied?.amount ?? listPrice;
-    const mentorSharePct = course.mentorId
+    const earningMentorId = course.mentorId ?? course.createdById ?? null;
+    const mentorSharePct = earningMentorId
       ? await this.pricing.mentorSharePct()
       : null;
 
@@ -125,7 +126,7 @@ export class PaymentsService {
         couponId: applied?.couponId,
         originalAmount: applied?.originalAmount,
         discountAmount: applied?.discountAmount,
-        earningMentorId: course.mentorId,
+        earningMentorId,
         mentorSharePctSnapshot: mentorSharePct,
         mentorShareAmount:
           mentorSharePct === null

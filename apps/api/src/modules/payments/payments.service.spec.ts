@@ -192,6 +192,36 @@ describe("PaymentsService — الكوبونات", () => {
       discount: 100,
     });
 
+    it("ينسب حصة المرشد لمنشئ الدورة عند غياب mentorId", async () => {
+      const { service, prisma } = buildCheckout({
+        listPrice: 300,
+        discount: 0,
+      });
+      prisma.course.findFirst.mockResolvedValueOnce({
+        id: "course-1",
+        title: "دورة",
+        price: 300,
+        isFree: false,
+        mentorId: null,
+        createdById: "creator-1",
+      });
+
+      await service.createCoursePayment("user-1", {
+        courseId: "course-1",
+        couponCode: "SAVE",
+      } as never);
+
+      expect(prisma.payment.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            earningMentorId: "creator-1",
+            mentorSharePctSnapshot: 40,
+            mentorShareAmount: 120,
+          }),
+        }),
+      );
+    });
+
     await service.createCoursePayment("user-1", {
       courseId: "course-1",
       couponCode: "SAVE",
