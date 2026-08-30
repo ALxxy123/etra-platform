@@ -1,0 +1,50 @@
+/*
+ * حاوية إطار الدفع.
+ *
+ * الارتفاع الأدنى مقصود: SDK البوابة يرسم الإطار بعد تحميله بلحظات، وبلا
+ * ارتفاع محجوز تنهار النافذة إلى سطر ثم تقفز — وهي قفزة مقلقة في لحظة دفع.
+ */
+.embedded-checkout__frame {
+  min-height: 480px;
+  width: 100%;
+}
+
+.embedded-checkout__frame iframe {
+  width: 100%;
+  border: 0;
+  display: block;
+}
+
+.embedded-checkout__fallback {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  padding: 18px;
+  border-radius: 14px;
+  background: #fffbeb;
+  border-inline-start: 3px solid #d97706;
+  color: #78350f;
+  line-height: 1.8;
+}
+
+.embedded-checkout__note {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fbfaff;
+  color: #475569;
+  line-height: 1.8;
+}
+
+.embedded-checkout__trust {
+  margin: 14px 0 0;
+  color: #64748b;
+  font-size: 13px;
+  text-align: center;
+}
+
+@media (max-width: 767px) {
+  .embedded-checkout__frame {
+    min-height: 560px;
+  }
+}

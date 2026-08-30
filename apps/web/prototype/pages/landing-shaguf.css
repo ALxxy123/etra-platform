@@ -1291,7 +1291,12 @@
 .landing-partners__logo--partner {
   max-height: 56px;
   max-width: min(100%, 220px);
-  filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.08));
+  filter: grayscale(100%) drop-shadow(0 1px 2px rgba(15, 23, 42, 0.08));
+  transition: filter 0.3s ease, transform 0.2s ease;
+}
+.landing-partners__logo--partner:hover {
+  filter: grayscale(0%) drop-shadow(0 4px 12px rgba(82, 52, 183, 0.25));
+  transform: translateY(-2px);
 }
 
 /*
@@ -1325,6 +1330,11 @@
   padding: 9px 20px;
   border-radius: 10px;
   background: var(--etra-public-ink);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.landing-partners__logo--cranl:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(82, 52, 183, 0.2);
 }
 
 @media (max-width: 640px) {

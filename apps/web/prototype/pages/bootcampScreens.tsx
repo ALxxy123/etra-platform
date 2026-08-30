@@ -3,8 +3,13 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge } from "../components/Badge/Badge";
 import { Button } from "../components/Button/Button";
 import { Container } from "../components/Container/Container";
+import { EmbeddedCheckout } from "../components/EmbeddedCheckout/EmbeddedCheckout";
 import { SaudiRiyalAmount } from "../components/SaudiRiyalAmount/SaudiRiyalAmount";
 import { backendErrorMessage, backendPost } from "../lib/backendClient";
+import type {
+  CheckoutResponse,
+  CheckoutSession,
+} from "./publicScreens";
 import {
   bootcampDetailResourceView,
   bootcampPrimaryAction,
@@ -156,6 +161,8 @@ export function BootcampDetailPage() {
     errorMessage: "تعذّر تحميل تفاصيل المعسكر. حاول مجدداً.",
   });
   const [busy, setBusy] = useState(false);
+  const [checkoutSession, setCheckoutSession] =
+    useState<CheckoutSession | null>(null);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
   const resourceView = bootcampDetailResourceView(
@@ -240,13 +247,21 @@ export function BootcampDetailPage() {
         kind: "bootcamp",
         slug: course.slug,
       });
-      const checkout = await backendPost<{ paymentUrl: string }>(
-        "/payments/course",
-        {
-          courseId: course.id,
-        },
-      );
-      window.location.href = checkout.paymentUrl;
+      const checkout = await backendPost<CheckoutResponse>("/payments/course", {
+        courseId: course.id,
+      });
+
+      // معسكر مجاني أو مغطّى بالكامل: سُوّي في الخادم ويعيد صفحة النتيجة.
+      if (checkout.payment.status === "PAID") {
+        window.location.href = checkout.paymentUrl;
+        return;
+      }
+
+      setCheckoutSession({
+        paymentId: checkout.payment.id,
+        paymentUrl: checkout.paymentUrl,
+      });
+      setBusy(false);
     } catch (err) {
       setError(backendErrorMessage(err, "تعذّر بدء الشراء. حاول مجدداً."));
       setBusy(false);
@@ -370,6 +385,20 @@ export function BootcampDetailPage() {
           </dl>
         </div>
       </Container>
+
+      {checkoutSession ? (
+        <EmbeddedCheckout
+          open
+          paymentId={checkoutSession.paymentId}
+          paymentUrl={checkoutSession.paymentUrl}
+          onClose={() => setCheckoutSession(null)}
+          onPaid={() => {
+            window.location.href = `/payment/callback?paymentId=${encodeURIComponent(
+              checkoutSession.paymentId,
+            )}&status=paid`;
+          }}
+        />
+      ) : null}
     </div>
   );
 }

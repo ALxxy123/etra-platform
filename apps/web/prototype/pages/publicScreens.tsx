@@ -37,6 +37,7 @@ import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Card } from '../components/Card/Card'
 import { Container } from '../components/Container/Container'
+import { EmbeddedCheckout } from '../components/EmbeddedCheckout/EmbeddedCheckout'
 import { Logo } from '../components/Logo/Logo'
 import { SaudiRiyalAmount } from '../components/SaudiRiyalAmount/SaudiRiyalAmount'
 import {
@@ -1015,6 +1016,19 @@ type CouponPreview = {
   isFullyCovered: boolean
 }
 
+/**
+ * ردّ إنشاء الدفعة.
+ *
+ * `payment.status` هو ما يميّز الشراء المسوّى محلياً (كوبون ١٠٠٪) عن الذي
+ * يحتاج بوابة — لا شكل الرابط.
+ */
+export type CheckoutResponse = {
+  payment: { id: string; status: string }
+  paymentUrl: string
+}
+
+export type CheckoutSession = { paymentId: string; paymentUrl: string }
+
 function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
   const [couponOn, setCouponOn] = useState(true)
   const [couponCode, setCouponCode] = useState('')
@@ -1022,6 +1036,8 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
   const [couponError, setCouponError] = useState<string | null>(null)
   const [checkoutError, setCheckoutError] = useState<string | null>(null)
   const [busy, setBusy] = useState<'coupon' | 'checkout' | null>(null)
+  const [checkoutSession, setCheckoutSession] =
+    useState<CheckoutSession | null>(null)
 
   // الدفع يُنشأ لدورة واحدة في الـAPI، فالسلّة تُشترى دورةً دورة بدءاً بالأولى.
   const current = items[0]
@@ -1066,16 +1082,28 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
         kind: 'course',
         courseId: current.id,
       })
-      const result = await backendPost<{ paymentUrl: string }>(
-        '/payments/course',
-        {
-          courseId: current.id,
-          ...(code ? { couponCode: code } : {}),
-        },
-      )
-      // الشراء المجاني بالكوبون يُسوّى في الخادم ويعيد رابط صفحة النتيجة
+      const result = await backendPost<CheckoutResponse>('/payments/course', {
+        courseId: current.id,
+        ...(code ? { couponCode: code } : {}),
+      })
       removeFromCart(current.id)
-      window.location.href = result.paymentUrl
+
+      /*
+       * الشراء المجاني بالكوبون يُسوّى في الخادم ويعيد رابط **صفحة النتيجة
+       * عندنا** لا رابط بوابة — فلا شيء يُضمَّن، ويُتوجَّه إليه مباشرة.
+       * والتمييز بالحالة لا بشكل الرابط: `PAID` تعني أن التسوية تمّت أصلاً.
+       */
+      if (result.payment.status === 'PAID') {
+        window.location.href = result.paymentUrl
+        return
+      }
+
+      // الدفع داخل إترا: العميل لا يغادر الموقع، وبطاقته لا تمرّ بخوادمنا.
+      setCheckoutSession({
+        paymentId: result.payment.id,
+        paymentUrl: result.paymentUrl,
+      })
+      setBusy(null)
     } catch (error) {
       setCheckoutError(
         backendErrorMessage(error, 'تعذّر بدء عملية الدفع. حاول مجدداً.'),
@@ -1272,6 +1300,21 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
           </div>
         </div>
       </Container>
+
+      {checkoutSession ? (
+        <EmbeddedCheckout
+          open
+          paymentId={checkoutSession.paymentId}
+          paymentUrl={checkoutSession.paymentUrl}
+          onClose={() => setCheckoutSession(null)}
+          // صفحة النتيجة تتحقّق من الخادم مجدداً — لا نمنح وصولاً من الواجهة.
+          onPaid={() => {
+            window.location.href = `/payment/callback?paymentId=${encodeURIComponent(
+              checkoutSession.paymentId,
+            )}&status=paid`
+          }}
+        />
+      ) : null}
     </div>
   )
 }

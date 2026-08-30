@@ -12,6 +12,12 @@ function serviceWithPrisma(prisma: unknown) {
     { create: vi.fn() } as never,
     { emitToUser: vi.fn() } as never,
     { dispatch: vi.fn() } as never,
+    // سجلّ المعسكر: الدورة العادية لا تمسّه، والمعسكر يُختبر في اختباراته.
+    {
+      addStudentToCourseSessions: vi.fn().mockResolvedValue(0),
+      removeStudentFromCourseSessions: vi.fn().mockResolvedValue(0),
+      syncQuietly: vi.fn().mockImplementation((_label, run) => run()),
+    } as never,
   );
 }
 

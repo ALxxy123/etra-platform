@@ -34,7 +34,14 @@ async function bootstrap(): Promise<void> {
         useDefaults: true,
         directives: {
           'default-src': ["'self'"],
-          'script-src': ["'self'", "'unsafe-inline'"],
+          // نطاق SDK الدفع المضمَّن وحده يُضاف — لا `https:` مفتوحاً. بدونه
+          // يُحجب السكربت فيبقى إطار الدفع فارغاً بلا رسالة في الواجهة، ولا
+          // يظهر السبب إلا في طرفية المتصفّح.
+          'script-src': [
+            "'self'",
+            "'unsafe-inline'",
+            'https://stream-embed.streampay.sa',
+          ],
           'style-src': ["'self'", "'unsafe-inline'"],
           'img-src': ["'self'", 'data:', 'blob:', 'https:'],
           'media-src': ["'self'", 'https:'],

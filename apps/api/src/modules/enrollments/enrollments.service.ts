@@ -8,6 +8,7 @@ import type { Enrollment } from '@prisma/client';
 import { SOCKET_EVENTS } from '@etra/constants';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { CertificateDispatcher } from '../certificates/certificate.dispatcher';
+import { BootcampRosterService } from '../courses/bootcamp-roster.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import type { UpdateProgressInput } from '@etra/validators';
@@ -19,6 +20,7 @@ export class EnrollmentsService {
     private readonly notifications: NotificationsService,
     private readonly realtime: RealtimeGateway,
     private readonly certificateDispatcher: CertificateDispatcher,
+    private readonly roster: BootcampRosterService,
   ) {}
 
   /** تسجيل مباشر (للدورات المجانية) أو يُستدعى من PaymentsService بعد الدفع */
@@ -43,6 +45,11 @@ export class EnrollmentsService {
       where: { studentId, courseId, status: { not: 'CANCELLED' } },
       data: { status: 'CANCELLED' },
     });
+
+    // يُسحب الوصول للجلسات المجدولة وحدها؛ ما حضره الطالب يبقى في السجلّ.
+    await this.roster.syncQuietly('استرداد', () =>
+      this.roster.removeStudentFromCourseSessions(courseId, studentId),
+    );
   }
 
   /**
@@ -113,6 +120,13 @@ export class EnrollmentsService {
       : await this.prisma.enrollment.create({
           data: { studentId, courseId, status: 'ACTIVE', mentorId: course.mentorId },
         });
+
+    // شرط `BOOTCAMP` هو ما يمنع نمو صفوف مشاركة للدورات المسجّلة: لا جلسات لها.
+    if (course.kind === 'BOOTCAMP') {
+      await this.roster.syncQuietly('تسجيل', () =>
+        this.roster.addStudentToCourseSessions(courseId, studentId),
+      );
+    }
 
     await this.notifications.create({
       userId: studentId,

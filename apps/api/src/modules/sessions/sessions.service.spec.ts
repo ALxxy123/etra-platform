@@ -30,12 +30,21 @@ function build(overrides: {
   access?: Record<string, unknown>;
 }) {
   const notifications = { create: vi.fn().mockResolvedValue({}) };
+  // ملكية الدورة والسجلّ: لا تخصّان هذه الاختبارات، والجلسة بلا `courseId` لا
+  // تمسّهما أصلاً — لكن الباني يطلبهما.
+  const courseAccess = { ensureCanManageCourse: vi.fn().mockResolvedValue(undefined) };
+  const roster = {
+    addEnrolledToSession: vi.fn().mockResolvedValue(0),
+    syncQuietly: vi.fn().mockImplementation((_label, run) => run()),
+  };
   const service = new TestSessionsService(
     overrides.repository as never,
     overrides.access as never,
     notifications as never,
+    courseAccess as never,
+    roster as never,
   );
-  return { service, notifications };
+  return { service, notifications, courseAccess, roster };
 }
 
 function uniqueViolation() {
@@ -554,3 +563,61 @@ describe('SessionsService — جلسات مرتبطة بدورة', () => {
     ).resolves.toEqual({ id: 'p-1' });
   });
 });
+
+/**
+ * ربط الجلسة بدورة يمنح مسجّليها وصولاً إليها.
+ *
+ * فبلا فحص ملكية كان أي مرشد يُلحق جلسة بمعسكر ليس له، فيبلغ بها مسجّليه —
+ * ويدخل سجلّهم تلقائياً عبر `BootcampRosterService`.
+ */
+describe('SessionsService.create — ربط الجلسة بمعسكر', () => {
+  const dto = {
+    title: 'جلسة الدفعة',
+    kind: 'GROUP',
+    capacity: 30,
+    startAt: FUTURE,
+    endAt: FUTURE,
+    courseId: 'course-1',
+  }
+
+  it('يرفض الربط بدورة لا يملكها المرشد', async () => {
+    const { service, courseAccess, roster } = build({
+      repository: { create: vi.fn() },
+      access: {},
+    })
+    courseAccess.ensureCanManageCourse.mockRejectedValue(
+      new BadRequestException('لا تملك هذه الدورة'),
+    )
+
+    await expect(service.create(MENTOR, dto as never)).rejects.toBeInstanceOf(
+      BadRequestException,
+    )
+    // الفحص يسبق الكتابة: لا جلسة تُنشأ ولا سجلّ يُمسّ.
+    expect(roster.addEnrolledToSession).not.toHaveBeenCalled()
+  })
+
+  it('يُدرج مسجّلي المعسكر في الجلسة بعد إنشائها', async () => {
+    const create = vi.fn().mockResolvedValue({ id: 'session-1' })
+    const { service, roster } = build({ repository: { create }, access: {} })
+
+    await service.create(MENTOR, dto as never)
+
+    expect(roster.addEnrolledToSession).toHaveBeenCalledWith(
+      'session-1',
+      'course-1',
+    )
+  })
+
+  it('لا يمسّ السجلّ لجلسة بلا دورة', async () => {
+    const create = vi.fn().mockResolvedValue({ id: 'session-2' })
+    const { service, roster, courseAccess } = build({
+      repository: { create },
+      access: {},
+    })
+
+    await service.create(MENTOR, { ...dto, courseId: undefined } as never)
+
+    expect(courseAccess.ensureCanManageCourse).not.toHaveBeenCalled()
+    expect(roster.addEnrolledToSession).not.toHaveBeenCalled()
+  })
+})

@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { BootcampRosterModule } from '../courses/bootcamp-roster.module';
+import { CoursesModule } from '../courses/courses.module';
 import { SessionsController } from './sessions.controller';
 import { SessionsService } from './sessions.service';
 import { SessionRemindersService } from './session-reminders.service';
@@ -7,6 +9,7 @@ import { SESSIONS_REPOSITORY } from './sessions.repository';
 import { PrismaSessionsRepository } from './sessions.prisma.repository';
 
 @Module({
+  imports: [CoursesModule, BootcampRosterModule],
   controllers: [SessionsController],
   providers: [
     SessionsService,

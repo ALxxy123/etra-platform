@@ -8,6 +8,8 @@ import {
 import { Prisma } from '@prisma/client';
 import type { LiveSession, MentorSchedule, SessionActionItem } from '@prisma/client';
 import type { AuthUser } from '@etra/types';
+import { BootcampRosterService } from '../courses/bootcamp-roster.service';
+import { CourseAccessService } from '../courses/course-access.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SessionAccessService } from './session-access.service';
 import {
@@ -37,6 +39,8 @@ export class SessionsService {
     private readonly repository: ISessionsRepository,
     private readonly access: SessionAccessService,
     private readonly notifications: NotificationsService,
+    private readonly courseAccess: CourseAccessService,
+    private readonly roster: BootcampRosterService,
   ) {}
 
   /** حقن قابل للاستبدال في الاختبار بدل التلاعب بالساعة العامة. */
@@ -84,7 +88,14 @@ export class SessionsService {
     // مقعدين فأكثر وإلا فهي فردية بمسمّى مختلف.
     const capacity = dto.kind === 'ONE_ON_ONE' ? 1 : Math.max(2, dto.capacity);
 
-    return this.repository.create({
+    // ربط الجلسة بدورة يمنح مسجّليها وصولاً إليها، فيلزم أن يملك المرشد تلك
+    // الدورة. بدون هذا الفحص كان أي مرشد يُلحق جلسة بأي دورة فيبلغ بها
+    // مسجّلي معسكر ليس له.
+    if (dto.courseId) {
+      await this.courseAccess.ensureCanManageCourse(user, dto.courseId);
+    }
+
+    const session = await this.repository.create({
       title: dto.title,
       description: dto.description,
       kind: dto.kind,
@@ -95,6 +106,16 @@ export class SessionsService {
       mentor: { connect: { id: user.id } },
       ...(dto.courseId ? { course: { connect: { id: dto.courseId } } } : {}),
     });
+
+    // مسجّلو المعسكر يدخلون سجلّ الجلسة فوراً: هم من سيحضرها، ومنهم تُقرأ
+    // قائمة المشاركين والتذكيرات وإشعارات التسجيل.
+    if (dto.courseId) {
+      await this.roster.syncQuietly('جلسة جديدة', () =>
+        this.roster.addEnrolledToSession(session.id, dto.courseId as string),
+      );
+    }
+
+    return session;
   }
 
   async update(
