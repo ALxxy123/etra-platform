@@ -437,6 +437,15 @@ export function AdminBootcamps() {
             >
               إلغاء
             </Button>
+            {/* زرّ معطَّل بلا سبب معروض يُقرأ عطلاً. */}
+            {imageBusy ? (
+              <p
+                role="status"
+                style={{ alignSelf: "center", margin: 0, fontSize: 13 }}
+              >
+                أنهِ اعتماد صورة الغلاف أولاً.
+              </p>
+            ) : null}
           </div>
         </Card>
       ) : null}

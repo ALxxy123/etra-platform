@@ -38,10 +38,13 @@ describe("approved ETRA homepage content", () => {
     expect(source).toContain('subject="mentors"');
   });
 
-  it("never consumes backend thumbnails on the no-human public landing", () => {
+  it("delegates bootcamp imagery to the shared cover source", () => {
     const source = readFileSync(file, "utf8");
-    expect(source).not.toContain("thumbnailUrl:");
-    expect(source).not.toContain("course.thumbnailUrl");
+    // الرئيسية لا تختار صورة معسكر بنفسها: البطاقة تقرأ الغلاف المرفوع من
+    // `lib/bootcampMedia.ts`. مسار ثانٍ هنا يعني صورتين مختلفتين لمعسكر واحد.
+    expect(source).not.toContain("thumbnailUrl");
+    expect(source).toContain("<CampCard");
+    // الدورات ما زالت على الاحتياط المنسَّق — لا غلاف مرفوعاً في نموذجها بعد.
     expect(source).toContain("src={courseFallback(course)}");
   });
 

@@ -5,7 +5,7 @@ import { type Bootcamp } from "../../lib/bootcamps";
 import { selectEditorialBootcamps } from "../../lib/bootcampEditorial";
 import type { ResourceState } from "../../lib/backendResource";
 import { useBackendResource } from "../../lib/useBackendResource";
-import { BootcampProgramme } from "./BootcampProgramme";
+import { CampCard } from "../../components/CampCard/CampCard";
 import { BootcampResourceState } from "./BootcampResourceState";
 import { EditorialDerivedState } from "./EditorialDerivedState";
 import "./landing-editorial.css";
@@ -239,21 +239,11 @@ export function LandingPage() {
 
         <div className="editorial-frame">
           {bootcamps.status === "success" && featured ? (
-            <div
-              className={`editorial-bootcamps__grid${supporting.length ? "" : " editorial-bootcamps__grid--solo"}`}
-            >
-              <BootcampProgramme bootcamp={featured} variant="featured" />
-              {supporting.length ? (
-                <div className="editorial-bootcamps__supporting">
-                  {supporting.map((bootcamp) => (
-                    <BootcampProgramme
-                      key={bootcamp.course.id}
-                      bootcamp={bootcamp}
-                      variant="supporting"
-                    />
-                  ))}
-                </div>
-              ) : null}
+            <div className="camp-grid">
+              <CampCard bootcamp={featured} />
+              {supporting.map((bootcamp) => (
+                <CampCard key={bootcamp.course.id} bootcamp={bootcamp} />
+              ))}
             </div>
           ) : (
             <BootcampResourceState
@@ -285,27 +275,13 @@ export function LandingPage() {
             </Link>
           </div>
 
-          <div className="editorial-catalogue__group">
-            <h3>المعسكرات المنشورة</h3>
-            {bootcamps.status === "success" ? (
-              <div className="editorial-catalogue__bootcamps">
-                {bootcamps.data.map((bootcamp) => (
-                  <BootcampProgramme
-                    key={bootcamp.course.id}
-                    bootcamp={bootcamp}
-                    variant="list"
-                  />
-                ))}
-              </div>
-            ) : (
-              <BootcampResourceState
-                status={bootcamps.status}
-                error={bootcamps.error}
-                onRetry={bootcamps.retry}
-              />
-            )}
-          </div>
-
+          {/*
+            كان هنا «المعسكرات المنشورة» يعرض القائمة نفسها التي يعرضها قسم
+            «المعسكرات القادمة» أعلاه — المعسكرات نفسها مرّتين في صفحة واحدة.
+            كان الاختلاف البصري بين الصيغتين يواريه؛ وبعد توحيد البطاقة صار
+            التكرار ظاهراً. القسم الأعلى يبقى، وصفحة /bootcamps هي القائمة
+            الكاملة.
+          */}
           <div className="editorial-catalogue__group">
             <h3>الدورات المنشورة</h3>
             {courses.status === "success" ? (

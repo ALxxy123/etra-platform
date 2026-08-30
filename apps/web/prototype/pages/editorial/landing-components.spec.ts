@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import type { Bootcamp } from '../../lib/bootcamps'
-import { BootcampProgramme } from './BootcampProgramme'
+import { CampCard } from '../../components/CampCard/CampCard'
 import { BootcampResourceState } from './BootcampResourceState'
 
 ;(globalThis as typeof globalThis & { React: typeof React }).React = React
@@ -45,54 +45,80 @@ function bootcamp(course: Partial<Bootcamp['course']> = {}): Bootcamp {
   }
 }
 
-function renderProgramme(row: Bootcamp) {
+function renderCard(row: Bootcamp) {
   return renderToStaticMarkup(
     createElement(
       MemoryRouter,
       null,
-      createElement(BootcampProgramme, { bootcamp: row, variant: 'featured' }),
+      createElement(CampCard, { bootcamp: row }),
     ),
   )
 }
 
-describe('editorial bootcamp programme', () => {
-  it('renders the real paid price with the other public facts', () => {
-    const markup = renderProgramme(bootcamp())
+describe('camp card', () => {
+  it('renders the real paid price beside the schedule facts', () => {
+    const markup = renderCard(bootcamp())
 
-    expect(markup).toContain('السعر')
     expect(markup).toContain('٥٩٠')
-    expect(markup).toContain('البداية')
-    expect(markup).toContain('المدة')
-    expect(markup).toContain('المقاعد المتاحة')
+    expect(markup).toContain('معسكر تطوير الويب')
+    // الموعد والمدة معاً: القارئ يقرّر بهما قبل السعر.
+    expect(markup).toContain('٧ سبتمبر')
+  })
+
+  it('shows the struck-through price only for a genuine discount', () => {
+    const discounted = renderCard(bootcamp({ compareAtPrice: 890 }))
+    expect(discounted).toContain('٨٩٠')
+    expect(discounted).toContain('camp-card__price-was')
+
+    // «قبل» أقل من الحالي ليس خصماً بل خطأ إدخال — لا يُعرض مشطوباً.
+    const bogus = renderCard(bootcamp({ compareAtPrice: 300 }))
+    expect(bogus).not.toContain('camp-card__price-was')
   })
 
   it('renders the free state instead of a numeric price', () => {
-    const markup = renderProgramme(bootcamp({ isFree: true, price: 0 }))
+    const markup = renderCard(bootcamp({ isFree: true, price: 0 }))
 
-    expect(markup).toContain('السعر')
-    expect(markup).toContain('مجاني')
+    expect(markup).toContain('مجاناً')
   })
 
   it('renders unavailable copy for empty, whitespace, and non-finite prices', () => {
     for (const price of ['', '   ', Number.POSITIVE_INFINITY]) {
-      const markup = renderProgramme(bootcamp({ isFree: false, price }))
+      const markup = renderCard(bootcamp({ isFree: false, price }))
 
       expect(markup).toContain('السعر يُعلن قريباً')
-      expect(markup).not.toContain('مجاني')
+      expect(markup).not.toContain('مجاناً')
     }
   })
 
-  it('ignores backend thumbnails and selects an approved deterministic still life', () => {
-    const markup = renderProgramme(
+  it('shows the uploaded cover, not the curated fallback', () => {
+    // العطل الذي عالجه هذا الفحص: كان الأدمن يرفع بوستر المعسكر فيُلغى بصمت
+    // وتُعرض صورة مخزونة تُختار بمطابقة كلمات في العنوان.
+    const markup = renderCard(
       bootcamp({
         title: 'معسكر تحليل البيانات',
-        thumbnailUrl: 'https://external-test.example.com/person.jpg',
+        thumbnailUrl: 'https://files.etra.sa/product-images/2026-08-30/cover.webp',
       }),
     )
 
-    expect(markup).toContain('/editorial/etra-data-fallback.webp')
-    expect(markup).not.toContain('https://external-test.example.com/person.jpg')
-    expect(markup).not.toContain('etra-workshop-fallback.webp')
+    expect(markup).toContain(
+      'https://files.etra.sa/product-images/2026-08-30/cover.webp',
+    )
+    expect(markup).not.toContain('etra-data-fallback.webp')
+  })
+
+  it('falls back to curated art only when no cover was uploaded', () => {
+    for (const thumbnailUrl of [null, '', '   ']) {
+      const markup = renderCard(
+        bootcamp({ title: 'معسكر تحليل البيانات', thumbnailUrl }),
+      )
+      expect(markup).toContain('/editorial/etra-data-fallback.webp')
+    }
+  })
+
+  it('announces scarcity only when seats are genuinely few', () => {
+    // ندرة مصطنعة تُفقد الثقة: ٨ مقاعد ليست ضغطاً.
+    expect(renderCard(bootcamp())).not.toContain('باقي')
+    expect(renderCard({ ...bootcamp(), seatsLeft: 3 })).toContain('باقي')
   })
 })
 

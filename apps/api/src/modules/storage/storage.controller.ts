@@ -35,7 +35,7 @@ export class StorageController {
     return this.storage.createFileUpload(dto.fileName, dto.contentType);
   }
 
-  @Roles(ROLES.ADMIN)
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
   @Post("product-image/upload")
   productImageUpload(@Body() dto: CreateProductImageUploadDto) {
     return this.storage.createProductImageUpload(
@@ -45,7 +45,7 @@ export class StorageController {
     );
   }
 
-  @Roles(ROLES.ADMIN)
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
   @Post("product-image/finalize")
   productImageFinalize(@Body() dto: FinalizeProductImageUploadDto) {
     return this.storage.finalizeProductImageUpload(dto.key);

@@ -49,68 +49,10 @@
   line-height: 1.95;
 }
 
-.bootcamps-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
-  border-block: 1px solid var(--etra-public-rule);
-}
-
-.bootcamps-listing {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--etra-public-paper-bright);
-}
-
-.bootcamps-listing:nth-child(even) {
-  border-inline-start: 1px solid var(--etra-public-rule);
-}
-
-.bootcamps-listing:nth-child(n + 3) {
-  border-block-start: 1px solid var(--etra-public-rule);
-}
-
-.bootcamps-listing:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-}
-
-.bootcamps-listing:last-child:nth-child(odd) .editorial-programme--list {
-  grid-template-columns: minmax(280px, 0.55fr) minmax(0, 1.45fr);
-}
-
-.bootcamps-listing:last-child:nth-child(odd) .bootcamps-listing__commerce {
-  justify-content: center;
-}
-
-.bootcamps-grid .editorial-programme--list {
-  flex: 1;
-  grid-template-columns: minmax(150px, 0.52fr) minmax(0, 1fr);
-  border: 0;
-}
-
-.bootcamps-grid .editorial-programme--list + .editorial-programme--list {
-  border-block-start: 0;
-}
-
-.bootcamps-grid .editorial-programme--list .editorial-programme__media {
-  min-height: 280px;
-}
-
-.bootcamps-listing__commerce {
-  display: flex;
-  justify-content: flex-end;
-  padding: 0 clamp(20px, 3vw, 38px) clamp(22px, 3vw, 36px);
-}
-
-.bootcamps-listing__action,
 .bootcamp-detail__action {
   min-height: 48px;
   border-radius: 3px;
   box-shadow: none;
-}
-
-.bootcamps-listing__action {
-  min-width: 150px;
 }
 
 .bootcamps-page .editorial-resource {
@@ -298,21 +240,81 @@
   line-height: 1.8;
 }
 
+.camp-grid {
+  display: grid;
+  gap: clamp(16px, 2vw, 26px);
+  padding-block: clamp(24px, 3vw, 40px);
+  /*
+   * `auto-fill` بحدّ أدنى ٣٠٠px بدل نقاط توقّف ثابتة: العدد يتبع المساحة
+   * المتاحة فعلاً لا عرض الشاشة، فيعمل داخل أي حاوية.
+   * ٣ أعمدة على الشاشات الكبيرة، ٢ على المتوسطة، ١ على الجوال.
+   */
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+}
+
+@media (min-width: 1440px) {
+  .camp-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* هيكل تحميل مطابق لشكل البطاقة — يمنع قفزة التخطيط عند وصول البيانات. */
+.camp-card-skeleton {
+  border: 1px solid var(--etra-public-rule);
+  border-radius: var(--etra-public-radius);
+  overflow: hidden;
+  background: var(--etra-public-paper-bright);
+}
+
+.camp-card-skeleton__media {
+  aspect-ratio: 16 / 9;
+  background: linear-gradient(
+    90deg,
+    rgba(17, 16, 22, 0.06) 25%,
+    rgba(17, 16, 22, 0.11) 37%,
+    rgba(17, 16, 22, 0.06) 63%
+  );
+  background-size: 400% 100%;
+  animation: camp-skeleton 1.4s ease infinite;
+}
+
+.camp-card-skeleton__body {
+  display: grid;
+  gap: 10px;
+  padding: 18px;
+}
+
+.camp-card-skeleton__line {
+  height: 12px;
+  border-radius: 6px;
+  background: rgba(17, 16, 22, 0.08);
+}
+
+.camp-card-skeleton__line--title {
+  height: 20px;
+  width: 72%;
+}
+
+.camp-card-skeleton__line--short {
+  width: 45%;
+}
+
+@keyframes camp-skeleton {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .camp-card-skeleton__media {
+    animation: none;
+  }
+}
+
 @media (max-width: 1080px) {
-  .bootcamps-grid .editorial-programme--list {
-    grid-template-columns: 1fr;
-  }
-
-  .bootcamps-listing:last-child:nth-child(odd) .editorial-programme--list {
-    grid-template-columns: 1fr;
-  }
-
-  .bootcamps-grid .editorial-programme--list .editorial-programme__media {
-    min-height: 220px;
-    border-inline-end: 0;
-    border-block-end: 1px solid var(--etra-public-rule);
-  }
-
   .bootcamp-detail__facts {
     grid-template-columns: 1fr;
   }
@@ -329,19 +331,7 @@
     grid-template-columns: 1fr;
   }
 
-  .bootcamps-grid,
-  .bootcamp-detail__grid {
-    grid-template-columns: 1fr;
-  }
-
-  .bootcamps-listing:nth-child(even) {
-    border-inline-start: 0;
-  }
-
-  .bootcamps-listing + .bootcamps-listing {
-    border-block-start: 1px solid var(--etra-public-rule);
-  }
-
+  .bootcamp-detail__grid,
   .bootcamp-detail__header {
     grid-template-columns: 1fr;
   }
@@ -350,27 +340,15 @@
     justify-self: start;
   }
 
+  /* الغلاف أقرب للمربّع على الجوال: ١٦:٩ يصير شريطاً رفيعاً بلا تفصيل. */
   .bootcamp-detail__cover {
     aspect-ratio: 4 / 3;
   }
-
 }
 
 @media (max-width: 560px) {
   .bootcamps-hero__copy h1,
   .bootcamp-detail__header h1 {
     letter-spacing: 0;
-  }
-
-  .bootcamps-grid .editorial-programme--list {
-    display: block;
-  }
-
-  .bootcamps-listing__commerce {
-    justify-content: stretch;
-  }
-
-  .bootcamps-listing__action {
-    width: 100%;
   }
 }

@@ -21,38 +21,18 @@ import {
   formatBootcampRange,
   type Bootcamp,
 } from "../lib/bootcamps";
-import { addCourseToCart, isEtraSessionAuthed } from "../lib/cartStorage";
+import { isEtraSessionAuthed } from "../lib/cartStorage";
 import { formatArNumber } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
 import { AnalyticsEvent, track } from "../../lib/analytics";
-import { BootcampProgramme } from "./editorial/BootcampProgramme";
+import { CampCard } from "../components/CampCard/CampCard";
+import { bootcampCover } from "../lib/bootcampMedia";
 import { BootcampResourceState } from "./editorial/BootcampResourceState";
 import "./bootcamps.css";
 
 const NO_BOOTCAMPS: Bootcamp[] = [];
 const isEmptyBootcamps = (rows: Bootcamp[]) => rows.length === 0;
 const isMissingBootcamp = (bootcamp: Bootcamp | null) => bootcamp === null;
-
-function publicBootcampStillLife(bootcamp: Bootcamp) {
-  const context =
-    `${bootcamp.course.title} ${bootcamp.course.level}`.toLowerCase();
-  if (/(أمن|امن|security|cyber)/.test(context)) {
-    return "/editorial/etra-security-fallback.webp";
-  }
-  if (/(جوال|mobile|تطبيقات)/.test(context)) {
-    return "/editorial/etra-mobile-fallback.webp";
-  }
-  if (/(واجه|interface|design system|ui)/.test(context)) {
-    return "/editorial/etra-interface-fallback.webp";
-  }
-  if (/(منتج|product|ux|تجربة المستخدم)/.test(context)) {
-    return "/editorial/etra-product-fallback.webp";
-  }
-  if (/(بيانات|data|تحليل|analytics)/.test(context)) {
-    return "/editorial/etra-data-fallback.webp";
-  }
-  return "/editorial/etra-code-fallback.webp";
-}
 
 export function BootcampsPage() {
   const bootcamps = useBackendResource<Bootcamp[]>({
@@ -81,11 +61,22 @@ export function BootcampsPage() {
         </header>
 
         {bootcamps.status === "success" ? (
-          <div className="bootcamps-grid">
+          <div className="camp-grid">
             {bootcamps.data.map((bootcamp) => (
-              <div className="bootcamps-listing" key={bootcamp.course.id}>
-                <BootcampProgramme bootcamp={bootcamp} variant="list" />
-                <BootcampListAction bootcamp={bootcamp} />
+              <CampCard key={bootcamp.course.id} bootcamp={bootcamp} />
+            ))}
+          </div>
+        ) : bootcamps.status === "loading" ? (
+          // هيكل مطابق لشكل البطاقة: يمنع قفزة التخطيط عند وصول البيانات.
+          <div className="camp-grid" aria-busy="true" aria-live="polite">
+            {[0, 1, 2].map((index) => (
+              <div className="camp-card-skeleton" key={index}>
+                <div className="camp-card-skeleton__media" />
+                <div className="camp-card-skeleton__body">
+                  <div className="camp-card-skeleton__line camp-card-skeleton__line--short" />
+                  <div className="camp-card-skeleton__line camp-card-skeleton__line--title" />
+                  <div className="camp-card-skeleton__line" />
+                </div>
               </div>
             ))}
           </div>
@@ -97,56 +88,6 @@ export function BootcampsPage() {
           />
         )}
       </Container>
-    </div>
-  );
-}
-
-function BootcampListAction({ bootcamp }: { bootcamp: Bootcamp }) {
-  const { course } = bootcamp;
-  const navigate = useNavigate();
-  const action = bootcampPrimaryAction(bootcamp);
-
-  function addToCart() {
-    if (!isEtraSessionAuthed()) {
-      navigate(
-        `/login?next=${encodeURIComponent(`/bootcamps/${course.slug}`)}`,
-      );
-      return;
-    }
-    addCourseToCart({
-      id: course.id,
-      title: course.title,
-      domain: "معسكر",
-      priceSar: Number(course.price),
-      gradient: "a",
-    });
-    track(AnalyticsEvent.CHECKOUT_STARTED, {
-      kind: "bootcamp",
-      slug: course.slug,
-    });
-    navigate("/cart");
-  }
-
-  return (
-    <div className="bootcamps-listing__commerce">
-      {bootcamp.enrollmentOpen ? (
-        <Button
-          className="bootcamps-listing__action"
-          variant="secondary"
-          onClick={addToCart}
-        >
-          إضافة للسلة
-        </Button>
-      ) : (
-        <Button
-          className="bootcamps-listing__action"
-          variant="secondary"
-          disabled
-          aria-label={`${course.title}: ${action}`}
-        >
-          {action}
-        </Button>
-      )}
     </div>
   );
 }
@@ -223,6 +164,7 @@ export function BootcampDetailPage() {
   const bootcamp = resource.data;
   const { course } = bootcamp;
   const badge = bootcampBadge(bootcamp);
+  const cover = bootcampCover(bootcamp);
   const off = discountPercent(bootcamp);
   const action = bootcampPrimaryAction(bootcamp);
   const status = bootcamp.enrollmentOpen
@@ -356,8 +298,12 @@ export function BootcampDetailPage() {
 
         <img
           className="bootcamp-detail__cover"
-          src={publicBootcampStillLife(bootcamp)}
-          alt={`مساحة عمل تقنية لمعسكر ${course.title}`}
+          src={cover.src}
+          alt={cover.alt}
+          loading="eager"
+          decoding="async"
+          width={1600}
+          height={900}
         />
 
         <div className="bootcamp-detail__grid">

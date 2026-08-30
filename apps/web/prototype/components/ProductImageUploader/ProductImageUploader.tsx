@@ -77,7 +77,15 @@ export function ProductImageUploader({
   }, [value]);
 
   useEffect(() => {
-    const busy = state.kind === "processing" || state.kind === "uploading";
+    /*
+     * `crop` مشغولة أيضاً. كانت مستثناة، فيختار الأدمن صورة جديدة ويضبط
+     * القصّ ثم يضغط «حفظ» قبل «اعتماد ورفع» — فيُحفظ الرابط **القديم** بلا
+     * أي تنبيه، والصورة التي اختارها تضيع. عملٌ لم يُعتمد بعد ليس فراغاً.
+     */
+    const busy =
+      state.kind === "crop" ||
+      state.kind === "processing" ||
+      state.kind === "uploading";
     onBusyChange?.(busy);
   }, [onBusyChange, state.kind]);
 

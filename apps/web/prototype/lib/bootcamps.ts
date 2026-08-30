@@ -67,7 +67,7 @@ export function formatBootcampDate(iso: string | null): string {
     month: 'long',
     timeZone: 'Asia/Riyadh',
     calendar: 'gregory',
-    numberingSystem: 'latn',
+    numberingSystem: 'arab',
   }).format(new Date(iso))
 }
 
@@ -83,7 +83,7 @@ export function formatBootcampDateTime(iso: string | null | undefined): string {
     minute: '2-digit',
     timeZone: 'Asia/Riyadh',
     calendar: 'gregory',
-    numberingSystem: 'latn',
+    numberingSystem: 'arab',
   }).format(date)
 }
 
