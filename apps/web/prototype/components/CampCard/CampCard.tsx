@@ -1,3 +1,4 @@
+import type { FocusEventHandler, MouseEventHandler } from 'react'
 import { Link } from 'react-router-dom'
 import { SaudiRiyalAmount } from '../SaudiRiyalAmount/SaudiRiyalAmount'
 import { bootcampCover } from '../../lib/bootcampMedia'
@@ -11,6 +12,19 @@ import { formatCohortDuration } from '../../lib/bootcampEditorial'
 import { formatArNumber } from '../../lib/formatAr'
 import './CampCard.css'
 
+export type CampCardProps = {
+  bootcamp: Bootcamp
+  isNew?: boolean
+  isExpanded?: boolean
+  isPinned?: boolean
+  onPointerEnter?: () => void
+  onPointerLeave?: () => void
+  onFocus?: () => void
+  onBlur?: FocusEventHandler<HTMLElement>
+  onCardClick?: MouseEventHandler<HTMLElement>
+  onToggle?: () => void
+}
+
 /**
  * بطاقة المعسكر.
  *
@@ -21,16 +35,34 @@ import './CampCard.css'
  * وزاوية مشطوفة صغيرة على الوسائط. عنصر هندسي هادئ يتكرّر، لا تدرّجات ولا
  * توهّج — والهوية هنا ورقية تحريرية بزوايا صغيرة، لا بطاقات دائرية لامعة.
  */
-export function CampCard({ bootcamp }: { bootcamp: Bootcamp }) {
+export function CampCard({
+  bootcamp,
+  isNew = false,
+  isExpanded = false,
+  isPinned = false,
+  onPointerEnter,
+  onPointerLeave,
+  onFocus,
+  onBlur,
+  onCardClick,
+  onToggle,
+}: CampCardProps) {
   const { course } = bootcamp
   const cover = bootcampCover(bootcamp)
   const badge = bootcampBadge(bootcamp)
   const pricing = bootcampPricing(bootcamp)
   const startsAt = formatBootcampDate(course.startsAt)
+  const detailsId = `camp-card-${course.id}-details`
 
   return (
     <article
-      className={`camp-card${bootcamp.enrollmentOpen ? '' : ' camp-card--closed'}`}
+      className={`camp-card${bootcamp.enrollmentOpen ? '' : ' camp-card--closed'}${isExpanded ? ' camp-card--expanded' : ''}${isPinned ? ' camp-card--pinned' : ''}`}
+      data-catalogue-card
+      onPointerEnter={onPointerEnter}
+      onPointerLeave={onPointerLeave}
+      onFocus={onFocus}
+      onBlur={onBlur}
+      onClick={onCardClick}
     >
       <Link className="camp-card__media" to={`/bootcamps/${course.slug}`}>
         <img
@@ -47,9 +79,10 @@ export function CampCard({ bootcamp }: { bootcamp: Bootcamp }) {
             {badge.text}
           </span>
         ) : null}
+        {isNew ? <span className="camp-card__new">جديد</span> : null}
       </Link>
 
-      <div className="camp-card__body">
+      <div id={detailsId} className="camp-card__body">
         <p className="camp-card__meta">
           <span>{startsAt || 'الموعد يُعلن قريباً'}</span>
           <span aria-hidden>·</span>
@@ -69,6 +102,18 @@ export function CampCard({ bootcamp }: { bootcamp: Bootcamp }) {
           <p className="camp-card__scarcity">
             باقي {formatArNumber(bootcamp.seatsLeft)} مقاعد
           </p>
+        ) : null}
+
+        {onToggle ? (
+          <button
+            type="button"
+            className="camp-card__expand"
+            aria-expanded={isExpanded}
+            aria-controls={detailsId}
+            onClick={onToggle}
+          >
+            {isPinned ? 'تصغير البطاقة' : 'عرض البطاقة'}
+          </button>
         ) : null}
 
         <div className="camp-card__footer">

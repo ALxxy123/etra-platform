@@ -4,15 +4,15 @@
  */
 
 .camp-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   background: var(--etra-public-paper-bright, #fffdf8);
   border: 1px solid var(--etra-public-rule, rgba(17, 16, 22, 0.22));
-  border-radius: var(--etra-public-radius, 8px);
+  border-radius: 14px;
   overflow: hidden;
   transition:
     transform 0.18s ease,
-    box-shadow 0.18s ease,
     border-color 0.18s ease;
 }
 
@@ -31,15 +31,24 @@
   transition: transform 0.24s ease;
 }
 
-.camp-card:hover,
-.camp-card:focus-within {
-  transform: translateY(-2px);
+.camp-card--expanded {
+  z-index: 3;
   border-color: rgba(82, 52, 183, 0.35);
-  box-shadow: 0 14px 34px rgba(17, 16, 22, 0.09);
+  transform: translateY(-3px) scale(1.018);
 }
 
-.camp-card:hover::before,
-.camp-card:focus-within::before {
+.camp-card--pinned {
+  grid-column: span 2;
+  display: grid;
+  grid-template-columns: minmax(280px, 0.95fr) minmax(0, 1.05fr);
+  transform: none;
+}
+
+.camp-card--expanded::before {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 3;
   transform: scaleX(1);
 }
 
@@ -70,8 +79,13 @@
   transition: transform 0.4s ease;
 }
 
-.camp-card:hover .camp-card__media img {
+.camp-card--expanded .camp-card__media img {
   transform: scale(1.03);
+}
+
+.camp-card--pinned .camp-card__media {
+  aspect-ratio: auto;
+  min-height: 100%;
 }
 
 .camp-card__badge {
@@ -102,6 +116,19 @@
 .camp-card__badge--gray {
   background: rgba(17, 16, 22, 0.72);
   color: #fff;
+}
+
+.camp-card__new {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-end: 12px;
+  z-index: 2;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #0f7a4a;
+  color: #fff;
+  font-size: 12px;
+  font-weight: var(--fw-bold, 700);
 }
 
 /* ── الجسم ── */
@@ -158,6 +185,28 @@
   color: #b45309;
   font-size: 13px;
   font-weight: var(--fw-semibold, 600);
+}
+
+.camp-card__expand {
+  align-self: flex-start;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--etra-public-violet, #5234b7);
+  font: inherit;
+  font-size: 13px;
+  font-weight: var(--fw-bold, 700);
+  cursor: pointer;
+}
+
+.camp-card__expand:hover {
+  color: var(--color-primary-hover, #4228a0);
+}
+
+.camp-card__expand:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--etra-public-violet, #5234b7);
+  outline-offset: 4px;
 }
 
 /* ── التذييل ── */
@@ -255,16 +304,34 @@
   filter: saturate(0.75);
 }
 
+@media (max-width: 640px) {
+  .camp-card--pinned {
+    grid-column: auto;
+    grid-template-columns: 1fr;
+  }
+
+  .camp-card--pinned .camp-card__media {
+    aspect-ratio: 16 / 9;
+    min-height: auto;
+  }
+}
+
+@media (hover: none) {
+  .camp-card--expanded:not(.camp-card--pinned) {
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .camp-card,
   .camp-card::before,
   .camp-card__media img {
     transition: none;
   }
-  .camp-card:hover {
+  .camp-card--expanded {
     transform: none;
   }
-  .camp-card:hover .camp-card__media img {
+  .camp-card--expanded .camp-card__media img {
     transform: none;
   }
 }
