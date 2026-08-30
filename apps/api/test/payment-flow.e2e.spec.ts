@@ -50,6 +50,8 @@ describeE2E('المسار المالي (e2e)', () => {
   let adminToken = '';
   let studentToken = '';
   let courseId = '';
+  /** معرّف الأدمن — يُسنَد مرشداً للدورة ليُختبر انقسام الإيراد. */
+  let adminId = '';
 
   /** روابط الدفع التي «أنشأتها» البوابة الوهمية، بترتيب الإنشاء. */
   const createdLinks: string[] = [];
@@ -77,6 +79,12 @@ describeE2E('المسار المالي (e2e)', () => {
     const codes = await captureOtpCodes(app);
 
     adminToken = await bootstrapAdmin();
+    adminId = (
+      await prisma.user.findUniqueOrThrow({
+        where: { email: admin.email },
+        select: { id: true },
+      })
+    ).id;
     studentToken = await registerAndVerify(http, codes, student);
     courseId = await createPaidCourse();
   }, 120_000);
@@ -96,6 +104,14 @@ describeE2E('المسار المالي (e2e)', () => {
     return unwrap<{ accessToken: string }>(res.body).accessToken;
   }
 
+  /**
+   * الدورة المدفوعة **بمرشد مُسنَد**.
+   *
+   * الإسناد شرط لاختبار حصّة المرشد أصلاً: `payments.service` يلتقط
+   * `earningMentorId` و`mentorShareAmount` من `course.mentorId` لحظة إنشاء
+   * الدفعة، فدورة بلا مرشد تُنتج حصّة `null` ويُنسب إيرادها للمنصة. سلوك صحيح
+   * لكنه ليس ما يقيسه فحص التقرير.
+   */
   async function createPaidCourse(): Promise<string> {
     const res = await http()
       .post('/api/courses')
@@ -106,6 +122,7 @@ describeE2E('المسار المالي (e2e)', () => {
         price: 400,
         isFree: false,
         status: 'PUBLISHED',
+        mentorId: adminId,
       })
       .expect(201);
     return unwrap<{ id: string }>(res.body).id;
@@ -425,7 +442,7 @@ describeE2E('المسار المالي (e2e)', () => {
     expect(series.reduce((sum, row) => sum + row.revenue, 0)).toBe(300);
   });
 
-  it('تقرير المرشدين ينسب الإيراد لمنشئ الدورة ويقسّمه بالنسبة المضبوطة', async () => {
+  it('تقرير المرشدين ينسب الإيراد للمرشد المسؤول ويقسّمه بالنسبة المضبوطة', async () => {
     const res = await http()
       .get('/api/reports/admin/mentors')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -442,6 +459,45 @@ describeE2E('المسار المالي (e2e)', () => {
     expect(report.totalRevenue).toBe(300);
     expect(report.totalMentorShare).toBe(120);
     expect(report.items[0]?.name).toBe(admin.fullName);
+  });
+
+  /**
+   * الوجه الآخر للنموذج، وهو الفرق الفعلي بينه وبين سابقه.
+   *
+   * كان التقرير يحسب الحصة لحظة القراءة وينسبها لمنشئ الدورة، فكانت كل دورة
+   * تُظهر حصّة مرشد ولو لم يُسنَد لها أحد. وصار يقرأ لقطة مخزَّنة وقت البيع
+   * (`earningMentorId` و`mentorShareAmount`)، فدورة بلا مرشد إيرادها للمنصة
+   * كاملاً. بلا هذا الفحص يعود أحد النموذجين بلا أن يرسب شيء.
+   */
+  it('دورة بلا مرشد مُسنَد: الإيراد للمنصة بحصّة صفر', async () => {
+    const noMentorCourseRes = await http()
+      .post('/api/courses')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        title: 'دورة بلا مرشد',
+        slug: 'e2e-course-no-mentor',
+        price: 200,
+        isFree: false,
+        status: 'PUBLISHED',
+      })
+      .expect(201);
+    const noMentorCourseId = unwrap<{ id: string }>(noMentorCourseRes.body).id;
+
+    // اللقطة تُلتقط عند إنشاء الدفعة، فيكفي فحص الصفّ دون المرور بالبوابة.
+    const payRes = await http()
+      .post('/api/payments/course')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ courseId: noMentorCourseId })
+      .expect(201);
+    const paymentId = unwrap<{ payment: { id: string } }>(payRes.body).payment.id;
+
+    const payment = await prisma.payment.findUniqueOrThrow({
+      where: { id: paymentId },
+      select: { earningMentorId: true, mentorShareAmount: true },
+    });
+
+    expect(payment.earningMentorId).toBeNull();
+    expect(payment.mentorShareAmount).toBeNull();
   });
 
   it('يمنع غير الأدمن من قراءة التقارير', async () => {

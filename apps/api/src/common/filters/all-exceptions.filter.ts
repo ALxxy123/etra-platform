@@ -10,6 +10,44 @@ import * as Sentry from '@sentry/nestjs';
 import type { Request, Response } from 'express';
 import { sentryEnabled } from '../../instrument';
 
+/**
+ * أخطاء القاعدة المعروفة → ردود مفهومة.
+ *
+ * بدونها كان كل خرق قيد يصل المستخدم بجملة «Internal server error» وحدها: لا
+ * تدلّه على ما فعل، ولا تدلّ المطوّر على موضع العطل إلا بالرجوع للسجلّ. وهذه
+ * الأخطاء الثلاثة **مدخلات لا أعطال خادم**، فمكانها ٤xx.
+ *
+ * ولا يُوسَّع هذا التعيين: ما ليس في القائمة يبقى ٥٠٠ ويُسجَّل ويُرفع للمراقبة.
+ * تحويل كل استثناء إلى ٤xx يُسكت التنبيهات ويُطيل عمر العطل الحقيقي.
+ */
+const PRISMA_FAULTS: Record<string, { status: HttpStatus; message: string }> = {
+  P2002: {
+    status: HttpStatus.CONFLICT,
+    message: 'القيمة مستخدمة مسبقاً',
+  },
+  P2025: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'العنصر المطلوب غير موجود',
+  },
+  P2003: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'مرجع غير صالح في البيانات المرسلة',
+  },
+};
+
+/**
+ * يُميَّز خطأ Prisma بالبنية لا بـ`instanceof`: المرشِّح يعمل فوق عميل مولَّد،
+ * وقد تتعدّد نسخه في شجرة الاعتماديات فيفشل الفحص بالنوع بينما الكائن صحيح.
+ */
+function mapPrismaError(
+  exception: unknown,
+): { status: HttpStatus; message: string } | null {
+  if (typeof exception !== 'object' || exception === null) return null;
+  const code = (exception as { code?: unknown }).code;
+  if (typeof code !== 'string') return null;
+  return PRISMA_FAULTS[code] ?? null;
+}
+
 /** معالج أخطاء موحّد لكل الـ backend */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -20,15 +58,17 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
 
+    const prismaFault = mapPrismaError(exception);
+
     const status =
       exception instanceof HttpException
         ? exception.getStatus()
-        : HttpStatus.INTERNAL_SERVER_ERROR;
+        : (prismaFault?.status ?? HttpStatus.INTERNAL_SERVER_ERROR);
 
     const message =
       exception instanceof HttpException
         ? exception.getResponse()
-        : 'Internal server error';
+        : (prismaFault?.message ?? 'Internal server error');
 
     if (status >= 500) {
       this.logger.error(

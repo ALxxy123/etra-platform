@@ -256,6 +256,58 @@ describe("PaymentsService — الكوبونات", () => {
 
     expect(coupons.recordRedemption).not.toHaveBeenCalled();
   });
+
+  /**
+   * لقطة حصّة المرشد تُلتقط وقت البيع لا وقت قراءة التقرير.
+   *
+   * وهي معلّقة كلّها على `course.mentorId`: بدونه لا `earningMentorId` ولا
+   * `mentorShareAmount`، فيُنسب الإيراد للمنصة بحصّة صفر. سلوك مقصود، لكنه
+   * أسقط فحص e2e الذي كان يفترض النموذج القديم (النسبة تُحسب لمنشئ الدورة).
+   */
+  it("يثبّت حصّة المرشد على الدفعة حين تكون الدورة مُسنَدة", async () => {
+    const { service, prisma } = buildCheckout({ listPrice: 400, discount: 100 });
+
+    await service.createCoursePayment("user-1", {
+      courseId: "course-1",
+      couponCode: "SAVE",
+    } as never);
+
+    expect(prisma.payment.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          earningMentorId: "mentor-1",
+          mentorSharePctSnapshot: 40,
+          // النسبة على المبلغ المدفوع فعلاً (٣٠٠) لا على سعر القائمة
+          mentorShareAmount: 120,
+        }),
+      }),
+    );
+  });
+
+  it("لا يثبّت حصّة لدورة بلا مرشد مُسنَد", async () => {
+    const { service, prisma } = buildCheckout({ listPrice: 400, discount: 100 });
+    prisma.course.findFirst.mockResolvedValue({
+      id: "course-1",
+      title: "دورة بلا مرشد",
+      price: 400,
+      isFree: false,
+      mentorId: null,
+    });
+
+    await service.createCoursePayment("user-1", {
+      courseId: "course-1",
+      couponCode: "SAVE",
+    } as never);
+
+    expect(prisma.payment.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          earningMentorId: null,
+          mentorShareAmount: null,
+        }),
+      }),
+    );
+  });
 });
 
 describe("PaymentsService.handleWebhook — تجديد الاشتراك", () => {
