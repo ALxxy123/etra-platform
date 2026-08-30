@@ -390,3 +390,154 @@
   font-size: 13px;
   font-weight: var(--fw-semibold, 600);
 }
+
+/* ── شريط التصفية ── */
+
+.bootcamps-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding-block: clamp(18px, 2.5vw, 26px);
+  border-block-start: 1px solid var(--etra-public-rule);
+}
+
+.bootcamps-filters__search {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.bootcamps-filters__search input {
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--etra-public-rule);
+  border-radius: var(--etra-public-radius);
+  background: var(--etra-public-paper-bright, #fffdf8);
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+}
+
+.bootcamps-filters__search input:focus-visible {
+  outline: 2px solid var(--etra-public-violet);
+  outline-offset: 1px;
+}
+
+.bootcamps-filters__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bootcamps-chip {
+  padding: 8px 14px;
+  border: 1px solid var(--etra-public-rule);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  /* ٤٤px هدف لمس مريح — الرقائق أشيع ما يُخطئه الإبهام. */
+  min-height: 40px;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.bootcamps-chip:hover {
+  border-color: var(--etra-public-violet);
+}
+
+.bootcamps-chip:focus-visible {
+  outline: 2px solid var(--etra-public-violet);
+  outline-offset: 2px;
+}
+
+/*
+ * الحالة المفعّلة تُميَّز بالخلفية **والحدّ** معاً لا باللون وحده: من لا يميّز
+ * الألوان يحتاج فرقاً غير لوني، و`aria-pressed` يحملها للقارئ الآلي.
+ */
+.bootcamps-chip--on {
+  background: var(--etra-public-violet);
+  border-color: var(--etra-public-violet);
+  color: #fff;
+  font-weight: var(--fw-semibold, 600);
+}
+
+.bootcamps-filters__count {
+  margin: 0;
+  margin-inline-start: auto;
+  color: var(--etra-public-muted);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.bootcamps-no-match {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding-block: clamp(48px, 8vw, 88px);
+  text-align: center;
+}
+
+.bootcamps-no-match p {
+  margin: 0;
+  color: var(--etra-public-muted);
+  font-size: 16px;
+}
+
+@media (max-width: 560px) {
+  .bootcamps-filters__count {
+    margin-inline-start: 0;
+  }
+}
+
+/* ── شريط الإجراء على الجوال ── */
+
+/*
+ * مخفيّ افتراضياً ولا يظهر إلا حين تفقد البطاقة التصاقها (أقلّ من 1081px).
+ * `display: none` لا `visibility`: عنصر مخفيّ بصرياً وحده يبقى في ترتيب
+ * التنقّل بلوحة المفاتيح فيصير زرّاً ثانياً غير مرئيّ يستقبل التركيز.
+ */
+.bootcamp-detail__mobile-bar {
+  display: none;
+}
+
+@media (max-width: 1080px) {
+  .bootcamp-detail__mobile-bar {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 16px;
+    /* حيّز الأمان أسفل شاشات iPhone: بدونه يقع الزرّ تحت شريط النظام. */
+    padding-block-end: calc(12px + env(safe-area-inset-bottom, 0px));
+    background: var(--etra-public-paper-bright, #fffdf8);
+    border-block-start: 1px solid var(--etra-public-rule);
+    box-shadow: 0 -6px 24px rgba(17, 16, 22, 0.1);
+  }
+
+  .bootcamp-detail__mobile-bar .etra-btn {
+    min-height: 48px;
+    padding-inline: 24px;
+  }
+
+  /*
+   * مساحة أسفل الصفحة بقدر الشريط: بدونها يغطّي الشريط آخر سطر من المحتوى
+   * فلا يُقرأ أبداً.
+   */
+  .bootcamp-detail {
+    padding-block-end: 104px;
+  }
+}
+
+.bootcamp-detail__mobile-price {
+  font-size: 19px;
+  font-weight: var(--fw-bold, 700);
+  white-space: nowrap;
+}

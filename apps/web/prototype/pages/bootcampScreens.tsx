@@ -6,10 +6,7 @@ import { Container } from "../components/Container/Container";
 import { EmbeddedCheckout } from "../components/EmbeddedCheckout/EmbeddedCheckout";
 import { SaudiRiyalAmount } from "../components/SaudiRiyalAmount/SaudiRiyalAmount";
 import { backendErrorMessage, backendPost } from "../lib/backendClient";
-import type {
-  CheckoutResponse,
-  CheckoutSession,
-} from "./publicScreens";
+import type { CheckoutResponse, CheckoutSession } from "./publicScreens";
 import {
   bootcampDetailResourceView,
   bootcampPrimaryAction,
@@ -25,6 +22,14 @@ import { formatArNumber } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
 import { AnalyticsEvent, track } from "../../lib/analytics";
 import { CampCard } from "../components/CampCard/CampCard";
+import {
+  NO_FILTERS,
+  availableLevels,
+  filterBootcamps,
+  hasActiveFilters,
+  type BootcampFilters,
+  type LevelOption,
+} from "../lib/bootcampFilters";
 import { bootcampCover } from "../lib/bootcampMedia";
 import { bootcampPricing } from "../lib/bootcampPricing";
 import { BootcampResourceState } from "./editorial/BootcampResourceState";
@@ -42,6 +47,9 @@ export function BootcampsPage() {
     isEmpty: isEmptyBootcamps,
     errorMessage: "تعذّر تحميل المعسكرات. حاول مجدداً.",
   });
+  const [filters, setFilters] = useState<BootcampFilters>(NO_FILTERS);
+  const levels = availableLevels(bootcamps.data);
+  const visible = filterBootcamps(bootcamps.data, filters);
 
   return (
     <div className="bootcamps-page">
@@ -60,12 +68,38 @@ export function BootcampsPage() {
           </div>
         </header>
 
+        {/*
+          الشريط لا يظهر إلا حين يكون هناك ما يُصفّى فعلاً: أدوات تصفية فوق
+          معسكرٍ واحد ضجيج، وفوق قائمة فارغة سخرية.
+        */}
+        {bootcamps.status === "success" && bootcamps.data.length > 1 ? (
+          <BootcampFilterBar
+            filters={filters}
+            levels={levels}
+            onChange={setFilters}
+            total={bootcamps.data.length}
+            shown={visible.length}
+          />
+        ) : null}
+
         {bootcamps.status === "success" ? (
-          <div className="camp-grid">
-            {bootcamps.data.map((bootcamp) => (
-              <CampCard key={bootcamp.course.id} bootcamp={bootcamp} />
-            ))}
-          </div>
+          visible.length ? (
+            <div className="camp-grid">
+              {visible.map((bootcamp) => (
+                <CampCard key={bootcamp.course.id} bootcamp={bootcamp} />
+              ))}
+            </div>
+          ) : (
+            <div className="bootcamps-no-match" role="status">
+              <p>لا معسكر يطابق بحثك.</p>
+              <Button
+                variant="secondary"
+                onClick={() => setFilters(NO_FILTERS)}
+              >
+                امسح التصفية
+              </Button>
+            </div>
+          )
         ) : bootcamps.status === "loading" ? (
           // هيكل مطابق لشكل البطاقة: يمنع قفزة التخطيط عند وصول البيانات.
           <div className="camp-grid" aria-busy="true" aria-live="polite">
@@ -88,6 +122,89 @@ export function BootcampsPage() {
           />
         )}
       </Container>
+    </div>
+  );
+}
+
+/**
+ * شريط تصفية المعسكرات.
+ *
+ * التصفية على العميل: القائمة كلّها محمَّلة أصلاً، فطلب شبكة لكل ضغطة حرف
+ * يبطئ التجربة ولا يشتري شيئاً. والمنطق كلّه في `lib/bootcampFilters.ts`
+ * مختبَراً وحده.
+ */
+function BootcampFilterBar({
+  filters,
+  levels,
+  onChange,
+  total,
+  shown,
+}: {
+  filters: BootcampFilters;
+  levels: LevelOption[];
+  onChange: (next: BootcampFilters) => void;
+  total: number;
+  shown: number;
+}) {
+  const active = hasActiveFilters(filters);
+
+  return (
+    <div className="bootcamps-filters">
+      <div className="bootcamps-filters__search">
+        <label className="visually-hidden" htmlFor="bootcamp-search">
+          ابحث في المعسكرات
+        </label>
+        <input
+          id="bootcamp-search"
+          type="search"
+          value={filters.query}
+          placeholder="ابحث بالعنوان أو المرشد…"
+          onChange={(event) =>
+            onChange({ ...filters, query: event.target.value })
+          }
+        />
+      </div>
+
+      <div className="bootcamps-filters__chips" role="group" aria-label="تصفية">
+        <button
+          type="button"
+          className={`bootcamps-chip${filters.openOnly ? " bootcamps-chip--on" : ""}`}
+          aria-pressed={filters.openOnly}
+          onClick={() => onChange({ ...filters, openOnly: !filters.openOnly })}
+        >
+          التسجيل مفتوح
+        </button>
+
+        {/* المستويات الموجودة فعلاً وحدها — خيار بلا نتيجة يخذل من ضغطه. */}
+        {levels.map((level) => (
+          <button
+            key={level.value}
+            type="button"
+            className={`bootcamps-chip${filters.level === level.value ? " bootcamps-chip--on" : ""}`}
+            aria-pressed={filters.level === level.value}
+            onClick={() =>
+              onChange({
+                ...filters,
+                level: filters.level === level.value ? null : level.value,
+              })
+            }
+          >
+            {level.label}
+            <span aria-hidden> {formatArNumber(level.count)}</span>
+            <span className="visually-hidden">
+              {" "}
+              {formatArNumber(level.count)} معسكرات
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {/* عدّ حيّ يُنطق للقارئ الآلي: التصفية بلا تأكيد تبدو معطَّلة. */}
+      <p className="bootcamps-filters__count" role="status" aria-live="polite">
+        {active
+          ? `${formatArNumber(shown)} من ${formatArNumber(total)}`
+          : `${formatArNumber(total)} معسكرات`}
+      </p>
     </div>
   );
 }
@@ -251,10 +368,7 @@ export function BootcampDetailPage() {
                 </span>
               ) : (
                 <>
-                  <SaudiRiyalAmount
-                    amount={pricing.price}
-                    fractionDigits={0}
-                  />
+                  <SaudiRiyalAmount amount={pricing.price} fractionDigits={0} />
                   {pricing.compareAt !== null ? (
                     <>
                       <s>
@@ -351,6 +465,41 @@ export function BootcampDetailPage() {
           </dl>
         </div>
       </Container>
+
+      {/*
+        شريط إجراء للجوال. البطاقة تلتصق على الشاشات الواسعة وحدها، وعلى
+        الجوال تبقى أعلى الصفحة فيمرّ القارئ المنهج والمواعيد والمرشد ثم لا
+        يجد أين يسجّل إلا بالعودة لأعلى. والشريط يحمل السعر معه: قرار الشراء
+        لا يُتّخذ بلا رقم.
+      */}
+      <div className="bootcamp-detail__mobile-bar">
+        <div className="bootcamp-detail__mobile-price">
+          {pricing.kind === "free" ? (
+            <span>مجاناً</span>
+          ) : pricing.kind === "unknown" ? (
+            <span>السعر يُعلن قريباً</span>
+          ) : (
+            <SaudiRiyalAmount amount={pricing.price} fractionDigits={0} />
+          )}
+        </div>
+        {bootcamp.enrollmentOpen ? (
+          <Button
+            variant="primary"
+            onClick={() => void buyNow()}
+            disabled={busy}
+          >
+            {busy ? "جارٍ التحويل…" : "سجّل الآن"}
+          </Button>
+        ) : (
+          <Button
+            variant="primary"
+            disabled
+            aria-label={`${course.title}: ${action}`}
+          >
+            {action}
+          </Button>
+        )}
+      </div>
 
       {checkoutSession ? (
         <EmbeddedCheckout
