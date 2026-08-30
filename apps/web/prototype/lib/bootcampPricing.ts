@@ -18,6 +18,14 @@ export type BootcampPricing =
       /** السعر قبل الخصم — يُعرض مشطوباً، وغائب حين لا خصم. */
       compareAt: number | null
       discountPercent: number | null
+      /**
+       * الموفَّر بالريال.
+       *
+       * يُعرض بدل النسبة: «وفّرت ٢٠٠ ريال» مبلغ يعرفه القارئ في جيبه، و«خصم
+       * ٤٠٪» يطلب منه أن يحسب. والرقمان صحيحان، لكن أحدهما يُقنع والآخر
+       * يُشغل.
+       */
+      savings: number | null
     }
 
 /** الأرقام تصل من Prisma كسلاسل (Decimal) أحياناً وكأرقام أحياناً. */
@@ -46,5 +54,6 @@ export function bootcampPricing(bootcamp: Bootcamp): BootcampPricing {
     discountPercent: hasDiscount
       ? Math.round(((compareAt - value) / compareAt) * 100)
       : null,
+    savings: hasDiscount ? compareAt - value : null,
   }
 }

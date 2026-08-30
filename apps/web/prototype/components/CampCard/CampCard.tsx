@@ -72,6 +72,11 @@ export function CampCard({ bootcamp }: { bootcamp: Bootcamp }) {
         ) : null}
 
         <div className="camp-card__footer">
+          {/*
+            السعران مصفوفان رأسياً لا متجاورين: متجاورين يقرأهما البصر رقمين
+            متنافسين فيتردّد أيّهما المطلوب. والحالي أوّلاً وأكبر، والقديم
+            تحته مشطوباً — ترتيب لا لبس فيه.
+          */}
           <div className="camp-card__price">
             {pricing.kind === 'free' ? (
               <span className="camp-card__price-free">مجاناً</span>
@@ -81,14 +86,29 @@ export function CampCard({ bootcamp }: { bootcamp: Bootcamp }) {
               </span>
             ) : (
               <>
-                <SaudiRiyalAmount amount={pricing.price} fractionDigits={0} />
+                <span className="camp-card__price-now">
+                  <SaudiRiyalAmount amount={pricing.price} fractionDigits={0} />
+                </span>
                 {pricing.compareAt !== null ? (
-                  <s className="camp-card__price-was">
-                    <SaudiRiyalAmount
-                      amount={pricing.compareAt}
-                      fractionDigits={0}
-                    />
-                  </s>
+                  <span className="camp-card__price-before">
+                    <s>
+                      <SaudiRiyalAmount
+                        amount={pricing.compareAt}
+                        fractionDigits={0}
+                      />
+                    </s>
+                    {/*
+                      المبلغ الموفَّر لا النسبة: «وفّرت ٢٠٠ ريال» رقم يعرفه
+                      القارئ في جيبه، و«خصم ٤٠٪» يطلب منه أن يحسب.
+                    */}
+                    <span className="camp-card__saving">
+                      وفّرت{' '}
+                      <SaudiRiyalAmount
+                        amount={pricing.savings ?? 0}
+                        fractionDigits={0}
+                      />
+                    </span>
+                  </span>
                 ) : null}
               </>
             )}

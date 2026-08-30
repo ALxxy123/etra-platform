@@ -382,6 +382,20 @@ export function ProductImageUploader({
                     }
                   />
                 </label>
+                {/*
+                  تحذير صريح لا تلميح. هذه الخطوة هي التي ضاعت فيها أغلفة
+                  المعسكرات: الأدمن يرى صورته في هذه المعاينة فيظنّها محفوظة،
+                  ثم يضغط «حفظ» في النموذج — والحقل ما زال فارغاً. فيراها في
+                  لوحته ولا يراها زائر واحد.
+                */}
+                <p
+                  className="product-image-uploader__pending"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <strong>لم تُرفع الصورة بعد.</strong> اضغط «اعتماد ورفع»
+                  لحفظها — وإلا لن تظهر للزوّار.
+                </p>
                 <div className="product-image-uploader__actions">
                   <Button
                     type="button"
@@ -394,6 +408,7 @@ export function ProductImageUploader({
                   </Button>
                   <Button
                     type="button"
+                    variant="primary"
                     onClick={() => void processAndUpload(state)}
                   >
                     اعتماد ورفع

@@ -22,6 +22,7 @@ import { formatArNumber } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
 import { AnalyticsEvent, track } from "../../lib/analytics";
 import { CampCard } from "../components/CampCard/CampCard";
+import { PlainProse } from "../components/PlainProse/PlainProse";
 import { CampGridSkeleton } from "../components/CampCard/CampCardSkeleton";
 import {
   NO_FILTERS,
@@ -332,11 +333,15 @@ export function BootcampDetailPage() {
           <div className="bootcamp-detail__copy">
             <p className="bootcamp-detail__eyebrow">معسكر تطبيقي مباشر</p>
             <h1>{course.title}</h1>
-            <p className="bootcamp-detail__desc">
-              {course.description ??
-                course.shortDescription ??
-                "تفاصيل البرنامج ستُنشر قريباً."}
-            </p>
+            {/*
+              وصف الأدمن ببنيته: كان يُعرض في `<p>` واحد، فالعناوين والنقاط
+              التي يكتبها تظهر أسطراً متساوية بلا تمييز — جداراً من النصّ.
+            */}
+            <PlainProse
+              className="bootcamp-detail__desc"
+              source={course.description ?? course.shortDescription}
+              fallback="تفاصيل البرنامج ستُنشر قريباً."
+            />
           </div>
 
           <aside className="bootcamp-detail__side">
@@ -357,19 +362,28 @@ export function BootcampDetailPage() {
                 </span>
               ) : (
                 <>
-                  <SaudiRiyalAmount amount={pricing.price} fractionDigits={0} />
+                  <span className="bootcamp-detail__price-now">
+                    <SaudiRiyalAmount
+                      amount={pricing.price}
+                      fractionDigits={0}
+                    />
+                  </span>
                   {pricing.compareAt !== null ? (
-                    <>
+                    <span className="bootcamp-detail__price-before">
                       <s>
                         <SaudiRiyalAmount
                           amount={pricing.compareAt}
                           fractionDigits={0}
                         />
                       </s>
-                      <span className="bootcamp-detail__discount">
-                        خصم {formatArNumber(pricing.discountPercent ?? 0)}٪
+                      <span className="bootcamp-detail__saving">
+                        وفّرت{" "}
+                        <SaudiRiyalAmount
+                          amount={pricing.savings ?? 0}
+                          fractionDigits={0}
+                        />
                       </span>
-                    </>
+                    </span>
                   ) : null}
                 </>
               )}

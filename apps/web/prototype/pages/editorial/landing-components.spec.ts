@@ -65,14 +65,20 @@ describe('camp card', () => {
     expect(markup).toContain('٧ سبتمبر')
   })
 
-  it('shows the struck-through price only for a genuine discount', () => {
+  it('strikes the old price and names the riyals saved', () => {
     const discounted = renderCard(bootcamp({ compareAtPrice: 890 }))
+
     expect(discounted).toContain('٨٩٠')
-    expect(discounted).toContain('camp-card__price-was')
+    expect(discounted).toContain('<s>')
+    // المبلغ الموفَّر لا النسبة: ٨٩٠ − ٥٩٠ = ٣٠٠.
+    expect(discounted).toContain('وفّرت')
+    expect(discounted).toContain('٣٠٠')
+    expect(discounted).not.toContain('٪')
 
     // «قبل» أقل من الحالي ليس خصماً بل خطأ إدخال — لا يُعرض مشطوباً.
     const bogus = renderCard(bootcamp({ compareAtPrice: 300 }))
-    expect(bogus).not.toContain('camp-card__price-was')
+    expect(bogus).not.toContain('<s>')
+    expect(bogus).not.toContain('وفّرت')
   })
 
   it('renders the free state instead of a numeric price', () => {

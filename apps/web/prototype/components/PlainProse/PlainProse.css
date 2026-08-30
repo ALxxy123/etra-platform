@@ -1,0 +1,58 @@
+/*
+ * نصّ الأدمن ببنيته. الغرض تنفّس بين الكتل وتمييز بصريّ للعناوين والنقاط —
+ * كان كل ذلك يُعرض أسطراً متساوية بلا فرق فيُقرأ جداراً.
+ */
+
+.plain-prose {
+  color: var(--etra-public-muted, #625d68);
+  font-size: clamp(15px, 1.4vw, 17px);
+  line-height: 1.95;
+}
+
+.plain-prose > * {
+  margin: 0;
+}
+
+.plain-prose > * + * {
+  margin-block-start: clamp(12px, 1.4vw, 18px);
+}
+
+.plain-prose h3 {
+  color: var(--etra-public-ink, #111016);
+  font-size: clamp(17px, 1.6vw, 20px);
+  font-weight: var(--fw-bold, 700);
+  line-height: 1.5;
+}
+
+/* مسافة أكبر فوق العنوان: هو يبدأ قسماً جديداً لا يتابع ما قبله. */
+.plain-prose > * + h3 {
+  margin-block-start: clamp(24px, 2.6vw, 34px);
+}
+
+.plain-prose ul {
+  /* قوائم بلا حشو افتراضي: المتصفّحات تعطيه بالبكسل فيختلّ في RTL. */
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.plain-prose li {
+  position: relative;
+  padding-inline-start: 20px;
+}
+
+/*
+ * نقطة مرسومة بدل `list-style`: موضع علامة القائمة الافتراضية في RTL يتفاوت
+ * بين المتصفّحات، وهذه تلتزم اتجاه القراءة دائماً.
+ */
+.plain-prose li::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 4px;
+  inset-block-start: 0.78em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--etra-public-violet, #5234b7);
+}

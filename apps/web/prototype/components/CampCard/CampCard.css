@@ -21,7 +21,7 @@
  * عنصر واحد متكرّر يكفي للتمييز — ويصلح لاحقاً للدورات والفعاليات.
  */
 .camp-card::before {
-  content: '';
+  content: "";
   display: block;
   height: 2px;
   background: var(--etra-public-violet, #5234b7);
@@ -175,16 +175,47 @@
 
 .camp-card__price {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 20px;
+  flex-direction: column;
+  gap: 3px;
+  line-height: 1.35;
+}
+
+.camp-card__price-now {
+  font-size: 21px;
   font-weight: var(--fw-bold, 700);
 }
 
-.camp-card__price-was {
-  color: var(--etra-public-muted, #625d68);
-  font-size: 14px;
+.camp-card__price-before {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
   font-weight: var(--fw-medium, 500);
+}
+
+/*
+ * الشطب يُرسم على السعر القديم وحده. `text-decoration` على الحاوية يمتدّ
+ * إلى «وفّرت …» فيبدو الموفَّر ملغياً هو الآخر.
+ */
+.camp-card__price-before s {
+  color: var(--etra-public-muted, #625d68);
+  text-decoration-line: line-through;
+  text-decoration-thickness: 1.5px;
+  /* لون الشطب مغاير قليلاً حتى يُرى على النصّ الباهت. */
+  text-decoration-color: rgba(17, 16, 22, 0.55);
+}
+
+.camp-card__saving {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(15, 122, 74, 0.1);
+  color: #0f7a4a;
+  font-weight: var(--fw-semibold, 600);
+  white-space: nowrap;
 }
 
 .camp-card__price-free,
