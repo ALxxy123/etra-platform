@@ -18,7 +18,7 @@ describe('public catalogue page wiring', () => {
   it('يحسب جديد للمعسكرات قبل الفلاتر ويربط حالة البطاقات', () => {
     const source = read('bootcampScreens.tsx')
 
-    expect(source).toContain('newestPublishedId(bootcamps.data.map')
+    expect(source).toMatch(/newestPublishedId\(\s*bootcamps\.data\.map/)
     expect(source).not.toContain('newestPublishedId(visible')
     expect(source).toContain('isNew={bootcamp.course.id === newestId}')
     expect(source).toContain('ref={catalogue.rootRef}')
