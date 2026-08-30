@@ -25,3 +25,28 @@
   -webkit-mask-position: center;
   -webkit-mask-size: contain;
 }
+
+/*
+ * شطب السعر قبل الخصم.
+ *
+ * يُرسم بعنصر زائف لا بـ`text-decoration`: الحاوية `inline-block` وجوفها
+ * `inline-flex`، وكلاهما صندوق ذرّي لا تنتقل إليه زخرفة النصّ من محيطه —
+ * فكان `<s>` الخارجي لا يرسم شيئاً ويظهر السعر القديم سليماً. والخطّ هنا
+ * مرسوم فلا يعتمد على انتقال شيء.
+ */
+.saudi-riyal-amount--struck {
+  position: relative;
+}
+
+.saudi-riyal-amount--struck::after {
+  content: "";
+  position: absolute;
+  /* يتجاوز الرقم والرمز قليلاً حتى يبدو خطاً واحداً متصلاً. */
+  inset-inline: -0.08em;
+  inset-block-start: 52%;
+  height: 1.5px;
+  background: currentColor;
+  border-radius: 1px;
+  /* الخطّ زينة بصرية؛ النصّ البديل يقول «السعر قبل الخصم». */
+  pointer-events: none;
+}

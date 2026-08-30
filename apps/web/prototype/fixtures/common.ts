@@ -21,8 +21,14 @@ export type PrototypeCourse = {
   cardBadge: string
   thumbnailUrl?: string
   gradient: 'a' | 'b' | 'c' | 'd'
-  discountPct?: number
   priceSar: number
+  /**
+   * السعر قبل الخصم كما ضبطه الأدمن.
+   *
+   * حلّ محلّ نسبة خصم محسوبة مسبقاً لم تُقرأ في أي شاشة: النسبة تتناقض مع
+   * السعرين إن تغيّر أحدهما، والمصدر الصحيح السعران أنفسهما.
+   */
+  compareAtPriceSar?: number
   /** غائبة حين `durationMinutes = 0` في الباكند. */
   durationHours?: number
   durationLabel?: string

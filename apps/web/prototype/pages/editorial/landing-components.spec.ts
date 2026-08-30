@@ -69,7 +69,10 @@ describe('camp card', () => {
     const discounted = renderCard(bootcamp({ compareAtPrice: 890 }))
 
     expect(discounted).toContain('٨٩٠')
-    expect(discounted).toContain('<s>')
+    // الشطب من داخل `SaudiRiyalAmount`: `<s>` المحيط لا يرسم شيئاً لأن
+    // المكوّن صندوق `inline-block` لا تنتقل إليه زخرفة النصّ.
+    expect(discounted).toContain('saudi-riyal-amount--struck')
+    expect(discounted).toContain('السعر قبل الخصم')
     // المبلغ الموفَّر لا النسبة: ٨٩٠ − ٥٩٠ = ٣٠٠.
     expect(discounted).toContain('وفّرت')
     expect(discounted).toContain('٣٠٠')
@@ -77,7 +80,7 @@ describe('camp card', () => {
 
     // «قبل» أقل من الحالي ليس خصماً بل خطأ إدخال — لا يُعرض مشطوباً.
     const bogus = renderCard(bootcamp({ compareAtPrice: 300 }))
-    expect(bogus).not.toContain('<s>')
+    expect(bogus).not.toContain('saudi-riyal-amount--struck')
     expect(bogus).not.toContain('وفّرت')
   })
 

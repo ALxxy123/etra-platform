@@ -91,12 +91,11 @@ export function CampCard({ bootcamp }: { bootcamp: Bootcamp }) {
                 </span>
                 {pricing.compareAt !== null ? (
                   <span className="camp-card__price-before">
-                    <s>
-                      <SaudiRiyalAmount
-                        amount={pricing.compareAt}
-                        fractionDigits={0}
-                      />
-                    </s>
+                    <SaudiRiyalAmount
+                      amount={pricing.compareAt}
+                      fractionDigits={0}
+                      struck
+                    />
                     {/*
                       المبلغ الموفَّر لا النسبة: «وفّرت ٢٠٠ ريال» رقم يعرفه
                       القارئ في جيبه، و«خصم ٤٠٪» يطلب منه أن يحسب.

@@ -401,6 +401,7 @@ export function StoreProductsPage() {
                       domain={c.domain}
                       title={c.title}
                       priceSar={c.priceSar}
+                      compareAtPriceSar={c.compareAtPriceSar}
                       thumbnail={c.thumbnailUrl}
                       durationLabel={c.durationLabel}
                       statusBadge={c.cardBadge}
@@ -425,7 +426,11 @@ export function StoreProductsPage() {
           detail ? (
             <div className="store-products-modal__footer">
               <span className="store-products-modal__price">
-                <SaudiRiyalAmount amount={detail.priceSar} fractionDigits={0} freeLabel />
+                <SaudiRiyalAmount
+                  amount={detail.priceSar}
+                  fractionDigits={0}
+                  freeLabel
+                />
               </span>
               <div className="store-products-modal__actions">
                 <Button

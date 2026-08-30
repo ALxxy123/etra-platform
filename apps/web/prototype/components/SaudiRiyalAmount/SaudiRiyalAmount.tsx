@@ -16,6 +16,15 @@ export type SaudiRiyalAmountProps = {
    * مقابل». فصار الأصل رقماً، و«مجاناً» اختياراً صريحاً حيث يكون سعراً.
    */
   freeLabel?: boolean;
+  /**
+   * يشطب المبلغ — للسعر قبل الخصم.
+   *
+   * الشطب خاصّية هنا لا `<s>` من الخارج: هذا المكوّن يُصيَّر
+   * `display: inline-block`، **وزخرفة النصّ لا تنتقل إلى الصناديق الذرّية**
+   * بنصّ المواصفة. فكان `<s>` المحيط لا يرسم شيئاً، ويظهر السعر القديم
+   * سليماً بجوار الجديد — رقمان متساويان في الظاهر لا خصم.
+   */
+  struck?: boolean;
 };
 
 export function SaudiRiyalAmount({
@@ -23,14 +32,18 @@ export function SaudiRiyalAmount({
   fractionDigits = 2,
   className = "",
   freeLabel = false,
+  struck = false,
 }: SaudiRiyalAmountProps) {
   if (amount === 0 && freeLabel) {
     return <span className={className}>مجاناً</span>;
   }
 
   return (
-    <span className={`saudi-riyal-amount ${className}`.trim()}>
+    <span
+      className={`saudi-riyal-amount${struck ? " saudi-riyal-amount--struck" : ""} ${className}`.trim()}
+    >
       <span className="visually-hidden">
+        {struck ? "السعر قبل الخصم " : ""}
         {formatArCurrencyText(amount, fractionDigits)}
       </span>
       <span className="saudi-riyal-amount__visual" aria-hidden="true">

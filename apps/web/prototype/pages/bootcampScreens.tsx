@@ -329,6 +329,23 @@ export function BootcampDetailPage() {
           معسكر / <span>{status}</span>
         </p>
 
+        {/*
+          الغلاف لافتةً أعلى الصفحة لا صورةً أسفل النصّ. كان يقع بعد الوصف
+          كلّه فيصل إليه القارئ بعد شاشتين — والأدمن يصمّم بوستراً ليُرى أوّلاً
+          لا ليُدفن. وارتفاعه مقيَّد حتى يبقى قرار التسجيل قريباً من أعلى.
+        */}
+        <div className="bootcamp-detail__banner">
+          <img
+            className={`bootcamp-detail__cover${cover.isUploaded ? "" : " bootcamp-detail__cover--curated"}`}
+            src={cover.src}
+            alt={cover.alt}
+            loading="eager"
+            decoding="async"
+            width={1600}
+            height={900}
+          />
+        </div>
+
         <header className="bootcamp-detail__header">
           <div className="bootcamp-detail__copy">
             <p className="bootcamp-detail__eyebrow">معسكر تطبيقي مباشر</p>
@@ -370,12 +387,11 @@ export function BootcampDetailPage() {
                   </span>
                   {pricing.compareAt !== null ? (
                     <span className="bootcamp-detail__price-before">
-                      <s>
-                        <SaudiRiyalAmount
-                          amount={pricing.compareAt}
-                          fractionDigits={0}
-                        />
-                      </s>
+                      <SaudiRiyalAmount
+                        amount={pricing.compareAt}
+                        fractionDigits={0}
+                        struck
+                      />
                       <span className="bootcamp-detail__saving">
                         وفّرت{" "}
                         <SaudiRiyalAmount
@@ -432,16 +448,6 @@ export function BootcampDetailPage() {
             </p>
           </aside>
         </header>
-
-        <img
-          className="bootcamp-detail__cover"
-          src={cover.src}
-          alt={cover.alt}
-          loading="eager"
-          decoding="async"
-          width={1600}
-          height={900}
-        />
 
         <div className="bootcamp-detail__grid">
           <dl className="bootcamp-detail__facts">

@@ -87,7 +87,36 @@
 }
 
 .etra-course-card__price {
-  font-weight: var(--fw-bold);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   color: var(--text-primary);
+  line-height: 1.35;
 }
 
+.etra-course-card__price-now {
+  font-size: 18px;
+  font-weight: var(--fw-bold);
+}
+
+.etra-course-card__price-before {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  color: var(--text-secondary, #625d68);
+  font-size: 12px;
+  font-weight: var(--fw-medium);
+}
+
+.etra-course-card__saving {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(15, 122, 74, 0.1);
+  color: #0f7a4a;
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}

@@ -80,12 +80,49 @@ describe('bootcamp cover policy', () => {
     )
     const headerEnd = source.indexOf('</header>', headerStart)
     const decision = source.indexOf('<aside className="bootcamp-detail__side">')
-    const cover = source.indexOf('className="bootcamp-detail__cover"')
 
     expect(headerStart).toBeGreaterThan(-1)
     expect(decision).toBeGreaterThan(headerStart)
     expect(decision).toBeLessThan(headerEnd)
-    expect(decision).toBeLessThan(cover)
+  })
+
+  it('caps the banner so the decision stays near the top', () => {
+    /*
+     * الغلاف صار لافتةً **قبل** الترويسة بعد أن كان مدفوناً تحت الوصف كلّه.
+     * وما كان يحرسه الفحص السابق (ألّا يُدفع قرار التسجيل تحت صورة ضخمة)
+     * يحرسه الآن قيد الارتفاع: لافتة عريضة قصيرة لا صورة تملأ الشاشة.
+     */
+    const css = readFileSync(
+      resolve(import.meta.dirname, 'bootcamps.css'),
+      'utf8',
+    )
+    const block = css.slice(
+      css.indexOf('.bootcamp-detail__cover {'),
+      css.indexOf('.bootcamp-detail__cover--curated'),
+    )
+
+    expect(block).toContain('max-height: 380px')
+    expect(block).toContain('aspect-ratio: 16 / 6')
+  })
+
+  it('drains colour from curated art only, never from an uploaded cover', () => {
+    const css = readFileSync(
+      resolve(import.meta.dirname, 'bootcamps.css'),
+      'utf8',
+    )
+    const source = readFileSync(screenFile, 'utf8')
+
+    /*
+     * الغسل اللوني كان على كل غلاف، فبوستر الأدمن المصمَّم يصل الزائر باهتاً
+     * مطفأً — تشويه صامت لعمل لم يطلب أحد تشويهه.
+     */
+    expect(css).toContain('.bootcamp-detail__cover--curated')
+    const base = css.slice(
+      css.indexOf('.bootcamp-detail__cover {'),
+      css.indexOf('.bootcamp-detail__cover--curated'),
+    )
+    expect(base).not.toContain('filter:')
+    expect(source).toContain('cover.isUploaded')
   })
 
   it('reserves the image box so loading a cover never shifts the layout', () => {

@@ -117,14 +117,35 @@
   margin-block-start: clamp(18px, 2vw, 28px);
 }
 
+.bootcamp-detail__banner {
+  margin-block-start: clamp(18px, 2.4vw, 28px);
+  border: 1px solid var(--etra-public-rule);
+  border-radius: var(--etra-public-radius);
+  overflow: hidden;
+}
+
 .bootcamp-detail__cover {
   display: block;
   width: 100%;
-  max-height: 540px;
-  aspect-ratio: 16 / 7.5;
+  /*
+   * لافتة عريضة قصيرة لا صورة مربّعة: ارتفاعها مقيَّد حتى يبقى العنوان
+   * والسعر وزرّ التسجيل قريبين من أعلى الصفحة. كانت ٥٤٠px بنسبة ١٦:٧٫٥
+   * فتدفع القرار تحت الطيّة.
+   */
+  max-height: 380px;
+  aspect-ratio: 16 / 6;
   object-fit: cover;
+}
+
+/*
+ * الغسل اللوني للصور المخزونة **وحدها**.
+ *
+ * كان يُطبَّق على كل غلاف، فبوستر الأدمن المصمَّم بألوانه يصل الزائر باهتاً
+ * مطفأً — تشويه صامت لعمل لم يطلب أحد تشويهه. والصور المنسَّقة تبقى مغسولة
+ * لأنها خلفية تحريرية لا موضوع.
+ */
+.bootcamp-detail__cover--curated {
   filter: saturate(0.25) contrast(1.08);
-  border-block: 1px solid var(--etra-public-rule);
 }
 
 .bootcamp-detail__grid {
@@ -339,7 +360,9 @@
 
   /* الغلاف أقرب للمربّع على الجوال: ١٦:٩ يصير شريطاً رفيعاً بلا تفصيل. */
   .bootcamp-detail__cover {
-    aspect-ratio: 4 / 3;
+    /* أطول قليلاً على الجوال ليبقى البوستر مقروءاً، لا ٤:٣ التي تملأ الشاشة. */
+    aspect-ratio: 16 / 9;
+    max-height: none;
   }
 }
 

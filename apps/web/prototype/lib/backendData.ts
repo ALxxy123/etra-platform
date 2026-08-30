@@ -17,6 +17,7 @@ type ApiCourse = {
   shortDescription?: string | null
   description?: string | null
   price?: number | string | null
+  compareAtPrice?: number | string | null
   isFree: boolean
   level: string
   /** `COURSE` أو `BOOTCAMP` — مصدر التصنيف الحقيقي في المتجر. */
@@ -262,6 +263,10 @@ export async function registerInBackend(input: {
  */
 export function mapCourse(course: ApiCourse, index: number): PrototypeCourse {
   const priceSar = Number(course.price ?? 0)
+  // خصم حقيقي فقط: «قبل» أقلّ من الحالي أو مساوٍ له خطأ إدخال لا خصم.
+  const compareAt = Number(course.compareAtPrice ?? 0)
+  const compareAtPriceSar =
+    Number.isFinite(compareAt) && compareAt > priceSar ? compareAt : undefined
   const gradient = (['a', 'b', 'c', 'd'] as const)[index % 4] ?? 'a'
   const isBootcamp = course.kind === 'BOOTCAMP'
   // صفر أو غياب = «غير محدّدة». لا تقريب لأعلى: كان `Math.max(1, …)` يحوّل
@@ -284,6 +289,7 @@ export function mapCourse(course: ApiCourse, index: number): PrototypeCourse {
     thumbnailUrl: course.thumbnailUrl ?? undefined,
     gradient,
     priceSar,
+    compareAtPriceSar,
     durationHours: hours,
     durationLabel: hours ? `${formatArNumber(hours)} ساعة` : undefined,
     summary,

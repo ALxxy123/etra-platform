@@ -3,6 +3,7 @@ import { Button } from "../Button/Button";
 import { ProgressBar } from "../ProgressBar/ProgressBar";
 import { Avatar } from "../Avatar/Avatar";
 import { SaudiRiyalAmount } from "../SaudiRiyalAmount/SaudiRiyalAmount";
+import { productPricing } from "../../lib/productPricing";
 import "./CourseCard.css";
 
 export type CourseCardProps = {
@@ -12,6 +13,14 @@ export type CourseCardProps = {
   /** اسم المرشد الحقيقي. يُخفى حين لا يكون للمنتج مرشد مسنَد. */
   instructor?: string;
   priceSar: number;
+  /**
+   * السعر قبل الخصم.
+   *
+   * كانت البطاقة تعرض السعر المخفَّض وحده وكأنّه السعر الكامل، فالأدمن الذي
+   * يضبط «السعر قبل الخصم» لا يرى أثره في المتجر إطلاقاً — والزائر لا يعرف
+   * أنّه أمام خصم.
+   */
+  compareAtPriceSar?: number | null;
   cta: string;
   /** When set, the CTA is a client-side link (avoids nesting interactive elements). */
   ctaTo?: string;
@@ -33,6 +42,7 @@ export function CourseCard({
   title,
   instructor,
   priceSar,
+  compareAtPriceSar,
   cta,
   ctaTo,
   onDetailsClick,
@@ -43,6 +53,11 @@ export function CourseCard({
   progress,
   statusBadge,
 }: CourseCardProps) {
+  const pricing = productPricing({
+    price: priceSar,
+    compareAtPrice: compareAtPriceSar,
+  });
+
   return (
     <article className="etra-course-card">
       <div className="etra-course-card__media">
@@ -71,9 +86,32 @@ export function CourseCard({
           <ProgressBar value={progress} label={`${progress}٪`} />
         ) : null}
         <div className="etra-course-card__footer">
+          {/* السعران مصفوفان رأسياً: متجاورين يقرأهما البصر رقمين متنافسين. */}
           <span className="etra-course-card__price">
             {/* سعر منتج: الصفر هنا يعني «بلا مقابل» فعلاً، لا «لا مبيعات». */}
-            <SaudiRiyalAmount amount={priceSar} fractionDigits={0} freeLabel />
+            <span className="etra-course-card__price-now">
+              <SaudiRiyalAmount
+                amount={priceSar}
+                fractionDigits={0}
+                freeLabel
+              />
+            </span>
+            {pricing.kind === "paid" && pricing.compareAt !== null ? (
+              <span className="etra-course-card__price-before">
+                <SaudiRiyalAmount
+                  amount={pricing.compareAt}
+                  fractionDigits={0}
+                  struck
+                />
+                <span className="etra-course-card__saving">
+                  وفّرت{" "}
+                  <SaudiRiyalAmount
+                    amount={pricing.savings ?? 0}
+                    fractionDigits={0}
+                  />
+                </span>
+              </span>
+            ) : null}
           </span>
           <div className="etra-course-card__foot-actions">
             {onDetailsClick ? (
