@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { Certificate } from '@prisma/client';
+import { BRAND } from '@etra/constants';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import {
@@ -140,15 +141,27 @@ export class CertificatesService {
     });
     if (!cert) throw new NotFoundException('شهادة غير موجودة');
 
-    const publicApi =
-      this.config.get<string>('API_PUBLIC_URL') ?? 'http://localhost:4000/api';
+    /*
+     * رابط التحقّق يقصد **صفحةً يفتحها إنسان**، لا نقطة JSON.
+     *
+     * كان يشير إلى `${API_PUBLIC_URL}/certificates/verify/:code` — فمن يفتح
+     * الرابط المطبوع على شهادة موظّف يرى `{"valid":true,…}` خاماً. وذلك أسوأ
+     * من رابط معطّل: المعطّل يُقرأ خطأً عابراً، وهذا يُقرأ منصّةً غير جادّة —
+     * في اللحظة الوحيدة التي تُعرض فيها إترا على جهة توظيف.
+     *
+     * و`WEB_ORIGIN` هو الأصل نفسه الذي تستعمله `seo.service` للروابط
+     * القانونية، فلا يفترق عنوان الموقع بين موضعين.
+     */
+    const webOrigin = (
+      this.config.get<string>('WEB_ORIGIN') ?? BRAND.origin
+    ).replace(/\/+$/, '');
     return {
       studentName: cert.student.fullName,
       courseTitle: cert.course.title,
       certificateNumber: cert.certificateNumber,
       verificationCode: cert.verificationCode,
       issuedAt: cert.issuedAt,
-      verifyUrl: `${publicApi}/certificates/verify/${cert.verificationCode}`,
+      verifyUrl: `${webOrigin}/verify/${cert.verificationCode}`,
       status: cert.status === 'REVOKED' ? 'REVOKED' : 'ISSUED',
     };
   }

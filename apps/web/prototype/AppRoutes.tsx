@@ -74,6 +74,7 @@ import {
   StudentBootcampDetail,
   StudentBootcamps,
 } from './pages/studentBootcamps'
+import { CertificateVerifyPage } from './pages/certificateVerify'
 import {
   StudentChat,
   StudentCommunity,
@@ -131,6 +132,11 @@ export function AppRoutes() {
         <Route path="store/products" element={<StoreProductsPage />} />
         <Route path="bootcamps" element={<BootcampsPage />} />
         <Route path="bootcamps/:slug" element={<BootcampDetailPage />} />
+        {/*
+          عامّة بلا حساب عمداً: رمز التحقّق نفسه هو المفتاح، وطلب تسجيل دخول
+          من صاحب عمل يعني ألّا يتحقّق أحد أبداً.
+        */}
+        <Route path="verify/:code" element={<CertificateVerifyPage />} />
         {/* رابط عام مستقل لكل دورة — بدونه لا شيء يُفهرَس ولا يُشارَك. */}
         <Route path="courses/:slug" element={<StoreProductsPage />} />
         <Route path="cart" element={<CartPage />} />

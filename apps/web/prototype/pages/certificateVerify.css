@@ -1,0 +1,134 @@
+/*
+ * صفحة التحقّق من الشهادة.
+ *
+ * تُفتح غالباً من جهة توظيف لا تعرف إترا. فالتصميم رصين خالٍ من الزينة:
+ * الجواب أوّلاً، والاسم كبيراً، والبيانات تحته — لا شيء يُشتّت عن السؤال.
+ */
+
+.cert-verify {
+  min-height: 70vh;
+  display: grid;
+  align-items: center;
+  padding-block: clamp(40px, 8vw, 96px);
+  background: var(--etra-public-paper, #f6f3ed);
+  color: var(--etra-public-ink, #111016);
+}
+
+.cert-verify__index {
+  margin: 0 0 clamp(18px, 2.4vw, 28px);
+  color: var(--etra-public-muted, #625d68);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+
+.cert-verify__pending {
+  margin: 0;
+  color: var(--etra-public-muted, #625d68);
+}
+
+.cert-verify__card {
+  max-width: 640px;
+  padding: clamp(26px, 4vw, 44px);
+  border: 1px solid var(--etra-public-rule, rgba(17, 16, 22, 0.18));
+  border-radius: var(--etra-public-radius, 8px);
+  background: var(--etra-public-paper-bright, #fffdf8);
+}
+
+/* الحدّ الملوّن يحمل الجواب قبل قراءة كلمة — والنصّ يحمله أيضاً. */
+.cert-verify__card--valid {
+  border-inline-start: 4px solid #0f7a4a;
+}
+
+.cert-verify__card--invalid {
+  border-inline-start: 4px solid #b45309;
+}
+
+.cert-verify__stamp {
+  margin: 0;
+  color: #0f7a4a;
+  font-size: 13px;
+  font-weight: var(--fw-bold, 700);
+  letter-spacing: 0.06em;
+}
+
+.cert-verify__stamp--invalid {
+  color: #b45309;
+}
+
+.cert-verify__card h1 {
+  margin: 10px 0 0;
+  font-size: clamp(24px, 3.4vw, 36px);
+  font-weight: var(--fw-bold, 700);
+  line-height: 1.35;
+}
+
+.cert-verify__course {
+  margin: 12px 0 0;
+  color: var(--etra-public-muted, #625d68);
+  font-size: clamp(15px, 1.5vw, 17px);
+  line-height: 1.9;
+}
+
+.cert-verify__facts {
+  display: grid;
+  gap: 16px;
+  margin: clamp(22px, 3vw, 32px) 0 0;
+  padding-block-start: clamp(20px, 2.6vw, 28px);
+  border-block-start: 1px solid var(--etra-public-rule, rgba(17, 16, 22, 0.14));
+}
+
+.cert-verify__facts dt {
+  color: var(--etra-public-muted, #625d68);
+  font-size: 13px;
+}
+
+.cert-verify__facts dd {
+  margin: 4px 0 0;
+  font-size: 16px;
+  font-weight: var(--fw-semibold, 600);
+}
+
+/*
+ * رقم الشهادة يُقارن بالمستند بالعين، فيُعرض بخطّ ثابت العرض ويُترك
+ * `direction: ltr` — رمز لاتيني في فقرة عربية ينقلب ترتيبه بلا ذلك.
+ */
+.cert-verify__number {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  direction: ltr;
+  unicode-bidi: isolate;
+  letter-spacing: 0.02em;
+}
+
+.cert-verify__note {
+  margin: clamp(20px, 2.6vw, 28px) 0 0;
+  color: var(--etra-public-muted, #625d68);
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.cert-verify__retry {
+  margin-block-start: 18px;
+  padding: 9px 18px;
+  border: 1px solid var(--etra-public-rule, rgba(17, 16, 22, 0.22));
+  border-radius: var(--etra-public-radius, 8px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cert-verify__retry:hover {
+  border-color: var(--etra-public-violet, #5234b7);
+}
+
+.cert-verify__link {
+  display: inline-block;
+  margin-block-start: clamp(20px, 2.6vw, 28px);
+  color: var(--etra-public-violet, #5234b7);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.cert-verify__link:hover {
+  text-decoration: underline;
+}
