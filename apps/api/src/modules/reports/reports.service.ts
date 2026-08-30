@@ -1,14 +1,14 @@
-import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
-import type { ReportRangeQuery, TopCoursesQuery } from '@etra/validators';
-import { PrismaService } from '../../database/prisma/prisma.service';
-import { SettingsService } from '../settings/settings.service';
+import { Injectable } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
+import type { ReportRangeQuery, TopCoursesQuery } from "@etra/validators";
+import { PrismaService } from "../../database/prisma/prisma.service";
+import { SettingsService } from "../settings/settings.service";
 
 /**
  * المنطقة الزمنية المرجعية للتقارير. أعمدة التاريخ تُخزَّن UTC، فيوم المبيعات
  * بلا تحويل ينتهي الساعة 3 فجراً بتوقيت الرياض — تقرير «مبيعات اليوم» يصير خاطئاً.
  */
-const REPORT_TZ = 'Asia/Riyadh';
+const REPORT_TZ = "Asia/Riyadh";
 
 /** النافذة الافتراضية عند غياب التواريخ: آخر 30 يوماً. */
 const DEFAULT_RANGE_DAYS = 30;
@@ -33,12 +33,12 @@ export class ReportsService {
         this.sumPaid(from, to),
         this.sumPaid(prevFrom, from),
         this.prisma.payment.aggregate({
-          where: { status: 'REFUNDED', refundedAt: { gte: from, lt: to } },
+          where: { status: "REFUNDED", refundedAt: { gte: from, lt: to } },
           _sum: { amount: true },
           _count: true,
         }),
         this.prisma.payment.groupBy({
-          by: ['status'],
+          by: ["status"],
           where: { createdAt: { gte: from, lt: to } },
           _count: { _all: true },
         }),
@@ -50,7 +50,8 @@ export class ReportsService {
     const counts = Object.fromEntries(
       statusCounts.map((row) => [row.status, row._count._all]),
     ) as Record<string, number>;
-    const attempted = (counts.PAID ?? 0) + (counts.PENDING ?? 0) + (counts.FAILED ?? 0);
+    const attempted =
+      (counts.PAID ?? 0) + (counts.PENDING ?? 0) + (counts.FAILED ?? 0);
 
     return {
       range: { from, to },
@@ -137,16 +138,16 @@ export class ReportsService {
     const { from, to } = resolveRange(query);
 
     const grouped = await this.prisma.payment.groupBy({
-      by: ['courseId'],
+      by: ["courseId"],
       where: {
-        status: 'PAID',
-        type: 'ONE_TIME',
+        status: "PAID",
+        type: "ONE_TIME",
         courseId: { not: null },
         paidAt: { gte: from, lt: to },
       },
       _sum: { amount: true },
       _count: { _all: true },
-      orderBy: { _sum: { amount: 'desc' } },
+      orderBy: { _sum: { amount: "desc" } },
       take: query.limit,
     });
 
@@ -161,7 +162,7 @@ export class ReportsService {
 
     return grouped.map((row) => ({
       courseId: row.courseId,
-      title: byId.get(row.courseId!)?.title ?? 'دورة محذوفة',
+      title: byId.get(row.courseId!)?.title ?? "دورة محذوفة",
       slug: byId.get(row.courseId!)?.slug ?? null,
       revenue: Number(row._sum.amount ?? 0),
       sales: row._count._all,
@@ -175,12 +176,12 @@ export class ReportsService {
     const [byStatus, byPlan, newInRange, cancelledInRange, renewals] =
       await Promise.all([
         this.prisma.subscription.groupBy({
-          by: ['status'],
+          by: ["status"],
           _count: { _all: true },
         }),
         this.prisma.subscription.groupBy({
-          by: ['plan'],
-          where: { status: 'ACTIVE' },
+          by: ["plan"],
+          where: { status: "ACTIVE" },
           _count: { _all: true },
           _sum: { amount: true },
         }),
@@ -192,10 +193,10 @@ export class ReportsService {
         }),
         this.prisma.payment.aggregate({
           where: {
-            status: 'PAID',
-            type: 'SUBSCRIPTION',
+            status: "PAID",
+            type: "SUBSCRIPTION",
             paidAt: { gte: from, lt: to },
-            metadata: { path: ['renewal'], equals: true },
+            metadata: { path: ["renewal"], equals: true },
           },
           _sum: { amount: true },
           _count: true,
@@ -205,11 +206,11 @@ export class ReportsService {
     // الخطة السنوية تُقسَّم على 12 لتوحيد وحدة القياس الشهرية
     const mrr = byPlan.reduce((total, row) => {
       const amount = Number(row._sum.amount ?? 0);
-      return total + (row.plan === 'YEARLY' ? amount / 12 : amount);
+      return total + (row.plan === "YEARLY" ? amount / 12 : amount);
     }, 0);
 
     const active =
-      byStatus.find((row) => row.status === 'ACTIVE')?._count._all ?? 0;
+      byStatus.find((row) => row.status === "ACTIVE")?._count._all ?? 0;
 
     return {
       range: { from, to },
@@ -240,15 +241,15 @@ export class ReportsService {
     const { from, to } = resolveRange(query);
 
     const grouped = await this.prisma.payment.groupBy({
-      by: ['couponId'],
+      by: ["couponId"],
       where: {
-        status: 'PAID',
+        status: "PAID",
         couponId: { not: null },
         paidAt: { gte: from, lt: to },
       },
       _sum: { amount: true, discountAmount: true },
       _count: { _all: true },
-      orderBy: { _sum: { discountAmount: 'desc' } },
+      orderBy: { _sum: { discountAmount: "desc" } },
       take: 50,
     });
 
@@ -273,7 +274,7 @@ export class ReportsService {
       const coupon = byId.get(row.couponId!);
       return {
         couponId: row.couponId,
-        code: coupon?.code ?? 'كوبون محذوف',
+        code: coupon?.code ?? "كوبون محذوف",
         type: coupon?.type ?? null,
         value: coupon ? Number(coupon.value) : null,
         isActive: coupon?.isActive ?? false,
@@ -303,71 +304,84 @@ export class ReportsService {
    */
   async mentorRevenue(query: ReportRangeQuery) {
     const { from, to } = resolveRange(query);
-    const sharePct = await this.settings.get('finance.mentorSharePct');
-
-    const grouped = await this.prisma.payment.groupBy({
-      by: ['courseId'],
+    const currentSharePct = await this.settings.get("finance.mentorSharePct");
+    const payments = await this.prisma.payment.findMany({
       where: {
-        status: 'PAID',
-        type: 'ONE_TIME',
+        status: "PAID",
+        type: "ONE_TIME",
         courseId: { not: null },
         paidAt: { gte: from, lt: to },
       },
-      _sum: { amount: true },
-      _count: { _all: true },
-    });
-
-    const courseIds = grouped
-      .map((row) => row.courseId)
-      .filter((id): id is string => id !== null);
-    const courses = await this.prisma.course.findMany({
-      where: { id: { in: courseIds } },
       select: {
-        id: true,
-        createdById: true,
-        createdBy: { select: { fullName: true, email: true, role: true } },
+        amount: true,
+        mentorShareAmount: true,
+        earningMentorId: true,
+        courseId: true,
       },
     });
-    const byCourse = new Map(courses.map((course) => [course.id, course]));
+    const mentorIds = [
+      ...new Set(
+        payments
+          .map((payment) => payment.earningMentorId)
+          .filter((id): id is string => id !== null),
+      ),
+    ];
+    const mentors = await this.prisma.user.findMany({
+      where: { id: { in: mentorIds }, deletedAt: null },
+      select: { id: true, fullName: true, email: true },
+    });
+    const byMentor = new Map(mentors.map((mentor) => [mentor.id, mentor]));
 
     // دورات بلا منشئ (استُوردت أو حُذف حسابه) تُجمع تحت «المنصة» بدل إسقاطها
     const totals = new Map<
       string,
-      { name: string; email: string | null; revenue: number; sales: number; courses: Set<string> }
+      {
+        name: string;
+        email: string | null;
+        revenue: number;
+        mentorShare: number;
+        sales: number;
+        courses: Set<string>;
+      }
     >();
 
-    for (const row of grouped) {
-      const course = row.courseId ? byCourse.get(row.courseId) : undefined;
-      const key = course?.createdById ?? 'platform';
+    for (const payment of payments) {
+      const mentor = payment.earningMentorId
+        ? byMentor.get(payment.earningMentorId)
+        : undefined;
+      const key = payment.earningMentorId ?? "platform";
       const entry = totals.get(key) ?? {
-        name: course?.createdBy?.fullName ?? 'المنصة',
-        email: course?.createdBy?.email ?? null,
+        name:
+          mentor?.fullName ?? (key === "platform" ? "المنصة" : "مرشد محذوف"),
+        email: mentor?.email ?? null,
         revenue: 0,
+        mentorShare: 0,
         sales: 0,
         courses: new Set<string>(),
       };
-      entry.revenue += Number(row._sum.amount ?? 0);
-      entry.sales += row._count._all;
-      if (row.courseId) entry.courses.add(row.courseId);
+      entry.revenue += Number(payment.amount);
+      entry.mentorShare += Number(payment.mentorShareAmount ?? 0);
+      entry.sales += 1;
+      if (payment.courseId) entry.courses.add(payment.courseId);
       totals.set(key, entry);
     }
 
     const items = [...totals.entries()]
       .map(([mentorId, entry]) => ({
-        mentorId: mentorId === 'platform' ? null : mentorId,
+        mentorId: mentorId === "platform" ? null : mentorId,
         name: entry.name,
         email: entry.email,
         courses: entry.courses.size,
         sales: entry.sales,
         revenue: round2(entry.revenue),
-        mentorShare: round2((entry.revenue * sharePct) / 100),
-        platformShare: round2((entry.revenue * (100 - sharePct)) / 100),
+        mentorShare: round2(entry.mentorShare),
+        platformShare: round2(entry.revenue - entry.mentorShare),
       }))
       .sort((a, b) => b.revenue - a.revenue);
 
     return {
       range: { from, to },
-      mentorSharePct: sharePct,
+      mentorSharePct: currentSharePct,
       items,
       totalRevenue: round2(items.reduce((sum, row) => sum + row.revenue, 0)),
       totalMentorShare: round2(
@@ -377,27 +391,23 @@ export class ReportsService {
   }
 
   async mentorEarnings(mentorId: string) {
-    const sharePct = await this.settings.get('finance.mentorSharePct');
+    const currentSharePct = await this.settings.get("finance.mentorSharePct");
     const now = new Date();
     const firstSeriesMonth = new Date(
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1),
     );
     const payments = await this.prisma.payment.findMany({
       where: {
-        status: 'PAID',
-        type: 'ONE_TIME',
+        status: "PAID",
+        type: "ONE_TIME",
         paidAt: { not: null },
-        course: {
-          is: {
-            deletedAt: null,
-            OR: [{ mentorId }, { createdById: mentorId }],
-          },
-        },
+        earningMentorId: mentorId,
       },
-      orderBy: { paidAt: 'desc' },
+      orderBy: { paidAt: "desc" },
       select: {
         id: true,
         amount: true,
+        mentorShareAmount: true,
         paidAt: true,
         user: { select: { fullName: true } },
         course: { select: { title: true } },
@@ -405,8 +415,13 @@ export class ReportsService {
     });
 
     const rows = payments
-      .filter((payment): payment is typeof payment & { paidAt: Date; course: { title: string } } =>
-        payment.paidAt !== null && payment.course !== null,
+      .filter(
+        (
+          payment,
+        ): payment is typeof payment & {
+          paidAt: Date;
+          course: { title: string };
+        } => payment.paidAt !== null && payment.course !== null,
       )
       .map((payment) => {
         const grossAmount = Number(payment.amount);
@@ -415,18 +430,25 @@ export class ReportsService {
           studentName: payment.user.fullName,
           courseTitle: payment.course.title,
           grossAmount,
-          shareAmount: round2((grossAmount * sharePct) / 100),
+          shareAmount: Number(payment.mentorShareAmount ?? 0),
           paidAt: payment.paidAt.toISOString(),
         };
       });
 
     const series = Array.from({ length: 6 }, (_, index) => {
       const month = new Date(
-        Date.UTC(firstSeriesMonth.getUTCFullYear(), firstSeriesMonth.getUTCMonth() + index, 1),
+        Date.UTC(
+          firstSeriesMonth.getUTCFullYear(),
+          firstSeriesMonth.getUTCMonth() + index,
+          1,
+        ),
       );
       const key = reportMonthKey(month);
       return {
-        month: new Intl.DateTimeFormat('ar-SA', { month: 'short', timeZone: REPORT_TZ }).format(month),
+        month: new Intl.DateTimeFormat("ar-SA", {
+          month: "short",
+          timeZone: REPORT_TZ,
+        }).format(month),
         key,
         value: round2(
           rows
@@ -440,11 +462,13 @@ export class ReportsService {
     return {
       monthAmount: round2(
         rows
-          .filter((row) => reportMonthKey(new Date(row.paidAt)) === currentMonth)
+          .filter(
+            (row) => reportMonthKey(new Date(row.paidAt)) === currentMonth,
+          )
           .reduce((sum, row) => sum + row.shareAmount, 0),
       ),
       totalAmount: round2(rows.reduce((sum, row) => sum + row.shareAmount, 0)),
-      sharePct,
+      sharePct: currentSharePct,
       series: series.map(({ key: _key, ...entry }) => entry),
       rows,
     };
@@ -452,7 +476,7 @@ export class ReportsService {
 
   private async sumPaid(from: Date, to: Date) {
     const result = await this.prisma.payment.aggregate({
-      where: { status: 'PAID', paidAt: { gte: from, lt: to } },
+      where: { status: "PAID", paidAt: { gte: from, lt: to } },
       _sum: { amount: true, discountAmount: true },
       _count: true,
     });
@@ -465,13 +489,13 @@ export class ReportsService {
 }
 
 function reportMonthKey(value: Date): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    year: 'numeric',
-    month: '2-digit',
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
     timeZone: REPORT_TZ,
   }).formatToParts(value);
-  const year = parts.find((part) => part.type === 'year')?.value ?? '';
-  const month = parts.find((part) => part.type === 'month')?.value ?? '';
+  const year = parts.find((part) => part.type === "year")?.value ?? "";
+  const month = parts.find((part) => part.type === "month")?.value ?? "";
   return `${year}-${month}`;
 }
 
@@ -483,9 +507,9 @@ function resolveRange(query: ReportRangeQuery): { from: Date; to: Date } {
 }
 
 /** الوحدة تُلصق في SQL نصاً — القائمة البيضاء هي ما يمنع الحقن. */
-function whitelistUnit(unit: string): 'day' | 'week' | 'month' {
-  if (unit === 'week' || unit === 'month') return unit;
-  return 'day';
+function whitelistUnit(unit: string): "day" | "week" | "month" {
+  if (unit === "week" || unit === "month") return unit;
+  return "day";
 }
 
 function round2(value: number): number {

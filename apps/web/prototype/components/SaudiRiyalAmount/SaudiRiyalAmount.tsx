@@ -1,20 +1,20 @@
-import { formatArCurrencyText, formatArNumber } from '../../lib/formatAr'
-import './SaudiRiyalAmount.css'
+import { formatArCurrencyText, formatArNumber } from "../../lib/formatAr";
+import "./SaudiRiyalAmount.css";
 
-export const SAUDI_RIYAL_SYMBOL_URL = '/saudi-riyal-symbol.svg'
+export const SAUDI_RIYAL_SYMBOL_URL = "/saudi-riyal-symbol.svg";
 
 export type SaudiRiyalAmountProps = {
-  amount: number
-  fractionDigits?: number
-  className?: string
-}
+  amount: number;
+  fractionDigits?: number;
+  className?: string;
+};
 
 export function SaudiRiyalAmount({
   amount,
-  fractionDigits = 0,
-  className = '',
+  fractionDigits = 2,
+  className = "",
 }: SaudiRiyalAmountProps) {
-  if (amount === 0) return <span className={className}>مجاناً</span>
+  if (amount === 0) return <span className={className}>مجاناً</span>;
 
   return (
     <span className={`saudi-riyal-amount ${className}`.trim()}>
@@ -37,5 +37,5 @@ export function SaudiRiyalAmount({
         />
       </span>
     </span>
-  )
+  );
 }

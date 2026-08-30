@@ -1,26 +1,23 @@
-import { useState } from 'react'
-import { CheckCircle2, Copy, Link2, Wallet } from 'lucide-react'
-import { BRAND, CONTACT, mailtoUrl } from '@etra/constants'
-import { Badge } from '../components/Badge/Badge'
-import { Button } from '../components/Button/Button'
-import { Card } from '../components/Card/Card'
-import { Container } from '../components/Container/Container'
-import { PageHeader } from '../components/PageHeader/PageHeader'
-import { DashboardResourceState } from '../components/ResourceState/ResourceState'
-import { SaudiRiyalAmount } from '../components/SaudiRiyalAmount/SaudiRiyalAmount'
-import { StatCard } from '../components/StatCard/StatCard'
-import { Table } from '../components/Table/Table'
-import { firstName, useBackendUser } from '../lib/backendClient'
-import { copyText } from '../lib/clipboard'
-import { formatArNumber } from '../lib/formatAr'
-import { useBackendResource } from '../lib/useBackendResource'
-import './ambassador-dashboard.css'
+import { CheckCircle2, Link2, Wallet } from "lucide-react";
+import { CONTACT, mailtoUrl } from "@etra/constants";
+import { Badge } from "../components/Badge/Badge";
+import { Card } from "../components/Card/Card";
+import { Container } from "../components/Container/Container";
+import { PageHeader } from "../components/PageHeader/PageHeader";
+import { DashboardResourceState } from "../components/ResourceState/ResourceState";
+import { SaudiRiyalAmount } from "../components/SaudiRiyalAmount/SaudiRiyalAmount";
+import { StatCard } from "../components/StatCard/StatCard";
+import { Table } from "../components/Table/Table";
+import { firstName, useBackendUser } from "../lib/backendClient";
+import { formatArNumber } from "../lib/formatAr";
+import { useBackendResource } from "../lib/useBackendResource";
+import "./ambassador-dashboard.css";
 
 /**
  * لوحة السفير.
  *
  * **ما يوفّره الباكند لهذا الدور ثلاثة مسارات قراءة فقط:** `/ambassadors/dashboard`
- * و`/ambassadors/referrals` و`/ambassadors/earnings`. لا مسار لإنشاء رابط مخصّص،
+ * و`/ambassadors/referrals` و`/ambassadors/earnings`. لا مسار إحالة عام ولا تتبّع نقرات،
  * ولا لطلب سحب (السحوبات يُنشئها الأدمن عبر `POST /ambassadors/admin/payouts`)،
  * ولا لحفظ بيانات بنكية، ولا لتتبّع النقرات.
  *
@@ -35,95 +32,88 @@ import './ambassador-dashboard.css'
  */
 
 type AmbassadorDashboardData = {
-  code: string
-  commissionPerSubscription: number
-  totalReferrals: number
-  activeReferrals: number
-  cancelledReferrals: number
-  pendingEarnings: number
-  paidEarnings: number
-}
+  code: string;
+  commissionPerSubscription: number;
+  totalReferrals: number;
+  activeReferrals: number;
+  cancelledReferrals: number;
+  pendingEarnings: number;
+  paidEarnings: number;
+};
 
 type AmbassadorReferral = {
-  id: string
-  status: string
-  commissionAmount: number
-  createdAt: string
-}
+  id: string;
+  status: string;
+  commissionAmount: number;
+  createdAt: string;
+};
 
 type AmbassadorPayout = {
-  id: string
-  amount: number
-  status: string
-  createdAt: string
-  reference?: string | null
-}
+  id: string;
+  amount: number;
+  status: string;
+  createdAt: string;
+  reference?: string | null;
+};
 
 const EMPTY_DASHBOARD: AmbassadorDashboardData = {
-  code: '',
+  code: "",
   commissionPerSubscription: 0,
   totalReferrals: 0,
   activeReferrals: 0,
   cancelledReferrals: 0,
   pendingEarnings: 0,
   paidEarnings: 0,
-}
-const EMPTY_REFERRALS: AmbassadorReferral[] = []
-const EMPTY_PAYOUTS: AmbassadorPayout[] = []
+};
+const EMPTY_REFERRALS: AmbassadorReferral[] = [];
+const EMPTY_PAYOUTS: AmbassadorPayout[] = [];
 
 function useAmbassadorData() {
   return {
     user: useBackendUser(),
     dashboard: useBackendResource({
-      path: '/ambassadors/dashboard',
+      path: "/ambassadors/dashboard",
       initial: EMPTY_DASHBOARD,
       isEmpty: () => false,
-      errorMessage: 'تعذّر تحميل ملخص حساب السفير',
+      errorMessage: "تعذّر تحميل ملخص حساب السفير",
     }),
     referrals: useBackendResource({
-      path: '/ambassadors/referrals',
+      path: "/ambassadors/referrals",
       initial: EMPTY_REFERRALS,
       isEmpty: () => false,
-      errorMessage: 'تعذّر تحميل الإحالات',
+      errorMessage: "تعذّر تحميل الإحالات",
     }),
     payouts: useBackendResource({
-      path: '/ambassadors/earnings',
+      path: "/ambassadors/earnings",
       initial: EMPTY_PAYOUTS,
       isEmpty: () => false,
-      errorMessage: 'تعذّر تحميل سجل الصرف',
+      errorMessage: "تعذّر تحميل سجل الصرف",
     }),
-  }
-}
-
-function referralUrl(code: string): string {
-  if (!code) return ''
-  const origin =
-    typeof window === 'undefined' ? BRAND.origin : window.location.origin
-  return `${origin}/r/${code}`
+  };
 }
 
 function arDate(value: string): string {
-  return new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(
+  return new Intl.DateTimeFormat("ar-SA", { dateStyle: "medium" }).format(
     new Date(value),
-  )
+  );
 }
 
 function statusLabel(status: string): string {
-  if (status === 'PAID') return 'مدفوع'
-  if (status === 'APPROVED') return 'معتمد'
-  if (status === 'CANCELLED') return 'ملغى'
-  return 'قيد المراجعة'
+  if (status === "PAID") return "مدفوع";
+  if (status === "APPROVED") return "معتمد";
+  if (status === "CANCELLED") return "ملغى";
+  return "قيد المراجعة";
 }
 
-function statusTone(status: string): 'success' | 'brand' | 'gray' | 'warning' {
-  if (status === 'PAID') return 'success'
-  if (status === 'APPROVED') return 'brand'
-  if (status === 'CANCELLED') return 'gray'
-  return 'warning'
+function statusTone(status: string): "success" | "brand" | "gray" | "warning" {
+  if (status === "PAID") return "success";
+  if (status === "APPROVED") return "brand";
+  if (status === "CANCELLED") return "gray";
+  return "warning";
 }
 
 function AmbassadorEmpty({ text }: { text: string }) {
-  return <p className="ambassador-empty-line">{text}</p>
+  return <p className="ambassador-empty-line">{text}</p>;
 }
 
 /**
@@ -135,71 +125,45 @@ function ProgramNotice() {
       <div>
         <Badge tone="warning">البرنامج قيد التفعيل</Badge>
         <p className="ambassador-notice__text">
-          رابط الإحالة يعمل وتُسجَّل زياراته، غير أنّ احتساب العوائد لم يُفعَّل
-          بعد. سنعلن آلية الاحتساب وشروطها قبل تشغيلها، ولن يضيع ما يُسجَّل
-          باسمك في هذه المرحلة.
+          رمز السفير محفوظ في حسابك، لكن لا يوجد حالياً رابط إحالة عام فعّال،
+          والمنصة لا تحتسب الزيارات أو التسجيلات أو المشتريات الجديدة كإحالات،
+          ولا تنشئ عنها عوائد. ما يظهر في السجل أدناه بيانات تاريخية فقط إن
+          وُجدت، وسنعلن الآلية والشروط قبل تشغيل البرنامج.
         </p>
       </div>
       <a
         className="ambassador-notice__link"
-        href={mailtoUrl('استفسار عن برنامج السفراء')}
+        href={mailtoUrl("استفسار عن برنامج السفراء")}
       >
         استفسر عن البرنامج
       </a>
     </Card>
-  )
+  );
 }
 
-/** بطاقة الرابط. النسخ يعمل فعلاً، ويؤكّد فقط حين ينجح. */
-function ReferralCard({ url }: { url: string }) {
-  const [copied, setCopied] = useState(false)
-
-  const onCopy = async () => {
-    const ok = await copyText(url)
-    if (!ok) return
-    setCopied(true)
-    window.setTimeout(() => setCopied(false), 2000)
-  }
-
+function AmbassadorCodeCard({ code }: { code: string }) {
   return (
     <Card className="ambassador-card ambassador-referral">
-      <p className="ambassador-kicker">رابط الإحالة الخاص بك</p>
-      {url ? (
-        <>
-          <p className="ambassador-referral__url" dir="ltr">
-            {url}
-          </p>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => {
-              void onCopy()
-            }}
-          >
-            <Copy size={16} strokeWidth={1.8} aria-hidden />
-            {copied ? 'نُسخ الرابط' : 'نسخ الرابط'}
-          </Button>
-          {/* تأكيد للقارئات الشاشية أيضاً، لا للبصر وحده.
-              `.visually-hidden` معرَّف في `prototype/index.css`. */}
-          <span className="visually-hidden" role="status">
-            {copied ? 'نُسخ رابط الإحالة إلى الحافظة' : ''}
-          </span>
-        </>
+      <p className="ambassador-kicker">رمز السفير المسجّل</p>
+      {code ? (
+        <p className="ambassador-referral__url" dir="ltr">
+          {code}
+        </p>
       ) : (
-        <AmbassadorEmpty text="لم يُفعَّل رمز إحالة لهذا الحساب بعد. تواصل مع فريق إترا لتفعيله." />
+        <AmbassadorEmpty text="لم يُنشأ رمز سفير لهذا الحساب بعد. تواصل مع فريق إترا." />
       )}
     </Card>
-  )
+  );
 }
 
 export function AmbassadorHome() {
-  const { user, dashboard, referrals } = useAmbassadorData()
+  const { user, dashboard, referrals } = useAmbassadorData();
 
   return (
     <Container>
       <PageHeader
         title={`مرحباً، ${firstName(user?.fullName)}`}
-        meta="رابط الإحالة الخاص بك، وما سُجّل عبره حتى الآن."
+        meta="رمز حسابك والسجل التاريخي المرتبط به."
       />
 
       <ProgramNotice />
@@ -215,18 +179,19 @@ export function AmbassadorHome() {
             onRetry={referrals.retry}
           >
             {(referralData) => {
-              const recent = referralData.slice(0, 5)
+              const recent = referralData.slice(0, 5);
               return (
                 <>
                   <section className="ambassador-hero">
                     <div>
                       <h2>عرّف مجتمعك التقني ببرامج إترا</h2>
                       <p>
-                        شارك رابطك مع من ترى أنّ برامج إترا تناسبه. كل تسجيل يصل
-                        عبره يُنسب إليك ويظهر في هذه اللوحة.
+                        راجع رمز حسابك والسجل التاريخي أدناه. لا يوجد رابط عام
+                        للمشاركة، واحتساب الإحالات والعوائد الجديدة غير مفعّل
+                        حالياً.
                       </p>
                     </div>
-                    <ReferralCard url={referralUrl(summary.code)} />
+                    <AmbassadorCodeCard code={summary.code} />
                   </section>
 
                   <div className="ambassador-stats">
@@ -266,53 +231,52 @@ export function AmbassadorHome() {
                             <span>
                               <SaudiRiyalAmount
                                 amount={Number(referral.commissionAmount ?? 0)}
-                              />{' '}
+                              />{" "}
                               · {statusLabel(referral.status)}
                             </span>
                           </p>
                         ))}
                       </div>
                     ) : (
-                      <AmbassadorEmpty text="لا توجد إحالات مسجّلة بعد. شارك رابطك لتبدأ." />
+                      <AmbassadorEmpty text="لا توجد إحالات تاريخية مسجّلة على هذا الحساب." />
                     )}
                   </Card>
                 </>
-              )
+              );
             }}
           </DashboardResourceState>
         )}
       </DashboardResourceState>
     </Container>
-  )
+  );
 }
 
 export function AmbassadorLinks() {
-  const { dashboard } = useAmbassadorData()
+  const { dashboard } = useAmbassadorData();
 
   return (
     <Container>
       <PageHeader
-        title="رابط الإحالة"
-        meta="رابط واحد باسمك، تنسب إليه كل التسجيلات القادمة عبره."
+        title="رمز السفير"
+        meta="رمز الحساب والسجل التاريخي؛ برنامج الإحالات الجديدة متوقف حالياً."
       />
 
       <ProgramNotice />
       <DashboardResourceState
         state={dashboard}
-        emptyTitle="لا يوجد رمز إحالة لهذا الحساب"
+        emptyTitle="لا يوجد رمز سفير لهذا الحساب"
         onRetry={dashboard.retry}
       >
         {(data) => (
           <>
-            <ReferralCard url={referralUrl(data.code)} />
+            <AmbassadorCodeCard code={data.code} />
             <Card className="ambassador-card ambassador-section">
-              <h3 className="etra-h4">كيف يُحتسب التسجيل؟</h3>
-              <ol className="ambassador-steps">
-                <li>تشارك رابطك، فيفتح الزائر منصة إترا من خلاله.</li>
-                <li>يُنشئ الزائر حساباً ويشتري برنامجاً.</li>
-                <li>تُسجَّل الإحالة باسمك وتظهر في «أحدث الإحالات» بحالتها.</li>
-                <li>يراجع فريق إترا الإحالة قبل اعتمادها.</li>
-              </ol>
+              <h3 className="etra-h4">حالة البرنامج</h3>
+              <p className="etra-body">
+                لا يوجد رابط إحالة عام فعّال في الوضع الحالي، والرمز المعروض
+                معرّف حساب فقط. لا تعتمد عليه كمصدر عمولة حتى تعلن إترا تفعيل
+                البرنامج وشروطه رسمياً.
+              </p>
               {data.code ? (
                 <p className="ambassador-code-line">
                   رمزك: <strong dir="ltr">{data.code}</strong>
@@ -323,11 +287,11 @@ export function AmbassadorLinks() {
         )}
       </DashboardResourceState>
     </Container>
-  )
+  );
 }
 
 export function AmbassadorEarnings() {
-  const { dashboard, referrals, payouts } = useAmbassadorData()
+  const { dashboard, referrals, payouts } = useAmbassadorData();
 
   return (
     <Container>
@@ -367,7 +331,7 @@ export function AmbassadorEarnings() {
                         <h3 className="etra-h4">الصرف</h3>
                         <p className="etra-body">
                           يتولّى فريق إترا صرف المستحقّات المعتمدة. للاستفسار عن
-                          دفعة، راسلنا على{' '}
+                          دفعة، راسلنا على{" "}
                           <span dir="ltr">{CONTACT.email}</span>.
                         </p>
                       </Card>
@@ -379,13 +343,13 @@ export function AmbassadorEarnings() {
                         rowKey={(r) => r.id}
                         columns={[
                           {
-                            key: 'date',
-                            header: 'التاريخ',
+                            key: "date",
+                            header: "التاريخ",
                             render: (r) => arDate(r.createdAt),
                           },
                           {
-                            key: 'commission',
-                            header: 'العمولة',
+                            key: "commission",
+                            header: "العمولة",
                             render: (r) => (
                               <SaudiRiyalAmount
                                 amount={Number(r.commissionAmount ?? 0)}
@@ -393,8 +357,8 @@ export function AmbassadorEarnings() {
                             ),
                           },
                           {
-                            key: 'status',
-                            header: 'الحالة',
+                            key: "status",
+                            header: "الحالة",
                             render: (r) => (
                               <Badge tone={statusTone(r.status)}>
                                 {statusLabel(r.status)}
@@ -416,13 +380,13 @@ export function AmbassadorEarnings() {
                           rowKey={(r) => r.id}
                           columns={[
                             {
-                              key: 'date',
-                              header: 'التاريخ',
+                              key: "date",
+                              header: "التاريخ",
                               render: (r) => arDate(r.createdAt),
                             },
                             {
-                              key: 'amount',
-                              header: 'المبلغ',
+                              key: "amount",
+                              header: "المبلغ",
                               render: (r) => (
                                 <SaudiRiyalAmount
                                   amount={Number(r.amount ?? 0)}
@@ -430,18 +394,18 @@ export function AmbassadorEarnings() {
                               ),
                             },
                             {
-                              key: 'reference',
-                              header: 'المرجع',
+                              key: "reference",
+                              header: "المرجع",
                               render: (r) =>
                                 r.reference ? (
                                   <span dir="ltr">{r.reference}</span>
                                 ) : (
-                                  '—'
+                                  "—"
                                 ),
                             },
                             {
-                              key: 'status',
-                              header: 'الحالة',
+                              key: "status",
+                              header: "الحالة",
                               render: (r) => (
                                 <Badge tone={statusTone(r.status)}>
                                   {statusLabel(r.status)}
@@ -463,11 +427,11 @@ export function AmbassadorEarnings() {
         )}
       </DashboardResourceState>
     </Container>
-  )
+  );
 }
 
 export function AmbassadorProfile() {
-  const { user, dashboard } = useAmbassadorData()
+  const { user, dashboard } = useAmbassadorData();
 
   return (
     <Container>
@@ -478,29 +442,22 @@ export function AmbassadorProfile() {
         emptyTitle="لا توجد بيانات لحساب السفير"
         onRetry={dashboard.retry}
       >
-        {(data) => (
+        {() => (
           <div className="ambassador-grid ambassador-grid--profile">
             <Card className="ambassador-card ambassador-profile-card">
               <div className="ambassador-profile-card__avatar" aria-hidden>
                 {firstName(user?.fullName).slice(0, 1)}
               </div>
-              <h3>{user?.fullName ?? 'سفير إترا'}</h3>
+              <h3>{user?.fullName ?? "سفير إترا"}</h3>
               {user?.email ? <p dir="ltr">{user.email}</p> : null}
-              {data.commissionPerSubscription > 0 ? (
-                <Badge tone="brand">
-                  العمولة لكل إحالة:{' '}
-                  <SaudiRiyalAmount amount={data.commissionPerSubscription} />
-                </Badge>
-              ) : (
-                <Badge tone="gray">لم تُحدَّد قيمة العمولة بعد</Badge>
-              )}
+              <Badge tone="gray">احتساب العمولة غير مفعّل حالياً</Badge>
             </Card>
 
             <Card className="ambassador-card">
               <h3 className="etra-h4">تعديل البيانات</h3>
               <p className="etra-body">
-                لتحديث اسمك أو بيانات التحويل البنكي، راسل فريق إترا على{' '}
-                <a href={mailtoUrl('تحديث بيانات حساب السفير')} dir="ltr">
+                لتحديث اسمك أو بيانات التحويل البنكي، راسل فريق إترا على{" "}
+                <a href={mailtoUrl("تحديث بيانات حساب السفير")} dir="ltr">
                   {CONTACT.email}
                 </a>
                 .
@@ -510,7 +467,7 @@ export function AmbassadorProfile() {
         )}
       </DashboardResourceState>
     </Container>
-  )
+  );
 }
 
 /**

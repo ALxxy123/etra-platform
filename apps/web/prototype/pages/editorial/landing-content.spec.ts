@@ -1,63 +1,63 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
 
-const file = resolve(import.meta.dirname, 'LandingPage.tsx')
+const file = resolve(import.meta.dirname, "LandingPage.tsx");
 
-describe('approved ETRA homepage content', () => {
-  it('introduces ETRA before rendering live bootcamps', () => {
-    const source = readFileSync(file, 'utf8')
-    const aboutIndex = source.indexOf('ستّ طرق لتتعلّم التقنية')
-    const bootcampIndex = source.indexOf('المعسكرات القادمة')
-    expect(aboutIndex).toBeGreaterThan(-1)
-    expect(bootcampIndex).toBeGreaterThan(aboutIndex)
-  })
+describe("approved ETRA homepage content", () => {
+  it("introduces ETRA before rendering live bootcamps", () => {
+    const source = readFileSync(file, "utf8");
+    const aboutIndex = source.indexOf("ستّ طرق لتتعلّم التقنية");
+    const bootcampIndex = source.indexOf("المعسكرات القادمة");
+    expect(aboutIndex).toBeGreaterThan(-1);
+    expect(bootcampIndex).toBeGreaterThan(aboutIndex);
+  });
 
   /**
    * كان التخطيط المرقَّم يعرض ٠١ ثم ٠٢ ثم ٠٥ ثم ٠٦ ثم ٠٨: حُذفت أقسام ولم
    * يُعَد ترتيب الباقي، فرأى الزائر فجوات في ترقيم مقصود. التسميات صارت
    * تصنيفية، فلا يعود الترقيم.
    */
-  it('labels sections by category, never by a sequence number', () => {
-    const source = readFileSync(file, 'utf8')
-    expect(source).not.toMatch(/editorial-index">\s*\d/)
-  })
+  it("labels sections by category, never by a sequence number", () => {
+    const source = readFileSync(file, "utf8");
+    expect(source).not.toMatch(/editorial-index">\s*\d/);
+  });
 
-  it('uses the real public bootcamp endpoint and no fake trust claims', () => {
-    const source = readFileSync(file, 'utf8')
-    expect(source).toContain("path: '/courses/bootcamps'")
-    expect(source).toContain("path: '/courses?pageSize=24'")
-    expect(source).not.toContain('آلاف المتعلّمين')
-    expect(source).not.toContain('★★★★★')
-    expect(source).not.toContain('avatarUrl')
-  })
+  it("uses the real public bootcamp endpoint and no fake trust claims", () => {
+    const source = readFileSync(file, "utf8");
+    expect(source).toMatch(/path:\s*["']\/courses\/bootcamps["']/);
+    expect(source).toMatch(/path:\s*["']\/courses\?pageSize=24["']/);
+    expect(source).not.toContain("آلاف المتعلّمين");
+    expect(source).not.toContain("★★★★★");
+    expect(source).not.toContain("avatarUrl");
+  });
 
-  it('gates derived tracks and mentors on their source resources', () => {
-    const source = readFileSync(file, 'utf8')
-    expect(source).toContain('status={bootcamps.status}')
-    expect(source).toContain('subject="mentors"')
-  })
+  it("gates derived tracks and mentors on their source resources", () => {
+    const source = readFileSync(file, "utf8");
+    expect(source).toContain("status={bootcamps.status}");
+    expect(source).toContain('subject="mentors"');
+  });
 
-  it('never consumes backend thumbnails on the no-human public landing', () => {
-    const source = readFileSync(file, 'utf8')
-    expect(source).not.toContain('thumbnailUrl:')
-    expect(source).not.toContain('course.thumbnailUrl')
-    expect(source).toContain('src={courseFallback(course)}')
-  })
+  it("never consumes backend thumbnails on the no-human public landing", () => {
+    const source = readFileSync(file, "utf8");
+    expect(source).not.toContain("thumbnailUrl:");
+    expect(source).not.toContain("course.thumbnailUrl");
+    expect(source).toContain("src={courseFallback(course)}");
+  });
 
-  it('keeps the approved full-page section order', () => {
-    const source = readFileSync(file, 'utf8')
+  it("keeps the approved full-page section order", () => {
+    const source = readFileSync(file, "utf8");
     const ordered = [
-      'المعسكرات القادمة',
-      'البرامج المنشورة',
-      'مرشدين ممارسين',
-      'تجارب متعلّمي إترا',
-    ]
-    let cursor = -1
+      "المعسكرات القادمة",
+      "البرامج المنشورة",
+      "مرشدين ممارسين",
+      "تجارب متعلّمي إترا",
+    ];
+    let cursor = -1;
     for (const label of ordered) {
-      const next = source.indexOf(label)
-      expect(next).toBeGreaterThan(cursor)
-      cursor = next
+      const next = source.indexOf(label);
+      expect(next).toBeGreaterThan(cursor);
+      cursor = next;
     }
-  })
-})
+  });
+});

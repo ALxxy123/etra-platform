@@ -4,32 +4,32 @@ import {
   Injectable,
   Logger,
   NotFoundException,
-} from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import type { Payment } from '@prisma/client';
-import { DEFAULT_CURRENCY } from '@etra/constants';
+} from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import type { Payment } from "@prisma/client";
+import { DEFAULT_CURRENCY } from "@etra/constants";
 import type {
   CreateCoursePaymentInput,
   CreateSubscriptionInput,
-} from '@etra/validators';
-import { PrismaService } from '../../database/prisma/prisma.service';
-import { AmbassadorsService } from '../ambassadors/ambassadors.service';
-import { EnrollmentsService } from '../enrollments/enrollments.service';
-import { NotificationsService } from '../notifications/notifications.service';
-import { SubscriptionsService } from '../subscriptions/subscriptions.service';
-import { InvoicesService } from '../invoices/invoices.service';
-import { MailService } from '../mail/mail.service';
-import { paymentReceiptEmail } from '../mail/mail.templates';
-import { CouponsService } from '../coupons/coupons.service';
-import type { PurchaseContext } from '../coupons/coupon-discount';
-import { PricingService } from '../settings/pricing.service';
-import { BootcampsService } from '../courses/bootcamps.service';
+} from "@etra/validators";
+import { PrismaService } from "../../database/prisma/prisma.service";
+import { AmbassadorsService } from "../ambassadors/ambassadors.service";
+import { EnrollmentsService } from "../enrollments/enrollments.service";
+import { NotificationsService } from "../notifications/notifications.service";
+import { SubscriptionsService } from "../subscriptions/subscriptions.service";
+import { InvoicesService } from "../invoices/invoices.service";
+import { MailService } from "../mail/mail.service";
+import { paymentReceiptEmail } from "../mail/mail.templates";
+import { CouponsService } from "../coupons/coupons.service";
+import type { PurchaseContext } from "../coupons/coupon-discount";
+import { PricingService } from "../settings/pricing.service";
+import { BootcampsService } from "../courses/bootcamps.service";
 import {
   PAYMENT_PROVIDER,
   type IPaymentProvider,
   type RefundReason,
   type VerifiedWebhook,
-} from './providers/payment-provider.interface';
+} from "./providers/payment-provider.interface";
 
 /** ما يحمله الكوبون المطبَّق إلى سجل الدفعة. */
 type AppliedCoupon = {
@@ -86,14 +86,14 @@ export class PaymentsService {
     const course = await this.prisma.course.findFirst({
       where: { id: input.courseId, deletedAt: null },
     });
-    if (!course) throw new NotFoundException('الدورة غير موجودة');
+    if (!course) throw new NotFoundException("الدورة غير موجودة");
     if (course.isFree) {
-      throw new BadRequestException('هذه الدورة مجانية — سجّل مباشرة');
+      throw new BadRequestException("هذه الدورة مجانية — سجّل مباشرة");
     }
     // بلا هذا الفحص يستطيع الطالب الدفع مرتين لنفس الدورة: التسجيل يبقى
     // واحداً (قيد فريد) فيدفع مقابل لا شيء.
     if (await this.enrollments.hasLiveEnrollment(userId, course.id)) {
-      throw new BadRequestException('أنت مسجّل في هذه الدورة بالفعل');
+      throw new BadRequestException("أنت مسجّل في هذه الدورة بالفعل");
     }
     // المعسكر له مقاعد وموعد إقفال. الفحص هنا قبل إرسال العميل للبوابة —
     // ورفضه بعد الدفع كان سيعني عميلاً دفع ولا مقعد له.
@@ -101,17 +101,20 @@ export class PaymentsService {
 
     const listPrice = Number(course.price);
     const applied = await this.applyCoupon(input.couponCode, userId, {
-      kind: 'course',
+      kind: "course",
       courseId: course.id,
       amount: listPrice,
     });
     const amount = applied?.amount ?? listPrice;
+    const mentorSharePct = course.mentorId
+      ? await this.pricing.mentorSharePct()
+      : null;
 
     const payment = await this.prisma.payment.create({
       data: {
         userId,
-        type: 'ONE_TIME',
-        status: 'PENDING',
+        type: "ONE_TIME",
+        status: "PENDING",
         provider: this.provider.name,
         amount,
         currency: DEFAULT_CURRENCY,
@@ -122,6 +125,12 @@ export class PaymentsService {
         couponId: applied?.couponId,
         originalAmount: applied?.originalAmount,
         discountAmount: applied?.discountAmount,
+        earningMentorId: course.mentorId,
+        mentorSharePctSnapshot: mentorSharePct,
+        mentorShareAmount:
+          mentorSharePct === null
+            ? null
+            : Math.round(((amount * mentorSharePct) / 100) * 100) / 100,
       },
     });
 
@@ -130,14 +139,16 @@ export class PaymentsService {
       return this.settleFreeCheckout(payment);
     }
 
-    const { providerPaymentId, paymentUrl } = await this.provider.createPayment({
-      amount,
-      currency: DEFAULT_CURRENCY,
-      description: payment.description ?? 'ETRA course',
-      callbackUrl: this.callbackUrl(payment.id),
-      metadata: { paymentId: payment.id },
-      productRef: { kind: 'course', id: course.id, name: course.title },
-    });
+    const { providerPaymentId, paymentUrl } = await this.provider.createPayment(
+      {
+        amount,
+        currency: DEFAULT_CURRENCY,
+        description: payment.description ?? "ETRA course",
+        callbackUrl: this.callbackUrl(payment.id),
+        metadata: { paymentId: payment.id },
+        productRef: { kind: "course", id: course.id, name: course.title },
+      },
+    );
 
     const updated = await this.prisma.payment.update({
       where: { id: payment.id },
@@ -154,7 +165,7 @@ export class PaymentsService {
     // اشتراك نشط قائم: دفعة ثانية تعني اشتراكين متوازيين على نفس الحساب
     // ودفعتين مقابل وصول واحد. التجديد يتم من البوابة لا بشراء جديد.
     if (await this.subscriptions.hasActiveSubscription(userId)) {
-      throw new BadRequestException('لديك اشتراك نشط بالفعل');
+      throw new BadRequestException("لديك اشتراك نشط بالفعل");
     }
 
     const [listPrice, planName] = await Promise.all([
@@ -163,7 +174,7 @@ export class PaymentsService {
     ]);
 
     const applied = await this.applyCoupon(input.couponCode, userId, {
-      kind: 'subscription',
+      kind: "subscription",
       amount: listPrice,
     });
     const amount = applied?.amount ?? listPrice;
@@ -184,8 +195,8 @@ export class PaymentsService {
     const payment = await this.prisma.payment.create({
       data: {
         userId,
-        type: 'SUBSCRIPTION',
-        status: 'PENDING',
+        type: "SUBSCRIPTION",
+        status: "PENDING",
         provider: this.provider.name,
         amount,
         currency: DEFAULT_CURRENCY,
@@ -203,18 +214,20 @@ export class PaymentsService {
       return this.settleFreeCheckout(payment);
     }
 
-    const { providerPaymentId, paymentUrl } = await this.provider.createPayment({
-      amount,
-      currency: DEFAULT_CURRENCY,
-      description: payment.description ?? 'ETRA subscription',
-      callbackUrl: this.callbackUrl(payment.id),
-      metadata: { paymentId: payment.id },
-      productRef: {
-        kind: 'subscription',
-        id: input.plan,
-        name: payment.description ?? planName,
+    const { providerPaymentId, paymentUrl } = await this.provider.createPayment(
+      {
+        amount,
+        currency: DEFAULT_CURRENCY,
+        description: payment.description ?? "ETRA subscription",
+        callbackUrl: this.callbackUrl(payment.id),
+        metadata: { paymentId: payment.id },
+        productRef: {
+          kind: "subscription",
+          id: input.plan,
+          name: payment.description ?? planName,
+        },
       },
-    });
+    );
 
     const updated = await this.prisma.payment.update({
       where: { id: payment.id },
@@ -239,7 +252,7 @@ export class PaymentsService {
     const verified = await this.provider.verifyWebhook(rawBody, signature);
 
     // إلغاء الاشتراك من طرف البوابة لا يرتبط بدفعة
-    if (verified.eventType === 'SUBSCRIPTION_CANCELED') {
+    if (verified.eventType === "SUBSCRIPTION_CANCELED") {
       await this.cancelSubscriptionFromWebhook(verified);
       return;
     }
@@ -247,20 +260,20 @@ export class PaymentsService {
     const payment = await this.findPaymentForWebhook(verified);
     if (!payment) {
       this.logger.warn(
-        `Webhook (${verified.eventType ?? 'غير معروف'}) بلا دفعة مطابقة — ` +
-          `link=${verified.providerLinkId ?? '-'} invoice=${verified.providerInvoiceId ?? '-'}`,
+        `Webhook (${verified.eventType ?? "غير معروف"}) بلا دفعة مطابقة — ` +
+          `link=${verified.providerLinkId ?? "-"} invoice=${verified.providerInvoiceId ?? "-"}`,
       );
       return;
     }
 
-    if (verified.status === 'refunded') {
+    if (verified.status === "refunded") {
       await this.refundPayment(payment);
       return;
     }
 
     if (await this.tryRecordRenewal(payment, verified)) return;
 
-    await this.settlePayment(payment, verified.status === 'paid');
+    await this.settlePayment(payment, verified.status === "paid");
   }
 
   /**
@@ -282,13 +295,13 @@ export class PaymentsService {
     const payment = await this.prisma.payment.findUnique({
       where: { id: paymentId },
     });
-    if (!payment) throw new NotFoundException('الدفعة غير موجودة');
-    if (payment.status === 'REFUNDED') return { status: 'REFUNDED' };
-    if (payment.status !== 'PAID') {
-      throw new BadRequestException('لا تُستردّ إلا دفعة مدفوعة');
+    if (!payment) throw new NotFoundException("الدفعة غير موجودة");
+    if (payment.status === "REFUNDED") return { status: "REFUNDED" };
+    if (payment.status !== "PAID") {
+      throw new BadRequestException("لا تُستردّ إلا دفعة مدفوعة");
     }
     if (!payment.moyasarPaymentId) {
-      throw new BadRequestException('الدفعة بلا معرّف لدى البوابة');
+      throw new BadRequestException("الدفعة بلا معرّف لدى البوابة");
     }
 
     await this.bootcamps.ensureRefundable(payment.courseId);
@@ -297,7 +310,7 @@ export class PaymentsService {
     await this.provider.refund({
       providerPaymentId: payment.moyasarPaymentId,
       providerInvoiceId:
-        typeof metadata.invoiceId === 'string' ? metadata.invoiceId : undefined,
+        typeof metadata.invoiceId === "string" ? metadata.invoiceId : undefined,
       amount: Number(payment.amount),
       reason,
       note,
@@ -305,7 +318,7 @@ export class PaymentsService {
 
     await this.refundPayment(payment);
     this.logger.log(`استرداد الدفعة ${payment.id} بطلب من الأدمن (${reason})`);
-    return { status: 'REFUNDED' };
+    return { status: "REFUNDED" };
   }
 
   /**
@@ -313,26 +326,29 @@ export class PaymentsService {
    * idempotent — تكرار الحدث لا يغيّر شيئاً.
    */
   private async refundPayment(payment: Payment): Promise<void> {
-    if (payment.status === 'REFUNDED') return;
+    if (payment.status === "REFUNDED") return;
 
     await this.prisma.payment.update({
       where: { id: payment.id },
-      data: { status: 'REFUNDED', refundedAt: new Date() },
+      data: { status: "REFUNDED", refundedAt: new Date() },
     });
 
-    if (payment.type === 'ONE_TIME' && payment.courseId) {
-      await this.enrollments.revokeAfterRefund(payment.userId, payment.courseId);
-    } else if (payment.type === 'SUBSCRIPTION' && payment.subscriptionId) {
+    if (payment.type === "ONE_TIME" && payment.courseId) {
+      await this.enrollments.revokeAfterRefund(
+        payment.userId,
+        payment.courseId,
+      );
+    } else if (payment.type === "SUBSCRIPTION" && payment.subscriptionId) {
       await this.subscriptions.cancelFromProvider(payment.subscriptionId);
     }
 
     await this.notifications.create({
       userId: payment.userId,
-      type: 'PAYMENT',
-      title: 'تم استرداد مبلغ دفعتك',
+      type: "PAYMENT",
+      title: "تم استرداد مبلغ دفعتك",
       message:
         `تم استرداد ${Number(payment.amount)} ${payment.currency}، ` +
-        'وأُوقف الوصول المرتبط بهذه العملية.',
+        "وأُوقف الوصول المرتبط بهذه العملية.",
       data: { paymentId: payment.id },
     });
 
@@ -372,8 +388,8 @@ export class PaymentsService {
       );
       if (sub) {
         return this.prisma.payment.findFirst({
-          where: { subscriptionId: sub.id, status: 'PAID' },
-          orderBy: { createdAt: 'desc' },
+          where: { subscriptionId: sub.id, status: "PAID" },
+          orderBy: { createdAt: "desc" },
         });
       }
     }
@@ -393,9 +409,9 @@ export class PaymentsService {
   ): Promise<boolean> {
     const invoiceId = verified.providerInvoiceId;
     if (
-      verified.status !== 'paid' ||
+      verified.status !== "paid" ||
       !invoiceId ||
-      payment.type !== 'SUBSCRIPTION' ||
+      payment.type !== "SUBSCRIPTION" ||
       !payment.subscriptionId
     ) {
       return false;
@@ -430,14 +446,14 @@ export class PaymentsService {
     const renewal = await this.prisma.payment.create({
       data: {
         userId: payment.userId,
-        type: 'SUBSCRIPTION',
-        status: 'PAID',
+        type: "SUBSCRIPTION",
+        status: "PAID",
         provider: payment.provider,
         amount: verified.amount > 0 ? verified.amount : payment.amount,
         currency: payment.currency,
         subscriptionId: payment.subscriptionId,
         moyasarPaymentId: invoiceId,
-        description: 'تجديد اشتراك',
+        description: "تجديد اشتراك",
         metadata: { gateway: this.provider.name, renewal: true, invoiceId },
         paidAt: new Date(),
       },
@@ -451,8 +467,8 @@ export class PaymentsService {
 
     await this.notifications.create({
       userId: payment.userId,
-      type: 'PAYMENT',
-      title: 'تم تجديد اشتراكك',
+      type: "PAYMENT",
+      title: "تم تجديد اشتراكك",
       message: `تم تجديد اشتراكك بمبلغ ${Number(renewal.amount)} ${renewal.currency}`,
       data: { paymentId: renewal.id },
     });
@@ -470,42 +486,43 @@ export class PaymentsService {
     const sub = await this.subscriptions.findByProviderSubscriptionId(
       verified.providerSubscriptionId,
     );
-    if (!sub || sub.status === 'CANCELLED') return;
+    if (!sub || sub.status === "CANCELLED") return;
 
     await this.subscriptions.cancelFromProvider(sub.id);
     await this.notifications.create({
       userId: sub.userId,
-      type: 'SUBSCRIPTION',
-      title: 'تم إلغاء اشتراكك',
-      message: 'تم إلغاء اشتراكك — يبقى وصولك فعّالاً حتى نهاية الدورة الحالية.',
+      type: "SUBSCRIPTION",
+      title: "تم إلغاء اشتراكك",
+      message:
+        "تم إلغاء اشتراكك — يبقى وصولك فعّالاً حتى نهاية الدورة الحالية.",
       data: { subscriptionId: sub.id },
     });
   }
 
   async confirmMockPayment(
     providerPaymentId: string,
-    status: 'paid' | 'failed',
+    status: "paid" | "failed",
   ): Promise<Payment> {
     const payment = await this.prisma.payment.findFirst({
       where: { moyasarPaymentId: providerPaymentId },
     });
-    if (!payment) throw new NotFoundException('عملية الدفع غير موجودة');
-    if (payment.provider !== 'MOCK') {
-      throw new BadRequestException('هذه العملية ليست على بوابة الدفع الوهمية');
+    if (!payment) throw new NotFoundException("عملية الدفع غير موجودة");
+    if (payment.provider !== "MOCK") {
+      throw new BadRequestException("هذه العملية ليست على بوابة الدفع الوهمية");
     }
-    return this.settlePayment(payment, status === 'paid');
+    return this.settlePayment(payment, status === "paid");
   }
 
   listMine(userId: string) {
     return this.prisma.payment.findMany({
       where: { userId },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
     });
   }
 
   listAllForAdmin() {
     return this.prisma.payment.findMany({
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
       take: 100,
       include: {
         user: { select: { fullName: true, email: true } },
@@ -517,34 +534,39 @@ export class PaymentsService {
 
   async adminSummary() {
     const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfToday = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+    );
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
     const startOfYear = new Date(now.getFullYear(), 0, 1);
 
-    const [today, month, year, total, pending, failed] = await this.prisma.$transaction([
-      this.prisma.payment.aggregate({
-        where: { status: 'PAID', paidAt: { gte: startOfToday } },
-        _sum: { amount: true },
-        _count: true,
-      }),
-      this.prisma.payment.aggregate({
-        where: { status: 'PAID', paidAt: { gte: startOfMonth } },
-        _sum: { amount: true },
-        _count: true,
-      }),
-      this.prisma.payment.aggregate({
-        where: { status: 'PAID', paidAt: { gte: startOfYear } },
-        _sum: { amount: true },
-        _count: true,
-      }),
-      this.prisma.payment.aggregate({
-        where: { status: 'PAID' },
-        _sum: { amount: true },
-        _count: true,
-      }),
-      this.prisma.payment.count({ where: { status: 'PENDING' } }),
-      this.prisma.payment.count({ where: { status: 'FAILED' } }),
-    ]);
+    const [today, month, year, total, pending, failed] =
+      await this.prisma.$transaction([
+        this.prisma.payment.aggregate({
+          where: { status: "PAID", paidAt: { gte: startOfToday } },
+          _sum: { amount: true },
+          _count: true,
+        }),
+        this.prisma.payment.aggregate({
+          where: { status: "PAID", paidAt: { gte: startOfMonth } },
+          _sum: { amount: true },
+          _count: true,
+        }),
+        this.prisma.payment.aggregate({
+          where: { status: "PAID", paidAt: { gte: startOfYear } },
+          _sum: { amount: true },
+          _count: true,
+        }),
+        this.prisma.payment.aggregate({
+          where: { status: "PAID" },
+          _sum: { amount: true },
+          _count: true,
+        }),
+        this.prisma.payment.count({ where: { status: "PENDING" } }),
+        this.prisma.payment.count({ where: { status: "FAILED" } }),
+      ]);
 
     return {
       todayRevenue: today._sum.amount ?? 0,
@@ -561,13 +583,15 @@ export class PaymentsService {
   }
 
   private callbackUrl(paymentId: string): string {
-    const web = this.config.get<string>('WEB_ORIGIN') ?? 'http://localhost:3000';
+    const web =
+      this.config.get<string>("WEB_ORIGIN") ?? "http://localhost:3000";
     return `${web}/payment/callback?paymentId=${paymentId}`;
   }
 
   /** صفحة نتيجة الدفع في الواجهة، بالحالة النهائية جاهزة للعرض. */
   resultUrl(payment: Payment): string {
-    const web = this.config.get<string>('WEB_ORIGIN') ?? 'http://localhost:3000';
+    const web =
+      this.config.get<string>("WEB_ORIGIN") ?? "http://localhost:3000";
     return `${web}/payment/callback?paymentId=${payment.id}&status=${payment.status.toLowerCase()}`;
   }
 
@@ -575,18 +599,18 @@ export class PaymentsService {
     payment: Payment,
     paid: boolean,
   ): Promise<Payment> {
-    if (payment.status === 'PAID') return payment;
+    if (payment.status === "PAID") return payment;
     if (!paid) {
-      if (payment.status === 'FAILED') return payment;
+      if (payment.status === "FAILED") return payment;
       return this.prisma.payment.update({
         where: { id: payment.id },
-        data: { status: 'FAILED' },
+        data: { status: "FAILED" },
       });
     }
 
     const updated = await this.prisma.payment.update({
       where: { id: payment.id },
-      data: { status: 'PAID', paidAt: new Date() },
+      data: { status: "PAID", paidAt: new Date() },
     });
 
     // منح الوصول لا يُسقط بقية التسوية: الدفعة صارت PAID قبل هذه النقطة،
@@ -594,7 +618,7 @@ export class PaymentsService {
     // والإشعار وتسجيل الكوبون **نهائياً** — إعادة إرسال الـwebhook تعود
     // مبكراً لأن الحالة PAID. الفشل يُسجَّل ويُكمَّل الباقي.
     try {
-      if (payment.type === 'ONE_TIME' && payment.courseId) {
+      if (payment.type === "ONE_TIME" && payment.courseId) {
         await this.enrollments.enrollAfterPayment(
           payment.userId,
           payment.courseId,
@@ -606,7 +630,7 @@ export class PaymentsService {
           payment.courseId,
           payment.userId,
         );
-      } else if (payment.type === 'SUBSCRIPTION' && payment.subscriptionId) {
+      } else if (payment.type === "SUBSCRIPTION" && payment.subscriptionId) {
         const sub = await this.subscriptions.activate(payment.subscriptionId);
         if (sub.ambassadorId) {
           await this.ambassadors.recordReferral({
@@ -641,8 +665,8 @@ export class PaymentsService {
 
     await this.notifications.create({
       userId: payment.userId,
-      type: 'PAYMENT',
-      title: 'تم استلام الدفع',
+      type: "PAYMENT",
+      title: "تم استلام الدفع",
       message: `تم تأكيد دفعتك بمبلغ ${Number(payment.amount)} ${payment.currency}`,
       data: { paymentId: payment.id },
     });
@@ -672,12 +696,12 @@ export class PaymentsService {
       ]);
       if (!user) return;
 
-      const webOrigin = this.config.get<string>('WEB_ORIGIN');
+      const webOrigin = this.config.get<string>("WEB_ORIGIN");
       await this.mail.send(
         paymentReceiptEmail({
           to: user.email,
           fullName: user.fullName,
-          description: payment.description ?? 'عملية شراء في إترا',
+          description: payment.description ?? "عملية شراء في إترا",
           amount: Number(payment.amount),
           currency: payment.currency,
           paymentId: payment.id,
@@ -688,7 +712,9 @@ export class PaymentsService {
         }),
       );
     } catch (error) {
-      this.logger.error(`تعذّر إرسال إيصال الدفعة ${payment.id}: ${String(error)}`);
+      this.logger.error(
+        `تعذّر إرسال إيصال الدفعة ${payment.id}: ${String(error)}`,
+      );
     }
   }
 }

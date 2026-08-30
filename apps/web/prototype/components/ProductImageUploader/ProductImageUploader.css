@@ -95,10 +95,12 @@
 }
 
 .product-image-uploader__crop-frame img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 80ms linear;
+  position: absolute;
+  max-width: none;
+  transition:
+    inset 80ms linear,
+    width 80ms linear,
+    height 80ms linear;
 }
 
 .product-image-uploader__grid {
@@ -140,12 +142,12 @@
   font-weight: 700;
 }
 
-.product-image-uploader__controls input[type='range'] {
+.product-image-uploader__controls input[type="range"] {
   width: 100%;
   accent-color: var(--brand-primary, #5234b7);
 }
 
-.product-image-uploader__controls input[type='range']:focus-visible {
+.product-image-uploader__controls input[type="range"]:focus-visible {
   outline: 3px solid rgba(82, 52, 183, 0.28);
   outline-offset: 3px;
 }

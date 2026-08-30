@@ -489,6 +489,7 @@ export function AdminBootcamps() {
                         amount={
                           row.course.isFree ? 0 : Number(row.course.price)
                         }
+                        fractionDigits={0}
                       />
                       {off ? (
                         <s
@@ -497,6 +498,7 @@ export function AdminBootcamps() {
                         >
                           <SaudiRiyalAmount
                             amount={Number(row.course.compareAtPrice)}
+                            fractionDigits={0}
                           />
                         </s>
                       ) : null}

@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react'
+import type { ComponentType } from "react";
 import {
   Bell,
   BookOpen,
@@ -26,185 +26,202 @@ import {
   UserPlus,
   Users,
   Wallet,
-} from 'lucide-react'
+} from "lucide-react";
 
-export type NavIcon = ComponentType<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean }>
+export type NavIcon = ComponentType<{
+  size?: number;
+  strokeWidth?: number;
+  "aria-hidden"?: boolean;
+}>;
 
-export type NavItem = { to: string; label: string; icon: NavIcon }
+export type NavItem = { to: string; label: string; icon: NavIcon };
 
-export type NavGroup = { title: string; items: NavItem[] }
+export type NavGroup = { title: string; items: NavItem[] };
 
 export const STUDENT_NAV_GROUPS: NavGroup[] = [
   {
-    title: 'التعلّم',
+    title: "التعلّم",
     items: [
-      { to: '/student', label: 'الرئيسية', icon: Home },
-      { to: '/student/courses', label: 'دوراتي', icon: BookOpen },
+      { to: "/student", label: "الرئيسية", icon: Home },
+      { to: "/student/courses", label: "دوراتي", icon: BookOpen },
       // أُخفي «الواجبات»: `POST /assignments` بلا مستهلك في المنتج كلّه، فلا
       // مرشد يستطيع إنشاء واجب — لا في لوحته ولا في محرّر المحتوى. والشاشة
       // تقرأ التسليمات لا الواجبات، فلا تمتلئ مهما كانت البيانات.
       // **شرط الإعادة:** واجهة إنشاء الواجب للمرشد. المسار والشيفرة باقيان.
-      { to: '/student/progress-map', label: 'خريطة التقدم', icon: Route },
+      { to: "/student/progress-map", label: "خريطة التقدم", icon: Route },
     ],
   },
   {
-    title: 'المخرجات',
+    title: "المخرجات",
     items: [
-      { to: '/student/certificates', label: 'الشهادات', icon: GraduationCap },
-      { to: '/student/achievements', label: 'إنجازاتي', icon: Trophy },
+      { to: "/student/certificates", label: "الشهادات", icon: GraduationCap },
+      { to: "/student/achievements", label: "إنجازاتي", icon: Trophy },
     ],
   },
   {
-    title: 'الجلسات والمجتمع',
+    title: "الجلسات والمجتمع",
     items: [
-      { to: '/student/live-sessions', label: 'الجلسات المباشرة', icon: CalendarDays },
-      { to: '/student/community', label: 'المجتمع', icon: MessagesSquare },
+      {
+        to: "/student/live-sessions",
+        label: "الجلسات المباشرة",
+        icon: CalendarDays,
+      },
+      { to: "/student/community", label: "المجتمع", icon: MessagesSquare },
       // أُخفيت «المحادثات»: `POST /chat/conversations` بلا مستهلك، فلا سبيل
       // لبدء محادثة. الشاشة تقرأ وترسل وتعلّم مقروءاً، وحالتها الفارغة كانت
       // تُحيل المستخدم إلى زرّ لا وجود له في صفحة المرشد ولا الدعم.
       // **شرط الإعادة:** زرّ «راسل مرشدك» ينشئ محادثة.
-      { to: '/student/learn/code', label: 'محرر الأكواد', icon: Code2 },
+      { to: "/student/learn/code", label: "محرر الأكواد", icon: Code2 },
     ],
   },
   {
-    title: 'الحساب',
+    title: "الحساب",
     items: [
-      { to: '/student/notifications', label: 'الإشعارات', icon: Bell },
-      { to: '/student/support', label: 'الدعم الفني', icon: LifeBuoy },
-      { to: '/student/profile', label: 'الملف الشخصي', icon: UserRound },
+      { to: "/student/notifications", label: "الإشعارات", icon: Bell },
+      { to: "/student/support", label: "الدعم الفني", icon: LifeBuoy },
+      { to: "/student/profile", label: "الملف الشخصي", icon: UserRound },
     ],
   },
-]
+];
 
 export const MENTOR_NAV_GROUPS: NavGroup[] = [
   {
-    title: 'التوجيه',
+    title: "التوجيه",
     items: [
-      { to: '/mentor', label: 'الرئيسية', icon: Home },
-      { to: '/mentor/students', label: 'طلابي', icon: Users },
+      { to: "/mentor", label: "الرئيسية", icon: Home },
+      { to: "/mentor/students", label: "طلابي", icon: Users },
     ],
   },
   {
-    title: 'المحتوى والتقييم',
+    title: "المحتوى والتقييم",
     items: [
-      { to: '/mentor/content', label: 'إدارة المحتوى', icon: Upload },
-      { to: '/mentor/quizzes', label: 'منشئ الاختبارات', icon: NotebookPen },
+      { to: "/mentor/content", label: "إدارة المحتوى", icon: Upload },
+      { to: "/mentor/quizzes", label: "منشئ الاختبارات", icon: NotebookPen },
       // أُخفيت «الواجبات»: الشاشة تقييم فقط، ولا واجهة لإنشاء واجب في المنتج
       // (`POST /assignments` بلا مستهلك)، فقائمة الانتظار لا تمتلئ أبداً.
       // **شرط الإعادة:** واجهة إنشاء الواجب — وتعود مع نظيرتها عند الطالب.
     ],
   },
   {
-    title: 'الجلسات',
+    title: "الجلسات",
     items: [
-      { to: '/mentor/sessions', label: 'الجلسات', icon: CalendarDays },
-      { to: '/mentor/session-notes', label: 'ملاحظات الجلسة', icon: FileText },
+      { to: "/mentor/sessions", label: "الجلسات", icon: CalendarDays },
+      { to: "/mentor/session-notes", label: "ملاحظات الجلسة", icon: FileText },
     ],
   },
   {
-    title: 'الحساب والأرباح',
+    title: "الحساب والأرباح",
     items: [
       // أُخفيت «الشهادات»: جسم الصفحة جملة ثابتة واحدة بلا أي نداء للباكند
       // ولا إجراء — لا تتغيّر مهما كانت البيانات.
       // **شرط الإعادة:** قدرة فعلية للمرشد على الشهادات.
-      { to: '/mentor/earnings', label: 'أرباحي', icon: Wallet },
-      { to: '/mentor/profile', label: 'الملف الشخصي', icon: UserRound },
+      { to: "/mentor/earnings", label: "أرباحي", icon: Wallet },
+      { to: "/mentor/profile", label: "الملف الشخصي", icon: UserRound },
     ],
   },
-]
+];
 
 export const AMBASSADOR_NAV_GROUPS: NavGroup[] = [
   {
-    title: 'النشاط',
+    title: "النشاط",
     items: [
-      { to: '/ambassador', label: 'الرئيسية', icon: Home },
-      // «رابط الإحالة» مفرداً: الباكند يصدر رمزاً واحداً لكل سفير
-      // (`dashboard.code`)، ولا مسار لإنشاء روابط مخصّصة.
-      { to: '/ambassador/links', label: 'رابط الإحالة', icon: Link2 },
+      { to: "/ambassador", label: "الرئيسية", icon: Home },
+      // الباكند يصدر رمزاً واحداً، ولا يوجد حالياً مسار إحالة عام لتسميته رابطاً.
+      { to: "/ambassador/links", label: "رمز السفير", icon: Link2 },
     ],
   },
   {
     // حُذف مدخل «التحليلات»: شاشته كانت رسمين بيانيين يُغذّيان بمصفوفة فارغة
     // دائماً وقمع تحويل قمّته صفر ثابت — الباكند لا يعدّ الزيارات ولا يُرجع
     // سلاسل زمنية. تُعاد الشاشة مع مسارها.
-    title: 'العوائد',
-    items: [{ to: '/ambassador/earnings', label: 'العوائد', icon: Wallet }],
+    title: "العوائد",
+    items: [{ to: "/ambassador/earnings", label: "العوائد", icon: Wallet }],
   },
   {
-    title: 'الحساب',
-    items: [{ to: '/ambassador/profile', label: 'الملف الشخصي', icon: UserRound }],
+    title: "الحساب",
+    items: [
+      { to: "/ambassador/profile", label: "الملف الشخصي", icon: UserRound },
+    ],
   },
-]
+];
 
 export const ADMIN_NAV_GROUPS: NavGroup[] = [
   {
-    title: 'نظرة عامة',
+    title: "نظرة عامة",
     items: [
-      { to: '/admin', label: 'الرئيسية', icon: Home },
-      { to: '/admin/reports', label: 'التقارير', icon: FileText },
+      { to: "/admin", label: "الرئيسية", icon: Home },
+      { to: "/admin/reports", label: "التقارير", icon: FileText },
     ],
   },
   {
-    title: 'المالية',
+    title: "المالية",
     items: [
-      { to: '/admin/finance', label: 'نظرة مالية', icon: Wallet },
-      { to: '/admin/transactions', label: 'المعاملات', icon: ReceiptText },
+      { to: "/admin/finance", label: "نظرة مالية", icon: Wallet },
+      { to: "/admin/transactions", label: "المعاملات", icon: ReceiptText },
       // أُخفيت «المدفوعات»: الشاشة تعتمد وتدفع وترفض صفوفاً لا يستطيع أحد
       // إنشاءها — `POST /ambassadors/admin/payouts` بلا مستهلك، ولا واجهة
       // لاعتماد الإحالات فتبقى `PENDING` أبداً.
       // **شرط الإعادة:** نموذج إنشاء دفعة + إجراءا اعتماد/إلغاء الإحالة.
-      { to: '/admin/coupons', label: 'الكوبونات', icon: Tags },
+      { to: "/admin/coupons", label: "الكوبونات", icon: Tags },
     ],
   },
   {
-    title: 'المستخدمون والدعم',
+    title: "المستخدمون والدعم",
     items: [
-      { to: '/admin/users', label: 'المستخدمون', icon: Users },
-      { to: '/admin/mentor-requests', label: 'طلبات انضمام إرشاد', icon: UserPlus },
-      { to: '/admin/community', label: 'المجتمع والإشراف', icon: MessagesSquare },
+      { to: "/admin/users", label: "المستخدمون", icon: Users },
+      {
+        to: "/admin/mentor-requests",
+        label: "طلبات انضمام إرشاد",
+        icon: UserPlus,
+      },
+      {
+        to: "/admin/community",
+        label: "المجتمع والإشراف",
+        icon: MessagesSquare,
+      },
       // كانت شاشة موصولة بـ`GET/PUT /moderation/admin/banned-words` وبلا مدخل،
       // فلا يبلغها المشرف إلا بكتابة العنوان.
-      { to: '/admin/word-filters', label: 'مرشّح الكلمات', icon: Filter },
-      { to: '/admin/support', label: 'تذاكر الدعم', icon: LifeBuoy },
+      { to: "/admin/word-filters", label: "مرشّح الكلمات", icon: Filter },
+      { to: "/admin/support", label: "تذاكر الدعم", icon: LifeBuoy },
     ],
   },
   {
-    title: 'المحتوى',
+    title: "المحتوى",
     items: [
-      { to: '/admin/tracks', label: 'إدارة المسارات', icon: Map },
-      { to: '/admin/bootcamps', label: 'إدارة المعسكرات', icon: Rocket },
-      { to: '/admin/categories', label: 'التصنيفات', icon: Tags },
-      { to: '/admin/blog', label: 'إدارة المدونة', icon: NotebookPen },
+      { to: "/admin/tracks", label: "إدارة المسارات", icon: Map },
+      { to: "/admin/bootcamps", label: "إدارة المعسكرات", icon: Rocket },
+      { to: "/admin/categories", label: "التصنيفات", icon: Tags },
+      { to: "/admin/blog", label: "إدارة المدونة", icon: NotebookPen },
     ],
   },
   {
-    title: 'التواصل والإعدادات',
+    title: "التواصل والإعدادات",
     items: [
-      { to: '/admin/email', label: 'البث البريدي', icon: Send },
-      { to: '/admin/announcements', label: 'الإعلانات', icon: Megaphone },
-      { to: '/admin/settings', label: 'إعدادات المنصة', icon: Settings },
+      { to: "/admin/email", label: "البث البريدي", icon: Send },
+      { to: "/admin/announcements", label: "الإعلانات", icon: Megaphone },
+      { to: "/admin/settings", label: "إعدادات المنصة", icon: Settings },
     ],
   },
-]
+];
 
 function flatten(groups: NavGroup[]): NavItem[] {
-  return groups.flatMap((group) => group.items)
+  return groups.flatMap((group) => group.items);
 }
 
 const GROUPS_BY_PREFIX: Array<{ prefix: string; groups: NavGroup[] }> = [
-  { prefix: '/student', groups: STUDENT_NAV_GROUPS },
-  { prefix: '/mentor', groups: MENTOR_NAV_GROUPS },
-  { prefix: '/ambassador', groups: AMBASSADOR_NAV_GROUPS },
-  { prefix: '/admin', groups: ADMIN_NAV_GROUPS },
-]
+  { prefix: "/student", groups: STUDENT_NAV_GROUPS },
+  { prefix: "/mentor", groups: MENTOR_NAV_GROUPS },
+  { prefix: "/ambassador", groups: AMBASSADOR_NAV_GROUPS },
+  { prefix: "/admin", groups: ADMIN_NAV_GROUPS },
+];
 
 export function navGroupsForPath(pathname: string): NavGroup[] {
   const match = [...GROUPS_BY_PREFIX]
     .sort((a, b) => b.prefix.length - a.prefix.length)
-    .find((entry) => pathname.startsWith(entry.prefix))
-  return match ? match.groups : STUDENT_NAV_GROUPS
+    .find((entry) => pathname.startsWith(entry.prefix));
+  return match ? match.groups : STUDENT_NAV_GROUPS;
 }
 
 export function navForPath(pathname: string): NavItem[] {
-  return flatten(navGroupsForPath(pathname))
+  return flatten(navGroupsForPath(pathname));
 }

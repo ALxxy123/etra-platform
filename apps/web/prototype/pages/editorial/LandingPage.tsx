@@ -1,115 +1,116 @@
-import { Link } from 'react-router-dom'
-import { Logo3D } from '../../components/Logo3D/Logo3D'
-import { SaudiRiyalAmount } from '../../components/SaudiRiyalAmount/SaudiRiyalAmount'
-import { type Bootcamp } from '../../lib/bootcamps'
-import { selectEditorialBootcamps } from '../../lib/bootcampEditorial'
-import type { ResourceState } from '../../lib/backendResource'
-import { useBackendResource } from '../../lib/useBackendResource'
-import { BootcampProgramme } from './BootcampProgramme'
-import { BootcampResourceState } from './BootcampResourceState'
-import { EditorialDerivedState } from './EditorialDerivedState'
-import './landing-editorial.css'
+import { Link } from "react-router-dom";
+import { Logo3D } from "../../components/Logo3D/Logo3D";
+import { SaudiRiyalAmount } from "../../components/SaudiRiyalAmount/SaudiRiyalAmount";
+import { type Bootcamp } from "../../lib/bootcamps";
+import { selectEditorialBootcamps } from "../../lib/bootcampEditorial";
+import type { ResourceState } from "../../lib/backendResource";
+import { useBackendResource } from "../../lib/useBackendResource";
+import { BootcampProgramme } from "./BootcampProgramme";
+import { BootcampResourceState } from "./BootcampResourceState";
+import { EditorialDerivedState } from "./EditorialDerivedState";
+import "./landing-editorial.css";
 
 type PublicCourse = {
-  id: string
-  title: string
-  slug: string
-  shortDescription: string | null
-  price: string | number
-  isFree: boolean
-  level: string
-  durationMinutes: number
-  category?: { name: string | null } | null
-}
+  id: string;
+  title: string;
+  slug: string;
+  shortDescription: string | null;
+  price: string | number;
+  isFree: boolean;
+  level: string;
+  durationMinutes: number;
+  category?: { name: string | null } | null;
+};
 
 type PublicCoursePage = {
-  items: PublicCourse[]
-  total: number
-}
+  items: PublicCourse[];
+  total: number;
+};
 
 type EditorialMentor = {
-  id: string
-  fullName: string
-  programmes: string[]
-}
+  id: string;
+  fullName: string;
+  programmes: string[];
+};
 
-const NO_BOOTCAMPS: Bootcamp[] = []
-const EMPTY_COURSE_PAGE: PublicCoursePage = { items: [], total: 0 }
-const isEmptyBootcamps = (rows: Bootcamp[]) => rows.length === 0
-const isEmptyCourses = (page: PublicCoursePage) => page.items.length === 0
+const NO_BOOTCAMPS: Bootcamp[] = [];
+const EMPTY_COURSE_PAGE: PublicCoursePage = { items: [], total: 0 };
+const isEmptyBootcamps = (rows: Bootcamp[]) => rows.length === 0;
+const isEmptyCourses = (page: PublicCoursePage) => page.items.length === 0;
 
 const LEVEL_LABELS: Record<string, string> = {
-  BEGINNER: 'مبتدئ',
-  INTERMEDIATE: 'متوسط',
-  ADVANCED: 'متقدم',
-}
+  BEGINNER: "مبتدئ",
+  INTERMEDIATE: "متوسط",
+  ADVANCED: "متقدم",
+};
 
 function uniqueMentors(bootcamps: Bootcamp[]): EditorialMentor[] {
-  const mentors = new Map<string, EditorialMentor>()
+  const mentors = new Map<string, EditorialMentor>();
 
   for (const bootcamp of bootcamps) {
-    const mentor = bootcamp.mentor
-    if (!mentor) continue
-    const current = mentors.get(mentor.id)
+    const mentor = bootcamp.mentor;
+    if (!mentor) continue;
+    const current = mentors.get(mentor.id);
     if (current) {
       if (!current.programmes.includes(bootcamp.course.title)) {
-        current.programmes.push(bootcamp.course.title)
+        current.programmes.push(bootcamp.course.title);
       }
-      continue
+      continue;
     }
     mentors.set(mentor.id, {
       id: mentor.id,
       fullName: mentor.fullName,
       programmes: [bootcamp.course.title],
-    })
+    });
   }
 
-  return Array.from(mentors.values())
+  return Array.from(mentors.values());
 }
 
 function mentorInitials(fullName: string) {
-  const parts = fullName.trim().split(/\s+/).filter(Boolean)
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
   return (
     parts
       .slice(0, 2)
       .map((part) => part[0])
-      .join('') || 'إ'
-  )
+      .join("") || "إ"
+  );
 }
 
 function courseFallback(course: PublicCourse) {
-  const context = `${course.category?.name ?? ''} ${course.level}`.toLowerCase()
+  const context =
+    `${course.category?.name ?? ""} ${course.level}`.toLowerCase();
   if (/(أمن|امن|security|cyber)/.test(context)) {
-    return '/editorial/etra-security-fallback.webp'
+    return "/editorial/etra-security-fallback.webp";
   }
   if (/(جوال|mobile|تطبيقات)/.test(context)) {
-    return '/editorial/etra-mobile-fallback.webp'
+    return "/editorial/etra-mobile-fallback.webp";
   }
   if (/(واجه|interface|design system|ui)/.test(context)) {
-    return '/editorial/etra-interface-fallback.webp'
+    return "/editorial/etra-interface-fallback.webp";
   }
   if (/(منتج|product|ux|تجربة المستخدم)/.test(context)) {
-    return '/editorial/etra-product-fallback.webp'
+    return "/editorial/etra-product-fallback.webp";
   }
   if (/(بيانات|data|تحليل|analytics)/.test(context)) {
-    return '/editorial/etra-data-fallback.webp'
+    return "/editorial/etra-data-fallback.webp";
   }
-  return '/editorial/etra-code-fallback.webp'
+  return "/editorial/etra-code-fallback.webp";
 }
 
 function courseDuration(minutes: number) {
-  if (!Number.isFinite(minutes) || minutes <= 0) return 'المدة تُعلن قريباً'
-  if (minutes < 60) return `${minutes.toLocaleString('ar-SA')} دقيقة`
-  const hours = Math.round((minutes / 60) * 10) / 10
-  return `${hours.toLocaleString('ar-SA')} ساعة`
+  if (!Number.isFinite(minutes) || minutes <= 0) return "المدة تُعلن قريباً";
+  if (minutes < 60) return `${minutes.toLocaleString("ar-SA")} دقيقة`;
+  const hours = Math.round((minutes / 60) * 10) / 10;
+  return `${hours.toLocaleString("ar-SA")} ساعة`;
 }
 
 function coursePrice(course: PublicCourse) {
   if (course.isFree || Number(course.price) === 0)
-    return <SaudiRiyalAmount amount={0} />
-  const price = Number(course.price)
-  if (!Number.isFinite(price)) return 'السعر يُعلن قريباً'
-  return <SaudiRiyalAmount amount={price} />
+    return <SaudiRiyalAmount amount={0} fractionDigits={0} />;
+  const price = Number(course.price);
+  if (!Number.isFinite(price)) return "السعر يُعلن قريباً";
+  return <SaudiRiyalAmount amount={price} fractionDigits={0} />;
 }
 
 function CourseResourceState({
@@ -117,11 +118,11 @@ function CourseResourceState({
   error,
   onRetry,
 }: {
-  status: Exclude<ResourceState<unknown>['status'], 'success'>
-  error?: string | null
-  onRetry: () => void
+  status: Exclude<ResourceState<unknown>["status"], "success">;
+  error?: string | null;
+  onRetry: () => void;
 }) {
-  if (status === 'loading') {
+  if (status === "loading") {
     return (
       <div
         className="editorial-course-state editorial-course-state--loading"
@@ -132,15 +133,15 @@ function CourseResourceState({
           <span key={item} aria-hidden />
         ))}
       </div>
-    )
+    );
   }
 
-  if (status === 'empty') {
+  if (status === "empty") {
     return (
       <p className="editorial-course-state" role="status">
         لا توجد دورات منشورة الآن — ستظهر البرامج هنا فور اعتمادها.
       </p>
-    )
+    );
   }
 
   return (
@@ -148,31 +149,31 @@ function CourseResourceState({
       className="editorial-course-state editorial-course-state--error"
       role="alert"
     >
-      <p>{error ?? 'تعذّر تحميل الدورات. حاول مجدداً.'}</p>
+      <p>{error ?? "تعذّر تحميل الدورات. حاول مجدداً."}</p>
       <button type="button" onClick={onRetry}>
         إعادة المحاولة
       </button>
     </div>
-  )
+  );
 }
 
 export function LandingPage() {
   const bootcamps = useBackendResource<Bootcamp[]>({
-    path: '/courses/bootcamps',
+    path: "/courses/bootcamps",
     initial: NO_BOOTCAMPS,
     auth: false,
     isEmpty: isEmptyBootcamps,
-    errorMessage: 'تعذّر تحميل المعسكرات. حاول مجدداً.',
-  })
+    errorMessage: "تعذّر تحميل المعسكرات. حاول مجدداً.",
+  });
   const courses = useBackendResource<PublicCoursePage>({
-    path: '/courses?pageSize=24',
+    path: "/courses?pageSize=24",
     initial: EMPTY_COURSE_PAGE,
     auth: false,
     isEmpty: isEmptyCourses,
-    errorMessage: 'تعذّر تحميل الدورات. حاول مجدداً.',
-  })
-  const { featured, supporting } = selectEditorialBootcamps(bootcamps.data)
-  const mentors = uniqueMentors(bootcamps.data)
+    errorMessage: "تعذّر تحميل الدورات. حاول مجدداً.",
+  });
+  const { featured, supporting } = selectEditorialBootcamps(bootcamps.data);
+  const mentors = uniqueMentors(bootcamps.data);
 
   return (
     <div className="editorial-landing">
@@ -237,9 +238,9 @@ export function LandingPage() {
         </div>
 
         <div className="editorial-frame">
-          {bootcamps.status === 'success' && featured ? (
+          {bootcamps.status === "success" && featured ? (
             <div
-              className={`editorial-bootcamps__grid${supporting.length ? '' : ' editorial-bootcamps__grid--solo'}`}
+              className={`editorial-bootcamps__grid${supporting.length ? "" : " editorial-bootcamps__grid--solo"}`}
             >
               <BootcampProgramme bootcamp={featured} variant="featured" />
               {supporting.length ? (
@@ -257,7 +258,7 @@ export function LandingPage() {
           ) : (
             <BootcampResourceState
               status={
-                bootcamps.status === 'success' ? 'empty' : bootcamps.status
+                bootcamps.status === "success" ? "empty" : bootcamps.status
               }
               error={bootcamps.error}
               onRetry={bootcamps.retry}
@@ -286,7 +287,7 @@ export function LandingPage() {
 
           <div className="editorial-catalogue__group">
             <h3>المعسكرات المنشورة</h3>
-            {bootcamps.status === 'success' ? (
+            {bootcamps.status === "success" ? (
               <div className="editorial-catalogue__bootcamps">
                 {bootcamps.data.map((bootcamp) => (
                   <BootcampProgramme
@@ -307,7 +308,7 @@ export function LandingPage() {
 
           <div className="editorial-catalogue__group">
             <h3>الدورات المنشورة</h3>
-            {courses.status === 'success' ? (
+            {courses.status === "success" ? (
               <div className="editorial-courses__grid">
                 {courses.data.items.slice(0, 6).map((course) => (
                   <article key={course.id} className="editorial-course-card">
@@ -321,7 +322,7 @@ export function LandingPage() {
                       />
                     </Link>
                     <div className="editorial-course-card__body">
-                      <p>{course.category?.name ?? 'دورة تقنية'}</p>
+                      <p>{course.category?.name ?? "دورة تقنية"}</p>
                       <h4>
                         <Link to={`/courses/${course.slug}`}>
                           {course.title}
@@ -329,7 +330,7 @@ export function LandingPage() {
                       </h4>
                       <p className="editorial-course-card__description">
                         {course.shortDescription ??
-                          'تفاصيل الدورة ستُنشر قريباً.'}
+                          "تفاصيل الدورة ستُنشر قريباً."}
                       </p>
                       <dl>
                         <div>
@@ -391,7 +392,7 @@ export function LandingPage() {
                   </span>
                   <div>
                     <h3>{mentor.fullName}</h3>
-                    <p>إرشاد تطبيقي في {mentor.programmes.join('، ')}</p>
+                    <p>إرشاد تطبيقي في {mentor.programmes.join("، ")}</p>
                   </div>
                 </article>
               ))}
@@ -419,5 +420,5 @@ export function LandingPage() {
         </div>
       </section>
     </div>
-  )
+  );
 }

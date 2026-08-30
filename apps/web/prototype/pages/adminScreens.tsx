@@ -622,7 +622,7 @@ export function AdminFinance() {
         />
         <StatCard
           icon={<Users size={18} strokeWidth={1.8} aria-hidden />}
-          label={`حصة المرشدين (${formatArNumber(report.mentorSharePct)}٪)`}
+          label="حصص المرشدين المثبتة وقت الشراء"
           value={<SaudiRiyalAmount amount={report.totalMentorShare} />}
         />
         <StatCard
@@ -642,8 +642,9 @@ export function AdminFinance() {
       </div>
 
       <p className="etra-small" style={{ marginTop: 16 }}>
-        النسبة تُضبط من «إعدادات المنصة» ← حصة المرشد، وتُحتسب على مبيعات دورات
-        كل مرشد (الدورات التي أنشأها).
+        النسبة الحالية {formatArNumber(report.mentorSharePct)}٪، وتُثبّت لكل
+        عملية شراء عند إنشائها؛ تغيير الإعداد لاحقاً لا يعيد كتابة الأرباح
+        التاريخية.
       </p>
 
       <div style={{ marginTop: 16 }}>
@@ -703,7 +704,7 @@ export function AdminTransactions() {
    * زرّ ينفّذها — كان لا بدّ من الدخول للوحة البوابة يدوياً.
    */
   async function refund(payment: AdminPayment) {
-    const amount = formatArCurrencyText(Number(payment.amount ?? 0));
+    const amount = formatArCurrencyText(Number(payment.amount ?? 0), 2);
     const who = payment.user?.fullName ?? payment.user?.email ?? "العميل";
     if (
       !window.confirm(
@@ -732,9 +733,9 @@ export function AdminTransactions() {
     p:
       payment.course?.title ??
       (payment.subscription?.plan === "YEARLY"
-        ? "اشتراك سنوي"
+        ? "اشتراك سنوي قديم"
         : payment.type === "SUBSCRIPTION"
-          ? "اشتراك شهري"
+          ? "اشتراك شهري قديم"
           : "منتج"),
     amount: Number(payment.amount ?? 0),
     s: statusLabel(payment.status),
@@ -750,7 +751,7 @@ export function AdminTransactions() {
         payment.user?.fullName ?? "",
         payment.user?.email ?? "",
         payment.course?.title ??
-          (payment.type === "SUBSCRIPTION" ? "اشتراك" : "منتج"),
+          (payment.type === "SUBSCRIPTION" ? "اشتراك قديم" : "منتج"),
         Number(payment.amount ?? 0),
         statusLabel(payment.status),
         payment.createdAt,
@@ -2280,7 +2281,10 @@ export function AdminTracks() {
             key: "p",
             header: "السعر",
             render: (r) => (
-              <SaudiRiyalAmount amount={r.isFree ? 0 : Number(r.price)} />
+              <SaudiRiyalAmount
+                amount={r.isFree ? 0 : Number(r.price)}
+                fractionDigits={0}
+              />
             ),
           },
           {

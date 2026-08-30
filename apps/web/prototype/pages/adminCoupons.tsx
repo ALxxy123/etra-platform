@@ -41,7 +41,7 @@ const EMPTY_PAGE: CouponPage = { items: [], total: 0 };
 const SCOPE_LABELS: Record<string, string> = {
   ALL: "كل المشتريات",
   COURSES: "الدورات فقط",
-  SUBSCRIPTIONS: "الاشتراكات فقط",
+  SUBSCRIPTIONS: "اشتراكات قديمة (للسجلات السابقة)",
   SPECIFIC_COURSES: "دورات محدّدة",
 };
 

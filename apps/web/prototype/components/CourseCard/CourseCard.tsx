@@ -1,32 +1,32 @@
-import { Badge } from '../Badge/Badge'
-import { Button } from '../Button/Button'
-import { ProgressBar } from '../ProgressBar/ProgressBar'
-import { Avatar } from '../Avatar/Avatar'
-import { SaudiRiyalAmount } from '../SaudiRiyalAmount/SaudiRiyalAmount'
-import './CourseCard.css'
+import { Badge } from "../Badge/Badge";
+import { Button } from "../Button/Button";
+import { ProgressBar } from "../ProgressBar/ProgressBar";
+import { Avatar } from "../Avatar/Avatar";
+import { SaudiRiyalAmount } from "../SaudiRiyalAmount/SaudiRiyalAmount";
+import "./CourseCard.css";
 
 export type CourseCardProps = {
   /** مجال المحتوى من التصنيفات. تُخفى الشارة حين لا يُسنده الأدمن. */
-  domain?: string
-  title: string
+  domain?: string;
+  title: string;
   /** اسم المرشد الحقيقي. يُخفى حين لا يكون للمنتج مرشد مسنَد. */
-  instructor?: string
-  priceSar: number
-  cta: string
+  instructor?: string;
+  priceSar: number;
+  cta: string;
   /** When set, the CTA is a client-side link (avoids nesting interactive elements). */
-  ctaTo?: string
+  ctaTo?: string;
   /** زر تفاصيل (مثلاً فتح نافذة منبثقة) بجانب الإجراء الأساسي. */
-  onDetailsClick?: () => void
+  onDetailsClick?: () => void;
   /** إضافة للسلة أو شراء. */
-  onAddToCart?: () => void
+  onAddToCart?: () => void;
   /** نص الزر الأساسي — الافتراضي «أضف للسلة». */
-  primaryActionLabel?: string
+  primaryActionLabel?: string;
   /** مدة العرض (معسكر، ورشة، إلخ). */
-  durationLabel?: string
-  thumbnail?: string
-  progress?: number
-  statusBadge?: string
-}
+  durationLabel?: string;
+  thumbnail?: string;
+  progress?: number;
+  statusBadge?: string;
+};
 
 export function CourseCard({
   domain,
@@ -37,7 +37,7 @@ export function CourseCard({
   ctaTo,
   onDetailsClick,
   onAddToCart,
-  primaryActionLabel = 'أضف للسلة',
+  primaryActionLabel = "أضف للسلة",
   durationLabel,
   thumbnail,
   progress,
@@ -72,7 +72,7 @@ export function CourseCard({
         ) : null}
         <div className="etra-course-card__footer">
           <span className="etra-course-card__price">
-            <SaudiRiyalAmount amount={priceSar} />
+            <SaudiRiyalAmount amount={priceSar} fractionDigits={0} />
           </span>
           <div className="etra-course-card__foot-actions">
             {onDetailsClick ? (
@@ -103,5 +103,5 @@ export function CourseCard({
         </div>
       </div>
     </article>
-  )
+  );
 }

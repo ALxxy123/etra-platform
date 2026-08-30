@@ -1,159 +1,162 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Badge } from '../components/Badge/Badge'
-import { Button } from '../components/Button/Button'
-import { Container } from '../components/Container/Container'
-import { CourseCard } from '../components/CourseCard/CourseCard'
-import { InputField, SelectField } from '../components/InputField/InputField'
-import { Modal } from '../components/Modal/Modal'
-import { SaudiRiyalAmount } from '../components/SaudiRiyalAmount/SaudiRiyalAmount'
-import { formatArNumber, sampleCourses } from '../fixtures/common'
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Badge } from "../components/Badge/Badge";
+import { Button } from "../components/Button/Button";
+import { Container } from "../components/Container/Container";
+import { CourseCard } from "../components/CourseCard/CourseCard";
+import { InputField, SelectField } from "../components/InputField/InputField";
+import { Modal } from "../components/Modal/Modal";
+import { SaudiRiyalAmount } from "../components/SaudiRiyalAmount/SaudiRiyalAmount";
+import { formatArNumber, sampleCourses } from "../fixtures/common";
 import {
   addCourseToCart,
   courseToCartItem,
   isEtraSessionAuthed,
-} from '../lib/cartStorage'
-import { backendPost } from '../lib/backendClient'
-import { fetchCourseBySlug, searchCoursesFromBackend } from '../lib/backendData'
-import { AnalyticsEvent, track } from '../../lib/analytics'
-import './store-page.css'
+} from "../lib/cartStorage";
+import { backendPost } from "../lib/backendClient";
+import {
+  fetchCourseBySlug,
+  searchCoursesFromBackend,
+} from "../lib/backendData";
+import { AnalyticsEvent, track } from "../../lib/analytics";
+import "./store-page.css";
 
 /**
  * نوعا المنتج الحقيقيان في قاعدة البيانات (`CourseKind`) لا غير. كانت هنا
  * أربعة خيارات: اثنان بلا أي منتج يطابقهما أبداً، و«معسكر» يُسنَد لكل دورة
  * مدفوعة لأن التصنيف كان يُشتقّ من السعر لا من النوع.
  */
-type StoreKindFilter = 'course' | 'bootcamp'
-const STORE_KIND_KEYS = new Set<StoreKindFilter>(['course', 'bootcamp'])
+type StoreKindFilter = "course" | "bootcamp";
+const STORE_KIND_KEYS = new Set<StoreKindFilter>(["course", "bootcamp"]);
 
 const STORE_KIND_LABELS: Record<StoreKindFilter, string> = {
-  course: 'دورات',
-  bootcamp: 'معسكرات',
-}
+  course: "دورات",
+  bootcamp: "معسكرات",
+};
 
-type PriceFilter = 'all' | 'free' | 'under200' | '200to280' | 'over280'
-type DurationFilter = 'all' | 'short' | 'medium' | 'long'
-type SortKey = 'priceAsc' | 'priceDesc' | 'durationAsc' | 'durationDesc'
+type PriceFilter = "all" | "free" | "under200" | "200to280" | "over280";
+type DurationFilter = "all" | "short" | "medium" | "long";
+type SortKey = "priceAsc" | "priceDesc" | "durationAsc" | "durationDesc";
 
-type StoreCourse = (typeof sampleCourses)[number]
+type StoreCourse = (typeof sampleCourses)[number];
 
 function matchesPrice(c: StoreCourse, pf: PriceFilter): boolean {
-  if (pf === 'all') return true
-  if (pf === 'free') return c.priceSar === 0
-  if (pf === 'under200') return c.priceSar > 0 && c.priceSar < 200
-  if (pf === '200to280') return c.priceSar >= 200 && c.priceSar <= 280
-  if (pf === 'over280') return c.priceSar > 280
-  return true
+  if (pf === "all") return true;
+  if (pf === "free") return c.priceSar === 0;
+  if (pf === "under200") return c.priceSar > 0 && c.priceSar < 200;
+  if (pf === "200to280") return c.priceSar >= 200 && c.priceSar <= 280;
+  if (pf === "over280") return c.priceSar > 280;
+  return true;
 }
 
 function matchesDuration(c: StoreCourse, df: DurationFilter): boolean {
-  if (df === 'all') return true
-  const h = c.durationHours
+  if (df === "all") return true;
+  const h = c.durationHours;
   // بلا مدّة مُسنَدة لا تُطابق أي نطاق: إدراجها في «قصيرة» ادّعاء لا نملكه.
-  if (h === undefined) return false
-  if (df === 'short') return h <= 10
-  if (df === 'medium') return h > 10 && h <= 35
-  if (df === 'long') return h > 35
-  return true
+  if (h === undefined) return false;
+  if (df === "short") return h <= 10;
+  if (df === "medium") return h > 10 && h <= 35;
+  if (df === "long") return h > 35;
+  return true;
 }
 
 export function StoreProductsPage() {
-  const navigate = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const [detail, setDetail] = useState<StoreCourse | null>(null)
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [detail, setDetail] = useState<StoreCourse | null>(null);
 
-  const q = (searchParams.get('q') ?? '').trim().toLowerCase()
-  const kindParam = searchParams.get('kind')
+  const q = (searchParams.get("q") ?? "").trim().toLowerCase();
+  const kindParam = searchParams.get("kind");
   const kindFilter: StoreKindFilter | null =
     kindParam && STORE_KIND_KEYS.has(kindParam as StoreKindFilter)
       ? (kindParam as StoreKindFilter)
-      : null
-  const domainParam = searchParams.get('domain') ?? 'all'
-  const priceFilter = (searchParams.get('price') ?? 'all') as PriceFilter
-  const durationFilter = (searchParams.get('dur') ?? 'all') as DurationFilter
-  const sortKey = (searchParams.get('sort') ?? 'priceAsc') as SortKey
+      : null;
+  const domainParam = searchParams.get("domain") ?? "all";
+  const priceFilter = (searchParams.get("price") ?? "all") as PriceFilter;
+  const durationFilter = (searchParams.get("dur") ?? "all") as DurationFilter;
+  const sortKey = (searchParams.get("sort") ?? "priceAsc") as SortKey;
 
   const setParam = useCallback(
     (key: string, value: string) => {
-      const next = new URLSearchParams(searchParams)
-      if (!value || value === 'all') next.delete(key)
-      else next.set(key, value)
-      setSearchParams(next, { replace: true })
+      const next = new URLSearchParams(searchParams);
+      if (!value || value === "all") next.delete(key);
+      else next.set(key, value);
+      setSearchParams(next, { replace: true });
     },
     [searchParams, setSearchParams],
-  )
+  );
 
   // بحث خادمي حقيقي عبر كامل الكتالوج عند إدخال استعلام (حرفان+)، مع debounce.
-  const [liveResults, setLiveResults] = useState<StoreCourse[] | null>(null)
-  const [searching, setSearching] = useState(false)
+  const [liveResults, setLiveResults] = useState<StoreCourse[] | null>(null);
+  const [searching, setSearching] = useState(false);
   useEffect(() => {
     if (q.length < 2) {
-      setLiveResults(null)
-      setSearching(false)
-      return
+      setLiveResults(null);
+      setSearching(false);
+      return;
     }
-    let cancelled = false
-    setSearching(true)
+    let cancelled = false;
+    setSearching(true);
     const timer = setTimeout(() => {
       searchCoursesFromBackend(q)
         .then((results) => {
-          if (!cancelled) setLiveResults(results)
+          if (!cancelled) setLiveResults(results);
         })
         .catch(() => {
-          if (!cancelled) setLiveResults(null)
+          if (!cancelled) setLiveResults(null);
         })
         .finally(() => {
-          if (!cancelled) setSearching(false)
-        })
-    }, 350)
+          if (!cancelled) setSearching(false);
+        });
+    }, 350);
     return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [q])
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [q]);
 
-  const usingLive = liveResults !== null
-  const sourceCourses = liveResults ?? sampleCourses
+  const usingLive = liveResults !== null;
+  const sourceCourses = liveResults ?? sampleCourses;
 
   // الرابط العام `/courses/:slug` يفتح تفاصيل الدورة مباشرة. الجلب من الخادم
   // لا من القائمة المحمّلة: زائر يصل من نتيجة بحث أو رابط مشارَك لم يمرّ على
   // الكتالوج أصلاً، فقد لا تكون دورته ضمن ما حُمِّل.
-  const { slug: routeSlug } = useParams<{ slug?: string }>()
+  const { slug: routeSlug } = useParams<{ slug?: string }>();
   useEffect(() => {
-    if (!routeSlug) return
-    const known = sourceCourses.find((c) => c.slug === routeSlug)
+    if (!routeSlug) return;
+    const known = sourceCourses.find((c) => c.slug === routeSlug);
     if (known) {
-      setDetail(known)
-      return
+      setDetail(known);
+      return;
     }
-    let cancelled = false
+    let cancelled = false;
     void fetchCourseBySlug(routeSlug).then((course) => {
-      if (!cancelled && course) setDetail(course)
-    })
+      if (!cancelled && course) setDetail(course);
+    });
     return () => {
-      cancelled = true
-    }
+      cancelled = true;
+    };
     // القائمة تُعاد بناؤها مع كل بحث؛ الاعتماد على الـslug وحده يمنع إعادة
     // فتح النافذة بعد أن يغلقها المستخدم.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeSlug])
+  }, [routeSlug]);
 
   const uniqueDomains = useMemo(() => {
-    const s = new Set<string>()
+    const s = new Set<string>();
     // الدورات بلا تصنيف لا تضيف خياراً فارغاً إلى قائمة المجالات.
     sourceCourses.forEach((c) => {
-      if (c.domain) s.add(c.domain)
-    })
-    return [...s].sort((a, b) => a.localeCompare(b, 'ar'))
-  }, [sourceCourses])
+      if (c.domain) s.add(c.domain);
+    });
+    return [...s].sort((a, b) => a.localeCompare(b, "ar"));
+  }, [sourceCourses]);
 
   const filtered = useMemo(() => {
-    let list = [...sourceCourses]
-    if (kindFilter) list = list.filter((c) => c.filterKey === kindFilter)
-    if (domainParam !== 'all')
-      list = list.filter((c) => c.domain === domainParam)
-    list = list.filter((c) => matchesPrice(c, priceFilter))
-    list = list.filter((c) => matchesDuration(c, durationFilter))
+    let list = [...sourceCourses];
+    if (kindFilter) list = list.filter((c) => c.filterKey === kindFilter);
+    if (domainParam !== "all")
+      list = list.filter((c) => c.domain === domainParam);
+    list = list.filter((c) => matchesPrice(c, priceFilter));
+    list = list.filter((c) => matchesDuration(c, durationFilter));
     // البحث النصّي المحلي فقط عند عدم استخدام بحث الباكند (لتفادي إخفاء نتائج طابقت الوصف).
     if (q && !usingLive) {
       list = list.filter(
@@ -162,25 +165,25 @@ export function StoreProductsPage() {
           (c.domain?.toLowerCase().includes(q) ?? false) ||
           (c.summary?.toLowerCase().includes(q) ?? false) ||
           c.cardBadge.toLowerCase().includes(q),
-      )
+      );
     }
     list.sort((a, b) => {
       // الدورات بلا مدّة مُسنَدة تُرتَّب أخيراً بدل أن تُعامَل كصفر ساعة.
-      const aHours = a.durationHours ?? Number.POSITIVE_INFINITY
-      const bHours = b.durationHours ?? Number.POSITIVE_INFINITY
+      const aHours = a.durationHours ?? Number.POSITIVE_INFINITY;
+      const bHours = b.durationHours ?? Number.POSITIVE_INFINITY;
       switch (sortKey) {
-        case 'priceDesc':
-          return b.priceSar - a.priceSar
-        case 'durationAsc':
-          return aHours - bHours
-        case 'durationDesc':
-          return (b.durationHours ?? 0) - (a.durationHours ?? 0)
-        case 'priceAsc':
+        case "priceDesc":
+          return b.priceSar - a.priceSar;
+        case "durationAsc":
+          return aHours - bHours;
+        case "durationDesc":
+          return (b.durationHours ?? 0) - (a.durationHours ?? 0);
+        case "priceAsc":
         default:
-          return a.priceSar - b.priceSar
+          return a.priceSar - b.priceSar;
       }
-    })
-    return list
+    });
+    return list;
   }, [
     sourceCourses,
     usingLive,
@@ -190,56 +193,58 @@ export function StoreProductsPage() {
     priceFilter,
     q,
     sortKey,
-  ])
+  ]);
 
   const handleAddToCart = (courseId: string) => {
     if (!isEtraSessionAuthed()) {
-      navigate(`/login?next=${encodeURIComponent('/store/products')}`)
-      return
+      navigate(`/login?next=${encodeURIComponent("/store/products")}`);
+      return;
     }
-    const item = courseToCartItem(courseId)
-    if (item) addCourseToCart(item)
-  }
+    const item = courseToCartItem(courseId);
+    if (item) addCourseToCart(item);
+  };
 
   // تسجيل مباشر في دورة مجانية عبر الباكند (بدل السلة).
-  const [enrollingId, setEnrollingId] = useState<string | null>(null)
+  const [enrollingId, setEnrollingId] = useState<string | null>(null);
   const enrollFree = async (courseId: string) => {
     if (!isEtraSessionAuthed()) {
-      navigate(`/login?next=${encodeURIComponent('/store/products')}`)
-      return
+      navigate(`/login?next=${encodeURIComponent("/store/products")}`);
+      return;
     }
-    setEnrollingId(courseId)
+    setEnrollingId(courseId);
     try {
-      await backendPost('/enrollments', { courseId })
-      track(AnalyticsEvent.ENROLL_FREE, { courseId })
-      navigate('/student/courses')
+      await backendPost("/enrollments", { courseId });
+      track(AnalyticsEvent.ENROLL_FREE, { courseId });
+      navigate("/student/courses");
     } catch (err) {
       // 409 = مسجّل مسبقاً → انتقل لدوراتي؛ غير ذلك رسالة خطأ.
-      if (err instanceof Error && err.message.includes('409')) {
-        navigate('/student/courses')
+      if (err instanceof Error && err.message.includes("409")) {
+        navigate("/student/courses");
       } else {
         window.alert(
-          'تعذّر التسجيل في الدورة. تأكد من تسجيل الدخول وحاول مجدداً.',
-        )
+          "تعذّر التسجيل في الدورة. تأكد من تسجيل الدخول وحاول مجدداً.",
+        );
       }
     } finally {
-      setEnrollingId(null)
+      setEnrollingId(null);
     }
-  }
+  };
 
   const primaryAction = (c: StoreCourse) =>
-    c.priceSar === 0 ? () => void enrollFree(c.id) : () => handleAddToCart(c.id)
+    c.priceSar === 0
+      ? () => void enrollFree(c.id)
+      : () => handleAddToCart(c.id);
   const primaryLabel = (c: StoreCourse) =>
-    c.priceSar === 0 ? 'سجّل مجاناً' : 'شراء / تسجيل'
+    c.priceSar === 0 ? "سجّل مجاناً" : "شراء / تسجيل";
 
   useEffect(() => {
-    if (!detail) return
+    if (!detail) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDetail(null)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [detail])
+      if (e.key === "Escape") setDetail(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [detail]);
 
   return (
     <div className="store-page store-page--products">
@@ -272,8 +277,8 @@ export function StoreProductsPage() {
                     id="store-products-q"
                     placeholder="ابحث بالعنوان، المجال، أو المرشد..."
                     aria-label="بحث في المنتجات"
-                    value={searchParams.get('q') ?? ''}
-                    onChange={(e) => setParam('q', e.target.value)}
+                    value={searchParams.get("q") ?? ""}
+                    onChange={(e) => setParam("q", e.target.value)}
                     autoComplete="off"
                   />
                 </div>
@@ -283,7 +288,7 @@ export function StoreProductsPage() {
                     id="store-domain"
                     aria-label="تصفية حسب المجال"
                     value={domainParam}
-                    onChange={(e) => setParam('domain', e.target.value)}
+                    onChange={(e) => setParam("domain", e.target.value)}
                   >
                     <option value="all">كل المجالات</option>
                     {uniqueDomains.map((d) => (
@@ -299,7 +304,7 @@ export function StoreProductsPage() {
                     id="store-price"
                     aria-label="تصفية حسب السعر"
                     value={priceFilter}
-                    onChange={(e) => setParam('price', e.target.value)}
+                    onChange={(e) => setParam("price", e.target.value)}
                   >
                     <option value="all">كل الأسعار</option>
                     <option value="free">مجاني</option>
@@ -314,7 +319,7 @@ export function StoreProductsPage() {
                     id="store-dur"
                     aria-label="تصفية حسب المدة"
                     value={durationFilter}
-                    onChange={(e) => setParam('dur', e.target.value)}
+                    onChange={(e) => setParam("dur", e.target.value)}
                   >
                     <option value="all">كل المدد</option>
                     <option value="short">قصيرة (حتى ١٠ ساعات)</option>
@@ -327,11 +332,11 @@ export function StoreProductsPage() {
                   <SelectField
                     id="store-kind"
                     aria-label="تصفية حسب نوع المنتج"
-                    value={kindParam ?? 'all'}
+                    value={kindParam ?? "all"}
                     onChange={(e) =>
                       setParam(
-                        'kind',
-                        e.target.value === 'all' ? '' : e.target.value,
+                        "kind",
+                        e.target.value === "all" ? "" : e.target.value,
                       )
                     }
                   >
@@ -358,11 +363,11 @@ export function StoreProductsPage() {
               <div className="store-page__toolbar">
                 <span className="store-page__count">
                   {searching ? (
-                    'جارٍ البحث في كل الدورات...'
+                    "جارٍ البحث في كل الدورات..."
                   ) : (
                     <>
                       <span>{formatArNumber(filtered.length)}</span> منتج متاح
-                      {usingLive ? ' (نتائج بحث مباشرة)' : ''}
+                      {usingLive ? " (نتائج بحث مباشرة)" : ""}
                     </>
                   )}
                 </span>
@@ -371,7 +376,7 @@ export function StoreProductsPage() {
                     aria-label="ترتيب النتائج"
                     id="store-sort"
                     value={sortKey}
-                    onChange={(e) => setParam('sort', e.target.value)}
+                    onChange={(e) => setParam("sort", e.target.value)}
                   >
                     <option value="priceAsc">السعر: من الأقل للأعلى</option>
                     <option value="priceDesc">السعر: من الأعلى للأقل</option>
@@ -383,10 +388,10 @@ export function StoreProductsPage() {
               {filtered.length === 0 ? (
                 <p className="store-products__empty" role="status">
                   {searching
-                    ? 'جارٍ البحث...'
+                    ? "جارٍ البحث..."
                     : usingLive
-                      ? 'لا توجد دورات مطابقة لبحثك في المنصة.'
-                      : 'لا توجد منتجات مطابقة. جرّب توسيع البحث أو إعادة ضبط الفلاتر.'}
+                      ? "لا توجد دورات مطابقة لبحثك في المنصة."
+                      : "لا توجد منتجات مطابقة. جرّب توسيع البحث أو إعادة ضبط الفلاتر."}
                 </p>
               ) : (
                 <div className="store-page__grid">
@@ -414,13 +419,13 @@ export function StoreProductsPage() {
 
       <Modal
         open={detail !== null}
-        title={detail?.title ?? ''}
+        title={detail?.title ?? ""}
         onClose={() => setDetail(null)}
         footer={
           detail ? (
             <div className="store-products-modal__footer">
               <span className="store-products-modal__price">
-                <SaudiRiyalAmount amount={detail.priceSar} />
+                <SaudiRiyalAmount amount={detail.priceSar} fractionDigits={0} />
               </span>
               <div className="store-products-modal__actions">
                 <Button
@@ -435,8 +440,8 @@ export function StoreProductsPage() {
                   variant="primary"
                   disabled={enrollingId === detail.id}
                   onClick={() => {
-                    primaryAction(detail)()
-                    if (detail.priceSar !== 0) setDetail(null)
+                    primaryAction(detail)();
+                    if (detail.priceSar !== 0) setDetail(null);
                   }}
                 >
                   {primaryLabel(detail)}
@@ -476,7 +481,10 @@ export function StoreProductsPage() {
               <div>
                 <dt>السعر</dt>
                 <dd>
-                  <SaudiRiyalAmount amount={detail.priceSar} />
+                  <SaudiRiyalAmount
+                    amount={detail.priceSar}
+                    fractionDigits={0}
+                  />
                 </dd>
               </div>
             </dl>
@@ -496,5 +504,5 @@ export function StoreProductsPage() {
         ) : null}
       </Modal>
     </div>
-  )
+  );
 }

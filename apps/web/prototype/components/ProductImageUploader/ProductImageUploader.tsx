@@ -1,125 +1,136 @@
-import { ImagePlus, RotateCcw, Trash2, UploadCloud, X } from 'lucide-react'
+import { ImagePlus, RotateCcw, Trash2, UploadCloud, X } from "lucide-react";
 import {
   useEffect,
   useRef,
   useState,
   type ChangeEvent,
   type DragEvent,
-} from 'react'
+} from "react";
 import {
   coverCrop,
+  cropPreviewStyle,
   processProductImage,
   PRODUCT_IMAGE_ACCEPT,
   validateProductImage,
-} from '../../lib/productImage'
-import { uploadProductImage } from '../../lib/storageUpload'
-import { Button } from '../Button/Button'
-import './ProductImageUploader.css'
+} from "../../lib/productImage";
+import { uploadProductImage } from "../../lib/storageUpload";
+import { Button } from "../Button/Button";
+import "./ProductImageUploader.css";
 
 type CropState = {
-  file: File
-  previewUrl: string
-  width: number
-  height: number
-  zoom: number
-  offsetX: number
-  offsetY: number
-}
+  file: File;
+  previewUrl: string;
+  width: number;
+  height: number;
+  zoom: number;
+  offsetX: number;
+  offsetY: number;
+};
 
 type UploadState =
-  | { kind: 'empty' }
-  | ({ kind: 'crop' } & CropState)
-  | ({ kind: 'processing' } & CropState)
+  | { kind: "empty" }
+  | ({ kind: "crop" } & CropState)
+  | ({ kind: "processing" } & CropState)
   | {
-      kind: 'uploading'
-      file: File
-      previewUrl: string
-      progress: number
-      controller: AbortController
+      kind: "uploading";
+      file: File;
+      previewUrl: string;
+      progress: number;
+      controller: AbortController;
     }
   | ({
-      kind: 'failed'
-      message: string
-      retryStage: 'process' | 'upload'
+      kind: "failed";
+      message: string;
+      retryStage: "process" | "upload";
     } & CropState)
-  | { kind: 'ready'; url: string }
+  | { kind: "ready"; url: string };
 
 export type ProductImageUploaderProps = {
-  value: string | null
-  onChange: (url: string | null) => void
-  onBusyChange?: (busy: boolean) => void
-  disabled?: boolean
-  label?: string
-}
+  value: string | null;
+  onChange: (url: string | null) => void;
+  onBusyChange?: (busy: boolean) => void;
+  disabled?: boolean;
+  label?: string;
+};
 
 export function ProductImageUploader({
   value,
   onChange,
   onBusyChange,
   disabled = false,
-  label = 'صورة المنتج',
+  label = "صورة المنتج",
 }: ProductImageUploaderProps) {
   const [state, setState] = useState<UploadState>(() =>
-    value ? { kind: 'ready', url: value } : { kind: 'empty' },
-  )
-  const [dragging, setDragging] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
-  const previewRef = useRef<string | null>(null)
-  const controllerRef = useRef<AbortController | null>(null)
+    value ? { kind: "ready", url: value } : { kind: "empty" },
+  );
+  const [dragging, setDragging] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const previewRef = useRef<string | null>(null);
+  const controllerRef = useRef<AbortController | null>(null);
+  const operationRef = useRef(0);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
-    setState(value ? { kind: 'ready', url: value } : { kind: 'empty' })
-  }, [value])
+    operationRef.current += 1;
+    controllerRef.current?.abort();
+    setState(value ? { kind: "ready", url: value } : { kind: "empty" });
+  }, [value]);
 
   useEffect(() => {
-    const busy = state.kind === 'processing' || state.kind === 'uploading'
-    onBusyChange?.(busy)
-  }, [onBusyChange, state.kind])
+    const busy = state.kind === "processing" || state.kind === "uploading";
+    onBusyChange?.(busy);
+  }, [onBusyChange, state.kind]);
 
-  useEffect(
-    () => () => {
-      controllerRef.current?.abort()
-      if (previewRef.current) URL.revokeObjectURL(previewRef.current)
-    },
-    [],
-  )
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      operationRef.current += 1;
+      controllerRef.current?.abort();
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    };
+  }, []);
 
   function clearPreview() {
-    if (previewRef.current) URL.revokeObjectURL(previewRef.current)
-    previewRef.current = null
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    previewRef.current = null;
   }
 
-  const openPicker = () => inputRef.current?.click()
+  const openPicker = () => inputRef.current?.click();
 
   async function selectFile(file: File) {
-    controllerRef.current?.abort()
-    clearPreview()
-    let bitmap: ImageBitmap | null = null
+    const operation = ++operationRef.current;
+    controllerRef.current?.abort();
+    clearPreview();
+    let bitmap: ImageBitmap | null = null;
     try {
-      bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+      bitmap = await createImageBitmap(file, {
+        imageOrientation: "from-image",
+      });
+      if (!mountedRef.current || operation !== operationRef.current) return;
       const problem = validateProductImage(file, {
         width: bitmap.width,
         height: bitmap.height,
-      })
+      });
       if (problem) {
         setState({
-          kind: 'failed',
+          kind: "failed",
           file,
-          previewUrl: '',
+          previewUrl: "",
           width: bitmap.width,
           height: bitmap.height,
           zoom: 1,
           offsetX: 0,
           offsetY: 0,
           message: problem,
-          retryStage: 'process',
-        })
-        return
+          retryStage: "process",
+        });
+        return;
       }
-      const previewUrl = URL.createObjectURL(file)
-      previewRef.current = previewUrl
+      const previewUrl = URL.createObjectURL(file);
+      previewRef.current = previewUrl;
       setState({
-        kind: 'crop',
+        kind: "crop",
         file,
         previewUrl,
         width: bitmap.width,
@@ -127,112 +138,137 @@ export function ProductImageUploader({
         zoom: 1,
         offsetX: 0,
         offsetY: 0,
-      })
+      });
     } catch {
-      setState({ kind: 'empty' })
+      if (!mountedRef.current || operation !== operationRef.current) return;
+      setState({ kind: "empty" });
     } finally {
-      bitmap?.close()
+      bitmap?.close();
     }
   }
 
-  async function beginUpload(processed: File, cropState: CropState) {
-    const controller = new AbortController()
-    controllerRef.current = controller
+  async function beginUpload(
+    processed: File,
+    cropState: CropState,
+    operation = ++operationRef.current,
+  ) {
+    if (!mountedRef.current || operation !== operationRef.current) return;
+    const controller = new AbortController();
+    controllerRef.current = controller;
     setState({
-      kind: 'uploading',
+      kind: "uploading",
       file: processed,
       previewUrl: cropState.previewUrl,
       progress: 0,
       controller,
-    })
+    });
     try {
       const url = await uploadProductImage(processed, {
         signal: controller.signal,
-        onProgress: (progress) =>
+        onProgress: (progress) => {
+          if (!mountedRef.current || operation !== operationRef.current) return;
           setState((current) =>
-            current.kind === 'uploading' ? { ...current, progress } : current,
-          ),
-      })
-      controllerRef.current = null
-      clearPreview()
-      setState({ kind: 'ready', url })
-      onChange(url)
+            current.kind === "uploading" ? { ...current, progress } : current,
+          );
+        },
+      });
+      if (!mountedRef.current || operation !== operationRef.current) return;
+      controllerRef.current = null;
+      clearPreview();
+      setState({ kind: "ready", url });
+      onChange(url);
     } catch (error) {
-      controllerRef.current = null
+      if (!mountedRef.current || operation !== operationRef.current) return;
+      controllerRef.current = null;
       const message =
-        error instanceof DOMException && error.name === 'AbortError'
-          ? 'أُلغي رفع الصورة.'
+        error instanceof DOMException && error.name === "AbortError"
+          ? "أُلغي رفع الصورة."
           : error instanceof Error
             ? error.message
-            : 'تعذّر رفع الصورة.'
+            : "تعذّر رفع الصورة.";
       setState({
-        kind: 'failed',
+        kind: "failed",
         ...cropState,
         file: processed,
         message,
-        retryStage: 'upload',
-      })
+        retryStage: "upload",
+      });
     }
   }
 
   async function processAndUpload(cropState: CropState) {
-    setState({ kind: 'processing', ...cropState })
+    const operation = ++operationRef.current;
+    setState({ kind: "processing", ...cropState });
     try {
       const crop = coverCrop(
         { width: cropState.width, height: cropState.height },
         cropState.zoom,
         cropState.offsetX,
         cropState.offsetY,
-      )
-      const processed = await processProductImage(cropState.file, crop)
-      await beginUpload(processed, cropState)
+      );
+      const processed = await processProductImage(cropState.file, crop);
+      if (!mountedRef.current || operation !== operationRef.current) return;
+      await beginUpload(processed, cropState, operation);
     } catch (error) {
+      if (!mountedRef.current || operation !== operationRef.current) return;
       setState({
-        kind: 'failed',
+        kind: "failed",
         ...cropState,
         message:
-          error instanceof Error ? error.message : 'تعذّرت معالجة الصورة.',
-        retryStage: 'process',
-      })
+          error instanceof Error ? error.message : "تعذّرت معالجة الصورة.",
+        retryStage: "process",
+      });
     }
   }
 
   function retry() {
-    if (state.kind !== 'failed' || !state.previewUrl) {
-      openPicker()
-      return
+    if (state.kind !== "failed" || !state.previewUrl) {
+      openPicker();
+      return;
     }
-    if (state.retryStage === 'upload') void beginUpload(state.file, state)
-    else void processAndUpload(state)
+    if (state.retryStage === "upload") void beginUpload(state.file, state);
+    else void processAndUpload(state);
   }
 
   function remove() {
-    controllerRef.current?.abort()
-    controllerRef.current = null
-    clearPreview()
-    setState({ kind: 'empty' })
-    onChange(null)
+    operationRef.current += 1;
+    controllerRef.current?.abort();
+    controllerRef.current = null;
+    clearPreview();
+    setState({ kind: "empty" });
+    onChange(null);
   }
 
   const onDragOver = (event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault()
-    if (!disabled) setDragging(true)
-  }
-  const onDragLeave = () => setDragging(false)
+    event.preventDefault();
+    if (!disabled) setDragging(true);
+  };
+  const onDragLeave = () => setDragging(false);
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault()
-    setDragging(false)
-    const file = event.dataTransfer.files.item(0)
-    if (file && !disabled) void selectFile(file)
-  }
+    event.preventDefault();
+    setDragging(false);
+    const file = event.dataTransfer.files.item(0);
+    if (file && !disabled) void selectFile(file);
+  };
   const onInputChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.item(0)
-    event.target.value = ''
-    if (file) void selectFile(file)
-  }
+    const file = event.target.files?.item(0);
+    event.target.value = "";
+    if (file) void selectFile(file);
+  };
 
   const cropState =
-    state.kind === 'crop' || state.kind === 'processing' ? state : null
+    state.kind === "crop" || state.kind === "processing" ? state : null;
+  const previewStyle = cropState
+    ? cropPreviewStyle(
+        { width: cropState.width, height: cropState.height },
+        coverCrop(
+          { width: cropState.width, height: cropState.height },
+          cropState.zoom,
+          cropState.offsetX,
+          cropState.offsetY,
+        ),
+      )
+    : undefined;
 
   return (
     <section
@@ -251,7 +287,7 @@ export function ProductImageUploader({
       </div>
 
       <div
-        className={`product-image-uploader ${dragging ? 'is-dragging' : ''}`}
+        className={`product-image-uploader ${dragging ? "is-dragging" : ""}`}
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
         onDrop={onDrop}
@@ -265,7 +301,7 @@ export function ProductImageUploader({
           onChange={onInputChange}
         />
 
-        {state.kind === 'empty' ? (
+        {state.kind === "empty" ? (
           <div className="product-image-uploader__empty">
             <span className="product-image-uploader__icon">
               <ImagePlus size={30} aria-hidden />
@@ -284,13 +320,11 @@ export function ProductImageUploader({
               <img
                 src={cropState.previewUrl}
                 alt="معاينة قص صورة المنتج"
-                style={{
-                  transform: `translate(${cropState.offsetX * 18}%, ${cropState.offsetY * 18}%) scale(${cropState.zoom})`,
-                }}
+                style={previewStyle}
               />
               <span aria-hidden className="product-image-uploader__grid" />
             </div>
-            {state.kind === 'crop' ? (
+            {state.kind === "crop" ? (
               <div className="product-image-uploader__controls">
                 <label>
                   <span>التكبير</span>
@@ -370,7 +404,7 @@ export function ProductImageUploader({
           </div>
         ) : null}
 
-        {state.kind === 'uploading' ? (
+        {state.kind === "uploading" ? (
           <div className="product-image-uploader__working" aria-live="polite">
             <img src={state.previewUrl} alt="معاينة الصورة الجاري رفعها" />
             <strong>جارٍ رفع الصورة… {state.progress}%</strong>
@@ -390,7 +424,7 @@ export function ProductImageUploader({
           </div>
         ) : null}
 
-        {state.kind === 'failed' ? (
+        {state.kind === "failed" ? (
           <div className="product-image-uploader__error" role="alert">
             <strong>لم تكتمل الصورة</strong>
             <p>{state.message}</p>
@@ -405,7 +439,7 @@ export function ProductImageUploader({
           </div>
         ) : null}
 
-        {state.kind === 'ready' ? (
+        {state.kind === "ready" ? (
           <div className="product-image-uploader__ready">
             <img src={state.url} alt="معاينة صورة المنتج" />
             <div>
@@ -430,5 +464,5 @@ export function ProductImageUploader({
         ) : null}
       </div>
     </section>
-  )
+  );
 }

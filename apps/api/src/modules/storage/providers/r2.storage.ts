@@ -1,8 +1,17 @@
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import type { IFileStorage } from './file-storage.interface';
+import {
+  DeleteObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import type { IFileStorage } from "./file-storage.interface";
 
 /** ١٥ دقيقة: تكفي لرفع ملف كبير على اتصال متواضع، ولا تُبقي رابطاً موقّعاً حيّاً بلا داعٍ. */
 const UPLOAD_URL_TTL_SECONDS = 15 * 60;
@@ -16,7 +25,7 @@ const UPLOAD_URL_TTL_SECONDS = 15 * 60;
  */
 @Injectable()
 export class R2Storage implements IFileStorage {
-  readonly name = 'R2';
+  readonly name = "R2";
   private readonly logger = new Logger(R2Storage.name);
   private client: S3Client | null = null;
   private warnedAboutPublicUrl = false;
@@ -40,7 +49,7 @@ export class R2Storage implements IFileStorage {
   }
 
   private get bucket(): string {
-    return this.firstOf('R2_BUCKET_NAME', 'R2_BUCKET') ?? 'etra-files';
+    return this.firstOf("R2_BUCKET_NAME", "R2_BUCKET") ?? "etra-files";
   }
 
   /**
@@ -50,9 +59,9 @@ export class R2Storage implements IFileStorage {
    * ووضع `files.etra.sa` مكانه يجعل كل توقيع غير صالح.
    */
   private get endpoint(): string | undefined {
-    const explicit = this.firstOf('R2_ENDPOINT');
-    if (explicit) return explicit.replace(/\/+$/, '');
-    const accountId = this.firstOf('R2_ACCOUNT_ID');
+    const explicit = this.firstOf("R2_ENDPOINT");
+    if (explicit) return explicit.replace(/\/+$/, "");
+    const accountId = this.firstOf("R2_ACCOUNT_ID");
     return accountId
       ? `https://${accountId}.r2.cloudflarestorage.com`
       : undefined;
@@ -66,19 +75,19 @@ export class R2Storage implements IFileStorage {
     if (this.client) return this.client;
 
     const endpoint = this.endpoint;
-    const accessKeyId = this.firstOf('R2_ACCESS_KEY_ID');
-    const secretAccessKey = this.firstOf('R2_SECRET_ACCESS_KEY');
+    const accessKeyId = this.firstOf("R2_ACCESS_KEY_ID");
+    const secretAccessKey = this.firstOf("R2_SECRET_ACCESS_KEY");
 
     if (!endpoint || !accessKeyId || !secretAccessKey) {
       throw new ServiceUnavailableException(
-        'رفع الملفات غير مهيّأ — اضبط R2_ENDPOINT (أو R2_ACCOUNT_ID) و' +
-          ' R2_ACCESS_KEY_ID و R2_SECRET_ACCESS_KEY.',
+        "رفع الملفات غير مهيّأ — اضبط R2_ENDPOINT (أو R2_ACCOUNT_ID) و" +
+          " R2_ACCESS_KEY_ID و R2_SECRET_ACCESS_KEY.",
       );
     }
 
     this.client = new S3Client({
       // R2 لا مناطق له؛ `auto` هي القيمة التي يتوقّعها توقيع SigV4.
-      region: 'auto',
+      region: "auto",
       endpoint,
       credentials: { accessKeyId, secretAccessKey },
     });
@@ -100,6 +109,24 @@ export class R2Storage implements IFileStorage {
     });
   }
 
+  async getObjectMetadata(
+    key: string,
+  ): Promise<{ contentLength: number; contentType: string }> {
+    const result = await this.getClient().send(
+      new HeadObjectCommand({ Bucket: this.bucket, Key: key }),
+    );
+    return {
+      contentLength: result.ContentLength ?? 0,
+      contentType: result.ContentType?.toLowerCase() ?? "",
+    };
+  }
+
+  async deleteObject(key: string): Promise<void> {
+    await this.getClient().send(
+      new DeleteObjectCommand({ Bucket: this.bucket, Key: key }),
+    );
+  }
+
   /**
    * الرابط الذي يفتحه الطالب — نطاق مخصّص مربوط بالحاوية (`files.etra.sa`).
    *
@@ -108,17 +135,17 @@ export class R2Storage implements IFileStorage {
    * الأمر من طالب يضغط مرفقاً فيرى خطأ صلاحية.
    */
   getPublicUrl(key: string): string {
-    const cleanKey = key.replace(/^\/+/, '');
-    const base = this.firstOf('R2_PUBLIC_URL', 'R2_PUBLIC_BASE_URL');
-    if (base) return `${base.replace(/\/+$/, '')}/${cleanKey}`;
+    const cleanKey = key.replace(/^\/+/, "");
+    const base = this.firstOf("R2_PUBLIC_URL", "R2_PUBLIC_BASE_URL");
+    if (base) return `${base.replace(/\/+$/, "")}/${cleanKey}`;
 
     if (!this.warnedAboutPublicUrl) {
       this.warnedAboutPublicUrl = true;
       this.logger.warn(
-        'R2_PUBLIC_URL غير مضبوط — تُبنى روابط الملفات على عنوان S3 وهو لا ' +
-          'يُفتح من المتصفح. اربط نطاقاً مخصّصاً بالحاوية واضبطه.',
+        "R2_PUBLIC_URL غير مضبوط — تُبنى روابط الملفات على عنوان S3 وهو لا " +
+          "يُفتح من المتصفح. اربط نطاقاً مخصّصاً بالحاوية واضبطه.",
       );
     }
-    return `${this.endpoint ?? ''}/${this.bucket}/${cleanKey}`;
+    return `${this.endpoint ?? ""}/${this.bucket}/${cleanKey}`;
   }
 }

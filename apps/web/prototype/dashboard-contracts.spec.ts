@@ -46,6 +46,66 @@ function inertControls(path: string): number[] {
   return failures;
 }
 
+function routedDashboardPaths(): string[] {
+  const path = "apps/web/prototype/AppRoutes.tsx";
+  const text = readFileSync(resolve(root, path), "utf8");
+  const file = ts.createSourceFile(
+    path,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  const routes: string[] = [];
+  const roles = new Set(["student", "mentor", "ambassador", "admin"]);
+  const attribute = (node: ts.JsxElement, name: string) => {
+    const item = node.openingElement.attributes.properties.find(
+      (property): property is ts.JsxAttribute =>
+        ts.isJsxAttribute(property) && property.name.getText(file) === name,
+    );
+    return item?.initializer && ts.isStringLiteral(item.initializer)
+      ? item.initializer.text
+      : null;
+  };
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isJsxElement(node) &&
+      node.openingElement.tagName.getText(file) === "Route"
+    ) {
+      const role = attribute(node, "path");
+      if (
+        role &&
+        roles.has(role) &&
+        node.openingElement.getText(file).includes("DashboardLayout")
+      ) {
+        routes.push(`/${role}`);
+        node.children.forEach((child) => {
+          if (
+            !ts.isJsxSelfClosingElement(child) ||
+            child.tagName.getText(file) !== "Route"
+          )
+            return;
+          const pathAttr = child.attributes.properties.find(
+            (property): property is ts.JsxAttribute =>
+              ts.isJsxAttribute(property) &&
+              property.name.getText(file) === "path",
+          );
+          if (
+            pathAttr?.initializer &&
+            ts.isStringLiteral(pathAttr.initializer)
+          ) {
+            routes.push(`/${role}/${pathAttr.initializer.text}`);
+          }
+        });
+        return;
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return routes.sort();
+}
+
 describe("dashboard contracts", () => {
   it("covers every role and uses unique routes", () => {
     const routes = DASHBOARD_CONTRACTS.map((item) => item.route);
@@ -55,6 +115,12 @@ describe("dashboard contracts", () => {
     );
     expect(routes).toEqual(
       expect.arrayContaining(["/student", "/mentor", "/ambassador", "/admin"]),
+    );
+  });
+
+  it("matches the routed dashboard pages exactly", () => {
+    expect(DASHBOARD_CONTRACTS.map((item) => item.route).sort()).toEqual(
+      routedDashboardPaths(),
     );
   });
 

@@ -222,29 +222,29 @@ model User {
   referredSubscriptions Subscription[] @relation("SubscriptionReferredUser")
 
   // Authoring
-  createdCourses Course[]      @relation("CourseCreator")
-  mentoredCourses Course[]     @relation("CourseMentor")
-  blogPosts      BlogPost[]
-  blogComments   BlogComment[]
+  createdCourses  Course[]      @relation("CourseCreator")
+  mentoredCourses Course[]      @relation("CourseMentor")
+  blogPosts       BlogPost[]
+  blogComments    BlogComment[]
 
-  emailOtps        EmailOtp[]
+  emailOtps EmailOtp[]
 
   // Support + announcements
-  supportTickets   SupportTicket[]  @relation("TicketRequester")
-  assignedTickets  SupportTicket[]  @relation("TicketAssignee")
-  supportMessages  SupportMessage[]
-  announcements    Announcement[]   @relation("AnnouncementAuthor")
+  supportTickets             SupportTicket[]     @relation("TicketRequester")
+  assignedTickets            SupportTicket[]     @relation("TicketAssignee")
+  supportMessages            SupportMessage[]
+  announcements              Announcement[]      @relation("AnnouncementAuthor")
   reviewedMentorApplications MentorApplication[] @relation("MentorApplicationReviewer")
 
   // Live sessions
-  mentoredSessions    LiveSession[]        @relation("SessionMentor")
+  mentoredSessions     LiveSession[]        @relation("SessionMentor")
   sessionParticipation SessionParticipant[] @relation("SessionStudent")
 
   // Community + direct messages
-  forumThreads   ForumThread[]             @relation("ThreadAuthor")
-  forumReplies   ForumReply[]              @relation("ReplyAuthor")
-  conversations  ConversationParticipant[] @relation("ConversationMember")
-  sentMessages   Message[]                 @relation("MessageSender")
+  forumThreads  ForumThread[]             @relation("ThreadAuthor")
+  forumReplies  ForumReply[]              @relation("ReplyAuthor")
+  conversations ConversationParticipant[] @relation("ConversationMember")
+  sentMessages  Message[]                 @relation("MessageSender")
 
   // Code playground
   codeSnippets CodeSnippet[] @relation("SnippetAuthor")
@@ -397,27 +397,27 @@ model Category {
 }
 
 model Course {
-  id               String       @id @default(uuid()) @db.Uuid
-  title            String
-  slug             String       @unique
-  shortDescription String?
-  description      String?
-  thumbnailUrl     String?
-  promoVideoUrl    String?
-  price            Decimal      @default(0) @db.Decimal(10, 2)
+  id                 String       @id @default(uuid()) @db.Uuid
+  title              String
+  slug               String       @unique
+  shortDescription   String?
+  description        String?
+  thumbnailUrl       String?
+  promoVideoUrl      String?
+  price              Decimal      @default(0) @db.Decimal(10, 2)
   /// سعر الشطب المعروض بجانب السعر (٦٥٠ مشطوباً ← ٣٣٠). للعرض فقط ولا
   /// يدخل أي حساب — الخصم الفعلي عند الدفع من الكوبونات وحدها. يُترك فارغاً
   /// حين لا يوجد عرض، ويجب أن يكون أعلى من `price` وإلا صار العرض كذباً.
-  compareAtPrice   Decimal?     @db.Decimal(10, 2)
-  isFree           Boolean      @default(false)
-  level            CourseLevel  @default(BEGINNER)
-  status           CourseStatus @default(DRAFT)
-  kind             CourseKind   @default(COURSE)
-  language         String       @default("ar")
-  durationMinutes  Int          @default(0)
-  categoryId       String?      @db.Uuid
-  createdById      String?      @db.Uuid
-  publishedAt      DateTime?
+  compareAtPrice     Decimal?     @db.Decimal(10, 2)
+  isFree             Boolean      @default(false)
+  level              CourseLevel  @default(BEGINNER)
+  status             CourseStatus @default(DRAFT)
+  kind               CourseKind   @default(COURSE)
+  language           String       @default("ar")
+  durationMinutes    Int          @default(0)
+  categoryId         String?      @db.Uuid
+  createdById        String?      @db.Uuid
+  publishedAt        DateTime?
   // معرّف المنتج المقابل في StreamPay (يُنشأ تلقائياً عند أول شراء).
   // نصّ لا uuid: المعرّف تصدره بوابة خارجية وشكله ليس عقداً معنا — تقييده
   // بـuuid يعني 500 عند الشراء لو غيّرت البوابة شكل معرّفاتها. بقية معرّفات
@@ -427,19 +427,19 @@ model Course {
   // ---- حقول المعسكر (kind = BOOTCAMP) ----
   /// المرشد المسؤول. يملك محتوى المعسكر وجلساته وتسجيلاته — ولا يملك سعره
   /// ولا نشره. منفصل عن `createdById` الذي هو أثر إداري لمن أنشأ السجل.
-  mentorId              String?   @db.Uuid
+  mentorId           String?   @db.Uuid
   /// أول جلسة وآخر جلسة. منهما تُشتق حالة المعسكر (قادم/جارٍ/منتهٍ) ولا
   /// تُخزَّن الحالة: حالة محسوبة من الوقت لا تحتاج مهمة مجدولة لتحديثها،
   /// وحالة مخزَّنة تصير خاطئة لحظة تعطّل تلك المهمة.
-  startsAt              DateTime?
-  endsAt                DateTime?
+  startsAt           DateTime?
+  endsAt             DateTime?
   /// عدد المقاعد. `null` = بلا حدّ. الجلسة المباشرة لها سعة حقيقية، وبيعٌ
   /// بلا حدّ يعني طلبات استرداد.
-  seats                 Int?
+  seats              Int?
   /// يُقفل التسجيل قبل البدء. بلا قيمة يُقفل عند `startsAt`.
-  enrollmentClosesAt    DateTime?
+  enrollmentClosesAt DateTime?
   /// رابط دعوة ديسكورد خاص بهذا المعسكر — لا يُكشف إلا لمن اشترى.
-  discordUrl            String?
+  discordUrl         String?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -505,12 +505,12 @@ model Lesson {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  module      Module           @relation(fields: [moduleId], references: [id], onDelete: Cascade)
-  resources   LessonResource[]
+  module       Module           @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  resources    LessonResource[]
   progress     LessonProgress[]
   assignments  Assignment[]
   codeSnippets CodeSnippet[]
-  quizzes     Quiz[]
+  quizzes      Quiz[]
 
   @@index([moduleId])
   @@index([type])
@@ -770,6 +770,11 @@ model Payment {
   paidAt           DateTime?
   refundedAt       DateTime?
 
+  /// مالك الحصة والنسبة والمبلغ وقت إنشاء عملية الشراء؛ لا تتغير بتعديل الدورة أو الإعداد لاحقاً.
+  earningMentorId        String?  @db.Uuid
+  mentorSharePctSnapshot Decimal? @db.Decimal(5, 2)
+  mentorShareAmount      Decimal? @db.Decimal(10, 2)
+
   /// سعر القائمة قبل الخصم — يبقى محفوظاً حتى لو تغيّر سعر الدورة أو الخطة لاحقاً
   originalAmount Decimal? @db.Decimal(10, 2)
   discountAmount Decimal? @db.Decimal(10, 2)
@@ -778,11 +783,11 @@ model Payment {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  course       Course?            @relation(fields: [courseId], references: [id])
-  subscription Subscription?      @relation(fields: [subscriptionId], references: [id])
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course       Course?           @relation(fields: [courseId], references: [id])
+  subscription Subscription?     @relation(fields: [subscriptionId], references: [id])
   invoice      Invoice?
-  coupon       Coupon?            @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  coupon       Coupon?           @relation(fields: [couponId], references: [id], onDelete: SetNull)
   redemption   CouponRedemption?
 
   @@index([userId])
@@ -792,6 +797,7 @@ model Payment {
   @@index([subscriptionId])
   @@index([moyasarPaymentId])
   @@index([couponId])
+  @@index([earningMentorId, status, paidAt])
   /// تقارير الإيرادات تفلتر PAID وترتّب بـpaidAt
   @@index([status, paidAt])
   @@map("payments")
@@ -823,12 +829,12 @@ model Coupon {
   code        String  @unique
   description String?
 
-  type  CouponType
-  value Decimal    @db.Decimal(10, 2)
+  type        CouponType
+  value       Decimal    @db.Decimal(10, 2)
   /// سقف الخصم بالريال (للنِسَب فقط) — بلا سقف إن كان null
-  maxDiscount Decimal? @db.Decimal(10, 2)
+  maxDiscount Decimal?   @db.Decimal(10, 2)
   /// أقل مبلغ شراء يفعّل الكوبون
-  minAmount   Decimal? @db.Decimal(10, 2)
+  minAmount   Decimal?   @db.Decimal(10, 2)
 
   scope     CouponScope @default(ALL)
   /// يُقرأ فقط عندما scope = SPECIFIC_COURSES
@@ -1293,18 +1299,18 @@ enum AnnouncementAudience {
 }
 
 model Announcement {
-  id          String               @id @default(uuid()) @db.Uuid
-  title       String
-  body        String
-  audience    AnnouncementAudience @default(ALL)
-  isPublished Boolean              @default(false)
-  publishedAt DateTime?
-  expiresAt   DateTime?
+  id            String               @id @default(uuid()) @db.Uuid
+  title         String
+  body          String
+  audience      AnnouncementAudience @default(ALL)
+  isPublished   Boolean              @default(false)
+  publishedAt   DateTime?
+  expiresAt     DateTime?
   /// عدد المستخدمين الذين وصلهم الإعلان عند النشر (إشعار داخل المنصة)
-  notifiedCount Int                @default(0)
+  notifiedCount Int                  @default(0)
   /// عدد رسائل البريد المُرسلة فعلاً (صفر إن كان البريد غير مضبوط)
-  emailedCount  Int                @default(0)
-  createdById String?              @db.Uuid
+  emailedCount  Int                  @default(0)
+  createdById   String?              @db.Uuid
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1337,22 +1343,22 @@ enum SessionStatus {
 /// الجلسات الجماعية التي ينشئها المرشد مباشرةً تتركه فارغاً. القيد `@unique`
 /// عليه هو ما يمنع حجز الفتحة نفسها مرتين — الحماية في القاعدة لا في الكود.
 model LiveSession {
-  id           String        @id @default(uuid()) @db.Uuid
-  mentorId     String        @db.Uuid
-  courseId     String?       @db.Uuid
-  scheduleId   String?       @unique @db.Uuid
-  title        String
-  description  String?
-  kind         SessionKind   @default(ONE_ON_ONE)
-  status       SessionStatus @default(SCHEDULED)
-  startAt      DateTime
-  endAt        DateTime
-  meetingUrl   String?
+  id                    String        @id @default(uuid()) @db.Uuid
+  mentorId              String        @db.Uuid
+  courseId              String?       @db.Uuid
+  scheduleId            String?       @unique @db.Uuid
+  title                 String
+  description           String?
+  kind                  SessionKind   @default(ONE_ON_ONE)
+  status                SessionStatus @default(SCHEDULED)
+  startAt               DateTime
+  endAt                 DateTime
+  meetingUrl            String?
   /// الحد الأقصى للمشاركين — واحد للجلسة الفردية
-  capacity     Int           @default(1)
+  capacity              Int           @default(1)
   /// ملخص يكتبه المرشد عند إنهاء الجلسة ويُرسل للمشاركين
-  summary      String?
-  recordingUrl String?
+  summary               String?
+  recordingUrl          String?
   /// وقت إرسال كل تذكير — بدونه تُعيد المهمة المجدولة الإرسال في كل دورة
   remindedDayBeforeAt   DateTime?
   remindedBeforeStartAt DateTime?

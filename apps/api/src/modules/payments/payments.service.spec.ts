@@ -1,18 +1,18 @@
-import { describe, expect, it, vi } from 'vitest';
-import { PaymentsService } from './payments.service';
-import type { VerifiedWebhook } from './providers/payment-provider.interface';
+import { describe, expect, it, vi } from "vitest";
+import { PaymentsService } from "./payments.service";
+import type { VerifiedWebhook } from "./providers/payment-provider.interface";
 
 /** دفعة اشتراك مدفوعة أصلاً — نقطة انطلاق كل سيناريوهات التجديد */
 function paidSubscriptionPayment(metadata: Record<string, unknown> = {}) {
   return {
-    id: 'etra-payment-1',
-    userId: 'user-1',
-    type: 'SUBSCRIPTION',
-    status: 'PAID',
-    provider: 'STREAMPAY',
+    id: "etra-payment-1",
+    userId: "user-1",
+    type: "SUBSCRIPTION",
+    status: "PAID",
+    provider: "STREAMPAY",
     amount: 49,
-    currency: 'SAR',
-    subscriptionId: 'sub-etra-1',
+    currency: "SAR",
+    subscriptionId: "sub-etra-1",
     metadata,
   };
 }
@@ -22,9 +22,11 @@ function buildService(options: {
   payment?: unknown;
   existingRenewal?: unknown;
 }) {
-  const paymentCreate = vi.fn().mockImplementation(({ data }) =>
-    Promise.resolve({ ...data, id: 'renewal-payment-1' }),
-  );
+  const paymentCreate = vi
+    .fn()
+    .mockImplementation(({ data }) =>
+      Promise.resolve({ ...data, id: "renewal-payment-1" }),
+    );
   const paymentUpdate = vi.fn().mockResolvedValue({});
   const prisma = {
     payment: {
@@ -53,12 +55,12 @@ function buildService(options: {
     hasLiveEnrollment: vi.fn().mockResolvedValue(false),
   };
   const provider = {
-    name: 'STREAMPAY',
+    name: "STREAMPAY",
     verifyWebhook: vi.fn().mockResolvedValue({
-      providerPaymentId: 'pay_x',
-      status: 'paid',
+      providerPaymentId: "pay_x",
+      status: "paid",
       amount: 49,
-      metadata: { paymentId: 'etra-payment-1' },
+      metadata: { paymentId: "etra-payment-1" },
       ...options.verified,
     } satisfies VerifiedWebhook),
   };
@@ -95,31 +97,32 @@ function buildService(options: {
   };
 }
 
-describe('PaymentsService — الكوبونات', () => {
+describe("PaymentsService — الكوبونات", () => {
   /** بيئة كافية لاختبار createCoursePayment مع كوبون */
   function buildCheckout(options: { discount: number; listPrice: number }) {
     const finalAmount = options.listPrice - options.discount;
     const created = {
-      id: 'payment-1',
-      userId: 'user-1',
-      type: 'ONE_TIME',
-      status: 'PENDING',
-      provider: 'STREAMPAY',
+      id: "payment-1",
+      userId: "user-1",
+      type: "ONE_TIME",
+      status: "PENDING",
+      provider: "STREAMPAY",
       amount: finalAmount,
-      currency: 'SAR',
-      courseId: 'course-1',
-      couponId: 'coupon-1',
+      currency: "SAR",
+      courseId: "course-1",
+      couponId: "coupon-1",
       discountAmount: options.discount,
-      description: 'شراء دورة: دورة',
+      description: "شراء دورة: دورة",
       metadata: {},
     };
     const prisma = {
       course: {
         findFirst: vi.fn().mockResolvedValue({
-          id: 'course-1',
-          title: 'دورة',
+          id: "course-1",
+          title: "دورة",
           price: options.listPrice,
           isFree: false,
+          mentorId: "mentor-1",
         }),
       },
       payment: {
@@ -133,12 +136,12 @@ describe('PaymentsService — الكوبونات', () => {
       user: {
         findUnique: vi
           .fn()
-          .mockResolvedValue({ email: 'a@b.co', fullName: 'أحمد' }),
+          .mockResolvedValue({ email: "a@b.co", fullName: "أحمد" }),
       },
     };
     const coupons = {
       resolveForPurchase: vi.fn().mockResolvedValue({
-        coupon: { id: 'coupon-1', code: 'SAVE' },
+        coupon: { id: "coupon-1", code: "SAVE" },
         discount: options.discount,
         finalAmount,
       }),
@@ -149,15 +152,18 @@ describe('PaymentsService — الكوبونات', () => {
       hasLiveEnrollment: vi.fn().mockResolvedValue(false),
     };
     const provider = {
-      name: 'STREAMPAY',
+      name: "STREAMPAY",
       createPayment: vi
         .fn()
-        .mockResolvedValue({ providerPaymentId: 'pl_1', paymentUrl: 'https://pay' }),
+        .mockResolvedValue({
+          providerPaymentId: "pl_1",
+          paymentUrl: "https://pay",
+        }),
     };
 
     const service = new PaymentsService(
       prisma as never,
-      { get: () => 'https://etra.test' } as never,
+      { get: () => "https://etra.test" } as never,
       provider as never,
       enrollments as never,
       { activate: vi.fn() } as never,
@@ -166,25 +172,29 @@ describe('PaymentsService — الكوبونات', () => {
       { isConfigured: true, send: vi.fn().mockResolvedValue(true) } as never,
       { issueForPayment: vi.fn().mockResolvedValue(null) } as never,
       coupons as never,
-      { planPrice: vi.fn(), planName: vi.fn() } as never,
       {
-      ensurePurchasable: vi.fn(),
-      ensureRefundable: vi.fn(),
-      noteOversellAtSettlement: vi.fn(),
-    } as never,
+        planPrice: vi.fn(),
+        planName: vi.fn(),
+        mentorSharePct: vi.fn().mockResolvedValue(40),
+      } as never,
+      {
+        ensurePurchasable: vi.fn(),
+        ensureRefundable: vi.fn(),
+        noteOversellAtSettlement: vi.fn(),
+      } as never,
     );
     return { service, prisma, coupons, provider, enrollments };
   }
 
-  it('يخصم قيمة الكوبون ويحفظ سعر القائمة على الدفعة', async () => {
+  it("يخصم قيمة الكوبون ويحفظ سعر القائمة على الدفعة", async () => {
     const { service, prisma, provider } = buildCheckout({
       listPrice: 499,
       discount: 100,
     });
 
-    await service.createCoursePayment('user-1', {
-      courseId: 'course-1',
-      couponCode: 'SAVE',
+    await service.createCoursePayment("user-1", {
+      courseId: "course-1",
+      couponCode: "SAVE",
     } as never);
 
     expect(prisma.payment.create).toHaveBeenCalledWith(
@@ -193,7 +203,10 @@ describe('PaymentsService — الكوبونات', () => {
           amount: 399,
           originalAmount: 499,
           discountAmount: 100,
-          couponId: 'coupon-1',
+          couponId: "coupon-1",
+          earningMentorId: "mentor-1",
+          mentorSharePctSnapshot: 40,
+          mentorShareAmount: 159.6,
         }),
       }),
     );
@@ -203,212 +216,221 @@ describe('PaymentsService — الكوبونات', () => {
     );
   });
 
-  it('خصم 100% يسجّل الشراء محلياً بلا مرور على البوابة', async () => {
+  it("خصم 100% يسجّل الشراء محلياً بلا مرور على البوابة", async () => {
     const { service, provider, enrollments, coupons } = buildCheckout({
       listPrice: 499,
       discount: 499,
     });
 
-    const { payment, paymentUrl } = await service.createCoursePayment('user-1', {
-      courseId: 'course-1',
-      couponCode: 'FREE100',
-    } as never);
+    const { payment, paymentUrl } = await service.createCoursePayment(
+      "user-1",
+      {
+        courseId: "course-1",
+        couponCode: "FREE100",
+      } as never,
+    );
 
     expect(provider.createPayment).not.toHaveBeenCalled();
-    expect(payment.status).toBe('PAID');
+    expect(payment.status).toBe("PAID");
     expect(enrollments.enrollAfterPayment).toHaveBeenCalledWith(
-      'user-1',
-      'course-1',
+      "user-1",
+      "course-1",
     );
-    expect(paymentUrl).toContain('/payment/callback?paymentId=payment-1');
+    expect(paymentUrl).toContain("/payment/callback?paymentId=payment-1");
     // الاستهلاك يُسجَّل لأن الشراء تمّ فعلاً
     expect(coupons.recordRedemption).toHaveBeenCalledWith(
-      expect.objectContaining({ couponId: 'coupon-1', discountAmount: 499 }),
+      expect.objectContaining({ couponId: "coupon-1", discountAmount: 499 }),
     );
   });
 
-  it('لا يستهلك الكوبون عند إنشاء دفعة تنتظر السداد', async () => {
-    const { service, coupons } = buildCheckout({ listPrice: 499, discount: 100 });
+  it("لا يستهلك الكوبون عند إنشاء دفعة تنتظر السداد", async () => {
+    const { service, coupons } = buildCheckout({
+      listPrice: 499,
+      discount: 100,
+    });
 
-    await service.createCoursePayment('user-1', {
-      courseId: 'course-1',
-      couponCode: 'SAVE',
+    await service.createCoursePayment("user-1", {
+      courseId: "course-1",
+      couponCode: "SAVE",
     } as never);
 
     expect(coupons.recordRedemption).not.toHaveBeenCalled();
   });
 });
 
-describe('PaymentsService.handleWebhook — تجديد الاشتراك', () => {
-  it('لا يعتبر فاتورة الشراء الأولى تجديداً، بل يثبّت معرّفها على الدفعة', async () => {
-    const { service, paymentCreate, paymentUpdate, subscriptions } = buildService({
-      verified: {
-        eventType: 'INVOICE_COMPLETED',
-        providerInvoiceId: 'inv_1',
-        providerSubscriptionId: 'sp_sub_1',
-      },
-      payment: paidSubscriptionPayment(),
-    });
+describe("PaymentsService.handleWebhook — تجديد الاشتراك", () => {
+  it("لا يعتبر فاتورة الشراء الأولى تجديداً، بل يثبّت معرّفها على الدفعة", async () => {
+    const { service, paymentCreate, paymentUpdate, subscriptions } =
+      buildService({
+        verified: {
+          eventType: "INVOICE_COMPLETED",
+          providerInvoiceId: "inv_1",
+          providerSubscriptionId: "sp_sub_1",
+        },
+        payment: paidSubscriptionPayment(),
+      });
 
-    await service.handleWebhook('{}', 'sig');
+    await service.handleWebhook("{}", "sig");
 
     expect(paymentCreate).not.toHaveBeenCalled();
     expect(subscriptions.renew).not.toHaveBeenCalled();
     expect(paymentUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          metadata: expect.objectContaining({ invoiceId: 'inv_1' }),
+          metadata: expect.objectContaining({ invoiceId: "inv_1" }),
         }),
       }),
     );
     // يربط معرّف الاشتراك لدى البوابة لمطابقة الأحداث القادمة
     expect(subscriptions.linkProviderSubscription).toHaveBeenCalledWith(
-      'sub-etra-1',
-      'sp_sub_1',
+      "sub-etra-1",
+      "sp_sub_1",
     );
   });
 
-  it('فاتورة لاحقة بمعرّف مختلف = تجديد: دفعة جديدة + تمديد الاشتراك + إشعار', async () => {
-    const periodEnd = new Date('2026-09-01T00:00:00.000Z');
-    const { service, paymentCreate, subscriptions, notifications } = buildService({
-      verified: {
-        eventType: 'INVOICE_COMPLETED',
-        providerInvoiceId: 'inv_2',
-        providerSubscriptionId: 'sp_sub_1',
-        periodEnd,
-        amount: 49,
-      },
-      payment: paidSubscriptionPayment({ invoiceId: 'inv_1' }),
-    });
+  it("فاتورة لاحقة بمعرّف مختلف = تجديد: دفعة جديدة + تمديد الاشتراك + إشعار", async () => {
+    const periodEnd = new Date("2026-09-01T00:00:00.000Z");
+    const { service, paymentCreate, subscriptions, notifications } =
+      buildService({
+        verified: {
+          eventType: "INVOICE_COMPLETED",
+          providerInvoiceId: "inv_2",
+          providerSubscriptionId: "sp_sub_1",
+          periodEnd,
+          amount: 49,
+        },
+        payment: paidSubscriptionPayment({ invoiceId: "inv_1" }),
+      });
 
-    await service.handleWebhook('{}', 'sig');
+    await service.handleWebhook("{}", "sig");
 
     expect(paymentCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          status: 'PAID',
-          type: 'SUBSCRIPTION',
-          subscriptionId: 'sub-etra-1',
-          moyasarPaymentId: 'inv_2',
+          status: "PAID",
+          type: "SUBSCRIPTION",
+          subscriptionId: "sub-etra-1",
+          moyasarPaymentId: "inv_2",
         }),
       }),
     );
     expect(subscriptions.renew).toHaveBeenCalledWith(
-      'sub-etra-1',
+      "sub-etra-1",
       periodEnd,
-      'sp_sub_1',
+      "sp_sub_1",
     );
     expect(notifications.create).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'تم تجديد اشتراكك' }),
+      expect.objectContaining({ title: "تم تجديد اشتراكك" }),
     );
   });
 
-  it('لا يكرّر التجديد عند إعادة إرسال نفس فاتورة التجديد', async () => {
+  it("لا يكرّر التجديد عند إعادة إرسال نفس فاتورة التجديد", async () => {
     const { service, paymentCreate, subscriptions } = buildService({
       verified: {
-        eventType: 'INVOICE_COMPLETED',
-        providerInvoiceId: 'inv_2',
-        providerSubscriptionId: 'sp_sub_1',
+        eventType: "INVOICE_COMPLETED",
+        providerInvoiceId: "inv_2",
+        providerSubscriptionId: "sp_sub_1",
       },
-      payment: paidSubscriptionPayment({ invoiceId: 'inv_1' }),
-      existingRenewal: { id: 'renewal-payment-1', moyasarPaymentId: 'inv_2' },
+      payment: paidSubscriptionPayment({ invoiceId: "inv_1" }),
+      existingRenewal: { id: "renewal-payment-1", moyasarPaymentId: "inv_2" },
     });
 
-    await service.handleWebhook('{}', 'sig');
+    await service.handleWebhook("{}", "sig");
 
     expect(paymentCreate).not.toHaveBeenCalled();
     expect(subscriptions.renew).not.toHaveBeenCalled();
   });
 
-  it('PAYMENT_REFUNDED يسحب التسجيل ويعلّم الدفعة REFUNDED', async () => {
+  it("PAYMENT_REFUNDED يسحب التسجيل ويعلّم الدفعة REFUNDED", async () => {
     const { service, prisma, enrollments, notifications, paymentUpdate } =
       buildService({
         verified: {
-          eventType: 'PAYMENT_REFUNDED',
-          status: 'refunded',
-          providerInvoiceId: 'inv_9',
+          eventType: "PAYMENT_REFUNDED",
+          status: "refunded",
+          providerInvoiceId: "inv_9",
         },
         payment: {
-          id: 'etra-payment-2',
-          userId: 'user-1',
-          type: 'ONE_TIME',
-          status: 'PAID',
-          provider: 'STREAMPAY',
+          id: "etra-payment-2",
+          userId: "user-1",
+          type: "ONE_TIME",
+          status: "PAID",
+          provider: "STREAMPAY",
           amount: 499,
-          currency: 'SAR',
-          courseId: 'course-1',
+          currency: "SAR",
+          courseId: "course-1",
           metadata: {},
         },
       });
 
-    await service.handleWebhook('{}', 'sig');
+    await service.handleWebhook("{}", "sig");
 
     expect(paymentUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ status: 'REFUNDED' }),
+        data: expect.objectContaining({ status: "REFUNDED" }),
       }),
     );
     expect(enrollments.revokeAfterRefund).toHaveBeenCalledWith(
-      'user-1',
-      'course-1',
+      "user-1",
+      "course-1",
     );
     expect(notifications.create).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'تم استرداد مبلغ دفعتك' }),
+      expect.objectContaining({ title: "تم استرداد مبلغ دفعتك" }),
     );
     expect(prisma.payment.create).not.toHaveBeenCalled();
   });
 
-  it('لا يكرّر الاسترداد لدفعة مستردّة أصلاً', async () => {
+  it("لا يكرّر الاسترداد لدفعة مستردّة أصلاً", async () => {
     const { service, paymentUpdate, enrollments } = buildService({
-      verified: { eventType: 'PAYMENT_REFUNDED', status: 'refunded' },
+      verified: { eventType: "PAYMENT_REFUNDED", status: "refunded" },
       payment: {
-        id: 'etra-payment-2',
-        userId: 'user-1',
-        type: 'ONE_TIME',
-        status: 'REFUNDED',
-        provider: 'STREAMPAY',
+        id: "etra-payment-2",
+        userId: "user-1",
+        type: "ONE_TIME",
+        status: "REFUNDED",
+        provider: "STREAMPAY",
         amount: 499,
-        currency: 'SAR',
-        courseId: 'course-1',
+        currency: "SAR",
+        courseId: "course-1",
         metadata: {},
       },
     });
 
-    await service.handleWebhook('{}', 'sig');
+    await service.handleWebhook("{}", "sig");
 
     expect(paymentUpdate).not.toHaveBeenCalled();
     expect(enrollments.revokeAfterRefund).not.toHaveBeenCalled();
   });
 
-  it('SUBSCRIPTION_CANCELED يلغي الاشتراك المطابق ولا يلمس الدفعات', async () => {
-    const { service, subscriptions, notifications, paymentCreate } = buildService({
-      verified: {
-        eventType: 'SUBSCRIPTION_CANCELED',
-        status: 'pending',
-        providerSubscriptionId: 'sp_sub_1',
-        metadata: {},
-      },
-    });
+  it("SUBSCRIPTION_CANCELED يلغي الاشتراك المطابق ولا يلمس الدفعات", async () => {
+    const { service, subscriptions, notifications, paymentCreate } =
+      buildService({
+        verified: {
+          eventType: "SUBSCRIPTION_CANCELED",
+          status: "pending",
+          providerSubscriptionId: "sp_sub_1",
+          metadata: {},
+        },
+      });
     subscriptions.findByProviderSubscriptionId.mockResolvedValue({
-      id: 'sub-etra-1',
-      userId: 'user-1',
-      status: 'ACTIVE',
+      id: "sub-etra-1",
+      userId: "user-1",
+      status: "ACTIVE",
     });
 
-    await service.handleWebhook('{}', 'sig');
+    await service.handleWebhook("{}", "sig");
 
-    expect(subscriptions.cancelFromProvider).toHaveBeenCalledWith('sub-etra-1');
+    expect(subscriptions.cancelFromProvider).toHaveBeenCalledWith("sub-etra-1");
     expect(paymentCreate).not.toHaveBeenCalled();
     expect(notifications.create).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'SUBSCRIPTION' }),
+      expect.objectContaining({ type: "SUBSCRIPTION" }),
     );
   });
 });
 
-describe('PaymentsService.refundByAdmin', () => {
+describe("PaymentsService.refundByAdmin", () => {
   function buildRefund(payment: unknown) {
     const built = buildService({ verified: {}, payment });
-    const refund = vi.fn().mockResolvedValue({ providerRefundId: 'r_1' });
+    const refund = vi.fn().mockResolvedValue({ providerRefundId: "r_1" });
     // البوابة في الحزمة الأساسية بلا refund — نُلحقه هنا
     (built.service as unknown as { provider: { refund: unknown } }).provider = {
       ...(built.service as unknown as { provider: object }).provider,
@@ -418,60 +440,71 @@ describe('PaymentsService.refundByAdmin', () => {
   }
 
   const paidCoursePayment = {
-    id: 'p-1',
-    userId: 'user-1',
-    type: 'ONE_TIME',
-    status: 'PAID',
+    id: "p-1",
+    userId: "user-1",
+    type: "ONE_TIME",
+    status: "PAID",
     amount: 499,
-    currency: 'SAR',
-    courseId: 'course-1',
-    moyasarPaymentId: 'link_abc',
-    metadata: { invoiceId: 'inv_9' },
+    currency: "SAR",
+    courseId: "course-1",
+    moyasarPaymentId: "link_abc",
+    metadata: { invoiceId: "inv_9" },
   };
 
-  it('يطلب الاسترداد من البوابة ثم يسحب الوصول فوراً', async () => {
+  it("يطلب الاسترداد من البوابة ثم يسحب الوصول فوراً", async () => {
     const { service, refund, enrollments, paymentUpdate } =
       buildRefund(paidCoursePayment);
 
-    await expect(service.refundByAdmin('p-1', 'REQUESTED_BY_CUSTOMER')).resolves.toEqual({
-      status: 'REFUNDED',
+    await expect(
+      service.refundByAdmin("p-1", "REQUESTED_BY_CUSTOMER"),
+    ).resolves.toEqual({
+      status: "REFUNDED",
     });
 
     // معرّف الفاتورة يُمرَّر: مسار استرداد StreamPay لا يقبل معرّف رابط الدفع
     expect(refund).toHaveBeenCalledWith(
       expect.objectContaining({
-        providerPaymentId: 'link_abc',
-        providerInvoiceId: 'inv_9',
+        providerPaymentId: "link_abc",
+        providerInvoiceId: "inv_9",
         amount: 499,
-        reason: 'REQUESTED_BY_CUSTOMER',
+        reason: "REQUESTED_BY_CUSTOMER",
       }),
     );
     expect(paymentUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ status: 'REFUNDED' }) }),
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "REFUNDED" }),
+      }),
     );
     // لا ننتظر webhook: قد يكون الحدث غير مفعّل فيبقى الوصول قائماً
-    expect(enrollments.revokeAfterRefund).toHaveBeenCalledWith('user-1', 'course-1');
+    expect(enrollments.revokeAfterRefund).toHaveBeenCalledWith(
+      "user-1",
+      "course-1",
+    );
   });
 
-  it('لا يسحب الوصول إذا رفضت البوابة الاسترداد', async () => {
+  it("لا يسحب الوصول إذا رفضت البوابة الاسترداد", async () => {
     const { service, refund, enrollments, paymentUpdate } =
       buildRefund(paidCoursePayment);
-    refund.mockRejectedValue(new Error('فشل طلب StreamPay (400)'));
+    refund.mockRejectedValue(new Error("فشل طلب StreamPay (400)"));
 
-    await expect(service.refundByAdmin('p-1', 'OTHER')).rejects.toThrow();
+    await expect(service.refundByAdmin("p-1", "OTHER")).rejects.toThrow();
 
     expect(paymentUpdate).not.toHaveBeenCalled();
     expect(enrollments.revokeAfterRefund).not.toHaveBeenCalled();
   });
 
-  it('يرفض استرداد دفعة غير مدفوعة، ويمرّ بلا أثر على المستردّة أصلاً', async () => {
-    const pending = buildRefund({ ...paidCoursePayment, status: 'PENDING' });
-    await expect(pending.service.refundByAdmin('p-1', 'OTHER')).rejects.toThrow();
+  it("يرفض استرداد دفعة غير مدفوعة، ويمرّ بلا أثر على المستردّة أصلاً", async () => {
+    const pending = buildRefund({ ...paidCoursePayment, status: "PENDING" });
+    await expect(
+      pending.service.refundByAdmin("p-1", "OTHER"),
+    ).rejects.toThrow();
     expect(pending.refund).not.toHaveBeenCalled();
 
-    const already = buildRefund({ ...paidCoursePayment, status: 'REFUNDED' });
-    await expect(already.service.refundByAdmin('p-1', 'OTHER')).resolves.toEqual({
-      status: 'REFUNDED',
+    const already = buildRefund({ ...paidCoursePayment, status: "REFUNDED" });
+    await expect(
+      already.service.refundByAdmin("p-1", "OTHER"),
+    ).resolves.toEqual({
+      status: "REFUNDED",
     });
     expect(already.refund).not.toHaveBeenCalled();
   });
