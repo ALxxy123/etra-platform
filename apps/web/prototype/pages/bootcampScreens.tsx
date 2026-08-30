@@ -17,7 +17,6 @@ import {
 } from "../lib/bootcampEditorial";
 import {
   bootcampBadge,
-  discountPercent,
   formatBootcampRange,
   type Bootcamp,
 } from "../lib/bootcamps";
@@ -27,6 +26,7 @@ import { useBackendResource } from "../lib/useBackendResource";
 import { AnalyticsEvent, track } from "../../lib/analytics";
 import { CampCard } from "../components/CampCard/CampCard";
 import { bootcampCover } from "../lib/bootcampMedia";
+import { bootcampPricing } from "../lib/bootcampPricing";
 import { BootcampResourceState } from "./editorial/BootcampResourceState";
 import "./bootcamps.css";
 
@@ -165,7 +165,7 @@ export function BootcampDetailPage() {
   const { course } = bootcamp;
   const badge = bootcampBadge(bootcamp);
   const cover = bootcampCover(bootcamp);
-  const off = discountPercent(bootcamp);
+  const pricing = bootcampPricing(bootcamp);
   const action = bootcampPrimaryAction(bootcamp);
   const status = bootcamp.enrollmentOpen
     ? bootcamp.state === "RUNNING"
@@ -217,8 +217,9 @@ export function BootcampDetailPage() {
           كل المعسكرات ←
         </Link>
 
+        {/* تسمية تصنيفية لا رقم: «01» كان ثابتاً في كل معسكر فلا يدلّ على شيء. */}
         <p className="bootcamps-index">
-          01 / <span>{status}</span>
+          معسكر / <span>{status}</span>
         </p>
 
         <header className="bootcamp-detail__header">
@@ -236,20 +237,39 @@ export function BootcampDetailPage() {
             {badge ? (
               <span className="bootcamp-detail__status">{badge.text}</span>
             ) : null}
+            {/*
+              التسعير من `bootcampPricing` كالبطاقة تماماً. كان يُحسب هنا
+              مستقلاً، فسعر غير مضبوط يصل صفراً فيُعرض «مجاناً» — وهو ادّعاء
+              لا تعرفه القاعدة.
+            */}
             <p className="bootcamp-detail__price">
-              <SaudiRiyalAmount
-                amount={course.isFree ? 0 : Number(course.price)}
-                fractionDigits={0}
-                freeLabel
-              />
-              {off ? (
-                <s>
+              {pricing.kind === "free" ? (
+                <span>مجاناً</span>
+              ) : pricing.kind === "unknown" ? (
+                <span className="bootcamp-detail__price-pending">
+                  السعر يُعلن قريباً
+                </span>
+              ) : (
+                <>
                   <SaudiRiyalAmount
-                    amount={Number(course.compareAtPrice)}
+                    amount={pricing.price}
                     fractionDigits={0}
                   />
-                </s>
-              ) : null}
+                  {pricing.compareAt !== null ? (
+                    <>
+                      <s>
+                        <SaudiRiyalAmount
+                          amount={pricing.compareAt}
+                          fractionDigits={0}
+                        />
+                      </s>
+                      <span className="bootcamp-detail__discount">
+                        خصم {formatArNumber(pricing.discountPercent ?? 0)}٪
+                      </span>
+                    </>
+                  ) : null}
+                </>
+              )}
             </p>
 
             {bootcamp.state === "ENDED" ? (

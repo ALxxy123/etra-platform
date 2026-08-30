@@ -46,7 +46,13 @@ it("أسعار المنتجات وحدها تطلب «مجاناً» — لا أ
   ];
   for (const path of priceSurfaces) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8");
-    expect(source, path).toContain("freeLabel");
+    /*
+     * المطلوب أن يظهر «مجاناً» للسعر صفراً، لا أن تُستعمل خاصّية بعينها.
+     * وصفحة المعسكر تعرضه من فرع صريح في `bootcampPricing` بدل الخاصّية،
+     * لأنها تميّز الصفر عن **السعر غير المضبوط** — والخاصّية وحدها تخلط
+     * بينهما فتعلن «مجاناً» عن معسكر لم يُسعَّر بعد.
+     */
+    expect(source, path).toMatch(/freeLabel|مجاناً/);
   }
 
   // لوحة الأدمن تعرض مبالغ لا أسعاراً: إيرادات وحصصاً ومعاملات.
