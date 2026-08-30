@@ -22,6 +22,7 @@ import { formatArNumber } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
 import { AnalyticsEvent, track } from "../../lib/analytics";
 import { CampCard } from "../components/CampCard/CampCard";
+import { CampGridSkeleton } from "../components/CampCard/CampCardSkeleton";
 import {
   NO_FILTERS,
   availableLevels,
@@ -101,19 +102,7 @@ export function BootcampsPage() {
             </div>
           )
         ) : bootcamps.status === "loading" ? (
-          // هيكل مطابق لشكل البطاقة: يمنع قفزة التخطيط عند وصول البيانات.
-          <div className="camp-grid" aria-busy="true" aria-live="polite">
-            {[0, 1, 2].map((index) => (
-              <div className="camp-card-skeleton" key={index}>
-                <div className="camp-card-skeleton__media" />
-                <div className="camp-card-skeleton__body">
-                  <div className="camp-card-skeleton__line camp-card-skeleton__line--short" />
-                  <div className="camp-card-skeleton__line camp-card-skeleton__line--title" />
-                  <div className="camp-card-skeleton__line" />
-                </div>
-              </div>
-            ))}
-          </div>
+          <CampGridSkeleton />
         ) : (
           <BootcampResourceState
             status={bootcamps.status}
