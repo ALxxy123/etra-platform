@@ -32,6 +32,7 @@ import { Container } from '../components/Container/Container'
 import { EmbeddedCheckout } from '../components/EmbeddedCheckout/EmbeddedCheckout'
 import { Logo } from '../components/Logo/Logo'
 import { SaudiRiyalAmount } from '../components/SaudiRiyalAmount/SaudiRiyalAmount'
+import { StudentDiscountNotice } from '../components/StudentDiscountNotice/StudentDiscountNotice'
 import {
   InputField,
   SelectField,
@@ -1173,6 +1174,20 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                   إجمالي السلة{' '}
                   <SaudiRiyalAmount amount={cartTotal} fractionDigits={2} />
                 </p>
+              ) : null}
+
+              {/*
+                الخصم يُشهَر لمن لم ينله بعد.
+                `alreadyVerified` تُشتقّ من التسعيرة نفسها لا من حالة محفوظة:
+                وجود سطر «خصم الطالب» يعني أنه مطبَّق فعلاً، فتكرار الدعوة
+                عليه ضجيج. ولا دعوة حين يكون المستحقّ صفراً أصلاً.
+              */}
+              {amountDue > 0 ? (
+                <StudentDiscountNotice
+                  alreadyVerified={(quote?.studentDiscount ?? 0) > 0}
+                  subject="هذه الدورة"
+                  className="checkout-summary__student-notice"
+                />
               ) : null}
             </div>
 

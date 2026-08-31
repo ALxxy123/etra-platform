@@ -6,6 +6,7 @@ import { Button } from "../components/Button/Button";
 import { Container } from "../components/Container/Container";
 import { EmbeddedCheckout } from "../components/EmbeddedCheckout/EmbeddedCheckout";
 import { SaudiRiyalAmount } from "../components/SaudiRiyalAmount/SaudiRiyalAmount";
+import { StudentDiscountNotice } from "../components/StudentDiscountNotice/StudentDiscountNotice";
 import { backendErrorMessage, backendPost } from "../lib/backendClient";
 import type { CheckoutResponse, CheckoutSession } from "./publicScreens";
 import {
@@ -635,6 +636,16 @@ export function BootcampDetailPage() {
                 كاملةً.
               </p>
             ) : null}
+
+            {/*
+              الخصم يُشهَر قبل الدفع لا بعده.
+              كان الطالب يشتري بالسعر الكامل وهو لا يدري أن له خصماً — النسبة
+              لا تظهر إلا في صفحة التوثيق. ولا يُعرض للمعسكر المجاني: لا خصم
+              على صفر.
+            */}
+            {pricing.kind === "free" ? null : (
+              <StudentDiscountNotice subject="هذا المعسكر" />
+            )}
 
             {bootcamp.enrollmentOpen ? (
               <Button

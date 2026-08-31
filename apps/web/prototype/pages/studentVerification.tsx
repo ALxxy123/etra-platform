@@ -10,6 +10,12 @@ import { DashboardResourceState } from '../components/ResourceState/ResourceStat
 import { backendErrorMessage, backendPost } from '../lib/backendClient'
 import { formatArPercent } from '../lib/formatAr'
 import { uploadFileToStorage } from '../lib/storageUpload'
+import {
+  NO_PROGRAM,
+  programIsLive,
+  verificationPeriodLabel,
+  type StudentProgram,
+} from '../lib/studentProgram'
 import { useBackendResource } from '../lib/useBackendResource'
 import {
   NO_UNIVERSITIES,
@@ -71,8 +77,22 @@ export function StudentVerification() {
     errorMessage: '',
   })
 
+  /*
+   * تفاصيل البرنامج من مسار عام — النسبة والمدة إعدادان في الخادم.
+   * يفشل صامتاً: غياب الشرح لا يمنع التوثيق، ورسالة خطأ فوق النموذج تُقلق
+   * بلا سبب يخصّ المستخدم.
+   */
+  const program = useBackendResource<StudentProgram>({
+    path: '/student-verification/program',
+    initial: NO_PROGRAM,
+    auth: false,
+    isEmpty: () => false,
+    errorMessage: '',
+  })
+
   const status = statusResource.data
   const stage = stageOf(status, { codeRequested, unsupported })
+  const periodLabel = verificationPeriodLabel(program.data.verificationMonths)
 
   // عدّاد التهدئة — يمنع ضغطاً يُرفض بـ429 قبل أن يقع.
   useEffect(() => {
@@ -305,6 +325,19 @@ export function StudentVerification() {
                 */}
                 <Card className="student-verify__program">
                   <h2 className="student-verify__title">كيف يعمل خصم الطالب</h2>
+                  {/*
+                    النسبة من الخادم لا من نصّ مكتوب: `finance.studentDiscountPct`
+                    إعدادٌ يغيّره الأدمن، وكتابته هنا تجعل الصفحة تكذب يوم يتغيّر.
+                    وتُخفى حين تكون صفراً — إشهار «خصم ٠٪» أسوأ من الصمت.
+                  */}
+                  {programIsLive(program.data) ? (
+                    <p className="student-verify__headline">
+                      <strong>
+                        {formatArPercent(program.data.discountPct)}
+                      </strong>
+                      <span>خصم على الدورات والمعسكرات</span>
+                    </p>
+                  ) : null}
                   <ol className="student-verify__steps">
                     <li>
                       <strong>وثّق بريدك الجامعي</strong>
@@ -330,8 +363,10 @@ export function StudentVerification() {
                     </li>
                   </ol>
                   <p className="student-verify__hint">
-                    التوثيق سارٍ لمدّة محدودة ثم يُطلب تجديده — لأن الطالب
-                    يتخرّج. تجد تاريخ انتهائه في هذه الصفحة بعد التوثيق.
+                    {periodLabel
+                      ? `التوثيق سارٍ ${periodLabel} ثم يُطلب تجديده — لأن الطالب يتخرّج.`
+                      : 'التوثيق سارٍ لمدّة محدودة ثم يُطلب تجديده — لأن الطالب يتخرّج.'}{' '}
+                    تجد تاريخ انتهائه في هذه الصفحة بعد التوثيق.
                   </p>
                 </Card>
               </div>

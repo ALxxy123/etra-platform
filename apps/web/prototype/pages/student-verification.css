@@ -128,3 +128,24 @@
 .student-verify__steps::marker {
   color: var(--text-brand, #5234b7);
 }
+
+/* النسبة أبرز ما في البطاقة: هي الجواب على «ماذا أكسب؟». */
+.student-verify__headline {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  flex-wrap: wrap;
+}
+
+.student-verify__headline strong {
+  font-size: 40px;
+  line-height: 1;
+  font-weight: 800;
+  color: var(--text-brand, #5234b7);
+}
+
+.student-verify__headline span {
+  color: var(--text-secondary, #4b4560);
+  font-weight: 600;
+}
