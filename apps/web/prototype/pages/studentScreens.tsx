@@ -580,8 +580,11 @@ export function StudentCourses() {
 export function StudentProgressMap() {
   const { enrollments, assignments } = useStudentData()
   const courses = enrollments.data.map(courseView)
-  const avgProgress = courses.length
-    ? courses.reduce((sum, course) => sum + course.progress, 0) / courses.length
+  // خريطة التقدّم تصف رحلة الدروس، والمعسكر لا دروس فيه تُقاس.
+  const teachingCourses = courses.filter((course) => !course.isBootcamp)
+  const avgProgress = teachingCourses.length
+    ? teachingCourses.reduce((sum, course) => sum + course.progress, 0) /
+      teachingCourses.length
     : 0
   const nodes = ['بداية', 'تعلم', 'تطبيق', 'مراجعة', 'إتمام', 'شهادة']
   return (
@@ -637,8 +640,9 @@ export function StudentProgressMap() {
                   <div className="student-summary-row">
                     <Badge tone="success">
                       {formatArNumber(
-                        courses.filter((course) => course.progress >= 100)
-                          .length,
+                        teachingCourses.filter(
+                          (course) => course.progress >= 100,
+                        ).length,
                       )}{' '}
                       مكتمل
                     </Badge>

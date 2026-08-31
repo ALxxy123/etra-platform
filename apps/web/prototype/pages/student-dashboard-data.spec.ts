@@ -51,13 +51,21 @@ describe('student dashboard data truth', () => {
    * متوسطاً، لا على الرئيسية وحدها.
    */
   it('excludes bootcamps from every progress average on every screen', () => {
-    // المتوسط لا يُقسَم أبداً على كل البطاقات — المعسكر بلا نسبة يخفضه بصفر.
-    expect(source).not.toMatch(
-      /courseCards\s*\.reduce\(\(sum, course\) => sum \+ course\.progress, 0\)\s*\/\s*courseCards\.length/,
-    )
-    expect(source).toMatch(
-      /teachingCourses\s*\.reduce\(\(sum, course\) => sum \+ course\.progress, 0\)\s*\/\s*teachingCourses\.length/,
-    )
+    /*
+     * ثلاث شاشات وقعت في العيب نفسه (الرئيسية، إنجازاتي، خريطة التقدّم).
+     * فالحارس على **كل** متوسط في الملف: أي مصفوفة يُقسَم عليها يجب أن تكون
+     * مُصفّاة من المعسكرات، لا مصفوفة التسجيلات الخام.
+     */
+    const averages = [
+      ...source.matchAll(
+        /(\w+)\s*\.reduce\(\(sum, course\) => sum \+ course\.progress, 0\)\s*\/\s*\n?\s*(\w+)\.length/g,
+      ),
+    ]
+    expect(averages.length).toBeGreaterThan(0)
+    for (const [, left, right] of averages) {
+      expect(left, 'متوسط على مصفوفة غير مُصفّاة').toBe('teachingCourses')
+      expect(right, 'قسمة على عدد غير مُصفّى').toBe('teachingCourses')
+    }
   })
 
   it('implements assignment filtering as an accessible control', () => {
