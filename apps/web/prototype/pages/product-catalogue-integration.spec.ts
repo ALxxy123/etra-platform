@@ -32,8 +32,7 @@ describe('public catalogue page wiring', () => {
     expect(source).toContain('aria-label="التنقل بين المعسكرات"')
     expect(source).toContain('aria-label="المعسكر السابق"')
     expect(source).toContain('aria-label="المعسكر التالي"')
-    expect(source).toContain('className="camp-grid camp-grid--rail"')
-    expect(source).toContain('catalogue.pinnedId ?? catalogue.previewId')
+    expect(source).toContain('camp-grid camp-grid--rail')
     expect(source).toContain('requestAnimationFrame')
     expect(styles).toMatch(/\.camp-grid--rail\s*\{[^}]*overflow-x:\s*auto/s)
     expect(styles).toMatch(

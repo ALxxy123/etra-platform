@@ -92,7 +92,6 @@ import {
   StudentSessionsCalendar,
   StudentThreadDetail,
 } from './pages/collaborationScreens'
-import { StudentCodePlayground } from './pages/playgroundScreen'
 import {
   StudentCoursePage,
   StudentLessonPage,
@@ -183,7 +182,6 @@ export function AppRoutes() {
           <Route path="courses/:courseId" element={<StudentCoursePage />} />
           <Route path="courses/:courseId/lessons/:lessonId" element={<StudentLessonPage />} />
           <Route path="quiz/:quizId" element={<StudentQuizPage />} />
-          <Route path="learn/code" element={<StudentCodePlayground />} />
           <Route path="live-sessions" element={<StudentLiveSessions />} />
           <Route path="progress-map" element={<StudentProgressMap />} />
           <Route path="assignments" element={<StudentAssignments />} />

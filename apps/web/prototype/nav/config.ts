@@ -5,7 +5,6 @@ import {
   Bell,
   BookOpen,
   CalendarDays,
-  Code2,
   FileText,
   Filter,
   GraduationCap,
@@ -82,7 +81,6 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
       // لبدء محادثة. الشاشة تقرأ وترسل وتعلّم مقروءاً، وحالتها الفارغة كانت
       // تُحيل المستخدم إلى زرّ لا وجود له في صفحة المرشد ولا الدعم.
       // **شرط الإعادة:** زرّ «راسل مرشدك» ينشئ محادثة.
-      { to: "/student/learn/code", label: "محرر الأكواد", icon: Code2 },
     ],
   },
   {

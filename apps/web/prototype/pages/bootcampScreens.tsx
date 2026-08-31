@@ -134,18 +134,27 @@ export function BootcampCatalogue({
   );
   const railRef = useRef<HTMLDivElement>(null);
   const [railIndex, setRailIndex] = useState(0);
-  const activeId = catalogue.pinnedId ?? catalogue.previewId;
+  const { autoScrollId } = catalogue;
 
   useEffect(() => {
     setRailIndex(0);
     railRef.current?.scrollTo({ left: 0 });
   }, [visibleKey]);
 
+  /*
+   * إحضار البطاقة إلى المشهد — **للوحة المفاتيح والتثبيت وحدهما**.
+   *
+   * كان هذا الأثر يعتمد على البطاقة النشطة أياً كان مصدرها، فمرور المؤشّر
+   * يمرّر الشريط تحت مؤشّرٍ ثابت: تخرج البطاقة من تحته وتدخل جارتها، فيقع
+   * `pointerenter` جديد فيمرّر مرّة أخرى — تذبذبٌ لا يقف ما دام المؤشّر
+   * فوق الشريط، وهو أظهر ما يُحسّ «تقطيعاً». و`autoScrollId` يكون `null`
+   * حين يكون المصدر المؤشّر، فينكسر الدوران من أصله.
+   */
   useEffect(() => {
-    if (!activeId) return;
+    if (!autoScrollId) return;
 
     const activeIndex = bootcamps.findIndex(
-      ({ course }) => course.id === activeId,
+      ({ course }) => course.id === autoScrollId,
     );
     const frame = requestAnimationFrame(() => {
       const cards = railRef.current?.querySelectorAll<HTMLElement>(
@@ -159,7 +168,7 @@ export function BootcampCatalogue({
     });
 
     return () => cancelAnimationFrame(frame);
-  }, [activeId, bootcamps]);
+  }, [autoScrollId, bootcamps]);
 
   const moveRail = (step: -1 | 1) => {
     const nextIndex = Math.max(
@@ -183,27 +192,55 @@ export function BootcampCatalogue({
     }
   };
 
+  /*
+   * مزامنة عدّاد الموضع — مخنوقةً بإطار عرض واحد.
+   *
+   * كانت تُستدعى على كل حدث `scroll`، وتقيس `getBoundingClientRect()` لكل
+   * بطاقة **مرّتين** في كل دورة اختزال (البطاقة والأقرب حالياً). فأثناء
+   * تمريرٍ سلس واحد: عشرات القياسات القسرية للتخطيط في الثانية، وكلٌّ منها
+   * يُبطل ما حسبه المتصفّح للتوّ. ومعها `setRailIndex` فتعاد دورة تصيير.
+   *
+   * الآن قياسٌ واحد لكل إطار، والقياسات كلّها تُجمع قبل أي كتابة.
+   */
+  const syncFrameRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (syncFrameRef.current !== null)
+        cancelAnimationFrame(syncFrameRef.current);
+    },
+    [],
+  );
+
   const syncRailIndex = () => {
-    const rail = railRef.current;
-    if (!rail) return;
+    if (syncFrameRef.current !== null) return;
 
-    const railBox = rail.getBoundingClientRect();
-    const cards = Array.from(
-      rail.querySelectorAll<HTMLElement>("[data-catalogue-card]"),
-    );
-    const closestIndex = cards.reduce((closest, card, index) => {
-      const cardBox = card.getBoundingClientRect();
-      const closestBox = cards[closest]?.getBoundingClientRect();
-      const closestDistance = closestBox
-        ? Math.abs(closestBox.right - railBox.right)
-        : Number.POSITIVE_INFINITY;
+    syncFrameRef.current = requestAnimationFrame(() => {
+      syncFrameRef.current = null;
+      const rail = railRef.current;
+      if (!rail) return;
 
-      return Math.abs(cardBox.right - railBox.right) < closestDistance
-        ? index
-        : closest;
-    }, 0);
+      const railRight = rail.getBoundingClientRect().right;
+      // كل الحوافّ تُقرأ دفعةً واحدة، ثم تُقارَن — لا قياس بين قياسين.
+      const edges = Array.from(
+        rail.querySelectorAll<HTMLElement>("[data-catalogue-card]"),
+        (card) => card.getBoundingClientRect().right,
+      );
 
-    setRailIndex(closestIndex);
+      let closestIndex = 0;
+      let closestDistance = Number.POSITIVE_INFINITY;
+      edges.forEach((right, index) => {
+        const distance = Math.abs(right - railRight);
+        if (distance < closestDistance) {
+          closestDistance = distance;
+          closestIndex = index;
+        }
+      });
+
+      setRailIndex((current) =>
+        current === closestIndex ? current : closestIndex,
+      );
+    });
   };
 
   return (
@@ -242,11 +279,16 @@ export function BootcampCatalogue({
       ) : null}
 
       <div
-        className="camp-grid camp-grid--rail"
+        className={`camp-grid camp-grid--rail${
+          // إيقاف الالتقاط أثناء التوسّع: `scroll-snap` يعيد المحاذاة كلّما
+          // تغيّر عرض بطاقة، فيصارع حركةَ التوسّع نفسها ويقطّعها.
+          catalogue.activeId ? " camp-grid--settling" : ""
+        }`}
         ref={railRef}
         tabIndex={0}
         aria-label="المعسكرات المتاحة"
         onScroll={syncRailIndex}
+        onPointerLeave={catalogue.onRailPointerLeave}
       >
         {bootcamps.map((bootcamp) => (
           <CampCard

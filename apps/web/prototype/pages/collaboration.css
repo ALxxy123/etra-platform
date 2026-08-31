@@ -576,60 +576,9 @@
   border: 1px solid rgba(82, 52, 183, 0.2);
 }
 
-/* ---- محرر الأكواد ---- */
-
-.collab-playground {
-  display: grid;
-  grid-template-columns: 1.2fr 1fr;
-  gap: 18px;
-  align-items: start;
-}
-
-.collab-playground__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.collab-playground__head .student-panel__title {
-  margin: 0;
-}
-
-.collab-code-editor {
-  width: 100%;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 14px;
-  line-height: 1.7;
-  padding: 14px;
-  border-radius: 12px;
-  border: 1px solid rgba(82, 52, 183, 0.2);
-  background: #0f172a;
-  color: #e2e8f0;
-  resize: vertical;
-  tab-size: 2;
-}
-
-.collab-console {
-  margin: 0;
-  min-height: 220px;
-  padding: 14px;
-  border-radius: 12px;
-  background: #0f172a;
-  color: #cbd5e1;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 13px;
-  line-height: 1.7;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  overflow-x: auto;
-}
-
 @media (max-width: 960px) {
   .collab-community-layout,
-  .collab-chat-layout,
-  .collab-playground {
+  .collab-chat-layout {
     grid-template-columns: 1fr;
   }
 

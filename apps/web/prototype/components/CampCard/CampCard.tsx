@@ -18,7 +18,14 @@ export type CampCardProps = {
   isExpanded?: boolean
   isPinned?: boolean
   onPointerEnter?: () => void
-  onPointerLeave?: () => void
+  /**
+   * لا `onPointerLeave` هنا عمداً.
+   *
+   * كان لكل بطاقة مغادرةٌ تُفرغ المعاينة، والانتقال إلى الجارة حدثان
+   * منفصلان (`pointerleave` ثم `pointerenter`) فبينهما إطارٌ لا موسَّع فيه:
+   * ينكمش الشريط ثم يتوسّع — وميضٌ يُقرأ تقطيعاً. المغادرة الآن عند حاوية
+   * الشريط، فتقع مرّة واحدة عند الخروج منه فعلاً.
+   */
   onFocus?: () => void
   onBlur?: FocusEventHandler<HTMLElement>
   onCardClick?: MouseEventHandler<HTMLElement>
@@ -41,7 +48,6 @@ export function CampCard({
   isExpanded = false,
   isPinned = false,
   onPointerEnter,
-  onPointerLeave,
   onFocus,
   onBlur,
   onCardClick,
@@ -59,7 +65,6 @@ export function CampCard({
       className={`camp-card${bootcamp.enrollmentOpen ? '' : ' camp-card--closed'}${isExpanded ? ' camp-card--expanded' : ''}${isPinned ? ' camp-card--pinned' : ''}`}
       data-catalogue-card
       onPointerEnter={onPointerEnter}
-      onPointerLeave={onPointerLeave}
       onFocus={onFocus}
       onBlur={onBlur}
       onClick={onCardClick}

@@ -349,12 +349,33 @@
   scrollbar-color: rgba(82, 52, 183, 0.42) transparent;
 }
 
+/*
+ * الالتقاط يتوقّف ما دامت بطاقة موسَّعة.
+ *
+ * `scroll-snap-type: inline proximity` يعيد المحاذاة كلّما تغيّر عرض عنصر
+ * في الشريط — وعرض البطاقة يتغيّر على مدى ٢٦٠ms أثناء التوسّع. فالمتصفّح
+ * يلاحق هدفاً متحرّكاً ويصحّح موضع التمرير في كل إطار: يصارع المتحرّكةَ
+ * نفسها فيقطّعها. والالتقاط يعود بمجرّد أن يهدأ الشريط.
+ */
+.camp-grid--rail.camp-grid--settling {
+  scroll-snap-type: none;
+}
+
 .camp-grid--rail > .camp-card {
   flex: 0 0 clamp(292px, 27vw, 344px);
   scroll-snap-align: start;
+  /*
+   * `contain: layout paint` يحبس إعادة التخطيط داخل البطاقة.
+   *
+   * بدونه يمتدّ أثر تغيّر العرض إلى شجرة الصفحة كلّها في كل إطار من إطارات
+   * التوسّع؛ ومعه لا يُعاد حساب إلا الشريط وأبناؤه.
+   *
+   * و`transform` حُذف من قائمة الانتقال: لا قاعدة تغيّره هنا، فكان يُبقي
+   * المتصفّح مستعدّاً لخاصّية لا تتحرّك.
+   */
+  contain: layout paint;
   transition:
-    flex-basis 0.3s ease,
-    transform 0.18s ease,
+    flex-basis 0.26s cubic-bezier(0.22, 0.61, 0.36, 1),
     border-color 0.18s ease;
 }
 

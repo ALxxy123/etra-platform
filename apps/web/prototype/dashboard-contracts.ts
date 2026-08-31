@@ -68,13 +68,6 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: ["/quizzes/:quizId/attempts"],
   },
   {
-    route: "/student/learn/code",
-    role: "STUDENT",
-    source: "apps/web/prototype/pages/playgroundScreen.tsx",
-    reads: ["/playground/languages", "/playground/snippets"],
-    writes: ["/playground/snippet"],
-  },
-  {
     route: "/student/live-sessions",
     role: "STUDENT",
     source: "apps/web/prototype/pages/collaborationScreens.tsx",

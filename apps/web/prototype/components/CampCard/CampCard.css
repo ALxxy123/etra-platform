@@ -34,7 +34,15 @@
 .camp-card--expanded {
   z-index: 3;
   display: grid;
-  grid-template-columns: minmax(280px, 0.95fr) minmax(0, 1.05fr);
+  /*
+   * عمودان يتناسبان معاً من أول إطار.
+   *
+   * كانت أرضية العمود الأول `280px` صلبة، و`display` لا يقبل الحركة — فهو
+   * ينقلب إلى شبكة في اللحظة صفر بينما العرض ما زال ~٣٢٠px يتمدّد على مدى
+   * ٢٦٠ms. فتأخذ الوسائط ٢٨٠ ويبقى للنصّ ٣٠ بكسل: يُسحق المتن ثم ينفرج
+   * تدريجياً. `minmax(0, …)` يجعل العمودين ينموان بنسبتهما من البداية.
+   */
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
   border-color: rgba(82, 52, 183, 0.35);
   transform: translateY(-3px) scale(1.018);
 }

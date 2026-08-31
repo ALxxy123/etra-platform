@@ -43,7 +43,10 @@ describe("approved ETRA homepage content", () => {
     // الرئيسية لا تختار صورة معسكر بنفسها: البطاقة تقرأ الغلاف المرفوع من
     // `lib/bootcampMedia.ts`. مسار ثانٍ هنا يعني صورتين مختلفتين لمعسكر واحد.
     expect(source).not.toContain("thumbnailUrl");
-    expect(source).toContain("<CampCard");
+    // ولا ترسم الشريط بنفسها: `BootcampCatalogue` هو نفسه المستعمل في
+    // `/bootcamps`، فتتحسّن الشاشتان معاً ولا تتباعد نسختان منه.
+    expect(source).toContain("<BootcampCatalogue");
+    expect(source).not.toContain('className="camp-grid"');
     // الدورات ما زالت على الاحتياط المنسَّق — لا غلاف مرفوعاً في نموذجها بعد.
     expect(source).toContain("src={courseFallback(course)}");
   });

@@ -117,15 +117,6 @@ export type Conversation = {
   unreadCount: number
 }
 
-export type CodeSnippet = {
-  id: string
-  lessonId?: string | null
-  language: string
-  source: string
-  lastOutput?: string | null
-  updatedAt: string
-}
-
 // ---------------------------------------------------------------------------
 // خطّاف تحميل موحّد يُبقي الخطأ ظاهراً بدل ابتلاعه
 // ---------------------------------------------------------------------------

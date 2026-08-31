@@ -152,3 +152,27 @@ describe("dashboard contracts", () => {
     expect(source).not.toContain("خطط الاشتراك");
   });
 });
+
+/*
+ * محرّر الأكواد حُذف بقرار المالك. والحذف الجزئي أسوأ من عدمه: رابط تنقّل
+ * باقٍ إلى مسار محذوف يعطي الطالب صفحة بيضاء، وعقد شاشة باقٍ يجعل التوثيق
+ * يَعِد بما لا وجود له.
+ */
+describe("محرّر الأكواد محذوف", () => {
+  const files = [
+    "apps/web/prototype/AppRoutes.tsx",
+    "apps/web/prototype/nav/config.ts",
+    "apps/web/prototype/dashboard-contracts.ts",
+    "apps/web/prototype/lib/collaborationApi.ts",
+  ];
+
+  it("لا يبقى أثر له في التنقّل ولا المسارات ولا العقود", () => {
+    for (const file of files) {
+      const source = readFileSync(resolve(root, file), "utf8");
+      expect(source, file).not.toContain("learn/code");
+      expect(source, file).not.toContain("playground");
+      expect(source, file).not.toContain("Playground");
+      expect(source, file).not.toContain("CodeSnippet");
+    }
+  });
+});

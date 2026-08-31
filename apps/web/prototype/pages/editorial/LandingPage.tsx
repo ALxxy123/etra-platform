@@ -2,10 +2,11 @@ import { Link } from "react-router-dom";
 import { Logo3D } from "../../components/Logo3D/Logo3D";
 import { SaudiRiyalAmount } from "../../components/SaudiRiyalAmount/SaudiRiyalAmount";
 import { type Bootcamp } from "../../lib/bootcamps";
-import { selectEditorialBootcamps } from "../../lib/bootcampEditorial";
 import type { ResourceState } from "../../lib/backendResource";
+import { newestPublishedId } from "../../lib/productCatalogue";
 import { useBackendResource } from "../../lib/useBackendResource";
-import { CampCard } from "../../components/CampCard/CampCard";
+import { CampGridSkeleton } from "../../components/CampCard/CampCardSkeleton";
+import { BootcampCatalogue } from "../bootcampScreens";
 import { BootcampResourceState } from "./BootcampResourceState";
 import { EditorialDerivedState } from "./EditorialDerivedState";
 import "./landing-editorial.css";
@@ -172,8 +173,13 @@ export function LandingPage() {
     isEmpty: isEmptyCourses,
     errorMessage: "تعذّر تحميل الدورات. حاول مجدداً.",
   });
-  const { featured, supporting } = selectEditorialBootcamps(bootcamps.data);
   const mentors = uniqueMentors(bootcamps.data);
+  const newestId = newestPublishedId(
+    bootcamps.data.map(({ course }) => ({
+      id: course.id,
+      createdAt: course.createdAt,
+    })),
+  );
 
   return (
     <div className="editorial-landing">
@@ -247,13 +253,21 @@ export function LandingPage() {
         </div>
 
         <div className="editorial-frame">
-          {bootcamps.status === "success" && featured ? (
-            <div className="camp-grid">
-              <CampCard bootcamp={featured} />
-              {supporting.map((bootcamp) => (
-                <CampCard key={bootcamp.course.id} bootcamp={bootcamp} />
-              ))}
-            </div>
+          {/*
+            نفس مسار `/bootcamps` لا نسخةٌ ثانية منه.
+            كانت الرئيسية تعرض شبكةً ساكنة ببطاقتين مختارتين سلفاً: بلا
+            توسّع عند المرور، ولا أسهم، ولا عدّاد موضع — ولا وصول إلى ما
+            بعد الثالث. فمعسكر مُضاف اليوم قد لا يظهر على أهمّ صفحة في
+            الموقع. و`BootcampCatalogue` مكوّن مستقلّ أصلاً، فاستعماله هنا
+            يجعل الشاشتين تتحسّنان معاً بدل نسختين تتباعدان.
+          */}
+          {bootcamps.status === "success" && bootcamps.data.length ? (
+            <BootcampCatalogue
+              bootcamps={bootcamps.data}
+              newestId={newestId}
+            />
+          ) : bootcamps.status === "loading" ? (
+            <CampGridSkeleton />
           ) : (
             <BootcampResourceState
               status={
