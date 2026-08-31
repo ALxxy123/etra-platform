@@ -2,10 +2,10 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import * as securityHeaders from './security-headers';
 import {
   buildBaseDirectives,
   buildHtmlDirectives,
-  buildSandboxDirectives,
   collectInlineHashes,
   hashesFromHtml,
   originOf,
@@ -51,7 +51,7 @@ describe('هاشات السكربتات الداخلية', () => {
     expect(hashesFromHtml(html).scripts).toHaveLength(1);
   });
 
-  it('يجمع من كل صفحات البناء ويستثني صفحة الصندوق الرملي', () => {
+  it('يجمع من كل صفحات البناء مهما تداخلت مجلداتها', () => {
     const dist = mkdtempSync(join(tmpdir(), 'etra-dist-'));
     writeFileSync(join(dist, 'index.html'), '<script>shell()</script>');
     mkdirSync(join(dist, 'payment'), { recursive: true });
@@ -59,17 +59,10 @@ describe('هاشات السكربتات الداخلية', () => {
       join(dist, 'payment', 'callback.html'),
       '<script>pay()</script>',
     );
-    mkdirSync(join(dist, 'sandbox'), { recursive: true });
-    writeFileSync(
-      join(dist, 'sandbox', 'playground.html'),
-      '<script>evalish()</script>',
-    );
 
     const hashes = collectInlineHashes(dist);
     expect(hashes.scripts).toContain(sourceHash('shell()'));
     expect(hashes.scripts).toContain(sourceHash('pay()'));
-    // سياسة الصندوق الرملي تحوي 'unsafe-eval'، فلا يجوز تسرّب سكربتها لبقيّة الصفحات
-    expect(hashes.scripts).not.toContain(sourceHash('evalish()'));
   });
 
   it('يلتقط عناصر style الداخلية', () => {
@@ -150,22 +143,24 @@ describe('سياسة صفحات HTML', () => {
   });
 });
 
-describe('سياسة الصندوق الرملي', () => {
-  const directives = buildSandboxDirectives({
-    scripts: [sourceHash('harness()')],
-    styles: [],
+describe('لا صندوق رملي بعد حذف محرّر الأكواد', () => {
+  /*
+   * كان `'unsafe-eval'` محصوراً في صفحة المحرّر لتشغيل كود الطالب. وقد حُذف
+   * المحرّر، فبقاء الاستثناء يعني سطح هجوم بلا ميزة تبرّره.
+   */
+  it('لا تصدّر الوحدة باني سياسة صندوق رملي', () => {
+    expect(securityHeaders).not.toHaveProperty('buildSandboxDirectives');
   });
 
-  it('تحصر unsafe-eval فيها وتمنع الشبكة', () => {
-    expect(directives['script-src']).toContain("'unsafe-eval'");
-    expect(directives['script-src']).toContain(sourceHash('harness()'));
-    expect(directives['script-src']).not.toContain("'unsafe-inline'");
-    expect(directives['connect-src']).toEqual(["'none'"]);
-    expect(directives['default-src']).toEqual(["'none'"]);
-  });
-
-  it('تسمح بتأطيرها من صفحتنا وحدها', () => {
-    expect(directives['frame-ancestors']).toEqual(["'self'"]);
+  it('لا يظهر unsafe-eval في أي سياسة', () => {
+    const html = buildHtmlDirectives(PROD_ENV, {
+      scripts: [sourceHash('boot()')],
+      styles: [sourceHash('a{}')],
+    });
+    expect(serializeCsp(html)).not.toContain('unsafe-eval');
+    expect(serializeCsp(buildBaseDirectives(PROD_ENV))).not.toContain(
+      'unsafe-eval',
+    );
   });
 });
 

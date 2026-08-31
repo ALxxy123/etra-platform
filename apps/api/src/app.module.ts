@@ -45,7 +45,6 @@ import { MaintenanceModule } from './modules/maintenance/maintenance.module';
 import { SessionsModule } from './modules/sessions/sessions.module';
 import { CommunityModule } from './modules/community/community.module';
 import { ChatModule } from './modules/chat/chat.module';
-import { PlaygroundModule } from './modules/playground/playground.module';
 import { SeoModule } from './modules/seo/seo.module';
 
 @Module({
@@ -99,7 +98,6 @@ import { SeoModule } from './modules/seo/seo.module';
     SessionsModule,
     CommunityModule,
     ChatModule,
-    PlaygroundModule,
   ],
   controllers: [AppController],
   providers: [

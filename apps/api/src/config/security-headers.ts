@@ -18,12 +18,6 @@ export type InlineHashes = {
 const INLINE_SCRIPT = /<script(?![^>]*\ssrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi;
 const INLINE_STYLE = /<style[^>]*>([\s\S]*?)<\/style>/gi;
 
-/**
- * صفحة الصندوق الرملي لمحرّر الأكواد تُقدَّم بسياستها الخاصة (تحوي
- * `'unsafe-eval'`)، فهاشاتها لا يجوز أن تتسرّب إلى سياسة بقيّة الصفحات.
- */
-const SANDBOX_HTML = 'sandbox/playground.html';
-
 export function sourceHash(body: string): string {
   return `'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`;
 }
@@ -58,7 +52,6 @@ export function collectInlineHashes(webDist: string): InlineHashes {
   const scripts = new Set<string>();
   const styles = new Set<string>();
   for (const file of htmlFilesIn(webDist)) {
-    if (file.replace(/\\/g, '/').endsWith(SANDBOX_HTML)) continue;
     const found = hashesFromHtml(readFileSync(file, 'utf8'));
     for (const hash of found.scripts) scripts.add(hash);
     for (const hash of found.styles) styles.add(hash);
@@ -225,28 +218,6 @@ export function buildHtmlDirectives(
     ],
     'style-src': ["'self'", ...hashes.styles],
     'style-src-attr': ["'unsafe-inline'"],
-  };
-}
-
-/**
- * سياسة صفحة الصندوق الرملي وحدها.
- *
- * `'unsafe-eval'` ضروري لتشغيل كود الطالب (`new Function`)، وحصره هنا يعني
- * أنه لا يسري على أي صفحة أخرى — والمستند يُحمَّل في `iframe` بـ`sandbox`
- * بلا `allow-same-origin`، أي في أصل معتم بلا وصول لكوكيز الجلسة ولا لـDOM
- * الصفحة. `connect-src 'none'` يمنع تسريب الكود أو المخرجات إلى الشبكة.
- */
-export function buildSandboxDirectives(hashes: InlineHashes): Directives {
-  return {
-    'default-src': ["'none'"],
-    'script-src': [...hashes.scripts, "'unsafe-eval'"],
-    'style-src': [...hashes.styles],
-    'connect-src': ["'none'"],
-    'img-src': ["'none'"],
-    'object-src': ["'none'"],
-    'base-uri': ["'none'"],
-    'form-action': ["'none'"],
-    'frame-ancestors': ["'self'"],
   };
 }
 

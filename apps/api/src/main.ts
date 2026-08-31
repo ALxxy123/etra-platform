@@ -16,15 +16,12 @@ import { TransformInterceptor } from './common/interceptors/transform.intercepto
 import { createApiEdgeMiddleware } from './config/api-edge.middleware';
 import {
   CACHE_IMMUTABLE,
-  CACHE_NO_STORE,
   CACHE_PUBLIC_HOUR,
   CACHE_REVALIDATE,
   PERMISSIONS_POLICY,
   buildBaseDirectives,
   buildHtmlDirectives,
-  buildSandboxDirectives,
   collectInlineHashes,
-  hashesFromHtml,
   parseWebOrigins,
   serializeCsp,
 } from './config/security-headers';
@@ -145,13 +142,6 @@ function serveWebApp(
   const htmlCsp = serializeCsp(
     buildHtmlDirectives(process.env, collectInlineHashes(webDist)),
   );
-  const sandboxPath = join(webDist, 'sandbox', 'playground.html');
-  const sandboxCsp = existsSync(sandboxPath)
-    ? serializeCsp(
-        buildSandboxDirectives(hashesFromHtml(readFileSync(sandboxPath, 'utf8'))),
-      )
-    : null;
-
   // قبل الملفات الثابتة والملتقط: الزواحف تطلبهما على جذر النطاق حصراً.
   server.get('/robots.txt', (_req, res) => {
     res.setHeader('Cache-Control', CACHE_PUBLIC_HOUR);
@@ -182,15 +172,6 @@ function serveWebApp(
         const name = path.replace(/^.*\//, '');
         if (METADATA_IMAGE_ROUTES.test(`/${name}`)) {
           res.type('image/png');
-        }
-
-        // صندوق محرّر الأكواد وحده يحمل `'unsafe-eval'`، ويُؤطَّر من صفحتنا
-        // فيحتاج استثناءً عن `frame-ancestors 'none'` و`X-Frame-Options: DENY`.
-        if (sandboxCsp && path.endsWith('/sandbox/playground.html')) {
-          res.setHeader('Content-Security-Policy', sandboxCsp);
-          res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-          res.setHeader('Cache-Control', CACHE_NO_STORE);
-          return;
         }
 
         // أصول Next مبصومة بالهاش في اسمها ⇒ لا تتغيّر أبداً تحت نفس الاسم.
