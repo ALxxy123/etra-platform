@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { BackendError, backendErrorMessage, backendGet } from './backendClient'
 import {
   resourceFailure,
+  resourceFromRaw,
   resourceLoading,
   resourceSuccess,
   type ResourceState,
@@ -12,14 +13,21 @@ export function useBackendResource<T>(params: {
   initial: T
   auth?: boolean
   isEmpty: (value: T) => boolean
+  /**
+   * تحويل نقيّ للجسم الوارد قبل تسليمه للشاشة — لمسارات الخادم المُرقَّمة.
+   * المنطق نفسه في `resourceFromRaw`، وهناك تُختبر.
+   */
+  select?: (raw: unknown) => T
   errorMessage: string
 }): ResourceState<T> & { retry: () => void } {
-  const { path, initial, auth = true, isEmpty, errorMessage } = params
+  const { path, initial, auth = true, isEmpty, select, errorMessage } = params
   const initialRef = useRef(initial)
   const isEmptyRef = useRef(isEmpty)
+  const selectRef = useRef(select)
   const errorMessageRef = useRef(errorMessage)
   initialRef.current = initial
   isEmptyRef.current = isEmpty
+  selectRef.current = select
   errorMessageRef.current = errorMessage
   const [retryKey, setRetryKey] = useState(0)
   const [state, setState] = useState<ResourceState<T>>(() =>
@@ -37,9 +45,11 @@ export function useBackendResource<T>(params: {
     }
 
     setState(resourceLoading(initialRef.current))
-    backendGet<T>(path, auth)
-      .then((data) => {
-        if (!cancelled) setState(resourceSuccess(data, isEmptyRef.current))
+    backendGet<unknown>(path, auth)
+      .then((raw) => {
+        if (!cancelled) {
+          setState(resourceFromRaw(raw, isEmptyRef.current, selectRef.current))
+        }
       })
       .catch((error: unknown) => {
         if (!cancelled) {

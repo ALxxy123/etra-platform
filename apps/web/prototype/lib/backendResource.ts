@@ -19,6 +19,21 @@ export function resourceSuccess<T>(
     : { status: 'success', data, error: null, errorStatus: null }
 }
 
+/**
+ * يبني حالة نجاح من الجسم الوارد من الخادم، بتحويل اختياري قبله.
+ *
+ * `select` وُجد لمسارات الخادم المُرقَّمة: هي تُعيد `{ items, … }` بينما
+ * تتعامل الشاشة مع مصفوفة. وضْعُ التحويل هنا — لا في كل شاشة — يعني أنه
+ * لا يُنسى في واحدة، وأنه يُختبر كدالّة نقيّة بلا تركيب React.
+ */
+export function resourceFromRaw<T>(
+  raw: unknown,
+  isEmpty: (value: T) => boolean,
+  select?: (raw: unknown) => T,
+): ResourceState<T> {
+  return resourceSuccess(select ? select(raw) : (raw as T), isEmpty)
+}
+
 export function resourceFailure<T>(
   data: T,
   error: string,
