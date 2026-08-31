@@ -258,9 +258,6 @@ model User {
   conversations ConversationParticipant[] @relation("ConversationMember")
   sentMessages  Message[]                 @relation("MessageSender")
 
-  // Code playground
-  codeSnippets CodeSnippet[] @relation("SnippetAuthor")
-
   // الأوسمة والإنجازات
   badges      UserBadge[]
   badgeEvents BadgeEvent[]
@@ -534,7 +531,6 @@ model Lesson {
   resources    LessonResource[]
   progress     LessonProgress[]
   assignments  Assignment[]
-  codeSnippets CodeSnippet[]
   quizzes      Quiz[]
 
   @@index([moduleId])
@@ -1589,29 +1585,6 @@ model Message {
 // ============================================================================
 // 14) CODE PLAYGROUND — محرر الأكواد
 // ============================================================================
-
-/// حفظ محاولات الطالب في محرر الأكواد لكل درس.
-/// التنفيذ يجري في متصفح الطالب (WebAssembly) لا على الخادم — لا يُشغَّل كود
-/// مستخدم داخل عمليتنا إطلاقاً، فلا سطح هجوم من تنفيذ عشوائي.
-model CodeSnippet {
-  id         String  @id @default(uuid()) @db.Uuid
-  userId     String  @db.Uuid
-  lessonId   String? @db.Uuid
-  language   String  @default("python")
-  source     String
-  /// آخر مخرجات نفّذها الطالب في المتصفح — تُعرض عند العودة للدرس
-  lastOutput String?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  user   User    @relation("SnippetAuthor", fields: [userId], references: [id], onDelete: Cascade)
-  lesson Lesson? @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, lessonId, language])
-  @@index([userId])
-  @@map("code_snippets")
-}
 
 // ============================================================================
 // طلبات الانضمام كمرشد
