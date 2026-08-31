@@ -32,8 +32,14 @@ export class BlogController {
     @Query('page') page = '1',
     @Query('pageSize') pageSize = '10',
     @Query('categoryId') categoryId?: string,
+    @Query('search') search?: string,
   ) {
-    return this.blog.listPublished(Number(page), Number(pageSize), categoryId);
+    return this.blog.listPublished(
+      Number(page),
+      Number(pageSize),
+      categoryId,
+      search,
+    );
   }
 
   @ApiBearerAuth()

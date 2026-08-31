@@ -1,4 +1,3 @@
-import { replaceBlogPosts, type BlogPost } from '../fixtures/blogPosts'
 import {
   formatArNumber,
   replaceCourses,
@@ -49,12 +48,17 @@ async function get<T>(path: string): Promise<T> {
 export async function hydratePrototypeFromBackend() {
   const [coursePage, blogPage] = await Promise.all([
     get<{ items: ApiCourse[]; total: number }>('/courses?pageSize=24'),
-    get<{ items: ApiBlogPost[]; total: number }>('/blog/posts?pageSize=24'),
+    // العدد وحده مطلوب هنا: صفحة واحدة تكفي، وجلب ٢٤ مقالاً لتجاهلها هدر.
+    get<{ items: ApiBlogPost[]; total: number }>('/blog/posts?pageSize=1'),
   ])
 
   replaceCourses(coursePage.items.map(mapCourse))
-  const posts = blogPage.items.map(mapBlogPost)
-  replaceBlogPosts(posts)
+  /*
+   * لم تعد المقالات تُحمَّل هنا: كانت أول ٢٤ مقالاً تُجلب مرّةً عند الإقلاع
+   * وتُحوَّل لشكل البيانات الثابتة، فترقيم صفحات المدوّنة وبحثها يعملان على
+   * تلك الـ٢٤ وحدها — والمقال الخامس والعشرون لا يُبلَغ أبداً. وصفحة المدوّنة
+   * الآن تجلب بنفسها بترقيم وتصفية على الخادم. ويبقى العدد لإحصاء الرئيسية.
+   */
   setPublishedBlogCount(blogPage.total)
 }
 
@@ -299,37 +303,6 @@ export function mapCourse(course: ApiCourse, index: number): PrototypeCourse {
   }
 }
 
-function mapBlogPost(post: ApiBlogPost, index: number): BlogPost {
-  const gradient = (['a', 'b', 'c', 'd'] as const)[index % 4] ?? 'a'
-  const date = post.publishedAt
-    ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(
-        new Date(post.publishedAt),
-      )
-    : ''
-  const body = post.content ?? post.excerpt ?? ''
-  return {
-    slug: post.slug,
-    title: post.title,
-    topic: post.category?.name ?? undefined,
-    gradient,
-    date,
-    // محسوبة من طول النصّ فعلاً (≈٢٠٠ كلمة/دقيقة) بدل «٥ دقائق» لكل مقال.
-    readMin: formatArNumber(
-      Math.max(1, Math.round(body.trim().split(/\s+/).length / 200)),
-    ),
-    excerpt: post.excerpt ?? '',
-    seoTitle: `${post.title} | مدونة إترا`,
-    seoDescription: post.excerpt ?? post.title,
-    isFeatured: index === 0,
-    author: {
-      name: post.author?.fullName ?? 'منصة إترا',
-      // لا نخترع منصباً ولا سيرة لكاتب حقيقي.
-      role: undefined,
-      bio: undefined,
-    },
-    content: [{ type: 'p', text: body || post.title }],
-  }
-}
 
 function levelLabel(level: string): string {
   if (level === 'BEGINNER') return 'مبتدئ'

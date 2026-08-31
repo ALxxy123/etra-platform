@@ -21,17 +21,36 @@ export class BlogService {
     private readonly moderation: ModerationService,
   ) {}
 
+  /**
+   * البحث على الخادم لا على العميل.
+   *
+   * القائمة مُرقَّمة صفحاتٍ، فتصفيةٌ في المتصفّح تبحث في **الصفحة المعروضة
+   * وحدها** — يكتب القارئ كلمةً موجودة في مقال بالصفحة الثالثة فيُقال له «لا
+   * نتائج». وهذا أسوأ من غياب البحث لأنه ينفي وجود ما هو موجود.
+   */
   async listPublished(
     page = 1,
     pageSize = 10,
     categoryId?: string,
+    search?: string,
   ): Promise<PaginatedResult<BlogPost>> {
     const p = Math.max(1, page);
     const size = Math.min(50, Math.max(1, pageSize));
+    const term = search?.trim();
     const where = {
       status: 'PUBLISHED' as const,
       deletedAt: null,
       ...(categoryId ? { categoryId } : {}),
+      // العنوان والملخّص والمتن: القارئ قد يتذكّر أيّها.
+      ...(term
+        ? {
+            OR: [
+              { title: { contains: term, mode: 'insensitive' as const } },
+              { excerpt: { contains: term, mode: 'insensitive' as const } },
+              { content: { contains: term, mode: 'insensitive' as const } },
+            ],
+          }
+        : {}),
     };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.blogPost.findMany({

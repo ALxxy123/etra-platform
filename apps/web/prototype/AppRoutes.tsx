@@ -6,8 +6,6 @@ import { LandingPage } from './pages/editorial/LandingPage'
 import {
   AboutPage,
   AmbassadorJoinPage,
-  BlogDetailPage,
-  BlogListPage,
   CartPage,
   LoginPage,
   MentorJoinPage,
@@ -77,6 +75,7 @@ import {
 import { CertificateVerifyPage } from './pages/certificateVerify'
 import { StudentInvoices } from './pages/studentInvoices'
 import { SearchPage } from './pages/searchScreen'
+import { BlogDetailPage, BlogListPage } from './pages/blogScreens'
 import { AdminCertificates } from './pages/adminCertificates'
 import { AdminComments } from './pages/adminComments'
 import { AdminReferrals } from './pages/adminReferrals'
