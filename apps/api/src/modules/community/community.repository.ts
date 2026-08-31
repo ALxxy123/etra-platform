@@ -26,6 +26,13 @@ export type ThreadDetail = ThreadSummary & {
 
 export type ThreadListParams = {
   categoryId?: string;
+  /**
+   * حصر النتائج في مساحات بعينها.
+   *
+   * تُستعمل حين لا يطلب المستخدم مساحةً محدّدة: تُملأ بما يملك دخوله، فلا
+   * تختلط مواضيع معسكرٍ لم يشترِه بقائمته.
+   */
+  categoryIds?: string[];
   authorId?: string;
   search?: string;
   skip: number;
@@ -38,9 +45,24 @@ export type ThreadListParams = {
  * عقد التخزين لوحدة المجتمع. الخدمة لا تعرف Prisma — تعرف هذه العمليات فقط،
  * فتبقى قواعد الإشراف والملكية قابلة للاختبار بلا قاعدة بيانات.
  */
+/** فئة مع مرشد معسكرها — ما تحتاجه قاعدة الوصول بالضبط، لا أكثر. */
+export type CategoryWithOwner = ForumCategory & {
+  course: { mentorId: string | null } | null;
+};
+
 export interface ICommunityRepository {
   // ---- الفئات ----
   listCategories(includeInactive: boolean): Promise<ForumCategory[]>;
+  /**
+   * الفئات مع مرشد المعسكر — تُستعمل لتقرير من يرى ماذا.
+   * منفصلة عن `listCategories` لأنها تجلب علاقة إضافية لا يحتاجها كل نداء.
+   */
+  listCategoriesWithOwner(includeInactive: boolean): Promise<CategoryWithOwner[]>;
+  findCategoryWithOwner(id: string): Promise<CategoryWithOwner | null>;
+  /** معرّفات الدورات التي للمستخدم فيها تسجيل حيّ. */
+  liveEnrollmentCourseIds(userId: string): Promise<string[]>;
+  /** ينشئ مساحة لكل معسكر من هذه الدورات لا مساحة له. */
+  ensureSpacesFor(courseIds: string[]): Promise<void>;
   findCategory(id: string): Promise<ForumCategory | null>;
   findCategoryBySlug(slug: string): Promise<ForumCategory | null>;
   createCategory(data: Prisma.ForumCategoryCreateInput): Promise<ForumCategory>;

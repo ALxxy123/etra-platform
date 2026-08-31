@@ -12,6 +12,7 @@ import { ROLES } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
 import { ModerationService } from '../moderation/moderation.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { canAccessSpace, visibleSpaces } from './community-access';
 import {
   COMMUNITY_REPOSITORY,
   type ICommunityRepository,
@@ -40,8 +41,45 @@ export class CommunityService {
 
   // ───────────────────────────── الفئات ─────────────────────────────
 
-  listCategories(user: AuthUser): Promise<ForumCategory[]> {
-    return this.repository.listCategories(user.role === ROLES.ADMIN);
+  /**
+   * المساحات التي يراها هذا المستخدم.
+   *
+   * المجتمع مقصور على مشتركي المعسكرات: لكل معسكر مساحته، يدخلها من اشترك
+   * فيه ومرشده والإدارة. والفئات العامة القديمة تبقى أرشيفاً للأدمن.
+   */
+  async listCategories(user: AuthUser): Promise<ForumCategory[]> {
+    const isAdmin = user.role === ROLES.ADMIN;
+    const enrolled = isAdmin
+      ? []
+      : await this.repository.liveEnrollmentCourseIds(user.id);
+
+    // معسكرٌ أُنشئ بعد الهجرة قد يكون بلا مساحة؛ تُنشأ عند أول دخول.
+    if (enrolled.length > 0) await this.repository.ensureSpacesFor(enrolled);
+
+    const spaces = await this.repository.listCategoriesWithOwner(isAdmin);
+    return visibleSpaces(user, spaces, enrolled);
+  }
+
+  /**
+   * حارس الوصول لمساحة بعينها — **في الخدمة لا في الواجهة**.
+   *
+   * إخفاء زرّ ليس صلاحية: من يعرف المسار يناديه مباشرة. ولذلك تمرّ عليه كل
+   * قراءة وكتابة: قائمة المواضيع، وفتح موضوع، وإنشاء موضوع، والردّ.
+   *
+   * ويرمي «غير موجودة» لا «ممنوع»: وجودُ مساحةٍ لمعسكرٍ بعينه معلومةٌ لا
+   * داعي لتسريبها لمن ليس فيه.
+   */
+  private async ensureSpaceAccess(
+    user: AuthUser,
+    categoryId: string,
+  ): Promise<void> {
+    if (user.role === ROLES.ADMIN) return;
+    const space = await this.repository.findCategoryWithOwner(categoryId);
+    if (!space) throw new NotFoundException('المساحة غير موجودة');
+    const enrolled = await this.repository.liveEnrollmentCourseIds(user.id);
+    if (!canAccessSpace(user, space, enrolled)) {
+      throw new NotFoundException('المساحة غير موجودة');
+    }
   }
 
   async createCategory(dto: CreateCategoryDto): Promise<ForumCategory> {
@@ -108,6 +146,27 @@ export class CommunityService {
   ) {
     const page = Math.max(1, query.page ?? 1);
     const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, query.pageSize ?? 20));
+
+    /*
+     * قائمة المواضيع تُقصر على مساحة يملك المستخدم دخولها.
+     *
+     * بلا `categoryId` كانت تُعيد مواضيع كل المساحات مختلطةً — أي محتوى
+     * معسكر لم يشترِه. فتُطلب المساحة صراحةً، ويُحرس دخولها.
+     */
+    if (!query.categoryId) {
+      const visible = await this.listCategories(user);
+      if (visible.length === 0) return { items: [], total: 0, page, pageSize };
+      const [rows, count] = await this.repository.listThreads({
+        categoryIds: visible.map((space) => space.id),
+        search: query.search?.trim() || undefined,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        includeHidden: user.role === ROLES.ADMIN,
+      });
+      return { items: rows, total: count, page, pageSize };
+    }
+
+    await this.ensureSpaceAccess(user, query.categoryId);
     const [items, total] = await this.repository.listThreads({
       categoryId: query.categoryId,
       search: query.search?.trim() || undefined,
@@ -124,6 +183,8 @@ export class CommunityService {
     if (thread.status === 'HIDDEN' && !this.canModerate(user, thread.authorId)) {
       throw new NotFoundException('الموضوع غير موجود');
     }
+    // موضوعٌ في مساحة معسكر لم يشترِه المستخدم لا يُفتح برابطه المباشر.
+    await this.ensureSpaceAccess(user, thread.categoryId);
     // المشاهدة لا تُحتسب لصاحب الموضوع — وإلا صار العدّاد مقياس تحديثه لصفحته
     if (thread.authorId !== user.id) {
       await this.repository.incrementViews(id);
@@ -136,6 +197,8 @@ export class CommunityService {
     if (!category.isActive) {
       throw new BadRequestException('هذه الفئة مغلقة للنشر');
     }
+    // لا يكتب في مساحة معسكر إلا من فيه.
+    await this.ensureSpaceAccess(user, dto.categoryId);
     await this.ensureClean(`${dto.title} ${dto.body}`);
 
     return this.repository.createThread({
@@ -191,6 +254,8 @@ export class CommunityService {
     if (thread.status !== 'OPEN') {
       throw new ForbiddenException('الموضوع مقفل للردود');
     }
+    // ولا يردّ في مساحة معسكر إلا من فيه.
+    await this.ensureSpaceAccess(user, thread.categoryId);
     await this.ensureClean(dto.body);
 
     if (dto.parentId) {

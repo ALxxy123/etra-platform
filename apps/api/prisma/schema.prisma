@@ -477,6 +477,8 @@ model Course {
   payments     Payment[]
   certificates Certificate[]
   liveSessions LiveSession[]
+  /// مساحة المجتمع الخاصة بهذا المعسكر — واحدة أو لا شيء.
+  communitySpace ForumCategory?
 
   @@index([slug])
   @@index([status])
@@ -1456,8 +1458,18 @@ enum ThreadStatus {
   HIDDEN
 }
 
+/// فئة المجتمع = **مساحة معسكر**.
+///
+/// المجتمع مقصور على مشتركي المعسكرات: كل معسكر مساحته الخاصة يدخلها من
+/// اشترك فيه ومرشده والإدارة. حقلٌ نُلّي واحد بدل جدول جديد — المواضيع
+/// والردود والإشراف والإشعارات تعمل كما هي، ويتغيّر **من يراها** فقط.
+///
+/// `courseId` نُلّي لأن الفئات العامة السابقة لا تُحذف (إتلاف محتوى قائم لا
+/// رجعة فيه)؛ تصير أرشيفاً لا يراه إلا الأدمن. و`@unique` لأن المعسكر مساحة
+/// واحدة لا عدّة.
 model ForumCategory {
   id          String  @id @default(uuid()) @db.Uuid
+  courseId    String? @unique @db.Uuid
   name        String
   slug        String  @unique
   description String?
@@ -1469,6 +1481,8 @@ model ForumCategory {
   deletedAt DateTime?
 
   threads ForumThread[]
+  /// المعسكر الذي تخصّه هذه المساحة. حذف المعسكر يحذف مساحته معه.
+  course  Course?      @relation(fields: [courseId], references: [id], onDelete: Cascade)
 
   @@index([isActive, order])
   @@map("forum_categories")

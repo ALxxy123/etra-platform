@@ -38,6 +38,74 @@ export class PrismaCommunityRepository implements ICommunityRepository {
     });
   }
 
+  listCategoriesWithOwner(includeInactive: boolean) {
+    return this.prisma.forumCategory.findMany({
+      where: { deletedAt: null, ...(includeInactive ? {} : { isActive: true }) },
+      include: { course: { select: { mentorId: true } } },
+      orderBy: [{ order: 'asc' }, { name: 'asc' }],
+    });
+  }
+
+  findCategoryWithOwner(id: string) {
+    return this.prisma.forumCategory.findFirst({
+      where: { id, deletedAt: null },
+      include: { course: { select: { mentorId: true } } },
+    });
+  }
+
+  /**
+   * التسجيلات الحيّة وحدها.
+   *
+   * `ACTIVE` و`COMPLETED` فقط: من أُلغي تسجيله أو انتهت صلاحيته لا يبقى في
+   * مساحة زملائه، أمّا من أتمّ المعسكر فيبقى — الخرّيج جزء من دفعته.
+   * و`deletedAt: null` لأن الحذف الناعم هو ما يستعمله الاسترداد.
+   */
+  async liveEnrollmentCourseIds(userId: string): Promise<string[]> {
+    const rows = await this.prisma.enrollment.findMany({
+      where: {
+        studentId: userId,
+        deletedAt: null,
+        status: { in: ['ACTIVE', 'COMPLETED'] },
+      },
+      select: { courseId: true },
+    });
+    return rows.map((row) => row.courseId);
+  }
+
+  /**
+   * يضمن وجود مساحة لكل معسكر من هذه الدورات.
+   *
+   * الهجرة عبّأت المعسكرات القائمة، لكن معسكراً يُنشأ لاحقاً كان سيبقى بلا
+   * مساحة. والإنشاء هنا — عند أول دخول — يغطّي كل مسارات الإنشاء (لوحة
+   * الإدارة، البذرة، أي استيراد) بلا أن يعتمد موديول الدورات على المجتمع.
+   *
+   * `skipDuplicates` يجعلها آمنة عند التزامن: قيد التفرّد على `courseId` هو
+   * الحكم، ونداءان متوازيان لا يُنشئان مساحتين.
+   */
+  async ensureSpacesFor(courseIds: string[]): Promise<void> {
+    if (courseIds.length === 0) return;
+    const missing = await this.prisma.course.findMany({
+      where: {
+        id: { in: courseIds },
+        kind: 'BOOTCAMP',
+        deletedAt: null,
+        communitySpace: { is: null },
+      },
+      select: { id: true, title: true },
+    });
+    if (missing.length === 0) return;
+
+    await this.prisma.forumCategory.createMany({
+      data: missing.map((course) => ({
+        courseId: course.id,
+        name: course.title,
+        slug: `bootcamp-${course.id.replace(/-/g, '')}`,
+        description: `مساحة المشتركين في ${course.title}`,
+      })),
+      skipDuplicates: true,
+    });
+  }
+
   findCategory(id: string): Promise<ForumCategory | null> {
     return this.prisma.forumCategory.findFirst({ where: { id, deletedAt: null } });
   }
@@ -68,6 +136,7 @@ export class PrismaCommunityRepository implements ICommunityRepository {
       deletedAt: null,
       ...(params.includeHidden ? {} : { status: { not: 'HIDDEN' } }),
       ...(params.categoryId ? { categoryId: params.categoryId } : {}),
+      ...(params.categoryIds ? { categoryId: { in: params.categoryIds } } : {}),
       ...(params.authorId ? { authorId: params.authorId } : {}),
       ...(params.search
         ? {
