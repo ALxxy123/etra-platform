@@ -18,6 +18,8 @@ function serviceWithPrisma(prisma: unknown) {
       removeStudentFromCourseSessions: vi.fn().mockResolvedValue(0),
       syncQuietly: vi.fn().mockImplementation((_label, run) => run()),
     } as never,
+    // مُرسِل الأوسمة — يُبثّ إليه عند الإتمام وحده
+    { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
   );
 }
 

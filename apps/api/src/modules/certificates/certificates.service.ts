@@ -12,6 +12,7 @@ import { renderCertificatePdf } from './certificate-pdf';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { SOCKET_EVENTS } from '@etra/constants';
+import { BadgeDispatcher } from '../badges/badge.dispatcher';
 
 @Injectable()
 export class CertificatesService {
@@ -22,6 +23,7 @@ export class CertificatesService {
     private readonly notifications: NotificationsService,
     private readonly realtime: RealtimeGateway,
     private readonly config: ConfigService,
+    private readonly badges: BadgeDispatcher,
   ) {}
 
   /** يُستدعى من الـ processor عند إتمام الدورة 100% */
@@ -69,6 +71,17 @@ export class CertificatesService {
       certificateNumber,
       pdfUrl: certificate.pdfUrl,
     });
+
+    // وسام الشهادة. الشهادة تصدر مرّة لكل تسجيل (`enrollmentId` فريد وفحص
+    // `existing` أعلاه)، فالبثّ لا يتكرّر. والفشل لا يُبطل شهادة صدرت.
+    await this.badges
+      .dispatch({
+        userId: params.studentId,
+        eventType: 'CERTIFICATE_EARNED',
+        sourceEventId: `certificate:${certificate.id}`,
+        data: { certificateId: certificate.id, courseId: params.courseId },
+      })
+      .catch(() => undefined);
 
     this.logger.log(`Certificate ${certificateNumber} issued for ${params.studentId}`);
     return certificate;

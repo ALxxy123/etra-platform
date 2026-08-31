@@ -146,6 +146,62 @@ function note(html: string): string {
 }
 
 /**
+ * رمز التحقق من **البريد الجامعي**.
+ *
+ * قالب مستقلّ عن `otpEmail` لأن الوجهة مختلفة: هذه الرسالة تصل إلى بريد
+ * الجامعة لا إلى بريد الحساب، ويجب أن يفهم قارئها لماذا وصلته أصلاً — وإلا
+ * بدت رسالة تصيّد. ولذلك تذكر اسم الجامعة والغرض صراحةً.
+ */
+export function studentVerificationOtpEmail(params: {
+  to: string;
+  fullName: string;
+  code: string;
+  universityName: string;
+  minutes: number;
+  resendMinutes?: number;
+}): MailMessage {
+  const title = 'تأكيد بريدك الجامعي';
+  const lead = `لتفعيل خصم الطالب على حسابك في إترا، أكّد أن هذا البريد الجامعي (${params.universityName}) يخصّك:`;
+  const resendLine = params.resendMinutes
+    ? `لم يصلك الرمز؟ يمكنك طلب رمز جديد من الصفحة نفسها بعد ${minutesLabel(params.resendMinutes)}.`
+    : null;
+
+  return {
+    to: params.to,
+    subject: `${params.code} — ${title} | إترا`,
+    html: layout(
+      title,
+      `<p style="margin:0 0 6px">مرحباً ${escapeHtml(params.fullName)}،</p>
+       <p style="margin:0 0 4px;color:${MUTED}">${escapeHtml(lead)}</p>
+
+       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0">
+         <tr><td align="center" style="background:#f4f2fb;border:1px solid #e4dffa;border-radius:14px;padding:22px 16px">
+           <div style="font-family:${FONT};font-size:38px;font-weight:700;letter-spacing:12px;color:${BRAND};direction:ltr;line-height:1.2">${escapeHtml(params.code)}</div>
+           <div style="margin-top:10px;font-size:12px;color:${MUTED}">صالح ${minutesLabel(params.minutes)} · لمرة واحدة فقط</div>
+         </td></tr>
+       </table>
+
+       ${resendLine ? `<p style="margin:0;font-size:14px;color:${MUTED}">${escapeHtml(resendLine)}</p>` : ''}
+
+       ${note(
+         `<strong style="color:${INK}">لا تشارك هذا الرمز مع أحد إطلاقاً.</strong><br />
+          وإن لم تكن أنت من طلب ربط هذا البريد بحساب في إترا، فتجاهل الرسالة —
+          لن يُربط شيء ولن يحدث لحسابك الجامعي أي تغيير.`,
+       )}`,
+      'رمز تأكيد بريدك الجامعي في إترا',
+    ),
+    text: [
+      `مرحباً ${params.fullName}،`,
+      lead,
+      `الرمز: ${params.code}`,
+      `صالح ${minutesLabel(params.minutes)} ولمرة واحدة.`,
+      ...(resendLine ? [resendLine] : []),
+      'لا تشاركه مع أحد. إن لم تطلبه فتجاهل الرسالة.',
+    ].join('\n\n'),
+  };
+}
+
+/**
  * رمز التحقق. الرمز يُعرض كبيراً ومتباعد الأرقام لأنه يُقرأ ويُنسخ يدوياً،
  * ويُكرَّر في النص العادي لعملاء البريد التي لا تعرض HTML.
  */

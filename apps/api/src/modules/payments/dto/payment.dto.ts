@@ -13,6 +13,24 @@ export class CreateSubscriptionDto extends createZodDto(
 ) {}
 
 /**
+ * تسعيرة قبل الشراء: دورة **أو** خطة اشتراك، بكوبون اختياري.
+ *
+ * `refine` لا `union` لأن الرسالة تصل للواجهة كما هي، ورسالة الـunion في zod
+ * تعدّد الفروع بالإنجليزية فلا يفهمها المستخدم.
+ */
+export const quoteSchema = z
+  .object({
+    courseId: z.string().uuid().optional(),
+    plan: z.enum(['MONTHLY', 'YEARLY']).optional(),
+    couponCode: z.string().trim().min(1).max(64).optional(),
+  })
+  .refine((body) => Boolean(body.courseId) !== Boolean(body.plan), {
+    message: 'حدّد دورة أو خطة اشتراك، لا كليهما',
+  });
+
+export class QuoteDto extends createZodDto(quoteSchema) {}
+
+/**
  * طلب استرداد من لوحة الأدمن. السبب إلزامي: البوابة تشترطه، وهو أيضاً ما
  * يميّز لاحقاً بين استرداد بطلب العميل واسترداد احتيال في التقارير.
  */

@@ -32,7 +32,18 @@ export class InvoicesService {
     const sellerName = await this.settings.get('invoice.sellerName');
 
     const total = Number(payment.amount);
-    const discountAmount = Number(payment.discountAmount ?? 0);
+    // الخصمان معاً: الكوبون وخصم الطالب الجامعي. عمودان في القاعدة لأن دفتر
+    // استهلاك الكوبونات يقرأ `discountAmount` وحده، لكنهما في الفاتورة سطر
+    // خصم واحد يراه العميل.
+    const discountAmount =
+      Number(payment.discountAmount ?? 0) + Number(payment.studentDiscountAmount ?? 0);
+    // سعر القائمة إن وُجد خصم، وإلا فالمبلغ نفسه.
+    //
+    // ⚠️ إصلاح لعيب قائم منذ إدخال الكوبونات: كان `subtotal` يُكتب بقيمة
+    // `total` بينما `discountAmount` غير صفري، فكانت كل فاتورة عليها كوبون
+    // تُخالف `subtotal − discount = total`. الفواتير الصادرة لا تُعاد كتابتها
+    // (`issueForPayment` يُرجع الصفّ القائم)، فالإصلاح يمسّ الجديد وحده.
+    const subtotal = Number(payment.originalAmount ?? payment.amount);
     const issuedAt = payment.paidAt ?? new Date();
 
     const buyer = await this.prisma.user.findUnique({
@@ -48,9 +59,10 @@ export class InvoicesService {
         sellerName,
         buyerName: buyer?.fullName ?? null,
         buyerEmail: buyer?.email ?? null,
-        // بلا ضريبة يتساوى المجموع الفرعي والإجمالي. يبقى الحقلان معاً لأن
-        // الخصم يفصل بينهما في الفواتير التي طُبِّق عليها كوبون.
-        subtotal: total,
+        // بلا ضريبة يتساوى المجموع الفرعي والإجمالي **حين لا خصم**. ومع خصم
+        // يفصل بينهما مقداره، فتقرأ الفاتورة: سعر القائمة، ناقص الخصم،
+        // يساوي المستحق.
+        subtotal,
         discountAmount,
         total,
         currency: payment.currency,

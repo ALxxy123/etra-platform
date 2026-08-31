@@ -90,6 +90,7 @@ function buildService(options: {
       ensureRefundable: vi.fn(),
       noteOversellAtSettlement: vi.fn(),
     } as never,
+    { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
   );
 
   return {
@@ -107,8 +108,16 @@ function buildService(options: {
 
 describe("PaymentsService — الكوبونات", () => {
   /** بيئة كافية لاختبار createCoursePayment مع كوبون */
-  function buildCheckout(options: { discount: number; listPrice: number }) {
-    const finalAmount = options.listPrice - options.discount;
+  function buildCheckout(options: {
+    discount: number;
+    listPrice: number;
+    /** نسبة خصم الطالب الجامعي — صفر يعني مشترياً غير موثَّق. */
+    studentPct?: number;
+  }) {
+    const studentPct = options.studentPct ?? 0;
+    // الكوبون يُحسب على المبلغ **بعد** خصم الطالب، فالمزيّف يحاكي ذلك.
+    const afterStudent = options.listPrice - (options.listPrice * studentPct) / 100;
+    const finalAmount = afterStudent - options.discount;
     const created = {
       id: "payment-1",
       userId: "user-1",
@@ -188,12 +197,16 @@ describe("PaymentsService — الكوبونات", () => {
         planPrice: vi.fn(),
         planName: vi.fn(),
         mentorSharePct: vi.fn().mockResolvedValue(40),
+        // صفر افتراضاً: مشترٍ غير موثَّق طالبياً، فتبقى أرقام الاختبارات
+        // القائمة كما كانت قبل إدخال خصم الطالب.
+        studentDiscountPct: vi.fn().mockResolvedValue(studentPct),
       } as never,
       {
         ensurePurchasable: vi.fn(),
         ensureRefundable: vi.fn(),
         noteOversellAtSettlement: vi.fn(),
       } as never,
+      { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
     );
     return { service, prisma, coupons, provider, enrollments };
   }
@@ -316,6 +329,133 @@ describe("PaymentsService — الكوبونات", () => {
         data: expect.objectContaining({
           earningMentorId: null,
           mentorShareAmount: null,
+        }),
+      }),
+    );
+  });
+
+  // ───────────────────────── خصم الطالب الجامعي ─────────────────────────
+
+  it("يخصم للطالب الموثَّق ويحفظ نسبته لقطةً على الدفعة", async () => {
+    const { service, prisma, provider } = buildCheckout({
+      listPrice: 400,
+      discount: 0,
+      studentPct: 20,
+    });
+
+    await service.createCoursePayment("user-1", {
+      courseId: "course-1",
+    } as never);
+
+    expect(prisma.payment.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          amount: 320,
+          originalAmount: 400,
+          studentDiscountAmount: 80,
+          studentDiscountPctSnapshot: 20,
+          // بلا كوبون: عمود خصم الكوبون يبقى فارغاً لا صفراً موهماً
+          couponId: undefined,
+          discountAmount: undefined,
+        }),
+      }),
+    );
+    expect(provider.createPayment).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 320 }),
+    );
+  });
+
+  it("يطبّق خصم الطالب أولاً ثم الكوبون على الباقي لا على سعر القائمة", async () => {
+    // القرار المعتمد: ٤٠٠ ⇒ خصم طالب ٢٠٪ = ٨٠ ⇒ ٣٢٠، ثم كوبون ٣٢ (١٠٪ من
+    // ٣٢٠) ⇒ ٢٨٨. لو حُسب الكوبون على سعر القائمة لكان ٤٠ والإجمالي ٢٨٠،
+    // وهو الفرق الذي يجعل المعروض يخالف المحاسَب.
+    const { service, prisma } = buildCheckout({
+      listPrice: 400,
+      discount: 32,
+      studentPct: 20,
+    });
+
+    await service.createCoursePayment("user-1", {
+      courseId: "course-1",
+      couponCode: "SAVE",
+    } as never);
+
+    expect(prisma.payment.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          amount: 288,
+          originalAmount: 400,
+          studentDiscountAmount: 80,
+          discountAmount: 32,
+          couponId: "coupon-1",
+        }),
+      }),
+    );
+  });
+
+  it("يمرّر المبلغ بعد خصم الطالب إلى التحقق من الكوبون", async () => {
+    // ⚠️ أثر مقصود: `minAmount` ونطاق الكوبون يُقاسان على المبلغ المخفَّض.
+    // تمرير سعر القائمة هنا كان سيقبل كوبوناً لا يستحقّه المشتري.
+    const { service, coupons } = buildCheckout({
+      listPrice: 400,
+      discount: 32,
+      studentPct: 20,
+    });
+
+    await service.createCoursePayment("user-1", {
+      courseId: "course-1",
+      couponCode: "SAVE",
+    } as never);
+
+    expect(coupons.resolveForPurchase).toHaveBeenCalledWith(
+      "SAVE",
+      "user-1",
+      expect.objectContaining({ amount: 320 }),
+    );
+  });
+
+  it("حصّة المرشد تُحسب على المبلغ بعد خصم الطالب", async () => {
+    // قرار منتَج صريح: الخصم ينقص حصّة المرشد كما ينقصها الكوبون اليوم.
+    // ٣٢٠ × ٤٠٪ = ١٢٨.
+    const { service, prisma } = buildCheckout({
+      listPrice: 400,
+      discount: 0,
+      studentPct: 20,
+    });
+
+    await service.createCoursePayment("user-1", {
+      courseId: "course-1",
+    } as never);
+
+    expect(prisma.payment.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          mentorSharePctSnapshot: 40,
+          mentorShareAmount: 128,
+        }),
+      }),
+    );
+  });
+
+  it("غير الموثَّق لا يُخصم له ولا تُكتب أعمدة خصم الطالب", async () => {
+    const { service, prisma } = buildCheckout({
+      listPrice: 400,
+      discount: 0,
+      studentPct: 0,
+    });
+
+    await service.createCoursePayment("user-1", {
+      courseId: "course-1",
+    } as never);
+
+    expect(prisma.payment.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          amount: 400,
+          studentDiscountAmount: undefined,
+          studentDiscountPctSnapshot: undefined,
+          // بلا خصم إطلاقاً: لا سعر قائمة مكرّر على الدفعة
+          originalAmount: undefined,
         }),
       }),
     );

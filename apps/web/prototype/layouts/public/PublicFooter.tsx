@@ -106,6 +106,7 @@ export function PublicFooter() {
         <nav className="editorial-footer__legal" aria-label="الروابط القانونية">
           <Link to="/terms">الشروط والأحكام</Link>
           <Link to="/privacy">سياسة الخصوصية</Link>
+          <Link to="/refund-policy">سياسة الاسترجاع</Link>
         </nav>
 
         {/* السنة محسوبة لا مكتوبة: كانت ٢٠٢٦ ثابتة هنا بينما تذييل البريد

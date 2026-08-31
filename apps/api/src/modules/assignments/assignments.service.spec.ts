@@ -27,6 +27,7 @@ describe('AssignmentsService.submit', () => {
           .fn()
           .mockRejectedValue(new ForbiddenException('not enrolled')),
       } as never,
+      { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
     );
 
     await expect(

@@ -12,6 +12,7 @@ import { BootcampRosterService } from '../courses/bootcamp-roster.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import type { UpdateProgressInput } from '@etra/validators';
+import { BadgeDispatcher } from '../badges/badge.dispatcher';
 
 @Injectable()
 export class EnrollmentsService {
@@ -21,6 +22,7 @@ export class EnrollmentsService {
     private readonly realtime: RealtimeGateway,
     private readonly certificateDispatcher: CertificateDispatcher,
     private readonly roster: BootcampRosterService,
+    private readonly badges: BadgeDispatcher,
   ) {}
 
   /** تسجيل مباشر (للدورات المجانية) أو يُستدعى من PaymentsService بعد الدفع */
@@ -174,6 +176,9 @@ export class EnrollmentsService {
     const courseId = lesson.module.courseId;
     const enrollment = await this.prisma.enrollment.findUnique({
       where: { studentId_courseId: { studentId, courseId } },
+      // نوع الدورة يلزم عند الإتمام لتمييز وسام المعسكر عن وسام الدورة.
+      // يُجلب هنا لا باستعلام ثانٍ عند الإتمام: هذا نداء قائم أصلاً.
+      include: { course: { select: { kind: true } } },
     });
     if (!enrollment) throw new BadRequestException('لست مسجّلاً في هذه الدورة');
     if (!['ACTIVE', 'COMPLETED'].includes(enrollment.status)) {
@@ -247,6 +252,46 @@ export class EnrollmentsService {
         studentId,
         courseId,
       });
+
+      /*
+       * أوسمة الإتمام. الشرط أعلاه (`أول مرّة`) هو ما يجعل البثّ غير مكرّر
+       * أصلاً، ويبقى قيد `UNIQUE(userId, badgeId)` حارساً ثانياً.
+       *
+       * ثلاثة أحداث لا واحد لتفصل أنواع الأوسمة عن بعضها في لوحة الإدارة:
+       * «أول دورة» تحت `COURSE_COMPLETED`، و«خمس دورات» تحت
+       * `MULTIPLE_COURSES`. ولو كانا حدثاً واحداً لاضطر الاثنان إلى التمييز
+       * بشروط متداخلة على نفس المجموعة — و«و» بين شروطها يجعلهما متناقضين.
+       *
+       * والمعسكر ليس كياناً مستقلاً بل `Course` بـ`kind = BOOTCAMP`، فالحدث
+       * الثالث يُبثّ حسب نوع الدورة لا حسب جدول آخر.
+       */
+      const kind = enrollment.course?.kind;
+      const source = `enrollment:${enrollment.id}`;
+      const events = [
+        { eventType: 'COURSE_COMPLETED' as const, sourceEventId: source },
+        {
+          eventType: 'MULTIPLE_COURSES' as const,
+          sourceEventId: `${source}:multi`,
+        },
+        ...(kind === 'BOOTCAMP'
+          ? [
+              {
+                eventType: 'BOOTCAMP_COMPLETED' as const,
+                sourceEventId: `${source}:bootcamp`,
+              },
+            ]
+          : []),
+      ];
+
+      for (const event of events) {
+        await this.badges
+          .dispatch({
+            ...event,
+            userId: studentId,
+            data: { courseId, courseKind: kind },
+          })
+          .catch(() => undefined);
+      }
     }
 
     return { progressPercent, completed };

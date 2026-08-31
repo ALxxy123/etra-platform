@@ -5,6 +5,21 @@ import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Avatar } from '../components/Avatar/Avatar'
 import { DashboardResourceState } from '../components/ResourceState/ResourceState'
+import { Modal } from '../components/Modal/Modal'
+import {
+  AchievementBadge,
+  LockedAchievementBadge,
+} from '../components/AchievementBadge/AchievementBadge'
+import {
+  NO_BADGES,
+  NO_CATALOGUE,
+  formatAwardedAt,
+  lockedBadges,
+  rarityLabel,
+  rarityTone,
+  type ApiBadge,
+  type ApiUserBadge,
+} from '../lib/badgesData'
 import {
   API_URL,
   backendErrorMessage,
@@ -918,6 +933,25 @@ export function StudentCertificates() {
 export function StudentAchievements() {
   const { user, enrollments, assignments } = useStudentData()
   const courseCards = enrollments.data.map(courseView)
+  const [selected, setSelected] = useState<ApiUserBadge | null>(null)
+
+  // أوسمة المستخدم وكتالوج ما يمكن نيله. الكتالوج يفشل صامتاً
+  // (`errorMessage: ''`): غيابه يعني ألّا تظهر الأوسمة المقفلة، وهو نقص
+  // في التحفيز لا عطب يستحق إنذاراً أحمر فوق إنجازات المستخدم.
+  const myBadges = useBackendResource<ApiUserBadge[]>({
+    path: '/badges/mine',
+    initial: NO_BADGES,
+    isEmpty: (items) => items.length === 0,
+    errorMessage: 'تعذّر تحميل أوسمتك.',
+  })
+  const catalogue = useBackendResource<ApiBadge[]>({
+    path: '/badges',
+    initial: NO_CATALOGUE,
+    isEmpty: (items) => items.length === 0,
+    errorMessage: '',
+  })
+
+  const locked = lockedBadges(catalogue.data, myBadges.data)
   const avgProgress = courseCards.length
     ? courseCards.reduce((sum, course) => sum + course.progress, 0) /
       courseCards.length
@@ -967,10 +1001,78 @@ export function StudentAchievements() {
                   </Panel>
                 </div>
                 <Panel title="الشارات">
-                  <div className="student-badges-grid">
-                    <span>لا توجد شارات صادرة لهذا الحساب بعد.</span>
-                  </div>
+                  <DashboardResourceState
+                    state={myBadges}
+                    emptyTitle="لا توجد أوسمة بعد"
+                    emptyDescription="أكمل دورة أو نل شهادة، وستظهر أوسمتك هنا تلقائياً."
+                    onRetry={myBadges.retry}
+                  >
+                    {(awards) => (
+                      <div className="student-badges-grid">
+                        {awards.map((awardItem) => (
+                          <AchievementBadge
+                            key={awardItem.id}
+                            award={awardItem}
+                            onSelect={setSelected}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </DashboardResourceState>
                 </Panel>
+
+                {/* الأوسمة المقفلة هدفٌ يُعرض، لا فراغ. تُخفى تماماً إن لم
+                    يصل الكتالوج — لا نخترع ما لا يعرفه الخادم. */}
+                {locked.length > 0 ? (
+                  <Panel title="أوسمة بانتظارك">
+                    <div className="student-badges-grid">
+                      {locked.map((badgeItem) => (
+                        <LockedAchievementBadge
+                          key={badgeItem.id}
+                          badge={badgeItem}
+                        />
+                      ))}
+                    </div>
+                  </Panel>
+                ) : null}
+
+                <Modal
+                  open={selected !== null}
+                  title={selected?.badge.name ?? ''}
+                  onClose={() => setSelected(null)}
+                >
+                  {selected ? (
+                    <div className="achievement-detail">
+                      {selected.badge.icon ? (
+                        <img
+                          className="achievement-detail__icon"
+                          src={selected.badge.icon}
+                          alt={selected.badge.name}
+                        />
+                      ) : null}
+                      {selected.badge.description ? (
+                        <p className="achievement-detail__description">
+                          {selected.badge.description}
+                        </p>
+                      ) : null}
+                      <div className="achievement-detail__meta">
+                        <Badge tone={rarityTone(selected.badge.rarity)}>
+                          {rarityLabel(selected.badge.rarity)}
+                        </Badge>
+                        {formatAwardedAt(selected.awardedAt) ? (
+                          <span>
+                            نلتَه في {formatAwardedAt(selected.awardedAt)}
+                          </span>
+                        ) : null}
+                      </div>
+                      {selected.awardReason ? (
+                        <p className="achievement-detail__description">
+                          {selected.awardReason}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </Modal>
                 <Panel title="لوحة المتصدرين">
                   <div className="student-leaderboard">
                     <EmptyLine text="لا توجد بيانات ترتيب منشورة بعد." />

@@ -30,15 +30,27 @@
  */
 
 import { readFileSync } from 'node:fs'
-import { PrismaPg } from '@prisma/adapter-pg'
-import { PrismaClient } from '@prisma/client'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
+
+/*
+ * برِيزما مثبَّتة في `apps/api` لا في جذر المستودع، وحلّ الوحدات في ESM يبدأ من
+ * مجلّد السكربت لا من مجلّد التشغيل — فاستيراد `@prisma/client` مباشرةً يفشل
+ * بـ`ERR_MODULE_NOT_FOUND` مهما كان `cwd`. نثبّت الحلّ عند `apps/api` كما يفعل
+ * `audit-brand-settings.mjs`.
+ */
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const requireFromApi = createRequire(join(root, 'apps/api/package.json'))
+const { PrismaPg } = requireFromApi('@prisma/adapter-pg')
+const { PrismaClient } = requireFromApi('@prisma/client')
 
 const APPLY = process.argv.includes('--apply')
 
 function databaseUrl() {
   if (process.env.DATABASE_URL) return process.env.DATABASE_URL
   try {
-    const env = readFileSync('apps/api/.env', 'utf8')
+    const env = readFileSync(join(root, 'apps/api/.env'), 'utf8')
     const match = env.match(/^DATABASE_URL="?([^"\n]+)"?/m)
     if (match) return match[1]
   } catch {
@@ -49,9 +61,34 @@ function databaseUrl() {
   )
 }
 
+/**
+ * أين نكتب، ومن أين جاء العنوان — يُطبع قبل أي عمل.
+ *
+ * بلا هذا السطر يبدو التشغيل على قاعدة التطوير الفارغة مطابقاً تماماً للتشغيل
+ * على الإنتاج: «دفعات مؤهّلة: 0» في الحالتين. حدث فعلاً — `$env:` كُتب في
+ * `cmd.exe` فلم يُضبط شيء، وسقط السكربت على `.env` المحلي بلا أن يشي بذلك.
+ * كلمة المرور لا تُطبع.
+ */
+function describe(url, source) {
+  try {
+    const u = new URL(url)
+    const database = decodeURIComponent(u.pathname.slice(1))
+    return `${u.username}@${u.hostname}:${u.port || 5432}/«${database}» (من ${source})`
+  } catch {
+    return `عنوان غير قابل للتحليل (من ${source})`
+  }
+}
+
 async function main() {
+  const fromEnv = Boolean(process.env.DATABASE_URL)
+  const url = databaseUrl()
+  console.log(
+    `القاعدة: ${describe(url, fromEnv ? 'DATABASE_URL' : 'apps/api/.env')}`,
+  )
+  console.log(APPLY ? 'الوضع: تنفيذ (--apply)\n' : 'الوضع: معاينة\n')
+
   const prisma = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: databaseUrl() }),
+    adapter: new PrismaPg({ connectionString: url }),
   })
 
   /*

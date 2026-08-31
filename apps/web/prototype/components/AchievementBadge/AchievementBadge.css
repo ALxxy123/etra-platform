@@ -1,0 +1,117 @@
+/*
+ * بلاطة وسام الإنجاز.
+ *
+ * تعيش داخل `.student-badges-grid` المُنسَّقة أصلاً في `student-dashboard.css`
+ * — فلا شبكة جديدة هنا، فقط البلاطة نفسها. وتُستعمل خصائص منطقية
+ * (`padding-inline`, `inset-inline`) لا يمنى/يسرى، فالواجهة عربية RTL.
+ */
+
+.achievement-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-block: 16px;
+  padding-inline: 12px;
+  border: 1px solid var(--border-subtle, #e5e2ee);
+  border-radius: 14px;
+  background: var(--bg-card, #fff);
+  cursor: pointer;
+  text-align: center;
+  font: inherit;
+  color: inherit;
+  transition:
+    transform 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.achievement-badge:hover,
+.achievement-badge:focus-visible {
+  transform: translateY(-2px);
+  border-color: var(--text-brand, #5234b7);
+  box-shadow: 0 6px 18px rgb(82 52 183 / 12%);
+}
+
+.achievement-badge__icon {
+  inline-size: 56px;
+  block-size: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.achievement-badge__icon--text {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--text-brand, #5234b7) 12%, transparent);
+  color: var(--text-brand, #5234b7);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.achievement-badge__name {
+  font-size: var(--fs-body, 14px);
+  font-weight: 600;
+  color: var(--text-primary, #1a1626);
+  /* اسم طويل يلتف ولا يمدّ الشبكة */
+  overflow-wrap: anywhere;
+}
+
+.achievement-badge__date,
+.achievement-badge__hint {
+  font-size: 12px;
+  color: var(--text-muted, #6b6580);
+}
+
+/* ── وسام لم يُنَل: باهت لكن مقروء ── */
+.achievement-badge--locked {
+  cursor: default;
+  opacity: 0.55;
+  border-style: dashed;
+}
+
+.achievement-badge--locked:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: var(--border-subtle, #e5e2ee);
+}
+
+/* ── تفاصيل الوسام داخل النافذة ── */
+.achievement-detail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.achievement-detail__icon {
+  inline-size: 88px;
+  block-size: 88px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.achievement-detail__description {
+  color: var(--text-muted, #6b6580);
+  line-height: 1.7;
+}
+
+.achievement-detail__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--text-muted, #6b6580);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .achievement-badge {
+    transition: none;
+  }
+  .achievement-badge:hover,
+  .achievement-badge:focus-visible {
+    transform: none;
+  }
+}

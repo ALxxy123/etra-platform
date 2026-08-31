@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { QUEUES } from '@etra/constants';
 
 /**
- * تسجيل BullMQ + الطوابير الثلاثة — فقط عند REDIS_ENABLED=true.
+ * تسجيل BullMQ + الطوابير — فقط عند REDIS_ENABLED=true.
  * محلياً (بدون Redis) لا يُسجَّل أي اتصال إطلاقاً، فلا أخطاء ECONNREFUSED.
  */
 @Module({})
@@ -42,6 +42,7 @@ export class QueuesModule {
           { name: QUEUES.EMAIL },
           { name: QUEUES.CERTIFICATE },
           { name: QUEUES.PAYMENT },
+          { name: QUEUES.BADGE },
         ),
       ],
       exports: [BullModule],

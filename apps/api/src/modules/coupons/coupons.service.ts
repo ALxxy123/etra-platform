@@ -16,16 +16,20 @@ import { PrismaService } from '../../database/prisma/prisma.service';
 import { PricingService } from '../settings/pricing.service';
 import {
   COUPON_REJECTION_MESSAGES,
-  applyDiscount,
+  computeDiscount,
   findRejection,
   type DiscountableCoupon,
   type PurchaseContext,
 } from './coupon-discount';
+import { finalize, studentCut } from '../payments/checkout-pricing';
 
+/**
+ * الكوبون وخصمه فقط. **لا مبلغ نهائي**: المبلغ من اختصاص
+ * `checkout-pricing.finalize` وحدها، فلا يوجد رقمان نهائيان يمكن أن يفترقا.
+ */
 export type ResolvedCoupon = {
   coupon: Coupon;
   discount: number;
-  finalAmount: number;
 };
 
 /**
@@ -52,28 +56,37 @@ export class CouponsService {
    * إنشاء الدفعة، فما يراه العميل هنا هو ما سيُخصم فعلاً.
    */
   async preview(userId: string, input: PreviewCouponInput) {
-    const context: PurchaseContext = input.courseId
-      ? {
-          kind: 'course',
-          courseId: input.courseId,
-          amount: await this.pricing.coursePrice(input.courseId),
-        }
-      : { kind: 'subscription', amount: await this.pricing.planPrice(input.plan!) };
+    const [listPrice, studentPct] = await Promise.all([
+      input.courseId
+        ? this.pricing.coursePrice(input.courseId)
+        : this.pricing.planPrice(input.plan!),
+      this.pricing.studentDiscountPct(userId),
+    ]);
 
-    const { coupon, discount, finalAmount } = await this.resolveForPurchase(
+    // نفس ترتيب `PaymentsService` بالضبط: خصم الطالب أولاً ثم الكوبون على
+    // الباقي. المعاينة التي تحسب على أساس آخر تَعِد العميل بسعر لا يُحاسَب به.
+    const cut = studentCut(listPrice, studentPct);
+    const context: PurchaseContext = input.courseId
+      ? { kind: 'course', courseId: input.courseId, amount: cut.afterStudent }
+      : { kind: 'subscription', amount: cut.afterStudent };
+
+    const { coupon, discount } = await this.resolveForPurchase(
       input.code,
       userId,
       context,
     );
+    const breakdown = finalize(cut, discount);
 
     return {
       code: coupon.code,
       description: coupon.description,
       type: coupon.type,
-      originalAmount: context.amount,
-      discount,
-      finalAmount,
-      isFullyCovered: finalAmount === 0,
+      // سعر القائمة الحقيقي لا الأساس المخفَّض — العميل يرى مِمَّ خُصم.
+      originalAmount: breakdown.listPrice,
+      studentDiscount: breakdown.studentDiscount,
+      discount: breakdown.couponDiscount,
+      finalAmount: breakdown.total,
+      isFullyCovered: breakdown.total === 0,
     };
   }
 
@@ -119,11 +132,12 @@ export class CouponsService {
       throw new BadRequestException(COUPON_REJECTION_MESSAGES[rejection]);
     }
 
-    const { discount, finalAmount } = applyDiscount(
-      toDiscountable(coupon),
-      context.amount,
-    );
-    return { coupon, discount, finalAmount };
+    // `computeDiscount` لا `applyDiscount`: هذه الدالة مسؤولة عن **خصم
+    // الكوبون** لا عن المبلغ المستحق. إرجاع مبلغ نهائي من هنا كان يعني رقمين
+    // نهائيين — واحداً هنا وآخر في `finalize` — ومن يقرأ الخطأ منهما يعرض
+    // للعميل سعراً لا يُحاسَب به.
+    const discount = computeDiscount(toDiscountable(coupon), context.amount);
+    return { coupon, discount };
   }
 
   /**

@@ -1,0 +1,69 @@
+/**
+ * تسعيرة السلّة كما يردّها الخادم — أنواع ودوال عرض خالصة، بلا نداء شبكة.
+ *
+ * ### القاعدة التي يفرضها هذا الملف
+ *
+ * **الواجهة لا تطرح ولا تضرب.** كانت السلّة تحسب
+ * `الإجمالي = سعر الكتالوج − خصم الكوبون` في المتصفّح، فيطابق ما يُحاسَب به
+ * صدفةً ما دام الخصم واحداً. وبإدخال خصم الطالب الجامعي — وهو يُحسب على
+ * الخادم ولا تعرف الواجهة نسبته — صار الحساب المحلّي يعرض سعراً أعلى مما
+ * يُخصم فعلاً. عميل يُحاسَب أقلّ مما رأى لا يشتكي، فالعطب لا يظهر أبداً.
+ *
+ * لذلك كل رقم هنا يأتي من `POST /payments/quote` كما هو، وهذه الدوال تصف
+ * **ماذا يُعرض** لا **كم يساوي**.
+ */
+
+/** ما يردّه `POST /payments/quote` و`POST /coupons/preview`. */
+export type CheckoutQuote = {
+  /** سعر القائمة قبل أي خصم */
+  listPrice: number
+  studentDiscountPct: number
+  studentDiscount: number
+  /** المبلغ بعد خصم الطالب — الأساس الذي حُسب عليه الكوبون */
+  afterStudent: number
+  couponDiscount: number
+  /** ما يُحاسَب به العميل فعلاً */
+  total: number
+}
+
+/** سطر خصم قابل للعرض في ملخّص الطلب. */
+export type QuoteLine = { key: string; label: string; amount: number }
+
+/**
+ * أسطر الخصم الظاهرة. الخصم الصفري لا يُعرض: سطر «خصم ٠٫٠٠» يوحي بخصم
+ * لم يقع.
+ */
+export function discountLines(quote: CheckoutQuote | null): QuoteLine[] {
+  if (!quote) return []
+  const lines: QuoteLine[] = []
+  if (quote.studentDiscount > 0) {
+    lines.push({
+      key: 'student',
+      label: 'خصم الطالب الجامعي',
+      amount: quote.studentDiscount,
+    })
+  }
+  if (quote.couponDiscount > 0) {
+    lines.push({
+      key: 'coupon',
+      label: 'خصم الكوبون',
+      amount: quote.couponDiscount,
+    })
+  }
+  return lines
+}
+
+/** هل غطّت الخصومات المبلغ كاملاً؟ عندها لا مرور على بوابة الدفع. */
+export function isFullyCovered(quote: CheckoutQuote | null): boolean {
+  return quote !== null && quote.total === 0
+}
+
+/**
+ * المبلغ المعروض قبل أن تصل التسعيرة.
+ *
+ * سعر الكتالوج **قبل أي خصم** لا بعده: عرض رقم مخفَّض خمّنّاه ثم تصحيحه
+ * أسوأ من عرض السعر الكامل ثم إنقاصه — الأول يبدو رفعاً للسعر.
+ */
+export function pendingAmount(catalogPriceSar: number): number {
+  return Math.max(0, catalogPriceSar)
+}

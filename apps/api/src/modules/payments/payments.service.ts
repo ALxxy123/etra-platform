@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import type { Payment } from "@prisma/client";
+import type { Payment, SubscriptionPlan } from "@prisma/client";
 import { DEFAULT_CURRENCY } from "@etra/constants";
 import type {
   CreateCoursePaymentInput,
@@ -23,8 +23,14 @@ import { MailService } from "../mail/mail.service";
 import { paymentReceiptEmail } from "../mail/mail.templates";
 import { CouponsService } from "../coupons/coupons.service";
 import type { PurchaseContext } from "../coupons/coupon-discount";
+import {
+  finalize,
+  studentCut,
+  type PriceBreakdown,
+} from "./checkout-pricing";
 import { PricingService } from "../settings/pricing.service";
 import { BootcampsService } from "../courses/bootcamps.service";
+import { BadgeDispatcher } from "../badges/badge.dispatcher";
 import {
   PAYMENT_PROVIDER,
   type IPaymentProvider,
@@ -32,12 +38,16 @@ import {
   type VerifiedWebhook,
 } from "./providers/payment-provider.interface";
 
-/** ما يحمله الكوبون المطبَّق إلى سجل الدفعة. */
+/**
+ * ما يحمله الكوبون المطبَّق إلى سجل الدفعة.
+ *
+ * لم يعد يحمل `amount` ولا `originalAmount`: المبلغ النهائي صار من اختصاص
+ * `finalize` وحدها، وترك الكوبون يُرجع مبلغاً نهائياً هو ما جعل الحساب
+ * موزّعاً على مواضع تتباعد.
+ */
 type AppliedCoupon = {
   couponId: string;
-  originalAmount: number;
   discountAmount: number;
-  amount: number;
 };
 
 @Injectable()
@@ -58,11 +68,15 @@ export class PaymentsService {
     private readonly coupons: CouponsService,
     private readonly pricing: PricingService,
     private readonly bootcamps: BootcampsService,
+    private readonly badges: BadgeDispatcher,
   ) {}
 
   /**
-   * يحوّل رمز كوبون اختياري إلى مبالغ الدفعة. بلا كوبون: المبلغ كما هو.
+   * يحوّل رمز كوبون اختياري إلى خصمه. بلا كوبون: لا خصم.
    * الاستهلاك لا يُسجَّل هنا — فقط عند نجاح الدفع.
+   *
+   * ⚠️ `context.amount` المُمرَّر هنا يجب أن يكون **المبلغ بعد خصم الطالب**،
+   * فهو الأساس الذي يُقاس عليه `minAmount` ويُحسب عليه خصم الكوبون.
    */
   private async applyCoupon(
     code: string | undefined,
@@ -70,14 +84,72 @@ export class PaymentsService {
     context: PurchaseContext,
   ): Promise<AppliedCoupon | null> {
     if (!code) return null;
-    const { coupon, discount, finalAmount } =
-      await this.coupons.resolveForPurchase(code, userId, context);
+    const { coupon, discount } = await this.coupons.resolveForPurchase(
+      code,
+      userId,
+      context,
+    );
+    return { couponId: coupon.id, discountAmount: discount };
+  }
+
+  /**
+   * الحقول المالية المشتركة بين نوعَي الدفعة — مصدر واحد فلا يُكتب أحدها في
+   * موضع ويُنسى في الآخر.
+   *
+   * `originalAmount` يُملأ عند وجود **أي** خصم لا عند وجود كوبون وحده كما كان:
+   * دفعة بخصم طالب بلا كوبون كانت ستفقد سعر قائمتها، فتصير الفاتورة عاجزة عن
+   * بيان مِمَّ خُصم.
+   */
+  private discountColumns(breakdown: PriceBreakdown, couponId?: string) {
+    const hasDiscount =
+      breakdown.studentDiscount > 0 || breakdown.couponDiscount > 0;
     return {
-      couponId: coupon.id,
-      originalAmount: context.amount,
-      discountAmount: discount,
-      amount: finalAmount,
+      couponId,
+      originalAmount: hasDiscount ? breakdown.listPrice : undefined,
+      discountAmount: couponId ? breakdown.couponDiscount : undefined,
+      studentDiscountAmount:
+        breakdown.studentDiscount > 0 ? breakdown.studentDiscount : undefined,
+      studentDiscountPctSnapshot:
+        breakdown.studentDiscount > 0 ? breakdown.studentDiscountPct : undefined,
     };
+  }
+
+  /**
+   * تسعيرة ما سيُدفع، بلا إنشاء دفعة.
+   *
+   * ### لماذا وُجد هذا المسار أصلاً
+   *
+   * كانت السلّة تحسب الإجمالي في المتصفّح:
+   * `amountDue = سعر الكتالوج − خصم الكوبون`. وكان الرقم يطابق ما يُحاسَب به
+   * صدفةً لأن الخصم واحد ومصدر السعر واحد. وبإدخال خصم الطالب انكسرت
+   * المصادفة: الخادم يخصم ٢٠٪ إضافية لا تعرف عنها الواجهة شيئاً، فيرى العميل
+   * سعراً ويُخصم منه أقلّ — وهو فرق لا يشتكي منه أحد، فلا يُكتشف.
+   *
+   * فالواجهة لم تعد تطرح شيئاً: تسأل هنا وتعرض ما يُرَدّ.
+   */
+  async quote(
+    userId: string,
+    input: {
+      courseId?: string;
+      plan?: SubscriptionPlan;
+      couponCode?: string;
+    },
+  ): Promise<PriceBreakdown> {
+    const listPrice = input.courseId
+      ? await this.pricing.coursePrice(input.courseId)
+      : await this.pricing.planPrice(input.plan!);
+
+    const cut = studentCut(
+      listPrice,
+      await this.pricing.studentDiscountPct(userId),
+    );
+
+    const context: PurchaseContext = input.courseId
+      ? { kind: "course", courseId: input.courseId, amount: cut.afterStudent }
+      : { kind: "subscription", amount: cut.afterStudent };
+
+    const applied = await this.applyCoupon(input.couponCode, userId, context);
+    return finalize(cut, applied?.discountAmount ?? 0);
   }
 
   /** بدء دفع لمرة واحدة لدورة، مع كوبون خصم اختياري */
@@ -101,13 +173,19 @@ export class PaymentsService {
     // ورفضه بعد الدفع كان سيعني عميلاً دفع ولا مقعد له.
     await this.bootcamps.ensurePurchasable(course.id);
 
-    const listPrice = Number(course.price);
+    // الترتيب: خصم الطالب أولاً، ثم الكوبون على المبلغ المخفَّض. الحساب كلّه
+    // في `checkout-pricing.ts` فلا يتفرّق عن المعاينة التي يراها العميل.
+    const cut = studentCut(
+      Number(course.price),
+      await this.pricing.studentDiscountPct(userId),
+    );
     const applied = await this.applyCoupon(input.couponCode, userId, {
       kind: "course",
       courseId: course.id,
-      amount: listPrice,
+      amount: cut.afterStudent,
     });
-    const amount = applied?.amount ?? listPrice;
+    const breakdown = finalize(cut, applied?.discountAmount ?? 0);
+    const amount = breakdown.total;
     const mentorSharePct = course.mentorId
       ? await this.pricing.mentorSharePct()
       : null;
@@ -124,9 +202,7 @@ export class PaymentsService {
         ambassadorCode: input.ambassadorCode,
         description: `شراء دورة: ${course.title}`,
         metadata: { gateway: this.provider.name },
-        couponId: applied?.couponId,
-        originalAmount: applied?.originalAmount,
-        discountAmount: applied?.discountAmount,
+        ...this.discountColumns(breakdown, applied?.couponId),
         earningMentorId: course.mentorId,
         mentorSharePctSnapshot: mentorSharePct,
         mentorShareAmount:
@@ -170,16 +246,22 @@ export class PaymentsService {
       throw new BadRequestException("لديك اشتراك نشط بالفعل");
     }
 
-    const [listPrice, planName] = await Promise.all([
+    const [listPrice, planName, studentPct] = await Promise.all([
       this.pricing.planPrice(input.plan),
       this.pricing.planName(input.plan),
+      this.pricing.studentDiscountPct(userId),
     ]);
 
+    // نفس ترتيب شراء الدورة. خامل عملياً اليوم لأن بيع الاشتراك موقوف في
+    // `paySubscription`، لكن تركه بلا خصم كان سيعني عودةً صامتة للسعر الكامل
+    // يوم يُعاد فتح البيع — وهو بالضبط نوع الفرق الذي لا يلاحظه أحد.
+    const cut = studentCut(listPrice, studentPct);
     const applied = await this.applyCoupon(input.couponCode, userId, {
       kind: "subscription",
-      amount: listPrice,
+      amount: cut.afterStudent,
     });
-    const amount = applied?.amount ?? listPrice;
+    const breakdown = finalize(cut, applied?.discountAmount ?? 0);
+    const amount = breakdown.total;
 
     // ربط السفير إن وُجد كود صالح
     const ambassador = input.ambassadorCode
@@ -206,9 +288,7 @@ export class PaymentsService {
         ambassadorCode: ambassador ? input.ambassadorCode : undefined,
         description: planName,
         metadata: { gateway: this.provider.name },
-        couponId: applied?.couponId,
-        originalAmount: applied?.originalAmount,
-        discountAmount: applied?.discountAmount,
+        ...this.discountColumns(breakdown, applied?.couponId),
       },
     });
 
@@ -705,6 +785,35 @@ export class PaymentsService {
         .catch((error: unknown) => {
           this.logger.error(
             `تعذّر قيد حصّة المرشد للدفعة ${updated.id} — يلزم ردمها يدوياً: ${String(error)}`,
+          );
+        });
+    }
+
+    /*
+     * أوسمة الشراء.
+     *
+     * حدثان: «أول عملية شراء» و«بلغ عدداً من المشتريات» — منفصلان ليمكن
+     * إعدادهما وسامَين مستقلَّين من اللوحة بلا شروط متداخلة.
+     *
+     * ⚠️ **لا يُرمى من هنا بأي حال.** المال انتقل فعلاً، وكل ما بعد `PAID`
+     * في هذه الدالة مُبتلَع عمداً (الفاتورة والإيصال والإشعار كذلك). ووسام
+     * لا يُمنح خسارة تُصلَح بإعادة التشغيل، أما دفعة تفشل بعد الدفع فلا.
+     */
+    for (const eventType of ["FIRST_PURCHASE", "PURCHASE_COUNT"] as const) {
+      await this.badges
+        .dispatch({
+          userId: payment.userId,
+          eventType,
+          sourceEventId: `payment:${payment.id}:${eventType}`,
+          data: {
+            paymentId: payment.id,
+            amount: Number(payment.amount),
+            courseId: payment.courseId ?? undefined,
+          },
+        })
+        .catch((error: unknown) => {
+          this.logger.error(
+            `تعذّر بثّ حدث وسام للدفعة ${payment.id}: ${String(error)}`,
           );
         });
     }

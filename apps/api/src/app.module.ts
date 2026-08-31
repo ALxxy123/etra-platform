@@ -33,6 +33,8 @@ import { CouponsModule } from './modules/coupons/coupons.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { CertificatesModule } from './modules/certificates/certificates.module';
 import { BlogModule } from './modules/blog/blog.module';
+import { BadgesModule } from './modules/badges/badges.module';
+import { StudentVerificationModule } from './modules/student-verification/student-verification.module';
 import { WalletModule } from './modules/wallet/wallet.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { SearchModule } from './modules/search/search.module';
@@ -83,6 +85,10 @@ import { SeoModule } from './modules/seo/seo.module';
     CouponsModule,
     PaymentsModule,
     CertificatesModule,
+    // عالمية وتُصدِّر المُرسِل وحده — تبثّ إليها خمس وحدات أحداثاً، واستيرادها
+    // في كلٍّ منها كان سينتج دورات استيراد.
+    BadgesModule,
+    StudentVerificationModule,
     BlogModule,
     WalletModule,
     StorageModule,

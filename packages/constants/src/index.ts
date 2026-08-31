@@ -225,4 +225,5 @@ export const QUEUES = {
   EMAIL: 'email-queue',
   CERTIFICATE: 'certificate-queue',
   PAYMENT: 'payment-queue',
+  BADGE: 'badge-queue',
 } as const;

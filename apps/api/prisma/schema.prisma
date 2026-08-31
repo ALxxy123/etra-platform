@@ -161,6 +161,7 @@ enum NotificationType {
   CERTIFICATE
   COMMISSION
   COURSE_UPDATE
+  BADGE
 }
 
 enum WalletTxnType {
@@ -187,6 +188,17 @@ model User {
   status          UserStatus @default(PENDING)
   emailVerifiedAt DateTime?
   lastLoginAt     DateTime?
+
+  /// البريد الجامعي المُتحقَّق منه. **فريد على مستوى المنصة**: بريد واحد لحساب
+  /// واحد، وإلا مُرِّر خصم الطالب بين الأصدقاء بإعادة استخدام نفس البريد.
+  /// القيم العدمية لا تتصادم في PostgreSQL، فغير الطلاب لا يتأثرون.
+  studentEmail              String?                    @unique
+  studentUniversityId       String?                    @db.Uuid
+  /// طابع زمني لا Boolean — على نمط `emailVerifiedAt` أعلاه.
+  studentVerifiedAt         DateTime?
+  /// إعادة تحقق دورية: الطالب يتخرّج، وخصم دائم لغير مستحق لا يُكتشف لاحقاً.
+  studentVerifiedUntil      DateTime?
+  studentVerificationMethod StudentVerificationMethod?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -249,9 +261,22 @@ model User {
   // Code playground
   codeSnippets CodeSnippet[] @relation("SnippetAuthor")
 
+  // الأوسمة والإنجازات
+  badges      UserBadge[]
+  badgeEvents BadgeEvent[]
+
+  // التوثيق الطلابي الجامعي
+  studentUniversity  University?                @relation(fields: [studentUniversityId], references: [id], onDelete: SetNull)
+  studentOtps        StudentEmailOtp[]
+  studentProofs      StudentProofRequest[]      @relation("StudentProofRequester")
+  reviewedProofs     StudentProofRequest[]      @relation("StudentProofReviewer")
+  verificationAudits StudentVerificationAudit[]
+
   @@index([role])
   @@index([status])
   @@index([deletedAt])
+  /// يُقرأ عند كل تسعير لموثَّق، ويُمسح دورياً للبحث عمّن انتهت صلاحيته
+  @@index([studentVerifiedUntil])
   @@map("users")
 }
 
@@ -777,8 +802,15 @@ model Payment {
 
   /// سعر القائمة قبل الخصم — يبقى محفوظاً حتى لو تغيّر سعر الدورة أو الخطة لاحقاً
   originalAmount Decimal? @db.Decimal(10, 2)
+  /// خصم **الكوبون وحده**. لا يُحشر فيه خصم الطالب: هذا العمود يُقرأ في
+  /// `recordRedemption` لبناء دفتر استهلاك الكوبونات، فخلطهما يفسد الدفتر.
   discountAmount Decimal? @db.Decimal(10, 2)
   couponId       String?  @db.Uuid
+
+  /// خصم الطالب الجامعي بالريال، ونسبته لقطةً وقت البيع — على نمط
+  /// `mentorSharePctSnapshot`: تغيير الإعداد لاحقاً لا يُعيد كتابة ما بيع.
+  studentDiscountAmount      Decimal? @db.Decimal(10, 2)
+  studentDiscountPctSnapshot Decimal? @db.Decimal(5, 2)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1627,4 +1659,290 @@ model MentorApplication {
   @@index([status, createdAt])
   @@index([email])
   @@map("mentor_applications")
+}
+
+// ============================================================================
+// 15) BADGES — الأوسمة والإنجازات
+// ============================================================================
+//
+// محرّك مدفوع بالإعداد لا بالكود: القواعد تُقرأ من القاعدة، فإضافة عشرات
+// الأوسمة تتم من لوحة الإدارة بلا سطر برمجي واحد. ولهذا `BadgeConditionType`
+// يعدّد **المقاييس** لا الأوسمة — فالوسام تركيبة من مقياس ومقارِن وقيمة.
+
+enum BadgeRarity {
+  COMMON
+  RARE
+  EPIC
+  LEGENDARY
+  FOUNDERS
+}
+
+enum BadgeEventType {
+  ACCOUNT_CREATED
+  COURSE_COMPLETED
+  MULTIPLE_COURSES
+  BOOTCAMP_COMPLETED
+  PROJECT_COMPLETED
+  CERTIFICATE_EARNED
+  FIRST_PURCHASE
+  PURCHASE_COUNT
+  EARLY_REGISTRATION
+  ADMIN_CUSTOM
+}
+
+/// المقياس الذي تُقارَن به قيمة الشرط. لكل قيمة هنا مُحلِّل واحد في
+/// `badge-metrics.ts`. إضافة وسام جديد **لا** تضيف قيمة هنا؛ إضافة نوع
+/// شرط لم يوجد من قبل وحدها تفعل، وهي حدث نادر.
+enum BadgeConditionType {
+  ALWAYS
+  COMPLETED_COURSES_COUNT
+  COMPLETED_BOOTCAMPS_COUNT
+  CERTIFICATES_COUNT
+  APPROVED_SUBMISSIONS_COUNT
+  PAID_PAYMENTS_COUNT
+  TOTAL_SPEND_SAR
+  REGISTRATION_ORDER
+  EVENT_COURSE_KIND
+}
+
+enum BadgeOperator {
+  EQ
+  NEQ
+  GT
+  GTE
+  LT
+  LTE
+  IN
+}
+
+enum BadgeEvaluationResult {
+  AWARDED
+  NOT_ELIGIBLE
+  ALREADY_AWARDED
+  NO_RULES
+  ERROR
+}
+
+model Badge {
+  id          String      @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String      @unique
+  description String?
+  /// رابط أيقونة مرفوعة عبر `/storage/file/upload` — لا ملف داخل القاعدة
+  icon        String?
+  category    String?
+  rarity      BadgeRarity @default(COMMON)
+  active      Boolean     @default(true)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  rules  BadgeRule[]
+  awards UserBadge[]
+  events BadgeEvent[]
+
+  @@index([active])
+  @@index([category])
+  @@index([deletedAt])
+  @@map("badges")
+}
+
+/// شرط واحد. الوسام يُمنح إذا نجحت **كل** قواعده الحاملة لنوع الحدث الجاري
+/// (و منطقية)، ووجود قواعد بأنواع أحداث مختلفة على وسام واحد يعني (أو) بين
+/// المجموعات.
+model BadgeRule {
+  id            String             @id @default(uuid()) @db.Uuid
+  badgeId       String             @db.Uuid
+  eventType     BadgeEventType
+  conditionType BadgeConditionType
+  operator      BadgeOperator      @default(GTE)
+  /// نصّ دائماً: الرقم والقائمة المفصولة بفواصل تُفسَّر حسب المقياس. عمود
+  /// واحد أوضح من ثلاثة أعمدة يبقى اثنان منها فارغين في كل صفّ.
+  conditionValue String
+  active         Boolean            @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  badge Badge @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+
+  @@index([badgeId])
+  /// المحرّك يقرأ بهذين العمودين بالضبط عند كل حدث
+  @@index([eventType, active])
+  @@map("badge_rules")
+}
+
+model UserBadge {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  badgeId     String   @db.Uuid
+  awardedAt   DateTime @default(now())
+  awardReason String?
+  /// مفتاح مصدر الحدث (`enrollment:<id>` مثلاً) — للتتبّع عند إعادة إرسال
+  /// حدث. الحارس ضد الازدواج هو القيد الفريد أدناه لا هذا الحقل.
+  sourceEventId String?
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badge Badge @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+
+  /// حارس «لا يُمنح الوسام مرّتين» — في القاعدة لا في الخدمة، فإعادة تشغيل
+  /// أي حدث تصطدم به مهما تعدّدت مسارات المنح.
+  @@unique([userId, badgeId])
+  @@index([userId])
+  @@index([badgeId])
+  @@map("user_badges")
+}
+
+/// سجلّ تدقيق **إلحاقي لا يُعدَّل**: كل تقييم يُكتب صفّاً، نجح أم لم ينجح.
+/// لا قيد تفرّد هنا عمداً — تكرار الصفوف عند إعادة إرسال حدث معلومة تدقيقية
+/// مطلوبة لا خطأ يُمنع. وعلى نمط `WalletTransaction`: لا `updatedAt` ولا
+/// `deletedAt`، فما حدث لا يُعاد كتابته.
+model BadgeEvent {
+  id            String                @id @default(uuid()) @db.Uuid
+  userId        String                @db.Uuid
+  eventType     BadgeEventType
+  eventData     Json?
+  result        BadgeEvaluationResult
+  badgeId       String?               @db.Uuid
+  sourceEventId String?
+  /// سبب داخلي للأدمن عند ERROR — لا يُعاد للمستخدم
+  detail        String?
+
+  createdAt DateTime @default(now())
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badge Badge? @relation(fields: [badgeId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([eventType, createdAt])
+  @@index([badgeId])
+  @@index([result])
+  @@map("badge_events")
+}
+
+// ============================================================================
+// 16) STUDENT VERIFICATION — التوثيق الطلابي الجامعي
+// ============================================================================
+
+enum StudentVerificationMethod {
+  UNIVERSITY_EMAIL
+  MANUAL_PROOF
+}
+
+enum StudentProofStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// إجراء واحد في سجلّ التدقيق.
+enum StudentVerificationAction {
+  DOMAIN_CHECKED
+  OTP_REQUESTED
+  OTP_FAILED
+  OTP_VERIFIED
+  PROOF_SUBMITTED
+  PROOF_APPROVED
+  PROOF_REJECTED
+  REVOKED
+}
+
+model University {
+  id   String @id @default(uuid()) @db.Uuid
+  name String
+  slug String @unique
+  /// نطاقات مقبولة بأحرف صغيرة بلا @ — «ksu.edu.sa». المطابقة تشمل النطاقات
+  /// الفرعية بفحص اللاحقة على حدّ نقطة لا بمساواة نصّية: فـ`s.ksu.edu.sa`
+  /// يُقبل بينما `evilksu.edu.sa` يُرفض.
+  acceptedDomains String[]
+  active          Boolean  @default(true)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  students      User[]
+  otps          StudentEmailOtp[]
+  proofRequests StudentProofRequest[]
+
+  @@index([active])
+  @@index([deletedAt])
+  @@map("universities")
+}
+
+/// رمز تحقق البريد الجامعي. مستقلّ عن `EmailOtp` لأن ذاك يُرسل إلى
+/// `user.email` ولا يحمل عنواناً مستهدفاً — وهنا **العنوان نفسه هو موضوع
+/// التحقق**. والرمز لا يُخزَّن نصاً: بصمته فقط، كسائر رموز المنصة.
+model StudentEmailOtp {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @db.Uuid
+  universityId    String    @db.Uuid
+  universityEmail String
+  codeHash        String
+  expiresAt       DateTime
+  consumedAt      DateTime?
+  /// محاولات خاطئة — يُبطَل الرمز عند تجاوز الحد فلا يُخمَّن بالتكرار
+  attempts        Int       @default(0)
+
+  createdAt DateTime @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  university University @relation(fields: [universityId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([universityId])
+  @@index([expiresAt])
+  @@map("student_email_otps")
+}
+
+/// مسار «جامعتي غير مدعومة»: يرفع الطالب إثباتاً ويبتّ فيه الأدمن.
+model StudentProofRequest {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  /// جامعة مسجّلة، أو اسم حرّ كتبه الطالب لجامعة لم تُسجَّل بعد
+  universityId      String? @db.Uuid
+  universityNameRaw String?
+  universityEmail   String?
+  /// رابط البطاقة المرفوعة عبر `/storage/file/upload`
+  proofUrl String
+  status   StudentProofStatus @default(PENDING)
+
+  reviewedAt   DateTime?
+  reviewedById String?   @db.Uuid
+  reviewNote   String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user       User        @relation("StudentProofRequester", fields: [userId], references: [id], onDelete: Cascade)
+  university University? @relation(fields: [universityId], references: [id], onDelete: SetNull)
+  reviewedBy User?       @relation("StudentProofReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([userId])
+  @@map("student_proof_requests")
+}
+
+/// سجلّ تدقيق لكل محاولة تحقق — إلحاقي لا يُعدَّل، على نمط `BadgeEvent`.
+/// يحقّق مطلب «تسجيل كل عمليات التحقق» ويجعل إساءة الاستخدام قابلة للرصد.
+model StudentVerificationAudit {
+  id     String                    @id @default(uuid()) @db.Uuid
+  userId String                    @db.Uuid
+  action StudentVerificationAction
+  /// البريد كما أُدخل — أثر التدقيق لا يكتمل بدونه
+  universityEmail String?
+  universityId    String? @db.Uuid
+  success         Boolean
+  /// سبب داخلي للأدمن. **لا يُعاد للمستخدم أبداً**: رسالته واحدة عامة حتى لا
+  /// يصير الردّ كاشفاً لأي بريد مسجَّل وأيها لا.
+  detail String?
+
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+  @@map("student_verification_audits")
 }

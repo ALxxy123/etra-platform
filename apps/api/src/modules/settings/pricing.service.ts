@@ -5,6 +5,7 @@ import {
 } from "@nestjs/common";
 import type { SubscriptionPlan } from "@prisma/client";
 import { PrismaService } from "../../database/prisma/prisma.service";
+import { isStudentActive } from "../student-verification/student-status";
 import { SettingsService } from "./settings.service";
 
 /**
@@ -32,6 +33,25 @@ export class PricingService {
 
   async mentorSharePct(): Promise<number> {
     return this.settings.get("finance.mentorSharePct");
+  }
+
+  /**
+   * نسبة خصم الطالب الجامعي **لهذا المستخدم بعينه** — صفر لغير الموثَّق أو
+   * لمن انتهت صلاحية توثيقه.
+   *
+   * تُقرأ حالة التوثيق **طازجة من القاعدة لا من رمز الجلسة**: من يتحقّق من
+   * بريده الجامعي الآن يجب أن يرى خصمه في السلّة فوراً، لا بعد تجديد رمزه.
+   *
+   * ووجودها هنا لا في `PaymentsService` مقصود: هذه الخدمة هي المصدر الواحد
+   * لسعر ما يُباع، فتقرؤها مواضع الشراء والمعاينة معاً ولا تتفرّق.
+   */
+  async studentDiscountPct(userId: string, now: Date = new Date()): Promise<number> {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null },
+      select: { studentVerifiedAt: true, studentVerifiedUntil: true },
+    });
+    if (!isStudentActive(user, now)) return 0;
+    return this.settings.get("finance.studentDiscountPct");
   }
 
   /** سعر دورة قابلة للشراء. الدورة المجانية تُسجَّل مباشرة بلا دفع. */

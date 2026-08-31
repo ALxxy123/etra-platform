@@ -13,6 +13,7 @@ import {
   ResetPasswordPage,
 } from './pages/publicScreens'
 import { PrivacyPage, TermsPage } from './pages/legalScreens'
+import { RefundPolicyPage } from './pages/refundScreens'
 import { StoreProductsPage } from './pages/storePublicPages'
 import {
   AmbassadorEarnings,
@@ -42,6 +43,9 @@ import {
 } from './pages/adminOperations'
 import { AdminBootcamps } from './pages/adminBootcamps'
 import { AdminCategories } from './pages/adminCategories'
+import { AdminBadges } from './pages/adminBadges'
+import { AdminStudentVerification } from './pages/adminStudentVerification'
+import { StudentVerification } from './pages/studentVerification'
 import { AdminMentorRequests } from './pages/adminMentorRequests'
 import { AdminCoupons } from './pages/adminCoupons'
 import { AdminCommunity } from './pages/adminCommunity'
@@ -153,6 +157,9 @@ export function AppRoutes() {
         <Route path="reset-password" element={<ResetPasswordPage />} />
         <Route path="privacy" element={<PrivacyPage />} />
         <Route path="terms" element={<TermsPage />} />
+        {/* صفحة مستقلة لا قسم في الشروط: بوابات الدفع وأنظمة حماية المستهلك
+            تطلب رابطاً مباشراً لسياسة الاسترجاع وحدها. */}
+        <Route path="refund-policy" element={<RefundPolicyPage />} />
         {DevUiStatesGallery ? (
           <Route
             path="dev/ui-states"
@@ -190,6 +197,7 @@ export function AppRoutes() {
           */}
           <Route path="invoices" element={<StudentInvoices />} />
           <Route path="achievements" element={<StudentAchievements />} />
+          <Route path="verification" element={<StudentVerification />} />
           <Route path="community" element={<StudentCommunity />} />
           <Route path="community/:id" element={<StudentThreadDetail />} />
           <Route path="chat" element={<StudentChat />} />
@@ -243,6 +251,11 @@ export function AppRoutes() {
           <Route path="tracks" element={<AdminTracks />} />
           <Route path="bootcamps" element={<AdminBootcamps />} />
           <Route path="categories" element={<AdminCategories />} />
+          <Route path="badges" element={<AdminBadges />} />
+          <Route
+            path="student-verification"
+            element={<AdminStudentVerification />}
+          />
           <Route path="mentor-requests" element={<AdminMentorRequests />} />
           <Route path="blog" element={<AdminBlog />} />
           {/*

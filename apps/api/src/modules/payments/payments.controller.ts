@@ -25,6 +25,7 @@ import { PaymentsService } from './payments.service';
 import {
   CreateCoursePaymentDto,
   CreateSubscriptionDto,
+  QuoteDto,
   RefundPaymentDto,
 } from './dto/payment.dto';
 
@@ -32,6 +33,23 @@ import {
 @Controller('payments')
 export class PaymentsController {
   constructor(private readonly payments: PaymentsService) {}
+
+  /**
+   * تسعيرة ما سيُدفع، بلا إنشاء دفعة ولا أثر جانبي.
+   *
+   * وُجد ليُغني السلّة عن طرح الخصم في المتصفّح: خصم الطالب يُحسب على الخادم
+   * ولا تعرف الواجهة نسبته، فأي حساب محلّي كان سيعرض سعراً غير الذي يُحاسَب.
+   *
+   * محدود المعدّل لأنه يقرأ الأسعار والكوبونات: بلا حدّ يصير أداة لاستكشاف
+   * أي رموز الكوبونات صالحة بالتجريب.
+   */
+  @ApiBearerAuth()
+  @Throttle({ default: { ttl: 60_000, limit: 20 } })
+  @Post('quote')
+  @HttpCode(HttpStatus.OK)
+  quote(@CurrentUser('id') userId: string, @Body() dto: QuoteDto) {
+    return this.payments.quote(userId, dto);
+  }
 
   @ApiBearerAuth()
   @Post('course')

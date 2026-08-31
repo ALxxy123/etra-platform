@@ -23,6 +23,7 @@ describe('CertificatesService.generate', () => {
       notifications as never,
       realtime as never,
       { get: vi.fn() } as never,
+      { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
     );
 
     const certificate = await service.generate({

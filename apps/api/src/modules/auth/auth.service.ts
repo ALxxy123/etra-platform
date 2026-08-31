@@ -26,6 +26,7 @@ import { PrismaService } from '../../database/prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { passwordResetEmail } from '../mail/mail.templates';
 import { SettingsService } from '../settings/settings.service';
+import { BadgeDispatcher } from '../badges/badge.dispatcher';
 import { TokensService } from './tokens.service';
 import { OtpService } from './otp.service';
 import type { GoogleProfile } from './google.service';
@@ -64,6 +65,7 @@ export class AuthService {
     private readonly mail: MailService,
     private readonly otp: OtpService,
     private readonly settings: SettingsService,
+    private readonly badges: BadgeDispatcher,
   ) {}
 
   /**
@@ -142,8 +144,38 @@ export class AuthService {
       throw new UnauthorizedException('الحساب موقوف، تواصل مع الدعم');
     }
 
+    // أوسمة إنشاء الحساب تُبثّ عند **التفعيل** لا عند الإنشاء: الحساب يبقى
+    // `PENDING` حتى يثبت أن البريد يخصّ صاحبه، ومنح وسام قبلها يعني أوسمة
+    // لبريد لم يتحقّق منه أحد.
+    if (input.purpose === 'REGISTER') {
+      await this.emitAccountCreated(activated.id);
+    }
+
     this.logger.log(`OTP verified (${input.purpose}): ${activated.id}`);
     return this.issueSession(activated, meta);
+  }
+
+  /**
+   * يبثّ حدثَي إنشاء الحساب معاً.
+   *
+   * حدثان لا واحد: `ACCOUNT_CREATED` لأوسمة «أهلاً بك»، و`EARLY_REGISTRATION`
+   * لأوسمة «أول ٥٠ مشتركاً» التي تُقاس بمقياس `REGISTRATION_ORDER`. فصلهما
+   * يتيح للإدارة إنشاء النوعين من اللوحة بلا كود، ويمنع اضطرار وسام الترحيب
+   * لحمل شرط ترتيب لا يعنيه.
+   *
+   * `dispatch` لا ترمي أصلاً، لكن `.catch()` هنا حارس صريح: التسجيل يجب
+   * ألّا يفشل بسبب وسام مهما حدث في المستقبل.
+   */
+  private async emitAccountCreated(userId: string): Promise<void> {
+    for (const eventType of ['ACCOUNT_CREATED', 'EARLY_REGISTRATION'] as const) {
+      await this.badges
+        .dispatch({
+          userId,
+          eventType,
+          sourceEventId: `user:${userId}:created`,
+        })
+        .catch(() => undefined);
+    }
   }
 
   /**
@@ -339,6 +371,9 @@ export class AuthService {
         },
       });
       this.logger.log(`New user via Google: ${user.id}`);
+      // بريد قوقل موثَّق أصلاً، فالحساب `ACTIVE` من لحظته ولا مرحلة تفعيل
+      // لاحقة يُنتظر عندها البثّ.
+      await this.emitAccountCreated(user.id);
     }
 
     if (user.status === 'SUSPENDED') {

@@ -138,8 +138,24 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/student/achievements",
     role: "STUDENT",
     source: "apps/web/prototype/pages/studentScreens.tsx",
-    reads: ["/enrollments/my-courses", "/assignments/mine"],
+    reads: [
+      "/enrollments/my-courses",
+      "/assignments/mine",
+      "/badges/mine",
+      "/badges",
+    ],
     writes: [],
+  },
+  {
+    route: "/student/verification",
+    role: "STUDENT",
+    source: "apps/web/prototype/pages/studentVerification.tsx",
+    reads: ["/student-verification/me", "/student-verification/universities"],
+    writes: [
+      "/student-verification/request-otp",
+      "/student-verification/verify-otp",
+      "/student-verification/proof",
+    ],
   },
   {
     route: "/student/community",
@@ -482,6 +498,32 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     source: "apps/web/prototype/pages/adminCategories.tsx",
     reads: ["/categories"],
     writes: ["/categories/admin", "/categories/admin/:id"],
+  },
+  {
+    route: "/admin/badges",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminBadges.tsx",
+    reads: ["/badges/admin", "/badges/admin/:id/rules"],
+    writes: [
+      "/badges/admin",
+      "/badges/admin/:id",
+      "/badges/admin/rules",
+      "/badges/admin/rules/:id",
+    ],
+  },
+  {
+    route: "/admin/student-verification",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminStudentVerification.tsx",
+    reads: [
+      "/student-verification/admin/requests",
+      "/student-verification/admin/universities",
+    ],
+    writes: [
+      "/student-verification/admin/requests/:id",
+      "/student-verification/admin/universities",
+      "/student-verification/admin/universities/:id",
+    ],
   },
   {
     route: "/admin/mentor-requests",

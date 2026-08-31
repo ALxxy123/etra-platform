@@ -24,7 +24,7 @@ export class MaintenanceService {
     const resetCutoff = new Date(now - RESET_GRACE_MS);
 
     try {
-      const [refresh, reset, otps] = await this.prisma.$transaction([
+      const [refresh, reset, otps, studentOtps] = await this.prisma.$transaction([
         this.prisma.refreshToken.deleteMany({
           where: {
             OR: [
@@ -45,11 +45,21 @@ export class MaintenanceService {
         this.prisma.emailOtp.deleteMany({
           where: { expiresAt: { lt: new Date(now - RESET_GRACE_MS) } },
         }),
+        // رموز البريد الجامعي: أقلّ عدداً لكنها تحمل عنواناً شخصياً، فحذفها
+        // بعد انتهائها تقليل لما نحتفظ به بلا حاجة.
+        this.prisma.studentEmailOtp.deleteMany({
+          where: { expiresAt: { lt: new Date(now - RESET_GRACE_MS) } },
+        }),
       ]);
 
-      if (refresh.count > 0 || reset.count > 0 || otps.count > 0) {
+      if (
+        refresh.count > 0 ||
+        reset.count > 0 ||
+        otps.count > 0 ||
+        studentOtps.count > 0
+      ) {
         this.logger.log(
-          `حذف توكنات منتهية: ${refresh.count} تجديد، ${reset.count} استعادة كلمة مرور، ${otps.count} رمز تحقق`,
+          `حذف توكنات منتهية: ${refresh.count} تجديد، ${reset.count} استعادة كلمة مرور، ${otps.count} رمز تحقق، ${studentOtps.count} رمز بريد جامعي`,
         );
       }
     } catch (error) {

@@ -1,0 +1,265 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { StudentVerificationService } from './student-verification.service';
+
+/**
+ * اختبارات التوثيق الطلابي.
+ *
+ * تركّز على ما يُسيء استغلاله: كشف من سجّل في المنصة عبر فروق الرسائل،
+ * وإعادة استخدام بريد واحد لحسابات متعدّدة، وقصف البريد الجامعي.
+ */
+
+const KSU = {
+  id: 'uni-1',
+  name: 'جامعة الملك سعود',
+  acceptedDomains: ['ksu.edu.sa'],
+};
+
+function build(options: {
+  universities?: typeof KSU[];
+  takenBy?: string | null;
+  recentOtp?: { createdAt: Date } | null;
+  pendingOtp?: unknown;
+  mailSent?: boolean;
+  user?: Record<string, unknown>;
+} = {}) {
+  const auditCreate = vi.fn().mockResolvedValue({});
+  const userUpdate = vi.fn().mockResolvedValue({});
+
+  const prisma = {
+    user: {
+      findFirst: vi.fn().mockImplementation(({ where }) => {
+        // فحص «هل البريد مأخوذ؟» يمرّر `studentEmail`
+        if (where?.studentEmail) {
+          return Promise.resolve(
+            options.takenBy ? { id: options.takenBy } : null,
+          );
+        }
+        return Promise.resolve({
+          id: 'user-1',
+          email: 'a@b.co',
+          fullName: 'أحمد',
+          studentVerifiedAt: null,
+          studentVerifiedUntil: null,
+          ...options.user,
+        });
+      }),
+      update: userUpdate,
+    },
+    university: {
+      findMany: vi.fn().mockResolvedValue(options.universities ?? [KSU]),
+    },
+    studentEmailOtp: {
+      findFirst: vi
+        .fn()
+        .mockResolvedValue(
+          options.pendingOtp !== undefined
+            ? options.pendingOtp
+            : (options.recentOtp ?? null),
+        ),
+      updateMany: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn().mockResolvedValue({}),
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
+    studentProofRequest: {
+      findFirst: vi.fn().mockResolvedValue(null),
+      create: vi.fn().mockResolvedValue({ id: 'req-1', universityEmail: null }),
+    },
+    studentVerificationAudit: { create: auditCreate },
+    $transaction: vi.fn().mockResolvedValue([]),
+  };
+
+  const mail = { send: vi.fn().mockResolvedValue(options.mailSent ?? true) };
+  const notifications = {
+    create: vi.fn().mockResolvedValue({}),
+    notifyAdmins: vi.fn().mockResolvedValue({}),
+  };
+  const settings = {
+    get: vi.fn().mockImplementation((key: string) =>
+      key === 'student.verificationMonths' ? 12 : 20,
+    ),
+  };
+
+  const service = new StudentVerificationService(
+    prisma as never,
+    mail as never,
+    notifications as never,
+    settings as never,
+  );
+
+  return { service, prisma, mail, notifications, auditCreate, userUpdate };
+}
+
+describe('requestOtp', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('يرسل الرمز لبريد جامعة مدعومة', async () => {
+    const { service, mail } = build();
+    const result = await service.requestOtp('user-1', 'ahmed@ksu.edu.sa');
+
+    expect(result).toMatchObject({ supported: true, sent: true });
+    expect(mail.send).toHaveBeenCalledWith(
+      expect.objectContaining({ to: 'ahmed@ksu.edu.sa' }),
+    );
+  });
+
+  it('يقبل النطاق الفرعي للجامعة', async () => {
+    const { service } = build();
+    const result = await service.requestOtp('user-1', 'a@students.ksu.edu.sa');
+    expect(result.supported).toBe(true);
+  });
+
+  it('النطاق غير المدعوم يُردّ supported:false لا خطأً — إنه فرع رفع الإثبات', async () => {
+    // رميه استثناءً كان سيعرض رسالة حمراء لمن جامعته غير مسجّلة، وليس ذنبه.
+    const { service, mail } = build();
+    const result = await service.requestOtp('user-1', 'a@gmail.com');
+
+    expect(result).toMatchObject({ supported: false, sent: false });
+    expect(mail.send).not.toHaveBeenCalled();
+  });
+
+  it('⛔ البريد المأخوذ يُردّ كالنجاح تماماً ولا يُرسل بريد', async () => {
+    // فرق في الردّ هنا يحوّل المسار إلى أداة تكشف من سجّل في المنصة.
+    const { service, mail, auditCreate } = build({ takenBy: 'other-user' });
+    const result = await service.requestOtp('user-1', 'ahmed@ksu.edu.sa');
+
+    expect(result).toMatchObject({ supported: true, sent: true });
+    expect(mail.send).not.toHaveBeenCalled();
+    // السبب الحقيقي في التدقيق للأدمن لا في الردّ
+    expect(auditCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ success: false, detail: 'email_taken' }),
+      }),
+    );
+  });
+
+  it('يرفض طلباً ثانياً قبل انقضاء التهدئة بـ429', async () => {
+    const { service } = build({ recentOtp: { createdAt: new Date() } });
+    await expect(
+      service.requestOtp('user-1', 'ahmed@ksu.edu.sa'),
+    ).rejects.toMatchObject({ status: 429 });
+  });
+
+  it('يسمح بطلب جديد بعد انقضاء التهدئة', async () => {
+    const { service, mail } = build({
+      recentOtp: { createdAt: new Date(Date.now() - 5 * 60_000) },
+    });
+    await service.requestOtp('user-1', 'ahmed@ksu.edu.sa');
+    expect(mail.send).toHaveBeenCalled();
+  });
+
+  it('يرفض توثيق حساب موثَّق أصلاً', async () => {
+    const { service } = build({
+      user: {
+        studentVerifiedAt: new Date('2026-01-01'),
+        studentVerifiedUntil: new Date('2099-01-01'),
+      },
+    });
+    await expect(
+      service.requestOtp('user-1', 'ahmed@ksu.edu.sa'),
+    ).rejects.toThrow('موثَّق كطالب بالفعل');
+  });
+
+  it('يسجّل التدقيق في مسار النطاق غير المدعوم أيضاً', async () => {
+    const { service, auditCreate } = build();
+    await service.requestOtp('user-1', 'a@gmail.com');
+    expect(auditCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ action: 'DOMAIN_CHECKED' }),
+      }),
+    );
+  });
+});
+
+describe('verifyOtp', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('بلا رمز معلّق: نفس رسالة الرمز الخاطئ', async () => {
+    // «لا رمز معلّق» كانت ستكشف من طلب توثيقاً ومن لم يطلب.
+    const { service } = build({ pendingOtp: null });
+    await expect(service.verifyOtp('user-1', '123456')).rejects.toThrow(
+      'الرمز غير صحيح أو منتهي الصلاحية',
+    );
+  });
+
+  it('رمز منتهٍ: نفس الرسالة ويُستهلَك', async () => {
+    const { service, prisma } = build({
+      pendingOtp: {
+        id: 'otp-1',
+        expiresAt: new Date(Date.now() - 1000),
+        attempts: 0,
+        codeHash: 'x',
+        universityEmail: 'a@ksu.edu.sa',
+        universityId: 'uni-1',
+      },
+    });
+    await expect(service.verifyOtp('user-1', '123456')).rejects.toThrow(
+      'الرمز غير صحيح أو منتهي الصلاحية',
+    );
+    expect(prisma.studentEmailOtp.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ consumedAt: expect.any(Date) }),
+      }),
+    );
+  });
+
+  it('تجاوز المحاولات يُبطل الرمز برسالة مختلفة عمداً', async () => {
+    // هذه الرسالة لا تكشف شيئاً عن وجود بريد — تكشف عن سلوك المستخدم نفسه،
+    // وإخفاؤها كان سيترك من استنفد محاولاته يعيد المحاولة بلا فائدة.
+    const { service } = build({
+      pendingOtp: {
+        id: 'otp-1',
+        expiresAt: new Date(Date.now() + 60_000),
+        attempts: 5,
+        codeHash: 'x',
+        universityEmail: 'a@ksu.edu.sa',
+        universityId: 'uni-1',
+      },
+    });
+    await expect(service.verifyOtp('user-1', '123456')).rejects.toThrow(
+      'تجاوزت عدد المحاولات',
+    );
+  });
+});
+
+describe('submitProof', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('ينشئ الطلب ويُشعر الإدارة', async () => {
+    const { service, notifications } = build();
+    await service.submitProof('user-1', {
+      proofUrl: 'https://files.etra.sa/a.png',
+      universityName: 'جامعة غير مسجّلة',
+    });
+    // الأدمن لا يفتح الطابور إلا إن علم أن فيه شيئاً.
+    expect(notifications.notifyAdmins).toHaveBeenCalled();
+  });
+
+  it('يرفض طلباً ثانياً وطلبٌ معلّق قائم', async () => {
+    const { service, prisma } = build();
+    prisma.studentProofRequest.findFirst.mockResolvedValue({ id: 'req-0' });
+    await expect(
+      service.submitProof('user-1', { proofUrl: 'https://files.etra.sa/a.png' }),
+    ).rejects.toThrow('قيد المراجعة');
+  });
+});
+
+describe('revoke', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('يُفرّغ البريد الجامعي فيعود قابلاً للاستعمال', async () => {
+    // بدون هذا يبقى بريد أُدخل خطأً محجوزاً بقيد التفرّد إلى الأبد.
+    const { service, userUpdate } = build();
+    await service.revoke('admin-1', 'user-1', 'بريد خاطئ');
+
+    expect(userUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          studentEmail: null,
+          studentVerifiedAt: null,
+          studentVerifiedUntil: null,
+        }),
+      }),
+    );
+  });
+});

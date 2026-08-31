@@ -6,6 +6,7 @@ import { PrismaService } from '../../database/prisma/prisma.service';
 import { CourseAccessService } from '../courses/course-access.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { BadgeDispatcher } from '../badges/badge.dispatcher';
 import type {
   CreateAssignmentDto,
   ReviewSubmissionDto,
@@ -20,6 +21,7 @@ export class AssignmentsService {
     private readonly notifications: NotificationsService,
     private readonly realtime: RealtimeGateway,
     private readonly access: CourseAccessService,
+    private readonly badges: BadgeDispatcher,
   ) {}
 
   async listForCourse(courseId: string, user: AuthUser): Promise<Assignment[]> {
@@ -198,6 +200,19 @@ export class AssignmentsService {
       SOCKET_EVENTS.ASSIGNMENT_REVIEWED,
       { submissionId, score: dto.score },
     );
+
+    // وسام «مشروع مُنجز» — عند التصحيح النهائي وحده. `REVIEWED` مراجعة
+    // أوّلية و`RETURNED` طلب إعادة، وكلاهما ليس إنجازاً بعد.
+    if (dto.status === 'GRADED') {
+      await this.badges
+        .dispatch({
+          userId: existing.studentId,
+          eventType: 'PROJECT_COMPLETED',
+          sourceEventId: `submission:${submissionId}`,
+          data: { submissionId, score: dto.score },
+        })
+        .catch(() => undefined);
+    }
 
     return submission;
   }

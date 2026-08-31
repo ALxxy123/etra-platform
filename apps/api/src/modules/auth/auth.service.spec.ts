@@ -11,6 +11,9 @@ const otpStub = () =>
   ({ issue: vi.fn().mockResolvedValue({ sent: true }), verify: vi.fn() }) as never;
 /** الافتراضي هنا: لا رمز عند الدخول، حتى تبقى اختبارات كلمة المرور مباشرة. */
 const settingsStub = () => ({ get: vi.fn().mockResolvedValue(false) }) as never;
+/** مُرسِل الأوسمة — يُبثّ إليه عند تفعيل الحساب، ولا يعني هذه الاختبارات. */
+const badgesStub = () =>
+  ({ dispatch: vi.fn().mockResolvedValue(undefined) }) as never;
 
 describe('AuthService.register', () => {
   it('creates public registrations as STUDENT even when a privileged role is requested', async () => {
@@ -41,6 +44,7 @@ describe('AuthService.register', () => {
       { isConfigured: true, send: vi.fn().mockResolvedValue(true) } as never,
       otpStub(),
       settingsStub(),
+      badgesStub(),
     );
 
     const result = await service.register({
@@ -102,6 +106,7 @@ describe('AuthService.loginWithGoogle', () => {
       { isConfigured: true, send: vi.fn().mockResolvedValue(true) } as never,
       { issue, verify: vi.fn() } as never,
       { get: vi.fn().mockResolvedValue(requireLoginOtp) } as never,
+      badgesStub(),
     );
     return { service, prisma, tokens };
   };
@@ -205,6 +210,7 @@ describe('AuthService.requestPasswordReset', () => {
       { isConfigured: false, send: vi.fn() } as never,
       otpStub(),
       settingsStub(),
+      badgesStub(),
     );
 
     await expect(service.requestPasswordReset('user@etra.sa')).rejects.toBeInstanceOf(
@@ -243,6 +249,7 @@ describe('AuthService.requestPasswordReset', () => {
       { isConfigured: true, send } as never,
       otpStub(),
       settingsStub(),
+      badgesStub(),
     );
 
     const result = await service.requestPasswordReset('user@example.com');
@@ -284,6 +291,7 @@ describe('AuthService.requestPasswordReset', () => {
       { isConfigured: true, send: vi.fn().mockResolvedValue(true) } as never,
       otpStub(),
       settingsStub(),
+      badgesStub(),
     );
 
     await service.requestPasswordReset('u@e.com');
@@ -315,6 +323,7 @@ describe('AuthService.requestPasswordReset', () => {
       { isConfigured: true, send: vi.fn().mockResolvedValue(false) } as never,
       otpStub(),
       settingsStub(),
+      badgesStub(),
     );
 
     await expect(service.requestPasswordReset('u@e.com')).rejects.toBeInstanceOf(

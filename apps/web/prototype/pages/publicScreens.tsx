@@ -63,6 +63,12 @@ import {
 } from '../lib/backendData'
 import { OtpForm } from '../components/OtpForm/OtpForm'
 import { backendErrorMessage, backendPost } from '../lib/backendClient'
+import {
+  discountLines,
+  isFullyCovered,
+  pendingAmount,
+  type CheckoutQuote,
+} from '../lib/checkoutQuote'
 import { MENTOR_DOMAINS } from '@etra/validators'
 import './landing-shaguf.css'
 import './register-page.css'
@@ -990,13 +996,13 @@ function CartEmptyIllustration() {
   )
 }
 
-type CouponPreview = {
-  code: string
-  discount: number
-  finalAmount: number
-  originalAmount: number
-  isFullyCovered: boolean
-}
+/**
+ * ⚠️ لا يوجد `CouponPreview` بعد اليوم، ولا حساب للإجمالي في هذا الملف.
+ *
+ * كان الملخّص يطرح `سعر الكتالوج − خصم الكوبون` محلياً. وخصم الطالب الجامعي
+ * يُحسب على الخادم بنسبة لا تعرفها الواجهة، فصار الطرح المحلّي يعرض سعراً
+ * أعلى مما يُحاسَب به فعلاً. الأرقام كلّها الآن من `POST /payments/quote`.
+ */
 
 /**
  * ردّ إنشاء الدفعة.
@@ -1014,7 +1020,12 @@ export type CheckoutSession = { paymentId: string; paymentUrl: string }
 function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
   const [couponOn, setCouponOn] = useState(true)
   const [couponCode, setCouponCode] = useState('')
-  const [preview, setPreview] = useState<CouponPreview | null>(null)
+  // تسعيرتان: `baseQuote` بلا كوبون (تُطلب مرّة عند فتح السلّة) و`quote`
+  // المعروضة. فصلهما يجعل مسح رمز الكوبون رجوعاً فورياً للسعر بلا كوبون،
+  // بلا نداء شبكة عند كل ضغطة مفتاح.
+  const [baseQuote, setBaseQuote] = useState<CheckoutQuote | null>(null)
+  const [quote, setQuote] = useState<CheckoutQuote | null>(null)
+  const [appliedCode, setAppliedCode] = useState<string | null>(null)
   const [couponError, setCouponError] = useState<string | null>(null)
   const [checkoutError, setCheckoutError] = useState<string | null>(null)
   const [busy, setBusy] = useState<'coupon' | 'checkout' | null>(null)
@@ -1024,15 +1035,42 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
   // الدفع يُنشأ لدورة واحدة في الـAPI، فالسلّة تُشترى دورةً دورة بدءاً بالأولى.
   const current = items[0]
   const cartTotal = items.reduce((s, i) => s + Math.max(0, i.priceSar), 0)
-  const currentPrice = Math.max(0, current?.priceSar ?? 0)
-  const discount = preview?.discount ?? 0
-  // إترا معفاة من ضريبة القيمة المضافة: السعر المعروض هو المستحق كاملاً.
-  const amountDue = Math.max(0, currentPrice - discount)
+  const catalogPrice = pendingAmount(current?.priceSar ?? 0)
 
-  /** تغيير السلّة يُبطل معاينة كوبون حُسبت على دورة أخرى. */
+  // سعر القائمة والإجمالي كلاهما من الخادم متى وصلت التسعيرة. وقبل وصولها
+  // يُعرض سعر الكتالوج كاملاً بلا خصم مُخمَّن.
+  const listPrice = quote?.listPrice ?? catalogPrice
+  const amountDue = quote?.total ?? catalogPrice
+  const lines = discountLines(quote)
+
+  /**
+   * التسعيرة تُطلب عند فتح السلّة وعند تغيّر الدورة.
+   *
+   * بدون هذا النداء لا تعرف الواجهة بخصم الطالب إطلاقاً — فهو لا يحتاج كوبوناً
+   * ليُطبَّق، وكان الملخّص سيعرض السعر الكامل ثم يُخصم من العميل أقلّ منه.
+   */
   useEffect(() => {
-    setPreview(null)
     setCouponError(null)
+    setQuote(null)
+    setBaseQuote(null)
+    setAppliedCode(null)
+    if (!current) return
+
+    let cancelled = false
+    backendPost<CheckoutQuote>('/payments/quote', { courseId: current.id })
+      .then((result) => {
+        if (cancelled) return
+        setBaseQuote(result)
+        setQuote(result)
+      })
+      .catch(() => {
+        // فشل التسعيرة لا يمنع الشراء: يُعرض سعر الكتالوج ويُحسب المستحق على
+        // الخادم عند الدفع. وإظهار خطأ هنا يُقلق العميل بلا سبب يخصّه.
+        if (!cancelled) setQuote(null)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [current?.id])
 
   async function applyCoupon() {
@@ -1041,13 +1079,18 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
     setBusy('coupon')
     setCouponError(null)
     try {
-      const result = await backendPost<CouponPreview>('/coupons/preview', {
-        code,
+      // نفس مسار التسعيرة مع الكوبون — فما يُعرض بعد تطبيقه محسوب بنفس
+      // الترتيب الذي سيُحاسَب به تماماً.
+      const result = await backendPost<CheckoutQuote>('/payments/quote', {
         courseId: current.id,
+        couponCode: code,
       })
-      setPreview(result)
+      setQuote(result)
+      setAppliedCode(code)
     } catch (error) {
-      setPreview(null)
+      // الكوبون مرفوض: نرجع للسعر بلا كوبون لا نُبقي خصماً لم يُقبل.
+      setQuote(baseQuote)
+      setAppliedCode(null)
       setCouponError(backendErrorMessage(error, 'تعذّر التحقق من الكوبون.'))
     } finally {
       setBusy(null)
@@ -1111,16 +1154,16 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
               ) : null}
               <div className="checkout-summary__row">
                 <span>سعر الدورة</span>
-                <SaudiRiyalAmount amount={currentPrice} fractionDigits={2} />
+                <SaudiRiyalAmount amount={listPrice} fractionDigits={2} />
               </div>
-              {discount > 0 ? (
-                <div className="checkout-summary__row">
-                  <span>خصم الكوبون</span>
+              {lines.map((line) => (
+                <div className="checkout-summary__row" key={line.key}>
+                  <span>{line.label}</span>
                   <span>
-                    −<SaudiRiyalAmount amount={discount} fractionDigits={2} />
+                    −<SaudiRiyalAmount amount={line.amount} fractionDigits={2} />
                   </span>
                 </div>
-              ) : null}
+              ))}
               <div className="checkout-summary__row checkout-summary__row--total">
                 <span>الإجمالي المستحق الآن</span>
                 <SaudiRiyalAmount amount={amountDue} fractionDigits={2} />
@@ -1160,7 +1203,7 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
               >
                 {busy === 'checkout'
                   ? 'جارٍ التحويل للدفع...'
-                  : preview?.isFullyCovered
+                  : isFullyCovered(quote)
                     ? 'إتمام الطلب مجاناً'
                     : 'إكمال الطلب'}
               </button>
@@ -1199,7 +1242,10 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                       value={couponCode}
                       onChange={(e) => {
                         setCouponCode(e.target.value)
-                        setPreview(null)
+                        // تعديل الرمز يُلغي الكوبون المطبَّق فوراً — بلا نداء
+                        // شبكة، لأن السعر بلا كوبون محفوظ في `baseQuote`.
+                        setQuote(baseQuote)
+                        setAppliedCode(null)
                         setCouponError(null)
                       }}
                       aria-label="رمز الخصم"
@@ -1219,14 +1265,16 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                       {couponError}
                     </p>
                   ) : null}
-                  {preview ? (
+                  {appliedCode && quote ? (
                     <p className="checkout-summary__muted">
-                      طُبّق الكوبون {preview.code} — وفّرت{' '}
+                      طُبّق الكوبون <span dir="ltr">{appliedCode}</span> — وفّرت{' '}
                       <SaudiRiyalAmount
-                        amount={preview.discount}
+                        amount={quote.couponDiscount}
                         fractionDigits={2}
                       />
-                      {preview.isFullyCovered ? ' (الدورة مجانية بالكامل)' : ''}
+                      {isFullyCovered(quote)
+                        ? ' (الدورة مجانية بالكامل)'
+                        : ''}
                     </p>
                   ) : null}
                 </>

@@ -13,9 +13,9 @@ import "./legal-page.css";
 const LAST_UPDATED = "٢٩ أغسطس ٢٠٢٦";
 
 /** نطاق الموقع كما يظهر للقارئ، مشتقّاً من مصدر الهوية الواحد. */
-const SITE_HOST = BRAND.origin.replace(/^https?:\/\//, "");
+export const SITE_HOST = BRAND.origin.replace(/^https?:\/\//, "");
 
-type Section = {
+export type Section = {
   id: string;
   title: string;
   content: ReactNode;
@@ -24,17 +24,23 @@ type Section = {
 /**
  * قشرة مشتركة للمستندات النظامية: ترويسة، فهرس لاصق يُبنى من الأقسام نفسها،
  * ثم النص. الفهرس مشتق من `sections` فلا يمكن أن يتفرّق عن المحتوى.
+ *
+ * مُصدَّرة ليبنى عليها `refundScreens.tsx` أيضاً: نسخ القشرة كان سينتج ثلاث
+ * صفحات نظامية تتباعد في الشكل مع كل تعديل.
  */
-function LegalPage({
+export function LegalPage({
   badge,
   title,
   lead,
   sections,
+  lastUpdated = LAST_UPDATED,
 }: {
   badge: string;
   title: string;
   lead: string;
   sections: Section[];
+  /** تاريخ مراجعة هذا المستند وحده — لكل وثيقة تاريخها الفعلي لا تاريخ مشترك. */
+  lastUpdated?: string;
 }) {
   return (
     <div className="legal-page">
@@ -45,7 +51,7 @@ function LegalPage({
             {title}
           </h1>
           <p className="legal-page__lead">{lead}</p>
-          <p className="legal-page__updated">آخر تحديث: {LAST_UPDATED}</p>
+          <p className="legal-page__updated">آخر تحديث: {lastUpdated}</p>
         </Container>
       </section>
 
@@ -80,7 +86,7 @@ function LegalPage({
   );
 }
 
-function ContactCard({ intro }: { intro: string }) {
+export function ContactCard({ intro }: { intro: string }) {
   return (
     <div className="legal-page__contact">
       <p>{intro}</p>
@@ -441,20 +447,23 @@ const termsSections: Section[] = [
     title: "الإلغاء والاسترداد",
     content: (
       <>
-        <p>لأن المحتوى رقمي ويتاح فور الشراء، فالاسترداد محكوم بما يلي:</p>
+        {/*
+          ملخّص لا نصّ كامل: التفاصيل مصدرها الوحيد `/refund-policy`. نسخ
+          الشروط والحالات هنا أيضاً كان يعني وثيقتين نظاميتين تتباعدان مع أول
+          تعديل، وواحدة منهما فقط هي التي يقرؤها العميل.
+        */}
+        <p>
+          لأن المحتوى رقمي ويتاح فور الشراء، فالاسترداد محكوم بسياسة مستقلّة
+          تفصّل الحالات المستحقّة والمدد وآلية التقديم.
+        </p>
         <ul className="legal-page__list">
           <li>
             <strong>خلال سبعة أيام من الشراء</strong> ولم تتجاوز نسبة مشاهدتك
             للمحتوى حدّاً يسيراً: يحق لك طلب استرداد كامل.
           </li>
           <li>
-            <strong>بعد ذلك أو بعد استهلاك جزء معتبر من المحتوى:</strong> لا
-            يُستحقّ الاسترداد، إلا في حالات الخلل الجوهري من طرفنا.
-          </li>
-          <li>
-            <strong>جلسات الإرشاد المباشرة:</strong> يمكن إلغاؤها أو تأجيلها قبل
-            موعدها بأربع وعشرين ساعة على الأقل. الإلغاء المتأخر أو عدم الحضور
-            يُحتسب جلسة مستهلَكة.
+            <strong>جلسات الإرشاد المباشرة:</strong> تُلغى أو تُؤجَّل قبل موعدها
+            بأربع وعشرين ساعة على الأقل.
           </li>
         </ul>
         <div className="legal-page__callout">
@@ -465,8 +474,11 @@ const termsSections: Section[] = [
           </p>
         </div>
         <p>
-          لتقديم طلب استرداد راسلنا على البريد الموضّح في آخر هذه الصفحة موضّحاً
-          رقم الفاتورة.
+          <Link to="/refund-policy">
+            اقرأ سياسة الاسترجاع والاسترداد كاملة
+          </Link>{" "}
+          — وفيها الحالات غير القابلة للاسترجاع، وكيفية تقديم الطلب، ومدة معالجة
+          المبلغ.
         </p>
       </>
     ),

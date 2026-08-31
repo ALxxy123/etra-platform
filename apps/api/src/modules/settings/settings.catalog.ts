@@ -71,6 +71,26 @@ export const SETTINGS_CATALOG = {
     publicRead: false,
     label: 'حصة المرشد من إيراد دوراته (٪)',
   },
+  // خصم الطالب الجامعي الموثَّق. هنا لا في متغيّر بيئة: الرقم تجاري يتغيّر
+  // بقرار تسويقي لا بنشر، والكتالوج يحمل الفروق في القاعدة بلا هجرة.
+  // القيمة **لا تُقرأ في المتصفّح** (`publicRead: false`): الخصم يُحسب على
+  // الخادم وحده، وكشف النسبة للواجهة يغري بحسابها هناك فيفترق الرقمان.
+  'finance.studentDiscountPct': {
+    schema: z.number().min(0).max(100),
+    default: 20,
+    group: 'finance',
+    publicRead: false,
+    label: 'خصم الطالب الجامعي الموثَّق (٪)',
+  },
+  // مدة صلاحية التوثيق قبل إعادة التحقق — الطالب يتخرّج، والخصم الدائم
+  // لغير المستحق لا سبيل لاكتشافه لاحقاً.
+  'student.verificationMonths': {
+    schema: z.number().int().min(1).max(60),
+    default: 12,
+    group: 'student',
+    publicRead: false,
+    label: 'مدة صلاحية التوثيق الطلابي (شهراً)',
+  },
   'invoice.sellerName': {
     schema: z.string().trim().min(1).max(200),
     default: BRAND.legalName,

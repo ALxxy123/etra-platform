@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import {
   Award,
+  BadgeCheck,
   Bell,
   BookOpen,
   CalendarDays,
@@ -12,6 +13,7 @@ import {
   LifeBuoy,
   Link2,
   Map,
+  Medal,
   Megaphone,
   MessageCircle,
   MessagesSquare,
@@ -62,6 +64,9 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/student/certificates", label: "الشهادات", icon: GraduationCap },
       { to: "/student/achievements", label: "إنجازاتي", icon: Trophy },
+      // مدخل مستقلّ: التوثيق فعل يُطلب مرّة ويُجدَّد سنوياً، وإخفاؤه داخل
+      // الملف الشخصي كان سيعني خصماً لا يعرف أحد كيف يفعّله.
+      { to: "/student/verification", label: "التوثيق الطلابي", icon: BadgeCheck },
     ],
   },
   {
@@ -182,6 +187,11 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
         icon: UserPlus,
       },
       {
+        to: "/admin/student-verification",
+        label: "التوثيق الطلابي",
+        icon: BadgeCheck,
+      },
+      {
         to: "/admin/community",
         label: "المجتمع والإشراف",
         icon: MessagesSquare,
@@ -201,6 +211,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
       { to: "/admin/blog", label: "إدارة المدونة", icon: NotebookPen },
       { to: "/admin/comments", label: "التعليقات", icon: MessageCircle },
       { to: "/admin/certificates", label: "الشهادات", icon: Award },
+      { to: "/admin/badges", label: "الأوسمة", icon: Medal },
       { to: "/admin/referrals", label: "إحالات السفراء", icon: Share2 },
     ],
   },
