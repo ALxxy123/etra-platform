@@ -1009,8 +1009,17 @@ export function StudentAchievements() {
                     <p>تظهر النقاط والمستويات بعد تسجيل نشاط حقيقي.</p>
                   </div>
                 </Panel>
+                {/*
+                  نفس بنية بطاقة الإحصاء في الرئيسية: أيقونة ثم تسمية ثم رقم.
+                  كانت هنا بلا أيقونة وبترتيب معكوس — مكوّن واحد بمظهرين على
+                  شاشتين، وهو ما يجعل الواجهة تبدو مجمّعة لا مصمَّمة.
+                */}
                 <div className="student-stats-grid">
                   <Panel className="student-stat">
+                    <span className="student-stat__icon">
+                      <BookOpen size={18} strokeWidth={1.8} aria-hidden />
+                    </span>
+                    <p>الدورات المكتملة</p>
                     <strong>
                       {formatArNumber(
                         teachingCourses.filter(
@@ -1018,15 +1027,20 @@ export function StudentAchievements() {
                         ).length,
                       )}
                     </strong>
-                    <p>الدورات المكتملة</p>
                   </Panel>
                   <Panel className="student-stat">
-                    <strong>{formatArNumber(assignments.data.length)}</strong>
+                    <span className="student-stat__icon">
+                      <ClipboardList size={18} strokeWidth={1.8} aria-hidden />
+                    </span>
                     <p>الواجبات المسجّلة</p>
+                    <strong>{formatArNumber(assignments.data.length)}</strong>
                   </Panel>
                   <Panel className="student-stat">
-                    <strong>{formatArPercent(avgProgress)}</strong>
+                    <span className="student-stat__icon">
+                      <Star size={18} strokeWidth={1.8} aria-hidden />
+                    </span>
                     <p>متوسط التقدّم</p>
+                    <strong>{formatArPercent(avgProgress)}</strong>
                   </Panel>
                 </div>
                 <Panel title="الشارات">

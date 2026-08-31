@@ -68,29 +68,50 @@
   grid-template-columns: minmax(0, 1.55fr) minmax(320px, 0.85fr);
 }
 
-.student-stats-grid,
-.student-courses-grid,
-.student-certificate-grid {
+/*
+ * الشبكة تتكيّف مع عدد بطاقاتها.
+ *
+ * كانت `repeat(4, …)` ثابتةً وتُملأ بثلاث بطاقات، فيبقى عمود رابع فارغ يزيح
+ * الصفّ كلّه عن محاذاة ما تحته — يُقرأ تخطيطاً مكسوراً لا فراغاً مقصوداً.
+ */
+.student-stats-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 16px;
 }
 
 .student-courses-grid,
 .student-certificate-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
 }
 
 .student-stat {
   min-height: 132px;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+
+/*
+ * الرقم هو الغرض من البطاقة. كان بحجم النصّ العادي، فيظهر «٠» نقطةً صغيرة
+ * لا رقماً — أبلغ عنه المستخدم صراحةً.
+ */
+.student-stat strong {
+  font-size: 30px;
+  line-height: 1.15;
+  letter-spacing: -0.5px;
 }
 
 .student-stat__icon {
   display: inline-grid;
   place-items: center;
+  /* البطاقة صارت شبكة بفجوة خاصة بها، فالهامش هنا يضاعف المسافة. */
+  justify-self: start;
   width: 42px;
   height: 42px;
-  margin-bottom: 16px;
+  margin-bottom: 4px;
   border-radius: 50%;
   background: #f1ebff;
   color: #5234b7;
