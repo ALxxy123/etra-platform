@@ -948,6 +948,11 @@ export function StudentCertificates() {
 export function StudentAchievements() {
   const { user, enrollments, assignments } = useStudentData()
   const courseCards = enrollments.data.map(courseView)
+  /*
+   * الدورات وحدها في المتوسط. كان طالبٌ في دورة بـ٤٥٪ ومعسكرٍ بلا نسبة يرى
+   * «٢٣٪» — نصف إنجازه الحقيقي، لأن المعسكر دخل القسمة بصفر لا يعني تعثّراً.
+   */
+  const teachingCourses = courseCards.filter((course) => !course.isBootcamp)
   const [selected, setSelected] = useState<ApiUserBadge | null>(null)
 
   // أوسمة المستخدم وكتالوج ما يمكن نيله. الكتالوج يفشل صامتاً
@@ -967,9 +972,9 @@ export function StudentAchievements() {
   })
 
   const locked = lockedBadges(catalogue.data, myBadges.data)
-  const avgProgress = courseCards.length
-    ? courseCards.reduce((sum, course) => sum + course.progress, 0) /
-      courseCards.length
+  const avgProgress = teachingCourses.length
+    ? teachingCourses.reduce((sum, course) => sum + course.progress, 0) /
+      teachingCourses.length
     : 0
 
   return (
@@ -1004,8 +1009,9 @@ export function StudentAchievements() {
                   <Panel className="student-stat">
                     <strong>
                       {formatArNumber(
-                        courseCards.filter((course) => course.progress >= 100)
-                          .length,
+                        teachingCourses.filter(
+                          (course) => course.progress >= 100,
+                        ).length,
                       )}
                     </strong>
                     <p>الدورات المكتملة</p>

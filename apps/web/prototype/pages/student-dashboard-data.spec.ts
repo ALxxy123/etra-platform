@@ -45,6 +45,21 @@ describe('student dashboard data truth', () => {
     expect(source).toContain('(course) => !course.isBootcamp')
   })
 
+  /*
+   * أثبته التدقيق بالمتصفّح: «إنجازاتي» كانت تعرض ٢٣٪ لطالبٍ في دورة بـ٤٥٪
+   * ومعسكرٍ بلا نسبة — أي (٤٥+٠)÷٢. الفصل يجب أن يسري على كل شاشة تحسب
+   * متوسطاً، لا على الرئيسية وحدها.
+   */
+  it('excludes bootcamps from every progress average on every screen', () => {
+    // المتوسط لا يُقسَم أبداً على كل البطاقات — المعسكر بلا نسبة يخفضه بصفر.
+    expect(source).not.toMatch(
+      /courseCards\s*\.reduce\(\(sum, course\) => sum \+ course\.progress, 0\)\s*\/\s*courseCards\.length/,
+    )
+    expect(source).toMatch(
+      /teachingCourses\s*\.reduce\(\(sum, course\) => sum \+ course\.progress, 0\)\s*\/\s*teachingCourses\.length/,
+    )
+  })
+
   it('implements assignment filtering as an accessible control', () => {
     expect(source).toContain('setAssignmentTab')
     expect(source).toContain('filteredAssignments')
