@@ -78,3 +78,53 @@
     margin-block-end: 8px;
   }
 }
+
+/*
+ * النموذج والشرح جنباً إلى جنب على الشاشات الواسعة.
+ *
+ * كانت الصفحة بطاقةً صغيرة وحدها ثم فراغٌ يملأ الشاشة، ويُطلب من الطالب
+ * بريده الجامعي بلا أن يعرف ما يكسبه. الشرح يملأ الفراغ بمعنى لا بحشو.
+ */
+.student-verify__intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 0.85fr);
+  gap: 18px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .student-verify__intro {
+    grid-template-columns: 1fr;
+  }
+}
+
+.student-verify__program {
+  display: grid;
+  gap: 14px;
+}
+
+.student-verify__steps {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding-inline-start: 20px;
+}
+
+.student-verify__steps li {
+  display: grid;
+  gap: 3px;
+}
+
+.student-verify__steps strong {
+  color: var(--text-primary, #1a1626);
+  font-weight: 700;
+}
+
+.student-verify__steps span {
+  color: var(--text-secondary, #4b4560);
+  line-height: 1.7;
+}
+
+.student-verify__steps::marker {
+  color: var(--text-brand, #5234b7);
+}

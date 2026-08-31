@@ -263,34 +263,78 @@ export function StudentVerification() {
             ) : null}
 
             {stage === 'idle' ? (
-              <Card style={{ display: 'grid', gap: 12 }}>
-                <InputField
-                  id="uni-email"
-                  label="بريدك الجامعي"
-                  value={email}
-                  placeholder="student@ksu.edu.sa"
-                  dir="ltr"
-                  inputMode="email"
-                  autoComplete="email"
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-                <div>
-                  <Button
-                    variant="primary"
-                    onClick={requestCode}
-                    disabled={busy}
-                  >
-                    {busy ? 'جارٍ الإرسال...' : 'أرسل رمز التحقق'}
-                  </Button>
-                </div>
-                {universities.data.length > 0 ? (
+              <div className="student-verify__intro">
+                <Card style={{ display: 'grid', gap: 12 }}>
+                  <InputField
+                    id="uni-email"
+                    label="بريدك الجامعي"
+                    value={email}
+                    placeholder="student@ksu.edu.sa"
+                    dir="ltr"
+                    inputMode="email"
+                    autoComplete="email"
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                  <div>
+                    <Button
+                      variant="primary"
+                      onClick={requestCode}
+                      disabled={busy}
+                    >
+                      {busy ? 'جارٍ الإرسال...' : 'أرسل رمز التحقق'}
+                    </Button>
+                  </div>
+                  {universities.data.length > 0 ? (
+                    <p className="student-verify__hint">
+                      الجامعات المدعومة حالياً:{' '}
+                      {universities.data.map((u) => u.name).join('، ')}. جامعتك
+                      غير مذكورة؟ اكتب بريدك وسنفتح لك مسار رفع الإثبات.
+                    </p>
+                  ) : null}
+                </Card>
+
+                {/*
+                  شرح البرنامج قبل الطلب لا بعده.
+                  كانت الصفحة حقلاً وزرّاً ثم فراغاً: يُطلب من الطالب بريده
+                  الجامعي بلا أن يعرف ما يكسبه ولا كم يدوم ولا ماذا لو كانت
+                  جامعته غير مسجّلة.
+
+                  ⚠️ **لا نسبة مكتوبة هنا.** مقدار الخصم إعدادٌ في الخادم
+                  يغيّره الأدمن، وكتابته في الواجهة تجعلها تكذب يوم يتغيّر.
+                  يُعرض الرقم حين يوفّره مسار الخادم العام.
+                */}
+                <Card className="student-verify__program">
+                  <h2 className="student-verify__title">كيف يعمل خصم الطالب</h2>
+                  <ol className="student-verify__steps">
+                    <li>
+                      <strong>وثّق بريدك الجامعي</strong>
+                      <span>
+                        نرسل رمزاً إلى بريد جامعتك للتأكّد أنه لك. وإن كانت
+                        جامعتك غير مسجّلة بعد، ترفع إثباتاً وتراجعه الإدارة.
+                      </span>
+                    </li>
+                    <li>
+                      <strong>يُفعَّل الخصم على حسابك</strong>
+                      <span>
+                        بمجرّد التوثيق يصبح حسابك حساب طالب — بلا كود ولا طلب
+                        إضافي.
+                      </span>
+                    </li>
+                    <li>
+                      <strong>يُخصم تلقائياً عند الشراء</strong>
+                      <span>
+                        يشمل شراء الدورات والمعسكرات. وإن استخدمت كوبوناً،
+                        يُطبَّق خصم الطالب أولاً ثم يُحسب الكوبون على المبلغ
+                        بعده.
+                      </span>
+                    </li>
+                  </ol>
                   <p className="student-verify__hint">
-                    الجامعات المدعومة حالياً:{' '}
-                    {universities.data.map((u) => u.name).join('، ')}. جامعتك
-                    غير مذكورة؟ اكتب بريدك وسنفتح لك مسار رفع الإثبات.
+                    التوثيق سارٍ لمدّة محدودة ثم يُطلب تجديده — لأن الطالب
+                    يتخرّج. تجد تاريخ انتهائه في هذه الصفحة بعد التوثيق.
                   </p>
-                ) : null}
-              </Card>
+                </Card>
+              </div>
             ) : null}
 
             {stage === 'awaiting-code' ? (

@@ -159,3 +159,24 @@ describe('حارس: التهدئة متطابقة بين الواجهة والخ
     expect(Number(match![1]) * 60).toBe(RESEND_COOLDOWN_SECONDS)
   })
 })
+
+describe('صفحة التوثيق لا تكتب رقم الخصم', () => {
+  const screen = readFileSync(
+    new URL('../pages/studentVerification.tsx', import.meta.url),
+    'utf8',
+  )
+
+  /*
+   * مقدار الخصم إعدادٌ في الخادم (`finance.studentDiscountPct`) يغيّره الأدمن
+   * من لوحته. كتابة «٢٠٪» في الواجهة تجعلها تكذب على الطالب يوم يتغيّر —
+   * والرقم يُعرض من `status.discountPct` بعد التوثيق لا من نصّ مكتوب.
+   */
+  it('لا يحوي نسبة مكتوبة يدوياً', () => {
+    const literals = screen.match(/[٠-٩0-9]{1,3}\s*[٪%]/g) ?? []
+    expect(literals).toEqual([])
+  })
+
+  it('يعرض النسبة من الخادم عبر المنسّق لا كنصّ', () => {
+    expect(screen).toContain('formatArPercent(status.discountPct)')
+  })
+})
