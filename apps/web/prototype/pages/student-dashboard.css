@@ -273,9 +273,15 @@
   margin-bottom: 18px;
 }
 
+/*
+ * أُزيل `.student-profile-layout button` من هنا.
+ *
+ * كان بقيّةً من شريط تنقّل جانبي محذوف، وبقاؤه يفرض شكل «حبّة» بيضاء على
+ * **كل** زرّ في الصفحة — فيظهر زرّ «حفظ التغييرات» الأساسي ثانوياً باهتاً،
+ * وأزرار رافع الصورة كذلك. مكوّن `Button` يعرف شكله ولا يحتاج من يفرضه.
+ */
 .student-tabs button,
-.student-category,
-.student-profile-layout button {
+.student-category {
   min-height: 40px;
   padding: 0 16px;
   border-radius: 999px;
@@ -288,8 +294,7 @@
 }
 
 .student-tabs button.is-active,
-.student-category:hover,
-.student-profile-layout button.is-active {
+.student-category:hover {
   color: #fff;
   background: linear-gradient(135deg, #5234b7 0%, #9e59cd 100%);
   border-color: transparent;
@@ -685,14 +690,16 @@
   line-height: 1.8;
 }
 
+/*
+ * المعلومات عمود رئيسي والصورة جانبية.
+ *
+ * كان العمود الأول ٢٤٠ بكسل ثابتة لشريط تنقّل حُذف، فينزلق نموذج المعلومات
+ * إليه وتُقطع فيه القيم («طالب التد»، «tra.local»). و`align-items: start`
+ * يمنع البطاقة القصيرة من التمدّد إلى ارتفاع جارتها.
+ */
 .student-profile-layout {
-  grid-template-columns: 240px minmax(0, 1fr);
-}
-
-.student-profile-layout .student-panel:first-child {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr);
+  align-items: start;
 }
 
 .student-form-grid {

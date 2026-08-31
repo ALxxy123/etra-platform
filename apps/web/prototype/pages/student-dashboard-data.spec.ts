@@ -87,6 +87,14 @@ describe('student dashboard data truth', () => {
     expect(source).not.toMatch(/\{\s*n\.type\s*\}/)
   })
 
+  /*
+   * بطاقة تحمل عنواناً بلا محتوى — `<Panel><p>المعلومات الشخصية</p></Panel>` —
+   * تظهر للمستخدم صندوقاً فارغاً مكسوراً فوق نموذجه الحقيقي.
+   */
+  it('has no placeholder panel on the profile screen', () => {
+    expect(source).not.toContain('<p className="is-active">المعلومات الشخصية</p>')
+  })
+
   it('implements assignment filtering as an accessible control', () => {
     expect(source).toContain('setAssignmentTab')
     expect(source).toContain('filteredAssignments')

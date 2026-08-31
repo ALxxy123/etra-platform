@@ -519,7 +519,12 @@ export function StudentHome() {
                           >
                             احجز جلسة
                           </Button>
-                          <Button to="/student/community" variant="ghost">
+                          {/*
+                            الثلاثة إجراءات متكافئة، فأسلوبها واحد. كان
+                            الثالث `ghost` نصّياً بلا إطار بين زرّين مؤطّرين،
+                            فيُقرأ رابطاً ثانوياً لا إجراءً.
+                          */}
+                          <Button to="/student/community" variant="secondary">
                             المجتمع
                           </Button>
                         </div>
@@ -1362,24 +1367,13 @@ export function StudentProfile() {
         onRetry={profile.retry}
       >
         {() => (
+          /*
+           * المعلومات الشخصية هي غرض الصفحة، فهي العمود الرئيسي والصورة
+           * جانبية. وكان الترتيب معكوساً مع بطاقة فارغة تتصدّرها — بقايا
+           * شريط تنقّل محذوف — فينزلق النموذج إلى عمود ٢٤٠ بكسل تُقطع فيه
+           * القيم («طالب التد»، «tra.local»).
+           */
           <div className="student-profile-layout">
-            <Panel>
-              <p className="is-active">المعلومات الشخصية</p>
-            </Panel>
-            <Panel title="صورة الحساب">
-              {/*
-                كانت صورة الحساب حقلاً في القاعدة (`avatarUrl`) بلا أي واجهة
-                لملئه: يقرؤه المجتمع والمحادثات والمدوّنة، ولا سبيل لأحد
-                لوضع صورته إلا تسجيل الدخول بقوقل. والباقون حرفٌ واحد أبداً.
-              */}
-              <ImageUploader
-                label="صورتك الشخصية"
-                spec="avatar"
-                value={avatarUrl}
-                onChange={setAvatarUrl}
-                onBusyChange={setAvatarBusy}
-              />
-            </Panel>
             <Panel title="المعلومات الشخصية">
               <div className="student-form-grid">
                 <label>
@@ -1434,6 +1428,20 @@ export function StudentProfile() {
                     ? 'اعتمد الصورة أولاً'
                     : 'حفظ التغييرات'}
               </Button>
+            </Panel>
+            <Panel title="صورة الحساب">
+              {/*
+                كانت صورة الحساب حقلاً في القاعدة (`avatarUrl`) بلا أي واجهة
+                لملئه: يقرؤه المجتمع والمحادثات والمدوّنة، ولا سبيل لأحد
+                لوضع صورته إلا تسجيل الدخول بقوقل. والباقون حرفٌ واحد أبداً.
+              */}
+              <ImageUploader
+                label="صورتك الشخصية"
+                spec="avatar"
+                value={avatarUrl}
+                onChange={setAvatarUrl}
+                onBusyChange={setAvatarBusy}
+              />
             </Panel>
           </div>
         )}
