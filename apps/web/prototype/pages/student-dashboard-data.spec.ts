@@ -35,6 +35,16 @@ describe('student dashboard data truth', () => {
     }
   })
 
+  /*
+   * المعسكر ليس دورة: لا دروس فيه ولا نسبة إنجاز. عرضه في «دوراتي» كان
+   * يكرّره في شاشتين، وإدخاله في متوسط التقدّم كان يخفض المتوسط بصفرٍ
+   * لا يعني تعثّراً.
+   */
+  it('keeps bootcamps out of the courses screen and the progress average', () => {
+    expect(source).toContain('const teachingCourses')
+    expect(source).toContain('(course) => !course.isBootcamp')
+  })
+
   it('implements assignment filtering as an accessible control', () => {
     expect(source).toContain('setAssignmentTab')
     expect(source).toContain('filteredAssignments')

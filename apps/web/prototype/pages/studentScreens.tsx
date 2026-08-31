@@ -341,9 +341,16 @@ function CourseTile({ course }: { course: StudentCourseView }) {
 export function StudentHome() {
   const { user, enrollments, assignments, notifications } = useStudentData()
   const courseCards = enrollments.data.map(courseView)
+  /*
+   * الدورات وحدها تُقاس بنسبة إنجاز. المعسكر له شاشته بجدوله وجلساته، ودخوله
+   * هنا كان يكرّره في مكانين ويخفض متوسط التقدّم بصفرٍ لا يعني تعثّراً.
+   */
+  const teachingCourses = courseCards.filter((course) => !course.isBootcamp)
   const currentCourse =
-    courseCards.find((course) => course.progress < 100) ?? courseCards[0]
-  const completedCount = courseCards.filter(
+    teachingCourses.find((course) => course.progress < 100) ??
+    teachingCourses[0] ??
+    courseCards[0]
+  const completedCount = teachingCourses.filter(
     (course) => course.progress >= 100,
   ).length
   const pendingAssignments = assignments.data.filter(
@@ -353,8 +360,8 @@ export function StudentHome() {
     {
       icon: <BookOpen size={18} strokeWidth={1.8} aria-hidden />,
       label: 'الدورات المكتملة',
-      value: `${formatArNumber(completedCount)} من ${formatArNumber(courseCards.length)}`,
-      hint: courseCards.length
+      value: `${formatArNumber(completedCount)} من ${formatArNumber(teachingCourses.length)}`,
+      hint: teachingCourses.length
         ? 'من بيانات تسجيلك الحالية'
         : 'لا توجد دورات مسجّلة',
     },
@@ -370,12 +377,12 @@ export function StudentHome() {
       icon: <Star size={18} strokeWidth={1.8} aria-hidden />,
       label: 'متوسط التقدّم',
       value: formatArPercent(
-        courseCards.length
-          ? courseCards.reduce((sum, course) => sum + course.progress, 0) /
-              courseCards.length
+        teachingCourses.length
+          ? teachingCourses.reduce((sum, course) => sum + course.progress, 0) /
+              teachingCourses.length
           : 0,
       ),
-      hint: 'محسوب من تسجيلاتك',
+      hint: 'محسوب من دوراتك المسجّلة',
     },
   ]
 
@@ -518,8 +525,12 @@ function matchesTab(course: StudentCourseView, tab: CourseTab): boolean {
 export function StudentCourses() {
   const { enrollments } = useStudentData()
   const [tab, setTab] = useState<CourseTab>('الكل')
+  /*
+   * «دوراتي» للدورات وحدها. المعسكر له `/student/bootcamps` بجدوله وروابط
+   * دخوله، وعرضه هنا كان يكرّره في شاشتين ويُظهر له شريط تقدّم بلا معنى.
+   */
   const courses = useMemo(
-    () => enrollments.data.map(courseView),
+    () => enrollments.data.map(courseView).filter((course) => !course.isBootcamp),
     [enrollments.data],
   )
   const visible = useMemo(
