@@ -33,14 +33,13 @@
 
 .camp-card--expanded {
   z-index: 3;
+  display: grid;
+  grid-template-columns: minmax(280px, 0.95fr) minmax(0, 1.05fr);
   border-color: rgba(82, 52, 183, 0.35);
   transform: translateY(-3px) scale(1.018);
 }
 
 .camp-card--pinned {
-  grid-column: span 2;
-  display: grid;
-  grid-template-columns: minmax(280px, 0.95fr) minmax(0, 1.05fr);
   transform: none;
 }
 
@@ -83,7 +82,7 @@
   transform: scale(1.03);
 }
 
-.camp-card--pinned .camp-card__media {
+.camp-card--expanded .camp-card__media {
   aspect-ratio: auto;
   min-height: 100%;
 }
@@ -305,12 +304,12 @@
 }
 
 @media (max-width: 640px) {
-  .camp-card--pinned {
+  .camp-card--expanded {
     grid-column: auto;
     grid-template-columns: 1fr;
   }
 
-  .camp-card--pinned .camp-card__media {
+  .camp-card--expanded .camp-card__media {
     aspect-ratio: 16 / 9;
     min-height: auto;
   }

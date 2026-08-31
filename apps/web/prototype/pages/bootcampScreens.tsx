@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge } from "../components/Badge/Badge";
 import { Button } from "../components/Button/Button";
@@ -53,14 +54,13 @@ export function BootcampsPage() {
   });
   const [filters, setFilters] = useState<BootcampFilters>(NO_FILTERS);
   const levels = availableLevels(bootcamps.data);
-  const newestId = newestPublishedId(bootcamps.data.map(({ course }) => ({
-    id: course.id,
-    createdAt: course.createdAt,
-  })));
-  const visible = filterBootcamps(bootcamps.data, filters);
-  const catalogue = useInteractiveCatalogue(
-    visible.map(({ course }) => course.id),
+  const newestId = newestPublishedId(
+    bootcamps.data.map(({ course }) => ({
+      id: course.id,
+      createdAt: course.createdAt,
+    })),
   );
+  const visible = filterBootcamps(bootcamps.data, filters);
 
   return (
     <div className="bootcamps-page">
@@ -95,16 +95,7 @@ export function BootcampsPage() {
 
         {bootcamps.status === "success" ? (
           visible.length ? (
-            <div className="camp-grid" ref={catalogue.rootRef}>
-              {visible.map((bootcamp) => (
-                <CampCard
-                  key={bootcamp.course.id}
-                  bootcamp={bootcamp}
-                  isNew={bootcamp.course.id === newestId}
-                  {...catalogue.cardProps(bootcamp.course.id)}
-                />
-              ))}
-            </div>
+            <BootcampCatalogue bootcamps={visible} newestId={newestId} />
           ) : (
             <div className="bootcamps-no-match" role="status">
               <p>لا معسكر يطابق بحثك.</p>
@@ -126,6 +117,146 @@ export function BootcampsPage() {
           />
         )}
       </Container>
+    </div>
+  );
+}
+
+export function BootcampCatalogue({
+  bootcamps,
+  newestId,
+}: {
+  bootcamps: Bootcamp[];
+  newestId: string | null;
+}) {
+  const visibleKey = bootcamps.map(({ course }) => course.id).join("\u0000");
+  const catalogue = useInteractiveCatalogue(
+    bootcamps.map(({ course }) => course.id),
+  );
+  const railRef = useRef<HTMLDivElement>(null);
+  const [railIndex, setRailIndex] = useState(0);
+  const activeId = catalogue.pinnedId ?? catalogue.previewId;
+
+  useEffect(() => {
+    setRailIndex(0);
+    railRef.current?.scrollTo({ left: 0 });
+  }, [visibleKey]);
+
+  useEffect(() => {
+    if (!activeId) return;
+
+    const activeIndex = bootcamps.findIndex(
+      ({ course }) => course.id === activeId,
+    );
+    const frame = requestAnimationFrame(() => {
+      const cards = railRef.current?.querySelectorAll<HTMLElement>(
+        "[data-catalogue-card]",
+      );
+      cards?.[activeIndex]?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "start",
+      });
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [activeId, bootcamps]);
+
+  const moveRail = (step: -1 | 1) => {
+    const nextIndex = Math.max(
+      0,
+      Math.min(bootcamps.length - 1, railIndex + step),
+    );
+    const cards = railRef.current?.querySelectorAll<HTMLElement>(
+      "[data-catalogue-card]",
+    );
+    const currentCard = cards?.[railIndex];
+    const nextCard = cards?.[nextIndex];
+
+    setRailIndex(nextIndex);
+    if (currentCard && nextCard) {
+      railRef.current?.scrollBy({
+        left:
+          nextCard.getBoundingClientRect().left -
+          currentCard.getBoundingClientRect().left,
+        behavior: "smooth",
+      });
+    }
+  };
+
+  const syncRailIndex = () => {
+    const rail = railRef.current;
+    if (!rail) return;
+
+    const railBox = rail.getBoundingClientRect();
+    const cards = Array.from(
+      rail.querySelectorAll<HTMLElement>("[data-catalogue-card]"),
+    );
+    const closestIndex = cards.reduce((closest, card, index) => {
+      const cardBox = card.getBoundingClientRect();
+      const closestBox = cards[closest]?.getBoundingClientRect();
+      const closestDistance = closestBox
+        ? Math.abs(closestBox.right - railBox.right)
+        : Number.POSITIVE_INFINITY;
+
+      return Math.abs(cardBox.right - railBox.right) < closestDistance
+        ? index
+        : closest;
+    }, 0);
+
+    setRailIndex(closestIndex);
+  };
+
+  return (
+    <div className="camp-catalogue" ref={catalogue.rootRef}>
+      {bootcamps.length > 1 ? (
+        <div className="camp-catalogue__toolbar">
+          <p className="camp-catalogue__position" aria-live="polite">
+            {formatArNumber(railIndex + 1)} من{" "}
+            {formatArNumber(bootcamps.length)}
+          </p>
+          <div
+            className="camp-catalogue__controls"
+            role="group"
+            aria-label="التنقل بين المعسكرات"
+          >
+            <button
+              type="button"
+              className="camp-catalogue__control"
+              aria-label="المعسكر السابق"
+              disabled={railIndex === 0}
+              onClick={() => moveRail(-1)}
+            >
+              <ArrowRight aria-hidden size={20} strokeWidth={1.8} />
+            </button>
+            <button
+              type="button"
+              className="camp-catalogue__control"
+              aria-label="المعسكر التالي"
+              disabled={railIndex === bootcamps.length - 1}
+              onClick={() => moveRail(1)}
+            >
+              <ArrowLeft aria-hidden size={20} strokeWidth={1.8} />
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <div
+        className="camp-grid camp-grid--rail"
+        ref={railRef}
+        tabIndex={0}
+        aria-label="المعسكرات المتاحة"
+        onScroll={syncRailIndex}
+      >
+        {bootcamps.map((bootcamp) => (
+          <CampCard
+            key={bootcamp.course.id}
+            bootcamp={bootcamp}
+            isNew={bootcamp.course.id === newestId}
+            {...catalogue.cardProps(bootcamp.course.id)}
+          />
+        ))}
+      </div>
     </div>
   );
 }
