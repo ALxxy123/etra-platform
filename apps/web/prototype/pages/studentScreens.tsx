@@ -1047,10 +1047,20 @@ export function StudentAchievements() {
                     src={user?.avatarUrl ?? undefined}
                     size="xl"
                   />
-                  <div>
-                    <h2>{user?.fullName ?? 'المستخدم'}</h2>
-                    <Badge tone="brand">متعلم</Badge>
-                    <Progress value={avgProgress} />
+                  {/*
+                    عناصر متتابعة لا متراكبة: كان الشريط والنصّ يتداخلان
+                    بصرياً لأن العناصر الأربعة رُصّت بلا بنية، فيُقرأ الشرح
+                    فوق الشريط ويُقرأ الشريط بلا نسبة.
+                  */}
+                  <div className="student-achievement-hero__body">
+                    <div className="student-achievement-hero__identity">
+                      <h2>{user?.fullName ?? 'المستخدم'}</h2>
+                      <Badge tone="brand">متعلم</Badge>
+                    </div>
+                    <div className="student-achievement-hero__progress">
+                      <Progress value={avgProgress} />
+                      <strong>{formatArPercent(avgProgress)}</strong>
+                    </div>
                     <p>تظهر النقاط والمستويات بعد تسجيل نشاط حقيقي.</p>
                   </div>
                 </Panel>

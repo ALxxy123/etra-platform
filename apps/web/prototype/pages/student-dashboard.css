@@ -603,8 +603,50 @@
 }
 
 .student-achievement-hero h2,
-.student-achievement-hero p {
+.student-achievement-hero p,
+.student-achievement-hero strong {
   color: #fff;
+}
+
+/*
+ * بنية صريحة بدل رصّ العناصر: هوية، ثم شريط بنسبته، ثم سطر الشرح.
+ * وحدّ العرض يمنع الشريط من التمدّد عبر الشاشة كلها فيبقى ثلثاها فراغاً.
+ */
+.student-achievement-hero__body {
+  display: grid;
+  gap: 10px;
+  max-width: 560px;
+  flex: 1;
+}
+
+.student-achievement-hero__identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.student-achievement-hero__identity h2 {
+  margin: 0;
+}
+
+.student-achievement-hero__progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.student-achievement-hero__progress .student-progress {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.student-achievement-hero__progress .student-progress span {
+  background: #fff;
+}
+
+.student-achievement-hero p {
+  margin: 0;
+  opacity: 0.85;
 }
 
 .student-badges-grid {
