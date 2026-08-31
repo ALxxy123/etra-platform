@@ -132,6 +132,18 @@ export class StudentVerificationController {
     return this.service.listUniversities();
   }
 
+  /**
+   * تفاصيل البرنامج للعرض — عامّة ليراها الزائر قبل التسجيل، وهو مقصود:
+   * الغرض أن يعرف المشتري أن له خصماً **قبل** أن يدفع، لا بعده.
+   *
+   * ⚠️ لا يمنح شيئاً: أرقامٌ تُعرض نصّاً، والسعر يُحسب في `PricingService`.
+   */
+  @Public()
+  @Get('program')
+  programDetails() {
+    return this.service.programDetails();
+  }
+
   @ApiBearerAuth()
   @Get('me')
   myStatus(@CurrentUser('id') userId: string) {

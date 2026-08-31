@@ -70,6 +70,33 @@ export class StudentVerificationService {
     });
   }
 
+  /**
+   * تفاصيل برنامج خصم الطالب — **للعرض فقط**.
+   *
+   * `myStatus` يكتم النسبة عن غير الموثَّق عمداً (لا نُشهر ما لا يستحقّه بعد)،
+   * فبقي الطالب لا يعرف ما يكسبه قبل أن يوثّق، ولا يعرف مشتري المعسكر أن له
+   * خصماً أصلاً. هذا المسار يجيب عن «ما هذا البرنامج؟» لا عن «ما حالتي؟».
+   *
+   * ⚠️ **لا يمنح خصماً ولا يُحسب منه سعر.** المبلغ المستحقّ كلّه من
+   * `PricingService` على الخادم عند كل شراء؛ وهذه أرقام تُعرض نصّاً.
+   * ولذلك يبقى `finance.studentDiscountPct` بـ`publicRead: false` في كتالوج
+   * الإعدادات: كشفه هناك يغري بحساب السعر في المتصفّح فيفترق الرقمان.
+   */
+  async programDetails() {
+    const [discountPct, verificationMonths, universities] = await Promise.all([
+      this.settings.get('finance.studentDiscountPct'),
+      this.settings.get('student.verificationMonths'),
+      this.prisma.university.findMany({
+        where: { active: true, deletedAt: null },
+        // بلا `slug` ولا نطاقات: تلك سطح استكشاف لا داعي لكشفه للعرض.
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
+    ]);
+
+    return { discountPct, verificationMonths, universities };
+  }
+
   /** حالة التوثيق الحالية لهذا المستخدم. */
   async myStatus(userId: string) {
     const user = await this.prisma.user.findFirst({

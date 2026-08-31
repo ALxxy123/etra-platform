@@ -263,3 +263,33 @@ describe('revoke', () => {
     );
   });
 });
+
+/*
+ * تفاصيل البرنامج للعرض العام.
+ *
+ * كان الطالب لا يرى نسبة الخصم إلا بعد التوثيق، فيُطلب منه بريده الجامعي بلا
+ * أن يعرف ما يكسبه — ولا يعرف مشتري المعسكر أن له خصماً أصلاً.
+ */
+describe('programDetails', () => {
+  it('يقرأ النسبة والمدة من الإعدادات لا من ثابت في الكود', async () => {
+    const { service } = build();
+    const details = await service.programDetails();
+
+    expect(details.discountPct).toBe(20);
+    expect(details.verificationMonths).toBe(12);
+  });
+
+  /*
+   * الفحص على الاستعلام لا على المخرَج: الـmock يتجاهل `select` ويردّ الكائن
+   * كاملاً، فالتأكيد على شكله كان سيفحص الـmock لا الكود. أما `select` فهو
+   * ما يمنع تسرّب النطاقات فعلاً في التشغيل.
+   */
+  it('لا يطلب نطاقات الجامعات — سطح استكشاف لا داعي لكشفه', async () => {
+    const { service, prisma } = build();
+    await service.programDetails();
+
+    const query = prisma.university.findMany.mock.calls.at(-1)?.[0];
+    expect(query.select).toEqual({ id: true, name: true });
+    expect(query.where).toMatchObject({ active: true });
+  });
+})
