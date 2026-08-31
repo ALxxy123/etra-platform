@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  IMAGE_SPECS,
   coverCrop,
   cropPreviewStyle,
   outputSize,
@@ -69,5 +70,29 @@ describe("16:9 crop", () => {
       left: `${(-crop.x / crop.width) * 100}%`,
       top: `${(-crop.y / crop.height) * 100}%`,
     });
+  });
+});
+
+/*
+ * المعاينة كانت تُرسم بعرض ٥٢٠ بكسل لكل مواصفة، وصورة الحساب تُحفظ ٨٠٠×٨٠٠.
+ * فعلى شاشة 2x يُطلب ١٠٤٠ بكسل جهاز من مصدر ٨٠٠ — تكبيرٌ تظهر معه الصورة
+ * ضبابية في الملف الشخصي رغم سلامة الرفع.
+ *
+ * الاختبار على الثابتة لا على الرقم: أي مواصفة تُضاف لاحقاً بمعاينة أكبر
+ * ممّا تحفظه ستفشل هنا قبل أن يراها مستخدم.
+ */
+describe("preview never outruns the stored resolution", () => {
+  it("keeps every spec sharp on a 2x display", () => {
+    for (const [name, spec] of Object.entries(IMAGE_SPECS)) {
+      expect(
+        spec.preview.maxPx * 2,
+        `معاينة ${name} تتجاوز ما تحفظه المواصفة`,
+      ).toBeLessThanOrEqual(spec.max.width);
+    }
+  });
+
+  it("shows the account picture as the circle it actually is", () => {
+    expect(IMAGE_SPECS.avatar.preview.round).toBe(true);
+    expect(IMAGE_SPECS.product.preview.round).toBe(false);
   });
 });

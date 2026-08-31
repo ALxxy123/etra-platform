@@ -159,10 +159,10 @@
 }
 
 .product-image-uploader__working img {
-  width: min(100%, 440px);
+  width: min(100%, var(--uploader-preview-max, 440px));
   aspect-ratio: var(--uploader-aspect, 16 / 9);
   object-fit: cover;
-  border-radius: 12px;
+  border-radius: var(--uploader-preview-radius, 12px);
 }
 
 .product-image-uploader__working progress {
@@ -192,12 +192,17 @@
   padding: 18px;
 }
 
+/*
+ * حدّ المعاينة من المواصفة لا رقماً واحداً للجميع: صورة الحساب تُحفظ ٨٠٠×٨٠٠،
+ * ومعاينتها بـ٥٢٠ بكسل كانت تطلب ١٠٤٠ بكسل جهاز على شاشة 2x — تكبيرٌ تظهر معه
+ * ضبابية رغم سلامة الرفع. وتُعرض دائرة لأنها كذلك في كل موضع آخر.
+ */
 .product-image-uploader__ready img {
   width: 100%;
-  max-width: 520px;
+  max-width: var(--uploader-preview-max, 520px);
   aspect-ratio: var(--uploader-aspect, 16 / 9);
   object-fit: cover;
-  border-radius: 12px;
+  border-radius: var(--uploader-preview-radius, 12px);
 }
 
 .product-image-uploader__ready > div {

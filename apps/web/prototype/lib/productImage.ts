@@ -32,6 +32,15 @@ export type ImageSpec = {
   transparent: boolean;
   /** جودة WebP. */
   quality: number;
+  /**
+   * حدود عرض المعاينة في الرافع.
+   *
+   * كانت المعاينة ٥٢٠ بكسل لكل مواصفة، وصورة الحساب تُحفظ ٨٠٠×٨٠٠ — فعلى
+   * شاشة 2x يُطلب ١٠٤٠ بكسل جهاز من مصدر ٨٠٠، فتظهر ضبابية في الملف الشخصي
+   * رغم سلامة الرفع. و`round` لأن صورة الحساب دائرة في كل موضع تُعرض فيه،
+   * فمعاينتها مستطيلةً تُري المستخدم غير ما سيراه الناس.
+   */
+  preview: { maxPx: number; round: boolean };
   /** غرض الرفع في الباكند (`IMAGE_PURPOSES`). */
   purpose: 'product-images' | 'blog-covers' | 'badge-icons' | 'avatars';
   /** وصف يُعرض للمستخدم تحت العنوان. */
@@ -48,6 +57,7 @@ export const IMAGE_SPECS = {
     maxBytes: PRODUCT_IMAGE_MAX_BYTES,
     transparent: false,
     quality: 0.92,
+    preview: { maxPx: 520, round: false },
     purpose: 'product-images',
     hint: 'JPG أو PNG أو WebP، بدقة 1280×720 على الأقل. نحفظها WebP عالية الجودة بنسبة 16:9.',
     sizeHint: 'حتى 12MB',
@@ -59,6 +69,7 @@ export const IMAGE_SPECS = {
     maxBytes: PRODUCT_IMAGE_MAX_BYTES,
     transparent: false,
     quality: 0.92,
+    preview: { maxPx: 520, round: false },
     purpose: 'blog-covers',
     hint: 'JPG أو PNG أو WebP، بدقة 1280×720 على الأقل. تُقصّ 16:9 وتُحفظ WebP.',
     sizeHint: 'حتى 12MB',
@@ -71,6 +82,8 @@ export const IMAGE_SPECS = {
     maxBytes: 4 * 1024 * 1024,
     transparent: false,
     quality: 0.9,
+    // ١٦٠ دائرةً: ٣٢٠ بكسل جهاز على شاشة 2x من مصدر ٨٠٠ — حادّة بفائض.
+    preview: { maxPx: 160, round: true },
     purpose: 'avatars',
     hint: 'صورة مربّعة بدقة 400×400 على الأقل. تُقصّ دائرةً وتُحفظ WebP.',
     sizeHint: 'حتى 4MB',
@@ -82,6 +95,7 @@ export const IMAGE_SPECS = {
     maxBytes: 2 * 1024 * 1024,
     transparent: true,
     quality: 0.95,
+    preview: { maxPx: 160, round: false },
     purpose: 'badge-icons',
     hint: 'أيقونة مربّعة بدقة 256×256 على الأقل. PNG بخلفية شفافة أفضل — نحفظ الشفافية.',
     sizeHint: 'حتى 2MB',

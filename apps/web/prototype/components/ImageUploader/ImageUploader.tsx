@@ -314,8 +314,18 @@ export function ImageUploader({
     <section
       className={`product-image-field${square ? " product-image-field--square" : ""}`}
       aria-labelledby={labelId}
-      // النسبة تصل CSS بدل تثبيت 16:9 في الورقة: الإطار نفسه يخدم المربّع.
-      style={{ ["--uploader-aspect" as string]: String(spec.aspect) }}
+      /*
+       * النسبة وحدّ المعاينة وشكلها تصل CSS بدل تثبيتها في الورقة: الإطار
+       * نفسه يخدم المربّع والدائرة. وحدّ المعاينة مقيَّد بما تحفظه المواصفة
+       * فعلاً — معاينة أعرض من المصدر تُري المستخدم صورةً مكبَّرة ضبابية.
+       */
+      style={{
+        ["--uploader-aspect" as string]: String(spec.aspect),
+        ["--uploader-preview-max" as string]: `${spec.preview.maxPx}px`,
+        ["--uploader-preview-radius" as string]: spec.preview.round
+          ? '50%'
+          : '12px',
+      }}
     >
       <div className="product-image-field__heading">
         <div>
