@@ -789,15 +789,44 @@
     display: block;
   }
 
-  .student-stats-grid,
   .student-courses-grid,
   .student-certificate-grid,
   .student-form-grid {
     grid-template-columns: 1fr;
   }
 
+  /*
+   * بطاقات الإحصاء عمودان لا عمود واحد.
+   * ثلاث بطاقات بارتفاع ١٣٢ بكسل في عمود واحد كانت تلتهم شاشة الجوال كاملةً
+   * لعرض ثلاثة أرقام، فيبدأ المحتوى الحقيقي تحت الطيّة.
+   */
+  .student-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .student-stat {
+    min-height: 0;
+  }
+
+  .student-stat__icon {
+    width: 34px;
+    height: 34px;
+  }
+
   .student-week-calendar,
   .student-calendar-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/*
+ * مساحة أسفل المحتوى بقدر الزرّ العائم للمحادثة.
+ *
+ * الزرّ `position: fixed` في أسفل الشاشة، وكان يستقرّ فوق آخر بطاقة فيحجب
+ * نصّها — ظهر ذلك في لقطة الجوال على بطاقة «متوسط التقدّم».
+ */
+@media (max-width: 720px) {
+  .student-page {
+    padding-bottom: 84px;
   }
 }
