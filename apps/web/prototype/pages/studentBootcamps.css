@@ -40,6 +40,33 @@
   box-shadow: 0 8px 22px rgba(17, 16, 22, 0.07);
 }
 
+/* دعوة الفتح تسبق كلّ ما عداها في اتجاه القراءة العربي، فتُدفع لطرف الصفّ. */
+.student-bootcamps__row-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  color: var(--color-primary, #5234b7);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.student-bootcamps__row:hover .student-bootcamps__row-cta svg {
+  transform: translateX(-3px);
+}
+
+.student-bootcamps__row-cta svg {
+  transition: transform 0.16s ease;
+}
+
+@media (max-width: 640px) {
+  /* على الجوال يكفي السهم: النصّ يزاحم العنوان في صفٍّ ضيّق. */
+  .student-bootcamps__row-cta {
+    font-size: 0;
+    gap: 0;
+  }
+}
+
 .student-bootcamps__row:focus-visible {
   outline: 2px solid var(--color-primary, #5234b7);
   outline-offset: 2px;

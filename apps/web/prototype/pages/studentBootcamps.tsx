@@ -1,4 +1,5 @@
 import { Link, useParams } from "react-router-dom";
+import { ChevronLeft } from "lucide-react";
 import { Badge } from "../components/Badge/Badge";
 import { DashboardResourceState } from "../components/ResourceState/ResourceState";
 import { PlainProse } from "../components/PlainProse/PlainProse";
@@ -95,6 +96,17 @@ export function StudentBootcamps() {
                     {badge ? (
                       <Badge tone={badge.tone}>{badge.text}</Badge>
                     ) : null}
+                    {/*
+                      إشارة صريحة أن الصفّ يُفتح.
+                      كان صفّاً ساكناً بلا سهم ولا زرّ، فلا يعرف المشترك أن
+                      معسكره خلفه — بينما بطاقة الرئيسية تعرض «افتح المعسكر»
+                      صراحةً. ليس زرّاً داخل رابط (تعشيش غير صالح) بل جزء من
+                      الرابط نفسه.
+                    */}
+                    <span className="student-bootcamps__row-cta" aria-hidden>
+                      افتح المعسكر
+                      <ChevronLeft size={18} strokeWidth={2} />
+                    </span>
                   </Link>
                 </li>
               );
