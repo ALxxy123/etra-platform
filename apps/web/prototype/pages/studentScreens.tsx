@@ -42,6 +42,7 @@ import { updateBackendUser } from '../lib/cartStorage'
 import { copyText } from '../lib/clipboard'
 import { formatArNumber, formatArPercent } from '../lib/formatAr'
 import { pageItems } from '../lib/pagedResource'
+import { notificationTypeLabel } from '../lib/studentLabels'
 import { useBackendResource } from '../lib/useBackendResource'
 import './student-dashboard.css'
 
@@ -1232,24 +1233,35 @@ export function StudentNotifications() {
         {() => (
           <Panel title="الأحدث">
             <div className="student-card-list">
-              {notifications.data.map((n) => (
+              {notifications.data.map((notification) => (
                 <button
                   className="student-notification"
-                  key={n.id}
+                  key={notification.id}
                   type="button"
-                  onClick={() => markOneRead(n.id)}
+                  onClick={() => markOneRead(notification.id)}
                   title="تعليم كمقروء"
                 >
                   <span>
                     <Bell size={18} strokeWidth={1.8} aria-hidden />
                   </span>
                   <div>
-                    <strong>{n.title}</strong>
+                    <strong>{notification.title}</strong>
+                    {/*
+                      نصّ الإشعار كان محجوباً: الخادم يرسل `message` ولم تعرضه
+                      الشاشة، فيرى المستخدم عنواناً بلا خبر.
+                    */}
+                    <p>{notification.message}</p>
                     <small>
-                      {n.type} ·{' '}
+                      {/* كان يُطبع `SYSTEM` خاماً وسط واجهة عربية. */}
+                      {notificationTypeLabel(notification.type)} ·{' '}
+                      {/*
+                        الوقت مع التاريخ: إشعارات اليوم كلها كانت تبدو
+                        بتوقيت واحد فيتعذّر ترتيبها ذهنياً.
+                      */}
                       {new Intl.DateTimeFormat('ar-SA', {
                         dateStyle: 'medium',
-                      }).format(new Date(n.createdAt))}
+                        timeStyle: 'short',
+                      }).format(new Date(notification.createdAt))}
                     </small>
                   </div>
                   <i />

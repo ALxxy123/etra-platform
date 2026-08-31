@@ -94,16 +94,6 @@
   gap: 6px;
 }
 
-/*
- * الرقم هو الغرض من البطاقة. كان بحجم النصّ العادي، فيظهر «٠» نقطةً صغيرة
- * لا رقماً — أبلغ عنه المستخدم صراحةً.
- */
-.student-stat strong {
-  font-size: 30px;
-  line-height: 1.15;
-  letter-spacing: -0.5px;
-}
-
 .student-stat__icon {
   display: inline-grid;
   place-items: center;
@@ -232,6 +222,34 @@
   display: grid;
   gap: 2px;
   flex: 1;
+}
+
+/*
+ * صفّ الإشعار صار ثلاثة أسطر: العنوان ثم نصّ الإشعار ثم نوعه ووقته.
+ * `align-items: center` كان يوسّط سطراً واحداً؛ ومع ثلاثة أسطر تنزلق الأيقونة
+ * إلى منتصف الكتلة بدل أن تحاذي العنوان.
+ */
+.student-notification {
+  align-items: start;
+  text-align: start;
+  padding: 14px;
+}
+
+.student-notification > div {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.student-notification p {
+  margin: 0;
+  color: #4b5563;
+  line-height: 1.65;
+}
+
+.student-notification > span {
+  margin-top: 2px;
 }
 
 .student-text-link {

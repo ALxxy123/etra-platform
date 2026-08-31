@@ -77,6 +77,16 @@ describe('student dashboard data truth', () => {
     expect(source).toContain('formatArPercent(course.progress)')
   })
 
+  /*
+   * الخادم يرسل `message` ولم تكن الشاشة تعرضه — عنوانٌ بلا محتوى ومعلومةٌ
+   * محجوبة بلا سبب. و`type` كان يُطبع خاماً («SYSTEM») وسط واجهة عربية.
+   */
+  it('renders the notification body and a translated type', () => {
+    expect(source).toContain('{notification.message}')
+    expect(source).toContain('notificationTypeLabel(notification.type)')
+    expect(source).not.toMatch(/\{\s*n\.type\s*\}/)
+  })
+
   it('implements assignment filtering as an accessible control', () => {
     expect(source).toContain('setAssignmentTab')
     expect(source).toContain('filteredAssignments')
