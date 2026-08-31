@@ -527,14 +527,42 @@ export function StudentCommunity() {
     }
   }
 
+  /*
+   * المجتمع صار مساحات معسكرات: لكل معسكر مساحة يدخلها مشتركوه ومرشده.
+   * فمن لا معسكر له لا يرى «فئات فارغة» — يرى دعوةً مفهومة إلى المعسكرات.
+   */
+  const hasSpaces = categories.data.length > 0
+  const spacesSettled = !categories.loading && !categories.error
+
+  if (spacesSettled && !hasSpaces) {
+    return (
+      <Page title="المجتمع" eyebrow="مساحات المعسكرات">
+        <Panel title="مجتمعك يبدأ بمعسكرك">
+          <p className="collab-empty">
+            لكل معسكر في إترا مساحته الخاصة: تناقش فيها زملاءك في الدفعة نفسها،
+            ويشاركك مرشد المعسكر والإدارة. تفتح المساحة تلقائياً فور اشتراكك.
+          </p>
+          <Link
+            className="etra-btn etra-btn--primary etra-btn--md"
+            to="/bootcamps"
+          >
+            استعرض المعسكرات
+          </Link>
+        </Panel>
+      </Page>
+    )
+  }
+
   return (
     <Page
       title="المجتمع"
-      eyebrow="نقاشات المتعلّمين والمرشدين"
+      eyebrow="مساحات معسكراتك"
       action={
-        <Button variant="primary" onClick={() => setComposing((v) => !v)}>
-          {composing ? 'إغلاق' : 'موضوع جديد'}
-        </Button>
+        hasSpaces ? (
+          <Button variant="primary" onClick={() => setComposing((v) => !v)}>
+            {composing ? 'إغلاق' : 'موضوع جديد'}
+          </Button>
+        ) : null
       }
     >
       <NoticeLine notice={notice} />
@@ -543,7 +571,7 @@ export function StudentCommunity() {
         <Panel title="موضوع جديد">
           <div className="collab-form-grid">
             <label className="collab-field">
-              الفئة
+              المساحة
               <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
                 {categories.data.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -579,13 +607,13 @@ export function StudentCommunity() {
       ) : null}
 
       <div className="collab-community-layout">
-        <Panel title="الفئات">
+        <Panel title="مساحاتك">
           <button
             type="button"
             className={`collab-category ${categoryId === '' ? 'is-active' : ''}`}
             onClick={() => setCategoryId('')}
           >
-            الكل
+            كل مساحاتي
           </button>
           {categories.data.map((category) => (
             <button
@@ -601,7 +629,7 @@ export function StudentCommunity() {
             <StateLine
               loading={categories.loading}
               error={categories.error}
-              empty="لا توجد فئات بعد."
+              empty="لا مساحات بعد."
             />
           ) : null}
         </Panel>

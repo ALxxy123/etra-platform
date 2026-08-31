@@ -590,3 +590,11 @@
     justify-content: flex-start;
   }
 }
+
+/* الحالة الفارغة للمجتمع: شرحٌ ودعوة، لا سطر «لا توجد فئات». */
+.collab-empty {
+  margin: 0 0 16px;
+  max-width: 60ch;
+  line-height: 1.8;
+  color: var(--text-secondary, #4b4560);
+}
