@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev -p 3000",
+    "prebuild": "node -e \"const{rmSync}=require('node:fs');for(const d of ['out','.next'])rmSync(d,{recursive:true,force:true})\"",
     "build": "next build",
     "start": "next start -p 3000",
     "lint": "eslint .",
