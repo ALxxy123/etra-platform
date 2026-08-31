@@ -158,7 +158,12 @@ export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
   ]);
 
   const frame = unique([
+    // نطاق سكربت الـSDK…
     'https://stream-embed.streampay.sa',
+    // …ونطاق الإطار الذي يركّبه: SDK يضع `src` = رابط الدفع نفسه
+    // (`https://streampay.sa/ds/<id>?embed=true`)، وهو نطاق آخر. بدونه يحجب
+    // المتصفّح الإطار ويعرض «This content is blocked» مكان نموذج الدفع.
+    'https://streampay.sa',
     'https://iframe.mediadelivery.net',
     ...splitHosts(env.CSP_FRAME_HOSTS),
   ]);

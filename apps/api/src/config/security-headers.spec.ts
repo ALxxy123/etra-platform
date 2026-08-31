@@ -106,6 +106,18 @@ describe('السياسة الأساسية', () => {
     expect(directives['img-src']).not.toContain('https:');
     expect(directives['connect-src']).toContain('wss://etra.sa');
   });
+
+  /*
+   * سكربت SDK يأتي من stream-embed، لكنّ الإطار الذي يركّبه مصدره رابط الدفع
+   * نفسه على `https://streampay.sa/ds/…` — نطاق آخر. إغفاله يعني إطاراً محجوباً
+   * ورسالة «This content is blocked» بدل نموذج الدفع.
+   */
+  it('تسمح بإطار صفحة الدفع المستضافة لا بنطاق SDK وحده', () => {
+    expect(directives['frame-src']).toContain('https://streampay.sa');
+    expect(directives['frame-src']).toContain(
+      'https://stream-embed.streampay.sa',
+    );
+  });
 });
 
 describe('سياسة صفحات HTML', () => {
