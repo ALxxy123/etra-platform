@@ -34,6 +34,7 @@ import type { ResourceState } from '../lib/backendResource'
 import { updateBackendUser } from '../lib/cartStorage'
 import { copyText } from '../lib/clipboard'
 import { formatArNumber, formatArPercent } from '../lib/formatAr'
+import { pageItems } from '../lib/pagedResource'
 import { useBackendResource } from '../lib/useBackendResource'
 import './student-dashboard.css'
 
@@ -126,10 +127,12 @@ function useStudentData() {
       isEmpty: noRows,
       errorMessage: 'تعذّر تحميل واجباتك.',
     }),
-    notifications: useBackendResource({
+    notifications: useBackendResource<StudentNotification[]>({
       path: '/notifications',
       initial: EMPTY_NOTIFICATIONS,
       isEmpty: noRows,
+      // الخادم يُرقّم هذه القائمة — تُفكّ هنا لا في كل موضع يقرأها.
+      select: (raw) => pageItems<StudentNotification>(raw),
       errorMessage: 'تعذّر تحميل إشعاراتك.',
     }),
   }
@@ -1095,10 +1098,11 @@ export function StudentAchievements() {
 export function StudentNotifications() {
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
-  const notifications = useBackendResource({
+  const notifications = useBackendResource<StudentNotification[]>({
     path: '/notifications',
     initial: EMPTY_NOTIFICATIONS,
     isEmpty: noRows,
+    select: (raw) => pageItems<StudentNotification>(raw),
     errorMessage: 'تعذّر تحميل الإشعارات.',
   })
 

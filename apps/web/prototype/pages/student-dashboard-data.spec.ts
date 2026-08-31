@@ -20,6 +20,21 @@ describe('student dashboard data truth', () => {
     expect(source).not.toContain('durationMinutes ?? 60')
   })
 
+  /*
+   * `GET /notifications` يُعيد `{ items, total, … }` لا مصفوفة. استهلاكه
+   * مصفوفةً كان ينادي `.map` على كائن فتنهار شاشة الإشعارات، ويقرأ `.length`
+   * من كائن في الرئيسية فيظهر «آخر نشاط» فارغاً أبداً.
+   */
+  it('unwraps the paginated notifications payload at every read', () => {
+    const reads = [...source.matchAll(/path: '\/notifications',[\s\S]{0,300}?\}\)/g)]
+    expect(reads.length).toBeGreaterThan(0)
+    for (const [block] of reads) {
+      expect(block, 'استهلاك /notifications بلا فكّ ترقيم').toContain(
+        'pageItems',
+      )
+    }
+  })
+
   it('implements assignment filtering as an accessible control', () => {
     expect(source).toContain('setAssignmentTab')
     expect(source).toContain('filteredAssignments')
