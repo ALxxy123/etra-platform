@@ -830,3 +830,40 @@
     padding-bottom: 84px;
   }
 }
+
+/*
+ * «آخر نشاط»: صفوف مبنيّة لا قائمة نقطية.
+ *
+ * كان كل إشعار سطراً واحداً يصل العنوان بنصّه بشرطة، فيلتفّ على الجوال بلا
+ * فاصل بين إشعار وآخر — ولا وقت يرتّبها في ذهن القارئ.
+ */
+.student-activity {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.student-activity li {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #faf9ff;
+  border: 1px solid rgba(82, 52, 183, 0.09);
+}
+
+.student-activity strong {
+  color: #111827;
+  font-weight: 700;
+}
+
+.student-activity span {
+  color: #4b5563;
+  line-height: 1.65;
+}
+
+.student-activity small {
+  color: #6b7280;
+}

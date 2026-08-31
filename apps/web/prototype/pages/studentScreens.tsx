@@ -531,17 +531,40 @@ export function StudentHome() {
                       </Panel>
                     </div>
 
-                    <Panel title="آخر نشاط">
+                    <Panel
+                      title="آخر نشاط"
+                      /* رابط إلى القائمة الكاملة: أربعة أسطر ليست كلّ الخبر. */
+                    >
                       {notifications.data.length ? (
-                        <ol className="student-timeline">
-                          {notifications.data
-                            .slice(0, 4)
-                            .map((notification) => (
-                              <li key={notification.id}>
-                                {notification.title} — {notification.message}
-                              </li>
-                            ))}
-                        </ol>
+                        <>
+                          {/*
+                            صفوف مبنيّة لا سطور ملتفّة.
+                            كانت قائمة نقطية تصل العنوان بالنصّ بشرطة، فتلتفّ
+                            على الجوال بلا فاصل بين إشعار وآخر ولا وقت يرتّبها.
+                          */}
+                          <ul className="student-activity">
+                            {notifications.data
+                              .slice(0, 4)
+                              .map((notification) => (
+                                <li key={notification.id}>
+                                  <strong>{notification.title}</strong>
+                                  <span>{notification.message}</span>
+                                  <small>
+                                    {new Intl.DateTimeFormat('ar-SA', {
+                                      dateStyle: 'medium',
+                                      timeStyle: 'short',
+                                    }).format(new Date(notification.createdAt))}
+                                  </small>
+                                </li>
+                              ))}
+                          </ul>
+                          <Link
+                            className="student-text-link"
+                            to="/student/notifications"
+                          >
+                            عرض كل الإشعارات
+                          </Link>
+                        </>
                       ) : (
                         <EmptyLine text="لا يوجد نشاط حديث لهذا الحساب." />
                       )}
