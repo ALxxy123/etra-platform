@@ -38,6 +38,7 @@
   },
   "devDependencies": {
     "@swc/core": "^1.15.47",
+    "playwright": "^1.62.1",
     "prettier": "^3.9.6",
     "turbo": "^2.10.8",
     "typescript": "^5.7.2",
