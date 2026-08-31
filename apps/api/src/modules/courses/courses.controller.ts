@@ -15,9 +15,29 @@ import type { AuthUser } from '@etra/types';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
-import { CoursesService } from './courses.service';
+import {
+  CATALOG_DURATION_BANDS,
+  CATALOG_PRICE_BANDS,
+  CATALOG_SORTS,
+  CoursesService,
+} from './courses.service';
 import { BootcampsService } from './bootcamps.service';
 import { CreateCourseDto, UpdateCourseDto } from './dto/course.dto';
+
+/**
+ * يقبل المفتاح إن كان من مفاتيح الجدول وحدها.
+ *
+ * `Object.prototype.hasOwnProperty` لا `key in table`: الأخير يُصدّق
+ * `constructor` و`__proto__` فيمرّ مفتاحٌ ليس مرشّحاً أصلاً.
+ */
+function pick<T extends object>(
+  value: string | undefined,
+  table: T,
+): keyof T | undefined {
+  return value && Object.prototype.hasOwnProperty.call(table, value)
+    ? (value as keyof T)
+    : undefined;
+}
 
 @ApiTags('courses')
 @Controller('courses')
@@ -99,6 +119,10 @@ export class CoursesController {
     @Query('categoryId') categoryId?: string,
     @Query('level') level?: string,
     @Query('search') search?: string,
+    @Query('kind') kind?: string,
+    @Query('price') price?: string,
+    @Query('duration') duration?: string,
+    @Query('sort') sort?: string,
   ) {
     return this.courses.listPublic({
       page: Number(page),
@@ -106,6 +130,16 @@ export class CoursesController {
       categoryId,
       level,
       search,
+      // قيمة غير معروفة تسقط إلى الافتراض (`COURSE`) لا إلى `all`: تسريب
+      // المعسكرات إلى كتالوج الدورات بخطأ إملائي في الاستعلام ليس مقبولاً.
+      kind:
+        kind === 'all' || kind === 'BOOTCAMP' || kind === 'COURSE'
+          ? kind
+          : undefined,
+      // مفتاح مجهول = «بلا مرشّح»، لا فهرسٌ في كائن بمفتاح يتحكّم به الزائر.
+      priceBand: pick(price, CATALOG_PRICE_BANDS),
+      durationBand: pick(duration, CATALOG_DURATION_BANDS),
+      sort: pick(sort, CATALOG_SORTS),
     });
   }
 

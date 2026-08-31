@@ -88,7 +88,7 @@
 
 .product-image-uploader__crop-frame {
   position: relative;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: var(--uploader-aspect, 16 / 9);
   overflow: hidden;
   border-radius: 12px;
   background: #17131f;
@@ -160,7 +160,7 @@
 
 .product-image-uploader__working img {
   width: min(100%, 440px);
-  aspect-ratio: 16 / 9;
+  aspect-ratio: var(--uploader-aspect, 16 / 9);
   object-fit: cover;
   border-radius: 12px;
 }
@@ -195,7 +195,7 @@
 .product-image-uploader__ready img {
   width: 100%;
   max-width: 520px;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: var(--uploader-aspect, 16 / 9);
   object-fit: cover;
   border-radius: 12px;
 }
@@ -257,4 +257,27 @@
   color: #92400e;
   font-size: 13px;
   line-height: 1.7;
+}
+
+/*
+ * الشكل المربّع — صورة الحساب وأيقونة الوسام.
+ *
+ * الإطار العريض (٥٢٠px) الذي يليق بغلاف ١٦:٩ يصير مربّعاً هائلاً بارتفاع
+ * ٥٢٠px حين تكون النسبة ١:١، فيدفع بقيّة النموذج خارج الشاشة. والعرض هنا
+ * مقيَّد بما تُعرض به الصورة فعلاً لا أكثر.
+ */
+.product-image-field--square .product-image-uploader__crop-frame,
+.product-image-field--square .product-image-uploader__working img,
+.product-image-field--square .product-image-uploader__ready img {
+  width: min(100%, 260px);
+  max-width: 260px;
+  margin-inline: auto;
+}
+
+/*
+ * صورة الحساب تُعرض دائرةً في كل مكان (`Avatar`)، فمعاينتها مربّعةً تُري
+ * الأدمن قصّاً غير الذي سيراه الزائر — والزوايا التي يضبطها ستُقتطع.
+ */
+.product-image-field--square .product-image-uploader__ready img {
+  border-radius: 50%;
 }

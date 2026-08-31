@@ -7,6 +7,7 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
+import { parseWebOrigins } from '../../config/security-headers';
 import type { AccessTokenPayload } from '../auth/tokens.service';
 
 function userRoom(userId: string): string {
@@ -19,7 +20,10 @@ function userRoom(userId: string): string {
  */
 @WebSocketGateway({
   cors: {
-    origin: (process.env.WEB_ORIGIN ?? 'http://localhost:3000').split(','),
+    origin: parseWebOrigins(
+      process.env.WEB_ORIGIN,
+      process.env.EXTRA_CORS_ORIGINS,
+    ),
     credentials: true,
   },
 })

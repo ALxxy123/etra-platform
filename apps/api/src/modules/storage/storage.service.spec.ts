@@ -1,4 +1,4 @@
-import { BadRequestException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
 import { StorageService } from "./storage.service";
 
@@ -81,10 +81,17 @@ describe("StorageService.createFileUpload", () => {
   });
 });
 
-describe("StorageService.createProductImageUpload", () => {
+const asUser = (role: string) => ({ id: "u1", role }) as never;
+const ADMIN = asUser("ADMIN");
+const MENTOR = asUser("MENTOR");
+const STUDENT = asUser("STUDENT");
+
+describe("StorageService.createImageUpload", () => {
   it("issues only product-image types under a dedicated prefix", async () => {
     const { service, files } = build();
-    const ticket = await service.createProductImageUpload(
+    const ticket = await service.createImageUpload(
+      "product-images",
+      ADMIN,
       "غلاف.png",
       "image/png",
       2_000_000,
@@ -101,14 +108,16 @@ describe("StorageService.createProductImageUpload", () => {
   ])("rejects an invalid product image %s", async (name, type, size) => {
     const { service, files } = build();
     await expect(
-      service.createProductImageUpload(name, type, size),
+      service.createImageUpload("product-images", ADMIN, name, type, size),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(files.getUploadUrl).not.toHaveBeenCalled();
   });
 
   it("publishes only after checking actual R2 metadata", async () => {
     const { service, files } = build();
-    const ticket = await service.createProductImageUpload(
+    const ticket = await service.createImageUpload(
+      "product-images",
+      ADMIN,
       "cover.webp",
       "image/webp",
       100,
@@ -118,7 +127,7 @@ describe("StorageService.createProductImageUpload", () => {
       contentType: "image/webp",
     });
     await expect(
-      service.finalizeProductImageUpload(ticket.key),
+      service.finalizeImageUpload("product-images", ADMIN, ticket.key),
     ).resolves.toEqual({
       publicUrl: `https://files.etra.sa/${ticket.key}`,
     });
@@ -132,8 +141,83 @@ describe("StorageService.createProductImageUpload", () => {
       contentType: "image/webp",
     });
     await expect(
-      service.finalizeProductImageUpload(key),
+      service.finalizeImageUpload("product-images", ADMIN, key),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(files.deleteObject).toHaveBeenCalledWith(key);
+  });
+});
+
+/**
+ * صلاحية الرفع تتبع الغرض لا المسار.
+ *
+ * كان مسار الصور الوحيد محصوراً بـ`@Roles(ADMIN, MENTOR)`، فالطالب لا يملك
+ * سبيلاً لرفع صورة حسابه أصلاً. وفتح المسار للجميع كان سيمنح الطالب رفع
+ * أيقونات الأوسمة وأغلفة المدوّنة معه.
+ */
+describe("StorageService — صلاحية الرفع بحسب الغرض", () => {
+  it("صورة الحساب متاحة لكل مستخدم مصادَق", async () => {
+    const { service } = build();
+    await expect(
+      service.createImageUpload("avatars", STUDENT, "me.webp", "image/webp", 50_000),
+    ).resolves.toMatchObject({ key: expect.stringMatching(/^avatars\//) });
+  });
+
+  it("أيقونة الوسام للأدمن وحده — لا المرشد ولا الطالب", async () => {
+    const { service, files } = build();
+    for (const user of [MENTOR, STUDENT]) {
+      await expect(
+        service.createImageUpload("badge-icons", user, "b.png", "image/png", 5_000),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    }
+    expect(files.getUploadUrl).not.toHaveBeenCalled();
+    await expect(
+      service.createImageUpload("badge-icons", ADMIN, "b.png", "image/png", 5_000),
+    ).resolves.toMatchObject({ key: expect.stringMatching(/^badge-icons\//) });
+  });
+
+  it("غلاف المدوّنة للأدمن والمرشد لا للطالب", async () => {
+    const { service } = build();
+    await expect(
+      service.createImageUpload("blog-covers", STUDENT, "c.webp", "image/webp", 50_000),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.createImageUpload("blog-covers", MENTOR, "c.webp", "image/webp", 50_000),
+    ).resolves.toMatchObject({ key: expect.stringMatching(/^blog-covers\//) });
+  });
+
+  it("لكل غرض حدّ حجمه: الوسام ٢MB لا ١٢MB", async () => {
+    const { service } = build();
+    await expect(
+      service.createImageUpload(
+        "badge-icons",
+        ADMIN,
+        "b.png",
+        "image/png",
+        3 * 1024 * 1024,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it("لا يُعتمد مفتاح غرضٍ تحت اسم غرضٍ آخر", async () => {
+    const { service, files } = build();
+    await expect(
+      service.finalizeImageUpload(
+        "avatars",
+        STUDENT,
+        "badge-icons/2026-08-30/icon-abc.png",
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(files.getObjectMetadata).not.toHaveBeenCalled();
+  });
+
+  it("الاعتماد يفحص الصلاحية أيضاً — لا تكفي تذكرةٌ صدرت", async () => {
+    const { service } = build();
+    await expect(
+      service.finalizeImageUpload(
+        "badge-icons",
+        STUDENT,
+        "badge-icons/2026-08-30/icon-abc.png",
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

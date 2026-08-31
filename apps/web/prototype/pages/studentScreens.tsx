@@ -4,6 +4,7 @@ import { Bell, BookOpen, ClipboardList, Lock, Star } from 'lucide-react'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Avatar } from '../components/Avatar/Avatar'
+import { ImageUploader } from '../components/ImageUploader/ImageUploader'
 import { DashboardResourceState } from '../components/ResourceState/ResourceState'
 import { Modal } from '../components/Modal/Modal'
 import {
@@ -973,7 +974,11 @@ export function StudentAchievements() {
             {() => (
               <>
                 <Panel className="student-achievement-hero">
-                  <Avatar name={user?.fullName ?? 'المستخدم'} size="xl" />
+                  <Avatar
+                    name={user?.fullName ?? 'المستخدم'}
+                    src={user?.avatarUrl ?? undefined}
+                    size="xl"
+                  />
                   <div>
                     <h2>{user?.fullName ?? 'المستخدم'}</h2>
                     <Badge tone="brand">متعلم</Badge>
@@ -1186,6 +1191,7 @@ type ProfileData = {
   fullName: string
   phone?: string | null
   bio?: string | null
+  avatarUrl?: string | null
 }
 
 type SaveState = { kind: 'idle' | 'saving' | 'ok' | 'error'; message?: string }
@@ -1212,6 +1218,8 @@ export function StudentProfile() {
   const [fullName, setFullName] = useState('')
   const [phone, setPhone] = useState('')
   const [bio, setBio] = useState('')
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
+  const [avatarBusy, setAvatarBusy] = useState(false)
   const [save, setSave] = useState<SaveState>({ kind: 'idle' })
 
   // ازرع الحقول من بيانات الباكند عند وصولها.
@@ -1219,11 +1227,13 @@ export function StudentProfile() {
     setFullName(profile.data.fullName ?? '')
     setPhone(profile.data.phone ?? '')
     setBio(profile.data.bio ?? '')
+    setAvatarUrl(profile.data.avatarUrl ?? null)
   }, [
     profile.data.id,
     profile.data.fullName,
     profile.data.phone,
     profile.data.bio,
+    profile.data.avatarUrl,
   ])
 
   async function handleSave() {
@@ -1233,8 +1243,17 @@ export function StudentProfile() {
         fullName: fullName.trim(),
         phone: phone.trim(),
         bio: bio.trim(),
+        /*
+         * سلسلة فارغة لا `undefined` عند الإزالة: الباكند يتجاهل
+         * `undefined` صراحةً («لا نمسح حقولاً بالخطأ»)، فمن أزال صورته
+         * كان سيراها باقية بعد الحفظ.
+         */
+        avatarUrl: avatarUrl ?? '',
       })
-      updateBackendUser({ fullName: updated.fullName })
+      updateBackendUser({
+        fullName: updated.fullName,
+        avatarUrl: updated.avatarUrl ?? null,
+      })
       setSave({ kind: 'ok', message: 'تم حفظ التغييرات بنجاح.' })
     } catch {
       setSave({
@@ -1256,6 +1275,20 @@ export function StudentProfile() {
           <div className="student-profile-layout">
             <Panel>
               <p className="is-active">المعلومات الشخصية</p>
+            </Panel>
+            <Panel title="صورة الحساب">
+              {/*
+                كانت صورة الحساب حقلاً في القاعدة (`avatarUrl`) بلا أي واجهة
+                لملئه: يقرؤه المجتمع والمحادثات والمدوّنة، ولا سبيل لأحد
+                لوضع صورته إلا تسجيل الدخول بقوقل. والباقون حرفٌ واحد أبداً.
+              */}
+              <ImageUploader
+                label="صورتك الشخصية"
+                spec="avatar"
+                value={avatarUrl}
+                onChange={setAvatarUrl}
+                onBusyChange={setAvatarBusy}
+              />
             </Panel>
             <Panel title="المعلومات الشخصية">
               <div className="student-form-grid">
@@ -1303,9 +1336,13 @@ export function StudentProfile() {
               <Button
                 variant="primary"
                 onClick={handleSave}
-                disabled={save.kind === 'saving'}
+                disabled={save.kind === 'saving' || avatarBusy}
               >
-                {save.kind === 'saving' ? 'جارٍ الحفظ...' : 'حفظ التغييرات'}
+                {save.kind === 'saving'
+                  ? 'جارٍ الحفظ...'
+                  : avatarBusy
+                    ? 'اعتمد الصورة أولاً'
+                    : 'حفظ التغييرات'}
               </Button>
             </Panel>
           </div>

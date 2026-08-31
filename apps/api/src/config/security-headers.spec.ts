@@ -1,0 +1,229 @@
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  buildBaseDirectives,
+  buildHtmlDirectives,
+  buildSandboxDirectives,
+  collectInlineHashes,
+  hashesFromHtml,
+  originOf,
+  parseWebOrigins,
+  resolveCspHosts,
+  serializeCsp,
+  sourceHash,
+  toWebSocketOrigin,
+} from './security-headers';
+
+const PROD_ENV = {
+  WEB_ORIGIN: 'https://etra.sa',
+  R2_PUBLIC_URL: 'https://files.etra.sa',
+} as NodeJS.ProcessEnv;
+
+/** كل توجيه يجب أن يخلو من المصادر الفضفاضة التي رصدها OWASP ZAP. */
+function assertNoWildcards(directives: Record<string, string[]>): void {
+  for (const [name, values] of Object.entries(directives)) {
+    for (const value of values) {
+      expect(value, `${name} يحوي مصدراً فضفاضاً`).not.toBe('*');
+      expect(value, `${name} يحوي مخطّطاً مفتوحاً`).not.toBe('https:');
+      expect(value, `${name} يحوي مخطّطاً مفتوحاً`).not.toBe('http:');
+      expect(value, `${name} يحوي مخطّطاً مفتوحاً`).not.toBe('wss:');
+      expect(value, `${name} يحوي نطاقاً ببدل`).not.toContain('*.');
+    }
+  }
+}
+
+describe('هاشات السكربتات الداخلية', () => {
+  it('يستخرج السكربتات الداخلية ويتجاهل ذوات src', () => {
+    const html =
+      '<script src="/a.js"></script><script>alert(1)</script>' +
+      '<script type="module">alert(2)</script>';
+    const hashes = hashesFromHtml(html);
+    expect(hashes.scripts).toEqual([
+      sourceHash('alert(1)'),
+      sourceHash('alert(2)'),
+    ]);
+  });
+
+  it('يزيل التكرار بين الصفحات', () => {
+    const html = '<script>same()</script><script>same()</script>';
+    expect(hashesFromHtml(html).scripts).toHaveLength(1);
+  });
+
+  it('يجمع من كل صفحات البناء ويستثني صفحة الصندوق الرملي', () => {
+    const dist = mkdtempSync(join(tmpdir(), 'etra-dist-'));
+    writeFileSync(join(dist, 'index.html'), '<script>shell()</script>');
+    mkdirSync(join(dist, 'payment'), { recursive: true });
+    writeFileSync(
+      join(dist, 'payment', 'callback.html'),
+      '<script>pay()</script>',
+    );
+    mkdirSync(join(dist, 'sandbox'), { recursive: true });
+    writeFileSync(
+      join(dist, 'sandbox', 'playground.html'),
+      '<script>evalish()</script>',
+    );
+
+    const hashes = collectInlineHashes(dist);
+    expect(hashes.scripts).toContain(sourceHash('shell()'));
+    expect(hashes.scripts).toContain(sourceHash('pay()'));
+    // سياسة الصندوق الرملي تحوي 'unsafe-eval'، فلا يجوز تسرّب سكربتها لبقيّة الصفحات
+    expect(hashes.scripts).not.toContain(sourceHash('evalish()'));
+  });
+
+  it('يلتقط عناصر style الداخلية', () => {
+    expect(hashesFromHtml('<style>a{color:red}</style>').styles).toEqual([
+      sourceHash('a{color:red}'),
+    ]);
+  });
+});
+
+describe('السياسة الأساسية', () => {
+  const directives = buildBaseDirectives(PROD_ENV);
+
+  it('لا تسمح بسكربتات داخلية ولا eval', () => {
+    expect(directives['script-src']).toEqual(["'self'"]);
+    expect(directives['script-src']).not.toContain("'unsafe-inline'");
+    expect(directives['script-src']).not.toContain("'unsafe-eval'");
+  });
+
+  it('لا تحوي أي مصدر فضفاض', () => {
+    assertNoWildcards(directives);
+  });
+
+  it('تضبط التوجيهات الدفاعية المطلوبة', () => {
+    expect(directives['default-src']).toEqual(["'self'"]);
+    expect(directives['object-src']).toEqual(["'none'"]);
+    expect(directives['base-uri']).toEqual(["'self'"]);
+    expect(directives['frame-ancestors']).toEqual(["'none'"]);
+    expect(directives['form-action']).toEqual(["'self'"]);
+    expect(directives['script-src-attr']).toEqual(["'none'"]);
+  });
+
+  it('تحصر الصور والاتصال في نطاقات إترا المعروفة', () => {
+    expect(directives['img-src']).toContain('https://files.etra.sa');
+    expect(directives['img-src']).not.toContain('https:');
+    expect(directives['connect-src']).toContain('wss://etra.sa');
+  });
+});
+
+describe('سياسة صفحات HTML', () => {
+  const hashes = {
+    scripts: [sourceHash('boot()')],
+    styles: [sourceHash('a{}')],
+  };
+  const directives = buildHtmlDirectives(PROD_ENV, hashes);
+
+  it('تسمح بسكربتات Next بالهاش لا بـunsafe-inline', () => {
+    expect(directives['script-src']).toContain(sourceHash('boot()'));
+    expect(directives['script-src']).not.toContain("'unsafe-inline'");
+    expect(directives['script-src']).not.toContain("'unsafe-eval'");
+  });
+
+  it('تسمح بـSDK الدفع وحده كنطاق سكربت خارجي', () => {
+    expect(directives['script-src']).toContain(
+      'https://stream-embed.streampay.sa',
+    );
+  });
+
+  it('تُبقي style-src صارمة وتحصر التساهل في خواص style', () => {
+    expect(directives['style-src']).not.toContain("'unsafe-inline'");
+    expect(directives['style-src']).toContain(sourceHash('a{}'));
+    expect(directives['style-src-attr']).toEqual(["'unsafe-inline'"]);
+  });
+
+  it('لا تحوي أي مصدر فضفاض', () => {
+    assertNoWildcards(directives);
+  });
+});
+
+describe('سياسة الصندوق الرملي', () => {
+  const directives = buildSandboxDirectives({
+    scripts: [sourceHash('harness()')],
+    styles: [],
+  });
+
+  it('تحصر unsafe-eval فيها وتمنع الشبكة', () => {
+    expect(directives['script-src']).toContain("'unsafe-eval'");
+    expect(directives['script-src']).toContain(sourceHash('harness()'));
+    expect(directives['script-src']).not.toContain("'unsafe-inline'");
+    expect(directives['connect-src']).toEqual(["'none'"]);
+    expect(directives['default-src']).toEqual(["'none'"]);
+  });
+
+  it('تسمح بتأطيرها من صفحتنا وحدها', () => {
+    expect(directives['frame-ancestors']).toEqual(["'self'"]);
+  });
+});
+
+describe('اشتقاق النطاقات من البيئة', () => {
+  it('يقبل توسيعاً من متغيّرات CSP_*_HOSTS', () => {
+    const hosts = resolveCspHosts({
+      ...PROD_ENV,
+      CSP_IMG_HOSTS: 'https://extra.example, https://two.example',
+      CSP_FRAME_HOSTS: 'https://frames.example',
+    } as NodeJS.ProcessEnv);
+    expect(hosts.img).toContain('https://extra.example');
+    expect(hosts.img).toContain('https://two.example');
+    expect(hosts.frame).toContain('https://frames.example');
+  });
+
+  it('يضيف نطاق أصول PostHog المرافق أياً كانت المنطقة', () => {
+    expect(resolveCspHosts(PROD_ENV).connect).toContain(
+      'https://eu-assets.i.posthog.com',
+    );
+    const us = resolveCspHosts({
+      ...PROD_ENV,
+      NEXT_PUBLIC_POSTHOG_HOST: 'https://us.i.posthog.com',
+    } as NodeJS.ProcessEnv);
+    expect(us.connect).toContain('https://us.i.posthog.com');
+    expect(us.connect).toContain('https://us-assets.i.posthog.com');
+  });
+
+  it('يشتقّ نطاق Sentry من الـDSN بلا كشف قيمته', () => {
+    const hosts = resolveCspHosts({
+      ...PROD_ENV,
+      SENTRY_DSN: 'https://abc123@o1.ingest.de.sentry.io/42',
+    } as NodeJS.ProcessEnv);
+    expect(hosts.connect).toContain('https://o1.ingest.de.sentry.io');
+  });
+
+  it('يتجاهل القيم غير الصالحة بدل إسقاط الإقلاع', () => {
+    expect(originOf('not a url')).toBeNull();
+    expect(originOf(undefined)).toBeNull();
+    expect(originOf('https://files.etra.sa/deep/path')).toBe(
+      'https://files.etra.sa',
+    );
+  });
+
+  it('يحوّل الأصل إلى نظيره على WebSocket', () => {
+    expect(toWebSocketOrigin('https://etra.sa')).toBe('wss://etra.sa');
+    expect(toWebSocketOrigin('http://localhost:3000')).toBe(
+      'ws://localhost:3000',
+    );
+    expect(toWebSocketOrigin(null)).toBeNull();
+  });
+
+  it('يضمّ الأصول الإضافية إلى أصل الواجهة بلا تكرار', () => {
+    expect(
+      parseWebOrigins(
+        'https://etra.sa',
+        'https://www.etra.sa, https://etra.sa',
+      ),
+    ).toEqual(['https://etra.sa', 'https://www.etra.sa']);
+    expect(parseWebOrigins('https://etra.sa')).toEqual(['https://etra.sa']);
+    expect(parseWebOrigins(undefined)).toEqual(['http://localhost:3000']);
+  });
+});
+
+describe('التسلسل', () => {
+  it('يكتب التوجيهات بلا قيم كتوجيه مفرد', () => {
+    expect(
+      serializeCsp({
+        'default-src': ["'self'"],
+        'upgrade-insecure-requests': [],
+      }),
+    ).toBe("default-src 'self'; upgrade-insecure-requests");
+  });
+});

@@ -23,6 +23,7 @@ type SearchHit = {
   slug: string;
   thumbnailUrl: string | null;
   price: string | number | null;
+  compareAtPrice?: string | number | null;
   isFree: boolean;
 };
 
@@ -133,7 +134,16 @@ export function SearchPage() {
                       </span>
                       <span className="search-result__price">
                         {pricing.kind === "free" ? (
-                          "مجاناً"
+                          <>
+                            مجاناً
+                            {pricing.compareAt !== null ? (
+                              <SaudiRiyalAmount
+                                amount={pricing.compareAt}
+                                fractionDigits={0}
+                                struck
+                              />
+                            ) : null}
+                          </>
                         ) : pricing.kind === "unknown" ? (
                           "السعر يُعلن قريباً"
                         ) : (

@@ -25,8 +25,31 @@ export const envSchema = z.object({
     .transform((v) => v === 'true'),
   REDIS_URL: z.string().url().optional(),
 
-  // CORS
+  // CORS — أصل الواجهة. **قيمة واحدة**: عشر خدمات تبني منه روابط بريد وشهادات
+  // وإعادة توجيه بعد الدفع، فقائمة مفصولة بفواصل كانت ستنتج روابط مكسورة
+  // بصمت. الأصول الإضافية المسموح بها في CORS مكانها المتغيّر التالي.
   WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
+
+  // أصول إضافية تُقبل في CORS وحدها (مثل نطاق www بجانب النطاق الأساسي).
+  // مفصولة بفواصل. لا تُستخدم في بناء أي رابط.
+  EXTRA_CORS_ORIGINS: z
+    .string()
+    .refine(
+      (value) =>
+        value
+          .split(',')
+          .map((entry) => entry.trim())
+          .filter(Boolean)
+          .every((entry) => URL.canParse(entry)),
+      { message: 'must be a comma-separated list of URLs' },
+    )
+    .optional(),
+
+  // نطاقات إضافية تُسمح في CSP بلا إعادة نشر (فواصل أو مسافات). تُستخدم حين
+  // يُضاف نطاق صور أو إطارات جديد لمحتوى قائم.
+  CSP_IMG_HOSTS: z.string().optional(),
+  CSP_CONNECT_HOSTS: z.string().optional(),
+  CSP_FRAME_HOSTS: z.string().optional(),
 
   // البريد: Resend مباشرة، أو webhook عام لمزوّدك الخاص. بدونهما لا تُرسل رسائل.
   SNDR_API_KEY: z.string().optional(),

@@ -632,7 +632,15 @@ export function StudentCommunity() {
                   to={`/student/community/${thread.id}`}
                   className="collab-thread-row"
                 >
-                  <Avatar name={thread.author.fullName} size="sm" />
+                  {/*
+                    `avatarUrl` كان يصل من الخادم في كل صفّ ولا يُقرأ: كل
+                    وجه في المجتمع حرفٌ واحد ولو رفع صاحبه صورته.
+                  */}
+                  <Avatar
+                    name={thread.author.fullName}
+                    src={thread.author.avatarUrl ?? undefined}
+                    size="sm"
+                  />
                   <div>
                     <h3>
                       {thread.isPinned ? <span aria-label="مثبّت"><Pin size={14} strokeWidth={1.8} aria-hidden /> </span> : null}
@@ -743,7 +751,11 @@ export function StudentThreadDetail() {
       <div className="collab-reply-list">
         {data.replies.map((item) => (
           <article key={item.id} className={`collab-reply ${item.isAnswer ? 'is-answer' : ''}`}>
-            <Avatar name={item.author.fullName} size="sm" />
+            <Avatar
+              name={item.author.fullName}
+              src={item.author.avatarUrl ?? undefined}
+              size="sm"
+            />
             <div>
               <div className="collab-reply__head">
                 <strong>{item.author.fullName}</strong>
@@ -871,7 +883,11 @@ export function StudentChat() {
                   className={conversation.id === activeId ? 'is-active' : ''}
                   onClick={() => setActiveId(conversation.id)}
                 >
-                  <Avatar name={peer?.user.fullName ?? 'إترا'} size="sm" />
+                  <Avatar
+                    name={peer?.user.fullName ?? 'إترا'}
+                    src={peer?.user.avatarUrl ?? undefined}
+                    size="sm"
+                  />
                   <div>
                     <strong>{peer?.user.fullName ?? 'إترا'}</strong>
                     <small>{last ? last.body.slice(0, 40) : 'لا رسائل بعد'}</small>
@@ -897,7 +913,11 @@ export function StudentChat() {
           {active ? (
             <>
               <div className="collab-chat-thread__head">
-                <Avatar name={other?.fullName ?? 'إترا'} size="sm" />
+                <Avatar
+                  name={other?.fullName ?? 'إترا'}
+                  src={other?.avatarUrl ?? undefined}
+                  size="sm"
+                />
                 <strong>{other?.fullName ?? 'إترا'}</strong>
               </div>
 

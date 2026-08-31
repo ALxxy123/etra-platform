@@ -437,6 +437,24 @@ export function BootcampDetailPage() {
     setBusy(true);
     setError(null);
     try {
+      /*
+       * المعسكر المجاني لا يمرّ على الدفع أصلاً: `/payments/course` يرفضه
+       * بـ«هذه الدورة مجانية — سجّل مباشرة»، وكانت الواجهة تعرض ذلك الرفض
+       * رسالةَ خطأ حمراء تحت الزرّ. فالطالب يضغط «سجّل الآن» على معسكر
+       * مجاني فيُقال له إنّه مجاني — ولا يُسجَّل. مساره `/enrollments`.
+       */
+      if (pricing.kind === "free") {
+        try {
+          await backendPost("/enrollments", { courseId: course.id });
+        } catch (err) {
+          // ٤٠٩ = مسجَّل مسبقاً؛ ليس فشلاً بل وصولٌ قائم.
+          if (!(err instanceof Error && err.message.includes("409"))) throw err;
+        }
+        track(AnalyticsEvent.ENROLL_FREE, { courseId: course.id });
+        navigate("/student/bootcamps");
+        return;
+      }
+
       track(AnalyticsEvent.CHECKOUT_STARTED, {
         kind: "bootcamp",
         slug: course.slug,
@@ -517,7 +535,25 @@ export function BootcampDetailPage() {
             */}
             <p className="bootcamp-detail__price">
               {pricing.kind === "free" ? (
-                <span>مجاناً</span>
+                <>
+                  <span>مجاناً</span>
+                  {pricing.compareAt !== null ? (
+                    <span className="bootcamp-detail__price-before">
+                      <SaudiRiyalAmount
+                        amount={pricing.compareAt}
+                        fractionDigits={0}
+                        struck
+                      />
+                      <span className="bootcamp-detail__saving">
+                        وفّرت{" "}
+                        <SaudiRiyalAmount
+                          amount={pricing.savings ?? 0}
+                          fractionDigits={0}
+                        />
+                      </span>
+                    </span>
+                  ) : null}
+                </>
               ) : pricing.kind === "unknown" ? (
                 <span className="bootcamp-detail__price-pending">
                   السعر يُعلن قريباً
@@ -566,7 +602,13 @@ export function BootcampDetailPage() {
                 onClick={() => void buyNow()}
                 disabled={busy}
               >
-                {busy ? "جارٍ التحويل للدفع…" : "سجّل الآن"}
+                {busy
+                  ? pricing.kind === "free"
+                    ? "جارٍ التسجيل…"
+                    : "جارٍ التحويل للدفع…"
+                  : pricing.kind === "free"
+                    ? "سجّل مجاناً"
+                    : "سجّل الآن"}
               </Button>
             ) : (
               <Button
@@ -586,11 +628,20 @@ export function BootcampDetailPage() {
               </p>
             ) : null}
 
-            <p className="bootcamp-detail__policy">
-              {bootcamp.refundable
-                ? "الاسترداد متاح حتى موعد انطلاق المعسكر."
-                : "بدأ المعسكر — لا استرداد بعد الانطلاق."}
-            </p>
+            {/*
+              كانت هنا جملة قاطعة تنفي الاسترداد بعد انطلاق المعسكر، وهي
+              تُغلق باباً تفتحه سياسة الاسترجاع المنشورة (حالات الإلغاء
+              من المنصة، والعطل التقني، وما تُلزم به أنظمة التجارة). صفحةٌ
+              واحدة هي المرجع، والبطاقة تُحيل إليها ولا تنوب عنها.
+            */}
+            {pricing.kind === "free" ? null : (
+              <p className="bootcamp-detail__policy">
+                {bootcamp.refundable
+                  ? "الاسترداد متاح حتى موعد انطلاق المعسكر — "
+                  : "بعد انطلاق المعسكر تسري شروط الاسترجاع المنشورة — "}
+                <Link to="/refund-policy">اطّلع على سياسة الاسترجاع</Link>
+              </p>
+            )}
           </aside>
         </header>
 
@@ -629,7 +680,16 @@ export function BootcampDetailPage() {
       <div className="bootcamp-detail__mobile-bar">
         <div className="bootcamp-detail__mobile-price">
           {pricing.kind === "free" ? (
-            <span>مجاناً</span>
+            <>
+              <span>مجاناً</span>
+              {pricing.compareAt !== null ? (
+                <SaudiRiyalAmount
+                  amount={pricing.compareAt}
+                  fractionDigits={0}
+                  struck
+                />
+              ) : null}
+            </>
           ) : pricing.kind === "unknown" ? (
             <span>السعر يُعلن قريباً</span>
           ) : (
@@ -642,7 +702,11 @@ export function BootcampDetailPage() {
             onClick={() => void buyNow()}
             disabled={busy}
           >
-            {busy ? "جارٍ التحويل…" : "سجّل الآن"}
+            {busy
+              ? "جارٍ…"
+              : pricing.kind === "free"
+                ? "سجّل مجاناً"
+                : "سجّل الآن"}
           </Button>
         ) : (
           <Button

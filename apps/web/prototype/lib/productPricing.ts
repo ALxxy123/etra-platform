@@ -9,7 +9,19 @@
  */
 
 export type ProductPricing =
-  | { kind: 'free' }
+  | {
+      kind: 'free';
+      /**
+       * السعر قبل التجنين — يُعرض مشطوباً بجانب «مجاناً».
+       *
+       * المجاني كان يفقد سعره القديم: الأدمن يضبط «قبل الخصم: ٤٠٠» ثم ينزل
+       * بالسعر إلى صفر فتُظهر الواجهة «مجاناً» عارية — والمشتري لا يرى قيمة
+       * ما أُعطي له. وهو أقوى خصم في المتجر وأقلّه ظهوراً.
+       */
+      compareAt: number | null;
+      /** الموفَّر بالريال — للمجاني هو السعر القديم كلّه. */
+      savings: number | null;
+    }
   /** السعر لم يُضبط بعد — لا يُعرض صفراً ولا «مجاني». */
   | { kind: 'unknown' }
   | {
@@ -46,7 +58,17 @@ export function productPricing(product: PricedProduct): ProductPricing {
   const value = toNumber(product.price);
 
   if (value === null) return { kind: 'unknown' };
-  if (product.isFree || value === 0) return { kind: 'free' };
+
+  if (product.isFree || value === 0) {
+    const before = toNumber(product.compareAtPrice);
+    // سعرٌ «قبل» صفر أو أقلّ ليس خصماً بل حقل لم يُملأ.
+    const hadPrice = before !== null && before > 0;
+    return {
+      kind: 'free',
+      compareAt: hadPrice ? before : null,
+      savings: hadPrice ? before : null,
+    };
+  }
 
   const compareAt = toNumber(product.compareAtPrice);
   // خصم حقيقي فقط: سعر «قبل» أقل من الحالي أو مساوٍ له ليس خصماً بل خطأ إدخال.

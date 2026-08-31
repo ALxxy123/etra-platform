@@ -237,14 +237,27 @@ describeE2E('المسار المالي (e2e)', () => {
     });
     expect(enrollment).not.toBeNull();
 
-    // الفاتورة بالمبلغ المدفوع فعلاً. إترا معفاة من ضريبة القيمة المضافة،
-    // فالمجموع الفرعي يساوي الإجمالي ولا يوجد مبلغ ضريبة.
+    /*
+     * الفاتورة. إترا معفاة من ضريبة القيمة المضافة، فلا مبلغ ضريبة — لكن
+     * المجموع الفرعي **لا يساوي** الإجمالي متى وُجد خصم: الخصم هو ما يفصل
+     * بينهما.
+     *
+     * ⚠️ صُحّح 2026-08-31: كان هذا الاختبار يتوقّع `subtotal = 300` مع
+     * `discountAmount = 100` و`total = 300` — أي `٣٠٠ − ١٠٠ ≠ ٣٠٠`. كان
+     * يوثّق عيباً في `invoices.service.ts` (يكتب `subtotal: total` ويتجاهل
+     * `originalAmount`) لا سلوكاً مقصوداً، فكانت كل فاتورة عليها كوبون
+     * حسابها غير متّسق. أُصلح المصدر وصُحّح التوقّع معه.
+     */
     const invoice = await prisma.invoice.findUniqueOrThrow({
       where: { paymentId: payment.id },
     });
     expect(Number(invoice.total)).toBe(300);
     expect(Number(invoice.discountAmount)).toBe(100);
-    expect(Number(invoice.subtotal)).toBe(300);
+    expect(Number(invoice.subtotal)).toBe(400);
+    // الثابتة التي كانت مكسورة: المجموع الفرعي ناقص الخصم يساوي المستحق.
+    expect(
+      Number(invoice.subtotal) - Number(invoice.discountAmount),
+    ).toBe(Number(invoice.total));
     expect(invoice.number).toMatch(/^ETRA-\d{4}-\d{6}$/);
 
     // استهلاك الكوبون مُسجَّل مرة واحدة وعدّاده زاد

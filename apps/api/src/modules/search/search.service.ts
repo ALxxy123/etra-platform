@@ -63,6 +63,9 @@ export class SearchService {
         slug: true,
         thumbnailUrl: true,
         price: true,
+        // السعر قبل الخصم: بدونه تعرض نتيجة البحث السعر المخفَّض وحده
+        // فيبدو سعراً كاملاً — بخلاف البطاقة نفسها في المتجر.
+        compareAtPrice: true,
         isFree: true,
       },
     });

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { uploadProductImage } from "./storageUpload";
+import { uploadImage, uploadProductImage } from "./storageUpload";
 
 const { backendPostMock } = vi.hoisted(() => ({ backendPostMock: vi.fn() }));
 vi.mock("./backendClient", () => ({ backendPost: backendPostMock }));
@@ -57,13 +57,43 @@ describe("uploadProductImage", () => {
     expect(progress).toContain(50);
     expect(fakeXhr.open).toHaveBeenCalledWith("PUT", "https://r2.test/upload");
     expect(fakeXhr.send.mock.calls[0]?.[0]).toBeInstanceOf(File);
+    // المسار صار عامّاً بالغرض؛ و«غلاف المنتج» غرضٌ منه لا مساراً خاصاً.
+    expect(backendPostMock).toHaveBeenCalledWith("/storage/image/upload", {
+      purpose: "product-images",
+      fileName: "x.webp",
+      contentType: "image/webp",
+      fileSize: 1,
+    });
+    expect(backendPostMock).toHaveBeenLastCalledWith(
+      "/storage/image/finalize",
+      { purpose: "product-images", key: "product-images/2026-08-30/x.webp" },
+    );
+  });
+
+  it("يرسل الغرض المطلوب — صورة الحساب لا تُرفع تحت غلاف المنتج", async () => {
+    backendPostMock
+      .mockResolvedValueOnce({
+        uploadUrl: "https://r2.test/upload",
+        key: "avatars/2026-08-30/me.webp",
+      })
+      .mockResolvedValueOnce({ publicUrl: "https://files.test/me.webp" });
+    const promise = uploadImage(
+      new File(["x"], "me.webp", { type: "image/webp" }),
+      "avatars",
+    );
+    await Promise.resolve();
+    const fakeXhr = FakeXMLHttpRequest.latest!;
+    fakeXhr.status = 200;
+    fakeXhr.onload?.({} as ProgressEvent);
+    fakeXhr.onloadend?.({} as ProgressEvent);
+    await expect(promise).resolves.toBe("https://files.test/me.webp");
     expect(backendPostMock).toHaveBeenCalledWith(
-      "/storage/product-image/upload",
-      { fileName: "x.webp", contentType: "image/webp", fileSize: 1 },
+      "/storage/image/upload",
+      expect.objectContaining({ purpose: "avatars" }),
     );
     expect(backendPostMock).toHaveBeenLastCalledWith(
-      "/storage/product-image/finalize",
-      { key: "product-images/2026-08-30/x.webp" },
+      "/storage/image/finalize",
+      expect.objectContaining({ purpose: "avatars" }),
     );
   });
 

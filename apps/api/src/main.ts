@@ -13,6 +13,21 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
+import { createApiEdgeMiddleware } from './config/api-edge.middleware';
+import {
+  CACHE_IMMUTABLE,
+  CACHE_NO_STORE,
+  CACHE_PUBLIC_HOUR,
+  CACHE_REVALIDATE,
+  PERMISSIONS_POLICY,
+  buildBaseDirectives,
+  buildHtmlDirectives,
+  buildSandboxDirectives,
+  collectInlineHashes,
+  hashesFromHtml,
+  parseWebOrigins,
+  serializeCsp,
+} from './config/security-headers';
 import { SeoService, type PageMeta } from './modules/seo/seo.service';
 
 async function bootstrap(): Promise<void> {
@@ -24,46 +39,52 @@ async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap');
 
   app.setGlobalPrefix('api');
-  // CSP الافتراضي في helmet يمنع السكربتات الداخلية التي تحقن بها Next بيانات
-  // الإقلاع (script-src 'self' فقط) ⇒ الواجهة لا تُقلع أصلاً. التصدير الثابت
-  // لا يسمح باستراتيجية nonce (تحتاج خادم يولّدها لكل طلب)، فنسمح بـ inline
-  // مع إبقاء بقية القيود مشدودة: لا إطارات، لا كائنات، الاتصال بنفس الأصل فقط.
+
+  // السياسة الأساسية تسري على استجابات الـAPI وعلى كل ما ليس HTML: لا سكربتات
+  // داخلية إطلاقاً. صفحات HTML تحصل لاحقاً (في `serveWebApp`) على سياسة تحوي
+  // هاشات سكربتات Next الداخلية — بلا `'unsafe-inline'`.
+  const isProduction = process.env.NODE_ENV === 'production';
+  const baseDirectives = buildBaseDirectives(process.env);
   app.use(
     helmet({
       contentSecurityPolicy: {
-        useDefaults: true,
-        directives: {
-          'default-src': ["'self'"],
-          // نطاق SDK الدفع المضمَّن وحده يُضاف — لا `https:` مفتوحاً. بدونه
-          // يُحجب السكربت فيبقى إطار الدفع فارغاً بلا رسالة في الواجهة، ولا
-          // يظهر السبب إلا في طرفية المتصفّح.
-          'script-src': [
-            "'self'",
-            "'unsafe-inline'",
-            'https://stream-embed.streampay.sa',
-          ],
-          'style-src': ["'self'", "'unsafe-inline'"],
-          'img-src': ["'self'", 'data:', 'blob:', 'https:'],
-          'media-src': ["'self'", 'https:'],
-          'font-src': ["'self'", 'data:'],
-          'connect-src': ["'self'", 'https:', 'wss:'],
-          'frame-src': ["'self'", 'https:'],
-          'frame-ancestors': ["'none'"],
-          'object-src': ["'none'"],
-          'base-uri': ["'self'"],
-          'form-action': ["'self'"],
-          'upgrade-insecure-requests': [],
-        },
+        useDefaults: false,
+        directives: isProduction
+          ? baseDirectives
+          : {
+              ...baseDirectives,
+              // Swagger UI (تطوير فقط، معطّل في الإنتاج) يحقن سكربتاً وأنماطاً
+              // داخلية. التساهل محصور بالتطوير ولا يبلغ الإنتاج.
+              'script-src': ["'self'", "'unsafe-inline'"],
+              'style-src': ["'self'", "'unsafe-inline'"],
+            },
       },
+      // يطابق `frame-ancestors 'none'`؛ الافتراضي SAMEORIGIN أضعف منه.
+      frameguard: { action: 'deny' },
       crossOriginEmbedderPolicy: false,
     }),
   );
+  // helmet لا يضبط Permissions-Policy، وإترا لا تستخدم أياً من هذه الواجهات.
+  app.use(
+    (
+      _req: express.Request,
+      res: express.Response,
+      next: express.NextFunction,
+    ) => {
+      res.setHeader('Permissions-Policy', PERMISSIONS_POLICY);
+      next();
+    },
+  );
   app.use(cookieParser());
 
-  app.enableCors({
-    origin: (process.env.WEB_ORIGIN ?? 'http://localhost:3000').split(','),
-    credentials: true,
-  });
+  // بديل `app.enableCors`: قائمة أصول صريحة، وبلا ترويسة Origin لا تُرسل أي
+  // ترويسة CORS إطلاقاً. الشرح الكامل في `api-edge.middleware.ts`.
+  app.use(
+    '/api',
+    createApiEdgeMiddleware(
+      parseWebOrigins(process.env.WEB_ORIGIN, process.env.EXTRA_CORS_ORIGINS),
+    ),
+  );
 
   // التحقق من المدخلات يتم عبر ZodValidationPipe المسجّل عالمياً في AppModule
   app.useGlobalFilters(new AllExceptionsFilter());
@@ -119,14 +140,30 @@ function serveWebApp(
   const server = app.getHttpAdapter().getInstance() as express.Express;
   const seo = app.get(SeoService, { strict: false });
 
+  // هاشات السكربتات الداخلية تُحسب من ملفات البناء نفسها عند الإقلاع، فتتجدّد
+  // مع كل نشر بلا قائمة يدوية تتعفّن وتُسقط الواجهة بصمت.
+  const htmlCsp = serializeCsp(
+    buildHtmlDirectives(process.env, collectInlineHashes(webDist)),
+  );
+  const sandboxPath = join(webDist, 'sandbox', 'playground.html');
+  const sandboxCsp = existsSync(sandboxPath)
+    ? serializeCsp(
+        buildSandboxDirectives(hashesFromHtml(readFileSync(sandboxPath, 'utf8'))),
+      )
+    : null;
+
   // قبل الملفات الثابتة والملتقط: الزواحف تطلبهما على جذر النطاق حصراً.
   server.get('/robots.txt', (_req, res) => {
+    res.setHeader('Cache-Control', CACHE_PUBLIC_HOUR);
     res.type('text/plain; charset=utf-8').send(seo.robots());
   });
   server.get('/sitemap.xml', (_req, res, next) => {
     seo
       .sitemap()
-      .then((xml) => res.type('application/xml; charset=utf-8').send(xml))
+      .then((xml) => {
+        res.setHeader('Cache-Control', CACHE_PUBLIC_HOUR);
+        res.type('application/xml; charset=utf-8').send(xml);
+      })
       .catch(next);
   });
 
@@ -141,9 +178,30 @@ function serveWebApp(
       index: false,
       maxAge: '1h',
       setHeaders: (res, filePath) => {
-        const name = filePath.replace(/\\/g, '/').replace(/^.*\//, '');
+        const path = filePath.replace(/\\/g, '/');
+        const name = path.replace(/^.*\//, '');
         if (METADATA_IMAGE_ROUTES.test(`/${name}`)) {
           res.type('image/png');
+        }
+
+        // صندوق محرّر الأكواد وحده يحمل `'unsafe-eval'`، ويُؤطَّر من صفحتنا
+        // فيحتاج استثناءً عن `frame-ancestors 'none'` و`X-Frame-Options: DENY`.
+        if (sandboxCsp && path.endsWith('/sandbox/playground.html')) {
+          res.setHeader('Content-Security-Policy', sandboxCsp);
+          res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+          res.setHeader('Cache-Control', CACHE_NO_STORE);
+          return;
+        }
+
+        // أصول Next مبصومة بالهاش في اسمها ⇒ لا تتغيّر أبداً تحت نفس الاسم.
+        if (path.includes('/_next/static/')) {
+          res.setHeader('Cache-Control', CACHE_IMMUTABLE);
+          return;
+        }
+
+        if (path.endsWith('.html')) {
+          res.setHeader('Content-Security-Policy', htmlCsp);
+          res.setHeader('Cache-Control', CACHE_REVALIDATE);
         }
       },
     }),
@@ -163,12 +221,19 @@ function serveWebApp(
     const target = resolve(root, requested);
     if (requested && !target.startsWith(root)) return next();
 
+    // كل استجابة HTML تحمل سياسة الصفحات (هاشات سكربتات Next) وتُراجَع في
+    // الكاش: القشرة تختلف باختلاف المسار بسبب حقن وسوم SEO.
+    res.setHeader('Content-Security-Policy', htmlCsp);
+    res.setHeader('Cache-Control', CACHE_REVALIDATE);
+
     for (const candidate of [
       join(target, 'index.html'),
       `${target}.html`,
     ]) {
       if (requested && existsSync(candidate) && statSync(candidate).isFile()) {
-        return res.sendFile(candidate);
+        // `cacheControl: false` يمنع express من كتابة `public, max-age=0`
+        // فوق سياستنا أعلاه.
+        return res.sendFile(candidate, { cacheControl: false });
       }
     }
 

@@ -7,7 +7,8 @@ const read = (path: string) =>
 
 const component = read('./EmbeddedCheckout.tsx')
 const loader = read('../../lib/streampayEmbed.ts')
-const mainTs = read('../../../../api/src/main.ts')
+// مصدر الحقيقة لسياسة CSP انتقل من `main.ts` إلى وحدة مستقلّة قابلة للاختبار.
+const securityHeaders = read('../../../../api/src/config/security-headers.ts')
 
 describe('الدفع المضمَّن — حدود الثقة', () => {
   /**
@@ -57,13 +58,29 @@ describe('الدفع المضمَّن — سياسة أمن المحتوى', () 
    * بلا رسالة في الواجهة — لا يظهر السبب إلا في طرفية المتصفّح.
    */
   it('تسمح CSP بنطاق SDK الدفع تحديداً لا بـhttps مفتوحاً', () => {
-    const scriptSrc = mainTs.slice(
-      mainTs.indexOf("'script-src'"),
-      mainTs.indexOf("'style-src'"),
+    const htmlPolicy = securityHeaders.slice(
+      securityHeaders.indexOf('export function buildHtmlDirectives'),
+      securityHeaders.indexOf('export function buildSandboxDirectives'),
+    )
+    const scriptSrc = htmlPolicy.slice(
+      htmlPolicy.indexOf("'script-src'"),
+      htmlPolicy.indexOf("'style-src'"),
     )
 
     expect(scriptSrc).toContain('https://stream-embed.streampay.sa')
     // فتح `https:` للسكربتات يُبطل الحماية كلها.
     expect(scriptSrc).not.toContain("'https:'")
+    // وسكربتات Next تُسمح بالهاش لا بـ`'unsafe-inline'`.
+    expect(scriptSrc).not.toContain("'unsafe-inline'")
+    expect(scriptSrc).toContain('hashes.scripts')
+  })
+
+  /**
+   * إطار الدفع يُحمَّل من نطاق البوابة؛ لو ضاق `frame-src` عنه بقيت النافذة
+   * فارغة بلا رسالة — نفس عطل السكربت المحجوب تماماً.
+   */
+  it('تسمح CSP بتأطير نطاق البوابة', () => {
+    expect(securityHeaders).toContain("'https://stream-embed.streampay.sa'")
+    expect(securityHeaders).toContain("'https://iframe.mediadelivery.net'")
   })
 })

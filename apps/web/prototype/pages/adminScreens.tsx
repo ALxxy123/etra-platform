@@ -39,6 +39,7 @@ import {
   TextAreaField,
 } from "../components/InputField/InputField";
 import { PageHeader } from "../components/PageHeader/PageHeader";
+import { ImageUploader } from "../components/ImageUploader/ImageUploader";
 import { ProductImageUploader } from "../components/ProductImageUploader/ProductImageUploader";
 import { DashboardResourceState } from "../components/ResourceState/ResourceState";
 import { SaudiRiyalAmount } from "../components/SaudiRiyalAmount/SaudiRiyalAmount";
@@ -2351,6 +2352,9 @@ type AdminBlogPost = {
   slug: string;
   status: string;
   excerpt?: string | null;
+  // المتن والغلاف مطلوبان للتحرير: `listAllForAdmin` يعيد الصفّ كاملاً.
+  content?: string | null;
+  coverImageUrl?: string | null;
   author?: { fullName?: string | null } | null;
   category?: { name?: string | null } | null;
 };
@@ -2361,6 +2365,15 @@ const EMPTY_POST_FORM = {
   slug: "",
   excerpt: "",
   content: "",
+  /*
+   * غلاف المقال.
+   *
+   * العمود `coverImageUrl` موجود في القاعدة، و`blog.dto.ts` يقبله، و`seo`
+   * يضعه في `og:image`، و`postCover` يفضّله على الصورة الاحتياطية — والحقل
+   * الوحيد الناقص كان هذا: نموذج الأدمن لم يرسله قطّ. فكل مقال في المدوّنة
+   * يظهر بإحدى أربع صور منسَّقة، ويُشارَك في واتساب بلا صورته.
+   */
+  coverImageUrl: "",
   status: "DRAFT" as string,
 };
 
@@ -2369,6 +2382,9 @@ export function AdminBlog() {
   const [error, setError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(EMPTY_POST_FORM);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  // غلافٌ لم يُعتمد بعد يقفل «نشر المقال» — وإلا نُشر المقال بلا صورته.
+  const [coverBusy, setCoverBusy] = useState(false);
   const postsResource = useBackendResource({
     path: "/blog/admin/posts",
     initial: EMPTY_BLOG_POSTS,
@@ -2401,7 +2417,37 @@ export function AdminBlog() {
     void run(post.id, () => backendDelete(`/blog/posts/${post.id}`));
   }
 
-  async function createPost() {
+  /*
+   * تحرير مقال قائم.
+   *
+   * كانت الشاشة تُنشئ وتنشر وتحذف فقط — بلا تعديل. فمقالٌ فيه خطأ إملائي في
+   * عنوانه لا يُصلَح إلا بحذفه وإعادة كتابته (وضياع تعليقاته ومشاهداته
+   * ورابطه). وبعد إضافة الغلاف صار الأثر أوضح: كل مقال نُشر قبل اليوم لا
+   * يمكن أن ينال غلافاً أبداً. و`PATCH /blog/posts/:id` يقبل الحقول كلّها
+   * منذ البداية (`updatePostSchema = createPostSchema.partial()`).
+   */
+  function openEditPost(post: AdminBlogPost) {
+    setEditingId(post.id);
+    setForm({
+      title: post.title,
+      slug: post.slug,
+      excerpt: post.excerpt ?? "",
+      content: post.content ?? "",
+      coverImageUrl: post.coverImageUrl ?? "",
+      status: post.status,
+    });
+    setShowForm(true);
+    setError(null);
+  }
+
+  function openCreatePost() {
+    setEditingId(null);
+    setForm(EMPTY_POST_FORM);
+    setShowForm(true);
+    setError(null);
+  }
+
+  async function savePost() {
     setError(null);
     if (
       form.title.trim().length < 3 ||
@@ -2413,20 +2459,28 @@ export function AdminBlog() {
       );
       return;
     }
-    setBusyId("new");
+    setBusyId(editingId ?? "new");
     try {
-      await backendPost("/blog/posts", {
+      const body = {
         title: form.title.trim(),
         slug: form.slug.trim(),
         excerpt: form.excerpt.trim() || undefined,
         content: form.content.trim(),
+        coverImageUrl: form.coverImageUrl || undefined,
         status: form.status,
-      });
+      };
+      if (editingId) await backendPatch(`/blog/posts/${editingId}`, body);
+      else await backendPost("/blog/posts", body);
       setForm(EMPTY_POST_FORM);
+      setEditingId(null);
       setShowForm(false);
       reload();
     } catch {
-      setError("تعذّر إنشاء المقال. قد يكون الـ slug مستخدماً مسبقاً.");
+      setError(
+        editingId
+          ? "تعذّر حفظ التعديلات. قد يكون الـ slug مستخدماً في مقال آخر."
+          : "تعذّر إنشاء المقال. قد يكون الـ slug مستخدماً مسبقاً.",
+      );
     } finally {
       setBusyId(null);
     }
@@ -2452,7 +2506,12 @@ export function AdminBlog() {
       <PageHeader
         title="إدارة المدونة"
         actions={
-          <Button variant="primary" onClick={() => setShowForm((s) => !s)}>
+          <Button
+            variant="primary"
+            onClick={
+              showForm ? () => setShowForm(false) : () => openCreatePost()
+            }
+          >
             {showForm ? "إلغاء" : "مقال جديد +"}
           </Button>
         }
@@ -2486,6 +2545,13 @@ export function AdminBlog() {
             onChange={(e) => setForm({ ...form, content: e.target.value })}
             rows={6}
           />
+          <ImageUploader
+            label="غلاف المقال (اختياري)"
+            spec="blogCover"
+            value={form.coverImageUrl || null}
+            onChange={(url) => setForm({ ...form, coverImageUrl: url ?? "" })}
+            onBusyChange={setCoverBusy}
+          />
           <label style={{ display: "grid", gap: 4, maxWidth: 200 }}>
             <span className="etra-small" style={{ fontWeight: 700 }}>
               الحالة
@@ -2501,10 +2567,16 @@ export function AdminBlog() {
           <div>
             <Button
               variant="primary"
-              onClick={createPost}
-              disabled={busyId === "new"}
+              onClick={savePost}
+              disabled={busyId !== null || coverBusy}
             >
-              {busyId === "new" ? "جارٍ الإنشاء..." : "نشر المقال"}
+              {busyId !== null
+                ? "جارٍ الحفظ..."
+                : coverBusy
+                  ? "اعتمد الغلاف أولاً"
+                  : editingId
+                    ? "حفظ التعديلات"
+                    : "نشر المقال"}
             </Button>
           </div>
         </Card>
@@ -2532,6 +2604,14 @@ export function AdminBlog() {
             header: "",
             render: (r) => (
               <div style={{ display: "flex", gap: 6 }}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busyId === r.id}
+                  onClick={() => openEditPost(r)}
+                >
+                  تعديل
+                </Button>
                 <Button
                   size="sm"
                   variant="ghost"

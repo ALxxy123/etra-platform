@@ -146,7 +146,11 @@ export function CourseCard({
                 freeLabel
               />
             </span>
-            {pricing.kind === "paid" && pricing.compareAt !== null ? (
+            {/*
+              المجاني يعرض سعره القديم كالمدفوع تماماً: تنزيل السعر إلى صفر
+              أقوى خصم في المتجر، وإخفاء «قبل» يجعله يبدو منتجاً بلا قيمة.
+            */}
+            {pricing.kind !== "unknown" && pricing.compareAt !== null ? (
               <span className="etra-course-card__price-before">
                 <SaudiRiyalAmount
                   amount={pricing.compareAt}

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { Avatar } from '../components/Avatar/Avatar'
 import { Badge } from '../components/Badge/Badge'
 import { Container } from '../components/Container/Container'
 import { PlainProse } from '../components/PlainProse/PlainProse'
@@ -379,7 +380,16 @@ export function BlogDetailPage() {
           <h1 className="blog-article__title">{article.title}</h1>
 
           <p className="blog-article__meta">
-            {article.author?.fullName ? `${article.author.fullName} · ` : ''}
+            {article.author?.fullName ? (
+              <>
+                <Avatar
+                  name={article.author.fullName}
+                  src={article.author.avatarUrl ?? undefined}
+                  size="sm"
+                />
+                {`${article.author.fullName} · `}
+              </>
+            ) : null}
             {formatPostDate(article.publishedAt)} ·{' '}
             {formatArNumber(readingMinutes(article.content))} دقائق قراءة
           </p>
@@ -478,6 +488,11 @@ function PostComments({ postId }: { postId: string }) {
           {comments.data.map((comment) => (
             <li key={comment.id} className="blog-comment">
               <p className="blog-comment__author">
+                <Avatar
+                  name={comment.user?.fullName ?? 'قارئ'}
+                  src={comment.user?.avatarUrl ?? undefined}
+                  size="sm"
+                />
                 {comment.user?.fullName ?? 'قارئ'}
                 <span> · {formatPostDate(comment.createdAt)}</span>
               </p>

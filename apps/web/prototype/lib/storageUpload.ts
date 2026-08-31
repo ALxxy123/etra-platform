@@ -24,8 +24,24 @@ export async function uploadFileToStorage(file: File): Promise<string> {
   return ticket.publicUrl;
 }
 
-export async function uploadProductImage(
+export type ImageUploadPurpose =
+  | "product-images"
+  | "blog-covers"
+  | "badge-icons"
+  | "avatars";
+
+/**
+ * رفع صورة إلى التخزين بتذكرة موقّعة، ثم اعتمادها.
+ *
+ * الاعتماد خطوة ثانية مقصودة: التذكرة تَعِد بحجم ونوع، والرفع يذهب مباشرة
+ * إلى R2 بلا مرور بالـAPI — فلا يعرف الخادم ما وصل فعلاً حتى يقرأه. ولا
+ * يُعاد رابط عام لصورة لم تُفحَص.
+ *
+ * @param purpose يحدّد البادئة والحدّ والصلاحية في الباكند.
+ */
+export async function uploadImage(
   file: File,
+  purpose: ImageUploadPurpose,
   options: {
     onProgress?: (percent: number) => void;
     signal?: AbortSignal;
@@ -38,7 +54,8 @@ export async function uploadProductImage(
   const ticket = await backendPost<{
     uploadUrl: string;
     key: string;
-  }>("/storage/product-image/upload", {
+  }>("/storage/image/upload", {
+    purpose,
     fileName: file.name,
     contentType: file.type,
     fileSize: file.size,
@@ -74,8 +91,19 @@ export async function uploadProductImage(
     throw new DOMException("أُلغي رفع الصورة", "AbortError");
   }
   const finalized = await backendPost<{ publicUrl: string }>(
-    "/storage/product-image/finalize",
-    { key: ticket.key },
+    "/storage/image/finalize",
+    { purpose, key: ticket.key },
   );
   return finalized.publicUrl;
+}
+
+/** غلاف المنتج — الغرض الافتراضي، ويبقى للنداءات القائمة. */
+export function uploadProductImage(
+  file: File,
+  options: {
+    onProgress?: (percent: number) => void;
+    signal?: AbortSignal;
+  } = {},
+): Promise<string> {
+  return uploadImage(file, "product-images", options);
 }

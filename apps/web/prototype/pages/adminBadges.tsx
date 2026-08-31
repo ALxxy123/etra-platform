@@ -10,6 +10,7 @@ import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Card } from '../components/Card/Card'
 import { Container } from '../components/Container/Container'
+import { ImageUploader } from '../components/ImageUploader/ImageUploader'
 import {
   InputField,
   SelectField,
@@ -87,6 +88,13 @@ export function AdminBadges() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState<BadgeForm>(EMPTY_BADGE)
+  /*
+   * قصٌّ لم يُعتمد بعد يقفل «حفظ».
+   *
+   * وإلا يضبط الأدمن الأيقونة في المعاينة ثم يحفظ قبل «اعتماد ورفع» —
+   * فيُحفظ الرابط القديم بلا تنبيه، وما اختاره يضيع.
+   */
+  const [iconBusy, setIconBusy] = useState(false)
 
   /** الوسام المفتوحة قواعده. `null` يعني لا جدول قواعد معروضاً. */
   const [rulesFor, setRulesFor] = useState<AdminBadge | null>(null)
@@ -306,14 +314,6 @@ export function AdminBadges() {
                 </option>
               ))}
             </SelectField>
-            <InputField
-              id="badge-icon"
-              label="رابط الأيقونة (اختياري)"
-              value={form.icon}
-              placeholder="https://files.etra.sa/..."
-              dir="ltr"
-              onChange={(e) => set({ icon: e.target.value })}
-            />
             <SelectField
               id="badge-active"
               label="الحالة"
@@ -330,17 +330,33 @@ export function AdminBadges() {
             value={form.description}
             onChange={(e) => set({ description: e.target.value })}
           />
+          {/*
+            رفعٌ من الجهاز بدل «الصق رابطاً».
+            كان الحقل يطلب رابطاً على `files.etra.sa` — وهو تخزيننا نحن، فلا
+            سبيل للأدمن أن يضع فيه شيئاً أصلاً إلا برفعٍ يدوي خارج المنصة.
+            فينتهي به الأمر إلى رابط موقع آخر يتغيّر أو يسقط، أو إلى أوسمة
+            بلا أيقونة.
+          */}
+          <ImageUploader
+            label="أيقونة الوسام (اختيارية)"
+            spec="badgeIcon"
+            value={form.icon || null}
+            onChange={(url) => set({ icon: url ?? '' })}
+            onBusyChange={setIconBusy}
+          />
           <div>
             <Button
               variant="primary"
               onClick={saveBadge}
-              disabled={busyId !== null}
+              disabled={busyId !== null || iconBusy}
             >
               {busyId !== null
                 ? 'جارٍ الحفظ...'
-                : editingId
-                  ? 'حفظ التعديل'
-                  : 'إنشاء الوسام'}
+                : iconBusy
+                  ? 'اعتمد الأيقونة أولاً'
+                  : editingId
+                    ? 'حفظ التعديل'
+                    : 'إنشاء الوسام'}
             </Button>
           </div>
         </Card>

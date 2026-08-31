@@ -1,4 +1,4 @@
-import { sampleCourses } from '../fixtures/common'
+import { sampleCourses, type PrototypeCourse } from '../fixtures/common'
 
 export type EtraCartItem = {
   id: string
@@ -70,6 +70,14 @@ export type BackendSessionUser = {
   email: string
   fullName: string
   role: string
+  /**
+   * صورة الحساب.
+   *
+   * محفوظة في الجلسة ليظهر تغييرها فوراً في كل ما يرسم `Avatar` — بلا
+   * ذلك يرفع المستخدم صورته ويبقى الحرف الأول في رأس الصفحة حتى يعيد
+   * تسجيل الدخول. اختيارية: جلسة قديمة محفوظة قبل هذا الحقل تبقى صالحة.
+   */
+  avatarUrl?: string | null
 }
 
 export function readBackendUser(): BackendSessionUser | null {
@@ -158,16 +166,28 @@ export function writeCart(items: EtraCartItem[]) {
   emitCartChanged()
 }
 
+/**
+ * بطاقة المتجر → عنصر سلة.
+ *
+ * تأخذ البطاقة نفسها لا معرّفها: النسخة السابقة كانت تبحث في
+ * `sampleCourses` — لقطة الإقلاع ذات الـ٢٤ منتجاً — وتعيد `null` لما لم
+ * يكن فيها. فالمنتج القادم من صفحة ثانية أو من نتيجة بحث خادمي يُضغط
+ * «أضف للسلة» فلا يحدث شيء ولا تظهر رسالة. الآن يستحيل ذلك بنيوياً.
+ */
+export function productToCartItem(course: PrototypeCourse): EtraCartItem {
+  return {
+    id: course.id,
+    title: course.title,
+    domain: course.domain,
+    priceSar: course.priceSar,
+    gradient: course.gradient,
+  }
+}
+
+/** بالمعرّف من لقطة الإقلاع — للمسارات التي لا تملك البطاقة بين يديها. */
 export function courseToCartItem(courseId: string): EtraCartItem | null {
   const c = sampleCourses.find((x) => x.id === courseId)
-  if (!c) return null
-  return {
-    id: c.id,
-    title: c.title,
-    domain: c.domain,
-    priceSar: c.priceSar,
-    gradient: c.gradient,
-  }
+  return c ? productToCartItem(c) : null
 }
 
 export function addCourseToCart(course: EtraCartItem) {

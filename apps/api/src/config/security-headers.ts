@@ -1,0 +1,278 @@
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+/**
+ * بناء ترويسات الأمن (CSP وأخواتها) في وحدة مستقلة قابلة للاختبار.
+ *
+ * `main.ts` لا يُختبر وحدوياً (يُقلع تطبيق Nest كاملاً)، وسياسة CSP خطأٌ فيها
+ * يُعطّل الواجهة كلها بصمت — فالمنطق كلّه هنا مع specs تثبّت العقد.
+ */
+
+export type InlineHashes = {
+  readonly scripts: readonly string[];
+  readonly styles: readonly string[];
+};
+
+/** وسم `<script>` بلا `src` — أي سكربت داخلي يحتاج هاشاً في CSP. */
+const INLINE_SCRIPT = /<script(?![^>]*\ssrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi;
+const INLINE_STYLE = /<style[^>]*>([\s\S]*?)<\/style>/gi;
+
+/**
+ * صفحة الصندوق الرملي لمحرّر الأكواد تُقدَّم بسياستها الخاصة (تحوي
+ * `'unsafe-eval'`)، فهاشاتها لا يجوز أن تتسرّب إلى سياسة بقيّة الصفحات.
+ */
+const SANDBOX_HTML = 'sandbox/playground.html';
+
+export function sourceHash(body: string): string {
+  return `'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`;
+}
+
+export function hashesFromHtml(html: string): InlineHashes {
+  const collect = (pattern: RegExp): string[] => {
+    const found = new Set<string>();
+    for (const match of html.matchAll(pattern))
+      found.add(sourceHash(match[1] ?? ''));
+    return [...found];
+  };
+  return { scripts: collect(INLINE_SCRIPT), styles: collect(INLINE_STYLE) };
+}
+
+function htmlFilesIn(dir: string, base = dir): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...htmlFilesIn(full, base));
+    else if (entry.name.endsWith('.html')) out.push(full);
+  }
+  return out;
+}
+
+/**
+ * يمسح كل صفحات البناء المُصدَّر ويجمع هاشات سكربتاتها الداخلية.
+ *
+ * يُحسب عند الإقلاع من الملفات نفسها — فيتجدّد تلقائياً مع كل بناء. أي قائمة
+ * هاشات مكتوبة يدوياً كانت ستتعفّن مع أول تغيير في الواجهة وتُسقطها بصمت.
+ */
+export function collectInlineHashes(webDist: string): InlineHashes {
+  const scripts = new Set<string>();
+  const styles = new Set<string>();
+  for (const file of htmlFilesIn(webDist)) {
+    if (file.replace(/\\/g, '/').endsWith(SANDBOX_HTML)) continue;
+    const found = hashesFromHtml(readFileSync(file, 'utf8'));
+    for (const hash of found.scripts) scripts.add(hash);
+    for (const hash of found.styles) styles.add(hash);
+  }
+  return { scripts: [...scripts], styles: [...styles] };
+}
+
+const ORIGIN_PROTOCOLS = new Set(['https:', 'wss:', 'http:', 'ws:']);
+
+/** `https://files.etra.sa/x/y` ← `https://files.etra.sa`؛ وغير الصالح ← null. */
+export function originOf(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (!ORIGIN_PROTOCOLS.has(url.protocol)) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+/** `https://etra.sa` ← `wss://etra.sa` (وكذلك http ← ws للتشغيل المحلي). */
+export function toWebSocketOrigin(origin: string | null): string | null {
+  if (!origin) return null;
+  return origin.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:');
+}
+
+function splitHosts(value: string | undefined): string[] {
+  return (value ?? '')
+    .split(/[\s,]+/)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+}
+
+function unique(values: (string | null)[]): string[] {
+  return [
+    ...new Set(values.filter((value): value is string => Boolean(value))),
+  ];
+}
+
+/**
+ * الأصول المسموح لها بطلبات cross-origin: أصل الواجهة + أي أصول إضافية.
+ *
+ * `WEB_ORIGIN` يبقى قيمة واحدة لأن عشر خدمات تبني منه روابط (بريد، شهادات،
+ * إعادة توجيه بعد الدفع)؛ التوسعة تأتي من `EXTRA_CORS_ORIGINS` وحدها.
+ */
+export function parseWebOrigins(
+  raw: string | undefined,
+  extra?: string | undefined,
+): string[] {
+  return unique(
+    [raw ?? 'http://localhost:3000', ...(extra ?? '').split(',')]
+      .map((entry) => entry.trim())
+      .filter(Boolean),
+  );
+}
+
+export type CspHosts = {
+  readonly img: string[];
+  readonly connect: string[];
+  readonly frame: string[];
+};
+
+/**
+ * قوائم النطاقات المسموح بها — تُشتقّ من إعدادات المشروع نفسها لا من قائمة
+ * مكتوبة على البركة، مع متغيّرات `CSP_*_HOSTS` كمنفذ توسيع من لوحة النشر بلا
+ * إعادة نشر (نطاق صور جديد في محتوى قائم مثلاً).
+ */
+export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
+  const webOrigins = parseWebOrigins(
+    env.WEB_ORIGIN,
+    env.EXTRA_CORS_ORIGINS,
+  ).map((origin) => originOf(origin));
+
+  const img = unique([
+    'https://files.etra.sa',
+    'https://cdn.etra.sa',
+    originOf(env.R2_PUBLIC_URL),
+    originOf(env.R2_PUBLIC_BASE_URL),
+    ...splitHosts(env.CSP_IMG_HOSTS),
+  ]);
+
+  const posthog =
+    originOf(env.NEXT_PUBLIC_POSTHOG_HOST) ?? 'https://eu.i.posthog.com';
+  const connect = unique([
+    posthog,
+    // posthog-js يجلب إعداداته من نطاق الأصول المرافق (eu-assets/us-assets).
+    posthog.replace(/:\/\/([a-z]+)\.i\./, '://$1-assets.i.'),
+    originOf(env.NEXT_PUBLIC_SENTRY_DSN),
+    originOf(env.SENTRY_DSN),
+    originOf(env.NEXT_PUBLIC_WS_URL),
+    // socket.io على نفس الأصل يترقّى إلى wss — و`'self'` وحدها لا تغطّيه
+    // في كل المتصفّحات، فيُدرج الأصل صراحةً.
+    ...webOrigins.map(toWebSocketOrigin),
+    ...webOrigins,
+    ...splitHosts(env.CSP_CONNECT_HOSTS),
+  ]);
+
+  const frame = unique([
+    'https://stream-embed.streampay.sa',
+    'https://iframe.mediadelivery.net',
+    ...splitHosts(env.CSP_FRAME_HOSTS),
+  ]);
+
+  return { img, connect, frame };
+}
+
+export type Directives = Record<string, string[]>;
+
+/**
+ * السياسة الأساسية: تسري على استجابات `/api` وعلى كل ما ليس HTML.
+ * لا سكربتات داخلية هنا إطلاقاً — استجابة JSON لا تحتاج أياً منها.
+ */
+export function buildBaseDirectives(
+  env: NodeJS.ProcessEnv,
+  hosts: CspHosts = resolveCspHosts(env),
+): Directives {
+  return {
+    'default-src': ["'self'"],
+    'script-src': ["'self'"],
+    'script-src-attr': ["'none'"],
+    'style-src': ["'self'"],
+    'img-src': ["'self'", 'data:', 'blob:', ...hosts.img],
+    'font-src': ["'self'", 'data:'],
+    'connect-src': ["'self'", ...hosts.connect],
+    'media-src': ["'self'", 'blob:', ...hosts.img],
+    'frame-src': ["'self'", ...hosts.frame],
+    'worker-src': ["'self'", 'blob:'],
+    'manifest-src': ["'self'"],
+    'object-src': ["'none'"],
+    'base-uri': ["'self'"],
+    'form-action': ["'self'"],
+    'frame-ancestors': ["'none'"],
+    'upgrade-insecure-requests': [],
+  };
+}
+
+/**
+ * سياسة صفحات HTML: الأساسية + هاشات سكربتات Next الداخلية.
+ *
+ * ⚠️ `style-src-attr 'unsafe-inline'` مقصود وموثَّق: الواجهة تستخدم خاصية
+ * `style` في مئات المواضع (و`recharts` يولّدها ديناميكياً على عناصر SVG)،
+ * والهاشات لا تنطبق عملياً على خواص متغيّرة. الفارق أن `style-src` نفسها تبقى
+ * `'self'` + هاشات ⇒ لا يمكن حقن عنصر `<style>` كامل، وهو مسار الاستغلال
+ * الفعلي. أما `script-src` فبلا `'unsafe-inline'` ولا `'unsafe-eval'`.
+ */
+export function buildHtmlDirectives(
+  env: NodeJS.ProcessEnv,
+  hashes: InlineHashes,
+  hosts: CspHosts = resolveCspHosts(env),
+): Directives {
+  const base = buildBaseDirectives(env, hosts);
+  return {
+    ...base,
+    'script-src': [
+      "'self'",
+      'https://stream-embed.streampay.sa',
+      ...hashes.scripts,
+    ],
+    'style-src': ["'self'", ...hashes.styles],
+    'style-src-attr': ["'unsafe-inline'"],
+  };
+}
+
+/**
+ * سياسة صفحة الصندوق الرملي وحدها.
+ *
+ * `'unsafe-eval'` ضروري لتشغيل كود الطالب (`new Function`)، وحصره هنا يعني
+ * أنه لا يسري على أي صفحة أخرى — والمستند يُحمَّل في `iframe` بـ`sandbox`
+ * بلا `allow-same-origin`، أي في أصل معتم بلا وصول لكوكيز الجلسة ولا لـDOM
+ * الصفحة. `connect-src 'none'` يمنع تسريب الكود أو المخرجات إلى الشبكة.
+ */
+export function buildSandboxDirectives(hashes: InlineHashes): Directives {
+  return {
+    'default-src': ["'none'"],
+    'script-src': [...hashes.scripts, "'unsafe-eval'"],
+    'style-src': [...hashes.styles],
+    'connect-src': ["'none'"],
+    'img-src': ["'none'"],
+    'object-src': ["'none'"],
+    'base-uri': ["'none'"],
+    'form-action': ["'none'"],
+    'frame-ancestors': ["'self'"],
+  };
+}
+
+export function serializeCsp(directives: Directives): string {
+  return Object.entries(directives)
+    .map(([name, values]) =>
+      values.length ? `${name} ${values.join(' ')}` : name,
+    )
+    .join('; ');
+}
+
+/**
+ * إترا لا تستخدم أياً من هذه الواجهات. `payment=(self)` مُبقاة لأن SDK الدفع
+ * المضمَّن قد يستدعي Payment Request API داخل إطاره على نفس الصفحة.
+ */
+export const PERMISSIONS_POLICY = [
+  'accelerometer=()',
+  'autoplay=(self)',
+  'camera=()',
+  'display-capture=()',
+  'encrypted-media=(self)',
+  'fullscreen=(self)',
+  'geolocation=()',
+  'gyroscope=()',
+  'magnetometer=()',
+  'microphone=()',
+  'payment=(self)',
+  'usb=()',
+].join(', ');
+
+export const CACHE_IMMUTABLE = 'public, max-age=31536000, immutable';
+export const CACHE_NO_STORE = 'no-store';
+export const CACHE_REVALIDATE = 'no-cache';
+export const CACHE_PUBLIC_HOUR = 'public, max-age=3600';

@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { BadRequestException, Inject, Injectable } from "@nestjs/common";
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+} from "@nestjs/common";
+import { ROLES } from "@etra/constants";
 import type { AuthUser } from "@etra/types";
 import { CourseAccessService } from "../courses/course-access.service";
 import {
@@ -12,6 +18,39 @@ import {
 } from "./providers/file-storage.interface";
 
 const PRODUCT_IMAGE_MAX_BYTES = 12 * 1024 * 1024;
+
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+/**
+ * أغراض رفع الصور — **قائمة مغلقة**.
+ *
+ * كان في المنصّة مسار صور واحد (`product-images`) محصورٌ بالأدمن والمرشد،
+ * فبقيت الأوسمة وأغلفة المدوّنة وصور الحسابات حقول «الصق رابطاً» — يلصق
+ * فيها المستخدم رابط موقع آخر يتغيّر أو يسقط أو يعدّ زياراتنا.
+ *
+ * ولكل غرض بادئته وحدّه وصلاحيته: صورة الحساب يرفعها كل من له حساب، أما
+ * أيقونة الوسام فالأدمن وحده — والحدّ الأدنى ليس اختياراً جمالياً بل سقفٌ
+ * لما يُدفَع من حصّة التخزين ومن زمن تحميل الصفحة.
+ */
+export const IMAGE_PURPOSES = {
+  "product-images": { maxBytes: PRODUCT_IMAGE_MAX_BYTES, roles: null },
+  "blog-covers": { maxBytes: PRODUCT_IMAGE_MAX_BYTES, roles: null },
+  "badge-icons": { maxBytes: 2 * 1024 * 1024, roles: [ROLES.ADMIN] },
+  // كل مستخدم مصادَق: الطالب صاحب الحساب أولى الناس بصورته.
+  avatars: { maxBytes: 4 * 1024 * 1024, roles: "any" },
+} as const satisfies Record<
+  string,
+  { maxBytes: number; roles: readonly string[] | null | "any" }
+>;
+
+export type ImagePurpose = keyof typeof IMAGE_PURPOSES;
+
+/** الأغراض التي يقتصر رفعها على الأدمن والمرشد (`roles: null`). */
+const AUTHORING_ROLES: readonly string[] = [ROLES.ADMIN, ROLES.MENTOR];
+
+export function isImagePurpose(value: string): value is ImagePurpose {
+  return Object.prototype.hasOwnProperty.call(IMAGE_PURPOSES, value);
+}
 
 @Injectable()
 export class StorageService {
@@ -43,42 +82,62 @@ export class StorageService {
     return { key, uploadUrl, publicUrl: this.files.getPublicUrl(key) };
   }
 
-  async createProductImageUpload(
+  /**
+   * تذكرة رفع صورة لغرضٍ مصرَّح به.
+   *
+   * الصلاحية تُفحص هنا لا بـ`@Roles` على المسار: المسار واحد والصلاحية
+   * تختلف بالغرض — صورة الحساب لكل مستخدم وأيقونة الوسام للأدمن وحده.
+   */
+  async createImageUpload(
+    purpose: ImagePurpose,
+    user: AuthUser,
     fileName: string,
     contentType: string,
     fileSize: number,
   ) {
+    const spec = IMAGE_PURPOSES[purpose];
+    this.assertMayUpload(purpose, user);
+
     const normalizedType = contentType.toLowerCase();
-    const allowed = new Set(["image/jpeg", "image/png", "image/webp"]);
-    if (!allowed.has(normalizedType)) {
-      throw new BadRequestException("نوع صورة المنتج غير مسموح");
+    if (!IMAGE_TYPES.has(normalizedType)) {
+      throw new BadRequestException("نوع الصورة غير مسموح");
     }
     if (
       !Number.isInteger(fileSize) ||
       fileSize <= 0 ||
-      fileSize > PRODUCT_IMAGE_MAX_BYTES
+      fileSize > spec.maxBytes
     ) {
-      throw new BadRequestException("حجم صورة المنتج يجب ألا يتجاوز 12MB");
+      throw new BadRequestException(
+        `حجم الصورة يجب ألا يتجاوز ${Math.round(spec.maxBytes / (1024 * 1024))}MB`,
+      );
     }
-    const key = buildObjectKey(fileName, "product-images");
+    const key = buildObjectKey(fileName, purpose);
     const uploadUrl = await this.files.getUploadUrl(key, normalizedType);
     return { key, uploadUrl };
   }
 
-  async finalizeProductImageUpload(key: string) {
-    if (
-      !/^product-images\/\d{4}-\d{2}-\d{2}\/[\p{L}\p{N}-]+\.[a-z0-9]{1,8}$/u.test(
-        key,
-      )
-    ) {
-      throw new BadRequestException("مفتاح صورة المنتج غير صالح");
+  /**
+   * الاعتماد بعد الرفع: يقرأ ما وصل فعلاً إلى التخزين.
+   *
+   * التذكرة تَعِد بحجم ونوع، والرفع المباشر إلى R2 لا يضمن الوفاء بهما.
+   * فالمخالف يُحذف من التخزين لا يُترك يتيماً يستهلك الحصّة.
+   */
+  async finalizeImageUpload(purpose: ImagePurpose, user: AuthUser, key: string) {
+    const spec = IMAGE_PURPOSES[purpose];
+    this.assertMayUpload(purpose, user);
+
+    const pattern = new RegExp(
+      `^${purpose}/\\d{4}-\\d{2}-\\d{2}/[\\p{L}\\p{N}-]+\\.[a-z0-9]{1,8}$`,
+      "u",
+    );
+    if (!pattern.test(key)) {
+      throw new BadRequestException("مفتاح الصورة غير صالح");
     }
     const metadata = await this.files.getObjectMetadata(key);
-    const allowed = new Set(["image/jpeg", "image/png", "image/webp"]);
     if (
       metadata.contentLength <= 0 ||
-      metadata.contentLength > PRODUCT_IMAGE_MAX_BYTES ||
-      !allowed.has(metadata.contentType)
+      metadata.contentLength > spec.maxBytes ||
+      !IMAGE_TYPES.has(metadata.contentType)
     ) {
       await this.files.deleteObject(key);
       throw new BadRequestException(
@@ -86,6 +145,15 @@ export class StorageService {
       );
     }
     return { publicUrl: this.files.getPublicUrl(key) };
+  }
+
+  private assertMayUpload(purpose: ImagePurpose, user: AuthUser): void {
+    const { roles } = IMAGE_PURPOSES[purpose];
+    if (roles === "any") return;
+    const allowed = roles ?? AUTHORING_ROLES;
+    if (!allowed.includes(user.role)) {
+      throw new ForbiddenException("لا تملك صلاحية رفع هذه الصورة");
+    }
   }
 }
 

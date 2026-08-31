@@ -124,7 +124,29 @@ export function CampCard({
           */}
           <div className="camp-card__price">
             {pricing.kind === 'free' ? (
-              <span className="camp-card__price-free">مجاناً</span>
+              <>
+                <span className="camp-card__price-free">مجاناً</span>
+                {/*
+                  المجاني بسعرٍ قديم خصمٌ كامل — وإخفاؤه يمحو قيمة ما أُعطي.
+                  يُعرض بنفس بنية المدفوع: المشطوب تحت الحالي ثم الموفَّر.
+                */}
+                {pricing.compareAt !== null ? (
+                  <span className="camp-card__price-before">
+                    <SaudiRiyalAmount
+                      amount={pricing.compareAt}
+                      fractionDigits={0}
+                      struck
+                    />
+                    <span className="camp-card__saving">
+                      وفّرت{' '}
+                      <SaudiRiyalAmount
+                        amount={pricing.savings ?? 0}
+                        fractionDigits={0}
+                      />
+                    </span>
+                  </span>
+                ) : null}
+              </>
             ) : pricing.kind === 'unknown' ? (
               <span className="camp-card__price-pending">
                 السعر يُعلن قريباً

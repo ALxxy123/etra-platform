@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Badge } from "../components/Badge/Badge";
 import { Button } from "../components/Button/Button";
@@ -7,16 +7,17 @@ import { CourseCard } from "../components/CourseCard/CourseCard";
 import { InputField, SelectField } from "../components/InputField/InputField";
 import { Modal } from "../components/Modal/Modal";
 import { SaudiRiyalAmount } from "../components/SaudiRiyalAmount/SaudiRiyalAmount";
-import { formatArNumber, sampleCourses } from "../fixtures/common";
+import { formatArNumber, type PrototypeCourse } from "../fixtures/common";
 import {
   addCourseToCart,
-  courseToCartItem,
   isEtraSessionAuthed,
+  productToCartItem,
 } from "../lib/cartStorage";
-import { backendPost } from "../lib/backendClient";
+import { backendGet, backendPost } from "../lib/backendClient";
 import {
+  STORE_PAGE_SIZE,
   fetchCourseBySlug,
-  searchCoursesFromBackend,
+  fetchStoreCatalogue,
 } from "../lib/backendData";
 import { newestPublishedId } from "../lib/productCatalogue";
 import { useInteractiveCatalogue } from "../lib/useInteractiveCatalogue";
@@ -36,38 +37,48 @@ const STORE_KIND_LABELS: Record<StoreKindFilter, string> = {
   bootcamp: "معسكرات",
 };
 
+/*
+ * حدود النطاقات ومفاتيح الترتيب صارت في الباكند
+ * (`CATALOG_PRICE_BANDS` / `CATALOG_DURATION_BANDS` / `CATALOG_SORTS`).
+ * ما بقي هنا أسماء الخيارات في القائمة فقط — والقيم تُمرَّر كما هي.
+ */
 type PriceFilter = "all" | "free" | "under200" | "200to280" | "over280";
 type DurationFilter = "all" | "short" | "medium" | "long";
-type SortKey = "priceAsc" | "priceDesc" | "durationAsc" | "durationDesc";
+type SortKey =
+  | "newest"
+  | "priceAsc"
+  | "priceDesc"
+  | "durationAsc"
+  | "durationDesc";
 
-type StoreCourse = (typeof sampleCourses)[number];
+const SORT_KEYS = new Set<SortKey>([
+  "newest",
+  "priceAsc",
+  "priceDesc",
+  "durationAsc",
+  "durationDesc",
+]);
 
-function matchesPrice(c: StoreCourse, pf: PriceFilter): boolean {
-  if (pf === "all") return true;
-  if (pf === "free") return c.priceSar === 0;
-  if (pf === "under200") return c.priceSar > 0 && c.priceSar < 200;
-  if (pf === "200to280") return c.priceSar >= 200 && c.priceSar <= 280;
-  if (pf === "over280") return c.priceSar > 280;
-  return true;
-}
+type StoreCourse = PrototypeCourse;
 
-function matchesDuration(c: StoreCourse, df: DurationFilter): boolean {
-  if (df === "all") return true;
-  const h = c.durationHours;
-  // بلا مدّة مُسنَدة لا تُطابق أي نطاق: إدراجها في «قصيرة» ادّعاء لا نملكه.
-  if (h === undefined) return false;
-  if (df === "short") return h <= 10;
-  if (df === "medium") return h > 10 && h <= 35;
-  if (df === "long") return h > 35;
-  return true;
-}
+type StoreCategory = { id: string; name: string };
+
+/**
+ * مرشّح المجال صار يحمل معرّف التصنيف لا اسمه.
+ *
+ * الروابط القديمة (`?domain=تطوير الويب`) ما زالت تصل من إشارات مرجعية ومن
+ * محرّكات البحث؛ ولو أُرسل الاسم إلى `categoryId` لرفضه الخادم ولظهر المتجر
+ * فارغاً. فما ليس UUID يُهمَل بوصفه «كل المجالات».
+ */
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function StoreProductsPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [detail, setDetail] = useState<StoreCourse | null>(null);
 
-  const q = (searchParams.get("q") ?? "").trim().toLowerCase();
+  const q = (searchParams.get("q") ?? "").trim();
   const kindParam = searchParams.get("kind");
   const kindFilter: StoreKindFilter | null =
     kindParam && STORE_KIND_KEYS.has(kindParam as StoreKindFilter)
@@ -76,52 +87,114 @@ export function StoreProductsPage() {
   const domainParam = searchParams.get("domain") ?? "all";
   const priceFilter = (searchParams.get("price") ?? "all") as PriceFilter;
   const durationFilter = (searchParams.get("dur") ?? "all") as DurationFilter;
-  const sortKey = (searchParams.get("sort") ?? "priceAsc") as SortKey;
+  const sortParam = searchParams.get("sort") ?? "";
+  // الافتراض «الأحدث» لا «الأرخص»: ترتيب المتجر بالسعر تصاعدياً يصدّر
+  // المجاني دائماً ويدفن ما نُشر اليوم في آخر صفحة.
+  const sortKey: SortKey = SORT_KEYS.has(sortParam as SortKey)
+    ? (sortParam as SortKey)
+    : "newest";
+  const pageParam = Number(searchParams.get("page") ?? "1");
+  const page = Number.isFinite(pageParam) && pageParam > 0 ? pageParam : 1;
 
   const setParam = useCallback(
     (key: string, value: string) => {
       const next = new URLSearchParams(searchParams);
       if (!value || value === "all") next.delete(key);
       else next.set(key, value);
+      // أي تغيير في التصفية يعيدنا للصفحة الأولى: البقاء على الصفحة ٣ بعد
+      // تضييق النتائج إلى صفحة واحدة يعرض فراغاً ويبدو «لا نتائج».
+      if (key !== "page") next.delete("page");
       setSearchParams(next, { replace: true });
     },
     [searchParams, setSearchParams],
   );
 
-  // بحث خادمي حقيقي عبر كامل الكتالوج عند إدخال استعلام (حرفان+)، مع debounce.
-  const [liveResults, setLiveResults] = useState<StoreCourse[] | null>(null);
-  const [searching, setSearching] = useState(false);
+  /*
+   * الكتالوج من الخادم في كل مرّة.
+   *
+   * كانت الصفحة تقرأ `sampleCourses` — لقطة إقلاع من ٢٤ دورة — وتلجأ للخادم
+   * عند الكتابة في البحث وحدها. فالمتجر يعرض دائماً أوّل ٢٤ منتجاً مهما بلغ
+   * عددها، ولا يعرض معسكراً واحداً أبداً (`/courses` كان يفلتر `COURSE`).
+   * فصاحبُ متجرٍ كلّ منتجاته معسكرات يفتح متجره فيجده فارغاً.
+   */
+  const [catalogueState, setCatalogueState] = useState<{
+    status: "loading" | "ready" | "error";
+    items: StoreCourse[];
+    total: number;
+  }>({ status: "loading", items: [], total: 0 });
+  const [reloadToken, setReloadToken] = useState(0);
+  const categoryId =
+    domainParam !== "all" && UUID_RE.test(domainParam) ? domainParam : null;
+
   useEffect(() => {
-    if (q.length < 2) {
-      setLiveResults(null);
-      setSearching(false);
-      return;
-    }
     let cancelled = false;
-    setSearching(true);
-    const timer = setTimeout(() => {
-      searchCoursesFromBackend(q)
-        .then((results) => {
-          if (!cancelled) setLiveResults(results);
+    setCatalogueState((prev) => ({ ...prev, status: "loading" }));
+    // مهلة قصيرة تُبتلع ضربات المفاتيح؛ وتغيّر الفلاتر يمرّ بها بلا ضرر.
+    const timer = setTimeout(
+      () => {
+        fetchStoreCatalogue({
+          page,
+          search: q.length >= 2 ? q : undefined,
+          kind: kindFilter,
+          categoryId,
+          priceBand: priceFilter === "all" ? null : priceFilter,
+          durationBand: durationFilter === "all" ? null : durationFilter,
+          sort: sortKey,
         })
-        .catch(() => {
-          if (!cancelled) setLiveResults(null);
-        })
-        .finally(() => {
-          if (!cancelled) setSearching(false);
-        });
-    }, 350);
+          .then((result) => {
+            if (cancelled) return;
+            setCatalogueState({
+              status: "ready",
+              items: result.items,
+              total: result.total,
+            });
+          })
+          .catch(() => {
+            if (cancelled) return;
+            setCatalogueState({ status: "error", items: [], total: 0 });
+          });
+      },
+      q.length >= 2 ? 350 : 0,
+    );
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [q]);
+  }, [
+    page,
+    q,
+    kindFilter,
+    categoryId,
+    priceFilter,
+    durationFilter,
+    sortKey,
+    reloadToken,
+  ]);
 
-  const usingLive = liveResults !== null;
-  // المجموعة الأصلية وحدها تمنح «جديد»؛ البحث لا يرقّي نتيجة أقدم.
-  const sourceCourses = sampleCourses;
-  const displayedCourses = liveResults ?? sourceCourses;
-  const newestId = newestPublishedId(sourceCourses);
+  const displayedCourses = catalogueState.items;
+  const searching = catalogueState.status === "loading";
+  const totalPages = Math.max(1, Math.ceil(catalogueState.total / STORE_PAGE_SIZE));
+  // «جديد» يُمنح داخل الصفحة المعروضة: وسمُ الأحدث في المتجر كلّه يتطلّب
+  // معرفة ما لم يُحمَّل، ووسمُ ما ليس أحدثَ هذه الصفحة ادّعاء.
+  const newestId = newestPublishedId(displayedCourses);
+
+  // مجالات المتجر من جدول التصنيفات لا من الصفحة المعروضة: اشتقاقها من
+  // ٢٤ صفاً يجعل القائمة تتغيّر مع كل تصفية، ويُخفي مجالاً كل منتجاته في
+  // صفحة لاحقة — فلا يمكن الوصول إليه أبداً.
+  const [categories, setCategories] = useState<StoreCategory[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    backendGet<StoreCategory[]>("/categories", false)
+      .then((rows) => {
+        if (!cancelled) setCategories(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setCategories([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // الرابط العام `/courses/:slug` يفتح تفاصيل الدورة مباشرة. الجلب من الخادم
   // لا من القائمة المحمّلة: زائر يصل من نتيجة بحث أو رابط مشارَك لم يمرّ على
@@ -146,88 +219,41 @@ export function StoreProductsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeSlug]);
 
-  const uniqueDomains = useMemo(() => {
-    const s = new Set<string>();
-    // الدورات بلا تصنيف لا تضيف خياراً فارغاً إلى قائمة المجالات.
-    displayedCourses.forEach((c) => {
-      if (c.domain) s.add(c.domain);
-    });
-    return [...s].sort((a, b) => a.localeCompare(b, "ar"));
-  }, [displayedCourses]);
-
-  const filtered = useMemo(() => {
-    let list = [...displayedCourses];
-    if (kindFilter) list = list.filter((c) => c.filterKey === kindFilter);
-    if (domainParam !== "all")
-      list = list.filter((c) => c.domain === domainParam);
-    list = list.filter((c) => matchesPrice(c, priceFilter));
-    list = list.filter((c) => matchesDuration(c, durationFilter));
-    // البحث النصّي المحلي فقط عند عدم استخدام بحث الباكند (لتفادي إخفاء نتائج طابقت الوصف).
-    if (q && !usingLive) {
-      list = list.filter(
-        (c) =>
-          c.title.toLowerCase().includes(q) ||
-          (c.domain?.toLowerCase().includes(q) ?? false) ||
-          (c.summary?.toLowerCase().includes(q) ?? false) ||
-          c.cardBadge.toLowerCase().includes(q),
-      );
-    }
-    list.sort((a, b) => {
-      // الدورات بلا مدّة مُسنَدة تُرتَّب أخيراً بدل أن تُعامَل كصفر ساعة.
-      const aHours = a.durationHours ?? Number.POSITIVE_INFINITY;
-      const bHours = b.durationHours ?? Number.POSITIVE_INFINITY;
-      switch (sortKey) {
-        case "priceDesc":
-          return b.priceSar - a.priceSar;
-        case "durationAsc":
-          return aHours - bHours;
-        case "durationDesc":
-          return (b.durationHours ?? 0) - (a.durationHours ?? 0);
-        case "priceAsc":
-        default:
-          return a.priceSar - b.priceSar;
-      }
-    });
-    return list;
-  }, [
-    displayedCourses,
-    usingLive,
-    domainParam,
-    durationFilter,
-    kindFilter,
-    priceFilter,
-    q,
-    sortKey,
-  ]);
+  // التصفية والترتيب كلّها على الخادم الآن؛ ما يصل معروضٌ كما هو.
+  const filtered = displayedCourses;
   const catalogue = useInteractiveCatalogue(
     filtered.map((course) => course.id),
   );
 
-  const handleAddToCart = (courseId: string) => {
+  const handleAddToCart = (course: StoreCourse) => {
     if (!isEtraSessionAuthed()) {
       navigate(`/login?next=${encodeURIComponent("/store/products")}`);
       return;
     }
-    const item = courseToCartItem(courseId);
-    if (item) addCourseToCart(item);
+    addCourseToCart(productToCartItem(course));
   };
 
   // تسجيل مباشر في دورة مجانية عبر الباكند (بدل السلة).
   const [enrollingId, setEnrollingId] = useState<string | null>(null);
-  const enrollFree = async (courseId: string) => {
+  const enrollFree = async (course: StoreCourse) => {
     if (!isEtraSessionAuthed()) {
       navigate(`/login?next=${encodeURIComponent("/store/products")}`);
       return;
     }
-    setEnrollingId(courseId);
+    // المعسكر المجاني يُسجَّل من صفحته: هناك المواعيد والمقاعد ورابط الدخول.
+    const home =
+      course.filterKey === "bootcamp"
+        ? "/student/bootcamps"
+        : "/student/courses";
+    setEnrollingId(course.id);
     try {
-      await backendPost("/enrollments", { courseId });
-      track(AnalyticsEvent.ENROLL_FREE, { courseId });
-      navigate("/student/courses");
+      await backendPost("/enrollments", { courseId: course.id });
+      track(AnalyticsEvent.ENROLL_FREE, { courseId: course.id });
+      navigate(home);
     } catch (err) {
       // 409 = مسجّل مسبقاً → انتقل لدوراتي؛ غير ذلك رسالة خطأ.
       if (err instanceof Error && err.message.includes("409")) {
-        navigate("/student/courses");
+        navigate(home);
       } else {
         window.alert(
           "تعذّر التسجيل في الدورة. تأكد من تسجيل الدخول وحاول مجدداً.",
@@ -238,12 +264,25 @@ export function StoreProductsPage() {
     }
   };
 
+  /*
+   * المعسكر لا يُشترى من بطاقة المتجر.
+   *
+   * صفحته تحمل ما لا تحمله البطاقة: تاريخ الانطلاق، والمقاعد المتبقية،
+   * وحالة «انتهى / جارٍ»، وسياسة الاسترجاع. وإسقاطه في السلة كدورة مسجّلة
+   * يبيع مقعداً في موعدٍ لم يره المشتري.
+   */
   const primaryAction = (c: StoreCourse) =>
-    c.priceSar === 0
-      ? () => void enrollFree(c.id)
-      : () => handleAddToCart(c.id);
+    c.filterKey === "bootcamp"
+      ? () => navigate(`/bootcamps/${c.slug}`)
+      : c.priceSar === 0
+        ? () => void enrollFree(c)
+        : () => handleAddToCart(c);
   const primaryLabel = (c: StoreCourse) =>
-    c.priceSar === 0 ? "سجّل مجاناً" : "شراء / تسجيل";
+    c.filterKey === "bootcamp"
+      ? "اكتشف المعسكر"
+      : c.priceSar === 0
+        ? "سجّل مجاناً"
+        : "شراء / تسجيل";
 
   useEffect(() => {
     if (!detail) return;
@@ -299,9 +338,9 @@ export function StoreProductsPage() {
                     onChange={(e) => setParam("domain", e.target.value)}
                   >
                     <option value="all">كل المجالات</option>
-                    {uniqueDomains.map((d) => (
-                      <option key={d} value={d}>
-                        {d}
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
                       </option>
                     ))}
                   </SelectField>
@@ -371,11 +410,16 @@ export function StoreProductsPage() {
               <div className="store-page__toolbar">
                 <span className="store-page__count">
                   {searching ? (
-                    "جارٍ البحث في كل الدورات..."
+                    "جارٍ التحميل…"
                   ) : (
                     <>
-                      <span>{formatArNumber(filtered.length)}</span> منتج متاح
-                      {usingLive ? " (نتائج بحث مباشرة)" : ""}
+                      {/* العدد الكلّي من الخادم لا طول الصفحة: «٢٤ منتجاً»
+                          في متجر فيه ٩٠ رقمٌ خاطئ يقرؤه المشتري. */}
+                      <span>{formatArNumber(catalogueState.total)}</span> منتج
+                      متاح
+                      {totalPages > 1
+                        ? ` — صفحة ${formatArNumber(page)} من ${formatArNumber(totalPages)}`
+                        : ""}
                     </>
                   )}
                 </span>
@@ -386,6 +430,7 @@ export function StoreProductsPage() {
                     value={sortKey}
                     onChange={(e) => setParam("sort", e.target.value)}
                   >
+                    <option value="newest">الأحدث أولاً</option>
                     <option value="priceAsc">السعر: من الأقل للأعلى</option>
                     <option value="priceDesc">السعر: من الأعلى للأقل</option>
                     <option value="durationAsc">المدة: الأقصر أولاً</option>
@@ -393,40 +438,89 @@ export function StoreProductsPage() {
                   </SelectField>
                 </div>
               </div>
-              {filtered.length === 0 ? (
+              {/*
+                فشل الجلب ليس «لا منتجات»: قول «لا توجد منتجات مطابقة» لصاحب
+                متجر مليء بالمنتجات لأن الشبكة انقطعت يوجّهه لتغيير فلاتره
+                بدل إعادة المحاولة. الحالتان مفصولتان صراحةً.
+              */}
+              {catalogueState.status === "error" ? (
+                <div className="store-products__empty" role="alert">
+                  <p>تعذّر تحميل منتجات المتجر. تحقّق من اتصالك ثم أعد المحاولة.</p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setReloadToken((t) => t + 1)}
+                  >
+                    إعادة المحاولة
+                  </Button>
+                </div>
+              ) : filtered.length === 0 ? (
                 <p className="store-products__empty" role="status">
                   {searching
-                    ? "جارٍ البحث..."
-                    : usingLive
-                      ? "لا توجد دورات مطابقة لبحثك في المنصة."
-                      : "لا توجد منتجات مطابقة. جرّب توسيع البحث أو إعادة ضبط الفلاتر."}
+                    ? "جارٍ التحميل…"
+                    : q || kindFilter || categoryId || priceFilter !== "all" || durationFilter !== "all"
+                      ? "لا توجد منتجات مطابقة. جرّب توسيع البحث أو إعادة ضبط الفلاتر."
+                      : "لم تُنشر أي منتجات في المتجر بعد."}
                 </p>
               ) : (
-                <div className="store-page__grid" ref={catalogue.rootRef}>
-                  {filtered.map((c) => {
-                    const interaction = catalogue.cardProps(c.id);
-                    return (
-                      <CourseCard
-                        key={c.id}
-                        id={c.id}
-                        domain={c.domain}
-                        title={c.title}
-                        summary={c.summary}
-                        priceSar={c.priceSar}
-                        compareAtPriceSar={c.compareAtPriceSar}
-                        thumbnail={c.thumbnailUrl}
-                        durationLabel={c.durationLabel}
-                        statusBadge={c.cardBadge}
-                        isNew={c.id === newestId}
-                        cta="التفاصيل"
-                        onDetailsClick={() => setDetail(c)}
-                        onAddToCart={primaryAction(c)}
-                        primaryActionLabel={primaryLabel(c)}
-                        {...interaction}
-                      />
-                    );
-                  })}
-                </div>
+                <>
+                  <div className="store-page__grid" ref={catalogue.rootRef}>
+                    {filtered.map((c) => {
+                      const interaction = catalogue.cardProps(c.id);
+                      return (
+                        <CourseCard
+                          key={c.id}
+                          id={c.id}
+                          domain={c.domain}
+                          title={c.title}
+                          summary={c.summary}
+                          priceSar={c.priceSar}
+                          compareAtPriceSar={c.compareAtPriceSar}
+                          thumbnail={c.thumbnailUrl}
+                          durationLabel={c.durationLabel}
+                          statusBadge={c.cardBadge}
+                          isNew={c.id === newestId}
+                          cta="التفاصيل"
+                          onDetailsClick={
+                            c.filterKey === "bootcamp"
+                              ? () => navigate(`/bootcamps/${c.slug}`)
+                              : () => setDetail(c)
+                          }
+                          onAddToCart={primaryAction(c)}
+                          primaryActionLabel={primaryLabel(c)}
+                          {...interaction}
+                        />
+                      );
+                    })}
+                  </div>
+
+                  {totalPages > 1 ? (
+                    <nav
+                      className="store-page__pager"
+                      aria-label="صفحات المتجر"
+                    >
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        disabled={page <= 1 || searching}
+                        onClick={() => setParam("page", String(page - 1))}
+                      >
+                        السابق
+                      </Button>
+                      <span aria-live="polite">
+                        {formatArNumber(page)} / {formatArNumber(totalPages)}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        disabled={page >= totalPages || searching}
+                        onClick={() => setParam("page", String(page + 1))}
+                      >
+                        التالي
+                      </Button>
+                    </nav>
+                  ) : null}
+                </>
               )}
             </div>
           </div>

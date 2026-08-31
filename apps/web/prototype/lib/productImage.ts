@@ -2,6 +2,94 @@ export const PRODUCT_IMAGE_ACCEPT = "image/jpeg,image/png,image/webp";
 export const PRODUCT_IMAGE_MAX_BYTES = 12 * 1024 * 1024;
 export const PRODUCT_IMAGE_MIN = { width: 1280, height: 720 } as const;
 
+/**
+ * مواصفة صورة قابلة للرفع في المنصة.
+ *
+ * كان هذا الملف يعرف شكلاً واحداً: ١٦:٩ بحدّ ١٢MB وسقف 1920×1080. فبقي كل
+ * ما ليس غلافَ منتج حقلَ «الصق رابطاً»: أيقونة الوسام وغلاف المقال وصورة
+ * الحساب. والفرق بينها ليس تجميلياً — الأيقونة مربّعة صغيرة، وصورة الحساب
+ * تُعرض دائرة ٤٨ بكسل في القوائم وكبيرةً في الملف الشخصي.
+ *
+ * والسقف (`max`) أهمّ ما هنا: بلا قصّ وتصغير، ترفع صورة هاتفٍ حديث بـ٨MB
+ * وتُحمَّل كما هي في كل قائمة تظهر فيها — «جودة عالية» تعني قصّاً محكماً
+ * ودقّة تكفي شاشات 2x، لا الملف الأصلي كما خرج من الكاميرا.
+ */
+export type ImageSpec = {
+  /** نسبة العرض إلى الارتفاع للقصّ. */
+  aspect: number;
+  /** أصغر أبعاد مقبولة في الأصل — دونها تكون النتيجة ممطوطة. */
+  min: { width: number; height: number };
+  /** سقف أبعاد المخرَج؛ لا تكبير أبداً فوق الأصل. */
+  max: { width: number; height: number };
+  maxBytes: number;
+  /**
+   * الشفافية.
+   *
+   * أيقونة الوسام تُوضع على خلفيات مختلفة، وتسطيحها على أبيض يرسم مربّعاً
+   * حولها. فتُحفظ بقناة ألفا، وما عداها يُسطَّح لأن الخلفية المبهمة تضغط
+   * أصغر بوضوح.
+   */
+  transparent: boolean;
+  /** جودة WebP. */
+  quality: number;
+  /** غرض الرفع في الباكند (`IMAGE_PURPOSES`). */
+  purpose: 'product-images' | 'blog-covers' | 'badge-icons' | 'avatars';
+  /** وصف يُعرض للمستخدم تحت العنوان. */
+  hint: string;
+  /** الحدّ المعروض («حتى 12MB»). */
+  sizeHint: string;
+};
+
+export const IMAGE_SPECS = {
+  product: {
+    aspect: 16 / 9,
+    min: PRODUCT_IMAGE_MIN,
+    max: { width: 1920, height: 1080 },
+    maxBytes: PRODUCT_IMAGE_MAX_BYTES,
+    transparent: false,
+    quality: 0.92,
+    purpose: 'product-images',
+    hint: 'JPG أو PNG أو WebP، بدقة 1280×720 على الأقل. نحفظها WebP عالية الجودة بنسبة 16:9.',
+    sizeHint: 'حتى 12MB',
+  },
+  blogCover: {
+    aspect: 16 / 9,
+    min: PRODUCT_IMAGE_MIN,
+    max: { width: 1920, height: 1080 },
+    maxBytes: PRODUCT_IMAGE_MAX_BYTES,
+    transparent: false,
+    quality: 0.92,
+    purpose: 'blog-covers',
+    hint: 'JPG أو PNG أو WebP، بدقة 1280×720 على الأقل. تُقصّ 16:9 وتُحفظ WebP.',
+    sizeHint: 'حتى 12MB',
+  },
+  avatar: {
+    aspect: 1,
+    // ٤٠٠ ترسم دائرة ٢٠٠ بكسل على شاشة 2x بلا تحبّب.
+    min: { width: 400, height: 400 },
+    max: { width: 800, height: 800 },
+    maxBytes: 4 * 1024 * 1024,
+    transparent: false,
+    quality: 0.9,
+    purpose: 'avatars',
+    hint: 'صورة مربّعة بدقة 400×400 على الأقل. تُقصّ دائرةً وتُحفظ WebP.',
+    sizeHint: 'حتى 4MB',
+  },
+  badgeIcon: {
+    aspect: 1,
+    min: { width: 256, height: 256 },
+    max: { width: 512, height: 512 },
+    maxBytes: 2 * 1024 * 1024,
+    transparent: true,
+    quality: 0.95,
+    purpose: 'badge-icons',
+    hint: 'أيقونة مربّعة بدقة 256×256 على الأقل. PNG بخلفية شفافة أفضل — نحفظ الشفافية.',
+    sizeHint: 'حتى 2MB',
+  },
+} as const satisfies Record<string, ImageSpec>;
+
+export type ImageSpecKey = keyof typeof IMAGE_SPECS;
+
 export type CropRect = {
   x: number;
   y: number;
@@ -26,41 +114,51 @@ export function cropPreviewStyle(
   };
 }
 
-export function validateProductImage(
+const megabytes = (bytes: number) => Math.round(bytes / (1024 * 1024));
+
+export function validateImage(
   file: Pick<File, "type" | "size">,
   size: { width: number; height: number },
+  spec: ImageSpec,
 ): string | null {
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
     return "اختر صورة بصيغة JPG أو PNG أو WebP.";
   }
-  if (file.size > PRODUCT_IMAGE_MAX_BYTES) {
-    return "حجم الصورة يجب ألا يتجاوز 12MB.";
+  if (file.size > spec.maxBytes) {
+    return `حجم الصورة يجب ألا يتجاوز ${megabytes(spec.maxBytes)}MB.`;
   }
-  if (
-    size.width < PRODUCT_IMAGE_MIN.width ||
-    size.height < PRODUCT_IMAGE_MIN.height
-  ) {
-    return "أبعاد الصورة يجب ألا تقل عن 1280×720.";
+  if (size.width < spec.min.width || size.height < spec.min.height) {
+    return `أبعاد الصورة يجب ألا تقل عن ${spec.min.width}×${spec.min.height}.`;
   }
   return null;
+}
+
+/** غلاف المنتج — الشكل الافتراضي، ويبقى للنداءات القائمة. */
+export function validateProductImage(
+  file: Pick<File, "type" | "size">,
+  size: { width: number; height: number },
+): string | null {
+  return validateImage(file, size, IMAGE_SPECS.product);
 }
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
 
+/** مستطيل القصّ الأكبر بنسبة `aspect` داخل الأصل، مُزاحاً ومقصوصاً داخله. */
 export function coverCrop(
   source: { width: number; height: number },
   zoom = 1,
   offsetX = 0,
   offsetY = 0,
+  aspect = 16 / 9,
 ): CropRect {
   const safeZoom = clamp(zoom, 1, 3);
   const sourceRatio = source.width / source.height;
   const width =
-    sourceRatio >= 16 / 9
-      ? (source.height * 16) / 9 / safeZoom
+    sourceRatio >= aspect
+      ? (source.height * aspect) / safeZoom
       : source.width / safeZoom;
-  const height = (width * 9) / 16;
+  const height = width / aspect;
   const maxX = source.width - width;
   const maxY = source.height - height;
   return {
@@ -71,27 +169,37 @@ export function coverCrop(
   };
 }
 
-export function outputSize(crop: CropRect): { width: number; height: number } {
-  const scale = Math.min(1, 1920 / crop.width, 1080 / crop.height);
+/**
+ * أبعاد المخرَج — **لا تكبير أبداً**.
+ *
+ * تكبير قصاصة 300×300 إلى 800×800 لا يضيف تفصيلاً واحداً، ويضاعف حجم
+ * الملف على كل من يفتح الصفحة. `Math.min(1, …)` هو ما يمنع ذلك.
+ */
+export function outputSize(
+  crop: CropRect,
+  max: { width: number; height: number } = { width: 1920, height: 1080 },
+): { width: number; height: number } {
+  const scale = Math.min(1, max.width / crop.width, max.height / crop.height);
   return {
     width: Math.round(crop.width * scale),
     height: Math.round(crop.height * scale),
   };
 }
 
-export async function processProductImage(
+export async function processImage(
   file: File,
   crop: CropRect,
+  spec: ImageSpec,
 ): Promise<File> {
   const bitmap = await createImageBitmap(file, {
     imageOrientation: "from-image",
   });
   try {
-    const size = outputSize(crop);
+    const size = outputSize(crop, spec.max);
     const canvas = document.createElement("canvas");
     canvas.width = size.width;
     canvas.height = size.height;
-    const context = canvas.getContext("2d", { alpha: false });
+    const context = canvas.getContext("2d", { alpha: spec.transparent });
     if (!context) throw new Error("تعذّرت معالجة الصورة في هذا المتصفح");
     context.imageSmoothingEnabled = true;
     context.imageSmoothingQuality = "high";
@@ -111,10 +219,10 @@ export async function processProductImage(
         (value) =>
           value ? resolve(value) : reject(new Error("تعذّر إنشاء WebP")),
         "image/webp",
-        0.92,
+        spec.quality,
       ),
     );
-    const stem = file.name.replace(/\.[^.]+$/, "") || "product-cover";
+    const stem = file.name.replace(/\.[^.]+$/, "") || "image";
     return new File([blob], `${stem}.webp`, {
       type: "image/webp",
       lastModified: Date.now(),
@@ -122,4 +230,8 @@ export async function processProductImage(
   } finally {
     bitmap.close();
   }
+}
+
+export function processProductImage(file: File, crop: CropRect): Promise<File> {
+  return processImage(file, crop, IMAGE_SPECS.product);
 }

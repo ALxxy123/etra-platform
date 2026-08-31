@@ -915,3 +915,17 @@
   font-weight: var(--fw-semibold, 600);
   cursor: pointer;
 }
+
+/*
+ * صورة الكاتب والمعلّق.
+ *
+ * السطر صار يحمل صورةً ونصّاً، فيلزم محاذاتهما رأسياً — وإلا جلست الدائرة
+ * على خطّ الأساس ودُفع النصّ لأسفل.
+ */
+.blog-article__meta,
+.blog-comment__author {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}

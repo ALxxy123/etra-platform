@@ -6,10 +6,11 @@ const read = (name: string) =>
   readFileSync(resolve(import.meta.dirname, name), 'utf8')
 
 describe('public catalogue page wiring', () => {
-  it('يحسب جديد في المتجر من المصدر قبل القائمة المصفاة', () => {
+  it('يحسب «جديد» في المتجر من صفحة الخادم ويربط حالة البطاقات', () => {
     const source = read('storePublicPages.tsx')
 
-    expect(source).toContain('newestPublishedId(sourceCourses)')
+    // صار الترقيم خادمياً، فالمصدر هو ما وصل من الخادم لا لقطة الإقلاع.
+    expect(source).toContain('newestPublishedId(displayedCourses)')
     expect(source).not.toContain('newestPublishedId(filtered)')
     expect(source).toContain('isNew={c.id === newestId}')
     expect(source).toContain('ref={catalogue.rootRef}')

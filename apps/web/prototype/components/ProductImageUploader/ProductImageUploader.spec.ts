@@ -1,12 +1,25 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
+/**
+ * المنطق كلّه في `ImageUploader` الآن، و`ProductImageUploader` غلافٌ يثبّت
+ * مواصفة `product`. فالفحص يقع على الأصل، ويبقى على الغلاف أن يمرّر
+ * المواصفة الصحيحة — رافعٌ يرسل الغرض الخطأ يرفع غلاف المنتج تحت الأوسمة.
+ */
 const source = readFileSync(
+  new URL('../ImageUploader/ImageUploader.tsx', import.meta.url),
+  'utf8',
+)
+const wrapper = readFileSync(
   new URL('./ProductImageUploader.tsx', import.meta.url),
   'utf8',
 )
+const specs = readFileSync(
+  new URL('../../lib/productImage.ts', import.meta.url),
+  'utf8',
+)
 
-describe('ProductImageUploader', () => {
+describe('ImageUploader', () => {
   it('supports drag, crop, progress, retry, replace and removal accessibly', () => {
     for (const token of [
       'onDrop',
@@ -19,8 +32,8 @@ describe('ProductImageUploader', () => {
       expect(source).toContain(token)
     }
     expect(source).toContain('PRODUCT_IMAGE_ACCEPT')
-    expect(source).toContain('processProductImage')
-    expect(source).toContain('uploadProductImage')
+    expect(source).toContain('processImage')
+    expect(source).toContain('uploadImage')
   })
 
   /**
@@ -41,5 +54,44 @@ describe('ProductImageUploader', () => {
     // معاينة بلا تحذير تُقرأ حفظاً — والصورة تضيع بصمت.
     expect(source).toContain('لم تُرفع الصورة بعد')
     expect(source).toContain('اعتماد ورفع')
+  })
+
+  it('يقصّ بنسبة المواصفة لا بـ16:9 ثابتة', () => {
+    // كل نداء لـ`coverCrop` يمرّر `spec.aspect`؛ نسيان أحدها يقصّ الأيقونة
+    // المربّعة عريضةً فتظهر ممطوطة في القائمة.
+    const calls = source.match(/coverCrop\(/g) ?? []
+    expect(calls.length).toBeGreaterThan(0)
+    expect(source.match(/spec\.aspect/g)?.length).toBeGreaterThanOrEqual(
+      calls.length,
+    )
+  })
+
+  it('يوسم كل نسخة بمعرّف فريد — صفحة برافعين لا تكرّر المعرّف', () => {
+    expect(source).toContain('useId()')
+    expect(source).toContain('aria-labelledby={labelId}')
+    expect(source).not.toContain('id="product-image-label"')
+  })
+
+  it('الغلاف يثبّت مواصفة المنتج', () => {
+    expect(wrapper).toContain('spec="product"')
+  })
+})
+
+describe('مواصفات الصور', () => {
+  it('لكل غرض مواصفته: لا شكل واحد لكل الصور', () => {
+    for (const key of ['product', 'blogCover', 'avatar', 'badgeIcon']) {
+      expect(specs).toContain(`${key}:`)
+    }
+  })
+
+  it('أيقونة الوسام وحدها تحفظ الشفافية — التسطيح يرسم مربّعاً حولها', () => {
+    const badge = specs.slice(specs.indexOf('badgeIcon:'))
+    expect(badge.slice(0, 400)).toContain('transparent: true')
+  })
+
+  it('صورة الحساب مربّعة بسقف يمنع رفع ملف الكاميرا كما هو', () => {
+    const avatar = specs.slice(specs.indexOf('avatar:'), specs.indexOf('badgeIcon:'))
+    expect(avatar).toContain('aspect: 1')
+    expect(avatar).toContain('max: { width: 800, height: 800 }')
   })
 })

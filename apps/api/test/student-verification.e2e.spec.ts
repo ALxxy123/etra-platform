@@ -49,6 +49,23 @@ describeE2E('التوثيق الطلابي وخصمه (e2e)', () => {
   beforeAll(async () => {
     applyTestEnv();
     resetTestSchema();
+
+    // البوابة الخارجية تُجاب محلياً — بلا هذا يذهب إنشاء الدفعة إلى StreamPay
+    // الحقيقي بمفاتيح اختبار فيردّ ٤٠١. نفس أسلوب `payment-flow.e2e.spec.ts`.
+    // ولا يؤثّر على التقاط رموز البريد: ذاك يعترض `MailService.send` نفسها.
+    vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+      const url = String(input instanceof Request ? input.url : input);
+      const body = url.includes('/payment_links')
+        ? { id: 'sp_1', url: 'https://streampay.test/s/sp_1' }
+        : url.includes('/products')
+          ? { id: 'prod_1' }
+          : {};
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
     ({ app, prisma } = await createTestApp());
     http = () => request(app.getHttpServer());
 
@@ -99,6 +116,7 @@ describeE2E('التوثيق الطلابي وخصمه (e2e)', () => {
   }, 180_000);
 
   afterAll(async () => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     await app?.close();
   });

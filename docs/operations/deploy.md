@@ -51,3 +51,54 @@ node scripts/cranl-deploy.mjs             # نشر فعلي
 CranL يبني المستودع بنفسه (Railpack)، فمتغيّرات البناء — ومنها
 `NEXT_PUBLIC_SENTRY_DSN` و`NEXT_PUBLIC_POSTHOG_KEY` التي تُحقن وقت بناء
 الواجهة — تُضبط في لوحة CranL على التطبيق، لا في أسرار GitHub.
+
+### أصول CORS
+
+`WEB_ORIGIN` **قيمة واحدة** — تُبنى منها روابط البريد والشهادات وإعادة التوجيه
+بعد الدفع. لإضافة أصل مسموح به في CORS (نطاق `www` مثلاً) استخدم
+`EXTRA_CORS_ORIGINS` بقائمة مفصولة بفواصل؛ لا تُستعمل في بناء أي رابط.
+
+### نطاقات CSP
+
+السياسة صارمة: `img-src` و`connect-src` و`frame-src` لا تقبل `https:` المفتوح،
+والنطاقات المعروفة مُدرجة في الكود ومشتقّة من `R2_PUBLIC_URL` و`WEB_ORIGIN`
+و`SENTRY_DSN`. إن أضفت محتوى يشير إلى نطاق جديد (صورة مقال على مضيف خارجي
+مثلاً) **لن تُعرض** حتى يُدرج نطاقها. أضفه في لوحة CranL بلا نشر جديد:
+
+| المتغيّر | متى |
+|---|---|
+| `CSP_IMG_HOSTS` | نطاق صور أو ملفات وسائط جديد |
+| `CSP_CONNECT_HOSTS` | خدمة يتصل بها المتصفّح مباشرة (تحليلات، مراقبة) |
+| `CSP_FRAME_HOSTS` | مشغّل فيديو أو بوابة دفع تُؤطَّر داخل الصفحة |
+
+القيمة قائمة مفصولة بفواصل أو مسافات: `"https://a.example https://b.example"`.
+
+## خطوة يدوية في Bunny CDN — ترويسة CORS على الأصول
+
+⚠️ **لا تُنفَّذ من المستودع.** أمام `etra.sa` منطقة سحب Bunny
+(pull zone `6203786`) ثم Cloudflare. المنطقة تحقن على الأصول الثابتة:
+
+```
+access-control-allow-origin: *
+access-control-allow-headers: …
+access-control-expose-headers: …
+```
+
+وهذا مصدر تنبيه **Cross-Domain Misconfiguration** في OWASP ZAP على
+`/_next/static/*` — لا الخادم. الخادم لا يضيف CORS لأي أصل ثابت إطلاقاً.
+
+الجانب الخطر من التنبيه (اقتران `*` مع `Access-Control-Allow-Credentials: true`)
+عولج في الكود: الخادم لم يعد يرسل `Allow-Credentials` إلا لأصل مصرَّح به فعلاً.
+لإغلاق التنبيه كلياً:
+
+1. افتح لوحة Bunny ← Pull Zone `6203786` ← **Headers**.
+2. أطفئ **Add CORS header** (أو احصرها بنطاقات إترا وحدها).
+3. امسح الكاش، ثم تحقّق:
+   ```bash
+   curl -sI -H "Origin: https://evil-example.com" https://etra.sa/_next/static/chunks/<ملف>.js \
+     | grep -i access-control
+   ```
+   المخرَج المطلوب: لا شيء.
+
+`*` على أصل ثابت عام لا يسرّب بيانات بذاته (لا كوكيز ولا جلسة)، لكن إبقاءه
+يترك التنبيه قائماً في كل فحص لاحق.

@@ -72,8 +72,19 @@ describeE2E('صلاحيات الإدارة (e2e)', () => {
   });
 
   it('عُثر على مسارات إدارية للفحص', () => {
-    // بلا هذا الفحص يمرّ الملف كلّه صامتاً لو تغيّرت بنية الموجّه.
-    expect(adminRoutes.length).toBeGreaterThan(5);
+    // بلا هذا الفحص يمرّ الملف كلّه صامتاً لو تغيّرت بنية الموجّه في نسخة
+    // أحدث من express — فيصير المسح على قائمة فارغة ويبدو ناجحاً.
+    // الحدّ ٣٠ لا ٥: المنصة فيها عشرات المسارات الإدارية، وعدد ضئيل يعني
+    // أن القراءة التقطت جزءاً منها فقط.
+    console.log(`[rbac] مُسِح ${adminRoutes.length} مساراً إدارياً`);
+    expect(adminRoutes.length).toBeGreaterThan(30);
+
+    // ومن بينها مسارات الميزتين الجديدتين تحديداً
+    const paths = adminRoutes.map((r) => r.path);
+    expect(paths.some((p) => p.includes('/badges/admin'))).toBe(true);
+    expect(paths.some((p) => p.includes('/student-verification/admin'))).toBe(
+      true,
+    );
   });
 
   it('⛔ لا مسار إداري يُستجاب لطالب مصادَق', async () => {

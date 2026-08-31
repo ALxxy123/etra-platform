@@ -62,19 +62,75 @@ export async function hydratePrototypeFromBackend() {
   setPublishedBlogCount(blogPage.total)
 }
 
-/**
- * بحث خادمي حقيقي عبر كامل الكتالوج (وليس فقط الدورات المُحمّلة مسبقاً).
- * يعيد بطاقات بنفس شكل الـ fixtures عبر mapCourse.
+/*
+ * حُذفت `searchCoursesFromBackend`: كانت مسار البحث المنفصل في المتجر —
+ * تُستدعى عند الكتابة وحدها، وتُعيد قائمةً تحلّ محلّ لقطة الإقلاع. وصار
+ * `fetchStoreCatalogue` يمرّر البحث ضمن بقيّة المرشّحات في نداءٍ واحد
+ * مرقَّم، فلم يبق للمسار الثاني عمل — ومسارا جلبٍ لشاشة واحدة يتباعدان.
  */
-export async function searchCoursesFromBackend(
-  query: string,
-): Promise<PrototypeCourse[]> {
-  const q = query.trim()
-  if (q.length < 2) return []
-  const page = await get<{ items: ApiCourse[]; total: number }>(
-    `/courses?search=${encodeURIComponent(q)}&pageSize=48`,
+
+export type StoreCatalogue = {
+  items: PrototypeCourse[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+/** حجم صفحة المتجر — ثابت واحد تقرؤه الصفحة والاختبار معاً. */
+export const STORE_PAGE_SIZE = 24
+
+/**
+ * كتالوج المتجر: **كل ما يُباع** بترقيم خادمي.
+ *
+ * كانت صفحة المتجر تقرأ `sampleCourses` — لقطةً واحدة من ٢٤ دورة تُجلب مرّة
+ * عند إقلاع التطبيق. فمشكلتان: المعسكرات لا تصل أصلاً (`/courses` كان يفلتر
+ * `kind: COURSE`) فيظهر متجر صاحب معسكرات فارغاً، والمنتج الخامس والعشرون
+ * لا يُبلَغ أبداً مهما صُفِّي أو رُتِّب.
+ *
+ * والتصفية والترتيب صارا على الخادم أيضاً: تصفية ٢٤ صفاً في المتصفّح تُخفي
+ * ما لم يُحمَّل — «أرخص منتج» تعني أرخص ما في الصفحة الأولى لا في المتجر.
+ */
+export async function fetchStoreCatalogue(params: {
+  page?: number
+  pageSize?: number
+  search?: string
+  kind?: 'course' | 'bootcamp' | null
+  categoryId?: string | null
+  /** مفاتيح `CATALOG_PRICE_BANDS` في الباكند. */
+  priceBand?: string | null
+  /** مفاتيح `CATALOG_DURATION_BANDS` في الباكند. */
+  durationBand?: string | null
+  /** مفاتيح `CATALOG_SORTS` في الباكند. */
+  sort?: string | null
+}): Promise<StoreCatalogue> {
+  const page = Math.max(1, params.page ?? 1)
+  const pageSize = params.pageSize ?? STORE_PAGE_SIZE
+  const query = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+    kind:
+      params.kind === 'bootcamp'
+        ? 'BOOTCAMP'
+        : params.kind === 'course'
+          ? 'COURSE'
+          : 'all',
+  })
+  const search = params.search?.trim()
+  if (search) query.set('search', search)
+  if (params.categoryId) query.set('categoryId', params.categoryId)
+  if (params.priceBand) query.set('price', params.priceBand)
+  if (params.durationBand) query.set('duration', params.durationBand)
+  if (params.sort) query.set('sort', params.sort)
+
+  const result = await get<{ items: ApiCourse[]; total: number }>(
+    `/courses?${query.toString()}`,
   )
-  return page.items.map(mapCourse)
+  return {
+    items: result.items.map(mapCourse),
+    total: result.total,
+    page,
+    pageSize,
+  }
 }
 
 /**

@@ -32,36 +32,23 @@ const STARTER: Record<string, string> = {
   sql: 'SELECT title, price FROM courses WHERE is_free = false;',
 }
 
-const CLOSING_SCRIPT_TAG = `</${'script'}>`
-
 /**
- * مستند الصندوق الرملي: يلتقط `console` ويعيد المخرجات للنافذة الأم.
+ * مستند الصندوق الرملي: صفحة ثابتة على نفس الأصل تُحمَّل في `iframe` معزول.
  *
- * كود المستخدم يُمرَّر كنصّ إلى `new Function` بدل حقنه داخل وسم `script`:
- * الحقن النصّي يسمح لكود يحوي وسم إغلاق بالخروج منه وكتابة HTML في المستند.
- * الأثر محصور داخل الإطار على أي حال، لكن لا داعي لثغرة مجانية.
+ * كان الصندوق يُبنى بـ`srcdoc`، ومستند `srcdoc` **يرث CSP الصفحة الأم** — أي
+ * أنه كان يتطلّب `script-src 'unsafe-inline'` (و`'unsafe-eval'` لـ`new
+ * Function`) في سياسة الموقع كلّه. الصفحة المستقلّة تُقدَّم بسياستها الخاصة
+ * وحدها، فبقيت الميزة تعمل وخرج التساهل من سياسة بقيّة الصفحات.
  */
-function sandboxDocument(source: string, token: string): string {
-  return [
-    '<!doctype html><meta charset="utf-8"><script>',
-    '(function () {',
-    '  var out = [];',
-    '  function say() {',
-    '    out.push(Array.prototype.map.call(arguments, function (a) {',
-    '      try { return typeof a === "object" ? JSON.stringify(a) : String(a); }',
-    '      catch (e) { return String(a); }',
-    '    }).join(" "));',
-    '  }',
-    '  console.log = say; console.error = say; console.warn = say; console.info = say;',
-    '  try {',
-    `    new Function(${JSON.stringify(source)})();`,
-    '  } catch (e) {',
-    '    out.push(String(e && e.message ? e.message : e));',
-    '  }',
-    `  parent.postMessage({ token: ${JSON.stringify(token)}, output: out.join("\\n") }, "*");`,
-    '})();',
-    CLOSING_SCRIPT_TAG,
-  ].join('\n')
+const SANDBOX_URL = '/sandbox/playground.html'
+
+type RunMessage = { type: 'etra:run'; token: string; source: string }
+
+/** رمز ربط الطلب بجوابه — ليس رمز أمان، فالحماية من العزل لا من الرمز. */
+function runToken(): string {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2)
 }
 
 export function StudentCodePlayground() {
@@ -75,6 +62,8 @@ export function StudentCodePlayground() {
   const [notice, setNotice] = useState('')
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const tokenRef = useRef('')
+  const readyRef = useRef(false)
+  const pendingRef = useRef<RunMessage | null>(null)
 
   const query = new URLSearchParams({
     language,
@@ -89,29 +78,53 @@ export function StudentCodePlayground() {
     setOutput(saved.data?.lastOutput ?? '')
   }, [saved.data, saved.loading, language])
 
-  // استقبال مخرجات الصندوق الرملي — نطابق الرمز لنتجاهل أي رسالة غريبة
+  const postToSandbox = useCallback((message: RunMessage) => {
+    // الإطار في أصل معتم فلا يمكن توجيه الرسالة لأصل بعينه — والرسالة لا تحمل
+    // شيئاً سرّياً، إنما كود الطالب نفسه المعروض أمامه.
+    frameRef.current?.contentWindow?.postMessage(message, '*')
+  }, [])
+
+  // استقبال مخرجات الصندوق الرملي. نتحقّق أن المرسِل هو إطارنا نفسه (الأصل
+  // معتم فلا تنفع مطابقة event.origin)، ثم نطابق الرمز لتجاهل جواب متأخّر.
   useEffect(() => {
     function onMessage(event: MessageEvent) {
-      const payload = event.data as { token?: string; output?: string }
-      if (!payload || payload.token !== tokenRef.current) return
+      const frame = frameRef.current
+      if (!frame || event.source !== frame.contentWindow) return
+      const payload = event.data as {
+        type?: string
+        token?: string
+        output?: string
+      }
+      if (!payload) return
+      if (payload.type === 'etra:sandbox-ready') {
+        readyRef.current = true
+        const pending = pendingRef.current
+        pendingRef.current = null
+        if (pending) postToSandbox(pending)
+        return
+      }
+      if (payload.token !== tokenRef.current) return
       setOutput(payload.output ?? '')
       setRunning(false)
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [])
+  }, [postToSandbox])
 
   const run = useCallback(() => {
     if (!RUNNABLE.has(language)) return
-    const frame = frameRef.current
-    if (!frame) return
+    if (!frameRef.current) return
     setRunning(true)
     setOutput('')
-    tokenRef.current = Math.random().toString(36).slice(2)
-    frame.srcdoc = sandboxDocument(source, tokenRef.current)
+    const token = runToken()
+    tokenRef.current = token
+    const message: RunMessage = { type: 'etra:run', token, source }
+    // ضغطة مبكّرة قبل تحميل الإطار: تُحفظ وتُرسل فور جاهزيته.
+    if (readyRef.current) postToSandbox(message)
+    else pendingRef.current = message
     // حارس: كود يعلّق في حلقة لا نهائية لا يترك الزر «يعمل» إلى الأبد
     window.setTimeout(() => setRunning(false), 5_000)
-  }, [language, source])
+  }, [language, source, postToSandbox])
 
   async function save() {
     setSaving(true)
@@ -212,6 +225,7 @@ export function StudentCodePlayground() {
       <iframe
         ref={frameRef}
         title="بيئة تشغيل معزولة"
+        src={SANDBOX_URL}
         sandbox="allow-scripts"
         style={{ display: 'none' }}
       />

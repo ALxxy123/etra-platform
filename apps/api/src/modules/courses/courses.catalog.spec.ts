@@ -102,3 +102,76 @@ describe('CoursesService — فصل المعسكرات عن كتالوج الد�
     );
   });
 });
+
+/**
+ * كتالوج المتجر — **كل ما يُباع**.
+ *
+ * الفلتر `kind: 'COURSE'` كان ثابتاً في `listPublic`، فمرشّح «معسكرات» في
+ * شريط المتجر لا يطابق شيئاً أبداً، ومتجرٌ كلّ منتجاته معسكرات يفتحه صاحبه
+ * فيجده فارغاً. والافتراض يبقى `COURSE` لأن الرئيسية والبحث يعرضان دورات.
+ */
+describe('CoursesService — مرشّحات كتالوج المتجر', () => {
+  const whereOf = (list: ReturnType<typeof vi.fn>) =>
+    (list.mock.calls[0]?.[0] as { where: Record<string, unknown> }).where;
+  const orderOf = (list: ReturnType<typeof vi.fn>) =>
+    (list.mock.calls[0]?.[0] as { orderBy?: unknown }).orderBy;
+
+  it('`all` يرفع فلتر النوع فتصل المعسكرات إلى المتجر', async () => {
+    const list = vi.fn().mockResolvedValue([[], 0]);
+    const { service } = makeService({ list });
+
+    await service.listPublic({ page: 1, pageSize: 10, kind: 'all' });
+
+    const where = whereOf(list);
+    expect(where.status).toBe('PUBLISHED');
+    expect(where).not.toHaveProperty('kind');
+  });
+
+  it('`BOOTCAMP` يقصر النتائج على المعسكرات', async () => {
+    const list = vi.fn().mockResolvedValue([[], 0]);
+    const { service } = makeService({ list });
+
+    await service.listPublic({ page: 1, pageSize: 10, kind: 'BOOTCAMP' });
+
+    expect(whereOf(list).kind).toBe('BOOTCAMP');
+  });
+
+  it('مرشّح «مجاني» يلتقط `isFree` والسعر الصفري معاً', async () => {
+    const list = vi.fn().mockResolvedValue([[], 0]);
+    const { service } = makeService({ list });
+
+    await service.listPublic({ page: 1, pageSize: 10, priceBand: 'free' });
+
+    expect(whereOf(list).OR).toEqual([{ isFree: true }, { price: 0 }]);
+  });
+
+  it('نطاقات المدّة تستبعد الصفر — «غير محدّدة» ليست «قصيرة»', async () => {
+    const list = vi.fn().mockResolvedValue([[], 0]);
+    const { service } = makeService({ list });
+
+    await service.listPublic({ page: 1, pageSize: 10, durationBand: 'short' });
+
+    expect(whereOf(list).durationMinutes).toEqual({ gt: 0, lte: 600 });
+  });
+
+  it('الترتيب يصل إلى الاستعلام لا يُطبَّق على الصفحة المحمّلة', async () => {
+    const list = vi.fn().mockResolvedValue([[], 0]);
+    const { service } = makeService({ list });
+
+    await service.listPublic({ page: 1, pageSize: 10, sort: 'priceAsc' });
+
+    expect(orderOf(list)).toEqual({ price: 'asc' });
+  });
+
+  it('بلا مرشّحات: لا شروط سعر أو مدّة مقحَمة', async () => {
+    const list = vi.fn().mockResolvedValue([[], 0]);
+    const { service } = makeService({ list });
+
+    await service.listPublic({ page: 1, pageSize: 10 });
+
+    const where = whereOf(list);
+    expect(where).not.toHaveProperty('OR');
+    expect(where).not.toHaveProperty('durationMinutes');
+    expect(orderOf(list)).toBeUndefined();
+  });
+});

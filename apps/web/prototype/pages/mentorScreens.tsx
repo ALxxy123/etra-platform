@@ -11,6 +11,7 @@ import { ClipboardList, TrendingUp, Users, Wallet } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router-dom'
 import { Avatar } from '../components/Avatar/Avatar'
+import { ImageUploader } from '../components/ImageUploader/ImageUploader'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Card } from '../components/Card/Card'
@@ -131,6 +132,7 @@ type MentorProfileData = {
   fullName: string
   phone?: string | null
   bio?: string | null
+  avatarUrl?: string | null
 }
 
 type MentorStudentRow = {
@@ -1088,6 +1090,8 @@ export function MentorProfile() {
   const [fullName, setFullName] = useState('')
   const [phone, setPhone] = useState('')
   const [bio, setBio] = useState('')
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
+  const [avatarBusy, setAvatarBusy] = useState(false)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
   const [saved, setSaved] = useState(false)
@@ -1097,6 +1101,7 @@ export function MentorProfile() {
     setFullName(profile.data.fullName)
     setPhone(profile.data.phone ?? '')
     setBio(profile.data.bio ?? '')
+    setAvatarUrl(profile.data.avatarUrl ?? null)
   }, [profile.data, profile.status])
 
   async function saveProfile() {
@@ -1112,11 +1117,17 @@ export function MentorProfile() {
         fullName: fullName.trim(),
         phone: phone.trim(),
         bio: bio.trim(),
+        // فارغة لا `undefined`: الباكند يتجاهل `undefined` فلا تُمحى صورة.
+        avatarUrl: avatarUrl ?? '',
       })
-      updateBackendUser({ fullName: updated.fullName })
+      updateBackendUser({
+        fullName: updated.fullName,
+        avatarUrl: updated.avatarUrl ?? null,
+      })
       setFullName(updated.fullName)
       setPhone(updated.phone ?? '')
       setBio(updated.bio ?? '')
+      setAvatarUrl(updated.avatarUrl ?? null)
       setSaved(true)
     } catch (error) {
       setActionError(backendErrorMessage(error, 'تعذّر حفظ بيانات الحساب'))
@@ -1137,11 +1148,27 @@ export function MentorProfile() {
           <div className="mentor-grid mentor-grid--profile">
             <MentorPanel title="بطاقة المرشد">
               <div className="mentor-profile-card">
-                <Avatar name={fullName || data.fullName} size="lg" />
+                <Avatar
+                  name={fullName || data.fullName}
+                  src={avatarUrl ?? undefined}
+                  size="lg"
+                />
                 <h3>{fullName || data.fullName}</h3>
                 <p>مرشد في منصة إترا</p>
                 <Badge tone="brand">حساب مرشد</Badge>
               </div>
+              {/*
+                صورة المرشد تُعرض للطالب في بطاقة الدورة وجدول الجلسات
+                والمحادثة — فبقاؤها حرفاً واحداً يجعل المرشد مجهول الوجه في
+                منتج يُباع على ثقة الطالب به.
+              */}
+              <ImageUploader
+                label="صورتك الشخصية"
+                spec="avatar"
+                value={avatarUrl}
+                onChange={setAvatarUrl}
+                onBusyChange={setAvatarBusy}
+              />
             </MentorPanel>
             <MentorPanel title="بيانات الحساب">
               <div className="mentor-form-grid">
@@ -1179,11 +1206,15 @@ export function MentorProfile() {
               ) : null}
               <Button
                 variant="primary"
-                disabled={busy}
+                disabled={busy || avatarBusy}
                 onClick={saveProfile}
                 style={{ marginTop: 14 }}
               >
-                {busy ? 'جارٍ الحفظ…' : 'حفظ التغييرات'}
+                {busy
+                  ? 'جارٍ الحفظ…'
+                  : avatarBusy
+                    ? 'اعتمد الصورة أولاً'
+                    : 'حفظ التغييرات'}
               </Button>
             </MentorPanel>
           </div>

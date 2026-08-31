@@ -30,6 +30,37 @@ export const finalizeProductImageUploadSchema = z.object({
     ),
 });
 
+/**
+ * أغراض الصور — نسخة الحدود القصوى هنا سقفٌ عام، والحدّ الدقيق لكل غرض
+ * يُطبَّق في `StorageService` (`IMAGE_PURPOSES`) حيث تُفحص الصلاحية أيضاً.
+ */
+export const IMAGE_PURPOSE_VALUES = [
+  "product-images",
+  "blog-covers",
+  "badge-icons",
+  "avatars",
+] as const;
+
+export const createImageUploadSchema = z.object({
+  purpose: z.enum(IMAGE_PURPOSE_VALUES),
+  fileName: z.string().min(1).max(255),
+  contentType: z.enum(PRODUCT_IMAGE_TYPES),
+  fileSize: z
+    .number()
+    .int()
+    .positive()
+    .max(12 * 1024 * 1024),
+});
+
+export const finalizeImageUploadSchema = z.object({
+  purpose: z.enum(IMAGE_PURPOSE_VALUES),
+  // الشكل العام؛ ومطابقة البادئة للغرض تقع في الخدمة فلا يُعتمد مفتاحُ
+  // غرضٍ تحت اسم غرض آخر.
+  key: z
+    .string()
+    .regex(/^[a-z-]+\/\d{4}-\d{2}-\d{2}\/[\p{L}\p{N}-]+\.[a-z0-9]{1,8}$/u),
+});
+
 export class CreateVideoUploadDto extends createZodDto(
   createVideoUploadSchema,
 ) {}
@@ -39,4 +70,10 @@ export class CreateProductImageUploadDto extends createZodDto(
 ) {}
 export class FinalizeProductImageUploadDto extends createZodDto(
   finalizeProductImageUploadSchema,
+) {}
+export class CreateImageUploadDto extends createZodDto(
+  createImageUploadSchema,
+) {}
+export class FinalizeImageUploadDto extends createZodDto(
+  finalizeImageUploadSchema,
 ) {}

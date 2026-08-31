@@ -527,6 +527,32 @@
   border-radius: 14px;
 }
 
+/* حالة الخطأ تحمل زرّ إعادة المحاولة، فتحتاج مساحة رأسية بين النصّ والزرّ. */
+.store-products__empty > * + * {
+  margin-top: 14px;
+}
+
+/*
+  مُرقِّم الصفحات. المتجر صار يجلب صفحةً صفحة من الخادم، وبلا هذا الشريط لا
+  سبيل للوصول إلى المنتج الخامس والعشرين.
+*/
+.store-page__pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 28px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.store-page__pager span {
+  min-width: 72px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
 .store-products-modal__body {
   text-align: start;
 }
