@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Bell, BookOpen, ClipboardList, Lock, Star } from 'lucide-react'
+import {
+  Bell,
+  BookOpen,
+  CalendarDays,
+  ClipboardList,
+  Lock,
+  Star,
+} from 'lucide-react'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Avatar } from '../components/Avatar/Avatar'
@@ -283,8 +290,17 @@ function Progress({ value }: { value: number }) {
 function CourseTile({ course }: { course: StudentCourseView }) {
   return (
     <article className="student-course-tile">
-      <div className="student-course-tile__thumb">
-        <span>{course.domain}</span>
+      {/*
+        سطح متدرّج بأيقونة، لا نصّ.
+        كان الغلاف يطبع اسم التصنيف ثم يتكرّر التصنيف نفسه في سطر البيانات
+        أسفله — نفس الكلمة مرّتين في بطاقة واحدة، حشوٌ يُقرأ عطلاً.
+      */}
+      <div className="student-course-tile__thumb" aria-hidden>
+        {course.isBootcamp ? (
+          <CalendarDays size={28} strokeWidth={1.6} />
+        ) : (
+          <BookOpen size={28} strokeWidth={1.6} />
+        )}
       </div>
       <div className="student-course-tile__body">
         <Badge
@@ -309,7 +325,7 @@ function CourseTile({ course }: { course: StudentCourseView }) {
         {course.isBootcamp ? null : (
           <div className="student-course-tile__progress-row">
             <Progress value={course.progress} />
-            <strong>{course.progress}٪</strong>
+            <strong>{formatArPercent(course.progress)}</strong>
           </div>
         )}
         {/*
@@ -432,14 +448,37 @@ export function StudentHome() {
                       <Panel title="استمر من حيث توقفت">
                         {currentCourse ? (
                           <div className="student-current-course">
-                            <div className="student-current-course__visual">
-                              {currentCourse.domain}
+                            {/* أيقونة لا نصّ: التصنيف مذكور في الشارة أسفلها. */}
+                            <div
+                              className="student-current-course__visual"
+                              aria-hidden
+                            >
+                              {currentCourse.isBootcamp ? (
+                                <CalendarDays size={32} strokeWidth={1.6} />
+                              ) : (
+                                <BookOpen size={32} strokeWidth={1.6} />
+                              )}
                             </div>
                             <div>
                               <Badge tone="brand">{currentCourse.domain}</Badge>
                               <h3>{currentCourse.title}</h3>
-                              <p>آخر تقدّم محفوظ</p>
-                              <Progress value={currentCourse.progress} />
+                              {/*
+                                «آخر تقدّم محفوظ» عبارة إنشائية لا تخبر بشيء.
+                                المدة والتصنيف معلومتان حقيقيتان من الخادم.
+                              */}
+                              <p>{currentCourse.duration}</p>
+                              {/*
+                                الشريط كان بلا رقم هنا بينما تعرضه بطاقة
+                                «دوراتي» — شريطٌ بلا نسبة لا يُقرأ.
+                              */}
+                              {currentCourse.isBootcamp ? null : (
+                                <div className="student-course-tile__progress-row">
+                                  <Progress value={currentCourse.progress} />
+                                  <strong>
+                                    {formatArPercent(currentCourse.progress)}
+                                  </strong>
+                                </div>
+                              )}
                               <div className="student-actions-row">
                                 {/* وجهة تتبع النوع كبطاقة «دوراتي» تماماً. */}
                                 <Button

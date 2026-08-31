@@ -163,10 +163,9 @@
   align-items: center;
 }
 
-.student-current-course__visual,
+/* صناديق الفيديو تبقى داكنة: المشغّل يُعرض عليها. */
 .student-mini-video,
-.student-video-box,
-.student-course-tile__thumb {
+.student-video-box {
   display: grid;
   place-items: center;
   min-height: 150px;
@@ -177,6 +176,21 @@
   color: #fff;
   font-size: 26px;
   font-weight: 800;
+}
+
+/*
+ * غلاف بطاقة الدورة صار أهدأ وأقصر: كان يحمل نصّ التصنيف بحجم ٢٦ بكسل على
+ * تدرّج صارخ بارتفاع ١٥٠ بكسل، فيسرق الانتباه من عنوان الدورة — وهو
+ * المعلومة الحقيقية — ويكرّر كلمةً مكتوبةً أصلاً في السطر أسفله.
+ */
+.student-current-course__visual,
+.student-course-tile__thumb {
+  display: grid;
+  place-items: center;
+  min-height: 96px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #efeaff 0%, #f7f2ff 100%);
+  color: #5234b7;
 }
 
 .student-current-course h3,
@@ -272,9 +286,8 @@
 }
 
 .student-course-tile__thumb {
-  min-height: 150px;
+  min-height: 96px;
   border-radius: 0;
-  font-size: 18px;
 }
 
 .student-course-tile__body {

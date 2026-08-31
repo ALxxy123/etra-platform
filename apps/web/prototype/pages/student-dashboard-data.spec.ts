@@ -68,6 +68,15 @@ describe('student dashboard data truth', () => {
     }
   })
 
+  /*
+   * `{course.progress}٪` يطبع رقماً لاتينياً («45٪») بينما تعرض الرئيسية
+   * «٤٥٪» للرقم نفسه. التناقض بين شاشتين في المنصة الواحدة يُقرأ إهمالاً.
+   */
+  it('formats every percentage through the Arabic formatter', () => {
+    expect(source).not.toMatch(/\{\s*course\.progress\s*\}\s*٪/)
+    expect(source).toContain('formatArPercent(course.progress)')
+  })
+
   it('implements assignment filtering as an accessible control', () => {
     expect(source).toContain('setAssignmentTab')
     expect(source).toContain('filteredAssignments')
