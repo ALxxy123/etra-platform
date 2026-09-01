@@ -115,9 +115,7 @@ export function PublicFooter() {
           جميع الحقوق محفوظة لـ{BRAND.legalName}{' '}
           {formatArNumber(new Date().getFullYear())}
         </p>
-        <p className="editorial-footer__version">
-          الإصدار {BRAND.version}
-        </p>
+        {/* رقم الإصدار معلومة داخلية لا تخصّ الزائر — أُزيل من التذييل أيضاً. */}
       </div>
     </footer>
   )

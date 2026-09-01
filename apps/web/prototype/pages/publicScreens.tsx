@@ -1990,8 +1990,12 @@ export function LoginPage() {
               </li>
             </ul>
             <div className="login-page__brand-rule" aria-hidden />
+            {/*
+              أُزيل رقم الإصدار.
+              معلومة داخلية لا تعني الزائر، ووجودها في صفحة الدخول يُشعر
+              بمنتج قيد التجربة لا بمنصّة قائمة.
+            */}
             <p className="login-page__brand-quote">{BRAND.descriptor}</p>
-            <p className="login-page__brand-version">الإصدار {BRAND.version}</p>
           </aside>
         )}
       </div>
