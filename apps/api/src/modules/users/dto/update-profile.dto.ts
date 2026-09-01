@@ -15,6 +15,18 @@ export const updateProfileSchema = z.object({
 
 export class UpdateProfileDto extends createZodDto(updateProfileSchema) {}
 
+/**
+ * نشر ملفّ المرشد في صفحة «مرشدو إترا» — منفصل عن `updateProfileSchema`
+ * لأن الأول يخدم `PATCH /users/me` كذلك، ولا يُنشر مرشدٌ نفسه.
+ */
+export const updateMentorVisibilitySchema = z.object({
+  published: z.boolean(),
+});
+
+export class UpdateMentorVisibilityDto extends createZodDto(
+  updateMentorVisibilitySchema,
+) {}
+
 export const updateUserRoleSchema = z.object({
   role: z.enum([ROLES.ADMIN, ROLES.MENTOR, ROLES.STUDENT, ROLES.AMBASSADOR]),
 });

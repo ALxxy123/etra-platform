@@ -16,6 +16,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { UsersService } from './users.service';
 import {
   AssignMentorDto,
+  UpdateMentorVisibilityDto,
   UpdateProfileDto,
   UpdateUserRoleDto,
   UpdateUserStatusDto,
@@ -74,6 +75,19 @@ export class UsersController {
     @Body() dto: UpdateProfileDto,
   ) {
     return this.usersService.updateProfile(id, dto);
+  }
+
+  /**
+   * نشر ملفّ المرشد في صفحة «مرشدو إترا» أو سحبه. لا يظهر مرشدٌ للزائر
+   * إلا بمرورٍ من هنا — ربطُه بمعسكر منشور وحده لا ينشره.
+   */
+  @Roles(ROLES.ADMIN)
+  @Patch('admin/:id/mentor-visibility')
+  updateMentorVisibility(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateMentorVisibilityDto,
+  ) {
+    return this.usersService.setMentorPublished(id, dto.published);
   }
 
   @Roles(ROLES.ADMIN)

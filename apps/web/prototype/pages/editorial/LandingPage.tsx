@@ -48,12 +48,15 @@ const LEVEL_LABELS: Record<string, string> = {
   ADVANCED: "متقدم",
 };
 
-function uniqueMentors(bootcamps: Bootcamp[]): EditorialMentor[] {
+export function uniqueMentors(bootcamps: Bootcamp[]): EditorialMentor[] {
   const mentors = new Map<string, EditorialMentor>();
 
   for (const bootcamp of bootcamps) {
     const mentor = bootcamp.mentor;
     if (!mentor) continue;
+    // الارتباط بمعسكر منشور ليس قراراً بعرض الوجه. لا يُسرد إلا من نشره
+    // الأدمن من لوحة «ملفّات المرشدين».
+    if (mentor.publishedOnLanding !== true) continue;
     const current = mentors.get(mentor.id);
     if (current) {
       if (!current.programmes.includes(bootcamp.course.title)) {
@@ -407,7 +410,7 @@ export function LandingPage() {
             error={bootcamps.error}
             onRetry={bootcamps.retry}
             hasContent={mentors.length > 0}
-            emptyCopy="لا توجد ملفات مرشدين منشورة ضمن المعسكرات الحالية."
+            emptyCopy="لا توجد ملفّات مرشدين منشورة حالياً."
           >
             <div className="editorial-mentors__grid">
               {mentors.map((mentor) => (

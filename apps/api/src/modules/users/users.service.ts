@@ -67,6 +67,26 @@ export class UsersService {
     return mentors.map(toSafeUser);
   }
 
+  /**
+   * نشر ملفّ مرشد في الصفحة العامة أو سحبه — **للأدمن وحده**. عمداً خارج
+   * `updateProfile`: ذلك المسار يخدم `PATCH /users/me` أيضاً، فلو حمل هذا
+   * الحقل لنشر كلُّ مرشدٍ نفسه بنفسه، وهو ما جئنا نمنعه.
+   */
+  async setMentorPublished(
+    id: string,
+    published: boolean,
+  ): Promise<SafeUser> {
+    const user = await this.findByIdOrThrow(id);
+    if (user.role !== "MENTOR") {
+      throw new NotFoundException("المرشد غير موجود");
+    }
+    return toSafeUser(
+      await this.users.update(id, {
+        mentorPublishedAt: published ? new Date() : null,
+      }),
+    );
+  }
+
   async adminSummary() {
     const [
       totalUsers,
@@ -199,7 +219,9 @@ export class UsersService {
     const user = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.user.update({
         where: { id },
-        data: { role },
+        // من خرج من دور المرشد يخرج من صفحة المرشدين معه: قيمة نشرٍ معلّقة
+        // كانت ستعيده للصفحة لحظة عودته مرشداً دون قرار جديد.
+        data: { role, ...(role === "MENTOR" ? {} : { mentorPublishedAt: null }) },
       });
       await tx.refreshToken.updateMany({
         where: { userId: id, revokedAt: null },

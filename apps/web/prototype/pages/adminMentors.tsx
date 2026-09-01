@@ -23,6 +23,8 @@ type MentorProfile = {
   avatarUrl: string | null;
   bio: string | null;
   status: string;
+  /** طابع النشر في صفحة «مرشدو إترا» العامة — عدمي = غير منشور. */
+  mentorPublishedAt: string | null;
 };
 
 const NO_MENTORS: MentorProfile[] = [];
@@ -42,8 +44,34 @@ export function AdminMentors() {
   const [bio, setBio] = useState("");
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [publishBusyId, setPublishBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  /**
+   * النشر قرارٌ صريح: المرشد لا يظهر للزائر لمجرّد ارتباطه بمعسكر منشور.
+   */
+  async function togglePublished(mentor: MentorProfile) {
+    const publish = mentor.mentorPublishedAt === null;
+    setPublishBusyId(mentor.id);
+    setError(null);
+    setNotice(null);
+    try {
+      await backendPatch(`/users/admin/${mentor.id}/mentor-visibility`, {
+        published: publish,
+      });
+      setNotice(
+        publish
+          ? `نُشر ${mentor.fullName} في صفحة المرشدين.`
+          : `سُحب ${mentor.fullName} من صفحة المرشدين.`,
+      );
+      mentorsResource.retry();
+    } catch (err) {
+      setError(backendErrorMessage(err, "تعذّر تغيير حالة النشر."));
+    } finally {
+      setPublishBusyId(null);
+    }
+  }
 
   function openEdit(mentor: MentorProfile) {
     setEditingId(mentor.id);
@@ -88,7 +116,7 @@ export function AdminMentors() {
     <Container>
       <PageHeader
         title="المرشدون"
-        subtitle="الاسم والصورة والنبذة كما تظهر للزائر في صفحة المرشدين."
+        subtitle="الاسم والصورة والنبذة كما تظهر للزائر. لا يظهر مرشد في الصفحة العامة حتى تنشره من هنا."
       />
 
       {error ? (
@@ -219,12 +247,40 @@ export function AdminMentors() {
                   ),
               },
               {
+                key: "published",
+                header: "في صفحة المرشدين",
+                render: (row) =>
+                  row.mentorPublishedAt ? (
+                    <span className="etra-small" style={{ fontWeight: 700 }}>
+                      منشور
+                    </span>
+                  ) : (
+                    <span className="etra-small" style={{ opacity: 0.6 }}>
+                      غير منشور
+                    </span>
+                  ),
+              },
+              {
                 key: "actions",
                 header: "",
                 render: (row) => (
-                  <Button size="sm" variant="ghost" onClick={() => openEdit(row)}>
-                    تعديل الملف
-                  </Button>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void togglePublished(row)}
+                      disabled={publishBusyId === row.id}
+                    >
+                      {publishBusyId === row.id
+                        ? "…"
+                        : row.mentorPublishedAt
+                          ? "اسحب من الصفحة"
+                          : "انشر في الصفحة"}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => openEdit(row)}>
+                      تعديل الملف
+                    </Button>
+                  </div>
                 ),
               },
             ]}

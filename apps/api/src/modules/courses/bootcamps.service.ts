@@ -27,14 +27,40 @@ export interface BootcampView extends BootcampAvailability {
     fullName: string;
     avatarUrl: string | null;
     bio: string | null;
+    /**
+     * هل نشر الأدمن ملفّه في صفحة «مرشدو إترا»؟ ارتباطه بالمعسكر لا يكفي:
+     * صفحة المرشدين لا تسرد إلا من نُشر صراحةً.
+     */
+    publishedOnLanding: boolean;
   } | null;
   /** لا يُكشف إلا لمن اشترى — انظر `revealJoinLink`. */
   discordUrl?: string | null;
 }
 
 const MENTOR_SELECT = {
-  select: { id: true, fullName: true, avatarUrl: true, bio: true },
+  select: {
+    id: true,
+    fullName: true,
+    avatarUrl: true,
+    bio: true,
+    mentorPublishedAt: true,
+  },
 } as const;
+
+/** صفّ المرشد كما تُرجعه Prisma بـ`MENTOR_SELECT` — قبل ترجمته للعرض. */
+type MentorRow = {
+  id: string;
+  fullName: string;
+  avatarUrl: string | null;
+  bio: string | null;
+  mentorPublishedAt: Date | null;
+};
+
+function toMentorView(mentor: MentorRow | null): BootcampView['mentor'] {
+  if (!mentor) return null;
+  const { mentorPublishedAt, ...rest } = mentor;
+  return { ...rest, publishedOnLanding: mentorPublishedAt !== null };
+}
 
 @Injectable()
 export class BootcampsService {
@@ -363,7 +389,7 @@ export class BootcampsService {
   }
 
   private toView(
-    course: Course & { mentor: BootcampView['mentor'] },
+    course: Course & { mentor: MentorRow | null },
     seatsTaken: number,
     canSeePrivate: boolean,
   ): BootcampView {
@@ -374,7 +400,7 @@ export class BootcampsService {
         ? courseWithoutMentor
         : toPublicCourse(courseWithoutMentor),
       seatsTaken,
-      mentor,
+      mentor: toMentorView(mentor),
       ...(canSeePrivate ? { discordUrl: course.discordUrl } : {}),
     };
   }

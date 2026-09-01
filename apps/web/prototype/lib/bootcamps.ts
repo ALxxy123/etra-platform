@@ -24,6 +24,11 @@ export type BootcampMentor = {
   avatarUrl: string | null
   /** نبذة الأدمن عن المرشد — تُعرض في صفحة المرشدين الرئيسية. */
   bio?: string | null
+  /**
+   * نشره الأدمن في صفحة «مرشدو إترا». قد يغيب من استجابة قديمة، وعندها
+   * لا يُعرض: صمتُ الباكند ليس إذناً بالنشر.
+   */
+  publishedOnLanding?: boolean
 }
 
 export type Bootcamp = {
