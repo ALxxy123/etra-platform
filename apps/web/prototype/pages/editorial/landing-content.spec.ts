@@ -34,10 +34,18 @@ describe("approved ETRA homepage content", () => {
     expect(source).not.toMatch(/avatarUrl:\s*["']/);
   });
 
-  it("gates derived tracks and mentors on their source resources", () => {
+  /**
+   * كان القسم كلُّه رهن طلب المعسكرات. ولمّا صار للمرشدين مصدرٌ ثانٍ لا
+   * يمرّ بالشبكة، صار ربطه بالطلب يُخفي بطاقةً حاضرةً لتعثّر جلبٍ لا
+   * تحتاجه. الحالة تتبع مصدر القسم الفعلي لا أقرب طلبٍ إليه.
+   */
+  it("gates the mentors section on its own source, not on the bootcamps fetch", () => {
     const source = readFileSync(file, "utf8");
-    expect(source).toContain("status={bootcamps.status}");
+    expect(source).toContain("status={mentorsStatus}");
     expect(source).toContain('subject="mentors"');
+    expect(source).toMatch(
+      /FEATURED_MENTORS\.length > 0 \? "success" : bootcamps\.status/,
+    );
   });
 
   it("delegates bootcamp imagery to the shared cover source", () => {

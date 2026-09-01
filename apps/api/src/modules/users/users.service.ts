@@ -54,39 +54,6 @@ export class UsersService {
     return toSafeUser(await this.users.softDelete(id));
   }
 
-  /**
-   * ملفّات المرشدين للوحة الأدمن — الاسم والصورة والنبذة التي تُعرض للزائر
-   * في صفحة المرشدين. الأخذ من دورهم لا من جدول منفصل: المرشد مستخدمٌ
-   * له دور، وملفّه العام أجزاء من سجلّه لا كيان موازٍ يُصبحان متفاوتَين.
-   */
-  async listMentorsForAdmin(): Promise<SafeUser[]> {
-    const mentors = await this.prisma.user.findMany({
-      where: { role: "MENTOR", deletedAt: null },
-      orderBy: { fullName: "asc" },
-    });
-    return mentors.map(toSafeUser);
-  }
-
-  /**
-   * نشر ملفّ مرشد في الصفحة العامة أو سحبه — **للأدمن وحده**. عمداً خارج
-   * `updateProfile`: ذلك المسار يخدم `PATCH /users/me` أيضاً، فلو حمل هذا
-   * الحقل لنشر كلُّ مرشدٍ نفسه بنفسه، وهو ما جئنا نمنعه.
-   */
-  async setMentorPublished(
-    id: string,
-    published: boolean,
-  ): Promise<SafeUser> {
-    const user = await this.findByIdOrThrow(id);
-    if (user.role !== "MENTOR") {
-      throw new NotFoundException("المرشد غير موجود");
-    }
-    return toSafeUser(
-      await this.users.update(id, {
-        mentorPublishedAt: published ? new Date() : null,
-      }),
-    );
-  }
-
   async adminSummary() {
     const [
       totalUsers,

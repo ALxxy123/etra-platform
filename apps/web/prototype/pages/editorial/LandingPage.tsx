@@ -10,6 +10,7 @@ import { CampGridSkeleton } from "../../components/CampCard/CampCardSkeleton";
 import { BootcampCatalogue } from "../bootcampScreens";
 import { BootcampResourceState } from "./BootcampResourceState";
 import { EditorialDerivedState } from "./EditorialDerivedState";
+import { FEATURED_MENTORS, normalizeMentorName } from "./featuredMentors";
 import "./landing-editorial.css";
 
 type PublicCourse = {
@@ -32,7 +33,6 @@ type PublicCoursePage = {
 type EditorialMentor = {
   id: string;
   fullName: string;
-  programmes: string[];
   avatarUrl: string | null;
   bio: string | null;
 };
@@ -57,23 +57,43 @@ export function uniqueMentors(bootcamps: Bootcamp[]): EditorialMentor[] {
     // الارتباط بمعسكر منشور ليس قراراً بعرض الوجه. لا يُسرد إلا من نشره
     // الأدمن من لوحة «ملفّات المرشدين».
     if (mentor.publishedOnLanding !== true) continue;
-    const current = mentors.get(mentor.id);
-    if (current) {
-      if (!current.programmes.includes(bootcamp.course.title)) {
-        current.programmes.push(bootcamp.course.title);
-      }
-      continue;
-    }
+    // المعسكر مصدرُ العثور على المرشد لا صفةٌ تُعرض عنه: البطاقة تعرّف
+    // بالشخص — اسماً وصورة ونبذة — ولا تنسبه إلى برنامج بعينه.
+    if (mentors.has(mentor.id)) continue;
     mentors.set(mentor.id, {
       id: mentor.id,
       fullName: mentor.fullName,
-      programmes: [bootcamp.course.title],
       avatarUrl: mentor.avatarUrl ?? null,
       bio: mentor.bio ?? null,
     });
   }
 
   return Array.from(mentors.values());
+}
+
+/**
+ * مرشدو الصفحة: من عرّفتهم الواجهة، ومن نشره الأدمن من الخادم.
+ *
+ * الترتيب مقصود — الثابتون أوّلاً لأنهم لا يعتمدون على شبكة. والمطابقة
+ * بالاسم المُوحَّد تمنع ازدواج الوجه لو صار للمعرَّف هنا حسابٌ منشور
+ * لاحقاً؛ عندها تفوز نسخة الخادم لأنها هي التي يحرّرها الأدمن.
+ */
+export function landingMentors(bootcamps: Bootcamp[]): EditorialMentor[] {
+  const fromBackend = uniqueMentors(bootcamps);
+  const claimed = new Set(
+    fromBackend.map((mentor) => normalizeMentorName(mentor.fullName)),
+  );
+
+  const featured = FEATURED_MENTORS.filter(
+    (mentor) => !claimed.has(normalizeMentorName(mentor.fullName)),
+  ).map((mentor) => ({
+    id: mentor.id,
+    fullName: mentor.fullName,
+    avatarUrl: mentor.avatarUrl,
+    bio: mentor.bio,
+  }));
+
+  return [...featured, ...fromBackend];
 }
 
 function mentorInitials(fullName: string) {
@@ -181,7 +201,12 @@ export function LandingPage() {
     isEmpty: isEmptyCourses,
     errorMessage: "تعذّر تحميل الدورات. حاول مجدداً.",
   });
-  const mentors = uniqueMentors(bootcamps.data);
+  const mentors = landingMentors(bootcamps.data);
+  // المرشدون المعرَّفون في الواجهة لا يمرّون بالشبكة، فلا يُخفيهم تعثّر طلب
+  // المعسكرات ولا انتظاره. حالة القسم تتبع مصدره الفعلي: ما دامت فيه بطاقة
+  // ثابتة فهو جاهز، وإلا فهو رهن الطلب الذي يجلب مرشدي الخادم وحدهم.
+  const mentorsStatus =
+    FEATURED_MENTORS.length > 0 ? "success" : bootcamps.status;
   const newestId = newestPublishedId(
     bootcamps.data.map(({ course }) => ({
       id: course.id,
@@ -405,7 +430,7 @@ export function LandingPage() {
             </div>
           </div>
           <EditorialDerivedState
-            status={bootcamps.status}
+            status={mentorsStatus}
             subject="mentors"
             error={bootcamps.error}
             onRetry={bootcamps.retry}
@@ -438,18 +463,10 @@ export function LandingPage() {
                     </span>
                   )}
                   <h3>{mentor.fullName}</h3>
-                  {/* نبذة الأدمن أوّلاً — كُتبت لتُعرِف. ومعسكراته الحالية
-                      احتياطاً لمن لم تُكتب نبذته بعد. */}
-                  <p className="editorial-mentor-card__bio">
-                    {mentor.bio ??
-                      `إرشاد تطبيقي في ${mentor.programmes.join("، ")}`}
-                  </p>
-                  {mentor.programmes.length ? (
-                    <ul className="editorial-mentor-card__programmes">
-                      {mentor.programmes.map((programme) => (
-                        <li key={programme}>{programme}</li>
-                      ))}
-                    </ul>
+                  {/* النبذة وحدها تُعرِّف بالمرشد. من لم تُكتب نبذته لا
+                      يُلفَّق له سطر: البطاقة تكتفي بالاسم والصورة. */}
+                  {mentor.bio ? (
+                    <p className="editorial-mentor-card__bio">{mentor.bio}</p>
                   ) : null}
                 </article>
               ))}

@@ -184,7 +184,6 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
         label: "طلبات انضمام إرشاد",
         icon: UserPlus,
       },
-      { to: "/admin/mentors", label: "المرشدون", icon: GraduationCap },
       {
         to: "/admin/student-verification",
         label: "التوثيق الطلابي",

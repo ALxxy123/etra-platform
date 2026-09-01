@@ -16,7 +16,6 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { UsersService } from './users.service';
 import {
   AssignMentorDto,
-  UpdateMentorVisibilityDto,
   UpdateProfileDto,
   UpdateUserRoleDto,
   UpdateUserStatusDto,
@@ -54,40 +53,6 @@ export class UsersController {
       pageSize: Number(pageSize),
       where: role ? { role: role as never } : undefined,
     });
-  }
-
-  /** ملفّات المرشدين (الاسم والصورة والنبذة) — تظهر للزائر في صفحة المرشدين. */
-  @Roles(ROLES.ADMIN)
-  @Get('admin/mentors')
-  listMentors() {
-    return this.usersService.listMentorsForAdmin();
-  }
-
-  /**
-   * الأدمن يعدّل ملفّ مرشد (الاسم والصورة والنبذة). نفس قواعد `PATCH
-   * /users/me` — DTO واحد فلا تتفاوت قواعد التحقق بين من يعدّل ملفّه
-   * ومن يعدّل ملفّ غيره.
-   */
-  @Roles(ROLES.ADMIN)
-  @Patch('admin/:id/profile')
-  updateMentorProfile(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: UpdateProfileDto,
-  ) {
-    return this.usersService.updateProfile(id, dto);
-  }
-
-  /**
-   * نشر ملفّ المرشد في صفحة «مرشدو إترا» أو سحبه. لا يظهر مرشدٌ للزائر
-   * إلا بمرورٍ من هنا — ربطُه بمعسكر منشور وحده لا ينشره.
-   */
-  @Roles(ROLES.ADMIN)
-  @Patch('admin/:id/mentor-visibility')
-  updateMentorVisibility(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: UpdateMentorVisibilityDto,
-  ) {
-    return this.usersService.setMentorPublished(id, dto.published);
   }
 
   @Roles(ROLES.ADMIN)

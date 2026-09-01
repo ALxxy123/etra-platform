@@ -72,13 +72,19 @@ export const metadata: Metadata = {
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [
-      // شعار إترا نفسه لا رمز بديل — قُصّ من logo-ETRA.png إلى مربّع
-      // (favicon-etra*.png مولّدة منه).
+      // علامة مربّعة (حرف E المشطوف من شعار إترا على بلاطة التدرّج) لا الشعار
+      // الكتابي: قصّ كلمة ETRA كاملة في ١٦px كان يظهر لطخة داكنة غير مقروءة.
+      // المصدر `icon-etra.svg`، وملفات png مولّدة منه بـPlaywright.
+      { url: '/icon-etra.svg', type: 'image/svg+xml', sizes: 'any' },
       { url: '/favicon-etra-48.png', type: 'image/png', sizes: '48x48' },
       { url: '/favicon-etra-32.png', type: 'image/png', sizes: '32x32' },
       { url: '/favicon-etra-16.png', type: 'image/png', sizes: '16x16' },
     ],
-    apple: [{ url: '/etralogo.png' }],
+    // احتياط المتصفّحات القديمة والطلب الافتراضي `GET /favicon.ico`.
+    shortcut: [{ url: '/favicon.ico', type: 'image/x-icon' }],
+    // البلاطة نفسها لا `etralogo.png`: الأخير شعار عريض على خلفية بيضاء،
+    // فتقصّه iOS إلى مربّع ويحذف طرفَي الكلمة.
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180' }],
   },
   // لا `images` هنا: `app/opengraph-image.tsx` يولّدها ١٢٠٠×٦٣٠ ويحقن وسومها.
   // تعريفها في الموضعين يُخرج وسمَي `og:image` متعارضين.

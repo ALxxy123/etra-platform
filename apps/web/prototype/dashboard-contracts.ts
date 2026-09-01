@@ -394,13 +394,6 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: ["/coupons/admin", "/coupons/admin/:id"],
   },
   {
-    route: "/admin/mentors",
-    role: "ADMIN",
-    source: "apps/web/prototype/pages/adminMentors.tsx",
-    reads: ["/users/admin/mentors"],
-    writes: ["/users/admin/:id/profile"],
-  },
-  {
     route: "/admin/users",
     role: "ADMIN",
     source: "apps/web/prototype/pages/adminScreens.tsx",
