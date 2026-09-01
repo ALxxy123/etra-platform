@@ -35,6 +35,9 @@ export class MockPaymentProvider implements IPaymentProvider {
   }
 
   async verifyWebhook(rawBody: string): Promise<VerifiedWebhook> {
+    if (this.config.get<string>('NODE_ENV') === 'production') {
+      throw new Error('Mock payment webhooks are disabled in production');
+    }
     const body = JSON.parse(rawBody || '{}') as {
       id?: string;
       status?: string;

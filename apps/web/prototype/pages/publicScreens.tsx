@@ -1483,6 +1483,7 @@ export function RegisterPage() {
   const [formError, setFormError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [otpChallenge, setOtpChallenge] = useState<OtpChallenge | null>(null)
+  const nextPath = searchParams.get('next')
 
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -1545,7 +1546,15 @@ export function RegisterPage() {
             emailSent={otpChallenge.emailSent}
             onVerified={(session) => {
               saveBackendSession(session)
-              navigate(dashboardPathForRole(roleFromBackend(session.user.role)))
+              if (
+                nextPath &&
+                nextPath.startsWith('/') &&
+                !nextPath.startsWith('//')
+              ) {
+                navigate(nextPath)
+              } else {
+                navigate(dashboardPathForRole(roleFromBackend(session.user.role)))
+              }
             }}
             onBack={() => setOtpChallenge(null)}
           />
@@ -1909,7 +1918,18 @@ export function LoginPage() {
               </>
             ) : (
               <>
-                ليس لديك حساب؟ <Link to="/register">إنشاء حساب</Link>
+                ليس لديك حساب؟{' '}
+                <Link
+                  to={
+                    nextPath &&
+                    nextPath.startsWith('/') &&
+                    !nextPath.startsWith('//')
+                      ? `/register?next=${encodeURIComponent(nextPath)}`
+                      : '/register'
+                  }
+                >
+                  إنشاء حساب
+                </Link>
               </>
             )}
           </p>

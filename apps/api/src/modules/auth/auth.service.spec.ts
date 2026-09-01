@@ -2,6 +2,7 @@ import {
   HttpException,
   HttpStatus,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthService } from './auth.service';
@@ -60,6 +61,47 @@ describe('AuthService.register', () => {
     expect(createdUsers[0]).not.toHaveProperty('mentorProfile');
     expect(createdUsers[0]).not.toHaveProperty('ambassadorProfile');
   });
+});
+
+describe('AuthService.verifyOtp', () => {
+  it.each(['SUSPENDED', 'INACTIVE']) (
+    'does not reactivate a %s account with an old registration OTP',
+    async (status) => {
+      const update = vi.fn();
+      const verify = vi.fn();
+      const prisma = {
+        user: {
+          findFirst: vi.fn().mockResolvedValue({
+            id: 'user-1',
+            email: 'user@etra.sa',
+            status,
+            emailVerifiedAt: null,
+          }),
+          update,
+        },
+      };
+      const service = new AuthService(
+        prisma as never,
+        {} as never,
+        { get: vi.fn() } as never,
+        {} as never,
+        { issue: vi.fn(), verify } as never,
+        settingsStub(),
+        badgesStub(),
+      );
+
+      await expect(
+        service.verifyOtp({
+          email: 'user@etra.sa',
+          code: '123456',
+          purpose: 'REGISTER',
+        }),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+
+      expect(verify).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe('AuthService.loginWithGoogle', () => {

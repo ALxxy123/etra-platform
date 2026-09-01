@@ -5,6 +5,8 @@
  * توقيت الرياض، وما يُرسل `null` وما يُرسل نصاً فارغاً، ومرآة قيود القاعدة.
  */
 
+export type BootcampDeliveryMode = 'LIVE' | 'RECORDED'
+
 export type BootcampFormValues = {
   title: string
   slug: string
@@ -22,6 +24,10 @@ export type BootcampFormValues = {
   mentorId: string
   level: string
   status: string
+  /** `LIVE` جلسات بمواعيد، `RECORDED` محتوى جاهز بلا مواعيد. */
+  deliveryMode: BootcampDeliveryMode
+  /** معروض ولا يُشترى بعد. */
+  comingSoon: boolean
 }
 
 export const EMPTY_BOOTCAMP_FORM: BootcampFormValues = {
@@ -40,6 +46,8 @@ export const EMPTY_BOOTCAMP_FORM: BootcampFormValues = {
   mentorId: '',
   level: 'INTERMEDIATE',
   status: 'DRAFT',
+  deliveryMode: 'LIVE',
+  comingSoon: false,
 }
 
 /**
@@ -114,16 +122,20 @@ export function validateBootcampForm(form: BootcampFormValues): string | null {
     }
   }
 
-  const startsAt = riyadhInputToIso(form.startsAt)
-  const endsAt = riyadhInputToIso(form.endsAt)
-  if (form.startsAt.trim() && !startsAt) return 'تاريخ البداية غير صالح.'
-  if (form.endsAt.trim() && !endsAt) return 'تاريخ النهاية غير صالح.'
-  // نهاية بلا بداية لا ترفضها القاعدة، لكن الحالة تبقى «غير مجدول» أبداً
-  // مهما مرّ الوقت — فالنهاية وحدها لا تُقرأ إطلاقاً.
-  if (endsAt && !startsAt) return 'حدّد تاريخ البداية قبل تاريخ النهاية.'
-  // قيد `courses_dates_ordered`
-  if (startsAt && endsAt && endsAt < startsAt) {
-    return 'تاريخ النهاية قبل تاريخ البداية.'
+  // المعسكر المسجّل لا مواعيد جلسات له، والنموذج يُخفي حقلَي البداية والنهاية
+  // في وضعه — ففحصهما هنا يرفض حفظاً بسبب حقل لا يراه الأدمن أصلاً.
+  if (form.deliveryMode !== 'RECORDED') {
+    const startsAt = riyadhInputToIso(form.startsAt)
+    const endsAt = riyadhInputToIso(form.endsAt)
+    if (form.startsAt.trim() && !startsAt) return 'تاريخ البداية غير صالح.'
+    if (form.endsAt.trim() && !endsAt) return 'تاريخ النهاية غير صالح.'
+    // نهاية بلا بداية لا ترفضها القاعدة، لكن الحالة تبقى «غير مجدول» أبداً
+    // مهما مرّ الوقت — فالنهاية وحدها لا تُقرأ إطلاقاً.
+    if (endsAt && !startsAt) return 'حدّد تاريخ البداية قبل تاريخ النهاية.'
+    // قيد `courses_dates_ordered`
+    if (startsAt && endsAt && endsAt < startsAt) {
+      return 'تاريخ النهاية قبل تاريخ البداية.'
+    }
   }
   if (
     form.enrollmentClosesAt.trim() &&
@@ -151,6 +163,7 @@ export function bootcampPayload(
 ): Record<string, unknown> {
   const price = Number(form.price) || 0
   const trimmed = (value: string) => value.trim()
+  const recorded = form.deliveryMode === 'RECORDED'
 
   return {
     kind: 'BOOTCAMP',
@@ -170,8 +183,17 @@ export function bootcampPayload(
       : null,
     seats: trimmed(form.seats) ? Number(form.seats) : null,
     mentorId: trimmed(form.mentorId) || null,
-    startsAt: riyadhInputToIso(form.startsAt),
-    endsAt: riyadhInputToIso(form.endsAt),
+    deliveryMode: form.deliveryMode,
+    comingSoon: form.comingSoon,
+    /*
+     * المسجّل يُصفَّر تاريخاه صراحةً لا يُتركان.
+     *
+     * الحقلان مخفيّان في وضعه، فلو حُفظت قيمة قديمة عند التحويل من «مباشر»
+     * لبقيت في القاعدة تُحسب منها الحالة — فيصير معسكر «متاح فوراً» عند
+     * الأدمن و«ينطلق ٨ ديسمبر» عند الزائر، بفارقٍ لا يظهر في أي شاشة.
+     */
+    startsAt: recorded ? null : riyadhInputToIso(form.startsAt),
+    endsAt: recorded ? null : riyadhInputToIso(form.endsAt),
     enrollmentClosesAt: riyadhInputToIso(form.enrollmentClosesAt),
     discordUrl: trimmed(form.discordUrl) || null,
   }
@@ -195,6 +217,8 @@ type BootcampLike = {
     mentorId?: string | null
     level?: string | null
     status?: string | null
+    deliveryMode?: string | null
+    comingSoon?: boolean | null
   }
 }
 
@@ -223,5 +247,9 @@ export function bootcampToForm(bootcamp: BootcampLike): BootcampFormValues {
     mentorId: course.mentorId ?? bootcamp.mentor?.id ?? '',
     level: course.level ?? 'INTERMEDIATE',
     status: course.status ?? 'DRAFT',
+    // استجابة قديمة بلا الحقل تعني معسكراً أُنشئ قبل وجوده — وكلّها كانت
+    // مباشرة. الافتراض هنا هو نفسه الافتراض في القاعدة والمُحقِّق.
+    deliveryMode: course.deliveryMode === 'RECORDED' ? 'RECORDED' : 'LIVE',
+    comingSoon: course.comingSoon === true,
   }
 }

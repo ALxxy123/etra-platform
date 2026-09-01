@@ -88,6 +88,14 @@ describe('التحقّق — مرآة قيود القاعدة', () => {
     expect(validateBootcampForm(form({ slug: 'AI-Bootcamp' }))).toMatch(/slug/)
   })
 
+  it('المسجّل يتجاوز فحوص تاريخ البداية والنهاية — حقول مخفيّة لا تُرفض', () => {
+    const recorded = form({
+      deliveryMode: 'RECORDED',
+      endsAt: '2026-12-18T20:00',
+    })
+    expect(validateBootcampForm(recorded)).toBeNull()
+  })
+
   it('يرفض رابط ديسكورد غير صالح ويقبل https', () => {
     expect(validateBootcampForm(form({ discordUrl: 'discord.gg/etra' }))).toMatch(/ديسكورد/)
     expect(validateBootcampForm(form({ discordUrl: 'https://discord.gg/etra' }))).toBeNull()
@@ -132,6 +140,43 @@ describe('جسم الطلب', () => {
     expect(payload.compareAtPrice).toBe(650)
     expect(payload.seats).toBe(40)
     expect(payload.startsAt).toBe('2026-12-08T17:00:00.000Z')
+  })
+
+  it('المسجّل يُصفَّر تاريخاه صراحةً — لا تبقى قيم مخفيّة تُحسب', () => {
+    const payload = bootcampPayload(
+      form({
+        deliveryMode: 'RECORDED',
+        startsAt: '2026-12-08T20:00',
+        endsAt: '2026-12-18T20:00',
+      }),
+    )
+
+    expect(payload.deliveryMode).toBe('RECORDED')
+    expect(payload.startsAt).toBeNull()
+    expect(payload.endsAt).toBeNull()
+  })
+
+  it('يقرأ النوع من معسكر قائم ويؤمّن الاستجابات القديمة', () => {
+    const old = bootcampToForm({
+      mentor: null,
+      course: { title: 'ت', slug: 's', price: 0 },
+    })
+    // استجابة بلا الحقلين = معسكر أُنشئ قبل وجودهما، وكلّها كانت مباشرة
+    expect(old.deliveryMode).toBe('LIVE')
+    expect(old.comingSoon).toBe(false)
+
+    const recorded = bootcampToForm({
+      mentor: null,
+      course: {
+        title: 'ت',
+        slug: 's',
+        price: 0,
+        deliveryMode: 'RECORDED',
+        comingSoon: true,
+      },
+    })
+    expect(recorded.deliveryMode).toBe('RECORDED')
+    expect(recorded.comingSoon).toBe(true)
   })
 })
 

@@ -11,6 +11,14 @@
 export type BootcampState =
   /** لم يُجدول بعد — الأدمن أنشأه ولم يحدّد التواريخ */
   | 'UNSCHEDULED'
+  /**
+   * معسكر مسجّل بلا تواريخ — محتواه جاهز ويبدأه المشتري فوراً.
+   *
+   * حالة مستقلّة عن `UNSCHEDULED` رغم تطابق الحقول (`startsAt = null`):
+   * الأولى تقول «ينتظر موعداً» والثانية «لا موعد له أصلاً». دمجهما يعني عرض
+   * «التواريخ قريباً» على معسكر لا تواريخ له — انتظارٌ لا ينتهي أبداً.
+   */
+  | 'AVAILABLE'
   /** لم يبدأ */
   | 'UPCOMING'
   /** بين البداية والنهاية */
@@ -18,11 +26,17 @@ export type BootcampState =
   /** انتهى — يبقى قابلاً للبيع، والمشتري يحصل على التسجيلات */
   | 'ENDED';
 
+export type BootcampDeliveryMode = 'LIVE' | 'RECORDED';
+
 export interface BootcampTiming {
   startsAt: Date | null;
   endsAt: Date | null;
   enrollmentClosesAt: Date | null;
   seats: number | null;
+  /** يغيب في الاستدعاءات القديمة — يُقرأ `LIVE` وهو ما كان عليه كل معسكر. */
+  deliveryMode?: BootcampDeliveryMode | null;
+  /** قرار الأدمن بمنع الشراء قبل الإطلاق. */
+  comingSoon?: boolean | null;
 }
 
 export interface BootcampAvailability {
@@ -30,7 +44,7 @@ export interface BootcampAvailability {
   /** هل يمكن الشراء الآن؟ */
   enrollmentOpen: boolean;
   /** سبب الإغلاق — يُعرض للزائر بدل زرّ صامت لا يعمل */
-  closedReason: 'SOLD_OUT' | 'ENROLLMENT_CLOSED' | null;
+  closedReason: 'COMING_SOON' | 'SOLD_OUT' | 'ENROLLMENT_CLOSED' | null;
   /** `null` = مقاعد بلا حدّ */
   seatsLeft: number | null;
   /**
@@ -53,13 +67,18 @@ export function evaluateBootcamp(
   const closedByDate =
     timing.enrollmentClosesAt !== null && now >= timing.enrollmentClosesAt;
 
-  // الترتيب مقصود: «اكتملت المقاعد» أدقّ للزائر من «أُغلق التسجيل» حين
-  // يصدق الاثنان — الأولى تخبره أن غيره سبقه، والثانية توحي بخطأ توقيت.
-  const closedReason = soldOut
-    ? ('SOLD_OUT' as const)
-    : closedByDate
-      ? ('ENROLLMENT_CLOSED' as const)
-      : null;
+  // الترتيب مقصود:
+  // «قريباً» أوّلاً لأنها قرار أدمن صريح يسبق أي حساب — معسكر لم يُطلق بعد
+  // ومقاعده صفر ليس «اكتملت مقاعده»، فذلك يوحي بأن غيره سبقه إلى بيعٍ لم يفتح.
+  // ثم «اكتملت المقاعد» قبل «أُغلق التسجيل» حين يصدق الاثنان — الأولى تخبر
+  // الزائر أن غيره سبقه، والثانية توحي بخطأ توقيت.
+  const closedReason = timing.comingSoon
+    ? ('COMING_SOON' as const)
+    : soldOut
+      ? ('SOLD_OUT' as const)
+      : closedByDate
+        ? ('ENROLLMENT_CLOSED' as const)
+        : null;
 
   return {
     state,
@@ -72,7 +91,11 @@ export function evaluateBootcamp(
 }
 
 function resolveState(timing: BootcampTiming, now: Date): BootcampState {
-  if (!timing.startsAt) return 'UNSCHEDULED';
+  // المسجّل بلا تواريخ متاح لا «غير مجدول». وبتواريخ يُعامل كالمباشر: أدمن
+  // حدّد نافذة زمنية لمعسكر مسجّل قصد شيئاً بها، فلا نتجاهلها.
+  if (!timing.startsAt) {
+    return timing.deliveryMode === 'RECORDED' ? 'AVAILABLE' : 'UNSCHEDULED';
+  }
   if (now < timing.startsAt) return 'UPCOMING';
   // بلا تاريخ نهاية يبقى «جارياً» — ادّعاء انتهائه بلا دليل أسوأ من إبقائه.
   if (timing.endsAt && now > timing.endsAt) return 'ENDED';

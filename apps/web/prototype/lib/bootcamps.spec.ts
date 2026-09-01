@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bootcampPrimaryAction } from './bootcampEditorial'
-import { bootcampBadge, discountPercent, type Bootcamp } from './bootcamps'
+import { bootcampBadge, discountPercent, formatBootcampRange, type Bootcamp } from './bootcamps'
 
 function bootcamp(overrides: Partial<Bootcamp> = {}, course: Partial<Bootcamp['course']> = {}): Bootcamp {
   return {
@@ -77,6 +77,45 @@ describe('شارة البطاقة', () => {
   it('لا شارة لمعسكر عادي بلا خصم ولا ندرة', () => {
     expect(bootcampBadge(bootcamp({ seatsLeft: null }, { compareAtPrice: null }))).toBeNull()
   })
+
+  it('«قريباً» تسبق كل الشارات — قرار الأدمن يعلو على أي حساب', () => {
+    expect(
+      bootcampBadge(
+        bootcamp({ closedReason: 'COMING_SOON', enrollmentOpen: false }),
+      ),
+    ).toEqual({ text: 'قريباً', tone: 'brand' })
+
+    // حتى مع مقاعد اكتملت: «قريباً» لا «اكتملت المقاعد»
+    expect(
+      bootcampBadge(
+        bootcamp({
+          closedReason: 'COMING_SOON',
+          seatsLeft: 0,
+          enrollmentOpen: false,
+        }),
+      )?.text,
+    ).toBe('قريباً')
+  })
+
+  it('المسجّل المتاح شارة مستقلّة لا تلتبس بانتهاء بثّ مباشر', () => {
+    expect(
+      bootcampBadge(bootcamp({ state: 'AVAILABLE' })),
+    ).toEqual({ text: 'مسجّل — متاح الآن', tone: 'success' })
+    // وانتهى بثّ مباشر يبقى بنصّه القديم
+    expect(bootcampBadge(bootcamp({ state: 'ENDED' }))?.text).toBe(
+      'مسجَّل — تسجيلات',
+    )
+  })
+
+  it('المسجّل بلا تواريخ يعرض «متاح فور الشراء» لا انتظاراً لا ينتهي', () => {
+    expect(
+      formatBootcampRange(bootcamp({}, { startsAt: null, endsAt: null, deliveryMode: 'RECORDED' })),
+    ).toBe('متاح فور الشراء')
+
+    expect(
+      formatBootcampRange(bootcamp({}, { startsAt: null, endsAt: null })),
+    ).toBe('التواريخ قريباً')
+  })
 })
 
 it('لا يعرض دعوة شراء لمعسكر مغلق', () => {
@@ -85,4 +124,12 @@ it('لا يعرض دعوة شراء لمعسكر مغلق', () => {
       bootcamp({ enrollmentOpen: false, closedReason: 'ENROLLMENT_CLOSED' }),
     ),
   ).toBe('أُغلق التسجيل')
+})
+
+it('«قريباً» نصّ الدعوة لا رسالة إقفال', () => {
+  expect(
+    bootcampPrimaryAction(
+      bootcamp({ enrollmentOpen: false, closedReason: 'COMING_SOON' }),
+    ),
+  ).toBe('قريباً')
 })

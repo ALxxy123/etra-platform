@@ -54,6 +54,7 @@ export function formatCohortDuration(bootcamp: Bootcamp): string {
 
 export function bootcampPrimaryAction(bootcamp: Bootcamp): string {
   if (bootcamp.enrollmentOpen) return 'اكتشف المعسكر'
+  if (bootcamp.closedReason === 'COMING_SOON') return 'قريباً'
   if (bootcamp.closedReason === 'SOLD_OUT') return 'اكتملت المقاعد'
   return 'أُغلق التسجيل'
 }

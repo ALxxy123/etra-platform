@@ -49,6 +49,13 @@ export const createCourseSchema = z.object({
   seats: z.number().int().positive().nullable().optional(),
   enrollmentClosesAt: z.coerce.date().nullable().optional(),
   discordUrl: z.string().url().nullable().optional(),
+  /**
+   * نوع التسليم. `LIVE` افتراضاً — وهو ما كانت عليه كل المعسكرات قبل الحقل،
+   * فالطلب القديم الذي لا يرسله يبقى صحيحاً ولا يقلب معسكراً قائماً.
+   */
+  deliveryMode: z.enum(['LIVE', 'RECORDED']).default('LIVE'),
+  /** «قريباً»: معروض ولا يُشترى. قرار إداري صريح لا حالة محسوبة. */
+  comingSoon: z.boolean().default(false),
 });
 export type CreateCourseInput = z.infer<typeof createCourseSchema>;
 

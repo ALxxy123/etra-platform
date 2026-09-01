@@ -44,6 +44,46 @@ describe('حالة المعسكر', () => {
       'RUNNING',
     );
   });
+
+  it('المسجّل بلا تواريخ متاح لا غير مجدول — والاسترداد متاح', () => {
+    // «التواريخ قريباً» على معسكر لا مواعيد له انتظارٌ لا ينتهي أبداً
+    const recorded = {
+      ...scheduled,
+      startsAt: null,
+      endsAt: null,
+      deliveryMode: 'RECORDED' as const,
+    };
+
+    expect(evaluateBootcamp(recorded, 0)).toMatchObject({
+      state: 'AVAILABLE',
+      enrollmentOpen: true,
+      refundable: true,
+    });
+  });
+
+  it('المسجّل بتواريخ يُعامل كالمباشر — النافذة قرار الأدمن', () => {
+    const recorded = {
+      ...scheduled,
+      deliveryMode: 'RECORDED' as const,
+    };
+
+    expect(evaluateBootcamp(recorded, 0, at('2026-12-01T00:00:00Z')).state).toBe(
+      'UPCOMING',
+    );
+  });
+
+  it('«قريباً» يمنع الشراء ويسبق كل أسباب إغلاق أخرى', () => {
+    // مع مقاعد مفتوحة وتواريخ لم تُقفل — الإغلاق الوحيد قرار الأدمن
+    expect(evaluateBootcamp({ ...scheduled, comingSoon: true }, 0)).toMatchObject({
+      enrollmentOpen: false,
+      closedReason: 'COMING_SOON',
+    });
+
+    // حتى مع مقاعد اكتملت: «قريباً» تسبق «اكتملت المقاعد»
+    expect(evaluateBootcamp({ ...scheduled, comingSoon: true }, 40)).toMatchObject({
+      closedReason: 'COMING_SOON',
+    });
+  });
 });
 
 describe('التسجيل والمقاعد', () => {

@@ -87,6 +87,11 @@ export class MoyasarProvider implements IPaymentProvider {
   }
 
   async verifyWebhook(rawBody: string): Promise<VerifiedWebhook> {
+    if (this.config.get<string>('NODE_ENV') === 'production') {
+      throw new Error(
+        'Moyasar webhooks are disabled in production until signature verification is implemented',
+      );
+    }
     // ⚠️ Moyasar بوابة غير نشطة حالياً (البوابة النشطة StreamPay مع تحقق توقيع كامل).
     // لا تفعّل Moyasar في الإنتاج قبل تطبيق التحقق من التوقيع عبر MOYASAR_WEBHOOK_SECRET.
     const body = JSON.parse(rawBody || '{}') as {

@@ -8,7 +8,15 @@
 
 import { formatArNumber } from './formatAr'
 
-export type BootcampState = 'UNSCHEDULED' | 'UPCOMING' | 'RUNNING' | 'ENDED'
+export type BootcampState =
+  | 'UNSCHEDULED'
+  /** مسجّل بلا مواعيد — يبدأه المشتري فوراً. */
+  | 'AVAILABLE'
+  | 'UPCOMING'
+  | 'RUNNING'
+  | 'ENDED'
+
+export type BootcampDeliveryMode = 'LIVE' | 'RECORDED'
 
 export type BootcampMentor = {
   id: string
@@ -19,7 +27,7 @@ export type BootcampMentor = {
 export type Bootcamp = {
   state: BootcampState
   enrollmentOpen: boolean
-  closedReason: 'SOLD_OUT' | 'ENROLLMENT_CLOSED' | null
+  closedReason: 'COMING_SOON' | 'SOLD_OUT' | 'ENROLLMENT_CLOSED' | null
   seatsLeft: number | null
   seatsTaken: number
   refundable: boolean
@@ -43,6 +51,12 @@ export type Bootcamp = {
     startsAt: string | null
     endsAt: string | null
     seats: number | null
+    /**
+     * اختياريان: استجابة خادم أقدم من الحقلين لا تحملهما، ولا يصحّ أن نخترع
+     * لها نوعاً. الغياب يُقرأ `LIVE` و`false` — وهو ما كان عليه كل معسكر.
+     */
+    deliveryMode?: BootcampDeliveryMode | null
+    comingSoon?: boolean | null
     /**
      * الحقول أدناه يعيدها الخادم لكل معسكر، ولا تُقرأ إلا في لوحتي الأدمن
      * والمرشد — الصفحة العامة لا تعرض مسودّة ولا موعد إقفال.
@@ -91,9 +105,17 @@ export function formatBootcampDateTime(iso: string | null | undefined): string {
   }).format(date)
 }
 
+/** هل هذا معسكر محتواه مسجّل جاهز؟ */
+export function isRecordedBootcamp(bootcamp: Bootcamp): boolean {
+  return bootcamp.course.deliveryMode === 'RECORDED'
+}
+
 export function formatBootcampRange(bootcamp: Bootcamp): string {
   const { startsAt, endsAt } = bootcamp.course
-  if (!startsAt) return 'التواريخ قريباً'
+  // «التواريخ قريباً» على معسكر مسجّل انتظارٌ لا ينتهي: لا مواعيد له أصلاً.
+  if (!startsAt) {
+    return isRecordedBootcamp(bootcamp) ? 'متاح فور الشراء' : 'التواريخ قريباً'
+  }
   const from = formatBootcampDate(startsAt)
   return endsAt ? `${from} — ${formatBootcampDate(endsAt)}` : from
 }
@@ -102,7 +124,20 @@ export function formatBootcampRange(bootcamp: Bootcamp): string {
 export function bootcampBadge(
   bootcamp: Bootcamp,
 ): { text: string; tone: 'brand' | 'success' | 'warning' | 'gray' } | null {
+  // «قريباً» تسبق الجميع: قرار الأدمن بألّا يفتح البيع يعلو على أي حساب،
+  // ومعسكر لم يُطلق بعد لا يُقال عنه «اكتملت مقاعده».
+  if (bootcamp.closedReason === 'COMING_SOON') {
+    return { text: 'قريباً', tone: 'brand' }
+  }
   if (bootcamp.state === 'RUNNING') return { text: 'جارٍ الآن', tone: 'success' }
+  /*
+   * «متاح الآن» للمسجّل أصلاً، و«مسجَّل — تسجيلات» لمباشرٍ انتهى بثّه.
+   * النصّان متمايزان عمداً: الأول منتج مكتمل صُمّم ليُشاهَد بالوتيرة الذاتية،
+   * والثاني أثرٌ لجلسات فاتت — ولو تشابها لظنّ المشتري أنه فاته شيء.
+   */
+  if (bootcamp.state === 'AVAILABLE') {
+    return { text: 'مسجّل — متاح الآن', tone: 'success' }
+  }
   if (bootcamp.state === 'ENDED') return { text: 'مسجَّل — تسجيلات', tone: 'gray' }
   if (bootcamp.closedReason === 'SOLD_OUT') {
     return { text: 'اكتملت المقاعد', tone: 'gray' }

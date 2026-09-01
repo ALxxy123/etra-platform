@@ -294,6 +294,10 @@ const ADMIN_ONLY_FIELDS = [
   'mentorId',
   'discordUrl',
   'enrollmentClosesAt',
+  // قرارا بيع وعرض لا محتوى: مرشد يقلب معسكراً مباعاً إلى «قريباً» يوقف
+  // مبيعاته، ومرشد يقلبه «مسجّلاً» يلغي وعد الجلسات المباشرة لمن اشترى.
+  'deliveryMode',
+  'comingSoon',
 ] as const;
 
 export function stripCommerceFields<T extends Record<string, unknown>>(

@@ -123,6 +123,18 @@ export class AuthService {
       throw new BadRequestException('الرمز غير صحيح أو منتهي الصلاحية');
     }
 
+    // رمز التسجيل لا يعيد إحياء حساب غيّرت الإدارة حالته بعد إصدار الرمز.
+    // التسجيل وحده ينتقل من PENDING إلى ACTIVE؛ أما LOGIN فيتطلب حساباً نشطاً.
+    const allowedStatus =
+      input.purpose === 'REGISTER' ? 'PENDING' : 'ACTIVE';
+    if (user.status !== allowedStatus) {
+      throw new UnauthorizedException(
+        user.status === 'SUSPENDED'
+          ? 'الحساب موقوف، تواصل مع الدعم'
+          : 'الحساب غير نشط، تواصل مع الدعم',
+      );
+    }
+
     await this.otp.verify(user.id, input.purpose, input.code);
 
     const activated =

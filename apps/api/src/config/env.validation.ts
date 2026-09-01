@@ -153,5 +153,26 @@ export function validateEnv(config: Record<string, unknown>): Env {
       )}`,
     );
   }
+
+  if (parsed.data.NODE_ENV === 'production') {
+    if (parsed.data.PAYMENT_GATEWAY !== 'streampay') {
+      throw new Error(
+        '❌ Invalid environment variables:\nPAYMENT_GATEWAY must be streampay in production',
+      );
+    }
+
+    for (const key of [
+      'STREAMPAY_API_KEY',
+      'STREAMPAY_API_SECRET',
+      'STREAMPAY_WEBHOOK_SECRET',
+    ] as const) {
+      if (!parsed.data[key]) {
+        throw new Error(
+          `❌ Invalid environment variables:\n${key} is required in production`,
+        );
+      }
+    }
+  }
+
   return parsed.data;
 }

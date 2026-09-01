@@ -58,6 +58,11 @@ const STATUSES: Array<[string, string]> = [
   ["ARCHIVED", "مؤرشف"],
 ];
 
+const DELIVERY_MODES: Array<[string, string]> = [
+  ["LIVE", "بث مباشر — جلسات بمواعيد"],
+  ["RECORDED", "مسجّل — متاح فور الشراء"],
+];
+
 function statusTone(
   status: string | undefined,
 ): "success" | "warning" | "gray" {
@@ -329,38 +334,55 @@ export function AdminBootcamps() {
             />
           </div>
 
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr 1fr",
-              gap: 12,
-            }}
-          >
+          {form.deliveryMode === "RECORDED" ? (
+            <p className="etra-small" style={{ margin: 0 }}>
+              المعسكر المسجّل متاح فور الشراء — لا مواعيد جلسات له، فيُخفى
+              تاريخا البداية والنهاية ويُصفَّران عند الحفظ.
+            </p>
+          ) : (
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr 1fr",
+                gap: 12,
+              }}
+            >
+              <InputField
+                id="bc-starts"
+                label="بداية المعسكر"
+                type="datetime-local"
+                value={form.startsAt}
+                onChange={(e) => set({ startsAt: e.target.value })}
+                hint="بتوقيت الرياض"
+              />
+              <InputField
+                id="bc-ends"
+                label="نهاية المعسكر"
+                type="datetime-local"
+                value={form.endsAt}
+                onChange={(e) => set({ endsAt: e.target.value })}
+                hint="بتوقيت الرياض"
+              />
+              <InputField
+                id="bc-close"
+                label="إقفال التسجيل"
+                type="datetime-local"
+                value={form.enrollmentClosesAt}
+                onChange={(e) => set({ enrollmentClosesAt: e.target.value })}
+                hint="فارغ = يبقى مفتوحاً حتى نفاد المقاعد"
+              />
+            </div>
+          )}
+          {form.deliveryMode === "RECORDED" ? (
             <InputField
-              id="bc-starts"
-              label="بداية المعسكر"
-              type="datetime-local"
-              value={form.startsAt}
-              onChange={(e) => set({ startsAt: e.target.value })}
-              hint="بتوقيت الرياض"
-            />
-            <InputField
-              id="bc-ends"
-              label="نهاية المعسكر"
-              type="datetime-local"
-              value={form.endsAt}
-              onChange={(e) => set({ endsAt: e.target.value })}
-              hint="بتوقيت الرياض"
-            />
-            <InputField
-              id="bc-close"
+              id="bc-close-recorded"
               label="إقفال التسجيل"
               type="datetime-local"
               value={form.enrollmentClosesAt}
               onChange={(e) => set({ enrollmentClosesAt: e.target.value })}
-              hint="فارغ = يبقى مفتوحاً حتى نفاد المقاعد"
+              hint="اختياري — بيع محدود المدّة يصحّ للمسجّل أيضاً"
             />
-          </div>
+          ) : null}
 
           <div
             style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
@@ -390,7 +412,7 @@ export function AdminBootcamps() {
           </div>
 
           <div
-            style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
+            style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}
           >
             <SelectField
               id="bc-level"
@@ -416,7 +438,40 @@ export function AdminBootcamps() {
                 </option>
               ))}
             </SelectField>
+            <SelectField
+              id="bc-delivery"
+              label="نوع المعسكر"
+              value={form.deliveryMode}
+              onChange={(e) =>
+                set({ deliveryMode: e.target.value === "RECORDED" ? "RECORDED" : "LIVE" })
+              }
+            >
+              {DELIVERY_MODES.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </SelectField>
           </div>
+
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              fontSize: 14,
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={form.comingSoon}
+              onChange={(e) => set({ comingSoon: e.target.checked })}
+            />
+            قريباً — معروض ولا يُشترى بعد
+            <span className="etra-small">
+              يظهر بشارة «قريباً» ويُمنع الشراء في الخادم، لا في الزرّ فقط.
+            </span>
+          </label>
 
           <div style={{ display: "flex", gap: 8 }}>
             <Button
@@ -473,6 +528,16 @@ export function AdminBootcamps() {
                 ),
               },
               {
+                key: "delivery",
+                header: "النوع",
+                render: (row) =>
+                  row.course.deliveryMode === "RECORDED" ? (
+                    <Badge tone="success">مسجّل</Badge>
+                  ) : (
+                    <Badge tone="gray">بث مباشر</Badge>
+                  ),
+              },
+              {
                 key: "dates",
                 header: "المواعيد (الرياض)",
                 render: (row) =>
@@ -483,6 +548,8 @@ export function AdminBootcamps() {
                         ? ` ← ${formatBootcampDateTime(row.course.endsAt)}`
                         : ""}
                     </span>
+                  ) : row.course.deliveryMode === "RECORDED" ? (
+                    <span className="etra-small">متاح فور الشراء</span>
                   ) : (
                     <span className="etra-small">غير مجدول</span>
                   ),

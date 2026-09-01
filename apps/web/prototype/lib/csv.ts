@@ -3,9 +3,17 @@
  * ما دامت البيانات معروضة أصلاً في الصفحة.
  */
 
-/** يقتبس الحقل إن حوى فاصلة أو اقتباساً أو سطراً جديداً (RFC 4180). */
-function escapeCell(value: string | number | null | undefined): string {
-  const text = value === null || value === undefined ? '' : String(value)
+/** يعطّل صيغ الجداول ثم يطبّق اقتباس RFC 4180. */
+export function escapeCsvCell(
+  value: string | number | null | undefined,
+): string {
+  let text = value === null || value === undefined ? '' : String(value)
+  // Excel/Sheets قد يفسّران الحقل كصيغة حتى بعد مسافات أو محارف تحكّم.
+  // نضع apostrophe قبل أول محرف خطر مع إبقاء المسافات كما هي.
+  const formulaIndex = text.search(/[^ ]/)
+  if (formulaIndex >= 0 && /^[=+\-@\t\r\n]/.test(text.slice(formulaIndex))) {
+    text = `${text.slice(0, formulaIndex)}'${text.slice(formulaIndex)}`
+  }
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
@@ -15,7 +23,7 @@ export function downloadCsv(
   rows: Array<Array<string | number | null | undefined>>,
 ): void {
   const body = [headers, ...rows]
-    .map((row) => row.map(escapeCell).join(','))
+    .map((row) => row.map(escapeCsvCell).join(','))
     .join('\r\n')
 
   // BOM ضروري ليفتح Excel النص العربي بترميز UTF-8 بدل خربشة

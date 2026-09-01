@@ -465,9 +465,11 @@ export function BootcampDetailPage() {
   const status = bootcamp.enrollmentOpen
     ? bootcamp.state === "RUNNING"
       ? "جارٍ الآن"
-      : bootcamp.state === "ENDED"
-        ? "التسجيلات والمواد متاحة"
-        : "التسجيل مفتوح"
+      : bootcamp.state === "AVAILABLE"
+        ? "متاح الآن"
+        : bootcamp.state === "ENDED"
+          ? "التسجيلات والمواد متاحة"
+          : "التسجيل مفتوح"
     : action;
 
   async function buyNow() {
@@ -554,7 +556,13 @@ export function BootcampDetailPage() {
 
         <header className="bootcamp-detail__header">
           <div className="bootcamp-detail__copy">
-            <p className="bootcamp-detail__eyebrow">معسكر تطبيقي مباشر</p>
+            {/* النوع يُشتقّ لا يُكتب ثابتاً: «مباشر» على معسكر مسجّل ادّعاء
+                لا تعرفه القاعدة، ويظنّ المشتري أن جلساتها قادمة. */}
+            <p className="bootcamp-detail__eyebrow">
+              {course.deliveryMode === "RECORDED"
+                ? "معسكر مسجّل — يبدأ فور التسجيل"
+                : "معسكر تطبيقي مباشر"}
+            </p>
             <h1>{course.title}</h1>
             {/*
               وصف الأدمن ببنيته: كان يُعرض في `<p>` واحد، فالعناوين والنقاط

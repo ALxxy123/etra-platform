@@ -108,6 +108,45 @@ describe('BootcampsService public privacy', () => {
 });
 
 /**
+ * منع الشراء حراسةً في الخادم لا في الزرّ فقط.
+ */
+describe('BootcampsService.ensurePurchasable', () => {
+  it('يرفض «قريباً» برسالة عربية واضحة', async () => {
+    const { prisma, bootcamps } = service();
+    prisma.course.findFirst.mockResolvedValue({
+      kind: 'BOOTCAMP',
+      seats: 20,
+      startsAt: new Date('2030-01-01T00:00:00.000Z'),
+      endsAt: null,
+      enrollmentClosesAt: null,
+      deliveryMode: 'LIVE',
+      comingSoon: true,
+    });
+    prisma.enrollment.groupBy.mockResolvedValue([]);
+
+    await expect(bootcamps.ensurePurchasable('course-1')).rejects.toThrow(
+      'لم يُفتح التسجيل',
+    );
+  });
+
+  it('يقبل المعسكر المفتوح بلا علامة «قريباً»', async () => {
+    const { prisma, bootcamps } = service();
+    prisma.course.findFirst.mockResolvedValue({
+      kind: 'BOOTCAMP',
+      seats: 20,
+      startsAt: new Date('2030-01-01T00:00:00.000Z'),
+      endsAt: null,
+      enrollmentClosesAt: null,
+      deliveryMode: 'LIVE',
+      comingSoon: false,
+    });
+    prisma.enrollment.groupBy.mockResolvedValue([]);
+
+    await expect(bootcamps.ensurePurchasable('course-1')).resolves.toBeUndefined();
+  });
+});
+
+/**
  * تجاوز السعة عند التسوية.
  *
  * المال أُخذ فعلاً، فالوصول يُمنح دائماً — والدالّة تُشعر ولا ترمي. لو رمت
