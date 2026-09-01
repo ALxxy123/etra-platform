@@ -69,6 +69,21 @@ export const CONTACT = {
   phoneDisplay: '+966 55 145 9985',
 } as const;
 
+/**
+ * السجل التجاري لدى وزارة التجارة — بيانٌ نظاميّ لا نصّ تسويقي.
+ *
+ * هنا لا في الفوتر: الرقم يُطلب لاحقاً في الفاتورة والصفحات القانونية وإعدادات
+ * المتجر، وتكراره نصّاً هو بالضبط ما أنتج تسعة تعريفات لإترا ورقمَي هاتف.
+ *
+ * `number` يُقتبس حرفاً بحرف بأرقام لاتينية و`dir="ltr"` — معرّف نظاميّ لا كمّية
+ * تُعرَّب، كما يُعامَل رقم الفاتورة في `studentInvoices`.
+ */
+export const COMMERCIAL_REGISTRATION = {
+  number: '7054790816',
+  authority: 'وزارة التجارة',
+  label: 'السجل التجاري',
+} as const;
+
 export const WHATSAPP_URL = `https://wa.me/${CONTACT.phoneE164}`;
 
 export function mailtoUrl(subject?: string): string {

@@ -312,6 +312,11 @@
   line-height: 1.8;
 }
 
+/* الشارة تفصلها المسافة نفسها التي تفصل النبذة عن الشعار. */
+.editorial-footer__brand .commercial-registration {
+  margin-block-start: 18px;
+}
+
 .editorial-footer__column {
   display: flex;
   flex-direction: column;

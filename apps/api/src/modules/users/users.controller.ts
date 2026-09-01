@@ -55,6 +55,27 @@ export class UsersController {
     });
   }
 
+  /** ملفّات المرشدين (الاسم والصورة والنبذة) — تظهر للزائر في صفحة المرشدين. */
+  @Roles(ROLES.ADMIN)
+  @Get('admin/mentors')
+  listMentors() {
+    return this.usersService.listMentorsForAdmin();
+  }
+
+  /**
+   * الأدمن يعدّل ملفّ مرشد (الاسم والصورة والنبذة). نفس قواعد `PATCH
+   * /users/me` — DTO واحد فلا تتفاوت قواعد التحقق بين من يعدّل ملفّه
+   * ومن يعدّل ملفّ غيره.
+   */
+  @Roles(ROLES.ADMIN)
+  @Patch('admin/:id/profile')
+  updateMentorProfile(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateProfileDto,
+  ) {
+    return this.usersService.updateProfile(id, dto);
+  }
+
   @Roles(ROLES.ADMIN)
   @Get('admin/summary')
   adminSummary() {

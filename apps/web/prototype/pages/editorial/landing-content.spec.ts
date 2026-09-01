@@ -29,7 +29,9 @@ describe("approved ETRA homepage content", () => {
     expect(source).toMatch(/path:\s*["']\/courses\?pageSize=24["']/);
     expect(source).not.toContain("آلاف المتعلّمين");
     expect(source).not.toContain("★★★★★");
-    expect(source).not.toContain("avatarUrl");
+    // صورة المرشد تصل من الخادم (`mentor.avatarUrl`) — لا رابط صور مُختلَق
+    // مكتوب في الصفحة.
+    expect(source).not.toMatch(/avatarUrl:\s*["']/);
   });
 
   it("gates derived tracks and mentors on their source resources", () => {
@@ -56,8 +58,10 @@ describe("approved ETRA homepage content", () => {
     const ordered = [
       "المعسكرات القادمة",
       "البرامج المنشورة",
-      "مرشدين ممارسين",
       "تجارب متعلّمي إترا",
+      // مرشدو إترا آخر قسم: القارئ يختم على وجوه من يقوده ودعوة انضمام مفتوحة
+      "مرشدو إترا",
+      "كن أحد مرشدي إترا",
     ];
     let cursor = -1;
     for (const label of ordered) {
@@ -65,5 +69,16 @@ describe("approved ETRA homepage content", () => {
       expect(next).toBeGreaterThan(cursor);
       cursor = next;
     }
+  });
+
+  it("mentor cards show the uploaded photo at a readable size", () => {
+    const source = readFileSync(file, "utf8");
+    // الصورة من الخادم بمقاس مضاعف للشاشات عالية الكثافة، لا رقاقة ٥٨px
+    expect(source).toContain("editorial-mentor-card__photo");
+    expect(source).toContain('width={96}');
+    // الدعوة الختامية خارج حالات التحميل — باب الانضمام لا يُغلق أبدًا
+    expect(source.indexOf("editorial-mentors__cta")).toBeGreaterThan(
+      source.lastIndexOf("</EditorialDerivedState>"),
+    );
   });
 });

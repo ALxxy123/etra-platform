@@ -28,6 +28,11 @@ export type BootcampFormValues = {
   deliveryMode: BootcampDeliveryMode
   /** معروض ولا يُشترى بعد. */
   comingSoon: boolean
+  /**
+   * مميزات المعسكر — سطر لكل ميزة كما يكتبها الأدمن في textarea.
+   * تُحوَّل إلى مصفوفة في الحمولة، والفراغ يعني «بلا مميزات».
+   */
+  features: string
 }
 
 export const EMPTY_BOOTCAMP_FORM: BootcampFormValues = {
@@ -48,6 +53,7 @@ export const EMPTY_BOOTCAMP_FORM: BootcampFormValues = {
   status: 'DRAFT',
   deliveryMode: 'LIVE',
   comingSoon: false,
+  features: '',
 }
 
 /**
@@ -147,7 +153,29 @@ export function validateBootcampForm(form: BootcampFormValues): string | null {
   if (form.discordUrl.trim() && !isHttpUrl(form.discordUrl.trim())) {
     return 'رابط ديسكورد يجب أن يبدأ بـ https://'
   }
+
+  // مرآة سقوف المُحقِّق: أن يعرف الأدمن الخطأ هنا بأسمائه لا برفض غامض من
+  // الخادم. الأسطر الفارغة تُتجاهل — سطر فارغ في وسط القائمة ليس خطأه.
+  const features = parseFeatures(form.features)
+  if (features.length > 12) return 'المميزات ١٢ سطراً كأقصى حدّ.'
+  if (features.some((f) => f.length > 120)) {
+    return 'كل ميزة ١٢٠ حرفاً كأحد أقصى — اجعلها سطراً قصيراً.'
+  }
   return null
+}
+
+/**
+ * أسطر المميزات كما كتبها الأدمن ← قائمة نظيفة.
+ *
+ * الأسطر الفارغة تُهمل، وكل سطر يُقصّ أطرافه. فيلمسّ الأدمن مسح ميزةٍ
+ * بترك سطر فارغ مكانها، بل تُحذف فعلاً — والقائمة الفارغة كلها تعني
+ * «بلا مميزات» فتُرسل مصفوفة فارغة تمسح القائمة القديمة في الخادم.
+ */
+export function parseFeatures(raw: string): string[] {
+  return raw
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
 }
 
 /**
@@ -185,6 +213,9 @@ export function bootcampPayload(
     mentorId: trimmed(form.mentorId) || null,
     deliveryMode: form.deliveryMode,
     comingSoon: form.comingSoon,
+    // مصفوفة دائماً لا undefined: الطلب القادم بميزاتٍ فارغة يعني «امسحها»
+    // لا «لا تغيّرها» — وإلا تعذّر على الأدمن نزع ميزة كتبها سابقاً.
+    features: parseFeatures(form.features),
     /*
      * المسجّل يُصفَّر تاريخاه صراحةً لا يُتركان.
      *
@@ -219,6 +250,7 @@ type BootcampLike = {
     status?: string | null
     deliveryMode?: string | null
     comingSoon?: boolean | null
+    features?: string[] | null
   }
 }
 
@@ -251,5 +283,7 @@ export function bootcampToForm(bootcamp: BootcampLike): BootcampFormValues {
     // مباشرة. الافتراض هنا هو نفسه الافتراض في القاعدة والمُحقِّق.
     deliveryMode: course.deliveryMode === 'RECORDED' ? 'RECORDED' : 'LIVE',
     comingSoon: course.comingSoon === true,
+    // استجابة قديمة بلا الحقل = معسكر بلا مميزات، وهو ما كان عليه.
+    features: Array.isArray(course.features) ? course.features.join('\n') : '',
   }
 }

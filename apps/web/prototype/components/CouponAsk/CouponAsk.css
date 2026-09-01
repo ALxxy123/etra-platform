@@ -1,0 +1,124 @@
+/*
+ * سؤال الكوبون في بطاقة الشراء. بلا بطاقات متعدّدة الطبقات: صندوق واحد
+ * بإطار هادئ يقرأه المشتري في ثوانٍ — سؤال، خياران، ثم حقل أو ملخّص.
+ */
+
+.coupon-ask {
+  margin: 4px 0 14px;
+  padding: 14px;
+  background: var(--etra-public-paper-bright, #fffdf8);
+  border: 1px solid var(--etra-public-rule);
+  border-radius: 12px;
+}
+
+.coupon-ask__question {
+  margin: 0 0 12px;
+  color: var(--etra-public-ink);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.coupon-ask__choices {
+  display: grid;
+  gap: 8px;
+}
+
+.coupon-ask__label {
+  display: block;
+  margin-block-end: 8px;
+  color: var(--etra-public-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.coupon-ask__row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.coupon-ask__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--etra-public-rule);
+  border-radius: 8px;
+  background: var(--etra-public-paper, #faf7f0);
+  color: var(--etra-public-ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: start;
+}
+
+.coupon-ask__input:focus-visible {
+  outline: 2px solid var(--etra-public-violet);
+  outline-offset: 1px;
+}
+
+.coupon-ask__error {
+  margin: 8px 0 0;
+  color: #a12020;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.coupon-ask__skip {
+  display: inline-block;
+  margin-block-start: 10px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--etra-public-muted);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.coupon-ask__applied-code {
+  margin: 0 0 10px;
+  color: #0f7a4a;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.coupon-ask__applied-code span {
+  letter-spacing: 0.04em;
+}
+
+.coupon-ask__summary {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding-block-end: 12px;
+  border-block-end: 1px solid var(--etra-public-rule);
+}
+
+.coupon-ask__summary > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.coupon-ask__summary dt {
+  color: var(--etra-public-muted);
+  font-size: 13px;
+}
+
+.coupon-ask__summary dd {
+  margin: 0;
+  color: #0f7a4a;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.coupon-ask__summary .coupon-ask__total dt {
+  color: var(--etra-public-ink);
+  font-weight: 800;
+}
+
+.coupon-ask__summary .coupon-ask__total dd {
+  color: var(--etra-public-ink);
+  font-size: 16px;
+}

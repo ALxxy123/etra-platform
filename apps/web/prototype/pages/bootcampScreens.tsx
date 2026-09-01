@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, BadgeCheck } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge } from "../components/Badge/Badge";
 import { Button } from "../components/Button/Button";
 import { Container } from "../components/Container/Container";
+import { CouponAsk } from "../components/CouponAsk/CouponAsk";
 import { EmbeddedCheckout } from "../components/EmbeddedCheckout/EmbeddedCheckout";
 import { SaudiRiyalAmount } from "../components/SaudiRiyalAmount/SaudiRiyalAmount";
 import { StudentDiscountNotice } from "../components/StudentDiscountNotice/StudentDiscountNotice";
 import { backendErrorMessage, backendPost } from "../lib/backendClient";
+import { useCouponFlow } from "../lib/couponFlow";
 import type { CheckoutResponse, CheckoutSession } from "./publicScreens";
 import {
   bootcampDetailResourceView,
@@ -400,6 +402,8 @@ export function BootcampDetailPage() {
   const [checkoutSession, setCheckoutSession] =
     useState<CheckoutSession | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // خطّ الكوبون يُفتح بمجرّد الضغط على «سجّل الآن» — قبل أي تحويل للدفع.
+  const couponFlow = useCouponFlow(resource.data?.course.id ?? null);
   const navigate = useNavigate();
   const resourceView = bootcampDetailResourceView(
     resource.status,
@@ -479,6 +483,11 @@ export function BootcampDetailPage() {
       );
       return;
     }
+    // المعسكر المجاني لا كوبون عليه: مساره تسجيل مباشر لا دفع.
+    if (pricing.kind !== "free") {
+      couponFlow.ask();
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -488,27 +497,38 @@ export function BootcampDetailPage() {
        * رسالةَ خطأ حمراء تحت الزرّ. فالطالب يضغط «سجّل الآن» على معسكر
        * مجاني فيُقال له إنّه مجاني — ولا يُسجَّل. مساره `/enrollments`.
        */
-      if (pricing.kind === "free") {
-        try {
-          await backendPost("/enrollments", { courseId: course.id });
-        } catch (err) {
-          // ٤٠٩ = مسجَّل مسبقاً؛ ليس فشلاً بل وصولٌ قائم.
-          if (!(err instanceof Error && err.message.includes("409"))) throw err;
-        }
-        track(AnalyticsEvent.ENROLL_FREE, { courseId: course.id });
-        navigate("/student/bootcamps");
-        return;
+      try {
+        await backendPost("/enrollments", { courseId: course.id });
+      } catch (err) {
+        // ٤٠٩ = مسجَّل مسبقاً؛ ليس فشلاً بل وصولٌ قائم.
+        if (!(err instanceof Error && err.message.includes("409"))) throw err;
       }
+      track(AnalyticsEvent.ENROLL_FREE, { courseId: course.id });
+      navigate("/student/bootcamps");
+    } catch (err) {
+      setError(backendErrorMessage(err, "تعذّر التسجيل. حاول مجدداً."));
+      setBusy(false);
+    }
+  }
 
+  /**
+   * إنشاء الدفعة والتحويل إلى بوابة الدفع — بكوبون مطبَّق أو بدونه.
+   * يُستدعى من خطّ الكوبون بعد قرار المشتري، لا من زرّ الشراء مباشرة.
+   */
+  async function proceedToPayment(couponCode?: string) {
+    setBusy(true);
+    setError(null);
+    try {
       track(AnalyticsEvent.CHECKOUT_STARTED, {
         kind: "bootcamp",
         slug: course.slug,
       });
       const checkout = await backendPost<CheckoutResponse>("/payments/course", {
         courseId: course.id,
+        ...(couponCode ? { couponCode } : {}),
       });
 
-      // معسكر مجاني أو مغطّى بالكامل: سُوّي في الخادم ويعيد صفحة النتيجة.
+      // كوبون غطّى المبلغ كاملاً: سُوّي في الخادم ويعيد صفحة النتيجة.
       if (checkout.payment.status === "PAID") {
         window.location.href = checkout.paymentUrl;
         return;
@@ -576,6 +596,13 @@ export function BootcampDetailPage() {
           </div>
 
           <aside className="bootcamp-detail__side">
+            {/* نوع التسليم يُقرأ هنا أوّلاً: «معسكر مسجّل» لا ينتظر جلسات،
+                و«مباشر» وعدٌ بمواعيد. نصّ مشتقّ من الخادم لا كلمة ثابتة. */}
+            <p className={`bootcamp-detail__mode${course.deliveryMode === "RECORDED" ? " bootcamp-detail__mode--recorded" : ""}`}>
+              {course.deliveryMode === "RECORDED"
+                ? "معسكر مسجّل — يبدأ فور التسجيل"
+                : "معسكر مباشر — جلسات بمواعيد"}
+            </p>
             {badge ? (
               <span className="bootcamp-detail__status">{badge.text}</span>
             ) : null}
@@ -655,7 +682,22 @@ export function BootcampDetailPage() {
               <StudentDiscountNotice subject="هذا المعسكر" />
             )}
 
-            {bootcamp.enrollmentOpen ? (
+            {/*
+              خطّ الكوبون: يظهر بعد «سجّل الآن» قبل أي تحويل لبوابة الدفع.
+              «لا» تُمرّر مباشرة، و«نعم» تفتح حقل الرمز ثم يُنشئ زرّ المتابعة
+              الدفعة بالكوبون.
+            */}
+            {bootcamp.enrollmentOpen &&
+            pricing.kind !== "free" &&
+            couponFlow.stage !== "idle" ? (
+              <CouponAsk
+                flow={couponFlow}
+                onProceed={(code) => void proceedToPayment(code)}
+              />
+            ) : null}
+
+            {bootcamp.enrollmentOpen &&
+            (pricing.kind === "free" || couponFlow.stage === "idle") ? (
               <Button
                 className="bootcamp-detail__action"
                 variant="primary"
@@ -671,7 +713,9 @@ export function BootcampDetailPage() {
                     ? "سجّل مجاناً"
                     : "سجّل الآن"}
               </Button>
-            ) : (
+            ) : null}
+
+            {!bootcamp.enrollmentOpen ? (
               <Button
                 className="bootcamp-detail__action"
                 variant="primary"
@@ -681,7 +725,7 @@ export function BootcampDetailPage() {
               >
                 {action}
               </Button>
-            )}
+            ) : null}
 
             {error ? (
               <p className="bootcamps-error" role="alert">
@@ -706,8 +750,37 @@ export function BootcampDetailPage() {
           </aside>
         </header>
 
+        {/*
+          مميزات المعسكر كما كتبها الأدمن. لا قسم بلا مميزات: شبكة فراغ
+          بلا محتوى أسوأ من غياب القسم. تسبق الحقائق: هي ما يُقنع الزائر
+          بالشراء، والحقائق تفاصيل قراره بعد الإقناع.
+        */}
+        {course.features?.length ? (
+          <section className="bootcamp-detail__features" aria-labelledby="bootcamp-features-title">
+            <p className="bootcamps-index" id="bootcamp-features-title">
+              مميزات المعسكر
+            </p>
+            <ul className="bootcamp-detail__features-list">
+              {course.features.map((feature) => (
+                <li key={feature}>
+                  <BadgeCheck aria-hidden size={20} strokeWidth={2} />
+                  <span>{feature}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
         <div className="bootcamp-detail__grid">
           <dl className="bootcamp-detail__facts">
+            <div>
+              <dt>النوع</dt>
+              <dd>
+                {course.deliveryMode === "RECORDED"
+                  ? "معسكر مسجّل — متاح فوراً"
+                  : "معسكر مباشر"}
+              </dd>
+            </div>
             <div>
               <dt>المواعيد</dt>
               <dd>{formatBootcampRange(bootcamp)}</dd>
@@ -767,14 +840,31 @@ export function BootcampDetailPage() {
         {bootcamp.enrollmentOpen ? (
           <Button
             variant="primary"
-            onClick={() => void buyNow()}
+            onClick={() => {
+              // على الجوال اللوحة في بطاقة الجانب أعلى الصفحة: يُفتح خطّ
+              // الكوبون نفسه ويُمرَّر إليها العين — زرّان لا يبدآن مسارين.
+              if (pricing.kind !== "free" && couponFlow.stage !== "applied") {
+                buyNow();
+                document
+                  .querySelector(".bootcamp-detail__side")
+                  ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                return;
+              }
+              if (pricing.kind !== "free") {
+                void proceedToPayment(couponFlow.code);
+                return;
+              }
+              void buyNow();
+            }}
             disabled={busy}
           >
             {busy
               ? "جارٍ…"
               : pricing.kind === "free"
                 ? "سجّل مجاناً"
-                : "سجّل الآن"}
+                : couponFlow.stage === "applied"
+                  ? "متابعة إلى الدفع"
+                  : "سجّل الآن"}
           </Button>
         ) : (
           <Button

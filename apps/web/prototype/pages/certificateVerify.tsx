@@ -26,6 +26,8 @@ type Verification = {
   certificateNumber: string;
   studentName: string;
   courseTitle: string;
+  /** يغيب من استجابة قديمة — عندها صياغة «دورة» المحايدة أولاً. */
+  courseKind?: "COURSE" | "BOOTCAMP";
   issuedAt: string | null;
 };
 
@@ -90,7 +92,10 @@ function Valid({ data }: { data: Verification }) {
     <section className="cert-verify__card cert-verify__card--valid">
       <p className="cert-verify__stamp">شهادة موثّقة</p>
       <h1>{data.studentName}</h1>
-      <p className="cert-verify__course">أتمّ «{data.courseTitle}» على منصة إترا.</p>
+      <p className="cert-verify__course">
+        أتمّ {data.courseKind === "BOOTCAMP" ? "معسكر" : ""} «{data.courseTitle}»
+        على منصة إترا.
+      </p>
 
       <dl className="cert-verify__facts">
         <div>

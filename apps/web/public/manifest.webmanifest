@@ -10,9 +10,9 @@
   "theme_color": "#5234b7",
   "icons": [
     {
-      "src": "/favicon.svg",
+      "src": "/favicon-etra.png",
       "sizes": "any",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any"
     }
   ]

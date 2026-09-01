@@ -10,6 +10,7 @@ import type {
   CreateCouponInput,
   ListCouponsQuery,
   PreviewCouponInput,
+  PreviewDraftCouponInput,
   UpdateCouponInput,
 } from '@etra/validators';
 import { PrismaService } from '../../database/prisma/prisma.service';
@@ -21,7 +22,11 @@ import {
   type DiscountableCoupon,
   type PurchaseContext,
 } from './coupon-discount';
-import { finalize, studentCut } from '../payments/checkout-pricing';
+import {
+  buildBreakdown,
+  finalize,
+  studentCut,
+} from '../payments/checkout-pricing';
 
 /**
  * الكوبون وخصمه فقط. **لا مبلغ نهائي**: المبلغ من اختصاص
@@ -172,6 +177,55 @@ export class CouponsService {
   }
 
   // ────────────────────────────── إدارة الأدمن ──────────────────────────────
+
+  /**
+   * معاينة مسودة كوبون قبل حفظه — نفس دوال الحساب التي ستحكم الكوبون
+   * الحقيقي (`findRejection` و`computeDiscount`) لا نسخة تقريبية، فما يراه
+   * الأدمن هنا هو ما سيحصل للعميل بعد الحفظ بالضبط.
+   *
+   * بلا أي كتابة: حدود الاستهلاك تصفر للمسودة (فلا يُرفض «مستنفد» كوبوناً
+   * لم يُستخدم بعد)، ونطاق «دورات بعينها» يُعايَر على أول دورة مختارة.
+   */
+  previewDraft(draft: PreviewDraftCouponInput) {
+    const coupon: DiscountableCoupon = {
+      type: draft.type,
+      value: draft.value,
+      maxDiscount: draft.maxDiscount ?? null,
+      minAmount: draft.minAmount ?? null,
+      scope: draft.scope,
+      courseIds: draft.courseIds,
+      maxRedemptions: null,
+      maxPerUser: 1_000_000,
+      redemptionCount: 0,
+      startsAt: draft.startsAt ?? null,
+      expiresAt: draft.expiresAt ?? null,
+      isActive: draft.isActive,
+    };
+
+    const results = draft.amounts.map((amount) => {
+      const context: PurchaseContext = {
+        kind: 'course',
+        courseId: draft.courseIds[0] ?? 'preview-draft',
+        amount,
+      };
+      const rejection = findRejection(coupon, context, 0);
+      // `buildBreakdown` لا طرح يدوي: المبلغ النهائي من وحدة الحساب الواحدة
+      // نفسها التي ستحكم الكوبون بعد حفظه.
+      const breakdown = buildBreakdown({
+        listPrice: amount,
+        studentPct: 0,
+        coupon: rejection ? null : coupon,
+      });
+      return {
+        amount,
+        discount: breakdown.couponDiscount,
+        final: breakdown.total,
+        rejection,
+      };
+    });
+
+    return { results };
+  }
 
   async create(input: CreateCouponInput, createdById?: string): Promise<Coupon> {
     await this.assertCoursesExist(input.scope, input.courseIds);

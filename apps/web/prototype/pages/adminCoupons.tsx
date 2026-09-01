@@ -58,6 +58,24 @@ const EMPTY_FORM = {
   expiresAt: "",
 };
 
+type DraftPreviewRow = {
+  amount: number;
+  discount: number;
+  final: number;
+  rejection: string | null;
+};
+
+/** نفس رسائل رفض الخادم — كي يقرأ الأدمن نفس ما سيراه المشتري. */
+const REJECTION_LABELS: Record<string, string> = {
+  INACTIVE: "الكوبون غير مفعّل",
+  NOT_STARTED: "لم يبدأ سريانه بعد",
+  EXPIRED: "انتهت صلاحيته",
+  EXHAUSTED: "استُنفدت حصته",
+  USER_LIMIT: "المستخدم بلغ حدّه",
+  SCOPE_MISMATCH: "لا ينطبق على هذا الشراء",
+  BELOW_MIN_AMOUNT: "المبلغ أقل من الحد الأدنى",
+};
+
 /** الحقول الرقمية اختيارية في الـAPI — الفارغ يُحذف لا يُرسل صفراً. */
 function optionalNumber(raw: string): number | undefined {
   const trimmed = raw.trim();
@@ -102,6 +120,12 @@ export function AdminCoupons() {
   const [notice, setNotice] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  // معاينة المسودة قبل الحفظ: مبالغ عيّنة يفحص عليها الأدمن أثر ما يكتبه.
+  const [previewAmounts, setPreviewAmounts] = useState("330");
+  const [previewRows, setPreviewRows] = useState<DraftPreviewRow[] | null>(
+    null,
+  );
+  const [previewBusy, setPreviewBusy] = useState(false);
   const couponsResource = useBackendResource<CouponPage>({
     path: "/coupons/admin?pageSize=100",
     initial: EMPTY_PAGE,
@@ -201,6 +225,51 @@ export function AdminCoupons() {
       setError(backendErrorMessage(err, "تعذّر إنشاء الكوبون."));
     } finally {
       setBusyId(null);
+    }
+  }
+
+  /** معاينة المسودة على الخادم بنفس دوال الحساب التي ستحكم الكوبون فعلاً. */
+  async function previewDraft() {
+    const value = optionalNumber(form.value);
+    if (value === undefined || value <= 0) {
+      setError("أدخل قيمة الخصم أولاً لتعاين أثرها.");
+      return;
+    }
+    const amounts = previewAmounts
+      .split(/[,،\s]+/)
+      .map((raw) => Number(raw.trim()))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    if (!amounts.length) {
+      setError("أدخل مبلغاً واحداً على الأقل للمعاينة.");
+      return;
+    }
+
+    setPreviewBusy(true);
+    setError(null);
+    try {
+      const result = await backendPost<{ results: DraftPreviewRow[] }>(
+        "/coupons/admin/preview-draft",
+        {
+          type: form.type,
+          value,
+          maxDiscount:
+            form.type === "PERCENTAGE" ? optionalNumber(form.maxDiscount) : null,
+          minAmount: optionalNumber(form.minAmount) ?? null,
+          scope: form.scope,
+          courseIds: [],
+          startsAt: null,
+          expiresAt: form.expiresAt
+            ? new Date(form.expiresAt).toISOString()
+            : null,
+          isActive: true,
+          amounts: amounts.slice(0, 5),
+        },
+      );
+      setPreviewRows(result.results);
+    } catch (err) {
+      setError(backendErrorMessage(err, "تعذّرت المعاينة."));
+    } finally {
+      setPreviewBusy(false);
     }
   }
 
@@ -320,6 +389,88 @@ export function AdminCoupons() {
               onChange={(e) => setForm({ ...form, expiresAt: e.target.value })}
             />
           </div>
+
+          {/*
+            معاينة قبل الحفظ: الحساب على الخادم بنفس دوال الكوبون الحقيقي
+            (`findRejection` و`computeDiscount`) لا تقدير محلي — فما يراه
+            الأدمن هنا هو ما سيحصل للعميل بعد الحفظ بالضبط.
+          */}
+          <div
+            style={{
+              display: "grid",
+              gap: 8,
+              padding: "12px 14px",
+              background: "var(--bg-muted, #f6f5fa)",
+              borderRadius: 10,
+            }}
+          >
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr auto",
+                gap: 8,
+                alignItems: "end",
+              }}
+            >
+              <InputField
+                label="معاينة الخصم على مبلغ (ريال — افصل بفاصلة)"
+                value={previewAmounts}
+                onChange={(e) => setPreviewAmounts(e.target.value)}
+                placeholder="330, 500"
+              />
+              <Button
+                variant="secondary"
+                onClick={() => void previewDraft()}
+                disabled={previewBusy}
+              >
+                {previewBusy ? "جارٍ الحساب…" : "احسب الخصم"}
+              </Button>
+            </div>
+            {previewRows ? (
+              <Table
+                rowKey={(row) => String(row.amount)}
+                rows={previewRows}
+                columns={[
+                  {
+                    key: "amount",
+                    header: "قيمة الشراء",
+                    render: (row) => (
+                      <SaudiRiyalAmount amount={row.amount} fractionDigits={2} />
+                    ),
+                  },
+                  {
+                    key: "discount",
+                    header: "الخصم",
+                    render: (row) =>
+                      row.rejection ? (
+                        <Badge tone="warning">
+                          {REJECTION_LABELS[row.rejection] ?? row.rejection}
+                        </Badge>
+                      ) : (
+                        <span style={{ color: "#0f7a4a", fontWeight: 700 }}>
+                          −<SaudiRiyalAmount amount={row.discount} fractionDigits={2} />
+                        </span>
+                      ),
+                  },
+                  {
+                    key: "final",
+                    header: "يدفع العميل",
+                    render: (row) =>
+                      row.rejection ? (
+                        "—"
+                      ) : (
+                        <SaudiRiyalAmount amount={row.final} fractionDigits={2} />
+                      ),
+                  },
+                ]}
+              />
+            ) : null}
+            <p className="etra-small" style={{ margin: 0 }}>
+              لا يُحتسب استخدام الكوبون إلا عند <strong>نجاح الدفع</strong> —
+              الدفعات المعلّقة تحجز الحصة ٦٠ دقيقة فقط ثم تُحرَّر تلقائياً.
+            </p>
+          </div>
+
           <div>
             <Button
               variant="primary"

@@ -707,6 +707,10 @@
   border-inline-start: 0;
 }
 
+/*
+ * مرشدو إترا — القسم الختامي. بطاقات مضاء على خلفية داكنة: الصورة كبيرة
+ * وواضحة (٩٦px بدقة مضاعفة من الرفع)، والنبذة بعرضها الكامل لا سطر مقتطع.
+ */
 .editorial-mentors {
   padding-block-end: clamp(70px, 9vw, 120px);
   color: var(--etra-public-paper-bright);
@@ -721,53 +725,123 @@
   color: #aaa4af;
 }
 
-.editorial-mentors .editorial-text-link {
-  color: var(--etra-public-paper-bright);
-}
-
 .editorial-mentors__grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-block: 1px solid rgba(255, 255, 255, 0.28);
+  gap: 16px;
+  padding-block: 8px;
 }
 
-.editorial-mentors__grid article {
-  min-height: 210px;
+.editorial-mentor-card {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 20px;
-  align-content: center;
-  padding: 28px;
-  border-inline-start: 1px solid rgba(255, 255, 255, 0.28);
+  align-content: start;
+  gap: 12px;
+  padding: 24px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
 }
 
-.editorial-mentors__grid article:nth-child(3n + 1) {
-  border-inline-start: 0;
+.editorial-mentor-card__photo {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border: 1px solid #8e7acb;
+  border-radius: 14px;
+  background: var(--etra-public-paper);
 }
 
-.editorial-mentor__initials {
+.editorial-mentor-card__initials {
   display: grid;
-  width: 58px;
-  height: 58px;
+  width: 96px;
+  height: 96px;
   place-items: center;
   color: #fff;
   background: var(--etra-public-violet);
   border: 1px solid #8e7acb;
-  border-radius: 8px;
-  font-size: 20px;
+  border-radius: 14px;
+  font-size: 28px;
   font-weight: 800;
 }
 
-.editorial-mentors__grid h3 {
+.editorial-mentor-card h3 {
   color: #fff;
-  font-size: 20px;
+  font-size: 22px;
 }
 
-.editorial-mentors__grid p {
-  margin-block-start: 8px;
+.editorial-mentor-card__bio {
+  margin: 0;
+  color: #b9b3c2;
+  font-size: 14px;
+  line-height: 1.85;
+}
+
+/* معسكرات المرشد رقائق هادئة — هوية العرض لا جزء من نبذته. */
+.editorial-mentor-card__programmes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.editorial-mentor-card__programmes li {
+  padding: 4px 10px;
+  color: #cfc6e4;
+  border: 1px solid rgba(142, 122, 203, 0.5);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/*
+ * الدعوة الختامية — آخر ما يُقرأ في الصفحة. نصّ كبير مشدود للوسط وزرّ
+ * بلون الهوية: الرسالة «بابٌ مفتوح» لا رابط هامشي.
+ */
+.editorial-mentors__cta {
+  margin-block-start: clamp(36px, 5vw, 64px);
+  padding-block-start: clamp(32px, 4vw, 52px);
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  border-block-start: 1px solid rgba(255, 255, 255, 0.28);
+  text-align: center;
+}
+
+.editorial-mentors__cta-title {
+  margin: 0;
+  color: #fff;
+  font-size: clamp(26px, 3.4vw, 42px);
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.editorial-mentors__cta-copy {
+  max-width: 62ch;
+  margin: 0;
   color: #aaa4af;
-  font-size: 13px;
-  line-height: 1.7;
+  font-size: clamp(14px, 1.4vw, 17px);
+  line-height: 1.9;
+}
+
+.editorial-mentors__cta-link {
+  margin-block-start: 8px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 0 30px;
+  color: #fff;
+  background: var(--etra-public-violet);
+  border-radius: 4px;
+  font-size: 15px;
+  font-weight: 800;
+  text-decoration: none;
+  transition: background-color 160ms ease;
+}
+
+.editorial-mentors__cta-link:hover {
+  background: #6a48d4;
 }
 
 .editorial-mentors .editorial-preparation-state,
@@ -948,14 +1022,12 @@
   }
 
   .editorial-tracks__grid li:nth-child(3n + 1),
-  .editorial-course-card:nth-child(3n + 1),
-  .editorial-mentors__grid article:nth-child(3n + 1) {
+  .editorial-course-card:nth-child(3n + 1) {
     border-inline-start: 1px solid var(--etra-public-rule);
   }
 
   .editorial-tracks__grid li:nth-child(2n + 1),
-  .editorial-course-card:nth-child(2n + 1),
-  .editorial-mentors__grid article:nth-child(2n + 1) {
+  .editorial-course-card:nth-child(2n + 1) {
     border-inline-start: 0;
   }
 
@@ -992,10 +1064,7 @@
   .editorial-tracks__grid li:nth-child(2n + 1),
   .editorial-course-card,
   .editorial-course-card:nth-child(3n + 1),
-  .editorial-course-card:nth-child(2n + 1),
-  .editorial-mentors__grid article,
-  .editorial-mentors__grid article:nth-child(3n + 1),
-  .editorial-mentors__grid article:nth-child(2n + 1) {
+  .editorial-course-card:nth-child(2n + 1) {
     border-inline-start: 0;
     border-block-start: 1px solid var(--etra-public-rule);
   }
@@ -1003,8 +1072,7 @@
   .editorial-live__grid > div:first-child,
   .editorial-learning__steps li:first-child,
   .editorial-tracks__grid li:first-child,
-  .editorial-course-card:first-child,
-  .editorial-mentors__grid article:first-child {
+  .editorial-course-card:first-child {
     border-block-start: 0;
   }
 

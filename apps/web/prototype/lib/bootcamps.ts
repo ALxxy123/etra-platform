@@ -22,6 +22,8 @@ export type BootcampMentor = {
   id: string
   fullName: string
   avatarUrl: string | null
+  /** نبذة الأدمن عن المرشد — تُعرض في صفحة المرشدين الرئيسية. */
+  bio?: string | null
 }
 
 export type Bootcamp = {
@@ -57,6 +59,11 @@ export type Bootcamp = {
      */
     deliveryMode?: BootcampDeliveryMode | null
     comingSoon?: boolean | null
+    /**
+     * مميزات المعسكر كما يكتبها الأدمن. اختيارية: استجابة قديمة لا تحملها
+     * ولا يُعرض قسمٌ فارغ لغيابها.
+     */
+    features?: string[] | null
     /**
      * الحقول أدناه يعيدها الخادم لكل معسكر، ولا تُقرأ إلا في لوحتي الأدمن
      * والمرشد — الصفحة العامة لا تعرض مسودّة ولا موعد إقفال.

@@ -21,13 +21,19 @@ type BootcampCourseView = PublicCourseView &
 export interface BootcampView extends BootcampAvailability {
   course: BootcampCourseView;
   seatsTaken: number;
-  mentor: { id: string; fullName: string; avatarUrl: string | null } | null;
+  /** نبذة المرشد تصل معه لعرضها في الصفحة العامة — تُكتب من لوحة الأدمن. */
+  mentor: {
+    id: string;
+    fullName: string;
+    avatarUrl: string | null;
+    bio: string | null;
+  } | null;
   /** لا يُكشف إلا لمن اشترى — انظر `revealJoinLink`. */
   discordUrl?: string | null;
 }
 
 const MENTOR_SELECT = {
-  select: { id: true, fullName: true, avatarUrl: true },
+  select: { id: true, fullName: true, avatarUrl: true, bio: true },
 } as const;
 
 @Injectable()

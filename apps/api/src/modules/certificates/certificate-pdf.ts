@@ -3,7 +3,10 @@ import { join, resolve } from 'node:path';
 import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import { shapeArabic, toLatinDigits } from './arabic-text';
-import type { CertificateDocumentData } from './certificate-document';
+import {
+  certificateSubjectWord,
+  type CertificateDocumentData,
+} from './certificate-document';
 
 /** A4 أفقي بالنقاط — مقاس الشهادة المتعارف عليه للطباعة. */
 const WIDTH = 841.89;
@@ -140,13 +143,17 @@ export async function renderCertificatePdf(
     borderWidth: 0.8,
   });
 
+  // «معسكر» لمعسكرات إترا و«دورة» لبقية المحتوى: جهة توظيف تقرأ الشهادة
+  // لا يجب أن تجد ادّعاءً أوسع أو أضيق مما أتمّ الطالب فعلاً.
+  const subject = certificateSubjectWord(data.courseKind);
+
   centered(page, font, 'منصة إترا التعليمية', HEIGHT - 92, 16, MUTED);
-  centered(page, font, 'شهادة إتمام', HEIGHT - 145, 40, PURPLE);
+  centered(page, font, `شهادة إتمام ${subject}`, HEIGHT - 145, 40, PURPLE);
 
   centered(page, font, 'تشهد منصة إترا بأن', HEIGHT - 205, 15, MUTED);
   centered(page, font, data.studentName, HEIGHT - 258, 34);
 
-  centered(page, font, 'قد أتمّ بنجاح متطلبات دورة', HEIGHT - 310, 15, MUTED);
+  centered(page, font, `قد أتمّ بنجاح متطلبات ${subject}`, HEIGHT - 310, 15, MUTED);
   centered(page, font, data.courseTitle, HEIGHT - 356, 24, PURPLE);
 
   // خطّ فاصل

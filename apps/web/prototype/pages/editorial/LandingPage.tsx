@@ -32,6 +32,8 @@ type EditorialMentor = {
   id: string;
   fullName: string;
   programmes: string[];
+  avatarUrl: string | null;
+  bio: string | null;
 };
 
 const NO_BOOTCAMPS: Bootcamp[] = [];
@@ -62,6 +64,8 @@ function uniqueMentors(bootcamps: Bootcamp[]): EditorialMentor[] {
       id: mentor.id,
       fullName: mentor.fullName,
       programmes: [bootcamp.course.title],
+      avatarUrl: mentor.avatarUrl ?? null,
+      bio: mentor.bio ?? null,
     });
   }
 
@@ -358,49 +362,6 @@ export function LandingPage() {
       </section>
 
       <section
-        className="editorial-mentors"
-        aria-labelledby="editorial-mentors-title"
-      >
-        <div className="editorial-frame">
-          <div className="editorial-section-head">
-            <p className="editorial-index">المرشدون</p>
-            <div>
-              <h2 id="editorial-mentors-title">تعلّم مع مرشدين ممارسين</h2>
-              {/* الصياغة السابقة («من دون صور شخصية أو ملفات وهمية») كانت تنفي
-                  تهمة لم يوجّهها أحد، فتترك إيماءً سلبياً. المعنى نفسه — لا نعرض
-                  إلا ما هو موثّق — يُقال إثباتاً لا نفياً. */}
-              <p>أسماء منشورة مع معسكراتها الحالية، كما اعتمدها كل مرشد.</p>
-            </div>
-            <Link to="/mentor-join" className="editorial-text-link">
-              انضم كمرشد ←
-            </Link>
-          </div>
-          <EditorialDerivedState
-            status={bootcamps.status}
-            subject="mentors"
-            error={bootcamps.error}
-            onRetry={bootcamps.retry}
-            hasContent={mentors.length > 0}
-            emptyCopy="لا توجد ملفات مرشدين منشورة ضمن المعسكرات الحالية."
-          >
-            <div className="editorial-mentors__grid">
-              {mentors.map((mentor) => (
-                <article key={mentor.id}>
-                  <span className="editorial-mentor__initials" aria-hidden>
-                    {mentorInitials(mentor.fullName)}
-                  </span>
-                  <div>
-                    <h3>{mentor.fullName}</h3>
-                    <p>إرشاد تطبيقي في {mentor.programmes.join("، ")}</p>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </EditorialDerivedState>
-        </div>
-      </section>
-
-      <section
         className="editorial-reviews"
         aria-labelledby="editorial-reviews-title"
       >
@@ -415,6 +376,94 @@ export function LandingPage() {
           <div className="editorial-reviews__empty" role="status">
             <span aria-hidden>“</span>
             <p>سننشر تجارب موثقة هنا فور اعتمادها</p>
+          </div>
+        </div>
+      </section>
+
+      {/*
+        مرشدو إترا — **القسم الختامي** للصفحة. القارئ يعرف المنصة ثم يجد
+        وجوه من يقوده، والخاتمة دعوة انضمام: آخر ما يبقى في ذاكرته بابٌ
+        مفتوح لا جدار.
+      */}
+      <section
+        className="editorial-mentors"
+        aria-labelledby="editorial-mentors-title"
+      >
+        <div className="editorial-frame">
+          <div className="editorial-section-head">
+            <p className="editorial-index">المرشدون</p>
+            <div>
+              <h2 id="editorial-mentors-title">مرشدو إترا</h2>
+              <p>
+                خبراء يمارسون المهنة اليوم، ينقلون للمتعلّم معايير سوق العمل
+                وأدواته كما هي، ويجهّزونه لفرصته الأولى بمشروع يثبت جاهزيته.
+              </p>
+            </div>
+          </div>
+          <EditorialDerivedState
+            status={bootcamps.status}
+            subject="mentors"
+            error={bootcamps.error}
+            onRetry={bootcamps.retry}
+            hasContent={mentors.length > 0}
+            emptyCopy="لا توجد ملفات مرشدين منشورة ضمن المعسكرات الحالية."
+          >
+            <div className="editorial-mentors__grid">
+              {mentors.map((mentor) => (
+                <article
+                  key={mentor.id}
+                  className="editorial-mentor-card"
+                >
+                  {/*
+                    صورة المرشد كما رفعها الأدمن — تُعرض بحجم واضح لا رقاقة،
+                    والحرفان الأولان احتياطٌ لمن لم تُرفع صورته بعد.
+                  */}
+                  {mentor.avatarUrl ? (
+                    <img
+                      className="editorial-mentor-card__photo"
+                      src={mentor.avatarUrl}
+                      alt={`المرشد ${mentor.fullName}`}
+                      loading="lazy"
+                      decoding="async"
+                      width={96}
+                      height={96}
+                    />
+                  ) : (
+                    <span className="editorial-mentor-card__initials" aria-hidden>
+                      {mentorInitials(mentor.fullName)}
+                    </span>
+                  )}
+                  <h3>{mentor.fullName}</h3>
+                  {/* نبذة الأدمن أوّلاً — كُتبت لتُعرِف. ومعسكراته الحالية
+                      احتياطاً لمن لم تُكتب نبذته بعد. */}
+                  <p className="editorial-mentor-card__bio">
+                    {mentor.bio ??
+                      `إرشاد تطبيقي في ${mentor.programmes.join("، ")}`}
+                  </p>
+                  {mentor.programmes.length ? (
+                    <ul className="editorial-mentor-card__programmes">
+                      {mentor.programmes.map((programme) => (
+                        <li key={programme}>{programme}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </article>
+              ))}
+            </div>
+          </EditorialDerivedState>
+
+          {/* الدعوة الختامية — خارج حالات التحميل: باب الانضمام مفتوح دائماً. */}
+          <div className="editorial-mentors__cta">
+            <p className="editorial-mentors__cta-title">
+              كن أحد مرشدي إترا
+            </p>
+            <p className="editorial-mentors__cta-copy">
+              خبرتك العملية هي أقصر طريق يختصره من يبدأ اليوم. قدّم ملفّك،
+              وشارك في تجهيز الجيل القادم من المتخصصين.
+            </p>
+            <Link to="/mentor-join" className="editorial-mentors__cta-link">
+              قدّم ملفّك ←
+            </Link>
           </div>
         </div>
       </section>

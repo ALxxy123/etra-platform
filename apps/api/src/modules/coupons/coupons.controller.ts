@@ -19,6 +19,7 @@ import {
   CreateCouponDto,
   ListCouponsQueryDto,
   PreviewCouponDto,
+  PreviewDraftCouponDto,
   UpdateCouponDto,
 } from './dto/coupon.dto';
 
@@ -42,6 +43,16 @@ export class CouponsController {
   @Get('admin')
   list(@Query() query: ListCouponsQueryDto) {
     return this.coupons.listForAdmin(query);
+  }
+
+  /**
+   * معاينة الخصم على مسودة كوبون **قبل حفظه** — يرى الأدمن أثر ما يكتبه
+   * على مبالغ عيّنة قبل أن يصير الكوبون حقيقياً.
+   */
+  @Roles(ROLES.ADMIN)
+  @Post('admin/preview-draft')
+  previewDraft(@Body() dto: PreviewDraftCouponDto) {
+    return this.coupons.previewDraft(dto);
   }
 
   @Roles(ROLES.ADMIN)

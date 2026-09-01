@@ -107,6 +107,68 @@
   margin-block-end: 14px;
 }
 
+/*
+ * نوع التسليم في بطاقة الجانب أوّل ما تراه العين. «مسجّل» بلون النجاح —
+ * جاهزٌ الآن لا انتظار — و«مباشر» بلون الهوية. الحدّ الكامل لا التمييز
+ * باللون وحده.
+ */
+.bootcamp-detail__mode {
+  width: fit-content;
+  margin: 0 0 16px;
+  padding: 8px 12px;
+  color: var(--etra-public-violet);
+  border: 1px solid var(--etra-public-violet);
+  border-radius: 6px;
+  background: rgba(82, 52, 183, 0.06);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.bootcamp-detail__mode--recorded {
+  color: #0f7a4a;
+  border-color: #0f7a4a;
+  background: rgba(15, 122, 74, 0.07);
+}
+
+/*
+ * مميزات المعسكر — على نمط الإطار التحريري: تسمية تصنيفية ثم شبكة بطاقات
+ * صغيرة، كل ميزة ورقة بعلامة إتمام بلون الهوية. الشبكة تتبع المساحة
+ * (`auto-fill` بحدّ أدنى 260px) فلا يتكسّر القسم على اللابتوب ولا يتمدّد
+ * سطراً واحداً على الواسع.
+ */
+.bootcamp-detail__features {
+  padding-block: 6px;
+}
+
+.bootcamp-detail__features-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bootcamp-detail__features-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--etra-public-paper-bright, #fffdf8);
+  border: 1px solid var(--etra-public-rule);
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.7;
+  color: var(--etra-public-ink);
+}
+
+.bootcamp-detail__features-list svg {
+  flex-shrink: 0;
+  margin-block-start: 3px;
+  color: var(--etra-public-violet);
+}
+
 .bootcamp-detail__header h1 {
   max-width: 1020px;
   font-size: clamp(44px, 5.6vw, 78px);

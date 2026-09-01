@@ -2,6 +2,7 @@ import { BRAND, CONTACT, WHATSAPP_URL, mailtoUrl } from '@etra/constants'
 import { Mail, MessageCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { CommercialRegistration } from '../../components/CommercialRegistration/CommercialRegistration'
 import { Logo } from '../../components/Logo/Logo'
 import { formatArNumber } from '../../lib/formatAr'
 
@@ -47,6 +48,9 @@ export function PublicFooter() {
           {/* لا نسخة من عنوان الرئيسية: تكرارها نصّاً جعل الفوتر مصدراً ثانياً
               للهوية يتخلّف عن الرئيسية عند كل تعديل. */}
           <p>{BRAND.summary}</p>
+          {/* بيان المنشأة النظامي مكانه تحت الشعار: هوية من نحن، لا رابط تصفّح
+              ولا صلة له بأعمدة الروابط. */}
+          <CommercialRegistration />
         </div>
 
         <nav className="editorial-footer__column" aria-label="روابط المنصة">

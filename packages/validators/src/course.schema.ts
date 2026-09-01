@@ -56,6 +56,15 @@ export const createCourseSchema = z.object({
   deliveryMode: z.enum(['LIVE', 'RECORDED']).default('LIVE'),
   /** «قريباً»: معروض ولا يُشترى. قرار إداري صريح لا حالة محسوبة. */
   comingSoon: z.boolean().default(false),
+  /**
+   * مميزات المعسكر المعروضة للزائر. كل عنصر سطرٌ قصير — أطول منه صار جملة
+   * لا ميزة — وسقف ١٢ يمنع تحويل القائمة إلى صفحة، والفراغ يُرفض لأن ميزة
+   * بلا نصّ تظهر للزائر رقاقة ميتة.
+   */
+  features: z
+    .array(z.string().trim().min(1).max(120))
+    .max(12)
+    .default([]),
 });
 export type CreateCourseInput = z.infer<typeof createCourseSchema>;
 

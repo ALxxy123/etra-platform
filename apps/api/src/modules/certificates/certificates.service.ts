@@ -63,7 +63,10 @@ export class CertificatesService {
       userId: params.studentId,
       type: 'CERTIFICATE',
       title: 'شهادتك جاهزة 🎓',
-      message: `تهانينا! حصلت على شهادة إتمام "${course.title}"`,
+      // «معسكر» لمعسكرات إترا لا «دورة» — الإشعار أول ما يقرأه الطالب.
+      message: `تهانينا! حصلت على شهادة إتمام ${
+        course.kind === 'BOOTCAMP' ? 'معسكر' : 'دورة'
+      } "${course.title}"`,
       data: { certificateId: certificate.id, certificateNumber },
     });
     this.realtime.emitToUser(params.studentId, SOCKET_EVENTS.CERTIFICATE_READY, {
@@ -130,6 +133,7 @@ export class CertificatesService {
       certificateNumber: cert.certificateNumber,
       studentName: cert.student.fullName,
       courseTitle: cert.course.title,
+      courseKind: cert.course.kind,
       issuedAt: cert.issuedAt,
     };
   }
@@ -171,6 +175,7 @@ export class CertificatesService {
     return {
       studentName: cert.student.fullName,
       courseTitle: cert.course.title,
+      courseKind: cert.course.kind,
       certificateNumber: cert.certificateNumber,
       verificationCode: cert.verificationCode,
       issuedAt: cert.issuedAt,

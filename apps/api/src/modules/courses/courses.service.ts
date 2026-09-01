@@ -298,6 +298,9 @@ const ADMIN_ONLY_FIELDS = [
   // مبيعاته، ومرشد يقلبه «مسجّلاً» يلغي وعد الجلسات المباشرة لمن اشترى.
   'deliveryMode',
   'comingSoon',
+  // عرض تسويقي للمنصّة لا محتوى تعليمي: ما يَعِد به الزائر في صفحة المعسكر
+  // («شهادة إتمام»، «تسجيلات الجلسات») وعدٌ تديره المنصّة لا المرشد.
+  'features',
 ] as const;
 
 export function stripCommerceFields<T extends Record<string, unknown>>(

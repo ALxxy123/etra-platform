@@ -43,9 +43,9 @@ function checkCouponRules(
     value?: number;
     scope?: string;
     courseIds?: string[];
-    startsAt?: Date;
-    expiresAt?: Date;
-    maxDiscount?: number;
+    startsAt?: Date | null;
+    expiresAt?: Date | null;
+    maxDiscount?: number | null;
   },
   ctx: z.RefinementCtx,
 ): void {
@@ -111,3 +111,35 @@ export const listCouponsQuerySchema = z.object({
   isActive: z.coerce.boolean().optional(),
 });
 export type ListCouponsQuery = z.infer<typeof listCouponsQuerySchema>;
+
+/**
+ * معاينة كوبون **قبل حفظه** — مسودة النموذج كما كتبها الأدمن، بلا `code`
+ * (لا يُفحص رمزٌ لم يُخلق بعد) وبلا حدود استهلاك (صفرية للمسودة).
+ */
+export const previewDraftCouponSchema = z
+  .object({
+    type: z.enum([COUPON_TYPE.PERCENTAGE, COUPON_TYPE.FIXED]),
+    value: z.number().positive().max(1_000_000),
+    maxDiscount: z.number().positive().max(1_000_000).nullable().optional(),
+    minAmount: z.number().nonnegative().max(1_000_000).nullable().optional(),
+    scope: z
+      .enum([
+        COUPON_SCOPE.ALL,
+        COUPON_SCOPE.COURSES,
+        COUPON_SCOPE.SUBSCRIPTIONS,
+        COUPON_SCOPE.SPECIFIC_COURSES,
+      ])
+      .default(COUPON_SCOPE.ALL),
+    courseIds: z.array(z.string().uuid()).max(200).default([]),
+    startsAt: z.coerce.date().nullable().optional(),
+    expiresAt: z.coerce.date().nullable().optional(),
+    isActive: z.boolean().default(true),
+    /** مبالغ العيّنة التي يُحسب عليها الخصم — ١ إلى ٥ مبالغ. */
+    amounts: z
+      .array(z.number().positive().max(1_000_000))
+      .min(1)
+      .max(5)
+      .default([100, 330, 500]),
+  })
+  .superRefine(checkCouponRules);
+export type PreviewDraftCouponInput = z.infer<typeof previewDraftCouponSchema>;

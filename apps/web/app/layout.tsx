@@ -12,6 +12,7 @@ import '../prototype/components/Avatar/Avatar.css';
 import '../prototype/components/Badge/Badge.css';
 import '../prototype/components/Button/Button.css';
 import '../prototype/components/Card/Card.css';
+import '../prototype/components/CouponAsk/CouponAsk.css';
 import '../prototype/components/CourseCard/CourseCard.css';
 import '../prototype/components/EmptyState/EmptyState.css';
 import '../prototype/components/InputField/InputField.css';
@@ -71,7 +72,11 @@ export const metadata: Metadata = {
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [
-      { url: '/favicon.svg', type: 'image/svg+xml' },
+      // شعار إترا نفسه لا رمز بديل — قُصّ من logo-ETRA.png إلى مربّع
+      // (favicon-etra*.png مولّدة منه).
+      { url: '/favicon-etra-48.png', type: 'image/png', sizes: '48x48' },
+      { url: '/favicon-etra-32.png', type: 'image/png', sizes: '32x32' },
+      { url: '/favicon-etra-16.png', type: 'image/png', sizes: '16x16' },
     ],
     apple: [{ url: '/etralogo.png' }],
   },

@@ -43,3 +43,6 @@ coverage/
 .superpowers/
 output/
 tmp/
+
+# إعدادات مساحة العمل تحمل مفتاح CranL — لا تُلتزم
+.zcode/config.json

@@ -4,6 +4,7 @@ import {
   bootcampPayload,
   bootcampToForm,
   isoToRiyadhInput,
+  parseFeatures,
   riyadhInputToIso,
   validateBootcampForm,
   type BootcampFormValues,
@@ -104,6 +105,24 @@ describe('التحقّق — مرآة قيود القاعدة', () => {
   it('يقبل معسكراً بلا تواريخ — «غير مجدول» حالة مشروعة', () => {
     expect(validateBootcampForm(form({ startsAt: '', endsAt: '' }))).toBeNull()
   })
+
+  it('المميزات: سطر لكل ميزة والفارغ لا الميت يُحذف', () => {
+    expect(
+      parseFeatures('شهادة إتمام\n\n  تسجيلات الجلسات  \n\n'),
+    ).toEqual(['شهادة إتمام', 'تسجيلات الجلسات'])
+    expect(parseFeatures('')).toEqual([])
+  })
+
+  it('يرفض أكثر من ١٢ ميزة — قائمة لا صفحة', () => {
+    const many = Array.from({ length: 13 }, (_, i) => `ميزة ${i}`).join('\n')
+    expect(validateBootcampForm(form({ features: many }))).toMatch(/١٢/)
+    expect(validateBootcampForm(form({ features: 'ميزة واحدة' }))).toBeNull()
+  })
+
+  it('يرفض ميزة أطول من ١٢٠ حرفاً — سطرٌ قصير لا جملة', () => {
+    const long = 'م'.repeat(121)
+    expect(validateBootcampForm(form({ features: long }))).toMatch(/١٢٠/)
+  })
 })
 
 describe('جسم الطلب', () => {
@@ -154,6 +173,34 @@ describe('جسم الطلب', () => {
     expect(payload.deliveryMode).toBe('RECORDED')
     expect(payload.startsAt).toBeNull()
     expect(payload.endsAt).toBeNull()
+  })
+
+  it('المميزات مصفوفة في الحمولة — والقائمة الفارغة تمسح القائمة القديمة', () => {
+    expect(
+      bootcampPayload(form({ features: 'شهادة إتمام\nتسجيلات الجلسات' }))
+        .features,
+    ).toEqual(['شهادة إتمام', 'تسجيلات الجلسات'])
+
+    expect(bootcampPayload(form({ features: '  ' })).features).toEqual([])
+  })
+
+  it('يقرأ المميزات من معسكر قائم سطراً لكل ميزة، ويؤمّن الاستجابة القديمة', () => {
+    const withFeatures = bootcampToForm({
+      mentor: null,
+      course: {
+        title: 'ت',
+        slug: 's',
+        price: 0,
+        features: ['شهادة إتمام', 'مجتمع خاص'],
+      },
+    })
+    expect(withFeatures.features).toBe('شهادة إتمام\nمجتمع خاص')
+
+    const old = bootcampToForm({
+      mentor: null,
+      course: { title: 'ت', slug: 's', price: 0 },
+    })
+    expect(old.features).toBe('')
   })
 
   it('يقرأ النوع من معسكر قائم ويؤمّن الاستجابات القديمة', () => {

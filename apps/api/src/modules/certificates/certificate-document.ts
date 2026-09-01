@@ -9,11 +9,18 @@
 export interface CertificateDocumentData {
   studentName: string;
   courseTitle: string;
+  /** يحدّد الصياغة: «معسكر» لمعسكرات إترا لا «دورة». */
+  courseKind: 'COURSE' | 'BOOTCAMP';
   certificateNumber: string;
   verificationCode: string;
   issuedAt: Date;
   verifyUrl: string;
   status: 'ISSUED' | 'REVOKED';
+}
+
+/** «معسكر» لمعسكرات إترا و«دورة» لبقية المحتوى — الشهادة لا تكذب على جهة توظيف. */
+export function certificateSubjectWord(kind: 'COURSE' | 'BOOTCAMP'): string {
+  return kind === 'BOOTCAMP' ? 'معسكر' : 'دورة';
 }
 
 function escapeHtml(value: string): string {
@@ -35,6 +42,7 @@ function formatArabicDate(date: Date): string {
 
 export function renderCertificateHtml(data: CertificateDocumentData): string {
   const revoked = data.status === 'REVOKED';
+  const subject = certificateSubjectWord(data.courseKind);
   return `<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -75,10 +83,10 @@ export function renderCertificateHtml(data: CertificateDocumentData): string {
     <div class="brand">إترا</div>
     <div class="kicker">منصة إترا التعليمية</div>
 
-    <h1>شهادة إتمام دورة</h1>
+    <h1>شهادة إتمام ${subject}</h1>
     <p>تشهد منصة إترا بأن</p>
     <div class="name">${escapeHtml(data.studentName)}</div>
-    <p>قد أتمّ بنجاح متطلبات دورة</p>
+    <p>قد أتمّ بنجاح متطلبات ${subject}</p>
     <div class="course">${escapeHtml(data.courseTitle)}</div>
 
     <div class="meta">

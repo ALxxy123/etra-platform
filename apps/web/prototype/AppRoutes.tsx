@@ -47,6 +47,7 @@ import { AdminCategories } from './pages/adminCategories'
 import { AdminBadges } from './pages/adminBadges'
 import { AdminStudentVerification } from './pages/adminStudentVerification'
 import { StudentVerification } from './pages/studentVerification'
+import { AdminMentors } from './pages/adminMentors'
 import { AdminMentorRequests } from './pages/adminMentorRequests'
 import { AdminCoupons } from './pages/adminCoupons'
 import { AdminCommunity } from './pages/adminCommunity'
@@ -259,6 +260,7 @@ export function AppRoutes() {
             element={<AdminStudentVerification />}
           />
           <Route path="mentor-requests" element={<AdminMentorRequests />} />
+          <Route path="mentors" element={<AdminMentors />} />
           <Route path="blog" element={<AdminBlog />} />
           {/*
             ثلاث شاشات لإجراءات كانت **غير قابلة للوصول**: لا واجهة تعرض
