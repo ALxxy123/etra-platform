@@ -882,28 +882,8 @@
   padding-block-end: clamp(70px, 9vw, 120px);
 }
 
-.editorial-reviews__empty {
-  min-height: 270px;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 22px;
-  align-items: center;
-  padding: clamp(28px, 5vw, 64px);
-  border-block: 1px solid var(--etra-public-rule);
-}
-
-.editorial-reviews__empty span {
-  color: var(--etra-public-violet);
-  font-family: Georgia, serif;
-  font-size: 100px;
-  line-height: 0.7;
-}
-
-.editorial-reviews__empty p {
-  color: var(--etra-public-muted);
-  font-size: clamp(22px, 3vw, 40px);
-  font-weight: 700;
-}
+/* بطاقات القسم نفسها في `components/Testimonials/Testimonials.css` — القسم
+   هنا لا يملك إلا الخلفية والحاشية. */
 
 .editorial-closing {
   background: var(--etra-public-paper);
@@ -1087,7 +1067,4 @@
     margin-block-start: 30px;
   }
 
-  .editorial-reviews__empty {
-    grid-template-columns: 1fr;
-  }
 }

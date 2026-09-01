@@ -1,0 +1,246 @@
+/**
+ * بطاقات التجارب — بلغة إترا التحريرية نفسها: ورق فاتح، خطوط رفيعة بلون
+ * الحبر، زوايا صغيرة، ولمسة بنفسجية واحدة. لا ظلال ملوّنة ولا تدرّجات.
+ */
+
+.testimonials-marquee {
+  --testimonials-gap: 20px;
+  --testimonials-duration: 40s;
+
+  display: flex;
+  gap: var(--testimonials-gap);
+  width: 100%;
+  margin-block-start: clamp(28px, 4vw, 44px);
+  overflow: hidden;
+  /* تلاشي الحافّتين: البطاقة لا تُقطع بحدّ حادّ عند طرف الشريط بل تخفت. */
+  mask-image: linear-gradient(
+    to left,
+    transparent,
+    #000 6%,
+    #000 94%,
+    transparent
+  );
+}
+
+.testimonials-marquee__row {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--testimonials-gap);
+  margin: 0;
+  padding-block: 4px;
+  list-style: none;
+  animation: testimonials-drift var(--testimonials-duration) linear infinite;
+}
+
+.testimonials-marquee__row > li {
+  flex: 0 0 clamp(290px, 25vw, 380px);
+  display: flex;
+}
+
+/* القارئ يقف على تجربة ليقرأها — والشريط يقف معه. */
+.testimonials-marquee:hover .testimonials-marquee__row,
+.testimonials-marquee:focus-within .testimonials-marquee__row {
+  animation-play-state: paused;
+}
+
+/**
+ * المسافة المقطوعة = عرض نسخة كاملة + الفجوة التي تفصلها عن التالية. عند
+ * نهايتها تكون النسخة الثانية في موضع الأولى بالضبط، فتُعاد الحركة إلى صفرها
+ * بلا قفزة مرئية. `100%` هنا عرض الصفّ نفسه لا الحاوية.
+ *
+ * الاتجاه ليس تفصيلاً تجميلياً: `transform` لا يعرف العربية. في صفحة RTL
+ * تجلس النسخة الثانية **يسار** الأولى، فالإزاحة إلى اليمين هي التي تدفعها
+ * إلى مكانها؛ والإزاحة السالبة تفتح فراغاً أبيض عند الحافّة اليمنى.
+ */
+@keyframes testimonials-drift {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(100% + var(--testimonials-gap)));
+  }
+}
+
+@keyframes testimonials-drift-ltr {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(-100% - var(--testimonials-gap)));
+  }
+}
+
+[dir='ltr'] .testimonials-marquee__row {
+  animation-name: testimonials-drift-ltr;
+}
+
+.testimonial-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  margin: 0;
+  padding: clamp(22px, 2.4vw, 30px);
+  background: var(--etra-public-paper-bright, #fffdf8);
+  border: 1px solid var(--etra-public-rule, rgba(17, 16, 22, 0.22));
+  border-radius: var(--etra-public-radius, 8px);
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    border-color 180ms ease;
+}
+
+/* التوقيع البصري نفسه المستعمل في بطاقة المعسكر: شريط هوية رفيع يظهر عند
+   التمرير، فتُقرأ البطاقتان من عائلة واحدة. */
+.testimonial-card::before {
+  content: '';
+  position: absolute;
+  inset-block-start: -1px;
+  inset-inline: -1px;
+  height: 3px;
+  background: var(--etra-public-violet, #5234b7);
+  border-start-start-radius: var(--etra-public-radius, 8px);
+  border-start-end-radius: var(--etra-public-radius, 8px);
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.testimonial-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(82, 52, 183, 0.42);
+  box-shadow: 0 14px 34px rgba(17, 16, 22, 0.08);
+}
+
+.testimonial-card:hover::before {
+  opacity: 1;
+}
+
+.testimonial-card__mark {
+  color: var(--etra-public-violet, #5234b7);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 0.55;
+  height: 30px;
+}
+
+.testimonial-card__quote {
+  flex: 1;
+  margin: 0;
+}
+
+.testimonial-card__quote p {
+  margin: 0;
+  color: var(--etra-public-ink, #111016);
+  font-size: clamp(15px, 1.15vw, 17px);
+  font-weight: 500;
+  line-height: 1.9;
+}
+
+/* علامتا الاقتباس من CSS لا من النصّ: النصّ في `testimonials.ts` يبقى كما
+   كتبه صاحبه، والعرض هو من يزخرفه. */
+.testimonial-card__quote p::before {
+  content: '\201D';
+}
+
+.testimonial-card__quote p::after {
+  content: '\201C';
+}
+
+.testimonial-card__author {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: center;
+  padding-block-start: 18px;
+  border-block-start: 1px solid var(--etra-public-rule, rgba(17, 16, 22, 0.22));
+}
+
+.testimonial-card__monogram {
+  grid-row: span 2;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  background: rgba(82, 52, 183, 0.1);
+  color: var(--etra-public-violet, #5234b7);
+  border-radius: 50%;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.testimonial-card__identity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.testimonial-card__identity strong {
+  color: var(--etra-public-ink, #111016);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.testimonial-card__identity small {
+  color: var(--etra-public-muted, #625d68);
+  font-size: 12px;
+}
+
+.testimonial-card__stars {
+  grid-column: 2;
+  display: flex;
+  gap: 3px;
+  margin: 0;
+}
+
+.testimonial-card__stars svg {
+  fill: rgba(17, 16, 22, 0.16);
+}
+
+.testimonial-card__stars svg.is-filled {
+  fill: #e8a615;
+}
+
+@media (max-width: 720px) {
+  .testimonials-marquee {
+    --testimonials-gap: 14px;
+  }
+
+  .testimonials-marquee__row > li {
+    flex-basis: min(82vw, 320px);
+  }
+}
+
+/**
+ * من طلب تقليل الحركة لا يُدفع إليها: الشريط يسكن ويصير مسحوباً باليد
+ * بالتقاط أفقي، والنسخة الثانية تُخفى فلا يقرأ التجربة نفسها مرّتين.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .testimonials-marquee {
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+  }
+
+  .testimonials-marquee__row {
+    animation: none;
+  }
+
+  .testimonials-marquee__row[aria-hidden='true'] {
+    display: none;
+  }
+
+  .testimonials-marquee__row > li {
+    scroll-snap-align: start;
+  }
+
+  .testimonial-card,
+  .testimonial-card::before {
+    transition: none;
+  }
+
+  .testimonial-card:hover {
+    transform: none;
+  }
+}

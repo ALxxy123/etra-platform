@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Logo3D } from "../../components/Logo3D/Logo3D";
 import { SaudiRiyalAmount } from "../../components/SaudiRiyalAmount/SaudiRiyalAmount";
+import { Testimonials } from "../../components/Testimonials/Testimonials";
 import { type Bootcamp } from "../../lib/bootcamps";
 import type { ResourceState } from "../../lib/backendResource";
 import { newestPublishedId } from "../../lib/productCatalogue";
@@ -370,13 +371,13 @@ export function LandingPage() {
             <p className="editorial-index">التجارب</p>
             <div>
               <h2 id="editorial-reviews-title">تجارب متعلّمي إترا</h2>
-              <p>لا ننشر اقتباساً أو تقييماً قبل التحقق من مصدره.</p>
+              <p>
+                كلمات من مرّوا بالتجربة: إرشاد مباشر، ومتابعة أسبوعية، ومهارة
+                تُبنى خطوة بخطوة.
+              </p>
             </div>
           </div>
-          <div className="editorial-reviews__empty" role="status">
-            <span aria-hidden>“</span>
-            <p>سننشر تجارب موثقة هنا فور اعتمادها</p>
-          </div>
+          <Testimonials />
         </div>
       </section>
 
