@@ -44,7 +44,10 @@ function buildService(options: {
     findByProviderSubscriptionId: vi.fn().mockResolvedValue(null),
     cancelFromProvider: vi.fn().mockResolvedValue({}),
   };
-  const notifications = { create: vi.fn().mockResolvedValue({}) };
+  const notifications = {
+    create: vi.fn().mockResolvedValue({}),
+    notifyAdmins: vi.fn().mockResolvedValue(undefined),
+  };
   const coupons = {
     resolveForPurchase: vi.fn(),
     recordRedemption: vi.fn().mockResolvedValue(undefined),
@@ -713,3 +716,52 @@ describe("PaymentsService.refundByAdmin", () => {
     expect(already.refund).not.toHaveBeenCalled();
   });
 });
+
+/*
+ * دفعة نجحت ولم نجد لها سجلاً.
+ *
+ * رُصدت في سجلّ الإنتاج: `PAYMENT_SUCCEEDED` بلا دفعة مطابقة. كانت تُسجَّل
+ * تحذيراً ويمضي الطلب — أي **مالٌ وصل ولا أحد يعلم**: لا العميل نال ما اشترى،
+ * ولا الإدارة عرفت أن عليها تسويةً يدوية.
+ */
+describe("PaymentsService.handleWebhook — حدث بلا دفعة مطابقة", () => {
+  it("يُشعر الإدارة حين تنجح دفعة لا سجلّ لها بدل ابتلاعها", async () => {
+    const { service, notifications } = buildService({
+      verified: {
+        eventType: "PAYMENT_SUCCEEDED",
+        status: "paid",
+        providerLinkId: "link_orphan",
+        providerInvoiceId: "inv_orphan",
+      },
+      payment: null,
+    });
+
+    await service.handleWebhook("{}", "sig");
+
+    expect(notifications.notifyAdmins).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: expect.stringContaining("دفعة"),
+        message: expect.stringContaining("link_orphan"),
+      }),
+    );
+  });
+
+  /*
+   * محاولة فاشلة بلا سجلّ لا تستدعي أحداً: لا مال وصل، والإشعار عليها ضجيج
+   * يُغرق الإدارة فتتوقّف عن قراءة الإشعارات المهمّة.
+   */
+  it("لا يُشعر الإدارة على محاولة فاشلة بلا سجلّ", async () => {
+    const { service, notifications } = buildService({
+      verified: {
+        eventType: "PAYMENT_LINK_PAY_ATTEMPT_FAILED",
+        status: "failed",
+        providerLinkId: "link_orphan",
+      },
+      payment: null,
+    });
+
+    await service.handleWebhook("{}", "sig");
+
+    expect(notifications.notifyAdmins).not.toHaveBeenCalled();
+  });
+})

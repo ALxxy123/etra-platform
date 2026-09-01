@@ -341,10 +341,7 @@ export class PaymentsService {
 
     const payment = await this.findPaymentForWebhook(verified);
     if (!payment) {
-      this.logger.warn(
-        `Webhook (${verified.eventType ?? "غير معروف"}) بلا دفعة مطابقة — ` +
-          `link=${verified.providerLinkId ?? "-"} invoice=${verified.providerInvoiceId ?? "-"}`,
-      );
+      await this.reportOrphanWebhook(verified);
       return;
     }
 
@@ -455,6 +452,49 @@ export class PaymentsService {
     });
 
     this.logger.log(`استرداد الدفعة ${payment.id} وسحب الوصول المرتبط بها`);
+  }
+
+  /**
+   * حدثٌ من البوابة لا نجد له دفعة عندنا.
+   *
+   * ### لماذا إشعار لا سطر سجلّ
+   *
+   * كان يُسجَّل تحذيراً ويمضي الطلب. وحين يكون الحدث **نجاح دفع** فذلك يعني
+   * أن مالاً وصل ولا سجلّ له: العميل لم ينل ما اشترى، والإدارة لا تعرف أن
+   * عليها تسويةً يدوية. وسطرٌ في سجلٍّ لا يقرأه أحد ليس تبليغاً.
+   *
+   * ### ولماذا لا نُشعر على الفشل
+   *
+   * محاولة فاشلة بلا سجلّ لا مال فيها، والإشعار عليها يُغرق الإدارة فتتوقّف
+   * عن قراءة ما يهمّ. تبقى في السجلّ وحده.
+   *
+   * ### ولماذا يبقى الردّ ناجحاً
+   *
+   * الردّ بخطأ يجعل البوابة تُعيد الإرسال أبداً بلا أن يتغيّر شيء. الحدث
+   * وصل وسُجّل؛ والتسوية عمل بشري لا إعادة محاولة آلية.
+   */
+  private async reportOrphanWebhook(verified: VerifiedWebhook): Promise<void> {
+    const event = verified.eventType ?? "غير معروف";
+    const refs =
+      `link=${verified.providerLinkId ?? "-"} ` +
+      `invoice=${verified.providerInvoiceId ?? "-"} ` +
+      `payment=${verified.providerPaymentId || "-"}`;
+
+    this.logger.warn(`Webhook (${event}) بلا دفعة مطابقة — ${refs}`);
+
+    if (verified.status !== "paid" && verified.status !== "refunded") return;
+
+    this.logger.error(
+      `⚠️ مال بلا سجلّ: حدث ${event} بمبلغ ${verified.amount} — ${refs}`,
+    );
+
+    await this.notifications.notifyAdmins({
+      type: "PAYMENT",
+      title: "دفعة وصلت بلا سجلّ مطابق",
+      message:
+        `استقبلنا حدث «${event}» من بوابة الدفع ولا دفعة عندنا تطابقه. ` +
+        `المبلغ ${verified.amount} — راجع لوحة البوابة وسوّها يدوياً. المراجع: ${refs}`,
+    });
   }
 
   /**
