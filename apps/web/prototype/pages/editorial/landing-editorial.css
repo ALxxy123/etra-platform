@@ -708,8 +708,8 @@
 }
 
 /*
- * مرشدو إترا — القسم الختامي. بطاقات مضاء على خلفية داكنة: الصورة كبيرة
- * وواضحة (٩٦px بدقة مضاعفة من الرفع)، والنبذة بعرضها الكامل لا سطر مقتطع.
+ * مرشدو إترا — القسم الختامي. بطاقات مضاء على خلفية داكنة: الصورة دائرية
+ * كبيرة (١١٢px بدقة مضاعفة من الرفع) والنبذة بعرضها الكامل لا سطر مقتطع.
  */
 .editorial-mentors {
   padding-block-end: clamp(70px, 9vw, 120px);
@@ -725,55 +725,83 @@
   color: #aaa4af;
 }
 
+/*
+ * مرشدو إترا — القسم الختامي.
+ *
+ * الشبكة flex مركّزة لا أعمدة صارمة: بطاقة واحدة تجلس في الوسط لا تضيع
+ * في ثلثٍ فارغ، وثلاث تتوازن صفّاً واحداً، وكل بطاقة بسقف عرض لا تتمدّد
+ * قبعاً على الشاشات الواسعة.
+ */
 .editorial-mentors__grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 18px;
   padding-block: 8px;
 }
 
 .editorial-mentor-card {
+  flex: 0 1 360px;
+  min-width: min(320px, 100%);
   display: grid;
+  justify-items: center;
   align-content: start;
   gap: 12px;
-  padding: 24px;
-  background: rgba(255, 255, 255, 0.04);
+  padding: 32px 28px 28px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.055),
+    rgba(255, 255, 255, 0.015)
+  );
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 16px;
+  border-radius: 20px;
+  text-align: center;
+  transition:
+    transform 180ms ease,
+    border-color 180ms ease;
+}
+
+.editorial-mentor-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(142, 122, 203, 0.65);
 }
 
 .editorial-mentor-card__photo {
-  width: 96px;
-  height: 96px;
+  width: 112px;
+  height: 112px;
   object-fit: cover;
-  border: 1px solid #8e7acb;
-  border-radius: 14px;
+  border-radius: 999px;
+  /* حلقة الهوية حول الصورة — تُبرزها عن الخلفية الداكنة وتوحّد مظهرها */
+  box-shadow:
+    0 0 0 3px rgba(142, 122, 203, 0.45),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
   background: var(--etra-public-paper);
 }
 
 .editorial-mentor-card__initials {
   display: grid;
-  width: 96px;
-  height: 96px;
+  width: 112px;
+  height: 112px;
   place-items: center;
   color: #fff;
   background: var(--etra-public-violet);
-  border: 1px solid #8e7acb;
-  border-radius: 14px;
-  font-size: 28px;
+  border-radius: 999px;
+  box-shadow: 0 0 0 3px rgba(142, 122, 203, 0.45);
+  font-size: 32px;
   font-weight: 800;
 }
 
 .editorial-mentor-card h3 {
   color: #fff;
-  font-size: 22px;
+  font-size: 24px;
+  margin-block-start: 4px;
 }
 
 .editorial-mentor-card__bio {
   margin: 0;
   color: #b9b3c2;
   font-size: 14px;
-  line-height: 1.85;
+  line-height: 1.9;
 }
 
 /*
@@ -976,9 +1004,9 @@
     border-block-end: 1px solid var(--etra-public-rule);
   }
 
+  /* شبكة المرشدين flex ملفوفة — تتكفّف بالعرض بنفسها بلا نقاط انكسار */
   .editorial-tracks__grid,
-  .editorial-courses__grid,
-  .editorial-mentors__grid {
+  .editorial-courses__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -1011,8 +1039,7 @@
   .editorial-live__grid,
   .editorial-learning__steps,
   .editorial-tracks__grid,
-  .editorial-courses__grid,
-  .editorial-mentors__grid {
+  .editorial-courses__grid {
     grid-template-columns: 1fr;
   }
 

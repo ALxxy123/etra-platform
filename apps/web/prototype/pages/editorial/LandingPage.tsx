@@ -454,8 +454,8 @@ export function LandingPage() {
                       alt={`المرشد ${mentor.fullName}`}
                       loading="lazy"
                       decoding="async"
-                      width={96}
-                      height={96}
+                      width={112}
+                      height={112}
                     />
                   ) : (
                     <span className="editorial-mentor-card__initials" aria-hidden>

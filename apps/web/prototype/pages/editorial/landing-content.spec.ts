@@ -83,7 +83,7 @@ describe("approved ETRA homepage content", () => {
     const source = readFileSync(file, "utf8");
     // الصورة من الخادم بمقاس مضاعف للشاشات عالية الكثافة، لا رقاقة ٥٨px
     expect(source).toContain("editorial-mentor-card__photo");
-    expect(source).toContain('width={96}');
+    expect(source).toContain('width={112}');
     // الدعوة الختامية خارج حالات التحميل — باب الانضمام لا يُغلق أبدًا
     expect(source.indexOf("editorial-mentors__cta")).toBeGreaterThan(
       source.lastIndexOf("</EditorialDerivedState>"),
