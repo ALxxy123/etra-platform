@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Badge } from "../components/Badge/Badge";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "../components/Button/Button";
 import { Container } from "../components/Container/Container";
 import { CourseCard } from "../components/CourseCard/CourseCard";
 import { InputField, SelectField } from "../components/InputField/InputField";
-import { Modal } from "../components/Modal/Modal";
-import { SaudiRiyalAmount } from "../components/SaudiRiyalAmount/SaudiRiyalAmount";
 import { formatArNumber, type PrototypeCourse } from "../fixtures/common";
 import {
   addCourseToCart,
@@ -14,11 +11,7 @@ import {
   productToCartItem,
 } from "../lib/cartStorage";
 import { backendGet, backendPost } from "../lib/backendClient";
-import {
-  STORE_PAGE_SIZE,
-  fetchCourseBySlug,
-  fetchStoreCatalogue,
-} from "../lib/backendData";
+import { STORE_PAGE_SIZE, fetchStoreCatalogue } from "../lib/backendData";
 import { newestPublishedId } from "../lib/productCatalogue";
 import { useInteractiveCatalogue } from "../lib/useInteractiveCatalogue";
 import { AnalyticsEvent, track } from "../../lib/analytics";
@@ -76,7 +69,6 @@ const UUID_RE =
 export function StoreProductsPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [detail, setDetail] = useState<StoreCourse | null>(null);
 
   const q = (searchParams.get("q") ?? "").trim();
   const kindParam = searchParams.get("kind");
@@ -196,28 +188,11 @@ export function StoreProductsPage() {
     };
   }, []);
 
-  // الرابط العام `/courses/:slug` يفتح تفاصيل الدورة مباشرة. الجلب من الخادم
-  // لا من القائمة المحمّلة: زائر يصل من نتيجة بحث أو رابط مشارَك لم يمرّ على
-  // الكتالوج أصلاً، فقد لا تكون دورته ضمن ما حُمِّل.
-  const { slug: routeSlug } = useParams<{ slug?: string }>();
-  useEffect(() => {
-    if (!routeSlug) return;
-    const known = displayedCourses.find((c) => c.slug === routeSlug);
-    if (known) {
-      setDetail(known);
-      return;
-    }
-    let cancelled = false;
-    void fetchCourseBySlug(routeSlug).then((course) => {
-      if (!cancelled && course) setDetail(course);
-    });
-    return () => {
-      cancelled = true;
-    };
-    // القائمة تُعاد بناؤها مع كل بحث؛ الاعتماد على الـslug وحده يمنع إعادة
-    // فتح النافذة بعد أن يغلقها المستخدم.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeSlug]);
+  /*
+   * `/courses/:slug` لم يعد يمرّ من هنا: كان يعرض المتجر كاملاً ثم يفتح
+   * نافذةً منبثقة فوقه، فالرابط المُشارَك يفتح قائمةً لا منتجاً. صار له
+   * `CourseDetailPage` صفحةً مستقلة.
+   */
 
   // التصفية والترتيب كلّها على الخادم الآن؛ ما يصل معروضٌ كما هو.
   const filtered = displayedCourses;
@@ -233,8 +208,13 @@ export function StoreProductsPage() {
     addCourseToCart(productToCartItem(course));
   };
 
-  // تسجيل مباشر في دورة مجانية عبر الباكند (بدل السلة).
-  const [enrollingId, setEnrollingId] = useState<string | null>(null);
+  /*
+   * تسجيل مباشر في دورة مجانية عبر الباكند (بدل السلة).
+   *
+   * حُذف `enrollingId`: كان يُعطّل زرّ النافذة المنبثقة، وقد أُزيلت النافذة
+   * لصالح صفحة الدورة — وبطاقة المتجر لا تعرض حالة انشغال. والضغطة
+   * المكرّرة يمتصّها الخادم بـ٤٠٩ «مسجَّل مسبقاً» فتنتهي إلى «دوراتي».
+   */
   const enrollFree = async (course: StoreCourse) => {
     if (!isEtraSessionAuthed()) {
       navigate(`/login?next=${encodeURIComponent("/store/products")}`);
@@ -245,7 +225,6 @@ export function StoreProductsPage() {
       course.filterKey === "bootcamp"
         ? "/student/bootcamps"
         : "/student/courses";
-    setEnrollingId(course.id);
     try {
       await backendPost("/enrollments", { courseId: course.id });
       track(AnalyticsEvent.ENROLL_FREE, { courseId: course.id });
@@ -259,8 +238,6 @@ export function StoreProductsPage() {
           "تعذّر التسجيل في الدورة. تأكد من تسجيل الدخول وحاول مجدداً.",
         );
       }
-    } finally {
-      setEnrollingId(null);
     }
   };
 
@@ -283,15 +260,6 @@ export function StoreProductsPage() {
       : c.priceSar === 0
         ? "سجّل مجاناً"
         : "شراء / تسجيل";
-
-  useEffect(() => {
-    if (!detail) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDetail(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [detail]);
 
   return (
     <div className="store-page store-page--products">
@@ -484,7 +452,7 @@ export function StoreProductsPage() {
                           onDetailsClick={
                             c.filterKey === "bootcamp"
                               ? () => navigate(`/bootcamps/${c.slug}`)
-                              : () => setDetail(c)
+                              : () => navigate(`/courses/${c.slug}`)
                           }
                           onAddToCart={primaryAction(c)}
                           primaryActionLabel={primaryLabel(c)}
@@ -526,98 +494,6 @@ export function StoreProductsPage() {
           </div>
         </Container>
       </div>
-
-      <Modal
-        open={detail !== null}
-        title={detail?.title ?? ""}
-        onClose={() => setDetail(null)}
-        footer={
-          detail ? (
-            <div className="store-products-modal__footer">
-              <span className="store-products-modal__price">
-                <SaudiRiyalAmount
-                  amount={detail.priceSar}
-                  fractionDigits={0}
-                  freeLabel
-                />
-              </span>
-              <div className="store-products-modal__actions">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setDetail(null)}
-                >
-                  إغلاق
-                </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  disabled={enrollingId === detail.id}
-                  onClick={() => {
-                    primaryAction(detail)();
-                    if (detail.priceSar !== 0) setDetail(null);
-                  }}
-                >
-                  {primaryLabel(detail)}
-                </Button>
-              </div>
-            </div>
-          ) : null
-        }
-      >
-        {detail ? (
-          <div className="store-products-modal__body">
-            <div className="store-products-modal__meta">
-              <Badge tone="brand">{detail.domain}</Badge>
-              <Badge tone="info">{detail.cardBadge}</Badge>
-            </div>
-            {detail.summary ? (
-              <p className="store-products-modal__lead">{detail.summary}</p>
-            ) : null}
-            {/* لا صفوف لحقول لا يعرفها الباكند: صفّ فارغ أسوأ من غيابه. */}
-            <dl className="store-products-modal__dl">
-              <div>
-                <dt>النوع</dt>
-                <dd>{STORE_KIND_LABELS[detail.filterKey]}</dd>
-              </div>
-              {detail.domain ? (
-                <div>
-                  <dt>المجال</dt>
-                  <dd>{detail.domain}</dd>
-                </div>
-              ) : null}
-              {detail.durationLabel ? (
-                <div>
-                  <dt>المدة</dt>
-                  <dd>{detail.durationLabel}</dd>
-                </div>
-              ) : null}
-              <div>
-                <dt>السعر</dt>
-                <dd>
-                  <SaudiRiyalAmount
-                    amount={detail.priceSar}
-                    fractionDigits={0}
-                    freeLabel
-                  />
-                </dd>
-              </div>
-            </dl>
-            {detail.detailBullets.length ? (
-              <>
-                <h3 className="store-products-modal__h3">
-                  ما الذي ستستفيد منه؟
-                </h3>
-                <ul className="store-products-modal__bullets">
-                  {detail.detailBullets.map((b) => (
-                    <li key={b}>{b}</li>
-                  ))}
-                </ul>
-              </>
-            ) : null}
-          </div>
-        ) : null}
-      </Modal>
     </div>
   );
 }

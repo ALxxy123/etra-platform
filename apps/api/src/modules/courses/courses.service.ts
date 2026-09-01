@@ -15,6 +15,7 @@ import {
   COURSES_REPOSITORY,
   type CourseWithCategory,
   type ICoursesRepository,
+  type PublicCourseDetail,
 } from './courses.repository';
 
 type PrivateCourseField = 'discordUrl' | 'createdById' | 'streampayProductId';
@@ -25,6 +26,7 @@ export type PublicCourseView<T extends Course = Course> = Omit<
 >;
 
 type PublicCatalogCourseView = PublicCourseView<CourseWithCategory>;
+type PublicCourseDetailView = PublicCourseView<PublicCourseDetail>;
 
 /** Removes fields that identify private access, ownership, or payment records. */
 export function toPublicCourse<T extends Course>(
@@ -164,7 +166,7 @@ export class CoursesService {
     return this.paginate(params.page, params.pageSize, where);
   }
 
-  async getBySlugOrThrow(slug: string): Promise<PublicCatalogCourseView> {
+  async getBySlugOrThrow(slug: string): Promise<PublicCourseDetailView> {
     const course = await this.courses.findPublicBySlug(slug);
     // المعسكر يُقدَّم من `/courses/bootcamps/:slug` بحالته ومقاعده وجلساته.
     // تقديمه هنا كدورة يعطي صفحة بلا موعد ولا مقاعد ولا زرّ تسجيل صحيح.

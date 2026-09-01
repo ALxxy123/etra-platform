@@ -69,7 +69,7 @@ describe('شارة البطاقة', () => {
   })
 
   it('تذكر الندرة حين تكون حقيقية فقط', () => {
-    expect(bootcampBadge(bootcamp({ seatsLeft: 3 }))?.text).toBe('باقي 3 مقاعد')
+    expect(bootcampBadge(bootcamp({ seatsLeft: 3 }))?.text).toBe('باقي ٣ مقاعد')
     // ٢٠ مقعداً ليست ندرة — ادّعاؤها يُفقد الثقة
     expect(bootcampBadge(bootcamp({ seatsLeft: 20 }))?.text).toBe('خصم 49%')
   })

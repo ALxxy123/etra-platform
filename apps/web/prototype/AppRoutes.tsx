@@ -14,6 +14,7 @@ import {
 } from './pages/publicScreens'
 import { PrivacyPage, TermsPage } from './pages/legalScreens'
 import { RefundPolicyPage } from './pages/refundScreens'
+import { CourseDetailPage } from './pages/courseDetail'
 import { StoreProductsPage } from './pages/storePublicPages'
 import {
   AmbassadorEarnings,
@@ -146,8 +147,11 @@ export function AppRoutes() {
         */}
         <Route path="verify/:code" element={<CertificateVerifyPage />} />
         <Route path="search" element={<SearchPage />} />
-        {/* رابط عام مستقل لكل دورة — بدونه لا شيء يُفهرَس ولا يُشارَك. */}
-        <Route path="courses/:slug" element={<StoreProductsPage />} />
+        {/*
+          صفحة مستقلة لكل دورة. كانت تعرض المتجر كاملاً ثم تركّب فوقه نافذة
+          منبثقة — أي أن الرابط المُشارَك يفتح قائمةً لا منتجاً.
+        */}
+        <Route path="courses/:slug" element={<CourseDetailPage />} />
         <Route path="cart" element={<CartPage />} />
         <Route path="blog" element={<BlogListPage />} />
         <Route path="blog/:slug" element={<BlogDetailPage />} />

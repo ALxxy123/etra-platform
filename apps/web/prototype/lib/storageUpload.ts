@@ -28,7 +28,9 @@ export type ImageUploadPurpose =
   | "product-images"
   | "blog-covers"
   | "badge-icons"
-  | "avatars";
+  | "avatars"
+  /** إثبات الطالب — يرفعه صاحبه، ويقبل PDF إلى جانب الصور. */
+  | "student-proofs";
 
 /**
  * رفع صورة إلى التخزين بتذكرة موقّعة، ثم اعتمادها.

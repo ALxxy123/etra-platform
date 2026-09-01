@@ -1276,26 +1276,35 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 100px;
-  padding: 12px 14px;
+  /*
+   * بطاقة بيضاء صريحة لا تدرّجاً بنفسجياً.
+   *
+   * كانت البطاقة ملوّنة والشعار مطبوعاً بخلفيته الخاصة (رمادية في البنك،
+   * كحلية في جادة)، فيصطدم لونان في كل بلاطة. البياض أرضٌ محايدة تُظهر
+   * الشعارات كما صُمّمت ويُوحّد الثلاثة بصرياً.
+   */
+  min-height: 116px;
+  padding: 16px 18px;
   border-radius: 14px;
-  /* بنفسجي #9E59CD بلمسة أخف درجة */
-  background: linear-gradient(180deg, #faf7fd 0%, #f4eefb 45%, #efe6f8 100%);
-  border: 1px solid rgba(158, 89, 205, 0.16);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.75) inset,
-    0 1px 2px rgba(82, 52, 183, 0.05);
+  background: #fff;
+  border: 1px solid rgba(26, 22, 38, 0.09);
+  box-shadow: 0 1px 2px rgba(17, 16, 22, 0.04);
 }
 
-/* شعار موحد للشركاء — خلفية بيضاء نظيفة داخل الكرت، خلفية شفافة للصورة */
+/*
+ * الشعارات بألوانها الكاملة دائماً.
+ *
+ * كان `grayscale(100%)` يطفئها ولا يُعيد اللون إلا عند مرور المؤشّر — وهو
+ * ما لا يقع على الجوال إطلاقاً، فيرى أكثر الزوّار شعارَي شريكين باهتين.
+ * وشِعار الشريك حقٌّ له لا زينة تُخفَّف.
+ */
 .landing-partners__logo--partner {
   max-height: 56px;
   max-width: min(100%, 220px);
-  filter: grayscale(100%) drop-shadow(0 1px 2px rgba(15, 23, 42, 0.08));
-  transition: filter 0.3s ease, transform 0.2s ease;
+  object-fit: contain;
+  transition: transform 0.2s ease;
 }
 .landing-partners__logo--partner:hover {
-  filter: grayscale(0%) drop-shadow(0 4px 12px rgba(82, 52, 183, 0.25));
   transform: translateY(-2px);
 }
 

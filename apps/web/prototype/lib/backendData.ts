@@ -1,7 +1,6 @@
 import {
   formatArNumber,
   replaceCourses,
-  setPublishedBlogCount,
   type PrototypeCourse,
 } from '../fixtures/common'
 
@@ -25,18 +24,14 @@ type ApiCourse = {
   durationMinutes?: number | null
   thumbnailUrl?: string | null
   category?: { name?: string | null } | null
+  /** يأتي في مسار الدورة المفردة وحده — القائمة لا تجلب المرشد. */
+  mentor?: { fullName?: string | null } | null
 }
 
-type ApiBlogPost = {
-  id: string
-  title: string
-  slug: string
-  excerpt?: string | null
-  content?: string | null
-  publishedAt?: string | null
-  author?: { fullName?: string | null } | null
-  category?: { name?: string | null } | null
-}
+/*
+ * حُذف `ApiBlogPost`: كان لعدّاد «مقال منشور» في صفحة «عن إترا» وقد أُزيل
+ * العدّاد. وصفحة المدوّنة تعرّف شكلها في `lib/blogData.ts`.
+ */
 
 async function get<T>(path: string): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, { credentials: 'include' })
@@ -46,20 +41,15 @@ async function get<T>(path: string): Promise<T> {
 }
 
 export async function hydratePrototypeFromBackend() {
-  const [coursePage, blogPage] = await Promise.all([
-    get<{ items: ApiCourse[]; total: number }>('/courses?pageSize=24'),
-    // العدد وحده مطلوب هنا: صفحة واحدة تكفي، وجلب ٢٤ مقالاً لتجاهلها هدر.
-    get<{ items: ApiBlogPost[]; total: number }>('/blog/posts?pageSize=1'),
-  ])
-
-  replaceCourses(coursePage.items.map(mapCourse))
   /*
-   * لم تعد المقالات تُحمَّل هنا: كانت أول ٢٤ مقالاً تُجلب مرّةً عند الإقلاع
-   * وتُحوَّل لشكل البيانات الثابتة، فترقيم صفحات المدوّنة وبحثها يعملان على
-   * تلك الـ٢٤ وحدها — والمقال الخامس والعشرون لا يُبلَغ أبداً. وصفحة المدوّنة
-   * الآن تجلب بنفسها بترقيم وتصفية على الخادم. ويبقى العدد لإحصاء الرئيسية.
+   * لم يعد نداء `/blog/posts` هنا: كان يُجلب لعدّاد «مقال منشور» في صفحة
+   * «عن إترا» وقد أُزيل العدّاد، فبقي نداءُ شبكةٍ عند كل إقلاع لرقمٍ لا
+   * يُعرض. وصفحة المدوّنة تجلب بنفسها بترقيم وتصفية على الخادم.
    */
-  setPublishedBlogCount(blogPage.total)
+  const coursePage = await get<{ items: ApiCourse[]; total: number }>(
+    '/courses?pageSize=24',
+  )
+  replaceCourses(coursePage.items.map(mapCourse))
 }
 
 /*
@@ -355,8 +345,22 @@ export function mapCourse(course: ApiCourse, index: number): PrototypeCourse {
     durationHours: hours,
     durationLabel: hours ? `${formatArNumber(hours)} ساعة` : undefined,
     summary,
+    description: course.description ?? undefined,
+    levelLabel: isBootcamp ? undefined : levelLabel(course.level),
+    mentorName: course.mentor?.fullName ?? undefined,
     detailBullets: summary ? [summary] : [],
   }
+}
+
+/**
+ * تحويل جسم `/courses/slug/:slug` لصفحة الدورة.
+ *
+ * يُمرَّر كـ`select` إلى `useBackendResource` فتبقى حالات التحميل و٤٠٤
+ * والخطأ مفصولة — بخلاف `fetchCourseBySlug` التي تبتلع كل فشل في `null`
+ * فلا تفرّق بين «دورة غير موجودة» و«انقطع الاتصال».
+ */
+export function selectCourseDetail(raw: unknown): PrototypeCourse {
+  return mapCourse(raw as ApiCourse, 0)
 }
 
 

@@ -43,6 +43,11 @@ describe('public header primary navigation', () => {
     expect(activePrimaryLinkTo('/bootcamps/example')).toBe('/bootcamps')
   })
 
+  it('يُعلّم المدونة في قائمتها وفي المقال المفرد', () => {
+    expect(activePrimaryLinkTo('/blog')).toBe('/blog')
+    expect(activePrimaryLinkTo('/blog/first-post')).toBe('/blog')
+  })
+
   /** `/pricing` أُزيل مع إيقاف بيع الاشتراك ويُوجَّه إلى المتجر. */
   it('لا يُعلّم شيئاً على المسار المُزال', () => {
     expect(activePrimaryLinkTo('/pricing')).toBeNull()

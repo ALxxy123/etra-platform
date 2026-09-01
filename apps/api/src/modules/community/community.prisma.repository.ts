@@ -38,9 +38,23 @@ export class PrismaCommunityRepository implements ICommunityRepository {
     });
   }
 
+  /**
+   * المساحات الحيّة.
+   *
+   * `course.deletedAt: null` ليس زخرفاً: أرشفة المعسكر حذفٌ ناعم لا يُشغّل
+   * `onDelete: Cascade`، فتبقى مساحته حيّة. وأرشفتُه تحرّر الـslug فيُعاد
+   * إنشاؤه صفّاً جديداً بالعنوان نفسه — و`ensureSpacesFor` ينسخ العنوان
+   * اسماً للمساحة، فيرى الطالب **مساحتين بالاسم نفسه**. الشرط يُسقط القديمة.
+   *
+   * المساحات العامة (`courseId: null`) تبقى — لا معسكر لها يُؤرشف.
+   */
   listCategoriesWithOwner(includeInactive: boolean) {
     return this.prisma.forumCategory.findMany({
-      where: { deletedAt: null, ...(includeInactive ? {} : { isActive: true }) },
+      where: {
+        deletedAt: null,
+        ...(includeInactive ? {} : { isActive: true }),
+        OR: [{ courseId: null }, { course: { is: { deletedAt: null } } }],
+      },
       include: { course: { select: { mentorId: true } } },
       orderBy: [{ order: 'asc' }, { name: 'asc' }],
     });
@@ -59,6 +73,9 @@ export class PrismaCommunityRepository implements ICommunityRepository {
    * `ACTIVE` و`COMPLETED` فقط: من أُلغي تسجيله أو انتهت صلاحيته لا يبقى في
    * مساحة زملائه، أمّا من أتمّ المعسكر فيبقى — الخرّيج جزء من دفعته.
    * و`deletedAt: null` لأن الحذف الناعم هو ما يستعمله الاسترداد.
+   *
+   * ومعسكرٌ مؤرشَف لا يُعدّ: تسجيلٌ حيٌّ في معسكر محذوف حذفاً ناعماً كان
+   * يُبقي مساحته ظاهرة إلى جانب مساحة المعسكر المُعاد إنشاؤه.
    */
   async liveEnrollmentCourseIds(userId: string): Promise<string[]> {
     const rows = await this.prisma.enrollment.findMany({
@@ -66,6 +83,7 @@ export class PrismaCommunityRepository implements ICommunityRepository {
         studentId: userId,
         deletedAt: null,
         status: { in: ['ACTIVE', 'COMPLETED'] },
+        course: { deletedAt: null },
       },
       select: { courseId: true },
     });

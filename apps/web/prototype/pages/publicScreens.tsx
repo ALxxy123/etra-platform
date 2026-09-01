@@ -38,7 +38,7 @@ import {
   SelectField,
   TextAreaField,
 } from '../components/InputField/InputField'
-import { statsLanding, trustLine } from '../fixtures/common'
+import { trustLine } from '../fixtures/common'
 import { mailtoUrl } from '../lib/contact'
 import { AnalyticsEvent, track } from '../../lib/analytics'
 import {
@@ -724,25 +724,11 @@ export function AboutPage() {
         </Container>
       </section>
 
-      {statsLanding.some((s) => s.value !== '0') ? (
-        <section className="landing-stats" aria-label="أرقام إترا">
-          <Container>
-            <div className="landing-stats__grid">
-              {statsLanding
-                .filter((s) => s.value !== '0')
-                .map((s) => (
-                  <div key={s.label} className="landing-stats__cell">
-                    <div className="landing-stats__num">
-                      {s.prefix}
-                      {s.value}
-                    </div>
-                    <div className="landing-stats__label">{s.label}</div>
-                  </div>
-                ))}
-            </div>
-          </Container>
-        </section>
-      ) : null}
+      {/*
+        أُزيل شريط «دورة منشورة / مقال منشور»: منصّة تعلن رقماً من خانة واحدة
+        في صفحة التعريف بها تُضعف نفسها بأرقامها. تُعاد حين تصير الأرقام
+        حجّةً لا اعتذاراً.
+      */}
 
       {/* المعرّف يطابق العنوان: كان `learning-experience` على قسم «من نحن»،
           وهو ما جعل مدخل «تجربة التعلّم» في الشريط يقفز إلى محتوى «عن إترا». */}

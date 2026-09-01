@@ -22,6 +22,19 @@ const PRODUCT_IMAGE_MAX_BYTES = 12 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 /**
+ * إثبات الطالب — صور **و PDF**.
+ *
+ * وثيقة «تعريف بالطالب» تصدر من بوابات الجامعات ملفَّ PDF لا صورة، ومنعها كان
+ * يدفع الطالب إلى تصويرها بالجوال فتصل الإدارة نسخة أسوأ من الأصل.
+ */
+const PROOF_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "application/pdf",
+]);
+
+/**
  * أغراض رفع الصور — **قائمة مغلقة**.
  *
  * كان في المنصّة مسار صور واحد (`product-images`) محصورٌ بالأدمن والمرشد،
@@ -38,9 +51,25 @@ export const IMAGE_PURPOSES = {
   "badge-icons": { maxBytes: 2 * 1024 * 1024, roles: [ROLES.ADMIN] },
   // كل مستخدم مصادَق: الطالب صاحب الحساب أولى الناس بصورته.
   avatars: { maxBytes: 4 * 1024 * 1024, roles: "any" },
+  /*
+   * إثبات الطالب — يرفعه صاحبه.
+   *
+   * كان مسار الإثبات الوحيد `POST /storage/file/upload` وهو محصورٌ بالأدمن
+   * والمرشد، فكل طالب يضغط «صورة الإثبات» يصطدم بـ403: مسارُ توثيقٍ كامل
+   * معطَّلٌ بحارسٍ في مسارٍ آخر.
+   */
+  "student-proofs": {
+    maxBytes: 8 * 1024 * 1024,
+    roles: "any",
+    types: PROOF_TYPES,
+  },
 } as const satisfies Record<
   string,
-  { maxBytes: number; roles: readonly string[] | null | "any" }
+  {
+    maxBytes: number;
+    roles: readonly string[] | null | "any";
+    types?: ReadonlySet<string>;
+  }
 >;
 
 export type ImagePurpose = keyof typeof IMAGE_PURPOSES;
@@ -50,6 +79,24 @@ const AUTHORING_ROLES: readonly string[] = [ROLES.ADMIN, ROLES.MENTOR];
 
 export function isImagePurpose(value: string): value is ImagePurpose {
   return Object.prototype.hasOwnProperty.call(IMAGE_PURPOSES, value);
+}
+
+/**
+ * الأنواع المسموحة لغرضٍ بعينه — صور فقط ما لم يصرّح الغرض بغير ذلك.
+ *
+ * الفحص نفسه يعمل في التذكرة وفي الاعتماد، فلا يُعتمد ملفٌ خالف نوعه ما وعدت
+ * به تذكرته.
+ */
+function allowedTypesFor(purpose: ImagePurpose): ReadonlySet<string> {
+  const spec = IMAGE_PURPOSES[purpose] as { types?: ReadonlySet<string> };
+  return spec.types ?? IMAGE_TYPES;
+}
+
+/** وصفٌ بشري للأنواع المقبولة — الرسالة تخبر المستخدم بما يفعل لا بما فشل. */
+function describeTypes(purpose: ImagePurpose): string {
+  return [...allowedTypesFor(purpose)]
+    .map((type) => type.split("/")[1]?.toUpperCase() ?? type)
+    .join("، ");
 }
 
 @Injectable()
@@ -98,9 +145,11 @@ export class StorageService {
     const spec = IMAGE_PURPOSES[purpose];
     this.assertMayUpload(purpose, user);
 
-    const normalizedType = contentType.toLowerCase();
-    if (!IMAGE_TYPES.has(normalizedType)) {
-      throw new BadRequestException("نوع الصورة غير مسموح");
+    const normalizedType = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
+    if (!allowedTypesFor(purpose).has(normalizedType)) {
+      throw new BadRequestException(
+        `نوع الملف غير مسموح — المقبول: ${describeTypes(purpose)}`,
+      );
     }
     if (
       !Number.isInteger(fileSize) ||
@@ -108,7 +157,7 @@ export class StorageService {
       fileSize > spec.maxBytes
     ) {
       throw new BadRequestException(
-        `حجم الصورة يجب ألا يتجاوز ${Math.round(spec.maxBytes / (1024 * 1024))}MB`,
+        `حجم الملف يجب ألا يتجاوز ${Math.round(spec.maxBytes / (1024 * 1024))}MB`,
       );
     }
     const key = buildObjectKey(fileName, purpose);
@@ -137,11 +186,11 @@ export class StorageService {
     if (
       metadata.contentLength <= 0 ||
       metadata.contentLength > spec.maxBytes ||
-      !IMAGE_TYPES.has(metadata.contentType)
+      !allowedTypesFor(purpose).has(metadata.contentType)
     ) {
       await this.files.deleteObject(key);
       throw new BadRequestException(
-        "الصورة المرفوعة لا تطابق الحجم أو النوع المسموح",
+        "الملف المرفوع لا يطابق الحجم أو النوع المسموح",
       );
     }
     return { publicUrl: this.files.getPublicUrl(key) };

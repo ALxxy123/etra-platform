@@ -712,12 +712,19 @@ export function BootcampDetailPage() {
               <dt>المرشد</dt>
               <dd>{bootcamp.mentor?.fullName ?? "يُعلن قريباً"}</dd>
             </div>
+            {/*
+              سعة لم يضبطها الأدمن تعني **مقاعد مفتوحة** لا سعةً مجهولة:
+              «السعة تُعلن قريباً» كانت تُقرأ كأن التسجيل ينتظر إعلاناً، فتصدّ
+              مشترياً بابُه مفتوح.
+            */}
             <div>
-              <dt>المقاعد المتبقية</dt>
+              <dt>المقاعد</dt>
               <dd>
                 {bootcamp.seatsLeft === null
-                  ? "السعة تُعلن قريباً"
-                  : formatArNumber(bootcamp.seatsLeft)}
+                  ? "مقاعد مفتوحة"
+                  : bootcamp.seatsLeft === 0
+                    ? "اكتملت المقاعد"
+                    : `${formatArNumber(bootcamp.seatsLeft)} مقعداً متبقياً`}
               </dd>
             </div>
           </dl>

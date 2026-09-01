@@ -6,6 +6,8 @@
  * جهازه وحده يعني ضغطة شراء ترتدّ بخطأ.
  */
 
+import { formatArNumber } from './formatAr'
+
 export type BootcampState = 'UNSCHEDULED' | 'UPCOMING' | 'RUNNING' | 'ENDED'
 
 export type BootcampMentor = {
@@ -109,8 +111,13 @@ export function bootcampBadge(
     return { text: 'أُغلق التسجيل', tone: 'gray' }
   }
   // الندرة تُذكر حين تكون حقيقية فقط — «باقي مقعدان» وهي ٤٠ تُفقد الثقة.
+  // الرقم بالأرقام العربية كبقيّة الصفحة: شارةٌ بـ«3» فوق بطاقةٍ بـ«٣» تبدو
+  // كأنها من موقعين.
   if (bootcamp.seatsLeft !== null && bootcamp.seatsLeft <= 5) {
-    return { text: `باقي ${bootcamp.seatsLeft} مقاعد`, tone: 'warning' }
+    return {
+      text: `باقي ${formatArNumber(bootcamp.seatsLeft)} مقاعد`,
+      tone: 'warning',
+    }
   }
   const off = discountPercent(bootcamp)
   return off ? { text: `خصم ${off}%`, tone: 'brand' } : null

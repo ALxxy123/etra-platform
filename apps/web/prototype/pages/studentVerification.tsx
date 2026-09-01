@@ -8,8 +8,8 @@ import { InputField } from '../components/InputField/InputField'
 import { PageHeader } from '../components/PageHeader/PageHeader'
 import { DashboardResourceState } from '../components/ResourceState/ResourceState'
 import { backendErrorMessage, backendPost } from '../lib/backendClient'
-import { formatArPercent } from '../lib/formatAr'
-import { uploadFileToStorage } from '../lib/storageUpload'
+import { formatArNumber, formatArPercent } from '../lib/formatAr'
+import { uploadImage } from '../lib/storageUpload'
 import {
   NO_PROGRAM,
   programIsLive,
@@ -48,6 +48,36 @@ import './student-verification.css'
 
 const NO_STATUS: StudentStatus | null = null
 
+/** يطابق `IMAGE_PURPOSES['student-proofs']` في الباكند — الخادم هو الحارس. */
+const PROOF_MAX_MB = 8
+const PROOF_MAX_BYTES = PROOF_MAX_MB * 1024 * 1024
+const PROOF_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+]
+
+/*
+ * ما يُقبل إثباتاً وما لا يُقبل.
+ *
+ * كان الشرح سطراً واحداً («ارفع صورة بطاقتك الجامعية أو تعريفاً حديثاً»)،
+ * فيرفع الطالب لقطةَ شاشة مقصوصة أو وثيقةً منتهية، فتُرفض بعد يومين وتعاد
+ * الدورة كلّها. الصريح هنا يوفّر جولة مراجعة كاملة.
+ */
+const PROOF_ACCEPTED = [
+  'بطاقة جامعية سارية يظهر فيها اسمك واسم الجامعة بوضوح',
+  'وثيقة «تعريف بالطالب» من بوابة جامعتك',
+  'سجل أكاديمي أو جدول دراسي يحمل اسمك والفصل الحالي',
+  'إشعار قبول حديث إن كنت مستجدّاً ولم تُصدر بطاقتك بعد',
+]
+
+const PROOF_REJECTED = [
+  'لقطة شاشة مقصوصة لا يظهر فيها اسمك أو اسم الجامعة',
+  'صورة غير واضحة أو ينقصها جزء من الوثيقة',
+  'وثيقة انتهت صلاحيتها أو تخصّ فصلاً دراسياً سابقاً',
+]
+
 export function StudentVerification() {
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
@@ -56,7 +86,14 @@ export function StudentVerification() {
   const [cooldown, setCooldown] = useState(0)
 
   const [proofUrl, setProofUrl] = useState('')
+  /**
+   * اسم الجامعة كما كتبه الطالب — **منفصل عن اسم الملف**.
+   *
+   * كان الحقلان حالةً واحدة، فاختيارُ ملفٍ يدهس ما كتبه المستخدم ويُرسل
+   * `IMG_2201.jpg` إلى الإدارة على أنه اسم الجامعة.
+   */
   const [proofName, setProofName] = useState('')
+  const [proofFileName, setProofFileName] = useState('')
   const [uploading, setUploading] = useState(false)
 
   const [busy, setBusy] = useState(false)
@@ -165,12 +202,23 @@ export function StudentVerification() {
 
   async function pickProof(file: File | undefined) {
     if (!file) return
+    // الفحص قبل الرفع: رفعُ ٢٠MB ثم رفضها يهدر باقة الطالب ووقته.
+    if (file.size > PROOF_MAX_BYTES) {
+      setError(
+        `حجم الملف يتجاوز ${PROOF_MAX_MB} ميغابايت. صوّر الوثيقة بجودة أقل أو اقتصّ الصورة على الوثيقة وحدها.`,
+      )
+      return
+    }
+    if (!PROOF_TYPES.includes(file.type)) {
+      setError('الصيغ المقبولة: JPG أو PNG أو WEBP أو PDF.')
+      return
+    }
     setUploading(true)
     setError(null)
     try {
-      const url = await uploadFileToStorage(file)
+      const url = await uploadImage(file, 'student-proofs')
       setProofUrl(url)
-      setProofName(file.name)
+      setProofFileName(file.name)
     } catch (err) {
       setError(backendErrorMessage(err, 'تعذّر رفع الملف.'))
     } finally {
@@ -192,6 +240,7 @@ export function StudentVerification() {
         universityEmail: email.trim() ? email.trim().toLowerCase() : undefined,
       })
       setProofUrl('')
+      setProofFileName('')
       setUnsupported(false)
       setNotice('استلمنا طلبك. تصلك النتيجة بإشعار بعد المراجعة.')
       statusResource.retry()
@@ -304,12 +353,29 @@ export function StudentVerification() {
                       {busy ? 'جارٍ الإرسال...' : 'أرسل رمز التحقق'}
                     </Button>
                   </div>
+                  {/*
+                    عدّاد ثم قائمة مطويّة لا سطرٌ يسرد عشرات الجامعات مفصولة
+                    بفواصل: القائمة الكاملة جدارُ نصّ لا يقرؤه أحد، والعدد
+                    وحده يجيب سؤال «هل جامعتي معنا؟» لمن يريد التأكّد.
+                  */}
                   {universities.data.length > 0 ? (
-                    <p className="student-verify__hint">
-                      الجامعات المدعومة حالياً:{' '}
-                      {universities.data.map((u) => u.name).join('، ')}. جامعتك
-                      غير مذكورة؟ اكتب بريدك وسنفتح لك مسار رفع الإثبات.
-                    </p>
+                    <div className="student-verify__unis">
+                      <details>
+                        <summary>
+                          ندعم {formatArNumber(universities.data.length)} جامعة
+                          سعودية — اعرض القائمة
+                        </summary>
+                        <ul className="student-verify__uni-list">
+                          {universities.data.map((u) => (
+                            <li key={u.id}>{u.name}</li>
+                          ))}
+                        </ul>
+                      </details>
+                      <p className="student-verify__hint">
+                        جامعتك غير مذكورة؟ اكتب بريدك وسنفتح لك مسار رفع
+                        الإثبات.
+                      </p>
+                    </div>
                   ) : null}
                 </Card>
 
@@ -335,38 +401,35 @@ export function StudentVerification() {
                       <strong>
                         {formatArPercent(program.data.discountPct)}
                       </strong>
-                      <span>خصم على الدورات والمعسكرات</span>
+                      <span>على الدورات والمعسكرات</span>
                     </p>
                   ) : null}
                   <ol className="student-verify__steps">
                     <li>
                       <strong>وثّق بريدك الجامعي</strong>
                       <span>
-                        نرسل رمزاً إلى بريد جامعتك للتأكّد أنه لك. وإن كانت
-                        جامعتك غير مسجّلة بعد، ترفع إثباتاً وتراجعه الإدارة.
+                        يصلك رمز على بريد جامعتك، تُدخله هنا. وإن لم تكن جامعتك
+                        مسجّلة، ترفع إثباتاً وتراجعه الإدارة.
                       </span>
                     </li>
                     <li>
-                      <strong>يُفعَّل الخصم على حسابك</strong>
+                      <strong>يُفعَّل خصمك فوراً</strong>
                       <span>
-                        بمجرّد التوثيق يصبح حسابك حساب طالب — بلا كود ولا طلب
-                        إضافي.
+                        يصير حسابك حساب طالب — بلا كود ولا طلب إضافي.
                       </span>
                     </li>
                     <li>
-                      <strong>يُخصم تلقائياً عند الشراء</strong>
+                      <strong>يُطبَّق عند الشراء</strong>
                       <span>
-                        يشمل شراء الدورات والمعسكرات. وإن استخدمت كوبوناً،
-                        يُطبَّق خصم الطالب أولاً ثم يُحسب الكوبون على المبلغ
-                        بعده.
+                        ومع الكوبون: خصم الطالب أولاً، ثم يُحسب الكوبون على
+                        الباقي.
                       </span>
                     </li>
                   </ol>
                   <p className="student-verify__hint">
                     {periodLabel
-                      ? `التوثيق سارٍ ${periodLabel} ثم يُطلب تجديده — لأن الطالب يتخرّج.`
-                      : 'التوثيق سارٍ لمدّة محدودة ثم يُطلب تجديده — لأن الطالب يتخرّج.'}{' '}
-                    تجد تاريخ انتهائه في هذه الصفحة بعد التوثيق.
+                      ? `صلاحية التوثيق ${periodLabel}، ثم تجدّده بخطوة واحدة.`
+                      : 'للتوثيق مدّة صلاحية، تجدّده بعدها بخطوة واحدة.'}
                   </p>
                 </Card>
               </div>
@@ -432,12 +495,32 @@ export function StudentVerification() {
             ) : null}
 
             {stage === 'unsupported' ? (
-              <Card style={{ display: 'grid', gap: 12 }}>
+              <Card className="student-verify__proof">
                 <h2 className="student-verify__title">رفع إثبات طالب</h2>
                 <p className="student-verify__hint">
-                  جامعتك غير مسجّلة بعد أو تعذّر توثيق بريدها. ارفع صورة بطاقتك
-                  الجامعية أو تعريفاً حديثاً، وتراجعه الإدارة يدوياً.
+                  جامعتك غير مسجّلة بعد أو تعذّر توثيق بريدها. ارفع وثيقة تُثبت
+                  أنك طالب مقيّد هذا الفصل، وتراجعها الإدارة يدوياً.
                 </p>
+
+                <div className="student-verify__criteria">
+                  <div className="student-verify__criteria-col">
+                    <h3>يُقبل</h3>
+                    <ul className="student-verify__list student-verify__list--ok">
+                      {PROOF_ACCEPTED.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="student-verify__criteria-col">
+                    <h3>لا يُقبل</h3>
+                    <ul className="student-verify__list student-verify__list--no">
+                      {PROOF_REJECTED.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
                 <InputField
                   id="proof-university"
                   label="اسم الجامعة"
@@ -447,21 +530,32 @@ export function StudentVerification() {
                 />
                 <div className="student-verify__upload">
                   <label htmlFor="proof-file" className="etra-field__label">
-                    صورة الإثبات
+                    ملف الإثبات
                   </label>
+                  {/*
+                    قائمة صيغ صريحة لا `image/*`: الأخيرة تسمح لآيفون باختيار
+                    HEIC الذي يرفضه الخادم، فيرى الطالب رسالة تقنية بعد رفعٍ
+                    كامل بدل أن يُمنَع الاختيار من أوّله.
+                  */}
                   <input
                     id="proof-file"
                     type="file"
-                    accept="image/*,application/pdf"
+                    accept={PROOF_TYPES.join(',')}
                     disabled={uploading}
+                    aria-describedby="proof-file-hint"
                     onChange={(e) => pickProof(e.target.files?.[0])}
                   />
+                  <span id="proof-file-hint" className="student-verify__hint">
+                    JPG أو PNG أو WEBP أو PDF، بحدّ أقصى{' '}
+                    {formatArNumber(PROOF_MAX_MB)} ميغابايت. تُستخدم الوثيقة
+                    للمراجعة فقط ولا تُنشر.
+                  </span>
                   {uploading ? (
                     <span className="student-verify__hint">جارٍ الرفع...</span>
                   ) : null}
                   {proofUrl ? (
-                    <span className="student-verify__hint">
-                      ✔ رُفع الملف. يمكنك الإرسال الآن.
+                    <span className="student-verify__ok">
+                      ✔ رُفع «{proofFileName}». يمكنك الإرسال الآن.
                     </span>
                   ) : null}
                 </div>

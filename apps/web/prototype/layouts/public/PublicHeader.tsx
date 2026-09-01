@@ -24,6 +24,9 @@ const primaryLinks = [
   { to: '/', label: 'الرئيسية', end: true },
   { to: '/store/products', label: 'المتجر' },
   { to: '/bootcamps', label: 'المعسكرات' },
+  // المدونة كانت في التذييل وحده: محتوىً كامل لا يصل إليه إلا من نزل آخر
+  // الصفحة، وهو أوّل ما يقرؤه زائرٌ لم يقرّر الشراء بعد.
+  { to: '/blog', label: 'المدونة' },
   { to: '/about', label: 'عن إترا' },
 ] as const
 
@@ -42,6 +45,8 @@ export function activePrimaryLinkTo(pathname: string): PrimaryLinkTo | null {
     return '/store/products'
   if (pathname === '/bootcamps' || pathname.startsWith('/bootcamps/'))
     return '/bootcamps'
+  // المقال المفرد يبقي «المدونة» مُعلَّمة — القارئ فيها لا خارجها.
+  if (pathname === '/blog' || pathname.startsWith('/blog/')) return '/blog'
   return null
 }
 

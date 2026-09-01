@@ -35,6 +35,16 @@ export type PrototypeCourse = {
   durationHours?: number
   durationLabel?: string
   summary?: string
+  /**
+   * الوصف الكامل كما كتبه الأدمن — لصفحة المنتج وحدها.
+   *
+   * كان `mapCourse` يُسقطه ويحتفظ بالملخّص، فصفحة الدورة لا تملك ما تعرضه
+   * غير سطرٍ واحد مهما كتب الأدمن.
+   */
+  description?: string
+  /** «مبتدئ / متوسط / متقدم» جاهزةً للعرض. */
+  levelLabel?: string
+  mentorName?: string
   detailBullets: string[]
 }
 
@@ -42,18 +52,13 @@ export const sampleCourses: PrototypeCourse[] = []
 
 export const domains: Array<{ name: string; desc: string }> = []
 
-/**
- * أرقام تُحدَّث من الباكند وحده. حُذف منها «٤ أدوار مفعلة» و«١ بوابة دفع»:
- * مقاييس بنية داخلية لا معنى لها لزائر صفحة تسويقية، وثابتة في الكود.
+/*
+ * حُذف `statsLanding` («دورة منشورة» و«مقال منشور»).
+ *
+ * عدّادٌ صادق لكنه ضارّ: منصّة ناشئة تعلن «١ دورة منشورة، ١ مقال منشور» في
+ * صفحة التعريف بها تُضعف نفسها بأرقامها. والرقم الأول كان طول الصفحة الأولى
+ * (٢٤ كحدّ أقصى) لا العدد الكلّي، فيكذب أيضاً يوم تكثر الدورات.
  */
-export const statsLanding: Array<{
-  value: string
-  label: string
-  prefix?: string
-}> = [
-  { value: '0', label: 'دورة منشورة', prefix: '' },
-  { value: '0', label: 'مقال منشور', prefix: '' },
-]
 
 export const trustLine = 'البيانات المعروضة مرتبطة بالباكند'
 
@@ -69,20 +74,6 @@ export function replaceCourses(courses: PrototypeCourse[]) {
     ),
   ).map((name) => ({ name, desc: `مسار ${name} في منصة إترا` }))
   domains.splice(0, domains.length, ...nextDomains)
-
-  statsLanding[0] = {
-    value: formatArNumber(courses.length),
-    label: 'دورة منشورة',
-    prefix: '',
-  }
-}
-
-export function setPublishedBlogCount(count: number) {
-  statsLanding[1] = {
-    value: formatArNumber(count),
-    label: 'مقال منشور',
-    prefix: '',
-  }
 }
 
 export { formatArNumber, formatArPercent }

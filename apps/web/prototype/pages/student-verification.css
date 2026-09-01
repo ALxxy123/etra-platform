@@ -100,19 +100,49 @@
 
 .student-verify__program {
   display: grid;
-  gap: 14px;
+  gap: 16px;
 }
 
+/*
+ * الخطوات بطاقاتٌ مرقّمة لا قائمةٌ بنقاط.
+ *
+ * كانت `<ol>` بعلامات افتراضية: ثلاث فقرات متلاصقة يقرؤها الطالب ككتلة نصّ
+ * واحدة فلا يميّز أنها ثلاث خطوات مرتّبة. الرقم في دائرة يجعل التسلسل
+ * مرئياً قبل القراءة. العدّاد من CSS لا أرقام مكتوبة — فلا تكذب إن حُذفت خطوة.
+ */
 .student-verify__steps {
+  counter-reset: verify-step;
   display: grid;
-  gap: 14px;
+  gap: 10px;
   margin: 0;
-  padding-inline-start: 20px;
+  padding: 0;
+  list-style: none;
 }
 
 .student-verify__steps li {
+  counter-increment: verify-step;
   display: grid;
-  gap: 3px;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 2px 12px;
+  align-items: start;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-muted, #f7f4fc);
+  border: 1px solid var(--border-subtle, rgba(82, 52, 183, 0.1));
+}
+
+.student-verify__steps li::before {
+  content: counter(verify-step, arabic-indic);
+  grid-row: 1 / span 2;
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 50%;
+  background: var(--text-brand, #5234b7);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .student-verify__steps strong {
@@ -123,23 +153,30 @@
 .student-verify__steps span {
   color: var(--text-secondary, #4b4560);
   line-height: 1.7;
+  font-size: 13px;
 }
 
-.student-verify__steps::marker {
-  color: var(--text-brand, #5234b7);
-}
-
-/* النسبة أبرز ما في البطاقة: هي الجواب على «ماذا أكسب؟». */
+/*
+ * النسبة أبرز ما في البطاقة: هي الجواب على «ماذا أكسب؟».
+ * تقع على شريطٍ ملوّن لا على بياض البطاقة، فتُقرأ قبل أي سطر آخر.
+ */
 .student-verify__headline {
   display: flex;
   align-items: baseline;
   gap: 10px;
   margin: 0;
   flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: linear-gradient(
+    135deg,
+    rgba(82, 52, 183, 0.09),
+    rgba(158, 89, 205, 0.07)
+  );
 }
 
 .student-verify__headline strong {
-  font-size: 40px;
+  font-size: 44px;
   line-height: 1;
   font-weight: 800;
   color: var(--text-brand, #5234b7);
@@ -148,4 +185,97 @@
 .student-verify__headline span {
   color: var(--text-secondary, #4b4560);
   font-weight: 600;
+}
+
+/* ── الجامعات المدعومة ───────────────────────────────────────────── */
+
+.student-verify__unis {
+  display: grid;
+  gap: 8px;
+}
+
+.student-verify__unis summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-brand, #5234b7);
+}
+
+.student-verify__uni-list {
+  columns: 2;
+  column-gap: 18px;
+  margin: 10px 0 0;
+  padding-inline-start: 18px;
+  font-size: 13px;
+  line-height: 1.9;
+  color: var(--text-secondary, #4b4560);
+  /* قائمة طويلة داخل بطاقة: يُحدّ ارتفاعها فلا تدفع النموذج خارج الشاشة. */
+  max-block-size: 260px;
+  overflow-y: auto;
+}
+
+@media (max-width: 640px) {
+  .student-verify__uni-list {
+    columns: 1;
+  }
+}
+
+/* ── بطاقة رفع الإثبات ───────────────────────────────────────────── */
+
+.student-verify__proof {
+  display: grid;
+  gap: 14px;
+}
+
+.student-verify__criteria {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.student-verify__criteria-col {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-muted, #f7f4fc);
+  border: 1px solid var(--border-subtle, rgba(82, 52, 183, 0.1));
+}
+
+.student-verify__criteria-col h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary, #1a1626);
+}
+
+.student-verify__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-secondary, #4b4560);
+}
+
+/* العلامة رمزٌ مزخرف — تُخفى عن قارئ الشاشة بالفراغ النصّي لا بالنطق. */
+.student-verify__list li::before {
+  margin-inline-end: 8px;
+  font-weight: 700;
+}
+
+.student-verify__list--ok li::before {
+  content: '✓';
+  color: #1f7a4d;
+}
+
+.student-verify__list--no li::before {
+  content: '×';
+  color: #b3261e;
+}
+
+.student-verify__ok {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1f7a4d;
 }
