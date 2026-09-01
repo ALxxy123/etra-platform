@@ -1,5 +1,5 @@
 # ETRA API — build context = repo root:  docker build -f apps/api/Dockerfile .
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 RUN corepack enable
 WORKDIR /app
 
@@ -14,7 +14,7 @@ RUN pnpm --filter @etra/api db:generate
 RUN pnpm --filter @etra/api build
 
 # ---- مرحلة التشغيل ----
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 RUN corepack enable
 WORKDIR /app
 ENV NODE_ENV=production

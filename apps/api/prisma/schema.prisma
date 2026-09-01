@@ -1616,7 +1616,15 @@ enum MentorApplicationStatus {
 /// (`auth.service.ts`)، وحساب المرشد يُنشأ عند قبول طلبه فيدخل ولا يسجّل.
 /// ولذلك هذا الجدول مستقلّ عن `User` — المتقدّم ليس مستخدماً بعد.
 model MentorApplication {
-  id                String                  @id @default(uuid()) @db.Uuid
+  /// الافتراضية من القاعدة لا من العميل.
+  ///
+  /// هجرة إنشاء الجدول كُتبت يدوياً بـ`DEFAULT gen_random_uuid()`، بينما
+  /// `@default(uuid())` يولّد المعرّف في العميل — فرأى المولّد انحرافاً وأصرّ
+  /// على حقن `ALTER COLUMN "id" DROP DEFAULT` في كل هجرة جديدة.
+  ///
+  /// الحلّ أن يصف المخطَّط الواقع لا أن يُغيَّر الإنتاج: إسقاط افتراضية مفتاح
+  /// أساسي يزيل شبكة أمان تلتقط أي إدراج لا يمرّ بـPrisma، مقابل لا شيء.
+  id                String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   fullName          String
   email             String
   phone             String?

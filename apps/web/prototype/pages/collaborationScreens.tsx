@@ -929,11 +929,24 @@ export function StudentChat() {
               )
             })
           ) : (
-            <StateLine
-              loading={conversations.loading}
-              error={conversations.error}
-              empty="لا توجد محادثات — تبدأ المحادثة من صفحة مرشدك أو الدعم."
-            />
+            /*
+              نصٌّ يصف الواقع.
+              كان يقول «تبدأ المحادثة من صفحة مرشدك أو الدعم» بينما لا زرّ
+              لبدء محادثة في أيّهما — يُرسل المستخدم يبحث عمّا لا وجود له.
+              فيُقال ما يجري فعلاً، ويُعطى المسار الذي يعمل: تذكرة دعم.
+            */
+            <>
+              <StateLine
+                loading={conversations.loading}
+                error={conversations.error}
+                empty="لا توجد محادثات بعد — تصلك هنا حين يبدأها مرشدك أو فريق الدعم."
+              />
+              {!conversations.loading && !conversations.error ? (
+                <Button to="/student/support" variant="secondary" size="sm">
+                  تواصل مع الدعم
+                </Button>
+              ) : null}
+            </>
           )}
         </Panel>
 

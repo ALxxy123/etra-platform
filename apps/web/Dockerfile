@@ -1,5 +1,5 @@
 # ETRA Web — build context = repo root:  docker build -f apps/web/Dockerfile .
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 RUN corepack enable
 WORKDIR /app
 
@@ -18,7 +18,7 @@ RUN pnpm -r --filter "./packages/*" build
 RUN pnpm --filter @etra/web build
 
 # ---- مرحلة التشغيل ----
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 RUN corepack enable
 WORKDIR /app
 ENV NODE_ENV=production
