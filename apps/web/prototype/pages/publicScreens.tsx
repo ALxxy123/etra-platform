@@ -2,7 +2,6 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Award,
-  BookOpen,
   CheckCircle2,
   GraduationCap,
   HardDrive,
