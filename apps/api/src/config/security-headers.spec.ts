@@ -126,9 +126,12 @@ describe('سياسة صفحات HTML', () => {
     expect(directives['script-src']).not.toContain("'unsafe-eval'");
   });
 
-  it('تسمح بـSDK الدفع وحده كنطاق سكربت خارجي', () => {
+  it('تسمح فقط بنطاقي SDK الدفع وCloudflare Analytics الخارجيين', () => {
     expect(directives['script-src']).toContain(
       'https://stream-embed.streampay.sa',
+    );
+    expect(directives['script-src']).toContain(
+      'https://static.cloudflareinsights.com',
     );
   });
 
@@ -165,6 +168,31 @@ describe('لا صندوق رملي بعد حذف محرّر الأكواد', () 
 });
 
 describe('اشتقاق النطاقات من البيئة', () => {
+  it('تسمح باتصال Cloudflare Web Analytics', () => {
+    expect(resolveCspHosts(PROD_ENV).connect).toContain(
+      'https://cloudflareinsights.com',
+    );
+  });
+
+  it('تشتق نطاق رفع R2 من العنوان الصريح أو معرّف الحساب', () => {
+    const explicit = resolveCspHosts({
+      ...PROD_ENV,
+      R2_ENDPOINT:
+        'https://8b8daa0a27105b44edf0c5f52da5603c.r2.cloudflarestorage.com/path',
+    } as NodeJS.ProcessEnv);
+    expect(explicit.connect).toContain(
+      'https://8b8daa0a27105b44edf0c5f52da5603c.r2.cloudflarestorage.com',
+    );
+
+    const byAccount = resolveCspHosts({
+      ...PROD_ENV,
+      R2_ACCOUNT_ID: '8b8daa0a27105b44edf0c5f52da5603c',
+    } as NodeJS.ProcessEnv);
+    expect(byAccount.connect).toContain(
+      'https://8b8daa0a27105b44edf0c5f52da5603c.r2.cloudflarestorage.com',
+    );
+  });
+
   it('يقبل توسيعاً من متغيّرات CSP_*_HOSTS', () => {
     const hosts = resolveCspHosts({
       ...PROD_ENV,
