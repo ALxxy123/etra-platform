@@ -175,8 +175,8 @@ export class CoursesController {
   @ApiBearerAuth()
   @Roles(ROLES.ADMIN, ROLES.MENTOR)
   @Post()
-  create(@Body() dto: CreateCourseDto, @CurrentUser('id') userId: string) {
-    return this.courses.create(dto, userId);
+  create(@Body() dto: CreateCourseDto, @CurrentUser() user: AuthUser) {
+    return this.courses.create(dto, user);
   }
 
   @ApiBearerAuth()

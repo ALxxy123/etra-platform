@@ -147,7 +147,7 @@ describe('CoursesService.create — علاقات فارغة', () => {
 
     await service.create(
       { ...draft, mentorId: null, categoryId: null } as never,
-      'admin-1',
+      { id: 'admin-1', role: ROLES.ADMIN } as AuthUser,
     );
 
     const data = createdData(repository);
@@ -161,12 +161,70 @@ describe('CoursesService.create — علاقات فارغة', () => {
 
     await service.create(
       { ...draft, mentorId: 'm1', categoryId: 'cat-1' } as never,
-      'admin-1',
+      { id: 'admin-1', role: ROLES.ADMIN } as AuthUser,
     );
 
     const data = createdData(repository);
     expect(data.mentor).toEqual({ connect: { id: 'm1' } });
     expect(data.category).toEqual({ connect: { id: 'cat-1' } });
+  });
+
+  /*
+   * حارسٌ على باب التعديل وحده ليس حارساً: `POST /courses` مفتوح للمرشد،
+   * فمن مُنع من تسعير معسكر قائم كان يُنشئ معسكراً بسعره ونشره ويسند نفسه
+   * إليه ويضع رابط دخوله.
+   */
+  it('المرشد ينشئ محتوى لا تجارة — الحقول الإدارية تُسقَط', async () => {
+    const { repository, service } = createService();
+
+    await service.create(
+      {
+        ...draft,
+        price: 3000,
+        compareAtPrice: 4000,
+        isFree: false,
+        status: 'PUBLISHED',
+        seats: 9999,
+        mentorId: 'm1',
+        discordUrl: 'https://discord.gg/hijack',
+        deliveryMode: 'RECORDED',
+        comingSoon: true,
+        features: ['شهادة معتمدة'],
+      } as never,
+      mentor,
+    );
+
+    const data = createdData(repository);
+    for (const field of [
+      'price',
+      'compareAtPrice',
+      'isFree',
+      'status',
+      'seats',
+      'discordUrl',
+      'deliveryMode',
+      'comingSoon',
+      'features',
+    ]) {
+      expect(data, `${field} يجب أن يُحذف`).not.toHaveProperty(field);
+    }
+    // إسناد النفس مرفوض كذلك: `mentorId` من حقول الأدمن، فلا `mentor` أصلاً.
+    expect(data).not.toHaveProperty('mentor');
+    // ولا `publishedAt`: النشر قرار أدمن، وإسقاط `status` يجب أن يُسقطه معه.
+    expect(data).not.toHaveProperty('publishedAt');
+    // وما يملكه يمرّ: الأثر الإداري لمن أنشأ السجلّ يبقى.
+    expect(data.title).toBe(draft.title);
+    expect(data.createdBy).toEqual({ connect: { id: 'm1' } });
+  });
+
+  it('الأدمن ينشر فيُختم publishedAt', async () => {
+    const { repository, service } = createService();
+
+    await service.create({ ...draft, status: 'PUBLISHED' } as never, admin);
+
+    const data = createdData(repository);
+    expect(data.status).toBe('PUBLISHED');
+    expect(data.publishedAt).toBeInstanceOf(Date);
   });
 });
 

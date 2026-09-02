@@ -122,9 +122,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: pnpm/action-setup@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # الهجرات **قبل** تبديل الحاوية لا بعده: الحاوية الجديدة تقرأ المخطط
+      # الجديد لحظة إقلاعها، فلو أُخّرت الهجرة لخدمت الحاوية طلبات على قاعدة
+      # ينقصها عمود — وذلك يخرج للمستخدم «Internal server error» أجرد، لأن
+      # AllExceptionsFilter يترجم P2002/P2025/P2003 وحدها.
+      #
+      # ولا تخطٍّ صامت هنا بخلاف خطوة النشر: غياب المفتاح كان يعني «تُطبَّق
+      # الهجرات يدوياً»، وهو ما ينساه الإنسان — وانحراف المخطط لا يظهر في أي
+      # فحص، بل في وجه أوّل أدمن يحفظ نموذجاً.
+      - name: Apply database migrations
+        env:
+          MIGRATE_DATABASE_URL: ${{ secrets.MIGRATE_DATABASE_URL }}
+        run: |
+          if [ -z "${MIGRATE_DATABASE_URL}" ]; then
+            echo '✖ MIGRATE_DATABASE_URL غير مضبوط — لا يجوز نشر كود بلا تطبيق هجراته.'
+            echo '  اضبطه في Settings → Secrets and variables → Actions، بدور يملك DDL.'
+            exit 1
+          fi
+          pnpm --filter @etra/api db:deploy
 
       - name: Deploy to CranL and verify
         env:

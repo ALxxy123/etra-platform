@@ -163,10 +163,19 @@ export class CoursesService {
     return course;
   }
 
-  async create(input: CreateCourseInput, createdById: string): Promise<Course> {
+  async create(input: CreateCourseInput, user: AuthUser): Promise<Course> {
     const existing = await this.courses.findBySlug(input.slug);
     if (existing) throw new ConflictException('الـ slug مستخدم مسبقاً');
-    const { mentorId, categoryId, ...rest } = input;
+    /*
+     * الحقول التجارية تُحرَس على الإنشاء كما تُحرَس على التعديل.
+     *
+     * كانت `update` وحدها تناديها، و`POST /courses` مفتوح للمرشد — فالمرشد
+     * الذي لا يملك تعديل سعر معسكر قائم كان يملك **إنشاء** معسكر بسعره
+     * ونشره وإسناد نفسه إليه ووضع رابط دخوله. حارسٌ على أحد البابين ليس
+     * حارساً.
+     */
+    const stripped = stripCommerceFields(input, user);
+    const { mentorId, categoryId, ...rest } = stripped;
     return this.guardSlug(() =>
       this.courses.create({
         ...rest,
@@ -174,8 +183,8 @@ export class CoursesService {
         // فيُسقَط المفتاح. تمريره كـ`disconnect` كان يرتدّ 500 من Prisma.
         ...connectFor('category', categoryId),
         ...connectFor('mentor', mentorId),
-        createdBy: { connect: { id: createdById } },
-        ...(input.status === 'PUBLISHED' ? { publishedAt: new Date() } : {}),
+        createdBy: { connect: { id: user.id } },
+        ...(stripped.status === 'PUBLISHED' ? { publishedAt: new Date() } : {}),
       } as Prisma.CourseCreateInput),
     );
   }
