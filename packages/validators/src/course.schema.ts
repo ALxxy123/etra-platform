@@ -37,7 +37,9 @@ export const createCourseSchema = z.object({
   categoryId: z.string().uuid().nullable().optional(),
 
   // ---- المعسكر ----
-  kind: z.enum(['COURSE', 'BOOTCAMP']).default('COURSE'),
+  // `COURSE` حُذف — لا يبيع الموقع دورات مسجّلة. القيمة الوحيدة الباقية
+  // تُبقي الحقل في العقد لطلبات قائمة ترسله، وتترك بابَ نوعٍ ثالث مفتوحاً.
+  kind: z.enum(['BOOTCAMP']).default('BOOTCAMP'),
   /**
    * سعر الشطب. `null` صراحةً لإزالة عرض قائم — لو اكتفينا بـ`optional` لما
    * أمكن مسحه، إذ يُقرأ الحقل الغائب «لا تغيّره».

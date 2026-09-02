@@ -59,9 +59,13 @@ it("لا يعرض «مجاناً» إلا حين يُطلب صراحةً", () =>
 });
 
 it("أسعار المنتجات وحدها تطلب «مجاناً» — لا أي مبلغ في لوحة الأدمن", () => {
+  /*
+   * سقطت `storePublicPages.tsx` من القائمة: صفحة المتجر لم تعد تعرض سعراً
+   * بنفسها بعد حذف الدورات — البطاقة تعرضه، والشراء انتقل كلّه إلى صفحة
+   * المعسكر. والسطحان الباقيان هما كل ما يطبع سعر منتج اليوم.
+   */
   const priceSurfaces = [
     "../CourseCard/CourseCard.tsx",
-    "../../pages/storePublicPages.tsx",
     "../../pages/bootcampScreens.tsx",
   ];
   for (const path of priceSurfaces) {

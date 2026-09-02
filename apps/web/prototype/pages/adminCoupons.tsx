@@ -40,9 +40,9 @@ const EMPTY_PAGE: CouponPage = { items: [], total: 0 };
 
 const SCOPE_LABELS: Record<string, string> = {
   ALL: "كل المشتريات",
-  COURSES: "الدورات فقط",
+  COURSES: "المعسكرات فقط",
   SUBSCRIPTIONS: "اشتراكات قديمة (للسجلات السابقة)",
-  SPECIFIC_COURSES: "دورات محدّدة",
+  SPECIFIC_COURSES: "معسكرات محدّدة",
 };
 
 const EMPTY_FORM = {
@@ -364,7 +364,7 @@ export function AdminCoupons() {
               onChange={(e) => setForm({ ...form, scope: e.target.value })}
             >
               <option value="ALL">كل المشتريات</option>
-              <option value="COURSES">الدورات فقط</option>
+              <option value="COURSES">المعسكرات فقط</option>
             </SelectField>
             <InputField
               label="حد الاستخدام الكلي (اختياري)"

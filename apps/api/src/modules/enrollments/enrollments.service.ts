@@ -79,9 +79,9 @@ export class EnrollmentsService {
     const course = await this.prisma.course.findFirst({
       where: { id: courseId, deletedAt: null, status: 'PUBLISHED' },
     });
-    if (!course) throw new NotFoundException('الدورة غير موجودة');
+    if (!course) throw new NotFoundException('المعسكر غير موجود');
     if (!options.allowPaid && (!course.isFree || Number(course.price) > 0)) {
-      throw new BadRequestException('هذه الدورة تتطلب دفعاً قبل التسجيل');
+      throw new BadRequestException('هذا المعسكر يتطلب دفعاً قبل التسجيل');
     }
 
     // التسجيل لا يُحذف عند الاسترداد أو الانتهاء — يبقى السطر بحالة CANCELLED
@@ -95,7 +95,7 @@ export class EnrollmentsService {
       existing.deletedAt === null &&
       existing.status !== 'CANCELLED' &&
       existing.status !== 'EXPIRED';
-    if (isLive) throw new ConflictException('أنت مسجّل في هذه الدورة بالفعل');
+    if (isLive) throw new ConflictException('أنت مسجّل في هذا المعسكر بالفعل');
 
     /*
      * `mentorId` يُنسخ من الدورة عند التسجيل.
@@ -133,7 +133,7 @@ export class EnrollmentsService {
     await this.notifications.create({
       userId: studentId,
       type: 'ENROLLMENT',
-      title: 'تم تسجيلك في الدورة',
+      title: 'تم تسجيلك في المعسكر',
       message: `تم تسجيلك بنجاح في "${course.title}"`,
       data: { courseId },
     });
@@ -158,7 +158,7 @@ export class EnrollmentsService {
       where: { studentId_courseId: { studentId, courseId } },
       include: { lessonProgress: true },
     });
-    if (!enrollment) throw new NotFoundException('لست مسجّلاً في هذه الدورة');
+    if (!enrollment) throw new NotFoundException('لست مسجّلاً في هذا المعسكر');
     return enrollment;
   }
 
@@ -180,9 +180,9 @@ export class EnrollmentsService {
       // يُجلب هنا لا باستعلام ثانٍ عند الإتمام: هذا نداء قائم أصلاً.
       include: { course: { select: { kind: true } } },
     });
-    if (!enrollment) throw new BadRequestException('لست مسجّلاً في هذه الدورة');
+    if (!enrollment) throw new BadRequestException('لست مسجّلاً في هذا المعسكر');
     if (!['ACTIVE', 'COMPLETED'].includes(enrollment.status)) {
-      throw new BadRequestException('تسجيلك في هذه الدورة غير نشط');
+      throw new BadRequestException('تسجيلك في هذا المعسكر غير نشط');
     }
     if (
       input.completed &&

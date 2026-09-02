@@ -55,8 +55,14 @@ type StudentEnrollment = {
   status: string
   course: {
     title: string
-    /** `COURSE` أو `BOOTCAMP` — يقرّر إلى أين تقود البطاقة. */
-    kind?: string | null
+    /**
+     * `LIVE` أو `RECORDED` — يقرّر ما تعرضه البطاقة.
+     *
+     * حلّ محلّ `kind` بعد حذف الدورات: كل ما يشتريه الطالب صار معسكراً، فما
+     * عاد `kind` يميّز شيئاً. والتمييز الذي يهمّ فعلاً هو هذا: المسجّل له
+     * وحدات ودروس ونسبة إنجاز، والمباشر له جدول جلسات ورابط دخول.
+     */
+    deliveryMode?: string | null
     level?: string | null
     durationMinutes?: number | null
     category?: { name?: string | null } | null
@@ -95,8 +101,8 @@ type StudentCertificate = {
 type StudentCourseView = {
   courseId: string
   title: string
-  /** المعسكر ليس دورة: لا دروس فيه ولا نسبة إنجاز. */
-  isBootcamp: boolean
+  /** معسكر مسجّل: له وحدات ودروس ونسبة إنجاز. المباشر لا شيء من ذلك. */
+  isRecorded: boolean
   domain: string
   /**
    * لا حقل `mentor` هنا: `GET /enrollments/my-courses` لا يعيد المرشد، وكان
@@ -127,7 +133,7 @@ function useStudentData() {
       path: '/enrollments/my-courses',
       initial: EMPTY_ENROLLMENTS,
       isEmpty: noRows,
-      errorMessage: 'تعذّر تحميل دوراتك.',
+      errorMessage: 'تعذّر تحميل معسكراتك.',
     }),
     assignments: useBackendResource({
       path: '/assignments/mine',
@@ -157,25 +163,25 @@ function todayLabel() {
 
 function courseView(enrollment: StudentEnrollment): StudentCourseView {
   const progress = enrollment.progressPercent ?? 0
-  const isBootcamp = enrollment.course.kind === 'BOOTCAMP'
+  const isRecorded = enrollment.course.deliveryMode === 'RECORDED'
   return {
     courseId: enrollment.courseId,
     title: enrollment.course.title,
-    isBootcamp,
+    isRecorded,
     domain:
       enrollment.course.category?.name ?? levelLabel(enrollment.course.level),
     progress,
     /*
-     * المعسكر لا يُقاس بنسبة إنجاز دروس — لا دروس فيه. وكان يُعرض «غير
-     * مبدوءة» لمعسكر مباشر لم ينطلق موعده بعد: جملة بلا معنى تُقرأ عطلاً.
+     * المعسكر المباشر لا يُقاس بنسبة إنجاز دروس — لا دروس فيه. وكان يُعرض
+     * «غير مبدوءة» لمعسكر مباشر لم ينطلق موعده بعد: جملة بلا معنى تُقرأ عطلاً.
      */
-    state: isBootcamp
+    state: !isRecorded
       ? 'معسكر مباشر'
       : progress >= 100
-        ? 'مكتملة'
+        ? 'مكتمل'
         : progress > 0
           ? 'قيد التعلّم'
-          : 'غير مبدوءة',
+          : 'لم يبدأ بعد',
     duration:
       enrollment.course.durationMinutes && enrollment.course.durationMinutes > 0
         ? `${formatArNumber(Math.max(1, Math.round(enrollment.course.durationMinutes / 60)))} ساعة`
@@ -288,81 +294,20 @@ function Progress({ value }: { value: number }) {
   )
 }
 
-function CourseTile({ course }: { course: StudentCourseView }) {
-  return (
-    <article className="student-course-tile">
-      {/*
-        سطح متدرّج بأيقونة، لا نصّ.
-        كان الغلاف يطبع اسم التصنيف ثم يتكرّر التصنيف نفسه في سطر البيانات
-        أسفله — نفس الكلمة مرّتين في بطاقة واحدة، حشوٌ يُقرأ عطلاً.
-      */}
-      <div className="student-course-tile__thumb" aria-hidden>
-        {course.isBootcamp ? (
-          <CalendarDays size={28} strokeWidth={1.6} />
-        ) : (
-          <BookOpen size={28} strokeWidth={1.6} />
-        )}
-      </div>
-      <div className="student-course-tile__body">
-        <Badge
-          tone={
-            course.progress === 100
-              ? 'success'
-              : course.progress === 0
-                ? 'gray'
-                : 'brand'
-          }
-        >
-          {course.state}
-        </Badge>
-        <h3>{course.title}</h3>
-        <p>
-          {course.domain} · {course.duration}
-        </p>
-        {/*
-          شريط التقدّم للدورات وحدها: المعسكر لا دروس فيه تُحتسب، فالشريط
-          يبقى صفراً أبداً ويُقرأ تعثّراً.
-        */}
-        {course.isBootcamp ? null : (
-          <div className="student-course-tile__progress-row">
-            <Progress value={course.progress} />
-            <strong>{formatArPercent(course.progress)}</strong>
-          </div>
-        )}
-        {/*
-          وجهة البطاقة تتبع نوع المنتج. كان المعسكر يقود إلى مشغّل دورة بلا
-          دروس — شاشة فارغة لمن دفع للتوّ.
-        */}
-        <Button
-          to={
-            course.isBootcamp
-              ? `/student/bootcamps/${course.courseId}`
-              : `/student/courses/${course.courseId}`
-          }
-          variant="primary"
-          size="sm"
-        >
-          {course.isBootcamp
-            ? 'افتح المعسكر'
-            : course.progress >= 100
-              ? 'مراجعة الدورة'
-              : course.progress > 0
-                ? 'متابعة التعلّم'
-                : 'ابدأ الدورة'}
-        </Button>
-      </div>
-    </article>
-  )
-}
+/*
+ * سقطت بطاقة CourseTile مع شاشة «دوراتي» التي كانت تعرضها وحدها. صفحة
+ * «معسكراتي» لها صفوفها الخاصة في studentBootcamps.tsx، وبطاقة الرئيسية
+ * مكتوبة في موضعها.
+ */
 
 export function StudentHome() {
   const { user, enrollments, assignments, notifications } = useStudentData()
   const courseCards = enrollments.data.map(courseView)
   /*
-   * الدورات وحدها تُقاس بنسبة إنجاز. المعسكر له شاشته بجدوله وجلساته، ودخوله
-   * هنا كان يكرّره في مكانين ويخفض متوسط التقدّم بصفرٍ لا يعني تعثّراً.
+   * المعسكر المسجّل وحده يُقاس بنسبة إنجاز — فيه دروس تُحتسب. والمباشر جدولُ
+   * جلسات، ودخوله في المتوسط يخفضه بصفرٍ لا يعني تعثّراً.
    */
-  const teachingCourses = courseCards.filter((course) => !course.isBootcamp)
+  const teachingCourses = courseCards.filter((course) => course.isRecorded)
   const currentCourse =
     teachingCourses.find((course) => course.progress < 100) ??
     teachingCourses[0] ??
@@ -376,11 +321,11 @@ export function StudentHome() {
   const stats = [
     {
       icon: <BookOpen size={18} strokeWidth={1.8} aria-hidden />,
-      label: 'الدورات المكتملة',
+      label: 'المعسكرات المكتملة',
       value: `${formatArNumber(completedCount)} من ${formatArNumber(teachingCourses.length)}`,
       hint: teachingCourses.length
         ? 'من بيانات تسجيلك الحالية'
-        : 'لا توجد دورات مسجّلة',
+        : 'لا توجد معسكرات مسجّلة',
     },
     {
       icon: <ClipboardList size={18} strokeWidth={1.8} aria-hidden />,
@@ -399,7 +344,7 @@ export function StudentHome() {
               teachingCourses.length
           : 0,
       ),
-      hint: 'محسوب من دوراتك المسجّلة',
+      hint: 'محسوب من معسكراتك المسجّلة',
     },
   ]
 
@@ -415,7 +360,7 @@ export function StudentHome() {
     >
       <DashboardResourceState
         state={loadedEmpty(enrollments)}
-        emptyTitle="لا توجد دورات مسجّلة"
+        emptyTitle="لا توجد معسكرات في حسابك"
         onRetry={enrollments.retry}
       >
         {() => (
@@ -454,10 +399,10 @@ export function StudentHome() {
                               className="student-current-course__visual"
                               aria-hidden
                             >
-                              {currentCourse.isBootcamp ? (
-                                <CalendarDays size={32} strokeWidth={1.6} />
-                              ) : (
+                              {currentCourse.isRecorded ? (
                                 <BookOpen size={32} strokeWidth={1.6} />
+                              ) : (
+                                <CalendarDays size={32} strokeWidth={1.6} />
                               )}
                             </div>
                             <div>
@@ -470,29 +415,24 @@ export function StudentHome() {
                               <p>{currentCourse.duration}</p>
                               {/*
                                 الشريط كان بلا رقم هنا بينما تعرضه بطاقة
-                                «دوراتي» — شريطٌ بلا نسبة لا يُقرأ.
+                                «معسكراتي» — شريطٌ بلا نسبة لا يُقرأ.
                               */}
-                              {currentCourse.isBootcamp ? null : (
+                              {currentCourse.isRecorded ? (
                                 <div className="student-course-tile__progress-row">
                                   <Progress value={currentCourse.progress} />
                                   <strong>
                                     {formatArPercent(currentCourse.progress)}
                                   </strong>
                                 </div>
-                              )}
+                              ) : null}
                               <div className="student-actions-row">
-                                {/* وجهة تتبع النوع كبطاقة «دوراتي» تماماً. */}
                                 <Button
-                                  to={
-                                    currentCourse.isBootcamp
-                                      ? `/student/bootcamps/${currentCourse.courseId}`
-                                      : `/student/courses/${currentCourse.courseId}`
-                                  }
+                                  to={`/student/bootcamps/${currentCourse.courseId}`}
                                   variant="primary"
                                 >
-                                  {currentCourse.isBootcamp
-                                    ? 'افتح المعسكر'
-                                    : 'متابعة التعلّم'}
+                                  {currentCourse.isRecorded
+                                    ? 'متابعة التعلّم'
+                                    : 'افتح المعسكر'}
                                 </Button>
                                 <Button
                                   to="/student/progress-map"
@@ -504,7 +444,7 @@ export function StudentHome() {
                             </div>
                           </div>
                         ) : (
-                          <EmptyLine text="لا توجد دورات مسجّلة لهذا الحساب بعد." />
+                          <EmptyLine text="لا توجد معسكرات في هذا الحساب بعد." />
                         )}
                       </Panel>
 
@@ -580,76 +520,17 @@ export function StudentHome() {
   )
 }
 
-const COURSE_TABS = ['الكل', 'قيد التعلّم', 'مكتملة', 'غير مبدوءة'] as const
-type CourseTab = (typeof COURSE_TABS)[number]
-
-function matchesTab(course: StudentCourseView, tab: CourseTab): boolean {
-  if (tab === 'مكتملة') return course.progress >= 100
-  if (tab === 'قيد التعلّم') return course.progress > 0 && course.progress < 100
-  if (tab === 'غير مبدوءة') return course.progress === 0
-  return true
-}
-
-export function StudentCourses() {
-  const { enrollments } = useStudentData()
-  const [tab, setTab] = useState<CourseTab>('الكل')
-  /*
-   * «دوراتي» للدورات وحدها. المعسكر له `/student/bootcamps` بجدوله وروابط
-   * دخوله، وعرضه هنا كان يكرّره في شاشتين ويُظهر له شريط تقدّم بلا معنى.
-   */
-  const courses = useMemo(
-    () => enrollments.data.map(courseView).filter((course) => !course.isBootcamp),
-    [enrollments.data],
-  )
-  const visible = useMemo(
-    () => courses.filter((course) => matchesTab(course, tab)),
-    [courses, tab],
-  )
-
-  return (
-    <StudentPage title="دوراتي" eyebrow="تابع تقدّمك في المسارات المسجّلة">
-      <DashboardResourceState
-        state={enrollments}
-        emptyTitle="لا توجد دورات مسجّلة بعد"
-        emptyDescription="ستظهر دوراتك هنا بعد التسجيل."
-        onRetry={enrollments.retry}
-      >
-        {() => (
-          <>
-            <div className="student-tabs">
-              {COURSE_TABS.map((courseTab) => (
-                <button
-                  className={courseTab === tab ? 'is-active' : ''}
-                  key={courseTab}
-                  type="button"
-                  aria-pressed={courseTab === tab}
-                  onClick={() => setTab(courseTab)}
-                >
-                  {courseTab}
-                </button>
-              ))}
-            </div>
-            <div className="student-courses-grid">
-              {visible.length ? (
-                visible.map((course) => (
-                  <CourseTile key={course.courseId} course={course} />
-                ))
-              ) : (
-                <EmptyLine text="لا توجد دورات ضمن هذا التصنيف." />
-              )}
-            </div>
-          </>
-        )}
-      </DashboardResourceState>
-    </StudentPage>
-  )
-}
+/*
+ * حُذفت شاشة «دوراتي» مع حذف الدورات: كانت ترشّح ما ليس معسكراً، فصارت فارغة
+ * أبداً. «معسكراتي» (`/student/bootcamps`) هي قائمة ما اشتراه الطالب كلّه،
+ * و`/student/courses` تُحيل إليها كي لا ينكسر رابط محفوظ.
+ */
 
 export function StudentProgressMap() {
   const { enrollments, assignments } = useStudentData()
   const courses = enrollments.data.map(courseView)
-  // خريطة التقدّم تصف رحلة الدروس، والمعسكر لا دروس فيه تُقاس.
-  const teachingCourses = courses.filter((course) => !course.isBootcamp)
+  // خريطة التقدّم تصف رحلة الدروس، والمعسكر المباشر لا دروس فيه تُقاس.
+  const teachingCourses = courses.filter((course) => course.isRecorded)
   const avgProgress = teachingCourses.length
     ? teachingCourses.reduce((sum, course) => sum + course.progress, 0) /
       teachingCourses.length
@@ -1017,27 +898,39 @@ export function StudentCertificates() {
   )
 }
 
+/**
+ * الأوسمة قيد الإعداد.
+ *
+ * الميزة مكتملة في الخادم لكنها لم تُعلن بعد، ولا كتالوج أوسمة معتمداً
+ * يستحقّ العرض. فبدل لوحٍ فارغ يقول «لا توجد أوسمة بعد» — وهو ما يُقرأ
+ * عطلاً — تُعرض بطاقة «قريباً» صريحة. رفع العلم إلى `false` يعيد كل ما
+ * تحته كما هو، بلا إعادة كتابة.
+ */
+const BADGES_COMING_SOON = true
+
 export function StudentAchievements() {
   const { user, enrollments, assignments } = useStudentData()
   const courseCards = enrollments.data.map(courseView)
   /*
-   * الدورات وحدها في المتوسط. كان طالبٌ في دورة بـ٤٥٪ ومعسكرٍ بلا نسبة يرى
-   * «٢٣٪» — نصف إنجازه الحقيقي، لأن المعسكر دخل القسمة بصفر لا يعني تعثّراً.
+   * المعسكرات المسجّلة وحدها في المتوسط. كان طالبٌ في معسكر مسجّل بـ٤٥٪
+   * وآخر مباشر بلا نسبة يرى «٢٣٪» — نصف إنجازه الحقيقي، لأن المباشر دخل
+   * القسمة بصفر لا يعني تعثّراً.
    */
-  const teachingCourses = courseCards.filter((course) => !course.isBootcamp)
+  const teachingCourses = courseCards.filter((course) => course.isRecorded)
   const [selected, setSelected] = useState<ApiUserBadge | null>(null)
 
   // أوسمة المستخدم وكتالوج ما يمكن نيله. الكتالوج يفشل صامتاً
   // (`errorMessage: ''`): غيابه يعني ألّا تظهر الأوسمة المقفلة، وهو نقص
   // في التحفيز لا عطب يستحق إنذاراً أحمر فوق إنجازات المستخدم.
   const myBadges = useBackendResource<ApiUserBadge[]>({
-    path: '/badges/mine',
+    // `path: null` وقت الإعلان المؤجّل: لا نداء لواجهةٍ لن يُعرض ردّها.
+    path: BADGES_COMING_SOON ? null : '/badges/mine',
     initial: NO_BADGES,
     isEmpty: (items) => items.length === 0,
     errorMessage: 'تعذّر تحميل أوسمتك.',
   })
   const catalogue = useBackendResource<ApiBadge[]>({
-    path: '/badges',
+    path: BADGES_COMING_SOON ? null : '/badges',
     initial: NO_CATALOGUE,
     isEmpty: (items) => items.length === 0,
     errorMessage: '',
@@ -1097,7 +990,7 @@ export function StudentAchievements() {
                     <span className="student-stat__icon">
                       <BookOpen size={18} strokeWidth={1.8} aria-hidden />
                     </span>
-                    <p>الدورات المكتملة</p>
+                    <p>المعسكرات المكتملة</p>
                     <strong>
                       {formatArNumber(
                         teachingCourses.filter(
@@ -1121,11 +1014,25 @@ export function StudentAchievements() {
                     <strong>{formatArPercent(avgProgress)}</strong>
                   </Panel>
                 </div>
+                {BADGES_COMING_SOON ? (
+                  <Panel title="الشارات">
+                    <div className="student-badges-soon" role="status">
+                      <span className="student-badges-soon__flag">قريباً</span>
+                      <h3>نظام الأوسمة على وشك الإطلاق</h3>
+                      <p>
+                        نعمل على أوسمة تُوثّق ما تنجزه في إترا خطوة بخطوة —
+                        من إتمام معسكر إلى نيل شهادة. تابع تعلّمك الآن، وسيُحتسب
+                        لك ما أنجزته فور إطلاق الميزة.
+                      </p>
+                    </div>
+                  </Panel>
+                ) : (
+                  <>
                 <Panel title="الشارات">
                   <DashboardResourceState
                     state={myBadges}
                     emptyTitle="لا توجد أوسمة بعد"
-                    emptyDescription="أكمل دورة أو نل شهادة، وستظهر أوسمتك هنا تلقائياً."
+                    emptyDescription="أكمل معسكراً أو نل شهادة، وستظهر أوسمتك هنا تلقائياً."
                     onRetry={myBadges.retry}
                   >
                     {(awards) => (
@@ -1194,6 +1101,8 @@ export function StudentAchievements() {
                     </div>
                   ) : null}
                 </Modal>
+                  </>
+                )}
                 <Panel title="لوحة المتصدرين">
                   <div className="student-leaderboard">
                     <EmptyLine text="لا توجد بيانات ترتيب منشورة بعد." />

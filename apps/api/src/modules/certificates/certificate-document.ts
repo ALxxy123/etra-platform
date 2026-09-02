@@ -9,8 +9,6 @@
 export interface CertificateDocumentData {
   studentName: string;
   courseTitle: string;
-  /** يحدّد الصياغة: «معسكر» لمعسكرات إترا لا «دورة». */
-  courseKind: 'COURSE' | 'BOOTCAMP';
   certificateNumber: string;
   verificationCode: string;
   issuedAt: Date;
@@ -18,10 +16,11 @@ export interface CertificateDocumentData {
   status: 'ISSUED' | 'REVOKED';
 }
 
-/** «معسكر» لمعسكرات إترا و«دورة» لبقية المحتوى — الشهادة لا تكذب على جهة توظيف. */
-export function certificateSubjectWord(kind: 'COURSE' | 'BOOTCAMP'): string {
-  return kind === 'BOOTCAMP' ? 'معسكر' : 'دورة';
-}
+/**
+ * ما تشهد به الشهادة. ثابتٌ لا دالّة بعد حذف الدورات: إترا لا تصدر إلا
+ * شهادات معسكرات، وخيارٌ بقيمة واحدة يوهم القارئ بصياغة ثانية لا وجود لها.
+ */
+export const CERTIFICATE_SUBJECT_WORD = 'معسكر';
 
 function escapeHtml(value: string): string {
   return value
@@ -42,7 +41,7 @@ function formatArabicDate(date: Date): string {
 
 export function renderCertificateHtml(data: CertificateDocumentData): string {
   const revoked = data.status === 'REVOKED';
-  const subject = certificateSubjectWord(data.courseKind);
+  const subject = CERTIFICATE_SUBJECT_WORD;
   return `<!doctype html>
 <html lang="ar" dir="rtl">
 <head>

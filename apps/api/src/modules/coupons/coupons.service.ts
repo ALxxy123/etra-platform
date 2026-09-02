@@ -253,7 +253,7 @@ export class CouponsService {
       (merged.courseIds?.length ?? 0) === 0
     ) {
       throw new BadRequestException(
-        'اختر دورة واحدة على الأقل عند تحديد النطاق بدورات بعينها',
+        'اختر معسكراً واحداً على الأقل عند تحديد النطاق بمعسكرات بعينها',
       );
     }
     if (merged.startsAt && merged.expiresAt && merged.startsAt >= merged.expiresAt) {
@@ -351,7 +351,7 @@ export class CouponsService {
       where: { id: { in: courseIds }, deletedAt: null },
     });
     if (found !== courseIds.length) {
-      throw new BadRequestException('بعض الدورات المحدّدة غير موجودة');
+      throw new BadRequestException('بعض المعسكرات المحدّدة غير موجودة');
     }
   }
 }

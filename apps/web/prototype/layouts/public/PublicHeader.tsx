@@ -93,7 +93,7 @@ export function PublicHeader() {
       */}
       <aside className="editorial-announcement" aria-label="تعريف بالبرامج">
         <div className="editorial-announcement__inner">
-          <span>دورات ومعسكرات وورش وإرشاد بالعربية</span>
+          <span>معسكرات وورش وإرشاد بالعربية</span>
           <span className="editorial-announcement__separator" aria-hidden>
             ·
           </span>

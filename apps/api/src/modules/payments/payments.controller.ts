@@ -86,7 +86,7 @@ export class PaymentsController {
     @Body() _dto: CreateSubscriptionDto,
   ): never {
     throw new ForbiddenException(
-      'الاشتراك غير متاح للشراء حالياً. الدورات والمعسكرات تُشترى كلٌّ على حدة.',
+      'الاشتراك غير متاح للشراء حالياً. المعسكرات والورش تُشترى كلٌّ على حدة.',
     );
   }
 

@@ -162,7 +162,7 @@ export class ReportsService {
 
     return grouped.map((row) => ({
       courseId: row.courseId,
-      title: byId.get(row.courseId!)?.title ?? "دورة محذوفة",
+      title: byId.get(row.courseId!)?.title ?? "معسكر محذوف",
       slug: byId.get(row.courseId!)?.slug ?? null,
       revenue: Number(row._sum.amount ?? 0),
       sales: row._count._all,

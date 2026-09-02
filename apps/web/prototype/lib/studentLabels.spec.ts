@@ -15,7 +15,7 @@ describe('notificationTypeLabel', () => {
     expect(notificationTypeLabel('QUIZ')).toBe('اختبار')
     expect(notificationTypeLabel('CERTIFICATE')).toBe('شهادة')
     expect(notificationTypeLabel('COMMISSION')).toBe('عمولة')
-    expect(notificationTypeLabel('COURSE_UPDATE')).toBe('تحديث دورة')
+    expect(notificationTypeLabel('COURSE_UPDATE')).toBe('تحديث معسكر')
     expect(notificationTypeLabel('BADGE')).toBe('وسام')
   })
 

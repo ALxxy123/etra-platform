@@ -52,8 +52,8 @@ export type RuleForm = {
 
 export const EVENT_LABEL: Record<string, string> = {
   ACCOUNT_CREATED: 'إنشاء الحساب',
-  COURSE_COMPLETED: 'إكمال دورة',
-  MULTIPLE_COURSES: 'إكمال عدة دورات',
+  COURSE_COMPLETED: 'إكمال معسكر',
+  MULTIPLE_COURSES: 'إكمال عدة معسكرات',
   BOOTCAMP_COMPLETED: 'إكمال معسكر',
   PROJECT_COMPLETED: 'إنجاز مشروع',
   CERTIFICATE_EARNED: 'نيل شهادة',
@@ -65,14 +65,12 @@ export const EVENT_LABEL: Record<string, string> = {
 
 export const CONDITION_LABEL: Record<string, string> = {
   ALWAYS: 'بمجرّد وقوع الحدث',
-  COMPLETED_COURSES_COUNT: 'عدد الدورات المكتملة',
   COMPLETED_BOOTCAMPS_COUNT: 'عدد المعسكرات المكتملة',
   CERTIFICATES_COUNT: 'عدد الشهادات',
   APPROVED_SUBMISSIONS_COUNT: 'عدد المشاريع المصحَّحة',
   PAID_PAYMENTS_COUNT: 'عدد المشتريات المدفوعة',
   TOTAL_SPEND_SAR: 'إجمالي الإنفاق (ريال)',
   REGISTRATION_ORDER: 'ترتيب التسجيل في المنصة',
-  EVENT_COURSE_KIND: 'نوع الدورة في الحدث',
 }
 
 export const OPERATOR_LABEL: Record<string, string> = {
@@ -93,9 +91,6 @@ export function isTextCondition(conditionType: string): boolean {
 /** تلميح تحت حقل القيمة يشرح ما يُكتب فيه. */
 export function conditionHint(conditionType: string): string {
   if (conditionType === 'ALWAYS') return 'أي قيمة — الشرط يمرّ دائماً. اكتب ١.'
-  if (conditionType === 'EVENT_COURSE_KIND') {
-    return 'COURSE أو BOOTCAMP أو WORKSHOP'
-  }
   if (conditionType === 'REGISTRATION_ORDER') {
     return 'مثال: ٥٠ مع «أصغر من أو يساوي» = أول ٥٠ مشتركاً'
   }

@@ -114,7 +114,7 @@ export function AdminCertificates() {
           state={certificates}
           onRetry={certificates.retry}
           emptyTitle="لا شهادات بعد"
-          emptyDescription="تظهر هنا كل شهادة تصدر عند إتمام دورة."
+          emptyDescription="تظهر هنا كل شهادة تصدر عند إتمام معسكر."
         >
           {(rows) => {
             const needle = normalizeArabic(query);
@@ -139,7 +139,7 @@ export function AdminCertificates() {
                     id="cert-search"
                     type="search"
                     value={query}
-                    placeholder="بالرقم أو الاسم أو البريد أو الدورة"
+                    placeholder="بالرقم أو الاسم أو البريد أو المعسكر"
                     onChange={(event) => setQuery(event.target.value)}
                   />
                   <p className="admin-toolbar__count" aria-live="polite">
@@ -160,7 +160,7 @@ export function AdminCertificates() {
                         <tr>
                           <th scope="col">الرقم</th>
                           <th scope="col">الطالب</th>
-                          <th scope="col">الدورة</th>
+                          <th scope="col">المعسكر</th>
                           <th scope="col">الإصدار</th>
                           <th scope="col">الحالة</th>
                           <th scope="col">

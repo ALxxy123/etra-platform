@@ -66,7 +66,7 @@ function useCoursePicker() {
     path: "/courses/admin?pageSize=100",
     initial: EMPTY_COURSE_PAGE,
     isEmpty: (page) => page.items.length === 0,
-    errorMessage: "تعذّر تحميل الدورات المسندة إليك.",
+    errorMessage: "تعذّر تحميل المعسكرات المسندة إليك.",
   });
   const courses = coursesResource.data;
   const [courseId, setCourseId] = useState("");
@@ -173,7 +173,7 @@ export function MentorContentEditor() {
       setStructure(null);
       setNotice({
         tone: "error",
-        text: backendErrorMessage(error, "تعذّر تحميل هيكل الدورة"),
+        text: backendErrorMessage(error, "تعذّر تحميل هيكل المعسكر"),
       });
     } finally {
       setLoading(false);
@@ -290,12 +290,12 @@ export function MentorContentEditor() {
 
   function publish(status: "PUBLISHED" | "DRAFT") {
     if (status === "PUBLISHED" && lessonCount === 0) {
-      setNotice({ tone: "error", text: "لا يمكن نشر دورة بلا دروس" });
+      setNotice({ tone: "error", text: "لا يمكن نشر معسكر بلا دروس" });
       return;
     }
     void run(
       () => backendPatch(`/courses/${courseId}`, { status }),
-      status === "PUBLISHED" ? "نُشرت الدورة" : "أُعيدت الدورة إلى مسودة",
+      status === "PUBLISHED" ? "نُشر المعسكر" : "أُعيد المعسكر إلى مسودة",
     );
   }
 
@@ -305,8 +305,8 @@ export function MentorContentEditor() {
         <PageHeader title="إدارة المحتوى" />
         <DashboardResourceState
           state={coursesResource}
-          emptyTitle="لا توجد دورات مسندة إليك"
-          emptyDescription="تُسند الدورات إلى المرشد من لوحة الإدارة."
+          emptyTitle="لا توجد معسكرات مسندة إليك"
+          emptyDescription="تُسند المعسكرات إلى المرشد من لوحة الإدارة."
           onRetry={coursesResource.retry}
         >
           {() => null}
@@ -339,7 +339,7 @@ export function MentorContentEditor() {
                   onClick={() => publish("PUBLISHED")}
                   disabled={busy}
                 >
-                  نشر الدورة
+                  نشر المعسكر
                 </Button>
               )}
             </>
@@ -349,7 +349,7 @@ export function MentorContentEditor() {
 
       <Card className="mentor-card mentor-authoring-bar">
         <SelectField
-          label="الدورة"
+          label="المعسكر"
           id="authoring-course"
           value={courseId}
           onChange={(e) => setCourseId(e.target.value)}
@@ -361,7 +361,7 @@ export function MentorContentEditor() {
               </option>
             ))
           ) : (
-            <option value="">لا توجد دورات</option>
+            <option value="">لا توجد معسكرات</option>
           )}
         </SelectField>
         <p className="mentor-authoring-bar__meta">
@@ -375,20 +375,20 @@ export function MentorContentEditor() {
       {!courses.length ? (
         <Card className="mentor-card">
           <p className="mentor-empty-line">
-            لا توجد دورات مسندة إليك. تُنشأ الدورات من لوحة الإدارة ← إدارة
+            لا توجد معسكرات مسندة إليك. تُنشأ المعسكرات من لوحة الإدارة ← إدارة
             المسارات.
           </p>
         </Card>
       ) : loading ? (
         <Card className="mentor-card">
-          <p className="mentor-empty-line">جارٍ تحميل هيكل الدورة...</p>
+          <p className="mentor-empty-line">جارٍ تحميل هيكل المعسكر...</p>
         </Card>
       ) : (
         <div className="mentor-editor">
           <div className="mentor-authoring-tree">
             <Card className="mentor-card">
               <div className="mentor-card__head">
-                <h3>وحدات الدورة</h3>
+                <h3>وحدات المعسكر</h3>
               </div>
               <div className="mentor-authoring-add">
                 <InputField
@@ -1084,8 +1084,8 @@ export function MentorQuizBuilder() {
         <PageHeader title="منشئ الاختبارات" />
         <DashboardResourceState
           state={coursesResource}
-          emptyTitle="لا توجد دورات مسندة إليك"
-          emptyDescription="لا يمكن إنشاء اختبار قبل إسناد دورة إليك."
+          emptyTitle="لا توجد معسكرات مسندة إليك"
+          emptyDescription="لا يمكن إنشاء اختبار قبل إسناد معسكر إليك."
           onRetry={coursesResource.retry}
         >
           {() => null}
@@ -1103,7 +1103,7 @@ export function MentorQuizBuilder() {
 
       <Card className="mentor-card mentor-authoring-bar">
         <SelectField
-          label="الدورة"
+          label="المعسكر"
           id="quiz-course"
           value={courseId}
           onChange={(e) => setCourseId(e.target.value)}
@@ -1115,7 +1115,7 @@ export function MentorQuizBuilder() {
               </option>
             ))
           ) : (
-            <option value="">لا توجد دورات</option>
+            <option value="">لا توجد معسكرات</option>
           )}
         </SelectField>
         <SelectField
@@ -1207,7 +1207,7 @@ export function MentorQuizBuilder() {
             </p>
           ) : (
             <p className="mentor-empty-line">
-              أنشئ اختباراً لهذه الدورة أولاً.
+              أنشئ اختباراً لهذا المعسكر أولاً.
             </p>
           )}
 

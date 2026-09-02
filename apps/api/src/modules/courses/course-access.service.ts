@@ -25,7 +25,7 @@ export class CourseAccessService {
       where: { id: courseId, deletedAt: null },
       select: { id: true, status: true, createdById: true, mentorId: true },
     });
-    if (!course) throw new NotFoundException('الدورة غير موجودة');
+    if (!course) throw new NotFoundException('المعسكر غير موجود');
     if (user.role === ROLES.ADMIN) return course;
     if (
       user.role === ROLES.MENTOR &&
@@ -33,7 +33,7 @@ export class CourseAccessService {
     ) {
       return course;
     }
-    throw new ForbiddenException('ليس لديك صلاحية إدارة هذه الدورة');
+    throw new ForbiddenException('ليس لديك صلاحية إدارة هذا المعسكر');
   }
 
   async ensureCanAccessCourse(user: AuthUser, courseId: string) {
@@ -43,7 +43,7 @@ export class CourseAccessService {
     if (user.role === ROLES.STUDENT) {
       return this.ensureStudentCourseEnrollment(user.id, courseId);
     }
-    throw new ForbiddenException('ليس لديك صلاحية الوصول لهذه الدورة');
+    throw new ForbiddenException('ليس لديك صلاحية الوصول لهذا المعسكر');
   }
 
   async ensureStudentCourseEnrollment(studentId: string, courseId: string) {
@@ -59,7 +59,7 @@ export class CourseAccessService {
       select: { id: true, courseId: true },
     });
     if (!enrollment) {
-      throw new ForbiddenException('لست مسجلاً في هذه الدورة');
+      throw new ForbiddenException('لست مسجلاً في هذا المعسكر');
     }
     return enrollment;
   }

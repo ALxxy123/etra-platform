@@ -27,7 +27,7 @@ export class QuizzesService {
     const course = await this.prisma.course.findFirst({
       where: { id: dto.courseId, deletedAt: null },
     });
-    if (!course) throw new NotFoundException('الدورة غير موجودة');
+    if (!course) throw new NotFoundException('المعسكر غير موجود');
     await this.access.ensureCanManageCourse(user, dto.courseId);
     return this.prisma.quiz.create({ data: dto });
   }

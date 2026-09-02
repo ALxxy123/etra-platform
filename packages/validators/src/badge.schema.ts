@@ -34,14 +34,12 @@ export const BADGE_EVENT_TYPES = [
 
 export const BADGE_CONDITION_TYPES = [
   'ALWAYS',
-  'COMPLETED_COURSES_COUNT',
   'COMPLETED_BOOTCAMPS_COUNT',
   'CERTIFICATES_COUNT',
   'APPROVED_SUBMISSIONS_COUNT',
   'PAID_PAYMENTS_COUNT',
   'TOTAL_SPEND_SAR',
   'REGISTRATION_ORDER',
-  'EVENT_COURSE_KIND',
 ] as const;
 
 export const BADGE_OPERATORS = [
@@ -54,8 +52,14 @@ export const BADGE_OPERATORS = [
   'IN',
 ] as const;
 
-/** المقاييس النصّية — عليها المقارنة بالمساواة وحدها لها معنى. */
-export const TEXT_CONDITION_TYPES = ['EVENT_COURSE_KIND'] as const;
+/**
+ * المقاييس النصّية — عليها المقارنة بالمساواة وحدها لها معنى.
+ *
+ * فارغة اليوم: المقياس النصّي الوحيد كان `EVENT_COURSE_KIND` وقد سقط مع حذف
+ * الدورات. الثابت باقٍ لأنه عقد الواجهة (أي حقل شرط تعرض) والمحرّك (أي
+ * مقارِنات تُقبل) معاً — وإسقاطه يعني إعادة كتابة الفرعين عند أول مقياس نصّي.
+ */
+export const TEXT_CONDITION_TYPES = [] as const satisfies readonly (typeof BADGE_CONDITION_TYPES)[number][];
 
 export const badgeSlugSchema = z
   .string()

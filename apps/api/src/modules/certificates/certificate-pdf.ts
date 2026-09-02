@@ -4,7 +4,7 @@ import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import { shapeArabic, toLatinDigits } from './arabic-text';
 import {
-  certificateSubjectWord,
+  CERTIFICATE_SUBJECT_WORD,
   type CertificateDocumentData,
 } from './certificate-document';
 
@@ -143,9 +143,7 @@ export async function renderCertificatePdf(
     borderWidth: 0.8,
   });
 
-  // «معسكر» لمعسكرات إترا و«دورة» لبقية المحتوى: جهة توظيف تقرأ الشهادة
-  // لا يجب أن تجد ادّعاءً أوسع أو أضيق مما أتمّ الطالب فعلاً.
-  const subject = certificateSubjectWord(data.courseKind);
+  const subject = CERTIFICATE_SUBJECT_WORD;
 
   centered(page, font, 'منصة إترا التعليمية', HEIGHT - 92, 16, MUTED);
   centered(page, font, `شهادة إتمام ${subject}`, HEIGHT - 145, 40, PURPLE);

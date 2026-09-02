@@ -36,25 +36,25 @@ describe('student dashboard data truth', () => {
   })
 
   /*
-   * المعسكر ليس دورة: لا دروس فيه ولا نسبة إنجاز. عرضه في «دوراتي» كان
-   * يكرّره في شاشتين، وإدخاله في متوسط التقدّم كان يخفض المتوسط بصفرٍ
-   * لا يعني تعثّراً.
+   * المعسكر المباشر لا دروس فيه ولا نسبة إنجاز، فإدخاله في متوسط التقدّم
+   * يخفض المتوسط بصفرٍ لا يعني تعثّراً. المسجّل وحده يُحتسب — وهو ما ورثته
+   * الدورات المحذوفة بعد أن صارت معسكرات مسجّلة.
    */
-  it('keeps bootcamps out of the courses screen and the progress average', () => {
+  it('keeps live bootcamps out of the progress average', () => {
     expect(source).toContain('const teachingCourses')
-    expect(source).toContain('(course) => !course.isBootcamp')
+    expect(source).toContain('(course) => course.isRecorded')
   })
 
   /*
-   * أثبته التدقيق بالمتصفّح: «إنجازاتي» كانت تعرض ٢٣٪ لطالبٍ في دورة بـ٤٥٪
-   * ومعسكرٍ بلا نسبة — أي (٤٥+٠)÷٢. الفصل يجب أن يسري على كل شاشة تحسب
+   * أثبته التدقيق بالمتصفّح: «إنجازاتي» كانت تعرض ٢٣٪ لطالبٍ في معسكر مسجّل
+   * بـ٤٥٪ وآخر مباشر بلا نسبة — أي (٤٥+٠)÷٢. الفصل يجب أن يسري على كل شاشة تحسب
    * متوسطاً، لا على الرئيسية وحدها.
    */
-  it('excludes bootcamps from every progress average on every screen', () => {
+  it('excludes live bootcamps from every progress average on every screen', () => {
     /*
      * ثلاث شاشات وقعت في العيب نفسه (الرئيسية، إنجازاتي، خريطة التقدّم).
      * فالحارس على **كل** متوسط في الملف: أي مصفوفة يُقسَم عليها يجب أن تكون
-     * مُصفّاة من المعسكرات، لا مصفوفة التسجيلات الخام.
+     * مُصفّاة إلى المسجّلة وحدها، لا مصفوفة التسجيلات الخام.
      */
     const averages = [
       ...source.matchAll(
@@ -74,7 +74,7 @@ describe('student dashboard data truth', () => {
    */
   it('formats every percentage through the Arabic formatter', () => {
     expect(source).not.toMatch(/\{\s*course\.progress\s*\}\s*٪/)
-    expect(source).toContain('formatArPercent(course.progress)')
+    expect(source).toContain('formatArPercent(currentCourse.progress)')
   })
 
   /*

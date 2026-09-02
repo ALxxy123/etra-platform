@@ -13,7 +13,7 @@ import type { EvaluableRule } from './badge-eligibility';
 function rule(overrides: Partial<EvaluableRule> = {}): EvaluableRule {
   return {
     badgeId: 'badge-1',
-    conditionType: 'COMPLETED_COURSES_COUNT',
+    conditionType: 'COMPLETED_BOOTCAMPS_COUNT',
     operator: 'GTE',
     conditionValue: '5',
     ...overrides,
@@ -148,9 +148,9 @@ describe('BadgesService.evaluate', () => {
   it('مقياسان مختلفان يُحسبان مرّة واحدة لكلٍّ منهما', async () => {
     const { service, enrollmentCount, certificateCount } = build({
       rules: [
-        rule({ badgeId: 'a', conditionType: 'COMPLETED_COURSES_COUNT' }),
+        rule({ badgeId: 'a', conditionType: 'COMPLETED_BOOTCAMPS_COUNT' }),
         rule({ badgeId: 'b', conditionType: 'CERTIFICATES_COUNT' }),
-        rule({ badgeId: 'c', conditionType: 'COMPLETED_COURSES_COUNT' }),
+        rule({ badgeId: 'c', conditionType: 'COMPLETED_BOOTCAMPS_COUNT' }),
       ],
     });
 
@@ -217,13 +217,19 @@ describe('BadgesService.evaluate', () => {
     );
   });
 
-  it('يقرأ مقياس نوع الدورة من بيانات الحدث بلا استعلام', async () => {
+  it('الشرط الذي يمرّ دائماً يُمنح بلا أي استعلام', async () => {
+    /*
+     * حلّ محلّ اختبار `EVENT_COURSE_KIND` بعد حذف الدورات. ما كان يحرسه ذاك
+     * الاختبار ليس نوع الدورة بل خاصيةُ المحرّك: شرطٌ لا يحتاج قاعدة بيانات
+     * لا يلمسها. و`ALWAYS` هو المقياس الوحيد الباقي بهذه الصفة، فالحراسة
+     * انتقلت إليه بدل أن تسقط.
+     */
     const { service, repo, enrollmentCount } = build({
       rules: [
         rule({
-          conditionType: 'EVENT_COURSE_KIND',
-          operator: 'EQ',
-          conditionValue: 'BOOTCAMP',
+          conditionType: 'ALWAYS',
+          operator: 'GTE',
+          conditionValue: '1',
         }),
       ],
     });
@@ -231,7 +237,7 @@ describe('BadgesService.evaluate', () => {
     await service.evaluate({
       userId: 'user-1',
       eventType: 'BOOTCAMP_COMPLETED',
-      data: { courseKind: 'BOOTCAMP' },
+      data: {},
     });
 
     expect(enrollmentCount).not.toHaveBeenCalled();

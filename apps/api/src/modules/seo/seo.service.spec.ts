@@ -3,10 +3,10 @@ import { SeoService } from './seo.service';
 
 type Row = { slug: string; updatedAt: Date };
 
-function build(courses: Row[] = [], posts: Row[] = [], detail: Record<string, unknown> = {}) {
+function build(bootcamps: Row[] = [], posts: Row[] = [], detail: Record<string, unknown> = {}) {
   const prisma = {
     course: {
-      findMany: async () => courses,
+      findMany: async () => bootcamps,
       findFirst: async () => detail.course ?? null,
     },
     blogPost: {
@@ -27,13 +27,13 @@ describe('SeoService', () => {
     expect(robots).toContain('Sitemap: https://etra.sa/sitemap.xml');
   });
 
-  it('يبني خريطة موقع تشمل الدورات والمقالات المنشورة', async () => {
+  it('يبني خريطة موقع تشمل المعسكرات والمقالات المنشورة', async () => {
     const xml = await build(
       [{ slug: 'intro-web', updatedAt: new Date('2026-08-01T10:00:00Z') }],
       [{ slug: 'why-arabic-content', updatedAt: new Date('2026-07-20T10:00:00Z') }],
     ).sitemap();
 
-    expect(xml).toContain('<loc>https://etra.sa/courses/intro-web</loc>');
+    expect(xml).toContain('<loc>https://etra.sa/bootcamps/intro-web</loc>');
     expect(xml).toContain('<lastmod>2026-08-01</lastmod>');
     expect(xml).toContain('<loc>https://etra.sa/blog/why-arabic-content</loc>');
     // الصفحات الثابتة تبقى موجودة مع المحتوى الديناميكي
@@ -47,28 +47,51 @@ describe('SeoService', () => {
     const xml = await build([{ slug: 'a&b', updatedAt: new Date() }]).sitemap();
 
     expect(xml).toContain('a&amp;b');
-    expect(xml).not.toContain('<loc>https://etra.sa/courses/a&b</loc>');
+    expect(xml).not.toContain('<loc>https://etra.sa/bootcamps/a&b</loc>');
   });
 
-  it('يعطي وسوم الدورة من بياناتها', async () => {
+  it('يعطي وسوم المعسكر من بياناته', async () => {
     const service = build([], [], {
       course: {
         title: 'أساسيات الويب',
         shortDescription: 'ابدأ من الصفر.',
         description: null,
         thumbnailUrl: 'https://cdn.etra.sa/web.png',
+        startsAt: null,
+      },
+    });
+
+    const meta = await service.metaFor('/bootcamps/intro-web');
+
+    expect(meta).toEqual({
+      title: 'أساسيات الويب — معسكرات إترا',
+      description: 'ابدأ من الصفر.',
+      canonical: 'https://etra.sa/bootcamps/intro-web',
+      image: 'https://cdn.etra.sa/web.png',
+      type: 'website',
+    });
+  });
+
+  /*
+   * الروابط القديمة `/courses/:slug` منشورة في نتائج البحث وفي رسائل من
+   * اشترى. تُقرأ بوسوم المعسكر نفسه، و`canonical` يشير للمسار الجديد فلا
+   * تبقى لدى قوقل نسختان لصفحة واحدة.
+   */
+  it('رابط الدورة القديم يُقرأ بوسوم المعسكر وقانونيّه الجديد', async () => {
+    const service = build([], [], {
+      course: {
+        title: 'أساسيات الويب',
+        shortDescription: 'ابدأ من الصفر.',
+        description: null,
+        thumbnailUrl: null,
+        startsAt: null,
       },
     });
 
     const meta = await service.metaFor('/courses/intro-web');
 
-    expect(meta).toEqual({
-      title: 'أساسيات الويب — إترا',
-      description: 'ابدأ من الصفر.',
-      canonical: 'https://etra.sa/courses/intro-web',
-      image: 'https://cdn.etra.sa/web.png',
-      type: 'website',
-    });
+    expect(meta?.title).toBe('أساسيات الويب — معسكرات إترا');
+    expect(meta?.canonical).toBe('https://etra.sa/bootcamps/intro-web');
   });
 
   it('يبتر الوصف الطويل ويزيل وسوم HTML منه', async () => {

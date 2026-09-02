@@ -19,7 +19,6 @@ import { BRAND, PILLARS } from '@etra/constants'
 
 /** أيقونة كل ركيزة. النصّ مصدره `@etra/constants`، والأيقونة شأن العرض وحده. */
 const PILLAR_ICONS = {
-  course: BookOpen,
   bootcamp: Tent,
   workshop: Wrench,
   mentoring: Lightbulb,
@@ -264,7 +263,7 @@ const mentorFaqs = [
   },
   {
     q: 'هل يوجد راتب شهري للمرشد؟',
-    a: 'لا. النموذج قائم على حصة من إيراد ما تقدّمه من دورات وجلسات، لا على راتب ثابت.',
+    a: 'لا. النموذج قائم على حصة من إيراد ما تقدّمه من معسكرات وورش وجلسات، لا على راتب ثابت.',
   },
 ]
 
@@ -738,19 +737,31 @@ export function AboutPage() {
       >
         <Container>
           <h2 className="about-page__h2">من نحن</h2>
-          {/* «نمكّن من بناء» لا «نبني له»: إترا تهيّئ الأدوات والفهم والتطبيق،
-              والمتعلّم هو من يبني مهارته. الصياغة الأولى كانت تنسب البناء
-              للمنصة، وهو ما لا يحدث ولا يُراد. */}
-          <p className="about-page__sub">
-            نمكّن المتعلّم العربي من بناء مهارات تقنية قابلة للقياس، في تجربة
-            واحدة تجمع المحتوى والتقييم والمجتمع.
-          </p>
+          {/* المساحة هي ما تبنيه إترا؛ المهارة يبنيها المتعلّم. الصياغة
+              السابقة («نبني له») كانت تنسب البناء للمنصة، وهو ما لا يحدث
+              ولا يُراد. */}
+          <div className="about-page__manifesto">
+            <p className="about-page__manifesto-opener">
+              بدأنا فكرةً بين شباب… واليوم نبني مساحةً لجيلٍ كامل.
+            </p>
+            <p className="about-page__manifesto-body">
+              في إترا نؤمن أن التقنية لا تُتعلَّم بالمشاهدة، بل بالتجربة والبناء
+              ومشاركة الطريق مع الآخرين.
+            </p>
+            <p className="about-page__manifesto-body">
+              لذلك صنعنا مساحةً تجمع التعلّم والمعسكرات والخبرات والمجتمع التقني
+              السعودي في مكانٍ واحد.
+            </p>
+            <p className="about-page__manifesto-sign">
+              إترا — منّا، وللقادم منّا. <span aria-hidden>🇸🇦</span>
+            </p>
+          </div>
           <div className="about-page__split about-grid">
             <div>
               <p className="about-page__prose">
-                يختار المتعلّم في إترا ما يناسب وقته ومستواه: دورة مسجّلة يتقدّم
-                فيها بوتيرته، أو معسكراً مباشراً ضمن دفعة محدودة، أو ورشة
-                مركّزة، أو جلسة إرشاد فردية. وتجمع لوحة واحدة تقدّمه وواجباته
+                يختار المتعلّم في إترا ما يناسب وقته ومستواه: معسكر مسجّل يتقدّم
+                فيه بوتيرته، أو معسكر مباشر ضمن دفعة محدودة، أو ورشة مركّزة،
+                أو جلسة إرشاد فردية. وتجمع لوحة واحدة تقدّمه وواجباته
                 وجلساته وشهاداته.
               </p>
               <p className="about-page__prose">
@@ -783,21 +794,17 @@ export function AboutPage() {
         <Container>
           <h2 className="about-page__h2">ماذا نقدّم؟</h2>
           <p className="about-page__sub">
-            ستّ ركائز في مستوى واحد، تدخل من أيّها شئت.
+            خمس ركائز في مستوى واحد، تدخل من أيّها شئت.
           </p>
-          {/* الركائز من `@etra/constants` بترتيبها الثابت: كانت أربعاً مكتوبة
-              يدوياً هنا، فبدت الدورات والشهادات خارج ما تقدّمه المنصة. */}
+          {/* الركائز من `@etra/constants` بترتيبها الثابت: كانت مكتوبة يدوياً
+              هنا وناقصة، فبدت الشهادات خارج ما تقدّمه المنصة. */}
           <div className="about-page__pillars">
             {PILLARS.map((pillar) => {
               const Icon = PILLAR_ICONS[pillar.key]
               return (
                 <Link
                   key={pillar.key}
-                  to={
-                    pillar.kind
-                      ? `/store/products?kind=${pillar.kind}`
-                      : '/student/certificates'
-                  }
+                  to={pillar.to}
                   className="about-page__pillar"
                 >
                   <div className="about-page__pillar-icon" aria-hidden>
@@ -1135,12 +1142,12 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
               <h2 className="checkout-card__title">ملخص الطلب</h2>
               {items.length > 1 ? (
                 <p className="checkout-summary__muted">
-                  الدفع يتم لكل دورة على حدة. ستُشترى «{current?.title}» الآن،
+                  الدفع يتم لكل معسكر على حدة. ستُشترى «{current?.title}» الآن،
                   ويبقى {items.length - 1} في سلتك.
                 </p>
               ) : null}
               <div className="checkout-summary__row">
-                <span>سعر الدورة</span>
+                <span>سعر المعسكر</span>
                 <SaudiRiyalAmount amount={listPrice} fractionDigits={2} />
               </div>
               {lines.map((line) => (
@@ -1171,7 +1178,7 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
               {amountDue > 0 ? (
                 <StudentDiscountNotice
                   alreadyVerified={(quote?.studentDiscount ?? 0) > 0}
-                  subject="هذه الدورة"
+                  subject="هذا المعسكر"
                   className="checkout-summary__student-notice"
                 />
               ) : null}
@@ -1274,7 +1281,7 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                         fractionDigits={2}
                       />
                       {isFullyCovered(quote)
-                        ? ' (الدورة مجانية بالكامل)'
+                        ? ' (المعسكر مجاني بالكامل)'
                         : ''}
                     </p>
                   ) : null}
@@ -1980,7 +1987,7 @@ export function LoginPage() {
                 <span className="login-page__brand-check" aria-hidden>
                   ✓
                 </span>
-                دورات ومعسكرات وورش بمشاريع تطبيقية
+                معسكرات وورش بمشاريع تطبيقية
               </li>
               <li>
                 <span className="login-page__brand-check" aria-hidden>

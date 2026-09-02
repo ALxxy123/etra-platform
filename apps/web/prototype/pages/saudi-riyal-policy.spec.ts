@@ -7,9 +7,8 @@ const amountCss = () =>
   read('../components/SaudiRiyalAmount/SaudiRiyalAmount.css')
 const priceSurfaces = [
   '../components/CourseCard/CourseCard.tsx',
-  // صفحة المتجر لم تعد تعرض سعراً بنفسها: البطاقة تعرضه، والتفاصيل انتقلت
-  // من نافذة منبثقة إلى `courseDetail.tsx`.
-  './courseDetail.tsx',
+  // صفحة المتجر لم تعد تعرض سعراً بنفسها: البطاقة تعرضه، وصفحة المنتج
+  // المستقلة هي `bootcampScreens.tsx` بعد حذف `courseDetail.tsx` مع الدورات.
   './publicScreens.tsx',
   './bootcampScreens.tsx',
   './adminScreens.tsx',

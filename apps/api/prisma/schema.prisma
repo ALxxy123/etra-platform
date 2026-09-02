@@ -39,12 +39,13 @@ enum CourseStatus {
 ///
 /// المعسكر ليس كياناً مستقلاً بل `Course` بصفات إضافية: تواريخ ومقاعد ومرشد
 /// مسؤول. القرار مقصود — لو كان كياناً منفصلاً لأعدنا بناء الدفع والاسترداد
-/// والكوبونات والتسجيل والشهادات والمحادثات والفهرسة من الصفر، ولانقسمت
-/// «دوراتي» عند الطالب شاشتين.
+/// والكوبونات والتسجيل والشهادات والمحادثات والفهرسة من الصفر.
+///
+/// القيمة `COURSE` (دورة مسجّلة تُباع وحدها) حُذفت: المنصّة تبيع معسكرات
+/// وإرشاداً فقط. جدول `courses` وأسماؤه بقيت كما هي عمداً — إعادة تسميته
+/// تمسّ كل هجرة ودفعة وشهادة مقابل صفر مكسب سلوكي.
 enum CourseKind {
-  /// دورة مسجّلة يدرسها الطالب بوتيرته
-  COURSE
-  /// معسكر بجلسات مباشرة في مواعيد محدّدة
+  /// معسكر — مباشر بمواعيد أو مسجّل يبدأه المشتري فوراً (`BootcampDelivery`)
   BOOTCAMP
 }
 
@@ -452,7 +453,7 @@ model Course {
   isFree             Boolean      @default(false)
   level              CourseLevel  @default(BEGINNER)
   status             CourseStatus @default(DRAFT)
-  kind               CourseKind   @default(COURSE)
+  kind               CourseKind   @default(BOOTCAMP)
   language           String       @default("ar")
   durationMinutes    Int          @default(0)
   categoryId         String?      @db.Uuid
@@ -492,7 +493,7 @@ model Course {
   /// مميزات المعسكر التي يكتبها الأدمن وتُعرض للزائر في صفحة المعسكر
   /// («شهادة إتمام معتمدة»، «تسجيلات الجلسات»…). مصفوفة نصوص لا جدول: كل
   /// ميزة سطر معروض لا كيان له حياة مستقلّة، وسقفها ١٢ عنصراً عند
-  /// المُحقِّق. الدورة العادية لا مميزات لها.
+  /// المُحقِّق.
   features           String[]         @default([])
 
   createdAt DateTime  @default(now())
@@ -872,14 +873,17 @@ enum CouponType {
   FIXED
 }
 
+/// نطاق الكوبون. الأسماء بقيت `COURSES`/`SPECIFIC_COURSES` بعد حذف الدورات
+/// لأنها قيم مخزَّنة في كوبونات قائمة، وإعادة تسميتها تعني هجرة بيانات مقابل
+/// تسمية أجمل. المقصود بها اليوم: المعسكرات.
 enum CouponScope {
   /// كل المشتريات
   ALL
-  /// الدورات فقط
+  /// المعسكرات فقط
   COURSES
   /// الاشتراكات فقط
   SUBSCRIPTIONS
-  /// دورات محدّدة بأعيانها (courseIds)
+  /// معسكرات محدّدة بأعيانها (courseIds)
   SPECIFIC_COURSES
 }
 
@@ -1720,16 +1724,19 @@ enum BadgeEventType {
 /// المقياس الذي تُقارَن به قيمة الشرط. لكل قيمة هنا مُحلِّل واحد في
 /// `badge-metrics.ts`. إضافة وسام جديد **لا** تضيف قيمة هنا؛ إضافة نوع
 /// شرط لم يوجد من قبل وحدها تفعل، وهي حدث نادر.
+///
+/// حُذف منها `COMPLETED_COURSES_COUNT` و`EVENT_COURSE_KIND` مع حذف الدورات:
+/// الأول صار يعدّ صفراً أبداً فوسامٌ يعتمد عليه لا يُمنح لأحد، والثاني يقارن
+/// بحقلٍ صار قيمةً واحدة فشرطُه صادق دائماً. شرطٌ لا يفشل أبداً وآخر لا ينجح
+/// أبداً كلاهما يكذب على الأدمن الذي يقرأ قواعد الوسام.
 enum BadgeConditionType {
   ALWAYS
-  COMPLETED_COURSES_COUNT
   COMPLETED_BOOTCAMPS_COUNT
   CERTIFICATES_COUNT
   APPROVED_SUBMISSIONS_COUNT
   PAID_PAYMENTS_COUNT
   TOTAL_SPEND_SAR
   REGISTRATION_ORDER
-  EVENT_COURSE_KIND
 }
 
 enum BadgeOperator {

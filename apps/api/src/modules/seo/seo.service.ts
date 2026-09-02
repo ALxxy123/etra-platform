@@ -27,7 +27,7 @@ const STATIC_PAGES: Record<string, { title: string; description: string; priorit
   '/about': {
     title: 'عن إترا',
     description:
-      'رسالة إترا وركائزها الستّ: دورات ومعسكرات وورش وإرشاد وملخّصات تقنية وشهادات ومجتمع.',
+      'رسالة إترا وركائزها: معسكرات وورش وإرشاد وملخّصات تقنية وشهادات ومجتمع.',
     priority: '0.5',
   },
   // `/pricing` و`/store/subscriptions` أُزيلا: بيع الاشتراك موقوف حتى يمنح
@@ -37,7 +37,7 @@ const STATIC_PAGES: Record<string, { title: string; description: string; priorit
   '/store/products': {
     title: 'المتجر — إترا',
     description:
-      'كتالوج إترا كاملاً: دورات ومعسكرات وورش وجلسات إرشاد، بأسعارها ومددها وحالة مقاعدها.',
+      'كتالوج إترا كاملاً: معسكرات وورش وجلسات إرشاد، بأسعارها ومددها وحالة مقاعدها.',
     priority: '0.9',
   },
   '/bootcamps': {
@@ -62,7 +62,7 @@ const STATIC_PAGES: Record<string, { title: string; description: string; priorit
   '/mentor-join': {
     title: 'انضم كمرشد — إترا',
     description:
-      'قدّم خبرتك التقنية في إترا: دروس مسجّلة وجلسات مباشرة ومعسكرات، بجدولة تناسبك.',
+      'قدّم خبرتك التقنية في إترا: معسكرات وورش وجلسات إرشاد مباشرة، بجدولة تناسبك.',
     priority: '0.6',
   },
   '/privacy': {
@@ -113,12 +113,7 @@ export class SeoService {
   }
 
   async sitemap(): Promise<string> {
-    const [courses, bootcamps, posts] = await Promise.all([
-      this.prisma.course.findMany({
-        where: { kind: 'COURSE', status: 'PUBLISHED', deletedAt: null },
-        select: { slug: true, updatedAt: true },
-        orderBy: { updatedAt: 'desc' },
-      }),
+    const [bootcamps, posts] = await Promise.all([
       this.prisma.course.findMany({
         where: { kind: 'BOOTCAMP', status: 'PUBLISHED', deletedAt: null },
         select: { slug: true, updatedAt: true },
@@ -134,9 +129,6 @@ export class SeoService {
     const entries: string[] = [];
     for (const [path, page] of Object.entries(STATIC_PAGES)) {
       entries.push(this.urlEntry(path, undefined, page.priority));
-    }
-    for (const course of courses) {
-      entries.push(this.urlEntry(`/courses/${course.slug}`, course.updatedAt, '0.8'));
     }
     for (const bootcamp of bootcamps) {
       entries.push(this.urlEntry(`/bootcamps/${bootcamp.slug}`, bootcamp.updatedAt, '0.8'));
@@ -165,26 +157,19 @@ export class SeoService {
    *
    * ⚠️ سبب وجود هذا على الخادم أصلاً: الواجهة تُصدَّر ثابتة كتطبيق صفحة واحدة،
    * فكل مسار يُقدَّم بنفس `index.html`. قوقل يشغّل JavaScript فيرى المحتوى،
-   * لكن كراولرات واتساب وتويتر وفيسبوك **لا تشغّله** — فمشاركة رابط دورة كانت
+   * لكن كراولرات واتساب وتويتر وفيسبوك **لا تشغّله** — فمشاركة رابط معسكر كانت
    * تظهر بعنوان الموقع العام بلا صورة ولا وصف. الحقن هنا يحلّها للجميع.
    */
   async metaFor(path: string): Promise<PageMeta | null> {
     const clean = (path.split('?')[0] ?? path).replace(/\/+$/, '') || '/';
 
-    const courseMatch = /^\/courses\/([^/]+)$/.exec(clean);
-    if (courseMatch) {
-      const course = await this.prisma.course.findFirst({
-        where: { slug: decodeURIComponent(courseMatch[1] ?? ''), status: 'PUBLISHED', deletedAt: null },
-        select: { title: true, shortDescription: true, description: true, thumbnailUrl: true },
-      });
-      if (!course) return null;
-      return {
-        title: `${course.title} — إترا`,
-        description: trim(course.shortDescription ?? course.description ?? 'دورة على منصة إترا التعليمية.'),
-        canonical: `${this.origin}${clean}`,
-        image: course.thumbnailUrl ?? undefined,
-        type: 'website',
-      };
+    // `/courses/:slug` لم يعد مساراً: الدورات حُذفت وصارت كلّها معسكرات تحت
+    // `/bootcamps/:slug` بنفس الـslug. الروابط القديمة تُقرأ هناك بدل أن
+    // تُقابَل بلا وسوم — الوسوم الصحيحة تحفظ ما جمعته من فهرسة ومشاركات،
+    // والقانوني (`canonical`) يشير للمسار الجديد فلا تبقى نسختان لدى قوقل.
+    const legacyCourseMatch = /^\/courses\/([^/]+)$/.exec(clean);
+    if (legacyCourseMatch) {
+      return this.metaFor(`/bootcamps/${legacyCourseMatch[1] ?? ''}`);
     }
 
     const bootcampMatch = /^\/bootcamps\/([^/]+)$/.exec(clean);

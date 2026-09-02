@@ -1,10 +1,11 @@
 import type { BadgeConditionType, BadgeOperator } from '@prisma/client';
+import { TEXT_CONDITION_TYPES } from '@etra/validators';
 
 /**
  * مقارنة قيمة المقياس بقيمة الشرط — دوال خالصة بلا قاعدة بيانات.
  *
  * `conditionValue` نصّ في القاعدة لأن المقاييس مختلفة الأنواع (عدد، مبلغ،
- * نوع دورة). عمود واحد نصّي أوضح من ثلاثة أعمدة يبقى اثنان منها فارغين في
+ * ترتيب تسجيل). عمود واحد نصّي أوضح من ثلاثة أعمدة يبقى اثنان منها فارغين في
  * كل صفّ، والتفسير يحدث هنا في مكان واحد.
  */
 
@@ -73,7 +74,11 @@ export function compare(
 /**
  * هل هذا المقياس نصّي؟ تحتاجه الواجهة لتعرض حقل الشرط مناسباً، ويحتاجه
  * المحرّك ليعرف أن `GTE` عليه بلا معنى.
+ *
+ * لا مقياس نصّياً اليوم — الوحيد (`EVENT_COURSE_KIND`) سقط مع حذف الدورات.
+ * تُقرأ القائمة من `TEXT_CONDITION_TYPES` لا بشرط مكتوب هنا، فمقياس نصّي
+ * جديد يُعلَن في موضع واحد وتلتقطه الواجهة والمحرّك معاً.
  */
 export function isTextMetric(conditionType: BadgeConditionType): boolean {
-  return conditionType === 'EVENT_COURSE_KIND';
+  return (TEXT_CONDITION_TYPES as readonly string[]).includes(conditionType);
 }

@@ -77,7 +77,7 @@ export function SearchPage() {
             id="site-search"
             type="search"
             value={draft}
-            placeholder="ابحث عن دورة أو معسكر…"
+            placeholder="ابحث عن معسكر أو ورشة…"
             onChange={(event) => setDraft(event.target.value)}
           />
           <button type="submit" className="search-page__submit">

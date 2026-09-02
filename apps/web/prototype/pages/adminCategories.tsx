@@ -87,7 +87,7 @@ export function AdminCategories() {
     initial: NO_CATEGORIES,
     auth: false,
     isEmpty: (items) => items.length === 0,
-    errorMessage: "تعذّر تحميل تصنيفات الدورات.",
+    errorMessage: "تعذّر تحميل التصنيفات.",
   });
   const categories = categoriesResource.data;
   const reload = categoriesResource.retry;
@@ -159,8 +159,8 @@ export function AdminCategories() {
   return (
     <Container>
       <PageHeader
-        title="تصنيفات الدورات"
-        subtitle="المجال الذي يظهر على بطاقة كل دورة وفي فلترة المتجر."
+        title="التصنيفات"
+        subtitle="المجال الذي يظهر على بطاقة كل معسكر وفي فلترة المتجر."
         actions={
           <Button
             variant="primary"
@@ -234,7 +234,7 @@ export function AdminCategories() {
       <DashboardResourceState
         state={categoriesResource}
         emptyTitle="لا توجد تصنيفات بعد"
-        emptyDescription="أنشئ أول تصنيف لتنظيم الدورات في المتجر."
+        emptyDescription="أنشئ أول تصنيف لتنظيم المعسكرات في المتجر."
         emptyAction={<Button onClick={openCreate}>إضافة تصنيف</Button>}
         onRetry={categoriesResource.retry}
       >
@@ -252,7 +252,7 @@ export function AdminCategories() {
               },
               {
                 key: "usage",
-                header: "الدورات",
+                header: "المعسكرات",
                 render: (r) => (
                   <Badge tone={r._count?.courses ? "success" : "gray"}>
                     {formatArNumber(r._count?.courses ?? 0)}

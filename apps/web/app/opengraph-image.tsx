@@ -142,7 +142,7 @@ export default async function OpengraphImage() {
         {/* ركائز مختصرة لا `BRAND.metaDescription`: التحذير أعلاه يوجب سطوراً
             قصيرة، ووصف الميتا أطول من أن يقيسه Satori بلا فراغات زائدة. */}
         <RtlLine
-          text="دورات ومعسكرات وورش وإرشاد"
+          text="معسكرات وورش وإرشاد"
           style={{ fontSize: 32, color: '#c9b6ff', marginTop: 18 }}
         />
         <div

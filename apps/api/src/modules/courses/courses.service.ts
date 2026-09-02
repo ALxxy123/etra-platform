@@ -15,7 +15,6 @@ import {
   COURSES_REPOSITORY,
   type CourseWithCategory,
   type ICoursesRepository,
-  type PublicCourseDetail,
 } from './courses.repository';
 
 type PrivateCourseField = 'discordUrl' | 'createdById' | 'streampayProductId';
@@ -26,7 +25,6 @@ export type PublicCourseView<T extends Course = Course> = Omit<
 >;
 
 type PublicCatalogCourseView = PublicCourseView<CourseWithCategory>;
-type PublicCourseDetailView = PublicCourseView<PublicCourseDetail>;
 
 /** Removes fields that identify private access, ownership, or payment records. */
 export function toPublicCourse<T extends Course>(
@@ -104,19 +102,6 @@ export class CoursesService {
     categoryId?: string;
     level?: string;
     search?: string;
-    /**
-     * نوع المنتج المطلوب.
-     *
-     * الافتراض `COURSE`: المعسكر `Course` بـ`kind = BOOTCAMP`، فبلا فلتر
-     * يتسرّب إلى كتالوج الدورات في الرئيسية والبحث — وله صفحته الخاصة
-     * بجلساتها ومقاعدها، ولا يُباع كدورة مسجّلة.
-     *
-     * و`all` للمتجر وحده: المتجر يعرض **كل ما يُباع** ويحمل مرشّح «دورات /
-     * معسكرات» في شريطه الجانبي. وكان الفلتر الثابت هنا يفرّغه من
-     * المعسكرات، فخيار «معسكرات» لا يطابق شيئاً أبداً — ومتجرٌ كلّ منتجاته
-     * معسكرات يظهر خالياً تماماً.
-     */
-    kind?: 'COURSE' | 'BOOTCAMP' | 'all';
     /** نطاق سعر من مرشّح المتجر — راجع `CATALOG_PRICE_BANDS`. */
     priceBand?: CatalogPriceBand;
     /** نطاق مدّة من مرشّح المتجر — راجع `CATALOG_DURATION_BANDS`. */
@@ -126,7 +111,6 @@ export class CoursesService {
   }): Promise<PaginatedResult<PublicCatalogCourseView>> {
     const where: Prisma.CourseWhereInput = {
       status: 'PUBLISHED',
-      ...(params.kind === 'all' ? {} : { kind: params.kind ?? 'COURSE' }),
       ...(params.categoryId ? { categoryId: params.categoryId } : {}),
       ...(params.level ? { level: params.level as never } : {}),
       ...(params.search
@@ -166,20 +150,16 @@ export class CoursesService {
     return this.paginate(params.page, params.pageSize, where);
   }
 
-  async getBySlugOrThrow(slug: string): Promise<PublicCourseDetailView> {
-    const course = await this.courses.findPublicBySlug(slug);
-    // المعسكر يُقدَّم من `/courses/bootcamps/:slug` بحالته ومقاعده وجلساته.
-    // تقديمه هنا كدورة يعطي صفحة بلا موعد ولا مقاعد ولا زرّ تسجيل صحيح.
-    if (!course || course.status !== 'PUBLISHED' || course.kind === 'BOOTCAMP') {
-      throw new NotFoundException('الدورة غير موجودة');
-    }
-    return toPublicCourse(course);
-  }
+  /*
+   * `getBySlugOrThrow` حُذفت مع مسارها العام: كانت تخدم صفحة الدورة وترفض
+   * المعسكرات صراحةً، فبعد أن صار كل صفّ معسكراً ما عادت تُرجع شيئاً أبداً.
+   * صفحة المنتج العامة الوحيدة اليوم هي `BootcampsService.getBySlug`.
+   */
 
   async getStructureOrThrow(id: string, user: AuthUser): Promise<Course> {
     await this.access.ensureCanAccessCourse(user, id);
     const course = await this.courses.findStructure(id);
-    if (!course) throw new NotFoundException('الدورة غير موجودة');
+    if (!course) throw new NotFoundException('المعسكر غير موجود');
     return course;
   }
 

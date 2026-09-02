@@ -32,6 +32,18 @@ export const FEATURED_MENTORS: FeaturedMentor[] = [
     bio: "مهندس برمجيات متخصص في تطوير الويب وتطبيقات الجوال.",
     avatarUrl: "/mentors/ahmed-mubaraki.png",
   },
+  {
+    id: "featured-rayyan-albalawi",
+    fullName: "ريان البلوي",
+    bio: "مهندس شبكات متخصص في تصميم وإدارة البنى التحتية وأمن الشبكات.",
+    avatarUrl: "/mentors/rayyan-albalawi.png",
+  },
+  {
+    id: "featured-iman-albalawi",
+    fullName: "إيمان البلوي",
+    bio: "مصممة واجهات وتجربة مستخدم للمنتجات والمنصات الرقمية.",
+    avatarUrl: "/mentors/iman-albalawi.png",
+  },
 ];
 
 /**

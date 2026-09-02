@@ -199,7 +199,9 @@
   fill: rgba(17, 16, 22, 0.16);
 }
 
-.testimonial-card__stars svg.is-filled {
+/* النجمة الكاملة تُلوَّن من الـsvg، ونصف النجمة من المسار المقصوص داخلها. */
+.testimonial-card__stars svg.is-filled,
+.testimonial-card__stars path.is-filled {
   fill: #e8a615;
 }
 

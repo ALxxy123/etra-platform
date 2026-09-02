@@ -8,6 +8,7 @@ import {
   bootcampBadge,
   formatBootcampDateTime,
   formatBootcampRange,
+  isRecordedBootcamp,
   type Bootcamp,
 } from "../lib/bootcamps";
 import {
@@ -166,6 +167,27 @@ function EnrolledBootcampView({ bootcamp }: { bootcamp: EnrolledBootcamp }) {
           </p>
         ) : null}
       </header>
+
+      {/*
+        المعسكر المسجّل لا جلسة قادمة له — محتواه جاهز من لحظة الشراء، والسؤال
+        الأول لمشتريه «من أين أبدأ؟». المشغّل نفسه الذي كانت تستعمله الدورات
+        (`/student/courses/:id`) هو مشغّل الوحدات والدروس، وقد بقي بعد حذف
+        الدورات لأنه تجربة التعلّم لا نوع المنتج. وبلا هذا الرابط يفتح مشتري
+        معسكرٍ مسجّل صفحةً بجدول جلسات فارغ ولا طريق له إلى ما دفع ثمنه.
+      */}
+      {isRecordedBootcamp(bootcamp) ? (
+        <div className="student-bootcamp__next">
+          <p className="student-bootcamp__next-label">محتوى المعسكر</p>
+          <h2>الوحدات والدروس</h2>
+          <p>محتوى مسجّل جاهز — ابدأه متى شئت وبالوتيرة التي تناسبك.</p>
+          <Link
+            className="student-bootcamp__content-link"
+            to={`/student/courses/${bootcamp.course.id}`}
+          >
+            افتح المحتوى
+          </Link>
+        </div>
+      ) : null}
 
       {/*
         الجلسة التالية مبرزة أعلى الصفحة: السؤال الأول لمن اشترى «متى وأين

@@ -17,7 +17,7 @@ const NOTIFICATION_TYPES: Record<string, string> = {
   QUIZ: 'اختبار',
   CERTIFICATE: 'شهادة',
   COMMISSION: 'عمولة',
-  COURSE_UPDATE: 'تحديث دورة',
+  COURSE_UPDATE: 'تحديث معسكر',
   BADGE: 'وسام',
 }
 

@@ -649,6 +649,42 @@
   opacity: 0.85;
 }
 
+/*
+ * لوح «الأوسمة قريباً» — يحلّ محلّ شبكة الأوسمة قبل الإطلاق. بطاقة معلنة
+ * لا حالة فراغ: الفراغ يُقرأ عطلاً، والشارة الصريحة تُقرأ وعداً.
+ */
+.student-badges-soon {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 22px;
+  border: 1px dashed #d6c8f5;
+  border-radius: 16px;
+  background: #f8f5ff;
+}
+
+.student-badges-soon__flag {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #6a48d4;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.student-badges-soon h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.student-badges-soon p {
+  max-width: 62ch;
+  margin: 0;
+  line-height: 1.9;
+  opacity: 0.8;
+}
+
 .student-badges-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));

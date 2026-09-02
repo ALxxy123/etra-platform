@@ -278,7 +278,7 @@ export function AdminBadges() {
               id="badge-name"
               label="اسم الوسام"
               value={form.name}
-              placeholder="مستكشف الدورات"
+              placeholder="مستكشف المعسكرات"
               onChange={(e) => {
                 const name = e.target.value
                 // الـslug يتبع الاسم عند الإنشاء فقط: تغييره لوسام قائم

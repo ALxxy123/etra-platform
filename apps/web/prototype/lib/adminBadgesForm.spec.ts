@@ -122,63 +122,26 @@ describe('validateRuleForm — المقاييس العددية', () => {
   })
 })
 
-describe('validateRuleForm — المقاييس النصّية', () => {
-  it('يقبل «يساوي» على مقياس نصّي', () => {
-    expect(
-      validateRuleForm(
-        ruleForm({
-          conditionType: 'EVENT_COURSE_KIND',
-          operator: 'EQ',
-          conditionValue: 'BOOTCAMP',
-        }),
-      ),
-    ).toBeNull()
-  })
-
-  it('يرفض «أكبر من» على مقياس نصّي', () => {
-    expect(
-      validateRuleForm(
-        ruleForm({
-          conditionType: 'EVENT_COURSE_KIND',
-          operator: 'GTE',
-          conditionValue: 'BOOTCAMP',
-        }),
-      ),
-    ).toContain('نصّي')
-  })
-
-  it('يقبل «ضمن القائمة» بقيم مفصولة بفواصل', () => {
-    expect(
-      validateRuleForm(
-        ruleForm({
-          conditionType: 'EVENT_COURSE_KIND',
-          operator: 'IN',
-          conditionValue: 'COURSE, BOOTCAMP',
-        }),
-      ),
-    ).toBeNull()
-  })
-
-  it('يرفض «ضمن القائمة» بفواصل بلا قيم', () => {
-    expect(
-      validateRuleForm(ruleForm({ operator: 'IN', conditionValue: ' , , ' })),
-    ).toContain('قيمة واحدة')
-  })
-})
+/*
+ * سقط وصفُ «المقاييس النصّية» مع حذف الدورات: المقياس النصّي الوحيد كان
+ * EVENT_COURSE_KIND. حراسة «المساواة وحدها على النصّي» باقية في المنطق نفسه
+ * (isTextCondition تقرأ TEXT_CONDITION_TYPES)، وتعود اختباراتها يوم يُضاف
+ * مقياس نصّي جديد.
+ */
 
 describe('isTextCondition / conditionHint', () => {
-  it('يميّز المقياس النصّي', () => {
-    expect(isTextCondition('EVENT_COURSE_KIND')).toBe(true)
-    expect(isTextCondition('COMPLETED_COURSES_COUNT')).toBe(false)
+  it('لا مقياس نصّياً بعد حذف الدورات', () => {
+    // لا مقياس نصّياً اليوم — كلّها عددية بعد حذف الدورات.
+    expect(isTextCondition('COMPLETED_BOOTCAMPS_COUNT')).toBe(false)
+    expect(isTextCondition('TOTAL_SPEND_SAR')).toBe(false)
   })
 
   it('لكل مقياس تلميح غير فارغ', () => {
     for (const type of [
       'ALWAYS',
-      'EVENT_COURSE_KIND',
       'REGISTRATION_ORDER',
       'TOTAL_SPEND_SAR',
-      'COMPLETED_COURSES_COUNT',
+      'COMPLETED_BOOTCAMPS_COUNT',
     ]) {
       expect(conditionHint(type).length).toBeGreaterThan(0)
     }

@@ -59,7 +59,7 @@ export class CategoriesService {
     const inUse = await this.categories.countCourses(id);
     if (inUse > 0) {
       throw new BadRequestException(
-        `لا يمكن حذف التصنيف: ${inUse} دورة مرتبطة به. انقلها إلى تصنيف آخر أولاً.`,
+        `لا يمكن حذف التصنيف: ${inUse} معسكراً مرتبطاً به. انقلها إلى تصنيف آخر أولاً.`,
       );
     }
     return this.categories.update(id, {

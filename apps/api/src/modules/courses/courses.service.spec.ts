@@ -119,17 +119,12 @@ describe('CoursesService public privacy', () => {
     expectPublicCourse(result.items[0] as object);
   });
 
-  it('omits private fields from anonymous course details while preserving public fields', async () => {
-    const { repository, service } = publicService();
-
-    const result = await service.getBySlugOrThrow('product-foundations');
-
-    expectPublicCourse(result);
-    expect(repository.findPublicBySlug).toHaveBeenCalledWith(
-      'product-foundations',
-    );
-    expect(repository.findBySlug).not.toHaveBeenCalled();
-  });
+  /*
+   * سقط اختبار «تفاصيل الدورة العامة» مع حذف `getBySlugOrThrow`: لم يبقَ مسار
+   * تفاصيل عام في هذه الخدمة. حجبُ الحقول الخاصة في صفحة المنتج العامة
+   * الوحيدة الباقية مغطّى في `bootcamps.service.spec.ts`، وهنا يبقى محروساً
+   * على مسار القائمة أعلاه.
+   */
 
   it('keeps private fields in authorized course management lists', async () => {
     const { service } = publicService();

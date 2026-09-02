@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { DashboardLayout } from './layouts/DashboardLayout'
 import { PublicLayout } from './layouts/PublicLayout'
 import { LandingPage } from './pages/editorial/LandingPage'
@@ -14,7 +14,6 @@ import {
 } from './pages/publicScreens'
 import { PrivacyPage, TermsPage } from './pages/legalScreens'
 import { RefundPolicyPage } from './pages/refundScreens'
-import { CourseDetailPage } from './pages/courseDetail'
 import { StoreProductsPage } from './pages/storePublicPages'
 import {
   AmbassadorEarnings,
@@ -66,7 +65,6 @@ import {
   StudentAssignmentDetail,
   StudentAssignments,
   StudentCertificates,
-  StudentCourses,
   StudentHome,
   StudentNotifications,
   StudentProfile,
@@ -113,6 +111,17 @@ const DevAdminPortal = isDev
   ? lazy(() => import('./pages/adminPortal').then((m) => ({ default: m.AdminPortalPage })))
   : null
 
+/**
+ * `/courses/:slug` القديم إلى `/bootcamps/:slug`.
+ *
+ * الـslug لم يتغيّر في القاعدة: الهجرة قلبت `kind` وحده، فالمنتج نفسه ينتظر
+ * على المسار الجديد. `replace` كي لا يعلق زرّ الرجوع في حلقة إحالة.
+ */
+function LegacyCourseRedirect() {
+  const { slug } = useParams<{ slug: string }>()
+  return <Navigate to={slug ? `/bootcamps/${slug}` : '/store/products'} replace />
+}
+
 export function AppRoutes() {
   return (
     <Routes>
@@ -148,10 +157,11 @@ export function AppRoutes() {
         <Route path="verify/:code" element={<CertificateVerifyPage />} />
         <Route path="search" element={<SearchPage />} />
         {/*
-          صفحة مستقلة لكل دورة. كانت تعرض المتجر كاملاً ثم تركّب فوقه نافذة
-          منبثقة — أي أن الرابط المُشارَك يفتح قائمةً لا منتجاً.
+          `/courses/:slug` لم تعد صفحةً: الدورات حُذفت وصار كل منتج معسكراً
+          بنفس الـslug. إحالةٌ لا صفحة ٤٠٤: الرابط منشورٌ في نتائج البحث
+          وفي رسائل من اشترى، وكسره عقوبةٌ على من لا ذنب له.
         */}
-        <Route path="courses/:slug" element={<CourseDetailPage />} />
+        <Route path="courses/:slug" element={<LegacyCourseRedirect />} />
         <Route path="cart" element={<CartPage />} />
         <Route path="blog" element={<BlogListPage />} />
         <Route path="blog/:slug" element={<BlogDetailPage />} />
@@ -176,13 +186,16 @@ export function AppRoutes() {
 
         <Route path="student" element={<DashboardLayout />}>
           <Route index element={<StudentHome />} />
-          <Route path="courses" element={<StudentCourses />} />
-          {/*
-            المعسكر مسار مستقلّ لا دورة: جدول جلسات ورابط دخول وتسجيلات، لا
-            دروس ونسبة إنجاز. وكان مشتري المعسكر يُساق إلى مشغّل دورة فارغ.
-          */}
+          {/* «دوراتي» حُذفت — «معسكراتي» هي قائمة ما اشتراه الطالب كلّه. */}
+          <Route path="courses" element={<Navigate to="/student/bootcamps" replace />} />
           <Route path="bootcamps" element={<StudentBootcamps />} />
           <Route path="bootcamps/:courseId" element={<StudentBootcampDetail />} />
+          {/*
+            مشغّل الوحدات والدروس. بقي على مساره بعد حذف الدورات لأنه **تجربة
+            التعلّم** لا نوع المنتج: المعسكر المسجّل محتواه وحدات ودروس تماماً،
+            ويصله المشتري من صفحة معسكره. تغيير المسار كان سيكسر روابط محفوظة
+            بلا أن يغيّر ما تفتحه.
+          */}
           <Route path="courses/:courseId" element={<StudentCoursePage />} />
           <Route path="courses/:courseId/lessons/:lessonId" element={<StudentLessonPage />} />
           <Route path="quiz/:quizId" element={<StudentQuizPage />} />

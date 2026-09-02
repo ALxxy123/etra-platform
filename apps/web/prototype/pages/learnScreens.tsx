@@ -205,16 +205,16 @@ export function StudentCoursePage() {
   }, [progress])
 
   if (structure.state === 'loading') {
-    return <LearnMessage title="جارٍ التحميل" text="نجهّز محتوى الدورة..." />
+    return <LearnMessage title="جارٍ التحميل" text="نجهّز محتوى المعسكر..." />
   }
   if (structure.state === 'error') {
     return (
       <LearnMessage
-        title="تعذّر فتح الدورة"
+        title="تعذّر فتح المعسكر"
         text={structure.message}
         action={
           <Button to="/student/courses" variant="secondary">
-            العودة لدوراتي
+            العودة لمعسكراتي
           </Button>
         }
       />
@@ -232,7 +232,7 @@ export function StudentCoursePage() {
       <div className="student-page__header">
         <div>
           <p className="student-page__eyebrow">
-            {course.category?.name ?? 'دورة'} · {formatArNumber(lessons.length)} درساً ·{' '}
+            {course.category?.name ?? 'معسكر'} · {formatArNumber(lessons.length)} درساً ·{' '}
             {durationLabel(totalSeconds)}
           </p>
           <h1>{course.title}</h1>
@@ -243,7 +243,7 @@ export function StudentCoursePage() {
               to={`/student/courses/${course.id}/lessons/${firstUnfinished.id}`}
               variant="primary"
             >
-              {percent > 0 ? 'متابعة التعلّم' : 'ابدأ الدورة'}
+              {percent > 0 ? 'متابعة التعلّم' : 'ابدأ المعسكر'}
             </Button>
           </div>
         ) : null}
@@ -315,7 +315,7 @@ export function StudentCoursePage() {
       ) : (
         <article className="student-panel">
           <p className="student-empty-line">
-            لم يُنشر محتوى هذه الدورة بعد. سيصلك إشعار فور إضافة الدروس.
+            لم يُنشر محتوى هذا المعسكر بعد. سيصلك إشعار فور إضافة الدروس.
           </p>
         </article>
       )}
@@ -478,7 +478,7 @@ export function StudentLessonPage() {
       setNotice({
         tone: 'ok',
         text: result.completed
-          ? 'أكملت الدورة بالكامل — شهادتك قيد الإصدار.'
+          ? 'أكملت المعسكر بالكامل — شهادتك قيد الإصدار.'
           : `تم حفظ التقدّم (${formatArPercent(result.progressPercent)}).`,
       })
       const next = lessons[index + 1]
@@ -508,7 +508,7 @@ export function StudentLessonPage() {
         text={structure.message}
         action={
           <Button to="/student/courses" variant="secondary">
-            العودة لدوراتي
+            العودة لمعسكراتي
           </Button>
         }
       />
@@ -521,7 +521,7 @@ export function StudentLessonPage() {
         text="ربما حُذف هذا الدرس أو تغيّر رابطه."
         action={
           <Button to={`/student/courses/${courseId}`} variant="secondary">
-            العودة لصفحة الدورة
+            العودة لصفحة المعسكر
           </Button>
         }
       />
@@ -558,7 +558,7 @@ export function StudentLessonPage() {
 
       <div className="student-player-layout">
         <aside className="student-lesson-sidebar">
-          <h2>محتوى الدورة</h2>
+          <h2>محتوى المعسكر</h2>
           {course.modules.map((module) => (
             <details key={module.id} open={module.lessons.some((l) => l.id === lesson.id)}>
               <summary>
@@ -856,7 +856,7 @@ export function StudentQuizPage() {
         text={quiz.message}
         action={
           <Button to="/student/courses" variant="secondary">
-            العودة لدوراتي
+            العودة لمعسكراتي
           </Button>
         }
       />
@@ -898,7 +898,7 @@ export function StudentQuizPage() {
       {!questions.length ? (
         <article className="student-panel">
           <p className="student-empty-line">
-            لم تُضَف أسئلة لهذا الاختبار بعد. تواصل مع مرشد الدورة.
+            لم تُضَف أسئلة لهذا الاختبار بعد. تواصل مع مرشد المعسكر.
           </p>
         </article>
       ) : result ? (
@@ -919,7 +919,7 @@ export function StudentQuizPage() {
               </Button>
             ) : null}
             <Button to={`/student/courses/${data.courseId}`} variant="ghost">
-              العودة للدورة
+              العودة للمعسكر
             </Button>
           </div>
         </article>

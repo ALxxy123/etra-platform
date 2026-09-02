@@ -105,7 +105,7 @@ export function UiStatesGalleryPage() {
         <Card>
           <EmptyState
             icon={<BookOpen size={28} strokeWidth={1.6} aria-hidden />}
-            title="لم تنضم لأي دورة بعد"
+            title="لم تنضم لأي معسكر بعد"
             description="استكشف المتجر واختر أول مسار لك."
             action={<Button to="/store/products" variant="primary">تصفح المتجر</Button>}
           />

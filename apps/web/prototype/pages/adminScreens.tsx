@@ -204,7 +204,7 @@ export function AdminHome() {
     path: `/reports/admin/top-courses?${query}&limit=5`,
     initial: [],
     isEmpty: () => false,
-    errorMessage: "تعذّر تحميل أداء الدورات",
+    errorMessage: "تعذّر تحميل أداء المعسكرات",
   });
 
   return (
@@ -230,7 +230,7 @@ export function AdminHome() {
                 {(seriesData) => (
                   <DashboardResourceState
                     state={topCourses}
-                    emptyTitle="لا توجد مبيعات دورات"
+                    emptyTitle="لا توجد مبيعات معسكرات"
                     onRetry={topCourses.retry}
                   >
                     {(courseData) => (
@@ -439,11 +439,11 @@ function AdminHomeContent({
         }}
       >
         <Card>
-          <h2 className="etra-h4">أفضل ٥ دورات بالمبيعات</h2>
+          <h2 className="etra-h4">أفضل ٥ معسكرات بالمبيعات</h2>
           <Table
             rowKey={(row) => row.courseId ?? row.title}
             columns={[
-              { key: "title", header: "الدورة", render: (row) => row.title },
+              { key: "title", header: "المعسكر", render: (row) => row.title },
               {
                 key: "sales",
                 header: "المبيعات",
@@ -458,7 +458,7 @@ function AdminHomeContent({
             rows={topCourses}
           />
           {!topCourses.length ? (
-            <AdminEmpty text="لا توجد مبيعات دورات خلال آخر ٣٠ يوماً." />
+            <AdminEmpty text="لا توجد مبيعات معسكرات خلال آخر ٣٠ يوماً." />
           ) : null}
         </Card>
         <Card>
@@ -531,7 +531,7 @@ export function AdminFinance() {
       [
         "المرشد",
         "البريد",
-        "الدورات",
+        "المعسكرات",
         "المبيعات",
         "الإيراد",
         "حصة المرشد",
@@ -655,7 +655,7 @@ export function AdminFinance() {
             { key: "n", header: "المرشد", render: (r) => r.name },
             {
               key: "c",
-              header: "دورات مُباعة",
+              header: "معسكرات مُباعة",
               render: (r) => formatArNumber(r.courses),
             },
             {
@@ -682,7 +682,7 @@ export function AdminFinance() {
           rows={report.items}
         />
         {!report.items.length ? (
-          <AdminEmpty text="لا مبيعات دورات في هذه الفترة." />
+          <AdminEmpty text="لا مبيعات معسكرات في هذه الفترة." />
         ) : null}
       </div>
     </Container>
@@ -1172,7 +1172,7 @@ export function AdminReports() {
     path: `/reports/admin/top-courses?${query}&limit=10`,
     initial: EMPTY_TOP_COURSES,
     isEmpty: () => false,
-    errorMessage: "تعذّر تحميل تقرير الدورات",
+    errorMessage: "تعذّر تحميل تقرير المعسكرات",
   });
   const couponsResource = useBackendResource({
     path: `/reports/admin/coupons?${query}`,
@@ -1339,7 +1339,7 @@ export function AdminReports() {
           <Table
             rowKey={(r) => r.courseId ?? r.title}
             columns={[
-              { key: "t", header: "الدورة", render: (r) => r.title },
+              { key: "t", header: "المعسكر", render: (r) => r.title },
               {
                 key: "s",
                 header: "المبيعات",
@@ -1354,7 +1354,7 @@ export function AdminReports() {
             rows={topCourses}
           />
           {!topCourses.length ? (
-            <AdminEmpty text="لا مبيعات دورات في هذه الفترة." />
+            <AdminEmpty text="لا مبيعات معسكرات في هذه الفترة." />
           ) : null}
         </Card>
 
@@ -1931,7 +1931,7 @@ export function AdminTracks() {
     path: "/courses/admin?pageSize=100",
     initial: EMPTY_COURSES,
     isEmpty: () => false,
-    errorMessage: "تعذّر تحميل الدورات",
+    errorMessage: "تعذّر تحميل المعسكرات",
   });
   const categoriesResource = useBackendResource<CourseCategory[]>({
     path: "/categories",
@@ -2004,11 +2004,11 @@ export function AdminTracks() {
   }
 
   function removeCourse(course: AdminCourse) {
-    if (!window.confirm(`حذف الدورة «${course.title}»؟`)) return;
+    if (!window.confirm(`حذف المعسكر «${course.title}»؟`)) return;
     void run(
       course.id,
       () => backendDelete(`/courses/${course.id}`),
-      "تعذّر حذف الدورة.",
+      "تعذّر حذف المعسكر.",
     );
   }
 
@@ -2025,23 +2025,23 @@ export function AdminTracks() {
         editingId
           ? backendPatch(`/courses/${editingId}`, body)
           : backendPost("/courses", body),
-      "تعذّر حفظ الدورة. قد يكون الـ slug مستخدماً مسبقاً.",
+      "تعذّر حفظ المعسكر. قد يكون الـ slug مستخدماً مسبقاً.",
     );
     if (ok) {
       setShowForm(false);
       setEditingId(null);
       setForm(EMPTY_COURSE_FORM);
-      setNotice(editingId ? "حُفظت التعديلات." : "أُنشئت الدورة.");
+      setNotice(editingId ? "حُفظت التعديلات." : "أُنشئ المعسكر.");
     }
   }
 
   if (coursesResource.status !== "success") {
     return (
       <Container>
-        <PageHeader title="إدارة الدورات" />
+        <PageHeader title="إدارة المعسكرات" />
         <DashboardResourceState
           state={coursesResource}
-          emptyTitle="لا توجد دورات"
+          emptyTitle="لا توجد معسكرات"
           onRetry={coursesResource.retry}
         >
           {() => null}
@@ -2052,7 +2052,7 @@ export function AdminTracks() {
   if (categoriesResource.status !== "success") {
     return (
       <Container>
-        <PageHeader title="إدارة الدورات" />
+        <PageHeader title="إدارة المعسكرات" />
         <DashboardResourceState
           state={categoriesResource}
           emptyTitle="لا توجد تصنيفات"
@@ -2067,14 +2067,14 @@ export function AdminTracks() {
   return (
     <Container>
       <PageHeader
-        title="إدارة الدورات"
-        subtitle="كل ما يُملأ هنا هو ما يراه الزائر في الكتالوج — والدورة لا تظهر للعامة حتى تُنشر."
+        title="إدارة المعسكرات"
+        subtitle="كل ما يُملأ هنا هو ما يراه الزائر في الكتالوج — والمعسكر لا يظهر للعامة حتى يُنشر."
         actions={
           <Button
             variant="primary"
             onClick={showForm ? () => setShowForm(false) : openCreate}
           >
-            {showForm ? "إلغاء" : "إضافة دورة +"}
+            {showForm ? "إلغاء" : "إضافة معسكر +"}
           </Button>
         }
       />
@@ -2097,7 +2097,7 @@ export function AdminTracks() {
           >
             <InputField
               id="course-title"
-              label="عنوان الدورة"
+              label="عنوان المعسكر"
               value={form.title}
               onChange={(e) => set({ title: e.target.value })}
             />
@@ -2124,7 +2124,7 @@ export function AdminTracks() {
           />
 
           <ProductImageUploader
-            label="صورة غلاف الدورة"
+            label="صورة غلاف المعسكر"
             value={form.thumbnailUrl || null}
             disabled={busyId !== null}
             onBusyChange={setImageBusy}
@@ -2210,7 +2210,7 @@ export function AdminTracks() {
 
           {!categories.length ? (
             <p className="etra-small">
-              لا توجد تصنيفات بعد — أنشئها من «التصنيفات» ليظهر مجال الدورة على
+              لا توجد تصنيفات بعد — أنشئها من «التصنيفات» ليظهر مجال المعسكر على
               بطاقتها.
             </p>
           ) : null}
@@ -2221,7 +2221,7 @@ export function AdminTracks() {
               checked={form.isFree}
               onChange={(e) => set({ isFree: e.target.checked })}
             />
-            <span>دورة مجانية</span>
+            <span>معسكر مجاني</span>
           </label>
 
           <div>
@@ -2234,7 +2234,7 @@ export function AdminTracks() {
                 ? "جارٍ الحفظ..."
                 : editingId
                   ? "حفظ التعديل"
-                  : "إنشاء الدورة"}
+                  : "إنشاء المعسكر"}
             </Button>
             {/* زرّ معطَّل بلا سبب معروض يُقرأ عطلاً. */}
             {imageBusy ? (
@@ -2254,7 +2254,7 @@ export function AdminTracks() {
         columns={[
           {
             key: "n",
-            header: "الدورة",
+            header: "المعسكر",
             render: (r) => (
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 {r.thumbnailUrl ? (
@@ -2341,7 +2341,7 @@ export function AdminTracks() {
         ]}
         rows={rows}
       />
-      {!rows.length ? <AdminEmpty text="لا توجد دورات محفوظة حالياً." /> : null}
+      {!rows.length ? <AdminEmpty text="لا توجد معسكرات محفوظة حالياً." /> : null}
     </Container>
   );
 }

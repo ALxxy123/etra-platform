@@ -66,6 +66,37 @@
   color: var(--text-muted);
 }
 
+.about-page__manifesto {
+  margin: 0 0 28px;
+  max-width: 640px;
+}
+
+.about-page__manifesto-opener {
+  margin: 0 0 16px;
+  font-size: clamp(18px, 1.9vw, 21px);
+  font-weight: var(--fw-bold);
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+
+.about-page__manifesto-body {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--text-muted);
+}
+
+.about-page__manifesto-body + .about-page__manifesto-body {
+  margin-top: 10px;
+}
+
+.about-page__manifesto-sign {
+  margin: 18px 0 0;
+  font-size: 15px;
+  font-weight: var(--fw-bold);
+  color: var(--text-secondary);
+}
+
 .about-page__split {
   display: grid;
   grid-template-columns: 1fr 1fr;

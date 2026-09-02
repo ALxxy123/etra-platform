@@ -401,7 +401,7 @@ export function StudentVerification() {
                       <strong>
                         {formatArPercent(program.data.discountPct)}
                       </strong>
-                      <span>على الدورات والمعسكرات</span>
+                      <span>على المعسكرات والورش</span>
                     </p>
                   ) : null}
                   <ol className="student-verify__steps">

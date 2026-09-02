@@ -5,6 +5,7 @@ import { BRAND } from '@etra/constants';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import {
+  CERTIFICATE_SUBJECT_WORD,
   renderCertificateHtml,
   type CertificateDocumentData,
 } from './certificate-document';
@@ -40,7 +41,7 @@ export class CertificatesService {
     const course = await this.prisma.course.findUnique({
       where: { id: params.courseId },
     });
-    if (!course) throw new NotFoundException('الدورة غير موجودة');
+    if (!course) throw new NotFoundException('المعسكر غير موجود');
 
     const certificateNumber = await this.uniqueNumber();
     const verificationCode = randomBytes(8).toString('hex');
@@ -63,10 +64,9 @@ export class CertificatesService {
       userId: params.studentId,
       type: 'CERTIFICATE',
       title: 'شهادتك جاهزة 🎓',
-      // «معسكر» لمعسكرات إترا لا «دورة» — الإشعار أول ما يقرأه الطالب.
-      message: `تهانينا! حصلت على شهادة إتمام ${
-        course.kind === 'BOOTCAMP' ? 'معسكر' : 'دورة'
-      } "${course.title}"`,
+      // نفس اللفظ الذي تحمله الشهادة نفسها، من مصدره الواحد: الإشعار أول ما
+      // يقرأه الطالب، وافتراقه عن المستند يُقرأ تناقضاً.
+      message: `تهانينا! حصلت على شهادة إتمام ${CERTIFICATE_SUBJECT_WORD} "${course.title}"`,
       data: { certificateId: certificate.id, certificateNumber },
     });
     this.realtime.emitToUser(params.studentId, SOCKET_EVENTS.CERTIFICATE_READY, {
@@ -133,7 +133,6 @@ export class CertificatesService {
       certificateNumber: cert.certificateNumber,
       studentName: cert.student.fullName,
       courseTitle: cert.course.title,
-      courseKind: cert.course.kind,
       issuedAt: cert.issuedAt,
     };
   }
@@ -175,7 +174,6 @@ export class CertificatesService {
     return {
       studentName: cert.student.fullName,
       courseTitle: cert.course.title,
-      courseKind: cert.course.kind,
       certificateNumber: cert.certificateNumber,
       verificationCode: cert.verificationCode,
       issuedAt: cert.issuedAt,

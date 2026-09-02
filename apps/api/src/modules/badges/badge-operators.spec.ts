@@ -95,12 +95,13 @@ describe('compare — IN', () => {
 });
 
 describe('isTextMetric', () => {
-  it('نوع الدورة مقياس نصّي', () => {
-    expect(isTextMetric('EVENT_COURSE_KIND')).toBe(true);
-  });
-
+  /*
+   * لا مقياس نصّياً بعد حذف الدورات (`EVENT_COURSE_KIND` كان الوحيد)، فما
+   * يبقى قابلاً للاختبار هو النفي: كل المقاييس الحالية عددية. الحالة الموجبة
+   * تعود يوم يُضاف مقياس نصّي إلى `TEXT_CONDITION_TYPES`.
+   */
   it('عدّادات الإنجاز مقاييس عددية', () => {
-    expect(isTextMetric('COMPLETED_COURSES_COUNT')).toBe(false);
+    expect(isTextMetric('COMPLETED_BOOTCAMPS_COUNT')).toBe(false);
     expect(isTextMetric('TOTAL_SPEND_SAR')).toBe(false);
   });
 });

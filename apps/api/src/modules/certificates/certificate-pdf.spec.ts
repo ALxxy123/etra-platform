@@ -5,7 +5,6 @@ import { renderCertificatePdf, withFontFallback } from './certificate-pdf';
 const sample = {
   studentName: 'أحمد عبدالله الفنتوخ',
   courseTitle: 'أساسيات تطوير الويب',
-  courseKind: 'COURSE' as const,
   certificateNumber: 'ETRA-2026-AB12CD34',
   verificationCode: 'a1b2c3d4e5f60718',
   issuedAt: new Date('2026-08-03T12:00:00Z'),
@@ -80,16 +79,9 @@ describe('renderCertificatePdf', () => {
     expect(revoked.byteLength).not.toBe(issued.byteLength);
   });
 
-  it('صياغة المعسكر تُقاس بالبايت — «معسكر» لا «دورة»', async () => {
-    // اللفظان يختلفان طولًا، فاختلاف حجم الملفّ دليلٌ على اختلاف الصياغة
-    // من غير أن يقرأ الاختبار نصّ PDF المرمّز.
-    const course = await renderCertificatePdf(sample);
-    const bootcamp = await renderCertificatePdf({
-      ...sample,
-      courseKind: 'BOOTCAMP',
-      courseTitle: 'معسكر الذكاء الاصطناعي',
-    });
-
-    expect(bootcamp.byteLength).not.toBe(course.byteLength);
-  });
+  /*
+   * سقط اختبار «معسكر لا دورة» مع حذف الدورات: كان يقارن حجم ملفّين بصياغتين،
+   * ولم تبقَ إلا صياغة واحدة. تغطية الصياغة نفسها في
+   * `certificate-document.spec.ts` حيث تُقرأ نصّاً لا بايتات.
+   */
 });

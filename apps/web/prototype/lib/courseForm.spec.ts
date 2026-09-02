@@ -29,11 +29,11 @@ describe('validateCourseForm', () => {
     expect(validateCourseForm(form({ price: '300', compareAtPrice: '650' }))).toBeNull()
   })
 
-  it('يرفض سعر صفر بلا تعليم «مجانية» — يمنع نشر دورة بسعر خاطئ', () => {
-    expect(validateCourseForm(form({ price: '0', isFree: false }))).toMatch(/مجانية/)
+  it('يرفض سعر صفر بلا تعليم «مجاني» — يمنع نشر معسكر بسعر خاطئ', () => {
+    expect(validateCourseForm(form({ price: '0', isFree: false }))).toMatch(/مجاني/)
   })
 
-  it('يقبل صفراً حين تُعلَّم مجانية صراحةً', () => {
+  it('يقبل صفراً حين يُعلَّم مجانياً صراحةً', () => {
     expect(validateCourseForm(form({ price: '0', isFree: true }))).toBeNull()
   })
 })

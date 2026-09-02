@@ -135,7 +135,7 @@ export function EmbeddedCheckout({
           />
           {timedOut ? (
             <p className="embedded-checkout__note" role="status">
-              لم يصلنا تأكيد الدفع بعد. إن أتممت العملية فستجد وصولك في «دوراتي»
+              لم يصلنا تأكيد الدفع بعد. إن أتممت العملية فستجد وصولك في «معسكراتي»
               خلال دقائق، ولن يُخصم مبلغ مرّتين.
             </p>
           ) : null}

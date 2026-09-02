@@ -7,7 +7,8 @@ const file = resolve(import.meta.dirname, "LandingPage.tsx");
 describe("approved ETRA homepage content", () => {
   it("introduces ETRA before rendering live bootcamps", () => {
     const source = readFileSync(file, "utf8");
-    const aboutIndex = source.indexOf("ستّ طرق لتتعلّم التقنية");
+    // «ستّ طرق» صارت أربعاً بعد حذف الدورات — والحارس على الترتيب لا العدد.
+    const aboutIndex = source.indexOf("طرق لتتعلّم التقنية");
     const bootcampIndex = source.indexOf("المعسكرات القادمة");
     expect(aboutIndex).toBeGreaterThan(-1);
     expect(bootcampIndex).toBeGreaterThan(aboutIndex);
@@ -26,7 +27,9 @@ describe("approved ETRA homepage content", () => {
   it("uses the real public bootcamp endpoint and no fake trust claims", () => {
     const source = readFileSync(file, "utf8");
     expect(source).toMatch(/path:\s*["']\/courses\/bootcamps["']/);
-    expect(source).toMatch(/path:\s*["']\/courses\?pageSize=24["']/);
+    // كتالوج الدورات لم يعد على الرئيسية: كان يعرض البرامج نفسها مرّةً ثالثة
+    // بعد شريط المعسكرات وصفحة المتجر. مكانه الآن إعلان الإرشاد التقني.
+    expect(source).not.toMatch(/path:\s*["']\/courses\?pageSize=/);
     expect(source).not.toContain("آلاف المتعلّمين");
     expect(source).not.toContain("★★★★★");
     // صورة المرشد تصل من الخادم (`mentor.avatarUrl`) — لا رابط صور مُختلَق
@@ -57,15 +60,14 @@ describe("approved ETRA homepage content", () => {
     // `/bootcamps`، فتتحسّن الشاشتان معاً ولا تتباعد نسختان منه.
     expect(source).toContain("<BootcampCatalogue");
     expect(source).not.toContain('className="camp-grid"');
-    // الدورات ما زالت على الاحتياط المنسَّق — لا غلاف مرفوعاً في نموذجها بعد.
-    expect(source).toContain("src={courseFallback(course)}");
   });
 
   it("keeps the approved full-page section order", () => {
     const source = readFileSync(file, "utf8");
     const ordered = [
       "المعسكرات القادمة",
-      "البرامج المنشورة",
+      // إعلان الإرشاد التقني حلّ محلّ «البرامج المنشورة» في موضعه
+      "الإرشاد التقني بصورة جديدة",
       "تجارب متعلّمي إترا",
       // مرشدو إترا آخر قسم: القارئ يختم على وجوه من يقوده ودعوة انضمام مفتوحة
       "مرشدو إترا",

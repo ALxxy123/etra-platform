@@ -87,7 +87,7 @@ export function courseToForm(course: AdminCourseRow): CourseFormValues {
 }
 
 export function validateCourseForm(form: CourseFormValues): string | null {
-  if (form.title.trim().length < 3) return 'عنوان الدورة مطلوب (٣ أحرف على الأقل).'
+  if (form.title.trim().length < 3) return 'عنوان المعسكر مطلوب (٣ أحرف على الأقل).'
   if (!/^[a-z0-9-]{3,200}$/.test(form.slug.trim())) {
     return 'الـ slug يجب أن يكون أحرفاً إنجليزية صغيرة وأرقاماً وشرطات (٣ فأكثر).'
   }
@@ -106,7 +106,7 @@ export function validateCourseForm(form: CourseFormValues): string | null {
     if (compare <= price) return 'سعر الشطب يجب أن يكون أعلى من السعر الفعلي.'
   }
   if (!form.isFree && price === 0) {
-    return 'دورة بسعر صفر يجب أن تُعلَّم «مجانية» صراحةً.'
+    return 'معسكر بسعر صفر يجب أن يُعلَّم «مجاني» صراحةً.'
   }
   return null
 }

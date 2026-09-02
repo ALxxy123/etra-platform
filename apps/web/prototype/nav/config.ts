@@ -3,7 +3,6 @@ import {
   Award,
   BadgeCheck,
   Bell,
-  BookOpen,
   CalendarDays,
   FileText,
   Filter,
@@ -47,8 +46,8 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
     title: "التعلّم",
     items: [
       { to: "/student", label: "الرئيسية", icon: Home },
-      { to: "/student/courses", label: "دوراتي", icon: BookOpen },
-      // مدخل مستقلّ: المعسكر جدول جلسات ورابط دخول، لا دروس ونسبة إنجاز.
+      // «دوراتي» حُذفت مع حذف الدورات — «معسكراتي» هي كل ما اشتراه الطالب،
+      // مباشراً كان أو مسجّلاً.
       { to: "/student/bootcamps", label: "معسكراتي", icon: CalendarDays },
       { to: "/student/invoices", label: "فواتيري", icon: ReceiptText },
       // أُخفي «الواجبات»: `POST /assignments` بلا مستهلك في المنتج كلّه، فلا

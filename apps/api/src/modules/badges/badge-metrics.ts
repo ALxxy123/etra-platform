@@ -14,12 +14,18 @@ import type { MetricValue } from './badge-operators';
  * ### ولماذا كل مُحلِّل استعلام واحد
  *
  * المحرّك يحسب المقاييس **المتمايزة** مرّة واحدة لكل حدث بـ`Promise.all`.
- * فمئة وسام تشترط «عدد الدورات المكتملة» تُنتج استعلاماً واحداً. وأي مُحلِّل
+ * فمئة وسام تشترط «عدد المعسكرات المكتملة» تُنتج استعلاماً واحداً. وأي مُحلِّل
  * يُضاف هنا بحلقة استعلامات يُفسد هذه الخاصية للجميع، لأن التقييم يجري
- * **داخل** إكمال الدورة وتسوية الدفعة حين لا يوجد Redis.
+ * **داخل** إكمال المعسكر وتسوية الدفعة حين لا يوجد Redis.
  */
 
-/** بيانات الحدث الجاري — منها تُقرأ مقاييس `EVENT_*` بلا أي استعلام. */
+/**
+ * بيانات الحدث الجاري — منها تُقرأ مقاييس `EVENT_*` بلا أي استعلام.
+ *
+ * لا مُحلِّل يقرأها اليوم: الوحيد (`EVENT_COURSE_KIND`) سقط مع حذف الدورات.
+ * المَعلم باقٍ في توقيع `Resolver` لأنه نقطة التمديد المقصودة — مقياسٌ من
+ * حمولة الحدث لا يحتاج قاعدة بيانات أصلاً.
+ */
 export type BadgeEventData = Record<string, unknown> | null | undefined;
 
 type Resolver = (
@@ -32,16 +38,6 @@ const RESOLVERS: Record<BadgeConditionType, Resolver> = {
   /// شرط يمرّ دائماً — لوسام يُمنح بمجرّد وقوع الحدث (إنشاء الحساب مثلاً).
   ALWAYS: async () => 1,
 
-  COMPLETED_COURSES_COUNT: (prisma, userId) =>
-    prisma.enrollment.count({
-      where: {
-        studentId: userId,
-        status: 'COMPLETED',
-        course: { kind: 'COURSE', deletedAt: null },
-      },
-    }),
-
-  // المعسكر ليس كياناً مستقلاً بل دورة بـ`kind = BOOTCAMP`، فالتمييز بالحقل.
   COMPLETED_BOOTCAMPS_COUNT: (prisma, userId) =>
     prisma.enrollment.count({
       where: {
@@ -93,12 +89,6 @@ const RESOLVERS: Record<BadgeConditionType, Resolver> = {
     });
     return earlier + 1;
   },
-
-  /// من بيانات الحدث مباشرةً — بلا استعلام إطلاقاً.
-  EVENT_COURSE_KIND: async (_prisma, _userId, eventData) => {
-    const kind = eventData?.['courseKind'];
-    return typeof kind === 'string' ? kind : undefined;
-  },
 };
 
 /**
@@ -106,7 +96,7 @@ const RESOLVERS: Record<BadgeConditionType, Resolver> = {
  *
  * المُحلِّل الذي يرمي لا يُسقط التقييم كلّه: تُترك قيمته غائبة، و
  * `isEligible` تُسقط الوسام المعتمد عليها وحده. فعطبٌ في عدّ الشهادات لا
- * يمنع منح وسام يعتمد على عدد الدورات.
+ * يمنع منح وسام يعتمد على عدد المعسكرات.
  */
 export async function resolveMetrics(
   prisma: PrismaService,

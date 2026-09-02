@@ -653,7 +653,7 @@ export function MentorStudentDetail() {
                   columns={[
                     {
                       key: 'course',
-                      header: 'الدورة',
+                      header: 'المعسكر',
                       render: (row) => row.course.title,
                     },
                     {
@@ -936,7 +936,7 @@ export function MentorCertificates() {
     <Container>
       <PageHeader title="الشهادات" />
       <MentorPanel title="إصدار الشهادات">
-        <MentorEmpty text="تصدر الشهادات من النظام بعد اكتمال متطلبات الدورة. لا توجد موافقات يدوية معلقة ضمن صلاحيات المرشد." />
+        <MentorEmpty text="تصدر الشهادات من النظام بعد اكتمال متطلبات المعسكر. لا توجد موافقات يدوية معلقة ضمن صلاحيات المرشد." />
       </MentorPanel>
     </Container>
   )
@@ -969,7 +969,7 @@ export function MentorEarnings() {
                     datedFileName('etra-mentor-earnings'),
                     [
                       'الطالب',
-                      'الدورة',
+                      'المعسكر',
                       'المبلغ المدفوع',
                       'حصة المرشد',
                       'تاريخ الدفع',
@@ -1040,7 +1040,7 @@ export function MentorEarnings() {
                     },
                     {
                       key: 'course',
-                      header: 'الدورة',
+                      header: 'المعسكر',
                       render: (row) => row.courseTitle,
                     },
                     {
@@ -1158,7 +1158,7 @@ export function MentorProfile() {
                 <Badge tone="brand">حساب مرشد</Badge>
               </div>
               {/*
-                صورة المرشد تُعرض للطالب في بطاقة الدورة وجدول الجلسات
+                صورة المرشد تُعرض للطالب في بطاقة المعسكر وجدول الجلسات
                 والمحادثة — فبقاؤها حرفاً واحداً يجعل المرشد مجهول الوجه في
                 منتج يُباع على ثقة الطالب به.
               */}

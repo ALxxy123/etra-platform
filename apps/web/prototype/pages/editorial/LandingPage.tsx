@@ -1,9 +1,7 @@
 import { Link } from "react-router-dom";
 import { Logo3D } from "../../components/Logo3D/Logo3D";
-import { SaudiRiyalAmount } from "../../components/SaudiRiyalAmount/SaudiRiyalAmount";
 import { Testimonials } from "../../components/Testimonials/Testimonials";
 import { type Bootcamp } from "../../lib/bootcamps";
-import type { ResourceState } from "../../lib/backendResource";
 import { newestPublishedId } from "../../lib/productCatalogue";
 import { useBackendResource } from "../../lib/useBackendResource";
 import { CampGridSkeleton } from "../../components/CampCard/CampCardSkeleton";
@@ -13,23 +11,6 @@ import { EditorialDerivedState } from "./EditorialDerivedState";
 import { FEATURED_MENTORS, normalizeMentorName } from "./featuredMentors";
 import "./landing-editorial.css";
 
-type PublicCourse = {
-  id: string;
-  title: string;
-  slug: string;
-  shortDescription: string | null;
-  price: string | number;
-  isFree: boolean;
-  level: string;
-  durationMinutes: number;
-  category?: { name: string | null } | null;
-};
-
-type PublicCoursePage = {
-  items: PublicCourse[];
-  total: number;
-};
-
 type EditorialMentor = {
   id: string;
   fullName: string;
@@ -38,15 +19,7 @@ type EditorialMentor = {
 };
 
 const NO_BOOTCAMPS: Bootcamp[] = [];
-const EMPTY_COURSE_PAGE: PublicCoursePage = { items: [], total: 0 };
 const isEmptyBootcamps = (rows: Bootcamp[]) => rows.length === 0;
-const isEmptyCourses = (page: PublicCoursePage) => page.items.length === 0;
-
-const LEVEL_LABELS: Record<string, string> = {
-  BEGINNER: "مبتدئ",
-  INTERMEDIATE: "متوسط",
-  ADVANCED: "متقدم",
-};
 
 export function uniqueMentors(bootcamps: Bootcamp[]): EditorialMentor[] {
   const mentors = new Map<string, EditorialMentor>();
@@ -106,86 +79,6 @@ function mentorInitials(fullName: string) {
   );
 }
 
-function courseFallback(course: PublicCourse) {
-  const context =
-    `${course.category?.name ?? ""} ${course.level}`.toLowerCase();
-  if (/(أمن|امن|security|cyber)/.test(context)) {
-    return "/editorial/etra-security-fallback.webp";
-  }
-  if (/(جوال|mobile|تطبيقات)/.test(context)) {
-    return "/editorial/etra-mobile-fallback.webp";
-  }
-  if (/(واجه|interface|design system|ui)/.test(context)) {
-    return "/editorial/etra-interface-fallback.webp";
-  }
-  if (/(منتج|product|ux|تجربة المستخدم)/.test(context)) {
-    return "/editorial/etra-product-fallback.webp";
-  }
-  if (/(بيانات|data|تحليل|analytics)/.test(context)) {
-    return "/editorial/etra-data-fallback.webp";
-  }
-  return "/editorial/etra-code-fallback.webp";
-}
-
-function courseDuration(minutes: number) {
-  if (!Number.isFinite(minutes) || minutes <= 0) return "المدة تُعلن قريباً";
-  if (minutes < 60) return `${minutes.toLocaleString("ar-SA")} دقيقة`;
-  const hours = Math.round((minutes / 60) * 10) / 10;
-  return `${hours.toLocaleString("ar-SA")} ساعة`;
-}
-
-function coursePrice(course: PublicCourse) {
-  if (course.isFree || Number(course.price) === 0)
-    return <SaudiRiyalAmount amount={0} fractionDigits={0} />;
-  const price = Number(course.price);
-  if (!Number.isFinite(price)) return "السعر يُعلن قريباً";
-  return <SaudiRiyalAmount amount={price} fractionDigits={0} />;
-}
-
-function CourseResourceState({
-  status,
-  error,
-  onRetry,
-}: {
-  status: Exclude<ResourceState<unknown>["status"], "success">;
-  error?: string | null;
-  onRetry: () => void;
-}) {
-  if (status === "loading") {
-    return (
-      <div
-        className="editorial-course-state editorial-course-state--loading"
-        aria-label="جارٍ تحميل الدورات"
-        aria-live="polite"
-      >
-        {[0, 1, 2].map((item) => (
-          <span key={item} aria-hidden />
-        ))}
-      </div>
-    );
-  }
-
-  if (status === "empty") {
-    return (
-      <p className="editorial-course-state" role="status">
-        لا توجد دورات منشورة الآن — ستظهر البرامج هنا فور اعتمادها.
-      </p>
-    );
-  }
-
-  return (
-    <div
-      className="editorial-course-state editorial-course-state--error"
-      role="alert"
-    >
-      <p>{error ?? "تعذّر تحميل الدورات. حاول مجدداً."}</p>
-      <button type="button" onClick={onRetry}>
-        إعادة المحاولة
-      </button>
-    </div>
-  );
-}
-
 export function LandingPage() {
   const bootcamps = useBackendResource<Bootcamp[]>({
     path: "/courses/bootcamps",
@@ -193,13 +86,6 @@ export function LandingPage() {
     auth: false,
     isEmpty: isEmptyBootcamps,
     errorMessage: "تعذّر تحميل المعسكرات. حاول مجدداً.",
-  });
-  const courses = useBackendResource<PublicCoursePage>({
-    path: "/courses?pageSize=24",
-    initial: EMPTY_COURSE_PAGE,
-    auth: false,
-    isEmpty: isEmptyCourses,
-    errorMessage: "تعذّر تحميل الدورات. حاول مجدداً.",
   });
   const mentors = landingMentors(bootcamps.data);
   // المرشدون المعرَّفون في الواجهة لا يمرّون بالشبكة، فلا يُخفيهم تعثّر طلب
@@ -228,12 +114,12 @@ export function LandingPage() {
               منصة سعودية للتعلّم التقني
             </p>
             <h1 id="etra-intro-title" className="editorial-intro__title">
-              ستّ طرق لتتعلّم التقنية، ومسار واحد يجمعها.
+              أربع طرق لتتعلّم التقنية، ومسار واحد يجمعها.
             </h1>
             <p className="editorial-intro__definition">
-              دورات مسجّلة، ومعسكرات مباشرة، وورش مركّزة، وجلسات إرشاد، وملخّصات
-              «إترا Bit». تختار ما يناسب وقتك ومستواك، وتتابع تقدّمك من لوحة
-              واحدة.
+              معسكرات مباشرة، ومعسكرات مسجّلة تبدأها الآن، وورش مركّزة، وجلسات
+              إرشاد، وملخّصات «إترا Bit». تختار ما يناسب وقتك ومستواك، ويبقى
+              تقدّمك كلّه في لوحة واحدة.
             </p>
             <div className="editorial-actions">
               <Link
@@ -313,79 +199,47 @@ export function LandingPage() {
         </div>
       </section>
 
+      {/*
+        الإرشاد التقني — إعلان ما قبل الإطلاق، في موضع «البرامج المنشورة»
+        الذي حُذف: كان يعرض كتالوج الدورات مرّةً ثانية بعد المعسكرات أعلاه
+        وبعد المتجر، والصفحة لا تحتمل ثلاث قوائم لنفس البرامج. ولا رابط في
+        القسم لأن لا صفحة خلفه بعد — زرٌّ يقود إلى فراغ أسوأ من إعلانٍ صريح
+        ينتظر موعده.
+      */}
       <section
-        className="editorial-catalogue"
-        aria-labelledby="editorial-catalogue-title"
+        className="editorial-guidance"
+        aria-labelledby="editorial-guidance-title"
       >
         <div className="editorial-frame">
           <div className="editorial-section-head">
-            <p className="editorial-index">البرامج</p>
+            <p className="editorial-index">الإرشاد التقني</p>
             <div>
-              <h2 id="editorial-catalogue-title">البرامج المنشورة</h2>
+              <h2 id="editorial-guidance-title">
+                الإرشاد التقني بصورة جديدة
+              </h2>
               <p>
-                برامج منشورة بتفاصيلها الفعلية من السعر والمدة إلى حالة المقاعد.
+                نُعِدّ لإطلاق تجربة إرشاد تقني مبنيّة على الممارسة لا على
+                المحاضرة، تقدّمها إترا لأول مرة في المملكة.
               </p>
             </div>
-            <Link to="/store/products" className="editorial-text-link">
-              استعرض المتجر ←
-            </Link>
           </div>
 
-          {/*
-            كان هنا «المعسكرات المنشورة» يعرض القائمة نفسها التي يعرضها قسم
-            «المعسكرات القادمة» أعلاه — المعسكرات نفسها مرّتين في صفحة واحدة.
-            كان الاختلاف البصري بين الصيغتين يواريه؛ وبعد توحيد البطاقة صار
-            التكرار ظاهراً. القسم الأعلى يبقى، وصفحة /bootcamps هي القائمة
-            الكاملة.
-          */}
-          <div className="editorial-catalogue__group">
-            <h3>الدورات المنشورة</h3>
-            {courses.status === "success" ? (
-              <div className="editorial-courses__grid">
-                {courses.data.items.slice(0, 6).map((course) => (
-                  <article key={course.id} className="editorial-course-card">
-                    <Link
-                      to={`/courses/${course.slug}`}
-                      className="editorial-course-card__media"
-                    >
-                      <img
-                        src={courseFallback(course)}
-                        alt={`مشهد تقني لدورة ${course.title}`}
-                      />
-                    </Link>
-                    <div className="editorial-course-card__body">
-                      <p>{course.category?.name ?? "دورة تقنية"}</p>
-                      <h4>
-                        <Link to={`/courses/${course.slug}`}>
-                          {course.title}
-                        </Link>
-                      </h4>
-                      <p className="editorial-course-card__description">
-                        {course.shortDescription ??
-                          "تفاصيل الدورة ستُنشر قريباً."}
-                      </p>
-                      <dl>
-                        <div>
-                          <dt>المستوى</dt>
-                          <dd>{LEVEL_LABELS[course.level] ?? course.level}</dd>
-                        </div>
-                        <div>
-                          <dt>المدة</dt>
-                          <dd>{courseDuration(course.durationMinutes)}</dd>
-                        </div>
-                      </dl>
-                      <strong>{coursePrice(course)}</strong>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <CourseResourceState
-                status={courses.status}
-                error={courses.error}
-                onRetry={courses.retry}
-              />
-            )}
+          <div className="editorial-guidance__card">
+            <p className="editorial-guidance__flag">قريباً</p>
+            <p className="editorial-guidance__lede">
+              قريباً في منصة إترا: الإرشاد التقني بصورة جديدة كلياً، وتجربة هي
+              الأولى من نوعها في المملكة العربية السعودية. مرشدٌ ممارس يرافق
+              مسارك، وخطة تُبنى على هدفك المهني أنت، ومتابعة تحوّل الخبرة إلى
+              قرارات وعمل.
+            </p>
+            <ul className="editorial-guidance__points">
+              <li>مرشد ممارس يرافق مسارك خطوة بخطوة، لا جلسة عابرة.</li>
+              <li>خطة شخصية تُبنى على هدفك المهني ومستواك الحالي.</li>
+              <li>متابعة دورية ومراجعة عملية لكل ما تُنجزه.</li>
+            </ul>
+            <p className="editorial-guidance__note">
+              موعد الإطلاق وتفاصيل الانضمام يُعلنان قريباً.
+            </p>
           </div>
         </div>
       </section>
@@ -451,7 +305,9 @@ export function LandingPage() {
                     <img
                       className="editorial-mentor-card__photo"
                       src={mentor.avatarUrl}
-                      alt={`المرشد ${mentor.fullName}`}
+                      // الاسم وحده: «المرشد فلانة» يُذكّر مرشدةً، والصيغتان
+                      // معاً («المرشد/ة») تُقرأ حرفاً حرفاً في قارئ الشاشة.
+                      alt={mentor.fullName}
                       loading="lazy"
                       decoding="async"
                       width={112}

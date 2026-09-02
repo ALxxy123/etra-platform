@@ -60,9 +60,9 @@ export class PricingService {
       where: { id: courseId, deletedAt: null },
       select: { price: true, isFree: true },
     });
-    if (!course) throw new NotFoundException("الدورة غير موجودة");
+    if (!course) throw new NotFoundException("المعسكر غير موجود");
     if (course.isFree) {
-      throw new BadRequestException("هذه الدورة مجانية — سجّل مباشرة");
+      throw new BadRequestException("هذا المعسكر مجاني — سجّل مباشرة");
     }
     return Number(course.price);
   }

@@ -119,7 +119,6 @@ export class CoursesController {
     @Query('categoryId') categoryId?: string,
     @Query('level') level?: string,
     @Query('search') search?: string,
-    @Query('kind') kind?: string,
     @Query('price') price?: string,
     @Query('duration') duration?: string,
     @Query('sort') sort?: string,
@@ -130,12 +129,6 @@ export class CoursesController {
       categoryId,
       level,
       search,
-      // قيمة غير معروفة تسقط إلى الافتراض (`COURSE`) لا إلى `all`: تسريب
-      // المعسكرات إلى كتالوج الدورات بخطأ إملائي في الاستعلام ليس مقبولاً.
-      kind:
-        kind === 'all' || kind === 'BOOTCAMP' || kind === 'COURSE'
-          ? kind
-          : undefined,
       // مفتاح مجهول = «بلا مرشّح»، لا فهرسٌ في كائن بمفتاح يتحكّم به الزائر.
       priceBand: pick(price, CATALOG_PRICE_BANDS),
       durationBand: pick(duration, CATALOG_DURATION_BANDS),
@@ -160,11 +153,14 @@ export class CoursesController {
     });
   }
 
-  @Public()
-  @Get('slug/:slug')
-  getBySlug(@Param('slug') slug: string) {
-    return this.courses.getBySlugOrThrow(slug);
-  }
+  /*
+   * `GET /courses/slug/:slug` حُذف مع حذف الدورات.
+   *
+   * كان يخدم صفحة الدورة العامة ويرفض المعسكرات صراحةً (لها
+   * `/courses/bootcamps/:slug` بحالتها ومقاعدها وجلساتها). وبما أن كل صفّ صار
+   * معسكراً، فإبقاؤه يعني مساراً عامّاً يردّ ٤٠٤ على كل مدخل ممكن — وذلك أسوأ
+   * من غيابه: يقرؤه القارئ عقداً قائماً ويبني عليه.
+   */
 
   @ApiBearerAuth()
   @Roles(ROLES.ADMIN, ROLES.MENTOR, ROLES.STUDENT)

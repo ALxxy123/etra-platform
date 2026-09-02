@@ -1,4 +1,4 @@
-import { sampleCourses, type PrototypeCourse } from '../fixtures/common'
+import { type PrototypeCourse } from '../fixtures/common'
 
 export type EtraCartItem = {
   id: string
@@ -184,11 +184,11 @@ export function productToCartItem(course: PrototypeCourse): EtraCartItem {
   }
 }
 
-/** بالمعرّف من لقطة الإقلاع — للمسارات التي لا تملك البطاقة بين يديها. */
-export function courseToCartItem(courseId: string): EtraCartItem | null {
-  const c = sampleCourses.find((x) => x.id === courseId)
-  return c ? productToCartItem(c) : null
-}
+/*
+ * حُذفت `courseToCartItem`: كانت تبني عنصر السلّة بالبحث عن المعرّف في لقطة
+ * الإقلاع — فما لم يقع ضمن أوّل ٢٤ منتجاً لا يدخل السلّة أبداً. ولم يبقَ لها
+ * مستهلك بعد أن صار الشراء كلّه من صفحة المعسكر وبيدها كائن المنتج كاملاً.
+ */
 
 export function addCourseToCart(course: EtraCartItem) {
   const cur = readCart()

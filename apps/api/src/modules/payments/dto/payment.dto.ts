@@ -25,7 +25,7 @@ export const quoteSchema = z
     couponCode: z.string().trim().min(1).max(64).optional(),
   })
   .refine((body) => Boolean(body.courseId) !== Boolean(body.plan), {
-    message: 'حدّد دورة أو خطة اشتراك، لا كليهما',
+    message: 'حدّد معسكراً أو خطة اشتراك، لا كليهما',
   });
 
 export class QuoteDto extends createZodDto(quoteSchema) {}

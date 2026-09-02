@@ -160,14 +160,14 @@ export class PaymentsService {
     const course = await this.prisma.course.findFirst({
       where: { id: input.courseId, deletedAt: null },
     });
-    if (!course) throw new NotFoundException("الدورة غير موجودة");
+    if (!course) throw new NotFoundException("المعسكر غير موجود");
     if (course.isFree) {
-      throw new BadRequestException("هذه الدورة مجانية — سجّل مباشرة");
+      throw new BadRequestException("هذا المعسكر مجاني — سجّل مباشرة");
     }
     // بلا هذا الفحص يستطيع الطالب الدفع مرتين لنفس الدورة: التسجيل يبقى
     // واحداً (قيد فريد) فيدفع مقابل لا شيء.
     if (await this.enrollments.hasLiveEnrollment(userId, course.id)) {
-      throw new BadRequestException("أنت مسجّل في هذه الدورة بالفعل");
+      throw new BadRequestException("أنت مسجّل في هذا المعسكر بالفعل");
     }
     // المعسكر له مقاعد وموعد إقفال. الفحص هنا قبل إرسال العميل للبوابة —
     // ورفضه بعد الدفع كان سيعني عميلاً دفع ولا مقعد له.
@@ -200,7 +200,7 @@ export class PaymentsService {
         currency: DEFAULT_CURRENCY,
         courseId: course.id,
         ambassadorCode: input.ambassadorCode,
-        description: `شراء دورة: ${course.title}`,
+        description: `شراء معسكر: ${course.title}`,
         metadata: { gateway: this.provider.name },
         ...this.discountColumns(breakdown, applied?.couponId),
         earningMentorId: course.mentorId,

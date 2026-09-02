@@ -72,10 +72,11 @@ export const STORE_PAGE_SIZE = 24
 /**
  * كتالوج المتجر: **كل ما يُباع** بترقيم خادمي.
  *
- * كانت صفحة المتجر تقرأ `sampleCourses` — لقطةً واحدة من ٢٤ دورة تُجلب مرّة
- * عند إقلاع التطبيق. فمشكلتان: المعسكرات لا تصل أصلاً (`/courses` كان يفلتر
- * `kind: COURSE`) فيظهر متجر صاحب معسكرات فارغاً، والمنتج الخامس والعشرون
- * لا يُبلَغ أبداً مهما صُفِّي أو رُتِّب.
+ * كانت صفحة المتجر تقرأ `sampleCourses` — لقطةً واحدة من ٢٤ منتجاً تُجلب مرّة
+ * عند إقلاع التطبيق، فالمنتج الخامس والعشرون لا يُبلَغ أبداً مهما صُفِّي أو
+ * رُتِّب.
+ *
+ * ولا مُعامل `kind` بعد حذف الدورات: كل ما في `courses` معسكر.
  *
  * والتصفية والترتيب صارا على الخادم أيضاً: تصفية ٢٤ صفاً في المتصفّح تُخفي
  * ما لم يُحمَّل — «أرخص منتج» تعني أرخص ما في الصفحة الأولى لا في المتجر.
@@ -84,7 +85,6 @@ export async function fetchStoreCatalogue(params: {
   page?: number
   pageSize?: number
   search?: string
-  kind?: 'course' | 'bootcamp' | null
   categoryId?: string | null
   /** مفاتيح `CATALOG_PRICE_BANDS` في الباكند. */
   priceBand?: string | null
@@ -98,12 +98,6 @@ export async function fetchStoreCatalogue(params: {
   const query = new URLSearchParams({
     page: String(page),
     pageSize: String(pageSize),
-    kind:
-      params.kind === 'bootcamp'
-        ? 'BOOTCAMP'
-        : params.kind === 'course'
-          ? 'COURSE'
-          : 'all',
   })
   const search = params.search?.trim()
   if (search) query.set('search', search)
@@ -123,22 +117,11 @@ export async function fetchStoreCatalogue(params: {
   }
 }
 
-/**
- * دورة واحدة بمعرّفها النصّي — يستدعيها الرابط العام `/courses/:slug`.
- * @returns الدورة، أو `null` إن لم تكن موجودة أو غير منشورة.
+/*
+ * `fetchCourseBySlug` حُذفت مع الدورات: كانت تنادي `GET /courses/slug/:slug`
+ * وقد حُذف هو الآخر من الخادم. صفحة المنتج العامة الوحيدة اليوم هي المعسكر،
+ * وتُجلب بـ`fetchBootcampBySlug`.
  */
-export async function fetchCourseBySlug(
-  slug: string,
-): Promise<PrototypeCourse | null> {
-  try {
-    const course = await get<ApiCourse>(
-      `/courses/slug/${encodeURIComponent(slug)}`,
-    )
-    return mapCourse(course, 0)
-  } catch {
-    return null
-  }
-}
 
 /** @returns جلسة جاهزة، أو تحدّي رمز تحقق حين يكون الدخول بخطوتين مفعّلاً. */
 export async function loginToBackend(input: {

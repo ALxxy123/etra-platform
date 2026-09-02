@@ -5,30 +5,16 @@ import { Container } from "../components/Container/Container";
 import { CourseCard } from "../components/CourseCard/CourseCard";
 import { InputField, SelectField } from "../components/InputField/InputField";
 import { formatArNumber, type PrototypeCourse } from "../fixtures/common";
-import {
-  addCourseToCart,
-  isEtraSessionAuthed,
-  productToCartItem,
-} from "../lib/cartStorage";
-import { backendGet, backendPost } from "../lib/backendClient";
+import { backendGet } from "../lib/backendClient";
 import { STORE_PAGE_SIZE, fetchStoreCatalogue } from "../lib/backendData";
 import { newestPublishedId } from "../lib/productCatalogue";
 import { useInteractiveCatalogue } from "../lib/useInteractiveCatalogue";
-import { AnalyticsEvent, track } from "../../lib/analytics";
 import "./store-page.css";
 
-/**
- * نوعا المنتج الحقيقيان في قاعدة البيانات (`CourseKind`) لا غير. كانت هنا
- * أربعة خيارات: اثنان بلا أي منتج يطابقهما أبداً، و«معسكر» يُسنَد لكل دورة
- * مدفوعة لأن التصنيف كان يُشتقّ من السعر لا من النوع.
+/*
+ * لا مرشّح «نوع العرض» بعد اليوم: الدورات حُذفت فصار كل ما في المتجر معسكراً،
+ * ومرشّحٌ خيارُه واحد يُوهم بتصنيفٍ لا وجود له ويعيد النتائج نفسها مهما اختير.
  */
-type StoreKindFilter = "course" | "bootcamp";
-const STORE_KIND_KEYS = new Set<StoreKindFilter>(["course", "bootcamp"]);
-
-const STORE_KIND_LABELS: Record<StoreKindFilter, string> = {
-  course: "دورات",
-  bootcamp: "معسكرات",
-};
 
 /*
  * حدود النطاقات ومفاتيح الترتيب صارت في الباكند
@@ -71,11 +57,6 @@ export function StoreProductsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const q = (searchParams.get("q") ?? "").trim();
-  const kindParam = searchParams.get("kind");
-  const kindFilter: StoreKindFilter | null =
-    kindParam && STORE_KIND_KEYS.has(kindParam as StoreKindFilter)
-      ? (kindParam as StoreKindFilter)
-      : null;
   const domainParam = searchParams.get("domain") ?? "all";
   const priceFilter = (searchParams.get("price") ?? "all") as PriceFilter;
   const durationFilter = (searchParams.get("dur") ?? "all") as DurationFilter;
@@ -104,10 +85,9 @@ export function StoreProductsPage() {
   /*
    * الكتالوج من الخادم في كل مرّة.
    *
-   * كانت الصفحة تقرأ `sampleCourses` — لقطة إقلاع من ٢٤ دورة — وتلجأ للخادم
-   * عند الكتابة في البحث وحدها. فالمتجر يعرض دائماً أوّل ٢٤ منتجاً مهما بلغ
-   * عددها، ولا يعرض معسكراً واحداً أبداً (`/courses` كان يفلتر `COURSE`).
-   * فصاحبُ متجرٍ كلّ منتجاته معسكرات يفتح متجره فيجده فارغاً.
+   * كانت الصفحة تقرأ `sampleCourses` — لقطة إقلاع من ٢٤ منتجاً — وتلجأ
+   * للخادم عند الكتابة في البحث وحدها، فيعرض المتجر دائماً أوّل ٢٤ منتجاً
+   * مهما بلغ عددها ولا يُبلَغ الخامس والعشرون أبداً.
    */
   const [catalogueState, setCatalogueState] = useState<{
     status: "loading" | "ready" | "error";
@@ -127,7 +107,6 @@ export function StoreProductsPage() {
         fetchStoreCatalogue({
           page,
           search: q.length >= 2 ? q : undefined,
-          kind: kindFilter,
           categoryId,
           priceBand: priceFilter === "all" ? null : priceFilter,
           durationBand: durationFilter === "all" ? null : durationFilter,
@@ -155,7 +134,6 @@ export function StoreProductsPage() {
   }, [
     page,
     q,
-    kindFilter,
     categoryId,
     priceFilter,
     durationFilter,
@@ -188,78 +166,23 @@ export function StoreProductsPage() {
     };
   }, []);
 
-  /*
-   * `/courses/:slug` لم يعد يمرّ من هنا: كان يعرض المتجر كاملاً ثم يفتح
-   * نافذةً منبثقة فوقه، فالرابط المُشارَك يفتح قائمةً لا منتجاً. صار له
-   * `CourseDetailPage` صفحةً مستقلة.
-   */
-
   // التصفية والترتيب كلّها على الخادم الآن؛ ما يصل معروضٌ كما هو.
   const filtered = displayedCourses;
   const catalogue = useInteractiveCatalogue(
     filtered.map((course) => course.id),
   );
 
-  const handleAddToCart = (course: StoreCourse) => {
-    if (!isEtraSessionAuthed()) {
-      navigate(`/login?next=${encodeURIComponent("/store/products")}`);
-      return;
-    }
-    addCourseToCart(productToCartItem(course));
-  };
-
   /*
-   * تسجيل مباشر في دورة مجانية عبر الباكند (بدل السلة).
+   * لا شراء ولا تسجيل من بطاقة المتجر — كلاهما في صفحة المعسكر.
    *
-   * حُذف `enrollingId`: كان يُعطّل زرّ النافذة المنبثقة، وقد أُزيلت النافذة
-   * لصالح صفحة الدورة — وبطاقة المتجر لا تعرض حالة انشغال. والضغطة
-   * المكرّرة يمتصّها الخادم بـ٤٠٩ «مسجَّل مسبقاً» فتنتهي إلى «دوراتي».
+   * صفحته تحمل ما لا تحمله البطاقة: تاريخ الانطلاق، والمقاعد المتبقية، وحالة
+   * «انتهى / جارٍ»، وسياسة الاسترجاع. وقد كان هذا حكم المعسكر وحده، فلمّا
+   * صار كل منتج معسكراً سقط الفرع الآخر (`handleAddToCart` و`enrollFree`)
+   * معه: الشراء من البطاقة يبيع مقعداً في موعدٍ لم يره المشتري.
    */
-  const enrollFree = async (course: StoreCourse) => {
-    if (!isEtraSessionAuthed()) {
-      navigate(`/login?next=${encodeURIComponent("/store/products")}`);
-      return;
-    }
-    // المعسكر المجاني يُسجَّل من صفحته: هناك المواعيد والمقاعد ورابط الدخول.
-    const home =
-      course.filterKey === "bootcamp"
-        ? "/student/bootcamps"
-        : "/student/courses";
-    try {
-      await backendPost("/enrollments", { courseId: course.id });
-      track(AnalyticsEvent.ENROLL_FREE, { courseId: course.id });
-      navigate(home);
-    } catch (err) {
-      // 409 = مسجّل مسبقاً → انتقل لدوراتي؛ غير ذلك رسالة خطأ.
-      if (err instanceof Error && err.message.includes("409")) {
-        navigate(home);
-      } else {
-        window.alert(
-          "تعذّر التسجيل في الدورة. تأكد من تسجيل الدخول وحاول مجدداً.",
-        );
-      }
-    }
-  };
-
-  /*
-   * المعسكر لا يُشترى من بطاقة المتجر.
-   *
-   * صفحته تحمل ما لا تحمله البطاقة: تاريخ الانطلاق، والمقاعد المتبقية،
-   * وحالة «انتهى / جارٍ»، وسياسة الاسترجاع. وإسقاطه في السلة كدورة مسجّلة
-   * يبيع مقعداً في موعدٍ لم يره المشتري.
-   */
-  const primaryAction = (c: StoreCourse) =>
-    c.filterKey === "bootcamp"
-      ? () => navigate(`/bootcamps/${c.slug}`)
-      : c.priceSar === 0
-        ? () => void enrollFree(c)
-        : () => handleAddToCart(c);
-  const primaryLabel = (c: StoreCourse) =>
-    c.filterKey === "bootcamp"
-      ? "اكتشف المعسكر"
-      : c.priceSar === 0
-        ? "سجّل مجاناً"
-        : "شراء / تسجيل";
+  const primaryAction = (c: StoreCourse) => () =>
+    navigate(`/bootcamps/${c.slug}`);
+  const primaryLabel = () => "اكتشف المعسكر";
 
   return (
     <div className="store-page store-page--products">
@@ -267,16 +190,11 @@ export function StoreProductsPage() {
         <Container>
           <div className="store-page__hero-inner">
             <p className="store-page__badge">متجر إترا</p>
-            <h1 className="store-page__title">دورات ومعسكرات وورش وإرشاد</h1>
+            <h1 className="store-page__title">معسكرات وورش وإرشاد</h1>
             <p className="store-page__lead">
               كل برنامج معروض بسعره ومدّته وتفاصيله. صفِّ حسب المجال أو السعر أو
               المدّة، واطّلع على ما يشمله البرنامج قبل الشراء.
             </p>
-            {kindFilter ? (
-              <p className="store-page__filter-chip" role="status">
-                يعرض الآن: {STORE_KIND_LABELS[kindFilter]}
-              </p>
-            ) : null}
           </div>
         </Container>
       </header>
@@ -340,24 +258,6 @@ export function StoreProductsPage() {
                     <option value="short">قصيرة (حتى ١٠ ساعات)</option>
                     <option value="medium">متوسطة (١١ — ٣٥ ساعة)</option>
                     <option value="long">طويلة (أكثر من ٣٥ ساعة)</option>
-                  </SelectField>
-                </div>
-                <p className="store-sidebar__section-label">نوع العرض</p>
-                <div className="store-products__select-wrap">
-                  <SelectField
-                    id="store-kind"
-                    aria-label="تصفية حسب نوع المنتج"
-                    value={kindParam ?? "all"}
-                    onChange={(e) =>
-                      setParam(
-                        "kind",
-                        e.target.value === "all" ? "" : e.target.value,
-                      )
-                    }
-                  >
-                    <option value="all">الكل</option>
-                    <option value="course">دورات</option>
-                    <option value="bootcamp">معسكرات</option>
                   </SelectField>
                 </div>
                 <div className="store-sidebar__actions">
@@ -426,7 +326,7 @@ export function StoreProductsPage() {
                 <p className="store-products__empty" role="status">
                   {searching
                     ? "جارٍ التحميل…"
-                    : q || kindFilter || categoryId || priceFilter !== "all" || durationFilter !== "all"
+                    : q || categoryId || priceFilter !== "all" || durationFilter !== "all"
                       ? "لا توجد منتجات مطابقة. جرّب توسيع البحث أو إعادة ضبط الفلاتر."
                       : "لم تُنشر أي منتجات في المتجر بعد."}
                 </p>
@@ -449,13 +349,9 @@ export function StoreProductsPage() {
                           statusBadge={c.cardBadge}
                           isNew={c.id === newestId}
                           cta="التفاصيل"
-                          onDetailsClick={
-                            c.filterKey === "bootcamp"
-                              ? () => navigate(`/bootcamps/${c.slug}`)
-                              : () => navigate(`/courses/${c.slug}`)
-                          }
+                          onDetailsClick={() => navigate(`/bootcamps/${c.slug}`)}
                           onAddToCart={primaryAction(c)}
-                          primaryActionLabel={primaryLabel(c)}
+                          primaryActionLabel={primaryLabel()}
                           {...interaction}
                         />
                       );

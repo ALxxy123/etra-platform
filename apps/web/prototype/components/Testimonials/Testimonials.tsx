@@ -27,25 +27,53 @@ function initials(name: string) {
     .join(' ')
 }
 
+const STAR_PATH =
+  'M10 1.6l2.47 5.3 5.53.72-4.06 3.9 1.04 5.68L10 14.4l-4.98 2.8 1.04-5.68L2 7.62l5.53-.72z'
+
+/**
+ * نجوم التقييم — بأنصاف النجوم، لأن تقييماً مثل ٤٫٥ يُرسله صاحبه كما هو.
+ *
+ * النصف يُرسم بنجمة رمادية كاملة فوقها نجمة ملوّنة مقصوصة على نصفها الأيمن:
+ * الشريط في صفحة عربية يمتلئ من اليمين، فالنصف المضيء هو الأقرب إلى بدايته.
+ * القصّ داخل SVG لا يتأثّر باتجاه الصفحة، فيبقى الشكل واحداً في الحالتين.
+ */
+/** قصّة واحدة لكل الأنصاف: الشكل نفسه، فمعرّف واحد يكفي ولا يتكرّر بلا داعٍ. */
+const HALF_CLIP_ID = 'etra-star-half'
+
 function Stars({ rating }: { rating: Testimonial['rating'] }) {
   return (
     <p
       className="testimonial-card__stars"
-      aria-label={`التقييم ${formatArNumber(rating)} من ${formatArNumber(5)}`}
+      aria-label={`التقييم ${formatArNumber(rating, { maximumFractionDigits: 1 })} من ${formatArNumber(5)}`}
     >
-      {STARS.map((star) => (
-        <svg
-          key={star}
-          className={star <= rating ? 'is-filled' : undefined}
-          viewBox="0 0 20 20"
-          width={16}
-          height={16}
-          aria-hidden
-          focusable="false"
-        >
-          <path d="M10 1.6l2.47 5.3 5.53.72-4.06 3.9 1.04 5.68L10 14.4l-4.98 2.8 1.04-5.68L2 7.62l5.53-.72z" />
-        </svg>
-      ))}
+      {STARS.map((star) => {
+        const isHalf = star > rating && star - 0.5 <= rating
+        return (
+          <svg
+            key={star}
+            className={star <= rating ? 'is-filled' : undefined}
+            viewBox="0 0 20 20"
+            width={16}
+            height={16}
+            aria-hidden
+            focusable="false"
+          >
+            <path d={STAR_PATH} />
+            {isHalf && (
+              <>
+                <clipPath id={HALF_CLIP_ID}>
+                  <rect x="10" y="0" width="10" height="20" />
+                </clipPath>
+                <path
+                  className="is-filled"
+                  clipPath={`url(#${HALF_CLIP_ID})`}
+                  d={STAR_PATH}
+                />
+              </>
+            )}
+          </svg>
+        )
+      })}
     </p>
   )
 }

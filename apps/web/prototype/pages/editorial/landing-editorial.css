@@ -374,7 +374,6 @@
 }
 
 .editorial-resource,
-.editorial-course-state,
 .editorial-preparation-state {
   min-height: 220px;
   display: flex;
@@ -389,8 +388,7 @@
   line-height: 1.8;
 }
 
-.editorial-resource button,
-.editorial-course-state button {
+.editorial-resource button {
   min-height: 42px;
   padding-inline: 16px;
   color: #fff;
@@ -401,8 +399,7 @@
   cursor: pointer;
 }
 
-.editorial-resource button:hover,
-.editorial-course-state button:hover {
+.editorial-resource button:hover {
   background: var(--etra-public-ink);
   border-color: var(--etra-public-ink);
 }
@@ -484,7 +481,6 @@
 }
 
 .editorial-tracks,
-.editorial-catalogue,
 .editorial-reviews {
   background: var(--etra-public-paper-bright);
 }
@@ -578,133 +574,70 @@
   line-height: 1.8;
 }
 
-.editorial-catalogue {
-  padding-block-end: clamp(72px, 9vw, 124px);
+/*
+ * الإرشاد التقني — إعلان ما قبل الإطلاق. لوحٌ واحد بحدّ ملوّن على جانب
+ * البداية: يُقرأ إعلاناً مقصوداً لا بطاقة منتَج ناقصة.
+ */
+.editorial-guidance__card {
+  display: grid;
+  gap: 18px;
+  justify-items: start;
+  margin-block-end: clamp(48px, 7vw, 96px);
+  padding: clamp(26px, 3.4vw, 44px);
+  border: 1px solid var(--etra-public-rule);
+  border-inline-start: 4px solid var(--etra-public-violet);
+  border-radius: 18px;
+  background: linear-gradient(
+    180deg,
+    rgba(142, 122, 203, 0.07),
+    rgba(142, 122, 203, 0.02)
+  );
 }
 
-.editorial-catalogue__group + .editorial-catalogue__group {
-  margin-block-start: clamp(54px, 7vw, 88px);
-}
-
-.editorial-catalogue__group > h3 {
-  margin-block-end: 18px;
-  color: var(--etra-public-muted);
+.editorial-guidance__flag {
+  margin: 0;
+  padding: 6px 16px;
+  color: #fff;
+  background: var(--etra-public-violet);
+  border-radius: 999px;
   font-size: 13px;
   font-weight: 800;
+  letter-spacing: 0.04em;
 }
 
-.editorial-catalogue__bootcamps {
-  border-block-start: 1px solid var(--etra-public-rule);
+.editorial-guidance__lede {
+  max-width: 66ch;
+  margin: 0;
+  font-size: clamp(17px, 1.8vw, 22px);
+  font-weight: 700;
+  line-height: 1.9;
 }
 
-.editorial-courses__grid {
+.editorial-guidance__points {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-block-start: 1px solid var(--etra-public-rule);
-}
-
-.editorial-course-card {
-  min-width: 0;
-  background: var(--etra-public-paper-bright);
-  border-inline-start: 1px solid var(--etra-public-rule);
-  border-block-end: 1px solid var(--etra-public-rule);
-}
-
-.editorial-course-card:nth-child(3n + 1) {
-  border-inline-start: 0;
-}
-
-.editorial-course-card__media {
-  display: block;
-  height: 240px;
-  overflow: hidden;
-  background: #17151c;
-}
-
-.editorial-course-card__media img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  filter: saturate(0.24) contrast(1.07);
-  transition: transform 220ms ease;
-}
-
-.editorial-course-card:hover .editorial-course-card__media img {
-  transform: scale(1.018);
-}
-
-.editorial-course-card__body {
-  padding: 22px;
-}
-
-.editorial-course-card__body > p:first-child {
-  color: var(--etra-public-violet);
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.editorial-course-card h4 {
-  margin: 9px 0 0;
-  font-size: 22px;
-  line-height: 1.35;
-}
-
-.editorial-course-card h4 a {
-  color: var(--etra-public-ink);
-}
-
-.editorial-course-card__description {
-  min-height: 50px;
-  margin-block-start: 10px;
-  color: var(--etra-public-muted);
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.editorial-course-card dl {
-  display: flex;
-  gap: 24px;
-  margin: 20px 0;
-  padding-block: 12px;
-  border-block: 1px solid var(--etra-public-rule);
-}
-
-.editorial-course-card dl div {
-  flex: 1;
-}
-
-.editorial-course-card dt {
-  color: var(--etra-public-muted);
-  font-size: 12px;
-}
-
-.editorial-course-card dd {
-  margin: 3px 0 0;
-  color: var(--etra-public-ink);
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.editorial-course-card__body > strong {
-  color: var(--etra-public-ink);
-  font-size: 18px;
-}
-
-.editorial-course-state--loading {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0;
+  gap: 10px;
+  margin: 0;
   padding: 0;
+  list-style: none;
+  color: var(--etra-public-muted);
+  font-size: clamp(14px, 1.4vw, 17px);
+  line-height: 1.85;
 }
 
-.editorial-course-state--loading span {
-  min-height: 320px;
-  border-inline-start: 1px solid var(--etra-public-rule);
-  animation: editorial-pulse 1.4s ease-in-out infinite alternate;
+/* النقطة رمزٌ زخرفي — `list-style` كان يُقرأ في بعض القارئات بندأً لكل
+   سطر، والفاصل هنا بصريّ لا دلالي. */
+.editorial-guidance__points li::before {
+  content: "—";
+  margin-inline-end: 10px;
+  color: var(--etra-public-violet);
+  font-weight: 800;
 }
 
-.editorial-course-state--loading span:first-child {
-  border-inline-start: 0;
+.editorial-guidance__note {
+  margin: 0;
+  color: var(--etra-public-muted);
+  font-size: 14px;
+  font-weight: 700;
 }
 
 /*
@@ -1005,41 +938,23 @@
   }
 
   /* شبكة المرشدين flex ملفوفة — تتكفّف بالعرض بنفسها بلا نقاط انكسار */
-  .editorial-tracks__grid,
-  .editorial-courses__grid {
+  .editorial-tracks__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .editorial-tracks__grid li:nth-child(3n + 1),
-  .editorial-course-card:nth-child(3n + 1) {
+  .editorial-tracks__grid li:nth-child(3n + 1) {
     border-inline-start: 1px solid var(--etra-public-rule);
   }
 
-  .editorial-tracks__grid li:nth-child(2n + 1),
-  .editorial-course-card:nth-child(2n + 1) {
+  .editorial-tracks__grid li:nth-child(2n + 1) {
     border-inline-start: 0;
-  }
-
-  .editorial-course-state--loading {
-    grid-template-columns: 1fr;
-  }
-
-  .editorial-course-state--loading span {
-    min-height: 150px;
-    border-inline-start: 0;
-    border-block-start: 1px solid var(--etra-public-rule);
-  }
-
-  .editorial-course-state--loading span:first-child {
-    border-block-start: 0;
   }
 }
 
 @media (max-width: 560px) {
   .editorial-live__grid,
   .editorial-learning__steps,
-  .editorial-tracks__grid,
-  .editorial-courses__grid {
+  .editorial-tracks__grid {
     grid-template-columns: 1fr;
   }
 
@@ -1049,18 +964,14 @@
   .editorial-learning__steps li:nth-child(3),
   .editorial-tracks__grid li,
   .editorial-tracks__grid li:nth-child(3n + 1),
-  .editorial-tracks__grid li:nth-child(2n + 1),
-  .editorial-course-card,
-  .editorial-course-card:nth-child(3n + 1),
-  .editorial-course-card:nth-child(2n + 1) {
+  .editorial-tracks__grid li:nth-child(2n + 1) {
     border-inline-start: 0;
     border-block-start: 1px solid var(--etra-public-rule);
   }
 
   .editorial-live__grid > div:first-child,
   .editorial-learning__steps li:first-child,
-  .editorial-tracks__grid li:first-child,
-  .editorial-course-card:first-child {
+  .editorial-tracks__grid li:first-child {
     border-block-start: 0;
   }
 

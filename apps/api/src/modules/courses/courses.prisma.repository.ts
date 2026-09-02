@@ -4,7 +4,6 @@ import { PrismaService } from '../../database/prisma/prisma.service';
 import type {
   CourseWithCategory,
   ICoursesRepository,
-  PublicCourseDetail,
 } from './courses.repository';
 
 @Injectable()
@@ -17,22 +16,6 @@ export class PrismaCoursesRepository implements ICoursesRepository {
 
   findBySlug(slug: string): Promise<Course | null> {
     return this.prisma.course.findFirst({ where: { slug, deletedAt: null } });
-  }
-
-  /**
-   * الدورة المفردة للصفحة العامة — بتصنيفها ومرشدها.
-   *
-   * المرشد اسمٌ وصورة لا أكثر: صفحة المنتج تعرض «من يقدّمها»، وإرسال صفّ
-   * المستخدم كاملاً يسرّب بريده وهاتفه لكل زائر.
-   */
-  findPublicBySlug(slug: string): Promise<PublicCourseDetail | null> {
-    return this.prisma.course.findFirst({
-      where: { slug, deletedAt: null },
-      include: {
-        category: true,
-        mentor: { select: { id: true, fullName: true, avatarUrl: true } },
-      },
-    });
   }
 
   create(data: Prisma.CourseCreateInput): Promise<Course> {
