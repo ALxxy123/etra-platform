@@ -1,4 +1,5 @@
 import {
+  BadGatewayException,
   BadRequestException,
   Inject,
   Injectable,
@@ -33,6 +34,8 @@ import { BootcampsService } from "../courses/bootcamps.service";
 import { BadgeDispatcher } from "../badges/badge.dispatcher";
 import {
   PAYMENT_PROVIDER,
+  type CreatePaymentParams,
+  type CreatePaymentResult,
   type IPaymentProvider,
   type RefundReason,
   type VerifiedWebhook,
@@ -212,21 +215,18 @@ export class PaymentsService {
       },
     });
 
-    // خصم يغطّي المبلغ كاملاً: لا معنى لإرسال 0 ريال إلى البوابة
-    if (amount === 0) {
+    if (this.belowGatewayFloor(amount)) {
       return this.settleFreeCheckout(payment);
     }
 
-    const { providerPaymentId, paymentUrl } = await this.provider.createPayment(
-      {
-        amount,
-        currency: DEFAULT_CURRENCY,
-        description: payment.description ?? "ETRA course",
-        callbackUrl: this.callbackUrl(payment.id),
-        metadata: { paymentId: payment.id },
-        productRef: { kind: "course", id: course.id, name: course.title },
-      },
-    );
+    const { providerPaymentId, paymentUrl } = await this.openGateway(payment, {
+      amount,
+      currency: DEFAULT_CURRENCY,
+      description: payment.description ?? "ETRA course",
+      callbackUrl: this.callbackUrl(payment.id),
+      metadata: { paymentId: payment.id },
+      productRef: { kind: "course", id: course.id, name: course.title },
+    });
 
     const updated = await this.prisma.payment.update({
       where: { id: payment.id },
@@ -292,24 +292,22 @@ export class PaymentsService {
       },
     });
 
-    if (amount === 0) {
+    if (this.belowGatewayFloor(amount)) {
       return this.settleFreeCheckout(payment);
     }
 
-    const { providerPaymentId, paymentUrl } = await this.provider.createPayment(
-      {
-        amount,
-        currency: DEFAULT_CURRENCY,
-        description: payment.description ?? "ETRA subscription",
-        callbackUrl: this.callbackUrl(payment.id),
-        metadata: { paymentId: payment.id },
-        productRef: {
-          kind: "subscription",
-          id: input.plan,
-          name: payment.description ?? planName,
-        },
+    const { providerPaymentId, paymentUrl } = await this.openGateway(payment, {
+      amount,
+      currency: DEFAULT_CURRENCY,
+      description: payment.description ?? "ETRA subscription",
+      callbackUrl: this.callbackUrl(payment.id),
+      metadata: { paymentId: payment.id },
+      productRef: {
+        kind: "subscription",
+        id: input.plan,
+        name: payment.description ?? planName,
       },
-    );
+    });
 
     const updated = await this.prisma.payment.update({
       where: { id: payment.id },
@@ -319,8 +317,62 @@ export class PaymentsService {
   }
 
   /**
-   * شراء مجاني بالكامل بعد خصم 100%: نسوّيه محلياً بنفس مسار الدفع المعتاد
-   * (تسجيل/تفعيل اشتراك + فاتورة + إشعار) ونعيد رابط صفحة النتيجة مباشرة.
+   * هل سقط المستحقّ تحت أقلّ ما تقبله البوابة؟
+   *
+   * ### الحادثة
+   *
+   * معسكر سعره ريال واحد وكوبون ٥٠٪ ⇒ ٠٫٥٠ ﷼. أرسلناها إلى StreamPay فردّت
+   * `422 «Value error, greater than or equal to 1»`، فصار الردّ عندنا ٥٠٠
+   * و«Internal server error» في وجه العميل. الصفر وحده كان مُعالَجاً
+   * (`amount === 0`)، وما بين الصفر والريال كان ثقباً.
+   *
+   * ### ولماذا يُسوَّى مجاناً لا يُرفض
+   *
+   * الرفض يعني عميلاً معه كوبون صالح ولا يستطيع الشراء — عيبٌ يراه ولا يفهمه.
+   * وما دون الريال أقلّ من رسم أي عملية أصلاً، فتحصيله لا يُغطّي كلفته.
+   */
+  private belowGatewayFloor(amount: number): boolean {
+    return amount < this.provider.minAmount;
+  }
+
+  /**
+   * فتح صفحة الدفع لدى البوابة، وترجمة فشلها إلى ما يُفهم.
+   *
+   * ### أمران يعالجهما هذا الغلاف
+   *
+   * ١. **الدفعة اليتيمة:** السجلّ يُنشأ قبل نداء البوابة، فكل رفض كان يترك صفّ
+   *    `PENDING` لا يكتمل أبداً ولا يفشل — يُفسد إحصاءات اللوحة ويوهم بسلال
+   *    معلّقة لا وجود لها. تُعلَّم `FAILED` هنا.
+   * ٢. **الرسالة:** خطأ البوابة كان يخرج ٥٠٠ «Internal server error» أجرد.
+   *    السبب الحقيقي يبقى في السجلّ للمشغّل، والعميل يُطمأن أن ماله لم يُمسّ.
+   */
+  private async openGateway(
+    payment: Payment,
+    params: CreatePaymentParams,
+  ): Promise<CreatePaymentResult> {
+    try {
+      return await this.provider.createPayment(params);
+    } catch (error) {
+      this.logger.error(
+        `تعذّر فتح صفحة الدفع للدفعة ${payment.id} لدى ${this.provider.name}: ${String(error)}`,
+      );
+      await this.prisma.payment
+        .update({ where: { id: payment.id }, data: { status: "FAILED" } })
+        .catch((updateError: unknown) => {
+          this.logger.error(
+            `وتعذّر كذلك تعليم الدفعة ${payment.id} فاشلة: ${String(updateError)}`,
+          );
+        });
+      throw new BadGatewayException(
+        "تعذّر فتح صفحة الدفع الآن ولم يُخصم منك شيء — حاول بعد قليل أو راسل الدعم.",
+      );
+    }
+  }
+
+  /**
+   * شراء لا يمرّ بالبوابة — خصمٌ غطّى المبلغ كاملاً، أو مستحقٌّ دون حدّها
+   * الأدنى. نسوّيه محلياً بنفس مسار الدفع المعتاد (تسجيل/تفعيل اشتراك +
+   * فاتورة + إشعار) ونعيد رابط صفحة النتيجة مباشرة.
    */
   private async settleFreeCheckout(
     payment: Payment,

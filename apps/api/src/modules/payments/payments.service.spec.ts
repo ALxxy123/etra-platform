@@ -1,3 +1,4 @@
+import { BadGatewayException } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
 import { PaymentsService } from "./payments.service";
 import type { VerifiedWebhook } from "./providers/payment-provider.interface";
@@ -173,6 +174,9 @@ describe("PaymentsService — الكوبونات", () => {
     };
     const provider = {
       name: "STREAMPAY",
+      // StreamPay يرفض أي سعر دون ريال واحد (٤٢٢) — الحدّ جزء من عقد البوابة
+      // لا رقم في الخدمة، فالمزيّف يحمله كما يحمله الموفّر الحقيقي.
+      minAmount: 1,
       createPayment: vi
         .fn()
         .mockResolvedValue({
@@ -268,6 +272,55 @@ describe("PaymentsService — الكوبونات", () => {
     // الاستهلاك يُسجَّل لأن الشراء تمّ فعلاً
     expect(coupons.recordRedemption).toHaveBeenCalledWith(
       expect.objectContaining({ couponId: "coupon-1", discountAmount: 499 }),
+    );
+  });
+
+  /**
+   * الحادثة التي ولّدت هذا الاختبار: معسكر بريال واحد وكوبون ٥٠٪ ⇒ ٠٫٥٠،
+   * فردّت StreamPay ٤٢٢ «greater than or equal to 1» وظهر للعميل
+   * «Internal server error». الصفر وحده كان مُعالَجاً، وما دونه بقليل لا.
+   */
+  it("مبلغ دون الحدّ الأدنى للبوابة يُسوّى محلياً بلا مرور عليها", async () => {
+    const { service, provider, enrollments } = buildCheckout({
+      listPrice: 1,
+      discount: 0.5,
+    });
+
+    const { payment } = await service.createCoursePayment("user-1", {
+      courseId: "course-1",
+      couponCode: "HALF",
+    } as never);
+
+    expect(provider.createPayment).not.toHaveBeenCalled();
+    expect(payment.status).toBe("PAID");
+    expect(enrollments.enrollAfterPayment).toHaveBeenCalledWith(
+      "user-1",
+      "course-1",
+    );
+  });
+
+  it("رفض البوابة يُعلّم الدفعة FAILED ويرمي خطأً مفهوماً لا 500", async () => {
+    const { service, provider, prisma } = buildCheckout({
+      listPrice: 499,
+      discount: 100,
+    });
+    provider.createPayment.mockRejectedValue(
+      new Error("فشل طلب StreamPay (422)"),
+    );
+
+    await expect(
+      service.createCoursePayment("user-1", {
+        courseId: "course-1",
+        couponCode: "SAVE",
+      } as never),
+    ).rejects.toBeInstanceOf(BadGatewayException);
+
+    // بلا هذا تبقى الدفعة PENDING أبداً: لا هي دُفعت ولا هي فشلت
+    expect(prisma.payment.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "payment-1" },
+        data: { status: "FAILED" },
+      }),
     );
   });
 

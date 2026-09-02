@@ -81,6 +81,15 @@ export interface RefundResult {
  */
 export interface IPaymentProvider {
   readonly name: PaymentProviderName;
+  /**
+   * أقلّ مبلغ تقبله البوابة بالريال. ما دونه (وليس صفراً) لا يمكن تحصيله
+   * أصلاً، فيُسوَّى الشراء محلياً كالمجاني بدل إرساله ليُرفض.
+   *
+   * ⚠️ هنا لا في `PaymentsService`: الحدّ صفة بوابة لا سياسة إترا. StreamPay
+   * يردّ ٤٢٢ «greater than or equal to 1» على أي سعر دونه، وكان ذلك يظهر
+   * للعميل «Internal server error» عند شراء معسكر بريال بكوبون ٥٠٪.
+   */
+  readonly minAmount: number;
   createPayment(params: CreatePaymentParams): Promise<CreatePaymentResult>;
   /**
    * يطلب الاسترداد من البوابة.

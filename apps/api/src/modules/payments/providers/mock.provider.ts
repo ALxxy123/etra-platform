@@ -13,6 +13,8 @@ import type {
 @Injectable()
 export class MockPaymentProvider implements IPaymentProvider {
   readonly name = 'MOCK' as const;
+  /** لا بوابة حقيقية ولا حدّ — أي مبلغ يمرّ في التطوير والاختبارات. */
+  readonly minAmount = 0;
 
   constructor(private readonly config: ConfigService) {}
 

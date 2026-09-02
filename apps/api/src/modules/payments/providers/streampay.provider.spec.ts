@@ -15,13 +15,95 @@ function signHeader(rawBody: string, secret = SECRET, ts?: number): string {
   return `t=${t},v1=${v1}`;
 }
 
-function providerWith(config: Record<string, string | undefined>) {
+function providerWith(
+  config: Record<string, string | undefined>,
+  prisma: unknown = {},
+) {
   const configService = {
     get: (key: string) => config[key],
   };
-  const prisma = {} as never;
-  return new StreamPayProvider(configService as never, prisma);
+  return new StreamPayProvider(configService as never, prisma as never);
 }
+
+/** بيئة كافية لاختبار مسار المنتجات: قاعدة مزيّفة + fetch مُسيطَر عليه. */
+function catalogHarness(options: {
+  /** ما تحفظه القاعدة لكل مفتاح إعداد (معرّف منتج مخبَّأ) */
+  settings?: Record<string, string>;
+  /** ما تحمله الدورة في `streampayProductId` (المسار القديم) */
+  courseProductId?: string | null;
+  /** كتالوج StreamPay كما يردّه GET /products/:id */
+  catalog?: Record<string, { id: string; price: string; type?: string }>;
+}) {
+  const settings = { ...(options.settings ?? {}) };
+  const catalog = { ...(options.catalog ?? {}) };
+
+  const settingUpsert = vi.fn().mockImplementation(({ where, create }) => {
+    settings[where.key] = (create?.value ?? '') as string;
+    return Promise.resolve({});
+  });
+  const courseUpdate = vi.fn().mockResolvedValue({});
+  const prisma = {
+    course: {
+      findUnique: vi.fn().mockResolvedValue({
+        streampayProductId: options.courseProductId ?? null,
+      }),
+      update: courseUpdate,
+    },
+    setting: {
+      findUnique: vi
+        .fn()
+        .mockImplementation(({ where }) =>
+          Promise.resolve(
+            settings[where.key] ? { value: settings[where.key] } : null,
+          ),
+        ),
+      upsert: settingUpsert,
+    },
+  };
+
+  const createdProducts: Array<Record<string, unknown>> = [];
+  const fetchMock = vi
+    .fn()
+    .mockImplementation((url: string, init: { method: string; body?: string }) => {
+      const path = String(url).split('/api/v2')[1] ?? String(url);
+      if (init.method === 'GET' && path.startsWith('/products/')) {
+        const found = catalog[path.slice('/products/'.length)];
+        return {
+          ok: Boolean(found),
+          status: found ? 200 : 404,
+          text: async () => 'not found',
+          json: async () => found,
+        };
+      }
+      if (init.method === 'POST' && path === '/products') {
+        const body = JSON.parse(init.body ?? '{}') as Record<string, unknown>;
+        createdProducts.push(body);
+        const id = `prod_new_${createdProducts.length}`;
+        catalog[id] = {
+          id,
+          price: String(body.price),
+          type: body.type as string,
+        };
+        return { ok: true, status: 200, json: async () => catalog[id] };
+      }
+      // POST /payment_links
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ id: 'link_1', url: 'https://streampay.sa/s/x' }),
+      };
+    });
+
+  return { prisma, fetchMock, createdProducts, settings, courseUpdate };
+}
+
+const COURSE_PARAMS = {
+  currency: 'SAR',
+  description: 'شراء معسكر: معسكر إترا',
+  callbackUrl: 'https://etra.sa/payment/callback?paymentId=p1',
+  metadata: { paymentId: 'p1' },
+  productRef: { kind: 'course' as const, id: 'course-1', name: 'معسكر إترا' },
+};
 
 describe('verifyStreamPaySignature', () => {
   const body = JSON.stringify({ event_type: 'PAYMENT_SUCCEEDED' });
@@ -52,6 +134,75 @@ describe('verifyStreamPaySignature', () => {
     expect(verifyStreamPaySignature(body, undefined, SECRET)).toBe(false);
     expect(verifyStreamPaySignature(body, 'garbage', SECRET)).toBe(false);
     expect(verifyStreamPaySignature(body, 't=123', SECRET)).toBe(false);
+  });
+});
+
+describe('StreamPayProvider — كتالوج المنتجات', () => {
+  const config = {
+    STREAMPAY_API_KEY: 'key',
+    STREAMPAY_API_SECRET: 'secret',
+  };
+
+  it('يعلن حدّ البوابة الأدنى (١ ﷼) فلا يبقى الرقم مدفوناً في الخدمة', () => {
+    expect(providerWith(config).minAmount).toBe(1);
+  });
+
+  it('يعيد استعمال المنتج المخبَّأ لنفس السعر بلا إنشاء منتج جديد', async () => {
+    const h = catalogHarness({
+      settings: { 'streampay:product:course:course-1:300': 'prod_300' },
+      catalog: { prod_300: { id: 'prod_300', price: '300', type: 'ONE_OFF' } },
+    });
+    vi.stubGlobal('fetch', h.fetchMock);
+
+    const provider = providerWith(config, h.prisma);
+    await provider.createPayment({ ...COURSE_PARAMS, amount: 300 });
+
+    expect(h.createdProducts).toHaveLength(0);
+    vi.unstubAllGlobals();
+  });
+
+  /**
+   * جوهر عيب تضخّم الكتالوج: كان معرّف المنتج يُخزَّن على الدورة وحدها، فشراء
+   * بكوبون يكتب المنتج المخفَّض فوق منتج السعر الكامل، والمشتري التالي بلا
+   * كوبون يُنشئ ثالثاً — منتج لكل عملية بيع.
+   */
+  it('سعر مخفَّض يُخبَّأ بمفتاح مستقل ولا يمحو منتج الدورة الأصلي', async () => {
+    const h = catalogHarness({
+      courseProductId: 'prod_300',
+      catalog: { prod_300: { id: 'prod_300', price: '300', type: 'ONE_OFF' } },
+    });
+    vi.stubGlobal('fetch', h.fetchMock);
+
+    const provider = providerWith(config, h.prisma);
+    await provider.createPayment({ ...COURSE_PARAMS, amount: 240 });
+
+    expect(h.createdProducts).toHaveLength(1);
+    expect(h.createdProducts[0]).toMatchObject({ price: 240 });
+    expect(h.courseUpdate).not.toHaveBeenCalled();
+    expect(h.settings['streampay:product:course:course-1:240']).toBe(
+      'prod_new_1',
+    );
+
+    // وثانيةً بنفس السعر: يُعاد استعمال المنتج المخفَّض ولا يُنشأ رابع
+    await provider.createPayment({ ...COURSE_PARAMS, amount: 240 });
+    expect(h.createdProducts).toHaveLength(1);
+    vi.unstubAllGlobals();
+  });
+
+  it('أول منتج لدورة بلا معرّف محفوظ يُثبَّت على الدورة كذلك', async () => {
+    const h = catalogHarness({ courseProductId: null });
+    vi.stubGlobal('fetch', h.fetchMock);
+
+    const provider = providerWith(config, h.prisma);
+    await provider.createPayment({ ...COURSE_PARAMS, amount: 300 });
+
+    expect(h.courseUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'course-1' },
+        data: { streampayProductId: 'prod_new_1' },
+      }),
+    );
+    vi.unstubAllGlobals();
   });
 });
 

@@ -167,6 +167,11 @@ export function verifyStreamPaySignature(
 @Injectable()
 export class StreamPayProvider implements IPaymentProvider {
   readonly name = 'STREAMPAY' as const;
+  /**
+   * ردّ البوابة الحرفيّ على ما دونه:
+   * `422 {"msg":"Value error, greater than or equal to 1","input":{"price":0.5}}`
+   */
+  readonly minAmount = 1;
   private readonly logger = new Logger(StreamPayProvider.name);
 
   constructor(
@@ -317,26 +322,29 @@ export class StreamPayProvider implements IPaymentProvider {
     ref: PaymentProductRef,
     params: CreatePaymentParams,
   ): Promise<string> {
-    const cachedId =
-      ref.kind === 'course'
-        ? await this.courseProductId(ref.id)
-        : await this.settingProductId(ref.id);
-
     // الاشتراكات منتجات متكررة (تولّد subscription في StreamPay وتُجدَّد تلقائياً)،
     // والدورات منتجات لمرة واحدة.
     const recurring = ref.kind === 'subscription';
     const desiredType = recurring ? 'RECURRING' : 'ONE_OFF';
+    const cacheKey = this.productKey(ref, params.amount);
 
     // أعِد استخدام المنتج فقط إن طابق السعر **والنوع**؛ وإلا أنشئ منتجاً صحيحاً
     // (منتجات الاشتراك القديمة أُنشئت ONE_OFF فلا تُجدَّد — يجب استبدالها).
-    if (cachedId) {
-      const existing = await this.getProduct(cachedId);
+    for (const candidate of [
+      await this.settingProductId(cacheKey),
+      ...(await this.legacyProductIds(ref)),
+    ]) {
+      if (!candidate) continue;
+      const existing = await this.getProduct(candidate);
       if (
         existing &&
         Number(existing.price) === params.amount &&
         (existing.type ?? desiredType) === desiredType
       ) {
-        return cachedId;
+        // ترحيل صامت: ما وُجد بالمسار القديم يُقيَّد بالمفتاح الجديد فلا
+        // يُبحث عنه مرّتين ولا يُنشأ له بديل.
+        await this.saveSettingProductId(cacheKey, candidate);
+        return candidate;
       }
     }
 
@@ -359,15 +367,39 @@ export class StreamPayProvider implements IPaymentProvider {
       external_metadata: { etra_kind: ref.kind, etra_id: ref.id },
     });
 
-    if (ref.kind === 'course') {
+    await this.saveSettingProductId(cacheKey, created.id);
+
+    // العمود يبقى مرجعاً بشرياً لمنتج الدورة، ويُملأ مرّة واحدة فقط.
+    // الكتابة فوقه هي ما كان يمحو منتج السعر الكامل عند أول شراء بخصم.
+    if (ref.kind === 'course' && !(await this.courseProductId(ref.id))) {
       await this.prisma.course.update({
         where: { id: ref.id },
         data: { streampayProductId: created.id },
       });
-    } else {
-      await this.saveSettingProductId(ref.id, created.id);
     }
     return created.id;
+  }
+
+  /**
+   * مفتاح المخبَّأ يحوي **المبلغ** عمداً.
+   *
+   * كتالوج StreamPay لا يعرف خصماً: كل سعر منتجٌ مستقل. وحين كان المعرّف
+   * يُخزَّن للدورة وحدها كان شراءٌ بكوبون يكتب المنتج المخفَّض فوق منتج السعر
+   * الكامل، فيُنشئ المشتري التالي منتجاً ثالثاً، وهكذا — كتالوج ينمو بعدد
+   * المبيعات لا بعدد الأسعار.
+   */
+  private productKey(ref: PaymentProductRef, amount: number): string {
+    const kind = ref.kind === 'course' ? 'course' : 'sub';
+    return `streampay:product:${kind}:${ref.id}:${amount}`;
+  }
+
+  /** ما خُزّن قبل إدخال المفتاح المتضمِّن للسعر — يُقبل إن طابق سعره ونوعه. */
+  private async legacyProductIds(
+    ref: PaymentProductRef,
+  ): Promise<Array<string | null>> {
+    return ref.kind === 'course'
+      ? [await this.courseProductId(ref.id)]
+      : [await this.settingProductId(`streampay:product:sub:${ref.id}`)];
   }
 
   private async courseProductId(courseId: string): Promise<string | null> {
@@ -378,27 +410,20 @@ export class StreamPayProvider implements IPaymentProvider {
     return course?.streampayProductId ?? null;
   }
 
-  private async settingProductId(plan: string): Promise<string | null> {
-    const setting = await this.prisma.setting.findUnique({
-      where: { key: this.planKey(plan) },
-    });
+  private async settingProductId(key: string): Promise<string | null> {
+    const setting = await this.prisma.setting.findUnique({ where: { key } });
     return typeof setting?.value === 'string' ? setting.value : null;
   }
 
   private async saveSettingProductId(
-    plan: string,
+    key: string,
     productId: string,
   ): Promise<void> {
-    const key = this.planKey(plan);
     await this.prisma.setting.upsert({
       where: { key },
       create: { key, value: productId, group: 'streampay' },
       update: { value: productId },
     });
-  }
-
-  private planKey(plan: string): string {
-    return `streampay:product:sub:${plan}`;
   }
 
   private async getProduct(id: string): Promise<StreamPayProduct | null> {

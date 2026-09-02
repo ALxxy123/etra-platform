@@ -21,6 +21,8 @@ interface MoyasarInvoice {
 @Injectable()
 export class MoyasarProvider implements IPaymentProvider {
   readonly name = 'MOYASAR' as const;
+  /** Moyasar يحصّل بالهللة وأقلّ فاتورة عنده ريال واحد (١٠٠ هللة). */
+  readonly minAmount = 1;
   private readonly logger = new Logger(MoyasarProvider.name);
   private readonly apiBase = 'https://api.moyasar.com/v1';
 
