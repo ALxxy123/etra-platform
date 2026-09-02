@@ -7,7 +7,8 @@ const file = resolve(import.meta.dirname, "LandingPage.tsx");
 describe("approved ETRA homepage content", () => {
   it("introduces ETRA before rendering live bootcamps", () => {
     const source = readFileSync(file, "utf8");
-    // «ستّ طرق» صارت أربعاً بعد حذف الدورات — والحارس على الترتيب لا العدد.
+    // الحارس على الترتيب لا العدد: العدد في العنوان يتغيّر بتغيّر ما تعدّه
+    // الجملة تحته، والذي يجب ألّا يتغيّر أن التعريف يسبق المعسكرات الحيّة.
     const aboutIndex = source.indexOf("طرق لتتعلّم التقنية");
     const bootcampIndex = source.indexOf("المعسكرات القادمة");
     expect(aboutIndex).toBeGreaterThan(-1);

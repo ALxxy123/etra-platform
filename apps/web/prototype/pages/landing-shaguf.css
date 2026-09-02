@@ -2191,10 +2191,6 @@
   line-height: 1.7;
 }
 
-.mentor-public-bottom-cta {
-  margin-top: 34px;
-}
-
 @media (max-width: 1023px) {
   .landing-hero-v2__grid {
     grid-template-columns: 1fr;

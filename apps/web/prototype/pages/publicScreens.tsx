@@ -237,8 +237,6 @@ const mentorJourney = [
   },
 ]
 
-const mentorTestimonials: Array<{ name: string; text: string }> = []
-
 const mentorFaqs = [
   { q: 'ما هي منصة إترا؟', a: BRAND.summary },
   {
@@ -661,33 +659,12 @@ export function MentorJoinPage() {
         </Container>
       </section>
 
-      <section className="ambassador-public-section ambassador-public-section--soft">
-        <Container>
-          <h2>مرشدو إترا</h2>
-          <div className="ambassador-public-testimonials">
-            {mentorTestimonials.length ? (
-              mentorTestimonials.map((item) => (
-                <article key={item.name}>
-                  <strong>{item.name}</strong>
-
-                  <p>{item.text}</p>
-                </article>
-              ))
-            ) : (
-              <article>
-                <strong>لا توجد آراء منشورة حالياً</strong>
-                <p>تظهر تجارب المرشدين هنا بعد إضافتها من الباكند.</p>
-              </article>
-            )}
-          </div>
-          <a
-            href="#mentor-apply"
-            className="landing-cta-pill mentor-public-bottom-cta"
-          >
-            قدّم طلب الانضمام
-          </a>
-        </Container>
-      </section>
+      {/*
+        حُذف قسم «مرشدو إترا» من هذه الصفحة: مصدره `mentorTestimonials` كان
+        مصفوفةً فارغة لا يملؤها شيء، فلم يعرض إلا بطاقة «لا توجد آراء منشورة
+        حالياً» تشرح للزائر حالة الباكند. ووجوه المرشدين معروضة في قسمها على
+        الرئيسية، ودعوة الانضمام قائمة قبله في «خطوات الانضمام كمرشد».
+      */}
 
       <section className="ambassador-public-section">
         <Container>

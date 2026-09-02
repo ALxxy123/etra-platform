@@ -44,6 +44,12 @@ export const FEATURED_MENTORS: FeaturedMentor[] = [
     bio: "مصممة واجهات وتجربة مستخدم للمنتجات والمنصات الرقمية.",
     avatarUrl: "/mentors/iman-albalawi.png",
   },
+  {
+    id: "featured-muath-alshanqiti",
+    fullName: "معاذ الشنقيطي",
+    bio: "محلل بيانات يستخدم Python وSQL وPower BI وExcel لتحويل البيانات إلى رؤى قابلة للتنفيذ.",
+    avatarUrl: "/mentors/muath-alshanqiti.png",
+  },
 ];
 
 /**
