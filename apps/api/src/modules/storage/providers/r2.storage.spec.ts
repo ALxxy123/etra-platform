@@ -65,6 +65,15 @@ describe('R2Storage — أسماء المتغيّرات المترادفة', () 
     expect(url).toContain('X-Amz-Signature');
   });
 
+  it('لا يحقن بصمة CRC32 في الرابط الموقّع', async () => {
+    const url = await build(PROD).getUploadUrl('a.webp', 'image/webp');
+
+    // البصمة تُحسب وقت التوقيع حيث لا جسم للطلب، فتكون بصمةَ جسمٍ فارغ —
+    // ويردّ R2 بـ400 على كل رفع حقيقي. وجودها في الرابط = كل الرفع معطَّل.
+    expect(url).not.toContain('x-amz-checksum-crc32');
+    expect(url).not.toContain('x-amz-sdk-checksum-algorithm');
+  });
+
   it('يرفض التوقيع بلا إعداد ويسمّي المتغيّرات الناقصة', async () => {
     const empty = build({});
 

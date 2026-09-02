@@ -105,6 +105,9 @@ export function ImageUploader({
     setState(value ? { kind: "ready", url: value } : { kind: "empty" });
   }, [value]);
 
+  const busyChangeRef = useRef(onBusyChange);
+  busyChangeRef.current = onBusyChange;
+
   useEffect(() => {
     /*
      * `crop` مشغولة أيضاً. كانت مستثناة، فيختار الأدمن صورة جديدة ويضبط
@@ -117,6 +120,18 @@ export function ImageUploader({
       state.kind === "uploading";
     onBusyChange?.(busy);
   }, [onBusyChange, state.kind]);
+
+  useEffect(() => {
+    /*
+     * الرافع المُزال ليس مشغولاً.
+     *
+     * بدون هذا يبقى «مشغول» عالقاً عند صاحب النموذج بعد إغلاقه: الأدمن يختار
+     * غلافاً ويصل إلى القصّ ثم يُلغي، فتُزال الشاشة والحالة `true` كما هي —
+     * ويبقى زرّ الحفظ معطّلاً في كل فتحة تالية برسالة «أنهِ اعتماد صورة
+     * الغلاف أولاً» وليس هناك صورة أصلاً. مخرجه الوحيد إعادة تحميل الصفحة.
+     */
+    return () => busyChangeRef.current?.(false);
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;

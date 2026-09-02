@@ -188,6 +188,40 @@ describe('اشتقاق النطاقات من البيئة', () => {
     expect(us.connect).toContain('https://us-assets.i.posthog.com');
   });
 
+  it('يسمح للمتصفّح بالرفع المباشر إلى R2 بشكليه', () => {
+    const hosts = resolveCspHosts({
+      ...PROD_ENV,
+      R2_ENDPOINT: 'https://8b8daa0a.r2.cloudflarestorage.com',
+      R2_BUCKET_NAME: 'etra-files',
+    } as NodeJS.ProcessEnv);
+
+    // الرابط الموقّع يذهب إلى الحاوية كنطاق فرعي — وهو ما يبنيه SDK فعلاً.
+    expect(hosts.connect).toContain(
+      'https://etra-files.8b8daa0a.r2.cloudflarestorage.com',
+    );
+    expect(hosts.connect).toContain('https://8b8daa0a.r2.cloudflarestorage.com');
+  });
+
+  it('يشتقّ عنوان R2 من رقم الحساب حين لا يُضبط العنوان صراحةً', () => {
+    const hosts = resolveCspHosts({
+      ...PROD_ENV,
+      R2_ACCOUNT_ID: '8b8daa0a',
+      R2_BUCKET: 'etra-files',
+    } as NodeJS.ProcessEnv);
+
+    expect(hosts.connect).toContain(
+      'https://etra-files.8b8daa0a.r2.cloudflarestorage.com',
+    );
+  });
+
+  it('لا يفتح connect-src على R2 حين لا تخزين مضبوطاً', () => {
+    expect(
+      resolveCspHosts(PROD_ENV).connect.some((host) =>
+        host.includes('r2.cloudflarestorage.com'),
+      ),
+    ).toBe(false);
+  });
+
   it('يشتقّ نطاق Sentry من الـDSN بلا كشف قيمته', () => {
     const hosts = resolveCspHosts({
       ...PROD_ENV,

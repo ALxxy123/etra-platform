@@ -50,6 +50,16 @@ describe('ImageUploader', () => {
     expect(busy.slice(0, 160)).toContain('"crop"')
   })
 
+  /**
+   * الوجه الآخر للعطل نفسه: «مشغول» يبقى عالقاً بعد إغلاق النموذج.
+   *
+   * الأدمن يختار غلافاً فيصل إلى القصّ ثم يُلغي، فيُزال الرافع والحالة `true`
+   * — ويبقى زرّ حفظ المعسكر معطّلاً في كل فتحة تالية بلا صورة على الشاشة.
+   */
+  it('يرفع علم الانشغال عند إزالته لا يتركه عالقاً', () => {
+    expect(source).toContain('busyChangeRef.current?.(false)')
+  })
+
   it('says plainly that the picked image is not saved yet', () => {
     // معاينة بلا تحذير تُقرأ حفظاً — والصورة تضيع بصمت.
     expect(source).toContain('لم تُرفع الصورة بعد')

@@ -90,6 +90,17 @@ export class R2Storage implements IFileStorage {
       region: "auto",
       endpoint,
       credentials: { accessKeyId, secretAccessKey },
+      /*
+       * ⚠️ لا تُزَل. منذ إصدارات SDK الحديثة صار الافتراضي `WHEN_SUPPORTED`،
+       * فيحقن `PutObject` معاملَي `x-amz-sdk-checksum-algorithm=CRC32` و
+       * `x-amz-checksum-crc32` في **الرابط الموقّع نفسه** — وقيمتهما تُحسب
+       * وقت التوقيع حيث لا جسم للطلب، أي CRC32 لجسم فارغ (`AAAAAA==`).
+       * فيرفع المتصفّح الصورة، ويقارن R2 المحتوى بالبصمة الفارغة، ويردّ
+       * 400 على كل رفع. `WHEN_REQUIRED` يُسقط الحقن لأن PutObject لا يوجب
+       * بصمة، ونزاهة النقل مضمونة بـTLS وبفحص الاعتماد بعد الرفع.
+       */
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
     });
     this.logger.log(`R2 مهيّأ على الحاوية ${this.bucket} عبر ${endpoint}`);
     return this.client;

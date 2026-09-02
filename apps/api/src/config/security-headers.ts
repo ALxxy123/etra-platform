@@ -109,6 +109,30 @@ export function parseWebOrigins(
   );
 }
 
+/**
+ * أصول واجهة S3 التي يرفع إليها **المتصفّح** مباشرةً برابط موقّع.
+ *
+ * الرفع لا يمرّ بالـAPI (انظر `R2Storage`)، فـ`connect-src 'self'` لا تغطّيه:
+ * بدون هذه الأصول يحجب المتصفّح كل رفع صورة أو ملف بصمت — وهو ما كان يظهر
+ * للأدمن كـ«تعذّر رفع الصورة» بلا سبب مفهوم.
+ *
+ * ويُدرج الشكلان: عنوان الحساب (path-style) والحاوية كنطاق فرعي
+ * (virtual-hosted) — لأن SDK يختار الثاني، والأول يبقى للتوافق.
+ */
+export function r2UploadOrigins(env: NodeJS.ProcessEnv): string[] {
+  const endpoint =
+    originOf(env.R2_ENDPOINT) ??
+    (env.R2_ACCOUNT_ID?.trim()
+      ? `https://${env.R2_ACCOUNT_ID.trim()}.r2.cloudflarestorage.com`
+      : null);
+  if (!endpoint) return [];
+  const bucket = (env.R2_BUCKET_NAME ?? env.R2_BUCKET ?? 'etra-files').trim();
+  return unique([
+    endpoint,
+    bucket ? endpoint.replace('https://', `https://${bucket}.`) : null,
+  ]);
+}
+
 export type CspHosts = {
   readonly img: string[];
   readonly connect: string[];
@@ -147,6 +171,7 @@ export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
     // في كل المتصفّحات، فيُدرج الأصل صراحةً.
     ...webOrigins.map(toWebSocketOrigin),
     ...webOrigins,
+    ...r2UploadOrigins(env),
     ...splitHosts(env.CSP_CONNECT_HOSTS),
   ]);
 
