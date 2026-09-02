@@ -336,13 +336,13 @@ describeE2E('المسار المالي (e2e)', () => {
       .expect(400);
   });
 
-  it('يرفض شراء دورة يملكها الطالب أصلاً بدل تحصيل مبلغ ثانٍ', async () => {
+  it('يرفض شراء معسكر يملكه الطالب أصلاً بدل تحصيل مبلغ ثانٍ', async () => {
     const res = await http()
       .post('/api/payments/course')
       .set('Authorization', `Bearer ${studentToken}`)
       .send({ courseId })
       .expect(400);
-    expect(JSON.stringify(res.body)).toContain('مسجّل في هذه الدورة');
+    expect(JSON.stringify(res.body)).toContain('مسجّل في هذا المعسكر');
   });
 
   it('دفعة معلّقة تحجز حصة الكوبون فلا يُتجاوز الحد بعمليات متوازية', async () => {

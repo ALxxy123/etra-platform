@@ -100,13 +100,13 @@ describeE2E('التوثيق الطلابي وخصمه (e2e)', () => {
     });
     const course = await prisma.course.create({
       data: {
-        title: 'دورة مدفوعة',
-        slug: 'paid-course',
+        title: 'معسكر مدفوع',
+        slug: 'paid-bootcamp',
         description: 'وصف',
         price: LIST_PRICE,
         isFree: false,
         status: 'PUBLISHED',
-        kind: 'COURSE',
+        kind: 'BOOTCAMP',
         categoryId: category.id,
         mentorId: mentor.id,
         createdById: mentor.id,
