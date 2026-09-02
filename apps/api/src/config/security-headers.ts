@@ -150,6 +150,15 @@ export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
     env.EXTRA_CORS_ORIGINS,
   ).map((origin) => originOf(origin));
 
+  // روابط الرفع الموقّعة تتجه إلى واجهة S3 نفسها، لا إلى نطاق العرض العام.
+  const r2Endpoint =
+    originOf(env.R2_ENDPOINT) ??
+    originOf(
+      env.R2_ACCOUNT_ID
+        ? `https://${env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`
+        : undefined,
+    );
+
   const img = unique([
     'https://files.etra.sa',
     'https://cdn.etra.sa',
@@ -162,6 +171,10 @@ export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
     originOf(env.NEXT_PUBLIC_POSTHOG_HOST) ?? 'https://eu.i.posthog.com';
   const connect = unique([
     posthog,
+    // وجهة Beacon الخاصة بـCloudflare Web Analytics.
+    'https://cloudflareinsights.com',
+    // وجهة PUT للرفع المباشر إلى R2 عبر الرابط الموقّع.
+    r2Endpoint,
     // posthog-js يجلب إعداداته من نطاق الأصول المرافق (eu-assets/us-assets).
     posthog.replace(/:\/\/([a-z]+)\.i\./, '://$1-assets.i.'),
     originOf(env.NEXT_PUBLIC_SENTRY_DSN),
@@ -239,6 +252,8 @@ export function buildHtmlDirectives(
     'script-src': [
       "'self'",
       'https://stream-embed.streampay.sa',
+      // Cloudflare يحقن Web Analytics في HTML عند تفعيله على النطاق.
+      'https://static.cloudflareinsights.com',
       ...hashes.scripts,
     ],
     'style-src': ["'self'", ...hashes.styles],

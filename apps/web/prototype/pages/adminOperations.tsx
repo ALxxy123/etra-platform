@@ -32,6 +32,7 @@ type AdminTicket = {
   category: string;
   priority: string;
   status: string;
+  createdAt: string;
   lastReplyAt: string;
   user: TicketUser;
   _count?: { messages: number };
@@ -76,6 +77,18 @@ const STATUS_TABS: Array<{ label: string; value: string | null }> = [
   { label: "محلولة", value: "RESOLVED" },
   { label: "مغلقة", value: "CLOSED" },
 ];
+
+function ticketCreatedOn(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  return new Intl.DateTimeFormat("ar-SA", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Riyadh",
+    calendar: "gregory",
+    numberingSystem: "arab",
+  }).format(date);
+}
 
 function priorityTone(priority: string): "error" | "warning" | "gray" {
   if (priority === "HIGH") return "error";
@@ -216,6 +229,11 @@ export function AdminSupportTickets() {
                       {TICKET_STATUS_LABELS[r.status] ?? r.status}
                     </Badge>
                   ),
+                },
+                {
+                  key: "createdAt",
+                  header: "التاريخ والوقت",
+                  render: (r) => ticketCreatedOn(r.createdAt),
                 },
                 {
                   key: "m",
