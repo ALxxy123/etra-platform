@@ -170,8 +170,10 @@ export class CoursesService {
     return this.guardSlug(() =>
       this.courses.create({
         ...rest,
-        ...relationFor('category', categoryId),
-        ...relationFor('mentor', mentorId),
+        // على الإنشاء لا وجود لارتباط يُفكّ: `null` يعني «بلا مرشد/تصنيف»،
+        // فيُسقَط المفتاح. تمريره كـ`disconnect` كان يرتدّ 500 من Prisma.
+        ...connectFor('category', categoryId),
+        ...connectFor('mentor', mentorId),
         createdBy: { connect: { id: createdById } },
         ...(input.status === 'PUBLISHED' ? { publishedAt: new Date() } : {}),
       } as Prisma.CourseCreateInput),
@@ -293,7 +295,15 @@ export function stripCommerceFields<T extends Record<string, unknown>>(
   return out;
 }
 
-/** `null` يفكّ الارتباط، و`undefined` يتركه كما هو. */
+/** على الإنشاء: `null` و`undefined` سواء — كلاهما «بلا ارتباط» فيُسقَط المفتاح. */
+function connectFor(
+  name: 'mentor' | 'category',
+  id: string | null | undefined,
+): Record<string, unknown> {
+  return id == null ? {} : { [name]: { connect: { id } } };
+}
+
+/** على التعديل: `null` يفكّ الارتباط، و`undefined` يتركه كما هو. */
 function relationFor(
   name: 'mentor' | 'category',
   id: string | null | undefined,

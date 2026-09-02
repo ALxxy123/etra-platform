@@ -109,6 +109,67 @@ function expectPublicCourse(result: object) {
   });
 }
 
+/*
+ * رُصد في الإنتاج (2026-09-02): إنشاء معسكر بلا مرشد ولا تصنيف كان يرتدّ 500.
+ * نموذج الأدمن يرسل `mentorId: null` صراحةً حين لا يُختار مرشد، و`null` كان
+ * يُترجَم إلى `disconnect` — وهو تعبير تعديل لا إنشاء، فترفضه Prisma. على
+ * الإنشاء «لا مرشد» يعني ببساطة إسقاط المفتاح.
+ */
+describe('CoursesService.create — علاقات فارغة', () => {
+  function createdData(repository: {
+    create: ReturnType<typeof vi.fn>;
+  }): Record<string, unknown> {
+    return repository.create.mock.calls[0]?.[0] as Record<string, unknown>;
+  }
+
+  function createService() {
+    const repository = {
+      findBySlug: vi.fn().mockResolvedValue(null),
+      create: vi.fn().mockImplementation((data) => Promise.resolve(data)),
+    };
+    return {
+      repository,
+      service: new CoursesService(repository as never, {} as never),
+    };
+  }
+
+  const draft = {
+    title: 'معسكر البنية التحتية والشبكات',
+    slug: 'enterprise-network-infrastructure-bootcamp',
+    description: 'وصف',
+    price: 0,
+    isFree: true,
+    status: 'DRAFT',
+  };
+
+  it('mentorId/categoryId بقيمة null لا يولّدان disconnect', async () => {
+    const { repository, service } = createService();
+
+    await service.create(
+      { ...draft, mentorId: null, categoryId: null } as never,
+      'admin-1',
+    );
+
+    const data = createdData(repository);
+    expect(data).not.toHaveProperty('mentor');
+    expect(data).not.toHaveProperty('category');
+    expect(data.createdBy).toEqual({ connect: { id: 'admin-1' } });
+  });
+
+  it('المعرّف الموجود يُربط بـconnect', async () => {
+    const { repository, service } = createService();
+
+    await service.create(
+      { ...draft, mentorId: 'm1', categoryId: 'cat-1' } as never,
+      'admin-1',
+    );
+
+    const data = createdData(repository);
+    expect(data.mentor).toEqual({ connect: { id: 'm1' } });
+    expect(data.category).toEqual({ connect: { id: 'cat-1' } });
+  });
+});
+
 describe('CoursesService public privacy', () => {
   it('omits private fields from anonymous course lists while preserving public fields', async () => {
     const result = await publicService().service.listPublic({
