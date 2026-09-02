@@ -125,9 +125,14 @@ export class AuthService {
 
     // رمز التسجيل لا يعيد إحياء حساب غيّرت الإدارة حالته بعد إصدار الرمز.
     // التسجيل وحده ينتقل من PENDING إلى ACTIVE؛ أما LOGIN فيتطلب حساباً نشطاً.
-    const allowedStatus =
-      input.purpose === 'REGISTER' ? 'PENDING' : 'ACTIVE';
-    if (user.status !== allowedStatus) {
+    //
+    // وحسابٌ نشطٌ أصلاً يمرّ في مسار REGISTER: الحكم عليه للرمز لا للحالة.
+    // رمزُه مُستهلَك فيردّ `otp.verify` بـ«الرمز غير صحيح أو منتهي الصلاحية»
+    // (400). والردّ بـ401 «الحساب غير نشط» كان يكذب — الحساب نشط — ويصنع
+    // كاشفاً للحسابات: 401 لمن فُعّل بريده و400 لمن لا وجود له.
+    const acceptable =
+      input.purpose === 'REGISTER' ? ['PENDING', 'ACTIVE'] : ['ACTIVE'];
+    if (!acceptable.includes(user.status)) {
       throw new UnauthorizedException(
         user.status === 'SUSPENDED'
           ? 'الحساب موقوف، تواصل مع الدعم'

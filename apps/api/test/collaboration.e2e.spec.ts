@@ -14,7 +14,7 @@ import {
 import type { PrismaService } from '../src/database/prisma/prisma.service';
 
 /**
- * الجلسات المباشرة والمجتمع والمحادثات ومحرر الأكواد على قاعدة حقيقية.
+ * الجلسات المباشرة والمجتمع والمحادثات على قاعدة حقيقية.
  *
  * التركيز على القواعد التي لا يكشفها اختبار الوحدة: قيود القاعدة (حجز الفتحة
  * مرتين)، وحدود الصلاحية عبر HTTP، وفلتر الكلمات المشترك.
@@ -304,6 +304,7 @@ describeE2E('التعاون: جلسات ومجتمع ومحادثات (e2e)', ()
   // ═════════════════════════════ المجتمع ═════════════════════════════
 
   let categoryId = '';
+  let spaceId = '';
   let threadId = '';
   let replyId = '';
 
@@ -427,10 +428,68 @@ describeE2E('التعاون: جلسات ومجتمع ومحادثات (e2e)', ()
       .expect(201);
   });
 
+  /**
+   * المجتمع مقصور على مشتركي المعسكرات (`community-access.ts`): لكل معسكر
+   * مساحته يدخلها من فيه ومرشده والإدارة، والفئات العامة القديمة أرشيف لا
+   * يُنشر فيه. فمواضيع ما بعدها تُنشر في مساحة معسكرٍ فيه الطالب والغريب معاً.
+   */
+  it('يفتح المعسكر مساحته لمشتركيه ويحجبها عن غيرهم', async () => {
+    const bootcamp = await prisma.course.create({
+      data: {
+        title: 'معسكر الواجهات',
+        slug: 'frontend-bootcamp',
+        kind: 'BOOTCAMP',
+        status: 'PUBLISHED',
+        mentorId,
+      },
+    });
+    await prisma.enrollment.createMany({
+      data: [
+        { courseId: bootcamp.id, studentId, status: 'ACTIVE' },
+        { courseId: bootcamp.id, studentId: strangerId, status: 'ACTIVE' },
+      ],
+    });
+
+    // المساحة تُنشأ عند أول دخول للقائمة — لا مسار إنشاء يدوي لمساحة معسكر
+    const list = await auth(
+      http().get('/api/community/categories'),
+      studentToken,
+    ).expect(200);
+    const space = await prisma.forumCategory.findFirstOrThrow({
+      where: { courseId: bootcamp.id },
+    });
+    spaceId = space.id;
+    expect(unwrap<Array<{ id: string }>>(list.body).map((c) => c.id)).toContain(
+      spaceId,
+    );
+
+    // ومن ليس في المعسكر لا يراها ولا ينشر فيها — و«غير موجودة» لا «ممنوع»
+    const codes = await captureOtpCodes(app);
+    const outsiderToken = await registerAndVerify(http, codes, {
+      fullName: 'طالب خارج المعسكر',
+      email: 'outsider@collab.test',
+      password: 'OutsiderPass123',
+    });
+    const outsiderList = await auth(
+      http().get('/api/community/categories'),
+      outsiderToken,
+    ).expect(200);
+    expect(
+      unwrap<Array<{ id: string }>>(outsiderList.body).map((c) => c.id),
+    ).not.toContain(spaceId);
+    await auth(http().post('/api/community/threads'), outsiderToken)
+      .send({
+        categoryId: spaceId,
+        title: 'موضوع من خارج المعسكر',
+        body: 'نصّ طويل بما يكفي لتجاوز الحد الأدنى.',
+      })
+      .expect(404);
+  });
+
   it('ينشر الطالب موضوعاً', async () => {
     const res = await auth(http().post('/api/community/threads'), studentToken)
       .send({
-        categoryId,
+        categoryId: spaceId,
         title: 'كيف أبدأ في تعلم React؟',
         body: 'أبحث عن مسار عملي للبدء في تطوير الواجهات.',
       })
@@ -446,7 +505,7 @@ describeE2E('التعاون: جلسات ومجتمع ومحادثات (e2e)', ()
 
     await auth(http().post('/api/community/threads'), studentToken)
       .send({
-        categoryId,
+        categoryId: spaceId,
         title: 'عنوان فيه كلمةسيئة هنا',
         body: 'نصّ الموضوع الطويل بما يكفي للتحقق.',
       })
@@ -656,52 +715,6 @@ describeE2E('التعاون: جلسات ومجتمع ومحادثات (e2e)', ()
       .expect(201);
   });
 
-  // ═══════════════════════════ محرر الأكواد ═══════════════════════════
-
-  it('يحفظ الطالب مقتطفاً ويستعيده، والحفظ فوقيّ لا تراكمي', async () => {
-    await auth(http().put('/api/playground/snippet'), studentToken)
-      .send({ language: 'python', source: 'print("مرحبا")' })
-      .expect(200);
-
-    await auth(http().put('/api/playground/snippet'), studentToken)
-      .send({
-        language: 'python',
-        source: 'print("نسخة محدثة")',
-        lastOutput: 'نسخة محدثة',
-      })
-      .expect(200);
-
-    const res = await auth(
-      http().get('/api/playground/snippet?language=python'),
-      studentToken,
-    ).expect(200);
-    const snippet = unwrap<{ source: string; lastOutput: string }>(res.body);
-    expect(snippet.source).toBe('print("نسخة محدثة")');
-    expect(snippet.lastOutput).toBe('نسخة محدثة');
-
-    const all = await prisma.codeSnippet.findMany({ where: { userId: studentId } });
-    expect(all).toHaveLength(1);
-  });
-
-  it('يرفض لغة خارج القائمة المدعومة', async () => {
-    await auth(http().put('/api/playground/snippet'), studentToken)
-      .send({ language: 'brainfuck', source: '+++' })
-      .expect(400);
-  });
-
-  it('يمنع حفظ مقتطف على درس لا يملك الطالب وصولاً إليه', async () => {
-    const course = await prisma.course.create({
-      data: { title: 'دورة مغلقة', slug: 'closed-course', status: 'PUBLISHED' },
-    });
-    const courseModule = await prisma.module.create({
-      data: { courseId: course.id, title: 'وحدة' },
-    });
-    const lesson = await prisma.lesson.create({
-      data: { moduleId: courseModule.id, title: 'درس مغلق', type: 'TEXT' },
-    });
-
-    await auth(http().put('/api/playground/snippet'), studentToken)
-      .send({ lessonId: lesson.id, language: 'python', source: 'x = 1' })
-      .expect(403);
-  });
+  // محرر الأكواد (`/api/playground`) حُذف موديولُه في f62f4bc مع إسقاط
+  // `unsafe-eval` من سياسة الأمن، فاختباراته حُذفت معه.
 });
