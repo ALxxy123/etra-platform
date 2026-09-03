@@ -327,7 +327,11 @@ export class BootcampsService {
 
   /** المسجّلون في معسكر بحضورهم — يقرؤها الأدمن قبل إصدار الشهادات. */
   async participants(courseId: string) {
-    const [enrollments, sessions] = await Promise.all([
+    const [course, enrollments, sessions] = await Promise.all([
+      this.prisma.course.findUnique({
+        where: { id: courseId },
+        select: { isFree: true, price: true },
+      }),
       this.prisma.enrollment.findMany({
         where: {
           courseId,
@@ -344,6 +348,27 @@ export class BootcampsService {
         select: { participants: { select: { studentId: true, attended: true } } },
       }),
     ]);
+
+    /*
+     * المعسكر المجاني: كل مسجّل دفع صفراً وهو بالتعريف مدفوع.
+     * المعسكر المدفوع: نبحث عن دفعة `PAID` للطالب على هذا المعسكر بالذات.
+     * غياب الدفعة لا يعني بالضرورة احتيالاً — قد يكون اشترك قبل أن يُضاف السعر
+     * أو عبر إضافة يدوية — لكن الأدمن يرى المعلومة ويقرّر.
+     */
+    const courseIsFree = !course || course.isFree || Number(course.price) === 0;
+    let paidStudentIds = new Set<string>();
+    if (!courseIsFree && enrollments.length > 0) {
+      const studentIds = enrollments.map((e) => e.student.id);
+      const payments = await this.prisma.payment.findMany({
+        where: {
+          courseId,
+          userId: { in: studentIds },
+          status: 'PAID',
+        },
+        select: { userId: true },
+      });
+      paidStudentIds = new Set(payments.map((p) => p.userId));
+    }
 
     const total = sessions.length;
     const attendedBy = new Map<string, number>();
@@ -364,6 +389,12 @@ export class BootcampsService {
         totalSessions: total,
         // النسبة تُحسب هنا لا في الواجهة: قرار الشهادة يُبنى عليها.
         attendanceRate: total ? Math.round((attended / total) * 100) : 0,
+        /*
+         * هل دفع هذا الطالب ثمن المعسكر؟ للمجاني دائماً true.
+         * للمدفوع: true فقط إن وُجدت دفعة PAID باسمه على هذا المعسكر.
+         * يعرضها الأدمن قبل قرار إصدار الشهادة.
+         */
+        hasPaid: courseIsFree || paidStudentIds.has(enrollment.student.id),
       };
     });
   }

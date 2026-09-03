@@ -181,7 +181,10 @@ export class CertificatesService {
   async issueForEnrollment(enrollmentId: string, actor?: Pick<AuthUser, 'id' | 'role'>) {
     const enrollment = await this.prisma.enrollment.findFirst({
       where: { id: enrollmentId, deletedAt: null },
-      select: { id: true, studentId: true, courseId: true, status: true, course: { select: { mentorId: true } } },
+      select: {
+        id: true, studentId: true, courseId: true, status: true,
+        course: { select: { mentorId: true, isFree: true, price: true } },
+      },
     });
     if (!enrollment) throw new NotFoundException('التسجيل غير موجود');
     if (!['ACTIVE', 'COMPLETED'].includes(enrollment.status)) {
@@ -191,6 +194,33 @@ export class CertificatesService {
     }
     if (actor?.role === ROLES.MENTOR && enrollment.course.mentorId !== actor.id) {
       throw new ForbiddenException('لا يمكنك تسليم شهادة لمعسكر لا تشرف عليه');
+    }
+
+    /*
+     * لا شهادة لمن لم يدفع ثمن معسكر مدفوع.
+     *
+     * `enrollment` وُجد دون دفعة قد يعني: انضمّ قبل أن يُضاف السعر، أو
+     * أُضيف يدوياً، أو تسجيل عبر باگ. المال أُخذ لدى المدفوع فالأولى
+     * التحقّق منه قبل إصدار وثيقة رسمية.
+     *
+     * الأدمن مقيَّد هنا مثل المرشد: لا شهادة بلا دفعة إلا للمجاني.
+     */
+    const courseIsFree =
+      enrollment.course.isFree || Number(enrollment.course.price) === 0;
+    if (!courseIsFree) {
+      const payment = await this.prisma.payment.findFirst({
+        where: {
+          userId: enrollment.studentId,
+          courseId: enrollment.courseId,
+          status: 'PAID',
+        },
+        select: { id: true },
+      });
+      if (!payment) {
+        throw new BadRequestException(
+          'لا تُصدر شهادة لطالب لم يُسدَّد ثمن المعسكر — تحقّق من سجلّ المدفوعات',
+        );
+      }
     }
     const existing = await this.prisma.certificate.findUnique({ where: { enrollmentId } });
     if (existing) {

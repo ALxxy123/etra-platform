@@ -12,6 +12,7 @@ function build() {
     },
     enrollment: { findFirst: vi.fn(), update: vi.fn() },
     certificate: { findUnique: vi.fn() },
+    payment: { findFirst: vi.fn().mockResolvedValue({ id: 'pay-1' }) },
   };
   const service = new CertificatesService(
     prisma as never,
@@ -39,7 +40,7 @@ describe('CertificatesService template administration', () => {
   it('rejects a mentor issuing for another mentor bootcamp', async () => {
     const { service, prisma } = build();
     prisma.course.findFirst.mockResolvedValue({ id: 'course-1', mentorId: 'other' });
-    prisma.enrollment.findFirst.mockResolvedValue({ id: 'e1', studentId: 's1', courseId: 'course-1', status: 'ACTIVE', course: { mentorId: 'other' } });
+    prisma.enrollment.findFirst.mockResolvedValue({ id: 'e1', studentId: 's1', courseId: 'course-1', status: 'ACTIVE', course: { mentorId: 'other', isFree: false, price: 500 } });
     await expect(service.issueForEnrollment('e1', { id: 'mentor-1', role: 'MENTOR' } as never)).rejects.toBeInstanceOf(ForbiddenException);
   });
 
@@ -48,7 +49,7 @@ describe('CertificatesService template administration', () => {
     const existing = { id: 'certificate-1', enrollmentId: 'e1', emailedAt: null };
     prisma.enrollment.findFirst.mockResolvedValue({
       id: 'e1', studentId: 's1', courseId: 'course-1', status: 'ACTIVE',
-      course: { mentorId: 'mentor-1' },
+      course: { mentorId: 'mentor-1', isFree: false, price: 500 },
     });
     prisma.enrollment.update.mockResolvedValue(undefined);
     prisma.certificate.findUnique.mockResolvedValue(existing);
@@ -60,6 +61,34 @@ describe('CertificatesService template administration', () => {
       data: { status: 'COMPLETED', completedAt: expect.any(Date) },
     });
     expect(result).toEqual({ certificate: existing, alreadyIssued: true, emailed: false });
+  });
+
+  it('rejects issuing a certificate when the student has no PAID payment on a paid bootcamp', async () => {
+    const { service, prisma } = build();
+    prisma.enrollment.findFirst.mockResolvedValue({
+      id: 'e1', studentId: 's1', courseId: 'course-1', status: 'ACTIVE',
+      course: { mentorId: 'mentor-1', isFree: false, price: 500 },
+    });
+    prisma.payment.findFirst.mockResolvedValue(null); // لا دفعة
+    await expect(
+      service.issueForEnrollment('e1', { id: 'admin-1', role: 'ADMIN' } as never),
+    ).rejects.toThrow(/لم يُسدَّد ثمن/);
+  });
+
+  it('allows issuing a certificate for a free bootcamp without a payment record', async () => {
+    const { service, prisma } = build();
+    const existing = { id: 'cert-free', enrollmentId: 'e2', emailedAt: null };
+    prisma.enrollment.findFirst.mockResolvedValue({
+      id: 'e2', studentId: 's2', courseId: 'course-free', status: 'ACTIVE',
+      course: { mentorId: 'mentor-1', isFree: true, price: 0 },
+    });
+    prisma.certificate.findUnique.mockResolvedValue(existing);
+    prisma.enrollment.update.mockResolvedValue(undefined);
+
+    // payment.findFirst يجب ألا يُنادى أصلاً للمجاني
+    const result = await service.issueForEnrollment('e2', { id: 'admin-1', role: 'ADMIN' } as never);
+    expect(prisma.payment.findFirst).not.toHaveBeenCalled();
+    expect(result.alreadyIssued).toBe(true);
   });
 
   it('rejects preview images outside the configured storage origin', async () => {

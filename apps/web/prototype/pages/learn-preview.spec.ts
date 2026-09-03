@@ -46,19 +46,25 @@ describe('مسار قراءة التقدّم', () => {
 })
 
 describe('روابط الفيديو المضمّنة', () => {
+  const EXPECTED = 'https://www.youtube-nocookie.com/embed/x9MH1-uPnpI?playsinline=1&rel=0&modestbranding=1&enablejsapi=1&iv_load_policy=3'
+
   it('تحوّل رابط مشاهدة YouTube إلى رابط المشغّل المضمّن', () => {
-    expect(
-      embeddedVideoUrl('https://www.youtube.com/watch?v=x9MH1-uPnpI'),
-    ).toBe('https://www.youtube.com/embed/x9MH1-uPnpI?playsinline=1&rel=0&disablekb=1&modestbranding=1')
+    expect(embeddedVideoUrl('https://www.youtube.com/watch?v=x9MH1-uPnpI')).toBe(EXPECTED)
   })
 
   it('تدعم الروابط المختصرة وShorts', () => {
-    expect(embeddedVideoUrl('https://youtu.be/x9MH1-uPnpI')).toBe(
-      'https://www.youtube.com/embed/x9MH1-uPnpI?playsinline=1&rel=0&disablekb=1&modestbranding=1',
-    )
-    expect(embeddedVideoUrl('https://youtube.com/shorts/x9MH1-uPnpI')).toBe(
-      'https://www.youtube.com/embed/x9MH1-uPnpI?playsinline=1&rel=0&disablekb=1&modestbranding=1',
-    )
+    expect(embeddedVideoUrl('https://youtu.be/x9MH1-uPnpI')).toBe(EXPECTED)
+    expect(embeddedVideoUrl('https://youtube.com/shorts/x9MH1-uPnpI')).toBe(EXPECTED)
+  })
+
+  it('يستخدم نطاق youtube-nocookie.com لتقليل التتبّع', () => {
+    const url = embeddedVideoUrl('https://www.youtube.com/watch?v=x9MH1-uPnpI')
+    expect(url).toContain('youtube-nocookie.com')
+    expect(url).not.toContain('youtube.com/embed')
+  })
+
+  it('يُفعّل IFrame API لدعم التحكّم في الصوت', () => {
+    expect(embeddedVideoUrl('https://www.youtube.com/watch?v=x9MH1-uPnpI')).toContain('enablejsapi=1')
   })
 
   it('تترك ملف الفيديو المباشر للمشغّل الأصلي وترفض النطاقات المنتحلة', () => {

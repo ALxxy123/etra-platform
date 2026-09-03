@@ -326,10 +326,16 @@
   margin: 14px 0;
 }
 
+/*
+ * التخطيط: في RTL العمود الأول (الشريط الجانبي) يظهر على اليمين.
+ * الشريط الجانبي عرض ثابت 300px، والمحتوى يأخذ باقي المساحة.
+ * align-items: start يمنع الشريط من التمدد ليملأ ارتفاع المحتوى الطويل.
+ */
 .student-player-layout {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr);
   gap: 22px;
+  align-items: start;
 }
 
 .student-lesson-sidebar {
@@ -337,46 +343,137 @@
   border-radius: 18px;
   background: #fff;
   border: 1px solid rgba(82, 52, 183, 0.12);
+  overflow-y: auto;
+  max-height: calc(100vh - 160px);
 }
 
 .student-lesson-sidebar h2 {
   margin: 0 0 16px;
-  font-size: 20px;
+  font-size: 18px;
+  font-weight: 800;
+  color: #111827;
 }
 
 .student-lesson-sidebar details {
-  padding: 12px 0;
+  padding: 10px 0;
   border-bottom: 1px solid #eeeaf9;
 }
 
+.student-lesson-sidebar details:last-child {
+  border-bottom: none;
+}
+
+/*
+ * summary بـflex: العنوان يملأ المساحة، وعدد الدروس يأتي بعده، وأيقونة المتصفح
+ * الافتراضية (▶) تبقى يميناً عبر list-style-position. نُزيل السلوك الافتراضي
+ * الذي يُحرّك الأيقونة لليسار ونعيد بناءه بـgap + order.
+ * dir="auto" على span العنوان يجعل العناوين الإنجليزية تُقرأ صحيحاً.
+ */
 .student-lesson-sidebar summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   cursor: pointer;
-  font-weight: 800;
+  list-style: none; /* يُزيل الأيقونة الافتراضية لنستبدلها */
+  padding: 4px 0;
 }
 
-.student-lesson-sidebar summary span {
-  float: left;
+/* نضع سهم مخصّص بدل الأيقونة الافتراضية للمتصفح */
+.student-lesson-sidebar summary::after {
+  content: '›';
+  flex: none;
+  font-size: 18px;
+  line-height: 1;
   color: #8a7ca8;
-  font-size: 12px;
+  transform: rotate(90deg);
+  transition: transform 0.2s ease;
+  margin-inline-start: auto;
 }
 
+.student-lesson-sidebar details[open] > summary::after {
+  transform: rotate(270deg);
+}
+
+/* لنظافة WebKit */
+.student-lesson-sidebar summary::-webkit-details-marker {
+  display: none;
+}
+
+.sidebar-module__title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+  font-size: 14px;
+  color: #111827;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
+.sidebar-module__count {
+  flex: none;
+  font-size: 12px;
+  color: #8a7ca8;
+  white-space: nowrap;
+}
+
+/*
+ * أزرار الدروس: flex لمحاذاة الأيقونة والنص.
+ * font-size أصغر قليلاً لجعل القائمة أهدأ بصريًا.
+ * cursor: pointer صريح لأن بعض المتصفحات لا تضيفه تلقائيًا للـbutton.
+ */
 .student-lesson-sidebar button {
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   width: 100%;
-  margin-top: 10px;
-  padding: 10px 12px;
+  margin-top: 4px;
+  padding: 9px 10px;
   border: none;
-  border-radius: 12px;
+  border-radius: 10px;
   background: transparent;
   text-align: start;
   color: #6b7280;
   font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.45;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.student-lesson-sidebar button:hover {
+  background: rgba(82, 52, 183, 0.06);
+  color: #374151;
 }
 
 .student-lesson-sidebar button.is-current {
   color: #5234b7;
   background: #f1ebff;
-  font-weight: 800;
+  font-weight: 700;
+}
+
+.student-lesson-sidebar button.is-current .sidebar-lesson__icon {
+  color: #5234b7;
+}
+
+/*
+ * الأيقونة: ثابتة الحجم، مصطفة مع أول سطر من النص.
+ * margin-top الصغير يُعوّض ارتفاع الخط ويجعلها تبدو في المركز بصريًا.
+ */
+.sidebar-lesson__icon {
+  flex: none;
+  width: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+  font-size: 12px;
+  color: #9ca3af;
+}
+
+.sidebar-lesson__title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .student-video-box {
@@ -844,6 +941,19 @@
   .student-profile-layout,
   .student-community-layout {
     grid-template-columns: 1fr;
+  }
+
+  /*
+   * على الشاشات الضيقة يأتي الفيديو أولاً والشريط الجانبي بعده.
+   * في RTL الشريط هو العمود الأول فيظهر فوق الفيديو بلا هذا التصحيح.
+   */
+  .student-player-layout > .student-lesson-sidebar {
+    order: 2;
+    max-height: none;
+  }
+
+  .student-player-layout > .student-player-panel {
+    order: 1;
   }
 }
 

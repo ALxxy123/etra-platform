@@ -12,7 +12,7 @@ import './adminCertificateTemplate.css';
 type Key = 'studentName' | 'courseTitle' | 'certificateNumber' | 'issuedAt' | 'verificationCode' | 'verifyUrl' | 'mentorName';
 type Field = { key: Key; x: number; y: number; width: number; fontSize: number; color: string; align: 'left' | 'center' | 'right' };
 type Template = { backgroundUrl: string; backgroundKey: string; width: number; height: number; fields: Field[] };
-type Participant = { enrollmentId: string; attendanceRate: number; student: { fullName: string; email: string } };
+type Participant = { enrollmentId: string; attendanceRate: number; hasPaid: boolean; student: { fullName: string; email: string } };
 
 const LABELS: Record<Key, string> = {
   studentName: 'اسم الطالب', courseTitle: 'اسم المعسكر', certificateNumber: 'رقم الشهادة',
@@ -112,6 +112,6 @@ export function AdminCertificateTemplate() {
         <div className="admin-certificate-template__actions"><Button onClick={() => void save()} disabled={busy}>حفظ القالب</Button><Button variant="secondary" onClick={() => void preview()} disabled={busy}>معاينة PDF — اسم قصير وطويل</Button><Button variant="danger" onClick={() => void remove()} disabled={busy}>حذف القالب</Button></div>
       </> : <p>لم يُرفع قالب لهذا المعسكر بعد. ستبقى الشهادة الافتراضية فعالة.</p>}
     </Card>
-    <Card className="admin-certificate-template__participants"><h2>تسليم شهادات المشاركين</h2>{participants.data.map((row) => <div key={row.enrollmentId}><span>{row.student.fullName} — حضور {row.attendanceRate}%</span><Button size="sm" disabled={busy} onClick={() => void issue(row.enrollmentId)}>تسليم شهادة</Button></div>)}</Card>
+    <Card className="admin-certificate-template__participants"><h2>تسليم شهادات المشاركين</h2>{participants.data.map((row) => <div key={row.enrollmentId}><span>{row.student.fullName} — حضور {row.attendanceRate}%{row.hasPaid === false ? ' — ⚠️ لم يدفع' : ''}</span><Button size="sm" disabled={busy || row.hasPaid === false} title={row.hasPaid === false ? 'لا تُصدر شهادة لطالب لم يدفع ثمن المعسكر' : undefined} onClick={() => void issue(row.enrollmentId)}>تسليم شهادة</Button></div>)}</Card>
   </Container>;
 }
