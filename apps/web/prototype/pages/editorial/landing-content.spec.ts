@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const file = resolve(import.meta.dirname, "LandingPage.tsx");
+const mentorRailFile = resolve(import.meta.dirname, "MentorRail.tsx");
 
 describe("approved ETRA homepage content", () => {
   it("introduces ETRA before rendering live bootcamps", () => {
@@ -83,14 +84,23 @@ describe("approved ETRA homepage content", () => {
   });
 
   it("mentor cards show the uploaded photo at a readable size", () => {
-    const source = readFileSync(file, "utf8");
+    const pageSource = readFileSync(file, "utf8");
+    const railSource = readFileSync(mentorRailFile, "utf8");
     // الصورة من الخادم بمقاس مضاعف للشاشات عالية الكثافة، لا رقاقة ٥٨px
-    expect(source).toContain("editorial-mentor-card__photo");
-    expect(source).toContain('width={112}');
+    expect(railSource).toContain("editorial-mentor-card__photo");
+    expect(railSource).toContain('width={112}');
     // الدعوة الختامية خارج حالات التحميل — باب الانضمام لا يُغلق أبدًا
-    expect(source.indexOf("editorial-mentors__cta")).toBeGreaterThan(
-      source.lastIndexOf("</EditorialDerivedState>"),
+    expect(pageSource.indexOf("editorial-mentors__cta")).toBeGreaterThan(
+      pageSource.lastIndexOf("</EditorialDerivedState>"),
     );
+  });
+
+  it("delegates mentor presentation to the continuous rail", () => {
+    const source = readFileSync(file, "utf8");
+
+    expect(source).toContain('from "./MentorRail"');
+    expect(source).toContain("<MentorRail mentors={mentors} />");
+    expect(source).not.toContain('className="editorial-mentors__grid"');
   });
 
   it("makes the mentor rail continuous, pausable, and motion-safe", () => {

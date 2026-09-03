@@ -9,14 +9,8 @@ import { BootcampCatalogue } from "../bootcampScreens";
 import { BootcampResourceState } from "./BootcampResourceState";
 import { EditorialDerivedState } from "./EditorialDerivedState";
 import { FEATURED_MENTORS, normalizeMentorName } from "./featuredMentors";
+import { MentorRail, type EditorialMentor } from "./MentorRail";
 import "./landing-editorial.css";
-
-type EditorialMentor = {
-  id: string;
-  fullName: string;
-  avatarUrl: string | null;
-  bio: string | null;
-};
 
 const NO_BOOTCAMPS: Bootcamp[] = [];
 const isEmptyBootcamps = (rows: Bootcamp[]) => rows.length === 0;
@@ -67,16 +61,6 @@ export function landingMentors(bootcamps: Bootcamp[]): EditorialMentor[] {
   }));
 
   return [...featured, ...fromBackend];
-}
-
-function mentorInitials(fullName: string) {
-  const parts = fullName.trim().split(/\s+/).filter(Boolean);
-  return (
-    parts
-      .slice(0, 2)
-      .map((part) => part[0])
-      .join("") || "إ"
-  );
 }
 
 export function LandingPage() {
@@ -293,42 +277,7 @@ export function LandingPage() {
             hasContent={mentors.length > 0}
             emptyCopy="لا توجد ملفّات مرشدين منشورة حالياً."
           >
-            <div className="editorial-mentors__grid">
-              {mentors.map((mentor) => (
-                <article
-                  key={mentor.id}
-                  className="editorial-mentor-card"
-                >
-                  {/*
-                    صورة المرشد كما رفعها الأدمن — تُعرض بحجم واضح لا رقاقة،
-                    والحرفان الأولان احتياطٌ لمن لم تُرفع صورته بعد.
-                  */}
-                  {mentor.avatarUrl ? (
-                    <img
-                      className="editorial-mentor-card__photo"
-                      src={mentor.avatarUrl}
-                      // الاسم وحده: «المرشد فلانة» يُذكّر مرشدةً، والصيغتان
-                      // معاً («المرشد/ة») تُقرأ حرفاً حرفاً في قارئ الشاشة.
-                      alt={mentor.fullName}
-                      loading="lazy"
-                      decoding="async"
-                      width={112}
-                      height={112}
-                    />
-                  ) : (
-                    <span className="editorial-mentor-card__initials" aria-hidden>
-                      {mentorInitials(mentor.fullName)}
-                    </span>
-                  )}
-                  <h3>{mentor.fullName}</h3>
-                  {/* النبذة وحدها تُعرِّف بالمرشد. من لم تُكتب نبذته لا
-                      يُلفَّق له سطر: البطاقة تكتفي بالاسم والصورة. */}
-                  {mentor.bio ? (
-                    <p className="editorial-mentor-card__bio">{mentor.bio}</p>
-                  ) : null}
-                </article>
-              ))}
-            </div>
+            <MentorRail mentors={mentors} />
           </EditorialDerivedState>
 
           {/* الدعوة الختامية — خارج حالات التحميل: باب الانضمام مفتوح دائماً. */}

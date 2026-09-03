@@ -29,6 +29,9 @@ function MentorCard({ mentor }: { mentor: EditorialMentor }) {
   return (
     <article className="editorial-mentor-card">
       {mentor.avatarUrl ? (
+        // قد تأتي الصورة من رفع الأدمن أو من أصل محلي؛ أبعادها ثابتة هنا ولا
+        // نمرّر المصدر الديناميكي عبر مُحسّن Next كي لا يتطلّب نطاقات إضافية.
+        // eslint-disable-next-line @next/next/no-img-element
         <img
           className="editorial-mentor-card__photo"
           src={mentor.avatarUrl}
