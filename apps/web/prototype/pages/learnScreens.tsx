@@ -219,6 +219,41 @@ export function progressRequestPath(
 }
 
 /**
+ * يحوّل روابط صفحات YouTube إلى رابط مشغّل يصلح داخل iframe.
+ *
+ * رابط `watch` صفحة HTML وليس ملف فيديو؛ تمريره إلى `<video>` يترك المشغّل
+ * عند 0:00. لا نقبل إلا نطاقات YouTube الدقيقة ومعرّفاً آمناً، وتبقى روابط
+ * الملفات المباشرة (مثل MP4) لمسار المشغّل الأصلي أدناه.
+ */
+export function embeddedVideoUrl(value?: string | null): string | null {
+  if (!value) return null
+
+  try {
+    const url = new URL(value)
+    const host = url.hostname.toLowerCase().replace(/^www\./, '')
+    let videoId: string | null = null
+
+    if (host === 'youtu.be') {
+      videoId = url.pathname.split('/').filter(Boolean)[0] ?? null
+    } else if (host === 'youtube.com' || host === 'm.youtube.com') {
+      if (url.pathname === '/watch') {
+        videoId = url.searchParams.get('v')
+      } else {
+        const [kind, id] = url.pathname.split('/').filter(Boolean)
+        if (kind === 'embed' || kind === 'shorts' || kind === 'live') {
+          videoId = id ?? null
+        }
+      }
+    }
+
+    if (!videoId || !/^[A-Za-z0-9_-]{6,64}$/.test(videoId)) return null
+    return `https://www.youtube.com/embed/${videoId}?playsinline=1`
+  } catch {
+    return null
+  }
+}
+
+/**
  * شريط يُعلن أن ما يُعرض معاينة.
  *
  * بلا إعلان صريح يظنّ الأدمن أنه في حساب طالب فيتوقّع أن يُحفظ ما يفعله —
@@ -477,6 +512,7 @@ function LessonMedia({
         : Promise.resolve(null),
     [lesson.bunnyVideoId],
   )
+  const embeddedUrl = embeddedVideoUrl(lesson.videoUrl)
 
   if (lesson.type === 'TEXT') {
     return lesson.content ? (
@@ -523,6 +559,19 @@ function LessonMedia({
         />
       )
     }
+  }
+
+  if (embeddedUrl) {
+    return (
+      <iframe
+        className="learn-video-frame"
+        src={embeddedUrl}
+        title={lesson.title}
+        allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+        referrerPolicy="strict-origin-when-cross-origin"
+        allowFullScreen
+      />
+    )
   }
 
   if (lesson.videoUrl) {

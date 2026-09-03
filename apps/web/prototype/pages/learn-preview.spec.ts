@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 // الوحدة تُصيَّر بـJSX الكلاسيكي، فتقرأ `React` من النطاق العام عند الاستيراد.
 ;(globalThis as typeof globalThis & { React: typeof React }).React = React
 
-const { progressRequestPath } = await import('./learnScreens')
+const { embeddedVideoUrl, progressRequestPath } = await import('./learnScreens')
 
 /**
  * عقد «المعاينة كطالب».
@@ -45,7 +45,36 @@ describe('مسار قراءة التقدّم', () => {
   })
 })
 
+describe('روابط الفيديو المضمّنة', () => {
+  it('تحوّل رابط مشاهدة YouTube إلى رابط المشغّل المضمّن', () => {
+    expect(
+      embeddedVideoUrl('https://www.youtube.com/watch?v=x9MH1-uPnpI'),
+    ).toBe('https://www.youtube.com/embed/x9MH1-uPnpI?playsinline=1')
+  })
+
+  it('تدعم الروابط المختصرة وShorts', () => {
+    expect(embeddedVideoUrl('https://youtu.be/x9MH1-uPnpI')).toBe(
+      'https://www.youtube.com/embed/x9MH1-uPnpI?playsinline=1',
+    )
+    expect(embeddedVideoUrl('https://youtube.com/shorts/x9MH1-uPnpI')).toBe(
+      'https://www.youtube.com/embed/x9MH1-uPnpI?playsinline=1',
+    )
+  })
+
+  it('تترك ملف الفيديو المباشر للمشغّل الأصلي وترفض النطاقات المنتحلة', () => {
+    expect(embeddedVideoUrl('https://files.etra.sa/lesson.mp4')).toBeNull()
+    expect(
+      embeddedVideoUrl('https://youtube.com.evil.example/watch?v=x9MH1-uPnpI'),
+    ).toBeNull()
+  })
+})
+
 describe('شاشات المعاينة', () => {
+  it('لا يمرّر رابط صفحة YouTube إلى عنصر video الأصلي', () => {
+    expect(screen).toContain('embeddedVideoUrl(lesson.videoUrl)')
+    expect(screen).toContain('src={embeddedUrl}')
+  })
+
   it('تعيد استعمال شاشتي الطالب لا نسخةً ثانية تفترق عنهما', () => {
     expect(screen).toContain('<StudentCoursePage preview')
     expect(screen).toContain('<StudentLessonPage preview')

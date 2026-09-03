@@ -117,6 +117,10 @@ describe('السياسة الأساسية', () => {
       expect(directives['frame-src']).toContain(host);
     }
   });
+
+  it('تسمح بإطار مشغّل YouTube لدروس الفيديو', () => {
+    expect(directives['frame-src']).toContain('https://www.youtube.com');
+  });
 });
 
 describe('سياسة الأذونات', () => {

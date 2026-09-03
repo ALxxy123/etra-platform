@@ -769,8 +769,8 @@ function LessonForm({
         <>
           <div className="mentor-form-grid">
             <InputField
-              label="رابط الفيديو المباشر"
-              placeholder="https://..."
+              label="رابط الفيديو (YouTube أو مباشر)"
+              placeholder="https://youtube.com/watch?v=... أو https://.../video.mp4"
               hint="اتركه فارغاً إن كان الفيديو على Bunny Stream"
               value={draft.videoUrl}
               onChange={(e) => set("videoUrl", e.target.value)}

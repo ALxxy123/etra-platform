@@ -213,6 +213,7 @@ export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
     // …ثم صفحة الدفع الفعلية التي تحمل نموذج البطاقة.
     'https://billing.streampay.sa',
     'https://iframe.mediadelivery.net',
+    'https://www.youtube.com',
     ...splitHosts(env.CSP_FRAME_HOSTS),
   ]);
 

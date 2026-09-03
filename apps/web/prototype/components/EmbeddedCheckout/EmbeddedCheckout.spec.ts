@@ -107,6 +107,7 @@ describe('الدفع المضمَّن — سياسة أمن المحتوى', () 
       'https://stream-app-service.streampay.sa',
       'https://billing.streampay.sa',
       'https://iframe.mediadelivery.net',
+      'https://www.youtube.com',
     ]) {
       expect(securityHeaders).toContain(`'${host}'`)
     }
