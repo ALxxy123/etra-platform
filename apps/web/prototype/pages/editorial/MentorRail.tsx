@@ -1,0 +1,89 @@
+import React, { type CSSProperties } from "react";
+
+export type EditorialMentor = {
+  id: string;
+  fullName: string;
+  avatarUrl: string | null;
+  bio: string | null;
+};
+
+type MentorRailProps = {
+  mentors: readonly EditorialMentor[];
+};
+
+type MentorRailStyle = CSSProperties & {
+  "--mentor-rail-duration": string;
+};
+
+function mentorInitials(fullName: string) {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  return (
+    parts
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join("") || "إ"
+  );
+}
+
+function MentorCard({ mentor }: { mentor: EditorialMentor }) {
+  return (
+    <article className="editorial-mentor-card">
+      {mentor.avatarUrl ? (
+        <img
+          className="editorial-mentor-card__photo"
+          src={mentor.avatarUrl}
+          alt={mentor.fullName}
+          loading="lazy"
+          decoding="async"
+          width={112}
+          height={112}
+        />
+      ) : (
+        <span className="editorial-mentor-card__initials" aria-hidden>
+          {mentorInitials(mentor.fullName)}
+        </span>
+      )}
+      <h3>{mentor.fullName}</h3>
+      {mentor.bio ? (
+        <p className="editorial-mentor-card__bio">{mentor.bio}</p>
+      ) : null}
+    </article>
+  );
+}
+
+export function MentorRail({ mentors }: MentorRailProps) {
+  const animated = mentors.length > 1;
+  const style: MentorRailStyle = {
+    "--mentor-rail-duration": `${Math.max(mentors.length * 8, 32)}s`,
+  };
+
+  const renderGroup = (copy: "source" | "duplicate") => (
+    <div
+      className="editorial-mentors__group"
+      data-mentor-copy={copy}
+      aria-hidden={copy === "duplicate" ? true : undefined}
+    >
+      {mentors.map((mentor) => (
+        <MentorCard key={`${copy}-${mentor.id}`} mentor={mentor} />
+      ))}
+    </div>
+  );
+
+  return (
+    <div
+      className={`editorial-mentors__viewport${
+        animated ? "" : " editorial-mentors__viewport--static"
+      }`}
+      role={animated ? "region" : undefined}
+      tabIndex={animated ? 0 : undefined}
+      aria-label={
+        animated ? "مرشدو إترا — يتوقف العرض عند التركيز" : undefined
+      }
+    >
+      <div className="editorial-mentors__track" style={style}>
+        {renderGroup("source")}
+        {animated ? renderGroup("duplicate") : null}
+      </div>
+    </div>
+  );
+}
