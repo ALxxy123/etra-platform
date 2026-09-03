@@ -112,9 +112,13 @@ export function AdminCommunity() {
 
   return (
     <Container>
+      {/*
+       * العنوان كان «المجتمع» والقائمة الجانبية «المجتمع والإشراف» — اختلافٌ
+       * كافٍ ليظنّ الداخل أنه في غير الشاشة المقصودة. وُحِّدا.
+       */}
       <PageHeader
-        title="المجتمع"
-        subtitle="الفئات التي ينشر فيها المتعلّمون، والإشراف على المواضيع المنشورة."
+        title="المجتمع والإشراف"
+        subtitle="مساحة نقاش لكل معسكر يدخلها مشتركوه ومرشده، والإشراف على ما يُنشر فيها."
       />
 
       <div className="adm-tabs">
@@ -123,7 +127,7 @@ export function AdminCommunity() {
           className={tab === 'categories' ? 'is-active' : ''}
           onClick={() => setTab('categories')}
         >
-          الفئات ({formatArNumber(categories.length)})
+          المساحات ({formatArNumber(categories.length)})
         </button>
         <button
           type="button"
@@ -242,10 +246,18 @@ function CategoriesTab({
   }
 
   function remove(category: ForumCategory) {
-    const message =
-      `حذف الفئة «${category.name}»؟\n\n` +
-      'المواضيع المنشورة فيها تبقى ولا تُحذف، لكن الفئة تختفي من قائمة النشر. ' +
-      'إن كان القصد إيقاف النشر مؤقتاً فاستخدم «تعطيل» بدل الحذف.'
+    /*
+     * التحذير يفرّق بين الحالتين لأن أثرهما مختلف تماماً: حذف مساحة معسكر
+     * يقطع مشتركين دافعين عن نقاشهم، وحذف فئة قديمة لا يمسّ أحداً.
+     */
+    const message = category.courseId
+      ? `حذف مساحة معسكر «${category.name}»؟\n\n` +
+        'هذه مساحة مشتركي المعسكر — حذفها يقطعهم عن نقاشهم، وهم دفعوا ثمنه. ' +
+        'المواضيع تبقى محفوظة، لكن لا أحد يصل إليها.\n\n' +
+        'لإيقاف المواضيع الجديدة مؤقتاً استخدم «تعطيل» بدل الحذف.'
+      : `حذف الفئة «${category.name}»؟\n\n` +
+        'فئة قديمة بلا معسكر — لا يراها أي طالب أو مرشد أصلاً. ' +
+        'المواضيع المنشورة فيها تبقى ولا تُحذف.'
     if (!window.confirm(message)) return
     void run(
       () => backendDelete(`/community/categories/${category.id}`),
@@ -261,96 +273,118 @@ function CategoriesTab({
 
   return (
     <div className="adm-community-layout">
-      <Card>
-        <h3 className="adm-card-title">
-          {editingId ? 'تعديل الفئة' : 'فئة جديدة'}
-          {editingId ? (
+      {/*
+       * ⛔ لا نموذج «فئة جديدة» هنا عمداً.
+       *
+       * كان في هذا الموضع نموذج إنشاء فئة حرّة، وما ينشئه يذهب بـ`courseId
+       * = null` — و`canAccessSpace` في الخادم ترفض كل مساحة بلا معسكر لغير
+       * الأدمن. فكانت كل «فئة» يضيفها المشرف **لا يراها أي طالب أو مرشد
+       * إطلاقاً**، بينما تَعِده الشاشة بعكس ذلك. وعدٌ بلا تنفيذ أُزيل.
+       *
+       * المساحات تُشتقّ من المعسكرات وحدها: واحدة لكل معسكر، اسمها عنوانه،
+       * تُنشأ تلقائياً. ويبقى التعديل والترتيب والتعطيل متاحاً على القائم.
+       */}
+      {editingId ? (
+        <Card>
+          <h3 className="adm-card-title">
+            تعديل المساحة
             <button type="button" className="adm-link-btn" onClick={reset}>
               إلغاء
             </button>
-          ) : null}
-        </h3>
+          </h3>
 
-        <InputField
-          label="الاسم"
-          value={draft.name}
-          placeholder="تطوير الويب"
-          onChange={(e) => {
-            const name = e.target.value
-            setDraft((d) => ({
-              ...d,
-              name,
-              // الاشتقاق لا يعمل مع الاسم العربي (لا يبقى منه حرف لاتيني)،
-              // فيبقى الحقل فارغاً ويكتبه المشرف — والتلميح يوضّح ذلك.
-              slug: slugTouched ? d.slug : toSlug(name),
-            }))
-          }}
-        />
-
-        <InputField
-          label="المعرّف في الرابط (slug)"
-          value={draft.slug}
-          placeholder="web-dev"
-          hint="أحرف إنجليزية صغيرة وأرقام وشرطات فقط — يظهر في رابط الفئة."
-          error={
-            !slugValid
-              ? 'صيغة غير صالحة: أحرف إنجليزية صغيرة وأرقام وشرطات فقط.'
-              : slugTaken
-                ? 'هذا المعرّف مستخدم في فئة أخرى.'
-                : undefined
-          }
-          onChange={(e) => {
-            setSlugTouched(true)
-            setDraft((d) => ({ ...d, slug: e.target.value.trim() }))
-          }}
-        />
-
-        <TextAreaField
-          label="الوصف (اختياري)"
-          id="cat-desc"
-          rows={3}
-          value={draft.description}
-          onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
-        />
-
-        <div className="adm-form-row">
           <InputField
-            label="الترتيب"
-            type="number"
-            min={0}
-            value={draft.order}
-            hint="الأصغر يظهر أولاً."
-            onChange={(e) =>
-              setDraft((d) => ({ ...d, order: Math.max(0, Number(e.target.value) || 0) }))
-            }
+            label="الاسم"
+            value={draft.name}
+            onChange={(e) => {
+              const name = e.target.value
+              setDraft((d) => ({
+                ...d,
+                name,
+                slug: slugTouched ? d.slug : toSlug(name),
+              }))
+            }}
           />
-          <label className="adm-checkbox">
-            <input
-              type="checkbox"
-              checked={draft.isActive}
-              onChange={(e) => setDraft((d) => ({ ...d, isActive: e.target.checked }))}
-            />
-            تستقبل مواضيع جديدة
-          </label>
-        </div>
 
-        <Button variant="primary" onClick={submit} disabled={!canSubmit}>
-          {busy ? 'جارٍ الحفظ...' : editingId ? 'حفظ التعديل' : 'إضافة الفئة'}
-        </Button>
-      </Card>
+          <InputField
+            label="المعرّف في الرابط (slug)"
+            value={draft.slug}
+            hint="أحرف إنجليزية صغيرة وأرقام وشرطات فقط — يظهر في رابط المساحة."
+            error={
+              !slugValid
+                ? 'صيغة غير صالحة: أحرف إنجليزية صغيرة وأرقام وشرطات فقط.'
+                : slugTaken
+                  ? 'هذا المعرّف مستخدم في مساحة أخرى.'
+                  : undefined
+            }
+            onChange={(e) => {
+              setSlugTouched(true)
+              setDraft((d) => ({ ...d, slug: e.target.value.trim() }))
+            }}
+          />
+
+          <TextAreaField
+            label="الوصف (اختياري)"
+            id="cat-desc"
+            rows={3}
+            value={draft.description}
+            onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
+          />
+
+          <div className="adm-form-row">
+            <InputField
+              label="الترتيب"
+              type="number"
+              min={0}
+              value={draft.order}
+              hint="الأصغر يظهر أولاً."
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, order: Math.max(0, Number(e.target.value) || 0) }))
+              }
+            />
+            <label className="adm-checkbox">
+              <input
+                type="checkbox"
+                checked={draft.isActive}
+                onChange={(e) => setDraft((d) => ({ ...d, isActive: e.target.checked }))}
+              />
+              تستقبل مواضيع جديدة
+            </label>
+          </div>
+
+          <Button variant="primary" onClick={submit} disabled={!canSubmit}>
+            {busy ? 'جارٍ الحفظ...' : 'حفظ التعديل'}
+          </Button>
+        </Card>
+      ) : null}
 
       <Card>
-        <h3 className="adm-card-title">الفئات الحالية</h3>
+        <h3 className="adm-card-title">مساحات المعسكرات</h3>
+        <p className="adm-muted">
+          لكل معسكر مساحة واحدة تُنشأ تلقائياً باسمه، يدخلها مشتركوه ومرشده
+          والإدارة. لا تُضاف المساحات يدوياً — تتبع المعسكرات.
+        </p>
         {categories.length ? (
           <Table
             rowKey={(row) => row.id}
             columns={[
               {
                 key: 'name',
-                header: 'الفئة',
+                header: 'المساحة',
                 render: (row) => (
                   <div>
-                    <strong>{row.name}</strong>
+                    <strong>{row.name}</strong>{' '}
+                    {/*
+                     * الشارة تكشف ما كان الجدول يخفيه: هذا الصفّ مساحة معسكر
+                     * مباع لا فئة منتدى. بدونها كان `slug` المشتقّ من المعرّف
+                     * (`bootcamp-9f3a…`) يبدو للمشرف اسماً عشوائياً، فلا يدرك
+                     * أن «تعطيل» يُغلق مساحة مشتركين دافعين.
+                     */}
+                    {row.courseId ? (
+                      <Badge tone="info">مساحة معسكر</Badge>
+                    ) : (
+                      <Badge tone="gray">فئة قديمة — لا يراها أحد</Badge>
+                    )}
                     <code className="adm-slug">{row.slug}</code>
                     {row.description ? (
                       <p className="adm-muted">{row.description}</p>
@@ -421,10 +455,15 @@ function CategoriesTab({
           />
         ) : (
           <p className="adm-muted" style={{ fontWeight: 700 }}>
+            {/*
+             * النصّ السابق («تُضاف فئة واحدة على الأقل») كان يخالف السلوك:
+             * الفئة المُضافة يدوياً لا يراها طالب أبداً. الفراغ هنا سببه
+             * الوحيد أنه لا معسكر بعد.
+             */}
             {loading
               ? 'جارٍ التحميل...'
               : error ||
-                'لا توجد فئات بعد — المجتمع يظهر فارغاً للطلاب حتى تُضاف فئة واحدة على الأقل.'}
+                'لا توجد مساحات بعد — تُنشأ تلقائياً مع أوّل معسكر. أنشئ معسكراً من «إدارة المعسكرات».'}
           </p>
         )}
       </Card>

@@ -68,6 +68,13 @@ export type ForumCategory = {
   description?: string | null
   order: number
   isActive: boolean
+  /**
+   * المعسكر الذي تخصّه هذه المساحة — يعيده الخادم دائماً، وكان النوع يُسقطه.
+   * فبدا للمشرف أن كل صفّ «فئة» عامة، بينما هي مساحة مشتركي معسكر: `name`
+   * عنوانه و`slug` مشتقّ من معرّفه (`bootcamp-<uuid>`). وإسقاطه أخفى أن
+   * تعطيل الصفّ يُغلق مساحة معسكر مباع.
+   */
+  courseId?: string | null
 }
 
 export type ForumThreadSummary = {

@@ -53,8 +53,18 @@ export class CommunityService {
       ? []
       : await this.repository.liveEnrollmentCourseIds(user.id);
 
-    // معسكرٌ أُنشئ بعد الهجرة قد يكون بلا مساحة؛ تُنشأ عند أول دخول.
-    if (enrolled.length > 0) await this.repository.ensureSpacesFor(enrolled);
+    /*
+     * معسكرٌ أُنشئ بعد الهجرة قد يكون بلا مساحة؛ تُنشأ هنا.
+     *
+     * ⚠️ للأدمن نضمن **كل** المعسكرات لا ما هو مسجَّل فيه: لا تسجيل له، فكان
+     * الشرط `enrolled.length > 0` يتخطّى الإنشاء دائماً في مساره — فيفتح
+     * «المجتمع» بعد نشر معسكر جديد فلا يجد له مساحة، ولا شيء يشرح السبب.
+     * المساحة كانت تُخلق فعلياً بأول زيارة **طالب**، وهو ترتيب مقلوب.
+     */
+    const toEnsure = isAdmin
+      ? await this.repository.liveBootcampIds()
+      : enrolled;
+    if (toEnsure.length > 0) await this.repository.ensureSpacesFor(toEnsure);
 
     const spaces = await this.repository.listCategoriesWithOwner(isAdmin);
     return visibleSpaces(user, spaces, enrolled);

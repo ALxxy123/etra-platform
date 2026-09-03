@@ -61,6 +61,14 @@ export interface ICommunityRepository {
   findCategoryWithOwner(id: string): Promise<CategoryWithOwner | null>;
   /** معرّفات الدورات التي للمستخدم فيها تسجيل حيّ. */
   liveEnrollmentCourseIds(userId: string): Promise<string[]>;
+  /**
+   * معرّفات كل معسكر حيّ — مصدر المساحات من منظور الأدمن.
+   *
+   * الأدمن لا تسجيل له، فلا يملك قائمةً يُشتقّ منها ما يُنشأ. وبدونها كان
+   * المعسكر الجديد يبقى بلا مساحة حتى يفتح **طالبٌ** صفحة المجتمع، فيرى
+   * المشرف شاشة فارغة لا تفسّر نفسها.
+   */
+  liveBootcampIds(): Promise<string[]>;
   /** ينشئ مساحة لكل معسكر من هذه الدورات لا مساحة له. */
   ensureSpacesFor(courseIds: string[]): Promise<void>;
   findCategory(id: string): Promise<ForumCategory | null>;

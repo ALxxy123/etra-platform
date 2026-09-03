@@ -91,6 +91,21 @@ export class PrismaCommunityRepository implements ICommunityRepository {
   }
 
   /**
+   * كل معسكر حيّ — المصدر الذي يضمن به الأدمن اكتمال المساحات.
+   *
+   * لا تُقيَّد بـ`status: PUBLISHED`: مساحة المسودّة لا يراها أحد سوى الأدمن
+   * (لا تسجيلات فيها بعد)، ووجودها مسبقاً يعني أن المشرف يجدها جاهزة لحظة
+   * النشر بدل أن تُخلق بأول زيارة طالب.
+   */
+  async liveBootcampIds(): Promise<string[]> {
+    const rows = await this.prisma.course.findMany({
+      where: { kind: 'BOOTCAMP', deletedAt: null },
+      select: { id: true },
+    });
+    return rows.map((row) => row.id);
+  }
+
+  /**
    * يضمن وجود مساحة لكل معسكر من هذه الدورات.
    *
    * الهجرة عبّأت المعسكرات القائمة، لكن معسكراً يُنشأ لاحقاً كان سيبقى بلا
