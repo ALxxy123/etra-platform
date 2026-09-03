@@ -10,6 +10,7 @@ import {
   hashesFromHtml,
   originOf,
   parseWebOrigins,
+  PERMISSIONS_POLICY,
   resolveCspHosts,
   serializeCsp,
   sourceHash,
@@ -101,15 +102,38 @@ describe('السياسة الأساسية', () => {
   });
 
   /*
-   * سكربت SDK يأتي من stream-embed، لكنّ الإطار الذي يركّبه مصدره رابط الدفع
-   * نفسه على `https://streampay.sa/ds/…` — نطاق آخر. إغفاله يعني إطاراً محجوباً
-   * ورسالة «This content is blocked» بدل نموذج الدفع.
+   * سكربت SDK يأتي من stream-embed، لكنّ الإطار الذي يركّبه يمرّ بثلاث قفزات
+   * (رابط مختصر ← خدمة التوجيه ← صفحة الدفع). وCSP يفحص **كل قفزة**، فنقص
+   * أيّ حلقة يحجب الإطار ويعرض «هذا المحتوى محظور» بدل نموذج الدفع — وهو ما
+   * أوقف المبيعات فعلاً حتى 2026-09-03.
    */
-  it('تسمح بإطار صفحة الدفع المستضافة لا بنطاق SDK وحده', () => {
-    expect(directives['frame-src']).toContain('https://streampay.sa');
-    expect(directives['frame-src']).toContain(
+  it('تسمح بكل قفزات سلسلة رابط الدفع لا بالقفزة الأولى وحدها', () => {
+    for (const host of [
       'https://stream-embed.streampay.sa',
+      'https://streampay.sa',
+      'https://stream-app-service.streampay.sa',
+      'https://billing.streampay.sa',
+    ]) {
+      expect(directives['frame-src']).toContain(host);
+    }
+  });
+});
+
+describe('سياسة الأذونات', () => {
+  /*
+   * `payment=(self)` كانت تحجب Apple Pay/Google Pay داخل إطار البوابة: الإذن
+   * يُمنح للأصل المُدرَج، و`self` هي إترا لا `billing.streampay.sa`.
+   */
+  it('تفوّض الدفع لأصل البوابة لا لإترا وحدها', () => {
+    expect(PERMISSIONS_POLICY).toContain(
+      'payment=(self "https://billing.streampay.sa")',
     );
+  });
+
+  it('تُبقي الواجهات غير المستعملة مغلقة', () => {
+    for (const feature of ['camera', 'microphone', 'geolocation', 'usb']) {
+      expect(PERMISSIONS_POLICY).toContain(`${feature}=()`);
+    }
   });
 });
 

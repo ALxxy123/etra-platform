@@ -188,13 +188,30 @@ export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
     ...splitHosts(env.CSP_CONNECT_HOSTS),
   ]);
 
+  /*
+   * ⚠️ ملاحة الإطار تمرّ بثلاثة نطاقات لا واحد، و**CSP يفحص كل قفزة إعادة
+   * توجيه** لا الوجهة الأولى وحدها. فنقص أيّ حلقة يحجب الإطار كلّه ويعرض
+   * رسالة المتصفّح «هذا المحتوى محظور» مكان نموذج البطاقة.
+   *
+   * السلسلة كما رُصدت حيّاً (2026-09-03) على رابط دفع حقيقي:
+   *   https://streampay.sa/s/<id>
+   *     → 301 https://stream-app-service.streampay.sa/api/v1/short-url/<id>
+   *     → 307 https://billing.streampay.sa/payment-link/<uuid>?organization_id=…
+   *
+   * `paymentUrl` يأتي من البوابة كما هو (`streampay.provider.ts::createPayment`)
+   * فلا نتحكّم في شكله؛ والنطاقات مثبَّتة هنا لا في متغيّر بيئة وحده لأن
+   * الاعتماد على `CSP_FRAME_HOSTS` هو ما أوقف المبيعات: كانت قيمته
+   * `https://streampay.sa` وحدها — القفزة الأولى فقط.
+   */
   const frame = unique([
     // نطاق سكربت الـSDK…
     'https://stream-embed.streampay.sa',
-    // …ونطاق الإطار الذي يركّبه: SDK يضع `src` = رابط الدفع نفسه
-    // (`https://streampay.sa/ds/<id>?embed=true`)، وهو نطاق آخر. بدونه يحجب
-    // المتصفّح الإطار ويعرض «This content is blocked» مكان نموذج الدفع.
+    // …والقفزة الأولى: SDK يضع `src` = رابط الدفع كما ردّته البوابة.
     'https://streampay.sa',
+    // …ثم مختصِر الروابط الذي يعيد التوجيه…
+    'https://stream-app-service.streampay.sa',
+    // …ثم صفحة الدفع الفعلية التي تحمل نموذج البطاقة.
+    'https://billing.streampay.sa',
     'https://iframe.mediadelivery.net',
     ...splitHosts(env.CSP_FRAME_HOSTS),
   ]);
@@ -270,8 +287,13 @@ export function serializeCsp(directives: Directives): string {
 }
 
 /**
- * إترا لا تستخدم أياً من هذه الواجهات. `payment=(self)` مُبقاة لأن SDK الدفع
- * المضمَّن قد يستدعي Payment Request API داخل إطاره على نفس الصفحة.
+ * إترا لا تستخدم أياً من هذه الواجهات — عدا الدفع.
+ *
+ * ⚠️ `payment=(self)` وحدها **لا تكفي**: الأصل المُدرَج هو من يملك الإذن،
+ * و`self` هنا هي إترا لا البوابة. ونموذج البطاقة يعيش في إطار **مغاير
+ * الأصل** (`billing.streampay.sa`)، فبقيت Payment Request API — أي Apple Pay
+ * وGoogle Pay — محجوبة داخله. الـSDK يضع `allow="payment *"` على الإطار،
+ * لكن التفويض لا يتجاوز سقف سياسة الوثيقة الأمّ؛ فالأصل يُدرَج صراحةً.
  */
 export const PERMISSIONS_POLICY = [
   'accelerometer=()',
@@ -284,7 +306,7 @@ export const PERMISSIONS_POLICY = [
   'gyroscope=()',
   'magnetometer=()',
   'microphone=()',
-  'payment=(self)',
+  'payment=(self "https://billing.streampay.sa")',
   'usb=()',
 ].join(', ');
 

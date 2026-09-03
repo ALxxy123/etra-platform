@@ -46,6 +46,16 @@ describe('الدفع المضمَّن — حدود الثقة', () => {
     expect(component).toContain('href={paymentUrl}')
   })
 
+  /**
+   * حجب الإطار — بخلاف فشل السكربت — لا يُرصد برمجياً (`onerror` لا يُطلق
+   * على إطار مغاير الأصل)، وخطوة 3-D Secure قد تنقله لنطاق بنكيّ مجهول.
+   * فالمخرج يجب أن يكون ظاهراً دائماً لا مشروطاً بحالة فشل نعرفها.
+   */
+  it('يعرض رابط البوابة دائماً لا عند فشل السكربت وحده', () => {
+    const branch = component.slice(component.indexOf(') : ('))
+    expect(branch).toContain('href={paymentUrl}')
+  })
+
   it('يفشل التحميل بمهلة بدل التعليق', () => {
     expect(loader).toContain('sdk_timeout')
     expect(loader).toContain('setTimeout')
@@ -58,10 +68,20 @@ describe('الدفع المضمَّن — سياسة أمن المحتوى', () 
    * بلا رسالة في الواجهة — لا يظهر السبب إلا في طرفية المتصفّح.
    */
   it('تسمح CSP بنطاق SDK الدفع تحديداً لا بـhttps مفتوحاً', () => {
-    const htmlPolicy = securityHeaders.slice(
-      securityHeaders.indexOf('export function buildHtmlDirectives'),
-      securityHeaders.indexOf('export function buildSandboxDirectives'),
+    /*
+     * ⚠️ المرساة السفلى كانت `buildSandboxDirectives` — دالة **حُذفت**، فكان
+     * `indexOf` يعيد `-1` وتقتطع `slice` من النهاية بدل أن تحدّ النطاق:
+     * الاختبار يمرّ وهو يفحص شريحة غير المقصودة. تُثبَّت على نصّ قائم،
+     * ويُتحقَّق منه صراحةً حتى لا يتكرّر الصمت نفسه.
+     */
+    const start = securityHeaders.indexOf(
+      'export function buildHtmlDirectives',
     )
+    const end = securityHeaders.indexOf('export function serializeCsp')
+    expect(start).toBeGreaterThan(-1)
+    expect(end).toBeGreaterThan(start)
+
+    const htmlPolicy = securityHeaders.slice(start, end)
     const scriptSrc = htmlPolicy.slice(
       htmlPolicy.indexOf("'script-src'"),
       htmlPolicy.indexOf("'style-src'"),
@@ -76,11 +96,29 @@ describe('الدفع المضمَّن — سياسة أمن المحتوى', () 
   })
 
   /**
-   * إطار الدفع يُحمَّل من نطاق البوابة؛ لو ضاق `frame-src` عنه بقيت النافذة
-   * فارغة بلا رسالة — نفس عطل السكربت المحجوب تماماً.
+   * إطار الدفع يمرّ بثلاث قفزات (رابط مختصر ← خدمة التوجيه ← صفحة الدفع)،
+   * وCSP يفحص كل قفزة. نقص أيّ حلقة يحجب الإطار ويترك المشتري أمام مستطيل
+   * فارغ — وهو ما أوقف مبيعات المنصّة فعلاً حتى 2026-09-03.
    */
-  it('تسمح CSP بتأطير نطاق البوابة', () => {
-    expect(securityHeaders).toContain("'https://stream-embed.streampay.sa'")
-    expect(securityHeaders).toContain("'https://iframe.mediadelivery.net'")
+  it('تسمح CSP بكل قفزات سلسلة رابط الدفع', () => {
+    for (const host of [
+      'https://stream-embed.streampay.sa',
+      'https://streampay.sa',
+      'https://stream-app-service.streampay.sa',
+      'https://billing.streampay.sa',
+      'https://iframe.mediadelivery.net',
+    ]) {
+      expect(securityHeaders).toContain(`'${host}'`)
+    }
+  })
+
+  /**
+   * `payment=(self)` تمنح الإذن لإترا لا للبوابة، فتُحجب Apple Pay/Google Pay
+   * داخل إطار مغاير الأصل مهما وضع الـSDK على الإطار من `allow`.
+   */
+  it('تفوّض سياسة الأذونات الدفعَ لأصل البوابة', () => {
+    expect(securityHeaders).toContain(
+      'payment=(self "https://billing.streampay.sa")',
+    )
   })
 })
