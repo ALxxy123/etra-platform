@@ -49,15 +49,15 @@ describe('روابط الفيديو المضمّنة', () => {
   it('تحوّل رابط مشاهدة YouTube إلى رابط المشغّل المضمّن', () => {
     expect(
       embeddedVideoUrl('https://www.youtube.com/watch?v=x9MH1-uPnpI'),
-    ).toBe('https://www.youtube.com/embed/x9MH1-uPnpI?playsinline=1')
+    ).toBe('https://www.youtube.com/embed/x9MH1-uPnpI?playsinline=1&rel=0&disablekb=1&modestbranding=1')
   })
 
   it('تدعم الروابط المختصرة وShorts', () => {
     expect(embeddedVideoUrl('https://youtu.be/x9MH1-uPnpI')).toBe(
-      'https://www.youtube.com/embed/x9MH1-uPnpI?playsinline=1',
+      'https://www.youtube.com/embed/x9MH1-uPnpI?playsinline=1&rel=0&disablekb=1&modestbranding=1',
     )
     expect(embeddedVideoUrl('https://youtube.com/shorts/x9MH1-uPnpI')).toBe(
-      'https://www.youtube.com/embed/x9MH1-uPnpI?playsinline=1',
+      'https://www.youtube.com/embed/x9MH1-uPnpI?playsinline=1&rel=0&disablekb=1&modestbranding=1',
     )
   })
 

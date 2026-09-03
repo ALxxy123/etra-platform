@@ -247,7 +247,11 @@ export function embeddedVideoUrl(value?: string | null): string | null {
     }
 
     if (!videoId || !/^[A-Za-z0-9_-]{6,64}$/.test(videoId)) return null
-    return `https://www.youtube.com/embed/${videoId}?playsinline=1`
+    // rel=0 يُخفي مقاطع مقترحة من قنوات أخرى بعد النهاية.
+    // disablekb=1 يمنع التحكّم بلوحة المفاتيح (يصعّب الالتقاط).
+    // modestbranding=1 يُخفف شعار يوتيوب.
+    // لا mute: يُشغَّل الصوت بمستوى المستخدم الافتراضي كما يتوقّع.
+    return `https://www.youtube.com/embed/${videoId}?playsinline=1&rel=0&disablekb=1&modestbranding=1`
   } catch {
     return null
   }
@@ -554,7 +558,7 @@ function LessonMedia({
           className="learn-video-frame"
           src={playback.data.url}
           title={lesson.title}
-          allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"
+          allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen"
           allowFullScreen
         />
       )
@@ -723,7 +727,11 @@ export function StudentLessonPage({
             <details key={module.id} open={module.lessons.some((l) => l.id === lesson.id)}>
               <summary>
                 {module.title}
-                <span>{formatArNumber(module.lessons.length)} دروس</span>
+                <span>
+                  {module.lessons.length === 1
+                    ? 'درس واحد'
+                    : `${formatArNumber(module.lessons.length)} دروس`}
+                </span>
               </summary>
               {module.lessons.map((item) => (
                 <button
