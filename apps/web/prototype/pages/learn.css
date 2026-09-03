@@ -200,11 +200,20 @@
 
 /* ---- مشغّل الدرس ---- */
 
+/*
+ * الـ iframe نفسه بلا border-radius.
+ *
+ * border-radius على iframe يُنشئ طبقة تركيب (compositing layer) منفصلة في Safari
+ * وبعض إصدارات Chrome — وهذا يمنع Fullscreen API من رفع العنصر لملء الشاشة لأن
+ * المتصفح يرى تحويلاً بصرياً نشطاً على العنصر. الحلّ: نُزيل الـ border-radius
+ * عن الـ iframe ونضعه على الغلاف الخارجي `.learn-video-wrapper` الذي يُحيط به.
+ * الغلاف يرث `overflow: hidden` فتبقى الزوايا المستديرة ظاهرة للمستخدم.
+ */
 .learn-video-frame {
   width: 100%;
   aspect-ratio: 16 / 9;
   border: 0;
-  border-radius: 14px;
+  border-radius: 0;
   background: #0f172a;
   display: block;
 }
@@ -214,6 +223,38 @@
   place-items: center;
   color: #cbd5e1;
   font-size: 15px;
+}
+
+/*
+ * غلاف الفيديو: يحمل الـ border-radius و overflow-hidden بدل الـ iframe مباشرة.
+ * عند Fullscreen يُطلب على الغلاف، فتملأ المنطقة الشاشة بزوايا حادة (مقبول في
+ * ملء الشاشة) بينما تبقى الزوايا مستديرة في الوضع الاعتيادي.
+ */
+.learn-video-wrapper {
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #0f172a;
+  line-height: 0; /* يمنع الفراغ تحت الـ iframe الناتج عن inline baseline */
+}
+
+/* عند ملء الشاشة: الغلاف يملأ الشاشة كاملاً والـ iframe يملأه */
+.learn-video-wrapper:fullscreen,
+.learn-video-wrapper:-webkit-full-screen {
+  border-radius: 0;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+}
+
+.learn-video-wrapper:fullscreen .learn-video-frame,
+.learn-video-wrapper:-webkit-full-screen .learn-video-frame {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: unset;
 }
 
 .learn-text-content {

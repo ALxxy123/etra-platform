@@ -561,40 +561,46 @@ function LessonMedia({
     }
     if (playback.data?.url) {
       return (
-        <iframe
-          className="learn-video-frame"
-          src={playback.data.url}
-          title={lesson.title}
-          allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-          allowFullScreen
-        />
+        <div className="learn-video-wrapper">
+          <iframe
+            className="learn-video-frame"
+            src={playback.data.url}
+            title={lesson.title}
+            allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+            allowFullScreen
+          />
+        </div>
       )
     }
   }
 
   if (embeddedUrl) {
     return (
-      <iframe
-        className="learn-video-frame"
-        src={embeddedUrl}
-        title={lesson.title}
-        allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-        referrerPolicy="strict-origin-when-cross-origin"
-        allowFullScreen
-      />
+      <div className="learn-video-wrapper">
+        <iframe
+          className="learn-video-frame"
+          src={embeddedUrl}
+          title={lesson.title}
+          allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allowFullScreen
+        />
+      </div>
     )
   }
 
   if (lesson.videoUrl) {
     return (
-      <video
-        ref={videoRef}
-        className="learn-video-frame"
-        src={lesson.videoUrl}
-        controls
-        controlsList="nodownload"
-        playsInline
-      />
+      <div className="learn-video-wrapper">
+        <video
+          ref={videoRef}
+          className="learn-video-frame"
+          src={lesson.videoUrl}
+          controls
+          controlsList="nodownload"
+          playsInline
+        />
+      </div>
     )
   }
 
