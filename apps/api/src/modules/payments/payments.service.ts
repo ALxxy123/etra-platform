@@ -41,6 +41,9 @@ import {
   type VerifiedWebhook,
 } from "./providers/payment-provider.interface";
 
+/** سقف صفوف دفتر المعاملات في لوحة الإدارة — تُعلنه الواجهة عند بلوغه. */
+export const ADMIN_PAYMENTS_LIMIT = 100;
+
 /**
  * ما يحمله الكوبون المطبَّق إلى سجل الدفعة.
  *
@@ -763,10 +766,17 @@ export class PaymentsService {
     });
   }
 
+  /**
+   * آخر `ADMIN_PAYMENTS_LIMIT` معاملة.
+   *
+   * ⚠️ سقفٌ صلب بلا ترقيم: ما يتجاوزه **لا يظهر ولا يُصدَّر**. الواجهة تُعلن
+   * بلوغ السقف صراحةً (لا تصمت عليه) لأن دفتراً مالياً مبتوراً بصمت أسوأ من
+   * دفتر يقول إنه مبتور. الترقيم الكامل عمل لاحق.
+   */
   listAllForAdmin() {
     return this.prisma.payment.findMany({
       orderBy: { createdAt: "desc" },
-      take: 100,
+      take: ADMIN_PAYMENTS_LIMIT,
       include: {
         user: { select: { fullName: true, email: true } },
         course: { select: { title: true } },

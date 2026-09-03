@@ -63,6 +63,7 @@ import {
 } from "../lib/courseForm";
 import { datedFileName, downloadCsv } from "../lib/csv";
 import { formatArCurrencyText, formatArNumber } from "../lib/formatAr";
+import { formatBootcampDateTime } from "../lib/bootcamps";
 import { useBackendResource } from "../lib/useBackendResource";
 
 type AdminPaymentSummary = {
@@ -729,7 +730,13 @@ export function AdminTransactions() {
   }
 
   const rows = payments.map((payment) => ({
-    id: payment.id.slice(0, 8),
+    /*
+     * المعرّف الكامل مفتاحاً والمختصر للعرض: `slice(0, 8)` كان **يُستعمل
+     * مفتاحاً لـReact** فمعرّفان يتشاركان بادئتهما يتصادمان.
+     */
+    id: payment.id,
+    shortId: payment.id.slice(0, 8),
+    at: payment.createdAt,
     st: payment.user?.fullName ?? payment.user?.email ?? "مستخدم",
     p:
       payment.course?.title ??
@@ -737,7 +744,9 @@ export function AdminTransactions() {
         ? "اشتراك سنوي قديم"
         : payment.type === "SUBSCRIPTION"
           ? "اشتراك شهري قديم"
-          : "منتج"),
+          : // «منتج» كانت تُطبع لكل دفعة بلا دورة، فيبدو العمود فارغ المعنى.
+            // نوع الدفعة معلومة حقيقية أفضل من كلمة عامّة.
+            `دفعة ${payment.type ?? "غير مصنّفة"}`),
     amount: Number(payment.amount ?? 0),
     s: statusLabel(payment.status),
     payment,
@@ -792,7 +801,25 @@ export function AdminTransactions() {
       <Table
         rowKey={(r) => r.id}
         columns={[
-          { key: "id", header: "#", render: (r) => r.id },
+          {
+            key: "id",
+            header: "#",
+            render: (r) => (
+              <code title={r.id} className="admin-muted">
+                {r.shortId}
+              </code>
+            ),
+          },
+          /*
+           * عمود التاريخ كان غائباً عن الجدول وحده — موجوداً في البيانات وفي
+           * تصدير CSV. فبدت المعاملات المتشابهة (نفس المعسكر، نفس المبلغ،
+           * نفس الحالة) صفوفاً مكرّرة لا يميّزها المشرف. وهو ما أربك الفحص.
+           */
+          {
+            key: "at",
+            header: "التاريخ",
+            render: (r) => formatBootcampDateTime(r.at) || "—",
+          },
           { key: "st", header: "الطالب", render: (r) => r.st },
           { key: "p", header: "المنتج", render: (r) => r.p },
           {
@@ -843,10 +870,23 @@ export function AdminTransactions() {
           {error}
         </p>
       ) : null}
+      {/*
+       * الخادم يقتصر على آخر ١٠٠ معاملة بلا ترقيم، والتصدير يصدّر المعروض
+       * نفسه. صمتُ الواجهة عن ذلك يجعل دفتراً مالياً مبتوراً يبدو كاملاً.
+       */}
+      {rows.length >= ADMIN_PAYMENTS_LIMIT ? (
+        <p className="admin-muted" role="status">
+          يُعرض آخر {formatArNumber(ADMIN_PAYMENTS_LIMIT)} معاملة فقط، والتصدير
+          يشمل المعروض وحده — لا كامل السجلّ.
+        </p>
+      ) : null}
       {!rows.length ? <AdminEmpty text="لا توجد معاملات مسجّلة بعد." /> : null}
     </Container>
   );
 }
+
+/** يوافق `ADMIN_PAYMENTS_LIMIT` في `payments.service.ts`. */
+const ADMIN_PAYMENTS_LIMIT = 100;
 
 type AdminPayout = {
   id: string;
