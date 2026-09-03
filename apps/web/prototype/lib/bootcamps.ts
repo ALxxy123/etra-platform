@@ -122,12 +122,16 @@ export function isRecordedBootcamp(bootcamp: Bootcamp): boolean {
   return bootcamp.course.deliveryMode === 'RECORDED'
 }
 
-export function formatBootcampRange(bootcamp: Bootcamp): string {
+/**
+ * مدى مواعيد المعسكر، أو `null` إن لم يضبط الأدمن تاريخ بداية.
+ *
+ * `null` لا نصّاً بديلاً: «التواريخ قريباً» على معسكر مسجّل انتظارٌ لا ينتهي —
+ * لا مواعيد له أصلاً — وعلى معسكر مباشر لم يُجدول بعدُ وعدٌ لا يقابله شيء.
+ * والمستدعي هو من يقرّر: يُخفي الصفّ كلَّه بدل أن يملأه بانتظار.
+ */
+export function formatBootcampRange(bootcamp: Bootcamp): string | null {
   const { startsAt, endsAt } = bootcamp.course
-  // «التواريخ قريباً» على معسكر مسجّل انتظارٌ لا ينتهي: لا مواعيد له أصلاً.
-  if (!startsAt) {
-    return isRecordedBootcamp(bootcamp) ? 'متاح فور الشراء' : 'التواريخ قريباً'
-  }
+  if (!startsAt) return null
   const from = formatBootcampDate(startsAt)
   return endsAt ? `${from} — ${formatBootcampDate(endsAt)}` : from
 }

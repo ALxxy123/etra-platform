@@ -75,4 +75,17 @@ describe('MailService — SNDR', () => {
       service.send({ to: 'test@etra.sa', subject: 's', html: 'h', text: 't' }),
     ).resolves.toBe(false);
   });
+
+  it('يرسل مرفق PDF إلى Resend بترميز base64', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => '' });
+    vi.stubGlobal('fetch', fetchMock);
+    const service = serviceWith({ RESEND_API_KEY: 're_test', MAIL_FROM: 'إترا <no-reply@etra.sa>' });
+    await service.send({
+      to: 'student@etra.sa', subject: 'شهادتك', html: 'h', text: 't',
+      attachments: [{ filename: 'ETRA-1.pdf', content: Buffer.from('pdf'), contentType: 'application/pdf' }],
+    });
+    const body = JSON.parse(String((fetchMock.mock.calls[0]![1] as RequestInit).body));
+    expect(body.attachments).toEqual([{ filename: 'ETRA-1.pdf', content: Buffer.from('pdf').toString('base64'), content_type: 'application/pdf' }]);
+    vi.unstubAllGlobals();
+  });
 });

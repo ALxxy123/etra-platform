@@ -322,11 +322,25 @@ export function MentorContentEditor() {
         title="إدارة المحتوى"
         actions={
           course ? (
-            <Badge tone={course.status === "PUBLISHED" ? "success" : "gray"}>
-              {course.status === "PUBLISHED"
-                ? "منشور"
-                : "مسودة — يعتمدها الأدمن"}
-            </Badge>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              {/*
+                فحص ما رُفع بعين الطالب قبل تسليمه للأدمن. المرشد كان يرفع
+                الدروس ولا يرى قطّ كيف تُعرض: ترتيب الوحدات، ومشغّل الفيديو،
+                والمرفقات — فيُكتشف الخطأ بعد النشر من الطالب.
+              */}
+              <Button
+                size="sm"
+                variant="secondary"
+                to={`/mentor/preview/courses/${courseId}`}
+              >
+                معاينة كطالب
+              </Button>
+              <Badge tone={course.status === "PUBLISHED" ? "success" : "gray"}>
+                {course.status === "PUBLISHED"
+                  ? "منشور"
+                  : "مسودة — يعتمدها الأدمن"}
+              </Badge>
+            </div>
           ) : undefined
         }
       />

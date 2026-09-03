@@ -33,6 +33,11 @@ import { PricingService } from "../settings/pricing.service";
 import { BootcampsService } from "../courses/bootcamps.service";
 import { BadgeDispatcher } from "../badges/badge.dispatcher";
 import {
+  REFUND_WINDOW_DAYS,
+  daysSincePayment,
+  isWithinRefundWindow,
+} from "./refund-window";
+import {
   PAYMENT_PROVIDER,
   type CreatePaymentParams,
   type CreatePaymentResult,
@@ -472,9 +477,10 @@ export class PaymentsService {
    */
   async refundByAdmin(
     paymentId: string,
-    reason: RefundReason,
-    note?: string,
+    input: { reason: RefundReason; note?: string; override?: boolean },
+    actorId: string,
   ): Promise<{ status: string }> {
+    const { reason, note, override = false } = input;
     const payment = await this.prisma.payment.findUnique({
       where: { id: paymentId },
     });
@@ -487,7 +493,33 @@ export class PaymentsService {
       throw new BadRequestException("الدفعة بلا معرّف لدى البوابة");
     }
 
-    await this.bootcamps.ensureRefundable(payment.courseId);
+    const gate = await this.refundGate(payment);
+    const blocked = gate.outsideWindow || gate.bootcampStarted;
+
+    /*
+     * التجاوز يرفع الضابطين معاً (المهلة، وانطلاق المعسكر) لأن الحالة
+     * الاستثنائية التي وُضع لها — إلغاء المعسكر من طرفنا — تقع غالباً بعد
+     * انطلاقه، فرفع المهلة وحدها لا يكفيها.
+     *
+     * وثمنه ملاحظة إلزامية: تجاوزٌ بلا سبب مكتوب يترك في الدفتر سطراً يقول
+     * «حدث» ولا يقول «لماذا»، وهو أسوأ من غياب الدفتر لأنه يوهم بالمساءلة.
+     */
+    if (override) {
+      if (!note?.trim()) {
+        throw new BadRequestException(
+          "تجاوز ضوابط الاسترداد يتطلّب ملاحظة توضّح السبب.",
+        );
+      }
+    } else if (gate.outsideWindow) {
+      throw new BadRequestException(
+        `انقضت مهلة الاسترداد (${REFUND_WINDOW_DAYS} أيام من السداد)` +
+          (gate.daysSincePayment === null
+            ? " — الدفعة بلا تاريخ سداد مسجَّل."
+            : ` — مضى ${gate.daysSincePayment} يوماً.`),
+      );
+    } else if (gate.bootcampStarted) {
+      await this.bootcamps.ensureRefundable(payment.courseId);
+    }
 
     const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
     await this.provider.refund({
@@ -499,9 +531,127 @@ export class PaymentsService {
       note,
     });
 
+    // الوصول يُسحب هنا دائماً — لا مسار في `refundByAdmin` يستردّ المال ويُبقي
+    // الوصول، لا بتجاوز ولا بغيره.
     await this.refundPayment(payment);
-    this.logger.log(`استرداد الدفعة ${payment.id} بطلب من الأدمن (${reason})`);
+
+    await this.recordRefundAudit(payment, {
+      actorId,
+      reason,
+      note,
+      overridden: override && blocked,
+      gate,
+    });
+
+    this.logger.log(
+      `استرداد الدفعة ${payment.id} بطلب من الأدمن ${actorId} (${reason})` +
+        (override && blocked
+          ? ` — ⚠️ تجاوز ضوابط [${gate.outsideWindow ? "المهلة" : ""}${
+              gate.outsideWindow && gate.bootcampStarted ? "،" : ""
+            }${gate.bootcampStarted ? "انطلاق المعسكر" : ""}]: ${note}`
+          : ""),
+    );
     return { status: "REFUNDED" };
+  }
+
+  /**
+   * ما يحتاجه الأدمن ليقرّر: هل يصطدم هذا الاسترداد بضابط، وكم استهلك الطالب.
+   *
+   * منفصل عن التنفيذ ليُقرأ **قبل** الضغط على الزرّ: قرار الاسترداد يُتّخذ على
+   * قدر ما استهلكه الطالب، وعرضه بعد التنفيذ لا يفيد.
+   */
+  async refundContext(paymentId: string) {
+    const payment = await this.prisma.payment.findUnique({
+      where: { id: paymentId },
+      include: {
+        user: { select: { fullName: true, email: true } },
+        course: { select: { title: true, startsAt: true } },
+      },
+    });
+    if (!payment) throw new NotFoundException("الدفعة غير موجودة");
+
+    const gate = await this.refundGate(payment);
+    const progress = await this.enrollments.progressSnapshot(
+      payment.userId,
+      payment.courseId,
+    );
+
+    return {
+      paymentId: payment.id,
+      amount: Number(payment.amount),
+      status: payment.status,
+      paidAt: payment.paidAt,
+      customer: payment.user,
+      courseTitle: payment.course?.title ?? null,
+      bootcampStartsAt: payment.course?.startsAt ?? null,
+      windowDays: REFUND_WINDOW_DAYS,
+      ...gate,
+      /*
+       * `null` لا أصفار حين لا تسجيل — «لا تختلق ما لا يعرفه الباكند». صفرٌ
+       * هنا يُقرأ «طالب لم يشاهد شيئاً» وهو ادّعاء عن اشتراكٍ لا معسكر له.
+       */
+      progress,
+    };
+  }
+
+  /** الضابطان معاً بقراءة واحدة — يقرؤهما التنفيذُ والعرضُ ودفترُ التدقيق. */
+  private async refundGate(payment: Payment) {
+    const days = daysSincePayment(payment.paidAt);
+    return {
+      daysSincePayment: days,
+      outsideWindow: !isWithinRefundWindow(payment.paidAt),
+      bootcampStarted: await this.bootcamps.hasStarted(payment.courseId),
+    };
+  }
+
+  /**
+   * دفتر التدقيق — يُكتب لكل استرداد لا للتجاوزات وحدها: دفترٌ لا يحوي إلا
+   * الاستثناءات لا يُقارَن به شيء.
+   *
+   * فشل الكتابة **لا يُفشل الاسترداد**: المال عاد والوصول سُحب فعلاً، ورمي
+   * خطأ بعدهما يوهم الأدمن بأن شيئاً لم يحدث فيعيد الكرّة. يُسجَّل الفشل
+   * بمستوى `error` ليُرى.
+   */
+  private async recordRefundAudit(
+    payment: Payment,
+    entry: {
+      actorId: string;
+      reason: RefundReason;
+      note?: string;
+      overridden: boolean;
+      gate: {
+        daysSincePayment: number | null;
+        outsideWindow: boolean;
+        bootcampStarted: boolean;
+      };
+    },
+  ): Promise<void> {
+    try {
+      const progress = await this.enrollments.progressSnapshot(
+        payment.userId,
+        payment.courseId,
+      );
+      await this.prisma.paymentRefundAudit.create({
+        data: {
+          paymentId: payment.id,
+          actorId: entry.actorId,
+          reason: entry.reason,
+          note: entry.note?.trim() || null,
+          overridden: entry.overridden,
+          outsideWindow: entry.gate.outsideWindow,
+          bootcampStarted: entry.gate.bootcampStarted,
+          daysSincePayment: entry.gate.daysSincePayment,
+          progressPercent: progress?.progressPercent ?? null,
+          watchedSeconds: progress?.watchedSeconds ?? null,
+          amount: payment.amount,
+        },
+      });
+    } catch (error) {
+      this.logger.error(
+        `تعذّر تسجيل تدقيق استرداد الدفعة ${payment.id} — نُفّذ الاسترداد ` +
+          `بيد ${entry.actorId}${entry.overridden ? " بتجاوز" : ""}: ${String(error)}`,
+      );
+    }
   }
 
   /**

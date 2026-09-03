@@ -15,7 +15,7 @@ export function CampCardSkeleton() {
     <div className="camp-card-skeleton" aria-hidden>
       <div className="camp-card-skeleton__media" />
       <div className="camp-card-skeleton__body">
-        <div className="camp-card-skeleton__line camp-card-skeleton__line--short" />
+        {/* السطر القصير كان مقابل سطر الموعد والمدّة، وقد حُذف من البطاقة. */}
         <div className="camp-card-skeleton__line camp-card-skeleton__line--title" />
         <div className="camp-card-skeleton__line" />
       </div>

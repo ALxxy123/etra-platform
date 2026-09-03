@@ -9,6 +9,7 @@ import {
   GraduationCap,
   Home,
   LifeBuoy,
+  Lightbulb,
   Link2,
   Map,
   Medal,
@@ -197,6 +198,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
       // فلا يبلغها المشرف إلا بكتابة العنوان.
       { to: "/admin/word-filters", label: "مرشّح الكلمات", icon: Filter },
       { to: "/admin/support", label: "تذاكر الدعم", icon: LifeBuoy },
+      { to: "/admin/suggestions", label: "اقتراحات الزوّار", icon: Lightbulb },
     ],
   },
   {

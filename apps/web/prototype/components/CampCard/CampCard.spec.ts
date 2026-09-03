@@ -59,3 +59,34 @@ it('يعرض جديد وحالة التثبيت ويحافظ على رابط ا�
   expect(html).toContain('اكتشف المعسكر')
   expect(html).toContain('تصغير البطاقة')
 })
+
+/*
+ * الموعد بيان تفاصيلٍ لا بيان قائمة.
+ *
+ * كان السطر الأول يعرض «الموعد يُعلن قريباً · المدة تُعلن قريباً» لكل معسكر بلا
+ * تاريخين — والمعسكر المسجّل لا مواعيد له أصلاً، فينتظر قارئه إعلاناً لن يأتي.
+ * الاختبار يمنع عودة السطر، على معسكر مجدول وغير مجدول معاً.
+ */
+it('لا يعرض موعداً ولا مدّة على البطاقة — لا نصّاً ولا انتظاراً', () => {
+  const render = (row: Bootcamp) =>
+    renderToStaticMarkup(
+      createElement(MemoryRouter, null, createElement(CampCard, { bootcamp: row })),
+    )
+
+  const scheduled = render(bootcamp)
+  const unscheduled = render({
+    ...bootcamp,
+    course: { ...bootcamp.course, startsAt: null, endsAt: null },
+  })
+
+  for (const html of [scheduled, unscheduled]) {
+    expect(html).not.toContain('camp-card__meta')
+    expect(html).not.toContain('الموعد يُعلن قريباً')
+    expect(html).not.toContain('المدة تُعلن قريباً')
+    expect(html).not.toContain('أسابيع')
+  }
+
+  // وما يجب أن يبقى: العنوان والسعر ومدخل التفاصيل.
+  expect(unscheduled).toContain('معسكر الذكاء الاصطناعي')
+  expect(unscheduled).toContain('/bootcamps/ai-camp')
+})

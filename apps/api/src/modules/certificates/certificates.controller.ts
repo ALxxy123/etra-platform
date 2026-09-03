@@ -1,11 +1,13 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Res,
 } from '@nestjs/common';
 import type { Response } from 'express';
@@ -13,12 +15,15 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { createZodDto } from 'nestjs-zod';
 import { ROLES } from '@etra/constants';
 import { issueCertificateSchema } from '@etra/validators';
+import { upsertCertificateTemplateSchema } from '@etra/validators';
+import type { AuthUser } from '@etra/types';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CertificatesService } from './certificates.service';
 
 class IssueCertificateDto extends createZodDto(issueCertificateSchema) {}
+class CertificateTemplateDto extends createZodDto(upsertCertificateTemplateSchema) {}
 
 @ApiTags('certificates')
 @Controller('certificates')
@@ -39,6 +44,35 @@ export class CertificatesController {
     return this.certificates.listAllForAdmin();
   }
 
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get('admin/templates/:courseId')
+  template(@Param('courseId', ParseUUIDPipe) courseId: string) {
+    return this.certificates.getTemplate(courseId);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Put('admin/templates/:courseId')
+  saveTemplate(@Param('courseId', ParseUUIDPipe) courseId: string, @Body() dto: CertificateTemplateDto, @CurrentUser('id') adminId: string) {
+    return this.certificates.upsertTemplate(courseId, dto, adminId);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Delete('admin/templates/:courseId')
+  removeTemplate(@Param('courseId', ParseUUIDPipe) courseId: string) {
+    return this.certificates.deleteTemplate(courseId);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Post('admin/templates/:courseId/preview')
+  async previewTemplate(@Param('courseId', ParseUUIDPipe) courseId: string, @Body() dto: CertificateTemplateDto, @Res() res: Response) {
+    const file = await this.certificates.previewTemplate(courseId, dto);
+    res.type('application/pdf').send(Buffer.from(file));
+  }
+
   /**
    * إصدار شهادة يدوياً لتسجيل بعينه — لمعسكر البثّ المباشر خصوصاً، إذ لا دروس
    * له فلا يبلغ تقدّمه 100% ولا تصدر شهادته تلقائياً مهما حضر صاحبه.
@@ -46,10 +80,17 @@ export class CertificatesController {
    * ثم يُصدر.
    */
   @ApiBearerAuth()
-  @Roles(ROLES.ADMIN)
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
   @Post('admin/issue')
-  issue(@Body() dto: IssueCertificateDto) {
-    return this.certificates.issueForEnrollment(dto.enrollmentId);
+  issue(@Body() dto: IssueCertificateDto, @CurrentUser() user: AuthUser) {
+    return this.certificates.issueForEnrollment(dto.enrollmentId, user);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Post('admin/:id/resend')
+  resend(@Param('id', ParseUUIDPipe) id: string) {
+    return this.certificates.resendEmail(id);
   }
 
   @ApiBearerAuth()

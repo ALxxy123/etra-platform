@@ -40,6 +40,7 @@ import { StorageModule } from './modules/storage/storage.module';
 import { SearchModule } from './modules/search/search.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { SupportModule } from './modules/support/support.module';
+import { SuggestionsModule } from './modules/suggestions/suggestions.module';
 import { AnnouncementsModule } from './modules/announcements/announcements.module';
 import { MaintenanceModule } from './modules/maintenance/maintenance.module';
 import { SessionsModule } from './modules/sessions/sessions.module';
@@ -94,6 +95,7 @@ import { SeoModule } from './modules/seo/seo.module';
     SearchModule,
     ReportsModule,
     SupportModule,
+    SuggestionsModule,
     AnnouncementsModule,
     SessionsModule,
     CommunityModule,

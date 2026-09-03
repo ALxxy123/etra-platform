@@ -47,6 +47,7 @@ import { AdminBadges } from './pages/adminBadges'
 import { AdminStudentVerification } from './pages/adminStudentVerification'
 import { StudentVerification } from './pages/studentVerification'
 import { AdminMentorRequests } from './pages/adminMentorRequests'
+import { AdminSuggestions } from './pages/adminSuggestions'
 import { AdminCoupons } from './pages/adminCoupons'
 import { AdminCommunity } from './pages/adminCommunity'
 import {
@@ -80,6 +81,7 @@ import { StudentInvoices } from './pages/studentInvoices'
 import { SearchPage } from './pages/searchScreen'
 import { BlogDetailPage, BlogListPage } from './pages/blogScreens'
 import { AdminCertificates } from './pages/adminCertificates'
+import { AdminCertificateTemplate } from './pages/adminCertificateTemplate'
 import { AdminComments } from './pages/adminComments'
 import { AdminReferrals } from './pages/adminReferrals'
 import { MentorWallet } from './pages/mentorWallet'
@@ -92,6 +94,8 @@ import {
   StudentThreadDetail,
 } from './pages/collaborationScreens'
 import {
+  CoursePreviewPage,
+  LessonPreviewPage,
   StudentCoursePage,
   StudentLessonPage,
   StudentQuizPage,
@@ -226,6 +230,18 @@ export function AppRoutes() {
           <Route path="students" element={<MentorStudents />} />
           <Route path="students/:id" element={<MentorStudentDetail />} />
           <Route path="content" element={<MentorContentEditor />} />
+          {/*
+            معاينة ما رُفع كما يراه الطالب، قبل تسليمه للأدمن لينشره. الشاشة
+            نفسها التي يراها المشترك — لا نسخة ثانية تفترق عنها بصمت.
+          */}
+          <Route
+            path="preview/courses/:courseId"
+            element={<CoursePreviewPage role="mentor" />}
+          />
+          <Route
+            path="preview/courses/:courseId/lessons/:lessonId"
+            element={<LessonPreviewPage role="mentor" />}
+          />
           <Route path="quizzes" element={<MentorQuizBuilder />} />
           <Route path="sessions" element={<MentorSessions />} />
           <Route path="session-notes" element={<MentorSessionNotes />} />
@@ -265,6 +281,21 @@ export function AppRoutes() {
           <Route path="settings" element={<AdminPlatformSettings />} />
           <Route path="tracks" element={<AdminTracks />} />
           <Route path="bootcamps" element={<AdminBootcamps />} />
+          <Route path="bootcamps/:courseId/certificate-template" element={<AdminCertificateTemplate />} />
+          {/*
+            فحص المحتوى قبل النشر: الأدمن يفتح المعسكر — ولو مسودّة — بالشاشة
+            التي يراها الطالب، فيتأكّد من الفيديو والترتيب والمرفقات قبل أن
+            يصير المعسكر منشوراً. `ensureCanManageCourse` يسمح له بالبنية
+            والفيديو أصلاً، ولا يُنادى مسار تقدّم.
+          */}
+          <Route
+            path="preview/courses/:courseId"
+            element={<CoursePreviewPage role="admin" />}
+          />
+          <Route
+            path="preview/courses/:courseId/lessons/:lessonId"
+            element={<LessonPreviewPage role="admin" />}
+          />
           <Route path="categories" element={<AdminCategories />} />
           <Route path="badges" element={<AdminBadges />} />
           <Route
@@ -272,6 +303,7 @@ export function AppRoutes() {
             element={<AdminStudentVerification />}
           />
           <Route path="mentor-requests" element={<AdminMentorRequests />} />
+          <Route path="suggestions" element={<AdminSuggestions />} />
           <Route path="blog" element={<AdminBlog />} />
           {/*
             ثلاث شاشات لإجراءات كانت **غير قابلة للوصول**: لا واجهة تعرض

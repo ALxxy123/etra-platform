@@ -3,12 +3,7 @@ import { Link } from 'react-router-dom'
 import { SaudiRiyalAmount } from '../SaudiRiyalAmount/SaudiRiyalAmount'
 import { bootcampCover } from '../../lib/bootcampMedia'
 import { bootcampPricing } from '../../lib/bootcampPricing'
-import {
-  bootcampBadge,
-  formatBootcampDate,
-  type Bootcamp,
-} from '../../lib/bootcamps'
-import { formatCohortDuration } from '../../lib/bootcampEditorial'
+import { bootcampBadge, type Bootcamp } from '../../lib/bootcamps'
 import { formatArNumber } from '../../lib/formatAr'
 import './CampCard.css'
 
@@ -36,7 +31,13 @@ export type CampCardProps = {
  * بطاقة المعسكر.
  *
  * تحلّ محل `BootcampProgramme` بثلاث صيغها. الغرض أن يعرف القارئ في ثوانٍ:
- * ما المعسكر، ومتى يبدأ، وكم مدّته وسعره، وهل التسجيل مفتوح — بلا ازدحام.
+ * ما المعسكر، وكم سعره، وهل التسجيل مفتوح — بلا ازدحام.
+ *
+ * **لا موعد ولا مدّة هنا عمداً.** كان السطر الأول يعرض «الموعد يُعلن قريباً ·
+ * المدة تُعلن قريباً» لكل معسكر بلا تاريخين — وعدٌ لا يقابله شيء، والمعسكر
+ * المسجّل لا مواعيد له أصلاً فينتظر قارئه إعلاناً لن يأتي. الموعد بيانُ
+ * تفاصيلٍ لا بيانُ قائمة: مكانه صفحة المعسكر وحدها، وهناك لا يظهر إلا إن وُجد.
+ * وحالة التسجيل لم تُفقد: `bootcampBadge` تحملها على الصورة.
  *
  * **التوقيع البصري لإترا** شريط رفيع بلون الهوية أعلى البطاقة يظهر عند التمرير،
  * وزاوية مشطوفة صغيرة على الوسائط. عنصر هندسي هادئ يتكرّر، لا تدرّجات ولا
@@ -57,7 +58,6 @@ export function CampCard({
   const cover = bootcampCover(bootcamp)
   const badge = bootcampBadge(bootcamp)
   const pricing = bootcampPricing(bootcamp)
-  const startsAt = formatBootcampDate(course.startsAt)
   const detailsId = `camp-card-${course.id}-details`
 
   return (
@@ -88,12 +88,6 @@ export function CampCard({
       </Link>
 
       <div id={detailsId} className="camp-card__body">
-        <p className="camp-card__meta">
-          <span>{startsAt || 'الموعد يُعلن قريباً'}</span>
-          <span aria-hidden>·</span>
-          <span>{formatCohortDuration(bootcamp)}</span>
-        </p>
-
         <h3 className="camp-card__title">
           <Link to={`/bootcamps/${course.slug}`}>{course.title}</Link>
         </h3>

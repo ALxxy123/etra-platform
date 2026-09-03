@@ -55,6 +55,68 @@ export class EnrollmentsService {
   }
 
   /**
+   * كم استهلك الطالب من المعسكر؟ لقطة للأدمن يقرؤها قبل قرار الاسترداد:
+   * «مضى يومان وشاهد ٨٠٪ من المحتوى» قرارٌ مختلف عن «مضى يومان ولم يفتحه».
+   *
+   * تقرأ التسجيل مهما كانت حالته (بما فيها `CANCELLED`) — على خلاف `getProgress`
+   * التي تحرس وصول الطالب لمحتواه. هذه تقرير إداري عن سلوك ماضٍ، وحجبه بعد
+   * الإلغاء يُخفي عن الأدمن سببَ قراره نفسه.
+   *
+   * `null` حين لا تسجيل أصلاً (اشتراك، أو دفعة بلا معسكر) — الواجهة تقول ذلك
+   * صراحةً بدل عرض أصفار توحي بطالب لم يشاهد شيئاً.
+   */
+  async progressSnapshot(
+    studentId: string,
+    courseId: string | null,
+  ): Promise<{
+    progressPercent: number;
+    lessonsCompleted: number;
+    lessonsTotal: number;
+    watchedSeconds: number;
+    lastActivityAt: Date | null;
+    enrollmentStatus: string;
+    enrolledAt: Date;
+  } | null> {
+    if (!courseId) return null;
+
+    const enrollment = await this.prisma.enrollment.findUnique({
+      where: { studentId_courseId: { studentId, courseId } },
+      select: {
+        status: true,
+        enrolledAt: true,
+        progressPercent: true,
+        lessonProgress: {
+          select: { status: true, watchedSeconds: true, updatedAt: true },
+        },
+      },
+    });
+    if (!enrollment) return null;
+
+    // الدروس المحذوفة ناعماً تخرج من المقام: نسبة محسوبة على دروس لم تعد
+    // معروضة تُنتج «٣ من ١٢» لمعسكر فيه ٨ دروس.
+    const lessonsTotal = await this.prisma.lesson.count({
+      where: { deletedAt: null, module: { courseId, deletedAt: null } },
+    });
+
+    const rows = enrollment.lessonProgress;
+    const lastActivityAt = rows.reduce<Date | null>(
+      (latest, row) =>
+        latest === null || row.updatedAt > latest ? row.updatedAt : latest,
+      null,
+    );
+
+    return {
+      progressPercent: enrollment.progressPercent,
+      lessonsCompleted: rows.filter((row) => row.status === 'COMPLETED').length,
+      lessonsTotal,
+      watchedSeconds: rows.reduce((sum, row) => sum + row.watchedSeconds, 0),
+      lastActivityAt,
+      enrollmentStatus: enrollment.status,
+      enrolledAt: enrollment.enrolledAt,
+    };
+  }
+
+  /**
    * هل يملك الطالب وصولاً سارياً لهذه الدورة؟ يستخدمه إنشاء الدفع ليمنع
    * شراءً مكرراً لا يضيف شيئاً (نفس شرط التعارض في createEnrollment).
    */

@@ -12,7 +12,7 @@ import { ContactCard, LegalPage, type Section } from "./legalScreens";
  * تاريخ المراجعة خاصّ بهذه الوثيقة لا مشترك مع الشروط والخصوصية — تحديثه
  * تلقائياً أو مشاركته يجعله يدّعي مراجعة لم تحدث.
  */
-const LAST_UPDATED = "٣١ أغسطس ٢٠٢٦";
+const LAST_UPDATED = "٣ سبتمبر ٢٠٢٦";
 
 const refundSections: Section[] = [
   {
@@ -70,8 +70,8 @@ const refundSections: Section[] = [
       <>
         <ul className="legal-page__list">
           <li>
-            <strong>المعسكرات المسجَّلة:</strong> سبعة أيام من تاريخ الشراء، بشرط
-            ألّا تتجاوز نسبة ما شاهدتَه من المحتوى حدّاً يسيراً.
+            <strong>المعسكرات المسجَّلة:</strong> ثلاثة أيام من تاريخ الشراء،
+            بشرط ألّا تتجاوز نسبة ما شاهدتَه من المحتوى حدّاً يسيراً.
           </li>
           <li>
             <strong>المعسكرات:</strong> حتى موعد انطلاق المعسكر. بعد انطلاقه لا

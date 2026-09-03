@@ -5,7 +5,7 @@ import { Container } from "../components/Container/Container";
 import { InputField } from "../components/InputField/InputField";
 import { PageHeader } from "../components/PageHeader/PageHeader";
 import { DashboardResourceState } from "../components/ResourceState/ResourceState";
-import { backendErrorMessage, backendPatch } from "../lib/backendClient";
+import { backendErrorMessage, backendPatch, backendPost } from "../lib/backendClient";
 import { normalizeArabic } from "../lib/bootcampFilters";
 import { formatArNumber } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
@@ -27,6 +27,7 @@ type AdminCertificate = {
   status: string;
   issuedAt: string | null;
   revokedAt: string | null;
+  emailedAt: string | null;
   course: { title: string | null } | null;
   student: { fullName: string | null; email: string | null } | null;
 };
@@ -87,6 +88,19 @@ export function AdminCertificates() {
     } finally {
       setBusyId(null);
     }
+  }
+
+  async function resend(row: AdminCertificate) {
+    setBusyId(row.id); setNotice(null);
+    try {
+      const result = await backendPost<{ emailed: boolean }>(`/certificates/admin/${row.id}/resend`, {});
+      certificates.retry();
+      setNotice(result.emailed
+        ? { tone: "ok", text: "أُعيد إرسال الشهادة." }
+        : { tone: "error", text: "لم يقبل مزوّد البريد الرسالة. يمكنك المحاولة لاحقاً." });
+    }
+    catch (error) { setNotice({ tone: "error", text: backendErrorMessage(error, "تعذّر إرسال الشهادة.") }); }
+    finally { setBusyId(null); }
   }
 
   return (
@@ -163,6 +177,7 @@ export function AdminCertificates() {
                           <th scope="col">المعسكر</th>
                           <th scope="col">الإصدار</th>
                           <th scope="col">الحالة</th>
+                          <th scope="col">البريد</th>
                           <th scope="col">
                             <span className="visually-hidden">إجراءات</span>
                           </th>
@@ -193,6 +208,7 @@ export function AdminCertificates() {
                                   {revoked ? "مسحوبة" : "سارية"}
                                 </span>
                               </td>
+                              <td>{row.emailedAt ? "مُرسلة" : "لم تُرسل"}</td>
                               <td>
                                 <div className="admin-table__actions">
                                   {/*
@@ -217,6 +233,9 @@ export function AdminCertificates() {
                                       {busyId === row.id ? "جارٍ…" : "سحب"}
                                     </Button>
                                   )}
+                                  <Button variant="secondary" size="sm" disabled={busyId !== null} onClick={() => void resend(row)}>
+                                    {busyId === row.id ? "جارٍ…" : "إعادة الإرسال"}
+                                  </Button>
                                 </div>
                               </td>
                             </tr>

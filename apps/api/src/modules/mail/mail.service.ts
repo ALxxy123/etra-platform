@@ -7,6 +7,19 @@ export interface MailMessage {
   subject: string;
   html: string;
   text: string;
+  attachments?: Array<{
+    filename: string;
+    content: Uint8Array | Buffer;
+    contentType: string;
+  }>;
+}
+
+function encodedAttachments(message: MailMessage) {
+  return message.attachments?.map((attachment) => ({
+    filename: attachment.filename,
+    content: Buffer.from(attachment.content).toString('base64'),
+    content_type: attachment.contentType,
+  }));
 }
 
 /**
@@ -90,20 +103,32 @@ export class MailService {
     message: MailMessage,
   ): Promise<boolean> {
     try {
-      const res = await fetch('https://api.sndr.sh/v1/send', {
+      const payload = {
+        from: bareEmail(this.from()),
+        to: [message.to],
+        subject: message.subject,
+        html: message.html,
+        text: message.text,
+        ...(message.attachments?.length ? { attachments: encodedAttachments(message) } : {}),
+      };
+      let res = await fetch('https://api.sndr.sh/v1/send', {
         method: 'POST',
         headers: {
           authorization: `Bearer ${apiKey}`,
           'content-type': 'application/json',
         },
-        body: JSON.stringify({
-          from: bareEmail(this.from()),
-          to: [message.to],
-          subject: message.subject,
-          html: message.html,
-          text: message.text,
-        }),
+        body: JSON.stringify(payload),
       });
+      if (!res.ok && message.attachments?.length) {
+        const rejection = (await res.text()).slice(0, 300);
+        this.logger.warn(`SNDR رفض مرفق الشهادة (${res.status}): ${rejection} — ستُرسل الرسالة برابط التحميل فقط`);
+        const { attachments: _attachments, ...withoutAttachments } = payload;
+        res = await fetch('https://api.sndr.sh/v1/send', {
+          method: 'POST',
+          headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
+          body: JSON.stringify(withoutAttachments),
+        });
+      }
       if (!res.ok) {
         this.logger.error(
           `SNDR رفض الرسالة (${res.status}): ${(await res.text()).slice(0, 300)}`,
@@ -134,6 +159,7 @@ export class MailService {
           subject: message.subject,
           html: message.html,
           text: message.text,
+          ...(message.attachments?.length ? { attachments: encodedAttachments(message) } : {}),
         }),
       });
       if (!res.ok) {
@@ -163,7 +189,11 @@ export class MailService {
           'content-type': 'application/json',
           ...(token ? { authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ from: this.from(), ...message }),
+        body: JSON.stringify({
+          from: this.from(),
+          ...message,
+          ...(message.attachments?.length ? { attachments: encodedAttachments(message) } : {}),
+        }),
       });
       if (!res.ok) {
         this.logger.error(`webhook البريد رفض الرسالة (${res.status})`);

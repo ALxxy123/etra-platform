@@ -34,11 +34,27 @@ export class QuoteDto extends createZodDto(quoteSchema) {}
  * طلب استرداد من لوحة الأدمن. السبب إلزامي: البوابة تشترطه، وهو أيضاً ما
  * يميّز لاحقاً بين استرداد بطلب العميل واسترداد احتيال في التقارير.
  */
-export const refundPaymentSchema = z.object({
-  reason: z
-    .enum(['REQUESTED_BY_CUSTOMER', 'DUPLICATE', 'FRAUDULENT', 'OTHER'])
-    .default('REQUESTED_BY_CUSTOMER'),
-  note: z.string().max(512).optional(),
-});
+export const refundPaymentSchema = z
+  .object({
+    reason: z
+      .enum(['REQUESTED_BY_CUSTOMER', 'DUPLICATE', 'FRAUDULENT', 'OTHER'])
+      .default('REQUESTED_BY_CUSTOMER'),
+    note: z.string().max(512).optional(),
+    /**
+     * تجاوز ضوابط الاسترداد (المهلة، وانطلاق المعسكر) للحالات الإدارية
+     * الاستثنائية كإلغاء المعسكر من طرفنا. لا يمسّ سحبَ الوصول: كل استرداد
+     * ناجح يسحب وصول الطالب، بتجاوز أو بغيره.
+     */
+    override: z.boolean().default(false),
+  })
+  /*
+   * الملاحظة تُفرض هنا **وفي الخدمة** معاً. هذا ليس تكراراً عبثياً: الرفض عند
+   * الحدّ يعطي الأدمن رسالة حقل واضحة، والفحص في الخدمة يحمي كل مُنادٍ آخر
+   * (اختبار، سكربت، مسار مستقبلي) من تجاوزٍ يدخل الدفتر بلا سبب.
+   */
+  .refine((body) => !body.override || Boolean(body.note?.trim()), {
+    path: ['note'],
+    message: 'تجاوز ضوابط الاسترداد يتطلّب ملاحظة توضّح السبب.',
+  });
 
 export class RefundPaymentDto extends createZodDto(refundPaymentSchema) {}

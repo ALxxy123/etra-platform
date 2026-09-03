@@ -9,8 +9,10 @@ import {
 } from './certificate-document';
 
 /** A4 أفقي بالنقاط — مقاس الشهادة المتعارف عليه للطباعة. */
-const WIDTH = 841.89;
-const HEIGHT = 595.28;
+export const CERTIFICATE_WIDTH = 841.89;
+export const CERTIFICATE_HEIGHT = 595.28;
+const WIDTH = CERTIFICATE_WIDTH;
+const HEIGHT = CERTIFICATE_HEIGHT;
 
 const PURPLE = rgb(0.32, 0.204, 0.718); // #5234b7 — لون إترا
 const INK = rgb(0.09, 0.09, 0.12);
@@ -23,7 +25,7 @@ const GOLD = rgb(0.78, 0.62, 0.24);
  */
 let fontBytes: Uint8Array | null = null;
 
-function loadFontBytes(): Uint8Array {
+export function loadCertificateFontBytes(): Uint8Array {
   if (fontBytes) return fontBytes;
   // يعمل من `src` أثناء التطوير ومن `dist` بعد البناء.
   const candidates = [
@@ -52,7 +54,7 @@ let coverage: GlyphCoverage | null = null;
 
 function fontCoverage(): GlyphCoverage {
   coverage ??= fontkit.create(
-    Buffer.from(loadFontBytes()),
+    Buffer.from(loadCertificateFontBytes()),
   ) as unknown as GlyphCoverage;
   return coverage;
 }
@@ -118,7 +120,7 @@ export async function renderCertificatePdf(
 ): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
-  const font = await pdf.embedFont(loadFontBytes(), { subset: true });
+  const font = await pdf.embedFont(loadCertificateFontBytes(), { subset: true });
   const page = pdf.addPage([WIDTH, HEIGHT]);
 
   pdf.setTitle(`شهادة ${data.certificateNumber}`);

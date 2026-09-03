@@ -193,18 +193,29 @@ export class BootcampsService {
    * المباشرة لا تُستعاد بعد حضورها. الدورات المسجّلة لا يمسّها هذا القيد.
    */
   async ensureRefundable(courseId: string | null): Promise<void> {
-    if (!courseId) return;
-    const course = await this.prisma.course.findFirst({
-      where: { id: courseId, deletedAt: null },
-      select: { kind: true, startsAt: true, endsAt: true, enrollmentClosesAt: true, seats: true },
-    });
-    if (!course || course.kind !== 'BOOTCAMP') return;
-
-    if (!evaluateBootcamp(course, 0).refundable) {
+    if (await this.hasStarted(courseId)) {
       throw new BadRequestException(
         'لا يُستردّ مبلغ معسكر بدأ فعلاً — الاسترداد متاح قبل موعد الانطلاق.',
       );
     }
+  }
+
+  /**
+   * هل انطلق المعسكر؟ سؤالٌ مفصول عن الرمي لأن لوحة الأدمن تحتاج الجواب
+   * **لتعرضه** قبل القرار وتسجّله في دفتر التدقيق، لا لتُمنع به. دالة ترمي
+   * وحدها تُجبر مناديها على `try/catch` ليقرأ حقيقة بسيطة.
+   *
+   * `false` لدفعة بلا دورة أو لدورة محذوفة: لا معسكر ثمّة كي ينطلق.
+   */
+  async hasStarted(courseId: string | null): Promise<boolean> {
+    if (!courseId) return false;
+    const course = await this.prisma.course.findFirst({
+      where: { id: courseId, deletedAt: null },
+      select: { kind: true, startsAt: true, endsAt: true, enrollmentClosesAt: true, seats: true },
+    });
+    if (!course || course.kind !== 'BOOTCAMP') return false;
+
+    return !evaluateBootcamp(course, 0).refundable;
   }
 
   /** رابط الدخول لا يُكشف إلا لمن اشترى: رابط عام يعني حضوراً بلا دفع. */

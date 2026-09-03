@@ -20,6 +20,7 @@ import {
 const PRODUCT_IMAGE_MAX_BYTES = 12 * 1024 * 1024;
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const CERTIFICATE_IMAGE_TYPES = new Set(["image/jpeg", "image/png"]);
 
 /**
  * إثبات الطالب — صور **و PDF**.
@@ -62,6 +63,12 @@ export const IMAGE_PURPOSES = {
     maxBytes: 8 * 1024 * 1024,
     roles: "any",
     types: PROOF_TYPES,
+  },
+  "certificate-templates": {
+    maxBytes: 8 * 1024 * 1024,
+    roles: [ROLES.ADMIN],
+    // pdf-lib لا يفك WEBP؛ الواجهة تحوّله إلى PNG قبل طلب تذكرة الرفع.
+    types: CERTIFICATE_IMAGE_TYPES,
   },
 } as const satisfies Record<
   string,

@@ -104,11 +104,34 @@ export class PaymentsController {
     return this.payments.listAllForAdmin();
   }
 
+  /**
+   * ما يحتاجه الأدمن ليقرّر قبل الضغط على «استرداد»: الضوابط التي يصطدم بها
+   * هذا الاسترداد، وكم استهلك الطالب من المعسكر.
+   */
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get('admin/:id/refund-context')
+  adminRefundContext(@Param('id') id: string) {
+    return this.payments.refundContext(id);
+  }
+
+  /**
+   * `@Roles(ADMIN)` وحده يحرس التجاوز — لا يُمرَّر `override` من دور آخر لأن
+   * لا دور آخر يبلغ هذا المسار أصلاً. ومنفّذه يُسجَّل في دفتر التدقيق باسمه.
+   */
   @ApiBearerAuth()
   @Roles(ROLES.ADMIN)
   @Post('admin/:id/refund')
-  adminRefund(@Param('id') id: string, @Body() dto: RefundPaymentDto) {
-    return this.payments.refundByAdmin(id, dto.reason, dto.note);
+  adminRefund(
+    @Param('id') id: string,
+    @Body() dto: RefundPaymentDto,
+    @CurrentUser('id') actorId: string,
+  ) {
+    return this.payments.refundByAdmin(
+      id,
+      { reason: dto.reason, note: dto.note, override: dto.override },
+      actorId,
+    );
   }
 
   @ApiBearerAuth()

@@ -159,6 +159,16 @@ export async function backendDelete<T>(path: string, auth = true): Promise<T> {
   return backendWrite<T>('DELETE', path, undefined, auth)
 }
 
+export async function backendPostBlob(path: string, body: unknown): Promise<Blob> {
+  const res = await withSessionRetry(path, (token) => fetch(`${API_URL}${path}`, {
+    method: 'POST', credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body),
+  }), true)
+  if (!res.ok) throw await toBackendError(res)
+  return res.blob()
+}
+
 async function backendWrite<T>(
   method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string,

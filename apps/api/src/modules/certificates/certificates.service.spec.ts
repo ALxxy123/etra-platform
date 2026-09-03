@@ -13,8 +13,9 @@ describe('CertificatesService.generate', () => {
         })),
       },
       course: {
-        findUnique: vi.fn().mockResolvedValue({ id: 'course-1', title: 'Course' }),
+        findUnique: vi.fn().mockResolvedValue({ id: 'course-1', title: 'Course', certificateTemplate: null, mentor: null }),
       },
+      user: { findUnique: vi.fn().mockResolvedValue({ fullName: 'طالب', email: '' }) },
     };
     const notifications = { create: vi.fn() };
     const realtime = { emitToUser: vi.fn() };
@@ -24,6 +25,7 @@ describe('CertificatesService.generate', () => {
       realtime as never,
       { get: vi.fn() } as never,
       { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
+      { send: vi.fn().mockResolvedValue(false) } as never,
     );
 
     const certificate = await service.generate({
@@ -45,5 +47,31 @@ describe('CertificatesService.generate', () => {
       expect.any(String),
       expect.objectContaining({ pdfUrl: expect.stringContaining('/pdf') }),
     );
+  });
+
+  it('sanitizes the student name in the fallback certificate document', async () => {
+    const prisma = {
+      certificate: {
+        findUnique: vi.fn().mockResolvedValue({
+          certificateNumber: 'ETRA-1', verificationCode: 'verify-1', issuedAt: new Date('2026-01-01'),
+          status: 'ISSUED', templateSnapshot: null,
+          student: { fullName: '  محمد\u202E   علي  ' },
+          course: { title: 'المعسكر', mentor: null },
+        }),
+      },
+    };
+    const service = new CertificatesService(
+      prisma as never,
+      { create: vi.fn() } as never,
+      { emitToUser: vi.fn() } as never,
+      { get: vi.fn() } as never,
+      { dispatch: vi.fn() } as never,
+      { send: vi.fn() } as never,
+    );
+
+    const html = await service.renderDocument('verify-1');
+
+    expect(html).toContain('محمد علي');
+    expect(html).not.toContain('\u202E');
   });
 });

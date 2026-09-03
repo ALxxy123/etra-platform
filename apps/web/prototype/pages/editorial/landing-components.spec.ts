@@ -56,13 +56,20 @@ function renderCard(row: Bootcamp) {
 }
 
 describe('camp card', () => {
-  it('renders the real paid price beside the schedule facts', () => {
+  it('renders the real paid price without a schedule line', () => {
     const markup = renderCard(bootcamp())
 
     expect(markup).toContain('٥٩٠')
     expect(markup).toContain('معسكر تطوير الويب')
-    // الموعد والمدة معاً: القارئ يقرّر بهما قبل السعر.
-    expect(markup).toContain('٧ سبتمبر')
+    /*
+     * لا موعد على البطاقة ولو كان مضبوطاً.
+     *
+     * السطر كان يُصيَّر دائماً، فمعسكرٌ بلا تاريخين — والمسجّل لا تاريخ له
+     * أصلاً — يعرض «الموعد يُعلن قريباً» انتظاراً لا ينتهي. والقاعدة الأبسط
+     * أن الموعد بيان تفاصيلٍ لا بيان قائمة: مكانه صفحة المعسكر.
+     */
+    expect(markup).not.toContain('٧ سبتمبر')
+    expect(markup).not.toContain('camp-card__meta')
   })
 
   it('strikes the old price and names the riyals saved', () => {

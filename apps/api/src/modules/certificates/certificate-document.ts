@@ -1,3 +1,5 @@
+import type { CertificateTemplateSnapshot } from '@etra/validators';
+
 /**
  * مستند الشهادة: صفحة HTML عربية جاهزة للطباعة/الحفظ كـPDF من المتصفح.
  *
@@ -14,6 +16,8 @@ export interface CertificateDocumentData {
   issuedAt: Date;
   verifyUrl: string;
   status: 'ISSUED' | 'REVOKED';
+  mentorName?: string | null;
+  templateSnapshot?: CertificateTemplateSnapshot | null;
 }
 
 /**

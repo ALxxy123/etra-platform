@@ -30,7 +30,8 @@ export type ImageUploadPurpose =
   | "badge-icons"
   | "avatars"
   /** إثبات الطالب — يرفعه صاحبه، ويقبل PDF إلى جانب الصور. */
-  | "student-proofs";
+  | "student-proofs"
+  | "certificate-templates";
 
 /**
  * رفع صورة إلى التخزين بتذكرة موقّعة، ثم اعتمادها.

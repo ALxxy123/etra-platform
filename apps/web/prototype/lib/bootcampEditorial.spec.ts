@@ -65,7 +65,8 @@ describe('editorial bootcamp copy', () => {
   it('never fabricates duration without both dates', () => {
     const bootcamp = row('unscheduled')
     bootcamp.course.endsAt = null
-    expect(formatCohortDuration(bootcamp)).toBe('المدة تُعلن قريباً')
+    // `null` لا نصّ انتظار: المستدعي يُخفي الصفّ بدل أن يَعِد بإعلان.
+    expect(formatCohortDuration(bootcamp)).toBeNull()
   })
 
   it('uses backend closure reason for the primary action', () => {

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { REFUND_WINDOW_DAYS } from '@etra/constants'
 
 /**
  * حرّاس مصدر لسياسة الاسترجاع.
@@ -44,6 +45,36 @@ describe('سياسة الاسترجاع', () => {
     expect(footer).toContain('to="/terms"')
     expect(footer).toContain('to="/privacy"')
     expect(footer).toContain('to="/refund-policy"')
+  })
+
+  /*
+   * حارس التباعد الأهمّ: المدة تُنفَّذ في الخادم (`refund-window.ts`) وتُعلن في
+   * وثيقتين. رقمٌ يُعدَّل في موضع ويبقى القديم في الآخر يعني سياسةً تَعِد بمدة
+   * ويرفض الخادم بأخرى — والاثنان «يعملان» فلا اختبار يكشفه.
+   */
+  describe('مدة الطلب توافق ما يفرضه الخادم', () => {
+    const ARABIC_WORDS: Record<number, string> = { 3: 'ثلاثة', 7: 'سبعة' }
+    const expected = ARABIC_WORDS[REFUND_WINDOW_DAYS]
+
+    it('الثابت المشترك له نصّ عربي معلوم', () => {
+      expect(expected).toBeDefined()
+    })
+
+    it('صفحة السياسة تعلن المدة التي يفرضها الخادم', () => {
+      expect(refund).toContain(`${expected} أيام من تاريخ الشراء`)
+    })
+
+    it('ملخّص الشروط يعلن المدة نفسها', () => {
+      expect(legal).toContain(`خلال ${expected} أيام من الشراء`)
+    })
+
+    it('لا أثر للمدة القديمة في أيّ منهما', () => {
+      for (const [days, word] of Object.entries(ARABIC_WORDS)) {
+        if (Number(days) === REFUND_WINDOW_DAYS) continue
+        expect(refund).not.toContain(`${word} أيام من تاريخ الشراء`)
+        expect(legal).not.toContain(`خلال ${word} أيام من الشراء`)
+      }
+    })
   })
 
   it('السياسة تبني على قشرة المستندات النظامية المشتركة', () => {

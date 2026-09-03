@@ -680,11 +680,17 @@
   );
 }
 
+/*
+ * الصفحة عربية، والشريط يرث `direction: rtl`. فالمسار — وعرضه `max-content`
+ * أوسع من النافذة — يبدأ عند حافّتها اليمنى ويفيض إلى اليسار: المرئي منه طرفه
+ * الأيمن. لذا تسير الحركة يميناً لتجلب ما فاض، لا يساراً فتُخرج البطاقات من
+ * المشهد وتترك القسم فارغاً. ولا نقلب الاتجاه إلى `ltr` كي يبقى تمرير اللمس
+ * البديل مبتدئاً من البطاقة الأولى.
+ */
 .editorial-mentors__track {
   display: flex;
   width: max-content;
   gap: 18px;
-  direction: ltr;
   animation: editorial-mentor-rail var(--mentor-rail-duration) linear infinite;
   will-change: transform;
 }
@@ -692,7 +698,6 @@
 .editorial-mentors__group {
   display: flex;
   gap: 18px;
-  direction: rtl;
 }
 
 .editorial-mentors__viewport:hover .editorial-mentors__track,
@@ -784,6 +789,9 @@
 }
 
 .editorial-mentor-card__bio {
+  /* صفّ الشبكة الأخير `1fr` يمطّ الفقرة، فيتسرّب سطرٌ رابع مقصوصٌ من تحت
+     قصّ الثلاثة أسطر. تبدأ من أعلى الصفّ بارتفاعها هي لا بارتفاعه. */
+  align-self: start;
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
@@ -794,9 +802,10 @@
   line-height: 1.9;
 }
 
+/* نصف المسار زائد فجوة = عرض مجموعة كاملة، فتحلّ النسخة محلّ الأصل بلا قفزة. */
 @keyframes editorial-mentor-rail {
   to {
-    transform: translate3d(calc(-50% - 9px), 0, 0);
+    transform: translate3d(calc(50% + 9px), 0, 0);
   }
 }
 

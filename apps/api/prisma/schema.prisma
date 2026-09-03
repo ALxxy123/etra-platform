@@ -236,6 +236,7 @@ model User {
   couponRedemptions   CouponRedemption[]
   subscriptions       Subscription[]
   certificates        Certificate[]
+  certificateTemplates CertificateTemplate[] @relation("CertificateTemplateCreator")
   submissions         AssignmentSubmission[]
   reviewedSubmissions AssignmentSubmission[] @relation("SubmissionReviewer")
   quizAttempts        QuizAttempt[]
@@ -264,6 +265,8 @@ model User {
   supportTickets             SupportTicket[]     @relation("TicketRequester")
   assignedTickets            SupportTicket[]     @relation("TicketAssignee")
   supportMessages            SupportMessage[]
+  suggestions                Suggestion[]        @relation("SuggestionAuthor")
+  reviewedSuggestions        Suggestion[]        @relation("SuggestionReviewer")
   announcements              Announcement[]      @relation("AnnouncementAuthor")
   reviewedMentorApplications MentorApplication[] @relation("MentorApplicationReviewer")
 
@@ -287,6 +290,7 @@ model User {
   studentProofs      StudentProofRequest[]      @relation("StudentProofRequester")
   reviewedProofs     StudentProofRequest[]      @relation("StudentProofReviewer")
   verificationAudits StudentVerificationAudit[]
+  refundsPerformed   PaymentRefundAudit[]       @relation("RefundActor")
 
   @@index([role])
   @@index([status])
@@ -468,7 +472,7 @@ model Course {
   // ---- حقول المعسكر (kind = BOOTCAMP) ----
   /// المرشد المسؤول. يملك محتوى المعسكر وجلساته وتسجيلاته — ولا يملك سعره
   /// ولا نشره. منفصل عن `createdById` الذي هو أثر إداري لمن أنشأ السجل.
-  mentorId           String?   @db.Uuid
+  mentorId           String?          @db.Uuid
   /// أول جلسة وآخر جلسة. منهما تُشتق حالة المعسكر (قادم/جارٍ/منتهٍ) ولا
   /// تُخزَّن الحالة: حالة محسوبة من الوقت لا تحتاج مهمة مجدولة لتحديثها،
   /// وحالة مخزَّنة تصير خاطئة لحظة تعطّل تلك المهمة.
@@ -500,16 +504,17 @@ model Course {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  category     Category?     @relation(fields: [categoryId], references: [id])
-  createdBy    User?         @relation("CourseCreator", fields: [createdById], references: [id])
-  mentor       User?         @relation("CourseMentor", fields: [mentorId], references: [id], onDelete: SetNull)
-  modules      Module[]
-  assignments  Assignment[]
-  quizzes      Quiz[]
-  enrollments  Enrollment[]
-  payments     Payment[]
-  certificates Certificate[]
-  liveSessions LiveSession[]
+  category       Category?      @relation(fields: [categoryId], references: [id])
+  createdBy      User?          @relation("CourseCreator", fields: [createdById], references: [id])
+  mentor         User?          @relation("CourseMentor", fields: [mentorId], references: [id], onDelete: SetNull)
+  modules        Module[]
+  assignments    Assignment[]
+  quizzes        Quiz[]
+  enrollments    Enrollment[]
+  payments       Payment[]
+  certificates   Certificate[]
+  certificateTemplate CertificateTemplate?
+  liveSessions   LiveSession[]
   /// مساحة المجتمع الخاصة بهذا المعسكر — واحدة أو لا شيء.
   communitySpace ForumCategory?
 
@@ -562,11 +567,11 @@ model Lesson {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  module       Module           @relation(fields: [moduleId], references: [id], onDelete: Cascade)
-  resources    LessonResource[]
-  progress     LessonProgress[]
-  assignments  Assignment[]
-  quizzes      Quiz[]
+  module      Module           @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  resources   LessonResource[]
+  progress    LessonProgress[]
+  assignments Assignment[]
+  quizzes     Quiz[]
 
   @@index([moduleId])
   @@index([type])
@@ -846,12 +851,13 @@ model Payment {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  course       Course?           @relation(fields: [courseId], references: [id])
-  subscription Subscription?     @relation(fields: [subscriptionId], references: [id])
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course       Course?              @relation(fields: [courseId], references: [id])
+  subscription Subscription?        @relation(fields: [subscriptionId], references: [id])
   invoice      Invoice?
-  coupon       Coupon?           @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  coupon       Coupon?              @relation(fields: [couponId], references: [id], onDelete: SetNull)
   redemption   CouponRedemption?
+  refundAudits PaymentRefundAudit[]
 
   @@index([userId])
   @@index([status])
@@ -864,6 +870,44 @@ model Payment {
   /// تقارير الإيرادات تفلتر PAID وترتّب بـpaidAt
   @@index([status, paidAt])
   @@map("payments")
+}
+
+/// سجلّ تدقيق لكل استرداد ينفّذه الأدمن — إلحاقي لا يُعدَّل، على نمط
+/// `StudentVerificationAudit`. سببه أن الاسترداد يسحب مال المنصة ووصول الطالب
+/// معاً، فسطر لوق يُمحى مع دوران السجلّات لا يكفي للمساءلة.
+///
+/// يُكتب لكل استرداد، لا للتجاوزات وحدها: دفترٌ لا يحوي إلا الاستثناءات لا
+/// يُقارَن به شيء.
+model PaymentRefundAudit {
+  id        String  @id @default(uuid()) @db.Uuid
+  paymentId String  @db.Uuid
+  /// منفّذ الاسترداد. `SetNull` لا `Cascade`: حذف حساب الأدمن لاحقاً يجب ألّا
+  /// يمحو أثر ما نفّذه.
+  actorId   String? @db.Uuid
+  reason    String
+  note      String?
+
+  /// هل تجاوز الأدمن الضوابط؟ ومع أيّها اصطدم وقت التنفيذ — تُلتقط لحظتها لأن
+  /// إعادة حسابها لاحقاً تعطي إجابة اليوم لا إجابة يوم القرار.
+  overridden      Boolean @default(false)
+  outsideWindow   Boolean
+  bootcampStarted Boolean
+
+  /// لقطة الحالة وقت القرار: كم مضى على السداد، وكم استهلك الطالب.
+  daysSincePayment Int?
+  progressPercent  Int?
+  watchedSeconds   Int?
+  amount           Decimal @db.Decimal(10, 2)
+
+  createdAt DateTime @default(now())
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  actor   User?   @relation("RefundActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([paymentId])
+  @@index([overridden, createdAt])
+  @@index([createdAt])
+  @@map("payment_refund_audits")
 }
 
 enum CouponType {
@@ -1079,6 +1123,8 @@ model Certificate {
   status            CertificateStatus @default(ISSUED)
   issuedAt          DateTime          @default(now())
   revokedAt         DateTime?
+  templateSnapshot  Json?
+  emailedAt          DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1092,6 +1138,25 @@ model Certificate {
   @@index([certificateNumber])
   @@index([verificationCode])
   @@map("certificates")
+}
+
+model CertificateTemplate {
+  id            String   @id @default(uuid()) @db.Uuid
+  courseId      String   @unique @db.Uuid
+  backgroundUrl String
+  backgroundKey String
+  width         Int
+  height        Int
+  fields        Json
+  createdById   String   @db.Uuid
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  createdBy User   @relation("CertificateTemplateCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([createdById])
+  @@map("certificate_templates")
 }
 
 // ============================================================================
@@ -1358,6 +1423,48 @@ model SupportMessage {
   @@map("support_messages")
 }
 
+enum SuggestionStatus {
+  NEW
+  REVIEWING
+  ACCEPTED
+  DECLINED
+}
+
+/// اقتراح من زائر أو مستخدم — يصل الأدمن مباشرة بلا بريد وسيط.
+///
+/// ليس `SupportTicket`: تلك محادثة ذات طرفين تلزمها عضوية، وهذا سطر واحد
+/// يكتبه **أي شخص** بلا حساب. ولذلك `userId` و`email` كلاهما اختياري: من كان
+/// داخلاً نعرفه، ومن كان زائراً قد لا يترك وسيلة تواصل أصلاً — وهذا مقبول،
+/// فالاقتراح نفسه هو الفائدة لا هويّة صاحبه.
+model Suggestion {
+  id      String @id @default(uuid()) @db.Uuid
+  /// معرّف صاحبه إن كان مسجَّل الدخول وقت الإرسال
+  userId  String? @db.Uuid
+  /// اسم اختياري يكتبه الزائر — لا يُشتق من الحساب حتى لا يتناقض المعروض
+  name    String?
+  /// بريد اختياري: بدونه لا يمكن الردّ، ومع ذلك لا يُشترط
+  email   String?
+  message String
+
+  status   SuggestionStatus @default(NEW)
+  /// ملاحظة داخلية للفريق — **لا تُعرض لصاحب الاقتراح**
+  adminNote String?
+
+  reviewedAt   DateTime?
+  reviewedById String?   @db.Uuid
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user       User? @relation("SuggestionAuthor", fields: [userId], references: [id], onDelete: SetNull)
+  reviewedBy User? @relation("SuggestionReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  /// الفرز الافتراضي: الجديد أولاً ضمن كل حالة
+  @@index([status, createdAt])
+  @@index([userId])
+  @@map("suggestions")
+}
+
 enum AnnouncementAudience {
   ALL
   STUDENTS
@@ -1518,7 +1625,7 @@ model ForumCategory {
 
   threads ForumThread[]
   /// المعسكر الذي تخصّه هذه المساحة. حذف المعسكر يحذف مساحته معه.
-  course  Course?      @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  course  Course?       @relation(fields: [courseId], references: [id], onDelete: Cascade)
 
   @@index([isActive, order])
   @@map("forum_categories")
@@ -1786,11 +1893,11 @@ model Badge {
 /// (و منطقية)، ووجود قواعد بأنواع أحداث مختلفة على وسام واحد يعني (أو) بين
 /// المجموعات.
 model BadgeRule {
-  id            String             @id @default(uuid()) @db.Uuid
-  badgeId       String             @db.Uuid
-  eventType     BadgeEventType
-  conditionType BadgeConditionType
-  operator      BadgeOperator      @default(GTE)
+  id             String             @id @default(uuid()) @db.Uuid
+  badgeId        String             @db.Uuid
+  eventType      BadgeEventType
+  conditionType  BadgeConditionType
+  operator       BadgeOperator      @default(GTE)
   /// نصّ دائماً: الرقم والقائمة المفصولة بفواصل تُفسَّر حسب المقياس. عمود
   /// واحد أوضح من ثلاثة أعمدة يبقى اثنان منها فارغين في كل صفّ.
   conditionValue String
@@ -1808,11 +1915,11 @@ model BadgeRule {
 }
 
 model UserBadge {
-  id          String   @id @default(uuid()) @db.Uuid
-  userId      String   @db.Uuid
-  badgeId     String   @db.Uuid
-  awardedAt   DateTime @default(now())
-  awardReason String?
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  badgeId       String   @db.Uuid
+  awardedAt     DateTime @default(now())
+  awardReason   String?
   /// مفتاح مصدر الحدث (`enrollment:<id>` مثلاً) — للتتبّع عند إعادة إرسال
   /// حدث. الحارس ضد الازدواج هو القيد الفريد أدناه لا هذا الحقل.
   sourceEventId String?
@@ -1883,9 +1990,9 @@ enum StudentVerificationAction {
 }
 
 model University {
-  id   String @id @default(uuid()) @db.Uuid
-  name String
-  slug String @unique
+  id              String   @id @default(uuid()) @db.Uuid
+  name            String
+  slug            String   @unique
   /// نطاقات مقبولة بأحرف صغيرة بلا @ — «ksu.edu.sa». المطابقة تشمل النطاقات
   /// الفرعية بفحص اللاحقة على حدّ نقطة لا بمساواة نصّية: فـ`s.ksu.edu.sa`
   /// يُقبل بينما `evilksu.edu.sa` يُرفض.
@@ -1932,15 +2039,15 @@ model StudentEmailOtp {
 
 /// مسار «جامعتي غير مدعومة»: يرفع الطالب إثباتاً ويبتّ فيه الأدمن.
 model StudentProofRequest {
-  id     String @id @default(uuid()) @db.Uuid
-  userId String @db.Uuid
+  id                String             @id @default(uuid()) @db.Uuid
+  userId            String             @db.Uuid
   /// جامعة مسجّلة، أو اسم حرّ كتبه الطالب لجامعة لم تُسجَّل بعد
-  universityId      String? @db.Uuid
+  universityId      String?            @db.Uuid
   universityNameRaw String?
   universityEmail   String?
   /// رابط البطاقة المرفوعة عبر `/storage/file/upload`
-  proofUrl String
-  status   StudentProofStatus @default(PENDING)
+  proofUrl          String
+  status            StudentProofStatus @default(PENDING)
 
   reviewedAt   DateTime?
   reviewedById String?   @db.Uuid
@@ -1961,16 +2068,16 @@ model StudentProofRequest {
 /// سجلّ تدقيق لكل محاولة تحقق — إلحاقي لا يُعدَّل، على نمط `BadgeEvent`.
 /// يحقّق مطلب «تسجيل كل عمليات التحقق» ويجعل إساءة الاستخدام قابلة للرصد.
 model StudentVerificationAudit {
-  id     String                    @id @default(uuid()) @db.Uuid
-  userId String                    @db.Uuid
-  action StudentVerificationAction
+  id              String                    @id @default(uuid()) @db.Uuid
+  userId          String                    @db.Uuid
+  action          StudentVerificationAction
   /// البريد كما أُدخل — أثر التدقيق لا يكتمل بدونه
   universityEmail String?
-  universityId    String? @db.Uuid
+  universityId    String?                   @db.Uuid
   success         Boolean
   /// سبب داخلي للأدمن. **لا يُعاد للمستخدم أبداً**: رسالته واحدة عامة حتى لا
   /// يصير الردّ كاشفاً لأي بريد مسجَّل وأيها لا.
-  detail String?
+  detail          String?
 
   createdAt DateTime @default(now())
 

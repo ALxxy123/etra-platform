@@ -107,6 +107,15 @@ export const PAYMENT_STATUS = {
 } as const;
 export type PaymentStatus = (typeof PAYMENT_STATUS)[keyof typeof PAYMENT_STATUS];
 
+/**
+ * مهلة تقديم طلب الاسترداد بالأيام من تاريخ السداد.
+ *
+ * مصدر واحد للنصّ القانوني (`refundScreens`/`legalScreens`) وللفحص الخادمي
+ * (`refund-window.ts`) معاً: رقمٌ في وثيقة ورقمٌ في شرط `if` يتباعدان بصمت،
+ * فتَعِد السياسة بمدة ويرفض الخادم بأخرى — وحارس مصدر يثبّت التوافق.
+ */
+export const REFUND_WINDOW_DAYS = 3;
+
 export const PAYMENT_PROVIDER = {
   MOYASAR: 'MOYASAR',
   MOCK: 'MOCK',
@@ -153,6 +162,20 @@ export const SUPPORT_STATUS = {
 } as const;
 export type SupportStatus =
   (typeof SUPPORT_STATUS)[keyof typeof SUPPORT_STATUS];
+
+/**
+ * حالات الاقتراح — أربع لأن الأدمن يحتاج التمييز بين «لم أقرأه بعد» و«قرأته
+ * ولم أقرّر» و«سننفّذه» و«لن ننفّذه». وليست حالات تذكرة دعم: الاقتراح لا
+ * يُفتح ويُغلق، بل يُدرس ويُقبل أو يُردّ.
+ */
+export const SUGGESTION_STATUS = {
+  NEW: 'NEW',
+  REVIEWING: 'REVIEWING',
+  ACCEPTED: 'ACCEPTED',
+  DECLINED: 'DECLINED',
+} as const;
+export type SuggestionStatus =
+  (typeof SUGGESTION_STATUS)[keyof typeof SUGGESTION_STATUS];
 
 export const ANNOUNCEMENT_AUDIENCE = {
   ALL: 'ALL',

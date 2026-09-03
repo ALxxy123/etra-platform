@@ -174,7 +174,74 @@ function LearnMessage({
 // صفحة الدورة — الهيكل الحقيقي وحالة الإكمال
 // ---------------------------------------------------------------------------
 
-function useCourseLearning(courseId?: string) {
+/**
+ * وضع الشاشة: طالبٌ يتعلّم، أو مسؤولٌ يعاين ما رُفع قبل نشره.
+ *
+ * الشاشتان واحدة عمداً. معاينةٌ تُبنى بمكوّن ثانٍ تفترق عن الأصل بصمت بعد
+ * تعديلين، فيفحص الأدمن شيئاً لا يراه الطالب — وهذا نقيض غرضها.
+ *
+ * `basePath` يُبقي شكل المسار واحداً (`{basePath}/:courseId/lessons/:lessonId`)
+ * فلا تتفرّع بناة الروابط، و`backTo` وجهة الخروج من الشاشة.
+ */
+export type LearnViewProps = {
+  /** معاينة إدارية: بلا قراءة تقدّم ولا كتابته. */
+  preview?: boolean
+  /** جذر مسار الدروس. الافتراضي مسار الطالب. */
+  basePath?: string
+  /** وجهة زرّ الرجوع عند تعذّر التحميل أو الخروج من المعاينة. */
+  backTo?: string
+}
+
+const STUDENT_BASE_PATH = '/student/courses'
+const STUDENT_BACK_TO = '/student/bootcamps'
+
+/** تقدّمٌ صفريّ للمعاينة: لا نداء شبكة، وبقيّة الشاشة تقرأه كما تقرأ الحقيقي. */
+const EMPTY_PROGRESS: EnrollmentProgress = {
+  id: 'preview',
+  progressPercent: 0,
+  status: 'PREVIEW',
+  lessonProgress: [],
+}
+
+/**
+ * مسار قراءة التقدّم، أو `null` إن وجب ألّا يُنادى.
+ *
+ * دالّة نقيّة مصدَّرة لا شرطٌ مدفونٌ في الخطّاف: القاعدة التي تحرسها أمنية —
+ * `/enrollments/*` كلّه `@Roles(STUDENT)` — وقاعدة أمنية بلا اختبار تعود بصمت
+ * بعد أول إعادة صياغة.
+ */
+export function progressRequestPath(
+  courseId: string | undefined,
+  preview: boolean,
+): string | null {
+  if (preview || !courseId) return null
+  return `/enrollments/${courseId}/progress`
+}
+
+/**
+ * شريط يُعلن أن ما يُعرض معاينة.
+ *
+ * بلا إعلان صريح يظنّ الأدمن أنه في حساب طالب فيتوقّع أن يُحفظ ما يفعله —
+ * ولا يُحفظ شيء. والصراحة هنا أيضاً حماية: لا يُبلَّغ عن «تقدّم لا يُحفظ» عطلاً.
+ */
+function PreviewBanner({ backTo }: { backTo: string }) {
+  return (
+    <div className="learn-preview-banner" role="status">
+      <div>
+        <strong>معاينة كطالب</strong>
+        <span>
+          هذه الشاشة نفسها التي يراها المشترك. لا يُحتسب تقدّم ولا تُصدر شهادة،
+          ولا يُحفظ شيء ممّا تفعله هنا.
+        </span>
+      </div>
+      <Button to={backTo} variant="secondary" size="sm">
+        إنهاء المعاينة
+      </Button>
+    </div>
+  )
+}
+
+function useCourseLearning(courseId?: string, preview = false) {
   const structure = useAsync(
     () =>
       courseId
@@ -182,19 +249,31 @@ function useCourseLearning(courseId?: string) {
         : Promise.reject(new Error('missing_course')),
     [courseId],
   )
-  const progress = useAsync(
-    () =>
-      courseId
-        ? backendGet<EnrollmentProgress>(`/enrollments/${courseId}/progress`)
-        : Promise.reject(new Error('missing_course')),
-    [courseId],
-  )
+  /*
+   * في المعاينة لا يُنادى `/enrollments/*` إطلاقاً.
+   *
+   * المتحكّم كلّه `@Roles(STUDENT)`، فالأدمن والمرشد يرتدّان ٤٠٣ — والشاشة
+   * كانت ستُظهر خطأً على معاينة سليمة. والعلاج ليس توسيع الصلاحية: المعاينة
+   * لا تقدّم لها أصلاً، ولا يصحّ أن تُكتب صفوف تقدّمٍ لمن ليس طالباً.
+   */
+  const progress = useAsync(() => {
+    const path = progressRequestPath(courseId, preview)
+    if (path) return backendGet<EnrollmentProgress>(path)
+    // المعاينة تحصل على تقدّم صفريّ؛ وغياب المعرّف وحده خطأ.
+    return preview
+      ? Promise.resolve(EMPTY_PROGRESS)
+      : Promise.reject(new Error('missing_course'))
+  }, [courseId, preview])
   return { structure, progress }
 }
 
-export function StudentCoursePage() {
+export function StudentCoursePage({
+  preview = false,
+  basePath = STUDENT_BASE_PATH,
+  backTo = STUDENT_BACK_TO,
+}: LearnViewProps = {}) {
   const { courseId } = useParams<{ courseId: string }>()
-  const { structure, progress } = useCourseLearning(courseId)
+  const { structure, progress } = useCourseLearning(courseId, preview)
 
   const completedIds = useMemo(() => {
     if (progress.state !== 'ready') return new Set<string>()
@@ -223,8 +302,8 @@ export function StudentCoursePage() {
             <Button onClick={structure.reload} variant="primary">
               أعد المحاولة
             </Button>
-            <Button to="/student/bootcamps" variant="secondary">
-              العودة لمعسكراتي
+            <Button to={backTo} variant="secondary">
+              {preview ? 'إنهاء المعاينة' : 'العودة لمعسكراتي'}
             </Button>
           </>
         }
@@ -240,6 +319,8 @@ export function StudentCoursePage() {
 
   return (
     <section className="student-page">
+      {preview ? <PreviewBanner backTo={backTo} /> : null}
+
       <div className="student-page__header">
         <div>
           <p className="student-page__eyebrow">
@@ -251,28 +332,35 @@ export function StudentCoursePage() {
         {firstUnfinished ? (
           <div className="student-page__action">
             <Button
-              to={`/student/courses/${course.id}/lessons/${firstUnfinished.id}`}
+              to={`${basePath}/${course.id}/lessons/${firstUnfinished.id}`}
               variant="primary"
             >
-              {percent > 0 ? 'متابعة التعلّم' : 'ابدأ المعسكر'}
+              {preview
+                ? 'افتح أول درس'
+                : percent > 0
+                  ? 'متابعة التعلّم'
+                  : 'ابدأ المعسكر'}
             </Button>
           </div>
         ) : null}
       </div>
 
-      <article className="student-panel learn-course-progress">
-        <div>
-          <strong>{formatArPercent(percent)}</strong>
-          <span>نسبة الإتمام</span>
-        </div>
-        <div className="student-progress" aria-label={`نسبة التقدّم ${percent}%`}>
-          <span style={{ width: `${percent}%` }} />
-        </div>
-        <p>
-          {formatArNumber(completedIds.size)} من {formatArNumber(lessons.length)} درساً مكتمل
-          {percent >= 100 ? ' — شهادتك جاهزة في صفحة الشهادات.' : ''}
-        </p>
-      </article>
+      {/* نسبة الإتمام بيان تقدّمٍ لا وجود له في المعاينة: صفرٌ دائم يُقرأ عطلاً. */}
+      {preview ? null : (
+        <article className="student-panel learn-course-progress">
+          <div>
+            <strong>{formatArPercent(percent)}</strong>
+            <span>نسبة الإتمام</span>
+          </div>
+          <div className="student-progress" aria-label={`نسبة التقدّم ${percent}%`}>
+            <span style={{ width: `${percent}%` }} />
+          </div>
+          <p>
+            {formatArNumber(completedIds.size)} من {formatArNumber(lessons.length)} درساً مكتمل
+            {percent >= 100 ? ' — شهادتك جاهزة في صفحة الشهادات.' : ''}
+          </p>
+        </article>
+      )}
 
       {course.modules.length ? (
         <div className="learn-modules">
@@ -290,7 +378,7 @@ export function StudentCoursePage() {
                     const done = completedIds.has(lesson.id)
                     return (
                       <li key={lesson.id} className={done ? 'is-done' : ''}>
-                        <Link to={`/student/courses/${course.id}/lessons/${lesson.id}`}>
+                        <Link to={`${basePath}/${course.id}/lessons/${lesson.id}`}>
                           <span className="learn-lesson-list__mark" aria-hidden="true">
                             {done ? '✓' : LESSON_TYPE_ICON[lesson.type]}
                           </span>
@@ -453,10 +541,14 @@ function LessonMedia({
   return <p className="student-empty-line">لم يُرفَع فيديو هذا الدرس بعد.</p>
 }
 
-export function StudentLessonPage() {
+export function StudentLessonPage({
+  preview = false,
+  basePath = STUDENT_BASE_PATH,
+  backTo = STUDENT_BACK_TO,
+}: LearnViewProps = {}) {
   const { courseId, lessonId } = useParams<{ courseId: string; lessonId: string }>()
   const navigate = useNavigate()
-  const { structure, progress } = useCourseLearning(courseId)
+  const { structure, progress } = useCourseLearning(courseId, preview)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
 
@@ -477,7 +569,8 @@ export function StudentLessonPage() {
   const canComplete = !lesson ? false : needed === 0 || seconds >= needed
 
   const markComplete = useCallback(async () => {
-    if (!lesson) return
+    // حارس ثانٍ: في المعاينة لا يُصيَّر الزرّ أصلاً، ولا كتابة تقدّم بحال.
+    if (!lesson || preview) return
     setSaving(true)
     setNotice(null)
     try {
@@ -495,7 +588,7 @@ export function StudentLessonPage() {
       const next = lessons[index + 1]
       if (next && !result.completed) {
         window.setTimeout(
-          () => navigate(`/student/courses/${courseId}/lessons/${next.id}`),
+          () => navigate(`${basePath}/${courseId}/lessons/${next.id}`),
           900,
         )
       }
@@ -507,7 +600,7 @@ export function StudentLessonPage() {
     } finally {
       setSaving(false)
     }
-  }, [lesson, seconds, lessons, index, courseId, navigate, progress])
+  }, [lesson, preview, seconds, lessons, index, courseId, basePath, navigate, progress])
 
   if (structure.state === 'loading') {
     return <LearnMessage title="جارٍ التحميل" text="نفتح الدرس..." />
@@ -522,8 +615,8 @@ export function StudentLessonPage() {
             <Button onClick={structure.reload} variant="primary">
               أعد المحاولة
             </Button>
-            <Button to="/student/bootcamps" variant="secondary">
-              العودة لمعسكراتي
+            <Button to={backTo} variant="secondary">
+              {preview ? 'إنهاء المعاينة' : 'العودة لمعسكراتي'}
             </Button>
           </>
         }
@@ -536,7 +629,7 @@ export function StudentLessonPage() {
         title="الدرس غير موجود"
         text="ربما حُذف هذا الدرس أو تغيّر رابطه."
         action={
-          <Button to={`/student/courses/${courseId}`} variant="secondary">
+          <Button to={`${basePath}/${courseId}`} variant="secondary">
             العودة لصفحة المعسكر
           </Button>
         }
@@ -557,10 +650,12 @@ export function StudentLessonPage() {
 
   return (
     <section className="student-page">
+      {preview ? <PreviewBanner backTo={backTo} /> : null}
+
       <div className="student-page__header">
         <div>
           <p className="student-page__eyebrow">
-            <Link to={`/student/courses/${course.id}`} className="student-text-link">
+            <Link to={`${basePath}/${course.id}`} className="student-text-link">
               {course.title}
             </Link>{' '}
             · الدرس {formatArNumber(index + 1)} من {formatArNumber(lessons.length)}
@@ -568,7 +663,7 @@ export function StudentLessonPage() {
           <h1>{lesson.title}</h1>
         </div>
         <div className="student-page__action">
-          {alreadyDone ? <Badge tone="success">مكتمل</Badge> : null}
+          {alreadyDone && !preview ? <Badge tone="success">مكتمل</Badge> : null}
         </div>
       </div>
 
@@ -586,7 +681,7 @@ export function StudentLessonPage() {
                   key={item.id}
                   type="button"
                   className={item.id === lesson.id ? 'is-current' : ''}
-                  onClick={() => navigate(`/student/courses/${course.id}/lessons/${item.id}`)}
+                  onClick={() => navigate(`${basePath}/${course.id}/lessons/${item.id}`)}
                 >
                   {completedIds.has(item.id) ? '✓' : SIDEBAR_LESSON_ICON[item.type]} {item.title}
                 </button>
@@ -611,10 +706,13 @@ export function StudentLessonPage() {
                   }}
                 />
               </div>
+              {/* في المعاينة لا زرّ إكمال، فنصٌّ يَعِد بفتحه يصف شيئاً غائباً. */}
               <small>
-                {canComplete
-                  ? 'يمكنك تعليم الدرس كمكتمل الآن.'
-                  : `يُفتح زر الإكمال بعد مشاهدة ${durationLabel(needed)} من ${durationLabel(lesson.durationSeconds)}.`}
+                {preview
+                  ? `مدّة الدرس ${durationLabel(lesson.durationSeconds)} — ويُطلب من الطالب مشاهدة ${durationLabel(needed)} منها قبل إكماله.`
+                  : canComplete
+                    ? 'يمكنك تعليم الدرس كمكتمل الآن.'
+                    : `يُفتح زر الإكمال بعد مشاهدة ${durationLabel(needed)} من ${durationLabel(lesson.durationSeconds)}.`}
               </small>
             </div>
           ) : null}
@@ -646,13 +744,23 @@ export function StudentLessonPage() {
                       {quiz._count ? ` · ${formatArNumber(quiz._count.questions)} أسئلة` : ''}
                     </small>
                   </div>
+                  {/*
+                    خوض الاختبار في المعاينة غير ممكن: مسارات المحاولة والتسليم
+                    `@Roles(STUDENT)` كلّها، فزرٌّ يقود إلى ٤٠٣ أسوأ من زرّ معطّل
+                    يقول سببه. والمعاين يرى هنا ما يهمّه: وجود الاختبار وعدد
+                    أسئلته ودرجة نجاحه.
+                  */}
                   <Button
-                    to={`/student/quiz/${quiz.id}`}
+                    to={preview ? undefined : `/student/quiz/${quiz.id}`}
                     variant="secondary"
                     size="sm"
-                    disabled={quiz._count?.questions === 0}
+                    disabled={preview || quiz._count?.questions === 0}
                   >
-                    {quiz._count?.questions === 0 ? 'لم تُضَف أسئلة' : 'ابدأ الاختبار'}
+                    {preview
+                      ? 'لا يُخاض في المعاينة'
+                      : quiz._count?.questions === 0
+                        ? 'لم تُضَف أسئلة'
+                        : 'ابدأ الاختبار'}
                   </Button>
                 </div>
               ))}
@@ -673,12 +781,13 @@ export function StudentLessonPage() {
               variant="ghost"
               disabled={!previous}
               onClick={() =>
-                previous && navigate(`/student/courses/${course.id}/lessons/${previous.id}`)
+                previous && navigate(`${basePath}/${course.id}/lessons/${previous.id}`)
               }
             >
               الدرس السابق
             </Button>
-            {alreadyDone ? (
+            {/* لا إكمال في المعاينة: لا تقدّم يُكتب، والتنقّل وحده ما يلزم الفاحص. */}
+            {preview ? null : alreadyDone ? (
               <Badge tone="success">تم إكمال هذا الدرس</Badge>
             ) : (
               <Button
@@ -692,7 +801,7 @@ export function StudentLessonPage() {
             <Button
               variant="secondary"
               disabled={!next}
-              onClick={() => next && navigate(`/student/courses/${course.id}/lessons/${next.id}`)}
+              onClick={() => next && navigate(`${basePath}/${course.id}/lessons/${next.id}`)}
             >
               الدرس التالي
             </Button>
@@ -701,6 +810,36 @@ export function StudentLessonPage() {
       </div>
     </section>
   )
+}
+
+// ---------------------------------------------------------------------------
+// المعاينة الإدارية — نفس الشاشتين بلا تقدّم
+// ---------------------------------------------------------------------------
+
+/**
+ * أغلفة المعاينة للأدمن والمرشد.
+ *
+ * الباكند لا يتغيّر: `ensureCanAccessCourse` يحوّل ADMIN/MENTOR إلى
+ * `ensureCanManageCourse`، فبنية المعسكر ورابط تشغيل الفيديو متاحان لهما بلا
+ * تسجيل وعلى المسودّات — وهو ما تحتاجه المعاينة بالضبط. أما `/enrollments/*`
+ * فمقصورٌ على الطالب ولا يُنادى هنا إطلاقاً.
+ *
+ * شكل مسار المعاينة يطابق شكل مسار الطالب (`{basePath}/:courseId/lessons/:lessonId`)
+ * فيبقى بناء الروابط واحداً بلا تفريع.
+ */
+const PREVIEW_ROLE_PATHS = {
+  admin: { basePath: '/admin/preview/courses', backTo: '/admin/bootcamps' },
+  mentor: { basePath: '/mentor/preview/courses', backTo: '/mentor/content' },
+} as const
+
+export type PreviewRole = keyof typeof PREVIEW_ROLE_PATHS
+
+export function CoursePreviewPage({ role }: { role: PreviewRole }) {
+  return <StudentCoursePage preview {...PREVIEW_ROLE_PATHS[role]} />
+}
+
+export function LessonPreviewPage({ role }: { role: PreviewRole }) {
+  return <StudentLessonPage preview {...PREVIEW_ROLE_PATHS[role]} />
 }
 
 // ---------------------------------------------------------------------------

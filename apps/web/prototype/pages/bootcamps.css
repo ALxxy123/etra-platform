@@ -131,6 +131,25 @@
 }
 
 /*
+ * الموعد في بطاقة الشراء. نصّ هادئ لا إطار له: النوع أعلاه مؤطَّر والسعر
+ * أسفله بارز، وإطارٌ ثالث بينهما يجعل البطاقة ثلاث لافتات متنافسة.
+ */
+.bootcamp-detail__dates {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -8px 0 16px;
+  color: var(--etra-public-muted, #625d68);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.bootcamp-detail__dates svg {
+  flex: none;
+  color: var(--etra-public-violet);
+}
+
+/*
  * مميزات المعسكر — على نمط الإطار التحريري: تسمية تصنيفية ثم شبكة بطاقات
  * صغيرة، كل ميزة ورقة بعلامة إتمام بلون الهوية. الشبكة تتبع المساحة
  * (`auto-fill` بحدّ أدنى 260px) فلا يتكسّر القسم على اللابتوب ولا يتمدّد

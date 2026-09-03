@@ -230,6 +230,27 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
       "/content/resources",
     ],
   },
+  /*
+   * معاينة المحتوى كطالب — للمرشد والأدمن.
+   *
+   * تقرأ ما تقرأه شاشة الطالب **ناقصاً مسار التقدّم**: `/enrollments/*` كلّه
+   * `@Roles(STUDENT)`، والمعاينة لا تقدّم لها ولا يصحّ أن تكتب صفوفه. ولا
+   * `writes` لها إطلاقاً — وهذا هو العقد لا تفصيلاً عابراً.
+   */
+  {
+    route: "/mentor/preview/courses/:courseId",
+    role: "MENTOR",
+    source: "apps/web/prototype/pages/learnScreens.tsx",
+    reads: ["/courses/:courseId/structure"],
+    writes: [],
+  },
+  {
+    route: "/mentor/preview/courses/:courseId/lessons/:lessonId",
+    role: "MENTOR",
+    source: "apps/web/prototype/pages/learnScreens.tsx",
+    reads: ["/courses/:courseId/structure", "/storage/video/:id/playback"],
+    writes: [],
+  },
   {
     route: "/mentor/quizzes",
     role: "MENTOR",
@@ -289,8 +310,8 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/mentor/certificates",
     role: "MENTOR",
     source: "apps/web/prototype/pages/mentorScreens.tsx",
-    reads: [],
-    writes: [],
+    reads: ["/courses/bootcamps/mentor/list", "/courses/bootcamps/:id/participants"],
+    writes: ["/certificates/admin/issue"],
   },
   {
     route: "/mentor/earnings",
@@ -465,6 +486,13 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: ["/support/tickets/:id/messages", "/support/admin/tickets/:id"],
   },
   {
+    route: "/admin/suggestions",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminSuggestions.tsx",
+    reads: ["/suggestions/admin"],
+    writes: ["/suggestions/admin/:id"],
+  },
+  {
     route: "/admin/settings",
     role: "ADMIN",
     source: "apps/web/prototype/pages/adminScreens.tsx",
@@ -484,6 +512,21 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     source: "apps/web/prototype/pages/adminBootcamps.tsx",
     reads: ["/courses/bootcamps/admin/list", "/users"],
     writes: ["/courses", "/courses/:id", "/storage/product-image/upload"],
+  },
+  /* المعاينة نفسها للأدمن — يفحص بها المسودّة قبل أن ينشرها. */
+  {
+    route: "/admin/preview/courses/:courseId",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/learnScreens.tsx",
+    reads: ["/courses/:courseId/structure"],
+    writes: [],
+  },
+  {
+    route: "/admin/preview/courses/:courseId/lessons/:lessonId",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/learnScreens.tsx",
+    reads: ["/courses/:courseId/structure", "/storage/video/:id/playback"],
+    writes: [],
   },
   {
     route: "/admin/categories",
@@ -530,7 +573,14 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     role: "ADMIN",
     source: "apps/web/prototype/pages/adminCertificates.tsx",
     reads: ["/certificates/admin"],
-    writes: ["/certificates/admin/:id/revoke"],
+    writes: ["/certificates/admin/:id/revoke", "/certificates/admin/:id/resend"],
+  },
+  {
+    route: "/admin/bootcamps/:courseId/certificate-template",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminCertificateTemplate.tsx",
+    reads: ["/certificates/admin/templates/:courseId", "/courses/bootcamps/:id/participants"],
+    writes: ["/certificates/admin/templates/:courseId", "/certificates/admin/templates/:courseId/preview", "/certificates/admin/issue"],
   },
   {
     route: "/admin/referrals",

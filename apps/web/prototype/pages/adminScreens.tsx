@@ -45,6 +45,7 @@ import { DashboardResourceState } from "../components/ResourceState/ResourceStat
 import { SaudiRiyalAmount } from "../components/SaudiRiyalAmount/SaudiRiyalAmount";
 import { StatCard } from "../components/StatCard/StatCard";
 import { Table } from "../components/Table/Table";
+import { RefundDialog } from "./adminRefundDialog";
 import {
   backendDelete,
   backendErrorMessage,
@@ -700,27 +701,24 @@ export function AdminTransactions() {
   const payments = paymentsResource.data;
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refundTarget, setRefundTarget] = useState<string | null>(null);
 
   /**
    * استرداد بطلب من الإدارة. سياسة الاسترداد معلنة في «الشروط» ولم يكن لها
    * زرّ ينفّذها — كان لا بدّ من الدخول للوحة البوابة يدوياً.
+   *
+   * التأكيد صار نافذة تعرض ما استهلكه الطالب بدل `window.confirm`: القرار
+   * يُتّخذ على قدر ما شاهده، وسطرٌ واحد لا يحمل ذلك.
    */
-  async function refund(payment: AdminPayment) {
-    const amount = formatArCurrencyText(Number(payment.amount ?? 0), 2);
-    const who = payment.user?.fullName ?? payment.user?.email ?? "العميل";
-    if (
-      !window.confirm(
-        `استرداد ${amount} إلى ${who}؟ سيُسحب الوصول المرتبط بهذه العملية.`,
-      )
-    ) {
-      return;
-    }
-    setBusyId(payment.id);
+  async function refund(
+    paymentId: string,
+    input: { reason: string; note?: string; override: boolean },
+  ) {
+    setBusyId(paymentId);
     setError(null);
     try {
-      await backendPost(`/payments/admin/${payment.id}/refund`, {
-        reason: "REQUESTED_BY_CUSTOMER",
-      });
+      await backendPost(`/payments/admin/${paymentId}/refund`, input);
+      setRefundTarget(null);
       paymentsResource.retry();
     } catch (err) {
       setError(backendErrorMessage(err, "تعذّر تنفيذ الاسترداد."));
@@ -854,7 +852,10 @@ export function AdminTransactions() {
                 <Button
                   variant="secondary"
                   disabled={busyId !== null}
-                  onClick={() => void refund(r.payment)}
+                  onClick={() => {
+                    setError(null);
+                    setRefundTarget(r.payment.id);
+                  }}
                 >
                   {busyId === r.payment.id ? "جارٍ…" : "استرداد"}
                 </Button>
@@ -865,10 +866,26 @@ export function AdminTransactions() {
         ]}
         rows={rows}
       />
-      {error ? (
+      {/*
+       * خطأ الاسترداد يُعرض داخل النافذة ما دامت مفتوحة — عرضه خلفها في الصفحة
+       * يعني رسالة لا يراها من تسبّب فيها.
+       */}
+      {error && !refundTarget ? (
         <p className="admin-error-line" role="alert">
           {error}
         </p>
+      ) : null}
+      {refundTarget ? (
+        <RefundDialog
+          paymentId={refundTarget}
+          submitting={busyId !== null}
+          error={error}
+          onClose={() => {
+            setRefundTarget(null);
+            setError(null);
+          }}
+          onConfirm={(input) => void refund(refundTarget, input)}
+        />
       ) : null}
       {/*
        * الخادم يقتصر على آخر ١٠٠ معاملة بلا ترقيم، والتصدير يصدّر المعروض

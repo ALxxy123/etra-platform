@@ -1,0 +1,132 @@
+.refund-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* شبكة تنساب: النافذة ضيقة على الجوال فينهار العمودان إلى عمود. */
+.refund-dialog__summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 14px;
+  padding: 16px;
+  background: var(--bg-section-gray);
+  border-radius: var(--radius-card);
+}
+
+.refund-dialog__summary div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.refund-dialog__summary span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.refund-dialog__summary strong {
+  font-size: 15px;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.refund-dialog__section h3 {
+  margin: 0 0 12px;
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.refund-dialog__metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.refund-dialog__metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-input);
+}
+
+.refund-dialog__metric span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.refund-dialog__metric strong {
+  font-size: 16px;
+  color: var(--text-primary);
+}
+
+/* التحذير أعلى صوتاً من بقيّة النافذة عمداً: تجاوز الضوابط قرارٌ يُسجَّل. */
+.refund-dialog__warning {
+  display: flex;
+  gap: 12px;
+  padding: 16px;
+  background: var(--bg-tag-amber);
+  border: 1px solid var(--color-warning);
+  border-radius: var(--radius-card);
+  color: #7c2d12;
+}
+
+.refund-dialog__warning > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--color-warning);
+}
+
+.refund-dialog__warning strong {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+
+.refund-dialog__warning ul {
+  margin: 0 0 12px;
+  padding-inline-start: 18px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.refund-dialog__override {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.refund-dialog__override input {
+  margin-top: 3px;
+  flex-shrink: 0;
+  accent-color: var(--color-warning);
+}
+
+/* أثر الاسترداد يُعلن دائماً — لا خيار يعكسه، فالنصّ إخبارٌ لا سؤال. */
+.refund-dialog__notice {
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-muted);
+  background: var(--bg-section-gray);
+  border-radius: var(--radius-input);
+}
+
+.refund-dialog__error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-error);
+}
+
+.refund-dialog__muted {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}

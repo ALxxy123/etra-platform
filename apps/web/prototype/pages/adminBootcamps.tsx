@@ -626,7 +626,26 @@ export function AdminBootcamps() {
                 key: "actions",
                 header: "",
                 render: (row) => (
-                  <div style={{ display: "flex", gap: 6 }}>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    {/*
+                      «معاينة» قبل «نشر» عمداً: الترتيب هو التسلسل المقصود —
+                      يفحص المحتوى بعين الطالب ثم ينشر. وتعمل على المسودّة،
+                      وهي الحالة التي يُفحص فيها المحتوى فعلاً.
+                    */}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      to={`/admin/preview/courses/${row.course.id}`}
+                    >
+                      معاينة
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      to={`/admin/bootcamps/${row.course.id}/certificate-template`}
+                    >
+                      قالب الشهادة
+                    </Button>
                     <Button
                       size="sm"
                       variant="ghost"

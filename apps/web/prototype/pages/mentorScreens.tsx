@@ -29,6 +29,7 @@ import { Table } from '../components/Table/Table'
 import {
   backendErrorMessage,
   backendPatch,
+  backendPost,
   firstName,
   useBackendUser,
 } from '../lib/backendClient'
@@ -932,14 +933,47 @@ export function MentorAssignments() {
 }
 
 export function MentorCertificates() {
+  const bootcamps = useBackendResource<Array<{ course: { id: string; title: string } }>>({
+    path: '/courses/bootcamps/mentor/list', initial: [], isEmpty: (rows) => rows.length === 0,
+    errorMessage: 'تعذّر تحميل معسكراتك.',
+  })
   return (
     <Container>
       <PageHeader title="الشهادات" />
-      <MentorPanel title="إصدار الشهادات">
-        <MentorEmpty text="تصدر الشهادات من النظام بعد اكتمال متطلبات المعسكر. لا توجد موافقات يدوية معلقة ضمن صلاحيات المرشد." />
-      </MentorPanel>
+      <DashboardResourceState state={bootcamps} onRetry={bootcamps.retry} emptyTitle="لا توجد معسكرات" emptyDescription="تظهر هنا المعسكرات المسندة إليك.">
+        {(rows) => <div className="mentor-stack">{rows.map((row) => <MentorCertificateParticipants key={row.course.id} course={row.course} />)}</div>}
+      </DashboardResourceState>
     </Container>
   )
+}
+
+type CertificateParticipant = { enrollmentId: string; attendanceRate: number; student: { fullName: string; email: string } }
+
+function MentorCertificateParticipants({ course }: { course: { id: string; title: string } }) {
+  const participants = useBackendResource<CertificateParticipant[]>({
+    path: `/courses/bootcamps/${course.id}/participants`, initial: [], isEmpty: (rows) => rows.length === 0,
+    errorMessage: 'تعذّر تحميل المشاركين.',
+  })
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [notice, setNotice] = useState('')
+  async function issue(enrollmentId: string) {
+    setBusyId(enrollmentId); setNotice('')
+    try {
+      const result = await backendPost<{ alreadyIssued: boolean; emailed: boolean }>('/certificates/admin/issue', { enrollmentId })
+      setNotice(result.alreadyIssued
+        ? 'هذه الشهادة صادرة مسبقاً.'
+        : result.emailed
+          ? 'صدرت الشهادة وأُرسلت إلى الطالب.'
+          : 'صدرت الشهادة، لكن تعذّر إرسال البريد ويمكن للأدمن إعادة إرساله لاحقاً.')
+    } catch (error) { setNotice(backendErrorMessage(error, 'تعذّر تسليم الشهادة.')) }
+    finally { setBusyId(null) }
+  }
+  return <MentorPanel title={course.title}>
+    {notice ? <p role="status" className="mentor-empty-line">{notice}</p> : null}
+    <DashboardResourceState state={participants} onRetry={participants.retry} emptyTitle="لا مشاركين" emptyDescription="لا يوجد تسجيل نشط في هذا المعسكر.">
+      {(rows) => <div className="mentor-certificate-list">{rows.map((row) => <div key={row.enrollmentId} className="mentor-inline-actions"><span><strong>{row.student.fullName}</strong><br /><small>{row.student.email} · الحضور {formatArPercent(row.attendanceRate)}</small></span><Button size="sm" disabled={busyId !== null} onClick={() => void issue(row.enrollmentId)}>{busyId === row.enrollmentId ? 'جارٍ التسليم…' : 'تسليم شهادة'}</Button></div>)}</div>}
+    </DashboardResourceState>
+  </MentorPanel>
 }
 
 export function MentorEarnings() {

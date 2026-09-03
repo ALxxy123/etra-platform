@@ -63,8 +63,11 @@
 
 .public-chat__panel {
   direction: rtl;
+  text-align: right;
   width: min(100vw - 32px, 380px);
-  max-height: min(560px, calc(100vh - 100px));
+  /* `dvh` يستثني شريط عنوان المتصفّح المتحرّك على الجوال — بـ`vh` كانت
+     اللوحة تمتدّ تحته فيختفي شريط التبويبات السفلي. */
+  max-height: min(560px, calc(100dvh - 100px));
   display: flex;
   flex-direction: column;
   border-radius: 20px;
@@ -160,7 +163,7 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
 }
 
-.public-chat__greeting-en {
+.public-chat__greeting-sub {
   margin: 6px 0 0;
   font-size: 14px;
   font-weight: var(--fw-medium);
@@ -203,18 +206,148 @@
   box-shadow: 0 4px 16px rgba(82, 52, 183, 0.08);
 }
 
+.public-chat__card--row:focus-visible {
+  outline: 3px solid rgba(82, 52, 183, 0.45);
+  outline-offset: 2px;
+}
+
+.public-chat__card-lead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.public-chat__card-icon {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  color: #5234b7;
+}
+
 .public-chat__card-title {
+  display: block;
   margin: 0;
   font-size: 15px;
   font-weight: var(--fw-semibold);
   color: var(--text-primary);
 }
 
+.public-chat__card-hint {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-muted);
+  /* البريد ورقم الهاتف قد يفيضان على شاشة ضيّقة. */
+  overflow-wrap: anywhere;
+}
+
 .public-chat__card-chevron {
   flex-shrink: 0;
+  width: 18px;
+  height: 18px;
   color: #7c3aed;
-  font-size: 18px;
-  font-weight: var(--fw-bold);
+}
+
+/* ───────────────────────────── نموذج الاقتراح ───────────────────────────── */
+
+.public-chat__suggest {
+  display: grid;
+  gap: 6px;
+}
+
+.public-chat__field-label {
+  font-size: 13px;
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+}
+
+.public-chat__field-optional {
+  font-weight: var(--fw-medium);
+  color: var(--text-muted);
+}
+
+.public-chat__textarea,
+.public-chat__input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #dfe3ea;
+  border-radius: 10px;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-primary);
+  background: #fff;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.public-chat__textarea {
+  resize: vertical;
+  min-height: 88px;
+}
+
+.public-chat__textarea:focus,
+.public-chat__input:focus {
+  outline: none;
+  border-color: #7c3aed;
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.16);
+}
+
+.public-chat__field-hint {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  /* العدّاد رقم لاتيني — يبقى مقروءاً داخل سطر عربي */
+  font-variant-numeric: tabular-nums;
+}
+
+.public-chat__error {
+  margin: 0;
+  font-size: 13px;
+  font-weight: var(--fw-semibold);
+  color: #b91c1c;
+}
+
+.public-chat__cta:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.public-chat__suggest-done {
+  display: grid;
+  gap: 6px;
+}
+
+.public-chat__link-btn {
+  justify-self: start;
+  margin-top: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: var(--fw-semibold);
+  color: #5234b7;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.public-chat__link-btn:focus-visible {
+  outline: 3px solid rgba(82, 52, 183, 0.45);
+  outline-offset: 2px;
+}
+
+.public-chat__note {
+  margin: 2px 0 0;
+  padding: 0 4px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text-muted);
 }
 
 .public-chat__card-text {
@@ -244,6 +377,13 @@
 
 .public-chat__cta:hover {
   transform: translateY(-1px);
+}
+
+.public-chat__cta:focus-visible,
+.public-chat__close:focus-visible,
+.public-chat__nav-btn:focus-visible {
+  outline: 3px solid rgba(82, 52, 183, 0.45);
+  outline-offset: 2px;
 }
 
 .public-chat__messages-placeholder {
@@ -300,12 +440,31 @@
 }
 
 @media (max-width: 480px) {
+  /* كان هنا `right: 12px` بينما القاعدة تُثبّت `left` — فيُضبَط الطرفان معاً
+     ويتمدّد الغلاف على عرض الشاشة كاملاً، فتنزاح اللوحة عن زرّها. */
   .public-chat {
-    right: 12px;
+    left: 12px;
     bottom: 12px;
   }
 
   .public-chat__panel {
     width: calc(100vw - 24px);
+    max-height: calc(100dvh - 92px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-chat__panel {
+    animation: none;
+  }
+
+  .public-chat__fab,
+  .public-chat__cta {
+    transition: none;
+  }
+
+  .public-chat__fab:hover,
+  .public-chat__cta:hover {
+    transform: none;
   }
 }

@@ -155,6 +155,13 @@ describe("StorageService.createImageUpload", () => {
  * أيقونات الأوسمة وأغلفة المدوّنة معه.
  */
 describe("StorageService — صلاحية الرفع بحسب الغرض", () => {
+  it("قالب الشهادة صورة حتى ٨MB وللأدمن وحده", async () => {
+    const { service } = build();
+    await expect(service.createImageUpload("certificate-templates" as never, MENTOR, "x.png", "image/png", 10_000)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.createImageUpload("certificate-templates" as never, ADMIN, "x.png", "image/png", 8 * 1024 * 1024)).resolves.toMatchObject({ key: expect.stringMatching(/^certificate-templates\//) });
+    await expect(service.createImageUpload("certificate-templates" as never, ADMIN, "x.png", "image/png", 8 * 1024 * 1024 + 1)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.createImageUpload("certificate-templates" as never, ADMIN, "x.webp", "image/webp", 10_000)).rejects.toBeInstanceOf(BadRequestException);
+  });
   it("صورة الحساب متاحة لكل مستخدم مصادَق", async () => {
     const { service } = build();
     await expect(

@@ -44,3 +44,35 @@ describe('قسم مميزات المعسكر', () => {
     expect(screen).toContain('معسكر مباشر — جلسات بمواعيد')
   })
 })
+
+/**
+ * المواعيد: تُعرض إن وُجدت، وتُخفى إن لم تُضبط — بلا نصّ انتظار بديل.
+ *
+ * كان صفّا «المواعيد» و«المدة» يُصيَّران دائماً، فيقرأ زائر معسكرٍ مسجّل
+ * «التواريخ قريباً» و«المدة تُعلن قريباً» — وهو معسكر لا مواعيد له أصلاً.
+ */
+describe('مواعيد المعسكر في صفحة التفاصيل', () => {
+  it('صفّا المواعيد والمدة مشروطان لا دائمان', () => {
+    expect(screen).toContain('{dateRange ? (')
+    expect(screen).toContain('{cohortDuration ? (')
+    expect(screen).toContain('<dt>المواعيد</dt>')
+    expect(screen).toContain('<dt>المدة</dt>')
+  })
+
+  it('لا نصوص انتظار بديلة عن التواريخ', () => {
+    // التعليقات تُنزع أولاً: هي تشرح لماذا حُذفت هذه النصوص، فلا تُحسب عودةً لها.
+    const code = screen.replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(code).not.toContain('التواريخ قريباً')
+    expect(code).not.toContain('المدة تُعلن قريباً')
+    expect(code).not.toContain('الموعد يُعلن قريباً')
+  })
+
+  it('الموعد يُعرض في بطاقة الشراء لا في الحقائق وحدها', () => {
+    const aside = screen.slice(
+      screen.indexOf('bootcamp-detail__mode'),
+      screen.indexOf('bootcamp-detail__price'),
+    )
+    expect(aside).toContain('bootcamp-detail__dates')
+    expect(aside).toContain('{dateRange ? (')
+  })
+})

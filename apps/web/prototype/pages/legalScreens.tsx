@@ -458,7 +458,7 @@ const termsSections: Section[] = [
         </p>
         <ul className="legal-page__list">
           <li>
-            <strong>خلال سبعة أيام من الشراء</strong> ولم تتجاوز نسبة مشاهدتك
+            <strong>خلال ثلاثة أيام من الشراء</strong> ولم تتجاوز نسبة مشاهدتك
             للمحتوى حدّاً يسيراً: يحق لك طلب استرداد كامل.
           </li>
           <li>

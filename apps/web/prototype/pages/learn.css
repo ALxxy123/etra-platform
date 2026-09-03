@@ -33,6 +33,43 @@
   flex-wrap: wrap;
 }
 
+/* ---- شريط المعاينة الإدارية ---- */
+
+/*
+ * لونٌ كهرمانيّ لا لون الهوية: الشريط تحذيرُ سياقٍ («ما تراه ليس حسابك») لا
+ * ترويجٌ ولا نجاح، ولونُ الهوية هنا يجعله يُقرأ جزءاً من الشاشة فيُنسى.
+ */
+.learn-preview-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block-end: 20px;
+  padding: 12px 16px;
+  border: 1px solid #b8860b;
+  border-inline-start-width: 4px;
+  border-radius: 8px;
+  background: rgba(184, 134, 11, 0.08);
+}
+
+.learn-preview-banner > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.learn-preview-banner strong {
+  color: #8a6508;
+  font-size: 14px;
+}
+
+.learn-preview-banner span {
+  color: var(--etra-public-muted, #625d68);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
 /* ---- صفحة الدورة ---- */
 
 .learn-course-progress {

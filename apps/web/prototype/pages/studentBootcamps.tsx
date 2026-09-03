@@ -92,7 +92,10 @@ export function StudentBootcamps() {
                     />
                     <div className="student-bootcamps__row-copy">
                       <h2>{bootcamp.course.title}</h2>
-                      <p>{formatBootcampRange(bootcamp)}</p>
+                      {/* لا فقرة فارغة لمعسكر بلا مواعيد — والشارة تحمل حالته. */}
+                      {formatBootcampRange(bootcamp) ? (
+                        <p>{formatBootcampRange(bootcamp)}</p>
+                      ) : null}
                     </div>
                     {badge ? (
                       <Badge tone={badge.tone}>{badge.text}</Badge>
@@ -151,15 +154,24 @@ function EnrolledBootcampView({ bootcamp }: { bootcamp: EnrolledBootcamp }) {
   const sessions = bootcamp.sessions ?? [];
   const upNext = nextSession(sessions);
   const done = completedCount(sessions);
+  const rangeAndMentor = [
+    formatBootcampRange(bootcamp),
+    bootcamp.mentor?.fullName ?? null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <>
       <header className="student-bootcamp__head">
         <h1>{bootcamp.course.title}</h1>
-        <p className="student-bootcamp__range">
-          {formatBootcampRange(bootcamp)}
-          {bootcamp.mentor ? ` · ${bootcamp.mentor.fullName}` : ""}
-        </p>
+        {/*
+          السطر يُركَّب من الموجود لا من قوالب ثابتة: معسكر بلا مواعيد كان
+          يبدأ سطرُه بفاصلة معلَّقة « · اسم المرشد».
+        */}
+        {rangeAndMentor ? (
+          <p className="student-bootcamp__range">{rangeAndMentor}</p>
+        ) : null}
         {sessions.length ? (
           <p className="student-bootcamp__progress">
             انتهت {formatArNumber(done)} من {formatArNumber(sessions.length)}{" "}

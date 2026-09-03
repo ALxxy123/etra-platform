@@ -107,14 +107,27 @@ describe('شارة البطاقة', () => {
     )
   })
 
-  it('المسجّل بلا تواريخ يعرض «متاح فور الشراء» لا انتظاراً لا ينتهي', () => {
+  it('بلا تاريخ بداية لا نصّ انتظار — `null` يُخفي الصفّ', () => {
+    // المسجّل لا مواعيد له أصلاً…
     expect(
       formatBootcampRange(bootcamp({}, { startsAt: null, endsAt: null, deliveryMode: 'RECORDED' })),
-    ).toBe('متاح فور الشراء')
+    ).toBeNull()
 
+    // …والمباشر غير المجدول لا يَعِد بإعلانٍ لا يملك موعده.
     expect(
       formatBootcampRange(bootcamp({}, { startsAt: null, endsAt: null })),
-    ).toBe('التواريخ قريباً')
+    ).toBeNull()
+  })
+
+  it('التاريخان المضبوطان يُعرضان مدىً', () => {
+    const range = formatBootcampRange(
+      bootcamp(
+        {},
+        { startsAt: '2026-09-10T08:00:00.000Z', endsAt: '2026-10-10T08:00:00.000Z' },
+      ),
+    )
+    expect(range).toBeTruthy()
+    expect(range).toContain('—')
   })
 })
 

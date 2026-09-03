@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BadgeCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, BadgeCheck, CalendarDays } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge } from "../components/Badge/Badge";
 import { Button } from "../components/Button/Button";
@@ -470,6 +470,9 @@ export function BootcampDetailPage() {
   const cover = bootcampCover(bootcamp);
   const pricing = bootcampPricing(bootcamp);
   const action = bootcampPrimaryAction(bootcamp);
+  // كلاهما `null` حين لا يضبط الأدمن تاريخين — وعندها لا يُصيَّر شيء.
+  const dateRange = formatBootcampRange(bootcamp);
+  const cohortDuration = formatCohortDuration(bootcamp);
   const status = bootcamp.enrollmentOpen
     ? bootcamp.state === "RUNNING"
       ? "جارٍ الآن"
@@ -614,6 +617,17 @@ export function BootcampDetailPage() {
                 ? "معسكر مسجّل — يبدأ فور التسجيل"
                 : "معسكر مباشر — جلسات بمواعيد"}
             </p>
+            {/*
+              الموعد بجوار النوع والسعر لا في حقائق أسفل الصفحة وحدها: «متى
+              يبدأ؟» سؤال يسبق قرار الشراء، وقارئه كان يمرّ بالسعر والمميزات
+              كلّها قبل أن يجد الجواب. ولا يُصيَّر إن لم يضبط الأدمن تاريخاً.
+            */}
+            {dateRange ? (
+              <p className="bootcamp-detail__dates">
+                <CalendarDays aria-hidden size={16} strokeWidth={2} />
+                <span>{dateRange}</span>
+              </p>
+            ) : null}
             {badge ? (
               <span className="bootcamp-detail__status">{badge.text}</span>
             ) : null}
@@ -792,14 +806,23 @@ export function BootcampDetailPage() {
                   : "معسكر مباشر"}
               </dd>
             </div>
-            <div>
-              <dt>المواعيد</dt>
-              <dd>{formatBootcampRange(bootcamp)}</dd>
-            </div>
-            <div>
-              <dt>المدة</dt>
-              <dd>{formatCohortDuration(bootcamp)}</dd>
-            </div>
+            {/*
+              المواعيد والمدّة لا يُصيَّران إلا إن وُجدا. المعسكر المسجّل لا
+              مواعيد له، فصفٌّ يقول «التواريخ قريباً» يَعِد بإعلانٍ لن يأتي —
+              وصفّ «النوع» أعلاه يقول أصلاً إنه متاح فوراً.
+            */}
+            {dateRange ? (
+              <div>
+                <dt>المواعيد</dt>
+                <dd>{dateRange}</dd>
+              </div>
+            ) : null}
+            {cohortDuration ? (
+              <div>
+                <dt>المدة</dt>
+                <dd>{cohortDuration}</dd>
+              </div>
+            ) : null}
             <div>
               <dt>المرشد</dt>
               <dd>{bootcamp.mentor?.fullName ?? "يُعلن قريباً"}</dd>

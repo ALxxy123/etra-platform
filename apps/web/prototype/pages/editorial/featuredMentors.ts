@@ -50,6 +50,12 @@ export const FEATURED_MENTORS: FeaturedMentor[] = [
     bio: "محلل بيانات يستخدم Python وSQL وPower BI وExcel لتحويل البيانات إلى رؤى قابلة للتنفيذ.",
     avatarUrl: "/mentors/muath-alshanqiti.png",
   },
+  {
+    id: "featured-ahmed-alharbi",
+    fullName: "أحمد الحربي",
+    bio: "مهندس ذكاء اصطناعي، متخصص في دمج النماذج اللغوية (LLMs) وتطبيقات الرؤية الحاسوبية وحلول الأتمتة الذكية.",
+    avatarUrl: "/mentors/ahmed-alharbi.png",
+  },
 ];
 
 /**

@@ -491,3 +491,27 @@ export function mentorApplicationRejectedEmail(params: {
     ].join('\n\n'),
   };
 }
+
+export function certificateIssuedEmail(params: {
+  to: string;
+  fullName: string;
+  courseTitle: string;
+  certificateNumber: string;
+  verifyUrl: string;
+  pdfUrl: string;
+}) {
+  const title = 'شهادتك جاهزة';
+  return {
+    to: params.to,
+    subject: `${title} 🎓`,
+    html: layout(
+      title,
+      `<p>مبارك ${escapeHtml(params.fullName)}، أُصدرت شهادة إتمام معسكر <strong>${escapeHtml(params.courseTitle)}</strong>.</p>
+       <p>رقم الشهادة: <strong>${escapeHtml(params.certificateNumber)}</strong></p>
+       ${button(params.pdfUrl, 'تحميل الشهادة PDF')}
+       <p><a href="${escapeHtml(params.verifyUrl)}">التحقق من صحة الشهادة</a></p>`,
+      `شهادة ${params.courseTitle} مرفقة بهذه الرسالة`,
+    ),
+    text: `مبارك ${params.fullName}\nمعسكر: ${params.courseTitle}\nرقم الشهادة: ${params.certificateNumber}\nتحميل PDF: ${params.pdfUrl}\nالتحقق: ${params.verifyUrl}`,
+  };
+}

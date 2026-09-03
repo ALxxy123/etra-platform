@@ -29,6 +29,7 @@ function buildService(options: {
       Promise.resolve({ ...data, id: "renewal-payment-1" }),
     );
   const paymentUpdate = vi.fn().mockResolvedValue({});
+  const refundAuditCreate = vi.fn().mockResolvedValue({});
   const prisma = {
     payment: {
       findUnique: vi.fn().mockResolvedValue(options.payment ?? null),
@@ -38,6 +39,7 @@ function buildService(options: {
       create: paymentCreate,
       update: paymentUpdate,
     },
+    paymentRefundAudit: { create: refundAuditCreate },
   };
   const subscriptions = {
     renew: vi.fn().mockResolvedValue({}),
@@ -57,6 +59,7 @@ function buildService(options: {
     enrollAfterPayment: vi.fn().mockResolvedValue({}),
     revokeAfterRefund: vi.fn().mockResolvedValue(undefined),
     hasLiveEnrollment: vi.fn().mockResolvedValue(false),
+    progressSnapshot: vi.fn().mockResolvedValue(null),
   };
   const provider = {
     name: "STREAMPAY",
@@ -67,6 +70,14 @@ function buildService(options: {
       metadata: { paymentId: "etra-payment-1" },
       ...options.verified,
     } satisfies VerifiedWebhook),
+  };
+
+  const bootcamps = {
+    ensurePurchasable: vi.fn(),
+    ensureRefundable: vi.fn(),
+    // الافتراض: لم ينطلق. الاختبارات التي تعنيها هذه الحالة تقلبها صراحةً.
+    hasStarted: vi.fn().mockResolvedValue(false),
+    noteOversellAtSettlement: vi.fn(),
   };
 
   // المحفظة: تُقيَّد حصّة المرشد عند التسوية وتُعكس عند الاسترداد.
@@ -89,11 +100,7 @@ function buildService(options: {
     coupons as never,
     { planPrice: vi.fn(), planName: vi.fn(), coursePrice: vi.fn() } as never,
     // معسكرات: الدورة العادية تمرّ بلا قيد، والمعسكر يُفحص في اختباراته
-    {
-      ensurePurchasable: vi.fn(),
-      ensureRefundable: vi.fn(),
-      noteOversellAtSettlement: vi.fn(),
-    } as never,
+    bootcamps as never,
     { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
   );
 
@@ -105,8 +112,10 @@ function buildService(options: {
     enrollments,
     notifications,
     coupons,
+    bootcamps,
     paymentCreate,
     paymentUpdate,
+    refundAuditCreate,
   };
 }
 
@@ -699,6 +708,8 @@ describe("PaymentsService.refundByAdmin", () => {
     return { ...built, refund };
   }
 
+  const hoursAgo = (n: number) => new Date(Date.now() - n * 60 * 60 * 1000);
+
   const paidCoursePayment = {
     id: "p-1",
     userId: "user-1",
@@ -709,14 +720,18 @@ describe("PaymentsService.refundByAdmin", () => {
     courseId: "course-1",
     moyasarPaymentId: "link_abc",
     metadata: { invoiceId: "inv_9" },
+    // داخل مهلة الأيام الثلاثة — الفحص صار جزءاً من المسار الأساسي
+    paidAt: hoursAgo(5),
   };
+
+  const ADMIN = "admin-1";
 
   it("يطلب الاسترداد من البوابة ثم يسحب الوصول فوراً", async () => {
     const { service, refund, enrollments, paymentUpdate } =
       buildRefund(paidCoursePayment);
 
     await expect(
-      service.refundByAdmin("p-1", "REQUESTED_BY_CUSTOMER"),
+      service.refundByAdmin("p-1", { reason: "REQUESTED_BY_CUSTOMER" }, ADMIN),
     ).resolves.toEqual({
       status: "REFUNDED",
     });
@@ -747,7 +762,9 @@ describe("PaymentsService.refundByAdmin", () => {
       buildRefund(paidCoursePayment);
     refund.mockRejectedValue(new Error("فشل طلب StreamPay (400)"));
 
-    await expect(service.refundByAdmin("p-1", "OTHER")).rejects.toThrow();
+    await expect(
+      service.refundByAdmin("p-1", { reason: "OTHER" }, ADMIN),
+    ).rejects.toThrow();
 
     expect(paymentUpdate).not.toHaveBeenCalled();
     expect(enrollments.revokeAfterRefund).not.toHaveBeenCalled();
@@ -756,17 +773,148 @@ describe("PaymentsService.refundByAdmin", () => {
   it("يرفض استرداد دفعة غير مدفوعة، ويمرّ بلا أثر على المستردّة أصلاً", async () => {
     const pending = buildRefund({ ...paidCoursePayment, status: "PENDING" });
     await expect(
-      pending.service.refundByAdmin("p-1", "OTHER"),
+      pending.service.refundByAdmin("p-1", { reason: "OTHER" }, ADMIN),
     ).rejects.toThrow();
     expect(pending.refund).not.toHaveBeenCalled();
 
     const already = buildRefund({ ...paidCoursePayment, status: "REFUNDED" });
     await expect(
-      already.service.refundByAdmin("p-1", "OTHER"),
+      already.service.refundByAdmin("p-1", { reason: "OTHER" }, ADMIN),
     ).resolves.toEqual({
       status: "REFUNDED",
     });
     expect(already.refund).not.toHaveBeenCalled();
+  });
+
+  describe("ضوابط المهلة وانطلاق المعسكر", () => {
+    const stale = { ...paidCoursePayment, paidAt: hoursAgo(24 * 5) };
+
+    it("يرفض استرداداً بعد انقضاء مهلة الأيام الثلاثة", async () => {
+      const { service, refund, enrollments } = buildRefund(stale);
+
+      await expect(
+        service.refundByAdmin("p-1", { reason: "REQUESTED_BY_CUSTOMER" }, ADMIN),
+      ).rejects.toThrow(/مهلة الاسترداد/);
+
+      // الرفض قبل البوابة: لا نطلب استرداداً ثم نتراجع
+      expect(refund).not.toHaveBeenCalled();
+      expect(enrollments.revokeAfterRefund).not.toHaveBeenCalled();
+    });
+
+    it("يرفض استرداد دفعة بلا تاريخ سداد — لا تُثبت أنها داخل المهلة", async () => {
+      const { service, refund } = buildRefund({
+        ...paidCoursePayment,
+        paidAt: null,
+      });
+      await expect(
+        service.refundByAdmin("p-1", { reason: "OTHER" }, ADMIN),
+      ).rejects.toThrow(/مهلة الاسترداد/);
+      expect(refund).not.toHaveBeenCalled();
+    });
+
+    it("يرفض استرداد معسكر انطلق ولو كان داخل المهلة", async () => {
+      const { service, refund, bootcamps } = buildRefund(paidCoursePayment);
+      bootcamps.hasStarted.mockResolvedValue(true);
+      bootcamps.ensureRefundable.mockRejectedValue(
+        new Error("لا يُستردّ مبلغ معسكر بدأ فعلاً"),
+      );
+
+      await expect(
+        service.refundByAdmin("p-1", { reason: "OTHER" }, ADMIN),
+      ).rejects.toThrow(/معسكر بدأ/);
+      expect(refund).not.toHaveBeenCalled();
+    });
+
+    it("التجاوز يرفع الضابطين معاً — ويسحب الوصول كأي استرداد", async () => {
+      const { service, refund, enrollments, bootcamps } = buildRefund(stale);
+      bootcamps.hasStarted.mockResolvedValue(true);
+
+      await expect(
+        service.refundByAdmin(
+          "p-1",
+          { reason: "OTHER", note: "ألغينا المعسكر", override: true },
+          ADMIN,
+        ),
+      ).resolves.toEqual({ status: "REFUNDED" });
+
+      expect(refund).toHaveBeenCalled();
+      // الضابط الأهمّ: لا مسار يستردّ المال ويُبقي الوصول
+      expect(enrollments.revokeAfterRefund).toHaveBeenCalledWith(
+        "user-1",
+        "course-1",
+      );
+    });
+
+    it("يرفض التجاوز بلا ملاحظة — سطرٌ في الدفتر بلا سبب يوهم بالمساءلة", async () => {
+      const { service, refund } = buildRefund(stale);
+
+      await expect(
+        service.refundByAdmin(
+          "p-1",
+          { reason: "OTHER", override: true, note: "   " },
+          ADMIN,
+        ),
+      ).rejects.toThrow(/ملاحظة/);
+      expect(refund).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("دفتر التدقيق", () => {
+    it("يسجّل كل استرداد — لا التجاوزات وحدها", async () => {
+      const { service, refundAuditCreate } = buildRefund(paidCoursePayment);
+      await service.refundByAdmin(
+        "p-1",
+        { reason: "REQUESTED_BY_CUSTOMER" },
+        ADMIN,
+      );
+
+      expect(refundAuditCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          paymentId: "p-1",
+          actorId: ADMIN,
+          reason: "REQUESTED_BY_CUSTOMER",
+          overridden: false,
+          outsideWindow: false,
+          bootcampStarted: false,
+        }),
+      });
+    });
+
+    it("يسجّل المتجاوِز وسببه والضابطين اللذين اصطدم بهما", async () => {
+      const { service, refundAuditCreate, bootcamps } = buildRefund({
+        ...paidCoursePayment,
+        paidAt: hoursAgo(24 * 9),
+      });
+      bootcamps.hasStarted.mockResolvedValue(true);
+
+      await service.refundByAdmin(
+        "p-1",
+        { reason: "OTHER", note: "ألغينا المعسكر", override: true },
+        ADMIN,
+      );
+
+      expect(refundAuditCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          actorId: ADMIN,
+          note: "ألغينا المعسكر",
+          overridden: true,
+          outsideWindow: true,
+          bootcampStarted: true,
+          daysSincePayment: 9,
+        }),
+      });
+    });
+
+    it("فشل الدفتر لا يُفشل استرداداً تمّ — المال عاد والوصول سُحب", async () => {
+      const { service, refundAuditCreate, enrollments } =
+        buildRefund(paidCoursePayment);
+      refundAuditCreate.mockRejectedValue(new Error("القاعدة مقطوعة"));
+
+      await expect(
+        service.refundByAdmin("p-1", { reason: "OTHER" }, ADMIN),
+      ).resolves.toEqual({ status: "REFUNDED" });
+      expect(enrollments.revokeAfterRefund).toHaveBeenCalled();
+    });
   });
 });
 

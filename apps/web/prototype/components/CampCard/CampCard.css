@@ -148,15 +148,10 @@
   flex: 1;
 }
 
-.camp-card__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  color: var(--etra-public-muted, #625d68);
-  font-size: 13px;
-}
+/*
+  `.camp-card__meta` (سطر الموعد والمدّة) حُذف مع حذفه من الترميز. الجسم
+  `flex` بفجوة موحّدة والعنوان بلا هامش، فلا يحتاج غيابُه تعويضاً.
+*/
 
 .camp-card__title {
   margin: 0;
