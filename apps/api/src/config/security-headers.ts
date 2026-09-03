@@ -213,7 +213,14 @@ export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
     // …ثم صفحة الدفع الفعلية التي تحمل نموذج البطاقة.
     'https://billing.streampay.sa',
     'https://iframe.mediadelivery.net',
+    /*
+     * ⚠️ النطاقان معاً لا أحدهما: إطار الدرس يُركَّب على النطاق المحسّن
+     * للخصوصية (`youtube-nocookie`) بينما تُحمّل الواجهة البرمجية من
+     * `www.youtube.com`، وYouTube قد ترتدّ بينهما. نقصُ أيّهما يحجب الدرس
+     * ويُظهر مستطيلاً أسود بلا رسالة.
+     */
     'https://www.youtube.com',
+    'https://www.youtube-nocookie.com',
     ...splitHosts(env.CSP_FRAME_HOSTS),
   ]);
 
@@ -272,6 +279,14 @@ export function buildHtmlDirectives(
       'https://stream-embed.streampay.sa',
       // Cloudflare يحقن Web Analytics في HTML عند تفعيله على النطاق.
       'https://static.cloudflareinsights.com',
+      /*
+       * YouTube IFrame Player API — به يقود مشغّل إترا درسَ الفيديو.
+       *
+       * ليست زينة: بدونه لا سبيل إلى `controls=0`، فيعود إطار YouTube بشريطه
+       * وزرّ «Watch on YouTube» فوق درسٍ مدفوع. والسكربت لا ينشر إلا على
+       * `www.youtube.com` حتى حين يكون الإطار على النطاق المحسّن للخصوصية.
+       */
+      'https://www.youtube.com',
       ...hashes.scripts,
     ],
     'style-src': ["'self'", ...hashes.styles],
@@ -296,13 +311,32 @@ export function serializeCsp(directives: Directives): string {
  * وGoogle Pay — محجوبة داخله. الـSDK يضع `allow="payment *"` على الإطار،
  * لكن التفويض لا يتجاوز سقف سياسة الوثيقة الأمّ؛ فالأصل يُدرَج صراحةً.
  */
+/**
+ * أصول إطارات الفيديو — مشغّل Bunny ومشغّل YouTube.
+ *
+ * ⚠️ سببُ عطلٍ حقيقي: `fullscreen=(self)` وحدها كانت تمنع إطار YouTube من
+ * ملء الشاشة، **فيستبدل YouTube زرَّ ملء الشاشة بزرّ «Watch on YouTube»** —
+ * أي أن سياسةً عندنا هي ما كان يدفع الطالب خارج إترا ويسلّمه رابط الدرس.
+ *
+ * وكذلك `autoplay`: أمر التشغيل يأتي من نقرة الطالب في صفحتنا لا داخل الإطار،
+ * فبلا تفويض يعدّه المتصفّح تشغيلاً تلقائياً ويرفضه — ويبقى الدرس ساكناً.
+ */
+const VIDEO_FRAME_ORIGINS = [
+  'https://iframe.mediadelivery.net',
+  'https://www.youtube-nocookie.com',
+  'https://www.youtube.com',
+];
+
+const delegated = (feature: string): string =>
+  `${feature}=(self ${VIDEO_FRAME_ORIGINS.map((origin) => `"${origin}"`).join(' ')})`;
+
 export const PERMISSIONS_POLICY = [
   'accelerometer=()',
-  'autoplay=(self)',
+  delegated('autoplay'),
   'camera=()',
   'display-capture=()',
-  'encrypted-media=(self)',
-  'fullscreen=(self)',
+  delegated('encrypted-media'),
+  delegated('fullscreen'),
   'geolocation=()',
   'gyroscope=()',
   'magnetometer=()',

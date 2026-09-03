@@ -4,6 +4,11 @@ import { CirclePlay, FileText, FolderOpen, Paperclip } from 'lucide-react'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import {
+  YouTubeVideo,
+  type PlaybackClock,
+} from '../components/YouTubeVideo/YouTubeVideo'
+import { youtubeVideoId } from '../lib/youtubePlayer'
+import {
   backendErrorMessage,
   backendGet,
   backendPost,
@@ -216,52 +221,6 @@ export function progressRequestPath(
 ): string | null {
   if (preview || !courseId) return null
   return `/enrollments/${courseId}/progress`
-}
-
-/**
- * يحوّل روابط صفحات YouTube إلى رابط مشغّل يصلح داخل iframe.
- *
- * رابط `watch` صفحة HTML وليس ملف فيديو؛ تمريره إلى `<video>` يترك المشغّل
- * عند 0:00. لا نقبل إلا نطاقات YouTube الدقيقة ومعرّفاً آمناً، وتبقى روابط
- * الملفات المباشرة (مثل MP4) لمسار المشغّل الأصلي أدناه.
- */
-export function embeddedVideoUrl(value?: string | null): string | null {
-  if (!value) return null
-
-  try {
-    const url = new URL(value)
-    const host = url.hostname.toLowerCase().replace(/^www\./, '')
-    let videoId: string | null = null
-
-    if (host === 'youtu.be') {
-      videoId = url.pathname.split('/').filter(Boolean)[0] ?? null
-    } else if (host === 'youtube.com' || host === 'm.youtube.com') {
-      if (url.pathname === '/watch') {
-        videoId = url.searchParams.get('v')
-      } else {
-        const [kind, id] = url.pathname.split('/').filter(Boolean)
-        if (kind === 'embed' || kind === 'shorts' || kind === 'live') {
-          videoId = id ?? null
-        }
-      }
-    }
-
-    if (!videoId || !/^[A-Za-z0-9_-]{6,64}$/.test(videoId)) return null
-    /*
-     * youtube-nocookie.com: نطاق YouTube Privacy-Enhanced بدون تتبّع إضافي.
-     * rel=0: يحصر المقاطع المقترحة بعد النهاية على نفس القناة (أقصى ما يتيحه YouTube).
-     * modestbranding=1: يُخفف شعار YouTube داخل المشغّل.
-     * enablejsapi=1: يُفعّل YouTube IFrame API لقراءة الحالة مستقبلاً (حجم الصوت).
-     * iv_load_policy=3: يُخفي التعليقات التوضيحية (annotations).
-     * لا mute=1: يُشغَّل الصوت بمستوى المستخدم الافتراضي بلا كتم مقصود.
-     *
-     * ملاحظة: YouTube لا يُتيح إخفاء زر Share من iframe الأصلي نهائياً —
-     * هذه أفضل الإعدادات الرسمية المتاحة لتقليل عناصر الواجهة الخارجية.
-     */
-    return `https://www.youtube-nocookie.com/embed/${videoId}?playsinline=1&rel=0&modestbranding=1&enablejsapi=1&iv_load_policy=3`
-  } catch {
-    return null
-  }
 }
 
 /**
@@ -478,14 +437,17 @@ function requiredSeconds(lesson: CourseLesson): number {
 }
 
 /**
- * يعدّ ثواني المشاهدة. لدرس فيديو مستضاف عند Bunny نقرأ الوقت من عنصر
- * `<video>` حين يكون متاحاً؛ ومع إطار التضمين لا يمكن قراءة موضع التشغيل من
- * صفحتنا، فنعدّ الزمن الفعلي والتبويب ظاهر — تقدير محافظ لا يمنح إكمالاً
- * لدرس لم يُفتح.
+ * يعدّ ثواني المشاهدة.
+ *
+ * لدرس Bunny نقرأ الوقت من عنصر `<video>`، ولدرس YouTube من ساعة المشغّل
+ * (`clockRef`) — وهي موضع التشغيل الحقيقي لا الزمن الجاري، فالمتوقّف لا يُحتسب.
+ * ويبقى العدّ بالزمن الفعلي احتياطاً حين لا مصدر لأيّهما (إطار Bunny مثلاً):
+ * تقدير محافظ لا يمنح إكمالاً لدرس لم يُفتح.
  */
 function useWatchTimer(lesson: CourseLesson | undefined, initialSeconds: number) {
   const [seconds, setSeconds] = useState(initialSeconds)
   const videoRef = useRef<HTMLVideoElement | null>(null)
+  const clockRef = useRef<PlaybackClock | null>(null)
 
   useEffect(() => {
     setSeconds(initialSeconds)
@@ -495,26 +457,28 @@ function useWatchTimer(lesson: CourseLesson | undefined, initialSeconds: number)
     if (!lesson || lesson.durationSeconds <= 0) return
     const tick = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return
-      const video = videoRef.current
-      if (video && !video.paused && Number.isFinite(video.currentTime)) {
-        setSeconds((s) => Math.max(s, Math.floor(video.currentTime)))
+      const source: PlaybackClock | null = videoRef.current ?? clockRef.current
+      if (source && !source.paused && Number.isFinite(source.currentTime)) {
+        setSeconds((s) => Math.max(s, Math.floor(source.currentTime)))
         return
       }
-      if (video && video.paused) return
+      if (source) return
       setSeconds((s) => s + 1)
     }, 1000)
     return () => window.clearInterval(tick)
   }, [lesson?.id, lesson?.durationSeconds])
 
-  return { seconds, videoRef }
+  return { seconds, videoRef, clockRef }
 }
 
 function LessonMedia({
   lesson,
   videoRef,
+  clockRef,
 }: {
   lesson: CourseLesson
   videoRef: React.MutableRefObject<HTMLVideoElement | null>
+  clockRef: React.MutableRefObject<PlaybackClock | null>
 }) {
   const playback = useAsync(
     () =>
@@ -523,7 +487,7 @@ function LessonMedia({
         : Promise.resolve(null),
     [lesson.bunnyVideoId],
   )
-  const embeddedUrl = embeddedVideoUrl(lesson.videoUrl)
+  const youtubeId = youtubeVideoId(lesson.videoUrl)
 
   if (lesson.type === 'TEXT') {
     return lesson.content ? (
@@ -574,18 +538,15 @@ function LessonMedia({
     }
   }
 
-  if (embeddedUrl) {
+  /*
+   * درس YouTube يمرّ بمشغّل إترا لا بإطار YouTube المكشوف: الإطار الأصلي يعرض
+   * اسم القناة و«Watch on YouTube» وقائمة «نسخ رابط الفيديو» — أي أنه يسلّم
+   * رابط الدرس المدفوع لكل من يفتحه — كما أن ملء الشاشة فيه يخرج بالطالب من
+   * الموقع. `YouTubeVideo` يخفي ذلك كلّه ويملأ الشاشة داخل إترا.
+   */
+  if (youtubeId) {
     return (
-      <div className="learn-video-wrapper">
-        <iframe
-          className="learn-video-frame"
-          src={embeddedUrl}
-          title={lesson.title}
-          allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-          referrerPolicy="strict-origin-when-cross-origin"
-          allowFullScreen
-        />
-      </div>
+      <YouTubeVideo videoId={youtubeId} title={lesson.title} clockRef={clockRef} />
     )
   }
 
@@ -629,7 +590,10 @@ export function StudentLessonPage({
       : undefined
   const alreadyDone = savedProgress?.status === 'COMPLETED'
 
-  const { seconds, videoRef } = useWatchTimer(lesson, savedProgress?.watchedSeconds ?? 0)
+  const { seconds, videoRef, clockRef } = useWatchTimer(
+    lesson,
+    savedProgress?.watchedSeconds ?? 0,
+  )
 
   const needed = lesson ? requiredSeconds(lesson) : 0
   const canComplete = !lesson ? false : needed === 0 || seconds >= needed
@@ -762,7 +726,7 @@ export function StudentLessonPage({
         </aside>
 
         <article className="student-panel student-player-panel">
-          <LessonMedia lesson={lesson} videoRef={videoRef} />
+          <LessonMedia lesson={lesson} videoRef={videoRef} clockRef={clockRef} />
 
           {lesson.description ? (
             <p className="learn-lesson__desc">{lesson.description}</p>

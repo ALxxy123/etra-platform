@@ -6,7 +6,10 @@ import { describe, expect, it } from 'vitest'
 // الوحدة تُصيَّر بـJSX الكلاسيكي، فتقرأ `React` من النطاق العام عند الاستيراد.
 ;(globalThis as typeof globalThis & { React: typeof React }).React = React
 
-const { embeddedVideoUrl, progressRequestPath } = await import('./learnScreens')
+const { progressRequestPath } = await import('./learnScreens')
+const { youtubeVideoId, youtubePlayerVars } = await import(
+  '../lib/youtubePlayer'
+)
 
 /**
  * عقد «المعاينة كطالب».
@@ -46,39 +49,55 @@ describe('مسار قراءة التقدّم', () => {
 })
 
 describe('روابط الفيديو المضمّنة', () => {
-  const EXPECTED = 'https://www.youtube-nocookie.com/embed/x9MH1-uPnpI?playsinline=1&rel=0&modestbranding=1&enablejsapi=1&iv_load_policy=3'
-
-  it('تحوّل رابط مشاهدة YouTube إلى رابط المشغّل المضمّن', () => {
-    expect(embeddedVideoUrl('https://www.youtube.com/watch?v=x9MH1-uPnpI')).toBe(EXPECTED)
+  it('تستخرج معرّف الفيديو من رابط المشاهدة', () => {
+    expect(youtubeVideoId('https://www.youtube.com/watch?v=x9MH1-uPnpI')).toBe(
+      'x9MH1-uPnpI',
+    )
   })
 
   it('تدعم الروابط المختصرة وShorts', () => {
-    expect(embeddedVideoUrl('https://youtu.be/x9MH1-uPnpI')).toBe(EXPECTED)
-    expect(embeddedVideoUrl('https://youtube.com/shorts/x9MH1-uPnpI')).toBe(EXPECTED)
-  })
-
-  it('يستخدم نطاق youtube-nocookie.com لتقليل التتبّع', () => {
-    const url = embeddedVideoUrl('https://www.youtube.com/watch?v=x9MH1-uPnpI')
-    expect(url).toContain('youtube-nocookie.com')
-    expect(url).not.toContain('youtube.com/embed')
-  })
-
-  it('يُفعّل IFrame API لدعم التحكّم في الصوت', () => {
-    expect(embeddedVideoUrl('https://www.youtube.com/watch?v=x9MH1-uPnpI')).toContain('enablejsapi=1')
+    expect(youtubeVideoId('https://youtu.be/x9MH1-uPnpI')).toBe('x9MH1-uPnpI')
+    expect(youtubeVideoId('https://youtube.com/shorts/x9MH1-uPnpI')).toBe(
+      'x9MH1-uPnpI',
+    )
   })
 
   it('تترك ملف الفيديو المباشر للمشغّل الأصلي وترفض النطاقات المنتحلة', () => {
-    expect(embeddedVideoUrl('https://files.etra.sa/lesson.mp4')).toBeNull()
+    expect(youtubeVideoId('https://files.etra.sa/lesson.mp4')).toBeNull()
     expect(
-      embeddedVideoUrl('https://youtube.com.evil.example/watch?v=x9MH1-uPnpI'),
+      youtubeVideoId('https://youtube.com.evil.example/watch?v=x9MH1-uPnpI'),
     ).toBeNull()
   })
 })
 
+/**
+ * الدرس مدفوع، ومشغّل YouTube الأصلي يعرض فوقه اسم القناة و«Watch on YouTube»
+ * وقائمة «نسخ رابط الفيديو» — أي يسلّم رابط المحتوى لكل من يفتحه. و`controls: 0`
+ * وحدها ما يُخفي ذلك كلّه؛ فأي عودة إليها تُعيد تسريب الرابط بصمت.
+ */
+describe('وسائط المشغّل', () => {
+  const vars = youtubePlayerVars()
+
+  it('تُطفئ واجهة YouTube بالكامل فلا يظهر رابط خارج إترا', () => {
+    expect(vars.controls).toBe(0)
+    expect(vars.fs).toBe(0)
+    expect(vars.rel).toBe(0)
+  })
+
+  it('تُبقي التشغيل داخل الصفحة على الجوال', () => {
+    expect(vars.playsinline).toBe(1)
+  })
+})
+
 describe('شاشات المعاينة', () => {
-  it('لا يمرّر رابط صفحة YouTube إلى عنصر video الأصلي', () => {
-    expect(screen).toContain('embeddedVideoUrl(lesson.videoUrl)')
-    expect(screen).toContain('src={embeddedUrl}')
+  /*
+   * رابط صفحة YouTube ليس ملف فيديو: تمريره إلى `<video>` يترك المشغّل عند
+   * 0:00 بلا خطأ ظاهر. فيُفحص أولاً، ولا يبلغ المشغّل الأصلي إلا ملف مباشر.
+   */
+  it('يعرض درس YouTube بمشغّل إترا لا بإطار YouTube مكشوفاً', () => {
+    expect(code).toContain('youtubeVideoId(lesson.videoUrl)')
+    expect(code).toContain('<YouTubeVideo')
+    expect(code).not.toContain('youtube-nocookie.com/embed')
   })
 
   it('تعيد استعمال شاشتي الطالب لا نسخةً ثانية تفترق عنهما', () => {

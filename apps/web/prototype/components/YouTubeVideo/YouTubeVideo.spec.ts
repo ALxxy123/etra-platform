@@ -1,0 +1,94 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import {
+  YOUTUBE_EMBED_HOST,
+  formatPlayerTime,
+  youtubePlayerVars,
+} from '../../lib/youtubePlayer'
+
+const read = (path: string) =>
+  readFileSync(resolve(import.meta.dirname, path), 'utf8')
+
+const component = read('./YouTubeVideo.tsx')
+const styles = read('./YouTubeVideo.css')
+const player = read('../../lib/youtubePlayer.ts')
+// مصدر الحقيقة لترويسات الأمن وحدة مستقلّة في الباكند.
+const securityHeaders = read('../../../../api/src/config/security-headers.ts')
+
+/**
+ * دروس المعسكرات مدفوعة، ومشغّل YouTube الأصلي يعرض فوقها اسم القناة وزرّ
+ * «Watch on YouTube» وقائمة «نسخ رابط الفيديو» — أي أنه يسلّم رابط المحتوى
+ * المدفوع لكل من يفتح الدرس، وملء الشاشة فيه يخرج بالطالب إلى youtube.com.
+ *
+ * ما يمنع ذلك ثلاثة أشياء لا يصحّ أن يسقط أيّها بإعادة صياغة عابرة: إطفاء
+ * واجهة YouTube، وحاجز يبتلع النقرات قبل بلوغ الإطار، وملء شاشة يُطلب على
+ * غلافنا نحن.
+ */
+describe('مشغّل درس YouTube — لا رابط يخرج بالطالب', () => {
+  it('يُطفئ واجهة YouTube كلّها فلا يظهر زرّ «Watch on YouTube»', () => {
+    const vars = youtubePlayerVars()
+    expect(vars.controls).toBe(0)
+    expect(vars.fs).toBe(0)
+    expect(vars.rel).toBe(0)
+    expect(vars.iv_load_policy).toBe(3)
+  })
+
+  it('يضع حاجزاً يبتلع النقر واليمين قبل أن يبلغ إطار YouTube', () => {
+    expect(component).toContain('yt-video__shield')
+    expect(component).toContain('onContextMenu')
+    expect(styles).toContain('.yt-video__shield')
+  })
+
+  it('يطلب ملء الشاشة على غلافنا لا على إطار YouTube', () => {
+    expect(component).toContain('wrapper.requestFullscreen')
+    expect(component).not.toContain('allowFullScreen')
+    expect(styles).toContain('.yt-video:fullscreen')
+  })
+
+  it('يستعمل نطاق التضمين المحسّن للخصوصية', () => {
+    expect(YOUTUBE_EMBED_HOST).toBe('https://www.youtube-nocookie.com')
+    expect(component).toContain('host: YOUTUBE_EMBED_HOST')
+  })
+
+  /*
+   * الحجب شائع (موانع الإعلانات تحجب نطاق YouTube)، و`onerror` لا يُطلق في كل
+   * حالاته. بلا مهلةٍ وفشلٍ صريح يبقى الطالب أمام مستطيل أسود بلا تفسير.
+   */
+  it('يفشل صراحةً برسالة مفهومة حين يُحجب المشغّل', () => {
+    expect(player).toContain('youtube_api_timeout')
+    expect(player).toContain('youtube_api_blocked')
+    expect(component).toContain('تعذّر تشغيل فيديو هذا الدرس')
+  })
+
+  it('لا يبني رابط تضمين بنفسه — الواجهة البرمجية تبنيه بوسائطنا', () => {
+    expect(component).not.toContain('/embed/')
+    expect(player).not.toContain('/embed/')
+  })
+})
+
+describe('السياسة التي تسمح للمشغّل بالعمل', () => {
+  /*
+   * `fullscreen=(self)` وحدها كانت تمنع الإطار من ملء الشاشة، فيستبدل YouTube
+   * الزرَّ بـ«Watch on YouTube»: سياستنا نحن هي ما كان يدفع الطالب خارج إترا.
+   */
+  it('تفوّض ملء الشاشة والتشغيل لإطارات الفيديو', () => {
+    expect(securityHeaders).toContain("delegated('fullscreen')")
+    expect(securityHeaders).toContain("delegated('autoplay')")
+    expect(securityHeaders).toContain('https://www.youtube-nocookie.com')
+  })
+})
+
+describe('عرض الوقت', () => {
+  it('يطبع الدقائق والثواني، والساعة عند بلوغها فقط', () => {
+    expect(formatPlayerTime(0)).toBe('0:00')
+    expect(formatPlayerTime(9)).toBe('0:09')
+    expect(formatPlayerTime(249)).toBe('4:09')
+    expect(formatPlayerTime(3849)).toBe('1:04:09')
+  })
+
+  it('لا يطبع قيمة مشوّهة قبل معرفة المدّة', () => {
+    expect(formatPlayerTime(Number.NaN)).toBe('0:00')
+    expect(formatPlayerTime(-5)).toBe('0:00')
+  })
+})

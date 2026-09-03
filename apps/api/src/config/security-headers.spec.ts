@@ -118,8 +118,15 @@ describe('السياسة الأساسية', () => {
     }
   });
 
-  it('تسمح بإطار مشغّل YouTube لدروس الفيديو', () => {
+  /*
+   * الإطار يُركَّب على النطاق المحسّن للخصوصية بينما تأتي الواجهة البرمجية من
+   * `www.youtube.com`؛ ونقصُ أيّهما يحجب الدرس ويترك مستطيلاً أسود بلا رسالة.
+   */
+  it('تسمح بنطاقَي مشغّل YouTube معاً لدروس الفيديو', () => {
     expect(directives['frame-src']).toContain('https://www.youtube.com');
+    expect(directives['frame-src']).toContain(
+      'https://www.youtube-nocookie.com',
+    );
   });
 });
 
@@ -132,6 +139,20 @@ describe('سياسة الأذونات', () => {
     expect(PERMISSIONS_POLICY).toContain(
       'payment=(self "https://billing.streampay.sa")',
     );
+  });
+
+  /*
+   * `fullscreen=(self)` وحدها كانت تمنع إطار YouTube من ملء الشاشة، فيستبدل
+   * YouTube زرّ ملء الشاشة بزرّ «Watch on YouTube» — سياستنا نحن كانت تدفع
+   * الطالب خارج الموقع وتسلّمه رابط الدرس. وبلا `autoplay` مفوَّضاً يرفض
+   * المتصفّح أمر التشغيل الآتي من أزرارنا فيبقى الدرس ساكناً.
+   */
+  it('تفوّض ملء الشاشة والتشغيل لإطارات الفيديو لا لإترا وحدها', () => {
+    for (const feature of ['fullscreen', 'autoplay', 'encrypted-media']) {
+      expect(PERMISSIONS_POLICY).toContain(
+        `${feature}=(self "https://iframe.mediadelivery.net" "https://www.youtube-nocookie.com" "https://www.youtube.com")`,
+      );
+    }
   });
 
   it('تُبقي الواجهات غير المستعملة مغلقة', () => {
@@ -154,13 +175,15 @@ describe('سياسة صفحات HTML', () => {
     expect(directives['script-src']).not.toContain("'unsafe-eval'");
   });
 
-  it('تسمح فقط بنطاقي SDK الدفع وCloudflare Analytics الخارجيين', () => {
-    expect(directives['script-src']).toContain(
+  it('تحصر السكربتات الخارجية في الدفع والتحليلات ومشغّل الفيديو', () => {
+    const external = (directives['script-src'] ?? []).filter((source) =>
+      source.startsWith('https://'),
+    );
+    expect(external).toEqual([
       'https://stream-embed.streampay.sa',
-    );
-    expect(directives['script-src']).toContain(
       'https://static.cloudflareinsights.com',
-    );
+      'https://www.youtube.com',
+    ]);
   });
 
   it('تُبقي style-src صارمة وتحصر التساهل في خواص style', () => {

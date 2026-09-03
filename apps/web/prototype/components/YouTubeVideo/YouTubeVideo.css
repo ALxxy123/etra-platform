@@ -1,0 +1,361 @@
+/*
+ * مشغّل الدرس بواجهة إترا.
+ *
+ * الغلاف — لا الإطار — هو من يُطلب عليه ملء الشاشة: `border-radius` على
+ * `iframe` يُنشئ طبقة تركيب منفصلة في Safari وبعض إصدارات Chrome فيمتنع
+ * Fullscreen API، ولأن أزرارنا يجب أن تبقى ظاهرة فوق الفيديو في ملء الشاشة.
+ */
+.yt-video {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #0f172a;
+  line-height: 0; /* يمنع الفراغ تحت الإطار الناتج عن inline baseline */
+  outline: none;
+  user-select: none;
+}
+
+.yt-video:focus-visible {
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.55);
+}
+
+.yt-video--message {
+  aspect-ratio: auto;
+  display: grid;
+  place-items: center;
+  padding: 28px 20px;
+  background: #fffbeb;
+  color: #78350f;
+  line-height: 1.9;
+  text-align: center;
+}
+
+.yt-video__stage,
+.yt-video__stage iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+/*
+ * الحاجز الشفّاف فوق الإطار.
+ *
+ * هو ما يمنع وصول أي نقرة إلى مشغّل YouTube: بلا هذه الطبقة تفتح النقرة
+ * اليمنى قائمته وفيها «نسخ رابط الفيديو»، وتفتح شبكةُ المقترحات بعد النهاية
+ * روابط تخرج بالطالب من إترا. النقر عليه يشغّل/يوقف، والنقر المزدوج يملأ الشاشة.
+ */
+.yt-video__shield {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+}
+
+.yt-video__overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  gap: 12px;
+  grid-auto-flow: row;
+  color: #e2e8f0;
+  font-size: 14px;
+  line-height: 1.7;
+  background: rgba(15, 23, 42, 0.55);
+  pointer-events: none;
+}
+
+.yt-video__overlay--action {
+  background: rgba(15, 23, 42, 0.35);
+}
+
+/*
+ * بعد النهاية يرسم YouTube داخل الإطار شبكة مقاطع مقترحة — روابط تخرج
+ * بالطالب من إترا. الطبقة هنا معتمة لا شفّافة: تحجبها ولا تُظهرها باهتة.
+ */
+.yt-video__overlay--ended {
+  background: rgba(8, 12, 26, 0.97);
+}
+
+/*
+ * ساتر أعلى الإطار.
+ *
+ * `controls=0` لا تمنع YouTube من رسم عنوان الفيديو واسم القناة وأيقونة
+ * الرابط في أعلى المشغّل لحظة البدء وأثناء التوقّف، وما داخل الإطار لا يطاله
+ * CSS عندنا. فالساتر يغطّي هذا الشريط وحده، في اللحظات التي يُرسم فيها فقط،
+ * ويتلاشى تدرّجاً حتى لا يقتطع من الصورة.
+ */
+.yt-video__chrome-mask {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 23%;
+  min-height: 56px;
+  max-height: 104px;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    #0f172a 0%,
+    #0f172a 52%,
+    rgba(15, 23, 42, 0.86) 72%,
+    rgba(15, 23, 42, 0) 100%
+  );
+}
+
+.yt-video__overlay--action > * {
+  pointer-events: auto;
+}
+
+.yt-video__spinner {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 3px solid rgba(226, 232, 240, 0.3);
+  border-top-color: #a78bfa;
+  animation: yt-video-spin 0.9s linear infinite;
+}
+
+@keyframes yt-video-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yt-video__spinner {
+    animation-duration: 2.4s;
+  }
+}
+
+.yt-video__big-play {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  padding: 0;
+  padding-inline-start: 4px; /* المثلّث يبدو مزاحاً بصرياً وهو في المنتصف */
+  border: 0;
+  border-radius: 50%;
+  background: #7c3aed;
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.45);
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+
+.yt-video__big-play:hover {
+  background: #6d28d9;
+  transform: scale(1.06);
+}
+
+/* ---- شريط التحكّم ---- */
+
+.yt-video__controls {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  display: grid;
+  gap: 6px;
+  padding: 34px 14px 12px;
+  /*
+   * القاع معتم لا شفّاف: YouTube يرسم أسفل الإطار — لثوانٍ بعد بدء التشغيل —
+   * شارة «المزيد من الفيديوهات» وأيقونة الرابط، وتدرّجٌ خفيف يتركهما ظاهرين
+   * من خلفه. فالشريط يحجبهما تماماً ثم يتلاشى إلى أعلى فلا يقتطع من الصورة.
+   */
+  background: linear-gradient(
+    to top,
+    #060b18 0%,
+    #060b18 46%,
+    rgba(6, 11, 24, 0.86) 70%,
+    rgba(6, 11, 24, 0) 100%
+  );
+  line-height: 1.4;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+/* أثناء التشغيل وبلا حركة مؤشّر: يختفي الشريط ليصفو الفيديو. */
+.yt-video--idle .yt-video__controls {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+}
+
+.yt-video--idle .yt-video__shield {
+  cursor: none;
+}
+
+.yt-video__buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.yt-video__btn {
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #f1f5f9;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.yt-video__btn:hover,
+.yt-video__btn:focus-visible {
+  background: rgba(241, 245, 249, 0.18);
+  outline: none;
+}
+
+.yt-video__btn--text {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.yt-video__time {
+  margin-inline-start: auto;
+  color: #cbd5e1;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.yt-video__volume {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/*
+ * شريط الصوت يتمدّد عند التحويم فقط: بلا ذلك يزاحم الوقت على شاشة الجوال.
+ */
+.yt-video__volume-slider {
+  width: 0;
+  opacity: 0;
+  transition: width 0.2s ease, opacity 0.2s ease;
+}
+
+.yt-video__volume:hover .yt-video__volume-slider,
+.yt-video__volume:focus-within .yt-video__volume-slider {
+  width: 74px;
+  opacity: 1;
+}
+
+/* ---- المزالق (range) بمظهر موحّد بين المتصفّحات ---- */
+
+.yt-video__seek,
+.yt-video__volume-slider {
+  appearance: none;
+  height: 16px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  direction: ltr; /* الزمن يجري لليمين حتى في واجهة عربية */
+}
+
+.yt-video__seek {
+  width: 100%;
+}
+
+.yt-video__seek::-webkit-slider-runnable-track,
+.yt-video__volume-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(226, 232, 240, 0.32);
+}
+
+.yt-video__seek::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    #7c3aed var(--yt-progress, 0%),
+    rgba(226, 232, 240, 0.32) var(--yt-progress, 0%)
+  );
+}
+
+.yt-video__seek::-moz-range-track,
+.yt-video__volume-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(226, 232, 240, 0.32);
+}
+
+.yt-video__seek::-moz-range-progress,
+.yt-video__volume-slider::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: #7c3aed;
+}
+
+.yt-video__seek::-webkit-slider-thumb,
+.yt-video__volume-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  margin-top: -4.5px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(2, 6, 23, 0.6);
+}
+
+.yt-video__seek::-moz-range-thumb,
+.yt-video__volume-slider::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(2, 6, 23, 0.6);
+}
+
+.yt-video__seek:focus-visible,
+.yt-video__volume-slider:focus-visible {
+  outline: 2px solid #a78bfa;
+  outline-offset: 3px;
+  border-radius: 999px;
+}
+
+/* ---- ملء الشاشة داخل إترا ---- */
+
+.yt-video:fullscreen,
+.yt-video:-webkit-full-screen {
+  width: 100vw;
+  height: 100vh;
+  aspect-ratio: auto;
+  border-radius: 0;
+  background: #000;
+}
+
+.yt-video:fullscreen .yt-video__controls {
+  padding: 34px 26px 22px;
+}
+
+@media (max-width: 600px) {
+  .yt-video__time {
+    font-size: 11.5px;
+  }
+
+  .yt-video__big-play {
+    width: 62px;
+    height: 62px;
+  }
+
+  /* على اللمس لا تحويم: يبقى مزلاج الصوت مطويّاً وزرّ الكتم كافياً. */
+  .yt-video__volume:hover .yt-video__volume-slider {
+    width: 0;
+    opacity: 0;
+  }
+}
