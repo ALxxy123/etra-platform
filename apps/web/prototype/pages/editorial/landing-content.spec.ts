@@ -92,4 +92,21 @@ describe("approved ETRA homepage content", () => {
       source.lastIndexOf("</EditorialDerivedState>"),
     );
   });
+
+  it("makes the mentor rail continuous, pausable, and motion-safe", () => {
+    const source = readFileSync(
+      resolve(import.meta.dirname, "landing-editorial.css"),
+      "utf8",
+    );
+
+    expect(source).toContain("@keyframes editorial-mentor-rail");
+    expect(source).toMatch(/:hover[\s\S]*animation-play-state:\s*paused/);
+    expect(source).toMatch(
+      /:focus-within[\s\S]*animation-play-state:\s*paused/,
+    );
+    expect(source).toMatch(
+      /prefers-reduced-motion:\s*reduce[\s\S]*editorial-mentors__track/,
+    );
+    expect(source).toContain("scroll-snap-type: inline mandatory");
+  });
 });

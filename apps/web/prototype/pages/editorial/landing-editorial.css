@@ -658,45 +658,94 @@
   color: #aaa4af;
 }
 
-/*
- * مرشدو إترا — القسم الختامي.
- *
- * الشبكة flex مركّزة لا أعمدة صارمة: بطاقة واحدة تجلس في الوسط لا تضيع
- * في ثلثٍ فارغ، وثلاث تتوازن صفّاً واحداً، وكل بطاقة بسقف عرض لا تتمدّد
- * قبعاً على الشاشات الواسعة.
- */
-.editorial-mentors__grid {
+/* مجموعة أصلية دلالية ونسخة بصرية مخفية عن قارئات الشاشة تصنعان دورة بلا فاصل. */
+.editorial-mentors__viewport {
+  position: relative;
+  overflow: hidden;
+  padding-block: 10px 18px;
+  outline: 0;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 5%,
+    #000 95%,
+    transparent
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 5%,
+    #000 95%,
+    transparent
+  );
+}
+
+.editorial-mentors__track {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  width: max-content;
   gap: 18px;
-  padding-block: 8px;
+  direction: ltr;
+  animation: editorial-mentor-rail var(--mentor-rail-duration) linear infinite;
+  will-change: transform;
+}
+
+.editorial-mentors__group {
+  display: flex;
+  gap: 18px;
+  direction: rtl;
+}
+
+.editorial-mentors__viewport:hover .editorial-mentors__track,
+.editorial-mentors__viewport:focus-within .editorial-mentors__track {
+  animation-play-state: paused;
+}
+
+.editorial-mentors__viewport:focus-visible {
+  outline: 3px solid rgba(203, 184, 242, 0.72);
+  outline-offset: -3px;
+}
+
+.editorial-mentors__viewport--static {
+  display: flex;
+  justify-content: center;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.editorial-mentors__viewport--static .editorial-mentors__track {
+  animation: none;
+  will-change: auto;
 }
 
 .editorial-mentor-card {
-  flex: 0 1 360px;
-  min-width: min(320px, 100%);
+  box-sizing: border-box;
+  flex: 0 0 clamp(280px, 23vw, 340px);
+  height: 310px;
   display: grid;
+  grid-template-rows: 112px auto 1fr;
   justify-items: center;
   align-content: start;
   gap: 12px;
   padding: 32px 28px 28px;
+  color: #fff;
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.055),
-    rgba(255, 255, 255, 0.015)
+    rgba(255, 255, 255, 0.065),
+    rgba(255, 255, 255, 0.018)
   );
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 16px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.12);
   text-align: center;
   transition:
-    transform 180ms ease,
-    border-color 180ms ease;
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    background-color 180ms ease;
 }
 
 .editorial-mentor-card:hover {
   transform: translateY(-4px);
-  border-color: rgba(142, 122, 203, 0.65);
+  border-color: rgba(158, 89, 205, 0.72);
 }
 
 .editorial-mentor-card__photo {
@@ -725,16 +774,80 @@
 }
 
 .editorial-mentor-card h3 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: #fff;
   font-size: 24px;
   margin-block-start: 4px;
 }
 
 .editorial-mentor-card__bio {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   margin: 0;
   color: #b9b3c2;
   font-size: 14px;
   line-height: 1.9;
+}
+
+@keyframes editorial-mentor-rail {
+  to {
+    transform: translate3d(calc(-50% - 9px), 0, 0);
+  }
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 720px) {
+  .editorial-mentors__viewport {
+    overflow-x: auto;
+    -webkit-mask-image: none;
+    mask-image: none;
+    scrollbar-width: none;
+    scroll-snap-type: inline mandatory;
+  }
+
+  .editorial-mentors__viewport::-webkit-scrollbar {
+    display: none;
+  }
+
+  .editorial-mentors__track {
+    animation: none;
+    will-change: auto;
+  }
+
+  .editorial-mentors__group[aria-hidden="true"] {
+    display: none;
+  }
+
+  .editorial-mentor-card {
+    flex-basis: min(82vw, 320px);
+    scroll-snap-align: start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editorial-mentors__viewport {
+    overflow-x: auto;
+    -webkit-mask-image: none;
+    mask-image: none;
+    scroll-snap-type: inline mandatory;
+  }
+
+  .editorial-mentors__track {
+    animation: none;
+    will-change: auto;
+  }
+
+  .editorial-mentors__group[aria-hidden="true"] {
+    display: none;
+  }
+
+  .editorial-mentor-card {
+    scroll-snap-align: start;
+  }
 }
 
 /*
