@@ -288,16 +288,17 @@ export function MentorContentEditor() {
     );
   }
 
-  function publish(status: "PUBLISHED" | "DRAFT") {
-    if (status === "PUBLISHED" && lessonCount === 0) {
-      setNotice({ tone: "error", text: "لا يمكن نشر معسكر بلا دروس" });
-      return;
-    }
-    void run(
-      () => backendPatch(`/courses/${courseId}`, { status }),
-      status === "PUBLISHED" ? "نُشر المعسكر" : "أُعيد المعسكر إلى مسودة",
-    );
-  }
+  /*
+   * ⛔ لا زرّ نشر هنا عمداً.
+   *
+   * كان في هذه الشاشة زرّا «نشر المعسكر» و«إعادة إلى مسودة» يرسلان
+   * `PATCH /courses/:id { status }` — و`status` ضمن `ADMIN_ONLY_FIELDS` في
+   * `courses.service.ts`، فـ`stripCommerceFields` **يحذفه صامتاً** للمرشد.
+   * النتيجة: ٢٠٠ OK ورسالة «نُشر المعسكر» والحالة لم تتغيّر إطلاقاً.
+   *
+   * والقرار الأمني صحيح وموثَّق عند الدالة (النشر قرار تجاري للمنصّة لا
+   * للمرشد)، فالعلاج إزالة الوعد لا منح الصلاحية. الحالة تُعرض للقراءة فقط.
+   */
 
   if (coursesResource.status !== "success") {
     return (
@@ -306,7 +307,7 @@ export function MentorContentEditor() {
         <DashboardResourceState
           state={coursesResource}
           emptyTitle="لا توجد معسكرات مسندة إليك"
-          emptyDescription="تُسند المعسكرات إلى المرشد من لوحة الإدارة."
+          emptyDescription="يُنشئ الأدمن المعسكر ويُسنده إليك، ثم يظهر هنا فوراً."
           onRetry={coursesResource.retry}
         >
           {() => null}
@@ -321,28 +322,11 @@ export function MentorContentEditor() {
         title="إدارة المحتوى"
         actions={
           course ? (
-            <>
-              <Badge tone={course.status === "PUBLISHED" ? "success" : "gray"}>
-                {course.status === "PUBLISHED" ? "منشورة" : "مسودة"}
-              </Badge>
-              {course.status === "PUBLISHED" ? (
-                <Button
-                  variant="secondary"
-                  onClick={() => publish("DRAFT")}
-                  disabled={busy}
-                >
-                  إعادة إلى مسودة
-                </Button>
-              ) : (
-                <Button
-                  variant="primary"
-                  onClick={() => publish("PUBLISHED")}
-                  disabled={busy}
-                >
-                  نشر المعسكر
-                </Button>
-              )}
-            </>
+            <Badge tone={course.status === "PUBLISHED" ? "success" : "gray"}>
+              {course.status === "PUBLISHED"
+                ? "منشور"
+                : "مسودة — يعتمدها الأدمن"}
+            </Badge>
           ) : undefined
         }
       />
@@ -375,8 +359,8 @@ export function MentorContentEditor() {
       {!courses.length ? (
         <Card className="mentor-card">
           <p className="mentor-empty-line">
-            لا توجد معسكرات مسندة إليك. تُنشأ المعسكرات من لوحة الإدارة ← إدارة
-            المسارات.
+            لا توجد معسكرات مسندة إليك بعد. يُنشئ الأدمن المعسكر ويُسنده إليك،
+            ثم يظهر هنا فوراً — منشوراً كان أو مسودة — لتضيف وحداته ودروسه.
           </p>
         </Card>
       ) : loading ? (

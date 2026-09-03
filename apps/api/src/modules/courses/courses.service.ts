@@ -143,9 +143,25 @@ export class CoursesService {
     status?: string;
     user: AuthUser;
   }): Promise<PaginatedResult<Course>> {
+    /*
+     * ⚠️ الفلترة هنا **يجب أن توائم `ensureCanManageCourse`** (في
+     * `course-access.service.ts`) الذي يقبل `createdById` **أو** `mentorId`.
+     * كانت بـ`createdById` وحده، فالمعسكر الذي ينشئه الأدمن ويُسنده لمرشد
+     * لا يظهر له إطلاقاً في «إدارة المحتوى» رغم أنه يملك إدارته فعلاً —
+     * فيرى «لا توجد معسكرات مسندة إليك» ولا يجد أين يضيف الدروس، بينما
+     * يراه في «الجلسات» التي تستعمل `/courses/bootcamps/mentor/list`.
+     * أي قائمة يُشتقّ منها إذنٌ لاحق تُفلتر بشرط الإذن نفسه لا بجزء منه.
+     */
     const where: Prisma.CourseWhereInput = {
       ...(params.status ? { status: params.status as never } : {}),
-      ...(params.user.role === ROLES.MENTOR ? { createdById: params.user.id } : {}),
+      ...(params.user.role === ROLES.MENTOR
+        ? {
+            OR: [
+              { createdById: params.user.id },
+              { mentorId: params.user.id },
+            ],
+          }
+        : {}),
     };
     return this.paginate(params.page, params.pageSize, where);
   }

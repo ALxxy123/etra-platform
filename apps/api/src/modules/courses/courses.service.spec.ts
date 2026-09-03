@@ -265,3 +265,63 @@ describe('CoursesService public privacy', () => {
     );
   });
 });
+
+/*
+ * رُصد في الإنتاج (2026-09-03): مرشد أُسنِد إليه معسكر فتح «إدارة المحتوى»
+ * فوجدها فارغة ولم يجد أين يضيف الدروس. السبب أن هذه القائمة كانت تفلتر
+ * بـ`createdById` وحده، بينما `ensureCanManageCourse` يقبل `createdById`
+ * **أو** `mentorId` — فالمعسكر الذي ينشئه الأدمن ويُسنده لا يطابق الفلتر
+ * رغم أن المرشد يملك إدارته. القائمة تُفلتر بشرط الإذن نفسه لا بجزء منه.
+ */
+describe('CoursesService.listAll — نطاق رؤية المرشد', () => {
+  function whereOf(repository: { list: ReturnType<typeof vi.fn> }) {
+    const args = repository.list.mock.calls[0]?.[0] as
+      | { where?: Record<string, unknown> }
+      | undefined;
+    return args?.where ?? {};
+  }
+
+  it('يرى المرشد ما أنشأه وما أُسنِد إليه', async () => {
+    const { repository, service } = publicService();
+
+    await service.listAll({ page: 1, pageSize: 24, user: mentor });
+
+    expect(whereOf(repository)).toMatchObject({
+      OR: [{ createdById: 'm1' }, { mentorId: 'm1' }],
+    });
+  });
+
+  it('لا يُقصر المرشد على ما أنشأه وحده', async () => {
+    const { repository, service } = publicService();
+
+    await service.listAll({ page: 1, pageSize: 24, user: mentor });
+
+    expect(whereOf(repository)).not.toHaveProperty('createdById');
+  });
+
+  it('لا يُقيَّد الأدمن بمالك', async () => {
+    const { repository, service } = publicService();
+
+    await service.listAll({ page: 1, pageSize: 24, user: admin });
+
+    const where = whereOf(repository);
+    expect(where).not.toHaveProperty('OR');
+    expect(where).not.toHaveProperty('createdById');
+  });
+
+  it('تتقاطع فلترة الحالة مع نطاق المرشد ولا تلغيه', async () => {
+    const { repository, service } = publicService();
+
+    await service.listAll({
+      page: 1,
+      pageSize: 24,
+      status: 'DRAFT',
+      user: mentor,
+    });
+
+    expect(whereOf(repository)).toMatchObject({
+      status: 'DRAFT',
+      OR: [{ createdById: 'm1' }, { mentorId: 'm1' }],
+    });
+  });
+});
