@@ -777,6 +777,101 @@ describe("PaymentsService.refundByAdmin", () => {
  * تحذيراً ويمضي الطلب — أي **مالٌ وصل ولا أحد يعلم**: لا العميل نال ما اشترى،
  * ولا الإدارة عرفت أن عليها تسويةً يدوية.
  */
+describe("PaymentsService.handleWebhook — أحداث لا تُسوّى", () => {
+  /** دفعة معلّقة نمطية بمبلغ ٤٩٩ — أساس اختبارات هذه المجموعة. */
+  const pendingPayment = {
+    id: "etra-payment-3",
+    userId: "user-1",
+    type: "ONE_TIME",
+    status: "PENDING",
+    provider: "STREAMPAY",
+    amount: 499,
+    currency: "SAR",
+    courseId: "course-1",
+    metadata: {},
+  };
+
+  /*
+   * كان `settlePayment(payment, verified.status === 'paid')` يُقيَّم `false`
+   * لكل حدث وسيط فيقلب الدفعة `FAILED` والعملية جارية: المشتري يرى «تعذّر
+   * الدفع» وقد دفع، وتسقط الدفعة من تذكير السلّة المتروكة الذي يفلتر `PENDING`.
+   */
+  it("لا يقلب الدفعة FAILED على حدث وسيط (pending)", async () => {
+    const { service, paymentUpdate, enrollments } = buildService({
+      verified: { eventType: "INVOICE_CREATED", status: "pending" },
+      payment: pendingPayment,
+    });
+
+    await service.handleWebhook("{}", "sig");
+
+    expect(paymentUpdate).not.toHaveBeenCalled();
+    expect(enrollments.enrollAfterPayment).not.toHaveBeenCalled();
+  });
+
+  it("يمنح الوصول حين يصل حدث النجاح بالمبلغ المطابق", async () => {
+    const { service, enrollments } = buildService({
+      verified: {
+        eventType: "PAYMENT_SUCCEEDED",
+        status: "paid",
+        amount: 499,
+      },
+      payment: pendingPayment,
+    });
+
+    await service.handleWebhook("{}", "sig");
+
+    expect(enrollments.enrollAfterPayment).toHaveBeenCalledWith(
+      "user-1",
+      "course-1",
+    );
+  });
+
+  /*
+   * التوقيع يثبت أن الحدث من البوابة، لا أنه يخصّ هذه الدفعة بمبلغها. دفع
+   * جزئي كان يمنح الوصول كاملاً.
+   */
+  it("لا يمنح وصولاً حين لا يطابق المبلغ المحصَّل المطلوبَ", async () => {
+    const { service, enrollments, notifications, paymentUpdate } = buildService({
+      verified: { eventType: "PAYMENT_SUCCEEDED", status: "paid", amount: 1 },
+      payment: pendingPayment,
+    });
+
+    await service.handleWebhook("{}", "sig");
+
+    expect(enrollments.enrollAfterPayment).not.toHaveBeenCalled();
+    expect(paymentUpdate).not.toHaveBeenCalled();
+    expect(notifications.notifyAdmins).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "مبلغ محصَّل لا يطابق الدفعة" }),
+    );
+  });
+
+  /*
+   * الدفعة صارت `PAID` قبل منح الوصول، وإعادة إرسال الـwebhook تعود مبكراً
+   * لأن الحالة `PAID` — فلا شيء يعيد المحاولة. عميلٌ دفع بلا وصول يجب أن
+   * يصل خبره إلى إنسان، لا إلى سجلّ.
+   */
+  it("يُشعر الإدارة حين تُدفع الدفعة ويفشل منح الوصول", async () => {
+    const { service, enrollments, notifications } = buildService({
+      verified: {
+        eventType: "PAYMENT_SUCCEEDED",
+        status: "paid",
+        amount: 499,
+      },
+      payment: pendingPayment,
+    });
+    enrollments.enrollAfterPayment.mockRejectedValue(new Error("db down"));
+
+    await service.handleWebhook("{}", "sig");
+
+    expect(notifications.notifyAdmins).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "دفعة تمّت بلا منح وصول",
+        message: expect.stringContaining("etra-payment-3"),
+      }),
+    );
+  });
+});
+
 describe("PaymentsService.handleWebhook — حدث بلا دفعة مطابقة", () => {
   it("يُشعر الإدارة حين تنجح دفعة لا سجلّ لها بدل ابتلاعها", async () => {
     const { service, notifications } = buildService({

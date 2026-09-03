@@ -114,9 +114,14 @@ export function SearchPage() {
                 const pricing = productPricing(hit);
                 return (
                   <li key={hit.id}>
+                    {/*
+                      `/bootcamps/:slug` لا `/courses/:slug`: الثاني مسار قديم
+                      لا يزال يُحيل إلى الأول، فكل نتيجة بحث كانت تكلّف قفزة
+                      إحالة زائدة قبل أن تصل صفحتها.
+                    */}
                     <Link
                       className="search-result"
-                      to={`/courses/${hit.slug}`}
+                      to={`/bootcamps/${hit.slug}`}
                     >
                       {hit.thumbnailUrl ? (
                         <img

@@ -404,6 +404,55 @@ export class PaymentsService {
 
     if (await this.tryRecordRenewal(payment, verified)) return;
 
+    /*
+     * `pending` ليس فشلاً — وكان يُعامَل فشلاً.
+     *
+     * المزوّد يصنّف كل حدث خارج `PAID_EVENTS`/`FAILED_EVENTS` بـ`pending`،
+     * وStreamPay ترسل أحداثاً وسيطة (إنشاء فاتورة، دفع قيد المعالجة) قبل
+     * `PAYMENT_SUCCEEDED`. فكان `status === 'paid'` يُقيَّم `false` فتُقلب
+     * الدفعة `FAILED` والعملية ما زالت جارية: صفحة العودة تتوقّف عن الاستطلاع
+     * وتُعلن «تعذّر الدفع» للمشتري الذي دفع فعلاً، وتسقط الدفعة من تذكير
+     * السلّة المتروكة الذي يفلتر `PENDING` وحدها.
+     *
+     * الحدث الحاسم سيصل بعده؛ فالصواب ألّا نلمس الدفعة الآن.
+     */
+    if (verified.status !== "paid" && verified.status !== "failed") {
+      this.logger.log(
+        `حدث وسيط للدفعة ${payment.id} (${verified.eventType ?? "بلا نوع"}) — تُركت كما هي`,
+      );
+      return;
+    }
+
+    /*
+     * المبلغ المُحصَّل يجب أن يطابق المطلوب.
+     *
+     * التوقيع يثبت أن الحدث من البوابة، ولا يثبت أنه يخصّ **هذه** الدفعة
+     * بمبلغها: حدث نجاح بمبلغ أقلّ (دفع جزئي، أو رابط دفع أعيد استعماله بمبلغ
+     * آخر) كان يمنح الوصول كاملاً. والمقارنة بهامش قرش واحد لأن الطرفين
+     * يمثّلان الريال بأنواع مختلفة (`Decimal` عندنا، عدد عشري لديهم).
+     *
+     * والمعاملة لا تُقلب `FAILED`: قد يكون الاختلاف خطأ تهيئة لا احتيالاً،
+     * وقلبها فشلاً يمنع التسوية اليدوية. تُترك كما هي ويُبلَّغ الأدمن.
+     */
+    if (verified.status === "paid") {
+      const expected = Number(payment.amount);
+      if (Math.abs(verified.amount - expected) > 0.01) {
+        this.logger.error(
+          `⚠️ مبلغ غير مطابق للدفعة ${payment.id}: وصل ${verified.amount} والمطلوب ${expected}`,
+        );
+        await this.notifications
+          .notifyAdmins({
+            type: "PAYMENT",
+            title: "مبلغ محصَّل لا يطابق الدفعة",
+            message:
+              `الدفعة ${payment.id} مطلوبها ${expected} ﷼ ووصل عنها ${verified.amount} ﷼. ` +
+              `لم يُمنح وصول ولم تُغيَّر حالتها — راجعها يدوياً.`,
+          })
+          .catch(() => undefined);
+        return;
+      }
+    }
+
     await this.settlePayment(payment, verified.status === "paid");
   }
 
@@ -838,6 +887,24 @@ export class PaymentsService {
       this.logger.error(
         `الدفعة ${payment.id} دُفعت لكن تعذّر منح الوصول المرتبط بها: ${String(error)}`,
       );
+      /*
+       * سطرٌ في سجلّ لا يقرأه أحد ليس تبليغاً — نفس منطق `reportOrphanWebhook`.
+       *
+       * هنا الحالة أسوأ من «مال بلا سجلّ»: المال وصل، والسجلّ عندنا، والدفعة
+       * `PAID` — والعميل وحده بلا ما اشترى. لا شيء يعيد المحاولة (إعادة إرسال
+       * الـwebhook تعود مبكراً لأن الحالة صارت `PAID`)، فالتسوية عمل بشري
+       * يلزم أن يعرف الأدمن أنه مطلوب منه.
+       */
+      await this.notifications
+        .notifyAdmins({
+          type: "PAYMENT",
+          title: "دفعة تمّت بلا منح وصول",
+          message:
+            `الدفعة ${payment.id} للمستخدم ${payment.userId} صارت مدفوعة، ` +
+            `لكن تعذّر منح الوصول المرتبط بها. امنحه يدوياً من لوحة الإدارة. ` +
+            `السبب: ${String(error)}`,
+        })
+        .catch(() => undefined);
     }
 
     // الكوبون يُستهلك عند الدفع لا عند إنشاء العملية — السلال المهجورة

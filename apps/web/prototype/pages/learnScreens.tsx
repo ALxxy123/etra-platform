@@ -164,7 +164,8 @@ function LearnMessage({
     <div className="learn-message">
       <h2>{title}</h2>
       <p>{text}</p>
-      {action}
+      {/* غلاف صريح: حالات الخطأ تحمل زرّين، والشظية لا تُنتج عنصراً يُنسَّق. */}
+      {action ? <div className="learn-message__actions">{action}</div> : null}
     </div>
   )
 }
@@ -213,9 +214,19 @@ export function StudentCoursePage() {
         title="تعذّر فتح المعسكر"
         text={structure.message}
         action={
-          <Button to="/student/courses" variant="secondary">
-            العودة لمعسكراتي
-          </Button>
+          <>
+            {/*
+              انقطاع شبكة عابر كان يترك الطالب في طريق مسدود: الخروج والعودة
+              هما سبيله الوحيد لإعادة المحاولة. و`reload` كانت متاحة في
+              الخطّاف بلا زرّ يستدعيها.
+            */}
+            <Button onClick={structure.reload} variant="primary">
+              أعد المحاولة
+            </Button>
+            <Button to="/student/bootcamps" variant="secondary">
+              العودة لمعسكراتي
+            </Button>
+          </>
         }
       />
     )
@@ -507,9 +518,14 @@ export function StudentLessonPage() {
         title="تعذّر فتح الدرس"
         text={structure.message}
         action={
-          <Button to="/student/courses" variant="secondary">
-            العودة لمعسكراتي
-          </Button>
+          <>
+            <Button onClick={structure.reload} variant="primary">
+              أعد المحاولة
+            </Button>
+            <Button to="/student/bootcamps" variant="secondary">
+              العودة لمعسكراتي
+            </Button>
+          </>
         }
       />
     )
@@ -855,9 +871,14 @@ export function StudentQuizPage() {
         title="تعذّر فتح الاختبار"
         text={quiz.message}
         action={
-          <Button to="/student/courses" variant="secondary">
-            العودة لمعسكراتي
-          </Button>
+          <>
+            <Button onClick={quiz.reload} variant="primary">
+              أعد المحاولة
+            </Button>
+            <Button to="/student/bootcamps" variant="secondary">
+              العودة لمعسكراتي
+            </Button>
+          </>
         }
       />
     )

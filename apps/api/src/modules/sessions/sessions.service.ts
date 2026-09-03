@@ -66,18 +66,34 @@ export class SessionsService {
     return this.access.ensureCanView(user, id);
   }
 
+  /*
+   * ─────────── لماذا يُنزَع `meetingUrl` من مسارَي الاكتشاف أدناه ───────────
+   *
+   * `SESSION_INCLUDE` في المستودع يُرجع صفّ `LiveSession` كاملاً، و`meetingUrl`
+   * أحد أعمدته. ومسارا الاكتشاف — «الورش المفتوحة» و«الفتحات الشاغرة» — يخدمان
+   * كل مستخدم مصادَق **قبل** أن يحجز شيئاً. فكان أي طالب يفتح `/sessions/slots`
+   * أو `/sessions/group-open` فيقرأ رابط اجتماع كل مرشد وكل ورشة، ويدخلها بلا
+   * حجز ولا حضور في قائمة المشاركين.
+   *
+   * الرابط يُكشف حيث يُحرَس فقط: `getOne` (عبر `access.ensureCanView`) وقوائم
+   * «جلساتي»/«التي أحضرها» — وكلّها مقيَّدة بالمشارك أو المرشد أو الأدمن.
+   */
+
   /** الفتحات الشاغرة للحجز — أساس تقويم «احجز جلسة». */
-  listAvailableSlots(mentorId?: string) {
-    return this.repository.listOpenSchedules(this.now(), mentorId);
+  async listAvailableSlots(mentorId?: string) {
+    const slots = await this.repository.listOpenSchedules(this.now(), mentorId);
+    return slots.map(({ meetingUrl: _meetingUrl, ...slot }) => slot);
   }
 
   /** الجلسات الجماعية المفتوحة، مع تعليم ما امتلأ منها ليعرضه العميل معطّلاً. */
   async listOpenGroupSessions() {
     const sessions = await this.repository.listOpenGroupSessions(this.now());
-    return sessions.map((session) => ({
-      ...session,
-      seatsLeft: Math.max(0, session.capacity - session.participants.length),
-    }));
+    return sessions.map(
+      ({ meetingUrl: _meetingUrl, recordingUrl: _recordingUrl, ...session }) => ({
+        ...session,
+        seatsLeft: Math.max(0, session.capacity - session.participants.length),
+      }),
+    );
   }
 
   // ───────────────────────── إنشاء وتعديل (المرشد) ─────────────────────────

@@ -358,25 +358,25 @@ export function StudentHome() {
         </div>
       }
     >
+      {/*
+        مصدر واحد يحكم الصفحة: التسجيلات.
+
+        كانت الثلاثة متعشّشة — التسجيلات ثم الواجبات ثم الإشعارات — فأيّ فشل
+        في أيٍّ منها يمحو اللوحة كلّها: يتعطّل `/notifications` وحده فلا يرى
+        الطالب معسكراته. والأسوأ أن `loadedEmpty` يعامل القائمة الفارغة حالةً
+        تحجب المحتوى، فطالبٌ بلا واجبات — وهو الحال الطبيعي — كان يفقد لوحته.
+
+        والواجبات والإشعارات معروضتان داخل بطاقتيهما وتعالجان الفراغ بنفسيهما
+        (`EmptyLine` أدناه)، وقيمتاهما تعودان `[]` عند الفشل — فلا حاجة إلى
+        غلافٍ ثالث يحكم على الصفحة نيابةً عنهما.
+      */}
       <DashboardResourceState
         state={loadedEmpty(enrollments)}
         emptyTitle="لا توجد معسكرات في حسابك"
         onRetry={enrollments.retry}
       >
         {() => (
-          <DashboardResourceState
-            state={loadedEmpty(assignments)}
-            emptyTitle="لا توجد واجبات"
-            onRetry={assignments.retry}
-          >
-            {() => (
-              <DashboardResourceState
-                state={loadedEmpty(notifications)}
-                emptyTitle="لا توجد إشعارات"
-                onRetry={notifications.retry}
-              >
-                {() => (
-                  <>
+          <>
                     <div className="student-stats-grid">
                       {stats.map((stat) => (
                         <Panel key={stat.label} className="student-stat">
@@ -509,11 +509,7 @@ export function StudentHome() {
                         <EmptyLine text="لا يوجد نشاط حديث لهذا الحساب." />
                       )}
                     </Panel>
-                  </>
-                )}
-              </DashboardResourceState>
-            )}
-          </DashboardResourceState>
+          </>
         )}
       </DashboardResourceState>
     </StudentPage>

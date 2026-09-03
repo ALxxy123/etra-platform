@@ -88,6 +88,13 @@ export const envSchema = z.object({
   // Bunny.net
   BUNNY_STREAM_LIBRARY_ID: z.string().optional(),
   BUNNY_STREAM_API_KEY: z.string().optional(),
+  /*
+   * مفتاح توقيع روابط التشغيل (Token Authentication في لوحة Bunny Stream).
+   * بدونه يُسلَّم رابط التضمين الخام — وهو يعمل لأي شخص وإلى الأبد، فمشترٍ
+   * واحد يكفي لتوزيع كل فيديوهات المعسكر. اختياري كي لا يتعطّل التشغيل قبل
+   * تفعيل الميزة من اللوحة، لا لأن الاستغناء عنه مقبول.
+   */
+  BUNNY_STREAM_TOKEN_KEY: z.string().optional(),
 
   // Cloudflare R2 — عنوان S3 للتوقيع والرفع، ونطاق مخصّص لعرض الملفات.
   // خلطهما عطل شائع: الروابط الموقّعة لا تعمل عبر النطاق المخصّص.

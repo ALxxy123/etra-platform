@@ -1,5 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Certificate } from '@prisma/client';
 import { BRAND } from '@etra/constants';
 import { ConfigService } from '@nestjs/config';
@@ -87,6 +92,47 @@ export class CertificatesService {
       .catch(() => undefined);
 
     this.logger.log(`Certificate ${certificateNumber} issued for ${params.studentId}`);
+    return certificate;
+  }
+
+  /**
+   * إصدار يدوي من الأدمن — الطريق الوحيد لشهادة المعسكر المباشر.
+   *
+   * الإصدار التلقائي معلَّق على بلوغ التقدّم 100%، والتقدّم يُحسب من الدروس
+   * المكتملة وحدها. فمعسكر `deliveryMode = LIVE` — جلسات بثّ بلا دروس مسجّلة —
+   * نسبته صفر أبداً مهما حضر صاحبه، ولا شهادة له إطلاقاً. ولوحة الأدمن تعرض
+   * `attendanceRate` لكل مشارك (`bootcamps.participants`) لتُقرأ **قبل**
+   * الإصدار، وكان ذلك الرقم بلا زرّ ينفّذه.
+   *
+   * الحالة تُضبط `COMPLETED` هنا لا في `generate`: التسجيل مكتمل فعلاً بقرار
+   * الأدمن، ولوحة الطالب تقرأ الحالة لا الشهادة. و`generate` idempotent
+   * (`enrollmentId` فريد) فتكرار النداء لا يُصدر شهادة ثانية.
+   */
+  async issueForEnrollment(enrollmentId: string): Promise<Certificate> {
+    const enrollment = await this.prisma.enrollment.findFirst({
+      where: { id: enrollmentId, deletedAt: null },
+      select: { id: true, studentId: true, courseId: true, status: true },
+    });
+    if (!enrollment) throw new NotFoundException('التسجيل غير موجود');
+    if (!['ACTIVE', 'COMPLETED'].includes(enrollment.status)) {
+      throw new BadRequestException(
+        'لا تُصدر شهادة لتسجيل ملغى أو منتهٍ — أعد تفعيله أولاً',
+      );
+    }
+
+    const certificate = await this.generate({
+      enrollmentId: enrollment.id,
+      studentId: enrollment.studentId,
+      courseId: enrollment.courseId,
+    });
+
+    if (enrollment.status !== 'COMPLETED') {
+      await this.prisma.enrollment.update({
+        where: { id: enrollment.id },
+        data: { status: 'COMPLETED', completedAt: new Date() },
+      });
+    }
+
     return certificate;
   }
 

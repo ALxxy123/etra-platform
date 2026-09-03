@@ -1081,7 +1081,6 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
         courseId: current.id,
         ...(code ? { couponCode: code } : {}),
       })
-      removeFromCart(current.id)
 
       /*
        * الشراء المجاني بالكوبون يُسوّى في الخادم ويعيد رابط **صفحة النتيجة
@@ -1089,6 +1088,7 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
        * والتمييز بالحالة لا بشكل الرابط: `PAID` تعني أن التسوية تمّت أصلاً.
        */
       if (result.payment.status === 'PAID') {
+        removeFromCart(current.id)
         window.location.href = result.paymentUrl
         return
       }
@@ -1323,6 +1323,14 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
           onClose={() => setCheckoutSession(null)}
           // صفحة النتيجة تتحقّق من الخادم مجدداً — لا نمنح وصولاً من الواجهة.
           onPaid={() => {
+            /*
+             * إفراغ السلّة هنا لا عند فتح البوابة.
+             *
+             * كان `removeFromCart` يُنادى فور إنشاء الدفعة، فمن يغلق نافذة
+             * الدفع أو يتردّد يعود إلى سلّة فارغة — فقد ما اختاره ولم يشترِ.
+             * الآن لا يُحذف العنصر إلا بعد تأكيد الدفع فعلاً.
+             */
+            if (current) removeFromCart(current.id)
             window.location.href = `/payment/callback?paymentId=${encodeURIComponent(
               checkoutSession.paymentId,
             )}&status=paid`

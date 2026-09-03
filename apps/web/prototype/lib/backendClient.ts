@@ -84,6 +84,25 @@ function tryRefreshSession(): Promise<boolean> {
   return refreshInFlight
 }
 
+/**
+ * استعادة الجلسة عند إقلاع التطبيق — قبل الحكم بأن المستخدم غير مسجَّل.
+ *
+ * رمز الوصول يعيش في `sessionStorage` فيموت بإغلاق التبويب، بينما كعكة
+ * التحديث صالحة أسبوعاً. فكان الطالب العائد في تبويب جديد يُطرد إلى `/login`
+ * وجلسته حيّة على الخادم — يُطلب منه تسجيل الدخول كل مرة يفتح فيها المنصّة.
+ *
+ * نداء واحد لكل إقلاع (`sessionChecked`)، ويشارك `tryRefreshSession` قفلها
+ * فلا يزدوج مع طلب متزامن.
+ */
+let sessionRestore: Promise<boolean> | null = null
+
+export function ensureSessionRestored(): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false)
+  if (readBackendAccessToken()) return Promise.resolve(true)
+  sessionRestore ??= tryRefreshSession()
+  return sessionRestore
+}
+
 /** انتهت الجلسة نهائياً: تنظيف وتحويل لصفحة الدخول مع حفظ الوجهة. */
 function expireSession(): never {
   logoutEtraSession()

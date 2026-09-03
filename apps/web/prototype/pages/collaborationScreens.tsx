@@ -89,9 +89,37 @@ function Panel({
   )
 }
 
-function StateLine({ loading, error, empty }: { loading: boolean; error: string; empty: string }) {
+/**
+ * سطر الحالة الواحد لشاشات الجلسات والمجتمع والمحادثات.
+ *
+ * كان الخطأ يُعرض بنفس مظهر الفراغ حرفياً — سطرٌ رماديّ باهت — فانقطاع الشبكة
+ * يُقرأ «لا توجد جلسات»، والمستخدم لا يعرف أن ثمّة ما يُعاد تحميله أصلاً. الآن
+ * الخطأ له لونه وزرّه، و`onRetry` يأتي من `reload` في `useLoadable`.
+ */
+function StateLine({
+  loading,
+  error,
+  empty,
+  onRetry,
+}: {
+  loading: boolean
+  error: string
+  empty: string
+  onRetry?: () => void
+}) {
   if (loading) return <p className="student-empty-line">جارٍ التحميل...</p>
-  if (error) return <p className="student-empty-line">{error}</p>
+  if (error) {
+    return (
+      <p className="student-empty-line student-empty-line--error" role="alert">
+        <span>{error}</span>
+        {onRetry ? (
+          <button type="button" className="student-retry-link" onClick={onRetry}>
+            أعد المحاولة
+          </button>
+        ) : null}
+      </p>
+    )
+  }
   return <p className="student-empty-line">{empty}</p>
 }
 
@@ -216,6 +244,7 @@ export function StudentLiveSessions() {
           <StateLine
             loading={upcoming.loading}
             error={upcoming.error}
+            onRetry={upcoming.reload}
             empty="لا توجد جلسات قادمة — احجز موعداً من التقويم."
           />
         )}
@@ -237,6 +266,7 @@ export function StudentLiveSessions() {
           <StateLine
             loading={groups.loading}
             error={groups.error}
+            onRetry={groups.reload}
             empty="لا توجد ورش مفتوحة حالياً."
           />
         )}
@@ -253,6 +283,7 @@ export function StudentLiveSessions() {
           <StateLine
             loading={past.loading}
             error={past.error}
+            onRetry={past.reload}
             empty="لا توجد جلسات سابقة."
           />
         )}
@@ -330,6 +361,7 @@ export function StudentSessionsCalendar() {
           <StateLine
             loading={slots.loading}
             error={slots.error}
+            onRetry={slots.reload}
             empty="لا توجد مواعيد متاحة حالياً — عاود التحقق لاحقاً."
           />
         </Panel>
@@ -393,6 +425,7 @@ export function StudentSessionDetail() {
           <StateLine
             loading={session.loading}
             error={session.error}
+            onRetry={session.reload}
             empty="الجلسة غير موجودة."
           />
           <Link to="/student/live-sessions" className="student-text-link">
@@ -629,6 +662,7 @@ export function StudentCommunity() {
             <StateLine
               loading={categories.loading}
               error={categories.error}
+              onRetry={categories.reload}
               empty="لا مساحات بعد."
             />
           ) : null}
@@ -692,6 +726,7 @@ export function StudentCommunity() {
               <StateLine
                 loading={threads.loading}
                 error={threads.error}
+                onRetry={threads.reload}
                 empty="لا توجد مواضيع بعد — كن أول من ينشر."
               />
             </Panel>
@@ -750,6 +785,7 @@ export function StudentThreadDetail() {
           <StateLine
             loading={thread.loading}
             error={thread.error}
+            onRetry={thread.reload}
             empty="الموضوع غير موجود."
           />
           <Link to="/student/community" className="student-text-link">
@@ -939,6 +975,7 @@ export function StudentChat() {
               <StateLine
                 loading={conversations.loading}
                 error={conversations.error}
+                onRetry={conversations.reload}
                 empty="لا توجد محادثات بعد — تصلك هنا حين يبدأها مرشدك أو فريق الدعم."
               />
               {!conversations.loading && !conversations.error ? (
@@ -976,6 +1013,7 @@ export function StudentChat() {
                   <StateLine
                     loading={messages.loading}
                     error={messages.error}
+                    onRetry={messages.reload}
                     empty="ابدأ المحادثة برسالة."
                   />
                 ) : null}

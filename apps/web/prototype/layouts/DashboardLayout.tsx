@@ -2,7 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnnouncementBanner } from '../components/AnnouncementBanner/AnnouncementBanner'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Home, LogOut, Menu, X } from 'lucide-react'
-import { firstName, logoutEverywhere, useBackendUser } from '../lib/backendClient'
+import {
+  ensureSessionRestored,
+  firstName,
+  logoutEverywhere,
+  useBackendUser,
+} from '../lib/backendClient'
 import {
   dashboardPathForRole,
   isEtraSessionAuthed,
@@ -59,7 +64,7 @@ function SidebarNav({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: (
 }
 
 export function DashboardLayout() {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const navGroups = useMemo(() => navGroupsForPath(pathname), [pathname])
   const role = readEtraRole()
@@ -68,6 +73,29 @@ export function DashboardLayout() {
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   // فوق العودة المبكّرة أدناه: الخطّافات لا تُستدعى شرطياً.
   const user = useBackendUser()
+
+  /*
+   * قبل الحكم بأن الزائر غير مسجَّل: جرّب استعادة الجلسة.
+   *
+   * `isEtraSessionAuthed` يقرأ `sessionStorage` وهو يموت بإغلاق التبويب، بينما
+   * كعكة التحديث صالحة أسبوعاً. فكان الطالب العائد يُطرد إلى `/login` وجلسته
+   * حيّة — يسجّل دخوله كل مرة يفتح فيها المنصّة. الحالة الثالثة (`checking`)
+   * هي ما يمنع الطرد قبل أن نعرف.
+   */
+  const [authState, setAuthState] = useState<'checking' | 'in' | 'out'>(() =>
+    isEtraSessionAuthed() ? 'in' : 'checking',
+  )
+
+  useEffect(() => {
+    if (authState !== 'checking') return
+    let alive = true
+    ensureSessionRestored().then((ok) => {
+      if (alive) setAuthState(ok ? 'in' : 'out')
+    })
+    return () => {
+      alive = false
+    }
+  }, [authState])
 
   useEffect(() => {
     setDrawerOpen(false)
@@ -89,8 +117,18 @@ export function DashboardLayout() {
     }
   }, [drawerOpen])
 
-  if (!isEtraSessionAuthed()) {
-    return <Navigate to="/login" replace />
+  if (authState === 'checking') {
+    return (
+      <div className="dash-session-check" role="status" aria-live="polite">
+        جارٍ التحقق من جلستك…
+      </div>
+    )
+  }
+
+  if (authState === 'out') {
+    // الوجهة تُحفظ ليعود المستخدم إلى ما قصده بعد الدخول، لا إلى لوحته العامة.
+    const here = `${pathname}${search}`
+    return <Navigate to={`/login?next=${encodeURIComponent(here)}`} replace />
   }
 
   if (!pathname.startsWith(expectedPrefix)) {

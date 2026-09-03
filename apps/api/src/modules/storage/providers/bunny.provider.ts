@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type {
@@ -9,6 +10,13 @@ interface BunnyCreateVideoResponse {
   guid: string;
 }
 
+/**
+ * عمر الرابط الموقّع. أربع ساعات تكفي أطول درس مع توقّفات المشاهد، وتُبقي
+ * الرابط المسرَّب ميتاً قبل أن ينتشر. والواجهة تطلب رابطاً جديداً كل مرة
+ * يُفتح فيها الدرس، فلا يشعر الطالب بانتهائه.
+ */
+const PLAYBACK_TTL_SECONDS = 4 * 60 * 60;
+
 /** مزوّد فيديو Bunny.net Stream */
 @Injectable()
 export class BunnyVideoProvider implements IVideoProvider {
@@ -17,10 +25,32 @@ export class BunnyVideoProvider implements IVideoProvider {
 
   constructor(private readonly config: ConfigService) {}
 
+  /**
+   * رابط تشغيل الدرس — موقّعاً حين يكون مفتاح التوقيع مهيّأً.
+   *
+   * الحارس `ensureCanAccessVideo` يقرّر **من** يستلم الرابط، ولا يقول شيئاً عمّا
+   * يحدث بعد الاستلام: الرابط الخام `iframe.mediadelivery.net/embed/…` يعمل
+   * لأي شخص وإلى الأبد، فمشترٍ واحد يكفي لتوزيع كل فيديوهات المعسكر. التوقيع
+   * هو ما يجعل الرابط مرتبطاً بلحظته: `SHA256(key + videoId + expires)`
+   * حسب Token Authentication في Bunny Stream.
+   *
+   * والمفتاح **اختياري عمداً**: بدونه يعود السلوك إلى الرابط الخام كما كان.
+   * لولا ذلك لانقطع تشغيل الفيديو في الإنتاج لحظة النشر — قبل أن يُفعَّل
+   * Token Authentication من لوحة Bunny وتُضبط `BUNNY_STREAM_TOKEN_KEY`.
+   * فالتفعيل خطوة تشغيلية، والكود جاهز لها لا مشترط بها.
+   */
   getPlaybackUrl(videoId: string): string {
     const libraryId = this.config.get<string>('BUNNY_STREAM_LIBRARY_ID');
-    // رابط التضمين الرسمي لـ Bunny Stream
-    return `https://iframe.mediadelivery.net/embed/${libraryId ?? 'LIBRARY'}/${videoId}`;
+    const embedUrl = `https://iframe.mediadelivery.net/embed/${libraryId ?? 'LIBRARY'}/${videoId}`;
+
+    const tokenKey = this.config.get<string>('BUNNY_STREAM_TOKEN_KEY');
+    if (!tokenKey) return embedUrl;
+
+    const expires = Math.floor(Date.now() / 1000) + PLAYBACK_TTL_SECONDS;
+    const token = createHash('sha256')
+      .update(`${tokenKey}${videoId}${expires}`)
+      .digest('hex');
+    return `${embedUrl}?token=${token}&expires=${expires}`;
   }
 
   async createUpload(title: string): Promise<CreateVideoUploadResult> {

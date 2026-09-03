@@ -8,12 +8,14 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ROLES } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
+import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import {
   CATALOG_DURATION_BANDS,
@@ -53,11 +55,6 @@ export class CoursesController {
   listBootcamps() {
     return this.bootcamps.listPublished();
   }
-
-  /**
-   * صفحة المعسكر العامة. رابط الدخول لا يُكشف إلا لمن اشترى، ولذلك يُمرَّر
-   * المستخدم حين يوجد — والمسار يبقى عاماً ليعمل للزائر غير المسجَّل.
-   */
 
   /** معسكرات الطالب المشتراة */
   @ApiBearerAuth()
@@ -105,7 +102,17 @@ export class CoursesController {
       .then(() => this.bootcamps.participants(id));
   }
 
+  /**
+   * صفحة المعسكر العامة. رابط الدخول لا يُكشف إلا لمن اشترى، ولذلك يُمرَّر
+   * المستخدم حين يوجد — والمسار يبقى عاماً ليعمل للزائر غير المسجَّل.
+   *
+   * `@Public` وحده لا يكفي: يجعل `JwtAuthGuard` يعود مبكراً فلا يعمل passport
+   * ويبقى `user` فارغاً حتى لمن أرسل رمزاً صالحاً — فكان المشتري لا يرى رابط
+   * ديسكورد أبداً. `OptionalJwtAuthGuard` يملأ المستخدم حين يوجد ويمرّر
+   * الزائر، و`@Public` يبقى ليتخطّاه الحارس العام.
+   */
   @Public()
+  @UseGuards(OptionalJwtAuthGuard)
   @Get('bootcamps/:slug')
   getBootcamp(@Param('slug') slug: string, @CurrentUser() user?: AuthUser) {
     return this.bootcamps.getBySlug(slug, user?.id);

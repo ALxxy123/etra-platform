@@ -85,6 +85,12 @@ export const updateProgressSchema = z.object({
 });
 export type UpdateProgressInput = z.infer<typeof updateProgressSchema>;
 
+/** إصدار شهادة يدوياً من الأدمن — مفتاحه التسجيل لا الطالب والدورة معاً. */
+export const issueCertificateSchema = z.object({
+  enrollmentId: z.string().uuid(),
+});
+export type IssueCertificateInput = z.infer<typeof issueCertificateSchema>;
+
 /**
  * تصنيف الدورات (المجال: برمجة، تصميم، بيانات…). كان الجدول موجوداً في
  * المخطّط بلا أي مسار يكتبه، فبقي `categoryId` فارغاً دائماً وعرضت الواجهة

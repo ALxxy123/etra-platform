@@ -25,6 +25,14 @@
   line-height: 1.7;
 }
 
+/* حالة الخطأ تحمل زرّين — «أعد المحاولة» والعودة — فيلزمهما فاصل والتفاف. */
+.learn-message__actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 /* ---- صفحة الدورة ---- */
 
 .learn-course-progress {

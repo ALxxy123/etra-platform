@@ -389,3 +389,17 @@
     padding: 16px;
   }
 }
+
+/*
+ * حالة «جارٍ التحقق من جلستك» — تظهر لحظةً واحدة عند إقلاع التطبيق بينما
+ * تُستعاد الجلسة من كعكة التحديث. بديلها كان طرداً فورياً إلى صفحة الدخول.
+ */
+.dash-session-check {
+  display: grid;
+  place-items: center;
+  min-height: 60vh;
+  padding: 24px;
+  color: var(--color-muted, #6b7280);
+  font-family: var(--font-ui);
+  font-size: 15px;
+}

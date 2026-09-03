@@ -769,6 +769,36 @@
 }
 
 /*
+ * الخطأ ليس فراغاً.
+ *
+ * كان انقطاع الشبكة يُعرض بنفس رماديّ «لا توجد جلسات» حرفياً، فيُقرأ خبراً
+ * عن الواقع لا عطلاً قابلاً لإعادة المحاولة. اللون والزرّ هما الفرق.
+ */
+.student-empty-line--error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: #b91c1c;
+}
+
+.student-retry-link {
+  padding: 4px 12px;
+  border: 1px solid rgba(185, 28, 28, 0.3);
+  border-radius: 999px;
+  background: transparent;
+  color: #b91c1c;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.student-retry-link:hover {
+  background: rgba(185, 28, 28, 0.06);
+}
+
+/*
  * المعلومات عمود رئيسي والصورة جانبية.
  *
  * كان العمود الأول ٢٤٠ بكسل ثابتة لشريط تنقّل حُذف، فينزلق نموذج المعلومات

@@ -121,9 +121,9 @@ export function PaymentCallbackClient() {
         </h1>
         <p style={{ color: 'var(--text-muted)', lineHeight: 1.8 }}>
           {paid
-            ? 'تم تفعيل العملية بنجاح. يمكنك العودة إلى لوحتك ومتابعة التعلّم.'
+            ? 'تم تفعيل وصولك. معسكرك في انتظارك — افتحه وابدأ.'
             : failed
-              ? 'لم تكتمل عملية الدفع. يمكنك المحاولة مرة أخرى من صفحة الاشتراك.'
+              ? 'لم تكتمل عملية الدفع ولم يُخصم منك شيء. يمكنك المحاولة مرة أخرى من صفحة المعسكر.'
               : 'نتحقق من البوابة الآن — تُحدَّث الصفحة تلقائياً خلال ثوانٍ.'}
         </p>
         {paymentId && (
@@ -131,9 +131,17 @@ export function PaymentCallbackClient() {
             رقم العملية: {paymentId}
           </p>
         )}
+        {/*
+          الوجهة تتبع النتيجة.
+
+          كان الزرّ الثانوي يشير إلى `/pricing` — مسارٌ متقادم يُحيل إلى المتجر،
+          ولا صلة له بمن أنهى شراءه للتوّ. والأهمّ أن الزرّ الأول كان يذهب إلى
+          لوحة الطالب العامة لا إلى **ما اشتراه**: المشتري يصل الصفحة التي تعلن
+          نجاح دفعه ثم لا يجد طريقاً إلى معسكره.
+        */}
         <div style={{ display: 'flex', justifyContent: 'center', gap: 12, flexWrap: 'wrap', marginTop: 20 }}>
           <Link
-            href="/student"
+            href={paid ? '/student/bootcamps' : '/bootcamps'}
             style={{
               padding: '10px 16px',
               borderRadius: 'var(--radius-button)',
@@ -142,10 +150,10 @@ export function PaymentCallbackClient() {
               fontWeight: 'var(--fw-bold)',
             }}
           >
-            لوحة الطالب
+            {paid ? 'افتح معسكراتي' : 'تصفّح المعسكرات'}
           </Link>
           <Link
-            href="/pricing"
+            href="/student"
             style={{
               padding: '10px 16px',
               borderRadius: 'var(--radius-button)',
@@ -154,7 +162,7 @@ export function PaymentCallbackClient() {
               fontWeight: 'var(--fw-bold)',
             }}
           >
-            الاشتراكات
+            لوحة الطالب
           </Link>
         </div>
       </section>

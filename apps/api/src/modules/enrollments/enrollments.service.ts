@@ -159,6 +159,19 @@ export class EnrollmentsService {
       include: { lessonProgress: true },
     });
     if (!enrollment) throw new NotFoundException('لست مسجّلاً في هذا المعسكر');
+    /*
+     * سطر التسجيل يبقى بعد الاسترداد بحالة `CANCELLED` كي يُحفظ التقدّم (انظر
+     * `revokeAfterRefund`) — فوجوده ليس دليل وصول. وكان هذا المسار وحده يكتفي
+     * بوجوده، فيقرأ مستردُّ ماله تقدّمه وسجلّ دروسه بعد سحب وصوله. بقيّة
+     * المسارات تفحص الحالة (`ensureStudentCourseEnrollment`،
+     * `updateLessonProgress`) وهذا يوافقها الآن.
+     */
+    if (
+      enrollment.deletedAt ||
+      !['ACTIVE', 'COMPLETED'].includes(enrollment.status)
+    ) {
+      throw new NotFoundException('لست مسجّلاً في هذا المعسكر');
+    }
     return enrollment;
   }
 

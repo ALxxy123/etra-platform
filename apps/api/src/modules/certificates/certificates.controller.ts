@@ -1,11 +1,24 @@
-import { Controller, Get, Param, ParseUUIDPipe, Patch, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Res,
+} from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { createZodDto } from 'nestjs-zod';
 import { ROLES } from '@etra/constants';
+import { issueCertificateSchema } from '@etra/validators';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CertificatesService } from './certificates.service';
+
+class IssueCertificateDto extends createZodDto(issueCertificateSchema) {}
 
 @ApiTags('certificates')
 @Controller('certificates')
@@ -24,6 +37,19 @@ export class CertificatesController {
   @Get('admin')
   adminList() {
     return this.certificates.listAllForAdmin();
+  }
+
+  /**
+   * إصدار شهادة يدوياً لتسجيل بعينه — لمعسكر البثّ المباشر خصوصاً، إذ لا دروس
+   * له فلا يبلغ تقدّمه 100% ولا تصدر شهادته تلقائياً مهما حضر صاحبه.
+   * الأدمن يقرأ `GET /courses/bootcamps/:id/participants` (وفيه نسبة الحضور)
+   * ثم يُصدر.
+   */
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Post('admin/issue')
+  issue(@Body() dto: IssueCertificateDto) {
+    return this.certificates.issueForEnrollment(dto.enrollmentId);
   }
 
   @ApiBearerAuth()

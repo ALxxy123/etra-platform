@@ -8,7 +8,11 @@ import { CouponAsk } from "../components/CouponAsk/CouponAsk";
 import { EmbeddedCheckout } from "../components/EmbeddedCheckout/EmbeddedCheckout";
 import { SaudiRiyalAmount } from "../components/SaudiRiyalAmount/SaudiRiyalAmount";
 import { StudentDiscountNotice } from "../components/StudentDiscountNotice/StudentDiscountNotice";
-import { backendErrorMessage, backendPost } from "../lib/backendClient";
+import {
+  BackendError,
+  backendErrorMessage,
+  backendPost,
+} from "../lib/backendClient";
 import { useCouponFlow } from "../lib/couponFlow";
 import type { CheckoutResponse, CheckoutSession } from "./publicScreens";
 import {
@@ -500,8 +504,15 @@ export function BootcampDetailPage() {
       try {
         await backendPost("/enrollments", { courseId: course.id });
       } catch (err) {
-        // ٤٠٩ = مسجَّل مسبقاً؛ ليس فشلاً بل وصولٌ قائم.
-        if (!(err instanceof Error && err.message.includes("409"))) throw err;
+        /*
+         * ٤٠٩ = مسجَّل مسبقاً؛ ليس فشلاً بل وصولٌ قائم.
+         *
+         * كان الفحص `err.message.includes("409")` — و`message` هو نصّ الخادم
+         * العربي («أنت مسجّل في هذا المعسكر بالفعل») لا رقم الحالة؛ الرقم في
+         * `err.status`. فلم يطابق الشرط قطّ: من سبق تسجيله يضغط «سجّل الآن»
+         * فيرى خطأً أحمر بدل أن يُنقل إلى معسكراته.
+         */
+        if (!(err instanceof BackendError && err.status === 409)) throw err;
       }
       track(AnalyticsEvent.ENROLL_FREE, { courseId: course.id });
       navigate("/student/bootcamps");
