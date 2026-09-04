@@ -144,6 +144,47 @@ describe('BootcampsService.ensurePurchasable', () => {
 
     await expect(bootcamps.ensurePurchasable('course-1')).resolves.toBeUndefined();
   });
+
+  /*
+   * هذا هو ما يجعل زرّ «إقفال التسجيل» في لوحة الأدمن قفلاً حقيقياً لا شارةً
+   * في جدول: الزرّ يضع `enrollmentClosesAt = now`، وهذه الدالة هي بوّابة
+   * `POST /payments/course`. بدون هذا الاختبار يبقى القفل ادّعاءً في الواجهة.
+   */
+  it('يرفض الشراء بعد بلوغ موعد إغلاق التسجيل', async () => {
+    const { prisma, bootcamps } = service();
+    prisma.course.findFirst.mockResolvedValue({
+      kind: 'BOOTCAMP',
+      seats: 20,
+      startsAt: new Date('2030-01-01T00:00:00.000Z'),
+      endsAt: null,
+      // ما يكتبه `BootcampAdminService.closeEnrollment`: لحظةٌ مضت.
+      enrollmentClosesAt: new Date('2020-01-01T00:00:00.000Z'),
+      deliveryMode: 'LIVE',
+      comingSoon: false,
+    });
+    prisma.enrollment.groupBy.mockResolvedValue([]);
+
+    await expect(bootcamps.ensurePurchasable('course-1')).rejects.toThrow(
+      'أُغلق التسجيل',
+    );
+  });
+
+  it('يقبل الشراء بعد إعادة الفتح (تفريغ موعد الإغلاق)', async () => {
+    const { prisma, bootcamps } = service();
+    prisma.course.findFirst.mockResolvedValue({
+      kind: 'BOOTCAMP',
+      seats: 20,
+      // معسكر بدأ فعلاً: إعادة الفتح تُتيح شراءه، وهو المقصود من الزرّ.
+      startsAt: new Date('2020-01-01T00:00:00.000Z'),
+      endsAt: null,
+      enrollmentClosesAt: null,
+      deliveryMode: 'LIVE',
+      comingSoon: false,
+    });
+    prisma.enrollment.groupBy.mockResolvedValue([]);
+
+    await expect(bootcamps.ensurePurchasable('course-1')).resolves.toBeUndefined();
+  });
 });
 
 /**
@@ -201,3 +242,141 @@ function prismaThrows(bootcamps: unknown) {
   (bootcamps as { prisma: { course: { findFirst: unknown } } }).prisma.course.findFirst =
     vi.fn().mockRejectedValue(new Error('db down'));
 }
+
+/** باني مخصّص لـ`participants` — يحتاج جداول لا يلمسها باني الخصوصية أعلاه. */
+function rosterService(over: {
+  course?: { isFree: boolean; price: number };
+  enrollments?: unknown[];
+  sessions?: unknown[];
+  payments?: unknown[];
+}) {
+  const prisma = {
+    course: {
+      findUnique: vi
+        .fn()
+        .mockResolvedValue(over.course ?? { isFree: false, price: 500 }),
+    },
+    enrollment: { findMany: vi.fn().mockResolvedValue(over.enrollments ?? []) },
+    liveSession: { findMany: vi.fn().mockResolvedValue(over.sessions ?? []) },
+    payment: { findMany: vi.fn().mockResolvedValue(over.payments ?? []) },
+  };
+  return {
+    prisma,
+    bootcamps: new BootcampsService(prisma as never, { notifyAdmins: vi.fn() } as never),
+  };
+}
+
+function enrollmentRow(over: Record<string, unknown> = {}) {
+  return {
+    id: 'e-1',
+    status: 'ACTIVE',
+    enrolledAt: new Date('2026-08-01T00:00:00.000Z'),
+    progressPercent: 0,
+    student: {
+      id: 's-1',
+      fullName: 'أحمد',
+      email: 'a@b.co',
+      lastLoginAt: new Date('2026-09-01T00:00:00.000Z'),
+    },
+    certificate: null,
+    ...over,
+  };
+}
+
+describe('BootcampsService.participants', () => {
+  const NOW = new Date('2026-09-04T12:00:00.000Z');
+
+  it('يعدّ الجلسات المنقضية لا المُعلَنة منتهية وحدها', async () => {
+    const { bootcamps, prisma } = rosterService({});
+
+    await bootcamps.participants('c-1', NOW);
+
+    const where = prisma.liveSession.findMany.mock.calls[0]?.[0].where;
+    // المقام: `COMPLETED` أو ما مضى وقته — والملغاة مستثناة في الحالتين.
+    expect(where.OR).toEqual([
+      { status: 'COMPLETED' },
+      { endAt: { lt: NOW } },
+    ]);
+    expect(where.status).toEqual({ not: 'CANCELLED' });
+  });
+
+  it('يحسب نسبة الحضور على الجلسات المنقضية', async () => {
+    const { bootcamps } = rosterService({
+      enrollments: [enrollmentRow()],
+      sessions: [
+        { participants: [{ studentId: 's-1', attended: true }] },
+        { participants: [{ studentId: 's-1', attended: true }] },
+        { participants: [{ studentId: 's-1', attended: false }] },
+        { participants: [{ studentId: 's-1', attended: false }] },
+      ],
+      payments: [{ userId: 's-1' }],
+    });
+
+    const [row] = await bootcamps.participants('c-1', NOW);
+
+    expect(row).toMatchObject({ attended: 2, totalSessions: 4, attendanceRate: 50 });
+  });
+
+  it('يُظهر المسحوب وصولهم ويميّزهم بـhasAccess', async () => {
+    const { bootcamps, prisma } = rosterService({
+      enrollments: [
+        enrollmentRow(),
+        enrollmentRow({
+          id: 'e-2',
+          status: 'CANCELLED',
+          student: {
+            id: 's-2',
+            fullName: 'سارة',
+            email: 'c@d.co',
+            lastLoginAt: null,
+          },
+        }),
+      ],
+      payments: [{ userId: 's-1' }, { userId: 's-2' }],
+    });
+
+    const rows = await bootcamps.participants('c-1', NOW);
+
+    // لا ترشيح على الحالة: من سُحب وصوله يبقى مرئياً ليُعاد.
+    expect(prisma.enrollment.findMany.mock.calls[0]?.[0].where).not.toHaveProperty(
+      'status',
+    );
+    expect(rows.map((r) => r.hasAccess)).toEqual([true, false]);
+    expect(rows[1]).toMatchObject({ enrollmentStatus: 'CANCELLED' });
+  });
+
+  it('يعدّ المعسكر المجاني مدفوعاً للجميع بلا استعلام دفعات', async () => {
+    const { bootcamps, prisma } = rosterService({
+      course: { isFree: true, price: 0 },
+      enrollments: [enrollmentRow()],
+    });
+
+    const [row] = await bootcamps.participants('c-1', NOW);
+
+    expect(row?.hasPaid).toBe(true);
+    expect(prisma.payment.findMany).not.toHaveBeenCalled();
+  });
+
+  it('يسم من لا دفعة له في معسكر مدفوع', async () => {
+    const { bootcamps } = rosterService({
+      enrollments: [enrollmentRow()],
+      payments: [],
+    });
+
+    const [row] = await bootcamps.participants('c-1', NOW);
+
+    expect(row?.hasPaid).toBe(false);
+  });
+
+  it('يعيد صفراً بلا جلسات منقضية بدل قسمة على صفر', async () => {
+    const { bootcamps } = rosterService({
+      enrollments: [enrollmentRow()],
+      sessions: [],
+      payments: [{ userId: 's-1' }],
+    });
+
+    const [row] = await bootcamps.participants('c-1', NOW);
+
+    expect(row).toMatchObject({ totalSessions: 0, attendanceRate: 0 });
+  });
+});

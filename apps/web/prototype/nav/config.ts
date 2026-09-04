@@ -6,6 +6,7 @@ import {
   CalendarDays,
   FileText,
   Filter,
+  Gauge,
   GraduationCap,
   Home,
   LifeBuoy,
@@ -206,6 +207,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/admin/tracks", label: "إدارة المسارات", icon: Map },
       { to: "/admin/bootcamps", label: "إدارة المعسكرات", icon: Rocket },
+      { to: "/admin/bootcamps/performance", label: "أداء المعسكرات", icon: Gauge },
       { to: "/admin/categories", label: "التصنيفات", icon: Tags },
       { to: "/admin/blog", label: "إدارة المدونة", icon: NotebookPen },
       { to: "/admin/comments", label: "التعليقات", icon: MessageCircle },

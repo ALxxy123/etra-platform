@@ -182,3 +182,43 @@
   /* نصّ القارئ كما كتبه: أسطره تُحترم، ولا HTML يُحقن. */
   white-space: pre-line;
 }
+
+/* ───────────── صفحة تفاصيل المعسكر وأداء المعسكرات ───────────── */
+
+/* بطاقات الأداء: شبكة تتنفّس بلا نقاط توقّف — الأعمدة تتكيّف مع العرض. */
+.admin-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px;
+  margin-block: 20px;
+}
+
+/* شارات الترويسة وأزرار الترشيح: صفوف تلتفّ على الشاشات الضيّقة. */
+.admin-detail__meta,
+.admin-filter-row,
+.admin-flag-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* حقائق المرشد: عمودان يصيران عموداً واحداً حين يضيق المكان. */
+.admin-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 14px;
+  margin-block-start: 12px;
+}
+
+.admin-facts dt {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.admin-facts dd {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-primary);
+}

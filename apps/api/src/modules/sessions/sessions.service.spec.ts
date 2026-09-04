@@ -621,3 +621,118 @@ describe('SessionsService.create — ربط الجلسة بمعسكر', () => {
     expect(roster.addEnrolledToSession).not.toHaveBeenCalled()
   })
 })
+
+describe('SessionsService.markSelfAttendance', () => {
+  /*
+   * الساعة الثابتة `NOW = 2026-08-03T10:00`. النافذة هي `isSessionJoinable`:
+   * ربع ساعة قبل البداية حتى النهاية.
+   */
+  const live = {
+    id: 'session-1',
+    startAt: new Date('2026-08-03T09:30:00.000Z'),
+    endAt: new Date('2026-08-03T11:00:00.000Z'),
+  }
+
+  it('يسجّل الحضور داخل النافذة', async () => {
+    const setAttendance = vi.fn().mockResolvedValue({})
+    const { service } = build({
+      access: { getSessionOrThrow: vi.fn().mockResolvedValue(live) },
+      repository: {
+        findParticipant: vi.fn().mockResolvedValue({ id: 'p-1', attended: false }),
+        setAttendance,
+      },
+    })
+
+    await service.markSelfAttendance('student-1', 'session-1')
+
+    expect(setAttendance).toHaveBeenCalledWith('session-1', 'student-1', true)
+  })
+
+  it('يفتح قبل الموعد بربع ساعة', async () => {
+    const setAttendance = vi.fn().mockResolvedValue({})
+    const { service } = build({
+      access: {
+        getSessionOrThrow: vi.fn().mockResolvedValue({
+          ...live,
+          startAt: new Date('2026-08-03T10:10:00.000Z'),
+          endAt: new Date('2026-08-03T11:10:00.000Z'),
+        }),
+      },
+      repository: {
+        findParticipant: vi.fn().mockResolvedValue({ id: 'p-1', attended: false }),
+        setAttendance,
+      },
+    })
+
+    await service.markSelfAttendance('student-1', 'session-1')
+
+    expect(setAttendance).toHaveBeenCalled()
+  })
+
+  it('يرفض قبل النافذة', async () => {
+    const setAttendance = vi.fn()
+    const { service } = build({
+      access: {
+        getSessionOrThrow: vi.fn().mockResolvedValue({
+          ...live,
+          startAt: new Date('2026-08-03T12:00:00.000Z'),
+          endAt: new Date('2026-08-03T13:00:00.000Z'),
+        }),
+      },
+      repository: { findParticipant: vi.fn(), setAttendance },
+    })
+
+    await expect(
+      service.markSelfAttendance('student-1', 'session-1'),
+    ).rejects.toBeInstanceOf(BadRequestException)
+    expect(setAttendance).not.toHaveBeenCalled()
+  })
+
+  it('يرفض بعد انتهاء الجلسة', async () => {
+    const setAttendance = vi.fn()
+    const { service } = build({
+      access: {
+        getSessionOrThrow: vi.fn().mockResolvedValue({
+          ...live,
+          startAt: new Date('2026-08-03T07:00:00.000Z'),
+          endAt: new Date('2026-08-03T08:00:00.000Z'),
+        }),
+      },
+      repository: { findParticipant: vi.fn(), setAttendance },
+    })
+
+    await expect(
+      service.markSelfAttendance('student-1', 'session-1'),
+    ).rejects.toBeInstanceOf(BadRequestException)
+    expect(setAttendance).not.toHaveBeenCalled()
+  })
+
+  it('يرفض من ليس مشاركاً', async () => {
+    const setAttendance = vi.fn()
+    const { service } = build({
+      access: { getSessionOrThrow: vi.fn().mockResolvedValue(live) },
+      repository: { findParticipant: vi.fn().mockResolvedValue(null), setAttendance },
+    })
+
+    await expect(
+      service.markSelfAttendance('student-1', 'session-1'),
+    ).rejects.toBeInstanceOf(NotFoundException)
+    expect(setAttendance).not.toHaveBeenCalled()
+  })
+
+  it('لا يكتب شيئاً حين الحضور مُعلَّم أصلاً', async () => {
+    const setAttendance = vi.fn()
+    const { service } = build({
+      access: { getSessionOrThrow: vi.fn().mockResolvedValue(live) },
+      repository: {
+        findParticipant: vi.fn().mockResolvedValue({ id: 'p-1', attended: true }),
+        setAttendance,
+      },
+    })
+
+    await service.markSelfAttendance('student-1', 'session-1')
+
+    // تعليم المرشد هو المرجع: الطالب لا يعيد كتابته ولا يُنقصه.
+    expect(setAttendance).not.toHaveBeenCalled()
+  })
+})

@@ -425,7 +425,7 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/admin/users/students/:id",
     role: "ADMIN",
     source: "apps/web/prototype/pages/adminScreens.tsx",
-    reads: ["/users/:id"],
+    reads: ["/users/:id", "/courses/bootcamps/admin/student/:studentId"],
     writes: ["/users/:id/status"],
   },
   {
@@ -574,6 +574,32 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     source: "apps/web/prototype/pages/adminCertificates.tsx",
     reads: ["/certificates/admin"],
     writes: ["/certificates/admin/:id/revoke", "/certificates/admin/:id/resend"],
+  },
+  {
+    route: "/admin/bootcamps/performance",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminBootcampPerformance.tsx",
+    reads: ["/courses/bootcamps/admin/performance"],
+    writes: [],
+  },
+  {
+    route: "/admin/bootcamps/:courseId",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminBootcampDetail.tsx",
+    reads: [
+      "/courses/bootcamps/:id/admin/overview",
+      "/courses/bootcamps/:id/participants",
+      "/courses/bootcamps/:id/admin/attendance-curve",
+      "/courses/bootcamps/:id/admin/audit",
+    ],
+    writes: [
+      "/courses/bootcamps/:id/admin/close",
+      "/courses/bootcamps/:id/admin/reopen",
+      "/courses/bootcamps/:id/admin/participants/:enrollmentId/revoke",
+      "/courses/bootcamps/:id/admin/participants/:enrollmentId/restore",
+      "/courses/bootcamps/:id/admin/announce",
+      "/certificates/admin/issue",
+    ],
   },
   {
     route: "/admin/bootcamps/:courseId/certificate-template",

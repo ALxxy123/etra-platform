@@ -9,6 +9,13 @@ import type { Course } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
+  averageAttendance,
+  mentorDiscipline,
+  occupancyRate,
+  percent,
+  riskFlags,
+} from './bootcamp-performance';
+import {
   evaluateBootcamp,
   type BootcampAvailability,
 } from './bootcamp-status';
@@ -325,26 +332,53 @@ export class BootcampsService {
     return bootcamps.map((b) => this.toView(b, counts.get(b.id) ?? 0, true));
   }
 
-  /** المسجّلون في معسكر بحضورهم — يقرؤها الأدمن قبل إصدار الشهادات. */
-  async participants(courseId: string) {
+  /**
+   * المسجّلون في معسكر بحضورهم — يقرؤها الأدمن قبل إصدار الشهادات، وتبني
+   * عليها صفحة تفاصيل المعسكر جدولها.
+   *
+   * تشمل `CANCELLED` عمداً: من سُحب وصوله أو استُرد ماله يجب أن يبقى مرئياً
+   * للأدمن، وإلا نقص العدد بلا تفسير ولم يجد زرّاً يعيده. يميّزهم `hasAccess`.
+   */
+  async participants(courseId: string, now: Date = new Date()) {
     const [course, enrollments, sessions] = await Promise.all([
       this.prisma.course.findUnique({
         where: { id: courseId },
-        select: { isFree: true, price: true },
+        select: { isFree: true, price: true, startsAt: true, endsAt: true },
       }),
       this.prisma.enrollment.findMany({
+        where: { courseId, deletedAt: null },
+        select: {
+          id: true,
+          status: true,
+          enrolledAt: true,
+          progressPercent: true,
+          student: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              lastLoginAt: true,
+            },
+          },
+          certificate: { select: { id: true, status: true } },
+        },
+        orderBy: { enrolledAt: 'asc' },
+      }),
+      /*
+       * المقام: الجلسات المنقضية لا «المُعلَنة منتهية» وحدها.
+       *
+       * كان الشرط `status: 'COMPLETED'` فقط، وهي حالة لا تُوضع إلا بضغط
+       * المرشد «إنهاء الجلسة» يدوياً. مرشدٌ واحد ينسى ⇒ المقام صفر ⇒ حضور
+       * كل طلابه صفر ⇒ لوحة الأداء كلها أصفار كاذبة. جلسةٌ مضى وقتها جلسةٌ
+       * مضت، أعلنها أحدٌ أم لا. والملغاة تُستثنى: لم تُعقد فلا تُحاسَب.
+       */
+      this.prisma.liveSession.findMany({
         where: {
           courseId,
           deletedAt: null,
-          status: { in: ['ACTIVE', 'COMPLETED'] },
+          status: { not: 'CANCELLED' },
+          OR: [{ status: 'COMPLETED' }, { endAt: { lt: now } }],
         },
-        select: {
-          id: true,
-          student: { select: { id: true, fullName: true, email: true } },
-        },
-      }),
-      this.prisma.liveSession.findMany({
-        where: { courseId, deletedAt: null, status: 'COMPLETED' },
         select: { participants: { select: { studentId: true, attended: true } } },
       }),
     ]);
@@ -380,23 +414,395 @@ export class BootcampsService {
       }
     }
 
+    /*
+     * «جارٍ» يقرّر ما إذا كان الخمول يُقاس أصلاً. معسكر بلا تاريخ بدء يُعدّ
+     * جارياً: محتواه متاح فور الشراء، فالهجر فيه هجرٌ حقيقي.
+     */
+    const bootcampRunning =
+      !course?.startsAt ||
+      (course.startsAt <= now && (!course.endsAt || course.endsAt >= now));
+
     return enrollments.map((enrollment) => {
       const attended = attendedBy.get(enrollment.student.id) ?? 0;
+      const { lastLoginAt, ...student } = enrollment.student;
+      const hasAccess =
+        enrollment.status === 'ACTIVE' || enrollment.status === 'COMPLETED';
+      const hasPaid = courseIsFree || paidStudentIds.has(enrollment.student.id);
+      const attendanceRate = total ? Math.round((attended / total) * 100) : 0;
       return {
         enrollmentId: enrollment.id,
-        student: enrollment.student,
+        student,
         attended,
         totalSessions: total,
         // النسبة تُحسب هنا لا في الواجهة: قرار الشهادة يُبنى عليها.
-        attendanceRate: total ? Math.round((attended / total) * 100) : 0,
+        attendanceRate,
         /*
          * هل دفع هذا الطالب ثمن المعسكر؟ للمجاني دائماً true.
          * للمدفوع: true فقط إن وُجدت دفعة PAID باسمه على هذا المعسكر.
          * يعرضها الأدمن قبل قرار إصدار الشهادة.
          */
-        hasPaid: courseIsFree || paidStudentIds.has(enrollment.student.id),
+        hasPaid,
+        // ── ما يلي تقرأه صفحة تفاصيل المعسكر ──
+        enrollmentStatus: enrollment.status,
+        /** له وصول فعلي الآن؟ `CANCELLED`/`EXPIRED` = مسحوب. */
+        hasAccess,
+        enrolledAt: enrollment.enrolledAt,
+        progressPercent: enrollment.progressPercent,
+        lastLoginAt,
+        certificate: enrollment.certificate,
+        /*
+         * الأعلام تُحسب هنا لا في الواجهة: عتبةٌ منسوخة في الطرفين تفترق يوم
+         * يتغيّر أحدهما، فيرى الأدمن في الجدول غير ما يراه في التصدير.
+         */
+        riskFlags: riskFlags(
+          { attended, totalSessions: total, attendanceRate, hasPaid, hasAccess, lastLoginAt },
+          bootcampRunning,
+          now,
+        ),
       };
     });
+  }
+
+  // ─────────────────────── قراءات لوحة الأدمن ───────────────────────
+
+  /**
+   * لقطة أداء معسكر واحد: الإشغال والمال والحضور والجلسات والشهادات.
+   *
+   * كلّها استعلامات تجميع متوازية لا حلقة على المسجّلين — الصفحة تُفتح على
+   * معسكر فيه مئة مشترك، ونداءٌ لكل واحد يجعلها ثانيتين بلا سبب.
+   */
+  async adminOverview(courseId: string, now: Date = new Date()) {
+    const bootcamp = await this.prisma.course.findFirst({
+      where: { id: courseId, kind: 'BOOTCAMP', deletedAt: null },
+      include: { mentor: MENTOR_SELECT },
+    });
+    if (!bootcamp) throw new NotFoundException('المعسكر غير موجود');
+
+    const [rows, money, sessions, certificates, seats] = await Promise.all([
+      this.participants(courseId, now),
+      this.prisma.payment.groupBy({
+        by: ['status'],
+        where: { courseId, status: { in: ['PAID', 'REFUNDED'] } },
+        _sum: { amount: true },
+        _count: { _all: true },
+      }),
+      this.prisma.liveSession.findMany({
+        where: { courseId, deletedAt: null },
+        select: {
+          status: true,
+          endAt: true,
+          recordingUrl: true,
+          summary: true,
+        },
+      }),
+      this.prisma.certificate.count({
+        where: { courseId, status: { not: 'REVOKED' } },
+      }),
+      this.seatsTakenFor([courseId]),
+    ]);
+
+    const seatsTaken = seats.get(courseId) ?? 0;
+    const active = rows.filter((r) => r.hasAccess);
+    const paidRow = money.find((m) => m.status === 'PAID');
+    const refundedRow = money.find((m) => m.status === 'REFUNDED');
+    const elapsedSessions = sessions.filter(
+      (s) =>
+        s.status !== 'CANCELLED' && (s.status === 'COMPLETED' || s.endAt < now),
+    ).length;
+
+    return {
+      ...this.toView(bootcamp, seatsTaken, true),
+      enrolled: {
+        active: active.length,
+        revoked: rows.length - active.length,
+        occupancyRate: occupancyRate(seatsTaken, bootcamp.seats),
+      },
+      revenue: {
+        // `Decimal` لا يعبر JSON سليماً — يُحوَّل هنا لا في الواجهة.
+        paid: Number(paidRow?._sum.amount ?? 0),
+        refunded: Number(refundedRow?._sum.amount ?? 0),
+        paidCount: paidRow?._count._all ?? 0,
+        refundedCount: refundedRow?._count._all ?? 0,
+      },
+      attendance: {
+        average: averageAttendance(active.map((r) => r.attendanceRate)),
+        elapsedSessions,
+        totalSessions: sessions.length,
+      },
+      certificatesIssued: certificates,
+      mentorDiscipline: mentorDiscipline(sessions, now),
+    };
+  }
+
+  /**
+   * الحاضرون في كل جلسة بترتيبها الزمني — منحنى التسرّب.
+   *
+   * `expected` = المشاركون المسجّلون في تلك الجلسة لا مسجّلو المعسكر اليوم:
+   * من اشترك بعد الجلسة الثالثة لم يتغيّب عن الأولى.
+   */
+  async attendanceCurve(courseId: string) {
+    const sessions = await this.prisma.liveSession.findMany({
+      where: { courseId, deletedAt: null, status: { not: 'CANCELLED' } },
+      orderBy: { startAt: 'asc' },
+      select: {
+        id: true,
+        title: true,
+        startAt: true,
+        endAt: true,
+        status: true,
+        recordingUrl: true,
+        participants: { select: { attended: true } },
+      },
+    });
+
+    return sessions.map((s) => ({
+      id: s.id,
+      title: s.title,
+      startAt: s.startAt,
+      endAt: s.endAt,
+      status: s.status,
+      hasRecording: s.recordingUrl !== null,
+      expected: s.participants.length,
+      attended: s.participants.filter((p) => p.attended).length,
+    }));
+  }
+
+  /**
+   * معسكرات طالب واحد كما يراها الأدمن في صفحته — الجواب المباشر على
+   * «ما المفتوح لهذا الشخص؟» من ناحية الشخص لا من ناحية المعسكر.
+   */
+  async listForStudent(studentId: string, now: Date = new Date()) {
+    const enrollments = await this.prisma.enrollment.findMany({
+      where: {
+        studentId,
+        deletedAt: null,
+        course: { kind: 'BOOTCAMP', deletedAt: null },
+      },
+      orderBy: { enrolledAt: 'desc' },
+      select: {
+        id: true,
+        status: true,
+        enrolledAt: true,
+        progressPercent: true,
+        courseId: true,
+        course: {
+          select: { id: true, title: true, slug: true, startsAt: true, endsAt: true },
+        },
+        certificate: { select: { id: true, status: true } },
+      },
+    });
+    if (!enrollments.length) return [];
+
+    const courseIds = enrollments.map((e) => e.courseId);
+    const [sessions, payments] = await Promise.all([
+      this.prisma.liveSession.findMany({
+        where: {
+          courseId: { in: courseIds },
+          deletedAt: null,
+          status: { not: 'CANCELLED' },
+          OR: [{ status: 'COMPLETED' }, { endAt: { lt: now } }],
+        },
+        select: {
+          courseId: true,
+          participants: {
+            where: { studentId },
+            select: { attended: true },
+          },
+        },
+      }),
+      this.prisma.payment.findMany({
+        where: { userId: studentId, courseId: { in: courseIds }, status: 'PAID' },
+        select: { courseId: true, amount: true },
+      }),
+    ]);
+
+    const elapsed = new Map<string, number>();
+    const attended = new Map<string, number>();
+    for (const s of sessions) {
+      if (!s.courseId) continue;
+      elapsed.set(s.courseId, (elapsed.get(s.courseId) ?? 0) + 1);
+      if (s.participants.some((p) => p.attended)) {
+        attended.set(s.courseId, (attended.get(s.courseId) ?? 0) + 1);
+      }
+    }
+    const paidBy = new Map(
+      payments.map((p) => [p.courseId as string, Number(p.amount)]),
+    );
+
+    return enrollments.map((e) => {
+      const total = elapsed.get(e.courseId) ?? 0;
+      const hit = attended.get(e.courseId) ?? 0;
+      return {
+        enrollmentId: e.id,
+        course: e.course,
+        enrollmentStatus: e.status,
+        hasAccess: e.status === 'ACTIVE' || e.status === 'COMPLETED',
+        enrolledAt: e.enrolledAt,
+        progressPercent: e.progressPercent,
+        attended: hit,
+        totalSessions: total,
+        attendanceRate: percent(hit, total),
+        certificate: e.certificate,
+        amountPaid: paidBy.get(e.courseId) ?? null,
+      };
+    });
+  }
+
+  /**
+   * صفٌّ لكل معسكر وصفٌّ لكل مرشد — شاشة المقارنة التي تُجيب «أيّ معسكر
+   * يستحقّ التكرار؟». كل الأرقام من أربعة استعلامات مجمّعة، لا استعلام لكل صف.
+   */
+  async performanceComparison(now: Date = new Date()) {
+    const bootcamps = await this.prisma.course.findMany({
+      where: { kind: 'BOOTCAMP', deletedAt: null },
+      include: { mentor: MENTOR_SELECT },
+      orderBy: [{ startsAt: 'desc' }, { createdAt: 'desc' }],
+    });
+    if (!bootcamps.length) return { bootcamps: [], mentors: [] };
+
+    const ids = bootcamps.map((b) => b.id);
+    const [enrollments, money, sessions, certificates] = await Promise.all([
+      this.prisma.enrollment.groupBy({
+        by: ['courseId', 'status'],
+        where: { courseId: { in: ids }, deletedAt: null },
+        _count: { _all: true },
+      }),
+      this.prisma.payment.groupBy({
+        by: ['courseId', 'status'],
+        where: { courseId: { in: ids }, status: { in: ['PAID', 'REFUNDED'] } },
+        _sum: { amount: true },
+        _count: { _all: true },
+      }),
+      this.prisma.liveSession.findMany({
+        where: { courseId: { in: ids }, deletedAt: null },
+        select: {
+          courseId: true,
+          status: true,
+          endAt: true,
+          recordingUrl: true,
+          summary: true,
+          participants: { select: { attended: true } },
+        },
+      }),
+      this.prisma.certificate.groupBy({
+        by: ['courseId'],
+        where: { courseId: { in: ids }, status: { not: 'REVOKED' } },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const sessionsBy = new Map<string, typeof sessions>();
+    for (const s of sessions) {
+      if (!s.courseId) continue;
+      const list = sessionsBy.get(s.courseId);
+      if (list) list.push(s);
+      else sessionsBy.set(s.courseId, [s]);
+    }
+
+    const rows = bootcamps.map((b) => {
+      const mine = enrollments.filter((e) => e.courseId === b.id);
+      const seatsTaken = mine
+        .filter((e) => e.status === 'ACTIVE' || e.status === 'COMPLETED')
+        .reduce((sum, e) => sum + e._count._all, 0);
+      const completed =
+        mine.find((e) => e.status === 'COMPLETED')?._count._all ?? 0;
+      const paid = money.find((m) => m.courseId === b.id && m.status === 'PAID');
+      const refunded = money.find(
+        (m) => m.courseId === b.id && m.status === 'REFUNDED',
+      );
+      const mySessions = sessionsBy.get(b.id) ?? [];
+      const elapsed = mySessions.filter(
+        (s) =>
+          s.status !== 'CANCELLED' && (s.status === 'COMPLETED' || s.endAt < now),
+      );
+      const seatsOffered = elapsed.reduce(
+        (sum, s) => sum + s.participants.length,
+        0,
+      );
+      const seatsFilled = elapsed.reduce(
+        (sum, s) => sum + s.participants.filter((p) => p.attended).length,
+        0,
+      );
+      const paidCount = paid?._count._all ?? 0;
+      const refundedCount = refunded?._count._all ?? 0;
+
+      return {
+        id: b.id,
+        title: b.title,
+        slug: b.slug,
+        status: b.status,
+        startsAt: b.startsAt,
+        endsAt: b.endsAt,
+        availability: evaluateBootcamp(b, seatsTaken, now),
+        mentor: toMentorView(b.mentor),
+        seatsTaken,
+        seats: b.seats,
+        occupancyRate: occupancyRate(seatsTaken, b.seats),
+        revenue: Number(paid?._sum.amount ?? 0),
+        refunded: Number(refunded?._sum.amount ?? 0),
+        // مقام نسبة الاسترداد كل الدفعات المكتملة يوماً ما، لا القائمة اليوم.
+        refundRate: percent(refundedCount, paidCount + refundedCount),
+        attendanceRate: percent(seatsFilled, seatsOffered),
+        completionRate: percent(completed, seatsTaken),
+        certificatesIssued:
+          certificates.find((c) => c.courseId === b.id)?._count._all ?? 0,
+        discipline: mentorDiscipline(elapsed, now),
+      };
+    });
+
+    // تجميع المرشدين من صفوف المعسكرات نفسها — مصدر واحد للأرقام.
+    const mentors = new Map<
+      string,
+      {
+        id: string;
+        fullName: string;
+        bootcamps: number;
+        students: number;
+        revenue: number;
+        attendanceRates: number[];
+        closedRates: number[];
+        recordedRates: number[];
+      }
+    >();
+    for (const row of rows) {
+      if (!row.mentor) continue;
+      const entry = mentors.get(row.mentor.id) ?? {
+        id: row.mentor.id,
+        fullName: row.mentor.fullName,
+        bootcamps: 0,
+        students: 0,
+        revenue: 0,
+        attendanceRates: [],
+        closedRates: [],
+        recordedRates: [],
+      };
+      entry.bootcamps += 1;
+      entry.students += row.seatsTaken;
+      entry.revenue += row.revenue;
+      // المعسكر الذي لم تنقضِ منه جلسة لا رأي له في متوسط الالتزام.
+      if (row.discipline.elapsedSessions > 0) {
+        entry.attendanceRates.push(row.attendanceRate);
+        entry.closedRates.push(row.discipline.closedRate);
+        entry.recordedRates.push(row.discipline.recordedRate);
+      }
+      mentors.set(entry.id, entry);
+    }
+
+    return {
+      bootcamps: rows,
+      mentors: [...mentors.values()]
+        .map((m) => ({
+          id: m.id,
+          fullName: m.fullName,
+          bootcamps: m.bootcamps,
+          students: m.students,
+          revenue: m.revenue,
+          attendanceRate: averageAttendance(m.attendanceRates),
+          closedRate: averageAttendance(m.closedRates),
+          recordedRate: averageAttendance(m.recordedRates),
+        }))
+        .sort((a, b) => b.revenue - a.revenue),
+    };
   }
 
   private async isEnrolled(studentId: string, courseId: string): Promise<boolean> {

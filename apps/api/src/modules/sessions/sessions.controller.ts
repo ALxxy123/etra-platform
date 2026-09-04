@@ -176,6 +176,19 @@ export class SessionsController {
     return this.sessions.join(userId, id, dto);
   }
 
+  /**
+   * يسجّل الطالب حضوره عند ضغط زرّ الدخول. إحصاءٌ لا بوّابة: فشلُه لا يمنع
+   * الطالب من فتح رابط الجلسة، ولذلك تتجاهل الواجهة خطأه.
+   */
+  @Roles(ROLES.STUDENT)
+  @Post(':id/attendance')
+  markAttendance(
+    @CurrentUser('id') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.sessions.markSelfAttendance(userId, id);
+  }
+
   @Roles(ROLES.STUDENT)
   @Delete(':id/leave')
   leave(@CurrentUser('id') userId: string, @Param('id', ParseUUIDPipe) id: string) {

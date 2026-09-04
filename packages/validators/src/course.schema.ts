@@ -92,6 +92,26 @@ export const issueCertificateSchema = z.object({
 export type IssueCertificateInput = z.infer<typeof issueCertificateSchema>;
 
 /**
+ * سبب فعل الأدمن على معسكر (قفل، سحب وصول، إعادته).
+ *
+ * إلزامي بحدٍّ أدنى معنوي: «لا» و«.» ليستا سبباً، والقرار الذي يُنازَع بعد
+ * شهر لا يُدافَع عنه بحقلٍ فارغ.
+ */
+export const bootcampAdminReasonSchema = z.object({
+  reason: z.string().trim().min(3).max(300),
+});
+export type BootcampAdminReasonInput = z.infer<
+  typeof bootcampAdminReasonSchema
+>;
+
+/** مراسلة مسجّلي معسكر — نصّ مجرّد يُهرَّب قبل وضعه في قالب البريد. */
+export const bootcampAnnounceSchema = z.object({
+  subject: z.string().trim().min(3).max(150),
+  body: z.string().trim().min(10).max(5000),
+});
+export type BootcampAnnounceInput = z.infer<typeof bootcampAnnounceSchema>;
+
+/**
  * تصنيف الدورات (المجال: برمجة، تصميم، بيانات…). كان الجدول موجوداً في
  * المخطّط بلا أي مسار يكتبه، فبقي `categoryId` فارغاً دائماً وعرضت الواجهة
  * اسم المستوى («مبتدئ») مكان المجال.

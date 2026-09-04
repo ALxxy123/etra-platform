@@ -42,6 +42,8 @@ import {
   AdminWordFilters,
 } from './pages/adminOperations'
 import { AdminBootcamps } from './pages/adminBootcamps'
+import { AdminBootcampDetail } from './pages/adminBootcampDetail'
+import { AdminBootcampPerformance } from './pages/adminBootcampPerformance'
 import { AdminCategories } from './pages/adminCategories'
 import { AdminBadges } from './pages/adminBadges'
 import { AdminStudentVerification } from './pages/adminStudentVerification'
@@ -281,6 +283,12 @@ export function AppRoutes() {
           <Route path="settings" element={<AdminPlatformSettings />} />
           <Route path="tracks" element={<AdminTracks />} />
           <Route path="bootcamps" element={<AdminBootcamps />} />
+          {/*
+            المسار الحرفي قبل `:courseId` — بعده يقرأ المُوجِّه «performance»
+            معرّفَ معسكر فتفتح صفحة التفاصيل على لا شيء.
+          */}
+          <Route path="bootcamps/performance" element={<AdminBootcampPerformance />} />
+          <Route path="bootcamps/:courseId" element={<AdminBootcampDetail />} />
           <Route path="bootcamps/:courseId/certificate-template" element={<AdminCertificateTemplate />} />
           {/*
             فحص المحتوى قبل النشر: الأدمن يفتح المعسكر — ولو مسودّة — بالشاشة

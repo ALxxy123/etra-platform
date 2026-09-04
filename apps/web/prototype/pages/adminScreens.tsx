@@ -66,6 +66,7 @@ import { datedFileName, downloadCsv } from "../lib/csv";
 import { formatArCurrencyText, formatArNumber } from "../lib/formatAr";
 import { formatBootcampDateTime } from "../lib/bootcamps";
 import { useBackendResource } from "../lib/useBackendResource";
+import "./admin-tables.css";
 
 type AdminPaymentSummary = {
   todayRevenue: number;
@@ -1796,7 +1797,109 @@ function AdminUserDetail({
           </Card>
         )}
       </DashboardResourceState>
+      {/*
+        معسكرات هذا الشخص — الجواب على «ما المفتوح له؟» من ناحيته هو، لا من
+        ناحية المعسكر. تُعرض للطلاب وحدهم: المرشد لا يشتري معسكراً.
+      */}
+      {expectedRole === "STUDENT" && id ? (
+        <AdminStudentBootcamps studentId={id} />
+      ) : null}
     </Container>
+  );
+}
+
+type StudentBootcamp = {
+  enrollmentId: string;
+  course: { id: string; title: string; slug: string; startsAt: string | null };
+  enrollmentStatus: string;
+  hasAccess: boolean;
+  enrolledAt: string | null;
+  progressPercent: number;
+  attended: number;
+  totalSessions: number;
+  attendanceRate: number;
+  certificate: { id: string; status: string } | null;
+  amountPaid: number | null;
+};
+
+const NO_STUDENT_BOOTCAMPS: StudentBootcamp[] = [];
+
+/** معسكرات طالب بعينه — بطاقة داخل صفحته في لوحة الأدمن. */
+function AdminStudentBootcamps({ studentId }: { studentId: string }) {
+  const bootcamps = useBackendResource<StudentBootcamp[]>({
+    path: `/courses/bootcamps/admin/student/${studentId}`,
+    initial: NO_STUDENT_BOOTCAMPS,
+    isEmpty: (rows) => rows.length === 0,
+    errorMessage: "تعذّر تحميل معسكرات الطالب.",
+  });
+
+  return (
+    <Card className="admin-card" style={{ marginBlockStart: 20 }}>
+      <h2 className="etra-h4">معسكراته</h2>
+      <DashboardResourceState
+        state={bootcamps}
+        onRetry={bootcamps.retry}
+        emptyTitle="لا معسكرات"
+        emptyDescription="لم يشترك هذا الطالب في أي معسكر بعد."
+      >
+        {(rows) => (
+          <div className="admin-table-scroll">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th scope="col">المعسكر</th>
+                  <th scope="col">الوصول</th>
+                  <th scope="col">الحضور</th>
+                  <th scope="col">التقدّم</th>
+                  <th scope="col">المدفوع</th>
+                  <th scope="col">الشهادة</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.enrollmentId}>
+                    <th scope="row">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        to={`/admin/bootcamps/${row.course.id}`}
+                      >
+                        {row.course.title}
+                      </Button>
+                    </th>
+                    <td>
+                      <Badge tone={row.hasAccess ? "success" : "error"}>
+                        {row.hasAccess ? "مفتوح" : "مسحوب"}
+                      </Badge>
+                    </td>
+                    <td>
+                      {row.totalSessions === 0
+                        ? "لا جلسات بعد"
+                        : `${formatArNumber(row.attended)} من ${formatArNumber(row.totalSessions)} — ${formatArNumber(row.attendanceRate)}٪`}
+                    </td>
+                    <td>{formatArNumber(row.progressPercent)}٪</td>
+                    <td>
+                      {row.amountPaid === null ? (
+                        "—"
+                      ) : (
+                        <SaudiRiyalAmount amount={row.amountPaid} />
+                      )}
+                    </td>
+                    <td>
+                      {row.certificate
+                        ? row.certificate.status === "REVOKED"
+                          ? "مسحوبة"
+                          : "صادرة"
+                        : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </DashboardResourceState>
+    </Card>
   );
 }
 

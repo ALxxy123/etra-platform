@@ -26,6 +26,7 @@ import {
   validateBootcampForm,
   type BootcampFormValues,
 } from "../lib/bootcampForm";
+import { enrollmentClosed } from "../lib/bootcampPerformance";
 import {
   bootcampBadge,
   discountPercent,
@@ -618,6 +619,14 @@ export function AdminBootcamps() {
                       {badge ? (
                         <Badge tone={badge.tone}>{badge.text}</Badge>
                       ) : null}
+                      {/*
+                        القفل اليدوي يظهر صراحةً: `bootcampBadge` تعرض «نفدت
+                        المقاعد» و«قريباً» لكنها لا تميّز قفلاً قرّره الأدمن،
+                        فيبدو المعسكر مفتوحاً في الجدول ومقفلاً في المتجر.
+                      */}
+                      {enrollmentClosed(row.course.enrollmentClosesAt) ? (
+                        <Badge tone="gray">التسجيل مقفل</Badge>
+                      ) : null}
                     </div>
                   );
                 },
@@ -627,6 +636,17 @@ export function AdminBootcamps() {
                 header: "",
                 render: (row) => (
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    {/*
+                      «المسجّلون» أولاً: بعد النشر يصير سؤال الأدمن اليومي
+                      «مَن اشترى وكيف يؤدّون؟» لا «كيف أعدّل العنوان؟».
+                    */}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      to={`/admin/bootcamps/${row.course.id}`}
+                    >
+                      المسجّلون
+                    </Button>
                     {/*
                       «معاينة» قبل «نشر» عمداً: الترتيب هو التسلسل المقصود —
                       يفحص المحتوى بعين الطالب ثم ينشر. وتعمل على المسودّة،

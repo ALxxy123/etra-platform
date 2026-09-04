@@ -43,14 +43,57 @@ export class EnrollmentsService {
    * والتقدّم لو أعاد الطالب الشراء لاحقاً. لا يرمي إن لم يوجد تسجيل.
    */
   async revokeAfterRefund(studentId: string, courseId: string): Promise<void> {
+    await this.revokeAccess(studentId, courseId, 'استرداد');
+  }
+
+  /**
+   * سحب وصول الطالب عن معسكر. يستدعيها الاسترداد وقرار الأدمن المباشر معاً —
+   * فالأثر واحد في الحالتين، ونسخُه مرّتين يعني أن تصحيحاً في إحداهما يفوت
+   * الأخرى.
+   *
+   * **لا يمسّ المال.** سحب الوصول قرارٌ تأديبي أو تصحيحي، والاسترداد قرارٌ
+   * مالي منفصل يُتَّخذ من شاشته.
+   */
+  async revokeAccess(
+    studentId: string,
+    courseId: string,
+    context: string,
+  ): Promise<void> {
     await this.prisma.enrollment.updateMany({
       where: { studentId, courseId, status: { not: 'CANCELLED' } },
       data: { status: 'CANCELLED' },
     });
 
     // يُسحب الوصول للجلسات المجدولة وحدها؛ ما حضره الطالب يبقى في السجلّ.
-    await this.roster.syncQuietly('استرداد', () =>
+    await this.roster.syncQuietly(context, () =>
       this.roster.removeStudentFromCourseSessions(courseId, studentId),
+    );
+  }
+
+  /**
+   * إعادة وصول سُحب. يعيد الحالة `ACTIVE` بتقدّمها كما كانت — نفس مسار إعادة
+   * التنشيط في `createEnrollment` — ويعيد الطالب إلى صفوف الجلسات القادمة.
+   *
+   * لا يُنشئ تسجيلاً جديداً: من لا تسجيل له لم يُسحب منه شيء، وإنشاؤه هنا
+   * يعني منح وصولٍ لمعسكر مدفوع بلا دفعة.
+   */
+  async restoreAccess(studentId: string, courseId: string): Promise<void> {
+    const enrollment = await this.prisma.enrollment.findFirst({
+      where: { studentId, courseId, deletedAt: null },
+      select: { id: true, status: true },
+    });
+    if (!enrollment) throw new NotFoundException('لا تسجيل لهذا الطالب');
+    if (enrollment.status === 'ACTIVE' || enrollment.status === 'COMPLETED') {
+      throw new ConflictException('وصول الطالب مفتوح أصلاً');
+    }
+
+    await this.prisma.enrollment.update({
+      where: { id: enrollment.id },
+      data: { status: 'ACTIVE' },
+    });
+
+    await this.roster.syncQuietly('إعادة وصول', () =>
+      this.roster.addStudentToCourseSessions(courseId, studentId),
     );
   }
 

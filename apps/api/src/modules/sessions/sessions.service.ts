@@ -8,6 +8,7 @@ import {
 import { Prisma } from '@prisma/client';
 import type { LiveSession, MentorSchedule, SessionActionItem } from '@prisma/client';
 import type { AuthUser } from '@etra/types';
+import { isSessionJoinable } from '../courses/bootcamp-status';
 import { BootcampRosterService } from '../courses/bootcamp-roster.service';
 import { CourseAccessService } from '../courses/course-access.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -277,6 +278,30 @@ export class SessionsService {
       }
       throw error;
     }
+  }
+
+  /**
+   * تسجيل الطالب حضوره بنفسه عند ضغط زرّ الدخول.
+   *
+   * معسكرات إترا تُدار عبر ديسكورد، فالمنصة لا ترى الحضور بأي وسيلة أخرى؛
+   * وتعليم المرشد اليدوي عند إنهاء الجلسة يبقى المرجع الذي يعلو على هذا.
+   * ولذلك لا يُنقص هذا النداء حضوراً قُرّر: `attended = true` فقط، أبداً
+   * `false` — مرشدٌ شطب اسم طالب لا يعيده الطالب بضغطة.
+   *
+   * النافذة هي نفسها نافذة فتح الرابط (`isSessionJoinable`): ربع ساعة قبل
+   * البداية حتى النهاية. خارجها لا معنى للحضور.
+   */
+  async markSelfAttendance(userId: string, sessionId: string): Promise<void> {
+    const session = await this.access.getSessionOrThrow(sessionId);
+    if (!isSessionJoinable(session, this.now())) {
+      throw new BadRequestException('لا يُسجَّل الحضور خارج وقت الجلسة');
+    }
+
+    const participant = await this.repository.findParticipant(sessionId, userId);
+    if (!participant) throw new NotFoundException('لست مشاركاً في هذه الجلسة');
+    if (participant.attended) return;
+
+    await this.repository.setAttendance(sessionId, userId, true);
   }
 
   /**

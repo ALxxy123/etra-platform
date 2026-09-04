@@ -23,8 +23,14 @@ import {
   CATALOG_SORTS,
   CoursesService,
 } from './courses.service';
+import { BootcampAdminService } from './bootcamp-admin.service';
 import { BootcampsService } from './bootcamps.service';
-import { CreateCourseDto, UpdateCourseDto } from './dto/course.dto';
+import {
+  BootcampAdminReasonDto,
+  BootcampAnnounceDto,
+  CreateCourseDto,
+  UpdateCourseDto,
+} from './dto/course.dto';
 
 /**
  * يقبل المفتاح إن كان من مفاتيح الجدول وحدها.
@@ -47,6 +53,7 @@ export class CoursesController {
   constructor(
     private readonly courses: CoursesService,
     private readonly bootcamps: BootcampsService,
+    private readonly bootcampAdmin: BootcampAdminService,
   ) {}
 
   /** قائمة المعسكرات المنشورة — عامة ليفهرسها قوقل ويتصفّحها الزائر. */
@@ -100,6 +107,109 @@ export class CoursesController {
     return this.courses
       .assertManageable(id, user)
       .then(() => this.bootcamps.participants(id));
+  }
+
+  /*
+   * ───────────────────────── لوحة الأدمن ─────────────────────────
+   * كلّها تُعلَن **قبل** `GET bootcamps/:slug` أدناه، وإلا ابتلعها مسار
+   * الـslug فصار `admin/performance` بحثاً عن معسكر اسمه «performance».
+   */
+
+  /** لقطة أداء معسكر: الإشغال والمال والحضور والجلسات والشهادات. */
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get('bootcamps/admin/performance')
+  bootcampPerformance() {
+    return this.bootcamps.performanceComparison();
+  }
+
+  /** معسكرات طالب بعينه — تقرؤها صفحته في لوحة الأدمن. */
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get('bootcamps/admin/student/:studentId')
+  bootcampsForStudent(@Param('studentId', ParseUUIDPipe) studentId: string) {
+    return this.bootcamps.listForStudent(studentId);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get('bootcamps/:id/admin/overview')
+  bootcampOverview(@Param('id', ParseUUIDPipe) id: string) {
+    return this.bootcamps.adminOverview(id);
+  }
+
+  /** الحاضرون في كل جلسة — منحنى التسرّب. */
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get('bootcamps/:id/admin/attendance-curve')
+  bootcampAttendanceCurve(@Param('id', ParseUUIDPipe) id: string) {
+    return this.bootcamps.attendanceCurve(id);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get('bootcamps/:id/admin/audit')
+  bootcampAudit(@Param('id', ParseUUIDPipe) id: string) {
+    return this.bootcampAdmin.auditTrail(id);
+  }
+
+  /** إقفال التسجيل الآن — ينتشر تلقائياً إلى المتجر ومسار الدفع. */
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Post('bootcamps/:id/admin/close')
+  closeBootcampEnrollment(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: BootcampAdminReasonDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.bootcampAdmin.closeEnrollment(user, id, dto.reason);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Post('bootcamps/:id/admin/reopen')
+  reopenBootcampEnrollment(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: BootcampAdminReasonDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.bootcampAdmin.reopenEnrollment(user, id, dto.reason);
+  }
+
+  /** سحب وصول طالب — **لا يستردّ مالاً**، الاسترداد من شاشته. */
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Post('bootcamps/:id/admin/participants/:enrollmentId/revoke')
+  revokeBootcampAccess(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('enrollmentId', ParseUUIDPipe) enrollmentId: string,
+    @Body() dto: BootcampAdminReasonDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.bootcampAdmin.revokeAccess(user, id, enrollmentId, dto.reason);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Post('bootcamps/:id/admin/participants/:enrollmentId/restore')
+  restoreBootcampAccess(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('enrollmentId', ParseUUIDPipe) enrollmentId: string,
+    @Body() dto: BootcampAdminReasonDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.bootcampAdmin.restoreAccess(user, id, enrollmentId, dto.reason);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Post('bootcamps/:id/admin/announce')
+  announceToBootcamp(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: BootcampAnnounceDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.bootcampAdmin.announce(user, id, dto);
   }
 
   /**

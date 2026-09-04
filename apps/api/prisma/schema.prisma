@@ -229,20 +229,20 @@ model User {
   wallet            Wallet?
 
   // Activity
-  enrollments         Enrollment[]
-  lessonProgress      LessonProgress[]
-  payments            Payment[]
-  invoices            Invoice[]
-  couponRedemptions   CouponRedemption[]
-  subscriptions       Subscription[]
-  certificates        Certificate[]
-  certificateTemplates CertificateTemplate[] @relation("CertificateTemplateCreator")
-  submissions         AssignmentSubmission[]
-  reviewedSubmissions AssignmentSubmission[] @relation("SubmissionReviewer")
-  quizAttempts        QuizAttempt[]
-  notifications       Notification[]
-  passwordResetTokens PasswordResetToken[]
-  refreshTokens       RefreshToken[]
+  enrollments          Enrollment[]
+  lessonProgress       LessonProgress[]
+  payments             Payment[]
+  invoices             Invoice[]
+  couponRedemptions    CouponRedemption[]
+  subscriptions        Subscription[]
+  certificates         Certificate[]
+  certificateTemplates CertificateTemplate[]  @relation("CertificateTemplateCreator")
+  submissions          AssignmentSubmission[]
+  reviewedSubmissions  AssignmentSubmission[] @relation("SubmissionReviewer")
+  quizAttempts         QuizAttempt[]
+  notifications        Notification[]
+  passwordResetTokens  PasswordResetToken[]
+  refreshTokens        RefreshToken[]
 
   // Mentor supervising enrollments + direct mentor↔student assignments
   mentoredEnrollments Enrollment[]     @relation("EnrollmentMentor")
@@ -291,6 +291,8 @@ model User {
   reviewedProofs     StudentProofRequest[]      @relation("StudentProofReviewer")
   verificationAudits StudentVerificationAudit[]
   refundsPerformed   PaymentRefundAudit[]       @relation("RefundActor")
+  bootcampActions    BootcampAdminAudit[]       @relation("BootcampAuditActor")
+  bootcampActionsOn  BootcampAdminAudit[]       @relation("BootcampAuditStudent")
 
   @@index([role])
   @@index([status])
@@ -504,19 +506,19 @@ model Course {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  category       Category?      @relation(fields: [categoryId], references: [id])
-  createdBy      User?          @relation("CourseCreator", fields: [createdById], references: [id])
-  mentor         User?          @relation("CourseMentor", fields: [mentorId], references: [id], onDelete: SetNull)
-  modules        Module[]
-  assignments    Assignment[]
-  quizzes        Quiz[]
-  enrollments    Enrollment[]
-  payments       Payment[]
-  certificates   Certificate[]
+  category            Category?            @relation(fields: [categoryId], references: [id])
+  createdBy           User?                @relation("CourseCreator", fields: [createdById], references: [id])
+  mentor              User?                @relation("CourseMentor", fields: [mentorId], references: [id], onDelete: SetNull)
+  modules             Module[]
+  assignments         Assignment[]
+  quizzes             Quiz[]
+  enrollments         Enrollment[]
+  payments            Payment[]
+  certificates        Certificate[]
   certificateTemplate CertificateTemplate?
-  liveSessions   LiveSession[]
+  liveSessions        LiveSession[]
   /// مساحة المجتمع الخاصة بهذا المعسكر — واحدة أو لا شيء.
-  communitySpace ForumCategory?
+  communitySpace      ForumCategory?
 
   @@index([slug])
   @@index([status])
@@ -1124,7 +1126,7 @@ model Certificate {
   issuedAt          DateTime          @default(now())
   revokedAt         DateTime?
   templateSnapshot  Json?
-  emailedAt          DateTime?
+  emailedAt         DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1437,7 +1439,7 @@ enum SuggestionStatus {
 /// داخلاً نعرفه، ومن كان زائراً قد لا يترك وسيلة تواصل أصلاً — وهذا مقبول،
 /// فالاقتراح نفسه هو الفائدة لا هويّة صاحبه.
 model Suggestion {
-  id      String @id @default(uuid()) @db.Uuid
+  id      String  @id @default(uuid()) @db.Uuid
   /// معرّف صاحبه إن كان مسجَّل الدخول وقت الإرسال
   userId  String? @db.Uuid
   /// اسم اختياري يكتبه الزائر — لا يُشتق من الحساب حتى لا يتناقض المعروض
@@ -1446,7 +1448,7 @@ model Suggestion {
   email   String?
   message String
 
-  status   SuggestionStatus @default(NEW)
+  status    SuggestionStatus @default(NEW)
   /// ملاحظة داخلية للفريق — **لا تُعرض لصاحب الاقتراح**
   adminNote String?
 
@@ -2086,4 +2088,42 @@ model StudentVerificationAudit {
   @@index([userId, createdAt])
   @@index([action, createdAt])
   @@map("student_verification_audits")
+}
+
+/// أفعال الأدمن على معسكر — يُقرأ السجلّ من صفحة تفاصيل المعسكر.
+enum BootcampAdminAction {
+  ENROLLMENT_CLOSED
+  ENROLLMENT_REOPENED
+  ACCESS_REVOKED
+  ACCESS_RESTORED
+  ANNOUNCEMENT_SENT
+}
+
+/// سجلّ قرارات الأدمن على المعسكرات: القفل وسحب الوصول والمراسلة.
+///
+/// وُجد لأن هذه أفعالٌ تُنازَع: طالبٌ يقول «سُحب وصولي بلا سبب» وأدمنٌ لا
+/// يذكر من فعلها ولا متى. والسبب **إلزامي** (لا `String?`): قرارٌ بلا سبب
+/// مكتوب لا يُدافَع عنه بعد شهر.
+///
+/// لا `onDelete: Cascade` على المعسكر — حذفه ناعم (`deletedAt`)، والسجلّ
+/// يجب أن يعمّر بعد ما يوثّقه. ولذلك لا علاقة Prisma على `courseId` أصلاً.
+model BootcampAdminAudit {
+  id        String              @id @default(uuid()) @db.Uuid
+  courseId  String              @db.Uuid
+  /// مَن فعلها
+  actorId   String              @db.Uuid
+  /// الطالب المقصود — يغيب في الأفعال التي تخصّ المعسكر كله
+  studentId String?             @db.Uuid
+  action    BootcampAdminAction
+  reason    String
+  metadata  Json?
+
+  createdAt DateTime @default(now())
+
+  actor   User  @relation("BootcampAuditActor", fields: [actorId], references: [id], onDelete: Cascade)
+  student User? @relation("BootcampAuditStudent", fields: [studentId], references: [id], onDelete: SetNull)
+
+  @@index([courseId, createdAt])
+  @@index([studentId, createdAt])
+  @@map("bootcamp_admin_audits")
 }
