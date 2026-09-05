@@ -15,8 +15,18 @@ export const updateProfileSchema = z.object({
 
 export class UpdateProfileDto extends createZodDto(updateProfileSchema) {}
 
+/**
+ * الأدوار التي يمنحها الأدمن. تختلف عن قائمة **التسجيل الذاتي** في
+ * `auth.schema.ts`: لا أحد يسجّل نفسه محاسباً، فـ`FINANCE` هنا وليس هناك.
+ */
 export const updateUserRoleSchema = z.object({
-  role: z.enum([ROLES.ADMIN, ROLES.MENTOR, ROLES.STUDENT, ROLES.AMBASSADOR]),
+  role: z.enum([
+    ROLES.ADMIN,
+    ROLES.MENTOR,
+    ROLES.STUDENT,
+    ROLES.AMBASSADOR,
+    ROLES.FINANCE,
+  ]),
 });
 
 export const updateUserStatusSchema = z.object({

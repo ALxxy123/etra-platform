@@ -20,6 +20,9 @@ enum Role {
   MENTOR
   STUDENT
   AMBASSADOR
+  /// قسم المالية — مراقبة المال وتسجيله. لا يدير منصة ولا محتوى ولا مستخدمين.
+  /// صلاحياته في `ROLE_PERMISSIONS` بحزمة `@etra/constants`.
+  FINANCE
 }
 
 enum UserStatus {

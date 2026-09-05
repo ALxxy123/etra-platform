@@ -12,6 +12,8 @@ export const ROLES = {
   MENTOR: 'MENTOR',
   STUDENT: 'STUDENT',
   AMBASSADOR: 'AMBASSADOR',
+  /** قسم المالية: يراقب المال ويسجّله، ولا يدير منصة ولا محتوى ولا مستخدمين. */
+  FINANCE: 'FINANCE',
 } as const;
 export type Role = (typeof ROLES)[keyof typeof ROLES];
 
@@ -32,6 +34,17 @@ export const PERMISSIONS = {
   AMBASSADOR_EARNINGS: 'ambassador:earnings',
   PROFILE_MANAGE: 'profile:manage',
   NOTIFICATIONS_READ: 'notifications:read',
+
+  /**
+   * صلاحيات المال، مفصولة عن `PAYMENTS_MANAGE` العام عمداً: «يرى المدفوعات»
+   * و«يسترد بتجاوز الضوابط» قراران مختلفان في الخطورة، ودمجهما في صلاحية
+   * واحدة يعني أن مانح الأولى يمنح الثانية بلا قصد.
+   */
+  FINANCE_READ: 'finance:read',
+  FINANCE_RECORD: 'finance:record',
+  FINANCE_REFUND: 'finance:refund',
+  FINANCE_REFUND_OVERRIDE: 'finance:refund-override',
+  ACCESS_GRANT: 'access:grant',
 } as const;
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
 
@@ -59,6 +72,18 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     PERMISSIONS.AMBASSADOR_READ,
     PERMISSIONS.AMBASSADOR_EARNINGS,
     PERMISSIONS.PAYMENTS_CREATE,
+  ],
+  /**
+   * المالية ترى المال وتسجّله وتسترد داخل النافذة. ولا تملك
+   * `FINANCE_REFUND_OVERRIDE` ولا `ACCESS_GRANT`: الأول يسحب مالاً خارج
+   * الضوابط، والثاني يفتح وصولاً بلا مقابل — وكلاهما قرار إداري لا محاسبي.
+   */
+  [ROLES.FINANCE]: [
+    PERMISSIONS.PROFILE_MANAGE,
+    PERMISSIONS.NOTIFICATIONS_READ,
+    PERMISSIONS.FINANCE_READ,
+    PERMISSIONS.FINANCE_RECORD,
+    PERMISSIONS.FINANCE_REFUND,
   ],
 };
 

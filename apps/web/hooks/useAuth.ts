@@ -16,6 +16,7 @@ const HOME_BY_ROLE: Record<Role, string> = {
   MENTOR: '/mentor',
   AMBASSADOR: '/ambassador',
   STUDENT: '/student',
+  FINANCE: '/finance',
 };
 
 export function useAuth() {
