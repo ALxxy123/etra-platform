@@ -1,7 +1,8 @@
 import { Controller, Delete, Get, Param, ParseUUIDPipe } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { ROLES } from '@etra/constants';
+import { PERMISSIONS, ROLES } from '@etra/constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Permissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { SubscriptionsService } from './subscriptions.service';
 
@@ -21,13 +22,13 @@ export class SubscriptionsController {
     return this.subscriptions.getActive(userId);
   }
 
-  @Roles(ROLES.ADMIN)
+  @Permissions(PERMISSIONS.FINANCE_READ)
   @Get('admin/summary')
   adminSummary() {
     return this.subscriptions.adminSummary();
   }
 
-  @Roles(ROLES.ADMIN)
+  @Permissions(PERMISSIONS.FINANCE_READ)
   @Get('admin')
   adminList() {
     return this.subscriptions.listAllForAdmin();
@@ -41,6 +42,10 @@ export class SubscriptionsController {
     return this.subscriptions.cancel(userId, id);
   }
 
+  /**
+   * يبقى على الدور لا الصلاحية المالية: إلغاء اشتراك **إجراء** يغيّر حالة
+   * العميل، لا قراءةٌ مالية. المالية ترى الاشتراكات ولا تُلغيها.
+   */
   @Roles(ROLES.ADMIN)
   @Delete('admin/:id')
   adminCancel(@Param('id', ParseUUIDPipe) id: string) {

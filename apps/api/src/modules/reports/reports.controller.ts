@@ -1,14 +1,15 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { ROLES } from '@etra/constants';
+import { PERMISSIONS, ROLES } from '@etra/constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Permissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { ReportsService } from './reports.service';
 import { ReportRangeDto, TopCoursesQueryDto } from './dto/report.dto';
 
 @ApiTags('reports')
 @ApiBearerAuth()
-@Roles(ROLES.ADMIN)
+@Permissions(PERMISSIONS.FINANCE_READ)
 @Controller('reports/admin')
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}

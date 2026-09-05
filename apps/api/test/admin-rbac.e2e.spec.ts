@@ -170,4 +170,51 @@ describeE2E('صلاحيات الإدارة (e2e)', () => {
       .set({ Authorization: `Bearer ${token}` })
       .expect(200);
   });
+
+  /**
+   * الجانب الثالث من الحارس: دور المالية يبلغ المال ولا يبلغ سواه. المسح
+   * أعلاه يثبت أن الطالب ممنوع من كل شيء، وهذا يثبت أن المنع ليس شاملاً —
+   * وأنه لم يُفتح أكثر ممّا يجب.
+   */
+  it('المالية تبلغ مسارات القراءة المالية ولا تبلغ سواها', async () => {
+    const codes = await captureOtpCodes(app);
+    const token = await registerAndVerify(http, codes, {
+      fullName: 'محاسب',
+      email: 'rbac-finance@ops.test',
+      password: 'RbacPass123',
+    });
+    await prisma.user.update({
+      where: { email: 'rbac-finance@ops.test' },
+      data: { role: 'FINANCE' },
+    });
+
+    // الرمز أُصدر قبل الترقية ويُستعمل بعدها عمداً: `JwtStrategy.validate`
+    // يقرأ الدور من القاعدة في كل طلب، فترقية موظّف تسري فوراً بلا إعادة دخول.
+    const auth = { Authorization: `Bearer ${token}` };
+
+    const blocked: string[] = [];
+    for (const path of [
+      '/api/payments/admin/summary',
+      '/api/payments/admin',
+      '/api/invoices/admin',
+      '/api/subscriptions/admin',
+      '/api/reports/admin/overview',
+    ]) {
+      const res = await http().get(path).set(auth);
+      if (res.status >= 300) blocked.push(`${path} → ${res.status}`);
+    }
+    expect(blocked, 'مسارات مالية حُجبت عن المالية').toEqual([]);
+
+    const leaked: string[] = [];
+    for (const path of [
+      '/api/users',
+      '/api/badges/admin',
+      '/api/student-verification/admin/requests',
+      '/api/coupons/admin',
+    ]) {
+      const res = await http().get(path).set(auth);
+      if (res.status < 300) leaked.push(`${path} → ${res.status}`);
+    }
+    expect(leaked, 'مسارات غير مالية تسرّبت للمالية').toEqual([]);
+  });
 });

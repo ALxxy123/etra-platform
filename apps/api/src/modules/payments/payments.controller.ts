@@ -19,10 +19,10 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
-import { ROLES } from '@etra/constants';
+import { PERMISSIONS } from '@etra/constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { Permissions } from '../../common/decorators/permissions.decorator';
 import { PaymentsService } from './payments.service';
 import {
   CreateCoursePaymentDto,
@@ -93,21 +93,21 @@ export class PaymentsController {
   }
 
   @ApiBearerAuth()
-  @Roles(ROLES.ADMIN)
+  @Permissions(PERMISSIONS.FINANCE_READ)
   @Get('admin/summary')
   adminSummary() {
     return this.payments.adminSummary();
   }
 
   @ApiBearerAuth()
-  @Roles(ROLES.ADMIN)
+  @Permissions(PERMISSIONS.FINANCE_READ)
   @Get('admin')
   adminList() {
     return this.payments.listAllForAdmin();
   }
 
   @ApiBearerAuth()
-  @Roles(ROLES.ADMIN)
+  @Permissions(PERMISSIONS.FINANCE_READ)
   @Get('admin/page')
   adminPage(
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
@@ -121,18 +121,19 @@ export class PaymentsController {
    * هذا الاسترداد، وكم استهلك الطالب من المعسكر.
    */
   @ApiBearerAuth()
-  @Roles(ROLES.ADMIN)
+  @Permissions(PERMISSIONS.FINANCE_READ)
   @Get('admin/:id/refund-context')
   adminRefundContext(@Param('id') id: string) {
     return this.payments.refundContext(id);
   }
 
   /**
-   * `@Roles(ADMIN)` وحده يحرس التجاوز — لا يُمرَّر `override` من دور آخر لأن
-   * لا دور آخر يبلغ هذا المسار أصلاً. ومنفّذه يُسجَّل في دفتر التدقيق باسمه.
+   * الاسترداد داخل النافذة متاح للمالية والأدمن. أمّا **تجاوز الضوابط**
+   * (`override`) فيُحرَس داخل الخدمة لا هنا: الديكوريتر يحرس المسار كلّه،
+   * والمطلوب حراسة وسيطٍ في جسم الطلب. ومنفّذه يُسجَّل في دفتر التدقيق باسمه.
    */
   @ApiBearerAuth()
-  @Roles(ROLES.ADMIN)
+  @Permissions(PERMISSIONS.FINANCE_REFUND)
   @Post('admin/:id/refund')
   adminRefund(
     @Param('id') id: string,
