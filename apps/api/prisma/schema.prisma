@@ -298,6 +298,9 @@ model User {
   verificationAudits StudentVerificationAudit[]
   refundsPerformed   PaymentRefundAudit[]       @relation("RefundActor")
   manualPaymentsRecorded ManualPaymentAudit[]   @relation("ManualPaymentActor")
+  accessGrants        AccessGrant[]             @relation("AccessGrantStudent")
+  accessGrantsGiven   AccessGrant[]             @relation("AccessGrantGranter")
+  accessGrantsRevoked AccessGrant[]             @relation("AccessGrantRevoker")
   bootcampActions    BootcampAdminAudit[]       @relation("BootcampAuditActor")
   bootcampActionsOn  BootcampAdminAudit[]       @relation("BootcampAuditStudent")
 
@@ -521,6 +524,7 @@ model Course {
   quizzes             Quiz[]
   enrollments         Enrollment[]
   payments            Payment[]
+  accessGrants        AccessGrant[]
   certificates        Certificate[]
   certificateTemplate CertificateTemplate?
   liveSessions        LiveSession[]
@@ -794,6 +798,47 @@ model Enrollment {
   @@index([mentorId])
   @@index([status])
   @@map("enrollments")
+}
+
+/// دفتر المقاعد الممنوحة — مقعد في معسكر مدفوع يُفتح بقرار إداري (فائز مسابقة
+/// مثلاً) بلا دفع.
+///
+/// **لا يُنشئ `Payment` عمداً.** الوصول يُقرَّر من `Enrollment` لا من `Payment`
+/// (انظر `CourseAccessService`)، فالدفعة الصفرية لا لزوم لها — وهي تلوّث
+/// «متوسّط قيمة الطلب» ونِسَب التحويل. وتقارير الإيرادات تفلتر `status='PAID'`،
+/// فالمنحة خارجها تلقائياً بلا تعديل في وحدة التقارير.
+///
+/// **ولا قيد فريد على `[studentId, courseId]`:** الدفتر إلحاقي. طالبٌ مُنح ثم
+/// سُحبت منحته ثم مُنح ثانيةً له سطران، ودمجُهما يمحو تاريخاً. منعُ المنحة
+/// المكرّرة يتمّ بفحص التسجيل النشط في الخدمة.
+model AccessGrant {
+  id          String  @id @default(uuid()) @db.Uuid
+  studentId   String  @db.Uuid
+  courseId    String  @db.Uuid
+  /// من منح. `SetNull` لا `Cascade`: حذف حساب الأدمن لاحقاً لا يمحو أثر المنحة.
+  grantedById String? @db.Uuid
+  reason      String
+  note        String?
+
+  /// قيمة المقعد وقت المنح — لقطة على نمط `mentorSharePctSnapshot`. تغيير سعر
+  /// المعسكر لاحقاً يجب ألّا يُعيد كتابة تاريخ ما وُهب.
+  listPriceSnapshot Decimal @db.Decimal(10, 2)
+
+  enrollmentId String?   @db.Uuid
+  revokedAt    DateTime?
+  revokedById  String?   @db.Uuid
+
+  createdAt DateTime @default(now())
+
+  student   User   @relation("AccessGrantStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  grantedBy User?  @relation("AccessGrantGranter", fields: [grantedById], references: [id], onDelete: SetNull)
+  revokedBy User?  @relation("AccessGrantRevoker", fields: [revokedById], references: [id], onDelete: SetNull)
+
+  @@index([studentId])
+  @@index([courseId])
+  @@index([createdAt])
+  @@map("access_grants")
 }
 
 model LessonProgress {
