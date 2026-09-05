@@ -1,4 +1,9 @@
-export type DashboardRole = "STUDENT" | "MENTOR" | "AMBASSADOR" | "ADMIN";
+export type DashboardRole =
+  | "STUDENT"
+  | "MENTOR"
+  | "AMBASSADOR"
+  | "ADMIN"
+  | "FINANCE";
 
 export type DashboardContract = {
   route: string;
@@ -567,6 +572,34 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     source: "apps/web/prototype/pages/adminMentorRequests.tsx",
     reads: ["/mentor-applications/admin"],
     writes: ["/mentor-applications/admin/:id"],
+  },
+  /*
+   * المقاعد الممنوحة ولوحة المالية.
+   *
+   * المنح للأدمن وحده (`access:grant`)، والدفتر مقروء للمالية أيضاً
+   * (`finance:read`): وصولٌ لا يفسّره قيدٌ في الدفاتر هو بالضبط ما يجب ألّا
+   * يُخفى عن المحاسب.
+   */
+  {
+    route: "/admin/access-grants",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminAccessGrants.tsx",
+    reads: ["/access-grants/admin"],
+    writes: ["/access-grants/admin", "/access-grants/admin/:id"],
+  },
+  {
+    route: "/finance",
+    role: "FINANCE",
+    source: "apps/web/prototype/pages/financePortal.tsx",
+    reads: ["/payments/admin/summary", "/payments/admin/page"],
+    writes: [],
+  },
+  {
+    route: "/finance/manual-payment",
+    role: "FINANCE",
+    source: "apps/web/prototype/pages/financeManualPayment.tsx",
+    reads: [],
+    writes: ["/payments/admin/manual"],
   },
   {
     route: "/admin/certificates",

@@ -47,6 +47,9 @@ import { AdminBootcampPerformance } from './pages/adminBootcampPerformance'
 import { AdminCategories } from './pages/adminCategories'
 import { AdminBadges } from './pages/adminBadges'
 import { AdminStudentVerification } from './pages/adminStudentVerification'
+import { AdminAccessGrantsPage } from './pages/adminAccessGrants'
+import { FinancePortalPage } from './pages/financePortal'
+import { FinanceManualPaymentPage } from './pages/financeManualPayment'
 import { StudentVerification } from './pages/studentVerification'
 import { AdminMentorRequests } from './pages/adminMentorRequests'
 import { AdminSuggestions } from './pages/adminSuggestions'
@@ -311,6 +314,7 @@ export function AppRoutes() {
             element={<AdminStudentVerification />}
           />
           <Route path="mentor-requests" element={<AdminMentorRequests />} />
+          <Route path="access-grants" element={<AdminAccessGrantsPage />} />
           <Route path="suggestions" element={<AdminSuggestions />} />
           <Route path="blog" element={<AdminBlog />} />
           {/*
@@ -321,6 +325,19 @@ export function AppRoutes() {
           <Route path="certificates" element={<AdminCertificates />} />
           <Route path="referrals" element={<AdminReferrals />} />
           <Route path="comments" element={<AdminComments />} />
+        </Route>
+
+        {/*
+          قسم المالية — وجهة دور `FINANCE` بعد الدخول (`HOME_BY_ROLE`). منفصل
+          عن `/admin` عمداً: المحاسب لا يملك بقية شاشاته، ووضعُه تحته كان
+          سيعرض عليه قائمةً كلّها مسارات يُمنع منها.
+
+          الإخفاء هنا راحةٌ بصرية لا حراسة: الحارس الحقيقي في الباكند
+          (`@Permissions`)، وإخفاء زرٍّ لا يمنع نداء مساره.
+        */}
+        <Route path="finance" element={<DashboardLayout />}>
+          <Route index element={<FinancePortalPage />} />
+          <Route path="manual-payment" element={<FinanceManualPaymentPage />} />
         </Route>
       </Route>
 

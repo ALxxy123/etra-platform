@@ -57,7 +57,13 @@ function routedDashboardPaths(): string[] {
     ts.ScriptKind.TSX,
   );
   const routes: string[] = [];
-  const roles = new Set(["student", "mentor", "ambassador", "admin"]);
+  const roles = new Set([
+    "student",
+    "mentor",
+    "ambassador",
+    "admin",
+    "finance",
+  ]);
   const attribute = (node: ts.JsxElement, name: string) => {
     const item = node.openingElement.attributes.properties.find(
       (property): property is ts.JsxAttribute =>
@@ -111,10 +117,16 @@ describe("dashboard contracts", () => {
     const routes = DASHBOARD_CONTRACTS.map((item) => item.route);
     expect(new Set(routes).size).toBe(routes.length);
     expect(new Set(DASHBOARD_CONTRACTS.map((item) => item.role))).toEqual(
-      new Set(["STUDENT", "MENTOR", "AMBASSADOR", "ADMIN"]),
+      new Set(["STUDENT", "MENTOR", "AMBASSADOR", "ADMIN", "FINANCE"]),
     );
     expect(routes).toEqual(
-      expect.arrayContaining(["/student", "/mentor", "/ambassador", "/admin"]),
+      expect.arrayContaining([
+        "/student",
+        "/mentor",
+        "/ambassador",
+        "/admin",
+        "/finance",
+      ]),
     );
   });
 

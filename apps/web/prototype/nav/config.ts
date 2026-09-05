@@ -174,6 +174,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
       // لاعتماد الإحالات فتبقى `PENDING` أبداً.
       // **شرط الإعادة:** نموذج إنشاء دفعة + إجراءا اعتماد/إلغاء الإحالة.
       { to: "/admin/coupons", label: "الكوبونات", icon: Tags },
+      { to: "/admin/access-grants", label: "المقاعد الممنوحة", icon: Award },
     ],
   },
   {
@@ -230,11 +231,32 @@ function flatten(groups: NavGroup[]): NavItem[] {
   return groups.flatMap((group) => group.items);
 }
 
+/**
+ * قائمة قسم المالية — قصيرة عمداً.
+ *
+ * المحاسب لا يملك بقية شاشات الأدمن، وعرضُها عليه كان سيعني قائمةً أكثرها
+ * روابط تنتهي بـ٤٠٣.
+ */
+export const FINANCE_NAV_GROUPS: NavGroup[] = [
+  {
+    title: "المالية",
+    items: [
+      { to: "/finance", label: "المدفوعات", icon: Wallet },
+      {
+        to: "/finance/manual-payment",
+        label: "تسجيل تحويل بنكي",
+        icon: ReceiptText,
+      },
+    ],
+  },
+];
+
 const GROUPS_BY_PREFIX: Array<{ prefix: string; groups: NavGroup[] }> = [
   { prefix: "/student", groups: STUDENT_NAV_GROUPS },
   { prefix: "/mentor", groups: MENTOR_NAV_GROUPS },
   { prefix: "/ambassador", groups: AMBASSADOR_NAV_GROUPS },
   { prefix: "/admin", groups: ADMIN_NAV_GROUPS },
+  { prefix: "/finance", groups: FINANCE_NAV_GROUPS },
 ];
 
 export function navGroupsForPath(pathname: string): NavGroup[] {
