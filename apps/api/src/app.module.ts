@@ -31,6 +31,7 @@ import { SubscriptionsModule } from './modules/subscriptions/subscriptions.modul
 import { AmbassadorsModule } from './modules/ambassadors/ambassadors.module';
 import { CouponsModule } from './modules/coupons/coupons.module';
 import { PaymentsModule } from './modules/payments/payments.module';
+import { AccessGrantsModule } from './modules/access-grants/access-grants.module';
 import { CertificatesModule } from './modules/certificates/certificates.module';
 import { BlogModule } from './modules/blog/blog.module';
 import { BadgesModule } from './modules/badges/badges.module';
@@ -84,6 +85,7 @@ import { SeoModule } from './modules/seo/seo.module';
     AmbassadorsModule,
     CouponsModule,
     PaymentsModule,
+    AccessGrantsModule,
     CertificatesModule,
     // عالمية وتُصدِّر المُرسِل وحده — تبثّ إليها خمس وحدات أحداثاً، واستيرادها
     // في كلٍّ منها كان سينتج دورات استيراد.
