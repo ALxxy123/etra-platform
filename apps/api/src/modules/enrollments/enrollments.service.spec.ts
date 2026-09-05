@@ -201,3 +201,70 @@ describe('EnrollmentsService — مرشد التسجيل', () => {
     );
   });
 });
+
+describe('roster failure boundaries', () => {
+  function setup() {
+    const roster = {
+      addStudentToCourseSessions: vi
+        .fn()
+        .mockRejectedValue(new Error('roster unavailable')),
+      removeStudentFromCourseSessions: vi
+        .fn()
+        .mockRejectedValue(new Error('roster unavailable')),
+      syncQuietly: vi.fn(async (_label, run) => {
+        try {
+          await run();
+        } catch {
+          /* logged by the real roster service */
+        }
+      }),
+    };
+    const prisma = {
+      course: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValue({
+            id: 'c',
+            kind: 'BOOTCAMP',
+            isFree: true,
+            price: 0,
+            title: 'Free',
+          }),
+      },
+      enrollment: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({ id: 'e' }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    const service = new EnrollmentsService(
+      prisma as never,
+      { create: vi.fn() } as never,
+      { emitToUser: vi.fn() } as never,
+      {} as never,
+      roster as never,
+      {} as never,
+    );
+    return { service, prisma, roster };
+  }
+  it('keeps a successful free enrollment response after a roster failure', async () => {
+    const { service, prisma, roster } = setup();
+    await expect(service.enroll('s', 'c')).resolves.toEqual({ id: 'e' });
+    expect(prisma.enrollment.create).toHaveBeenCalledOnce();
+    expect(roster.addStudentToCourseSessions).toHaveBeenCalledOnce();
+  });
+  it('propagates paid enrollment failure for durable reconciliation', async () => {
+    await expect(setup().service.enrollAfterPayment('s', 'c')).rejects.toThrow(
+      'roster unavailable',
+    );
+  });
+  it('keeps admin revocation successful but propagates refund synchronization failures', async () => {
+    const { service } = setup();
+    await expect(
+      service.revokeAccess('s', 'c', 'admin'),
+    ).resolves.toBeUndefined();
+    await expect(service.revokeAfterRefund('s', 'c')).rejects.toThrow(
+      'roster unavailable',
+    );
+  });
+});

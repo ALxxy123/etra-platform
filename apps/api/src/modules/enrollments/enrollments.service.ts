@@ -44,7 +44,7 @@ export class EnrollmentsService {
    * والتقدّم لو أعاد الطالب الشراء لاحقاً. لا يرمي إن لم يوجد تسجيل.
    */
   async revokeAfterRefund(studentId: string, courseId: string): Promise<void> {
-    await this.revokeAccess(studentId, courseId, 'استرداد');
+    await this.revokeAccess(studentId, courseId, 'استرداد', true);
   }
 
   /**
@@ -58,7 +58,8 @@ export class EnrollmentsService {
   async revokeAccess(
     studentId: string,
     courseId: string,
-    _context: string,
+    context: string,
+    requireRosterSync = false,
   ): Promise<void> {
     await this.prisma.enrollment.updateMany({
       where: { studentId, courseId, status: { not: 'CANCELLED' } },
@@ -66,7 +67,10 @@ export class EnrollmentsService {
     });
 
     // يُسحب الوصول للجلسات المجدولة وحدها؛ ما حضره الطالب يبقى في السجلّ.
-    await this.roster.removeStudentFromCourseSessions(courseId, studentId);
+    const syncRoster = () =>
+      this.roster.removeStudentFromCourseSessions(courseId, studentId);
+    if (requireRosterSync) await syncRoster();
+    else await this.roster.syncQuietly(context, syncRoster);
   }
 
   /**
@@ -246,7 +250,12 @@ export class EnrollmentsService {
 
     // شرط `BOOTCAMP` هو ما يمنع نمو صفوف مشاركة للدورات المسجّلة: لا جلسات لها.
     if (course.kind === 'BOOTCAMP') {
-      await this.roster.addStudentToCourseSessions(courseId, studentId);
+      const syncRoster = () =>
+        this.roster.addStudentToCourseSessions(courseId, studentId);
+      // Paid settlement records failures and retries them durably. Direct free
+      // enrollment keeps its successful response after the enrollment is saved.
+      if (options.allowPaid) await syncRoster();
+      else await this.roster.syncQuietly('تسجيل مجاني', syncRoster);
     }
 
     await this.notifications.create({
