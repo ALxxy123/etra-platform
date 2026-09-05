@@ -110,15 +110,14 @@ jobs:
       - name: Run e2e
         run: pnpm exec vitest run apps/api/test
 
-  # النشر لا يبدأ إلا بعد خضرة الاختبارين معاً — فما يصل الإنتاج مُختبَر دائماً،
-  # بالوحدات وبالمسار الكامل فوق قاعدة حقيقية.
-  deploy:
-    name: Deploy to production
+  # تُحدَّث قاعدة الإنتاج بعد نجاح الفحوص؛ نشر التطبيق على CRANL يدوي.
+  migrate:
+    name: Migrate production database
     needs: [build-and-test, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # نشرتان متوازيتان على التطبيق نفسه تتسابقان على الحاوية.
+    # تسلسل هجرات الإنتاج؛ المجموعة مشتركة مع إصدارات المسار السابقة.
     concurrency:
       group: production-deploy
       cancel-in-progress: false
@@ -153,17 +152,3 @@ jobs:
             exit 1
           fi
           pnpm --filter @etra/api db:deploy
-
-      - name: Deploy to CranL and verify
-        env:
-          CRANL_API_TOKEN: ${{ secrets.CRANL_API_TOKEN }}
-          CRANL_APP_ID: ${{ secrets.CRANL_APP_ID }}
-          HEALTH_URL: ${{ vars.HEALTH_URL || 'https://etra.sa/api/health' }}
-        run: |
-          # بلا مفاتيح: تخطٍّ صامت بدل تحويل كل دفعة إلى بناء أحمر.
-          if [ -z "${CRANL_API_TOKEN}" ] || [ -z "${CRANL_APP_ID}" ]; then
-            echo '↷ CRANL_API_TOKEN/CRANL_APP_ID غير مضبوطين — يُتخطّى النشر الآلي.'
-            echo '  اضبطهما في Settings → Secrets and variables → Actions.'
-            exit 0
-          fi
-          node scripts/cranl-deploy.mjs
