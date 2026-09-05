@@ -421,4 +421,28 @@ describeE2E('دور المالية والمقاعد الممنوحة (e2e)', () 
     expect((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).settlementPending).toBe(false);
   });
 
+  it('offline refund evidence is atomic and is not duplicated on retry', async () => {
+    const payment = await prisma.payment.findUniqueOrThrow({ where: { offlineReference: 'TRF-RECOVERY' } });
+    const input = { reason: 'OTHER' as const, reverseReference: 'REV-RECOVERY' };
+    await expect(app.get(PaymentsService).refundByAdmin(payment.id, input,
+      '99999999-9999-4999-8999-999999999999')).rejects.toThrow();
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).status).toBe('PAID');
+    expect(await prisma.paymentRefundAudit.count({ where: { paymentId: payment.id } })).toBe(0);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await http().post(`/api/payments/admin/${payment.id}/refund`).set(authFinance()).send(input).expect(201);
+    }
+    expect(await prisma.paymentRefundAudit.count({ where: { paymentId: payment.id } })).toBe(1);
+  });
+
+  it('concurrent grants create only one ledger entry and one owner', async () => {
+    await app.get(EnrollmentsService).revokeAccess(winnerId, courseId, 'Reset access for concurrency test');
+    const before = await prisma.accessGrant.count({ where: { studentId: winnerId, courseId } });
+    const results = await Promise.allSettled([1, 2].map(() => app.get(AccessGrantsService).grant({
+      studentId: winnerId, courseId, reason: 'Concurrent competition prize',
+    }, adminId)));
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    expect(await prisma.accessGrant.count({ where: { studentId: winnerId, courseId } })).toBe(before + 1);
+    expect((await prisma.enrollment.findUniqueOrThrow({ where: { studentId_courseId: { studentId: winnerId, courseId } } })).activeGrantId).not.toBeNull();
+  });
+
 });

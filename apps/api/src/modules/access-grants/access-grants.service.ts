@@ -175,6 +175,20 @@ export class AccessGrantsService {
           dedupeKey: `access-grant:${grant.id}`,
         });
       }
+      const latest = await this.prisma.enrollment.findUnique({
+        where: {
+          studentId_courseId: {
+            studentId: grant.studentId,
+            courseId: grant.courseId,
+          },
+        },
+      });
+      // A purchase or revocation may race external roster calls. Reconcile again if ownership changed.
+      if (
+        isActiveEnrollment(latest) !== isActiveEnrollment(enrollment) ||
+        latest?.activeGrantId !== enrollment?.activeGrantId
+      )
+        return;
       await this.prisma.accessGrant.updateMany({
         where: { id: grant.id, syncVersion: grant.syncVersion },
         data: { syncPending: false },

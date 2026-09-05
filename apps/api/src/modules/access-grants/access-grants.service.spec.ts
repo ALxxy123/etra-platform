@@ -127,6 +127,12 @@ describe("Atomic access grants", () => {
       prisma.accessGrant.updateMany.mock.calls[0][0].where.syncVersion,
     ).toBe(1);
   });
+  it('leaves a retry when ownership changes during external synchronization', async () => {
+    prisma.enrollment.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ status: 'ACTIVE', deletedAt: null, expiresAt: null, activeGrantId: null });
+    await service.grant(input, 'admin');
+    expect(prisma.accessGrant.updateMany).not.toHaveBeenCalled();
+  });
   it("reports an empty ledger as zero", async () => {
     expect(await service.list()).toMatchObject({ total: 0, totalValue: 0 });
   });

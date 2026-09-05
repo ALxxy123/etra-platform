@@ -858,11 +858,11 @@ describe("PaymentsService.refundByAdmin", () => {
         ADMIN,
       );
 
-      const call = prisma.paymentRefundAudit.create.mock.calls[0];
-      expect(call, "لم يُكتب سطر تدقيق").toBeDefined();
-      expect((call![0] as { data: { note?: string } }).data.note).toContain(
-        "TRF-REV-9",
-      );
+      const call = prisma.payment.update.mock.calls.find((call: unknown[]) =>
+        Boolean((call[0] as { data?: { refundAudits?: unknown } }).data?.refundAudits));
+      expect(call, "لم يُكتب سطر تدقيق ذري").toBeDefined();
+      expect((call![0] as { data: { refundAudits: { create: { note?: string } } } }).data.refundAudits.create.note).toContain("TRF-REV-9");
+
     });
 
     it("⛔ الضوابط تنطبق عليه كغيره — لا استثناء للتحويل البنكي", async () => {
