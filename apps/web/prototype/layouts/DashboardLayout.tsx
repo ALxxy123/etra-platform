@@ -21,6 +21,7 @@ const ROLE_LABELS: Record<string, string> = {
   mentor: 'لوحة المرشد',
   ambassador: 'لوحة السفير',
   admin: 'لوحة الإدارة',
+  finance: 'لوحة المالية',
 }
 
 function SidebarNav({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () => void }) {
@@ -42,7 +43,7 @@ function SidebarNav({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: (
                     item.to === '/student' ||
                     item.to === '/mentor' ||
                     item.to === '/ambassador' ||
-                    item.to === '/admin'
+                    item.to === '/admin' || item.to === '/finance'
                   }
                   onClick={onNavigate}
                   className={({ isActive }) =>

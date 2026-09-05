@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { Button } from "../components/Button/Button";
-import { SelectField, TextAreaField } from "../components/InputField/InputField";
+import {
+  InputField,
+  SelectField,
+  TextAreaField,
+} from "../components/InputField/InputField";
 import { Modal } from "../components/Modal/Modal";
 import { SaudiRiyalAmount } from "../components/SaudiRiyalAmount/SaudiRiyalAmount";
 import { backendErrorMessage, backendGet } from "../lib/backendClient";
@@ -21,6 +25,7 @@ import "./adminRefundDialog.css";
  */
 
 export type RefundContext = {
+  provider?: string;
   amount: number;
   paidAt: string | null;
   customer?: { fullName?: string | null; email?: string | null } | null;
@@ -81,13 +86,16 @@ export function RefundDialog({
   onConfirm,
   submitting,
   error,
+  allowOverride = true,
 }: {
   paymentId: string;
+  allowOverride?: boolean;
   onClose: () => void;
   onConfirm: (input: {
     reason: string;
     note?: string;
     override: boolean;
+    reverseReference?: string;
   }) => void;
   submitting: boolean;
   error: string | null;
@@ -96,6 +104,7 @@ export function RefundDialog({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reason, setReason] = useState("REQUESTED_BY_CUSTOMER");
   const [note, setNote] = useState("");
+  const [reverseReference, setReverseReference] = useState("");
   const [override, setOverride] = useState(false);
 
   useEffect(() => {
@@ -122,8 +131,8 @@ export function RefundDialog({
   // التجاوز بلا ملاحظة يرفضه الخادم؛ تعطيل الزرّ هنا يوفّر رحلة ذهاب وإياب
   // ليقرأ الأدمن ما تقوله الشاشة أصلاً.
   const needsNote = blocked && override && !note.trim();
-  const canSubmit = context !== null && !submitting && !needsNote &&
-    (!blocked || override);
+  const canSubmit =
+    context !== null && !submitting && !needsNote && (!blocked || override);
 
   return (
     <Modal
@@ -136,12 +145,20 @@ export function RefundDialog({
             إلغاء
           </Button>
           <Button
-            disabled={!canSubmit}
+            disabled={
+              !canSubmit ||
+              (blocked && !allowOverride) ||
+              (context?.provider === "OFFLINE" && !reverseReference.trim())
+            }
             onClick={() =>
               onConfirm({
                 reason,
                 note: note.trim() || undefined,
-                override: blocked && override,
+                override: allowOverride && blocked && override,
+                reverseReference:
+                  context?.provider === "OFFLINE"
+                    ? reverseReference.trim()
+                    : undefined,
               })
             }
           >
@@ -238,22 +255,41 @@ export function RefundDialog({
                     <li>المعسكر انطلق فعلاً — المقعد حُجز وحُرم منه غيره.</li>
                   ) : null}
                 </ul>
-                <label className="refund-dialog__override">
-                  <input
-                    type="checkbox"
-                    checked={override}
-                    onChange={(e) => setOverride(e.target.checked)}
-                    disabled={submitting}
-                  />
-                  <span>
-                    تجاوز الضوابط ونفّذ الاسترداد — يُسجَّل باسمي في دفتر
-                    التدقيق
-                  </span>
-                </label>
+                {allowOverride ? (
+                  <label className="refund-dialog__override">
+                    <input
+                      type="checkbox"
+                      checked={override}
+                      onChange={(e) => setOverride(e.target.checked)}
+                      disabled={submitting}
+                    />
+                    <span>
+                      تجاوز الضوابط ونفّذ الاسترداد — يُسجَّل باسمي في دفتر
+                      التدقيق
+                    </span>
+                  </label>
+                ) : (
+                  <p>تجاوز الضوابط يتطلب مراجعة الإدارة.</p>
+                )}
               </div>
             </div>
           ) : null}
 
+          {context.provider === "OFFLINE" ? (
+            <>
+              <p>
+                هذا الإجراء يسجّل استرداداً نفّذته في البنك. أعد المبلغ أولاً ثم
+                أدخل مرجع التحويل العكسي.
+              </p>
+              <InputField
+                label="مرجع التحويل العكسي"
+                value={reverseReference}
+                maxLength={128}
+                onChange={(event) => setReverseReference(event.target.value)}
+                disabled={submitting}
+              />
+            </>
+          ) : null}
           <SelectField
             label="سبب الاسترداد"
             value={reason}

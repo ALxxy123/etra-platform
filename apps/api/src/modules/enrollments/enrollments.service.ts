@@ -63,7 +63,7 @@ export class EnrollmentsService {
   ): Promise<void> {
     await this.prisma.enrollment.updateMany({
       where: { studentId, courseId, status: { not: 'CANCELLED' } },
-      data: { status: 'CANCELLED' },
+      data: { status: 'CANCELLED', activeGrantId: null },
     });
 
     // يُسحب الوصول للجلسات المجدولة وحدها؛ ما حضره الطالب يبقى في السجلّ.
@@ -212,6 +212,9 @@ export class EnrollmentsService {
       throw new ConflictException('أنت مسجّل في هذا المعسكر بالفعل');
     // Settlement retries preserve progress and repair the roster after partial failures.
     if (isLive && existing) {
+      if (existing.activeGrantId) {
+        await this.prisma.enrollment.update({ where: { id: existing.id }, data: { activeGrantId: null, status: existing.status } });
+      }
       if (course.kind === 'BOOTCAMP')
         await this.roster.addStudentToCourseSessions(courseId, studentId);
       return existing;
@@ -234,6 +237,7 @@ export class EnrollmentsService {
           // التقدّم يبقى كما هو؛ نرفع الحجب فقط ونمنح وصولاً جديداً
           data: {
             status: 'ACTIVE',
+            activeGrantId: null,
             deletedAt: null,
             expiresAt: null,
             mentorId: course.mentorId ?? existing.mentorId,

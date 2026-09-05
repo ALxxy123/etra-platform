@@ -1,11 +1,9 @@
+import { FinanceLookup } from "../components/FinanceLookup/FinanceLookup";
 import { useState } from "react";
 import { Button } from "../components/Button/Button";
 import { Card } from "../components/Card/Card";
 import { Container } from "../components/Container/Container";
-import {
-  InputField,
-  TextAreaField,
-} from "../components/InputField/InputField";
+import { InputField, TextAreaField } from "../components/InputField/InputField";
 import { PageHeader } from "../components/PageHeader/PageHeader";
 import { backendErrorMessage, backendPost } from "../lib/backendClient";
 import {
@@ -51,9 +49,14 @@ export function FinanceManualPaymentPage() {
     setErrors({});
     setSaving(true);
     try {
-      await backendPost("/payments/admin/manual", result.value);
+      const payment = await backendPost<{ settlementPending: boolean }>(
+        "/payments/admin/manual",
+        result.value,
+      );
       setSuccess(
-        `سُجّل التحويل ${result.value.reference} وفُتح المعسكر للطالب.`,
+        payment.settlementPending
+          ? `سُجّل التحويل ${result.value.reference}. جارٍ استكمال التفعيل تلقائياً؛ لا تسجّله مرة أخرى.`
+          : `سُجّل التحويل ${result.value.reference} وفُتح المعسكر للطالب.`,
       );
       setForm(EMPTY_FORM);
     } catch (error) {
@@ -81,24 +84,25 @@ export function FinanceManualPaymentPage() {
 
       <Card>
         <div className="admin-form-grid">
-          <InputField
-            label="معرّف الطالب"
+          <FinanceLookup
+            kind="students"
             value={form.studentId}
-            error={errors.studentId}
-            placeholder="UUID الطالب"
-            onChange={(event) => update("studentId")(event.target.value)}
+            onChange={update("studentId")}
+            disabled={saving}
           />
-          <InputField
-            label="معرّف المعسكر"
+          <FinanceLookup
+            kind="courses"
             value={form.courseId}
-            error={errors.courseId}
-            placeholder="UUID المعسكر"
-            onChange={(event) => update("courseId")(event.target.value)}
+            onChange={update("courseId")}
+            disabled={saving}
           />
+          {errors.studentId || errors.courseId ? (
+            <p role="alert">اختر الطالب والمعسكر قبل التسجيل.</p>
+          ) : null}
           <InputField
             label="المبلغ (ريال)"
             type="number"
-            min={1}
+            min={0.01}
             step="0.01"
             value={form.amount}
             error={errors.amount}

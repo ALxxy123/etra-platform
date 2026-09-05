@@ -669,6 +669,7 @@ export class PaymentsService {
       paidAt: payment.paidAt,
       customer: payment.user,
       courseTitle: payment.course?.title ?? null,
+      provider: payment.provider,
       bootcampStartsAt: payment.course?.startsAt ?? null,
       windowDays: REFUND_WINDOW_DAYS,
       ...gate,

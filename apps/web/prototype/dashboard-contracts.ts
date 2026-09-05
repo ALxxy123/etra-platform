@@ -588,11 +588,21 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: ["/access-grants/admin", "/access-grants/admin/:id"],
   },
   {
+    route: "/admin/manual-payment", role: "ADMIN",
+    source: "apps/web/prototype/pages/financeManualPayment.tsx",
+    reads: ["/payments/admin/manual/options"], writes: ["/payments/admin/manual"],
+  },
+  {
+    route: "/finance/access-grants", role: "FINANCE",
+    source: "apps/web/prototype/pages/adminAccessGrants.tsx",
+    reads: ["/access-grants/admin"], writes: [],
+  },
+  {
     route: "/finance",
     role: "FINANCE",
     source: "apps/web/prototype/pages/financePortal.tsx",
-    reads: ["/payments/admin/summary", "/payments/admin/page"],
-    writes: [],
+    reads: ["/payments/admin/summary", "/payments/admin/page", "/payments/admin/:id/refund-context"],
+    writes: ["/payments/admin/:id/refund"],
   },
   {
     route: "/finance/manual-payment",

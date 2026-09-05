@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CoursesModule } from '../courses/courses.module';
-import { EnrollmentsModule } from '../enrollments/enrollments.module';
+import { BootcampRosterModule } from '../courses/bootcamp-roster.module';
 import { AccessGrantsController } from './access-grants.controller';
 import { AccessGrantsService } from './access-grants.service';
 
@@ -11,7 +11,7 @@ import { AccessGrantsService } from './access-grants.service';
  * `NotificationsModule` عام (`@Global`) فلا يُستورد هنا.
  */
 @Module({
-  imports: [EnrollmentsModule, CoursesModule],
+  imports: [BootcampRosterModule, CoursesModule],
   controllers: [AccessGrantsController],
   providers: [AccessGrantsService],
   exports: [AccessGrantsService],

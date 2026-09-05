@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   BOOTSTRAP_TOKEN,
   applyTestEnv,
@@ -11,6 +11,10 @@ import {
   resetTestSchema,
   unwrap,
 } from './e2e-setup';
+import { AccessGrantsService } from '../src/modules/access-grants/access-grants.service';
+import { PaymentsService } from '../src/modules/payments/payments.service';
+import { EnrollmentsService } from '../src/modules/enrollments/enrollments.service';
+import { NotificationsService } from '../src/modules/notifications/notifications.service';
 import type { PrismaService } from '../src/database/prisma/prisma.service';
 
 /**
@@ -61,6 +65,7 @@ describeE2E('دور المالية والمقاعد الممنوحة (e2e)', () 
   let adminId = '';
   let financeId = '';
   let buyerId = '';
+  let buyerToken = '';
   let winnerId = '';
   let courseId = '';
 
@@ -99,7 +104,7 @@ describeE2E('دور المالية والمقاعد الممنوحة (e2e)', () 
       })
     ).id;
 
-    await registerAndVerify(http, codes, buyer);
+    buyerToken = await registerAndVerify(http, codes, buyer);
     buyerId = (
       await prisma.user.findUniqueOrThrow({
         where: { email: buyer.email },
@@ -361,4 +366,59 @@ describeE2E('دور المالية والمقاعد الممنوحة (e2e)', () 
     });
     expect(audit?.note ?? '').toContain('TRF-REV-0001');
   });
+  it('finance lookups expose only the fields needed for selection', async () => {
+    const rows = unwrap<Array<{ id: string; label: string }>>((await http()
+      .get('/api/payments/admin/manual/options?kind=students&q=fin-buyer')
+      .set(authFinance()).expect(200)).body);
+    expect(rows).toHaveLength(1);
+    expect(Object.keys(rows[0]).sort()).toEqual(['id', 'label']);
+    await http().get('/api/payments/admin/manual/options?kind=students')
+      .set({ Authorization: `Bearer ${buyerToken}` }).expect(403);
+  });
+
+  it('rolls back the enrollment if the grant audit cannot be saved', async () => {
+    // buyer has been refunded above. A nonexistent actor causes a real FK failure.
+    await expect(app.get(AccessGrantsService).grant({ studentId: buyerId, courseId, reason: 'Rollback test' },
+      '99999999-9999-4999-8999-999999999999')).rejects.toThrow();
+    const enrollment = await prisma.enrollment.findUniqueOrThrow({ where: { studentId_courseId: { studentId: buyerId, courseId } } });
+    expect(enrollment.status).toBe('CANCELLED');
+    expect(await prisma.accessGrant.count({ where: { studentId: buyerId, courseId } })).toBe(0);
+  });
+
+  it('a committed grant survives notification failure and resumes without duplicating the ledger', async () => {
+    const notifications = app.get(NotificationsService);
+    const failure = vi.spyOn(notifications, 'create').mockRejectedValueOnce(new Error('Injected notification outage'));
+    const grants = app.get(AccessGrantsService);
+    let grant;
+    try {
+      grant = await grants.grant({ studentId: buyerId, courseId, reason: 'Retry test' }, adminId);
+    } finally { failure.mockRestore(); }
+    expect((await prisma.accessGrant.findUniqueOrThrow({ where: { id: grant.id } })).syncPending).toBe(true);
+    await grants.retryPending();
+    expect((await prisma.accessGrant.findUniqueOrThrow({ where: { id: grant.id } })).syncPending).toBe(false);
+    expect(await prisma.accessGrant.count({ where: { studentId: buyerId, courseId } })).toBe(1);
+  });
+
+  it('resumes a bank transfer after lock failure and protects it from an older grant revocation', async () => {
+    const oldGrant = await prisma.accessGrant.findFirstOrThrow({ where: { studentId: buyerId, courseId } });
+    await app.get(EnrollmentsService).revokeAccess(buyerId, courseId, 'Administrative withdrawal');
+    const payments = app.get(PaymentsService);
+    const failure = vi.spyOn(payments, 'settlePayment').mockRejectedValueOnce(new Error('Injected lock outage'));
+    try {
+      const response = await http().post('/api/payments/admin/manual').set(authFinance()).send({
+        studentId: buyerId, courseId, amount: 330, reference: 'TRF-RECOVERY', transferredAt: '2026-09-01', note: 'Recovery evidence',
+      }).expect(201);
+      expect(unwrap<{ settlementPending: boolean }>(response.body).settlementPending).toBe(true);
+    } finally { failure.mockRestore(); }
+    const payment = await prisma.payment.findUniqueOrThrow({ where: { offlineReference: 'TRF-RECOVERY' } });
+    expect(payment.status).toBe('PAID');
+    expect(await prisma.manualPaymentAudit.count({ where: { paymentId: payment.id, note: 'Recovery evidence' } })).toBe(1);
+    await payments.retryPendingSettlements();
+    await app.get(AccessGrantsService).revoke(oldGrant.id, adminId);
+    const enrollment = await prisma.enrollment.findUniqueOrThrow({ where: { studentId_courseId: { studentId: buyerId, courseId } } });
+    expect(enrollment.status).toBe('ACTIVE');
+    expect(enrollment.activeGrantId).toBeNull();
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).settlementPending).toBe(false);
+  });
+
 });

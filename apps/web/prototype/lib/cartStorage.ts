@@ -18,12 +18,12 @@ const ROLE_KEY = 'etra-role'
 const ACCESS_TOKEN_KEY = 'etra-access-token'
 const USER_KEY = 'etra-user'
 
-export type EtraUserRole = 'student' | 'mentor' | 'ambassador' | 'admin'
+export type EtraUserRole = 'student' | 'mentor' | 'ambassador' | 'admin' | 'finance'
 
 export function readEtraRole(): EtraUserRole {
   if (typeof window === 'undefined') return 'student'
   const r = localStorage.getItem(ROLE_KEY)
-  if (r === 'mentor' || r === 'ambassador' || r === 'admin') return r
+  if (r === 'mentor' || r === 'ambassador' || r === 'admin' || r === 'finance') return r
   return 'student'
 }
 
@@ -105,12 +105,14 @@ export function updateBackendUser(patch: Partial<Omit<BackendSessionUser, 'id'>>
 export function roleFromBackend(role: string): EtraUserRole {
   if (role === 'MENTOR') return 'mentor'
   if (role === 'AMBASSADOR') return 'ambassador'
+  if (role === 'FINANCE') return 'finance'
   if (role === 'ADMIN') return 'admin'
   return 'student'
 }
 
 /** مسار «الملف الشخصي» حسب الدور (لوحات التجربة). */
 export function profilePathForRole(role: EtraUserRole): string {
+  if (role === 'finance') return '/finance'
   if (role === 'admin') return '/admin'
   if (role === 'mentor') return '/mentor/profile'
   if (role === 'ambassador') return '/ambassador/profile'
@@ -119,6 +121,7 @@ export function profilePathForRole(role: EtraUserRole): string {
 
 /** الصفحة الأولى بعد تسجيل الدخول حسب الدور. */
 export function dashboardPathForRole(role: EtraUserRole): string {
+  if (role === 'finance') return '/finance'
   if (role === 'admin') return '/admin'
   if (role === 'mentor') return '/mentor'
   if (role === 'ambassador') return '/ambassador'

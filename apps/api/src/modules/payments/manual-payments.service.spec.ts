@@ -37,7 +37,7 @@ describe('ManualPaymentsService', () => {
       user: { findFirst: vi.fn().mockResolvedValue({ id: STUDENT }) },
       payment: {
         findUnique: vi.fn().mockResolvedValue(null),
-        create: vi.fn().mockResolvedValue({ id: 'pay-1' }),
+        create: vi.fn().mockImplementation(async ({ data }) => ({ id: 'pay-1', ...data })),
       },
       manualPaymentAudit: { create: vi.fn().mockResolvedValue({}) },
     };
@@ -85,12 +85,14 @@ describe('ManualPaymentsService', () => {
     );
   });
 
-  it('ينشئ الدفعة PENDING بمزوّد OFFLINE ثم يُسوّيها على الخطّ القائم', async () => {
+  it('ينشئ الدفعة المؤكدة مع استكمال دائم بمزوّد OFFLINE ثم يُسوّيها على الخطّ القائم', async () => {
     await service.record(VALID, ACTOR);
 
     const { data } = prisma.payment.create.mock.calls[0][0];
     expect(data.provider).toBe('OFFLINE');
-    expect(data.status).toBe('PENDING');
+    expect(data.status).toBe('PAID');
+    expect(data.settlementPending).toBe(true);
+    expect(data.paidAt).toBeInstanceOf(Date);
     expect(data.offlineReference).toBe('TRF-2026-0001');
     expect(data.offlineTransferredAt).toEqual(VALID.transferredAt);
     expect(data.amount).toBe(330);
@@ -130,12 +132,19 @@ describe('ManualPaymentsService', () => {
 
   it('يكتب سطر تدقيق باسم المنفّذ', async () => {
     await service.record({ ...VALID, note: 'حوالة راجحي' }, ACTOR);
-    const { data } = prisma.manualPaymentAudit.create.mock.calls[0][0];
+    const data = prisma.payment.create.mock.calls[0][0].data.manualAudits.create;
     expect(data.actorId).toBe(ACTOR);
-    expect(data.paymentId).toBe('pay-1');
+
     expect(data.reference).toBe('TRF-2026-0001');
     expect(data.amount).toBe(330);
     expect(data.note).toBe('حوالة راجحي');
+  });
+
+  it('يحفظ التدقيق ويترك العملية قابلة للاستكمال عند تعطل قفل التسوية', async () => {
+    payments.settlePayment.mockRejectedValue(new Error('Lock unavailable'));
+    const result = await service.record({ ...VALID, note: 'Bank evidence' }, ACTOR);
+    expect(result).toMatchObject({ status: 'PAID', settlementPending: true,
+      manualAudits: { create: { actorId: ACTOR, note: 'Bank evidence' } } });
   });
 
   it('⛔ يرفض معسكراً مجانياً — لا تحويل يُسجَّل لما لا ثمن له', async () => {

@@ -1,116 +1,199 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
-} from '@nestjs/common';
-import type { AccessGrant } from '@prisma/client';
-import { PrismaService } from '../../database/prisma/prisma.service';
-import { EnrollmentsService } from '../enrollments/enrollments.service';
-import { BootcampsService } from '../courses/bootcamps.service';
-import { NotificationsService } from '../notifications/notifications.service';
-
+  ConflictException,
+} from "@nestjs/common";
+import { Cron, CronExpression } from "@nestjs/schedule";
+import { randomUUID } from "node:crypto";
+import { Prisma, type AccessGrant } from "@prisma/client";
+import { PrismaService } from "../../database/prisma/prisma.service";
+import { BootcampRosterService } from "../courses/bootcamp-roster.service";
+import { BootcampsService } from "../courses/bootcamps.service";
+import { NotificationsService } from "../notifications/notifications.service";
+import { isActiveEnrollment } from "../enrollments/enrollment-active";
 export interface GrantAccessInput {
   studentId: string;
   courseId: string;
   reason: string;
   note?: string;
 }
-
-/** الحدّ الأعلى لحجم الصفحة — طلبٌ واحد لا يسحب الدفتر كلّه. */
 const MAX_PAGE_SIZE = 200;
-
-/**
- * منح مقعد في معسكر مدفوع بقرار إداري (فائز مسابقة مثلاً).
- *
- * **ما لا يحدث هنا عمداً:** لا `Payment`، ولا حصة مرشد، ولا أوسمة شراء
- * (`FIRST_PURCHASE` / `PURCHASE_COUNT`)، ولا فاتورة. لم يكن شراءً، وإطلاق
- * أوسمة الشراء عليه كذبٌ على الطالب وعلى الدفتر معاً.
- *
- * ولذلك لا تظهر المنحة في تقارير الإيرادات: التقارير تفلتر `status='PAID'`
- * وما من دفعة أصلاً — بلا سطر تصفية واحد في وحدة التقارير.
- */
 @Injectable()
 export class AccessGrantsService {
+  private readonly logger = new Logger(AccessGrantsService.name);
   constructor(
     private readonly prisma: PrismaService,
-    private readonly enrollments: EnrollmentsService,
+    private readonly roster: BootcampRosterService,
     private readonly bootcamps: BootcampsService,
     private readonly notifications: NotificationsService,
   ) {}
 
   async grant(input: GrantAccessInput, actorId: string): Promise<AccessGrant> {
-    // مانحٌ يمنح نفسه لا يُراجَع: القرار والمستفيد شخص واحد.
-    if (input.studentId === actorId) {
-      throw new BadRequestException('لا يجوز منح مقعد لنفسك');
+    if (input.studentId === actorId)
+      throw new BadRequestException("لا يجوز منح مقعد لنفسك");
+    let grant: AccessGrant;
+    try {
+      grant = await this.prisma.$transaction(
+        async (tx) => {
+          const student = await tx.user.findFirst({
+            where: { id: input.studentId, deletedAt: null },
+          });
+          if (!student) throw new NotFoundException("الطالب غير موجود");
+          const course = await tx.course.findFirst({
+            where: { id: input.courseId, deletedAt: null, status: "PUBLISHED" },
+          });
+          if (!course)
+            throw new NotFoundException("المعسكر غير موجود أو غير منشور");
+          const existing = await tx.enrollment.findUnique({
+            where: {
+              studentId_courseId: {
+                studentId: input.studentId,
+                courseId: course.id,
+              },
+            },
+          });
+          if (isActiveEnrollment(existing))
+            throw new BadRequestException("الطالب مسجّل في هذا المعسكر بالفعل");
+          const id = randomUUID();
+          const enrollment = await tx.enrollment.upsert({
+            where: {
+              studentId_courseId: {
+                studentId: input.studentId,
+                courseId: course.id,
+              },
+            },
+            create: {
+              studentId: input.studentId,
+              courseId: course.id,
+              mentorId: course.mentorId,
+              activeGrantId: id,
+            },
+            update: {
+              status: "ACTIVE",
+              deletedAt: null,
+              expiresAt: null,
+              mentorId: course.mentorId ?? existing?.mentorId,
+              activeGrantId: id,
+            },
+          });
+          return tx.accessGrant.create({
+            data: {
+              id,
+              studentId: input.studentId,
+              courseId: course.id,
+              grantedById: actorId,
+              reason: input.reason,
+              note: input.note,
+              listPriceSnapshot: course.price,
+              enrollmentId: enrollment.id,
+              syncPending: true,
+            },
+          });
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } catch (error) {
+      if (["P2002", "P2034"].includes((error as { code?: string }).code ?? ""))
+        throw new ConflictException(
+          "تغيّر تسجيل الطالب أثناء العملية. حدّث الصفحة وحاول مجدداً.",
+        );
+      throw error;
     }
-
-    const student = await this.prisma.user.findFirst({
-      where: { id: input.studentId, deletedAt: null },
-    });
-    if (!student) throw new NotFoundException('الطالب غير موجود');
-
-    const course = await this.prisma.course.findFirst({
-      where: { id: input.courseId, deletedAt: null },
-    });
-    if (!course) throw new NotFoundException('المعسكر غير موجود');
-
-    if (await this.enrollments.hasLiveEnrollment(input.studentId, course.id)) {
-      throw new BadRequestException('الطالب مسجّل في هذا المعسكر بالفعل');
-    }
-
-    const enrollment = await this.enrollments.enrollAfterPayment(
-      input.studentId,
-      course.id,
-    );
-
-    // `noteOversellAtSettlement` لا `ensurePurchasable`: منحُ فائزٍ مقعداً في
-    // معسكر ممتلئ قرارٌ إداري يجب أن ينجح ويُسجَّل التجاوز، لا أن يُرفض. وهو
-    // نفس ما يفعله خطّ التسوية للشراء المدفوع.
-    await this.bootcamps.noteOversellAtSettlement(course.id, input.studentId);
-
-    const grant = await this.prisma.accessGrant.create({
-      data: {
-        studentId: input.studentId,
-        courseId: course.id,
-        grantedById: actorId,
-        reason: input.reason,
-        note: input.note,
-        listPriceSnapshot: course.price,
-        enrollmentId: enrollment.id,
-      },
-    });
-
-    // `ENROLLMENT` لا `PAYMENT`: الطالب سُجِّل ولم يدفع، وإشعار دفعٍ لم تقع
-    // يربكه ويُفسد تصنيف إشعاراته.
-    await this.notifications.create({
-      userId: input.studentId,
-      type: 'ENROLLMENT',
-      title: 'فُتح لك معسكر',
-      message: `تم فتح «${course.title}» لك. بالتوفيق!`,
-      dedupeKey: `access-grant:${grant.id}`,
-    });
-
+    await this.sync(grant);
     return grant;
   }
 
-  /** سحب المنحة. الدفتر إلحاقي: يُختم السطر ولا يُحذف. */
   async revoke(grantId: string, actorId: string): Promise<AccessGrant> {
-    const grant = await this.prisma.accessGrant.findUnique({
-      where: { id: grantId },
+    const grant = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM access_grants WHERE id = ${grantId}::uuid FOR UPDATE`;
+      const current = await tx.accessGrant.findUnique({
+        where: { id: grantId },
+      });
+      if (!current) throw new NotFoundException("المنحة غير موجودة");
+      if (current.revokedAt) return current;
+      // Ownership protects any later purchase or new grant.
+      await tx.enrollment.updateMany({
+        where: {
+          id: current.enrollmentId ?? undefined,
+          studentId: current.studentId,
+          courseId: current.courseId,
+          activeGrantId: current.id,
+        },
+        data: { status: "CANCELLED", activeGrantId: null },
+      });
+      return tx.accessGrant.update({
+        where: { id: grantId },
+        data: {
+          revokedAt: new Date(),
+          revokedById: actorId,
+          syncPending: true,
+          syncVersion: { increment: 1 },
+        },
+      });
     });
-    if (!grant) throw new NotFoundException('المنحة غير موجودة');
-    if (grant.revokedAt) throw new BadRequestException('المنحة مسحوبة مسبقاً');
+    await this.sync(grant);
+    return grant;
+  }
 
-    await this.enrollments.revokeAccess(
-      grant.studentId,
-      grant.courseId,
-      'سحب منحة',
-    );
+  private async sync(grant: AccessGrant): Promise<void> {
+    try {
+      const enrollment = await this.prisma.enrollment.findUnique({
+        where: {
+          studentId_courseId: {
+            studentId: grant.studentId,
+            courseId: grant.courseId,
+          },
+        },
+      });
+      if (isActiveEnrollment(enrollment))
+        await this.roster.addStudentToCourseSessions(
+          grant.courseId,
+          grant.studentId,
+        );
+      else
+        await this.roster.removeStudentFromCourseSessions(
+          grant.courseId,
+          grant.studentId,
+        );
+      if (
+        !grant.revokedAt &&
+        enrollment?.activeGrantId === grant.id &&
+        isActiveEnrollment(enrollment)
+      ) {
+        await this.bootcamps.noteOversellAtSettlement(
+          grant.courseId,
+          grant.studentId,
+        );
+        await this.notifications.create({
+          userId: grant.studentId,
+          type: "ENROLLMENT",
+          title: "فُتح لك معسكر",
+          message: "تم منحك مقعداً. يمكنك فتح المعسكر من لوحة الطالب.",
+          data: { courseId: grant.courseId },
+          dedupeKey: `access-grant:${grant.id}`,
+        });
+      }
+      await this.prisma.accessGrant.updateMany({
+        where: { id: grant.id, syncVersion: grant.syncVersion },
+        data: { syncPending: false },
+      });
+    } catch (error) {
+      this.logger.error(
+        `Grant ${grant.id} awaits synchronization: ${String(error)}`,
+      );
+    }
+  }
 
-    return this.prisma.accessGrant.update({
-      where: { id: grantId },
-      data: { revokedAt: new Date(), revokedById: actorId },
+  @Cron(CronExpression.EVERY_MINUTE, { name: "access-grant-reconciliation" })
+  async retryPending(): Promise<void> {
+    const grants = await this.prisma.accessGrant.findMany({
+      where: { syncPending: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: 50,
     });
+    for (const grant of grants) await this.sync(grant);
   }
 
   /**
@@ -127,7 +210,7 @@ export class AccessGrantsService {
 
     const [items, total, sum] = await Promise.all([
       this.prisma.accessGrant.findMany({
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip: (page - 1) * pageSize,
         take: pageSize,
         include: {

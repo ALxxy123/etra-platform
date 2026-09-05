@@ -50,6 +50,8 @@ export function validateManualPayment(
     errors.amount = 'المبلغ أكبر من الحدّ المسموح.'
   }
 
+  if (Number.isFinite(amount) && Math.abs(amount * 100 - Math.round(amount * 100)) > 0.000001) errors.amount = 'المبلغ يقبل منزلتين عشريتين فقط.'
+
   const reference = form.reference.trim()
   if (reference.length < 3) {
     // المرجع هو ما يُطابَق به القيد بورقة البنك، وهو ما يمنع تسجيل التحويل

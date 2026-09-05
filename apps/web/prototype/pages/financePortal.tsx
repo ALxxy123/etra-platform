@@ -1,3 +1,5 @@
+import { RefundDialog } from "./adminRefundDialog";
+import { backendPost, backendErrorMessage } from "../lib/backendClient";
 import { useMemo, useState } from "react";
 import { Badge } from "../components/Badge/Badge";
 import { Button } from "../components/Button/Button";
@@ -133,6 +135,9 @@ function toCsvRows(payments: AdminPayment[]): FinancePaymentRow[] {
 }
 
 export function FinancePortalPage() {
+  const [refundTarget, setRefundTarget] = useState<string | null>(null);
+  const [refunding, setRefunding] = useState(false);
+  const [refundError, setRefundError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [providerFilter, setProviderFilter] = useState("ALL");
@@ -150,6 +155,27 @@ export function FinancePortalPage() {
     isEmpty: (value) => value.items.length === 0,
     errorMessage: "تعذّر تحميل المدفوعات.",
   });
+
+  async function refund(input: {
+    reason: string;
+    note?: string;
+    override: boolean;
+    reverseReference?: string;
+  }) {
+    if (!refundTarget || refunding) return;
+    setRefunding(true);
+    setRefundError(null);
+    try {
+      await backendPost(`/payments/admin/${refundTarget}/refund`, input);
+      setRefundTarget(null);
+      payments.retry();
+      summary.retry();
+    } catch (error) {
+      setRefundError(backendErrorMessage(error, "تعذّر الاسترداد."));
+    } finally {
+      setRefunding(false);
+    }
+  }
 
   /**
    * الفلترة في المتصفّح على الصفحة المعروضة وحدها — والعنوان يقول ذلك صراحةً.
@@ -182,47 +208,58 @@ export function FinancePortalPage() {
             }
             disabled={visible.length === 0}
           >
-            تصدير CSV
+            تصدير الصفحة الحالية CSV
           </Button>
         }
       />
 
-      <div className="admin-stat-grid">
-        <Card>
-          <p className="etra-caption">إيراد اليوم</p>
-          <p className="etra-h3">
-            {formatArCurrency(Number(summary.data.todayRevenue))}
-          </p>
-        </Card>
-        <Card>
-          <p className="etra-caption">إيراد الشهر</p>
-          <p className="etra-h3">
-            {formatArCurrency(Number(summary.data.monthRevenue))}
-          </p>
-        </Card>
-        <Card>
-          <p className="etra-caption">إيراد السنة</p>
-          <p className="etra-h3">
-            {formatArCurrency(Number(summary.data.yearRevenue))}
-          </p>
-        </Card>
-        <Card>
-          <p className="etra-caption">الإجمالي</p>
-          <p className="etra-h3">
-            {formatArCurrency(Number(summary.data.totalRevenue))}
-          </p>
-        </Card>
-        <Card>
-          <p className="etra-caption">عمليات معلّقة</p>
-          <p className="etra-h3">
-            {formatArNumber(summary.data.pendingCount)}
-          </p>
-        </Card>
-        <Card>
-          <p className="etra-caption">عمليات فاشلة</p>
-          <p className="etra-h3">{formatArNumber(summary.data.failedCount)}</p>
-        </Card>
-      </div>
+      <DashboardResourceState
+        state={summary}
+        emptyTitle="لا يوجد ملخص"
+        emptyDescription=""
+        onRetry={summary.retry}
+      >
+        {() => (
+          <div className="admin-stat-grid">
+            <Card>
+              <p className="etra-caption">إيراد اليوم</p>
+              <p className="etra-h3">
+                {formatArCurrency(Number(summary.data.todayRevenue))}
+              </p>
+            </Card>
+            <Card>
+              <p className="etra-caption">إيراد الشهر</p>
+              <p className="etra-h3">
+                {formatArCurrency(Number(summary.data.monthRevenue))}
+              </p>
+            </Card>
+            <Card>
+              <p className="etra-caption">إيراد السنة</p>
+              <p className="etra-h3">
+                {formatArCurrency(Number(summary.data.yearRevenue))}
+              </p>
+            </Card>
+            <Card>
+              <p className="etra-caption">الإجمالي</p>
+              <p className="etra-h3">
+                {formatArCurrency(Number(summary.data.totalRevenue))}
+              </p>
+            </Card>
+            <Card>
+              <p className="etra-caption">عمليات معلّقة</p>
+              <p className="etra-h3">
+                {formatArNumber(summary.data.pendingCount)}
+              </p>
+            </Card>
+            <Card>
+              <p className="etra-caption">عمليات فاشلة</p>
+              <p className="etra-h3">
+                {formatArNumber(summary.data.failedCount)}
+              </p>
+            </Card>
+          </div>
+        )}
+      </DashboardResourceState>
 
       <Card>
         <div className="admin-filter-row">
@@ -270,6 +307,24 @@ export function FinancePortalPage() {
               rows={visible}
               rowKey={(row) => row.id}
               columns={[
+                {
+                  key: "refund",
+                  header: "إجراء",
+                  render: (row) =>
+                    row.status === "PAID" ? (
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          setRefundError(null);
+                          setRefundTarget(row.id);
+                        }}
+                      >
+                        استرداد
+                      </Button>
+                    ) : (
+                      "—"
+                    ),
+                },
                 {
                   key: "student",
                   header: "الطالب",
@@ -340,6 +395,16 @@ export function FinancePortalPage() {
           </>
         )}
       </DashboardResourceState>
+      {refundTarget ? (
+        <RefundDialog
+          paymentId={refundTarget}
+          allowOverride={false}
+          submitting={refunding}
+          error={refundError}
+          onClose={() => setRefundTarget(null)}
+          onConfirm={(input) => void refund(input)}
+        />
+      ) : null}
     </Container>
   );
 }
