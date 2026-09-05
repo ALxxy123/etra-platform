@@ -14,9 +14,14 @@ describe('PaymentsController — بيع الاشتراك موقوف', () => {
       createSubscriptionPayment: vi.fn(),
       createCoursePayment: vi.fn().mockResolvedValue({ paymentUrl: 'https://pay' }),
     };
+    const manualPayments = { record: vi.fn() };
     return {
-      controller: new PaymentsController(payments as never),
+      controller: new PaymentsController(
+        payments as never,
+        manualPayments as never,
+      ),
       payments,
+      manualPayments,
     };
   }
 

@@ -1106,7 +1106,12 @@ export class PaymentsService {
     return `${web}/payment/callback?paymentId=${payment.id}&status=${payment.status.toLowerCase()}`;
   }
 
-  private async settlePayment(
+  /**
+   * علنيّة لتستعملها `ManualPaymentsService`: التحويل البنكي يجب أن يمرّ على
+   * **نفس** خطّ التسوية لا على نسخةٍ منه — نسختان تعنيان أن أي إصلاح في
+   * إحداهما يفوت الأخرى.
+   */
+  async settlePayment(
     payment: Payment,
     paid: boolean,
   ): Promise<Payment> {

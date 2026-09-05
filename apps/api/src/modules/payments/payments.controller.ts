@@ -24,17 +24,22 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import { PaymentsService } from './payments.service';
+import { ManualPaymentsService } from './manual-payments.service';
 import {
   CreateCoursePaymentDto,
   CreateSubscriptionDto,
   QuoteDto,
   RefundPaymentDto,
 } from './dto/payment.dto';
+import { RecordManualPaymentDto } from './dto/manual-payment.dto';
 
 @ApiTags('payments')
 @Controller('payments')
 export class PaymentsController {
-  constructor(private readonly payments: PaymentsService) {}
+  constructor(
+    private readonly payments: PaymentsService,
+    private readonly manualPayments: ManualPaymentsService,
+  ) {}
 
   /**
    * تسعيرة ما سيُدفع، بلا إنشاء دفعة ولا أثر جانبي.
@@ -125,6 +130,30 @@ export class PaymentsController {
   @Get('admin/:id/refund-context')
   adminRefundContext(@Param('id') id: string) {
     return this.payments.refundContext(id);
+  }
+
+  /**
+   * تسجيل تحويل بنكي تمّ خارج البوابة. يمنح الوصول ويُصدر الفاتورة والإيصال
+   * ويقيّد حصة المرشد — لأنه يمرّ على خطّ التسوية نفسه الذي يمرّ عليه الشراء.
+   */
+  @ApiBearerAuth()
+  @Permissions(PERMISSIONS.FINANCE_RECORD)
+  @Post('admin/manual')
+  adminRecordManual(
+    @Body() dto: RecordManualPaymentDto,
+    @CurrentUser('id') actorId: string,
+  ) {
+    return this.manualPayments.record(
+      {
+        studentId: dto.studentId,
+        courseId: dto.courseId,
+        amount: dto.amount,
+        reference: dto.reference,
+        transferredAt: dto.transferredAt,
+        note: dto.note,
+      },
+      actorId,
+    );
   }
 
   /**
