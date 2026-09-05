@@ -545,7 +545,25 @@ export class PaymentsService {
     if (payment.status !== "PAID") {
       throw new BadRequestException("لا تُستردّ إلا دفعة مدفوعة");
     }
-    if (!payment.moyasarPaymentId) {
+
+    /*
+     * التحويل البنكي لا معرّف بوابة له، فلا بوابة تُنادى: المال أُعيد في البنك
+     * خارج المنصة، والمنصة تسجّل ما حدث لا تُحدثه. ولذلك يُلزَم بمرجع التحويل
+     * العكسي — وإلّا صار في الدفتر استردادٌ لا ورقة بنكية تُطابَق به.
+     *
+     * وما عدا نداء البوابة، يمرّ على المسار نفسه: الضوابط والتجاوز وسحب
+     * الوصول ودفتر التدقيق. مسارٌ موازٍ كان سيعني أن إصلاحاً في أحدهما يفوت
+     * الآخر.
+     */
+    const isOffline = payment.provider === "OFFLINE";
+    const reverseReference = input.reverseReference?.trim();
+    if (isOffline) {
+      if (!reverseReference) {
+        throw new BadRequestException(
+          "استرداد التحويل البنكي يتطلّب رقم مرجع التحويل العكسي",
+        );
+      }
+    } else if (!payment.moyasarPaymentId) {
       throw new BadRequestException("الدفعة بلا معرّف لدى البوابة");
     }
 
@@ -577,15 +595,27 @@ export class PaymentsService {
       await this.bootcamps.ensureRefundable(payment.courseId);
     }
 
-    const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
-    await this.provider.refund({
-      providerPaymentId: payment.moyasarPaymentId,
-      providerInvoiceId:
-        typeof metadata.invoiceId === "string" ? metadata.invoiceId : undefined,
-      amount: Number(payment.amount),
-      reason,
-      note,
-    });
+    if (!isOffline) {
+      const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
+      await this.provider.refund({
+        providerPaymentId: payment.moyasarPaymentId!,
+        providerInvoiceId:
+          typeof metadata.invoiceId === "string"
+            ? metadata.invoiceId
+            : undefined,
+        amount: Number(payment.amount),
+        reason,
+        note,
+      });
+    }
+
+    // المرجع العكسي يدخل الدفتر مع الملاحظة: هو الورقة الوحيدة التي تُطابَق
+    // بها إعادة المال، ولا عمود خاصّاً له في `PaymentRefundAudit`.
+    const auditNote = isOffline
+      ? [note?.trim(), `مرجع التحويل العكسي: ${reverseReference}`]
+          .filter(Boolean)
+          .join(" — ")
+      : note;
 
     // الوصول يُسحب هنا دائماً — لا مسار في `refundByAdmin` يستردّ المال ويُبقي
     // الوصول، لا بتجاوز ولا بغيره.
@@ -594,7 +624,7 @@ export class PaymentsService {
     await this.recordRefundAudit(payment, {
       actorId,
       reason,
-      note,
+      note: auditNote,
       overridden: override && blocked,
       gate,
     });

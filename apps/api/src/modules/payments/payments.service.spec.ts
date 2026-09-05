@@ -806,6 +806,94 @@ describe("PaymentsService.refundByAdmin", () => {
     expect(already.refund).not.toHaveBeenCalled();
   });
 
+  /**
+   * دفعة `OFFLINE` (تحويل بنكي سجّلته المالية) لا معرّف بوابة لها. المال أُعيد
+   * في البنك خارج المنصة، والمنصة تسجّل ما حدث لا تُحدثه.
+   */
+  describe("استرداد تحويل بنكي (OFFLINE)", () => {
+    const offlinePayment = {
+      ...paidCoursePayment,
+      provider: "OFFLINE",
+      moyasarPaymentId: null,
+      offlineReference: "TRF-2026-0001",
+      metadata: {},
+    };
+
+    it("⛔ يرفض بلا رقم مرجع التحويل العكسي", async () => {
+      const { service, refund, enrollments } = buildRefund(offlinePayment);
+
+      await expect(
+        service.refundByAdmin("p-1", { reason: "OTHER" }, ADMIN),
+      ).rejects.toThrow(/مرجع التحويل العكسي/);
+
+      // الرفض قبل أي أثر: لا سحب وصول ولا نداء بوابة
+      expect(refund).not.toHaveBeenCalled();
+      expect(enrollments.revokeAfterRefund).not.toHaveBeenCalled();
+    });
+
+    it("لا ينادي البوابة، ويسحب الوصول كأي استرداد", async () => {
+      const { service, refund, enrollments } = buildRefund(offlinePayment);
+
+      await expect(
+        service.refundByAdmin(
+          "p-1",
+          { reason: "REQUESTED_BY_CUSTOMER", reverseReference: "TRF-REV-1" },
+          ADMIN,
+        ),
+      ).resolves.toEqual({ status: "REFUNDED" });
+
+      expect(refund).not.toHaveBeenCalled();
+      expect(enrollments.revokeAfterRefund).toHaveBeenCalledWith(
+        "user-1",
+        "course-1",
+      );
+    });
+
+    it("يحفظ المرجع العكسي في دفتر التدقيق", async () => {
+      const { service, prisma } = buildRefund(offlinePayment);
+
+      await service.refundByAdmin(
+        "p-1",
+        { reason: "OTHER", reverseReference: "TRF-REV-9" },
+        ADMIN,
+      );
+
+      const call = prisma.paymentRefundAudit.create.mock.calls[0];
+      expect(call, "لم يُكتب سطر تدقيق").toBeDefined();
+      expect((call![0] as { data: { note?: string } }).data.note).toContain(
+        "TRF-REV-9",
+      );
+    });
+
+    it("⛔ الضوابط تنطبق عليه كغيره — لا استثناء للتحويل البنكي", async () => {
+      const { service } = buildRefund({
+        ...offlinePayment,
+        paidAt: hoursAgo(24 * 5),
+      });
+
+      await expect(
+        service.refundByAdmin(
+          "p-1",
+          { reason: "OTHER", reverseReference: "TRF-REV-2" },
+          ADMIN,
+        ),
+      ).rejects.toThrow(/مهلة الاسترداد/);
+    });
+
+    it("⛔ دفعة بوابة بلا معرّف ما زالت تُرفض", async () => {
+      // الحارس القديم يجب ألّا يسقط مع إضافة مسار OFFLINE.
+      const { service } = buildRefund({
+        ...paidCoursePayment,
+        provider: "STREAMPAY",
+        moyasarPaymentId: null,
+      });
+
+      await expect(
+        service.refundByAdmin("p-1", { reason: "OTHER" }, ADMIN),
+      ).rejects.toThrow(/معرّف لدى البوابة/);
+    });
+  });
+
   describe("ضوابط المهلة وانطلاق المعسكر", () => {
     const stale = { ...paidCoursePayment, paidAt: hoursAgo(24 * 5) };
 
