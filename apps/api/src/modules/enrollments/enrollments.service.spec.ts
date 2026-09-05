@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { EnrollmentsService } from './enrollments.service';
 
@@ -37,9 +33,9 @@ describe('EnrollmentsService.enroll', () => {
       },
     });
 
-    await expect(service.enroll('student-1', 'course-1')).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
+    await expect(
+      service.enroll('student-1', 'course-1'),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('rejects direct enrollment into an unpublished course', async () => {
@@ -49,9 +45,9 @@ describe('EnrollmentsService.enroll', () => {
       },
     });
 
-    await expect(service.enroll('student-1', 'course-1')).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    await expect(
+      service.enroll('student-1', 'course-1'),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 });
 
@@ -93,7 +89,7 @@ describe('EnrollmentsService.enrollAfterPayment', () => {
     });
   });
 
-  it('still rejects a duplicate purchase while the enrollment is live', async () => {
+  it('reuses a live enrollment when payment settlement is retried', async () => {
     const service = serviceWithPrisma({
       course: { findFirst: vi.fn().mockResolvedValue(freeCourse) },
       enrollment: {
@@ -110,7 +106,7 @@ describe('EnrollmentsService.enrollAfterPayment', () => {
 
     await expect(
       service.enrollAfterPayment('student-1', 'course-1'),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).resolves.toMatchObject({ id: 'enrollment-1', progressPercent: 10 });
   });
 });
 

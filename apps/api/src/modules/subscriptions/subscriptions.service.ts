@@ -58,6 +58,7 @@ export class SubscriptionsService {
       where: { id: subscriptionId },
     });
     if (!sub) throw new NotFoundException('الاشتراك غير موجود');
+    if (sub.status === 'ACTIVE') return sub;
 
     const now = new Date();
     const end = new Date(
@@ -96,7 +97,9 @@ export class SubscriptionsService {
         : now;
     const end =
       periodEnd ??
-      new Date(start.getTime() + PLAN_DURATION_DAYS[sub.plan] * 24 * 60 * 60 * 1000);
+      new Date(
+        start.getTime() + PLAN_DURATION_DAYS[sub.plan] * 24 * 60 * 60 * 1000,
+      );
 
     return this.prisma.subscription.update({
       where: { id: subscriptionId },

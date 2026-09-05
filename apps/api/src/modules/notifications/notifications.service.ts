@@ -11,6 +11,7 @@ export interface CreateNotificationParams {
   title: string;
   message: string;
   data?: Prisma.InputJsonValue;
+  dedupeKey?: string;
 }
 
 @Injectable()
@@ -24,15 +25,14 @@ export class NotificationsService {
 
   /** يحفظ الإشعار في DB ويبثّه فوراً عبر Socket.io */
   async create(params: CreateNotificationParams): Promise<Notification> {
-    const notification = await this.prisma.notification.create({
-      data: {
-        userId: params.userId,
-        type: params.type,
-        title: params.title,
-        message: params.message,
-        data: params.data,
-      },
-    });
+    const data = { ...params };
+    const notification = params.dedupeKey
+      ? await this.prisma.notification.upsert({
+          where: { dedupeKey: params.dedupeKey },
+          create: data,
+          update: {},
+        })
+      : await this.prisma.notification.create({ data });
     this.realtime.emitToUser(
       params.userId,
       SOCKET_EVENTS.NOTIFICATION_NEW,
@@ -56,7 +56,15 @@ export class NotificationsService {
         select: { id: true },
       });
       await Promise.all(
-        admins.map((admin) => this.create({ ...params, userId: admin.id })),
+        admins.map((admin) =>
+          this.create({
+            ...params,
+            userId: admin.id,
+            dedupeKey: params.dedupeKey
+              ? `${params.dedupeKey}:${admin.id}`
+              : undefined,
+          }),
+        ),
       );
     } catch (error) {
       this.logger.error(`تعذّر إشعار المديرين: ${String(error)}`);
@@ -79,7 +87,13 @@ export class NotificationsService {
       }),
       this.prisma.notification.count({ where: { userId } }),
     ]);
-    return { items, total, page: p, pageSize: size, totalPages: Math.ceil(total / size) };
+    return {
+      items,
+      total,
+      page: p,
+      pageSize: size,
+      totalPages: Math.ceil(total / size),
+    };
   }
 
   async unreadCount(userId: string): Promise<{ count: number }> {

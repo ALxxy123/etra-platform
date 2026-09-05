@@ -210,8 +210,7 @@ describeE2E('المسار المالي (e2e)', () => {
     const body = JSON.stringify({
       event_type: 'PAYMENT_SUCCEEDED',
       data: {
-        id: createdLinks[0],
-        amount: 300,
+        payment: { id: createdLinks[0], amount: 300 },
         currency: 'SAR',
         metadata: { paymentId: payment.id },
       },
@@ -255,9 +254,9 @@ describeE2E('المسار المالي (e2e)', () => {
     expect(Number(invoice.discountAmount)).toBe(100);
     expect(Number(invoice.subtotal)).toBe(400);
     // الثابتة التي كانت مكسورة: المجموع الفرعي ناقص الخصم يساوي المستحق.
-    expect(
-      Number(invoice.subtotal) - Number(invoice.discountAmount),
-    ).toBe(Number(invoice.total));
+    expect(Number(invoice.subtotal) - Number(invoice.discountAmount)).toBe(
+      Number(invoice.total),
+    );
     expect(invoice.number).toMatch(/^ETRA-\d{4}-\d{6}$/);
 
     // استهلاك الكوبون مُسجَّل مرة واحدة وعدّاده زاد
@@ -274,7 +273,10 @@ describeE2E('المسار المالي (e2e)', () => {
     });
     const body = JSON.stringify({
       event_type: 'PAYMENT_SUCCEEDED',
-      data: { id: createdLinks[0], metadata: { paymentId: payment.id } },
+      data: {
+        payment: { id: createdLinks[0], amount: 300 },
+        metadata: { paymentId: payment.id },
+      },
     });
 
     await http()
@@ -308,7 +310,8 @@ describeE2E('المسار المالي (e2e)', () => {
       .set('Authorization', `Bearer ${studentToken}`)
       .send({ courseId: unwrap<{ id: string }>(courseRes.body).id })
       .expect(201);
-    const paymentId = unwrap<{ payment: { id: string } }>(pending.body).payment.id;
+    const paymentId = unwrap<{ payment: { id: string } }>(pending.body).payment
+      .id;
 
     const body = JSON.stringify({
       event_type: 'PAYMENT_SUCCEEDED',
@@ -371,7 +374,11 @@ describeE2E('المسار المالي (e2e)', () => {
       .set('Authorization', `Bearer ${studentToken}`)
       .send({ courseId: holdCourseId, couponCode: 'HOLD1' })
       .expect(201);
-    expect(await prisma.couponRedemption.count({ where: { coupon: { code: 'HOLD1' } } })).toBe(0);
+    expect(
+      await prisma.couponRedemption.count({
+        where: { coupon: { code: 'HOLD1' } },
+      }),
+    ).toBe(0);
 
     // ومع ذلك تُحسب ضمن الحصة، فمحاولة ثانية تُرفض
     const second = await http()
@@ -442,7 +449,9 @@ describeE2E('المسار المالي (e2e)', () => {
       .get('/api/reports/admin/coupons')
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
-    const couponReport = unwrap<{ totalDiscountGiven: number }>(couponsRes.body);
+    const couponReport = unwrap<{ totalDiscountGiven: number }>(
+      couponsRes.body,
+    );
     expect(couponReport.totalDiscountGiven).toBe(299);
 
     // السلسلة الزمنية تملأ الفجوات: كل يوم في المدى حاضر
@@ -502,7 +511,8 @@ describeE2E('المسار المالي (e2e)', () => {
       .set('Authorization', `Bearer ${studentToken}`)
       .send({ courseId: noMentorCourseId })
       .expect(201);
-    const paymentId = unwrap<{ payment: { id: string } }>(payRes.body).payment.id;
+    const paymentId = unwrap<{ payment: { id: string } }>(payRes.body).payment
+      .id;
 
     const payment = await prisma.payment.findUniqueOrThrow({
       where: { id: paymentId },
@@ -552,6 +562,74 @@ describeE2E('المسار المالي (e2e)', () => {
     const publicSettings = unwrap<Record<string, unknown>>(res.body);
     expect(publicSettings['plans.monthly.price']).toBe(79);
     expect(publicSettings).not.toHaveProperty('invoice.sellerName');
+  });
+  it('keeps refunded access revoked when a delayed paid event arrives', async () => {
+    const payment = await prisma.payment.findFirstOrThrow({
+      where: { courseId, status: 'PAID' },
+    });
+    const postEvent = (event_type: string) => {
+      const body = JSON.stringify({
+        event_type,
+        data: {
+          payment: { id: createdLinks[0], amount: 300 },
+          metadata: { paymentId: payment.id },
+        },
+      });
+      return http()
+        .post('/api/payments/webhook')
+        .set('x-webhook-signature', signWebhook(body))
+        .set('Content-Type', 'application/json')
+        .send(body);
+    };
+    await postEvent('PAYMENT_REFUNDED').expect(200);
+    await postEvent('PAYMENT_SUCCEEDED').expect(200);
+    await postEvent('PAYMENT_REFUNDED').expect(200);
+    expect(
+      await prisma.payment.findUnique({ where: { id: payment.id } }),
+    ).toMatchObject({ status: 'REFUNDED', settlementPending: false });
+    expect(
+      await prisma.enrollment.findFirst({
+        where: { courseId, studentId: payment.userId },
+      }),
+    ).toMatchObject({ status: 'CANCELLED' });
+    expect(
+      await prisma.walletTransaction.count({
+        where: { referenceId: payment.id, type: 'DEBIT' },
+      }),
+    ).toBe(1);
+  });
+
+  it('pages beyond the former 100-row limit and protects admin access', async () => {
+    const payment = await prisma.payment.findFirstOrThrow();
+    await prisma.payment.createMany({
+      data: Array.from({ length: 101 }, () => ({
+        userId: payment.userId,
+        type: 'ONE_TIME' as const,
+        amount: 1,
+        currency: 'SAR',
+        provider: 'STREAMPAY' as const,
+      })),
+    });
+    const res = await http()
+      .get('/api/payments/admin/page?page=3&pageSize=50')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    const page = unwrap<{
+      items: Array<{ id: string }>;
+      total: number;
+      page: number;
+    }>(res.body);
+    expect(page.total).toBeGreaterThan(100);
+    expect(page.items.length).toBeGreaterThan(0);
+    expect(page.page).toBe(3);
+    await http()
+      .get('/api/payments/admin/page?page=-1')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(400);
+    await http()
+      .get('/api/payments/admin/page')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .expect(403);
   });
 });
 

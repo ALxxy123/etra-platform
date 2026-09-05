@@ -1,4 +1,9 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { activeEnrollmentWhere } from '../enrollments/enrollment-active';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { ROLES } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
 import { PrismaService } from '../../database/prisma/prisma.service';
@@ -45,7 +50,7 @@ export class ChatAccessService {
         select: { id: true },
       }),
       this.prisma.enrollment.findFirst({
-        where: { mentorId, studentId, deletedAt: null },
+        where: { mentorId, studentId, ...activeEnrollmentWhere() },
         select: { id: true },
       }),
     ]);
