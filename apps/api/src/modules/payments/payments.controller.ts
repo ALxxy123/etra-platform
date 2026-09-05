@@ -19,7 +19,7 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
-import { PERMISSIONS } from '@etra/constants';
+import { PERMISSIONS, type Permission } from '@etra/constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
@@ -139,11 +139,18 @@ export class PaymentsController {
     @Param('id') id: string,
     @Body() dto: RefundPaymentDto,
     @CurrentUser('id') actorId: string,
+    @CurrentUser('permissions') actorPermissions: Permission[] | undefined,
   ) {
     return this.payments.refundByAdmin(
       id,
-      { reason: dto.reason, note: dto.note, override: dto.override },
+      {
+        reason: dto.reason,
+        note: dto.note,
+        override: dto.override,
+        reverseReference: dto.reverseReference,
+      },
       actorId,
+      actorPermissions ?? [],
     );
   }
 

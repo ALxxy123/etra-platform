@@ -1,6 +1,7 @@
 import {
   BadGatewayException,
   BadRequestException,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -10,7 +11,11 @@ import { ConfigService } from "@nestjs/config";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { PaymentLockService } from "./payment-lock.service";
 import type { Payment, SubscriptionPlan } from "@prisma/client";
-import { DEFAULT_CURRENCY } from "@etra/constants";
+import {
+  DEFAULT_CURRENCY,
+  PERMISSIONS,
+  type Permission,
+} from "@etra/constants";
 import type {
   CreateCoursePaymentInput,
   CreateSubscriptionInput,
@@ -492,9 +497,27 @@ export class PaymentsService {
    */
   async refundByAdmin(
     paymentId: string,
-    input: { reason: RefundReason; note?: string; override?: boolean },
+    input: {
+      reason: RefundReason;
+      note?: string;
+      override?: boolean;
+      reverseReference?: string;
+    },
     actorId: string,
+    actorPermissions: Permission[] = [],
   ): Promise<{ status: string }> {
+    // المالية تسترد داخل النافذة؛ والتجاوز يحتاج `finance:refund-override`
+    // الذي لا يملكه إلا الأدمن. الفحص هنا لا في الديكوريتر: الديكوريتر يحرس
+    // المسار كلّه، والمطلوب حراسة وسيطٍ في جسم الطلب.
+    //
+    // الافتراضي `[]` — فشلٌ مغلق: مُنادٍ لا يُصرّح بصلاحياته لا يُمنح التجاوز
+    // ضمناً. ويسبق القفل والقراءة عمداً: رفضٌ مبكّر لا يحجز قفلاً.
+    if (
+      input.override &&
+      !actorPermissions.includes(PERMISSIONS.FINANCE_REFUND_OVERRIDE)
+    ) {
+      throw new ForbiddenException('تجاوز ضوابط الاسترداد يتطلّب صلاحية إدارية');
+    }
     return this.paymentLock.run(paymentId, () =>
       this.refundByAdminLocked(paymentId, input, actorId),
     );
@@ -502,7 +525,12 @@ export class PaymentsService {
 
   private async refundByAdminLocked(
     paymentId: string,
-    input: { reason: RefundReason; note?: string; override?: boolean },
+    input: {
+      reason: RefundReason;
+      note?: string;
+      override?: boolean;
+      reverseReference?: string;
+    },
     actorId: string,
   ): Promise<{ status: string }> {
     const { reason, note, override = false } = input;

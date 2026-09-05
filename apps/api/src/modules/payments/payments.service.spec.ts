@@ -1,5 +1,6 @@
 import { BadGatewayException } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
+import { ROLES, ROLE_PERMISSIONS } from "@etra/constants";
 import { PaymentsService } from "./payments.service";
 import type { VerifiedWebhook } from "./providers/payment-provider.interface";
 
@@ -741,6 +742,9 @@ describe("PaymentsService.refundByAdmin", () => {
   };
 
   const ADMIN = "admin-1";
+  /** صلاحيات الأدمن كما يبنيها `JwtStrategy` من `ROLE_PERMISSIONS`. */
+  const ADMIN_PERMISSIONS = ROLE_PERMISSIONS[ROLES.ADMIN];
+  const FINANCE_PERMISSIONS = ROLE_PERMISSIONS[ROLES.FINANCE];
 
   it("يطلب الاسترداد من البوابة ثم يسحب الوصول فوراً", async () => {
     const { service, refund, enrollments, paymentUpdate } =
@@ -854,6 +858,7 @@ describe("PaymentsService.refundByAdmin", () => {
           "p-1",
           { reason: "OTHER", note: "ألغينا المعسكر", override: true },
           ADMIN,
+          ADMIN_PERMISSIONS,
         ),
       ).resolves.toEqual({ status: "REFUNDED" });
 
@@ -873,8 +878,38 @@ describe("PaymentsService.refundByAdmin", () => {
           "p-1",
           { reason: "OTHER", override: true, note: "   " },
           ADMIN,
+          ADMIN_PERMISSIONS,
         ),
       ).rejects.toThrow(/ملاحظة/);
+      expect(refund).not.toHaveBeenCalled();
+    });
+
+    it("⛔ يرفض التجاوز ممّن لا يملك صلاحيته — المالية مثلاً", async () => {
+      const { service, refund } = buildRefund(stale);
+
+      await expect(
+        service.refundByAdmin(
+          "p-1",
+          { reason: "OTHER", note: "محاولة تجاوز", override: true },
+          "finance-1",
+          FINANCE_PERMISSIONS,
+        ),
+      ).rejects.toThrow(/صلاحية إدارية/);
+      expect(refund).not.toHaveBeenCalled();
+    });
+
+    it("⛔ يرفض التجاوز حين لا تُمرَّر صلاحيات أصلاً — فشلٌ مغلق", async () => {
+      // مُنادٍ لا يُصرّح بصلاحياته (سكربت، اختبار، مسار مستقبلي) لا يُمنح
+      // التجاوز ضمناً. الافتراضي منعٌ لا سماح.
+      const { service, refund } = buildRefund(stale);
+
+      await expect(
+        service.refundByAdmin(
+          "p-1",
+          { reason: "OTHER", note: "بلا صلاحيات", override: true },
+          ADMIN,
+        ),
+      ).rejects.toThrow(/صلاحية إدارية/);
       expect(refund).not.toHaveBeenCalled();
     });
   });
@@ -911,6 +946,7 @@ describe("PaymentsService.refundByAdmin", () => {
         "p-1",
         { reason: "OTHER", note: "ألغينا المعسكر", override: true },
         ADMIN,
+        ADMIN_PERMISSIONS,
       );
 
       expect(refundAuditCreate).toHaveBeenCalledWith({
