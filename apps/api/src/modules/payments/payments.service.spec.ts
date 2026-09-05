@@ -28,11 +28,17 @@ function buildService(options: {
     .mockImplementation(({ data }) =>
       Promise.resolve({ ...data, id: "renewal-payment-1" }),
     );
-  const paymentUpdate = vi.fn().mockResolvedValue({});
+  let currentPayment = options.payment ?? null;
+  const paymentUpdate = vi.fn().mockImplementation(({ data }) => {
+    currentPayment = { ...(currentPayment as object), ...data };
+    return Promise.resolve(currentPayment);
+  });
   const refundAuditCreate = vi.fn().mockResolvedValue({});
   const prisma = {
     payment: {
-      findUnique: vi.fn().mockResolvedValue(options.payment ?? null),
+      findUnique: vi
+        .fn()
+        .mockImplementation(() => Promise.resolve(currentPayment)),
       // الدفعة الأصلية تُلتقط عبر findUnique (metadata.paymentId)؛
       // findFirst هنا = فحص تكرار فاتورة التجديد فقط
       findFirst: vi.fn().mockResolvedValue(options.existingRenewal ?? null),
@@ -40,6 +46,8 @@ function buildService(options: {
       update: paymentUpdate,
     },
     paymentRefundAudit: { create: refundAuditCreate },
+    course: { findUnique: vi.fn().mockResolvedValue(null) },
+    user: { findUnique: vi.fn().mockResolvedValue(null) },
   };
   const subscriptions = {
     renew: vi.fn().mockResolvedValue({}),
@@ -102,6 +110,7 @@ function buildService(options: {
     // معسكرات: الدورة العادية تمرّ بلا قيد، والمعسكر يُفحص في اختباراته
     bootcamps as never,
     { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
+    { run: (_id: string, work: () => Promise<unknown>) => work() } as never,
   );
 
   return {
@@ -129,7 +138,8 @@ describe("PaymentsService — الكوبونات", () => {
   }) {
     const studentPct = options.studentPct ?? 0;
     // الكوبون يُحسب على المبلغ **بعد** خصم الطالب، فالمزيّف يحاكي ذلك.
-    const afterStudent = options.listPrice - (options.listPrice * studentPct) / 100;
+    const afterStudent =
+      options.listPrice - (options.listPrice * studentPct) / 100;
     const finalAmount = afterStudent - options.discount;
     const created = {
       id: "payment-1",
@@ -156,6 +166,7 @@ describe("PaymentsService — الكوبونات", () => {
         }),
       },
       payment: {
+        findUnique: vi.fn().mockResolvedValue(created),
         create: vi.fn().mockResolvedValue(created),
         update: vi
           .fn()
@@ -186,12 +197,10 @@ describe("PaymentsService — الكوبونات", () => {
       // StreamPay يرفض أي سعر دون ريال واحد (٤٢٢) — الحدّ جزء من عقد البوابة
       // لا رقم في الخدمة، فالمزيّف يحمله كما يحمله الموفّر الحقيقي.
       minAmount: 1,
-      createPayment: vi
-        .fn()
-        .mockResolvedValue({
-          providerPaymentId: "pl_1",
-          paymentUrl: "https://pay",
-        }),
+      createPayment: vi.fn().mockResolvedValue({
+        providerPaymentId: "pl_1",
+        paymentUrl: "https://pay",
+      }),
     };
 
     const service = new PaymentsService(
@@ -223,6 +232,7 @@ describe("PaymentsService — الكوبونات", () => {
         noteOversellAtSettlement: vi.fn(),
       } as never,
       { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
+      { run: (_id: string, work: () => Promise<unknown>) => work() } as never,
     );
     return { service, prisma, coupons, provider, enrollments };
   }
@@ -355,7 +365,10 @@ describe("PaymentsService — الكوبونات", () => {
    * أسقط فحص e2e الذي كان يفترض النموذج القديم (النسبة تُحسب لمنشئ الدورة).
    */
   it("يثبّت حصّة المرشد على الدفعة حين تكون الدورة مُسنَدة", async () => {
-    const { service, prisma } = buildCheckout({ listPrice: 400, discount: 100 });
+    const { service, prisma } = buildCheckout({
+      listPrice: 400,
+      discount: 100,
+    });
 
     await service.createCoursePayment("user-1", {
       courseId: "course-1",
@@ -375,7 +388,10 @@ describe("PaymentsService — الكوبونات", () => {
   });
 
   it("لا يثبّت حصّة لدورة بلا مرشد مُسنَد", async () => {
-    const { service, prisma } = buildCheckout({ listPrice: 400, discount: 100 });
+    const { service, prisma } = buildCheckout({
+      listPrice: 400,
+      discount: 100,
+    });
     prisma.course.findFirst.mockResolvedValue({
       id: "course-1",
       title: "دورة بلا مرشد",
@@ -793,7 +809,11 @@ describe("PaymentsService.refundByAdmin", () => {
       const { service, refund, enrollments } = buildRefund(stale);
 
       await expect(
-        service.refundByAdmin("p-1", { reason: "REQUESTED_BY_CUSTOMER" }, ADMIN),
+        service.refundByAdmin(
+          "p-1",
+          { reason: "REQUESTED_BY_CUSTOMER" },
+          ADMIN,
+        ),
       ).rejects.toThrow(/مهلة الاسترداد/);
 
       // الرفض قبل البوابة: لا نطلب استرداداً ثم نتراجع
@@ -979,10 +999,12 @@ describe("PaymentsService.handleWebhook — أحداث لا تُسوّى", () =>
    * جزئي كان يمنح الوصول كاملاً.
    */
   it("لا يمنح وصولاً حين لا يطابق المبلغ المحصَّل المطلوبَ", async () => {
-    const { service, enrollments, notifications, paymentUpdate } = buildService({
-      verified: { eventType: "PAYMENT_SUCCEEDED", status: "paid", amount: 1 },
-      payment: pendingPayment,
-    });
+    const { service, enrollments, notifications, paymentUpdate } = buildService(
+      {
+        verified: { eventType: "PAYMENT_SUCCEEDED", status: "paid", amount: 1 },
+        payment: pendingPayment,
+      },
+    );
 
     await service.handleWebhook("{}", "sig");
 
@@ -994,9 +1016,7 @@ describe("PaymentsService.handleWebhook — أحداث لا تُسوّى", () =>
   });
 
   /*
-   * الدفعة صارت `PAID` قبل منح الوصول، وإعادة إرسال الـwebhook تعود مبكراً
-   * لأن الحالة `PAID` — فلا شيء يعيد المحاولة. عميلٌ دفع بلا وصول يجب أن
-   * يصل خبره إلى إنسان، لا إلى سجلّ.
+   * فشل التسوية يُسجّل لإعادة المحاولة ويُبلّغ الإدارة.
    */
   it("يُشعر الإدارة حين تُدفع الدفعة ويفشل منح الوصول", async () => {
     const { service, enrollments, notifications } = buildService({
@@ -1013,7 +1033,7 @@ describe("PaymentsService.handleWebhook — أحداث لا تُسوّى", () =>
 
     expect(notifications.notifyAdmins).toHaveBeenCalledWith(
       expect.objectContaining({
-        title: "دفعة تمّت بلا منح وصول",
+        title: "عملية مالية تحتاج استكمالاً",
         message: expect.stringContaining("etra-payment-3"),
       }),
     );
@@ -1060,4 +1080,82 @@ describe("PaymentsService.handleWebhook — حدث بلا دفعة مطابقة"
 
     expect(notifications.notifyAdmins).not.toHaveBeenCalled();
   });
-})
+});
+
+describe("payment reconciliation regressions", () => {
+  const payment = {
+    id: "etra-payment-1",
+    userId: "user-1",
+    type: "ONE_TIME",
+    status: "PENDING",
+    amount: 49,
+    currency: "SAR",
+    courseId: "course-1",
+    metadata: {},
+  };
+  it("never reactivates access when a late paid event follows a refund", async () => {
+    const { service, enrollments, paymentUpdate } = buildService({
+      verified: { status: "paid" },
+      payment: { ...payment, status: "REFUNDED" },
+    });
+    await service.handleWebhook("{}", "signature");
+    expect(enrollments.enrollAfterPayment).not.toHaveBeenCalled();
+    expect(paymentUpdate).not.toHaveBeenCalled();
+  });
+  it("retries failed access after durable payment confirmation", async () => {
+    const { service, enrollments, prisma } = buildService({
+      verified: { status: "paid" },
+      payment,
+    });
+    enrollments.enrollAfterPayment.mockRejectedValueOnce(
+      new Error("temporary roster failure"),
+    );
+    await service.handleWebhook("{}", "signature");
+    expect(await prisma.payment.findUnique()).toMatchObject({
+      status: "PAID",
+      settlementPending: true,
+    });
+    await service.handleWebhook("{}", "signature");
+    expect(enrollments.enrollAfterPayment).toHaveBeenCalledTimes(2);
+    expect(await prisma.payment.findUnique()).toMatchObject({
+      status: "PAID",
+      settlementPending: false,
+      accessGrantedAt: expect.any(Date),
+    });
+  });
+  it("does not grant access again when only notification delivery failed", async () => {
+    const { service, enrollments, notifications, prisma } = buildService({
+      verified: { status: "paid" },
+      payment,
+    });
+    notifications.create.mockRejectedValueOnce(
+      new Error("notification unavailable"),
+    );
+    await service.handleWebhook("{}", "signature");
+    await service.handleWebhook("{}", "signature");
+    expect(enrollments.enrollAfterPayment).toHaveBeenCalledTimes(1);
+    expect(await prisma.payment.findUnique()).toMatchObject({
+      settlementPending: false,
+    });
+  });
+  it("resumes access revocation when a refund webhook is redelivered", async () => {
+    const { service, enrollments, prisma } = buildService({
+      verified: { status: "refunded" },
+      payment: { ...payment, status: "PAID" },
+    });
+    enrollments.revokeAfterRefund.mockRejectedValueOnce(
+      new Error("temporary roster failure"),
+    );
+    await service.handleWebhook("{}", "signature");
+    expect(await prisma.payment.findUnique()).toMatchObject({
+      status: "REFUNDED",
+      settlementPending: true,
+    });
+    await service.handleWebhook("{}", "signature");
+    expect(enrollments.revokeAfterRefund).toHaveBeenCalledTimes(2);
+    expect(await prisma.payment.findUnique()).toMatchObject({
+      status: "REFUNDED",
+      settlementPending: false,
+    });
+  });
+});

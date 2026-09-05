@@ -11,7 +11,7 @@ describe("approved ETRA homepage content", () => {
     // الحارس على الترتيب لا العدد: العدد في العنوان يتغيّر بتغيّر ما تعدّه
     // الجملة تحته، والذي يجب ألّا يتغيّر أن التعريف يسبق المعسكرات الحيّة.
     const aboutIndex = source.indexOf("طرق لتتعلّم التقنية");
-    const bootcampIndex = source.indexOf("المعسكرات القادمة");
+    const bootcampIndex = source.indexOf("معسكرات إترا");
     expect(aboutIndex).toBeGreaterThan(-1);
     expect(bootcampIndex).toBeGreaterThan(aboutIndex);
   });
@@ -67,7 +67,7 @@ describe("approved ETRA homepage content", () => {
   it("keeps the approved full-page section order", () => {
     const source = readFileSync(file, "utf8");
     const ordered = [
-      "المعسكرات القادمة",
+      "معسكرات إترا",
       // إعلان الإرشاد التقني حلّ محلّ «البرامج المنشورة» في موضعه
       "الإرشاد التقني بصورة جديدة",
       "تجارب متعلّمي إترا",

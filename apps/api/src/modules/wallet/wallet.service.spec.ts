@@ -12,7 +12,9 @@ type TxnRow = { walletId: string; type: string; referenceId: string | null };
 
 function uniqueViolation() {
   // شكل خطأ Prisma لا صنفه: `instanceof` يسقط بين نسخ العميل.
-  return Object.assign(new Error('Unique constraint failed'), { code: 'P2002' });
+  return Object.assign(new Error('Unique constraint failed'), {
+    code: 'P2002',
+  });
 }
 
 function makePrisma() {
@@ -37,7 +39,11 @@ function makePrisma() {
   });
 
   const update = vi.fn(
-    ({ data }: { data: { balance: { increment?: number; decrement?: number } } }) => {
+    ({
+      data,
+    }: {
+      data: { balance: { increment?: number; decrement?: number } };
+    }) => {
       balance.value += data.balance.increment ?? 0;
       balance.value -= data.balance.decrement ?? 0;
       return Promise.resolve({ balance: balance.value });
@@ -57,10 +63,24 @@ function makePrisma() {
     client: {
       wallet: {
         findUnique: vi.fn().mockResolvedValue({ id: 'w1', userId: 'mentor-1' }),
+        upsert: vi.fn().mockResolvedValue({ id: 'w1', userId: 'mentor-1' }),
         create: vi.fn(),
         update,
       },
-      walletTransaction: { create, findMany: vi.fn() },
+      walletTransaction: {
+        create,
+        findMany: vi.fn(),
+        findFirst: vi.fn(({ where }) =>
+          Promise.resolve(
+            rows.find(
+              (row) =>
+                row.walletId === where.walletId &&
+                row.type === where.type &&
+                row.referenceId === where.referenceId,
+            ) ?? null,
+          ),
+        ),
+      },
       $transaction: vi.fn((run: (t: typeof tx) => unknown) => run(tx)),
     },
   };
@@ -124,6 +144,11 @@ describe('WalletService', () => {
   });
 
   it('does not reverse twice for a repeated refund event', async () => {
+    await wallet.creditMentorShare({
+      mentorId: 'mentor-1',
+      paymentId: 'pay-1',
+      amount: 120,
+    });
     const reverse = () =>
       wallet.reverseMentorShare({
         mentorId: 'mentor-1',
@@ -134,7 +159,17 @@ describe('WalletService', () => {
     await reverse();
     await reverse();
 
-    expect(prisma.balance.value).toBe(-120);
+    expect(prisma.balance.value).toBe(0);
+  });
+
+  it('does not debit a share that was never credited', async () => {
+    await wallet.reverseMentorShare({
+      mentorId: 'mentor-1',
+      paymentId: 'pay-1',
+      amount: 120,
+    });
+    expect(prisma.rows).toEqual([]);
+    expect(prisma.balance.value).toBe(0);
   });
 
   it('writes nothing for a zero, negative, or unreadable share', async () => {

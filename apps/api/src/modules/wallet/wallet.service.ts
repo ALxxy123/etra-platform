@@ -10,9 +10,11 @@ export class WalletService {
 
   /** يعيد محفظة المستخدم (ينشئها إن لم توجد) */
   async getWallet(userId: string): Promise<Wallet> {
-    const existing = await this.prisma.wallet.findUnique({ where: { userId } });
-    if (existing) return existing;
-    return this.prisma.wallet.create({ data: { userId } });
+    return this.prisma.wallet.upsert({
+      where: { userId },
+      create: { userId },
+      update: {},
+    });
   }
 
   async listTransactions(userId: string): Promise<WalletTransaction[]> {
@@ -101,6 +103,14 @@ export class WalletService {
     if (!Number.isFinite(amount) || amount <= 0) return null;
 
     const wallet = await this.getWallet(mentorId);
+    const credit = await this.prisma.walletTransaction.findFirst({
+      where: {
+        walletId: wallet.id,
+        type: 'CREDIT',
+        referenceId: paymentId,
+      },
+    });
+    if (!credit) return null;
 
     try {
       return await this.prisma.$transaction(async (tx) => {

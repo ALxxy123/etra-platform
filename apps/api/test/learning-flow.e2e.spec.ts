@@ -25,7 +25,9 @@ import type { PrismaService } from '../src/database/prisma/prisma.service';
 const describeE2E = hasTestDatabase ? describe : describe.skip;
 
 if (!hasTestDatabase) {
-  console.warn('[e2e] TEST_DATABASE_URL غير مضبوط — تُخطّى اختبارات مسار التعلّم.');
+  console.warn(
+    '[e2e] TEST_DATABASE_URL غير مضبوط — تُخطّى اختبارات مسار التعلّم.',
+  );
 }
 
 describeE2E('مسار التعلّم (e2e)', () => {
@@ -108,7 +110,12 @@ describeE2E('مسار التعلّم (e2e)', () => {
     // الحذف ناعم و`slug` فريد على مستوى الجدول كله: بلا تحرير المعرّف يجتاز
     // الإنشاء الجديدُ فحصَ التكرار ثم ينفجر الإدراج بخطأ خادم.
     const created = await asAdmin(http().post('/api/courses'))
-      .send({ title: 'دورة مؤقتة', slug: 'temp-course', price: 0, isFree: true })
+      .send({
+        title: 'دورة مؤقتة',
+        slug: 'temp-course',
+        price: 0,
+        isFree: true,
+      })
       .expect(201);
     const tempId = unwrap<{ id: string }>(created.body).id;
 
@@ -119,7 +126,12 @@ describeE2E('مسار التعلّم (e2e)', () => {
     await asAdmin(http().delete(`/api/courses/${tempId}`)).expect(200);
 
     await asAdmin(http().post('/api/courses'))
-      .send({ title: 'دورة بنفس المعرّف', slug: 'temp-course', price: 0, isFree: true })
+      .send({
+        title: 'دورة بنفس المعرّف',
+        slug: 'temp-course',
+        price: 0,
+        isFree: true,
+      })
       .expect(201);
   });
 
@@ -201,7 +213,9 @@ describeE2E('مسار التعلّم (e2e)', () => {
       .expect(201);
     quizId = unwrap<{ id: string }>(quizRes.body).id;
 
-    const questionRes = await asAdmin(http().post(`/api/quizzes/${quizId}/questions`))
+    const questionRes = await asAdmin(
+      http().post(`/api/quizzes/${quizId}/questions`),
+    )
       .send({
         type: 'MCQ',
         text: 'أي مما يلي مثال على التوثيق؟',
@@ -246,10 +260,12 @@ describeE2E('مسار التعلّم (e2e)', () => {
   });
 
   it('لا تكشف نسخة الطالب الإجابات الصحيحة', async () => {
-    const res = await asAdmin(http().get(`/api/quizzes/${quizId}/manage`)).expect(200);
-    const managed = unwrap<{ questions: { options: { isCorrect: boolean }[] }[] }>(
-      res.body,
-    );
+    const res = await asAdmin(
+      http().get(`/api/quizzes/${quizId}/manage`),
+    ).expect(200);
+    const managed = unwrap<{
+      questions: { options: { isCorrect: boolean }[] }[];
+    }>(res.body);
     // نسخة المرشد تكشفها
     expect(managed.questions[0]?.options.some((o) => o.isCorrect)).toBe(true);
   });
@@ -264,7 +280,9 @@ describeE2E('مسار التعلّم (e2e)', () => {
   });
 
   it('يسجّل الطالب في الدورة المجانية', async () => {
-    await asStudent(http().post('/api/enrollments')).send({ courseId }).expect(201);
+    await asStudent(http().post('/api/enrollments'))
+      .send({ courseId })
+      .expect(201);
   });
 
   it('يقرأ الطالب الهيكل كاملاً بالاختبارات وبلا إجابات صحيحة', async () => {
@@ -292,17 +310,21 @@ describeE2E('مسار التعلّم (e2e)', () => {
     // المرفق الذي أضافه المرشد يصل الطالب في المسار نفسه
     const text = lessons.find((l) => l.id === textLessonId)!;
     expect(text.resources).toHaveLength(1);
-    expect(text.resources[0]!.fileUrl).toBe('https://files.etra.test/unit-1.pdf');
+    expect(text.resources[0]!.fileUrl).toBe(
+      'https://files.etra.test/unit-1.pdf',
+    );
     // الحماية الحرجة: لا أسئلة ولا إجابات في مسار الهيكل
     expect(JSON.stringify(structure)).not.toContain('isCorrect');
     expect(JSON.stringify(structure)).not.toContain('كلمة المرور');
   });
 
   it('يحجب الإجابة الصحيحة عن نسخة الطالب من الاختبار', async () => {
-    const res = await asStudent(http().get(`/api/quizzes/${quizId}`)).expect(200);
-    const quiz = unwrap<{ questions: Array<{ options: Record<string, unknown>[] }> }>(
-      res.body,
+    const res = await asStudent(http().get(`/api/quizzes/${quizId}`)).expect(
+      200,
     );
+    const quiz = unwrap<{
+      questions: Array<{ options: Record<string, unknown>[] }>;
+    }>(res.body);
     for (const option of quiz.questions[0]!.options) {
       expect(option).not.toHaveProperty('isCorrect');
     }
@@ -324,7 +346,9 @@ describeE2E('مسار التعلّم (e2e)', () => {
         completed: true,
       })
       .expect(201);
-    const progress = unwrap<{ progressPercent: number; completed: boolean }>(res.body);
+    const progress = unwrap<{ progressPercent: number; completed: boolean }>(
+      res.body,
+    );
     expect(progress.progressPercent).toBe(50);
     expect(progress.completed).toBe(false);
   });
@@ -339,7 +363,8 @@ describeE2E('مسار التعلّم (e2e)', () => {
     }>(res.body);
     expect(enrollment.progressPercent).toBe(50);
     expect(
-      enrollment.lessonProgress.find((row) => row.lessonId === videoLessonId)?.status,
+      enrollment.lessonProgress.find((row) => row.lessonId === videoLessonId)
+        ?.status,
     ).toBe('COMPLETED');
   });
 
@@ -351,17 +376,26 @@ describeE2E('مسار التعلّم (e2e)', () => {
     ).expect(201);
     const attemptId = unwrap<{ id: string }>(startRes.body).id;
 
-    const quizRes = await asStudent(http().get(`/api/quizzes/${quizId}`)).expect(200);
+    const quizRes = await asStudent(
+      http().get(`/api/quizzes/${quizId}`),
+    ).expect(200);
     const quiz = unwrap<{
-      questions: Array<{ id: string; options: Array<{ id: string; text: string }> }>;
+      questions: Array<{
+        id: string;
+        options: Array<{ id: string; text: string }>;
+      }>;
     }>(quizRes.body);
-    const correct = quiz.questions[0]!.options.find((o) => o.text === 'كلمة المرور')!;
+    const correct = quiz.questions[0]!.options.find(
+      (o) => o.text === 'كلمة المرور',
+    )!;
 
     const submitRes = await asStudent(
       http().post(`/api/quizzes/attempts/${attemptId}/submit`),
     )
       .send({
-        answers: [{ questionId: quiz.questions[0]!.id, selectedOptionId: correct.id }],
+        answers: [
+          { questionId: quiz.questions[0]!.id, selectedOptionId: correct.id },
+        ],
       })
       .expect(201);
     const outcome = unwrap<{ score: number; passed: boolean }>(submitRes.body);
@@ -388,7 +422,9 @@ describeE2E('مسار التعلّم (e2e)', () => {
     await asAdmin(http().patch(`/api/quizzes/questions/${questionId}`))
       .send({ text: 'نص معدَّل بعد الإجابات' })
       .expect(400);
-    await asAdmin(http().delete(`/api/quizzes/questions/${questionId}`)).expect(400);
+    await asAdmin(http().delete(`/api/quizzes/questions/${questionId}`)).expect(
+      400,
+    );
   });
 
   // ──────────────────────── الإتمام وإصدار الشهادة ────────────────────────
@@ -397,11 +433,15 @@ describeE2E('مسار التعلّم (e2e)', () => {
     const res = await asStudent(http().post('/api/enrollments/progress'))
       .send({ lessonId: textLessonId, watchedSeconds: 0, completed: true })
       .expect(201);
-    const progress = unwrap<{ progressPercent: number; completed: boolean }>(res.body);
+    const progress = unwrap<{ progressPercent: number; completed: boolean }>(
+      res.body,
+    );
     expect(progress.progressPercent).toBe(100);
     expect(progress.completed).toBe(true);
 
-    const certificates = await prisma.certificate.findMany({ where: { courseId } });
+    const certificates = await prisma.certificate.findMany({
+      where: { courseId },
+    });
     expect(certificates).toHaveLength(1);
     expect(certificates[0]!.status).toBe('ISSUED');
   });
@@ -422,7 +462,9 @@ describeE2E('مسار التعلّم (e2e)', () => {
   });
 
   it('يختفي المرفق المحذوف عن الطالب', async () => {
-    await asAdmin(http().delete(`/api/content/resources/${resourceId}`)).expect(200);
+    await asAdmin(http().delete(`/api/content/resources/${resourceId}`)).expect(
+      200,
+    );
 
     const res = await asStudent(
       http().get(`/api/courses/${courseId}/structure`),
@@ -437,10 +479,39 @@ describeE2E('مسار التعلّم (e2e)', () => {
   });
 
   it('يُدرج الشهادة في قائمة الطالب برمز التحقق', async () => {
-    const res = await asStudent(http().get('/api/certificates/mine')).expect(200);
-    const rows = unwrap<Array<{ verificationCode: string; status: string }>>(res.body);
+    const res = await asStudent(http().get('/api/certificates/mine')).expect(
+      200,
+    );
+    const rows = unwrap<Array<{ verificationCode: string; status: string }>>(
+      res.body,
+    );
     expect(rows).toHaveLength(1);
     expect(rows[0]!.verificationCode).toBeTruthy();
     expect(rows[0]!.status).toBe('ISSUED');
+  });
+  it('excludes deleted completed lessons from the progress numerator', async () => {
+    await prisma.lesson.update({
+      where: { id: videoLessonId },
+      data: { deletedAt: new Date() },
+    });
+    const res = await asStudent(http().post('/api/enrollments/progress'))
+      .send({ lessonId: textLessonId, watchedSeconds: 0, completed: true })
+      .expect(201);
+    expect(unwrap<{ progressPercent: number }>(res.body).progressPercent).toBe(
+      100,
+    );
+  });
+
+  it('rejects reads and writes after enrollment expiry', async () => {
+    await prisma.enrollment.updateMany({
+      where: { courseId },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    await asStudent(http().get(`/api/enrollments/${courseId}/progress`)).expect(
+      404,
+    );
+    await asStudent(http().post('/api/enrollments/progress'))
+      .send({ lessonId: textLessonId, watchedSeconds: 0, completed: true })
+      .expect(400);
   });
 });

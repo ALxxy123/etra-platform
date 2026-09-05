@@ -7,6 +7,8 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { Cron, CronExpression } from "@nestjs/schedule";
+import { PaymentLockService } from "./payment-lock.service";
 import type { Payment, SubscriptionPlan } from "@prisma/client";
 import { DEFAULT_CURRENCY } from "@etra/constants";
 import type {
@@ -24,11 +26,7 @@ import { MailService } from "../mail/mail.service";
 import { paymentReceiptEmail } from "../mail/mail.templates";
 import { CouponsService } from "../coupons/coupons.service";
 import type { PurchaseContext } from "../coupons/coupon-discount";
-import {
-  finalize,
-  studentCut,
-  type PriceBreakdown,
-} from "./checkout-pricing";
+import { finalize, studentCut, type PriceBreakdown } from "./checkout-pricing";
 import { PricingService } from "../settings/pricing.service";
 import { BootcampsService } from "../courses/bootcamps.service";
 import { BadgeDispatcher } from "../badges/badge.dispatcher";
@@ -46,7 +44,7 @@ import {
   type VerifiedWebhook,
 } from "./providers/payment-provider.interface";
 
-/** سقف صفوف دفتر المعاملات في لوحة الإدارة — تُعلنه الواجهة عند بلوغه. */
+/** Legacy array endpoint limit; the admin UI uses listPageForAdmin. */
 export const ADMIN_PAYMENTS_LIMIT = 100;
 
 /**
@@ -80,6 +78,7 @@ export class PaymentsService {
     private readonly pricing: PricingService,
     private readonly bootcamps: BootcampsService,
     private readonly badges: BadgeDispatcher,
+    private readonly paymentLock: PaymentLockService,
   ) {}
 
   /**
@@ -121,7 +120,9 @@ export class PaymentsService {
       studentDiscountAmount:
         breakdown.studentDiscount > 0 ? breakdown.studentDiscount : undefined,
       studentDiscountPctSnapshot:
-        breakdown.studentDiscount > 0 ? breakdown.studentDiscountPct : undefined,
+        breakdown.studentDiscount > 0
+          ? breakdown.studentDiscountPct
+          : undefined,
     };
   }
 
@@ -405,8 +406,22 @@ export class PaymentsService {
       return;
     }
 
+    await this.paymentLock.run(payment.id, async () => {
+      const current = await this.prisma.payment.findUnique({
+        where: { id: payment.id },
+      });
+      if (!current) throw new NotFoundException("الدفعة غير موجودة");
+      await this.handleVerifiedPayment(current, verified);
+    });
+  }
+
+  private async handleVerifiedPayment(
+    payment: Payment,
+    verified: VerifiedWebhook,
+  ): Promise<void> {
+    if (payment.status === "REFUNDED" && verified.status !== "refunded") return;
     if (verified.status === "refunded") {
-      await this.refundPayment(payment);
+      await this.refundPaymentLocked(payment);
       return;
     }
 
@@ -461,7 +476,7 @@ export class PaymentsService {
       }
     }
 
-    await this.settlePayment(payment, verified.status === "paid");
+    await this.settlePaymentLocked(payment, verified.status === "paid");
   }
 
   /**
@@ -480,12 +495,25 @@ export class PaymentsService {
     input: { reason: RefundReason; note?: string; override?: boolean },
     actorId: string,
   ): Promise<{ status: string }> {
+    return this.paymentLock.run(paymentId, () =>
+      this.refundByAdminLocked(paymentId, input, actorId),
+    );
+  }
+
+  private async refundByAdminLocked(
+    paymentId: string,
+    input: { reason: RefundReason; note?: string; override?: boolean },
+    actorId: string,
+  ): Promise<{ status: string }> {
     const { reason, note, override = false } = input;
     const payment = await this.prisma.payment.findUnique({
       where: { id: paymentId },
     });
     if (!payment) throw new NotFoundException("الدفعة غير موجودة");
-    if (payment.status === "REFUNDED") return { status: "REFUNDED" };
+    if (payment.status === "REFUNDED") {
+      if (payment.settlementPending) await this.refundPaymentLocked(payment);
+      return { status: "REFUNDED" };
+    }
     if (payment.status !== "PAID") {
       throw new BadRequestException("لا تُستردّ إلا دفعة مدفوعة");
     }
@@ -533,7 +561,7 @@ export class PaymentsService {
 
     // الوصول يُسحب هنا دائماً — لا مسار في `refundByAdmin` يستردّ المال ويُبقي
     // الوصول، لا بتجاوز ولا بغيره.
-    await this.refundPayment(payment);
+    await this.refundPaymentLocked(payment);
 
     await this.recordRefundAudit(payment, {
       actorId,
@@ -597,9 +625,17 @@ export class PaymentsService {
   /** الضابطان معاً بقراءة واحدة — يقرؤهما التنفيذُ والعرضُ ودفترُ التدقيق. */
   private async refundGate(payment: Payment) {
     const days = daysSincePayment(payment.paidAt);
+    const course = payment.courseId
+      ? await this.prisma.course.findUnique({
+          where: { id: payment.courseId },
+          select: { kind: true, deliveryMode: true },
+        })
+      : null;
+    const liveBootcamp =
+      course?.kind === "BOOTCAMP" && course.deliveryMode === "LIVE";
     return {
       daysSincePayment: days,
-      outsideWindow: !isWithinRefundWindow(payment.paidAt),
+      outsideWindow: !liveBootcamp && !isWithinRefundWindow(payment.paidAt),
       bootcampStarted: await this.bootcamps.hasStarted(payment.courseId),
     };
   }
@@ -658,54 +694,69 @@ export class PaymentsService {
    * استرداد: نسحب ما اشتراه العميل. بدون هذا يبقى وصوله للمحتوى بعد استرجاع ماله.
    * idempotent — تكرار الحدث لا يغيّر شيئاً.
    */
-  private async refundPayment(payment: Payment): Promise<void> {
-    if (payment.status === "REFUNDED") return;
-
+  private async refundPaymentLocked(payment: Payment): Promise<void> {
+    if (payment.status === "REFUNDED" && !payment.settlementPending) return;
+    // The financial state is durable before side effects. A restart resumes unfinished work.
+    if (payment.status !== "PAID" && payment.status !== "REFUNDED") {
+      throw new BadRequestException("لا تُستردّ إلا دفعة مدفوعة");
+    }
     await this.prisma.payment.update({
       where: { id: payment.id },
-      data: { status: "REFUNDED", refundedAt: new Date() },
+      data: {
+        status: "REFUNDED",
+        refundedAt: payment.refundedAt ?? new Date(),
+        settlementPending: true,
+        settlementRetryAt: new Date(),
+      },
     });
-
-    if (payment.type === "ONE_TIME" && payment.courseId) {
-      await this.enrollments.revokeAfterRefund(
-        payment.userId,
-        payment.courseId,
-      );
-    } else if (payment.type === "SUBSCRIPTION" && payment.subscriptionId) {
-      await this.subscriptions.cancelFromProvider(payment.subscriptionId);
-    }
-
-    /*
-     * عكس حصّة المرشد: المال عاد للعميل، فلا يبقى مستحقّاً لأحد.
-     *
-     * بقيد مقابل لا بحذف القيد الأصلي — السجلّ المالي يُقرأ تاريخاً، ومحو ما
-     * حدث يجعل الرصيد غير قابل للتفسير.
-     */
+    let failed = false;
+    const step = async (name: string, run: () => Promise<unknown>) => {
+      try {
+        await run();
+        return true;
+      } catch (error) {
+        failed = true;
+        this.logger.error(`استرداد ${payment.id}: ${name}: ${String(error)}`);
+        return false;
+      }
+    };
+    const accessRemoved =
+      !!payment.accessRevokedAt ||
+      (await step("سحب الوصول", async () => {
+        if (payment.type === "ONE_TIME" && payment.courseId) {
+          await this.enrollments.revokeAfterRefund(
+            payment.userId,
+            payment.courseId,
+          );
+        } else if (payment.type === "SUBSCRIPTION" && payment.subscriptionId) {
+          await this.subscriptions.cancelFromProvider(payment.subscriptionId);
+        }
+        await this.prisma.payment.update({
+          where: { id: payment.id },
+          data: { accessRevokedAt: new Date() },
+        });
+      }));
     if (payment.earningMentorId && payment.mentorShareAmount) {
-      await this.wallet
-        .reverseMentorShare({
-          mentorId: payment.earningMentorId,
+      await step("عكس حصة المرشد", () =>
+        this.wallet.reverseMentorShare({
+          mentorId: payment.earningMentorId!,
           paymentId: payment.id,
           amount: Number(payment.mentorShareAmount),
-        })
-        .catch((error: unknown) => {
-          this.logger.error(
-            `تعذّر عكس حصّة المرشد للدفعة ${payment.id}: ${String(error)}`,
-          );
-        });
+        }),
+      );
     }
-
-    await this.notifications.create({
-      userId: payment.userId,
-      type: "PAYMENT",
-      title: "تم استرداد مبلغ دفعتك",
-      message:
-        `تم استرداد ${Number(payment.amount)} ${payment.currency}، ` +
-        "وأُوقف الوصول المرتبط بهذه العملية.",
-      data: { paymentId: payment.id },
-    });
-
-    this.logger.log(`استرداد الدفعة ${payment.id} وسحب الوصول المرتبط بها`);
+    if (accessRemoved)
+      await step("إشعار الاسترداد", () =>
+        this.notifications.create({
+          userId: payment.userId,
+          type: "PAYMENT",
+          title: "تم استرداد مبلغ دفعتك",
+          message: `تم استرداد ${Number(payment.amount)} ${payment.currency}، وأُوقف الوصول المرتبط بهذه العملية.`,
+          data: { paymentId: payment.id },
+          dedupeKey: `payment:${payment.id}:refunded`,
+        }),
+      );
+    await this.completeSettlementAttempt(payment.id, failed);
   }
 
   /**
@@ -916,13 +967,7 @@ export class PaymentsService {
     });
   }
 
-  /**
-   * آخر `ADMIN_PAYMENTS_LIMIT` معاملة.
-   *
-   * ⚠️ سقفٌ صلب بلا ترقيم: ما يتجاوزه **لا يظهر ولا يُصدَّر**. الواجهة تُعلن
-   * بلوغ السقف صراحةً (لا تصمت عليه) لأن دفتراً مالياً مبتوراً بصمت أسوأ من
-   * دفتر يقول إنه مبتور. الترقيم الكامل عمل لاحق.
-   */
+  /** Compatibility endpoint. New consumers must use the paginated endpoint. */
   listAllForAdmin() {
     return this.prisma.payment.findMany({
       orderBy: { createdAt: "desc" },
@@ -933,6 +978,41 @@ export class PaymentsService {
         subscription: { select: { plan: true, status: true } },
       },
     });
+  }
+
+  async listPageForAdmin(page = 1, pageSize = 50) {
+    if (
+      !Number.isSafeInteger(page) ||
+      page < 1 ||
+      !Number.isSafeInteger(pageSize) ||
+      pageSize < 1 ||
+      pageSize > 100
+    ) {
+      throw new BadRequestException("رقم الصفحة أو حجمها غير صالح");
+    }
+    const [items, total] = await this.prisma.$transaction(
+      [
+        this.prisma.payment.findMany({
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+          include: {
+            user: { select: { fullName: true, email: true } },
+            course: { select: { title: true } },
+            subscription: { select: { plan: true, status: true } },
+          },
+        }),
+        this.prisma.payment.count(),
+      ],
+      { isolationLevel: "RepeatableRead" },
+    );
+    return {
+      items,
+      total,
+      page,
+      pageSize,
+      totalPages: Math.ceil(total / pageSize),
+    };
   }
 
   async adminSummary() {
@@ -1002,125 +1082,92 @@ export class PaymentsService {
     payment: Payment,
     paid: boolean,
   ): Promise<Payment> {
-    if (payment.status === "PAID") return payment;
+    return this.paymentLock.run(payment.id, async () => {
+      const current = await this.prisma.payment.findUnique({
+        where: { id: payment.id },
+      });
+      if (!current) throw new NotFoundException("الدفعة غير موجودة");
+      return this.settlePaymentLocked(current, paid);
+    });
+  }
+
+  private async settlePaymentLocked(
+    payment: Payment,
+    paid: boolean,
+  ): Promise<Payment> {
+    if (payment.status === "REFUNDED") return payment;
     if (!paid) {
-      if (payment.status === "FAILED") return payment;
+      if (payment.status === "PAID" || payment.status === "FAILED")
+        return payment;
       return this.prisma.payment.update({
         where: { id: payment.id },
         data: { status: "FAILED" },
       });
     }
-
+    if (payment.status === "PAID" && !payment.settlementPending) return payment;
     const updated = await this.prisma.payment.update({
       where: { id: payment.id },
-      data: { status: "PAID", paidAt: new Date() },
+      data: {
+        status: "PAID",
+        paidAt: payment.paidAt ?? new Date(),
+        settlementPending: true,
+        settlementRetryAt: new Date(),
+      },
     });
-
-    // منح الوصول لا يُسقط بقية التسوية: الدفعة صارت PAID قبل هذه النقطة،
-    // فرمي استثناء هنا (مثلاً تسجيل قائم أصلاً) كان يمنع الفاتورة
-    // والإشعار وتسجيل الكوبون **نهائياً** — إعادة إرسال الـwebhook تعود
-    // مبكراً لأن الحالة PAID. الفشل يُسجَّل ويُكمَّل الباقي.
-    try {
-      if (payment.type === "ONE_TIME" && payment.courseId) {
-        await this.enrollments.enrollAfterPayment(
-          payment.userId,
-          payment.courseId,
-        );
-        // بعد منح الوصول لا قبله: المقعد الأخير قد يكون بيع لغيره أثناء وجود
-        // العميل في البوابة، والمال أُخذ. فيُمنح الوصول أولاً ثم يُنبَّه الأدمن،
-        // حتى لا يكلّف تنبيهٌ فاشل العميلَ وصولَه.
-        await this.bootcamps.noteOversellAtSettlement(
-          payment.courseId,
-          payment.userId,
-        );
-      } else if (payment.type === "SUBSCRIPTION" && payment.subscriptionId) {
-        const sub = await this.subscriptions.activate(payment.subscriptionId);
-        if (sub.ambassadorId) {
-          await this.ambassadors.recordReferral({
-            ambassadorId: sub.ambassadorId,
-            subscriptionId: sub.id,
-            referredUserId: payment.userId,
-          });
-        }
+    let failed = false;
+    const step = async (name: string, run: () => Promise<unknown>) => {
+      try {
+        await run();
+      } catch (error) {
+        failed = true;
+        this.logger.error(`تسوية ${payment.id}: ${name}: ${String(error)}`);
       }
-    } catch (error) {
-      this.logger.error(
-        `الدفعة ${payment.id} دُفعت لكن تعذّر منح الوصول المرتبط بها: ${String(error)}`,
-      );
-      /*
-       * سطرٌ في سجلّ لا يقرأه أحد ليس تبليغاً — نفس منطق `reportOrphanWebhook`.
-       *
-       * هنا الحالة أسوأ من «مال بلا سجلّ»: المال وصل، والسجلّ عندنا، والدفعة
-       * `PAID` — والعميل وحده بلا ما اشترى. لا شيء يعيد المحاولة (إعادة إرسال
-       * الـwebhook تعود مبكراً لأن الحالة صارت `PAID`)، فالتسوية عمل بشري
-       * يلزم أن يعرف الأدمن أنه مطلوب منه.
-       */
-      await this.notifications
-        .notifyAdmins({
-          type: "PAYMENT",
-          title: "دفعة تمّت بلا منح وصول",
-          message:
-            `الدفعة ${payment.id} للمستخدم ${payment.userId} صارت مدفوعة، ` +
-            `لكن تعذّر منح الوصول المرتبط بها. امنحه يدوياً من لوحة الإدارة. ` +
-            `السبب: ${String(error)}`,
-        })
-        .catch(() => undefined);
-    }
-
-    // الكوبون يُستهلك عند الدفع لا عند إنشاء العملية — السلال المهجورة
-    // لا تستنزف الحصة. الفشل هنا لا يُسقط شراءً تمّ فعلاً.
-    if (payment.couponId) {
-      await this.coupons
-        .recordRedemption({
-          couponId: payment.couponId,
+    };
+    if (!payment.accessGrantedAt)
+      await step("منح الوصول", async () => {
+        if (payment.type === "ONE_TIME" && payment.courseId) {
+          await this.enrollments.enrollAfterPayment(
+            payment.userId,
+            payment.courseId,
+          );
+          await this.bootcamps.noteOversellAtSettlement(
+            payment.courseId,
+            payment.userId,
+          );
+        } else if (payment.type === "SUBSCRIPTION" && payment.subscriptionId) {
+          const sub = await this.subscriptions.activate(payment.subscriptionId);
+          if (sub.ambassadorId)
+            await this.ambassadors.recordReferral({
+              ambassadorId: sub.ambassadorId,
+              subscriptionId: sub.id,
+              referredUserId: payment.userId,
+            });
+        }
+        await this.prisma.payment.update({
+          where: { id: payment.id },
+          data: { accessGrantedAt: new Date() },
+        });
+      });
+    if (payment.couponId)
+      await step("تسجيل الكوبون", () =>
+        this.coupons.recordRedemption({
+          couponId: payment.couponId!,
           userId: payment.userId,
           paymentId: payment.id,
           discountAmount: Number(payment.discountAmount ?? 0),
-        })
-        .catch((error: unknown) => {
-          this.logger.error(
-            `تعذّر تسجيل استهلاك كوبون الدفعة ${payment.id}: ${String(error)}`,
-          );
-        });
-    }
-
-    /*
-     * قيد حصّة المرشد في محفظته.
-     *
-     * اللقطة مأخوذة وقت البيع (`mentorShareAmount`)، فالقيد يستعملها لا نسبة
-     * تُحسب الآن — تغيير النسبة لاحقاً لا يُعيد كتابة ما استُحقّ.
-     *
-     * والفشل يُسجَّل ولا يُرمى، كالفاتورة والإشعار: العميل دفع ووصوله للمحتوى
-     * أهمّ. والقيد **قابل لإعادة التشغيل** بأمان بفضل قيد التفرّد، فيمكن
-     * ردمه لاحقاً بلا خطر ازدواج.
-     */
-    if (updated.earningMentorId && updated.mentorShareAmount) {
-      await this.wallet
-        .creditMentorShare({
-          mentorId: updated.earningMentorId,
-          paymentId: updated.id,
-          amount: Number(updated.mentorShareAmount),
-        })
-        .catch((error: unknown) => {
-          this.logger.error(
-            `تعذّر قيد حصّة المرشد للدفعة ${updated.id} — يلزم ردمها يدوياً: ${String(error)}`,
-          );
-        });
-    }
-
-    /*
-     * أوسمة الشراء.
-     *
-     * حدثان: «أول عملية شراء» و«بلغ عدداً من المشتريات» — منفصلان ليمكن
-     * إعدادهما وسامَين مستقلَّين من اللوحة بلا شروط متداخلة.
-     *
-     * ⚠️ **لا يُرمى من هنا بأي حال.** المال انتقل فعلاً، وكل ما بعد `PAID`
-     * في هذه الدالة مُبتلَع عمداً (الفاتورة والإيصال والإشعار كذلك). ووسام
-     * لا يُمنح خسارة تُصلَح بإعادة التشغيل، أما دفعة تفشل بعد الدفع فلا.
-     */
+        }),
+      );
+    if (payment.earningMentorId && payment.mentorShareAmount)
+      await step("حصة المرشد", () =>
+        this.wallet.creditMentorShare({
+          mentorId: payment.earningMentorId!,
+          paymentId: payment.id,
+          amount: Number(payment.mentorShareAmount),
+        }),
+      );
     for (const eventType of ["FIRST_PURCHASE", "PURCHASE_COUNT"] as const) {
-      await this.badges
-        .dispatch({
+      await step("وسام الشراء", () =>
+        this.badges.dispatch({
           userId: payment.userId,
           eventType,
           sourceEventId: `payment:${payment.id}:${eventType}`,
@@ -1129,25 +1176,76 @@ export class PaymentsService {
             amount: Number(payment.amount),
             courseId: payment.courseId ?? undefined,
           },
-        })
-        .catch((error: unknown) => {
-          this.logger.error(
-            `تعذّر بثّ حدث وسام للدفعة ${payment.id}: ${String(error)}`,
-          );
-        });
+        }),
+      );
     }
+    await step("إشعار الدفع", () =>
+      this.notifications.create({
+        userId: payment.userId,
+        type: "PAYMENT",
+        title: "تم استلام الدفع",
+        message: `تم تأكيد دفعتك بمبلغ ${Number(payment.amount)} ${payment.currency}`,
+        data: { paymentId: payment.id },
+        dedupeKey: `payment:${payment.id}:paid`,
+      }),
+    );
+    // Independent from notification delivery: a failed notification cannot prevent the invoice.
+    await step("الفاتورة والإيصال", () => this.emailReceipt(updated));
+    await this.completeSettlementAttempt(payment.id, failed);
+    return { ...updated, settlementPending: failed };
+  }
 
-    await this.notifications.create({
-      userId: payment.userId,
-      type: "PAYMENT",
-      title: "تم استلام الدفع",
-      message: `تم تأكيد دفعتك بمبلغ ${Number(payment.amount)} ${payment.currency}`,
-      data: { paymentId: payment.id },
+  private async completeSettlementAttempt(
+    paymentId: string,
+    failed: boolean,
+  ): Promise<void> {
+    await this.prisma.payment.update({
+      where: { id: paymentId },
+      data: {
+        settlementPending: failed,
+        settlementRetryAt: failed ? new Date(Date.now() + 60_000) : null,
+      },
     });
+    if (failed)
+      await this.notifications.notifyAdmins({
+        type: "PAYMENT",
+        title: "عملية مالية تحتاج استكمالاً",
+        message: `تعثّرت بعض خطوات العملية ${paymentId}. ستُعاد المحاولة تلقائياً؛ راجعها إذا استمر التعثّر.`,
+        data: { paymentId },
+        dedupeKey: `payment:${paymentId}:reconciliation`,
+      });
+  }
 
-    await this.emailReceipt(updated);
-
-    return updated;
+  @Cron(CronExpression.EVERY_MINUTE, { name: "payment-reconciliation" })
+  async retryPendingSettlements(): Promise<void> {
+    const candidates = await this.prisma.payment.findMany({
+      where: {
+        settlementPending: true,
+        OR: [
+          { settlementRetryAt: null },
+          { settlementRetryAt: { lte: new Date() } },
+        ],
+        status: { in: ["PAID", "REFUNDED"] },
+      },
+      orderBy: [{ settlementRetryAt: "asc" }, { id: "asc" }],
+      take: 50,
+    });
+    for (const candidate of candidates) {
+      try {
+        await this.paymentLock.run(candidate.id, async () => {
+          const current = await this.prisma.payment.findUnique({
+            where: { id: candidate.id },
+          });
+          if (!current?.settlementPending) return;
+          if (current.status === "REFUNDED")
+            await this.refundPaymentLocked(current);
+          else if (current.status === "PAID")
+            await this.settlePaymentLocked(current, true);
+        });
+      } catch (error) {
+        this.logger.error(`تعذّر استكمال ${candidate.id}: ${String(error)}`);
+      }
+    }
   }
 
   /**
@@ -1155,40 +1253,32 @@ export class PaymentsService {
    * الفشل يُسجَّل فقط، لأن العميل دفع ووصوله للمحتوى أهم من إشعار.
    */
   private async emailReceipt(payment: Payment): Promise<void> {
-    try {
-      const [user, invoice] = await Promise.all([
-        this.prisma.user.findUnique({
-          where: { id: payment.userId },
-          select: { email: true, fullName: true },
-        }),
-        this.invoices.issueForPayment(payment).catch((error: unknown) => {
-          this.logger.error(
-            `تعذّر إصدار فاتورة الدفعة ${payment.id}: ${String(error)}`,
-          );
-          return null;
-        }),
-      ]);
-      if (!user) return;
-
-      const webOrigin = this.config.get<string>("WEB_ORIGIN");
-      await this.mail.send(
-        paymentReceiptEmail({
-          to: user.email,
-          fullName: user.fullName,
-          description: payment.description ?? "عملية شراء في إترا",
-          amount: Number(payment.amount),
-          currency: payment.currency,
-          paymentId: payment.id,
-          invoiceUrl:
-            invoice && webOrigin
-              ? `${webOrigin}/student/invoices?id=${invoice.id}`
-              : undefined,
-        }),
-      );
-    } catch (error) {
-      this.logger.error(
-        `تعذّر إرسال إيصال الدفعة ${payment.id}: ${String(error)}`,
-      );
-    }
+    const invoice = await this.invoices.issueForPayment(payment);
+    if (payment.receiptSentAt || !this.mail.isConfigured) return;
+    const user = await this.prisma.user.findUnique({
+      where: { id: payment.userId },
+      select: { email: true, fullName: true },
+    });
+    if (!user) return;
+    const webOrigin = this.config.get<string>("WEB_ORIGIN");
+    const sent = await this.mail.send(
+      paymentReceiptEmail({
+        to: user.email,
+        fullName: user.fullName,
+        description: payment.description ?? "عملية شراء في إترا",
+        amount: Number(payment.amount),
+        currency: payment.currency,
+        paymentId: payment.id,
+        invoiceUrl:
+          invoice && webOrigin
+            ? `${webOrigin}/student/invoices?id=${invoice.id}`
+            : undefined,
+      }),
+    );
+    if (!sent) throw new Error("تعذّر إرسال إيصال الدفع");
+    await this.prisma.payment.update({
+      where: { id: payment.id },
+      data: { receiptSentAt: new Date() },
+    });
   }
 }

@@ -1,5 +1,7 @@
 import {
   Body,
+  DefaultValuePipe,
+  ParseIntPipe,
   Controller,
   ForbiddenException,
   Get,
@@ -102,6 +104,16 @@ export class PaymentsController {
   @Get('admin')
   adminList() {
     return this.payments.listAllForAdmin();
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get('admin/page')
+  adminPage(
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
+    @Query('pageSize', new DefaultValuePipe(50), ParseIntPipe) pageSize: number,
+  ) {
+    return this.payments.listPageForAdmin(page, pageSize);
   }
 
   /**

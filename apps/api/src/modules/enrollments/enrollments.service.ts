@@ -13,6 +13,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import type { UpdateProgressInput } from '@etra/validators';
 import { BadgeDispatcher } from '../badges/badge.dispatcher';
+import { isActiveEnrollment } from './enrollment-active';
 
 @Injectable()
 export class EnrollmentsService {
@@ -43,7 +44,7 @@ export class EnrollmentsService {
    * والتقدّم لو أعاد الطالب الشراء لاحقاً. لا يرمي إن لم يوجد تسجيل.
    */
   async revokeAfterRefund(studentId: string, courseId: string): Promise<void> {
-    await this.revokeAccess(studentId, courseId, 'استرداد');
+    await this.revokeAccess(studentId, courseId, 'استرداد', true);
   }
 
   /**
@@ -58,6 +59,7 @@ export class EnrollmentsService {
     studentId: string,
     courseId: string,
     context: string,
+    requireRosterSync = false,
   ): Promise<void> {
     await this.prisma.enrollment.updateMany({
       where: { studentId, courseId, status: { not: 'CANCELLED' } },
@@ -65,9 +67,10 @@ export class EnrollmentsService {
     });
 
     // يُسحب الوصول للجلسات المجدولة وحدها؛ ما حضره الطالب يبقى في السجلّ.
-    await this.roster.syncQuietly(context, () =>
-      this.roster.removeStudentFromCourseSessions(courseId, studentId),
-    );
+    const syncRoster = () =>
+      this.roster.removeStudentFromCourseSessions(courseId, studentId);
+    if (requireRosterSync) await syncRoster();
+    else await this.roster.syncQuietly(context, syncRoster);
   }
 
   /**
@@ -129,6 +132,7 @@ export class EnrollmentsService {
         enrolledAt: true,
         progressPercent: true,
         lessonProgress: {
+          where: { lesson: { deletedAt: null, module: { deletedAt: null } } },
           select: { status: true, watchedSeconds: true, updatedAt: true },
         },
       },
@@ -149,7 +153,17 @@ export class EnrollmentsService {
     );
 
     return {
-      progressPercent: enrollment.progressPercent,
+      progressPercent:
+        lessonsTotal === 0
+          ? 0
+          : Math.min(
+              100,
+              Math.round(
+                (rows.filter((row) => row.status === 'COMPLETED').length /
+                  lessonsTotal) *
+                  100,
+              ),
+            ),
       lessonsCompleted: rows.filter((row) => row.status === 'COMPLETED').length,
       lessonsTotal,
       watchedSeconds: rows.reduce((sum, row) => sum + row.watchedSeconds, 0),
@@ -163,17 +177,15 @@ export class EnrollmentsService {
    * هل يملك الطالب وصولاً سارياً لهذه الدورة؟ يستخدمه إنشاء الدفع ليمنع
    * شراءً مكرراً لا يضيف شيئاً (نفس شرط التعارض في createEnrollment).
    */
-  async hasLiveEnrollment(studentId: string, courseId: string): Promise<boolean> {
+  async hasLiveEnrollment(
+    studentId: string,
+    courseId: string,
+  ): Promise<boolean> {
     const existing = await this.prisma.enrollment.findUnique({
       where: { studentId_courseId: { studentId, courseId } },
-      select: { status: true, deletedAt: true },
+      select: { status: true, deletedAt: true, expiresAt: true },
     });
-    return (
-      existing !== null &&
-      existing.deletedAt === null &&
-      existing.status !== 'CANCELLED' &&
-      existing.status !== 'EXPIRED'
-    );
+    return isActiveEnrollment(existing);
   }
 
   private async createEnrollment(
@@ -195,12 +207,15 @@ export class EnrollmentsService {
     const existing = await this.prisma.enrollment.findUnique({
       where: { studentId_courseId: { studentId, courseId } },
     });
-    const isLive =
-      existing !== null &&
-      existing.deletedAt === null &&
-      existing.status !== 'CANCELLED' &&
-      existing.status !== 'EXPIRED';
-    if (isLive) throw new ConflictException('أنت مسجّل في هذا المعسكر بالفعل');
+    const isLive = isActiveEnrollment(existing);
+    if (isLive && !options.allowPaid)
+      throw new ConflictException('أنت مسجّل في هذا المعسكر بالفعل');
+    // Settlement retries preserve progress and repair the roster after partial failures.
+    if (isLive && existing) {
+      if (course.kind === 'BOOTCAMP')
+        await this.roster.addStudentToCourseSessions(courseId, studentId);
+      return existing;
+    }
 
     /*
      * `mentorId` يُنسخ من الدورة عند التسجيل.
@@ -225,14 +240,22 @@ export class EnrollmentsService {
           },
         })
       : await this.prisma.enrollment.create({
-          data: { studentId, courseId, status: 'ACTIVE', mentorId: course.mentorId },
+          data: {
+            studentId,
+            courseId,
+            status: 'ACTIVE',
+            mentorId: course.mentorId,
+          },
         });
 
     // شرط `BOOTCAMP` هو ما يمنع نمو صفوف مشاركة للدورات المسجّلة: لا جلسات لها.
     if (course.kind === 'BOOTCAMP') {
-      await this.roster.syncQuietly('تسجيل', () =>
-        this.roster.addStudentToCourseSessions(courseId, studentId),
-      );
+      const syncRoster = () =>
+        this.roster.addStudentToCourseSessions(courseId, studentId);
+      // Paid settlement records failures and retries them durably. Direct free
+      // enrollment keeps its successful response after the enrollment is saved.
+      if (options.allowPaid) await syncRoster();
+      else await this.roster.syncQuietly('تسجيل مجاني', syncRoster);
     }
 
     await this.notifications.create({
@@ -271,10 +294,7 @@ export class EnrollmentsService {
      * المسارات تفحص الحالة (`ensureStudentCourseEnrollment`،
      * `updateLessonProgress`) وهذا يوافقها الآن.
      */
-    if (
-      enrollment.deletedAt ||
-      !['ACTIVE', 'COMPLETED'].includes(enrollment.status)
-    ) {
+    if (!isActiveEnrollment(enrollment)) {
       throw new NotFoundException('لست مسجّلاً في هذا المعسكر');
     }
     return enrollment;
@@ -289,17 +309,25 @@ export class EnrollmentsService {
       where: { id: input.lessonId, deletedAt: null },
       include: { module: true },
     });
-    if (!lesson) throw new NotFoundException('الدرس غير موجود');
+    if (!lesson || lesson.module.deletedAt)
+      throw new NotFoundException('الدرس غير موجود');
 
     const courseId = lesson.module.courseId;
     const enrollment = await this.prisma.enrollment.findUnique({
       where: { studentId_courseId: { studentId, courseId } },
       // نوع الدورة يلزم عند الإتمام لتمييز وسام المعسكر عن وسام الدورة.
       // يُجلب هنا لا باستعلام ثانٍ عند الإتمام: هذا نداء قائم أصلاً.
-      include: { course: { select: { kind: true } } },
+      include: {
+        course: { select: { kind: true, status: true, deletedAt: true } },
+      },
     });
-    if (!enrollment) throw new BadRequestException('لست مسجّلاً في هذا المعسكر');
-    if (!['ACTIVE', 'COMPLETED'].includes(enrollment.status)) {
+    if (!enrollment)
+      throw new BadRequestException('لست مسجّلاً في هذا المعسكر');
+    if (
+      !isActiveEnrollment(enrollment) ||
+      enrollment.course?.deletedAt ||
+      (enrollment.course?.status && enrollment.course.status !== 'PUBLISHED')
+    ) {
       throw new BadRequestException('تسجيلك في هذا المعسكر غير نشط');
     }
     if (
@@ -338,14 +366,18 @@ export class EnrollmentsService {
         where: { module: { courseId, deletedAt: null }, deletedAt: null },
       }),
       this.prisma.lessonProgress.count({
-        where: { enrollmentId: enrollment.id, status: 'COMPLETED' },
+        where: {
+          enrollmentId: enrollment.id,
+          status: 'COMPLETED',
+          lesson: { deletedAt: null, module: { courseId, deletedAt: null } },
+        },
       }),
     ]);
 
     const progressPercent =
       totalLessons === 0
         ? 0
-        : Math.round((completedLessons / totalLessons) * 100);
+        : Math.min(100, Math.round((completedLessons / totalLessons) * 100));
     const completed = progressPercent >= 100;
 
     await this.prisma.enrollment.update({

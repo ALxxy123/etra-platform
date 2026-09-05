@@ -140,7 +140,7 @@ export function LandingPage() {
         <div className="editorial-frame editorial-section-head">
           <p className="editorial-index">المعسكرات</p>
           <div>
-            <h2 id="home-bootcamps-title">المعسكرات القادمة</h2>
+            <h2 id="home-bootcamps-title">معسكرات إترا</h2>
             {/*
               الجملة السابقة («دفعات مباشرة بمواعيد ومقاعد منشورة من المنصة»)
               كانت تصف آلية العرض لا قيمة المعسكر: «منشورة من المنصة» شأن
@@ -148,8 +148,8 @@ export function LandingPage() {
               تقول ما يخرج به: مهارة مطبَّقة ومشروع مكتمل.
             */}
             <p>
-              دفعة محدودة تجتمع بمواعيد معلنة، وتطبيق عملي يتبع كل جلسة، ومشروع
-              يكتمل بمراجعة مرشد ممارس.
+              معسكرات مباشرة بمواعيد معلنة، ومسجّلة تتعلّم فيها بالوقت المناسب
+              لك. اطّلع على المحتوى وطريقة التقديم في صفحة كل معسكر.
             </p>
           </div>
           <Link to="/bootcamps" className="editorial-text-link">
@@ -167,10 +167,7 @@ export function LandingPage() {
             يجعل الشاشتين تتحسّنان معاً بدل نسختين تتباعدان.
           */}
           {bootcamps.status === "success" && bootcamps.data.length ? (
-            <BootcampCatalogue
-              bootcamps={bootcamps.data}
-              newestId={newestId}
-            />
+            <BootcampCatalogue bootcamps={bootcamps.data} newestId={newestId} />
           ) : bootcamps.status === "loading" ? (
             <CampGridSkeleton />
           ) : (
@@ -200,9 +197,7 @@ export function LandingPage() {
           <div className="editorial-section-head">
             <p className="editorial-index">الإرشاد التقني</p>
             <div>
-              <h2 id="editorial-guidance-title">
-                الإرشاد التقني بصورة جديدة
-              </h2>
+              <h2 id="editorial-guidance-title">الإرشاد التقني بصورة جديدة</h2>
               <p>
                 نُعِدّ لإطلاق تجربة إرشاد تقني مبنيّة على الممارسة لا على
                 المحاضرة، تقدّمها إترا لأول مرة في المملكة.
@@ -282,12 +277,10 @@ export function LandingPage() {
 
           {/* الدعوة الختامية — خارج حالات التحميل: باب الانضمام مفتوح دائماً. */}
           <div className="editorial-mentors__cta">
-            <p className="editorial-mentors__cta-title">
-              كن أحد مرشدي إترا
-            </p>
+            <p className="editorial-mentors__cta-title">كن أحد مرشدي إترا</p>
             <p className="editorial-mentors__cta-copy">
-              خبرتك العملية هي أقصر طريق يختصره من يبدأ اليوم. قدّم ملفّك،
-              وشارك في تجهيز الجيل القادم من المتخصصين.
+              خبرتك العملية هي أقصر طريق يختصره من يبدأ اليوم. قدّم ملفّك، وشارك
+              في تجهيز الجيل القادم من المتخصصين.
             </p>
             <Link to="/mentor-join" className="editorial-mentors__cta-link">
               قدّم ملفّك ←

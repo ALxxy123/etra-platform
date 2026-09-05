@@ -612,7 +612,9 @@ export function BootcampDetailPage() {
           <aside className="bootcamp-detail__side">
             {/* نوع التسليم يُقرأ هنا أوّلاً: «معسكر مسجّل» لا ينتظر جلسات،
                 و«مباشر» وعدٌ بمواعيد. نصّ مشتقّ من الخادم لا كلمة ثابتة. */}
-            <p className={`bootcamp-detail__mode${course.deliveryMode === "RECORDED" ? " bootcamp-detail__mode--recorded" : ""}`}>
+            <p
+              className={`bootcamp-detail__mode${course.deliveryMode === "RECORDED" ? " bootcamp-detail__mode--recorded" : ""}`}
+            >
               {course.deliveryMode === "RECORDED"
                 ? "معسكر مسجّل — يبدأ فور التسجيل"
                 : "معسكر مباشر — جلسات بمواعيد"}
@@ -766,9 +768,11 @@ export function BootcampDetailPage() {
             */}
             {pricing.kind === "free" ? null : (
               <p className="bootcamp-detail__policy">
-                {bootcamp.refundable
-                  ? "الاسترداد متاح حتى موعد انطلاق المعسكر — "
-                  : "بعد انطلاق المعسكر تسري شروط الاسترجاع المنشورة — "}
+                {course.deliveryMode === "RECORDED"
+                  ? "يمكن طلب الاسترداد خلال ٣ أيام من الشراء وفق شروط السياسة — "
+                  : bootcamp.refundable
+                    ? "الاسترداد متاح حتى موعد انطلاق المعسكر وفق السياسة — "
+                    : "بعد انطلاق المعسكر تسري شروط الاسترجاع المنشورة — "}
                 <Link to="/refund-policy">اطّلع على سياسة الاسترجاع</Link>
               </p>
             )}
@@ -781,7 +785,10 @@ export function BootcampDetailPage() {
           بالشراء، والحقائق تفاصيل قراره بعد الإقناع.
         */}
         {course.features?.length ? (
-          <section className="bootcamp-detail__features" aria-labelledby="bootcamp-features-title">
+          <section
+            className="bootcamp-detail__features"
+            aria-labelledby="bootcamp-features-title"
+          >
             <p className="bootcamps-index" id="bootcamp-features-title">
               مميزات المعسكر
             </p>

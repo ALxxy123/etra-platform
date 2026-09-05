@@ -7,7 +7,7 @@ import { ROLES } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
 import { PrismaService } from '../../database/prisma/prisma.service';
 
-const ACTIVE_ENROLLMENT_STATUSES = ['ACTIVE', 'COMPLETED'] as const;
+import { activeEnrollmentWhere } from '../enrollments/enrollment-active';
 
 @Injectable()
 export class CourseAccessService {
@@ -51,9 +51,7 @@ export class CourseAccessService {
       where: {
         studentId,
         courseId,
-        deletedAt: null,
-        status: { in: [...ACTIVE_ENROLLMENT_STATUSES] },
-        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        ...activeEnrollmentWhere(),
         course: { deletedAt: null, status: 'PUBLISHED' },
       },
       select: { id: true, courseId: true },

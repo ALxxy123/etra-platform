@@ -1,4 +1,9 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { activeEnrollmentWhere } from '../enrollments/enrollment-active';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Assignment, AssignmentSubmission } from '@prisma/client';
 import { SOCKET_EVENTS } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
@@ -82,7 +87,10 @@ export class AssignmentsService {
       where: { id: assignmentId, deletedAt: null },
     });
     if (!assignment) throw new NotFoundException('المهمة غير موجودة');
-    await this.access.ensureStudentCourseEnrollment(studentId, assignment.courseId);
+    await this.access.ensureStudentCourseEnrollment(
+      studentId,
+      assignment.courseId,
+    );
 
     const submission = await this.prisma.assignmentSubmission.upsert({
       where: { assignmentId_studentId: { assignmentId, studentId } },
@@ -107,8 +115,7 @@ export class AssignmentsService {
       where: {
         studentId,
         courseId: assignment.courseId,
-        deletedAt: null,
-        status: { in: ['ACTIVE', 'COMPLETED'] },
+        ...activeEnrollmentWhere(),
       },
     });
     if (enrollment?.mentorId) {

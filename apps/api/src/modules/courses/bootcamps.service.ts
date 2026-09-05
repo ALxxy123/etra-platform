@@ -1,4 +1,8 @@
 import {
+  activeEnrollmentWhere,
+  isActiveEnrollment,
+} from '../enrollments/enrollment-active';
+import {
   BadRequestException,
   ForbiddenException,
   Injectable,
@@ -15,10 +19,7 @@ import {
   percent,
   riskFlags,
 } from './bootcamp-performance';
-import {
-  evaluateBootcamp,
-  type BootcampAvailability,
-} from './bootcamp-status';
+import { evaluateBootcamp, type BootcampAvailability } from './bootcamp-status';
 import { toPublicCourse, type PublicCourseView } from './courses.service';
 
 type BootcampCourseView = PublicCourseView &
@@ -99,7 +100,9 @@ export class BootcampsService {
 
     const [counts, enrolled] = await Promise.all([
       this.seatsTakenFor([bootcamp.id]),
-      viewerId ? this.isEnrolled(viewerId, bootcamp.id) : Promise.resolve(false),
+      viewerId
+        ? this.isEnrolled(viewerId, bootcamp.id)
+        : Promise.resolve(false),
     ]);
 
     return this.toView(bootcamp, counts.get(bootcamp.id) ?? 0, enrolled);
@@ -218,15 +221,30 @@ export class BootcampsService {
     if (!courseId) return false;
     const course = await this.prisma.course.findFirst({
       where: { id: courseId, deletedAt: null },
-      select: { kind: true, startsAt: true, endsAt: true, enrollmentClosesAt: true, seats: true },
+      select: {
+        kind: true,
+        deliveryMode: true,
+        startsAt: true,
+        endsAt: true,
+        enrollmentClosesAt: true,
+        seats: true,
+      },
     });
-    if (!course || course.kind !== 'BOOTCAMP') return false;
+    if (
+      !course ||
+      course.kind !== 'BOOTCAMP' ||
+      course.deliveryMode === 'RECORDED'
+    )
+      return false;
 
     return !evaluateBootcamp(course, 0).refundable;
   }
 
   /** رابط الدخول لا يُكشف إلا لمن اشترى: رابط عام يعني حضوراً بلا دفع. */
-  async revealJoinLink(courseId: string, studentId: string): Promise<string | null> {
+  async revealJoinLink(
+    courseId: string,
+    studentId: string,
+  ): Promise<string | null> {
     const [course, enrolled] = await Promise.all([
       this.prisma.course.findFirst({
         where: { id: courseId, deletedAt: null },
@@ -237,7 +255,6 @@ export class BootcampsService {
     return enrolled ? (course?.discordUrl ?? null) : null;
   }
 
-
   // ─────────────────────────── لوحات الأدوار ───────────────────────────
 
   /** معسكرات الطالب المشتراة — تُعرض في لوحته بجانب دوراته. */
@@ -245,8 +262,7 @@ export class BootcampsService {
     const enrollments = await this.prisma.enrollment.findMany({
       where: {
         studentId,
-        deletedAt: null,
-        status: { in: ['ACTIVE', 'COMPLETED'] },
+        ...activeEnrollmentWhere(),
         course: { kind: 'BOOTCAMP', deletedAt: null },
       },
       select: { courseId: true },
@@ -350,6 +366,7 @@ export class BootcampsService {
         select: {
           id: true,
           status: true,
+          expiresAt: true,
           enrolledAt: true,
           progressPercent: true,
           student: {
@@ -379,7 +396,9 @@ export class BootcampsService {
           status: { not: 'CANCELLED' },
           OR: [{ status: 'COMPLETED' }, { endAt: { lt: now } }],
         },
-        select: { participants: { select: { studentId: true, attended: true } } },
+        select: {
+          participants: { select: { studentId: true, attended: true } },
+        },
       }),
     ]);
 
@@ -425,8 +444,7 @@ export class BootcampsService {
     return enrollments.map((enrollment) => {
       const attended = attendedBy.get(enrollment.student.id) ?? 0;
       const { lastLoginAt, ...student } = enrollment.student;
-      const hasAccess =
-        enrollment.status === 'ACTIVE' || enrollment.status === 'COMPLETED';
+      const hasAccess = isActiveEnrollment(enrollment);
       const hasPaid = courseIsFree || paidStudentIds.has(enrollment.student.id);
       const attendanceRate = total ? Math.round((attended / total) * 100) : 0;
       return {
@@ -455,7 +473,14 @@ export class BootcampsService {
          * يتغيّر أحدهما، فيرى الأدمن في الجدول غير ما يراه في التصدير.
          */
         riskFlags: riskFlags(
-          { attended, totalSessions: total, attendanceRate, hasPaid, hasAccess, lastLoginAt },
+          {
+            attended,
+            totalSessions: total,
+            attendanceRate,
+            hasPaid,
+            hasAccess,
+            lastLoginAt,
+          },
           bootcampRunning,
           now,
         ),
@@ -582,11 +607,18 @@ export class BootcampsService {
       select: {
         id: true,
         status: true,
+        expiresAt: true,
         enrolledAt: true,
         progressPercent: true,
         courseId: true,
         course: {
-          select: { id: true, title: true, slug: true, startsAt: true, endsAt: true },
+          select: {
+            id: true,
+            title: true,
+            slug: true,
+            startsAt: true,
+            endsAt: true,
+          },
         },
         certificate: { select: { id: true, status: true } },
       },
@@ -611,7 +643,11 @@ export class BootcampsService {
         },
       }),
       this.prisma.payment.findMany({
-        where: { userId: studentId, courseId: { in: courseIds }, status: 'PAID' },
+        where: {
+          userId: studentId,
+          courseId: { in: courseIds },
+          status: 'PAID',
+        },
         select: { courseId: true, amount: true },
       }),
     ]);
@@ -636,7 +672,7 @@ export class BootcampsService {
         enrollmentId: e.id,
         course: e.course,
         enrollmentStatus: e.status,
-        hasAccess: e.status === 'ACTIVE' || e.status === 'COMPLETED',
+        hasAccess: isActiveEnrollment(e),
         enrolledAt: e.enrolledAt,
         progressPercent: e.progressPercent,
         attended: hit,
@@ -702,18 +738,21 @@ export class BootcampsService {
     const rows = bootcamps.map((b) => {
       const mine = enrollments.filter((e) => e.courseId === b.id);
       const seatsTaken = mine
-        .filter((e) => e.status === 'ACTIVE' || e.status === 'COMPLETED')
+        .filter((e) => isActiveEnrollment(e))
         .reduce((sum, e) => sum + e._count._all, 0);
       const completed =
         mine.find((e) => e.status === 'COMPLETED')?._count._all ?? 0;
-      const paid = money.find((m) => m.courseId === b.id && m.status === 'PAID');
+      const paid = money.find(
+        (m) => m.courseId === b.id && m.status === 'PAID',
+      );
       const refunded = money.find(
         (m) => m.courseId === b.id && m.status === 'REFUNDED',
       );
       const mySessions = sessionsBy.get(b.id) ?? [];
       const elapsed = mySessions.filter(
         (s) =>
-          s.status !== 'CANCELLED' && (s.status === 'COMPLETED' || s.endAt < now),
+          s.status !== 'CANCELLED' &&
+          (s.status === 'COMPLETED' || s.endAt < now),
       );
       const seatsOffered = elapsed.reduce(
         (sum, s) => sum + s.participants.length,
@@ -805,13 +844,15 @@ export class BootcampsService {
     };
   }
 
-  private async isEnrolled(studentId: string, courseId: string): Promise<boolean> {
+  private async isEnrolled(
+    studentId: string,
+    courseId: string,
+  ): Promise<boolean> {
     const enrollment = await this.prisma.enrollment.findFirst({
       where: {
         studentId,
         courseId,
-        deletedAt: null,
-        status: { in: ['ACTIVE', 'COMPLETED'] },
+        ...activeEnrollmentWhere(),
       },
       select: { id: true },
     });
@@ -822,14 +863,15 @@ export class BootcampsService {
    * المقاعد المشغولة = التسجيلات الحيّة. تُحسب بتجميعة واحدة لكل القائمة
    * بدل استعلام لكل معسكر (N+1 على صفحة المتجر).
    */
-  private async seatsTakenFor(courseIds: string[]): Promise<Map<string, number>> {
+  private async seatsTakenFor(
+    courseIds: string[],
+  ): Promise<Map<string, number>> {
     if (!courseIds.length) return new Map();
     const rows = await this.prisma.enrollment.groupBy({
       by: ['courseId'],
       where: {
         courseId: { in: courseIds },
-        deletedAt: null,
-        status: { in: ['ACTIVE', 'COMPLETED'] },
+        ...activeEnrollmentWhere(),
       },
       _count: { _all: true },
     });

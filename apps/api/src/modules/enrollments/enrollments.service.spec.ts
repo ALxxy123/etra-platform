@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { EnrollmentsService } from './enrollments.service';
 
@@ -37,9 +33,9 @@ describe('EnrollmentsService.enroll', () => {
       },
     });
 
-    await expect(service.enroll('student-1', 'course-1')).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
+    await expect(
+      service.enroll('student-1', 'course-1'),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('rejects direct enrollment into an unpublished course', async () => {
@@ -49,9 +45,9 @@ describe('EnrollmentsService.enroll', () => {
       },
     });
 
-    await expect(service.enroll('student-1', 'course-1')).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    await expect(
+      service.enroll('student-1', 'course-1'),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 });
 
@@ -93,7 +89,7 @@ describe('EnrollmentsService.enrollAfterPayment', () => {
     });
   });
 
-  it('still rejects a duplicate purchase while the enrollment is live', async () => {
+  it('reuses a live enrollment when payment settlement is retried', async () => {
     const service = serviceWithPrisma({
       course: { findFirst: vi.fn().mockResolvedValue(freeCourse) },
       enrollment: {
@@ -110,7 +106,7 @@ describe('EnrollmentsService.enrollAfterPayment', () => {
 
     await expect(
       service.enrollAfterPayment('student-1', 'course-1'),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).resolves.toMatchObject({ id: 'enrollment-1', progressPercent: 10 });
   });
 });
 
@@ -202,6 +198,73 @@ describe('EnrollmentsService — مرشد التسجيل', () => {
       expect.objectContaining({
         data: expect.objectContaining({ mentorId: 'mentor-manual' }),
       }),
+    );
+  });
+});
+
+describe('roster failure boundaries', () => {
+  function setup() {
+    const roster = {
+      addStudentToCourseSessions: vi
+        .fn()
+        .mockRejectedValue(new Error('roster unavailable')),
+      removeStudentFromCourseSessions: vi
+        .fn()
+        .mockRejectedValue(new Error('roster unavailable')),
+      syncQuietly: vi.fn(async (_label, run) => {
+        try {
+          await run();
+        } catch {
+          /* logged by the real roster service */
+        }
+      }),
+    };
+    const prisma = {
+      course: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValue({
+            id: 'c',
+            kind: 'BOOTCAMP',
+            isFree: true,
+            price: 0,
+            title: 'Free',
+          }),
+      },
+      enrollment: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({ id: 'e' }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    const service = new EnrollmentsService(
+      prisma as never,
+      { create: vi.fn() } as never,
+      { emitToUser: vi.fn() } as never,
+      {} as never,
+      roster as never,
+      {} as never,
+    );
+    return { service, prisma, roster };
+  }
+  it('keeps a successful free enrollment response after a roster failure', async () => {
+    const { service, prisma, roster } = setup();
+    await expect(service.enroll('s', 'c')).resolves.toEqual({ id: 'e' });
+    expect(prisma.enrollment.create).toHaveBeenCalledOnce();
+    expect(roster.addStudentToCourseSessions).toHaveBeenCalledOnce();
+  });
+  it('propagates paid enrollment failure for durable reconciliation', async () => {
+    await expect(setup().service.enrollAfterPayment('s', 'c')).rejects.toThrow(
+      'roster unavailable',
+    );
+  });
+  it('keeps admin revocation successful but propagates refund synchronization failures', async () => {
+    const { service } = setup();
+    await expect(
+      service.revokeAccess('s', 'c', 'admin'),
+    ).resolves.toBeUndefined();
+    await expect(service.revokeAfterRefund('s', 'c')).rejects.toThrow(
+      'roster unavailable',
     );
   });
 });

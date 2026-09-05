@@ -36,7 +36,8 @@ export class InvoicesService {
     // استهلاك الكوبونات يقرأ `discountAmount` وحده، لكنهما في الفاتورة سطر
     // خصم واحد يراه العميل.
     const discountAmount =
-      Number(payment.discountAmount ?? 0) + Number(payment.studentDiscountAmount ?? 0);
+      Number(payment.discountAmount ?? 0) +
+      Number(payment.studentDiscountAmount ?? 0);
     // سعر القائمة إن وُجد خصم، وإلا فالمبلغ نفسه.
     //
     // ⚠️ إصلاح لعيب قائم منذ إدخال الكوبونات: كان `subtotal` يُكتب بقيمة
@@ -51,24 +52,36 @@ export class InvoicesService {
       select: { fullName: true, email: true },
     });
 
-    return this.prisma.invoice.create({
-      data: {
-        number: await this.nextNumber(issuedAt),
-        paymentId: payment.id,
-        userId: payment.userId,
-        sellerName,
-        buyerName: buyer?.fullName ?? null,
-        buyerEmail: buyer?.email ?? null,
-        // بلا ضريبة يتساوى المجموع الفرعي والإجمالي **حين لا خصم**. ومع خصم
-        // يفصل بينهما مقداره، فتقرأ الفاتورة: سعر القائمة، ناقص الخصم،
-        // يساوي المستحق.
-        subtotal,
-        discountAmount,
-        total,
-        currency: payment.currency,
-        issuedAt,
-      },
-    });
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      try {
+        return await this.prisma.invoice.create({
+          data: {
+            number: await this.nextNumber(issuedAt),
+            paymentId: payment.id,
+            userId: payment.userId,
+            sellerName,
+            buyerName: buyer?.fullName ?? null,
+            buyerEmail: buyer?.email ?? null,
+            // بلا ضريبة يتساوى المجموع الفرعي والإجمالي **حين لا خصم**. ومع خصم
+            // يفصل بينهما مقداره، فتقرأ الفاتورة: سعر القائمة، ناقص الخصم،
+            // يساوي المستحق.
+            subtotal,
+            discountAmount,
+            total,
+            currency: payment.currency,
+            issuedAt,
+          },
+        });
+      } catch (error) {
+        if ((error as { code?: string }).code !== 'P2002') throw error;
+        const concurrent = await this.prisma.invoice.findUnique({
+          where: { paymentId: payment.id },
+        });
+        if (concurrent) return concurrent;
+        if (attempt === 19) throw error;
+      }
+    }
+    throw new Error('تعذّر تخصيص رقم الفاتورة');
   }
 
   listMine(userId: string) {

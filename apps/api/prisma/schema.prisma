@@ -832,6 +832,11 @@ model Payment {
   metadata         Json?
   paidAt           DateTime?
   refundedAt       DateTime?
+  settlementPending Boolean @default(false)
+  settlementRetryAt DateTime?
+  accessGrantedAt DateTime?
+  accessRevokedAt DateTime?
+  receiptSentAt DateTime?
 
   /// مالك الحصة والنسبة والمبلغ وقت إنشاء عملية الشراء؛ لا تتغير بتعديل الدورة أو الإعداد لاحقاً.
   earningMentorId        String?  @db.Uuid
@@ -1282,6 +1287,8 @@ model Notification {
   @@index([isRead])
   @@index([type])
   @@map("notifications")
+  dedupeKey String? @unique
+
 }
 
 model Wallet {

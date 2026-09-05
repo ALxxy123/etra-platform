@@ -59,3 +59,13 @@ describe('parsePlainProse', () => {
     }
   })
 })
+
+it('renders explicit Markdown headings without interpreting HTML', () => {
+  expect(
+    parsePlainProse('## محاور المعسكر\nنص الوصف\n\n<script>alert(1)</script>'),
+  ).toEqual([
+    { kind: 'heading', text: 'محاور المعسكر' },
+    { kind: 'paragraph', text: 'نص الوصف' },
+    { kind: 'paragraph', text: '<script>alert(1)</script>' },
+  ])
+})

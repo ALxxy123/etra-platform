@@ -605,7 +605,7 @@ export function AdminFinance() {
               disabled={!report.items.length}
               onClick={exportCsv}
             >
-              تصدير CSV
+              تصدير الصفحة CSV
             </Button>
           </div>
         }
@@ -693,13 +693,14 @@ export function AdminFinance() {
 }
 
 export function AdminTransactions() {
+  const [page, setPage] = useState(1);
   const paymentsResource = useBackendResource({
-    path: "/payments/admin",
-    initial: EMPTY_PAYMENTS,
+    path: `/payments/admin/page?page=${page}&pageSize=50`,
+    initial: EMPTY_PAYMENT_PAGE,
     isEmpty: () => false,
     errorMessage: "تعذّر تحميل المعاملات",
   });
-  const payments = paymentsResource.data;
+  const payments = paymentsResource.data.items;
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refundTarget, setRefundTarget] = useState<string | null>(null);
@@ -753,7 +754,7 @@ export function AdminTransactions() {
 
   function exportCsv() {
     downloadCsv(
-      datedFileName("etra-transactions"),
+      datedFileName(`etra-transactions-page-${page}`),
       ["المعرّف", "العميل", "البريد", "المنتج", "المبلغ", "الحالة", "التاريخ"],
       payments.map((payment) => [
         payment.id,
@@ -793,7 +794,7 @@ export function AdminTransactions() {
             disabled={!payments.length}
             onClick={exportCsv}
           >
-            تصدير CSV
+            تصدير الصفحة CSV
           </Button>
         }
       />
@@ -811,7 +812,7 @@ export function AdminTransactions() {
           },
           /*
            * عمود التاريخ كان غائباً عن الجدول وحده — موجوداً في البيانات وفي
-           * تصدير CSV. فبدت المعاملات المتشابهة (نفس المعسكر، نفس المبلغ،
+           * تصدير الصفحة CSV. فبدت المعاملات المتشابهة (نفس المعسكر، نفس المبلغ،
            * نفس الحالة) صفوفاً مكرّرة لا يميّزها المشرف. وهو ما أربك الفحص.
            */
           {
@@ -888,23 +889,42 @@ export function AdminTransactions() {
           onConfirm={(input) => void refund(refundTarget, input)}
         />
       ) : null}
-      {/*
-       * الخادم يقتصر على آخر ١٠٠ معاملة بلا ترقيم، والتصدير يصدّر المعروض
-       * نفسه. صمتُ الواجهة عن ذلك يجعل دفتراً مالياً مبتوراً يبدو كاملاً.
-       */}
-      {rows.length >= ADMIN_PAYMENTS_LIMIT ? (
-        <p className="admin-muted" role="status">
-          يُعرض آخر {formatArNumber(ADMIN_PAYMENTS_LIMIT)} معاملة فقط، والتصدير
-          يشمل المعروض وحده — لا كامل السجلّ.
-        </p>
-      ) : null}
+      <nav aria-label="صفحات المعاملات" className="admin-toolbar">
+        <Button
+          variant="secondary"
+          disabled={page <= 1}
+          onClick={() => setPage((value) => value - 1)}
+        >
+          السابق
+        </Button>
+        <span role="status">
+          الصفحة {formatArNumber(page)} من{" "}
+          {formatArNumber(Math.max(1, paymentsResource.data.totalPages))} —{" "}
+          {formatArNumber(paymentsResource.data.total)} معاملة
+        </span>
+        <Button
+          variant="secondary"
+          disabled={page >= paymentsResource.data.totalPages}
+          onClick={() => setPage((value) => value + 1)}
+        >
+          التالي
+        </Button>
+      </nav>
+      <p className="admin-muted">
+        التصدير يشمل الصفحة الحالية. استخدم التنقّل للوصول إلى بقية السجل.
+      </p>
       {!rows.length ? <AdminEmpty text="لا توجد معاملات مسجّلة بعد." /> : null}
     </Container>
   );
 }
 
-/** يوافق `ADMIN_PAYMENTS_LIMIT` في `payments.service.ts`. */
-const ADMIN_PAYMENTS_LIMIT = 100;
+const EMPTY_PAYMENT_PAGE = {
+  items: EMPTY_PAYMENTS,
+  page: 1,
+  pageSize: 50,
+  total: 0,
+  totalPages: 0,
+};
 
 type AdminPayout = {
   id: string;
@@ -1013,7 +1033,7 @@ export function AdminPayouts() {
             disabled={!payouts.length}
             onClick={exportCsv}
           >
-            تصدير CSV
+            تصدير الصفحة CSV
           </Button>
         }
       />
@@ -2501,7 +2521,9 @@ export function AdminTracks() {
         ]}
         rows={rows}
       />
-      {!rows.length ? <AdminEmpty text="لا توجد معسكرات محفوظة حالياً." /> : null}
+      {!rows.length ? (
+        <AdminEmpty text="لا توجد معسكرات محفوظة حالياً." />
+      ) : null}
     </Container>
   );
 }
