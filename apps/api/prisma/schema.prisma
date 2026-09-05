@@ -106,6 +106,9 @@ enum PaymentProvider {
   MOYASAR
   MOCK
   STREAMPAY
+  /// تحويل بنكي تمّ خارج المنصة وسجّلته المالية يدوياً. لا معرّف بوابة له،
+  /// فاستردادُه لا يمرّ ببوابة — انظر التفرّع في `refundByAdminLocked`.
+  OFFLINE
 }
 
 enum SubscriptionPlan {
@@ -294,6 +297,7 @@ model User {
   reviewedProofs     StudentProofRequest[]      @relation("StudentProofReviewer")
   verificationAudits StudentVerificationAudit[]
   refundsPerformed   PaymentRefundAudit[]       @relation("RefundActor")
+  manualPaymentsRecorded ManualPaymentAudit[]   @relation("ManualPaymentActor")
   bootcampActions    BootcampAdminAudit[]       @relation("BootcampAuditActor")
   bootcampActionsOn  BootcampAdminAudit[]       @relation("BootcampAuditStudent")
 
@@ -828,6 +832,14 @@ model Payment {
   amount           Decimal         @db.Decimal(10, 2)
   currency         String          @default("SAR")
   moyasarPaymentId String?         @unique
+
+  /// رقم مرجع التحويل البنكي (`provider = OFFLINE`). **فريد** — وهذا الفهرس
+  /// هو ما يمنع قيد التحويل نفسه مرّتين؛ فحصٌ في الكود وحده يسقط أمام طلبين
+  /// متزامنين.
+  offlineReference     String?   @unique
+  /// تاريخ التحويل في البنك — يختلف عن `paidAt` (لحظة القيد في المنصة).
+  offlineTransferredAt DateTime?
+
   courseId         String?         @db.Uuid
   subscriptionId   String?         @db.Uuid
   ambassadorCode   String?
@@ -868,6 +880,7 @@ model Payment {
   coupon       Coupon?              @relation(fields: [couponId], references: [id], onDelete: SetNull)
   redemption   CouponRedemption?
   refundAudits PaymentRefundAudit[]
+  manualAudits ManualPaymentAudit[]
 
   @@index([userId])
   @@index([status])
@@ -918,6 +931,29 @@ model PaymentRefundAudit {
   @@index([overridden, createdAt])
   @@index([createdAt])
   @@map("payment_refund_audits")
+}
+
+/// سجلّ تدقيق لكل تحويل بنكي تسجّله المالية — إلحاقي لا يُعدَّل، على نمط
+/// `PaymentRefundAudit`. سببه أن التسجيل اليدوي يمنح وصولاً ويُدخل مبلغاً في
+/// الإيرادات **بلا أثر من بوابة**، فلا شاهد عليه إلا هذا الدفتر.
+model ManualPaymentAudit {
+  id            String   @id @default(uuid()) @db.Uuid
+  paymentId     String   @db.Uuid
+  /// المنفّذ. `SetNull` لا `Cascade`: حذف حسابه لاحقاً يجب ألّا يمحو أثر ما نفّذه.
+  actorId       String?  @db.Uuid
+  reference     String
+  amount        Decimal  @db.Decimal(10, 2)
+  transferredAt DateTime
+  note          String?
+  createdAt     DateTime @default(now())
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  actor   User?   @relation("ManualPaymentActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([paymentId])
+  @@index([actorId])
+  @@index([createdAt])
+  @@map("manual_payment_audits")
 }
 
 enum CouponType {
