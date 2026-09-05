@@ -10,7 +10,7 @@ import { z } from 'zod';
 export const recordManualPaymentSchema = z.object({
   studentId: z.string().uuid(),
   courseId: z.string().uuid(),
-  amount: z.number().positive().max(1_000_000),
+  amount: z.number().positive().max(1_000_000).multipleOf(0.01),
   reference: z.string().trim().min(3).max(128),
   /** تاريخ التحويل في البنك — لا يكون في المستقبل. */
   transferredAt: z.coerce
@@ -24,3 +24,6 @@ export const recordManualPaymentSchema = z.object({
 export class RecordManualPaymentDto extends createZodDto(
   recordManualPaymentSchema,
 ) {}
+
+export const manualOptionsSchema = z.object({ kind: z.enum(['students', 'courses']), q: z.string().trim().max(100).default('') });
+export class ManualOptionsDto extends createZodDto(manualOptionsSchema) {}

@@ -1,12 +1,10 @@
+import { FinanceLookup } from "../components/FinanceLookup/FinanceLookup";
 import { useState } from "react";
 import { Badge } from "../components/Badge/Badge";
 import { Button } from "../components/Button/Button";
 import { Card } from "../components/Card/Card";
 import { Container } from "../components/Container/Container";
-import {
-  InputField,
-  TextAreaField,
-} from "../components/InputField/InputField";
+import { InputField, TextAreaField } from "../components/InputField/InputField";
 import { PageHeader } from "../components/PageHeader/PageHeader";
 import { DashboardResourceState } from "../components/ResourceState/ResourceState";
 import { Table } from "../components/Table/Table";
@@ -64,7 +62,11 @@ function formatDate(value: string | null): string {
  * الشاشة تقول صراحةً إن هذه القيم **خارج الإيرادات**: مجموعٌ بجانب تقرير
  * الإيرادات بلا هذا التوضيح يجعل من يقارنهما يظنّ أن في الدفاتر نقصاً.
  */
-export function AdminAccessGrantsPage() {
+export function AdminAccessGrantsPage({
+  readOnly = false,
+}: {
+  readOnly?: boolean;
+}) {
   const [page, setPage] = useState(1);
   const [studentId, setStudentId] = useState("");
   const [courseId, setCourseId] = useState("");
@@ -84,6 +86,10 @@ export function AdminAccessGrantsPage() {
   async function grant(): Promise<void> {
     setError(null);
     setSuccess(null);
+    if (!studentId || !courseId) {
+      setError("اختر الطالب والمعسكر أولاً.");
+      return;
+    }
     if (reason.trim().length < 3) {
       // سببٌ غير مكتوب يجعل الدفتر غير قابل للمراجعة بعد شهر.
       setError("اكتب سبب المنحة — «فائز مسابقة رمضان» مثلاً.");
@@ -111,12 +117,17 @@ export function AdminAccessGrantsPage() {
   }
 
   async function revoke(id: string): Promise<void> {
-    if (!window.confirm("سحب المنحة يُغلق المعسكر على الطالب. متأكّد؟")) return;
+    if (
+      !window.confirm(
+        "سحب المنحة يغلق الوصول الممنوح فقط ويحفظ أي شراء لاحق. متأكّد؟",
+      )
+    )
+      return;
     setError(null);
     setSuccess(null);
     try {
       await backendDelete(`/access-grants/admin/${id}`);
-      setSuccess("سُحبت المنحة وأُغلق المعسكر.");
+      setSuccess("سُحبت المنحة. أي وصول مدفوع لاحق يبقى محفوظاً.");
       grants.retry();
     } catch (caught) {
       setError(backendErrorMessage(caught, "تعذّر سحب المنحة."));
@@ -133,8 +144,8 @@ export function AdminAccessGrantsPage() {
       <Card>
         <p className="etra-body">
           المقاعد الممنوحة <strong>لا تدخل الإيرادات</strong>: لم يُدفع فيها
-          شيء، ولا تُقيَّد حصة مرشد عنها. القيمة أدناه تقديرية — سعر المعسكر
-          وقت المنح — وهي هنا لتعرف كم مقعداً وُهب وبكم، لا لتُجمع مع المبيعات.
+          شيء، ولا تُقيَّد حصة مرشد عنها. القيمة أدناه تقديرية — سعر المعسكر وقت
+          المنح — وهي هنا لتعرف كم مقعداً وُهب وبكم، لا لتُجمع مع المبيعات.
         </p>
       </Card>
 
@@ -149,50 +160,52 @@ export function AdminAccessGrantsPage() {
         </Card>
       </div>
 
-      <Card>
-        <h2 className="etra-h4">منح مقعد</h2>
-        <div className="admin-form-grid">
-          <InputField
-            label="معرّف الطالب"
-            value={studentId}
-            placeholder="UUID الطالب"
-            onChange={(event) => setStudentId(event.target.value)}
-          />
-          <InputField
-            label="معرّف المعسكر"
-            value={courseId}
-            placeholder="UUID المعسكر"
-            onChange={(event) => setCourseId(event.target.value)}
-          />
-          <InputField
-            label="السبب"
-            value={reason}
-            placeholder="فائز مسابقة رمضان"
-            onChange={(event) => setReason(event.target.value)}
-          />
-          <TextAreaField
-            label="ملاحظة (اختيارية)"
-            rows={2}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-          />
-        </div>
+      {!readOnly ? (
+        <Card>
+          <h2 className="etra-h4">منح مقعد</h2>
+          <div className="admin-form-grid">
+            <FinanceLookup
+              kind="students"
+              value={studentId}
+              onChange={setStudentId}
+              disabled={saving}
+            />
+            <FinanceLookup
+              kind="courses"
+              value={courseId}
+              onChange={setCourseId}
+              disabled={saving}
+            />
+            <InputField
+              label="السبب"
+              value={reason}
+              placeholder="فائز مسابقة رمضان"
+              onChange={(event) => setReason(event.target.value)}
+            />
+            <TextAreaField
+              label="ملاحظة (اختيارية)"
+              rows={2}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          </div>
 
-        {error ? (
-          <p className="etra-form-error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        {success ? (
-          <p className="etra-form-success" role="status">
-            {success}
-          </p>
-        ) : null}
+          {error ? (
+            <p className="etra-form-error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          {success ? (
+            <p className="etra-form-success" role="status">
+              {success}
+            </p>
+          ) : null}
 
-        <Button onClick={grant} disabled={saving}>
-          {saving ? "جارٍ المنح…" : "منح المقعد"}
-        </Button>
-      </Card>
+          <Button onClick={grant} disabled={saving}>
+            {saving ? "جارٍ المنح…" : "منح المقعد"}
+          </Button>
+        </Card>
+      ) : null}
 
       <DashboardResourceState
         state={grants}
@@ -247,7 +260,7 @@ export function AdminAccessGrantsPage() {
                   key: "actions",
                   header: "",
                   render: (row) =>
-                    row.revokedAt ? null : (
+                    readOnly || row.revokedAt ? null : (
                       <Button
                         variant="secondary"
                         onClick={() => void revoke(row.id)}

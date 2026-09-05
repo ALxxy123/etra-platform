@@ -772,6 +772,8 @@ model QuizAnswer {
 // ============================================================================
 
 model Enrollment {
+  /// Complimentary access owner; a purchase clears this marker.
+  activeGrantId String? @db.Uuid
   id              String           @id @default(uuid()) @db.Uuid
   studentId       String           @db.Uuid
   courseId        String           @db.Uuid
@@ -812,6 +814,8 @@ model Enrollment {
 /// سُحبت منحته ثم مُنح ثانيةً له سطران، ودمجُهما يمحو تاريخاً. منعُ المنحة
 /// المكرّرة يتمّ بفحص التسجيل النشط في الخدمة.
 model AccessGrant {
+  syncPending Boolean @default(false)
+  syncVersion Int @default(0)
   id          String  @id @default(uuid()) @db.Uuid
   studentId   String  @db.Uuid
   courseId    String  @db.Uuid

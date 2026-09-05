@@ -85,7 +85,7 @@ describe('EnrollmentsService.enrollAfterPayment', () => {
     expect(create).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledWith({
       where: { id: 'enrollment-1' },
-      data: { status: 'ACTIVE', deletedAt: null, expiresAt: null },
+      data: { status: 'ACTIVE', activeGrantId: null, deletedAt: null, expiresAt: null },
     });
   });
 

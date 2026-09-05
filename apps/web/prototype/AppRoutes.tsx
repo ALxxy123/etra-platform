@@ -315,6 +315,7 @@ export function AppRoutes() {
           />
           <Route path="mentor-requests" element={<AdminMentorRequests />} />
           <Route path="access-grants" element={<AdminAccessGrantsPage />} />
+          <Route path="manual-payment" element={<FinanceManualPaymentPage />} />
           <Route path="suggestions" element={<AdminSuggestions />} />
           <Route path="blog" element={<AdminBlog />} />
           {/*
@@ -337,6 +338,7 @@ export function AppRoutes() {
         */}
         <Route path="finance" element={<DashboardLayout />}>
           <Route index element={<FinancePortalPage />} />
+          <Route path="access-grants" element={<AdminAccessGrantsPage readOnly />} />
           <Route path="manual-payment" element={<FinanceManualPaymentPage />} />
         </Route>
       </Route>

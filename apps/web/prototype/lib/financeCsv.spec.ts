@@ -52,3 +52,9 @@ describe('paymentsToCsv', () => {
     expect(csv.trim().split('\n')[1]?.endsWith(',,')).toBe(true);
   });
 });
+
+it('neutralizes formulas in customer-controlled strings', () => {
+  const csv = paymentsToCsv([{ id: '1', studentName: '=1+1', courseTitle: 'Course', amount: 20,
+    currency: 'SAR', status: 'PAID', provider: 'OFFLINE', reference: null, paidAt: null }]);
+  expect(csv).toContain("'=1+1");
+});

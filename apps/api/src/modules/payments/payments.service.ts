@@ -617,17 +617,28 @@ export class PaymentsService {
           .join(" — ")
       : note;
 
-    // الوصول يُسحب هنا دائماً — لا مسار في `refundByAdmin` يستردّ المال ويُبقي
-    // الوصول، لا بتجاوز ولا بغيره.
-    await this.refundPaymentLocked(payment);
-
-    await this.recordRefundAudit(payment, {
-      actorId,
-      reason,
-      note: auditNote,
-      overridden: override && blocked,
-      gate,
-    });
+    if (isOffline) {
+      const progress = await this.enrollments.progressSnapshot(payment.userId, payment.courseId);
+      // The bank reference is the evidence: commit it with REFUNDED before any side effect.
+      const recorded = await this.prisma.payment.update({
+        where: { id: payment.id },
+        data: {
+          status: "REFUNDED", refundedAt: new Date(), settlementPending: true, settlementRetryAt: new Date(),
+          refundAudits: { create: {
+            actorId, reason, note: auditNote, overridden: override && blocked,
+            outsideWindow: gate.outsideWindow, bootcampStarted: gate.bootcampStarted,
+            daysSincePayment: gate.daysSincePayment, amount: payment.amount,
+            progressPercent: progress?.progressPercent ?? null, watchedSeconds: progress?.watchedSeconds ?? null,
+          } },
+        },
+      });
+      await this.refundPaymentLocked(recorded);
+    } else {
+      await this.refundPaymentLocked(payment);
+      await this.recordRefundAudit(payment, {
+        actorId, reason, note: auditNote, overridden: override && blocked, gate,
+      });
+    }
 
     this.logger.log(
       `استرداد الدفعة ${payment.id} بطلب من الأدمن ${actorId} (${reason})` +
@@ -669,6 +680,7 @@ export class PaymentsService {
       paidAt: payment.paidAt,
       customer: payment.user,
       courseTitle: payment.course?.title ?? null,
+      provider: payment.provider,
       bootcampStartsAt: payment.course?.startsAt ?? null,
       windowDays: REFUND_WINDOW_DAYS,
       ...gate,

@@ -156,6 +156,7 @@ const EMPTY_ADMIN_USER_DETAIL: AdminUser = {
 const EMPTY_COURSES: AdminPaginated<AdminCourse> = { items: [], total: 0 };
 
 function roleLabel(role: string) {
+  if (role === "FINANCE") return "المالية";
   if (role === "ADMIN") return "إدارة";
   if (role === "MENTOR") return "مرشد";
   if (role === "AMBASSADOR") return "سفير";
@@ -714,7 +715,7 @@ export function AdminTransactions() {
    */
   async function refund(
     paymentId: string,
-    input: { reason: string; note?: string; override: boolean },
+    input: { reason: string; note?: string; override: boolean; reverseReference?: string },
   ) {
     setBusyId(paymentId);
     setError(null);
@@ -1488,8 +1489,9 @@ const USER_ROLE_TABS: Array<{ label: string; role: string | null }> = [
   { label: "المرشدون", role: "MENTOR" },
   { label: "السفراء", role: "AMBASSADOR" },
   { label: "الإدارة", role: "ADMIN" },
+  { label: "المالية", role: "FINANCE" },
 ];
-const ROLE_OPTIONS = ["STUDENT", "MENTOR", "AMBASSADOR", "ADMIN"] as const;
+const ROLE_OPTIONS = ["STUDENT", "MENTOR", "AMBASSADOR", "ADMIN", "FINANCE"] as const;
 
 /**
  * مسار صفحة تفاصيل المستخدم حسب دوره، أو `null` لمن لا صفحة له.

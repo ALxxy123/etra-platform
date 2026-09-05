@@ -168,6 +168,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     title: "المالية",
     items: [
       { to: "/admin/finance", label: "نظرة مالية", icon: Wallet },
+      { to: "/admin/manual-payment", label: "تسجيل تحويل بنكي", icon: ReceiptText },
       { to: "/admin/transactions", label: "المعاملات", icon: ReceiptText },
       // أُخفيت «المدفوعات»: الشاشة تعتمد وتدفع وترفض صفوفاً لا يستطيع أحد
       // إنشاءها — `POST /ambassadors/admin/payouts` بلا مستهلك، ولا واجهة
@@ -241,6 +242,7 @@ export const FINANCE_NAV_GROUPS: NavGroup[] = [
   {
     title: "المالية",
     items: [
+      { to: "/finance/access-grants", label: "دفتر المنح", icon: Award },
       { to: "/finance", label: "المدفوعات", icon: Wallet },
       {
         to: "/finance/manual-payment",

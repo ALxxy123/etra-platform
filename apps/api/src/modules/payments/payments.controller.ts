@@ -31,7 +31,7 @@ import {
   QuoteDto,
   RefundPaymentDto,
 } from './dto/payment.dto';
-import { RecordManualPaymentDto } from './dto/manual-payment.dto';
+import { ManualOptionsDto, RecordManualPaymentDto } from './dto/manual-payment.dto';
 
 @ApiTags('payments')
 @Controller('payments')
@@ -155,6 +155,11 @@ export class PaymentsController {
       actorId,
     );
   }
+
+  @ApiBearerAuth()
+  @Permissions(PERMISSIONS.FINANCE_RECORD)
+  @Get('admin/manual/options')
+  manualOptions(@Query() query: ManualOptionsDto) { return this.manualPayments.options(query.kind, query.q); }
 
   /**
    * الاسترداد داخل النافذة متاح للمالية والأدمن. أمّا **تجاوز الضوابط**
