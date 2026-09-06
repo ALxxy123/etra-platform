@@ -55,5 +55,6 @@ export interface IVideoProvider {
   createTusUpload(title: string): Promise<TusUploadTicket>;
   /** حقيقة الملف كما يراها المزوّد — لا كما يدّعيها العميل */
   getVideo(videoId: string): Promise<RemoteVideo>;
+  findVideosByTitle(title: string): Promise<string[]>;
   deleteVideo(videoId: string): Promise<void>;
 }

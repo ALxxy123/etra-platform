@@ -3,6 +3,7 @@ import { RealtimeGateway } from './realtime.gateway';
 
 function socket() {
   return {
+    data: {},
     handshake: { auth: { token: 'token' }, headers: {} },
     join: vi.fn().mockResolvedValue(undefined),
     disconnect: vi.fn(),
@@ -35,7 +36,9 @@ describe('RealtimeGateway connection authorization', () => {
       { getOrThrow: vi.fn().mockReturnValue('jwt-secret') } as never,
       {
         user: {
-          findFirst: vi.fn().mockResolvedValue({ id: 'user-1' }),
+          findFirst: vi
+            .fn()
+            .mockResolvedValue({ id: 'user-1', sessionVersion: 0 }),
         },
       } as never,
     );
@@ -45,4 +48,35 @@ describe('RealtimeGateway connection authorization', () => {
     expect(client.join).toHaveBeenCalledWith('user:user-1');
     expect(client.disconnect).not.toHaveBeenCalled();
   });
+});
+
+it('does not deliver events to a socket whose session was revoked', async () => {
+  const gateway = new RealtimeGateway(
+    {} as never,
+    {} as never,
+    {
+      user: { findFirst: vi.fn().mockResolvedValue({ sessionVersion: 1 }) },
+    } as never,
+  );
+  const stale = {
+    data: { sessionVersion: 0 },
+    disconnect: vi.fn(),
+    emit: vi.fn(),
+  };
+  const fresh = {
+    data: { sessionVersion: 1 },
+    disconnect: vi.fn(),
+    emit: vi.fn(),
+  };
+  gateway.server = {
+    in: vi
+      .fn()
+      .mockReturnValue({
+        fetchSockets: vi.fn().mockResolvedValue([stale, fresh]),
+      }),
+  } as never;
+  await gateway.emitToUser('user-1', 'private', {});
+  expect(stale.disconnect).toHaveBeenCalledWith(true);
+  expect(stale.emit).not.toHaveBeenCalled();
+  expect(fresh.emit).toHaveBeenCalledWith('private', {});
 });

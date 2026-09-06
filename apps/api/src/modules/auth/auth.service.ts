@@ -184,7 +184,10 @@ export class AuthService {
    * ألّا يفشل بسبب وسام مهما حدث في المستقبل.
    */
   private async emitAccountCreated(userId: string): Promise<void> {
-    for (const eventType of ['ACCOUNT_CREATED', 'EARLY_REGISTRATION'] as const) {
+    for (const eventType of [
+      'ACCOUNT_CREATED',
+      'EARLY_REGISTRATION',
+    ] as const) {
       await this.badges
         .dispatch({
           userId,
@@ -232,13 +235,17 @@ export class AuthService {
     if (expectedToken && input.token !== expectedToken) {
       throw new UnauthorizedException('رمز تهيئة المدير غير صحيح');
     }
-    if (!expectedToken && this.config.get<string>('NODE_ENV') === 'production') {
+    if (
+      !expectedToken &&
+      this.config.get<string>('NODE_ENV') === 'production'
+    ) {
       throw new UnauthorizedException('ADMIN_BOOTSTRAP_TOKEN مطلوب في الإنتاج');
     }
 
     const email = input.email.toLowerCase();
     const existing = await this.prisma.user.findUnique({ where: { email } });
-    if (existing) throw new ConflictException('البريد الإلكتروني مستخدم مسبقاً');
+    if (existing)
+      throw new ConflictException('البريد الإلكتروني مستخدم مسبقاً');
 
     const user = await this.prisma.user.create({
       data: {
@@ -442,7 +449,12 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({
       where: { id: rotated.userId },
     });
-    if (!user || user.deletedAt || user.status !== 'ACTIVE') {
+    if (
+      !user ||
+      user.deletedAt ||
+      user.status !== 'ACTIVE' ||
+      user.sessionVersion !== rotated.sessionVersion
+    ) {
       throw new UnauthorizedException('جلسة غير صالحة');
     }
 
@@ -532,13 +544,18 @@ export class AuthService {
     meta?: { userAgent?: string; ipAddress?: string },
   ): Promise<AuthResult> {
     const accessToken = this.tokens.signAccessToken(this.toPayload(user));
-    const refreshToken = await this.tokens.issueRefreshToken(user.id, meta);
+    const refreshToken = await this.tokens.issueRefreshToken(
+      user.id,
+      meta,
+      user.sessionVersion,
+    );
     return { user: this.toAuthUser(user), accessToken, refreshToken };
   }
 
   private toPayload(user: User) {
     return {
       sub: user.id,
+      sessionVersion: user.sessionVersion,
       email: user.email,
       role: user.role,
       fullName: user.fullName,

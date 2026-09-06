@@ -56,12 +56,16 @@ export class RealtimeGateway implements OnGatewayConnection {
       // الحالية قبل فتح قناة لحظية خاصة به.
       const activeUser = await this.prisma.user.findFirst({
         where: { id: payload.sub, status: 'ACTIVE', deletedAt: null },
-        select: { id: true },
+        select: { id: true, sessionVersion: true },
       });
-      if (!activeUser) {
+      if (
+        !activeUser ||
+        activeUser.sessionVersion !== (payload.sessionVersion ?? 0)
+      ) {
         client.disconnect(true);
         return;
       }
+      client.data.sessionVersion = payload.sessionVersion ?? 0;
       await client.join(userRoom(payload.sub));
       this.logger.debug(`Socket connected: user ${payload.sub}`);
     } catch {
@@ -70,7 +74,25 @@ export class RealtimeGateway implements OnGatewayConnection {
   }
 
   /** يبثّ حدثاً لمستخدم محدد */
-  emitToUser(userId: string, event: string, payload: unknown): void {
-    this.server?.to(userRoom(userId)).emit(event, payload);
+  async emitToUser(
+    userId: string,
+    event: string,
+    payload: unknown,
+  ): Promise<void> {
+    if (!this.server) return;
+    try {
+      const user = await this.prisma.user.findFirst({
+        where: { id: userId, status: 'ACTIVE', deletedAt: null },
+        select: { sessionVersion: true },
+      });
+      const sockets = await this.server.in(userRoom(userId)).fetchSockets();
+      for (const socket of sockets) {
+        if (!user || socket.data.sessionVersion !== user.sessionVersion)
+          socket.disconnect(true);
+        else socket.emit(event, payload);
+      }
+    } catch (error) {
+      this.logger.error('تعذّر إرسال حدث لحظي', error);
+    }
   }
 }
