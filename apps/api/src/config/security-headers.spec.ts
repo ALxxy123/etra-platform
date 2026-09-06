@@ -95,6 +95,15 @@ describe('السياسة الأساسية', () => {
     expect(directives['script-src-attr']).toEqual(["'none'"]);
   });
 
+  /*
+   * رفع مقطع الدرس يذهب من متصفّح المرشد إلى Bunny مباشرة عبر TUS — نداء
+   * `connect-src` لا إطار. ونقصُه يفشل الرفع **صامتاً**: خطأ في وحدة تحكّم
+   * المتصفّح لا يراه المرشد ولا يملك تفسيره.
+   */
+  it('تسمح برفع TUS إلى Bunny من المتصفّح', () => {
+    expect(directives['connect-src']).toContain('https://video.bunnycdn.com');
+  });
+
   it('تحصر الصور والاتصال في نطاقات إترا المعروفة', () => {
     expect(directives['img-src']).toContain('https://files.etra.sa');
     expect(directives['img-src']).not.toContain('https:');

@@ -185,6 +185,17 @@ export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
     ...webOrigins.map(toWebSocketOrigin),
     ...webOrigins,
     ...r2UploadOrigins(env),
+    /*
+     * وجهة رفع TUS لمقاطع الدروس.
+     *
+     * الملف يذهب من متصفّح المرشد إلى Bunny مباشرة (لا يمرّ بخادمنا)، فهو
+     * نداء `connect-src` لا `frame-src`. ونقصه لا يُظهر رسالة للمرشد: يفشل
+     * الرفع صامتاً بخطأ في وحدة التحكّم لا يراه ولا يملك تفسيره.
+     *
+     * مثبَّت لا مشتقّ من متغيّر بيئة: نطاق الرفع ثابتٌ في Bunny Stream،
+     * والاعتماد على متغيّر يعني رفعاً معطَّلاً في كل نشرٍ يُنسى فيه.
+     */
+    'https://video.bunnycdn.com',
     ...splitHosts(env.CSP_CONNECT_HOSTS),
   ]);
 
