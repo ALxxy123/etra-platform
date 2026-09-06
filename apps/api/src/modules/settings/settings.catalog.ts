@@ -91,6 +91,26 @@ export const SETTINGS_CATALOG = {
     publicRead: false,
     label: 'مدة صلاحية التوثيق الطلابي (شهراً)',
   },
+  // ضوابط الرفع عبر المنصة. هنا لا في متغيّر بيئة: الرقم قرار تشغيلي يتغيّر
+  // بحسب فاتورة Bunny لا بنشر جديد. بالميغابايت لا بالبايت — الأدمن يكتبه
+  // بيده في اللوحة، و«2048» أقرأ من «2147483648».
+  'video.maxUploadMb': {
+    schema: z.number().int().min(1).max(20_000),
+    default: 2048,
+    group: 'video',
+    publicRead: false,
+    label: 'أكبر حجم لمقطع يُرفع عبر المنصة (ميغابايت)',
+  },
+  // سقف المقاطع الحيّة (قيد المراجعة + معتمدة) لكل مرشد. الرفع عبر المنصة
+  // استثناءٌ حين يتعذّر يوتيوب، والسقف هو ما يمنع تحوّله إلى عادة تُراكم
+  // فاتورة التخزين والحزمة.
+  'video.mentorQuota': {
+    schema: z.number().int().min(0).max(1000),
+    default: 10,
+    group: 'video',
+    publicRead: false,
+    label: 'أقصى عدد مقاطع مرفوعة لكل مرشد',
+  },
   'invoice.sellerName': {
     schema: z.string().trim().min(1).max(200),
     default: BRAND.legalName,

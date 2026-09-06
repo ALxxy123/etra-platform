@@ -295,6 +295,8 @@ model User {
   studentOtps        StudentEmailOtp[]
   studentProofs      StudentProofRequest[]      @relation("StudentProofRequester")
   reviewedProofs     StudentProofRequest[]      @relation("StudentProofReviewer")
+  lessonVideoUploads LessonVideoUpload[]        @relation("LessonVideoUploader")
+  lessonVideoReviews LessonVideoUpload[]        @relation("LessonVideoReviewer")
   verificationAudits StudentVerificationAudit[]
   refundsPerformed   PaymentRefundAudit[]       @relation("RefundActor")
   manualPaymentsRecorded ManualPaymentAudit[]   @relation("ManualPaymentActor")
@@ -580,11 +582,12 @@ model Lesson {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  module      Module           @relation(fields: [moduleId], references: [id], onDelete: Cascade)
-  resources   LessonResource[]
-  progress    LessonProgress[]
-  assignments Assignment[]
-  quizzes     Quiz[]
+  module       Module              @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  resources    LessonResource[]
+  progress     LessonProgress[]
+  assignments  Assignment[]
+  quizzes      Quiz[]
+  videoUploads LessonVideoUpload[]
 
   @@index([moduleId])
   @@index([type])
@@ -607,6 +610,58 @@ model LessonResource {
 
   @@index([lessonId])
   @@map("lesson_resources")
+}
+
+enum LessonVideoStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REPLACED
+}
+
+/// طلب رفع مقطع درس عبر المنصة — يبتّ فيه الأدمن.
+///
+/// سجلّ مستقل لكل رفعة، لا حقل حالة على `Lesson`: لو كانت الحالة على الدرس
+/// لأسقط رفعُ نسخةٍ أحدث درساً منشوراً عن طلاب دافعين حتى تُراجَع. هنا يبقى
+/// الدرس يعمل بمقطعه المعتمد حتى يُعتمد خلفه.
+///
+/// و`Lesson.bunnyVideoId` لا يحمل إلا **المعتمد**؛ فالمقطع غير المعتمد غير
+/// موجود في الدرس أصلاً، ولا يحتاج بوابةَ عرضٍ إضافية يمكن نسيانها.
+model LessonVideoUpload {
+  id           String @id @default(uuid()) @db.Uuid
+  lessonId     String @db.Uuid
+  uploadedById String @db.Uuid
+
+  /// معرّف Bunny — يبقى محفوظاً بعد حذف الملف نفسه؛ أثر التدقيق لا يكتمل بدونه
+  bunnyVideoId String @unique
+  fileName     String
+
+  /// من Bunny بعد اكتمال الرفع، لا من العميل. فراغه = رفعة لم تكتمل.
+  /// بالميغابايت لا بالبايت: `BigInt` غير مستعمل في المشروع كلّه و`JSON.stringify`
+  /// يرمي عليه، فكانت كل استجابة تحمله تعود بـ500. والدقّة دون الميغابايت لا
+  /// تعني شيئاً هنا، والوحدة تطابق `video.maxUploadMb`.
+  sizeMb          Int?
+  durationSeconds Int  @default(0)
+
+  status       LessonVideoStatus @default(PENDING)
+  reviewedAt   DateTime?
+  reviewedById String?           @db.Uuid
+  reviewNote   String?
+
+  /// متى حُذف الملف من Bunny فعلاً — فراغه مع REJECTED يعني حذفاً فاشلاً يُعاد
+  purgedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  lesson     Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  uploadedBy User   @relation("LessonVideoUploader", fields: [uploadedById], references: [id], onDelete: Cascade)
+  reviewedBy User?  @relation("LessonVideoReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([uploadedById, status])
+  @@index([lessonId])
+  @@map("lesson_video_uploads")
 }
 
 // ============================================================================
