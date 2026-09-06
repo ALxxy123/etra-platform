@@ -8,6 +8,7 @@ import {
   SelectField,
   TextAreaField,
 } from "../components/InputField/InputField";
+import { LessonVideoUploader } from "../components/LessonVideoUploader/LessonVideoUploader";
 import { PageHeader } from "../components/PageHeader/PageHeader";
 import { DashboardResourceState } from "../components/ResourceState/ResourceState";
 import {
@@ -90,7 +91,6 @@ type LessonDraft = {
   order: number;
   isPreview: boolean;
   videoUrl: string;
-  bunnyVideoId: string;
   durationSeconds: number;
   content: string;
 };
@@ -103,7 +103,6 @@ function emptyLessonDraft(order: number): LessonDraft {
     order,
     isPreview: false,
     videoUrl: "",
-    bunnyVideoId: "",
     durationSeconds: 0,
     content: "",
   };
@@ -117,7 +116,6 @@ function draftFromLesson(lesson: CourseLesson): LessonDraft {
     order: lesson.order,
     isPreview: lesson.isPreview,
     videoUrl: lesson.videoUrl ?? "",
-    bunnyVideoId: lesson.bunnyVideoId ?? "",
     durationSeconds: lesson.durationSeconds,
     content: lesson.content ?? "",
   };
@@ -138,9 +136,6 @@ function lessonPayload(draft: LessonDraft) {
       ? { description: draft.description.trim() }
       : {}),
     ...(draft.videoUrl.trim() ? { videoUrl: draft.videoUrl.trim() } : {}),
-    ...(draft.bunnyVideoId.trim()
-      ? { bunnyVideoId: draft.bunnyVideoId.trim() }
-      : {}),
     ...(draft.content.trim() ? { content: draft.content.trim() } : {}),
   };
 }
@@ -513,6 +508,7 @@ export function MentorContentEditor() {
               <>
                 <LessonForm
                   draft={editingLesson.draft}
+                  lessonId={editingLesson.lessonId}
                   busy={busy}
                   onChange={(draft) =>
                     setEditingLesson({ ...editingLesson, draft })
@@ -723,11 +719,14 @@ function guessFileType(value: string): string | undefined {
 
 function LessonForm({
   draft,
+  lessonId,
   busy,
   onChange,
   onSave,
 }: {
   draft: LessonDraft;
+  /** غائب في درسٍ لم يُحفظ بعد — والرفع يحتاج درساً موجوداً يُنسب إليه. */
+  lessonId?: string;
   busy: boolean;
   onChange: (draft: LessonDraft) => void;
   onSave: () => void;
@@ -767,20 +766,25 @@ function LessonForm({
 
       {draft.type === "VIDEO" ? (
         <>
-          <div className="mentor-form-grid">
-            <InputField
-              label="رابط الفيديو (YouTube أو مباشر)"
-              placeholder="https://youtube.com/watch?v=... أو https://.../video.mp4"
-              hint="اتركه فارغاً إن كان الفيديو على Bunny Stream"
-              value={draft.videoUrl}
-              onChange={(e) => set("videoUrl", e.target.value)}
-            />
-            <InputField
-              label="معرّف Bunny Stream"
-              value={draft.bunnyVideoId}
-              onChange={(e) => set("bunnyVideoId", e.target.value)}
-            />
-          </div>
+          {/*
+            يوتيوب أولاً: هو الطريقة المعتمَدة لأنها لا تكلّف المنصة تخزيناً
+            ولا حزمة. والرفع عبر المنصة تحته، بديلاً حين يتعذّر — ويمرّ
+            بموافقة الإدارة قبل أن يراه أي طالب.
+          */}
+          <InputField
+            label="رابط الفيديو (YouTube أو مباشر)"
+            placeholder="https://youtube.com/watch?v=... أو https://.../video.mp4"
+            hint="الطريقة المعتمَدة في إترا."
+            value={draft.videoUrl}
+            onChange={(e) => set("videoUrl", e.target.value)}
+          />
+          {lessonId ? (
+            <LessonVideoUploader lessonId={lessonId} />
+          ) : (
+            <p className="etra-small">
+              احفظ الدرس أولاً ليمكن رفع مقطع له عبر المنصة.
+            </p>
+          )}
           <InputField
             label="مدة الفيديو بالدقائق"
             type="number"

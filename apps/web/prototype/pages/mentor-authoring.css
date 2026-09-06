@@ -403,3 +403,32 @@
   color: var(--color-error);
   font-size: 0.85rem;
 }
+
+/*
+ * رافع مقاطع الدروس عبر المنصة.
+ *
+ * كتلة ثانوية تحت حقل يوتيوب: الترتيب البصري نفسه رسالةٌ بأن يوتيوب هو
+ * الأصل، والرفع بديلٌ حين يتعذّر.
+ */
+.lesson-video-uploader {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  border: 1px dashed var(--border-color, #d8d8d8);
+  border-radius: 8px;
+}
+
+.lesson-video-uploader__progress,
+.lesson-video-uploader__badge {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.lesson-video-uploader__rejected,
+.lesson-video-uploader__error {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-error);
+}
