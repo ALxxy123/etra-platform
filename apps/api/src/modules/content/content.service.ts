@@ -3,6 +3,7 @@ import type { Lesson, LessonResource, Module } from '@prisma/client';
 import type { AuthUser } from '@etra/types';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { CourseAccessService } from '../courses/course-access.service';
+import { LessonVideosService } from '../lesson-videos/lesson-videos.service';
 import type {
   CreateLessonDto,
   CreateModuleDto,
@@ -16,6 +17,7 @@ export class ContentService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: CourseAccessService,
+    private readonly videos: LessonVideosService,
   ) {}
 
   // ---- Modules ----
@@ -63,10 +65,16 @@ export class ContentService {
   async deleteLesson(id: string, user: AuthUser): Promise<Lesson> {
     const lesson = await this.ensureLesson(id);
     await this.access.ensureCanManageCourse(user, lesson.module.courseId);
-    return this.prisma.lesson.update({
+    const deleted = await this.prisma.lesson.update({
       where: { id },
       data: { deletedAt: new Date() },
     });
+    /*
+     * الحذف عندنا ناعم، فلا يُشغّل حذف Prisma المتتالي — ولولا هذا السطر لبقي
+     * كل مقطع رُفع عبر المنصة في درسٍ محذوف يُدفَع عنه في Bunny إلى الأبد.
+     */
+    await this.videos.purgeLessonVideos(id);
+    return deleted;
   }
 
   // ---- Resources ----

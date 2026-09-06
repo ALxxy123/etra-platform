@@ -49,6 +49,8 @@ export type CourseLesson = {
   videoUrl?: string | null
   durationSeconds: number
   content?: string | null
+  /** عدد المقاطع المرفوعة عبر المنصة التي تنتظر موافقة الإدارة لهذا الدرس. */
+  _count?: { videoUploads: number }
   resources: LessonResource[]
   quizzes: LessonQuiz[]
 }
@@ -563,6 +565,14 @@ function LessonMedia({
         />
       </div>
     )
+  }
+
+  /*
+   * لا مقطع معتمد. رفعةٌ تنتظر الإدارة تعني أن الدرس ليس ناقصاً بل في الطابور —
+   * والفرق بين الرسالتين هو الفرق بين «المرشد تكاسل» و«الطابور يتحرّك».
+   */
+  if ((lesson._count?.videoUploads ?? 0) > 0) {
+    return <p className="student-empty-line">الفيديو قيد مراجعة الإدارة.</p>
   }
 
   return <p className="student-empty-line">لم يُرفَع فيديو هذا الدرس بعد.</p>

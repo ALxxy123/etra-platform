@@ -258,6 +258,8 @@ export interface LessonNode {
   videoUrl?: string | null;
   durationSeconds: number;
   content?: string | null;
+  /** مقاطع مرفوعة عبر المنصة تنتظر موافقة الإدارة — لا تُشغَّل قبلها. */
+  _count?: { videoUploads: number };
 }
 export interface ModuleNode {
   id: string;

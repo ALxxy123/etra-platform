@@ -19,7 +19,9 @@ export const createLessonSchema = z.object({
   type: z.enum(['VIDEO', 'PDF', 'FILE', 'TEXT']).default('VIDEO'),
   order: z.number().int().nonnegative().default(0),
   isPreview: z.boolean().default(false),
-  bunnyVideoId: z.string().optional(),
+  // `bunnyVideoId` **ليس هنا عمداً**: يُكتب من
+  // `POST /lesson-videos/admin/:id/approve` وحده. قبولُه هنا يجعل موافقة
+  // الأدمن على المقاطع المرفوعة عبر المنصة قابلة للتجاوز بطلب واحد.
   videoUrl: z.string().url().optional(),
   durationSeconds: z.number().int().nonnegative().default(0),
   content: z.string().optional(),

@@ -83,6 +83,11 @@ export class PrismaCoursesRepository implements ICoursesRepository {
               orderBy: { order: 'asc' },
               include: {
                 resources: { where: { deletedAt: null } },
+                // عدّادٌ لا قائمة: الطالب يحتاج أن يعرف «قيد المراجعة» فقط،
+                // ولا شأن له بمعرّفات مقاطع لم تُعتمد بعد.
+                _count: {
+                  select: { videoUploads: { where: { status: 'PENDING' } } },
+                },
                 // بيانات الاختبار التعريفية فقط — الأسئلة والإجابات تُطلب من
                 // `GET /quizzes/:id` الذي يحجب `isCorrect`. لا تُضِف `questions`
                 // هنا: هذا المسار متاح للطالب وسيكشف الإجابات الصحيحة.
