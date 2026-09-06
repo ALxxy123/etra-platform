@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { LessonVideosService } from './lesson-videos.service';
@@ -74,6 +75,7 @@ function makeService(overrides: Record<string, unknown> = {}) {
       .fn()
       .mockResolvedValue({ sizeBytes: 1024, durationSeconds: 60, encoded: true }),
     deleteVideo: vi.fn().mockResolvedValue(undefined),
+    isConfigured: true,
   };
   const settings = {
     get: vi.fn(async (key: string) => (key === 'video.maxUploadMb' ? 2048 : 10)),
@@ -92,6 +94,42 @@ function makeService(overrides: Record<string, unknown> = {}) {
   );
   return { service, prisma, video, settings, access, notifications };
 }
+
+describe('LessonVideosService.availability', () => {
+  it('يخبر الواجهة أن الميزة مفعَّلة وكم بقي من السقف', async () => {
+    const { service } = makeService({
+      lessonVideoUpload: {
+        count: vi.fn().mockResolvedValue(3),
+        create: vi.fn(),
+      },
+    });
+
+    await expect(service.availability(MENTOR)).resolves.toEqual({
+      enabled: true,
+      maxUploadMb: 2048,
+      quota: 10,
+      used: 3,
+    });
+  });
+
+  it('يعلن التعطيل حين لا مزوّد مهيّأ بدل أن يترك الواجهة تكتشفه بخطأ خادم', async () => {
+    const { service, video } = makeService();
+    Object.defineProperty(video, 'isConfigured', { value: false });
+
+    await expect(service.availability(MENTOR)).resolves.toMatchObject({
+      enabled: false,
+    });
+  });
+
+  it('يرفض الرفع بـ503 لا بخطأ خادم حين لا مزوّد مهيّأ', async () => {
+    const { service, video } = makeService();
+    Object.defineProperty(video, 'isConfigured', { value: false });
+
+    await expect(service.requestUpload(MENTOR, DTO)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+  });
+});
 
 describe('LessonVideosService.requestUpload', () => {
   it('يعيد تذكرة TUS ويقيّد الرفعة PENDING', async () => {

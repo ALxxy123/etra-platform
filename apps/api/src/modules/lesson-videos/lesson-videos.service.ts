@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ROLES } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
@@ -40,7 +41,41 @@ export class LessonVideosService {
     private readonly notifications: NotificationsService,
   ) {}
 
+  /**
+   * ما تحتاجه الواجهة قبل أن تعرض زرّ الرفع: هل الميزة مفعَّلة أصلاً، وكم
+   * بقي للمرشد من سقفه.
+   *
+   * بدونه تعرض الواجهة زرّاً يعطي خطأ خادم على منصةٍ لم يُضبط فيها حساب
+   * بثّ — والمرشد يقرأ ذلك عطلاً في إترا لا إعداداً ناقصاً.
+   */
+  async availability(user: AuthUser) {
+    const [maxUploadMb, quota] = await Promise.all([
+      this.settings.get('video.maxUploadMb'),
+      this.settings.get('video.mentorQuota'),
+    ]);
+    const isAdmin = user.role === ROLES.ADMIN;
+    const used = isAdmin
+      ? 0
+      : await this.prisma.lessonVideoUpload.count({
+          where: {
+            uploadedById: user.id,
+            status: { in: ['PENDING', 'APPROVED'] },
+          },
+        });
+    return {
+      enabled: this.video.isConfigured,
+      maxUploadMb,
+      quota: isAdmin ? null : quota,
+      used,
+    };
+  }
+
   async requestUpload(user: AuthUser, dto: RequestUploadDto) {
+    if (!this.video.isConfigured) {
+      throw new ServiceUnavailableException(
+        'الرفع عبر المنصة غير مفعَّل حالياً — استعمل رابط يوتيوب.',
+      );
+    }
     const lesson = await this.ensureManageableLesson(user, dto.lessonId);
 
     const maxMb = await this.settings.get('video.maxUploadMb');

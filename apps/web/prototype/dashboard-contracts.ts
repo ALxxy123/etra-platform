@@ -226,13 +226,22 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/mentor/content",
     role: "MENTOR",
     source: "apps/web/prototype/pages/mentorAuthoring.tsx",
-    reads: ["/courses/admin", "/courses/:courseId/structure"],
+    reads: [
+      "/courses/admin",
+      "/courses/:courseId/structure",
+      // رفع المقاطع عبر المنصة — بديل يوتيوب حين يتعذّر، بموافقة الأدمن.
+      "/lesson-videos/mine",
+      "/lesson-videos/availability",
+    ],
     writes: [
       "/courses",
       "/courses/:id",
       "/content/modules",
       "/content/lessons",
       "/content/resources",
+      "/lesson-videos/upload",
+      "/lesson-videos/:id/complete",
+      "/lesson-videos/:id",
     ],
   },
   /*

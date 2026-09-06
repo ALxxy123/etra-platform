@@ -69,6 +69,12 @@ export class LessonVideosController {
   // ───────────────────────────── مسارات المؤلِّف ─────────────────────────────
 
   @Roles(ROLES.ADMIN, ROLES.MENTOR)
+  @Get('availability')
+  availability(@CurrentUser() user: AuthUser) {
+    return this.service.availability(user);
+  }
+
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
   @Get('mine')
   mine(@CurrentUser() user: AuthUser, @Query('lessonId') lessonId?: string) {
     return this.service.listMine(user, lessonId);

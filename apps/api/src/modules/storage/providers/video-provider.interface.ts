@@ -39,6 +39,14 @@ export interface RemoteVideo {
  */
 export interface IVideoProvider {
   readonly name: string;
+  /**
+   * هل المزوّد مهيّأ فعلاً؟
+   *
+   * الرفع عبر المنصة ميزة اختيارية: منصةٌ تعتمد يوتيوب وحده لا تحتاج حساب
+   * بثّ. وبلا هذا العلم يظهر للمرشد زرّ رفعٍ يردّ خطأ خادم — والعطل يبدو
+   * عطلاً في المنصة لا إعداداً ناقصاً.
+   */
+  readonly isConfigured: boolean;
   /** رابط تشغيل آمن للفيديو */
   getPlaybackUrl(videoId: string): string;
   /** تهيئة رفع فيديو جديد */

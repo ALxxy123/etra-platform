@@ -38,6 +38,13 @@ export class BunnyVideoProvider implements IVideoProvider {
 
   constructor(private readonly config: ConfigService) {}
 
+  get isConfigured(): boolean {
+    return Boolean(
+      this.config.get<string>('BUNNY_STREAM_LIBRARY_ID') &&
+        this.config.get<string>('BUNNY_STREAM_API_KEY'),
+    );
+  }
+
   /**
    * رابط تشغيل الدرس — موقّعاً حين يكون مفتاح التوقيع مهيّأً.
    *

@@ -81,6 +81,9 @@ describeE2E('رفع مقاطع الدروس بموافقة الأدمن (e2e)', 
       '../src/modules/storage/providers/video-provider.interface'
     );
     const video = app.get(VIDEO_PROVIDER);
+    // بيئة الاختبار بلا مفاتيح Bunny، والخدمة ترفض الرفع بـ503 حين لا مزوّد
+    // مهيّأ. نثبّت العلم لنختبر المسار نفسه لا غياب الإعداد.
+    vi.spyOn(video, 'isConfigured', 'get').mockReturnValue(true);
     vi.spyOn(video, 'createTusUpload').mockImplementation(async () => {
       lastVideoId = `video-${randomUUID()}`;
       return {
