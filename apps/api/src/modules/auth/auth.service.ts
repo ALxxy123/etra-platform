@@ -263,9 +263,15 @@ export class AuthService {
    * الإدارة مستثناة بقرار مالك المنصة: حسابات الإدارة هنا مربوطة بقوقل بلا
    * كلمة مرور، فتعطّل البريد يقفل اللوحة كلها بلا طريق دخول بديل.
    * المقابل مقبولٌ ما دامت حسابات الإدارة على قوقل (وله تحققه بخطوتين).
+   *
+   * و`loginOtpExemptAt` إعفاءٌ لحسابٍ بعينه يمنحه الأدمن من اللوحة: بديل
+   * دقيق عن تعطيل الإعداد للمنصّة كلها حين يتعذّر على حسابٍ واحد استلام
+   * الرمز. يُفحص **بعد** الإدارة وقبل الإعداد العام، فهو استثناءٌ منه لا
+   * تابعٌ له — الإعداد مفعّل والحساب المُعفى وحده يمرّ.
    */
   private async requiresLoginOtp(user: User): Promise<boolean> {
     if (user.role === ROLES.ADMIN) return false;
+    if (user.loginOtpExemptAt) return false;
     return this.settings.get('auth.requireLoginOtp');
   }
 

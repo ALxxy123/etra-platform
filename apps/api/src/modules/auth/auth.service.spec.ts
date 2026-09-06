@@ -128,8 +128,9 @@ describe('AuthService.loginWithGoogle', () => {
     requireLoginOtp: boolean,
     issue = vi.fn(),
     role = 'STUDENT',
+    userOverrides: Record<string, unknown> = {},
   ) => {
-    const user = { ...googleUser, role };
+    const user = { ...googleUser, role, ...userOverrides };
     const prisma = {
       user: {
         findUnique: vi.fn().mockResolvedValue(user),
@@ -194,6 +195,20 @@ describe('AuthService.loginWithGoogle', () => {
 
     expect(result).toMatchObject({ accessToken: 'access-token' });
     expect(issue).not.toHaveBeenCalled();
+  });
+
+  it('الحساب المُعفى يدخل بلا رمز رغم تفعيل الإعداد', async () => {
+    // الإعفاء استثناء من الإعداد العام لا تابع له: الإعداد `true` هنا
+    const issue = vi.fn();
+    const { service, tokens } = buildService(true, issue, 'STUDENT', {
+      loginOtpExemptAt: new Date(),
+    });
+
+    const result = await service.loginWithGoogle(profile);
+
+    expect(result).toMatchObject({ accessToken: 'access-token' });
+    expect(issue).not.toHaveBeenCalled();
+    expect(tokens.issueRefreshToken).toHaveBeenCalled();
   });
 
   it('التهدئة (429) تُوصله لشاشة الرمز بدل إسقاط الدخول', async () => {

@@ -115,6 +115,8 @@ type AdminUser = {
   bio?: string | null;
   lastLoginAt?: string | null;
   createdAt?: string | null;
+  /** إعفاء هذا الحساب من رمز الدخول — طابع زمني أو عدم */
+  loginOtpExemptAt?: string | null;
 };
 
 type AdminPaginated<T> = {
@@ -1557,6 +1559,27 @@ export function AdminUsers() {
     );
   }
 
+  /**
+   * منح/سحب إعفاء الحساب من رمز الدخول. المنح يُخفّف بوّابة دخول فيُستأذن
+   * عليه صراحةً — على نمط تأكيد الحذف أدناه. والسحب لا يُستأذن: العودة إلى
+   * الوضع الأكثر تشدّداً لا تحتاج حارساً.
+   */
+  function toggleLoginOtpExempt(user: AdminUser) {
+    const exempt = !user.loginOtpExemptAt;
+    if (
+      exempt &&
+      !window.confirm(
+        `إعفاء «${user.fullName}» من رمز الدخول؟ سيدخل بكلمة مروره وحدها، ` +
+          `فمن يعرفها يدخل الحساب. التسجيل الأول يبقى بحاجة إلى رمز.`,
+      )
+    )
+      return;
+
+    void run(user.id, () =>
+      backendPatch(`/users/${user.id}/login-otp-exempt`, { exempt }),
+    );
+  }
+
   function removeUser(user: AdminUser) {
     if (
       !window.confirm(
@@ -1648,6 +1671,32 @@ export function AdminUsers() {
                 {statusLabel(r.status)}
               </Badge>
             ),
+          },
+          {
+            key: "otp",
+            header: "رمز الدخول",
+            // حسابات الإدارة معفاة بحكم دورها في الباكند، فزرٌّ هنا يوهم أنه
+            // يغيّر شيئاً بينما الدور يسبقه دائماً.
+            render: (r) =>
+              r.role === "ADMIN" ? (
+                <Badge tone="gray">معفى (إدارة)</Badge>
+              ) : (
+                <div
+                  style={{ display: "flex", gap: 6, alignItems: "center" }}
+                >
+                  <Badge tone={r.loginOtpExemptAt ? "warning" : "success"}>
+                    {r.loginOtpExemptAt ? "بلا رمز" : "مطلوب"}
+                  </Badge>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busyId === r.id}
+                    onClick={() => toggleLoginOtpExempt(r)}
+                  >
+                    {r.loginOtpExemptAt ? "إعادة الرمز" : "إعفاء"}
+                  </Button>
+                </div>
+              ),
           },
           {
             key: "a",

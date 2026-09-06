@@ -3,6 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   applyTestEnv,
+  BOOTSTRAP_TOKEN,
   createTestApp,
   hasTestDatabase,
   resetTestSchema,
@@ -27,11 +28,26 @@ describeE2E('المصادقة برمز التحقق (e2e)', () => {
   /** آخر رمز أُرسل فعلاً بالبريد، مفهرساً بالمستقبِل. */
   const codes = new Map<string, string>();
 
+  let adminToken: string;
+  let adminId: string;
+
   const student = {
     fullName: 'طالب الرمز',
     email: 'otp@ops.test',
     password: 'OtpPass123',
   };
+
+  /** دخول جديد للطالب يعيد رمز الدخول الطازج من البريد المُعترَض. */
+  async function freshLoginCode(): Promise<string> {
+    codes.delete(student.email);
+    await http()
+      .post('/api/auth/login')
+      .send({ email: student.email, password: student.password })
+      .expect(200);
+    const code = codes.get(student.email);
+    if (!code) throw new Error('لم يصل رمز دخول للطالب');
+    return code;
+  }
 
   beforeAll(async () => {
     applyTestEnv();
@@ -48,6 +64,23 @@ describeE2E('المصادقة برمز التحقق (e2e)', () => {
       },
     );
     vi.spyOn(app.get(MailService), 'isConfigured', 'get').mockReturnValue(true);
+
+    // أدمن المنصة — هو وحده من يملك منح إعفاء رمز الدخول
+    const admin = await http()
+      .post('/api/auth/bootstrap-admin')
+      .send({
+        fullName: 'مالك المنصة',
+        email: 'owner@otp.test',
+        password: 'OwnerPass123',
+        token: BOOTSTRAP_TOKEN,
+      })
+      .expect(201);
+    const session = unwrap<{
+      accessToken: string;
+      user: { id: string };
+    }>(admin.body);
+    adminToken = session.accessToken;
+    adminId = session.user.id;
   }, 120_000);
 
   afterAll(async () => {
@@ -158,6 +191,145 @@ describeE2E('المصادقة برمز التحقق (e2e)', () => {
       .send({ email: student.email, code: codes.get(student.email)!, purpose: 'LOGIN' })
       .expect(200);
     expect(unwrap<{ accessToken: string }>(res.body).accessToken.length).toBeGreaterThan(20);
+  });
+
+  // ─────────────────── إعفاء حساب بعينه من رمز الدخول ───────────────────
+
+  it('غير الأدمن لا يعفي حساباً من رمز الدخول', async () => {
+    // الطالب نفسه أولى من يحاول إعفاء نفسه — وهو أخطر من يستطيع
+    const target = await prisma.user.findUniqueOrThrow({
+      where: { email: student.email },
+    });
+    const login = await http()
+      .post('/api/auth/verify-otp')
+      .send({
+        email: student.email,
+        code: await freshLoginCode(),
+        purpose: 'LOGIN',
+      })
+      .expect(200);
+    const studentToken = unwrap<{ accessToken: string }>(login.body).accessToken;
+
+    await http()
+      .patch(`/api/users/${target.id}/login-otp-exempt`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ exempt: true })
+      .expect(403);
+
+    // وبلا مصادقة أصلاً
+    await http()
+      .patch(`/api/users/${target.id}/login-otp-exempt`)
+      .send({ exempt: true })
+      .expect(401);
+
+    const after = await prisma.user.findUniqueOrThrow({ where: { id: target.id } });
+    expect(after.loginOtpExemptAt).toBeNull();
+  });
+
+  it('الأدمن يعفي حساباً فيدخل بلا رمز، ويُسجَّل مانح الإعفاء', async () => {
+    const target = await prisma.user.findUniqueOrThrow({
+      where: { email: student.email },
+    });
+
+    await http()
+      .patch(`/api/users/${target.id}/login-otp-exempt`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ exempt: true })
+      .expect(200);
+
+    const exempted = await prisma.user.findUniqueOrThrow({
+      where: { id: target.id },
+    });
+    expect(exempted.loginOtpExemptAt).not.toBeNull();
+    expect(exempted.loginOtpExemptById).toBe(adminId);
+
+    // الإعداد العام ما زال مفعّلاً — الإعفاء استثناء منه لا تابع له
+    expect(await app.get(SettingsService).get('auth.requireLoginOtp')).toBe(true);
+
+    codes.delete(student.email);
+    const res = await http()
+      .post('/api/auth/login')
+      .send({ email: student.email, password: student.password })
+      .expect(200);
+
+    expect(unwrap<{ accessToken: string }>(res.body).accessToken.length).toBeGreaterThan(20);
+    // ولا رسالة أُرسلت: الإعفاء يمنع إصدار الرمز أصلاً لا يتجاوز التحقق منه
+    expect(codes.get(student.email)).toBeUndefined();
+  });
+
+  it('سحب الإعفاء يعيد الرمز ويُبطل الجلسات القائمة', async () => {
+    const target = await prisma.user.findUniqueOrThrow({
+      where: { email: student.email },
+    });
+
+    await http()
+      .patch(`/api/users/${target.id}/login-otp-exempt`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ exempt: false })
+      .expect(200);
+
+    const revoked = await prisma.user.findUniqueOrThrow({
+      where: { id: target.id },
+    });
+    expect(revoked.loginOtpExemptAt).toBeNull();
+    expect(revoked.loginOtpExemptById).toBeNull();
+
+    // الجلسة التي أُنشئت تحت الإعفاء لا تبقى حيّة بعد سحبه
+    const live = await prisma.refreshToken.count({
+      where: { userId: target.id, revokedAt: null },
+    });
+    expect(live).toBe(0);
+
+    codes.delete(student.email);
+    const res = await http()
+      .post('/api/auth/login')
+      .send({ email: student.email, password: student.password })
+      .expect(200);
+    expect(unwrap<{ requiresOtp: boolean }>(res.body).requiresOtp).toBe(true);
+
+    // نستهلك الرمز: رمزٌ حيّ متروك يُبقي تهدئة الدقيقتين مفعّلة، فيردّ اختبار
+    // «إعادة الإرسال» التالي بـ429 بدل 200 لسببٍ لا علاقة له به.
+    await http()
+      .post('/api/auth/verify-otp')
+      .send({
+        email: student.email,
+        code: codes.get(student.email)!,
+        purpose: 'LOGIN',
+      })
+      .expect(200);
+  });
+
+  it('الإعفاء لا يمسّ رمز التسجيل: البريد يثبت ملكيته مرّة أولى', async () => {
+    // حسابٌ جديد مُعفى منذ لحظته — لو تجاوز الإعفاءُ رمزَ التسجيل لأمكن
+    // تفعيل حساب ببريدٍ لا يملكه صاحبه
+    const newcomer = {
+      fullName: 'وافد مُعفى',
+      email: 'exempt-newcomer@ops.test',
+      password: 'NewcomerPass123',
+    };
+    await http().post('/api/auth/register').send(newcomer).expect(201);
+    const created = await prisma.user.update({
+      where: { email: newcomer.email },
+      data: { loginOtpExemptAt: new Date(), loginOtpExemptById: adminId },
+    });
+
+    // رمز التسجيل الذي أُرسل قبل ثوانٍ ما زال حيّاً، فالدخول التالي يصطدم
+    // بتهدئة الدقيقتين (429) قبل أن يصل إلى ما نختبره. نستهلكه أوّلاً.
+    await prisma.emailOtp.updateMany({
+      where: { userId: created.id, consumedAt: null },
+      data: { consumedAt: new Date() },
+    });
+
+    // الحساب ما زال PENDING، فالدخول يردّه إلى رمز التسجيل لا إلى جلسة
+    const res = await http()
+      .post('/api/auth/login')
+      .send({ email: newcomer.email, password: newcomer.password })
+      .expect(200);
+    expect(unwrap<{ requiresOtp: boolean; purpose: string }>(res.body)).toMatchObject({
+      requiresOtp: true,
+      purpose: 'REGISTER',
+    });
+    expect(JSON.stringify(res.body)).not.toContain('accessToken');
   });
 
   it('تعطيل الإعداد يعيد الدخول لخطوة واحدة', async () => {

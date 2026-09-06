@@ -214,6 +214,16 @@ model User {
   /// طابع زمني لا Boolean — على نمط `emailVerifiedAt` أعلاه: يُفيد متى نُشر.
   mentorPublishedAt DateTime?
 
+  /// إعفاء هذا الحساب وحده من رمز الدخول: يدخل بكلمة مروره (أو بقوقل) مباشرة
+  /// ولو كان `auth.requireLoginOtp` مفعّلاً للمنصّة كلها. **قرار أدمن صريح**،
+  /// ولا يمسّ رمز **التسجيل**: البريد يبقى ملزَماً بإثبات ملكيته مرّة أولى،
+  /// وإلا صار الإعفاء طريقاً لتفعيل حساب ببريد لا يملكه صاحبه.
+  /// طابع زمني لا Boolean — على نمط `emailVerifiedAt` أعلاه: يُفيد متى مُنح.
+  loginOtpExemptAt   DateTime?
+  /// من منح الإعفاء. لا سجلّ تدقيق في المنصة، وإضعافُ بوّابة الدخول أخطر من
+  /// أن يبقى بلا صاحب يُسأل عنه.
+  loginOtpExemptById String?   @db.Uuid
+
   /// البريد الجامعي المُتحقَّق منه. **فريد على مستوى المنصة**: بريد واحد لحساب
   /// واحد، وإلا مُرِّر خصم الطالب بين الأصدقاء بإعادة استخدام نفس البريد.
   /// القيم العدمية لا تتصادم في PostgreSQL، فغير الطلاب لا يتأثرون.
@@ -266,6 +276,10 @@ model User {
   blogComments    BlogComment[]
 
   emailOtps EmailOtp[]
+
+  // إعفاء رمز الدخول: من منحه لهذا الحساب، وما منحه هو لغيره
+  loginOtpExemptBy        User?  @relation("LoginOtpExemption", fields: [loginOtpExemptById], references: [id], onDelete: SetNull)
+  loginOtpExemptionsGiven User[] @relation("LoginOtpExemption")
 
   // Support + announcements
   supportTickets             SupportTicket[]     @relation("TicketRequester")

@@ -236,6 +236,42 @@ export class UsersService {
     return toSafeUser(user);
   }
 
+  /**
+   * منح/سحب إعفاء حساب بعينه من رمز الدخول.
+   *
+   * السحب لا يكتفي بتصفير العَلَم: يُبطل جلسات الحساب أيضاً. الأدمن الذي يسحب
+   * الإعفاء يسحبه عادةً لأن الحساب لم يعد موثوقاً به، وجلسةٌ حيّة أُنشئت تحت
+   * الإعفاء كانت ستبقى شهراً بعد سحبه.
+   *
+   * والمنح لا يمسّ الجلسات: لا شيء فيه يقلّل الثقة بجلسةٍ قائمة.
+   *
+   * الحساب المحذوف مرفوض ضمناً — `findByIdOrThrow` يمرّ عبر مستودع يستبعد
+   * المحذوفين.
+   */
+  async setLoginOtpExempt(
+    id: string,
+    exempt: boolean,
+    grantedById: string,
+  ): Promise<SafeUser> {
+    await this.findByIdOrThrow(id);
+
+    const data = exempt
+      ? { loginOtpExemptAt: new Date(), loginOtpExemptById: grantedById }
+      : { loginOtpExemptAt: null, loginOtpExemptById: null };
+
+    const user = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({ where: { id }, data });
+      if (!exempt) {
+        await tx.refreshToken.updateMany({
+          where: { userId: id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
+      return updated;
+    });
+    return toSafeUser(user);
+  }
+
   async assignMentor(
     studentId: string,
     params: { mentorId: string; courseId?: string },

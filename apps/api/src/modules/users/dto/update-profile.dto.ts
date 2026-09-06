@@ -38,6 +38,14 @@ export const updateUserStatusSchema = z.object({
   ]),
 });
 
+/**
+ * إعفاء حساب بعينه من رمز الدخول. `exempt` صريح لا «قلب الحالة»: زرّان في
+ * لوحتين مفتوحتين على نفس الصفّ كانا سيتناوبان المنح والسحب بلا أن يقصد أحد.
+ */
+export const updateLoginOtpExemptSchema = z.object({
+  exempt: z.boolean(),
+});
+
 export const assignMentorSchema = z.object({
   mentorId: z.string().uuid(),
   courseId: z.string().uuid().optional(),
@@ -46,3 +54,6 @@ export const assignMentorSchema = z.object({
 export class UpdateUserRoleDto extends createZodDto(updateUserRoleSchema) {}
 export class UpdateUserStatusDto extends createZodDto(updateUserStatusSchema) {}
 export class AssignMentorDto extends createZodDto(assignMentorSchema) {}
+export class UpdateLoginOtpExemptDto extends createZodDto(
+  updateLoginOtpExemptSchema,
+) {}

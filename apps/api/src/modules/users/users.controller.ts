@@ -16,6 +16,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { UsersService } from './users.service';
 import {
   AssignMentorDto,
+  UpdateLoginOtpExemptDto,
   UpdateProfileDto,
   UpdateUserRoleDto,
   UpdateUserStatusDto,
@@ -104,6 +105,21 @@ export class UsersController {
     @Body() dto: UpdateUserStatusDto,
   ) {
     return this.usersService.updateStatus(id, dto.status);
+  }
+
+  /**
+   * إعفاء حساب بعينه من رمز الدخول — **للأدمن وحده**، وهو من يُسجَّل مانحاً.
+   * مسار مستقل عن `:id/status`: تخفيفُ بوّابة الدخول قرار من نوع آخر، ودمجه
+   * في نداء تعديل عام يجعله يمرّ ضمناً مع تغييرٍ آخر.
+   */
+  @Roles(ROLES.ADMIN)
+  @Patch(':id/login-otp-exempt')
+  updateLoginOtpExempt(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateLoginOtpExemptDto,
+    @CurrentUser('id') actorId: string,
+  ) {
+    return this.usersService.setLoginOtpExempt(id, dto.exempt, actorId);
   }
 
   @Roles(ROLES.ADMIN)
