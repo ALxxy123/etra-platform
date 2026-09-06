@@ -71,9 +71,10 @@ model LessonVideoUpload {
   /// معرّف Bunny — يبقى محفوظاً بعد حذف الملف نفسه؛ أثر التدقيق لا يكتمل بدونه
   bunnyVideoId String @unique
   fileName     String
-  /// من Bunny بعد اكتمال الرفع، لا من العميل
-  sizeBytes       BigInt?
-  durationSeconds Int    @default(0)
+  /// من Bunny بعد اكتمال الرفع، لا من العميل. بالميغابايت: `BigInt` يرمي في
+  /// `JSON.stringify` فتعود كل استجابة تحمله بـ500، والدقّة دونه لا تعني شيئاً
+  sizeMb          Int?
+  durationSeconds Int  @default(0)
 
   status       LessonVideoStatus @default(PENDING)
   reviewedAt   DateTime?
@@ -165,7 +166,7 @@ deleteVideo(videoId: string): Promise<void>;
 
 | الحالة | التصرّف |
 |---|---|
-| رفعة `PENDING` لم تكتمل (أغلق المرشد المتصفح) | بلا `sizeBytes` ⇒ لا تظهر في طابور الأدمن، وتُحسب على السقف حتى يلغيها صاحبها |
+| رفعة `PENDING` لم تكتمل (أغلق المرشد المتصفح) | بلا `sizeMb` ⇒ لا تظهر في طابور الأدمن، وتُحسب على السقف حتى يلغيها صاحبها |
 | فشل حذف Bunny عند الرفض | قرار الرفض يُقيَّد على كل حال و`purgedAt` يبقى فارغاً — الفشل مرئي وقابل للإعادة، لا مبتلَع |
 | حذف الدرس وله رفعات | تُحذف مقاطعها من Bunny |
 | اعتماد رفعة صار للدرس معتمدٌ أحدث منها | يُرفض بتعارض، لا يدهس |
