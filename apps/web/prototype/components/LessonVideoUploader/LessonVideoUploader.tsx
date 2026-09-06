@@ -46,6 +46,7 @@ export function LessonVideoUploader({ lessonId }: { lessonId: string }) {
   const [limits, setLimits] = useState<Availability | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -96,24 +97,54 @@ export function LessonVideoUploader({ lessonId }: { lessonId: string }) {
       onError(err) {
         setProgress(null);
         setError(err.message);
-        // رفعة لم تكتمل تشغل مقعداً من السقف — نحرّرها فوراً.
-        void backendDelete(`/lesson-videos/${ticket.uploadId}`).catch(() => {});
+        // رفعة لم تكتمل تشغل مقعداً من السقف — نحرّرها فوراً. وإن فشل التحرير
+        // فالتحديث يُظهرها «لم تكتمل» بزرَّي إعادة التأكيد والإلغاء.
+        void backendDelete(`/lesson-videos/${ticket.uploadId}`)
+          .catch(() => {})
+          .finally(() => void refresh());
       },
       onSuccess() {
         setProgress(null);
-        void backendPost(`/lesson-videos/${ticket.uploadId}/complete`, {})
-          .catch((err: unknown) => {
-            setError(backendErrorMessage(err, "تعذّر تأكيد اكتمال الرفع"));
-          })
-          .finally(() => {
-            void refresh();
-          });
+        void confirmUpload(ticket.uploadId);
       },
     });
     upload.start();
   }
 
+  /*
+   * تأكيد الاكتمال هو ما ينقل الرفعة إلى طابور الإدارة. فشله يترك سجلاً ناقصاً
+   * لا يراه أحد — لا الأدمن في طابوره ولا المرشد في «قيد المراجعة» — فيظنّ
+   * المرشد أنه سلّم وينتظر أبداً. لذلك يُعاد النداء بيده، أو يُلغي.
+   */
+  async function confirmUpload(uploadId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await backendPost(`/lesson-videos/${uploadId}/complete`, {});
+    } catch (err) {
+      setError(backendErrorMessage(err, "تعذّر تأكيد اكتمال الرفع"));
+    } finally {
+      setBusy(false);
+      await refresh();
+    }
+  }
+
+  async function cancelUpload(uploadId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await backendDelete(`/lesson-videos/${uploadId}`);
+    } catch (err) {
+      setError(backendErrorMessage(err, "تعذّر إلغاء الرفعة"));
+    } finally {
+      setBusy(false);
+      await refresh();
+    }
+  }
+
   const pending = uploads.find((item) => item.status === "PENDING");
+  // `sizeMb` يُكتب من المزوّد عند التأكيد وحده — فراغه يعني رفعةً لم تُؤكَّد.
+  const unconfirmed = pending && pending.sizeMb === null ? pending : null;
   const rejected = uploads.find((item) => item.status === "REJECTED");
   const approved = uploads.find((item) => item.status === "APPROVED");
   const quotaFull =
@@ -137,11 +168,44 @@ export function LessonVideoUploader({ lessonId }: { lessonId: string }) {
         <p className="lesson-video-uploader__progress" role="status">
           جارٍ الرفع… {progress}%
         </p>
+      ) : unconfirmed ? (
+        <div className="lesson-video-uploader__badge" role="status">
+          <p>
+            لم يكتمل تسليم المقطع «{unconfirmed.fileName}» للإدارة — لم يصل
+            طابور المراجعة بعد.
+          </p>
+          <button
+            type="button"
+            className="etra-btn etra-btn--ghost etra-btn--sm"
+            disabled={busy}
+            onClick={() => void confirmUpload(unconfirmed.id)}
+          >
+            إعادة التأكيد
+          </button>
+          <button
+            type="button"
+            className="etra-btn etra-btn--ghost etra-btn--sm"
+            disabled={busy}
+            onClick={() => void cancelUpload(unconfirmed.id)}
+          >
+            إلغاء الرفعة
+          </button>
+        </div>
       ) : pending ? (
-        <p className="lesson-video-uploader__badge" role="status">
-          المقطع «{pending.fileName}» قيد مراجعة الإدارة — لا يراه الطلاب قبل
-          الموافقة.
-        </p>
+        <div className="lesson-video-uploader__badge" role="status">
+          <p>
+            المقطع «{pending.fileName}» قيد مراجعة الإدارة — لا يراه الطلاب قبل
+            الموافقة.
+          </p>
+          <button
+            type="button"
+            className="etra-btn etra-btn--ghost etra-btn--sm"
+            disabled={busy}
+            onClick={() => void cancelUpload(pending.id)}
+          >
+            سحب الرفعة
+          </button>
+        </div>
       ) : quotaFull ? (
         <p className="lesson-video-uploader__badge">
           بلغت سقف المقاطع المرفوعة ({limits?.used} من {limits?.quota}). احذف

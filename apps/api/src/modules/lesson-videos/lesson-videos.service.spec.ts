@@ -36,6 +36,13 @@ function pendingUpload(overrides: Record<string, unknown> = {}) {
   };
 }
 
+type MockModel = Record<string, ReturnType<typeof vi.fn>>;
+type MockPrisma = {
+  lesson: MockModel;
+  lessonVideoUpload: MockModel;
+  $transaction: ReturnType<typeof vi.fn>;
+};
+
 function makeService(overrides: Record<string, unknown> = {}) {
   const prisma = {
     lesson: {
@@ -57,11 +64,22 @@ function makeService(overrides: Record<string, unknown> = {}) {
       findFirst: vi.fn().mockResolvedValue(null),
       findMany: vi.fn().mockResolvedValue([]),
       update: vi.fn().mockResolvedValue({}),
-      updateMany: vi.fn().mockResolvedValue({}),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       delete: vi.fn().mockResolvedValue({}),
     },
     ...overrides,
-  };
+  } as unknown as MockPrisma;
+  // كل معاملات هذه الخدمة تُنفَّذ بدالة — والمحاكاة تمرّرها نفس الكائن.
+  prisma.$transaction = vi.fn(async (work: (tx: unknown) => unknown) =>
+    work(prisma),
+  );
+  /*
+   * `updateMany` صار حاجز التزامن: الخدمة تقرأ `count` منه. المحاكيات التي لا
+   * تعنى به تُملأ بـ«فزتُ بالسجل» حتى لا يسقط اختبارٌ على تفصيلٍ لا يقيسه.
+   */
+  const uploads = prisma.lessonVideoUpload;
+  uploads.updateMany ??= vi.fn().mockResolvedValue({ count: 1 });
+  uploads.findMany ??= vi.fn().mockResolvedValue([]);
   const video = {
     getPlaybackUrl: vi.fn((id: string) => `https://example.test/${id}`),
     createTusUpload: vi.fn().mockResolvedValue({
@@ -190,6 +208,46 @@ describe('LessonVideosService.requestUpload', () => {
     expect(prisma.lessonVideoUpload.count).not.toHaveBeenCalled();
   });
 
+  it('يحسم السقف عند الإدراج داخل معاملة معزولة — لا بين نداءين', async () => {
+    const { service, prisma } = makeService();
+
+    await service.requestUpload(MENTOR, DTO);
+
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: 'Serializable',
+    });
+  });
+
+  it('السقف الذي ينفد أثناء الطلب يحذف الكائن الذي أُنشئ في Bunny', async () => {
+    const { service, video } = makeService({
+      lessonVideoUpload: {
+        // الفحص المبكّر يمرّ، ثم يمتلئ السقف قبل الإدراج الذرّي.
+        count: vi.fn().mockResolvedValueOnce(9).mockResolvedValue(10),
+        create: vi.fn(),
+        findFirst: vi.fn(),
+      },
+    });
+
+    await expect(service.requestUpload(MENTOR, DTO)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(video.deleteVideo).toHaveBeenCalledWith('video-1');
+  });
+
+  it('يترجم إجهاض العزل P2034 إلى تعارض مفهوم لا خطأ خادم', async () => {
+    const { service, prisma, video } = makeService();
+    prisma.$transaction = vi
+      .fn()
+      .mockRejectedValue(
+        Object.assign(new Error('write conflict'), { code: 'P2034' }),
+      );
+
+    await expect(service.requestUpload(MENTOR, DTO)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(video.deleteVideo).toHaveBeenCalledWith('video-1');
+  });
+
   it('يرفض من لا يملك إدارة الدورة قبل أي نداء لـBunny', async () => {
     const { service, access, video } = makeService();
     access.ensureCanManageCourse.mockRejectedValue(new ForbiddenException());
@@ -246,6 +304,49 @@ describe('LessonVideosService.completeUpload', () => {
     expect(video.deleteVideo).toHaveBeenCalledWith('video-1');
   });
 
+  it('يرفض إعلان اكتمالٍ لملفٍ لم يصل المزوّد — لا يدخل الطابور سجلٌّ فارغ', async () => {
+    const update = vi.fn().mockResolvedValue({});
+    const { service, video } = makeService({
+      lessonVideoUpload: {
+        findFirst: vi.fn().mockResolvedValue(pendingUpload()),
+        update,
+        count: vi.fn(),
+        create: vi.fn(),
+      },
+    });
+    video.getVideo = vi
+      .fn()
+      .mockResolvedValue({ sizeBytes: 0, durationSeconds: 0, encoded: false });
+
+    await expect(service.completeUpload(MENTOR, 'up-1')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('لا يعتمد رفعة الأدمن ذاتياً قبل انتهاء الترميز — المقطع لا يُشغَّل بعد', async () => {
+    const { service, prisma, video, notifications } = makeService({
+      lessonVideoUpload: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValue(pendingUpload({ uploadedById: 'admin-1' })),
+        update: vi.fn().mockResolvedValue({}),
+        count: vi.fn(),
+        create: vi.fn(),
+      },
+    });
+    video.getVideo = vi.fn().mockResolvedValue({
+      sizeBytes: 5_000_000,
+      durationSeconds: 0,
+      encoded: false,
+    });
+
+    await service.completeUpload(ADMIN, 'up-1');
+
+    expect(prisma.lesson.update).not.toHaveBeenCalled();
+    expect(notifications.notifyAdmins).toHaveBeenCalled();
+  });
+
   it('لا يسمح لمرشدٍ بإكمال رفعة غيره', async () => {
     const { service } = makeService({
       lessonVideoUpload: {
@@ -268,7 +369,7 @@ describe('LessonVideosService.completeUpload', () => {
           .mockResolvedValueOnce(pendingUpload({ uploadedById: 'admin-1', sizeMb: 1 }))
           .mockResolvedValue(null),
         update: vi.fn().mockResolvedValue({ status: 'APPROVED' }),
-        updateMany: vi.fn(),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         count: vi.fn(),
         create: vi.fn(),
       },
@@ -301,12 +402,59 @@ describe('LessonVideosService.cancelUpload', () => {
     expect(video.deleteVideo).toHaveBeenCalledWith('video-1');
     expect(del).toHaveBeenCalledWith({ where: { id: 'up-1' } });
   });
+
+  it('لا يمحو السجل حين يفشل الحذف — الفيديو المدفوع يبقى متتبَّعاً', async () => {
+    const del = vi.fn().mockResolvedValue({});
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const { service, video } = makeService({
+      lessonVideoUpload: {
+        findFirst: vi.fn().mockResolvedValue(pendingUpload()),
+        delete: del,
+        updateMany,
+        count: vi.fn(),
+        create: vi.fn(),
+      },
+    });
+    video.deleteVideo = vi.fn().mockRejectedValue(new Error('bunny down'));
+
+    await expect(service.cancelUpload(MENTOR, 'up-1')).resolves.toMatchObject({
+      purged: false,
+    });
+
+    expect(del).not.toHaveBeenCalled();
+    // المقعد يتحرّر رغم ذلك: الحالة لم تعد PENDING فلا تُحسب على السقف.
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'up-1', status: 'PENDING' },
+        data: expect.objectContaining({ status: 'REJECTED' }),
+      }),
+    );
+  });
+
+  it('يُجهض الإلغاء إذا سبقته مراجعة — لا يمحو قراراً محفوظاً', async () => {
+    const del = vi.fn();
+    const { service, video } = makeService({
+      lessonVideoUpload: {
+        findFirst: vi.fn().mockResolvedValue(pendingUpload()),
+        delete: del,
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+        count: vi.fn(),
+        create: vi.fn(),
+      },
+    });
+
+    await expect(service.cancelUpload(MENTOR, 'up-1')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(video.deleteVideo).not.toHaveBeenCalled();
+    expect(del).not.toHaveBeenCalled();
+  });
 });
 
 describe('LessonVideosService.approve', () => {
   it('يكتب المقطع في الدرس ويحذف المعتمد السابق من المزوّد', async () => {
     const lessonUpdate = vi.fn().mockResolvedValue({});
-    const uploadUpdateMany = vi.fn().mockResolvedValue({});
+    const uploadUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
     const { service, video } = makeService({
       lesson: {
         findFirst: vi.fn().mockResolvedValue({
@@ -327,6 +475,11 @@ describe('LessonVideosService.approve', () => {
         create: vi.fn(),
       },
     });
+    // المدة تُقرأ من المزوّد لحظة الاعتماد: عند الإكمال قد يكون الترميز لم
+    // ينتهِ بعد فتعود صفراً.
+    video.getVideo = vi
+      .fn()
+      .mockResolvedValue({ sizeBytes: 1024, durationSeconds: 90, encoded: true });
 
     await service.approve(ADMIN, 'up-1');
 
@@ -371,7 +524,7 @@ describe('LessonVideosService.approve', () => {
             createdAt: new Date('2026-02-01'),
           }),
         update: vi.fn(),
-        updateMany: vi.fn(),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         count: vi.fn(),
         create: vi.fn(),
       },
@@ -382,15 +535,130 @@ describe('LessonVideosService.approve', () => {
     );
     expect(lessonUpdate).not.toHaveBeenCalled();
   });
+
+  it('يرفض اعتماد مقطع لم ينتهِ ترميزه — لا يستبدل عاملاً بمعطّل', async () => {
+    const lessonUpdate = vi.fn();
+    const { service, video } = makeService({
+      lesson: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'lesson-1',
+          bunnyVideoId: 'old-video',
+          module: { courseId: 'course-1' },
+        }),
+        update: lessonUpdate,
+      },
+      lessonVideoUpload: {
+        findFirst: vi.fn().mockResolvedValue(pendingUpload({ sizeMb: 1 })),
+        update: vi.fn(),
+        count: vi.fn(),
+        create: vi.fn(),
+      },
+    });
+    video.getVideo = vi.fn().mockResolvedValue({
+      sizeBytes: 5_000_000,
+      durationSeconds: 0,
+      encoded: false,
+    });
+
+    await expect(service.approve(ADMIN, 'up-1')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(lessonUpdate).not.toHaveBeenCalled();
+    expect(video.deleteVideo).not.toHaveBeenCalled();
+  });
+
+  it('يرفض اعتماد رفعة لم يكتمل رفعها — لا شيء فيها يُراجَع', async () => {
+    const lessonUpdate = vi.fn();
+    const { service } = makeService({
+      lesson: {
+        findFirst: vi.fn().mockResolvedValue({ id: 'lesson-1' }),
+        update: lessonUpdate,
+      },
+      lessonVideoUpload: {
+        findFirst: vi.fn().mockResolvedValue(pendingUpload({ sizeMb: null })),
+        update: vi.fn(),
+        count: vi.fn(),
+        create: vi.fn(),
+      },
+    });
+
+    await expect(service.approve(ADMIN, 'up-1')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(lessonUpdate).not.toHaveBeenCalled();
+  });
+
+  it('يُجهض حين يسبقه رفضٌ متزامن إلى نفس السجل — لا حالتان متعارضتان', async () => {
+    const lessonUpdate = vi.fn();
+    const { service } = makeService({
+      lesson: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'lesson-1',
+          bunnyVideoId: null,
+          module: { courseId: 'course-1' },
+        }),
+        update: lessonUpdate,
+      },
+      lessonVideoUpload: {
+        findFirst: vi.fn().mockResolvedValue(pendingUpload({ sizeMb: 1 })),
+        update: vi.fn(),
+        // الرفض المتزامن حسم السجل أولاً، فالحجز يجد صفراً.
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+        count: vi.fn(),
+        create: vi.fn(),
+      },
+    });
+
+    await expect(service.approve(ADMIN, 'up-1')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(lessonUpdate).not.toHaveBeenCalled();
+  });
+
+  it('لا يؤشّر purgedAt على المستبدَل حين يفشل حذفه من المزوّد', async () => {
+    const uploadUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const { service, video } = makeService({
+      lesson: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'lesson-1',
+          bunnyVideoId: 'old-video',
+          module: { courseId: 'course-1' },
+        }),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      lessonVideoUpload: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValueOnce(pendingUpload({ sizeMb: 1 }))
+          .mockResolvedValue(null),
+        findMany: vi.fn().mockResolvedValue([{ id: 'up-0' }]),
+        update: vi.fn().mockResolvedValue({ id: 'up-1' }),
+        updateMany: uploadUpdateMany,
+        count: vi.fn(),
+        create: vi.fn(),
+      },
+    });
+    video.deleteVideo = vi.fn().mockRejectedValue(new Error('bunny down'));
+
+    await service.approve(ADMIN, 'up-1');
+
+    expect(uploadUpdateMany).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ purgedAt: expect.any(Date) }),
+      }),
+    );
+  });
 });
 
 describe('LessonVideosService.reject', () => {
   it('يحذف الملف فوراً ويحفظ السبب ويُخطر المرشد', async () => {
     const update = vi.fn().mockResolvedValue({ id: 'up-1' });
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
     const { service, video, notifications } = makeService({
       lessonVideoUpload: {
         findFirst: vi.fn().mockResolvedValue(pendingUpload({ sizeMb: 1 })),
         update,
+        updateMany,
         count: vi.fn(),
         create: vi.fn(),
       },
@@ -399,13 +667,19 @@ describe('LessonVideosService.reject', () => {
     await service.reject(ADMIN, 'up-1', 'جودة الصوت غير مقبولة');
 
     expect(video.deleteVideo).toHaveBeenCalledWith('video-1');
-    expect(update).toHaveBeenCalledWith(
+    // القرار يُحسم بشرطٍ على PENDING **قبل** لمس الملف.
+    expect(updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
+        where: { id: 'up-1', status: 'PENDING' },
         data: expect.objectContaining({
           status: 'REJECTED',
           reviewNote: 'جودة الصوت غير مقبولة',
-          purgedAt: expect.any(Date),
         }),
+      }),
+    );
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ purgedAt: expect.any(Date) }),
       }),
     );
     expect(notifications.create).toHaveBeenCalledWith(
@@ -429,9 +703,26 @@ describe('LessonVideosService.reject', () => {
 
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ status: 'REJECTED', purgedAt: null }),
+        data: expect.objectContaining({ purgedAt: null }),
       }),
     );
+  });
+
+  it('لا يحذف الملف إذا سبقه اعتمادٌ متزامن إلى السجل', async () => {
+    const { service, video } = makeService({
+      lessonVideoUpload: {
+        findFirst: vi.fn().mockResolvedValue(pendingUpload({ sizeMb: 1 })),
+        update: vi.fn(),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+        count: vi.fn(),
+        create: vi.fn(),
+      },
+    });
+
+    await expect(
+      service.reject(ADMIN, 'up-1', 'سبب كافٍ'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(video.deleteVideo).not.toHaveBeenCalled();
   });
 });
 

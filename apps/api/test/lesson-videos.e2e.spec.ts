@@ -13,6 +13,7 @@ import {
   unwrap,
 } from './e2e-setup';
 import type { PrismaService } from '../src/database/prisma/prisma.service';
+import type { IVideoProvider } from '../src/modules/storage/providers/video-provider.interface';
 
 /**
  * رفع مقاطع الدروس عبر المنصة وموافقة الأدمن عليها — على قاعدة وتطبيق
@@ -65,6 +66,7 @@ describeE2E('رفع مقاطع الدروس بموافقة الأدمن (e2e)', 
 
   /** المقطع الذي «يرفعه» المزوّد المحاكى في كل نداء تذكرة. */
   let lastVideoId = '';
+  let videoProvider: IVideoProvider;
   const deleted: string[] = [];
 
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -80,7 +82,8 @@ describeE2E('رفع مقاطع الدروس بموافقة الأدمن (e2e)', 
     const { VIDEO_PROVIDER } = await import(
       '../src/modules/storage/providers/video-provider.interface'
     );
-    const video = app.get(VIDEO_PROVIDER);
+    const video = app.get<IVideoProvider>(VIDEO_PROVIDER);
+    videoProvider = video;
     // بيئة الاختبار بلا مفاتيح Bunny، والخدمة ترفض الرفع بـ503 حين لا مزوّد
     // مهيّأ. نثبّت العلم لنختبر المسار نفسه لا غياب الإعداد.
     vi.spyOn(video, 'isConfigured', 'get').mockReturnValue(true);
@@ -331,6 +334,69 @@ describeE2E('رفع مقاطع الدروس بموافقة الأدمن (e2e)', 
       where: { id: lessonId },
     });
     expect(lesson.bunnyVideoId).toBe(firstVideoId);
+  });
+
+  it('لا يُعتمد مقطع ما زال يُرمَّز — الدرس يبقى على مقطعه العامل', async () => {
+    const uploadId = await uploadAsMentor();
+    const ready = {
+      sizeBytes: 5 * 1024 * 1024,
+      durationSeconds: 120,
+      encoded: true,
+    };
+    vi.spyOn(videoProvider, 'getVideo').mockResolvedValue({
+      ...ready,
+      encoded: false,
+    });
+
+    await http()
+      .post(`/api/lesson-videos/admin/${uploadId}/approve`)
+      .set(auth(adminToken))
+      .send({})
+      .expect(409);
+
+    // لا الدرس تغيّر ولا سجل الرفعة — الاعتماد كلٌّ أو لا شيء.
+    const lesson = await prisma.lesson.findUniqueOrThrow({
+      where: { id: lessonId },
+    });
+    expect(lesson.bunnyVideoId).toBe(firstVideoId);
+    const upload = await prisma.lessonVideoUpload.findUniqueOrThrow({
+      where: { id: uploadId },
+    });
+    expect(upload.status).toBe('PENDING');
+
+    // ثم نُعيد الحال لبقية الاختبارات ونغلق هذه الرفعة.
+    vi.spyOn(videoProvider, 'getVideo').mockResolvedValue(ready);
+    await http()
+      .post(`/api/lesson-videos/admin/${uploadId}/reject`)
+      .set(auth(adminToken))
+      .send({ note: 'إغلاق حالة الاختبار' })
+      .expect(200);
+  });
+
+  it('إلغاء رفعةٍ فشل حذف ملفها يُبقي السجل ويحرّر المقعد', async () => {
+    const res = await http()
+      .post('/api/lesson-videos/upload')
+      .set(auth(mentorToken))
+      .send({ lessonId, fileName: 'ملغاة.mp4', sizeBytes: 1024 })
+      .expect(201);
+    const { uploadId } = unwrap<{ uploadId: string }>(res.body);
+
+    // `Once` وحدها: النداء التالي يعود للمحاكي الأصلي بلا استرجاعٍ يدوي.
+    vi.mocked(videoProvider.deleteVideo).mockRejectedValueOnce(
+      new Error('bunny down'),
+    );
+
+    await http()
+      .delete(`/api/lesson-videos/${uploadId}`)
+      .set(auth(mentorToken))
+      .expect(200);
+
+    const upload = await prisma.lessonVideoUpload.findUniqueOrThrow({
+      where: { id: uploadId },
+    });
+    // السجل باقٍ ليُعاد الحذف، والمقعد تحرّر لأن الحالة لم تعد PENDING.
+    expect(upload.status).toBe('REJECTED');
+    expect(upload.purgedAt).toBeNull();
   });
 
   it('انحدار أمني: تعديل الدرس لا يستطيع كتابة معرّف مقطع لم يُراجَع', async () => {

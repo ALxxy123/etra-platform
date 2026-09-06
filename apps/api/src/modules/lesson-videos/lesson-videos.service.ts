@@ -7,6 +7,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { ROLES } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
 import { PrismaService } from '../../database/prisma/prisma.service';
@@ -18,6 +19,12 @@ import {
   type IVideoProvider,
 } from '../storage/providers/video-provider.interface';
 import type { RequestUploadDto } from './dto/lesson-videos.dto';
+
+/** سبب الرفض الذي يُسجَّل حين يلغي المرشد رفعته ويفشل حذف ملفها. */
+const CANCELLED_NOTE = 'أُلغيت الرفعة قبل المراجعة.';
+
+const quotaMessage = (quota: number) =>
+  `بلغت سقف المقاطع المرفوعة (${quota}). احذف مقطعاً قديماً أو استعمل رابط يوتيوب.`;
 
 /**
  * رفع مقاطع الدروس عبر المنصة — بديلٌ ليوتيوب لا نظيرٌ له.
@@ -54,14 +61,7 @@ export class LessonVideosService {
       this.settings.get('video.mentorQuota'),
     ]);
     const isAdmin = user.role === ROLES.ADMIN;
-    const used = isAdmin
-      ? 0
-      : await this.prisma.lessonVideoUpload.count({
-          where: {
-            uploadedById: user.id,
-            status: { in: ['PENDING', 'APPROVED'] },
-          },
-        });
+    const used = isAdmin ? 0 : await this.liveCount(this.prisma, user.id);
     return {
       enabled: this.video.isConfigured,
       maxUploadMb,
@@ -86,38 +86,85 @@ export class LessonVideosService {
     }
 
     // الأدمن هو المُراجِع، فلا معنى لسقفٍ يحاسبه على ما يعتمده بنفسه.
-    if (user.role !== ROLES.ADMIN) {
-      const quota = await this.settings.get('video.mentorQuota');
-      const live = await this.prisma.lessonVideoUpload.count({
-        where: {
-          uploadedById: user.id,
-          status: { in: ['PENDING', 'APPROVED'] },
-        },
-      });
-      if (live >= quota) {
-        throw new BadRequestException(
-          `بلغت سقف المقاطع المرفوعة (${quota}). احذف مقطعاً قديماً أو استعمل رابط يوتيوب.`,
-        );
-      }
-    }
+    const quota =
+      user.role === ROLES.ADMIN
+        ? null
+        : await this.settings.get('video.mentorQuota');
+
+    /*
+     * فحصٌ مبكّر للسقف — سريعٌ لا حاسم. غايته ألّا يُنشأ كائن في Bunny لمرشدٍ
+     * بلغ سقفه أصلاً؛ أما الحسم الذرّي فعند الإدراج أدناه.
+     */
+    if (quota !== null && (await this.liveCount(this.prisma, user.id)) >= quota)
+      throw new BadRequestException(quotaMessage(quota));
 
     // التذكرة تُطلب **بعد** كل الحرّاس: نداء ناجح هنا يخلق كائناً في Bunny،
-    // ورميُ خطأٍ بعده يترك يتيماً لا يحذفه أحد.
+    // ورميُ خطأٍ بعده يترك يتيماً لا يحذفه أحد — فما بعدها يُنظّف بنفسه.
     const ticket = await this.video.createTusUpload(
       `${lesson.id} — ${dto.fileName}`,
     );
 
-    const upload = await this.prisma.lessonVideoUpload.create({
-      data: {
-        lessonId: lesson.id,
-        uploadedById: user.id,
-        bunnyVideoId: ticket.videoId,
-        fileName: dto.fileName,
-        status: 'PENDING',
-      },
-    });
+    let upload: { id: string };
+    try {
+      upload = await this.createWithinQuota(
+        {
+          lessonId: lesson.id,
+          uploadedById: user.id,
+          bunnyVideoId: ticket.videoId,
+          fileName: dto.fileName,
+          status: 'PENDING',
+        },
+        quota,
+      );
+    } catch (error) {
+      // السقف (أو تعارض) ردّ الرفعة بعد إنشاء الكائن — لا يُترك مدفوعاً.
+      await this.purge(ticket.videoId);
+      throw error;
+    }
 
     return { uploadId: upload.id, ...ticket };
+  }
+
+  /**
+   * إدراج الرفعة والعدّ في معاملةٍ واحدة `Serializable`.
+   *
+   * العدّ ثم الإدراج في نداءين منفصلين يترك ثغرة: طلبان متزامنان يقرآن آخر
+   * خانة متاحة فيستعملانها معاً. العزل هنا يجعل قراءة العدّ جزءاً ممّا يُحمى،
+   * فيُجهض أحدهما بـP2034 بدل أن يمرّا.
+   */
+  private async createWithinQuota(
+    data: Prisma.LessonVideoUploadUncheckedCreateInput,
+    quota: number | null,
+  ): Promise<{ id: string }> {
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          if (
+            quota !== null &&
+            (await this.liveCount(tx, data.uploadedById)) >= quota
+          )
+            throw new BadRequestException(quotaMessage(quota));
+          return tx.lessonVideoUpload.create({ data });
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } catch (error) {
+      if ((error as { code?: string }).code === 'P2034')
+        throw new ConflictException(
+          'طلب رفعٍ آخر يجري الآن على حسابك. أعد المحاولة بعد لحظة.',
+        );
+      throw error;
+    }
+  }
+
+  /** ما يشغل مقعداً من سقف المرشد: المنتظِر والمعتمَد وحدهما. */
+  private liveCount(
+    db: Pick<PrismaService, 'lessonVideoUpload'>,
+    uploadedById: string,
+  ): Promise<number> {
+    return db.lessonVideoUpload.count({
+      where: { uploadedById, status: { in: ['PENDING', 'APPROVED'] } },
+    });
   }
 
   /**
@@ -129,7 +176,7 @@ export class LessonVideosService {
    */
   async completeUpload(user: AuthUser, uploadId: string) {
     const upload = await this.ensureOwnUpload(user, uploadId);
-    const remote = await this.video.getVideo(upload.bunnyVideoId);
+    const remote = await this.readRemote(upload.bunnyVideoId);
 
     const maxMb = await this.settings.get('video.maxUploadMb');
     if (remote.sizeBytes > maxMb * 1024 * 1024) {
@@ -148,6 +195,16 @@ export class LessonVideosService {
       );
     }
 
+    /*
+     * صفر بايت = لم يصل شيء. إعلان اكتمالٍ لرفعةٍ لم تبدأ يُدخل الطابور سجلاً
+     * «مكتملاً» بلا ملف، والأدمن يقابَل بمقطعٍ لا يُشغَّل.
+     */
+    if (remote.sizeBytes <= 0) {
+      throw new BadRequestException(
+        'لم يصل الملف إلى مزوّد البثّ بعد. أعد الرفع أو ألغِ الرفعة.',
+      );
+    }
+
     const completed = await this.prisma.lessonVideoUpload.update({
       where: { id: upload.id },
       data: {
@@ -156,9 +213,12 @@ export class LessonVideosService {
       },
     });
 
-    // رفعة الأدمن تُعتمد ذاتياً: هو المُراجِع، وإدخاله طابوراً ينتظر فيه نفسه
-    // عبثٌ ظاهر.
-    if (user.role === ROLES.ADMIN) {
+    /*
+     * رفعة الأدمن تُعتمد ذاتياً: هو المُراجِع، وإدخاله طابوراً ينتظر فيه نفسه
+     * عبثٌ ظاهر. لكن الترميز غير فوريّ — ومقطعٌ لم يُرمَّز بعدُ لا يُشغَّل، فلا
+     * يُكتب في الدرس. حينها يدخل الطابور كغيره ويعتمده الأدمن حين يجهز.
+     */
+    if (user.role === ROLES.ADMIN && remote.encoded) {
       return this.approve(user, upload.id);
     }
 
@@ -172,12 +232,32 @@ export class LessonVideosService {
     return completed;
   }
 
-  /** إلغاء رفعة لم تُراجَع بعد — يحرّر مقعدها من السقف ويوقف تكلفتها. */
+  /**
+   * إلغاء رفعة لم تُراجَع بعد — يحرّر مقعدها من السقف ويوقف تكلفتها.
+   *
+   * الترتيب مقصود: الحالة تُحسم أولاً بشرطٍ على `PENDING` فلا يسابقنا اعتمادٌ
+   * أو رفضٌ إلى نفس السجل، ثم يُحذف الملف. ومحو السجل مشروطٌ بنجاح الحذف: سجلٌ
+   * ممحوّ وملفٌ باقٍ في Bunny هو بالضبط الفيديو المدفوع الذي لا يتابعه أحد.
+   */
   async cancelUpload(user: AuthUser, uploadId: string) {
     const upload = await this.ensureOwnUpload(user, uploadId);
-    await this.purge(upload.bunnyVideoId);
-    await this.prisma.lessonVideoUpload.delete({ where: { id: upload.id } });
-    return { ok: true as const };
+    const claimed = await this.prisma.lessonVideoUpload.updateMany({
+      where: { id: upload.id, status: 'PENDING' },
+      data: {
+        status: 'REJECTED',
+        reviewNote: CANCELLED_NOTE,
+        reviewedAt: new Date(),
+      },
+    });
+    if (claimed.count === 0)
+      throw new ConflictException('روجعت هذه الرفعة قبل إلغائها.');
+
+    // المقعد تحرّر بالحالة أعلاه؛ فشل الحذف يبقى مرئياً في `purgedAt` الفارغ.
+    const purged = await this.purge(upload.bunnyVideoId);
+    if (purged) {
+      await this.prisma.lessonVideoUpload.delete({ where: { id: upload.id } });
+    }
+    return { ok: true as const, purged };
   }
 
   listMine(user: AuthUser, lessonId?: string) {
@@ -229,56 +309,125 @@ export class LessonVideosService {
     return { url: this.video.getPlaybackUrl(upload.bunnyVideoId) };
   }
 
+  /**
+   * اعتماد مقطع — **حفظةٌ واحدة**، وبعد التثبّت من أنه يعمل أصلاً.
+   *
+   * الاعتماد قرارٌ مركّب: يكتب المقطع في الدرس، ويُقصي المعتمد السابق، ويقيّد
+   * القرار في سجل الرفعة. تنفيذها نداءات متفرّقة يعني أن عطلاً في المنتصف يترك
+   * الدرس يعرض مقطعاً سجلّه ما زال `PENDING`. المعاملة تجعلها كلاًّ أو لا شيء،
+   * والشرط `status: 'PENDING'` في الحجز يجعل اعتماداً ورفضاً متزامنين
+   * ينتهيان بفائزٍ واحد لا بحالتين متعارضتين.
+   *
+   * وقبل ذلك كله: المقطع يُقرأ من المزوّد. سجلٌّ مكتمل لا يعني ملفاً قابلاً
+   * للتشغيل — الترميز يستغرق وقتاً، واعتمادُ ما لم يُرمَّز يستبدل مقطعاً يعمل
+   * بآخر لا يعمل أمام الطلاب.
+   */
   async approve(admin: AuthUser, uploadId: string) {
     const upload = await this.ensureReviewable(uploadId);
-    const lesson = await this.prisma.lesson.findFirst({
-      where: { id: upload.lessonId, deletedAt: null },
-    });
-    if (!lesson) throw new NotFoundException('الدرس غير موجود');
-
-    /*
-     * تعارض: رفعةٌ أحدث اعتُمدت بينما كانت هذه في الطابور. اعتمادها الآن يعيد
-     * الدرس إلى مقطع أقدم بلا أن يقصد الأدمن ذلك — والأصل أن يُرفض صراحةً لا
-     * أن يُدهس صامتاً.
-     */
-    const current = await this.prisma.lessonVideoUpload.findFirst({
-      where: { lessonId: lesson.id, status: 'APPROVED' },
-      orderBy: { createdAt: 'desc' },
-    });
-    if (current && current.createdAt > upload.createdAt) {
+    if (upload.sizeMb === null)
       throw new ConflictException(
-        'اعتُمد مقطع أحدث لهذا الدرس. حدّث الطابور قبل الاعتماد.',
+        'لم يكتمل رفع هذا المقطع بعد — لا شيء فيه يُعتمد.',
       );
-    }
 
-    const previous = lesson.bunnyVideoId;
-    await this.prisma.lesson.update({
-      where: { id: lesson.id },
-      data: {
-        bunnyVideoId: upload.bunnyVideoId,
-        ...(upload.durationSeconds > 0
-          ? { durationSeconds: upload.durationSeconds }
-          : {}),
+    const remote = await this.readRemote(upload.bunnyVideoId);
+    if (!remote.encoded)
+      throw new ConflictException(
+        'ما زال المزوّد يرمّز المقطع — لن يُشغَّل قبل أن ينتهي. أعد المحاولة بعد قليل.',
+      );
+
+    const { approved, previous, replacedIds } = await this.prisma.$transaction(
+      async (tx) => {
+        const lesson = await tx.lesson.findFirst({
+          where: { id: upload.lessonId, deletedAt: null },
+        });
+        if (!lesson) throw new NotFoundException('الدرس غير موجود');
+
+        /*
+         * حجز الرفعة أولاً: من يصل ثانياً — اعتماداً كان أو رفضاً — يجد صفراً
+         * ويُجهض قبل أن يمسّ الدرس.
+         */
+        const claimed = await tx.lessonVideoUpload.updateMany({
+          where: { id: upload.id, status: 'PENDING' },
+          data: { status: 'APPROVED' },
+        });
+        if (claimed.count === 0)
+          throw new ConflictException(
+            'روجعت هذه الرفعة للتوّ. حدّث الطابور قبل الاعتماد.',
+          );
+
+        /*
+         * تعارض: رفعةٌ أحدث اعتُمدت بينما كانت هذه في الطابور. اعتمادها الآن
+         * يعيد الدرس إلى مقطع أقدم بلا أن يقصد الأدمن ذلك — والأصل أن يُرفض
+         * صراحةً لا أن يُدهس صامتاً.
+         */
+        const current = await tx.lessonVideoUpload.findFirst({
+          where: {
+            lessonId: lesson.id,
+            status: 'APPROVED',
+            id: { not: upload.id },
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+        if (current && current.createdAt > upload.createdAt)
+          throw new ConflictException(
+            'اعتُمد مقطع أحدث لهذا الدرس. حدّث الطابور قبل الاعتماد.',
+          );
+
+        const previous = lesson.bunnyVideoId;
+        await tx.lesson.update({
+          where: { id: lesson.id },
+          data: {
+            bunnyVideoId: upload.bunnyVideoId,
+            ...(remote.durationSeconds > 0
+              ? { durationSeconds: remote.durationSeconds }
+              : {}),
+          },
+        });
+
+        /*
+         * المعتمد السابق يصير REPLACED: درسٌ واحد لا يحتاج نسختين مدفوعتين.
+         * لكن `purgedAt` لا يُكتب هنا — يُكتب بعد نجاح الحذف فعلاً، وإلا صار
+         * السجل يشهد بحذفٍ لم يقع فيضيع الملف من كل متابعة.
+         */
+        let replacedIds: string[] = [];
+        if (previous && previous !== upload.bunnyVideoId) {
+          const outgoing = { lessonId: lesson.id, status: 'APPROVED' as const, id: { not: upload.id } };
+          replacedIds = (
+            await tx.lessonVideoUpload.findMany({
+              where: outgoing,
+              select: { id: true },
+            })
+          ).map((row) => row.id);
+          await tx.lessonVideoUpload.updateMany({
+            where: outgoing,
+            data: { status: 'REPLACED' },
+          });
+        }
+
+        const approved = await tx.lessonVideoUpload.update({
+          where: { id: upload.id },
+          data: {
+            reviewedAt: new Date(),
+            reviewedById: admin.id,
+            durationSeconds: remote.durationSeconds,
+          },
+        });
+        return { approved, previous, replacedIds };
       },
-    });
+    );
 
-    // المعتمد السابق يصير REPLACED ويُحذف: درسٌ واحد لا يحتاج نسختين مدفوعتين.
-    if (previous && previous !== upload.bunnyVideoId) {
+    // خارج المعاملة: نداء الشبكة لا يُبقي معاملةً مفتوحة، وفشله لا يُسقط قراراً حُفظ.
+    if (
+      previous &&
+      previous !== upload.bunnyVideoId &&
+      (await this.purge(previous)) &&
+      replacedIds.length > 0
+    ) {
       await this.prisma.lessonVideoUpload.updateMany({
-        where: { lessonId: lesson.id, status: 'APPROVED' },
-        data: { status: 'REPLACED', purgedAt: new Date() },
+        where: { id: { in: replacedIds } },
+        data: { purgedAt: new Date() },
       });
-      await this.purge(previous);
     }
-
-    const approved = await this.prisma.lessonVideoUpload.update({
-      where: { id: upload.id },
-      data: {
-        status: 'APPROVED',
-        reviewedAt: new Date(),
-        reviewedById: admin.id,
-      },
-    });
 
     if (upload.uploadedById !== admin.id) {
       await this.notifications.create({
@@ -292,19 +441,32 @@ export class LessonVideosService {
     return approved;
   }
 
+  /**
+   * الرفض يقيَّد قبل أن يُحذف الملف — لا العكس.
+   *
+   * الحذف أولاً يعني أن اعتماداً متزامناً قد يفوز بالسجل بعد أن صار ملفه
+   * محذوفاً، فيظهر للطلاب درسٌ بمقطعٍ لم يعد موجوداً.
+   */
   async reject(admin: AuthUser, uploadId: string, note: string) {
     const upload = await this.ensureReviewable(uploadId);
-    const purged = await this.purge(upload.bunnyVideoId);
-
-    const rejected = await this.prisma.lessonVideoUpload.update({
-      where: { id: upload.id },
+    const claimed = await this.prisma.lessonVideoUpload.updateMany({
+      where: { id: upload.id, status: 'PENDING' },
       data: {
         status: 'REJECTED',
         reviewNote: note,
         reviewedAt: new Date(),
         reviewedById: admin.id,
-        purgedAt: purged ? new Date() : null,
       },
+    });
+    if (claimed.count === 0)
+      throw new ConflictException(
+        'روجعت هذه الرفعة للتوّ. حدّث الطابور قبل الرفض.',
+      );
+
+    const purged = await this.purge(upload.bunnyVideoId);
+    const rejected = await this.prisma.lessonVideoUpload.update({
+      where: { id: upload.id },
+      data: { purgedAt: purged ? new Date() : null },
     });
 
     await this.notifications.create({
@@ -361,6 +523,21 @@ export class LessonVideosService {
     });
     if (!upload) throw new NotFoundException('لا توجد رفعة منتظرة بهذا المعرّف');
     return upload;
+  }
+
+  /**
+   * حقيقة الملف عند المزوّد. عطلُ شبكةٍ هنا لا يُقرأ «المقطع غير صالح» بل
+   * «لا نعرف بعد» — و503 تقول للأدمن أعد المحاولة بدل أن تدفعه لقرارٍ أعمى.
+   */
+  private async readRemote(bunnyVideoId: string) {
+    try {
+      return await this.video.getVideo(bunnyVideoId);
+    } catch (error) {
+      this.logger.error(`تعذّرت قراءة ${bunnyVideoId} من المزوّد`, error as Error);
+      throw new ServiceUnavailableException(
+        'تعذّر التحقّق من المقطع لدى مزوّد البثّ. أعد المحاولة بعد قليل.',
+      );
+    }
   }
 
   /**
