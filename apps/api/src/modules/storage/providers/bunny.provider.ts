@@ -4,6 +4,8 @@ import { ConfigService } from '@nestjs/config';
 import type {
   CreateVideoUploadResult,
   IVideoProvider,
+  RemoteVideo,
+  TusUploadTicket,
 } from './video-provider.interface';
 
 interface BunnyCreateVideoResponse {
@@ -16,6 +18,17 @@ interface BunnyCreateVideoResponse {
  * يُفتح فيها الدرس، فلا يشعر الطالب بانتهائه.
  */
 const PLAYBACK_TTL_SECONDS = 4 * 60 * 60;
+
+/** عمر تذكرة الرفع: أربعٌ وعشرون ساعة تكفي رفعاً بطيئاً يُستأنف بعد انقطاع. */
+const UPLOAD_TTL_SECONDS = 24 * 60 * 60;
+
+const TUS_ENDPOINT = 'https://video.bunnycdn.com/tusupload';
+
+/**
+ * حالات Bunny: 0 منتظر، 1 قيد المعالجة، 2 قيد الترميز، 3 انتهى،
+ * 4 اكتملت الدقّات، 5 فشل. ما دون الثالثة لا يُشاهَد بعد.
+ */
+const ENCODED_STATUSES = new Set([3, 4]);
 
 /** مزوّد فيديو Bunny.net Stream */
 @Injectable()
@@ -54,12 +67,88 @@ export class BunnyVideoProvider implements IVideoProvider {
   }
 
   async createUpload(title: string): Promise<CreateVideoUploadResult> {
+    const { libraryId } = this.requireConfig();
+    const { videoId } = await this.createVideoObject(title);
+    return {
+      videoId,
+      uploadUrl: `https://video.bunnycdn.com/library/${libraryId}/videos/${videoId}`,
+      headers: {},
+    };
+  }
+
+  /**
+   * تذكرة رفع مباشر من المتصفّح إلى Bunny.
+   *
+   * التوقيع `sha256(libraryId + apiKey + expirationTime + videoId)` حسب
+   * TUS Resumable Uploads في Bunny Stream: مرتبطٌ بمقطعٍ واحد وبمهلة، فما
+   * يصل المتصفّح لا يفتح شيئاً غيره ولا يبقى صالحاً بعدها.
+   */
+  async createTusUpload(title: string): Promise<TusUploadTicket> {
+    const { libraryId, apiKey } = this.requireConfig();
+    const { videoId } = await this.createVideoObject(title);
+    const expirationTime = Math.floor(Date.now() / 1000) + UPLOAD_TTL_SECONDS;
+    const signature = createHash('sha256')
+      .update(`${libraryId}${apiKey}${expirationTime}${videoId}`)
+      .digest('hex');
+    return {
+      videoId,
+      libraryId,
+      endpoint: TUS_ENDPOINT,
+      signature,
+      expirationTime,
+    };
+  }
+
+  async getVideo(videoId: string): Promise<RemoteVideo> {
+    const { libraryId, apiKey } = this.requireConfig();
+    const res = await fetch(
+      `https://video.bunnycdn.com/library/${libraryId}/videos/${videoId}`,
+      { headers: { AccessKey: apiKey } },
+    );
+    if (!res.ok) {
+      this.logger.error(`Bunny getVideo failed: ${res.status}`);
+      throw new Error('تعذّرت قراءة بيانات الفيديو');
+    }
+    const video = (await res.json()) as {
+      length?: number;
+      storageSize?: number;
+      status?: number;
+    };
+    return {
+      sizeBytes: video.storageSize ?? 0,
+      durationSeconds: video.length ?? 0,
+      encoded: ENCODED_STATUSES.has(video.status ?? -1),
+    };
+  }
+
+  /**
+   * حذف الملف من مكتبة Bunny. **يرمي عند الفشل عمداً**: الحذف هنا هو ما يوقف
+   * عدّاد الفاتورة، وابتلاع فشله يترك ملفاً مدفوعاً لا يعلم به أحد. من ينادي
+   * هذه الدالة هو من يقرّر ما يفعل بالفشل.
+   */
+  async deleteVideo(videoId: string): Promise<void> {
+    const { libraryId, apiKey } = this.requireConfig();
+    const res = await fetch(
+      `https://video.bunnycdn.com/library/${libraryId}/videos/${videoId}`,
+      { method: 'DELETE', headers: { AccessKey: apiKey } },
+    );
+    if (!res.ok) {
+      this.logger.error(`Bunny deleteVideo failed: ${res.status}`);
+      throw new Error('فشل حذف الفيديو من المزوّد');
+    }
+  }
+
+  private requireConfig(): { libraryId: string; apiKey: string } {
     const libraryId = this.config.get<string>('BUNNY_STREAM_LIBRARY_ID');
     const apiKey = this.config.get<string>('BUNNY_STREAM_API_KEY');
     if (!libraryId || !apiKey) {
       throw new Error('Bunny.net غير مهيّأ (LIBRARY_ID/API_KEY)');
     }
+    return { libraryId, apiKey };
+  }
 
+  private async createVideoObject(title: string): Promise<{ videoId: string }> {
+    const { libraryId, apiKey } = this.requireConfig();
     const res = await fetch(
       `https://video.bunnycdn.com/library/${libraryId}/videos`,
       {
@@ -73,10 +162,6 @@ export class BunnyVideoProvider implements IVideoProvider {
       throw new Error('فشل تهيئة رفع الفيديو');
     }
     const video = (await res.json()) as BunnyCreateVideoResponse;
-    return {
-      videoId: video.guid,
-      uploadUrl: `https://video.bunnycdn.com/library/${libraryId}/videos/${video.guid}`,
-      headers: {},
-    };
+    return { videoId: video.guid };
   }
 }

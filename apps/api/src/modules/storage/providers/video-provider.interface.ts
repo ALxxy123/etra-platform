@@ -8,6 +8,32 @@ export interface CreateVideoUploadResult {
 }
 
 /**
+ * تذكرة رفع TUS — كل ما يحتاجه المتصفّح، ولا شيء ممّا لا يحتاجه.
+ *
+ * لا مفتاح فيها: `createUpload` القديم يعيد رابطاً لا يعمل إلا بترويسة
+ * `AccessKey`، وتسليمها للمتصفّح يعني أن كل من يفتح تبويب الشبكة يملك حذف
+ * مكتبة الفيديو كلّها. التوقيع بديلٌ محدود بالمقطع وبمهلته.
+ */
+export interface TusUploadTicket {
+  videoId: string;
+  libraryId: string;
+  /** نقطة رفع TUS */
+  endpoint: string;
+  /** sha256(libraryId + apiKey + expirationTime + videoId) */
+  signature: string;
+  /** ثوانٍ منذ الحقبة — بعدها تموت التذكرة */
+  expirationTime: number;
+}
+
+/** ما يعرفه المزوّد عن ملفٍ وصله فعلاً. */
+export interface RemoteVideo {
+  sizeBytes: number;
+  durationSeconds: number;
+  /** انتهى الترميز فالمقطع قابل للمشاهدة */
+  encoded: boolean;
+}
+
+/**
  * عقد مزوّد الفيديو (Strategy). Bunny.net اليوم — Mux/غيره غداً
  * بتنفيذ نفس العقد دون تغيير باقي الكود (Open/Closed).
  */
@@ -17,4 +43,9 @@ export interface IVideoProvider {
   getPlaybackUrl(videoId: string): string;
   /** تهيئة رفع فيديو جديد */
   createUpload(title: string): Promise<CreateVideoUploadResult>;
+  /** تذكرة رفع مباشر من المتصفّح — المفتاح لا يغادر الخادم */
+  createTusUpload(title: string): Promise<TusUploadTicket>;
+  /** حقيقة الملف كما يراها المزوّد — لا كما يدّعيها العميل */
+  getVideo(videoId: string): Promise<RemoteVideo>;
+  deleteVideo(videoId: string): Promise<void>;
 }

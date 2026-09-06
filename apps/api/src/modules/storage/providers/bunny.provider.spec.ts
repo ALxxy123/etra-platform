@@ -39,17 +39,22 @@ describe('BunnyVideoProvider.getPlaybackUrl', () => {
   });
 });
 
+/** مزوّد مهيّأ بالكامل — مكتبة ومفتاح، كما في الإنتاج. */
+function configuredProvider() {
+  return new BunnyVideoProvider({
+    get: vi.fn((key: string) =>
+      key === 'BUNNY_STREAM_LIBRARY_ID'
+        ? 'library-1'
+        : key === 'BUNNY_STREAM_API_KEY'
+          ? 'secret-api-key'
+          : undefined,
+    ),
+  } as never);
+}
+
 describe('BunnyVideoProvider.createUpload', () => {
   it('does not return the Bunny AccessKey to the browser', async () => {
-    const provider = new BunnyVideoProvider({
-      get: vi.fn((key: string) =>
-        key === 'BUNNY_STREAM_LIBRARY_ID'
-          ? 'library-1'
-          : key === 'BUNNY_STREAM_API_KEY'
-            ? 'secret-api-key'
-            : undefined,
-      ),
-    } as never);
+    const provider = configuredProvider();
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
@@ -61,5 +66,88 @@ describe('BunnyVideoProvider.createUpload', () => {
     const result = await provider.createUpload('Secure upload');
 
     expect(result.headers).not.toHaveProperty('AccessKey');
+  });
+});
+
+describe('BunnyVideoProvider.createTusUpload', () => {
+  it('يوقّع التذكرة بصيغة Bunny ولا يسرّب المفتاح', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: vi.fn().mockResolvedValue({ guid: 'video-1' }),
+      }),
+    );
+
+    const ticket = await configuredProvider().createTusUpload('درس ١');
+
+    expect(ticket.endpoint).toBe('https://video.bunnycdn.com/tusupload');
+    expect(ticket.videoId).toBe('video-1');
+    expect(ticket.signature).toBe(
+      createHash('sha256')
+        .update(`library-1secret-api-key${ticket.expirationTime}video-1`)
+        .digest('hex'),
+    );
+    // ما يصل المتصفّح لا يحوي المفتاح بأي صورة
+    expect(JSON.stringify(ticket)).not.toContain('secret-api-key');
+  });
+});
+
+describe('BunnyVideoProvider.getVideo', () => {
+  it('يقرأ الحجم والمدة وحالة الترميز من Bunny', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: vi
+          .fn()
+          .mockResolvedValue({ length: 132, storageSize: 4096, status: 4 }),
+      }),
+    );
+
+    await expect(configuredProvider().getVideo('video-1')).resolves.toEqual({
+      sizeBytes: 4096,
+      durationSeconds: 132,
+      encoded: true,
+    });
+  });
+
+  it('يعدّ الترميز غير مكتمل ما دام قيد المعالجة', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: vi
+          .fn()
+          .mockResolvedValue({ length: 0, storageSize: 10, status: 2 }),
+      }),
+    );
+
+    await expect(configuredProvider().getVideo('v')).resolves.toMatchObject({
+      encoded: false,
+    });
+  });
+});
+
+describe('BunnyVideoProvider.deleteVideo', () => {
+  it('ينادي Bunny بـDELETE ومفتاح الوصول', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await configuredProvider().deleteVideo('video-1');
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://video.bunnycdn.com/library/library-1/videos/video-1',
+      expect.objectContaining({ method: 'DELETE' }),
+    );
+  });
+
+  it('يرمي حين يفشل الحذف — الفشل يجب أن يُرى لا يُبتلع', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: false, status: 500 }),
+    );
+
+    await expect(configuredProvider().deleteVideo('v')).rejects.toThrow();
   });
 });
