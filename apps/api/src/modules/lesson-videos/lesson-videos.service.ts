@@ -7,6 +7,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
 import { ROLES } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
@@ -100,9 +101,10 @@ export class LessonVideosService {
 
     // التذكرة تُطلب **بعد** كل الحرّاس: نداء ناجح هنا يخلق كائناً في Bunny،
     // ورميُ خطأٍ بعده يترك يتيماً لا يحذفه أحد — فما بعدها يُنظّف بنفسه.
-    const ticket = await this.video.createTusUpload(
-      `${lesson.id} — ${dto.fileName}`,
-    );
+    const intent = await this.prisma.videoUploadIntent.create({
+      data: { cleanupAfter: new Date(Date.now() + 60 * 60_000) },
+    });
+    const ticket = await this.video.createTusUpload(`etra-upload:${intent.id}`);
 
     let upload: { id: string };
     try {
@@ -115,6 +117,7 @@ export class LessonVideosService {
           status: 'PENDING',
         },
         quota,
+        intent.id,
       );
     } catch (error) {
       // السقف (أو تعارض) ردّ الرفعة بعد إنشاء الكائن — لا يُترك مدفوعاً.
@@ -135,6 +138,7 @@ export class LessonVideosService {
   private async createWithinQuota(
     data: Prisma.LessonVideoUploadUncheckedCreateInput,
     quota: number | null,
+    intentId: string,
   ): Promise<{ id: string }> {
     try {
       return await this.prisma.$transaction(
@@ -144,6 +148,13 @@ export class LessonVideosService {
             (await this.liveCount(tx, data.uploadedById)) >= quota
           )
             throw new BadRequestException(quotaMessage(quota));
+          // Removing the intent and recording the video must commit together.
+          await tx.videoUploadIntent.delete({
+            where: {
+              id: intentId,
+              createdAt: { gt: new Date(Date.now() - 60 * 60_000) },
+            },
+          });
           return tx.lessonVideoUpload.create({ data });
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -180,16 +191,22 @@ export class LessonVideosService {
 
     const maxMb = await this.settings.get('video.maxUploadMb');
     if (remote.sizeBytes > maxMb * 1024 * 1024) {
-      const purged = await this.purge(upload.bunnyVideoId);
-      await this.prisma.lessonVideoUpload.update({
-        where: { id: upload.id },
+      const claimed = await this.prisma.lessonVideoUpload.updateMany({
+        where: { id: upload.id, status: 'PENDING' },
         data: {
           status: 'REJECTED',
           reviewNote: `تجاوز الحدّ المسموح (${maxMb} ميغابايت)`,
           reviewedAt: new Date(),
-          purgedAt: purged ? new Date() : null,
         },
       });
+      if (!claimed.count)
+        throw new ConflictException('روجعت الرفعة أثناء التحقق.');
+      if (await this.purge(upload.bunnyVideoId)) {
+        await this.prisma.lessonVideoUpload.update({
+          where: { id: upload.id },
+          data: { purgedAt: new Date() },
+        });
+      }
       throw new BadRequestException(
         `حجم المقطع المرفوع يتجاوز الحدّ المسموح (${maxMb} ميغابايت)`,
       );
@@ -205,13 +222,16 @@ export class LessonVideosService {
       );
     }
 
-    const completed = await this.prisma.lessonVideoUpload.update({
-      where: { id: upload.id },
+    const completed = await this.prisma.lessonVideoUpload.updateMany({
+      where: { id: upload.id, status: 'PENDING' },
       data: {
         sizeMb: Math.ceil(remote.sizeBytes / (1024 * 1024)),
         durationSeconds: remote.durationSeconds,
       },
     });
+
+    if (!completed.count)
+      throw new ConflictException('روجعت الرفعة أثناء التحقق.');
 
     /*
      * رفعة الأدمن تُعتمد ذاتياً: هو المُراجِع، وإدخاله طابوراً ينتظر فيه نفسه
@@ -229,7 +249,9 @@ export class LessonVideosService {
       data: { uploadId: upload.id, lessonId: upload.lessonId },
       dedupeKey: `lesson-video:${upload.id}`,
     });
-    return completed;
+    return this.prisma.lessonVideoUpload.findUnique({
+      where: { id: upload.id },
+    });
   }
 
   /**
@@ -330,6 +352,9 @@ export class LessonVideosService {
       );
 
     const remote = await this.readRemote(upload.bunnyVideoId);
+    const maxMb = await this.settings.get('video.maxUploadMb');
+    if (remote.sizeBytes <= 0 || remote.sizeBytes > maxMb * 1024 * 1024)
+      throw new ConflictException('حجم المقطع غير صالح للاعتماد.');
     if (!remote.encoded)
       throw new ConflictException(
         'ما زال المزوّد يرمّز المقطع — لن يُشغَّل قبل أن ينتهي. أعد المحاولة بعد قليل.',
@@ -337,6 +362,8 @@ export class LessonVideosService {
 
     const { approved, previous, replacedIds } = await this.prisma.$transaction(
       async (tx) => {
+        // Lock the shared lesson before reading its current video or claiming an upload.
+        await tx.$queryRaw`SELECT id FROM lessons WHERE id = ${upload.lessonId}::uuid FOR UPDATE`;
         const lesson = await tx.lesson.findFirst({
           where: { id: upload.lessonId, deletedAt: null },
         });
@@ -391,7 +418,11 @@ export class LessonVideosService {
          */
         let replacedIds: string[] = [];
         if (previous && previous !== upload.bunnyVideoId) {
-          const outgoing = { lessonId: lesson.id, status: 'APPROVED' as const, id: { not: upload.id } };
+          const outgoing = {
+            lessonId: lesson.id,
+            status: 'APPROVED' as const,
+            id: { not: upload.id },
+          };
           replacedIds = (
             await tx.lessonVideoUpload.findMany({
               where: outgoing,
@@ -430,13 +461,17 @@ export class LessonVideosService {
     }
 
     if (upload.uploadedById !== admin.id) {
-      await this.notifications.create({
-        userId: upload.uploadedById,
-        type: 'SYSTEM',
-        title: 'اعتُمد مقطع درسك',
-        message: 'صار المقطع ظاهراً لطلاب المعسكر.',
-        data: { uploadId: upload.id, lessonId: upload.lessonId },
-      });
+      await this.notifications
+        .create({
+          userId: upload.uploadedById,
+          type: 'SYSTEM',
+          title: 'اعتُمد مقطع درسك',
+          message: 'صار المقطع ظاهراً لطلاب المعسكر.',
+          data: { uploadId: upload.id, lessonId: upload.lessonId },
+        })
+        .catch((error: unknown) =>
+          this.logger.error('تعذّر إشعار اعتماد المقطع', error),
+        );
     }
     return approved;
   }
@@ -469,13 +504,17 @@ export class LessonVideosService {
       data: { purgedAt: purged ? new Date() : null },
     });
 
-    await this.notifications.create({
-      userId: upload.uploadedById,
-      type: 'SYSTEM',
-      title: 'لم يُعتمد مقطع درسك',
-      message: note,
-      data: { uploadId: upload.id, lessonId: upload.lessonId },
-    });
+    await this.notifications
+      .create({
+        userId: upload.uploadedById,
+        type: 'SYSTEM',
+        title: 'لم يُعتمد مقطع درسك',
+        message: note,
+        data: { uploadId: upload.id, lessonId: upload.lessonId },
+      })
+      .catch((error: unknown) =>
+        this.logger.error('تعذّر إشعار رفض المقطع', error),
+      );
     return rejected;
   }
 
@@ -495,6 +534,89 @@ export class LessonVideosService {
           data: { purgedAt: new Date() },
         });
       }
+    }
+  }
+
+  private cleanupRunning = false;
+
+  @Cron('0 */5 * * * *')
+  async retryCleanup(): Promise<void> {
+    if (!this.video.isConfigured || this.cleanupRunning) return;
+    this.cleanupRunning = true;
+    try {
+      const abandoned = new Date(Date.now() - 48 * 60 * 60_000);
+      await this.prisma.lessonVideoUpload.updateMany({
+        where: {
+          status: 'PENDING',
+          sizeMb: null,
+          createdAt: { lt: abandoned },
+        },
+        data: { status: 'REJECTED', reviewNote: 'انتهت مهلة الرفع دون تأكيد.' },
+      });
+      const rows = await this.prisma.lessonVideoUpload.findMany({
+        where: {
+          purgedAt: null,
+          cleanupRetryAt: { lte: new Date() },
+          OR: [
+            { status: { in: ['REJECTED', 'REPLACED'] } },
+            { lesson: { deletedAt: { not: null } } },
+          ],
+        },
+        orderBy: { cleanupRetryAt: 'asc' },
+        take: 20,
+      });
+      for (const row of rows) {
+        // Terminal uploads cannot be approved again. Never delete a live lesson's video.
+        const live = await this.prisma.lesson.findFirst({
+          where: { bunnyVideoId: row.bunnyVideoId, deletedAt: null },
+          select: { id: true },
+        });
+        const purged = !live && (await this.purge(row.bunnyVideoId));
+        await this.prisma.lessonVideoUpload.updateMany({
+          where: { id: row.id, purgedAt: null },
+          data: {
+            ...(purged ? { purgedAt: new Date() } : {}),
+            cleanupRetryAt: new Date(Date.now() + 5 * 60_000),
+          },
+        });
+      }
+      const intents = await this.prisma.videoUploadIntent.findMany({
+        where: { cleanupAfter: { lte: new Date() } },
+        orderBy: { cleanupAfter: 'asc' },
+        take: 10,
+      });
+      for (const intent of intents) {
+        try {
+          // Claim work without holding a database connection during provider calls.
+          const claimed = await this.prisma.videoUploadIntent.updateMany({
+            where: { id: intent.id, cleanupAfter: { lte: new Date() } },
+            data: { cleanupAfter: new Date(Date.now() + 5 * 60_000) },
+          });
+          if (!claimed.count) continue;
+          const ids = await this.video.findVideosByTitle(
+            `etra-upload:${intent.id}`,
+          );
+          for (const id of ids) {
+            const recorded = await this.prisma.lessonVideoUpload.findUnique({
+              where: { bunnyVideoId: id },
+            });
+            if (!recorded && !(await this.purge(id)))
+              throw new Error('Remote cleanup failed');
+          }
+          // Keep empty ambiguous requests for a week in case the provider completes late.
+          if (
+            ids.length ||
+            intent.createdAt < new Date(Date.now() - 7 * 86400_000)
+          )
+            await this.prisma.videoUploadIntent.deleteMany({
+              where: { id: intent.id },
+            });
+        } catch (error) {
+          this.logger.error('تعذّر تنظيف طلب رفع متعثر', error);
+        }
+      }
+    } finally {
+      this.cleanupRunning = false;
     }
   }
 
@@ -521,7 +643,8 @@ export class LessonVideosService {
     const upload = await this.prisma.lessonVideoUpload.findFirst({
       where: { id: uploadId, status: 'PENDING' },
     });
-    if (!upload) throw new NotFoundException('لا توجد رفعة منتظرة بهذا المعرّف');
+    if (!upload)
+      throw new NotFoundException('لا توجد رفعة منتظرة بهذا المعرّف');
     return upload;
   }
 
@@ -533,7 +656,10 @@ export class LessonVideosService {
     try {
       return await this.video.getVideo(bunnyVideoId);
     } catch (error) {
-      this.logger.error(`تعذّرت قراءة ${bunnyVideoId} من المزوّد`, error as Error);
+      this.logger.error(
+        `تعذّرت قراءة ${bunnyVideoId} من المزوّد`,
+        error as Error,
+      );
       throw new ServiceUnavailableException(
         'تعذّر التحقّق من المقطع لدى مزوّد البثّ. أعد المحاولة بعد قليل.',
       );

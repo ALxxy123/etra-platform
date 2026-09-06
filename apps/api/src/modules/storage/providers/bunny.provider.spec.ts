@@ -151,3 +151,30 @@ describe('BunnyVideoProvider.deleteVideo', () => {
     await expect(configuredProvider().deleteVideo('v')).rejects.toThrow();
   });
 });
+
+it('treats an already deleted video as successful cleanup', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404 }));
+  await expect(
+    configuredProvider().deleteVideo('gone'),
+  ).resolves.toBeUndefined();
+});
+
+it('matches orphan titles exactly rather than deleting partial search matches', async () => {
+  const fetcher = vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      totalItems: 2,
+      items: [
+        { guid: 'orphan', title: 'etra-upload:123' },
+        { guid: 'other', title: 'etra-upload:123-other' },
+      ],
+    }),
+  });
+  vi.stubGlobal('fetch', fetcher);
+  expect(
+    await configuredProvider().findVideosByTitle('etra-upload:123'),
+  ).toEqual(['orphan']);
+  expect(new URL(fetcher.mock.calls[0]![0]).searchParams.get('search')).toBe(
+    'etra-upload:123',
+  );
+});

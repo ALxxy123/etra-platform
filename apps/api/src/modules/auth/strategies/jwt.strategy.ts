@@ -24,9 +24,20 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(payload: AccessTokenPayload): Promise<AuthUser> {
     const user = await this.prisma.user.findFirst({
       where: { id: payload.sub, deletedAt: null },
-      select: { id: true, email: true, role: true, fullName: true, status: true },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        fullName: true,
+        status: true,
+        sessionVersion: true,
+      },
     });
-    if (!user || user.status !== 'ACTIVE') {
+    if (
+      !user ||
+      user.status !== 'ACTIVE' ||
+      (payload.sessionVersion ?? 0) !== user.sessionVersion
+    ) {
       throw new UnauthorizedException('جلسة غير صالحة');
     }
     return {

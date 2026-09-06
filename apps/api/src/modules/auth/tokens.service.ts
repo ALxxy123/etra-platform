@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import type { Role } from '@etra/constants';
@@ -8,6 +8,7 @@ import { PrismaService } from '../../database/prisma/prisma.service';
 
 export interface AccessTokenPayload {
   sub: string;
+  sessionVersion?: number;
   email: string;
   role: Role;
   fullName: string;
@@ -35,12 +36,14 @@ export class TokensService {
   async issueRefreshToken(
     userId: string,
     meta?: { userAgent?: string; ipAddress?: string },
+    sessionVersion = 0,
   ): Promise<string> {
     const raw = randomBytes(48).toString('hex');
     const tokenHash = this.hash(raw);
     await this.prisma.refreshToken.create({
       data: {
         userId,
+        sessionVersion,
         tokenHash,
         userAgent: meta?.userAgent,
         ipAddress: meta?.ipAddress,
@@ -59,6 +62,7 @@ export class TokensService {
   async rotateRefreshToken(rawToken: string): Promise<{
     userId: string;
     newRawToken: string;
+    sessionVersion: number;
   } | null> {
     const tokenHash = this.hash(rawToken);
     const record = await this.prisma.refreshToken.findUnique({
@@ -67,16 +71,41 @@ export class TokensService {
     if (!record || record.revokedAt || record.expiresAt < new Date()) {
       return null;
     }
+    const user = await this.prisma.user.findUnique({
+      where: { id: record.userId },
+    });
+    if (
+      !user ||
+      user.deletedAt ||
+      user.status !== 'ACTIVE' ||
+      user.sessionVersion !== record.sessionVersion
+    )
+      return null;
     const revoked = await this.prisma.refreshToken.updateMany({
       where: { id: record.id, revokedAt: null, expiresAt: { gt: new Date() } },
       data: { revokedAt: new Date() },
     });
     if (revoked.count === 0) return null;
-    const newRawToken = await this.issueRefreshToken(record.userId, {
-      userAgent: record.userAgent ?? undefined,
-      ipAddress: record.ipAddress ?? undefined,
+    const newRawToken = await this.issueRefreshToken(
+      record.userId,
+      {
+        userAgent: record.userAgent ?? undefined,
+        ipAddress: record.ipAddress ?? undefined,
+      },
+      record.sessionVersion,
+    );
+    const current = await this.prisma.user.findUnique({
+      where: { id: record.userId },
     });
-    return { userId: record.userId, newRawToken };
+    if (!current || current.sessionVersion !== record.sessionVersion) {
+      await this.revokeRefreshToken(newRawToken);
+      throw new UnauthorizedException('جلسة منتهية، سجّل الدخول');
+    }
+    return {
+      userId: record.userId,
+      newRawToken,
+      sessionVersion: record.sessionVersion,
+    };
   }
 
   async revokeRefreshToken(rawToken: string): Promise<void> {
