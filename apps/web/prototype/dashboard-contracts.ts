@@ -566,6 +566,22 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
       "/student-verification/admin/universities/:id",
     ],
   },
+  /*
+   * طابور مقاطع الدروس المرفوعة عبر المنصة.
+   *
+   * المقطع لا يُكتب في الدرس إلا من `approve`، فهذه الشاشة هي **السطح الوحيد**
+   * الذي يظهر منه مقطعٌ للطلاب. غيابها كان يعني رفعات تنتظر إلى الأبد.
+   */
+  {
+    route: "/admin/lesson-videos",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminLessonVideos.tsx",
+    reads: ["/lesson-videos/admin/pending", "/lesson-videos/admin/:id/preview"],
+    writes: [
+      "/lesson-videos/admin/:id/approve",
+      "/lesson-videos/admin/:id/reject",
+    ],
+  },
   {
     route: "/admin/mentor-requests",
     role: "ADMIN",

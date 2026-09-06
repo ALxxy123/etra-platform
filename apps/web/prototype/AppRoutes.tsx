@@ -46,6 +46,7 @@ import { AdminBootcampDetail } from './pages/adminBootcampDetail'
 import { AdminBootcampPerformance } from './pages/adminBootcampPerformance'
 import { AdminCategories } from './pages/adminCategories'
 import { AdminBadges } from './pages/adminBadges'
+import { AdminLessonVideos } from './pages/adminLessonVideos'
 import { AdminStudentVerification } from './pages/adminStudentVerification'
 import { AdminAccessGrantsPage } from './pages/adminAccessGrants'
 import { FinancePortalPage } from './pages/financePortal'
@@ -309,6 +310,7 @@ export function AppRoutes() {
           />
           <Route path="categories" element={<AdminCategories />} />
           <Route path="badges" element={<AdminBadges />} />
+          <Route path="lesson-videos" element={<AdminLessonVideos />} />
           <Route
             path="student-verification"
             element={<AdminStudentVerification />}
