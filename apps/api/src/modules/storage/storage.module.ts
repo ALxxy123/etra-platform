@@ -15,6 +15,8 @@ import { R2Storage } from './providers/r2.storage';
     { provide: VIDEO_PROVIDER, useClass: BunnyVideoProvider },
     { provide: FILE_STORAGE, useClass: R2Storage },
   ],
-  exports: [StorageService],
+  // `VIDEO_PROVIDER` مُصدَّر: وحدة `lesson-videos` تحقنه مباشرة لتنشئ تذاكر
+  // الرفع وتحذف المقاطع، وهي عمليات لا تمرّ بـ`StorageService`.
+  exports: [StorageService, VIDEO_PROVIDER],
 })
 export class StorageModule {}

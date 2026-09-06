@@ -38,6 +38,7 @@ import { BadgesModule } from './modules/badges/badges.module';
 import { StudentVerificationModule } from './modules/student-verification/student-verification.module';
 import { WalletModule } from './modules/wallet/wallet.module';
 import { StorageModule } from './modules/storage/storage.module';
+import { LessonVideosModule } from './modules/lesson-videos/lesson-videos.module';
 import { SearchModule } from './modules/search/search.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { SupportModule } from './modules/support/support.module';
@@ -94,6 +95,7 @@ import { SeoModule } from './modules/seo/seo.module';
     BlogModule,
     WalletModule,
     StorageModule,
+    LessonVideosModule,
     SearchModule,
     ReportsModule,
     SupportModule,
