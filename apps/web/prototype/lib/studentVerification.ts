@@ -103,3 +103,70 @@ export function methodLabel(method: VerificationMethod): string {
   if (method === 'MANUAL_PROOF') return 'بإثبات مُراجَع'
   return ''
 }
+
+// ───────────────────────── علامة «طالب موثَّق» ─────────────────────────
+
+/**
+ * كم يوماً قبل الانتهاء تتحوّل العلامة إلى تنبيه.
+ *
+ * التوثيق ينتهي بصمت اليوم: يشتري الطالب بعد الانتهاء بالسعر الكامل ولا يفهم
+ * لماذا. شهر يكفي لإعادة التوثيق قبل أن يقع ذلك.
+ */
+export const EXPIRY_WARNING_DAYS = 30
+
+/** الأيام المتبقّية حتى تاريخ ISO — أو `null` إن غاب أو فسد. */
+export function daysUntil(iso: string | null, now: Date = new Date()): number | null {
+  if (!iso) return null
+  const target = new Date(iso)
+  if (Number.isNaN(target.getTime())) return null
+  const ms = target.getTime() - now.getTime()
+  return Math.ceil(ms / 86_400_000)
+}
+
+/**
+ * العلامة التي تُعرض للطالب الموثَّق في أنحاء المنصة.
+ *
+ * ⚠️ **لا تقرّر استحقاقاً.** `status.verified` تأتي من `isStudentActive` على
+ * الخادم (تشترط وجود تاريخ انتهاء ولم يمضِ). ما هنا صياغةُ ما قرّره الخادم،
+ * والخصم نفسه يُطرح في `PricingService` وحده.
+ */
+export type StudentMark = {
+  tone: 'success' | 'warning'
+  /** «طالب جامعي موثَّق» */
+  label: string
+  /**
+   * «خصم ٢٠٪ مفعّل» — النسبة من الخادم لا من نصّ مكتوب. تبقى فارغة إن أوقف
+   * الأدمن الخصم: «خصم ٠٪ مفعّل» أسوأ من الصمت، والتوثيق نفسه يبقى صحيحاً.
+   */
+  discountLabel: string
+  /** تنبيه قرب الانتهاء — فارغ ما دامت المدة مريحة. */
+  expiryNote: string
+}
+
+export function studentMark(
+  status: StudentStatus | null,
+  now: Date = new Date(),
+  formatPercent: (pct: number) => string = (pct) => `${pct}%`,
+): StudentMark | null {
+  if (!status?.verified) return null
+
+  const discountLabel =
+    status.discountPct > 0 && status.discountPct <= 100
+      ? `خصم ${formatPercent(status.discountPct)} مفعّل`
+      : ''
+
+  const remaining = daysUntil(status.verifiedUntil, now)
+  /*
+   * الانتهاء اليوم أو غداً ما زال سارياً على الخادم، فالعلامة تُعرض — لكن
+   * بنبرة تنبيه. والأيام السالبة لا تصل هنا أصلاً (`verified` كانت ستكون
+   * false)، وتُعامل احتياطاً معاملة الوشيك لا معاملة المريح.
+   */
+  const expiring = remaining !== null && remaining <= EXPIRY_WARNING_DAYS
+
+  return {
+    tone: expiring ? 'warning' : 'success',
+    label: 'طالب جامعي موثَّق',
+    discountLabel,
+    expiryNote: expiring ? 'قارب توثيقك على الانتهاء — جدّده ليستمر خصمك.' : '',
+  }
+}

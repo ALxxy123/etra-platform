@@ -2,11 +2,14 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  EXPIRY_WARNING_DAYS,
   RESEND_COOLDOWN_SECONDS,
+  daysUntil,
   formatCooldown,
   formatVerifiedUntil,
   methodLabel,
   stageOf,
+  studentMark,
   validateCode,
   validateUniversityEmail,
   type StudentStatus,
@@ -133,6 +136,123 @@ describe('methodLabel', () => {
     expect(methodLabel('UNIVERSITY_EMAIL')).toContain('البريد')
     expect(methodLabel('MANUAL_PROOF')).toContain('إثبات')
     expect(methodLabel(null)).toBe('')
+  })
+})
+
+describe('daysUntil', () => {
+  const now = new Date('2026-09-06T00:00:00.000Z')
+
+  it('يحسب الأيام المتبقّية', () => {
+    expect(daysUntil('2026-09-16T00:00:00.000Z', now)).toBe(10)
+    expect(daysUntil('2026-09-06T00:00:00.000Z', now)).toBe(0)
+  })
+
+  it('يقرّب الكسر لأعلى — نصف يوم متبقٍّ يوم لا صفر', () => {
+    expect(daysUntil('2026-09-06T12:00:00.000Z', now)).toBe(1)
+  })
+
+  it('الغائب أو الفاسد يُرجع null', () => {
+    expect(daysUntil(null, now)).toBeNull()
+    expect(daysUntil('ليس تاريخاً', now)).toBeNull()
+  })
+})
+
+describe('studentMark', () => {
+  const now = new Date('2026-09-06T00:00:00.000Z')
+  const far = '2027-06-01T00:00:00.000Z'
+  const pct = (value: number) => `${value}٪`
+
+  it('لا علامة لغير الموثَّق', () => {
+    expect(studentMark(status(), now, pct)).toBeNull()
+    expect(studentMark(null, now, pct)).toBeNull()
+  })
+
+  it('الموثَّق يرى صفته ونسبة خصمه', () => {
+    const mark = studentMark(
+      status({ verified: true, discountPct: 20, verifiedUntil: far }),
+      now,
+      pct,
+    )
+    expect(mark?.tone).toBe('success')
+    expect(mark?.label).toContain('موثَّق')
+    expect(mark?.discountLabel).toBe('خصم 20٪ مفعّل')
+    expect(mark?.expiryNote).toBe('')
+  })
+
+  /*
+   * النسبة إعدادٌ يوقفه الأدمن. «خصم ٠٪ مفعّل» أسوأ من الصمت — والتوثيق نفسه
+   * يبقى صحيحاً فتبقى الصفة معروضة.
+   */
+  it('نسبة صفر أو خارج المدى تُسقِط ذكر الخصم لا الصفة', () => {
+    for (const discountPct of [0, -5, 120]) {
+      const mark = studentMark(
+        status({ verified: true, discountPct, verifiedUntil: far }),
+        now,
+        pct,
+      )
+      expect(mark?.discountLabel).toBe('')
+      expect(mark?.label).toContain('موثَّق')
+    }
+  })
+
+  it('قرب الانتهاء ينبّه بدل أن يطمئن', () => {
+    const soon = new Date(
+      now.getTime() + (EXPIRY_WARNING_DAYS - 1) * 86_400_000,
+    ).toISOString()
+    const mark = studentMark(
+      status({ verified: true, discountPct: 20, verifiedUntil: soon }),
+      now,
+      pct,
+    )
+    expect(mark?.tone).toBe('warning')
+    expect(mark?.expiryNote).toContain('جدّده')
+  })
+
+  it('ما تجاوز مدة التنبيه يبقى مطمئنّاً', () => {
+    const later = new Date(
+      now.getTime() + (EXPIRY_WARNING_DAYS + 2) * 86_400_000,
+    ).toISOString()
+    const mark = studentMark(
+      status({ verified: true, discountPct: 20, verifiedUntil: later }),
+      now,
+      pct,
+    )
+    expect(mark?.tone).toBe('success')
+    expect(mark?.expiryNote).toBe('')
+  })
+
+  /*
+   * غياب تاريخ الانتهاء لا يصل هنا (`isStudentActive` على الخادم يعدّه غير
+   * سارٍ)، لكن العلامة لا تفترضه: تُعرض بلا تنبيه لا أن تنهار.
+   */
+  it('توثيق بلا تاريخ انتهاء يُعرض بلا تنبيه', () => {
+    const mark = studentMark(
+      status({ verified: true, discountPct: 20, verifiedUntil: null }),
+      now,
+      pct,
+    )
+    expect(mark?.tone).toBe('success')
+    expect(mark?.expiryNote).toBe('')
+  })
+})
+
+describe('علامة الطالب لا تكتب نسبة الخصم', () => {
+  /*
+   * الحارس نفسه المفروض على صفحة التوثيق: النسبة إعدادٌ في الخادم
+   * (`finance.studentDiscountPct`)، وكتابتها في مكوّن يجعله يكذب يوم تتغيّر.
+   */
+  const files = [
+    '../components/StudentVerifiedMark/StudentVerifiedMark.tsx',
+    './studentVerification.ts',
+    './useStudentMark.ts',
+  ]
+
+  it.each(files)('%s بلا نسبة مكتوبة يدوياً', (file) => {
+    const source = readFileSync(new URL(file, import.meta.url), 'utf8')
+    const code = source
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/[^\n]*/g, '')
+    expect(code.match(/[٠-٩0-9]{1,3}\s*[٪%]/g) ?? []).toEqual([])
   })
 })
 

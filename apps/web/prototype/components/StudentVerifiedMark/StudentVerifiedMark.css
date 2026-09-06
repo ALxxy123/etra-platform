@@ -1,0 +1,115 @@
+/*
+ * علامة «طالب جامعي موثَّق».
+ * خصائص منطقية (`margin-inline`, `padding-inline`) لا يمنى/يسرى — الواجهة RTL.
+ */
+
+/* ───────────────────────────── الشارة ───────────────────────────── */
+
+.student-mark-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  /*
+   * الأيقونة تُحاذي النصّ لا خطّ الأساس: `svg` سطريّة افتراضاً فتهبط عن
+   * منتصف الشارة بمقدار الذيل.
+   */
+  vertical-align: middle;
+}
+
+.student-mark-chip svg {
+  flex-shrink: 0;
+}
+
+/*
+ * جزء الخصم يُخفى على الشاشات الضيّقة لا يُلفّ سطراً ثانياً: الشارة تجاور
+ * شارات أخرى في ترويسة اللوحة، وسطران يكسران محاذاتها كلّها. والصفة نفسها
+ * — وهي المقصد — تبقى ظاهرة، والتفصيل في صفحة الحساب.
+ */
+@media (max-width: 520px) {
+  .student-mark-chip__discount {
+    display: none;
+  }
+}
+
+/* ───────────────────────────── اللوح ───────────────────────────── */
+
+.student-mark-panel {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(22, 163, 74, 0.22);
+  background: linear-gradient(135deg, #f0fbf4 0%, #fafefb 100%);
+}
+
+.student-mark-panel--warning {
+  border-color: rgba(217, 119, 6, 0.28);
+  background: linear-gradient(135deg, #fff8ed 0%, #fffdf8 100%);
+}
+
+.student-mark-panel__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #15803d;
+}
+
+.student-mark-panel--warning .student-mark-panel__icon {
+  color: #b45309;
+}
+
+.student-mark-panel__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.student-mark-panel__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+  color: var(--text-primary, #1a1626);
+}
+
+.student-mark-panel__facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.student-mark-panel__facts dt {
+  color: var(--text-secondary, #4b4560);
+}
+
+.student-mark-panel__facts dd {
+  margin: 0;
+  color: var(--text-primary, #1a1626);
+  /* البريد الجامعي قد يطول عن العمود — يُكسر ولا يمدّ اللوح */
+  overflow-wrap: anywhere;
+}
+
+.student-mark-panel__hint {
+  margin: 10px 0 0;
+  line-height: 1.7;
+  color: var(--text-secondary, #4b4560);
+}
+
+.student-mark-panel__link {
+  display: inline-block;
+  margin-top: 8px;
+  font-weight: 700;
+  color: var(--color-primary, #5234b7);
+}
+
+.student-mark-panel__link:focus-visible {
+  outline: 2px solid var(--color-primary, #5234b7);
+  outline-offset: 2px;
+}

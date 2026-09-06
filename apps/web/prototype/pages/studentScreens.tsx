@@ -15,6 +15,10 @@ import { ImageUploader } from '../components/ImageUploader/ImageUploader'
 import { DashboardResourceState } from '../components/ResourceState/ResourceState'
 import { Modal } from '../components/Modal/Modal'
 import {
+  StudentVerificationSummary,
+  StudentVerifiedMark,
+} from '../components/StudentVerifiedMark/StudentVerifiedMark'
+import {
   AchievementBadge,
   LockedAchievementBadge,
 } from '../components/AchievementBadge/AchievementBadge'
@@ -355,6 +359,11 @@ export function StudentHome() {
       action={
         <div className="student-header-badges">
           <Badge tone="brand">متعلم</Badge>
+          {/*
+            علامة الطالب الموثَّق بجوار صفته. تُخفي نفسها لغير الموثَّق، فلا
+            حاجة لشرطٍ هنا — والشرط هناك أدقّ: الصلاحية تنتهي بمرور الوقت.
+          */}
+          <StudentVerifiedMark />
         </div>
       }
     >
@@ -1366,6 +1375,16 @@ export function StudentProfile() {
                     ? 'اعتمد الصورة أولاً'
                     : 'حفظ التغييرات'}
               </Button>
+            </Panel>
+            {/*
+              صفة الطالب في صفحة الحساب — الموضع الذي يُسأل فيه «ما حالتي؟».
+
+              اللوح للموثَّق والدعوة لغيره: كلاهما يُخفي نفسه في الحالة
+              الأخرى، فلا شرط هنا. وموضعه بعد المعلومات الشخصية لا قبلها:
+              غرض الصفحة تعديل البيانات، والصفة إخبارٌ لا إجراء.
+            */}
+            <Panel title="التوثيق الطلابي">
+              <StudentVerificationSummary />
             </Panel>
             <Panel title="صورة الحساب">
               {/*
