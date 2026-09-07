@@ -1,3 +1,5 @@
+import { useVerificationClock } from '../lib/useVerificationClock'
+import { verificationCountdown } from '../lib/verificationCountdown'
 import { useEffect, useState } from 'react'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
@@ -27,11 +29,8 @@ type Results = {
 }
 const EMPTY: Results = { items: [], total: 0, page: 1, totalPages: 0 }
 
-export function AdminVerifiedStudents({
-  refreshKey,
-}: {
-  refreshKey: number
-}) {
+export function AdminVerifiedStudents({ refreshKey }: { refreshKey: number }) {
+  const now = useVerificationClock()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [q, setQuery] = useState('')
@@ -173,8 +172,18 @@ export function AdminVerifiedStudents({
                     key: 'state',
                     header: 'الحالة',
                     render: (row) => (
-                      <Badge tone={row.verified ? 'success' : 'gray'}>
-                        {row.verified ? 'ساري' : 'منتهي'}
+                      <Badge
+                        tone={
+                          row.verified &&
+                          Date.parse(row.studentVerifiedUntil) > now
+                            ? 'success'
+                            : 'gray'
+                        }
+                      >
+                        {row.verified &&
+                        Date.parse(row.studentVerifiedUntil) > now
+                          ? 'ساري'
+                          : 'منتهي'}
                       </Badge>
                     ),
                   },
@@ -182,6 +191,12 @@ export function AdminVerifiedStudents({
                     key: 'date',
                     header: 'تاريخ التفعيل',
                     render: (row) => formatVerifiedUntil(row.studentVerifiedAt),
+                  },
+                  {
+                    key: 'remaining',
+                    header: 'المدة المتبقية',
+                    render: (row) =>
+                      verificationCountdown(row.studentVerifiedUntil, now),
                   },
                   {
                     key: 'expiry',

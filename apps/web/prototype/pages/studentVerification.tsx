@@ -1,3 +1,5 @@
+import { useVerificationClock } from '../lib/useVerificationClock'
+import { verificationCountdown } from '../lib/verificationCountdown'
 import { useEffect, useState } from 'react'
 import { GraduationCap } from 'lucide-react'
 import { Badge } from '../components/Badge/Badge'
@@ -51,12 +53,7 @@ const NO_STATUS: StudentStatus | null = null
 /** يطابق `IMAGE_PURPOSES['student-proofs']` في الباكند — الخادم هو الحارس. */
 const PROOF_MAX_MB = 8
 const PROOF_MAX_BYTES = PROOF_MAX_MB * 1024 * 1024
-const PROOF_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'application/pdf',
-]
+const PROOF_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
 
 /*
  * ما يُقبل إثباتاً وما لا يُقبل.
@@ -127,7 +124,10 @@ export function StudentVerification() {
     errorMessage: '',
   })
 
+  const now = useVerificationClock()
   const status = statusResource.data
+  const expired =
+    !!status?.verifiedUntil && Date.parse(status.verifiedUntil) <= now
   const stage = stageOf(status, { codeRequested, unsupported })
   const periodLabel = verificationPeriodLabel(program.data.verificationMonths)
 
@@ -279,10 +279,20 @@ export function StudentVerification() {
             {stage === 'verified' && status ? (
               <Card className="student-verify__done">
                 <GraduationCap size={40} aria-hidden />
-                <h2>حسابك موثَّق كطالب</h2>
-                <Badge tone="success">
-                  خصم {formatArPercent(status.discountPct)}
+                <h2>
+                  {expired ? 'انتهى تفعيل حسابك الجامعي' : 'حسابك موثَّق كطالب'}
+                </h2>
+                <Badge tone={expired ? 'gray' : 'success'}>
+                  {expired
+                    ? 'الخصم غير متاح — أعد التوثيق'
+                    : `خصم ${formatArPercent(status.discountPct)}`}
                 </Badge>
+                <p>{verificationCountdown(status.verifiedUntil, now)}</p>
+                {expired ? (
+                  <Button onClick={statusResource.retry}>
+                    تحديث الحالة وإعادة التوثيق
+                  </Button>
+                ) : null}
                 <dl className="student-verify__facts">
                   {status.university ? (
                     <>
@@ -311,8 +321,8 @@ export function StudentVerification() {
                   ) : null}
                 </dl>
                 <p className="student-verify__hint">
-                  الخصم يُطبَّق تلقائياً عند الشراء — لا حاجة لكود.
-                  وستحتاج إعادة التوثيق بعد انتهاء المدة.
+                  الخصم يُطبَّق تلقائياً عند الشراء — لا حاجة لكود. وستحتاج
+                  إعادة التوثيق بعد انتهاء المدة.
                 </p>
               </Card>
             ) : null}
@@ -414,9 +424,7 @@ export function StudentVerification() {
                     </li>
                     <li>
                       <strong>يُفعَّل خصمك فوراً</strong>
-                      <span>
-                        يصير حسابك حساب طالب — بلا كود ولا طلب إضافي.
-                      </span>
+                      <span>يصير حسابك حساب طالب — بلا كود ولا طلب إضافي.</span>
                     </li>
                     <li>
                       <strong>يُطبَّق عند الشراء</strong>
@@ -458,7 +466,11 @@ export function StudentVerification() {
                   }
                 />
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <Button variant="primary" onClick={submitCode} disabled={busy}>
+                  <Button
+                    variant="primary"
+                    onClick={submitCode}
+                    disabled={busy}
+                  >
                     {busy ? 'جارٍ التحقق...' : 'تأكيد'}
                   </Button>
                   <Button
