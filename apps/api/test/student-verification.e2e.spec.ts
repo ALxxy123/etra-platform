@@ -3,6 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   applyTestEnv,
+  BOOTSTRAP_TOKEN,
   captureOtpCodes,
   createTestApp,
   hasTestDatabase,
@@ -29,6 +30,8 @@ describeE2E('التوثيق الطلابي وخصمه (e2e)', () => {
   let codes: Map<string, string>;
 
   let studentToken: string;
+  let adminToken: string;
+  let adminId: string;
   let studentId: string;
   let courseId: string;
 
@@ -69,6 +72,20 @@ describeE2E('التوثيق الطلابي وخصمه (e2e)', () => {
     ({ app, prisma } = await createTestApp());
     http = () => request(app.getHttpServer());
 
+    const bootstrap = await http()
+      .post('/api/auth/bootstrap-admin')
+      .send({
+        fullName: 'مدير التوثيق',
+        email: 'verification-admin@ops.test',
+        password: 'OwnerPass123',
+        token: BOOTSTRAP_TOKEN,
+      })
+      .expect(201);
+    const owner = unwrap<{ accessToken: string; user: { id: string } }>(
+      bootstrap.body,
+    );
+    adminToken = owner.accessToken;
+    adminId = owner.user.id;
     codes = await captureOtpCodes(app);
     studentToken = await registerAndVerify(http, codes, student);
     studentId = (
@@ -180,6 +197,43 @@ describeE2E('التوثيق الطلابي وخصمه (e2e)', () => {
     expect(status.discountPct).toBe(20);
   });
 
+  it('the admin can find verified university emails and receives the activation notice', async () => {
+    const response = await http()
+      .get('/api/student-verification/admin/verified')
+      .query({
+        q: UNI_EMAIL.toUpperCase(),
+        method: 'UNIVERSITY_EMAIL',
+        status: 'active',
+      })
+      .set(auth(adminToken))
+      .expect(200);
+    const result = unwrap<{
+      items: { id: string; studentEmail: string; verified: boolean }[];
+      total: number;
+    }>(response.body);
+    expect(result.total).toBe(1);
+    expect(result.items[0]).toMatchObject({
+      id: studentId,
+      studentEmail: UNI_EMAIL,
+      verified: true,
+    });
+    expect(result.items[0]).not.toHaveProperty('passwordHash');
+    expect(
+      await prisma.notification.count({
+        where: { userId: adminId, title: '🎓 تفعيل حساب طالب جامعي' },
+      }),
+    ).toBe(1);
+    await http()
+      .get('/api/student-verification/admin/verified')
+      .set(auth(studentToken))
+      .expect(403);
+    await http().get('/api/student-verification/admin/verified').expect(401);
+    await http()
+      .get('/api/student-verification/admin/verified?page=0')
+      .set(auth(adminToken))
+      .expect(400);
+  });
+
   it('رمز خاطئ يُردّ برسالة عامّة لا تكشف شيئاً', async () => {
     const res = await http()
       .post('/api/student-verification/verify-otp')
@@ -252,7 +306,8 @@ describeE2E('التوثيق الطلابي وخصمه (e2e)', () => {
       .set(auth(studentToken))
       .send({ courseId })
       .expect(201);
-    const paymentId = unwrap<{ payment: { id: string } }>(payRes.body).payment.id;
+    const paymentId = unwrap<{ payment: { id: string } }>(payRes.body).payment
+      .id;
 
     const payment = await prisma.payment.findUniqueOrThrow({
       where: { id: paymentId },
@@ -296,7 +351,11 @@ describeE2E('التوثيق الطلابي وخصمه (e2e)', () => {
     await http()
       .post('/api/student-verification/admin/universities')
       .set(auth(studentToken))
-      .send({ name: 'جامعة وهمية', slug: 'fake', acceptedDomains: ['fake.com'] })
+      .send({
+        name: 'جامعة وهمية',
+        slug: 'fake',
+        acceptedDomains: ['fake.com'],
+      })
       .expect(403);
   });
 
@@ -307,5 +366,43 @@ describeE2E('التوثيق الطلابي وخصمه (e2e)', () => {
       .set(auth(studentToken))
       .send({ verified: true })
       .expect(404);
+  });
+  it('lists expired verifications with pagination and excludes deleted accounts', async () => {
+    const now = Date.now();
+    const data = {
+      fullName: 'expired fixture',
+      status: 'ACTIVE' as const,
+      studentVerifiedAt: new Date(now - 86400_000),
+      studentVerifiedUntil: new Date(now - 1000),
+      studentVerificationMethod: 'MANUAL_PROOF' as const,
+    };
+    const expired = await prisma.user.create({
+      data: { ...data, email: 'expired-fixture@ops.test' },
+    });
+    await prisma.user.create({
+      data: {
+        ...data,
+        email: 'expired-deleted@ops.test',
+        deletedAt: new Date(),
+      },
+    });
+    const response = await http()
+      .get('/api/student-verification/admin/verified')
+      .query({
+        status: 'expired',
+        method: 'MANUAL_PROOF',
+        q: 'expired',
+        pageSize: 1,
+      })
+      .set(auth(adminToken))
+      .expect(200);
+    const result = unwrap<{
+      total: number;
+      totalPages: number;
+      items: { id: string; verified: boolean }[];
+    }>(response.body);
+    expect(result.total).toBe(1);
+    expect(result.totalPages).toBe(1);
+    expect(result.items[0]).toMatchObject({ id: expired.id, verified: false });
   });
 });
