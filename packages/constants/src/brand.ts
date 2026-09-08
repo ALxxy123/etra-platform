@@ -86,6 +86,15 @@ export const COMMERCIAL_REGISTRATION = {
 
 export const WHATSAPP_URL = `https://wa.me/${CONTACT.phoneE164}`;
 
+/**
+ * صفحة حسابات إترا على منصّات التواصل — رابط واحد يجمعها كلّها.
+ *
+ * هنا لا في الفوتر: الحسابات تُضاف وتُغلق بوتيرة أسرع من الكود، فربط الزائر
+ * بصفحةٍ واحدة نملكها يعني أن إضافة حساب جديد لا تحتاج نشراً. وهو نفسه المبدأ
+ * الذي وضع رقم الهاتف والبريد هنا بدل تكرارهما في كل سطح.
+ */
+export const SOCIAL_HUB_URL = 'https://linktr.ee/etrahub';
+
 export function mailtoUrl(subject?: string): string {
   return subject
     ? `mailto:${CONTACT.email}?subject=${encodeURIComponent(subject)}`

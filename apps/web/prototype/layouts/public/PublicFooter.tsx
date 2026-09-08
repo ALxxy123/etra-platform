@@ -1,5 +1,11 @@
-import { BRAND, CONTACT, WHATSAPP_URL, mailtoUrl } from '@etra/constants'
-import { Mail, MessageCircle } from 'lucide-react'
+import {
+  BRAND,
+  CONTACT,
+  SOCIAL_HUB_URL,
+  WHATSAPP_URL,
+  mailtoUrl,
+} from '@etra/constants'
+import { ArrowUpLeft, Mail, MessageCircle, Share2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { CommercialRegistration } from '../../components/CommercialRegistration/CommercialRegistration'
@@ -84,6 +90,19 @@ export function PublicFooter() {
           >
             <MessageCircle size={18} aria-hidden />
             <span dir="ltr">{CONTACT.phoneDisplay}</span>
+          </a>
+
+          {/* زرّ لا أيقونة: صفّ الأيقونات أسفل الفوتر يفترض أن الزائر يعرف
+              الرمز، وصفحة الحسابات لا رمز لها يُعرَف. فالنداء مكتوب صراحةً. */}
+          <a
+            className="editorial-footer__social-cta"
+            href={SOCIAL_HUB_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Share2 size={17} aria-hidden />
+            <span>تابعنا على حساباتنا</span>
+            <ArrowUpLeft size={16} aria-hidden />
           </a>
         </div>
       </div>
