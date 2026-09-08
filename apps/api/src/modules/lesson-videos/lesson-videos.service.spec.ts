@@ -41,10 +41,17 @@ type MockPrisma = {
   lesson: MockModel;
   lessonVideoUpload: MockModel;
   $transaction: ReturnType<typeof vi.fn>;
+  $queryRaw: ReturnType<typeof vi.fn>;
+  videoUploadIntent: MockModel;
 };
 
 function makeService(overrides: Record<string, unknown> = {}) {
   const prisma = {
+    $queryRaw: vi.fn().mockResolvedValue([]),
+    videoUploadIntent: {
+      create: vi.fn().mockResolvedValue({ id: 'intent-1' }),
+      delete: vi.fn().mockResolvedValue({}),
+    },
     lesson: {
       findFirst: vi.fn().mockResolvedValue({
         id: 'lesson-1',
@@ -55,12 +62,10 @@ function makeService(overrides: Record<string, unknown> = {}) {
     },
     lessonVideoUpload: {
       count: vi.fn().mockResolvedValue(0),
-      create: vi
-        .fn()
-        .mockImplementation(({ data }: { data: object }) => ({
-          id: 'up-1',
-          ...data,
-        })),
+      create: vi.fn().mockImplementation(({ data }: { data: object }) => ({
+        id: 'up-1',
+        ...data,
+      })),
       findFirst: vi.fn().mockResolvedValue(null),
       findMany: vi.fn().mockResolvedValue([]),
       update: vi.fn().mockResolvedValue({}),
@@ -79,6 +84,7 @@ function makeService(overrides: Record<string, unknown> = {}) {
    */
   const uploads = prisma.lessonVideoUpload;
   uploads.updateMany ??= vi.fn().mockResolvedValue({ count: 1 });
+  uploads.findUnique ??= vi.fn().mockResolvedValue({});
   uploads.findMany ??= vi.fn().mockResolvedValue([]);
   const video = {
     getPlaybackUrl: vi.fn((id: string) => `https://example.test/${id}`),
@@ -89,14 +95,18 @@ function makeService(overrides: Record<string, unknown> = {}) {
       signature: 'sig',
       expirationTime: 1,
     }),
-    getVideo: vi
-      .fn()
-      .mockResolvedValue({ sizeBytes: 1024, durationSeconds: 60, encoded: true }),
+    getVideo: vi.fn().mockResolvedValue({
+      sizeBytes: 1024,
+      durationSeconds: 60,
+      encoded: true,
+    }),
     deleteVideo: vi.fn().mockResolvedValue(undefined),
     isConfigured: true,
   };
   const settings = {
-    get: vi.fn(async (key: string) => (key === 'video.maxUploadMb' ? 2048 : 10)),
+    get: vi.fn(async (key: string) =>
+      key === 'video.maxUploadMb' ? 2048 : 10,
+    ),
   };
   const access = { ensureCanManageCourse: vi.fn().mockResolvedValue({}) };
   const notifications = {
@@ -195,12 +205,10 @@ describe('LessonVideosService.requestUpload', () => {
     const { service, prisma } = makeService({
       lessonVideoUpload: {
         count: vi.fn().mockResolvedValue(99),
-        create: vi
-          .fn()
-          .mockImplementation(({ data }: { data: object }) => ({
-            id: 'up-1',
-            ...data,
-          })),
+        create: vi.fn().mockImplementation(({ data }: { data: object }) => ({
+          id: 'up-1',
+          ...data,
+        })),
       },
     });
 
@@ -261,18 +269,20 @@ describe('LessonVideosService.requestUpload', () => {
 
 describe('LessonVideosService.completeUpload', () => {
   it('يسجّل الحجم والمدة من المزوّد لا من العميل', async () => {
-    const update = vi.fn().mockResolvedValue({});
+    const update = vi.fn().mockResolvedValue({ count: 1 });
     const { service, video } = makeService({
       lessonVideoUpload: {
         findFirst: vi.fn().mockResolvedValue(pendingUpload()),
-        update,
+        updateMany: update,
         count: vi.fn(),
         create: vi.fn(),
       },
     });
-    video.getVideo = vi
-      .fn()
-      .mockResolvedValue({ sizeBytes: 5_000_000, durationSeconds: 90, encoded: true });
+    video.getVideo = vi.fn().mockResolvedValue({
+      sizeBytes: 5_000_000,
+      durationSeconds: 90,
+      encoded: true,
+    });
 
     await service.completeUpload(MENTOR, 'up-1');
 
@@ -366,7 +376,9 @@ describe('LessonVideosService.completeUpload', () => {
         findFirst: vi
           .fn()
           .mockResolvedValueOnce(pendingUpload({ uploadedById: 'admin-1' }))
-          .mockResolvedValueOnce(pendingUpload({ uploadedById: 'admin-1', sizeMb: 1 }))
+          .mockResolvedValueOnce(
+            pendingUpload({ uploadedById: 'admin-1', sizeMb: 1 }),
+          )
           .mockResolvedValue(null),
         update: vi.fn().mockResolvedValue({ status: 'APPROVED' }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -467,7 +479,9 @@ describe('LessonVideosService.approve', () => {
       lessonVideoUpload: {
         findFirst: vi
           .fn()
-          .mockResolvedValueOnce(pendingUpload({ sizeMb: 1, durationSeconds: 90 }))
+          .mockResolvedValueOnce(
+            pendingUpload({ sizeMb: 1, durationSeconds: 90 }),
+          )
           .mockResolvedValue(null),
         update: vi.fn().mockResolvedValue({ id: 'up-1', status: 'APPROVED' }),
         updateMany: uploadUpdateMany,
@@ -477,9 +491,11 @@ describe('LessonVideosService.approve', () => {
     });
     // المدة تُقرأ من المزوّد لحظة الاعتماد: عند الإكمال قد يكون الترميز لم
     // ينتهِ بعد فتعود صفراً.
-    video.getVideo = vi
-      .fn()
-      .mockResolvedValue({ sizeBytes: 1024, durationSeconds: 90, encoded: true });
+    video.getVideo = vi.fn().mockResolvedValue({
+      sizeBytes: 1024,
+      durationSeconds: 90,
+      encoded: true,
+    });
 
     await service.approve(ADMIN, 'up-1');
 
@@ -748,5 +764,42 @@ describe('LessonVideosService.purgeLessonVideos', () => {
         data: expect.objectContaining({ purgedAt: expect.any(Date) }),
       }),
     );
+  });
+});
+
+describe('video failure boundaries', () => {
+  it('never deletes a video if an oversized completion lost to approval', async () => {
+    const { service, video } = makeService({
+      lessonVideoUpload: {
+        findFirst: vi.fn().mockResolvedValue(pendingUpload({ sizeMb: 1 })),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+    });
+    video.getVideo.mockResolvedValue({
+      sizeBytes: 3 * 1024 ** 3,
+      durationSeconds: 60,
+      encoded: true,
+    });
+    await expect(service.completeUpload(MENTOR, 'up-1')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(video.deleteVideo).not.toHaveBeenCalled();
+  });
+
+  it('rechecks the actual size at approval', async () => {
+    const { service, prisma, video } = makeService({
+      lessonVideoUpload: {
+        findFirst: vi.fn().mockResolvedValue(pendingUpload({ sizeMb: 1 })),
+      },
+    });
+    video.getVideo.mockResolvedValue({
+      sizeBytes: 3 * 1024 ** 3,
+      durationSeconds: 60,
+      encoded: true,
+    });
+    await expect(service.approve(ADMIN, 'up-1')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });

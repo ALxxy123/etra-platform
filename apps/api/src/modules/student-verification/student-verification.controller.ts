@@ -26,6 +26,7 @@ import {
   SubmitStudentProofDto,
   UpdateUniversityDto,
   VerifyStudentOtpDto,
+  VerifiedStudentsQueryDto,
 } from './dto/student-verification.dto';
 
 /**
@@ -45,6 +46,13 @@ export class StudentVerificationController {
   constructor(private readonly service: StudentVerificationService) {}
 
   // ──────────────────────────────── الإدارة ────────────────────────────────
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get('admin/verified')
+  listVerified(@Query() query: VerifiedStudentsQueryDto) {
+    return this.service.listVerifiedStudents(query);
+  }
 
   @ApiBearerAuth()
   @Roles(ROLES.ADMIN)

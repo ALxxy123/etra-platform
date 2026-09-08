@@ -1,3 +1,4 @@
+import { AdminVerifiedStudents } from './AdminVerifiedStudents'
 import { useState } from 'react'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
@@ -53,6 +54,7 @@ export function AdminStudentVerification() {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [verificationRevision, setVerificationRevision] = useState(0)
 
   const [showUni, setShowUni] = useState(false)
   const [editingUniId, setEditingUniId] = useState<string | null>(null)
@@ -93,6 +95,7 @@ export function AdminStudentVerification() {
       setNote('')
       setNotice(approve ? 'قُبل الطلب ووُثِّق الحساب.' : 'رُفض الطلب.')
       requests.retry()
+      setVerificationRevision((value) => value + 1)
     } catch (err) {
       setError(backendErrorMessage(err, 'تعذّر تنفيذ المراجعة.'))
     } finally {
@@ -155,7 +158,7 @@ export function AdminStudentVerification() {
     <Container>
       <PageHeader
         title="التوثيق الطلابي"
-        subtitle="راجع طلبات الإثبات اليدوي، وأدر الجامعات ونطاقاتها المقبولة."
+        subtitle="تابع الحسابات الموثّقة، وراجع طلبات الإثبات اليدوي، وأدر الجامعات."
         actions={
           <Button
             variant="primary"
@@ -239,6 +242,8 @@ export function AdminStudentVerification() {
           </div>
         </Card>
       ) : null}
+
+      <AdminVerifiedStudents refreshKey={verificationRevision} />
 
       {/* ── طابور المراجعة ── */}
       <Card style={{ marginBottom: 24, display: 'grid', gap: 12 }}>

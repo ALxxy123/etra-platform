@@ -41,7 +41,7 @@ export class BunnyVideoProvider implements IVideoProvider {
   get isConfigured(): boolean {
     return Boolean(
       this.config.get<string>('BUNNY_STREAM_LIBRARY_ID') &&
-        this.config.get<string>('BUNNY_STREAM_API_KEY'),
+      this.config.get<string>('BUNNY_STREAM_API_KEY'),
     );
   }
 
@@ -110,7 +110,7 @@ export class BunnyVideoProvider implements IVideoProvider {
     const { libraryId, apiKey } = this.requireConfig();
     const res = await fetch(
       `https://video.bunnycdn.com/library/${libraryId}/videos/${videoId}`,
-      { headers: { AccessKey: apiKey } },
+      { headers: { AccessKey: apiKey }, signal: AbortSignal.timeout(15_000) },
     );
     if (!res.ok) {
       this.logger.error(`Bunny getVideo failed: ${res.status}`);
@@ -137,12 +137,43 @@ export class BunnyVideoProvider implements IVideoProvider {
     const { libraryId, apiKey } = this.requireConfig();
     const res = await fetch(
       `https://video.bunnycdn.com/library/${libraryId}/videos/${videoId}`,
-      { method: 'DELETE', headers: { AccessKey: apiKey } },
+      {
+        method: 'DELETE',
+        headers: { AccessKey: apiKey },
+        signal: AbortSignal.timeout(15_000),
+      },
     );
+    if (res.status === 404) return;
     if (!res.ok) {
       this.logger.error(`Bunny deleteVideo failed: ${res.status}`);
       throw new Error('فشل حذف الفيديو من المزوّد');
     }
+  }
+
+  async findVideosByTitle(title: string): Promise<string[]> {
+    const { libraryId, apiKey } = this.requireConfig();
+    const params = new URLSearchParams({
+      search: title,
+      itemsPerPage: '100',
+      page: '1',
+    });
+    const res = await fetch(
+      `https://video.bunnycdn.com/library/${libraryId}/videos?${params}`,
+      {
+        headers: { AccessKey: apiKey },
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+    if (!res.ok) throw new Error('تعذّر البحث عن رفع متعثر');
+    const data = (await res.json()) as {
+      items: { guid: string; title: string }[];
+      totalItems: number;
+    };
+    if (!Array.isArray(data.items) || data.totalItems > 100)
+      throw new Error('Incomplete video lookup');
+    return data.items
+      .filter((item) => item.title === title)
+      .map((item) => item.guid);
   }
 
   private requireConfig(): { libraryId: string; apiKey: string } {
@@ -160,6 +191,7 @@ export class BunnyVideoProvider implements IVideoProvider {
       `https://video.bunnycdn.com/library/${libraryId}/videos`,
       {
         method: 'POST',
+        signal: AbortSignal.timeout(15_000),
         headers: { 'Content-Type': 'application/json', AccessKey: apiKey },
         body: JSON.stringify({ title }),
       },

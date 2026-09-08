@@ -1,3 +1,4 @@
+import type { VerifiedStudentsQueryDto } from './dto/student-verification.dto';
 import { randomInt } from 'node:crypto';
 import {
   BadRequestException,
@@ -211,7 +212,10 @@ export class StudentVerificationService {
       where: { userId, consumedAt: null },
       orderBy: { createdAt: 'desc' },
     });
-    if (recent && Date.now() - recent.createdAt.getTime() < RESEND_COOLDOWN_MS) {
+    if (
+      recent &&
+      Date.now() - recent.createdAt.getTime() < RESEND_COOLDOWN_MS
+    ) {
       const wait = Math.ceil(
         (RESEND_COOLDOWN_MS - (Date.now() - recent.createdAt.getTime())) / 1000,
       );
@@ -269,7 +273,10 @@ export class StudentVerificationService {
   }
 
   /** يتحقّق من الرمز ويُفعّل التوثيق. */
-  async verifyOtp(userId: string, code: string): Promise<{ verifiedUntil: Date }> {
+  async verifyOtp(
+    userId: string,
+    code: string,
+  ): Promise<{ verifiedUntil: Date }> {
     const otp = await this.prisma.studentEmailOtp.findFirst({
       where: { userId, consumedAt: null },
       orderBy: { createdAt: 'desc' },
@@ -346,7 +353,11 @@ export class StudentVerificationService {
    */
   async submitProof(
     userId: string,
-    input: { proofUrl: string; universityName?: string; universityEmail?: string },
+    input: {
+      proofUrl: string;
+      universityName?: string;
+      universityEmail?: string;
+    },
   ) {
     const pending = await this.prisma.studentProofRequest.findFirst({
       where: { userId, status: 'PENDING' },
@@ -511,7 +522,10 @@ export class StudentVerificationService {
     active?: boolean;
   }) {
     return this.prisma.university.create({
-      data: { ...data, acceptedDomains: normalizeDomains(data.acceptedDomains) },
+      data: {
+        ...data,
+        acceptedDomains: normalizeDomains(data.acceptedDomains),
+      },
     });
   }
 
@@ -557,6 +571,66 @@ export class StudentVerificationService {
    * الموضع **الوحيد** الذي يمنح صفة الطالب — يمرّ به مسار الرمز ومسار
    * الإثبات معاً، فمدة الصلاحية والإشعار واحدة مهما كان طريق الحصول.
    */
+  async listVerifiedStudents(query: VerifiedStudentsQueryDto) {
+    const now = new Date();
+    const where: Prisma.UserWhereInput = {
+      deletedAt: null,
+      studentVerifiedAt: { not: null },
+      studentVerifiedUntil:
+        query.status === 'active'
+          ? { gt: now }
+          : query.status === 'expired'
+            ? { lte: now }
+            : { not: null },
+      ...(query.method !== 'all'
+        ? { studentVerificationMethod: query.method }
+        : {}),
+      ...(query.q
+        ? {
+            OR: [
+              { fullName: { contains: query.q, mode: 'insensitive' as const } },
+              { email: { contains: query.q, mode: 'insensitive' as const } },
+              {
+                studentEmail: {
+                  contains: query.q,
+                  mode: 'insensitive' as const,
+                },
+              },
+            ],
+          }
+        : {}),
+    };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.user.findMany({
+        where,
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        orderBy: [{ studentVerifiedAt: 'desc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          studentEmail: true,
+          studentVerifiedAt: true,
+          studentVerifiedUntil: true,
+          studentVerificationMethod: true,
+          studentUniversity: { select: { id: true, name: true } },
+        },
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+    return {
+      items: items.map((user) => ({
+        ...user,
+        verified: isStudentActive(user, now),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      totalPages: Math.ceil(total / query.pageSize),
+    };
+  }
+
   private async grant(params: {
     userId: string;
     universityId?: string;
@@ -568,8 +642,9 @@ export class StudentVerificationService {
     const now = new Date();
     const verifiedUntil = expiryFrom(now, months);
 
+    let verifiedName = params.studentEmail ?? 'مستخدم';
     try {
-      await this.prisma.user.update({
+      const updated = await this.prisma.user.update({
         where: { id: params.userId },
         data: {
           studentEmail: params.studentEmail,
@@ -579,6 +654,7 @@ export class StudentVerificationService {
           studentVerificationMethod: params.method,
         },
       });
+      verifiedName = updated.fullName || verifiedName;
     } catch (error) {
       // سباق: بريد سُجّل لحساب آخر بين الفحص والكتابة. القيد الفريد يمسكه.
       if (isUniqueViolation(error)) {
@@ -613,6 +689,13 @@ export class StudentVerificationService {
       })
       .catch(() => undefined);
 
+    await this.notifications.notifyAdmins({
+      type: 'SYSTEM',
+      title: '🎓 تفعيل حساب طالب جامعي',
+      message: `فعّل ${verifiedName} التوثيق الجامعي${params.studentEmail ? ` بالبريد ${params.studentEmail}` : ' بالإثبات اليدوي'}.`,
+      data: { userId: params.userId, path: '/admin/student-verification' },
+      dedupeKey: `student-verified:${params.userId}:${now.toISOString()}`,
+    });
     return { verifiedUntil };
   }
 

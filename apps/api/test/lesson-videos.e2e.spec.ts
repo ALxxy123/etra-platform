@@ -13,6 +13,7 @@ import {
   unwrap,
 } from './e2e-setup';
 import type { PrismaService } from '../src/database/prisma/prisma.service';
+import { LessonVideosService } from '../src/modules/lesson-videos/lesson-videos.service';
 import type { IVideoProvider } from '../src/modules/storage/providers/video-provider.interface';
 
 /**
@@ -79,9 +80,8 @@ describeE2E('رفع مقاطع الدروس بموافقة الأدمن (e2e)', 
 
     // المزوّد الحقيقي يُحاكى في مكانه: الحقن والحرّاس والمسارات كلها حقيقية،
     // ولا يخرج نداء واحد إلى Bunny.
-    const { VIDEO_PROVIDER } = await import(
-      '../src/modules/storage/providers/video-provider.interface'
-    );
+    const { VIDEO_PROVIDER } =
+      await import('../src/modules/storage/providers/video-provider.interface');
     const video = app.get<IVideoProvider>(VIDEO_PROVIDER);
     videoProvider = video;
     // بيئة الاختبار بلا مفاتيح Bunny، والخدمة ترفض الرفع بـ503 حين لا مزوّد
@@ -419,5 +419,185 @@ describeE2E('رفع مقاطع الدروس بموافقة الأدمن (e2e)', 
       .expect(200);
 
     expect(deleted).toContain(firstVideoId);
+  });
+
+  async function isolatedUploads() {
+    const original = await prisma.lesson.findUniqueOrThrow({
+      where: { id: lessonId },
+    });
+    const owner = await prisma.user.findUniqueOrThrow({
+      where: { email: mentor.email },
+    });
+    const reviewer = await prisma.user.findUniqueOrThrow({
+      where: { email: admin.email },
+    });
+    const lesson = await prisma.lesson.create({
+      data: { moduleId: original.moduleId, title: 'concurrency' },
+    });
+    const older = await prisma.lessonVideoUpload.create({
+      data: {
+        lessonId: lesson.id,
+        uploadedById: owner.id,
+        bunnyVideoId: randomUUID(),
+        fileName: 'old.mp4',
+        sizeMb: 5,
+        createdAt: new Date('2026-01-01'),
+      },
+    });
+    const newer = await prisma.lessonVideoUpload.create({
+      data: {
+        lessonId: lesson.id,
+        uploadedById: owner.id,
+        bunnyVideoId: randomUUID(),
+        fileName: 'new.mp4',
+        sizeMb: 5,
+        createdAt: new Date('2026-02-01'),
+      },
+    });
+    return {
+      lesson,
+      older,
+      newer,
+      reviewer,
+      owner,
+      service: app.get(LessonVideosService),
+    };
+  }
+
+  it('concurrent approvals leave exactly the newest upload installed', async () => {
+    const { lesson, older, newer, reviewer, service } = await isolatedUploads();
+    const results = await Promise.allSettled([
+      service.approve(reviewer as never, newer.id),
+      service.approve(reviewer as never, older.id),
+    ]);
+    expect(results[0].status).toBe('fulfilled');
+    const final = await prisma.lesson.findUniqueOrThrow({
+      where: { id: lesson.id },
+    });
+    expect(final.bunnyVideoId).toBe(newer.bunnyVideoId);
+    const approved = await prisma.lessonVideoUpload.findMany({
+      where: { lessonId: lesson.id, status: 'APPROVED' },
+    });
+    expect(approved.map((r) => r.id)).toEqual([newer.id]);
+    expect(deleted).not.toContain(newer.bunnyVideoId);
+  });
+
+  it('approval audit failure rolls back the lesson and upload together', async () => {
+    const { lesson, newer, reviewer, service } = await isolatedUploads();
+    await expect(
+      service.approve({ ...reviewer, id: randomUUID() } as never, newer.id),
+    ).rejects.toThrow();
+    expect(
+      (await prisma.lesson.findUniqueOrThrow({ where: { id: lesson.id } }))
+        .bunnyVideoId,
+    ).toBeNull();
+    expect(
+      (
+        await prisma.lessonVideoUpload.findUniqueOrThrow({
+          where: { id: newer.id },
+        })
+      ).status,
+    ).toBe('PENDING');
+    expect(deleted).not.toContain(newer.bunnyVideoId);
+  });
+
+  it('cleanup retries failed deletes and does not delete a live video', async () => {
+    const { lesson, older, newer, service } = await isolatedUploads();
+    await prisma.lessonVideoUpload.updateMany({
+      where: { id: { in: [older.id, newer.id] } },
+      data: { status: 'REJECTED' },
+    });
+    await prisma.lesson.update({
+      where: { id: lesson.id },
+      data: { bunnyVideoId: newer.bunnyVideoId },
+    });
+    await service.retryCleanup();
+    expect(
+      (
+        await prisma.lessonVideoUpload.findUniqueOrThrow({
+          where: { id: older.id },
+        })
+      ).purgedAt,
+    ).not.toBeNull();
+    expect(
+      (
+        await prisma.lessonVideoUpload.findUniqueOrThrow({
+          where: { id: newer.id },
+        })
+      ).purgedAt,
+    ).toBeNull();
+    expect(deleted).not.toContain(newer.bunnyVideoId);
+  });
+
+  it('a remote timeout leaves an intent which can recover the orphan by exact title', async () => {
+    const { lesson, reviewer, service } = await isolatedUploads();
+    const remoteId = randomUUID();
+    let remoteTitle = '';
+    vi.mocked(videoProvider.createTusUpload).mockImplementationOnce(
+      async (title) => {
+        remoteTitle = title;
+        throw new Error('response lost after provider creation');
+      },
+    );
+    await expect(
+      service.requestUpload(reviewer as never, {
+        lessonId: lesson.id,
+        fileName: 'lost.mp4',
+        sizeBytes: 1024,
+      }),
+    ).rejects.toThrow();
+    const id = remoteTitle.replace('etra-upload:', '');
+    const intent = await prisma.videoUploadIntent.findUniqueOrThrow({
+      where: { id },
+    });
+    await prisma.videoUploadIntent.update({
+      where: { id },
+      data: { cleanupAfter: new Date(0) },
+    });
+    vi.spyOn(videoProvider, 'findVideosByTitle').mockImplementation(
+      async (title) => (title === remoteTitle ? [remoteId] : []),
+    );
+    await service.retryCleanup();
+    expect(deleted).toContain(remoteId);
+    expect(
+      await prisma.videoUploadIntent.findUnique({ where: { id: intent.id } }),
+    ).toBeNull();
+  });
+
+  it('concurrent requests cannot consume the same final quota slot', async () => {
+    const { SettingsService } =
+      await import('../src/modules/settings/settings.service');
+    const { lesson, owner, service } = await isolatedUploads();
+    const settings = app.get(SettingsService);
+    const previous = await settings.get('video.mentorQuota');
+    const used = await prisma.lessonVideoUpload.count({
+      where: {
+        uploadedById: owner.id,
+        status: { in: ['PENDING', 'APPROVED'] },
+      },
+    });
+    await settings.update({ 'video.mentorQuota': used + 1 });
+    try {
+      const results = await Promise.allSettled(
+        [1, 2].map(() =>
+          service.requestUpload(owner as never, {
+            lessonId: lesson.id,
+            fileName: 'quota.mp4',
+            sizeBytes: 1024,
+          }),
+        ),
+      );
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      expect(
+        await prisma.lessonVideoUpload.count({
+          where: {
+            uploadedById: owner.id,
+            status: { in: ['PENDING', 'APPROVED'] },
+          },
+        }),
+      ).toBe(used + 1);
+    } finally {
+      await settings.update({ 'video.mentorQuota': previous });
+    }
   });
 });

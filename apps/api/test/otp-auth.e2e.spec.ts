@@ -96,10 +96,16 @@ describeE2E('المصادقة برمز التحقق (e2e)', () => {
       .send(student)
       .expect(201);
 
-    const body = unwrap<{ requiresOtp: boolean; purpose: string; emailSent: boolean }>(
-      res.body,
-    );
-    expect(body).toMatchObject({ requiresOtp: true, purpose: 'REGISTER', emailSent: true });
+    const body = unwrap<{
+      requiresOtp: boolean;
+      purpose: string;
+      emailSent: boolean;
+    }>(res.body);
+    expect(body).toMatchObject({
+      requiresOtp: true,
+      purpose: 'REGISTER',
+      emailSent: true,
+    });
     expect(JSON.stringify(res.body)).not.toContain('accessToken');
 
     const user = await prisma.user.findUniqueOrThrow({
@@ -170,7 +176,9 @@ describeE2E('المصادقة برمز التحقق (e2e)', () => {
       .send({ email: student.email, password: student.password })
       .expect(200);
 
-    expect(unwrap<{ requiresOtp: boolean; purpose: string }>(res.body)).toMatchObject({
+    expect(
+      unwrap<{ requiresOtp: boolean; purpose: string }>(res.body),
+    ).toMatchObject({
       requiresOtp: true,
       purpose: 'LOGIN',
     });
@@ -181,16 +189,26 @@ describeE2E('المصادقة برمز التحقق (e2e)', () => {
   it('رمز التسجيل لا يصلح لتسجيل الدخول (فصل الأغراض)', async () => {
     await http()
       .post('/api/auth/verify-otp')
-      .send({ email: student.email, code: codes.get(student.email)!, purpose: 'REGISTER' })
+      .send({
+        email: student.email,
+        code: codes.get(student.email)!,
+        purpose: 'REGISTER',
+      })
       .expect(400);
   });
 
   it('رمز الدخول الصحيح يمنح الجلسة', async () => {
     const res = await http()
       .post('/api/auth/verify-otp')
-      .send({ email: student.email, code: codes.get(student.email)!, purpose: 'LOGIN' })
+      .send({
+        email: student.email,
+        code: codes.get(student.email)!,
+        purpose: 'LOGIN',
+      })
       .expect(200);
-    expect(unwrap<{ accessToken: string }>(res.body).accessToken.length).toBeGreaterThan(20);
+    expect(
+      unwrap<{ accessToken: string }>(res.body).accessToken.length,
+    ).toBeGreaterThan(20);
   });
 
   // ─────────────────── إعفاء حساب بعينه من رمز الدخول ───────────────────
@@ -208,7 +226,9 @@ describeE2E('المصادقة برمز التحقق (e2e)', () => {
         purpose: 'LOGIN',
       })
       .expect(200);
-    const studentToken = unwrap<{ accessToken: string }>(login.body).accessToken;
+    const studentToken = unwrap<{ accessToken: string }>(
+      login.body,
+    ).accessToken;
 
     await http()
       .patch(`/api/users/${target.id}/login-otp-exempt`)
@@ -222,7 +242,9 @@ describeE2E('المصادقة برمز التحقق (e2e)', () => {
       .send({ exempt: true })
       .expect(401);
 
-    const after = await prisma.user.findUniqueOrThrow({ where: { id: target.id } });
+    const after = await prisma.user.findUniqueOrThrow({
+      where: { id: target.id },
+    });
     expect(after.loginOtpExemptAt).toBeNull();
   });
 
@@ -244,7 +266,9 @@ describeE2E('المصادقة برمز التحقق (e2e)', () => {
     expect(exempted.loginOtpExemptById).toBe(adminId);
 
     // الإعداد العام ما زال مفعّلاً — الإعفاء استثناء منه لا تابع له
-    expect(await app.get(SettingsService).get('auth.requireLoginOtp')).toBe(true);
+    expect(await app.get(SettingsService).get('auth.requireLoginOtp')).toBe(
+      true,
+    );
 
     codes.delete(student.email);
     const res = await http()
@@ -252,12 +276,26 @@ describeE2E('المصادقة برمز التحقق (e2e)', () => {
       .send({ email: student.email, password: student.password })
       .expect(200);
 
-    expect(unwrap<{ accessToken: string }>(res.body).accessToken.length).toBeGreaterThan(20);
+    expect(
+      unwrap<{ accessToken: string }>(res.body).accessToken.length,
+    ).toBeGreaterThan(20);
     // ولا رسالة أُرسلت: الإعفاء يمنع إصدار الرمز أصلاً لا يتجاوز التحقق منه
     expect(codes.get(student.email)).toBeUndefined();
   });
 
   it('سحب الإعفاء يعيد الرمز ويُبطل الجلسات القائمة', async () => {
+    const previousLogin = await http()
+      .post('/api/auth/login')
+      .send({ email: student.email, password: student.password })
+      .expect(200);
+    const previousAccess = unwrap<{ accessToken: string }>(
+      previousLogin.body,
+    ).accessToken;
+    await http()
+      .get('/api/users/me')
+      .set('Authorization', `Bearer ${previousAccess}`)
+      .expect(200);
+
     const target = await prisma.user.findUniqueOrThrow({
       where: { email: student.email },
     });
@@ -279,6 +317,10 @@ describeE2E('المصادقة برمز التحقق (e2e)', () => {
       where: { userId: target.id, revokedAt: null },
     });
     expect(live).toBe(0);
+    await http()
+      .get('/api/users/me')
+      .set('Authorization', `Bearer ${previousAccess}`)
+      .expect(401);
 
     codes.delete(student.email);
     const res = await http()
@@ -325,7 +367,9 @@ describeE2E('المصادقة برمز التحقق (e2e)', () => {
       .post('/api/auth/login')
       .send({ email: newcomer.email, password: newcomer.password })
       .expect(200);
-    expect(unwrap<{ requiresOtp: boolean; purpose: string }>(res.body)).toMatchObject({
+    expect(
+      unwrap<{ requiresOtp: boolean; purpose: string }>(res.body),
+    ).toMatchObject({
       requiresOtp: true,
       purpose: 'REGISTER',
     });
@@ -339,7 +383,9 @@ describeE2E('المصادقة برمز التحقق (e2e)', () => {
       .post('/api/auth/login')
       .send({ email: student.email, password: student.password })
       .expect(200);
-    expect(unwrap<{ accessToken: string }>(res.body).accessToken.length).toBeGreaterThan(20);
+    expect(
+      unwrap<{ accessToken: string }>(res.body).accessToken.length,
+    ).toBeGreaterThan(20);
   });
 
   // ─────────────────────────────── الحماية ───────────────────────────────
@@ -355,7 +401,9 @@ describeE2E('المصادقة برمز التحقق (e2e)', () => {
       .expect(200);
 
     expect(unwrap<{ requiresOtp: boolean }>(known.body).requiresOtp).toBe(true);
-    expect(unwrap<{ requiresOtp: boolean }>(unknown.body).requiresOtp).toBe(true);
+    expect(unwrap<{ requiresOtp: boolean }>(unknown.body).requiresOtp).toBe(
+      true,
+    );
   });
 
   it('طلب رمز جديد قبل انقضاء التهدئة يُرفض بـ429', async () => {
@@ -364,5 +412,53 @@ describeE2E('المصادقة برمز التحقق (e2e)', () => {
       .send({ email: student.email, purpose: 'LOGIN' })
       .expect(429);
     expect(JSON.stringify(res.body)).toContain('انتظر');
+  });
+
+  it('a renewal racing with exemption revocation cannot create a usable session', async () => {
+    const { TokensService } =
+      await import('../src/modules/auth/tokens.service');
+    const { UsersService } = await import('../src/modules/users/users.service');
+    const tokens = app.get(TokensService);
+    const target = await prisma.user.findUniqueOrThrow({
+      where: { email: student.email },
+    });
+    const raw = await tokens.issueRefreshToken(
+      target.id,
+      undefined,
+      target.sessionVersion,
+    );
+    let release!: () => void;
+    let reached!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const issue = tokens.issueRefreshToken.bind(tokens);
+    const spy = vi
+      .spyOn(tokens, 'issueRefreshToken')
+      .mockImplementationOnce(async (...args) => {
+        reached();
+        await gate;
+        return issue(...args);
+      });
+    const renewal = tokens.rotateRefreshToken(raw).then(
+      () => 'accepted',
+      () => 'rejected',
+    );
+    try {
+      await waiting;
+      await app.get(UsersService).setLoginOtpExempt(target.id, false, adminId);
+    } finally {
+      release();
+    }
+    expect(await renewal).toBe('rejected');
+    spy.mockRestore();
+    expect(
+      await prisma.refreshToken.count({
+        where: { userId: target.id, revokedAt: null },
+      }),
+    ).toBe(0);
   });
 });

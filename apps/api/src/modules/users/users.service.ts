@@ -260,7 +260,10 @@ export class UsersService {
       : { loginOtpExemptAt: null, loginOtpExemptById: null };
 
     const user = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.user.update({ where: { id }, data });
+      const updated = await tx.user.update({
+        where: { id },
+        data: { ...data, ...(!exempt ? { sessionVersion: { increment: 1 } } : {}) },
+      });
       if (!exempt) {
         await tx.refreshToken.updateMany({
           where: { userId: id, revokedAt: null },
