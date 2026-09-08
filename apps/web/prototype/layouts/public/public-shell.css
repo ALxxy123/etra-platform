@@ -288,9 +288,12 @@
   border-block-start: 5px solid var(--etra-public-violet);
 }
 
+/* أربعة أعمدة روابط بعد عمود الهوية (أُضيف «تعاون معنا»). حصّة الهوية نزلت
+   من 1.5fr/250px إلى 1.3fr/220px كي يبقى لعمود «شراكات الأندية والجهات
+   الطلابية» عرضٌ لا يكسر سطره في المنتصف. */
 .editorial-footer__inner {
   display: grid;
-  grid-template-columns: minmax(250px, 1.5fr) repeat(3, minmax(140px, 1fr));
+  grid-template-columns: minmax(220px, 1.3fr) repeat(4, minmax(132px, 1fr));
   gap: clamp(28px, 4vw, 64px);
   width: min(100%, var(--etra-public-max));
   margin-inline: auto;
@@ -443,8 +446,10 @@
     grid-column: 3;
   }
 
+  /* عمودان لا ثلاثة: أعمدة الروابط صارت أربعة، والثلاثة كانت تترك رابعاً
+     يتيماً في سطر وحده. اثنان × اثنين شبكة مستوية. */
   .editorial-footer__inner {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .editorial-footer__brand {
@@ -473,14 +478,11 @@
     height: 22px !important;
   }
 
-  .editorial-footer__inner {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .editorial-footer__brand,
-  .editorial-footer__contact {
-    grid-column: 1 / -1;
-  }
+  /*
+   * عمود التواصل لم يعد يمتدّ بعرض السطر هنا، ولا تتغيّر الشبكة: بعد إضافة
+   * «تعاون معنا» صارت أعمدة الروابط أربعة، فامتداد التواصل كان يترك «تعاون
+   * معنا» يتيماً بجانب فراغ. الأربعة تستوي اثنين × اثنين بشبكة ١١٢٠ نفسها.
+   */
 
   .editorial-footer__meta {
     grid-template-columns: 1fr;

@@ -29,7 +29,10 @@ function build(overrides: {
   repository?: Record<string, unknown>;
   access?: Record<string, unknown>;
 }) {
-  const notifications = { create: vi.fn().mockResolvedValue({}) };
+  const notifications = {
+    create: vi.fn().mockResolvedValue({}),
+    createForUsers: vi.fn(async (ids: string[]) => ids.length),
+  };
   // ملكية الدورة والسجلّ: لا تخصّان هذه الاختبارات، والجلسة بلا `courseId` لا
   // تمسّهما أصلاً — لكن الباني يطلبهما.
   const courseAccess = { ensureCanManageCourse: vi.fn().mockResolvedValue(undefined) };
@@ -328,7 +331,9 @@ describe('SessionsService.update', () => {
       endAt: FUTURE,
     } as never);
 
-    expect(notifications.create).toHaveBeenCalledTimes(2);
+    // كتابة واحدة تحمل المشاركَين — جلسة معسكر قد تضمّ مئات.
+    expect(notifications.createForUsers).toHaveBeenCalledTimes(1);
+    expect(notifications.createForUsers.mock.calls[0]![0]).toHaveLength(2);
   });
 
   it('لا يُشعر أحداً عند تعديل العنوان وحده', async () => {
@@ -338,7 +343,7 @@ describe('SessionsService.update', () => {
     });
 
     await service.update(MENTOR, 'session-1', { title: 'عنوان جديد' } as never);
-    expect(notifications.create).not.toHaveBeenCalled();
+    expect(notifications.createForUsers).not.toHaveBeenCalled();
   });
 });
 
@@ -391,7 +396,7 @@ describe('SessionsService.complete', () => {
     } as never);
 
     expect(setAttendance).toHaveBeenCalledWith('session-1', 's1', true);
-    expect(notifications.create).toHaveBeenCalledOnce();
+    expect(notifications.createForUsers).toHaveBeenCalledOnce();
   });
 });
 

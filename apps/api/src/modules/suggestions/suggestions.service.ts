@@ -119,16 +119,14 @@ export class SuggestionsService {
           ? `${message.slice(0, NOTIFICATION_PREVIEW)}…`
           : message;
 
-      await Promise.all(
-        admins.map((admin) =>
-          this.notifications.create({
-            userId: admin.id,
-            type: 'SYSTEM',
-            title: 'اقتراح جديد من زائر',
-            message: preview,
-            data: { suggestionId },
-          }),
-        ),
+      await this.notifications.createForUsers(
+        admins.map((admin) => admin.id),
+        {
+          type: 'SYSTEM',
+          title: 'اقتراح جديد من زائر',
+          message: preview,
+          data: { suggestionId },
+        },
       );
     } catch (error) {
       this.logger.warn(

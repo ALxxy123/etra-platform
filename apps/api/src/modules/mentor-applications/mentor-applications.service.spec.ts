@@ -40,7 +40,10 @@ function build(overrides: Record<string, unknown> = {}) {
       ...(overrides.user as object),
     },
   };
-  const notifications = { create: vi.fn().mockResolvedValue(undefined) };
+  const notifications = {
+    create: vi.fn().mockResolvedValue(undefined),
+    createForUsers: vi.fn(async (ids: string[]) => ids.length),
+  };
   const auth = {
     requestPasswordReset: vi.fn().mockResolvedValue({ token: 'raw-token' }),
     passwordResetUrl: vi.fn().mockReturnValue('https://etra.sa/reset-password?token=raw-token'),
@@ -89,8 +92,10 @@ describe('MentorApplicationsService — التقديم', () => {
 
     await service.apply({ ...APPLICATION } as never);
 
-    expect(notifications.create).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: 'admin-1', title: 'طلب انضمام إرشاد جديد' }),
+    // كتابة واحدة تحمل كل الأدمن — لا كتابة لكل واحد.
+    expect(notifications.createForUsers).toHaveBeenCalledWith(
+      ['admin-1'],
+      expect.objectContaining({ title: 'طلب انضمام إرشاد جديد' }),
     );
   });
 });

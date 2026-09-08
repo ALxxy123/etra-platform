@@ -1452,7 +1452,17 @@ model Notification {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
+  /*
+   * جدول الإشعارات أسرع الجداول نموّاً: صفٌّ لكل مستخدم لكل حدث. وكل قراءاته
+   * مقيَّدة بـ`userId` ثم مرتَّبة بالتاريخ أو مُرشَّحة بـ`isRead`:
+   *   - `listForUser`: where userId + order by createdAt desc + صفحات
+   *   - `unreadCount` و`markAllRead`: where userId + isRead
+   * الفهرسان المركّبان يخدمان هذين المسارين بالضبط. و`@@index([userId])`
+   * المفرد سقط لأن `[userId, createdAt]` بادئته — فهرسٌ زائد يُبطئ الإدراج بلا
+   * أن يُسرِّع قراءة.
+   */
+  @@index([userId, createdAt])
+  @@index([userId, isRead])
   @@index([isRead])
   @@index([type])
   @@map("notifications")

@@ -575,6 +575,47 @@
 }
 
 /*
+ * نداء التعاون — شريطٌ لا قسم: سطران ونداء واحد يقودان إلى `/collaborate`.
+ * بلا `editorial-section-head` عمداً؛ العنوان الضخم كان سيجعله قسماً ثالثاً
+ * يزاحم المعسكرات والإرشاد على أهم صفحة في الموقع.
+ */
+.editorial-collaborate {
+  background: var(--etra-public-paper-bright);
+  border-block: 1px solid var(--etra-public-rule);
+}
+
+.editorial-collaborate__inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(20px, 3vw, 44px);
+  padding-block: clamp(32px, 4vw, 52px);
+}
+
+.editorial-collaborate h2 {
+  margin-block-start: 10px;
+  font-size: clamp(22px, 2.4vw, 32px);
+  font-weight: 800;
+  line-height: 1.45;
+}
+
+.editorial-collaborate__copy {
+  max-width: 58ch;
+  margin-block-start: 10px;
+  color: var(--etra-public-muted);
+  font-size: clamp(14px, 1.4vw, 17px);
+  line-height: 1.85;
+}
+
+/* النداء يمتدّ بعرض السطر على الجوال بدل أن يتقلّص نصّه. */
+@media (max-width: 620px) {
+  .editorial-collaborate .editorial-button {
+    width: 100%;
+  }
+}
+
+/*
  * الإرشاد التقني — إعلان ما قبل الإطلاق. لوحٌ واحد بحدّ ملوّن على جانب
  * البداية: يُقرأ إعلاناً مقصوداً لا بطاقة منتَج ناقصة.
  */

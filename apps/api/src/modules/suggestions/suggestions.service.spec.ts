@@ -48,7 +48,10 @@ function makeRepo(over: Partial<ISuggestionsRepository> = {}) {
 const ADMINS = [{ id: 'admin-1' }, { id: 'admin-2' }];
 
 function makeDeps() {
-  const notifications = { create: vi.fn(async () => undefined) };
+  const notifications = {
+    create: vi.fn(async () => undefined),
+    createForUsers: vi.fn(async (ids) => ids.length),
+  };
   const prisma = { user: { findMany: vi.fn(async () => ADMINS) } };
   return { notifications, prisma };
 }
@@ -102,16 +105,20 @@ describe('SuggestionsService.submit', () => {
   it('يُشعر كل أدمن نشط باقتراح واحد', async () => {
     await ctx.service.submit({ message: 'أتمنى إضافة مسار للأمن السيبراني' });
 
-    expect(ctx.notifications.create).toHaveBeenCalledTimes(ADMINS.length);
+    // كتابة واحدة تحمل كل الأدمن — لا كتابة لكل واحد.
+    expect(ctx.notifications.createForUsers).toHaveBeenCalledTimes(1);
+    expect(ctx.notifications.createForUsers.mock.calls[0]![0]).toEqual(
+      ADMINS.map((admin) => admin.id),
+    );
   });
 
   it('يقتطع نصّ الإشعار الطويل ولا يقتطع القصير', async () => {
     const long = 'ن'.repeat(400);
     await ctx.service.submit({ message: long });
 
-    const [{ message }] = (
-      ctx.notifications.create as unknown as {
-        mock: { calls: [{ message: string }][] };
+    const [, { message }] = (
+      ctx.notifications.createForUsers as unknown as {
+        mock: { calls: [string[], { message: string }][] };
       }
     ).mock.calls[0]!;
     expect(message.length).toBeLessThan(long.length);
@@ -130,7 +137,7 @@ describe('SuggestionsService.submit', () => {
 
     expect(result.id).toBe('sug-old');
     expect(dup.repo.create).not.toHaveBeenCalled();
-    expect(dup.notifications.create).not.toHaveBeenCalled();
+    expect(dup.notifications.createForUsers).not.toHaveBeenCalled();
   });
 
   /**

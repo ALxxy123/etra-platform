@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { QuizAttempt } from '@prisma/client';
+import type { Prisma, QuizAttempt } from '@prisma/client';
 import type { AuthUser } from '@etra/types';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { CourseAccessService } from '../courses/course-access.service';
@@ -118,10 +118,18 @@ export class QuizzesService {
       include: { options: true },
     });
     const totalPoints = questions.reduce((s, q) => s + q.points, 0) || 1;
+    /*
+     * الأسئلة تُفهرَس مرّة: البحث الخطّي داخل الحلقة كان O(أسئلة × إجابات).
+     */
+    const byId = new Map(questions.map((q) => [q.id, q]));
     let earned = 0;
 
+    // التصحيح كلّه في الذاكرة، ثم **كتابة واحدة**. كتابة صفٍّ لكل إجابة كانت
+    // تعني أربعين ذهاباً وإياباً للقاعدة في اختبار من أربعين سؤالاً — كلٌّ
+    // بمعاملته الخاصة — في المسار الذي ينتظره الطالب على الشاشة.
+    const rows: Prisma.QuizAnswerCreateManyInput[] = [];
     for (const ans of dto.answers) {
-      const q = questions.find((x) => x.id === ans.questionId);
+      const q = byId.get(ans.questionId);
       if (!q) continue;
 
       let isCorrect: boolean | null = null;
@@ -137,16 +145,18 @@ export class QuizzesService {
       // SHORT_ANSWER / ESSAY / MULTI_SELECT → تصحيح يدوي لاحقاً (isCorrect=null)
 
       earned += points;
-      await this.prisma.quizAnswer.create({
-        data: {
-          attemptId,
-          questionId: q.id,
-          selectedOptionId: ans.selectedOptionId,
-          textAnswer: ans.textAnswer,
-          isCorrect,
-          pointsAwarded: points,
-        },
+      rows.push({
+        attemptId,
+        questionId: q.id,
+        selectedOptionId: ans.selectedOptionId,
+        textAnswer: ans.textAnswer,
+        isCorrect,
+        pointsAwarded: points,
       });
+    }
+
+    if (rows.length > 0) {
+      await this.prisma.quizAnswer.createMany({ data: rows });
     }
 
     const score = Math.round((earned / totalPoints) * 100);

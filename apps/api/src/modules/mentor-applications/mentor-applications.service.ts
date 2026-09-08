@@ -203,16 +203,14 @@ export class MentorApplicationsService {
       where: { role: ROLES.ADMIN, deletedAt: null, status: 'ACTIVE' },
       select: { id: true },
     });
-    await Promise.all(
-      admins.map((admin) =>
-        this.notifications.create({
-          userId: admin.id,
-          type: 'SYSTEM',
-          title: 'طلب انضمام إرشاد جديد',
-          message: `${application.fullName} — ${application.domain}`,
-          data: { applicationId: application.id },
-        }),
-      ),
+    await this.notifications.createForUsers(
+      admins.map((admin) => admin.id),
+      {
+        type: 'SYSTEM',
+        title: 'طلب انضمام إرشاد جديد',
+        message: `${application.fullName} — ${application.domain}`,
+        data: { applicationId: application.id },
+      },
     );
   }
 }

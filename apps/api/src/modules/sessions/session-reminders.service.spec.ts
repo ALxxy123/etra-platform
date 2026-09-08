@@ -25,24 +25,44 @@ function build(byReminder: { dayBefore?: unknown[]; beforeStart?: unknown[] } = 
   );
   const update = vi.fn().mockResolvedValue({});
   const create = vi.fn().mockResolvedValue({});
+  const createForUsers = vi
+    .fn()
+    .mockImplementation((userIds: string[]) => Promise.resolve(userIds.length));
   const service = new SessionRemindersService(
     { liveSession: { findMany, update } } as never,
-    { create } as never,
+    { create, createForUsers } as never,
   );
-  return { service, findMany, update, create };
+  return { service, findMany, update, create, createForUsers };
 }
 
 describe('تذكيرات الجلسات', () => {
   it('يذكّر كل مشارك مرة، ويختم الجلسة حتى لا تتكرّر', async () => {
-    const { service, update, create } = build({ dayBefore: [session()] });
+    const { service, update, createForUsers } = build({
+      dayBefore: [session()],
+    });
 
     await expect(service.dispatch(NOW)).resolves.toBe(2);
 
-    expect(create).toHaveBeenCalledTimes(2);
+    // كتابة واحدة تحمل المشاركَين — لا صفّاً لكل طالب.
+    expect(createForUsers).toHaveBeenCalledTimes(1);
+    expect(createForUsers.mock.calls[0]![0]).toEqual(['st-1', 'st-2']);
     expect(update).toHaveBeenCalledWith({
       where: { id: 's-1' },
       data: { remindedDayBeforeAt: NOW },
     });
+  });
+
+  it('عدد كتابات الإشعارات يتبع عدد الجلسات لا عدد الطلاب', async () => {
+    const many = Array.from({ length: 200 }, (_, i) => ({
+      studentId: `st-${i}`,
+    }));
+    const { service, createForUsers } = build({
+      dayBefore: [session({ participants: many })],
+    });
+
+    await expect(service.dispatch(NOW)).resolves.toBe(200);
+
+    expect(createForUsers).toHaveBeenCalledTimes(1);
   });
 
   it('يبحث بعتبة لا بنافذة — فيلتقط ما فات بعد تعطّل الخادم', async () => {
@@ -70,28 +90,30 @@ describe('تذكيرات الجلسات', () => {
   });
 
   it('يذكر اسم المعسكر مع اسم الجلسة', async () => {
-    const { service, create } = build({ dayBefore: [session()] });
+    const { service, createForUsers } = build({ dayBefore: [session()] });
 
     await service.dispatch(NOW);
 
-    expect(create.mock.calls[0]![0].message).toContain('معسكر الذكاء الاصطناعي');
-    expect(create.mock.calls[0]![0].message).toContain('اليوم الأول');
+    expect(createForUsers.mock.calls[0]![1].message).toContain(
+      'معسكر الذكاء الاصطناعي',
+    );
+    expect(createForUsers.mock.calls[0]![1].message).toContain('اليوم الأول');
   });
 
   it('يعمل مع جلسة بلا معسكر (إرشاد فردي)', async () => {
-    const { service, create } = build({
+    const { service, createForUsers } = build({
       dayBefore: [session({ course: null, courseId: null, participants: [{ studentId: 'st-1' }] })],
     });
 
     await expect(service.dispatch(NOW)).resolves.toBe(1);
-    expect(create.mock.calls[0]![0].message).toContain('اليوم الأول');
+    expect(createForUsers.mock.calls[0]![1].message).toContain('اليوم الأول');
   });
 
   it('لا يفعل شيئاً حين لا جلسات مستحقّة', async () => {
-    const { service, create, update } = build();
+    const { service, createForUsers, update } = build();
 
     await expect(service.dispatch(NOW)).resolves.toBe(0);
-    expect(create).not.toHaveBeenCalled();
+    expect(createForUsers).not.toHaveBeenCalled();
     expect(update).not.toHaveBeenCalled();
   });
 });

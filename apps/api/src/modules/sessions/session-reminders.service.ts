@@ -75,20 +75,19 @@ export class SessionRemindersService {
         ? `${session.title} — ${session.course.title}`
         : session.title;
 
-      await Promise.all(
-        session.participants.map((participant) =>
-          this.notifications.create({
-            userId: participant.studentId,
-            type: 'SYSTEM',
-            title: isDayBefore ? 'جلستك غداً' : 'جلستك تبدأ بعد قليل',
-            message: isDayBefore
-              ? `«${label}» تبدأ ${formatAr(session.startAt)}.`
-              : `«${label}» تبدأ خلال ربع ساعة — رابط الدخول متاح الآن.`,
-            data: { sessionId: session.id, courseId: session.courseId },
-          }),
-        ),
+      // كتابة واحدة لكل مشاركي الجلسة: الدورة تمرّ على مئة جلسة، وصفٌّ لكل
+      // طالب في كلٍّ منها يعني عشرة آلاف `INSERT` في تكّة كرون واحدة.
+      sent += await this.notifications.createForUsers(
+        session.participants.map((participant) => participant.studentId),
+        {
+          type: 'SYSTEM',
+          title: isDayBefore ? 'جلستك غداً' : 'جلستك تبدأ بعد قليل',
+          message: isDayBefore
+            ? `«${label}» تبدأ ${formatAr(session.startAt)}.`
+            : `«${label}» تبدأ خلال ربع ساعة — رابط الدخول متاح الآن.`,
+          data: { sessionId: session.id, courseId: session.courseId },
+        },
       );
-      sent += session.participants.length;
     }
 
     if (sent) {

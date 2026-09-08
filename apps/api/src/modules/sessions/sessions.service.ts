@@ -428,16 +428,15 @@ export class SessionsService {
     title: string,
     message: string,
   ): Promise<void> {
-    await Promise.all(
-      session.participants.map((participant) =>
-        this.notifications.create({
-          userId: participant.studentId,
-          type: 'SYSTEM',
-          title,
-          message,
-          data: { sessionId: session.id },
-        }),
-      ),
+    // كتابة واحدة لكل المشاركين — لا صفّاً لكل طالب. جلسة معسكر قد تضمّ مئات.
+    await this.notifications.createForUsers(
+      session.participants.map((participant) => participant.studentId),
+      {
+        type: 'SYSTEM',
+        title,
+        message,
+        data: { sessionId: session.id },
+      },
     );
   }
 }

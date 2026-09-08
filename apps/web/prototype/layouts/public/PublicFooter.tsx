@@ -29,6 +29,17 @@ const learnerLinks = [
   { to: '/ambassador-join', label: 'انضم كسفير' },
 ] as const
 
+/*
+ * وجهتهما داخلية لا نموذج Jotform مباشرة: رابط الفوتر تنقّلٌ لا التزام،
+ * وقذف الزائر من التذييل إلى نموذج خارجي بلا سياق يقطع تصفّحه. المرساة
+ * تُنزله على البطاقة نفسها في `/collaborate` — و`HashScroller` في `App.tsx`
+ * يتولّى القفز، فالموجّه لا يعيد تحميل الصفحة ليتولّاه المتصفّح.
+ */
+const collaborationLinks = [
+  { to: '/collaborate#bootcamp-proposal', label: 'قدّم معسكرك' },
+  { to: '/collaborate#club-partnership', label: 'شراكات الأندية والجهات الطلابية' },
+] as const
+
 /** قنوات تواصل حقيقية فقط — لا روابط وهمية لحسابات لم تُنشأ بعد. */
 const socialLinks: { href: string; label: string; icon: ReactNode }[] = [
   {
@@ -71,6 +82,15 @@ export function PublicFooter() {
         <nav className="editorial-footer__column" aria-label="روابط المتعلّمين">
           <h2>للمتعلّمين</h2>
           {learnerLinks.map((link) => (
+            <Link key={link.to} to={link.to}>
+              {link.label}
+            </Link>
+          ))}
+        </nav>
+
+        <nav className="editorial-footer__column" aria-label="روابط التعاون">
+          <h2>تعاون معنا</h2>
+          {collaborationLinks.map((link) => (
             <Link key={link.to} to={link.to}>
               {link.label}
             </Link>

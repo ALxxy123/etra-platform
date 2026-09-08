@@ -42,6 +42,39 @@ export class NotificationsService {
   }
 
   /**
+   * إشعار جماعة بنصٍّ واحد — **كتابة واحدة مهما بلغ عددهم**.
+   *
+   * `create` في حلقة (ولو داخل `Promise.all`) يرسل صفّاً لكل مستلم: جلسة
+   * معسكر فيها مئتا طالب = مئتا `INSERT` بمئتي معاملة. و`Promise.all` يجعلها
+   * متوازية لا أقلّ — بل يفتح مئتي اتصال دفعةً واحدة فيخنق بركة الاتصالات.
+   *
+   * البثّ اللحظي يبقى فردياً لأنه في الذاكرة لا في القاعدة، و
+   * `createManyAndReturn` تعيد الصفوف المُنشأة فيصل المستلم نفس الحمولة
+   * التي كانت تصله من `create`.
+   *
+   * المكرّرون يُسقطون: نفس المستلم مرّتين في القائمة إشعارٌ مضاعف بلا معنى.
+   */
+  async createForUsers(
+    userIds: string[],
+    params: Omit<CreateNotificationParams, 'userId' | 'dedupeKey'>,
+  ): Promise<number> {
+    const unique = [...new Set(userIds)];
+    if (unique.length === 0) return 0;
+
+    const created = await this.prisma.notification.createManyAndReturn({
+      data: unique.map((userId) => ({ ...params, userId })),
+    });
+    for (const notification of created) {
+      this.realtime.emitToUser(
+        notification.userId,
+        SOCKET_EVENTS.NOTIFICATION_NEW,
+        notification,
+      );
+    }
+    return created.length;
+  }
+
+  /**
    * إشعار كل مدير نشط — لأحداث التشغيل التي لا صاحب لها.
    *
    * لا يرمي: يُنادى من مسارات لا يجوز أن تفشل بسببه (تسوية دفعة مثلاً، حيث

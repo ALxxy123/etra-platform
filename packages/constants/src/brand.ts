@@ -95,6 +95,24 @@ export const WHATSAPP_URL = `https://wa.me/${CONTACT.phoneE164}`;
  */
 export const SOCIAL_HUB_URL = 'https://linktr.ee/etrahub';
 
+/**
+ * نماذج التعاون مع إترا — استقبالٌ خارجي مؤقّت على Jotform.
+ *
+ * هنا لا في ملف الصفحة: الرابطان يظهران في ثلاثة أسطح (صفحة `/collaborate`،
+ * ونداء الرئيسية، والفوتر إن أُضيف)، ونسخهما في كل سطح يعني أن تبديل نموذج
+ * يترك نسخةً قديمة تستقبل طلبات لا يقرؤها أحد. وهو مبدأ `SOCIAL_HUB_URL` نفسه.
+ *
+ * ولماذا نموذج خارجي لا شاشة في المنصة: الطلبان يصلان فريق إترا مباشرةً بلا
+ * حساب ولا قاعدة، ولا يوجد اليوم مسار باكند يستقبلهما — وشاشةٌ داخلية ترسل
+ * إلى العدم أسوأ من رابط صريح.
+ */
+export const COLLABORATION_FORMS = {
+  /** تقديم مقترح معسكر تدريبي من متخصّص. */
+  bootcampProposal: 'https://www.jotform.com/262503489044054',
+  /** طلب تعاون من نادٍ أو جهة طلابية. */
+  clubPartnership: 'https://www.jotform.com/262503682901051',
+} as const;
+
 export function mailtoUrl(subject?: string): string {
   return subject
     ? `mailto:${CONTACT.email}?subject=${encodeURIComponent(subject)}`

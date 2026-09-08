@@ -12,6 +12,7 @@ import {
   RegisterPage,
   ResetPasswordPage,
 } from './pages/publicScreens'
+import { CollaboratePage } from './pages/collaborate'
 import { PrivacyPage, TermsPage } from './pages/legalScreens'
 import { RefundPolicyPage } from './pages/refundScreens'
 import { StoreProductsPage } from './pages/storePublicPages'
@@ -140,6 +141,12 @@ export function AppRoutes() {
         <Route path="about" element={<AboutPage />} />
         <Route path="ambassador-join" element={<AmbassadorJoinPage />} />
         <Route path="mentor-join" element={<MentorJoinPage />} />
+        {/*
+          تعاون الجهات — مساران يصلان نموذجين خارجيين. منفصل عن
+          `/mentor-join`: ذاك انضمام فرد إلى المنصة بحساب ودور، وهذا اقتراح
+          برنامج أو شراكة جهة.
+        */}
+        <Route path="collaborate" element={<CollaboratePage />} />
         {/*
           «بوابة المبدعين» و«بوابة استشارات المشاريع» كانتا صفحتين تمهيديتين
           يعترف نصّهما بأنه مؤقّت، ولا يرتبط بهما رابط من الهيدر ولا الفوتر ولا

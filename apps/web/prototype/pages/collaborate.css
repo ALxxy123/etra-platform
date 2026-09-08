@@ -1,0 +1,232 @@
+/*
+ * صفحة «تعاون مع إترا».
+ *
+ * لا نظام تصميم جديد: كل لون هنا رمزٌ من `theme/public-editorial.css`
+ * (`--etra-public-*`) الذي يحكم الهيدر والفوتر والرئيسية، والتدرّج هو
+ * تدرّج الهوية نفسه (#5234B7 → #9E59CD) مأخوذاً من الرمزين لا مكتوباً.
+ * والعرض من `.etra-container` المشترك — لا حساب عرض ثانٍ.
+ */
+
+.collaborate-page {
+  flex: 1;
+  background: var(--etra-public-paper);
+}
+
+/* ————— النداء العلوي ————— */
+
+.collaborate-hero {
+  padding-block: clamp(44px, 6vw, 84px) clamp(40px, 5vw, 72px);
+  color: var(--etra-public-paper-bright);
+  background: linear-gradient(
+    135deg,
+    var(--etra-public-violet) 0%,
+    var(--etra-public-violet-soft) 100%
+  );
+}
+
+.collaborate-hero__eyebrow {
+  width: fit-content;
+  margin: 0 0 16px;
+  padding: 6px 14px;
+  color: rgba(255, 255, 255, 0.95);
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* `color` صريح: `.public-layout :where(h1,h2,h3)` يفرض الحبر الداكن، وهو
+   غير مقروء على التدرّج البنفسجي. */
+.collaborate-page .collaborate-hero__title {
+  margin: 0 0 14px;
+  color: var(--etra-public-paper-bright);
+  font-size: clamp(30px, 4vw, 46px);
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.collaborate-hero__lead {
+  max-width: 58ch;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.94);
+  font-size: clamp(16px, 1.8vw, 19px);
+  line-height: 1.85;
+}
+
+/* ————— المساران ————— */
+
+.collaborate-tracks {
+  padding-block: clamp(44px, 6vw, 76px) clamp(56px, 7vw, 96px);
+}
+
+.collaborate-page .collaborate-tracks__title {
+  margin: 0 0 10px;
+  font-size: clamp(24px, 2.8vw, 34px);
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.collaborate-tracks__sub {
+  max-width: 58ch;
+  margin: 0 0 clamp(28px, 3.4vw, 44px);
+  color: var(--etra-public-muted);
+  font-size: clamp(15px, 1.5vw, 17px);
+  line-height: 1.85;
+}
+
+/*
+ * `auto-fit` مع `minmax`: بطاقتان جنباً إلى جنب حين يتّسع السطر، وواحدة تحت
+ * الأخرى حين لا يتّسع — بلا نقطة توقّف مكتوبة تتخلّف عن المحتوى.
+ */
+.collaborate-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: clamp(18px, 2.4vw, 28px);
+  align-items: stretch;
+}
+
+/*
+ * `scroll-margin` لأن الهيدر لاصق (`position: sticky`, ‏78px): بلا هذا يقف
+ * القادم من رابط الفوتر (`/collaborate#club-partnership`) على بطاقةٍ نصفها
+ * الأعلى مغطّى بالشريط، فيرى نصّاً مبتوراً بلا عنوان.
+ */
+.collaborate-card {
+  scroll-margin-block-start: 104px;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: clamp(24px, 3vw, 36px);
+  background: var(--etra-public-paper-bright);
+  border: 1px solid var(--etra-public-rule);
+  /* الحدّ البدئي بلون الهوية — نفس علامة `.editorial-guidance__card`. */
+  border-inline-start: 4px solid var(--etra-public-violet);
+  border-radius: 18px;
+  /* انتقال خفيف على ما يتغيّر وحده — لا `all`. */
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    border-color 180ms ease;
+}
+
+.collaborate-card:hover,
+.collaborate-card:focus-within {
+  transform: translateY(-3px);
+  border-color: var(--etra-public-violet);
+  box-shadow: 0 12px 30px rgba(82, 52, 183, 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .collaborate-card:hover,
+  .collaborate-card:focus-within {
+    transform: none;
+  }
+}
+
+.collaborate-card__icon {
+  display: inline-flex;
+  width: 46px;
+  height: 46px;
+  margin-block-end: 18px;
+  align-items: center;
+  justify-content: center;
+  color: var(--etra-public-violet);
+  background: rgba(82, 52, 183, 0.08);
+  border-radius: 14px;
+}
+
+.collaborate-card__eyebrow {
+  margin: 0 0 8px;
+  color: var(--etra-public-violet);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.collaborate-page .collaborate-card__title {
+  margin: 0 0 12px;
+  font-size: clamp(19px, 2vw, 24px);
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.collaborate-card__text {
+  max-width: 52ch;
+  margin: 0;
+  color: var(--etra-public-muted);
+  font-size: clamp(14px, 1.4vw, 16px);
+  line-height: 1.9;
+}
+
+.collaborate-card__points {
+  display: grid;
+  gap: 8px;
+  /* الهامش السفلي هو ما يفصل القائمة عن النداء: `margin-block-start: auto`
+     على النداء يدفعه لأسفل البطاقة، ولا يضمن وحده مسافةً حين تمتلئ. */
+  margin: 18px 0 24px;
+  padding: 0;
+  list-style: none;
+  color: var(--etra-public-muted);
+  font-size: clamp(13px, 1.3vw, 15px);
+  line-height: 1.8;
+}
+
+/* الشرطة زخرفية لا دلالية — لذلك ليست `list-style` (تُقرأ بنداً في بعض
+   قارئات الشاشة). القاعدة نفسها في `.editorial-guidance__points`. */
+.collaborate-card__points li::before {
+  content: "—";
+  margin-inline-end: 10px;
+  color: var(--etra-public-violet);
+  font-weight: 800;
+}
+
+/* `margin-block-start: auto` يدفع النداء إلى أسفل البطاقة، فيستوي الزرّان
+   على سطر واحد مهما اختلف طول النصّين فوقهما. */
+.collaborate-card__cta {
+  display: inline-flex;
+  min-height: 48px;
+  margin-block-start: auto;
+  padding-inline: 22px;
+  align-items: center;
+  gap: 9px;
+  color: #fff;
+  background: var(--etra-public-violet);
+  border: 1px solid var(--etra-public-violet);
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 800;
+  text-decoration: none;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.collaborate-card__cta:hover {
+  color: #fff;
+  background: var(--etra-public-ink);
+  border-color: var(--etra-public-ink);
+}
+
+.collaborate-card__cta:focus-visible {
+  outline: 2px solid var(--etra-public-ink);
+  outline-offset: 3px;
+}
+
+.collaborate-note {
+  margin: clamp(24px, 3vw, 36px) 0 0;
+  max-width: 62ch;
+  color: var(--etra-public-muted);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+@media (max-width: 480px) {
+  .collaborate-card__cta {
+    /* على العرض الضيّق يمتدّ الزرّ بعرض البطاقة بدل أن يتقلّص نصّه. */
+    width: 100%;
+    justify-content: center;
+  }
+}

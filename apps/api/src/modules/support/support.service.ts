@@ -215,16 +215,14 @@ export class SupportService {
       where: { role: ROLES.ADMIN, deletedAt: null, status: 'ACTIVE' },
       select: { id: true },
     });
-    await Promise.all(
-      admins.map((admin) =>
-        this.notifications.create({
-          userId: admin.id,
-          type: 'SYSTEM',
-          title: 'تذكرة دعم بانتظار الرد',
-          message: subject,
-          data: { ticketId },
-        }),
-      ),
+    await this.notifications.createForUsers(
+      admins.map((admin) => admin.id),
+      {
+        type: 'SYSTEM',
+        title: 'تذكرة دعم بانتظار الرد',
+        message: subject,
+        data: { ticketId },
+      },
     );
   }
 }

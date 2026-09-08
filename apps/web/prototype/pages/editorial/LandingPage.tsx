@@ -183,6 +183,35 @@ export function LandingPage() {
       </section>
 
       {/*
+        نداء التعاون — **شريط من سطرين لا قسم**. موضعه بعد المعسكرات مباشرة:
+        من قرأ ما يُقدَّم هو من يخطر له أنه يستطيع تقديم مثله، أو أن ناديه
+        يستطيع استضافته. والتفصيل كلّه في `/collaborate` — الرئيسية صفحة
+        متعلّم أوّلاً، وإقحام شرح قمعٍ لا يخصّه فيها يزاحم ما جاء له.
+      */}
+      <section
+        className="editorial-collaborate"
+        aria-labelledby="editorial-collaborate-title"
+      >
+        <div className="editorial-frame">
+          <div className="editorial-collaborate__inner">
+            <div>
+              <p className="editorial-index">تعاون مع إترا</p>
+              <h2 id="editorial-collaborate-title">
+                لديك معسكر تقدّمه، أو نادٍ يريد شراكة؟
+              </h2>
+              <p className="editorial-collaborate__copy">
+                نفتح المجال للخبراء والجهات الطلابية لصناعة تجارب وبرامج ذات أثر
+                حقيقي مع إترا.
+              </p>
+            </div>
+            <Link to="/collaborate" className="editorial-button editorial-button--primary">
+              تعرّف على مساري التعاون
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/*
         الإرشاد التقني — إعلان ما قبل الإطلاق، في موضع «البرامج المنشورة»
         الذي حُذف: كان يعرض كتالوج الدورات مرّةً ثانية بعد المعسكرات أعلاه
         وبعد المتجر، والصفحة لا تحتمل ثلاث قوائم لنفس البرامج. ولا رابط في
