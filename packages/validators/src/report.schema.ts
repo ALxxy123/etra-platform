@@ -35,3 +35,13 @@ export const topCoursesQuerySchema = withRangeRules(
   }),
 );
 export type TopCoursesQuery = z.infer<typeof topCoursesQuerySchema>;
+
+/**
+ * ترقيم سجلّ مبيعات المرشد. لا مدى زمني هنا: `totalAmount` و`series` نطاقهما
+ * مثبَّت في الخدمة (كل التاريخ، وستة أشهر)، و`rows` وحدها تُرقَّم.
+ */
+export const mentorEarningsQuerySchema = z.object({
+  page: z.coerce.number().int().positive().default(1),
+  pageSize: z.coerce.number().int().positive().max(100).default(20),
+});
+export type MentorEarningsQuery = z.infer<typeof mentorEarningsQuerySchema>;

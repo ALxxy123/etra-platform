@@ -1,6 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import type { ReportRangeQuery, TopCoursesQuery } from "@etra/validators";
+import type {
+  MentorEarningsQuery,
+  ReportRangeQuery,
+  TopCoursesQuery,
+} from "@etra/validators";
 import { PrismaService } from "../../database/prisma/prisma.service";
 import { SettingsService } from "../settings/settings.service";
 
@@ -301,83 +305,111 @@ export class ReportsService {
   /**
    * إيراد كل مرشد من دوراته، وحصّته حسب النسبة المضبوطة في الإعدادات.
    * النسبة قابلة للتغيير من اللوحة، فالصفحة لا تعرض رقماً مكتوباً في الكود.
+   *
+   * ## التجميع في القاعدة لا في الذاكرة
+   *
+   * كانت الدالة تجلب **كل** دفعات المدى صفّاً صفّاً (`findMany` بلا سقف) ثم
+   * تجمعها في `Map`. مدىً سنوي على منصّة نشطة = آلاف الصفوف تعبر الشبكة
+   * لتُنتج عشرة صفوف.
+   *
+   * والآن **تجميعة واحدة** على `(المرشد، الدورة)`: مسحٌ واحد للجدول يعطي
+   * الأربعة معاً — الإيراد والحصة والمبيعات بجمع مجاميع المجموعات، وعدد
+   * الدورات المتمايزة بعدّ المجموعات نفسها. وهذا بديل `count(distinct)` الذي
+   * لا تعبّر عنه واجهة Prisma، وهو مضبوط لأن `where` يستبعد `courseId: null`.
+   *
+   * التجميع على المرشد وحده كان استعلاماً ثانياً بمسح ثانٍ لا يضيف معلومة:
+   * كل ما فيه مشتقٌّ من هذا. وعدد الصفوف العائدة هنا محدود بـ(مرشدون ×
+   * دوراتهم) لا بعدد الدفعات — وهو الفرق الذي يهمّ.
+   *
+   * صفّ `earningMentorId = null` يتجمّع وحده، وهو بالضبط دلو «المنصة» الذي
+   * كان يبنيه `?? "platform"`.
    */
   async mentorRevenue(query: ReportRangeQuery) {
     const { from, to } = resolveRange(query);
-    const currentSharePct = await this.settings.get("finance.mentorSharePct");
-    const payments = await this.prisma.payment.findMany({
-      where: {
-        status: "PAID",
-        type: "ONE_TIME",
-        courseId: { not: null },
-        paidAt: { gte: from, lt: to },
-      },
-      select: {
-        amount: true,
-        mentorShareAmount: true,
-        earningMentorId: true,
-        courseId: true,
-      },
-    });
-    const mentorIds = [
-      ...new Set(
-        payments
-          .map((payment) => payment.earningMentorId)
-          .filter((id): id is string => id !== null),
-      ),
-    ];
+    const where = {
+      status: "PAID",
+      type: "ONE_TIME",
+      courseId: { not: null },
+      paidAt: { gte: from, lt: to },
+    } satisfies Prisma.PaymentWhereInput;
+
+    const [currentSharePct, coursePairs] = await Promise.all([
+      this.settings.get("finance.mentorSharePct"),
+      this.prisma.payment.groupBy({
+        by: ["earningMentorId", "courseId"],
+        where,
+        _sum: { amount: true, mentorShareAmount: true },
+        _count: { _all: true },
+      }),
+    ]);
+
+    // دورات بلا منشئ (استُوردت أو حُذف حسابه) تُجمع تحت «المنصة» بدل إسقاطها
+    const totals = new Map<
+      string,
+      {
+        mentorId: string | null;
+        revenue: number;
+        mentorShare: number;
+        sales: number;
+        courses: number;
+      }
+    >();
+    for (const pair of coursePairs) {
+      const key = pair.earningMentorId ?? "platform";
+      const entry = totals.get(key) ?? {
+        mentorId: pair.earningMentorId,
+        revenue: 0,
+        mentorShare: 0,
+        sales: 0,
+        courses: 0,
+      };
+      entry.revenue += Number(pair._sum.amount ?? 0);
+      entry.mentorShare += Number(pair._sum.mentorShareAmount ?? 0);
+      entry.sales += pair._count._all;
+      // صفٌّ واحد لكل (مرشد، دورة) ⇒ عدّ الصفوف هو عدّ الدورات المتمايزة.
+      entry.courses += 1;
+      totals.set(key, entry);
+    }
+
+    const mentorIds = [...totals.values()]
+      .map((entry) => entry.mentorId)
+      .filter((id): id is string => id !== null);
     const mentors = await this.prisma.user.findMany({
       where: { id: { in: mentorIds }, deletedAt: null },
       select: { id: true, fullName: true, email: true },
     });
     const byMentor = new Map(mentors.map((mentor) => [mentor.id, mentor]));
 
-    // دورات بلا منشئ (استُوردت أو حُذف حسابه) تُجمع تحت «المنصة» بدل إسقاطها
-    const totals = new Map<
-      string,
-      {
-        name: string;
-        email: string | null;
-        revenue: number;
-        mentorShare: number;
-        sales: number;
-        courses: Set<string>;
-      }
-    >();
-
-    for (const payment of payments) {
-      const mentor = payment.earningMentorId
-        ? byMentor.get(payment.earningMentorId)
-        : undefined;
-      const key = payment.earningMentorId ?? "platform";
-      const entry = totals.get(key) ?? {
-        name:
-          mentor?.fullName ?? (key === "platform" ? "المنصة" : "مرشد محذوف"),
-        email: mentor?.email ?? null,
-        revenue: 0,
-        mentorShare: 0,
-        sales: 0,
-        courses: new Set<string>(),
-      };
-      entry.revenue += Number(payment.amount);
-      entry.mentorShare += Number(payment.mentorShareAmount ?? 0);
-      entry.sales += 1;
-      if (payment.courseId) entry.courses.add(payment.courseId);
-      totals.set(key, entry);
-    }
-
     const items = [...totals.entries()]
-      .map(([mentorId, entry]) => ({
-        mentorId: mentorId === "platform" ? null : mentorId,
-        name: entry.name,
-        email: entry.email,
-        courses: entry.courses.size,
-        sales: entry.sales,
-        revenue: round2(entry.revenue),
-        mentorShare: round2(entry.mentorShare),
-        platformShare: round2(entry.revenue - entry.mentorShare),
-      }))
-      .sort((a, b) => b.revenue - a.revenue);
+      .map(([key, entry]) => {
+        const mentor = entry.mentorId
+          ? byMentor.get(entry.mentorId)
+          : undefined;
+        return {
+          mentorId: entry.mentorId,
+          name:
+            mentor?.fullName ?? (key === "platform" ? "المنصة" : "مرشد محذوف"),
+          email: mentor?.email ?? null,
+          courses: entry.courses,
+          sales: entry.sales,
+          revenue: round2(entry.revenue),
+          mentorShare: round2(entry.mentorShare),
+          // الفرق يُحسب قبل التقريب لا بين رقمين مقرَّبين — كما كان.
+          platformShare: round2(entry.revenue - entry.mentorShare),
+        };
+      })
+      /*
+       * فاصل التعادل بالاسم ثم بالمعرّف: الترتيب السابق عند تساوي الإيراد كان
+       * ترتيب أوّل ظهور في `findMany` **بلا `orderBy`** — أي ترتيب صفوف
+       * تُقرّره القاعدة ولا تضمنه، فيتبدّل بين نداءين على البيانات نفسها.
+       * التثبيت هنا يجعل الصفحة مستقرّة، ولا يمسّ أي حالة كانت مضمونة قبله.
+       */
+      .sort(
+        (a, b) =>
+          b.revenue - a.revenue ||
+          a.name.localeCompare(b.name, "ar") ||
+          (a.mentorId ?? "").localeCompare(b.mentorId ?? ""),
+      );
 
     return {
       range: { from, to },
@@ -390,51 +422,136 @@ export class ReportsService {
     };
   }
 
-  async mentorEarnings(mentorId: string) {
-    const currentSharePct = await this.settings.get("finance.mentorSharePct");
+  /**
+   * أرباح مرشد واحد: إجماليه، وشهره، ومنحنى ستة أشهر، وسجلّ مبيعاته.
+   *
+   * ## ثلاثة نطاقات مختلفة عمداً
+   *
+   * `totalAmount` كل التاريخ، و`series`/`monthAmount` آخر ستة أشهر، و`rows`
+   * وحدها مُرقَّمة. فتقليب الصفحات **لا يحرّك** أياً من الأرقام العلوية — لو
+   * حُسبت من الصفحة المعروضة لانكمش «إجمالي الأرباح» كلّما تصفّح المرشد.
+   *
+   * وكانت الدالة تجلب **كل** دفعات المرشد منذ أول بيعة ثم تحسب الثلاثة منها
+   * في الذاكرة، وتُعيدها كلها في الرد. الآن: تجميعتان في القاعدة وصفحة واحدة.
+   *
+   * ## `monthAmount` من نفس مجموعة `series`
+   *
+   * الشهر الجاري دلوٌ في المنحنى نفسه لا استعلامٌ ثانٍ — فيستحيل أن تختلف
+   * البطاقة عن العمود الذي يقابلها في الرسم، وهو ما كان مضموناً قبل الترقيم
+   * لأنهما كانا يقرآن `rows` نفسها.
+   */
+  async mentorEarnings(mentorId: string, query: MentorEarningsQuery) {
     const now = new Date();
     const firstSeriesMonth = new Date(
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1),
     );
-    const payments = await this.prisma.payment.findMany({
-      where: {
-        status: "PAID",
-        type: "ONE_TIME",
-        paidAt: { not: null },
-        earningMentorId: mentorId,
-      },
-      orderBy: { paidAt: "desc" },
-      select: {
-        id: true,
-        amount: true,
-        mentorShareAmount: true,
-        paidAt: true,
-        user: { select: { fullName: true } },
-        course: { select: { title: true } },
-      },
-    });
 
-    const rows = payments
-      .filter(
-        (
-          payment,
-        ): payment is typeof payment & {
-          paidAt: Date;
-          course: { title: string };
-        } => payment.paidAt !== null && payment.course !== null,
-      )
-      .map((payment) => {
-        const grossAmount = Number(payment.amount);
-        return {
-          id: payment.id,
-          studentName: payment.user.fullName,
-          courseTitle: payment.course.title,
-          grossAmount,
-          shareAmount: Number(payment.mentorShareAmount ?? 0),
-          paidAt: payment.paidAt.toISOString(),
-        };
-      });
+    /*
+     * `courseId: { not: null }` يحلّ محلّ مرشِّح `payment.course !== null`
+     * الذي كان يُطبَّق في الذاكرة بعد الجلب. وهو مكافئ تماماً لا تقريباً:
+     * `course` مفتاح أجنبي بـ`Restrict`، فوجود `courseId` يعني وجود الصفّ.
+     * وبغيره كانت الصفحة تعود ناقصة بعد الترشيح فتُخالف `total`.
+     */
+    const where = {
+      status: "PAID",
+      type: "ONE_TIME",
+      paidAt: { not: null },
+      earningMentorId: mentorId,
+      courseId: { not: null },
+    } satisfies Prisma.PaymentWhereInput;
 
+    /*
+     * نافذة المنحنى بهامش يومين قبل أول شهر: بداية الشهر بتوقيت الرياض تسبق
+     * بدايته بتوقيت UTC بثلاث ساعات، والهامش يجنّبنا حساب اللحظة بالضبط.
+     * ما زاد عن الأشهر الستة يسقط وحده — لا نقرأ إلا المفاتيح الستة أدناه.
+     */
+    const seriesWindowStart = new Date(
+      firstSeriesMonth.getTime() - 2 * 86_400_000,
+    );
+
+    const [currentSharePct, totals, buckets, rows, total] = await Promise.all([
+      this.settings.get("finance.mentorSharePct"),
+      this.prisma.payment.aggregate({
+        where,
+        _sum: { mentorShareAmount: true },
+      }),
+      /*
+       * تجميع الحصص بشهر **الرياض**.
+       *
+       * ⚠️ **تحويلان لا واحد** — و`paidAt` هو السبب: عموده في القاعدة
+       * `timestamp WITHOUT time zone` (هكذا يُسقِط Prisma نوع `DateTime` على
+       * PostgreSQL)، لا `timestamptz`. والقيمة المخزَّنة فيه لحظةُ UTC ساذجة.
+       *
+       * فـ`"paidAt" at time zone 'Asia/Riyadh'` وحده **يعمل بالاتجاه المعاكس**:
+       * يُفسّر الساذج على أنه توقيت الرياض ويُخرج `timestamptz` — فلا يحوّل
+       * شيئاً، ويبقى الشهر شهرَ UTC. الصحيح:
+       *
+       *   1. `at time zone 'UTC'`   → ساذجٌ يُفسَّر UTC فيصير لحظةً مطلقة
+       *   2. `at time zone 'Asia/Riyadh'` → اللحظة تُعرض بتوقيت الرياض
+       *
+       * قِيس على القاعدة: `2026-03-31 22:00` يعطي `2026-03` بتحويلٍ واحد
+       * (خطأ) و`2026-04` بتحويلين (صواب) — والفرق يظهر بين ٢١:٠٠ و٢٤:٠٠ UTC
+       * وحدها، أي في ثلاث ساعات من كل يوم. اختباره في
+       * `mentor-earnings-parity.e2e.spec.ts`.
+       *
+       * والمفتاح يعود **نصّاً** بصيغة `YYYY-MM` لا تاريخاً: `timestamp` بلا
+       * منطقة يُعيد تفسيره سائق pg بمنطقة الخادم فيزيحه من جديد. والمجموع
+       * `::float8` لأن `numeric` يصل نصّاً — وكلاهما فخّ نوعٍ يقع بصمت.
+       *
+       * كل القيم مُمرَّرة معاملاتٍ مربوطة (بما فيها المنطقة الزمنية): لا لصق
+       * نصوص، ولا `$queryRawUnsafe`.
+       */
+      this.prisma.$queryRaw<Array<{ key: string; value: number }>>`
+        select
+          to_char(
+            date_trunc(
+              'month',
+              "paidAt" at time zone 'UTC' at time zone ${REPORT_TZ}
+            ),
+            'YYYY-MM'
+          ) as key,
+          coalesce(sum("mentorShareAmount"), 0)::float8 as value
+        from payments
+        where status = 'PAID'
+          and type = 'ONE_TIME'
+          and "earningMentorId" = ${mentorId}::uuid
+          and "courseId" is not null
+          and "paidAt" >= ${seriesWindowStart}
+        group by 1
+      `,
+      this.prisma.payment.findMany({
+        where,
+        /*
+         * `paidAt` تنازلياً كما كان، و`id` فاصل تعادل: دفعتان في اللحظة
+         * نفسها (تسوية دفعتين من webhook واحد) كانتا تترتّبان كما تشاء
+         * القاعدة فيقفز صفّ بين الصفحتين.
+         */
+        orderBy: [{ paidAt: "desc" }, { id: "desc" }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        select: {
+          id: true,
+          amount: true,
+          mentorShareAmount: true,
+          paidAt: true,
+          user: { select: { fullName: true } },
+          course: { select: { title: true } },
+        },
+      }),
+      this.prisma.payment.count({ where }),
+    ]);
+
+    const rowsView = rows.map((payment) => ({
+      id: payment.id,
+      studentName: payment.user.fullName,
+      courseTitle: payment.course?.title ?? "",
+      grossAmount: Number(payment.amount),
+      shareAmount: Number(payment.mentorShareAmount ?? 0),
+      // `paidAt` غير فارغ بحكم `where` — والتأكيد للمترجم لا للمنطق.
+      paidAt: payment.paidAt!.toISOString(),
+    }));
+
+    const byMonth = new Map(buckets.map((row) => [row.key, row.value]));
     const series = Array.from({ length: 6 }, (_, index) => {
       const month = new Date(
         Date.UTC(
@@ -443,34 +560,30 @@ export class ReportsService {
           1,
         ),
       );
-      const key = reportMonthKey(month);
       return {
+        // تسمية المحور كما كانت حرفاً — اسم الشهر القصير بتوقيت الرياض.
         month: new Intl.DateTimeFormat("ar-SA", {
           month: "short",
           timeZone: REPORT_TZ,
         }).format(month),
-        key,
-        value: round2(
-          rows
-            .filter((row) => reportMonthKey(new Date(row.paidAt)) === key)
-            .reduce((sum, row) => sum + row.shareAmount, 0),
-        ),
+        key: reportMonthKey(month),
+        value: round2(byMonth.get(reportMonthKey(month)) ?? 0),
       };
     });
 
     const currentMonth = reportMonthKey(now);
     return {
-      monthAmount: round2(
-        rows
-          .filter(
-            (row) => reportMonthKey(new Date(row.paidAt)) === currentMonth,
-          )
-          .reduce((sum, row) => sum + row.shareAmount, 0),
-      ),
-      totalAmount: round2(rows.reduce((sum, row) => sum + row.shareAmount, 0)),
+      // من دلاء المنحنى نفسها — لا من استعلام ثانٍ قد يخالفه.
+      monthAmount: round2(byMonth.get(currentMonth) ?? 0),
+      totalAmount: round2(Number(totals._sum.mentorShareAmount ?? 0)),
       sharePct: currentSharePct,
       series: series.map(({ key: _key, ...entry }) => entry),
-      rows,
+      // يبقى الاسم `rows` لا `items`: العقد القائم لا يُكسر بلا داعٍ.
+      rows: rowsView,
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      totalPages: Math.ceil(total / query.pageSize),
     };
   }
 

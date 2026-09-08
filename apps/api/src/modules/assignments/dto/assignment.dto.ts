@@ -25,7 +25,23 @@ export const reviewSubmissionSchema = z.object({
   status: z.enum(['REVIEWED', 'GRADED', 'RETURNED']).default('GRADED'),
 });
 
+/**
+ * ترقيم طابور مراجعة المرشد. الحدود على نمط `listTicketsQuerySchema`:
+ * صفحة تبدأ من ١، وحجم افتراضي ٢٠ بسقف ١٠٠ — السقف هو ما يمنع
+ * `?pageSize=100000` من إعادة القائمة كلها والتفاف الترقيم كلّه.
+ */
+export const listPendingSubmissionsQuerySchema = z.object({
+  page: z.coerce.number().int().positive().default(1),
+  pageSize: z.coerce.number().int().positive().max(100).default(20),
+});
+export type ListPendingSubmissionsQuery = z.infer<
+  typeof listPendingSubmissionsQuerySchema
+>;
+
 export class CreateAssignmentDto extends createZodDto(createAssignmentSchema) {}
 export class UpdateAssignmentDto extends createZodDto(updateAssignmentSchema) {}
 export class SubmitAssignmentDto extends createZodDto(submitAssignmentSchema) {}
 export class ReviewSubmissionDto extends createZodDto(reviewSubmissionSchema) {}
+export class ListPendingSubmissionsDto extends createZodDto(
+  listPendingSubmissionsQuerySchema,
+) {}

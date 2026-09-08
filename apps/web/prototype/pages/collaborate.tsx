@@ -178,11 +178,6 @@ export function CollaboratePage() {
               )
             })}
           </div>
-
-          <p className="collaborate-note">
-            النموذجان مستضافان على Jotform ويفتحان في تبويب جديد. لا يُطلب منك
-            حساب في إترا لتقديم أيٍّ منهما.
-          </p>
         </Container>
       </section>
     </div>

@@ -162,10 +162,16 @@ export class AmbassadorsService {
     });
   }
 
+  /**
+   * ملفّات السفراء للأدمن — محدودة بـ٢٠٠ كأخواتها (`listReferralsForAdmin`
+   * و`listPayoutsForAdmin`). كانت وحدها بلا سقف، وقائمة بلا سقف تصير بطيئة
+   * بصمت مع نموّ المنصة.
+   */
   listProfilesForAdmin() {
     return this.prisma.ambassadorProfile.findMany({
       where: { deletedAt: null },
       orderBy: { createdAt: 'desc' },
+      take: 200,
       include: {
         user: { select: { fullName: true, email: true, status: true } },
         _count: { select: { referrals: true, payouts: true } },

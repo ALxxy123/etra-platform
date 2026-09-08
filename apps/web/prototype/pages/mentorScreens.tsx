@@ -28,14 +28,21 @@ import { StatCard } from '../components/StatCard/StatCard'
 import { Table } from '../components/Table/Table'
 import {
   backendErrorMessage,
+  backendGet,
   backendPatch,
   backendPost,
   firstName,
   useBackendUser,
 } from '../lib/backendClient'
 import { updateBackendUser } from '../lib/cartStorage'
+import { collectAllPages } from '../lib/collectPages'
 import { datedFileName, downloadCsv } from '../lib/csv'
 import { formatArNumber, formatArPercent } from '../lib/formatAr'
+import {
+  pageOf,
+  shouldStepBackAfterEmptyPage,
+  type ResourcePage,
+} from '../lib/pagedResource'
 import { useBackendResource } from '../lib/useBackendResource'
 import './mentor-dashboard.css'
 
@@ -76,19 +83,29 @@ type MentorSession = {
   endAt?: string | null
 }
 
+type MentorEarningsRow = {
+  id: string
+  studentName: string
+  courseTitle: string
+  grossAmount: number
+  shareAmount: number
+  paidAt: string
+}
+
+/**
+ * `rows` وحدها مُرقَّمة. `totalAmount` كل التاريخ و`series` آخر ستة أشهر —
+ * فتقليب الصفحات لا يحرّك البطاقات ولا الرسم.
+ */
 type MentorEarningsData = {
   monthAmount: number
   totalAmount: number
   sharePct: number
   series: Array<{ month: string; value: number }>
-  rows: Array<{
-    id: string
-    studentName: string
-    courseTitle: string
-    grossAmount: number
-    shareAmount: number
-    paidAt: string
-  }>
+  rows: MentorEarningsRow[]
+  total: number
+  page: number
+  pageSize: number
+  totalPages: number
 }
 
 type MentorStudentDetailData = {
@@ -154,14 +171,33 @@ type MentorSubmissionRow = {
 }
 
 const EMPTY_STUDENTS: MentorStudent[] = []
-const EMPTY_SUBMISSIONS: MentorSubmission[] = []
+
+/** حجم صفحة طابور المراجعة — ثابت واحد تقرؤه الشاشة والاختبار معاً. */
+export const SUBMISSIONS_PAGE_SIZE = 20
+type SubmissionsPage = ResourcePage<MentorSubmission>
+const EMPTY_SUBMISSIONS: SubmissionsPage = {
+  items: [],
+  total: 0,
+  page: 1,
+  pageSize: SUBMISSIONS_PAGE_SIZE,
+  totalPages: 0,
+}
 const EMPTY_SESSIONS: MentorSession[] = []
+/** حجم صفحة سجلّ الأرباح المعروض. */
+export const EARNINGS_PAGE_SIZE = 20
+/** حجم صفحة التصدير — السقف المسموح به من الخادم، فأقلّ نداءات لملفٍ واحد. */
+export const EXPORT_FETCH_SIZE = 100
+
 const BLANK_MENTOR_REVENUE: MentorEarningsData = {
   monthAmount: 0,
   totalAmount: 0,
   sharePct: 0,
   series: [],
   rows: [],
+  total: 0,
+  page: 1,
+  pageSize: EARNINGS_PAGE_SIZE,
+  totalPages: 0,
 }
 const EMPTY_STUDENT_DETAIL: MentorStudentDetailData = {
   id: '',
@@ -180,7 +216,15 @@ const EMPTY_DASHBOARD: MentorDashboardData = {
   recentStudents: [],
 }
 
-function useMentorData() {
+/**
+ * @param submissionsPage صفحة طابور المراجعة. لوحة المرشد لا تمرّرها (تعرض
+ *   أحدث أربعة من الصفحة الأولى)، وشاشة الواجبات وحدها تديرها.
+ *
+ * ⚠️ ملاحظة موثَّقة لا تُصلَح في هذه الدفعة: كل مستهلك لهذا الخطّاف يُطلق
+ * نداءات الموارد الخمسة كلها، فشاشة الواجبات تجلب خمسة موارد لتعرض واحداً.
+ * عيبٌ قائم قبل الترقيم، ومعالجته تقسيمُ الخطّاف — خارج نطاق هذه الدفعة.
+ */
+function useMentorData(submissionsPage = 1) {
   return {
     user: useBackendUser(),
     dashboard: useBackendResource({
@@ -195,10 +239,12 @@ function useMentorData() {
       isEmpty: () => false,
       errorMessage: 'تعذّر تحميل الطلاب المرتبطين بك',
     }),
-    submissions: useBackendResource({
-      path: '/assignments/submissions/pending',
+    submissions: useBackendResource<SubmissionsPage>({
+      path: `/assignments/submissions/pending?page=${submissionsPage}&pageSize=${SUBMISSIONS_PAGE_SIZE}`,
       initial: EMPTY_SUBMISSIONS,
       isEmpty: () => false,
+      // الخادم يُرقّم هذا المسار — يُفكّ هنا لا في كل شاشة تقرأه.
+      select: (raw) => pageOf<MentorSubmission>(raw, SUBMISSIONS_PAGE_SIZE),
       errorMessage: 'تعذّر تحميل التسليمات',
     }),
     sessions: useBackendResource({
@@ -399,7 +445,10 @@ export function MentorHome() {
                     onRetry={submissions.retry}
                   >
                     {(submissionData) => {
-                      const pendingRows = submissionData.map(submissionRow)
+                      // `.items` لا الكائن: اللوحة تعرض أحدث أربعة من الصفحة
+                      // الأولى كما كانت تماماً.
+                      const pendingRows =
+                        submissionData.items.map(submissionRow)
                       return (
                         <MentorPanel
                           title="أحدث التسليمات"
@@ -758,12 +807,36 @@ export function MentorStudentDetail() {
 }
 
 export function MentorAssignments() {
-  const { submissions } = useMentorData()
+  const [page, setPage] = useState(1)
+  const { submissions } = useMentorData(page)
   const [selected, setSelected] = useState<MentorSubmission | null>(null)
   const [score, setScore] = useState('')
   const [feedback, setFeedback] = useState('')
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
+
+  /*
+   * صفحةٌ أفرغها التقييم لا يبقى المرشد فيها.
+   *
+   * راجَعَ آخر تسليم في الصفحة الثالثة ⇒ الجلب التالي يعيدها فارغة، ولا زرّ
+   * «التالي» يعمل ولا محتوى يُعرض. فنتراجع صفحةً ويُعاد الجلب من تغيّر المسار.
+   *
+   * لا حلقة: الشرط `page > 1` يقف عند الأولى، وكل تراجع يستهلك صفحةً فالعدد
+   * متناقص محدود. ولا نداء زائد: لا يعمل الشرط إلا بعد أن يستقرّ الجلب على
+   * `success` بصفحة فارغة فعلاً — لا أثناء التحميل ولا قبل نجاح التقييم.
+   */
+  const submissionCount = submissions.data.items.length
+  useEffect(() => {
+    if (
+      shouldStepBackAfterEmptyPage({
+        status: submissions.status,
+        page,
+        itemCount: submissionCount,
+      })
+    ) {
+      setPage((current) => current - 1)
+    }
+  }, [submissions.status, submissionCount, page])
 
   async function review(status: 'RETURNED' | 'GRADED') {
     if (!selected) return
@@ -804,7 +877,7 @@ export function MentorAssignments() {
         onRetry={submissions.retry}
       >
         {(data) => {
-          const rows = data.map(submissionRow)
+          const rows = data.items.map(submissionRow)
           return (
             <div className="mentor-grid mentor-grid--assignments">
               <MentorPanel title="التسليمات">
@@ -840,7 +913,8 @@ export function MentorAssignments() {
                           variant="ghost"
                           onClick={() => {
                             const source =
-                              data.find((item) => item.id === r.id) ?? null
+                              data.items.find((item) => item.id === r.id) ??
+                              null
                             setSelected(source)
                             setScore(
                               source?.score === null ||
@@ -862,6 +936,32 @@ export function MentorAssignments() {
                 {!rows.length ? (
                   <MentorEmpty text="لا توجد تسليمات بانتظار التقييم." />
                 ) : null}
+                {/* شريط الصفحات على نمط «الحسابات الموثّقة» — لا نمط ثانٍ. */}
+                <nav
+                  aria-label="صفحات طابور المراجعة"
+                  style={{ display: 'flex', gap: 12, alignItems: 'center' }}
+                >
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={page <= 1}
+                    onClick={() => setPage((current) => current - 1)}
+                  >
+                    السابق
+                  </Button>
+                  <span>
+                    صفحة {page.toLocaleString('ar-SA')} من{' '}
+                    {Math.max(1, data.totalPages).toLocaleString('ar-SA')}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={page >= data.totalPages}
+                    onClick={() => setPage((current) => current + 1)}
+                  >
+                    التالي
+                  </Button>
+                </nav>
               </MentorPanel>
               <MentorPanel title="لوحة التقييم">
                 {selected ? (
@@ -977,50 +1077,102 @@ function MentorCertificateParticipants({ course }: { course: { id: string; title
 }
 
 export function MentorEarnings() {
-  const earnings = useBackendResource({
-    path: '/reports/mentor/earnings',
+  const [page, setPage] = useState(1)
+  const earnings = useBackendResource<MentorEarningsData>({
+    path: `/reports/mentor/earnings?page=${page}&pageSize=${EARNINGS_PAGE_SIZE}`,
     initial: BLANK_MENTOR_REVENUE,
     isEmpty: () => false,
     errorMessage: 'تعذّر تحميل بيانات الأرباح',
   })
+  const [exporting, setExporting] = useState<{
+    loaded: number
+    total: number
+  } | null>(null)
+  const [exportError, setExportError] = useState('')
 
-  return (
-    <Container>
-      <PageHeader title="لوحة الأرباح" />
-      <DashboardResourceState
-        state={earnings}
-        emptyTitle="لا توجد بيانات أرباح"
-        onRetry={earnings.retry}
+  /**
+   * التصدير يجمع **كل** الصفحات لا الصفحة المعروضة.
+   *
+   * ملفٌ يحمل عشرين صفاً من مئة ولا يقول ذلك أسوأ من زرٍّ لا يعمل: يُقرأ على
+   * أنه سجلّ الأرباح كاملاً. و`collectAllPages` تضمن الثلاثة: سقف صريح يرمي
+   * ولا يقتطع، وفشلٌ في المنتصف يرمي قبل أن يبدأ التنزيل، وتقدّمٌ مرئي.
+   */
+  async function exportAll() {
+    if (exporting) return // حارس النقر المتكرّر — الزرّ معطّل، وهذا يسنده
+    setExportError('')
+    setExporting({ loaded: 0, total: 0 })
+    try {
+      const all = await collectAllPages<MentorEarningsRow>({
+        fetchPage: (target) =>
+          backendGet<MentorEarningsData>(
+            `/reports/mentor/earnings?page=${target}&pageSize=${EXPORT_FETCH_SIZE}`,
+          ),
+        onProgress: (loaded, total) => setExporting({ loaded, total }),
+      })
+      // التنزيل بعد اكتمال الجمع وحده — لا ملف جزئي بحال.
+      downloadCsv(
+        datedFileName('etra-mentor-earnings'),
+        ['الطالب', 'المعسكر', 'المبلغ المدفوع', 'حصة المرشد', 'تاريخ الدفع'],
+        all.map((row) => [
+          row.studentName,
+          row.courseTitle,
+          row.grossAmount,
+          row.shareAmount,
+          row.paidAt,
+        ]),
+      )
+    } catch (error) {
+      setExportError(
+        backendErrorMessage(error, 'تعذّر تجهيز ملف التصدير — لم يُنزَّل شيء.'),
+      )
+    } finally {
+      setExporting(null)
+    }
+  }
+
+  /*
+   * الأرقام العلوية لا تتبع الصفحة — فلا يصحّ أن ترتعش معها.
+   *
+   * `useBackendResource` يُفرغ البيانات إلى `initial` عند كل تغيّر مسار، فيعرض
+   * `DashboardResourceState` هيكلاً عظمياً مكان كل شيء. ونتيجته أن «إجمالي
+   * الأرباح» والرسم البياني يومضان عند كل ضغطة «التالي» رغم أنهما لا يتغيّران
+   * أبداً بالصفحة.
+   *
+   * فنحتفظ بآخر لقطة ناجحة ونعرض ترويستها **أثناء التحميل وحده**. لا مساس
+   * بـ`useBackendResource` نفسه: تغييره يمسّ كل شاشة في المنصّة، والحاجة هنا
+   * محلّية. وحالات الخطأ والفراغ تمرّ كما هي — لا نُخفي فشلاً خلف أرقام قديمة.
+   */
+  const [lastLoaded, setLastLoaded] = useState<MentorEarningsData | null>(null)
+  useEffect(() => {
+    if (earnings.status === 'success') setLastLoaded(earnings.data)
+  }, [earnings.status, earnings.data])
+  /** آخر لقطة ناجحة تُعرض أثناء تحميل صفحة جديدة — أول تحميل لا لقطة له. */
+  const keptWhileLoading =
+    earnings.status === 'loading' ? lastLoaded : null
+
+  const exportBar = (total: number) => (
+    <div className="mentor-inline-actions">
+      <Button
+        variant="secondary"
+        // معطّل أثناء التصدير: نقرة ثانية تُطلق جمعاً موازياً.
+        disabled={!total || exporting !== null}
+        onClick={() => void exportAll()}
       >
-        {(data) => (
+        {exporting
+          ? `جارٍ تجهيز الملف… ${exporting.loaded.toLocaleString('ar-SA')} / ${exporting.total.toLocaleString('ar-SA')}`
+          : 'تصدير CSV'}
+      </Button>
+      {exportError ? (
+        <p role="alert" className="mentor-empty-line">
+          {exportError}
+        </p>
+      ) : null}
+    </div>
+  )
+
+  const renderBody = (data: MentorEarningsData) => (
           <>
-            <div className="mentor-inline-actions">
-              <Button
-                variant="secondary"
-                disabled={!data.rows.length}
-                onClick={() =>
-                  downloadCsv(
-                    datedFileName('etra-mentor-earnings'),
-                    [
-                      'الطالب',
-                      'المعسكر',
-                      'المبلغ المدفوع',
-                      'حصة المرشد',
-                      'تاريخ الدفع',
-                    ],
-                    data.rows.map((row) => [
-                      row.studentName,
-                      row.courseTitle,
-                      row.grossAmount,
-                      row.shareAmount,
-                      row.paidAt,
-                    ]),
-                  )
-                }
-              >
-                تصدير CSV
-              </Button>
-            </div>
+            {exportBar(data.total)}
             <div className="mentor-stats mentor-stats--three">
               <StatCard
                 icon={<Wallet size={18} strokeWidth={1.8} aria-hidden />}
@@ -1105,11 +1257,54 @@ export function MentorEarnings() {
                 {!data.rows.length ? (
                   <MentorEmpty text="لا توجد إيرادات مدفوعة مسجّلة لهذا المرشد حالياً." />
                 ) : null}
+                {/* نمط الصفحات نفسه المعتمد في بقيّة الشاشات. */}
+                <nav
+                  aria-label="صفحات سجلّ الإيرادات"
+                  style={{ display: 'flex', gap: 12, alignItems: 'center' }}
+                >
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    // معطّل أثناء الجلب أيضاً: ضغطتان متلاحقتان تقفزان صفحة.
+                    disabled={page <= 1 || earnings.status === 'loading'}
+                    onClick={() => setPage((current) => current - 1)}
+                  >
+                    السابق
+                  </Button>
+                  <span>
+                    صفحة {page.toLocaleString('ar-SA')} من{' '}
+                    {Math.max(1, data.totalPages).toLocaleString('ar-SA')}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={
+                      page >= data.totalPages || earnings.status === 'loading'
+                    }
+                    onClick={() => setPage((current) => current + 1)}
+                  >
+                    التالي
+                  </Button>
+                </nav>
               </MentorPanel>
             </div>
           </>
-        )}
-      </DashboardResourceState>
+  )
+
+  return (
+    <Container>
+      <PageHeader title="لوحة الأرباح" />
+      {keptWhileLoading ? (
+        renderBody(keptWhileLoading)
+      ) : (
+        <DashboardResourceState
+          state={earnings}
+          emptyTitle="لا توجد بيانات أرباح"
+          onRetry={earnings.retry}
+        >
+          {(data) => renderBody(data)}
+        </DashboardResourceState>
+      )}
     </Container>
   )
 }

@@ -17,6 +17,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { AssignmentsService } from './assignments.service';
 import {
   CreateAssignmentDto,
+  ListPendingSubmissionsDto,
   ReviewSubmissionDto,
   SubmitAssignmentDto,
   UpdateAssignmentDto,
@@ -75,10 +76,14 @@ export class AssignmentsController {
     return this.assignments.submit(userId, id, dto);
   }
 
+  /** طابور المراجعة — مُرقَّم (`{items,total,page,pageSize,totalPages}`). */
   @Roles(ROLES.MENTOR, ROLES.ADMIN)
   @Get('submissions/pending')
-  pending(@CurrentUser('id') mentorId: string) {
-    return this.assignments.listPendingForMentor(mentorId);
+  pending(
+    @CurrentUser('id') mentorId: string,
+    @Query() query: ListPendingSubmissionsDto,
+  ) {
+    return this.assignments.listPendingForMentor(mentorId, query);
   }
 
   @Roles(ROLES.MENTOR, ROLES.ADMIN)

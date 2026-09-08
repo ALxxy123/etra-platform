@@ -250,12 +250,23 @@ describeE2E("عقود لوحات التحكم حسب الدور (e2e)", () => {
       .expect(201);
     submissionId = unwrap<{ id: string; status: string }>(submitted.body).id;
 
+    // الطابور مُرقَّم: `{items,total,page,pageSize,totalPages}` لا مصفوفة.
     const pending = await bearer(mentorToken)(
       http().get("/api/assignments/submissions/pending"),
     ).expect(200);
-    expect(
-      unwrap<Array<{ id: string }>>(pending.body).map((row) => row.id),
-    ).toContain(submissionId);
+    const queue = unwrap<{
+      items: Array<{ id: string }>;
+      total: number;
+      page: number;
+      pageSize: number;
+      totalPages: number;
+    }>(pending.body);
+    expect(queue.items.map((row) => row.id)).toContain(submissionId);
+    // الافتراضات حين لا يُمرَّر شيء — عقدٌ تعتمد عليه الواجهة.
+    expect(queue.page).toBe(1);
+    expect(queue.pageSize).toBe(20);
+    expect(queue.total).toBeGreaterThanOrEqual(1);
+    expect(queue.totalPages).toBeGreaterThanOrEqual(1);
 
     const reviewed = await bearer(mentorToken)(
       http().patch(`/api/assignments/submissions/${submissionId}/review`),

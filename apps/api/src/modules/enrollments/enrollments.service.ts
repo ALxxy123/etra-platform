@@ -277,11 +277,44 @@ export class EnrollmentsService {
     return enrollment;
   }
 
+  /**
+   * معسكرات الطالب كما تعرضها بطاقاته.
+   *
+   * ## `select` دقيق — والسبب أمني قبل أن يكون أدائياً
+   *
+   * كانت `include: { course: … }` تُرجع صفّ الدورة كاملاً (٣٢ حقلاً)، وفيه
+   * `discordUrl`: **رابط الدخول للمعسكر المباشر**. والشرط هنا `deletedAt: null`
+   * بلا شرط حالة — عمداً، كي يبقى تقدّم من استُرد ماله محفوظاً ظاهراً — فكان
+   * صاحب التسجيل `CANCELLED` يستلم الرابط الذي سُحب وصوله إليه.
+   *
+   * وهو رابط محميّ في كل مسار آخر: `revealJoinLink` لا تكشفه إلا لتسجيل حيّ،
+   * و`toPublicCourse` تحجبه عن غير المشترين. فكان هذا المسار وحده يلتفّ على
+   * الاثنين. ولا يُصلحه شرطُ حالة هنا — ذلك يُخفي صفوفاً تحتاجها الشاشة —
+   * بل حصرُ الحقول بما تعرضه فعلاً.
+   *
+   * الحقول أدناه هي **كل** ما تقرؤه شاشات الطالب الأربع من هذا المسار
+   * (تحقّقٌ في `enrollment-field-leak.e2e.spec.ts`). زيادةُ حقلٍ هنا تحتاج
+   * زيادة قارئٍ له هناك.
+   */
   listMine(studentId: string) {
     return this.prisma.enrollment.findMany({
       where: { studentId, deletedAt: null },
       orderBy: { enrolledAt: 'desc' },
-      include: { course: { include: { category: true } } },
+      select: {
+        id: true,
+        courseId: true,
+        status: true,
+        progressPercent: true,
+        course: {
+          select: {
+            title: true,
+            deliveryMode: true,
+            level: true,
+            durationMinutes: true,
+            category: { select: { name: true } },
+          },
+        },
+      },
     });
   }
 

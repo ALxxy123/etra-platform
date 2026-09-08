@@ -250,11 +250,18 @@ export class CertificatesService {
     return { certificate: fresh ?? certificate, alreadyIssued: false, emailed: Boolean(fresh?.emailedAt) };
   }
 
+  /**
+   * شهادات الطالب الصادرة.
+   *
+   * `course` مقصورة على العنوان: هو كل ما تعرضه البطاقة (بقيّتها من الشهادة
+   * نفسها — الرقم ورمز التحقق والحالة). و`include: { course: true }` كانت
+   * تنقل صفّ الدورة كاملاً بأسعاره ووصفه و`discordUrl` معه، لكل شهادة.
+   */
   listMine(studentId: string) {
     return this.prisma.certificate.findMany({
       where: { studentId, status: 'ISSUED' },
       orderBy: { issuedAt: 'desc' },
-      include: { course: true },
+      include: { course: { select: { title: true } } },
     });
   }
 

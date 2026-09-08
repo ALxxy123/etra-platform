@@ -215,14 +215,6 @@
   outline-offset: 3px;
 }
 
-.collaborate-note {
-  margin: clamp(24px, 3vw, 36px) 0 0;
-  max-width: 62ch;
-  color: var(--etra-public-muted);
-  font-size: 14px;
-  line-height: 1.8;
-}
-
 @media (max-width: 480px) {
   .collaborate-card__cta {
     /* على العرض الضيّق يمتدّ الزرّ بعرض البطاقة بدل أن يتقلّص نصّه. */

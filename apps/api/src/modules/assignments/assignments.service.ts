@@ -4,9 +4,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Assignment, AssignmentSubmission } from '@prisma/client';
+import type { Assignment, AssignmentSubmission, Prisma } from '@prisma/client';
 import { SOCKET_EVENTS } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
+import {
+  buildPaginatedResult,
+  type PaginatedResult,
+} from '../../common/interfaces/paginated-result.interface';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { CourseAccessService } from '../courses/course-access.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -14,6 +18,7 @@ import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { BadgeDispatcher } from '../badges/badge.dispatcher';
 import type {
   CreateAssignmentDto,
+  ListPendingSubmissionsQuery,
   ReviewSubmissionDto,
   SubmitAssignmentDto,
   UpdateAssignmentDto,
@@ -145,27 +150,71 @@ export class AssignmentsService {
    * قائمة مراجعة مرشد المعسكر تبقى فارغة أبداً مهما سلّم طلابه، وهو ما يجعل
    * `ensureCanReviewSubmission` بلا مدخل يقود إليه.
    */
-  listPendingForMentor(mentorId: string): Promise<AssignmentSubmission[]> {
-    return this.prisma.assignmentSubmission.findMany({
-      where: {
-        status: 'SUBMITTED',
-        OR: [
-          { student: { assignedMentors: { some: { mentorId } } } },
-          {
-            assignment: {
-              course: {
-                OR: [{ mentorId }, { createdById: mentorId }],
-              },
+  async listPendingForMentor(
+    mentorId: string,
+    query: ListPendingSubmissionsQuery = { page: 1, pageSize: 20 },
+  ): Promise<PaginatedResult<AssignmentSubmission>> {
+    /*
+     * شرط الرؤية كما هو حرفاً — التصفية والصلاحية لم تتغيّرا، الترقيم وحده
+     * أُضيف. ويُبنى مرّة ليُستعمل في العدّ والجلب معاً: شرطان متفرّقان
+     * يتباعدان يوم يُعدَّل أحدهما، فيصير `total` لا يصف الصفحات التي تُعرض.
+     */
+    const where: Prisma.AssignmentSubmissionWhereInput = {
+      status: 'SUBMITTED',
+      OR: [
+        { student: { assignedMentors: { some: { mentorId } } } },
+        {
+          assignment: {
+            course: {
+              OR: [{ mentorId }, { createdById: mentorId }],
             },
           },
-        ],
-      },
-      orderBy: { submittedAt: 'asc' },
-      include: {
-        assignment: { select: { title: true } },
-        student: { select: { fullName: true } },
-      },
-    });
+        },
+      ],
+    };
+
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.assignmentSubmission.findMany({
+        where,
+        /*
+         * `submittedAt` وحده لا يكفي فاصلاً: تسليمان في الملّي ثانية نفسها
+         * (وهو وارد في دفعةٍ آلية) يترتّبان كما تشاء القاعدة، فيقفز أحدهما
+         * بين الصفحتين ويُعرض مرّتين أو لا يُعرض أبداً. `id` بعده يجعل
+         * الترتيب كلّياً — أي ثابتاً بين نداءَي الصفحة الأولى والثانية.
+         *
+         * والاتجاه `asc` كما كان: الطابور يُراجَع من أقدم تسليم.
+         */
+        orderBy: [{ submittedAt: 'asc' }, { id: 'asc' }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        include: {
+          assignment: { select: { title: true } },
+          student: { select: { fullName: true } },
+        },
+      }),
+      this.prisma.assignmentSubmission.count({ where }),
+    ]);
+
+    /*
+     * ⚠️ `$transaction` هنا **تجميعُ نداءين لا لقطةٌ موحّدة**.
+     *
+     * مستوى العزل الافتراضي في PostgreSQL هو `READ COMMITTED`، وفيه **لكل
+     * جملة لقطتها**: تسليمٌ يصل بين `findMany` و`count` يظهر في الثاني ولا
+     * يظهر في الأول. وصيغة المصفوفة من `$transaction` **تتجاهل**
+     * `isolationLevel` أصلاً (مُتحقَّق منه في `prisma-isolation.e2e.spec.ts`)
+     * — الرفع إلى `RepeatableRead` لا يعمل إلا بالصيغة التفاعلية
+     * `$transaction(async (tx) => …)`.
+     *
+     * والاتساق الصارم غير مطلوب هنا عن قصد: طابور المراجعة هدفٌ متحرّك أصلاً،
+     * وأسوأ ما يقع أن يزيد `totalPages` أو ينقص واحداً لعرضةٍ واحدة يصحّحها
+     * الجلب التالي. ولا يحمي العزلُ من التغيّر **بين** طلبَي صفحتين، وهو
+     * الاحتمال الأكبر بمراحل. فثمنُ معاملة تفاعلية (اتصال محجوز وجولتا
+     * BEGIN/COMMIT إضافيتان) لا يشتري ضماناً ذا قيمة للقارئ.
+     *
+     * ولو لزم الاتساق الصارم يوماً: الصيغة التفاعلية بـ`RepeatableRead` —
+     * لا `Serializable`، فلا كتابة هنا تُبرّر خطر `40001`.
+     */
+    return buildPaginatedResult(items, total, query.page, query.pageSize);
   }
 
   /** تصحيح المرشد للتسليم → إشعار الطالب */

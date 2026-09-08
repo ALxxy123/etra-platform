@@ -160,9 +160,15 @@ export interface SubmissionDto {
   assignment: { title: string };
   student: { fullName: string };
 }
-export async function fetchPendingSubmissions(): Promise<SubmissionDto[]> {
-  const { data } = await api.get('/assignments/submissions/pending');
-  return unwrap<SubmissionDto[]>(data);
+/** الطابور مُرقَّم على الخادم — `Paginated` كما في `fetchBlogPosts` أعلاه. */
+export async function fetchPendingSubmissions(
+  page = 1,
+  pageSize = 20,
+): Promise<Paginated<SubmissionDto>> {
+  const { data } = await api.get(
+    `/assignments/submissions/pending?page=${page}&pageSize=${pageSize}`,
+  );
+  return unwrap<Paginated<SubmissionDto>>(data);
 }
 
 // ---- Ambassador ----

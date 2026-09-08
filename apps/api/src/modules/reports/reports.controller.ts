@@ -5,7 +5,11 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { ReportsService } from './reports.service';
-import { ReportRangeDto, TopCoursesQueryDto } from './dto/report.dto';
+import {
+  MentorEarningsQueryDto,
+  ReportRangeDto,
+  TopCoursesQueryDto,
+} from './dto/report.dto';
 
 @ApiTags('reports')
 @ApiBearerAuth()
@@ -52,8 +56,12 @@ export class ReportsController {
 export class MentorReportsController {
   constructor(private readonly reports: ReportsService) {}
 
+  /** الأرقام العلوية بنطاقها الثابت، و`rows` وحدها مُرقَّمة. */
   @Get('earnings')
-  earnings(@CurrentUser('id') mentorId: string) {
-    return this.reports.mentorEarnings(mentorId);
+  earnings(
+    @CurrentUser('id') mentorId: string,
+    @Query() query: MentorEarningsQueryDto,
+  ) {
+    return this.reports.mentorEarnings(mentorId, query);
   }
 }
