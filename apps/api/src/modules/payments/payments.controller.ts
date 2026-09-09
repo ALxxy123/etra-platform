@@ -10,6 +10,7 @@ import {
   HttpStatus,
   NotFoundException,
   Param,
+  ParseUUIDPipe,
   Post,
   Query,
   Req,
@@ -192,6 +193,21 @@ export class PaymentsController {
   @Get('mine')
   mine(@CurrentUser('id') userId: string) {
     return this.payments.listMine(userId);
+  }
+
+  /**
+   * حالة دفعة واحدة لصاحبها — يستطلعها الشراء بدل جلب التاريخ كلّه.
+   *
+   * ٤٠٤ لدفعة غير موجودة **ولدفعة غيرك سواء**: التمييز بينهما في رمز
+   * الاستجابة يكشف وجود دفعات الآخرين. والملكية مفروضة في الاستعلام نفسه.
+   */
+  @ApiBearerAuth()
+  @Get('mine/:id')
+  mineById(
+    @CurrentUser('id') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.payments.findMineById(userId, id);
   }
 
   /**

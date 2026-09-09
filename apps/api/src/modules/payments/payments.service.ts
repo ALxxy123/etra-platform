@@ -10,7 +10,7 @@ import {
 import { ConfigService } from "@nestjs/config";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { PaymentLockService } from "./payment-lock.service";
-import type { Payment, SubscriptionPlan } from "@prisma/client";
+import type { Payment, PaymentStatus, SubscriptionPlan } from "@prisma/client";
 import {
   DEFAULT_CURRENCY,
   PERMISSIONS,
@@ -1037,6 +1037,41 @@ export class PaymentsService {
     });
   }
 
+  /**
+   * حالة دفعة واحدة لصاحبها — لاستطلاع الشراء.
+   *
+   * ## لماذا مسار مستقلّ
+   *
+   * كان المتصفّح يستطلع `GET /payments/mine` كل ثانيتين أثناء الشراء: **كل
+   * تاريخ دفعات المستخدم** يعبر الشبكة ليُقرأ منه صفٌّ واحد بـ`find`. ومشترٍ
+   * قديم له مئة دفعة يدفع ثمن ذلك في أبطأ لحظة يمرّ بها — لحظة انتظار
+   * تأكيد دفعه.
+   *
+   * ## الملكية شرطٌ في الاستعلام لا فحصٌ بعده
+   *
+   * `userId` داخل `where` على نمط `mentorStudentDetail`: دفعةُ غيرك لا
+   * تُقرأ أصلاً، فتعود `null` ويُرمى ٤٠٤. ولو فُحصت الملكية بعد الجلب لصار
+   * الفرق بين «غير موجودة» و«ليست لك» مقروءاً في رمز الاستجابة — وهو تسريبٌ
+   * يُمكّن من استكشاف معرّفات دفعات المنصّة.
+   *
+   * ## الحقول
+   *
+   * `id` و`status` فقط — وهما ما يقرؤه الاستطلاع. الصفّ الكامل يحمل
+   * `moyasarPaymentId` و`metadata` البوابة و`mentorShareAmount` وحصص
+   * المنصة؛ لا شأن لواجهة الشراء بشيء منها.
+   */
+  async findMineById(
+    userId: string,
+    paymentId: string,
+  ): Promise<{ id: string; status: PaymentStatus }> {
+    const payment = await this.prisma.payment.findFirst({
+      where: { id: paymentId, userId },
+      select: { id: true, status: true },
+    });
+    if (!payment) throw new NotFoundException("عملية الدفع غير موجودة");
+    return payment;
+  }
+
   /** Compatibility endpoint. New consumers must use the paginated endpoint. */
   listAllForAdmin() {
     return this.prisma.payment.findMany({
@@ -1074,7 +1109,23 @@ export class PaymentsService {
         }),
         this.prisma.payment.count(),
       ],
-      { isolationLevel: "RepeatableRead" },
+      /*
+       * ⚠️ كان هنا `{ isolationLevel: "RepeatableRead" }` وقد **حُذف لأنه لم
+       * يكن يفعل شيئاً**: صيغة المصفوفة من `$transaction` تتجاهل الخيار
+       * بالكامل في هذا الإصدار من Prisma — تبقى الجلسة على `READ COMMITTED`
+       * سواء مُرّر `RepeatableRead` أو `Serializable`. مقيسٌ في
+       * `prisma-isolation.e2e.spec.ts`، والصيغة التفاعلية وحدها تطبّقه.
+       *
+       * فبقاؤه أسوأ من غيابه: يقرأ القادمُ ضماناً غير قائم فيبني عليه.
+       *
+       * ولا حاجة إليه أصلاً هنا: قراءتان بلا كتابة، وأسوأ ما يقع أن يزيد
+       * `total` واحداً عن الصفحة المعروضة إن وصلت دفعة بينهما — رقمُ صفحاتٍ
+       * يصحّحه الطلب التالي، لا خطأ مالي. والترتيب `[createdAt, id]` كلّي
+       * فلا يقفز صفّ بين الصفحات. والأهمّ أن العزل لا يحمي أصلاً من التغيّر
+       * **بين** طلبَي صفحتين، وهو الاحتمال الأكبر.
+       *
+       * تبقى `$transaction` لأنها تُرسل الاستعلامين في جولة واحدة.
+       */
     );
     return {
       items,

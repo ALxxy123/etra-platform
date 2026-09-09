@@ -7,7 +7,8 @@ import { Icon } from '../../../prototype/components/Icon/Icon';
 import { backendGet } from '../../../prototype/lib/backendClient';
 import { AnalyticsEvent, track } from '../../../lib/analytics';
 
-type MyPayment = { id: string; status: string };
+/** ما يعيده `GET /payments/mine/:id` — حالة صفٍّ واحد لا صفّ الدفعة كاملاً. */
+type MyPaymentStatus = { id: string; status: string };
 
 /** كم ننتظر تأكيد البوابة قبل أن نطلب من العميل التحقق لاحقاً. */
 const POLL_INTERVAL_MS = 3000;
@@ -17,6 +18,9 @@ const POLL_TIMEOUT_MS = 90_000;
  * البوابة تعيد العميل إلى هنا بـ`paymentId` فقط — الحالة تصل عبر webhook
  * بعدها بلحظات. بلا استطلاع كانت الصفحة تعلن «بانتظار التأكيد» إلى الأبد
  * حتى بعد نجاح الدفع فعلاً، فيظن العميل أن عمليته فشلت.
+ *
+ * والاستطلاع على `/payments/mine/:id` لا على القائمة: كان يجلب **تاريخ
+ * المستخدم كلّه** كل ثلاث ثوانٍ ليقرأ منه صفّاً واحداً.
  */
 function usePaymentStatus(paymentId: string | null, initial: string | null) {
   const [status, setStatus] = useState<string | null>(initial);
@@ -29,14 +33,16 @@ function usePaymentStatus(paymentId: string | null, initial: string | null) {
 
     async function check() {
       try {
-        const payments = await backendGet<MyPayment[]>('/payments/mine');
-        const found = payments.find((p) => p.id === paymentId);
-        if (found && !cancelled) {
+        const found = await backendGet<MyPaymentStatus>(
+          `/payments/mine/${paymentId}`,
+        );
+        if (!cancelled) {
           setStatus(found.status.toLowerCase());
           return found.status === 'PAID' || found.status === 'FAILED';
         }
       } catch {
-        // جلسة منتهية أو شبكة — نُبقي حالة الانتظار ونعيد المحاولة
+        // جلسة منتهية أو شبكة أو ٤٠٤ — نُبقي حالة الانتظار ونعيد المحاولة،
+        // و`POLL_TIMEOUT_MS` أدناه يمنع أن يصير الاستطلاع أبدياً.
       }
       return false;
     }

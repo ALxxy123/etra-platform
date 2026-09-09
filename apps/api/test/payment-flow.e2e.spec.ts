@@ -206,6 +206,19 @@ describeE2E('المسار المالي (e2e)', () => {
     // الكوبون لم يُستهلك بعد — الدفع لم يتم
     expect(await prisma.couponRedemption.count()).toBe(0);
 
+    /*
+     * المسار الذي يستطلعه المتصفّح أثناء انتظار البوابة: يقرأ `PENDING` الآن،
+     * وسيقرأ `PAID` بعد الـwebhook أدناه. هذه هي الحلقة التي يقف عليها
+     * `EmbeddedCheckout` — تُفحص هنا داخل مسار الشراء الحقيقي لا منفردة.
+     */
+    const whilePending = await http()
+      .get(`/api/payments/mine/${payment.id}`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .expect(200);
+    expect(unwrap<{ status: string }>(whilePending.body).status).toBe(
+      'PENDING',
+    );
+
     // حمولة StreamPay الحقيقية: paymentId تحت data.metadata
     const body = JSON.stringify({
       event_type: 'PAYMENT_SUCCEEDED',
@@ -229,6 +242,13 @@ describeE2E('المسار المالي (e2e)', () => {
     expect(settled.status).toBe('PAID');
     expect(Number(settled.discountAmount)).toBe(100);
     expect(Number(settled.originalAmount)).toBe(400);
+
+    // والاستطلاع يرى الانتقال — عند هذه اللحظة يُنادي `onPaid` ويُغلق النافذة.
+    const afterWebhook = await http()
+      .get(`/api/payments/mine/${payment.id}`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .expect(200);
+    expect(unwrap<{ status: string }>(afterWebhook.body).status).toBe('PAID');
 
     // التسجيل بالدورة
     const enrollment = await prisma.enrollment.findFirst({

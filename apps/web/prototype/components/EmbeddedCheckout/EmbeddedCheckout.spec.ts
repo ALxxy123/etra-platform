@@ -19,12 +19,24 @@ describe('الدفع المضمَّن — حدود الثقة', () => {
    * الـwebhook الموقَّع وحده.
    */
   it('يستطلع حالة الدفعة من الخادم ولا يثق بالإطار', () => {
-    expect(component).toContain("backendGet<MyPayment[]>('/payments/mine')")
-    expect(component).toContain("found?.status === 'PAID'")
+    expect(component).toContain(
+      'backendGet<MyPaymentStatus>(\n          `/payments/mine/${paymentId}`,\n        )',
+    )
+    expect(component).toContain("payment.status === 'PAID'")
 
     // لا استقبال رسائل من الإطار كمصدر للتأكيد.
     expect(component).not.toContain('addEventListener(\'message\'')
     expect(component).not.toContain('postMessage')
+  })
+
+  /**
+   * الاستطلاع كان يجلب `/payments/mine` — تاريخ المستخدم كلّه — كل ثلاث
+   * ثوانٍ ليقرأ منه صفّاً واحداً. المسار المفرد يجعل كل نبضة قراءةَ صفّ.
+   */
+  it('لا يجلب قائمة الدفعات كلها في كل نبضة استطلاع', () => {
+    expect(component).not.toContain("'/payments/mine'")
+    expect(component).not.toContain('MyPayment[]')
+    expect(component).not.toContain('.find((payment)')
   })
 
   /**

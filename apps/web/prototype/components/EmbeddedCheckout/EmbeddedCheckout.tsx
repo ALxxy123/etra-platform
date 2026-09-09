@@ -11,7 +11,8 @@ import './EmbeddedCheckout.css'
 const POLL_INTERVAL_MS = 3000
 const POLL_TIMEOUT_MS = 180_000
 
-type MyPayment = { id: string; status: string }
+/** ما يعيده `GET /payments/mine/:id` — حالة صفٍّ واحد لا صفّ الدفعة كاملاً. */
+type MyPaymentStatus = { id: string; status: string }
 
 export type EmbeddedCheckoutProps = {
   open: boolean
@@ -29,8 +30,11 @@ export type EmbeddedCheckoutProps = {
  *
  * **مصدر الحقيقة هو الخادم لا الإطار.** توثيق StreamPay لا يذكر حدثاً للنجاح
  * أو الفشل، ولو ذكره لما اعتمدنا عليه في منح وصول مدفوع: رسالة من إطار في
- * المتصفّح ليست إثباتاً للدفع. فنستطلع `/payments/mine` حتى يؤكّد الـwebhook
+ * المتصفّح ليست إثباتاً للدفع. فنستطلع `/payments/mine/:id` حتى يؤكّد الـwebhook
  * الموقَّع الحالة — وهو المسار نفسه الذي تعتمده صفحة النتيجة.
+ *
+ * والمسار مفرد لا قائمة: كان الاستطلاع يجلب `/payments/mine` — **تاريخ
+ * المستخدم كلّه** — كل ثلاث ثوانٍ ليقرأ منه صفّاً واحداً بـ`find`.
  */
 export function EmbeddedCheckout({
   open,
@@ -76,16 +80,21 @@ export function EmbeddedCheckout({
 
     async function settled(): Promise<boolean> {
       try {
-        const payments = await backendGet<MyPayment[]>('/payments/mine')
-        const found = payments.find((payment) => payment.id === paymentId)
-        if (found?.status === 'PAID') {
+        const payment = await backendGet<MyPaymentStatus>(
+          `/payments/mine/${paymentId}`,
+        )
+        if (payment.status === 'PAID') {
           if (!cancelled) onPaid()
           return true
         }
         // الفشل لا يُغلق النافذة: البوابة تسمح بمحاولة أخرى بالبطاقة نفسها.
         return false
       } catch {
-        // جلسة منتهية أو شبكة — نُعيد المحاولة ضمن المهلة
+        /*
+         * جلسة منتهية أو شبكة — نُعيد المحاولة ضمن المهلة. و٤٠٤ يُعامَل
+         * معاملتها: لا يُنهي الاستطلاع فوراً لكنه **لا يجعله أبدياً** —
+         * `POLL_TIMEOUT_MS` أدناه هو الحدّ، وبعده تظهر رسالة المتابعة.
+         */
         return false
       }
     }
