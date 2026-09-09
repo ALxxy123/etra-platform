@@ -80,6 +80,12 @@ const landingPartners: { src: string; alt: string; logoClass?: string }[] = [
       'landing-partners__logo landing-partners__logo--partner landing-partners__logo--tile landing-partners__logo--jada',
   },
   {
+    src: '/partner-maia.jpeg',
+    alt: 'مايا — تحالف المدينة للذكاء الاصطناعي',
+    logoClass:
+      'landing-partners__logo landing-partners__logo--partner landing-partners__logo--tile landing-partners__logo--maia',
+  },
+  {
     src: '/partner-bank.jpeg',
     alt: 'بنك التنمية الاجتماعية',
     logoClass:

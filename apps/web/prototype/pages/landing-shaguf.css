@@ -1326,6 +1326,12 @@
   max-width: min(100%, 66px);
 }
 
+/* مايا ٦٤٠×٦٤٠ مربّع ١:١ — يُعامَل معاملة جادة. */
+.landing-partners__logo--maia {
+  max-height: 66px;
+  max-width: min(100%, 66px);
+}
+
 /* البنك ٦٦٤×٣٤٩ تقريباً ٩:٥. */
 .landing-partners__logo--bank {
   max-height: 54px;
