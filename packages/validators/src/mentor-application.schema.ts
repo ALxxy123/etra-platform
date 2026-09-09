@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from "zod";
 
 /**
  * مجالات إترا المعتمدة — نفس ما يعرضه إنفوجرافيك الصفحة الرئيسية.
@@ -7,44 +7,50 @@ import { z } from 'zod';
  * لاحقاً، ونصّ حرّ يعني «برمجة» و«البرمجة» و«Programming» ثلاثة مجالات.
  */
 export const MENTOR_DOMAINS = [
-  'البرمجة',
-  'الشبكات',
-  'تصميم UI/UX',
-  'تحليل البيانات',
-  'الذكاء الاصطناعي',
-  'الأمن السيبراني',
+  "البرمجة",
+  "الشبكات",
+  "تصميم UI/UX",
+  "تحليل البيانات",
+  "الذكاء الاصطناعي",
+  "الأمن السيبراني",
 ] as const;
 export type MentorDomain = (typeof MENTOR_DOMAINS)[number];
 
 export const createMentorApplicationSchema = z.object({
-  fullName: z.string().trim().min(3, 'الاسم الكامل مطلوب').max(120),
-  email: z.string().trim().toLowerCase().email('بريد إلكتروني غير صالح'),
+  fullName: z.string().trim().min(3, "الاسم الكامل مطلوب").max(120),
+  email: z.string().trim().toLowerCase().email("بريد إلكتروني غير صالح"),
   phone: z
     .string()
     .trim()
-    .regex(/^(\+?966|0)?5\d{8}$/, 'رقم جوال سعودي غير صالح')
+    .regex(/^(\+?966|0)?5\d{8}$/, "رقم جوال سعودي غير صالح")
     .optional()
-    .or(z.literal('').transform(() => undefined)),
+    .or(z.literal("").transform(() => undefined)),
   domain: z.enum(MENTOR_DOMAINS, {
-    errorMap: () => ({ message: 'اختر مجالاً من مجالات إترا' }),
+    errorMap: () => ({ message: "اختر مجالاً من مجالات إترا" }),
   }),
   // سقف ٦٠ لا لأن أحداً يبلغه، بل لأن غيابه يجعل الحقل بلا معنى.
   yearsOfExperience: z.coerce
     .number()
-    .int('سنوات الخبرة رقم صحيح')
+    .int("سنوات الخبرة رقم صحيح")
     .min(0)
     .max(60),
   link: z
     .string()
     .trim()
-    .url('الرابط غير صالح')
+    .url("الرابط غير صالح")
+    .refine((value) => /^https?:\/\//i.test(value), "استخدم رابط HTTP أو HTTPS")
     .optional()
-    .or(z.literal('').transform(() => undefined)),
+    .or(z.literal("").transform(() => undefined)),
+  city: z.string().trim().max(80).optional(),
+  qualification: z.string().trim().max(160).optional(),
+  weeklyHours: z.coerce.number().int().min(1).max(40).optional(),
+  topics: z.string().trim().max(600).optional(),
+  teachingExperience: z.string().trim().max(2000).optional(),
   bio: z
     .string()
     .trim()
-    .min(40, 'اكتب نبذة لا تقلّ عن ٤٠ حرفاً')
-    .max(1200, 'النبذة طويلة — اختصرها في ١٢٠٠ حرف'),
+    .min(40, "اكتب نبذة لا تقلّ عن ٤٠ حرفاً")
+    .max(1200, "النبذة طويلة — اختصرها في ١٢٠٠ حرف"),
 });
 export type CreateMentorApplicationInput = z.infer<
   typeof createMentorApplicationSchema
@@ -52,7 +58,7 @@ export type CreateMentorApplicationInput = z.infer<
 
 /** قرار الأدمن. سبب الرفض اختياري ويصل المتقدّم في بريده. */
 export const reviewMentorApplicationSchema = z.object({
-  status: z.enum(['APPROVED', 'REJECTED']),
+  status: z.enum(["APPROVED", "REJECTED"]),
   reviewNote: z.string().trim().max(500).optional(),
 });
 export type ReviewMentorApplicationInput = z.infer<
