@@ -52,6 +52,7 @@ function build(overrides: Record<string, unknown> = {}) {
   const tx = {
     ...prisma,
     $queryRaw: vi.fn().mockResolvedValue([]),
+    $executeRaw: vi.fn().mockResolvedValue(1),
     mentorApplication: {
       findFirst: () => repo.findPendingByEmail(),
       findUnique: () => repo.findById(),

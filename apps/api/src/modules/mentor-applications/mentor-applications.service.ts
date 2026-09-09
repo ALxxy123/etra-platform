@@ -60,7 +60,7 @@ export class MentorApplicationsService {
     const cv = file ? await validateMentorCv(file) : null;
     const created = await this.prisma.$transaction(async (tx) => {
       // Serialize submissions for one email without rewriting existing requests.
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${email}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${email}))`;
       const pending = await tx.mentorApplication.findFirst({
         where: { email, status: "PENDING" },
       });
