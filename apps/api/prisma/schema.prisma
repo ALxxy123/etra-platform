@@ -1946,6 +1946,13 @@ enum MentorApplicationStatus {
 /// المرشد **لا يسجّل نفسه** في المنصة: التسجيل العام يُنشئ طالباً دائماً
 /// (`auth.service.ts`)، وحساب المرشد يُنشأ عند قبول طلبه فيدخل ولا يسجّل.
 /// ولذلك هذا الجدول مستقلّ عن `User` — المتقدّم ليس مستخدماً بعد.
+model MentorApplicationCv {
+  applicationId String @id @db.Uuid
+  data Bytes
+  application MentorApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  @@map("mentor_application_cvs")
+}
+
 model MentorApplication {
   /// الافتراضية من القاعدة لا من العميل.
   ///
@@ -1962,6 +1969,18 @@ model MentorApplication {
   /// مجال الإرشاد من مجالات إترا المعتمدة
   domain            String
   yearsOfExperience Int
+  city String?
+  qualification String?
+  weeklyHours Int?
+  topics String?
+  teachingExperience String?
+  cvFileName String?
+  cv MentorApplicationCv?
+  shortlisted Boolean @default(false)
+  rating Int @default(0)
+  internalNote String?
+  triagedById String? @db.Uuid
+  triagedAt DateTime?
   /// لينكدإن أو جيتهب أو معرض أعمال
   link              String?
   bio               String
@@ -2313,3 +2332,4 @@ model BootcampAdminAudit {
   @@index([studentId, createdAt])
   @@map("bootcamp_admin_audits")
 }
+

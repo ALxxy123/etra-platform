@@ -7,7 +7,8 @@ import {
   type BackendSessionUser,
 } from './cartStorage'
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api'
+export const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api'
 
 type Wrapped<T> = { success: boolean; data: T }
 
@@ -50,7 +51,8 @@ async function toBackendError(res: Response): Promise<BackendError> {
   } catch {
     // جسم غير JSON (وسيط أو خطأ شبكة) — نكتفي بالرسالة الافتراضية
   }
-  const fallback = STATUS_FALLBACK[res.status] ?? 'تعذّر إتمام الطلب — حاول مجدداً'
+  const fallback =
+    STATUS_FALLBACK[res.status] ?? 'تعذّر إتمام الطلب — حاول مجدداً'
   return new BackendError(message || fallback, res.status)
 }
 
@@ -108,7 +110,9 @@ function expireSession(): never {
   logoutEtraSession()
   const here = `${window.location.pathname}${window.location.search}`
   const inDashboard = /^\/(student|mentor|admin|ambassador)(\/|$)/.test(here)
-  const target = inDashboard ? `/login?next=${encodeURIComponent(here)}` : '/login'
+  const target = inDashboard
+    ? `/login?next=${encodeURIComponent(here)}`
+    : '/login'
   window.location.assign(target)
   throw new BackendError(STATUS_FALLBACK[401] ?? 'انتهت الجلسة', 401)
 }
@@ -133,25 +137,41 @@ async function withSessionRetry(
 }
 
 export async function backendGet<T>(path: string, auth = true): Promise<T> {
-  const res = await withSessionRetry(path, (token) => {
-    const headers: Record<string, string> = {}
-    if (token) headers.Authorization = `Bearer ${token}`
-    return fetch(`${API_URL}${path}`, { credentials: 'include', headers })
-  }, auth)
+  const res = await withSessionRetry(
+    path,
+    (token) => {
+      const headers: Record<string, string> = {}
+      if (token) headers.Authorization = `Bearer ${token}`
+      return fetch(`${API_URL}${path}`, { credentials: 'include', headers })
+    },
+    auth,
+  )
   if (!res.ok) throw await toBackendError(res)
   const payload = (await res.json()) as Wrapped<T>
   return payload.data
 }
 
-export async function backendPost<T>(path: string, body: unknown, auth = true): Promise<T> {
+export async function backendPost<T>(
+  path: string,
+  body: unknown,
+  auth = true,
+): Promise<T> {
   return backendWrite<T>('POST', path, body, auth)
 }
 
-export async function backendPatch<T>(path: string, body: unknown, auth = true): Promise<T> {
+export async function backendPatch<T>(
+  path: string,
+  body: unknown,
+  auth = true,
+): Promise<T> {
   return backendWrite<T>('PATCH', path, body, auth)
 }
 
-export async function backendPut<T>(path: string, body: unknown, auth = true): Promise<T> {
+export async function backendPut<T>(
+  path: string,
+  body: unknown,
+  auth = true,
+): Promise<T> {
   return backendWrite<T>('PUT', path, body, auth)
 }
 
@@ -159,12 +179,24 @@ export async function backendDelete<T>(path: string, auth = true): Promise<T> {
   return backendWrite<T>('DELETE', path, undefined, auth)
 }
 
-export async function backendPostBlob(path: string, body: unknown): Promise<Blob> {
-  const res = await withSessionRetry(path, (token) => fetch(`${API_URL}${path}`, {
-    method: 'POST', credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify(body),
-  }), true)
+export async function backendPostBlob(
+  path: string,
+  body: unknown,
+): Promise<Blob> {
+  const res = await withSessionRetry(
+    path,
+    (token) =>
+      fetch(`${API_URL}${path}`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(body),
+      }),
+    true,
+  )
   if (!res.ok) throw await toBackendError(res)
   return res.blob()
 }
@@ -175,17 +207,21 @@ async function backendWrite<T>(
   body: unknown,
   auth: boolean,
 ): Promise<T> {
-  const res = await withSessionRetry(path, (token) => {
-    const headers: Record<string, string> = {}
-    if (body !== undefined) headers['Content-Type'] = 'application/json'
-    if (token) headers.Authorization = `Bearer ${token}`
-    return fetch(`${API_URL}${path}`, {
-      method,
-      credentials: 'include',
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
-  }, auth)
+  const res = await withSessionRetry(
+    path,
+    (token) => {
+      const headers: Record<string, string> = {}
+      if (body !== undefined) headers['Content-Type'] = 'application/json'
+      if (token) headers.Authorization = `Bearer ${token}`
+      return fetch(`${API_URL}${path}`, {
+        method,
+        credentials: 'include',
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+    },
+    auth,
+  )
   if (!res.ok) throw await toBackendError(res)
   const payload = (await res.json()) as Wrapped<T>
   return payload.data
@@ -264,7 +300,9 @@ export function useBackendData<T>(
 }
 
 export function useBackendUser(): BackendSessionUser | null {
-  const [user, setUser] = useState<BackendSessionUser | null>(() => readBackendUser())
+  const [user, setUser] = useState<BackendSessionUser | null>(() =>
+    readBackendUser(),
+  )
 
   useEffect(() => {
     const sync = () => setUser(readBackendUser())
@@ -279,4 +317,32 @@ export function firstName(fullName?: string | null): string {
   const name = fullName?.trim()
   if (!name) return 'المستخدم'
   return name.split(/\s+/)[0] ?? name
+}
+
+/** Upload form fields and a file without replacing the multipart boundary. */
+export async function backendPostForm<T>(
+  path: string,
+  body: FormData,
+): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    method: 'POST',
+    body,
+    credentials: 'include',
+  })
+  if (!res.ok) throw await toBackendError(res)
+  return ((await res.json()) as Wrapped<T>).data
+}
+
+export async function backendGetBlob(path: string): Promise<Blob> {
+  const res = await withSessionRetry(
+    path,
+    (token) =>
+      fetch(`${API_URL}${path}`, {
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      }),
+    true,
+  )
+  if (!res.ok) throw await toBackendError(res)
+  return res.blob()
 }

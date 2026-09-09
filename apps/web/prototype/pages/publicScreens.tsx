@@ -31,11 +31,7 @@ import { EmbeddedCheckout } from '../components/EmbeddedCheckout/EmbeddedCheckou
 import { Logo } from '../components/Logo/Logo'
 import { SaudiRiyalAmount } from '../components/SaudiRiyalAmount/SaudiRiyalAmount'
 import { StudentDiscountNotice } from '../components/StudentDiscountNotice/StudentDiscountNotice'
-import {
-  InputField,
-  SelectField,
-  TextAreaField,
-} from '../components/InputField/InputField'
+import { InputField } from '../components/InputField/InputField'
 import { trustLine } from '../fixtures/common'
 import { mailtoUrl } from '../lib/contact'
 import { AnalyticsEvent, track } from '../../lib/analytics'
@@ -68,7 +64,7 @@ import {
   pendingAmount,
   type CheckoutQuote,
 } from '../lib/checkoutQuote'
-import { MENTOR_DOMAINS } from '@etra/validators'
+import { MentorApplicationForm } from './MentorApplicationForm'
 import './landing-shaguf.css'
 import './register-page.css'
 import './cart-page.css'
@@ -401,137 +397,6 @@ export function AmbassadorJoinPage() {
  * طالباً دائماً، وحساب المرشد يُنشأ عند قبول طلبه فيدخل ولا يسجّل.
  * والمجالات تُقرأ من `@etra/validators` فتبقى قائمة واحدة مع الباكند.
  */
-function MentorApplicationForm() {
-  const [sent, setSent] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (busy) return
-    const form = new FormData(event.currentTarget)
-    setBusy(true)
-    setError(null)
-    try {
-      await backendPost(
-        '/mentor-applications',
-        {
-          fullName: String(form.get('fullName') ?? '').trim(),
-          email: String(form.get('email') ?? '').trim(),
-          phone: String(form.get('phone') ?? '').trim() || undefined,
-          domain: String(form.get('domain') ?? ''),
-          yearsOfExperience: Number(form.get('yearsOfExperience') ?? 0),
-          link: String(form.get('link') ?? '').trim() || undefined,
-          bio: String(form.get('bio') ?? '').trim(),
-        },
-        false,
-      )
-      setSent(true)
-    } catch (err) {
-      setError(backendErrorMessage(err, 'تعذّر إرسال الطلب. حاول مجدداً.'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  if (sent) {
-    return (
-      <Card style={{ display: 'grid', gap: 10, textAlign: 'center' }}>
-        <p style={{ fontSize: 44, margin: 0 }}>✅</p>
-        <h3 className="etra-h3" style={{ margin: 0 }}>
-          وصلنا طلبك
-        </h3>
-        <p className="etra-small" style={{ margin: 0 }}>
-          يراجعه فريق إترا، وعند القبول يصلك بريد فيه رابط لتعيين كلمة مرورك
-          والدخول إلى لوحة المرشد.
-        </p>
-      </Card>
-    )
-  }
-
-  return (
-    <Card>
-      <form onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
-        <div
-          style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}
-        >
-          <InputField
-            id="ma-name"
-            name="fullName"
-            label="الاسم الكامل"
-            required
-          />
-          <InputField
-            id="ma-email"
-            name="email"
-            type="email"
-            label="البريد الإلكتروني"
-            required
-          />
-          <InputField
-            id="ma-phone"
-            name="phone"
-            label="الجوال (اختياري)"
-            placeholder="05xxxxxxxx"
-          />
-          <SelectField
-            id="ma-domain"
-            name="domain"
-            label="المجال"
-            required
-            defaultValue=""
-          >
-            <option value="" disabled>
-              اختر مجالك
-            </option>
-            {MENTOR_DOMAINS.map((domain) => (
-              <option key={domain} value={domain}>
-                {domain}
-              </option>
-            ))}
-          </SelectField>
-          <InputField
-            id="ma-years"
-            name="yearsOfExperience"
-            type="number"
-            min={0}
-            max={60}
-            label="سنوات الخبرة"
-            required
-          />
-          <InputField
-            id="ma-link"
-            name="link"
-            label="رابط أعمالك (اختياري)"
-            placeholder="LinkedIn أو GitHub"
-          />
-        </div>
-        <TextAreaField
-          id="ma-bio"
-          name="bio"
-          label="نبذة عنك وعمّا تريد تقديمه"
-          required
-          rows={5}
-        />
-        {error ? (
-          <p className="register-page__error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        {/* `type="submit"` إلزامي: افتراض `Button` هو `type="button"`
-            (Button.tsx)، فبدونه لا يصل النقر إلى `onSubmit` أعلاه ويبقى
-            الزرّ خاملاً تماماً. */}
-        <Button type="submit" variant="primary" block disabled={busy}>
-          {busy ? 'جارٍ الإرسال...' : 'أرسل الطلب'}
-        </Button>
-        <p className="etra-small" style={{ margin: 0, textAlign: 'center' }}>
-          حساب المرشد يُنشأ بعد قبول الطلب — لا تحتاج تسجيلاً.
-        </p>
-      </form>
-    </Card>
-  )
-}
-
 export function MentorJoinPage() {
   return (
     <div className="ambassador-public mentor-public">
@@ -736,9 +601,9 @@ export function AboutPage() {
             <div>
               <p className="about-page__prose">
                 يختار المتعلّم في إترا ما يناسب وقته ومستواه: معسكر مسجّل يتقدّم
-                فيه بوتيرته، أو معسكر مباشر ضمن دفعة محدودة، أو ورشة مركّزة،
-                أو جلسة إرشاد فردية. وتجمع لوحة واحدة تقدّمه وواجباته
-                وجلساته وشهاداته.
+                فيه بوتيرته، أو معسكر مباشر ضمن دفعة محدودة، أو ورشة مركّزة، أو
+                جلسة إرشاد فردية. وتجمع لوحة واحدة تقدّمه وواجباته وجلساته
+                وشهاداته.
               </p>
               <p className="about-page__prose">
                 الغاية أن يخرج المتعلّم بعمل يمكن عرضه في سيرته الذاتية وفي
@@ -1130,7 +995,8 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                 <div className="checkout-summary__row" key={line.key}>
                   <span>{line.label}</span>
                   <span>
-                    −<SaudiRiyalAmount amount={line.amount} fractionDigits={2} />
+                    −
+                    <SaudiRiyalAmount amount={line.amount} fractionDigits={2} />
                   </span>
                 </div>
               ))}
@@ -1256,9 +1122,7 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                         amount={quote.couponDiscount}
                         fractionDigits={2}
                       />
-                      {isFullyCovered(quote)
-                        ? ' (المعسكر مجاني بالكامل)'
-                        : ''}
+                      {isFullyCovered(quote) ? ' (المعسكر مجاني بالكامل)' : ''}
                     </p>
                   ) : null}
                 </>
@@ -1409,7 +1273,6 @@ export function CartPage() {
   return <CartCheckoutView items={items} />
 }
 
-
 function RegisterGoogleMark() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden>
@@ -1544,7 +1407,9 @@ export function RegisterPage() {
               ) {
                 navigate(nextPath)
               } else {
-                navigate(dashboardPathForRole(roleFromBackend(session.user.role)))
+                navigate(
+                  dashboardPathForRole(roleFromBackend(session.user.role)),
+                )
               }
             }}
             onBack={() => setOtpChallenge(null)}
