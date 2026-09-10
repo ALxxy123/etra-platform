@@ -220,6 +220,8 @@ export type BootcampNextStep =
   /** جلسة لم يُسجَّل حضوره فيها وتسجيلها جاهز. */
   | { kind: 'CATCH_UP'; session: BootcampSession }
   | { kind: 'LESSON'; lesson: NonNullable<LessonOutline['next']> }
+  /** مهمة متبقية، بلا موعد أو بموعد أبعد من نافذة الاستحقاق القريب. */
+  | { kind: 'WORK'; work: LearnerCourseWork }
   /** لا شيء عاجل: الجلسة القادمة بعدٍّ تنازلي. */
   | { kind: 'WAIT_SESSION'; session: BootcampSession }
   | { kind: 'DONE' }
@@ -277,6 +279,9 @@ export function bootcampAgenda(input: {
   const missed = missedSessions(input.sessions, now)
   const catchUp = missed.find((session) => safeExternalUrl(session.recordingUrl) !== null)
   const lessonsLeft = input.outline.total > 0 && input.outline.completed < input.outline.total
+  const remaining = [...awaiting].sort(
+    (a, b) => Number(b.isRequired) - Number(a.isRequired) || dueTime(a) - dueTime(b),
+  )[0]
 
   const upcomingState = upcoming ? sessionState(upcoming, now) : null
   const step: BootcampNextStep =
@@ -292,9 +297,11 @@ export function bootcampAgenda(input: {
               ? { kind: 'CATCH_UP', session: catchUp }
               : lessonsLeft && input.outline.next
                 ? { kind: 'LESSON', lesson: input.outline.next }
-                : upcoming
-                  ? { kind: 'WAIT_SESSION', session: upcoming }
-                  : { kind: 'DONE' }
+                : remaining
+                  ? { kind: 'WORK', work: remaining }
+                  : upcoming
+                    ? { kind: 'WAIT_SESSION', session: upcoming }
+                    : { kind: 'DONE' }
 
   return { step, upcoming, overdue, dueSoon, missed }
 }

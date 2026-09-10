@@ -216,7 +216,11 @@ export class AssignmentsService {
      * أُضيف. ويُبنى مرّة ليُستعمل في العدّ والجلب معاً: شرطان متفرّقان
      * يتباعدان يوم يُعدَّل أحدهما، فيصير `total` لا يصف الصفحات التي تُعرض.
      */
-    const where = pendingForMentorWhere(mentorId);
+    const reviewScope = await this.prisma.enrollment.findMany({
+      where: { mentorId, ...activeEnrollmentWhere() },
+      select: { studentId: true, courseId: true },
+    });
+    const where = pendingForMentorWhere(mentorId, reviewScope);
 
     const [items, total] = await this.prisma.$transaction([
       this.prisma.assignmentSubmission.findMany({

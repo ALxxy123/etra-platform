@@ -286,4 +286,26 @@ describe('bootcampAgenda — ترتيب الخطوة التالية', () => {
       agenda({ outline: { total: 2, completed: 2, next: null } }).step,
     ).toEqual({ kind: 'DONE' })
   })
+
+  it.each([null, hours(240)])('المشروع المطلوب المتبقي يظهر ولو موعده %s', (dueAt) => {
+    const project = work({ kind: 'PROJECT', isRequired: true, dueAt })
+    expect(agenda({ work: [project] }).step).toEqual({ kind: 'WORK', work: project })
+  })
+
+  it('يرتب المهام المتبقية: المطلوبة ثم الأقرب موعداً', () => {
+    const required = work({ id: 'required', isRequired: true, dueAt: hours(240) })
+    const optional = work({ id: 'optional', dueAt: hours(100) })
+    expect(agenda({ work: [optional, required, work({ isRequired: true, dueAt: null })] }).step)
+      .toEqual({ kind: 'WORK', work: required })
+  })
+
+  it('الاختياري المتبقي لا يعطي رسالة سلّمت ما عليك', () => {
+    const optional = work({ dueAt: null })
+    expect(agenda({ work: [optional] }).step).toEqual({ kind: 'WORK', work: optional })
+  })
+
+  it.each(['SUBMITTED', 'REVIEWED', 'GRADED'])('لا يطلب إعادة مهمة حالتها %s', (status) => {
+    expect(agenda({ work: [work({ submission: { id: 's', assignmentId: 'a1', status } })] }).step)
+      .toEqual({ kind: 'DONE' })
+  })
 })

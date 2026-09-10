@@ -70,6 +70,26 @@ function enrolledBootcamp(linkOpen: boolean) {
 
 type Work = Record<string, unknown>
 
+for (const dueAt of [null, iso(10 * DAY)]) {
+  test(`المشروع المطلوب المتبقي يظهر دون استعجال زائف: ${dueAt ?? 'بلا موعد'}`, async ({ page, context }) => {
+    const state = { linkOpen: false, mine: [] as Work[] }
+    await openEnrolledBootcamp(context, { state, work: [{
+      id: 'remaining-project', courseId: COURSE_ID, title: 'المشروع النهائي',
+      kind: 'PROJECT', isRequired: true, maxScore: 100, dueAt,
+    }] })
+    await page.goto(`/student/bootcamps/${COURSE_ID}`)
+    const card = page.locator('.bc-next')
+    await expect(card).toContainText('تابع المشروع «المشروع النهائي»')
+    await expect(card).toContainText('مطلوب للشهادة')
+    await expect(card).not.toContainText('سلّمت ما عليك')
+    await expect(card).toHaveClass(/bc-next--calm/)
+    await card.getByRole('link', { name: 'افتح المهمة' }).click()
+    await expect(page).toHaveURL(/#work-remaining-project$/)
+    await expect(page.locator('#work-remaining-project')).toBeInViewport()
+    await expectNoHorizontalOverflow(page)
+  })
+}
+
 async function openEnrolledBootcamp(
   context: BrowserContext,
   options: { work: Work[]; state: { linkOpen: boolean; mine: Work[] } },

@@ -99,6 +99,16 @@ function stepView({ agenda, now, courseId, fallbackUrl }: Props): StepView {
         )}`,
         action: workLink(step.work, 'ابدأ التسليم'),
       }
+    case 'WORK':
+      return {
+        tone: 'calm',
+        eyebrow: step.work.isRequired ? 'مطلوب للشهادة' : 'مهمّة متبقية',
+        title: `تابع ${workLabel(step.work)} «${step.work.title}»`,
+        detail: step.work.dueAt && Number.isFinite(Date.parse(step.work.dueAt))
+          ? `موعد التسليم ${formatBootcampDateTime(step.work.dueAt)} — يمكنك البدء الآن.`
+          : 'لم يُحدّد موعد للتسليم — يمكنك البدء الآن.',
+        action: workLink(step.work, 'افتح المهمة'),
+      }
     case 'CATCH_UP': {
       const url = safeExternalUrl(step.session.recordingUrl)
       return {

@@ -91,13 +91,17 @@ export class UsersService {
   }
 
   async mentorDashboard(mentorId: string) {
+    const reviewScope = await this.prisma.enrollment.findMany({
+      where: { mentorId, ...activeEnrollmentWhere() },
+      select: { studentId: true, courseId: true },
+    });
     const [students, pendingSubmissions, reviewedSubmissions] =
       await Promise.all([
         this.listStudentsForMentor(mentorId),
         // الشرط نفسه الذي يبني طابور المراجعة — كان هنا شرطٌ أضيق يُغفل طلاب
         // المعسكر، فيقول العدّاد «لا شيء» والطابور ممتلئ.
         this.prisma.assignmentSubmission.count({
-          where: pendingForMentorWhere(mentorId),
+          where: pendingForMentorWhere(mentorId, reviewScope),
         }),
         this.prisma.assignmentSubmission.count({
           where: { reviewedById: mentorId },
@@ -336,25 +340,34 @@ export class UsersService {
     if (!student) throw new NotFoundException("الطالب غير موجود");
     if (!mentor) throw new NotFoundException("المرشد غير موجود");
 
-    const assignment = await this.prisma.mentorStudent.upsert({
-      where: {
-        mentorId_studentId: { mentorId: params.mentorId, studentId },
-      },
-      update: { deletedAt: null },
-      create: { mentorId: params.mentorId, studentId },
-    });
+    // الإسناد لمعسكر يغيّر التسجيل وحده؛ العلاقة العامة تمنح ملف الطالب كله.
+    // نحافظ على أي إرشاد شامل قائم، ولا ننشئه ضمناً من طلب محدد بمعسكر.
+    return this.prisma.$transaction(async (tx) => {
+      const assignment = params.courseId
+        ? null
+        : await tx.mentorStudent.upsert({
+            where: {
+              mentorId_studentId: { mentorId: params.mentorId, studentId },
+            },
+            update: { deletedAt: null },
+            create: { mentorId: params.mentorId, studentId },
+          });
 
-    const enrollments = await this.prisma.enrollment.updateMany({
-      where: {
-        studentId,
-        deletedAt: null,
-        status: "ACTIVE",
-        ...(params.courseId ? { courseId: params.courseId } : {}),
-      },
-      data: { mentorId: params.mentorId },
-    });
+      const enrollments = await tx.enrollment.updateMany({
+        where: {
+          studentId,
+          ...activeEnrollmentWhere(),
+          ...(params.courseId ? { courseId: params.courseId } : {}),
+          course: { deletedAt: null },
+        },
+        data: { mentorId: params.mentorId },
+      });
 
-    return { assignment, linkedEnrollments: enrollments.count };
+      if (params.courseId && enrollments.count === 0) {
+        throw new NotFoundException("لا يوجد تسجيل نشط للطالب في هذا المعسكر");
+      }
+      return { assignment, linkedEnrollments: enrollments.count };
+    });
   }
 
   /** تحديث الملف الشخصي للمستخدم الحالي */

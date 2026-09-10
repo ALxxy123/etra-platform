@@ -2,6 +2,20 @@ import { ForbiddenException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { AssignmentsService } from './assignments.service';
 
+it('includes individually assigned student/course pairs in the review queue', async () => {
+  const findMany = vi.fn().mockResolvedValue([]);
+  const prisma = {
+    enrollment: { findMany: vi.fn().mockResolvedValue([{ studentId: 'student-a', courseId: 'course-a' }]) },
+    assignmentSubmission: { findMany, count: vi.fn().mockResolvedValue(0) },
+    $transaction: (queries: Promise<unknown>[]) => Promise.all(queries),
+  };
+  const service = new AssignmentsService(prisma as never, {} as never, {} as never, {} as never, {} as never, {} as never);
+  await service.listPendingForMentor('individual-mentor');
+  expect(findMany.mock.calls[0]?.[0].where.OR).toContainEqual({
+    studentId: 'student-a', assignment: { courseId: 'course-a' },
+  });
+});
+
 describe('AssignmentsService.submit', () => {
   it('rejects submissions from students not enrolled in the assignment course', async () => {
     const service = new AssignmentsService(

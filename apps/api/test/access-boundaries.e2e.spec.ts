@@ -45,6 +45,7 @@ describeE2E('حدود الوصول بعد تغيّر العلاقة (e2e)', () =
   let studentId = '';
 
   let courseAId = '';
+  let courseCId = '';
   let enrollmentAId = '';
   let futureSessionId = '';
   let pastSessionId = '';
@@ -121,6 +122,7 @@ describeE2E('حدود الوصول بعد تغيّر العلاقة (e2e)', () =
         mentorId: mentorCId,
       },
     });
+    courseCId = courseC.id;
 
     enrollmentAId = (
       await prisma.enrollment.create({
@@ -347,5 +349,26 @@ describeE2E('حدود الوصول بعد تغيّر العلاقة (e2e)', () =
       where: { sessionId_studentId: { sessionId: pastSessionId, studentId } },
     });
     expect(row?.attended).toBe(true);
+  });
+
+  it('إسناد معسكر بعينه لا يمنح ملف الطالب الشامل، ويتيح مراجعة واجباته', async () => {
+    const assigned = await auth(http().post(`/api/users/${studentId}/assign-mentor`), adminToken)
+      .send({ mentorId: mentorAId, courseId: courseCId }).expect(201);
+    expect(unwrap<{ assignment: unknown }>(assigned.body).assignment).toBeNull();
+    expect(await prisma.mentorStudent.count({ where: { mentorId: mentorAId, studentId } })).toBe(0);
+
+    const detail = unwrap<{ enrollments: Array<{ course: { id: string } }> }>(
+      (await auth(http().get(`/api/users/mentor/students/${studentId}`), mentorAToken).expect(200)).body,
+    );
+    expect(detail.enrollments.map((e) => e.course.id)).toEqual([courseCId]);
+
+    const assignment = await prisma.assignment.create({ data: { courseId: courseCId, title: 'مهمة الإسناد الخاص' } });
+    const submission = await prisma.assignmentSubmission.create({
+      data: { assignmentId: assignment.id, studentId, status: 'SUBMITTED' },
+    });
+    const pending = unwrap<{ items: Array<{ id: string }> }>(
+      (await auth(http().get('/api/assignments/submissions/pending'), mentorAToken).expect(200)).body,
+    );
+    expect(pending.items.map((s) => s.id)).toContain(submission.id);
   });
 });
