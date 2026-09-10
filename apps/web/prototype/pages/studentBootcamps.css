@@ -124,12 +124,6 @@
 /* الشريط اللاصق يغطّي عنوان القسم عند القفز إليه بلا هذا الهامش. */
 .student-bootcamp [id] { scroll-margin-top: 72px; }
 
-/* تعويض الجلسات: يسبق كل شيء لمن فاته يوم. */
-.student-bootcamp__catchup { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 18px; padding: 14px 18px; border: 1px solid rgba(183, 121, 31, .45); border-radius: 10px; background: rgba(183, 121, 31, .08); }
-.student-bootcamp__catchup strong { font-size: 15px; }
-.student-bootcamp__catchup p { margin: 4px 0 0; color: var(--text-secondary); font-size: 14px; }
-.student-bootcamp__catchup .etra-btn { flex-shrink: 0; }
-
 .student-bootcamp__learning--support { border-color: var(--border-default, rgba(17,16,22,.12)); background: var(--bg-surface, #fff); }
 .student-bootcamp__next-lesson { display: grid; gap: 2px; margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--bg-surface, #fff); }
 .student-bootcamp__next-lesson span { color: var(--text-secondary); font-size: 12px; }
@@ -227,7 +221,6 @@
     width: 88px;
   }
   .student-bootcamp__replays li { align-items: stretch; flex-direction: column; }
-  .student-bootcamp__catchup { align-items: stretch; flex-direction: column; }
   /* صفّ واحد يُمرَّر أفقياً داخل نفسه: الشريط اللاصق بسطرين يأكل ربع شاشة الجوال. */
   .student-bootcamp__nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .student-bootcamp__nav::-webkit-scrollbar { display: none; }

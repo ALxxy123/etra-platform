@@ -1,0 +1,44 @@
+/* معاينة أثر تغيير مرشد المعسكر — داخل نافذة التأكيد. */
+.handover-preview__route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  font-size: 15px;
+}
+
+.handover-preview__route span {
+  color: var(--text-secondary);
+}
+
+.handover-preview ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.handover-preview li {
+  position: relative;
+  padding-inline-start: 18px;
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+.handover-preview li::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0.62em;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted, #8b8497);
+}
+
+.handover-preview li.is-move::before { background: var(--color-primary, #5234b7); }
+.handover-preview li.is-stay::before { background: #0f7a4a; }
+.handover-preview li.is-note { color: var(--text-secondary); }
+.handover-preview li.is-note::before { background: #9a6414; }

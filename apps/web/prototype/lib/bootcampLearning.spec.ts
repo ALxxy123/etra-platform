@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DUE_SOON_MS,
   assignmentState,
   assignmentTiming,
+  bootcampAgenda,
   canResubmit,
   certificatePath,
   continueLessonId,
@@ -12,8 +14,11 @@ import {
   replaySessions,
   safeExternalUrl,
   type CourseAssignment,
+  type LearnerCourseWork,
+  type LessonOutline,
   type StudentSubmission,
 } from './bootcampLearning'
+import type { BootcampSession } from './bootcampSession'
 
 const assignment = (overrides: Partial<CourseAssignment> = {}): CourseAssignment => ({
   id: 'a1',
@@ -150,5 +155,135 @@ describe('bootcamp replay links', () => {
     expect(rows.map((row) => row.id)).toEqual(['1'])
     expect(safeExternalUrl('http://example.com')).toBe('http://example.com/')
     expect(safeExternalUrl('file:///etc/passwd')).toBe(null)
+  })
+})
+
+/*
+ * «خطوتك التالية»: المراجعة طلبت أن تجيب صفحة المعسكر مباشرة عن ثلاثة أسئلة —
+ * ما خطوتي التالية؟ متى جلستي؟ ما المتأخّر؟ — بدل أن يمسح الطالب الصفحة.
+ */
+describe('bootcampAgenda — ترتيب الخطوة التالية', () => {
+  const NOW = new Date('2026-09-10T10:00:00.000Z')
+  const hours = (n: number) => new Date(NOW.getTime() + n * 3_600_000).toISOString()
+
+  const session = (overrides: Partial<BootcampSession> = {}): BootcampSession => ({
+    id: 'sess',
+    title: 'الجلسة',
+    startAt: hours(48),
+    endAt: hours(50),
+    status: 'SCHEDULED',
+    attended: false,
+    ...overrides,
+  })
+  const work = (overrides: Partial<LearnerCourseWork> = {}): LearnerCourseWork => ({
+    ...assignment(),
+    kind: 'HOMEWORK',
+    isRequired: false,
+    submission: null,
+    ...overrides,
+  })
+  const noLessons: LessonOutline = { total: 0, completed: 0, next: null }
+  const lessonsLeft: LessonOutline = {
+    total: 4,
+    completed: 1,
+    next: { lessonId: 'l2', title: 'الدرس الثاني', moduleTitle: 'الوحدة الأولى' },
+  }
+
+  const agenda = (input: {
+    sessions?: BootcampSession[]
+    work?: LearnerCourseWork[]
+    outline?: LessonOutline
+  }) =>
+    bootcampAgenda({
+      sessions: input.sessions ?? [],
+      work: input.work ?? [],
+      outline: input.outline ?? noLessons,
+      now: NOW,
+    })
+
+  it('بثٌّ جارٍ يسبق كل شيء — حتى الواجب المتأخّر', () => {
+    const live = session({ id: 'live', startAt: hours(-0.5), endAt: hours(1) })
+    const result = agenda({
+      sessions: [live],
+      work: [work({ dueAt: hours(-24) })],
+    })
+    expect(result.step).toEqual({ kind: 'JOIN', session: live, live: true })
+  })
+
+  it('جلسة يُفتح دخولها خلال ربع ساعة ⇒ ادخل (غير مباشرة بعد)', () => {
+    const soon = session({ id: 'soon', startAt: hours(0.1), endAt: hours(2) })
+    expect(agenda({ sessions: [soon] }).step).toMatchObject({ kind: 'JOIN', live: false })
+  })
+
+  it('المتأخّر: المطلوب للشهادة أولاً ثم الأقدم موعداً', () => {
+    const optionalOld = work({ id: 'old', dueAt: hours(-72) })
+    const requiredNew = work({ id: 'req', isRequired: true, dueAt: hours(-2) })
+    const result = agenda({ work: [optionalOld, requiredNew] })
+    expect(result.step).toEqual({ kind: 'OVERDUE', work: requiredNew })
+    expect(result.overdue.map((row) => row.id)).toEqual(['req', 'old'])
+  })
+
+  it('المُسلَّم لا يُعدّ متأخّراً وإن فات موعده', () => {
+    const submitted = work({
+      dueAt: hours(-5),
+      submission: { id: 's', assignmentId: 'a1', status: 'SUBMITTED', submittedAt: hours(-6) },
+    })
+    expect(agenda({ work: [submitted] }).overdue).toEqual([])
+  })
+
+  it('المُعاد للتعديل يسبق المستحقّ قريباً', () => {
+    const returned = work({
+      id: 'ret',
+      dueAt: hours(96),
+      submission: { id: 's', assignmentId: 'ret', status: 'RETURNED' },
+    })
+    const dueSoon = work({ id: 'soon', dueAt: hours(10) })
+    expect(agenda({ work: [dueSoon, returned] }).step).toMatchObject({
+      kind: 'REVISE',
+      work: { id: 'ret' },
+    })
+  })
+
+  it('المستحقّ خلال ٧٢ ساعة وحده «قريباً»، الأقرب أولاً', () => {
+    const later = work({ id: 'later', dueAt: hours(60) })
+    const sooner = work({ id: 'sooner', dueAt: hours(5) })
+    const far = work({ id: 'far', dueAt: new Date(NOW.getTime() + DUE_SOON_MS + 3_600_000).toISOString() })
+    const result = agenda({ work: [later, far, sooner] })
+    expect(result.dueSoon.map((row) => row.id)).toEqual(['sooner', 'later'])
+    expect(result.step).toMatchObject({ kind: 'DUE_SOON', work: { id: 'sooner' } })
+  })
+
+  it('التعويض: جلسة فاتت وتسجيلها جاهز — لا التي لم يُرفع تسجيلها', () => {
+    const noReplay = session({ id: 'past-1', startAt: hours(-50), endAt: hours(-48) })
+    const replay = session({
+      id: 'past-2',
+      startAt: hours(-26),
+      endAt: hours(-24),
+      recordingUrl: 'https://video.example/replay',
+    })
+    const result = agenda({ sessions: [noReplay, replay] })
+    expect(result.step).toEqual({ kind: 'CATCH_UP', session: replay })
+    expect(result.missed.map((row) => row.id)).toEqual(['past-1', 'past-2'])
+  })
+
+  it('لا عاجل ⇒ الدرس التالي قبل انتظار الجلسة', () => {
+    const upcoming = session({ id: 'next' })
+    const result = agenda({ sessions: [upcoming], outline: lessonsLeft })
+    expect(result.step).toMatchObject({ kind: 'LESSON', lesson: { lessonId: 'l2' } })
+    expect(result.upcoming?.id).toBe('next')
+  })
+
+  it('لا دروس باقية ⇒ انتظر جلستك القادمة', () => {
+    const upcoming = session({ id: 'next' })
+    expect(agenda({ sessions: [upcoming] }).step).toEqual({
+      kind: 'WAIT_SESSION',
+      session: upcoming,
+    })
+  })
+
+  it('لا شيء بانتظاره ⇒ على المسار', () => {
+    expect(
+      agenda({ outline: { total: 2, completed: 2, next: null } }).step,
+    ).toEqual({ kind: 'DONE' })
   })
 })

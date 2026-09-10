@@ -124,6 +124,11 @@ export type Conversation = {
   participants: Array<{ userId: string; lastReadAt?: string | null; user: PublicUser }>
   messages: Array<{ id: string; body: string; createdAt: string; sender: PublicUser }>
   unreadCount: number
+  /**
+   * هل يُكتب فيها الآن. `false` حين انتهت علاقة الإرشاد (سحب وصول، استرداد،
+   * نقل مرشد): السجلّ يبقى للقراءة والخادم يرفض الإرسال.
+   */
+  canSend: boolean
 }
 
 // ---------------------------------------------------------------------------

@@ -576,10 +576,48 @@
 
 .collab-chat-input input {
   flex: 1;
+  min-width: 0;
   font: inherit;
   padding: 11px 14px;
   border-radius: 10px;
   border: 1px solid rgba(82, 52, 183, 0.2);
+}
+
+.collab-chat-input input[aria-invalid="true"] {
+  border-color: rgba(185, 28, 28, 0.55);
+}
+
+/* خطأ الإرسال فوق الخانة مباشرة — حيث ينظر من ضغط «إرسال». */
+.collab-chat-error {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.08);
+  color: #991b1b;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* تحلّ محلّ خانة الكتابة حين تنتهي علاقة الإرشاد: السجلّ للقراءة. */
+.collab-chat-readonly {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 12px 14px;
+  border-top: 1px solid rgba(82, 52, 183, 0.1);
+  border-radius: 0 0 10px 10px;
+  background: rgba(82, 52, 183, 0.05);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.collab-chat-readonly span {
+  color: #4b4458;
+}
+
+.collab-chat-readonly a {
+  color: var(--color-primary, #5234b7);
+  font-weight: 600;
 }
 
 @media (max-width: 960px) {

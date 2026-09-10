@@ -335,35 +335,3 @@ export function JoinButton({
     </a>
   )
 }
-
-/** بطاقة «جلستك القادمة» أعلى الصفحة — بالعدّاد نفسه. */
-export function NextSessionCard({
-  session,
-  now,
-  fallbackUrl,
-}: {
-  session: BootcampSession
-  now: Date
-  fallbackUrl: string | null
-}) {
-  const state = roadmapState(session, now)
-  return (
-    <div className={`roadmap-next roadmap-next--${state.toLowerCase()}`}>
-      <p className="roadmap-next__label">
-        {state === 'LIVE' ? (
-          <>
-            <span className="roadmap-node__pulse" aria-hidden="true" /> مباشر الآن
-          </>
-        ) : (
-          'جلستك القادمة'
-        )}
-      </p>
-      <h2>{session.title}</h2>
-      <p className="roadmap-next__when">{when(session.startAt)}</p>
-      <p className="roadmap-next__status" role="status">{statusLine(session, state, now)}</p>
-      {state === 'SOON' || state === 'LIVE' ? (
-        <JoinButton session={session} live={state === 'LIVE'} fallbackUrl={fallbackUrl} />
-      ) : null}
-    </div>
-  )
-}

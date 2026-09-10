@@ -1,4 +1,4 @@
-import { sessionState, type BootcampSession } from './bootcampSession'
+import { nextSession, sessionState, type BootcampSession } from './bootcampSession'
 
 export type AssignmentKind = 'HOMEWORK' | 'PROJECT'
 
@@ -198,4 +198,103 @@ export function certificatePath(
     : null
   if (!content && !requiredSummary) return null
   return { content, required: requiredSummary }
+}
+
+// ---------------------------------------------------------------------------
+// «خطوتك التالية»
+// ---------------------------------------------------------------------------
+
+/** نافذة «يُستحقّ قريباً»: ثلاثة أيام تكفي للتخطيط ولا تُغرق الطالب بما بعدها. */
+export const DUE_SOON_MS = 72 * 60 * 60 * 1000
+
+/** الخطوة الواحدة التي تُبرز أعلى صفحة المعسكر — بترتيب الأولوية. */
+export type BootcampNextStep =
+  /** جلسة جارية أو يُفتح دخولها الآن. */
+  | { kind: 'JOIN'; session: BootcampSession; live: boolean }
+  /** واجب فات موعده ولم يُسلَّم (أو أُعيد للتعديل). */
+  | { kind: 'OVERDUE'; work: LearnerCourseWork }
+  /** أعاده المرشد للتعديل وموعده لم يفُت. */
+  | { kind: 'REVISE'; work: LearnerCourseWork }
+  /** موعده خلال `DUE_SOON_MS`. */
+  | { kind: 'DUE_SOON'; work: LearnerCourseWork }
+  /** جلسة لم يُسجَّل حضوره فيها وتسجيلها جاهز. */
+  | { kind: 'CATCH_UP'; session: BootcampSession }
+  | { kind: 'LESSON'; lesson: NonNullable<LessonOutline['next']> }
+  /** لا شيء عاجل: الجلسة القادمة بعدٍّ تنازلي. */
+  | { kind: 'WAIT_SESSION'; session: BootcampSession }
+  | { kind: 'DONE' }
+
+export type BootcampAgenda = {
+  step: BootcampNextStep
+  /** الجلسة الجارية أو أقرب قادمة — «متى جلستي؟». */
+  upcoming: BootcampSession | null
+  /** «ما المتأخّر؟» — المطلوب للشهادة أولاً ثم الأقدم موعداً. */
+  overdue: LearnerCourseWork[]
+  dueSoon: LearnerCourseWork[]
+  missed: BootcampSession[]
+}
+
+/** بانتظار الطالب: لم يُسلَّم، أو أعاده المرشد للتعديل. */
+function isAwaitingStudent(submission: StudentSubmission | null): boolean {
+  return !submission || submission.status === 'PENDING' || submission.status === 'RETURNED'
+}
+
+function dueTime(row: LearnerCourseWork): number {
+  const due = row.dueAt ? new Date(row.dueAt).getTime() : NaN
+  return Number.isFinite(due) ? due : Number.POSITIVE_INFINITY
+}
+
+/**
+ * جواب صفحة المعسكر عن ثلاثة أسئلة قبل أي تمرير: ما خطوتي التالية؟ متى
+ * جلستي؟ ما المتأخّر؟
+ *
+ * الأولوية مقصودة: ما يفوت بمرور الدقائق (بثّ جارٍ) يسبق ما فات أصلاً (واجب
+ * متأخّر)، وهذا يسبق ما سيفوت قريباً، ثم التعويض والتعلّم الذاتي، ثم الانتظار.
+ * دالّة خالصة تأخذ «الآن» وسيطاً — لا تقرأ الساعة، فتُختبر كل حالة بلا تزييف.
+ */
+export function bootcampAgenda(input: {
+  sessions: BootcampSession[]
+  work: LearnerCourseWork[]
+  outline: LessonOutline
+  now?: Date
+}): BootcampAgenda {
+  const now = input.now ?? new Date()
+  const upcoming = nextSession(input.sessions, now)
+  const awaiting = input.work.filter((row) => isAwaitingStudent(row.submission))
+
+  const overdue = awaiting
+    .filter((row) => assignmentTiming(row.dueAt, row.submission, now) === 'OVERDUE')
+    .sort((a, b) => Number(b.isRequired) - Number(a.isRequired) || dueTime(a) - dueTime(b))
+  const dueSoon = awaiting
+    .filter((row) => {
+      const due = dueTime(row)
+      return due > now.getTime() && due - now.getTime() <= DUE_SOON_MS
+    })
+    .sort((a, b) => dueTime(a) - dueTime(b))
+  const revise = awaiting.find(
+    (row) => row.submission?.status === 'RETURNED' && !overdue.includes(row),
+  )
+  const missed = missedSessions(input.sessions, now)
+  const catchUp = missed.find((session) => safeExternalUrl(session.recordingUrl) !== null)
+  const lessonsLeft = input.outline.total > 0 && input.outline.completed < input.outline.total
+
+  const upcomingState = upcoming ? sessionState(upcoming, now) : null
+  const step: BootcampNextStep =
+    upcoming && (upcomingState === 'RUNNING' || upcomingState === 'SOON')
+      ? { kind: 'JOIN', session: upcoming, live: upcomingState === 'RUNNING' }
+      : overdue[0]
+        ? { kind: 'OVERDUE', work: overdue[0] }
+        : revise
+          ? { kind: 'REVISE', work: revise }
+          : dueSoon[0]
+            ? { kind: 'DUE_SOON', work: dueSoon[0] }
+            : catchUp
+              ? { kind: 'CATCH_UP', session: catchUp }
+              : lessonsLeft && input.outline.next
+                ? { kind: 'LESSON', lesson: input.outline.next }
+                : upcoming
+                  ? { kind: 'WAIT_SESSION', session: upcoming }
+                  : { kind: 'DONE' }
+
+  return { step, upcoming, overdue, dueSoon, missed }
 }

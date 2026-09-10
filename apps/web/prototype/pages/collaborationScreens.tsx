@@ -5,6 +5,7 @@ import { Avatar } from '../components/Avatar/Avatar'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import {
+  BackendError,
   backendDelete,
   backendErrorMessage,
   backendPatch,
@@ -882,7 +883,8 @@ export function StudentChat() {
   const [activeId, setActiveId] = useState('')
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
-  const [notice, setNotice] = useState<Notice>(null)
+  /** خطأ الإرسال يُعرض بجوار الخانة التي كُتب فيها — لا أعلى الصفحة. */
+  const [sendError, setSendError] = useState('')
   const bottomRef = useRef<HTMLDivElement | null>(null)
 
   const messages = useLoadable<ChatMessage[]>(
@@ -912,6 +914,13 @@ export function StudentChat() {
 
   const active = conversations.data.find((c) => c.id === activeId)
   const other = active?.participants.find((p) => p.userId !== user?.id)?.user
+  // `!== false` لا `=== true`: ردٌّ قديم بلا الحقل يبقى قابلاً للكتابة، والخادم
+  // هو الحَكَم على أي حال.
+  const writable = active?.canSend !== false
+
+  useEffect(() => {
+    setSendError('')
+  }, [activeId])
 
   // الخادم يعيد الأحدث أولاً للترحيل؛ العرض يحتاج الترتيب الزمني
   const ordered = useMemo(() => [...messages.data].reverse(), [messages.data])
@@ -919,7 +928,7 @@ export function StudentChat() {
   async function send() {
     if (!activeId || !draft.trim()) return
     setBusy(true)
-    setNotice(null)
+    setSendError('')
     try {
       await backendPost(`/chat/conversations/${activeId}/messages`, {
         body: draft.trim(),
@@ -928,7 +937,10 @@ export function StudentChat() {
       messages.reload()
       conversations.reload()
     } catch (error) {
-      setNotice({ tone: 'error', text: backendErrorMessage(error, 'تعذّر إرسال الرسالة') })
+      setSendError(backendErrorMessage(error, 'تعذّر إرسال الرسالة'))
+      // ٤٠٣ = انتهت العلاقة منذ حُمّلت القائمة: إعادة تحميلها تُحوّل المحادثة
+      // إلى القراءة فقط بدل أن يعيد المستخدم المحاولة بلا جدوى.
+      if (error instanceof BackendError && error.status === 403) conversations.reload()
     } finally {
       setBusy(false)
     }
@@ -936,8 +948,6 @@ export function StudentChat() {
 
   return (
     <Page title="المحادثات" eyebrow="تواصل مع مرشدك أو الدعم">
-      <NoticeLine notice={notice} />
-
       <div className="collab-chat-layout">
         <Panel className="collab-chat-list">
           {conversations.data.length ? (
@@ -1024,23 +1034,42 @@ export function StudentChat() {
                 <div ref={bottomRef} />
               </div>
 
-              <form
-                className="collab-chat-input"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  void send()
-                }}
-              >
-                <input
-                  value={draft}
-                  maxLength={5000}
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder="اكتب رسالة..."
-                />
-                <Button variant="primary" type="submit" disabled={busy || !draft.trim()}>
-                  إرسال
-                </Button>
-              </form>
+              {writable ? (
+                <>
+                  {sendError ? (
+                    <p className="collab-chat-error" role="alert">
+                      {sendError}
+                    </p>
+                  ) : null}
+                  <form
+                    className="collab-chat-input"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      void send()
+                    }}
+                  >
+                    <input
+                      value={draft}
+                      maxLength={5000}
+                      onChange={(e) => setDraft(e.target.value)}
+                      placeholder="اكتب رسالة..."
+                      aria-label={`رسالة إلى ${other?.fullName ?? 'إترا'}`}
+                      aria-invalid={sendError ? true : undefined}
+                    />
+                    <Button variant="primary" type="submit" disabled={busy || !draft.trim()}>
+                      إرسال
+                    </Button>
+                  </form>
+                </>
+              ) : (
+                <p className="collab-chat-readonly" role="status">
+                  <strong>المحادثة للقراءة فقط</strong>
+                  <span>
+                    انتهت علاقة الإرشاد بينكما — يبقى السجلّ متاحاً لك. للمساعدة{' '}
+                    <Link to="/student/support">تواصل مع الدعم</Link>.
+                  </span>
+                </p>
+              )}
             </>
           ) : (
             <p className="student-empty-line">اختر محادثة من القائمة.</p>

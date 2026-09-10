@@ -150,24 +150,6 @@
   .roadmap-node--live .roadmap-node__marker, .roadmap-node__pulse { animation: none; }
 }
 
-/* بطاقة «جلستك القادمة» */
-.roadmap-next {
-  --rm-live: #0f7a4a;
-  margin-top: 22px;
-  padding: 18px 20px;
-  border: 1px solid var(--color-primary, #5234b7);
-  border-radius: 12px;
-  background: rgba(82, 52, 183, 0.05);
-}
-.roadmap-next__label { display: flex; align-items: center; margin: 0; color: var(--color-primary, #5234b7); font-size: 12px; font-weight: var(--fw-semibold, 600); }
-.roadmap-next h2 { margin: 6px 0 0; font-size: 19px; font-weight: var(--fw-bold, 700); }
-.roadmap-next__when { margin: 4px 0 0; color: var(--text-secondary); font-size: 14px; }
-.roadmap-next__status { margin: 8px 0 12px; font-size: 15px; font-weight: var(--fw-semibold, 600); color: var(--color-primary, #5234b7); }
-.roadmap-next--live { border-color: var(--rm-live); background: rgba(15, 122, 74, 0.07); }
-.roadmap-next--live .roadmap-next__label, .roadmap-next--live .roadmap-next__status { color: var(--rm-live); }
-.roadmap-next--soon { border-color: #b7791f; background: rgba(183, 121, 31, 0.07); }
-.roadmap-next--soon .roadmap-next__status { color: #b7791f; }
-
 @media (max-width: 560px) {
   .roadmap-node__card { padding: 12px 13px; }
   .roadmap__calendar { width: 100%; justify-content: center; }

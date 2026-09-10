@@ -8,6 +8,7 @@ import {
   SelectField,
   TextAreaField,
 } from "../components/InputField/InputField";
+import { Modal } from "../components/Modal/Modal";
 import { PageHeader } from "../components/PageHeader/PageHeader";
 import { ProductImageUploader } from "../components/ProductImageUploader/ProductImageUploader";
 import { DashboardResourceState } from "../components/ResourceState/ResourceState";
@@ -16,9 +17,15 @@ import { Table } from "../components/Table/Table";
 import {
   backendDelete,
   backendErrorMessage,
+  backendGet,
   backendPatch,
   backendPost,
 } from "../lib/backendClient";
+import {
+  handoverLines,
+  handoverPreviewPath,
+  type MentorHandoverPreview,
+} from "../lib/mentorHandover";
 import {
   EMPTY_BOOTCAMP_FORM,
   bootcampPayload,
@@ -35,6 +42,7 @@ import {
 } from "../lib/bootcamps";
 import { formatArNumber } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
+import "./adminBootcamps.css";
 
 type MentorOption = {
   id: string;
@@ -84,6 +92,9 @@ export function AdminBootcamps() {
   const [editing, setEditing] = useState<string | null>(null);
   const [imageBusy, setImageBusy] = useState(false);
   const [form, setForm] = useState<BootcampFormValues>(EMPTY_BOOTCAMP_FORM);
+  /** مرشد المعسكر لحظة فتح التعديل — تغييره يستدعي معاينة أثره قبل الحفظ. */
+  const [loadedMentorId, setLoadedMentorId] = useState("");
+  const [handover, setHandover] = useState<MentorHandoverPreview | null>(null);
 
   const bootcampsResource = useBackendResource<Bootcamp[]>({
     path: "/courses/bootcamps/admin/list",
@@ -121,8 +132,10 @@ export function AdminBootcamps() {
   }
 
   function openEdit(bootcamp: Bootcamp) {
+    const values = bootcampToForm(bootcamp);
     setEditing(bootcamp.course.id);
-    setForm(bootcampToForm(bootcamp));
+    setForm(values);
+    setLoadedMentorId(values.mentorId.trim());
     setError(null);
     setNotice(null);
   }
@@ -130,6 +143,8 @@ export function AdminBootcamps() {
   function closeForm() {
     setEditing(null);
     setForm(EMPTY_BOOTCAMP_FORM);
+    setLoadedMentorId("");
+    setHandover(null);
   }
 
   async function run(
@@ -165,6 +180,35 @@ export function AdminBootcamps() {
       setNotice(null);
       return;
     }
+    /*
+     * تغيير المرشد ينقل الطلاب والجلسات القادمة ويُغلق محادثات السابق للكتابة.
+     * أثرٌ بهذا الحجم لا يُحفظ بضغطة واحدة: تُعرض المعاينة أولاً، والحفظ من
+     * نافذتها وحدها.
+     */
+    const nextMentorId = form.mentorId.trim();
+    if (editing && editing !== "new" && nextMentorId !== loadedMentorId) {
+      setBusyId(editing);
+      setError(null);
+      setNotice(null);
+      try {
+        const preview = await backendGet<MentorHandoverPreview>(
+          handoverPreviewPath(editing, nextMentorId || null),
+        );
+        if (preview.changes) {
+          setHandover(preview);
+          return;
+        }
+      } catch (err) {
+        setError(backendErrorMessage(err, "تعذّر حساب أثر تغيير المرشد."));
+        return;
+      } finally {
+        setBusyId(null);
+      }
+    }
+    await persist();
+  }
+
+  async function persist() {
     const payload = bootcampPayload(form);
     const creating = editing === "new";
     const ok = await run(
@@ -411,7 +455,11 @@ export function AdminBootcamps() {
               label="المرشد المسؤول"
               value={form.mentorId}
               onChange={(e) => set({ mentorId: e.target.value })}
-              hint="يدير الجلسات والتسجيلات — لا السعر ولا النشر"
+              hint={
+                editing !== "new" && form.mentorId.trim() !== loadedMentorId
+                  ? "تغيير المرشد ينقل طلابه وجلساته القادمة — تُعرض عليك المعاينة قبل الحفظ."
+                  : "يدير الجلسات والتسجيلات — لا السعر ولا النشر"
+              }
             >
               <option value="">بلا مرشد مسنَد</option>
               {mentors.items.map((mentor) => (
@@ -703,6 +751,46 @@ export function AdminBootcamps() {
           لا معسكرات بعد — أنشئ أول معسكر من الزرّ أعلاه.
         </p>
       ) : null}
+
+      <Modal
+        open={handover !== null}
+        title="تأكيد تغيير المرشد"
+        onClose={() => setHandover(null)}
+        footer={
+          <>
+            <Button
+              variant="primary"
+              disabled={busyId !== null}
+              onClick={() => {
+                setHandover(null);
+                void persist();
+              }}
+            >
+              احفظ وانقل
+            </Button>
+            <Button variant="secondary" onClick={() => setHandover(null)}>
+              تراجع
+            </Button>
+          </>
+        }
+      >
+        {handover ? (
+          <div className="handover-preview">
+            <p className="handover-preview__route">
+              <span>{handover.from?.fullName ?? "بلا مرشد"}</span>
+              <span aria-hidden="true">←</span>
+              <strong>{handover.to?.fullName ?? "بلا مرشد"}</strong>
+            </p>
+            <ul>
+              {handoverLines(handover).map((line) => (
+                <li key={line.text} className={`is-${line.tone}`}>
+                  {line.text}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </Modal>
     </Container>
   );
 }

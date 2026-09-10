@@ -1,0 +1,152 @@
+/*
+ * «خطوتك التالية»: بطاقة واحدة أعلى صفحة المعسكر. الخطوة في الأعلى بإجراء
+ * واحد، والحقائق الثلاث تحتها شبكةً تنطوي عموداً واحداً على الجوال. لون
+ * الحافة يحمل الإلحاح: أخضر للبثّ، كهرماني لما يقترب، أحمر للمتأخّر.
+ */
+.bc-next {
+  --bcn-brand: var(--color-primary, #5234b7);
+  --bcn-live: #0f7a4a;
+  --bcn-soon: #9a6414;
+  --bcn-alert: #a52828;
+  --bcn-muted: var(--text-secondary, #686176);
+  --bcn-line: var(--border-default, rgba(17, 16, 22, 0.12));
+  --bcn-accent: var(--bcn-brand);
+  margin-top: 18px;
+  border: 1px solid var(--bcn-line);
+  border-inline-start: 4px solid var(--bcn-accent);
+  border-radius: 12px;
+  background: var(--bg-surface, #fff);
+  overflow: hidden;
+}
+
+.bc-next--live { --bcn-accent: var(--bcn-live); }
+.bc-next--soon { --bcn-accent: var(--bcn-soon); }
+.bc-next--alert { --bcn-accent: var(--bcn-alert); }
+.bc-next--done { --bcn-accent: var(--bcn-live); }
+
+.bc-next__step {
+  padding: 18px 20px 16px;
+  background: color-mix(in srgb, var(--bcn-accent) 6%, transparent);
+}
+
+.bc-next__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--bcn-accent);
+  font-size: 12.5px;
+  font-weight: var(--fw-semibold, 600);
+}
+
+.bc-next h2 {
+  margin: 6px 0 0;
+  font-size: clamp(18px, 2vw, 21px);
+  font-weight: var(--fw-bold, 700);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.bc-next__detail {
+  margin: 6px 0 0;
+  color: var(--bcn-muted);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+.bc-next__action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.bc-next__action .etra-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bc-next__pulse {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bcn-live);
+  animation: bc-next-dot 1.4s ease-in-out infinite;
+}
+
+@keyframes bc-next-dot { 50% { opacity: 0.35; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .bc-next__pulse { animation: none; }
+}
+
+/*
+ * الفواصل فجوةٌ بعرض بكسل فوق خلفية بلون الخطّ: تبقى صحيحة أيّاً كان عدد
+ * الأعمدة بعد الانطواء، بلا حدود معلّقة على عنصر وحيد في صفّه.
+ */
+.bc-next__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 1px;
+  margin: 0;
+  border-top: 1px solid var(--bcn-line);
+  background: var(--bcn-line);
+}
+
+.bc-next__fact {
+  min-width: 0;
+  padding: 12px 20px 14px;
+  background: var(--bg-surface, #fff);
+}
+
+.bc-next__fact dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--bcn-muted);
+  font-size: 12.5px;
+  font-weight: var(--fw-semibold, 600);
+}
+
+.bc-next__fact dd {
+  margin: 6px 0 0;
+  font-size: 14px;
+}
+
+.bc-next__fact dd > span { color: var(--bcn-muted); }
+
+.bc-next__fact a {
+  display: grid;
+  gap: 2px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.bc-next__fact a strong {
+  font-weight: var(--fw-semibold, 600);
+  overflow-wrap: anywhere;
+}
+
+.bc-next__fact a span {
+  color: var(--bcn-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.bc-next__fact a:hover strong,
+.bc-next__fact a:focus-visible strong {
+  color: var(--bcn-brand);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.bc-next__fact.is-alert dt,
+.bc-next__fact.is-alert a strong { color: var(--bcn-alert); }
+
+@media (max-width: 560px) {
+  .bc-next__step { padding: 16px; }
+  .bc-next__fact { padding: 11px 16px 12px; }
+  .bc-next__action .etra-btn { flex: 1 1 auto; justify-content: center; }
+}

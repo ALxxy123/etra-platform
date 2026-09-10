@@ -7,10 +7,8 @@ import {
   BootcampCourseWork,
   useBootcampCourseWork,
 } from "../components/BootcampCourseWork/BootcampCourseWork";
-import {
-  BootcampRoadmap,
-  NextSessionCard,
-} from "../components/BootcampRoadmap/BootcampRoadmap";
+import { BootcampNextStep } from "../components/BootcampNextStep/BootcampNextStep";
+import { BootcampRoadmap } from "../components/BootcampRoadmap/BootcampRoadmap";
 import { backendGet } from "../lib/backendClient";
 import { bootcampCover } from "../lib/bootcampMedia";
 import {
@@ -20,17 +18,13 @@ import {
   isRecordedBootcamp,
   type Bootcamp,
 } from "../lib/bootcamps";
-import {
-  nextBoundary,
-  nextSession,
-  type BootcampSession,
-} from "../lib/bootcampSession";
+import { nextBoundary, type BootcampSession } from "../lib/bootcampSession";
 import { formatArNumber, formatArPercent } from "../lib/formatAr";
 import {
+  bootcampAgenda,
   certificatePath,
   isMissedSession,
   lessonOutline,
-  missedSessions,
   orderedReplays,
   safeExternalUrl,
   type LessonOutline,
@@ -250,8 +244,12 @@ function EnrolledBootcampView({ bootcamp }: { bootcamp: EnrolledBootcamp }) {
   const learning = useLearningProgress(courseId);
   useScrollToHash(!work.loading && !learning.loading);
 
-  const upNext = nextSession(sessions, now);
-  const missed = recorded ? [] : missedSessions(sessions, now);
+  const agenda = bootcampAgenda({
+    sessions: recorded ? [] : sessions,
+    work: work.rows,
+    outline: learning.outline,
+    now,
+  });
   const replays = recorded ? [] : orderedReplays(sessions, now);
   const hasLessons = learning.outline.total > 0;
   const path = certificatePath(learning.outline.total, learning.percent, work.rows);
@@ -290,10 +288,19 @@ function EnrolledBootcampView({ bootcamp }: { bootcamp: EnrolledBootcamp }) {
       </nav>
 
       {/*
-        من فاته يوم يجب أن يجد تعويضه قبل أن يبحث عنه: الشريط يعدّ ما لم
-        يُسجَّل حضوره ويقفز إلى تسجيلاته.
+        قبل أي تمرير: ما خطوتي التالية؟ متى جلستي؟ ما المتأخّر؟ — بطاقة واحدة
+        بإجراء واحد. تنتظر الواجبات والتقدّم كي لا تقفز الخطوة بعد لحظة من
+        «انتظر جلستك» إلى «سلّم المتأخّر».
       */}
-      {missed.length ? <CatchUpBanner missed={missed} /> : null}
+      {!work.loading && !learning.loading ? (
+        <BootcampNextStep
+          agenda={agenda}
+          now={now}
+          courseId={courseId}
+          fallbackUrl={bootcamp.joinUrl}
+          recorded={recorded}
+        />
+      ) : null}
 
       {/*
         المعسكر المسجّل لا جلسة قادمة له — محتواه جاهز من لحظة الشراء، والسؤال
@@ -303,14 +310,6 @@ function EnrolledBootcampView({ bootcamp }: { bootcamp: EnrolledBootcamp }) {
       */}
       {recorded ? (
         <LearningContent courseId={courseId} learning={learning} primary />
-      ) : null}
-
-      {/*
-        الجلسة التالية مبرزة أعلى الصفحة: السؤال الأول لمن اشترى «متى وأين
-        ألحق؟» — لا أن يمسح جدولاً بحثاً عنها.
-      */}
-      {!recorded && upNext ? (
-        <NextSessionCard session={upNext} now={now} fallbackUrl={bootcamp.joinUrl} />
       ) : null}
 
       {path ? <CertificatePathCard path={path} /> : null}
@@ -338,38 +337,6 @@ function EnrolledBootcampView({ bootcamp }: { bootcamp: EnrolledBootcamp }) {
 
       <BootcampCourseWork work={work} />
     </>
-  );
-}
-
-/** العدد بصيغته العربية: «جلسة واحدة» و«جلستان» لا «١ جلسة». */
-function missedHeadline(count: number): string {
-  if (count === 1) return "جلسة واحدة لم يُسجَّل حضورك فيها";
-  if (count === 2) return "جلستان لم يُسجَّل حضورك فيهما";
-  return `${formatArNumber(count)} جلسات لم يُسجَّل حضورك فيها`;
-}
-
-function CatchUpBanner({ missed }: { missed: BootcampSession[] }) {
-  const ready = missed.filter((session) => safeExternalUrl(session.recordingUrl));
-  const readyLine =
-    ready.length === missed.length
-      ? missed.length === 1
-        ? "تسجيلها جاهز — عوّض ما فاتك متى شئت."
-        : "تسجيلاتها جاهزة — عوّض ما فاتك متى شئت."
-      : ready.length
-        ? `تسجيلات ${formatArNumber(ready.length)} منها جاهزة، والباقي يصلك إشعار به فور نشره.`
-        : "يصلك إشعار فور نشر المرشد التسجيلات.";
-  return (
-    <div className="student-bootcamp__catchup" role="status">
-      <div>
-        <strong>{missedHeadline(missed.length)}</strong>
-        <p>{readyLine}</p>
-      </div>
-      {ready.length ? (
-        <a className="etra-btn etra-btn--primary etra-btn--sm" href="#recordings">
-          شاهد ما فاتك
-        </a>
-      ) : null}
-    </div>
   );
 }
 

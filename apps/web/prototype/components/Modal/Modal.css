@@ -22,6 +22,11 @@
   overflow: hidden;
 }
 
+/* النافذة نفسها تستقبل التركيز حين لا عنصر تفاعلي فيها — بلا إطار فوقها كلّها. */
+.etra-modal:focus {
+  outline: none;
+}
+
 .etra-modal__header {
   display: flex;
   align-items: center;
