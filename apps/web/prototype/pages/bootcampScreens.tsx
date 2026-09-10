@@ -720,6 +720,11 @@ export function BootcampDetailPage() {
               <CouponAsk
                 flow={couponFlow}
                 onProceed={(code) => void proceedToPayment(code)}
+                onSkip={() => {
+                  // يعود الزرّ بحالة «جارٍ التحويل للدفع…» أثناء إنشاء الدفعة.
+                  couponFlow.cancel();
+                  void proceedToPayment();
+                }}
               />
             ) : null}
 

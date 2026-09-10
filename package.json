@@ -17,6 +17,8 @@
     "lint": "pnpm --filter @etra/api lint && pnpm --filter @etra/web lint",
     "typecheck": "pnpm -r --filter \"./packages/*\" typecheck && pnpm --filter @etra/api typecheck && pnpm --filter @etra/web typecheck",
     "test": "vitest run",
+    "test:browser": "playwright test",
+    "measure:web": "node scripts/measure-web-bundle.mjs",
     "verify:production": "node scripts/verify-production.mjs",
     "test:watch": "vitest",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
@@ -37,6 +39,7 @@
     }
   },
   "devDependencies": {
+    "@playwright/test": "1.62.1",
     "@swc/core": "^1.15.47",
     "playwright": "^1.62.1",
     "prettier": "^3.9.6",

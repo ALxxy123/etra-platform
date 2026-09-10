@@ -1,4 +1,5 @@
-// Run against a local web dev server: node scripts/verify-bootcamp-learning.mjs
+// Run against a local server for the web app:
+//   node scripts/serve-web-out.mjs & BOOTCAMP_TEST_URL=http://127.0.0.1:4173 node scripts/verify-bootcamp-learning.mjs
 // API fixtures are intercepted in an isolated browser; no real accounts or writes.
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -303,7 +304,8 @@ async function studentScenario() {
 
   await view.goto(origin);
   await view.getByRole("heading", { name: "معسكر تطوير الويب", level: 1 }).waitFor();
-  await view.getByText("جلسة واحدة لم يُسجَّل حضورك فيها").waitFor();
+  // «خطوتك التالية» تعدّ ما يُعوَّض وتقود إليه (حلّت محلّ شريط التعويض).
+  await view.locator(".bc-next").getByText("لم يُسجَّل حضورك فيها").waitFor();
   const replays = view.locator("#recordings li");
   assert.equal(await replays.count(), 2);
   assert.match(await replays.first().innerText(), /أساسيات React/);
@@ -337,7 +339,7 @@ async function studentScenario() {
   await live.waitFor({ timeout: 5000 });
   assert.match(await live.innerText(), /بدأ البث المباشر/);
   await live.getByRole("link", { name: "ادخل البث الآن" }).waitFor();
-  await view.locator(".roadmap-next--live").getByText("مباشر الآن").waitFor();
+  await view.locator(".bc-next--live").getByText("مباشر الآن").waitFor();
   await shotAllWidths(view, "student-roadmap-live");
   await view.setViewportSize({ width: 1440, height: 1050 });
   await view.getByText("JSX بالتفصيل").waitFor();
@@ -365,7 +367,7 @@ async function studentScenario() {
   await view.reload();
   await view.getByText("تابع من حيث توقفت").waitFor();
   assert.equal(await view.locator("#sessions").count(), 0, "Recorded bootcamp shows no live schedule");
-  assert.equal(await view.locator(".student-bootcamp__catchup").count(), 0);
+  assert.equal(await view.locator(".bc-next").getByText("للتعويض").count(), 0);
   await shotAllWidths(view, "student-recorded");
 
   assert.deepEqual(studentErrors, []);
@@ -385,7 +387,7 @@ async function shotAllWidths(target, name) {
     // A clipped card is invisible to the page-level check when an ancestor hides overflow.
     const clipped = await target.evaluate(() =>
       [...document.querySelectorAll(
-        ".etra-card, .mentor-card, .mentor-work, .bootcamp-work__card, .student-bootcamp__next, .student-bootcamp__cert, .student-bootcamp__replays li, .student-bootcamp__catchup, .roadmap-node__card, .roadmap-next, .bcs__panel, .bcs__session, .bcs__preview li",
+        ".etra-card, .mentor-card, .mentor-work, .bootcamp-work__card, .student-bootcamp__next, .student-bootcamp__cert, .student-bootcamp__replays li, .bc-next, .bc-next__fact, .roadmap-node__card, .bcs__panel, .bcs__session, .bcs__preview li",
       )]
         .map((el) => ({ el, rect: el.getBoundingClientRect() }))
         .filter(({ rect }) => rect.width > 0 && (rect.left < -1 || rect.right > window.innerWidth + 1))

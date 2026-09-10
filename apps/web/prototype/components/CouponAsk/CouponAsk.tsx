@@ -15,10 +15,17 @@ import './CouponAsk.css'
 export function CouponAsk({
   flow,
   onProceed,
+  onSkip,
 }: {
   flow: CouponFlow
   /** يُنشئ الدفع بالكوبون المطبَّق — المكوّن لا ينشئ دفعات بنفسه. */
   onProceed: (couponCode: string) => void
+  /**
+   * يُنشئ الدفع **بلا كوبون**. كان «لا، الدفع مباشرة» و«تخطّي» يستدعيان
+   * `flow.cancel` وحده فيعود زرّ «سجّل الآن» — وضغطه يعيد السؤال نفسه. فمن
+   * لا كوبون معه لم يكن يصل إلى الدفع من صفحة المعسكر إطلاقاً.
+   */
+  onSkip: () => void
 }) {
   if (flow.stage === 'ask') {
     return (
@@ -28,7 +35,7 @@ export function CouponAsk({
           <Button variant="secondary" block onClick={flow.edit}>
             نعم، عندي كوبون
           </Button>
-          <Button variant="ghost" block onClick={flow.cancel}>
+          <Button variant="ghost" block onClick={onSkip}>
             لا، الدفع مباشرة
           </Button>
         </div>
@@ -72,7 +79,8 @@ export function CouponAsk({
         <button
           type="button"
           className="coupon-ask__skip"
-          onClick={flow.cancel}
+          onClick={onSkip}
+          disabled={flow.busy}
         >
           تخطّي والمتابعة بلا كوبون
         </button>

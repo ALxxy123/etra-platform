@@ -86,9 +86,13 @@
  * الفواصل فجوةٌ بعرض بكسل فوق خلفية بلون الخطّ: تبقى صحيحة أيّاً كان عدد
  * الأعمدة بعد الانطواء، بلا حدود معلّقة على عنصر وحيد في صفّه.
  */
+/*
+ * `flex-wrap` لا شبكة: عناصر الصفّ الأخير تتمدّد لتملأه، فأربع حقائق في
+ * عرض ثلاث (التابلت) لا تترك خانة فارغة بلون الفواصل كما كانت الشبكة تفعل.
+ */
 .bc-next__facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 1px;
   margin: 0;
   border-top: 1px solid var(--bcn-line);
@@ -96,6 +100,7 @@
 }
 
 .bc-next__fact {
+  flex: 1 1 190px;
   min-width: 0;
   padding: 12px 20px 14px;
   background: var(--bg-surface, #fff);

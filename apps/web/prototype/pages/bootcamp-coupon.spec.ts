@@ -54,5 +54,14 @@ describe('خطّ الكوبون قبل الدفع', () => {
   it('اللوحة تختفي بعد المتابعة — «لا» تُمرّر مباشرة لا بسؤال ثانٍ', () => {
     expect(ask).toContain('onProceed(flow.code)')
     expect(screen).toContain('couponFlow.stage !== "idle"')
+    /*
+     * كان هذا الاختبار ينجح والمسار معطوب: «لا» و«تخطّي» استدعيا
+     * `flow.cancel` فعاد السؤال نفسه عند الضغط التالي، ولم يُنشأ دفعٌ بلا
+     * كوبون قطّ. السلوك نفسه يُثبته الآن اختبار المتصفّح
+     * (`apps/web/e2e/purchase.e2e.ts`)؛ وهنا حارس الربط وحده.
+     */
+    expect(ask).not.toContain('onClick={flow.cancel}')
+    expect(ask.match(/onClick=\{onSkip\}/g)).toHaveLength(2)
+    expect(screen).toMatch(/onSkip=\{\(\) => \{[\s\S]*?proceedToPayment\(\)/)
   })
 })

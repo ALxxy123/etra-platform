@@ -35,6 +35,9 @@ apps/api/prisma/migrations/dev.db*
 .DS_Store
 *.pem
 coverage/
+# مخرجات اختبارات المتصفّح (Playwright): التتبّع واللقطات عند الفشل
+test-results/
+playwright-report/
 .vscode/*
 !.vscode/extensions.json
 
