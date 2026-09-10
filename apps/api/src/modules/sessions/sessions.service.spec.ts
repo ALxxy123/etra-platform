@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -828,7 +829,10 @@ describe('SessionsService.markSelfAttendance', () => {
   it('يسجّل الحضور داخل النافذة', async () => {
     const setAttendance = vi.fn().mockResolvedValue({})
     const { service } = build({
-      access: { getSessionOrThrow: vi.fn().mockResolvedValue(live) },
+      access: {
+        getSessionOrThrow: vi.fn().mockResolvedValue(live),
+        ensureCurrentAccess: vi.fn().mockResolvedValue(undefined),
+      },
       repository: {
         findParticipant: vi.fn().mockResolvedValue({ id: 'p-1', attended: false }),
         setAttendance,
@@ -849,6 +853,7 @@ describe('SessionsService.markSelfAttendance', () => {
           startAt: new Date('2026-08-03T10:10:00.000Z'),
           endAt: new Date('2026-08-03T11:10:00.000Z'),
         }),
+        ensureCurrentAccess: vi.fn().mockResolvedValue(undefined),
       },
       repository: {
         findParticipant: vi.fn().mockResolvedValue({ id: 'p-1', attended: false }),
@@ -902,7 +907,10 @@ describe('SessionsService.markSelfAttendance', () => {
   it('يرفض من ليس مشاركاً', async () => {
     const setAttendance = vi.fn()
     const { service } = build({
-      access: { getSessionOrThrow: vi.fn().mockResolvedValue(live) },
+      access: {
+        getSessionOrThrow: vi.fn().mockResolvedValue(live),
+        ensureCurrentAccess: vi.fn().mockResolvedValue(undefined),
+      },
       repository: { findParticipant: vi.fn().mockResolvedValue(null), setAttendance },
     })
 
@@ -915,7 +923,10 @@ describe('SessionsService.markSelfAttendance', () => {
   it('لا يكتب شيئاً حين الحضور مُعلَّم أصلاً', async () => {
     const setAttendance = vi.fn()
     const { service } = build({
-      access: { getSessionOrThrow: vi.fn().mockResolvedValue(live) },
+      access: {
+        getSessionOrThrow: vi.fn().mockResolvedValue(live),
+        ensureCurrentAccess: vi.fn().mockResolvedValue(undefined),
+      },
       repository: {
         findParticipant: vi.fn().mockResolvedValue({ id: 'p-1', attended: true }),
         setAttendance,
@@ -926,5 +937,130 @@ describe('SessionsService.markSelfAttendance', () => {
 
     // تعليم المرشد هو المرجع: الطالب لا يعيد كتابته ولا يُنقصه.
     expect(setAttendance).not.toHaveBeenCalled()
+  })
+
+  it('يرفض مَن سُحب وصوله للمعسكر وإن بقي صفّ مشاركته', async () => {
+    const setAttendance = vi.fn()
+    const ensureCurrentAccess = vi
+      .fn()
+      .mockRejectedValue(new ForbiddenException('انتهى وصولك إلى هذا المعسكر'))
+    const { service } = build({
+      access: {
+        getSessionOrThrow: vi.fn().mockResolvedValue({ ...live, courseId: 'course-1' }),
+        ensureCurrentAccess,
+      },
+      repository: {
+        findParticipant: vi.fn().mockResolvedValue({ id: 'p-1', attended: false }),
+        setAttendance,
+      },
+    })
+
+    await expect(
+      service.markSelfAttendance('student-1', 'session-1'),
+    ).rejects.toBeInstanceOf(ForbiddenException)
+    expect(ensureCurrentAccess).toHaveBeenCalledWith(
+      'student-1',
+      expect.objectContaining({ courseId: 'course-1' }),
+      NOW,
+    )
+    expect(setAttendance).not.toHaveBeenCalled()
+  })
+})
+
+describe('SessionsService — مرشد جلسة المعسكر', () => {
+  const ADMIN = { id: 'admin-1', role: 'ADMIN' } as never
+  const row = {
+    title: 'الأسبوع الأول',
+    startAt: FUTURE,
+    endAt: new Date(FUTURE.getTime() + 3600_000),
+  }
+
+  it('جدولٌ يبنيه الأدمن يُسند لمرشد المعسكر لا للأدمن', async () => {
+    const createMany = vi.fn(async (rows: unknown[]) =>
+      rows.map((_, index) => ({ id: `new-${index}` })),
+    )
+    const { service, courseAccess } = build({
+      repository: {
+        createMany,
+        listForCourse: vi.fn().mockResolvedValue([]),
+        findById: vi.fn().mockResolvedValue({ id: 'new-0', participants: [] }),
+      },
+    })
+    courseAccess.ensureCanManageCourse.mockResolvedValue({
+      id: 'course-1',
+      mentorId: 'mentor-7',
+    })
+
+    await service.createBatch(ADMIN, 'course-1', { sessions: [row] } as never)
+
+    expect(createMany.mock.calls[0]![0][0]).toMatchObject({
+      mentor: { connect: { id: 'mentor-7' } },
+    })
+  })
+
+  it('معسكر بلا مرشد مسنَد: تبقى الجلسة لمنشئها', async () => {
+    const create = vi.fn().mockResolvedValue({ id: 'session-1' })
+    const { service, courseAccess } = build({ repository: { create }, access: {} })
+    courseAccess.ensureCanManageCourse.mockResolvedValue({
+      id: 'course-1',
+      mentorId: null,
+    })
+
+    await service.create(ADMIN, {
+      ...row,
+      kind: 'GROUP',
+      capacity: 30,
+      courseId: 'course-1',
+    } as never)
+
+    expect(create.mock.calls[0]![0]).toMatchObject({
+      mentor: { connect: { id: 'admin-1' } },
+    })
+  })
+
+  it('المرشد الذي يُنشئ بنفسه يبقى هو المرشد', async () => {
+    const create = vi.fn().mockResolvedValue({ id: 'session-1' })
+    const { service, courseAccess } = build({ repository: { create }, access: {} })
+    courseAccess.ensureCanManageCourse.mockResolvedValue({
+      id: 'course-1',
+      mentorId: 'mentor-7',
+    })
+
+    await service.create(MENTOR, {
+      ...row,
+      kind: 'GROUP',
+      capacity: 30,
+      courseId: 'course-1',
+    } as never)
+
+    expect(create.mock.calls[0]![0]).toMatchObject({
+      mentor: { connect: { id: 'mentor-1' } },
+    })
+  })
+})
+
+describe('SessionsService — إشعارات جلسة الدورة', () => {
+  it('لا يُبلَّغ المسحوب بتسجيل لم يعد يحقّ له فتحه', async () => {
+    const filterActiveCourseStudents = vi.fn().mockResolvedValue(['s1'])
+    const { service, notifications } = build({
+      access: {
+        ensureCanManage: vi.fn().mockResolvedValue({
+          id: 'session-1',
+          courseId: 'course-1',
+          status: 'COMPLETED',
+          title: 'الجلسة الثالثة',
+          recordingUrl: null,
+          participants: [{ studentId: 's1' }, { studentId: 's2' }],
+        }),
+      },
+      repository: { update: vi.fn().mockResolvedValue({}), filterActiveCourseStudents },
+    })
+
+    await service.setRecording(MENTOR, 'session-1', {
+      recordingUrl: 'https://video.example/replay-3',
+    })
+
+    expect(filterActiveCourseStudents).toHaveBeenCalledWith('course-1', ['s1', 's2'], NOW)
+    expect(notifications.createForUsers.mock.calls[0]![0]).toEqual(['s1'])
   })
 })

@@ -22,6 +22,17 @@ import type { PrismaService } from '../src/database/prisma/prisma.service';
 export const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL?.trim();
 export const hasTestDatabase = Boolean(TEST_DATABASE_URL);
 
+/*
+ * التخطّي بلا قاعدة مقصودٌ محلياً، لكنه في وظيفة e2e بـCI خطأ إعداد: ضياع
+ * المتغيّر هناك كان يُمرّر كل اختبارات التكامل «خضراء» وهي لم تعمل أصلاً.
+ * الوظيفة تضبط `REQUIRE_E2E_DATABASE=1`، فيفشل كل ملف e2e بدل أن يُتخطّى.
+ */
+if (!hasTestDatabase && process.env.REQUIRE_E2E_DATABASE === '1') {
+  throw new Error(
+    'REQUIRE_E2E_DATABASE=1 لكن TEST_DATABASE_URL غير مضبوط — اختبارات e2e لن تُتخطّى بصمت.',
+  );
+}
+
 export const WEBHOOK_SECRET = 'whsec_e2e_test_secret';
 export const BOOTSTRAP_TOKEN = 'e2e-bootstrap-token';
 

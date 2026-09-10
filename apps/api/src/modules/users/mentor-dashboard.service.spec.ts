@@ -1,13 +1,20 @@
 import { NotFoundException } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
+import { pendingForMentorWhere } from "../assignments/mentor-review-scope";
 import { UsersService } from "./users.service";
 
 function build() {
   const prisma = {
     user: { findFirst: vi.fn() },
+    enrollment: { findMany: vi.fn().mockResolvedValue([]) },
   };
   const service = new UsersService({} as never, prisma as never);
   return { prisma, service };
+}
+
+/** نداءات `findFirst`: الأول بوابة العلاقة، والثاني الملف نفسه بنطاقه. */
+function detailSelect(prisma: ReturnType<typeof build>["prisma"]) {
+  return prisma.user.findFirst.mock.calls[1]?.[0].select;
 }
 
 describe("UsersService.mentorStudentDetail", () => {
@@ -61,6 +68,94 @@ describe("UsersService.mentorStudentDetail", () => {
     await expect(
       service.mentorStudentDetail("mentor-1", "student-2"),
     ).rejects.toBeInstanceOf(NotFoundException);
+    // لا استعلام لنطاق ولا لملفّ بعد رفض البوابة.
+    expect(prisma.enrollment.findMany).not.toHaveBeenCalled();
+    expect(prisma.user.findFirst).toHaveBeenCalledTimes(1);
+  });
+});
+
+/*
+ * سيناريو المراجعة: تسجيلٌ نشط واحد مع المرشد كان يفتح الملف كاملاً —
+ * كل تسجيلات الطالب وكل تسليماته بدرجاتها وتعليقاتها، ومنها ما يخصّ مرشدين
+ * آخرين في دورات أخرى.
+ */
+describe("UsersService.mentorStudentDetail — نطاق الإرشاد", () => {
+  it("مرشد الدورة يرى تسجيلات دوراته وتسليماتها وحدها", async () => {
+    const { prisma, service } = build();
+    prisma.user.findFirst
+      .mockResolvedValueOnce({ id: "student-1", assignedMentors: [] })
+      .mockResolvedValueOnce({ id: "student-1" });
+    prisma.enrollment.findMany.mockResolvedValue([{ courseId: "course-a" }]);
+
+    await service.mentorStudentDetail("mentor-1", "student-1");
+
+    expect(prisma.enrollment.findMany.mock.calls[0]?.[0].where).toEqual({
+      studentId: "student-1",
+      deletedAt: null,
+      OR: [{ mentorId: "mentor-1" }, { course: { mentorId: "mentor-1" } }],
+    });
+    const select = detailSelect(prisma);
+    expect(select.enrollments.where).toEqual({
+      deletedAt: null,
+      courseId: { in: ["course-a"] },
+    });
+    expect(select.submissions.where).toEqual({
+      assignment: { courseId: { in: ["course-a"] } },
+    });
+    // الجلسات: ما قدّمه هذا المرشد وحده.
+    expect(select.sessionParticipation.where).toEqual({
+      session: { mentorId: "mentor-1", deletedAt: null },
+    });
+  });
+
+  it("الإسناد المباشر إرشادٌ شامل: الملف كاملاً بلا حصر بالدورات", async () => {
+    const { prisma, service } = build();
+    prisma.user.findFirst
+      .mockResolvedValueOnce({
+        id: "student-1",
+        assignedMentors: [{ mentorId: "mentor-1" }],
+      })
+      .mockResolvedValueOnce({ id: "student-1" });
+
+    await service.mentorStudentDetail("mentor-1", "student-1");
+
+    expect(prisma.enrollment.findMany).not.toHaveBeenCalled();
+    const select = detailSelect(prisma);
+    expect(select.enrollments.where).toEqual({ deletedAt: null });
+    expect(select.submissions.where).toEqual({});
+  });
+
+  it("لا دورات في النطاق ⇒ لا تسليمات، لا كلّها", async () => {
+    const { prisma, service } = build();
+    prisma.user.findFirst
+      .mockResolvedValueOnce({ id: "student-1", assignedMentors: [] })
+      .mockResolvedValueOnce({ id: "student-1" });
+
+    await service.mentorStudentDetail("mentor-1", "student-1");
+
+    expect(detailSelect(prisma).submissions.where).toEqual({
+      assignment: { courseId: { in: [] } },
+    });
+  });
+});
+
+describe("UsersService.mentorDashboard", () => {
+  it("عدّاد المراجعة يطابق شرط الطابور نفسه", async () => {
+    const count = vi.fn().mockResolvedValue(4);
+    const prisma = {
+      mentorStudent: { findMany: vi.fn().mockResolvedValue([]) },
+      enrollment: { findMany: vi.fn().mockResolvedValue([]) },
+      assignmentSubmission: { count },
+      $transaction: vi.fn((queries: Promise<unknown>[]) => Promise.all(queries)),
+    };
+    const service = new UsersService({} as never, prisma as never);
+
+    const result = await service.mentorDashboard("mentor-1");
+
+    expect(result.pendingSubmissions).toBe(4);
+    expect(count.mock.calls[0]?.[0].where).toEqual(pendingForMentorWhere("mentor-1"));
+    // الإسناد المنتهي لا يُحتسب.
+    expect(JSON.stringify(count.mock.calls[0]?.[0].where)).toContain('"deletedAt":null');
   });
 });
 

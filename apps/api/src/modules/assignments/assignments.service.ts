@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Assignment, AssignmentSubmission, Prisma } from '@prisma/client';
+import type { Assignment, AssignmentSubmission } from '@prisma/client';
 import { SOCKET_EVENTS } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
 import {
@@ -18,6 +18,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { BadgeDispatcher } from '../badges/badge.dispatcher';
 import { CertificateDispatcher } from '../certificates/certificate.dispatcher';
+import { pendingForMentorWhere } from './mentor-review-scope';
 import type {
   CreateAssignmentDto,
   ListPendingSubmissionsQuery,
@@ -215,19 +216,7 @@ export class AssignmentsService {
      * أُضيف. ويُبنى مرّة ليُستعمل في العدّ والجلب معاً: شرطان متفرّقان
      * يتباعدان يوم يُعدَّل أحدهما، فيصير `total` لا يصف الصفحات التي تُعرض.
      */
-    const where: Prisma.AssignmentSubmissionWhereInput = {
-      status: 'SUBMITTED',
-      OR: [
-        { student: { assignedMentors: { some: { mentorId } } } },
-        {
-          assignment: {
-            course: {
-              OR: [{ mentorId }, { createdById: mentorId }],
-            },
-          },
-        },
-      ],
-    };
+    const where = pendingForMentorWhere(mentorId);
 
     const [items, total] = await this.prisma.$transaction([
       this.prisma.assignmentSubmission.findMany({

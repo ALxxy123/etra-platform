@@ -44,6 +44,17 @@ export interface ISessionsRepository {
   ): Promise<SessionWithRelations[]>;
   /** الجلسات الجماعية المفتوحة للانضمام (لم تمتلئ ولم يبدأ وقتها) */
   listOpenGroupSessions(now: Date): Promise<SessionWithRelations[]>;
+  /**
+   * من بين `studentIds`: من يملك الآن تسجيلاً نشطاً في الدورة.
+   *
+   * صفّ المشاركة في جلسة الدورة سجلٌّ تاريخي لا إذن — يبقى بعد سحب الوصول
+   * لمن حضر. فكل قرار «هل يرى/يُشعَر هذا الطالب» في جلسة دورة يمرّ من هنا.
+   */
+  filterActiveCourseStudents(
+    courseId: string,
+    studentIds: string[],
+    now: Date,
+  ): Promise<string[]>;
 
   // ---- المشاركون ----
   countParticipants(sessionId: string): Promise<number>;

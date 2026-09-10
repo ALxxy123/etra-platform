@@ -2,6 +2,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -15,6 +16,7 @@ import {
   COURSES_REPOSITORY,
   type CourseWithCategory,
   type ICoursesRepository,
+  type MentorHandoverPreview,
 } from './courses.repository';
 
 type PrivateCourseField = 'discordUrl' | 'createdById' | 'streampayProductId';
@@ -90,6 +92,8 @@ export type CatalogSort = keyof typeof CATALOG_SORTS;
 
 @Injectable()
 export class CoursesService {
+  private readonly logger = new Logger(CoursesService.name);
+
   constructor(
     @Inject(COURSES_REPOSITORY)
     private readonly courses: ICoursesRepository,
@@ -228,13 +232,33 @@ export class CoursesService {
       ...(mentorId === undefined ? {} : relationFor('mentor', mentorId)),
       ...(rest.status === 'PUBLISHED' ? { publishedAt: new Date() } : {}),
     } as Prisma.CourseUpdateInput;
-    // `Enrollment.mentorId` نسخةٌ من مرشد الدورة لحظة التسجيل، فتغيير المرشد
-    // وحده كان يُبقي الطلاب في «طلابي» عند القديم ويُغيّبهم عن الجديد.
-    return this.guardSlug(() =>
-      mentorId === undefined
-        ? this.courses.update(id, data)
-        : this.courses.updateWithMentorHandover(id, data, mentorId),
+    if (mentorId === undefined) {
+      return this.guardSlug(() => this.courses.update(id, data));
+    }
+    // `Enrollment.mentorId` و`LiveSession.mentorId` نسختان من مرشد الدورة
+    // لحظة الإنشاء، فتغيير المرشد وحده كان يُبقي الطلاب في «طلابي» والجدول
+    // في يد القديم، ويردّ على الجديد ٤٠٣ حين يدير جلسات معسكره.
+    const { course, moved } = await this.guardSlug(() =>
+      this.courses.updateWithMentorHandover(id, data, mentorId),
     );
+    if (moved.enrollments || moved.sessions) {
+      this.logger.log(
+        `نقل مرشد الدورة ${id} إلى ${mentorId ?? 'بلا مرشد'}: ` +
+          `${moved.enrollments} تسجيل و${moved.sessions} جلسة قادمة (بواسطة ${user.id})`,
+      );
+    }
+    return course;
+  }
+
+  /** أثر تغيير المرشد قبل الحفظ — للأدمن وحده (يحرسه الدور على المسار). */
+  async previewMentorHandover(
+    id: string,
+    mentorId: string | null,
+  ): Promise<MentorHandoverPreview> {
+    const preview = await this.courses.previewMentorHandover(id, mentorId);
+    if (!preview) throw new NotFoundException('الدورة غير موجودة');
+    if (mentorId && !preview.to) throw new NotFoundException('المرشد غير موجود');
+    return preview;
   }
 
   /** يرمي إن لم يكن للمستخدم صلاحية إدارة الدورة — للمسارات التي تقرأ فقط. */

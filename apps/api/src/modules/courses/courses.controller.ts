@@ -296,6 +296,20 @@ export class CoursesController {
     return this.courses.create(dto, user);
   }
 
+  /**
+   * أثر تغيير مرشد الدورة قبل الحفظ: من ينتقل من الطلاب، ومن يبقى مع مرشد
+   * ثالث، وأيّ الجلسات تنتقل وأيّها تبقى. غياب `mentorId` = إلغاء الإسناد.
+   */
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get(':id/mentor-handover/preview')
+  previewMentorHandover(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('mentorId', new ParseUUIDPipe({ optional: true })) mentorId?: string,
+  ) {
+    return this.courses.previewMentorHandover(id, mentorId ?? null);
+  }
+
   @ApiBearerAuth()
   @Roles(ROLES.ADMIN, ROLES.MENTOR)
   @Patch(':id')

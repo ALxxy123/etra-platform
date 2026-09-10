@@ -43,18 +43,47 @@ export class SessionAccessService {
     throw new ForbiddenException('ليست لديك صلاحية إدارة هذه الجلسة');
   }
 
-  /** يراها المدير، ومرشدها، وكل مشارك مسجَّل فيها. */
+  /**
+   * يراها المدير، ومرشدها، والمشارك فيها — بشرط أن يملك الآن وصولاً لدورتها
+   * إن كانت جلسة دورة (`ensureCurrentAccess`).
+   */
   async ensureCanView(
     user: AuthUser,
     sessionId: string,
+    now: Date = new Date(),
   ): Promise<SessionWithRelations> {
     const session = await this.getSessionOrThrow(sessionId);
     if (user.role === ROLES.ADMIN) return session;
     if (session.mentorId === user.id) return session;
     if (session.participants.some((p) => p.studentId === user.id)) {
+      await this.ensureCurrentAccess(user.id, session, now);
       return session;
     }
     throw new ForbiddenException('لست مشاركاً في هذه الجلسة');
+  }
+
+  /**
+   * صفّ المشاركة في جلسة الدورة سجلٌّ تاريخي لا إذن.
+   *
+   * سحب الوصول يُبقي صفوف من حضر وصفوف الجلسات المنتهية (حذفها يزوّر تاريخ
+   * الحضور ومقاييس المعسكر)، فلو كفى الصفّ وحده لبقي المسحوب يقرأ الملخّص
+   * والتسجيل، ويسجّل حضوره، ويصله التذكير. الجلسة بلا دورة لا يمسّها هذا:
+   * وصولها يأتي من الحجز نفسه.
+   */
+  async ensureCurrentAccess(
+    studentId: string,
+    session: { courseId: string | null },
+    now: Date = new Date(),
+  ): Promise<void> {
+    if (session.courseId == null) return;
+    const active = await this.repository.filterActiveCourseStudents(
+      session.courseId,
+      [studentId],
+      now,
+    );
+    if (active.length === 0) {
+      throw new ForbiddenException('انتهى وصولك إلى هذا المعسكر');
+    }
   }
 
   /** فتحة التقويم يملكها مرشدها وحده (أو المدير). */

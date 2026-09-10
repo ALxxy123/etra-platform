@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common';
 import { ROLES } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
 import { describe, expect, it, vi } from 'vitest';
@@ -239,9 +240,10 @@ describe('CoursesService.update — نقل المرشد ينقل طلابه', ()
     const repository = {
       findBySlug: vi.fn().mockResolvedValue(null),
       update: vi.fn().mockImplementation((_id, data) => Promise.resolve(data)),
-      updateWithMentorHandover: vi
-        .fn()
-        .mockImplementation((_id, data) => Promise.resolve(data)),
+      updateWithMentorHandover: vi.fn().mockImplementation((_id, data) =>
+        Promise.resolve({ course: data, moved: { enrollments: 3, sessions: 2 } }),
+      ),
+      previewMentorHandover: vi.fn(),
     };
     const access = { ensureCanManageCourse: vi.fn().mockResolvedValue(undefined) };
     return {
@@ -249,6 +251,42 @@ describe('CoursesService.update — نقل المرشد ينقل طلابه', ()
       service: new CoursesService(repository as never, access as never),
     };
   }
+
+  it('يعيد الدورة نفسها — شكل الاستجابة لا يتغيّر بالنقل', async () => {
+    const { service } = updateService();
+
+    const result = await service.update('course-1', { mentorId: 'm2' } as never, admin);
+
+    expect(result).toMatchObject({ mentor: { connect: { id: 'm2' } } });
+    expect(result).not.toHaveProperty('moved');
+  });
+
+  it('المعاينة: دورة غير موجودة ⇒ 404', async () => {
+    const { repository, service } = updateService();
+    repository.previewMentorHandover.mockResolvedValue(null);
+
+    await expect(service.previewMentorHandover('missing', 'm2')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('المعاينة: مرشد غير موجود ⇒ 404 لا أرقام مضلّلة', async () => {
+    const { repository, service } = updateService();
+    repository.previewMentorHandover.mockResolvedValue({ changes: true, to: null });
+
+    await expect(service.previewMentorHandover('course-1', 'ghost')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('المعاينة: إلغاء الإسناد مقبول بلا مرشد هدف', async () => {
+    const { repository, service } = updateService();
+    const preview = { changes: true, to: null, from: { id: 'm1', fullName: 'أ' } };
+    repository.previewMentorHandover.mockResolvedValue(preview);
+
+    await expect(service.previewMentorHandover('course-1', null)).resolves.toBe(preview);
+    expect(repository.previewMentorHandover).toHaveBeenCalledWith('course-1', null);
+  });
 
   it('الأدمن يغيّر المرشد فيُنقل الطلاب معه', async () => {
     const { repository, service } = updateService();

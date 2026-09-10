@@ -72,7 +72,7 @@ export class SessionsService {
   }
 
   async getOne(user: AuthUser, id: string): Promise<SessionWithRelations> {
-    const session = await this.access.ensureCanView(user, id);
+    const session = await this.access.ensureCanView(user, id, this.now());
     return user.role === 'STUDENT'
       ? redactCourseMeetingUrl(session, this.now())
       : session;
@@ -134,9 +134,9 @@ export class SessionsService {
     // ربط الجلسة بدورة يمنح مسجّليها وصولاً إليها، فيلزم أن يملك المرشد تلك
     // الدورة. بدون هذا الفحص كان أي مرشد يُلحق جلسة بأي دورة فيبلغ بها
     // مسجّلي معسكر ليس له.
-    if (dto.courseId) {
-      await this.courseAccess.ensureCanManageCourse(user, dto.courseId);
-    }
+    const course = dto.courseId
+      ? await this.courseAccess.ensureCanManageCourse(user, dto.courseId)
+      : null;
 
     const session = await this.repository.create({
       title: dto.title,
@@ -146,7 +146,7 @@ export class SessionsService {
       startAt: dto.startAt,
       endAt: dto.endAt,
       meetingUrl: dto.meetingUrl,
-      mentor: { connect: { id: user.id } },
+      mentor: { connect: { id: this.courseSessionMentorId(user, course) } },
       ...(dto.courseId ? { course: { connect: { id: dto.courseId } } } : {}),
     });
 
@@ -173,7 +173,8 @@ export class SessionsService {
     courseId: string,
     dto: BatchSessionsDto,
   ): Promise<LiveSession[]> {
-    await this.courseAccess.ensureCanManageCourse(user, courseId);
+    const course = await this.courseAccess.ensureCanManageCourse(user, courseId);
+    const mentorId = this.courseSessionMentorId(user, course);
     for (const row of dto.sessions) {
       this.ensureFuture(row.startAt, `موعد «${row.title}» مضى — اختر وقتاً قادماً`);
     }
@@ -204,7 +205,7 @@ export class SessionsService {
         startAt: row.startAt,
         endAt: row.endAt,
         meetingUrl: row.meetingUrl,
-        mentor: { connect: { id: user.id } },
+        mentor: { connect: { id: mentorId } },
         course: { connect: { id: courseId } },
       })),
     );
@@ -426,6 +427,8 @@ export class SessionsService {
 
     const participant = await this.repository.findParticipant(sessionId, userId);
     if (!participant) throw new NotFoundException('لست مشاركاً في هذه الجلسة');
+    // صفّ مشاركة بقي بعد سحب الوصول لا يمنح حضوراً جديداً.
+    await this.access.ensureCurrentAccess(userId, session, this.now());
     if (participant.attended) return;
 
     await this.repository.setAttendance(sessionId, userId, true);
@@ -550,14 +553,40 @@ export class SessionsService {
     }
   }
 
+  /**
+   * مرشد جلسة الدورة هو مرشدها المسنَد حين يُنشئها الأدمن نيابةً عنه.
+   *
+   * كانت الجلسة تُسند لمنشئها دائماً، فجدولٌ بناه الأدمن يصير «جلسات الأدمن»:
+   * لا تظهر في «جلساتي» عند المرشد، ويردّ عليه ٤٠٣ حين يعدّلها أو يُنهيها.
+   * المرشد الذي يُنشئ بنفسه يبقى هو المرشد.
+   */
+  private courseSessionMentorId(
+    user: AuthUser,
+    course: { mentorId: string | null } | null | undefined,
+  ): string {
+    if (user.role === 'ADMIN' && course?.mentorId) return course.mentorId;
+    return user.id;
+  }
+
   private async notifyParticipants(
     session: SessionWithRelations,
     title: string,
     message: string,
   ): Promise<void> {
+    const ids = session.participants.map((participant) => participant.studentId);
+    // جلسة الدورة: من سُحب وصوله يبقى صفّه للتاريخ، لكنه لا يُبلَّغ بملخّص
+    // أو تسجيل لم يعد يحقّ له فتحه.
+    const recipients =
+      session.courseId != null
+        ? await this.repository.filterActiveCourseStudents(
+            session.courseId,
+            ids,
+            this.now(),
+          )
+        : ids;
     // كتابة واحدة لكل المشاركين — لا صفّاً لكل طالب. جلسة معسكر قد تضمّ مئات.
     await this.notifications.createForUsers(
-      session.participants.map((participant) => participant.studentId),
+      recipients,
       {
         type: 'SYSTEM',
         title,

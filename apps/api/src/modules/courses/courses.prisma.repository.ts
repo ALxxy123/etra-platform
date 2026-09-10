@@ -1,10 +1,45 @@
 import { Injectable } from '@nestjs/common';
 import type { Course, Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { activeEnrollmentWhere } from '../enrollments/enrollment-active';
 import type {
   CourseWithCategory,
   ICoursesRepository,
+  MentorHandoverPreview,
+  MentorHandoverResult,
 } from './courses.repository';
+
+/**
+ * التسجيلات التي تتبع مرشد الدورة: من كان مع السابق أو بلا مرشد. الإسناد
+ * الفردي لمرشد ثالث (`assignMentor` بدورة محدّدة) قرارٌ مستقلّ لا يُمسّ.
+ */
+export function handoverEnrollmentsWhere(
+  courseId: string,
+  fromMentorId: string | null,
+): Prisma.EnrollmentWhereInput {
+  return {
+    courseId,
+    OR: [{ mentorId: fromMentorId }, { mentorId: null }],
+  };
+}
+
+/**
+ * جلسات الدورة التي تنتقل مع المرشد: مجدولة ولم تنتهِ بعد. المكتملة والملغاة
+ * والتي مضى وقتها تبقى لمن قدّمها — نسبتها إليه تاريخ، ونشر تسجيلها حقّه.
+ */
+export function futureCourseSessionsWhere(
+  courseId: string,
+  toMentorId: string,
+  now: Date,
+): Prisma.LiveSessionWhereInput {
+  return {
+    courseId,
+    deletedAt: null,
+    status: 'SCHEDULED',
+    endAt: { gt: now },
+    mentorId: { not: toMentorId },
+  };
+}
 
 @Injectable()
 export class PrismaCoursesRepository implements ICoursesRepository {
@@ -27,32 +62,114 @@ export class PrismaCoursesRepository implements ICoursesRepository {
   }
 
   /**
-   * معاملة واحدة: لو نجح تغيير المرشد وفشل نقل التسجيلات لبقي الطلاب عند
-   * مرشدٍ لم يعد يملك الدورة. الملغاة تُنقل أيضاً — «طلابي» يقرأ كل تسجيل،
-   * وبقاؤها عند القديم هو العيب نفسه.
+   * معاملة واحدة: لو نجح تغيير المرشد وفشل نقل التسجيلات أو الجلسات لبقي
+   * الطلاب أو الجدول عند مرشدٍ لم يعد يملك الدورة. الملغاة تُنقل أيضاً —
+   * إعادة الوصول تُحييها، فبقاؤها عند القديم يعيد العيب نفسه لاحقاً.
    */
   updateWithMentorHandover(
     id: string,
     data: Prisma.CourseUpdateInput,
     mentorId: string | null,
-  ): Promise<Course> {
+  ): Promise<MentorHandoverResult> {
     return this.prisma.$transaction(async (tx) => {
+      const now = new Date();
       const before = await tx.course.findUniqueOrThrow({
         where: { id },
         select: { mentorId: true },
       });
       const course = await tx.course.update({ where: { id }, data });
-      if (before.mentorId !== mentorId) {
+      const moved = { enrollments: 0, sessions: 0 };
+      if (before.mentorId === mentorId) return { course, moved };
+
+      moved.enrollments = (
         await tx.enrollment.updateMany({
+          where: handoverEnrollmentsWhere(id, before.mentorId),
+          data: { mentorId },
+        })
+      ).count;
+      // `LiveSession.mentorId` إلزامي: إلغاء الإسناد لا يجد من يستلم الجدول،
+      // فيبقى عند مرشده ويديره الأدمن.
+      if (mentorId !== null) {
+        moved.sessions = (
+          await tx.liveSession.updateMany({
+            where: futureCourseSessionsWhere(id, mentorId, now),
+            data: { mentorId },
+          })
+        ).count;
+      }
+      return { course, moved };
+    });
+  }
+
+  async previewMentorHandover(
+    id: string,
+    mentorId: string | null,
+  ): Promise<MentorHandoverPreview | null> {
+    const now = new Date();
+    const course = await this.prisma.course.findFirst({
+      where: { id, deletedAt: null },
+      select: {
+        mentorId: true,
+        mentor: { select: { id: true, fullName: true } },
+      },
+    });
+    if (!course) return null;
+
+    const from = course.mentorId;
+    const changes = from !== mentorId;
+    const [to, moving, keptWithOtherMentor, futureMoving, pastStaying] =
+      await Promise.all([
+        mentorId
+          ? this.prisma.user.findFirst({
+              where: { id: mentorId, deletedAt: null },
+              select: { id: true, fullName: true },
+            })
+          : null,
+        changes
+          ? this.prisma.enrollment.count({
+              // العدد المعروض للنشطين وحدهم: الملغاة تنتقل معهم لكنها بلا
+              // وصول، وذكرها في «سينتقلون» يضخّم الأثر في عين الأدمن.
+              where: {
+                AND: [
+                  handoverEnrollmentsWhere(id, from),
+                  activeEnrollmentWhere(now),
+                ],
+              },
+            })
+          : 0,
+        this.prisma.enrollment.count({
           where: {
             courseId: id,
-            OR: [{ mentorId: before.mentorId }, { mentorId: null }],
+            ...activeEnrollmentWhere(now),
+            AND: [
+              { mentorId: { not: null } },
+              ...(from ? [{ mentorId: { not: from } }] : []),
+              ...(mentorId ? [{ mentorId: { not: mentorId } }] : []),
+            ],
           },
-          data: { mentorId },
-        });
-      }
-      return course;
-    });
+        }),
+        changes && mentorId
+          ? this.prisma.liveSession.count({
+              where: futureCourseSessionsWhere(id, mentorId, now),
+            })
+          : 0,
+        this.prisma.liveSession.count({
+          where: {
+            courseId: id,
+            deletedAt: null,
+            status: { not: 'CANCELLED' },
+            OR: [{ status: { not: 'SCHEDULED' } }, { endAt: { lte: now } }],
+          },
+        }),
+      ]);
+
+    return {
+      changes,
+      from: course.mentor,
+      to,
+      enrollments: { moving, keptWithOtherMentor },
+      sessions: { futureMoving, pastStaying },
+    };
   }
 
   /**

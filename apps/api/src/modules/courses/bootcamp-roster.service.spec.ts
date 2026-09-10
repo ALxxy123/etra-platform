@@ -54,13 +54,14 @@ describe('BootcampRosterService — إدراج المشاركين', () => {
 
     await roster.addEnrolledToSession('session-9', 'course-1');
 
-    // الملغى والمحذوف لا يدخلان السجلّ.
+    // الملغى والمحذوف والمنتهية صلاحيته لا يدخلون السجلّ.
     expect(prisma.enrollment.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
           courseId: 'course-1',
           deletedAt: null,
           status: { in: ['ACTIVE', 'COMPLETED'] },
+          OR: expect.arrayContaining([{ expiresAt: null }]),
         }),
       }),
     );

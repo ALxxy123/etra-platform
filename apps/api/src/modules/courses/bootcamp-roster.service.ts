@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { activeEnrollmentWhere } from '../enrollments/enrollment-active';
 
 /**
  * سجلّ مشاركي المعسكر.
@@ -49,11 +50,8 @@ export class BootcampRosterService {
     courseId: string,
   ): Promise<number> {
     const enrollments = await this.prisma.enrollment.findMany({
-      where: {
-        courseId,
-        deletedAt: null,
-        status: { in: ['ACTIVE', 'COMPLETED'] },
-      },
+      // تعريف «النشط» الواحد — يشمل انتهاء الصلاحية لا الحالة وحدها.
+      where: { courseId, ...activeEnrollmentWhere() },
       select: { studentId: true },
     });
     if (enrollments.length === 0) return 0;

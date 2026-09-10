@@ -15,12 +15,25 @@ function session(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function build(byReminder: { dayBefore?: unknown[]; beforeStart?: unknown[] } = {}) {
+function build(
+  byReminder: { dayBefore?: unknown[]; beforeStart?: unknown[] } = {},
+  /** طلاب سُحب وصولهم — لا تسجيل نشط لهم في أي دورة. */
+  revoked: string[] = [],
+) {
   const findMany = vi.fn().mockImplementation(({ where }) =>
     Promise.resolve(
       where.remindedDayBeforeAt === null
         ? (byReminder.dayBefore ?? [])
         : (byReminder.beforeStart ?? []),
+    ),
+  );
+  const enrollmentFindMany = vi.fn().mockImplementation(({ where }) =>
+    Promise.resolve(
+      (where.courseId.in as string[]).flatMap((courseId) =>
+        (where.studentId.in as string[])
+          .filter((studentId) => !revoked.includes(studentId))
+          .map((studentId) => ({ courseId, studentId })),
+      ),
     ),
   );
   const update = vi.fn().mockResolvedValue({});
@@ -29,10 +42,13 @@ function build(byReminder: { dayBefore?: unknown[]; beforeStart?: unknown[] } = 
     .fn()
     .mockImplementation((userIds: string[]) => Promise.resolve(userIds.length));
   const service = new SessionRemindersService(
-    { liveSession: { findMany, update } } as never,
+    {
+      liveSession: { findMany, update },
+      enrollment: { findMany: enrollmentFindMany },
+    } as never,
     { create, createForUsers } as never,
   );
-  return { service, findMany, update, create, createForUsers };
+  return { service, findMany, enrollmentFindMany, update, create, createForUsers };
 }
 
 describe('تذكيرات الجلسات', () => {
@@ -107,6 +123,32 @@ describe('تذكيرات الجلسات', () => {
 
     await expect(service.dispatch(NOW)).resolves.toBe(1);
     expect(createForUsers.mock.calls[0]![1].message).toContain('اليوم الأول');
+  });
+
+  it('لا يذكّر مَن سُحب وصوله وإن بقي صفّ مشاركته', async () => {
+    // صفّ المشاركة يبقى بعد السحب لمن حضر أو حين تفشل مزامنة السجلّ بصمت.
+    const { service, createForUsers, enrollmentFindMany } = build(
+      { dayBefore: [session()] },
+      ['st-2'],
+    );
+
+    await expect(service.dispatch(NOW)).resolves.toBe(1);
+    expect(createForUsers.mock.calls[0]![0]).toEqual(['st-1']);
+    // استعلام واحد للدفعة كلّها بتعريف «النشط» الموحّد.
+    expect(enrollmentFindMany).toHaveBeenCalledTimes(1);
+    expect(enrollmentFindMany.mock.calls[0]![0].where).toMatchObject({
+      deletedAt: null,
+      status: { in: ['ACTIVE', 'COMPLETED'] },
+    });
+  });
+
+  it('لا يستعلم عن التسجيلات لجلسات فردية بلا دورة', async () => {
+    const { service, enrollmentFindMany } = build({
+      dayBefore: [session({ course: null, courseId: null })],
+    });
+
+    await service.dispatch(NOW);
+    expect(enrollmentFindMany).not.toHaveBeenCalled();
   });
 
   it('لا يفعل شيئاً حين لا جلسات مستحقّة', async () => {

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { activeEnrollmentWhere } from '../enrollments/enrollment-active';
 import { NotificationsService } from '../notifications/notifications.service';
 
 /** «قبل يوم» و«قبل ربع ساعة» — العتبتان اللتان يُرسَل عندهما التذكير. */
@@ -62,6 +63,8 @@ export class SessionRemindersService {
       take: BATCH,
     });
 
+    const allowed = await this.activeCourseStudents(sessions, now);
+
     let sent = 0;
     for (const session of sessions) {
       // الختم أولاً: فشل الإشعار بعده يعني تذكيراً ضائعاً، وفشله قبله يعني
@@ -77,8 +80,15 @@ export class SessionRemindersService {
 
       // كتابة واحدة لكل مشاركي الجلسة: الدورة تمرّ على مئة جلسة، وصفٌّ لكل
       // طالب في كلٍّ منها يعني عشرة آلاف `INSERT` في تكّة كرون واحدة.
+      const recipients = session.participants
+        .map((participant) => participant.studentId)
+        .filter(
+          (studentId) =>
+            session.courseId == null ||
+            allowed.has(`${session.courseId}:${studentId}`),
+        );
       sent += await this.notifications.createForUsers(
-        session.participants.map((participant) => participant.studentId),
+        recipients,
         {
           type: 'SYSTEM',
           title: isDayBefore ? 'جلستك غداً' : 'جلستك تبدأ بعد قليل',
@@ -96,6 +106,39 @@ export class SessionRemindersService {
       );
     }
     return sent;
+  }
+
+  /**
+   * أزواج «دورة:طالب» ذات التسجيل النشط، باستعلام واحد للدفعة كلّها.
+   *
+   * صفّ المشاركة في جلسة الدورة يبقى بعد سحب الوصول لمن حضر (أو حين تفشل
+   * مزامنة السجلّ بصمت)، فلا يكفي وحده لتذكير أحد بجلسة لم يعد يحقّ له دخولها.
+   */
+  private async activeCourseStudents(
+    sessions: Array<{
+      courseId: string | null;
+      participants: Array<{ studentId: string }>;
+    }>,
+    now: Date,
+  ): Promise<Set<string>> {
+    const courseIds = new Set<string>();
+    const studentIds = new Set<string>();
+    for (const session of sessions) {
+      if (session.courseId == null) continue;
+      courseIds.add(session.courseId);
+      session.participants.forEach((p) => studentIds.add(p.studentId));
+    }
+    if (courseIds.size === 0 || studentIds.size === 0) return new Set();
+
+    const rows = await this.prisma.enrollment.findMany({
+      where: {
+        courseId: { in: [...courseIds] },
+        studentId: { in: [...studentIds] },
+        ...activeEnrollmentWhere(now),
+      },
+      select: { courseId: true, studentId: true },
+    });
+    return new Set(rows.map((row) => `${row.courseId}:${row.studentId}`));
   }
 }
 

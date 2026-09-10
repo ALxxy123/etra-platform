@@ -4,6 +4,7 @@ import type { Prisma, User } from "@prisma/client";
 import type { Role, UserStatus } from "@etra/constants";
 import type { PaginatedResult } from "@etra/types";
 import { PrismaService } from "../../database/prisma/prisma.service";
+import { pendingForMentorWhere } from "../assignments/mentor-review-scope";
 import { activeEnrollmentWhere } from "../enrollments/enrollment-active";
 import { USERS_REPOSITORY, type IUsersRepository } from "./users.repository";
 
@@ -93,11 +94,10 @@ export class UsersService {
     const [students, pendingSubmissions, reviewedSubmissions] =
       await Promise.all([
         this.listStudentsForMentor(mentorId),
+        // الشرط نفسه الذي يبني طابور المراجعة — كان هنا شرطٌ أضيق يُغفل طلاب
+        // المعسكر، فيقول العدّاد «لا شيء» والطابور ممتلئ.
         this.prisma.assignmentSubmission.count({
-          where: {
-            status: "SUBMITTED",
-            student: { assignedMentors: { some: { mentorId } } },
-          },
+          where: pendingForMentorWhere(mentorId),
         }),
         this.prisma.assignmentSubmission.count({
           where: { reviewedById: mentorId },
@@ -112,8 +112,22 @@ export class UsersService {
     };
   }
 
+  /**
+   * ملف الطالب كما يراه مرشده — **في حدود إرشاده**.
+   *
+   * البوابة علاقة قائمة (إسناد مباشر أو تسجيل نشط يتبعه). وما وراءها يُقيَّد
+   * بالنطاق: كان يكفي تسجيلٌ واحد مع المرشد ليرى كل تسجيلات الطالب وكل
+   * تسليماته بدرجاتها وتعليقاتها، ومنها ما صحّحه مرشدون آخرون لدورات لا شأن
+   * له بها.
+   *
+   * - **إسناد مباشر** (`MentorStudent`): إرشادٌ شامل للطالب بقرار الأدمن ⇒
+   *   الملف كاملاً.
+   * - **غير ذلك**: دورات الطالب التي يرشده فيها هذا المرشد (بالتسجيل أو
+   *   بإسناد الدورة إليه)، وتسليماته في تلك الدورات وحدها.
+   * - الجلسات: ما قدّمه هذا المرشد وحده في الحالتين.
+   */
   async mentorStudentDetail(mentorId: string, studentId: string) {
-    const student = await this.prisma.user.findFirst({
+    const link = await this.prisma.user.findFirst({
       where: {
         id: studentId,
         deletedAt: null,
@@ -126,12 +140,41 @@ export class UsersService {
       },
       select: {
         id: true,
+        assignedMentors: {
+          where: { mentorId, deletedAt: null },
+          select: { mentorId: true },
+        },
+      },
+    });
+    if (!link) {
+      throw new NotFoundException("الطالب غير مرتبط بهذا المرشد");
+    }
+
+    const direct = (link.assignedMentors?.length ?? 0) > 0;
+    const courseIds = direct
+      ? null
+      : (
+          await this.prisma.enrollment.findMany({
+            where: {
+              studentId,
+              deletedAt: null,
+              OR: [{ mentorId }, { course: { mentorId } }],
+            },
+            select: { courseId: true },
+          })
+        ).map((row) => row.courseId);
+    const inScope = courseIds === null ? {} : { courseId: { in: courseIds } };
+
+    const student = await this.prisma.user.findFirst({
+      where: { id: studentId, deletedAt: null },
+      select: {
+        id: true,
         fullName: true,
         email: true,
         status: true,
         lastLoginAt: true,
         enrollments: {
-          where: { deletedAt: null },
+          where: { deletedAt: null, ...inScope },
           orderBy: { enrolledAt: "desc" },
           select: {
             id: true,
@@ -143,6 +186,7 @@ export class UsersService {
           },
         },
         submissions: {
+          where: courseIds === null ? {} : { assignment: inScope },
           orderBy: { updatedAt: "desc" },
           select: {
             id: true,

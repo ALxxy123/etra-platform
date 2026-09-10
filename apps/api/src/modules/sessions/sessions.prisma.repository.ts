@@ -7,6 +7,7 @@ import type {
   SessionParticipant,
 } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { activeEnrollmentWhere } from '../enrollments/enrollment-active';
 import type {
   ISessionsRepository,
   SessionListFilter,
@@ -25,6 +26,28 @@ const SESSION_INCLUDE = {
   },
   actionItems: { orderBy: { order: 'asc' } },
 } satisfies Prisma.LiveSessionInclude;
+
+/**
+ * جلسات يراها الطالب **الآن**: جلسة بلا دورة يكفيها صفّ المشاركة، وجلسة
+ * الدورة تشترط معه تسجيلاً نشطاً. صفّ المشاركة يبقى بعد سحب الوصول لمن حضر
+ * (للتاريخ والمقاييس)، فلو كفى وحده لبقي المسحوب يقرأ الملخّص والتسجيل.
+ */
+function visibleToStudentWhere(
+  studentId: string,
+  now: Date,
+): Prisma.LiveSessionWhereInput {
+  return {
+    participants: { some: { studentId } },
+    OR: [
+      { courseId: null },
+      {
+        course: {
+          enrollments: { some: { studentId, ...activeEnrollmentWhere(now) } },
+        },
+      },
+    ],
+  };
+}
 
 @Injectable()
 export class PrismaSessionsRepository implements ISessionsRepository {
@@ -112,7 +135,7 @@ export class PrismaSessionsRepository implements ISessionsRepository {
     return this.prisma.liveSession.findMany({
       where: {
         deletedAt: null,
-        participants: { some: { studentId } },
+        ...visibleToStudentWhere(studentId, filter.now),
         ...this.scopeWhere(filter),
       },
       include: SESSION_INCLUDE,
@@ -141,6 +164,23 @@ export class PrismaSessionsRepository implements ISessionsRepository {
       orderBy: { startAt: 'asc' },
       take: 50,
     }) as Promise<SessionWithRelations[]>;
+  }
+
+  async filterActiveCourseStudents(
+    courseId: string,
+    studentIds: string[],
+    now: Date,
+  ): Promise<string[]> {
+    if (studentIds.length === 0) return [];
+    const rows = await this.prisma.enrollment.findMany({
+      where: {
+        courseId,
+        studentId: { in: studentIds },
+        ...activeEnrollmentWhere(now),
+      },
+      select: { studentId: true },
+    });
+    return rows.map((row) => row.studentId);
   }
 
   countParticipants(sessionId: string): Promise<number> {

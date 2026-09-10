@@ -27,8 +27,8 @@ export class ChatController {
   constructor(private readonly chat: ChatService) {}
 
   @Get('conversations')
-  list(@CurrentUser('id') userId: string) {
-    return this.chat.listMine(userId);
+  list(@CurrentUser() user: AuthUser) {
+    return this.chat.listMine(user);
   }
 
   @Post('conversations')

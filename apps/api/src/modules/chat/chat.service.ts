@@ -28,15 +28,20 @@ export class ChatService {
     private readonly moderation: ModerationService,
   ) {}
 
-  /** قائمة المحادثات مع عدّاد غير المقروء لكل واحدة. */
-  async listMine(userId: string) {
+  /**
+   * قائمة المحادثات مع عدّاد غير المقروء لكل واحدة، و`canSend` لكلٍّ منها:
+   * المحادثة التي انتهت علاقتها تبقى للقراءة، والواجهة تُخفي خانة الكتابة.
+   */
+  async listMine(user: AuthUser) {
     const [conversations, unread] = await Promise.all([
-      this.repository.listForUser(userId),
-      this.repository.countUnread(userId),
+      this.repository.listForUser(user.id),
+      this.repository.countUnread(user.id),
     ]);
+    const writable = await this.access.writableConversationIds(user, conversations);
     return conversations.map((conversation) => ({
       ...conversation,
       unreadCount: unread.get(conversation.id) ?? 0,
+      canSend: writable.has(conversation.id),
     }));
   }
 
@@ -62,15 +67,18 @@ export class ChatService {
     }
     if (dto.message) {
       await this.sendMessage(user, conversation.id, { body: dto.message });
-      return this.getOrThrow(conversation.id);
     }
-    return conversation;
+    return this.getOne(user, conversation.id);
   }
 
-  async getOne(user: AuthUser, id: string): Promise<ConversationSummary> {
+  async getOne(
+    user: AuthUser,
+    id: string,
+  ): Promise<ConversationSummary & { canSend: boolean }> {
     const conversation = await this.getOrThrow(id);
     this.ensureMember(user, conversation);
-    return conversation;
+    const writable = await this.access.writableConversationIds(user, [conversation]);
+    return { ...conversation, canSend: writable.has(conversation.id) };
   }
 
   /**
@@ -101,6 +109,8 @@ export class ChatService {
   ): Promise<MessageWithSender> {
     const conversation = await this.getOrThrow(conversationId);
     this.ensureMember(user, conversation);
+    // العضوية تكفي للقراءة لا للكتابة: العلاقة قد انتهت منذ فُتحت المحادثة.
+    await this.access.ensureCanSend(user, conversation);
 
     const banned = await this.moderation.findBanned(dto.body);
     if (banned) {
