@@ -42,10 +42,17 @@ jobs:
           BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
           BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
           BACKUP_DIR: backups
+        # التخطّي لا يُفشل الوظيفة (قرار ثابت: CI لا يحمرّ قبل ضبط الأسرار)، لكنه
+        # لا يمرّ صامتاً أيضاً: تنبيه `::warning::` يظهر في صفحة التشغيل وملخّصها
+        # وقائمة Actions — «أخضر» بلا نسخة كان يُقرأ «نُسخت».
         run: |
-          if [ -z "${BACKUP_DATABASE_URL}" ] || [ -z "${BACKUP_ENCRYPTION_PASSPHRASE}" ]; then
-            echo '↷ إعدادات النسخ الاحتياطي غير مكتملة — تُتخطّى عملية النسخ.'
+          missing=()
+          [ -n "${BACKUP_DATABASE_URL}" ] || missing+=(BACKUP_DATABASE_URL)
+          [ -n "${BACKUP_ENCRYPTION_PASSPHRASE}" ] || missing+=(BACKUP_ENCRYPTION_PASSPHRASE)
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::warning title=لم تُؤخذ نسخة احتياطية::أسرار ناقصة: ${missing[*]} — لا نسخة لقاعدة الإنتاج في هذا التشغيل."
             echo "skipped=true" >> "$GITHUB_OUTPUT"
+            echo "missing=${missing[*]}" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "skipped=false" >> "$GITHUB_OUTPUT"
@@ -65,6 +72,7 @@ jobs:
       # نسخة خارج GitHub: نسخة احتياطية تعيش في المكان نفسه الذي قد يُفقد
       # الوصول إليه ليست نسخة احتياطية. تعمل فقط متى ضُبطت مفاتيح R2.
       - name: Copy off-site to Cloudflare R2
+        id: offsite
         if: ${{ steps.backup.outputs.file != '' }}
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -76,14 +84,30 @@ jobs:
           FILE: ${{ steps.backup.outputs.file }}
         run: |
           # سياق `secrets` غير متاح في `if` على مستوى الخطوة، فالفحص هنا.
-          if [ -z "${AWS_ACCESS_KEY_ID}" ]; then
-            echo '↷ مفاتيح R2 غير مضبوطة — تُتخطّى النسخة الخارجية.'
+          #
+          # ثلاث حالات لا حالتان: لا مفاتيح أبداً ⇒ تنبيه (لم تُفعَّل بعد)،
+          # ضبطٌ جزئي ⇒ فشل يسمّي الناقص. كان المفتاح وحده يُفحص، فمفتاح بلا
+          # حاوية يبني `s3:///db/…` ومفتاح بلا نقطة وصول يبني
+          # `https://.r2.cloudflarestorage.com` — فشلٌ غامض لا يقول ما الناقص.
+          if [ -z "${AWS_ACCESS_KEY_ID}${AWS_SECRET_ACCESS_KEY}${R2_BACKUP_BUCKET}${R2_ENDPOINT}${R2_ACCOUNT_ID}" ]; then
+            echo "::warning title=لا نسخة خارجية::مفاتيح R2 غير مضبوطة — النسخة محفوظة في GitHub وحده."
+            echo "status=skipped" >> "$GITHUB_OUTPUT"
             exit 0
+          fi
+          missing=()
+          [ -n "${AWS_ACCESS_KEY_ID}" ] || missing+=(R2_ACCESS_KEY_ID)
+          [ -n "${AWS_SECRET_ACCESS_KEY}" ] || missing+=(R2_SECRET_ACCESS_KEY)
+          [ -n "${R2_BACKUP_BUCKET}" ] || missing+=(R2_BACKUP_BUCKET)
+          [ -n "${R2_ENDPOINT}${R2_ACCOUNT_ID}" ] || missing+=("R2_ENDPOINT أو R2_ACCOUNT_ID")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error title=إعداد R2 ناقص::ضُبط بعضه ونقص: ${missing[*]}"
+            exit 1
           fi
           # عنوان واجهة S3 — لا النطاق المخصّص: النسخ عملية موقّعة.
           endpoint="${R2_ENDPOINT:-https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com}"
           aws s3 cp "$FILE" "s3://${R2_BACKUP_BUCKET}/db/$(basename "$FILE")" \
             --endpoint-url "$endpoint"
+          echo "status=copied" >> "$GITHUB_OUTPUT"
           echo "✔ نُسخت خارجياً إلى R2."
 
       - name: Summary
@@ -94,14 +118,22 @@ jobs:
             echo ''
             echo "- الجداول: ${{ steps.backup.outputs.tables }}"
             echo "- الملف: \`${{ steps.backup.outputs.file }}\`"
-            echo '- مشفّرة بـAES256، تُحفظ ٣٠ يوماً.'
+            echo '- مشفّرة بـAES256، تُحفظ ٣٠ يوماً في GitHub.'
+            if [ "${{ steps.offsite.outputs.status }}" = "copied" ]; then
+              echo '- النسخة الخارجية (R2): ✅ نُسخت.'
+            else
+              echo '- النسخة الخارجية (R2): ⚠️ **لم تُنسخ** — مفاتيح R2 غير مضبوطة، فالنسخة في GitHub وحده.'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Skipped summary
         if: ${{ steps.backup.outputs.skipped == 'true' }}
         run: |
           {
-            echo '### ↷ نُسخة احتياطية متخطّاة'
+            echo '### ⚠️ لم تُؤخذ نسخة احتياطية'
             echo ''
-            echo '- السبب: متغيّرات BACKUP_DATABASE_URL أو BACKUP_ENCRYPTION_PASSPHRASE غير مضبوطة.'
+            echo '**لا نسخة لقاعدة الإنتاج من هذا التشغيل** — الوظيفة خضراء لأن الأسرار لم تُضبط بعد، لا لأن النسخ نجح.'
+            echo ''
+            echo "- الأسرار الناقصة: \`${{ steps.backup.outputs.missing }}\`"
+            echo '- الضبط: Settings ← Secrets and variables ← Actions (انظر `docs/operations/backups.md`).'
           } >> "$GITHUB_STEP_SUMMARY"

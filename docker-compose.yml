@@ -1,15 +1,19 @@
 # ETRA — بيئة تطوير/إنتاج متكاملة.  التشغيل: docker compose up --build
 services:
   db:
-    image: postgres:16-alpine
+    # نفس إصدار الإنتاج وCI — فروق الإصدارات تظهر في SQL لا في الكود.
+    image: postgres:18-alpine
     environment:
       POSTGRES_USER: etra
       POSTGRES_PASSWORD: etra_dev_password
       POSTGRES_DB: etra_platform
     ports:
       - '5432:5432'
+    # من ١٨ صار مجلّد الصورة `/var/lib/postgresql` (وPGDATA تحته `18/docker`)،
+    # والتركيب على `/data` القديم يمنعها من الإقلاع. واسم المجلّد جديد عمداً:
+    # بيانات ١٦ القائمة لا يقرؤها ١٨ بلا pg_upgrade، فتبقى في `db_data` كما هي.
     volumes:
-      - db_data:/var/lib/postgresql/data
+      - db_data18:/var/lib/postgresql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U etra -d etra_platform']
       interval: 5s
@@ -55,4 +59,4 @@ services:
       - '3000:3000'
 
 volumes:
-  db_data:
+  db_data18:

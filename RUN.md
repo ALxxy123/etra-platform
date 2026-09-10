@@ -81,8 +81,10 @@ pnpm --filter @etra/web dev
 
 ## البيانات والحسابات
 
-لا توجد حسابات أو بيانات تجريبية مضمّنة. أنشئ أول حساب من صفحة التسجيل،
-أو أنشئ أول مدير عبر:
+القاعدة تبدأ فارغة. للبيانات التجريبية (مدير `admin@etra.test` / `Admin123!`
+ومعسكران ومقال) شغّل البذرة: `pnpm --filter @etra/api exec prisma db seed`
+(`SEED_ADMIN_EMAIL`/`SEED_ADMIN_PASSWORD` يغيّران الحساب). أو أنشئ أول حساب من
+صفحة التسجيل، أو أول مدير عبر:
 
 ```powershell
 Invoke-RestMethod -Method Post http://localhost:4000/api/auth/bootstrap-admin `
@@ -97,7 +99,8 @@ Invoke-RestMethod -Method Post http://localhost:4000/api/auth/bootstrap-admin `
 ## ملاحظات
 
 - **Redis** (اختياري): مطلوب فقط لطابور توليد الشهادات (BullMQ). بدونه كل شيء آخر يعمل.
-- **الدفع**: افتراضياً يعمل `PAYMENT_GATEWAY=mock` كبوابة دفع وهمية. عند الربط الحقيقي غيّرها إلى `moyasar` وضع `MOYASAR_SECRET_KEY`.
+- **الدفع**: افتراضياً يعمل `PAYMENT_GATEWAY=mock` كبوابة دفع وهمية. البوابة الفعّالة في الإنتاج **StreamPay**: `PAYMENT_GATEWAY=streampay` مع `STREAMPAY_API_KEY` و`STREAMPAY_API_SECRET` و`STREAMPAY_WEBHOOK_SECRET` (Moyasar غير نشطة).
+- **الاختبارات**: `pnpm test` (وحدات؛ e2e تُتخطّى بلا قاعدة)، و`pnpm build:web && pnpm test:browser` لرحلات المتصفّح — التفاصيل في README.
 - لو المنفذ مشغول، أوقف العملية القديمة:
   ```powershell
   Get-NetTCPConnection -LocalPort 4000 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }

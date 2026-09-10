@@ -36,4 +36,15 @@ describe('Node runtime pinning', () => {
       }
     }
   })
+
+  /*
+   * التوثيق موضع تثبيت أيضاً: كان README يقول «Node.js ≥ 20» والمستودع كلّه
+   * يشترط 22 — فمن يتبع التوثيق يثبّت إصداراً منتهي الدعم ويصطدم بـ`engines`.
+   */
+  it('README يذكر الإصدار نفسه', () => {
+    const readme = readFileSync(new URL('../../README.md', import.meta.url), 'utf8')
+    const stated = [...readme.matchAll(/Node\.js\s*(?:≥|>=)?\s*(\d+)/g)].map((m) => Number(m[1]))
+    expect(stated.length, 'README لا يذكر إصدار Node').toBeGreaterThan(0)
+    for (const major of stated) expect(major).toBe(MIN_MAJOR)
+  })
 })

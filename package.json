@@ -1,8 +1,8 @@
 {
   "name": "etra-platform",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "private": true,
-  "description": "ETRA LMS Platform — Turborepo monorepo (web + api + shared packages)",
+  "description": "ETRA LMS Platform — pnpm workspace monorepo (web + api + shared packages)",
   "packageManager": "pnpm@10.33.2",
   "engines": {
     "node": ">=22"
