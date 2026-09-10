@@ -41,7 +41,15 @@ describe("UsersService.mentorStudentDetail", () => {
         {
           assignedMentors: { some: { mentorId: "mentor-1", deletedAt: null } },
         },
-        { enrollments: { some: { mentorId: "mentor-1", deletedAt: null } } },
+        {
+          enrollments: {
+            some: expect.objectContaining({
+              mentorId: "mentor-1",
+              deletedAt: null,
+              status: { in: ["ACTIVE", "COMPLETED"] },
+            }),
+          },
+        },
       ]),
     );
   });
@@ -53,5 +61,34 @@ describe("UsersService.mentorStudentDetail", () => {
     await expect(
       service.mentorStudentDetail("mentor-1", "student-2"),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+/*
+ * رُصد في الإنتاج (2026-09-10): «طلابي» كانت تعرض من سُحب وصوله أو استُردّ
+ * مبلغه — أربعة من خمسة في معسكر واحد تسجيلاتهم ملغاة. الطالب الذي لم يعد
+ * يملك الوصول ليس من طلاب المرشد، والمحادثة (`chat-access`) تحكم بهذا أصلاً.
+ */
+describe("UsersService.listStudentsForMentor", () => {
+  function buildList() {
+    const prisma = {
+      mentorStudent: { findMany: vi.fn().mockResolvedValue([]) },
+      enrollment: { findMany: vi.fn().mockResolvedValue([]) },
+      $transaction: vi.fn((queries: Promise<unknown>[]) => Promise.all(queries)),
+    };
+    const service = new UsersService({} as never, prisma as never);
+    return { prisma, service };
+  }
+
+  it("يستبعد التسجيلات الملغاة والمنتهية", async () => {
+    const { prisma, service } = buildList();
+
+    await service.listStudentsForMentor("mentor-1");
+
+    expect(prisma.enrollment.findMany.mock.calls[0]?.[0].where).toMatchObject({
+      mentorId: "mentor-1",
+      deletedAt: null,
+      status: { in: ["ACTIVE", "COMPLETED"] },
+    });
   });
 });

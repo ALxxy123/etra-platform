@@ -27,6 +27,35 @@ export class PrismaCoursesRepository implements ICoursesRepository {
   }
 
   /**
+   * معاملة واحدة: لو نجح تغيير المرشد وفشل نقل التسجيلات لبقي الطلاب عند
+   * مرشدٍ لم يعد يملك الدورة. الملغاة تُنقل أيضاً — «طلابي» يقرأ كل تسجيل،
+   * وبقاؤها عند القديم هو العيب نفسه.
+   */
+  updateWithMentorHandover(
+    id: string,
+    data: Prisma.CourseUpdateInput,
+    mentorId: string | null,
+  ): Promise<Course> {
+    return this.prisma.$transaction(async (tx) => {
+      const before = await tx.course.findUniqueOrThrow({
+        where: { id },
+        select: { mentorId: true },
+      });
+      const course = await tx.course.update({ where: { id }, data });
+      if (before.mentorId !== mentorId) {
+        await tx.enrollment.updateMany({
+          where: {
+            courseId: id,
+            OR: [{ mentorId: before.mentorId }, { mentorId: null }],
+          },
+          data: { mentorId },
+        });
+      }
+      return course;
+    });
+  }
+
+  /**
    * حذف ناعم يُحرّر الـslug.
    *
    * القيد `@unique` على `slug` يشمل الصفوف المحذوفة ناعماً، بينما `findBySlug`

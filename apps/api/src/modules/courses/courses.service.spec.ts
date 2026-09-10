@@ -228,6 +228,71 @@ describe('CoursesService.create — علاقات فارغة', () => {
   });
 });
 
+/*
+ * رُصد في الإنتاج (2026-09-10): الأدمن نقل معسكراً من مرشد إلى آخر، فبقي
+ * طلابه في «طلابي» عند المرشد القديم وغابوا عن الجديد. `Enrollment.mentorId`
+ * يُنسخ من الدورة لحظة التسجيل، وتغيير مرشد الدورة لم يكن يمسّ تلك النسخ.
+ * نقل المرشد يجب أن ينقل معه طلاب الدورة الذين كانوا يتبعونه.
+ */
+describe('CoursesService.update — نقل المرشد ينقل طلابه', () => {
+  function updateService() {
+    const repository = {
+      findBySlug: vi.fn().mockResolvedValue(null),
+      update: vi.fn().mockImplementation((_id, data) => Promise.resolve(data)),
+      updateWithMentorHandover: vi
+        .fn()
+        .mockImplementation((_id, data) => Promise.resolve(data)),
+    };
+    const access = { ensureCanManageCourse: vi.fn().mockResolvedValue(undefined) };
+    return {
+      repository,
+      service: new CoursesService(repository as never, access as never),
+    };
+  }
+
+  it('الأدمن يغيّر المرشد فيُنقل الطلاب معه', async () => {
+    const { repository, service } = updateService();
+
+    await service.update('course-1', { mentorId: 'm2' } as never, admin);
+
+    expect(repository.updateWithMentorHandover).toHaveBeenCalledWith(
+      'course-1',
+      expect.objectContaining({ mentor: { connect: { id: 'm2' } } }),
+      'm2',
+    );
+    expect(repository.update).not.toHaveBeenCalled();
+  });
+
+  it('فكّ المرشد يُسقط الطلاب عن المرشد القديم', async () => {
+    const { repository, service } = updateService();
+
+    await service.update('course-1', { mentorId: null } as never, admin);
+
+    expect(repository.updateWithMentorHandover).toHaveBeenCalledWith(
+      'course-1',
+      expect.anything(),
+      null,
+    );
+  });
+
+  it('تعديل لا يمسّ المرشد لا يمسّ التسجيلات', async () => {
+    const { repository, service } = updateService();
+
+    await service.update('course-1', { title: 'عنوان' } as never, admin);
+
+    expect(repository.update).toHaveBeenCalled();
+    expect(repository.updateWithMentorHandover).not.toHaveBeenCalled();
+  });
+
+  it('المرشد لا يستطيع نقل الطلاب — mentorId يُسقَط من تعديله', async () => {
+    const { repository, service } = updateService();
+
+    await service.update('course-1', { mentorId: 'm1' } as never, mentor);
+
+    expect(repository.updateWithMentorHandover).not.toHaveBeenCalled();
+  });
+});
+
 describe('CoursesService public privacy', () => {
   it('omits private fields from anonymous course lists while preserving public fields', async () => {
     const result = await publicService().service.listPublic({

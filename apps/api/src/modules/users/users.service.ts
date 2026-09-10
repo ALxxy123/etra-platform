@@ -4,6 +4,7 @@ import type { Prisma, User } from "@prisma/client";
 import type { Role, UserStatus } from "@etra/constants";
 import type { PaginatedResult } from "@etra/types";
 import { PrismaService } from "../../database/prisma/prisma.service";
+import { activeEnrollmentWhere } from "../enrollments/enrollment-active";
 import { USERS_REPOSITORY, type IUsersRepository } from "./users.repository";
 
 /** يحذف الحقول الحساسة قبل إرجاع المستخدم للعميل */
@@ -119,7 +120,8 @@ export class UsersService {
         role: "STUDENT",
         OR: [
           { assignedMentors: { some: { mentorId, deletedAt: null } } },
-          { enrollments: { some: { mentorId, deletedAt: null } } },
+          // يوافق «طلابي»: من سُحب وصوله لا يُفتح ملفّه برابطٍ محفوظ.
+          { enrollments: { some: { mentorId, ...activeEnrollmentWhere() } } },
         ],
       },
       select: {
@@ -355,8 +357,9 @@ export class UsersService {
             },
           },
         }),
+        // الملغاة (سحب وصول أو استرداد) والمنتهية ليست من طلاب المرشد.
         this.prisma.enrollment.findMany({
-          where: { mentorId, deletedAt: null },
+          where: { mentorId, ...activeEnrollmentWhere() },
           orderBy: { enrolledAt: "desc" },
           include: {
             student: {

@@ -220,15 +220,20 @@ export class CoursesService {
       }
     }
     const { mentorId, categoryId, ...rest } = stripCommerceFields(input, user);
+    const data = {
+      ...rest,
+      // العلاقة تُمرَّر كـconnect/disconnect لا كمفتاح قياسي: الأخير يمرّ
+      // بلا اعتراض من `as` ثم يرتدّ من Prisma وقت التنفيذ.
+      ...relationFor('category', categoryId),
+      ...(mentorId === undefined ? {} : relationFor('mentor', mentorId)),
+      ...(rest.status === 'PUBLISHED' ? { publishedAt: new Date() } : {}),
+    } as Prisma.CourseUpdateInput;
+    // `Enrollment.mentorId` نسخةٌ من مرشد الدورة لحظة التسجيل، فتغيير المرشد
+    // وحده كان يُبقي الطلاب في «طلابي» عند القديم ويُغيّبهم عن الجديد.
     return this.guardSlug(() =>
-      this.courses.update(id, {
-        ...rest,
-        // العلاقة تُمرَّر كـconnect/disconnect لا كمفتاح قياسي: الأخير يمرّ
-        // بلا اعتراض من `as` ثم يرتدّ من Prisma وقت التنفيذ.
-        ...relationFor('category', categoryId),
-        ...(mentorId === undefined ? {} : relationFor('mentor', mentorId)),
-        ...(rest.status === 'PUBLISHED' ? { publishedAt: new Date() } : {}),
-      } as Prisma.CourseUpdateInput),
+      mentorId === undefined
+        ? this.courses.update(id, data)
+        : this.courses.updateWithMentorHandover(id, data, mentorId),
     );
   }
 
