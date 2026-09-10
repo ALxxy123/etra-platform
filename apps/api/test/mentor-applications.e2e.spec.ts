@@ -25,7 +25,7 @@ suite("mentor profiles and private CVs", () => {
     fullName: "مرشح اختبار الإرشاد",
     email: "candidate@mentor.test",
     phone: "0501234567",
-    domain: "البرمجة",
+    domain: "تطوير الويب",
     yearsOfExperience: "5",
     bio: "مهندس برمجيات لديه خبرة عملية في بناء التطبيقات وتدريب الطلاب على تطوير الويب.",
     city: "تبوك",
@@ -123,7 +123,7 @@ suite("mentor profiles and private CVs", () => {
       .query({
         q: "CANDIDATE@MENTOR.TEST",
         shortlisted: "true",
-        domain: "البرمجة",
+        domain: "تطوير الويب",
         minExperience: 3,
         pageSize: 1,
       })

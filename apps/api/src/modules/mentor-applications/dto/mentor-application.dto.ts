@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MENTOR_DOMAINS } from "@etra/validators";
+import { MENTOR_FILTER_DOMAINS } from "@etra/validators";
 import { createZodDto } from "nestjs-zod";
 import {
   createMentorApplicationSchema,
@@ -18,7 +18,7 @@ export const mentorSearchSchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(50).default(20),
   q: z.string().trim().max(120).default(""),
   status: z.enum(["PENDING", "APPROVED", "REJECTED"]).optional(),
-  domain: z.enum(MENTOR_DOMAINS).optional(),
+  domain: z.enum(MENTOR_FILTER_DOMAINS).optional(),
   minExperience: z.coerce.number().int().min(0).max(60).default(0),
   shortlisted: z.enum(["true", "false"]).optional(),
   sort: z.enum(["newest", "oldest", "experience", "rating"]).default("newest"),

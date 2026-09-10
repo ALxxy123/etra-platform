@@ -7,7 +7,9 @@ import { z } from "zod";
  * لاحقاً، ونصّ حرّ يعني «برمجة» و«البرمجة» و«Programming» ثلاثة مجالات.
  */
 export const MENTOR_DOMAINS = [
-  "البرمجة",
+  "تطوير الويب",
+  "تطوير تطبيقات الجوال",
+  "هندسة البرمجيات",
   "الشبكات",
   "تصميم UI/UX",
   "تحليل البيانات",
@@ -15,6 +17,16 @@ export const MENTOR_DOMAINS = [
   "الأمن السيبراني",
 ] as const;
 export type MentorDomain = (typeof MENTOR_DOMAINS)[number];
+
+/**
+ * مجالات أُزيلت من النموذج — لا يُقدَّم بها طلب جديد، لكن طلبات سابقة تحملها
+ * (العمود نصّ لا enum)، فتبقى في فرز لوحة الأدمن كي لا تختفي تلك الطلبات منه.
+ */
+export const LEGACY_MENTOR_DOMAINS = ["البرمجة"] as const;
+export const MENTOR_FILTER_DOMAINS = [
+  ...MENTOR_DOMAINS,
+  ...LEGACY_MENTOR_DOMAINS,
+] as const;
 
 export const createMentorApplicationSchema = z.object({
   fullName: z.string().trim().min(3, "الاسم الكامل مطلوب").max(120),

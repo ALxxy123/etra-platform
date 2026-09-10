@@ -7,7 +7,7 @@ const APPLICATION = {
   fullName: "سارة",
   email: "sara@etra.sa",
   phone: null,
-  domain: "البرمجة",
+  domain: "تطوير الويب",
   yearsOfExperience: 5,
   link: null,
   bio: "خبرة في بناء واجهات ويب.",

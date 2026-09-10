@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { MENTOR_DOMAINS } from '@etra/validators'
+import { MENTOR_FILTER_DOMAINS } from '@etra/validators'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Card } from '../components/Card/Card'
@@ -136,7 +136,7 @@ export function AdminMentorRequests() {
             onChange={(e) => filter('domain', e.target.value)}
           >
             <option value="">كل المجالات</option>
-            {MENTOR_DOMAINS.map((d) => (
+            {MENTOR_FILTER_DOMAINS.map((d) => (
               <option key={d}>{d}</option>
             ))}
           </SelectField>
