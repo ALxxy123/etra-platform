@@ -8,7 +8,10 @@ import {
 import { Prisma } from '@prisma/client';
 import type { LiveSession, MentorSchedule, SessionActionItem } from '@prisma/client';
 import type { AuthUser } from '@etra/types';
-import { isSessionJoinable } from '../courses/bootcamp-status';
+import {
+  isSessionJoinable,
+  redactCourseMeetingUrl,
+} from '../courses/bootcamp-status';
 import { BootcampRosterService } from '../courses/bootcamp-roster.service';
 import { CourseAccessService } from '../courses/course-access.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -21,6 +24,7 @@ import {
 } from './sessions.repository';
 import type {
   ActionItemDto,
+  BatchSessionsDto,
   BookSessionDto,
   CompleteSessionDto,
   CreateScheduleDto,
@@ -52,20 +56,41 @@ export class SessionsService {
 
   // ───────────────────────────── قراءة ─────────────────────────────
 
-  listMine(user: AuthUser, scope: SessionListFilter['scope']) {
+  async listMine(user: AuthUser, scope: SessionListFilter['scope']) {
     const filter: SessionListFilter = { scope, now: this.now() };
-    return user.role === 'MENTOR' || user.role === 'ADMIN'
-      ? this.repository.listForMentor(user.id, filter)
-      : this.repository.listForStudent(user.id, filter);
+    if (user.role === 'MENTOR' || user.role === 'ADMIN') {
+      return this.repository.listForMentor(user.id, filter);
+    }
+    return this.asAttendee(await this.repository.listForStudent(user.id, filter));
   }
 
   /** جلسات الطالب تحديداً — يحتاجها المرشد أيضاً حين يستعرض حسابه كمتعلّم. */
-  listAsParticipant(userId: string, scope: SessionListFilter['scope']) {
-    return this.repository.listForStudent(userId, { scope, now: this.now() });
+  async listAsParticipant(userId: string, scope: SessionListFilter['scope']) {
+    return this.asAttendee(
+      await this.repository.listForStudent(userId, { scope, now: this.now() }),
+    );
   }
 
-  getOne(user: AuthUser, id: string): Promise<SessionWithRelations> {
-    return this.access.ensureCanView(user, id);
+  async getOne(user: AuthUser, id: string): Promise<SessionWithRelations> {
+    const session = await this.access.ensureCanView(user, id);
+    return user.role === 'STUDENT'
+      ? redactCourseMeetingUrl(session, this.now())
+      : session;
+  }
+
+  /** جدول المعسكر كاملاً لمن يديره — أيّاً كان منشئ كل جلسة. */
+  async listForCourse(
+    user: AuthUser,
+    courseId: string,
+  ): Promise<SessionWithRelations[]> {
+    await this.courseAccess.ensureCanManageCourse(user, courseId);
+    return this.repository.listForCourse(courseId);
+  }
+
+  /** ما يراه الحاضر: رابط جلسة المعسكر مقفل حتى نافذة الدخول. */
+  private asAttendee(sessions: SessionWithRelations[]) {
+    const now = this.now();
+    return sessions.map((session) => redactCourseMeetingUrl(session, now));
   }
 
   /*
@@ -134,6 +159,76 @@ export class SessionsService {
     }
 
     return session;
+  }
+
+  /**
+   * جدول معسكر كامل من «منشئ الجدول» — كلّه أو لا شيء.
+   *
+   * كان المرشد ينشئ جلسة المعسكر واحدة واحدة من نموذج «ورشة» عامّ. والتداخل
+   * يُرفض هنا لا في الواجهة وحدها: جلستان في وقت واحد لطالب واحد خطأ لا يُصلحه
+   * إلا إلغاء إحداهما وإشعار الجميع مرّتين.
+   */
+  async createBatch(
+    user: AuthUser,
+    courseId: string,
+    dto: BatchSessionsDto,
+  ): Promise<LiveSession[]> {
+    await this.courseAccess.ensureCanManageCourse(user, courseId);
+    for (const row of dto.sessions) {
+      this.ensureFuture(row.startAt, `موعد «${row.title}» مضى — اختر وقتاً قادماً`);
+    }
+
+    const existing = (await this.repository.listForCourse(courseId)).filter(
+      (session) => session.status !== 'CANCELLED',
+    );
+    const overlaps = (a: { startAt: Date; endAt: Date }, b: { startAt: Date; endAt: Date }) =>
+      a.startAt < b.endAt && b.startAt < a.endAt;
+    dto.sessions.forEach((row, index) => {
+      const inBatch = dto.sessions.slice(0, index).find((other) => overlaps(row, other));
+      const clash = inBatch ?? existing.find((other) => overlaps(row, other));
+      if (clash) {
+        throw new BadRequestException(
+          `«${row.title}» تتداخل مع «${clash.title}» — عدّل موعد إحداهما`,
+        );
+      }
+    });
+
+    const created = await this.repository.createMany(
+      dto.sessions.map((row) => ({
+        title: row.title,
+        description: row.description,
+        kind: 'GROUP' as const,
+        // السعة لا تحكم جلسة المعسكر: الحضور يتبع الشراء لا الحجز
+        // (`ensureNotCourseBound`). الحدّ الأعلى حتى لا تبدو «ممتلئة».
+        capacity: 200,
+        startAt: row.startAt,
+        endAt: row.endAt,
+        meetingUrl: row.meetingUrl,
+        mentor: { connect: { id: user.id } },
+        course: { connect: { id: courseId } },
+      })),
+    );
+
+    for (const session of created) {
+      await this.roster.syncQuietly('جدول المعسكر', () =>
+        this.roster.addEnrolledToSession(session.id, courseId),
+      );
+    }
+
+    // إشعار واحد للجدول كلّه لا إشعار لكل جلسة — عشر رسائل متتالية ضجيج.
+    const first = created[0] ? await this.repository.findById(created[0].id) : null;
+    if (first?.participants.length) {
+      await this.notifications.createForUsers(
+        first.participants.map((participant) => participant.studentId),
+        {
+          type: 'SYSTEM',
+          title: 'نُشر جدول جلسات المعسكر',
+          message: `أضاف المرشد ${created.length} ${created.length === 1 ? 'جلسة' : 'جلسات'} إلى جدول معسكرك — افتح خريطة المعسكر لترى مواعيدها.`,
+          data: { courseId },
+        },
+      );
+    }
+    return created;
   }
 
   async update(

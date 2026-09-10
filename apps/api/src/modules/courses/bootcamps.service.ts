@@ -19,7 +19,11 @@ import {
   percent,
   riskFlags,
 } from './bootcamp-performance';
-import { evaluateBootcamp, type BootcampAvailability } from './bootcamp-status';
+import {
+  evaluateBootcamp,
+  redactCourseMeetingUrl,
+  type BootcampAvailability,
+} from './bootcamp-status';
 import { toPublicCourse, type PublicCourseView } from './courses.service';
 
 type BootcampCourseView = PublicCourseView &
@@ -287,7 +291,11 @@ export class BootcampsService {
    * التسجيل يُعرض لكل من اشترى بلا شرط حضور — من فاتته الجلسة يتابعها، وهذا
    * أصل الوعد الذي بيع له.
    */
-  async enrolledDetail(courseId: string, studentId: string) {
+  async enrolledDetail(
+    courseId: string,
+    studentId: string,
+    now: Date = new Date(),
+  ) {
     if (!(await this.isEnrolled(studentId, courseId))) {
       throw new ForbiddenException('لم تشترك في هذا المعسكر');
     }
@@ -319,8 +327,9 @@ export class BootcampsService {
       },
     });
     // `null` = لا صفّ مشاركة (جلسة سبقت اشتراكه) — لا يُقرأ غياباً.
+    // والرابط لا يُرسل قبل نافذة الدخول (انظر `redactCourseMeetingUrl`).
     const sessions = rows.map(({ participants, ...session }) => ({
-      ...session,
+      ...redactCourseMeetingUrl({ ...session, courseId }, now),
       attended: participants[0]?.attended ?? null,
     }));
 

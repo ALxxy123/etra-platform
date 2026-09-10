@@ -126,3 +126,27 @@ export function isSessionLive(
 ): boolean {
   return now >= session.startAt && now <= session.endAt;
 }
+
+/**
+ * رابط جلسة المعسكر يُكشف للطالب داخل نافذة الدخول فقط.
+ *
+ * كان الرابط يصل في الرد من لحظة نشر الجدول، و«القفل» في الواجهة وحدها — فمن
+ * فتح أدوات المتصفّح أخذ روابط الأسابيع كلها ووزّعها. الآن الخادم لا يرسله قبل
+ * موعده، و`hasMeetingLink` يخبر الواجهة أن رابطاً ينتظر فتعيد الجلب عند النافذة.
+ *
+ * الجلسة غير المرتبطة بمعسكر (حجز فردي) لا تُمسّ: موعدها اتفاقٌ بين طرفين.
+ */
+export function redactCourseMeetingUrl<
+  T extends {
+    courseId?: string | null;
+    startAt: Date;
+    endAt: Date;
+    meetingUrl: string | null;
+  },
+>(session: T, now: Date = new Date()): T & { hasMeetingLink: boolean } {
+  const hasMeetingLink = Boolean(session.meetingUrl);
+  if (!session.courseId || isSessionJoinable(session, now)) {
+    return { ...session, hasMeetingLink };
+  }
+  return { ...session, meetingUrl: null, hasMeetingLink };
+}

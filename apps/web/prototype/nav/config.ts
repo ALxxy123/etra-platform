@@ -115,6 +115,7 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
     title: "الجلسات",
     items: [
       { to: "/mentor/wallet", label: "محفظتي", icon: Wallet },
+      { to: "/mentor/bootcamps", label: "جداول معسكراتي", icon: Route },
       { to: "/mentor/sessions", label: "الجلسات", icon: CalendarDays },
       { to: "/mentor/session-notes", label: "ملاحظات الجلسة", icon: FileText },
     ],

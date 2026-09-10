@@ -130,8 +130,80 @@ try {
     "PASS: mentor creates, edits and deletes a required project; Arabic fields persist; mobile has no overflow; no runtime errors.",
   );
   await studentScenario();
+  await mentorScheduleScenario();
 } finally {
   await browser.close();
+}
+
+/** Mentor: builds a live bootcamp schedule, edits the preview, publishes, and is blocked on overlap. */
+async function mentorScheduleScenario() {
+  const mentor = await browser.newContext({ viewport: { width: 1440, height: 1050 } });
+  await mentor.clock.setFixedTime(new Date("2026-09-12T09:00:00.000Z"));
+  const view = await mentor.newPage();
+  const pageErrors = [];
+  view.on("pageerror", (error) => pageErrors.push(error.message));
+  let published = [];
+  let payload;
+  await mentor.addInitScript(() => {
+    sessionStorage.setItem("etra-auth", "1");
+    sessionStorage.setItem("etra-access-token", "local-test-fixture");
+    sessionStorage.setItem(
+      "etra-user",
+      JSON.stringify({ id: "mentor-fixture", fullName: "مرشد التجربة", email: "mentor@example.test", role: "MENTOR" }),
+    );
+    localStorage.setItem("etra-role", "mentor");
+    history.replaceState(null, "", "/mentor/bootcamps");
+  });
+  await view.route("**/api/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.replace(/^\/api/, "");
+    let data = [];
+    if (path === "/courses/bootcamps/mentor/list")
+      data = [{ course: { id: courseId, title: "معسكر تطوير الويب", deliveryMode: "LIVE", startsAt: null }, discordUrl: "https://discord.gg/camp" }];
+    if (path === `/sessions/course/${courseId}`) data = published;
+    if (path === `/sessions/course/${courseId}/batch`) {
+      payload = request.postDataJSON();
+      published = payload.sessions.map((s, i) => ({
+        id: `pub-${i}`, ...s, status: "SCHEDULED", kind: "GROUP", capacity: 200, participants: [{ studentId: "a" }, { studentId: "b" }], actionItems: [],
+      }));
+      data = published;
+    }
+    await route.fulfill({ json: { success: true, data } });
+  });
+
+  await view.goto(origin);
+  await view.getByRole("heading", { name: "جداول معسكراتي" }).waitFor();
+  const preview = view.locator(".bcs__preview li");
+  assert.equal(await preview.count(), 6, "Default: Sun/Tue/Thu × 6 sessions");
+  await view.getByRole("button", { name: "الإثنين" }).click();
+  assert.equal(await view.getByRole("button", { name: "الإثنين" }).getAttribute("aria-pressed"), "true");
+  await view.getByLabel("عدد الجلسات").fill("4");
+  assert.equal(await preview.count(), 4);
+  await preview.first().getByLabel("الاسم").fill("انطلاقة المعسكر");
+  await preview.last().getByRole("button", { name: /احذف/ }).click();
+  assert.equal(await preview.count(), 3);
+  await shotAllWidths(view, "mentor-schedule");
+  await view.setViewportSize({ width: 1440, height: 1050 });
+
+  await view.getByRole("button", { name: /نشر الجدول/ }).click();
+  await view.getByText(/نُشرت ٣ جلسات/).waitFor();
+  assert.equal(payload.sessions.length, 3);
+  assert.equal(payload.sessions[0].title, "انطلاقة المعسكر");
+  // Sunday 13 Sep, 20:00 Riyadh = 17:00Z; Monday 14 Sep next.
+  assert.equal(payload.sessions[0].startAt, "2026-09-13T17:00:00.000Z");
+  assert.equal(payload.sessions[1].startAt, "2026-09-14T17:00:00.000Z");
+  assert.equal(payload.sessions[0].meetingUrl, "https://discord.gg/camp");
+  assert.equal(await view.locator(".bcs__session").count(), 3);
+
+  // The regenerated preview now collides with the published sessions: publishing is blocked.
+  await view.getByText("تتداخل مع جلسة أخرى").first().waitFor();
+  assert.equal(await view.getByRole("button", { name: /نشر الجدول/ }).isDisabled(), true);
+  await shotAllWidths(view, "mentor-schedule-published");
+  assert.deepEqual(pageErrors, []);
+  console.log(
+    "PASS: mentor builds a schedule (days, Riyadh time, names, link), edits the preview, publishes once, and overlaps are blocked; no overflow at 390/768/1440.",
+  );
+  await mentor.close();
 }
 
 /**
@@ -145,8 +217,13 @@ async function studentScenario() {
   const studentErrors = [];
   const view = await student.newPage();
   view.on("pageerror", (error) => studentErrors.push(error.message));
+  // Pinned "now": Saturday 12 Sep 2026, 12:00 Riyadh. Timers keep running.
+  const NOW = Date.parse("2026-09-12T09:00:00.000Z");
+  await student.clock.setFixedTime(new Date(NOW));
   const day = 24 * 3600 * 1000;
-  const iso = (offset) => new Date(Date.now() + offset).toISOString();
+  const minute = 60_000;
+  const iso = (offset) => new Date(NOW + offset).toISOString();
+  let todayLinkOpen = false;
   const bootcamp = {
     state: "RUNNING",
     enrollmentOpen: false,
@@ -175,11 +252,20 @@ async function studentScenario() {
       deliveryMode: "LIVE",
     },
     sessions: [
-      { id: "s-missed", title: "أساسيات React", startAt: iso(-3 * day), endAt: iso(-3 * day + 7200000), status: "COMPLETED", recordingUrl: "https://video.example/replay-1", attended: false },
-      { id: "s-seen", title: "إدارة الحالة", startAt: iso(-1 * day), endAt: iso(-1 * day + 7200000), status: "COMPLETED", recordingUrl: "https://video.example/replay-2", attended: true },
-      { id: "s-next", title: "الربط مع الخادم", startAt: iso(2 * day), endAt: iso(2 * day + 7200000), status: "SCHEDULED", recordingUrl: null, attended: false },
+      { id: "s-missed", title: "أساسيات React", startAt: iso(-3 * day), endAt: iso(-3 * day + 7200000), status: "COMPLETED", recordingUrl: "https://video.example/replay-1", attended: false, meetingUrl: null, hasMeetingLink: true },
+      { id: "s-seen", title: "إدارة الحالة", startAt: iso(-1 * day), endAt: iso(-1 * day + 7200000), status: "COMPLETED", recordingUrl: "https://video.example/replay-2", attended: true, meetingUrl: null, hasMeetingLink: true },
+      { id: "s-today", title: "الربط مع الخادم", description: "نربط الواجهة بواجهة برمجية حقيقية.", startAt: iso(40 * minute), endAt: iso(160 * minute), status: "SCHEDULED", recordingUrl: null, attended: false, meetingUrl: null, hasMeetingLink: true },
+      { id: "s-locked", title: "النشر على الإنترنت", startAt: iso(3 * day), endAt: iso(3 * day + 7200000), status: "SCHEDULED", recordingUrl: null, attended: false, meetingUrl: null, hasMeetingLink: true },
+      { id: "s-week2", title: "مراجعة المشروع النهائي", startAt: iso(5 * day), endAt: iso(5 * day + 7200000), status: "SCHEDULED", recordingUrl: null, attended: false, meetingUrl: null, hasMeetingLink: true },
     ],
   };
+  // The server reveals the session link only inside the join window.
+  const enrolledView = () => ({
+    ...bootcamp,
+    sessions: bootcamp.sessions.map((s) =>
+      s.id === "s-today" && todayLinkOpen ? { ...s, meetingUrl: "https://discord.gg/session-today" } : s,
+    ),
+  });
   const work = [
     { id: "hw-1", courseId, title: "تمرين المكوّنات", kind: "HOMEWORK", isRequired: false, maxScore: 100, description: "حوّل الصفحة إلى مكوّنات.", dueAt: iso(3 * day) },
     { id: "pj-1", courseId, title: "مشروع المتجر", kind: "PROJECT", isRequired: true, maxScore: 200, description: "ابنِ متجراً مصغّراً.", requirements: "سلة\nدفع تجريبي", deliverables: "رابط المستودع", rubric: "التنفيذ ٦٠٪", dueAt: null },
@@ -200,7 +286,7 @@ async function studentScenario() {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace(/^\/api/, "");
     let data = [];
-    if (path === `/courses/bootcamps/${courseId}/enrolled`) data = bootcamp;
+    if (path === `/courses/bootcamps/${courseId}/enrolled`) data = enrolledView();
     if (path === `/enrollments/${courseId}/progress`)
       data = { progressPercent: 50, lessonProgress: [{ lessonId: "l1", status: "COMPLETED" }] };
     if (path === `/courses/${courseId}/structure`)
@@ -222,6 +308,38 @@ async function studentScenario() {
   assert.equal(await replays.count(), 2);
   assert.match(await replays.first().innerText(), /أساسيات React/);
   assert.match(await replays.first().innerText(), /لم يُسجَّل حضورك/);
+
+  // Roadmap: locked nodes count down, today's node is highlighted, ended ones offer the replay.
+  const roadmap = view.locator("#sessions");
+  await roadmap.getByRole("heading", { name: "خريطة المعسكر" }).waitFor();
+  assert.equal(await roadmap.locator(".roadmap-node--ended").count(), 2);
+  assert.equal(await roadmap.locator(".roadmap-node--today").count(), 1);
+  assert.equal(await roadmap.locator(".roadmap-node--locked").count(), 2);
+  assert.match(await roadmap.locator(".roadmap-node--locked").first().innerText(), /باقي ٣ أيام/);
+  assert.match(await roadmap.locator(".roadmap-node--today").innerText(), /باقي ٤٠ دقيقة/);
+  assert.equal(await roadmap.locator(".roadmap__week-label").count(), 2);
+  assert.equal(await roadmap.getByRole("link", { name: /ادخل/ }).count(), 0, "No join link before the window");
+  await roadmap.locator(".roadmap-node--ended").first().getByRole("link", { name: "تابع المسجّل" }).waitFor();
+  await shotAllWidths(view, "student-roadmap");
+  await view.setViewportSize({ width: 1440, height: 1050 });
+
+  // 26 minutes later: the join window opens without a reload; the locked link is fetched.
+  todayLinkOpen = true;
+  await student.clock.setFixedTime(new Date(NOW + 26 * minute));
+  await roadmap.locator(".roadmap-node--soon").waitFor({ timeout: 5000 });
+  const join = roadmap.locator(".roadmap-node--soon").getByRole("link", { name: "ادخل الجلسة" });
+  await join.waitFor({ timeout: 5000 });
+  assert.equal(await join.getAttribute("href"), "https://discord.gg/session-today");
+
+  // 41 minutes later: it turns green — the live stream has started.
+  await student.clock.setFixedTime(new Date(NOW + 41 * minute));
+  const live = roadmap.locator(".roadmap-node--live");
+  await live.waitFor({ timeout: 5000 });
+  assert.match(await live.innerText(), /بدأ البث المباشر/);
+  await live.getByRole("link", { name: "ادخل البث الآن" }).waitFor();
+  await view.locator(".roadmap-next--live").getByText("مباشر الآن").waitFor();
+  await shotAllWidths(view, "student-roadmap-live");
+  await view.setViewportSize({ width: 1440, height: 1050 });
   await view.getByText("JSX بالتفصيل").waitFor();
   await view.getByRole("heading", { name: "طريقك إلى الشهادة" }).waitFor();
   assert.match(await view.locator(".student-bootcamp__cert").innerText(), /٠ من ١ مسلَّمة/);
@@ -267,7 +385,7 @@ async function shotAllWidths(target, name) {
     // A clipped card is invisible to the page-level check when an ancestor hides overflow.
     const clipped = await target.evaluate(() =>
       [...document.querySelectorAll(
-        ".etra-card, .mentor-card, .mentor-work, .bootcamp-work__card, .student-bootcamp__next, .student-bootcamp__cert, .student-bootcamp__session, .student-bootcamp__replays li, .student-bootcamp__catchup",
+        ".etra-card, .mentor-card, .mentor-work, .bootcamp-work__card, .student-bootcamp__next, .student-bootcamp__cert, .student-bootcamp__replays li, .student-bootcamp__catchup, .roadmap-node__card, .roadmap-next, .bcs__panel, .bcs__session, .bcs__preview li",
       )]
         .map((el) => ({ el, rect: el.getBoundingClientRect() }))
         .filter(({ rect }) => rect.width > 0 && (rect.left < -1 || rect.right > window.innerWidth + 1))

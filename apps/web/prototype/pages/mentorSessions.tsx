@@ -360,6 +360,14 @@ export function MentorSessions() {
           <Button variant="primary" onClick={createGroup} disabled={busy}>
             إنشاء الورشة
           </Button>
+          {bootcamps.data.length ? (
+            <p className="mentor-empty-line" style={{ marginTop: 12 }}>
+              لجدولة معسكر كامل بأيامه وساعاته دفعة واحدة، استعمل{' '}
+              <Button to="/mentor/bootcamps" variant="ghost" size="sm">
+                جداول معسكراتي
+              </Button>
+            </p>
+          ) : null}
         </Card>
       </div>
 

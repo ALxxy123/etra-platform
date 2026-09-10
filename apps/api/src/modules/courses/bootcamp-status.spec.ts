@@ -3,6 +3,7 @@ import {
   evaluateBootcamp,
   isSessionJoinable,
   isSessionLive,
+  redactCourseMeetingUrl,
   type BootcampTiming,
 } from './bootcamp-status';
 
@@ -164,5 +165,33 @@ describe('الدخول للجلسة', () => {
     expect(isSessionJoinable(session, at('2026-12-08T16:50:00Z'))).toBe(true);
     expect(isSessionLive(session, at('2026-12-08T16:50:00Z'))).toBe(false);
     expect(isSessionLive(session, at('2026-12-08T18:00:00Z'))).toBe(true);
+  });
+});
+
+describe('قفل رابط جلسة المعسكر', () => {
+  const session = {
+    courseId: 'course-1',
+    startAt: at('2026-12-08T17:00:00Z'),
+    endAt: at('2026-12-08T19:00:00Z'),
+    meetingUrl: 'https://discord.gg/session-3',
+  };
+
+  it('يحجب الرابط قبل النافذة ويخبر أن رابطاً ينتظر', () => {
+    const early = redactCourseMeetingUrl(session, at('2026-12-07T17:00:00Z'));
+    expect(early.meetingUrl).toBeNull();
+    expect(early.hasMeetingLink).toBe(true);
+  });
+
+  it('يكشفه داخل النافذة ويحجبه بعد النهاية', () => {
+    expect(redactCourseMeetingUrl(session, at('2026-12-08T16:46:00Z')).meetingUrl).toBe(session.meetingUrl);
+    expect(redactCourseMeetingUrl(session, at('2026-12-08T18:30:00Z')).meetingUrl).toBe(session.meetingUrl);
+    expect(redactCourseMeetingUrl(session, at('2026-12-08T19:01:00Z')).meetingUrl).toBeNull();
+  });
+
+  it('لا يمسّ جلسة غير مرتبطة بمعسكر ولا يدّعي رابطاً غائباً', () => {
+    const personal = { ...session, courseId: null };
+    expect(redactCourseMeetingUrl(personal, at('2026-12-01T00:00:00Z')).meetingUrl).toBe(session.meetingUrl);
+    const noLink = redactCourseMeetingUrl({ ...session, meetingUrl: null }, at('2026-12-01T00:00:00Z'));
+    expect(noLink.hasMeetingLink).toBe(false);
   });
 });

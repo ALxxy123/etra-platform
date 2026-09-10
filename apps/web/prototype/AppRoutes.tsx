@@ -68,6 +68,7 @@ import {
 } from './pages/mentorScreens'
 import { MentorContentEditor, MentorQuizBuilder } from './pages/mentorAuthoring'
 import { MentorSessionNotes, MentorSessions } from './pages/mentorSessions'
+import { MentorBootcampSchedule } from './pages/mentorBootcampSchedule'
 import {
   StudentAchievements,
   StudentAssignmentDetail,
@@ -256,6 +257,7 @@ export function AppRoutes() {
             element={<LessonPreviewPage role="mentor" />}
           />
           <Route path="quizzes" element={<MentorQuizBuilder />} />
+          <Route path="bootcamps" element={<MentorBootcampSchedule />} />
           <Route path="sessions" element={<MentorSessions />} />
           <Route path="session-notes" element={<MentorSessionNotes />} />
           <Route path="wallet" element={<MentorWallet />} />

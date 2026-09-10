@@ -41,6 +41,36 @@ export const createSessionSchema = z
   })
   .superRefine(refineWindow);
 
+/** رابط يُعرض للطالب زرّاً قابلاً للنقر — http(s) وحده. */
+const httpUrl = z
+  .string()
+  .url()
+  .max(500)
+  .refine((value) => /^https?:\/\//i.test(value), {
+    message: 'الرابط يجب أن يبدأ بـ http أو https',
+  });
+
+/**
+ * جدول معسكر كامل دفعةً واحدة — ما يولّده «منشئ الجدول» عند المرشد.
+ * السقف ٦٠: معسكر ثلاثة أشهر بخمس جلسات أسبوعياً، وما فوقه خطأ إدخال.
+ */
+export const batchSessionsSchema = z.object({
+  sessions: z
+    .array(
+      z
+        .object({
+          title: z.string().trim().min(2).max(200),
+          description: z.string().max(5_000).optional(),
+          startAt: dateInput,
+          endAt: dateInput,
+          meetingUrl: httpUrl.optional(),
+        })
+        .superRefine(refineWindow),
+    )
+    .min(1, 'أضف جلسة واحدة على الأقل')
+    .max(60, 'لا تتجاوز الدفعة ٦٠ جلسة'),
+});
+
 export const updateSessionSchema = z
   .object({
     title: z.string().min(2).max(200).optional(),
@@ -126,6 +156,7 @@ export class BookSessionDto extends createZodDto(bookSessionSchema) {}
 export class JoinSessionDto extends createZodDto(joinSessionSchema) {}
 export class CompleteSessionDto extends createZodDto(completeSessionSchema) {}
 export class RecordingDto extends createZodDto(recordingSchema) {}
+export class BatchSessionsDto extends createZodDto(batchSessionsSchema) {}
 export class CreateScheduleDto extends createZodDto(createScheduleSchema) {}
 export class ActionItemDto extends createZodDto(actionItemSchema) {}
 export class UpdateActionItemDto extends createZodDto(updateActionItemSchema) {}

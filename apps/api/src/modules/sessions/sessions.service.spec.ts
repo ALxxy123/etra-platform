@@ -465,6 +465,128 @@ describe('SessionsService.setRecording', () => {
   });
 });
 
+describe('SessionsService.createBatch — جدول المعسكر', () => {
+  const day = 24 * 3600 * 1000;
+  const slot = (title: string, offsetDays: number, hours = 2) => ({
+    title,
+    startAt: new Date(FUTURE.getTime() + offsetDays * day),
+    endAt: new Date(FUTURE.getTime() + offsetDays * day + hours * 3600_000),
+    meetingUrl: 'https://discord.gg/camp',
+  });
+  const build2 = (existing: unknown[] = []) => {
+    const createMany = vi.fn(async (rows: Array<{ title: string }>) =>
+      rows.map((row, index) => ({ id: `new-${index}`, ...row })),
+    );
+    const findById = vi.fn().mockResolvedValue({
+      id: 'new-0',
+      participants: [{ studentId: 's1' }, { studentId: 's2' }],
+    });
+    const built = build({
+      repository: {
+        createMany,
+        findById,
+        listForCourse: vi.fn().mockResolvedValue(existing),
+      },
+    });
+    return { ...built, createMany, findById };
+  };
+
+  it('ينشئ الجدول كلّه في معاملة ويربط المسجّلين ويُشعرهم مرّة واحدة', async () => {
+    const { service, createMany, courseAccess, roster, notifications } = build2();
+
+    const created = await service.createBatch(MENTOR, 'course-1', {
+      sessions: [slot('الجلسة ١', 0), slot('الجلسة ٢', 2), slot('الجلسة ٣', 4)],
+    });
+
+    expect(courseAccess.ensureCanManageCourse).toHaveBeenCalledWith(MENTOR, 'course-1');
+    expect(createMany).toHaveBeenCalledOnce();
+    expect(createMany.mock.calls[0]![0]).toHaveLength(3);
+    expect(createMany.mock.calls[0]![0][0]).toMatchObject({
+      kind: 'GROUP',
+      course: { connect: { id: 'course-1' } },
+      mentor: { connect: { id: 'mentor-1' } },
+    });
+    expect(created).toHaveLength(3);
+    expect(roster.addEnrolledToSession).toHaveBeenCalledTimes(3);
+    expect(notifications.createForUsers).toHaveBeenCalledOnce();
+    expect(notifications.createForUsers.mock.calls[0]![0]).toEqual(['s1', 's2']);
+  });
+
+  it('يرفض جلستين متداخلتين في الدفعة ولا ينشئ شيئاً', async () => {
+    const { service, createMany } = build2();
+    await expect(
+      service.createBatch(MENTOR, 'course-1', {
+        sessions: [slot('الأولى', 0, 3), { ...slot('الثانية', 0), startAt: new Date(FUTURE.getTime() + 3600_000) }],
+      }),
+    ).rejects.toThrow(/الثانية/);
+    expect(createMany).not.toHaveBeenCalled();
+  });
+
+  it('يرفض التداخل مع جلسة قائمة غير ملغاة ويتجاهل الملغاة', async () => {
+    const existing = { ...slot('جلسة قائمة', 2), status: 'SCHEDULED' };
+    const { service } = build2([existing]);
+    await expect(
+      service.createBatch(MENTOR, 'course-1', { sessions: [slot('جديدة', 2)] }),
+    ).rejects.toThrow(/جلسة قائمة/);
+
+    const cancelled = build2([{ ...existing, status: 'CANCELLED' }]);
+    await expect(
+      cancelled.service.createBatch(MENTOR, 'course-1', { sessions: [slot('جديدة', 2)] }),
+    ).resolves.toHaveLength(1);
+  });
+
+  it('يرفض جلسة في الماضي', async () => {
+    const { service, createMany } = build2();
+    await expect(
+      service.createBatch(MENTOR, 'course-1', {
+        sessions: [{ ...slot('قديمة', 0), startAt: PAST, endAt: new Date(PAST.getTime() + 3600_000) }],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(createMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('SessionsService — رابط جلسة المعسكر للطالب', () => {
+  const courseSession = {
+    id: 'session-1',
+    courseId: 'course-1',
+    startAt: FUTURE,
+    endAt: new Date(FUTURE.getTime() + 7200_000),
+    meetingUrl: 'https://discord.gg/s1',
+    participants: [],
+  };
+
+  it('يحجب الرابط عن الطالب قبل النافذة في «جلساتي» وفي صفحة الجلسة', async () => {
+    const { service } = build({
+      repository: { listForStudent: vi.fn().mockResolvedValue([courseSession]) },
+      access: { ensureCanView: vi.fn().mockResolvedValue(courseSession) },
+    });
+    const [listed] = await service.listMine(STUDENT, 'upcoming');
+    expect(listed).toMatchObject({ meetingUrl: null, hasMeetingLink: true });
+    await expect(service.getOne(STUDENT, 'session-1')).resolves.toMatchObject({ meetingUrl: null });
+  });
+
+  it('يبقيه كاملاً للمرشد', async () => {
+    const { service } = build({
+      repository: { listForMentor: vi.fn().mockResolvedValue([courseSession]) },
+      access: { ensureCanView: vi.fn().mockResolvedValue(courseSession) },
+    });
+    const [listed] = await service.listMine(MENTOR, 'upcoming');
+    expect(listed!.meetingUrl).toBe('https://discord.gg/s1');
+    await expect(service.getOne(MENTOR, 'session-1')).resolves.toMatchObject({ meetingUrl: 'https://discord.gg/s1' });
+  });
+});
+
+describe('SessionsService.listForCourse', () => {
+  it('يشترط إدارة المعسكر', async () => {
+    const listForCourse = vi.fn().mockResolvedValue([]);
+    const { service, courseAccess } = build({ repository: { listForCourse } });
+    await service.listForCourse(MENTOR, 'course-1');
+    expect(courseAccess.ensureCanManageCourse).toHaveBeenCalledWith(MENTOR, 'course-1');
+    expect(listForCourse).toHaveBeenCalledWith('course-1');
+  });
+});
+
 describe('SessionsService.create', () => {
   it('يثبّت سعة الجلسة الفردية على واحد مهما أُرسل', async () => {
     const create = vi.fn().mockResolvedValue({ id: 's' });

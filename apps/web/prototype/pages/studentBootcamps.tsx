@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { ChevronLeft } from "lucide-react";
 import { Badge } from "../components/Badge/Badge";
@@ -7,8 +7,11 @@ import {
   BootcampCourseWork,
   useBootcampCourseWork,
 } from "../components/BootcampCourseWork/BootcampCourseWork";
-import { PlainProse } from "../components/PlainProse/PlainProse";
-import { backendPost } from "../lib/backendClient";
+import {
+  BootcampRoadmap,
+  NextSessionCard,
+} from "../components/BootcampRoadmap/BootcampRoadmap";
+import { backendGet } from "../lib/backendClient";
 import { bootcampCover } from "../lib/bootcampMedia";
 import {
   bootcampBadge,
@@ -18,11 +21,8 @@ import {
   type Bootcamp,
 } from "../lib/bootcamps";
 import {
-  SESSION_STATE_LABELS,
-  canJoin,
-  completedCount,
+  nextBoundary,
   nextSession,
-  sessionState,
   type BootcampSession,
 } from "../lib/bootcampSession";
 import { formatArNumber, formatArPercent } from "../lib/formatAr";
@@ -38,6 +38,7 @@ import {
   type OutlineModule,
 } from "../lib/bootcampLearning";
 import { useBackendResource } from "../lib/useBackendResource";
+import { useNow } from "../lib/useNow";
 import "./studentBootcamps.css";
 
 /**
@@ -230,17 +231,28 @@ function useScrollToHash(ready: boolean) {
 }
 
 function EnrolledBootcampView({ bootcamp }: { bootcamp: EnrolledBootcamp }) {
-  const sessions = bootcamp.sessions ?? [];
-  const recorded = isRecordedBootcamp(bootcamp);
   const courseId = bootcamp.course.id;
+  /*
+   * الرابط يصل من الخادم فقط داخل نافذة الدخول. حين تبلغها جلسةٌ والصفحة
+   * مفتوحة يُجلب الرد من جديد بصمت — `retry()` يُفرغ الصفحة أثناء التحميل،
+   * فتُستبدل الجلسات وحدها بدل ذلك.
+   */
+  const [freshSessions, setFreshSessions] = useState<BootcampSession[] | null>(null);
+  const sessions = freshSessions ?? bootcamp.sessions ?? [];
+  const refreshSessions = useCallback(() => {
+    void backendGet<EnrolledBootcamp>(`/courses/bootcamps/${courseId}/enrolled`)
+      .then((fresh) => setFreshSessions(fresh.sessions ?? []))
+      .catch(() => undefined);
+  }, [courseId]);
+  const now = useNow(nextBoundary(sessions));
+  const recorded = isRecordedBootcamp(bootcamp);
   const work = useBootcampCourseWork(courseId);
   const learning = useLearningProgress(courseId);
   useScrollToHash(!work.loading && !learning.loading);
 
-  const upNext = nextSession(sessions);
-  const done = completedCount(sessions);
-  const missed = recorded ? [] : missedSessions(sessions);
-  const replays = recorded ? [] : orderedReplays(sessions);
+  const upNext = nextSession(sessions, now);
+  const missed = recorded ? [] : missedSessions(sessions, now);
+  const replays = recorded ? [] : orderedReplays(sessions, now);
   const hasLessons = learning.outline.total > 0;
   const path = certificatePath(learning.outline.total, learning.percent, work.rows);
   const hasHomework = work.rows.some((row) => row.kind === "HOMEWORK");
@@ -263,19 +275,13 @@ function EnrolledBootcampView({ bootcamp }: { bootcamp: EnrolledBootcamp }) {
         {rangeAndMentor ? (
           <p className="student-bootcamp__range">{rangeAndMentor}</p>
         ) : null}
-        {!recorded && sessions.length ? (
-          <p className="student-bootcamp__progress">
-            انتهت {formatArNumber(done)} من {formatArNumber(sessions.length)}{" "}
-            جلسات
-          </p>
-        ) : null}
       </header>
 
       {/* الروابط تتبع ما يظهر فعلاً — لا رابط إلى قسم غير مرسوم. */}
       <nav className="student-bootcamp__nav" aria-label="أقسام المعسكر">
         <a href="#overview">نظرة عامة</a>
         {recorded || hasLessons ? <a href="#content">المحتوى</a> : null}
-        {!recorded ? <a href="#sessions">الجلسات</a> : null}
+        {!recorded ? <a href="#sessions">خريطة الجلسات</a> : null}
         {replays.length ? <a href="#recordings">التسجيلات</a> : null}
         {hasHomework || (!hasHomework && !hasProjects) ? (
           <a href="#homework">الواجبات</a>
@@ -304,42 +310,24 @@ function EnrolledBootcampView({ bootcamp }: { bootcamp: EnrolledBootcamp }) {
         ألحق؟» — لا أن يمسح جدولاً بحثاً عنها.
       */}
       {!recorded && upNext ? (
-        <div className="student-bootcamp__next">
-          <p className="student-bootcamp__next-label">
-            {sessionState(upNext) === "RUNNING"
-              ? "جارية الآن"
-              : "جلستك القادمة"}
-          </p>
-          <h2>{upNext.title}</h2>
-          <p>
-            {formatBootcampDateTime(upNext.startAt) || "الموعد يُعلن قريباً"}
-          </p>
-          <SessionJoin session={upNext} fallbackUrl={bootcamp.joinUrl} />
-        </div>
+        <NextSessionCard session={upNext} now={now} fallbackUrl={bootcamp.joinUrl} />
       ) : null}
 
       {path ? <CertificatePathCard path={path} /> : null}
 
+      {/*
+        خريطة المعسكر: كل جلسة عقدة مقفلة بعدّ تنازلي حتى يومها، ثم خضراء
+        «بدأ البث» وقت البث، ثم «تابع المسجّل» بعده. تتبدّل بلا تحديث للصفحة.
+      */}
       {!recorded ? (
-        <section id="sessions">
-          <h2 className="student-bootcamp__section">جدول الجلسات المباشرة</h2>
-          {sessions.length ? (
-            <ol className="student-bootcamp__sessions">
-              {sessions.map((session, index) => (
-                <SessionRow
-                  key={session.id}
-                  index={index + 1}
-                  session={session}
-                  fallbackUrl={bootcamp.joinUrl}
-                />
-              ))}
-            </ol>
-          ) : (
-            <p className="student-bootcamp__empty" role="status">
-              لم يُنشر جدول الجلسات بعد. سيظهر هنا فور اعتماده من المرشد.
-            </p>
-          )}
-        </section>
+        <BootcampRoadmap
+          sessions={sessions}
+          now={now}
+          fallbackUrl={bootcamp.joinUrl}
+          courseId={courseId}
+          courseTitle={bootcamp.course.title}
+          onLinkWindow={refreshSessions}
+        />
       ) : null}
 
       {replays.length ? <ReplayLibrary replays={replays} /> : null}
@@ -554,122 +542,5 @@ function ReplayLibrary({ replays }: { replays: BootcampSession[] }) {
         ))}
       </ul>
     </section>
-  );
-}
-
-function SessionRow({
-  index,
-  session,
-  fallbackUrl,
-}: {
-  index: number;
-  session: BootcampSession;
-  fallbackUrl: string | null;
-}) {
-  const state = sessionState(session);
-  const label = SESSION_STATE_LABELS[state];
-  const missed = isMissedSession(session);
-
-  return (
-    <li
-      className={`student-bootcamp__session student-bootcamp__session--${state.toLowerCase()}`}
-    >
-      <div className="student-bootcamp__session-mark" aria-hidden>
-        {formatArNumber(index)}
-      </div>
-      <div className="student-bootcamp__session-body">
-        <div className="student-bootcamp__session-head">
-          <h3>{session.title}</h3>
-          <Badge tone={label.tone}>{label.text}</Badge>
-          {missed ? <Badge tone="warning">لم يُسجَّل حضورك</Badge> : null}
-        </div>
-        <p className="student-bootcamp__session-when">
-          {formatBootcampDateTime(session.startAt) || "الموعد يُعلن قريباً"}
-        </p>
-
-        {session.description ? (
-          <PlainProse
-            className="student-bootcamp__session-desc"
-            source={session.description}
-          />
-        ) : null}
-
-        {session.summary ? (
-          <PlainProse
-            className="student-bootcamp__session-desc"
-            source={session.summary}
-          />
-        ) : null}
-
-        <div className="student-bootcamp__session-actions">
-          <SessionJoin session={session} fallbackUrl={fallbackUrl} />
-
-          {/*
-            التسجيل يبقى متاحاً بعد انتهاء المعسكر: من فاتته الجلسة يتابعها،
-            وهذا أصل الوعد الذي بيع له.
-          */}
-          {safeExternalUrl(session.recordingUrl) ? (
-            <a
-              className={`etra-btn etra-btn--sm ${missed ? "etra-btn--primary" : "etra-btn--secondary"}`}
-              href={safeExternalUrl(session.recordingUrl) ?? undefined}
-              target="_blank"
-              rel="noreferrer noopener"
-            >
-              شاهد التسجيل
-            </a>
-          ) : state === "ENDED" ? (
-            <span className="student-bootcamp__pending">
-              التسجيل يُرفع قريباً — يصلك إشعار به
-            </span>
-          ) : null}
-        </div>
-      </div>
-    </li>
-  );
-}
-
-/**
- * زرّ الدخول.
- *
- * لا يظهر إلا حين يكون الدخول ممكناً فعلاً. ورابط ظاهر قبل موعده بأيام يُضغط
- * فيجد الطالب غرفة مغلقة — فيظنّ العطل في المنصة.
- *
- * والضغط يسجّل الحضور (`POST /sessions/:id/attendance`): إحصاءٌ لا بوّابة،
- * فلا يُنتظر ولا يمنع فشلُه فتحَ الرابط. وبه تعرف الصفحة لاحقاً أي الجلسات
- * لم يُسجَّل حضوره فيها فتقدّم له تسجيلاتها.
- */
-function SessionJoin({
-  session,
-  fallbackUrl,
-}: {
-  session: BootcampSession;
-  fallbackUrl: string | null;
-}) {
-  const state = sessionState(session);
-  if (!canJoin(state)) return null;
-
-  const url = safeExternalUrl(session.meetingUrl ?? fallbackUrl);
-  if (!url) {
-    return (
-      <span className="student-bootcamp__pending" role="status">
-        رابط الدخول يُنشر قبل الموعد.
-      </span>
-    );
-  }
-
-  return (
-    <a
-      className="etra-btn etra-btn--primary etra-btn--sm"
-      href={url}
-      target="_blank"
-      rel="noreferrer noopener"
-      onClick={() => {
-        void backendPost(`/sessions/${session.id}/attendance`, {}).catch(
-          () => undefined,
-        );
-      }}
-    >
-      {state === "RUNNING" ? "ادخل الجلسة الآن" : "ادخل الجلسة"}
-    </a>
   );
 }

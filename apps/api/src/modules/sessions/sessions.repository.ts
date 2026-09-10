@@ -17,6 +17,10 @@ export interface ISessionsRepository {
   // ---- الجلسات ----
   findById(id: string): Promise<SessionWithRelations | null>;
   create(data: Prisma.LiveSessionCreateInput): Promise<LiveSession>;
+  /** جدول معسكر كامل في معاملة واحدة: يُنشأ كلّه أو لا شيء. */
+  createMany(rows: Prisma.LiveSessionCreateInput[]): Promise<LiveSession[]>;
+  /** جلسات معسكر بعينه أيّاً كان منشئها — لجدول المرشد. */
+  listForCourse(courseId: string): Promise<SessionWithRelations[]>;
   /**
    * حجز فتحة تقويم: ينشئ الجلسة ويضمّ الطالب في عملية واحدة.
    *

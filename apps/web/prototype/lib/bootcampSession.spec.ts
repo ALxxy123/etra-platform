@@ -2,10 +2,73 @@ import { describe, expect, it } from "vitest";
 import {
   canJoin,
   completedCount,
+  formatCountdown,
+  nextBoundary,
   nextSession,
+  roadmapState,
   sessionState,
+  sessionWeek,
   type BootcampSession,
 } from "./bootcampSession";
+
+describe("خريطة المعسكر", () => {
+  const s: BootcampSession = {
+    id: "s1",
+    title: "الجلسة الأولى",
+    startAt: "2026-09-12T17:00:00.000Z", // ٨:٠٠ م بتوقيت الرياض
+    endAt: "2026-09-12T19:00:00.000Z",
+  };
+
+  it("مقفلة قبل يومها، «اليوم» في يومها، ثم قريباً فمباشر فانتهت", () => {
+    expect(roadmapState(s, new Date("2026-09-10T12:00:00Z"))).toBe("LOCKED");
+    // ٢:٠٠ ظهراً بتوقيت الرياض يوم الجلسة
+    expect(roadmapState(s, new Date("2026-09-12T11:00:00Z"))).toBe("TODAY");
+    expect(roadmapState(s, new Date("2026-09-12T16:50:00Z"))).toBe("SOON");
+    expect(roadmapState(s, new Date("2026-09-12T17:30:00Z"))).toBe("LIVE");
+    expect(roadmapState(s, new Date("2026-09-12T19:30:00Z"))).toBe("ENDED");
+    expect(roadmapState({ ...s, status: "CANCELLED" }, new Date("2026-09-10T12:00:00Z"))).toBe("CANCELLED");
+  });
+
+  it("«اليوم» يُقاس بيوم الرياض لا بـUTC", () => {
+    // ١١:٣٠ م ليلة ١١ سبتمبر في UTC = ٢:٣٠ ص يوم ١٢ في الرياض
+    expect(roadmapState(s, new Date("2026-09-11T23:30:00Z"))).toBe("TODAY");
+    // ٨:٥٩ م يوم ١١ في UTC = ١١:٥٩ م يوم ١١ في الرياض — قبل يومها بدقيقة
+    expect(roadmapState(s, new Date("2026-09-11T20:59:00Z"))).toBe("LOCKED");
+  });
+
+  it("يكتب الوقت الباقي بصيغ العدد العربية ووحدتين على الأكثر", () => {
+    const min = 60_000;
+    const hour = 60 * min;
+    const day = 24 * hour;
+    expect(formatCountdown(30_000)).toBe("أقل من دقيقة");
+    expect(formatCountdown(1 * min)).toBe("دقيقة");
+    expect(formatCountdown(2 * min)).toBe("دقيقتان");
+    expect(formatCountdown(12 * min)).toBe("١٢ دقيقة");
+    expect(formatCountdown(5 * min)).toBe("٥ دقائق");
+    expect(formatCountdown(5 * hour + 12 * min)).toBe("٥ ساعات و١٢ دقيقة");
+    expect(formatCountdown(2 * hour)).toBe("ساعتان");
+    expect(formatCountdown(1 * day + 3 * hour)).toBe("يوم و٣ ساعات");
+    expect(formatCountdown(2 * day)).toBe("يومان");
+    expect(formatCountdown(4 * day + 5 * hour)).toBe("٤ أيام");
+    expect(formatCountdown(14 * day)).toBe("١٤ يوماً");
+  });
+
+  it("يعرف أقرب لحظة تتبدّل فيها حالة جلسة", () => {
+    const now = new Date("2026-09-12T16:00:00Z");
+    expect(nextBoundary([s], now)).toBe(new Date("2026-09-12T16:45:00Z").getTime());
+    expect(nextBoundary([s], new Date("2026-09-12T17:10:00Z"))).toBe(new Date("2026-09-12T19:00:00Z").getTime());
+    expect(nextBoundary([s], new Date("2026-09-12T20:00:00Z"))).toBeNull();
+    expect(nextBoundary([{ ...s, status: "CANCELLED" }], now)).toBeNull();
+  });
+
+  it("يرقّم الأسابيع من يوم أول جلسة بتوقيت الرياض", () => {
+    const first = "2026-09-12T17:00:00.000Z";
+    expect(sessionWeek({ ...s, startAt: first }, first)).toBe(1);
+    expect(sessionWeek({ ...s, startAt: "2026-09-18T17:00:00.000Z" }, first)).toBe(1);
+    expect(sessionWeek({ ...s, startAt: "2026-09-19T17:00:00.000Z" }, first)).toBe(2);
+    expect(sessionWeek({ ...s, startAt: "2026-10-03T17:00:00.000Z" }, first)).toBe(4);
+  });
+});
 
 const at = (iso: string) => new Date(iso);
 

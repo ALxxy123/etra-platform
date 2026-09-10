@@ -287,6 +287,13 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     ],
   },
   {
+    route: "/mentor/bootcamps",
+    role: "MENTOR",
+    source: "apps/web/prototype/pages/mentorBootcampSchedule.tsx",
+    reads: ["/courses/bootcamps/mentor/list", "/sessions/course/:courseId"],
+    writes: ["/sessions/course/:courseId/batch", "/sessions/:id"],
+  },
+  {
     route: "/mentor/sessions",
     role: "MENTOR",
     source: "apps/web/prototype/pages/mentorSessions.tsx",

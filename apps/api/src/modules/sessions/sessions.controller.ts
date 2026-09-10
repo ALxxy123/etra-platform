@@ -18,6 +18,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { SessionsService } from './sessions.service';
 import {
   ActionItemDto,
+  BatchSessionsDto,
   BookSessionDto,
   CompleteSessionDto,
   CreateScheduleDto,
@@ -156,6 +157,26 @@ export class SessionsController {
     @Body() dto: CompleteSessionDto,
   ) {
     return this.sessions.complete(user, id, dto);
+  }
+
+  /** جدول معسكر كامل دفعةً واحدة — من «منشئ الجدول» عند المرشد. */
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
+  @Post('course/:courseId/batch')
+  createBatch(
+    @CurrentUser() user: AuthUser,
+    @Param('courseId', ParseUUIDPipe) courseId: string,
+    @Body() dto: BatchSessionsDto,
+  ) {
+    return this.sessions.createBatch(user, courseId, dto);
+  }
+
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
+  @Get('course/:courseId')
+  listForCourse(
+    @CurrentUser() user: AuthUser,
+    @Param('courseId', ParseUUIDPipe) courseId: string,
+  ) {
+    return this.sessions.listForCourse(user, courseId);
   }
 
   @Roles(ROLES.ADMIN, ROLES.MENTOR)

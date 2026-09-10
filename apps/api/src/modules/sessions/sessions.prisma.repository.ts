@@ -49,6 +49,21 @@ export class PrismaSessionsRepository implements ISessionsRepository {
     return this.prisma.liveSession.create({ data });
   }
 
+  createMany(rows: Prisma.LiveSessionCreateInput[]): Promise<LiveSession[]> {
+    return this.prisma.$transaction(
+      rows.map((data) => this.prisma.liveSession.create({ data })),
+    );
+  }
+
+  listForCourse(courseId: string): Promise<SessionWithRelations[]> {
+    return this.prisma.liveSession.findMany({
+      where: { courseId, deletedAt: null },
+      include: SESSION_INCLUDE,
+      orderBy: { startAt: 'asc' },
+      take: 200,
+    }) as Promise<SessionWithRelations[]>;
+  }
+
   createBooking(params: {
     schedule: MentorSchedule;
     studentId: string;

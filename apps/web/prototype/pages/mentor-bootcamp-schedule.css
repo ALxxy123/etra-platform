@@ -1,0 +1,128 @@
+/* «جداول معسكراتي» — على نمط بطاقات لوحة المرشد (mentor-work). */
+.bcs { display: grid; gap: 22px; margin-top: 20px; }
+
+.bcs__panel {
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid #e8e3f3;
+  border-radius: 18px;
+  background: #fff;
+}
+.bcs__panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+.bcs__panel-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; color: #211b36; font-size: 20px; font-weight: var(--fw-bold, 700); }
+.bcs__panel-head h2 svg { color: #5234b7; }
+.bcs__panel-head p { margin: 6px 0 0; color: #686176; font-size: 14px; line-height: 1.8; }
+.bcs__panel-head > span { color: #686176; font-size: 13px; }
+
+.bcs__days { margin: 0 0 18px; padding: 0; border: 0; min-width: 0; }
+.bcs__days legend { margin-bottom: 8px; padding: 0; color: #211b36; font-size: 14px; font-weight: var(--fw-semibold, 600); }
+.bcs__chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.bcs__chip {
+  padding: 8px 14px;
+  border: 1px solid #ded5f4;
+  border-radius: 999px;
+  background: #fff;
+  color: #3d3452;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.bcs__chip:hover { border-color: #5234b7; }
+.bcs__chip:focus-visible { outline: 2px solid #5234b7; outline-offset: 2px; }
+.bcs__chip.is-on { border-color: #5234b7; background: #5234b7; color: #fff; }
+
+.bcs__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+
+.bcs__preview { margin-top: 22px; padding-top: 18px; border-top: 1px solid #ece8f4; }
+.bcs__preview h3 { margin: 0 0 12px; color: #211b36; font-size: 16px; font-weight: var(--fw-bold, 700); }
+.bcs__preview ol { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.bcs__preview li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #ece8f4;
+  border-radius: 12px;
+  background: #faf8ff;
+}
+.bcs__preview li.is-clash { border-color: #b7791f; background: rgba(183, 121, 31, 0.07); }
+.bcs__preview-no {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  margin-top: 26px;
+  border-radius: 50%;
+  background: #f0ebff;
+  color: #5234b7;
+  font-size: 13px;
+  font-weight: var(--fw-bold, 700);
+}
+.bcs__preview-fields { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; }
+.bcs__preview-when { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 4px 0 0; color: #686176; font-size: 13px; }
+.bcs__icon-btn {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  margin-top: 24px;
+  border: 1px solid #ece8f4;
+  border-radius: 10px;
+  background: #fff;
+  color: #991b1b;
+  cursor: pointer;
+}
+.bcs__icon-btn:hover, .bcs__icon-btn:focus-visible { background: #fef2f2; }
+
+.bcs__actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.bcs__muted { margin: 0; color: #686176; font-size: 13px; }
+.bcs__warn { margin: 12px 0 0; color: #8a5a12; font-size: 14px; }
+.bcs__notice { margin: 0; padding: 12px 16px; border-radius: 10px; line-height: 1.8; }
+.bcs__notice--ok { color: #065f46; background: #ecfdf5; }
+.bcs__notice--error { color: #991b1b; background: #fef2f2; }
+
+.bcs__timeline { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.bcs__session {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid #ece8f4;
+  border-inline-start: 4px solid #5234b7;
+  border-radius: 12px;
+}
+.bcs__session.is-ended { border-inline-start-color: #0f7a4a; }
+.bcs__session.is-cancelled { border-inline-start-color: #c9c3d6; opacity: 0.7; }
+.bcs__session.is-cancelled strong { text-decoration: line-through; }
+.bcs__session-main { flex: 1; min-width: 200px; overflow-wrap: anywhere; }
+.bcs__session-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+.bcs__session-top strong { color: #211b36; font-size: 15px; }
+.bcs__session-link { display: flex; align-items: center; gap: 5px; margin-top: 4px; }
+.bcs__session-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.bcs__edit {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed #ded5f4;
+}
+.bcs__edit .bcs__actions { grid-column: 1 / -1; margin-top: 0; }
+
+@media (max-width: 900px) {
+  .bcs__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .bcs__panel { padding: 16px; }
+  .bcs__grid, .bcs__edit, .bcs__preview-fields { grid-template-columns: minmax(0, 1fr); }
+  /* الرقم والحذف في صفّ علوي، والحقول بعرض البطاقة كاملاً تحتهما. */
+  .bcs__preview li { flex-wrap: wrap; justify-content: space-between; }
+  .bcs__preview-fields { flex-basis: 100%; order: 3; }
+  .bcs__preview-no, .bcs__icon-btn { margin-top: 0; }
+  .bcs__session-actions { width: 100%; }
+}

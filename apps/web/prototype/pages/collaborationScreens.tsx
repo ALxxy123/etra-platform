@@ -186,6 +186,8 @@ function SessionCard({
           >
             دخول الجلسة
           </a>
+        ) : session.hasMeetingLink && session.status === 'SCHEDULED' ? (
+          <span className="collab-link-pending">رابط الدخول يُفتح قبل الموعد بربع ساعة</span>
         ) : null}
       </div>
     </article>
@@ -476,6 +478,8 @@ export function StudentSessionDetail() {
             >
               دخول الجلسة
             </a>
+          ) : data.hasMeetingLink && upcoming ? (
+            <p className="collab-link-pending">رابط الدخول يُفتح قبل الموعد بربع ساعة.</p>
           ) : null}
         </Panel>
 

@@ -43,10 +43,11 @@ describe('BootcampsService.enrolledDetail', () => {
   it('يُرفق حضور الطالب نفسه لكل جلسة ولا يكشف حضور غيره', async () => {
     const { prisma, bootcamps } = service();
     prisma.enrollment.findFirst.mockResolvedValue({ id: 'e-1' });
+    const when = { startAt: new Date('2026-09-01T17:00:00Z'), endAt: new Date('2026-09-01T19:00:00Z'), meetingUrl: null };
     const findMany = vi.fn().mockResolvedValue([
-      { id: 's-1', title: 'الأولى', recordingUrl: 'https://v.example/1', participants: [{ attended: true }] },
-      { id: 's-2', title: 'الثانية', recordingUrl: null, participants: [{ attended: false }] },
-      { id: 's-3', title: 'قبل اشتراكه', recordingUrl: null, participants: [] },
+      { id: 's-1', title: 'الأولى', recordingUrl: 'https://v.example/1', ...when, participants: [{ attended: true }] },
+      { id: 's-2', title: 'الثانية', recordingUrl: null, ...when, participants: [{ attended: false }] },
+      { id: 's-3', title: 'قبل اشتراكه', recordingUrl: null, ...when, participants: [] },
     ]);
     Object.assign(prisma, { liveSession: { findMany } });
 
@@ -64,6 +65,23 @@ describe('BootcampsService.enrolledDetail', () => {
     );
     expect(detail.sessions.map((s) => s.attended)).toEqual([true, false, null]);
     expect(detail.sessions[0]).not.toHaveProperty('participants');
+  });
+
+  it('لا يرسل رابط جلسة قادمة قبل نافذة الدخول ويرسله داخلها', async () => {
+    const { prisma, bootcamps } = service();
+    prisma.enrollment.findFirst.mockResolvedValue({ id: 'e-1' });
+    const startAt = new Date('2026-12-08T17:00:00Z');
+    const row = {
+      id: 's-1', title: 'الجلسة الأولى', startAt, endAt: new Date('2026-12-08T19:00:00Z'),
+      meetingUrl: 'https://discord.gg/s1', recordingUrl: null, participants: [{ attended: false }],
+    };
+    Object.assign(prisma, { liveSession: { findMany: vi.fn().mockResolvedValue([row]) } });
+
+    const early = await bootcamps.enrolledDetail('course-1', 'student-1', new Date('2026-12-07T17:00:00Z'));
+    expect(early.sessions[0]).toMatchObject({ meetingUrl: null, hasMeetingLink: true });
+
+    const onTime = await bootcamps.enrolledDetail('course-1', 'student-1', new Date('2026-12-08T16:50:00Z'));
+    expect(onTime.sessions[0]).toMatchObject({ meetingUrl: 'https://discord.gg/s1', hasMeetingLink: true });
   });
 });
 

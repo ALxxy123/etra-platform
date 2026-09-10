@@ -1,0 +1,174 @@
+/*
+ * خريطة المعسكر: مسار عمودي، العلامة على جانب البداية (يمين في العربية)
+ * وخطّ يصل العقد. لون العقدة يحمل حالتها: رمادي مقفل، بنفسجي اليوم، كهرماني
+ * قريباً، أخضر نابض مباشر، أخضر هادئ منتهية.
+ */
+.roadmap {
+  --rm-brand: var(--color-primary, #5234b7);
+  --rm-live: #0f7a4a;
+  --rm-live-soft: rgba(15, 122, 74, 0.08);
+  --rm-soon: #b7791f;
+  --rm-soon-soft: rgba(183, 121, 31, 0.08);
+  --rm-muted: var(--text-secondary, #686176);
+  --rm-line: var(--border-default, rgba(17, 16, 22, 0.12));
+  margin-top: 34px;
+}
+
+.roadmap__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.roadmap__title { margin: 0; font-size: 18px; font-weight: var(--fw-bold, 700); }
+.roadmap__head p { margin: 4px 0 0; color: var(--rm-muted); font-size: 14px; }
+.roadmap__calendar { display: inline-flex; align-items: center; gap: 6px; }
+.roadmap__empty { margin: 12px 0 0; color: var(--rm-muted); font-size: 14px; }
+
+.roadmap__progress {
+  height: 6px;
+  margin: 14px 0 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(82, 52, 183, 0.12);
+}
+.roadmap__progress span { display: block; height: 100%; border-radius: inherit; background: var(--rm-brand); transition: width 0.4s ease; }
+
+.roadmap__week { margin-top: 18px; }
+.roadmap__week-label {
+  display: inline-block;
+  margin: 0 0 10px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(82, 52, 183, 0.08);
+  color: var(--rm-brand);
+  font-size: 12px;
+  font-weight: var(--fw-semibold, 600);
+}
+
+.roadmap__path { position: relative; display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.roadmap__path::before {
+  content: '';
+  position: absolute;
+  inset-block: 18px 18px;
+  inset-inline-start: 17px;
+  width: 2px;
+  background: var(--rm-line);
+}
+
+.roadmap-node { position: relative; display: flex; align-items: flex-start; gap: 12px; }
+.roadmap-node__marker {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px solid var(--rm-line);
+  background: var(--bg-surface, #fff);
+  color: var(--rm-muted);
+}
+.roadmap-node__card {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--rm-line);
+  border-radius: 12px;
+  background: var(--bg-surface, #fff);
+  overflow-wrap: anywhere;
+}
+.roadmap-node__top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.roadmap-node__index { color: var(--rm-muted); font-size: 12px; font-weight: var(--fw-semibold, 600); }
+.roadmap-node__card h4 { margin: 8px 0 2px; font-size: 16px; font-weight: var(--fw-bold, 700); }
+.roadmap-node__when { margin: 0; color: var(--rm-muted); font-size: 13px; }
+.roadmap-node__status { margin: 8px 0 0; font-size: 14px; font-weight: var(--fw-semibold, 600); }
+.roadmap-node__desc { margin-top: 8px; color: var(--rm-muted); font-size: 14px; }
+.roadmap-node__summary { margin-top: 8px; font-size: 14px; }
+.roadmap-node__summary summary { cursor: pointer; color: var(--rm-brand); font-weight: var(--fw-semibold, 600); }
+.roadmap-node__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.roadmap-node__actions:empty { display: none; }
+.roadmap-node__actions .etra-btn { display: inline-flex; align-items: center; gap: 6px; }
+.roadmap-node__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--rm-brand);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.roadmap-node__link:hover, .roadmap-node__link:focus-visible { text-decoration: underline; }
+.roadmap-node__pending { color: var(--rm-muted); font-size: 13px; }
+
+/* ─── الحالات ─── */
+.roadmap-node--locked .roadmap-node__card { background: var(--bg-muted, #faf9fc); }
+.roadmap-node--locked h4 { color: var(--text-primary, #211b36); }
+.roadmap-node--locked .roadmap-node__status { color: var(--rm-muted); }
+
+.roadmap-node--today .roadmap-node__marker { border-color: var(--rm-brand); color: var(--rm-brand); }
+.roadmap-node--today .roadmap-node__card { border-color: var(--rm-brand); box-shadow: 0 6px 20px rgba(82, 52, 183, 0.1); }
+.roadmap-node--today .roadmap-node__status { color: var(--rm-brand); }
+
+.roadmap-node--soon .roadmap-node__marker { border-color: var(--rm-soon); color: var(--rm-soon); }
+.roadmap-node--soon .roadmap-node__card { border-color: var(--rm-soon); background: var(--rm-soon-soft); }
+.roadmap-node--soon .roadmap-node__status { color: var(--rm-soon); }
+
+.roadmap-node--live .roadmap-node__marker { border-color: var(--rm-live); background: var(--rm-live); color: #fff; animation: roadmap-ring 1.8s ease-out infinite; }
+.roadmap-node--live .roadmap-node__card { border-color: var(--rm-live); background: var(--rm-live-soft); box-shadow: 0 8px 24px rgba(15, 122, 74, 0.14); }
+.roadmap-node--live .roadmap-node__status { color: var(--rm-live); }
+.roadmap-node__join--live { background: var(--rm-live) !important; border-color: var(--rm-live) !important; }
+
+.roadmap-node--ended .roadmap-node__marker { border-color: rgba(15, 122, 74, 0.45); color: var(--rm-live); }
+.roadmap-node--ended .roadmap-node__status { color: var(--rm-muted); font-weight: var(--fw-regular, 400); }
+
+.roadmap-node--cancelled .roadmap-node__card { opacity: 0.7; }
+.roadmap-node--cancelled h4 { text-decoration: line-through; }
+
+/* النبض الأخضر لـ«مباشر الآن» */
+.roadmap-node__pulse {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: var(--rm-live, #0f7a4a);
+  vertical-align: middle;
+  animation: roadmap-dot 1.4s ease-in-out infinite;
+}
+@keyframes roadmap-dot { 50% { opacity: 0.35; } }
+@keyframes roadmap-ring {
+  0% { box-shadow: 0 0 0 0 rgba(15, 122, 74, 0.45); }
+  100% { box-shadow: 0 0 0 12px rgba(15, 122, 74, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .roadmap-node--live .roadmap-node__marker, .roadmap-node__pulse { animation: none; }
+}
+
+/* بطاقة «جلستك القادمة» */
+.roadmap-next {
+  --rm-live: #0f7a4a;
+  margin-top: 22px;
+  padding: 18px 20px;
+  border: 1px solid var(--color-primary, #5234b7);
+  border-radius: 12px;
+  background: rgba(82, 52, 183, 0.05);
+}
+.roadmap-next__label { display: flex; align-items: center; margin: 0; color: var(--color-primary, #5234b7); font-size: 12px; font-weight: var(--fw-semibold, 600); }
+.roadmap-next h2 { margin: 6px 0 0; font-size: 19px; font-weight: var(--fw-bold, 700); }
+.roadmap-next__when { margin: 4px 0 0; color: var(--text-secondary); font-size: 14px; }
+.roadmap-next__status { margin: 8px 0 12px; font-size: 15px; font-weight: var(--fw-semibold, 600); color: var(--color-primary, #5234b7); }
+.roadmap-next--live { border-color: var(--rm-live); background: rgba(15, 122, 74, 0.07); }
+.roadmap-next--live .roadmap-next__label, .roadmap-next--live .roadmap-next__status { color: var(--rm-live); }
+.roadmap-next--soon { border-color: #b7791f; background: rgba(183, 121, 31, 0.07); }
+.roadmap-next--soon .roadmap-next__status { color: #b7791f; }
+
+@media (max-width: 560px) {
+  .roadmap-node__card { padding: 12px 13px; }
+  .roadmap__calendar { width: 100%; justify-content: center; }
+}
