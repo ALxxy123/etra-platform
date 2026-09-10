@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import * as React from "react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -81,7 +81,9 @@ it("أسعار المنتجات وحدها تطلب «مجاناً» — لا أ
 
   // لوحة الأدمن تعرض مبالغ لا أسعاراً: إيرادات وحصصاً ومعاملات.
   const adminSurfaces = [
-    "../../pages/adminScreens.tsx",
+    ...readdirSync(new URL("../../pages/admin/", import.meta.url))
+      .filter((name) => name.endsWith(".tsx"))
+      .map((name) => `../../pages/admin/${name}`),
     "../../pages/adminCoupons.tsx",
   ];
   for (const path of adminSurfaces) {

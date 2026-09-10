@@ -1,8 +1,4 @@
-import {
-  formatArNumber,
-  replaceCourses,
-  type PrototypeCourse,
-} from '../fixtures/common'
+import { formatArNumber, type PrototypeCourse } from '../fixtures/common'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api'
 
@@ -40,17 +36,12 @@ async function get<T>(path: string): Promise<T> {
   return payload.data
 }
 
-export async function hydratePrototypeFromBackend() {
-  /*
-   * لم يعد نداء `/blog/posts` هنا: كان يُجلب لعدّاد «مقال منشور» في صفحة
-   * «عن إترا» وقد أُزيل العدّاد، فبقي نداءُ شبكةٍ عند كل إقلاع لرقمٍ لا
-   * يُعرض. وصفحة المدوّنة تجلب بنفسها بترقيم وتصفية على الخادم.
-   */
-  const coursePage = await get<{ items: ApiCourse[]; total: number }>(
-    '/courses?pageSize=24',
-  )
-  replaceCourses(coursePage.items.map(mapCourse))
-}
+/*
+ * حُذفت `hydratePrototypeFromBackend`: كانت تجلب `/courses?pageSize=24` عند
+ * كل إقلاع وتملأ مصفوفتين (`sampleCourses` و`domains`) لم تعد تقرؤهما أي
+ * شاشة — والتطبيق كلّه ينتظر انتهاءها قبل أول رسم. كل شاشة تحتاج الكتالوج
+ * تجلبه بنفسها (`fetchStoreCatalogue`) بترقيم وتصفية على الخادم.
+ */
 
 /*
  * حُذفت `searchCoursesFromBackend`: كانت مسار البحث المنفصل في المتجر —

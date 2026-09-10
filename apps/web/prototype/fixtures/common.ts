@@ -48,9 +48,10 @@ export type PrototypeCourse = {
   detailBullets: string[]
 }
 
-export const sampleCourses: PrototypeCourse[] = []
-
-export const domains: Array<{ name: string; desc: string }> = []
+/*
+ * حُذفت `sampleCourses` و`domains` ومعهما `replaceCourses`: لقطة إقلاع من ٢٤
+ * منتجاً كانت تُملأ قبل أول رسم ولا تقرؤها أي شاشة، والتطبيق كلّه ينتظرها.
+ */
 
 /*
  * حُذف `statsLanding` («دورة منشورة» و«مقال منشور»).
@@ -61,19 +62,5 @@ export const domains: Array<{ name: string; desc: string }> = []
  */
 
 export const trustLine = 'البيانات المعروضة مرتبطة بالباكند'
-
-export function replaceCourses(courses: PrototypeCourse[]) {
-  sampleCourses.splice(0, sampleCourses.length, ...courses)
-
-  // الدورات بلا تصنيف مسنَد لا تُنتج مجالاً وهمياً — تُستبعد حتى يسنده الأدمن.
-  const nextDomains = Array.from(
-    new Set(
-      courses
-        .map((course) => course.domain)
-        .filter((name): name is string => Boolean(name)),
-    ),
-  ).map((name) => ({ name, desc: `مسار ${name} في منصة إترا` }))
-  domains.splice(0, domains.length, ...nextDomains)
-}
 
 export { formatArNumber, formatArPercent }

@@ -11,7 +11,14 @@ const priceSurfaces = [
   // المستقلة هي `bootcampScreens.tsx` بعد حذف `courseDetail.tsx` مع الدورات.
   './publicScreens.tsx',
   './bootcampScreens.tsx',
-  './adminScreens.tsx',
+  // شاشات الأدمن التي تعرض مبالغ — بعد تقسيم `adminScreens.tsx` حسب الميزة.
+  './admin/AdminHome.tsx',
+  './admin/AdminFinance.tsx',
+  './admin/AdminTransactions.tsx',
+  './admin/AdminPayouts.tsx',
+  './admin/AdminReports.tsx',
+  './admin/AdminUserDetail.tsx',
+  './admin/AdminTracks.tsx',
   './adminBootcamps.tsx',
   './adminCoupons.tsx',
   './mentorScreens.tsx',

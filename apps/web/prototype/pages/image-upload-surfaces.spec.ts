@@ -36,7 +36,7 @@ describe('أيقونة الوسام', () => {
 })
 
 describe('غلاف المقال', () => {
-  const source = read('adminScreens.tsx')
+  const source = read('admin/AdminBlog.tsx')
 
   it('النموذج يحمل الغلاف ويرسله للخادم', () => {
     expect(source).toContain('spec="blogCover"')

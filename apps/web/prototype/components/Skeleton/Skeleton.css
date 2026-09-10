@@ -46,3 +46,32 @@
   gap: 12px;
   align-items: center;
 }
+
+/* هيكل الشاشة أثناء جلب قطعتها (`RouteFallback`) — مكان المحتوى وحده. */
+.route-fallback {
+  display: grid;
+  gap: 14px;
+  width: min(100%, 960px);
+  margin-inline: auto;
+  padding-block: 28px;
+}
+
+.route-fallback .etra-skeleton--image {
+  max-height: 260px;
+}
+
+/* النصّ لقارئ الشاشة وحده — الهيكل يكفي العين. */
+.route-fallback__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .etra-skeleton {
+    animation: none;
+  }
+}

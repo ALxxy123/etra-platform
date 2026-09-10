@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 const courses = readFileSync(
-  new URL('./adminScreens.tsx', import.meta.url),
+  new URL('./admin/AdminTracks.tsx', import.meta.url),
   'utf8',
 )
 const bootcamps = readFileSync(

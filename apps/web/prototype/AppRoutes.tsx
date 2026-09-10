@@ -2,114 +2,136 @@ import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { DashboardLayout } from './layouts/DashboardLayout'
 import { PublicLayout } from './layouts/PublicLayout'
+import { lazyNamed } from './lib/lazyRoute'
+// في الحزمة الأولى عمداً: الإطاران، والرئيسية (أول ما يراه الزائر — تحميلها
+// كسولاً يضيف رحلة شبكة قبل أول رسم لأهمّ صفحة)، وصفحات الخطأ الصغيرة.
 import { LandingPage } from './pages/editorial/LandingPage'
-import {
-  AboutPage,
-  AmbassadorJoinPage,
-  CartPage,
-  LoginPage,
-  MentorJoinPage,
-  RegisterPage,
-  ResetPasswordPage,
-} from './pages/publicScreens'
-import { CollaboratePage } from './pages/collaborate'
-import { PrivacyPage, TermsPage } from './pages/legalScreens'
-import { RefundPolicyPage } from './pages/refundScreens'
-import { StoreProductsPage } from './pages/storePublicPages'
-import {
-  AmbassadorEarnings,
-  AmbassadorHome,
-  AmbassadorLinks,
-  AmbassadorProfile,
-} from './pages/ambassadorScreens'
-import {
-  AdminAmbassadorDetail,
-  AdminBlog,
-  AdminFinance,
-  AdminHome,
-  AdminMentorDetail,
-  AdminPlatformSettings,
-  AdminPayouts,
-  AdminReports,
-  AdminStudentDetail,
-  AdminTracks,
-  AdminTransactions,
-  AdminUsers,
-} from './pages/adminScreens'
-import {
-  AdminAnnouncements,
-  AdminEmailBroadcast,
-  AdminSupportTickets,
-  AdminWordFilters,
-} from './pages/adminOperations'
-import { AdminBootcamps } from './pages/adminBootcamps'
-import { AdminBootcampDetail } from './pages/adminBootcampDetail'
-import { AdminBootcampPerformance } from './pages/adminBootcampPerformance'
-import { AdminCategories } from './pages/adminCategories'
-import { AdminBadges } from './pages/adminBadges'
-import { AdminLessonVideos } from './pages/adminLessonVideos'
-import { AdminStudentVerification } from './pages/adminStudentVerification'
-import { AdminAccessGrantsPage } from './pages/adminAccessGrants'
-import { FinancePortalPage } from './pages/financePortal'
-import { FinanceManualPaymentPage } from './pages/financeManualPayment'
-import { StudentVerification } from './pages/studentVerification'
-import { AdminMentorRequests } from './pages/adminMentorRequests'
-import { AdminSuggestions } from './pages/adminSuggestions'
-import { AdminCoupons } from './pages/adminCoupons'
-import { AdminCommunity } from './pages/adminCommunity'
-import {
-  MentorAssignments,
-  MentorCertificates,
-  MentorEarnings,
-  MentorHome,
-  MentorProfile,
-  MentorStudentDetail,
-  MentorStudents,
-} from './pages/mentorScreens'
-import { MentorContentEditor, MentorQuizBuilder } from './pages/mentorAuthoring'
-import { MentorSessionNotes, MentorSessions } from './pages/mentorSessions'
-import { MentorBootcampSchedule } from './pages/mentorBootcampSchedule'
-import {
-  StudentAchievements,
-  StudentAssignmentDetail,
-  StudentAssignments,
-  StudentCertificates,
-  StudentHome,
-  StudentNotifications,
-  StudentProfile,
-  StudentProgressMap,
-  StudentSupport,
-} from './pages/studentScreens'
-import {
-  StudentBootcampDetail,
-  StudentBootcamps,
-} from './pages/studentBootcamps'
-import { CertificateVerifyPage } from './pages/certificateVerify'
-import { StudentInvoices } from './pages/studentInvoices'
-import { SearchPage } from './pages/searchScreen'
-import { BlogDetailPage, BlogListPage } from './pages/blogScreens'
-import { AdminCertificates } from './pages/adminCertificates'
-import { AdminCertificateTemplate } from './pages/adminCertificateTemplate'
-import { AdminComments } from './pages/adminComments'
-import { AdminReferrals } from './pages/adminReferrals'
-import { MentorWallet } from './pages/mentorWallet'
-import {
-  StudentChat,
-  StudentCommunity,
-  StudentLiveSessions,
-  StudentSessionDetail,
-  StudentSessionsCalendar,
-  StudentThreadDetail,
-} from './pages/collaborationScreens'
-import {
-  CoursePreviewPage,
-  LessonPreviewPage,
-  StudentCoursePage,
-  StudentLessonPage,
-  StudentQuizPage,
-} from './pages/learnScreens'
 import { Error500Page, MaintenancePage, NotFoundPage } from './pages/sharedScreens'
-import { BootcampDetailPage, BootcampsPage } from './pages/bootcampScreens'
+
+/*
+ * كل ما عداها يُجلب عند فتح مساره (`lazyNamed`): ملف الشاشات قطعةٌ مستقلّة،
+ * فالزائر لا يحمّل لوحة الأدمن، والطالب لا يحمّل شاشات المالية. المُحمِّل
+ * الواحد لكل ملف يُشارَك بين شاشاته فيُجلب الملف مرّة واحدة.
+ */
+
+// ── عامّة ──
+const publicScreens = () => import('./pages/publicScreens')
+const AboutPage = lazyNamed(publicScreens, 'AboutPage')
+const AmbassadorJoinPage = lazyNamed(publicScreens, 'AmbassadorJoinPage')
+const CartPage = lazyNamed(publicScreens, 'CartPage')
+const LoginPage = lazyNamed(publicScreens, 'LoginPage')
+const MentorJoinPage = lazyNamed(publicScreens, 'MentorJoinPage')
+const RegisterPage = lazyNamed(publicScreens, 'RegisterPage')
+const ResetPasswordPage = lazyNamed(publicScreens, 'ResetPasswordPage')
+const CollaboratePage = lazyNamed(() => import('./pages/collaborate'), 'CollaboratePage')
+const legalScreens = () => import('./pages/legalScreens')
+const PrivacyPage = lazyNamed(legalScreens, 'PrivacyPage')
+const TermsPage = lazyNamed(legalScreens, 'TermsPage')
+const RefundPolicyPage = lazyNamed(() => import('./pages/refundScreens'), 'RefundPolicyPage')
+const StoreProductsPage = lazyNamed(() => import('./pages/storePublicPages'), 'StoreProductsPage')
+const CertificateVerifyPage = lazyNamed(() => import('./pages/certificateVerify'), 'CertificateVerifyPage')
+const SearchPage = lazyNamed(() => import('./pages/searchScreen'), 'SearchPage')
+const blogScreens = () => import('./pages/blogScreens')
+const BlogDetailPage = lazyNamed(blogScreens, 'BlogDetailPage')
+const BlogListPage = lazyNamed(blogScreens, 'BlogListPage')
+const bootcampScreens = () => import('./pages/bootcampScreens')
+const BootcampDetailPage = lazyNamed(bootcampScreens, 'BootcampDetailPage')
+const BootcampsPage = lazyNamed(bootcampScreens, 'BootcampsPage')
+
+// ── السفير ──
+const ambassadorScreens = () => import('./pages/ambassadorScreens')
+const AmbassadorEarnings = lazyNamed(ambassadorScreens, 'AmbassadorEarnings')
+const AmbassadorHome = lazyNamed(ambassadorScreens, 'AmbassadorHome')
+const AmbassadorLinks = lazyNamed(ambassadorScreens, 'AmbassadorLinks')
+const AmbassadorProfile = lazyNamed(ambassadorScreens, 'AmbassadorProfile')
+
+// ── الأدمن ──
+const AdminHome = lazyNamed(() => import('./pages/admin/AdminHome'), 'AdminHome')
+const AdminFinance = lazyNamed(() => import('./pages/admin/AdminFinance'), 'AdminFinance')
+const AdminTransactions = lazyNamed(() => import('./pages/admin/AdminTransactions'), 'AdminTransactions')
+const AdminPayouts = lazyNamed(() => import('./pages/admin/AdminPayouts'), 'AdminPayouts')
+const AdminReports = lazyNamed(() => import('./pages/admin/AdminReports'), 'AdminReports')
+const AdminUsers = lazyNamed(() => import('./pages/admin/AdminUsers'), 'AdminUsers')
+const adminUserDetail = () => import('./pages/admin/AdminUserDetail')
+const AdminStudentDetail = lazyNamed(adminUserDetail, 'AdminStudentDetail')
+const AdminMentorDetail = lazyNamed(adminUserDetail, 'AdminMentorDetail')
+const AdminAmbassadorDetail = lazyNamed(adminUserDetail, 'AdminAmbassadorDetail')
+const AdminPlatformSettings = lazyNamed(() => import('./pages/admin/AdminPlatformSettings'), 'AdminPlatformSettings')
+const AdminTracks = lazyNamed(() => import('./pages/admin/AdminTracks'), 'AdminTracks')
+const AdminBlog = lazyNamed(() => import('./pages/admin/AdminBlog'), 'AdminBlog')
+const adminOperations = () => import('./pages/adminOperations')
+const AdminAnnouncements = lazyNamed(adminOperations, 'AdminAnnouncements')
+const AdminEmailBroadcast = lazyNamed(adminOperations, 'AdminEmailBroadcast')
+const AdminSupportTickets = lazyNamed(adminOperations, 'AdminSupportTickets')
+const AdminWordFilters = lazyNamed(adminOperations, 'AdminWordFilters')
+const AdminBootcamps = lazyNamed(() => import('./pages/adminBootcamps'), 'AdminBootcamps')
+const AdminBootcampDetail = lazyNamed(() => import('./pages/adminBootcampDetail'), 'AdminBootcampDetail')
+const AdminBootcampPerformance = lazyNamed(() => import('./pages/adminBootcampPerformance'), 'AdminBootcampPerformance')
+const AdminCategories = lazyNamed(() => import('./pages/adminCategories'), 'AdminCategories')
+const AdminBadges = lazyNamed(() => import('./pages/adminBadges'), 'AdminBadges')
+const AdminLessonVideos = lazyNamed(() => import('./pages/adminLessonVideos'), 'AdminLessonVideos')
+const AdminStudentVerification = lazyNamed(() => import('./pages/adminStudentVerification'), 'AdminStudentVerification')
+const AdminAccessGrantsPage = lazyNamed(() => import('./pages/adminAccessGrants'), 'AdminAccessGrantsPage')
+const AdminMentorRequests = lazyNamed(() => import('./pages/adminMentorRequests'), 'AdminMentorRequests')
+const AdminSuggestions = lazyNamed(() => import('./pages/adminSuggestions'), 'AdminSuggestions')
+const AdminCoupons = lazyNamed(() => import('./pages/adminCoupons'), 'AdminCoupons')
+const AdminCommunity = lazyNamed(() => import('./pages/adminCommunity'), 'AdminCommunity')
+const AdminCertificates = lazyNamed(() => import('./pages/adminCertificates'), 'AdminCertificates')
+const AdminCertificateTemplate = lazyNamed(() => import('./pages/adminCertificateTemplate'), 'AdminCertificateTemplate')
+const AdminComments = lazyNamed(() => import('./pages/adminComments'), 'AdminComments')
+const AdminReferrals = lazyNamed(() => import('./pages/adminReferrals'), 'AdminReferrals')
+
+// ── المالية ──
+const FinancePortalPage = lazyNamed(() => import('./pages/financePortal'), 'FinancePortalPage')
+const FinanceManualPaymentPage = lazyNamed(() => import('./pages/financeManualPayment'), 'FinanceManualPaymentPage')
+
+// ── المرشد ──
+const mentorScreens = () => import('./pages/mentorScreens')
+const MentorAssignments = lazyNamed(mentorScreens, 'MentorAssignments')
+const MentorCertificates = lazyNamed(mentorScreens, 'MentorCertificates')
+const MentorEarnings = lazyNamed(mentorScreens, 'MentorEarnings')
+const MentorHome = lazyNamed(mentorScreens, 'MentorHome')
+const MentorProfile = lazyNamed(mentorScreens, 'MentorProfile')
+const MentorStudentDetail = lazyNamed(mentorScreens, 'MentorStudentDetail')
+const MentorStudents = lazyNamed(mentorScreens, 'MentorStudents')
+const mentorAuthoring = () => import('./pages/mentorAuthoring')
+const MentorContentEditor = lazyNamed(mentorAuthoring, 'MentorContentEditor')
+const MentorQuizBuilder = lazyNamed(mentorAuthoring, 'MentorQuizBuilder')
+const mentorSessions = () => import('./pages/mentorSessions')
+const MentorSessionNotes = lazyNamed(mentorSessions, 'MentorSessionNotes')
+const MentorSessions = lazyNamed(mentorSessions, 'MentorSessions')
+const MentorBootcampSchedule = lazyNamed(() => import('./pages/mentorBootcampSchedule'), 'MentorBootcampSchedule')
+const MentorWallet = lazyNamed(() => import('./pages/mentorWallet'), 'MentorWallet')
+
+// ── الطالب ──
+const studentScreens = () => import('./pages/studentScreens')
+const StudentAchievements = lazyNamed(studentScreens, 'StudentAchievements')
+const StudentAssignmentDetail = lazyNamed(studentScreens, 'StudentAssignmentDetail')
+const StudentAssignments = lazyNamed(studentScreens, 'StudentAssignments')
+const StudentCertificates = lazyNamed(studentScreens, 'StudentCertificates')
+const StudentHome = lazyNamed(studentScreens, 'StudentHome')
+const StudentNotifications = lazyNamed(studentScreens, 'StudentNotifications')
+const StudentProfile = lazyNamed(studentScreens, 'StudentProfile')
+const StudentProgressMap = lazyNamed(studentScreens, 'StudentProgressMap')
+const StudentSupport = lazyNamed(studentScreens, 'StudentSupport')
+const studentBootcamps = () => import('./pages/studentBootcamps')
+const StudentBootcampDetail = lazyNamed(studentBootcamps, 'StudentBootcampDetail')
+const StudentBootcamps = lazyNamed(studentBootcamps, 'StudentBootcamps')
+const StudentVerification = lazyNamed(() => import('./pages/studentVerification'), 'StudentVerification')
+const StudentInvoices = lazyNamed(() => import('./pages/studentInvoices'), 'StudentInvoices')
+const collaborationScreens = () => import('./pages/collaborationScreens')
+const StudentChat = lazyNamed(collaborationScreens, 'StudentChat')
+const StudentCommunity = lazyNamed(collaborationScreens, 'StudentCommunity')
+const StudentLiveSessions = lazyNamed(collaborationScreens, 'StudentLiveSessions')
+const StudentSessionDetail = lazyNamed(collaborationScreens, 'StudentSessionDetail')
+const StudentSessionsCalendar = lazyNamed(collaborationScreens, 'StudentSessionsCalendar')
+const StudentThreadDetail = lazyNamed(collaborationScreens, 'StudentThreadDetail')
+const learnScreens = () => import('./pages/learnScreens')
+const CoursePreviewPage = lazyNamed(learnScreens, 'CoursePreviewPage')
+const LessonPreviewPage = lazyNamed(learnScreens, 'LessonPreviewPage')
+const StudentCoursePage = lazyNamed(learnScreens, 'StudentCoursePage')
+const StudentLessonPage = lazyNamed(learnScreens, 'StudentLessonPage')
+const StudentQuizPage = lazyNamed(learnScreens, 'StudentQuizPage')
 
 /**
  * شاشتان للتطوير فقط (معرض حالات الواجهة وبوابة أدمن قديمة) — تُحمَّلان

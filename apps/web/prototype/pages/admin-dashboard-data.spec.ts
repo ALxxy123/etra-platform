@@ -1,8 +1,14 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+// شاشات الأدمن المقسومة حسب الميزة (كانت `adminScreens.tsx` واحداً) — تُقرأ
+// كلها من المجلّد، فشاشة تُضاف إليه تدخل الفحص بلا تعديل هنا.
+const splitAdminScreens = readdirSync(new URL("./admin/", import.meta.url))
+  .filter((name) => name.endsWith(".tsx"))
+  .map((name) => `admin/${name}`);
+
 const files = [
-  "adminScreens.tsx",
+  ...splitAdminScreens,
   "adminOperations.tsx",
   "adminMentorRequests.tsx",
   "adminCoupons.tsx",

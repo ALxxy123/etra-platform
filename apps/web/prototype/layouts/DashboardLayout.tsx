@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { AnnouncementBanner } from '../components/AnnouncementBanner/AnnouncementBanner'
+import { RouteFallback } from '../lib/lazyRoute'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Home, LogOut, Menu, X } from 'lucide-react'
 import {
@@ -242,7 +243,10 @@ export function DashboardLayout() {
               وبتاريخ سريانها، فما يصل هنا معنيّ به وسارٍ الآن.
             */}
             <AnnouncementBanner />
-            <Outlet />
+            {/* الشاشة تُجلب عند فتحها — القائمة الجانبية والرأس باقيان. */}
+            <Suspense fallback={<RouteFallback />}>
+              <Outlet />
+            </Suspense>
           </main>
         </div>
       </div>

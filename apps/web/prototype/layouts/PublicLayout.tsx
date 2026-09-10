@@ -1,5 +1,7 @@
+import { Suspense } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { PublicChatWidget } from '../components/PublicChatWidget/PublicChatWidget'
+import { RouteFallback } from '../lib/lazyRoute'
 import './PublicLayout.css'
 import { PublicFooter } from './public/PublicFooter'
 import { PublicHeader } from './public/PublicHeader'
@@ -40,13 +42,21 @@ export function PublicLayout() {
         </a>
       ) : null}
       {!isDashboardPath ? <PublicHeader /> : null}
+      {/*
+        حدّ التحميل داخل الغلاف لا فوقه: الرأس والتذييل باقيان والشاشة وحدها
+        تُجلب. واللوحات لها حدّها الخاص داخل `DashboardLayout` فتبقى قائمتها.
+      */}
       {isDashboardPath ? (
         <div className="public-main">
-          <Outlet />
+          <Suspense fallback={<RouteFallback />}>
+            <Outlet />
+          </Suspense>
         </div>
       ) : (
         <main id="main-content" className="public-main public-main--site">
-          <Outlet />
+          <Suspense fallback={<RouteFallback />}>
+            <Outlet />
+          </Suspense>
         </main>
       )}
       {!hidePublicFooter ? <PublicFooter /> : null}
