@@ -15,6 +15,7 @@ describe('CertificatesService.generate', () => {
       course: {
         findUnique: vi.fn().mockResolvedValue({ id: 'course-1', title: 'Course', certificateTemplate: null, mentor: null }),
       },
+      assignment: { count: vi.fn().mockResolvedValue(0) },
       user: { findUnique: vi.fn().mockResolvedValue({ fullName: 'طالب', email: '' }) },
     };
     const notifications = { create: vi.fn() };

@@ -39,6 +39,34 @@ function service() {
   };
 }
 
+describe('BootcampsService.enrolledDetail', () => {
+  it('يُرفق حضور الطالب نفسه لكل جلسة ولا يكشف حضور غيره', async () => {
+    const { prisma, bootcamps } = service();
+    prisma.enrollment.findFirst.mockResolvedValue({ id: 'e-1' });
+    const findMany = vi.fn().mockResolvedValue([
+      { id: 's-1', title: 'الأولى', recordingUrl: 'https://v.example/1', participants: [{ attended: true }] },
+      { id: 's-2', title: 'الثانية', recordingUrl: null, participants: [{ attended: false }] },
+      { id: 's-3', title: 'قبل اشتراكه', recordingUrl: null, participants: [] },
+    ]);
+    Object.assign(prisma, { liveSession: { findMany } });
+
+    const detail = await bootcamps.enrolledDetail('course-1', 'student-1');
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: expect.objectContaining({
+          participants: {
+            where: { studentId: 'student-1' },
+            select: { attended: true },
+          },
+        }),
+      }),
+    );
+    expect(detail.sessions.map((s) => s.attended)).toEqual([true, false, null]);
+    expect(detail.sessions[0]).not.toHaveProperty('participants');
+  });
+});
+
 describe('BootcampsService public privacy', () => {
   it('does not expose private course fields anywhere in the anonymous list', async () => {
     const { bootcamps } = service();

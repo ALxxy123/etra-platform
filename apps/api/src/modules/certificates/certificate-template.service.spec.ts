@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { CertificatesService } from './certificates.service';
 
@@ -13,6 +13,7 @@ function build() {
     enrollment: { findFirst: vi.fn(), update: vi.fn() },
     certificate: { findUnique: vi.fn() },
     payment: { findFirst: vi.fn().mockResolvedValue({ id: 'pay-1' }) },
+    assignment: { count: vi.fn().mockResolvedValue(0) },
   };
   const service = new CertificatesService(
     prisma as never,
@@ -73,6 +74,29 @@ describe('CertificatesService template administration', () => {
     await expect(
       service.issueForEnrollment('e1', { id: 'admin-1', role: 'ADMIN' } as never),
     ).rejects.toThrow(/لم يُسدَّد ثمن/);
+  });
+
+  it('blocks certificate issuance while required work is outstanding', async () => {
+    const { service, prisma } = build();
+    prisma.enrollment.findFirst.mockResolvedValue({
+      id: 'e1', studentId: 's1', courseId: 'course-1', status: 'ACTIVE',
+      course: { mentorId: 'mentor-1', isFree: true, price: 0 },
+    });
+    prisma.assignment.count.mockResolvedValue(1);
+
+    await expect(service.issueForEnrollment('e1', { id: 'admin-1', role: 'ADMIN' } as never)).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.assignment.count).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        courseId: 'course-1',
+        isRequired: true,
+        submissions: {
+          none: {
+            studentId: 's1',
+            status: { in: ['SUBMITTED', 'REVIEWED', 'GRADED'] },
+          },
+        },
+      }),
+    });
   });
 
   it('allows issuing a certificate for a free bootcamp without a payment record', async () => {

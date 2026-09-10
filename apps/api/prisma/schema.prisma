@@ -145,6 +145,11 @@ enum SubmissionStatus {
   RETURNED
 }
 
+enum AssignmentKind {
+  HOMEWORK
+  PROJECT
+}
+
 enum QuizAttemptStatus {
   IN_PROGRESS
   SUBMITTED
@@ -702,6 +707,11 @@ model Assignment {
   description String?
   maxScore    Int       @default(100)
   dueAt       DateTime?
+  kind         AssignmentKind @default(HOMEWORK)
+  isRequired   Boolean        @default(false)
+  requirements String?
+  deliverables String?
+  rubric       String?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -2332,4 +2342,3 @@ model BootcampAdminAudit {
   @@index([studentId, createdAt])
   @@map("bootcamp_admin_audits")
 }
-

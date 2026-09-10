@@ -82,6 +82,24 @@ export const completeSessionSchema = z.object({
   attendance: z.record(z.string().uuid(), z.boolean()).optional(),
 });
 
+/**
+ * نشر تسجيل الجلسة — مسار مستقلّ عن التعديل.
+ *
+ * كان يمرّ عبر `PATCH /sessions/:id`، ومخطّط التعديل لا يعرف `recordingUrl`
+ * فيحذفه بصمت، والتعديل يرفض الجلسة المنتهية أصلاً — وهي الحالة الوحيدة التي
+ * يتوفّر فيها تسجيل. فلم يُنشر تسجيل واحد من الواجهة. والرابط يُعرض للطالب
+ * رابطاً قابلاً للنقر، فـ http(s) وحده.
+ */
+export const recordingSchema = z.object({
+  recordingUrl: z
+    .string()
+    .url()
+    .max(500)
+    .refine((value) => /^https?:\/\//i.test(value), {
+      message: 'رابط التسجيل يجب أن يبدأ بـ http أو https',
+    }),
+});
+
 export const createScheduleSchema = z
   .object({
     title: z.string().min(2).max(200),
@@ -107,6 +125,7 @@ export class UpdateSessionDto extends createZodDto(updateSessionSchema) {}
 export class BookSessionDto extends createZodDto(bookSessionSchema) {}
 export class JoinSessionDto extends createZodDto(joinSessionSchema) {}
 export class CompleteSessionDto extends createZodDto(completeSessionSchema) {}
+export class RecordingDto extends createZodDto(recordingSchema) {}
 export class CreateScheduleDto extends createZodDto(createScheduleSchema) {}
 export class ActionItemDto extends createZodDto(actionItemSchema) {}
 export class UpdateActionItemDto extends createZodDto(updateActionItemSchema) {}

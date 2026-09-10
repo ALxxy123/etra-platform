@@ -7,6 +7,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -22,6 +23,7 @@ import {
   CreateScheduleDto,
   CreateSessionDto,
   JoinSessionDto,
+  RecordingDto,
   UpdateActionItemDto,
   UpdateSessionDto,
 } from './dto/session.dto';
@@ -154,6 +156,16 @@ export class SessionsController {
     @Body() dto: CompleteSessionDto,
   ) {
     return this.sessions.complete(user, id, dto);
+  }
+
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
+  @Put(':id/recording')
+  setRecording(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RecordingDto,
+  ) {
+    return this.sessions.setRecording(user, id, dto);
   }
 
   @Roles(ROLES.ADMIN, ROLES.MENTOR)

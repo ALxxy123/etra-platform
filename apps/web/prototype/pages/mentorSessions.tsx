@@ -15,7 +15,9 @@ import {
   backendErrorMessage,
   backendPatch,
   backendPost,
+  backendPut,
 } from '../lib/backendClient'
+import { safeExternalUrl } from '../lib/bootcampLearning'
 import {
   formatDateTime,
   formatDay,
@@ -476,11 +478,12 @@ export function MentorSessionNotes() {
   }
 
   /*
-   * رفع رابط التسجيل.
+   * نشر رابط التسجيل.
    *
-   * `PATCH /sessions/:id` يقبل `recordingUrl` منذ البداية ولم يكن له مستهلك
-   * في الواجهة كلّها — فصفحة المعسكر عند الطالب تقول «التسجيل يُرفع قريباً»
-   * أبداً. ومتابعة التسجيلات بعد انتهاء المعسكر أصل الوعد الذي بيع له.
+   * كان يُرسَل إلى `PATCH /sessions/:id`، ومخطّط التعديل لا يعرف
+   * `recordingUrl` فيحذفه بصمت (والرسالة تقول «حُفظ»)، والتعديل يرفض الجلسة
+   * المنتهية — وهي الحالة الوحيدة التي يتوفّر فيها تسجيل. فلم يصل تسجيل واحد
+   * لمن فاتته جلسة. للنشر الآن مسار خاصّ يقبل المنتهية ويُشعر المشاركين.
    */
   function saveRecording() {
     if (!activeId) return
@@ -489,10 +492,14 @@ export function MentorSessionNotes() {
       setNotice({ tone: 'error', text: 'ضع رابط التسجيل أولاً' })
       return
     }
-    void run(
-      () => backendPatch(`/sessions/${activeId}`, { recordingUrl: url }),
-      'حُفظ رابط التسجيل — يظهر الآن لمشتركي المعسكر.',
-    )
+    if (!safeExternalUrl(url)) {
+      setNotice({ tone: 'error', text: 'رابط التسجيل يجب أن يبدأ بـ https://' })
+      return
+    }
+    void run(async () => {
+      await backendPut(`/sessions/${activeId}/recording`, { recordingUrl: url })
+      setRecordingUrl('')
+    }, 'نُشر التسجيل — يظهر الآن لمشتركي المعسكر ووصلهم إشعار به.')
   }
 
   function complete() {
@@ -506,6 +513,10 @@ export function MentorSessionNotes() {
       () =>
         backendPost(`/sessions/${activeId}/complete`, {
           ...(summary.trim() ? { summary: summary.trim() } : {}),
+          // رابط كتبه المرشد ولم يضغط «نشر» لا يضيع عند الإنهاء.
+          ...(safeExternalUrl(recordingUrl.trim())
+            ? { recordingUrl: recordingUrl.trim() }
+            : {}),
           attendance: marks,
         }),
       'أُنهيت الجلسة وأُرسل الملخّص للمشاركين.',

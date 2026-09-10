@@ -108,9 +108,7 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/mentor/content", label: "إدارة المحتوى", icon: Upload },
       { to: "/mentor/quizzes", label: "منشئ الاختبارات", icon: NotebookPen },
-      // أُخفيت «الواجبات»: الشاشة تقييم فقط، ولا واجهة لإنشاء واجب في المنتج
-      // (`POST /assignments` بلا مستهلك)، فقائمة الانتظار لا تمتلئ أبداً.
-      // **شرط الإعادة:** واجهة إنشاء الواجب — وتعود مع نظيرتها عند الطالب.
+      { to: "/mentor/assignments", label: "الواجبات والمشاريع", icon: NotebookPen },
     ],
   },
   {

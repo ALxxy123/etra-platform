@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { SessionsService } from './sessions.service';
 import {
   createSessionSchema,
+  recordingSchema,
   updateSessionSchema,
 } from './dto/session.dto';
 
@@ -397,6 +398,70 @@ describe('SessionsService.complete', () => {
 
     expect(setAttendance).toHaveBeenCalledWith('session-1', 's1', true);
     expect(notifications.createForUsers).toHaveBeenCalledOnce();
+  });
+});
+
+describe('SessionsService.setRecording', () => {
+  const ended = {
+    id: 'session-1',
+    status: 'COMPLETED',
+    title: 'الجلسة الثالثة',
+    recordingUrl: null,
+    participants: [{ studentId: 's1' }, { studentId: 's2' }],
+  };
+  const URL = 'https://video.example/replay-3';
+
+  it('ينشر تسجيل جلسة منتهية — الحالة الطبيعية حين يتوفّر التسجيل', async () => {
+    const update = vi.fn().mockResolvedValue({ ...ended, recordingUrl: URL });
+    const { service, notifications } = build({
+      access: { ensureCanManage: vi.fn().mockResolvedValue(ended) },
+      repository: { update },
+    });
+
+    await service.setRecording(MENTOR, 'session-1', { recordingUrl: URL });
+
+    expect(update).toHaveBeenCalledWith('session-1', { recordingUrl: URL });
+    expect(notifications.createForUsers).toHaveBeenCalledOnce();
+    expect(notifications.createForUsers.mock.calls[0]![0]).toEqual(['s1', 's2']);
+  });
+
+  it('لا يُعيد الإشعار عند تحديث رابط منشور سلفاً', async () => {
+    const { service, notifications } = build({
+      access: {
+        ensureCanManage: vi
+          .fn()
+          .mockResolvedValue({ ...ended, recordingUrl: 'https://old.example/v' }),
+      },
+      repository: { update: vi.fn().mockResolvedValue({}) },
+    });
+
+    await service.setRecording(MENTOR, 'session-1', { recordingUrl: URL });
+    expect(notifications.createForUsers).not.toHaveBeenCalled();
+  });
+
+  it('يرفض نشر تسجيل لجلسة ملغاة', async () => {
+    const update = vi.fn();
+    const { service } = build({
+      access: {
+        ensureCanManage: vi
+          .fn()
+          .mockResolvedValue({ ...ended, status: 'CANCELLED' }),
+      },
+      repository: { update },
+    });
+
+    await expect(
+      service.setRecording(MENTOR, 'session-1', { recordingUrl: URL }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('المخطط يقبل http(s) وحده', () => {
+    expect(recordingSchema.safeParse({ recordingUrl: URL }).success).toBe(true);
+    expect(
+      recordingSchema.safeParse({ recordingUrl: 'javascript:alert(1)' }).success,
+    ).toBe(false);
+    expect(recordingSchema.safeParse({}).success).toBe(false);
   });
 });
 

@@ -344,7 +344,11 @@
   .mentor-grid--profile,
   .mentor-editor,
   .mentor-editor--quiz {
-    grid-template-columns: 1fr;
+    /*
+     * `minmax(0, 1fr)` لا `1fr`: الثاني حدّه الأدنى عرض المحتوى، فجدولٌ عريض
+     * يمدّ العمود خارج الشاشة ويُقصّ طرفه بدل أن يُمرَّر داخل بطاقته.
+     */
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .mentor-stats {

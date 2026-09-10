@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import type { Job } from 'bullmq';
 import { QUEUES } from '@etra/constants';
 import { CertificatesService } from './certificates.service';
+import { RequiredWorkOutstandingError } from './required-work.error';
 
 interface GenerateCertificateJob {
   enrollmentId: string;
@@ -21,7 +22,19 @@ export class CertificatesProcessor extends WorkerHost {
 
   async process(job: Job<GenerateCertificateJob>): Promise<{ ok: boolean }> {
     this.logger.log(`Processing certificate job ${job.id}`);
-    await this.certificates.generate(job.data);
+    try {
+      await this.certificates.generate(job.data);
+    } catch (error) {
+      // حالة متوقّعة لا عطل: إعادة المحاولة لن تغيّرها، وآخر تسليم مطلوب
+      // يُطلق التوليد من جديد.
+      if (error instanceof RequiredWorkOutstandingError) {
+        this.logger.log(
+          `Certificate deferred for enrollment ${job.data.enrollmentId}: ${error.outstanding} required item(s) outstanding`,
+        );
+        return { ok: false };
+      }
+      throw error;
+    }
     return { ok: true };
   }
 }

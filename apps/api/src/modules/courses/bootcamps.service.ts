@@ -297,7 +297,7 @@ export class BootcampsService {
     });
     if (!bootcamp) throw new NotFoundException('المعسكر غير موجود');
 
-    const sessions = await this.prisma.liveSession.findMany({
+    const rows = await this.prisma.liveSession.findMany({
       where: { courseId, deletedAt: null },
       orderBy: { startAt: 'asc' },
       select: {
@@ -310,8 +310,19 @@ export class BootcampsService {
         summary: true,
         recordingUrl: true,
         meetingUrl: true,
+        // حضور الطالب نفسه وحده — تُبنى عليه «جلسات لم يُسجَّل حضورك فيها»
+        // فيجد من فاته يومٌ تسجيلَه أولاً.
+        participants: {
+          where: { studentId },
+          select: { attended: true },
+        },
       },
     });
+    // `null` = لا صفّ مشاركة (جلسة سبقت اشتراكه) — لا يُقرأ غياباً.
+    const sessions = rows.map(({ participants, ...session }) => ({
+      ...session,
+      attended: participants[0]?.attended ?? null,
+    }));
 
     const taken = (await this.seatsTakenFor([courseId])).get(courseId) ?? 0;
     return {

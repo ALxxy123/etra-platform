@@ -1,5 +1,6 @@
 import { activeEnrollmentWhere } from '../enrollments/enrollment-active';
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -16,6 +17,7 @@ import { CourseAccessService } from '../courses/course-access.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { BadgeDispatcher } from '../badges/badge.dispatcher';
+import { CertificateDispatcher } from '../certificates/certificate.dispatcher';
 import type {
   CreateAssignmentDto,
   ListPendingSubmissionsQuery,
@@ -32,13 +34,26 @@ export class AssignmentsService {
     private readonly realtime: RealtimeGateway,
     private readonly access: CourseAccessService,
     private readonly badges: BadgeDispatcher,
+    private readonly certificates: CertificateDispatcher,
   ) {}
 
   async listForCourse(courseId: string, user: AuthUser): Promise<Assignment[]> {
     await this.access.ensureCanAccessCourse(user, courseId);
+    const where = { courseId, deletedAt: null };
+    const orderBy = { createdAt: 'asc' } as const;
+    // عدد التسليمات للمرشد وحده: يعرف به من سلّم قبل الموعد، والطالب لا يعنيه
+    // نشاط زملائه.
+    if (user.role === 'STUDENT') {
+      return this.prisma.assignment.findMany({ where, orderBy });
+    }
     return this.prisma.assignment.findMany({
-      where: { courseId, deletedAt: null },
-      orderBy: { createdAt: 'asc' },
+      where,
+      orderBy,
+      include: {
+        _count: {
+          select: { submissions: { where: { status: { not: 'PENDING' } } } },
+        },
+      },
     });
   }
 
@@ -48,11 +63,12 @@ export class AssignmentsService {
     });
     if (!course) throw new NotFoundException('المعسكر غير موجود');
     await this.access.ensureCanManageCourse(user, dto.courseId);
+    await this.ensureLessonBelongsToCourse(dto.lessonId, dto.courseId);
 
     return this.prisma.assignment.create({
       data: {
         ...dto,
-        dueAt: dto.dueAt ? new Date(dto.dueAt) : undefined,
+        dueAt: dto.dueAt ? new Date(dto.dueAt) : dto.dueAt,
       },
     });
   }
@@ -64,11 +80,17 @@ export class AssignmentsService {
   ): Promise<Assignment> {
     const assignment = await this.ensureAssignment(id);
     await this.access.ensureCanManageCourse(user, assignment.courseId);
+    await this.ensureLessonBelongsToCourse(dto.lessonId, assignment.courseId);
     return this.prisma.assignment.update({
       where: { id },
       data: {
         ...dto,
-        dueAt: dto.dueAt ? new Date(dto.dueAt) : undefined,
+        dueAt:
+          dto.dueAt === null
+            ? null
+            : dto.dueAt
+              ? new Date(dto.dueAt)
+              : undefined,
       },
     });
   }
@@ -97,21 +119,37 @@ export class AssignmentsService {
       assignment.courseId,
     );
 
+    // إعادة التسليم تصفّر المراجعة، فبعد التقييم النهائي تمحو درجةً مُنحت.
+    // «مطلوب تعديل» (RETURNED) هو طريق المرشد لطلب نسخة جديدة.
+    const previous = await this.prisma.assignmentSubmission.findUnique({
+      where: { assignmentId_studentId: { assignmentId, studentId } },
+      select: { status: true },
+    });
+    if (previous?.status === 'GRADED') {
+      throw new BadRequestException(
+        'قُيّمت هذه المهمة نهائياً — تواصل مع مرشدك إن احتجت تعديلها',
+      );
+    }
+
     const submission = await this.prisma.assignmentSubmission.upsert({
       where: { assignmentId_studentId: { assignmentId, studentId } },
       create: {
         assignmentId,
         studentId,
-        content: dto.content,
-        fileUrl: dto.fileUrl,
+        content: dto.content ?? null,
+        fileUrl: dto.fileUrl ?? null,
         status: 'SUBMITTED',
         submittedAt: new Date(),
       },
       update: {
-        content: dto.content,
-        fileUrl: dto.fileUrl,
+        content: dto.content ?? null,
+        fileUrl: dto.fileUrl ?? null,
         status: 'SUBMITTED',
         submittedAt: new Date(),
+        score: null,
+        feedback: null,
+        reviewedById: null,
+        reviewedAt: null,
       },
     });
 
@@ -123,19 +161,37 @@ export class AssignmentsService {
         ...activeEnrollmentWhere(),
       },
     });
-    if (enrollment?.mentorId) {
+    const mentorId =
+      enrollment?.mentorId ??
+      (await this.prisma.course.findUnique({
+        where: { id: assignment.courseId },
+        select: { mentorId: true },
+      }))?.mentorId;
+    if (mentorId) {
       await this.notifications.create({
-        userId: enrollment.mentorId,
+        userId: mentorId,
         type: 'ASSIGNMENT',
         title: 'تسليم مهمة جديد',
         message: `قام طالب بتسليم مهمة "${assignment.title}"`,
         data: { submissionId: submission.id, assignmentId },
-      });
+      }).catch(() => undefined);
       this.realtime.emitToUser(
-        enrollment.mentorId,
+        mentorId,
         SOCKET_EVENTS.ASSIGNMENT_SUBMITTED,
         { submissionId: submission.id, assignmentId },
       );
+    }
+
+    if (
+      assignment.isRequired &&
+      enrollment &&
+      (enrollment.progressPercent ?? 0) >= 100
+    ) {
+      await this.certificates.dispatch({
+        enrollmentId: enrollment.id,
+        studentId,
+        courseId: assignment.courseId,
+      }).catch(() => undefined);
     }
 
     return submission;
@@ -188,7 +244,17 @@ export class AssignmentsService {
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
         include: {
-          assignment: { select: { title: true } },
+          assignment: {
+            select: {
+              title: true,
+              maxScore: true,
+              kind: true,
+              description: true,
+              requirements: true,
+              deliverables: true,
+              rubric: true,
+            },
+          },
           student: { select: { fullName: true } },
         },
       }),
@@ -226,11 +292,16 @@ export class AssignmentsService {
     await this.access.ensureCanReviewSubmission(user, submissionId);
     const existing = await this.prisma.assignmentSubmission.findUnique({
       where: { id: submissionId },
-      include: { assignment: { select: { title: true } } },
+      include: { assignment: { select: { title: true, maxScore: true } } },
     });
     if (!existing) throw new NotFoundException('التسليم غير موجود');
     if (user.role !== 'ADMIN' && existing.studentId === user.id) {
       throw new ForbiddenException('لا يمكنك مراجعة تسليمك');
+    }
+    if (dto.score > existing.assignment.maxScore) {
+      throw new BadRequestException(
+        `لا يمكن أن تتجاوز الدرجة ${existing.assignment.maxScore}`,
+      );
     }
 
     const submission = await this.prisma.assignmentSubmission.update({
@@ -287,5 +358,21 @@ export class AssignmentsService {
     });
     if (!assignment) throw new NotFoundException('المهمة غير موجودة');
     return assignment;
+  }
+
+  private async ensureLessonBelongsToCourse(
+    lessonId: string | null | undefined,
+    courseId: string,
+  ): Promise<void> {
+    if (!lessonId) return;
+    const lesson = await this.prisma.lesson.findFirst({
+      where: {
+        id: lessonId,
+        deletedAt: null,
+        module: { courseId, deletedAt: null },
+      },
+      select: { id: true },
+    });
+    if (!lesson) throw new BadRequestException('الدرس لا ينتمي إلى المعسكر');
   }
 }

@@ -1,5 +1,66 @@
 import { describe, expect, it } from 'vitest';
-import { listPendingSubmissionsQuerySchema } from './dto/assignment.dto';
+import {
+  createAssignmentSchema,
+  listPendingSubmissionsQuerySchema,
+  reviewSubmissionSchema,
+  submitAssignmentSchema,
+  updateAssignmentSchema,
+} from './dto/assignment.dto';
+
+describe('assignment DTO schemas', () => {
+  it('persists project brief metadata and defaults backward-compatible fields', () => {
+    expect(createAssignmentSchema.parse({
+      courseId: '9e063be9-fd7c-41db-879f-2193b13563bf',
+      title: 'Final project',
+      kind: 'PROJECT',
+      isRequired: true,
+      requirements: 'Build the feature',
+      deliverables: 'Repository URL',
+      rubric: 'Correctness and clarity',
+    })).toMatchObject({ kind: 'PROJECT', isRequired: true });
+    expect(createAssignmentSchema.parse({
+      courseId: '9e063be9-fd7c-41db-879f-2193b13563bf',
+      title: 'Homework',
+    })).toMatchObject({ kind: 'HOMEWORK', isRequired: false });
+  });
+
+  it('allows nullable assignment fields to be cleared on update', () => {
+    expect(updateAssignmentSchema.parse({
+      lessonId: null,
+      description: null,
+      requirements: null,
+      deliverables: null,
+      rubric: null,
+      dueAt: null,
+    })).toEqual({
+      lessonId: null,
+      description: null,
+      requirements: null,
+      deliverables: null,
+      rubric: null,
+      dueAt: null,
+    });
+  });
+
+  it('requires nonempty content or an HTTP(S) file URL', () => {
+    expect(submitAssignmentSchema.safeParse({ content: '   ' }).success).toBe(false);
+    expect(submitAssignmentSchema.safeParse({}).success).toBe(false);
+    expect(() =>
+      submitAssignmentSchema.safeParse({ fileUrl: 'not a url' }),
+    ).not.toThrow();
+    expect(
+      submitAssignmentSchema.safeParse({ fileUrl: 'not a url' }).success,
+    ).toBe(false);
+    expect(submitAssignmentSchema.safeParse({ fileUrl: 'ftp://files.test/a.pdf' }).success).toBe(false);
+    expect(submitAssignmentSchema.safeParse({ fileUrl: 'https://files.test/a.pdf' }).success).toBe(true);
+    expect(submitAssignmentSchema.parse({ content: '  answer  ' }).content).toBe('answer');
+  });
+
+  it('allows review scores up to the assignment maximum model limit', () => {
+    expect(reviewSubmissionSchema.safeParse({ score: 1000 }).success).toBe(true);
+    expect(reviewSubmissionSchema.safeParse({ score: 1001 }).success).toBe(false);
+  });
+});
 
 /**
  * حدود ترقيم طابور المراجعة.

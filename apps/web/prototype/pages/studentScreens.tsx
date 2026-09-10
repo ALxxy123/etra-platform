@@ -459,7 +459,19 @@ export function StudentHome() {
 
                       <Panel title="إجراءات سريعة">
                         <div className="student-quick-actions">
-                          <Button to="/student/assignments" variant="secondary">
+                          {/*
+                            «رفع واجب» يقصد مهام المعسكر نفسها: صفحة
+                            «واجباتي» تعرض ما سُلِّم فقط، فلا يجد فيها الطالب
+                            ما عليه تسليمه.
+                          */}
+                          <Button
+                            to={
+                              currentCourse
+                                ? `/student/bootcamps/${currentCourse.courseId}#homework`
+                                : '/student/assignments'
+                            }
+                            variant="secondary"
+                          >
                             رفع واجب
                           </Button>
                           <Button

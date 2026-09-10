@@ -18,6 +18,11 @@ export type BootcampSession = {
   summary?: string | null;
   recordingUrl?: string | null;
   meetingUrl?: string | null;
+  /**
+   * حضور الطالب نفسه. `null` = لا صفّ مشاركة له في الجلسة. غائب في الردود
+   * التي لا تخصّ طالباً بعينه.
+   */
+  attended?: boolean | null;
 };
 
 export type SessionState =

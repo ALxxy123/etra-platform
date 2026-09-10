@@ -26,6 +26,7 @@ import type {
   CreateScheduleDto,
   CreateSessionDto,
   JoinSessionDto,
+  RecordingDto,
   UpdateActionItemDto,
   UpdateSessionDto,
 } from './dto/session.dto';
@@ -216,6 +217,37 @@ export class SessionsService {
         `انتهت جلسة «${session.title}» — راجع المهام المطلوبة منك.`,
     );
     return completed;
+  }
+
+  /**
+   * نشر تسجيل الجلسة أو تحديثه — قبل إنهائها أو بعده، لا للملغاة.
+   *
+   * المشارك يُشعَر عند **أول** نشر فقط: تصحيح رابط لاحقاً لا يستحقّ إشعاراً
+   * ثانياً. ومن غاب عن الجلسة هو أحوج الناس لهذا الإشعار — التسجيل طريقه
+   * الوحيد لتعويضها.
+   */
+  async setRecording(
+    user: AuthUser,
+    id: string,
+    dto: RecordingDto,
+  ): Promise<LiveSession> {
+    const session = await this.access.ensureCanManage(user, id);
+    if (session.status === 'CANCELLED') {
+      throw new BadRequestException('لا يُنشر تسجيل لجلسة ملغاة');
+    }
+
+    const updated = await this.repository.update(id, {
+      recordingUrl: dto.recordingUrl,
+    });
+
+    if (!session.recordingUrl) {
+      await this.notifyParticipants(
+        session,
+        'تسجيل الجلسة متاح',
+        `تسجيل جلسة «${session.title}» متاح الآن — تابعه متى شئت من صفحة المعسكر.`,
+      );
+    }
+    return updated;
   }
 
   // ───────────────────────────── حجز (الطالب) ─────────────────────────────

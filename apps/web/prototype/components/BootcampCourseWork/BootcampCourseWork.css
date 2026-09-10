@@ -1,0 +1,30 @@
+.bootcamp-work { display: grid; gap: 4px; }
+.bootcamp-work__card { margin-top: 14px; padding: 20px; border: 1px solid var(--border-default, rgba(17,16,22,.12)); border-radius: 12px; background: var(--bg-surface, #fff); }
+.bootcamp-work__card-head h3 { margin: 10px 0 4px; font-size: 18px; }
+.bootcamp-work__card-head p { margin: 0; color: var(--text-secondary); font-size: 13px; }
+.bootcamp-work__badges { display: flex; flex-wrap: wrap; gap: 8px; }
+/* تفاصيل المهمة كورقة مواصفات: عنوان صغير ملوّن فوق نصّ واضح، وفواصل بينها. */
+.bootcamp-work__brief-list { margin-top: 16px; border: 1px solid var(--border-default, rgba(17,16,22,.1)); border-radius: 10px; }
+.bootcamp-work__brief { padding: 12px 14px; }
+.bootcamp-work__brief + .bootcamp-work__brief { border-top: 1px solid var(--border-default, rgba(17,16,22,.1)); }
+.bootcamp-work__brief h4 { margin: 0 0 4px; color: var(--color-primary, #5234b7); font-size: 13px; font-weight: 600; }
+.bootcamp-work__brief .plain-prose { color: var(--text-primary, #211b36); font-size: 14.5px; line-height: 1.8; }
+.bootcamp-work__brief .plain-prose p { margin: 0; }
+.bootcamp-work__brief .plain-prose p + p { margin-top: 4px; }
+.bootcamp-work__review { margin-top: 18px; padding: 14px; border-radius: 8px; background: rgba(82,52,183,.06); }
+.bootcamp-work__review p { margin: 6px 0 0; font-size: 14px; }
+.bootcamp-work__form { display: grid; gap: 12px; margin-top: 20px; }
+.bootcamp-work__form label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+.bootcamp-work__form textarea, .bootcamp-work__form input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--border-default, rgba(17,16,22,.16)); border-radius: 8px; background: var(--bg-surface, #fff); color: inherit; font: inherit; font-weight: 400; }
+.bootcamp-work__form textarea { resize: vertical; }
+.bootcamp-work__form-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.bootcamp-work__open { margin-top: 18px; }
+.bootcamp-work__feedback { margin-top: 8px; font-size: 14px; }
+.bootcamp-work__feedback span { display: block; margin-bottom: 4px; font-weight: 600; }
+.bootcamp-work__locked { margin: 18px 0 0; color: var(--text-secondary); font-size: 14px; }
+.bootcamp-work__card-head p { overflow-wrap: anywhere; }
+.bootcamp-work__message { margin: 0; font-size: 13px; }
+.bootcamp-work__message--error, .bootcamp-work__error { color: var(--color-error, #a52828); }
+.bootcamp-work__message--ok { color: #0f7a4a; }
+.bootcamp-work__error { margin-top: 24px; }
+.bootcamp-work__certificate-note { margin: 7px 0 0; color: var(--text-secondary); font-size: 14px; }

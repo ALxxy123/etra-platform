@@ -19,6 +19,7 @@ import {
   type CertificateDocumentData,
 } from './certificate-document';
 import { renderCertificatePdf } from './certificate-pdf';
+import { RequiredWorkOutstandingError } from './required-work.error';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { SOCKET_EVENTS } from '@etra/constants';
@@ -95,6 +96,8 @@ export class CertificatesService {
       where: { enrollmentId: params.enrollmentId },
     });
     if (existing) return existing; // idempotent — لا نكرّر الشهادة
+
+    await this.assertRequiredWorkCompleted(params.studentId, params.courseId);
 
     const course = await this.prisma.course.findUnique({
       where: { id: params.courseId },
@@ -233,6 +236,11 @@ export class CertificatesService {
       return { certificate: existing, alreadyIssued: true, emailed: Boolean(existing.emailedAt) };
     }
 
+    await this.assertRequiredWorkCompleted(
+      enrollment.studentId,
+      enrollment.courseId,
+    );
+
     const certificate = await this.generate({
       enrollmentId: enrollment.id,
       studentId: enrollment.studentId,
@@ -248,6 +256,26 @@ export class CertificatesService {
 
     const fresh = await this.prisma.certificate.findUnique({ where: { id: certificate.id } });
     return { certificate: fresh ?? certificate, alreadyIssued: false, emailed: Boolean(fresh?.emailedAt) };
+  }
+
+  private async assertRequiredWorkCompleted(
+    studentId: string,
+    courseId: string,
+  ): Promise<void> {
+    const outstanding = await this.prisma.assignment.count({
+      where: {
+        courseId,
+        isRequired: true,
+        deletedAt: null,
+        submissions: {
+          none: {
+            studentId,
+            status: { in: ['SUBMITTED', 'REVIEWED', 'GRADED'] },
+          },
+        },
+      },
+    });
+    if (outstanding > 0) throw new RequiredWorkOutstandingError(outstanding);
   }
 
   /**

@@ -22,6 +22,7 @@ import {
   TextAreaField,
 } from '../components/InputField/InputField'
 import { PageHeader } from '../components/PageHeader/PageHeader'
+import { PlainProse } from '../components/PlainProse/PlainProse'
 import { DashboardResourceState } from '../components/ResourceState/ResourceState'
 import { SaudiRiyalAmount } from '../components/SaudiRiyalAmount/SaudiRiyalAmount'
 import { StatCard } from '../components/StatCard/StatCard'
@@ -44,6 +45,8 @@ import {
   type ResourcePage,
 } from '../lib/pagedResource'
 import { useBackendResource } from '../lib/useBackendResource'
+import { safeExternalUrl } from '../lib/bootcampLearning'
+import { MentorAssignmentsAuthoring } from './mentorAssignmentsAuthoring'
 import './mentor-dashboard.css'
 
 type MentorStudent = {
@@ -71,7 +74,7 @@ type MentorSubmission = {
   score?: number | null
   feedback?: string | null
   submittedAt?: string | null
-  assignment?: { title?: string | null } | null
+  assignment?: { title?: string | null; maxScore?: number; kind?: 'HOMEWORK' | 'PROJECT'; rubric?: string | null; deliverables?: string | null; requirements?: string | null } | null
   student?: { fullName?: string | null } | null
 }
 
@@ -842,11 +845,12 @@ export function MentorAssignments() {
     if (!selected) return
     const numericScore = Number(score)
     if (
+      !score.trim() ||
       !Number.isInteger(numericScore) ||
       numericScore < 0 ||
-      numericScore > 100
+      numericScore > (selected.assignment?.maxScore ?? 100)
     ) {
-      setActionError('أدخل درجة صحيحة من ٠ إلى ١٠٠')
+      setActionError(`أدخل درجة صحيحة من ٠ إلى ${formatArNumber(selected.assignment?.maxScore ?? 100)}`)
       return
     }
     setBusy(true)
@@ -870,7 +874,9 @@ export function MentorAssignments() {
 
   return (
     <Container>
-      <PageHeader title="قائمة انتظار الواجبات" />
+      <PageHeader title="الواجبات والمشاريع" />
+      <MentorAssignmentsAuthoring />
+      <h2 className="mentor-review-heading">تسليمات بانتظار المراجعة</h2>
       <DashboardResourceState
         state={submissions}
         emptyTitle="لا توجد تسليمات بانتظار التقييم"
@@ -969,10 +975,12 @@ export function MentorAssignments() {
                     <div className="mentor-submission-preview">
                       <strong>{selected.student?.fullName ?? 'الطالب'}</strong>
                       <span>{selected.assignment?.title ?? 'الواجب'}</span>
-                      {selected.content ? <p>{selected.content}</p> : null}
-                      {selected.fileUrl ? (
+                      {selected.assignment?.rubric ? <details><summary>معايير تقييم المهمة</summary><PlainProse source={selected.assignment.rubric} /></details> : null}
+                      {selected.assignment?.deliverables ? <details><summary>المخرجات المطلوبة</summary><PlainProse source={selected.assignment.deliverables} /></details> : null}
+                      {selected.content ? <PlainProse source={selected.content} /> : null}
+                      {safeExternalUrl(selected.fileUrl) ? (
                         <a
-                          href={selected.fileUrl}
+                          href={safeExternalUrl(selected.fileUrl)!}
                           target="_blank"
                           rel="noreferrer"
                         >
@@ -984,15 +992,16 @@ export function MentorAssignments() {
                       ) : null}
                     </div>
                     <InputField
-                      label="الدرجة من ١٠٠"
+                      label={`الدرجة من ${formatArNumber(selected.assignment?.maxScore ?? 100)}`}
                       type="number"
                       min={0}
-                      max={100}
+                      max={selected.assignment?.maxScore ?? 100}
                       inputMode="numeric"
                       value={score}
                       onChange={(event) => setScore(event.target.value)}
                     />
                     <TextAreaField
+                      id="assignment-review-feedback"
                       label="ملاحظات للطالب"
                       rows={4}
                       value={feedback}

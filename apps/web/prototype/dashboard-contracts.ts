@@ -44,8 +44,14 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/student/bootcamps/:courseId",
     role: "STUDENT",
     source: "apps/web/prototype/pages/studentBootcamps.tsx",
-    reads: ["/courses/bootcamps/:courseId/enrolled"],
-    writes: [],
+    reads: [
+      "/courses/bootcamps/:courseId/enrolled",
+      "/courses/:courseId/structure",
+      "/enrollments/:courseId/progress",
+      "/assignments",
+      "/assignments/mine",
+    ],
+    writes: ["/assignments/:id/submit", "/sessions/:id/attendance"],
   },
   {
     route: "/student/courses/:courseId",
@@ -309,6 +315,7 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     reads: ["/sessions/mine", "/sessions/:id"],
     writes: [
       "/sessions/:id/complete",
+      "/sessions/:id/recording",
       "/sessions/:id/action-items",
       "/sessions/action-items/:id",
     ],
@@ -317,8 +324,16 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/mentor/assignments",
     role: "MENTOR",
     source: "apps/web/prototype/pages/mentorScreens.tsx",
-    reads: ["/assignments", "/assignments/submissions/pending"],
-    writes: ["/assignments", "/assignments/submissions/:id/review"],
+    reads: [
+      "/courses/bootcamps/mentor/list",
+      "/assignments",
+      "/assignments/submissions/pending",
+    ],
+    writes: [
+      "/assignments",
+      "/assignments/:id",
+      "/assignments/submissions/:id/review",
+    ],
   },
   {
     route: "/mentor/certificates",
