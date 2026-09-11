@@ -14,6 +14,13 @@ import { RealtimeGateway } from '../realtime/realtime.gateway';
 import type { UpdateProgressInput } from '@etra/validators';
 import { BadgeDispatcher } from '../badges/badge.dispatcher';
 import { isActiveEnrollment } from './enrollment-active';
+import {
+  assertScheduleFitsAccess,
+  enrollmentAccessWindow,
+  hasAccessExpired,
+  needsAccessWindow,
+} from './enrollment-access-policy';
+import { LifecycleService } from '../lifecycle/lifecycle.service';
 
 @Injectable()
 export class EnrollmentsService {
@@ -24,6 +31,7 @@ export class EnrollmentsService {
     private readonly certificateDispatcher: CertificateDispatcher,
     private readonly roster: BootcampRosterService,
     private readonly badges: BadgeDispatcher,
+    private readonly lifecycle: LifecycleService,
   ) {}
 
   /** تسجيل مباشر (للدورات المجانية) أو يُستدعى من PaymentsService بعد الدفع */
@@ -83,9 +91,15 @@ export class EnrollmentsService {
   async restoreAccess(studentId: string, courseId: string): Promise<void> {
     const enrollment = await this.prisma.enrollment.findFirst({
       where: { studentId, courseId, deletedAt: null },
-      select: { id: true, status: true },
+      select: { id: true, status: true, expiresAt: true },
     });
     if (!enrollment) throw new NotFoundException('لا تسجيل لهذا الطالب');
+    // الإعادة ترفع السحب ولا تمسّ المدة: نافذةٌ انتهت لا تُفتح بزر «إعادة».
+    if (hasAccessExpired(enrollment)) {
+      throw new ConflictException(
+        'انتهت مدة وصول هذا التسجيل — إعادة الوصول لا تمدّد المدة',
+      );
+    }
     if (enrollment.status === 'ACTIVE' || enrollment.status === 'COMPLETED') {
       throw new ConflictException('وصول الطالب مفتوح أصلاً');
     }
@@ -176,6 +190,10 @@ export class EnrollmentsService {
   /**
    * هل يملك الطالب وصولاً سارياً لهذه الدورة؟ يستخدمه إنشاء الدفع ليمنع
    * شراءً مكرراً لا يضيف شيئاً (نفس شرط التعارض في createEnrollment).
+   *
+   * ويرمي لتسجيلٍ انتهت مدته: الشراء الثاني لا يجدّد المدة (التسوية تحفظ
+   * النافذة الأولى)، فقبول الدفع هنا يعني أخذ المال بلا وصول. التجديد قرار
+   * منتج مستقل لم يُعتمد بعد.
    */
   async hasLiveEnrollment(
     studentId: string,
@@ -185,6 +203,11 @@ export class EnrollmentsService {
       where: { studentId_courseId: { studentId, courseId } },
       select: { status: true, deletedAt: true, expiresAt: true },
     });
+    if (hasAccessExpired(existing)) {
+      throw new ConflictException(
+        'انتهت مدة وصولك إلى هذا المعسكر — تواصل مع الدعم قبل الشراء مجدداً',
+      );
+    }
     return isActiveEnrollment(existing);
   }
 
@@ -208,17 +231,38 @@ export class EnrollmentsService {
       where: { studentId_courseId: { studentId, courseId } },
     });
     const isLive = isActiveEnrollment(existing);
-    if (isLive && !options.allowPaid)
-      throw new ConflictException('أنت مسجّل في هذا المعسكر بالفعل');
+    const expired = hasAccessExpired(existing);
+    if (!options.allowPaid) {
+      if (expired) {
+        throw new ConflictException('انتهت مدة وصولك إلى هذا المعسكر');
+      }
+      if (isLive) throw new ConflictException('أنت مسجّل في هذا المعسكر بالفعل');
+      // لا مال أُخذ بعد: الجدول المتعارض يُرفض هنا كما يُرفض عند بدء الدفع.
+      assertScheduleFitsAccess(course);
+    }
     // Settlement retries preserve progress and repair the roster after partial failures.
     if (isLive && existing) {
       if (existing.activeGrantId) {
-        await this.prisma.enrollment.update({ where: { id: existing.id }, data: { activeGrantId: null, status: existing.status } });
+        await this.prisma.enrollment.update({
+          where: { id: existing.id },
+          data: { activeGrantId: null, status: existing.status },
+        });
       }
       if (course.kind === 'BOOTCAMP')
         await this.roster.addStudentToCourseSessions(courseId, studentId);
       return existing;
     }
+
+    /*
+     * نافذة الوصول تُكتب مرة واحدة عند أول تفعيل وفق السياسة، ولا تُعاد:
+     * - تسوية مكرّرة أو إعادة شراء بعد استرداد لا تمدّدان نافذة محفوظة
+     *   (ولا تُفتح نافذة انتهت — `hasLiveEnrollment` يمنع الدفع لها أصلاً).
+     * - التسجيل القديم المُلغى (بلا نافذة) يدخل السياسة الحالية حين يُفعَّل
+     *   من جديد، بدل أن يرث وصولاً غير محدود لعملية استُردّت.
+     */
+    const window = needsAccessWindow(existing)
+      ? enrollmentAccessWindow(course)
+      : null;
 
     /*
      * `mentorId` يُنسخ من الدورة عند التسجيل.
@@ -239,8 +283,8 @@ export class EnrollmentsService {
             status: 'ACTIVE',
             activeGrantId: null,
             deletedAt: null,
-            expiresAt: null,
             mentorId: course.mentorId ?? existing.mentorId,
+            ...(window ?? {}),
           },
         })
       : await this.prisma.enrollment.create({
@@ -249,11 +293,13 @@ export class EnrollmentsService {
             courseId,
             status: 'ACTIVE',
             mentorId: course.mentorId,
+            ...window,
           },
         });
 
     // شرط `BOOTCAMP` هو ما يمنع نمو صفوف مشاركة للدورات المسجّلة: لا جلسات لها.
-    if (course.kind === 'BOOTCAMP') {
+    // والتسجيل المنتهي لا يعود إلى صفوف الجلسات القادمة.
+    if (course.kind === 'BOOTCAMP' && !expired) {
       const syncRoster = () =>
         this.roster.addStudentToCourseSessions(courseId, studentId);
       // Paid settlement records failures and retries them durably. Direct free
@@ -273,6 +319,8 @@ export class EnrollmentsService {
       courseId,
       enrollmentId: enrollment.id,
     });
+    // رسالة التأكيد بتاريخي البداية والنهاية — لا تُرسل لتسجيل منتهٍ.
+    if (!expired) await this.lifecycle.enrollmentActivated(enrollment.id);
 
     return enrollment;
   }
@@ -296,8 +344,8 @@ export class EnrollmentsService {
    * (تحقّقٌ في `enrollment-field-leak.e2e.spec.ts`). زيادةُ حقلٍ هنا تحتاج
    * زيادة قارئٍ له هناك.
    */
-  listMine(studentId: string) {
-    return this.prisma.enrollment.findMany({
+  async listMine(studentId: string) {
+    const rows = await this.prisma.enrollment.findMany({
       where: { studentId, deletedAt: null },
       orderBy: { enrolledAt: 'desc' },
       select: {
@@ -305,6 +353,9 @@ export class EnrollmentsService {
         courseId: true,
         status: true,
         progressPercent: true,
+        accessStartsAt: true,
+        expiresAt: true,
+        accessPolicyVersion: true,
         course: {
           select: {
             title: true,
@@ -316,6 +367,12 @@ export class EnrollmentsService {
         },
       },
     });
+    const now = new Date();
+    return rows.map((row) => ({
+      ...row,
+      hasAccess: isActiveEnrollment(row, now),
+      accessExpired: hasAccessExpired(row, now),
+    }));
   }
 
   async getProgress(studentId: string, courseId: string) {

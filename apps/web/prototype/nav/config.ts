@@ -89,6 +89,7 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
     title: "الحساب",
     items: [
       { to: "/student/notifications", label: "الإشعارات", icon: Bell },
+      { to: "/student/email-preferences", label: "تفضيلات البريد", icon: Send },
       { to: "/student/support", label: "الدعم الفني", icon: LifeBuoy },
       { to: "/student/profile", label: "الملف الشخصي", icon: UserRound },
     ],
@@ -227,6 +228,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     title: "التواصل والإعدادات",
     items: [
       { to: "/admin/email", label: "البث البريدي", icon: Send },
+      { to: "/admin/lifecycle", label: "رسائل رحلة المتعلّم", icon: Bell },
       { to: "/admin/announcements", label: "الإعلانات", icon: Megaphone },
       { to: "/admin/settings", label: "إعدادات المنصة", icon: Settings },
     ],

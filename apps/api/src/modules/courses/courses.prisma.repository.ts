@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type { Course, Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
-import { activeEnrollmentWhere } from '../enrollments/enrollment-active';
+import {
+  activeEnrollmentWhere,
+  earliestActiveTimedExpiry,
+} from '../enrollments/enrollment-active';
 import type {
   CourseWithCategory,
   ICoursesRepository,
@@ -51,6 +54,13 @@ export class PrismaCoursesRepository implements ICoursesRepository {
 
   findBySlug(slug: string): Promise<Course | null> {
     return this.prisma.course.findFirst({ where: { slug, deletedAt: null } });
+  }
+
+  earliestActiveTimedEnrollmentExpiry(
+    courseId: string,
+    now: Date,
+  ): Promise<Date | null> {
+    return earliestActiveTimedExpiry(this.prisma, courseId, now);
   }
 
   create(data: Prisma.CourseCreateInput): Promise<Course> {

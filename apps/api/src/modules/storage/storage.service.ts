@@ -118,9 +118,9 @@ export class StorageService {
     videoId: string,
     user: AuthUser,
   ): Promise<{ url: string; provider: string }> {
-    await this.access.ensureCanAccessVideo(user, videoId);
+    const access = await this.access.ensureCanAccessVideo(user, videoId);
     return {
-      url: this.video.getPlaybackUrl(videoId),
+      url: this.video.getPlaybackUrl(videoId, access?.accessExpiresAt),
       provider: this.video.name,
     };
   }

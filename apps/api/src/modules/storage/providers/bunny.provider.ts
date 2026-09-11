@@ -59,14 +59,17 @@ export class BunnyVideoProvider implements IVideoProvider {
    * Token Authentication من لوحة Bunny وتُضبط `BUNNY_STREAM_TOKEN_KEY`.
    * فالتفعيل خطوة تشغيلية، والكود جاهز لها لا مشترط بها.
    */
-  getPlaybackUrl(videoId: string): string {
+  getPlaybackUrl(videoId: string, accessExpiresAt?: Date | null): string {
     const libraryId = this.config.get<string>('BUNNY_STREAM_LIBRARY_ID');
     const embedUrl = `https://iframe.mediadelivery.net/embed/${libraryId ?? 'LIBRARY'}/${videoId}`;
 
     const tokenKey = this.config.get<string>('BUNNY_STREAM_TOKEN_KEY');
     if (!tokenKey) return embedUrl;
 
-    const expires = Math.floor(Date.now() / 1000) + PLAYBACK_TTL_SECONDS;
+    const expires = Math.min(
+      Math.floor(Date.now() / 1000) + PLAYBACK_TTL_SECONDS,
+      accessExpiresAt ? Math.floor(accessExpiresAt.getTime() / 1000) : Infinity,
+    );
     const token = createHash('sha256')
       .update(`${tokenKey}${videoId}${expires}`)
       .digest('hex');

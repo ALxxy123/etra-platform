@@ -54,7 +54,7 @@ export class CourseAccessService {
         ...activeEnrollmentWhere(),
         course: { deletedAt: null, status: 'PUBLISHED' },
       },
-      select: { id: true, courseId: true },
+      select: { id: true, courseId: true, expiresAt: true },
     });
     if (!enrollment) {
       throw new ForbiddenException('لست مسجلاً في هذا المعسكر');
@@ -94,10 +94,10 @@ export class CourseAccessService {
       lesson.module.course.status === 'PUBLISHED' &&
       user.role !== ROLES.AMBASSADOR
     ) {
-      return lesson;
+      return { ...lesson, accessExpiresAt: null };
     }
-    await this.ensureCanAccessCourse(user, lesson.module.courseId);
-    return lesson;
+    const access = await this.ensureCanAccessCourse(user, lesson.module.courseId);
+    return { ...lesson, accessExpiresAt: 'expiresAt' in access ? access.expiresAt : null };
   }
 
   async ensureCanReviewSubmission(user: AuthUser, submissionId: string) {

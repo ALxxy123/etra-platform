@@ -11,6 +11,10 @@ import { ROLES } from '@etra/constants';
 import type { PaginatedResult } from '@etra/types';
 import type { AuthUser } from '@etra/types';
 import type { CreateCourseInput, UpdateCourseInput } from '@etra/validators';
+import {
+  assertScheduleFitsAccess,
+  assertWithinActiveAccess,
+} from '../enrollments/enrollment-access-policy';
 import { CourseAccessService } from './course-access.service';
 import {
   COURSES_REPOSITORY,
@@ -20,6 +24,18 @@ import {
 } from './courses.repository';
 
 type PrivateCourseField = 'discordUrl' | 'createdById' | 'streampayProductId';
+
+/**
+ * المعسكر المنشور لا يعد بجدول أطول من مدة الوصول. يُقاس من بداية المعسكر:
+ * من يشتري قبلها تبدأ نافذته عندها، فهي أضيق نافذة ممكنة.
+ */
+function assertPublishableSchedule(course: {
+  deliveryMode?: string | null;
+  startsAt?: Date | null;
+  endsAt?: Date | null;
+}): void {
+  assertScheduleFitsAccess(course, course.startsAt ?? undefined);
+}
 
 export type PublicCourseView<T extends Course = Course> = Omit<
   T,
@@ -195,6 +211,7 @@ export class CoursesService {
      * حارساً.
      */
     const stripped = stripCommerceFields(input, user);
+    if (stripped.status === 'PUBLISHED') assertPublishableSchedule(stripped);
     const { mentorId, categoryId, ...rest } = stripped;
     return this.guardSlug(() =>
       this.courses.create({
@@ -223,7 +240,9 @@ export class CoursesService {
         throw new ConflictException('الـ slug مستخدم مسبقاً');
       }
     }
-    const { mentorId, categoryId, ...rest } = stripCommerceFields(input, user);
+    const stripped = stripCommerceFields(input, user);
+    await this.guardScheduleChange(id, stripped);
+    const { mentorId, categoryId, ...rest } = stripped;
     const data = {
       ...rest,
       // العلاقة تُمرَّر كـconnect/disconnect لا كمفتاح قياسي: الأخير يمرّ
@@ -269,6 +288,40 @@ export class CoursesService {
   async remove(id: string, user: AuthUser): Promise<Course> {
     await this.access.ensureCanManageCourse(user, id);
     return this.courses.softDelete(id);
+  }
+
+  /**
+   * تعديلٌ يمسّ الجدول أو النشر يُفحص مقابل مدة الوصول قبل الحفظ:
+   * - المعسكر المنشور لا يمتدّ بعد شهرين تقويميين من بدايته؛
+   * - ونهاية المعسكر المباشر لا تتأخّر بعد أقرب انتهاء وصول لمشترك حالي —
+   *   تأجيل المعسكر لا يمدّد نوافذ من اشترى، فالتأجيل المتعارض يُرفض هنا
+   *   ويُعالَج بقرار صريح لا بحلّ صامت.
+   * تعديل العنوان أو الوصف وحده لا يقرأ التسجيلات.
+   */
+  private async guardScheduleChange(
+    id: string,
+    input: Partial<Pick<Course, 'status' | 'deliveryMode' | 'startsAt' | 'endsAt'>>,
+  ): Promise<void> {
+    const touchesSchedule =
+      input.status !== undefined ||
+      input.deliveryMode !== undefined ||
+      input.startsAt !== undefined ||
+      input.endsAt !== undefined;
+    if (!touchesSchedule) return;
+    const current = await this.courses.findById(id);
+    if (!current) throw new NotFoundException('المعسكر غير موجود');
+    const merged = {
+      status: input.status ?? current.status,
+      deliveryMode: input.deliveryMode ?? current.deliveryMode,
+      startsAt: input.startsAt === undefined ? current.startsAt : input.startsAt,
+      endsAt: input.endsAt === undefined ? current.endsAt : input.endsAt,
+    };
+    if (merged.status === 'PUBLISHED') assertPublishableSchedule(merged);
+    if (merged.deliveryMode === 'RECORDED' || !merged.endsAt) return;
+    assertWithinActiveAccess(
+      merged.endsAt,
+      await this.courses.earliestActiveTimedEnrollmentExpiry(id, new Date()),
+    );
   }
 
   /**

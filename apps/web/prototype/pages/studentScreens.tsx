@@ -45,6 +45,7 @@ import type { ResourceState } from '../lib/backendResource'
 import { updateBackendUser } from '../lib/cartStorage'
 import { copyText } from '../lib/clipboard'
 import { formatArNumber, formatArPercent } from '../lib/formatAr'
+import { accessSummary } from '../lib/lifecycleUi'
 import { pageItems } from '../lib/pagedResource'
 import { notificationTypeLabel } from '../lib/studentLabels'
 import { useBackendResource } from '../lib/useBackendResource'
@@ -57,6 +58,10 @@ type StudentEnrollment = {
   courseId: string
   progressPercent: number
   status: string
+  /** يحسبها الخادم: الحالة ونافذة الوصول معاً — راجع `isActiveEnrollment`. */
+  hasAccess?: boolean
+  accessExpired?: boolean
+  expiresAt?: string | null
   course: {
     title: string
     /**
@@ -116,6 +121,10 @@ type StudentCourseView = {
   progress: number
   state: string
   duration: string
+  /** وصول سارٍ الآن — المنتهي أو المسحوب لا يُقترح «متابعته». */
+  hasAccess: boolean
+  /** «ينتهي الوصول في …» — يغيب عن التسجيل القديم بلا مدة */
+  accessLabel: string | null
 }
 
 const EMPTY_ENROLLMENTS: StudentEnrollment[] = []
@@ -190,6 +199,8 @@ function courseView(enrollment: StudentEnrollment): StudentCourseView {
       enrollment.course.durationMinutes && enrollment.course.durationMinutes > 0
         ? `${formatArNumber(Math.max(1, Math.round(enrollment.course.durationMinutes / 60)))} ساعة`
         : 'المدة غير محددة',
+    hasAccess: enrollment.hasAccess ?? enrollment.status !== 'CANCELLED',
+    accessLabel: enrollment.expiresAt ? accessSummary(enrollment).label : null,
   }
 }
 
@@ -312,10 +323,12 @@ export function StudentHome() {
    * جلسات، ودخوله في المتوسط يخفضه بصفرٍ لا يعني تعثّراً.
    */
   const teachingCourses = courseCards.filter((course) => course.isRecorded)
+  // «استمر من حيث توقفت» لمعسكر يمكن متابعته فعلاً — لا لمنتهٍ أو مسحوب.
+  const openCourses = courseCards.filter((course) => course.hasAccess)
   const currentCourse =
-    teachingCourses.find((course) => course.progress < 100) ??
-    teachingCourses[0] ??
-    courseCards[0]
+    openCourses.find((course) => course.isRecorded && course.progress < 100) ??
+    openCourses.find((course) => course.isRecorded) ??
+    openCourses[0]
   const completedCount = teachingCourses.filter(
     (course) => course.progress >= 100,
   ).length
@@ -422,6 +435,11 @@ export function StudentHome() {
                                 المدة والتصنيف معلومتان حقيقيتان من الخادم.
                               */}
                               <p>{currentCourse.duration}</p>
+                              {currentCourse.accessLabel ? (
+                                <p className="student-current-course__access">
+                                  {currentCourse.accessLabel}
+                                </p>
+                              ) : null}
                               {/*
                                 الشريط كان بلا رقم هنا بينما تعرضه بطاقة
                                 «معسكراتي» — شريطٌ بلا نسبة لا يُقرأ.
@@ -453,7 +471,13 @@ export function StudentHome() {
                             </div>
                           </div>
                         ) : (
-                          <EmptyLine text="لا توجد معسكرات في هذا الحساب بعد." />
+                          <EmptyLine
+                            text={
+                              courseCards.length
+                                ? 'لا معسكر مفتوح الآن — معسكراتك السابقة وتواريخها في «معسكراتي».'
+                                : 'لا توجد معسكرات في هذا الحساب بعد.'
+                            }
+                          />
                         )}
                       </Panel>
 

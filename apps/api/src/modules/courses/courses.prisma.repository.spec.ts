@@ -86,3 +86,24 @@ describe('PrismaCoursesRepository.updateWithMentorHandover', () => {
     expect(result.moved).toEqual({ enrollments: 0, sessions: 0 });
   });
 });
+
+describe('PrismaCoursesRepository.earliestActiveTimedEnrollmentExpiry', () => {
+  it('يطلب أقل expiresAt لتسجيل حالي مؤقت ويستبعد legacy null', async () => {
+    const expiresAt = new Date('2026-11-10T10:00:00.000Z');
+    const aggregate = vi.fn().mockResolvedValue({ _min: { expiresAt } });
+    const repository = new PrismaCoursesRepository({ enrollment: { aggregate } } as never);
+
+    await expect(
+      repository.earliestActiveTimedEnrollmentExpiry('course-1', NOW),
+    ).resolves.toEqual(expiresAt);
+    expect(aggregate).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        courseId: 'course-1',
+        deletedAt: null,
+        status: { in: ['ACTIVE', 'COMPLETED'] },
+        expiresAt: { gt: NOW },
+      }),
+      _min: { expiresAt: true },
+    });
+  });
+});

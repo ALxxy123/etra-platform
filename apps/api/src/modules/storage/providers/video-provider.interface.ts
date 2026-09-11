@@ -48,7 +48,7 @@ export interface IVideoProvider {
    */
   readonly isConfigured: boolean;
   /** رابط تشغيل آمن للفيديو */
-  getPlaybackUrl(videoId: string): string;
+  getPlaybackUrl(videoId: string, accessExpiresAt?: Date | null): string;
   /** تهيئة رفع فيديو جديد */
   createUpload(title: string): Promise<CreateVideoUploadResult>;
   /** تذكرة رفع مباشر من المتصفّح — المفتاح لا يغادر الخادم */

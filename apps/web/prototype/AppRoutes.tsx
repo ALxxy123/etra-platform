@@ -37,6 +37,10 @@ const BlogListPage = lazyNamed(blogScreens, 'BlogListPage')
 const bootcampScreens = () => import('./pages/bootcampScreens')
 const BootcampDetailPage = lazyNamed(bootcampScreens, 'BootcampDetailPage')
 const BootcampsPage = lazyNamed(bootcampScreens, 'BootcampsPage')
+const lifecycleScreens = () => import('./pages/lifecycleScreens')
+const PublicUnsubscribePage = lazyNamed(lifecycleScreens, 'PublicUnsubscribePage')
+const StudentEmailPreferences = lazyNamed(lifecycleScreens, 'StudentEmailPreferences')
+const AdminLifecyclePage = lazyNamed(lifecycleScreens, 'AdminLifecyclePage')
 
 // ── السفير ──
 const ambassadorScreens = () => import('./pages/ambassadorScreens')
@@ -213,6 +217,9 @@ export function AppRoutes() {
         {/* صفحة مستقلة لا قسم في الشروط: بوابات الدفع وأنظمة حماية المستهلك
             تطلب رابطاً مباشراً لسياسة الاسترجاع وحدها. */}
         <Route path="refund-policy" element={<RefundPolicyPage />} />
+        {/* الإيقاف من رابط البريد بلا دخول؛ والتفضيلات نفسها داخل الحساب. */}
+        <Route path="email/unsubscribe" element={<PublicUnsubscribePage />} />
+        <Route path="email/preferences" element={<Navigate to="/student/email-preferences" replace />} />
         {DevUiStatesGallery ? (
           <Route
             path="dev/ui-states"
@@ -258,6 +265,7 @@ export function AppRoutes() {
           <Route path="chat" element={<StudentChat />} />
           <Route path="notifications" element={<StudentNotifications />} />
           <Route path="profile" element={<StudentProfile />} />
+          <Route path="email-preferences" element={<StudentEmailPreferences />} />
           <Route path="support" element={<StudentSupport />} />
         </Route>
 
@@ -313,6 +321,7 @@ export function AppRoutes() {
           <Route path="community" element={<AdminCommunity />} />
           <Route path="word-filters" element={<AdminWordFilters />} />
           <Route path="email" element={<AdminEmailBroadcast />} />
+          <Route path="lifecycle" element={<AdminLifecyclePage />} />
           <Route path="announcements" element={<AdminAnnouncements />} />
           <Route path="support" element={<AdminSupportTickets />} />
           <Route path="settings" element={<AdminPlatformSettings />} />

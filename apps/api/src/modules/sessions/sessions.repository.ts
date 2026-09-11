@@ -55,6 +55,14 @@ export interface ISessionsRepository {
     studentIds: string[],
     now: Date,
   ): Promise<string[]>;
+  /**
+   * أقرب انتهاء وصول لمشترك حالي بمدة محددة في الدورة — جلسة معسكر لا تُحدَّد
+   * بعده. راجع `earliestActiveTimedExpiry`.
+   */
+  earliestActiveTimedEnrollmentExpiry(
+    courseId: string,
+    now: Date,
+  ): Promise<Date | null>;
 
   // ---- المشاركون ----
   countParticipants(sessionId: string): Promise<number>;

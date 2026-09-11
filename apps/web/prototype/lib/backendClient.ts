@@ -60,10 +60,13 @@ async function toBackendError(res: Response): Promise<BackendError> {
  * تجديد الجلسة عند انتهاء رمز الوصول (15 دقيقة): نداء واحد مشترك
  * (single-flight) مهما تزامنت الطلبات، ثم تُعاد محاولة الطلب الأصلي.
  * مسارات `/auth/` مستثناة — فشل الدخول 401 لا يعني انتهاء جلسة.
+ *
+ * **كل** تجديد في الواجهة يمرّ من هنا: الخادم يدوّر الكوكي عند كل نداء،
+ * فنداءان متزامنان بالكوكي نفسه يُرفض ثانيهما بـ401.
  */
 let refreshInFlight: Promise<boolean> | null = null
 
-function tryRefreshSession(): Promise<boolean> {
+export function tryRefreshSession(): Promise<boolean> {
   refreshInFlight ??= (async () => {
     try {
       const res = await fetch(`${API_URL}/auth/refresh`, {

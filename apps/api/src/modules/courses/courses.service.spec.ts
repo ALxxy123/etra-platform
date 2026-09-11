@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { ROLES } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
 import { describe, expect, it, vi } from 'vitest';
@@ -226,6 +226,82 @@ describe('CoursesService.create — علاقات فارغة', () => {
     const data = createdData(repository);
     expect(data.status).toBe('PUBLISHED');
     expect(data.publishedAt).toBeInstanceOf(Date);
+  });
+
+  it('يرفض نشر معسكر مباشر يمتد بعد شهرين تقويميين من بدايته', async () => {
+    const { repository, service } = createService();
+
+    await expect(
+      service.create(
+        {
+          ...draft,
+          status: 'PUBLISHED',
+          deliveryMode: 'LIVE',
+          startsAt: new Date('2026-01-31T21:00:00.000Z'),
+          endsAt: new Date('2026-04-01T21:00:00.000Z'),
+        } as never,
+        admin,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('CoursesService.update — صلاحية جدول المعسكر', () => {
+  const course = {
+    id: 'course-1',
+    status: 'PUBLISHED',
+    deliveryMode: 'LIVE',
+    startsAt: new Date('2026-01-10T10:00:00.000Z'),
+    endsAt: new Date('2026-02-10T10:00:00.000Z'),
+  };
+
+  function buildScheduleUpdate(expiresAt: Date | null) {
+    const repository = {
+      findById: vi.fn().mockResolvedValue(course),
+      findBySlug: vi.fn().mockResolvedValue(null),
+      earliestActiveTimedEnrollmentExpiry: vi.fn().mockResolvedValue(expiresAt),
+      update: vi.fn().mockImplementation((_id, data) => Promise.resolve(data)),
+    };
+    const access = { ensureCanManageCourse: vi.fn().mockResolvedValue(course) };
+    return {
+      repository,
+      service: new CoursesService(repository as never, access as never),
+    };
+  }
+
+  it('يرفض تأجيل النهاية بعد أقرب انتهاء وصول نشط', async () => {
+    const expiry = new Date('2026-03-10T10:00:00.000Z');
+    const { repository, service } = buildScheduleUpdate(expiry);
+
+    await expect(
+      service.update(
+        'course-1',
+        { endsAt: new Date(expiry.getTime() + 1) } as never,
+        admin,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(repository.update).not.toHaveBeenCalled();
+  });
+
+  it('يسمح بنهاية عند حد الصلاحية تماماً', async () => {
+    const expiry = new Date('2026-03-10T10:00:00.000Z');
+    const { repository, service } = buildScheduleUpdate(expiry);
+
+    await expect(
+      service.update('course-1', { endsAt: expiry } as never, admin),
+    ).resolves.toBeTruthy();
+    expect(repository.update).toHaveBeenCalledOnce();
+  });
+
+  it('لا يفحص التسجيلات عند تعديل عنوان فقط', async () => {
+    const { repository, service } = buildScheduleUpdate(
+      new Date('2026-03-10T10:00:00.000Z'),
+    );
+
+    await service.update('course-1', { title: 'عنوان جديد' } as never, admin);
+
+    expect(repository.earliestActiveTimedEnrollmentExpiry).not.toHaveBeenCalled();
   });
 });
 

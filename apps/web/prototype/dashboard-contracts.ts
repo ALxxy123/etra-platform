@@ -45,6 +45,7 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     role: "STUDENT",
     source: "apps/web/prototype/pages/studentBootcamps.tsx",
     reads: [
+      "/courses/bootcamps/mine/list",
       "/courses/bootcamps/:courseId/enrolled",
       "/courses/:courseId/structure",
       "/enrollments/:courseId/progress",
@@ -202,6 +203,14 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     source: "apps/web/prototype/pages/studentScreens.tsx",
     reads: ["/support/tickets/mine"],
     writes: ["/support/tickets"],
+  },
+  /* رسائل البريد الاختيارية؛ رسائل الخدمة والأمان خارجها عمداً. */
+  {
+    route: "/student/email-preferences",
+    role: "STUDENT",
+    source: "apps/web/prototype/pages/lifecycleScreens.tsx",
+    reads: ["/lifecycle/preferences"],
+    writes: ["/lifecycle/preferences"],
   },
   {
     route: "/mentor",
@@ -502,6 +511,21 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     source: "apps/web/prototype/pages/adminOperations.tsx",
     reads: ["/announcements/admin"],
     writes: ["/announcements/admin"],
+  },
+  {
+    route: "/admin/lifecycle",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/lifecycleScreens.tsx",
+    reads: [
+      "/lifecycle/admin/overview",
+      "/lifecycle/admin/messages",
+      "/lifecycle/admin/preview/:kind",
+    ],
+    writes: [
+      "/lifecycle/admin/rules/:kind",
+      "/lifecycle/admin/test",
+      "/lifecycle/admin/messages/:id/retry",
+    ],
   },
   {
     route: "/admin/announcements",

@@ -55,6 +55,8 @@ export const envSchema = z.object({
   SNDR_API_KEY: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   MAIL_FROM: z.string().optional(),
+  LIFECYCLE_MODE: z.enum(['off', 'dry-run', 'live']).default('off'),
+  LIFECYCLE_UNSUBSCRIBE_SECRET: z.string().min(32).optional(),
   MAIL_WEBHOOK_URL: z.string().url().optional(),
   MAIL_WEBHOOK_TOKEN: z.string().min(8).optional(),
 

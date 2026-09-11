@@ -1010,6 +1010,10 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                 <span>الإجمالي المستحق الآن</span>
                 <SaudiRiyalAmount amount={amountDue} fractionDigits={2} />
               </div>
+              <p className="checkout-summary__muted">
+                <strong>مدة الوصول: شهران تقويميان</strong> لكل معسكر. يظهر
+                تاريخ الانتهاء الدقيق في «معسكراتي» فور تفعيل التسجيل.
+              </p>
               {items.length > 1 ? (
                 <p className="checkout-summary__muted">
                   إجمالي السلة{' '}

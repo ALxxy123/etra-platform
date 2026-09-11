@@ -1,4 +1,5 @@
 import {
+  ACTIVE_ENROLLMENT_STATUSES,
   activeEnrollmentWhere,
   isActiveEnrollment,
 } from '../enrollments/enrollment-active';
@@ -25,9 +26,23 @@ import {
   type BootcampAvailability,
 } from './bootcamp-status';
 import { toPublicCourse, type PublicCourseView } from './courses.service';
+import {
+  assertScheduleFitsAccess,
+  hasAccessExpired,
+} from '../enrollments/enrollment-access-policy';
 
 type BootcampCourseView = PublicCourseView &
   Partial<Pick<Course, 'discordUrl' | 'createdById' | 'streampayProductId'>>;
+
+/** معسكر في «معسكراتي» ومعه مدة وصول الطالب إليه. */
+export type StudentBootcampView = BootcampView & {
+  hasAccess: boolean;
+  accessExpired: boolean;
+  accessStartsAt: Date | null;
+  /** `null` = تسجيل قديم على شروطه السابقة */
+  expiresAt: Date | null;
+  accessPolicyVersion: string | null;
+};
 
 /** معسكر بحالته المحسوبة كما تُعرض في القائمة والصفحة العامة. */
 export interface BootcampView extends BootcampAvailability {
@@ -134,6 +149,8 @@ export class BootcampsService {
     });
     if (!course) throw new NotFoundException('المعسكر غير موجود');
     if (course.kind !== 'BOOTCAMP') return;
+    // قبل أخذ المال: جدولٌ يمتد بعد نهاية وصول المشتري يُرفض هنا لا بعد الدفع.
+    assertScheduleFitsAccess(course);
 
     const taken = (await this.seatsTakenFor([courseId])).get(courseId) ?? 0;
     const availability = evaluateBootcamp(course, taken);
@@ -262,18 +279,35 @@ export class BootcampsService {
   // ─────────────────────────── لوحات الأدوار ───────────────────────────
 
   /** معسكرات الطالب المشتراة — تُعرض في لوحته بجانب دوراته. */
-  async listMine(studentId: string): Promise<BootcampView[]> {
+  /**
+   * «معسكراتي»: كل معسكر اشتراه الطالب ولم يُسحب أو يُسترد — **ومنه ما
+   * انتهت مدة وصوله**. المعسكر المنتهي يبقى ظاهراً بتاريخه وحالته (سياسة
+   * الشهرين)، لكنه يُعرض بالرؤية العامة: لا رابط دخول لمن انتهى وصوله.
+   */
+  async listMine(
+    studentId: string,
+    now: Date = new Date(),
+  ): Promise<StudentBootcampView[]> {
     const enrollments = await this.prisma.enrollment.findMany({
       where: {
         studentId,
-        ...activeEnrollmentWhere(),
+        deletedAt: null,
+        status: { in: [...ACTIVE_ENROLLMENT_STATUSES] },
         course: { kind: 'BOOTCAMP', deletedAt: null },
       },
-      select: { courseId: true },
+      select: {
+        courseId: true,
+        status: true,
+        deletedAt: true,
+        expiresAt: true,
+        accessStartsAt: true,
+        accessPolicyVersion: true,
+      },
     });
     if (!enrollments.length) return [];
 
-    const ids = enrollments.map((e) => e.courseId);
+    const byCourse = new Map(enrollments.map((e) => [e.courseId, e]));
+    const ids = [...byCourse.keys()];
     const [bootcamps, counts] = await Promise.all([
       this.prisma.course.findMany({
         where: { id: { in: ids } },
@@ -282,7 +316,18 @@ export class BootcampsService {
       }),
       this.seatsTakenFor(ids),
     ]);
-    return bootcamps.map((b) => this.toView(b, counts.get(b.id) ?? 0, true));
+    return bootcamps.map((b) => {
+      const enrollment = byCourse.get(b.id)!;
+      const hasAccess = isActiveEnrollment(enrollment, now);
+      return {
+        ...this.toView(b, counts.get(b.id) ?? 0, hasAccess),
+        hasAccess,
+        accessExpired: hasAccessExpired(enrollment, now),
+        accessStartsAt: enrollment.accessStartsAt,
+        expiresAt: enrollment.expiresAt,
+        accessPolicyVersion: enrollment.accessPolicyVersion,
+      };
+    });
   }
 
   /**
@@ -628,6 +673,8 @@ export class BootcampsService {
         id: true,
         status: true,
         expiresAt: true,
+        accessStartsAt: true,
+        accessPolicyVersion: true,
         enrolledAt: true,
         progressPercent: true,
         courseId: true,
@@ -693,6 +740,10 @@ export class BootcampsService {
         course: e.course,
         enrollmentStatus: e.status,
         hasAccess: isActiveEnrollment(e),
+        expiresAt: e.expiresAt,
+        accessStartsAt: e.accessStartsAt,
+        accessPolicyVersion: e.accessPolicyVersion,
+        accessExpired: hasAccessExpired(e, now),
         enrolledAt: e.enrolledAt,
         progressPercent: e.progressPercent,
         attended: hit,

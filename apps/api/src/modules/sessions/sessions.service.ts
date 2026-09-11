@@ -13,6 +13,8 @@ import {
   redactCourseMeetingUrl,
 } from '../courses/bootcamp-status';
 import { BootcampRosterService } from '../courses/bootcamp-roster.service';
+import { assertWithinActiveAccess } from '../enrollments/enrollment-access-policy';
+import { LifecycleService } from '../lifecycle/lifecycle.service';
 import { CourseAccessService } from '../courses/course-access.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SessionAccessService } from './session-access.service';
@@ -47,6 +49,7 @@ export class SessionsService {
     private readonly notifications: NotificationsService,
     private readonly courseAccess: CourseAccessService,
     private readonly roster: BootcampRosterService,
+    private readonly lifecycle: LifecycleService,
   ) {}
 
   /** حقن قابل للاستبدال في الاختبار بدل التلاعب بالساعة العامة. */
@@ -137,6 +140,7 @@ export class SessionsService {
     const course = dto.courseId
       ? await this.courseAccess.ensureCanManageCourse(user, dto.courseId)
       : null;
+    if (dto.courseId) await this.ensureWithinCourseAccess(dto.courseId, dto.endAt);
 
     const session = await this.repository.create({
       title: dto.title,
@@ -193,6 +197,11 @@ export class SessionsService {
         );
       }
     });
+    const lastEnd = dto.sessions.reduce<Date | null>(
+      (latest, row) => (!latest || row.endAt > latest ? row.endAt : latest),
+      null,
+    );
+    await this.ensureWithinCourseAccess(courseId, lastEnd);
 
     const created = await this.repository.createMany(
       dto.sessions.map((row) => ({
@@ -245,6 +254,9 @@ export class SessionsService {
         'السعة الجديدة أقل من عدد المشاركين الحاليين',
       );
     }
+    if (session.courseId && dto.startAt && dto.endAt) {
+      await this.ensureWithinCourseAccess(session.courseId, dto.endAt);
+    }
 
     const updated = await this.repository.update(id, {
       ...(dto.title === undefined ? {} : { title: dto.title }),
@@ -258,11 +270,22 @@ export class SessionsService {
 
     // تغيير الموعد أو الرابط يعني شيئاً للمشارك — نُعلمه بدل أن يكتشفه بنفسه
     if (dto.startAt || dto.meetingUrl) {
-      await this.notifyParticipants(
+      const recipients = await this.notifyParticipants(
         session,
         'تحديث على جلستك',
         `طرأ تغيير على «${session.title}» — راجع تفاصيل الجلسة.`,
       );
+      // البريد للموعد الجديد وحده: تغيير الرابط يظهر داخل المنصة عند الدخول.
+      if (dto.startAt && dto.startAt.getTime() !== session.startAt.getTime()) {
+        await this.lifecycle.sessionChanged({
+          sessionId: session.id,
+          courseId: session.courseId,
+          title: updated.title,
+          startAt: dto.startAt,
+          change: 'rescheduled',
+          recipients,
+        });
+      }
     }
     return updated;
   }
@@ -272,11 +295,19 @@ export class SessionsService {
     this.ensureOpen(session);
 
     const cancelled = await this.repository.update(id, { status: 'CANCELLED' });
-    await this.notifyParticipants(
+    const recipients = await this.notifyParticipants(
       session,
       'أُلغيت الجلسة',
       `أُلغيت جلسة «${session.title}» المقرّرة ${formatAr(session.startAt)}.`,
     );
+    await this.lifecycle.sessionChanged({
+      sessionId: session.id,
+      courseId: session.courseId,
+      title: session.title,
+      startAt: session.startAt,
+      change: 'cancelled',
+      recipients,
+    });
     return cancelled;
   }
 
@@ -525,6 +556,22 @@ export class SessionsService {
 
   // ─────────────────────────────── مساعدات ───────────────────────────────
 
+  /**
+   * جلسة المعسكر لا تُحدَّد بعد أقرب انتهاء وصول لمشترك حالي: حضورها جزء
+   * مما دفع ثمنه، وموعدٌ بعد نافذته وعدٌ لن يستطيع دخوله. يشمل الإنشاء
+   * والجدول الكامل وإعادة الجدولة (التعويض).
+   */
+  private async ensureWithinCourseAccess(
+    courseId: string,
+    endAt: Date | null,
+  ): Promise<void> {
+    if (!endAt) return;
+    assertWithinActiveAccess(
+      endAt,
+      await this.repository.earliestActiveTimedEnrollmentExpiry(courseId, this.now()),
+    );
+  }
+
   private ensureFuture(when: Date, message = 'لا يمكن الحجز في وقت مضى'): void {
     if (when.getTime() <= this.now().getTime()) {
       throw new BadRequestException(message);
@@ -568,11 +615,12 @@ export class SessionsService {
     return user.id;
   }
 
+  /** @returns من أُبلغ فعلاً — يُعاد استعماله لرسائل البريد بالشرط نفسه. */
   private async notifyParticipants(
     session: SessionWithRelations,
     title: string,
     message: string,
-  ): Promise<void> {
+  ): Promise<string[]> {
     const ids = session.participants.map((participant) => participant.studentId);
     // جلسة الدورة: من سُحب وصوله يبقى صفّه للتاريخ، لكنه لا يُبلَّغ بملخّص
     // أو تسجيل لم يعد يحقّ له فتحه.
@@ -594,6 +642,7 @@ export class SessionsService {
         data: { sessionId: session.id },
       },
     );
+    return recipients;
   }
 }
 

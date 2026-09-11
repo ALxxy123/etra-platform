@@ -690,6 +690,10 @@ export function BootcampDetailPage() {
                 </>
               )}
             </p>
+            <p className="bootcamp-detail__policy">
+              <strong>مدة الوصول: شهران تقويميان.</strong> تبدأ من بدء المعسكر
+              أو من تفعيل تسجيلك، أيهما أحدث — وفي المعسكر المسجّل من التفعيل.
+            </p>
 
             {bootcamp.state === "ENDED" ? (
               <p className="bootcamp-detail__note">
