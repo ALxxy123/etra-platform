@@ -16,6 +16,8 @@ function serviceWithPrisma(prisma: unknown) {
     } as never,
     // مُرسِل الأوسمة — يُبثّ إليه عند الإتمام وحده
     { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
+    // رسائل الرحلة — جدولتها لا تمسّ نتيجة التسجيل
+    { enrollmentActivated: vi.fn().mockResolvedValue(undefined) } as never,
   );
 }
 
@@ -52,6 +54,72 @@ describe('EnrollmentsService.enroll', () => {
 });
 
 describe('EnrollmentsService.enrollAfterPayment', () => {
+  const POLICY = 'bootcamp-two-calendar-months-v1';
+
+  it('لا تمدّد التسوية المكرّرة نافذة انتهت، ولا تفتحها إعادة الوصول', async () => {
+    const existing = {
+      id: 'old',
+      status: 'CANCELLED',
+      expiresAt: new Date('2020-01-01'),
+      accessStartsAt: new Date('2019-11-01'),
+      accessPolicyVersion: POLICY,
+    };
+    const update = vi.fn(async ({ data }) => ({ ...existing, ...data }));
+    const service = serviceWithPrisma({
+      course: { findFirst: vi.fn().mockResolvedValue({ id: 'course', status: 'PUBLISHED' }) },
+      enrollment: {
+        findUnique: vi.fn().mockResolvedValue(existing),
+        findFirst: vi.fn().mockResolvedValue(existing),
+        update,
+      },
+    });
+
+    const result = await service.enrollAfterPayment('s', 'course');
+    expect(result.expiresAt).toEqual(existing.expiresAt);
+    expect(result.accessStartsAt).toEqual(existing.accessStartsAt);
+    for (const [call] of update.mock.calls) {
+      expect(call.data).not.toHaveProperty('expiresAt');
+      expect(call.data).not.toHaveProperty('accessStartsAt');
+    }
+    await expect(service.restoreAccess('s', 'course')).rejects.toThrow('انتهت مدة');
+    await expect(service.hasLiveEnrollment('s', 'course')).rejects.toThrow('انتهت مدة');
+  });
+
+  it('لا يعيد المسجّل المجاني تسجيلاً انتهت مدته', async () => {
+    const service = serviceWithPrisma({
+      course: {
+        findFirst: vi.fn().mockResolvedValue({ id: 'c', status: 'PUBLISHED', isFree: true, price: 0 }),
+      },
+      enrollment: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'e',
+          status: 'COMPLETED',
+          expiresAt: new Date('2020-01-01'),
+          accessPolicyVersion: POLICY,
+        }),
+      },
+    });
+    await expect(service.enroll('s', 'c')).rejects.toThrow('انتهت مدة');
+  });
+
+  it('تسوية الدفع لا ترمي لجدول متعارض — المال أُخذ', async () => {
+    const create = vi.fn(async ({ data }) => ({ id: 'new', ...data }));
+    const service = serviceWithPrisma({
+      course: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'c',
+          status: 'PUBLISHED',
+          deliveryMode: 'LIVE',
+          startsAt: new Date('2030-01-01'),
+          endsAt: new Date('2031-01-01'),
+        }),
+      },
+      enrollment: { findUnique: vi.fn().mockResolvedValue(null), create },
+    });
+    const enrollment = await service.enrollAfterPayment('s', 'c');
+    expect(enrollment.accessStartsAt).toEqual(new Date('2030-01-01'));
+  });
+
   const freeCourse = {
     id: 'course-1',
     title: 'Course',
@@ -83,9 +151,18 @@ describe('EnrollmentsService.enrollAfterPayment', () => {
     await service.enrollAfterPayment('student-1', 'course-1');
 
     expect(create).not.toHaveBeenCalled();
+    // تسجيل قديم مُلغى بلا نافذة: التفعيل الجديد يدخل السياسة الحالية.
     expect(update).toHaveBeenCalledWith({
       where: { id: 'enrollment-1' },
-      data: { status: 'ACTIVE', activeGrantId: null, deletedAt: null, expiresAt: null },
+      data: {
+        status: 'ACTIVE',
+        activeGrantId: null,
+        deletedAt: null,
+        mentorId: undefined,
+        accessStartsAt: expect.any(Date),
+        expiresAt: expect.any(Date),
+        accessPolicyVersion: POLICY,
+      },
     });
   });
 
@@ -171,6 +248,9 @@ describe('EnrollmentsService — مرشد التسجيل', () => {
         courseId: 'course-1',
         status: 'ACTIVE',
         mentorId: 'mentor-9',
+        accessStartsAt: expect.any(Date),
+        expiresAt: expect.any(Date),
+        accessPolicyVersion: 'bootcamp-two-calendar-months-v1',
       },
     });
   });
@@ -244,6 +324,7 @@ describe('roster failure boundaries', () => {
       {} as never,
       roster as never,
       {} as never,
+      { enrollmentActivated: vi.fn().mockResolvedValue(undefined) } as never,
     );
     return { service, prisma, roster };
   }

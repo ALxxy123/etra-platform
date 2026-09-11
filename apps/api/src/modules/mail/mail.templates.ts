@@ -22,7 +22,7 @@ const FONT = "'Segoe UI',Tahoma,Arial,'Helvetica Neue',sans-serif";
  * أصل الموقع وقت الإرسال لا وقت تحميل الوحدة — الاختبارات تضبط البيئة بعد
  * الاستيراد، والقيمة تُقرأ هنا فتبقى صحيحة في الحالتين.
  */
-function webOrigin(): string {
+export function webOrigin(): string {
   return (
     process.env.WEB_ORIGIN?.trim().replace(/\/+$/, '') || 'https://etra.sa'
   );
@@ -125,7 +125,7 @@ export function layout(
  * Outlook، والتوسيط بـ`align` لا بـCSS لأن جدول shrink-to-fit داخل سياق RTL
  * ينزلق إلى اليسار في كثير من عملاء البريد.
  */
-function button(url: string, label: string): string {
+export function button(url: string, label: string): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0">
       <tr><td align="center">
         <table role="presentation" cellpadding="0" cellspacing="0" border="0">
@@ -139,7 +139,7 @@ function button(url: string, label: string): string {
 }
 
 /** فقرة تحذير/طمأنة بخلفية خفيفة — تُستخدم لملاحظات الأمان. */
-function note(html: string): string {
+export function note(html: string): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 0;background:#f7f6fd;border-radius:10px">
       <tr><td style="padding:14px 16px;font-size:13px;line-height:1.9;color:${MUTED}">${html}</td></tr>
     </table>`;
@@ -297,7 +297,7 @@ function minutesLabel(n: number): string {
 }
 
 /** صف في جدول التفاصيل — عنوان رمادي وقيمة داكنة. */
-function row(label: string, value: string, ltr = false): string {
+export function row(label: string, value: string, ltr = false): string {
   return `<tr>
       <td style="padding:11px 0;border-bottom:1px solid ${BORDER};font-size:14px;color:${MUTED};white-space:nowrap">${escapeHtml(label)}</td>
       <td style="padding:11px 0;border-bottom:1px solid ${BORDER};font-size:14px;color:${INK};text-align:left;font-weight:600${ltr ? ';direction:ltr' : ''}">${escapeHtml(value)}</td>

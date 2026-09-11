@@ -27,12 +27,14 @@ import {
   lessonOutline,
   orderedReplays,
   safeExternalUrl,
+  type LearnerCourseWork,
   type LessonOutline,
   type LessonProgressSummary,
   type OutlineModule,
 } from "../lib/bootcampLearning";
 import { useBackendResource } from "../lib/useBackendResource";
 import { useNow } from "../lib/useNow";
+import { accessSummary, type EnrollmentAccess } from "../lib/lifecycleUi";
 import "./studentBootcamps.css";
 
 /**
@@ -52,12 +54,15 @@ type EnrolledBootcamp = Bootcamp & {
   joinUrl: string | null;
 };
 
-const NO_BOOTCAMPS: Bootcamp[] = [];
-const noRows = (rows: Bootcamp[]) => rows.length === 0;
+/** صفّ «معسكراتي»: المعسكر ومدة وصول الطالب إليه (سياسة الشهرين). */
+type StudentBootcamp = Bootcamp & EnrollmentAccess;
+
+const NO_BOOTCAMPS: StudentBootcamp[] = [];
+const noRows = (rows: StudentBootcamp[]) => rows.length === 0;
 
 /** قائمة معسكرات الطالب. */
 export function StudentBootcamps() {
-  const bootcamps = useBackendResource<Bootcamp[]>({
+  const bootcamps = useBackendResource<StudentBootcamp[]>({
     path: "/courses/bootcamps/mine/list",
     initial: NO_BOOTCAMPS,
     isEmpty: noRows,
@@ -88,7 +93,11 @@ export function StudentBootcamps() {
         {(rows) => (
           <ul className="student-bootcamps__list">
             {rows.map((bootcamp) => {
-              const badge = bootcampBadge(bootcamp);
+              // حالة المعسكر («مسجّل — تسجيلات») تعد بما لم يعد متاحاً لمن
+              // انتهت مدة وصوله؛ فشارته حالةُ تسجيله هو.
+              const badge = bootcamp.accessExpired
+                ? { text: "انتهت مدة الوصول", tone: "gray" as const }
+                : bootcampBadge(bootcamp);
               return (
                 <li key={bootcamp.course.id}>
                   <Link
@@ -108,6 +117,7 @@ export function StudentBootcamps() {
                       {formatBootcampRange(bootcamp) ? (
                         <p>{formatBootcampRange(bootcamp)}</p>
                       ) : null}
+                      <AccessLine access={bootcamp} />
                     </div>
                     {badge ? (
                       <Badge tone={badge.tone}>{badge.text}</Badge>
@@ -134,9 +144,55 @@ export function StudentBootcamps() {
   );
 }
 
-/** صفحة المعسكر للمشترك: الجدول والتسجيلات ورابط الدخول. */
+/** سطر مدة الوصول في صفّ المعسكر — لونه يتبع قرب الانتهاء. */
+function AccessLine({ access }: { access: EnrollmentAccess }) {
+  const summary = accessSummary(access);
+  return (
+    <p className={`student-bootcamps__access is-${summary.kind}`}>
+      {summary.label}
+    </p>
+  );
+}
+
+/**
+ * صفحة المعسكر للمشترك: الجدول والتسجيلات ورابط الدخول.
+ *
+ * مدة الوصول تُقرأ من «معسكراتي» قبل رسم الصفحة: المعسكر المنتهي يُعرض
+ * بحالته لا بخطأ ٤٠٣، ولا تومض صفحة المحتوى ثم تختفي.
+ */
 export function StudentBootcampDetail() {
   const { courseId } = useParams<{ courseId: string }>();
+  const mine = useBackendResource<StudentBootcamp[]>({
+    path: "/courses/bootcamps/mine/list",
+    initial: NO_BOOTCAMPS,
+    isEmpty: noRows,
+    errorMessage: "تعذّر تحميل حالة الوصول.",
+  });
+
+  if (mine.status === "loading") {
+    return (
+      <section className="student-bootcamp">
+        <DashboardResourceState state={mine} onRetry={mine.retry} emptyTitle="">
+          {() => null}
+        </DashboardResourceState>
+      </section>
+    );
+  }
+  // فشل قراءة القائمة لا يحجب المعسكر: الخادم يحرس الوصول في كل الأحوال.
+  const enrollment = mine.data.find((row) => row.course.id === courseId) ?? null;
+  if (enrollment?.accessExpired) {
+    return <ExpiredBootcampView bootcamp={enrollment} />;
+  }
+  return <CurrentBootcampDetail courseId={courseId} access={enrollment} />;
+}
+
+function CurrentBootcampDetail({
+  courseId,
+  access,
+}: {
+  courseId?: string;
+  access: EnrollmentAccess | null;
+}) {
   const resource = useBackendResource<EnrolledBootcamp | null>({
     path: courseId ? `/courses/bootcamps/${courseId}/enrolled` : null,
     initial: null,
@@ -156,8 +212,49 @@ export function StudentBootcampDetail() {
         emptyTitle="لم نجد هذا المعسكر ضمن اشتراكاتك"
         emptyDescription="ربما فُتح الرابط بحساب آخر."
       >
-        {(data) => (data ? <EnrolledBootcampView bootcamp={data} /> : null)}
+        {(data) =>
+          data ? <EnrolledBootcampView bootcamp={data} access={access} /> : null
+        }
       </DashboardResourceState>
+    </section>
+  );
+}
+
+/**
+ * معسكر انتهت مدة وصوله: يبقى في الحساب بتاريخه، ويوضّح ما توقّف وما بقي
+ * متاحاً — لا صفحة خطأ ولا اختفاء.
+ */
+function ExpiredBootcampView({ bootcamp }: { bootcamp: StudentBootcamp }) {
+  const summary = accessSummary(bootcamp);
+  return (
+    <section className="student-bootcamp">
+      <Link className="student-bootcamp__back" to="/student/bootcamps">
+        معسكراتي ←
+      </Link>
+      <div className="student-bootcamp__expired" role="status">
+        <Badge tone="gray">انتهت مدة الوصول</Badge>
+        <h1>{bootcamp.course.title}</h1>
+        <p>
+          {summary.label}. توقّف محتوى المعسكر وخدماته التعليمية لهذا التسجيل،
+          ويبقى سجل تقدّمك محفوظاً.
+        </p>
+        <ul className="student-bootcamp__preserved">
+          <li>فواتيرك متاحة كما هي.</li>
+          <li>الشهادات التي صدرت لك قابلة للتحميل والتحقق.</li>
+          <li>الدعم متاح لأي استفسار عن هذا المعسكر.</li>
+        </ul>
+        <div className="student-bootcamp__preserved-links">
+          <Link className="etra-btn etra-btn--primary etra-btn--sm" to="/student/certificates">
+            الشهادات
+          </Link>
+          <Link className="etra-btn etra-btn--secondary etra-btn--sm" to="/student/invoices">
+            الفواتير
+          </Link>
+          <Link className="etra-btn etra-btn--secondary etra-btn--sm" to="/student/support">
+            تواصل مع الدعم
+          </Link>
+        </div>
+      </div>
     </section>
   );
 }
@@ -224,7 +321,13 @@ function useScrollToHash(ready: boolean) {
   }, [ready, hash]);
 }
 
-function EnrolledBootcampView({ bootcamp }: { bootcamp: EnrolledBootcamp }) {
+function EnrolledBootcampView({
+  bootcamp,
+  access,
+}: {
+  bootcamp: EnrolledBootcamp;
+  access: EnrollmentAccess | null;
+}) {
   const courseId = bootcamp.course.id;
   /*
    * الرابط يصل من الخادم فقط داخل نافذة الدخول. حين تبلغها جلسةٌ والصفحة
@@ -273,6 +376,11 @@ function EnrolledBootcampView({ bootcamp }: { bootcamp: EnrolledBootcamp }) {
         {rangeAndMentor ? (
           <p className="student-bootcamp__range">{rangeAndMentor}</p>
         ) : null}
+        {access?.expiresAt ? (
+          <p className={`student-bootcamp__access-policy is-${accessSummary(access).kind}`}>
+            {accessSummary(access).label} بتوقيت الرياض · مدة الوصول شهران تقويميان
+          </p>
+        ) : null}
       </header>
 
       {/* الروابط تتبع ما يظهر فعلاً — لا رابط إلى قسم غير مرسوم. */}
@@ -293,13 +401,23 @@ function EnrolledBootcampView({ bootcamp }: { bootcamp: EnrolledBootcamp }) {
         «انتظر جلستك» إلى «سلّم المتأخّر».
       */}
       {!work.loading && !learning.loading ? (
-        <BootcampNextStep
-          agenda={agenda}
-          now={now}
-          courseId={courseId}
-          fallbackUrl={bootcamp.joinUrl}
-          recorded={recorded}
-        />
+        <>
+          {access ? (
+            <RemainingBeforeExpiry
+              courseId={courseId}
+              access={access}
+              learning={learning}
+              work={work.rows}
+            />
+          ) : null}
+          <BootcampNextStep
+            agenda={agenda}
+            now={now}
+            courseId={courseId}
+            fallbackUrl={bootcamp.joinUrl}
+            recorded={recorded}
+          />
+        </>
       ) : null}
 
       {/*
@@ -337,6 +455,67 @@ function EnrolledBootcampView({ bootcamp }: { bootcamp: EnrolledBootcamp }) {
 
       <BootcampCourseWork work={work} />
     </>
+  );
+}
+
+/**
+ * «ما المتبقي قبل انتهاء وصولي؟» — يظهر في آخر أسبوعين من المدة، حين يصير
+ * الوقت قيداً فعلياً. قبلها تكفي بطاقة «خطوتك التالية» وسطر التاريخ.
+ * القائمة من بيانات حقيقية: الدروس غير المكتملة، والمهام غير المسلَّمة أو
+ * المعادة للتعديل — المطلوبة أولاً.
+ */
+function RemainingBeforeExpiry({
+  courseId,
+  access,
+  learning,
+  work,
+}: {
+  courseId: string;
+  access: EnrollmentAccess;
+  learning: LearningProgress;
+  work: LearnerCourseWork[];
+}) {
+  const summary = accessSummary(access);
+  if (summary.kind !== "ending") return null;
+  const lessonsLeft = Math.max(0, learning.outline.total - learning.outline.completed);
+  const pendingWork = work
+    .filter(
+      (row) =>
+        !row.submission ||
+        row.submission.status === "PENDING" ||
+        row.submission.status === "RETURNED",
+    )
+    .sort((a, b) => Number(b.isRequired) - Number(a.isRequired));
+
+  return (
+    <section className="student-bootcamp__remaining" aria-labelledby="remaining-title">
+      <p className="student-bootcamp__remaining-eyebrow">{summary.label}</p>
+      <h2 id="remaining-title">ما المتبقي قبل انتهاء وصولي؟</h2>
+      {learning.outline.next || pendingWork.length ? (
+        <ul>
+          {learning.outline.next ? (
+            <li>
+              <Link to={`/student/courses/${courseId}/lessons/${learning.outline.next.lessonId}`}>
+                تابع درس «{learning.outline.next.title}»
+              </Link>
+              {lessonsLeft > 1 ? (
+                <span> — وبعده {formatArNumber(lessonsLeft - 1)} من الدروس غير المكتملة</span>
+              ) : null}
+            </li>
+          ) : null}
+          {pendingWork.slice(0, 4).map((row) => (
+            <li key={row.id}>
+              <a href={`#work-${row.id}`}>
+                {row.submission?.status === "RETURNED" ? "عدّل وأعد تسليم" : "سلّم"} «{row.title}»
+              </a>
+              {row.isRequired ? <span> — مطلوبة للشهادة</span> : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>أنجزت الدروس والمهام المتاحة. يمكنك مراجعة المحتوى حتى تاريخ الانتهاء.</p>
+      )}
+    </section>
   );
 }
 

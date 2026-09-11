@@ -8,6 +8,7 @@ import type { BootcampAdminAction, Prisma } from '@prisma/client';
 import type { AuthUser } from '@etra/types';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { EnrollmentsService } from '../enrollments/enrollments.service';
+import { activeEnrollmentWhere } from '../enrollments/enrollment-active';
 import { MailService } from '../mail/mail.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -167,12 +168,9 @@ export class BootcampAdminService {
     input: { subject: string; body: string },
   ) {
     const bootcamp = await this.getBootcampOrThrow(courseId);
+    // من انتهت مدة وصوله لا يُراسَل عن معسكر لم يعد يستطيع دخوله.
     const recipients = await this.prisma.enrollment.findMany({
-      where: {
-        courseId,
-        deletedAt: null,
-        status: { in: ['ACTIVE', 'COMPLETED'] },
-      },
+      where: { courseId, ...activeEnrollmentWhere() },
       select: { student: { select: { id: true, email: true, fullName: true } } },
     });
     if (!recipients.length) {

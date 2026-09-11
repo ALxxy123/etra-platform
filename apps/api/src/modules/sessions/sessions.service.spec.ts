@@ -42,14 +42,21 @@ function build(overrides: {
     addEnrolledToSession: vi.fn().mockResolvedValue(0),
     syncQuietly: vi.fn().mockImplementation((_label, run) => run()),
   };
+  const lifecycle = { sessionChanged: vi.fn().mockResolvedValue(undefined) };
+  // حارس مدة الوصول: بلا مشتركين بمدة محددة ما لم يقل الاختبار غير ذلك.
+  const repository = overrides.repository && {
+    earliestActiveTimedEnrollmentExpiry: vi.fn().mockResolvedValue(null),
+    ...overrides.repository,
+  };
   const service = new TestSessionsService(
-    overrides.repository as never,
+    repository as never,
     overrides.access as never,
     notifications as never,
     courseAccess as never,
     roster as never,
+    lifecycle as never,
   );
-  return { service, notifications, courseAccess, roster };
+  return { service, notifications, courseAccess, roster, lifecycle };
 }
 
 function uniqueViolation() {
@@ -308,6 +315,8 @@ describe('SessionsService.update', () => {
     id: 'session-1',
     status: 'SCHEDULED',
     title: 'ورشة',
+    courseId: null,
+    startAt: new Date(FUTURE.getTime() - 60 * 60_000),
     participants: [{ studentId: 's1' }, { studentId: 's2' }],
   };
 
@@ -323,9 +332,9 @@ describe('SessionsService.update', () => {
   });
 
   it('يُشعر المشاركين عند تغيّر الموعد', async () => {
-    const { service, notifications } = build({
+    const { service, notifications, lifecycle } = build({
       access: { ensureCanManage: vi.fn().mockResolvedValue(session) },
-      repository: { update: vi.fn().mockResolvedValue({}) },
+      repository: { update: vi.fn().mockResolvedValue({ title: 'ورشة' }) },
     });
 
     await service.update(MENTOR, 'session-1', {
@@ -336,6 +345,21 @@ describe('SessionsService.update', () => {
     // كتابة واحدة تحمل المشاركَين — جلسة معسكر قد تضمّ مئات.
     expect(notifications.createForUsers).toHaveBeenCalledTimes(1);
     expect(notifications.createForUsers.mock.calls[0]![0]).toHaveLength(2);
+    // والبريد للمبلَّغين أنفسهم بالموعد الجديد.
+    expect(lifecycle.sessionChanged).toHaveBeenCalledWith(
+      expect.objectContaining({ change: 'rescheduled', startAt: FUTURE, recipients: ['s1', 's2'] }),
+    );
+  });
+
+  it('لا يجدول بريد تغيير موعد حين يتغيّر الرابط وحده', async () => {
+    const { service, lifecycle } = build({
+      access: { ensureCanManage: vi.fn().mockResolvedValue(session) },
+      repository: { update: vi.fn().mockResolvedValue({ title: 'ورشة' }) },
+    });
+
+    await service.update(MENTOR, 'session-1', { meetingUrl: 'https://meet.example/x' } as never);
+
+    expect(lifecycle.sessionChanged).not.toHaveBeenCalled();
   });
 
   it('لا يُشعر أحداً عند تعديل العنوان وحده', async () => {
@@ -631,6 +655,58 @@ describe('SessionsService.create', () => {
         endAt: PAST,
       } as never),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('يرفض جلسة معسكر تنتهي بعد أقرب انتهاء وصول نشط', async () => {
+    const expiry = new Date(FUTURE.getTime() + 30 * 60_000);
+    const create = vi.fn();
+    const { service } = build({
+      repository: {
+        create,
+        earliestActiveTimedEnrollmentExpiry: vi.fn().mockResolvedValue(expiry),
+      },
+    });
+
+    await expect(
+      service.create(MENTOR, {
+        title: 'جلسة متأخرة',
+        kind: 'GROUP',
+        capacity: 20,
+        startAt: FUTURE,
+        endAt: new Date(FUTURE.getTime() + 60 * 60_000),
+        courseId: 'course-1',
+      } as never),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe('SessionsService.update — صلاحية جلسة المعسكر', () => {
+  it('يرفض نقل جلسة قائمة بعد أقرب انتهاء وصول نشط', async () => {
+    const expiry = new Date(FUTURE.getTime() + 30 * 60_000);
+    const update = vi.fn();
+    const { service } = build({
+      access: {
+        ensureCanManage: vi.fn().mockResolvedValue({
+          id: 'session-1',
+          courseId: 'course-1',
+          status: 'SCHEDULED',
+          participants: [],
+        }),
+      },
+      repository: {
+        update,
+        earliestActiveTimedEnrollmentExpiry: vi.fn().mockResolvedValue(expiry),
+      },
+    });
+
+    await expect(
+      service.update(MENTOR, 'session-1', {
+        startAt: FUTURE,
+        endAt: new Date(FUTURE.getTime() + 60 * 60_000),
+      } as never),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(update).not.toHaveBeenCalled();
   });
 });
 

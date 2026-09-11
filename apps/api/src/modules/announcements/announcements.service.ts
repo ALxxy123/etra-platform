@@ -9,6 +9,7 @@ import type {
 } from '@etra/validators';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
+import { LifecycleService } from '../lifecycle/lifecycle.service';
 import { announcementEmail } from './announcement.template';
 
 /** كم رسالة بريد تُرسل معاً — دفعة كبيرة تخنق المزوّد وتستهلك الذاكرة. */
@@ -22,6 +23,7 @@ export class AnnouncementsService {
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
     private readonly config: ConfigService,
+    private readonly lifecycle: LifecycleService,
   ) {}
 
   // ─────────────────────────────── للمستخدمين ───────────────────────────────
@@ -145,9 +147,14 @@ export class AnnouncementsService {
     });
   }
 
-  /** @returns عدد الرسائل التي قبلها المزوّد فعلاً */
+  /**
+   * @returns عدد الرسائل التي قبلها المزوّد فعلاً
+   *
+   * من أوقف «إعلانات المنصة بالبريد» من تفضيلاته لا يُراسَل — الإشعار داخل
+   * المنصة يصله على أي حال. وكل رسالة تحمل رابط إيقاف موقّعاً باسم مستلمها.
+   */
   private async emailAll(
-    recipients: Array<{ email: string; fullName: string }>,
+    recipients: Array<{ id: string; email: string; fullName: string }>,
     announcement: Announcement,
   ): Promise<number> {
     if (!this.mail.isConfigured) {
@@ -157,10 +164,12 @@ export class AnnouncementsService {
       return 0;
     }
 
+    const optedOut = await this.lifecycle.newsOptedOut(recipients.map((user) => user.id));
+    const mailable = recipients.filter((user) => !optedOut.has(user.id));
     const webOrigin = this.config.get<string>('WEB_ORIGIN');
     let sent = 0;
-    for (let i = 0; i < recipients.length; i += EMAIL_BATCH_SIZE) {
-      const batch = recipients.slice(i, i + EMAIL_BATCH_SIZE);
+    for (let i = 0; i < mailable.length; i += EMAIL_BATCH_SIZE) {
+      const batch = mailable.slice(i, i + EMAIL_BATCH_SIZE);
       const results = await Promise.all(
         batch.map((user) =>
           this.mail
@@ -170,6 +179,7 @@ export class AnnouncementsService {
                 title: announcement.title,
                 body: announcement.body,
                 webOrigin,
+                unsubscribeUrl: this.lifecycle.unsubscribeUrl(user.id, 'news'),
               }),
             )
             // فشل رسالة واحدة لا يوقف البثّ كله

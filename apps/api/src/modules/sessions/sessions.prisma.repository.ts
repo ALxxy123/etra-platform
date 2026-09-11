@@ -7,7 +7,10 @@ import type {
   SessionParticipant,
 } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
-import { activeEnrollmentWhere } from '../enrollments/enrollment-active';
+import {
+  activeEnrollmentWhere,
+  earliestActiveTimedExpiry,
+} from '../enrollments/enrollment-active';
 import type {
   ISessionsRepository,
   SessionListFilter,
@@ -181,6 +184,13 @@ export class PrismaSessionsRepository implements ISessionsRepository {
       select: { studentId: true },
     });
     return rows.map((row) => row.studentId);
+  }
+
+  earliestActiveTimedEnrollmentExpiry(
+    courseId: string,
+    now: Date,
+  ): Promise<Date | null> {
+    return earliestActiveTimedExpiry(this.prisma, courseId, now);
   }
 
   countParticipants(sessionId: string): Promise<number> {

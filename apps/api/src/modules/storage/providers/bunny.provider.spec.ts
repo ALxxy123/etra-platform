@@ -10,6 +10,12 @@ function providerWith(config: Record<string, string>) {
 }
 
 describe('BunnyVideoProvider.getPlaybackUrl', () => {
+  it('bounds a signed URL to the enrollment expiry second', () => {
+    const provider = providerWith({ BUNNY_STREAM_LIBRARY_ID: 'library-1', BUNNY_STREAM_TOKEN_KEY: 'signing-key' });
+    const expiry = new Date(Date.now() + 10_500);
+    const url = new URL(provider.getPlaybackUrl('video-1', expiry));
+    expect(Number(url.searchParams.get('expires'))).toBe(Math.floor(expiry.getTime() / 1000));
+  });
   it('يوقّع الرابط بمهلة انتهاء حين يكون مفتاح التوقيع مهيّأً', () => {
     const provider = providerWith({
       BUNNY_STREAM_LIBRARY_ID: 'library-1',

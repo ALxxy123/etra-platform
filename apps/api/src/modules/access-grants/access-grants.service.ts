@@ -13,6 +13,13 @@ import { BootcampRosterService } from "../courses/bootcamp-roster.service";
 import { BootcampsService } from "../courses/bootcamps.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { isActiveEnrollment } from "../enrollments/enrollment-active";
+import {
+  assertScheduleFitsAccess,
+  enrollmentAccessWindow,
+  hasAccessExpired,
+  needsAccessWindow,
+} from "../enrollments/enrollment-access-policy";
+import { LifecycleService } from "../lifecycle/lifecycle.service";
 export interface GrantAccessInput {
   studentId: string;
   courseId: string;
@@ -28,6 +35,7 @@ export class AccessGrantsService {
     private readonly roster: BootcampRosterService,
     private readonly bootcamps: BootcampsService,
     private readonly notifications: NotificationsService,
+    private readonly lifecycle: LifecycleService,
   ) {}
 
   async grant(input: GrantAccessInput, actorId: string): Promise<AccessGrant> {
@@ -56,6 +64,17 @@ export class AccessGrantsService {
           });
           if (isActiveEnrollment(existing))
             throw new BadRequestException("الطالب مسجّل في هذا المعسكر بالفعل");
+          // المنحة تفتح وصولاً ولا تمدّد مدة انتهت — التمديد قرار منتج مستقل.
+          if (hasAccessExpired(existing))
+            throw new BadRequestException(
+              "انتهت مدة وصول الطالب إلى هذا المعسكر — المنحة لا تمدّد المدة",
+            );
+          assertScheduleFitsAccess(course);
+          // نافذة جديدة لمن لا نافذة له (لا تسجيل، أو تسجيل قديم مُلغى)؛
+          // والنافذة المحفوظة تبقى كما هي.
+          const window = needsAccessWindow(existing)
+            ? enrollmentAccessWindow(course)
+            : {};
           const id = randomUUID();
           const enrollment = await tx.enrollment.upsert({
             where: {
@@ -69,13 +88,16 @@ export class AccessGrantsService {
               courseId: course.id,
               mentorId: course.mentorId,
               activeGrantId: id,
+              ...window,
             },
             update: {
               status: "ACTIVE",
               deletedAt: null,
-              expiresAt: null,
               mentorId: course.mentorId ?? existing?.mentorId,
               activeGrantId: id,
+              // لا يُكتب إلا فوق تسجيل قرأناه هنا ويحتاج نافذة؛ صفٌّ ظهر في
+              // سباق بعد القراءة يحمل نافذته من مسار تفعيله.
+              ...(existing ? window : {}),
             },
           });
           return tx.accessGrant.create({
@@ -174,6 +196,7 @@ export class AccessGrantsService {
           data: { courseId: grant.courseId },
           dedupeKey: `access-grant:${grant.id}`,
         });
+        await this.lifecycle.enrollmentActivated(enrollment.id);
       }
       const latest = await this.prisma.enrollment.findUnique({
         where: {

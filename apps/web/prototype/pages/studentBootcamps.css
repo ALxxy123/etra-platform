@@ -65,6 +65,39 @@
     font-size: 0;
     gap: 0;
   }
+
+  /*
+   * أربعة عناصر في سطر واحد تعصر العنوان وسطر مدة الوصول إلى عمود بكلمة
+   * واحدة. على الجوال: الصورة بجانب النص، والشارة تحته، والسهم على الطرف.
+   */
+  .student-bootcamps__row {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "cover copy cta"
+      "cover badge cta";
+    align-items: start;
+    gap: 8px 12px;
+  }
+
+  .student-bootcamps__row img {
+    grid-area: cover;
+    width: 88px;
+  }
+
+  .student-bootcamps__row-copy {
+    grid-area: copy;
+  }
+
+  .student-bootcamps__row > .etra-badge {
+    grid-area: badge;
+    justify-self: start;
+  }
+
+  .student-bootcamps__row-cta {
+    grid-area: cta;
+    align-self: center;
+  }
 }
 
 .student-bootcamps__row:focus-visible {
@@ -96,6 +129,98 @@
   margin: 4px 0 0;
   color: var(--text-secondary);
   font-size: 13px;
+}
+
+/*
+ * سطر مدة الوصول (سياسة الشهرين). الساري بلون النص الهادئ — معلومة لا
+ * إنذار؛ آخر أسبوعين بالكهرماني، والمنتهي بلون محايد داكن.
+ */
+.student-bootcamps__access.is-ending,
+.student-bootcamp__access-policy.is-ending {
+  color: #92400e;
+  font-weight: var(--fw-semibold);
+}
+
+.student-bootcamps__access.is-expired {
+  color: var(--text-muted);
+}
+
+.student-bootcamp__access-policy {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+/* ── معسكر انتهت مدة وصوله ── */
+
+.student-bootcamp__expired {
+  padding: 24px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+  background: var(--bg-section-gray);
+}
+
+.student-bootcamp__expired h1 {
+  margin: 12px 0 6px;
+  font-size: 22px;
+}
+
+.student-bootcamp__expired p {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.9;
+}
+
+.student-bootcamp__preserved {
+  margin: 14px 0 0;
+  padding-inline-start: 20px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 2;
+}
+
+.student-bootcamp__preserved-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+/* ── ما المتبقي قبل انتهاء وصولي؟ (آخر أسبوعين) ── */
+
+.student-bootcamp__remaining {
+  margin-top: 22px;
+  padding: 18px 20px;
+  border: 1px solid #fcd34d;
+  border-radius: var(--radius-card);
+  background: #fffbeb;
+}
+
+.student-bootcamp__remaining-eyebrow {
+  margin: 0;
+  color: #92400e;
+  font-size: 13px;
+  font-weight: var(--fw-semibold);
+}
+
+.student-bootcamp__remaining h2 {
+  margin: 6px 0 10px;
+  font-size: 18px;
+}
+
+.student-bootcamp__remaining ul {
+  margin: 0;
+  padding-inline-start: 22px;
+  line-height: 2;
+}
+
+.student-bootcamp__remaining span {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.student-bootcamp__remaining a {
+  color: var(--color-primary, #5234b7);
 }
 
 /* ── صفحة المعسكر ── */

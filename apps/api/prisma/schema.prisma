@@ -874,6 +874,10 @@ model Enrollment {
   enrolledAt      DateTime         @default(now())
   completedAt     DateTime?
   expiresAt       DateTime?
+  /// بداية نافذة الوصول ونسخة السياسة لحظة التفعيل — لا تتغيّران بعده.
+  /// `null` = تسجيل قديم على شروطه السابقة (بلا مدة محددة).
+  accessStartsAt      DateTime?
+  accessPolicyVersion String?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -2341,4 +2345,117 @@ model BootcampAdminAudit {
   @@index([courseId, createdAt])
   @@index([studentId, createdAt])
   @@map("bootcamp_admin_audits")
+}
+
+// ─────────────────────── رسائل رحلة المتعلّم (Lifecycle) ───────────────────────
+
+enum LifecycleMessageStatus {
+  /// ينتظر موعده أو دوره في المعالج
+  SCHEDULED
+  /// محجوز لعامل واحد (عقد إيجار `leaseUntil`)
+  PROCESSING
+  /// قبِلها مزوّد البريد — **ليس دليل وصول** إلى صندوق المستلم
+  ACCEPTED
+  /// وضع المحاكاة: اجتازت فحوص الأهلية ولم يُستدعَ المزوّد
+  DRY_RUN
+  /// أُلغيت قبل الإرسال — السبب في `lastError` (عاد للتعلّم، سلّم، انتهى الوصول…)
+  CANCELLED
+  /// رفضها المزوّد بعد استنفاد المحاولات
+  FAILED
+  /// انقطع الاتصال بعد بدء الإرسال: قد تكون وصلت وقد لا تكون — مراجعة يدوية لا إعادة آلية
+  UNCERTAIN
+}
+
+enum LifecycleCategory {
+  /// خدمة لازمة للحساب أو التسجيل — لا تُلغى بالتفضيلات
+  SERVICE
+  /// تذكير بموعد مهمة أو جلسة — يُلغى من التفضيلات
+  REMINDER
+  /// متابعة وتحفيز — يُلغى من التفضيلات ويخضع لسقف الإرسال
+  MOTIVATION
+}
+
+/// صندوق صادر دائم (outbox) لرسائل الرحلة.
+///
+/// مفتاح منع التكرار `dedupeKey` فريد: تكرار الحدث أو إعادة تشغيل الخادم لا
+/// ينشئ رسالة ثانية. والمعرّفات قياسية بلا علاقات Prisma عمداً: السجل شاهدٌ
+/// على ما أُرسل ويعمّر بعد حذف مصدره.
+model LifecycleMessage {
+  id                String                 @id @default(uuid()) @db.Uuid
+  userId            String                 @db.Uuid
+  enrollmentId      String?                @db.Uuid
+  kind              String
+  category          LifecycleCategory
+  dedupeKey         String                 @unique
+  /// لقطة البيانات وقت الجدولة؛ تُعاد مقارنتها بالحالة الحية قبل الإرسال
+  data              Json                   @default("{}")
+  status            LifecycleMessageStatus @default(SCHEDULED)
+  scheduledAt       DateTime               @default(now())
+  attempts          Int                    @default(0)
+  leaseToken        String?
+  leaseUntil        DateTime?
+  /// يُختم قبل استدعاء المزوّد — وجوده مع انتهاء العقد يعني نتيجة ملتبسة
+  dispatchStartedAt DateTime?
+  lastError         String?
+  acceptedAt        DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, scheduledAt])
+  @@index([userId, category, acceptedAt])
+  @@index([enrollmentId])
+  @@index([kind, createdAt])
+  @@map("lifecycle_messages")
+}
+
+/// تفضيلات البريد الاختياري. غياب الصف = القيم الافتراضية (الكل مفعّل).
+/// رسائل الخدمة والأمان لا تمرّ من هنا.
+model LifecyclePreference {
+  userId     String  @id @db.Uuid
+  /// تذكيرات مواعيد المهام والجلسات والتسجيلات
+  reminders  Boolean @default(true)
+  /// رسائل المتابعة والتحفيز والملخص الأسبوعي
+  motivation Boolean @default(true)
+  /// إعلانات المنصة المرسلة بالبريد
+  news       Boolean @default(true)
+
+  updatedAt DateTime @updatedAt
+
+  @@map("lifecycle_preferences")
+}
+
+/// إيقاف قاعدة بعينها من لوحة الإدارة. غياب الصف = القاعدة مفعّلة.
+model LifecycleRule {
+  kind    String  @id
+  enabled Boolean @default(true)
+
+  updatedAt DateTime @updatedAt
+
+  @@map("lifecycle_rules")
+}
+
+/// تدقيق قرارات الإدارة على الرسائل (إيقاف قاعدة، إعادة محاولة) — السبب إلزامي.
+model LifecycleAudit {
+  id      String  @id @default(uuid()) @db.Uuid
+  actorId String? @db.Uuid
+  action  String
+  target  String
+  reason  String
+  data    Json    @default("{}")
+
+  createdAt DateTime @default(now())
+
+  @@index([target, createdAt])
+  @@map("lifecycle_audits")
+}
+
+/// حالة المحرك المستمرة. `launch` = أول تشغيل: لا تُصنع رسائل لأحداث سبقته.
+model LifecycleState {
+  key       String   @id
+  startedAt DateTime @default(now())
+
+  updatedAt DateTime @updatedAt
+
+  @@map("lifecycle_state")
 }

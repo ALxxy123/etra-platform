@@ -83,6 +83,7 @@ export class PrismaCommunityRepository implements ICommunityRepository {
         studentId: userId,
         deletedAt: null,
         status: { in: ['ACTIVE', 'COMPLETED'] },
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
         course: { deletedAt: null },
       },
       select: { courseId: true },

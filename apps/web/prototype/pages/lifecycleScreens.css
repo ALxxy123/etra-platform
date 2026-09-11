@@ -1,0 +1,447 @@
+/* ───────────── تفضيلات البريد ───────────── */
+
+.lifecycle-preferences {
+  display: grid;
+  gap: 12px;
+  max-width: 760px;
+}
+
+.lifecycle-preference {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.lifecycle-preference__text h2 {
+  margin: 0;
+  font-size: 17px;
+  color: var(--text-primary);
+}
+
+.lifecycle-preference__text p {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.lifecycle-preference--fixed {
+  justify-content: flex-start;
+  align-items: flex-start;
+  background: var(--bg-section-gray);
+  box-shadow: none;
+}
+
+.lifecycle-preference--fixed svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--color-primary);
+}
+
+/* مفتاح تشغيل: مربّع اختيار حقيقي مخفي بصرياً — لوحة المفاتيح وقارئ الشاشة كما هما. */
+.lifecycle-switch {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.lifecycle-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.lifecycle-switch__track {
+  position: relative;
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  transition: background-color 160ms ease;
+}
+
+.lifecycle-switch__track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  inset-inline-start: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transition: inset-inline-start 160ms ease;
+}
+
+.lifecycle-switch input:checked + .lifecycle-switch__track {
+  background: var(--color-primary);
+}
+
+.lifecycle-switch input:checked + .lifecycle-switch__track::after {
+  inset-inline-start: 23px;
+}
+
+.lifecycle-switch input:focus-visible + .lifecycle-switch__track {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.lifecycle-switch input:disabled + .lifecycle-switch__track {
+  opacity: 0.6;
+}
+
+.lifecycle-switch__state {
+  min-width: 64px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lifecycle-switch__track,
+  .lifecycle-switch__track::after {
+    transition: none;
+  }
+}
+
+.lifecycle-notice {
+  margin: 4px 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-input);
+  font-size: 14px;
+}
+
+.lifecycle-notice.is-success {
+  background: var(--bg-tag-green);
+  color: #14532d;
+}
+
+.lifecycle-notice.is-error {
+  background: var(--bg-tag-red);
+  color: #7f1d1d;
+}
+
+/* ───────────── صفحة الإيقاف من البريد ───────────── */
+
+.unsubscribe-card {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  max-width: 560px;
+  margin: 64px auto;
+  padding: 32px 28px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+}
+
+.unsubscribe-card svg {
+  color: var(--color-primary);
+}
+
+.unsubscribe-card h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.unsubscribe-card p {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.9;
+}
+
+.unsubscribe-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* ───────────── لوحة الإدارة ───────────── */
+
+.lifecycle-mode {
+  display: grid;
+  grid-template-columns: minmax(160px, auto) 1fr;
+  align-items: center;
+  gap: 16px 28px;
+  border-inline-start: 4px solid var(--border-strong);
+}
+
+.lifecycle-mode.is-live {
+  border-inline-start-color: var(--color-success);
+}
+
+.lifecycle-mode.is-dry-run {
+  border-inline-start-color: var(--color-warning);
+}
+
+.lifecycle-mode__value {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+}
+
+.lifecycle-mode__description {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+/* ستّ حالات: عمودان على الجوال، ثلاثة على اللوحي، ستة على الحاسوب — بلا بطاقة يتيمة. */
+.lifecycle-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-block: 20px;
+}
+
+.lifecycle-stat {
+  padding: 16px 18px;
+}
+
+.lifecycle-stat .etra-caption {
+  margin: 0;
+}
+
+.lifecycle-stat .etra-h3 {
+  margin: 4px 0 0;
+}
+
+@media (min-width: 600px) {
+  .lifecycle-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .lifecycle-stats {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.lifecycle-window {
+  margin: -8px 0 18px;
+}
+
+.lifecycle-admin {
+  margin-top: 28px;
+}
+
+.lifecycle-admin h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  color: var(--text-primary);
+}
+
+.lifecycle-rules {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* الاسم ثم الشارات ثم الإجراءات — صفّ واحد على الحاسوب، وتلتفّ على الجوال. */
+.lifecycle-rule {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.4fr) minmax(200px, 1fr) auto;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 14px 18px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+  background: var(--bg-card);
+}
+
+.lifecycle-rule.is-paused {
+  background: var(--bg-section-gray);
+}
+
+.lifecycle-rule__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.lifecycle-rule__name {
+  display: grid;
+  gap: 2px;
+}
+
+.lifecycle-rule__name code {
+  font-family: var(--font-code);
+  font-size: 12px;
+  color: var(--text-placeholder);
+  direction: ltr;
+  text-align: right;
+}
+
+.lifecycle-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.lifecycle-reasons {
+  display: grid;
+  gap: 6px;
+  max-width: 560px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lifecycle-reasons li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-input);
+  font-size: 14px;
+}
+
+.lifecycle-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 260px));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+/* السجل جدول يُمرَّر أفقياً على الجوال بدل أن تنكسر خلاياه كلمةً كلمة. */
+.lifecycle-log .etra-table {
+  min-width: 920px;
+}
+
+.lifecycle-log td:nth-child(4) {
+  white-space: nowrap;
+}
+
+.lifecycle-recipient {
+  display: grid;
+}
+
+.lifecycle-recipient small {
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.lifecycle-reason {
+  display: inline-block;
+  max-width: 280px;
+  color: var(--text-muted);
+  font-size: 13px;
+  white-space: normal;
+}
+
+.lifecycle-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+/* ───────────── نافذة المعاينة ───────────── */
+
+.lifecycle-preview {
+  display: grid;
+  gap: 12px;
+}
+
+.lifecycle-preview__subject {
+  margin: 0;
+  font-weight: 600;
+}
+
+.lifecycle-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-button);
+  background: var(--bg-section-gray);
+  justify-self: start;
+}
+
+.lifecycle-tabs button {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.lifecycle-tabs button[aria-selected='true'] {
+  background: var(--bg-card);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card);
+}
+
+.lifecycle-preview__frame {
+  width: 100%;
+  height: min(60vh, 560px);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-input);
+  background: #f4f5fa;
+}
+
+.lifecycle-preview__text {
+  max-height: min(60vh, 560px);
+  margin: 0;
+  padding: 16px;
+  overflow: auto;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-input);
+  background: var(--bg-section-gray);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.9;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 640px) {
+  .lifecycle-preference {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .lifecycle-mode {
+    grid-template-columns: 1fr;
+  }
+
+  .unsubscribe-card {
+    margin: 32px auto;
+    padding: 24px 20px;
+  }
+
+  .lifecycle-actions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 960px) {
+  .lifecycle-rule {
+    grid-template-columns: 1fr;
+    align-items: start;
+  }
+
+  .lifecycle-rule .lifecycle-actions {
+    justify-content: flex-start;
+  }
+}

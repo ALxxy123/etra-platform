@@ -183,6 +183,13 @@
   color: #5234b7;
 }
 
+/* تاريخ نهاية الوصول — معلومة تُقرأ لا تُنذر، فلونها هادئ. */
+.student-current-course__access {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
 .student-current-course h3,
 .student-course-tile h3,
 .student-assignment-card h3,

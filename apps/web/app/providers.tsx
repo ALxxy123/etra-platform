@@ -1,12 +1,14 @@
 'use client';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AppErrorBoundary } from '../components/AppErrorBoundary';
-import { refreshSession } from '../lib/auth-api';
 import { identifyUser, initAnalytics } from '../lib/analytics';
 import { identifyForMonitoring, initErrorMonitoring } from '../lib/observability';
-import { useAuthStore } from '../store/auth.store';
+import {
+  ETRA_AUTH_CHANGED,
+  readBackendUser,
+} from '../prototype/lib/cartStorage';
 
 // خارج المكوّن عمداً: يبدأ الرصد لحظة تحميل الحزمة، فيلتقط حتى أخطاء أول رسم
 // (وهي تحديداً الأخطاء التي تُفرِغ الشاشة قبل أن يعمل أي useEffect).
@@ -22,28 +24,29 @@ export function Providers({ children }: { children: React.ReactNode }) {
         },
       }),
   );
-  const setSession = useAuthStore((s) => s.setSession);
-  const bootstrapped = useRef(false);
 
+  /*
+   * لا تجديد للجلسة هنا. الخادم يدوّر كوكي التجديد عند كل نداء، فأي نداءَين
+   * متزامنَين بالكوكي نفسه يفوز أحدهما ويُرفض الآخر بـ401. كان هذا المزوّد
+   * يطلق تجديداً مستقلاً عند كل إقلاع فيسابق صفحة العودة من قوقل واستعادة
+   * اللوحة — فيرى المستخدم «انتهت جلسة قوقل» أو يُطرد إلى الدخول وجلسته حيّة.
+   * التجديد ملك `prototype/lib/backendClient` بقفله الواحد؛ وهنا نربط الرصد
+   * والتحليلات بمن حفظت الواجهة جلسته فقط.
+   */
   useEffect(() => {
-    if (bootstrapped.current) return;
-    bootstrapped.current = true;
-
-    // الزائر المجهول ليس لديه كوكي تجديد؛ محاولة الاستعادة له تعني طلب 401
-    // لكل زيارة (وضغطاً على حدّ المعدّل بلا فائدة). نجرّب فقط لمن سبق أن سجّل دخوله.
-    const hasStoredSession =
-      typeof window !== 'undefined' &&
-      (sessionStorage.getItem('etra-auth') === '1' ||
-        localStorage.getItem('etra-role') !== null);
-    if (!hasStoredSession) return;
-
-    void refreshSession().then((session) => {
-      if (!session) return;
-      setSession(session.user, session.accessToken);
-      identifyForMonitoring(session.user);
-      identifyUser(session.user);
-    });
-  }, [setSession]);
+    let identified: string | null = null;
+    const sync = () => {
+      const user = readBackendUser();
+      // الزائر المجهول لا يُعاد ضبطه عند كل تحميل، وإلا انقطع قمعه
+      if ((user?.id ?? null) === identified) return;
+      identified = user?.id ?? null;
+      identifyForMonitoring(user);
+      identifyUser(user);
+    };
+    sync();
+    window.addEventListener(ETRA_AUTH_CHANGED, sync);
+    return () => window.removeEventListener(ETRA_AUTH_CHANGED, sync);
+  }, []);
 
   return (
     <AppErrorBoundary>

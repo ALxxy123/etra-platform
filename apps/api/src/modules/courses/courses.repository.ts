@@ -38,6 +38,11 @@ export type MentorHandoverPreview = {
 export interface ICoursesRepository {
   findById(id: string): Promise<Course | null>;
   findBySlug(slug: string): Promise<Course | null>;
+  /** أقرب انتهاء وصول لمشترك حالي بمدة محددة — راجع `earliestActiveTimedExpiry`. */
+  earliestActiveTimedEnrollmentExpiry(
+    courseId: string,
+    now: Date,
+  ): Promise<Date | null>;
   create(data: Prisma.CourseCreateInput): Promise<Course>;
   update(id: string, data: Prisma.CourseUpdateInput): Promise<Course>;
   /**

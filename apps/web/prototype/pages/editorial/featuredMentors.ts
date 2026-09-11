@@ -56,6 +56,12 @@ export const FEATURED_MENTORS: FeaturedMentor[] = [
     bio: "مهندس ذكاء اصطناعي، متخصص في دمج النماذج اللغوية (LLMs) وتطبيقات الرؤية الحاسوبية وحلول الأتمتة الذكية.",
     avatarUrl: "/mentors/ahmed-alharbi.png",
   },
+  {
+    id: "featured-hadeel-alhazmi",
+    fullName: "هديل الحازمي",
+    bio: "مهندسة ذكاء اصطناعي، تبني وكلاء أذكياء وحلول RAG وBackend بـPython وFastAPI وn8n وSupabase.",
+    avatarUrl: "/mentors/hadeel-alhazmi.jpeg",
+  },
 ];
 
 /**

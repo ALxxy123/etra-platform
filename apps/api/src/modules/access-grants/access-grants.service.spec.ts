@@ -6,6 +6,7 @@ describe("Atomic access grants", () => {
     roster: any,
     notifications: any,
     bootcamps: any,
+    lifecycle: any,
     service: AccessGrantsService;
   const input = {
     studentId: "student",
@@ -54,7 +55,8 @@ describe("Atomic access grants", () => {
     };
     notifications = { create: vi.fn() };
     bootcamps = { noteOversellAtSettlement: vi.fn() };
-    service = new AccessGrantsService(prisma, roster, bootcamps, notifications);
+    lifecycle = { enrollmentActivated: vi.fn().mockResolvedValue(undefined) };
+    service = new AccessGrantsService(prisma, roster, bootcamps, notifications, lifecycle);
   });
   it("rejects self grants before mutations", async () => {
     await expect(service.grant(input, "student")).rejects.toThrow("لنفسك");
@@ -79,6 +81,57 @@ describe("Atomic access grants", () => {
     );
     expect(grant.listPriceSnapshot).toBe(330);
     expect(grant.syncPending).toBe(true);
+    expect(prisma.enrollment.upsert.mock.calls[0][0].create).toMatchObject({
+      accessStartsAt: expect.any(Date),
+      expiresAt: expect.any(Date),
+      accessPolicyVersion: "bootcamp-two-calendar-months-v1",
+    });
+    expect(prisma.enrollment.upsert.mock.calls[0][0].update).not.toHaveProperty(
+      "expiresAt",
+    );
+  });
+  it("does not turn an expired enrollment into an administrative renewal", async () => {
+    prisma.enrollment.findUnique.mockResolvedValue({
+      status: "CANCELLED",
+      expiresAt: new Date("2020-01-01"),
+    });
+    await expect(service.grant(input, "admin")).rejects.toThrow("انتهت مدة");
+    expect(prisma.enrollment.upsert).not.toHaveBeenCalled();
+  });
+  it("gives a refunded legacy enrollment the current policy instead of unlimited access", async () => {
+    prisma.enrollment.findUnique.mockResolvedValue({
+      status: "CANCELLED",
+      expiresAt: null,
+      accessPolicyVersion: null,
+    });
+    await service.grant(input, "admin");
+    expect(prisma.enrollment.upsert.mock.calls[0][0].update).toMatchObject({
+      expiresAt: expect.any(Date),
+      accessPolicyVersion: "bootcamp-two-calendar-months-v1",
+    });
+  });
+  it("keeps the saved window of a revoked enrollment", async () => {
+    prisma.enrollment.findUnique.mockResolvedValue({
+      status: "CANCELLED",
+      expiresAt: new Date(Date.now() + 86_400_000),
+      accessPolicyVersion: "bootcamp-two-calendar-months-v1",
+    });
+    await service.grant(input, "admin");
+    expect(prisma.enrollment.upsert.mock.calls[0][0].update).not.toHaveProperty(
+      "expiresAt",
+    );
+  });
+  it("rejects a live schedule longer than the access window before any write", async () => {
+    prisma.course.findFirst.mockResolvedValue({
+      id: "course",
+      price: 330,
+      mentorId: "mentor",
+      deliveryMode: "LIVE",
+      startsAt: new Date("2030-01-01T00:00:00Z"),
+      endsAt: new Date("2030-06-01T00:00:00Z"),
+    });
+    await expect(service.grant(input, "admin")).rejects.toThrow("مدة الوصول");
+    expect(prisma.enrollment.upsert).not.toHaveBeenCalled();
   });
   it("propagates failed persistence without running external effects", async () => {
     prisma.accessGrant.create.mockRejectedValue(new Error("Database failed"));
