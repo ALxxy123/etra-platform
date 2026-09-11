@@ -6,13 +6,31 @@ import { MailService } from './mail.service';
  * انحرافه بصمت: أي تغيير في المسار أو شكل الحقول يكسر هذا الاختبار قبل
  * أن يكسر إرسال رموز التحقق في الإنتاج.
  */
-function serviceWith(env: Record<string, string>) {
+function serviceWith(env: Record<string, string | undefined>) {
   return new MailService({
     get: (key: string) => env[key],
   } as never);
 }
 
 describe('MailService — SNDR', () => {
+  it('keeps a definite provider rejection retryable and bounds the request duration', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 429, text: async () => 'rate limited' });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await expect(serviceWith({ SNDR_API_KEY: 'test' }).send(
+        { to: 's@etra.test', subject: 's', html: 'h', text: 't' }, { throwOnUncertain: true },
+      )).resolves.toBe(false);
+      expect(fetchMock.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal);
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it.each([{ SNDR_API_KEY: 'test' }, { RESEND_API_KEY: 'test' }, { MAIL_WEBHOOK_URL: 'https://mail.test/send' }])('preserves ambiguous network failures: %j', async (env) => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('connection lost after accepting')));
+    try {
+      const message = { to: 's@etra.test', subject: 's', html: 'h', text: 't' };
+      await expect(serviceWith(env).send(message, { throwOnUncertain: true })).rejects.toThrow();
+      await expect(serviceWith(env).send(message)).resolves.toBe(false);
+    } finally { vi.unstubAllGlobals(); }
+  });
   it('يرسل على /v1/send بمصفوفة to وبريد مجرّد في from', async () => {
     const fetchMock = vi
       .fn()

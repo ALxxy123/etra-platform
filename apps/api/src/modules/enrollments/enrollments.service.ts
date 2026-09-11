@@ -285,6 +285,7 @@ export class EnrollmentsService {
             deletedAt: null,
             mentorId: course.mentorId ?? existing.mentorId,
             ...(window ?? {}),
+            welcomePending: this.lifecycle.mode === 'live' || this.lifecycle.mode === 'dry-run',
           },
         })
       : await this.prisma.enrollment.create({
@@ -294,6 +295,7 @@ export class EnrollmentsService {
             status: 'ACTIVE',
             mentorId: course.mentorId,
             ...window,
+            welcomePending: this.lifecycle.mode === 'live' || this.lifecycle.mode === 'dry-run',
           },
         });
 

@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DAY, HOUR } from './lifecycle.rules';
-import { enrollmentIntents } from './lifecycle.scheduler';
+import { enrollmentIntents, LifecycleScheduler } from './lifecycle.scheduler';
 
 const NOW = new Date('2026-09-10T09:00:00.000Z');
 const at = (ms: number) => new Date(NOW.getTime() + ms);
@@ -34,7 +34,46 @@ function course(overrides: Record<string, unknown> = {}) {
 
 const kinds = (intents: ReturnType<typeof enrollmentIntents>) => intents.map((i) => i.kind);
 
+it('keeps welcome pending after an outbox failure and recovers it on the next discovery', async () => {
+  const row = enrollment({ welcomePending: true });
+  const updateMany = vi.fn().mockImplementation(async () => { row.welcomePending = false; return { count: 1 }; });
+  const empty = () => vi.fn().mockResolvedValue([]);
+  const prisma = {
+    enrollment: { findMany: vi.fn().mockResolvedValue([row]), updateMany },
+    module: { findMany: empty() }, assignment: { findMany: empty() },
+    liveSession: { findMany: empty(), groupBy: empty() },
+    lessonProgress: { groupBy: empty() }, assignmentSubmission: { findMany: empty() },
+    sessionParticipant: { findMany: empty() }, supportMessage: { findMany: empty() },
+    payment: { findMany: empty() },
+  };
+  const saved = new Set<string>();
+  const enqueueMany = vi.fn().mockRejectedValueOnce(new Error('outbox unavailable')).mockImplementation(async (intents) => {
+    let created = 0;
+    for (const intent of intents) if (!saved.has(intent.dedupeKey)) { saved.add(intent.dedupeKey); created++; }
+    return created;
+  });
+  const scheduler = new LifecycleScheduler(prisma as never, {
+    mode: 'live', launchedAt: vi.fn().mockResolvedValue(NOW), enqueueMany,
+  } as never);
+  // Before the daily alert hour, so this exercises only enrollment/event discovery.
+  const morning = new Date('2026-09-10T05:00:00Z');
+  await scheduler.discover(morning);
+  expect(row.welcomePending).toBe(true);
+  expect(updateMany).not.toHaveBeenCalled();
+  await scheduler.discover(morning);
+  expect(row.welcomePending).toBe(false);
+  expect(saved.size).toBe(1);
+  await scheduler.discover(morning);
+  expect(saved.size).toBe(1);
+});
+
 describe('enrollmentIntents', () => {
+  it('recovers a recent welcome before a future live start with the original dedupe key', () => {
+    const e = enrollment({ welcomePending: true, enrolledAt: at(-20 * DAY), accessStartsAt: at(DAY), course: { title: 'Live', deliveryMode: 'LIVE', startsAt: at(DAY) } });
+    const intents = enrollmentIntents(e, course(), null, new Set(), NOW, null);
+    expect(intents).toContainEqual(expect.objectContaining({ kind: 'welcome', dedupeKey: `welcome:${e.id}:${e.expiresAt!.toISOString()}` }));
+    expect(enrollmentIntents({ ...e, welcomePending: false }, course(), null, new Set(), NOW, null)).toEqual([]);
+  });
   it('يذكّر بالانتهاء ويحمل تاريخه في المفتاح والبيانات', () => {
     const expiresAt = at(7 * DAY);
     const [intent] = enrollmentIntents(enrollment({ expiresAt }), course(), at(-HOUR), new Set(), NOW, null);

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LifecycleDispatcher } from './lifecycle.dispatcher';
+import { MailService } from '../mail/mail.service';
 
 const USER = 'user-1';
 const NOW = new Date();
@@ -63,6 +64,14 @@ describe('LifecycleDispatcher', () => {
   const finalStatus = () => prisma.lifecycleMessage.updateMany.mock.calls.at(-1)[0].data;
 
   describe('الأهلية وقت الإرسال', () => {
+    it.each([-1, 0, 1])('revalidates the deadline at dispatch (offset %i)', async (offset) => {
+      const dueAt = new Date(NOW.getTime() + offset);
+      prisma.assignment.findUnique.mockResolvedValue({ deletedAt: null, dueAt });
+      prisma.assignmentSubmission.findUnique.mockResolvedValue(null);
+      const reason = await dispatcher.exclusion(message({ kind: 'assignment_due', data: { assignmentId: 'a1', dueAt: dueAt.toISOString() } }), NOW);
+      if (offset > 0) expect(reason).toBeNull();
+      else expect(reason).not.toBeNull();
+    });
     it('يتجاهل الحساب غير النشط والبريد غير المؤكَّد', async () => {
       prisma.user.findUnique.mockResolvedValueOnce({ deletedAt: null, status: 'SUSPENDED', emailVerifiedAt: NOW });
       expect(await dispatcher.exclusion(message())).toBe('الحساب غير نشط');
@@ -166,6 +175,14 @@ describe('LifecycleDispatcher', () => {
   });
 
   describe('الإرسال', () => {
+    it('a real mail transport network failure is UNCERTAIN, never scheduled again', async () => {
+      const transport = new MailService({ get: (key: string) => key === 'SNDR_API_KEY' ? 'test' : undefined } as never);
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('socket hang up')));
+      try {
+        await new LifecycleDispatcher(prisma, transport, lifecycle).dispatch(message());
+        expect(finalStatus()).toMatchObject({ status: 'UNCERTAIN' });
+      } finally { vi.unstubAllGlobals(); }
+    });
     it('وضع المحاكاة لا يستدعي المزوّد', async () => {
       lifecycle.mode = 'dry-run';
       await dispatcher.dispatch(message());
@@ -175,7 +192,7 @@ describe('LifecycleDispatcher', () => {
 
     it('قبول المزوّد يُسجَّل ACCEPTED لا «وصلت»', async () => {
       await dispatcher.dispatch(message());
-      expect(mail.send).toHaveBeenCalledWith(expect.objectContaining({ to: 'sara@example.com' }));
+      expect(mail.send).toHaveBeenCalledWith(expect.objectContaining({ to: 'sara@example.com' }), { throwOnUncertain: true });
       expect(finalStatus()).toMatchObject({ status: 'ACCEPTED', acceptedAt: expect.any(Date) });
     });
 

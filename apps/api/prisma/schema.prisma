@@ -878,6 +878,7 @@ model Enrollment {
   /// `null` = تسجيل قديم على شروطه السابقة (بلا مدة محددة).
   accessStartsAt      DateTime?
   accessPolicyVersion String?
+  welcomePending Boolean @default(false)
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt

@@ -17,7 +17,7 @@ function serviceWithPrisma(prisma: unknown) {
     // مُرسِل الأوسمة — يُبثّ إليه عند الإتمام وحده
     { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
     // رسائل الرحلة — جدولتها لا تمسّ نتيجة التسجيل
-    { enrollmentActivated: vi.fn().mockResolvedValue(undefined) } as never,
+    { mode: 'live', enrollmentActivated: vi.fn().mockResolvedValue(undefined) } as never,
   );
 }
 
@@ -162,6 +162,7 @@ describe('EnrollmentsService.enrollAfterPayment', () => {
         accessStartsAt: expect.any(Date),
         expiresAt: expect.any(Date),
         accessPolicyVersion: POLICY,
+        welcomePending: true,
       },
     });
   });
@@ -251,6 +252,7 @@ describe('EnrollmentsService — مرشد التسجيل', () => {
         accessStartsAt: expect.any(Date),
         expiresAt: expect.any(Date),
         accessPolicyVersion: 'bootcamp-two-calendar-months-v1',
+        welcomePending: true,
       },
     });
   });

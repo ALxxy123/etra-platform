@@ -31,6 +31,7 @@ type ScannedEnrollment = {
   mentorId: string | null;
   status: string;
   enrolledAt: Date;
+  welcomePending?: boolean;
   accessStartsAt: Date | null;
   expiresAt: Date | null;
   progressPercent: number;
@@ -147,6 +148,7 @@ export class LifecycleScheduler {
           mentorId: true,
           status: true,
           enrolledAt: true,
+          welcomePending: true,
           accessStartsAt: true,
           expiresAt: true,
           progressPercent: true,
@@ -178,6 +180,17 @@ export class LifecycleScheduler {
         );
       }
       created += await this.lifecycle.enqueueMany(intents);
+      // Clear only after the durable outbox write succeeds. A crash between
+      // these writes is harmless: createMany uses the original unique key.
+      const welcomed = intents
+        .filter((intent) => intent.kind === 'welcome')
+        .map((intent) => intent.enrollmentId!);
+      if (welcomed.length) {
+        await this.prisma.enrollment.updateMany({
+          where: { id: { in: welcomed }, welcomePending: true },
+          data: { welcomePending: false },
+        });
+      }
 
       if (page.length < PAGE) break;
       if (Date.now() - started > BUDGET_MS) {
@@ -452,6 +465,16 @@ export function enrollmentIntents(
     const stage = expiryStage(now, expiresAt);
     if (stage) push(stage, `${stage}:${id}:${expiresAt.toISOString()}`);
     if (expiresAt <= now) return intents;
+  }
+
+  // Recover a lost activation email from persisted enrollment state, including
+  // live camps whose access starts in the future. The original unique key
+  // makes discovery and the immediate activation hook safe to repeat.
+  if (enrollment.welcomePending) {
+    push('welcome', `welcome:${id}:${expiresAt?.toISOString() ?? 'legacy'}`, compact({
+      accessStartsAt: enrollment.accessStartsAt?.toISOString(),
+      deliveryMode: enrollment.course.deliveryMode,
+    }));
   }
 
   const live = enrollment.course.deliveryMode !== 'RECORDED';

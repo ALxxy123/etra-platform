@@ -137,7 +137,7 @@ export class LifecycleDispatcher {
 
     let accepted: boolean;
     try {
-      accepted = await this.mail.send(rendered);
+      accepted = await this.mail.send(rendered, { throwOnUncertain: true });
     } catch (error) {
       await finish({
         status: 'UNCERTAIN',
@@ -277,7 +277,7 @@ export class LifecycleDispatcher {
     }
 
     return (
-      (await this.assignmentExclusion(message, data)) ??
+      (await this.assignmentExclusion(message, data, now)) ??
       (await this.sessionExclusion(message, data, now)) ??
       (await this.eventExclusion(message, data))
     );
@@ -315,7 +315,7 @@ export class LifecycleDispatcher {
     return null;
   }
 
-  private async assignmentExclusion(message: LifecycleMessage, data: Data): Promise<string | null> {
+  private async assignmentExclusion(message: LifecycleMessage, data: Data, now: Date): Promise<string | null> {
     if (typeof data.assignmentId !== 'string') return null;
     const assignment = await this.prisma.assignment.findUnique({
       where: { id: data.assignmentId },
@@ -334,6 +334,9 @@ export class LifecycleDispatcher {
     }
     if (assignment.dueAt?.toISOString() !== data.dueAt) return 'تغيّر موعد التسليم';
     if (submission?.submittedAt) return 'سلّم الطالب المهمة';
+    if (message.kind === 'assignment_due' && (!assignment.dueAt || assignment.dueAt <= now)) {
+      return 'مضى موعد التسليم — لا يُرسل تذكير قبل الموعد';
+    }
     return null;
   }
 

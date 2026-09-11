@@ -67,18 +67,21 @@ export class MailService {
     );
   }
 
-  /** @returns true إذا سُلّمت الرسالة للمزوّد فعلاً */
-  async send(message: MailMessage): Promise<boolean> {
+  /**
+   * true يعني قبول المزوّد. عامل الصندوق يطلب رمي أخطاء الاتصال لأن
+   * المزوّد ربما قبل الرسالة قبل انقطاع الرد؛ فلا تُعاد تلقائياً.
+   */
+  async send(message: MailMessage, options: { throwOnUncertain?: boolean } = {}): Promise<boolean> {
     const sndrKey = this.config.get<string>('SNDR_API_KEY')?.trim();
-    if (sndrKey) return this.sendViaSndr(sndrKey, message);
+    if (sndrKey) return this.sendViaSndr(sndrKey, message, options.throwOnUncertain);
 
     const resendKey = this.config.get<string>('RESEND_API_KEY');
-    if (resendKey) return this.sendViaResend(resendKey, message);
+    if (resendKey) return this.sendViaResend(resendKey, message, options.throwOnUncertain);
 
     const webhook =
       this.config.get<string>('MAIL_WEBHOOK_URL') ??
       this.config.get<string>('PASSWORD_RESET_DELIVERY_URL');
-    if (webhook) return this.sendViaWebhook(webhook, message);
+    if (webhook) return this.sendViaWebhook(webhook, message, options.throwOnUncertain);
 
     this.logger.warn(
       `لا مزوّد بريد مهيّأ — لم تُرسل رسالة «${message.subject}» إلى ${message.to}. ` +
@@ -101,6 +104,7 @@ export class MailService {
   private async sendViaSndr(
     apiKey: string,
     message: MailMessage,
+    throwOnUncertain = false,
   ): Promise<boolean> {
     try {
       const payload = {
@@ -113,6 +117,7 @@ export class MailService {
       };
       let res = await fetch('https://api.sndr.sh/v1/send', {
         method: 'POST',
+        signal: AbortSignal.timeout(15_000),
         headers: {
           authorization: `Bearer ${apiKey}`,
           'content-type': 'application/json',
@@ -125,6 +130,7 @@ export class MailService {
         const { attachments: _attachments, ...withoutAttachments } = payload;
         res = await fetch('https://api.sndr.sh/v1/send', {
           method: 'POST',
+          signal: AbortSignal.timeout(15_000),
           headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
           body: JSON.stringify(withoutAttachments),
         });
@@ -137,6 +143,7 @@ export class MailService {
       }
       return true;
     } catch (error) {
+      if (throwOnUncertain) throw error;
       this.logger.error(`تعذّر الاتصال بـSNDR: ${String(error)}`);
       return false;
     }
@@ -145,10 +152,12 @@ export class MailService {
   private async sendViaResend(
     apiKey: string,
     message: MailMessage,
+    throwOnUncertain = false,
   ): Promise<boolean> {
     try {
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
+        signal: AbortSignal.timeout(15_000),
         headers: {
           authorization: `Bearer ${apiKey}`,
           'content-type': 'application/json',
@@ -170,6 +179,7 @@ export class MailService {
       }
       return true;
     } catch (error) {
+      if (throwOnUncertain) throw error;
       this.logger.error(`تعذّر الاتصال بـResend: ${String(error)}`);
       return false;
     }
@@ -178,6 +188,7 @@ export class MailService {
   private async sendViaWebhook(
     url: string,
     message: MailMessage,
+    throwOnUncertain = false,
   ): Promise<boolean> {
     const token =
       this.config.get<string>('MAIL_WEBHOOK_TOKEN') ??
@@ -185,6 +196,7 @@ export class MailService {
     try {
       const res = await fetch(url, {
         method: 'POST',
+        signal: AbortSignal.timeout(15_000),
         headers: {
           'content-type': 'application/json',
           ...(token ? { authorization: `Bearer ${token}` } : {}),
@@ -201,6 +213,7 @@ export class MailService {
       }
       return true;
     } catch (error) {
+      if (throwOnUncertain) throw error;
       this.logger.error(`تعذّر الاتصال بـwebhook البريد: ${String(error)}`);
       return false;
     }

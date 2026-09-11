@@ -89,6 +89,7 @@ export class AccessGrantsService {
               mentorId: course.mentorId,
               activeGrantId: id,
               ...window,
+              welcomePending: this.lifecycle.mode === "live" || this.lifecycle.mode === "dry-run",
             },
             update: {
               status: "ACTIVE",
@@ -98,6 +99,7 @@ export class AccessGrantsService {
               // لا يُكتب إلا فوق تسجيل قرأناه هنا ويحتاج نافذة؛ صفٌّ ظهر في
               // سباق بعد القراءة يحمل نافذته من مسار تفعيله.
               ...(existing ? window : {}),
+              welcomePending: this.lifecycle.mode === "live" || this.lifecycle.mode === "dry-run",
             },
           });
           return tx.accessGrant.create({
