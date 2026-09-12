@@ -79,6 +79,7 @@ const AdminAccessGrantsPage = lazyNamed(() => import('./pages/adminAccessGrants'
 const AdminMentorRequests = lazyNamed(() => import('./pages/adminMentorRequests'), 'AdminMentorRequests')
 const AdminSuggestions = lazyNamed(() => import('./pages/adminSuggestions'), 'AdminSuggestions')
 const AdminCoupons = lazyNamed(() => import('./pages/adminCoupons'), 'AdminCoupons')
+const AdminChat = lazyNamed(() => import('./pages/adminChat'), 'AdminChat')
 const AdminCommunity = lazyNamed(() => import('./pages/adminCommunity'), 'AdminCommunity')
 const AdminCertificates = lazyNamed(() => import('./pages/adminCertificates'), 'AdminCertificates')
 const AdminCertificateTemplate = lazyNamed(() => import('./pages/adminCertificateTemplate'), 'AdminCertificateTemplate')
@@ -323,6 +324,7 @@ export function AppRoutes() {
           <Route path="users/mentors/:id" element={<AdminMentorDetail />} />
           <Route path="users/ambassadors/:id" element={<AdminAmbassadorDetail />} />
           <Route path="community" element={<AdminCommunity />} />
+          <Route path="chat" element={<AdminChat />} />
           <Route path="word-filters" element={<AdminWordFilters />} />
           <Route path="email" element={<AdminEmailBroadcast />} />
           <Route path="lifecycle" element={<AdminLifecyclePage />} />

@@ -1,0 +1,18 @@
+.admin-chat-note { color: #666174; line-height: 1.8; }
+.admin-chat-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 20px 0; }
+.admin-chat-layout { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr); gap: 20px; align-items: start; }
+.admin-chat-panel { min-width: 0; padding: 22px; border: 1px solid #e7e2f1; border-radius: 16px; background: white; }
+.admin-chat-panel h2 { font-size: 20px; margin: 0 0 16px; }
+.admin-chat-list { display: grid; gap: 10px; }
+.admin-chat-list button { display: grid; gap: 8px; width: 100%; padding: 16px; text-align: start; font: inherit; color: inherit; background: #faf9fc; border: 1px solid #e7e2f1; border-radius: 12px; cursor: pointer; overflow-wrap: anywhere; }
+.admin-chat-list button.is-selected { border-color: #5234b7; background: #f1edfb; }
+.admin-chat-list button:focus-visible { outline: 3px solid #9e59cd; outline-offset: 2px; }
+.admin-chat-list small, .admin-chat-messages time { color: #666174; font-size: 12px; }
+.admin-chat-pages { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin: 16px 0; }
+.admin-chat-messages { display: grid; gap: 14px; max-height: 650px; overflow-y: auto; }
+.admin-chat-messages article { padding: 16px; background: #faf9fc; border: 1px solid #e7e2f1; border-radius: 12px; }
+.admin-chat-messages header { display: flex; gap: 10px; align-items: center; }
+.admin-chat-messages .is-deleted { border-style: dashed; }
+.admin-chat-deleted { color: #95451b; font-size: 13px; }
+.admin-chat-body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.9; }
+@media (max-width: 850px) { .admin-chat-layout { grid-template-columns: 1fr; } .admin-chat-panel { padding: 16px; } }

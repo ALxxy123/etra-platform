@@ -510,6 +510,13 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: ["/users/:id/status"],
   },
   {
+    route: "/admin/chat",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminChat.tsx",
+    reads: ["/chat/admin/conversations", "/chat/admin/conversations/:id"],
+    writes: [],
+  },
+  {
     route: "/admin/community",
     role: "ADMIN",
     source: "apps/web/prototype/pages/adminCommunity.tsx",
