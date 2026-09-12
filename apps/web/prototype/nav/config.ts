@@ -199,6 +199,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
       // كانت شاشة موصولة بـ`GET/PUT /moderation/admin/banned-words` وبلا مدخل،
       // فلا يبلغها المشرف إلا بكتابة العنوان.
       { to: "/admin/word-filters", label: "مرشّح الكلمات", icon: Filter },
+      { to: "/admin/chat", label: "مراقبة المحادثات", icon: MessageCircle },
       { to: "/admin/support", label: "تذاكر الدعم", icon: LifeBuoy },
       { to: "/admin/suggestions", label: "اقتراحات الزوّار", icon: Lightbulb },
     ],

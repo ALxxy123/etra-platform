@@ -956,6 +956,7 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
       title="المحادثات"
       eyebrow={audience === 'mentor' ? 'تواصل مباشرةً مع طلابك المرتبطين بك' : 'تواصل مع مرشدك أو الدعم'}
     >
+      <p className="collab-muted">يمكن لإدارة إترا مراجعة المحادثات لضمان جودة الإرشاد والتواصل، بما فيها الرسائل المحذوفة.</p>
       <div className="collab-chat-layout">
         <Panel className="collab-chat-list">
           {conversations.data.length ? (
