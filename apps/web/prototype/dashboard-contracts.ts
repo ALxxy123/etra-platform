@@ -184,6 +184,13 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: ["/chat/conversations", "/chat/conversations/:id/messages"],
   },
   {
+    route: "/student/chat/:conversationId",
+    role: "STUDENT",
+    source: "apps/web/prototype/pages/collaborationScreens.tsx",
+    reads: ["/chat/conversations", "/chat/conversations/:id/messages"],
+    writes: ["/chat/conversations/:id/messages", "/chat/conversations/:id/read"],
+  },
+  {
     route: "/student/notifications",
     role: "STUDENT",
     source: "apps/web/prototype/pages/studentScreens.tsx",
