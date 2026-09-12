@@ -113,7 +113,7 @@ describe('Chat email notifications', () => {
       where: { id: recipientId }, select: { email: true, fullName: true },
     });
     expect(mail.send).toHaveBeenCalledTimes(1);
-    const email = mail.send.mock.calls[0][0];
+    const email = mail.send.mock.calls[0]![0];
     expect(email.to).toBe('recipient@example.test');
     expect(email.text).toContain(path);
     expect(email.html).not.toContain('private message');
