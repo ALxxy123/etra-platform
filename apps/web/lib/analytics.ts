@@ -50,12 +50,26 @@ export function identifyUser(user: { id: string; role?: string } | null): void {
   posthog.identify(user.id, user.role ? { role: user.role } : undefined);
 }
 
-/** أحداث القمع. أسماؤها ثابتة: تغييرها يكسر التقارير المبنية عليها. */
+/**
+ * أحداث القمع. أسماؤها ثابتة: تغييرها يكسر التقارير المبنية عليها.
+ *
+ * **القسم الثاني ليس تكراراً لتقرير التعلّم في لوحة الأدمن.** ذاك يقرأ
+ * القاعدة فيعرف ما *حدث* — درسٌ أُكمل، جلسةٌ حُضرت. وهذا يلتقط ما **لا** تراه
+ * القاعدة: تصفّحٌ لم يُنتج تسجيلاً، ودرسٌ فُتح ولم يُكمل، وتسجيلٌ بُدئ ثم
+ * تُرك. تسرّبٌ لا يترك صفّاً في جدول لا يُقاس إلا هنا.
+ */
 export const AnalyticsEvent = {
   SIGNUP: 'signup_completed',
   CHECKOUT_STARTED: 'checkout_started',
   PURCHASE: 'purchase_completed',
   ENROLL_FREE: 'free_enrollment',
+
+  /** رحلة ما بعد الشراء — ما لا يظهر في جداول التقدّم. */
+  COURSE_VIEWED: 'course_viewed',
+  LESSON_STARTED: 'lesson_started',
+  LESSON_COMPLETED: 'lesson_completed',
+  SESSION_JOINED: 'live_session_joined',
+  ASSIGNMENT_SUBMITTED: 'assignment_submitted',
 } as const;
 
 type EventName = (typeof AnalyticsEvent)[keyof typeof AnalyticsEvent];

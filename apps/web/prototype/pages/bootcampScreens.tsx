@@ -414,6 +414,17 @@ export function BootcampDetailPage() {
     resource.errorStatus,
   );
 
+  /*
+   * زيارة صفحة معسكر لا تترك أثراً في أي جدول — ولا يُعرف بدونها مقامُ قمع
+   * الشراء: كم شخصاً رأى المعسكر مقابل من سجّل. يُرسل بعد نجاح الجلب فقط،
+   * فصفحةُ ٤٠٤ ليست اطّلاعاً على معسكر.
+   */
+  const viewedCourseId = resource.data?.course.id ?? null;
+  useEffect(() => {
+    if (!viewedCourseId) return;
+    track(AnalyticsEvent.COURSE_VIEWED, { courseId: viewedCourseId, slug });
+  }, [slug, viewedCourseId]);
+
   if (resourceView === "loading") {
     return (
       <div className="bootcamp-detail">

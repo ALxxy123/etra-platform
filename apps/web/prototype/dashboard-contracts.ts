@@ -449,6 +449,7 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
       "/reports/admin/revenue",
       "/reports/admin/top-courses",
       "/reports/admin/coupons",
+      "/reports/admin/learning",
     ],
     writes: [],
   },

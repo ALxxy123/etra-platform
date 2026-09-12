@@ -4,8 +4,10 @@ import { PERMISSIONS, ROLES } from '@etra/constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { LearningReportsService } from './learning-reports.service';
 import { ReportsService } from './reports.service';
 import {
+  LearningReportQueryDto,
   MentorEarningsQueryDto,
   ReportRangeDto,
   TopCoursesQueryDto,
@@ -46,6 +48,24 @@ export class ReportsController {
   @Get('mentors')
   mentors(@Query() query: ReportRangeDto) {
     return this.reports.mentorRevenue(query);
+  }
+}
+
+/**
+ * تقارير التعلّم إدارية لا مالية، فحارسها الدور لا `FINANCE_READ`: المحاسب لا
+ * شأن له بنسب الإكمال والحضور، ومنحه إياها توسيعٌ صامت لما يراه. والمرشد يرى
+ * دفعته من `bootcamps/:id/admin/overview` لا من لوحة المنصّة كلها.
+ */
+@ApiTags('reports')
+@ApiBearerAuth()
+@Roles(ROLES.ADMIN)
+@Controller('reports/admin')
+export class LearningReportsController {
+  constructor(private readonly learning: LearningReportsService) {}
+
+  @Get('learning')
+  learningReport(@Query() query: LearningReportQueryDto) {
+    return this.learning.learning(query);
   }
 }
 

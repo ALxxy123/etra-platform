@@ -1,5 +1,6 @@
 import { createZodDto } from 'nestjs-zod';
 import {
+  learningReportQuerySchema,
   mentorEarningsQuerySchema,
   reportRangeSchema,
   topCoursesQuerySchema,
@@ -7,6 +8,9 @@ import {
 
 export class ReportRangeDto extends createZodDto(reportRangeSchema) {}
 export class TopCoursesQueryDto extends createZodDto(topCoursesQuerySchema) {}
+export class LearningReportQueryDto extends createZodDto(
+  learningReportQuerySchema,
+) {}
 export class MentorEarningsQueryDto extends createZodDto(
   mentorEarningsQuerySchema,
 ) {}

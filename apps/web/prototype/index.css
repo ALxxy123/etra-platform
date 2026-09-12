@@ -237,6 +237,18 @@ textarea {
   .code-split {
     grid-template-columns: 1fr !important;
   }
+
+  /*
+   * عنصر الشبكة لا يصغُر دون محتواه الأدنى افتراضياً (`min-width: auto`).
+   * وبطاقةٌ تحوي جدولاً عرضه الأدنى 640px تتجاوز عمودها بدل أن تحبس الجدول
+   * داخل غلافه المُمرَّر (`.etra-table-wrap { overflow: auto }`) — فتُمرَّر
+   * الصفحة كلّها أفقياً، وهو أسوأ عطب تخطيط على الجوال.
+   */
+  .dash-two-col > *,
+  .dash-grid-4 > *,
+  .dash-grid-3 > * {
+    min-width: 0;
+  }
 }
 
 @media (max-width: 767px) {

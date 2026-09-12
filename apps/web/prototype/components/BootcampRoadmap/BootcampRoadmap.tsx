@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { CalendarPlus, CheckCircle2, Lock, PlayCircle, Radio, Sun, XCircle } from 'lucide-react'
 import { Badge } from '../Badge/Badge'
 import { PlainProse } from '../PlainProse/PlainProse'
+import { AnalyticsEvent, track } from '../../../lib/analytics'
 import { backendPost } from '../../lib/backendClient'
 import { safeExternalUrl, isMissedSession } from '../../lib/bootcampLearning'
 import {
@@ -329,6 +330,9 @@ export function JoinButton({
       rel="noreferrer noopener"
       onClick={() => {
         void backendPost(`/sessions/${session.id}/attendance`, {}).catch(() => undefined)
+        // يُرسل مع الضغطة لا بعد ردّ الخادم: تسجيل الحضور قد يُرفض خارج
+        // نافذة الجلسة، ومحاولةُ الدخول المرفوضة حدثٌ نريد رؤيته بذاته.
+        track(AnalyticsEvent.SESSION_JOINED, { sessionId: session.id, live })
       }}
     >
       {live ? 'ادخل البث الآن' : 'ادخل الجلسة'}

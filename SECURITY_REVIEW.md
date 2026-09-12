@@ -1,61 +1,102 @@
-# ETRA Platform Security & Launch Readiness Review
+# مراجعة أمنية وجاهزية الإطلاق — منصة إترا
 
-Review date: 2026-07-02
-Updated after remediation: 2026-07-02
+**تاريخ المراجعة:** ٢٠٢٦-٠٩-١٢ · **الإصدار:** 1.6.0
 
-## Current Verdict
+> **لماذا أُعيدت كتابة هذه الوثيقة**
+>
+> النسخة السابقة مؤرّخة ٢٠٢٦-٠٧-٠٢ ولم تُحدَّث بعدها، وكانت تقول نصّاً
+> *"not ready for paid production launch"* وتسرد «تحقق توقيع Moyasar» بنداً
+> مؤجَّلاً. وقد تغيّر الواقع تحتها: البوابة النشطة صارت StreamPay بتحقق توقيع
+> كامل، وأُغلقت Moyasar في الإنتاج، وأُنجز أكثر المؤجَّل.
+>
+> وثيقةٌ أمنية متقادمة أسوأ من غيابها: مَن يقرؤها يبني قراره على حالةٍ انتهت.
+> كل بند أدناه مربوط بموضعه في الكود ليُراجَع لا ليُصدَّق.
 
-Status: **not ready for paid production launch until the real payment gateway is connected and verified**.
+## الحكم الحالي
 
-The non-payment blockers from the initial review have been remediated or made fail-closed without changing the visual shape of the project. Payment gateway/webhook hardening was intentionally left deferred per owner instruction.
+**جاهزة لاستقبال مدفوعات إنتاجية**، بشرط استيفاء [قائمة الإطلاق](#قائمة-الإطلاق)
+الخاصة بضبط البيئة.
 
-## Fixed In This Pass
+الضوابط الحرجة مغلقة في الكود لا في التعليمات: بيئة الإنتاج **ترفض الإقلاع**
+ببوابة غير StreamPay، والتوقيع يُتحقَّق منه بمقارنة ثابتة الزمن، والمبلغ
+يُقارَن بالمطلوب قبل منح الوصول.
 
-- Public registration now always creates `STUDENT` accounts; clients can no longer self-register as active mentor/ambassador.
-- JWT validation now reloads the current user, rejects deleted/non-active users, and uses current DB role/permissions.
-- User role/status changes revoke refresh tokens.
-- Course management is scoped to admin or owning mentor.
-- Course structure, video playback, assignments, quizzes, submissions, and progress now enforce course access/enrollment/mentor scope.
-- Direct enrollment is restricted to published free courses; paid enrollment is reserved for verified payment settlement.
-- Student progress completion requires enough watched time for timed lessons.
-- Bunny upload no longer returns provider `AccessKey` to the browser.
-- R2 uploads fail closed until a secure signed upload flow is implemented.
-- Swagger is disabled in production and Socket.io CORS is restricted to `WEB_ORIGIN`.
-- Frontend dashboard shell now has session/role routing guards.
-- Next 16 `middleware.ts` was migrated to `proxy.ts`, and the Tailwind module warning was removed.
-- Password reset no longer succeeds silently without a delivery provider; it requires a configured delivery webhook.
-- Certificate issuance no longer stores or emits a fake PDF URL.
-- API and web lint/typecheck/build scripts were repaired enough for direct verification.
-- Production dependency audit was reduced to one low-severity item.
+## الضوابط المُتحقَّق منها
 
-## Remaining Deferred Items
+### المدفوعات
 
-- **Payment gateway:** Moyasar signature verification, provider amount/currency/id checks, replay protection, and disabling mock payment outside development are still pending by request.
-- **Password reset delivery:** configure `PASSWORD_RESET_DELIVERY_URL` before enabling password reset in production. Optional vars: `PASSWORD_RESET_URL`, `PASSWORD_RESET_DELIVERY_TOKEN`, `PASSWORD_RESET_FROM`.
-- **Certificate PDF files:** certificates no longer expose fake links, but real PDF rendering/storage is still an integration task.
-- **R2 uploads:** file uploads are disabled until signed upload URLs or a server-side proxy are implemented.
-- **Dependency audit:** `pnpm audit --prod --audit-level=moderate` exits successfully; one low-severity item remains.
-- **pnpm policy note:** this machine uses pnpm 11.7.0 while the repo declares pnpm 10.33.2. pnpm 11's minimum-release-age policy currently flags Next 16.2.10 because it was published recently. Verification was run through direct local binaries after install with `--config.minimumReleaseAge=0`.
+| الضابط | الموضع |
+|---|---|
+| توقيع HMAC-SHA256 على الـwebhook بمقارنة ثابتة الزمن (`timingSafeEqual`) | [`streampay.provider.ts:153-159`](apps/api/src/modules/payments/providers/streampay.provider.ts#L153-L159) |
+| نافذة ٣٠٠ ثانية لطابع الوقت تمنع إعادة التشغيل (replay) | [`streampay.provider.ts:21`](apps/api/src/modules/payments/providers/streampay.provider.ts#L21) |
+| مطابقة المبلغ الوارد بالمطلوب قبل التسوية، وتنبيه عند الاختلاف | [`payments.service.ts:468-478`](apps/api/src/modules/payments/payments.service.ts#L468-L478) |
+| الإنتاج يرفض الإقلاع ما لم تكن البوابة StreamPay | [`env.validation.ts:173-175`](apps/api/src/config/env.validation.ts#L173-L175) |
+| Moyasar تُغلق نفسها في الإنتاج حتى يُطبَّق تحقق توقيعها | [`moyasar.provider.ts:92-96`](apps/api/src/modules/payments/providers/moyasar.provider.ts#L92-L96) |
+| بوابة الاختبار (mock) مُغلقة في الإنتاج | [`mock.provider.ts:40-41`](apps/api/src/modules/payments/providers/mock.provider.ts#L40-L41) |
+| «مال بلا سجلّ» يُنبَّه عليه بدل أن يُبتلع صامتاً | [`payments.service.ts:865-873`](apps/api/src/modules/payments/payments.service.ts#L865-L873) |
 
-## Checks Run After Fixes
+### الهوية والوصول
 
-Passed:
+- التسجيل العام يُنشئ حسابات `STUDENT` فقط — لا ترقية ذاتية لمرشد أو سفير.
+- التحقق من JWT يُعيد تحميل المستخدم فيرفض المحذوف وغير النشط، ويقرأ الدور
+  والصلاحيات من القاعدة لا من الرمز.
+- تغيير الدور أو الحالة يُبطل رموز التجديد القائمة.
+- صلاحيات المال مفصولة بدرجات: `FINANCE_READ` / `FINANCE_RECORD` /
+  `FINANCE_REFUND` / `FINANCE_REFUND_OVERRIDE` — ومانح الأولى لا يمنح الأخيرة
+  بلا قصد ([`packages/constants/src/index.ts:38-47`](packages/constants/src/index.ts#L38-L47)).
+- تقارير التعلّم محجوزة للأدمن (`@Roles(ADMIN)`) لا لصلاحية المال: المحاسب لا
+  شأن له بنسب الإكمال والحضور.
 
-- `vitest run` directly via `node_modules/.bin`: 7 files, 19 tests.
-- `tsc --noEmit` for `packages/constants`, `packages/types`, `packages/validators`, `apps/api`, and `apps/web`.
-- ESLint for API and web. API has 3 warnings only in payment-provider files intentionally left untouched.
-- Package builds for shared packages.
-- `nest build` for API.
-- `next build` for web.
-- `prisma generate`
-- `prisma validate`
-- `pnpm audit --prod --audit-level=moderate`
+### السطح والترويسات
 
-## Launch Checklist
+- Swagger معطَّل في الإنتاج ([`main.ts:89`](apps/api/src/main.ts#L89)).
+- Socket.io مقيّد بـ`WEB_ORIGIN`.
+- سياسة CSP بالهاش ومصدر ترويسات واحد ([`security-headers.ts`](apps/api/src/config/security-headers.ts)).
+- Sentry يحجب الكوكيز وعناوين IP ومحتوى الحقول (`sendDefaultPii: false`)،
+  ويُسقِط الحمولة الحسّاسة عبر [`sentry-scrub.ts`](apps/api/src/sentry-scrub.ts).
+- PostHog لا يُحمَّل أصلاً بلا مفتاح، ويُعرِّف بالمعرّف وحده — لا بريد ولا اسم
+  ([`analytics.ts:43-51`](apps/web/lib/analytics.ts#L43-L51)).
 
-- Connect and verify the real payment gateway before accepting paid production traffic.
-- Configure production env secrets: JWT secrets, `WEB_ORIGIN`, DB URL, payment secrets, and password reset delivery webhook.
-- Keep mock payment disabled outside local development once real payment is active.
-- Add a real certificate PDF renderer/storage flow if downloadable certificates are required at launch.
-- Implement secure signed uploads before enabling R2 file upload.
-- Run staging browser flows for registration, login, role routing, free enrollment, course playback, quiz, assignment, progress, certificates, admin, mentor, and ambassador dashboards.
+### البيانات والاستمرارية
+
+- نسخة يومية مشفّرة بـAES256 (`gpg --symmetric`)، ونسخة خارجية على Cloudflare R2
+  ([`backup.yml`](.github/workflows/backup.yml)، [`backup-db.sh`](scripts/backup-db.sh)).
+- هجرات الإنتاج تُطبَّق آلياً بعد نجاح كل الفحوص، وتفشل صراحةً بلا
+  `MIGRATE_DATABASE_URL` بدل أن تُتخطّى صامتة
+  ([`ci.yml:193-202`](.github/workflows/ci.yml#L193-L202)).
+- رفع الملفات يمرّ بروابط موقّعة (`getUploadUrl`) لا بمفتاح مكشوف للمتصفح.
+
+### ما يحرس هذه الضوابط
+
+مسار CI يمنع الانحدار في كل دفعة: فحص وأنواع ووحدات وبناء، ثم اختبارات e2e
+تشغّل تطبيق Nest كاملاً فوق **PostgreSQL 18 حقيقي**، ثم Playwright في متصفّح
+فعلي. ووظيفة e2e تضبط `REQUIRE_E2E_DATABASE=1` فيفشل كل ملف إن ضاع رابط
+القاعدة — بدل أن تمرّ مئات الحالات «خضراء» وهي لم تعمل.
+
+## بنود مفتوحة
+
+| البند | الحالة | الأثر |
+|---|---|---|
+| **تحقق توقيع Moyasar** | مؤجَّل بقرار | لا أثر إنتاجي: البوابة مُغلقة في الإنتاج، والإقلاع مرفوض بغير StreamPay. يلزم قبل أي تفعيل لها. |
+| **تمرين استعادة (Restore Drill)** | لم يُجرَ | نسخةٌ لم تُستعَد مرّة ليست نسخةً مُثبَتة. راجع [`docs/operations/backups.md`](docs/operations/backups.md). |
+| **`BUNNY_STREAM_TOKEN_KEY`** | معلّق | روابط الفيديو الموقّعة تعتمد عليه. |
+| **تدقيق التبعيات** | بند واحد منخفض الخطورة | `pnpm audit --prod --audit-level=moderate` يمرّ. |
+
+> **تحذير تشغيلي:** نجاح وظيفة النسخ الاحتياطي **لا يعني** أن نسخة أُخذت.
+> الوظيفة تبقى خضراء عمداً عند نقص الأسرار وتكتفي بـ`::warning::` وملخّص صريح
+> ([`backup.yml:52-57`](.github/workflows/backup.yml#L52-L57)). تحقّق من وجود
+> الأثر ومن نسخة R2 — لا من لون الوظيفة.
+
+## قائمة الإطلاق
+
+- [ ] ضبط أسرار الإنتاج: مفاتيح JWT، `WEB_ORIGIN`، رابط القاعدة، أسرار
+      StreamPay، ورابط تسليم إعادة تعيين كلمة المرور.
+- [ ] ضبط `BACKUP_DATABASE_URL` و`BACKUP_ENCRYPTION_PASSPHRASE` ومفاتيح R2،
+      ثم **التحقق من أثر التشغيل نفسه**.
+- [ ] إجراء تمرين استعادة كامل على قاعدة رميّة.
+- [ ] ضبط `NEXT_PUBLIC_SENTRY_DSN` و`NEXT_PUBLIC_POSTHOG_KEY` في **بيئة
+      البناء** — الواجهة تُصدَّر ثابتة، فالمفتاحان يُقرآن وقت البناء لا وقت
+      التشغيل، وغيابهما يعني صمتاً تاماً بلا خطأ ظاهر.
+- [ ] تشغيل رحلات المتصفح على بيئة تجريبية: التسجيل، الدخول، توجيه الأدوار،
+      التسجيل المجاني، تشغيل الدرس، الاختبار، الواجب، التقدّم، الشهادات،
+      ولوحات الأدمن والمرشد والسفير.

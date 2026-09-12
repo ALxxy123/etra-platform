@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { BadgePercent, ChartColumn, CheckCircle2, Hourglass, ReceiptText, Undo2, UserPlus, Wallet } from "lucide-react";
+import { Award, BadgePercent, CalendarCheck, ChartColumn, CheckCircle2, GraduationCap, Hourglass, PlayCircle, ReceiptText, Timer, Undo2, UserPlus, Users, Wallet } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "../../components/Button/Button";
 import { Card } from "../../components/Card/Card";
@@ -73,6 +73,81 @@ const EMPTY_COUPON_REPORT: CouponReport = {
   totalRevenueWithCoupon: 0,
 };
 
+/** رحلة ما بعد الشراء — مقروءة من جداول التعلّم لا من أحداث قياس خارجية. */
+type LearningCourseRow = {
+  courseId: string;
+  title: string;
+  slug: string | null;
+  enrolled: number;
+  started: number;
+  completed: number;
+  completionRatePct: number;
+};
+
+type LearningReport = {
+  activation: {
+    windowHours: number;
+    paidLearners: number;
+    startedAnyTime: number;
+    activatedInWindow: number;
+    activationRatePct: number;
+  };
+  completion: {
+    enrolled: number;
+    started: number;
+    completed: number;
+    completionRatePct: number;
+    certificatesIssued: number;
+  };
+  engagement: { activeLearners: number; lessonsCompleted: number };
+  attendance: {
+    sessionsHeld: number;
+    seatsEligible: number;
+    seatsAttended: number;
+    attendanceRatePct: number;
+  };
+  review: {
+    reviewed: number;
+    medianHours: number | null;
+    p90Hours: number | null;
+    pending: number;
+    oldestPendingHours: number | null;
+  };
+  courses: LearningCourseRow[];
+};
+
+const EMPTY_LEARNING: LearningReport = {
+  activation: {
+    windowHours: 48,
+    paidLearners: 0,
+    startedAnyTime: 0,
+    activatedInWindow: 0,
+    activationRatePct: 0,
+  },
+  completion: {
+    enrolled: 0,
+    started: 0,
+    completed: 0,
+    completionRatePct: 0,
+    certificatesIssued: 0,
+  },
+  engagement: { activeLearners: 0, lessonsCompleted: 0 },
+  attendance: {
+    sessionsHeld: 0,
+    seatsEligible: 0,
+    seatsAttended: 0,
+    attendanceRatePct: 0,
+  },
+  review: {
+    reviewed: 0,
+    medianHours: null,
+    p90Hours: null,
+    pending: 0,
+    oldestPendingHours: null,
+  },
+  courses: [],
+};
+
 const REPORT_RANGES = [
   { days: 7, label: "آخر ٧ أيام", granularity: "day" },
   { days: 30, label: "آخر ٣٠ يوماً", granularity: "day" },
@@ -92,6 +167,17 @@ function changeTrend(
     direction: pct >= 0 ? "up" : "down",
     text: `${sign}${formatArNumber(pct)}٪ عن الفترة السابقة`,
   };
+}
+
+/**
+ * زمنٌ لا يعرفه الخادم يبقى شرطة — لا صفراً. صفر ساعة يُقرأ «يُراجَع فوراً»
+ * وهو أبعد ما يكون عن «لا تسليم مُراجَع بعد».
+ */
+function hoursText(value: number | null): string {
+  if (value === null) return "—";
+  if (value < 1) return `${formatArNumber(Math.round(value * 60))} دقيقة`;
+  if (value < 48) return `${formatArNumber(value)} ساعة`;
+  return `${formatArNumber(Math.round(value / 24))} يوم`;
 }
 
 function AdminReportResourceState<T>({
@@ -150,10 +236,19 @@ export function AdminReports() {
     isEmpty: () => false,
     errorMessage: "تعذّر تحميل تقرير الكوبونات",
   });
+  // محجوز للأدمن في الخادم (`@Roles(ADMIN)`)، و`DashboardLayout` يحوّل كل دور
+  // آخر إلى لوحته قبل الوصول إلى هنا — فحصٌ ثالث في الشاشة كان سيبقى ميتاً.
+  const learningResource = useBackendResource({
+    path: `/reports/admin/learning?${query}&limit=10`,
+    initial: EMPTY_LEARNING,
+    isEmpty: () => false,
+    errorMessage: "تعذّر تحميل تقرير رحلة التعلّم",
+  });
   const overview = overviewResource.data;
   const series = seriesResource.data;
   const topCourses = topCoursesResource.data;
   const coupons = couponsResource.data;
+  const learning = learningResource.data;
 
   const chartData = series.map((point) => ({
     label: bucketLabel(point.bucket, range.granularity),
@@ -370,6 +465,171 @@ export function AdminReports() {
           )}
         </Card>
       </div>
+
+      {/* قسم مستقلّ عن أقسام المال: فشله لا يُفرغ الصفحة، لأن التقرير المالي
+          فوقه صالحٌ سواء وصل هذا أم لا. */}
+      <section style={{ marginTop: 32 }}>
+          <h2 className="etra-h4" style={{ marginBottom: 4 }}>
+            رحلة التعلّم
+          </h2>
+          <p className="etra-small" style={{ marginBottom: 16, opacity: 0.75 }}>
+            ما يحدث بعد الشراء — مقروء من سجلّات التقدّم والحضور والمراجعة.
+          </p>
+
+          {learningResource.status !== "success" ? (
+            <Card>
+              <DashboardResourceState
+                state={learningResource}
+                emptyTitle="لا بيانات تعلّم في هذه الفترة"
+                onRetry={learningResource.retry}
+              >
+                {() => null}
+              </DashboardResourceState>
+            </Card>
+          ) : (
+            <>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(4, 1fr)",
+                  gap: 16,
+                }}
+                className="dash-grid-4"
+              >
+                <StatCard
+                  icon={<PlayCircle size={18} strokeWidth={1.8} aria-hidden />}
+                  label={`تفعيل خلال ${formatArNumber(learning.activation.windowHours)} ساعة`}
+                  value={`${formatArNumber(learning.activation.activationRatePct)}٪`}
+                  trend={
+                    learning.activation.paidLearners
+                      ? {
+                          direction: "up",
+                          text: `${formatArNumber(learning.activation.activatedInWindow)} من ${formatArNumber(learning.activation.paidLearners)} دافع`,
+                        }
+                      : undefined
+                  }
+                />
+                <StatCard
+                  icon={<GraduationCap size={18} strokeWidth={1.8} aria-hidden />}
+                  label="نسبة الإكمال"
+                  value={`${formatArNumber(learning.completion.completionRatePct)}٪`}
+                  trend={
+                    learning.completion.started
+                      ? {
+                          direction: "up",
+                          text: `${formatArNumber(learning.completion.completed)} من ${formatArNumber(learning.completion.started)} بدؤوا`,
+                        }
+                      : undefined
+                  }
+                />
+                <StatCard
+                  icon={<CalendarCheck size={18} strokeWidth={1.8} aria-hidden />}
+                  label="حضور الجلسات"
+                  value={`${formatArNumber(learning.attendance.attendanceRatePct)}٪`}
+                  trend={
+                    learning.attendance.sessionsHeld
+                      ? {
+                          direction: "up",
+                          text: `${formatArNumber(learning.attendance.sessionsHeld)} جلسة منعقدة`,
+                        }
+                      : undefined
+                  }
+                />
+                <StatCard
+                  icon={<Timer size={18} strokeWidth={1.8} aria-hidden />}
+                  label="وسيط زمن المراجعة"
+                  value={hoursText(learning.review.medianHours)}
+                  trend={
+                    learning.review.p90Hours !== null
+                      ? {
+                          direction:
+                            learning.review.p90Hours > 48 ? "down" : "up",
+                          text: `الأبطأ ١٠٪: ${hoursText(learning.review.p90Hours)}`,
+                        }
+                      : undefined
+                  }
+                />
+              </div>
+
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(4, 1fr)",
+                  gap: 16,
+                  marginTop: 16,
+                }}
+                className="dash-grid-4"
+              >
+                <StatCard
+                  icon={<Users size={18} strokeWidth={1.8} aria-hidden />}
+                  label="طلاب نشطون"
+                  value={formatArNumber(learning.engagement.activeLearners)}
+                />
+                <StatCard
+                  icon={<CheckCircle2 size={18} strokeWidth={1.8} aria-hidden />}
+                  label="دروس أُكملت"
+                  value={formatArNumber(learning.engagement.lessonsCompleted)}
+                />
+                <StatCard
+                  icon={<Award size={18} strokeWidth={1.8} aria-hidden />}
+                  label="شهادات صدرت"
+                  value={formatArNumber(learning.completion.certificatesIssued)}
+                />
+                <StatCard
+                  icon={<Hourglass size={18} strokeWidth={1.8} aria-hidden />}
+                  label="تسليمات تنتظر مراجعة"
+                  value={formatArNumber(learning.review.pending)}
+                  trend={
+                    learning.review.oldestPendingHours !== null
+                      ? {
+                          direction:
+                            learning.review.oldestPendingHours > 72
+                              ? "down"
+                              : "up",
+                          text: `أقدمها منذ ${hoursText(learning.review.oldestPendingHours)}`,
+                        }
+                      : undefined
+                  }
+                />
+              </div>
+
+              <Card style={{ marginTop: 24 }}>
+                <h3 className="etra-h4">التسرّب حسب المعسكر</h3>
+                <Table
+                  rowKey={(r) => r.courseId}
+                  columns={[
+                    { key: "t", header: "المعسكر", render: (r) => r.title },
+                    {
+                      key: "e",
+                      header: "سجّلوا",
+                      render: (r) => formatArNumber(r.enrolled),
+                    },
+                    {
+                      key: "s",
+                      header: "بدؤوا",
+                      render: (r) => formatArNumber(r.started),
+                    },
+                    {
+                      key: "c",
+                      header: "أكملوا",
+                      render: (r) => formatArNumber(r.completed),
+                    },
+                    {
+                      key: "p",
+                      header: "نسبة الإكمال",
+                      render: (r) =>
+                        `${formatArNumber(r.completionRatePct)}٪`,
+                    },
+                  ]}
+                  rows={learning.courses}
+                />
+                {!learning.courses.length ? (
+                  <AdminEmpty text="لا تسجيلات في هذه الفترة." />
+                ) : null}
+              </Card>
+            </>
+          )}
+      </section>
     </Container>
   );
 }

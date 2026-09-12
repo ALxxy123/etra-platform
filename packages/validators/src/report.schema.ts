@@ -37,6 +37,18 @@ export const topCoursesQuerySchema = withRangeRules(
 export type TopCoursesQuery = z.infer<typeof topCoursesQuerySchema>;
 
 /**
+ * تقرير رحلة التعلّم. `limit` يقصّ تفصيل المعسكرات وحده — الأرقام العلوية
+ * تغطّي المدى كاملاً مهما كان عدد المعسكرات.
+ */
+export const learningReportQuerySchema = withRangeRules(
+  z.object({
+    ...rangeShape,
+    limit: z.coerce.number().int().positive().max(50).default(10),
+  }),
+);
+export type LearningReportQuery = z.infer<typeof learningReportQuerySchema>;
+
+/**
  * ترقيم سجلّ مبيعات المرشد. لا مدى زمني هنا: `totalAmount` و`series` نطاقهما
  * مثبَّت في الخدمة (كل التاريخ، وستة أشهر)، و`rows` وحدها تُرقَّم.
  */

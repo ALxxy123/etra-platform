@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Badge } from '../Badge/Badge'
 import { PlainProse } from '../PlainProse/PlainProse'
+import { AnalyticsEvent, track } from '../../../lib/analytics'
 import { backendErrorMessage, backendPost } from '../../lib/backendClient'
 import { formatBootcampDateTime } from '../../lib/bootcamps'
 import {
@@ -130,6 +131,11 @@ export function BootcampCourseWork({ work }: { work: BootcampCourseWorkState }) 
         await backendPost(`/assignments/${row.id}/submit`, {
           content: content || undefined,
           fileUrl: fileUrl ? safeExternalUrl(fileUrl) : undefined,
+        })
+        track(AnalyticsEvent.ASSIGNMENT_SUBMITTED, {
+          assignmentId: row.id,
+          kind: row.kind,
+          withFile: Boolean(fileUrl),
         })
         setSaves((state) => ({ ...state, [row.id]: { kind: 'ok', message: 'وصل تسليمك إلى المرشد.' } }))
         setOpen((current) => ({ ...current, [row.id]: false }))

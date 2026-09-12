@@ -311,11 +311,26 @@
     width: min(300px, 86vw);
     background: #ffffff;
     box-shadow: -18px 0 48px rgba(23, 20, 31, 0.18);
-    transform: translateX(105%);
+    /*
+     * `translateX` مادّي لا منطقي، و`inset-inline-end` في RTL هو الحافة
+     * **اليسرى**. فدفعُ الدرج المغلق بـ`+105%` كان يُخرجه من الجهة المقابلة:
+     * يقف خارج الصفحة يميناً بدل أن يختفي يساراً، فيولّد تمريراً أفقياً
+     * للوحة كلّها على الجوال (١٤٢px) — تنزاح معه كل شاشات اللوحة.
+     *
+     * المتغيّر لا `transform` مباشرةً: `.dash-drawer--open` يبقى هو من يكتب
+     * `transform`، فلا تتضارب الخصوصية بين الاتجاهين.
+     */
+    --dash-drawer-out: -105%;
+    transform: translateX(var(--dash-drawer-out));
     visibility: hidden;
     transition:
       transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
       visibility 0s linear 0.28s;
+  }
+
+  /* الواجهة عربية (`dir="rtl"`)، وهذا يُبقيها سليمة لو صُيِّرت بـLTR يوماً. */
+  [dir='ltr'] .dash-drawer {
+    --dash-drawer-out: 105%;
   }
 
   .dash-drawer--open {

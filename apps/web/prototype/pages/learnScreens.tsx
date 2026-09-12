@@ -14,6 +14,7 @@ import {
   backendPost,
 } from '../lib/backendClient'
 import { formatArNumber, formatArPercent, formatLessonsCount } from '../lib/formatAr'
+import { AnalyticsEvent, track } from '../../lib/analytics'
 import './student-dashboard.css'
 import './learn.css'
 
@@ -605,6 +606,22 @@ export function StudentLessonPage({
     savedProgress?.watchedSeconds ?? 0,
   )
 
+  /*
+   * فتحُ درسٍ ليس تقدّماً: `lesson_progress` لا يُنشأ صفّه إلا بأول حفظ، فدرسٌ
+   * فُتح وتُرك لا يترك أثراً في القاعدة أبداً. هذا الحدث هو الشيء الوحيد الذي
+   * يفصل «لم يفتحه» عن «فتحه ولم يكمله» — وهما تسرّبان مختلفان تماماً.
+   *
+   * وفي المعاينة لا يُرسل: المرشد يتفقّد درسه، لا يتعلّمه.
+   */
+  useEffect(() => {
+    if (!lesson || preview) return
+    track(AnalyticsEvent.LESSON_STARTED, {
+      courseId,
+      lessonId: lesson.id,
+      alreadyCompleted: alreadyDone,
+    })
+  }, [alreadyDone, courseId, lesson, preview])
+
   const needed = lesson ? requiredSeconds(lesson) : 0
   const canComplete = !lesson ? false : needed === 0 || seconds >= needed
 
@@ -619,6 +636,12 @@ export function StudentLessonPage({
         { lessonId: lesson.id, watchedSeconds: seconds, completed: true },
       )
       progress.reload()
+      track(AnalyticsEvent.LESSON_COMPLETED, {
+        courseId,
+        lessonId: lesson.id,
+        watchedSeconds: seconds,
+        courseCompleted: result.completed,
+      })
       setNotice({
         tone: 'ok',
         text: result.completed
