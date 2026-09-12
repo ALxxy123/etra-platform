@@ -21,6 +21,7 @@ import {
   needsAccessWindow,
 } from './enrollment-access-policy';
 import { LifecycleService } from '../lifecycle/lifecycle.service';
+import { StaffAlertsService } from '../staff-alerts/staff-alerts.service';
 
 @Injectable()
 export class EnrollmentsService {
@@ -32,6 +33,7 @@ export class EnrollmentsService {
     private readonly roster: BootcampRosterService,
     private readonly badges: BadgeDispatcher,
     private readonly lifecycle: LifecycleService,
+    private readonly staffAlerts: StaffAlertsService,
   ) {}
 
   /** تسجيل مباشر (للدورات المجانية) أو يُستدعى من PaymentsService بعد الدفع */
@@ -323,6 +325,16 @@ export class EnrollmentsService {
     });
     // رسالة التأكيد بتاريخي البداية والنهاية — لا تُرسل لتسجيل منتهٍ.
     if (!expired) await this.lifecycle.enrollmentActivated(enrollment.id);
+
+    /*
+     * تنبيه الفريق (أدمن + مرشد المعسكر) بمشترك جديد. بعد كل ما سبق عمداً:
+     * الوصول والإشعار والتسجيل تمّت، فما يلي إخبارٌ لا شرطٌ لها. والدالة لا
+     * ترمي، فتعثّر البريد لا يُعلّم تسوية الدفعة متعثّرة فتُعاد بلا داعٍ.
+     */
+    await this.staffAlerts.enrollmentActivated({
+      enrollmentId: enrollment.id,
+      joinMethod: options.allowPaid ? 'PURCHASE' : 'FREE',
+    });
 
     return enrollment;
   }

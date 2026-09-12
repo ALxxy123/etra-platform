@@ -20,6 +20,7 @@ import {
   needsAccessWindow,
 } from "../enrollments/enrollment-access-policy";
 import { LifecycleService } from "../lifecycle/lifecycle.service";
+import { StaffAlertsService } from "../staff-alerts/staff-alerts.service";
 export interface GrantAccessInput {
   studentId: string;
   courseId: string;
@@ -36,6 +37,7 @@ export class AccessGrantsService {
     private readonly bootcamps: BootcampsService,
     private readonly notifications: NotificationsService,
     private readonly lifecycle: LifecycleService,
+    private readonly staffAlerts: StaffAlertsService,
   ) {}
 
   async grant(input: GrantAccessInput, actorId: string): Promise<AccessGrant> {
@@ -199,6 +201,16 @@ export class AccessGrantsService {
           dedupeKey: `access-grant:${grant.id}`,
         });
         await this.lifecycle.enrollmentActivated(enrollment.id);
+        /*
+         * المرشد يحتاج أن يعرف من دخل معسكره ولو لم يدفع — والمنحة تُذكر
+         * بوصفها منحة في نصّ الرسالة فلا تُقرأ بيعاً. معرّف المنحة هو مفتاح
+         * منع التكرار: هذه الدالة يُعيدها جدولُ المزامنة كل دقيقة.
+         */
+        await this.staffAlerts.enrollmentActivated({
+          enrollmentId: enrollment.id,
+          joinMethod: "GRANT",
+          sourceId: grant.id,
+        });
       }
       const latest = await this.prisma.enrollment.findUnique({
         where: {

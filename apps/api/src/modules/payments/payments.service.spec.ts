@@ -95,6 +95,12 @@ function buildService(options: {
     reverseMentorShare: vi.fn().mockResolvedValue(null),
   };
 
+  // تنبيه الفريق باشتراك جديد — خطوة تسويةٍ لا ترمي.
+  const staffAlerts = {
+    subscriptionActivated: vi.fn().mockResolvedValue(undefined),
+    enrollmentActivated: vi.fn().mockResolvedValue(undefined),
+  };
+
   const service = new PaymentsService(
     prisma as never,
     { get: () => undefined } as never,
@@ -112,10 +118,12 @@ function buildService(options: {
     bootcamps as never,
     { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
     { run: (_id: string, work: () => Promise<unknown>) => work() } as never,
+    staffAlerts as never,
   );
 
   return {
     service,
+    staffAlerts,
     wallet,
     prisma,
     subscriptions,
@@ -234,6 +242,10 @@ describe("PaymentsService — الكوبونات", () => {
       } as never,
       { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
       { run: (_id: string, work: () => Promise<unknown>) => work() } as never,
+      {
+        subscriptionActivated: vi.fn().mockResolvedValue(undefined),
+        enrollmentActivated: vi.fn().mockResolvedValue(undefined),
+      } as never,
     );
     return { service, prisma, coupons, provider, enrollments };
   }

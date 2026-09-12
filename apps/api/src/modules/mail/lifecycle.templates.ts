@@ -1,5 +1,20 @@
 import type { MailMessage } from './mail.service';
-import { button, escapeHtml, layout, note, row, webOrigin } from './mail.templates';
+import {
+  button,
+  escapeHtml,
+  layout,
+  note,
+  riyadhDateTime,
+  row,
+  siteLink,
+} from './mail.templates';
+
+/*
+ * مساعدان عامّان سكنا هنا قبل أن تحتاجهما قوالب أخرى، فانتقلا إلى
+ * `mail.templates.ts`. يُعاد تصديرهما من هنا كي تبقى مواضع الاستيراد القائمة
+ * عاملة — ولا نسخة ثانية منهما.
+ */
+export { riyadhDateTime, siteLink };
 
 /**
  * قوالب رسائل رحلة المتعلّم.
@@ -78,46 +93,9 @@ function num(data: Record<string, unknown>, key: string): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-/** تاريخ ووقت بتوقيت الرياض بالتقويم الميلادي — «١٠ نوفمبر ٢٠٢٦ في ٩:٠٠ م». */
-export function riyadhDateTime(value: unknown): string | null {
-  if (typeof value !== 'string' && !(value instanceof Date)) return null;
-  const parsed = new Date(value);
-  if (!Number.isFinite(parsed.getTime())) return null;
-  return new Intl.DateTimeFormat('ar-SA', {
-    dateStyle: 'long',
-    timeStyle: 'short',
-    timeZone: 'Asia/Riyadh',
-    calendar: 'gregory',
-  }).format(parsed);
-}
-
 function riyadhFact(label: string, value: unknown): Fact[] {
   const formatted = riyadhDateTime(value);
   return formatted ? [[label, `${formatted} بتوقيت الرياض`]] : [];
-}
-
-/**
- * رابط داخل المنصة فقط. أي أصلٍ آخر أو بروتوكول غير http(s) أو اسم مستخدم في
- * الرابط يسقط إلى المسار الافتراضي — بياناتٌ مخزّنة لا تصير بوابة تصيّد.
- */
-export function siteLink(input: string | undefined, fallback: string): string {
-  const origin = new URL(webOrigin()).origin;
-  if (input) {
-    try {
-      const url = new URL(input, origin);
-      if (
-        url.origin === origin &&
-        (url.protocol === 'https:' || url.protocol === 'http:') &&
-        !url.username &&
-        !url.password
-      ) {
-        return url.toString();
-      }
-    } catch {
-      // الرابط غير الصالح لا يدخل رسالة
-    }
-  }
-  return new URL(fallback, origin).toString();
 }
 
 function money(data: Record<string, unknown>): string | null {

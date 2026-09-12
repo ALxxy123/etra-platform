@@ -18,6 +18,7 @@ import { RealtimeModule } from './modules/realtime/realtime.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { MailModule } from './modules/mail/mail.module';
 import { LifecycleModule } from './modules/lifecycle/lifecycle.module';
+import { StaffAlertsModule } from './modules/staff-alerts/staff-alerts.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { ModerationModule } from './modules/moderation/moderation.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
@@ -70,6 +71,7 @@ import { SeoModule } from './modules/seo/seo.module';
     NotificationsModule,
     MailModule,
     LifecycleModule,
+    StaffAlertsModule,
     SettingsModule,
     ModerationModule,
     InvoicesModule,

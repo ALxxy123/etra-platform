@@ -18,6 +18,8 @@ function serviceWithPrisma(prisma: unknown) {
     { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
     // رسائل الرحلة — جدولتها لا تمسّ نتيجة التسجيل
     { mode: 'live', enrollmentActivated: vi.fn().mockResolvedValue(undefined) } as never,
+    // تنبيه الفريق — إخبارٌ بعد التسجيل، لا يمسّ نتيجته
+    { enrollmentActivated: vi.fn().mockResolvedValue(undefined) } as never,
   );
 }
 
@@ -326,6 +328,7 @@ describe('roster failure boundaries', () => {
       {} as never,
       roster as never,
       {} as never,
+      { enrollmentActivated: vi.fn().mockResolvedValue(undefined) } as never,
       { enrollmentActivated: vi.fn().mockResolvedValue(undefined) } as never,
     );
     return { service, prisma, roster };

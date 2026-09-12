@@ -36,6 +36,43 @@ function logoUrl(): string {
   return `${webOrigin()}/logo-email.png`;
 }
 
+/** تاريخ ووقت بتوقيت الرياض بالتقويم الميلادي — «١٠ نوفمبر ٢٠٢٦ في ٩:٠٠ م». */
+export function riyadhDateTime(value: unknown): string | null {
+  if (typeof value !== 'string' && !(value instanceof Date)) return null;
+  const parsed = new Date(value);
+  if (!Number.isFinite(parsed.getTime())) return null;
+  return new Intl.DateTimeFormat('ar-SA', {
+    dateStyle: 'long',
+    timeStyle: 'short',
+    timeZone: 'Asia/Riyadh',
+    calendar: 'gregory',
+  }).format(parsed);
+}
+
+/**
+ * رابط داخل المنصة فقط. أي أصلٍ آخر أو بروتوكول غير http(s) أو اسم مستخدم في
+ * الرابط يسقط إلى المسار الافتراضي — بياناتٌ مخزّنة لا تصير بوابة تصيّد.
+ */
+export function siteLink(input: string | undefined, fallback: string): string {
+  const origin = new URL(webOrigin()).origin;
+  if (input) {
+    try {
+      const url = new URL(input, origin);
+      if (
+        url.origin === origin &&
+        (url.protocol === 'https:' || url.protocol === 'http:') &&
+        !url.username &&
+        !url.password
+      ) {
+        return url.toString();
+      }
+    } catch {
+      // الرابط غير الصالح لا يدخل رسالة
+    }
+  }
+  return new URL(fallback, origin).toString();
+}
+
 /**
  * الهيكل المشترك لكل رسائل المنصة.
  *
