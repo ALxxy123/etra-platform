@@ -9,7 +9,7 @@ import {
 } from 'recharts'
 import { ClipboardList, TrendingUp, Users, Wallet } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { Avatar } from '../components/Avatar/Avatar'
 import { ImageUploader } from '../components/ImageUploader/ImageUploader'
 import { Badge } from '../components/Badge/Badge'
@@ -532,12 +532,32 @@ export function MentorHome() {
 
 export function MentorStudents() {
   const { students } = useMentorData()
+  const navigate = useNavigate()
   const [search, setSearch] = useState('')
   const [track, setTrack] = useState('all')
+  const [startingChatId, setStartingChatId] = useState<string | null>(null)
+  const [chatError, setChatError] = useState('')
+
+  async function startChat(studentId: string) {
+    if (startingChatId) return
+    setStartingChatId(studentId)
+    setChatError('')
+    try {
+      const conversation = await backendPost<{ id: string }>('/chat/conversations', {
+        userId: studentId,
+      })
+      navigate(`/mentor/chat/${conversation.id}`)
+    } catch (error) {
+      setChatError(backendErrorMessage(error, 'تعذّر فتح المحادثة مع الطالب'))
+    } finally {
+      setStartingChatId(null)
+    }
+  }
 
   return (
     <Container>
       <PageHeader title="طلابي" />
+      {chatError ? <p role="alert" className="mentor-empty-line">{chatError}</p> : null}
       <DashboardResourceState
         state={students}
         emptyTitle="لا يوجد طلاب مرتبطون بك حالياً"
@@ -640,13 +660,23 @@ export function MentorStudents() {
                       key: 'action',
                       header: '',
                       render: (r) => (
-                        <Button
-                          to={`/mentor/students/${r.id}`}
-                          size="sm"
-                          variant="ghost"
-                        >
-                          عرض
-                        </Button>
+                        <div className="mentor-inline-actions">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={startingChatId !== null}
+                            onClick={() => void startChat(r.id)}
+                          >
+                            {startingChatId === r.id ? 'جارٍ الفتح…' : 'مراسلة'}
+                          </Button>
+                          <Button
+                            to={`/mentor/students/${r.id}`}
+                            size="sm"
+                            variant="ghost"
+                          >
+                            عرض
+                          </Button>
+                        </div>
                       ),
                     },
                   ]}
@@ -666,6 +696,9 @@ export function MentorStudents() {
 
 export function MentorStudentDetail() {
   const { id } = useParams<{ id: string }>()
+  const navigate = useNavigate()
+  const [chatBusy, setChatBusy] = useState(false)
+  const [chatError, setChatError] = useState('')
   const student = useBackendResource({
     path: id ? `/users/mentor/students/${id}` : null,
     initial: EMPTY_STUDENT_DETAIL,
@@ -673,8 +706,25 @@ export function MentorStudentDetail() {
     errorMessage: 'تعذّر تحميل بيانات الطالب',
   })
 
+  async function startChat() {
+    if (!id || chatBusy) return
+    setChatBusy(true)
+    setChatError('')
+    try {
+      const conversation = await backendPost<{ id: string }>('/chat/conversations', {
+        userId: id,
+      })
+      navigate(`/mentor/chat/${conversation.id}`)
+    } catch (error) {
+      setChatError(backendErrorMessage(error, 'تعذّر فتح المحادثة مع الطالب'))
+    } finally {
+      setChatBusy(false)
+    }
+  }
+
   return (
     <Container>
+      {chatError ? <p role="alert" className="mentor-empty-line">{chatError}</p> : null}
       <DashboardResourceState
         state={student}
         emptyTitle="لم يتم تحديد طالب"
@@ -690,7 +740,10 @@ export function MentorStudentDetail() {
                 <h2>{data.fullName}</h2>
                 <p>{data.email}</p>
                 <div className="mentor-inline-actions">
-                  <Button to="/mentor/sessions" variant="primary">
+                  <Button variant="primary" disabled={chatBusy} onClick={() => void startChat()}>
+                    {chatBusy ? 'جارٍ فتح المحادثة…' : 'إرسال رسالة'}
+                  </Button>
+                  <Button to="/mentor/sessions" variant="secondary">
                     جدولة جلسة
                   </Button>
                 </div>

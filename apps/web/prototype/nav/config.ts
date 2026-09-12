@@ -79,10 +79,7 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
         icon: CalendarDays,
       },
       { to: "/student/community", label: "المجتمع", icon: MessagesSquare },
-      // أُخفيت «المحادثات»: `POST /chat/conversations` بلا مستهلك، فلا سبيل
-      // لبدء محادثة. الشاشة تقرأ وترسل وتعلّم مقروءاً، وحالتها الفارغة كانت
-      // تُحيل المستخدم إلى زرّ لا وجود له في صفحة المرشد ولا الدعم.
-      // **شرط الإعادة:** زرّ «راسل مرشدك» ينشئ محادثة.
+      { to: "/student/chat", label: "المحادثات", icon: MessageCircle },
     ],
   },
   {
@@ -102,6 +99,7 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/mentor", label: "الرئيسية", icon: Home },
       { to: "/mentor/students", label: "طلابي", icon: Users },
+      { to: "/mentor/chat", label: "المحادثات", icon: MessageCircle },
     ],
   },
   {
