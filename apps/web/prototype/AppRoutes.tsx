@@ -264,6 +264,7 @@ export function AppRoutes() {
           <Route path="community" element={<StudentCommunity />} />
           <Route path="community/:id" element={<StudentThreadDetail />} />
           <Route path="chat" element={<StudentChat />} />
+          <Route path="chat/:conversationId" element={<StudentChat />} />
           <Route path="notifications" element={<StudentNotifications />} />
           <Route path="profile" element={<StudentProfile />} />
           <Route path="email-preferences" element={<StudentEmailPreferences />} />

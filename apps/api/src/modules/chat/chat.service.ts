@@ -2,12 +2,16 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { ROLES, SOCKET_EVENTS } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
 import { ModerationService } from '../moderation/moderation.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { PrismaService } from '../../database/prisma/prisma.service';
+import { MailService } from '../mail/mail.service';
+import { chatMessageEmail } from './chat-mail.template';
 import { ChatAccessService } from './chat-access.service';
 import {
   CHAT_REPOSITORY,
@@ -21,11 +25,15 @@ const PAGE_SIZE = 50;
 
 @Injectable()
 export class ChatService {
+  private readonly logger = new Logger(ChatService.name);
+
   constructor(
     @Inject(CHAT_REPOSITORY) private readonly repository: IChatRepository,
     private readonly access: ChatAccessService,
     private readonly realtime: RealtimeGateway,
     private readonly moderation: ModerationService,
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
   ) {}
 
   /**
@@ -131,7 +139,36 @@ export class ChatService {
         message,
       );
     }
+    // Only saved, authorized messages trigger email, including the first message.
+    await this.notifyByEmail(user, conversation);
     return message;
+  }
+
+  private async notifyByEmail(user: AuthUser, conversation: ConversationSummary): Promise<void> {
+    const senderName = conversation.participants.find((p) => p.userId === user.id)?.user.fullName ?? 'مستخدم إترا';
+    for (const participant of conversation.participants) {
+      if (participant.userId === user.id) continue;
+      if (participant.user.role !== ROLES.STUDENT && participant.user.role !== ROLES.MENTOR) continue;
+      try {
+        // Fetch email privately; never add it to the public conversation payload.
+        const recipient = await this.prisma.user.findUnique({
+          where: { id: participant.userId },
+          select: { email: true, fullName: true },
+        });
+        if (!recipient?.email) continue;
+        const accepted = await this.mail.send(chatMessageEmail({
+          to: recipient.email,
+          fullName: recipient.fullName,
+          senderName,
+          role: participant.user.role === ROLES.MENTOR ? 'mentor' : 'student',
+          conversationId: conversation.id,
+        }));
+        if (!accepted) this.logger.warn('Chat email was not accepted by the mail provider');
+      } catch {
+        // The chat message is already committed; email failure must not invite a duplicate send.
+        this.logger.warn('Chat email notification failed; chat message remains saved');
+      }
+    }
   }
 
   async markRead(user: AuthUser, conversationId: string): Promise<void> {
