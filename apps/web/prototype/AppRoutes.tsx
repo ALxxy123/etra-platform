@@ -125,6 +125,7 @@ const StudentVerification = lazyNamed(() => import('./pages/studentVerification'
 const StudentInvoices = lazyNamed(() => import('./pages/studentInvoices'), 'StudentInvoices')
 const collaborationScreens = () => import('./pages/collaborationScreens')
 const StudentChat = lazyNamed(collaborationScreens, 'StudentChat')
+const MentorChat = lazyNamed(collaborationScreens, 'MentorChat')
 const StudentCommunity = lazyNamed(collaborationScreens, 'StudentCommunity')
 const StudentLiveSessions = lazyNamed(collaborationScreens, 'StudentLiveSessions')
 const StudentSessionDetail = lazyNamed(collaborationScreens, 'StudentSessionDetail')
@@ -263,6 +264,7 @@ export function AppRoutes() {
           <Route path="community" element={<StudentCommunity />} />
           <Route path="community/:id" element={<StudentThreadDetail />} />
           <Route path="chat" element={<StudentChat />} />
+          <Route path="chat/:conversationId" element={<StudentChat />} />
           <Route path="notifications" element={<StudentNotifications />} />
           <Route path="profile" element={<StudentProfile />} />
           <Route path="email-preferences" element={<StudentEmailPreferences />} />
@@ -273,6 +275,8 @@ export function AppRoutes() {
           <Route index element={<MentorHome />} />
           <Route path="students" element={<MentorStudents />} />
           <Route path="students/:id" element={<MentorStudentDetail />} />
+          <Route path="chat" element={<MentorChat />} />
+          <Route path="chat/:conversationId" element={<MentorChat />} />
           <Route path="content" element={<MentorContentEditor />} />
           {/*
             معاينة ما رُفع كما يراه الطالب، قبل تسليمه للأدمن لينشره. الشاشة
