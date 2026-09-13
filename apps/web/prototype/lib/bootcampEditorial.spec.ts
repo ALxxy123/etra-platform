@@ -62,6 +62,15 @@ describe('editorial bootcamp copy', () => {
     expect(formatCohortDuration(row('duration'))).toBe('٤ أسابيع')
   })
 
+  it('shows a three-day cohort in days instead of rounding up to a week', () => {
+    const bootcamp = row('three-days')
+    bootcamp.course.startsAt = '2026-09-13T15:00:00Z'
+    bootcamp.course.endsAt = '2026-09-15T18:00:00Z'
+    expect(formatCohortDuration(bootcamp)).toBe('٣ أيام')
+    bootcamp.course.endsAt = '2026-09-16T15:00:00Z'
+    expect(formatCohortDuration(bootcamp)).toBe('٣ أيام')
+  })
+
   it('never fabricates duration without both dates', () => {
     const bootcamp = row('unscheduled')
     bootcamp.course.endsAt = null

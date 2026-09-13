@@ -38,7 +38,7 @@ export function selectEditorialBootcamps(rows: Bootcamp[]): {
 }
 
 /**
- * مدّة الدفعة بالأسابيع، أو `null` إن تعذّر حسابها.
+ * مدّة الدفعة بالأيام للمعسكرات القصيرة وبالأسابيع للأطول، أو `null` إن تعذّر حسابها.
  *
  * المدّة مشتقّة من التاريخين لا مخزَّنة، فغيابهما يعني أنها غير معروفة — و`null`
  * تترك للمستدعي إخفاء الصفّ. «المدة تُعلن قريباً» كانت تَعِد بإعلانٍ لا يأتي على
@@ -51,6 +51,13 @@ export function formatCohortDuration(bootcamp: Bootcamp): string | null {
   const end = new Date(endsAt).getTime()
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
     return null
+  }
+  const dayMs = 24 * 60 * 60 * 1000
+  if (end - start < 7 * dayMs) {
+    const days = Math.ceil((end - start) / dayMs)
+    if (days === 1) return 'يوم واحد'
+    if (days === 2) return 'يومان'
+    return `${days.toLocaleString('ar-SA')} أيام`
   }
   const weeks = Math.max(
     1,
