@@ -1150,9 +1150,3 @@
   }
 
 }
-
-/* شركاء إترا — على ورق الصفحة بين المعسكرات (ورق فاتح) ونداء التعاون. */
-.editorial-partners {
-  padding-block-end: clamp(56px, 7vw, 96px);
-  background: var(--etra-public-paper);
-}
