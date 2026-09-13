@@ -7,6 +7,7 @@
  */
 
 import { formatArNumber } from './formatAr'
+import type { BootcampPartner } from './partners'
 
 export type BootcampState =
   | 'UNSCHEDULED'
@@ -39,6 +40,11 @@ export type Bootcamp = {
   seatsTaken: number
   refundable: boolean
   mentor: BootcampMentor | null
+  /**
+   * الجهات الشريكة بترتيب العرض. اختيارية: استجابة أقدم من الحقل لا تحملها،
+   * وغيابها يُقرأ «بلا شريك» — لا تُخترع شراكة.
+   */
+  partners?: BootcampPartner[]
   /** لا يصل إلا لمن اشترى */
   discordUrl: string | null
   course: {

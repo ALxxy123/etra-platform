@@ -31,6 +31,15 @@ import { useBackendResource } from "../lib/useBackendResource";
 import { AnalyticsEvent, track } from "../../lib/analytics";
 import { CampCard } from "../components/CampCard/CampCard";
 import { PlainProse } from "../components/PlainProse/PlainProse";
+import {
+  PartnerLockup,
+  PartnerLogo,
+} from "../components/PartnerLockup/PartnerLockup";
+import {
+  PARTNERSHIP_LABELS,
+  partnerLinkRel,
+  partnershipLine,
+} from "../lib/partners";
 import { CampGridSkeleton } from "../components/CampCard/CampCardSkeleton";
 import {
   NO_FILTERS,
@@ -608,6 +617,15 @@ export function BootcampDetailPage() {
                 ? "معسكر مسجّل — يبدأ فور التسجيل"
                 : "معسكر تطبيقي مباشر"}
             </p>
+            {/*
+              الشراكة قبل العنوان لا بعد الوصف: «إترا × جامعة» هو ما يميّز
+              هذا المعسكر عن غيره، ويُقرأ في الثانية الأولى أو لا يُقرأ.
+            */}
+            {bootcamp.partners?.length ? (
+              <div className="bootcamp-detail__partnership">
+                <PartnerLockup partners={bootcamp.partners} variant="hero" />
+              </div>
+            ) : null}
             <h1>{course.title}</h1>
             {/*
               وصف الأدمن ببنيته: كان يُعرض في `<p>` واحد، فالعناوين والنقاط
@@ -823,6 +841,53 @@ export function BootcampDetailPage() {
           </section>
         ) : null}
 
+        {bootcamp.partners?.length ? (
+          <section
+            className="bootcamp-detail__partners"
+            aria-labelledby="bootcamp-partners-title"
+          >
+            <p className="bootcamps-index" id="bootcamp-partners-title">
+              {bootcamp.partners.length > 1 ? "عن الشركاء" : "عن الشريك"}
+            </p>
+            <ul className="bootcamp-detail__partners-list">
+              {bootcamp.partners.map((partner) => (
+                <li key={partner.id} className="bootcamp-detail__partner">
+                  <PartnerLogo partner={partner} size="lg" />
+                  <div className="bootcamp-detail__partner-copy">
+                    <p className="bootcamp-detail__partner-role">
+                      {PARTNERSHIP_LABELS[partner.type]}
+                    </p>
+                    <h2 className="bootcamp-detail__partner-name">
+                      {partner.name}
+                    </h2>
+                    {partner.bio ? (
+                      <p className="bootcamp-detail__partner-bio">
+                        {partner.bio}
+                      </p>
+                    ) : null}
+                    <p className="bootcamp-detail__partner-links">
+                      {partner.hasPage ? (
+                        <Link to={`/partners/${partner.slug}`}>
+                          معسكرات {partner.name}
+                        </Link>
+                      ) : null}
+                      {partner.websiteUrl ? (
+                        <a
+                          href={partner.websiteUrl}
+                          target="_blank"
+                          rel={partnerLinkRel(partner.type)}
+                        >
+                          الموقع الرسمي
+                        </a>
+                      ) : null}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
         <div className="bootcamp-detail__grid">
           <dl className="bootcamp-detail__facts">
             <div>
@@ -854,6 +919,12 @@ export function BootcampDetailPage() {
               <dt>المرشد</dt>
               <dd>{bootcamp.mentor?.fullName ?? "يُعلن قريباً"}</dd>
             </div>
+            {bootcamp.partners?.length ? (
+              <div>
+                <dt>الشراكة</dt>
+                <dd>{partnershipLine(bootcamp.partners)}</dd>
+              </div>
+            ) : null}
             {/*
               سعة لم يضبطها الأدمن تعني **مقاعد مفتوحة** لا سعةً مجهولة:
               «السعة تُعلن قريباً» كانت تُقرأ كأن التسجيل ينتظر إعلاناً، فتصدّ

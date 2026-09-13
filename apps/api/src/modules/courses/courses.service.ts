@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
@@ -6,7 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type { Course } from '@prisma/client';
+import type { Course, PartnershipType } from '@prisma/client';
 import { ROLES } from '@etra/constants';
 import type { PaginatedResult } from '@etra/types';
 import type { AuthUser } from '@etra/types';
@@ -212,10 +213,12 @@ export class CoursesService {
      */
     const stripped = stripCommerceFields(input, user);
     if (stripped.status === 'PUBLISHED') assertPublishableSchedule(stripped);
-    const { mentorId, categoryId, ...rest } = stripped;
+    const { mentorId, categoryId, partners, ...rest } = stripped;
+    const partnerLinks = await this.partnerLinks(partners, null);
     return this.guardSlug(() =>
       this.courses.create({
         ...rest,
+        ...(partnerLinks ? { partners: { create: partnerLinks } } : {}),
         // على الإنشاء لا وجود لارتباط يُفكّ: `null` يعني «بلا مرشد/تصنيف»،
         // فيُسقَط المفتاح. تمريره كـ`disconnect` كان يرتدّ 500 من Prisma.
         ...connectFor('category', categoryId),
@@ -242,9 +245,15 @@ export class CoursesService {
     }
     const stripped = stripCommerceFields(input, user);
     await this.guardScheduleChange(id, stripped);
-    const { mentorId, categoryId, ...rest } = stripped;
+    const { mentorId, categoryId, partners, ...rest } = stripped;
+    const partnerLinks = await this.partnerLinks(partners, id);
     const data = {
       ...rest,
+      // استبدال كامل داخل تعديل الدورة نفسه — كتابة Prisma المتداخلة معاملة
+      // واحدة، فلا تبقى الدورة بلا شركائها لو فشل الإدراج.
+      ...(partnerLinks
+        ? { partners: { deleteMany: {}, create: partnerLinks } }
+        : {}),
       // العلاقة تُمرَّر كـconnect/disconnect لا كمفتاح قياسي: الأخير يمرّ
       // بلا اعتراض من `as` ثم يرتدّ من Prisma وقت التنفيذ.
       ...relationFor('category', categoryId),
@@ -325,6 +334,36 @@ export class CoursesService {
   }
 
   /**
+   * صفوف ربط الشركاء بترتيب المصفوفة، أو `undefined` حين لا يُرسَل الحقل
+   * (فلا يُمسّ الربط القائم).
+   *
+   * الشريك المؤرشف لا يُضاف من جديد، لكن المرتبط به المعسكر قبل أرشفته يبقى:
+   * حفظ المعسكر لتعديل عنوانه لا يجب أن يُسقط شراكة قُدِّم بها.
+   */
+  private async partnerLinks(
+    partners: CreateCourseInput['partners'],
+    courseId: string | null,
+  ): Promise<
+    Array<{ partnerId: string; type: PartnershipType; sortOrder: number }> | undefined
+  > {
+    if (partners === undefined) return undefined;
+    const ids = partners.map((link) => link.partnerId);
+    const found = await this.courses.findPartnersForLinking(ids);
+    if (found.length !== new Set(ids).size) {
+      throw new NotFoundException('أحد الشركاء غير موجود');
+    }
+    const linked = new Set(courseId ? await this.courses.linkedPartnerIds(courseId) : []);
+    if (found.some((partner) => partner.archivedAt && !linked.has(partner.id))) {
+      throw new BadRequestException('لا يمكن ربط شريك مؤرشف بمعسكر');
+    }
+    return partners.map((link, index) => ({
+      partnerId: link.partnerId,
+      type: link.type,
+      sortOrder: index,
+    }));
+  }
+
+  /**
    * شبكة أمان لسباق التفرّد: «افحص ثم أدرج» ليس ذرّياً، وطلبان متزامنان بنفس
    * الـslug قد يجتازان الفحص معاً. القيد يوقف الثاني ونحوّله إلى 409 لا 500.
    */
@@ -390,6 +429,9 @@ const ADMIN_ONLY_FIELDS = [
   // عرض تسويقي للمنصّة لا محتوى تعليمي: ما يَعِد به الزائر في صفحة المعسكر
   // («شهادة إتمام»، «تسجيلات الجلسات») وعدٌ تديره المنصّة لا المرشد.
   'features',
+  // الشراكة اتفاق بين المنصّة وجهة خارجية — ومرشدٌ يضيف «معتمد من» يَعِد
+  // الزائر باعتمادٍ لم توقّعه المنصّة.
+  'partners',
 ] as const;
 
 export function stripCommerceFields<T extends Record<string, unknown>>(

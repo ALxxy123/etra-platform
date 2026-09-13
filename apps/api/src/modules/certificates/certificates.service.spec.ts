@@ -13,7 +13,10 @@ describe('CertificatesService.generate', () => {
         })),
       },
       course: {
-        findUnique: vi.fn().mockResolvedValue({ id: 'course-1', title: 'Course', certificateTemplate: null, mentor: null }),
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'course-1', title: 'Course', certificateTemplate: null, mentor: null,
+          partners: [{ type: 'PARTNERSHIP', partner: { name: '  جامعة‮ أ ', logoUrl: null } }],
+        }),
       },
       assignment: { count: vi.fn().mockResolvedValue(0) },
       user: { findUnique: vi.fn().mockResolvedValue({ fullName: 'طالب', email: '' }) },
@@ -43,6 +46,10 @@ describe('CertificatesService.generate', () => {
         data: expect.objectContaining({ pdfUrl: expect.stringContaining('/pdf') }),
       }),
     );
+    // الشريك يُجمَّد لحظة الإصدار، واسمه يُنظَّف كاسم الطالب.
+    expect(prisma.certificate.create.mock.calls[0]?.[0].data.partnersSnapshot).toEqual([
+      { name: 'جامعة أ', type: 'PARTNERSHIP', logoUrl: null },
+    ]);
     expect(realtime.emitToUser).toHaveBeenCalledWith(
       'student-1',
       expect.any(String),
@@ -74,5 +81,51 @@ describe('CertificatesService.generate', () => {
 
     expect(html).toContain('محمد علي');
     expect(html).not.toContain('\u202E');
+  });
+});
+
+describe('CertificatesService.verify — الشركاء', () => {
+  function verifying(partnersSnapshot: unknown) {
+    const prisma = {
+      certificate: {
+        findUnique: vi.fn().mockResolvedValue({
+          certificateNumber: 'ETRA-1', verificationCode: 'verify-1', issuedAt: new Date('2026-01-01'),
+          status: 'ISSUED', templateSnapshot: null, partnersSnapshot,
+          student: { fullName: 'طالب' },
+          course: { title: 'المعسكر', mentor: null },
+        }),
+      },
+    };
+    return new CertificatesService(
+      prisma as never, { create: vi.fn() } as never, { emitToUser: vi.fn() } as never,
+      { get: vi.fn() } as never, { dispatch: vi.fn() } as never, { send: vi.fn() } as never,
+    );
+  }
+
+  it('صفحة التحقّق تعرض الشركاء من اللقطة لا من الدورة الحيّة', async () => {
+    const result = await verifying([{ name: 'جامعة أ', type: 'ACCREDITATION', logoUrl: null }]).verify('verify-1');
+
+    expect(result.partners).toEqual([{ name: 'جامعة أ', type: 'ACCREDITATION', logoUrl: null }]);
+  });
+
+  it('شهادة أقدم من الحقل أو بلقطة تالفة ⇒ بلا شريك لا خطأ', async () => {
+    expect((await verifying(null).verify('verify-1')).partners).toEqual([]);
+    expect((await verifying({ broken: true }).verify('verify-1')).partners).toEqual([]);
+  });
+
+  it('لا يجلب الخادم شعاراً من خارج التخزين (SSRF)', async () => {
+    const service = new CertificatesService(
+      {} as never, {} as never, {} as never,
+      { get: vi.fn((key: string) => (key === 'R2_PUBLIC_URL' ? 'https://files.etra.sa' : undefined)) } as never,
+      {} as never, {} as never,
+    );
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const fetchLogo = (url: string) =>
+      (service as unknown as { fetchPartnerLogo(url: string): Promise<Uint8Array> }).fetchPartnerLogo(url);
+
+    await expect(fetchLogo('http://169.254.169.254/latest/meta-data')).rejects.toThrow();
+    await expect(fetchLogo('https://files.etra.sa.evil.com/a.png')).rejects.toThrow();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
   });
 });

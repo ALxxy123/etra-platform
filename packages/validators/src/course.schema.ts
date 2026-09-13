@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { COURSE_LEVEL, COURSE_STATUS } from '@etra/constants';
+import { bootcampPartnersSchema } from './partner.schema.js';
 
 export const createCourseSchema = z.object({
   title: z.string().min(3).max(200),
@@ -67,6 +68,12 @@ export const createCourseSchema = z.object({
     .array(z.string().trim().min(1).max(120))
     .max(12)
     .default([]),
+  /**
+   * الجهات الشريكة بترتيب العرض. غيابه يُبقي الشركاء كما هم، والمصفوفة
+   * الفارغة تفكّهم جميعاً — لذا لا `default([])`: التعديل الجزئي الذي لا
+   * يرسله كان سيمحو شراكات قائمة بصمت.
+   */
+  partners: bootcampPartnersSchema.optional(),
 });
 export type CreateCourseInput = z.infer<typeof createCourseSchema>;
 

@@ -1,0 +1,136 @@
+import { useEffect } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { CampGridSkeleton } from '../components/CampCard/CampCardSkeleton'
+import { Container } from '../components/Container/Container'
+import { PartnerLogo } from '../components/PartnerLockup/PartnerLockup'
+import { bootcampDetailResourceView } from '../lib/bootcampEditorial'
+import type { Bootcamp } from '../lib/bootcamps'
+import { newestPublishedId } from '../lib/productCatalogue'
+import { useBackendResource } from '../lib/useBackendResource'
+import { BootcampCatalogue } from './bootcampScreens'
+import { BootcampResourceState } from './editorial/BootcampResourceState'
+import './bootcamps.css'
+import './partnerScreens.css'
+
+/** `PublicPartnerPage` في الخادم. */
+type PartnerPage = {
+  partner: {
+    id: string
+    slug: string
+    name: string
+    logoUrl: string | null
+    websiteUrl: string | null
+    bio: string | null
+  }
+  bootcamps: Bootcamp[]
+}
+
+const isMissing = (page: PartnerPage | null) => page === null
+
+/**
+ * صفحة الجهة الشريكة: من هي، ومعسكراتها المنشورة على إترا.
+ *
+ * صفحةٌ يشاركها الشريك بنفسه مع جمهوره — فهي تسويق للمعسكرات بلسان جهة
+ * يثق بها ذلك الجمهور، لا صفحة «من نحن» ثانية.
+ */
+export function PartnerPage() {
+  const { slug } = useParams<{ slug: string }>()
+  const resource = useBackendResource<PartnerPage | null>({
+    path: slug ? `/partners/${slug}` : null,
+    initial: null,
+    auth: false,
+    isEmpty: isMissing,
+    errorMessage: 'تعذّر تحميل صفحة الشريك. حاول مجدداً.',
+  })
+  const view = bootcampDetailResourceView(resource.status, resource.errorStatus)
+  const name = resource.data?.partner.name
+
+  // الوسوم الكاملة يحقنها الخادم للزواحف؛ هذا لعنوان التبويب عند التنقّل داخل التطبيق.
+  useEffect(() => {
+    if (!name) return
+    const previous = document.title
+    document.title = `${name} — شركاء إترا`
+    return () => {
+      document.title = previous
+    }
+  }, [name])
+
+  if (view === 'loading') {
+    return (
+      <div className="partner-page">
+        <Container className="partner-page__frame">
+          <CampGridSkeleton />
+        </Container>
+      </div>
+    )
+  }
+
+  if (view === 'not-found' || view === 'error' || !resource.data) {
+    return (
+      <div className="partner-page">
+        <Container className="partner-page__frame">
+          <Link className="bootcamp-detail__back" to="/bootcamps">
+            كل المعسكرات ←
+          </Link>
+          {view === 'error' ? (
+            <BootcampResourceState status="error" error={resource.error} onRetry={resource.retry} />
+          ) : (
+            <section className="bootcamp-detail__not-found" role="status">
+              <p className="bootcamps-index">404 / شريك غير موجود</p>
+              <h1>لم نجد هذا الشريك.</h1>
+              <p>ربما تغيّر الرابط أو لم تعد صفحته منشورة.</p>
+            </section>
+          )}
+        </Container>
+      </div>
+    )
+  }
+
+  const { partner, bootcamps } = resource.data
+  const newestId = newestPublishedId(
+    bootcamps.map(({ course }) => ({ id: course.id, createdAt: course.createdAt })),
+  )
+
+  return (
+    <div className="partner-page">
+      <Container className="partner-page__frame">
+        <p className="bootcamps-index">شركاء إترا</p>
+
+        <header className="partner-page__hero" aria-labelledby="partner-title">
+          <PartnerLogo partner={partner} size="lg" />
+          <div className="partner-page__copy">
+            <p className="partner-page__lockup" aria-hidden="true">
+              <span>إترا</span> × <span>{partner.name}</span>
+            </p>
+            <h1 id="partner-title">{partner.name}</h1>
+            {partner.bio ? <p className="partner-page__bio">{partner.bio}</p> : null}
+            {partner.websiteUrl ? (
+              <a
+                className="partner-page__site"
+                href={partner.websiteUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                الموقع الرسمي
+              </a>
+            ) : null}
+          </div>
+        </header>
+
+        <section aria-labelledby="partner-bootcamps-title" className="partner-page__bootcamps">
+          <h2 id="partner-bootcamps-title" className="partner-page__section-title">
+            معسكرات بالشراكة مع {partner.name}
+          </h2>
+          {bootcamps.length ? (
+            <BootcampCatalogue bootcamps={bootcamps} newestId={newestId} />
+          ) : (
+            <div className="editorial-resource editorial-resource--empty" role="status">
+              <p>لا معسكرات منشورة مع {partner.name} الآن — تابع صفحة المعسكرات للدفعات القادمة.</p>
+              <Link to="/bootcamps">كل المعسكرات</Link>
+            </div>
+          )}
+        </section>
+      </Container>
+    </div>
+  )
+}

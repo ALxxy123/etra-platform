@@ -67,13 +67,12 @@ describe('ImageUploader', () => {
   })
 
   it('يقصّ بنسبة المواصفة لا بـ16:9 ثابتة', () => {
-    // كل نداء لـ`coverCrop` يمرّر `spec.aspect`؛ نسيان أحدها يقصّ الأيقونة
-    // المربّعة عريضةً فتظهر ممطوطة في القائمة.
-    const calls = source.match(/coverCrop\(/g) ?? []
+    // كل قصّ يمرّ بـ`cropForSpec` مع المواصفة نفسها: نسيانها يقصّ الأيقونة
+    // المربّعة عريضةً فتظهر ممطوطة، ويقصّ شعار الشريك الذي يجب أن يُحفظ كاملاً.
+    expect(source).not.toMatch(/coverCrop\(/)
+    const calls = source.match(/cropForSpec\(/g) ?? []
     expect(calls.length).toBeGreaterThan(0)
-    expect(source.match(/spec\.aspect/g)?.length).toBeGreaterThanOrEqual(
-      calls.length,
-    )
+    expect(source.match(/cropForSpec\(\s*\{[^}]*\},\s*spec,/g)?.length).toBe(calls.length)
   })
 
   it('يوسم كل نسخة بمعرّف فريد — صفحة برافعين لا تكرّر المعرّف', () => {

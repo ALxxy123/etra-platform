@@ -71,6 +71,24 @@ export class PrismaCoursesRepository implements ICoursesRepository {
     return this.prisma.course.update({ where: { id }, data });
   }
 
+  findPartnersForLinking(
+    ids: string[],
+  ): Promise<Array<{ id: string; archivedAt: Date | null }>> {
+    if (!ids.length) return Promise.resolve([]);
+    return this.prisma.partner.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, archivedAt: true },
+    });
+  }
+
+  async linkedPartnerIds(courseId: string): Promise<string[]> {
+    const rows = await this.prisma.coursePartner.findMany({
+      where: { courseId },
+      select: { partnerId: true },
+    });
+    return rows.map((row) => row.partnerId);
+  }
+
   /**
    * معاملة واحدة: لو نجح تغيير المرشد وفشل نقل التسجيلات أو الجلسات لبقي
    * الطلاب أو الجدول عند مرشدٍ لم يعد يملك الدورة. الملغاة تُنقل أيضاً —

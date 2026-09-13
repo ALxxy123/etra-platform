@@ -89,6 +89,12 @@ describeE2E('تسريب حقول الوصول في my-courses (e2e)', () => {
       });
 
     const live = await makeCourse('live-camp');
+    const partner = await prisma.partner.create({
+      data: { slug: 'leak-partner', name: 'جهة شريكة', logoUrl: null, bio: 'نبذة لا تُعرض في البطاقة' },
+    });
+    await prisma.coursePartner.create({
+      data: { courseId: live.id, partnerId: partner.id, type: 'PARTNERSHIP' },
+    });
     const refunded = await makeCourse('refunded-camp');
 
     await prisma.enrollment.create({
@@ -150,6 +156,10 @@ describeE2E('تسريب حقول الوصول في my-courses (e2e)', () => {
     expect(active.course.level).toBe('BEGINNER');
     expect(active.course.durationMinutes).toBe(600);
     expect(active.course.category?.name).toBe('برمجة');
+    // الشريك باسمه ونوعه للبطاقة — ولا نبذته: البطاقة لا تعرضها.
+    expect(active.course.partners).toEqual([
+      { type: 'PARTNERSHIP', partner: { name: 'جهة شريكة', logoUrl: null } },
+    ]);
   });
 
   /** لا تُمسّ حالة التسجيل ولا يُخفى الصفّ الملغى — الهدف الحقول لا المنطق. */

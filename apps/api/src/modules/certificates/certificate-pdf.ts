@@ -5,6 +5,8 @@ import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import { shapeArabic, toLatinDigits } from './arabic-text';
 import {
   CERTIFICATE_SUBJECT_WORD,
+  certificateIssuerLine,
+  certificatePartnershipLine,
   type CertificateDocumentData,
 } from './certificate-document';
 
@@ -117,6 +119,8 @@ function centered(
  */
 export async function renderCertificatePdf(
   data: CertificateDocumentData,
+  /** جلب شعارات الشركاء. غيابه أو فشله يُبقي الشهادة نصّاً — لا يُسقطها. */
+  fetchImage?: (url: string) => Promise<Uint8Array>,
 ): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
@@ -147,7 +151,11 @@ export async function renderCertificatePdf(
 
   const subject = CERTIFICATE_SUBJECT_WORD;
 
-  centered(page, font, 'منصة إترا التعليمية', HEIGHT - 92, 16, MUTED);
+  const partnership = certificatePartnershipLine(data.partners);
+  // سطر الشراكة يأخذ مكانه تحت عنوان المعسكر ويُزيح ما تحته قليلاً.
+  const shift = partnership ? 18 : 0;
+
+  fitted(page, font, certificateIssuerLine(data.partners), HEIGHT - 92, 16, MUTED);
   centered(page, font, `شهادة إتمام ${subject}`, HEIGHT - 145, 40, PURPLE);
 
   centered(page, font, 'تشهد منصة إترا بأن', HEIGHT - 205, 15, MUTED);
@@ -155,11 +163,12 @@ export async function renderCertificatePdf(
 
   centered(page, font, `قد أتمّ بنجاح متطلبات ${subject}`, HEIGHT - 310, 15, MUTED);
   centered(page, font, data.courseTitle, HEIGHT - 356, 24, PURPLE);
+  if (partnership) fitted(page, font, partnership, HEIGHT - 384, 14, GOLD);
 
   // خطّ فاصل
   page.drawLine({
-    start: { x: WIDTH / 2 - 140, y: HEIGHT - 390 },
-    end: { x: WIDTH / 2 + 140, y: HEIGHT - 390 },
+    start: { x: WIDTH / 2 - 140, y: HEIGHT - 390 - shift },
+    end: { x: WIDTH / 2 + 140, y: HEIGHT - 390 - shift },
     color: GOLD,
     thickness: 0.8,
   });
@@ -168,11 +177,15 @@ export async function renderCertificatePdf(
     page,
     font,
     `رقم الشهادة: ${data.certificateNumber}   •   تاريخ الإصدار: ${formatDate(data.issuedAt)}`,
-    HEIGHT - 425,
+    HEIGHT - 425 - shift,
     12,
     MUTED,
   );
-  centered(page, font, `رمز التحقّق: ${data.verificationCode}`, HEIGHT - 452, 12, MUTED);
+  centered(page, font, `رمز التحقّق: ${data.verificationCode}`, HEIGHT - 452 - shift, 12, MUTED);
+
+  if (fetchImage && data.partners?.length) {
+    await drawPartnerLogos(pdf, page, data.partners, fetchImage);
+  }
   centered(page, font, `للتحقّق من صحّة الشهادة: ${data.verifyUrl}`, 62, 10, MUTED);
 
   // شهادة مسحوبة يجب أن تُقرأ كذلك في الملف نفسه، لا في صفحة التحقق وحدها —
@@ -182,6 +195,72 @@ export async function renderCertificatePdf(
   }
 
   return pdf.save();
+}
+
+/** مثل `centered` لكن يصغّر الخطّ حتى يتّسع السطر — أسماء الجهات بلا سقف طول. */
+function fitted(
+  page: PDFPage,
+  font: PDFFont,
+  text: string,
+  y: number,
+  size: number,
+  color = INK,
+): void {
+  const maxWidth = WIDTH - 160;
+  const drawn = withFontFallback(shapeArabic(toLatinDigits(text)));
+  let fit = size;
+  while (fit > 8 && font.widthOfTextAtSize(drawn, fit) > maxWidth) fit -= 0.5;
+  centered(page, font, text, y, fit, color);
+}
+
+const LOGO_HEIGHT = 34;
+const LOGO_MAX_WIDTH = 120;
+const LOGO_GAP = 28;
+const LOGO_Y = 82;
+
+/**
+ * صفّ شعارات الشركاء فوق سطر التحقّق. كل شعار مستقلّ: فشل جلب واحد أو
+ * صيغة غير مدعومة يُسقطه وحده، والنصّ فوقه يحمل الشراكة بأي حال.
+ */
+async function drawPartnerLogos(
+  pdf: PDFDocument,
+  page: PDFPage,
+  partners: NonNullable<CertificateDocumentData['partners']>,
+  fetchImage: (url: string) => Promise<Uint8Array>,
+): Promise<void> {
+  const images = (
+    await Promise.all(
+      partners.map(async (partner) => {
+        if (!partner.logoUrl) return null;
+        try {
+          const bytes = await fetchImage(partner.logoUrl);
+          if (bytes[0] === 0x89) return await pdf.embedPng(bytes);
+          if (bytes[0] === 0xff && bytes[1] === 0xd8) return await pdf.embedJpg(bytes);
+          return null;
+        } catch {
+          return null;
+        }
+      }),
+    )
+  ).filter((image): image is NonNullable<typeof image> => image !== null);
+  if (!images.length) return;
+
+  const sized = images.map((image) => {
+    const scale = Math.min(LOGO_HEIGHT / image.height, LOGO_MAX_WIDTH / image.width);
+    return { image, width: image.width * scale, height: image.height * scale };
+  });
+  const total =
+    sized.reduce((sum, logo) => sum + logo.width, 0) + LOGO_GAP * (sized.length - 1);
+  let x = (WIDTH - total) / 2;
+  for (const logo of sized) {
+    page.drawImage(logo.image, {
+      x,
+      y: LOGO_Y + (LOGO_HEIGHT - logo.height) / 2,
+      width: logo.width,
+      height: logo.height,
+    });
+    x += logo.width + LOGO_GAP;
+  }
 }
 
 function formatDate(date: Date): string {

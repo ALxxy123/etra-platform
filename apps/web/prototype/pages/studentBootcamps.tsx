@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { ChevronLeft } from "lucide-react";
 import { Badge } from "../components/Badge/Badge";
+import { PartnerLockup } from "../components/PartnerLockup/PartnerLockup";
 import { DashboardResourceState } from "../components/ResourceState/ResourceState";
 import {
   BootcampCourseWork,
@@ -113,6 +114,7 @@ export function StudentBootcamps() {
                     />
                     <div className="student-bootcamps__row-copy">
                       <h2>{bootcamp.course.title}</h2>
+                      <PartnerLockup partners={bootcamp.partners} variant="chip" />
                       {/* لا فقرة فارغة لمعسكر بلا مواعيد — والشارة تحمل حالته. */}
                       {formatBootcampRange(bootcamp) ? (
                         <p>{formatBootcampRange(bootcamp)}</p>
@@ -375,6 +377,12 @@ function EnrolledBootcampView({
         */}
         {rangeAndMentor ? (
           <p className="student-bootcamp__range">{rangeAndMentor}</p>
+        ) : null}
+        {/* ما اشتراه الطالب «معسكر إترا × جهة» — يراه في حسابه كما رآه قبل الشراء. */}
+        {bootcamp.partners?.length ? (
+          <div className="student-bootcamp__partnership">
+            <PartnerLockup partners={bootcamp.partners} variant="hero" />
+          </div>
         ) : null}
         {access?.expiresAt ? (
           <p className={`student-bootcamp__access-policy is-${accessSummary(access).kind}`}>

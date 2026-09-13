@@ -4,6 +4,7 @@ export * from './auth.schema.js';
 export * from './badge.schema.js';
 export * from './coupon.schema.js';
 export * from './course.schema.js';
+export * from './partner.schema.js';
 export * from './certificate.schema.js';
 export * from './payment.schema.js';
 export * from './report.schema.js';

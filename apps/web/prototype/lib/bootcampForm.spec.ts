@@ -277,3 +277,59 @@ describe('ملء النموذج للتعديل', () => {
     expect(values.mentorId).toBe('m-1')
   })
 })
+
+describe('شركاء المعسكر في النموذج', () => {
+  const P1 = '11111111-1111-4111-8111-111111111111'
+  const P2 = '22222222-2222-4222-8222-222222222222'
+
+  it('الحمولة ترسل الشركاء بترتيب الصفوف، والفارغة تفكّهم', () => {
+    const payload = bootcampPayload(
+      form({
+        partners: [
+          { partnerId: ` ${P2} `, type: 'SPONSORSHIP' },
+          { partnerId: P1, type: 'PARTNERSHIP' },
+        ],
+      }),
+    )
+    expect(payload.partners).toEqual([
+      { partnerId: P2, type: 'SPONSORSHIP' },
+      { partnerId: P1, type: 'PARTNERSHIP' },
+    ])
+    expect(bootcampPayload(form()).partners).toEqual([])
+    // التأكيد وقفة في الواجهة لا حقل في العقد.
+    expect(bootcampPayload(form())).not.toHaveProperty('accreditationConfirmed')
+  })
+
+  it('يرفض صفّاً بلا جهة، وتكرار الجهة، وأكثر من ثلاثة', () => {
+    expect(validateBootcampForm(form({ partners: [{ partnerId: '', type: 'PARTNERSHIP' }] }))).toContain('اختر الجهة')
+    expect(
+      validateBootcampForm(
+        form({ partners: [P1, P1].map((partnerId) => ({ partnerId, type: 'PARTNERSHIP' as const })) }),
+      ),
+    ).toContain('مرتين')
+    const four = ['a', 'b', 'c', 'd'].map((partnerId) => ({ partnerId, type: 'COLLABORATION' as const }))
+    expect(validateBootcampForm(form({ partners: four }))).toContain('٣')
+  })
+
+  it('«معتمد من» لا يُحفظ بلا تأكيد صريح', () => {
+    const partners = [{ partnerId: P1, type: 'ACCREDITATION' as const }]
+    expect(validateBootcampForm(form({ partners }))).toContain('اعتماد')
+    expect(validateBootcampForm(form({ partners, accreditationConfirmed: true }))).toBeNull()
+  })
+
+  it('يملأ الشركاء من معسكر قائم، والاعتماد المحفوظ لا يُطلب تأكيده مجدداً', () => {
+    const values = bootcampToForm({
+      partners: [
+        { id: P1, type: 'ACCREDITATION' },
+        { id: P2, type: 'PARTNERSHIP' },
+      ],
+      course: { title: 'معسكر', slug: 'camp', price: 0 },
+    })
+    expect(values.partners).toEqual([
+      { partnerId: P1, type: 'ACCREDITATION' },
+      { partnerId: P2, type: 'PARTNERSHIP' },
+    ])
+    expect(values.accreditationConfirmed).toBe(true)
+    expect(bootcampToForm({ course: { title: 'x', slug: 'x', price: 0 } }).partners).toEqual([])
+  })
+})

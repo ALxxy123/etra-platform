@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SeoService } from './seo.service';
+import { SeoService, jsonLdScript } from './seo.service';
 
 type Row = { slug: string; updatedAt: Date };
 
@@ -12,6 +12,10 @@ function build(bootcamps: Row[] = [], posts: Row[] = [], detail: Record<string, 
     blogPost: {
       findMany: async () => posts,
       findFirst: async () => detail.post ?? null,
+    },
+    partner: {
+      findMany: async () => (detail.partners as Row[] | undefined) ?? [],
+      findFirst: async () => detail.partner ?? null,
     },
   };
   const config = { get: () => 'https://etra.sa' };
@@ -63,12 +67,77 @@ describe('SeoService', () => {
 
     const meta = await service.metaFor('/bootcamps/intro-web');
 
-    expect(meta).toEqual({
+    expect(meta).toMatchObject({
       title: 'أساسيات الويب — معسكرات إترا',
       description: 'ابدأ من الصفر.',
       canonical: 'https://etra.sa/bootcamps/intro-web',
       image: 'https://cdn.etra.sa/web.png',
       type: 'website',
+    });
+    expect(meta?.jsonLd).toMatchObject({ '@type': 'Course', name: 'أساسيات الويب' });
+    expect(meta?.jsonLd).not.toHaveProperty('contributor');
+  });
+
+  describe('معسكر بالشراكة', () => {
+    const partneredCourse = {
+      title: 'أمن الشبكات',
+      shortDescription: 'من الأساس إلى الميدان.',
+      description: null,
+      thumbnailUrl: null,
+      startsAt: null,
+      partners: [
+        { type: 'PARTNERSHIP', partner: { name: 'جامعة أ', websiteUrl: 'https://a.edu.sa', logoUrl: null } },
+        { type: 'SPONSORSHIP', partner: { name: 'بنك ب', websiteUrl: null, logoUrl: 'https://files.etra.sa/b.png' } },
+      ],
+    };
+
+    it('يضع صياغة الشراكة في العنوان والوصف', async () => {
+      const meta = await build([], [], { course: partneredCourse }).metaFor('/bootcamps/netsec');
+
+      expect(meta?.title).toBe('أمن الشبكات — بالشراكة مع جامعة أ · برعاية بنك ب');
+      expect(meta?.description).toBe('بالشراكة مع جامعة أ · برعاية بنك ب. من الأساس إلى الميدان.');
+    });
+
+    it('الراعي sponsor والشريك contributor في البيانات المنظّمة', async () => {
+      const meta = await build([], [], { course: partneredCourse }).metaFor('/bootcamps/netsec');
+
+      expect(meta?.jsonLd).toMatchObject({
+        provider: { '@type': 'Organization', url: 'https://etra.sa' },
+        contributor: [{ '@type': 'Organization', name: 'جامعة أ', url: 'https://a.edu.sa' }],
+        sponsor: [{ '@type': 'Organization', name: 'بنك ب', logo: 'https://files.etra.sa/b.png' }],
+      });
+    });
+  });
+
+  it('صفحة الشريك المنشورة لها وسومها، وغير المنشورة لا', async () => {
+    const published = await build([], [], {
+      partner: { name: 'جامعة أ', bio: 'جامعة سعودية.', logoUrl: null, websiteUrl: null },
+    }).metaFor('/partners/uni-a');
+
+    expect(published).toMatchObject({
+      title: 'جامعة أ — شركاء إترا',
+      description: 'جامعة سعودية.',
+      canonical: 'https://etra.sa/partners/uni-a',
+      jsonLd: { '@type': 'Organization', name: 'جامعة أ', url: 'https://etra.sa/partners/uni-a' },
+    });
+    expect(await build().metaFor('/partners/ghost')).toBeNull();
+  });
+
+  it('خريطة الموقع تشمل صفحات الشركاء', async () => {
+    const xml = await build([], [], {
+      partners: [{ slug: 'uni-a', updatedAt: new Date('2026-09-01T00:00:00Z') }],
+    }).sitemap();
+
+    expect(xml).toContain('<loc>https://etra.sa/partners/uni-a</loc>');
+  });
+
+  it('كتلة JSON-LD لا تُغلَق بقيمة فيها </script>', () => {
+    const script = jsonLdScript({ name: 'معسكر </script><script>alert(1)</script>' });
+
+    expect(script.match(/<\/script>/g)).toHaveLength(1);
+    expect(script).toContain('\\u003c/script>');
+    expect(JSON.parse(script.slice(script.indexOf('>') + 1, script.lastIndexOf('<')))).toEqual({
+      name: 'معسكر </script><script>alert(1)</script>',
     });
   });
 

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { upsertCertificateTemplateSchema } from './certificate.schema';
+import { updateCourseSchema } from './course.schema';
+import { createPartnerSchema, partnershipLine } from './partner.schema';
 
 const valid = {
   backgroundUrl: 'https://files.etra.sa/certificate-templates/template.png',
@@ -32,5 +34,49 @@ describe('upsertCertificateTemplateSchema', () => {
       backgroundUrl: 'https://files.etra.sa/certificate-templates/template.webp',
       backgroundKey: 'certificate-templates/template.webp',
     })).toThrow(/PNG|JPEG/);
+  });
+});
+
+describe('partner schemas', () => {
+  const P1 = '11111111-1111-4111-8111-111111111111';
+  const P2 = '22222222-2222-4222-8222-222222222222';
+  const P3 = '33333333-3333-4333-8333-333333333333';
+  const P4 = '44444444-4444-4444-8444-444444444444';
+
+  it('accepts up to three distinct partners on a bootcamp', () => {
+    const links = [P1, P2, P3].map((partnerId) => ({ partnerId, type: 'PARTNERSHIP' }));
+    expect(updateCourseSchema.parse({ partners: links }).partners).toHaveLength(3);
+  });
+
+  it('rejects a fourth partner and a duplicate partner', () => {
+    const four = [P1, P2, P3, P4].map((partnerId) => ({ partnerId, type: 'PARTNERSHIP' }));
+    expect(updateCourseSchema.safeParse({ partners: four }).success).toBe(false);
+    const dup = [P1, P1].map((partnerId) => ({ partnerId, type: 'SPONSORSHIP' }));
+    expect(updateCourseSchema.safeParse({ partners: dup }).success).toBe(false);
+  });
+
+  it('leaves partners untouched when omitted from a partial update', () => {
+    expect(updateCourseSchema.parse({ title: 'عنوان المعسكر' })).not.toHaveProperty('partners');
+  });
+
+  it('rejects an unknown partnership type and a non-http website', () => {
+    expect(updateCourseSchema.safeParse({ partners: [{ partnerId: P1, type: 'OWNER' }] }).success).toBe(false);
+    expect(createPartnerSchema.safeParse({ name: 'جهة', slug: 'org', websiteUrl: 'javascript:alert(1)' }).success).toBe(false);
+    expect(createPartnerSchema.safeParse({ name: 'جهة', slug: 'org', websiteUrl: 'https://org.sa' }).success).toBe(true);
+  });
+
+  it('groups names under each relationship wording', () => {
+    expect(
+      partnershipLine([
+        { name: 'أ', type: 'PARTNERSHIP' },
+        { name: 'ب', type: 'PARTNERSHIP' },
+        { name: 'ج', type: 'ACCREDITATION' },
+      ]),
+    ).toBe('بالشراكة مع أ وب · معتمد من ج');
+  });
+
+  it('allows the partnerLine field in certificate templates', () => {
+    const fields = [...valid.fields, { ...valid.fields[0]!, key: 'partnerLine', y: 70 }];
+    expect(upsertCertificateTemplateSchema.safeParse({ ...valid, fields }).success).toBe(true);
   });
 });

@@ -70,4 +70,10 @@ export interface ICoursesRepository {
     orderBy?: Prisma.CourseOrderByWithRelationInput;
   }): Promise<[CourseWithCategory[], number]>;
   findStructure(id: string): Promise<Course | null>;
+  /** الشركاء الموجودون من هذه المعرّفات وحالة أرشفتهم — للتحقّق قبل الربط. */
+  findPartnersForLinking(
+    ids: string[],
+  ): Promise<Array<{ id: string; archivedAt: Date | null }>>;
+  /** معرّفات الشركاء المرتبطين بالدورة الآن. */
+  linkedPartnerIds(courseId: string): Promise<string[]>;
 }

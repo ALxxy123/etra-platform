@@ -9,7 +9,12 @@ import {
 import { Prisma, type Certificate } from '@prisma/client';
 import { ROLES } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
-import { upsertCertificateTemplateSchema, type CertificateTemplateInput } from '@etra/validators';
+import {
+  certificatePartnersSnapshotSchema,
+  upsertCertificateTemplateSchema,
+  type CertificatePartnerSnapshot,
+  type CertificateTemplateInput,
+} from '@etra/validators';
 import { BRAND } from '@etra/constants';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma/prisma.service';
@@ -28,6 +33,35 @@ import { MailService } from '../mail/mail.service';
 import { certificateIssuedEmail } from '../mail/mail.templates';
 import { renderTemplateCertificatePdf, sanitizeCertificateText } from './certificate-template-pdf';
 import { PDFDocument } from 'pdf-lib';
+
+/** ما يُجمَّد من شركاء المعسكر في الشهادة. */
+const PARTNERS_SNAPSHOT_SELECT = {
+  orderBy: { sortOrder: 'asc' },
+  select: {
+    type: true,
+    partner: { select: { name: true, logoUrl: true } },
+  },
+} as const;
+
+function toPartnersSnapshot(
+  links: ReadonlyArray<{
+    type: CertificatePartnerSnapshot['type'];
+    partner: { name: string; logoUrl: string | null };
+  }>,
+): CertificatePartnerSnapshot[] {
+  return links.map((link) => ({
+    name: sanitizeCertificateText(link.partner.name),
+    type: link.type,
+    logoUrl: link.partner.logoUrl,
+  }));
+}
+
+/** لقطة تالفة أو غائبة (شهادة أقدم من الحقل) ⇒ بلا شريك، لا خطأ. */
+function readPartnersSnapshot(value: Prisma.JsonValue | null | undefined): CertificatePartnerSnapshot[] {
+  if (value == null) return [];
+  const parsed = certificatePartnersSnapshotSchema.safeParse(value);
+  return parsed.success ? parsed.data : [];
+}
 
 @Injectable()
 export class CertificatesService {
@@ -66,12 +100,13 @@ export class CertificatesService {
   async previewTemplate(courseId: string, raw: CertificateTemplateInput) {
     const input = upsertCertificateTemplateSchema.parse(raw);
     this.assertTemplateImageLocation(input);
-    const course = await this.prisma.course.findFirst({ where: { id: courseId, deletedAt: null, kind: 'BOOTCAMP' }, select: { title: true, mentor: { select: { fullName: true } } } });
+    const course = await this.prisma.course.findFirst({ where: { id: courseId, deletedAt: null, kind: 'BOOTCAMP' }, select: { title: true, mentor: { select: { fullName: true } }, partners: PARTNERS_SNAPSHOT_SELECT } });
     if (!course) throw new NotFoundException('المعسكر غير موجود');
     const base = {
       courseTitle: course.title,
       certificateNumber: 'ETRA-PREVIEW', verificationCode: 'PREVIEW', issuedAt: new Date(),
       verifyUrl: 'https://etra.sa/verify/PREVIEW', status: 'ISSUED', mentorName: course.mentor?.fullName,
+      partners: toPartnersSnapshot(course.partners),
     } as const;
     const [shortPdf, longPdf] = await Promise.all([
       renderTemplateCertificatePdf({ ...base, studentName: 'محمد علي' }, input, (url) => this.fetchTemplateImage(url)),
@@ -101,7 +136,11 @@ export class CertificatesService {
 
     const course = await this.prisma.course.findUnique({
       where: { id: params.courseId },
-      include: { certificateTemplate: true, mentor: { select: { fullName: true } } },
+      include: {
+        certificateTemplate: true,
+        mentor: { select: { fullName: true } },
+        partners: PARTNERS_SNAPSHOT_SELECT,
+      },
     });
     if (!course) throw new NotFoundException('المعسكر غير موجود');
 
@@ -131,6 +170,8 @@ export class CertificatesService {
         pdfUrl: this.pdfUrlFor(verificationCode),
         status: 'ISSUED',
         templateSnapshot: templateSnapshot ? (templateSnapshot as Prisma.InputJsonValue) : undefined,
+        // يُجمَّد هنا: انتهاء الشراكة لاحقاً لا يعيد كتابة شهادة صدرت.
+        partnersSnapshot: toPartnersSnapshot(course.partners) as Prisma.InputJsonValue,
       },
     });
 
@@ -329,6 +370,7 @@ export class CertificatesService {
       studentName: sanitizeCertificateText(cert.student.fullName),
       courseTitle: cert.course.title,
       issuedAt: cert.issuedAt,
+      partners: readPartnersSnapshot(cert.partnersSnapshot),
     };
   }
 
@@ -355,7 +397,7 @@ export class CertificatesService {
         this.logger.error(`تعذّر رسم قالب الشهادة ${data.certificateNumber}; استُخدم التصميم الاحتياطي: ${String(error)}`);
       }
     }
-    return renderCertificatePdf(data);
+    return renderCertificatePdf(data, (url) => this.fetchPartnerLogo(url));
   }
 
   private async documentData(code: string): Promise<CertificateDocumentData> {
@@ -390,6 +432,7 @@ export class CertificatesService {
       status: cert.status === 'REVOKED' ? 'REVOKED' : 'ISSUED',
       mentorName: cert.course.mentor?.fullName,
       templateSnapshot: snapshot?.success ? snapshot.data : null,
+      partners: readPartnersSnapshot(cert.partnersSnapshot),
     };
   }
 
@@ -424,7 +467,24 @@ export class CertificatesService {
     return new Uint8Array(await response.arrayBuffer());
   }
 
-  private assertTemplateImageLocation(input: Pick<CertificateTemplateInput, 'backgroundUrl' | 'backgroundKey'>): void {
+  /**
+   * شعار الشريك للشهادة — **من تخزيننا وحده** وبمهلة قصيرة.
+   *
+   * `logoUrl` حقلٌ يكتبه الأدمن، والخادم يجلبه عند كل تنزيل شهادة: جلبُ أي
+   * رابط يجعل الشهادة العامة بوّابةً لطلبات يصدرها الخادم إلى عنوان يختاره
+   * كاتب الحقل (SSRF). ومهلة ٥ ثوانٍ لأن الشعار زينة لا يُنتظر لأجلها.
+   */
+  private async fetchPartnerLogo(url: string): Promise<Uint8Array> {
+    const base = this.storageBase();
+    if (!base || !new URL(url).href.startsWith(`${base}/`)) {
+      throw new Error('partner logo outside storage');
+    }
+    const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
+    if (!response.ok) throw new Error(`partner logo HTTP ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  }
+
+  private storageBase(): string | undefined {
     const publicBase = (
       this.config.get<string>('R2_PUBLIC_URL') ??
       this.config.get<string>('R2_PUBLIC_BASE_URL')
@@ -440,7 +500,11 @@ export class CertificatesService {
       this.config.get<string>('R2_BUCKET') ??
       'etra-files'
     ).replace(/^\/+|\/+$/g, '');
-    const storageBase = publicBase?.replace(/\/+$/, '') ?? (endpoint ? `${endpoint}/${bucket}` : undefined);
+    return publicBase?.replace(/\/+$/, '') ?? (endpoint ? `${endpoint}/${bucket}` : undefined);
+  }
+
+  private assertTemplateImageLocation(input: Pick<CertificateTemplateInput, 'backgroundUrl' | 'backgroundKey'>): void {
+    const storageBase = this.storageBase();
     if (!storageBase) {
       throw new BadRequestException('تعذّر التحقق من رابط القالب لأن التخزين غير مهيأ');
     }

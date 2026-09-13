@@ -1,4 +1,8 @@
-import type { CertificateTemplateSnapshot } from '@etra/validators';
+import {
+  partnershipLine,
+  type CertificatePartnerSnapshot,
+  type CertificateTemplateSnapshot,
+} from '@etra/validators';
 
 /**
  * مستند الشهادة: صفحة HTML عربية جاهزة للطباعة/الحفظ كـPDF من المتصفح.
@@ -18,6 +22,25 @@ export interface CertificateDocumentData {
   status: 'ISSUED' | 'REVOKED';
   mentorName?: string | null;
   templateSnapshot?: CertificateTemplateSnapshot | null;
+  /** شركاء المعسكر كما جُمِّدوا لحظة الإصدار — لا من الدورة الحيّة. */
+  partners?: CertificatePartnerSnapshot[] | null;
+}
+
+/** «منصة إترا التعليمية × أ و ب» — أو السطر الأصلي بلا شركاء. */
+export function certificateIssuerLine(
+  partners: CertificateDocumentData['partners'],
+): string {
+  const names = (partners ?? []).map((partner) => partner.name);
+  return names.length
+    ? `منصة إترا التعليمية × ${names.join(' و')}`
+    : 'منصة إترا التعليمية';
+}
+
+/** «بالشراكة مع أ · برعاية ب» — فارغ بلا شركاء. */
+export function certificatePartnershipLine(
+  partners: CertificateDocumentData['partners'],
+): string {
+  return partners?.length ? partnershipLine(partners) : '';
 }
 
 /**
@@ -46,6 +69,14 @@ function formatArabicDate(date: Date): string {
 export function renderCertificateHtml(data: CertificateDocumentData): string {
   const revoked = data.status === 'REVOKED';
   const subject = CERTIFICATE_SUBJECT_WORD;
+  const partnership = certificatePartnershipLine(data.partners);
+  const logos = (data.partners ?? [])
+    .filter((partner) => partner.logoUrl && /^https:\/\//i.test(partner.logoUrl))
+    .map(
+      (partner) =>
+        `<img src="${escapeHtml(partner.logoUrl!)}" alt="${escapeHtml(partner.name)}" />`,
+    )
+    .join('');
   return `<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -59,7 +90,11 @@ export function renderCertificateHtml(data: CertificateDocumentData): string {
   .sheet { width:1000px; max-width:96vw; margin:28px auto; background:#fff; border-radius:18px;
            padding:56px 64px; box-shadow:0 24px 70px rgba(23,33,27,.12); position:relative; }
   .sheet::before { content:""; position:absolute; inset:14px; border:2px solid var(--brand); border-radius:12px; opacity:.25; pointer-events:none; }
-  .brand { font-size:26px; font-weight:800; color:var(--brand); letter-spacing:.5px; }
+  .brand { font-size:26px; font-weight:800; color:var(--brand); letter-spacing:.5px; display:flex; align-items:center; gap:14px; }
+  .brand .times { color:var(--muted); font-weight:400; }
+  .brand .logos { display:flex; gap:12px; }
+  .brand img { height:40px; max-width:140px; object-fit:contain; }
+  .partnership { color:#9a7a2e; font-weight:700; margin:-14px 0 20px; }
   .kicker { color:var(--muted); margin-top:6px; }
   h1 { font-size:38px; margin:34px 0 8px; }
   .name { font-size:34px; font-weight:800; color:var(--brand); margin:18px 0; }
@@ -83,14 +118,15 @@ export function renderCertificateHtml(data: CertificateDocumentData): string {
   <div class="actions"><button onclick="window.print()">حفظ كـPDF أو طباعة</button></div>
   <div class="sheet">
     ${revoked ? '<div class="revoked">⚠ هذه الشهادة ملغاة ولم تعد سارية.</div>' : ''}
-    <div class="brand">إترا</div>
-    <div class="kicker">منصة إترا التعليمية</div>
+    <div class="brand">إترا${logos ? `<span class="times">×</span><span class="logos">${logos}</span>` : ''}</div>
+    <div class="kicker">${escapeHtml(certificateIssuerLine(data.partners))}</div>
 
     <h1>شهادة إتمام ${subject}</h1>
     <p>تشهد منصة إترا بأن</p>
     <div class="name">${escapeHtml(data.studentName)}</div>
     <p>قد أتمّ بنجاح متطلبات ${subject}</p>
     <div class="course">${escapeHtml(data.courseTitle)}</div>
+    ${partnership ? `<p class="partnership">${escapeHtml(partnership)}</p>` : ''}
 
     <div class="meta">
       <div>رقم الشهادة<strong>${escapeHtml(data.certificateNumber)}</strong></div>

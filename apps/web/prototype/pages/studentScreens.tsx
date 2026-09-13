@@ -1,3 +1,4 @@
+import { partnershipLine, type PartnershipType } from '../lib/partners'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
@@ -75,6 +76,11 @@ type StudentEnrollment = {
     level?: string | null
     durationMinutes?: number | null
     category?: { name?: string | null } | null
+    /** الجهات الشريكة بالاسم والنوع — تغيب عن استجابة أقدم فلا تُخترع. */
+    partners?: Array<{
+      type: PartnershipType
+      partner: { name: string; logoUrl: string | null }
+    }> | null
   }
 }
 
@@ -125,6 +131,8 @@ type StudentCourseView = {
   hasAccess: boolean
   /** «ينتهي الوصول في …» — يغيب عن التسجيل القديم بلا مدة */
   accessLabel: string | null
+  /** «بالشراكة مع …» — فارغ لمعسكر بلا شريك. */
+  partnership: string
 }
 
 const EMPTY_ENROLLMENTS: StudentEnrollment[] = []
@@ -201,6 +209,11 @@ function courseView(enrollment: StudentEnrollment): StudentCourseView {
         : 'المدة غير محددة',
     hasAccess: enrollment.hasAccess ?? enrollment.status !== 'CANCELLED',
     accessLabel: enrollment.expiresAt ? accessSummary(enrollment).label : null,
+    partnership: enrollment.course.partners?.length
+      ? partnershipLine(
+          enrollment.course.partners.map(({ type, partner }) => ({ type, name: partner.name })),
+        )
+      : '',
   }
 }
 
@@ -430,6 +443,11 @@ export function StudentHome() {
                             <div>
                               <Badge tone="brand">{currentCourse.domain}</Badge>
                               <h3>{currentCourse.title}</h3>
+                              {currentCourse.partnership ? (
+                                <p className="student-current-course__partnership">
+                                  {currentCourse.partnership}
+                                </p>
+                              ) : null}
                               {/*
                                 «آخر تقدّم محفوظ» عبارة إنشائية لا تخبر بشيء.
                                 المدة والتصنيف معلومتان حقيقيتان من الخادم.

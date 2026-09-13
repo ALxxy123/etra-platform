@@ -599,8 +599,15 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/admin/bootcamps",
     role: "ADMIN",
     source: "apps/web/prototype/pages/adminBootcamps.tsx",
-    reads: ["/courses/bootcamps/admin/list", "/users"],
+    reads: ["/courses/bootcamps/admin/list", "/users", "/partners/admin"],
     writes: ["/courses", "/courses/:id", "/storage/product-image/upload"],
+  },
+  {
+    route: "/admin/partners",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminPartners.tsx",
+    reads: ["/partners/admin"],
+    writes: ["/partners", "/partners/:id", "/partners/:id/archive", "/partners/:id/unarchive", "/storage/image/upload"],
   },
   /* المعاينة نفسها للأدمن — يفحص بها المسودّة قبل أن ينشرها. */
   {

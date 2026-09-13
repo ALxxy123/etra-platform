@@ -5,7 +5,13 @@
  * توقيت الرياض، وما يُرسل `null` وما يُرسل نصاً فارغاً، ومرآة قيود القاعدة.
  */
 
+import { formatArNumber } from './formatAr'
+import { MAX_BOOTCAMP_PARTNERS, type PartnershipType } from './partners'
+
 export type BootcampDeliveryMode = 'LIVE' | 'RECORDED'
+
+/** شريك في نموذج المعسكر — ترتيب المصفوفة هو ترتيب العرض. */
+export type BootcampPartnerLink = { partnerId: string; type: PartnershipType }
 
 export type BootcampFormValues = {
   title: string
@@ -33,6 +39,12 @@ export type BootcampFormValues = {
    * تُحوَّل إلى مصفوفة في الحمولة، والفراغ يعني «بلا مميزات».
    */
   features: string
+  partners: BootcampPartnerLink[]
+  /**
+   * تأكيد الأدمن أن «معتمد من» قائمٌ على اتفاق فعلي. لا يُرسل للخادم — هو
+   * وقفة قبل الحفظ: الاعتماد ادّعاء يحاسَب عليه، لا صياغة تسويقية.
+   */
+  accreditationConfirmed: boolean
 }
 
 export const EMPTY_BOOTCAMP_FORM: BootcampFormValues = {
@@ -54,6 +66,8 @@ export const EMPTY_BOOTCAMP_FORM: BootcampFormValues = {
   deliveryMode: 'LIVE',
   comingSoon: false,
   features: '',
+  partners: [],
+  accreditationConfirmed: false,
 }
 
 /**
@@ -161,6 +175,26 @@ export function validateBootcampForm(form: BootcampFormValues): string | null {
   if (features.some((f) => f.length > 120)) {
     return 'كل ميزة ١٢٠ حرفاً كأحد أقصى — اجعلها سطراً قصيراً.'
   }
+
+  return validatePartnerLinks(form)
+}
+
+/** مرآة `bootcampPartnersSchema` — ومعها تأكيد الاعتماد الذي لا يعرفه الخادم. */
+export function validatePartnerLinks(
+  form: Pick<BootcampFormValues, 'partners' | 'accreditationConfirmed'>,
+): string | null {
+  const ids = form.partners.map((link) => link.partnerId.trim())
+  if (ids.some((id) => !id)) return 'اختر الجهة في كل صفّ شريك، أو احذف الصفّ الفارغ.'
+  if (ids.length > MAX_BOOTCAMP_PARTNERS) {
+    return `الشركاء ${formatArNumber(MAX_BOOTCAMP_PARTNERS)} كأقصى حدّ — أكثر منهم لا يتّسع له رأس البطاقة.`
+  }
+  if (new Set(ids).size !== ids.length) return 'الجهة نفسها مضافة مرتين.'
+  if (
+    form.partners.some((link) => link.type === 'ACCREDITATION') &&
+    !form.accreditationConfirmed
+  ) {
+    return 'أكّد أن اعتماد الجهة قائم على اتفاق فعلي قبل الحفظ.'
+  }
   return null
 }
 
@@ -227,11 +261,17 @@ export function bootcampPayload(
     endsAt: recorded ? null : riyadhInputToIso(form.endsAt),
     enrollmentClosesAt: riyadhInputToIso(form.enrollmentClosesAt),
     discordUrl: trimmed(form.discordUrl) || null,
+    // مصفوفة دائماً: الفارغة تفكّ الشركاء، وغيابها كان سيُبقي شراكة نزعها الأدمن.
+    partners: form.partners.map(({ partnerId, type }) => ({
+      partnerId: partnerId.trim(),
+      type,
+    })),
   }
 }
 
 type BootcampLike = {
   mentor?: { id: string } | null
+  partners?: Array<{ id: string; type: PartnershipType }> | null
   course: {
     title: string
     slug: string
@@ -285,5 +325,10 @@ export function bootcampToForm(bootcamp: BootcampLike): BootcampFormValues {
     comingSoon: course.comingSoon === true,
     // استجابة قديمة بلا الحقل = معسكر بلا مميزات، وهو ما كان عليه.
     features: Array.isArray(course.features) ? course.features.join('\n') : '',
+    partners: (bootcamp.partners ?? []).map(({ id, type }) => ({ partnerId: id, type })),
+    // اعتمادٌ محفوظ سبق تأكيده عند إضافته — لا يُطلب مع كل تعديل عنوان.
+    accreditationConfirmed: (bootcamp.partners ?? []).some(
+      (partner) => partner.type === 'ACCREDITATION',
+    ),
   }
 }

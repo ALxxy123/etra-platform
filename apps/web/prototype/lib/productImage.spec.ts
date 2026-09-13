@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  cropForSpec,
   IMAGE_SPECS,
   coverCrop,
   cropPreviewStyle,
@@ -94,5 +95,31 @@ describe("preview never outruns the stored resolution", () => {
   it("shows the account picture as the circle it actually is", () => {
     expect(IMAGE_SPECS.avatar.preview.round).toBe(true);
     expect(IMAGE_SPECS.product.preview.round).toBe(false);
+  });
+});
+
+describe("partner logo — whole image, PNG", () => {
+  it("keeps the entire logo instead of cropping it to the frame ratio", () => {
+    const square = { width: 400, height: 400 };
+    expect(cropForSpec(square, IMAGE_SPECS.partnerLogo, 2, 1, 1)).toEqual({
+      x: 0,
+      y: 0,
+      width: 400,
+      height: 400,
+    });
+  });
+
+  it("still crops cover specs by their ratio", () => {
+    const crop = cropForSpec({ width: 1600, height: 1600 }, IMAGE_SPECS.product);
+    expect(crop.width / crop.height).toBeCloseTo(16 / 9);
+  });
+
+  it("stores logos as PNG with transparency so the certificate PDF can embed them", () => {
+    expect(IMAGE_SPECS.partnerLogo).toMatchObject({
+      format: "png",
+      fit: "contain",
+      transparent: true,
+      purpose: "partner-logos",
+    });
   });
 });

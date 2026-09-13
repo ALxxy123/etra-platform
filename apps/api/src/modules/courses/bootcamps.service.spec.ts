@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BootcampsService } from './bootcamps.service';
+import { BootcampsService, toPartnerViews } from './bootcamps.service';
 
 const course = {
   id: 'course-1',
@@ -424,5 +424,45 @@ describe('BootcampsService.participants', () => {
     const [row] = await bootcamps.participants('c-1', NOW);
 
     expect(row).toMatchObject({ totalSessions: 0, attendanceRate: 0 });
+  });
+});
+
+describe('toPartnerViews', () => {
+  const partner = {
+    id: 'p1',
+    slug: 'uni-a',
+    name: 'جامعة أ',
+    logoUrl: null,
+    websiteUrl: 'https://a.edu.sa',
+    bio: 'نبذة',
+    publishedAt: new Date('2026-09-01T00:00:00Z'),
+    archivedAt: null,
+  };
+
+  it('معسكر بلا شركاء ⇒ مصفوفة فارغة لا undefined', () => {
+    expect(toPartnerViews(undefined)).toEqual([]);
+  });
+
+  it('يحذف أختام النشر والأرشفة ويشتقّ منها hasPage', () => {
+    const [published, archived, draft] = toPartnerViews([
+      { type: 'PARTNERSHIP', partner },
+      { type: 'SPONSORSHIP', partner: { ...partner, id: 'p2', archivedAt: new Date() } },
+      { type: 'COLLABORATION', partner: { ...partner, id: 'p3', publishedAt: null } },
+    ]);
+
+    expect(published).toEqual({
+      id: 'p1',
+      slug: 'uni-a',
+      name: 'جامعة أ',
+      logoUrl: null,
+      websiteUrl: 'https://a.edu.sa',
+      bio: 'نبذة',
+      type: 'PARTNERSHIP',
+      hasPage: true,
+    });
+    // المؤرشف يبقى معروضاً على معسكره، لكن بلا رابط إلى صفحة تردّ ٤٠٤.
+    expect(archived).toMatchObject({ id: 'p2', hasPage: false });
+    expect(draft).toMatchObject({ id: 'p3', hasPage: false });
+    expect(published).not.toHaveProperty('archivedAt');
   });
 });

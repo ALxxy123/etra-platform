@@ -1,4 +1,8 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { ROLES } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
 import { describe, expect, it, vi } from 'vitest';
@@ -404,6 +408,121 @@ describe('CoursesService.update — نقل المرشد ينقل طلابه', ()
     await service.update('course-1', { mentorId: 'm1' } as never, mentor);
 
     expect(repository.updateWithMentorHandover).not.toHaveBeenCalled();
+  });
+});
+
+describe('CoursesService — شركاء المعسكر', () => {
+  const P1 = '11111111-1111-4111-8111-111111111111';
+  const P2 = '22222222-2222-4222-8222-222222222222';
+
+  function partnerService(
+    partners: Array<{ id: string; archivedAt: Date | null }>,
+    linked: string[] = [],
+  ) {
+    const repository = {
+      findById: vi.fn(),
+      findBySlug: vi.fn().mockResolvedValue(null),
+      create: vi.fn().mockImplementation((data) => Promise.resolve(data)),
+      update: vi.fn().mockImplementation((_id, data) => Promise.resolve(data)),
+      findPartnersForLinking: vi.fn().mockResolvedValue(partners),
+      linkedPartnerIds: vi.fn().mockResolvedValue(linked),
+    };
+    const access = { ensureCanManageCourse: vi.fn().mockResolvedValue(undefined) };
+    return {
+      repository,
+      service: new CoursesService(repository as never, access as never),
+    };
+  }
+
+  const draft = { title: 'معسكر', slug: 'camp', status: 'DRAFT' };
+
+  it('الإنشاء يربط الشركاء بترتيب المصفوفة', async () => {
+    const { repository, service } = partnerService([
+      { id: P1, archivedAt: null },
+      { id: P2, archivedAt: null },
+    ]);
+
+    await service.create(
+      {
+        ...draft,
+        partners: [
+          { partnerId: P2, type: 'SPONSORSHIP' },
+          { partnerId: P1, type: 'PARTNERSHIP' },
+        ],
+      } as never,
+      admin,
+    );
+
+    expect(repository.create.mock.calls[0]?.[0].partners).toEqual({
+      create: [
+        { partnerId: P2, type: 'SPONSORSHIP', sortOrder: 0 },
+        { partnerId: P1, type: 'PARTNERSHIP', sortOrder: 1 },
+      ],
+    });
+  });
+
+  it('التعديل يستبدل الربط كاملاً في الكتابة نفسها', async () => {
+    const { repository, service } = partnerService([{ id: P1, archivedAt: null }]);
+
+    await service.update(
+      'course-1',
+      { partners: [{ partnerId: P1, type: 'COLLABORATION' }] } as never,
+      admin,
+    );
+
+    expect(repository.update.mock.calls[0]?.[1].partners).toEqual({
+      deleteMany: {},
+      create: [{ partnerId: P1, type: 'COLLABORATION', sortOrder: 0 }],
+    });
+  });
+
+  it('المصفوفة الفارغة تفكّ الشركاء، وغياب الحقل لا يمسّهم', async () => {
+    const { repository, service } = partnerService([]);
+
+    await service.update('course-1', { partners: [] } as never, admin);
+    await service.update('course-1', { title: 'عنوان' } as never, admin);
+
+    expect(repository.update.mock.calls[0]?.[1].partners).toEqual({ deleteMany: {}, create: [] });
+    expect(repository.update.mock.calls[1]?.[1]).not.toHaveProperty('partners');
+    expect(repository.findPartnersForLinking).toHaveBeenCalledOnce();
+  });
+
+  it('شريك غير موجود ⇒ 404 ولا كتابة', async () => {
+    const { repository, service } = partnerService([]);
+
+    await expect(
+      service.create({ ...draft, partners: [{ partnerId: P1, type: 'PARTNERSHIP' }] } as never, admin),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+
+  it('لا يُربط شريك مؤرشف جديد', async () => {
+    const { repository, service } = partnerService([{ id: P1, archivedAt: new Date() }]);
+
+    await expect(
+      service.update('course-1', { partners: [{ partnerId: P1, type: 'PARTNERSHIP' }] } as never, admin),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(repository.update).not.toHaveBeenCalled();
+  });
+
+  it('المؤرشف المرتبط سابقاً يبقى عند حفظ المعسكر', async () => {
+    const { repository, service } = partnerService([{ id: P1, archivedAt: new Date() }], [P1]);
+
+    await service.update('course-1', { partners: [{ partnerId: P1, type: 'PARTNERSHIP' }] } as never, admin);
+
+    expect(repository.update).toHaveBeenCalledOnce();
+  });
+
+  it('المرشد لا يضيف شريكاً — الحقل يُسقَط من إنشائه وتعديله', async () => {
+    const { repository, service } = partnerService([{ id: P1, archivedAt: null }]);
+    const partners = [{ partnerId: P1, type: 'ACCREDITATION' }];
+
+    await service.create({ ...draft, partners } as never, mentor);
+    await service.update('course-1', { partners } as never, mentor);
+
+    expect(repository.create.mock.calls[0]?.[0]).not.toHaveProperty('partners');
+    expect(repository.update.mock.calls[0]?.[1]).not.toHaveProperty('partners');
+    expect(repository.findPartnersForLinking).not.toHaveBeenCalled();
   });
 });
 

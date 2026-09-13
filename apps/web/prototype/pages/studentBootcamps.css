@@ -351,3 +351,7 @@
   .student-bootcamp__nav::-webkit-scrollbar { display: none; }
   .student-bootcamp__nav a { flex-shrink: 0; }
 }
+
+.student-bootcamp__partnership {
+  margin-block-start: 10px;
+}

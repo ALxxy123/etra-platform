@@ -42,3 +42,90 @@
 .handover-preview li.is-stay::before { background: #0f7a4a; }
 .handover-preview li.is-note { color: var(--text-secondary); }
 .handover-preview li.is-note::before { background: #9a6414; }
+
+/* شركاء المعسكر في النموذج — صفّ لكل جهة: شعار، جهة، نوع، أدوات الترتيب. */
+.bootcamp-partners-field {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-input);
+  min-width: 0;
+}
+
+.bootcamp-partners-field legend {
+  padding-inline: 6px;
+  font-weight: 700;
+}
+
+.bootcamp-partners-field__rows {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bootcamp-partners-field__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+  padding: 10px;
+  background: var(--bg-section-gray);
+  border-radius: 12px;
+}
+
+.bootcamp-partners-field__slot {
+  width: 40px;
+  height: 40px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 8px;
+}
+
+.bootcamp-partners-field__row .etra-field {
+  margin: 0;
+  min-width: 0;
+}
+
+.bootcamp-partners-field__tools {
+  display: flex;
+  gap: 2px;
+}
+
+.bootcamp-partners-field__preview {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.bootcamp-partners-field__preview strong {
+  color: var(--text-brand);
+}
+
+.bootcamp-partners-field__confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg-tag-amber);
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.bootcamp-partners-field__confirm input {
+  margin-block-start: 5px;
+}
+
+@media (max-width: 720px) {
+  .bootcamp-partners-field__row {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+  .bootcamp-partners-field__row .etra-field,
+  .bootcamp-partners-field__tools {
+    grid-column: 1 / -1;
+  }
+}

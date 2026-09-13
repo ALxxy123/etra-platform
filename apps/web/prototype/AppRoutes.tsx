@@ -37,6 +37,7 @@ const BlogListPage = lazyNamed(blogScreens, 'BlogListPage')
 const bootcampScreens = () => import('./pages/bootcampScreens')
 const BootcampDetailPage = lazyNamed(bootcampScreens, 'BootcampDetailPage')
 const BootcampsPage = lazyNamed(bootcampScreens, 'BootcampsPage')
+const PartnerPage = lazyNamed(() => import('./pages/partnerScreens'), 'PartnerPage')
 const lifecycleScreens = () => import('./pages/lifecycleScreens')
 const PublicUnsubscribePage = lazyNamed(lifecycleScreens, 'PublicUnsubscribePage')
 const StudentEmailPreferences = lazyNamed(lifecycleScreens, 'StudentEmailPreferences')
@@ -69,6 +70,7 @@ const AdminEmailBroadcast = lazyNamed(adminOperations, 'AdminEmailBroadcast')
 const AdminSupportTickets = lazyNamed(adminOperations, 'AdminSupportTickets')
 const AdminWordFilters = lazyNamed(adminOperations, 'AdminWordFilters')
 const AdminBootcamps = lazyNamed(() => import('./pages/adminBootcamps'), 'AdminBootcamps')
+const AdminPartners = lazyNamed(() => import('./pages/adminPartners'), 'AdminPartners')
 const AdminBootcampDetail = lazyNamed(() => import('./pages/adminBootcampDetail'), 'AdminBootcampDetail')
 const AdminBootcampPerformance = lazyNamed(() => import('./pages/adminBootcampPerformance'), 'AdminBootcampPerformance')
 const AdminCategories = lazyNamed(() => import('./pages/adminCategories'), 'AdminCategories')
@@ -196,6 +198,8 @@ export function AppRoutes() {
         <Route path="store/products" element={<StoreProductsPage />} />
         <Route path="bootcamps" element={<BootcampsPage />} />
         <Route path="bootcamps/:slug" element={<BootcampDetailPage />} />
+        {/* صفحة الجهة الشريكة ومعسكراتها — يشاركها الشريك مع جمهوره. */}
+        <Route path="partners/:slug" element={<PartnerPage />} />
         {/*
           عامّة بلا حساب عمداً: رمز التحقّق نفسه هو المفتاح، وطلب تسجيل دخول
           من صاحب عمل يعني ألّا يتحقّق أحد أبداً.
@@ -333,6 +337,7 @@ export function AppRoutes() {
           <Route path="settings" element={<AdminPlatformSettings />} />
           <Route path="tracks" element={<AdminTracks />} />
           <Route path="bootcamps" element={<AdminBootcamps />} />
+          <Route path="partners" element={<AdminPartners />} />
           {/*
             المسار الحرفي قبل `:courseId` — بعده يقرأ المُوجِّه «performance»
             معرّفَ معسكر فتفتح صفحة التفاصيل على لا شيء.

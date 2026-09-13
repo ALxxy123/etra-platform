@@ -90,3 +90,36 @@ it('لا يعرض موعداً ولا مدّة على البطاقة — لا ن
   expect(unscheduled).toContain('معسكر الذكاء الاصطناعي')
   expect(unscheduled).toContain('/bootcamps/ai-camp')
 })
+
+/*
+ * الشراكة على البطاقة: شعار واسم الشريك الأول وصياغة نوعه، والسطر الكامل
+ * لقارئ الشاشة. ومعسكر بلا شريك لا يحمل رقاقة فارغة.
+ */
+it('يعرض رقاقة الشراكة بالصياغة الصحيحة ويغيب بلا شركاء', () => {
+  const render = (row: Bootcamp) =>
+    renderToStaticMarkup(
+      createElement(MemoryRouter, null, createElement(CampCard, { bootcamp: row })),
+    )
+  const partner = {
+    id: 'p1',
+    slug: 'uni-a',
+    name: 'جامعة أ',
+    logoUrl: null,
+    websiteUrl: null,
+    bio: null,
+    hasPage: true,
+  }
+
+  const partnered = render({
+    ...bootcamp,
+    partners: [
+      { ...partner, type: 'PARTNERSHIP' },
+      { ...partner, id: 'p2', name: 'بنك ب', type: 'SPONSORSHIP' },
+    ],
+  })
+
+  expect(partnered).toContain('partner-chip')
+  expect(partnered).toContain('بالشراكة مع جامعة أ +1')
+  expect(partnered).toContain('aria-label="بالشراكة مع جامعة أ · برعاية بنك ب"')
+  expect(render(bootcamp)).not.toContain('partner-chip')
+})

@@ -125,3 +125,17 @@ describe('عرض الصورة الرمزية', () => {
     }
   })
 })
+
+describe('شعار الشريك', () => {
+  const source = read('adminPartners.tsx')
+
+  it('يُرفع من الجهاز بمواصفة الشعار لا رابطاً ملصوقاً', () => {
+    expect(source).toContain('spec="partnerLogo"')
+    expect(source).not.toContain('رابط الشعار')
+  })
+
+  it('شعارٌ لم يُعتمد يقفل الحفظ', () => {
+    expect(source).toContain('onBusyChange={setLogoBusy}')
+    expect(source).toContain('busyId !== null || logoBusy')
+  })
+})

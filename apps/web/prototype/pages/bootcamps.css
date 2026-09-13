@@ -818,3 +818,85 @@
   font-weight: var(--fw-bold, 700);
   white-space: nowrap;
 }
+
+/*
+ * الشراكة: هوية «إترا × الشريك» فوق العنوان، وقسم «عن الشريك» بعد المميزات.
+ * القسم بطاقات ورقية كالمميزات — الشريك جزء من عرض المعسكر لا إعلان فوقه.
+ */
+.bootcamp-detail__partnership {
+  margin-block-end: 18px;
+}
+
+.bootcamp-detail__partners {
+  padding-block: 6px;
+}
+
+.bootcamp-detail__partners-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bootcamp-detail__partner {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 18px;
+  background: var(--etra-public-paper-bright, #fffdf8);
+  border: 1px solid var(--etra-public-rule);
+  border-radius: 12px;
+  min-width: 0;
+}
+
+.bootcamp-detail__partner-copy {
+  min-width: 0;
+}
+
+.bootcamp-detail__partner-role {
+  margin: 0;
+  color: var(--etra-public-violet);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.bootcamp-detail__partner-name {
+  margin: 2px 0 0;
+  font-size: 20px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.bootcamp-detail__partner-bio {
+  margin: 8px 0 0;
+  color: var(--etra-public-muted);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.bootcamp-detail__partner-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 10px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.bootcamp-detail__partner-links:empty {
+  display: none;
+}
+
+.bootcamp-detail__partner-links a {
+  color: var(--etra-public-violet);
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 480px) {
+  .bootcamp-detail__partner {
+    flex-direction: column;
+    gap: 12px;
+  }
+}
