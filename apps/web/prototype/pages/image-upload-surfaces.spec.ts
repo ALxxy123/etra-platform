@@ -127,7 +127,7 @@ describe('عرض الصورة الرمزية', () => {
 })
 
 describe('شعار الشريك', () => {
-  const source = read('adminPartners.tsx')
+  const source = read('adminBootcampPartners.tsx')
 
   it('يُرفع من الجهاز بمواصفة الشعار لا رابطاً ملصوقاً', () => {
     expect(source).toContain('spec="partnerLogo"')
@@ -135,7 +135,7 @@ describe('شعار الشريك', () => {
   })
 
   it('شعارٌ لم يُعتمد يقفل الحفظ', () => {
-    expect(source).toContain('onBusyChange={setLogoBusy}')
-    expect(source).toContain('busyId !== null || logoBusy')
+    expect(read('adminBootcamps.tsx')).toContain('onBusyChange={setPartnerLogoBusy}')
+    expect(read('adminBootcamps.tsx')).toContain('busyId !== null || imageBusy || partnerLogoBusy')
   })
 })

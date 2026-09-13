@@ -593,21 +593,14 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     role: "ADMIN",
     source: "apps/web/prototype/pages/admin/AdminTracks.tsx",
     reads: ["/courses/admin", "/categories"],
-    writes: ["/courses", "/courses/:id", "/storage/product-image/upload"],
+    writes: ["/courses", "/courses/:id", "/partners", "/storage/image/upload", "/storage/product-image/upload"],
   },
   {
     route: "/admin/bootcamps",
     role: "ADMIN",
     source: "apps/web/prototype/pages/adminBootcamps.tsx",
-    reads: ["/courses/bootcamps/admin/list", "/users", "/partners/admin"],
+    reads: ["/courses/bootcamps/admin/list", "/users"],
     writes: ["/courses", "/courses/:id", "/storage/product-image/upload"],
-  },
-  {
-    route: "/admin/partners",
-    role: "ADMIN",
-    source: "apps/web/prototype/pages/adminPartners.tsx",
-    reads: ["/partners/admin"],
-    writes: ["/partners", "/partners/:id", "/partners/:id/archive", "/partners/:id/unarchive", "/storage/image/upload"],
   },
   /* المعاينة نفسها للأدمن — يفحص بها المسودّة قبل أن ينشرها. */
   {

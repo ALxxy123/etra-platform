@@ -42,7 +42,6 @@ import {
   type Bootcamp,
 } from "../lib/bootcamps";
 import { formatArNumber } from "../lib/formatAr";
-import type { AdminPartner } from "../lib/partners";
 import { useBackendResource } from "../lib/useBackendResource";
 import { BootcampPartnersField } from "./adminBootcampPartners";
 import "./adminBootcamps.css";
@@ -57,7 +56,6 @@ type Paginated<T> = { items: T[]; total: number };
 
 const NO_BOOTCAMPS: Bootcamp[] = [];
 const NO_MENTORS: Paginated<MentorOption> = { items: [], total: 0 };
-const NO_PARTNERS: AdminPartner[] = [];
 
 const LEVELS: Array<[string, string]> = [
   ["BEGINNER", "مبتدئ"],
@@ -95,6 +93,7 @@ export function AdminBootcamps() {
   /** `null` = النموذج مغلق · `'new'` = إنشاء · معرّف = تعديل */
   const [editing, setEditing] = useState<string | null>(null);
   const [imageBusy, setImageBusy] = useState(false);
+  const [partnerLogoBusy, setPartnerLogoBusy] = useState(false);
   const [form, setForm] = useState<BootcampFormValues>(EMPTY_BOOTCAMP_FORM);
   /** مرشد المعسكر لحظة فتح التعديل — تغييره يستدعي معاينة أثره قبل الحفظ. */
   const [loadedMentorId, setLoadedMentorId] = useState("");
@@ -111,13 +110,6 @@ export function AdminBootcamps() {
     initial: NO_MENTORS,
     isEmpty: () => false,
     errorMessage: "تعذّر تحميل قائمة المرشدين.",
-  });
-  // لا يحجب الصفحة: قائمة الشركاء اختيارية، وفشلها يُبقي النموذج يعمل بلا شركاء جدد.
-  const partnersResource = useBackendResource<AdminPartner[]>({
-    path: "/partners/admin",
-    initial: NO_PARTNERS,
-    isEmpty: () => false,
-    errorMessage: "تعذّر تحميل الشركاء.",
   });
   const bootcamps = bootcampsResource.data;
   const mentors = mentorsResource.data;
@@ -185,6 +177,7 @@ export function AdminBootcamps() {
   }
 
   async function save() {
+    if (imageBusy || partnerLogoBusy || busyId !== null) return;
     const invalid = validateBootcampForm(form);
     if (invalid) {
       setError(invalid);
@@ -220,14 +213,26 @@ export function AdminBootcamps() {
   }
 
   async function persist() {
-    const payload = bootcampPayload(form);
     const creating = editing === "new";
     const ok = await run(
       editing ?? "new",
-      () =>
-        creating
-          ? backendPost("/courses", payload)
-          : backendPatch(`/courses/${editing}`, payload),
+      async () => {
+        const links = [...form.partners];
+        for (let i = 0; i < links.length; i++) {
+          const link = links[i]!;
+          if (link.name !== undefined && (!link.partnerId || link.name.trim() !== link.originalName || link.logoUrl !== link.originalLogoUrl)) {
+            const partner = await backendPost<{ id: string }>("/partners", {
+              name: link.name.trim(), logoUrl: link.logoUrl,
+              slug: `bootcamp-${crypto.randomUUID()}`, published: false,
+            });
+            links[i] = { ...link, partnerId: partner.id, originalName: link.name.trim(), originalLogoUrl: link.logoUrl };
+            // Retain successful creates on retry if saving the camp fails.
+            set({ partners: [...links] });
+          }
+        }
+        const payload = bootcampPayload({ ...form, partners: links });
+        return creating ? backendPost("/courses", payload) : backendPatch(`/courses/${editing}`, payload);
+      },
       creating ? "أُنشئ المعسكر." : "حُفظت التعديلات.",
     );
     if (ok) closeForm();
@@ -482,8 +487,9 @@ export function AdminBootcamps() {
           </div>
 
           <BootcampPartnersField
+            key={editing}
             links={form.partners}
-            partners={partnersResource.data}
+            onBusyChange={setPartnerLogoBusy}
             accreditationConfirmed={form.accreditationConfirmed}
             disabled={busyId !== null}
             onChange={set}
@@ -556,7 +562,7 @@ export function AdminBootcamps() {
             <Button
               variant="primary"
               onClick={() => void save()}
-              disabled={busyId !== null || imageBusy}
+              disabled={busyId !== null || imageBusy || partnerLogoBusy}
             >
               {busyId !== null
                 ? "جارٍ الحفظ…"

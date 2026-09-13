@@ -333,3 +333,18 @@ describe('شركاء المعسكر في النموذج', () => {
     expect(bootcampToForm({ course: { title: 'x', slug: 'x', price: 0 } }).partners).toEqual([])
   })
 })
+
+it('يقبل إدخال جهة جديدة داخل المعسكر ويتحقق من الاسم والشعار', () => {
+  const partner = { partnerId: '', name: 'جهة التدريب', logoUrl: 'https://cdn.etra.sa/logo.png', type: 'PARTNERSHIP' as const }
+  expect(validateBootcampForm(form({ partners: [partner] }))).toBeNull()
+  expect(validateBootcampForm(form({ partners: [{ ...partner, name: ' ' }] }))).toContain('اسم الجهة')
+  expect(validateBootcampForm(form({ partners: [{ ...partner, logoUrl: null }] }))).toContain('شعار')
+  expect(validateBootcampForm(form({ partners: [partner, { ...partner, name: 'جهة ثانية' }] }))).toBeNull()
+})
+
+it('يحمل اسم الجهة وشعارها عند تعديل المعسكر', () => {
+  const partner = { id: 'partner-1', name: 'جهة التدريب', logoUrl: 'https://cdn.etra.sa/logo.png', type: 'PARTNERSHIP' as const }
+  const values = bootcampToForm({ partners: [partner], course: { title: 'معسكر', slug: 'camp', price: 0 } })
+  expect(values.partners[0]).toMatchObject({ partnerId: partner.id, name: partner.name, logoUrl: partner.logoUrl, originalName: partner.name, originalLogoUrl: partner.logoUrl })
+  expect(bootcampPayload(values).partners).toEqual([{ partnerId: partner.id, type: partner.type }])
+})

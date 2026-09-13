@@ -129,3 +129,21 @@
     grid-column: 1 / -1;
   }
 }
+
+.bootcamp-partners-field__entry {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--etra-public-rule, #dedbe4);
+  border-radius: 12px;
+  min-width: 0;
+}
+.bootcamp-partners-field__details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+@media (max-width: 600px) {
+  .bootcamp-partners-field__details { grid-template-columns: minmax(0, 1fr); }
+}

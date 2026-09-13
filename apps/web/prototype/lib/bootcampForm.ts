@@ -11,7 +11,7 @@ import { MAX_BOOTCAMP_PARTNERS, type PartnershipType } from './partners'
 export type BootcampDeliveryMode = 'LIVE' | 'RECORDED'
 
 /** شريك في نموذج المعسكر — ترتيب المصفوفة هو ترتيب العرض. */
-export type BootcampPartnerLink = { partnerId: string; type: PartnershipType }
+export type BootcampPartnerLink = { partnerId: string; clientId?: string; type: PartnershipType; name?: string; logoUrl?: string | null; originalName?: string; originalLogoUrl?: string | null }
 
 export type BootcampFormValues = {
   title: string
@@ -183,12 +183,16 @@ export function validateBootcampForm(form: BootcampFormValues): string | null {
 export function validatePartnerLinks(
   form: Pick<BootcampFormValues, 'partners' | 'accreditationConfirmed'>,
 ): string | null {
+  for (const link of form.partners) {
+    if (link.name !== undefined && (link.name.trim().length < 2 || link.name.trim().length > 120)) return 'اسم الجهة مطلوب، من حرفين إلى ١٢٠ حرفاً.'
+    if (link.name !== undefined && !link.logoUrl && (!link.partnerId || link.originalLogoUrl)) return 'ارفع شعار الجهة قبل حفظ المعسكر.'
+  }
   const ids = form.partners.map((link) => link.partnerId.trim())
-  if (ids.some((id) => !id)) return 'اختر الجهة في كل صفّ شريك، أو احذف الصفّ الفارغ.'
+  if (form.partners.some((link) => !link.partnerId.trim() && link.name === undefined)) return 'اختر الجهة في كل صفّ شريك، أو احذف الصفّ الفارغ.'
   if (ids.length > MAX_BOOTCAMP_PARTNERS) {
     return `الشركاء ${formatArNumber(MAX_BOOTCAMP_PARTNERS)} كأقصى حدّ — أكثر منهم لا يتّسع له رأس البطاقة.`
   }
-  if (new Set(ids).size !== ids.length) return 'الجهة نفسها مضافة مرتين.'
+  if (new Set(ids.filter(Boolean)).size !== ids.filter(Boolean).length) return 'الجهة نفسها مضافة مرتين.'
   if (
     form.partners.some((link) => link.type === 'ACCREDITATION') &&
     !form.accreditationConfirmed
@@ -271,7 +275,7 @@ export function bootcampPayload(
 
 type BootcampLike = {
   mentor?: { id: string } | null
-  partners?: Array<{ id: string; type: PartnershipType }> | null
+  partners?: Array<{ id: string; type: PartnershipType; name?: string; logoUrl?: string | null }> | null
   course: {
     title: string
     slug: string
@@ -325,7 +329,7 @@ export function bootcampToForm(bootcamp: BootcampLike): BootcampFormValues {
     comingSoon: course.comingSoon === true,
     // استجابة قديمة بلا الحقل = معسكر بلا مميزات، وهو ما كان عليه.
     features: Array.isArray(course.features) ? course.features.join('\n') : '',
-    partners: (bootcamp.partners ?? []).map(({ id, type }) => ({ partnerId: id, type })),
+    partners: (bootcamp.partners ?? []).map(({ id, type, name, logoUrl }) => ({ partnerId: id, type, name, logoUrl, originalName: name, originalLogoUrl: logoUrl })),
     // اعتمادٌ محفوظ سبق تأكيده عند إضافته — لا يُطلب مع كل تعديل عنوان.
     accreditationConfirmed: (bootcamp.partners ?? []).some(
       (partner) => partner.type === 'ACCREDITATION',

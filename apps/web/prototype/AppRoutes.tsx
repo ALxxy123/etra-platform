@@ -72,7 +72,6 @@ const AdminEmailBroadcast = lazyNamed(adminOperations, 'AdminEmailBroadcast')
 const AdminSupportTickets = lazyNamed(adminOperations, 'AdminSupportTickets')
 const AdminWordFilters = lazyNamed(adminOperations, 'AdminWordFilters')
 const AdminBootcamps = lazyNamed(() => import('./pages/adminBootcamps'), 'AdminBootcamps')
-const AdminPartners = lazyNamed(() => import('./pages/adminPartners'), 'AdminPartners')
 const AdminBootcampDetail = lazyNamed(() => import('./pages/adminBootcampDetail'), 'AdminBootcampDetail')
 const AdminBootcampPerformance = lazyNamed(() => import('./pages/adminBootcampPerformance'), 'AdminBootcampPerformance')
 const AdminCategories = lazyNamed(() => import('./pages/adminCategories'), 'AdminCategories')
@@ -340,7 +339,7 @@ export function AppRoutes() {
           <Route path="settings" element={<AdminPlatformSettings />} />
           <Route path="tracks" element={<AdminTracks />} />
           <Route path="bootcamps" element={<AdminBootcamps />} />
-          <Route path="partners" element={<AdminPartners />} />
+          <Route path="partners" element={<Navigate to="/admin/bootcamps" replace />} />
           {/*
             المسار الحرفي قبل `:courseId` — بعده يقرأ المُوجِّه «performance»
             معرّفَ معسكر فتفتح صفحة التفاصيل على لا شيء.
