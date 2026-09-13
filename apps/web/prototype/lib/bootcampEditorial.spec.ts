@@ -67,8 +67,20 @@ describe('editorial bootcamp copy', () => {
     bootcamp.course.startsAt = '2026-09-13T15:00:00Z'
     bootcamp.course.endsAt = '2026-09-15T18:00:00Z'
     expect(formatCohortDuration(bootcamp)).toBe('٣ أيام')
-    bootcamp.course.endsAt = '2026-09-16T15:00:00Z'
+    bootcamp.course.startsAt = '2026-09-15T15:00:00Z'
+    bootcamp.course.endsAt = '2026-09-17T15:00:00Z'
     expect(formatCohortDuration(bootcamp)).toBe('٣ أيام')
+  })
+
+  it('counts calendar days in Riyadh, including both endpoints', () => {
+    const bootcamp = row('calendar-days')
+    bootcamp.course.startsAt = '2026-09-14T22:00:00Z'
+    bootcamp.course.endsAt = '2026-09-16T22:00:00Z'
+    expect(formatCohortDuration(bootcamp)).toBe('٣ أيام')
+    bootcamp.course.endsAt = '2026-09-15T19:00:00Z'
+    expect(formatCohortDuration(bootcamp)).toBe('يوم واحد')
+    bootcamp.course.endsAt = '2026-09-15T22:00:00Z'
+    expect(formatCohortDuration(bootcamp)).toBe('يومان')
   })
 
   it('never fabricates duration without both dates', () => {

@@ -53,8 +53,11 @@ export function formatCohortDuration(bootcamp: Bootcamp): string | null {
     return null
   }
   const dayMs = 24 * 60 * 60 * 1000
-  if (end - start < 7 * dayMs) {
-    const days = Math.ceil((end - start) / dayMs)
+  // أيام التقويم بتوقيت الرياض، شاملة يومَي البداية والنهاية.
+  const riyadhOffsetMs = 3 * 60 * 60 * 1000
+  const days = Math.floor((end + riyadhOffsetMs) / dayMs)
+    - Math.floor((start + riyadhOffsetMs) / dayMs) + 1
+  if (days <= 7) {
     if (days === 1) return 'يوم واحد'
     if (days === 2) return 'يومان'
     return `${days.toLocaleString('ar-SA')} أيام`
