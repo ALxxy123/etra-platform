@@ -12,3 +12,15 @@ export class RequiredWorkOutstandingError extends BadRequestException {
     super('أكمل تسليم جميع الواجبات والمشاريع المطلوبة قبل إصدار الشهادة');
   }
 }
+
+/**
+ * المعسكر بلا شهادة إتمام (`Course.hasCertificate = false`).
+ *
+ * صنف مستقلّ للسبب نفسه: الإتمام التلقائي يصطدم به طبيعياً، وإعادة المحاولة
+ * لن تغيّر قرار الأدمن — فالطابور يتخطّاه بهدوء.
+ */
+export class CertificateDisabledError extends BadRequestException {
+  constructor() {
+    super('هذا المعسكر بلا شهادة إتمام — فعّلها من إعدادات المعسكر أولاً');
+  }
+}

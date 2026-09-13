@@ -3,7 +3,10 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Queue } from 'bullmq';
 import { QUEUES } from '@etra/constants';
 import { CertificatesService } from './certificates.service';
-import { RequiredWorkOutstandingError } from './required-work.error';
+import {
+  CertificateDisabledError,
+  RequiredWorkOutstandingError,
+} from './required-work.error';
 
 export interface GenerateCertificatePayload {
   enrollmentId: string;
@@ -43,6 +46,10 @@ export class CertificateDispatcher {
         this.logger.log(
           `تأجّلت الشهادة: ${err.outstanding} مهمة مطلوبة لم تُسلَّم بعد`,
         );
+        return;
+      }
+      if (err instanceof CertificateDisabledError) {
+        this.logger.log('لا شهادة: المعسكر بلا شهادة إتمام');
         return;
       }
       this.logger.error(

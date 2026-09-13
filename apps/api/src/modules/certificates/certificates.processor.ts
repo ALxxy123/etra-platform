@@ -3,7 +3,10 @@ import { Logger } from '@nestjs/common';
 import type { Job } from 'bullmq';
 import { QUEUES } from '@etra/constants';
 import { CertificatesService } from './certificates.service';
-import { RequiredWorkOutstandingError } from './required-work.error';
+import {
+  CertificateDisabledError,
+  RequiredWorkOutstandingError,
+} from './required-work.error';
 
 interface GenerateCertificateJob {
   enrollmentId: string;
@@ -30,6 +33,12 @@ export class CertificatesProcessor extends WorkerHost {
       if (error instanceof RequiredWorkOutstandingError) {
         this.logger.log(
           `Certificate deferred for enrollment ${job.data.enrollmentId}: ${error.outstanding} required item(s) outstanding`,
+        );
+        return { ok: false };
+      }
+      if (error instanceof CertificateDisabledError) {
+        this.logger.log(
+          `No certificate for enrollment ${job.data.enrollmentId}: bootcamp has certificates turned off`,
         );
         return { ok: false };
       }

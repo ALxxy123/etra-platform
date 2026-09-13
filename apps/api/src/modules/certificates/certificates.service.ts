@@ -24,7 +24,10 @@ import {
   type CertificateDocumentData,
 } from './certificate-document';
 import { renderCertificatePdf } from './certificate-pdf';
-import { RequiredWorkOutstandingError } from './required-work.error';
+import {
+  CertificateDisabledError,
+  RequiredWorkOutstandingError,
+} from './required-work.error';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { SOCKET_EVENTS } from '@etra/constants';
@@ -143,6 +146,9 @@ export class CertificatesService {
       },
     });
     if (!course) throw new NotFoundException('المعسكر غير موجود');
+    // هنا لا في المنادين وحدهم: الإتمام التلقائي والإصدار اليدوي وآخر تسليم
+    // مطلوب كلّها تمرّ من هذه الدالة، فحارسٌ واحد يكفيها جميعاً.
+    if (course.hasCertificate === false) throw new CertificateDisabledError();
 
     const certificateNumber = await this.uniqueNumber();
     const verificationCode = randomBytes(8).toString('hex');
@@ -227,10 +233,15 @@ export class CertificatesService {
       where: { id: enrollmentId, deletedAt: null },
       select: {
         id: true, studentId: true, courseId: true, status: true,
-        course: { select: { mentorId: true, isFree: true, price: true } },
+        course: { select: { mentorId: true, isFree: true, price: true, hasCertificate: true } },
       },
     });
     if (!enrollment) throw new NotFoundException('التسجيل غير موجود');
+    // قبل فحص الدفع والواجبات: سبب الرفض الحقيقي هو قرار المعسكر، لا نقصٌ
+    // يوهم الأدمن أن إكماله يُصدر الشهادة.
+    if (enrollment.course.hasCertificate === false) {
+      throw new CertificateDisabledError();
+    }
     if (!['ACTIVE', 'COMPLETED'].includes(enrollment.status)) {
       throw new BadRequestException(
         'لا تُصدر شهادة لتسجيل ملغى أو منتهٍ — أعد تفعيله أولاً',

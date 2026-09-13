@@ -225,6 +225,23 @@ describe('جسم الطلب', () => {
     expect(recorded.deliveryMode).toBe('RECORDED')
     expect(recorded.comingSoon).toBe(true)
   })
+
+  it('يحفظ خيار الشهادة ولا يوقفها لاستجابة قديمة بلا الحقل', () => {
+    // استجابة بلا الحقل = معسكر يُصدر شهادته؛ قراءتها «لا» توقفها بحفظ عنوان
+    const old = bootcampToForm({
+      mentor: null,
+      course: { title: 'ت', slug: 's', price: 0 },
+    })
+    expect(old.hasCertificate).toBe(true)
+    expect(EMPTY_BOOTCAMP_FORM.hasCertificate).toBe(true)
+
+    const off = bootcampToForm({
+      mentor: null,
+      course: { title: 'ت', slug: 's', price: 0, hasCertificate: false },
+    })
+    expect(off.hasCertificate).toBe(false)
+    expect(bootcampPayload(off).hasCertificate).toBe(false)
+  })
 })
 
 describe('ملء النموذج للتعديل', () => {

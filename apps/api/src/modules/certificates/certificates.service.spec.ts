@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CertificatesService } from './certificates.service';
+import { CertificateDisabledError } from './required-work.error';
 
 describe('CertificatesService.generate', () => {
   it('يربط الشهادة برابط PDF حقيقي يولّده الخادم عند الطلب', async () => {
@@ -81,6 +82,56 @@ describe('CertificatesService.generate', () => {
 
     expect(html).toContain('محمد علي');
     expect(html).not.toContain('\u202E');
+  });
+});
+
+describe('CertificatesService — معسكر بلا شهادة إتمام', () => {
+  function serviceWith(prisma: unknown) {
+    return new CertificatesService(
+      prisma as never,
+      { create: vi.fn() } as never,
+      { emitToUser: vi.fn() } as never,
+      { get: vi.fn() } as never,
+      { dispatch: vi.fn() } as never,
+      { send: vi.fn() } as never,
+    );
+  }
+
+  it('الإتمام التلقائي لا يُصدر شهادة ويرمي خطأً يتخطّاه الطابور', async () => {
+    const prisma = {
+      certificate: { findUnique: vi.fn().mockResolvedValue(null), create: vi.fn() },
+      course: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'course-1', title: 'Course', certificateTemplate: null, mentor: null,
+          partners: [], hasCertificate: false,
+        }),
+      },
+      assignment: { count: vi.fn().mockResolvedValue(0) },
+    };
+
+    await expect(
+      serviceWith(prisma).generate({ enrollmentId: 'e', studentId: 's', courseId: 'course-1' }),
+    ).rejects.toBeInstanceOf(CertificateDisabledError);
+    expect(prisma.certificate.create).not.toHaveBeenCalled();
+  });
+
+  it('الإصدار اليدوي يُرفض بسببه الحقيقي قبل فحص الدفع', async () => {
+    const prisma = {
+      enrollment: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'e', studentId: 's', courseId: 'course-1', status: 'ACTIVE',
+          course: { mentorId: null, isFree: false, price: 330, hasCertificate: false },
+        }),
+      },
+      payment: { findFirst: vi.fn() },
+      certificate: { findUnique: vi.fn(), create: vi.fn() },
+    };
+
+    await expect(serviceWith(prisma).issueForEnrollment('e')).rejects.toBeInstanceOf(
+      CertificateDisabledError,
+    );
+    expect(prisma.payment.findFirst).not.toHaveBeenCalled();
+    expect(prisma.certificate.create).not.toHaveBeenCalled();
   });
 });
 

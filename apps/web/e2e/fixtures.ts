@@ -137,6 +137,7 @@ export function bootcampFixture(overrides: Record<string, unknown> = {}) {
       deliveryMode: 'LIVE',
       features: [],
       comingSoon: false,
+      hasCertificate: true,
     },
     ...overrides,
   }

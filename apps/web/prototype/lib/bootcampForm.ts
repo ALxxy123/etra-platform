@@ -34,6 +34,8 @@ export type BootcampFormValues = {
   deliveryMode: BootcampDeliveryMode
   /** معروض ولا يُشترى بعد. */
   comingSoon: boolean
+  /** يمنح شهادة إتمام — تظهر للزائر في تفاصيل المعسكر ويُصدرها النظام عند الإتمام. */
+  hasCertificate: boolean
   /**
    * مميزات المعسكر — سطر لكل ميزة كما يكتبها الأدمن في textarea.
    * تُحوَّل إلى مصفوفة في الحمولة، والفراغ يعني «بلا مميزات».
@@ -65,6 +67,7 @@ export const EMPTY_BOOTCAMP_FORM: BootcampFormValues = {
   status: 'DRAFT',
   deliveryMode: 'LIVE',
   comingSoon: false,
+  hasCertificate: true,
   features: '',
   partners: [],
   accreditationConfirmed: false,
@@ -251,6 +254,7 @@ export function bootcampPayload(
     mentorId: trimmed(form.mentorId) || null,
     deliveryMode: form.deliveryMode,
     comingSoon: form.comingSoon,
+    hasCertificate: form.hasCertificate,
     // مصفوفة دائماً لا undefined: الطلب القادم بميزاتٍ فارغة يعني «امسحها»
     // لا «لا تغيّرها» — وإلا تعذّر على الأدمن نزع ميزة كتبها سابقاً.
     features: parseFeatures(form.features),
@@ -294,6 +298,7 @@ type BootcampLike = {
     status?: string | null
     deliveryMode?: string | null
     comingSoon?: boolean | null
+    hasCertificate?: boolean | null
     features?: string[] | null
   }
 }
@@ -327,6 +332,9 @@ export function bootcampToForm(bootcamp: BootcampLike): BootcampFormValues {
     // مباشرة. الافتراض هنا هو نفسه الافتراض في القاعدة والمُحقِّق.
     deliveryMode: course.deliveryMode === 'RECORDED' ? 'RECORDED' : 'LIVE',
     comingSoon: course.comingSoon === true,
+    // استجابة قديمة بلا الحقل = معسكر يُصدر شهادته، وهو افتراض القاعدة. العكس
+    // هنا يعني أن حفظ تعديلٍ على العنوان وحده يوقف شهادات المعسكر بصمت.
+    hasCertificate: course.hasCertificate !== false,
     // استجابة قديمة بلا الحقل = معسكر بلا مميزات، وهو ما كان عليه.
     features: Array.isArray(course.features) ? course.features.join('\n') : '',
     partners: (bootcamp.partners ?? []).map(({ id, type, name, logoUrl }) => ({ partnerId: id, type, name, logoUrl, originalName: name, originalLogoUrl: logoUrl })),
