@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { Logo } from '../Logo/Logo'
 import {
   PARTNERSHIP_LABELS,
   partnerInitials,
@@ -73,14 +74,14 @@ export function PartnerLockup({ partners, variant }: PartnerLockupProps) {
   return (
     <div className="partner-hero" aria-label={`معسكر إترا ${line}`}>
       <span className="partner-hero__brand" aria-hidden="true">
-        إترا
+        <Logo height={28} />
       </span>
       <span className="partner-hero__times" aria-hidden="true">
         ×
       </span>
       <ul className="partner-hero__list">
         {partners.map((partner) => {
-          const logo = <PartnerLogo partner={partner} size="md" />
+          const logo = <PartnerLogo partner={partner} size="lg" />
           return (
             <li key={partner.id} className="partner-hero__item">
               {partner.hasPage ? (

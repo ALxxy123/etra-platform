@@ -602,6 +602,14 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     reads: ["/courses/bootcamps/admin/list", "/users"],
     writes: ["/courses", "/courses/:id", "/storage/product-image/upload"],
   },
+  // الرابط القديم يحوّل إلى المعسكرات؛ لا توجد شاشة مستقلة لإدارة الشركاء.
+  {
+    route: "/admin/partners",
+    role: "ADMIN",
+    source: "apps/web/prototype/AppRoutes.tsx",
+    reads: [],
+    writes: [],
+  },
   /* المعاينة نفسها للأدمن — يفحص بها المسودّة قبل أن ينشرها. */
   {
     route: "/admin/preview/courses/:courseId",

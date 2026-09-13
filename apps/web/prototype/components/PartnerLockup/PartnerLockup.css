@@ -4,8 +4,10 @@
  */
 
 .partner-logo {
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
   flex: none;
   background: #fff;
   border: 1px solid var(--etra-public-rule, rgba(17, 16, 22, 0.16));
@@ -14,8 +16,8 @@
 }
 
 .partner-logo--sm {
-  height: 24px;
-  width: 40px;
+  height: 36px;
+  width: 56px;
   min-width: 24px;
   max-width: 64px;
   padding: 2px 4px;
@@ -45,6 +47,9 @@
   width: 100%;
   max-width: 100%;
   object-fit: contain;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
 }
 
 .partner-logo__initials {
@@ -62,6 +67,7 @@
 
 .partner-chip {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin: 0;
@@ -75,17 +81,17 @@
   flex: none;
 }
 
-/* الشعارات تتراكب قليلاً كختم واحد لا صفّ أيقونات. */
+/* مسافة بين الشعارات تحفظ ظهور كل جهة كاملاً. */
 .partner-chip__logos .partner-logo + .partner-logo {
   margin-inline-start: 4px;
   box-shadow: 0 0 0 2px var(--etra-public-paper-bright, #fffdf8);
 }
 
 .partner-chip__text {
+  flex: 1 1 140px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
   font-weight: 600;
 }
 
@@ -167,4 +173,11 @@
   .partner-hero__times {
     font-size: 1rem;
   }
+}
+
+@media (max-width: 480px) {
+  .partner-hero__list { flex-basis: 100%; }
+  .partner-hero__item, .partner-hero__link { flex-wrap: wrap; width: 100%; }
+  .partner-hero__name { flex: 1 1 140px; line-height: 1.6; }
+  .partner-hero .partner-logo--lg { width: 112px; height: 56px; }
 }
