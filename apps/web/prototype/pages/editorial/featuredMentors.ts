@@ -29,37 +29,37 @@ export const FEATURED_MENTORS: FeaturedMentor[] = [
   {
     id: "featured-ahmed-mubaraki",
     fullName: "أحمد مباركي",
-    bio: "مهندس برمجيات، يعمل على بناء مواقع الويب وتطوير تطبيقات الجوال.",
+    bio: "مهندس برمجيات | تطوير الويب وتطبيقات الجوال.",
     avatarUrl: "/mentors/ahmed-mubaraki.png",
   },
   {
     id: "featured-rayyan-albalawi",
     fullName: "ريان البلوي",
-    bio: "مهندس شبكات، يجمع عمله بين تصميم البنية التحتية للشبكات وإدارتها وتأمينها.",
+    bio: "مهندس شبكات | البنية التحتية وأمن الشبكات.",
     avatarUrl: "/mentors/rayyan-albalawi.png",
   },
   {
     id: "featured-iman-albalawi",
     fullName: "إيمان البلوي",
-    bio: "مصممة واجهات وتجربة مستخدم، تعمل على تصميم المنتجات الرقمية وطريقة تفاعل المستخدم معها.",
+    bio: "مصممة UI/UX | واجهات وتجربة المستخدم.",
     avatarUrl: "/mentors/iman-albalawi.png",
   },
   {
     id: "featured-muath-alshanqiti",
     fullName: "معاذ الشنقيطي",
-    bio: "محلل بيانات، يعمل على تحليل البيانات وإعداد التقارير ولوحات المعلومات باستخدام Python وSQL وPower BI وExcel.",
+    bio: "محلل بيانات | Python، SQL، Power BI، Excel.",
     avatarUrl: "/mentors/muath-alshanqiti.png",
   },
   {
     id: "featured-ahmed-alharbi",
     fullName: "أحمد الحربي",
-    bio: "مهندس ذكاء اصطناعي، يعمل على دمج النماذج اللغوية في التطبيقات، وتطوير أنظمة الرؤية الحاسوبية وأتمتة المهام.",
+    bio: "مهندس ذكاء اصطناعي | LLMs، Computer Vision، Automation.",
     avatarUrl: "/mentors/ahmed-alharbi.png",
   },
   {
     id: "featured-hadeel-alhazmi",
     fullName: "هديل الحازمي",
-    bio: "مهندسة ذكاء اصطناعي، تطوّر وكلاء برمجيين وتطبيقات تربط النماذج اللغوية بمصادر المعرفة، إلى جانب بناء الأنظمة الخلفية وأتمتة سير العمل.",
+    bio: "مهندسة ذكاء اصطناعي | AI Agents، RAG، Python، FastAPI، n8n، Supabase.",
     avatarUrl: "/mentors/hadeel-alhazmi.jpeg",
   },
 ];
