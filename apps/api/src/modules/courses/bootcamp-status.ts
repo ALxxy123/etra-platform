@@ -35,7 +35,12 @@ export interface BootcampTiming {
   seats: number | null;
   /** يغيب في الاستدعاءات القديمة — يُقرأ `LIVE` وهو ما كان عليه كل معسكر. */
   deliveryMode?: BootcampDeliveryMode | null;
-  /** قرار الأدمن بمنع الشراء قبل الإطلاق. */
+  /**
+   * شارة عرض «قريباً» وحدها — **لا تُغلق التسجيل**. قرار المستخدم
+   * (2026-09-13): المعسكر المعلَن قريباً يُسجَّل فيه مبكراً. ويبقى الحقل هنا
+   * ليُمرَّر مع التوقيت دون أن يمسّ الحساب؛ الإقفال الفعلي بالمقاعد أو
+   * بـ`enrollmentClosesAt`.
+   */
   comingSoon?: boolean | null;
 }
 
@@ -44,7 +49,7 @@ export interface BootcampAvailability {
   /** هل يمكن الشراء الآن؟ */
   enrollmentOpen: boolean;
   /** سبب الإغلاق — يُعرض للزائر بدل زرّ صامت لا يعمل */
-  closedReason: 'COMING_SOON' | 'SOLD_OUT' | 'ENROLLMENT_CLOSED' | null;
+  closedReason: 'SOLD_OUT' | 'ENROLLMENT_CLOSED' | null;
   /** `null` = مقاعد بلا حدّ */
   seatsLeft: number | null;
   /**
@@ -67,18 +72,14 @@ export function evaluateBootcamp(
   const closedByDate =
     timing.enrollmentClosesAt !== null && now >= timing.enrollmentClosesAt;
 
-  // الترتيب مقصود:
-  // «قريباً» أوّلاً لأنها قرار أدمن صريح يسبق أي حساب — معسكر لم يُطلق بعد
-  // ومقاعده صفر ليس «اكتملت مقاعده»، فذلك يوحي بأن غيره سبقه إلى بيعٍ لم يفتح.
-  // ثم «اكتملت المقاعد» قبل «أُغلق التسجيل» حين يصدق الاثنان — الأولى تخبر
+  // «قريباً» ليست سبب إغلاق: شارة تُعرض والتسجيل المبكر مفتوح.
+  // «اكتملت المقاعد» قبل «أُغلق التسجيل» حين يصدق الاثنان — الأولى تخبر
   // الزائر أن غيره سبقه، والثانية توحي بخطأ توقيت.
-  const closedReason = timing.comingSoon
-    ? ('COMING_SOON' as const)
-    : soldOut
-      ? ('SOLD_OUT' as const)
-      : closedByDate
-        ? ('ENROLLMENT_CLOSED' as const)
-        : null;
+  const closedReason = soldOut
+    ? ('SOLD_OUT' as const)
+    : closedByDate
+      ? ('ENROLLMENT_CLOSED' as const)
+      : null;
 
   return {
     state,

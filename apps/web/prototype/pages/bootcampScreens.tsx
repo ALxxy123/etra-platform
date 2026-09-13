@@ -485,7 +485,9 @@ export function BootcampDetailPage() {
   const dateRange = formatBootcampRange(bootcamp);
   const cohortDuration = formatCohortDuration(bootcamp);
   const status = bootcamp.enrollmentOpen
-    ? bootcamp.state === "RUNNING"
+    ? course.comingSoon
+      ? "قريباً — التسجيل المبكر مفتوح"
+      : bootcamp.state === "RUNNING"
       ? "جارٍ الآن"
       : bootcamp.state === "AVAILABLE"
         ? "متاح الآن"

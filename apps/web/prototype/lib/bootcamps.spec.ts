@@ -78,23 +78,20 @@ describe('شارة البطاقة', () => {
     expect(bootcampBadge(bootcamp({ seatsLeft: null }, { compareAtPrice: null }))).toBeNull()
   })
 
-  it('«قريباً» تسبق كل الشارات — قرار الأدمن يعلو على أي حساب', () => {
+  it('«قريباً» شارة على معسكر مفتوح التسجيل', () => {
     expect(
-      bootcampBadge(
-        bootcamp({ closedReason: 'COMING_SOON', enrollmentOpen: false }),
-      ),
+      bootcampBadge(bootcamp({}, { comingSoon: true })),
     ).toEqual({ text: 'قريباً', tone: 'brand' })
 
-    // حتى مع مقاعد اكتملت: «قريباً» لا «اكتملت المقاعد»
+    // إقفال فعلي بالمقاعد أهمّ للزائر من الإعلان
     expect(
       bootcampBadge(
-        bootcamp({
-          closedReason: 'COMING_SOON',
-          seatsLeft: 0,
-          enrollmentOpen: false,
-        }),
+        bootcamp(
+          { closedReason: 'SOLD_OUT', seatsLeft: 0, enrollmentOpen: false },
+          { comingSoon: true },
+        ),
       )?.text,
-    ).toBe('قريباً')
+    ).toBe('اكتملت المقاعد')
   })
 
   it('المسجّل المتاح شارة مستقلّة لا تلتبس بانتهاء بثّ مباشر', () => {
@@ -139,10 +136,8 @@ it('لا يعرض دعوة شراء لمعسكر مغلق', () => {
   ).toBe('أُغلق التسجيل')
 })
 
-it('«قريباً» نصّ الدعوة لا رسالة إقفال', () => {
+it('«قريباً» لا يُخفي دعوة التسجيل', () => {
   expect(
-    bootcampPrimaryAction(
-      bootcamp({ enrollmentOpen: false, closedReason: 'COMING_SOON' }),
-    ),
-  ).toBe('قريباً')
+    bootcampPrimaryAction(bootcamp({}, { comingSoon: true })),
+  ).toBe('اكتشف المعسكر')
 })

@@ -157,11 +157,9 @@ export class BootcampsService {
     if (availability.enrollmentOpen) return;
 
     throw new BadRequestException(
-      availability.closedReason === 'COMING_SOON'
-        ? 'لم يُفتح التسجيل في هذا المعسكر بعد'
-        : availability.closedReason === 'SOLD_OUT'
-          ? 'اكتملت مقاعد هذا المعسكر'
-          : 'أُغلق التسجيل في هذا المعسكر',
+      availability.closedReason === 'SOLD_OUT'
+        ? 'اكتملت مقاعد هذا المعسكر'
+        : 'أُغلق التسجيل في هذا المعسكر',
     );
   }
 
@@ -200,11 +198,9 @@ export class BootcampsService {
       if (availability.enrollmentOpen) return;
 
       const reason =
-        availability.closedReason === 'COMING_SOON'
-          ? 'أُعيد إلى «قريباً»'
-          : availability.closedReason === 'SOLD_OUT'
-            ? 'اكتملت المقاعد'
-            : 'أُغلق التسجيل';
+        availability.closedReason === 'SOLD_OUT'
+          ? 'اكتملت المقاعد'
+          : 'أُغلق التسجيل';
       await this.notifications.notifyAdmins({
         type: 'SYSTEM',
         title: 'تسجيل يتجاوز سعة معسكر',

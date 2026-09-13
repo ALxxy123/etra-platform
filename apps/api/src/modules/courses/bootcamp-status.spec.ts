@@ -73,16 +73,16 @@ describe('حالة المعسكر', () => {
     );
   });
 
-  it('«قريباً» يمنع الشراء ويسبق كل أسباب إغلاق أخرى', () => {
-    // مع مقاعد مفتوحة وتواريخ لم تُقفل — الإغلاق الوحيد قرار الأدمن
+  it('«قريباً» شارة لا إقفال — التسجيل المبكر مفتوح', () => {
     expect(evaluateBootcamp({ ...scheduled, comingSoon: true }, 0)).toMatchObject({
-      enrollmentOpen: false,
-      closedReason: 'COMING_SOON',
+      enrollmentOpen: true,
+      closedReason: null,
     });
 
-    // حتى مع مقاعد اكتملت: «قريباً» تسبق «اكتملت المقاعد»
+    // والمقاعد تبقى تُقفل كعادتها ولو كان المعسكر «قريباً»
     expect(evaluateBootcamp({ ...scheduled, comingSoon: true }, 40)).toMatchObject({
-      closedReason: 'COMING_SOON',
+      enrollmentOpen: false,
+      closedReason: 'SOLD_OUT',
     });
   });
 });

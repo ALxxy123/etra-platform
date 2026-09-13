@@ -526,9 +526,10 @@ export function AdminBootcamps() {
               checked={form.comingSoon}
               onChange={(e) => set({ comingSoon: e.target.checked })}
             />
-            قريباً — معروض ولا يُشترى بعد
+            قريباً — إعلان مع تسجيل مبكر
             <span className="etra-small">
-              يظهر بشارة «قريباً» ويُمنع الشراء في الخادم، لا في الزرّ فقط.
+              يظهر بشارة «قريباً» ويبقى التسجيل مفتوحاً. لإيقاف البيع استعمل
+              «إقفال التسجيل» أو المقاعد.
             </span>
           </label>
 

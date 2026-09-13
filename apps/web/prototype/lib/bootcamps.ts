@@ -34,7 +34,7 @@ export type BootcampMentor = {
 export type Bootcamp = {
   state: BootcampState
   enrollmentOpen: boolean
-  closedReason: 'COMING_SOON' | 'SOLD_OUT' | 'ENROLLMENT_CLOSED' | null
+  closedReason: 'SOLD_OUT' | 'ENROLLMENT_CLOSED' | null
   seatsLeft: number | null
   seatsTaken: number
   refundable: boolean
@@ -140,9 +140,10 @@ export function formatBootcampRange(bootcamp: Bootcamp): string | null {
 export function bootcampBadge(
   bootcamp: Bootcamp,
 ): { text: string; tone: 'brand' | 'success' | 'warning' | 'gray' } | null {
-  // «قريباً» تسبق الجميع: قرار الأدمن بألّا يفتح البيع يعلو على أي حساب،
-  // ومعسكر لم يُطلق بعد لا يُقال عنه «اكتملت مقاعده».
-  if (bootcamp.closedReason === 'COMING_SOON') {
+  // «قريباً» شارة إعلان لا إقفال — التسجيل المبكر مفتوح فيها. تسبق شارات
+  // الحالة لأنها قرار الأدمن، لكن إن أُقفل التسجيل فعلاً (مقاعد/موعد) فالإقفال
+  // أهمّ للزائر من الإعلان.
+  if (bootcamp.course.comingSoon && bootcamp.enrollmentOpen) {
     return { text: 'قريباً', tone: 'brand' }
   }
   if (bootcamp.state === 'RUNNING') return { text: 'جارٍ الآن', tone: 'success' }

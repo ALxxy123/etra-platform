@@ -157,7 +157,7 @@ describe('BootcampsService public privacy', () => {
  * منع الشراء حراسةً في الخادم لا في الزرّ فقط.
  */
 describe('BootcampsService.ensurePurchasable', () => {
-  it('يرفض «قريباً» برسالة عربية واضحة', async () => {
+  it('يقبل التسجيل المبكر في معسكر «قريباً»', async () => {
     const { prisma, bootcamps } = service();
     prisma.course.findFirst.mockResolvedValue({
       kind: 'BOOTCAMP',
@@ -170,9 +170,7 @@ describe('BootcampsService.ensurePurchasable', () => {
     });
     prisma.enrollment.groupBy.mockResolvedValue([]);
 
-    await expect(bootcamps.ensurePurchasable('course-1')).rejects.toThrow(
-      'لم يُفتح التسجيل',
-    );
+    await expect(bootcamps.ensurePurchasable('course-1')).resolves.toBeUndefined();
   });
 
   it('يقبل المعسكر المفتوح بلا علامة «قريباً»', async () => {
