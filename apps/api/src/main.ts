@@ -25,7 +25,7 @@ import {
   parseWebOrigins,
   serializeCsp,
 } from './config/security-headers';
-import { SeoService, type PageMeta } from './modules/seo/seo.service';
+import { SeoService, jsonLdScript, type PageMeta } from './modules/seo/seo.service';
 
 async function bootstrap(): Promise<void> {
   // rawBody: true يحفظ الجسم الخام للطلبات — ضروري للتحقق من توقيع HMAC لـ webhook الدفع
@@ -260,6 +260,7 @@ function injectMeta(html: string, meta: PageMeta): string {
     tags.push(`<meta property="og:image" content="${escapeAttr(meta.image)}">`);
     tags.push(`<meta name="twitter:image" content="${escapeAttr(meta.image)}">`);
   }
+  if (meta.jsonLd) tags.push(jsonLdScript(meta.jsonLd));
 
   return html
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(meta.title)}</title>`)

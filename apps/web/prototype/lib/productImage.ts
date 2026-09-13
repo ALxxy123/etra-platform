@@ -33,6 +33,16 @@ export type ImageSpec = {
   /** جودة WebP. */
   quality: number;
   /**
+   * صيغة المخرَج. WebP افتراضاً لأنه الأصغر؛ و`png` لما يُضمَّن في PDF
+   * (شعار الشريك في الشهادة) — pdf-lib لا يقرأ WebP.
+   */
+  format?: 'webp' | 'png';
+  /**
+   * `cover` يقصّ بالنسبة ويتيح التكبير والإزاحة؛ `contain` يحفظ الصورة كاملة
+   * بلا قصّ — الشعارات تصل بكل النسب، وقصّ حرفٍ من شعار جهة تشويهٌ لهويتها.
+   */
+  fit?: 'cover' | 'contain';
+  /**
    * حدود عرض المعاينة في الرافع.
    *
    * كانت المعاينة ٥٢٠ بكسل لكل مواصفة، وصورة الحساب تُحفظ ٨٠٠×٨٠٠ — فعلى
@@ -42,7 +52,7 @@ export type ImageSpec = {
    */
   preview: { maxPx: number; round: boolean };
   /** غرض الرفع في الباكند (`IMAGE_PURPOSES`). */
-  purpose: 'product-images' | 'blog-covers' | 'badge-icons' | 'avatars';
+  purpose: 'product-images' | 'blog-covers' | 'badge-icons' | 'avatars' | 'partner-logos';
   /** وصف يُعرض للمستخدم تحت العنوان. */
   hint: string;
   /** الحدّ المعروض («حتى 12MB»). */
@@ -100,7 +110,36 @@ export const IMAGE_SPECS = {
     hint: 'أيقونة مربّعة بدقة 256×256 على الأقل. PNG بخلفية شفافة أفضل — نحفظ الشفافية.',
     sizeHint: 'حتى 2MB',
   },
+  partnerLogo: {
+    // إطار المعاينة عريض لأن أغلب الشعارات أفقية — والصورة نفسها لا تُقصّ.
+    aspect: 2,
+    min: { width: 100, height: 40 },
+    max: { width: 1000, height: 500 },
+    maxBytes: 2 * 1024 * 1024,
+    transparent: true,
+    quality: 0.95,
+    format: 'png',
+    fit: 'contain',
+    preview: { maxPx: 320, round: false },
+    purpose: 'partner-logos',
+    hint: 'شعار الجهة كاملاً بلا قصّ. PNG بخلفية شفافة أفضل — يُحفظ PNG ليظهر في الشهادة أيضاً.',
+    sizeHint: 'حتى 2MB',
+  },
 } as const satisfies Record<string, ImageSpec>;
+
+/** مستطيل القصّ لمواصفة: الصورة كلّها في `contain`، وقصّ بالنسبة في `cover`. */
+export function cropForSpec(
+  source: { width: number; height: number },
+  spec: Pick<ImageSpec, 'aspect' | 'fit'>,
+  zoom = 1,
+  offsetX = 0,
+  offsetY = 0,
+): CropRect {
+  if (spec.fit === 'contain') {
+    return { x: 0, y: 0, width: source.width, height: source.height };
+  }
+  return coverCrop(source, zoom, offsetX, offsetY, spec.aspect);
+}
 
 export type ImageSpecKey = keyof typeof IMAGE_SPECS;
 
@@ -228,17 +267,21 @@ export async function processImage(
       size.width,
       size.height,
     );
+    const format = spec.format ?? "webp";
+    const mime = `image/${format}`;
     const blob = await new Promise<Blob>((resolve, reject) =>
       canvas.toBlob(
         (value) =>
-          value ? resolve(value) : reject(new Error("تعذّر إنشاء WebP")),
-        "image/webp",
+          value
+            ? resolve(value)
+            : reject(new Error(`تعذّر إنشاء ${format.toUpperCase()}`)),
+        mime,
         spec.quality,
       ),
     );
     const stem = file.name.replace(/\.[^.]+$/, "") || "image";
-    return new File([blob], `${stem}.webp`, {
-      type: "image/webp",
+    return new File([blob], `${stem}.${format}`, {
+      type: mime,
       lastModified: Date.now(),
     });
   } finally {

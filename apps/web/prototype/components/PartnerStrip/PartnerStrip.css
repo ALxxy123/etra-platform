@@ -1,0 +1,100 @@
+/*
+ * شريط الشركاء — بلاطات ورقية متساوية: الشعارات تصل بألوان ونسب مختلفة،
+ * والبلاطة الموحّدة تجعلها صفّاً واحداً لا معرض ملصقات.
+ */
+
+.partner-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.partner-strip__tile {
+  display: grid;
+  grid-template-rows: 96px auto;
+  gap: 10px;
+  height: 100%;
+  padding: 14px;
+  background: var(--etra-public-paper-bright, #fffdf8);
+  border: 1px solid var(--etra-public-rule, rgba(17, 16, 22, 0.22));
+  border-radius: 14px;
+  color: var(--etra-public-ink, #111016);
+  text-decoration: none;
+  transition:
+    border-color 0.18s ease,
+    transform 0.18s ease;
+}
+
+.partner-strip__tile--link:hover,
+.partner-strip__tile--link:focus-visible {
+  border-color: var(--etra-public-violet, #5234b7);
+  transform: translateY(-2px);
+}
+
+.partner-strip__logo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  background: #fff;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+/*
+ * الصورة مثبّتة داخل البلاطة لا متدفّقة فيها: بارتفاع نسبي داخل مسار شبكة
+ * يُحسب ارتفاعها من أبعادها الأصلية فتفيض وتُقصّ — شعار مربّع كان يظهر نصفه
+ * على الجوال. `contain` بعدها يُظهره كاملاً بأي نسبة.
+ */
+.partner-strip__logo img {
+  position: absolute;
+  inset: 8px;
+  width: calc(100% - 16px);
+  height: calc(100% - 16px);
+  object-fit: contain;
+}
+
+.partner-strip__initials {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--etra-public-violet, #5234b7);
+}
+
+.partner-strip__name {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .partner-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .partner-strip__tile {
+    grid-template-rows: 72px auto;
+    padding: 10px;
+  }
+  .partner-strip__name {
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .partner-strip__tile {
+    transition: none;
+  }
+  .partner-strip__tile--link:hover,
+  .partner-strip__tile--link:focus-visible {
+    transform: none;
+  }
+}
+
+.partner-strip__logo--dark {
+  background: var(--etra-public-ink, #111016);
+}

@@ -715,6 +715,55 @@ describeE2E('التعاون: جلسات ومجتمع ومحادثات (e2e)', ()
       .expect(201);
   });
 
+
+  it('admin oversight reads all conversations without joining or marking read', async () => {
+    const before = await prisma.conversationParticipant.findMany({ where: { conversationId } });
+    const list = await auth(http().get('/api/chat/admin/conversations'), adminToken).expect(200);
+    expect(unwrap<{ items: Array<{ id: string }> }>(list.body).items.map((c) => c.id)).toContain(conversationId);
+    const detail = await auth(http().get(`/api/chat/admin/conversations/${conversationId}`), adminToken).expect(200);
+    expect(unwrap<{ items: Array<{ body: string }> }>(detail.body).items[0]?.body).toBe('سلام، عندي سؤال عن الواجب.');
+    expect(await prisma.conversationParticipant.findMany({ where: { conversationId } })).toEqual(before);
+  });
+
+  it('rejects students, mentors and anonymous users from oversight endpoints', async () => {
+    for (const token of [studentToken, mentorToken, strangerToken]) {
+      await auth(http().get('/api/chat/admin/conversations'), token).expect(403);
+      await auth(http().get(`/api/chat/admin/conversations/${conversationId}`), token).expect(403);
+    }
+    await http().get('/api/chat/admin/conversations').expect(401);
+  });
+
+  it('supports search and rejects invalid oversight query parameters', async () => {
+    const res = await auth(http().get('/api/chat/admin/conversations').query({ search: 'سؤال عن الواجب' }), adminToken).expect(200);
+    expect(unwrap<{ total: number }>(res.body).total).toBe(1);
+    for (const query of [{ page: 0 }, { page: 'bad' }, { status: 'invalid' }]) {
+      await auth(http().get('/api/chat/admin/conversations').query(query), adminToken).expect(400);
+    }
+    await auth(http().get('/api/chat/admin/conversations/not-a-uuid'), adminToken).expect(400);
+    await auth(http().get('/api/chat/admin/conversations/00000000-0000-4000-8000-000000000000'), adminToken).expect(404);
+  });
+
+  it('paginates archived messages and keeps them hidden from ordinary chat', async () => {
+    const archived = await prisma.conversation.create({
+      data: { deletedAt: new Date(), participants: { create: [{ userId: mentorId }, { userId: studentId }] } },
+    });
+    await prisma.message.createMany({ data: Array.from({ length: 51 }, (_, i) => ({
+      conversationId: archived.id, senderId: mentorId, body: `archived-${i}`, deletedAt: new Date(),
+    })) });
+    const first = await auth(http().get(`/api/chat/admin/conversations/${archived.id}`), adminToken).expect(200);
+    const second = await auth(http().get(`/api/chat/admin/conversations/${archived.id}?page=2`), adminToken).expect(200);
+    const a = unwrap<{ items: Array<{ id: string; deletedAt: string }>; total: number }>(first.body);
+    const b = unwrap<{ items: Array<{ id: string }> }>(second.body);
+    expect(a.total).toBe(51);
+    expect(a.items).toHaveLength(50);
+    expect(b.items).toHaveLength(1);
+    expect(new Set([...a.items, ...b.items].map((m) => m.id)).size).toBe(51);
+    expect(a.items.every((m) => m.deletedAt)).toBe(true);
+    const filtered = await auth(http().get('/api/chat/admin/conversations?status=deleted'), adminToken).expect(200);
+    expect(unwrap<{ items: Array<{ id: string }> }>(filtered.body).items.map((c) => c.id)).toContain(archived.id);
+    await auth(http().get(`/api/chat/conversations/${archived.id}`), studentToken).expect(404);
+  });
+
   // محرر الأكواد (`/api/playground`) حُذف موديولُه في f62f4bc مع إسقاط
   // `unsafe-eval` من سياسة الأمن، فاختباراته حُذفت معه.
 });

@@ -25,6 +25,7 @@ import { InvoicesModule } from './modules/invoices/invoices.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { MentorApplicationsModule } from './modules/mentor-applications/mentor-applications.module';
 import { CoursesModule } from './modules/courses/courses.module';
+import { PartnersModule } from './modules/partners/partners.module';
 import { ContentModule } from './modules/content/content.module';
 import { EnrollmentsModule } from './modules/enrollments/enrollments.module';
 import { AssignmentsModule } from './modules/assignments/assignments.module';
@@ -80,6 +81,7 @@ import { SeoModule } from './modules/seo/seo.module';
     AuthModule,
     UsersModule,
     CoursesModule,
+    PartnersModule,
     CategoriesModule,
     MentorApplicationsModule,
     ContentModule,

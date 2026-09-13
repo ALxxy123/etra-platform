@@ -877,10 +877,11 @@ export function StudentThreadDetail() {
 // المحادثات
 // ===========================================================================
 
-export function StudentChat() {
+function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
   const user = useBackendUser()
+  const { conversationId } = useParams<{ conversationId?: string }>()
   const conversations = useLoadable('/chat/conversations', NO_CONVERSATIONS)
-  const [activeId, setActiveId] = useState('')
+  const [activeId, setActiveId] = useState(conversationId ?? '')
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   /** خطأ الإرسال يُعرض بجوار الخانة التي كُتب فيها — لا أعلى الصفحة. */
@@ -891,6 +892,10 @@ export function StudentChat() {
     activeId ? `/chat/conversations/${activeId}/messages` : null,
     [],
   )
+
+  useEffect(() => {
+    if (conversationId) setActiveId(conversationId)
+  }, [conversationId])
 
   useEffect(() => {
     const first = conversations.data[0]
@@ -947,7 +952,11 @@ export function StudentChat() {
   }
 
   return (
-    <Page title="المحادثات" eyebrow="تواصل مع مرشدك أو الدعم">
+    <Page
+      title="المحادثات"
+      eyebrow={audience === 'mentor' ? 'تواصل مباشرةً مع طلابك المرتبطين بك' : 'تواصل مع مرشدك أو الدعم'}
+    >
+      <p className="collab-muted">يمكن لإدارة إترا مراجعة المحادثات لضمان جودة الإرشاد والتواصل، بما فيها الرسائل المحذوفة.</p>
       <div className="collab-chat-layout">
         <Panel className="collab-chat-list">
           {conversations.data.length ? (
@@ -990,9 +999,13 @@ export function StudentChat() {
                 loading={conversations.loading}
                 error={conversations.error}
                 onRetry={conversations.reload}
-                empty="لا توجد محادثات بعد — تصلك هنا حين يبدأها مرشدك أو فريق الدعم."
+                empty={
+                  audience === 'mentor'
+                    ? 'لا توجد محادثات بعد — ابدأ محادثة من صفحة «طلابي».'
+                    : 'لا توجد محادثات بعد — تصلك هنا حين يبدأها مرشدك أو فريق الدعم.'
+                }
               />
-              {!conversations.loading && !conversations.error ? (
+              {audience === 'student' && !conversations.loading && !conversations.error ? (
                 <Button to="/student/support" variant="secondary" size="sm">
                   تواصل مع الدعم
                 </Button>
@@ -1065,8 +1078,12 @@ export function StudentChat() {
                 <p className="collab-chat-readonly" role="status">
                   <strong>المحادثة للقراءة فقط</strong>
                   <span>
-                    انتهت علاقة الإرشاد بينكما — يبقى السجلّ متاحاً لك. للمساعدة{' '}
-                    <Link to="/student/support">تواصل مع الدعم</Link>.
+                    انتهت علاقة الإرشاد بينكما — يبقى السجلّ متاحاً لك.
+                    {audience === 'student' ? (
+                      <>
+                        {' '}للمساعدة <Link to="/student/support">تواصل مع الدعم</Link>.
+                      </>
+                    ) : null}
                   </span>
                 </p>
               )}
@@ -1078,4 +1095,13 @@ export function StudentChat() {
       </div>
     </Page>
   )
+}
+
+
+export function StudentChat() {
+  return <ChatScreen audience="student" />
+}
+
+export function MentorChat() {
+  return <ChatScreen audience="mentor" />
 }

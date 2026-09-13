@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { RealtimeModule } from '../realtime/realtime.module';
+import { AdminChatController } from './admin-chat.controller';
 import { ChatController } from './chat.controller';
 import { ChatService } from './chat.service';
 import { ChatAccessService } from './chat-access.service';
@@ -8,7 +9,7 @@ import { PrismaChatRepository } from './chat.prisma.repository';
 
 @Module({
   imports: [RealtimeModule],
-  controllers: [ChatController],
+  controllers: [ChatController, AdminChatController],
   providers: [
     ChatService,
     ChatAccessService,

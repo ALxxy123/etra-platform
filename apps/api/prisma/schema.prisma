@@ -553,6 +553,8 @@ model Course {
   liveSessions        LiveSession[]
   /// مساحة المجتمع الخاصة بهذا المعسكر — واحدة أو لا شيء.
   communitySpace      ForumCategory?
+  /// الجهات الشريكة في المعسكر مرتّبةً بـ`sortOrder` — حتى ٣ عند المُحقِّق.
+  partners            CoursePartner[]
 
   @@index([slug])
   @@index([status])
@@ -564,6 +566,57 @@ model Course {
   @@index([level])
   @@index([deletedAt])
   @@map("courses")
+}
+
+/// نوع علاقة الجهة بالمعسكر — يغيّر الصياغة المعروضة («بالشراكة مع»،
+/// «برعاية»…) لأن الراعي ليس معتمِداً. الصياغة نفسها في `PARTNERSHIP_LABELS`.
+enum PartnershipType {
+  PARTNERSHIP
+  COLLABORATION
+  SPONSORSHIP
+  ACCREDITATION
+}
+
+/// جهة شريكة تُضاف مرة وتُختار في أي معسكر.
+///
+/// لا حذف ناعم: الشريك **يُؤرشف** (`archivedAt`) فيختفي من الاختيار ومن صفحته
+/// العامة ويبقى على المعسكرات المرتبطة به تاريخياً. هذا يتجنّب مزلق الـslug
+/// الفريد مع الحذف الناعم، والحذف الفعلي يمنعه `onDelete: Restrict` ما دام مرتبطاً.
+model Partner {
+  id          String    @id @default(uuid()) @db.Uuid
+  slug        String    @unique
+  name        String
+  /// PNG/JPEG وحدهما — يُضمَّن في PDF الشهادة، وpdf-lib لا يقرأ webp.
+  logoUrl     String?
+  websiteUrl  String?
+  bio         String?
+  /// صفحته العامة `/partners/:slug` لا تظهر إلا بعد النشر.
+  publishedAt DateTime?
+  archivedAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  courses CoursePartner[]
+
+  @@index([archivedAt])
+  @@map("partners")
+}
+
+model CoursePartner {
+  courseId  String          @db.Uuid
+  partnerId String          @db.Uuid
+  type      PartnershipType
+  sortOrder Int             @default(0)
+
+  createdAt DateTime @default(now())
+
+  course  Course  @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  partner Partner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+
+  @@id([courseId, partnerId])
+  @@index([partnerId])
+  @@map("course_partners")
 }
 
 model Module {
@@ -1316,6 +1369,10 @@ model Certificate {
   revokedAt         DateTime?
   templateSnapshot  Json?
   emailedAt         DateTime?
+  /// شركاء المعسكر لحظة الإصدار (`[{name, type, logoUrl}]`). يُجمَّد ولا يُقرأ
+  /// من الدورة الحيّة: انتهاء شراكة لاحقاً لا يغيّر شهادة صدرت. `null` لشهادة
+  /// صدرت قبل وجود الحقل — تُعرض بلا شريك لأن القاعدة لا تعرف شريكها وقتها.
+  partnersSnapshot  Json?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -377,6 +377,14 @@ export class EnrollmentsService {
             level: true,
             durationMinutes: true,
             category: { select: { name: true } },
+            // «بالشراكة مع …» في بطاقة الدورة الحالية — الاسم والشعار والنوع وحدها.
+            partners: {
+              orderBy: { sortOrder: 'asc' },
+              select: {
+                type: true,
+                partner: { select: { name: true, logoUrl: true } },
+              },
+            },
           },
         },
       },

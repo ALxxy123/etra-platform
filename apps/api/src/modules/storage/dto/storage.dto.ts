@@ -41,6 +41,7 @@ export const IMAGE_PURPOSE_VALUES = [
   "avatars",
   "student-proofs",
   "certificate-templates",
+  "partner-logos",
 ] as const;
 
 /**

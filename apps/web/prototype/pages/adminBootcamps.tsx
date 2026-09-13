@@ -10,6 +10,7 @@ import {
 } from "../components/InputField/InputField";
 import { Modal } from "../components/Modal/Modal";
 import { PageHeader } from "../components/PageHeader/PageHeader";
+import { PartnerLockup } from "../components/PartnerLockup/PartnerLockup";
 import { ProductImageUploader } from "../components/ProductImageUploader/ProductImageUploader";
 import { DashboardResourceState } from "../components/ResourceState/ResourceState";
 import { SaudiRiyalAmount } from "../components/SaudiRiyalAmount/SaudiRiyalAmount";
@@ -41,7 +42,9 @@ import {
   type Bootcamp,
 } from "../lib/bootcamps";
 import { formatArNumber } from "../lib/formatAr";
+import type { AdminPartner } from "../lib/partners";
 import { useBackendResource } from "../lib/useBackendResource";
+import { BootcampPartnersField } from "./adminBootcampPartners";
 import "./adminBootcamps.css";
 
 type MentorOption = {
@@ -54,6 +57,7 @@ type Paginated<T> = { items: T[]; total: number };
 
 const NO_BOOTCAMPS: Bootcamp[] = [];
 const NO_MENTORS: Paginated<MentorOption> = { items: [], total: 0 };
+const NO_PARTNERS: AdminPartner[] = [];
 
 const LEVELS: Array<[string, string]> = [
   ["BEGINNER", "مبتدئ"],
@@ -107,6 +111,13 @@ export function AdminBootcamps() {
     initial: NO_MENTORS,
     isEmpty: () => false,
     errorMessage: "تعذّر تحميل قائمة المرشدين.",
+  });
+  // لا يحجب الصفحة: قائمة الشركاء اختيارية، وفشلها يُبقي النموذج يعمل بلا شركاء جدد.
+  const partnersResource = useBackendResource<AdminPartner[]>({
+    path: "/partners/admin",
+    initial: NO_PARTNERS,
+    isEmpty: () => false,
+    errorMessage: "تعذّر تحميل الشركاء.",
   });
   const bootcamps = bootcampsResource.data;
   const mentors = mentorsResource.data;
@@ -302,7 +313,7 @@ export function AdminBootcamps() {
           </h3>
 
           <div
-            style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
+            style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap: 12 }}
           >
             <InputField
               id="bc-title"
@@ -346,7 +357,7 @@ export function AdminBootcamps() {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "1fr 1fr 1fr",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, 100%), 1fr))",
               gap: 12,
             }}
           >
@@ -398,7 +409,7 @@ export function AdminBootcamps() {
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "1fr 1fr 1fr",
+                gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, 100%), 1fr))",
                 gap: 12,
               }}
             >
@@ -440,7 +451,7 @@ export function AdminBootcamps() {
           ) : null}
 
           <div
-            style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
+            style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap: 12 }}
           >
             <InputField
               id="bc-discord"
@@ -470,8 +481,16 @@ export function AdminBootcamps() {
             </SelectField>
           </div>
 
+          <BootcampPartnersField
+            links={form.partners}
+            partners={partnersResource.data}
+            accreditationConfirmed={form.accreditationConfirmed}
+            disabled={busyId !== null}
+            onChange={set}
+          />
+
           <div
-            style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}
+            style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, 100%), 1fr))", gap: 12 }}
           >
             <SelectField
               id="bc-level"
@@ -584,6 +603,7 @@ export function AdminBootcamps() {
                   <div style={{ display: "grid", gap: 4 }}>
                     <strong>{row.course.title}</strong>
                     <span className="etra-small">/{row.course.slug}</span>
+                    <PartnerLockup partners={row.partners} variant="inline" />
                   </div>
                 ),
               },

@@ -70,6 +70,15 @@ export const IMAGE_PURPOSES = {
     // pdf-lib لا يفك WEBP؛ الواجهة تحوّله إلى PNG قبل طلب تذكرة الرفع.
     types: CERTIFICATE_IMAGE_TYPES,
   },
+  /*
+   * شعار الجهة الشريكة — يُضمَّن في PDF الشهادة، فالقيد نفسه: PNG/JPEG.
+   * ٢ ميغا تكفي شعاراً بدقّة طباعة، وأكبر منه يُبطئ كل بطاقة معسكر.
+   */
+  "partner-logos": {
+    maxBytes: 2 * 1024 * 1024,
+    roles: [ROLES.ADMIN],
+    types: CERTIFICATE_IMAGE_TYPES,
+  },
 } as const satisfies Record<
   string,
   {

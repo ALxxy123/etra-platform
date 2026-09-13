@@ -132,3 +132,23 @@
 .cert-verify__link:hover {
   text-decoration: underline;
 }
+
+/* الشراكة كما طُبعت في الشهادة — تُقرأ جزءاً من التوثيق لا إعلاناً. */
+.cert-verify__partners {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-block: 4px 18px;
+}
+
+.cert-verify__partner-logos {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cert-verify__partners p {
+  margin: 0;
+  font-weight: 700;
+}

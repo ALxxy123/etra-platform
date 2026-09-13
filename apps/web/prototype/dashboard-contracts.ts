@@ -184,6 +184,13 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: ["/chat/conversations", "/chat/conversations/:id/messages"],
   },
   {
+    route: "/student/chat/:conversationId",
+    role: "STUDENT",
+    source: "apps/web/prototype/pages/collaborationScreens.tsx",
+    reads: ["/chat/conversations", "/chat/conversations/:id/messages"],
+    writes: ["/chat/conversations/:id/messages", "/chat/conversations/:id/read"],
+  },
+  {
     route: "/student/notifications",
     role: "STUDENT",
     source: "apps/web/prototype/pages/studentScreens.tsx",
@@ -228,14 +235,28 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     role: "MENTOR",
     source: "apps/web/prototype/pages/mentorScreens.tsx",
     reads: ["/users/mentor/students"],
-    writes: [],
+    writes: ["/chat/conversations"],
   },
   {
     route: "/mentor/students/:id",
     role: "MENTOR",
     source: "apps/web/prototype/pages/mentorScreens.tsx",
     reads: ["/users/mentor/students/:id"],
-    writes: [],
+    writes: ["/chat/conversations"],
+  },
+  {
+    route: "/mentor/chat",
+    role: "MENTOR",
+    source: "apps/web/prototype/pages/collaborationScreens.tsx",
+    reads: ["/chat/conversations"],
+    writes: ["/chat/conversations/:id/messages", "/chat/conversations/:id/read"],
+  },
+  {
+    route: "/mentor/chat/:conversationId",
+    role: "MENTOR",
+    source: "apps/web/prototype/pages/collaborationScreens.tsx",
+    reads: ["/chat/conversations", "/chat/conversations/:id/messages"],
+    writes: ["/chat/conversations/:id/messages", "/chat/conversations/:id/read"],
   },
   {
     route: "/mentor/content",
@@ -489,6 +510,13 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: ["/users/:id/status"],
   },
   {
+    route: "/admin/chat",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminChat.tsx",
+    reads: ["/chat/admin/conversations", "/chat/admin/conversations/:id"],
+    writes: [],
+  },
+  {
     route: "/admin/community",
     role: "ADMIN",
     source: "apps/web/prototype/pages/adminCommunity.tsx",
@@ -571,8 +599,15 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/admin/bootcamps",
     role: "ADMIN",
     source: "apps/web/prototype/pages/adminBootcamps.tsx",
-    reads: ["/courses/bootcamps/admin/list", "/users"],
+    reads: ["/courses/bootcamps/admin/list", "/users", "/partners/admin"],
     writes: ["/courses", "/courses/:id", "/storage/product-image/upload"],
+  },
+  {
+    route: "/admin/partners",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminPartners.tsx",
+    reads: ["/partners/admin"],
+    writes: ["/partners", "/partners/:id", "/partners/:id/archive", "/partners/:id/unarchive", "/storage/image/upload"],
   },
   /* المعاينة نفسها للأدمن — يفحص بها المسودّة قبل أن ينشرها. */
   {

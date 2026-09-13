@@ -1,5 +1,6 @@
 import type { FocusEventHandler, MouseEventHandler } from 'react'
 import { Link } from 'react-router-dom'
+import { PartnerLockup } from '../PartnerLockup/PartnerLockup'
 import { SaudiRiyalAmount } from '../SaudiRiyalAmount/SaudiRiyalAmount'
 import { bootcampCover } from '../../lib/bootcampMedia'
 import { bootcampPricing } from '../../lib/bootcampPricing'
@@ -91,6 +92,8 @@ export function CampCard({
         <h3 className="camp-card__title">
           <Link to={`/bootcamps/${course.slug}`}>{course.title}</Link>
         </h3>
+
+        <PartnerLockup partners={bootcamp.partners} variant="chip" />
 
         {course.shortDescription ? (
           <p className="camp-card__summary">{course.shortDescription}</p>

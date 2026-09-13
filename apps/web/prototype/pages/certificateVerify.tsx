@@ -1,5 +1,7 @@
 import { Link, useParams } from "react-router-dom";
 import { Container } from "../components/Container/Container";
+import { PartnerLogo } from "../components/PartnerLockup/PartnerLockup";
+import { partnershipLine, type PartnershipType } from "../lib/partners";
 import { useBackendResource } from "../lib/useBackendResource";
 import "./certificateVerify.css";
 
@@ -29,6 +31,11 @@ type Verification = {
   /** يغيب من استجابة قديمة — عندها صياغة «دورة» المحايدة أولاً. */
   courseKind?: "COURSE" | "BOOTCAMP";
   issuedAt: string | null;
+  /**
+   * شركاء المعسكر كما جُمِّدوا في الشهادة لحظة إصدارها — لا كما هم اليوم.
+   * يغيب من استجابة قديمة فلا يُعرض شيء.
+   */
+  partners?: Array<{ name: string; type: PartnershipType; logoUrl: string | null }>;
 };
 
 function issuedOn(iso: string | null): string {
@@ -96,6 +103,16 @@ function Valid({ data }: { data: Verification }) {
         أتمّ {data.courseKind === "BOOTCAMP" ? "معسكر" : ""} «{data.courseTitle}»
         على منصة إترا.
       </p>
+      {data.partners?.length ? (
+        <div className="cert-verify__partners">
+          <span className="cert-verify__partner-logos" aria-hidden="true">
+            {data.partners.map((partner) => (
+              <PartnerLogo key={partner.name} partner={partner} size="md" />
+            ))}
+          </span>
+          <p>{partnershipLine(data.partners)}</p>
+        </div>
+      ) : null}
 
       <dl className="cert-verify__facts">
         <div>

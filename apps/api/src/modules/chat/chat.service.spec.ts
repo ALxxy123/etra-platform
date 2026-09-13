@@ -31,13 +31,17 @@ function build(options: { writable: boolean }) {
   };
   const realtime = { emitToUser: vi.fn() };
   const moderation = { findBanned: vi.fn().mockResolvedValue(null) };
+  const prisma = { user: { findUnique: vi.fn().mockResolvedValue({ email: 'recipient@example.test', fullName: 'المستلم' }) } };
+  const mail = { send: vi.fn().mockResolvedValue(true) };
   const service = new ChatService(
     repository as never,
     access as never,
     realtime as never,
     moderation as never,
+    prisma as never,
+    mail as never,
   );
-  return { service, repository, access, realtime };
+  return { service, repository, access, realtime, prisma, mail, moderation };
 }
 
 describe('ChatService — المحادثة بعد انتهاء علاقة الإرشاد', () => {
@@ -95,5 +99,40 @@ describe('ChatService — المحادثة بعد انتهاء علاقة الإ
       }),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(access.ensureCanSend).not.toHaveBeenCalled();
+  });
+});
+
+describe('Chat email notifications', () => {
+  it.each([
+    ['mentor-1', 'MENTOR', 'student-1', '/student/chat/c-1'],
+    ['student-1', 'STUDENT', 'mentor-1', '/mentor/chat/c-1'],
+  ])('notifies only the recipient for %s', async (id, role, recipientId, path) => {
+    const { service, prisma, mail } = build({ writable: true });
+    await service.sendMessage({ id, role } as never, 'c-1', { body: 'private message' });
+    expect(prisma.user.findUnique).toHaveBeenCalledExactlyOnceWith({
+      where: { id: recipientId }, select: { email: true, fullName: true },
+    });
+    expect(mail.send).toHaveBeenCalledTimes(1);
+    const email = mail.send.mock.calls[0]![0];
+    expect(email.to).toBe('recipient@example.test');
+    expect(email.text).toContain(path);
+    expect(email.html).not.toContain('private message');
+  });
+
+  it('does not email on access denial or moderation rejection', async () => {
+    const denied = build({ writable: false });
+    await expect(denied.service.sendMessage(MENTOR, 'c-1', { body: 'x' })).rejects.toThrow();
+    expect(denied.mail.send).not.toHaveBeenCalled();
+    const banned = build({ writable: true });
+    banned.moderation.findBanned.mockResolvedValue('banned' as never);
+    await expect(banned.service.sendMessage(MENTOR, 'c-1', { body: 'x' })).rejects.toThrow();
+    expect(banned.mail.send).not.toHaveBeenCalled();
+  });
+
+  it('keeps a saved message successful when email fails', async () => {
+    const { service, mail, repository } = build({ writable: true });
+    mail.send.mockRejectedValue(new Error('mail down'));
+    await expect(service.sendMessage(MENTOR, 'c-1', { body: 'x' })).resolves.toEqual({ id: 'm-2' });
+    expect(repository.createMessage).toHaveBeenCalledTimes(1);
   });
 });

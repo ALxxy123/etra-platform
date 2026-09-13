@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { BRAND } from '@etra/constants';
+import { partnershipLine, type PartnershipType } from '@etra/validators';
 import { PrismaService } from '../../database/prisma/prisma.service';
 
 /** وسوم صفحة واحدة كما تُحقن في `index.html` قبل إرسالها. */
@@ -11,7 +12,26 @@ export interface PageMeta {
   image?: string;
   /** `article` للمقالات، `website` لغيرها — تقرأه شبكات التواصل. */
   type: 'website' | 'article';
+  /** بيانات منظّمة (schema.org) تُحقن كتلة `application/ld+json`. */
+  jsonLd?: Record<string, unknown>;
 }
+
+/**
+ * كتلة JSON-LD جاهزة للحقن. هي كتلة بيانات لا نصّ يُنفَّذ، فلا يمسّها CSP.
+ * تهريب `<` يمنع قيمةً فيها `</script>` (عنوان معسكر أو اسم شريك) من إغلاق
+ * الكتلة وحقن وسم بعدها.
+ */
+export function jsonLdScript(data: Record<string, unknown>): string {
+  const json = JSON.stringify(data).replace(/</g, '\\u003c');
+  return `<script type="application/ld+json">${json}</script>`;
+}
+
+type LinkedPartner = {
+  name: string;
+  websiteUrl: string | null;
+  logoUrl: string | null;
+  type: PartnershipType;
+};
 
 /** الصفحات العامة الثابتة: المسار ← عنوانه ووصفه. */
 const STATIC_PAGES: Record<string, { title: string; description: string; priority: string }> = {
@@ -45,6 +65,13 @@ const STATIC_PAGES: Record<string, { title: string; description: string; priorit
     description:
       'معسكرات مباشرة مع مرشد بمواعيد محدّدة ومقاعد محدودة، وتسجيلات جلساتها متاحة طوال مدة وصولك: شهران تقويميان.',
     priority: '0.9',
+  },
+  // يطابق عنوان `PartnersPage` في `partnerScreens.tsx`.
+  '/partners': {
+    title: 'شركاء إترا',
+    description:
+      'الجهات التي تقدّم معها إترا معسكراتها: جامعات وجهات داعمة وشركاء في التعلّم والتوظيف.',
+    priority: '0.6',
   },
   '/blog': {
     title: 'مدونة إترا',
@@ -122,7 +149,7 @@ export class SeoService {
   }
 
   async sitemap(): Promise<string> {
-    const [bootcamps, posts] = await Promise.all([
+    const [bootcamps, posts, partners] = await Promise.all([
       this.prisma.course.findMany({
         where: { kind: 'BOOTCAMP', status: 'PUBLISHED', deletedAt: null },
         select: { slug: true, updatedAt: true },
@@ -132,6 +159,12 @@ export class SeoService {
         where: { status: 'PUBLISHED', deletedAt: null },
         select: { slug: true, updatedAt: true },
         orderBy: { updatedAt: 'desc' },
+      }),
+      // صفحة الشريك تُفهرس متى كانت تردّ فعلاً: منشور غير مؤرشف.
+      this.prisma.partner.findMany({
+        where: { publishedAt: { not: null }, archivedAt: null },
+        select: { slug: true, updatedAt: true },
+        orderBy: { name: 'asc' },
       }),
     ]);
 
@@ -144,6 +177,9 @@ export class SeoService {
     }
     for (const post of posts) {
       entries.push(this.urlEntry(`/blog/${post.slug}`, post.updatedAt, '0.6'));
+    }
+    for (const partner of partners) {
+      entries.push(this.urlEntry(`/partners/${partner.slug}`, partner.updatedAt, '0.5'));
     }
 
     return (
@@ -196,9 +232,22 @@ export class SeoService {
           description: true,
           thumbnailUrl: true,
           startsAt: true,
+          partners: {
+            orderBy: { sortOrder: 'asc' },
+            select: {
+              type: true,
+              partner: { select: { name: true, websiteUrl: true, logoUrl: true } },
+            },
+          },
         },
       });
       if (!bootcamp) return null;
+      const partners: LinkedPartner[] = (bootcamp.partners ?? []).map((link) => ({
+        ...link.partner,
+        type: link.type,
+      }));
+      // «بالشراكة مع …» في العنوان نفسه: هو ما يميّز الرابط حين يُشارَك.
+      const partnership = partners.length ? partnershipLine(partners) : '';
       // الموعد داخل الوصف عمداً: هو أول ما يريد معرفته من يرى الرابط مشاركاً
       // في واتساب، ومن يراه في نتائج البحث.
       const when = bootcamp.startsAt
@@ -210,17 +259,58 @@ export class SeoService {
             numberingSystem: 'latn',
           }).format(bootcamp.startsAt)} — `
         : '';
+      const description = trim(
+        when +
+          (partnership ? `${partnership}. ` : '') +
+          (bootcamp.shortDescription ??
+            bootcamp.description ??
+            'معسكر مباشر مع مرشد على منصة إترا.'),
+      );
+      const canonical = `${this.origin}${clean}`;
       return {
-        title: `${bootcamp.title} — معسكرات إترا`,
-        description: trim(
-          when +
-            (bootcamp.shortDescription ??
-              bootcamp.description ??
-              'معسكر مباشر مع مرشد على منصة إترا.'),
-        ),
-        canonical: `${this.origin}${clean}`,
+        title: partnership
+          ? `${bootcamp.title} — ${partnership}`
+          : `${bootcamp.title} — معسكرات إترا`,
+        description,
+        canonical,
         image: bootcamp.thumbnailUrl ?? undefined,
         type: 'website',
+        jsonLd: this.courseJsonLd({
+          name: bootcamp.title,
+          description,
+          url: canonical,
+          image: bootcamp.thumbnailUrl,
+          partners,
+        }),
+      };
+    }
+
+    const partnerMatch = /^\/partners\/([^/]+)$/.exec(clean);
+    if (partnerMatch) {
+      const partner = await this.prisma.partner.findFirst({
+        where: {
+          slug: decodeURIComponent(partnerMatch[1] ?? ''),
+          publishedAt: { not: null },
+          archivedAt: null,
+        },
+        select: { name: true, bio: true, logoUrl: true, websiteUrl: true },
+      });
+      if (!partner) return null;
+      const canonical = `${this.origin}${clean}`;
+      return {
+        title: `${partner.name} — شركاء إترا`,
+        description: trim(partner.bio ?? `معسكرات ${partner.name} بالشراكة مع منصة إترا.`),
+        canonical,
+        image: partner.logoUrl ?? undefined,
+        type: 'website',
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@type': 'Organization',
+          name: partner.name,
+          url: partner.websiteUrl ?? canonical,
+          ...(partner.logoUrl ? { logo: partner.logoUrl } : {}),
+          ...(partner.bio ? { description: partner.bio } : {}),
+        },
       };
     }
 
@@ -251,6 +341,39 @@ export class SeoService {
     }
 
     return null;
+  }
+
+  /**
+   * `Course` من schema.org: إترا مقدّمته، والجهات الشريكة `sponsor` للرعاية
+   * و`contributor` لما عداها — الراعي لا يُقدَّم مشاركاً في المحتوى.
+   */
+  private courseJsonLd(course: {
+    name: string;
+    description: string;
+    url: string;
+    image: string | null;
+    partners: LinkedPartner[];
+  }): Record<string, unknown> {
+    const organization = (partner: LinkedPartner) => ({
+      '@type': 'Organization',
+      name: partner.name,
+      ...(partner.websiteUrl ? { url: partner.websiteUrl } : {}),
+      ...(partner.logoUrl ? { logo: partner.logoUrl } : {}),
+    });
+    const sponsors = course.partners.filter((p) => p.type === 'SPONSORSHIP');
+    const contributors = course.partners.filter((p) => p.type !== 'SPONSORSHIP');
+    return {
+      '@context': 'https://schema.org',
+      '@type': 'Course',
+      name: course.name,
+      description: course.description,
+      url: course.url,
+      inLanguage: 'ar',
+      ...(course.image ? { image: course.image } : {}),
+      provider: { '@type': 'Organization', name: BRAND.legalName, url: this.origin },
+      ...(sponsors.length ? { sponsor: sponsors.map(organization) } : {}),
+      ...(contributors.length ? { contributor: contributors.map(organization) } : {}),
+    };
   }
 }
 

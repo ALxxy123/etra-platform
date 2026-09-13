@@ -85,3 +85,43 @@ describe('renderCertificatePdf', () => {
    * `certificate-document.spec.ts` حيث تُقرأ نصّاً لا بايتات.
    */
 });
+
+describe('renderCertificatePdf — الشركاء', () => {
+  // PNG صالح ١×١ — يكفي لإثبات التضمين دون ملف على القرص.
+  const PNG_1PX = Uint8Array.from(
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  );
+  const partnered = {
+    ...sample,
+    partners: [
+      { name: 'جامعة الملك سعود', type: 'PARTNERSHIP' as const, logoUrl: 'https://files.etra.sa/a.png' },
+      { name: 'بنك', type: 'SPONSORSHIP' as const, logoUrl: 'https://files.etra.sa/b.png' },
+    ],
+  };
+
+  it('شهادة بالشراكة تختلف عن شهادة بلا شريك', async () => {
+    const plain = await renderCertificatePdf(sample);
+    const withPartners = await renderCertificatePdf(partnered);
+
+    expect(withPartners.byteLength).not.toBe(plain.byteLength);
+  });
+
+  it('يضمّن الشعار حين يُجلب', async () => {
+    const bytes = await renderCertificatePdf(partnered, async () => PNG_1PX);
+
+    expect(Buffer.from(bytes).toString('latin1')).toContain('/Subtype /Image');
+  });
+
+  it('فشل جلب الشعار أو صيغة غير مدعومة لا يُسقط الشهادة', async () => {
+    const failing = await renderCertificatePdf(partnered, async (url) => {
+      if (url.endsWith('a.png')) throw new Error('network');
+      return new Uint8Array([0x52, 0x49, 0x46, 0x46]); // WEBP/RIFF
+    });
+
+    expect(Buffer.from(failing.subarray(0, 5)).toString()).toBe('%PDF-');
+    expect(Buffer.from(failing).toString('latin1')).not.toContain('/Subtype /Image');
+  });
+});

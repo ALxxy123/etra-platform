@@ -1,3 +1,4 @@
+import { PartnerStrip, usePartnerShowcase } from '../components/PartnerStrip/PartnerStrip'
 import { type FormEvent, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -15,6 +16,7 @@ import {
   RadioTower,
 } from 'lucide-react'
 import { BRAND, PILLARS } from '@etra/constants'
+import { ACADEMIC_EMAIL_MESSAGE, isAcademicEmail } from '@etra/validators'
 
 /** أيقونة كل ركيزة. النصّ مصدره `@etra/constants`، والأيقونة شأن العرض وحده. */
 const PILLAR_ICONS = {
@@ -70,33 +72,6 @@ import './register-page.css'
 import './cart-page.css'
 import './about-page.css'
 import './blog-page.css'
-
-/** شعارات شركاء النجاح (ملفات في public/) — ترتيب من اليمين لليسار في RTL */
-const landingPartners: { src: string; alt: string; logoClass?: string }[] = [
-  {
-    src: '/partner-jada30.jpeg',
-    alt: 'جادة ٣٠',
-    logoClass:
-      'landing-partners__logo landing-partners__logo--partner landing-partners__logo--tile landing-partners__logo--jada',
-  },
-  {
-    src: '/partner-maia.jpeg',
-    alt: 'مايا — تحالف المدينة للذكاء الاصطناعي',
-    logoClass:
-      'landing-partners__logo landing-partners__logo--partner landing-partners__logo--tile landing-partners__logo--maia',
-  },
-  {
-    src: '/partner-bank.jpeg',
-    alt: 'بنك التنمية الاجتماعية',
-    logoClass:
-      'landing-partners__logo landing-partners__logo--partner landing-partners__logo--tile landing-partners__logo--bank',
-  },
-  {
-    src: '/cranl-light.png',
-    alt: 'CranL',
-    logoClass: 'landing-partners__logo landing-partners__logo--cranl',
-  },
-]
 
 /*
  * حُذفت هنا `PortalPlaceholderPage` وصفحتا «بوابة المبدعين» و«بوابة استشارات
@@ -554,6 +529,7 @@ export function MentorJoinPage() {
 }
 
 export function AboutPage() {
+  const partners = usePartnerShowcase()
   return (
     <div className="about-page">
       <section className="about-page__hero" aria-labelledby="about-hero-title">
@@ -721,23 +697,8 @@ export function AboutPage() {
           <p className="landing-partners__lead">
             نفخر بالتعاون مع شركائنا الداعمين لمنصة إترا.
           </p>
-          <div className="landing-partners__row" role="list">
-            {landingPartners.map((p) => (
-              <div
-                key={p.src}
-                className="landing-partners__logo-wrap"
-                role="listitem"
-              >
-                <img
-                  src={p.src}
-                  alt={p.alt}
-                  className={p.logoClass ?? 'landing-partners__logo'}
-                  loading="lazy"
-                  decoding="async"
-                />
-              </div>
-            ))}
-          </div>
+          {/* الشعارات من سجلّ الشركاء مع الثابتين — المصدر نفسه لشريط الرئيسية. */}
+          <PartnerStrip partners={partners} />
         </Container>
       </section>
 
@@ -1360,6 +1321,11 @@ export function RegisterPage() {
       setEmailError('البريد الإلكتروني مطلوب')
       return
     }
+    // نفس حكم الخادم على العميل: يوقفه قبل رحلة الشبكة، والخادم يبقى الحَكَم
+    if (isAcademicEmail(email)) {
+      setEmailError(ACADEMIC_EMAIL_MESSAGE)
+      return
+    }
     if (!fullName || !password) {
       setFormError('الاسم وكلمة المرور مطلوبة')
       return
@@ -1472,6 +1438,18 @@ export function RegisterPage() {
             type="email"
             autoComplete="email"
             error={emailError || undefined}
+            /*
+             * التلميح دائم لا يظهر عند الخطأ فقط: الفخّ يقع لحظة **الكتابة**،
+             * ومن قرأ هنا أن الجامعي يُوثَّق لاحقاً لا يصل إلى المنع أصلاً.
+             */
+            hint="استخدم بريدك الشخصي. بريدك الجامعي تُوثّقه لاحقاً من صفحة الخصم الطلابي لتحصل على الخصم."
+            /* على الخروج من الحقل لا على كل حرف: «me@ksu.edu» أثناء الكتابة
+               نطاقٌ أكاديمي تامّ، فالفحص الحيّ كان يومض خطأً قبل أن يُنهي. */
+            onBlur={(event) => {
+              if (isAcademicEmail(event.target.value)) {
+                setEmailError(ACADEMIC_EMAIL_MESSAGE)
+              }
+            }}
             onChange={() => {
               if (emailError) setEmailError('')
             }}
@@ -1557,6 +1535,12 @@ export function LoginPage() {
     }
     if (googleResult === 'error') {
       setFormError('تعذّر الدخول عبر قوقل. جرّب مرة أخرى أو استخدم بريدك.')
+      return
+    }
+    // حساب قوقل جامعي: قاعدة لا عطل. الرسالة تدلّ على المخرج، و«أعد المحاولة»
+    // كانت ستُعيده بنفس الحساب الجامعي إلى نفس المنع.
+    if (googleResult === 'university') {
+      setFormError(ACADEMIC_EMAIL_MESSAGE)
       return
     }
     // التحقق بخطوتين مفعّل: قوقل أثبت الهوية لكن الجلسة لم تُصدر بعد

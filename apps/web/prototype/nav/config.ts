@@ -8,6 +8,7 @@ import {
   FileText,
   Filter,
   Gauge,
+  Handshake,
   GraduationCap,
   Home,
   LifeBuoy,
@@ -79,10 +80,7 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
         icon: CalendarDays,
       },
       { to: "/student/community", label: "المجتمع", icon: MessagesSquare },
-      // أُخفيت «المحادثات»: `POST /chat/conversations` بلا مستهلك، فلا سبيل
-      // لبدء محادثة. الشاشة تقرأ وترسل وتعلّم مقروءاً، وحالتها الفارغة كانت
-      // تُحيل المستخدم إلى زرّ لا وجود له في صفحة المرشد ولا الدعم.
-      // **شرط الإعادة:** زرّ «راسل مرشدك» ينشئ محادثة.
+      { to: "/student/chat", label: "المحادثات", icon: MessageCircle },
     ],
   },
   {
@@ -102,6 +100,7 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/mentor", label: "الرئيسية", icon: Home },
       { to: "/mentor/students", label: "طلابي", icon: Users },
+      { to: "/mentor/chat", label: "المحادثات", icon: MessageCircle },
     ],
   },
   {
@@ -201,6 +200,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
       // كانت شاشة موصولة بـ`GET/PUT /moderation/admin/banned-words` وبلا مدخل،
       // فلا يبلغها المشرف إلا بكتابة العنوان.
       { to: "/admin/word-filters", label: "مرشّح الكلمات", icon: Filter },
+      { to: "/admin/chat", label: "مراقبة المحادثات", icon: MessageCircle },
       { to: "/admin/support", label: "تذاكر الدعم", icon: LifeBuoy },
       { to: "/admin/suggestions", label: "اقتراحات الزوّار", icon: Lightbulb },
     ],
@@ -211,6 +211,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
       { to: "/admin/tracks", label: "إدارة المسارات", icon: Map },
       { to: "/admin/bootcamps", label: "إدارة المعسكرات", icon: Rocket },
       { to: "/admin/bootcamps/performance", label: "أداء المعسكرات", icon: Gauge },
+      { to: "/admin/partners", label: "شركاء المعسكرات", icon: Handshake },
       { to: "/admin/categories", label: "التصنيفات", icon: Tags },
       { to: "/admin/blog", label: "إدارة المدونة", icon: NotebookPen },
       { to: "/admin/comments", label: "التعليقات", icon: MessageCircle },

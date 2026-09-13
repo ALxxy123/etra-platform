@@ -3,6 +3,8 @@ import { z } from 'zod';
 export const CERTIFICATE_TEMPLATE_FIELD_KEYS = [
   'studentName', 'courseTitle', 'certificateNumber', 'issuedAt',
   'verificationCode', 'verifyUrl', 'mentorName',
+  // «بالشراكة مع …» من لقطة الشهادة — فارغ لمعسكر بلا شريك فلا يُرسم.
+  'partnerLine',
 ] as const;
 
 export const certificateTemplateFieldSchema = z.object({
@@ -23,7 +25,7 @@ export const upsertCertificateTemplateSchema = z.object({
   ),
   width: z.number().int().positive().max(20_000),
   height: z.number().int().positive().max(20_000),
-  fields: z.array(certificateTemplateFieldSchema).max(7),
+  fields: z.array(certificateTemplateFieldSchema).max(CERTIFICATE_TEMPLATE_FIELD_KEYS.length),
 }).superRefine((value, ctx) => {
   if (!value.fields.some((field) => field.key === 'studentName')) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['fields'], message: 'موضع اسم الطالب مطلوب' });

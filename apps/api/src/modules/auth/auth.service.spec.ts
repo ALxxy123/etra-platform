@@ -5,7 +5,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
-import { AuthService } from './auth.service';
+import { ACADEMIC_EMAIL_MESSAGE } from '@etra/validators';
+import { AcademicEmailNotAllowedException, AuthService } from './auth.service';
 
 /** بدائل التبعيات الجديدة — هذه الاختبارات لا تفحص مسار الرمز نفسه. */
 const otpStub = () =>
@@ -22,6 +23,8 @@ describe('AuthService.register', () => {
     const prisma = {
       user: {
         findUnique: vi.fn().mockResolvedValue(null),
+        // حارس البريد الجامعي يسأل: هل هذا العنوان `studentEmail` لحساب آخر؟
+        findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn(async ({ data }) => {
           createdUsers.push(data);
           return {
@@ -60,6 +63,166 @@ describe('AuthService.register', () => {
     expect(createdUsers[0]).toMatchObject({ role: 'STUDENT', status: 'PENDING' });
     expect(createdUsers[0]).not.toHaveProperty('mentorProfile');
     expect(createdUsers[0]).not.toHaveProperty('ambassadorProfile');
+  });
+});
+
+/**
+ * البريد الجامعي بريد توثيق لا بريد حساب.
+ *
+ * الفخّ الذي تحرس منه هذه الاختبارات وقع فعلاً على مستخدمين حقيقيين: يسجّل
+ * الطالب ببريده الجامعي، فلا يُكمل، فيعيد التسجيل ببريد شخصي — فيصير له
+ * حسابان، ويذهب توثيقه وخصمه إلى أحدهما دون الآخر.
+ */
+describe('AuthService — البريد الجامعي لا يصلح بريد حساب', () => {
+  const buildRegisterService = (studentEmailOwner: unknown = null) => {
+    const create = vi.fn(async ({ data }) => ({ id: 'user-1', ...data }));
+    const prisma = {
+      user: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        findFirst: vi.fn().mockResolvedValue(studentEmailOwner),
+        create,
+      },
+    };
+    const service = new AuthService(
+      prisma as never,
+      {
+        signAccessToken: vi.fn().mockReturnValue('access-token'),
+        issueRefreshToken: vi.fn().mockResolvedValue('refresh-token'),
+      } as never,
+      { get: vi.fn() } as never,
+      { isConfigured: true, send: vi.fn().mockResolvedValue(true) } as never,
+      otpStub(),
+      settingsStub(),
+      badgesStub(),
+    );
+    return { service, create };
+  };
+
+  const register = (service: AuthService, email: string) =>
+    service.register({
+      fullName: 'طالب',
+      email,
+      password: 'Passw0rd',
+      role: 'STUDENT',
+    });
+
+  it.each([
+    's44451743@students.tu.edu.sa',
+    '444801477@ub.edu.sa',
+    '446274621@tvtc.edu.sa',
+  ])('يرفض التسجيل بالبريد الجامعي %s ولا ينشئ حساباً', async (email) => {
+    const { service, create } = buildRegisterService();
+
+    await expect(register(service, email)).rejects.toBeInstanceOf(
+      AcademicEmailNotAllowedException,
+    );
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('الرسالة تدلّ على المخرج: بريد شخصي ثم توثيق للخصم', async () => {
+    const { service } = buildRegisterService();
+
+    await expect(register(service, 'me@ksu.edu.sa')).rejects.toThrow(
+      ACADEMIC_EMAIL_MESSAGE,
+    );
+  });
+
+  /**
+   * معهدٌ نطاقه غير أكاديمي الشكل ووُثّق بالإثبات اليدوي: الحارس الشكلي
+   * يمرّره، ويمسكه الحارس الثاني.
+   */
+  it('يرفض بريداً هو أصلاً بريد توثيق لحساب آخر', async () => {
+    const { service, create } = buildRegisterService({ id: 'other-user' });
+
+    await expect(register(service, 'student@institute.org')).rejects.toThrow(
+      'البريد الإلكتروني مستخدم مسبقاً',
+    );
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('لا يعترض البريد الشخصي', async () => {
+    const { service, create } = buildRegisterService();
+
+    await expect(
+      register(service, 'ghalaaltwairqi495@gmail.com'),
+    ).resolves.toMatchObject({ requiresOtp: true });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('يمنع إنشاء حساب قوقل جديد ببريد جامعي', async () => {
+    const create = vi.fn();
+    const prisma = {
+      user: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        findFirst: vi.fn().mockResolvedValue(null),
+        create,
+      },
+    };
+    const service = new AuthService(
+      prisma as never,
+      {} as never,
+      { get: vi.fn() } as never,
+      {} as never,
+      otpStub(),
+      settingsStub(),
+      badgesStub(),
+    );
+
+    await expect(
+      service.loginWithGoogle({
+        googleId: 'g-new',
+        email: 's230045717@seu.edu.sa',
+        fullName: 'طالبة',
+        emailVerified: true,
+      }),
+    ).rejects.toBeInstanceOf(AcademicEmailNotAllowedException);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  /**
+   * ⚠️ الاختبار الأهمّ هنا. حسابان حقيقيان ببريد جامعي أُنشئا قبل هذه
+   * القاعدة، والقاعدة تمنع فخّاً جديداً ولا تطرد من وقع فيه: الحارس في فرع
+   * الإنشاء وحده.
+   */
+  it('لا يمنع حساباً قائماً ببريد جامعي من الدخول', async () => {
+    const existing = {
+      id: 'user-seu',
+      email: 's230045717@seu.edu.sa',
+      fullName: 'طالبة',
+      role: 'STUDENT',
+      status: 'ACTIVE',
+      deletedAt: null,
+      emailVerifiedAt: new Date(),
+      avatarUrl: null,
+    };
+    const prisma = {
+      user: {
+        findUnique: vi.fn().mockResolvedValue(existing),
+        findFirst: vi.fn().mockResolvedValue(existing),
+        update: vi.fn(async ({ data }) => ({ ...existing, ...data })),
+      },
+    };
+    const service = new AuthService(
+      prisma as never,
+      {
+        signAccessToken: vi.fn().mockReturnValue('access-token'),
+        issueRefreshToken: vi.fn().mockResolvedValue('refresh-token'),
+      } as never,
+      { get: vi.fn() } as never,
+      { isConfigured: true, send: vi.fn().mockResolvedValue(true) } as never,
+      otpStub(),
+      settingsStub(),
+      badgesStub(),
+    );
+
+    await expect(
+      service.loginWithGoogle({
+        googleId: 'g-seu',
+        email: 's230045717@seu.edu.sa',
+        fullName: 'طالبة',
+        emailVerified: true,
+      }),
+    ).resolves.toMatchObject({ accessToken: 'access-token' });
   });
 });
 

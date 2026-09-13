@@ -31,7 +31,9 @@ export type ImageUploadPurpose =
   | "avatars"
   /** إثبات الطالب — يرفعه صاحبه، ويقبل PDF إلى جانب الصور. */
   | "student-proofs"
-  | "certificate-templates";
+  | "certificate-templates"
+  /** شعار الجهة الشريكة — PNG/JPEG وحدهما ليُضمَّن في PDF الشهادة. */
+  | "partner-logos";
 
 /**
  * رفع صورة إلى التخزين بتذكرة موقّعة، ثم اعتمادها.

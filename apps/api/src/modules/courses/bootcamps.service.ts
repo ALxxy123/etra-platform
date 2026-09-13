@@ -10,7 +10,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import type { Course } from '@prisma/client';
+import type { Course, PartnershipType } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
@@ -60,8 +60,67 @@ export interface BootcampView extends BootcampAvailability {
      */
     publishedOnLanding: boolean;
   } | null;
+  /** الجهات الشريكة بترتيب العرض — مصفوفة فارغة لمعسكر بلا شريك. */
+  partners: BootcampPartnerView[];
   /** لا يُكشف إلا لمن اشترى — انظر `revealJoinLink`. */
   discordUrl?: string | null;
+}
+
+export interface BootcampPartnerView {
+  id: string;
+  slug: string;
+  name: string;
+  logoUrl: string | null;
+  websiteUrl: string | null;
+  bio: string | null;
+  type: PartnershipType;
+  /**
+   * هل له صفحة عامة تُربط؟ المؤرشف يبقى معروضاً على معسكراته التاريخية،
+   * لكن صفحته `/partners/:slug` تردّ ٤٠٤ — فربطها يعني رابطاً ميتاً.
+   */
+  hasPage: boolean;
+}
+
+const PARTNERS_INCLUDE = {
+  orderBy: { sortOrder: 'asc' },
+  select: {
+    type: true,
+    partner: {
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        logoUrl: true,
+        websiteUrl: true,
+        bio: true,
+        publishedAt: true,
+        archivedAt: true,
+      },
+    },
+  },
+} as const;
+
+type PartnerLinkRow = {
+  type: PartnershipType;
+  partner: {
+    id: string;
+    slug: string;
+    name: string;
+    logoUrl: string | null;
+    websiteUrl: string | null;
+    bio: string | null;
+    publishedAt: Date | null;
+    archivedAt: Date | null;
+  };
+};
+
+export function toPartnerViews(
+  links: readonly PartnerLinkRow[] | undefined,
+): BootcampPartnerView[] {
+  return (links ?? []).map(({ type, partner }) => {
+    const { publishedAt, archivedAt, ...rest } = partner;
+    return { ...rest, type, hasPage: publishedAt !== null && archivedAt === null };
+  });
 }
 
 const MENTOR_SELECT = {
@@ -83,6 +142,12 @@ type MentorRow = {
   mentorPublishedAt: Date | null;
 };
 
+/** ما يُحمَّل مع كل معسكر يُعرض: مرشده وشركاؤه. */
+const BOOTCAMP_INCLUDE = {
+  mentor: MENTOR_SELECT,
+  partners: PARTNERS_INCLUDE,
+} as const;
+
 function toMentorView(mentor: MentorRow | null): BootcampView['mentor'] {
   if (!mentor) return null;
   const { mentorPublishedAt, ...rest } = mentor;
@@ -99,10 +164,19 @@ export class BootcampsService {
   ) {}
 
   /** المعسكرات المنشورة — أقربها بداية أولاً، وغير المجدولة في الآخر. */
-  async listPublished(): Promise<BootcampView[]> {
+  async listPublished(
+    filter: { partnerId?: string } = {},
+  ): Promise<BootcampView[]> {
     const bootcamps = await this.prisma.course.findMany({
-      where: { kind: 'BOOTCAMP', status: 'PUBLISHED', deletedAt: null },
-      include: { mentor: MENTOR_SELECT },
+      where: {
+        kind: 'BOOTCAMP',
+        status: 'PUBLISHED',
+        deletedAt: null,
+        ...(filter.partnerId
+          ? { partners: { some: { partnerId: filter.partnerId } } }
+          : {}),
+      },
+      include: BOOTCAMP_INCLUDE,
       orderBy: [{ startsAt: 'asc' }, { createdAt: 'desc' }],
     });
 
@@ -113,7 +187,7 @@ export class BootcampsService {
   async getBySlug(slug: string, viewerId?: string): Promise<BootcampView> {
     const bootcamp = await this.prisma.course.findFirst({
       where: { slug, kind: 'BOOTCAMP', status: 'PUBLISHED', deletedAt: null },
-      include: { mentor: MENTOR_SELECT },
+      include: BOOTCAMP_INCLUDE,
     });
     if (!bootcamp) throw new NotFoundException('المعسكر غير موجود');
 
@@ -307,7 +381,7 @@ export class BootcampsService {
     const [bootcamps, counts] = await Promise.all([
       this.prisma.course.findMany({
         where: { id: { in: ids } },
-        include: { mentor: MENTOR_SELECT },
+        include: BOOTCAMP_INCLUDE,
         orderBy: { startsAt: 'asc' },
       }),
       this.seatsTakenFor(ids),
@@ -342,7 +416,7 @@ export class BootcampsService {
     }
     const bootcamp = await this.prisma.course.findFirst({
       where: { id: courseId, deletedAt: null },
-      include: { mentor: MENTOR_SELECT },
+      include: BOOTCAMP_INCLUDE,
     });
     if (!bootcamp) throw new NotFoundException('المعسكر غير موجود');
 
@@ -391,7 +465,7 @@ export class BootcampsService {
         deletedAt: null,
         OR: [{ mentorId }, { createdById: mentorId }],
       },
-      include: { mentor: MENTOR_SELECT },
+      include: BOOTCAMP_INCLUDE,
       orderBy: { startsAt: 'asc' },
     });
     const counts = await this.seatsTakenFor(bootcamps.map((b) => b.id));
@@ -402,7 +476,7 @@ export class BootcampsService {
   async listForAdmin(): Promise<BootcampView[]> {
     const bootcamps = await this.prisma.course.findMany({
       where: { kind: 'BOOTCAMP', deletedAt: null },
-      include: { mentor: MENTOR_SELECT },
+      include: BOOTCAMP_INCLUDE,
       orderBy: [{ startsAt: 'desc' }, { createdAt: 'desc' }],
     });
     const counts = await this.seatsTakenFor(bootcamps.map((b) => b.id));
@@ -560,7 +634,7 @@ export class BootcampsService {
   async adminOverview(courseId: string, now: Date = new Date()) {
     const bootcamp = await this.prisma.course.findFirst({
       where: { id: courseId, kind: 'BOOTCAMP', deletedAt: null },
-      include: { mentor: MENTOR_SELECT },
+      include: BOOTCAMP_INCLUDE,
     });
     if (!bootcamp) throw new NotFoundException('المعسكر غير موجود');
 
@@ -758,7 +832,7 @@ export class BootcampsService {
   async performanceComparison(now: Date = new Date()) {
     const bootcamps = await this.prisma.course.findMany({
       where: { kind: 'BOOTCAMP', deletedAt: null },
-      include: { mentor: MENTOR_SELECT },
+      include: BOOTCAMP_INCLUDE,
       orderBy: [{ startsAt: 'desc' }, { createdAt: 'desc' }],
     });
     if (!bootcamps.length) return { bootcamps: [], mentors: [] };
@@ -946,11 +1020,11 @@ export class BootcampsService {
   }
 
   private toView(
-    course: Course & { mentor: MentorRow | null },
+    course: Course & { mentor: MentorRow | null; partners?: PartnerLinkRow[] },
     seatsTaken: number,
     canSeePrivate: boolean,
   ): BootcampView {
-    const { mentor, ...courseWithoutMentor } = course;
+    const { mentor, partners, ...courseWithoutMentor } = course;
     return {
       ...evaluateBootcamp(course, seatsTaken),
       course: canSeePrivate
@@ -958,6 +1032,7 @@ export class BootcampsService {
         : toPublicCourse(courseWithoutMentor),
       seatsTaken,
       mentor: toMentorView(mentor),
+      partners: toPartnerViews(partners),
       ...(canSeePrivate ? { discordUrl: course.discordUrl } : {}),
     };
   }

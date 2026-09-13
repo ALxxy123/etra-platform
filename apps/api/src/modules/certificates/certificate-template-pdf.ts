@@ -2,7 +2,7 @@ import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import type { CertificateTemplateField, CertificateTemplateSnapshot } from '@etra/validators';
 import { shapeArabic, toLatinDigits } from './arabic-text';
-import type { CertificateDocumentData } from './certificate-document';
+import { certificatePartnershipLine, type CertificateDocumentData } from './certificate-document';
 import { CERTIFICATE_HEIGHT, CERTIFICATE_WIDTH, loadCertificateFontBytes, withFontFallback } from './certificate-pdf';
 
 type WidthFont = Pick<PDFFont, 'widthOfTextAtSize'>;
@@ -74,6 +74,7 @@ function valueFor(field: CertificateTemplateField, data: CertificateDocumentData
     issuedAt: new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn', { dateStyle: 'long' }).format(data.issuedAt),
     verificationCode: data.verificationCode, verifyUrl: data.verifyUrl,
     mentorName: data.mentorName ?? '',
+    partnerLine: certificatePartnershipLine(data.partners),
   };
   return sanitizeCertificateText(values[field.key]);
 }

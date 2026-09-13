@@ -37,6 +37,9 @@ const BlogListPage = lazyNamed(blogScreens, 'BlogListPage')
 const bootcampScreens = () => import('./pages/bootcampScreens')
 const BootcampDetailPage = lazyNamed(bootcampScreens, 'BootcampDetailPage')
 const BootcampsPage = lazyNamed(bootcampScreens, 'BootcampsPage')
+const partnerScreens = () => import('./pages/partnerScreens')
+const PartnerPage = lazyNamed(partnerScreens, 'PartnerPage')
+const PartnersPage = lazyNamed(partnerScreens, 'PartnersPage')
 const lifecycleScreens = () => import('./pages/lifecycleScreens')
 const PublicUnsubscribePage = lazyNamed(lifecycleScreens, 'PublicUnsubscribePage')
 const StudentEmailPreferences = lazyNamed(lifecycleScreens, 'StudentEmailPreferences')
@@ -69,6 +72,7 @@ const AdminEmailBroadcast = lazyNamed(adminOperations, 'AdminEmailBroadcast')
 const AdminSupportTickets = lazyNamed(adminOperations, 'AdminSupportTickets')
 const AdminWordFilters = lazyNamed(adminOperations, 'AdminWordFilters')
 const AdminBootcamps = lazyNamed(() => import('./pages/adminBootcamps'), 'AdminBootcamps')
+const AdminPartners = lazyNamed(() => import('./pages/adminPartners'), 'AdminPartners')
 const AdminBootcampDetail = lazyNamed(() => import('./pages/adminBootcampDetail'), 'AdminBootcampDetail')
 const AdminBootcampPerformance = lazyNamed(() => import('./pages/adminBootcampPerformance'), 'AdminBootcampPerformance')
 const AdminCategories = lazyNamed(() => import('./pages/adminCategories'), 'AdminCategories')
@@ -79,6 +83,7 @@ const AdminAccessGrantsPage = lazyNamed(() => import('./pages/adminAccessGrants'
 const AdminMentorRequests = lazyNamed(() => import('./pages/adminMentorRequests'), 'AdminMentorRequests')
 const AdminSuggestions = lazyNamed(() => import('./pages/adminSuggestions'), 'AdminSuggestions')
 const AdminCoupons = lazyNamed(() => import('./pages/adminCoupons'), 'AdminCoupons')
+const AdminChat = lazyNamed(() => import('./pages/adminChat'), 'AdminChat')
 const AdminCommunity = lazyNamed(() => import('./pages/adminCommunity'), 'AdminCommunity')
 const AdminCertificates = lazyNamed(() => import('./pages/adminCertificates'), 'AdminCertificates')
 const AdminCertificateTemplate = lazyNamed(() => import('./pages/adminCertificateTemplate'), 'AdminCertificateTemplate')
@@ -125,6 +130,7 @@ const StudentVerification = lazyNamed(() => import('./pages/studentVerification'
 const StudentInvoices = lazyNamed(() => import('./pages/studentInvoices'), 'StudentInvoices')
 const collaborationScreens = () => import('./pages/collaborationScreens')
 const StudentChat = lazyNamed(collaborationScreens, 'StudentChat')
+const MentorChat = lazyNamed(collaborationScreens, 'MentorChat')
 const StudentCommunity = lazyNamed(collaborationScreens, 'StudentCommunity')
 const StudentLiveSessions = lazyNamed(collaborationScreens, 'StudentLiveSessions')
 const StudentSessionDetail = lazyNamed(collaborationScreens, 'StudentSessionDetail')
@@ -194,6 +200,9 @@ export function AppRoutes() {
         <Route path="store/products" element={<StoreProductsPage />} />
         <Route path="bootcamps" element={<BootcampsPage />} />
         <Route path="bootcamps/:slug" element={<BootcampDetailPage />} />
+        {/* صفحة الجهة الشريكة ومعسكراتها — يشاركها الشريك مع جمهوره. */}
+        <Route path="partners" element={<PartnersPage />} />
+        <Route path="partners/:slug" element={<PartnerPage />} />
         {/*
           عامّة بلا حساب عمداً: رمز التحقّق نفسه هو المفتاح، وطلب تسجيل دخول
           من صاحب عمل يعني ألّا يتحقّق أحد أبداً.
@@ -263,6 +272,7 @@ export function AppRoutes() {
           <Route path="community" element={<StudentCommunity />} />
           <Route path="community/:id" element={<StudentThreadDetail />} />
           <Route path="chat" element={<StudentChat />} />
+          <Route path="chat/:conversationId" element={<StudentChat />} />
           <Route path="notifications" element={<StudentNotifications />} />
           <Route path="profile" element={<StudentProfile />} />
           <Route path="email-preferences" element={<StudentEmailPreferences />} />
@@ -273,6 +283,8 @@ export function AppRoutes() {
           <Route index element={<MentorHome />} />
           <Route path="students" element={<MentorStudents />} />
           <Route path="students/:id" element={<MentorStudentDetail />} />
+          <Route path="chat" element={<MentorChat />} />
+          <Route path="chat/:conversationId" element={<MentorChat />} />
           <Route path="content" element={<MentorContentEditor />} />
           {/*
             معاينة ما رُفع كما يراه الطالب، قبل تسليمه للأدمن لينشره. الشاشة
@@ -319,6 +331,7 @@ export function AppRoutes() {
           <Route path="users/mentors/:id" element={<AdminMentorDetail />} />
           <Route path="users/ambassadors/:id" element={<AdminAmbassadorDetail />} />
           <Route path="community" element={<AdminCommunity />} />
+          <Route path="chat" element={<AdminChat />} />
           <Route path="word-filters" element={<AdminWordFilters />} />
           <Route path="email" element={<AdminEmailBroadcast />} />
           <Route path="lifecycle" element={<AdminLifecyclePage />} />
@@ -327,6 +340,7 @@ export function AppRoutes() {
           <Route path="settings" element={<AdminPlatformSettings />} />
           <Route path="tracks" element={<AdminTracks />} />
           <Route path="bootcamps" element={<AdminBootcamps />} />
+          <Route path="partners" element={<AdminPartners />} />
           {/*
             المسار الحرفي قبل `:courseId` — بعده يقرأ المُوجِّه «performance»
             معرّفَ معسكر فتفتح صفحة التفاصيل على لا شيء.

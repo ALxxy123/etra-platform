@@ -8,12 +8,13 @@ import {
   type DragEvent,
 } from "react";
 import {
-  coverCrop,
+  cropForSpec,
   cropPreviewStyle,
   processImage,
   IMAGE_SPECS,
   PRODUCT_IMAGE_ACCEPT,
   validateImage,
+  type ImageSpec,
   type ImageSpecKey,
 } from "../../lib/productImage";
 import { uploadImage } from "../../lib/storageUpload";
@@ -78,7 +79,7 @@ export function ImageUploader({
   label = "صورة المنتج",
   spec: specKey = "product",
 }: ImageUploaderProps) {
-  const spec = IMAGE_SPECS[specKey];
+  const spec: ImageSpec = IMAGE_SPECS[specKey];
   const square = spec.aspect === 1;
   const [state, setState] = useState<UploadState>(() =>
     value ? { kind: "ready", url: value } : { kind: "empty" },
@@ -253,12 +254,12 @@ export function ImageUploader({
     const operation = ++operationRef.current;
     setState({ kind: "processing", ...cropState });
     try {
-      const crop = coverCrop(
+      const crop = cropForSpec(
         { width: cropState.width, height: cropState.height },
+        spec,
         cropState.zoom,
         cropState.offsetX,
         cropState.offsetY,
-        spec.aspect,
       );
       const processed = await processImage(cropState.file, crop, spec);
       if (!mountedRef.current || operation !== operationRef.current) return;
@@ -312,18 +313,28 @@ export function ImageUploader({
 
   const cropState =
     state.kind === "crop" || state.kind === "processing" ? state : null;
-  const previewStyle = cropState
-    ? cropPreviewStyle(
-        { width: cropState.width, height: cropState.height },
-        coverCrop(
+  // `contain` لا قصّ فيه: الصورة كاملةً داخل الإطار، بلا تكبير ولا إزاحة.
+  const contain = spec.fit === "contain";
+  const previewStyle = !cropState
+    ? undefined
+    : contain
+      ? {
+          left: "0",
+          top: "0",
+          width: "100%",
+          height: "100%",
+          objectFit: "contain" as const,
+        }
+      : cropPreviewStyle(
           { width: cropState.width, height: cropState.height },
-          cropState.zoom,
-          cropState.offsetX,
-          cropState.offsetY,
-          spec.aspect,
-        ),
-      )
-    : undefined;
+          cropForSpec(
+            { width: cropState.width, height: cropState.height },
+            spec,
+            cropState.zoom,
+            cropState.offsetX,
+            cropState.offsetY,
+          ),
+        );
 
   return (
     <section
@@ -371,7 +382,11 @@ export function ImageUploader({
               <ImagePlus size={30} aria-hidden />
             </span>
             <strong>اسحب الصورة هنا</strong>
-            <p>أو اخترها من جهازك، ثم اضبط موضعها قبل الرفع.</p>
+            <p>
+              {contain
+                ? "أو اخترها من جهازك، ثم اعتمدها للرفع."
+                : "أو اخترها من جهازك، ثم اضبط موضعها قبل الرفع."}
+            </p>
             <Button type="button" onClick={openPicker} disabled={disabled}>
               <UploadCloud size={17} aria-hidden /> اختر صورة من الجهاز
             </Button>
@@ -390,54 +405,61 @@ export function ImageUploader({
             </div>
             {state.kind === "crop" ? (
               <div className="product-image-uploader__controls">
-                <label>
-                  <span>التكبير</span>
-                  <input
-                    aria-label="تكبير الصورة"
-                    type="range"
-                    min="1"
-                    max="3"
-                    step="0.05"
-                    value={state.zoom}
-                    onChange={(event) =>
-                      setState({ ...state, zoom: Number(event.target.value) })
-                    }
-                  />
-                </label>
-                <label>
-                  <span>الموضع الأفقي</span>
-                  <input
-                    aria-label="الموضع الأفقي للصورة"
-                    type="range"
-                    min="-1"
-                    max="1"
-                    step="0.05"
-                    value={state.offsetX}
-                    onChange={(event) =>
-                      setState({
-                        ...state,
-                        offsetX: Number(event.target.value),
-                      })
-                    }
-                  />
-                </label>
-                <label>
-                  <span>الموضع العمودي</span>
-                  <input
-                    aria-label="الموضع العمودي للصورة"
-                    type="range"
-                    min="-1"
-                    max="1"
-                    step="0.05"
-                    value={state.offsetY}
-                    onChange={(event) =>
-                      setState({
-                        ...state,
-                        offsetY: Number(event.target.value),
-                      })
-                    }
-                  />
-                </label>
+                {contain ? null : (
+                  <>
+                    <label>
+                      <span>التكبير</span>
+                      <input
+                        aria-label="تكبير الصورة"
+                        type="range"
+                        min="1"
+                        max="3"
+                        step="0.05"
+                        value={state.zoom}
+                        onChange={(event) =>
+                          setState({
+                            ...state,
+                            zoom: Number(event.target.value),
+                          })
+                        }
+                      />
+                    </label>
+                    <label>
+                      <span>الموضع الأفقي</span>
+                      <input
+                        aria-label="الموضع الأفقي للصورة"
+                        type="range"
+                        min="-1"
+                        max="1"
+                        step="0.05"
+                        value={state.offsetX}
+                        onChange={(event) =>
+                          setState({
+                            ...state,
+                            offsetX: Number(event.target.value),
+                          })
+                        }
+                      />
+                    </label>
+                    <label>
+                      <span>الموضع العمودي</span>
+                      <input
+                        aria-label="الموضع العمودي للصورة"
+                        type="range"
+                        min="-1"
+                        max="1"
+                        step="0.05"
+                        value={state.offsetY}
+                        onChange={(event) =>
+                          setState({
+                            ...state,
+                            offsetY: Number(event.target.value),
+                          })
+                        }
+                      />
+                    </label>
+                  </>
+                )}
                 {/*
                   تحذير صريح لا تلميح. هذه الخطوة هي التي ضاعت فيها أغلفة
                   المعسكرات: الأدمن يرى صورته في هذه المعاينة فيظنّها محفوظة،
@@ -453,15 +475,17 @@ export function ImageUploader({
                   لحفظها — وإلا لن تظهر للزوّار.
                 </p>
                 <div className="product-image-uploader__actions">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() =>
-                      setState({ ...state, zoom: 1, offsetX: 0, offsetY: 0 })
-                    }
-                  >
-                    <RotateCcw size={16} aria-hidden /> إعادة الضبط
-                  </Button>
+                  {contain ? null : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() =>
+                        setState({ ...state, zoom: 1, offsetX: 0, offsetY: 0 })
+                      }
+                    >
+                      <RotateCcw size={16} aria-hidden /> إعادة الضبط
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     variant="primary"
@@ -477,7 +501,10 @@ export function ImageUploader({
                 aria-live="polite"
               >
                 <span className="product-image-uploader__spinner" aria-hidden />
-                <strong>جارٍ تحسين الصورة وتحويلها إلى WebP…</strong>
+                <strong>
+                  جارٍ تحسين الصورة وتحويلها إلى{" "}
+                  {(spec.format ?? "webp") === "png" ? "PNG" : "WebP"}…
+                </strong>
               </div>
             )}
           </div>

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { Logo3D } from "../../components/Logo3D/Logo3D";
+import { PartnerStrip, usePartnerShowcase } from "../../components/PartnerStrip/PartnerStrip";
 import { Testimonials } from "../../components/Testimonials/Testimonials";
 import { type Bootcamp } from "../../lib/bootcamps";
 import { newestPublishedId } from "../../lib/productCatalogue";
@@ -72,6 +73,7 @@ export function LandingPage() {
     errorMessage: "تعذّر تحميل المعسكرات. حاول مجدداً.",
   });
   const mentors = landingMentors(bootcamps.data);
+  const partners = usePartnerShowcase();
   // المرشدون المعرَّفون في الواجهة لا يمرّون بالشبكة، فلا يُخفيهم تعثّر طلب
   // المعسكرات ولا انتظاره. حالة القسم تتبع مصدره الفعلي: ما دامت فيه بطاقة
   // ثابتة فهو جاهز، وإلا فهو رهن الطلب الذي يجلب مرشدي الخادم وحدهم.
@@ -179,6 +181,29 @@ export function LandingPage() {
               onRetry={bootcamps.retry}
             />
           )}
+        </div>
+      </section>
+
+      {/*
+        شركاء إترا — بعد المعسكرات مباشرة: من رأى البرامج يسأل «مع من؟»، والجواب
+        شعارات جهات يعرفها. ويسبق نداء التعاون فيقرأ الزائر من شاركنا قبل أن
+        يُدعى هو إلى الشراكة.
+      */}
+      <section className="editorial-partners" aria-labelledby="home-partners-title">
+        <div className="editorial-frame editorial-section-head">
+          <p className="editorial-index">الشركاء</p>
+          <div>
+            <h2 id="home-partners-title">شركاء إترا</h2>
+            <p>
+              جهات نبني معها المعسكرات ونفتح بها للمتعلّم أبواب التدريب والتوظيف.
+            </p>
+          </div>
+          <Link to="/partners" className="editorial-text-link">
+            كل الشركاء ←
+          </Link>
+        </div>
+        <div className="editorial-frame">
+          <PartnerStrip partners={partners} />
         </div>
       </section>
 
