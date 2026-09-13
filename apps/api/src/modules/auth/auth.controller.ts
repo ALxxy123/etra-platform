@@ -15,7 +15,12 @@ import type { Request, Response } from 'express';
 import { AUTH } from '@etra/constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
-import { AuthService, isOtpChallenge, type AuthResult } from './auth.service';
+import {
+  AcademicEmailNotAllowedException,
+  AuthService,
+  isOtpChallenge,
+  type AuthResult,
+} from './auth.service';
 import { GoogleService } from './google.service';
 import {
   BootstrapAdminDto,
@@ -195,7 +200,13 @@ export class AuthController {
         this.cookieOptions(REFRESH_COOKIE_MAX_AGE),
       );
       return res.redirect(`${web}/login?google=ok`);
-    } catch {
+    } catch (error) {
+      // حساب قوقل ببريد جامعي: ليس فشلاً تقنياً بل قاعدة، ولها رسالتها التي
+      // تدلّ على المخرج. `google=error` كانت ستقول «تعذّر الدخول، أعد
+      // المحاولة» — فيعيد المحاولة بنفس البريد إلى ما لا نهاية.
+      if (error instanceof AcademicEmailNotAllowedException) {
+        return res.redirect(`${web}/login?google=university`);
+      }
       return res.redirect(`${web}/login?google=error`);
     }
   }

@@ -22,6 +22,7 @@ import type {
   ResetPasswordInput,
   VerifyOtpInput,
 } from '@etra/validators';
+import { ACADEMIC_EMAIL_MESSAGE, isAcademicEmail } from '@etra/validators';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { passwordResetEmail } from '../mail/mail.templates';
@@ -50,6 +51,19 @@ export function isOtpChallenge(
   result: AuthResult | OtpChallenge,
 ): result is OtpChallenge {
   return 'requiresOtp' in result;
+}
+
+/**
+ * بريد جامعي حاول أن يصير بريد حساب.
+ *
+ * صنفٌ خاص لا `BadRequestException` عامّ: مسار قوقل **إعادة توجيه لا JSON**،
+ * فالكونترولر يحتاج أن يميّز هذا المنع بالذات ليعيد المستخدم برسالة تدلّه على
+ * المخرج، بدل `?google=error` التي تقول «تعذّر الدخول» فتتركه في الفخّ نفسه.
+ */
+export class AcademicEmailNotAllowedException extends BadRequestException {
+  constructor() {
+    super(ACADEMIC_EMAIL_MESSAGE);
+  }
 }
 
 const RESET_TTL_MS = 60 * 60 * 1000; // ساعة واحدة
@@ -81,6 +95,7 @@ export class AuthService {
     if (existing) {
       throw new ConflictException('البريد الإلكتروني مستخدم مسبقاً');
     }
+    await this.assertUsableAsAccountEmail(email);
 
     const passwordHash = await argon2.hash(input.password);
 
@@ -183,6 +198,36 @@ export class AuthService {
    * `dispatch` لا ترمي أصلاً، لكن `.catch()` هنا حارس صريح: التسجيل يجب
    * ألّا يفشل بسبب وسام مهما حدث في المستقبل.
    */
+  /**
+   * هل يصلح هذا العنوان بريداً أساسياً لحسابٍ **جديد**؟
+   *
+   * حارسان لا واحد، لأنهما يمسكان حالتين مختلفتين:
+   *
+   * 1. `isAcademicEmail` — حكمٌ على شكل النطاق، فيشمل جامعةً لم تُسجَّل عندنا
+   *    بعد. (`tvtc.edu.sa` كان «نطاقاً غير مدعوم» يوم وقع فيه أحدهم بالفعل،
+   *    فحارسٌ يسأل جدول الجامعات وحده كان سيمرّره.)
+   * 2. عنوانٌ هو بالفعل `studentEmail` لحسابٍ آخر — يمسك المعاهد التي لا
+   *    ينتهي نطاقها بلاحقة أكاديمية أصلاً، وقد وُثّقت بالإثبات اليدوي.
+   *
+   * الردّ في الحالة الثانية **نصّ «مستخدم مسبقاً» نفسه** الذي يردّه التسجيل
+   * لأي بريد مأخوذ: تمييزه كان سيصنع أداة تكشف بريد أيّ طالبٍ موثَّق.
+   *
+   * ولا يُستدعى إلا عند إنشاء حساب: الحسابات القائمة ببريد جامعي تدخل كعادتها.
+   */
+  private async assertUsableAsAccountEmail(email: string): Promise<void> {
+    if (isAcademicEmail(email)) {
+      throw new AcademicEmailNotAllowedException();
+    }
+
+    const usedForVerification = await this.prisma.user.findFirst({
+      where: { studentEmail: email },
+      select: { id: true },
+    });
+    if (usedForVerification) {
+      throw new ConflictException('البريد الإلكتروني مستخدم مسبقاً');
+    }
+  }
+
   private async emitAccountCreated(userId: string): Promise<void> {
     for (const eventType of [
       'ACCOUNT_CREATED',
@@ -387,6 +432,11 @@ export class AuthService {
       });
       this.logger.log(`Google login: ${user.id}`);
     } else {
+      // الفحص في فرع الإنشاء وحده: حسابٌ قائمٌ ببريد جامعي (أُنشئ قبل هذه
+      // القاعدة) يجب أن يظلّ قادراً على الدخول. القاعدة تمنع فخّاً جديداً
+      // ولا تطرد من وقع فيه.
+      await this.assertUsableAsAccountEmail(profile.email);
+
       user = await this.prisma.user.create({
         data: {
           email: profile.email,

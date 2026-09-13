@@ -15,6 +15,7 @@ import {
   RadioTower,
 } from 'lucide-react'
 import { BRAND, PILLARS } from '@etra/constants'
+import { ACADEMIC_EMAIL_MESSAGE, isAcademicEmail } from '@etra/validators'
 
 /** أيقونة كل ركيزة. النصّ مصدره `@etra/constants`، والأيقونة شأن العرض وحده. */
 const PILLAR_ICONS = {
@@ -1360,6 +1361,11 @@ export function RegisterPage() {
       setEmailError('البريد الإلكتروني مطلوب')
       return
     }
+    // نفس حكم الخادم على العميل: يوقفه قبل رحلة الشبكة، والخادم يبقى الحَكَم
+    if (isAcademicEmail(email)) {
+      setEmailError(ACADEMIC_EMAIL_MESSAGE)
+      return
+    }
     if (!fullName || !password) {
       setFormError('الاسم وكلمة المرور مطلوبة')
       return
@@ -1472,6 +1478,18 @@ export function RegisterPage() {
             type="email"
             autoComplete="email"
             error={emailError || undefined}
+            /*
+             * التلميح دائم لا يظهر عند الخطأ فقط: الفخّ يقع لحظة **الكتابة**،
+             * ومن قرأ هنا أن الجامعي يُوثَّق لاحقاً لا يصل إلى المنع أصلاً.
+             */
+            hint="استخدم بريدك الشخصي. بريدك الجامعي تُوثّقه لاحقاً من صفحة الخصم الطلابي لتحصل على الخصم."
+            /* على الخروج من الحقل لا على كل حرف: «me@ksu.edu» أثناء الكتابة
+               نطاقٌ أكاديمي تامّ، فالفحص الحيّ كان يومض خطأً قبل أن يُنهي. */
+            onBlur={(event) => {
+              if (isAcademicEmail(event.target.value)) {
+                setEmailError(ACADEMIC_EMAIL_MESSAGE)
+              }
+            }}
             onChange={() => {
               if (emailError) setEmailError('')
             }}
@@ -1557,6 +1575,12 @@ export function LoginPage() {
     }
     if (googleResult === 'error') {
       setFormError('تعذّر الدخول عبر قوقل. جرّب مرة أخرى أو استخدم بريدك.')
+      return
+    }
+    // حساب قوقل جامعي: قاعدة لا عطل. الرسالة تدلّ على المخرج، و«أعد المحاولة»
+    // كانت ستُعيده بنفس الحساب الجامعي إلى نفس المنع.
+    if (googleResult === 'university') {
+      setFormError(ACADEMIC_EMAIL_MESSAGE)
       return
     }
     // التحقق بخطوتين مفعّل: قوقل أثبت الهوية لكن الجلسة لم تُصدر بعد

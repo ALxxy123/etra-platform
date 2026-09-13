@@ -1,3 +1,4 @@
+export * from './academic-email.js';
 export * from './announcement.schema.js';
 export * from './auth.schema.js';
 export * from './badge.schema.js';
