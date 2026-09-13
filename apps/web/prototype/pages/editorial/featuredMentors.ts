@@ -29,37 +29,37 @@ export const FEATURED_MENTORS: FeaturedMentor[] = [
   {
     id: "featured-ahmed-mubaraki",
     fullName: "أحمد مباركي",
-    bio: "مهندس برمجيات متخصص في تطوير الويب وتطبيقات الجوال.",
+    bio: "مهندس برمجيات، يعمل على بناء مواقع الويب وتطوير تطبيقات الجوال.",
     avatarUrl: "/mentors/ahmed-mubaraki.png",
   },
   {
     id: "featured-rayyan-albalawi",
     fullName: "ريان البلوي",
-    bio: "مهندس شبكات متخصص في تصميم وإدارة البنى التحتية وأمن الشبكات.",
+    bio: "مهندس شبكات، يجمع عمله بين تصميم البنية التحتية للشبكات وإدارتها وتأمينها.",
     avatarUrl: "/mentors/rayyan-albalawi.png",
   },
   {
     id: "featured-iman-albalawi",
     fullName: "إيمان البلوي",
-    bio: "مصممة واجهات وتجربة مستخدم للمنتجات والمنصات الرقمية.",
+    bio: "مصممة واجهات وتجربة مستخدم، تعمل على تصميم المنتجات الرقمية وطريقة تفاعل المستخدم معها.",
     avatarUrl: "/mentors/iman-albalawi.png",
   },
   {
     id: "featured-muath-alshanqiti",
     fullName: "معاذ الشنقيطي",
-    bio: "محلل بيانات يستخدم Python وSQL وPower BI وExcel لتحويل البيانات إلى رؤى قابلة للتنفيذ.",
+    bio: "محلل بيانات، يعمل على تحليل البيانات وإعداد التقارير ولوحات المعلومات باستخدام Python وSQL وPower BI وExcel.",
     avatarUrl: "/mentors/muath-alshanqiti.png",
   },
   {
     id: "featured-ahmed-alharbi",
     fullName: "أحمد الحربي",
-    bio: "مهندس ذكاء اصطناعي، متخصص في دمج النماذج اللغوية (LLMs) وتطبيقات الرؤية الحاسوبية وحلول الأتمتة الذكية.",
+    bio: "مهندس ذكاء اصطناعي، يعمل على دمج النماذج اللغوية في التطبيقات، وتطوير أنظمة الرؤية الحاسوبية وأتمتة المهام.",
     avatarUrl: "/mentors/ahmed-alharbi.png",
   },
   {
     id: "featured-hadeel-alhazmi",
     fullName: "هديل الحازمي",
-    bio: "مهندسة ذكاء اصطناعي، تبني وكلاء أذكياء وحلول RAG وBackend بـPython وFastAPI وn8n وSupabase.",
+    bio: "مهندسة ذكاء اصطناعي، تطوّر وكلاء برمجيين وتطبيقات تربط النماذج اللغوية بمصادر المعرفة، إلى جانب بناء الأنظمة الخلفية وأتمتة سير العمل.",
     avatarUrl: "/mentors/hadeel-alhazmi.jpeg",
   },
 ];
