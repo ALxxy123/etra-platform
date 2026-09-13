@@ -37,7 +37,9 @@ const BlogListPage = lazyNamed(blogScreens, 'BlogListPage')
 const bootcampScreens = () => import('./pages/bootcampScreens')
 const BootcampDetailPage = lazyNamed(bootcampScreens, 'BootcampDetailPage')
 const BootcampsPage = lazyNamed(bootcampScreens, 'BootcampsPage')
-const PartnerPage = lazyNamed(() => import('./pages/partnerScreens'), 'PartnerPage')
+const partnerScreens = () => import('./pages/partnerScreens')
+const PartnerPage = lazyNamed(partnerScreens, 'PartnerPage')
+const PartnersPage = lazyNamed(partnerScreens, 'PartnersPage')
 const lifecycleScreens = () => import('./pages/lifecycleScreens')
 const PublicUnsubscribePage = lazyNamed(lifecycleScreens, 'PublicUnsubscribePage')
 const StudentEmailPreferences = lazyNamed(lifecycleScreens, 'StudentEmailPreferences')
@@ -199,6 +201,7 @@ export function AppRoutes() {
         <Route path="bootcamps" element={<BootcampsPage />} />
         <Route path="bootcamps/:slug" element={<BootcampDetailPage />} />
         {/* صفحة الجهة الشريكة ومعسكراتها — يشاركها الشريك مع جمهوره. */}
+        <Route path="partners" element={<PartnersPage />} />
         <Route path="partners/:slug" element={<PartnerPage />} />
         {/*
           عامّة بلا حساب عمداً: رمز التحقّق نفسه هو المفتاح، وطلب تسجيل دخول

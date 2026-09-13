@@ -64,6 +64,13 @@ export class PartnersController {
     return this.partners.unarchive(id);
   }
 
+  /** الشركاء المنشورون — لشريط الرئيسية وصفحة «شركاء إترا». */
+  @Public()
+  @Get()
+  listPublished() {
+    return this.partners.listPublished();
+  }
+
   /** صفحة الشريك العامة ومعسكراته المنشورة — عامة ليفهرسها قوقل. */
   @Public()
   @Get(':slug')

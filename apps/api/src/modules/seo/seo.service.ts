@@ -66,6 +66,13 @@ const STATIC_PAGES: Record<string, { title: string; description: string; priorit
       'معسكرات مباشرة مع مرشد بمواعيد محدّدة ومقاعد محدودة، وتسجيلات جلساتها متاحة طوال مدة وصولك: شهران تقويميان.',
     priority: '0.9',
   },
+  // يطابق عنوان `PartnersPage` في `partnerScreens.tsx`.
+  '/partners': {
+    title: 'شركاء إترا',
+    description:
+      'الجهات التي تقدّم معها إترا معسكراتها: جامعات وجهات داعمة وشركاء في التعلّم والتوظيف.',
+    priority: '0.6',
+  },
   '/blog': {
     title: 'مدونة إترا',
     description: 'مقالات تقنية بالعربية عن التعلّم والبرمجة والمسارات المهنية.',

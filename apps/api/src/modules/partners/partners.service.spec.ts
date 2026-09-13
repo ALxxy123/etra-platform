@@ -132,3 +132,12 @@ describe('PartnersService', () => {
     });
   });
 });
+
+describe('PartnersService.listPublished', () => {
+  it('يعيد قائمة المستودع العامة كما هي', async () => {
+    const rows = [{ id: 'p1', slug: 'uni-a', name: 'جامعة أ', logoUrl: null, websiteUrl: null, bio: null, bootcampCount: 2 }];
+    const { service } = build({ listPublished: vi.fn().mockResolvedValue(rows) });
+
+    await expect(service.listPublished()).resolves.toBe(rows);
+  });
+});

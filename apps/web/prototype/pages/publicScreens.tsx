@@ -1,3 +1,4 @@
+import { PartnerStrip, usePartnerShowcase } from '../components/PartnerStrip/PartnerStrip'
 import { type FormEvent, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -71,33 +72,6 @@ import './register-page.css'
 import './cart-page.css'
 import './about-page.css'
 import './blog-page.css'
-
-/** شعارات شركاء النجاح (ملفات في public/) — ترتيب من اليمين لليسار في RTL */
-const landingPartners: { src: string; alt: string; logoClass?: string }[] = [
-  {
-    src: '/partner-jada30.jpeg',
-    alt: 'جادة ٣٠',
-    logoClass:
-      'landing-partners__logo landing-partners__logo--partner landing-partners__logo--tile landing-partners__logo--jada',
-  },
-  {
-    src: '/partner-maia.jpeg',
-    alt: 'مايا — تحالف المدينة للذكاء الاصطناعي',
-    logoClass:
-      'landing-partners__logo landing-partners__logo--partner landing-partners__logo--tile landing-partners__logo--maia',
-  },
-  {
-    src: '/partner-bank.jpeg',
-    alt: 'بنك التنمية الاجتماعية',
-    logoClass:
-      'landing-partners__logo landing-partners__logo--partner landing-partners__logo--tile landing-partners__logo--bank',
-  },
-  {
-    src: '/cranl-light.png',
-    alt: 'CranL',
-    logoClass: 'landing-partners__logo landing-partners__logo--cranl',
-  },
-]
 
 /*
  * حُذفت هنا `PortalPlaceholderPage` وصفحتا «بوابة المبدعين» و«بوابة استشارات
@@ -555,6 +529,7 @@ export function MentorJoinPage() {
 }
 
 export function AboutPage() {
+  const partners = usePartnerShowcase()
   return (
     <div className="about-page">
       <section className="about-page__hero" aria-labelledby="about-hero-title">
@@ -722,23 +697,8 @@ export function AboutPage() {
           <p className="landing-partners__lead">
             نفخر بالتعاون مع شركائنا الداعمين لمنصة إترا.
           </p>
-          <div className="landing-partners__row" role="list">
-            {landingPartners.map((p) => (
-              <div
-                key={p.src}
-                className="landing-partners__logo-wrap"
-                role="listitem"
-              >
-                <img
-                  src={p.src}
-                  alt={p.alt}
-                  className={p.logoClass ?? 'landing-partners__logo'}
-                  loading="lazy"
-                  decoding="async"
-                />
-              </div>
-            ))}
-          </div>
+          {/* الشعارات من سجلّ الشركاء مع الثابتين — المصدر نفسه لشريط الرئيسية. */}
+          <PartnerStrip partners={partners} />
         </Container>
       </section>
 

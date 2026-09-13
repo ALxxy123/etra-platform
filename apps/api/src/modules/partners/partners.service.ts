@@ -12,6 +12,7 @@ import {
   PARTNERS_REPOSITORY,
   type IPartnersRepository,
   type PartnerWithUsage,
+  type PublicPartnerListItem,
 } from './partners.repository';
 
 /** صفحة الشريك العامة: الجهة ومعسكراتها المنشورة. */
@@ -30,6 +31,11 @@ export class PartnersService {
 
   listAll(): Promise<PartnerWithUsage[]> {
     return this.partners.listAll();
+  }
+
+  /** قائمة الشركاء العامة — صفحة «شركاء إترا» وشريط الرئيسية. */
+  listPublished(): Promise<PublicPartnerListItem[]> {
+    return this.partners.listPublished();
   }
 
   async create(input: CreatePartnerInput): Promise<Partner> {

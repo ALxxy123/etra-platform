@@ -3,8 +3,11 @@ import { Link, useParams } from 'react-router-dom'
 import { CampGridSkeleton } from '../components/CampCard/CampCardSkeleton'
 import { Container } from '../components/Container/Container'
 import { PartnerLogo } from '../components/PartnerLockup/PartnerLockup'
+import { usePartnerShowcase } from '../components/PartnerStrip/PartnerStrip'
 import { bootcampDetailResourceView } from '../lib/bootcampEditorial'
 import type { Bootcamp } from '../lib/bootcamps'
+import { formatArNumber } from '../lib/formatAr'
+import { partnerInitials } from '../lib/partners'
 import { newestPublishedId } from '../lib/productCatalogue'
 import { useBackendResource } from '../lib/useBackendResource'
 import { BootcampCatalogue } from './bootcampScreens'
@@ -129,6 +132,75 @@ export function PartnerPage() {
               <Link to="/bootcamps">كل المعسكرات</Link>
             </div>
           )}
+        </section>
+      </Container>
+    </div>
+  )
+}
+
+/**
+ * «شركاء إترا» — كل الجهات بشعاراتها، ومن له صفحة يُفتح منها على معسكراته.
+ *
+ * المصدر نفسه لشريط الرئيسية (`usePartnerShowcase`)، والفرق هنا التفصيل:
+ * نبذة الجهة وعدد معسكراتها المنشورة حين يعرفه الخادم.
+ */
+export function PartnersPage() {
+  const partners = usePartnerShowcase()
+
+  useEffect(() => {
+    const previous = document.title
+    document.title = 'شركاء إترا'
+    return () => {
+      document.title = previous
+    }
+  }, [])
+
+  return (
+    <div className="partner-page">
+      <Container className="partner-page__frame">
+        <header className="partners-index__hero" aria-labelledby="partners-title">
+          <p className="bootcamps-index">الشركاء</p>
+          <div>
+            <h1 id="partners-title">شركاء إترا</h1>
+            <p className="partner-page__bio">
+              جهات نبني معها المعسكرات، ونفتح بها للمتعلّم أبواب التدريب والتوظيف.
+            </p>
+          </div>
+        </header>
+
+        <ul className="partners-index__grid">
+          {partners.map((partner) => (
+            <li key={partner.key} className="partners-index__card">
+              <span className={`partners-index__logo${partner.logoOnDark ? " partners-index__logo--dark" : ""}`}>
+                {partner.logoUrl ? (
+                  <img src={partner.logoUrl} alt="" loading="lazy" decoding="async" />
+                ) : (
+                  <span aria-hidden="true">{partnerInitials(partner.name)}</span>
+                )}
+              </span>
+              <h2>{partner.name}</h2>
+              {partner.bio ? <p className="partners-index__bio">{partner.bio}</p> : null}
+              {partner.bootcampCount ? (
+                <p className="partners-index__count">
+                  {formatArNumber(partner.bootcampCount)}{' '}
+                  {partner.bootcampCount === 1 ? 'معسكر منشور' : 'معسكرات منشورة'}
+                </p>
+              ) : null}
+              {partner.pagePath ? (
+                <Link className="partners-index__link" to={partner.pagePath}>
+                  معسكرات {partner.name} ←
+                </Link>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+
+        <section className="partners-index__cta" aria-labelledby="partners-cta-title">
+          <h2 id="partners-cta-title">تريد أن تكون شريكاً؟</h2>
+          <p>نفتح المجال للجامعات والجهات والأندية لتقديم معسكرات مشتركة مع إترا.</p>
+          <Link className="partners-index__link" to="/collaborate#club-partnership">
+            تعرّف على مسار الشراكة ←
+          </Link>
         </section>
       </Container>
     </div>

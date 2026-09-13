@@ -38,6 +38,7 @@ const learnerLinks = [
 const collaborationLinks = [
   { to: '/collaborate#bootcamp-proposal', label: 'قدّم معسكرك' },
   { to: '/collaborate#club-partnership', label: 'شراكات الأندية والجهات الطلابية' },
+  { to: '/partners', label: 'شركاء إترا' },
 ] as const
 
 /** قنوات تواصل حقيقية فقط — لا روابط وهمية لحسابات لم تُنشأ بعد. */
