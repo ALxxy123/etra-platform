@@ -132,9 +132,12 @@ describeE2E('حالة دفعة واحدة لصاحبها (e2e)', () => {
       http().get(`/api/payments/mine/${id}`),
     ).expect(200);
 
-    expect(unwrap<{ id: string; status: string }>(res.body)).toEqual({
+    expect(
+      unwrap<{ id: string; status: string; courseId: string | null }>(res.body),
+    ).toEqual({
       id,
       status: 'PAID',
+      courseId: expect.any(String),
     });
   });
 
@@ -188,15 +191,21 @@ describeE2E('حالة دفعة واحدة لصاحبها (e2e)', () => {
     }
   });
 
-  /** أقلّ ردّ ممكن: لا بيانات بوابة ولا حصص ولا مستخدم ولا دورة. */
-  it('لا يعيد إلا المعرّف والحالة', async () => {
+  /**
+   * أقلّ ردّ ممكن: لا بيانات بوابة ولا حصص ولا مبالغ ولا مستخدم.
+   *
+   * `courseId` وحده مسموح (منذ 4948ef0): صفحة العودة من الدفع تحتاجه لتفتح
+   * للمشتري معسكره مباشرة، وهو معرّف ما اشتراه صاحب الدفعة نفسه — لا يكشف له
+   * شيئاً لا يعرفه.
+   */
+  it('لا يعيد إلا المعرّف والحالة ومعرّف الدورة', async () => {
     const id = alicePayments.get('PAID')!;
     const res = await bearer(aliceToken)(
       http().get(`/api/payments/mine/${id}`),
     ).expect(200);
 
     const body = unwrap<Record<string, unknown>>(res.body);
-    expect(Object.keys(body).sort()).toEqual(['id', 'status']);
+    expect(Object.keys(body).sort()).toEqual(['courseId', 'id', 'status']);
 
     const serialized = JSON.stringify(body);
     for (const secret of [

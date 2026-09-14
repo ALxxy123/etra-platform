@@ -58,29 +58,40 @@ export function applyTestEnv(): void {
   });
 }
 
-/** يبني المخطط في قاعدة الاختبار من الصفر (أسرع وأنظف من تشغيل الهجرات). */
+/**
+ * يبني المخطط في قاعدة الاختبار من الصفر **بالهجرات نفسها التي تُطبَّق على
+ * الإنتاج**.
+ *
+ * ### لماذا لا `prisma db push`
+ * `db push` يبني المخطط من `schema.prisma` وحده، فيُسقط كل ما كُتب يدوياً في
+ * الهجرات: قيود CHECK والفهارس الجزئية. فمرّ قيد `invoices_subtotal_matches_total`
+ * — وهو في الإنتاج يرفض كل فاتورة عليها خصم — واختبار الفاتورة هنا أخضر
+ * (2026-09-14). الاختبار الذي لا يرى قيود الإنتاج لا يثبت سلوك الإنتاج.
+ *
+ * ### لماذا لا يصل هذا إلى قاعدة الإنتاج
+ * الأمران يقرآن الرابط من `prisma.config.ts` (`MIGRATE_DATABASE_URL` ثم
+ * `DATABASE_URL`)، وكلاهما يُضبط هنا صراحةً من `TEST_DATABASE_URL` وحده.
+ * و`dotenv` لا يدهس متغيّراً مضبوطاً، فقيمة `.env` لا تتسلّل.
+ */
 export function resetTestSchema(): void {
-  // `--url` صريح: prisma.config.ts يقرأ MIGRATE_DATABASE_URL/DATABASE_URL من
-  // البيئة و`.env`، والاعتماد عليها يعني أن خطأً في التصدير قد يوجّه
-  // `--force-reset` إلى قاعدة الإنتاج. الرابط هنا لا يأتي إلا من TEST_DATABASE_URL.
-  execFileSync(
-    'npx',
-    [
-      'prisma',
-      'db',
-      'push',
-      '--force-reset',
-      '--accept-data-loss',
-      '--url',
-      TEST_DATABASE_URL!,
-    ],
-    {
+  const prisma = (args: string[], input?: string) =>
+    execFileSync('npx', ['prisma', ...args], {
       cwd: fileURLToPath(new URL('..', import.meta.url)),
-      env: { ...process.env, DATABASE_URL: TEST_DATABASE_URL },
+      env: {
+        ...process.env,
+        DATABASE_URL: TEST_DATABASE_URL,
+        MIGRATE_DATABASE_URL: TEST_DATABASE_URL,
+      },
+      input,
       stdio: 'pipe',
       shell: process.platform === 'win32',
-    },
+    });
+
+  prisma(
+    ['db', 'execute', '--stdin'],
+    'DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;',
   );
+  prisma(['migrate', 'deploy']);
 }
 
 export async function createTestApp(): Promise<{

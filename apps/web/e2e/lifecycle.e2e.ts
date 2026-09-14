@@ -229,5 +229,9 @@ test('لوحة الإدارة: وضع المحرك، معاينة معزولة،
 test('صفحة المعسكر تفصح عن مدة الشهرين قبل الشراء', async ({ context, page }) => {
   await mockApi(context, (call) => (call.path === '/courses/bootcamps/web-bootcamp' ? bootcampFixture() : undefined))
   await page.goto('/bootcamps/web-bootcamp')
-  await expect(page.getByText('مدة الوصول: شهران تقويميان.')).toBeVisible()
+  // المعسكر المباشر: المدة تبدأ من بدئه أو من التفعيل. العنوان «مدة الوصول:»
+  // عنصرٌ غامق والجملة بعده، فالمطابقة على نصّ الفقرة كاملاً.
+  await expect(
+    page.getByText(/مدة الوصول:\s*شهران تقويميان من بدء المعسكر أو تفعيل تسجيلك، أيهما أحدث\./),
+  ).toBeVisible()
 })

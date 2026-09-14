@@ -1,14 +1,18 @@
 import {
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { Invoice, Payment } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { roundSar } from '../coupons/coupon-discount';
 import { SettingsService } from '../settings/settings.service';
 
 @Injectable()
 export class InvoicesService {
+  private readonly logger = new Logger(InvoicesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
@@ -31,20 +35,32 @@ export class InvoicesService {
 
     const sellerName = await this.settings.get('invoice.sellerName');
 
-    const total = Number(payment.amount);
+    const total = roundSar(Number(payment.amount));
     // الخصمان معاً: الكوبون وخصم الطالب الجامعي. عمودان في القاعدة لأن دفتر
     // استهلاك الكوبونات يقرأ `discountAmount` وحده، لكنهما في الفاتورة سطر
     // خصم واحد يراه العميل.
-    const discountAmount =
+    const discountAmount = roundSar(
       Number(payment.discountAmount ?? 0) +
-      Number(payment.studentDiscountAmount ?? 0);
-    // سعر القائمة إن وُجد خصم، وإلا فالمبلغ نفسه.
+        Number(payment.studentDiscountAmount ?? 0),
+    );
+    // المجموع الفرعي = سعر القائمة قبل الخصم، **مشتقّاً** من المدفوع والخصم لا
+    // منسوخاً من `originalAmount`: القاعدة تفرض
+    // `invoices_subtotal_minus_discount_matches_total`، والمدفوع فعلاً هو
+    // الحقيقة المالية. في كل دفعة سليمة يساوي الناتج `originalAmount` بالضبط
+    // (`checkout-pricing.ts` يضمن `listPrice = الخصمان + total`)؛ ودفعة قديمة
+    // بلا سعر قائمة أو بسعر غير متّسق تُصدر فاتورة صحيحة بدل أن تُرفض.
     //
-    // ⚠️ إصلاح لعيب قائم منذ إدخال الكوبونات: كان `subtotal` يُكتب بقيمة
-    // `total` بينما `discountAmount` غير صفري، فكانت كل فاتورة عليها كوبون
-    // تُخالف `subtotal − discount = total`. الفواتير الصادرة لا تُعاد كتابتها
-    // (`issueForPayment` يُرجع الصفّ القائم)، فالإصلاح يمسّ الجديد وحده.
-    const subtotal = Number(payment.originalAmount ?? payment.amount);
+    // ⚠️ 2026-09-14: كان `subtotal` يُنسخ من `originalAmount` بينما قيد القاعدة
+    // القديم يفرض `subtotal = total`، فرُفضت كل فاتورة عليها خصم في الإنتاج.
+    const subtotal = roundSar(total + discountAmount);
+    if (
+      payment.originalAmount != null &&
+      roundSar(Number(payment.originalAmount)) !== subtotal
+    ) {
+      this.logger.warn(
+        `الدفعة ${payment.id}: سعر القائمة ${Number(payment.originalAmount)} لا يساوي المدفوع ${total} + الخصم ${discountAmount} — الفاتورة تُبنى على المدفوع.`,
+      );
+    }
     const issuedAt = payment.paidAt ?? new Date();
 
     const buyer = await this.prisma.user.findUnique({

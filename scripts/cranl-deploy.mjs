@@ -10,14 +10,17 @@
  *   DRY_RUN=1         يقرأ الحالة ولا ينشر — للتحقق من الاتصال والصلاحيات
  *
  * ⚠️ الدرس الذي بُني عليه هذا السكربت: `status: "done"` من CranL يعني **انتهاء
- * البناء**، لا أن النطاق صار يخدم النسخة الجديدة — رُصد تأخّر دقيقتين والنطاق
- * ما زال على الحاوية القديمة. لذلك لا يكفي انتظار `done`: نتحقّق أن زمن تشغيل
- * العملية (`uptime`) انخفض عمّا كان قبل النشر، وهذا وحده يثبت أن العملية التي
- * تجيب الآن عملية جديدة.
+ * البناء**، لا أن النطاق صار يخدم النسخة الجديدة. ولا انخفاض `uptime` يكفي:
+ * في 2026-09-07 و2026-09-14 أُعيد إنشاء الحاوية (فانخفض `uptime`) بصورة
+ * **البناء السابق**. الإثبات الوحيد أن الكوميت الذي يختمه البناء في
+ * `/api/health` يساوي كوميت النشر الذي يعلنه CranL (`description: "Commit: …"`).
+ * الرجوع إلى `uptime` مقصورٌ على نسخ قديمة لا تختم كوميتاً، ومع تحذير صريح.
  *
  * بـNode لا بـbash+jq عمداً: يعمل كما هو على ويندوز عند المطوّر وعلى
  * ubuntu في GitHub Actions، بلا أداة إضافية تُثبَّت.
  */
+
+import { sameCommit } from './verify-production.mjs';
 
 const TOKEN = process.env.CRANL_API_TOKEN?.trim();
 const APP_ID = process.env.CRANL_APP_ID?.trim();
@@ -93,9 +96,18 @@ async function latestDeployment() {
   return list[0] ?? null;
 }
 
+/** CranL يكتب الكوميت في الوصف: `"Commit: 4948ef07…"`. */
+function deploymentCommit(deployment) {
+  return /Commit:\s*([0-9a-f]{7,40})/i.exec(deployment?.description ?? '')?.[1]?.toLowerCase() ?? null;
+}
+
+const short = (sha) => (sha ? String(sha).slice(0, 7) : '?');
+
 async function main() {
   const before = await health();
-  console.log(`▶ قبل النشر: uptime=${before?.uptime ?? 'غير معروف'} db=${before?.db ?? '?'}`);
+  console.log(
+    `▶ قبل النشر: commit=${short(before?.commit)} uptime=${before?.uptime ?? 'غير معروف'} db=${before?.db ?? '?'}`,
+  );
 
   if (DRY_RUN) {
     const last = await latestDeployment();
@@ -109,9 +121,10 @@ async function main() {
   console.log(`▶ انتظار البناء (حتى ${DEPLOY_TIMEOUT / 1000}ث)…`);
   const buildDeadline = Date.now() + DEPLOY_TIMEOUT;
   let status = null;
+  let deployment = null;
   while (Date.now() < buildDeadline) {
     await sleep(20_000);
-    const deployment = await latestDeployment();
+    deployment = await latestDeployment();
     status = deployment?.status ?? null;
     console.log(`  … الحالة: ${status ?? '?'}`);
     if (status === 'done' || status === 'success') break;
@@ -122,31 +135,44 @@ async function main() {
   if (status !== 'done' && status !== 'success') {
     throw new Error(`انتهت المهلة والبناء ما زال «${status ?? 'غير معروف'}».`);
   }
-  console.log('✔ اكتمل البناء.');
+  const expected = process.env.EXPECT_COMMIT?.trim().toLowerCase() || deploymentCommit(deployment);
+  console.log(`✔ اكتمل البناء (كوميت النشر: ${short(expected)}).`);
 
-  console.log(`▶ التحقّق أن النطاق يخدم النسخة الجديدة (حتى ${HEALTH_TIMEOUT / 1000}ث)…`);
+  console.log(`▶ التحقّق أن النطاق يخدم هذا الكوميت (حتى ${HEALTH_TIMEOUT / 1000}ث)…`);
   const trafficDeadline = Date.now() + HEALTH_TIMEOUT;
+  let last = null;
   while (Date.now() < trafficDeadline) {
     await sleep(15_000);
     const now = await health();
-    console.log(`  … db=${now?.db ?? '?'} uptime=${now?.uptime ?? '?'}`);
+    last = now;
+    console.log(`  … db=${now?.db ?? '?'} commit=${short(now?.commit)} uptime=${now?.uptime ?? '?'}`);
     if (now?.db !== 'up') continue;
 
-    // لا مرجع سابق (كان الخادم متوقّفاً) ⇒ يكفي أنّه صار حيّاً وقاعدته تعمل.
-    if (before?.uptime == null) {
-      console.log('✔ الخدمة حيّة وقاعدتها تعمل.');
-      return;
+    // الإثبات الحاسم: الكوميت الذي يعمل هو كوميت النشر.
+    if (expected && now.commit) {
+      if (sameCommit(now.commit, expected)) {
+        console.log(`✔ النطاق يخدم ${short(now.commit)} — v${now.version ?? '?'} بُني ${now.builtAt ?? '?'}.`);
+        return;
+      }
+      continue;
     }
-    if (now.uptime < before.uptime) {
-      console.log(
-        `✔ النطاق يخدم النسخة الجديدة (uptime ${Math.round(now.uptime)}s < ${Math.round(before.uptime)}s).`,
-      );
+
+    // نسخة قديمة لا تختم كوميتاً (أو نشرٌ بلا كوميت معلن) ⇒ أضعف دليل متاح.
+    console.warn('  ⚠ لا كوميت للمقارنة — الرجوع إلى uptime، وهو لا يثبت أيّ كود يعمل.');
+    if (before?.uptime == null || now.uptime < before.uptime) {
+      console.log('✔ عملية جديدة تجيب (غير مُثبَت أنها البناء الجديد).');
       return;
     }
   }
 
+  if (expected && last?.commit && !sameCommit(last.commit, expected)) {
+    throw new Error(
+      `CranL أعلن النشر «done» لكن النطاق ما زال يخدم ${short(last.commit)} لا ${short(expected)} — ` +
+        'الحاوية أُعيدت بصورة البناء السابق. أعد النشر؛ وإن تكرّر فارفع الأمر لدعم CranL بهذين الكوميتين.',
+    );
+  }
   throw new Error(
-    'اكتمل البناء لكن النطاق ما زال يخدم العملية القديمة — قد يكون تحويل الترافيك عالقاً في CranL.',
+    'اكتمل البناء لكن النطاق لم يُثبت أنه يخدم النسخة الجديدة — قد يكون تحويل الترافيك عالقاً في CranL.',
   );
 }
 

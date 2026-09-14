@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  inspectBuild,
   inspectCacheControl,
   inspectCors,
   inspectCsp,
   inspectHeaders,
+  sameCommit,
   verifyProduction,
 } from "./verify-production.mjs";
 
@@ -104,6 +106,44 @@ describe("CSP inspection", () => {
 
   it("reports a missing policy", () => {
     expect(inspectCsp(undefined)).toEqual(["missing Content-Security-Policy"]);
+  });
+});
+
+describe("build fingerprint — which code is actually live", () => {
+  const LIVE = "4948ef074ad17bdbad8bf1bb7f4fa9157e429675";
+  const STALE = "8b2209f2f158c1b3cae99f5cd5ce999b180834a0";
+
+  it("matches full and abbreviated hashes, case-insensitively", () => {
+    expect(sameCommit(LIVE, "4948EF0")).toBe(true);
+    expect(sameCommit("4948ef0", LIVE)).toBe(true);
+    expect(sameCommit(LIVE, STALE)).toBe(false);
+    // A 3-character prefix is not an identity.
+    expect(sameCommit(LIVE, "494")).toBe(false);
+    expect(sameCommit(null, LIVE)).toBe(false);
+  });
+
+  it("passes without an expectation, and when the live commit is the expected one", () => {
+    expect(inspectBuild({ ...HEALTH, commit: STALE })).toEqual([]);
+    expect(inspectBuild({ ...HEALTH, commit: LIVE }, "4948ef0")).toEqual([]);
+  });
+
+  it("names the stale commit when the platform kept serving the previous build", () => {
+    expect(inspectBuild({ ...HEALTH, commit: STALE }, LIVE)).toEqual([
+      `serving commit 8b2209f, expected 4948ef0 — the deploy did not reach production`,
+    ]);
+  });
+
+  it("refuses to guess when the live build carries no fingerprint", () => {
+    expect(inspectBuild(HEALTH, LIVE)).toEqual([
+      "health reports no commit — cannot prove which build is live",
+    ]);
+  });
+
+  it("fails verification end-to-end on a stale build", async () => {
+    const request = vi.fn().mockResolvedValueOnce(jsonResponse({ ...HEALTH, commit: STALE }));
+    await expect(
+      verifyProduction("https://etra.sa", request, { expectCommit: LIVE }),
+    ).rejects.toThrow(/serving commit 8b2209f/);
   });
 });
 

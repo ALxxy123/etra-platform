@@ -145,9 +145,13 @@ describeE2E('التوثيق الطلابي وخصمه (e2e)', () => {
       .get('/api/student-verification/universities')
       .expect(200);
     const list = unwrap<Record<string, unknown>[]>(res.body);
-    expect(list).toHaveLength(1);
-    // النطاقات سطح استكشاف — لا تُعاد للعامة.
-    expect(list[0]).not.toHaveProperty('acceptedDomains');
+    // القائمة تحوي الجامعات المزروعة بهجرة `seed_saudi_universities` أيضاً —
+    // e2e تبني المخطط بالهجرات نفسها التي تُطبَّق على الإنتاج.
+    expect(list.map((u) => u.name)).toContain('جامعة الملك سعود');
+    // النطاقات سطح استكشاف — لا تُعاد للعامة، لأي جامعة.
+    for (const university of list) {
+      expect(university).not.toHaveProperty('acceptedDomains');
+    }
   });
 
   it('قبل التوثيق: التسعيرة بسعر القائمة كاملاً', async () => {

@@ -21,16 +21,23 @@ const POLL_TIMEOUT_MS = 90_000;
  *
  * والاستطلاع على `/payments/mine/:id` لا على القائمة: كان يجلب **تاريخ
  * المستخدم كلّه** كل ثلاث ثوانٍ ليقرأ منه صفّاً واحداً.
+ *
+ * كل نتيجة تُوسَم بمفتاح طلبها (`paymentId` + رقم المحاولة)، وما لا يطابق
+ * الطلب الحالي يُعامَل كأنه لم يصل. بذلك تبدأ «إعادة المحاولة» من الانتظار بلا
+ * تصفير متزامن للحالة داخل التأثير — ذاك يُطلق عرضاً متتالياً
+ * (`react-hooks/set-state-in-effect`).
  */
 function usePaymentStatus(paymentId: string | null) {
-  const [status, setStatus] = useState<string | null>(null);
-  const [courseId, setCourseId] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const requestKey = `${paymentId ?? ''}#${attempt}`;
+  const [result, setResult] = useState<{
+    key: string;
+    status: string;
+    courseId: string | null;
+  } | null>(null);
 
   useEffect(() => {
-    setStatus(null);
-    setCourseId(null);
-    if (!paymentId) { setStatus('unavailable'); return; }
+    if (!paymentId) return;
 
     let cancelled = false;
     const startedAt = Date.now();
@@ -41,8 +48,11 @@ function usePaymentStatus(paymentId: string | null) {
           `/payments/mine/${paymentId}`,
         );
         if (!cancelled) {
-          setCourseId(found.courseId ?? null);
-          setStatus(found.status.toLowerCase());
+          setResult({
+            key: requestKey,
+            status: found.status.toLowerCase(),
+            courseId: found.courseId ?? null,
+          });
           return found.status === 'PAID' || found.status === 'FAILED' || found.status === 'REFUNDED';
         }
       } catch {
@@ -56,7 +66,14 @@ function usePaymentStatus(paymentId: string | null) {
     const tick = async () => {
       const settled = await check();
       if (cancelled || settled) return;
-      if (Date.now() - startedAt >= POLL_TIMEOUT_MS) { setStatus('timeout'); return; }
+      if (Date.now() - startedAt >= POLL_TIMEOUT_MS) {
+        setResult((previous) => ({
+          key: requestKey,
+          status: 'timeout',
+          courseId: previous?.key === requestKey ? previous.courseId : null,
+        }));
+        return;
+      }
       timer = setTimeout(() => void tick(), POLL_INTERVAL_MS);
     };
     void tick();
@@ -65,9 +82,14 @@ function usePaymentStatus(paymentId: string | null) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [paymentId, attempt]);
+  }, [paymentId, requestKey]);
 
-  return { status, courseId, retry: () => setAttempt((value) => value + 1) };
+  const current = result?.key === requestKey ? result : null;
+  return {
+    status: paymentId ? (current?.status ?? null) : 'unavailable',
+    courseId: current?.courseId ?? null,
+    retry: () => setAttempt((value) => value + 1),
+  };
 }
 
 /**

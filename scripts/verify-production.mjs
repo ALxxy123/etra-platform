@@ -85,6 +85,30 @@ export function inspectCors(headers) {
   return problems
 }
 
+const COMMIT = /^[0-9a-f]{7,40}$/i
+
+/** هاشان لكوميت واحد — كامل أو مختصر (٧ أحرف فأكثر)، بلا حساسية لحالة الأحرف. */
+export function sameCommit(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false
+  if (!COMMIT.test(a) || !COMMIT.test(b)) return false
+  const [x, y] = [a.toLowerCase(), b.toLowerCase()]
+  return x.startsWith(y) || y.startsWith(x)
+}
+
+/**
+ * «أيّ كود يعمل الآن؟» — `status: done` من CranL وانخفاض `uptime` لا يثبتان
+ * ذلك: رُصد مرتين أن الحاوية تُعاد بصورة البناء السابق. الكوميت الذي يختمه
+ * البناء في `/api/health` هو الإثبات الوحيد.
+ */
+export function inspectBuild(health, expectCommit) {
+  if (!expectCommit) return []
+  if (!health?.commit) return ['health reports no commit — cannot prove which build is live']
+  if (sameCommit(health.commit, expectCommit)) return []
+  return [
+    `serving commit ${String(health.commit).slice(0, 7)}, expected ${String(expectCommit).slice(0, 7)} — the deploy did not reach production`,
+  ]
+}
+
 async function readJson(response, label) {
   if (!response.ok) throw new Error(`${label}: HTTP ${response.status}`)
   try {
@@ -126,7 +150,7 @@ async function publicTotal(baseUrl, path, label, request) {
   return data.total
 }
 
-export async function verifyProduction(baseUrl, request = fetch) {
+export async function verifyProduction(baseUrl, request = fetch, options = {}) {
   const url = baseUrl.replace(/\/+$/, '')
   const healthResponse = await request(`${url}/api/health`, {
     headers: { accept: 'application/json' },
@@ -138,6 +162,8 @@ export async function verifyProduction(baseUrl, request = fetch) {
   if (!Number.isFinite(health.uptime) || health.uptime < 0) {
     throw new Error('health uptime is invalid')
   }
+  const buildProblems = inspectBuild(health, options.expectCommit)
+  if (buildProblems.length) throw new Error(buildProblems.join('; '))
 
   const [courses, posts] = await Promise.all([
     publicTotal(url, '/api/courses?limit=1', 'courses', request),
@@ -159,6 +185,9 @@ export async function verifyProduction(baseUrl, request = fetch) {
     status: health.status,
     database: health.db,
     uptime: health.uptime,
+    version: health.version ?? null,
+    commit: health.commit ?? null,
+    builtAt: health.builtAt ?? null,
     courses,
     posts,
     corsRestricted: true,
@@ -167,10 +196,13 @@ export async function verifyProduction(baseUrl, request = fetch) {
 
 async function main() {
   const url = process.env.PRODUCTION_URL || 'https://etra.sa'
+  // EXPECT_COMMIT=<sha> يُفشل الفحص ما لم يكن هذا الكوميت هو ما يعمل فعلاً.
+  const expectCommit = process.env.EXPECT_COMMIT?.trim() || undefined
   try {
-    const result = await verifyProduction(url)
+    const result = await verifyProduction(url, fetch, { expectCommit })
     console.log(`PASS ${result.url}`)
     console.log(`health=${result.status} database=${result.database} uptime=${result.uptime}`)
+    console.log(`build=v${result.version ?? '?'} commit=${result.commit ?? '?'} builtAt=${result.builtAt ?? '?'}`)
     console.log(`courses=${result.courses} posts=${result.posts}`)
     console.log('csp=strict cache=no-store cors=restricted')
   } catch (error) {
