@@ -1,13 +1,42 @@
+/*
+ * الصفحة الرئيسية — نظام واحد لكل الأقسام.
+ *
+ * هوية إترا كما هي (ورق دافئ، حبر، بنفسجي الهوية)، بإيقاع أوضح: رأس قسم
+ * واحد، زوايا ١٢–٢٤px، ظلّ واحد لما يرتفع، وتناوب فاتح/داكن بحسب الفصل لا
+ * بحسب المزاج: الهيرو فاتح ← «ساعدني أختار» داكن ← المعسكرات فاتح ← شريط
+ * التعاون بنفسجي ← الإرشاد ورقي ← التجارب فاتح ← المرشدون داكن.
+ */
+
 .editorial-landing {
-  color: var(--etra-public-ink);
-  background: var(--etra-public-paper);
+  --home-ink: var(--etra-public-ink, #111016);
+  --home-muted: var(--etra-public-muted, #625d68);
+  --home-violet: var(--etra-public-violet, #5234b7);
+  --home-violet-soft: #ece6fb;
+  --home-paper: var(--etra-public-paper, #f6f3ed);
+  --home-paper-bright: var(--etra-public-paper-bright, #fffdf8);
+  --home-line: rgba(17, 16, 22, 0.12);
+  --home-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  color: var(--home-ink);
+  background: var(--home-paper);
 }
 
 .editorial-landing :where(a, button) {
   transition:
     color 160ms ease,
     background-color 160ms ease,
-    border-color 160ms ease;
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.editorial-landing ::selection {
+  background: #dccfff;
+  color: #1a1030;
+}
+
+.editorial-landing :where(a, button):focus-visible {
+  outline: 3px solid #9b7fe6;
+  outline-offset: 3px;
 }
 
 .editorial-frame {
@@ -16,382 +45,373 @@
   padding-inline: var(--etra-public-gutter);
 }
 
-.editorial-index {
-  color: var(--etra-public-violet);
-  font-size: 12px;
+/* ── الأزرار والروابط ── */
+
+.editorial-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block-start: 32px;
+}
+
+.editorial-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 54px;
+  padding-inline: 26px;
+  border: 1px solid var(--home-line);
+  border-radius: 12px;
+  font-size: 15px;
   font-weight: 800;
-  letter-spacing: 0.04em;
+  text-decoration: none;
 }
 
-.editorial-live .editorial-index,
-.editorial-mentors .editorial-index {
-  color: #cbb8f2;
+.editorial-button svg {
+  transition: translate 200ms var(--home-ease);
 }
 
-.editorial-section-head {
-  display: grid;
-  grid-template-columns: minmax(150px, 0.42fr) minmax(0, 1fr) auto;
-  gap: clamp(24px, 4vw, 72px);
-  align-items: end;
-  padding-block: clamp(54px, 8vw, 104px) clamp(30px, 4vw, 52px);
+.editorial-button:hover svg {
+  translate: -4px 0;
 }
 
-.editorial-section-head--compact {
-  grid-template-columns: minmax(150px, 0.42fr) minmax(0, 1fr);
-  align-items: start;
-  padding-block: 0 28px;
+.editorial-button--primary {
+  color: #fff;
+  background: var(--home-violet);
+  border-color: var(--home-violet);
+  box-shadow: 0 12px 26px -14px rgba(82, 52, 183, 0.75);
 }
 
-.editorial-section-head h2,
-.editorial-companies h2,
-.editorial-closing h2 {
-  margin: 0;
-  font-size: clamp(34px, 4.4vw, 68px);
-  font-weight: 800;
-  /* العربية تحتاج ارتفاع سطر أوسع من اللاتيني — الأحرف الصاعدة
-     والنازلة والنقاط تتداخل تحت 1.4، والتتبّع السالب يكسر الاتصال */
-  line-height: 1.4;
-  letter-spacing: 0;
+.editorial-button--primary:hover {
+  color: #fff;
+  background: #43299a;
+  border-color: #43299a;
 }
 
-.editorial-section-head > div > p,
-.editorial-companies__grid > div > p,
-.editorial-closing__grid > div > p {
-  max-width: 58ch;
-  margin-block-start: 14px;
-  color: var(--etra-public-muted);
-  font-size: clamp(15px, 1.4vw, 18px);
-  line-height: 1.85;
+.editorial-button--secondary {
+  color: var(--home-ink);
+  background: #fff;
+}
+
+.editorial-button--secondary:hover {
+  color: var(--home-violet);
+  border-color: var(--home-violet);
+}
+
+.editorial-button--light {
+  color: var(--home-ink);
+  background: #fff;
+  border-color: #fff;
+}
+
+.editorial-button--light:hover {
+  color: var(--home-violet);
+  background: #f3efff;
+  border-color: #f3efff;
 }
 
 .editorial-text-link {
   display: inline-flex;
   align-items: center;
-  min-height: 40px;
-  color: var(--etra-public-ink);
-  border-block-end: 1px solid currentColor;
-  font-size: 14px;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--home-ink);
+  border-block-end: 1.5px solid currentColor;
+  font-size: 15px;
   font-weight: 800;
   text-decoration: none;
   white-space: nowrap;
 }
 
 .editorial-text-link:hover {
-  color: var(--etra-public-violet);
+  color: var(--home-violet);
 }
 
-.editorial-intro {
-  background: var(--etra-public-paper-bright);
-}
+/* ── رأس القسم ── */
 
-/*
- * النصّ يميناً والصورة يساراً (النصّ أوّلاً في DOM، فيقع ثانيها يساراً في RTL).
- *
- * والصورة تأخذ **الحصّة الأكبر** عكس التقسيم القديم (1.1fr للنصّ): النصّ محكوم
- * أصلاً بـ`13ch` للعنوان و`58ch` للوصف، فالعرض الزائد يذهب هدراً إلى فراغ
- * بجانبه — بينما الصورة إنفوجرافيك كل بكسل إضافي فيه يزيد وضوح نصوصه.
- */
-.editorial-intro__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr);
-  align-items: center;
-  min-height: min(620px, calc(100vh - 84px));
-  border-block-end: 1px solid var(--etra-public-rule);
-}
-
-.editorial-intro__copy {
+.home-head {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding-block: clamp(34px, 4vw, 50px);
-  padding-inline-end: clamp(20px, 3vw, 56px);
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 48px;
+  padding-block: clamp(72px, 9vw, 120px) clamp(28px, 3.5vw, 44px);
 }
 
-.editorial-intro__eyebrow {
-  width: fit-content;
-  margin-block: 0 18px;
-  padding: 7px 12px;
-  color: var(--etra-public-muted);
-  border: 1px solid var(--etra-public-rule);
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 700;
+.home-head__text {
+  max-width: 820px;
 }
 
-.editorial-intro__eyebrow::before {
-  content: "";
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-inline-end: 7px;
-  background: var(--etra-public-violet);
-  border-radius: 4px;
-}
-
-.editorial-intro__title {
-  max-width: 15ch;
-  font-size: clamp(42px, 4.2vw, 62px);
+.home-head h2 {
+  margin: 0;
+  color: inherit;
+  font-size: clamp(30px, 3.4vw, 50px);
   font-weight: 800;
-  line-height: 1.5;
+  /* العربية تحتاج ارتفاع سطر أوسع: الصاعد والنازل والنقاط تتداخل تحت ١٫٣٥. */
+  line-height: 1.35;
   letter-spacing: 0;
+  text-wrap: balance;
 }
 
-.editorial-intro__definition {
-  max-width: 58ch;
-  margin-block-start: clamp(18px, 2vw, 26px);
-  color: var(--etra-public-muted);
-  font-size: clamp(16px, 1.35vw, 18px);
-  line-height: 1.8;
+.home-head p {
+  max-width: 60ch;
+  margin: 14px 0 0;
+  color: var(--home-muted);
+  font-size: clamp(15px, 1.3vw, 18px);
+  line-height: 1.9;
 }
 
-.editorial-intro__pillars {
+/* ── الهيرو ── */
+
+.home-hero {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(48% 70% at 18% 52%, rgba(82, 52, 183, 0.1), transparent 70%),
+    var(--home-paper-bright);
+  border-block-end: 1px solid var(--home-line);
+}
+
+.home-hero__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(32px, 5vw, 88px);
+  min-height: min(720px, calc(100vh - 124px));
+  padding-block: clamp(48px, 6vw, 88px);
+}
+
+.home-hero__title {
+  max-width: 16ch;
+  margin: 0;
+  color: var(--home-ink);
+  font-size: clamp(40px, 4.2vw, 66px);
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+
+.home-hero__title span {
+  color: var(--home-violet);
+}
+
+.home-hero__definition {
+  max-width: 54ch;
+  margin: 22px 0 0;
+  color: var(--home-muted);
+  font-size: clamp(16px, 1.35vw, 19px);
+  line-height: 1.9;
+}
+
+.home-hero__pillars {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin: 20px 0 0;
+  margin: 22px 0 0;
   padding: 0;
   list-style: none;
 }
 
-.editorial-intro__pillars li {
-  padding: 6px 13px;
+.home-hero__pillars li {
+  padding: 7px 14px;
   color: #3f3a4a;
-  background: #f4f1ea;
-  border: 1px solid rgba(17, 16, 22, 0.12);
+  background: #fff;
+  border: 1px solid var(--home-line);
   border-radius: 999px;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 700;
 }
 
-.editorial-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-block-start: 28px;
+/* رزمة الأغلفة: أمامية في الوسط، واثنتان خلفها مائلتان. */
+.home-showcase {
+  position: relative;
+  isolation: isolate;
+  justify-self: center;
+  width: 100%;
+  max-width: 620px;
+  aspect-ratio: 1.12;
 }
 
-.editorial-button {
-  display: inline-flex;
-  min-height: 48px;
-  align-items: center;
-  justify-content: center;
-  padding-inline: 22px;
-  border: 1px solid var(--etra-public-rule);
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 800;
-  text-decoration: none;
+/* حلقتا الهوية خلف الرزمة — عمق هادئ لا زخرفة صاخبة. */
+.home-showcase::before,
+.home-showcase::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 50% auto auto 50%;
+  border: 1px solid rgba(82, 52, 183, 0.14);
+  border-radius: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
 }
 
-.editorial-button--primary {
-  color: #fff;
-  background: var(--etra-public-violet);
-  border-color: var(--etra-public-violet);
+.home-showcase::before {
+  width: 104%;
+  aspect-ratio: 1;
 }
 
-.editorial-button--primary:hover {
-  color: #fff;
-  background: var(--etra-public-ink);
-  border-color: var(--etra-public-ink);
+.home-showcase::after {
+  width: 74%;
+  aspect-ratio: 1;
 }
 
-.editorial-button--secondary {
-  color: var(--etra-public-ink);
-  background: transparent;
-}
-
-.editorial-button--secondary:hover {
-  color: var(--etra-public-violet);
-  border-color: var(--etra-public-violet);
-}
-
-.editorial-button--light {
-  color: var(--etra-public-ink);
-  background: var(--etra-public-paper-bright);
-  border-color: var(--etra-public-paper-bright);
-}
-
-.editorial-button--light:hover {
-  color: var(--etra-public-paper-bright);
-  background: transparent;
-}
-
-/*
- * بلا خطّ فاصل بين العمودين: المسافة (`padding-inline-start`) وحدها تفصل.
- * كان الخطّ من التخطيط القديم حين كانت الصورة فوتوغرافية داكنة تلتصق بحافة
- * العمود فيفصل بين داكن وفاتح — ومع محتوى فاتح يقع بين بياضين فيقرأ كشقّ.
- *
- * وقواعد `img` و`figcaption` أُزيلت مع الإنفوجرافيك: صار المحتوى مجسَّم
- * الشعار، ويحمل مقاسه وتوسيطه في `Logo3D.css`.
- */
-.editorial-intro__media {
-  min-width: 0;
-  margin: 0;
+.home-showcase--logo {
   display: grid;
   place-items: center;
-  padding-block: clamp(20px, 3vw, 36px);
-  padding-inline-start: clamp(16px, 2.4vw, 44px);
-  transform: scale(0.84);
+  aspect-ratio: auto;
 }
 
-.editorial-bootcamps {
-  padding-block-end: clamp(60px, 8vw, 110px);
-  background: var(--etra-public-paper-bright);
-}
-
-.editorial-bootcamps__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.65fr);
-  border-block: 1px solid var(--etra-public-rule);
-}
-
-.editorial-bootcamps__grid--solo {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.editorial-bootcamps__supporting {
-  border-inline-start: 1px solid var(--etra-public-rule);
-}
-
-.editorial-programme {
-  min-width: 0;
-  background: var(--etra-public-paper-bright);
-}
-
-.editorial-programme__media {
-  position: relative;
+.home-showcase__card {
+  position: absolute;
+  display: block;
+  width: 58%;
   overflow: hidden;
-  background: #17151c;
+  color: var(--home-ink);
+  background: #fff;
+  border-radius: 18px;
+  box-shadow:
+    0 2px 6px rgba(17, 16, 22, 0.06),
+    0 34px 64px -30px rgba(33, 20, 80, 0.5);
+  text-decoration: none;
+  transition:
+    translate 420ms var(--home-ease),
+    box-shadow 420ms var(--home-ease);
 }
 
-.editorial-programme__media img {
+.home-showcase__card img {
+  display: block;
   width: 100%;
-  height: 100%;
+  height: auto;
+  /* نسبة بوسترات المعسكرات نفسها (١٦:٩ كبطاقة الكتالوج): أضيق منها يبتر اسمها. */
+  aspect-ratio: 16 / 9;
   object-fit: cover;
+  background: #eee9f9;
+}
+
+.home-showcase__card img.is-curated {
   filter: saturate(0.25) contrast(1.08);
 }
 
-.editorial-programme--featured .editorial-programme__media {
-  height: clamp(300px, 36vw, 500px);
-}
-
-.editorial-programme--supporting + .editorial-programme--supporting {
-  border-block-start: 1px solid var(--etra-public-rule);
-}
-
-.editorial-programme--supporting .editorial-programme__media {
-  height: 180px;
-}
-
-.editorial-programme--list {
-  display: grid;
-  grid-template-columns: minmax(180px, 0.55fr) minmax(0, 1fr);
-  border: 1px solid var(--etra-public-rule);
-}
-
-.editorial-programme--list + .editorial-programme--list {
-  border-block-start: 0;
-}
-
-.editorial-programme--list .editorial-programme__media {
-  min-height: 250px;
-  border-inline-end: 1px solid var(--etra-public-rule);
-}
-
-.editorial-programme__badge {
-  position: absolute;
-  inset-block-start: 14px;
-  inset-inline-start: 14px;
-  padding: 5px 8px;
-  color: #fff;
-  background: var(--etra-public-violet);
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.editorial-programme__badge--success {
-  background: #176b51;
-}
-
-.editorial-programme__badge--warning {
-  color: var(--etra-public-ink);
-  background: #e5c95e;
-}
-
-.editorial-programme__badge--gray {
-  background: #514d57;
-}
-
-.editorial-programme__body {
-  padding: clamp(20px, 3vw, 38px);
-}
-
-.editorial-programme__kicker {
-  color: var(--etra-public-violet);
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.editorial-programme__body h3 {
-  margin-block-start: 9px;
-  font-size: clamp(23px, 2.8vw, 42px);
-  font-weight: 800;
-  line-height: 1.4;
-}
-
-.editorial-programme--supporting .editorial-programme__body h3,
-.editorial-programme--list .editorial-programme__body h3 {
-  font-size: clamp(20px, 2vw, 28px);
-}
-
-.editorial-programme__description {
-  margin-block-start: 12px;
-  color: var(--etra-public-muted);
-  font-size: 14px;
-  line-height: 1.75;
-}
-
-.editorial-programme__facts {
+.home-showcase__caption {
   display: flex;
-  flex-wrap: wrap;
-  gap: 18px 28px;
-  margin: 22px 0 0;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
 }
 
-.editorial-programme__facts div {
-  min-width: 90px;
+.home-showcase__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.editorial-programme__facts dt {
-  color: var(--etra-public-muted);
+.home-showcase__caption svg {
+  flex: none;
+  color: var(--home-violet);
+}
+
+.home-showcase__badge {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 999px;
   font-size: 12px;
+  font-weight: 700;
 }
 
-.editorial-programme__facts dd {
-  margin: 3px 0 0;
-  color: var(--etra-public-ink);
-  font-size: 13px;
-  font-weight: 800;
+.home-showcase__badge--success {
+  color: #0d6b41;
+  background: rgba(15, 122, 74, 0.1);
 }
 
-.editorial-programme__action {
-  display: inline-flex;
-  margin-block-start: 24px;
-  padding-block-end: 4px;
-  color: var(--etra-public-violet);
-  border-block-end: 1px solid currentColor;
-  font-size: 13px;
-  font-weight: 800;
-  text-decoration: none;
+.home-showcase__badge--brand {
+  color: var(--home-violet);
+  background: var(--home-violet-soft);
 }
 
-.editorial-programme__action--closed {
-  color: var(--etra-public-muted);
-  border-block-end-style: dotted;
-  font-weight: 600;
+.home-showcase__badge--warning {
+  color: #7c5000;
+  background: #fff1d6;
 }
+
+.home-showcase__badge--gray {
+  color: #524c5c;
+  background: #efedf2;
+}
+
+.home-showcase__card--0 {
+  z-index: 3;
+  inset: 50% auto auto 50%;
+  width: 66%;
+  translate: -50% -44%;
+}
+
+.home-showcase__card--0:hover {
+  translate: -50% -47%;
+  box-shadow:
+    0 2px 6px rgba(17, 16, 22, 0.06),
+    0 44px 80px -30px rgba(33, 20, 80, 0.6);
+}
+
+.home-showcase__card--1 {
+  z-index: 2;
+  inset: 2% 0 auto auto;
+  rotate: 5deg;
+}
+
+.home-showcase__card--2 {
+  z-index: 1;
+  inset: auto auto 4% 0;
+  rotate: -6deg;
+}
+
+/* بطاقتان: الأمامية يميناً قليلاً، والثانية خلفها يساراً. */
+.home-showcase--2 .home-showcase__card--0 {
+  translate: -42% -42%;
+}
+
+.home-showcase--2 .home-showcase__card--1 {
+  inset: auto auto 8% 0;
+  rotate: -5deg;
+}
+
+/* لحظة الحركة الوحيدة في الصفحة: الرزمة تستقرّ عند الوصول. */
+@media (prefers-reduced-motion: no-preference) {
+  .home-showcase__card {
+    animation: home-card-settle 760ms var(--home-ease) both;
+  }
+
+  .home-showcase__card--1 {
+    animation-delay: 90ms;
+  }
+
+  .home-showcase__card--2 {
+    animation-delay: 180ms;
+  }
+}
+
+@keyframes home-card-settle {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.97);
+  }
+}
+
+/* ── المعسكرات ── */
+
+.editorial-bootcamps {
+  padding-block-end: clamp(72px, 9vw, 120px);
+  background: var(--home-paper-bright);
+}
+
+/* ── حالات التحميل والخطأ (مشتركة مع صفحات الشركاء) ── */
 
 .editorial-resource,
 .editorial-preparation-state {
@@ -402,26 +422,28 @@
   justify-content: center;
   gap: 18px;
   padding: clamp(26px, 5vw, 64px);
-  color: var(--etra-public-muted);
-  background: var(--etra-public-paper-bright);
-  border-block: 1px solid var(--etra-public-rule);
+  color: var(--home-muted);
+  background: var(--home-paper-bright);
+  border: 1px solid var(--home-line);
+  border-radius: 18px;
   line-height: 1.8;
 }
 
 .editorial-resource button {
-  min-height: 42px;
-  padding-inline: 16px;
+  min-height: 44px;
+  padding-inline: 18px;
   color: #fff;
-  background: var(--etra-public-violet);
-  border: 1px solid var(--etra-public-violet);
-  border-radius: 6px;
+  background: var(--home-violet);
+  border: 1px solid var(--home-violet);
+  border-radius: 10px;
+  font: inherit;
   font-weight: 800;
   cursor: pointer;
 }
 
 .editorial-resource button:hover {
-  background: var(--etra-public-ink);
-  border-color: var(--etra-public-ink);
+  background: #43299a;
+  border-color: #43299a;
 }
 
 .editorial-resource--loading {
@@ -433,7 +455,7 @@
   display: block;
   width: 100%;
   height: 30px;
-  border-block-end: 1px solid var(--etra-public-rule);
+  border-block-end: 1px solid var(--home-line);
   animation: editorial-pulse 1.4s ease-in-out infinite alternate;
 }
 
@@ -454,158 +476,13 @@
   }
 }
 
-.editorial-live {
-  padding-block: clamp(58px, 7vw, 92px);
-  color: var(--etra-public-paper-bright);
-  background: var(--etra-public-ink);
-}
+/* ── شريط التعاون ── */
 
-.editorial-live .editorial-section-head h2 {
-  color: var(--etra-public-paper-bright);
-  font-size: clamp(28px, 3.4vw, 48px);
-}
-
-.editorial-live__grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 0;
-  border-block: 1px solid rgba(255, 255, 255, 0.3);
-}
-
-.editorial-live__grid > div {
-  min-height: 170px;
-  padding: 28px;
-  border-inline-start: 1px solid rgba(255, 255, 255, 0.3);
-}
-
-.editorial-live__grid > div:first-child {
-  border-inline-start: 0;
-}
-
-.editorial-live__grid dt {
-  color: #c7c2cc;
-  font-size: 12px;
-}
-
-.editorial-live__grid dd {
-  margin: 20px 0 4px;
-  color: #fff;
-  font-size: clamp(27px, 3vw, 44px);
-  font-weight: 800;
-  line-height: 1;
-}
-
-.editorial-live__grid small {
-  color: #aaa4af;
-  font-size: 12px;
-}
-
-.editorial-live__unavailable dd {
-  font-size: clamp(20px, 2.2vw, 30px);
-}
-
-.editorial-tracks,
-.editorial-reviews {
-  background: var(--etra-public-paper-bright);
-}
-
-.editorial-tracks {
-  padding-block-end: clamp(64px, 8vw, 108px);
-}
-
-.editorial-tracks__grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 0;
-  padding: 0;
-  border-block-start: 1px solid var(--etra-public-rule);
-  list-style: none;
-}
-
-.editorial-tracks__grid li {
-  min-height: 210px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  padding: 24px;
-  border-inline-start: 1px solid var(--etra-public-rule);
-  border-block-end: 1px solid var(--etra-public-rule);
-}
-
-.editorial-tracks__grid li:nth-child(3n + 1) {
-  border-inline-start: 0;
-}
-
-.editorial-tracks__grid span {
-  color: var(--etra-public-violet);
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.editorial-tracks__grid strong {
-  margin-block-start: 40px;
-  color: var(--etra-public-ink);
-  font-size: clamp(20px, 2vw, 28px);
-}
-
-.editorial-tracks__grid a {
-  margin-block-start: auto;
-  color: var(--etra-public-muted);
-  font-size: 12px;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-.editorial-learning {
-  padding-block-end: clamp(72px, 9vw, 124px);
-  background: var(--etra-public-paper);
-}
-
-.editorial-learning__steps {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 0;
-  padding: 0;
-  border-block: 1px solid var(--etra-public-rule);
-  list-style: none;
-}
-
-.editorial-learning__steps li {
-  min-height: 250px;
-  padding: 24px;
-  border-inline-start: 1px solid var(--etra-public-rule);
-}
-
-.editorial-learning__steps li:first-child {
-  border-inline-start: 0;
-}
-
-.editorial-learning__steps span {
-  color: var(--etra-public-violet);
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.editorial-learning__steps h3 {
-  margin-block-start: 64px;
-  font-size: clamp(21px, 2vw, 27px);
-}
-
-.editorial-learning__steps p {
-  margin-block-start: 12px;
-  color: var(--etra-public-muted);
-  font-size: 14px;
-  line-height: 1.8;
-}
-
-/*
- * نداء التعاون — شريطٌ لا قسم: سطران ونداء واحد يقودان إلى `/collaborate`.
- * بلا `editorial-section-head` عمداً؛ العنوان الضخم كان سيجعله قسماً ثالثاً
- * يزاحم المعسكرات والإرشاد على أهم صفحة في الموقع.
- */
 .editorial-collaborate {
-  background: var(--etra-public-paper-bright);
-  border-block: 1px solid var(--etra-public-rule);
+  color: #fff;
+  background:
+    radial-gradient(60% 140% at 0% 50%, rgba(158, 89, 205, 0.45), transparent 70%),
+    var(--home-violet);
 }
 
 .editorial-collaborate__inner {
@@ -613,114 +490,121 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: clamp(20px, 3vw, 44px);
-  padding-block: clamp(32px, 4vw, 52px);
+  gap: 20px 48px;
+  padding-block: clamp(40px, 5vw, 64px);
 }
 
 .editorial-collaborate h2 {
-  margin-block-start: 10px;
-  font-size: clamp(22px, 2.4vw, 32px);
+  margin: 0;
+  color: #fff;
+  font-size: clamp(24px, 2.6vw, 36px);
   font-weight: 800;
   line-height: 1.45;
 }
 
 .editorial-collaborate__copy {
   max-width: 58ch;
-  margin-block-start: 10px;
-  color: var(--etra-public-muted);
-  font-size: clamp(14px, 1.4vw, 17px);
+  margin: 10px 0 0;
+  color: #ddd3fb;
+  font-size: clamp(15px, 1.3vw, 17px);
   line-height: 1.85;
 }
 
-/* النداء يمتدّ بعرض السطر على الجوال بدل أن يتقلّص نصّه. */
-@media (max-width: 620px) {
-  .editorial-collaborate .editorial-button {
-    width: 100%;
-  }
+/* ── الإرشاد (قريباً) ── */
+
+.editorial-guidance {
+  padding-block: clamp(64px, 8vw, 104px);
+  background: var(--home-paper);
 }
 
-/*
- * الإرشاد التقني — إعلان ما قبل الإطلاق. لوحٌ واحد بحدّ ملوّن على جانب
- * البداية: يُقرأ إعلاناً مقصوداً لا بطاقة منتَج ناقصة.
- */
 .editorial-guidance__card {
   display: grid;
-  gap: 18px;
-  justify-items: start;
-  margin-block-end: clamp(48px, 7vw, 96px);
-  padding: clamp(26px, 3.4vw, 44px);
-  border: 1px solid var(--etra-public-rule);
-  border-inline-start: 4px solid var(--etra-public-violet);
-  border-radius: 18px;
-  background: linear-gradient(
-    180deg,
-    rgba(142, 122, 203, 0.07),
-    rgba(142, 122, 203, 0.02)
-  );
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(24px, 4vw, 72px);
+  padding: clamp(28px, 4vw, 56px);
+  background: #fff;
+  border: 1px solid var(--home-line);
+  border-radius: 24px;
 }
 
 .editorial-guidance__flag {
-  margin: 0;
-  padding: 6px 16px;
-  color: #fff;
-  background: var(--etra-public-violet);
+  display: inline-block;
+  margin: 0 0 14px;
+  padding: 5px 14px;
+  color: var(--home-violet);
+  background: var(--home-violet-soft);
   border-radius: 999px;
   font-size: 13px;
   font-weight: 800;
-  letter-spacing: 0.04em;
+}
+
+.editorial-guidance__intro h2 {
+  margin: 0;
+  font-size: clamp(26px, 2.8vw, 40px);
+  font-weight: 800;
+  line-height: 1.4;
 }
 
 .editorial-guidance__lede {
-  max-width: 66ch;
-  margin: 0;
-  font-size: clamp(17px, 1.8vw, 22px);
-  font-weight: 700;
+  max-width: 52ch;
+  margin: 14px 0 0;
+  color: var(--home-muted);
+  font-size: clamp(15px, 1.3vw, 18px);
   line-height: 1.9;
 }
 
 .editorial-guidance__points {
   display: grid;
-  gap: 10px;
+  gap: 16px;
   margin: 0;
-  padding: 0;
+  padding: clamp(20px, 2.4vw, 32px);
+  background: var(--home-paper-bright);
+  border-radius: 18px;
   list-style: none;
-  color: var(--etra-public-muted);
-  font-size: clamp(14px, 1.4vw, 17px);
-  line-height: 1.85;
 }
 
-/* النقطة رمزٌ زخرفي — `list-style` كان يُقرأ في بعض القارئات بندأً لكل
-   سطر، والفاصل هنا بصريّ لا دلالي. */
-.editorial-guidance__points li::before {
-  content: "—";
-  margin-inline-end: 10px;
-  color: var(--etra-public-violet);
-  font-weight: 800;
+.editorial-guidance__points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  color: #2c2836;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.8;
 }
 
-.editorial-guidance__note {
-  margin: 0;
-  color: var(--etra-public-muted);
-  font-size: 14px;
-  font-weight: 700;
+.editorial-guidance__points svg {
+  flex: none;
+  box-sizing: content-box;
+  margin-block-start: 3px;
+  padding: 4px;
+  color: var(--home-violet);
+  background: var(--home-violet-soft);
+  border-radius: 50%;
 }
 
-/*
- * مرشدو إترا — القسم الختامي. بطاقات مضاء على خلفية داكنة: الصورة دائرية
- * كبيرة (١١٢px بدقة مضاعفة من الرفع) والنبذة بعرضها الكامل لا سطر مقتطع.
- */
+/* ── التجارب ── */
+
+.editorial-reviews {
+  padding-block-end: clamp(72px, 9vw, 120px);
+  background: var(--home-paper-bright);
+}
+
+/* بطاقات القسم نفسها في `components/Testimonials/Testimonials.css`. */
+
+/* ── المرشدون ── */
+
 .editorial-mentors {
-  padding-block-end: clamp(70px, 9vw, 120px);
-  color: var(--etra-public-paper-bright);
-  background: var(--etra-public-ink);
+  padding-block-end: clamp(72px, 9vw, 120px);
+  color: #fff;
+  background:
+    radial-gradient(50% 60% at 100% 0%, rgba(82, 52, 183, 0.3), transparent 70%),
+    var(--home-ink);
 }
 
-.editorial-mentors .editorial-section-head h2 {
-  color: var(--etra-public-paper-bright);
-}
-
-.editorial-mentors .editorial-section-head > div > p {
-  color: #aaa4af;
+.editorial-mentors .home-head p {
+  color: #b9b3c2;
 }
 
 /* مجموعة أصلية دلالية ونسخة بصرية مخفية عن قارئات الشاشة تصنعان دورة بلا فاصل. */
@@ -729,28 +613,15 @@
   overflow: hidden;
   padding-block: 10px 18px;
   outline: 0;
-  -webkit-mask-image: linear-gradient(
-    to right,
-    transparent,
-    #000 5%,
-    #000 95%,
-    transparent
-  );
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    #000 5%,
-    #000 95%,
-    transparent
-  );
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent);
 }
 
 /*
  * الصفحة عربية، والشريط يرث `direction: rtl`. فالمسار — وعرضه `max-content`
  * أوسع من النافذة — يبدأ عند حافّتها اليمنى ويفيض إلى اليسار: المرئي منه طرفه
- * الأيمن. لذا تسير الحركة يميناً لتجلب ما فاض، لا يساراً فتُخرج البطاقات من
- * المشهد وتترك القسم فارغاً. ولا نقلب الاتجاه إلى `ltr` كي يبقى تمرير اللمس
- * البديل مبتدئاً من البطاقة الأولى.
+ * الأيمن. لذا تسير الحركة يميناً لتجلب ما فاض، ولا نقلب الاتجاه إلى `ltr` كي
+ * يبقى تمرير اللمس البديل مبتدئاً من البطاقة الأولى.
  */
 .editorial-mentors__track {
   display: flex;
@@ -787,84 +658,114 @@
   will-change: auto;
 }
 
+/*
+ * بطاقة المرشد — رأسٌ بلون الهوية خلف الصورة، ثم الاسم والدور ورقائق
+ * المجالات. ارتفاع واحد لكل البطاقات حتى يمرّ الشريط سطراً مستوياً.
+ */
 .editorial-mentor-card {
+  position: relative;
+  isolation: isolate;
   box-sizing: border-box;
-  flex: 0 0 clamp(280px, 23vw, 340px);
-  height: 310px;
-  display: grid;
-  grid-template-rows: 112px auto 1fr;
-  justify-items: center;
-  align-content: start;
-  gap: 12px;
-  padding: 32px 28px 28px;
+  flex: 0 0 clamp(290px, 23vw, 340px);
+  /* لا ارتفاع ثابت: رقائق المجالات تُقصّ بصمت تحته. صفّ الشريط يمدّ البطاقات
+     إلى أطولها فتبقى متساوية. */
+  min-height: 300px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 36px 24px 26px;
+  overflow: hidden;
   color: #fff;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.065),
-    rgba(255, 255, 255, 0.018)
-  );
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 16px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.12);
+  background: #1a1624;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 22px;
   text-align: center;
   transition:
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 180ms ease,
-    background-color 180ms ease;
+    translate 240ms var(--home-ease),
+    border-color 240ms ease;
+}
+
+.editorial-mentor-card::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 104px;
+  background: linear-gradient(180deg, rgba(82, 52, 183, 0.55), rgba(82, 52, 183, 0));
 }
 
 .editorial-mentor-card:hover {
-  transform: translateY(-4px);
-  border-color: rgba(158, 89, 205, 0.72);
+  translate: 0 -4px;
+  border-color: rgba(158, 89, 205, 0.55);
+}
+
+.editorial-mentor-card__photo,
+.editorial-mentor-card__initials {
+  flex: none;
+  width: 112px;
+  height: 112px;
+  border-radius: 999px;
+  /* حلقة الهوية حول الصورة — تفصلها عن رأس البطاقة وتوحّد مظهر الصور. */
+  box-shadow:
+    0 0 0 4px #1a1624,
+    0 0 0 6px rgba(158, 89, 205, 0.55),
+    0 18px 30px -12px rgba(0, 0, 0, 0.6);
 }
 
 .editorial-mentor-card__photo {
-  width: 112px;
-  height: 112px;
   object-fit: cover;
-  border-radius: 999px;
-  /* حلقة الهوية حول الصورة — تُبرزها عن الخلفية الداكنة وتوحّد مظهرها */
-  box-shadow:
-    0 0 0 3px rgba(142, 122, 203, 0.45),
-    0 0 0 1px rgba(255, 255, 255, 0.08);
-  background: var(--etra-public-paper);
+  background: var(--home-paper);
 }
 
 .editorial-mentor-card__initials {
   display: grid;
-  width: 112px;
-  height: 112px;
   place-items: center;
   color: #fff;
-  background: var(--etra-public-violet);
-  border-radius: 999px;
-  box-shadow: 0 0 0 3px rgba(142, 122, 203, 0.45);
+  background: var(--home-violet);
   font-size: 32px;
   font-weight: 800;
 }
 
 .editorial-mentor-card h3 {
-  display: -webkit-box;
+  margin: 14px 0 0;
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   color: #fff;
-  font-size: 24px;
-  margin-block-start: 4px;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
 }
 
-.editorial-mentor-card__bio {
-  /* صفّ الشبكة الأخير `1fr` يمطّ الفقرة، فيتسرّب سطرٌ رابع مقصوصٌ من تحت
-     قصّ الثلاثة أسطر. تبدأ من أعلى الصفّ بارتفاعها هي لا بارتفاعه. */
-  align-self: start;
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+.editorial-mentor-card__role {
   margin: 0;
-  color: #b9b3c2;
-  font-size: 14px;
-  line-height: 1.9;
+  color: #c9b6ff;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.7;
+}
+
+.editorial-mentor-card__focus {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.editorial-mentor-card__focus li {
+  padding: 4px 10px;
+  color: #ddd8e6;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 /* نصف المسار زائد فجوة = عرض مجموعة كاملة، فتحلّ النسخة محلّ الأصل بلا قفزة. */
@@ -924,49 +825,48 @@
   }
 }
 
-/*
- * الدعوة الختامية — آخر ما يُقرأ في الصفحة. نصّ كبير مشدود للوسط وزرّ
- * بلون الهوية: الرسالة «بابٌ مفتوح» لا رابط هامشي.
- */
+/* الدعوة الختامية — لوحٌ واحد: الرسالة يميناً والزرّ يساراً. */
 .editorial-mentors__cta {
-  margin-block-start: clamp(36px, 5vw, 64px);
-  padding-block-start: clamp(32px, 4vw, 52px);
-  display: grid;
-  justify-items: center;
-  gap: 14px;
-  border-block-start: 1px solid rgba(255, 255, 255, 0.28);
-  text-align: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px 48px;
+  margin-block-start: clamp(40px, 5vw, 72px);
+  padding: clamp(28px, 4vw, 48px);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(158, 89, 205, 0.35);
+  border-radius: 24px;
 }
 
 .editorial-mentors__cta-title {
   margin: 0;
   color: #fff;
-  font-size: clamp(26px, 3.4vw, 42px);
+  font-size: clamp(24px, 2.8vw, 38px);
   font-weight: 800;
   line-height: 1.4;
 }
 
 .editorial-mentors__cta-copy {
   max-width: 62ch;
-  margin: 0;
-  color: #aaa4af;
-  font-size: clamp(14px, 1.4vw, 17px);
+  margin: 10px 0 0;
+  color: #b9b3c2;
+  font-size: clamp(15px, 1.3vw, 17px);
   line-height: 1.9;
 }
 
 .editorial-mentors__cta-link {
-  margin-block-start: 8px;
   display: inline-flex;
   align-items: center;
-  min-height: 52px;
-  padding: 0 30px;
+  gap: 10px;
+  min-height: 54px;
+  padding-inline: 28px;
   color: #fff;
-  background: var(--etra-public-violet);
-  border-radius: 4px;
+  background: var(--home-violet);
+  border-radius: 12px;
   font-size: 15px;
   font-weight: 800;
   text-decoration: none;
-  transition: background-color 160ms ease;
 }
 
 .editorial-mentors__cta-link:hover {
@@ -975,202 +875,83 @@
 
 .editorial-mentors .editorial-preparation-state,
 .editorial-mentors .editorial-derived-state {
-  color: #aaa4af;
+  color: #b9b3c2;
   background: transparent;
-  border-color: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.2);
 }
 
 .editorial-mentors .editorial-resource__loading-row {
-  border-color: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.2);
 }
 
-.editorial-companies {
-  color: #fff;
-  background: var(--etra-public-violet);
-}
+/* ── الشاشات المتوسطة والجوال ── */
 
-.editorial-companies__grid,
-.editorial-closing__grid {
-  display: grid;
-  grid-template-columns: minmax(150px, 0.42fr) minmax(0, 1fr) auto;
-  gap: clamp(24px, 4vw, 72px);
-  align-items: end;
-  padding-block: clamp(64px, 9vw, 120px);
-}
-
-.editorial-companies .editorial-index {
-  color: #d9d0f4;
-}
-
-.editorial-companies h2,
-.editorial-companies__grid > div > p {
-  color: #fff;
-}
-
-.editorial-reviews {
-  padding-block-end: clamp(70px, 9vw, 120px);
-}
-
-/* بطاقات القسم نفسها في `components/Testimonials/Testimonials.css` — القسم
-   هنا لا يملك إلا الخلفية والحاشية. */
-
-.editorial-closing {
-  background: var(--etra-public-paper);
-  border-block-start: 1px solid var(--etra-public-rule);
-}
-
-@media (max-width: 1120px) {
-  .editorial-section-head,
-  .editorial-companies__grid,
-  .editorial-closing__grid {
-    grid-template-columns: minmax(130px, 0.32fr) minmax(0, 1fr);
-  }
-
-  .editorial-section-head > .editorial-text-link,
-  .editorial-companies__grid > .editorial-button,
-  .editorial-closing__grid > .editorial-button {
-    grid-column: 2;
-    justify-self: start;
-  }
-
-  .editorial-live__grid,
-  .editorial-learning__steps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .editorial-live__grid > div:nth-child(3),
-  .editorial-learning__steps li:nth-child(3) {
-    border-inline-start: 0;
-  }
-
-  .editorial-live__grid > div:nth-child(n + 3),
-  .editorial-learning__steps li:nth-child(n + 3) {
-    border-block-start: 1px solid var(--etra-public-rule);
-  }
-}
-
-@media (max-width: 820px) {
-  /* عمودان جنباً إلى جنب لا يتّسعان هنا: يتكدّسان والصورة تحت النصّ. */
-  .editorial-intro__grid {
-    grid-template-columns: 1fr;
+@media (max-width: 960px) {
+  .home-hero__grid {
+    grid-template-columns: minmax(0, 1fr);
     min-height: auto;
-    padding-inline: 0;
   }
 
-  .editorial-intro__copy {
-    padding: 48px var(--etra-public-gutter) 42px;
-  }
-
-  /* الفاصل هنا أفقيّ لأن الصورة تتكدّس تحت النصّ فتلتصق كتلتان فعلاً. */
-  .editorial-intro__media {
-    padding-inline: var(--etra-public-gutter);
-    border-block-start: 1px solid var(--etra-public-rule);
-    transform: none;
-  }
-
-  .editorial-intro__title {
+  .home-hero__title {
     max-width: 15ch;
-    font-size: clamp(38px, 10vw, 56px);
+    font-size: clamp(34px, 8.6vw, 56px);
+  }
+
+  .home-showcase {
+    max-width: 540px;
+  }
+
+  .editorial-guidance__card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 620px) {
+  .home-hero__grid {
+    padding-block: 40px 48px;
   }
 
   .editorial-actions {
     flex-direction: column;
   }
 
-  .editorial-button {
+  .editorial-button,
+  .editorial-mentors__cta-link {
+    justify-content: center;
     width: 100%;
   }
 
-  .editorial-section-head,
-  .editorial-section-head--compact,
-  .editorial-companies__grid,
-  .editorial-closing__grid {
-    grid-template-columns: 1fr;
-    gap: 18px;
-    align-items: start;
+  .home-showcase {
+    max-width: 400px;
+    aspect-ratio: 1.02;
   }
 
-  .editorial-section-head > .editorial-text-link,
-  .editorial-companies__grid > .editorial-button,
-  .editorial-closing__grid > .editorial-button {
-    grid-column: auto;
+  .home-showcase__card {
+    width: 66%;
+    border-radius: 14px;
   }
 
-  .editorial-bootcamps__grid {
-    grid-template-columns: 1fr;
+  .home-showcase__card--0 {
+    width: 76%;
   }
 
-  .editorial-bootcamps__supporting {
-    border-inline-start: 0;
-    border-block-start: 1px solid var(--etra-public-rule);
+  .home-showcase__caption {
+    padding: 11px 12px;
   }
 
-  .editorial-programme--featured .editorial-programme__media,
-  .editorial-programme--supporting .editorial-programme__media {
-    height: 300px;
+  .home-showcase__title {
+    font-size: 13.5px;
   }
 
-  .editorial-programme--supporting + .editorial-programme--supporting,
-  .editorial-programme--list + .editorial-programme--list {
-    border-block-start: 1px solid var(--etra-public-rule);
+  .home-head {
+    gap: 14px;
   }
 
-  .editorial-programme--list {
-    grid-template-columns: 1fr;
+  .editorial-collaborate__inner > .editorial-button {
+    width: 100%;
   }
 
-  .editorial-programme--list .editorial-programme__media {
-    min-height: 300px;
-    border-inline-end: 0;
-    border-block-end: 1px solid var(--etra-public-rule);
-  }
-
-  /* شبكة المرشدين flex ملفوفة — تتكفّف بالعرض بنفسها بلا نقاط انكسار */
-  .editorial-tracks__grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .editorial-tracks__grid li:nth-child(3n + 1) {
-    border-inline-start: 1px solid var(--etra-public-rule);
-  }
-
-  .editorial-tracks__grid li:nth-child(2n + 1) {
-    border-inline-start: 0;
-  }
-}
-
-@media (max-width: 560px) {
-  .editorial-live__grid,
-  .editorial-learning__steps,
-  .editorial-tracks__grid {
-    grid-template-columns: 1fr;
-  }
-
-  .editorial-live__grid > div,
-  .editorial-live__grid > div:nth-child(3),
-  .editorial-learning__steps li,
-  .editorial-learning__steps li:nth-child(3),
-  .editorial-tracks__grid li,
-  .editorial-tracks__grid li:nth-child(3n + 1),
-  .editorial-tracks__grid li:nth-child(2n + 1) {
-    border-inline-start: 0;
-    border-block-start: 1px solid var(--etra-public-rule);
-  }
-
-  .editorial-live__grid > div:first-child,
-  .editorial-learning__steps li:first-child,
-  .editorial-tracks__grid li:first-child {
-    border-block-start: 0;
-  }
-
-  .editorial-live__grid > div,
-  .editorial-learning__steps li,
-  .editorial-tracks__grid li {
-    min-height: 170px;
-  }
-
-  .editorial-learning__steps h3,
-  .editorial-tracks__grid strong {
-    margin-block-start: 30px;
+  .editorial-guidance__points li {
+    font-size: 15px;
   }
 }

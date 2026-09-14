@@ -1,7 +1,37 @@
 /**
- * بطاقات التجارب — بلغة إترا التحريرية نفسها: ورق فاتح، خطوط رفيعة بلون
- * الحبر، زوايا صغيرة، ولمسة بنفسجية واحدة. لا ظلال ملوّنة ولا تدرّجات.
+ * تجارب المتعلّمين — بطاقات بيضاء بظلّ ليّن على ورق الصفحة: النجوم أوّلاً
+ * لأنها أول ما تمسحه العين، ثم الاقتباس، ثم صاحبه. الطويل يُطوى بزرّ لا
+ * يُقصّ بصمت.
  */
+
+/* ملخّص التقييم بجوار عنوان القسم */
+.testimonials-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px;
+  background: #fff;
+  border: 1px solid rgba(17, 16, 22, 0.1);
+  border-radius: 16px;
+}
+
+.testimonials-summary > strong {
+  color: var(--etra-public-ink, #111016);
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.testimonials-summary > div {
+  display: grid;
+  gap: 4px;
+}
+
+.testimonials-summary span {
+  color: var(--etra-public-muted, #625d68);
+  font-size: 13px;
+  font-weight: 600;
+}
 
 .testimonials-marquee {
   --testimonials-gap: 20px;
@@ -10,30 +40,24 @@
   display: flex;
   gap: var(--testimonials-gap);
   width: 100%;
-  margin-block-start: clamp(28px, 4vw, 44px);
   overflow: hidden;
   /* تلاشي الحافّتين: البطاقة لا تُقطع بحدّ حادّ عند طرف الشريط بل تخفت. */
-  mask-image: linear-gradient(
-    to left,
-    transparent,
-    #000 6%,
-    #000 94%,
-    transparent
-  );
+  mask-image: linear-gradient(to left, transparent, #000 6%, #000 94%, transparent);
 }
 
 .testimonials-marquee__row {
   display: flex;
   flex: 0 0 auto;
+  align-items: stretch;
   gap: var(--testimonials-gap);
   margin: 0;
-  padding-block: 4px;
+  padding-block: 8px 28px;
   list-style: none;
   animation: testimonials-drift var(--testimonials-duration) linear infinite;
 }
 
 .testimonials-marquee__row > li {
-  flex: 0 0 clamp(290px, 25vw, 380px);
+  flex: 0 0 clamp(300px, 26vw, 380px);
   display: flex;
 }
 
@@ -44,13 +68,8 @@
 }
 
 /**
- * المسافة المقطوعة = عرض نسخة كاملة + الفجوة التي تفصلها عن التالية. عند
- * نهايتها تكون النسخة الثانية في موضع الأولى بالضبط، فتُعاد الحركة إلى صفرها
- * بلا قفزة مرئية. `100%` هنا عرض الصفّ نفسه لا الحاوية.
- *
- * الاتجاه ليس تفصيلاً تجميلياً: `transform` لا يعرف العربية. في صفحة RTL
- * تجلس النسخة الثانية **يسار** الأولى، فالإزاحة إلى اليمين هي التي تدفعها
- * إلى مكانها؛ والإزاحة السالبة تفتح فراغاً أبيض عند الحافّة اليمنى.
+ * المسافة المقطوعة = عرض نسخة كاملة + الفجوة. في صفحة RTL تجلس النسخة الثانية
+ * **يسار** الأولى، فالإزاحة إلى اليمين هي التي تدفعها إلى مكانها.
  */
 @keyframes testimonials-drift {
   from {
@@ -75,54 +94,42 @@
 }
 
 .testimonial-card {
-  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
   width: 100%;
   margin: 0;
-  padding: clamp(22px, 2.4vw, 30px);
-  background: var(--etra-public-paper-bright, #fffdf8);
-  border: 1px solid var(--etra-public-rule, rgba(17, 16, 22, 0.22));
-  border-radius: var(--etra-public-radius, 8px);
+  padding: clamp(24px, 2.4vw, 30px);
+  background: #fff;
+  border: 1px solid rgba(17, 16, 22, 0.08);
+  border-radius: 20px;
+  box-shadow: 0 18px 40px -30px rgba(33, 20, 80, 0.35);
   transition:
-    transform 180ms ease,
-    box-shadow 180ms ease,
-    border-color 180ms ease;
-}
-
-/* التوقيع البصري نفسه المستعمل في بطاقة المعسكر: شريط هوية رفيع يظهر عند
-   التمرير، فتُقرأ البطاقتان من عائلة واحدة. */
-.testimonial-card::before {
-  content: '';
-  position: absolute;
-  inset-block-start: -1px;
-  inset-inline: -1px;
-  height: 3px;
-  background: var(--etra-public-violet, #5234b7);
-  border-start-start-radius: var(--etra-public-radius, 8px);
-  border-start-end-radius: var(--etra-public-radius, 8px);
-  opacity: 0;
-  transition: opacity 180ms ease;
+    translate 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms ease,
+    border-color 220ms ease;
 }
 
 .testimonial-card:hover {
-  transform: translateY(-3px);
-  border-color: rgba(82, 52, 183, 0.42);
-  box-shadow: 0 14px 34px rgba(17, 16, 22, 0.08);
+  translate: 0 -3px;
+  border-color: rgba(82, 52, 183, 0.25);
+  box-shadow: 0 26px 48px -28px rgba(33, 20, 80, 0.45);
 }
 
-.testimonial-card:hover::before {
-  opacity: 1;
+.testimonial-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .testimonial-card__mark {
-  color: var(--etra-public-violet, #5234b7);
+  color: rgba(82, 52, 183, 0.22);
   font-family: Georgia, 'Times New Roman', serif;
-  font-size: 56px;
+  font-size: 64px;
   font-weight: 700;
-  line-height: 0.55;
-  height: 30px;
+  line-height: 0.6;
+  height: 28px;
 }
 
 .testimonial-card__quote {
@@ -132,14 +139,22 @@
 
 .testimonial-card__quote p {
   margin: 0;
-  color: var(--etra-public-ink, #111016);
-  font-size: clamp(15px, 1.15vw, 17px);
+  color: #2a2633;
+  font-size: clamp(15px, 1.1vw, 16.5px);
   font-weight: 500;
-  line-height: 1.9;
+  line-height: 1.95;
 }
 
-/* علامتا الاقتباس من CSS لا من النصّ: النصّ في `testimonials.ts` يبقى كما
-   كتبه صاحبه، والعرض هو من يزخرفه. */
+/* الطيّ بصريّ فقط: النصّ كاملاً في الصفحة يقرؤه قارئ الشاشة كما هو. */
+.testimonial-card--clamped .testimonial-card__quote p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+}
+
+/* علامتا الاقتباس من CSS لا من النصّ: النصّ في `testimonials.ts` كما كتبه صاحبه. */
 .testimonial-card__quote p::before {
   content: '\201D';
 }
@@ -148,23 +163,46 @@
   content: '\201C';
 }
 
+.testimonial-card__more {
+  align-self: flex-start;
+  margin-block-start: -6px;
+  padding: 0;
+  color: var(--etra-public-violet, #5234b7);
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.testimonial-card__more:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.testimonial-card__more:focus-visible {
+  outline: 2px solid var(--etra-public-violet, #5234b7);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
 .testimonial-card__author {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 4px 12px;
+  display: flex;
   align-items: center;
-  padding-block-start: 18px;
-  border-block-start: 1px solid var(--etra-public-rule, rgba(17, 16, 22, 0.22));
+  gap: 12px;
+  padding-block-start: 16px;
+  border-block-start: 1px solid rgba(17, 16, 22, 0.07);
 }
 
 .testimonial-card__monogram {
-  grid-row: span 2;
-  width: 44px;
-  height: 44px;
+  flex: none;
   display: grid;
   place-items: center;
-  background: rgba(82, 52, 183, 0.1);
-  color: var(--etra-public-violet, #5234b7);
+  width: 44px;
+  height: 44px;
+  color: #fff;
+  background: var(--etra-public-violet, #5234b7);
   border-radius: 50%;
   font-size: 15px;
   font-weight: 800;
@@ -185,18 +223,17 @@
 
 .testimonial-card__identity small {
   color: var(--etra-public-muted, #625d68);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .testimonial-card__stars {
-  grid-column: 2;
   display: flex;
   gap: 3px;
   margin: 0;
 }
 
 .testimonial-card__stars svg {
-  fill: rgba(17, 16, 22, 0.16);
+  fill: rgba(17, 16, 22, 0.14);
 }
 
 /* النجمة الكاملة تُلوَّن من الـsvg، ونصف النجمة من المسار المقصوص داخلها. */
@@ -211,7 +248,11 @@
   }
 
   .testimonials-marquee__row > li {
-    flex-basis: min(82vw, 320px);
+    flex-basis: min(84vw, 330px);
+  }
+
+  .testimonials-summary > strong {
+    font-size: 28px;
   }
 }
 
@@ -237,12 +278,11 @@
     scroll-snap-align: start;
   }
 
-  .testimonial-card,
-  .testimonial-card::before {
+  .testimonial-card {
     transition: none;
   }
 
   .testimonial-card:hover {
-    transform: none;
+    translate: none;
   }
 }

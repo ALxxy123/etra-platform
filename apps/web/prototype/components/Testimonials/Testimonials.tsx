@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { TESTIMONIALS, type Testimonial } from '../../lib/testimonials'
 import { formatArNumber } from '../../lib/formatAr'
 import './Testimonials.css'
@@ -6,6 +7,12 @@ const STARS = [1, 2, 3, 4, 5]
 
 /** سبع ثوانٍ لكل بطاقة: السرعة نفسها مهما طال الشريط أو قصر. */
 const SECONDS_PER_CARD = 7
+
+/**
+ * طولٌ يتجاوزه الاقتباس فيُطوى إلى خمسة أسطر مع زرّ لإكماله. بلا طيّ كانت
+ * تجربة واحدة طويلة تمطّ صفّ الشريط كلّه فتصير البقية بطاقات نصفها فراغ.
+ */
+const LONG_QUOTE = 190
 
 /**
  * الحرفان الأولان من الاسم داخل قرص بلون الهوية.
@@ -30,17 +37,16 @@ function initials(name: string) {
 const STAR_PATH =
   'M10 1.6l2.47 5.3 5.53.72-4.06 3.9 1.04 5.68L10 14.4l-4.98 2.8 1.04-5.68L2 7.62l5.53-.72z'
 
+/** قصّة واحدة لكل الأنصاف: الشكل نفسه، فمعرّف واحد يكفي ولا يتكرّر بلا داعٍ. */
+const HALF_CLIP_ID = 'etra-star-half'
+
 /**
  * نجوم التقييم — بأنصاف النجوم، لأن تقييماً مثل ٤٫٥ يُرسله صاحبه كما هو.
  *
  * النصف يُرسم بنجمة رمادية كاملة فوقها نجمة ملوّنة مقصوصة على نصفها الأيمن:
  * الشريط في صفحة عربية يمتلئ من اليمين، فالنصف المضيء هو الأقرب إلى بدايته.
- * القصّ داخل SVG لا يتأثّر باتجاه الصفحة، فيبقى الشكل واحداً في الحالتين.
  */
-/** قصّة واحدة لكل الأنصاف: الشكل نفسه، فمعرّف واحد يكفي ولا يتكرّر بلا داعٍ. */
-const HALF_CLIP_ID = 'etra-star-half'
-
-function Stars({ rating }: { rating: Testimonial['rating'] }) {
+function Stars({ rating, size = 16 }: { rating: number; size?: number }) {
   return (
     <p
       className="testimonial-card__stars"
@@ -53,8 +59,8 @@ function Stars({ rating }: { rating: Testimonial['rating'] }) {
             key={star}
             className={star <= rating ? 'is-filled' : undefined}
             viewBox="0 0 20 20"
-            width={16}
-            height={16}
+            width={size}
+            height={size}
             aria-hidden
             focusable="false"
           >
@@ -78,15 +84,76 @@ function Stars({ rating }: { rating: Testimonial['rating'] }) {
   )
 }
 
-export function TestimonialCard({ testimonial }: { testimonial: Testimonial }) {
+/** «تجربة واحدة» / «تجربتان» / «١٠ تجارب» / «١١ تجربة». */
+export function testimonialsCountLabel(count: number): string {
+  if (count === 1) return 'تجربة واحدة'
+  if (count === 2) return 'تجربتان'
+  if (count >= 3 && count <= 10) return `${formatArNumber(count)} تجارب`
+  return `${formatArNumber(count)} تجربة`
+}
+
+/**
+ * متوسط تقييم التجارب **المنشورة هنا** — لا تقييم المنصة عامة. محسوبٌ من
+ * المصفوفة نفسها فلا يسبق ما فيها ولا يتخلّف عنه، ويُقرَّب لخانة عشرية.
+ */
+export function testimonialsAverage(items: readonly Testimonial[]): number | null {
+  if (items.length === 0) return null
+  const total = items.reduce((sum, item) => sum + item.rating, 0)
+  return Math.round((total / items.length) * 10) / 10
+}
+
+export function TestimonialsSummary({
+  items = TESTIMONIALS,
+}: {
+  items?: Testimonial[]
+}) {
+  const average = testimonialsAverage(items)
+  if (average === null) return null
   return (
-    <figure className="testimonial-card">
-      <span className="testimonial-card__mark" aria-hidden>
-        &#8220;
-      </span>
+    <div className="testimonials-summary">
+      <strong>{formatArNumber(average, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</strong>
+      <div>
+        <Stars rating={Math.round(average * 2) / 2} size={15} />
+        <span>متوسط التقييم · {testimonialsCountLabel(items.length)}</span>
+      </div>
+    </div>
+  )
+}
+
+export function TestimonialCard({
+  testimonial,
+  interactive = true,
+}: {
+  testimonial: Testimonial
+  /** النسخة البصرية المكرّرة في الشريط لا تحمل أزراراً يصلها التركيز. */
+  interactive?: boolean
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const long = testimonial.quote.length > LONG_QUOTE
+
+  return (
+    <figure
+      className={`testimonial-card${long && !expanded ? ' testimonial-card--clamped' : ''}`}
+    >
+      <div className="testimonial-card__top">
+        <Stars rating={testimonial.rating} />
+        <span className="testimonial-card__mark" aria-hidden>
+          &#8221;
+        </span>
+      </div>
       <blockquote className="testimonial-card__quote">
         <p>{testimonial.quote}</p>
       </blockquote>
+      {long && interactive ? (
+        <button
+          type="button"
+          className="testimonial-card__more"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded ? 'عرض أقل' : 'اقرأ التجربة كاملة'}
+        </button>
+      ) : null}
       <figcaption className="testimonial-card__author">
         <span className="testimonial-card__monogram" aria-hidden>
           {initials(testimonial.name)}
@@ -95,7 +162,6 @@ export function TestimonialCard({ testimonial }: { testimonial: Testimonial }) {
           <strong>{testimonial.name}</strong>
           <small>{testimonial.programme}</small>
         </span>
-        <Stars rating={testimonial.rating} />
       </figcaption>
     </figure>
   )
@@ -104,18 +170,12 @@ export function TestimonialCard({ testimonial }: { testimonial: Testimonial }) {
 /**
  * شريط التجارب — بطاقات متجاورة تنساب أفقياً بلا توقّف.
  *
- * الشريط لا الشبكة: التجارب كثيرة، وتكديسها صفوفاً يبتلع نصف الصفحة ويدفع
- * ما بعدها بعيداً عن العين. الحركة هنا سطرٌ واحد يمرّ، فيبقى القسم بارتفاع
- * بطاقة واحدة مهما بلغ عددها.
- *
  * الحلقة بنسختين من القائمة تتحرّكان نصف المسافة: عند اكتمال النصف تكون
- * النسخة الثانية في موضع الأولى تماماً، فتعود الحركة إلى الصفر دون أن يرى
- * القارئ قفزة. النسخة الثانية `aria-hidden` — قارئ الشاشة يسمع كل تجربة
- * مرّة واحدة، ويقرأ الشريط الأصل ساكناً.
+ * النسخة الثانية في موضع الأولى تماماً، فتعود الحركة إلى الصفر دون قفزة.
+ * النسخة الثانية `aria-hidden` وبلا أزرار — قارئ الشاشة يسمع كل تجربة مرّة.
  *
- * تتوقّف الحركة عند التمرير بالفأرة وعند وصول لوحة المفاتيح إلى داخلها
- * (`:focus-within`)، وتُلغى كلياً لمن طلب تقليل الحركة — وحينها يُسحب الشريط
- * باليد.
+ * تتوقّف الحركة عند التمرير بالفأرة وعند وصول لوحة المفاتيح إلى داخلها،
+ * وتُلغى كلياً لمن طلب تقليل الحركة — وحينها يُسحب الشريط باليد.
  */
 export function Testimonials({
   items = TESTIMONIALS,
@@ -125,9 +185,8 @@ export function Testimonials({
   if (items.length === 0) return null
 
   /**
-   * النسخة الواحدة يجب أن تملأ أعرض شاشة وحدها، وإلا ظهرت فجوة بيضاء تلاحق
-   * آخر بطاقة. أربع تجارب على شاشة ١٨٤٠px لا تكفي، فتُكرَّر القائمة حتى
-   * تبلغ ثماني بطاقات على الأقل — ثم تُنسخ النسخة مرّة أخرى لإغلاق الحلقة.
+   * النسخة الواحدة يجب أن تملأ أعرض شاشة وحدها، وإلا ظهرت فجوة تلاحق آخر
+   * بطاقة — فتُكرَّر القائمة حتى ثماني بطاقات على الأقل.
    */
   const repeats = Math.ceil(8 / items.length)
   const sequence = Array.from({ length: repeats }, () => items).flat()
@@ -136,7 +195,6 @@ export function Testimonials({
     <div
       className="testimonials-marquee"
       style={{
-        // كل بطاقة تأخذ نصيبها الثابت من الزمن مهما تغيّر عددها.
         ['--testimonials-duration' as string]: `${sequence.length * SECONDS_PER_CARD}s`,
       }}
     >
@@ -148,7 +206,10 @@ export function Testimonials({
         >
           {sequence.map((testimonial, index) => (
             <li key={`${copy}-${index}-${testimonial.id}`}>
-              <TestimonialCard testimonial={testimonial} />
+              <TestimonialCard
+                testimonial={testimonial}
+                interactive={copy === 0 && index < items.length}
+              />
             </li>
           ))}
         </ul>

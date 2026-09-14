@@ -1,7 +1,11 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { ArrowLeft, Check } from "lucide-react";
 import { BRAND, PILLARS } from "@etra/constants";
-import { Logo3D } from "../../components/Logo3D/Logo3D";
-import { Testimonials } from "../../components/Testimonials/Testimonials";
+import {
+  Testimonials,
+  TestimonialsSummary,
+} from "../../components/Testimonials/Testimonials";
 import { type Bootcamp } from "../../lib/bootcamps";
 import { newestPublishedId } from "../../lib/productCatalogue";
 import { useBackendResource } from "../../lib/useBackendResource";
@@ -11,6 +15,7 @@ import { BootcampResourceState } from "./BootcampResourceState";
 import { EditorialDerivedState } from "./EditorialDerivedState";
 import { FEATURED_MENTORS, normalizeMentorName } from "./featuredMentors";
 import { MentorRail, type EditorialMentor } from "./MentorRail";
+import { HeroShowcase } from "./HeroShowcase";
 import { ProgrammeFinder } from "./ProgrammeFinder";
 import "./landing-editorial.css";
 
@@ -65,6 +70,35 @@ export function landingMentors(bootcamps: Bootcamp[]): EditorialMentor[] {
   return [...featured, ...fromBackend];
 }
 
+/**
+ * رأس قسم واحد لكل الصفحة: العنوان ووصفه يميناً، والإجراء يساراً على سطره.
+ *
+ * كان لكل قسم تسمية صغيرة («المعسكرات»، «التجارب») معلّقة في طرف الإطار
+ * بعيداً عن عنوانها، والعنوان نفسه ٦٨px يتوسّط فراغاً — فيبدو القسم مفكّكاً
+ * ثلاث قطع. العنوان يحمل وزنه وحده.
+ */
+function SectionHead({
+  id,
+  title,
+  children,
+  action,
+}: {
+  id: string;
+  title: string;
+  children?: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="home-head">
+      <div className="home-head__text">
+        <h2 id={id}>{title}</h2>
+        {children ? <p>{children}</p> : null}
+      </div>
+      {action}
+    </div>
+  );
+}
+
 export function LandingPage() {
   const bootcamps = useBackendResource<Bootcamp[]>({
     path: "/courses/bootcamps",
@@ -88,20 +122,14 @@ export function LandingPage() {
 
   return (
     <div className="editorial-landing">
-      <section className="editorial-intro" aria-labelledby="etra-intro-title">
-        <div className="editorial-intro__grid editorial-frame">
-          <div className="editorial-intro__copy">
-            {/* تسمية واحدة فوق العنوان لا اثنتان: «عن إترا» فوق «منصة سعودية
-                للتعلّم التقني» كانتا طبقتين تقولان الشيء نفسه قبل أن يُقرأ
-                العنوان. */}
-            <p className="editorial-intro__eyebrow">
-              منصة سعودية للتعلّم التقني
-            </p>
-            <h1 id="etra-intro-title" className="editorial-intro__title">
-              اعثر على برنامجك التقني، وابدأ بما يناسبك.
+      <section className="home-hero" aria-labelledby="etra-intro-title">
+        <div className="editorial-frame home-hero__grid">
+          <div className="home-hero__copy">
+            <h1 id="etra-intro-title" className="home-hero__title">
+              اعثر على برنامجك التقني، <span>وابدأ بما يناسبك.</span>
             </h1>
-            <p className="editorial-intro__definition">{BRAND.summary}</p>
-            <ul className="editorial-intro__pillars" aria-label="ركائز إترا">
+            <p className="home-hero__definition">{BRAND.summary}</p>
+            <ul className="home-hero__pillars" aria-label="ركائز إترا">
               {PILLARS.map((pillar) => (
                 <li key={pillar.key}>{pillar.title}</li>
               ))}
@@ -112,6 +140,7 @@ export function LandingPage() {
                 href="#programme-finder"
               >
                 ساعدني أختار
+                <ArrowLeft aria-hidden size={18} strokeWidth={2} />
               </a>
               <Link
                 className="editorial-button editorial-button--secondary"
@@ -122,13 +151,10 @@ export function LandingPage() {
             </div>
           </div>
 
-          {/*
-            الشعار مجسَّماً بدل الإنفوجرافيك: متجهّه فيبقى حادّاً في كل مقاس،
-            وببضعة كيلوبايت بدل صورة تُحمَّل — فلم يعد للهيرو عنصر LCP ثقيل.
-          */}
-          <div className="editorial-intro__media">
-            <Logo3D />
-          </div>
+          <HeroShowcase
+            bootcamps={bootcamps.data}
+            ready={bootcamps.status === "success"}
+          />
         </div>
       </section>
 
@@ -143,34 +169,28 @@ export function LandingPage() {
         className="editorial-bootcamps"
         aria-labelledby="home-bootcamps-title"
       >
-        <div className="editorial-frame editorial-section-head">
-          <p className="editorial-index">المعسكرات</p>
-          <div>
-            <h2 id="home-bootcamps-title">معسكرات إترا</h2>
-            {/*
-              الجملة السابقة («دفعات مباشرة بمواعيد ومقاعد منشورة من المنصة»)
-              كانت تصف آلية العرض لا قيمة المعسكر: «منشورة من المنصة» شأن
-              إداري لا يعني القارئ، و«دفعات» لفظ إداريّ آخر. والجملة هنا
-              تقول ما يخرج به: مهارة مطبَّقة ومشروع مكتمل.
-            */}
-            <p>
-              معسكرات مباشرة بمواعيد معلنة، ومسجّلة تتعلّم فيها بالوقت المناسب
-              لك. اطّلع على المحتوى وطريقة التقديم في صفحة كل معسكر.
-            </p>
-          </div>
-          <Link to="/bootcamps" className="editorial-text-link">
-            كل المعسكرات ←
-          </Link>
-        </div>
-
         <div className="editorial-frame">
+          <SectionHead
+            id="home-bootcamps-title"
+            title="معسكرات إترا"
+            action={
+              <Link to="/bootcamps" className="editorial-text-link">
+                كل المعسكرات
+                <ArrowLeft aria-hidden size={16} strokeWidth={2} />
+              </Link>
+            }
+          >
+            {/*
+              الجملة تقول ما يخرج به المتعلّم لا آلية العرض: «منشورة من
+              المنصة» شأن إداري لا يعني القارئ.
+            */}
+            معسكرات مباشرة بمواعيد معلنة، ومسجّلة تتعلّم فيها بالوقت المناسب
+            لك. اطّلع على المحتوى وطريقة التقديم في صفحة كل معسكر.
+          </SectionHead>
+
           {/*
-            نفس مسار `/bootcamps` لا نسخةٌ ثانية منه.
-            كانت الرئيسية تعرض شبكةً ساكنة ببطاقتين مختارتين سلفاً: بلا
-            توسّع عند المرور، ولا أسهم، ولا عدّاد موضع — ولا وصول إلى ما
-            بعد الثالث. فمعسكر مُضاف اليوم قد لا يظهر على أهمّ صفحة في
-            الموقع. و`BootcampCatalogue` مكوّن مستقلّ أصلاً، فاستعماله هنا
-            يجعل الشاشتين تتحسّنان معاً بدل نسختين تتباعدان.
+            نفس مسار `/bootcamps` لا نسخةٌ ثانية منه: `BootcampCatalogue`
+            مكوّن مستقلّ، فاستعماله هنا يجعل الشاشتين تتحسّنان معاً.
           */}
           {bootcamps.status === "success" && bootcamps.data.length ? (
             <BootcampCatalogue bootcamps={bootcamps.data} newestId={newestId} />
@@ -189,10 +209,8 @@ export function LandingPage() {
       </section>
 
       {/*
-        نداء التعاون — **شريط من سطرين لا قسم**. موضعه بعد المعسكرات مباشرة:
-        من قرأ ما يُقدَّم هو من يخطر له أنه يستطيع تقديم مثله، أو أن ناديه
-        يستطيع استضافته. والتفصيل كلّه في `/collaborate` — الرئيسية صفحة
-        متعلّم أوّلاً، وإقحام شرح قمعٍ لا يخصّه فيها يزاحم ما جاء له.
+        نداء التعاون — **شريط لا قسم**، بعد المعسكرات مباشرة: من قرأ ما يُقدَّم
+        هو من يخطر له أنه يستطيع تقديم مثله. والتفصيل كلّه في `/collaborate`.
       */}
       <section
         className="editorial-collaborate"
@@ -201,7 +219,6 @@ export function LandingPage() {
         <div className="editorial-frame">
           <div className="editorial-collaborate__inner">
             <div>
-              <p className="editorial-index">تعاون مع إترا</p>
               <h2 id="editorial-collaborate-title">
                 لديك معسكر تقدّمه، أو نادٍ يريد شراكة؟
               </h2>
@@ -212,51 +229,48 @@ export function LandingPage() {
             </div>
             <Link
               to="/collaborate"
-              className="editorial-button editorial-button--primary"
+              className="editorial-button editorial-button--light"
             >
               تعرّف على مساري التعاون
+              <ArrowLeft aria-hidden size={18} strokeWidth={2} />
             </Link>
           </div>
         </div>
       </section>
 
       {/*
-        الإرشاد التقني — إعلان ما قبل الإطلاق، في موضع «البرامج المنشورة»
-        الذي حُذف: كان يعرض كتالوج الدورات مرّةً ثانية بعد المعسكرات أعلاه
-        وبعد المتجر، والصفحة لا تحتمل ثلاث قوائم لنفس البرامج. ولا رابط في
-        القسم لأن لا صفحة خلفه بعد — زرٌّ يقود إلى فراغ أسوأ من إعلانٍ صريح
-        ينتظر موعده.
+        الإرشاد التقني — إعلان ما قبل الإطلاق في لوحٍ مدمج لا قسمٍ كامل: كان
+        بعنوان ٦٨px ولوح بطول ٧٠٠px لميزة لم تُطلق، فيزاحم ما يُباع فعلاً. ولا
+        رابط فيه لأن لا صفحة خلفه بعد.
       */}
       <section
         className="editorial-guidance"
         aria-labelledby="editorial-guidance-title"
       >
         <div className="editorial-frame">
-          <div className="editorial-section-head">
-            <p className="editorial-index">الإرشاد التقني</p>
-            <div>
+          <div className="editorial-guidance__card">
+            <div className="editorial-guidance__intro">
+              <p className="editorial-guidance__flag">قريباً</p>
               <h2 id="editorial-guidance-title">الإرشاد التقني بصورة جديدة</h2>
-              <p>
-                نعمل على تجربة إرشاد تقني تركّز على الممارسة، وسننشر تفاصيلها
-                وموعد إتاحتها عند اكتمالهما.
+              <p className="editorial-guidance__lede">
+                نطوّر صيغة إرشاد تساعد المتعلّم على تحديد هدفه ومراجعة عمله مع
+                مرشد. موعد الإطلاق وتفاصيل الانضمام يُعلنان عند اكتمالهما.
               </p>
             </div>
-          </div>
-
-          <div className="editorial-guidance__card">
-            <p className="editorial-guidance__flag">قريباً</p>
-            <p className="editorial-guidance__lede">
-              نطوّر صيغة إرشاد تساعد المتعلّم على تحديد هدفه ومراجعة عمله مع
-              مرشد. التفاصيل النهائية وطريقة الانضمام غير متاحة بعد.
-            </p>
             <ul className="editorial-guidance__points">
-              <li>تحديد الهدف والمستوى الحالي قبل بدء الإرشاد.</li>
-              <li>مراجعة عملية لما يبنيه المتعلّم.</li>
-              <li>تفاصيل المتابعة والمدة تُعلن مع الإطلاق.</li>
+              <li>
+                <Check aria-hidden size={16} strokeWidth={2.4} />
+                تحديد الهدف والمستوى الحالي قبل بدء الإرشاد
+              </li>
+              <li>
+                <Check aria-hidden size={16} strokeWidth={2.4} />
+                مراجعة عملية لما يبنيه المتعلّم
+              </li>
+              <li>
+                <Check aria-hidden size={16} strokeWidth={2.4} />
+                تفاصيل المتابعة والمدة تُعلن مع الإطلاق
+              </li>
             </ul>
-            <p className="editorial-guidance__note">
-              موعد الإطلاق وتفاصيل الانضمام يُعلنان قريباً.
-            </p>
           </div>
         </div>
       </section>
@@ -266,15 +280,13 @@ export function LandingPage() {
         aria-labelledby="editorial-reviews-title"
       >
         <div className="editorial-frame">
-          <div className="editorial-section-head">
-            <p className="editorial-index">التجارب</p>
-            <div>
-              <h2 id="editorial-reviews-title">من تجارب سابقة مع إترا</h2>
-              <p>
-                متعلّمون يشاركون تجربتهم في المعسكرات والإرشاد والتطبيق العملي.
-              </p>
-            </div>
-          </div>
+          <SectionHead
+            id="editorial-reviews-title"
+            title="من تجارب سابقة مع إترا"
+            action={<TestimonialsSummary />}
+          >
+            متعلّمون يشاركون تجربتهم في المعسكرات والإرشاد والتطبيق العملي.
+          </SectionHead>
           <Testimonials />
         </div>
       </section>
@@ -289,16 +301,10 @@ export function LandingPage() {
         aria-labelledby="editorial-mentors-title"
       >
         <div className="editorial-frame">
-          <div className="editorial-section-head">
-            <p className="editorial-index">المرشدون</p>
-            <div>
-              <h2 id="editorial-mentors-title">مرشدو إترا</h2>
-              <p>
-                خبراء يمارسون المهنة اليوم، ينقلون للمتعلّم معايير سوق العمل
-                وأدواته كما هي، ويجهّزونه لفرصته الأولى بمشروع يثبت جاهزيته.
-              </p>
-            </div>
-          </div>
+          <SectionHead id="editorial-mentors-title" title="مرشدو إترا">
+            خبراء يمارسون المهنة اليوم، ينقلون للمتعلّم معايير سوق العمل
+            وأدواته كما هي، ويجهّزونه لفرصته الأولى بمشروع يثبت جاهزيته.
+          </SectionHead>
           <EditorialDerivedState
             status={mentorsStatus}
             subject="mentors"
@@ -312,13 +318,16 @@ export function LandingPage() {
 
           {/* الدعوة الختامية — خارج حالات التحميل: باب الانضمام مفتوح دائماً. */}
           <div className="editorial-mentors__cta">
-            <p className="editorial-mentors__cta-title">كن أحد مرشدي إترا</p>
-            <p className="editorial-mentors__cta-copy">
-              خبرتك العملية هي أقصر طريق يختصره من يبدأ اليوم. قدّم ملفّك، وشارك
-              في تجهيز الجيل القادم من المتخصصين.
-            </p>
+            <div>
+              <p className="editorial-mentors__cta-title">كن أحد مرشدي إترا</p>
+              <p className="editorial-mentors__cta-copy">
+                خبرتك العملية هي أقصر طريق يختصره من يبدأ اليوم. قدّم ملفّك،
+                وشارك في تجهيز الجيل القادم من المتخصصين.
+              </p>
+            </div>
             <Link to="/mentor-join" className="editorial-mentors__cta-link">
-              قدّم ملفّك ←
+              قدّم ملفّك
+              <ArrowLeft aria-hidden size={18} strokeWidth={2} />
             </Link>
           </div>
         </div>

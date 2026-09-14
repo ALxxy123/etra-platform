@@ -7,13 +7,22 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  background: var(--etra-public-paper-bright, #fffdf8);
-  border: 1px solid var(--etra-public-rule, rgba(17, 16, 22, 0.22));
-  border-radius: 14px;
+  background: #fff;
+  border: 1px solid rgba(17, 16, 22, 0.1);
+  border-radius: 16px;
   overflow: hidden;
   transition:
-    transform 0.18s ease,
-    border-color 0.18s ease;
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.22s ease,
+    box-shadow 0.22s ease;
+}
+
+/* ارتفاع خفيف بظلّ ليّن عند التمرير — البطاقة تُدعى للنقر لا تقفز. */
+@media (hover: hover) {
+  .camp-card:hover {
+    border-color: rgba(82, 52, 183, 0.28);
+    box-shadow: 0 22px 44px -26px rgba(33, 20, 80, 0.4);
+  }
 }
 
 /*
@@ -144,7 +153,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 18px 18px 20px;
+  padding: 20px 20px 22px;
   flex: 1;
 }
 
@@ -156,7 +165,7 @@
 .camp-card__title {
   margin: 0;
   font-size: clamp(19px, 1.5vw, 22px);
-  font-weight: var(--fw-bold, 700);
+  font-weight: 800;
   line-height: 1.45;
 }
 
@@ -220,8 +229,8 @@
   justify-content: space-between;
   gap: 12px;
   margin-block-start: auto;
-  padding-block-start: 14px;
-  border-block-start: 1px solid var(--etra-public-rule, rgba(17, 16, 22, 0.14));
+  padding-block-start: 16px;
+  border-block-start: 1px solid rgba(17, 16, 22, 0.08);
 }
 
 .camp-card__price {
@@ -281,8 +290,8 @@
 }
 
 .camp-card__action {
-  padding: 9px 16px;
-  border-radius: var(--etra-public-radius, 8px);
+  padding: 11px 18px;
+  border-radius: 10px;
   background: var(--etra-public-violet, #5234b7);
   color: #fff;
   font-size: 14px;

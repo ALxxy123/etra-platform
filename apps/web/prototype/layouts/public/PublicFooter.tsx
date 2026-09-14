@@ -12,6 +12,9 @@ import { CommercialRegistration } from '../../components/CommercialRegistration/
 import { Logo } from '../../components/Logo/Logo'
 import { formatArNumber } from '../../lib/formatAr'
 
+/** من `package.json` وقت البناء عبر `next.config.mjs` — غائبٌ في بيئة لم تُبنَ فلا يُصيَّر. */
+const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION?.trim()
+
 const platformLinks = [
   { to: '/', label: 'الرئيسية' },
   { to: '/about', label: 'عن إترا' },
@@ -158,8 +161,17 @@ export function PublicFooter() {
         <p>
           جميع الحقوق محفوظة لـ{BRAND.legalName}{' '}
           {formatArNumber(new Date().getFullYear())}
+          {/*
+            رقم الإصدار أُعيد بطلب صاحب المنصة: يرى به أيّ نسخة تخدم etra.sa
+            الآن دون فتح `/api/health`. أرقام لاتينية كما يُكتب الإصدار عادةً،
+            و`dir="ltr"` كي لا تنقلب نقاطه في سطر عربي.
+          */}
+          {APP_VERSION ? (
+            <span className="editorial-footer__version">
+              الإصدار <span dir="ltr">v{APP_VERSION}</span>
+            </span>
+          ) : null}
         </p>
-        {/* رقم الإصدار معلومة داخلية لا تخصّ الزائر — أُزيل من التذييل أيضاً. */}
       </div>
     </footer>
   )

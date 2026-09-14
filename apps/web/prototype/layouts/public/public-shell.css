@@ -431,6 +431,30 @@
   text-align: end;
 }
 
+/*
+ * زرّ المحادثة ثابت أسفل يسار الشاشة، ونهاية هذا الصفّ (يسار في RTL) تقع تحته
+ * تماماً عند آخر الصفحة فيغطّي الحقوق ورقم الإصدار. مسافةٌ بقدره على الواسع؛
+ * على الجوال يتكدّس الصفّ يميناً فلا تداخل.
+ */
+@media (min-width: 1121px) {
+  .editorial-footer__meta {
+    padding-inline-end: 88px;
+  }
+}
+
+.editorial-footer__version {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: 10px;
+  padding: 2px 9px;
+  color: var(--etra-public-violet, #5234b7);
+  background: rgba(82, 52, 183, 0.08);
+  border-radius: 999px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 @media (max-width: 1120px) {
   .editorial-header__inner {
     grid-template-columns: auto 1fr auto;

@@ -25,7 +25,34 @@ function mentorInitials(fullName: string) {
   );
 }
 
+const trimSentence = (text: string) => text.trim().replace(/[.。]+$/u, "").trim();
+
+/**
+ * النبذة تُكتب «الدور | المجالات»: «محلل بيانات | Python، SQL، Power BI».
+ * كانت تُعرض سطراً رمادياً واحداً فيضيع الدور بين الأدوات. نفصلها: الدور
+ * سطرٌ بارز، والمجالات رقائق تُمسح بالعين. نبذةٌ بلا «|» تبقى دوراً كاملاً
+ * كما كُتبت — لا نخمّن تقسيماً لم يقصده كاتبها.
+ */
+export function splitMentorBio(bio: string | null): {
+  role: string | null;
+  focus: string[];
+} {
+  const text = bio?.trim();
+  if (!text) return { role: null, focus: [] };
+  const [role = "", ...rest] = text.split("|");
+  if (rest.length === 0) return { role: trimSentence(text), focus: [] };
+  return {
+    role: trimSentence(role) || null,
+    focus: rest
+      .join("|")
+      .split(/[،,|]/u)
+      .map(trimSentence)
+      .filter(Boolean),
+  };
+}
+
 function MentorCard({ mentor }: { mentor: EditorialMentor }) {
+  const { role, focus } = splitMentorBio(mentor.bio);
   return (
     <article className="editorial-mentor-card">
       {mentor.avatarUrl ? (
@@ -47,8 +74,13 @@ function MentorCard({ mentor }: { mentor: EditorialMentor }) {
         </span>
       )}
       <h3>{mentor.fullName}</h3>
-      {mentor.bio ? (
-        <p className="editorial-mentor-card__bio">{mentor.bio}</p>
+      {role ? <p className="editorial-mentor-card__role">{role}</p> : null}
+      {focus.length > 0 ? (
+        <ul className="editorial-mentor-card__focus" aria-label={`مجالات ${mentor.fullName}`}>
+          {focus.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
       ) : null}
     </article>
   );
