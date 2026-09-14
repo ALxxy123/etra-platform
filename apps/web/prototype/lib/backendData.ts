@@ -213,12 +213,13 @@ export async function resendOtpInBackend(input: {
 /** يطلب رابط إعادة تعيين كلمة المرور. الخادم يعيد رسالة موحّدة لعدم كشف البريد. */
 export async function requestPasswordResetInBackend(
   email: string,
+  next?: string,
 ): Promise<string> {
   const res = await fetch(`${API_URL}/auth/request-reset`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email }),
+    body: JSON.stringify({ email, ...(next ? { next } : {}) }),
   })
   const payload = (await res.json()) as
     Wrapped<{ message: string }> | { error?: string | { message?: string } }

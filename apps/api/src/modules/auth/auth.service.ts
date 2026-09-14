@@ -528,6 +528,7 @@ export class AuthService {
   async requestPasswordReset(
     email: string,
     deliver = true,
+    next?: string,
   ): Promise<{ token: string } | null> {
     if (!this.mail.isConfigured) {
       throw new ServiceUnavailableException(
@@ -558,7 +559,7 @@ export class AuthService {
         },
       }),
     ]);
-    if (deliver) await this.deliverPasswordResetEmail(user.email, raw);
+    if (deliver) await this.deliverPasswordResetEmail(user.email, raw, next);
     return { token: raw };
   }
 
@@ -627,7 +628,7 @@ export class AuthService {
    * ترسله برسالة سياقها مختلف — قبول طلب الإرشاد مثلاً يرحّب بالمرشد بدل أن
    * يخبره أن أحداً طلب إعادة تعيين.
    */
-  passwordResetUrl(token: string): string {
+  passwordResetUrl(token: string, next?: string): string {
     const webOrigin =
       this.config.get<string>('WEB_ORIGIN') ?? 'http://localhost:3000';
     const resetUrl = new URL(
@@ -635,15 +636,19 @@ export class AuthService {
         `${webOrigin}/reset-password`,
     );
     resetUrl.searchParams.set('token', token);
+    if (next && /^\/bootcamps\/[a-zA-Z0-9\u0600-\u06ff_-]+$/.test(next) && next.length <= 240) {
+      resetUrl.searchParams.set('next', next);
+    }
     return resetUrl.toString();
   }
 
   private async deliverPasswordResetEmail(
     email: string,
     token: string,
+    next?: string,
   ): Promise<void> {
     const delivered = await this.mail.send(
-      passwordResetEmail(email, this.passwordResetUrl(token)),
+      passwordResetEmail(email, this.passwordResetUrl(token, next)),
     );
     if (!delivered) {
       // لا نُبقي المستخدم ينتظر رسالة لن تصل

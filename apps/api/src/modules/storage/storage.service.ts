@@ -139,10 +139,15 @@ export class StorageService {
   }
 
   async createFileUpload(fileName: string, contentType: string) {
-    assertAllowedContentType(contentType);
+    const resolvedType = resolveContentType(fileName, contentType);
     const key = buildObjectKey(fileName);
-    const uploadUrl = await this.files.getUploadUrl(key, contentType);
-    return { key, uploadUrl, publicUrl: this.files.getPublicUrl(key) };
+    const uploadUrl = await this.files.getUploadUrl(key, resolvedType);
+    return {
+      key,
+      uploadUrl,
+      publicUrl: this.files.getPublicUrl(key),
+      contentType: resolvedType,
+    };
   }
 
   /**
@@ -249,11 +254,58 @@ const ALLOWED_CONTENT_TYPES = new Set([
   "audio/mp4",
 ]);
 
-function assertAllowedContentType(contentType: string): void {
+/**
+ * أسماء بديلة يرسلها المتصفّح لنوعٍ مسموح أصلاً.
+ *
+ * `File.type` لا يأتي من الملف بل من سجلّ نظام التشغيل: ويندوز يسمّي ZIP
+ * `application/x-zip-compressed`، فكان كل مرشد على ويندوز يُمنع من رفع مرفق
+ * مضغوط بينما يمرّ الملف نفسه من ماك. نوحّد الاسم ولا نوسّع القائمة.
+ */
+const CONTENT_TYPE_ALIASES: Record<string, string> = {
+  "application/x-zip-compressed": "application/zip",
+  "application/x-zip": "application/zip",
+  "multipart/x-zip": "application/zip",
+  "application/csv": "text/csv",
+  "audio/mp3": "audio/mpeg",
+  "audio/x-m4a": "audio/mp4",
+};
+
+/**
+ * النوع من اللاحقة — حين لا يعرف المتصفّح النوع (`""` أو `octet-stream`).
+ * كل قيمة هنا من قائمة السماح، فاللاحقة لا تفتح نوعاً جديداً.
+ */
+const EXTENSION_CONTENT_TYPES: Record<string, string> = {
+  zip: "application/zip",
+  pdf: "application/pdf",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ppt: "application/vnd.ms-powerpoint",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  xls: "application/vnd.ms-excel",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  txt: "text/plain",
+  csv: "text/csv",
+};
+
+/**
+ * النوع الموحَّد الذي يُوقَّع عليه الرفع، أو رفضٌ.
+ *
+ * يُعاد إلى الواجهة لترسله هو في طلب الرفع: التوقيع مربوط بالنوع، فلو أرسلت
+ * الاسم البديل لرفض R2 الرفع.
+ */
+function resolveContentType(fileName: string, contentType: string): string {
   const normalized = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
-  if (!ALLOWED_CONTENT_TYPES.has(normalized)) {
-    throw new BadRequestException(`نوع الملف غير مسموح: ${contentType}`);
+  const canonical = CONTENT_TYPE_ALIASES[normalized] ?? normalized;
+  if (ALLOWED_CONTENT_TYPES.has(canonical)) return canonical;
+
+  if (canonical === "" || canonical === "application/octet-stream") {
+    const extension = fileName.split(".").pop()?.toLowerCase() ?? "";
+    const inferred = EXTENSION_CONTENT_TYPES[extension];
+    if (inferred) return inferred;
   }
+  throw new BadRequestException(
+    `نوع الملف غير مسموح (${contentType || "غير معروف"}) — المقبول: PDF، ZIP، Word، PowerPoint، Excel، نص، صور، صوت وفيديو`,
+  );
 }
 
 /**

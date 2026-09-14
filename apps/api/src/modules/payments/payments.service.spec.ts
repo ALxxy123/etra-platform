@@ -95,12 +95,6 @@ function buildService(options: {
     reverseMentorShare: vi.fn().mockResolvedValue(null),
   };
 
-  // تنبيه الفريق باشتراك جديد — خطوة تسويةٍ لا ترمي.
-  const staffAlerts = {
-    subscriptionActivated: vi.fn().mockResolvedValue(undefined),
-    enrollmentActivated: vi.fn().mockResolvedValue(undefined),
-  };
-
   const service = new PaymentsService(
     prisma as never,
     { get: () => undefined } as never,
@@ -118,12 +112,10 @@ function buildService(options: {
     bootcamps as never,
     { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
     { run: (_id: string, work: () => Promise<unknown>) => work() } as never,
-    staffAlerts as never,
   );
 
   return {
     service,
-    staffAlerts,
     wallet,
     prisma,
     subscriptions,
@@ -242,10 +234,6 @@ describe("PaymentsService — الكوبونات", () => {
       } as never,
       { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
       { run: (_id: string, work: () => Promise<unknown>) => work() } as never,
-      {
-        subscriptionActivated: vi.fn().mockResolvedValue(undefined),
-        enrollmentActivated: vi.fn().mockResolvedValue(undefined),
-      } as never,
     );
     return { service, prisma, coupons, provider, enrollments };
   }
@@ -1293,5 +1281,17 @@ describe("payment reconciliation regressions", () => {
       status: "REFUNDED",
       settlementPending: false,
     });
+  });
+});
+
+describe('PaymentsService — نتيجة الدفع الخاصة', () => {
+  it('يربط القراءة بصاحب العملية ويعيد وجهة المعسكر دون بيانات البوابة', async () => {
+    const { service, prisma } = buildService({ verified: {}, existingRenewal: { id: 'payment-1', status: 'PAID', courseId: 'course-1' } });
+    await expect(service.findMineById('owner-1', 'payment-1')).resolves.toEqual({ id: 'payment-1', status: 'PAID', courseId: 'course-1' });
+    expect(prisma.payment.findFirst).toHaveBeenCalledWith({ where: { id: 'payment-1', userId: 'owner-1' }, select: { id: true, status: true, courseId: true } });
+  });
+  it('لا يعطي وجهة عملية غير متاحة للمستخدم', async () => {
+    const { service } = buildService({ verified: {} });
+    await expect(service.findMineById('another-user', 'payment-1')).rejects.toThrow('عملية الدفع غير موجودة');
   });
 });

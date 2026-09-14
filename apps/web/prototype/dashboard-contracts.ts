@@ -18,7 +18,7 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/student",
     role: "STUDENT",
     source: "apps/web/prototype/pages/studentScreens.tsx",
-    reads: ["/enrollments/my-courses", "/assignments/mine", "/notifications"],
+    reads: ["/enrollments/my-courses", "/assignments/mine", "/notifications", "/certificates/mine"],
     writes: [],
   },
   {
@@ -149,6 +149,13 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
       "/badges/mine",
       "/badges",
     ],
+    writes: [],
+  },
+  {
+    route: "/student/portfolio",
+    role: "STUDENT",
+    source: "apps/web/prototype/pages/StudentPortfolio.tsx",
+    reads: ["/enrollments/my-courses", "/assignments/mine", "/assignments?courseId=:courseId", "/certificates/mine"],
     writes: [],
   },
   {

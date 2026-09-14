@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { BRAND, PILLARS } from "@etra/constants";
 import { Logo3D } from "../../components/Logo3D/Logo3D";
 import { Testimonials } from "../../components/Testimonials/Testimonials";
 import { type Bootcamp } from "../../lib/bootcamps";
@@ -10,6 +11,7 @@ import { BootcampResourceState } from "./BootcampResourceState";
 import { EditorialDerivedState } from "./EditorialDerivedState";
 import { FEATURED_MENTORS, normalizeMentorName } from "./featuredMentors";
 import { MentorRail, type EditorialMentor } from "./MentorRail";
+import { ProgrammeFinder } from "./ProgrammeFinder";
 import "./landing-editorial.css";
 
 const NO_BOOTCAMPS: Bootcamp[] = [];
@@ -98,27 +100,26 @@ export function LandingPage() {
               منصة سعودية للتعلّم التقني
             </p>
             <h1 id="etra-intro-title" className="editorial-intro__title">
-              ستّ طرق لتتعلّم التقنية، ومسار واحد يجمعها.
+              اعثر على برنامجك التقني، وابدأ بما يناسبك.
             </h1>
-            {/* العدد في العنوان يعدّ ما تسمّيه الجملة تحته، فلا يقرأ الزائر
-                رقماً ثم يحصي غيره. */}
-            <p className="editorial-intro__definition">
-              معسكرات مباشرة، ومعسكرات مسجّلة تبدأها الآن، وورش مركّزة، وجلسات
-              إرشاد، وملخّصات «إترا Bit»، وشهادة موثّقة ومجتمع يرافقك بعدها.
-              تختار ما يناسب وقتك ومستواك، ويبقى تقدّمك كلّه في لوحة واحدة.
-            </p>
+            <p className="editorial-intro__definition">{BRAND.summary}</p>
+            <ul className="editorial-intro__pillars" aria-label="ركائز إترا">
+              {PILLARS.map((pillar) => (
+                <li key={pillar.key}>{pillar.title}</li>
+              ))}
+            </ul>
             <div className="editorial-actions">
-              <Link
+              <a
                 className="editorial-button editorial-button--primary"
+                href="#programme-finder"
+              >
+                ساعدني أختار
+              </a>
+              <Link
+                className="editorial-button editorial-button--secondary"
                 to="/store/products"
               >
                 استعرض البرامج
-              </Link>
-              <Link
-                className="editorial-button editorial-button--secondary"
-                to="/about"
-              >
-                عن إترا
               </Link>
             </div>
           </div>
@@ -132,6 +133,13 @@ export function LandingPage() {
           </div>
         </div>
       </section>
+
+      <ProgrammeFinder
+        bootcamps={bootcamps.data}
+        loading={bootcamps.status === "loading"}
+        error={bootcamps.error}
+        onRetry={bootcamps.retry}
+      />
 
       <section
         className="editorial-bootcamps"
@@ -204,7 +212,10 @@ export function LandingPage() {
                 حقيقي مع إترا.
               </p>
             </div>
-            <Link to="/collaborate" className="editorial-button editorial-button--primary">
+            <Link
+              to="/collaborate"
+              className="editorial-button editorial-button--primary"
+            >
               تعرّف على مساري التعاون
             </Link>
           </div>
@@ -228,8 +239,8 @@ export function LandingPage() {
             <div>
               <h2 id="editorial-guidance-title">الإرشاد التقني بصورة جديدة</h2>
               <p>
-                نُعِدّ لإطلاق تجربة إرشاد تقني مبنيّة على الممارسة لا على
-                المحاضرة، تقدّمها إترا لأول مرة في المملكة.
+                نعمل على تجربة إرشاد تقني تركّز على الممارسة، وسننشر تفاصيلها
+                وموعد إتاحتها عند اكتمالهما.
               </p>
             </div>
           </div>
@@ -237,15 +248,13 @@ export function LandingPage() {
           <div className="editorial-guidance__card">
             <p className="editorial-guidance__flag">قريباً</p>
             <p className="editorial-guidance__lede">
-              قريباً في منصة إترا: الإرشاد التقني بصورة جديدة كلياً، وتجربة هي
-              الأولى من نوعها في المملكة العربية السعودية. مرشدٌ ممارس يرافق
-              مسارك، وخطة تُبنى على هدفك المهني أنت، ومتابعة تحوّل الخبرة إلى
-              قرارات وعمل.
+              نطوّر صيغة إرشاد تساعد المتعلّم على تحديد هدفه ومراجعة عمله مع
+              مرشد. التفاصيل النهائية وطريقة الانضمام غير متاحة بعد.
             </p>
             <ul className="editorial-guidance__points">
-              <li>مرشد ممارس يرافق مسارك خطوة بخطوة، لا جلسة عابرة.</li>
-              <li>خطة شخصية تُبنى على هدفك المهني ومستواك الحالي.</li>
-              <li>متابعة دورية ومراجعة عملية لكل ما تُنجزه.</li>
+              <li>تحديد الهدف والمستوى الحالي قبل بدء الإرشاد.</li>
+              <li>مراجعة عملية لما يبنيه المتعلّم.</li>
+              <li>تفاصيل المتابعة والمدة تُعلن مع الإطلاق.</li>
             </ul>
             <p className="editorial-guidance__note">
               موعد الإطلاق وتفاصيل الانضمام يُعلنان قريباً.
@@ -262,10 +271,9 @@ export function LandingPage() {
           <div className="editorial-section-head">
             <p className="editorial-index">التجارب</p>
             <div>
-              <h2 id="editorial-reviews-title">تجارب متعلّمي إترا</h2>
+              <h2 id="editorial-reviews-title">من تجارب سابقة مع إترا</h2>
               <p>
-                كلمات من مرّوا بالتجربة: إرشاد مباشر، ومتابعة أسبوعية، ومهارة
-                تُبنى خطوة بخطوة.
+                متعلّمون يشاركون تجربتهم في المعسكرات والإرشاد والتطبيق العملي.
               </p>
             </div>
           </div>

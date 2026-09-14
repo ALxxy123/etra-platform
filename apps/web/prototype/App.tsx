@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { BrowserRouter, useLocation } from 'react-router-dom'
+import { useEffect, useRef } from 'react'
+import { BrowserRouter, useLocation, useNavigationType } from 'react-router-dom'
 import { AppRoutes } from './AppRoutes'
 import { trackPageview } from '../lib/analytics'
 
@@ -13,28 +13,33 @@ export default function App() {
   )
 }
 
-/**
- * ينقل العرض إلى المرساة عند الانتقال إلى `/مسار#قسم`.
- *
- * المتصفّح يتولّى المراسي داخل الصفحة الواحدة وحدها. أمّا الانتقال بين صفحتين
- * عبر الموجّه فلا تحميل فيه، فلا يقفز المتصفّح إلى شيء — ورابط يَعِد بقسم ثم
- * يُنزل الزائر في أعلى الصفحة وعدٌ لا يُوفى.
- *
- * ولا يُمسّ الانتقال بلا مرساة: إضافة تمرير إلى الأعلى هناك تغيير سلوك أوسع
- * من هذا الإصلاح.
- */
+/** New pages start at their decision header. Hash links wait for lazy content. */
 function HashScroller() {
   const { pathname, hash } = useLocation()
+  const navigationType = useNavigationType()
+  const previousPath = useRef(pathname)
 
   useEffect(() => {
-    if (!hash) return
-    const id = decodeURIComponent(hash.slice(1))
-    // العنصر قد لا يكون في الشجرة بعد عند أول تصيير للمسار الجديد
-    const frame = requestAnimationFrame(() => {
-      document.getElementById(id)?.scrollIntoView({ block: 'start' })
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [pathname, hash])
+    const changedPage = previousPath.current !== pathname
+    previousPath.current = pathname
+    if (!hash) {
+      if (changedPage && navigationType !== 'POP') window.scrollTo({ top: 0, behavior: 'instant' })
+      return
+    }
+    let id: string
+    try { id = decodeURIComponent(hash.slice(1)) } catch { return }
+    const reveal = () => {
+      const target = document.getElementById(id)
+      if (!target) return false
+      target.scrollIntoView({ block: 'start', behavior: 'instant' })
+      return true
+    }
+    if (reveal()) return
+    const observer = new MutationObserver(() => { if (reveal()) observer.disconnect() })
+    observer.observe(document.body, { childList: true, subtree: true })
+    const timeout = window.setTimeout(() => observer.disconnect(), 5000)
+    return () => { observer.disconnect(); window.clearTimeout(timeout) }
+  }, [pathname, hash, navigationType])
 
   return null
 }

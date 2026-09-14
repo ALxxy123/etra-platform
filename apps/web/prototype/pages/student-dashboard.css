@@ -44,9 +44,15 @@
   border-radius: 18px;
   border: 1px solid rgba(82, 52, 183, 0.12);
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0.93)),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.98),
+      rgba(255, 255, 255, 0.93)
+    ),
     radial-gradient(circle at 88% 12%, rgba(158, 89, 205, 0.1), transparent 34%);
-  box-shadow: 0 18px 52px rgba(82, 52, 183, 0.08), 0 1px 4px rgba(15, 23, 42, 0.04);
+  box-shadow:
+    0 18px 52px rgba(82, 52, 183, 0.08),
+    0 1px 4px rgba(15, 23, 42, 0.04);
 }
 
 .student-panel__title {
@@ -78,6 +84,61 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 16px;
+}
+
+.student-daily-focus {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px 28px;
+  margin-bottom: 18px;
+  overflow: hidden;
+  border-color: rgba(82, 52, 183, 0.24);
+  background: linear-gradient(135deg, #f4efff 0%, #fff 68%);
+}
+
+.student-daily-focus__eyebrow {
+  margin: 0 0 5px !important;
+  color: #6f43be !important;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.student-daily-focus h2 {
+  margin: 0;
+  font-size: clamp(22px, 3vw, 30px);
+}
+.student-daily-focus__copy > p:last-child {
+  margin: 7px 0 0;
+  line-height: 1.7;
+}
+.student-daily-focus__facts {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid rgba(82, 52, 183, 0.12);
+}
+.student-daily-focus__facts a {
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px 0;
+  color: inherit;
+  text-decoration: none;
+  border-inline-start: 1px solid rgba(82, 52, 183, 0.1);
+}
+.student-daily-focus__facts a:first-child {
+  border-inline-start: 0;
+}
+.student-daily-focus__facts strong {
+  color: #5234b7;
+  font-size: 22px;
+}
+.student-daily-focus__facts span {
+  color: #667085;
+  font-size: 12px;
+}
+.student-dashboard-followup {
+  margin-bottom: 22px;
 }
 
 .student-courses-grid,
@@ -161,7 +222,11 @@
   min-height: 150px;
   border-radius: 16px;
   background:
-    radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.7), transparent 34%),
+    radial-gradient(
+      circle at 20% 20%,
+      rgba(255, 255, 255, 0.7),
+      transparent 34%
+    ),
     linear-gradient(135deg, #5234b7 0%, #9e59cd 100%);
   color: #fff;
   font-size: 26px;
@@ -387,7 +452,7 @@
 
 /* نضع سهم مخصّص بدل الأيقونة الافتراضية للمتصفح */
 .student-lesson-sidebar summary::after {
-  content: '›';
+  content: "›";
   flex: none;
   font-size: 18px;
   line-height: 1;
@@ -444,7 +509,9 @@
   font-size: 13.5px;
   line-height: 1.45;
   cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
 }
 
 .student-lesson-sidebar button:hover {
@@ -486,7 +553,11 @@
 .student-video-box {
   min-height: 360px;
   background:
-    radial-gradient(circle at 70% 30%, rgba(158, 89, 205, 0.28), transparent 35%),
+    radial-gradient(
+      circle at 70% 30%,
+      rgba(158, 89, 205, 0.28),
+      transparent 35%
+    ),
     #111827;
 }
 
@@ -702,7 +773,11 @@
   gap: 18px;
   color: #fff;
   background:
-    radial-gradient(circle at 10% 20%, rgba(255, 255, 255, 0.22), transparent 30%),
+    radial-gradient(
+      circle at 10% 20%,
+      rgba(255, 255, 255, 0.22),
+      transparent 30%
+    ),
     linear-gradient(135deg, #5234b7 0%, #9e59cd 100%);
 }
 
@@ -965,6 +1040,21 @@
 }
 
 @media (max-width: 720px) {
+  .student-daily-focus {
+    grid-template-columns: 1fr;
+  }
+  .student-daily-focus > .etra-btn {
+    width: 100%;
+  }
+  .student-daily-focus__facts {
+    grid-column: 1;
+    grid-template-columns: 1fr;
+  }
+  .student-daily-focus__facts a {
+    padding: 12px 0;
+    border-inline-start: 0;
+    border-top: 1px solid rgba(82, 52, 183, 0.1);
+  }
   .student-page__header,
   .student-current-course,
   .student-assignment-card,

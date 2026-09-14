@@ -16,6 +16,15 @@ const course = {
   streampayProductId: 'streampay-product-1',
   createdAt: new Date('2026-08-30T08:00:00.000Z'),
   mentor: null,
+  modules: [
+    {
+      id: 'module-1',
+      title: 'الأساسيات',
+      lessons: [
+        { id: 'lesson-1', title: 'المدخل', durationSeconds: 900 },
+      ],
+    },
+  ],
 } as const;
 
 function service() {
@@ -102,7 +111,7 @@ describe('BootcampsService public privacy', () => {
   });
 
   it('does not expose private course fields to an anonymous detail viewer', async () => {
-    const { bootcamps } = service();
+    const { prisma, bootcamps } = service();
 
     const view = await bootcamps.getBySlug('product-bootcamp');
 
@@ -110,6 +119,36 @@ describe('BootcampsService public privacy', () => {
     expect(view.course).not.toHaveProperty('discordUrl');
     expect(view.course).not.toHaveProperty('createdById');
     expect(view.course).not.toHaveProperty('streampayProductId');
+    expect(view.course).not.toHaveProperty('modules');
+    expect(view.curriculum).toEqual([
+      {
+        id: 'module-1',
+        title: 'الأساسيات',
+        lessons: [
+          { id: 'lesson-1', title: 'المدخل', durationSeconds: 900 },
+        ],
+      },
+    ]);
+    expect(prisma.course.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ status: 'PUBLISHED' }),
+        include: expect.objectContaining({
+          modules: {
+            where: { deletedAt: null },
+            orderBy: { order: 'asc' },
+            select: {
+              id: true,
+              title: true,
+              lessons: {
+                where: { deletedAt: null },
+                orderBy: { order: 'asc' },
+                select: { id: true, title: true, durationSeconds: true },
+              },
+            },
+          },
+        }),
+      }),
+    );
   });
 
   it('keeps private course fields for an enrolled viewer', async () => {

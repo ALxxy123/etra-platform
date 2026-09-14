@@ -45,6 +45,11 @@ export type Bootcamp = {
    * وغيابها يُقرأ «بلا شريك» — لا تُخترع شراكة.
    */
   partners?: BootcampPartner[]
+  curriculum?: Array<{
+    id: string
+    title: string
+    lessons: Array<{ id: string; title: string; durationSeconds: number }>
+  }>
   /** لا يصل إلا لمن اشترى */
   discordUrl: string | null
   course: {

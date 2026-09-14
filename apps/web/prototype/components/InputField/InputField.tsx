@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react'
+import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import './InputField.css'
 
 type FieldProps = {
@@ -16,7 +16,9 @@ export function InputField({
   id,
   ...inputProps
 }: FieldProps & InputHTMLAttributes<HTMLInputElement>) {
-  const inputId = id ?? (typeof label === 'string' && label.trim() ? label.replace(/\s+/g, '-') : undefined)
+  const generatedId = useId()
+  const inputId = id ?? generatedId
+  const messageId = `${inputId}-message`
   const showLabel = label !== undefined && label !== null && String(label).trim() !== ''
   return (
     <div className={`etra-field ${className}`.trim()}>
@@ -29,9 +31,11 @@ export function InputField({
         id={inputId}
         className={`etra-input ${error ? 'etra-input--error' : ''}`.trim()}
         {...inputProps}
+        aria-invalid={error ? true : inputProps['aria-invalid']}
+        aria-describedby={[inputProps['aria-describedby'], (error || hint) ? messageId : null].filter(Boolean).join(' ') || undefined}
       />
-      {error ? <span className="etra-field__error">{error}</span> : null}
-      {hint && !error ? <span className="etra-field__hint">{hint}</span> : null}
+      {error ? <span id={messageId} className="etra-field__error" role="alert">{error}</span> : null}
+      {hint && !error ? <span id={messageId} className="etra-field__hint">{hint}</span> : null}
     </div>
   )
 }
@@ -44,7 +48,9 @@ export function TextAreaField({
   id,
   ...props
 }: FieldProps & TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  const inputId = id
+  const generatedId = useId()
+  const inputId = id ?? generatedId
+  const messageId = `${inputId}-message`
   const showLabel = label !== undefined && label !== null && String(label).trim() !== ''
   return (
     <div className={`etra-field ${className}`.trim()}>
@@ -57,9 +63,11 @@ export function TextAreaField({
         id={inputId}
         className={`etra-textarea ${error ? 'etra-textarea--error' : ''}`.trim()}
         {...props}
+        aria-invalid={error ? true : props['aria-invalid']}
+        aria-describedby={[props['aria-describedby'], (error || hint) ? messageId : null].filter(Boolean).join(' ') || undefined}
       />
-      {error ? <span className="etra-field__error">{error}</span> : null}
-      {hint && !error ? <span className="etra-field__hint">{hint}</span> : null}
+      {error ? <span id={messageId} className="etra-field__error" role="alert">{error}</span> : null}
+      {hint && !error ? <span id={messageId} className="etra-field__hint">{hint}</span> : null}
     </div>
   )
 }
@@ -73,19 +81,24 @@ export function SelectField({
   children,
   ...props
 }: FieldProps & SelectHTMLAttributes<HTMLSelectElement>) {
+  const generatedId = useId()
+  const inputId = id ?? generatedId
+  const messageId = `${inputId}-message`
   const showLabel = label !== undefined && label !== null && label !== ''
   return (
     <div className={`etra-field ${className}`.trim()}>
       {showLabel ? (
-        <label className="etra-field__label" htmlFor={id}>
+        <label className="etra-field__label" htmlFor={inputId}>
           {label}
         </label>
       ) : null}
-      <select id={id} className={`etra-select ${error ? 'etra-input--error' : ''}`.trim()} {...props}>
+      <select id={inputId} className={`etra-select ${error ? 'etra-input--error' : ''}`.trim()} {...props}
+        aria-invalid={error ? true : props['aria-invalid']}
+        aria-describedby={[props['aria-describedby'], (error || hint) ? messageId : null].filter(Boolean).join(' ') || undefined}>
         {children}
       </select>
-      {error ? <span className="etra-field__error">{error}</span> : null}
-      {hint && !error ? <span className="etra-field__hint">{hint}</span> : null}
+      {error ? <span id={messageId} className="etra-field__error" role="alert">{error}</span> : null}
+      {hint && !error ? <span id={messageId} className="etra-field__hint">{hint}</span> : null}
     </div>
   )
 }

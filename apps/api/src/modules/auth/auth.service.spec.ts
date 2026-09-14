@@ -418,6 +418,15 @@ describe('AuthService.loginWithGoogle', () => {
 });
 
 describe('AuthService.requestPasswordReset', () => {
+  it('keeps a programme destination in reset emails but never an external destination', () => {
+    const service = new AuthService({} as never, {} as never,
+      { get: (key: string) => key === 'WEB_ORIGIN' ? 'https://etra.sa' : undefined } as never,
+      {} as never, otpStub(), settingsStub(), badgesStub());
+    expect(new URL(service.passwordResetUrl('token', '/bootcamps/network')).searchParams.get('next')).toBe('/bootcamps/network');
+    for (const next of ['//evil.test', '/\\evil.test', 'https://evil.test', '/bootcamps/a?redirect=evil']) {
+      expect(new URL(service.passwordResetUrl('token', next)).searchParams.has('next')).toBe(false);
+    }
+  });
   it('fails closed when no mail provider is configured', async () => {
     const prisma = {
       user: { findFirst: vi.fn() },

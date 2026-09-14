@@ -8,7 +8,7 @@ import { backendGet } from '../../../prototype/lib/backendClient';
 import { AnalyticsEvent, track } from '../../../lib/analytics';
 
 /** ما يعيده `GET /payments/mine/:id` — حالة صفٍّ واحد لا صفّ الدفعة كاملاً. */
-type MyPaymentStatus = { id: string; status: string };
+type MyPaymentStatus = { id: string; status: string; courseId?: string | null };
 
 /** كم ننتظر تأكيد البوابة قبل أن نطلب من العميل التحقق لاحقاً. */
 const POLL_INTERVAL_MS = 3000;
@@ -22,11 +22,15 @@ const POLL_TIMEOUT_MS = 90_000;
  * والاستطلاع على `/payments/mine/:id` لا على القائمة: كان يجلب **تاريخ
  * المستخدم كلّه** كل ثلاث ثوانٍ ليقرأ منه صفّاً واحداً.
  */
-function usePaymentStatus(paymentId: string | null, initial: string | null) {
-  const [status, setStatus] = useState<string | null>(initial);
+function usePaymentStatus(paymentId: string | null) {
+  const [status, setStatus] = useState<string | null>(null);
+  const [courseId, setCourseId] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!paymentId || initial === 'paid' || initial === 'failed') return;
+    setStatus(null);
+    setCourseId(null);
+    if (!paymentId) { setStatus('unavailable'); return; }
 
     let cancelled = false;
     const startedAt = Date.now();
@@ -37,8 +41,9 @@ function usePaymentStatus(paymentId: string | null, initial: string | null) {
           `/payments/mine/${paymentId}`,
         );
         if (!cancelled) {
+          setCourseId(found.courseId ?? null);
           setStatus(found.status.toLowerCase());
-          return found.status === 'PAID' || found.status === 'FAILED';
+          return found.status === 'PAID' || found.status === 'FAILED' || found.status === 'REFUNDED';
         }
       } catch {
         // جلسة منتهية أو شبكة أو ٤٠٤ — نُبقي حالة الانتظار ونعيد المحاولة،
@@ -51,7 +56,7 @@ function usePaymentStatus(paymentId: string | null, initial: string | null) {
     const tick = async () => {
       const settled = await check();
       if (cancelled || settled) return;
-      if (Date.now() - startedAt >= POLL_TIMEOUT_MS) return;
+      if (Date.now() - startedAt >= POLL_TIMEOUT_MS) { setStatus('timeout'); return; }
       timer = setTimeout(() => void tick(), POLL_INTERVAL_MS);
     };
     void tick();
@@ -60,9 +65,9 @@ function usePaymentStatus(paymentId: string | null, initial: string | null) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [paymentId, initial]);
+  }, [paymentId, attempt]);
 
-  return status;
+  return { status, courseId, retry: () => setAttempt((value) => value + 1) };
 }
 
 /**
@@ -82,10 +87,12 @@ function usePurchaseTracking(paid: boolean, paymentId: string | null): void {
 export function PaymentCallbackClient() {
   const params = useSearchParams();
   const paymentId = params.get('paymentId');
-  const status = usePaymentStatus(paymentId, params.get('status'));
+  const { status, courseId, retry } = usePaymentStatus(paymentId);
   const paid = status === 'paid';
   usePurchaseTracking(paid, paymentId);
   const failed = status === 'failed';
+  const refunded = status === 'refunded';
+  const delayed = status === 'timeout' || status === 'unavailable';
 
   return (
     <main
@@ -115,23 +122,24 @@ export function PaymentCallbackClient() {
             display: 'inline-grid',
             placeItems: 'center',
             borderRadius: '50%',
-            background: paid ? 'var(--bg-tag-green)' : 'var(--bg-tag-red)',
-            color: paid ? 'var(--color-success)' : 'var(--color-error)',
+            background: paid ? 'var(--bg-tag-green)' : failed ? 'var(--bg-tag-red)' : 'var(--bg-section-gray)',
+            color: paid ? 'var(--color-success)' : failed ? 'var(--color-error)' : 'var(--text-muted)',
             marginBottom: 16,
           }}
         >
-          <Icon name={paid ? 'check-circle' : 'x-circle'} size={28} />
+          <Icon name={paid ? 'check-circle' : failed ? 'x-circle' : 'clock'} size={28} />
         </span>
-        <h1 style={{ margin: 0, fontSize: 'var(--fs-h2)' }}>
-          {paid ? 'تم تأكيد الدفع' : failed ? 'تعذر الدفع' : 'بانتظار تأكيد الدفع'}
+        <h1 aria-live="polite" style={{ margin: 0, fontSize: 'var(--fs-h2)' }}>
+          {paid ? 'تم تأكيد الدفع' : failed ? 'تعذر الدفع' : refunded ? 'تم استرداد العملية' : delayed ? 'تعذّر تأكيد حالة الدفع الآن' : 'بانتظار تأكيد الدفع'}
         </h1>
         <p style={{ color: 'var(--text-muted)', lineHeight: 1.8 }}>
           {paid
-            ? 'تم تفعيل وصولك. معسكرك في انتظارك — افتحه وابدأ.'
+            ? 'تم تأكيد عمليتك. افتح معسكراتك للاطلاع على وصولك وخطوتك التالية.'
             : failed
-              ? 'لم تكتمل عملية الدفع ولم يُخصم منك شيء. يمكنك المحاولة مرة أخرى من صفحة المعسكر.'
-              : 'نتحقق من البوابة الآن — تُحدَّث الصفحة تلقائياً خلال ثوانٍ.'}
+              ? 'لم تكتمل عملية الدفع. راجع سجل مدفوعاتك قبل إعادة المحاولة إذا ظهر خصم في حسابك.'
+              : refunded ? 'سُجّلت العملية كمستردة. يمكنك مراجعة تفاصيلها في سجل مدفوعاتك.' : delayed ? 'راجع سجل مدفوعاتك أو أعد التحقق. تأخر التأكيد لا يعني فشل العملية؛ لا تكرر الدفع قبل التحقق.' : 'نتحقق من البوابة الآن — تُحدَّث الصفحة تلقائياً خلال ثوانٍ.'}
         </p>
+        {delayed && paymentId && <button type="button" className="etra-btn etra-btn--secondary" onClick={retry}>إعادة التحقق</button>}
         {paymentId && (
           <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-xs)' }}>
             رقم العملية: {paymentId}
@@ -147,7 +155,7 @@ export function PaymentCallbackClient() {
         */}
         <div style={{ display: 'flex', justifyContent: 'center', gap: 12, flexWrap: 'wrap', marginTop: 20 }}>
           <Link
-            href={paid ? '/student/bootcamps' : '/bootcamps'}
+            href={paid ? (courseId ? `/student/bootcamps/${encodeURIComponent(courseId)}` : '/student/bootcamps') : '/student/invoices'}
             style={{
               padding: '10px 16px',
               borderRadius: 'var(--radius-button)',
@@ -156,7 +164,7 @@ export function PaymentCallbackClient() {
               fontWeight: 'var(--fw-bold)',
             }}
           >
-            {paid ? 'افتح معسكراتي' : 'تصفّح المعسكرات'}
+            {paid ? (courseId ? 'افتح معسكرك' : 'افتح معسكراتي') : 'سجل مدفوعاتي'}
           </Link>
           <Link
             href="/student"

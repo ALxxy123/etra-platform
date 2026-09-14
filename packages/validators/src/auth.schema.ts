@@ -62,6 +62,8 @@ export type LoginInput = z.infer<typeof loginSchema>;
 
 export const requestResetSchema = z.object({
   email: z.string().email('بريد إلكتروني غير صالح'),
+  // Only a programme slug, never an arbitrary URL, may be carried in email.
+  next: z.string().max(240).regex(/^\/bootcamps\/[a-zA-Z0-9\u0600-\u06ff_-]+$/).optional(),
 });
 export type RequestResetInput = z.infer<typeof requestResetSchema>;
 

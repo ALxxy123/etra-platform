@@ -49,6 +49,7 @@ import { formatArNumber, formatArPercent } from '../lib/formatAr'
 import { accessSummary } from '../lib/lifecycleUi'
 import { pageItems } from '../lib/pagedResource'
 import { notificationTypeLabel } from '../lib/studentLabels'
+import { selectDashboardAction } from '../lib/studentPortfolio'
 import { useBackendResource } from '../lib/useBackendResource'
 import './student-dashboard.css'
 
@@ -211,7 +212,10 @@ function courseView(enrollment: StudentEnrollment): StudentCourseView {
     accessLabel: enrollment.expiresAt ? accessSummary(enrollment).label : null,
     partnership: enrollment.course.partners?.length
       ? partnershipLine(
-          enrollment.course.partners.map(({ type, partner }) => ({ type, name: partner.name })),
+          enrollment.course.partners.map(({ type, partner }) => ({
+            type,
+            name: partner.name,
+          })),
         )
       : '',
   }
@@ -330,6 +334,12 @@ function Progress({ value }: { value: number }) {
 
 export function StudentHome() {
   const { user, enrollments, assignments, notifications } = useStudentData()
+  const certificates = useBackendResource({
+    path: '/certificates/mine',
+    initial: EMPTY_CERTIFICATES,
+    isEmpty: noRows,
+    errorMessage: 'تعذّر تحميل شهاداتك.',
+  })
   const courseCards = enrollments.data.map(courseView)
   /*
    * المعسكر المسجّل وحده يُقاس بنسبة إنجاز — فيه دروس تُحتسب. والمباشر جدولُ
@@ -347,6 +357,20 @@ export function StudentHome() {
   ).length
   const pendingAssignments = assignments.data.filter(
     (assignment) => assignment.status !== 'GRADED',
+  )
+  const dashboardAction = selectDashboardAction(
+    assignments.data,
+    currentCourse
+      ? {
+          courseId: currentCourse.courseId,
+          title: currentCourse.title,
+          recorded: currentCourse.isRecorded,
+        }
+      : null,
+    ['success', 'empty'].includes(assignments.status),
+  )
+  const reviewedFeedback = assignments.data.filter((assignment) =>
+    assignment.feedback?.trim(),
   )
   const stats = [
     {
@@ -412,166 +436,221 @@ export function StudentHome() {
       >
         {() => (
           <>
-                    <div className="student-stats-grid">
-                      {stats.map((stat) => (
-                        <Panel key={stat.label} className="student-stat">
-                          <span className="student-stat__icon">
-                            {stat.icon}
-                          </span>
-                          <p>{stat.label}</p>
-                          <strong>{stat.value}</strong>
-                          <small>{stat.hint}</small>
-                        </Panel>
-                      ))}
-                    </div>
+            <Panel
+              className={`student-daily-focus student-daily-focus--${dashboardAction.kind}`}
+            >
+              <div className="student-daily-focus__copy">
+                <p className="student-daily-focus__eyebrow">
+                  خطوتك التالية اليوم
+                </p>
+                <h2>{dashboardAction.title}</h2>
+                <p>{dashboardAction.detail}</p>
+              </div>
+              <Button to={dashboardAction.href} variant="primary">
+                {dashboardAction.action}
+              </Button>
+              <div className="student-daily-focus__facts">
+                <Link to="/student/assignments">
+                  <strong>{formatArNumber(pendingAssignments.length)}</strong>
+                  <span>تسليمات معلّقة أو قيد المراجعة</span>
+                </Link>
+                <Link to="/student/certificates">
+                  <strong>{['success', 'empty'].includes(certificates.status) ? formatArNumber(certificates.data.filter((row) => row.status === 'ISSUED').length) : '—'}</strong>
+                  <span>شهادات صادرة</span>
+                </Link>
+                <Link to="/student/portfolio">
+                  <strong>
+                    {formatArNumber(
+                      assignments.data.filter((row) => row.status === 'GRADED')
+                        .length,
+                    )}
+                  </strong>
+                  <span>تسليمات مُقيَّمة — ملف الإنجاز</span>
+                </Link>
+              </div>
+            </Panel>
 
-                    <div className="student-layout student-layout--main">
-                      <Panel title="استمر من حيث توقفت">
-                        {currentCourse ? (
-                          <div className="student-current-course">
-                            {/* أيقونة لا نصّ: التصنيف مذكور في الشارة أسفلها. */}
-                            <div
-                              className="student-current-course__visual"
-                              aria-hidden
-                            >
-                              {currentCourse.isRecorded ? (
-                                <BookOpen size={32} strokeWidth={1.6} />
-                              ) : (
-                                <CalendarDays size={32} strokeWidth={1.6} />
-                              )}
-                            </div>
-                            <div>
-                              <Badge tone="brand">{currentCourse.domain}</Badge>
-                              <h3>{currentCourse.title}</h3>
-                              {currentCourse.partnership ? (
-                                <p className="student-current-course__partnership">
-                                  {currentCourse.partnership}
-                                </p>
-                              ) : null}
-                              {/*
+            <div className="student-stats-grid">
+              {stats.map((stat) => (
+                <Panel key={stat.label} className="student-stat">
+                  <span className="student-stat__icon">{stat.icon}</span>
+                  <p>{stat.label}</p>
+                  <strong>{stat.value}</strong>
+                  <small>{stat.hint}</small>
+                </Panel>
+              ))}
+            </div>
+
+            <div className="student-layout student-layout--main">
+              <Panel title="استمر من حيث توقفت">
+                {currentCourse ? (
+                  <div className="student-current-course">
+                    {/* أيقونة لا نصّ: التصنيف مذكور في الشارة أسفلها. */}
+                    <div className="student-current-course__visual" aria-hidden>
+                      {currentCourse.isRecorded ? (
+                        <BookOpen size={32} strokeWidth={1.6} />
+                      ) : (
+                        <CalendarDays size={32} strokeWidth={1.6} />
+                      )}
+                    </div>
+                    <div>
+                      <Badge tone="brand">{currentCourse.domain}</Badge>
+                      <h3>{currentCourse.title}</h3>
+                      {currentCourse.partnership ? (
+                        <p className="student-current-course__partnership">
+                          {currentCourse.partnership}
+                        </p>
+                      ) : null}
+                      {/*
                                 «آخر تقدّم محفوظ» عبارة إنشائية لا تخبر بشيء.
                                 المدة والتصنيف معلومتان حقيقيتان من الخادم.
                               */}
-                              <p>{currentCourse.duration}</p>
-                              {currentCourse.accessLabel ? (
-                                <p className="student-current-course__access">
-                                  {currentCourse.accessLabel}
-                                </p>
-                              ) : null}
-                              {/*
+                      <p>{currentCourse.duration}</p>
+                      {currentCourse.accessLabel ? (
+                        <p className="student-current-course__access">
+                          {currentCourse.accessLabel}
+                        </p>
+                      ) : null}
+                      {/*
                                 الشريط كان بلا رقم هنا بينما تعرضه بطاقة
                                 «معسكراتي» — شريطٌ بلا نسبة لا يُقرأ.
                               */}
-                              {currentCourse.isRecorded ? (
-                                <div className="student-course-tile__progress-row">
-                                  <Progress value={currentCourse.progress} />
-                                  <strong>
-                                    {formatArPercent(currentCourse.progress)}
-                                  </strong>
-                                </div>
-                              ) : null}
-                              <div className="student-actions-row">
-                                <Button
-                                  to={`/student/bootcamps/${currentCourse.courseId}`}
-                                  variant="primary"
-                                >
-                                  {currentCourse.isRecorded
-                                    ? 'متابعة التعلّم'
-                                    : 'افتح المعسكر'}
-                                </Button>
-                                <Button
-                                  to="/student/progress-map"
-                                  variant="secondary"
-                                >
-                                  عرض الخريطة
-                                </Button>
-                              </div>
-                            </div>
-                          </div>
-                        ) : (
-                          <EmptyLine
-                            text={
-                              courseCards.length
-                                ? 'لا معسكر مفتوح الآن — معسكراتك السابقة وتواريخها في «معسكراتي».'
-                                : 'لا توجد معسكرات في هذا الحساب بعد.'
-                            }
-                          />
-                        )}
-                      </Panel>
+                      {currentCourse.isRecorded ? (
+                        <div className="student-course-tile__progress-row">
+                          <Progress value={currentCourse.progress} />
+                          <strong>
+                            {formatArPercent(currentCourse.progress)}
+                          </strong>
+                        </div>
+                      ) : null}
+                      <div className="student-actions-row">
+                        <Button
+                          to={`/student/bootcamps/${currentCourse.courseId}`}
+                          variant="primary"
+                        >
+                          {currentCourse.isRecorded
+                            ? 'متابعة التعلّم'
+                            : 'افتح المعسكر'}
+                        </Button>
+                        <Button to="/student/progress-map" variant="secondary">
+                          عرض الخريطة
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <EmptyLine
+                    text={
+                      courseCards.length
+                        ? 'لا معسكر مفتوح الآن — معسكراتك السابقة وتواريخها في «معسكراتي».'
+                        : 'لا توجد معسكرات في هذا الحساب بعد.'
+                    }
+                  />
+                )}
+              </Panel>
 
-                      <Panel title="إجراءات سريعة">
-                        <div className="student-quick-actions">
-                          {/*
+              <Panel title="إجراءات سريعة">
+                <div className="student-quick-actions">
+                  {/*
                             «رفع واجب» يقصد مهام المعسكر نفسها: صفحة
                             «واجباتي» تعرض ما سُلِّم فقط، فلا يجد فيها الطالب
                             ما عليه تسليمه.
                           */}
-                          <Button
-                            to={
-                              currentCourse
-                                ? `/student/bootcamps/${currentCourse.courseId}#homework`
-                                : '/student/assignments'
-                            }
-                            variant="secondary"
-                          >
-                            رفع واجب
-                          </Button>
-                          <Button
-                            to="/student/sessions-calendar"
-                            variant="secondary"
-                          >
-                            احجز جلسة
-                          </Button>
-                          {/*
+                  <Button
+                    to={
+                      currentCourse
+                        ? `/student/bootcamps/${currentCourse.courseId}#homework`
+                        : '/student/assignments'
+                    }
+                    variant="secondary"
+                  >
+                    رفع واجب
+                  </Button>
+                  <Button to="/student/sessions-calendar" variant="secondary">
+                    احجز جلسة
+                  </Button>
+                  {/*
                             الثلاثة إجراءات متكافئة، فأسلوبها واحد. كان
                             الثالث `ghost` نصّياً بلا إطار بين زرّين مؤطّرين،
                             فيُقرأ رابطاً ثانوياً لا إجراءً.
                           */}
-                          <Button to="/student/community" variant="secondary">
-                            المجتمع
-                          </Button>
-                        </div>
-                      </Panel>
-                    </div>
+                  <Button to="/student/community" variant="secondary">
+                    المجتمع
+                  </Button>
+                </div>
+              </Panel>
+            </div>
 
-                    <Panel
-                      title="آخر نشاط"
-                      /* رابط إلى القائمة الكاملة: أربعة أسطر ليست كلّ الخبر. */
-                    >
-                      {notifications.data.length ? (
-                        <>
-                          {/*
+            <div className="student-layout student-dashboard-followup">
+              <Panel title="أحدث ملاحظات المرشد">
+                {reviewedFeedback.length ? (
+                  <ul className="student-activity">
+                    {reviewedFeedback.slice(0, 3).map((submission) => (
+                      <li key={submission.id}>
+                        <strong>
+                          {submission.assignment?.title ?? 'تسليم مُراجع'}
+                        </strong>
+                        <span>{submission.feedback}</span>
+                        <Link
+                          className="student-text-link"
+                          to={`/student/assignments/${submission.id}`}
+                        >
+                          عرض التسليم
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <EmptyLine text="لا توجد ملاحظات جديدة من المرشد." />
+                )}
+              </Panel>
+              <Panel title="ملف إنجازك">
+                <p>
+                  اجمع تسليماتك المُقيَّمة وشهاداتك الصادرة في صفحة خاصة قابلة
+                  للطباعة.
+                </p>
+                <Button to="/student/portfolio" variant="secondary">
+                  افتح ملف الإنجاز
+                </Button>
+              </Panel>
+            </div>
+
+            <Panel
+              title="آخر نشاط"
+              /* رابط إلى القائمة الكاملة: أربعة أسطر ليست كلّ الخبر. */
+            >
+              {notifications.data.length ? (
+                <>
+                  {/*
                             صفوف مبنيّة لا سطور ملتفّة.
                             كانت قائمة نقطية تصل العنوان بالنصّ بشرطة، فتلتفّ
                             على الجوال بلا فاصل بين إشعار وآخر ولا وقت يرتّبها.
                           */}
-                          <ul className="student-activity">
-                            {notifications.data
-                              .slice(0, 4)
-                              .map((notification) => (
-                                <li key={notification.id}>
-                                  <strong>{notification.title}</strong>
-                                  <span>{notification.message}</span>
-                                  <small>
-                                    {new Intl.DateTimeFormat('ar-SA', {
-                                      dateStyle: 'medium',
-                                      timeStyle: 'short',
-                                    }).format(new Date(notification.createdAt))}
-                                  </small>
-                                </li>
-                              ))}
-                          </ul>
-                          <Link
-                            className="student-text-link"
-                            to="/student/notifications"
-                          >
-                            عرض كل الإشعارات
-                          </Link>
-                        </>
-                      ) : (
-                        <EmptyLine text="لا يوجد نشاط حديث لهذا الحساب." />
-                      )}
-                    </Panel>
+                  <ul className="student-activity">
+                    {notifications.data.slice(0, 4).map((notification) => (
+                      <li key={notification.id}>
+                        <strong>{notification.title}</strong>
+                        <span>{notification.message}</span>
+                        <small>
+                          {new Intl.DateTimeFormat('ar-SA', {
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                          }).format(new Date(notification.createdAt))}
+                        </small>
+                      </li>
+                    ))}
+                  </ul>
+                  <Link
+                    className="student-text-link"
+                    to="/student/notifications"
+                  >
+                    عرض كل الإشعارات
+                  </Link>
+                </>
+              ) : (
+                <EmptyLine text="لا يوجد نشاط حديث لهذا الحساب." />
+              )}
+            </Panel>
           </>
         )}
       </DashboardResourceState>
@@ -1079,87 +1158,87 @@ export function StudentAchievements() {
                       <span className="student-badges-soon__flag">قريباً</span>
                       <h3>نظام الأوسمة على وشك الإطلاق</h3>
                       <p>
-                        نعمل على أوسمة تُوثّق ما تنجزه في إترا خطوة بخطوة —
-                        من إتمام معسكر إلى نيل شهادة. تابع تعلّمك الآن، وسيُحتسب
-                        لك ما أنجزته فور إطلاق الميزة.
+                        نعمل على أوسمة تُوثّق ما تنجزه في إترا خطوة بخطوة — من
+                        إتمام معسكر إلى نيل شهادة. تابع تعلّمك الآن، وسيُحتسب لك
+                        ما أنجزته فور إطلاق الميزة.
                       </p>
                     </div>
                   </Panel>
                 ) : (
                   <>
-                <Panel title="الشارات">
-                  <DashboardResourceState
-                    state={myBadges}
-                    emptyTitle="لا توجد أوسمة بعد"
-                    emptyDescription="أكمل معسكراً أو نل شهادة، وستظهر أوسمتك هنا تلقائياً."
-                    onRetry={myBadges.retry}
-                  >
-                    {(awards) => (
-                      <div className="student-badges-grid">
-                        {awards.map((awardItem) => (
-                          <AchievementBadge
-                            key={awardItem.id}
-                            award={awardItem}
-                            onSelect={setSelected}
-                          />
-                        ))}
-                      </div>
-                    )}
-                  </DashboardResourceState>
-                </Panel>
+                    <Panel title="الشارات">
+                      <DashboardResourceState
+                        state={myBadges}
+                        emptyTitle="لا توجد أوسمة بعد"
+                        emptyDescription="أكمل معسكراً أو نل شهادة، وستظهر أوسمتك هنا تلقائياً."
+                        onRetry={myBadges.retry}
+                      >
+                        {(awards) => (
+                          <div className="student-badges-grid">
+                            {awards.map((awardItem) => (
+                              <AchievementBadge
+                                key={awardItem.id}
+                                award={awardItem}
+                                onSelect={setSelected}
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </DashboardResourceState>
+                    </Panel>
 
-                {/* الأوسمة المقفلة هدفٌ يُعرض، لا فراغ. تُخفى تماماً إن لم
+                    {/* الأوسمة المقفلة هدفٌ يُعرض، لا فراغ. تُخفى تماماً إن لم
                     يصل الكتالوج — لا نخترع ما لا يعرفه الخادم. */}
-                {locked.length > 0 ? (
-                  <Panel title="أوسمة بانتظارك">
-                    <div className="student-badges-grid">
-                      {locked.map((badgeItem) => (
-                        <LockedAchievementBadge
-                          key={badgeItem.id}
-                          badge={badgeItem}
-                        />
-                      ))}
-                    </div>
-                  </Panel>
-                ) : null}
+                    {locked.length > 0 ? (
+                      <Panel title="أوسمة بانتظارك">
+                        <div className="student-badges-grid">
+                          {locked.map((badgeItem) => (
+                            <LockedAchievementBadge
+                              key={badgeItem.id}
+                              badge={badgeItem}
+                            />
+                          ))}
+                        </div>
+                      </Panel>
+                    ) : null}
 
-                <Modal
-                  open={selected !== null}
-                  title={selected?.badge.name ?? ''}
-                  onClose={() => setSelected(null)}
-                >
-                  {selected ? (
-                    <div className="achievement-detail">
-                      {selected.badge.icon ? (
-                        <img
-                          className="achievement-detail__icon"
-                          src={selected.badge.icon}
-                          alt={selected.badge.name}
-                        />
+                    <Modal
+                      open={selected !== null}
+                      title={selected?.badge.name ?? ''}
+                      onClose={() => setSelected(null)}
+                    >
+                      {selected ? (
+                        <div className="achievement-detail">
+                          {selected.badge.icon ? (
+                            <img
+                              className="achievement-detail__icon"
+                              src={selected.badge.icon}
+                              alt={selected.badge.name}
+                            />
+                          ) : null}
+                          {selected.badge.description ? (
+                            <p className="achievement-detail__description">
+                              {selected.badge.description}
+                            </p>
+                          ) : null}
+                          <div className="achievement-detail__meta">
+                            <Badge tone={rarityTone(selected.badge.rarity)}>
+                              {rarityLabel(selected.badge.rarity)}
+                            </Badge>
+                            {formatAwardedAt(selected.awardedAt) ? (
+                              <span>
+                                نلتَه في {formatAwardedAt(selected.awardedAt)}
+                              </span>
+                            ) : null}
+                          </div>
+                          {selected.awardReason ? (
+                            <p className="achievement-detail__description">
+                              {selected.awardReason}
+                            </p>
+                          ) : null}
+                        </div>
                       ) : null}
-                      {selected.badge.description ? (
-                        <p className="achievement-detail__description">
-                          {selected.badge.description}
-                        </p>
-                      ) : null}
-                      <div className="achievement-detail__meta">
-                        <Badge tone={rarityTone(selected.badge.rarity)}>
-                          {rarityLabel(selected.badge.rarity)}
-                        </Badge>
-                        {formatAwardedAt(selected.awardedAt) ? (
-                          <span>
-                            نلتَه في {formatAwardedAt(selected.awardedAt)}
-                          </span>
-                        ) : null}
-                      </div>
-                      {selected.awardReason ? (
-                        <p className="achievement-detail__description">
-                          {selected.awardReason}
-                        </p>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </Modal>
+                    </Modal>
                   </>
                 )}
                 <Panel title="لوحة المتصدرين">
