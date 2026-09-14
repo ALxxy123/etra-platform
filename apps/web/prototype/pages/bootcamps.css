@@ -36,8 +36,7 @@
   padding-block-end: clamp(34px, 6vw, 74px);
 }
 
-.bootcamps-index,
-.bootcamp-detail__eyebrow {
+.bootcamps-index {
   margin: 0;
   color: var(--etra-public-violet);
   font-size: 11px;
@@ -46,7 +45,6 @@
 }
 
 .bootcamps-hero__copy h1,
-.bootcamp-detail__header h1,
 .bootcamp-detail__not-found h1 {
   margin: 0;
   font-size: clamp(42px, 7.2vw, 104px);
@@ -91,57 +89,6 @@
   color: var(--etra-public-violet);
 }
 
-.bootcamp-detail > .etra-container > .bootcamps-index {
-  padding-block-end: 20px;
-  border-block-end: 1px solid var(--etra-public-rule);
-}
-
-.bootcamp-detail__header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
-  gap: clamp(20px, 3vw, 36px);
-  align-items: start;
-}
-
-.bootcamp-detail__overview {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(180px, 280px);
-  gap: clamp(18px, 3vw, 34px);
-  align-items: start;
-  min-width: 0;
-  padding: clamp(20px, 3vw, 34px);
-  border: 1px solid var(--etra-public-rule);
-  border-radius: 18px;
-  background: var(--etra-public-paper-bright, #fffdf8);
-}
-
-.bootcamp-detail__eyebrow {
-  margin-block-end: 14px;
-}
-
-/*
- * نوع التسليم في بطاقة الجانب أوّل ما تراه العين. «مسجّل» بلون النجاح —
- * جاهزٌ الآن لا انتظار — و«مباشر» بلون الهوية. الحدّ الكامل لا التمييز
- * باللون وحده.
- */
-.bootcamp-detail__mode {
-  width: fit-content;
-  margin: 0 0 16px;
-  padding: 8px 12px;
-  color: var(--etra-public-violet);
-  border: 1px solid var(--etra-public-violet);
-  border-radius: 6px;
-  background: rgba(82, 52, 183, 0.06);
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.bootcamp-detail__mode--recorded {
-  color: #0f7a4a;
-  border-color: #0f7a4a;
-  background: rgba(15, 122, 74, 0.07);
-}
-
 /*
  * الموعد في بطاقة الشراء. نصّ هادئ لا إطار له: النوع أعلاه مؤطَّر والسعر
  * أسفله بارز، وإطارٌ ثالث بينهما يجعل البطاقة ثلاث لافتات متنافسة.
@@ -159,129 +106,6 @@
 .bootcamp-detail__dates svg {
   flex: none;
   color: var(--etra-public-violet);
-}
-
-/*
- * مميزات المعسكر — على نمط الإطار التحريري: تسمية تصنيفية ثم شبكة بطاقات
- * صغيرة، كل ميزة ورقة بعلامة إتمام بلون الهوية. الشبكة تتبع المساحة
- * (`auto-fill` بحدّ أدنى 260px) فلا يتكسّر القسم على اللابتوب ولا يتمدّد
- * سطراً واحداً على الواسع.
- */
-.bootcamp-detail__features {
-  padding-block: 6px;
-}
-
-.bootcamp-detail__features-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
-  gap: 12px;
-  margin: 16px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.bootcamp-detail__features-list li {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 14px 16px;
-  background: var(--etra-public-paper-bright, #fffdf8);
-  border: 1px solid var(--etra-public-rule);
-  border-radius: 12px;
-  font-size: 14px;
-  font-weight: 650;
-  line-height: 1.7;
-  color: var(--etra-public-ink);
-}
-
-.bootcamp-detail__features-list svg {
-  flex-shrink: 0;
-  margin-block-start: 3px;
-  color: var(--etra-public-violet);
-}
-
-.bootcamp-detail__header h1 {
-  max-width: 1020px;
-  font-size: clamp(34px, 4.4vw, 62px);
-  line-height: 1.25;
-}
-
-.bootcamp-detail__status {
-  display: inline-block;
-  width: fit-content;
-  margin-block-end: 18px;
-  padding-block: 8px;
-  color: var(--etra-public-violet);
-  border-block: 1px solid var(--etra-public-violet);
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.bootcamp-detail__desc {
-  /* عرض سطر مقروء — أطول منه تتيه العين في العودة لبداية السطر التالي. */
-  max-width: 760px;
-  margin-block-start: clamp(18px, 2vw, 28px);
-}
-
-.bootcamp-detail__summary {
-  max-width: 62ch;
-  margin-block-start: 16px;
-  color: var(--etra-public-muted);
-  font-size: 16px;
-  line-height: 1.85;
-}
-
-.bootcamp-detail__decision-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 22px;
-  margin: 22px 0 0;
-  padding-block-start: 16px;
-  border-block-start: 1px solid var(--etra-public-rule);
-}
-
-.bootcamp-detail__decision-facts > div {
-  display: grid;
-  gap: 2px;
-}
-
-.bootcamp-detail__decision-facts dt {
-  color: var(--etra-public-muted);
-  font-size: 11px;
-}
-
-.bootcamp-detail__decision-facts dd {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 800;
-}
-
-.bootcamp-detail__about {
-  display: grid;
-  grid-template-columns: minmax(120px, 0.25fr) minmax(0, 1fr);
-  gap: 10px clamp(24px, 5vw, 72px);
-  padding-block: clamp(28px, 5vw, 56px);
-  border-block: 1px solid var(--etra-public-rule);
-}
-
-.bootcamp-detail__about h2 {
-  margin: 0;
-  font-size: clamp(26px, 3.4vw, 44px);
-  line-height: 1.35;
-}
-
-.bootcamp-detail__about .bootcamp-detail__desc {
-  grid-column: 2;
-  margin: 0;
-  font-size: 16px;
-  line-height: 1.95;
-}
-
-.bootcamp-detail__banner {
-  aspect-ratio: 1;
-  border: 1px solid var(--etra-public-rule);
-  border-radius: 14px;
-  overflow: hidden;
 }
 
 .bootcamp-detail__cover {
@@ -308,10 +132,6 @@
  */
 .bootcamp-detail__cover--curated {
   filter: saturate(0.25) contrast(1.08);
-}
-
-.bootcamp-detail__grid {
-  display: block;
 }
 
 /*
@@ -671,13 +491,6 @@
  * الواسع لاصق بعمودين، وتحته عمود واحد وشريط الجوال، بلا منطقة وسطى.
  */
 @media (max-width: 1023px) {
-  .bootcamp-detail__header {
-    grid-template-columns: 1fr;
-  }
-
-  .bootcamp-detail__status {
-    justify-self: start;
-  }
 
   /* شريط إجراء الجوال. البطاقة تلتصق على الشاشات الواسعة وحدها، وعلى
      الجوال تبقى أعلى الصفحة فيمرّ القارئ المنهج والمواعيد والمرشد ثم لا
@@ -711,24 +524,6 @@
    */
   .bootcamp-detail {
     padding-block-end: 104px;
-  }
-}
-
-@media (max-width: 680px) {
-  .bootcamp-detail__overview {
-    grid-template-columns: 1fr;
-  }
-
-  .bootcamp-detail__banner {
-    width: min(100%, 280px);
-  }
-
-  .bootcamp-detail__about {
-    grid-template-columns: 1fr;
-  }
-
-  .bootcamp-detail__about .bootcamp-detail__desc {
-    grid-column: 1;
   }
 }
 
@@ -978,15 +773,6 @@
     gap: 12px;
   }
 }
-
-.bootcamp-detail__header h1 { font-size: clamp(30px, 3.8vw, 48px); }
-.bootcamp-detail__curriculum { padding-block: 24px; border-block: 1px solid var(--etra-public-rule); }
-.bootcamp-detail__curriculum h2 { margin: 0; }
-.bootcamp-detail__curriculum details { border-bottom: 1px solid var(--etra-public-rule); padding-block: 16px; }
-.bootcamp-detail__curriculum summary { cursor: pointer; font-weight: 700; padding: 8px; }
-.bootcamp-detail__curriculum summary:focus-visible { outline: 2px solid var(--etra-public-violet); outline-offset: 3px; }
-.bootcamp-detail__curriculum li { padding-block: 8px; }
-.bootcamp-detail__curriculum small { margin-inline-start: 16px; color: var(--etra-public-muted); }
 @media (max-width: 1023px) {
   body:has(.bootcamp-detail__mobile-bar) .public-chat {
     bottom: calc(86px + env(safe-area-inset-bottom, 0px));

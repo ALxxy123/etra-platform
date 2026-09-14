@@ -73,36 +73,33 @@ describe('bootcamp cover policy', () => {
     }
   })
 
-  it('keeps the enrollment decision beside the programme introduction', () => {
+  it('keeps the enrollment decision before the long-form content', () => {
     const source = readFileSync(screenFile, 'utf8')
-    const headerStart = source.indexOf(
-      '<header className="bootcamp-detail__header">',
-    )
-    const headerEnd = source.indexOf('</header>', headerStart)
-    const decision = source.indexOf('<aside className="bootcamp-detail__side">')
+    const hero = source.indexOf('<section className="bp-hero"')
+    const decision = source.indexOf('<aside className="bootcamp-detail__side bp-card">')
+    const content = source.indexOf('<div className="bp-main">')
 
-    expect(headerStart).toBeGreaterThan(-1)
-    expect(decision).toBeGreaterThan(headerStart)
-    expect(decision).toBeLessThan(headerEnd)
+    expect(hero).toBeGreaterThan(-1)
+    // البطاقة تلي الترويسة وتسبق المحتوى الطويل: على الجوال تُقرأ قبله،
+    // وعلى الواسع تصعد فوق حافة الترويسة وتلتصق.
+    expect(decision).toBeGreaterThan(hero)
+    expect(decision).toBeLessThan(content)
   })
 
-  it('caps the banner so the decision stays near the top', () => {
+  it('caps the cover so the price stays near the top of the card', () => {
     /*
-     * الغلاف صار لافتةً **قبل** الترويسة بعد أن كان مدفوناً تحت الوصف كلّه.
-     * وما كان يحرسه الفحص السابق (ألّا يُدفع قرار التسجيل تحت صورة ضخمة)
-     * يحرسه الآن قيد الارتفاع: لافتة عريضة قصيرة لا صورة تملأ الشاشة.
+     * الغلاف رأس بطاقة الشراء. ارتفاعه مقيَّد حتى يبقى السعر وزرّ التسجيل
+     * قريبين من أعلى الشاشة مهما كانت نسبة البوستر المرفوع.
      */
     const css = readFileSync(
-      resolve(import.meta.dirname, 'bootcamps.css'),
+      resolve(import.meta.dirname, 'bootcamp-product.css'),
       'utf8',
     )
-    const block = css.slice(
-      css.indexOf('.bootcamp-detail__cover {'),
-      css.indexOf('.bootcamp-detail__cover--curated'),
-    )
+    const start = css.indexOf('.bp-card__media .bootcamp-detail__cover {')
+    const block = css.slice(start, css.indexOf('}', start))
 
-    expect(block).toContain('max-height: 280px')
-    expect(block).toContain('aspect-ratio: 1')
+    expect(start).toBeGreaterThan(-1)
+    expect(block).toContain('max-height: 320px')
   })
 
   it('drains colour from curated art only, never from an uploaded cover', () => {

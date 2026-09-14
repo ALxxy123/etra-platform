@@ -22,8 +22,8 @@ describe('قسم مميزات المعسكر', () => {
 
   it('كل ميزة تُعرض بنصّها لا بفهرسها', () => {
     const section = screen.slice(
-      screen.indexOf('bootcamp-detail__features'),
-      screen.indexOf('bootcamp-detail__grid'),
+      screen.indexOf('id="bootcamp-features-title"'),
+      screen.indexOf('bootcamp-partners-title'),
     )
     expect(section).toContain('course.features.map')
     expect(section).toContain('{feature}')
@@ -38,8 +38,13 @@ describe('قسم مميزات المعسكر', () => {
     expect(screen).toContain('<dt>النوع</dt>')
   })
 
-  it('شارة نوع التسليم في بطاقة الجانب تفرّق المسجّل بالميميّز', () => {
-    expect(screen).toContain('bootcamp-detail__mode--recorded')
+  it('نوع التسليم في الترويسة يفرّق المسجّل بأيقونته لا باللون وحده', () => {
+    const meta = screen.slice(
+      screen.indexOf('<ul className="bp-hero__meta">'),
+      screen.indexOf('</ul>', screen.indexOf('<ul className="bp-hero__meta">')),
+    )
+    expect(meta).toContain('<CirclePlay')
+    expect(meta).toContain('<Radio')
     expect(screen).toContain('معسكر مسجّل — يبدأ فور التسجيل')
     expect(screen).toContain('معسكر مباشر — جلسات بمواعيد')
   })
@@ -69,8 +74,8 @@ describe('مواعيد المعسكر في صفحة التفاصيل', () => {
 
   it('الموعد يُعرض في بطاقة الشراء لا في الحقائق وحدها', () => {
     const aside = screen.slice(
-      screen.indexOf('bootcamp-detail__mode'),
-      screen.indexOf('bootcamp-detail__price'),
+      screen.indexOf('<aside className="bootcamp-detail__side bp-card">'),
+      screen.indexOf('className="bootcamp-detail__price"'),
     )
     expect(aside).toContain('bootcamp-detail__dates')
     expect(aside).toContain('{dateRange ? (')

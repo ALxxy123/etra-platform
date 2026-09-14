@@ -1,5 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BadgeCheck, CalendarDays } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Award,
+  BookOpen,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  CirclePlay,
+  Clock,
+  KeyRound,
+  Radio,
+  Signal,
+  Users,
+} from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge } from "../components/Badge/Badge";
 import { Button } from "../components/Button/Button";
@@ -26,7 +40,7 @@ import {
   type Bootcamp,
 } from "../lib/bootcamps";
 import { isEtraSessionAuthed } from "../lib/cartStorage";
-import { formatArNumber } from "../lib/formatAr";
+import { formatArNumber, formatLessonsCount } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
 import { AnalyticsEvent, track } from "../../lib/analytics";
 import { CampCard } from "../components/CampCard/CampCard";
@@ -60,8 +74,22 @@ import {
   formatLevel,
 } from "./bootcampDetailContent";
 import "./bootcamps.css";
+import "./bootcamp-product.css";
+import { BootcampDescriptionSections } from "./BootcampDescription";
+import {
+  curriculumInsertionIndex,
+  descriptionSections,
+} from "./descriptionSections";
 
 const NO_BOOTCAMPS: Bootcamp[] = [];
+
+/** «وحدة واحدة» / «وحدتان» / «٣ وحدات» / «١١ وحدة». */
+function formatModulesCount(count: number): string {
+  if (count === 1) return "وحدة واحدة";
+  if (count === 2) return "وحدتان";
+  if (count >= 3 && count <= 10) return `${formatArNumber(count)} وحدات`;
+  return `${formatArNumber(count)} وحدة`;
+}
 const isEmptyBootcamps = (rows: Bootcamp[]) => rows.length === 0;
 const isMissingBootcamp = (bootcamp: Bootcamp | null) => bootcamp === null;
 
@@ -504,18 +532,6 @@ export function BootcampDetailPage() {
   const fullDescription = cleanBootcampDescription(course.description);
   const showFullDescription =
     fullDescription.length > 0 && fullDescription !== shortDescription;
-  const status = bootcamp.enrollmentOpen
-    ? course.comingSoon
-      ? "قريباً — التسجيل المبكر مفتوح"
-      : bootcamp.state === "RUNNING"
-        ? "جارٍ الآن"
-        : bootcamp.state === "AVAILABLE"
-          ? "متاح الآن"
-          : bootcamp.state === "ENDED"
-            ? "التسجيلات والمواد متاحة"
-            : "التسجيل مفتوح"
-    : action;
-
   async function buyNow() {
     if (!isEtraSessionAuthed()) {
       navigate(
@@ -592,111 +608,175 @@ export function BootcampDetailPage() {
     }
   }
 
+  const curriculum = bootcamp.curriculum ?? [];
+  const lessonTotal = curriculum.reduce(
+    (sum, module) => sum + module.lessons.length,
+    0,
+  );
+  const sections = showFullDescription
+    ? descriptionSections(fullDescription)
+    : [];
+  const curriculumAt = curriculumInsertionIndex(sections);
+  const isRecorded = course.deliveryMode === "RECORDED";
+
+  const curriculumSection =
+    curriculum.length > 0 ? (
+      <section
+        className="bp-section bp-curriculum"
+        aria-labelledby="bootcamp-curriculum-title"
+      >
+        <div className="bp-curriculum__head">
+          <h2 id="bootcamp-curriculum-title">منهج المعسكر</h2>
+          <p>
+            {formatModulesCount(curriculum.length)}
+            {lessonTotal > 0 ? ` · ${formatLessonsCount(lessonTotal)}` : null}
+          </p>
+        </div>
+        <div className="bp-modules">
+          {curriculum.map((module, index) => (
+            <details key={module.id} className="bp-module" open={index === 0}>
+              <summary>
+                <span className="bp-module__title">{module.title}</span>
+                {module.lessons.length > 0 ? (
+                  <span className="bp-module__count">
+                    {formatLessonsCount(module.lessons.length)}
+                  </span>
+                ) : null}
+                <ChevronDown
+                  className="bp-module__chevron"
+                  aria-hidden
+                  size={18}
+                  strokeWidth={2}
+                />
+              </summary>
+              {module.lessons.length > 0 ? (
+                <ol className="bp-lessons">
+                  {module.lessons.map((lesson) => (
+                    <li key={lesson.id}>
+                      <CirclePlay aria-hidden size={18} strokeWidth={1.8} />
+                      <span>{lesson.title}</span>
+                      {lesson.durationSeconds > 0 ? (
+                        <small>
+                          {formatContentDuration(lesson.durationSeconds / 60)}
+                        </small>
+                      ) : null}
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="bp-module__empty">
+                  ستُضاف تفاصيل الدروس لهذه الوحدة لاحقاً.
+                </p>
+              )}
+            </details>
+          ))}
+        </div>
+      </section>
+    ) : null;
+
   return (
-    <div className="bootcamp-detail">
-      <Container className="bootcamp-detail__frame">
-        <Link className="bootcamp-detail__back" to="/bootcamps">
-          كل المعسكرات ←
-        </Link>
+    <div className="bootcamp-detail bootcamp-product">
+      <section className="bp-hero" aria-labelledby="bootcamp-title">
+        <Container className="bp-frame bp-hero__frame">
+          <Link className="bp-back" to="/bootcamps">
+            <ArrowRight aria-hidden size={16} strokeWidth={2} />
+            كل المعسكرات
+          </Link>
 
-        {/* تسمية تصنيفية لا رقم: «01» كان ثابتاً في كل معسكر فلا يدلّ على شيء. */}
-        <p className="bootcamps-index">
-          معسكر / <span>{status}</span>
-        </p>
-
-        <header className="bootcamp-detail__header">
-          <div className="bootcamp-detail__overview">
-            <div className="bootcamp-detail__copy">
-              {/* النوع يُشتقّ لا يُكتب ثابتاً: «مباشر» على معسكر مسجّل ادّعاء
-                لا تعرفه القاعدة، ويظنّ المشتري أن جلساتها قادمة. */}
-              <p className="bootcamp-detail__eyebrow">
-                {course.deliveryMode === "RECORDED"
-                  ? "معسكر مسجّل — يبدأ فور التسجيل"
-                  : "معسكر تطبيقي مباشر"}
-              </p>
-              {/*
+          <div className="bp-hero__copy">
+            {/*
               الشراكة قبل العنوان لا بعد الوصف: «إترا × جامعة» هو ما يميّز
               هذا المعسكر عن غيره، ويُقرأ في الثانية الأولى أو لا يُقرأ.
             */}
-              {bootcamp.partners?.length ? (
-                <div className="bootcamp-detail__partnership">
-                  <PartnerLockup partners={bootcamp.partners} variant="hero" />
-                </div>
-              ) : null}
-              <h1>{course.title}</h1>
-              {/*
+            {bootcamp.partners?.length ? (
+              <div className="bootcamp-detail__partnership">
+                <PartnerLockup partners={bootcamp.partners} variant="hero" />
+              </div>
+            ) : null}
+            <h1 id="bootcamp-title">{course.title}</h1>
+            {/*
               وصف الأدمن ببنيته: كان يُعرض في `<p>` واحد، فالعناوين والنقاط
               التي يكتبها تظهر أسطراً متساوية بلا تمييز — جداراً من النصّ.
             */}
-              <PlainProse
-                className="bootcamp-detail__summary"
-                source={shortDescription}
-              />
+            <PlainProse className="bp-hero__summary" source={shortDescription} />
 
-              <dl className="bootcamp-detail__decision-facts">
-                {level ? (
-                  <div>
-                    <dt>المستوى</dt>
-                    <dd>{level}</dd>
-                  </div>
-                ) : null}
-                {cohortDuration ? (
-                  <div>
-                    <dt>مدة المعسكر</dt>
-                    <dd>{cohortDuration}</dd>
-                  </div>
-                ) : null}
-                {contentDuration ? (
-                  <div>
-                    <dt>مدة المحتوى</dt>
-                    <dd>{contentDuration}</dd>
-                  </div>
-                ) : null}
-                <div>
-                  <dt>الصيغة</dt>
-                  <dd>
-                    {course.deliveryMode === "RECORDED" ? "مسجّل" : "مباشر"}
-                  </dd>
-                </div>
-              </dl>
-            </div>
+            {/* كل حقيقة هنا مشتقّة من الخادم؛ ما لم يضبطه الأدمن لا يُصيَّر. */}
+            <ul className="bp-hero__meta">
+              {/* النوع يُشتقّ لا يُكتب ثابتاً: «مباشر» على معسكر مسجّل ادّعاء
+                  لا تعرفه القاعدة، ويظنّ المشتري أن جلساتها قادمة. */}
+              <li>
+                {isRecorded ? (
+                  <CirclePlay aria-hidden size={18} strokeWidth={1.8} />
+                ) : (
+                  <Radio aria-hidden size={18} strokeWidth={1.8} />
+                )}
+                {isRecorded
+                  ? "معسكر مسجّل — يبدأ فور التسجيل"
+                  : "معسكر مباشر — جلسات بمواعيد"}
+              </li>
+              {level ? (
+                <li>
+                  <Signal aria-hidden size={18} strokeWidth={1.8} />
+                  المستوى: {level}
+                </li>
+              ) : null}
+              {lessonTotal > 0 ? (
+                <li>
+                  <BookOpen aria-hidden size={18} strokeWidth={1.8} />
+                  {formatLessonsCount(lessonTotal)}
+                </li>
+              ) : null}
+              {cohortDuration ? (
+                <li>
+                  <Clock aria-hidden size={18} strokeWidth={1.8} />
+                  {cohortDuration}
+                </li>
+              ) : contentDuration ? (
+                <li>
+                  <Clock aria-hidden size={18} strokeWidth={1.8} />
+                  {contentDuration}
+                </li>
+              ) : null}
+              {course.hasCertificate === true ? (
+                <li>
+                  <Award aria-hidden size={18} strokeWidth={1.8} />
+                  شهادة إتمام
+                </li>
+              ) : null}
+            </ul>
+          </div>
+        </Container>
+      </section>
 
-            <div className="bootcamp-detail__banner">
-              <img
-                className={`bootcamp-detail__cover${cover.isUploaded ? "" : " bootcamp-detail__cover--curated"}`}
-                src={cover.src}
-                alt={cover.alt}
-                loading="eager"
-                decoding="async"
-                width={640}
-                height={640}
-              />
-            </div>
+      <Container className="bp-frame bp-layout">
+        <aside className="bootcamp-detail__side bp-card">
+          <div className="bp-card__media">
+            <img
+              className={`bootcamp-detail__cover${cover.isUploaded ? "" : " bootcamp-detail__cover--curated"}`}
+              src={cover.src}
+              alt={cover.alt}
+              loading="eager"
+              decoding="async"
+              width={640}
+              height={400}
+            />
           </div>
 
-          <aside className="bootcamp-detail__side">
-            {/* نوع التسليم يُقرأ هنا أوّلاً: «معسكر مسجّل» لا ينتظر جلسات،
-                و«مباشر» وعدٌ بمواعيد. نصّ مشتقّ من الخادم لا كلمة ثابتة. */}
-            <p
-              className={`bootcamp-detail__mode${course.deliveryMode === "RECORDED" ? " bootcamp-detail__mode--recorded" : ""}`}
-            >
-              {course.deliveryMode === "RECORDED"
-                ? "معسكر مسجّل — يبدأ فور التسجيل"
-                : "معسكر مباشر — جلسات بمواعيد"}
-            </p>
+          <div className="bp-card__body">
+            {badge ? (
+              <span className={`bp-card__status bp-card__status--${badge.tone}`}>
+                {badge.text}
+              </span>
+            ) : null}
             {/*
-              الموعد بجوار النوع والسعر لا في حقائق أسفل الصفحة وحدها: «متى
-              يبدأ؟» سؤال يسبق قرار الشراء، وقارئه كان يمرّ بالسعر والمميزات
-              كلّها قبل أن يجد الجواب. ولا يُصيَّر إن لم يضبط الأدمن تاريخاً.
+              الموعد بجوار السعر لا في حقائق أسفل الصفحة وحدها: «متى يبدأ؟»
+              سؤال يسبق قرار الشراء. ولا يُصيَّر إن لم يضبط الأدمن تاريخاً.
             */}
             {dateRange ? (
               <p className="bootcamp-detail__dates">
                 <CalendarDays aria-hidden size={16} strokeWidth={2} />
                 <span>{dateRange}</span>
               </p>
-            ) : null}
-            {badge ? (
-              <span className="bootcamp-detail__status">{badge.text}</span>
             ) : null}
             {/*
               التسعير من `bootcampPricing` كالبطاقة تماماً. كان يُحسب هنا
@@ -706,7 +786,7 @@ export function BootcampDetailPage() {
             <p className="bootcamp-detail__price">
               {pricing.kind === "free" ? (
                 <>
-                  <span>مجاناً</span>
+                  <span className="bootcamp-detail__price-now">مجاناً</span>
                   {pricing.compareAt !== null ? (
                     <span className="bootcamp-detail__price-before">
                       <SaudiRiyalAmount
@@ -755,12 +835,6 @@ export function BootcampDetailPage() {
                 </>
               )}
             </p>
-            <p className="bootcamp-detail__policy">
-              <strong>مدة الوصول: </strong>
-              {course.deliveryMode === "RECORDED"
-                ? "شهران تقويميان من تفعيل تسجيلك."
-                : "شهران تقويميان من بدء المعسكر أو تفعيل تسجيلك، أيهما أحدث."}
-            </p>
 
             {bootcamp.state === "ENDED" ? (
               <p className="bootcamp-detail__note">
@@ -769,16 +843,6 @@ export function BootcampDetailPage() {
                 كاملةً.
               </p>
             ) : null}
-
-            {/*
-              الخصم يُشهَر قبل الدفع لا بعده.
-              كان الطالب يشتري بالسعر الكامل وهو لا يدري أن له خصماً — النسبة
-              لا تظهر إلا في صفحة التوثيق. ولا يُعرض للمعسكر المجاني: لا خصم
-              على صفر.
-            */}
-            {pricing.kind === "free" ? null : (
-              <StudentDiscountNotice subject="هذا المعسكر" />
-            )}
 
             {/*
               خطّ الكوبون: يظهر بعد «سجّل الآن» قبل أي تحويل لبوابة الدفع.
@@ -837,6 +901,60 @@ export function BootcampDetailPage() {
             ) : null}
 
             {/*
+              الخصم يُشهَر قبل الدفع لا بعده.
+              كان الطالب يشتري بالسعر الكامل وهو لا يدري أن له خصماً — النسبة
+              لا تظهر إلا في صفحة التوثيق. ولا يُعرض للمعسكر المجاني: لا خصم
+              على صفر.
+            */}
+            {pricing.kind === "free" ? null : (
+              <StudentDiscountNotice subject="هذا المعسكر" />
+            )}
+
+            <div className="bp-card__includes">
+              <h2>يشمل التسجيل</h2>
+              <ul>
+                <li>
+                  <KeyRound aria-hidden size={17} strokeWidth={1.8} />
+                  <span>
+                    <strong>مدة الوصول: </strong>
+                    {isRecorded
+                      ? "شهران تقويميان من تفعيل تسجيلك."
+                      : "شهران تقويميان من بدء المعسكر أو تفعيل تسجيلك، أيهما أحدث."}
+                  </span>
+                </li>
+                {lessonTotal > 0 ? (
+                  <li>
+                    <BookOpen aria-hidden size={17} strokeWidth={1.8} />
+                    <span>
+                      {formatLessonsCount(lessonTotal)}
+                      {isRecorded ? " تشاهدها بوتيرتك" : ""}
+                    </span>
+                  </li>
+                ) : null}
+                {course.hasCertificate === true ? (
+                  <li>
+                    <Award aria-hidden size={17} strokeWidth={1.8} />
+                    <span>شهادة إتمام معسكر</span>
+                  </li>
+                ) : null}
+                {/*
+                  سعة لم يضبطها الأدمن تعني **مقاعد مفتوحة** لا سعةً مجهولة،
+                  فلا صفّ لها.
+                */}
+                {bootcamp.seatsLeft !== null ? (
+                  <li>
+                    <Users aria-hidden size={17} strokeWidth={1.8} />
+                    <span>
+                      {bootcamp.seatsLeft === 0
+                        ? "اكتملت المقاعد"
+                        : `${formatArNumber(bootcamp.seatsLeft)} مقعداً متبقياً`}
+                    </span>
+                  </li>
+                ) : null}
+              </ul>
+            </div>
+
+            {/*
               كانت هنا جملة قاطعة تنفي الاسترداد بعد انطلاق المعسكر، وهي
               تُغلق باباً تفتحه سياسة الاسترجاع المنشورة (حالات الإلغاء
               من المنصة، والعطل التقني، وما تُلزم به أنظمة التجارة). صفحةٌ
@@ -844,7 +962,7 @@ export function BootcampDetailPage() {
             */}
             {pricing.kind === "free" ? null : (
               <p className="bootcamp-detail__policy">
-                {course.deliveryMode === "RECORDED"
+                {isRecorded
                   ? "يمكن طلب الاسترداد خلال ٣ أيام من الشراء وفق شروط السياسة — "
                   : bootcamp.refundable
                     ? "الاسترداد متاح حتى موعد انطلاق المعسكر وفق السياسة — "
@@ -852,179 +970,161 @@ export function BootcampDetailPage() {
                 <Link to="/refund-policy">اطّلع على سياسة الاسترجاع</Link>
               </p>
             )}
-          </aside>
-        </header>
+          </div>
+        </aside>
 
-        {bootcamp.curriculum && bootcamp.curriculum.length > 0 ? (
-          <section className="bootcamp-detail__curriculum" aria-labelledby="bootcamp-curriculum-title">
-            <h2 id="bootcamp-curriculum-title">منهج المعسكر</h2>
-            <p>تعرّف على الوحدات والدروس قبل التسجيل.</p>
-            {bootcamp.curriculum.map((module) => (
-              <details key={module.id}>
-                <summary>{module.title}</summary>
-                {module.lessons.length > 0 ? <ul>{module.lessons.map((lesson) => (
-                  <li key={lesson.id}><span>{lesson.title}</span>{lesson.durationSeconds > 0 ? <small>{formatContentDuration(lesson.durationSeconds / 60)}</small> : null}</li>
-                ))}</ul> : <p>ستُضاف تفاصيل الدروس لهذه الوحدة لاحقاً.</p>}
-              </details>
-            ))}
-          </section>
-        ) : null}
-        {showFullDescription ? (
-          <section
-            className="bootcamp-detail__about"
-            aria-labelledby="bootcamp-about-title"
-          >
-            <p className="bootcamps-index">عن المعسكر</p>
-            <h2 id="bootcamp-about-title">ما الذي ستتعلّمه؟</h2>
-            <PlainProse
-              className="bootcamp-detail__desc"
-              source={fullDescription}
-            />
-          </section>
-        ) : null}
+        <div className="bp-main">
+          {sections.length > 0 || curriculumSection ? (
+            <nav className="bp-nav" aria-label="أقسام المعسكر">
+              {sections.length > 0 ? (
+                <a href="#bootcamp-about-title">عن المعسكر</a>
+              ) : null}
+              {curriculumSection ? (
+                <a href="#bootcamp-curriculum-title">المنهج</a>
+              ) : null}
+              <a href="#bootcamp-information-title">معلومات المعسكر</a>
+            </nav>
+          ) : null}
 
-        {/*
-          مميزات المعسكر كما كتبها الأدمن. لا قسم بلا مميزات: شبكة فراغ
-          بلا محتوى أسوأ من غياب القسم. تسبق الحقائق: هي ما يُقنع الزائر
-          بالشراء، والحقائق تفاصيل قراره بعد الإقناع.
-        */}
-        {course.features?.length ? (
-          <section
-            className="bootcamp-detail__features"
-            aria-labelledby="bootcamp-features-title"
-          >
-            <p className="bootcamps-index" id="bootcamp-features-title">
-              مميزات المعسكر
-            </p>
-            <ul className="bootcamp-detail__features-list">
-              {course.features.map((feature) => (
-                <li key={feature}>
-                  <BadgeCheck aria-hidden size={20} strokeWidth={2} />
-                  <span>{feature}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
+          <BootcampDescriptionSections
+            sections={sections.slice(0, curriculumAt)}
+            firstId="bootcamp-about-title"
+          />
+          {curriculumSection}
+          <BootcampDescriptionSections sections={sections.slice(curriculumAt)} />
 
-        {bootcamp.partners?.length ? (
-          <section
-            className="bootcamp-detail__partners"
-            aria-labelledby="bootcamp-partners-title"
-          >
-            <p className="bootcamps-index" id="bootcamp-partners-title">
-              {bootcamp.partners.length > 1 ? "عن الشركاء" : "عن الشريك"}
-            </p>
-            <ul className="bootcamp-detail__partners-list">
-              {bootcamp.partners.map((partner) => (
-                <li key={partner.id} className="bootcamp-detail__partner">
-                  <PartnerLogo partner={partner} size="lg" />
-                  <div className="bootcamp-detail__partner-copy">
-                    <p className="bootcamp-detail__partner-role">
-                      {PARTNERSHIP_LABELS[partner.type]}
-                    </p>
-                    <h2 className="bootcamp-detail__partner-name">
-                      {partner.name}
-                    </h2>
-                    {partner.bio ? (
-                      <p className="bootcamp-detail__partner-bio">
-                        {partner.bio}
+          {/*
+            مميزات المعسكر كما كتبها الأدمن. لا قسم بلا مميزات: شبكة فراغ
+            بلا محتوى أسوأ من غياب القسم.
+          */}
+          {course.features?.length ? (
+            <section
+              className="bp-section"
+              aria-labelledby="bootcamp-features-title"
+            >
+              <h2 id="bootcamp-features-title">مميزات المعسكر</h2>
+              <ul className="bp-checks bp-checks--grid">
+                {course.features.map((feature) => (
+                  <li key={feature}>
+                    <span className="bp-checks__mark" aria-hidden>
+                      <Check size={14} strokeWidth={2.6} />
+                    </span>
+                    <span>{feature}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {bootcamp.partners?.length ? (
+            <section
+              className="bp-section bootcamp-detail__partners"
+              aria-labelledby="bootcamp-partners-title"
+            >
+              <h2 id="bootcamp-partners-title">
+                {bootcamp.partners.length > 1 ? "عن الشركاء" : "عن الشريك"}
+              </h2>
+              <ul className="bootcamp-detail__partners-list">
+                {bootcamp.partners.map((partner) => (
+                  <li key={partner.id} className="bootcamp-detail__partner">
+                    <PartnerLogo partner={partner} size="lg" />
+                    <div className="bootcamp-detail__partner-copy">
+                      <p className="bootcamp-detail__partner-role">
+                        {PARTNERSHIP_LABELS[partner.type]}
                       </p>
-                    ) : null}
-                    <p className="bootcamp-detail__partner-links">
-                      {partner.hasPage ? (
-                        <Link to={`/partners/${partner.slug}`}>
-                          معسكرات {partner.name}
-                        </Link>
+                      <h3 className="bootcamp-detail__partner-name">
+                        {partner.name}
+                      </h3>
+                      {partner.bio ? (
+                        <p className="bootcamp-detail__partner-bio">
+                          {partner.bio}
+                        </p>
                       ) : null}
-                      {partner.websiteUrl ? (
-                        <a
-                          href={partner.websiteUrl}
-                          target="_blank"
-                          rel={partnerLinkRel(partner.type)}
-                        >
-                          الموقع الرسمي
-                        </a>
-                      ) : null}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
+                      <p className="bootcamp-detail__partner-links">
+                        {partner.hasPage ? (
+                          <Link to={`/partners/${partner.slug}`}>
+                            معسكرات {partner.name}
+                          </Link>
+                        ) : null}
+                        {partner.websiteUrl ? (
+                          <a
+                            href={partner.websiteUrl}
+                            target="_blank"
+                            rel={partnerLinkRel(partner.type)}
+                          >
+                            الموقع الرسمي
+                          </a>
+                        ) : null}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
-        <div className="bootcamp-detail__grid">
-          <dl className="bootcamp-detail__facts">
-            <div>
-              <dt>النوع</dt>
-              <dd>
-                {course.deliveryMode === "RECORDED"
-                  ? "معسكر مسجّل — متاح فوراً"
-                  : "معسكر مباشر"}
-              </dd>
-            </div>
-            {/*
-              المواعيد والمدّة لا يُصيَّران إلا إن وُجدا. المعسكر المسجّل لا
-              مواعيد له، فصفٌّ يقول «التواريخ قريباً» يَعِد بإعلانٍ لن يأتي —
-              وصفّ «النوع» أعلاه يقول أصلاً إنه متاح فوراً.
-            */}
-            {dateRange ? (
+          <section
+            className="bp-section bp-info"
+            aria-labelledby="bootcamp-information-title"
+          >
+            <h2 id="bootcamp-information-title">معلومات المعسكر</h2>
+            <dl className="bootcamp-detail__facts">
               <div>
-                <dt>المواعيد</dt>
-                <dd>{dateRange}</dd>
+                <dt>النوع</dt>
+                <dd>{isRecorded ? "معسكر مسجّل — متاح فوراً" : "معسكر مباشر"}</dd>
               </div>
-            ) : null}
-            {cohortDuration ? (
-              <div>
-                <dt>المدة</dt>
-                <dd>{cohortDuration}</dd>
-              </div>
-            ) : null}
-            {contentDuration ? (
-              <div>
-                <dt>مدة المحتوى</dt>
-                <dd>{contentDuration}</dd>
-              </div>
-            ) : null}
-            {bootcamp.mentor ? (
-              <div>
-                <dt>المرشد</dt>
-                <dd>{bootcamp.mentor.fullName}</dd>
-              </div>
-            ) : null}
-            {bootcamp.partners?.length ? (
-              <div>
-                <dt>الشراكة</dt>
-                <dd>{partnershipLine(bootcamp.partners)}</dd>
-              </div>
-            ) : null}
-            {/*
-              يُصيَّر حين يقرّه الأدمن وحده. غيابه لا يقول «بلا شهادة» صراحةً:
-              صفٌّ سلبي يبدو عيباً في المعسكر أكثر مما يُعلِم الزائر بشيء.
-            */}
-            {course.hasCertificate === true ? (
-              <div>
-                <dt>الشهادة</dt>
-                <dd>يوجد شهادة إتمام معسكر</dd>
-              </div>
-            ) : null}
-            {/*
-              سعة لم يضبطها الأدمن تعني **مقاعد مفتوحة** لا سعةً مجهولة:
-              «السعة تُعلن قريباً» كانت تُقرأ كأن التسجيل ينتظر إعلاناً، فتصدّ
-              مشترياً بابُه مفتوح.
-            */}
-            {bootcamp.seatsLeft !== null ? (
-              <div>
-                <dt>المقاعد</dt>
-                <dd>
-                  {bootcamp.seatsLeft === 0
-                    ? "اكتملت المقاعد"
-                    : `${formatArNumber(bootcamp.seatsLeft)} مقعداً متبقياً`}
-                </dd>
-              </div>
-            ) : null}
-          </dl>
+              {/*
+                المواعيد والمدّة لا يُصيَّران إلا إن وُجدا. المعسكر المسجّل لا
+                مواعيد له، فصفٌّ يقول «التواريخ قريباً» يَعِد بإعلانٍ لن يأتي.
+              */}
+              {dateRange ? (
+                <div>
+                  <dt>المواعيد</dt>
+                  <dd>{dateRange}</dd>
+                </div>
+              ) : null}
+              {cohortDuration ? (
+                <div>
+                  <dt>المدة</dt>
+                  <dd>{cohortDuration}</dd>
+                </div>
+              ) : null}
+              {contentDuration ? (
+                <div>
+                  <dt>مدة المحتوى</dt>
+                  <dd>{contentDuration}</dd>
+                </div>
+              ) : null}
+              {level ? (
+                <div>
+                  <dt>المستوى</dt>
+                  <dd>{level}</dd>
+                </div>
+              ) : null}
+              {bootcamp.mentor ? (
+                <div>
+                  <dt>المرشد</dt>
+                  <dd>{bootcamp.mentor.fullName}</dd>
+                </div>
+              ) : null}
+              {bootcamp.partners?.length ? (
+                <div>
+                  <dt>الشراكة</dt>
+                  <dd>{partnershipLine(bootcamp.partners)}</dd>
+                </div>
+              ) : null}
+              {/*
+                يُصيَّر حين يقرّه الأدمن وحده. غيابه لا يقول «بلا شهادة» صراحةً:
+                صفٌّ سلبي يبدو عيباً في المعسكر أكثر مما يُعلِم الزائر بشيء.
+              */}
+              {course.hasCertificate === true ? (
+                <div>
+                  <dt>الشهادة</dt>
+                  <dd>يوجد شهادة إتمام معسكر</dd>
+                </div>
+              ) : null}
+            </dl>
+          </section>
         </div>
       </Container>
 

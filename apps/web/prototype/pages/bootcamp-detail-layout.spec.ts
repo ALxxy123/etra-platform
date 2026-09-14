@@ -12,6 +12,10 @@ import { describe, expect, it } from "vitest";
 
 const cssFile = resolve(import.meta.dirname, "bootcamps.css");
 const css = readFileSync(cssFile, "utf8");
+const productCss = readFileSync(
+  resolve(import.meta.dirname, "bootcamp-product.css"),
+  "utf8",
+);
 
 function rule(selector: string): string {
   const start = css.indexOf(`${selector} {`);
@@ -24,6 +28,8 @@ describe("تخطيط صفحة التفاصيل", () => {
     expect(rule(".bootcamp-detail__frame")).toContain(
       "min(var(--etra-public-max), 1320px)",
     );
+    // صفحة المنتج تستعمل السقف نفسه لترويستها وتخطيطها.
+    expect(productCss).toContain("1320px)");
   });
 
   it("نقطة انكسار واحدة: لا ١٠٨٠ ولا ٨٢٠ لتخطيط التفاصيل", () => {
@@ -35,11 +41,14 @@ describe("تخطيط صفحة التفاصيل", () => {
   });
 
   it("بطاقة التسجيل تلصق من ١٠٢٤px وشريط الجوال تحتها — لا منطقة وسطى", () => {
-    const wide = css.slice(css.indexOf("@media (min-width: 1024px)"));
+    const wide = productCss.slice(productCss.indexOf("@media (min-width: 1024px)"));
     expect(wide).toContain("position: sticky");
 
     const narrow = css.slice(css.indexOf("@media (max-width: 1023px)"));
     expect(narrow).toContain(".bootcamp-detail__mobile-bar");
+    // ولا نقطة انكسار أخرى لتخطيط العمودين في صفحة المنتج.
+    expect(productCss).toContain("@media (max-width: 1023px)");
+    expect(productCss).not.toMatch(/@media \((?:min|max)-width: (?:1080|1081|820)px\)/);
   });
 
   it("الحقائق بطاقة auto-fit لا جدول بحدود nth-child", () => {
@@ -53,17 +62,17 @@ describe("تخطيط صفحة التفاصيل", () => {
     expect(css.match(/\.bootcamp-detail__price \{/g)).toHaveLength(1);
   });
 
-  it("الغلاف صورة قرار صغيرة مربعة لا لافتة تدفع العنوان أسفل الطية", () => {
-    const cover = rule(".bootcamp-detail__cover");
-    expect(cover).toContain("max-height: 280px");
-    expect(cover).toContain("aspect-ratio: 1");
+  it("الغلاف في بطاقة الشراء بنسبته الأصلية — لا قصّ يبتر نصّ البوستر", () => {
+    const start = productCss.indexOf(".bootcamp-product .bp-card__media .bootcamp-detail__cover {");
+    expect(start).toBeGreaterThanOrEqual(0);
+    const cover = productCss.slice(start, productCss.indexOf("}", start));
     expect(cover).toContain("object-fit: contain");
+    expect(cover).toContain("max-height: 320px");
     expect(cover).not.toContain("filter:");
   });
 
-  it("يجمع ملخص القرار والغلاف في بطاقة واحدة قبل المحتوى الطويل", () => {
-    expect(rule(".bootcamp-detail__overview")).toContain(
-      "grid-template-columns: minmax(0, 1fr) minmax(180px, 280px)",
-    );
+  it("بطاقة الشراء تصعد فوق حافة الترويسة ولا تُدفن تحت الوصف", () => {
+    expect(productCss).toContain("margin-block-start: calc(-1 * var(--bp-lift))");
+    expect(productCss).toMatch(/--bp-lift: 300px/);
   });
 });

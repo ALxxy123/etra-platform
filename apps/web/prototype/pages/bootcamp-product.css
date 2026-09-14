@@ -1,0 +1,803 @@
+/*
+ * صفحة منتج المعسكر.
+ *
+ * ترويسة داكنة بهوية إترا تحمل العنوان والوعد، وبطاقة شراء بيضاء تصعد فوق
+ * حافّتها وتلتصق أثناء القراءة — فالسعر والزرّ في مرمى العين من أول الصفحة
+ * إلى آخرها. تحتها عمود قراءة واحد: ما ستتعلّمه، المنهج، الجمهور، التفاصيل.
+ */
+
+.bootcamp-product {
+  --bp-ink: #17141f;
+  --bp-body: #4a4458;
+  --bp-muted: #6b6479;
+  --bp-line: #e7e3ee;
+  --bp-violet: #5234b7;
+  --bp-violet-soft: #ece6fb;
+  --bp-surface: #f8f7fb;
+  --bp-card-w: 380px;
+  --bp-gap: 56px;
+  --bp-lift: 300px;
+  --bp-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  padding-block: 0 clamp(72px, 9vw, 120px);
+  background: var(--bp-surface);
+  color: var(--bp-ink);
+}
+
+.bootcamp-product ::selection {
+  background: #d9cbff;
+  color: #1a1030;
+}
+
+.bootcamp-product :is(a, button, summary):focus-visible {
+  outline: 3px solid #9b7fe6;
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.bootcamp-product [id] {
+  scroll-margin-block-start: 24px;
+}
+
+/* سقف صفحة التفاصيل نفسه (١٣٢٠px) يغلب إطار الموقع التحريري الأعرض. */
+.bootcamp-product .etra-container.bp-frame {
+  max-width: min(var(--etra-public-max, 1840px), 1320px);
+}
+
+/* ── الترويسة ── */
+
+.bp-hero {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  padding-block: 28px 72px;
+  background:
+    radial-gradient(70% 120% at 100% 0%, rgba(82, 52, 183, 0.5), transparent 62%),
+    radial-gradient(50% 90% at 0% 100%, rgba(158, 89, 205, 0.22), transparent 70%),
+    #120c21;
+  color: #fff;
+}
+
+/* حلقتان رفيعتان من هوية إترا — عمق بلا زخرفة صاخبة. */
+.bp-hero::before,
+.bp-hero::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  border: 1px solid rgba(190, 166, 245, 0.16);
+  pointer-events: none;
+}
+
+.bp-hero::before {
+  inset-inline-end: -140px;
+  inset-block-start: -220px;
+  width: 560px;
+  height: 560px;
+}
+
+.bp-hero::after {
+  inset-inline-end: -40px;
+  inset-block-start: -120px;
+  width: 360px;
+  height: 360px;
+}
+
+.bp-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #b9b0cf;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: color 160ms ease;
+}
+
+.bp-back:hover {
+  color: #fff;
+}
+
+.bp-hero__copy {
+  margin-block-start: 28px;
+}
+
+.bp-hero__copy .bootcamp-detail__partnership {
+  margin-block-end: 18px;
+}
+
+.bp-hero h1 {
+  max-width: 24ch;
+  margin: 0;
+  color: #fff;
+  font-size: clamp(30px, 3.6vw, 50px);
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+
+.bp-hero__summary {
+  max-width: 62ch;
+  margin-block-start: 18px;
+  color: #cdc4e4;
+}
+
+.bp-hero__summary p {
+  margin: 0;
+  color: inherit;
+  font-size: 17px;
+  line-height: 1.95;
+}
+
+.bp-hero__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 26px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bp-hero__meta li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #ebe6f6;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.bp-hero__meta svg {
+  flex: none;
+  color: #b89df2;
+}
+
+/* ── التخطيط ── */
+
+.bp-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--bp-card-w);
+  gap: var(--bp-gap);
+  align-items: start;
+}
+
+.bp-main {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+
+/* ── بطاقة الشراء ── */
+
+.bootcamp-product .bp-card {
+  grid-column: 2;
+  grid-row: 1;
+  margin-block-start: calc(-1 * var(--bp-lift));
+  padding: 0;
+  overflow: hidden;
+  background: #fff;
+  border: 0;
+  border-radius: 16px;
+  box-shadow:
+    0 1px 2px rgba(18, 12, 33, 0.06),
+    0 24px 56px -18px rgba(18, 12, 33, 0.28);
+}
+
+/* الغلاف بنسبته الأصلية: بوستر الأدمن يحمل نصّاً، والقصّ يبتر اسمه. */
+.bp-card__media {
+  background: #eee9f9;
+}
+
+.bootcamp-product .bp-card__media .bootcamp-detail__cover {
+  width: 100%;
+  height: auto;
+  max-height: 320px;
+  aspect-ratio: auto;
+  object-fit: contain;
+  background: transparent;
+}
+
+.bp-card__body {
+  display: grid;
+  gap: 14px;
+  padding: 24px;
+}
+
+.bp-card__status {
+  justify-self: start;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.bp-card__status--success {
+  background: rgba(15, 122, 74, 0.1);
+  color: #0d6b41;
+}
+
+.bp-card__status--brand {
+  background: var(--bp-violet-soft);
+  color: var(--bp-violet);
+}
+
+.bp-card__status--warning {
+  background: #fff1d6;
+  color: #7c5000;
+}
+
+.bp-card__status--gray {
+  background: #efedf2;
+  color: #524c5c;
+}
+
+.bootcamp-product .bootcamp-detail__dates {
+  margin: 0;
+}
+
+.bootcamp-product .bootcamp-detail__price {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 0;
+}
+
+.bootcamp-product .bootcamp-detail__price-now {
+  color: var(--bp-ink);
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.bootcamp-product .bootcamp-detail__note {
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bp-surface);
+  color: var(--bp-body);
+  font-size: 14px;
+}
+
+.bootcamp-product .bootcamp-detail__action {
+  min-height: 54px;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.bootcamp-product .bootcamps-error {
+  margin: 0;
+  font-size: 14px;
+}
+
+.bp-card__includes {
+  margin-block-start: 6px;
+  padding-block-start: 18px;
+  border-block-start: 1px solid var(--bp-line);
+}
+
+.bp-card__includes h2 {
+  margin: 0 0 12px;
+  color: var(--bp-ink);
+  font-size: 15px;
+  font-weight: 750;
+}
+
+.bp-card__includes ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bp-card__includes li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--bp-body);
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.bp-card__includes svg {
+  flex: none;
+  margin-block-start: 3px;
+  color: var(--bp-violet);
+}
+
+.bootcamp-product .bootcamp-detail__policy {
+  margin: 0;
+  color: var(--bp-muted);
+  font-size: 13px;
+  line-height: 1.85;
+}
+
+.bootcamp-product .bootcamp-detail__policy a {
+  color: var(--bp-violet);
+  text-underline-offset: 4px;
+}
+
+/* ── التنقّل بين الأقسام ── */
+
+.bp-nav {
+  display: flex;
+  gap: 28px;
+  overflow-x: auto;
+  border-block-end: 1px solid var(--bp-line);
+  scrollbar-width: none;
+}
+
+.bp-nav a {
+  flex: none;
+  padding-block: 20px 14px;
+  border-block-end: 2px solid transparent;
+  margin-block-end: -1px;
+  color: #5f5873;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: color 160ms ease, border-color 160ms ease;
+}
+
+.bp-nav a:hover {
+  color: var(--bp-violet);
+  border-color: var(--bp-violet);
+}
+
+/* ── الأقسام ── */
+
+.bp-section {
+  padding-block: 40px;
+  border-block-end: 1px solid var(--bp-line);
+}
+
+.bp-main > .bp-section:last-child {
+  border-block-end: 0;
+  padding-block-end: 0;
+}
+
+.bp-section h2 {
+  margin: 0 0 20px;
+  color: var(--bp-ink);
+  font-size: clamp(22px, 2.2vw, 28px);
+  font-weight: 800;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+
+.bp-prose p {
+  max-width: 70ch;
+  margin: 0 0 10px;
+  color: var(--bp-body);
+  font-size: 16.5px;
+  line-height: 2;
+}
+
+.bp-prose p:last-child {
+  margin-block-end: 0;
+}
+
+.bp-prose--lead p:first-child {
+  color: var(--bp-ink);
+  font-size: 19px;
+  font-weight: 650;
+}
+
+/* «ماذا ستتعلّم» لوحة واحدة لا بطاقات متكرّرة: الوعد الرئيسي للمعسكر. */
+.bp-section--learn {
+  margin-block: 32px;
+  padding: 32px;
+  background: #fff;
+  border: 1px solid var(--bp-line);
+  border-radius: 16px;
+}
+
+.bp-section--learn + .bp-section,
+.bp-section--learn + .bp-curriculum {
+  padding-block-start: 8px;
+}
+
+.bp-topics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px 36px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bp-topics li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.bp-topics svg {
+  flex: none;
+  margin-block-start: 5px;
+  color: var(--bp-violet);
+}
+
+.bp-topics h3,
+.bp-note h3 {
+  margin: 0 0 4px;
+  color: var(--bp-ink);
+  font-size: 16.5px;
+  font-weight: 750;
+  line-height: 1.6;
+}
+
+.bp-topics p,
+.bp-note p {
+  margin: 0;
+  color: var(--bp-muted);
+  font-size: 15px;
+  line-height: 1.85;
+}
+
+.bp-kv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 36px;
+  margin: 0;
+}
+
+.bp-kv > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 14px;
+  border-block-end: 1px solid var(--bp-line);
+}
+
+.bp-kv dt {
+  flex: none;
+  color: var(--bp-muted);
+  font-size: 14.5px;
+}
+
+.bp-kv dd {
+  margin: 0;
+  color: var(--bp-ink);
+  font-size: 15px;
+  font-weight: 650;
+  text-align: end;
+}
+
+.bp-note {
+  margin-block-start: 24px;
+  padding: 20px 22px;
+  background: #fff;
+  border: 1px solid var(--bp-line);
+  border-radius: 14px;
+}
+
+.bp-checks {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bp-checks--grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 36px;
+}
+
+.bp-checks li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  color: var(--bp-ink);
+  font-size: 16px;
+  line-height: 1.85;
+}
+
+.bp-checks__mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-block-start: 3px;
+  border-radius: 50%;
+  background: var(--bp-violet-soft);
+  color: var(--bp-violet);
+}
+
+.bp-bullets {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-inline-start: 22px;
+  color: var(--bp-body);
+  font-size: 16px;
+  line-height: 1.9;
+}
+
+.bp-bullets li::marker {
+  color: var(--bp-violet);
+}
+
+/* ── المنهج ── */
+
+.bp-curriculum__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-block-end: 20px;
+}
+
+.bp-curriculum__head h2 {
+  margin: 0;
+}
+
+.bp-curriculum__head p {
+  margin: 0;
+  color: var(--bp-muted);
+  font-size: 14.5px;
+}
+
+.bp-modules {
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--bp-line);
+  border-radius: 14px;
+}
+
+.bp-module + .bp-module {
+  border-block-start: 1px solid var(--bp-line);
+}
+
+.bp-module summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 22px;
+  color: var(--bp-ink);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.6;
+  list-style: none;
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.bp-module summary::-webkit-details-marker {
+  display: none;
+}
+
+.bp-module summary:hover {
+  background: #faf8fe;
+}
+
+.bp-module__title {
+  flex: 1;
+  min-width: 0;
+}
+
+.bp-module__count {
+  flex: none;
+  color: var(--bp-muted);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.bp-module__chevron {
+  flex: none;
+  color: var(--bp-muted);
+  transition: transform 220ms var(--bp-ease);
+}
+
+.bp-module[open] .bp-module__chevron {
+  transform: rotate(180deg);
+}
+
+.bp-lessons {
+  margin: 0;
+  padding: 0 22px 8px;
+  list-style: none;
+}
+
+.bp-lessons li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-block: 13px;
+  border-block-start: 1px solid #f0edf5;
+  color: #3d3848;
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.bp-lessons svg {
+  flex: none;
+  color: #8a76c9;
+}
+
+.bp-lessons small {
+  margin-inline-start: auto;
+  color: var(--bp-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.bp-module__empty {
+  margin: 0;
+  padding: 0 22px 18px;
+  color: var(--bp-muted);
+  font-size: 14.5px;
+}
+
+/* ── معلومات المعسكر ── */
+
+.bootcamp-product .bp-info .bootcamp-detail__facts {
+  gap: 0 36px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.bootcamp-product .bp-info .bootcamp-detail__facts > div {
+  gap: 4px;
+  padding: 14px 0;
+  background: transparent;
+  border: 0;
+  border-block-end: 1px solid var(--bp-line);
+  border-radius: 0;
+}
+
+.bootcamp-product .bp-info .bootcamp-detail__facts dt {
+  color: var(--bp-muted);
+  font-size: 13.5px;
+}
+
+.bootcamp-product .bp-info .bootcamp-detail__facts dd {
+  color: var(--bp-ink);
+  font-size: 15.5px;
+  font-weight: 650;
+}
+
+/* ── الحركة: لحظة دخول واحدة للترويسة والبطاقة ── */
+
+@media (prefers-reduced-motion: no-preference) {
+  .bp-hero__copy,
+  .bootcamp-product .bp-card {
+    animation: bp-rise 620ms var(--bp-ease) both;
+  }
+
+  .bootcamp-product .bp-card {
+    animation-delay: 90ms;
+  }
+}
+
+@keyframes bp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+/* ── الشاشات الواسعة: البطاقة تلتصق ── */
+
+@media (min-width: 1024px) {
+  .bp-hero__copy {
+    max-width: calc(100% - var(--bp-card-w) - var(--bp-gap));
+    min-height: 330px;
+  }
+
+  .bootcamp-product .bp-card {
+    position: sticky;
+    inset-block-start: 24px;
+  }
+}
+
+/* ── تحت ١٠٢٤: عمود واحد، البطاقة بعد الترويسة، وشريط الجوال يحمل الزرّ ── */
+
+@media (max-width: 1023px) {
+  /* مساحة بقدر شريط الجوال الثابت حتى لا يغطّي آخر سطر. */
+  .bootcamp-product {
+    --bp-lift: 44px;
+    padding-block-end: 120px;
+  }
+
+  .bp-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .bp-main,
+  .bootcamp-product .bp-card {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .bootcamp-product .bp-card {
+    width: 100%;
+    max-width: 560px;
+    justify-self: center;
+  }
+}
+
+@media (max-width: 640px) {
+  .bp-hero {
+    padding-block: 20px 64px;
+  }
+
+  .bp-hero__copy {
+    margin-block-start: 20px;
+  }
+
+  .bp-hero h1 {
+    font-size: 28px;
+  }
+
+  .bp-hero__summary p {
+    font-size: 15.5px;
+  }
+
+  .bp-hero__meta {
+    gap: 10px 18px;
+    margin-block-start: 22px;
+  }
+
+  .bp-hero__meta li {
+    font-size: 14px;
+  }
+
+  .bp-card__body {
+    padding: 20px;
+  }
+
+  .bootcamp-product .bootcamp-detail__price-now {
+    font-size: 34px;
+  }
+
+  .bp-nav {
+    gap: 22px;
+  }
+
+  .bp-section {
+    padding-block: 32px;
+  }
+
+  .bp-section--learn {
+    margin-block: 24px;
+    padding: 22px 20px;
+  }
+
+  .bp-section h2 {
+    font-size: 22px;
+  }
+
+  .bp-prose--lead p:first-child {
+    font-size: 17px;
+  }
+
+  .bp-topics,
+  .bp-kv,
+  .bp-checks--grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bp-topics {
+    gap: 18px;
+  }
+
+  .bp-module summary {
+    padding: 16px;
+  }
+
+  .bp-lessons {
+    padding-inline: 16px;
+  }
+}
