@@ -59,6 +59,8 @@ import {
   type OtpChallenge,
 } from '../lib/backendData'
 import { OtpForm } from '../components/OtpForm/OtpForm'
+import { EnrollmentContext } from '../components/EnrollmentContext/EnrollmentContext'
+import { authPath, bootcampSlugFromReturnPath, clearAuthIntent, readAuthIntent, safeReturnPath, saveAuthIntent } from '../lib/enrollmentIntent'
 import { backendErrorMessage, backendPost } from '../lib/backendClient'
 import {
   discountLines,
@@ -1308,10 +1310,16 @@ export function RegisterPage() {
   const [formError, setFormError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [otpChallenge, setOtpChallenge] = useState<OtpChallenge | null>(null)
-  const nextPath = searchParams.get('next')
+  const nextPath = safeReturnPath(searchParams.get('next'))
+
+  const googleLogin = () => {
+    saveAuthIntent(nextPath)
+    startGoogleLogin()
+  }
 
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (isSubmitting) return
     const fd = new FormData(e.currentTarget)
     const fullName = String(fd.get('name') ?? '').trim()
     const email = String(fd.get('email') ?? '').trim()
@@ -1370,12 +1378,14 @@ export function RegisterPage() {
       <div className="register-page">
         <div className="register-page__card">
           <h1 className="register-page__title">تأكيد بريدك</h1>
+          <EnrollmentContext nextPath={nextPath} />
           <OtpForm
             email={otpChallenge.email}
             purpose={otpChallenge.purpose}
             emailSent={otpChallenge.emailSent}
             onVerified={(session) => {
               saveBackendSession(session)
+              clearAuthIntent()
               if (
                 nextPath &&
                 nextPath.startsWith('/') &&
@@ -1399,17 +1409,19 @@ export function RegisterPage() {
     <div className="register-page">
       <div className="register-page__card">
         <h1 className="register-page__title">تسجيل حساب جديد</h1>
+        <EnrollmentContext nextPath={nextPath} />
         <form className="register-page__form" onSubmit={onSubmit}>
           <InputField
             id="register-name"
             name="name"
             label="الاسم"
             autoComplete="name"
+            required
             placeholder=""
           />
           <div className="register-page__field">
             <label className="etra-field__label" htmlFor="register-phone">
-              رقم الجوال
+              رقم الجوال (اختياري)
             </label>
             <div className="register-page__phone-row">
               <select
@@ -1437,6 +1449,7 @@ export function RegisterPage() {
             label="البريد الإلكتروني"
             type="email"
             autoComplete="email"
+            required
             error={emailError || undefined}
             /*
              * التلميح دائم لا يظهر عند الخطأ فقط: الفخّ يقع لحظة **الكتابة**،
@@ -1465,6 +1478,9 @@ export function RegisterPage() {
                 className="etra-input register-page__pw-input"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="new-password"
+                required
+                minLength={8}
+                aria-describedby="register-password-hint"
               />
               <button
                 type="button"
@@ -1477,6 +1493,7 @@ export function RegisterPage() {
                 <IconEye open={showPassword} />
               </button>
             </div>
+            <p id="register-password-hint" className="auth-field-hint">٨ أحرف على الأقل، تتضمن حرفاً كبيراً وحرفاً صغيراً ورقماً.</p>
           </div>
           <label className="register-page__terms">
             <input type="checkbox" name="terms" required />
@@ -1485,11 +1502,11 @@ export function RegisterPage() {
               <Link to="/privacy">سياسة الخصوصية</Link>
             </span>
           </label>
-          <button type="submit" className="register-page__submit">
-            {isSubmitting ? 'جارٍ التسجيل...' : 'تسجيل'}
+          <button type="submit" className="register-page__submit" disabled={isSubmitting}>
+            {isSubmitting ? 'جارٍ التسجيل...' : 'إنشاء الحساب'}
           </button>
           {formError ? (
-            <p className="register-page__error">{formError}</p>
+            <p className="register-page__error" role="alert">{formError}</p>
           ) : null}
         </form>
         <div className="register-page__divider" role="separator">
@@ -1498,13 +1515,14 @@ export function RegisterPage() {
         <button
           type="button"
           className="register-page__google"
-          onClick={startGoogleLogin}
+          onClick={googleLogin}
+          disabled={isSubmitting}
         >
           <RegisterGoogleMark />
           استخدام Google
         </button>
         <p className="register-page__login-hint">
-          لديك حساب؟ <Link to="/login">تسجيل دخول</Link>
+          لديك حساب؟ <Link to={authPath('/login', nextPath)}>تسجيل دخول</Link>
         </p>
       </div>
     </div>
@@ -1516,8 +1534,14 @@ export function LoginPage() {
   const [searchParams] = useSearchParams()
   const asMentor = searchParams.get('as') === 'mentor'
   const asAmbassador = searchParams.get('as') === 'ambassador'
-  const nextPath = searchParams.get('next')
   const googleResult = searchParams.get('google')
+  const [googleNextPath] = useState(() => readAuthIntent())
+  const nextPath = safeReturnPath(searchParams.get('next')) ?? (googleResult ? googleNextPath : null)
+  const enrollmentContext = Boolean(bootcampSlugFromReturnPath(nextPath))
+  const googleLogin = () => {
+    saveAuthIntent(nextPath)
+    startGoogleLogin()
+  }
   const [showPassword, setShowPassword] = useState(false)
   const [emailError, setEmailError] = useState('')
   const [formError, setFormError] = useState('')
@@ -1566,7 +1590,8 @@ export function LoginPage() {
       .then((session) => {
         if (cancelled) return
         saveBackendSession(session)
-        navigate(dashboardPathForRole(roleFromBackend(session.user.role)), {
+        clearAuthIntent()
+        navigate(nextPath ?? dashboardPathForRole(roleFromBackend(session.user.role)), {
           replace: true,
         })
       })
@@ -1581,11 +1606,12 @@ export function LoginPage() {
     return () => {
       cancelled = true
     }
-  }, [googleResult, navigate, searchParams])
+  }, [googleResult, navigate, searchParams, nextPath])
 
   /** ينهي الدخول: يحفظ الجلسة ويوجّه حسب الدور أو المسار المطلوب. */
   const completeLogin = (session: BackendSession) => {
     saveBackendSession(session)
+    clearAuthIntent()
     const role = roleFromBackend(session.user.role)
     if (nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//')) {
       navigate(nextPath)
@@ -1596,6 +1622,7 @@ export function LoginPage() {
 
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (isSubmitting) return
     const fd = new FormData(e.currentTarget)
     const email = String(fd.get('email') ?? '').trim()
     const password = String(fd.get('password') ?? '')
@@ -1643,6 +1670,7 @@ export function LoginPage() {
                 ? 'تأكيد بريدك'
                 : 'رمز تسجيل الدخول'}
             </h1>
+            <EnrollmentContext nextPath={nextPath} />
             <OtpForm
               email={otpChallenge.email}
               purpose={otpChallenge.purpose}
@@ -1668,7 +1696,8 @@ export function LoginPage() {
             <span className="login-page__kicker">مرحباً بعودتك</span>
           ) : null}
           <h1 className="login-page__title">{loginTitle}</h1>
-          <p className="login-page__role-switch">
+          <EnrollmentContext nextPath={nextPath} />
+          {!enrollmentContext && <p className="login-page__role-switch">
             {asMentor ? (
               <>
                 لست مرشد؟ <Link to="/login">أدخل كمتعلم</Link>
@@ -1684,7 +1713,7 @@ export function LoginPage() {
                 <Link to="/login?as=mentor">كمرشد</Link>
               </>
             )}
-          </p>
+          </p>}
           <form className="login-page__form" onSubmit={onSubmit}>
             <InputField
               id="login-email"
@@ -1692,6 +1721,7 @@ export function LoginPage() {
               label="البريد الإلكتروني"
               type="email"
               autoComplete="email"
+              required
               error={emailError || undefined}
               onChange={() => {
                 if (emailError) setEmailError('')
@@ -1708,6 +1738,7 @@ export function LoginPage() {
                   className="etra-input login-page__pw-input"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
+                  required
                 />
                 <button
                   type="button"
@@ -1726,15 +1757,15 @@ export function LoginPage() {
                 بسلوك لا يقع. مدّة الجلسة يحكمها `AUTH.REFRESH_TOKEN_TTL`
                 وحده. يعود المربّع حين يقبل الباكند مدّة اختيارية. */}
             <div className="login-page__options">
-              <Link to="/reset-password" className="login-page__forgot">
+              <Link to={authPath('/reset-password', nextPath)} className="login-page__forgot">
                 نسيت كلمة المرور؟
               </Link>
             </div>
-            <button type="submit" className="login-page__submit">
+            <button type="submit" className="login-page__submit" disabled={isSubmitting}>
               {isSubmitting ? 'جارٍ الدخول...' : 'تسجيل الدخول'}
             </button>
             {formError ? (
-              <p className="register-page__error">{formError}</p>
+              <p className="register-page__error" role="alert">{formError}</p>
             ) : null}
           </form>
           {!asMentor ? (
@@ -1745,7 +1776,7 @@ export function LoginPage() {
               <button
                 type="button"
                 className="login-page__google"
-                onClick={startGoogleLogin}
+                onClick={googleLogin}
                 disabled={isSubmitting}
               >
                 <RegisterGoogleMark />
@@ -1875,6 +1906,8 @@ export function ResetPasswordPage() {
 }
 
 function ResetPasswordRequest() {
+  const [searchParams] = useSearchParams()
+  const nextPath = safeReturnPath(searchParams.get('next'))
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const [sent, setSent] = useState(false)
@@ -1886,7 +1919,9 @@ function ResetPasswordRequest() {
     setBusy(true)
     setFormError(null)
     try {
-      await requestPasswordResetInBackend(email.trim())
+      const slug = bootcampSlugFromReturnPath(nextPath)
+      const emailNext = slug && /^[a-zA-Z0-9\u0600-\u06ff_-]+$/.test(slug) ? `/bootcamps/${slug}` : undefined
+      await requestPasswordResetInBackend(email.trim(), emailNext)
       setSent(true)
     } catch (error) {
       setFormError(
@@ -1928,7 +1963,7 @@ function ResetPasswordRequest() {
               كلمة المرور.
             </p>
             <Button
-              to="/login"
+              to={authPath('/login', nextPath)}
               variant="primary"
               block
               style={{ marginTop: 16 }}
@@ -1974,7 +2009,7 @@ function ResetPasswordRequest() {
               className="etra-small"
               style={{ marginTop: 16, textAlign: 'center' }}
             >
-              تذكرت كلمة المرور؟ <Link to="/login">تسجيل الدخول</Link>
+              تذكرت كلمة المرور؟ <Link to={authPath('/login', nextPath)}>تسجيل الدخول</Link>
             </p>
           </form>
         )}
@@ -1993,6 +2028,8 @@ function validateNewPassword(password: string): string | null {
 }
 
 function ResetPasswordConfirm({ token }: { token: string }) {
+  const [searchParams] = useSearchParams()
+  const nextPath = safeReturnPath(searchParams.get('next'))
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false)
@@ -2052,7 +2089,7 @@ function ResetPasswordConfirm({ token }: { token: string }) {
               تم تغيير كلمة المرور بنجاح
             </h3>
             <Button
-              to="/login"
+              to={authPath('/login', nextPath)}
               variant="primary"
               block
               style={{ marginTop: 16 }}

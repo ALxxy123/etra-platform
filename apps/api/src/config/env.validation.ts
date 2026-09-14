@@ -57,12 +57,6 @@ export const envSchema = z.object({
   MAIL_FROM: z.string().optional(),
   LIFECYCLE_MODE: z.enum(['off', 'dry-run', 'live']).default('off'),
   LIFECYCLE_UNSUBSCRIBE_SECRET: z.string().min(32).optional(),
-
-  // تنبيهات الفريق عند انضمام مشترك جديد (أدمن + مرشد المعسكر). الافتراض `on`:
-  // هذه رسائل تشغيلية، لا تخضع لتدرّج `LIFECYCLE_MODE` ولا لتفضيلات المتعلّم.
-  STAFF_ALERTS: z.enum(['on', 'off']).default('on'),
-  // عناوين إضافية تصلها التنبيهات بجانب حسابات الأدمن، مفصولة بفواصل.
-  STAFF_ALERT_EMAILS: z.string().optional(),
   MAIL_WEBHOOK_URL: z.string().url().optional(),
   MAIL_WEBHOOK_TOKEN: z.string().min(8).optional(),
 

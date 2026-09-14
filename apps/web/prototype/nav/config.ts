@@ -65,6 +65,7 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/student/certificates", label: "الشهادات", icon: GraduationCap },
       { to: "/student/achievements", label: "إنجازاتي", icon: Trophy },
+      { to: "/student/portfolio", label: "ملف الإنجاز", icon: FileText },
       // مدخل مستقلّ: التوثيق فعل يُطلب مرّة ويُجدَّد سنوياً، وإخفاؤه داخل
       // الملف الشخصي كان سيعني خصماً لا يعرف أحد كيف يفعّله.
       { to: "/student/verification", label: "التوثيق الطلابي", icon: BadgeCheck },

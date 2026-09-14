@@ -127,6 +127,7 @@ const StudentBootcampDetail = lazyNamed(studentBootcamps, 'StudentBootcampDetail
 const StudentBootcamps = lazyNamed(studentBootcamps, 'StudentBootcamps')
 const StudentVerification = lazyNamed(() => import('./pages/studentVerification'), 'StudentVerification')
 const StudentInvoices = lazyNamed(() => import('./pages/studentInvoices'), 'StudentInvoices')
+const StudentPortfolio = lazyNamed(() => import('./pages/StudentPortfolio'), 'StudentPortfolio')
 const collaborationScreens = () => import('./pages/collaborationScreens')
 const StudentChat = lazyNamed(collaborationScreens, 'StudentChat')
 const MentorChat = lazyNamed(collaborationScreens, 'MentorChat')
@@ -267,6 +268,7 @@ export function AppRoutes() {
           */}
           <Route path="invoices" element={<StudentInvoices />} />
           <Route path="achievements" element={<StudentAchievements />} />
+          <Route path="portfolio" element={<StudentPortfolio />} />
           <Route path="verification" element={<StudentVerification />} />
           <Route path="community" element={<StudentCommunity />} />
           <Route path="community/:id" element={<StudentThreadDetail />} />

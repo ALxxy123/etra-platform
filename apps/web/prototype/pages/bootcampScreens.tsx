@@ -54,6 +54,11 @@ import { bootcampPricing } from "../lib/bootcampPricing";
 import { newestPublishedId } from "../lib/productCatalogue";
 import { useInteractiveCatalogue } from "../lib/useInteractiveCatalogue";
 import { BootcampResourceState } from "./editorial/BootcampResourceState";
+import {
+  cleanBootcampDescription,
+  formatContentDuration,
+  formatLevel,
+} from "./bootcampDetailContent";
 import "./bootcamps.css";
 
 const NO_BOOTCAMPS: Bootcamp[] = [];
@@ -493,16 +498,22 @@ export function BootcampDetailPage() {
   // كلاهما `null` حين لا يضبط الأدمن تاريخين — وعندها لا يُصيَّر شيء.
   const dateRange = formatBootcampRange(bootcamp);
   const cohortDuration = formatCohortDuration(bootcamp);
+  const contentDuration = formatContentDuration(course.durationMinutes);
+  const level = formatLevel(course.level);
+  const shortDescription = cleanBootcampDescription(course.shortDescription);
+  const fullDescription = cleanBootcampDescription(course.description);
+  const showFullDescription =
+    fullDescription.length > 0 && fullDescription !== shortDescription;
   const status = bootcamp.enrollmentOpen
     ? course.comingSoon
       ? "قريباً — التسجيل المبكر مفتوح"
       : bootcamp.state === "RUNNING"
-      ? "جارٍ الآن"
-      : bootcamp.state === "AVAILABLE"
-        ? "متاح الآن"
-        : bootcamp.state === "ENDED"
-          ? "التسجيلات والمواد متاحة"
-          : "التسجيل مفتوح"
+        ? "جارٍ الآن"
+        : bootcamp.state === "AVAILABLE"
+          ? "متاح الآن"
+          : bootcamp.state === "ENDED"
+            ? "التسجيلات والمواد متاحة"
+            : "التسجيل مفتوح"
     : action;
 
   async function buyNow() {
@@ -540,7 +551,7 @@ export function BootcampDetailPage() {
         if (!(err instanceof BackendError && err.status === 409)) throw err;
       }
       track(AnalyticsEvent.ENROLL_FREE, { courseId: course.id });
-      navigate("/student/bootcamps");
+      navigate(`/student/bootcamps/${course.id}`);
     } catch (err) {
       setError(backendErrorMessage(err, "تعذّر التسجيل. حاول مجدداً."));
       setBusy(false);
@@ -593,51 +604,74 @@ export function BootcampDetailPage() {
           معسكر / <span>{status}</span>
         </p>
 
-        {/*
-          الغلاف لافتةً أعلى الصفحة لا صورةً أسفل النصّ. كان يقع بعد الوصف
-          كلّه فيصل إليه القارئ بعد شاشتين — والأدمن يصمّم بوستراً ليُرى أوّلاً
-          لا ليُدفن. وارتفاعه مقيَّد حتى يبقى قرار التسجيل قريباً من أعلى.
-        */}
-        <div className="bootcamp-detail__banner">
-          <img
-            className={`bootcamp-detail__cover${cover.isUploaded ? "" : " bootcamp-detail__cover--curated"}`}
-            src={cover.src}
-            alt={cover.alt}
-            loading="eager"
-            decoding="async"
-            width={1600}
-            height={900}
-          />
-        </div>
-
         <header className="bootcamp-detail__header">
-          <div className="bootcamp-detail__copy">
-            {/* النوع يُشتقّ لا يُكتب ثابتاً: «مباشر» على معسكر مسجّل ادّعاء
+          <div className="bootcamp-detail__overview">
+            <div className="bootcamp-detail__copy">
+              {/* النوع يُشتقّ لا يُكتب ثابتاً: «مباشر» على معسكر مسجّل ادّعاء
                 لا تعرفه القاعدة، ويظنّ المشتري أن جلساتها قادمة. */}
-            <p className="bootcamp-detail__eyebrow">
-              {course.deliveryMode === "RECORDED"
-                ? "معسكر مسجّل — يبدأ فور التسجيل"
-                : "معسكر تطبيقي مباشر"}
-            </p>
-            {/*
+              <p className="bootcamp-detail__eyebrow">
+                {course.deliveryMode === "RECORDED"
+                  ? "معسكر مسجّل — يبدأ فور التسجيل"
+                  : "معسكر تطبيقي مباشر"}
+              </p>
+              {/*
               الشراكة قبل العنوان لا بعد الوصف: «إترا × جامعة» هو ما يميّز
               هذا المعسكر عن غيره، ويُقرأ في الثانية الأولى أو لا يُقرأ.
             */}
-            {bootcamp.partners?.length ? (
-              <div className="bootcamp-detail__partnership">
-                <PartnerLockup partners={bootcamp.partners} variant="hero" />
-              </div>
-            ) : null}
-            <h1>{course.title}</h1>
-            {/*
+              {bootcamp.partners?.length ? (
+                <div className="bootcamp-detail__partnership">
+                  <PartnerLockup partners={bootcamp.partners} variant="hero" />
+                </div>
+              ) : null}
+              <h1>{course.title}</h1>
+              {/*
               وصف الأدمن ببنيته: كان يُعرض في `<p>` واحد، فالعناوين والنقاط
               التي يكتبها تظهر أسطراً متساوية بلا تمييز — جداراً من النصّ.
             */}
-            <PlainProse
-              className="bootcamp-detail__desc"
-              source={course.description ?? course.shortDescription}
-              fallback="تفاصيل البرنامج ستُنشر قريباً."
-            />
+              <PlainProse
+                className="bootcamp-detail__summary"
+                source={shortDescription}
+              />
+
+              <dl className="bootcamp-detail__decision-facts">
+                {level ? (
+                  <div>
+                    <dt>المستوى</dt>
+                    <dd>{level}</dd>
+                  </div>
+                ) : null}
+                {cohortDuration ? (
+                  <div>
+                    <dt>مدة المعسكر</dt>
+                    <dd>{cohortDuration}</dd>
+                  </div>
+                ) : null}
+                {contentDuration ? (
+                  <div>
+                    <dt>مدة المحتوى</dt>
+                    <dd>{contentDuration}</dd>
+                  </div>
+                ) : null}
+                <div>
+                  <dt>الصيغة</dt>
+                  <dd>
+                    {course.deliveryMode === "RECORDED" ? "مسجّل" : "مباشر"}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <div className="bootcamp-detail__banner">
+              <img
+                className={`bootcamp-detail__cover${cover.isUploaded ? "" : " bootcamp-detail__cover--curated"}`}
+                src={cover.src}
+                alt={cover.alt}
+                loading="eager"
+                decoding="async"
+                width={640}
+                height={640}
+              />
+            </div>
           </div>
 
           <aside className="bootcamp-detail__side">
@@ -722,8 +756,10 @@ export function BootcampDetailPage() {
               )}
             </p>
             <p className="bootcamp-detail__policy">
-              <strong>مدة الوصول: شهران تقويميان.</strong> تبدأ من بدء المعسكر
-              أو من تفعيل تسجيلك، أيهما أحدث — وفي المعسكر المسجّل من التفعيل.
+              <strong>مدة الوصول: </strong>
+              {course.deliveryMode === "RECORDED"
+                ? "شهران تقويميان من تفعيل تسجيلك."
+                : "شهران تقويميان من بدء المعسكر أو تفعيل تسجيلك، أيهما أحدث."}
             </p>
 
             {bootcamp.state === "ENDED" ? (
@@ -818,6 +854,34 @@ export function BootcampDetailPage() {
             )}
           </aside>
         </header>
+
+        {bootcamp.curriculum && bootcamp.curriculum.length > 0 ? (
+          <section className="bootcamp-detail__curriculum" aria-labelledby="bootcamp-curriculum-title">
+            <h2 id="bootcamp-curriculum-title">منهج المعسكر</h2>
+            <p>تعرّف على الوحدات والدروس قبل التسجيل.</p>
+            {bootcamp.curriculum.map((module) => (
+              <details key={module.id}>
+                <summary>{module.title}</summary>
+                {module.lessons.length > 0 ? <ul>{module.lessons.map((lesson) => (
+                  <li key={lesson.id}><span>{lesson.title}</span>{lesson.durationSeconds > 0 ? <small>{formatContentDuration(lesson.durationSeconds / 60)}</small> : null}</li>
+                ))}</ul> : <p>ستُضاف تفاصيل الدروس لهذه الوحدة لاحقاً.</p>}
+              </details>
+            ))}
+          </section>
+        ) : null}
+        {showFullDescription ? (
+          <section
+            className="bootcamp-detail__about"
+            aria-labelledby="bootcamp-about-title"
+          >
+            <p className="bootcamps-index">عن المعسكر</p>
+            <h2 id="bootcamp-about-title">ما الذي ستتعلّمه؟</h2>
+            <PlainProse
+              className="bootcamp-detail__desc"
+              source={fullDescription}
+            />
+          </section>
+        ) : null}
 
         {/*
           مميزات المعسكر كما كتبها الأدمن. لا قسم بلا مميزات: شبكة فراغ
@@ -917,10 +981,18 @@ export function BootcampDetailPage() {
                 <dd>{cohortDuration}</dd>
               </div>
             ) : null}
-            <div>
-              <dt>المرشد</dt>
-              <dd>{bootcamp.mentor?.fullName ?? "يُعلن قريباً"}</dd>
-            </div>
+            {contentDuration ? (
+              <div>
+                <dt>مدة المحتوى</dt>
+                <dd>{contentDuration}</dd>
+              </div>
+            ) : null}
+            {bootcamp.mentor ? (
+              <div>
+                <dt>المرشد</dt>
+                <dd>{bootcamp.mentor.fullName}</dd>
+              </div>
+            ) : null}
             {bootcamp.partners?.length ? (
               <div>
                 <dt>الشراكة</dt>
@@ -942,16 +1014,16 @@ export function BootcampDetailPage() {
               «السعة تُعلن قريباً» كانت تُقرأ كأن التسجيل ينتظر إعلاناً، فتصدّ
               مشترياً بابُه مفتوح.
             */}
-            <div>
-              <dt>المقاعد</dt>
-              <dd>
-                {bootcamp.seatsLeft === null
-                  ? "مقاعد مفتوحة"
-                  : bootcamp.seatsLeft === 0
+            {bootcamp.seatsLeft !== null ? (
+              <div>
+                <dt>المقاعد</dt>
+                <dd>
+                  {bootcamp.seatsLeft === 0
                     ? "اكتملت المقاعد"
                     : `${formatArNumber(bootcamp.seatsLeft)} مقعداً متبقياً`}
-              </dd>
-            </div>
+                </dd>
+              </div>
+            ) : null}
           </dl>
         </div>
       </Container>

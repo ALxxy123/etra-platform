@@ -101,8 +101,8 @@ describe('bootcamp cover policy', () => {
       css.indexOf('.bootcamp-detail__cover--curated'),
     )
 
-    expect(block).toContain('max-height: 380px')
-    expect(block).toContain('aspect-ratio: 16 / 6')
+    expect(block).toContain('max-height: 280px')
+    expect(block).toContain('aspect-ratio: 1')
   })
 
   it('drains colour from curated art only, never from an uploaded cover', () => {

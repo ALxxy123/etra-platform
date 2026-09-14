@@ -19,10 +19,10 @@
   width: 100%;
   max-width: 720px;
   padding: clamp(24px, 4vw, 42px);
-  border-radius: 28px;
+  border-radius: 16px;
   background: var(--etra-public-paper-bright, #fffdf8);
   border: 1px solid rgba(17, 16, 22, 0.08);
-  box-shadow: 0 24px 64px rgba(38, 12, 91, 0.14);
+  box-shadow: none;
 }
 
 /* بطاقة الدخول المقسومة: النموذج + لوحة الهوية */
@@ -51,10 +51,7 @@
   font-size: clamp(22px, 2.5vw, 30px);
   font-weight: var(--fw-bold);
   line-height: 1.35;
-  background: linear-gradient(135deg, #4d2fb0, #8040c9);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--etra-public-ink, #17141f);
 }
 
 .login-page__title {
@@ -757,7 +754,7 @@
   }
 
   .login-page__brand {
-    order: -1;
+    order: 1;
     padding: 24px;
     gap: 14px;
   }
@@ -774,6 +771,15 @@
   .login-page__brand-quote {
     display: none;
   }
+}
+
+.auth-field-hint { margin-top: 8px; color: #5b5268; font-size: 13px; line-height: 1.8; }
+.register-page__submit:disabled, .login-page__submit:disabled { opacity: .65; cursor: wait; }
+.register-page :is(input, select), .login-page input { font-size: 16px; }
+.register-page :is(button, a):focus-visible, .login-page :is(button, a):focus-visible { outline: 2px solid #5234b7; outline-offset: 4px; }
+@media (max-width: 640px) {
+  .login-page__brand { display: none; }
+  .login-page__card, .register-page__card { padding: 24px 20px; }
 }
 
 @media (max-width: 900px) {

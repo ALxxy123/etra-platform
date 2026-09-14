@@ -1,0 +1,167 @@
+.programme-finder {
+  scroll-margin-top: 88px;
+  padding-block: clamp(58px, 8vw, 104px);
+  color: var(--etra-public-paper-bright);
+  background: var(--etra-public-ink);
+}
+
+.programme-finder__layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.7fr) minmax(360px, 1fr);
+  gap: clamp(30px, 6vw, 88px);
+}
+
+.programme-finder .editorial-index {
+  color: #cbb8f2;
+}
+
+.programme-finder__intro h2 {
+  max-width: 14ch;
+  margin-block: 12px 16px;
+  font-size: clamp(34px, 4vw, 58px);
+  line-height: 1.45;
+}
+
+.programme-finder__intro > p:last-child {
+  max-width: 48ch;
+  color: #c9c5cf;
+  line-height: 1.9;
+}
+
+.programme-finder__form {
+  display: grid;
+  gap: 18px;
+  padding: clamp(22px, 3vw, 34px);
+  color: var(--etra-public-ink);
+  background: var(--etra-public-paper-bright);
+  border-radius: 12px;
+}
+
+.programme-finder__form label {
+  display: grid;
+  gap: 8px;
+}
+.programme-finder__form label span {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.programme-finder__form :where(input, select) {
+  width: 100%;
+  min-height: 50px;
+  padding-inline: 14px;
+  color: var(--etra-public-ink);
+  background: transparent;
+  border: 1px solid var(--etra-public-rule);
+  border-radius: 7px;
+  font: inherit;
+}
+
+.programme-finder__form :where(input, select):focus-visible,
+.programme-finder__empty-actions :where(button, a):focus-visible {
+  outline: 3px solid #b49ae9;
+  outline-offset: 2px;
+}
+
+.programme-finder__form button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.programme-finder__results {
+  grid-column: 1 / -1;
+}
+.programme-finder__results > h3 {
+  margin-block-end: 18px;
+  font-size: 24px;
+}
+.programme-finder__prompt {
+  margin: 0;
+  color: #aaa5b0;
+}
+
+.programme-finder__cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.programme-finder__card {
+  padding: 22px;
+  color: var(--etra-public-ink);
+  background: var(--etra-public-paper-bright);
+  border-radius: 10px;
+}
+
+.programme-finder__level {
+  color: var(--etra-public-violet);
+  font-size: 12px;
+  font-weight: 800;
+}
+.programme-finder__card h4 {
+  margin-block: 8px 14px;
+  font-size: 21px;
+  line-height: 1.5;
+}
+.programme-finder__card ul {
+  margin: 0 0 18px;
+  padding-inline-start: 20px;
+  color: var(--etra-public-muted);
+  line-height: 1.8;
+}
+.programme-finder__card a {
+  color: var(--etra-public-violet);
+  font-weight: 800;
+}
+
+.programme-finder__empty {
+  padding: 24px;
+  border: 1px solid #5b5661;
+  border-radius: 10px;
+}
+.programme-finder__empty h3 {
+  margin-block-end: 8px;
+}
+.programme-finder__empty p {
+  color: #c9c5cf;
+  line-height: 1.8;
+}
+.programme-finder__empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block-start: 18px;
+}
+.programme-finder__empty-actions :where(button, a) {
+  color: #fff;
+  background: transparent;
+  border: 0;
+  border-block-end: 1px solid currentColor;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+@media (max-width: 820px) {
+  .programme-finder__layout {
+    grid-template-columns: 1fr;
+  }
+  .programme-finder__intro h2 {
+    max-width: 18ch;
+  }
+  .programme-finder__results {
+    grid-column: auto;
+  }
+  .programme-finder__cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .programme-finder__form {
+    padding: 18px;
+  }
+  .programme-finder__form .editorial-button {
+    width: 100%;
+  }
+}

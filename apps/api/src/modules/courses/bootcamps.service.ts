@@ -62,8 +62,16 @@ export interface BootcampView extends BootcampAvailability {
   } | null;
   /** الجهات الشريكة بترتيب العرض — مصفوفة فارغة لمعسكر بلا شريك. */
   partners: BootcampPartnerView[];
+  /** Public outline only; lesson bodies, media and resources never enter this projection. */
+  curriculum?: PublicCurriculumModule[];
   /** لا يُكشف إلا لمن اشترى — انظر `revealJoinLink`. */
   discordUrl?: string | null;
+}
+
+export interface PublicCurriculumModule {
+  id: string;
+  title: string;
+  lessons: Array<{ id: string; title: string; durationSeconds: number }>;
 }
 
 export interface BootcampPartnerView {
@@ -148,6 +156,23 @@ const BOOTCAMP_INCLUDE = {
   partners: PARTNERS_INCLUDE,
 } as const;
 
+const PUBLIC_DETAIL_INCLUDE = {
+  ...BOOTCAMP_INCLUDE,
+  modules: {
+    where: { deletedAt: null },
+    orderBy: { order: 'asc' },
+    select: {
+      id: true,
+      title: true,
+      lessons: {
+        where: { deletedAt: null },
+        orderBy: { order: 'asc' },
+        select: { id: true, title: true, durationSeconds: true },
+      },
+    },
+  },
+} as const;
+
 function toMentorView(mentor: MentorRow | null): BootcampView['mentor'] {
   if (!mentor) return null;
   const { mentorPublishedAt, ...rest } = mentor;
@@ -187,7 +212,7 @@ export class BootcampsService {
   async getBySlug(slug: string, viewerId?: string): Promise<BootcampView> {
     const bootcamp = await this.prisma.course.findFirst({
       where: { slug, kind: 'BOOTCAMP', status: 'PUBLISHED', deletedAt: null },
-      include: BOOTCAMP_INCLUDE,
+      include: PUBLIC_DETAIL_INCLUDE,
     });
     if (!bootcamp) throw new NotFoundException('المعسكر غير موجود');
 
@@ -198,7 +223,11 @@ export class BootcampsService {
         : Promise.resolve(false),
     ]);
 
-    return this.toView(bootcamp, counts.get(bootcamp.id) ?? 0, enrolled);
+    const { modules, ...course } = bootcamp;
+    return {
+      ...this.toView(course, counts.get(bootcamp.id) ?? 0, enrolled),
+      curriculum: modules,
+    };
   }
 
   /**

@@ -23,8 +23,8 @@ describe('صفحة نتيجة الدفع — الاستطلاع', () => {
   })
 
   /** الحالات من `enum PaymentStatus` الفعلي — لا حالات مخترعة. */
-  it('تنهي الاستطلاع عند PAID أو FAILED فقط', () => {
-    expect(source).toContain("found.status === 'PAID' || found.status === 'FAILED'")
+  it('تنهي الاستطلاع عند PAID أو FAILED أو REFUNDED', () => {
+    expect(source).toContain("found.status === 'PAID' || found.status === 'FAILED' || found.status === 'REFUNDED'")
   })
 
   /** المهلة هي ما يمنع استطلاعاً أبدياً عند ٤٠٤ أو انقطاع الشبكة. */

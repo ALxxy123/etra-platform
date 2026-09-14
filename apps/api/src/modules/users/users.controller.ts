@@ -13,6 +13,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ROLES } from '@etra/constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { userListWhere } from './user-list-filter';
 import { UsersService } from './users.service';
 import {
   AssignMentorDto,
@@ -48,11 +49,12 @@ export class UsersController {
     @Query('page') page = '1',
     @Query('pageSize') pageSize = '20',
     @Query('role') role?: string,
+    @Query('q') q?: string,
   ) {
     return this.usersService.list({
-      page: Number(page),
-      pageSize: Number(pageSize),
-      where: role ? { role: role as never } : undefined,
+      page: Number(page) || 1,
+      pageSize: Number(pageSize) || 20,
+      where: userListWhere({ role, q }),
     });
   }
 

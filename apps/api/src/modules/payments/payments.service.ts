@@ -10,7 +10,6 @@ import {
 import { ConfigService } from "@nestjs/config";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { PaymentLockService } from "./payment-lock.service";
-import { StaffAlertsService } from "../staff-alerts/staff-alerts.service";
 import type { Payment, PaymentStatus, SubscriptionPlan } from "@prisma/client";
 import {
   DEFAULT_CURRENCY,
@@ -85,7 +84,6 @@ export class PaymentsService {
     private readonly bootcamps: BootcampsService,
     private readonly badges: BadgeDispatcher,
     private readonly paymentLock: PaymentLockService,
-    private readonly staffAlerts: StaffAlertsService,
   ) {}
 
   /**
@@ -1065,10 +1063,10 @@ export class PaymentsService {
   async findMineById(
     userId: string,
     paymentId: string,
-  ): Promise<{ id: string; status: PaymentStatus }> {
+  ): Promise<{ id: string; status: PaymentStatus; courseId: string | null }> {
     const payment = await this.prisma.payment.findFirst({
       where: { id: paymentId, userId },
-      select: { id: true, status: true },
+      select: { id: true, status: true, courseId: true },
     });
     if (!payment) throw new NotFoundException("عملية الدفع غير موجودة");
     return payment;
@@ -1307,16 +1305,6 @@ export class PaymentsService {
         }),
       );
     }
-    /*
-     * تنبيه الفريق باشتراك منصة جديد. اشتراك المعسكر ينبّه من `EnrollmentsService`
-     * حيث يُمنح الوصول — وهو المكان الذي يمرّ منه الشراء والتسجيل المجاني معاً.
-     * وهذه خطوة مستقلّة لا داخل «منح الوصول»: تعثّرها لا يجوز أن يُعيد تفعيل
-     * اشتراك فُعِّل، والدالة لا ترمي أصلاً.
-     */
-    if (payment.type === "SUBSCRIPTION" && payment.subscriptionId)
-      await step("تنبيه الفريق بالاشتراك", () =>
-        this.staffAlerts.subscriptionActivated(payment.subscriptionId!),
-      );
     await step("إشعار الدفع", () =>
       this.notifications.create({
         userId: payment.userId,

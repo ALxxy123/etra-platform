@@ -7,7 +7,6 @@ describe("Atomic access grants", () => {
     notifications: any,
     bootcamps: any,
     lifecycle: any,
-    staffAlerts: any,
     service: AccessGrantsService;
   const input = {
     studentId: "student",
@@ -57,15 +56,7 @@ describe("Atomic access grants", () => {
     notifications = { create: vi.fn() };
     bootcamps = { noteOversellAtSettlement: vi.fn() };
     lifecycle = { enrollmentActivated: vi.fn().mockResolvedValue(undefined) };
-    staffAlerts = { enrollmentActivated: vi.fn().mockResolvedValue(undefined) };
-    service = new AccessGrantsService(
-      prisma,
-      roster,
-      bootcamps,
-      notifications,
-      lifecycle,
-      staffAlerts,
-    );
+    service = new AccessGrantsService(prisma, roster, bootcamps, notifications, lifecycle);
   });
   it("rejects self grants before mutations", async () => {
     await expect(service.grant(input, "student")).rejects.toThrow("لنفسك");

@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Badge } from "../../components/Badge/Badge";
 import { Button } from "../../components/Button/Button";
 import { Container } from "../../components/Container/Container";
+import { InputField } from "../../components/InputField/InputField";
 import { PageHeader } from "../../components/PageHeader/PageHeader";
 import { DashboardResourceState } from "../../components/ResourceState/ResourceState";
 import { Table } from "../../components/Table/Table";
@@ -24,7 +25,13 @@ const USER_ROLE_TABS: Array<{ label: string; role: string | null }> = [
   { label: "المالية", role: "FINANCE" },
 ];
 
-const ROLE_OPTIONS = ["STUDENT", "MENTOR", "AMBASSADOR", "ADMIN", "FINANCE"] as const;
+const ROLE_OPTIONS = [
+  "STUDENT",
+  "MENTOR",
+  "AMBASSADOR",
+  "ADMIN",
+  "FINANCE",
+] as const;
 
 /**
  * مسار صفحة تفاصيل المستخدم حسب دوره، أو `null` لمن لا صفحة له.
@@ -43,25 +50,43 @@ function userDetailPath(role: string, id: string): string | null {
   return null;
 }
 
+const PAGE_SIZE = 50;
+
+/**
+ * التصفية والبحث والترقيم كلها في الخادم. كانت الصفحة تجلب أول ١٠٠ فقط
+ * (سقف الخادم) وتصفّي الدور في المتصفح، فمن تجاوز المئة لا يظهر أبداً.
+ */
 export function AdminUsers() {
   const [roleFilter, setRoleFilter] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const usersResource = useBackendResource({
-    path: "/users?pageSize=100",
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(PAGE_SIZE),
+  });
+  if (roleFilter) params.set("role", roleFilter);
+  if (query) params.set("q", query);
+  const usersResource = useBackendResource<
+    AdminPaginated<AdminUser> & { page?: number }
+  >({
+    path: `/users?${params}`,
     initial: EMPTY_USERS,
     isEmpty: () => false,
     errorMessage: "تعذّر تحميل المستخدمين",
   });
   const users = usersResource.data;
+  const totalPages = Math.max(1, Math.ceil(users.total / PAGE_SIZE));
+  // رقم الصفحة من الرد لا من الحالة المحلية: بين النقر ووصول الطلب يبقى
+  // الجدول القديم معروضاً إطاراً واحداً، فلا يُكتب فوقه رقم الصفحة الجديدة.
+  const shownPage = users.page ?? page;
 
-  const rows = useMemo(
-    () =>
-      users.items.filter((user) =>
-        roleFilter ? user.role === roleFilter : true,
-      ),
-    [users.items, roleFilter],
-  );
+  function selectRole(role: string | null) {
+    setRoleFilter(role);
+    setPage(1);
+  }
 
   async function run(id: string, action: () => Promise<unknown>) {
     setBusyId(id);
@@ -121,35 +146,54 @@ export function AdminUsers() {
     void run(user.id, () => backendDelete(`/users/${user.id}`));
   }
 
-  if (usersResource.status !== "success") {
-    return (
-      <Container>
-        <PageHeader title="جميع المستخدمين" />
-        <DashboardResourceState
-          state={usersResource}
-          emptyTitle="لا يوجد مستخدمون"
-          onRetry={usersResource.retry}
-        >
-          {() => null}
-        </DashboardResourceState>
-      </Container>
-    );
-  }
-
   return (
     <Container>
       <PageHeader
         title="جميع المستخدمين"
         actions={
-          <Badge tone="brand">{formatArNumber(users.total)} مستخدم</Badge>
+          usersResource.status === "success" ? (
+            <Badge tone="brand">{formatArNumber(users.total)} مستخدم</Badge>
+          ) : null
         }
       />
-      <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          setPage(1);
+          setQuery(search.trim());
+        }}
+        className="admin-toolbar"
+      >
+        <InputField
+          id="admin-users-search"
+          label="بحث بالاسم أو البريد"
+          value={search}
+          maxLength={200}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <Button type="submit">بحث</Button>
+        {query ? (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setSearch("");
+              setQuery("");
+              setPage(1);
+            }}
+          >
+            مسح البحث
+          </Button>
+        ) : null}
+      </form>
+      <div
+        style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }}
+      >
         {USER_ROLE_TABS.map((tab) => (
           <button
             key={tab.label}
             type="button"
-            onClick={() => setRoleFilter(tab.role)}
+            onClick={() => selectRole(tab.role)}
             style={{
               border: "none",
               background: "transparent",
@@ -164,101 +208,154 @@ export function AdminUsers() {
         ))}
       </div>
       {error ? <AdminEmpty text={error} /> : null}
-      <Table
-        rowKey={(r) => r.id}
-        columns={[
-          {
-            key: "n",
-            header: "الاسم",
-            render: (r) => {
-              const to = userDetailPath(r.role, r.id);
-              return to ? <Link to={to}>{r.fullName}</Link> : r.fullName;
-            },
-          },
-          { key: "e", header: "البريد", render: (r) => r.email },
-          {
-            key: "r",
-            header: "الدور",
-            render: (r) => (
-              <select
-                value={r.role}
-                disabled={busyId === r.id}
-                onChange={(e) => changeRole(r, e.target.value)}
-                aria-label={`دور ${r.fullName}`}
+      <DashboardResourceState
+        state={usersResource}
+        emptyTitle="لا يوجد مستخدمون"
+        onRetry={usersResource.retry}
+      >
+        {(data) => (
+          <>
+            <Table
+              rowKey={(r) => r.id}
+              columns={[
+                {
+                  key: "n",
+                  header: "الاسم",
+                  render: (r) => {
+                    const to = userDetailPath(r.role, r.id);
+                    return to ? <Link to={to}>{r.fullName}</Link> : r.fullName;
+                  },
+                },
+                { key: "e", header: "البريد", render: (r) => r.email },
+                {
+                  key: "r",
+                  header: "الدور",
+                  render: (r) => (
+                    <select
+                      value={r.role}
+                      disabled={busyId === r.id}
+                      onChange={(e) => changeRole(r, e.target.value)}
+                      aria-label={`دور ${r.fullName}`}
+                    >
+                      {ROLE_OPTIONS.map((role) => (
+                        <option key={role} value={role}>
+                          {roleLabel(role)}
+                        </option>
+                      ))}
+                    </select>
+                  ),
+                },
+                {
+                  key: "s",
+                  header: "الحالة",
+                  render: (r) => (
+                    <Badge tone={r.status === "ACTIVE" ? "success" : "gray"}>
+                      {statusLabel(r.status)}
+                    </Badge>
+                  ),
+                },
+                {
+                  key: "otp",
+                  header: "رمز الدخول",
+                  // حسابات الإدارة معفاة بحكم دورها في الباكند، فزرٌّ هنا يوهم أنه
+                  // يغيّر شيئاً بينما الدور يسبقه دائماً.
+                  render: (r) =>
+                    r.role === "ADMIN" ? (
+                      <Badge tone="gray">معفى (إدارة)</Badge>
+                    ) : (
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: 6,
+                          alignItems: "center",
+                        }}
+                      >
+                        <Badge
+                          tone={r.loginOtpExemptAt ? "warning" : "success"}
+                        >
+                          {r.loginOtpExemptAt ? "بلا رمز" : "مطلوب"}
+                        </Badge>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={busyId === r.id}
+                          onClick={() => toggleLoginOtpExempt(r)}
+                        >
+                          {r.loginOtpExemptAt ? "إعادة الرمز" : "إعفاء"}
+                        </Button>
+                      </div>
+                    ),
+                },
+                {
+                  key: "a",
+                  header: "",
+                  render: (r) => (
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={busyId === r.id}
+                        onClick={() => toggleStatus(r)}
+                      >
+                        {r.status === "ACTIVE" ? "تعليق" : "تفعيل"}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        disabled={busyId === r.id}
+                        onClick={() => removeUser(r)}
+                      >
+                        حذف
+                      </Button>
+                    </div>
+                  ),
+                },
+              ]}
+              rows={data.items}
+            />
+            {!data.items.length ? (
+              <AdminEmpty
+                text={
+                  query
+                    ? "لا يوجد مستخدمون يطابقون البحث."
+                    : "لا يوجد مستخدمون بهذا التصنيف."
+                }
+              />
+            ) : null}
+            {data.total > PAGE_SIZE ? (
+              <nav
+                aria-label="صفحات المستخدمين"
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: 12,
+                  alignItems: "center",
+                  marginTop: 16,
+                }}
               >
-                {ROLE_OPTIONS.map((role) => (
-                  <option key={role} value={role}>
-                    {roleLabel(role)}
-                  </option>
-                ))}
-              </select>
-            ),
-          },
-          {
-            key: "s",
-            header: "الحالة",
-            render: (r) => (
-              <Badge tone={r.status === "ACTIVE" ? "success" : "gray"}>
-                {statusLabel(r.status)}
-              </Badge>
-            ),
-          },
-          {
-            key: "otp",
-            header: "رمز الدخول",
-            // حسابات الإدارة معفاة بحكم دورها في الباكند، فزرٌّ هنا يوهم أنه
-            // يغيّر شيئاً بينما الدور يسبقه دائماً.
-            render: (r) =>
-              r.role === "ADMIN" ? (
-                <Badge tone="gray">معفى (إدارة)</Badge>
-              ) : (
-                <div
-                  style={{ display: "flex", gap: 6, alignItems: "center" }}
-                >
-                  <Badge tone={r.loginOtpExemptAt ? "warning" : "success"}>
-                    {r.loginOtpExemptAt ? "بلا رمز" : "مطلوب"}
-                  </Badge>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busyId === r.id}
-                    onClick={() => toggleLoginOtpExempt(r)}
-                  >
-                    {r.loginOtpExemptAt ? "إعادة الرمز" : "إعفاء"}
-                  </Button>
-                </div>
-              ),
-          },
-          {
-            key: "a",
-            header: "",
-            render: (r) => (
-              <div style={{ display: "flex", gap: 6 }}>
                 <Button
-                  size="sm"
                   variant="ghost"
-                  disabled={busyId === r.id}
-                  onClick={() => toggleStatus(r)}
+                  disabled={shownPage <= 1}
+                  onClick={() => setPage(Math.max(1, shownPage - 1))}
                 >
-                  {r.status === "ACTIVE" ? "تعليق" : "تفعيل"}
+                  السابق
                 </Button>
+                <span>
+                  صفحة {formatArNumber(shownPage)} من{" "}
+                  {formatArNumber(totalPages)}
+                </span>
                 <Button
-                  size="sm"
-                  variant="danger"
-                  disabled={busyId === r.id}
-                  onClick={() => removeUser(r)}
+                  variant="ghost"
+                  disabled={shownPage >= totalPages}
+                  onClick={() => setPage(Math.min(totalPages, shownPage + 1))}
                 >
-                  حذف
+                  التالي
                 </Button>
-              </div>
-            ),
-          },
-        ]}
-        rows={rows}
-      />
-      {!rows.length ? (
-        <AdminEmpty text="لا يوجد مستخدمون بهذا التصنيف." />
-      ) : null}
+              </nav>
+            ) : null}
+          </>
+        )}
+      </DashboardResourceState>
     </Container>
   );
 }

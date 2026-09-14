@@ -40,6 +40,36 @@ describe("StorageService.createFileUpload", () => {
     });
   });
 
+  it("يقبل ZIP ويندوز ويوقّع على الاسم الموحَّد", async () => {
+    const { service, files } = build();
+
+    const ticket = await service.createFileUpload(
+      "مصادر EVE-NG.zip",
+      "application/x-zip-compressed",
+    );
+
+    expect(ticket.contentType).toBe("application/zip");
+    expect(files.getUploadUrl).toHaveBeenCalledWith(ticket.key, "application/zip");
+  });
+
+  it("يستنتج النوع من اللاحقة حين لا يعرفه المتصفّح — ولا يفتح نوعاً جديداً", async () => {
+    const { service } = build();
+
+    await expect(
+      service.createFileUpload("lab.zip", "application/octet-stream"),
+    ).resolves.toMatchObject({ contentType: "application/zip" });
+    await expect(service.createFileUpload("notes.docx", "")).resolves.toMatchObject({
+      contentType:
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+    await expect(
+      service.createFileUpload("x.html", "application/octet-stream"),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.createFileUpload("x.zip", "text/html"),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it("لا يستعمل الاسم الأصلي مفتاحاً — يمنع الخروج من المسار", async () => {
     const { service } = build();
 

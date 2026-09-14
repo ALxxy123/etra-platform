@@ -223,7 +223,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @Post('request-reset')
   async requestReset(@Body() dto: RequestResetDto) {
-    await this.authService.requestPasswordReset(dto.email);
+    await this.authService.requestPasswordReset(dto.email, true, dto.next);
     // رسالة موحّدة لعدم كشف وجود البريد
     return { message: 'إن كان البريد مسجلاً فستصلك رسالة إعادة التعيين' };
   }
