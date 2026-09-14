@@ -1123,6 +1123,20 @@ export function BootcampDetailPage() {
                   <dd>يوجد شهادة إتمام معسكر</dd>
                 </div>
               ) : null}
+              {/*
+                سعة لم يضبطها الأدمن تعني **مقاعد مفتوحة** لا سعةً مجهولة:
+                «السعة تُعلن قريباً» كانت تُقرأ كأن التسجيل ينتظر إعلاناً.
+              */}
+              {bootcamp.seatsLeft !== null ? (
+                <div>
+                  <dt>المقاعد</dt>
+                  <dd>
+                    {bootcamp.seatsLeft === 0
+                      ? "اكتملت المقاعد"
+                      : `${formatArNumber(bootcamp.seatsLeft)} مقعداً متبقياً`}
+                  </dd>
+                </div>
+              ) : null}
             </dl>
           </section>
         </div>

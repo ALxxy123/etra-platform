@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Bootcamp } from "./bootcamps";
-import { recommendProgrammes } from "./programmeRecommendations";
+import {
+  hasKnownDuration,
+  recommendProgrammes,
+  topicSuggestions,
+} from "./programmeRecommendations";
 
 function bootcamp(
   title: string,
@@ -119,5 +123,44 @@ describe("recommendProgrammes", () => {
     });
     expect(anyDuration).toHaveLength(1);
     expect(anyDuration[0]?.reasons.join(" ")).not.toContain("ساعة");
+  });
+});
+
+describe("recommendation reasons", () => {
+  it("quotes the learner's own words, not the normalised search tokens", () => {
+    const [result] = recommendProgrammes([bootcamp("البنية التحتية للشبكات")], {
+      goal: "البنية التحتية",
+      level: "BEGINNER",
+      duration: "ANY",
+    });
+    expect(result?.reasons[0]).toBe("يتناول «البنية التحتية»");
+  });
+});
+
+describe("topicSuggestions", () => {
+  it("derives short topics from open bootcamp titles only", () => {
+    expect(
+      topicSuggestions([
+        bootcamp("معسكر إترا لتصميم الشبكات للمؤسسات"),
+        bootcamp("معسكر إترا للبنية التحتية والشبكات"),
+        bootcamp("معسكر إترا لأدوات الذكاء الاصطناعي", { open: false }),
+        bootcamp("تحليل البيانات"),
+      ]),
+    ).toEqual(["تصميم الشبكات للمؤسسات", "البنية التحتية والشبكات", "تحليل البيانات"]);
+  });
+
+  it("every suggestion matches its own bootcamp", () => {
+    const rows = [bootcamp("معسكر إترا للتحليل الذكي للبيانات")];
+    const [topic] = topicSuggestions(rows);
+    expect(
+      recommendProgrammes(rows, { goal: topic!, level: "BEGINNER", duration: "ANY" }),
+    ).toHaveLength(1);
+  });
+});
+
+describe("hasKnownDuration", () => {
+  it("is false when no open bootcamp records a duration", () => {
+    expect(hasKnownDuration([bootcamp("أ", { minutes: 0 }), bootcamp("ب", { minutes: 600, open: false })])).toBe(false);
+    expect(hasKnownDuration([bootcamp("أ", { minutes: 480 })])).toBe(true);
   });
 });

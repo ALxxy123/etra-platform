@@ -91,11 +91,9 @@ export function LandingPage() {
       <section className="editorial-intro" aria-labelledby="etra-intro-title">
         <div className="editorial-intro__grid editorial-frame">
           <div className="editorial-intro__copy">
-            {/* تسميات `editorial-index` تصنيفية لا رقمية: كان الترقيم يعرض
-                ٠١ ثم ٠٢ ثم ٠٥ ثم ٠٦ ثم ٠٨ بعد حذف أقسام ولم يُعَد ترتيبه،
-                فتظهر فجوات في تخطيط مرقَّم عمداً. والعنصر يبقى لأنه العمود
-                الأول في شبكة `editorial-section-head`. */}
-            <p className="editorial-index">عن إترا</p>
+            {/* تسمية واحدة فوق العنوان لا اثنتان: «عن إترا» فوق «منصة سعودية
+                للتعلّم التقني» كانتا طبقتين تقولان الشيء نفسه قبل أن يُقرأ
+                العنوان. */}
             <p className="editorial-intro__eyebrow">
               منصة سعودية للتعلّم التقني
             </p>

@@ -21,7 +21,8 @@ test('الترشيح يتبع الإجابات الحالية والمنهج ي�
   await expect(finder.getByRole('heading', { name: 'لا يوجد تطابق متاح الآن' })).toBeVisible()
   await expectNoHorizontalOverflow(page)
   await page.goto('/bootcamps/web-bootcamp')
-  await page.getByText('أساسيات الويب', { exact: true }).click()
+  // الوحدة الأولى مفتوحة افتراضياً: الزائر يرى دروسها بلا نقرة، والنقر يطويها.
+  await expect(page.getByText('أساسيات الويب', { exact: true })).toBeVisible()
   await expect(page.getByText('بناء الصفحة الأولى', { exact: true })).toBeVisible()
   const mobileAction = page.locator('.bootcamp-detail__mobile-bar')
   const support = page.getByRole('button', { name: 'فتح نافذة الدعم' })

@@ -109,8 +109,8 @@
 
 .editorial-intro__eyebrow {
   width: fit-content;
-  margin-block: 14px 16px;
-  padding: 7px 10px;
+  margin-block: 0 18px;
+  padding: 7px 12px;
   color: var(--etra-public-muted);
   border: 1px solid var(--etra-public-rule);
   border-radius: 6px;
@@ -147,18 +147,19 @@
 .editorial-intro__pillars {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
-  margin: 16px 0 0;
+  gap: 8px;
+  margin: 20px 0 0;
   padding: 0;
   list-style: none;
 }
 
 .editorial-intro__pillars li {
-  padding: 5px 9px;
-  color: var(--etra-public-muted);
-  border: 1px solid var(--etra-public-rule);
+  padding: 6px 13px;
+  color: #3f3a4a;
+  background: #f4f1ea;
+  border: 1px solid rgba(17, 16, 22, 0.12);
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
 }
 
@@ -166,7 +167,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-block-start: 22px;
+  margin-block-start: 28px;
 }
 
 .editorial-button {

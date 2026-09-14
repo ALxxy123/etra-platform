@@ -30,10 +30,21 @@ const IGNORED_WORDS = new Set([
   "معسكر",
 ]);
 
-function goalTokens(goal: string): string[] {
-  return normalizeArabic(goal)
-    .split(" ")
-    .filter((word) => word.length >= 2 && !IGNORED_WORDS.has(word));
+type GoalTerm = { token: string; word: string };
+
+/**
+ * كل كلمة بصيغتين: المُطبَّعة للمطابقة، والأصلية للعرض. سبب الترشيح كان يعرض
+ * الصيغة المطبَّعة («يتناول البنيه والتحتيه») فيقرأ الزائر كلماته مشوّهة.
+ */
+function goalTerms(goal: string): GoalTerm[] {
+  return goal
+    .trim()
+    .split(/\s+/)
+    .map((word) => ({ word, token: normalizeArabic(word).trim() }))
+    .filter(
+      ({ token }) =>
+        token.length >= 2 && !token.includes(" ") && !IGNORED_WORDS.has(token),
+    );
 }
 
 function searchableText(bootcamp: Bootcamp): string {
@@ -91,6 +102,43 @@ function formatKnownDuration(minutes: number): string | null {
 }
 
 /**
+ * مقترحات الموضوع من عناوين المعسكرات المفتوحة للتسجيل فعلاً.
+ *
+ * حقل «ما الذي تريد تعلّمه؟» نصّ حرّ، والمطابقة صارمة: من يكتب «برمجة» ولا
+ * معسكر برمجة منشور يصل إلى «لا تطابق». المقترحات تُريه ما في الكتالوج اليوم
+ * بدل مثال ثابت قد لا يطابق شيئاً. «معسكر إترا لتصميم الشبكات» ⇐ «تصميم الشبكات».
+ */
+export function topicSuggestions(rows: Bootcamp[], limit = 6): string[] {
+  const topics = new Set<string>();
+  for (const row of rows) {
+    if (!row.enrollmentOpen) continue;
+    let topic = row.course.title
+      .trim()
+      .replace(/^معسكر\s+/u, "")
+      .replace(/^إترا\s+/u, "");
+    // لام الجرّ الملتصقة: «للبنية» ⇐ «البنية»، «لتصميم» ⇐ «تصميم».
+    if (topic.startsWith("لل")) topic = `ال${topic.slice(2)}`;
+    else if (/^ل\p{L}/u.test(topic)) topic = topic.slice(1);
+    if (topic.length >= 2) topics.add(topic);
+    if (topics.size >= limit) break;
+  }
+  return [...topics];
+}
+
+/**
+ * سؤال المدة لا يُطرح إلا إن عرف الكتالوج مدةً واحدة على الأقل: معسكر مدته
+ * صفر لا يطابق «حتى ١٠ ساعات» أبداً، فسؤالٌ لا جواب له إلا «لا تطابق» فخّ.
+ */
+export function hasKnownDuration(rows: Bootcamp[]): boolean {
+  return rows.some(
+    (row) =>
+      row.enrollmentOpen &&
+      Number.isFinite(row.course.durationMinutes) &&
+      row.course.durationMinutes > 0,
+  );
+}
+
+/**
  * توصيات من الكتالوج المنشور وحده. لا تستنتج مهارات أو إتاحة غير موجودة في
  * الاستجابة، ولذلك تكون المطابقة الصارمة أفضل من اقتراح وهمي عند غياب نتيجة.
  */
@@ -98,16 +146,17 @@ export function recommendProgrammes(
   rows: Bootcamp[],
   preferences: ProgrammePreferences,
 ): ProgrammeRecommendation[] {
-  const tokens = goalTokens(preferences.goal);
-  if (tokens.length === 0) return [];
+  const terms = goalTerms(preferences.goal);
+  if (terms.length === 0) return [];
 
   return rows
     .filter((row) => row.enrollmentOpen)
     .map((bootcamp) => {
       const text = searchableText(bootcamp);
       const title = normalizeArabic(bootcamp.course.title);
-      const matchingTokens = tokens.filter((token) => text.includes(token));
-      if (matchingTokens.length === 0) return null;
+      const matching = terms.filter(({ token }) => text.includes(token));
+      if (matching.length === 0) return null;
+      const matchingTokens = matching.map(({ token }) => token);
       if (!canonicalLevels(bootcamp.course.level).includes(preferences.level)) {
         return null;
       }
@@ -118,7 +167,7 @@ export function recommendProgrammes(
       }
 
       const reasons = [
-        `يتناول ${matchingTokens.slice(0, 2).join(" و")}`,
+        `يتناول «${matching.slice(0, 2).map(({ word }) => word).join(" ")}»`,
         `مصنّف في الكتالوج لمستوى ${LEVEL_LABELS[bootcamp.course.level] ?? bootcamp.course.level}`,
       ];
       if (preferences.duration !== "ANY") {
