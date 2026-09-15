@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import type { Enrollment } from '@prisma/client';
 import { SOCKET_EVENTS } from '@etra/constants';
@@ -21,6 +22,7 @@ import {
   needsAccessWindow,
 } from './enrollment-access-policy';
 import { LifecycleService } from '../lifecycle/lifecycle.service';
+import { DiscordAccessService } from '../discord/discord-access.service';
 
 @Injectable()
 export class EnrollmentsService {
@@ -32,6 +34,11 @@ export class EnrollmentsService {
     private readonly roster: BootcampRosterService,
     private readonly badges: BadgeDispatcher,
     private readonly lifecycle: LifecycleService,
+    /**
+     * أدوار مجتمع Discord تتبع الصلاحية. اختيارية ولا تُنتظر: الدفع والتسجيل
+     * لا يعتمدان على توفّر Discord (`entitlementChanged` لا يرمي أبداً).
+     */
+    @Optional() private readonly discord?: DiscordAccessService,
   ) {}
 
   /** تسجيل مباشر (للدورات المجانية) أو يُستدعى من PaymentsService بعد الدفع */
@@ -73,6 +80,8 @@ export class EnrollmentsService {
       where: { studentId, courseId, status: { not: 'CANCELLED' } },
       data: { status: 'CANCELLED', activeGrantId: null },
     });
+    // قبل مزامنة الجلسات: فشلُها في الاسترداد يرمي، والدور يُنزع في كل الأحوال.
+    this.discord?.entitlementChanged(studentId);
 
     // يُسحب الوصول للجلسات المجدولة وحدها؛ ما حضره الطالب يبقى في السجلّ.
     const syncRoster = () =>
@@ -112,6 +121,7 @@ export class EnrollmentsService {
     await this.roster.syncQuietly('إعادة وصول', () =>
       this.roster.addStudentToCourseSessions(courseId, studentId),
     );
+    this.discord?.entitlementChanged(studentId);
   }
 
   /**
@@ -323,6 +333,7 @@ export class EnrollmentsService {
     });
     // رسالة التأكيد بتاريخي البداية والنهاية — لا تُرسل لتسجيل منتهٍ.
     if (!expired) await this.lifecycle.enrollmentActivated(enrollment.id);
+    this.discord?.entitlementChanged(studentId);
 
     return enrollment;
   }

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { Inject, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import type { Prisma, User } from "@prisma/client";
 import type { Role, UserStatus } from "@etra/constants";
 import type { PaginatedResult } from "@etra/types";
@@ -7,6 +7,7 @@ import { PrismaService } from "../../database/prisma/prisma.service";
 import { pendingForMentorWhere } from "../assignments/mentor-review-scope";
 import { activeEnrollmentWhere } from "../enrollments/enrollment-active";
 import { USERS_REPOSITORY, type IUsersRepository } from "./users.repository";
+import { DiscordAccessService } from "../discord/discord-access.service";
 
 /** يحذف الحقول الحساسة قبل إرجاع المستخدم للعميل */
 export type SafeUser = Omit<User, "passwordHash">;
@@ -22,6 +23,8 @@ export class UsersService {
     @Inject(USERS_REPOSITORY)
     private readonly users: IUsersRepository,
     private readonly prisma: PrismaService,
+    // إيقاف الحساب أو حذفه يسحب أدوار مجتمع Discord — لا يُنتظر ولا يرمي.
+    @Optional() private readonly discord?: DiscordAccessService,
   ) {}
 
   async findByIdOrThrow(id: string): Promise<SafeUser> {
@@ -53,7 +56,9 @@ export class UsersService {
 
   async softDelete(id: string): Promise<SafeUser> {
     await this.findByIdOrThrow(id);
-    return toSafeUser(await this.users.softDelete(id));
+    const deleted = toSafeUser(await this.users.softDelete(id));
+    this.discord?.entitlementChanged(id);
+    return deleted;
   }
 
   async adminSummary() {
@@ -283,6 +288,7 @@ export class UsersService {
       });
       return updated;
     });
+    this.discord?.entitlementChanged(id);
     return toSafeUser(user);
   }
 

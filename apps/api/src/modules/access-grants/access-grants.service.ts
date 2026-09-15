@@ -4,6 +4,7 @@ import {
   Logger,
   NotFoundException,
   ConflictException,
+  Optional,
 } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { randomUUID } from "node:crypto";
@@ -20,6 +21,7 @@ import {
   needsAccessWindow,
 } from "../enrollments/enrollment-access-policy";
 import { LifecycleService } from "../lifecycle/lifecycle.service";
+import { DiscordAccessService } from "../discord/discord-access.service";
 export interface GrantAccessInput {
   studentId: string;
   courseId: string;
@@ -36,6 +38,8 @@ export class AccessGrantsService {
     private readonly bootcamps: BootcampsService,
     private readonly notifications: NotificationsService,
     private readonly lifecycle: LifecycleService,
+    // أدوار Discord تتبع المنحة وسحبها — لا تُنتظر ولا ترمي.
+    @Optional() private readonly discord?: DiscordAccessService,
   ) {}
 
   async grant(input: GrantAccessInput, actorId: string): Promise<AccessGrant> {
@@ -162,6 +166,7 @@ export class AccessGrantsService {
   }
 
   private async sync(grant: AccessGrant): Promise<void> {
+    this.discord?.entitlementChanged(grant.studentId);
     try {
       const enrollment = await this.prisma.enrollment.findUnique({
         where: {

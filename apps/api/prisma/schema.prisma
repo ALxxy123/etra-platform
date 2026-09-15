@@ -326,6 +326,11 @@ model User {
   bootcampActions    BootcampAdminAudit[]       @relation("BootcampAuditActor")
   bootcampActionsOn  BootcampAdminAudit[]       @relation("BootcampAuditStudent")
 
+  // تكامل Discord — الربط وسجلّ الأدوار التي تديرها إترا
+  discordAccount     DiscordAccount?
+  discordRoleGrants  DiscordRoleGrant[]
+  discordOAuthStates DiscordOAuthState[]
+
   @@index([role])
   @@index([status])
   @@index([deletedAt])
@@ -560,6 +565,9 @@ model Course {
   communitySpace      ForumCategory?
   /// الجهات الشريكة في المعسكر مرتّبةً بـ`sortOrder` — حتى ٣ عند المُحقِّق.
   partners            CoursePartner[]
+  /// ربط المعسكر بدور وقناة بث في Discord — واحد أو لا شيء.
+  discordConfig       BootcampDiscordConfig?
+  discordRoleGrants   DiscordRoleGrant[]
 
   @@index([slug])
   @@index([status])
@@ -2521,4 +2529,115 @@ model LifecycleState {
   updatedAt DateTime @updatedAt
 
   @@map("lifecycle_state")
+}
+
+// ============================================================================
+// DISCORD INTEGRATION
+// ============================================================================
+//
+// كل معرّفات Discord (Snowflake) نصوص لا أرقام: تتجاوز `Number.MAX_SAFE_INTEGER`
+// فتفقد دقّتها في JavaScript لو حُوّلت، ويصير الدور المُعطى دوراً آخر.
+
+/// ما تريده إترا لدور معسكر على حساب Discord طالب.
+enum DiscordRoleAction {
+  GRANT
+  REVOKE
+}
+
+/// هل طابق Discord ما تريده إترا؟ `FAILED` تظهر للإدارة وتُعاد محاولتها.
+enum DiscordSyncStatus {
+  PENDING
+  SYNCED
+  FAILED
+}
+
+/// حساب Discord المربوط بحساب إترا — واحد لواحد من الطرفين.
+///
+/// **لا يُخزَّن أي رمز OAuth.** رمز الوصول يلزم لحظة الانضمام إلى السيرفر
+/// وحدها ثم يُسحب؛ وإدارة الأدوار بعدها ببوت المنصة لا برمز الطالب.
+model DiscordAccount {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @unique @db.Uuid
+  /// فريد على مستوى المنصة: حساب Discord واحد لا يُربط بحسابَي طالبين.
+  discordUserId String   @unique
+  username      String
+  globalName    String?
+  avatarHash    String?
+  connectedAt   DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("discord_accounts")
+}
+
+/// ربط معسكر بسيرفر ودور وقناة بث — يضبطه الأدمن بلا تعديل كود.
+///
+/// جدول مستقل لا حقول على `Course`: الإعداد يخصّ المعسكرات المفعّل عليها
+/// التكامل وحدها، ويحمل حالة تفعيله الخاصة.
+model BootcampDiscordConfig {
+  id            String   @id @default(uuid()) @db.Uuid
+  courseId      String   @unique @db.Uuid
+  enabled       Boolean  @default(false)
+  guildId       String
+  roleId        String
+  liveChannelId String
+  updatedById   String?  @db.Uuid
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@map("bootcamp_discord_configs")
+}
+
+/// سجلّ الأدوار التي تديرها إترا: صفّ لكل طالب ومعسكر.
+///
+/// يحفظ **ما طُبّق فعلاً** (الحساب والسيرفر والدور) لا الإعداد الحالي — فإن
+/// غيّر الأدمن دور المعسكر أو غيّر الطالب حسابه يُعرف ما يجب نزعه. ومنه تقرأ
+/// الإدارة حالات الفشل وتعيد محاولتها.
+model DiscordRoleGrant {
+  id            String            @id @default(uuid()) @db.Uuid
+  userId        String            @db.Uuid
+  courseId      String            @db.Uuid
+  discordUserId String
+  guildId       String
+  roleId        String
+  action        DiscordRoleAction
+  status        DiscordSyncStatus @default(PENDING)
+  attempts      Int               @default(0)
+  /// رمز داخلي مختصر (`rate_limited`، `forbidden`…) — لا ردّ Discord الخام.
+  lastErrorCode String?
+  lastErrorAt   DateTime?
+  nextAttemptAt DateTime?
+  syncedAt      DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId])
+  @@index([courseId, status])
+  @@index([status, nextAttemptAt])
+  @@map("discord_role_grants")
+}
+
+/// `state` تدفّق OAuth — بصمته لا قيمته، مربوط بالمستخدم، قصير العمر،
+/// ويُستهلك مرّة واحدة.
+model DiscordOAuthState {
+  id         String    @id @default(uuid()) @db.Uuid
+  stateHash  String    @unique
+  userId     String    @db.Uuid
+  /// المعسكر الذي بدأ منه الربط — تُبنى منه صفحة العودة (لا رابط حرّ).
+  courseId   String?   @db.Uuid
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("discord_oauth_states")
 }

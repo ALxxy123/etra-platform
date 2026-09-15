@@ -10,6 +10,7 @@ import {
   Star,
 } from 'lucide-react'
 import { Badge } from '../components/Badge/Badge'
+import { DiscordAccountPanel } from '../components/DiscordAccountPanel/DiscordAccountPanel'
 import { Button } from '../components/Button/Button'
 import { Avatar } from '../components/Avatar/Avatar'
 import { ImageUploader } from '../components/ImageUploader/ImageUploader'
@@ -1519,6 +1520,8 @@ export function StudentProfile() {
             <Panel title="التوثيق الطلابي">
               <StudentVerificationSummary />
             </Panel>
+            {/* ربط Discord: مجتمعات المعسكرات وقنوات البث. يخفي نفسه (ولوحه) حين لا يكون التكامل متاحاً. */}
+            <DiscordAccountPanel />
             <Panel title="صورة الحساب">
               {/*
                 كانت صورة الحساب حقلاً في القاعدة (`avatarUrl`) بلا أي واجهة

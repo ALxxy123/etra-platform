@@ -9,6 +9,17 @@ import { PrismaService } from '../../database/prisma/prisma.service';
 
 import { activeEnrollmentWhere } from '../enrollments/enrollment-active';
 
+/**
+ * شرط «يملك الطالب وصولاً سارياً لهذا المعسكر» — **مصدر واحد** يقرؤه حارس
+ * المحتوى أدناه وتكامل Discord معاً، فلا يفترق دور المجتمع عن الوصول الفعلي.
+ */
+export function studentCourseEntitlementWhere(now = new Date()) {
+  return {
+    ...activeEnrollmentWhere(now),
+    course: { deletedAt: null, status: 'PUBLISHED' as const },
+  };
+}
+
 @Injectable()
 export class CourseAccessService {
   constructor(private readonly prisma: PrismaService) {}
@@ -51,8 +62,7 @@ export class CourseAccessService {
       where: {
         studentId,
         courseId,
-        ...activeEnrollmentWhere(),
-        course: { deletedAt: null, status: 'PUBLISHED' },
+        ...studentCourseEntitlementWhere(),
       },
       select: { id: true, courseId: true, expiresAt: true },
     });

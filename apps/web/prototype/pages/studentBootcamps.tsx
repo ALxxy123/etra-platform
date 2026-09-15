@@ -10,6 +10,7 @@ import {
 } from "../components/BootcampCourseWork/BootcampCourseWork";
 import { BootcampNextStep } from "../components/BootcampNextStep/BootcampNextStep";
 import { BootcampRoadmap } from "../components/BootcampRoadmap/BootcampRoadmap";
+import { DiscordLiveAccess } from "../components/DiscordLiveAccess/DiscordLiveAccess";
 import { backendGet } from "../lib/backendClient";
 import { bootcampCover } from "../lib/bootcampMedia";
 import {
@@ -35,6 +36,7 @@ import {
 } from "../lib/bootcampLearning";
 import { useBackendResource } from "../lib/useBackendResource";
 import { useNow } from "../lib/useNow";
+import { useDiscordLive } from "../lib/useDiscordLive";
 import { accessSummary, type EnrollmentAccess } from "../lib/lifecycleUi";
 import "./studentBootcamps.css";
 
@@ -347,6 +349,8 @@ function EnrolledBootcampView({
   const recorded = isRecordedBootcamp(bootcamp);
   const work = useBootcampCourseWork(courseId);
   const learning = useLearningProgress(courseId);
+  // مجتمع Discord والبث: قراءة واحدة تُمرَّر للبطاقة ولأزرار الدخول.
+  const discord = useDiscordLive(courseId);
   useScrollToHash(!work.loading && !learning.loading);
 
   const agenda = bootcampAgenda({
@@ -424,9 +428,12 @@ function EnrolledBootcampView({
             courseId={courseId}
             fallbackUrl={bootcamp.joinUrl}
             recorded={recorded}
+            discord={discord}
           />
         </>
       ) : null}
+
+      <DiscordLiveAccess discord={discord} />
 
       {/*
         المعسكر المسجّل لا جلسة قادمة له — محتواه جاهز من لحظة الشراء، والسؤال
@@ -452,6 +459,7 @@ function EnrolledBootcampView({
           courseId={courseId}
           courseTitle={bootcamp.course.title}
           onLinkWindow={refreshSessions}
+          discord={discord}
         />
       ) : null}
 

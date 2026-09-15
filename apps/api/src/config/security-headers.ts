@@ -164,6 +164,8 @@ export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
     'https://cdn.etra.sa',
     originOf(env.R2_PUBLIC_URL),
     originOf(env.R2_PUBLIC_BASE_URL),
+    // صورة حساب Discord المربوط في صفحة الملف الشخصي.
+    'https://cdn.discordapp.com',
     ...splitHosts(env.CSP_IMG_HOSTS),
   ]);
 

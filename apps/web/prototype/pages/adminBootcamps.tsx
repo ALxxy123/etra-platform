@@ -44,6 +44,7 @@ import {
 import { formatArNumber } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
 import { BootcampPartnersField } from "./adminBootcampPartners";
+import { BootcampDiscordSettings } from "./adminBootcampDiscord";
 import "./adminBootcamps.css";
 
 type MentorOption = {
@@ -610,6 +611,9 @@ export function AdminBootcamps() {
           </div>
         </Card>
       ) : null}
+
+      {/* تكامل Discord لمعسكر محفوظ — يُحفظ مستقلاً عن النموذج أعلاه. */}
+      {editing && editing !== "new" ? <BootcampDiscordSettings key={editing} courseId={editing} /> : null}
 
       <DashboardResourceState
         state={bootcampsResource}

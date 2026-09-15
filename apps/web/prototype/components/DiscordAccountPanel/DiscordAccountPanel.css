@@ -1,0 +1,91 @@
+.discord-account {
+  display: grid;
+  gap: 12px;
+}
+
+.discord-account__identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.discord-account__identity img,
+.discord-account__avatar {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.discord-account__avatar {
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: #5865f2;
+  font-weight: var(--fw-bold, 700);
+}
+
+.discord-account__identity > div {
+  display: grid;
+  min-width: 0;
+}
+
+.discord-account__identity strong,
+.discord-account__identity span[dir='ltr'] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.discord-account__identity span[dir='ltr'] {
+  color: var(--text-secondary, #686176);
+  font-size: 13px;
+  text-align: start;
+}
+
+.discord-account__status {
+  margin-inline-start: auto;
+  padding: 2px 10px;
+  border-radius: 999px;
+  color: #0f7a4a;
+  background: rgba(15, 122, 74, 0.1);
+  font-size: 12.5px;
+  font-weight: var(--fw-semibold, 600);
+  white-space: nowrap;
+}
+
+.discord-account__empty,
+.discord-account__confirm p {
+  margin: 0;
+  color: var(--text-secondary, #686176);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.discord-account__notice {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: var(--fw-semibold, 600);
+  line-height: 1.6;
+}
+
+.discord-account__notice.is-success {
+  color: #0f7a4a;
+}
+
+.discord-account__notice.is-error {
+  color: #a52828;
+}
+
+.discord-account__confirm {
+  display: grid;
+  gap: 10px;
+}
+
+.discord-account__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

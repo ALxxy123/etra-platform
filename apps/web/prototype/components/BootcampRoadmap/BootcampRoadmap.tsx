@@ -16,6 +16,8 @@ import {
 } from '../../lib/bootcampSession'
 import { formatArNumber } from '../../lib/formatAr'
 import { buildIcs, downloadIcs, type CalendarEvent } from '../../lib/icsCalendar'
+import { isDiscordLink } from '../../lib/discordIntegration'
+import type { DiscordLive } from '../../lib/useDiscordLive'
 import './BootcampRoadmap.css'
 
 /**
@@ -110,6 +112,7 @@ export function BootcampRoadmap({
   courseId,
   courseTitle,
   onLinkWindow,
+  discord,
 }: {
   sessions: BootcampSession[]
   now: Date
@@ -118,6 +121,7 @@ export function BootcampRoadmap({
   courseTitle: string
   /** جلسةٌ بلغت نافذة الدخول ورابطها ما زال مقفلاً في الرد — أعد الجلب. */
   onLinkWindow: () => void
+  discord?: DiscordLive
 }) {
   const ordered = [...sessions].sort(
     (a, b) => new Date(a.startAt ?? 0).getTime() - new Date(b.startAt ?? 0).getTime(),
@@ -213,6 +217,7 @@ export function BootcampRoadmap({
                 index={numberOf.get(session.id) ?? null}
                 now={now}
                 fallbackUrl={fallbackUrl}
+                discord={discord}
                 onCalendar={() =>
                   exportCalendar([session], `etra-session-${numberOf.get(session.id) ?? 0}.ics`)
                 }
@@ -230,12 +235,14 @@ function RoadmapNode({
   index,
   now,
   fallbackUrl,
+  discord,
   onCalendar,
 }: {
   session: BootcampSession
   index: number | null
   now: Date
   fallbackUrl: string | null
+  discord?: DiscordLive
   onCalendar: () => void
 }) {
   const state = roadmapState(session, now)
@@ -276,7 +283,7 @@ function RoadmapNode({
 
         <div className="roadmap-node__actions">
           {state === 'SOON' || state === 'LIVE' ? (
-            <JoinButton session={session} live={state === 'LIVE'} fallbackUrl={fallbackUrl} />
+            <JoinButton session={session} live={state === 'LIVE'} fallbackUrl={fallbackUrl} discord={discord} />
           ) : null}
           {state === 'ENDED' && recording ? (
             <a
@@ -305,18 +312,42 @@ function RoadmapNode({
  * الضغط يسجّل الحضور (`POST /sessions/:id/attendance`): إحصاءٌ لا بوّابة، فلا
  * يُنتظر ولا يمنع فشلُه فتح الرابط. ورابط الجلسة الخاص إن وُجد مقدَّم على رابط
  * ديسكورد المعسكر العام؛ وما دام الخادم يحجبه لا نرتدّ إلى العام، بل ننتظره.
+ *
+ * **معسكر مفعّل عليه Discord:** رابط Discord (أو غياب الرابط) لا يُفتح مباشرة —
+ * قناة البث خاصة لا يراها إلا صاحب دور المعسكر، فالزرّ يمرّ بمسار البث الذي
+ * يتحقق من الاشتراك ويمنح الدور قبل أن يعيد رابط القناة. رابط جلسة خارجي
+ * آخر (Zoom مثلاً) يبقى كما هو.
  */
 export function JoinButton({
   session,
   live,
   fallbackUrl,
+  discord,
 }: {
   session: BootcampSession
   live: boolean
   fallbackUrl: string | null
+  discord?: DiscordLive
 }) {
   if (!session.meetingUrl && session.hasMeetingLink) {
     return <span className="roadmap-node__pending" role="status">جارٍ فتح رابط الدخول…</span>
+  }
+  if (discord?.enabled && (!session.meetingUrl || isDiscordLink(session.meetingUrl))) {
+    return (
+      <button
+        type="button"
+        className={`etra-btn etra-btn--sm etra-btn--primary${live ? ' roadmap-node__join--live' : ''}`}
+        disabled={!discord.available || discord.busy}
+        aria-busy={discord.busy}
+        onClick={() => {
+          void backendPost(`/sessions/${session.id}/attendance`, {}).catch(() => undefined)
+          track(AnalyticsEvent.SESSION_JOINED, { sessionId: session.id, live })
+          void discord.enter()
+        }}
+      >
+        {discord.busy ? 'جارٍ التجهيز…' : !discord.connected ? 'اربط Discord وادخل' : live ? 'ادخل البث الآن' : 'ادخل الجلسة'}
+      </button>
+    )
   }
   const url = safeExternalUrl(session.meetingUrl ?? fallbackUrl)
   if (!url) {

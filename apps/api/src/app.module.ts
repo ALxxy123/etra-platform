@@ -51,6 +51,7 @@ import { SessionsModule } from './modules/sessions/sessions.module';
 import { CommunityModule } from './modules/community/community.module';
 import { ChatModule } from './modules/chat/chat.module';
 import { SeoModule } from './modules/seo/seo.module';
+import { DiscordModule } from './modules/discord/discord.module';
 
 @Module({
   imports: [
@@ -108,6 +109,8 @@ import { SeoModule } from './modules/seo/seo.module';
     SessionsModule,
     CommunityModule,
     ChatModule,
+    // عالمية: تُبلغها التسجيلات والمنح بتغيّر الصلاحية (انظر discord.module.ts)
+    DiscordModule,
   ],
   controllers: [AppController],
   providers: [

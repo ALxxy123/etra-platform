@@ -1,0 +1,78 @@
+/*
+ * بطاقة Discord في صفحة المعسكر — على نمط «خطوتك التالية»: حافة جانبية
+ * بلون العلامة، ونصّ وإجراء ينطويان عموداً واحداً على الجوال.
+ */
+.discord-live {
+  --dl-accent: #5865f2;
+  --dl-muted: var(--text-secondary, #686176);
+  --dl-line: var(--border-default, rgba(17, 16, 22, 0.12));
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 14px 16px;
+  margin-top: 18px;
+  padding: 16px 20px;
+  border: 1px solid var(--dl-line);
+  border-inline-start: 4px solid var(--dl-accent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--dl-accent) 5%, var(--bg-surface, #fff));
+}
+
+.discord-live__icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  color: var(--dl-accent);
+  background: color-mix(in srgb, var(--dl-accent) 12%, transparent);
+}
+
+.discord-live__copy h2 {
+  margin: 0;
+  font-size: clamp(16px, 1.8vw, 18px);
+  font-weight: var(--fw-bold, 700);
+  line-height: 1.45;
+}
+
+.discord-live__copy p {
+  margin: 4px 0 0;
+  color: var(--dl-muted);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+.discord-live__copy .discord-live__notice {
+  font-weight: var(--fw-semibold, 600);
+}
+
+.discord-live__notice.is-success {
+  color: #0f7a4a;
+}
+
+.discord-live__notice.is-error {
+  color: #a52828;
+}
+
+.discord-live__notice.is-info {
+  color: var(--text-primary, #1d1a24);
+}
+
+.discord-live__action .etra-btn {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .discord-live {
+    grid-template-columns: auto 1fr;
+    padding: 14px 16px;
+  }
+
+  .discord-live__action {
+    grid-column: 1 / -1;
+  }
+
+  .discord-live__action .etra-btn {
+    width: 100%;
+  }
+}

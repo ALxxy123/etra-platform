@@ -84,6 +84,17 @@ export class StartupReportService implements OnApplicationBootstrap {
       ['البحث (Meili)', this.has('MEILI_HOST') ? 'مهيّأ' : 'احتياطي على القاعدة'],
       ['الطوابير (Redis)', this.has('REDIS_URL') ? 'مهيّأ' : 'معطّل'],
       ['دخول قوقل', this.has('GOOGLE_CLIENT_ID') ? 'مهيّأ' : 'معطّل'],
+      [
+        'Discord',
+        this.has('DISCORD_CLIENT_ID') &&
+        this.has('DISCORD_CLIENT_SECRET') &&
+        this.has('DISCORD_REDIRECT_URI') &&
+        this.has('DISCORD_BOT_TOKEN')
+          ? 'مهيّأ'
+          : this.has('DISCORD_CLIENT_ID', 'DISCORD_BOT_TOKEN')
+            ? '⚠ ناقص — يلزم CLIENT_ID وCLIENT_SECRET وREDIRECT_URI وBOT_TOKEN'
+            : 'معطّل',
+      ],
     ];
 
     const width = Math.max(...rows.map(([label]) => label.length));

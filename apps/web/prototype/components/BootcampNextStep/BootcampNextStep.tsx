@@ -5,6 +5,7 @@ import { safeExternalUrl, type BootcampAgenda, type LearnerCourseWork } from '..
 import { formatCountdown, msUntilStart, type BootcampSession } from '../../lib/bootcampSession'
 import { formatBootcampDateTime } from '../../lib/bootcamps'
 import { formatArNumber } from '../../lib/formatAr'
+import type { DiscordLive } from '../../lib/useDiscordLive'
 import './BootcampNextStep.css'
 
 /**
@@ -25,6 +26,8 @@ type Props = {
   fallbackUrl: string | null
   /** المعسكر المسجّل بلا جلسات مباشرة: سطر الجلسة لا معنى له. */
   recorded: boolean
+  /** معسكر مفعّل عليه Discord: الدخول عبر مسار البث المحروس. */
+  discord?: DiscordLive
 }
 
 type Tone = 'live' | 'soon' | 'alert' | 'calm' | 'done'
@@ -56,7 +59,7 @@ function sessionWhen(session: BootcampSession, now: Date): string {
   return when
 }
 
-function stepView({ agenda, now, courseId, fallbackUrl }: Props): StepView {
+function stepView({ agenda, now, courseId, fallbackUrl, discord }: Props): StepView {
   const { step } = agenda
   switch (step.kind) {
     case 'JOIN':
@@ -67,7 +70,7 @@ function stepView({ agenda, now, courseId, fallbackUrl }: Props): StepView {
         detail: step.live
           ? 'ادخل الآن — حضورك يُسجَّل حين تضغط زرّ الدخول.'
           : `تبدأ خلال ${formatCountdown(msUntilStart(step.session, now) ?? 0)} — الدخول مفتوح الآن.`,
-        action: <JoinButton session={step.session} live={step.live} fallbackUrl={fallbackUrl} />,
+        action: <JoinButton session={step.session} live={step.live} fallbackUrl={fallbackUrl} discord={discord} />,
       }
     case 'OVERDUE':
       return {

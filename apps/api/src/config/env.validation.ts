@@ -74,6 +74,17 @@ export const envSchema = z.object({
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   GOOGLE_CALLBACK_URL: z.string().url().optional(),
 
+  // تكامل Discord — بدونها يبقى التكامل خاملاً ولا يتأثر الدفع ولا التسجيل.
+  // المعرّفات Snowflake **نصوص** (تتجاوز دقّة Number) فلا تحويل رقمي.
+  // السرّان (CLIENT_SECRET وBOT_TOKEN) للخادم وحده: لا يُطبعان ولا يصلان الواجهة.
+  // نصوص حرّة عمداً: قيمة معطوبة تُعطّل التكامل وحده (`DiscordApiClient`
+  // يتحقق منها) بدل أن تُسقط إقلاع الخادم كله.
+  DISCORD_CLIENT_ID: z.string().optional(),
+  DISCORD_CLIENT_SECRET: z.string().optional(),
+  DISCORD_BOT_TOKEN: z.string().optional(),
+  DISCORD_GUILD_ID: z.string().optional(),
+  DISCORD_REDIRECT_URI: z.string().optional(),
+
   // Payments
   PAYMENT_GATEWAY: z.enum(['mock', 'moyasar', 'streampay']).default('mock'),
 
