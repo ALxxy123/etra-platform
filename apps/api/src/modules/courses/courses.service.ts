@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -294,8 +295,18 @@ export class CoursesService {
     await this.access.ensureCanManageCourse(user, id);
   }
 
+  /**
+   * ⚠️ الحذف الناعم يُسقط وصول كل مشترٍ، فهو قرار تجاري كالنشر والسعر: المرشد
+   * يحذف مسودته وحدها، وما عداها للأدمن. قبلها كان المرشد المسنَد — الذي لا
+   * يملك تغيير حالة المعسكر — يلغيه كله على من دفع.
+   */
   async remove(id: string, user: AuthUser): Promise<Course> {
-    await this.access.ensureCanManageCourse(user, id);
+    const course = await this.access.ensureCanManageCourse(user, id);
+    if (user.role !== ROLES.ADMIN && course.status !== 'DRAFT') {
+      throw new ForbiddenException(
+        'حذف معسكر منشور أو مؤرشف قرار إداري — تواصل مع الإدارة',
+      );
+    }
     return this.courses.softDelete(id);
   }
 

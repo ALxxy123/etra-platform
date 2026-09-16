@@ -422,14 +422,30 @@ export class AuthService {
     }
 
     if (user) {
+      /*
+       * ⚠️ حساب معلّق = لم يُثبت أحدٌ ملكية بريده بعد، فكلمة مروره كتبها طرفٌ
+       * مجهول. مهاجمٌ يسجّل ببريد الضحية ثم تدخل الضحية بقوقل: بلا هذا يُربط
+       * الحساب وتبقى كلمة مرور المهاجم فيه، فيدخل بها يوم يُفعَّل الحساب
+       * (pre-account takeover). قوقل أثبت الملكية الآن، فالحساب لصاحب البريد
+       * وحده: تُمحى كلمة المرور ويُفعَّل.
+       */
+      const unclaimed = user.status === 'PENDING';
       user = await this.prisma.user.update({
         where: { id: user.id },
         data: {
           googleId: profile.googleId,
           emailVerifiedAt: user.emailVerifiedAt ?? new Date(),
           avatarUrl: user.avatarUrl ?? profile.avatarUrl,
+          ...(unclaimed ? { passwordHash: null, status: 'ACTIVE' as const } : {}),
         },
       });
+      if (unclaimed) {
+        // رموز التسجيل المعلّقة صدرت لمن سجّل لا لمن أثبت البريد.
+        await this.prisma.emailOtp.updateMany({
+          where: { userId: user.id, consumedAt: null },
+          data: { consumedAt: new Date() },
+        });
+      }
       this.logger.log(`Google login: ${user.id}`);
     } else {
       // الفحص في فرع الإنشاء وحده: حسابٌ قائمٌ ببريد جامعي (أُنشئ قبل هذه

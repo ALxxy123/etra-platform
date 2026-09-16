@@ -8,6 +8,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import * as argon2 from 'argon2';
 import type { Prisma, StudentVerificationAction } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
@@ -49,6 +50,31 @@ const RESEND_COOLDOWN_MS = 2 * 60 * 1000;
  */
 const INVALID = 'الرمز غير صحيح أو منتهي الصلاحية';
 
+/** بادئة `student-proofs` في `IMAGE_PURPOSES` — الإثبات يُرفع عبر المنصة وحدها. */
+const PROOF_PREFIX = 'student-proofs/';
+
+/**
+ * هل الرابط ملفّ إثبات في تخزيننا؟
+ *
+ * ⚠️ كان `proofUrl` أيّ رابط، والأدمن يفتحه من طابور المراجعة — فصار قناةً
+ * لتسليم الإدارة رابط تصيّد أو متتبّع باسم «إثبات طالب». يُقارَن الأصل كاملاً
+ * (المخطّط والنطاق والمنفذ) لا بداية النصّ: `files.etra.sa.evil.example`
+ * تبدأ بالنصّ نفسه.
+ */
+export function isOwnProofUrl(value: string, publicBase: string | undefined): boolean {
+  if (!publicBase) return false;
+  try {
+    const url = new URL(value);
+    const base = new URL(publicBase);
+    if (url.username || url.password || url.origin !== base.origin) return false;
+    const basePath = base.pathname.replace(/\/+$/, '');
+    // `URL` يطوي `..` قبل هذه المقارنة، فلا يُفلت منها مسار يخرج من البادئة.
+    return url.pathname.startsWith(`${basePath}/${PROOF_PREFIX}`);
+  } catch {
+    return false;
+  }
+}
+
 @Injectable()
 export class StudentVerificationService {
   private readonly logger = new Logger(StudentVerificationService.name);
@@ -58,6 +84,7 @@ export class StudentVerificationService {
     private readonly mail: MailService,
     private readonly notifications: NotificationsService,
     private readonly settings: SettingsService,
+    private readonly config: ConfigService,
   ) {}
 
   // ───────────────────────────── قراءات المستخدم ─────────────────────────────
@@ -359,6 +386,15 @@ export class StudentVerificationService {
       universityEmail?: string;
     },
   ) {
+    const publicBase =
+      this.config.get<string>('R2_PUBLIC_URL')?.trim() ||
+      this.config.get<string>('R2_PUBLIC_BASE_URL')?.trim();
+    if (!isOwnProofUrl(input.proofUrl, publicBase)) {
+      throw new BadRequestException(
+        'ارفع الإثبات من المنصة — لا تُقبل روابط خارجية',
+      );
+    }
+
     const pending = await this.prisma.studentProofRequest.findFirst({
       where: { userId, status: 'PENDING' },
       select: { id: true },

@@ -52,6 +52,18 @@ describe('StartupReportService', () => {
     expect(out).toContain('بلا نطاق عرض');
   });
 
+  it('ينبّه على فيديو بلا مفتاح توقيع — روابط التشغيل تصير دائمة', () => {
+    const unsigned = report({ ...CONFIGURED, BUNNY_STREAM_API_KEY: 'bunny' });
+    expect(unsigned).toContain('روابط تشغيل غير موقّعة');
+
+    const signed = report({
+      ...CONFIGURED,
+      BUNNY_STREAM_API_KEY: 'bunny',
+      BUNNY_STREAM_TOKEN_KEY: 'token',
+    });
+    expect(signed).not.toContain('غير موقّعة');
+  });
+
   it('يقول صراحةً ماذا يحدث حين يغيب الإعداد', () => {
     const out = report({});
 

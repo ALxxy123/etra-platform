@@ -85,6 +85,10 @@ function build(options: {
     mail as never,
     notifications as never,
     settings as never,
+    {
+      get: (key: string) =>
+        key === 'R2_PUBLIC_URL' ? 'https://files.etra.sa' : undefined,
+    } as never,
   );
 
   return { service, prisma, mail, notifications, auditCreate, userUpdate };
@@ -222,13 +226,17 @@ describe('verifyOtp', () => {
   });
 });
 
+/** ما يُرجعه `POST /storage/image/finalize` لغرض `student-proofs` فعلاً. */
+const PROOF_URL =
+  'https://files.etra.sa/student-proofs/2026-09-16/card-0b7d1c1e-8c1a-4f7e-9d5f-2f6a1b3c4d5e.png';
+
 describe('submitProof', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('ينشئ الطلب ويُشعر الإدارة', async () => {
     const { service, notifications } = build();
     await service.submitProof('user-1', {
-      proofUrl: 'https://files.etra.sa/a.png',
+      proofUrl: PROOF_URL,
       universityName: 'جامعة غير مسجّلة',
     });
     // الأدمن لا يفتح الطابور إلا إن علم أن فيه شيئاً.
@@ -239,8 +247,28 @@ describe('submitProof', () => {
     const { service, prisma } = build();
     prisma.studentProofRequest.findFirst.mockResolvedValue({ id: 'req-0' });
     await expect(
-      service.submitProof('user-1', { proofUrl: 'https://files.etra.sa/a.png' }),
+      service.submitProof('user-1', { proofUrl: PROOF_URL }),
     ).rejects.toThrow('قيد المراجعة');
+  });
+
+  /**
+   * ⚠️ `proofUrl` كان أيّ رابط، والأدمن يفتحه من طابور المراجعة: رابط تصيّد
+   * أو متتبّع يُسلَّم للإدارة باسم «إثبات طالب». الإثبات يُرفع عبر المنصة،
+   * فلا يُقبل إلا رابطٌ في تخزيننا تحت بادئة الإثباتات.
+   */
+  it.each([
+    'https://evil.example/student-proofs/2026-09-16/x.png',
+    'https://files.etra.sa.evil.example/student-proofs/x.png',
+    'http://files.etra.sa/student-proofs/2026-09-16/x.png',
+    'https://files.etra.sa/avatars/2026-09-16/x.png',
+    'https://files.etra.sa/student-proofs/../avatars/x.png',
+    'https://user@files.etra.sa/student-proofs/2026-09-16/x.png',
+  ])('يرفض رابط إثبات خارج تخزين الإثباتات: %s', async (proofUrl) => {
+    const { service, prisma } = build();
+    await expect(service.submitProof('user-1', { proofUrl })).rejects.toThrow(
+      'ارفع الإثبات من المنصة',
+    );
+    expect(prisma.studentProofRequest.create).not.toHaveBeenCalled();
   });
 });
 

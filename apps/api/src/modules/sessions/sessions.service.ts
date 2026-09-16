@@ -115,13 +115,28 @@ export class SessionsService {
     return slots.map(({ meetingUrl: _meetingUrl, ...slot }) => slot);
   }
 
-  /** الجلسات الجماعية المفتوحة، مع تعليم ما امتلأ منها ليعرضه العميل معطّلاً. */
+  /**
+   * الجلسات الجماعية المفتوحة، مع تعليم ما امتلأ منها ليعرضه العميل معطّلاً.
+   *
+   * ⚠️ يقرؤه أي مستخدم مصادَق، فلا يحمل شيئاً عن المشاركين: كان يُرجع صفوفهم
+   * كاملة (الاسم والصورة والمعرّف و**الأهداف التي كتبها الطالب عند الحجز**)
+   * لكل من فتح الصفحة. العدد وحده يكفي البطاقة.
+   */
   async listOpenGroupSessions() {
     const sessions = await this.repository.listOpenGroupSessions(this.now());
     return sessions.map(
-      ({ meetingUrl: _meetingUrl, recordingUrl: _recordingUrl, ...session }) => ({
+      ({
+        meetingUrl: _meetingUrl,
+        recordingUrl: _recordingUrl,
+        participants,
+        ...session
+      }) => ({
         ...session,
-        seatsLeft: Math.max(0, session.capacity - session.participants.length),
+        summary: null,
+        actionItems: [],
+        participants: [],
+        seatsTaken: participants.length,
+        seatsLeft: Math.max(0, session.capacity - participants.length),
       }),
     );
   }

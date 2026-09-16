@@ -772,6 +772,47 @@ describe('SessionsService.listMine', () => {
 });
 
 /**
+ * ⚠️ ثغرة مُصلَحة: «ورش مفتوحة» مسارٌ يقرؤه أي مستخدم مصادَق، وكان يُرجع
+ * صفوف المشاركين كاملة — اسم كل طالب وصورته ومعرّفه و**أهدافه التي كتبها
+ * عند الحجز** — لكل من فتح الصفحة. العرض يحتاج عدد المقاعد وحده.
+ */
+describe('SessionsService.listOpenGroupSessions — لا بيانات مشاركين', () => {
+  it('يُرجع عدد المقاعد بلا أي صفّ مشارك ولا ملخّص ولا مهام', async () => {
+    const { service } = build({
+      access: {},
+      repository: {
+        listOpenGroupSessions: vi.fn().mockResolvedValue([
+          {
+            id: 'session-1',
+            capacity: 10,
+            meetingUrl: 'https://meet.example/secret',
+            recordingUrl: null,
+            summary: 'ملاحظات المرشد',
+            actionItems: [{ id: 'a-1', title: 'مهمة' }],
+            participants: [
+              {
+                studentId: 'student-2',
+                goals: 'أريد تجاوز القلق من المقابلات',
+                student: { id: 'student-2', fullName: 'طالب آخر', avatarUrl: null },
+              },
+            ],
+          },
+        ]),
+      },
+    });
+
+    const [session] = await service.listOpenGroupSessions();
+
+    expect(session).toMatchObject({ id: 'session-1', seatsLeft: 9, seatsTaken: 1 });
+    expect(session!.participants).toEqual([]);
+    expect(session!.actionItems).toEqual([]);
+    expect(session!.summary).toBeNull();
+    expect(JSON.stringify(session)).not.toContain('student-2');
+    expect(JSON.stringify(session)).not.toContain('meet.example');
+  });
+});
+
+/**
  * جلسات الدفعة لا تُحجز فردياً.
  *
  * كان `listOpenGroupSessions` يعرض جلسات المعسكر المدفوعة في «ورش مفتوحة

@@ -11,6 +11,10 @@ on:
         required: false
         default: 'نسخة يدوية'
 
+# أقلّ صلاحية: الوظيفة تقرأ المستودع وترفع أثراً فقط.
+permissions:
+  contents: read
+
 concurrency:
   group: db-backup
   cancel-in-progress: false

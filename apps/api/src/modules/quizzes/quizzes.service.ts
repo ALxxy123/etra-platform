@@ -128,9 +128,14 @@ export class QuizzesService {
     // تعني أربعين ذهاباً وإياباً للقاعدة في اختبار من أربعين سؤالاً — كلٌّ
     // بمعاملته الخاصة — في المسار الذي ينتظره الطالب على الشاشة.
     const rows: Prisma.QuizAnswerCreateManyInput[] = [];
+    // ⚠️ السؤال يُصحَّح مرة واحدة — أول إجابة له هي المعتمدة. بلا هذا كان
+    // إرسال كل خيارات سؤالٍ مكرّرة يضمن احتساب الصحيح منها مراراً: نجاحٌ في
+    // أي اختبار بلا معرفة، ونتيجة فوق ١٠٠٪.
+    const answered = new Set<string>();
     for (const ans of dto.answers) {
       const q = byId.get(ans.questionId);
-      if (!q) continue;
+      if (!q || answered.has(q.id)) continue;
+      answered.add(q.id);
 
       let isCorrect: boolean | null = null;
       let points = 0;
@@ -155,17 +160,27 @@ export class QuizzesService {
       });
     }
 
+    const score = Math.min(100, Math.round((earned / totalPoints) * 100));
+    const passed = score >= attempt.quiz.passingScore;
+
+    // المطالبة بالمحاولة **قبل** كتابة الإجابات، وبشرط حالتها: تسليمان
+    // متزامنان كانا يجتازان فحص `IN_PROGRESS` أعلاه معاً فتُكتب إجاباتهما معاً.
+    // الآن يفوز واحد، والثاني يُرفض قبل أن يلمس شيئاً.
+    try {
+      await this.prisma.quizAttempt.update({
+        where: { id: attemptId, status: 'IN_PROGRESS' },
+        data: { score, passed, status: 'GRADED', submittedAt: new Date() },
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === 'P2025') {
+        throw new BadRequestException('تم تسليم هذه المحاولة مسبقاً');
+      }
+      throw error;
+    }
+
     if (rows.length > 0) {
       await this.prisma.quizAnswer.createMany({ data: rows });
     }
-
-    const score = Math.round((earned / totalPoints) * 100);
-    const passed = score >= attempt.quiz.passingScore;
-
-    await this.prisma.quizAttempt.update({
-      where: { id: attemptId },
-      data: { score, passed, status: 'GRADED', submittedAt: new Date() },
-    });
 
     return { score, passed };
   }

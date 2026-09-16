@@ -45,6 +45,10 @@ export const envSchema = z.object({
     )
     .optional(),
 
+  // عدد الوسطاء الموثوقين أمام الخادم (أو قائمة شبكاتهم) — يُحدّد `req.ip`
+  // الذي يعدّ عليه حدّ المعدّل. `true` مرفوض. انظر `config/trust-proxy.ts`.
+  TRUST_PROXY: z.string().optional(),
+
   // نطاقات إضافية تُسمح في CSP بلا إعادة نشر (فواصل أو مسافات). تُستخدم حين
   // يُضاف نطاق صور أو إطارات جديد لمحتوى قائم.
   CSP_IMG_HOSTS: z.string().optional(),

@@ -58,7 +58,13 @@ export class StartupReportService implements OnApplicationBootstrap {
       ],
       [
         'الفيديو (Bunny)',
-        this.has('BUNNY_STREAM_API_KEY') ? 'مهيّأ' : 'معطّل',
+        !this.has('BUNNY_STREAM_API_KEY')
+          ? 'معطّل'
+          : this.has('BUNNY_STREAM_TOKEN_KEY')
+            ? 'مهيّأ · روابط تشغيل موقّعة'
+            : // بلا مفتاح التوقيع يُسلَّم رابط التضمين الخام: يعمل لأي أحد
+              // وإلى الأبد، فمشترٍ واحد يكفي لتوزيع مقاطع المعسكر.
+              '⚠ مهيّأ · روابط تشغيل غير موقّعة (دائمة ويمكن مشاركتها)',
       ],
       [
         'بوابة الدفع',

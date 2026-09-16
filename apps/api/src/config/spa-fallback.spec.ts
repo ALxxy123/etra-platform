@@ -17,6 +17,16 @@ describe('isAssetPath', () => {
     }
   });
 
+  it('يعدّ الملفات والمجلدات المخفية أصولاً مفقودة لا صفحات', () => {
+    // الماسحات تطلبها أولاً؛ ردّها بـ200 وقشرة HTML يُقرأ «ملف مكشوف».
+    for (const path of ['/.git/HEAD', '/.env', '/apps/api/.env', '/.npmrc', '/a/.hidden/b']) {
+      expect(isAssetPath(path), path).toBe(true);
+    }
+    // `.well-known` مسار معياري قد تحتاجه الواجهة يوماً (تحقّق النطاق وغيره).
+    expect(isAssetPath('/.well-known/security.txt')).toBe(true);
+    expect(isAssetPath('/.well-known/change-password')).toBe(false);
+  });
+
   it('يترك مسارات الصفحات للقشرة — بما فيها المعرّفات ذات النقطة', () => {
     for (const path of [
       '/',

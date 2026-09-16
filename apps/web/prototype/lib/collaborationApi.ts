@@ -49,6 +49,11 @@ export type LiveSession = {
   actionItems: SessionActionItem[]
   /** يُضاف في `/sessions/group-open` فقط */
   seatsLeft?: number
+  /**
+   * يُضاف في `/sessions/group-open` فقط — وهناك `participants` فارغة عمداً:
+   * المسار عامّ لكل مستخدم فلا يحمل أسماء المشاركين ولا أهدافهم.
+   */
+  seatsTaken?: number
 }
 
 export type ScheduleSlot = {

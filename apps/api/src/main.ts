@@ -27,6 +27,7 @@ import {
   serializeCsp,
 } from './config/security-headers';
 import { isAssetPath } from './config/spa-fallback';
+import { parseTrustProxy } from './config/trust-proxy';
 import { SeoService, jsonLdScript, type PageMeta } from './modules/seo/seo.service';
 
 async function bootstrap(): Promise<void> {
@@ -38,6 +39,11 @@ async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap');
 
   app.setGlobalPrefix('api');
+  // عنوان العميل الحقيقي خلف الوسطاء — يقرؤه حدّ المعدّل. الشرح في `trust-proxy.ts`.
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
 
   // السياسة الأساسية تسري على استجابات الـAPI وعلى كل ما ليس HTML: لا سكربتات
   // داخلية إطلاقاً. صفحات HTML تحصل لاحقاً (في `serveWebApp`) على سياسة تحوي

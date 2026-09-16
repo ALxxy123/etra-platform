@@ -300,6 +300,7 @@ describe('AuthService.loginWithGoogle', () => {
         findFirst: vi.fn().mockResolvedValue(user),
         update: vi.fn(async ({ data }) => ({ ...user, ...data })),
       },
+      emailOtp: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
     };
     const tokens = {
       signAccessToken: vi.fn().mockReturnValue('access-token'),
@@ -400,6 +401,50 @@ describe('AuthService.loginWithGoogle', () => {
     await expect(service.loginWithGoogle(profile)).rejects.toThrow(
       'مزوّد البريد انهار',
     );
+  });
+
+  /**
+   * ⚠️ ثغرة مُصلَحة (pre-account takeover): مهاجمٌ يسجّل ببريد الضحية وكلمة
+   * مرور يعرفها، فيبقى الحساب `PENDING` لأنه لا يملك الرمز. ثم تدخل الضحية
+   * بقوقل فيُربط الحساب — **وكلمة مرور المهاجم باقية فيه**. فإن فُعّل الحساب
+   * لاحقاً دخل المهاجم بكلمة مروره. قوقل أثبت ملكية البريد، فما كتبه طرفٌ لم
+   * يثبتها يُمحى.
+   */
+  it('يمحو كلمة مرور حساب معلّق لم يُثبت أحدٌ بريده ويفعّله عند الربط بقوقل', async () => {
+    const { service, prisma } = buildService(false, vi.fn(), 'STUDENT', {
+      status: 'PENDING',
+      emailVerifiedAt: null,
+      passwordHash: 'argon2-hash-set-by-attacker',
+      googleId: null,
+    });
+    prisma.user.findUnique.mockResolvedValueOnce(null);
+
+    const result = await service.loginWithGoogle(profile);
+
+    const linkCall = prisma.user.update.mock.calls[0]![0] as {
+      data: Record<string, unknown>;
+    };
+    expect(linkCall.data).toMatchObject({
+      googleId: profile.googleId,
+      passwordHash: null,
+      status: 'ACTIVE',
+    });
+    expect(linkCall.data.emailVerifiedAt).toBeInstanceOf(Date);
+    expect(result).toMatchObject({ accessToken: 'access-token' });
+  });
+
+  it('لا يمسّ كلمة مرور حساب نشط أثبت صاحبه بريده', async () => {
+    const { service, prisma } = buildService(false, vi.fn(), 'STUDENT', {
+      passwordHash: 'owner-hash',
+    });
+
+    await service.loginWithGoogle(profile);
+
+    const linkCall = prisma.user.update.mock.calls[0]![0] as {
+      data: Record<string, unknown>;
+    };
+    expect(linkCall.data).not.toHaveProperty('passwordHash');
+    expect(linkCall.data).not.toHaveProperty('status');
   });
 
   it('لا يسجّل lastLoginAt قبل اجتياز الرمز', async () => {

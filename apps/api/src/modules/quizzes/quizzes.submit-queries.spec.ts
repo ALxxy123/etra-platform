@@ -140,3 +140,45 @@ describe('QuizzesService.submitAttempt — عدد الاستعلامات', () =>
     expect(quizAnswer.createMany.mock.calls[0]![0].data).toHaveLength(1);
   });
 });
+
+/**
+ * ⚠️ ثغرة مُصلَحة: كان كل عنصر في `answers` يُصحَّح ويُجمع مستقلاً، فطالبٌ
+ * يرسل **كل خيارات سؤال واحد مكرّرة** يضمن أن أحدها صحيح فيُحتسب مراراً —
+ * ينجح في أي اختبار بلا معرفة، وتتجاوز نتيجته ١٠٠٪.
+ */
+describe('QuizzesService.submitAttempt — سلامة الدرجة', () => {
+  it('لا يحتسب السؤال إلا مرة واحدة مهما تكرّر في الإجابات', async () => {
+    const { service, quizAnswer, questions } = makeService(10);
+    const spray = Array.from({ length: 50 }, () => [
+      { questionId: questions[0]!.id, selectedOptionId: 'q-0-wrong' },
+      { questionId: questions[0]!.id, selectedOptionId: 'q-0-right' },
+    ]).flat();
+
+    const result = await service.submitAttempt('student-1', 'attempt-1', {
+      answers: spray,
+    } as never);
+
+    // أول إجابة للسؤال هي المعتمدة، وهي خاطئة ⇒ صفر من عشرة.
+    expect(result).toEqual({ score: 0, passed: false });
+    expect(quizAnswer.createMany.mock.calls[0]![0].data).toHaveLength(1);
+  });
+
+  it('يرفض تسليماً ثانياً وصل بالتزامن قبل أن يكتب أي إجابة', async () => {
+    const { service, quizAnswer, prisma, questions } = makeService(2);
+    // التسليم الأول سبق وحوّل المحاولة: شرط `IN_PROGRESS` في الكتابة لا يطابق.
+    prisma.quizAttempt.update.mockRejectedValueOnce(
+      Object.assign(new Error('not found'), { code: 'P2025' }),
+    );
+
+    await expect(
+      service.submitAttempt('student-1', 'attempt-1', {
+        answers: [{ questionId: questions[0]!.id, selectedOptionId: 'q-0-right' }],
+      } as never),
+    ).rejects.toThrow('تم تسليم هذه المحاولة مسبقاً');
+    expect(quizAnswer.createMany).not.toHaveBeenCalled();
+    expect(prisma.quizAttempt.update.mock.calls[0]![0].where).toEqual({
+      id: 'attempt-1',
+      status: 'IN_PROGRESS',
+    });
+  });
+});

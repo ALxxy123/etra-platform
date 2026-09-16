@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
 
+# أقلّ صلاحية: لا وظيفة هنا تكتب إلى المستودع. بلا هذا السطر يرث `GITHUB_TOKEN`
+# صلاحيات المستودع الافتراضية (قد تكون كتابة)، وأي تبعية مخترَقة تعمل بها.
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest

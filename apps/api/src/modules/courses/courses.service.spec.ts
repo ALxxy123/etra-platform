@@ -625,3 +625,55 @@ describe('CoursesService.listAll — نطاق رؤية المرشد', () => {
     });
   });
 });
+
+/**
+ * ⚠️ ثغرة مُصلَحة: `DELETE /courses/:id` مفتوح للمرشد المسنَد، والحذف الناعم
+ * يُسقط وصول كل مشترٍ (`studentCourseEntitlementWhere` يشترط `deletedAt: null`).
+ * فمرشدٌ لا يملك تغيير سعر المعسكر ولا حالته كان يملك إلغاءه كله على من دفع.
+ */
+describe('CoursesService.remove — حذف المعسكر', () => {
+  function buildRemove(status: string) {
+    const repository = { softDelete: vi.fn().mockResolvedValue({ id: 'c1' }) };
+    const access = {
+      ensureCanManageCourse: vi.fn().mockResolvedValue({ id: 'c1', status }),
+    };
+    return {
+      service: new CoursesService(repository as never, access as never),
+      repository,
+    };
+  }
+
+  it('يمنع المرشد من حذف معسكر منشور', async () => {
+    const { service, repository } = buildRemove('PUBLISHED');
+
+    await expect(service.remove('c1', mentor)).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(repository.softDelete).not.toHaveBeenCalled();
+  });
+
+  it('يمنع المرشد من حذف معسكر مؤرشف', async () => {
+    const { service, repository } = buildRemove('ARCHIVED');
+
+    await expect(service.remove('c1', mentor)).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(repository.softDelete).not.toHaveBeenCalled();
+  });
+
+  it('يسمح للمرشد بحذف مسودته', async () => {
+    const { service, repository } = buildRemove('DRAFT');
+
+    await service.remove('c1', mentor);
+
+    expect(repository.softDelete).toHaveBeenCalledWith('c1');
+  });
+
+  it('يسمح للأدمن بحذف المنشور', async () => {
+    const { service, repository } = buildRemove('PUBLISHED');
+
+    await service.remove('c1', admin);
+
+    expect(repository.softDelete).toHaveBeenCalledWith('c1');
+  });
+});

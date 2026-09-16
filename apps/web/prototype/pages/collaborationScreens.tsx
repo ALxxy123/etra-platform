@@ -164,7 +164,7 @@ function SessionCard({
         <p className="collab-muted">
           {session.mentor.fullName} ·{' '}
           {session.kind === 'GROUP'
-            ? `جماعية · ${formatArNumber(session.participants.length)}/${formatArNumber(session.capacity)}`
+            ? `جماعية · ${formatArNumber(session.seatsTaken ?? session.participants.length)}/${formatArNumber(session.capacity)}`
             : 'فردية'}
         </p>
         {session.description ? <p className="collab-muted">{session.description}</p> : null}

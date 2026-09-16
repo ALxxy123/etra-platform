@@ -15,7 +15,15 @@
 const ASSET_EXTENSION =
   /\.(?:ico|png|jpe?g|gif|webp|avif|svg|bmp|js|mjs|map|css|json|webmanifest|txt|xml|pdf|woff2?|ttf|otf|eot|mp4|webm|mp3|wasm)$/i;
 
+/**
+ * مقطع يبدأ بنقطة (`/.git/HEAD`، `/.env`) — `express.static` يتجاهل هذه
+ * الملفات، فكانت تبلغ الملتقط وتُردّ بـ200 وقشرة HTML يقرؤها كل ماسح «ملفاً
+ * مكشوفاً». `.well-known` وحده مسار معياري لا يُحجب مسبقاً.
+ */
+const HIDDEN_SEGMENT = /\/\.(?!well-known\/)[^/]/;
+
 export function isAssetPath(path: string): boolean {
   if (path.startsWith('/_next/')) return true;
+  if (HIDDEN_SEGMENT.test(path)) return true;
   return ASSET_EXTENSION.test(path);
 }
