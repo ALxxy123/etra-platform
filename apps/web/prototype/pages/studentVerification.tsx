@@ -7,9 +7,12 @@ import { Container } from '../components/Container/Container'
 import { InputField } from '../components/InputField/InputField'
 import { PageHeader } from '../components/PageHeader/PageHeader'
 import { DashboardResourceState } from '../components/ResourceState/ResourceState'
-import { backendErrorMessage, backendPost } from '../lib/backendClient'
+import {
+  backendErrorMessage,
+  backendPost,
+  backendPostForm,
+} from '../lib/backendClient'
 import { formatArNumber, formatArPercent } from '../lib/formatAr'
-import { uploadImage } from '../lib/storageUpload'
 import {
   NO_PROGRAM,
   programIsLive,
@@ -48,7 +51,10 @@ import './student-verification.css'
 
 const NO_STATUS: StudentStatus | null = null
 
-/** يطابق `IMAGE_PURPOSES['student-proofs']` في الباكند — الخادم هو الحارس. */
+/**
+ * يطابق `STUDENT_PROOF_MAX_BYTES` في الباكند — الخادم هو الحارس، ويستنتج
+ * النوع من محتوى الملف لا من هذه القائمة.
+ */
 const PROOF_MAX_MB = 8
 const PROOF_MAX_BYTES = PROOF_MAX_MB * 1024 * 1024
 const PROOF_TYPES = [
@@ -85,7 +91,11 @@ export function StudentVerification() {
   const [unsupported, setUnsupported] = useState(false)
   const [cooldown, setCooldown] = useState(0)
 
-  const [proofUrl, setProofUrl] = useState('')
+  /**
+   * الوثيقة تبقى في المتصفح حتى «إرسال للمراجعة»، ثم تُرسل مع الطلب نفسه
+   * فتُحفظ خاصّة. كانت تُرفع فور اختيارها إلى التخزين العام.
+   */
+  const [proofFile, setProofFile] = useState<File | null>(null)
   /**
    * اسم الجامعة كما كتبه الطالب — **منفصل عن اسم الملف**.
    *
@@ -94,7 +104,6 @@ export function StudentVerification() {
    */
   const [proofName, setProofName] = useState('')
   const [proofFileName, setProofFileName] = useState('')
-  const [uploading, setUploading] = useState(false)
 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -213,33 +222,25 @@ export function StudentVerification() {
       setError('الصيغ المقبولة: JPG أو PNG أو WEBP أو PDF.')
       return
     }
-    setUploading(true)
     setError(null)
-    try {
-      const url = await uploadImage(file, 'student-proofs')
-      setProofUrl(url)
-      setProofFileName(file.name)
-    } catch (err) {
-      setError(backendErrorMessage(err, 'تعذّر رفع الملف.'))
-    } finally {
-      setUploading(false)
-    }
+    setProofFile(file)
+    setProofFileName(file.name)
   }
 
   async function submitProof() {
-    if (!proofUrl) {
+    if (!proofFile) {
       setError('ارفع صورة البطاقة الجامعية أولاً.')
       return
     }
     setBusy(true)
     setError(null)
     try {
-      await backendPost('/student-verification/proof', {
-        proofUrl,
-        universityName: proofName.trim() || undefined,
-        universityEmail: email.trim() ? email.trim().toLowerCase() : undefined,
-      })
-      setProofUrl('')
+      const form = new FormData()
+      form.append('proof', proofFile)
+      if (proofName.trim()) form.append('universityName', proofName.trim())
+      if (email.trim()) form.append('universityEmail', email.trim().toLowerCase())
+      await backendPostForm('/student-verification/proof', form, true)
+      setProofFile(null)
       setProofFileName('')
       setUnsupported(false)
       setNotice('استلمنا طلبك. تصلك النتيجة بإشعار بعد المراجعة.')
@@ -541,7 +542,7 @@ export function StudentVerification() {
                     id="proof-file"
                     type="file"
                     accept={PROOF_TYPES.join(',')}
-                    disabled={uploading}
+                    disabled={busy}
                     aria-describedby="proof-file-hint"
                     onChange={(e) => pickProof(e.target.files?.[0])}
                   />
@@ -550,12 +551,9 @@ export function StudentVerification() {
                     {formatArNumber(PROOF_MAX_MB)} ميغابايت. تُستخدم الوثيقة
                     للمراجعة فقط ولا تُنشر.
                   </span>
-                  {uploading ? (
-                    <span className="student-verify__hint">جارٍ الرفع...</span>
-                  ) : null}
-                  {proofUrl ? (
+                  {proofFile ? (
                     <span className="student-verify__ok">
-                      ✔ رُفع «{proofFileName}». يمكنك الإرسال الآن.
+                      ✔ اخترت «{proofFileName}». يمكنك الإرسال الآن.
                     </span>
                   ) : null}
                 </div>
@@ -563,7 +561,7 @@ export function StudentVerification() {
                   <Button
                     variant="primary"
                     onClick={submitProof}
-                    disabled={busy || uploading || !proofUrl}
+                    disabled={busy || !proofFile}
                   >
                     {busy ? 'جارٍ الإرسال...' : 'إرسال للمراجعة'}
                   </Button>

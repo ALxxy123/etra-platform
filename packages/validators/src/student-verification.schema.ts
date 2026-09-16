@@ -11,9 +11,11 @@ export const verifyStudentOtpSchema = z.object({
   code: z.string().trim().regex(/^\d{6}$/, 'الرمز ستّة أرقام'),
 });
 
+/**
+ * حقول نموذج الإثبات. الوثيقة نفسها ملفٌّ في الطلب ذاته (`multipart`، حقل
+ * `proof`) — لا رابط: الرابط كان يعني ملفاً في الحاوية العامة.
+ */
 export const submitStudentProofSchema = z.object({
-  /** رابط ناتج عن `/storage/file/upload` — لا رفع مباشر هنا. */
-  proofUrl: z.string().trim().url().max(1000),
   universityName: z.string().trim().min(2).max(200).optional(),
   universityEmail: z.string().trim().toLowerCase().email().max(200).optional(),
 });

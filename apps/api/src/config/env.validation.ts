@@ -9,6 +9,9 @@ export const envSchema = z.object({
     .default('development'),
   PORT: z.coerce.number().default(4000),
   DATABASE_URL: z.string().url(),
+  // شهادة CA لخادم القاعدة (PEM أو base64 منه) — تفعّل التحقق من الخادم بدل
+  // `sslmode=no-verify`. انظر `database/database-tls.ts`.
+  DATABASE_CA_CERT: z.string().optional(),
 
   // Auth
   JWT_ACCESS_SECRET: z.string().min(16),

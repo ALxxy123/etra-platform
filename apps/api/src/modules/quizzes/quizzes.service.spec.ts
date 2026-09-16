@@ -36,6 +36,48 @@ describe('QuizzesService.startAttempt', () => {
       ForbiddenException,
     );
   });
+
+  /**
+   * ⚠️ ثغرة مُصلَحة: العدّ ثم الإنشاء بلا قفل — عشرون طلباً متوازياً تعدّ كلها
+   * «صفر محاولات» فتتجاوز `maxAttempts` جميعاً. العدّ والإنشاء صارا داخل
+   * معاملة واحدة بقفلٍ على (الاختبار، الطالب).
+   */
+  it('يعدّ المحاولات وينشئها تحت قفلٍ في معاملة واحدة', async () => {
+    const calls: string[] = [];
+    const tx = {
+      $executeRaw: vi.fn(async () => {
+        calls.push('lock');
+        return 1;
+      }),
+      quizAttempt: {
+        count: vi.fn(async () => {
+          calls.push('count');
+          return 2;
+        }),
+        create: vi.fn(),
+      },
+    };
+    const service = new QuizzesService(
+      {
+        quiz: {
+          findFirst: vi.fn().mockResolvedValue({
+            id: 'quiz-1',
+            courseId: 'course-1',
+            maxAttempts: 2,
+          }),
+        },
+        quizAttempt: { count: vi.fn(), create: vi.fn() },
+        $transaction: vi.fn((work: (client: typeof tx) => unknown) => work(tx)),
+      } as never,
+      { ensureStudentCourseEnrollment: vi.fn().mockResolvedValue({}) } as never,
+    );
+
+    await expect(service.startAttempt('student-1', 'quiz-1')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(calls).toEqual(['lock', 'count']);
+    expect(tx.quizAttempt.create).not.toHaveBeenCalled();
+  });
 });
 
 describe('createQuestionSchema', () => {

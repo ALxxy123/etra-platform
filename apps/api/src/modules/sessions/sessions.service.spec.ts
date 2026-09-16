@@ -813,6 +813,70 @@ describe('SessionsService.listOpenGroupSessions — لا بيانات مشارك
 });
 
 /**
+ * ⚠️ ثغرة مُصلَحة: تفاصيل الجلسة وقوائم «جلساتي» كانت تُظهر للطالب **أهداف
+ * زملائه** التي كتبوها عند الحجز لمرشدهم. الطالب يرى أهدافه هو وحده.
+ */
+describe('SessionsService — أهداف الزملاء خاصة', () => {
+  const shared = () => ({
+    id: 'session-1',
+    kind: 'GROUP',
+    status: 'SCHEDULED',
+    courseId: null,
+    meetingUrl: null,
+    startAt: FUTURE,
+    participants: [
+      { studentId: 'student-1', goals: 'هدفي أنا', student: { id: 'student-1' } },
+      { studentId: 'student-2', goals: 'هدف زميلي الخاص', student: { id: 'student-2' } },
+    ],
+  });
+
+  it('getOne يحجب أهداف الآخرين عن الطالب ويُبقي أهدافه', async () => {
+    const { service } = build({
+      access: { ensureCanView: vi.fn().mockResolvedValue(shared()) },
+      repository: {},
+    });
+
+    const session = await service.getOne(
+      { id: 'student-1', role: 'STUDENT' } as never,
+      'session-1',
+    );
+
+    expect(session.participants.map((p) => p.goals)).toEqual(['هدفي أنا', null]);
+  });
+
+  it('قوائم الطالب تحجب أهداف الآخرين كذلك', async () => {
+    const { service } = build({
+      access: {},
+      repository: { listForStudent: vi.fn().mockResolvedValue([shared()]) },
+    });
+
+    const [session] = await service.listMine(
+      { id: 'student-1', role: 'STUDENT' } as never,
+      'upcoming' as never,
+    );
+
+    expect(JSON.stringify(session)).not.toContain('هدف زميلي الخاص');
+  });
+
+  it('المرشد يرى أهداف كل المشاركين', async () => {
+    const { service } = build({
+      access: { ensureCanView: vi.fn().mockResolvedValue(shared()) },
+      repository: {},
+    });
+
+    const session = await service.getOne(
+      { id: 'mentor-1', role: 'MENTOR' } as never,
+      'session-1',
+    );
+
+    expect(session.participants.map((p) => p.goals)).toEqual([
+      'هدفي أنا',
+      'هدف زميلي الخاص',
+    ]);
+  });
+});
+
+/**
  * جلسات الدفعة لا تُحجز فردياً.
  *
  * كان `listOpenGroupSessions` يعرض جلسات المعسكر المدفوعة في «ورش مفتوحة

@@ -5,13 +5,17 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { Pool } from "pg";
+import { databaseConnection } from "../../database/database-tls";
 
 /** A separate pool keeps lifecycle locks from starving normal ORM transactions. */
 @Injectable()
 export class PaymentLockService implements OnModuleDestroy {
   private readonly logger = new Logger(PaymentLockService.name);
   private readonly pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
+    ...databaseConnection(
+      process.env.DATABASE_URL,
+      process.env.DATABASE_CA_CERT,
+    ),
     max: 2,
     connectionTimeoutMillis: 5000,
     idleTimeoutMillis: 10000,

@@ -23,7 +23,10 @@ RUN corepack enable
 WORKDIR /app
 ENV NODE_ENV=production
 
-COPY --from=builder /app ./
+COPY --from=builder --chown=node:node /app ./
+
+# لا root في التشغيل: ثغرةٌ في التطبيق أو تبعية لا تمنح صلاحيات الحاوية كلها.
+USER node
 
 EXPOSE 3000
 CMD ["pnpm", "--filter", "@etra/web", "start"]

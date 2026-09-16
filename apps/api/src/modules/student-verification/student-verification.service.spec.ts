@@ -65,6 +65,9 @@ function build(options: {
       findFirst: vi.fn().mockResolvedValue(null),
       create: vi.fn().mockResolvedValue({ id: 'req-1', universityEmail: null }),
     },
+    studentProofFile: {
+      findUnique: vi.fn().mockResolvedValue(null),
+    },
     studentVerificationAudit: { create: auditCreate },
     $transaction: vi.fn().mockResolvedValue([]),
   };
@@ -85,10 +88,6 @@ function build(options: {
     mail as never,
     notifications as never,
     settings as never,
-    {
-      get: (key: string) =>
-        key === 'R2_PUBLIC_URL' ? 'https://files.etra.sa' : undefined,
-    } as never,
   );
 
   return { service, prisma, mail, notifications, auditCreate, userUpdate };
@@ -226,19 +225,23 @@ describe('verifyOtp', () => {
   });
 });
 
-/** ما يُرجعه `POST /storage/image/finalize` لغرض `student-proofs` فعلاً. */
-const PROOF_URL =
-  'https://files.etra.sa/student-proofs/2026-09-16/card-0b7d1c1e-8c1a-4f7e-9d5f-2f6a1b3c4d5e.png';
+/** صورة PNG صغيرة كما يرسلها المتصفح في `multipart`. */
+const PNG_PROOF = {
+  buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]),
+  mimetype: 'image/png',
+  originalname: 'card.png',
+};
 
 describe('submitProof', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('ينشئ الطلب ويُشعر الإدارة', async () => {
     const { service, notifications } = build();
-    await service.submitProof('user-1', {
-      proofUrl: PROOF_URL,
-      universityName: 'جامعة غير مسجّلة',
-    });
+    await service.submitProof(
+      'user-1',
+      { universityName: 'جامعة غير مسجّلة' },
+      PNG_PROOF,
+    );
     // الأدمن لا يفتح الطابور إلا إن علم أن فيه شيئاً.
     expect(notifications.notifyAdmins).toHaveBeenCalled();
   });
@@ -246,29 +249,51 @@ describe('submitProof', () => {
   it('يرفض طلباً ثانياً وطلبٌ معلّق قائم', async () => {
     const { service, prisma } = build();
     prisma.studentProofRequest.findFirst.mockResolvedValue({ id: 'req-0' });
-    await expect(
-      service.submitProof('user-1', { proofUrl: PROOF_URL }),
-    ).rejects.toThrow('قيد المراجعة');
+    await expect(service.submitProof('user-1', {}, PNG_PROOF)).rejects.toThrow(
+      'قيد المراجعة',
+    );
   });
 
   /**
-   * ⚠️ `proofUrl` كان أيّ رابط، والأدمن يفتحه من طابور المراجعة: رابط تصيّد
-   * أو متتبّع يُسلَّم للإدارة باسم «إثبات طالب». الإثبات يُرفع عبر المنصة،
-   * فلا يُقبل إلا رابطٌ في تخزيننا تحت بادئة الإثباتات.
+   * ⚠️ ثغرة مُصلَحة: الوثيقة كانت تُرفع إلى الحاوية العامة `files.etra.sa`
+   * فيفتحها كل من وصله رابطها بلا انتهاء. صارت تُحفظ مع الطلب في القاعدة،
+   * بنوعٍ مستنتج من محتواها، ولا رابط عام لها.
    */
-  it.each([
-    'https://evil.example/student-proofs/2026-09-16/x.png',
-    'https://files.etra.sa.evil.example/student-proofs/x.png',
-    'http://files.etra.sa/student-proofs/2026-09-16/x.png',
-    'https://files.etra.sa/avatars/2026-09-16/x.png',
-    'https://files.etra.sa/student-proofs/../avatars/x.png',
-    'https://user@files.etra.sa/student-proofs/2026-09-16/x.png',
-  ])('يرفض رابط إثبات خارج تخزين الإثباتات: %s', async (proofUrl) => {
+  it('يحفظ الوثيقة خاصّةً مع الطلب بلا أي رابط عام', async () => {
     const { service, prisma } = build();
-    await expect(service.submitProof('user-1', { proofUrl })).rejects.toThrow(
-      'ارفع الإثبات من المنصة',
-    );
+    await service.submitProof('user-1', {}, { ...PNG_PROOF, mimetype: 'text/html' });
+
+    const data = prisma.studentProofRequest.create.mock.calls[0]![0].data;
+    expect(data).not.toHaveProperty('proofUrl');
+    expect(data.file.create.contentType).toBe('image/png');
+    expect(Buffer.from(data.file.create.data)).toEqual(PNG_PROOF.buffer);
+  });
+
+  it('يرفض الطلب بلا وثيقة أو بوثيقة ليست صورة ولا PDF', async () => {
+    const { service, prisma } = build();
+    await expect(service.submitProof('user-1', {}, undefined)).rejects.toThrow();
+    await expect(
+      service.submitProof('user-1', {}, {
+        ...PNG_PROOF,
+        buffer: Buffer.from('<svg onload=alert(1)>'),
+      }),
+    ).rejects.toThrow('JPG أو PNG أو WEBP أو PDF');
     expect(prisma.studentProofRequest.create).not.toHaveBeenCalled();
+  });
+
+  it('يُرجع الوثيقة للأدمن بنوعها المحفوظ، و404 بلا وثيقة', async () => {
+    const { service, prisma } = build();
+    await expect(service.proofFile('req-1')).rejects.toThrow('لا وثيقة');
+
+    prisma.studentProofFile.findUnique.mockResolvedValue({
+      requestId: 'req-1',
+      contentType: 'application/pdf',
+      data: new Uint8Array([37, 80, 68, 70]),
+    });
+    await expect(service.proofFile('req-1')).resolves.toEqual({
+      contentType: 'application/pdf',
+      data: Buffer.from('%PDF'),
+    });
   });
 });
 

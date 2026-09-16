@@ -31,8 +31,6 @@ export type ImageUploadPurpose =
   | "blog-covers"
   | "badge-icons"
   | "avatars"
-  /** إثبات الطالب — يرفعه صاحبه، ويقبل PDF إلى جانب الصور. */
-  | "student-proofs"
   | "certificate-templates"
   /** شعار الجهة الشريكة — PNG/JPEG وحدهما ليُضمَّن في PDF الشهادة. */
   | "partner-logos";

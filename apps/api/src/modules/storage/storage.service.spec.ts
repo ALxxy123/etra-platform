@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
-import { StorageService } from "./storage.service";
+import { StorageService, isImagePurpose } from "./storage.service";
 
 function build() {
   const files = {
@@ -259,45 +259,22 @@ describe("StorageService — صلاحية الرفع بحسب الغرض", () =>
   });
 
   /*
-   * إثبات الطالب — الغرض الوحيد الذي يرفعه صاحب الحساب.
-   *
-   * كان مسار الإثبات الوحيد `POST /storage/file/upload` وهو محصور بالأدمن
-   * والمرشد، فمسار التوثيق الطلابي كلّه ينتهي بـ٤٠٣ عند أوّل ضغطة رفع.
+   * ⚠️ إثبات الطالب لم يعد غرض رفعٍ عام: كان يُرفع إلى الحاوية العامة فيفتح
+   * وثيقة هوية الطالب كلُّ من وصله الرابط. صار يُرفع مع الطلب نفسه ويُحفظ
+   * خاصّاً (`POST /student-verification/proof`).
    */
-  it('الطالب يرفع إثباته بنفسه', async () => {
-    const { service } = build();
-    await expect(
-      service.createImageUpload(
-        'student-proofs',
-        STUDENT,
-        'card.jpg',
-        'image/jpeg',
-        1_000_000,
-      ),
-    ).resolves.toMatchObject({
-      key: expect.stringMatching(/^student-proofs\//),
-    });
+  it("لا يقبل غرض student-proofs في التخزين العام", () => {
+    expect(isImagePurpose("student-proofs")).toBe(false);
   });
 
-  it('يقبل PDF للإثبات وحده — وثيقة «تعريف بالطالب» تصدر PDF', async () => {
+  it("لا يقبل PDF في أي غرض صور عام", async () => {
     const { service } = build();
     await expect(
       service.createImageUpload(
-        'student-proofs',
-        STUDENT,
-        'proof.pdf',
-        'application/pdf',
-        900_000,
-      ),
-    ).resolves.toMatchObject({ key: expect.stringMatching(/\.pdf$/) });
-
-    // ولا يتسرّب إلى غلاف المنتج: الغرض هو ما يحدّ النوع لا المسار.
-    await expect(
-      service.createImageUpload(
-        'product-images',
+        "product-images",
         ADMIN,
-        'cover.pdf',
-        'application/pdf',
+        "cover.pdf",
+        "application/pdf",
         900_000,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);

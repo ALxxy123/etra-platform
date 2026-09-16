@@ -10,7 +10,12 @@ import {
   Patch,
   Post,
   Query,
+  Res,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { StudentProofStatus } from '@prisma/client';
@@ -19,6 +24,10 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { StudentVerificationService } from './student-verification.service';
+import {
+  STUDENT_PROOF_MAX_BYTES,
+  type StudentProofUpload,
+} from './student-proof-file';
 import {
   CreateUniversityDto,
   RequestStudentOtpDto,
@@ -59,6 +68,25 @@ export class StudentVerificationController {
   @Get('admin/requests')
   listRequests(@Query('status') status?: StudentProofStatus) {
     return this.service.listProofRequests(status);
+  }
+
+  /**
+   * وثيقة الإثبات — خاصة: لا تُخزَّن مؤقتاً، ولا تُفسَّر بغير نوعها المستنتج
+   * من محتواها، وتُفتح في صندوق معزول بلا سكربت (PDF قد يحمل روابط وسكربتاً).
+   */
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get('admin/requests/:id/proof')
+  async proof(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Res() res: Response,
+  ) {
+    const file = await this.service.proofFile(id);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+    res.setHeader('Content-Disposition', 'inline; filename="proof"');
+    res.type(file.contentType).send(file.data);
   }
 
   @ApiBearerAuth()
@@ -185,10 +213,21 @@ export class StudentVerificationController {
   @Throttle({ default: { ttl: 300_000, limit: 5 } })
   @Post('proof')
   @HttpCode(HttpStatus.OK)
+  @UseInterceptors(
+    FileInterceptor('proof', {
+      limits: {
+        fileSize: STUDENT_PROOF_MAX_BYTES,
+        files: 1,
+        fields: 4,
+        fieldSize: 1000,
+      },
+    }),
+  )
   submitProof(
     @CurrentUser('id') userId: string,
     @Body() dto: SubmitStudentProofDto,
+    @UploadedFile() file?: StudentProofUpload,
   ) {
-    return this.service.submitProof(userId, dto);
+    return this.service.submitProof(userId, dto, file);
   }
 }

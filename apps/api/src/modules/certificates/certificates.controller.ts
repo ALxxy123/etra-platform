@@ -20,6 +20,8 @@ import type { AuthUser } from '@etra/types';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { resolveCspHosts } from '../../config/security-headers';
+import { certificateDocumentCsp } from './certificate-document';
 import { CertificatesService } from './certificates.service';
 
 class IssueCertificateDto extends createZodDto(issueCertificateSchema) {}
@@ -104,7 +106,12 @@ export class CertificatesController {
   @Public()
   @Get('document/:code')
   async document(@Param('code') code: string, @Res() res: Response) {
-    res.type('html').send(await this.certificates.renderDocument(code));
+    const html = await this.certificates.renderDocument(code);
+    res.setHeader(
+      'Content-Security-Policy',
+      certificateDocumentCsp(html, resolveCspHosts(process.env).img),
+    );
+    res.type('html').send(html);
   }
 
   /** الشهادة ملفَّ PDF (عام برمز التحقق) — للإرفاق والمشاركة */
@@ -112,6 +119,13 @@ export class CertificatesController {
   @Get('document/:code/pdf')
   async pdf(@Param('code') code: string, @Res() res: Response) {
     const file = await this.certificates.renderPdf(code);
+    // صفحة الشهادة (`document/:code`) تضمّن هذا الملف في إطار من الأصل نفسه؛
+    // سياسة الـAPI العامة (`frame-ancestors 'none'`) كانت تحجبه.
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'none'; frame-ancestors 'self'",
+    );
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res
       .type('application/pdf')
       // inline: يفتح في المتصفح، والمستخدم يحفظه إن أراد — أفضل من تنزيل

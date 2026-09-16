@@ -39,7 +39,6 @@ export const IMAGE_PURPOSE_VALUES = [
   "blog-covers",
   "badge-icons",
   "avatars",
-  "student-proofs",
   "certificate-templates",
   "partner-logos",
 ] as const;
@@ -47,14 +46,12 @@ export const IMAGE_PURPOSE_VALUES = [
 /**
  * الأنواع المقبولة في المسار العام — سقفٌ لا حدّ.
  *
- * الحدّ الدقيق لكل غرض في `IMAGE_PURPOSES`: الـPDF مقبول لإثبات الطالب وحده،
- * ومحاولة رفعه غلافَ منتج تُرفض في الخدمة لا هنا.
+ * الحدّ الدقيق لكل غرض في `IMAGE_PURPOSES`.
  */
 const UPLOAD_CONTENT_TYPES = [
   "image/jpeg",
   "image/png",
   "image/webp",
-  "application/pdf",
 ] as const;
 
 export const createImageUploadSchema = z.object({

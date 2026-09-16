@@ -2339,9 +2339,10 @@ model StudentProofRequest {
   universityId      String?            @db.Uuid
   universityNameRaw String?
   universityEmail   String?
-  /// رابط البطاقة المرفوعة عبر `/storage/file/upload`
-  proofUrl          String
+  /// رابط قديم في الحاوية العامة — الطلبات الجديدة تحفظ الملف في `file` وحده
+  proofUrl          String?
   status            StudentProofStatus @default(PENDING)
+  file              StudentProofFile?
 
   reviewedAt   DateTime?
   reviewedById String?   @db.Uuid
@@ -2357,6 +2358,16 @@ model StudentProofRequest {
   @@index([status, createdAt])
   @@index([userId])
   @@map("student_proof_requests")
+}
+
+/// وثيقة الإثبات نفسها — خاصة، يقرؤها الأدمن عبر الـAPI وحده (كالسيرة الذاتية).
+model StudentProofFile {
+  requestId   String              @id @db.Uuid
+  contentType String
+  data        Bytes
+  request     StudentProofRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@map("student_proof_files")
 }
 
 /// سجلّ تدقيق لكل محاولة تحقق — إلحاقي لا يُعدَّل، على نمط `BadgeEvent`.

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { sourceHash } from '../../config/security-headers';
 import {
   CERTIFICATE_SUBJECT_WORD,
+  certificateDocumentCsp,
   certificateIssuerLine,
   certificatePartnershipLine,
   renderCertificateHtml,
@@ -66,5 +68,37 @@ describe('شهادة معسكر بالشراكة', () => {
 
   it('شهادة بلا شركاء لا تُظهر سطر شراكة', () => {
     expect(renderCertificateHtml(sample)).not.toContain('class="partnership"');
+  });
+});
+
+/**
+ * ⚠️ صفحة الشهادة كانت تُخدم بسياسة الـAPI (`style-src 'self'` و
+ * `script-src-attr 'none'`) فتُحجب أنماطها الداخلية وزرّ الطباعة. سياستها
+ * الخاصة تسمح بهما **بالهاش** — بلا `unsafe-inline` ولا مصادر مفتوحة.
+ */
+describe('certificateDocumentCsp', () => {
+  const html = renderCertificateHtml({
+    certificateNumber: 'ETRA-1',
+    verificationCode: 'abc',
+    verifyUrl: 'https://etra.sa/verify/abc',
+    studentName: 'طالب',
+    courseTitle: 'معسكر',
+    issuedAt: new Date('2026-09-01'),
+    status: 'ISSUED',
+  } as never);
+  const csp = certificateDocumentCsp(html, ['https://files.etra.sa']);
+
+  it('يسمح بالأنماط وزرّ الطباعة بهاشاتها وحدها', () => {
+    expect(csp).toContain(`style-src ${sourceHash(html.match(/<style>([\s\S]*?)<\/style>/)![1]!)}`);
+    expect(csp).toContain(`script-src-attr 'unsafe-hashes' ${sourceHash('window.print()')}`);
+    expect(csp).toContain("script-src 'none'");
+    expect(csp).toContain("frame-ancestors 'none'");
+  });
+
+  it('لا مصادر فضفاضة ولا unsafe-inline', () => {
+    expect(csp).not.toContain('unsafe-inline');
+    expect(csp).not.toMatch(/\shttps:(\s|;|$)/);
+    expect(csp).not.toContain('*');
+    expect(csp).toContain("img-src 'self' data: https://files.etra.sa");
   });
 });

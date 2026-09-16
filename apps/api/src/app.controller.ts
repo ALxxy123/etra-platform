@@ -1,7 +1,11 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Req } from '@nestjs/common';
+import { ROLES } from '@etra/constants';
+import type { Request } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { type BuildInfo, readBuildInfo } from './common/build-info';
 import { Public } from './common/decorators/public.decorator';
+import { Roles } from './common/decorators/roles.decorator';
+import { describeProxyChain } from './config/proxy-chain';
 import { PrismaService } from './database/prisma/prisma.service';
 
 @ApiTags('health')
@@ -28,5 +32,12 @@ export class AppController {
       db = 'down';
     }
     return { status: 'ok', db, uptime: process.uptime(), ...this.build };
+  }
+
+  /** سلسلة الوسطاء كما يراها الخادم — لضبط `TRUST_PROXY` (انظر `proxy-chain.ts`). */
+  @Roles(ROLES.ADMIN)
+  @Get('health/proxy-chain')
+  proxyChain(@Req() req: Request) {
+    return describeProxyChain(req);
   }
 }

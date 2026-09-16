@@ -326,12 +326,20 @@ export function firstName(fullName?: string | null): string {
 export async function backendPostForm<T>(
   path: string,
   body: FormData,
+  auth = false,
 ): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
-    method: 'POST',
-    body,
-    credentials: 'include',
-  })
+  const res = await withSessionRetry(
+    path,
+    (token) =>
+      fetch(`${API_URL}${path}`, {
+        method: 'POST',
+        body,
+        credentials: 'include',
+        // بلا `Content-Type`: المتصفح يضعه مع حدّ الأجزاء (boundary).
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      }),
+    auth,
+  )
   if (!res.ok) throw await toBackendError(res)
   return ((await res.json()) as Wrapped<T>).data
 }

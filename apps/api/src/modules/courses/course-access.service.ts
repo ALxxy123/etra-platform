@@ -132,12 +132,14 @@ export class CourseAccessService {
       },
       select: { id: true },
     });
+    // تسجيلٌ **نشط** لا مجرد سطر: السطر يبقى بعد الاسترداد وسحب الوصول، فبقي
+    // المرشد يقيّم ويعدّل درجات طالبٍ انتهت علاقته به.
     const enrollment = await this.prisma.enrollment.findFirst({
       where: {
         mentorId: user.id,
         studentId: submission.studentId,
         courseId: submission.assignment.courseId,
-        deletedAt: null,
+        ...activeEnrollmentWhere(),
       },
       select: { id: true },
     });

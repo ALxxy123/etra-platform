@@ -40,6 +40,22 @@ import type {
 /** انتهاك قيد التفرّد في Postgres عبر Prisma. */
 const UNIQUE_VIOLATION = 'P2002';
 
+/**
+ * ⚠️ أهداف الحجز يكتبها الطالب لمرشده. كان الحاضر يقرأ أهداف كل زملائه في
+ * تفاصيل الجلسة وقوائمه — يبقى له صفّه كاملاً، ولغيره بلا أهداف.
+ */
+function hidePeerGoals<T extends { participants: Array<{ studentId: string; goals: string | null }> }>(
+  session: T,
+  viewerId: string,
+): T {
+  return {
+    ...session,
+    participants: session.participants.map((participant) =>
+      participant.studentId === viewerId ? participant : { ...participant, goals: null },
+    ),
+  };
+}
+
 @Injectable()
 export class SessionsService {
   constructor(
@@ -64,20 +80,24 @@ export class SessionsService {
     if (user.role === 'MENTOR' || user.role === 'ADMIN') {
       return this.repository.listForMentor(user.id, filter);
     }
-    return this.asAttendee(await this.repository.listForStudent(user.id, filter));
+    return this.asAttendee(
+      await this.repository.listForStudent(user.id, filter),
+      user.id,
+    );
   }
 
   /** جلسات الطالب تحديداً — يحتاجها المرشد أيضاً حين يستعرض حسابه كمتعلّم. */
   async listAsParticipant(userId: string, scope: SessionListFilter['scope']) {
     return this.asAttendee(
       await this.repository.listForStudent(userId, { scope, now: this.now() }),
+      userId,
     );
   }
 
   async getOne(user: AuthUser, id: string): Promise<SessionWithRelations> {
     const session = await this.access.ensureCanView(user, id, this.now());
     return user.role === 'STUDENT'
-      ? redactCourseMeetingUrl(session, this.now())
+      ? hidePeerGoals(redactCourseMeetingUrl(session, this.now()), user.id)
       : session;
   }
 
@@ -91,9 +111,11 @@ export class SessionsService {
   }
 
   /** ما يراه الحاضر: رابط جلسة المعسكر مقفل حتى نافذة الدخول. */
-  private asAttendee(sessions: SessionWithRelations[]) {
+  private asAttendee(sessions: SessionWithRelations[], viewerId: string) {
     const now = this.now();
-    return sessions.map((session) => redactCourseMeetingUrl(session, now));
+    return sessions.map((session) =>
+      hidePeerGoals(redactCourseMeetingUrl(session, now), viewerId),
+    );
   }
 
   /*

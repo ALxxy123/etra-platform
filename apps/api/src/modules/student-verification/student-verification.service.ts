@@ -8,7 +8,6 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import * as argon2 from 'argon2';
 import type { Prisma, StudentVerificationAction } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
@@ -17,6 +16,10 @@ import { studentVerificationOtpEmail } from '../mail/mail.templates';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SettingsService } from '../settings/settings.service';
 import { expiryFrom, isStudentActive } from './student-status';
+import {
+  validateStudentProof,
+  type StudentProofUpload,
+} from './student-proof-file';
 import {
   findUniversity,
   normalizeDomains,
@@ -50,31 +53,6 @@ const RESEND_COOLDOWN_MS = 2 * 60 * 1000;
  */
 const INVALID = 'الرمز غير صحيح أو منتهي الصلاحية';
 
-/** بادئة `student-proofs` في `IMAGE_PURPOSES` — الإثبات يُرفع عبر المنصة وحدها. */
-const PROOF_PREFIX = 'student-proofs/';
-
-/**
- * هل الرابط ملفّ إثبات في تخزيننا؟
- *
- * ⚠️ كان `proofUrl` أيّ رابط، والأدمن يفتحه من طابور المراجعة — فصار قناةً
- * لتسليم الإدارة رابط تصيّد أو متتبّع باسم «إثبات طالب». يُقارَن الأصل كاملاً
- * (المخطّط والنطاق والمنفذ) لا بداية النصّ: `files.etra.sa.evil.example`
- * تبدأ بالنصّ نفسه.
- */
-export function isOwnProofUrl(value: string, publicBase: string | undefined): boolean {
-  if (!publicBase) return false;
-  try {
-    const url = new URL(value);
-    const base = new URL(publicBase);
-    if (url.username || url.password || url.origin !== base.origin) return false;
-    const basePath = base.pathname.replace(/\/+$/, '');
-    // `URL` يطوي `..` قبل هذه المقارنة، فلا يُفلت منها مسار يخرج من البادئة.
-    return url.pathname.startsWith(`${basePath}/${PROOF_PREFIX}`);
-  } catch {
-    return false;
-  }
-}
-
 @Injectable()
 export class StudentVerificationService {
   private readonly logger = new Logger(StudentVerificationService.name);
@@ -84,7 +62,6 @@ export class StudentVerificationService {
     private readonly mail: MailService,
     private readonly notifications: NotificationsService,
     private readonly settings: SettingsService,
-    private readonly config: ConfigService,
   ) {}
 
   // ───────────────────────────── قراءات المستخدم ─────────────────────────────
@@ -377,23 +354,20 @@ export class StudentVerificationService {
    *
    * طلب معلّق واحد لكل مستخدم: طلبان يعنيان مراجعتين لنفس الشخص، وأدمن يبتّ
    * في أحدهما ولا يدري بالآخر.
+   *
+   * ⚠️ الوثيقة تُحفظ **خاصّةً في القاعدة** مع الطلب. كانت تُرفع إلى الحاوية
+   * العامة فيفتحها كل من وصله رابطها بلا انتهاء — وهي بطاقة هوية جامعية،
+   * والواجهة تَعِد صاحبها بأنها «لا تُنشر».
    */
   async submitProof(
     userId: string,
     input: {
-      proofUrl: string;
       universityName?: string;
       universityEmail?: string;
     },
+    file: StudentProofUpload | undefined,
   ) {
-    const publicBase =
-      this.config.get<string>('R2_PUBLIC_URL')?.trim() ||
-      this.config.get<string>('R2_PUBLIC_BASE_URL')?.trim();
-    if (!isOwnProofUrl(input.proofUrl, publicBase)) {
-      throw new BadRequestException(
-        'ارفع الإثبات من المنصة — لا تُقبل روابط خارجية',
-      );
-    }
+    const proof = validateStudentProof(file);
 
     const pending = await this.prisma.studentProofRequest.findFirst({
       where: { userId, status: 'PENDING' },
@@ -406,12 +380,14 @@ export class StudentVerificationService {
     const request = await this.prisma.studentProofRequest.create({
       data: {
         userId,
-        proofUrl: input.proofUrl,
         universityNameRaw: input.universityName?.trim() || null,
         universityEmail: input.universityEmail
           ? normalizeEmail(input.universityEmail)
           : null,
+        // الطلب وملفه في كتابة واحدة: لا طلب بلا وثيقة ولا وثيقة يتيمة.
+        file: { create: proof },
       },
+      // الردّ للطالب بلا بايتات الوثيقة (العلاقة لا تُحمَّل افتراضياً).
     });
 
     await this.audit({
@@ -442,10 +418,21 @@ export class StudentVerificationService {
       include: {
         user: { select: { id: true, fullName: true, email: true } },
         university: { select: { name: true } },
+        // نوع الوثيقة وحده لا بايتاتها — تُجلب منفردة عبر `proofFile`.
+        file: { select: { contentType: true } },
       },
       orderBy: { createdAt: 'desc' },
       take: 200,
     });
+  }
+
+  /** وثيقة إثبات طلبٍ بعينه — للأدمن وحده، عبر مسارٍ لا يُخزَّن مؤقتاً. */
+  async proofFile(requestId: string): Promise<{ contentType: string; data: Buffer }> {
+    const file = await this.prisma.studentProofFile.findUnique({
+      where: { requestId },
+    });
+    if (!file) throw new NotFoundException('لا وثيقة محفوظة لهذا الطلب');
+    return { contentType: file.contentType, data: Buffer.from(file.data) };
   }
 
   /**

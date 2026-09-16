@@ -23,19 +23,6 @@ const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const CERTIFICATE_IMAGE_TYPES = new Set(["image/jpeg", "image/png"]);
 
 /**
- * إثبات الطالب — صور **و PDF**.
- *
- * وثيقة «تعريف بالطالب» تصدر من بوابات الجامعات ملفَّ PDF لا صورة، ومنعها كان
- * يدفع الطالب إلى تصويرها بالجوال فتصل الإدارة نسخة أسوأ من الأصل.
- */
-const PROOF_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "application/pdf",
-]);
-
-/**
  * أغراض رفع الصور — **قائمة مغلقة**.
  *
  * كان في المنصّة مسار صور واحد (`product-images`) محصورٌ بالأدمن والمرشد،
@@ -52,18 +39,8 @@ export const IMAGE_PURPOSES = {
   "badge-icons": { maxBytes: 2 * 1024 * 1024, roles: [ROLES.ADMIN] },
   // كل مستخدم مصادَق: الطالب صاحب الحساب أولى الناس بصورته.
   avatars: { maxBytes: 4 * 1024 * 1024, roles: "any" },
-  /*
-   * إثبات الطالب — يرفعه صاحبه.
-   *
-   * كان مسار الإثبات الوحيد `POST /storage/file/upload` وهو محصورٌ بالأدمن
-   * والمرشد، فكل طالب يضغط «صورة الإثبات» يصطدم بـ403: مسارُ توثيقٍ كامل
-   * معطَّلٌ بحارسٍ في مسارٍ آخر.
-   */
-  "student-proofs": {
-    maxBytes: 8 * 1024 * 1024,
-    roles: "any",
-    types: PROOF_TYPES,
-  },
+  // `student-proofs` أُزيل عمداً: وثيقة هوية الطالب لا تُرفع إلى الحاوية
+  // العامة — تُحفظ خاصّةً مع طلب التوثيق (`student-proof-file.ts`).
   "certificate-templates": {
     maxBytes: 8 * 1024 * 1024,
     roles: [ROLES.ADMIN],

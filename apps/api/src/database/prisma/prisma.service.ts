@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
+import { databaseConnection } from '../database-tls';
 
 /**
  * PrismaService — نقطة الوصول الوحيدة لقاعدة البيانات.
@@ -23,9 +24,12 @@ export class PrismaService
 
   constructor() {
     super({
-      adapter: new PrismaPg({
-        connectionString: process.env.DATABASE_URL,
-      }),
+      adapter: new PrismaPg(
+        databaseConnection(
+          process.env.DATABASE_URL,
+          process.env.DATABASE_CA_CERT,
+        ),
+      ),
     });
   }
 

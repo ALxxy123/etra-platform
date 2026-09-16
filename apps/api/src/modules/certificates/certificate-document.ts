@@ -1,3 +1,4 @@
+import { hashesFromHtml, sourceHash } from '../../config/security-headers';
 import {
   partnershipLine,
   type CertificatePartnerSnapshot,
@@ -48,6 +49,33 @@ export function certificatePartnershipLine(
  * شهادات معسكرات، وخيارٌ بقيمة واحدة يوهم القارئ بصياغة ثانية لا وجود لها.
  */
 export const CERTIFICATE_SUBJECT_WORD = 'معسكر';
+
+/**
+ * سياسة CSP لصفحة الشهادة وحدها.
+ *
+ * الصفحة تُخدم تحت `/api`، وسياسة الـAPI (`style-src 'self'`،
+ * `script-src-attr 'none'`) كانت تحجب أنماطها الداخلية وزرّ الطباعة —
+ * فتظهر لصاحب العمل صفحةً خاماً بلا تنسيق. هنا يُسمح بهما **بالهاش**: لا
+ * `unsafe-inline` ولا مصدر مفتوح، ولا سكربت سوى `window.print()`.
+ */
+export function certificateDocumentCsp(html: string, imgHosts: readonly string[]): string {
+  const { styles } = hashesFromHtml(html);
+  return [
+    "default-src 'none'",
+    `style-src ${styles.join(' ') || "'none'"}`,
+    `img-src 'self' data: ${imgHosts.join(' ')}`.trim(),
+    "font-src 'self'",
+    // مستند القالب يُضمَّن PDF من المسار نفسه.
+    "frame-src 'self'",
+    "script-src 'none'",
+    `script-src-attr 'unsafe-hashes' ${sourceHash(PRINT_HANDLER)}`,
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
+const PRINT_HANDLER = 'window.print()';
 
 function escapeHtml(value: string): string {
   return value
@@ -115,7 +143,7 @@ export function renderCertificateHtml(data: CertificateDocumentData): string {
 </style>
 </head>
 <body>
-  <div class="actions"><button onclick="window.print()">حفظ كـPDF أو طباعة</button></div>
+  <div class="actions"><button onclick="${PRINT_HANDLER}">حفظ كـPDF أو طباعة</button></div>
   <div class="sheet">
     ${revoked ? '<div class="revoked">⚠ هذه الشهادة ملغاة ولم تعد سارية.</div>' : ''}
     <div class="brand">إترا${logos ? `<span class="times">×</span><span class="logos">${logos}</span>` : ''}</div>

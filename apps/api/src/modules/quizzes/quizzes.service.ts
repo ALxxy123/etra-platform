@@ -75,20 +75,25 @@ export class QuizzesService {
     if (!quiz) throw new NotFoundException('الاختبار غير موجود');
     await this.access.ensureStudentCourseEnrollment(studentId, quiz.courseId);
 
-    const prior = await this.prisma.quizAttempt.count({
-      where: { quizId, studentId },
-    });
-    if (quiz.maxAttempts > 0 && prior >= quiz.maxAttempts) {
-      throw new ForbiddenException('استنفدت عدد المحاولات المسموح بها');
-    }
+    // العدّ والإنشاء تحت قفلٍ واحد: بدونه تعدّ طلباتٌ متوازية كلُّها «صفراً»
+    // فتتجاوز `maxAttempts` جميعاً.
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`quiz-attempt:${quizId}:${studentId}`}))`;
+      const prior = await tx.quizAttempt.count({
+        where: { quizId, studentId },
+      });
+      if (quiz.maxAttempts > 0 && prior >= quiz.maxAttempts) {
+        throw new ForbiddenException('استنفدت عدد المحاولات المسموح بها');
+      }
 
-    return this.prisma.quizAttempt.create({
-      data: {
-        quizId,
-        studentId,
-        attemptNo: prior + 1,
-        status: 'IN_PROGRESS',
-      },
+      return tx.quizAttempt.create({
+        data: {
+          quizId,
+          studentId,
+          attemptNo: prior + 1,
+          status: 'IN_PROGRESS',
+        },
+      });
     });
   }
 

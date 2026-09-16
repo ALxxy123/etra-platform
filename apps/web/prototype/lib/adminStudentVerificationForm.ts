@@ -6,7 +6,10 @@ export type ProofStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
 
 export type ProofRequest = {
   id: string
-  proofUrl: string
+  /** رابط قديم في التخزين العام — الطلبات الجديدة بلا رابط. */
+  proofUrl: string | null
+  /** الوثيقة الخاصة، تُجلب عبر `admin/requests/:id/proof` */
+  file: { contentType: string } | null
   status: ProofStatus
   universityNameRaw: string | null
   reviewNote: string | null

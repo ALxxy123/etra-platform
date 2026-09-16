@@ -20,7 +20,10 @@ WORKDIR /app
 ENV NODE_ENV=production
 
 # ننسخ الشجرة كاملة (node_modules + symlinks الخاصة بـ pnpm + الـ dist المبني)
-COPY --from=builder /app ./
+COPY --from=builder --chown=node:node /app ./
+
+# لا root في التشغيل: ثغرةٌ في التطبيق أو تبعية لا تمنح صلاحيات الحاوية كلها.
+USER node
 
 EXPOSE 4000
 CMD ["node", "apps/api/dist/main.js"]

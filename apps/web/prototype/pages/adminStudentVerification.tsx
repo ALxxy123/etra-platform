@@ -15,6 +15,7 @@ import { Table } from '../components/Table/Table'
 import {
   backendDelete,
   backendErrorMessage,
+  backendGetBlob,
   backendPatch,
   backendPost,
 } from '../lib/backendClient'
@@ -54,6 +55,26 @@ export function AdminStudentVerification() {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+
+  /**
+   * الوثيقة خاصة: تُجلب بجلسة الأدمن ثم تُفتح من ذاكرة المتصفح. التبويب يُفتح
+   * قبل الجلب — فتحه بعد انتظار شبكي يحجبه مانع النوافذ المنبثقة.
+   */
+  async function openProof(requestId: string) {
+    const tab = window.open('about:blank', '_blank')
+    try {
+      const blob = await backendGetBlob(
+        `/student-verification/admin/requests/${requestId}/proof`,
+      )
+      const url = URL.createObjectURL(blob)
+      if (tab) tab.location.href = url
+      else window.location.assign(url)
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } catch (err) {
+      tab?.close()
+      setError(backendErrorMessage(err, 'تعذّر فتح الوثيقة.'))
+    }
+  }
   const [verificationRevision, setVerificationRevision] = useState(0)
 
   const [showUni, setShowUni] = useState(false)
@@ -300,17 +321,27 @@ export function AdminStudentVerification() {
                 {
                   key: 'proof',
                   header: 'الإثبات',
-                  render: (r) => (
-                    // رابط خارجي لملف مرفوع — يُفتح في تبويب جديد بلا تسريب
-                    // مُحيل إلى التخزين.
-                    <a
-                      href={r.proofUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      عرض الملف
-                    </a>
-                  ),
+                  render: (r) =>
+                    r.file ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void openProof(r.id)}
+                      >
+                        عرض الوثيقة
+                      </Button>
+                    ) : r.proofUrl ? (
+                      // طلب قديم: وثيقته في التخزين العام قبل نقلها للخاص.
+                      <a
+                        href={r.proofUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        عرض الملف
+                      </a>
+                    ) : (
+                      '—'
+                    ),
                 },
                 {
                   key: 'status',
