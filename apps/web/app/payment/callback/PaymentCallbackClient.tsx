@@ -2,10 +2,14 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Icon } from '../../../prototype/components/Icon/Icon';
 import { backendGet, backendPost } from '../../../prototype/lib/backendClient';
-import { removeFromCart } from '../../../prototype/lib/cartStorage';
+import {
+  readCart,
+  removeFromCart,
+  subscribeCart,
+} from '../../../prototype/lib/cartStorage';
 import {
   TABBY_CANCEL_MESSAGE,
   TABBY_FAILURE_MESSAGE,
@@ -133,6 +137,15 @@ function useClearPurchasedFromCart(paid: boolean, courseId: string | null): void
   }, [paid, courseId]);
 }
 
+/** هل ما زال المعسكر في السلّة؟ — لوجهة «أعد المحاولة» بعد إلغاء تابي. */
+function useInCart(courseId: string | null): boolean {
+  return useSyncExternalStore(
+    subscribeCart,
+    () => Boolean(courseId) && readCart().some((item) => item.id === courseId),
+    () => false,
+  );
+}
+
 export function PaymentCallbackClient() {
   const params = useSearchParams();
   const paymentId = params.get('paymentId');
@@ -144,6 +157,17 @@ export function PaymentCallbackClient() {
   useClearPurchasedFromCart(paid, courseId);
   const failed = status === 'failed';
   const refunded = status === 'refunded';
+  /*
+   * بعد إلغاء/رفض تابي الخطوة التالية هي إعادة المحاولة (قائمة تابي): العودة
+   * إلى السلّة إن كان المعسكر فيها، وإلا إلى المعسكرات.
+   */
+  const inCart = useInCart(courseId);
+  const retryLink =
+    isTabby && failed
+      ? inCart
+        ? { href: '/cart', label: 'العودة إلى السلة' }
+        : { href: '/bootcamps', label: 'العودة إلى المعسكرات' }
+      : null;
   const delayed = status === 'timeout' || status === 'unavailable';
   // رسائل تابي المعتمدة بعد العودة: الإلغاء غير الرفض.
   const failedMessage = isTabby
@@ -213,7 +237,7 @@ export function PaymentCallbackClient() {
         */}
         <div style={{ display: 'flex', justifyContent: 'center', gap: 12, flexWrap: 'wrap', marginTop: 20 }}>
           <Link
-            href={paid ? (courseId ? `/student/bootcamps/${encodeURIComponent(courseId)}` : '/student/bootcamps') : '/student/invoices'}
+            href={retryLink?.href ?? (paid ? (courseId ? `/student/bootcamps/${encodeURIComponent(courseId)}` : '/student/bootcamps') : '/student/invoices')}
             style={{
               padding: '10px 16px',
               borderRadius: 'var(--radius-button)',
@@ -222,7 +246,7 @@ export function PaymentCallbackClient() {
               fontWeight: 'var(--fw-bold)',
             }}
           >
-            {paid ? (courseId ? 'افتح معسكرك' : 'افتح معسكراتي') : 'سجل مدفوعاتي'}
+            {retryLink?.label ?? (paid ? (courseId ? 'افتح معسكرك' : 'افتح معسكراتي') : 'سجل مدفوعاتي')}
           </Link>
           <Link
             href="/student"

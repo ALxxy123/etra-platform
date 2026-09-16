@@ -925,8 +925,9 @@ export function BootcampDetailPage() {
                 flow={couponFlow}
                 onProceed={(code) => void proceedToPayment(code)}
                 onSkip={() => {
-                  // تابي بلا جوال بعد: يبقى الخطّ مفتوحاً ليُكمل حقل الجوال.
-                  if (method === "tabby" && !tabbyReady) {
+                  // تابي: يبقى الخطّ مفتوحاً — لإكمال الجوال، أو لعرض رسالة
+                  // رفضٍ (٤٢٢) مكانها. والنجاح يغادر الصفحة على أي حال.
+                  if (method === "tabby") {
                     void proceedToPayment();
                     return;
                   }
