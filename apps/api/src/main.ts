@@ -16,6 +16,7 @@ import { TransformInterceptor } from './common/interceptors/transform.intercepto
 import { createApiEdgeMiddleware } from './config/api-edge.middleware';
 import {
   CACHE_IMMUTABLE,
+  CACHE_NO_STORE,
   CACHE_PUBLIC_HOUR,
   CACHE_REVALIDATE,
   PERMISSIONS_POLICY,
@@ -25,6 +26,7 @@ import {
   parseWebOrigins,
   serializeCsp,
 } from './config/security-headers';
+import { isAssetPath } from './config/spa-fallback';
 import { SeoService, jsonLdScript, type PageMeta } from './modules/seo/seo.service';
 
 async function bootstrap(): Promise<void> {
@@ -192,6 +194,13 @@ function serveWebApp(
 
   server.get(/^(?!\/api(?:\/|$)).*/, (req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+
+    // `express.static` لم يجده ⇒ أصلٌ مفقود: 404 لا قشرة HTML يخزّنها الكاش
+    // تحت اسم الملف. السبب الكامل في `spa-fallback.ts`.
+    if (isAssetPath(req.path)) {
+      res.setHeader('Cache-Control', CACHE_NO_STORE);
+      return res.status(404).type('text/plain; charset=utf-8').send('Not Found');
+    }
 
     const requested = decodeURIComponent(req.path).replace(/^\/+/, '');
     // منع الخروج من مجلّد الواجهة (path traversal).

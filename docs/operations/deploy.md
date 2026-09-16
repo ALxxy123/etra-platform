@@ -102,3 +102,23 @@ access-control-expose-headers: …
 
 `*` على أصل ثابت عام لا يسرّب بيانات بذاته (لا كوكيز ولا جلسة)، لكن إبقاءه
 يترك التنبيه قائماً في كل فحص لاحق.
+
+ملاحظة: `/cdn-cgi/*` (مثل `/cdn-cgi/trace`) يرسل `*` من Cloudflare نفسها ولا
+يُتحكَّم فيه — تنبيه ZAP عليه يُعلَّم False Positive.
+
+## الكاش مزدوج: امسح Bunny **و**Cloudflare
+
+`cranl_purge_cache` يمسح Bunny وحدها؛ Cloudflare أمامها تحتفظ بنسختها. في
+2026-09-16 بقيت `/favicon.ico` و`/apple-touch-icon.png` على Cloudflare منذ
+2026-08-31 بنوع `text/html` وبسياسة CSP قديمة (`'unsafe-inline'` و`https:`) —
+وهي مصدر تنبيهات ZAP الثلاثة على CSP. تحقّق بعد أي مسح:
+
+```bash
+curl -sI https://etra.sa/favicon.ico | grep -iE "content-type|cf-cache|unsafe-inline"
+```
+
+المطلوب: `image/vnd.microsoft.icon` بلا `unsafe-inline`. وإلا: Cloudflare ←
+Caching ← Configuration ← **Custom Purge** بالرابطين (أو Purge Everything).
+
+منذ v1.15.1 يعيد الخادم **404** لأي أصل مفقود (`spa-fallback.ts`) بدل قشرة
+HTML، فلا يتكرّر تخزين صفحة تحت اسم ملف.
