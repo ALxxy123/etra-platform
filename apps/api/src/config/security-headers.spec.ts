@@ -204,6 +204,19 @@ describe('سياسة صفحات HTML', () => {
   it('لا تحوي أي مصدر فضفاض', () => {
     assertNoWildcards(directives);
   });
+
+  /*
+   * سكربتا تابي الرسميّان يحقنان `<style>` فيُرفضان تحت هذه السياسة (رُصد في
+   * متصفح 2026-09-16: ٣٨ كتلة نمط). فالإعلان مكوّن منّا، ولا يلزم من تابي إلا
+   * إطار نافذة «اعرف المزيد». هذا الاختبار يمنع «الإصلاح» السهل الخاطئ.
+   */
+  it('تسمح بإطار نافذة تابي وحده — لا سكربت ولا تساهل في الأنماط', () => {
+    expect(directives['frame-src']).toContain('https://checkout.tabby.sa');
+    const all = Object.entries(directives)
+      .filter(([name]) => name !== 'frame-src')
+      .flatMap(([, values]) => values);
+    expect(all.some((source) => source.includes('tabby'))).toBe(false);
+  });
 });
 
 describe('لا صندوق رملي بعد حذف محرّر الأكواد', () => {

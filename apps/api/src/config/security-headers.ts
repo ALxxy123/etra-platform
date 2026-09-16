@@ -234,6 +234,15 @@ export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
      */
     'https://www.youtube.com',
     'https://www.youtube-nocookie.com',
+    /*
+     * نافذة «اعرف المزيد» من تابي — صفحتهم المستضافة داخل إطار.
+     *
+     * إطار فقط، لا سكربت: `tabby-promo.js` يحقن `<style>` فيتطلّب
+     * `style-src 'unsafe-inline'` على الموقع كله (رُصد في متصفح 2026-09-16).
+     * فالإعلان مكوّن منّا بنص تابي المعتمد، وهو البديل الذي توثّقه تابي.
+     * والتحويل إلى صفحة الدفع تنقّلٌ كامل لا يمرّ بـCSP.
+     */
+    'https://checkout.tabby.sa',
     ...splitHosts(env.CSP_FRAME_HOSTS),
   ]);
 

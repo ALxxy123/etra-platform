@@ -109,6 +109,8 @@ enum PaymentProvider {
   /// تحويل بنكي تمّ خارج المنصة وسجّلته المالية يدوياً. لا معرّف بوابة له،
   /// فاستردادُه لا يمرّ ببوابة — انظر التفرّع في `refundByAdminLocked`.
   OFFLINE
+  /// تقسيط تابي — معرّف دفعتها لدى تابي في `moyasarPaymentId`.
+  TABBY
 }
 
 enum SubscriptionPlan {

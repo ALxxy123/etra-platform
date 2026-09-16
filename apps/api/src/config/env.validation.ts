@@ -102,6 +102,16 @@ export const envSchema = z.object({
   BUNNY_STREAM_LIBRARY_ID: z.string().optional(),
   BUNNY_STREAM_API_KEY: z.string().optional(),
   /*
+  // تابي (tabby.sa) — تقسيط اختياري بجانب البطاقة. بلا المفتاحين يختفي من
+  // الموقع كلياً. `sk_test_` يعني البيئة التجريبية.
+  TABBY_SECRET_KEY: z.string().optional(),
+  // عامّ بطبيعته: يُسلَّم للواجهة لبناء نافذة «اعرف المزيد».
+  TABBY_PUBLIC_KEY: z.string().optional(),
+  TABBY_MERCHANT_CODE: z.string().default('ETRA'),
+  // قيمة الترويسة التي تُسجَّل مع الـwebhook (`scripts/tabby-webhook.mjs`).
+  TABBY_WEBHOOK_SECRET: z.string().optional(),
+  TABBY_API_BASE: z.string().url().default('https://api.tabby.sa'),
+
    * مفتاح توقيع روابط التشغيل (Token Authentication في لوحة Bunny Stream).
    * بدونه يُسلَّم رابط التضمين الخام — وهو يعمل لأي شخص وإلى الأبد، فمشترٍ
    * واحد يكفي لتوزيع كل فيديوهات المعسكر. اختياري كي لا يتعطّل التشغيل قبل
@@ -196,3 +206,21 @@ export function validateEnv(config: Record<string, unknown>): Env {
 
   return parsed.data;
 }
+
+    /*
+     * تابي اختياري، لكن نصفه أسوأ من غيابه: مفتاح سرّي بلا سرّ webhook يفتح
+     * جلسات تُدفع ثم تُرفض إشعاراتها كلها، فيتعلّق التأكيد على المزامنة وحدها.
+     */
+    if (parsed.data.TABBY_SECRET_KEY || parsed.data.TABBY_PUBLIC_KEY) {
+      for (const key of [
+        'TABBY_SECRET_KEY',
+        'TABBY_PUBLIC_KEY',
+        'TABBY_WEBHOOK_SECRET',
+      ] as const) {
+        if (!parsed.data[key]) {
+          throw new Error(
+            `❌ Invalid environment variables:\n${key} is required when Tabby is enabled`,
+          );
+        }
+      }
+    }
