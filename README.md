@@ -133,6 +133,7 @@ TEST_DATABASE_URL='postgresql://postgres@127.0.0.1:55432/etra_test' pnpm exec vi
 | `PAYMENT_GATEWAY=streampay` | البوابة الفعّالة (Moyasar غير نشطة) | يعمل بالبوابة الوهمية |
 | `STREAMPAY_API_KEY` / `_SECRET` | إنشاء روابط الدفع | الشراء يفشل |
 | `STREAMPAY_WEBHOOK_SECRET` | التحقق من توقيع الأحداث | كل webhook يُرفض 401 ولا يُفعَّل شراء |
+| `TABBY_SECRET_KEY` / `TABBY_PUBLIC_KEY` / `TABBY_WEBHOOK_SECRET` | تقسيط تابي (اختياري) — الثلاثة معاً، والـwebhook بـ`scripts/tabby-webhook.mjs` | لا يظهر خيار التقسيط |
 | `RESEND_API_KEY` أو `MAIL_WEBHOOK_URL` (أو `SNDR_API_KEY`) | البريد | لا رموز دخول ولا استعادة كلمة مرور ولا إيصالات |
 | `WEB_ORIGIN` (+ `EXTRA_CORS_ORIGINS`) | CORS + روابط الإرجاع بعد الدفع | إعادة توجيه خاطئة بعد الدفع |
 | `API_PUBLIC_URL` | روابط عامة (التحقق من الشهادة) | روابط محليّة داخل الرسائل |
