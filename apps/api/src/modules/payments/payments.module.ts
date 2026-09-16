@@ -16,6 +16,9 @@ import { PAYMENT_PROVIDER } from './providers/payment-provider.interface';
 import { MockPaymentProvider } from './providers/mock.provider';
 import { MoyasarProvider } from './providers/moyasar.provider';
 import { StreamPayProvider } from './providers/streampay.provider';
+import { TabbyProvider } from './providers/tabby/tabby.provider';
+import { PaymentGatewayRegistry } from './payment-gateway.registry';
+import { TabbyCheckoutService } from './tabby-checkout.service';
 
 @Module({
   imports: [
@@ -36,6 +39,10 @@ import { StreamPayProvider } from './providers/streampay.provider';
     MockPaymentProvider,
     MoyasarProvider,
     StreamPayProvider,
+    // تابي بوابة ثانية بجانب الأساسية، تُحلّ بحسب الدفعة عبر السجلّ.
+    TabbyProvider,
+    PaymentGatewayRegistry,
+    TabbyCheckoutService,
     {
       provide: PAYMENT_PROVIDER,
       useFactory: (

@@ -732,6 +732,8 @@ describe("PaymentsService.refundByAdmin", () => {
     userId: "user-1",
     type: "ONE_TIME",
     status: "PAID",
+    // الاسترداد يمرّ ببوابة **الدفعة** — فالدفعة تحمل بوابتها كما في القاعدة.
+    provider: "STREAMPAY",
     amount: 499,
     currency: "SAR",
     courseId: "course-1",

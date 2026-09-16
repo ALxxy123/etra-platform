@@ -6,6 +6,8 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
+  UnprocessableEntityException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Cron, CronExpression } from "@nestjs/schedule";
@@ -45,9 +47,43 @@ import {
   type CreatePaymentParams,
   type CreatePaymentResult,
   type IPaymentProvider,
+  type PaymentBuyer,
+  type PaymentProviderName,
   type RefundReason,
   type VerifiedWebhook,
 } from "./providers/payment-provider.interface";
+import { GatewayDeclinedError } from "./providers/gateway-errors";
+import {
+  TABBY_REJECTION_MESSAGES,
+  type TabbyRejectionReason,
+} from "./providers/tabby/tabby.messages";
+import type { PrescoreResult } from "./providers/tabby/tabby.provider";
+import { PaymentGatewayRegistry } from "./payment-gateway.registry";
+import { TabbyCheckoutService } from "./tabby-checkout.service";
+
+/** أهلية تابي كما تُعرض في صفحة الدفع. */
+export type TabbyEligibility =
+  | { available: true; needsPhone: false }
+  | { available: false; needsPhone: true }
+  | {
+      available: false;
+      needsPhone: false;
+      reason: TabbyRejectionReason;
+      message: string;
+    };
+
+/**
+ * كم تبقى دفعة تابي معلّقة قيد المراجعة. الجلسة تنتهي بعد ٢٠ دقيقة والدفعة
+ * `EXPIRED` بعد ~٣٠؛ واليوم كاملاً يغطّي انقطاعاً طويلاً للخادم أو للـwebhook.
+ */
+const TABBY_RECONCILE_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** لا تُراجع دفعة عمرها أقلّ من دقيقة: العميل لم يصل صفحة تابي بعد. */
+const TABBY_RECONCILE_MIN_AGE_MS = 60 * 1000;
+
+/** بوابة تابي بالحدّ الأدنى الذي تحتاجه الخدمة (الفحص المسبق). */
+type PrescoringGateway = IPaymentProvider & {
+  prescore(params: { amount: number; buyer: PaymentBuyer }): Promise<PrescoreResult>;
+};
 
 /** Legacy array endpoint limit; the admin UI uses listPageForAdmin. */
 export const ADMIN_PAYMENTS_LIMIT = 100;
@@ -84,7 +120,23 @@ export class PaymentsService {
     private readonly bootcamps: BootcampsService,
     private readonly badges: BadgeDispatcher,
     private readonly paymentLock: PaymentLockService,
+    /*
+     * اختياريان وفي الذيل عمداً: البوابة الأساسية (`provider`) تبقى كما هي،
+     * وغيابهما يعني موقعاً ببوابة واحدة — وهو ما تبنيه اختبارات قائمة.
+     */
+    @Optional() private readonly gateways?: PaymentGatewayRegistry,
+    @Optional() private readonly tabbyCheckout?: TabbyCheckoutService,
   ) {}
+
+  /**
+   * بوابة **هذه الدفعة** لا البوابة الحالية للموقع. `null` لما لا بوابة له
+   * أو لبوابة أُطفئت — ولا تُستبدل بغيرها: استرداد دفعة تابي عبر StreamPay
+   * خطأ مالي لا بديل.
+   */
+  private providerFor(payment: Pick<Payment, "provider">): IPaymentProvider | null {
+    if (this.gateways) return this.gateways.forProvider(payment.provider);
+    return payment.provider === this.provider.name ? this.provider : null;
+  }
 
   /**
    * يحوّل رمز كوبون اختياري إلى خصمه. بلا كوبون: لا خصم.
@@ -169,6 +221,45 @@ export class PaymentsService {
     return finalize(cut, applied?.discountAmount ?? 0);
   }
 
+  /**
+   * الفحص المسبق لتابي (Background pre-scoring) — قبل عرض الخيار.
+   *
+   * المبلغ من `quote` نفسه فلا يُفحص مبلغ غير الذي سيُحاسَب به. وبلا جوال لا
+   * فحص أصلاً: تابي تشترطه، فتطلبه الواجهة أولاً.
+   */
+  async tabbyEligibility(
+    userId: string,
+    input: { courseId: string; couponCode?: string; phone?: string },
+  ): Promise<TabbyEligibility> {
+    if (!this.gateways?.tabbyEnabled() || !this.tabbyCheckout) {
+      return {
+        available: false,
+        needsPhone: false,
+        reason: "not_available",
+        message: TABBY_REJECTION_MESSAGES.not_available,
+      };
+    }
+
+    const { phone } = await this.tabbyCheckout.contactFor(userId, input.phone);
+    if (!phone) return { available: false, needsPhone: true };
+
+    const [price, buyer] = await Promise.all([
+      this.quote(userId, { courseId: input.courseId, couponCode: input.couponCode }),
+      this.tabbyCheckout.buyerFor(userId, null, input.phone, {
+        persistPhone: false,
+      }),
+    ]);
+    const tabby = this.gateways.forMethod("tabby") as PrescoringGateway;
+    const result = await tabby.prescore({ amount: price.total, buyer });
+    if (result.available) return { available: true, needsPhone: false };
+    return {
+      available: false,
+      needsPhone: false,
+      reason: result.reason,
+      message: TABBY_REJECTION_MESSAGES[result.reason],
+    };
+  }
+
   /** بدء دفع لمرة واحدة لدورة، مع كوبون خصم اختياري */
   async createCoursePayment(
     userId: string,
@@ -207,18 +298,34 @@ export class PaymentsService {
       ? await this.pricing.mentorSharePct()
       : null;
 
+    /*
+     * البوابة باختيار المشتري. وتابي يحتاج المشتري كاملاً (جوال سعودي صالح)
+     * — يُتحقَّق منه **قبل** إنشاء السجلّ، فجوالٌ ناقص لا يترك دفعة يتيمة.
+     */
+    const isTabby = input.method === "tabby";
+    const gateway = isTabby
+      ? this.gateways?.forMethod("tabby") ??
+        (() => {
+          throw new BadRequestException("التقسيط غير متاح حالياً — اختر الدفع بالبطاقة.");
+        })()
+      : this.provider;
+    const buyer =
+      isTabby && this.tabbyCheckout
+        ? await this.tabbyCheckout.buyerFor(userId, null, input.phone)
+        : undefined;
+
     const payment = await this.prisma.payment.create({
       data: {
         userId,
         type: "ONE_TIME",
         status: "PENDING",
-        provider: this.provider.name,
+        provider: gateway.name,
         amount,
         currency: DEFAULT_CURRENCY,
         courseId: course.id,
         ambassadorCode: input.ambassadorCode,
         description: `شراء معسكر: ${course.title}`,
-        metadata: { gateway: this.provider.name },
+        metadata: { gateway: gateway.name },
         ...this.discountColumns(breakdown, applied?.couponId),
         earningMentorId: course.mentorId,
         mentorSharePctSnapshot: mentorSharePct,
@@ -229,18 +336,41 @@ export class PaymentsService {
       },
     });
 
-    if (this.belowGatewayFloor(amount)) {
+    if (this.belowGatewayFloor(amount, gateway)) {
       return this.settleFreeCheckout(payment);
     }
 
-    const { providerPaymentId, paymentUrl } = await this.openGateway(payment, {
-      amount,
-      currency: DEFAULT_CURRENCY,
-      description: payment.description ?? "ETRA course",
-      callbackUrl: this.callbackUrl(payment.id),
-      metadata: { paymentId: payment.id },
-      productRef: { kind: "course", id: course.id, name: course.title },
-    });
+    const web = this.webOrigin();
+    const { providerPaymentId, paymentUrl } = await this.openGateway(
+      payment,
+      {
+        amount,
+        currency: DEFAULT_CURRENCY,
+        description: payment.description ?? "ETRA course",
+        callbackUrl: isTabby
+          ? `${this.callbackUrl(payment.id)}&gateway=tabby`
+          : this.callbackUrl(payment.id),
+        metadata: { paymentId: payment.id },
+        productRef: { kind: "course", id: course.id, name: course.title },
+        ...(buyer
+          ? {
+              buyer,
+              lineItem: {
+                title: course.title,
+                listPrice: breakdown.listPrice,
+                discount: breakdown.studentDiscount + breakdown.couponDiscount,
+                ...(course.slug
+                  ? { productUrl: `${web}/bootcamps/${encodeURIComponent(course.slug)}` }
+                  : {}),
+                ...(course.thumbnailUrl?.startsWith("https://")
+                  ? { imageUrl: course.thumbnailUrl }
+                  : {}),
+              },
+            }
+          : {}),
+      },
+      gateway,
+    );
 
     const updated = await this.prisma.payment.update({
       where: { id: payment.id },
@@ -345,8 +475,11 @@ export class PaymentsService {
    * الرفض يعني عميلاً معه كوبون صالح ولا يستطيع الشراء — عيبٌ يراه ولا يفهمه.
    * وما دون الريال أقلّ من رسم أي عملية أصلاً، فتحصيله لا يُغطّي كلفته.
    */
-  private belowGatewayFloor(amount: number): boolean {
-    return amount < this.provider.minAmount;
+  private belowGatewayFloor(
+    amount: number,
+    gateway: IPaymentProvider = this.provider,
+  ): boolean {
+    return amount < gateway.minAmount;
   }
 
   /**
@@ -363,13 +496,11 @@ export class PaymentsService {
   private async openGateway(
     payment: Payment,
     params: CreatePaymentParams,
+    gateway: IPaymentProvider = this.provider,
   ): Promise<CreatePaymentResult> {
     try {
-      return await this.provider.createPayment(params);
+      return await gateway.createPayment(params);
     } catch (error) {
-      this.logger.error(
-        `تعذّر فتح صفحة الدفع للدفعة ${payment.id} لدى ${this.provider.name}: ${String(error)}`,
-      );
       await this.prisma.payment
         .update({ where: { id: payment.id }, data: { status: "FAILED" } })
         .catch((updateError: unknown) => {
@@ -377,6 +508,19 @@ export class PaymentsService {
             `وتعذّر كذلك تعليم الدفعة ${payment.id} فاشلة: ${String(updateError)}`,
           );
         });
+      /*
+       * رفضُ تابي نتيجة لا عطل (قائمة اعتمادهم): رسالتهم المعتمدة للعميل،
+       * و٤٢٢ لا ٥٠٢ — الطلب سليم والمشتري غير مؤهَّل له، ولا تنبيه.
+       */
+      if (error instanceof GatewayDeclinedError) {
+        this.logger.log(
+          `${gateway.name} رفض الدفعة ${payment.id} (${error.reason})`,
+        );
+        throw new UnprocessableEntityException(error.customerMessage);
+      }
+      this.logger.error(
+        `تعذّر فتح صفحة الدفع للدفعة ${payment.id} لدى ${gateway.name}: ${String(error)}`,
+      );
       throw new BadGatewayException(
         "تعذّر فتح صفحة الدفع الآن ولم يُخصم منك شيء — حاول بعد قليل أو راسل الدعم.",
       );
@@ -396,8 +540,19 @@ export class PaymentsService {
   }
 
   /** معالجة webhook الدفع (idempotent) — يتحقق من التوقيع عبر الموفّر */
-  async handleWebhook(rawBody: string, signature?: string): Promise<void> {
-    const verified = await this.provider.verifyWebhook(rawBody, signature);
+  async handleWebhook(
+    rawBody: string,
+    signature?: string,
+    /** بوابة المسار الذي وصل عليه الحدث؛ غيابه = البوابة الأساسية */
+    gatewayName?: PaymentProviderName,
+  ): Promise<void> {
+    const gateway = gatewayName
+      ? this.gateways?.forProvider(gatewayName)
+      : this.provider;
+    // بوابة مطفأة لا تُصدَّق أحداثها — ولا تُمرَّر لبوابة أخرى.
+    if (!gateway) throw new NotFoundException();
+
+    const verified = await gateway.verifyWebhook(rawBody, signature);
 
     // إلغاء الاشتراك من طرف البوابة لا يرتبط بدفعة
     if (verified.eventType === "SUBSCRIPTION_CANCELED") {
@@ -407,6 +562,17 @@ export class PaymentsService {
 
     const payment = await this.findPaymentForWebhook(verified);
     if (!payment) {
+      /*
+       * تابي تُرسل الحدث لحظة الدفع، وقد يسبق حفظنا للدفعة. ردٌّ ناجح هنا
+       * يُسقط الحدث للأبد؛ و٤٠٤ يجعلها تعيد المحاولة (توثيقهم صراحةً).
+       * StreamPay باقٍ على سلوكه: إشعار الأدمن وردّ ناجح.
+       */
+      if (gateway.name === "TABBY") {
+        this.logger.warn(
+          `webhook تابي بلا دفعة مطابقة بعد (${verified.providerPaymentId}) — ستعيد تابي المحاولة`,
+        );
+        throw new NotFoundException();
+      }
       await this.reportOrphanWebhook(verified);
       return;
     }
@@ -416,17 +582,23 @@ export class PaymentsService {
         where: { id: payment.id },
       });
       if (!current) throw new NotFoundException("الدفعة غير موجودة");
-      await this.handleVerifiedPayment(current, verified);
+      await this.handleVerifiedPayment(current, verified, gateway);
     });
   }
 
   private async handleVerifiedPayment(
     payment: Payment,
     verified: VerifiedWebhook,
+    gateway: IPaymentProvider = this.provider,
   ): Promise<void> {
     if (payment.status === "REFUNDED" && verified.status !== "refunded") return;
     if (verified.status === "refunded") {
       await this.refundPaymentLocked(payment);
+      return;
+    }
+
+    if (verified.status === "authorized") {
+      await this.captureAuthorized(payment, verified, gateway);
       return;
     }
 
@@ -462,26 +634,70 @@ export class PaymentsService {
      * والمعاملة لا تُقلب `FAILED`: قد يكون الاختلاف خطأ تهيئة لا احتيالاً،
      * وقلبها فشلاً يمنع التسوية اليدوية. تُترك كما هي ويُبلَّغ الأدمن.
      */
-    if (verified.status === "paid") {
-      const expected = Number(payment.amount);
-      if (Math.abs(verified.amount - expected) > 0.01) {
-        this.logger.error(
-          `⚠️ مبلغ غير مطابق للدفعة ${payment.id}: وصل ${verified.amount} والمطلوب ${expected}`,
-        );
-        await this.notifications
-          .notifyAdmins({
-            type: "PAYMENT",
-            title: "مبلغ محصَّل لا يطابق الدفعة",
-            message:
-              `الدفعة ${payment.id} مطلوبها ${expected} ﷼ ووصل عنها ${verified.amount} ﷼. ` +
-              `لم يُمنح وصول ولم تُغيَّر حالتها — راجعها يدوياً.`,
-          })
-          .catch(() => undefined);
-        return;
-      }
+    if (verified.status === "paid" && (await this.amountMismatch(payment, verified))) {
+      return;
     }
 
     await this.settlePaymentLocked(payment, verified.status === "paid");
+  }
+
+  /** يُبلغ الأدمن ويعيد `true` إن لم يطابق المبلغ الدفعة. */
+  private async amountMismatch(
+    payment: Payment,
+    verified: VerifiedWebhook,
+  ): Promise<boolean> {
+    const expected = Number(payment.amount);
+    if (Math.abs(verified.amount - expected) <= 0.01) return false;
+    this.logger.error(
+      `⚠️ مبلغ غير مطابق للدفعة ${payment.id}: وصل ${verified.amount} والمطلوب ${expected}`,
+    );
+    await this.notifications
+      .notifyAdmins({
+        type: "PAYMENT",
+        title: "مبلغ محصَّل لا يطابق الدفعة",
+        message:
+          `الدفعة ${payment.id} مطلوبها ${expected} ﷼ ووصل عنها ${verified.amount} ﷼. ` +
+          `لم يُمنح وصول ولم تُغيَّر حالتها — راجعها يدوياً.`,
+      })
+      .catch(() => undefined);
+    return true;
+  }
+
+  /**
+   * مالٌ محجوز (تابي `AUTHORIZED`): تحصيلٌ ثم تسوية — بهذا الترتيب.
+   *
+   * - **الحالات للأمام فقط**: حدث «محجوز» متأخّر عن دفعة سُوّيت يُتجاهل.
+   * - **المبلغ أولاً**: لا يُحصَّل مبلغ لا يطابق الدفعة.
+   * - **فشل التحصيل يُرمى**: لا وصول قبل مال مؤكَّد، والـwebhook يعود ٥xx
+   *   فتعيد تابي الإرسال، والمهمة المجدولة تعيد المحاولة بالمفتاح نفسه
+   *   (`capture-{id}`) فلا تحصيل مزدوج.
+   */
+  private async captureAuthorized(
+    payment: Payment,
+    verified: VerifiedWebhook,
+    gateway: IPaymentProvider,
+  ): Promise<void> {
+    if (payment.status !== "PENDING") return;
+    if (await this.amountMismatch(payment, verified)) return;
+    if (!gateway.capture) {
+      throw new Error(`${gateway.name} لا يدعم تأكيد التحصيل`);
+    }
+
+    // الحدث قد يسبق حفظ معرّف البوابة على الدفعة — يُكمَل هنا.
+    let current = payment;
+    if (!payment.moyasarPaymentId && verified.providerPaymentId) {
+      current = await this.prisma.payment.update({
+        where: { id: payment.id },
+        data: { moyasarPaymentId: verified.providerPaymentId },
+      });
+    }
+
+    await gateway.capture({
+      providerPaymentId: current.moyasarPaymentId ?? verified.providerPaymentId,
+      amount: Number(current.amount),
+      referenceId: `capture-${current.id}`,
+    });
+    await this.settlePaymentLocked(current, true);
   }
 
   /**
@@ -557,6 +773,7 @@ export class PaymentsService {
      */
     const isOffline = payment.provider === "OFFLINE";
     const reverseReference = input.reverseReference?.trim();
+    const gateway = isOffline ? null : this.providerFor(payment);
     if (isOffline) {
       if (!reverseReference) {
         throw new BadRequestException(
@@ -565,6 +782,10 @@ export class PaymentsService {
       }
     } else if (!payment.moyasarPaymentId) {
       throw new BadRequestException("الدفعة بلا معرّف لدى البوابة");
+    } else if (!gateway) {
+      throw new BadRequestException(
+        `بوابة هذه الدفعة (${payment.provider}) غير مهيّأة — نفّذ الاسترداد من لوحة البوابة.`,
+      );
     }
 
     const gate = await this.refundGate(payment);
@@ -595,9 +816,9 @@ export class PaymentsService {
       await this.bootcamps.ensureRefundable(payment.courseId);
     }
 
-    if (!isOffline) {
+    if (gateway) {
       const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
-      await this.provider.refund({
+      await gateway.refund({
         providerPaymentId: payment.moyasarPaymentId!,
         providerInvoiceId:
           typeof metadata.invoiceId === "string"
@@ -606,6 +827,7 @@ export class PaymentsService {
         amount: Number(payment.amount),
         reason,
         note,
+        referenceId: payment.id,
       });
     }
 
@@ -1072,6 +1294,79 @@ export class PaymentsService {
     return payment;
   }
 
+  /**
+   * مزامنة دفعة المستخدم مع بوابتها — تُنادى من صفحة النتيجة بعد العودة من
+   * تابي.
+   *
+   * الـwebhook هو المسار الأساسي، لكن العميل قد يعود قبله (أو لا يصل الحدث
+   * أصلاً). وتابي تشترط التحقق من الخادم لا من رابط العودة: فنقرأ الحالة من
+   * واجهتها ونمرّرها في خطّ التسوية نفسه. خطأ البوابة هنا لا يُفشل الصفحة —
+   * يبقى الاستطلاع والمهمة المجدولة.
+   */
+  async syncMine(
+    userId: string,
+    paymentId: string,
+  ): Promise<{ id: string; status: PaymentStatus; courseId: string | null }> {
+    const owned = await this.prisma.payment.findFirst({
+      where: { id: paymentId, userId },
+    });
+    if (!owned) throw new NotFoundException("عملية الدفع غير موجودة");
+
+    if (owned.status === "PENDING") {
+      await this.reconcileFromGateway(owned).catch((error: unknown) => {
+        this.logger.warn(`تعذّرت مزامنة الدفعة ${owned.id}: ${String(error)}`);
+      });
+    }
+    return this.findMineById(userId, paymentId);
+  }
+
+  /**
+   * شبكة أمان تابي: دفعة دُفعت ولم يصل حدثها ولم يعد صاحبها (أغلق التبويب
+   * بعد رمز التحقق — سيناريو في قائمة اعتمادهم). بلا هذه المهمة تبقى معلّقة
+   * والمال محجوز، ولا وصول.
+   */
+  @Cron("0 */2 * * * *", { name: "tabby-reconciliation" })
+  async reconcileTabbyPending(): Promise<void> {
+    if (!this.gateways?.tabbyEnabled()) return;
+    const now = Date.now();
+    const candidates = await this.prisma.payment.findMany({
+      where: {
+        provider: "TABBY",
+        status: "PENDING",
+        moyasarPaymentId: { not: null },
+        createdAt: {
+          gte: new Date(now - TABBY_RECONCILE_WINDOW_MS),
+          lte: new Date(now - TABBY_RECONCILE_MIN_AGE_MS),
+        },
+      },
+      orderBy: { createdAt: "asc" },
+      take: 50,
+    });
+    for (const candidate of candidates) {
+      await this.reconcileFromGateway(candidate).catch((error: unknown) => {
+        this.logger.error(`تعذّرت مراجعة دفعة تابي ${candidate.id}: ${String(error)}`);
+      });
+    }
+  }
+
+  /**
+   * حالة الدفعة من بوابتها ⇒ خطّ التسوية. النداء الشبكي **خارج** القفل،
+   * ثم يُعاد قراءة الصفّ داخله: قد يكون الـwebhook سوّاه في الأثناء.
+   */
+  private async reconcileFromGateway(payment: Payment): Promise<void> {
+    const gateway = this.providerFor(payment);
+    if (!gateway?.fetchPayment || !payment.moyasarPaymentId) return;
+
+    const verified = await gateway.fetchPayment(payment.moyasarPaymentId);
+    await this.paymentLock.run(payment.id, async () => {
+      const current = await this.prisma.payment.findUnique({
+        where: { id: payment.id },
+      });
+      if (!current) return;
+      await this.handleVerifiedPayment(current, verified, gateway);
+    });
+  }
+
   /** Compatibility endpoint. New consumers must use the paginated endpoint. */
   listAllForAdmin() {
     return this.prisma.payment.findMany({
@@ -1186,10 +1481,12 @@ export class PaymentsService {
     };
   }
 
+  private webOrigin(): string {
+    return this.config.get<string>("WEB_ORIGIN") ?? "http://localhost:3000";
+  }
+
   private callbackUrl(paymentId: string): string {
-    const web =
-      this.config.get<string>("WEB_ORIGIN") ?? "http://localhost:3000";
-    return `${web}/payment/callback?paymentId=${paymentId}`;
+    return `${this.webOrigin()}/payment/callback?paymentId=${paymentId}`;
   }
 
   /** صفحة نتيجة الدفع في الواجهة، بالحالة النهائية جاهزة للعرض. */

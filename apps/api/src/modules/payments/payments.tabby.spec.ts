@@ -1,0 +1,519 @@
+import {
+  BadRequestException,
+  NotFoundException,
+  UnprocessableEntityException,
+} from "@nestjs/common";
+import { describe, expect, it, vi } from "vitest";
+import { PaymentsService } from "./payments.service";
+import { GatewayDeclinedError } from "./providers/gateway-errors";
+import type { VerifiedWebhook } from "./providers/payment-provider.interface";
+import { TABBY_REJECTION_MESSAGES } from "./providers/tabby/tabby.messages";
+
+/**
+ * تابي بجانب البطاقة: الاختيار عند الإنشاء، وكل ما بعده بحسب بوابة الدفعة.
+ *
+ * أهمّ ما يحرسه هذا الملف: **المحجوز ليس مدفوعاً**. لا وصول قبل تحصيل ناجح
+ * بمبلغ مطابق، ولا تحصيل مرّتين، ولا نكوص عن حالة نهائية.
+ */
+
+const PAYMENT_ID = "etra-pay-1";
+const TABBY_ID = "tabby-pay-1";
+
+type Row = Record<string, unknown>;
+
+function pendingTabby(overrides: Row = {}): Row {
+  return {
+    id: PAYMENT_ID,
+    userId: "user-1",
+    type: "ONE_TIME",
+    status: "PENDING",
+    provider: "TABBY",
+    amount: 960,
+    currency: "SAR",
+    courseId: "course-1",
+    moyasarPaymentId: TABBY_ID,
+    metadata: { gateway: "TABBY" },
+    paidAt: null,
+    accessGrantedAt: null,
+    settlementPending: false,
+    ...overrides,
+  };
+}
+
+function verified(overrides: Partial<VerifiedWebhook> = {}): VerifiedWebhook {
+  return {
+    providerPaymentId: TABBY_ID,
+    providerLinkId: TABBY_ID,
+    status: "authorized",
+    amount: 960,
+    metadata: { paymentId: PAYMENT_ID },
+    eventType: "TABBY_AUTHORIZED",
+    ...overrides,
+  };
+}
+
+function build(
+  options: {
+    payment?: Row | null;
+    tabbyConfigured?: boolean;
+    verified?: VerifiedWebhook;
+    captureError?: Error;
+    pendingRows?: Row[];
+    studentPct?: number;
+    coupon?: { id: string; discount: number };
+  } = {},
+) {
+  let current: Row | null =
+    options.payment === undefined ? pendingTabby() : options.payment;
+  const events: string[] = [];
+
+  const prisma = {
+    payment: {
+      findUnique: vi.fn(({ where }) =>
+        Promise.resolve(current && current.id === where.id ? current : null),
+      ),
+      findFirst: vi.fn(({ where }) => {
+        if (!current) return Promise.resolve(null);
+        if (where.id && where.userId) {
+          return Promise.resolve(
+            current.id === where.id && current.userId === where.userId
+              ? current
+              : null,
+          );
+        }
+        if (where.moyasarPaymentId) {
+          return Promise.resolve(
+            current.moyasarPaymentId === where.moyasarPaymentId ? current : null,
+          );
+        }
+        return Promise.resolve(null);
+      }),
+      findMany: vi.fn().mockResolvedValue(options.pendingRows ?? []),
+      create: vi.fn(({ data }) => {
+        current = { id: PAYMENT_ID, ...data };
+        return Promise.resolve(current);
+      }),
+      update: vi.fn(({ data }) => {
+        events.push(`update:${JSON.stringify(data)}`);
+        current = { ...(current as Row), ...data };
+        return Promise.resolve(current);
+      }),
+    },
+    paymentRefundAudit: { create: vi.fn().mockResolvedValue({}) },
+    course: {
+      findFirst: vi.fn().mockResolvedValue({
+        id: "course-1",
+        slug: "web",
+        title: "معسكر الويب",
+        price: 1200,
+        isFree: false,
+        mentorId: null,
+        thumbnailUrl: "https://files.etra.sa/web.png",
+      }),
+      findUnique: vi.fn().mockResolvedValue({ kind: "COURSE", deliveryMode: "RECORDED" }),
+    },
+    user: { findUnique: vi.fn().mockResolvedValue(null) },
+  };
+
+  const card = {
+    name: "STREAMPAY",
+    minAmount: 1,
+    createPayment: vi.fn().mockResolvedValue({ providerPaymentId: "pl_1", paymentUrl: "https://pay" }),
+    verifyWebhook: vi.fn(),
+    refund: vi.fn().mockResolvedValue({}),
+  };
+
+  const tabby = {
+    name: "TABBY",
+    minAmount: 1,
+    createPayment: vi.fn().mockResolvedValue({
+      providerPaymentId: TABBY_ID,
+      paymentUrl: "https://checkout.tabby.sa/?sessionId=s1",
+    }),
+    verifyWebhook: vi.fn().mockResolvedValue(options.verified ?? verified()),
+    fetchPayment: vi.fn().mockResolvedValue(options.verified ?? verified()),
+    capture: vi.fn(async () => {
+      events.push("capture");
+      if (options.captureError) throw options.captureError;
+    }),
+    refund: vi.fn().mockResolvedValue({ providerRefundId: "r1" }),
+    prescore: vi.fn().mockResolvedValue({ available: true }),
+  };
+
+  const tabbyConfigured = options.tabbyConfigured ?? true;
+  const gateways = {
+    primary: card,
+    tabbyEnabled: () => tabbyConfigured,
+    forMethod: (method: string) => {
+      if (method === "card") return card;
+      if (!tabbyConfigured) throw new BadRequestException("التقسيط غير متاح حالياً");
+      return tabby;
+    },
+    forProvider: (name: string) =>
+      name === "STREAMPAY" ? card : name === "TABBY" && tabbyConfigured ? tabby : null,
+  };
+
+  const buyer = {
+    userId: "user-1",
+    name: "سارة",
+    email: "sara@example.com",
+    phone: "+966501234567",
+    registeredSince: new Date("2026-01-01T00:00:00Z"),
+    emailVerified: true,
+    socialConnected: false,
+    history: [],
+  };
+  const tabbyCheckout = {
+    buyerFor: vi.fn().mockResolvedValue(buyer),
+    contactFor: vi.fn().mockResolvedValue({
+      user: { fullName: "سارة", email: "sara@example.com" },
+      phone: "+966501234567",
+    }),
+  };
+
+  const enrollments = {
+    enrollAfterPayment: vi.fn(async () => {
+      events.push("enroll");
+      return {};
+    }),
+    revokeAfterRefund: vi.fn().mockResolvedValue(undefined),
+    hasLiveEnrollment: vi.fn().mockResolvedValue(false),
+    progressSnapshot: vi.fn().mockResolvedValue(null),
+  };
+  const notifications = {
+    create: vi.fn().mockResolvedValue({}),
+    notifyAdmins: vi.fn().mockResolvedValue(undefined),
+  };
+  const coupons = {
+    resolveForPurchase: vi.fn().mockResolvedValue({
+      coupon: { id: options.coupon?.id ?? "c1" },
+      discount: options.coupon?.discount ?? 0,
+    }),
+    recordRedemption: vi.fn().mockResolvedValue(undefined),
+  };
+  const pricing = {
+    coursePrice: vi.fn().mockResolvedValue(1200),
+    studentDiscountPct: vi.fn().mockResolvedValue(options.studentPct ?? 0),
+    mentorSharePct: vi.fn().mockResolvedValue(40),
+  };
+
+  const service = new PaymentsService(
+    prisma as never,
+    { get: (key: string) => (key === "WEB_ORIGIN" ? "https://etra.sa" : undefined) } as never,
+    card as never,
+    enrollments as never,
+    { activate: vi.fn() } as never,
+    { recordReferral: vi.fn() } as never,
+    notifications as never,
+    { isConfigured: false, send: vi.fn() } as never,
+    { issueForPayment: vi.fn().mockResolvedValue(null) } as never,
+    { creditMentorShare: vi.fn(), reverseMentorShare: vi.fn() } as never,
+    coupons as never,
+    pricing as never,
+    {
+      ensurePurchasable: vi.fn(),
+      ensureRefundable: vi.fn(),
+      hasStarted: vi.fn().mockResolvedValue(false),
+      noteOversellAtSettlement: vi.fn(),
+    } as never,
+    { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
+    { run: (_id: string, work: () => Promise<unknown>) => work() } as never,
+    gateways as never,
+    tabbyCheckout as never,
+  );
+
+  return {
+    service,
+    prisma,
+    card,
+    tabby,
+    tabbyCheckout,
+    enrollments,
+    notifications,
+    events,
+    current: () => current,
+  };
+}
+
+describe("الشراء بتابي", () => {
+  it("ينشئ دفعة TABBY ويمرّر المشتري والبند وروابط العودة", async () => {
+    const h = build({ payment: null, studentPct: 10, coupon: { id: "c1", discount: 80 } });
+
+    const result = await h.service.createCoursePayment("user-1", {
+      courseId: "course-1",
+      couponCode: "SAVE",
+      method: "tabby",
+      phone: "0501234567",
+    } as never);
+
+    expect(result.paymentUrl).toBe("https://checkout.tabby.sa/?sessionId=s1");
+    expect(h.prisma.payment.create.mock.calls[0]![0].data).toMatchObject({
+      provider: "TABBY",
+      amount: 1000,
+      metadata: { gateway: "TABBY" },
+    });
+    expect(h.tabbyCheckout.buyerFor).toHaveBeenCalledWith("user-1", null, "0501234567");
+    const params = h.tabby.createPayment.mock.calls[0]![0];
+    expect(params.lineItem).toEqual({
+      title: "معسكر الويب",
+      listPrice: 1200,
+      discount: 200,
+      productUrl: "https://etra.sa/bootcamps/web",
+      imageUrl: "https://files.etra.sa/web.png",
+    });
+    expect(params.amount).toBe(1000);
+    expect(params.callbackUrl).toBe(
+      `https://etra.sa/payment/callback?paymentId=${PAYMENT_ID}&gateway=tabby`,
+    );
+    expect(params.metadata).toEqual({ paymentId: PAYMENT_ID });
+    expect(h.card.createPayment).not.toHaveBeenCalled();
+    expect(h.current()!.moyasarPaymentId).toBe(TABBY_ID);
+  });
+
+  it("بلا method تبقى البطاقة كما كانت (انحدار)", async () => {
+    const h = build({ payment: null });
+    await h.service.createCoursePayment("user-1", { courseId: "course-1" } as never);
+    expect(h.card.createPayment).toHaveBeenCalled();
+    expect(h.tabby.createPayment).not.toHaveBeenCalled();
+    expect(h.tabbyCheckout.buyerFor).not.toHaveBeenCalled();
+    expect(h.prisma.payment.create.mock.calls[0]![0].data.provider).toBe("STREAMPAY");
+  });
+
+  it("المشتري يُتحقَّق منه قبل إنشاء أي سجلّ — جوال ناقص لا يترك دفعة يتيمة", async () => {
+    const h = build({ payment: null });
+    h.tabbyCheckout.buyerFor.mockRejectedValueOnce(new BadRequestException("جوال"));
+    await expect(
+      h.service.createCoursePayment("user-1", { courseId: "course-1", method: "tabby" } as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(h.prisma.payment.create).not.toHaveBeenCalled();
+  });
+
+  it("تابي غير مهيّأ ⇒ رفض واضح", async () => {
+    const h = build({ payment: null, tabbyConfigured: false });
+    await expect(
+      h.service.createCoursePayment("user-1", { courseId: "course-1", method: "tabby" } as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(h.prisma.payment.create).not.toHaveBeenCalled();
+  });
+
+  it("رفض تابي ⇒ ٤٢٢ بالرسالة المعتمدة، والدفعة FAILED", async () => {
+    const h = build({ payment: null });
+    h.tabby.createPayment.mockRejectedValueOnce(
+      new GatewayDeclinedError("not_available", TABBY_REJECTION_MESSAGES.not_available),
+    );
+    const error = await h.service
+      .createCoursePayment("user-1", { courseId: "course-1", method: "tabby" } as never)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(UnprocessableEntityException);
+    expect((error as Error).message).toBe(TABBY_REJECTION_MESSAGES.not_available);
+    expect(h.current()!.status).toBe("FAILED");
+  });
+});
+
+describe("تسوية تابي", () => {
+  it("محجوز بمبلغ مطابق ⇒ تحصيل ثم وصول، بهذا الترتيب", async () => {
+    const h = build();
+    await h.service.handleWebhook("{}", "sig", "TABBY");
+
+    expect(h.tabby.capture).toHaveBeenCalledWith({
+      providerPaymentId: TABBY_ID,
+      amount: 960,
+      referenceId: `capture-${PAYMENT_ID}`,
+    });
+    expect(h.current()!.status).toBe("PAID");
+    expect(h.events.indexOf("capture")).toBeLessThan(h.events.indexOf("enroll"));
+    expect(h.card.verifyWebhook).not.toHaveBeenCalled();
+  });
+
+  it("مبلغ غير مطابق ⇒ لا تحصيل ولا وصول، والأدمن يُبلَّغ", async () => {
+    const h = build({ verified: verified({ amount: 500 }) });
+    await h.service.handleWebhook("{}", "sig", "TABBY");
+    expect(h.tabby.capture).not.toHaveBeenCalled();
+    expect(h.enrollments.enrollAfterPayment).not.toHaveBeenCalled();
+    expect(h.current()!.status).toBe("PENDING");
+    expect(h.notifications.notifyAdmins).toHaveBeenCalled();
+  });
+
+  it("فشل التحصيل ⇒ يُرمى (تابي تعيد الإرسال) ولا وصول", async () => {
+    const h = build({ captureError: new Error("timeout") });
+    await expect(h.service.handleWebhook("{}", "sig", "TABBY")).rejects.toThrow("timeout");
+    expect(h.enrollments.enrollAfterPayment).not.toHaveBeenCalled();
+    expect(h.current()!.status).toBe("PENDING");
+  });
+
+  it("إغلاق بعد التسوية لا يكرّر شيئاً", async () => {
+    const h = build({
+      payment: pendingTabby({ status: "PAID", paidAt: new Date(), accessGrantedAt: new Date() }),
+      verified: verified({ status: "paid", eventType: "TABBY_CLOSED" }),
+    });
+    await h.service.handleWebhook("{}", "sig", "TABBY");
+    expect(h.tabby.capture).not.toHaveBeenCalled();
+    expect(h.enrollments.enrollAfterPayment).not.toHaveBeenCalled();
+  });
+
+  it("«محجوز» متأخّر بعد الدفع يُتجاهل — الحالات لا ترجع", async () => {
+    const h = build({ payment: pendingTabby({ status: "PAID", paidAt: new Date(), accessGrantedAt: new Date() }) });
+    await h.service.handleWebhook("{}", "sig", "TABBY");
+    expect(h.tabby.capture).not.toHaveBeenCalled();
+    expect(h.current()!.status).toBe("PAID");
+  });
+
+  it("إغلاق مباشر (تحصيل تلقائي) ⇒ تسوية بلا تحصيل منّا", async () => {
+    const h = build({ verified: verified({ status: "paid", eventType: "TABBY_CLOSED" }) });
+    await h.service.handleWebhook("{}", "sig", "TABBY");
+    expect(h.tabby.capture).not.toHaveBeenCalled();
+    expect(h.current()!.status).toBe("PAID");
+  });
+
+  it("رفض/انتهاء ⇒ FAILED، ولا يمسّ دفعة مدفوعة", async () => {
+    const failed = verified({ status: "failed", eventType: "TABBY_EXPIRED" });
+    const pending = build({ verified: failed });
+    await pending.service.handleWebhook("{}", "sig", "TABBY");
+    expect(pending.current()!.status).toBe("FAILED");
+
+    const paid = build({ payment: pendingTabby({ status: "PAID", paidAt: new Date() }), verified: failed });
+    await paid.service.handleWebhook("{}", "sig", "TABBY");
+    expect(paid.current()!.status).toBe("PAID");
+  });
+
+  it("webhook تابي لدفعة لا نعرفها ⇒ 404 لتعيد تابي المحاولة", async () => {
+    const h = build({ payment: null, verified: verified({ metadata: {} }) });
+    await expect(h.service.handleWebhook("{}", "sig", "TABBY")).rejects.toBeInstanceOf(NotFoundException);
+    expect(h.notifications.notifyAdmins).not.toHaveBeenCalled();
+  });
+
+  it("webhook تابي وتابي مطفأ ⇒ 404", async () => {
+    const h = build({ tabbyConfigured: false });
+    await expect(h.service.handleWebhook("{}", "sig", "TABBY")).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it("webhook سبق حفظ معرّف تابي ⇒ يُطابق بمرجع الطلب ويُكمَل المعرّف", async () => {
+    const h = build({ payment: pendingTabby({ moyasarPaymentId: null }) });
+    await h.service.handleWebhook("{}", "sig", "TABBY");
+    expect(h.tabby.capture).toHaveBeenCalledWith(
+      expect.objectContaining({ providerPaymentId: TABBY_ID }),
+    );
+    expect(h.current()!.moyasarPaymentId).toBe(TABBY_ID);
+  });
+});
+
+describe("المزامنة والمهمة المجدولة", () => {
+  it("مزامنة دفعة تابي معلّقة تقرأ من تابي وتسوّي", async () => {
+    const h = build();
+    const status = await h.service.syncMine("user-1", PAYMENT_ID);
+    expect(h.tabby.fetchPayment).toHaveBeenCalledWith(TABBY_ID);
+    // المزيّف يتجاهل `select` — الحقول الثلاثة وحدها تهمّ هنا.
+    expect(status).toMatchObject({ id: PAYMENT_ID, status: "PAID", courseId: "course-1" });
+  });
+
+  it("مزامنة دفعة غيرك ⇒ 404 بلا نداء بوابة", async () => {
+    const h = build();
+    await expect(h.service.syncMine("intruder", PAYMENT_ID)).rejects.toBeInstanceOf(NotFoundException);
+    expect(h.tabby.fetchPayment).not.toHaveBeenCalled();
+  });
+
+  it("مزامنة دفعة بطاقة أو منتهية لا تنادي أي بوابة", async () => {
+    const card = build({ payment: pendingTabby({ provider: "STREAMPAY" }) });
+    await expect(card.service.syncMine("user-1", PAYMENT_ID)).resolves.toMatchObject({ status: "PENDING" });
+    expect(card.tabby.fetchPayment).not.toHaveBeenCalled();
+
+    const done = build({ payment: pendingTabby({ status: "FAILED" }) });
+    await done.service.syncMine("user-1", PAYMENT_ID);
+    expect(done.tabby.fetchPayment).not.toHaveBeenCalled();
+  });
+
+  it("خطأ تابي أثناء المزامنة لا يُفشل صفحة النتيجة", async () => {
+    const h = build();
+    h.tabby.fetchPayment.mockRejectedValueOnce(new Error("down"));
+    await expect(h.service.syncMine("user-1", PAYMENT_ID)).resolves.toMatchObject({ status: "PENDING" });
+  });
+
+  it("المهمة تراجع دفعات تابي المعلّقة الحديثة، وفشل واحدة لا يوقف الباقي", async () => {
+    const h = build({
+      pendingRows: [
+        pendingTabby({ id: "a", moyasarPaymentId: "tabby-a" }),
+        pendingTabby(),
+      ],
+    });
+    h.tabby.fetchPayment.mockRejectedValueOnce(new Error("boom"));
+    await h.service.reconcileTabbyPending();
+
+    const query = h.prisma.payment.findMany.mock.calls[0]![0];
+    expect(query.where).toMatchObject({ provider: "TABBY", status: "PENDING" });
+    expect(query.where.moyasarPaymentId).toEqual({ not: null });
+    expect(query.where.createdAt.gte).toBeInstanceOf(Date);
+    expect(query.where.createdAt.lte).toBeInstanceOf(Date);
+    expect(h.current()!.status).toBe("PAID");
+  });
+
+  it("المهمة لا تعمل وتابي مطفأ", async () => {
+    const h = build({ tabbyConfigured: false });
+    await h.service.reconcileTabbyPending();
+    expect(h.prisma.payment.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("الاسترداد والأهلية", () => {
+  it("استرداد دفعة تابي يمرّ بتابي لا بالبطاقة", async () => {
+    const h = build({
+      payment: pendingTabby({ status: "PAID", paidAt: new Date(), accessGrantedAt: new Date() }),
+    });
+    await h.service.refundByAdmin(PAYMENT_ID, { reason: "REQUESTED_BY_CUSTOMER" }, "admin-1");
+    expect(h.tabby.refund).toHaveBeenCalledWith(
+      expect.objectContaining({ providerPaymentId: TABBY_ID, amount: 960, referenceId: PAYMENT_ID }),
+    );
+    expect(h.card.refund).not.toHaveBeenCalled();
+    expect(h.current()!.status).toBe("REFUNDED");
+  });
+
+  it("دفعة تابي وتابي مطفأ ⇒ لا تُسترد عبر بوابة أخرى", async () => {
+    const h = build({
+      tabbyConfigured: false,
+      payment: pendingTabby({ status: "PAID", paidAt: new Date() }),
+    });
+    await expect(
+      h.service.refundByAdmin(PAYMENT_ID, { reason: "OTHER" }, "admin-1"),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(h.card.refund).not.toHaveBeenCalled();
+  });
+
+  it("الأهلية تُفحص بالمبلغ المحسوب على الخادم", async () => {
+    const h = build({ studentPct: 10 });
+    const result = await h.service.tabbyEligibility("user-1", { courseId: "course-1" });
+    expect(result).toEqual({ available: true, needsPhone: false });
+    expect(h.tabby.prescore).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 1080, buyer: expect.objectContaining({ phone: "+966501234567" }) }),
+    );
+  });
+
+  it("بلا جوال ⇒ needsPhone بلا نداء تابي", async () => {
+    const h = build();
+    h.tabbyCheckout.contactFor.mockResolvedValueOnce({ user: {}, phone: null });
+    await expect(h.service.tabbyEligibility("user-1", { courseId: "course-1" })).resolves.toEqual({
+      available: false,
+      needsPhone: true,
+    });
+    expect(h.tabby.prescore).not.toHaveBeenCalled();
+  });
+
+  it("رفض مسبق ⇒ الرسالة المعتمدة", async () => {
+    const h = build();
+    h.tabby.prescore.mockResolvedValueOnce({ available: false, reason: "order_amount_too_high" });
+    await expect(h.service.tabbyEligibility("user-1", { courseId: "course-1" })).resolves.toEqual({
+      available: false,
+      needsPhone: false,
+      reason: "order_amount_too_high",
+      message: TABBY_REJECTION_MESSAGES.order_amount_too_high,
+    });
+  });
+
+  it("تابي مطفأ ⇒ غير متاح بلا سبب يُعرض", async () => {
+    const h = build({ tabbyConfigured: false });
+    await expect(h.service.tabbyEligibility("user-1", { courseId: "course-1" })).resolves.toEqual({
+      available: false,
+      needsPhone: false,
+      reason: "not_available",
+      message: TABBY_REJECTION_MESSAGES.not_available,
+    });
+  });
+});

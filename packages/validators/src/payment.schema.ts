@@ -7,6 +7,14 @@ export const createCoursePaymentSchema = z.object({
   courseId: z.string().uuid(),
   ambassadorCode: z.string().trim().min(3).max(32).optional(),
   couponCode: couponCodeSchema.optional(),
+  /** طريقة الدفع — غيابها يعني البطاقة كما كان */
+  method: z.enum(['card', 'tabby']).optional(),
+  /** جوال المشتري لتابي حين لا يكون في حسابه (تُرسل إليه رموز التحقق) */
+  phone: z
+    .string()
+    .trim()
+    .regex(/^(\+?966|0)?5\d{8}$/, 'رقم جوال سعودي غير صالح')
+    .optional(),
 });
 export type CreateCoursePaymentInput = z.infer<
   typeof createCoursePaymentSchema
