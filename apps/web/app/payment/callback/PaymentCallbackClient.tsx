@@ -4,7 +4,12 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../../prototype/components/Icon/Icon';
-import { backendGet } from '../../../prototype/lib/backendClient';
+import { backendGet, backendPost } from '../../../prototype/lib/backendClient';
+import { removeFromCart } from '../../../prototype/lib/cartStorage';
+import {
+  TABBY_CANCEL_MESSAGE,
+  TABBY_FAILURE_MESSAGE,
+} from '../../../prototype/lib/tabby';
 import { AnalyticsEvent, track } from '../../../lib/analytics';
 
 /** ما يعيده `GET /payments/mine/:id` — حالة صفٍّ واحد لا صفّ الدفعة كاملاً. */
@@ -13,6 +18,8 @@ type MyPaymentStatus = { id: string; status: string; courseId?: string | null };
 /** كم ننتظر تأكيد البوابة قبل أن نطلب من العميل التحقق لاحقاً. */
 const POLL_INTERVAL_MS = 3000;
 const POLL_TIMEOUT_MS = 90_000;
+/** كل كم محاولة تُطلب المزامنة من تابي بدل القراءة من قاعدتنا. */
+const TABBY_SYNC_EVERY = 3;
 
 /**
  * البوابة تعيد العميل إلى هنا بـ`paymentId` فقط — الحالة تصل عبر webhook
@@ -27,7 +34,7 @@ const POLL_TIMEOUT_MS = 90_000;
  * تصفير متزامن للحالة داخل التأثير — ذاك يُطلق عرضاً متتالياً
  * (`react-hooks/set-state-in-effect`).
  */
-function usePaymentStatus(paymentId: string | null) {
+function usePaymentStatus(paymentId: string | null, syncWithGateway: boolean) {
   const [attempt, setAttempt] = useState(0);
   const requestKey = `${paymentId ?? ''}#${attempt}`;
   const [result, setResult] = useState<{
@@ -41,10 +48,20 @@ function usePaymentStatus(paymentId: string | null) {
 
     let cancelled = false;
     const startedAt = Date.now();
+    let polls = 0;
 
+    /*
+     * العائد من تابي: لا نعتمد على رابط العودة (شرطهم) ولا ننتظر الـwebhook
+     * وحده — المزامنة تسأل تابي عبر الخادم أول مرّة ثم كل بضع محاولات،
+     * والقراءات بينها من قاعدتنا.
+     */
     async function check() {
       try {
-        const found = await backendGet<MyPaymentStatus>(
+        const sync = syncWithGateway && polls % TABBY_SYNC_EVERY === 0;
+        polls += 1;
+        const found = sync
+          ? await backendPost<MyPaymentStatus>(`/payments/mine/${paymentId}/sync`, {})
+          : await backendGet<MyPaymentStatus>(
           `/payments/mine/${paymentId}`,
         );
         if (!cancelled) {
@@ -82,7 +99,7 @@ function usePaymentStatus(paymentId: string | null) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [paymentId, requestKey]);
+  }, [paymentId, requestKey, syncWithGateway]);
 
   const current = result?.key === requestKey ? result : null;
   return {
@@ -106,15 +123,34 @@ function usePurchaseTracking(paid: boolean, paymentId: string | null): void {
   }, [paid, paymentId]);
 }
 
+/**
+ * السلّة تُفرَّغ هنا بعد تأكيد الخادم — لا عند التحويل لتابي: من يلغي
+ * يعود إلى سلّته كما تركها (قائمة تابي).
+ */
+function useClearPurchasedFromCart(paid: boolean, courseId: string | null): void {
+  useEffect(() => {
+    if (paid && courseId) removeFromCart(courseId);
+  }, [paid, courseId]);
+}
+
 export function PaymentCallbackClient() {
   const params = useSearchParams();
   const paymentId = params.get('paymentId');
-  const { status, courseId, retry } = usePaymentStatus(paymentId);
+  const isTabby = params.get('gateway') === 'tabby';
+  const outcome = params.get('outcome');
+  const { status, courseId, retry } = usePaymentStatus(paymentId, isTabby);
   const paid = status === 'paid';
   usePurchaseTracking(paid, paymentId);
+  useClearPurchasedFromCart(paid, courseId);
   const failed = status === 'failed';
   const refunded = status === 'refunded';
   const delayed = status === 'timeout' || status === 'unavailable';
+  // رسائل تابي المعتمدة بعد العودة: الإلغاء غير الرفض.
+  const failedMessage = isTabby
+    ? outcome === 'cancel'
+      ? TABBY_CANCEL_MESSAGE
+      : TABBY_FAILURE_MESSAGE
+    : 'لم تكتمل عملية الدفع. راجع سجل مدفوعاتك قبل إعادة المحاولة إذا ظهر خصم في حسابك.';
 
   return (
     <main
@@ -152,13 +188,13 @@ export function PaymentCallbackClient() {
           <Icon name={paid ? 'check-circle' : failed ? 'x-circle' : 'clock'} size={28} />
         </span>
         <h1 aria-live="polite" style={{ margin: 0, fontSize: 'var(--fs-h2)' }}>
-          {paid ? 'تم تأكيد الدفع' : failed ? 'تعذر الدفع' : refunded ? 'تم استرداد العملية' : delayed ? 'تعذّر تأكيد حالة الدفع الآن' : 'بانتظار تأكيد الدفع'}
+          {paid ? 'تم تأكيد الدفع' : failed ? (isTabby && outcome === 'cancel' ? 'أُلغيت الدفعة' : 'تعذر الدفع') : refunded ? 'تم استرداد العملية' : delayed ? 'تعذّر تأكيد حالة الدفع الآن' : 'بانتظار تأكيد الدفع'}
         </h1>
         <p style={{ color: 'var(--text-muted)', lineHeight: 1.8 }}>
           {paid
             ? 'تم تأكيد عمليتك. افتح معسكراتك للاطلاع على وصولك وخطوتك التالية.'
             : failed
-              ? 'لم تكتمل عملية الدفع. راجع سجل مدفوعاتك قبل إعادة المحاولة إذا ظهر خصم في حسابك.'
+              ? failedMessage
               : refunded ? 'سُجّلت العملية كمستردة. يمكنك مراجعة تفاصيلها في سجل مدفوعاتك.' : delayed ? 'راجع سجل مدفوعاتك أو أعد التحقق. تأخر التأكيد لا يعني فشل العملية؛ لا تكرر الدفع قبل التحقق.' : 'نتحقق من البوابة الآن — تُحدَّث الصفحة تلقائياً خلال ثوانٍ.'}
         </p>
         {delayed && paymentId && <button type="button" className="etra-btn etra-btn--secondary" onClick={retry}>إعادة التحقق</button>}

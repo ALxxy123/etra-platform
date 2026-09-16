@@ -79,6 +79,7 @@ const STATUS_LABELS: Record<string, string> = {
 const PROVIDER_LABELS: Record<string, string> = {
   MOYASAR: "مويسر",
   STREAMPAY: "StreamPay",
+  TABBY: "تابي (تقسيط)",
   MOCK: "تجريبية",
   OFFLINE: "تحويل بنكي",
 };

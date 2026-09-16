@@ -20,6 +20,11 @@ import { Button } from "../components/Button/Button";
 import { Container } from "../components/Container/Container";
 import { CouponAsk } from "../components/CouponAsk/CouponAsk";
 import { EmbeddedCheckout } from "../components/EmbeddedCheckout/EmbeddedCheckout";
+import {
+  PaymentMethodPicker,
+  type CheckoutMethod,
+} from "../components/PaymentMethodPicker/PaymentMethodPicker";
+import { TabbyPromo } from "../components/TabbyPromo/TabbyPromo";
 import { SaudiRiyalAmount } from "../components/SaudiRiyalAmount/SaudiRiyalAmount";
 import { StudentDiscountNotice } from "../components/StudentDiscountNotice/StudentDiscountNotice";
 import {
@@ -450,6 +455,14 @@ export function BootcampDetailPage() {
   const [error, setError] = useState<string | null>(null);
   // خطّ الكوبون يُفتح بمجرّد الضغط على «سجّل الآن» — قبل أي تحويل للدفع.
   const couponFlow = useCouponFlow(resource.data?.course.id ?? null);
+  // طريقة الدفع — البطاقة افتراضاً، وتابي حين يُفعَّل ويختاره المشتري.
+  const [method, setMethod] = useState<CheckoutMethod>("card");
+  const [phone, setPhone] = useState("");
+  const [tabbyReady, setTabbyReady] = useState(false);
+  const [tabbyDeclined, setTabbyDeclined] = useState<{
+    key: string;
+    message: string;
+  } | null>(null);
   const navigate = useNavigate();
   const resourceView = bootcampDetailResourceView(
     resource.status,
@@ -523,6 +536,10 @@ export function BootcampDetailPage() {
   const cover = bootcampCover(bootcamp);
   const pricing = bootcampPricing(bootcamp);
   const action = bootcampPrimaryAction(bootcamp);
+  // ما يُدفع الآن: تسعيرة الخادم إن طُبّق كوبون، وإلا سعر المعسكر.
+  const checkoutAmount =
+    couponFlow.quote?.total ?? (pricing.kind === "paid" ? pricing.price : 0);
+  const declineKey = `${course.id}|${checkoutAmount}`;
   // كلاهما `null` حين لا يضبط الأدمن تاريخين — وعندها لا يُصيَّر شيء.
   const dateRange = formatBootcampRange(bootcamp);
   const cohortDuration = formatCohortDuration(bootcamp);
@@ -579,6 +596,14 @@ export function BootcampDetailPage() {
    * يُستدعى من خطّ الكوبون بعد قرار المشتري، لا من زرّ الشراء مباشرة.
    */
   async function proceedToPayment(couponCode?: string) {
+    const tabby = method === "tabby";
+    if (tabby && !tabbyReady) {
+      setError("أكمل بيانات التقسيط مع تابي أو اختر الدفع بالبطاقة.");
+      document
+        .querySelector(".bootcamp-detail__side")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -589,11 +614,21 @@ export function BootcampDetailPage() {
       const checkout = await backendPost<CheckoutResponse>("/payments/course", {
         courseId: course.id,
         ...(couponCode ? { couponCode } : {}),
+        // البطاقة تُرسل كما كانت حرفياً — `method` لتابي وحده.
+        ...(tabby
+          ? { method, ...(phone.trim() ? { phone: phone.trim() } : {}) }
+          : {}),
       });
 
       // كوبون غطّى المبلغ كاملاً: سُوّي في الخادم ويعيد صفحة النتيجة.
       if (checkout.payment.status === "PAID") {
         window.location.href = checkout.paymentUrl;
+        return;
+      }
+
+      // تابي في النافذة نفسها (شرط قائمتهم)، لا في إطار.
+      if (tabby) {
+        window.location.assign(checkout.paymentUrl);
         return;
       }
 
@@ -603,6 +638,12 @@ export function BootcampDetailPage() {
       });
       setBusy(false);
     } catch (err) {
+      // رفض تابي (٤٢٢) نتيجة لا عطل: يُعطَّل الخيار برسالته المعتمدة.
+      if (tabby && err instanceof BackendError && err.status === 422) {
+        setTabbyDeclined({ key: declineKey, message: err.message });
+        setBusy(false);
+        return;
+      }
       setError(backendErrorMessage(err, "تعذّر بدء الشراء. حاول مجدداً."));
       setBusy(false);
     }
@@ -835,6 +876,9 @@ export function BootcampDetailPage() {
                 </>
               )}
             </p>
+            {pricing.kind === "paid" ? (
+              <TabbyPromo amount={pricing.price} source="product" />
+            ) : null}
 
             {bootcamp.state === "ENDED" ? (
               <p className="bootcamp-detail__note">
@@ -850,12 +894,42 @@ export function BootcampDetailPage() {
               الدفعة بالكوبون.
             */}
             {bootcamp.enrollmentOpen &&
+            pricing.kind === "paid" &&
+            couponFlow.stage !== "idle" ? (
+              <PaymentMethodPicker
+                courseId={course.id}
+                amount={checkoutAmount}
+                couponCode={
+                  couponFlow.stage === "applied" ? couponFlow.code : undefined
+                }
+                value={method}
+                onChange={(next) => {
+                  setMethod(next);
+                  setError(null);
+                }}
+                phone={phone}
+                onPhoneChange={setPhone}
+                onTabbyReadyChange={setTabbyReady}
+                declinedMessage={
+                  tabbyDeclined?.key === declineKey
+                    ? tabbyDeclined.message
+                    : null
+                }
+              />
+            ) : null}
+
+            {bootcamp.enrollmentOpen &&
             pricing.kind !== "free" &&
             couponFlow.stage !== "idle" ? (
               <CouponAsk
                 flow={couponFlow}
                 onProceed={(code) => void proceedToPayment(code)}
                 onSkip={() => {
+                  // تابي بلا جوال بعد: يبقى الخطّ مفتوحاً ليُكمل حقل الجوال.
+                  if (method === "tabby" && !tabbyReady) {
+                    void proceedToPayment();
+                    return;
+                  }
                   // يعود الزرّ بحالة «جارٍ التحويل للدفع…» أثناء إنشاء الدفعة.
                   couponFlow.cancel();
                   void proceedToPayment();

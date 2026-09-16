@@ -34,6 +34,11 @@ import { Logo } from '../components/Logo/Logo'
 import { SaudiRiyalAmount } from '../components/SaudiRiyalAmount/SaudiRiyalAmount'
 import { StudentDiscountNotice } from '../components/StudentDiscountNotice/StudentDiscountNotice'
 import { InputField } from '../components/InputField/InputField'
+import {
+  PaymentMethodPicker,
+  type CheckoutMethod,
+} from '../components/PaymentMethodPicker/PaymentMethodPicker'
+import { TabbyPromo } from '../components/TabbyPromo/TabbyPromo'
 import { trustLine } from '../fixtures/common'
 import { mailtoUrl } from '../lib/contact'
 import { AnalyticsEvent, track } from '../../lib/analytics'
@@ -61,7 +66,7 @@ import {
 import { OtpForm } from '../components/OtpForm/OtpForm'
 import { EnrollmentContext } from '../components/EnrollmentContext/EnrollmentContext'
 import { authPath, bootcampSlugFromReturnPath, clearAuthIntent, readAuthIntent, safeReturnPath, saveAuthIntent } from '../lib/enrollmentIntent'
-import { backendErrorMessage, backendPost } from '../lib/backendClient'
+import { BackendError, backendErrorMessage, backendPost } from '../lib/backendClient'
 import {
   discountLines,
   isFullyCovered,
@@ -835,6 +840,12 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
   const [busy, setBusy] = useState<'coupon' | 'checkout' | null>(null)
   const [checkoutSession, setCheckoutSession] =
     useState<CheckoutSession | null>(null)
+  const [method, setMethod] = useState<CheckoutMethod>('card')
+  const [phone, setPhone] = useState('')
+  const [tabbyReady, setTabbyReady] = useState(false)
+  const [tabbyDeclined, setTabbyDeclined] = useState<string | null>(null)
+  // رفضٌ عند الإنشاء يخصّ ذلك المبلغ: تغيّره (كوبون، معسكر آخر) يعيد الفحص.
+  const [declinedFor, setDeclinedFor] = useState<string | null>(null)
 
   // الدفع يُنشأ لدورة واحدة في الـAPI، فالسلّة تُشترى دورةً دورة بدءاً بالأولى.
   const current = items[0]
@@ -846,6 +857,7 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
   const listPrice = quote?.listPrice ?? catalogPrice
   const amountDue = quote?.total ?? catalogPrice
   const lines = discountLines(quote)
+  const declineKey = `${current?.id ?? ''}|${amountDue}`
 
   /**
    * التسعيرة تُطلب عند فتح السلّة وعند تغيّر الدورة.
@@ -911,9 +923,12 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
         kind: 'course',
         courseId: current.id,
       })
+      const tabby = method === 'tabby'
       const result = await backendPost<CheckoutResponse>('/payments/course', {
         courseId: current.id,
         ...(code ? { couponCode: code } : {}),
+        // البطاقة تُرسل كما كانت حرفياً — `method` لتابي وحده.
+        ...(tabby ? { method, ...(phone.trim() ? { phone: phone.trim() } : {}) } : {}),
       })
 
       /*
@@ -927,6 +942,15 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
         return
       }
 
+      /*
+       * تابي في النافذة نفسها (شرط قائمتهم) لا في إطار. السلّة تبقى كما هي:
+       * تُفرَّغ في صفحة النتيجة بعد تأكيد الدفع فقط، فمن يلغي يعود إليها.
+       */
+      if (tabby) {
+        window.location.assign(result.paymentUrl)
+        return
+      }
+
       // الدفع داخل إترا: العميل لا يغادر الموقع، وبطاقته لا تمرّ بخوادمنا.
       setCheckoutSession({
         paymentId: result.payment.id,
@@ -934,6 +958,13 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
       })
       setBusy(null)
     } catch (error) {
+      // رفض تابي (٤٢٢) نتيجة لا عطل: يُعطَّل الخيار برسالته المعتمدة.
+      if (method === 'tabby' && error instanceof BackendError && error.status === 422) {
+        setTabbyDeclined(error.message)
+        setDeclinedFor(declineKey)
+        setBusy(null)
+        return
+      }
       setCheckoutError(
         backendErrorMessage(error, 'تعذّر بدء عملية الدفع. حاول مجدداً.'),
       )
@@ -973,6 +1004,8 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                 <span>الإجمالي المستحق الآن</span>
                 <SaudiRiyalAmount amount={amountDue} fractionDigits={2} />
               </div>
+              {/* يتبع الإجمالي نفسه: الكوبون وخصم الطالب يغيّران القسط. */}
+              <TabbyPromo amount={amountDue} source="cart" />
               <p className="checkout-summary__muted">
                 <strong>مدة الوصول: شهران تقويميان</strong> لكل معسكر. يظهر
                 تاريخ الانتهاء الدقيق في «معسكراتي» فور تفعيل التسجيل.
@@ -1001,28 +1034,45 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
 
             <div className="checkout-card">
               <h2 className="checkout-card__title">طريقة الدفع</h2>
-              <div
-                className="checkout-pay__options"
-                role="radiogroup"
-                aria-label="طريقة الدفع"
-              >
-                <label className="checkout-pay__option checkout-pay__option--selected">
-                  <input type="radio" name="pay" checked readOnly />
-                  <span>بطاقة بنكية / ائتمانية</span>
-                  <span className="checkout-pay__logos" aria-hidden>
-                    <span>VISA</span>
-                    <span>·</span>
-                    <span>Mada</span>
-                    <span>·</span>
-                    <span>MC</span>
-                  </span>
-                </label>
-              </div>
+              {current ? (
+                <PaymentMethodPicker
+                  courseId={current.id}
+                  amount={amountDue}
+                  couponCode={appliedCode ?? undefined}
+                  value={method}
+                  onChange={(next) => {
+                    setMethod(next)
+                    setCheckoutError(null)
+                  }}
+                  phone={phone}
+                  onPhoneChange={setPhone}
+                  onTabbyReadyChange={setTabbyReady}
+                  declinedMessage={
+                    declinedFor === declineKey ? tabbyDeclined : null
+                  }
+                  cardLabel={
+                    <>
+                      بطاقة بنكية / ائتمانية
+                      <span className="checkout-pay__logos" aria-hidden>
+                        <span>VISA</span>
+                        <span>·</span>
+                        <span>Mada</span>
+                        <span>·</span>
+                        <span>MC</span>
+                      </span>
+                    </>
+                  }
+                />
+              ) : null}
               <button
                 type="button"
                 className="checkout-pay__submit"
                 onClick={checkout}
-                disabled={busy !== null || !current}
+                disabled={
+                  busy !== null ||
+                  !current ||
+                  (method === 'tabby' && !tabbyReady)
+                }
               >
                 {busy === 'checkout'
                   ? 'جارٍ التحويل للدفع...'
