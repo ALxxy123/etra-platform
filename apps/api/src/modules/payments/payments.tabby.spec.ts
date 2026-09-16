@@ -144,6 +144,8 @@ function build(
   const gateways = {
     primary: card,
     tabbyEnabled: () => tabbyConfigured,
+    tabbyPublicConfig: () =>
+      tabbyConfigured ? { publicKey: "pk_test_x", merchantCode: "ETRA" } : null,
     forMethod: (method: string) => {
       if (method === "card") return card;
       if (!tabbyConfigured) throw new BadRequestException("التقسيط غير متاح حالياً");
@@ -450,6 +452,20 @@ describe("المزامنة والمهمة المجدولة", () => {
     const h = build({ tabbyConfigured: false });
     await h.service.reconcileTabbyPending();
     expect(h.prisma.payment.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("طرق الدفع", () => {
+  it("تابي مفعّل ⇒ المفتاح العام ورمز التاجر فقط", () => {
+    expect(build().service.paymentMethods()).toEqual({
+      tabby: { enabled: true, publicKey: "pk_test_x", merchantCode: "ETRA" },
+    });
+  });
+
+  it("تابي مطفأ ⇒ لا خيار", () => {
+    expect(build({ tabbyConfigured: false }).service.paymentMethods()).toEqual({
+      tabby: { enabled: false, publicKey: null, merchantCode: null },
+    });
   });
 });
 

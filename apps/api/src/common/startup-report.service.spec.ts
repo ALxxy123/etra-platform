@@ -46,6 +46,24 @@ describe('StartupReportService', () => {
     }
   });
 
+  it('تابي: البيئة من بادئة المفتاح، والمفاتيح لا تُطبع', () => {
+    const tabby = {
+      TABBY_SECRET_KEY: 'sk_test_secretvalue',
+      TABBY_PUBLIC_KEY: 'pk_test_publicvalue',
+      TABBY_WEBHOOK_SECRET: 'tabby-webhook-secret',
+    };
+    const sandbox = report({ ...CONFIGURED, ...tabby });
+    expect(sandbox).toContain('تقسيط تابي');
+    expect(sandbox).toContain('تجريبي');
+    for (const value of Object.values(tabby)) expect(sandbox).not.toContain(value);
+
+    expect(report({ ...CONFIGURED, ...tabby, TABBY_SECRET_KEY: 'sk_live' })).toContain('حيّ');
+    expect(
+      report({ ...CONFIGURED, ...tabby, TABBY_WEBHOOK_SECRET: '' }),
+    ).toContain('بلا سرّ webhook — كل إشعار يُرفض');
+    expect(report(CONFIGURED)).toMatch(/تقسيط تابي\s+معطّل/);
+  });
+
   it('ينبّه على تخزين بلا نطاق عرض — وهو عطل صامت', () => {
     const out = report({ ...CONFIGURED, R2_PUBLIC_URL: '' });
 

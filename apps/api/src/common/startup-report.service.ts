@@ -39,6 +39,19 @@ export class StartupReportService implements OnApplicationBootstrap {
     return null;
   }
 
+  /**
+   * البيئة تُعرف من بادئة المفتاح وحدها (`sk_test_`) — لا يُطبع منه شيء.
+   * نسيان إعادة تسجيل الـwebhook بمفتاح الإنتاج أشيع أخطاء الإطلاق عند تابي.
+   */
+  private tabbyState(): string {
+    const secret = this.config.get<string>('TABBY_SECRET_KEY')?.trim();
+    if (!secret || !this.has('TABBY_PUBLIC_KEY')) return 'معطّل';
+    const mode = secret.startsWith('sk_test_') ? 'تجريبي' : 'حيّ';
+    return this.has('TABBY_WEBHOOK_SECRET')
+      ? `مهيّأ · ${mode} · سرّ webhook مضبوط`
+      : `⚠ مهيّأ · ${mode} · بلا سرّ webhook — كل إشعار يُرفض`;
+  }
+
   onApplicationBootstrap(): void {
     const storageReady = this.has('R2_ENDPOINT', 'R2_ACCOUNT_ID') &&
       this.has('R2_ACCESS_KEY_ID') &&
@@ -73,6 +86,7 @@ export class StartupReportService implements OnApplicationBootstrap {
             ? 'سرّ webhook مضبوط'
             : '⚠ بلا سرّ webhook — كل حدث يُرفض'),
       ],
+      ['تقسيط تابي', this.tabbyState()],
       [
         'البريد',
         this.has('SNDR_API_KEY', 'RESEND_API_KEY', 'MAIL_WEBHOOK_URL')

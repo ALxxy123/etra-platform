@@ -55,3 +55,52 @@ describe('PaymentsController — بيع الاشتراك موقوف', () => {
     expect(payments.createCoursePayment).toHaveBeenCalledOnce();
   });
 });
+
+describe('PaymentsController — تابي', () => {
+  function build() {
+    const payments = {
+      paymentMethods: vi.fn().mockReturnValue({
+        tabby: { enabled: true, publicKey: 'pk_test_x', merchantCode: 'ETRA' },
+      }),
+      tabbyEligibility: vi.fn().mockResolvedValue({ available: true, needsPhone: false }),
+      syncMine: vi.fn().mockResolvedValue({ id: 'p', status: 'PAID', courseId: null }),
+      handleWebhook: vi.fn().mockResolvedValue(undefined),
+    };
+    return {
+      controller: new PaymentsController(payments as never, {} as never),
+      payments,
+    };
+  }
+
+  it('طرق الدفع لا تحمل أي مفتاح سرّي', () => {
+    const { controller } = build();
+    const methods = controller.methods();
+    expect(methods.tabby.enabled).toBe(true);
+    expect(JSON.stringify(methods)).not.toMatch(/sk_/);
+  });
+
+  it('الأهلية لمستخدم الجلسة', async () => {
+    const { controller, payments } = build();
+    await controller.tabbyEligibility('user-1', { courseId: 'c', phone: '0501234567' } as never);
+    expect(payments.tabbyEligibility).toHaveBeenCalledWith('user-1', {
+      courseId: 'c',
+      couponCode: undefined,
+      phone: '0501234567',
+    });
+  });
+
+  it('المزامنة لصاحب الدفعة', async () => {
+    const { controller, payments } = build();
+    await controller.syncMine('user-1', 'p');
+    expect(payments.syncMine).toHaveBeenCalledWith('user-1', 'p');
+  });
+
+  it('webhook تابي يمرّر الجسم الخام والترويسة واسم البوابة', async () => {
+    const { controller, payments } = build();
+    const req = { rawBody: Buffer.from('{"id":"x"}') };
+    await expect(controller.tabbyWebhook(req as never, 'secret')).resolves.toEqual({
+      received: true,
+    });
+    expect(payments.handleWebhook).toHaveBeenCalledWith('{"id":"x"}', 'secret', 'TABBY');
+  });
+});

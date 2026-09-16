@@ -30,6 +30,11 @@ export class PaymentGatewayRegistry {
     return this.tabby.isConfigured;
   }
 
+  /** المفتاح العام ورمز التاجر — ما يحتاجه المتصفّح لنافذة «اعرف المزيد». */
+  tabbyPublicConfig(): { publicKey: string; merchantCode: string } | null {
+    return this.tabby.publicConfig;
+  }
+
   forMethod(method: CheckoutMethod): IPaymentProvider {
     if (method === 'card') return this.card;
     if (!this.tabby.isConfigured) {

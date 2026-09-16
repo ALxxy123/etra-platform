@@ -5,7 +5,11 @@ import { PaymentGatewayRegistry } from './payment-gateway.registry';
 const card = { name: 'STREAMPAY' };
 
 function registry(tabbyConfigured: boolean) {
-  const tabby = { name: 'TABBY', isConfigured: tabbyConfigured };
+  const tabby = {
+    name: 'TABBY',
+    isConfigured: tabbyConfigured,
+    publicConfig: tabbyConfigured ? { publicKey: 'pk_test_x', merchantCode: 'ETRA' } : null,
+  };
   return { registry: new PaymentGatewayRegistry(card as never, tabby as never), tabby };
 }
 
@@ -24,6 +28,14 @@ describe('PaymentGatewayRegistry', () => {
     const off = registry(false);
     expect(off.registry.tabbyEnabled()).toBe(false);
     expect(() => off.registry.forMethod('tabby')).toThrow(BadRequestException);
+  });
+
+  it('الإعداد العام لتابي يمرّ كما هو، ولا شيء وهو مطفأ', () => {
+    expect(registry(true).registry.tabbyPublicConfig()).toEqual({
+      publicKey: 'pk_test_x',
+      merchantCode: 'ETRA',
+    });
+    expect(registry(false).registry.tabbyPublicConfig()).toBeNull();
   });
 
   it('يحلّ بوابة الدفعة باسمها', () => {

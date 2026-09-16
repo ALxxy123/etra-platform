@@ -31,6 +31,7 @@ import {
   CreateSubscriptionDto,
   QuoteDto,
   RefundPaymentDto,
+  TabbyEligibilityDto,
 } from './dto/payment.dto';
 import { ManualOptionsDto, RecordManualPaymentDto } from './dto/manual-payment.dto';
 
@@ -57,6 +58,35 @@ export class PaymentsController {
   @HttpCode(HttpStatus.OK)
   quote(@CurrentUser('id') userId: string, @Body() dto: QuoteDto) {
     return this.payments.quote(userId, dto);
+  }
+
+  /**
+   * طرق الدفع المتاحة — عامّ لأن صفحة المعسكر تعرض إعلان التقسيط للزائر.
+   * المفتاح العام وحده؛ السرّي لا يغادر الخادم.
+   */
+  @Public()
+  @Get('methods')
+  methods() {
+    return this.payments.paymentMethods();
+  }
+
+  /**
+   * الفحص المسبق لتابي. محدود المعدّل لسببين: يقرأ الكوبونات (كـ`quote`)،
+   * ومفاتيح تابي التجريبية مسقوفة بعشرة جلسات كل عشر ثوانٍ.
+   */
+  @ApiBearerAuth()
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  @Post('tabby/eligibility')
+  @HttpCode(HttpStatus.OK)
+  tabbyEligibility(
+    @CurrentUser('id') userId: string,
+    @Body() dto: TabbyEligibilityDto,
+  ) {
+    return this.payments.tabbyEligibility(userId, {
+      courseId: dto.courseId,
+      couponCode: dto.couponCode,
+      phone: dto.phone,
+    });
   }
 
   @ApiBearerAuth()
@@ -208,6 +238,47 @@ export class PaymentsController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.payments.findMineById(userId, id);
+  }
+
+  /**
+   * مزامنة الدفعة مع بوابتها عند العودة من صفحة الدفع (تابي). الملكية في
+   * الخدمة كـ`mine/:id`، والمعدّل محدود لأنه ينادي البوابة.
+   */
+  @ApiBearerAuth()
+  @Throttle({ default: { ttl: 60_000, limit: 20 } })
+  @Post('mine/:id/sync')
+  @HttpCode(HttpStatus.OK)
+  syncMine(
+    @CurrentUser('id') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.payments.syncMine(userId, id);
+  }
+
+  /**
+   * إشعارات تابي — تُسجَّل بترويسة سرّية (`scripts/tabby-webhook.mjs`).
+   * الحالة لا تُقرأ من الجسم بل من واجهة تابي؛ و٤٠٤ لدفعة لم تُحفظ بعد
+   * مقصود لتعيد تابي المحاولة.
+   */
+  @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 120 } })
+  @HttpCode(HttpStatus.OK)
+  @Get('webhooks/tabby')
+  tabbyWebhookProbe() {
+    return { ok: true };
+  }
+
+  @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 120 } })
+  @HttpCode(HttpStatus.OK)
+  @Post('webhooks/tabby')
+  async tabbyWebhook(
+    @Req() req: RawBodyRequest<Request>,
+    @Headers('x-etra-tabby-signature') signature?: string,
+  ) {
+    const rawBody = req.rawBody?.toString('utf8') ?? '';
+    await this.payments.handleWebhook(rawBody, signature, 'TABBY');
+    return { received: true };
   }
 
   /**

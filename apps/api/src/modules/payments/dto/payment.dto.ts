@@ -30,6 +30,19 @@ export const quoteSchema = z
 
 export class QuoteDto extends createZodDto(quoteSchema) {}
 
+/** الفحص المسبق لتابي — المبلغ يُحسب على الخادم من المعسكر والكوبون. */
+export const tabbyEligibilitySchema = z.object({
+  courseId: z.string().uuid(),
+  couponCode: z.string().trim().min(1).max(64).optional(),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^(\+?966|0)?5\d{8}$/, 'رقم جوال سعودي غير صالح')
+    .optional(),
+});
+
+export class TabbyEligibilityDto extends createZodDto(tabbyEligibilitySchema) {}
+
 /**
  * طلب استرداد من لوحة الأدمن. السبب إلزامي: البوابة تشترطه، وهو أيضاً ما
  * يميّز لاحقاً بين استرداد بطلب العميل واسترداد احتيال في التقارير.

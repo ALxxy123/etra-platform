@@ -221,6 +221,20 @@ export class PaymentsService {
     return finalize(cut, applied?.discountAmount ?? 0);
   }
 
+  /** طرق الدفع المتاحة للواجهة — لا شيء سرّي هنا. */
+  paymentMethods(): {
+    tabby: { enabled: boolean; publicKey: string | null; merchantCode: string | null };
+  } {
+    const tabby = this.gateways?.tabbyPublicConfig() ?? null;
+    return {
+      tabby: {
+        enabled: tabby !== null,
+        publicKey: tabby?.publicKey ?? null,
+        merchantCode: tabby?.merchantCode ?? null,
+      },
+    };
+  }
+
   /**
    * الفحص المسبق لتابي (Background pre-scoring) — قبل عرض الخيار.
    *
