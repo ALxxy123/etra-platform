@@ -1,0 +1,64 @@
+/*
+ * إعلان تابي المخصّص. لا شيء من أنماط تابي نفسها: الشارة صورة، والنص نصّنا
+ * بنصّ تابي المعتمد. خصائص منطقية لأن الواجهة RTL.
+ */
+
+.tabby-promo {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-block: 12px;
+  padding: 12px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  min-width: 0;
+}
+
+.tabby-promo__text {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: var(--text-secondary, #4b4560);
+}
+
+.tabby-badge {
+  display: block;
+  flex-shrink: 0;
+  width: 56px;
+  height: auto;
+  margin-block-start: 2px;
+}
+
+.tabby-copy {
+  overflow-wrap: anywhere;
+}
+
+.tabby-copy__more {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: var(--fw-semibold, 600);
+  color: var(--text-brand, #5234b7);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.tabby-copy__more:focus-visible {
+  outline: 2px solid var(--text-brand, #5234b7);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.tabby-popup__frame {
+  display: block;
+  width: 100%;
+  height: min(68vh, 620px);
+  border: 0;
+  border-radius: 12px;
+  background: #f4f4f5;
+}

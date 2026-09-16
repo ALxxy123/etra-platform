@@ -1,0 +1,149 @@
+import { useEffect, useId, type ReactNode } from 'react'
+import {
+  isSaudiMobile,
+  tabbyConfigOf,
+  TABBY_METHOD_NAME,
+  useTabbyEligibility,
+  usePaymentMethods,
+} from '../../lib/tabby'
+import { TabbyBadge, TabbyInstallmentsCopy } from '../TabbyPromo/TabbyPromo'
+import './PaymentMethodPicker.css'
+
+export type CheckoutMethod = 'card' | 'tabby'
+
+export type PaymentMethodPickerProps = {
+  courseId: string
+  /** الإجمالي المستحق كما ردّه الخادم */
+  amount: number
+  couponCode?: string
+  value: CheckoutMethod
+  onChange: (method: CheckoutMethod) => void
+  phone: string
+  onPhoneChange: (value: string) => void
+  /** هل يصلح إرسال الطلب بتابي الآن؟ (متاح، والجوال صالح إن طُلب) */
+  onTabbyReadyChange?: (ready: boolean) => void
+  /** رفضٌ وصل عند إنشاء الجلسة (٤٢٢) — يُعطَّل الخيار برسالته */
+  declinedMessage?: string | null
+  /** وصف البطاقة كما تعرضه الصفحة */
+  cardLabel?: ReactNode
+}
+
+/**
+ * البطاقة أو تابي.
+ *
+ * - تابي يظهر فقط حين يُفعَّل على الخادم، وإلا فالمكوّن خيار بطاقة وحيد كما
+ *   كانت الصفحة من قبل.
+ * - الفحص المسبق يقرّر الإتاحة؛ الرفض يعطّل الخيار **برسالة تابي المعتمدة**
+ *   ولا يخفيه بصمت (قائمة تابي تقبل الأمرين، والرسالة أوضح للمشتري).
+ * - الجوال يُطلب هنا وحده، وحين يختار المشتري تابي ولا جوال صالح في حسابه.
+ */
+export function PaymentMethodPicker({
+  courseId,
+  amount,
+  couponCode,
+  value,
+  onChange,
+  phone,
+  onPhoneChange,
+  onTabbyReadyChange,
+  declinedMessage = null,
+  cardLabel = 'بطاقة بنكية / ائتمانية',
+}: PaymentMethodPickerProps) {
+  const name = useId()
+  const phoneId = useId()
+  const config = tabbyConfigOf(usePaymentMethods())
+  const eligibility = useTabbyEligibility({
+    enabled: Boolean(config) && amount > 0,
+    courseId,
+    couponCode,
+    phone,
+  })
+
+  const result = eligibility.result
+  const rejection =
+    declinedMessage ??
+    (result && !result.available && !result.needsPhone ? result.message : null)
+  const needsPhone = Boolean(result && !result.available && result.needsPhone)
+  const phoneValid = isSaudiMobile(phone)
+  const tabbyReady = Boolean(config) && !rejection && (!needsPhone || phoneValid)
+
+  useEffect(() => {
+    onTabbyReadyChange?.(tabbyReady)
+  }, [onTabbyReadyChange, tabbyReady])
+
+  // خيار مرفوض لا يبقى مختاراً.
+  useEffect(() => {
+    if (rejection && value === 'tabby') onChange('card')
+  }, [rejection, value, onChange])
+
+  const option = (method: CheckoutMethod, disabled = false) =>
+    [
+      'pay-method__option',
+      value === method ? 'pay-method__option--selected' : '',
+      disabled ? 'pay-method__option--disabled' : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+
+  return (
+    <div className="pay-method" role="radiogroup" aria-label="طريقة الدفع">
+      <label className={option('card')}>
+        <input
+          type="radio"
+          name={name}
+          checked={value === 'card'}
+          onChange={() => onChange('card')}
+        />
+        <span className="pay-method__label">{cardLabel}</span>
+      </label>
+
+      {config ? (
+        <div className={option('tabby', Boolean(rejection))} data-testid="tabby-option">
+          <label className="pay-method__row">
+            <input
+              type="radio"
+              name={name}
+              checked={value === 'tabby'}
+              disabled={Boolean(rejection)}
+              onChange={() => onChange('tabby')}
+            />
+            <span className="pay-method__label">{TABBY_METHOD_NAME}</span>
+            <TabbyBadge decorative />
+          </label>
+
+          {rejection ? (
+            <p className="pay-method__note pay-method__note--error" role="alert">
+              {rejection}
+            </p>
+          ) : (
+            <p className="pay-method__note">
+              <TabbyInstallmentsCopy amount={amount} config={config} />
+            </p>
+          )}
+
+          {value === 'tabby' && needsPhone && !rejection ? (
+            <div className="pay-method__phone">
+              <label htmlFor={phoneId}>رقم الجوال (تصلك عليه رسالة تحقق من تابي)</label>
+              <input
+                id={phoneId}
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                dir="ltr"
+                placeholder="05XXXXXXXX"
+                value={phone}
+                aria-invalid={phone.length > 0 && !phoneValid}
+                onChange={(event) => onPhoneChange(event.target.value)}
+              />
+              {phone.length > 0 && !phoneValid ? (
+                <p className="pay-method__note pay-method__note--error">
+                  أدخل رقم جوال سعودي صحيحاً يبدأ بـ05.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}

@@ -1,0 +1,105 @@
+/*
+ * اختيار طريقة الدفع — يُستعمل في السلّة وصفحة المعسكر، فأنماطه هنا لا في
+ * صفحة بعينها. المظهر امتداد لخيار البطاقة الذي كانت السلّة تعرضه.
+ */
+
+.pay-method {
+  display: grid;
+  gap: 4px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 4px;
+  margin-bottom: 16px;
+  background: #fff;
+}
+
+.pay-method__option,
+.pay-method__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+  cursor: pointer;
+  font-size: 14px;
+  color: #334155;
+}
+
+.pay-method__option {
+  padding: 12px;
+  border-radius: 10px;
+}
+
+div.pay-method__option {
+  display: grid;
+  gap: 8px;
+}
+
+.pay-method__option--selected {
+  background: #f5f3ff;
+  outline: 1px solid rgba(82, 52, 183, 0.28);
+}
+
+.pay-method__option--disabled .pay-method__row {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.pay-method input[type='radio'] {
+  accent-color: #5234b7;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.pay-method__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: var(--fw-semibold, 600);
+}
+
+.pay-method__note {
+  margin: 0;
+  padding-inline-start: 28px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: #64748b;
+}
+
+.pay-method__note--error {
+  color: var(--color-error, #b42318);
+}
+
+.pay-method__phone {
+  display: grid;
+  gap: 6px;
+  padding-inline-start: 28px;
+}
+
+.pay-method__phone label {
+  font-size: 12.5px;
+  color: #475569;
+}
+
+.pay-method__phone input {
+  width: 100%;
+  max-width: 260px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  font: inherit;
+  text-align: left;
+}
+
+.pay-method__phone input[aria-invalid='true'] {
+  border-color: var(--color-error, #b42318);
+}
+
+@media (max-width: 420px) {
+  .pay-method__note,
+  .pay-method__phone {
+    padding-inline-start: 0;
+  }
+}
