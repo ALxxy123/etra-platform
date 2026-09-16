@@ -1,0 +1,18 @@
+/**
+ * رفضٌ تجاري من البوابة — ليس عطلاً.
+ *
+ * تابي ترفض بعض المشترين (حدّ إنفاق، أهلية) وتشترط أن يُعامل ذلك نتيجةً لا
+ * خطأ: لا تنبيه ولا سجلّ `error`، بل رسالتها المعتمدة للعميل ودعوة لطريقة دفع
+ * أخرى. `PaymentsService.openGateway` يميّزه عن أعطال الشبكة.
+ */
+export class GatewayDeclinedError extends Error {
+  constructor(
+    /** سبب البوابة كما أرسلته (`not_available`، …) */
+    readonly reason: string,
+    /** الرسالة المعتمدة التي تُعرض للعميل كما هي */
+    readonly customerMessage: string,
+  ) {
+    super(`gateway declined: ${reason}`);
+    this.name = 'GatewayDeclinedError';
+  }
+}

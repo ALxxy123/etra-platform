@@ -1,6 +1,47 @@
 export const PAYMENT_PROVIDER = Symbol('PAYMENT_PROVIDER');
 
-export type PaymentProviderName = 'MOYASAR' | 'MOCK' | 'STREAMPAY';
+export type PaymentProviderName = 'MOYASAR' | 'MOCK' | 'STREAMPAY' | 'TABBY';
+
+/** دفعة سابقة للمشتري كما هي في سجلّنا — تحتاجها بوابات التقسيط لتقييمه. */
+export interface PaymentHistoryEntry {
+  purchasedAt: Date;
+  amount: number;
+  status: 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED';
+  /** بوابة الدفعة كما خُزّنت (`STREAMPAY`، `OFFLINE`، …) */
+  provider: string;
+  title: string;
+}
+
+/**
+ * المشتري كما نعرفه **فعلاً** — لا حقل يُملأ بقيمة مصطنعة. بوابات التقسيط
+ * (تابي) تشترطه؛ بوابات البطاقة تتجاهله.
+ */
+export interface PaymentBuyer {
+  userId: string;
+  name: string;
+  email: string;
+  /** بصيغة `+9665XXXXXXXX` */
+  phone: string;
+  registeredSince: Date;
+  emailVerified: boolean;
+  /** دخل بحساب قوقل */
+  socialConnected: boolean;
+  /** الأحدث أولاً، بلا الدفعة الحالية، عشر على الأكثر */
+  history: PaymentHistoryEntry[];
+}
+
+/**
+ * بند الشراء بسعر قائمته وخصمه منفصلين.
+ * `listPrice − discount` يساوي `CreatePaymentParams.amount` حرفياً — من
+ * `checkout-pricing.ts` لا من حساب ثانٍ.
+ */
+export interface PaymentLineItem {
+  title: string;
+  listPrice: number;
+  discount: number;
+  productUrl?: string;
+  imageUrl?: string;
+}
 
 /**
  * مرجع لما يُباع بمصطلحات إترا. تحتاجه البوابات القائمة على كتالوج منتجات
@@ -24,6 +65,10 @@ export interface CreatePaymentParams {
   metadata: Record<string, string>;
   /** ما الذي يُباع — للبوابات القائمة على المنتجات */
   productRef?: PaymentProductRef;
+  /** المشتري وتاريخه — لبوابات التقسيط */
+  buyer?: PaymentBuyer;
+  /** البند بسعره وخصمه — لبوابات تفصّل الطلب */
+  lineItem?: PaymentLineItem;
 }
 
 export interface CreatePaymentResult {
@@ -34,7 +79,11 @@ export interface CreatePaymentResult {
 
 export interface VerifiedWebhook {
   providerPaymentId: string;
-  status: 'paid' | 'failed' | 'pending' | 'refunded';
+  /**
+   * `authorized`: المال محجوز لدى البوابة ولم يُؤكَّد تحصيله. لا يُمنح وصول
+   * عليه — `PaymentsService` يطلب التحصيل (`capture`) أولاً ثم يسوّي.
+   */
+  status: 'paid' | 'failed' | 'pending' | 'refunded' | 'authorized';
   amount: number;
   metadata: Record<string, string>;
   /** نوع الحدث كما أرسلته البوابة — لتمييز تجديد الاشتراك عن الدفعة الأولى */
@@ -68,6 +117,16 @@ export interface RefundParams {
   amount: number;
   reason: RefundReason;
   note?: string;
+  /** مفتاح التكرار لدى البوابات التي تدعمه — معرّف دفعة إترا */
+  referenceId?: string;
+}
+
+export interface CaptureParams {
+  providerPaymentId: string;
+  /** بالريال — المبلغ كاملاً */
+  amount: number;
+  /** مفتاح التكرار: مشتقّ من الدفعة لا من الوقت */
+  referenceId: string;
 }
 
 export interface RefundResult {
@@ -109,4 +168,14 @@ export interface IPaymentProvider {
     rawBody: string,
     signature?: string,
   ): Promise<VerifiedWebhook>;
+  /**
+   * تأكيد تحصيل مال محجوز (`authorized`). اختياري: بوابات البطاقة تحصّل
+   * فوراً. يجب أن يكون آمناً عند التكرار بالمفتاح نفسه.
+   */
+  capture?(params: CaptureParams): Promise<void>;
+  /**
+   * حالة الدفعة من البوابة نفسها — مصدر الحقيقة للمزامنة عند العودة وللمهمة
+   * المجدولة، حين لا يصل الـwebhook.
+   */
+  fetchPayment?(providerPaymentId: string): Promise<VerifiedWebhook>;
 }
