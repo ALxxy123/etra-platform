@@ -102,10 +102,6 @@ export const envSchema = z.object({
   STREAMPAY_WEBHOOK_SECRET: z.string().optional(),
   STREAMPAY_API_BASE: z.string().url().optional(),
 
-  // Bunny.net
-  BUNNY_STREAM_LIBRARY_ID: z.string().optional(),
-  BUNNY_STREAM_API_KEY: z.string().optional(),
-  /*
   // تابي (tabby.sa) — تقسيط اختياري بجانب البطاقة. بلا المفتاحين يختفي من
   // الموقع كلياً. `sk_test_` يعني البيئة التجريبية.
   TABBY_SECRET_KEY: z.string().optional(),
@@ -116,6 +112,10 @@ export const envSchema = z.object({
   TABBY_WEBHOOK_SECRET: z.string().optional(),
   TABBY_API_BASE: z.string().url().default('https://api.tabby.sa'),
 
+  // Bunny.net
+  BUNNY_STREAM_LIBRARY_ID: z.string().optional(),
+  BUNNY_STREAM_API_KEY: z.string().optional(),
+  /*
    * مفتاح توقيع روابط التشغيل (Token Authentication في لوحة Bunny Stream).
    * بدونه يُسلَّم رابط التضمين الخام — وهو يعمل لأي شخص وإلى الأبد، فمشترٍ
    * واحد يكفي لتوزيع كل فيديوهات المعسكر. اختياري كي لا يتعطّل التشغيل قبل
@@ -206,10 +206,6 @@ export function validateEnv(config: Record<string, unknown>): Env {
         );
       }
     }
-  }
-
-  return parsed.data;
-}
 
     /*
      * تابي اختياري، لكن نصفه أسوأ من غيابه: مفتاح سرّي بلا سرّ webhook يفتح
@@ -228,3 +224,7 @@ export function validateEnv(config: Record<string, unknown>): Env {
         }
       }
     }
+  }
+
+  return parsed.data;
+}
