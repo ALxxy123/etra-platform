@@ -20,7 +20,9 @@
 }
 
 .etra-course-card--pinned {
-  transform: none;
+  transform: translateY(-4px) scale(1.04);
+  border-color: rgba(82, 52, 183, 0.48);
+  box-shadow: 0 24px 48px -28px rgba(33, 20, 80, 0.52);
 }
 
 .etra-course-card__media {
