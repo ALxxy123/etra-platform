@@ -130,7 +130,10 @@ export function CourseCard({
               className="etra-course-card__expand"
               aria-expanded={isExpanded}
               aria-controls={detailsId}
-              onClick={onToggle}
+              onClick={(event) => {
+                event.stopPropagation();
+                onToggle();
+              }}
             >
               {isPinned ? "تصغير البطاقة" : "عرض البطاقة"}
             </button>
