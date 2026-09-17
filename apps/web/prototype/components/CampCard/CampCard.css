@@ -184,28 +184,6 @@
   font-weight: var(--fw-semibold, 600);
 }
 
-.camp-card__expand {
-  align-self: flex-start;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--etra-public-violet, #5234b7);
-  font: inherit;
-  font-size: 13px;
-  font-weight: var(--fw-bold, 700);
-  cursor: pointer;
-}
-
-.camp-card__expand:hover {
-  color: var(--color-primary-hover, #4228a0);
-}
-
-.camp-card__expand:focus-visible {
-  border-radius: 4px;
-  outline: 2px solid var(--etra-public-violet, #5234b7);
-  outline-offset: 4px;
-}
-
 /* ── التذييل ── */
 
 .camp-card__footer {

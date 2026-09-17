@@ -68,12 +68,6 @@ test('product rail hover keeps card and neighbor layout stable', async ({ page, 
     await cardB.hover()
     await page.waitForTimeout(300)
 
-    const toggle = cardB.getByRole('button', { name: 'عرض البطاقة' })
-    await toggle.click()
-    await expect(cardB.getByRole('button', { name: 'تصغير البطاقة' })).toHaveAttribute('aria-expanded', 'true')
-    await cardB.getByRole('button', { name: 'تصغير البطاقة' }).click()
-    await expect(cardB.getByRole('button', { name: 'عرض البطاقة' })).toHaveAttribute('aria-expanded', 'false')
-
     const after = {
       a: await snapshot(cardA),
       b: await snapshot(cardB),

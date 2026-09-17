@@ -46,7 +46,6 @@ export type CourseCardProps = {
   onFocus?: () => void;
   onBlur?: FocusEventHandler<HTMLElement>;
   onCardClick?: MouseEventHandler<HTMLElement>;
-  onToggle?: () => void;
 };
 
 export function CourseCard({
@@ -74,7 +73,6 @@ export function CourseCard({
   onFocus,
   onBlur,
   onCardClick,
-  onToggle,
 }: CourseCardProps) {
   const generatedId = useId();
   const cardId = id ?? generatedId.replace(/:/g, "");
@@ -123,20 +121,6 @@ export function CourseCard({
           </div>
           {progress !== undefined ? (
             <ProgressBar value={progress} label={`${progress}٪`} />
-          ) : null}
-          {onToggle ? (
-            <button
-              type="button"
-              className="etra-course-card__expand"
-              aria-expanded={isExpanded}
-              aria-controls={detailsId}
-              onClick={(event) => {
-                event.stopPropagation();
-                onToggle();
-              }}
-            >
-              {isPinned ? "تصغير البطاقة" : "عرض البطاقة"}
-            </button>
           ) : null}
           <div className="etra-course-card__footer">
           {/* السعران مصفوفان رأسياً: متجاورين يقرأهما البصر رقمين متنافسين. */}

@@ -2,7 +2,7 @@ import * as React from 'react'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import type { Bootcamp } from '../../lib/bootcamps'
 import { CampCard } from './CampCard'
 
@@ -46,7 +46,6 @@ it('يعرض جديد وحالة التثبيت ويحافظ على رابط ا�
         isNew: true,
         isExpanded: true,
         isPinned: true,
-        onToggle: vi.fn(),
       }),
     ),
   )
@@ -54,10 +53,8 @@ it('يعرض جديد وحالة التثبيت ويحافظ على رابط ا�
   expect(html).toContain('camp-card--expanded')
   expect(html).toContain('camp-card--pinned')
   expect(html).toContain('جديد')
-  expect(html).toContain('aria-expanded="true"')
   expect(html).toContain('/bootcamps/ai-camp')
   expect(html).toContain('اكتشف المعسكر')
-  expect(html).toContain('تصغير البطاقة')
 })
 
 /*

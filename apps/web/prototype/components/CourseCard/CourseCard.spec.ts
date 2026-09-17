@@ -15,18 +15,16 @@ const base = {
   onDetailsClick: vi.fn(),
   isExpanded: false,
   isPinned: false,
-  onToggle: vi.fn(),
 }
 
 describe('CourseCard catalogue states', () => {
-  it('يعرض شارة جديد النصية وزر توسيع مطوياً', () => {
+  it('يعرض شارة جديد النصية وتفاصيل المنتج', () => {
     const html = renderToStaticMarkup(
       createElement(CourseCard, { ...base, isNew: true }),
     )
 
     expect(html).toContain('جديد')
-    expect(html).toContain('aria-expanded="false"')
-    expect(html).toContain('aria-controls="course-card-course-a-details"')
+    expect(html).toContain('id="course-card-course-a-details"')
   })
 
   it('يعلن الحالة المثبتة ويحافظ على زر التفاصيل مستقلاً', () => {
@@ -40,9 +38,7 @@ describe('CourseCard catalogue states', () => {
 
     expect(html).toContain('etra-course-card--expanded')
     expect(html).toContain('etra-course-card--pinned')
-    expect(html).toContain('aria-expanded="true"')
     expect(html.match(/<article/g)).toHaveLength(1)
     expect(html).toContain('التفاصيل')
-    expect(html).toContain('تصغير البطاقة')
   })
 })

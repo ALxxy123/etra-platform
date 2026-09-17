@@ -25,7 +25,6 @@ export type CampCardProps = {
   onFocus?: () => void
   onBlur?: FocusEventHandler<HTMLElement>
   onCardClick?: MouseEventHandler<HTMLElement>
-  onToggle?: () => void
 }
 
 /**
@@ -53,7 +52,6 @@ export function CampCard({
   onFocus,
   onBlur,
   onCardClick,
-  onToggle,
 }: CampCardProps) {
   const { course } = bootcamp
   const cover = bootcampCover(bootcamp)
@@ -104,21 +102,6 @@ export function CampCard({
           <p className="camp-card__scarcity">
             باقي {formatArNumber(bootcamp.seatsLeft)} مقاعد
           </p>
-        ) : null}
-
-        {onToggle ? (
-          <button
-            type="button"
-            className="camp-card__expand"
-            aria-expanded={isExpanded}
-            aria-controls={detailsId}
-            onClick={(event) => {
-              event.stopPropagation()
-              onToggle()
-            }}
-          >
-            {isPinned ? 'تصغير البطاقة' : 'عرض البطاقة'}
-          </button>
         ) : null}
 
         <div className="camp-card__footer">

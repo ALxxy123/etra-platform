@@ -129,28 +129,6 @@
   font-size: 13px;
 }
 
-.etra-course-card__expand {
-  align-self: flex-start;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: #5234b7;
-  font: inherit;
-  font-size: 13px;
-  font-weight: var(--fw-bold, 700);
-  cursor: pointer;
-}
-
-.etra-course-card__expand:hover {
-  color: #4228a0;
-}
-
-.etra-course-card__expand:focus-visible {
-  border-radius: 4px;
-  outline: 2px solid #5234b7;
-  outline-offset: 4px;
-}
-
 .etra-course-card__footer {
   display: flex;
   flex-wrap: wrap;
