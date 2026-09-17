@@ -320,6 +320,29 @@ test.describe('صفحة النتيجة بعد تابي', () => {
     expect(cart).toContain(COURSE_ID)
   })
 
+  test('الإلغاء قبل أن تقلب تابي الحالة: الرسالة فوراً والاستطلاع مستمر', async ({ page, context }) => {
+    const calls = await openResult(page, context, 'cancel', 'PENDING')
+    await expect(page.getByRole('heading', { name: 'أُلغيت الدفعة' })).toBeVisible()
+    await expect(
+      page.getByText('لقد ألغيت الدفعة. فضلاً حاول مجددًا أو اختر طريقة دفع أخرى.'),
+    ).toBeVisible()
+    // لا يُعلَن نجاح ولا تُفرَّغ السلّة من رابط العودة وحده.
+    await expect(page.getByRole('heading', { name: 'تم تأكيد الدفع' })).toHaveCount(0)
+    await expect
+      .poll(() => calls.filter((c) => c.path.startsWith(`/payments/mine/${PAYMENT.id}`)).length)
+      .toBeGreaterThan(1)
+    const cart = await page.evaluate(() => localStorage.getItem('etra-cart'))
+    expect(cart).toContain(COURSE_ID)
+  })
+
+  test('رابط نجاح والخادم لم يؤكّد: انتظار لا نجاح', async ({ page, context }) => {
+    await openResult(page, context, 'success', 'PENDING')
+    await expect(page.getByRole('heading', { name: 'بانتظار تأكيد الدفع' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'تم تأكيد الدفع' })).toHaveCount(0)
+    const cart = await page.evaluate(() => localStorage.getItem('etra-cart'))
+    expect(cart).toContain(COURSE_ID)
+  })
+
   test('الرفض: رسالة الرفض المعتمدة', async ({ page, context }) => {
     await openResult(page, context, 'failure', 'FAILED')
     await expect(page.getByText(REJECTION)).toBeVisible()

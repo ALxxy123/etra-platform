@@ -155,7 +155,18 @@ export function PaymentCallbackClient() {
   const paid = status === 'paid';
   usePurchaseTracking(paid, paymentId);
   useClearPurchasedFromCart(paid, courseId);
-  const failed = status === 'failed';
+  /*
+   * عودة تابي بإلغاء أو رفض تُعرض رسالتها فوراً ولا ينتظر العميل ٩٠ ثانية:
+   * تابي تقلب الدفعة `EXPIRED` بعد دقائق من الإلغاء لا في لحظته. العرض وحده
+   * يتبع الرابط — المال والوصول يتبعان الخادم، والاستطلاع مستمرّ: لو تأكّد
+   * دفعٌ فعلاً تنقلب الصفحة إلى «تم تأكيد الدفع».
+   */
+  const tabbyNotCompleted =
+    isTabby &&
+    (outcome === 'cancel' || outcome === 'failure') &&
+    status !== 'paid' &&
+    status !== 'refunded';
+  const failed = status === 'failed' || tabbyNotCompleted;
   const refunded = status === 'refunded';
   /*
    * بعد إلغاء/رفض تابي الخطوة التالية هي إعادة المحاولة (قائمة تابي): العودة

@@ -14,6 +14,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { BackendError, backendGet, backendPost } from './backendClient'
+import { isEtraSessionAuthed } from './cartStorage'
 
 /** اسم طريقة الدفع — حرفياً من توثيق تابي. */
 export const TABBY_METHOD_NAME = 'ادفع لاحقًا مع تابي'
@@ -72,19 +73,27 @@ export function isSaudiMobile(input: string): boolean {
 }
 
 /**
- * طرق الدفع مرّة لكل تحميل صفحة — تُشترك بين الإعلان وصفحة الدفع.
- * الفشل يعني «لا تابي»: الشراء بالبطاقة لا يتعطّل بسببه.
+ * طرق الدفع مرّة لكل تحميل صفحة (ولكل حالة دخول) — تُشترك بين الإعلان وصفحة
+ * الدفع. الفشل يعني «لا تابي»: الشراء بالبطاقة لا يتعطّل بسببه.
+ *
+ * تُطلب بالجلسة حين توجد: في الوضع التجريبي لا يرى تابي إلا حسابات الفحص،
+ * والخادم يقرّر ذلك من الجلسة لا من المتصفّح.
  */
-let methodsRequest: Promise<PaymentMethods> | null = null
+const methodsRequests = new Map<boolean, Promise<PaymentMethods>>()
 
 function loadPaymentMethods(): Promise<PaymentMethods> {
-  methodsRequest ??= backendGet<PaymentMethods>('/payments/methods', false)
-    .then((value) => (value?.tabby ? value : NO_TABBY))
-    .catch(() => {
-      methodsRequest = null
-      return NO_TABBY
-    })
-  return methodsRequest
+  const authed = isEtraSessionAuthed()
+  let request = methodsRequests.get(authed)
+  if (!request) {
+    request = backendGet<PaymentMethods>('/payments/methods', authed)
+      .then((value) => (value?.tabby ? value : NO_TABBY))
+      .catch(() => {
+        methodsRequests.delete(authed)
+        return NO_TABBY
+      })
+    methodsRequests.set(authed, request)
+  }
+  return request
 }
 
 export function usePaymentMethods(): PaymentMethods | null {

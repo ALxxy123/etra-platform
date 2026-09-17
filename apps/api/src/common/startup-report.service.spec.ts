@@ -47,21 +47,28 @@ describe('StartupReportService', () => {
   });
 
   it('تابي: البيئة من بادئة المفتاح، والمفاتيح لا تُطبع', () => {
-    const tabby = {
+    const secrets = {
       TABBY_SECRET_KEY: 'sk_test_secretvalue',
       TABBY_PUBLIC_KEY: 'pk_test_publicvalue',
       TABBY_WEBHOOK_SECRET: 'tabby-webhook-secret',
+      TABBY_QA_EMAILS: 'qa-one@example.test, qa-two@example.test',
     };
+    const tabby = { ...secrets, TABBY_ENABLED: 'true', TABBY_MODE: 'sandbox' };
     const sandbox = report({ ...CONFIGURED, ...tabby });
     expect(sandbox).toContain('تقسيط تابي');
     expect(sandbox).toContain('تجريبي');
-    for (const value of Object.values(tabby)) expect(sandbox).not.toContain(value);
+    // العدد لا البريد: قائمة الفحص بيانات شخصية.
+    expect(sandbox).toContain('لحسابات الفحص (2)');
+    for (const value of Object.values(secrets)) expect(sandbox).not.toContain(value);
+    expect(sandbox).not.toContain('qa-one@example.test');
 
-    expect(report({ ...CONFIGURED, ...tabby, TABBY_SECRET_KEY: 'sk_live' })).toContain('حيّ');
+    expect(report({ ...CONFIGURED, ...tabby, TABBY_MODE: 'live' })).toContain('حيّ · للجميع');
     expect(
       report({ ...CONFIGURED, ...tabby, TABBY_WEBHOOK_SECRET: '' }),
     ).toContain('بلا سرّ webhook — كل إشعار يُرفض');
     expect(report(CONFIGURED)).toMatch(/تقسيط تابي\s+معطّل/);
+    // مفاتيح بلا تفعيل صريح: مطفأ.
+    expect(report({ ...CONFIGURED, ...secrets })).toMatch(/تقسيط تابي\s+معطّل/);
   });
 
   it('ينبّه على تخزين بلا نطاق عرض — وهو عطل صامت', () => {

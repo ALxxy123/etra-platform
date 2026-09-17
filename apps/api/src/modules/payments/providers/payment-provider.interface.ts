@@ -85,6 +85,8 @@ export interface VerifiedWebhook {
    */
   status: 'paid' | 'failed' | 'pending' | 'refunded' | 'authorized';
   amount: number;
+  /** رمز ISO كما أعلنته البوابة — يُطابَق بعملة الدفعة حين يوجد */
+  currency?: string;
   metadata: Record<string, string>;
   /** نوع الحدث كما أرسلته البوابة — لتمييز تجديد الاشتراك عن الدفعة الأولى */
   eventType?: string;

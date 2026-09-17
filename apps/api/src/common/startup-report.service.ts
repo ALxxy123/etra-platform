@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { tabbyQaEmails } from '../config/env.validation';
 
 /**
  * تقرير حالة التكاملات عند الإقلاع.
@@ -40,16 +41,25 @@ export class StartupReportService implements OnApplicationBootstrap {
   }
 
   /**
-   * البيئة تُعرف من بادئة المفتاح وحدها (`sk_test_`) — لا يُطبع منه شيء.
+   * الحالة والوضع ومن يراه — لا قيمة مفتاح ولا بريد (يُطبع عدد القائمة).
    * نسيان إعادة تسجيل الـwebhook بمفتاح الإنتاج أشيع أخطاء الإطلاق عند تابي.
    */
   private tabbyState(): string {
-    const secret = this.config.get<string>('TABBY_SECRET_KEY')?.trim();
-    if (!secret || !this.has('TABBY_PUBLIC_KEY')) return 'معطّل';
-    const mode = secret.startsWith('sk_test_') ? 'تجريبي' : 'حيّ';
+    const enabled = this.config.get<boolean | string>('TABBY_ENABLED');
+    if (
+      !(enabled === true || enabled === 'true') ||
+      !this.has('TABBY_SECRET_KEY') ||
+      !this.has('TABBY_PUBLIC_KEY')
+    ) {
+      return 'معطّل';
+    }
+    const live = this.config.get<string>('TABBY_MODE') === 'live';
+    const audience = live
+      ? 'حيّ · للجميع'
+      : `تجريبي · لحسابات الفحص (${tabbyQaEmails(this.config.get<string>('TABBY_QA_EMAILS')).length})`;
     return this.has('TABBY_WEBHOOK_SECRET')
-      ? `مهيّأ · ${mode} · سرّ webhook مضبوط`
-      : `⚠ مهيّأ · ${mode} · بلا سرّ webhook — كل إشعار يُرفض`;
+      ? `مهيّأ · ${audience} · سرّ webhook مضبوط`
+      : `⚠ مهيّأ · ${audience} · بلا سرّ webhook — كل إشعار يُرفض`;
   }
 
   onApplicationBootstrap(): void {

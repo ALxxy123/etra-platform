@@ -72,21 +72,41 @@ describe('PaymentsController — تابي', () => {
     };
   }
 
-  it('طرق الدفع لا تحمل أي مفتاح سرّي', () => {
-    const { controller } = build();
-    const methods = controller.methods();
+  it('طرق الدفع لا تحمل أي مفتاح سرّي، وتُحسب لبريد الجلسة', () => {
+    const { controller, payments } = build();
+    const methods = controller.methods('qa@example.test');
     expect(methods.tabby.enabled).toBe(true);
     expect(JSON.stringify(methods)).not.toMatch(/sk_/);
+    expect(payments.paymentMethods).toHaveBeenCalledWith('qa@example.test');
+    controller.methods(undefined);
+    expect(payments.paymentMethods).toHaveBeenLastCalledWith(undefined);
   });
 
-  it('الأهلية لمستخدم الجلسة', async () => {
+  /*
+   * البريد من الجلسة (يُقرأ من القاعدة في JwtStrategy) لا من جسم الطلب:
+   * لا يستطيع طالبٌ أن يدّعي بريد حساب فحص ليرى تابي التجريبي.
+   */
+  it('الأهلية والشراء بمعرّف الجلسة وبريدها', async () => {
     const { controller, payments } = build();
-    await controller.tabbyEligibility('user-1', { courseId: 'c', phone: '0501234567' } as never);
-    expect(payments.tabbyEligibility).toHaveBeenCalledWith('user-1', {
-      courseId: 'c',
-      couponCode: undefined,
-      phone: '0501234567',
-    });
+    await controller.tabbyEligibility(
+      'user-1',
+      { courseId: 'c', phone: '0501234567' } as never,
+      'qa@example.test',
+    );
+    expect(payments.tabbyEligibility).toHaveBeenCalledWith(
+      'user-1',
+      { courseId: 'c', couponCode: undefined, phone: '0501234567' },
+      'qa@example.test',
+    );
+
+    const course = { createCoursePayment: vi.fn().mockResolvedValue({}) };
+    const withCourse = new PaymentsController(course as never, {} as never);
+    await withCourse.payCourse('user-1', { courseId: 'c', method: 'tabby' } as never, 'qa@example.test');
+    expect(course.createCoursePayment).toHaveBeenCalledWith(
+      'user-1',
+      { courseId: 'c', method: 'tabby' },
+      'qa@example.test',
+    );
   });
 
   it('المزامنة لصاحب الدفعة', async () => {

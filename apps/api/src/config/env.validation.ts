@@ -105,8 +105,17 @@ export const envSchema = z.object({
   STREAMPAY_WEBHOOK_SECRET: z.string().optional(),
   STREAMPAY_API_BASE: z.string().url().optional(),
 
-  // تابي (tabby.sa) — تقسيط اختياري بجانب البطاقة. بلا المفتاحين يختفي من
-  // الموقع كلياً. `sk_test_` يعني البيئة التجريبية.
+  // تابي (tabby.sa) — تقسيط اختياري بجانب البطاقة. مطفأ ما لم يُضبط
+  // `TABBY_ENABLED=true` صراحةً، ولو وُجدت المفاتيح.
+  TABBY_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  // يجب أن يطابق بادئة المفاتيح: sandbox ⇐ sk_test_/pk_test_، وlive ⇐ غيرها.
+  TABBY_MODE: z.enum(['sandbox', 'live']).default('sandbox'),
+  // في الوضع التجريبي: من يرى تابي (بريد الحساب، فواصل). `*` للجميع — خارج
+  // الإنتاج وحده. في الوضع الحيّ لا أثر لها.
+  TABBY_QA_EMAILS: z.string().optional(),
   TABBY_SECRET_KEY: z.string().optional(),
   // عامّ بطبيعته: يُسلَّم للواجهة لبناء نافذة «اعرف المزيد».
   TABBY_PUBLIC_KEY: z.string().optional(),
@@ -214,7 +223,7 @@ export function validateEnv(config: Record<string, unknown>): Env {
      * تابي اختياري، لكن نصفه أسوأ من غيابه: مفتاح سرّي بلا سرّ webhook يفتح
      * جلسات تُدفع ثم تُرفض إشعاراتها كلها، فيتعلّق التأكيد على المزامنة وحدها.
      */
-    if (parsed.data.TABBY_SECRET_KEY || parsed.data.TABBY_PUBLIC_KEY) {
+    if (parsed.data.TABBY_ENABLED) {
       for (const key of [
         'TABBY_SECRET_KEY',
         'TABBY_PUBLIC_KEY',
@@ -222,12 +231,59 @@ export function validateEnv(config: Record<string, unknown>): Env {
       ] as const) {
         if (!parsed.data[key]) {
           throw new Error(
-            `❌ Invalid environment variables:\n${key} is required when Tabby is enabled`,
+            `❌ Invalid environment variables:\n${key} is required when TABBY_ENABLED=true`,
           );
         }
+      }
+      /*
+       * مفاتيح الاختبار على الإنتاج مقبولة لفحص تابي — لا لعامة الطلاب:
+       * طالبٌ يُكمل دفعة تجريبية يظنّ أنه دفع ولم يُحصَّل منه شيء.
+       */
+      if (
+        parsed.data.TABBY_MODE === 'sandbox' &&
+        tabbyQaEmails(parsed.data.TABBY_QA_EMAILS).filter((e) => e !== '*')
+          .length === 0
+      ) {
+        throw new Error(
+          '❌ Invalid environment variables:\nTABBY_QA_EMAILS must list the QA accounts (no "*") when TABBY_MODE=sandbox in production',
+        );
+      }
+      if (tabbyQaEmails(parsed.data.TABBY_QA_EMAILS).includes('*')) {
+        throw new Error(
+          '❌ Invalid environment variables:\nTABBY_QA_EMAILS="*" is not allowed in production',
+        );
       }
     }
   }
 
+  assertTabbyModeMatchesKeys(parsed.data);
   return parsed.data;
+}
+
+/** قائمة بريد فحص تابي — مُصغَّرة بلا فراغات. */
+export function tabbyQaEmails(raw: string | undefined): string[] {
+  return (raw ?? '')
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+/**
+ * الوضع يطابق المفاتيح في كل بيئة: `sk_test_` في وضع «حيّ» يعني دفعات
+ * لا تُحصَّل أبداً، و`sk_live_` في وضع «تجريبي» يعني تجارب تُحصَّل فعلاً.
+ */
+function assertTabbyModeMatchesKeys(env: Env): void {
+  if (!env.TABBY_ENABLED) return;
+  const sandbox = env.TABBY_MODE === 'sandbox';
+  for (const [key, prefix] of [
+    ['TABBY_SECRET_KEY', 'sk_test_'],
+    ['TABBY_PUBLIC_KEY', 'pk_test_'],
+  ] as const) {
+    const value = env[key];
+    if (value && value.startsWith(prefix) !== sandbox) {
+      throw new Error(
+        `❌ Invalid environment variables:\nTABBY_MODE=${env.TABBY_MODE} does not match ${key} (test keys ⇔ sandbox)`,
+      );
+    }
+  }
 }

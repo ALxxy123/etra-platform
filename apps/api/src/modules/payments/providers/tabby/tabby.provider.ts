@@ -7,6 +7,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { tabbyQaEmails } from '../../../../config/env.validation';
 import { DEFAULT_CURRENCY } from '@etra/constants';
 import { GatewayDeclinedError } from '../gateway-errors';
 import type {
@@ -83,12 +84,34 @@ export class TabbyProvider implements IPaymentProvider {
 
   constructor(private readonly config: ConfigService) {}
 
+  /** مفعّل صراحةً (`TABBY_ENABLED`) ومفاتيحه موجودة. */
   get isConfigured(): boolean {
-    return Boolean(this.secretKey && this.config.get<string>('TABBY_PUBLIC_KEY'));
+    const enabled = this.config.get<boolean | string>('TABBY_ENABLED');
+    return (
+      (enabled === true || enabled === 'true') &&
+      Boolean(this.secretKey && this.config.get<string>('TABBY_PUBLIC_KEY'))
+    );
   }
 
   get isSandbox(): boolean {
-    return (this.secretKey ?? '').startsWith('sk_test_');
+    return (this.config.get<string>('TABBY_MODE') ?? 'sandbox') !== 'live';
+  }
+
+  /**
+   * هل يُعرض تابي لهذا الحساب؟
+   *
+   * في الوضع التجريبي على الإنتاج تعمل مفاتيح الاختبار لفريق فحص تابي وحده
+   * (`TABBY_QA_EMAILS`): طالبٌ عادي يُكمل دفعة تجريبية كان سيظنّ أنه دفع ولم
+   * يُحصَّل منه شيء. `*` للجميع — والتحقق من البيئة يمنعها في الإنتاج.
+   * لا يمسّ هذا الدفعات القائمة: المزامنة والاسترداد تمرّ على `isConfigured`.
+   */
+  availableTo(email: string | null | undefined): boolean {
+    if (!this.isConfigured) return false;
+    if (!this.isSandbox) return true;
+    const allowed = tabbyQaEmails(this.config.get<string>('TABBY_QA_EMAILS'));
+    if (allowed.includes('*')) return true;
+    const normalized = email?.trim().toLowerCase();
+    return Boolean(normalized) && allowed.includes(normalized!);
   }
 
   /** ما يُسلَّم للمتصفّح — المفتاح العام ورمز التاجر فقط. */
@@ -120,6 +143,11 @@ export class TabbyProvider implements IPaymentProvider {
     const tabbyPaymentId = session.payment?.id;
     if (session.status !== 'created' || !webUrl || !tabbyPaymentId) {
       throw this.declined(session);
+    }
+    // الواجهة تحوّل المشتري إليه كما هو: صفحة دفع تابي عبر https وحدها.
+    if (!isTabbyCheckoutUrl(webUrl)) {
+      this.logger.error(`تابي أعاد رابط دفع خارج نطاقه للدفعة ${paymentId}`);
+      throw new Error('رابط دفع تابي غير متوقَّع');
     }
     return { providerPaymentId: tabbyPaymentId, paymentUrl: webUrl };
   }
@@ -283,14 +311,29 @@ export class TabbyProvider implements IPaymentProvider {
       try {
         const body = (await res.json()) as { errorType?: string; error?: string };
         errorType = body.errorType;
-        // نصّ الخطأ للمشغّل في السجلّ، لا في رسالة تصل العميل.
-        this.logger.error(`Tabby ${method} ${path} → ${res.status} ${body.errorType ?? ''} ${body.error ?? ''}`);
+        // نصّ الخطأ للمشغّل في السجلّ، لا في رسالة تصل العميل — مقصوصاً:
+        // أخطاء التحقق قد تردّد قيم الحقول (بريد، جوال).
+        this.logger.error(
+          `Tabby ${method} ${path} → ${res.status} ${body.errorType ?? ''} ${String(body.error ?? '').slice(0, 160)}`,
+        );
       } catch {
         this.logger.error(`Tabby ${method} ${path} → ${res.status}`);
       }
       throw new TabbyHttpError(res.status, errorType, path);
     }
     return (await res.json()) as T;
+  }
+}
+
+/** صفحات دفع تابي (السعودية والإمارات) كما يعيدها `web_url`. */
+const TABBY_CHECKOUT_HOSTS = new Set(['checkout.tabby.sa', 'checkout.tabby.ai']);
+
+function isTabbyCheckoutUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && TABBY_CHECKOUT_HOSTS.has(url.hostname);
+  } catch {
+    return false;
   }
 }
 

@@ -282,6 +282,7 @@ export interface TabbyPayment {
   id: string;
   status: string;
   amount: string;
+  currency?: string | null;
   order?: { reference_id?: string | null } | null;
   captures?: Array<{ amount: string; created_at?: string }> | null;
   refunds?: Array<{ id?: string; amount: string; created_at?: string }> | null;
@@ -336,6 +337,7 @@ export function mapTabbyPayment(payment: TabbyPayment): VerifiedWebhook {
     providerLinkId: payment.id,
     status: mapped,
     amount: Number.isFinite(amount) ? amount : 0,
+    ...(payment.currency ? { currency: payment.currency.toUpperCase() } : {}),
     metadata: paymentId ? { paymentId } : {},
     eventType: `TABBY_${status}`,
   };

@@ -12,7 +12,10 @@ import { TabbyProvider } from './tabby.provider';
 const SECRET_KEY = 'sk_test_unit';
 const WEBHOOK_SECRET = 'whs_unit_secret';
 
-const CONFIGURED = {
+const CONFIGURED: Record<string, string | undefined> = {
+  TABBY_ENABLED: true as unknown as string,
+  TABBY_MODE: 'sandbox',
+  TABBY_QA_EMAILS: 'QA@Example.test, second@example.test',
   TABBY_SECRET_KEY: SECRET_KEY,
   TABBY_PUBLIC_KEY: 'pk_test_unit',
   TABBY_MERCHANT_CODE: 'ETRA',
@@ -114,9 +117,38 @@ describe('TabbyProvider — الإعداد', () => {
     expect(JSON.stringify(cfg)).not.toContain('sk_');
   });
 
-  it('وضع الاختبار يُعرف من بادئة المفتاح', () => {
+  it('مطفأ صراحةً ⇒ غير مهيّأ ولو وُجدت المفاتيح', () => {
+    const off = provider({ ...CONFIGURED, TABBY_ENABLED: false as unknown as string });
+    expect(off.isConfigured).toBe(false);
+    expect(off.availableTo('qa@example.test')).toBe(false);
+  });
+
+  it('الوضع من TABBY_MODE', () => {
     expect(provider().isSandbox).toBe(true);
-    expect(provider({ ...CONFIGURED, TABBY_SECRET_KEY: 'sk_live' }).isSandbox).toBe(false);
+    expect(provider({ ...CONFIGURED, TABBY_MODE: 'live' }).isSandbox).toBe(false);
+  });
+
+  /*
+   * مفاتيح الاختبار على الإنتاج لفحص تابي وحده: الطالب العادي لا يرى الخيار
+   * فلا يُكمل دفعة تجريبية يظنّها حقيقية.
+   */
+  it('التجريبي: لحسابات الفحص وحدها، بلا حساسية لحالة الأحرف', () => {
+    const p = provider();
+    expect(p.availableTo('qa@example.test')).toBe(true);
+    expect(p.availableTo(' Second@Example.TEST ')).toBe(true);
+    expect(p.availableTo('student@example.test')).toBe(false);
+    expect(p.availableTo(undefined)).toBe(false);
+    expect(p.availableTo(null)).toBe(false);
+  });
+
+  it('التجريبي بـ«*» (خارج الإنتاج): للجميع', () => {
+    expect(provider({ ...CONFIGURED, TABBY_QA_EMAILS: '*' }).availableTo(undefined)).toBe(true);
+  });
+
+  it('الحيّ: للجميع والقائمة لا أثر لها', () => {
+    const live = provider({ ...CONFIGURED, TABBY_MODE: 'live', TABBY_QA_EMAILS: '' });
+    expect(live.availableTo(undefined)).toBe(true);
+    expect(live.availableTo('student@example.test')).toBe(true);
   });
 });
 
@@ -158,6 +190,40 @@ describe('TabbyProvider.createPayment', () => {
     });
     await expect(provider().createPayment(params)).rejects.toBeInstanceOf(GatewayDeclinedError);
   });
+
+  /*
+   * الواجهة تحوّل المشتري إلى هذا الرابط كما هو — فلا يُقبل إلا صفحة دفع
+   * تابي عبر https، ولو جاء من ردّ الخادم.
+   */
+  it.each([
+    'http://checkout.tabby.sa/?sessionId=x',
+    'https://checkout.tabby.sa.evil.example/?sessionId=x',
+    'https://evil.example/checkout.tabby.sa',
+    'javascript:alert(1)',
+  ])('يرفض رابط دفع خارج نطاق تابي (%s)', async (webUrl) => {
+    mockFetch({
+      body: {
+        ...created,
+        configuration: { ...created.configuration, available_products: { installments: [{ web_url: webUrl }] } },
+      },
+    })
+    const error = await provider().createPayment(params).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(Error)
+    expect(error).not.toBeInstanceOf(GatewayDeclinedError)
+  })
+
+  it.each(['https://checkout.tabby.sa/?x=1', 'https://checkout.tabby.ai/?x=1'])(
+    'يقبل صفحة دفع تابي (%s)',
+    async (webUrl) => {
+      mockFetch({
+        body: {
+          ...created,
+          configuration: { ...created.configuration, available_products: { installments: [{ web_url: webUrl }] } },
+        },
+      })
+      await expect(provider().createPayment(params)).resolves.toMatchObject({ paymentUrl: webUrl })
+    },
+  )
 
   it('خطأ HTTP عطلٌ لا رفض، ولا يتسرّب جسمه في الرسالة', async () => {
     mockFetch({ status: 400, body: { status: 'error', errorType: 'bad_data', error: 'secret detail' } });

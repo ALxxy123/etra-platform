@@ -74,9 +74,11 @@ export type TabbyEligibility =
 
 /**
  * كم تبقى دفعة تابي معلّقة قيد المراجعة. الجلسة تنتهي بعد ٢٠ دقيقة والدفعة
- * `EXPIRED` بعد ~٣٠؛ واليوم كاملاً يغطّي انقطاعاً طويلاً للخادم أو للـwebhook.
+ * `EXPIRED` بعد ~٣٠، فالمعلّقة تبلغ حالة نهائية سريعاً وتخرج من المراجعة.
+ * الأسبوع لمالٍ محجوز لم يصلنا حدثه (انقطاع طويل للخادم أو للـwebhook):
+ * بيومٍ واحد كان يسقط من المراجعة ويبقى محجوزاً بلا وصول.
  */
-const TABBY_RECONCILE_WINDOW_MS = 24 * 60 * 60 * 1000;
+const TABBY_RECONCILE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 /** لا تُراجع دفعة عمرها أقلّ من دقيقة: العميل لم يصل صفحة تابي بعد. */
 const TABBY_RECONCILE_MIN_AGE_MS = 60 * 1000;
 
@@ -221,11 +223,14 @@ export class PaymentsService {
     return finalize(cut, applied?.discountAmount ?? 0);
   }
 
-  /** طرق الدفع المتاحة للواجهة — لا شيء سرّي هنا. */
-  paymentMethods(): {
+  /**
+   * طرق الدفع المتاحة **لهذا الحساب** — لا شيء سرّي هنا. في الوضع التجريبي
+   * لا يظهر تابي إلا لحسابات الفحص، ولا للزائر.
+   */
+  paymentMethods(email?: string | null): {
     tabby: { enabled: boolean; publicKey: string | null; merchantCode: string | null };
   } {
-    const tabby = this.gateways?.tabbyPublicConfig() ?? null;
+    const tabby = this.gateways?.tabbyPublicConfig(email) ?? null;
     return {
       tabby: {
         enabled: tabby !== null,
@@ -244,8 +249,9 @@ export class PaymentsService {
   async tabbyEligibility(
     userId: string,
     input: { courseId: string; couponCode?: string; phone?: string },
+    email?: string | null,
   ): Promise<TabbyEligibility> {
-    if (!this.gateways?.tabbyEnabled() || !this.tabbyCheckout) {
+    if (!this.gateways?.tabbyAvailableTo(email) || !this.tabbyCheckout) {
       return {
         available: false,
         needsPhone: false,
@@ -263,7 +269,7 @@ export class PaymentsService {
         persistPhone: false,
       }),
     ]);
-    const tabby = this.gateways.forMethod("tabby") as PrescoringGateway;
+    const tabby = this.gateways.forMethod("tabby", email) as PrescoringGateway;
     const result = await tabby.prescore({ amount: price.total, buyer });
     if (result.available) return { available: true, needsPhone: false };
     return {
@@ -278,6 +284,8 @@ export class PaymentsService {
   async createCoursePayment(
     userId: string,
     input: CreateCoursePaymentInput,
+    /** بريد الحساب من الجلسة — يحصر تابي التجريبي في حسابات الفحص */
+    email?: string | null,
   ): Promise<{ payment: Payment; paymentUrl: string }> {
     const course = await this.prisma.course.findFirst({
       where: { id: input.courseId, deletedAt: null },
@@ -318,7 +326,7 @@ export class PaymentsService {
      */
     const isTabby = input.method === "tabby";
     const gateway = isTabby
-      ? this.gateways?.forMethod("tabby") ??
+      ? this.gateways?.forMethod("tabby", email) ??
         (() => {
           throw new BadRequestException("التقسيط غير متاح حالياً — اختر الدفع بالبطاقة.");
         })()
@@ -574,7 +582,18 @@ export class PaymentsService {
       return;
     }
 
-    const payment = await this.findPaymentForWebhook(verified);
+    const found = await this.findPaymentForWebhook(verified);
+    /*
+     * حدث بوابة ثانوية (تابي) لا يُطبَّق إلا على دفعة من البوابة نفسها: مرجعٌ
+     * يشير إلى دفعة بطاقة لا يصدر عن تابي أصلاً، فيُعامل كمجهول.
+     */
+    const payment =
+      found && gatewayName && found.provider !== gateway.name ? null : found;
+    if (found && !payment) {
+      this.logger.error(
+        `⚠️ حدث ${gateway.name} يشير إلى الدفعة ${found.id} وبوابتها ${found.provider} — تُجوهل`,
+      );
+    }
     if (!payment) {
       /*
        * تابي تُرسل الحدث لحظة الدفع، وقد يسبق حفظنا للدفعة. ردٌّ ناجح هنا
@@ -608,6 +627,15 @@ export class PaymentsService {
     if (payment.status === "REFUNDED" && verified.status !== "refunded") return;
     if (verified.status === "refunded") {
       await this.refundPaymentLocked(payment);
+      return;
+    }
+
+    /*
+     * البوابات التي نقرأ منها الحالة بمعرّف دفعتها (تابي): الحدث يجب أن يخصّ
+     * **المعرّف المحفوظ** على دفعتنا — لا مرجعاً يشير إليها فحسب. وإلا
+     * حُصّلت دفعة وسُوّيت أخرى.
+     */
+    if (gateway.fetchPayment && (await this.identityMismatch(payment, verified))) {
       return;
     }
 
@@ -655,23 +683,57 @@ export class PaymentsService {
     await this.settlePaymentLocked(payment, verified.status === "paid");
   }
 
-  /** يُبلغ الأدمن ويعيد `true` إن لم يطابق المبلغ الدفعة. */
+  /**
+   * يُبلغ الأدمن ويعيد `true` إن لم يطابق المبلغ **أو العملة** الدفعة.
+   * العملة تُقارَن حين تعلنها البوابة: ٣٤٠ درهماً ليست ٣٤٠ ريالاً.
+   */
   private async amountMismatch(
     payment: Payment,
     verified: VerifiedWebhook,
   ): Promise<boolean> {
     const expected = Number(payment.amount);
-    if (Math.abs(verified.amount - expected) <= 0.01) return false;
+    const currencyOk =
+      !verified.currency ||
+      verified.currency.toUpperCase() === payment.currency.toUpperCase();
+    if (currencyOk && Math.abs(verified.amount - expected) <= 0.01) return false;
+    const got = `${verified.amount} ${verified.currency ?? payment.currency}`;
+    const want = `${expected} ${payment.currency}`;
     this.logger.error(
-      `⚠️ مبلغ غير مطابق للدفعة ${payment.id}: وصل ${verified.amount} والمطلوب ${expected}`,
+      `⚠️ مبلغ غير مطابق للدفعة ${payment.id}: وصل ${got} والمطلوب ${want}`,
     );
     await this.notifications
       .notifyAdmins({
         type: "PAYMENT",
         title: "مبلغ محصَّل لا يطابق الدفعة",
         message:
-          `الدفعة ${payment.id} مطلوبها ${expected} ﷼ ووصل عنها ${verified.amount} ﷼. ` +
+          `الدفعة ${payment.id} مطلوبها ${want} ووصل عنها ${got}. ` +
           `لم يُمنح وصول ولم تُغيَّر حالتها — راجعها يدوياً.`,
+      })
+      .catch(() => undefined);
+    return true;
+  }
+
+  /** المعرّف الذي أعلنته البوابة ليس المحفوظ على الدفعة ⇒ لا مال ولا وصول. */
+  private async identityMismatch(
+    payment: Payment,
+    verified: VerifiedWebhook,
+  ): Promise<boolean> {
+    if (
+      !payment.moyasarPaymentId ||
+      payment.moyasarPaymentId === verified.providerPaymentId
+    ) {
+      return false;
+    }
+    this.logger.error(
+      `⚠️ حدث دفعة بوابة ${verified.providerPaymentId} يشير إلى الدفعة ${payment.id} والمحفوظ عليها ${payment.moyasarPaymentId} — تُجوهل`,
+    );
+    await this.notifications
+      .notifyAdmins({
+        type: "PAYMENT",
+        title: "حدث دفع لا يطابق معرّف الدفعة",
+        message:
+          `حدث من البوابة يشير إلى الدفعة ${payment.id} بمعرّف غير المحفوظ عليها. ` +
+          `لم يُحصَّل شيء ولم يُمنح وصول — راجع لوحة البوابة.`,
       })
       .catch(() => undefined);
     return true;

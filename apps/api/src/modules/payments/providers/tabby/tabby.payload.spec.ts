@@ -281,6 +281,12 @@ describe('mapTabbyPayment', () => {
     expect(mapTabbyPayment(base({ status: 'AUTHORIZED' })).amount).toBe(960);
   });
 
+  it('يمرّر العملة كما هي لتُطابَق في الخدمة', () => {
+    expect(mapTabbyPayment(base({ status: 'AUTHORIZED', currency: 'SAR' })).currency).toBe('SAR');
+    expect(mapTabbyPayment(base({ status: 'AUTHORIZED', currency: 'aed' })).currency).toBe('AED');
+    expect(mapTabbyPayment(base({ status: 'AUTHORIZED' })).currency).toBeUndefined();
+  });
+
   it('يستخرج مراجع الربط', () => {
     const verified = mapTabbyPayment(base({ status: 'AUTHORIZED' }));
     expect(verified).toMatchObject({

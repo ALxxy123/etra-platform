@@ -15,8 +15,10 @@ import {
   Query,
   Req,
   Res,
+  UseGuards,
   type RawBodyRequest,
 } from '@nestjs/common';
+import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
@@ -63,11 +65,15 @@ export class PaymentsController {
   /**
    * طرق الدفع المتاحة — عامّ لأن صفحة المعسكر تعرض إعلان التقسيط للزائر.
    * المفتاح العام وحده؛ السرّي لا يغادر الخادم.
+   *
+   * `OptionalJwtAuthGuard`: في الوضع التجريبي تُحسب الإتاحة لبريد الجلسة
+   * (حسابات فحص تابي)، و`@Public` وحده لا يملأ المستخدم.
    */
   @Public()
+  @UseGuards(OptionalJwtAuthGuard)
   @Get('methods')
-  methods() {
-    return this.payments.paymentMethods();
+  methods(@CurrentUser('email') email?: string) {
+    return this.payments.paymentMethods(email);
   }
 
   /**
@@ -81,21 +87,28 @@ export class PaymentsController {
   tabbyEligibility(
     @CurrentUser('id') userId: string,
     @Body() dto: TabbyEligibilityDto,
+    @CurrentUser('email') email?: string,
   ) {
-    return this.payments.tabbyEligibility(userId, {
-      courseId: dto.courseId,
-      couponCode: dto.couponCode,
-      phone: dto.phone,
-    });
+    return this.payments.tabbyEligibility(
+      userId,
+      {
+        courseId: dto.courseId,
+        couponCode: dto.couponCode,
+        phone: dto.phone,
+      },
+      email,
+    );
   }
 
+  /** البريد من الجلسة لا من الجسم: يحصر تابي التجريبي في حسابات الفحص. */
   @ApiBearerAuth()
   @Post('course')
   payCourse(
     @CurrentUser('id') userId: string,
     @Body() dto: CreateCoursePaymentDto,
+    @CurrentUser('email') email?: string,
   ) {
-    return this.payments.createCoursePayment(userId, dto);
+    return this.payments.createCoursePayment(userId, dto, email);
   }
 
   /**

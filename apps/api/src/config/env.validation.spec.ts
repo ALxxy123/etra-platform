@@ -56,38 +56,85 @@ describe('validateEnv — تابي', () => {
     STREAMPAY_WEBHOOK_SECRET: 'webhook-secret',
   };
 
-  it('غياب تابي كلياً مقبول — التقسيط اختياري', () => {
-    expect(validateEnv(production).TABBY_SECRET_KEY).toBeUndefined();
+  const sandboxQa = {
+    TABBY_ENABLED: 'true',
+    TABBY_MODE: 'sandbox',
+    TABBY_SECRET_KEY: 'sk_test_x',
+    TABBY_PUBLIC_KEY: 'pk_test_x',
+    TABBY_WEBHOOK_SECRET: 'whs',
+    TABBY_QA_EMAILS: 'qa@example.test',
+  };
+
+  it('غياب تابي كلياً مقبول — التقسيط اختياري ومطفأ افتراضاً', () => {
+    const env = validateEnv(production);
+    expect(env.TABBY_SECRET_KEY).toBeUndefined();
+    expect(env.TABBY_ENABLED).toBe(false);
+  });
+
+  it('مفاتيح موجودة وتابي مطفأ: لا يُشترط شيء آخر', () => {
+    const env = validateEnv({ ...production, TABBY_SECRET_KEY: 'sk_test_x' });
+    expect(env.TABBY_ENABLED).toBe(false);
   });
 
   /*
    * إعداد ناقص أسوأ من غيابه: مفتاح سرّي بلا سرّ webhook يعني جلسات تُفتح
    * ودفعات لا يُتحقَّق من إشعاراتها فتُرفض كلها.
    */
+  it.each(['TABBY_SECRET_KEY', 'TABBY_PUBLIC_KEY', 'TABBY_WEBHOOK_SECRET'] as const)(
+    'تابي مفعّل في الإنتاج بلا %s ⇒ لا إقلاع',
+    (missing) => {
+      expect(() =>
+        validateEnv({ ...production, ...sandboxQa, [missing]: '' }),
+      ).toThrow(new RegExp(missing));
+    },
+  );
+
+  // مفتاح تجريبي في وضع «حيّ» (أو العكس) = دفعات لا تُحصَّل أو تجارب تُحصَّل.
   it.each([
-    [{ TABBY_SECRET_KEY: 'sk_test_x' }, /TABBY_PUBLIC_KEY/],
-    [{ TABBY_PUBLIC_KEY: 'pk_test_x' }, /TABBY_SECRET_KEY/],
-    [
-      { TABBY_SECRET_KEY: 'sk_test_x', TABBY_PUBLIC_KEY: 'pk_test_x' },
-      /TABBY_WEBHOOK_SECRET/,
-    ],
-  ])('يرفض إقلاع الإنتاج بإعداد تابي ناقص (%o)', (partial, missing) => {
-    expect(() => validateEnv({ ...production, ...partial })).toThrow(missing);
+    [{ TABBY_MODE: 'live' }, /TABBY_MODE/],
+    [{ TABBY_SECRET_KEY: 'sk_live_x' }, /TABBY_MODE/],
+    [{ TABBY_PUBLIC_KEY: 'pk_live_x' }, /TABBY_MODE/],
+  ])('يرفض تعارض وضع تابي مع بادئة المفاتيح (%o)', (override, error) => {
+    expect(() => validateEnv({ ...production, ...sandboxQa, ...override })).toThrow(error);
   });
 
-  it('يقبل إعداد تابي الكامل في الإنتاج', () => {
-    const env = validateEnv({
+  /*
+   * مفاتيح الاختبار على الإنتاج مقبولة لفحص تابي — لكن لا لعامة الطلاب:
+   * طالبٌ يُكمل دفعة تجريبية يظنّ أنه دفع ولم يُحصَّل منه شيء.
+   */
+  it.each([{ TABBY_QA_EMAILS: '' }, { TABBY_QA_EMAILS: '*' }, { TABBY_QA_EMAILS: ' , ' }])(
+    'الوضع التجريبي في الإنتاج يشترط قائمة فحص صريحة (%o)',
+    (override) => {
+      expect(() => validateEnv({ ...production, ...sandboxQa, ...override })).toThrow(
+        /TABBY_QA_EMAILS/,
+      );
+    },
+  );
+
+  it('يقبل الوضع التجريبي المحصور، والحيّ بلا قائمة', () => {
+    expect(validateEnv({ ...production, ...sandboxQa }).TABBY_MODE).toBe('sandbox');
+    const live = validateEnv({
       ...production,
-      TABBY_SECRET_KEY: 'sk_x',
-      TABBY_PUBLIC_KEY: 'pk_x',
-      TABBY_WEBHOOK_SECRET: 'whs',
+      ...sandboxQa,
+      TABBY_MODE: 'live',
+      TABBY_SECRET_KEY: 'sk_live_x',
+      TABBY_PUBLIC_KEY: 'pk_live_x',
+      TABBY_QA_EMAILS: '',
     });
-    expect(env.TABBY_SECRET_KEY).toBe('sk_x');
+    expect(live.TABBY_MODE).toBe('live');
+    expect(live.TABBY_ENABLED).toBe(true);
   });
 
-  it('الافتراضي: نطاق السعودية ورمز التاجر ETRA', () => {
+  it('خارج الإنتاج: «*» مسموح للتطوير المحلي', () => {
+    expect(
+      validateEnv({ ...base, ...sandboxQa, TABBY_QA_EMAILS: '*' }).TABBY_QA_EMAILS,
+    ).toBe('*');
+  });
+
+  it('الافتراضي: نطاق السعودية ورمز التاجر ETRA ووضع تجريبي', () => {
     const env = validateEnv(base);
     expect(env.TABBY_API_BASE).toBe('https://api.tabby.sa');
     expect(env.TABBY_MERCHANT_CODE).toBe('ETRA');
+    expect(env.TABBY_MODE).toBe('sandbox');
   });
 });
