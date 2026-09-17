@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
 import { MentorApplicationsService } from "./mentor-applications.service";
 
@@ -75,6 +79,12 @@ function build(overrides: Record<string, unknown> = {}) {
       .mockReturnValue("https://etra.sa/reset-password?token=raw-token"),
   };
   const mail = { send: vi.fn().mockResolvedValue(true) };
+  // البوّابة مفتوحة افتراضياً في الاختبارات كما في الإنتاج، ويغطّي إغلاقها
+  // اختبارٌ مستقلّ أدناه.
+  const settings = {
+    get: vi.fn().mockResolvedValue(true),
+    ...(overrides.settings as object),
+  };
 
   const service = new MentorApplicationsService(
     repo as never,
@@ -82,9 +92,48 @@ function build(overrides: Record<string, unknown> = {}) {
     notifications as never,
     auth as never,
     mail as never,
+    settings as never,
   );
-  return { service, repo, prisma, notifications, auth, mail };
+  return { service, repo, prisma, notifications, auth, mail, settings };
 }
+
+/**
+ * بوّابة الاستقبال — مفتاح الأدمن في إعدادات المنصة.
+ *
+ * الحارس في الخدمة لا في الكنترولر عمداً، فالمساران `POST /mentor-applications`
+ * و`/submit` كلاهما يمرّ بـ`apply`. وهذا ما يجعل إخفاء النموذج في الواجهة
+ * تحسينَ تجربة لا حراسة.
+ */
+describe("MentorApplicationsService — بوّابة الاستقبال", () => {
+  it("يرفض التقديم حين تكون البوّابة مغلقة", async () => {
+    const { service, repo } = build({
+      settings: { get: vi.fn().mockResolvedValue(false) },
+    });
+
+    await expect(
+      service.apply({ ...APPLICATION } as never),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    // لا يصل الطلب إلى القاعدة أصلاً — الرفض قبل المعاملة لا بعدها.
+    expect(repo.create).not.toHaveBeenCalled();
+  });
+
+  it("يقرأ المفتاح الصحيح من الكتالوج", async () => {
+    const { service, settings } = build();
+
+    await service.apply({ ...APPLICATION } as never);
+
+    expect(settings.get).toHaveBeenCalledWith("registration.mentorOpen");
+  });
+
+  it("يقبل التقديم حين تكون البوّابة مفتوحة", async () => {
+    const { service, repo } = build();
+
+    await expect(
+      service.apply({ ...APPLICATION } as never),
+    ).resolves.toEqual({ id: "app-1" });
+    expect(repo.create).toHaveBeenCalled();
+  });
+});
 
 describe("MentorApplicationsService — التقديم", () => {
   it("يرفض طلباً ثانياً معلَّقاً بالبريد نفسه", async () => {

@@ -9,6 +9,7 @@ import type { Bootcamp } from '../lib/bootcamps'
 import { formatArNumber } from '../lib/formatAr'
 import { partnerInitials } from '../lib/partners'
 import { newestPublishedId } from '../lib/productCatalogue'
+import { REGISTRATION_GATES, useRegistrationGate } from '../lib/publicSettings'
 import { useBackendResource } from '../lib/useBackendResource'
 import { BootcampCatalogue } from './bootcampScreens'
 import { BootcampResourceState } from './editorial/BootcampResourceState'
@@ -146,6 +147,9 @@ export function PartnerPage() {
  */
 export function PartnersPage() {
   const partners = usePartnerShowcase()
+  // أثناء الانتظار يُعامَل النداء كمغلق فلا يومض ثم يُسحب.
+  const clubGate = useRegistrationGate(REGISTRATION_GATES.clubPartnership)
+  const clubPartnershipOpen = !clubGate.loading && clubGate.open
 
   useEffect(() => {
     const previous = document.title
@@ -195,13 +199,17 @@ export function PartnersPage() {
           ))}
         </ul>
 
-        <section className="partners-index__cta" aria-labelledby="partners-cta-title">
-          <h2 id="partners-cta-title">تريد أن تكون شريكاً؟</h2>
-          <p>نفتح المجال للجامعات والجهات والأندية لتقديم معسكرات مشتركة مع إترا.</p>
-          <Link className="partners-index__link" to="/collaborate#club-partnership">
-            تعرّف على مسار الشراكة ←
-          </Link>
-        </section>
+        {/* النداء كلّه يختفي حين تُغلق بوّابة الأندية: عنوانٌ يسأل «تريد أن
+            تكون شريكاً؟» بلا رابط نداءٌ معلّق بلا وجهة. */}
+        {clubPartnershipOpen ? (
+          <section className="partners-index__cta" aria-labelledby="partners-cta-title">
+            <h2 id="partners-cta-title">تريد أن تكون شريكاً؟</h2>
+            <p>نفتح المجال للجامعات والجهات والأندية لتقديم معسكرات مشتركة مع إترا.</p>
+            <Link className="partners-index__link" to="/collaborate#club-partnership">
+              تعرّف على مسار الشراكة ←
+            </Link>
+          </section>
+        ) : null}
       </Container>
     </div>
   )

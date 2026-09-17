@@ -64,6 +64,57 @@ export const SETTINGS_CATALOG = {
     publicRead: false,
     label: 'طلب رمز تحقق عند كل تسجيل دخول',
   },
+  // بوابات استقبال الطلبات. `publicRead: true` لازمٌ هنا: الصفحة العامة هي من
+  // يقرّر أن يعرض النموذج أو لوحة «مغلق»، فلا سبيل لها إلى المفتاح بدونه.
+  //
+  // ⚠️ من الثلاثة، `mentorOpen` وحده له حارسٌ حقيقي في الخادم
+  // (`MentorApplicationsService.apply`). أما مسارا `/collaborate` فوجهتهما
+  // نموذجا Jotform خارجيان لا يمرّان بنا، فإغلاقهما إخفاءُ عرضٍ لا منعُ إرسال:
+  // من يحتفظ برابط Jotform يظل قادراً على الإرسال ما لم يُوقَف النموذج هناك.
+  'registration.mentorOpen': {
+    schema: z.boolean(),
+    default: true,
+    group: 'registration',
+    publicRead: true,
+    label: 'استقبال طلبات الانضمام كمرشد',
+  },
+  // فارغةٌ = استعمل النصّ القياسي في الواجهة. نصٌّ واحد لكل بوابة لا نصٌّ عام:
+  // سبب إغلاق مقترحات المعسكرات غير سبب إغلاق طلبات المرشدين.
+  'registration.mentorClosedNote': {
+    schema: z.string().trim().max(300),
+    default: '',
+    group: 'registration',
+    publicRead: true,
+    label: 'رسالة إغلاق طلبات المرشدين (اختياري)',
+  },
+  'registration.bootcampProposalOpen': {
+    schema: z.boolean(),
+    default: true,
+    group: 'registration',
+    publicRead: true,
+    label: 'استقبال مقترحات المعسكرات (نموذج خارجي)',
+  },
+  'registration.bootcampProposalClosedNote': {
+    schema: z.string().trim().max(300),
+    default: '',
+    group: 'registration',
+    publicRead: true,
+    label: 'رسالة إغلاق مقترحات المعسكرات (اختياري)',
+  },
+  'registration.clubPartnershipOpen': {
+    schema: z.boolean(),
+    default: true,
+    group: 'registration',
+    publicRead: true,
+    label: 'استقبال طلبات تعاون الأندية (نموذج خارجي)',
+  },
+  'registration.clubPartnershipClosedNote': {
+    schema: z.string().trim().max(300),
+    default: '',
+    group: 'registration',
+    publicRead: true,
+    label: 'رسالة إغلاق طلبات تعاون الأندية (اختياري)',
+  },
   'finance.mentorSharePct': {
     schema: z.number().min(0).max(100),
     default: 40,

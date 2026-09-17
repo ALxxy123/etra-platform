@@ -1,0 +1,44 @@
+.closed-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--border-default, #e4e0ec);
+  border-radius: var(--radius-card, 16px);
+  background: var(--bg-section-gray, #faf9fc);
+}
+
+.closed-notice__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--bg-card, #fff);
+  color: var(--text-muted, #625d70);
+}
+
+.closed-notice__title {
+  margin: 0 0 4px;
+  color: var(--text-primary, #1c1a22);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.closed-notice__text {
+  margin: 0;
+  color: var(--text-secondary, #625d70);
+  font-size: 0.88rem;
+  line-height: 1.8;
+}
+
+/* الهاتف: الأيقونة فوق النصّ — صفٌّ من أربعين بكسل زائد نصّ عربي طويل يترك
+   للنصّ عرضاً لا يكفي كلمتين. */
+@media (max-width: 520px) {
+  .closed-notice {
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px;
+  }
+}

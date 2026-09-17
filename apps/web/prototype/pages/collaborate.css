@@ -222,3 +222,18 @@
     justify-content: center;
   }
 }
+
+/*
+ * بديلا النداء — لوحة الإغلاق، وفراغ الانتظار قبل وصول الإعدادات. كلاهما يرث
+ * `margin-block-start: auto` من الزرّ: بدونه ترتفع البطاقة المغلقة عن أختها
+ * المفتوحة فيختلّ الصفّ. وارتفاع الفراغ يقارب ارتفاع الزرّ فلا تقفز البطاقة
+ * حين يصل الرد.
+ */
+.collaborate-card__closed,
+.collaborate-card__cta-placeholder {
+  margin-block-start: auto;
+}
+
+.collaborate-card__cta-placeholder {
+  min-height: 48px;
+}

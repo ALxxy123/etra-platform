@@ -39,6 +39,11 @@ import {
   type CheckoutMethod,
 } from '../components/PaymentMethodPicker/PaymentMethodPicker'
 import { TabbyPromo } from '../components/TabbyPromo/TabbyPromo'
+import { ClosedNotice } from '../components/ClosedNotice/ClosedNotice'
+import {
+  REGISTRATION_GATES,
+  useRegistrationGate,
+} from '../lib/publicSettings'
 import { trustLine } from '../fixtures/common'
 import { mailtoUrl } from '../lib/contact'
 import { AnalyticsEvent, track } from '../../lib/analytics'
@@ -384,8 +389,22 @@ export function AmbassadorJoinPage() {
  * زائر بلا حساب يملؤه — فالمرشد لا يسجّل نفسه في إترا: التسجيل العام يُنشئ
  * طالباً دائماً، وحساب المرشد يُنشأ عند قبول طلبه فيدخل ولا يسجّل.
  * والمجالات تُقرأ من `@etra/validators` فتبقى قائمة واحدة مع الباكند.
+ *
+ * ## حين تُغلق البوّابة من لوحة الأدمن
+ *
+ * تبقى الصفحة بكامل شرحها — ما يقدّمه المرشد، والأدوات، وخطوات الانضمام —
+ * ويُستبدل النموذج وحده بلوحة «مغلق»، وتختفي أزرار «قدّم طلب الانضمام» التي
+ * تنزل إليه. عرضُ زرٍّ ينزل بالزائر إلى لوحة اعتذار أسوأ من ألّا يظهر.
+ *
+ * وإخفاء النموذج تحسينُ تجربة لا حراسة: الحارس الحقيقي في
+ * `MentorApplicationsService.apply` يردّ أي طلب بـ403 مهما بلغه المتقدّم.
  */
 export function MentorJoinPage() {
+  const { open, loading, note } = useRegistrationGate(REGISTRATION_GATES.mentor)
+  // أثناء الانتظار تُعامَل البوّابة كمغلقة في تصيير الأزرار، ويُترك مكان
+  // النموذج فارغاً — فلا يومض النموذج ولا الزرّ ثم يُسحب.
+  const showApplyCta = !loading && open
+
   return (
     <div className="ambassador-public mentor-public">
       <section className="ambassador-public-hero mentor-public-hero">
@@ -397,9 +416,11 @@ export function MentorJoinPage() {
               يقدّم مرشدو إترا دروساً مسجّلة وجلسات مباشرة ومعسكرات، بجدولة
               يختارونها، ولوحة تجمع محتواهم وطلابهم ومستحقّاتهم.
             </p>
-            <a href="#mentor-apply" className="landing-cta-pill">
-              قدّم طلب الانضمام
-            </a>
+            {showApplyCta ? (
+              <a href="#mentor-apply" className="landing-cta-pill">
+                قدّم طلب الانضمام
+              </a>
+            ) : null}
           </div>
           <div className="ambassador-public-float ambassador-public-float--a">
             عمل مرن
@@ -494,20 +515,33 @@ export function MentorJoinPage() {
               </article>
             ))}
           </div>
-          <a href="#mentor-apply" className="landing-cta-pill">
-            قدّم طلب الانضمام
-          </a>
+          {showApplyCta ? (
+            <a href="#mentor-apply" className="landing-cta-pill">
+              قدّم طلب الانضمام
+            </a>
+          ) : null}
         </Container>
       </section>
 
       <section id="mentor-apply" className="ambassador-public-section">
         <Container style={{ maxWidth: 760 }}>
           <h2>نموذج طلب الانضمام</h2>
-          <p className="etra-small" style={{ marginBlock: '8px 20px' }}>
-            يصل طلبك إلى فريق إترا مباشرة. وعند القبول نُنشئ حسابك ويصلك رابط
-            لتعيين كلمة المرور.
-          </p>
-          <MentorApplicationForm />
+          {loading ? null : open ? (
+            <>
+              <p className="etra-small" style={{ marginBlock: '8px 20px' }}>
+                يصل طلبك إلى فريق إترا مباشرة. وعند القبول نُنشئ حسابك ويصلك
+                رابط لتعيين كلمة المرور.
+              </p>
+              <MentorApplicationForm />
+            </>
+          ) : (
+            <div style={{ marginBlockStart: 16 }}>
+              <ClosedNotice
+                title="استقبال طلبات المرشدين مغلق حالياً"
+                note={note}
+              />
+            </div>
+          )}
         </Container>
       </section>
 

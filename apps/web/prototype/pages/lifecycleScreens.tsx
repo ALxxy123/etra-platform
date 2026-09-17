@@ -9,6 +9,7 @@ import { SelectField, TextAreaField } from '../components/InputField/InputField'
 import { Modal } from '../components/Modal/Modal'
 import { PageHeader } from '../components/PageHeader/PageHeader'
 import { DashboardResourceState } from '../components/ResourceState/ResourceState'
+import { Switch } from '../components/Switch/Switch'
 import { Table } from '../components/Table/Table'
 import {
   backendErrorMessage,
@@ -90,20 +91,15 @@ export function StudentEmailPreferences() {
                   <h2 id={`pref-${item.key}`}>{item.title}</h2>
                   <p>{item.description}</p>
                 </div>
-                <label className="lifecycle-switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    aria-labelledby={`pref-${item.key}`}
-                    checked={values[item.key]}
-                    disabled={saving !== null}
-                    onChange={(event) => void update(item.key, event.target.checked)}
-                  />
-                  <span className="lifecycle-switch__track" aria-hidden />
-                  <span className="lifecycle-switch__state">
-                    {saving === item.key ? 'جارٍ الحفظ…' : values[item.key] ? 'مفعّلة' : 'موقوفة'}
-                  </span>
-                </label>
+                <Switch
+                  labelledBy={`pref-${item.key}`}
+                  checked={values[item.key]}
+                  disabled={saving !== null}
+                  onCheckedChange={(checked) => void update(item.key, checked)}
+                  stateText={
+                    saving === item.key ? 'جارٍ الحفظ…' : values[item.key] ? 'مفعّلة' : 'موقوفة'
+                  }
+                />
               </Card>
             ))}
             {notice ? (

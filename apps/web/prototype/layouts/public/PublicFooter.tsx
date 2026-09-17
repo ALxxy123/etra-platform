@@ -11,6 +11,7 @@ import { Link } from 'react-router-dom'
 import { CommercialRegistration } from '../../components/CommercialRegistration/CommercialRegistration'
 import { Logo } from '../../components/Logo/Logo'
 import { formatArNumber } from '../../lib/formatAr'
+import { usePublicSettings, type PublicSettings } from '../../lib/publicSettings'
 
 /** من `package.json` وقت البناء عبر `next.config.mjs` — غائبٌ في بيئة لم تُبنَ فلا يُصيَّر. */
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION?.trim()
@@ -25,12 +26,27 @@ const platformLinks = [
 
 // `/ambassador-join` كان مساراً بلا رابط واحد في المستودع كلّه: الصفحة تعمل
 // ولا يبلغها زائر إلا بكتابة العنوان يدوياً، فقمع السفراء غير مرئي تماماً.
-const learnerLinks = [
+/*
+ * `gate` — مفتاح البوّابة في إعدادات المنصة. الرابط بلا مفتاح ظاهرٌ دائماً،
+ * وذو المفتاح يختفي حين يُغلق الأدمن بوّابته: التذييل قائمة تنقّل، ورابطٌ
+ * ينزل بالزائر إلى لوحة اعتذار ليس تنقّلاً.
+ */
+type FooterLink = {
+  to: string
+  label: string
+  gate?: keyof PublicSettings
+}
+
+const learnerLinks: readonly FooterLink[] = [
   { to: '/register', label: 'ابدأ الآن' },
   { to: '/store/products', label: 'المسارات' },
-  { to: '/mentor-join', label: 'انضم كمرشد' },
+  {
+    to: '/mentor-join',
+    label: 'انضم كمرشد',
+    gate: 'registration.mentorOpen',
+  },
   { to: '/ambassador-join', label: 'انضم كسفير' },
-] as const
+]
 
 /*
  * وجهتهما داخلية لا نموذج Jotform مباشرة: رابط الفوتر تنقّلٌ لا التزام،
@@ -38,11 +54,20 @@ const learnerLinks = [
  * تُنزله على البطاقة نفسها في `/collaborate` — و`HashScroller` في `App.tsx`
  * يتولّى القفز، فالموجّه لا يعيد تحميل الصفحة ليتولّاه المتصفّح.
  */
-const collaborationLinks = [
-  { to: '/collaborate#bootcamp-proposal', label: 'قدّم معسكرك' },
-  { to: '/collaborate#club-partnership', label: 'شراكات الأندية والجهات الطلابية' },
+const collaborationLinks: readonly FooterLink[] = [
+  {
+    to: '/collaborate#bootcamp-proposal',
+    label: 'قدّم معسكرك',
+    gate: 'registration.bootcampProposalOpen',
+  },
+  {
+    to: '/collaborate#club-partnership',
+    label: 'شراكات الأندية والجهات الطلابية',
+    gate: 'registration.clubPartnershipOpen',
+  },
+  // «شركاء إترا» معرضٌ لا نموذج تقديم، فلا بوّابة له.
   { to: '/partners', label: 'شركاء إترا' },
-] as const
+]
 
 /** قنوات تواصل حقيقية فقط — لا روابط وهمية لحسابات لم تُنشأ بعد. */
 const socialLinks: { href: string; label: string; icon: ReactNode }[] = [
@@ -59,6 +84,18 @@ const socialLinks: { href: string; label: string; icon: ReactNode }[] = [
 ]
 
 export function PublicFooter() {
+  const { settings, loading } = usePublicSettings()
+  /*
+   * أثناء الانتظار تبقى الروابط ظاهرة، خلافاً لصفحتَي النموذجين.
+   * التذييل أسفل كل صفحة ونادراً ما يكون في مجال النظر لحظة التحميل، فإخفاء
+   * الروابط ثم إعادتها كان سيُقفز ارتفاع التذييل بلا داعٍ — والزائر الذي
+   * يضغط رابطاً مغلقاً يقرأ سبب الإغلاق في وجهته على أي حال.
+   */
+  const visible = (links: readonly FooterLink[]) =>
+    links.filter(
+      (link) => !link.gate || loading || (settings[link.gate] as boolean),
+    )
+
   return (
     <footer className="editorial-footer">
       <div className="editorial-footer__inner">
@@ -85,7 +122,7 @@ export function PublicFooter() {
 
         <nav className="editorial-footer__column" aria-label="روابط المتعلّمين">
           <h2>للمتعلّمين</h2>
-          {learnerLinks.map((link) => (
+          {visible(learnerLinks).map((link) => (
             <Link key={link.to} to={link.to}>
               {link.label}
             </Link>
@@ -94,7 +131,7 @@ export function PublicFooter() {
 
         <nav className="editorial-footer__column" aria-label="روابط التعاون">
           <h2>تعاون معنا</h2>
-          {collaborationLinks.map((link) => (
+          {visible(collaborationLinks).map((link) => (
             <Link key={link.to} to={link.to}>
               {link.label}
             </Link>

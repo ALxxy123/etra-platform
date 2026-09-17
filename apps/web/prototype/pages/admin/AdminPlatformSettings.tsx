@@ -5,31 +5,59 @@ import { Container } from "../../components/Container/Container";
 import { InputField } from "../../components/InputField/InputField";
 import { PageHeader } from "../../components/PageHeader/PageHeader";
 import { DashboardResourceState } from "../../components/ResourceState/ResourceState";
+import { Switch } from "../../components/Switch/Switch";
 import { backendErrorMessage, backendPatch } from "../../lib/backendClient";
 import { formatArNumber } from "../../lib/formatAr";
+import { invalidatePublicSettings } from "../../lib/publicSettings";
 import { useBackendResource } from "../../lib/useBackendResource";
 import "../admin-tables.css";
 import { AdminEmpty } from "./shared";
+
+type SettingValue = string | number | boolean;
 
 type AdminSetting = {
   key: string;
   label: string;
   group: string;
   isPublic: boolean;
-  value: string | number;
-  defaultValue: string | number;
+  value: SettingValue;
+  defaultValue: SettingValue;
 };
 
 const EMPTY_SETTINGS: AdminSetting[] = [];
 
+// كانت المجموعات غير المسمّاة تظهر بمفاتيحها الإنجليزية الخام فوق البطاقة
+// (`auth`، `video`، `student`) — أُكملت هنا مع إضافة `registration`.
 const SETTING_GROUP_LABELS: Record<string, string> = {
+  registration: "التسجيل والطلبات",
   store: "المتجر",
+  auth: "الدخول والأمان",
   finance: "التوزيع المالي",
+  student: "الطلاب",
+  video: "المقاطع المرفوعة",
   invoice: "الفوترة",
 };
 
+// ترتيب العرض: بوّابات التسجيل أولاً — هي ما يُفتح ويُغلق بتواتر، وبقيّة
+// المفاتيح أرقامٌ تُضبط مرة وتُنسى. وما لا يُذكر هنا يأتي بعدها بترتيب الخادم.
+const GROUP_ORDER = ["registration", "store", "auth"];
+
+/**
+ * تنبيهٌ تحت مفاتيح بعينها. مساراً `/collaborate` وجهتهما نموذجا Jotform
+ * خارجيان لا يمرّان بخادمنا، فإغلاقهما يخفي النداء من الموقع ولا يمنع من
+ * يملك الرابط المباشر من الإرسال. قول ذلك هنا أوضح من ترك الأدمن يكتشفه.
+ */
+const SETTING_HINTS: Record<string, string> = {
+  "registration.bootcampProposalOpen":
+    "يخفي النداء من الموقع فقط — أوقف النموذج في Jotform أيضاً لمنع الإرسال.",
+  "registration.clubPartnershipOpen":
+    "يخفي النداء من الموقع فقط — أوقف النموذج في Jotform أيضاً لمنع الإرسال.",
+  "registration.mentorOpen":
+    "يُغلق النموذج ويرفض الخادم أي طلب — إغلاق تامّ.",
+};
+
 export function AdminPlatformSettings() {
-  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [draft, setDraft] = useState<Record<string, SettingValue>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -51,12 +79,21 @@ export function AdminPlatformSettings() {
       list.push(setting);
       byGroup.set(setting.group, list);
     }
-    return [...byGroup.entries()];
+    return [...byGroup.entries()].sort(([a], [b]) => {
+      const rank = (g: string) => {
+        const index = GROUP_ORDER.indexOf(g);
+        return index === -1 ? GROUP_ORDER.length : index;
+      };
+      return rank(a) - rank(b);
+    });
   }, [settings]);
 
+  // المقارنة بالقيمة نفسها لا بنصّها: `String(false)` و`String(0)` يخفيان
+  // تغييرات حقيقية، فمفتاحٌ أُطفئ ثم أُعيد لا يُحسب معدَّلاً وهذا هو المراد،
+  // لكن `false` مقابل `""` كان سيُحسب متطابقاً لو قارنّا النصوص.
   const dirtyKeys = Object.keys(draft).filter((key) => {
     const setting = settings.find((s) => s.key === key);
-    return setting !== undefined && draft[key] !== String(setting.value);
+    return setting !== undefined && draft[key] !== setting.value;
   });
 
   async function save() {
@@ -64,17 +101,23 @@ export function AdminPlatformSettings() {
     setError(null);
     setSaved(false);
     try {
-      const patch: Record<string, string | number> = {};
+      const patch: Record<string, SettingValue> = {};
       for (const key of dirtyKeys) {
         const setting = settings.find((s) => s.key === key);
         if (!setting) continue;
-        const raw = draft[key] ?? "";
-        patch[key] = typeof setting.value === "number" ? Number(raw) : raw;
+        const raw = draft[key];
+        // القيمة المنطقية تُمرَّر كما هي: تحويلها إلى نصّ يجعلها `"true"`
+        // ويرفضها `z.boolean()` في الخادم.
+        patch[key] =
+          typeof setting.value === "number" ? Number(raw) : (raw ?? "");
       }
       await backendPatch("/settings/admin", patch);
       setDraft({});
       setSaved(true);
       settingsResource.retry();
+      // بوّابات التسجيل مقروءة في الواجهة العامة بكاش على مستوى الوحدة —
+      // إبطاله هنا يجعل أثر التبديل يظهر بلا إعادة تحميل الصفحة.
+      invalidatePublicSettings();
     } catch (err) {
       setError(backendErrorMessage(err, "تعذّر حفظ الإعدادات."));
     } finally {
@@ -119,33 +162,68 @@ export function AdminPlatformSettings() {
         <AdminEmpty text="حُفظت الإعدادات وسرت على المتجر فوراً." />
       ) : null}
 
-      {groups.map(([group, items]) => (
+      {groups.map(([group, items]) => {
+        // مجموعة فيها مفاتيح تبديل تُعرض عموداً واحداً: صفّ المفتاح يمتدّ
+        // بعرض البطاقة، فلو بقي العمودان لسقط كل حقل رسالة في نصفٍ وحده
+        // وترك النصف الآخر فارغاً. والرسائل جملٌ عربية يناسبها العرض الكامل.
+        const hasSwitch = items.some((s) => typeof s.value === "boolean");
+        return (
         <Card key={group} style={{ marginBottom: 16 }}>
           <h2 className="etra-h4">{SETTING_GROUP_LABELS[group] ?? group}</h2>
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "1fr 1fr",
+              gridTemplateColumns: hasSwitch ? "1fr" : "1fr 1fr",
               gap: 12,
               marginTop: 12,
             }}
           >
-            {items.map((setting) => (
-              <InputField
-                key={setting.key}
-                id={`setting-${setting.key}`}
-                label={setting.label}
-                type={typeof setting.value === "number" ? "number" : "text"}
-                value={draft[setting.key] ?? String(setting.value)}
-                onChange={(e) =>
-                  setDraft({ ...draft, [setting.key]: e.target.value })
-                }
-                hint={setting.isPublic ? "يظهر للزوار" : "داخلي"}
-              />
-            ))}
+            {items.map((setting) => {
+              const hint =
+                SETTING_HINTS[setting.key] ??
+                (setting.isPublic ? "يظهر للزوار" : "داخلي");
+
+              if (typeof setting.value === "boolean") {
+                const checked = (draft[setting.key] ??
+                  setting.value) as boolean;
+                return (
+                  <div
+                    key={setting.key}
+                    className="etra-field"
+                    style={{ gridColumn: "1 / -1" }}
+                  >
+                    <Switch
+                      id={`setting-${setting.key}`}
+                      label={setting.label}
+                      checked={checked}
+                      onCheckedChange={(next) =>
+                        setDraft({ ...draft, [setting.key]: next })
+                      }
+                      stateText={checked ? "مفتوح" : "مغلق"}
+                    />
+                    <span className="etra-field__hint">{hint}</span>
+                  </div>
+                );
+              }
+
+              return (
+                <InputField
+                  key={setting.key}
+                  id={`setting-${setting.key}`}
+                  label={setting.label}
+                  type={typeof setting.value === "number" ? "number" : "text"}
+                  value={String(draft[setting.key] ?? setting.value)}
+                  onChange={(e) =>
+                    setDraft({ ...draft, [setting.key]: e.target.value })
+                  }
+                  hint={hint}
+                />
+              );
+            })}
           </div>
         </Card>
-      ))}
+        );
+      })}
 
       {!settings.length ? (
         <AdminEmpty text="تعذّر تحميل الإعدادات — تأكد من صلاحيات الإدارة." />

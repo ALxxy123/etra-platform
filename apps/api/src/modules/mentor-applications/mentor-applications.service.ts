@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -25,6 +26,7 @@ import {
   mentorApplicationRejectedEmail,
 } from "../mail/mail.templates";
 import { NotificationsService } from "../notifications/notifications.service";
+import { SettingsService } from "../settings/settings.service";
 import {
   MENTOR_APPLICATIONS_REPOSITORY,
   type IMentorApplicationsRepository,
@@ -42,19 +44,29 @@ export class MentorApplicationsService {
     private readonly notifications: NotificationsService,
     private readonly auth: AuthService,
     private readonly mail: MailService,
+    private readonly settings: SettingsService,
   ) {}
 
   /**
    * تقديم طلب من زائر بلا حساب.
    *
-   * يُرفض في حالتين: طلب معلَّق بالبريد نفسه (فلا يزدحم طلبان لشخص على
-   * الأدمن)، أو بريد يملك حساب مرشد/أدمن فعلاً (فهو داخل المنصة أصلاً
-   * ويحتاج تسجيل دخول لا طلب انضمام).
+   * يُرفض في ثلاث حالات: البوّابة مغلقة من لوحة الأدمن، أو طلب معلَّق بالبريد
+   * نفسه (فلا يزدحم طلبان لشخص على الأدمن)، أو بريد يملك حساب مرشد/أدمن فعلاً
+   * (فهو داخل المنصة أصلاً ويحتاج تسجيل دخول لا طلب انضمام).
    */
   async apply(
     input: CreateMentorApplicationInput,
     file?: MentorCvFile,
   ): Promise<{ id: string }> {
+    // الحارس هنا لا في الكنترولر عمداً: المساران `POST /mentor-applications`
+    // و`/submit` كلاهما يمرّ بهذه الدالة، فشرطٌ واحد يغطّيهما ولا يتسلّل مسار
+    // ثالث مستقبلاً من تحته. وإخفاء النموذج في الواجهة تحسينُ تجربة لا حراسة.
+    if (!(await this.settings.get("registration.mentorOpen"))) {
+      throw new ForbiddenException(
+        "استقبال طلبات الانضمام كمرشد مغلق حالياً — تابعنا لإعلان فتحه مجدداً.",
+      );
+    }
+
     const email = input.email.toLowerCase();
 
     const cv = file ? await validateMentorCv(file) : null;

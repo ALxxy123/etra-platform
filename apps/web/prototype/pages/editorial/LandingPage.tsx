@@ -8,6 +8,7 @@ import {
 } from "../../components/Testimonials/Testimonials";
 import { type Bootcamp } from "../../lib/bootcamps";
 import { newestPublishedId } from "../../lib/productCatalogue";
+import { usePublicSettings } from "../../lib/publicSettings";
 import { useBackendResource } from "../../lib/useBackendResource";
 import { CampGridSkeleton } from "../../components/CampCard/CampCardSkeleton";
 import { BootcampCatalogue } from "../bootcampScreens";
@@ -107,6 +108,16 @@ export function LandingPage() {
     isEmpty: isEmptyBootcamps,
     errorMessage: "تعذّر تحميل المعسكرات. حاول مجدداً.",
   });
+  /*
+   * نداء التعاون في الرئيسية يخصّ المسارين معاً ووجهته `/collaborate` بلا
+   * مرساة، فلا يختفي إلا حين يُغلق المساران كلاهما: ما دام أحدهما مفتوحاً
+   * فالصفحة تحمل ما يستحقّ النزول إليه.
+   */
+  const publicSettings = usePublicSettings();
+  const showCollaborateCta =
+    publicSettings.loading ||
+    publicSettings.settings["registration.bootcampProposalOpen"] ||
+    publicSettings.settings["registration.clubPartnershipOpen"];
   const mentors = landingMentors(bootcamps.data);
   // المرشدون المعرَّفون في الواجهة لا يمرّون بالشبكة، فلا يُخفيهم تعثّر طلب
   // المعسكرات ولا انتظاره. حالة القسم تتبع مصدره الفعلي: ما دامت فيه بطاقة
@@ -212,31 +223,33 @@ export function LandingPage() {
         نداء التعاون — **شريط لا قسم**، بعد المعسكرات مباشرة: من قرأ ما يُقدَّم
         هو من يخطر له أنه يستطيع تقديم مثله. والتفصيل كلّه في `/collaborate`.
       */}
-      <section
-        className="editorial-collaborate"
-        aria-labelledby="editorial-collaborate-title"
-      >
-        <div className="editorial-frame">
-          <div className="editorial-collaborate__inner">
-            <div>
-              <h2 id="editorial-collaborate-title">
-                لديك معسكر تقدّمه، أو نادٍ يريد شراكة؟
-              </h2>
-              <p className="editorial-collaborate__copy">
-                نفتح المجال للخبراء والجهات الطلابية لصناعة تجارب وبرامج ذات أثر
-                حقيقي مع إترا.
-              </p>
+      {showCollaborateCta ? (
+        <section
+          className="editorial-collaborate"
+          aria-labelledby="editorial-collaborate-title"
+        >
+          <div className="editorial-frame">
+            <div className="editorial-collaborate__inner">
+              <div>
+                <h2 id="editorial-collaborate-title">
+                  لديك معسكر تقدّمه، أو نادٍ يريد شراكة؟
+                </h2>
+                <p className="editorial-collaborate__copy">
+                  نفتح المجال للخبراء والجهات الطلابية لصناعة تجارب وبرامج ذات
+                  أثر حقيقي مع إترا.
+                </p>
+              </div>
+              <Link
+                to="/collaborate"
+                className="editorial-button editorial-button--light"
+              >
+                تعرّف على مساري التعاون
+                <ArrowLeft aria-hidden size={18} strokeWidth={2} />
+              </Link>
             </div>
-            <Link
-              to="/collaborate"
-              className="editorial-button editorial-button--light"
-            >
-              تعرّف على مساري التعاون
-              <ArrowLeft aria-hidden size={18} strokeWidth={2} />
-            </Link>
           </div>
-        </div>
-      </section>
+        </section>
+      ) : null}
 
       {/*
         الإرشاد التقني — إعلان ما قبل الإطلاق في لوحٍ مدمج لا قسمٍ كامل: كان

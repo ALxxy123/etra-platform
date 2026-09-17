@@ -2,7 +2,13 @@ import { COLLABORATION_FORMS } from '@etra/constants'
 import { ExternalLink, GraduationCap, Presentation } from 'lucide-react'
 import { useEffect } from 'react'
 import type { LucideIcon } from 'lucide-react'
+import { ClosedNotice } from '../components/ClosedNotice/ClosedNotice'
 import { Container } from '../components/Container/Container'
+import {
+  REGISTRATION_GATES,
+  usePublicSettings,
+  type PublicSettings,
+} from '../lib/publicSettings'
 import './collaborate.css'
 
 /**
@@ -24,6 +30,16 @@ import './collaborate.css'
  * لا مسار باكند يستقبل الطلبين اليوم، فالوجهة نموذج Jotform يصل فريق إترا
  * مباشرة. الرابط يُفتح في تبويب جديد ويُصرَّح بأنه نموذج خارجي — والزائر يعرف
  * إلى أين يذهب قبل أن يضغط، لا بعده. والعنوانان في `@etra/constants`.
+ *
+ * ## الإغلاق من لوحة الأدمن
+ *
+ * لكل مسار بوّابة في إعدادات المنصة. وحين تُغلق تبقى البطاقة بشرحها ونقاطها
+ * ويُستبدل النداء وحده بلوحة «مغلق» — الزائر يفهم ما البرنامج ولماذا لا يستطيع
+ * التقديم الآن، بدل أن يجد بطاقة اختفت بلا أثر.
+ *
+ * وبما أن النموذج خارجي فلا مسار عندنا يرفض الإرسال: الإغلاق هنا **إخفاء نداء
+ * لا منع إرسال**، ومن يحتفظ برابط Jotform يظل قادراً عليه ما لم يُوقَف النموذج
+ * هناك. التنبيه بهذا مكتوب تحت المفتاحين في لوحة الأدمن.
  */
 
 function setMetaDescription(content: string) {
@@ -63,6 +79,9 @@ type CollaborationTrack = {
   points: readonly string[]
   cta: string
   href: string
+  /** بوّابة هذا المسار في إعدادات المنصة — مفتاح الفتح ومفتاح رسالة الإغلاق. */
+  openKey: keyof PublicSettings
+  noteKey: keyof PublicSettings
 }
 
 const TRACKS: readonly CollaborationTrack[] = [
@@ -80,6 +99,7 @@ const TRACKS: readonly CollaborationTrack[] = [
     ],
     cta: 'قدّم معسكرك',
     href: COLLABORATION_FORMS.bootcampProposal,
+    ...REGISTRATION_GATES.bootcampProposal,
   },
   {
     id: 'club-partnership',
@@ -95,11 +115,13 @@ const TRACKS: readonly CollaborationTrack[] = [
     ],
     cta: 'قدّم طلب تعاون',
     href: COLLABORATION_FORMS.clubPartnership,
+    ...REGISTRATION_GATES.clubPartnership,
   },
 ]
 
 export function CollaboratePage() {
   useCollaborateSeo()
+  const { settings, loading } = usePublicSettings()
 
   return (
     <div className="collaborate-page">
@@ -135,6 +157,8 @@ export function CollaboratePage() {
           <div className="collaborate-cards">
             {TRACKS.map((track) => {
               const Icon = track.icon
+              const open = settings[track.openKey] as boolean
+              const note = (settings[track.noteKey] as string).trim()
               return (
                 <article
                   key={track.id}
@@ -156,24 +180,38 @@ export function CollaboratePage() {
                     ))}
                   </ul>
                   {/*
-                    `noopener noreferrer` مع `target="_blank"`: الأول يمنع
-                    الصفحة المفتوحة من الوصول إلى `window.opener`، والثاني
-                    يمنع تسريب مسار الإحالة.
+                    أثناء انتظار الإعدادات لا نصيّر شيئاً مكان النداء: إظهار
+                    الزرّ ثم سحبه بعد وصول الرد وميضٌ يوهم الزائر أنه أخطأ.
                   */}
-                  <a
-                    className="collaborate-card__cta"
-                    href={track.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <span>{track.cta}</span>
-                    {/* مؤشّر الفتح الخارجي مرئي ومُعلن معاً: الأيقونة زخرفية،
-                        والنصّ المخفي يبلّغ قارئ الشاشة بما لا تقوله الأيقونة. */}
-                    <ExternalLink size={16} strokeWidth={2} aria-hidden />
-                    <span className="visually-hidden">
-                      (يفتح نموذج Jotform في تبويب جديد)
-                    </span>
-                  </a>
+                  {loading ? (
+                    <div className="collaborate-card__cta-placeholder" aria-hidden />
+                  ) : open ? (
+                    /*
+                      `noopener noreferrer` مع `target="_blank"`: الأول يمنع
+                      الصفحة المفتوحة من الوصول إلى `window.opener`، والثاني
+                      يمنع تسريب مسار الإحالة.
+                    */
+                    <a
+                      className="collaborate-card__cta"
+                      href={track.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <span>{track.cta}</span>
+                      {/* مؤشّر الفتح الخارجي مرئي ومُعلن معاً: الأيقونة زخرفية،
+                          والنصّ المخفي يبلّغ قارئ الشاشة بما لا تقوله الأيقونة. */}
+                      <ExternalLink size={16} strokeWidth={2} aria-hidden />
+                      <span className="visually-hidden">
+                        (يفتح نموذج Jotform في تبويب جديد)
+                      </span>
+                    </a>
+                  ) : (
+                    <ClosedNotice
+                      title="التقديم مغلق حالياً"
+                      note={note}
+                      className="collaborate-card__closed"
+                    />
+                  )}
                 </article>
               )
             })}

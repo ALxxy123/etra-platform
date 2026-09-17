@@ -1,0 +1,83 @@
+/* مفتاح تشغيل: مربّع اختيار حقيقي مخفيّ بصرياً — لوحة المفاتيح وقارئ الشاشة كما هما. */
+.etra-switch {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.etra-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.etra-switch__track {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--border-strong, #c8bfd9);
+  transition: background-color 160ms ease;
+}
+
+.etra-switch__track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  inset-inline-start: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transition: inset-inline-start 160ms ease;
+}
+
+.etra-switch input:checked + .etra-switch__track {
+  background: var(--color-primary, #5234b7);
+}
+
+.etra-switch input:checked + .etra-switch__track::after {
+  inset-inline-start: 23px;
+}
+
+.etra-switch input:focus-visible + .etra-switch__track {
+  outline: 2px solid var(--border-focus, #5234b7);
+  outline-offset: 2px;
+}
+
+.etra-switch input:disabled + .etra-switch__track {
+  opacity: 0.6;
+}
+
+.etra-switch input:disabled ~ .etra-switch__label,
+.etra-switch input:disabled ~ .etra-switch__state {
+  opacity: 0.6;
+}
+
+.etra-switch__label {
+  color: var(--text-primary, #1c1a22);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.etra-switch__state {
+  min-width: 64px;
+  color: var(--text-muted, #625d70);
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .etra-switch__track,
+  .etra-switch__track::after {
+    transition: none;
+  }
+}
