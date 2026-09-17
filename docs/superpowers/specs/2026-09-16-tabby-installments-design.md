@@ -52,7 +52,7 @@
 | `verifyWebhook` | يقارن الترويسة السرّية (`timingSafeEqual`)، **ثم لا يثق بالجسم**: يقرأ الدفعة بـ`GET /api/v2/payments/{id}`. |
 | `fetchPayment` | `AUTHORIZED` ⇒ `authorized` · `CLOSED` بتحصيل ⇒ `paid` · `CLOSED` باسترداد كامل ⇒ `refunded` · `CLOSED` بلا تحصيل، `REJECTED`، `EXPIRED` ⇒ `failed` · `CREATED` ⇒ `pending`. المصفوفات تُجمع لا تُقرأ بالموضع. |
 | `capture` | `POST /api/v2/payments/{id}/captures` بالمبلغ كاملاً و`reference_id = capture-{etraPaymentId}`. |
-| `refund` | `POST /api/v2/payments/{id}/refund` بـ`reference_id = refund-{etraPaymentId}` (استرداد كامل واحد). |
+| `refund` | `POST /api/v2/payments/{id}/refunds` بـ`reference_id = refund-{etraPaymentId}` (استرداد كامل واحد). |
 
 **حمولة الجلسة:**
 - `order.reference_id` = `meta.order_id` = معرّف دفعة إترا · `meta.customer` = معرّف المستخدم.

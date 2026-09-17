@@ -203,7 +203,7 @@ export interface TabbyPayment { id: string; status: string; amount: string; orde
   - `prescore`: `created` → `{available:true}`; `rejected` → reason; fetch reject / 500 / timeout (AbortSignal) → `{available:true}`.
   - `verifyWebhook`: no `TABBY_WEBHOOK_SECRET` → `UnauthorizedException`; wrong/missing header → `UnauthorizedException`; right header → GETs `/api/v2/payments/{body.id}` and returns `mapTabbyPayment(apiPayment)` (webhook body status ignored: body says `closed`, API says `AUTHORIZED` → `authorized`); body without `id` → `BadRequestException`.
   - `capture` POSTs `/api/v2/payments/{id}/captures` `{amount:'340.00', reference_id}`; 400 with `errorType` → throws.
-  - `refund` POSTs `/api/v2/payments/{id}/refund` `{amount, reference_id:'refund-'+…, reason}` using `RefundParams.providerPaymentId`; returns `{providerRefundId}` from the newest refund by `created_at`.
+  - `refund` POSTs `/api/v2/payments/{id}/refunds` `{amount, reference_id:'refund-'+…, reason}` using `RefundParams.providerPaymentId`; returns `{providerRefundId}` from the newest refund by `created_at`.
   - Not configured → `createPayment` throws `Error('Tabby غير مهيّأ')`, `publicConfig === null`.
 - [ ] **Step 2:** FAIL. **Step 3:** implement (single private `request<T>(method, path, body?, {timeoutMs})` with 15s default, 5s for prescore; header compare with `timingSafeEqual` on equal-length buffers; `refund` reference id = `refund-${params.referenceId ?? params.providerPaymentId}` — add optional `referenceId?: string` to `RefundParams`).
 - [ ] **Step 4:** PASS. **Step 5: Commit** `feat(payments): TabbyProvider`.

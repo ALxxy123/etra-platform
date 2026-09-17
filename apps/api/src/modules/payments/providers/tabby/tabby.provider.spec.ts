@@ -284,7 +284,8 @@ describe('TabbyProvider.capture / refund', () => {
 
     expect(result).toEqual({ providerRefundId: 'r-new' });
     const call = http.call(0);
-    expect(call.url).toBe('https://api.tabby.test/api/v2/payments/tabby-pay-1/refund');
+    // الجمع لا المفرد — `/refund` يردّ ٤٠٤ (رُصد حيّاً على بيئة تابي التجريبية).
+    expect(call.url).toBe('https://api.tabby.test/api/v2/payments/tabby-pay-1/refunds');
     expect(call.body).toEqual({
       amount: '960.00',
       reference_id: 'refund-etra-pay-1',

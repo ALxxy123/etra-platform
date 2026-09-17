@@ -207,7 +207,8 @@ export class TabbyProvider implements IPaymentProvider {
     const reference = params.referenceId ?? params.providerPaymentId;
     const payment = await this.request<TabbyPayment>(
       'POST',
-      `/api/v2/payments/${this.pathId(params.providerPaymentId)}/refund`,
+      // `/refunds` بالجمع (OpenAPI تابي) — المفرد يردّ ٤٠٤.
+      `/api/v2/payments/${this.pathId(params.providerPaymentId)}/refunds`,
       {
         body: {
           amount: money(params.amount),
