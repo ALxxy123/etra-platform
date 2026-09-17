@@ -46,7 +46,7 @@
 .camp-card--expanded {
   z-index: 3;
   border-color: rgba(82, 52, 183, 0.35);
-  transform: translateY(-3px) scale(1.018);
+  transform: translateY(-4px) scale(1.04);
 }
 
 .camp-card--pinned {
@@ -85,7 +85,7 @@
 }
 
 .camp-card--expanded .camp-card__media img {
-  transform: scale(1.03);
+  transform: scale(1.06);
 }
 
 .camp-card__badge {

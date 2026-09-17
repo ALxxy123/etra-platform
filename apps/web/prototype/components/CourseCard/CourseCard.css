@@ -16,7 +16,7 @@
 .etra-course-card--expanded {
   z-index: 3;
   border-color: rgba(82, 52, 183, 0.42);
-  transform: translateY(-3px) scale(1.018);
+  transform: translateY(-4px) scale(1.04);
 }
 
 .etra-course-card--pinned {
@@ -41,7 +41,7 @@
 }
 
 .etra-course-card--expanded .etra-course-card__thumb {
-  transform: scale(1.025);
+  transform: scale(1.05);
 }
 
 .etra-course-card__tag {
