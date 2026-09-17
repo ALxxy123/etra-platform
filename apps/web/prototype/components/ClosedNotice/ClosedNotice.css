@@ -1,44 +1,166 @@
+/*
+ * لوحة «التسجيل مغلق». نسختان بمقاسين ومضمون واحد — انظر تعليق المكوّن.
+ *
+ * التخطيط عمودٌ متمركز لا صفّ: اللوحة تعيش في سياقين، قسمٍ متمركز في صفحة
+ * المرشد وبطاقةٍ محاذية للبداية في `/collaborate`، وكان الصفّ يرث اتجاه كلٍّ
+ * منهما فتظهر الأيقونة يميناً هنا ويساراً هناك. والعمود المتمركز يقرأ متعمَّداً
+ * في الاثنين، وهو ما تبدو عليه حالات الفراغ المصمَّمة عادةً.
+ */
 .closed-notice {
   display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  padding: 20px;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
   border: 1px solid var(--border-default, #e4e0ec);
   border-radius: var(--radius-card, 16px);
-  background: var(--bg-section-gray, #faf9fc);
+  background: var(--bg-card, #fff);
 }
 
 .closed-notice__icon {
   display: grid;
   flex: none;
   place-items: center;
-  width: 40px;
-  height: 40px;
   border-radius: 50%;
-  background: var(--bg-card, #fff);
-  color: var(--text-muted, #625d70);
+  background: var(--bg-section-gray, #f4f1fa);
+  color: var(--color-primary, #5234b7);
+}
+
+.closed-notice__body {
+  width: 100%;
+  min-width: 0;
 }
 
 .closed-notice__title {
-  margin: 0 0 4px;
+  margin: 0;
   color: var(--text-primary, #1c1a22);
-  font-size: 1rem;
-  font-weight: 700;
+  font-weight: 800;
+  line-height: 1.5;
 }
 
 .closed-notice__text {
-  margin: 0;
+  /* حدٌّ لطول السطر: النصّ العربي المتمركز يصعب تتبّعه حين يطول السطر. */
+  max-width: 46ch;
+  margin: 8px auto 0;
   color: var(--text-secondary, #625d70);
-  font-size: 0.88rem;
+  line-height: 1.9;
+}
+
+/*
+ * الفاصل يفصل الخبر عن الخطوة: أعلاه ما حدث، وأسفله ما يفعله الزائر الآن.
+ * بلا فصلٍ بصري يُقرأ النداء امتداداً للاعتذار فيُتخطّى معه.
+ */
+.closed-notice__follow {
+  margin-block-start: 18px;
+  padding-block-start: 18px;
+  border-block-start: 1px solid var(--border-default, #e4e0ec);
+}
+
+.closed-notice__follow-lead {
+  max-width: 46ch;
+  margin: 0 auto 14px;
+  color: var(--text-secondary, #625d70);
   line-height: 1.8;
 }
 
-/* الهاتف: الأيقونة فوق النصّ — صفٌّ من أربعين بكسل زائد نصّ عربي طويل يترك
-   للنصّ عرضاً لا يكفي كلمتين. */
-@media (max-width: 520px) {
-  .closed-notice {
-    flex-direction: column;
-    gap: 10px;
-    padding: 16px;
+.closed-notice__cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px; /* أصغر هدف لمس مريح */
+  padding-inline: 20px;
+  border: 1px solid var(--color-primary, #5234b7);
+  border-radius: 8px;
+  background: var(--color-primary, #5234b7);
+  color: #fff;
+  font-weight: 800;
+  text-decoration: none;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.closed-notice__cta:hover {
+  background: var(--text-primary, #1c1a22);
+  border-color: var(--text-primary, #1c1a22);
+  color: #fff;
+}
+
+.closed-notice__cta:focus-visible {
+  outline: 2px solid var(--border-focus, #5234b7);
+  outline-offset: 3px;
+}
+
+/* ── نسخة القسم الكامل (تحلّ محلّ نموذج) ────────────────────────── */
+
+.closed-notice--feature {
+  gap: 16px;
+  padding: 32px 28px;
+}
+
+.closed-notice--feature .closed-notice__icon {
+  width: 52px;
+  height: 52px;
+}
+
+.closed-notice--feature .closed-notice__title {
+  font-size: 1.28rem;
+}
+
+.closed-notice--feature .closed-notice__text {
+  font-size: 0.97rem;
+}
+
+.closed-notice--feature .closed-notice__follow-lead {
+  font-size: 0.9rem;
+}
+
+/* ── نسخة البطاقة الضيّقة ───────────────────────────────────────── */
+
+.closed-notice--inline {
+  gap: 12px;
+  padding: 22px 18px;
+  background: var(--bg-section-gray, #faf9fc);
+}
+
+.closed-notice--inline .closed-notice__icon {
+  width: 40px;
+  height: 40px;
+  background: var(--bg-card, #fff);
+}
+
+.closed-notice--inline .closed-notice__title {
+  font-size: 1rem;
+}
+
+.closed-notice--inline .closed-notice__text {
+  font-size: 0.86rem;
+  line-height: 1.8;
+}
+
+.closed-notice--inline .closed-notice__follow {
+  margin-block-start: 14px;
+  padding-block-start: 14px;
+}
+
+.closed-notice--inline .closed-notice__follow-lead {
+  margin-block-end: 12px;
+  font-size: 0.82rem;
+}
+
+/* داخل بطاقة ضيّقة يمتدّ الزرّ بعرضها بدل أن يتقلّص نصّه إلى سطرين. */
+.closed-notice--inline .closed-notice__cta {
+  width: 100%;
+  min-height: 42px;
+  font-size: 0.88rem;
+}
+
+@media (max-width: 560px) {
+  .closed-notice--feature {
+    padding: 26px 18px;
+  }
+
+  .closed-notice__cta {
+    width: 100%;
   }
 }

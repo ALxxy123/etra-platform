@@ -82,6 +82,11 @@ type CollaborationTrack = {
   /** بوّابة هذا المسار في إعدادات المنصة — مفتاح الفتح ومفتاح رسالة الإغلاق. */
   openKey: keyof PublicSettings
   noteKey: keyof PublicSettings
+  /**
+   * نصّ الإغلاق حين لا يكتب الأدمن رسالة. لكل مسار نصّه لا نصٌّ عام: من جاء
+   * يقترح معسكراً ومن جاء يطلب شراكة لناديه لا يقرآن العذر نفسه.
+   */
+  closedNote: string
 }
 
 const TRACKS: readonly CollaborationTrack[] = [
@@ -100,6 +105,8 @@ const TRACKS: readonly CollaborationTrack[] = [
     cta: 'قدّم معسكرك',
     href: COLLABORATION_FORMS.bootcampProposal,
     ...REGISTRATION_GATES.bootcampProposal,
+    closedNote:
+      'أُغلق استقبال المقترحات مؤقتاً ريثما يفرغ فريق إترا من مراجعة الدفعة الحالية. نفتح الباب من جديد لدفعةٍ قادمة.',
   },
   {
     id: 'club-partnership',
@@ -116,6 +123,8 @@ const TRACKS: readonly CollaborationTrack[] = [
     cta: 'قدّم طلب تعاون',
     href: COLLABORATION_FORMS.clubPartnership,
     ...REGISTRATION_GATES.clubPartnership,
+    closedNote:
+      'أُغلق استقبال طلبات التعاون مؤقتاً ريثما نرتّب جدول الفعاليات القادم مع الجهات المتعاونة حالياً.',
   },
 ]
 
@@ -208,7 +217,8 @@ export function CollaboratePage() {
                   ) : (
                     <ClosedNotice
                       title="التقديم مغلق حالياً"
-                      note={note}
+                      note={note || track.closedNote}
+                      variant="inline"
                       className="collaborate-card__closed"
                     />
                   )}
