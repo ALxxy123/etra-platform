@@ -1,9 +1,10 @@
-# النشر الآلي
+# النشر
 
-كل دفعة إلى `main` تمرّ على `build-and-test`، ولا تُنشر إلا إذا اخضرّت
-— فما يصل الإنتاج مُختبَر دائماً. الوظيفة في
-[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) والمنطق في
-[`scripts/cranl-deploy.mjs`](../../scripts/cranl-deploy.mjs).
+> ⚠️ **الدفع إلى `main` يطبّق هجرات قاعدة الإنتاج** (وظيفة `migrate` في
+> [`ci.yml`](../../.github/workflows/ci.yml)، بعد اخضرار الفحوص)، **ولا ينشر
+> التطبيق.** نشر التطبيق على CranL يدوي بـ
+> [`scripts/cranl-deploy.mjs`](../../scripts/cranl-deploy.mjs) — فكل هجرة يجب أن
+> تكون متوافقة مع النسخة المنشورة حالياً حتى يُنشر الكود الجديد.
 
 ## ما يجب ضبطه مرّة واحدة
 
@@ -164,3 +165,30 @@ Authentication** من لوحة Bunny Stream وضع المفتاح. تقرير ا
 منذ v1.16.x تُحفظ الوثائق خاصّة في القاعدة. الطلبات السابقة ما زالت روابطها
 تحت `student-proofs/` في `files.etra.sa`. بعد البتّ فيها احذف البادئة من R2
 (لوحة Cloudflare ← R2 ← `etra-files` ← `student-proofs/`).
+
+## تقسيط تابي (v1.16.0)
+
+تابي **مطفأ** ما لم يُضبط `TABBY_ENABLED=true`. الوضع التجريبي على الإنتاج
+محصور في حسابات فحص تابي (`TABBY_QA_EMAILS`) فلا يُكمل طالبٌ دفعة تجريبية
+يظنّها حقيقية. الإعداد يُرفض عند الإقلاع إن نقص مفتاح، أو خالف `TABBY_MODE`
+بادئة المفاتيح، أو كانت القائمة فارغة/`*` في الوضع التجريبي.
+
+| المتغيّر | فحص تابي (sandbox) | بعد مفاتيح الإنتاج (live) |
+|---|---|---|
+| `TABBY_ENABLED` | `true` | `true` |
+| `TABBY_MODE` | `sandbox` | `live` |
+| `TABBY_PUBLIC_KEY` / `TABBY_SECRET_KEY` | `pk_test_…` / `sk_test_…` | `pk_…` / `sk_…` (بلا `_test_`) |
+| `TABBY_WEBHOOK_SECRET` | قيمة عشوائية قوية (`openssl rand -hex 32`) | قيمة جديدة |
+| `TABBY_QA_EMAILS` | بريد حسابات الفحص على etra.sa (فواصل) | تُفرَّغ |
+
+تسجيل الـwebhook (خدمة ذاتية عند تابي) — بالمتغيّرات نفسها في بيئتك المحلية:
+
+```bash
+TABBY_SECRET_KEY='…' TABBY_WEBHOOK_SECRET='…' node scripts/tabby-webhook.mjs register https://etra.sa/api/payments/webhooks/tabby
+TABBY_SECRET_KEY='…' node scripts/tabby-webhook.mjs list
+```
+
+⚠️ **يُسجَّل لكل مفتاح:** ما سُجّل بمفتاح `sk_test_` لا يستقبل دفعات الإنتاج —
+أعد التسجيل بمفتاح الإنتاج عند التحويل. و`TABBY_WEBHOOK_SECRET` على CranL
+يجب أن يطابق القيمة المسجَّلة حرفياً، وإلا رُفض كل إشعار بـ401 (تبقى المزامنة
+عند العودة والمهمة الدورية كل دقيقتين، لكن لا تعتمد عليهما وحدهما).
