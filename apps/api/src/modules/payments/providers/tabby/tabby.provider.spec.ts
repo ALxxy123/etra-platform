@@ -1,4 +1,8 @@
-import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GatewayDeclinedError } from '../gateway-errors';
 import type { CreatePaymentParams, PaymentBuyer } from '../payment-provider.interface';
@@ -231,6 +235,14 @@ describe('TabbyProvider.verifyWebhook', () => {
     expect(http.call(0).url).toBe('https://api.tabby.test/api/v2/payments/tabby-pay-1');
     expect(http.call(0).method).toBe('GET');
   });
+
+  // معرّف لا تعرفه تابي نفسها: ٤٠٤ نظيف لا ٥٠٠ بأثر مكدّس (رُصد حيّاً).
+  it('دفعة لا تعرفها تابي ⇒ 404', async () => {
+    mockFetch({ status: 404, body: { status: 'error', errorType: 'not_found' } })
+    await expect(provider().verifyWebhook(body, WEBHOOK_SECRET)).rejects.toBeInstanceOf(
+      NotFoundException,
+    )
+  })
 
   it.each(['not json', JSON.stringify({ status: 'closed' }), JSON.stringify({ id: '../x' })])(
     'جسم بلا معرّف صالح ⇒ 400 (%s)',

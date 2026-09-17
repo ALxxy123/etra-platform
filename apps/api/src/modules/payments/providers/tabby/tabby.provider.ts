@@ -3,6 +3,7 @@ import {
   BadRequestException,
   Injectable,
   Logger,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -179,7 +180,15 @@ export class TabbyProvider implements IPaymentProvider {
       throw new BadRequestException('webhook تابي بلا معرّف دفعة');
     }
     // الحالة من المصدر لا من الجسم: الترتيب غير مضمون، والجسم قد يتأخّر.
-    return this.fetchPayment(id);
+    try {
+      return await this.fetchPayment(id);
+    } catch (error) {
+      // معرّف لا تعرفه تابي: حدثٌ لا يخصّ دفعة حقيقية — ٤٠٤ لا ٥٠٠.
+      if (error instanceof TabbyHttpError && error.status === 404) {
+        throw new NotFoundException();
+      }
+      throw error;
+    }
   }
 
   async fetchPayment(providerPaymentId: string): Promise<VerifiedWebhook> {
