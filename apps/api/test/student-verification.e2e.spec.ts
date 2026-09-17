@@ -409,4 +409,113 @@ describeE2E('التوثيق الطلابي وخصمه (e2e)', () => {
     expect(result.totalPages).toBe(1);
     expect(result.items[0]).toMatchObject({ id: expired.id, verified: false });
   });
+
+  /**
+   * الإثبات اليدوي من أوّله لآخره: الطالب يرفع وثيقته مع الطلب، والأدمن يراها
+   * عبر مسارٍ خاص. الوثيقة لا تمرّ بالتخزين العام إطلاقاً.
+   */
+  describe('الإثبات اليدوي — وثيقة خاصة', () => {
+    const PNG = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01, 0x02, 0x03,
+    ]);
+    const proofStudent = {
+      fullName: 'طالب بإثبات يدوي',
+      email: 'proof-student@ops.test',
+      password: 'ProofPass123',
+    };
+    let proofToken: string;
+    let requestId: string;
+
+    beforeAll(async () => {
+      proofToken = await registerAndVerify(http, codes, proofStudent);
+    });
+
+    it('يرفض ملفاً ليس صورة ولا PDF وإن ادّعى أنه PNG', async () => {
+      await http()
+        .post('/api/student-verification/proof')
+        .set(auth(proofToken))
+        .attach('proof', Buffer.from('<svg onload="alert(1)"></svg>'), {
+          filename: 'card.png',
+          contentType: 'image/png',
+        })
+        .expect(400);
+    });
+
+    it('يرفض الطلب بلا وثيقة (الرابط الخارجي لم يعد مقبولاً)', async () => {
+      await http()
+        .post('/api/student-verification/proof')
+        .set(auth(proofToken))
+        .send({ proofUrl: 'https://evil.example/card.png' })
+        .expect(400);
+    });
+
+    it('الطالب يرفع وثيقته مع الطلب فيصل طابور الأدمن', async () => {
+      const res = await http()
+        .post('/api/student-verification/proof')
+        .set(auth(proofToken))
+        .field('universityName', 'جامعة غير مسجّلة')
+        .attach('proof', PNG, { filename: 'card.png', contentType: 'image/png' })
+        .expect(200);
+      const created = unwrap<{ id: string; proofUrl: string | null }>(res.body);
+      requestId = created.id;
+      expect(created.proofUrl).toBeNull();
+      // ردّ الطالب بلا الوثيقة نفسها.
+      expect(created).not.toHaveProperty('file');
+
+      const status = unwrap<{ pendingProof: { id: string } | null }>(
+        (await http().get('/api/student-verification/me').set(auth(proofToken)).expect(200)).body,
+      );
+      expect(status.pendingProof?.id).toBe(requestId);
+
+      const queue = unwrap<Array<{ id: string; file: { contentType: string } | null }>>(
+        (await http()
+          .get('/api/student-verification/admin/requests?status=PENDING')
+          .set(auth(adminToken))
+          .expect(200)).body,
+      );
+      const row = queue.find((item) => item.id === requestId);
+      expect(row?.file).toEqual({ contentType: 'image/png' });
+      // القائمة لا تحمل بايتات الوثيقة.
+      expect(JSON.stringify(queue)).not.toContain('"data"');
+    });
+
+    it('الأدمن يفتح الوثيقة كما رُفعت، بلا كاش', async () => {
+      const res = await http()
+        .get(`/api/student-verification/admin/requests/${requestId}/proof`)
+        .set(auth(adminToken))
+        .buffer(true)
+        .parse((response, done) => {
+          const chunks: Buffer[] = [];
+          response.on('data', (chunk: Buffer) => chunks.push(chunk));
+          response.on('end', () => done(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
+      expect(res.headers['content-type']).toContain('image/png');
+      expect(res.headers['cache-control']).toBe('private, no-store');
+      expect(res.headers['content-security-policy']).toContain('sandbox');
+      expect(Buffer.compare(res.body as Buffer, PNG)).toBe(0);
+    });
+
+    it('الطالب نفسه ولا غيره يفتح الوثيقة عبر مسار الأدمن', async () => {
+      await http()
+        .get(`/api/student-verification/admin/requests/${requestId}/proof`)
+        .set(auth(proofToken))
+        .expect(403);
+      await http()
+        .get(`/api/student-verification/admin/requests/${requestId}/proof`)
+        .expect(401);
+    });
+
+    it('الأدمن يقبل الطلب فيُوثَّق الحساب', async () => {
+      await http()
+        .patch(`/api/student-verification/admin/requests/${requestId}`)
+        .set(auth(adminToken))
+        .send({ approve: true })
+        .expect(200);
+      const status = unwrap<{ verified: boolean }>(
+        (await http().get('/api/student-verification/me').set(auth(proofToken)).expect(200)).body,
+      );
+      expect(status.verified).toBe(true);
+    });
+  });
 });

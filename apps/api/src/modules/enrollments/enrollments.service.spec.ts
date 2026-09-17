@@ -1,5 +1,5 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EnrollmentsService } from './enrollments.service';
 
 function serviceWithPrisma(prisma: unknown) {
@@ -206,6 +206,13 @@ describe('EnrollmentsService.updateLessonProgress', () => {
           progressPercent: 0,
         }),
       },
+      lessonProgress: {
+        findUnique: vi.fn().mockResolvedValue({
+          status: 'IN_PROGRESS',
+          watchedSeconds: 0,
+          createdAt: new Date(Date.now() - 3_600_000),
+        }),
+      },
     });
 
     await expect(
@@ -215,6 +222,95 @@ describe('EnrollmentsService.updateLessonProgress', () => {
         completed: true,
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+  /**
+   * ⚠️ ثغرة مُصلَحة: مدة المشاهدة كانت رقماً يرسله المتصفح وحده — طلبٌ واحد
+   * بـ`watchedSeconds` كبير (أو سحب شريط الفيديو إلى آخره) يُكمل الدرس،
+   * ومعسكرٌ كامل بطلبات متتالية يُصدر شهادة لم يُشاهَد منها شيء.
+   * الخادم يسجّل الآن لحظة فتح الدرس، ولا يصدّق مشاهدةً أطول مما مرّ منذها
+   * (بسماح لسرعة تشغيل ٢×).
+   */
+  describe('مدة المشاهدة يحكم بها الخادم', () => {
+    const DURATION = 600;
+    function build(progressRow: unknown, now = Date.now()) {
+      const upsert = vi.fn().mockResolvedValue({});
+      const service = serviceWithPrisma({
+        lesson: {
+          findFirst: vi.fn().mockResolvedValue({
+            id: 'lesson-1',
+            durationSeconds: DURATION,
+            deletedAt: null,
+            module: { courseId: 'course-1', deletedAt: null },
+          }),
+          count: vi.fn().mockResolvedValue(10),
+        },
+        enrollment: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'enrollment-1',
+            status: 'ACTIVE',
+            progressPercent: 0,
+            deletedAt: null,
+            expiresAt: null,
+            course: { kind: 'BOOTCAMP', status: 'PUBLISHED', deletedAt: null },
+          }),
+          update: vi.fn().mockResolvedValue({}),
+        },
+        lessonProgress: {
+          findUnique: vi.fn().mockResolvedValue(progressRow),
+          upsert,
+          count: vi.fn().mockResolvedValue(1),
+        },
+        $transaction: vi.fn(async (queries: Promise<unknown>[]) => Promise.all(queries)),
+      });
+      vi.setSystemTime(now);
+      return { service, upsert };
+    }
+    const complete = { lessonId: 'lesson-1', watchedSeconds: DURATION, completed: true };
+    const secondsAgo = (s: number) => ({
+      status: 'IN_PROGRESS',
+      watchedSeconds: 0,
+      createdAt: new Date(Date.now() - s * 1000),
+    });
+
+    afterEach(() => vi.useRealTimers());
+    beforeEach(() => vi.useFakeTimers());
+
+    it('يرفض الإكمال بلا فتحٍ مسجَّل للدرس', async () => {
+      const { service } = build(null);
+      await expect(service.updateLessonProgress('student-1', complete)).rejects.toThrow(
+        'ابدأ مشاهدة الدرس',
+      );
+    });
+
+    it('يرفض الإكمال بعد ثوانٍ من الفتح مهما ادّعى المتصفح', async () => {
+      const { service } = build(secondsAgo(10));
+      await expect(service.updateLessonProgress('student-1', complete)).rejects.toThrow(
+        'لم يتم استيفاء مدة مشاهدة الدرس',
+      );
+    });
+
+    it('يقبل الإكمال بعد زمنٍ يكفي المشاهدة بسرعة ٢×', async () => {
+      const { service, upsert } = build(secondsAgo(Math.ceil(DURATION * 0.9) / 2));
+      await expect(
+        service.updateLessonProgress('student-1', complete),
+      ).resolves.toMatchObject({ progressPercent: 10 });
+      expect(upsert.mock.calls[0]![0].update.status).toBe('COMPLETED');
+    });
+
+    it('يسجّل الفتح بمشاهدةٍ لا تتجاوز ما يمكن أن يكون شوهد', async () => {
+      const { service, upsert } = build(null);
+      await service.updateLessonProgress('student-1', {
+        lessonId: 'lesson-1',
+        watchedSeconds: 5000,
+        completed: false,
+      });
+      expect(upsert.mock.calls[0]![0].create.watchedSeconds).toBeLessThanOrEqual(60);
+    });
+
+    it('درسٌ مكتمل أصلاً لا يُعاد فحصه', async () => {
+      const { service } = build({ ...secondsAgo(1), status: 'COMPLETED', watchedSeconds: DURATION });
+      await expect(service.updateLessonProgress('student-1', complete)).resolves.toBeDefined();
+    });
   });
 });
 

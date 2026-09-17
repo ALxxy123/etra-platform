@@ -31,7 +31,10 @@
  */
 .camp-card::before {
   content: "";
-  display: block;
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 3;
   height: 2px;
   background: var(--etra-public-violet, #5234b7);
   transform: scaleX(0);
@@ -42,16 +45,6 @@
 
 .camp-card--expanded {
   z-index: 3;
-  display: grid;
-  /*
-   * عمودان يتناسبان معاً من أول إطار.
-   *
-   * كانت أرضية العمود الأول `280px` صلبة، و`display` لا يقبل الحركة — فهو
-   * ينقلب إلى شبكة في اللحظة صفر بينما العرض ما زال ~٣٢٠px يتمدّد على مدى
-   * ٢٦٠ms. فتأخذ الوسائط ٢٨٠ ويبقى للنصّ ٣٠ بكسل: يُسحق المتن ثم ينفرج
-   * تدريجياً. `minmax(0, …)` يجعل العمودين ينموان بنسبتهما من البداية.
-   */
-  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
   border-color: rgba(82, 52, 183, 0.35);
   transform: translateY(-3px) scale(1.018);
 }
@@ -61,10 +54,6 @@
 }
 
 .camp-card--expanded::before {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline: 0;
-  z-index: 3;
   transform: scaleX(1);
 }
 
@@ -97,11 +86,6 @@
 
 .camp-card--expanded .camp-card__media img {
   transform: scale(1.03);
-}
-
-.camp-card--expanded .camp-card__media {
-  aspect-ratio: auto;
-  min-height: 100%;
 }
 
 .camp-card__badge {
@@ -313,18 +297,6 @@
 /* المعسكر المغلق يهدأ بصرياً ولا يختفي: تسجيلاته ومواده ما زالت تُباع. */
 .camp-card--closed .camp-card__media img {
   filter: saturate(0.75);
-}
-
-@media (max-width: 640px) {
-  .camp-card--expanded {
-    grid-column: auto;
-    grid-template-columns: 1fr;
-  }
-
-  .camp-card--expanded .camp-card__media {
-    aspect-ratio: 16 / 9;
-    min-height: auto;
-  }
 }
 
 @media (hover: none) {

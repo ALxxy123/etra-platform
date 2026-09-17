@@ -622,6 +622,26 @@ export function StudentLessonPage({
     })
   }, [alreadyDone, courseId, lesson, preview])
 
+  /*
+   * يسجّل فتح الدرس في الخادم مرة واحدة. الخادم يقيس مدة المشاهدة من هذه
+   * اللحظة ولا يقبل الإكمال بدونها — العدّاد في المتصفح يُعرض فقط ولا يُصدَّق.
+   */
+  const startedRef = useRef<string | null>(null)
+  const progressReady = progress.state === 'ready'
+  useEffect(() => {
+    if (!lesson || preview || !progressReady || savedProgress) return
+    if (lesson.durationSeconds <= 0 || startedRef.current === lesson.id) return
+    startedRef.current = lesson.id
+    void backendPost('/enrollments/progress', {
+      lessonId: lesson.id,
+      watchedSeconds: 0,
+      completed: false,
+    }).catch(() => {
+      // إعادة المحاولة عند الإكمال تُظهر للطالب رسالة الخادم إن لزم.
+      startedRef.current = null
+    })
+  }, [lesson, preview, progressReady, savedProgress])
+
   const needed = lesson ? requiredSeconds(lesson) : 0
   const canComplete = !lesson ? false : needed === 0 || seconds >= needed
 

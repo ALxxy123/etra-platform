@@ -117,22 +117,17 @@ describe('٥ — الالتقاط لا يصارع المتحرّكة', () => {
   })
 
   it('لا انتقال معلَّق على خاصّية لا تتحرّك', () => {
-    const rule = railCss.slice(
-      railCss.indexOf('.camp-grid--rail > .camp-card {'),
-      railCss.indexOf('.camp-grid--rail > .camp-card--expanded'),
-    )
+    const rule = railCss.slice(railCss.indexOf('.camp-grid--rail > .camp-card {'))
     expect(rule).toContain('flex-basis')
-    expect(rule).not.toContain('transform 0.18s')
+    expect(rule).not.toContain('flex-basis 0.26s')
+    expect(rule).not.toContain('.camp-card--expanded')
   })
 
-  it('العمودان يتناسبان من أول إطار فلا يُسحق المتن ثم ينفرج', () => {
-    // `minmax(280px, …)` كان يعطي الوسائط ٢٨٠ من أصل ٣٢٠ في بداية التوسّع.
-    const expanded = cardCss.slice(
-      cardCss.indexOf('.camp-card--expanded {'),
-      cardCss.indexOf('.camp-card--pinned'),
-    )
-    expect(expanded).toContain('grid-template-columns: minmax(0, 0.95fr)')
-    expect(expanded).not.toContain('minmax(280px')
+  it('حالة التفاعل لا تغيّر هندسة البطاقة', () => {
+    const expanded = cardCss.slice(cardCss.indexOf('.camp-card--expanded {'))
+    expect(expanded).not.toContain('display: grid')
+    expect(expanded).not.toContain('grid-template-columns')
+    expect(expanded).not.toContain('aspect-ratio: auto')
   })
 })
 

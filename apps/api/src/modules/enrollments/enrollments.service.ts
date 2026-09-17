@@ -24,6 +24,11 @@ import {
 import { LifecycleService } from '../lifecycle/lifecycle.service';
 import { DiscordAccessService } from '../discord/discord-access.service';
 
+/** أقصى سرعة تشغيل تُحتسب مشاهدتها — المشغّل يسمح بـ٢× وما دونها. */
+const MAX_PLAYBACK_RATE = 2;
+/** هامش عند فتح الدرس: استئناف قصير أو فارق ساعة بين الجهاز والخادم. */
+const WATCH_START_SLACK_SECONDS = 60;
+
 @Injectable()
 export class EnrollmentsService {
   constructor(
@@ -445,12 +450,42 @@ export class EnrollmentsService {
     ) {
       throw new BadRequestException('تسجيلك في هذا المعسكر غير نشط');
     }
-    if (
-      input.completed &&
-      lesson.durationSeconds > 0 &&
-      input.watchedSeconds < Math.ceil(lesson.durationSeconds * 0.9)
-    ) {
-      throw new BadRequestException('لم يتم استيفاء مدة مشاهدة الدرس');
+    /*
+     * ⚠️ مدة المشاهدة يحكم بها الخادم لا المتصفح.
+     *
+     * كانت `watchedSeconds` رقماً يرسله العميل وحده: طلبٌ برقم كبير — أو سحب
+     * شريط الفيديو إلى آخره — يُكمل الدرس، وطلبات متتالية تُصدر شهادة معسكرٍ
+     * لم يُشاهَد منه شيء. الآن أوّل حفظ للدرس (تفتحه الواجهة عند العرض) يُثبت
+     * لحظة البدء، ولا تُصدَّق مشاهدةٌ أطول مما مرّ منذها بسرعة تشغيل ٢×.
+     */
+    const existing = await this.prisma.lessonProgress.findUnique({
+      where: {
+        enrollmentId_lessonId: {
+          enrollmentId: enrollment.id,
+          lessonId: input.lessonId,
+        },
+      },
+      select: { status: true, watchedSeconds: true, createdAt: true },
+    });
+    const alreadyCompleted = existing?.status === 'COMPLETED';
+    const elapsedSeconds = existing
+      ? Math.max(0, Math.floor((Date.now() - existing.createdAt.getTime()) / 1000))
+      : 0;
+    const credibleSeconds = Math.max(
+      existing?.watchedSeconds ?? 0,
+      MAX_PLAYBACK_RATE * elapsedSeconds + WATCH_START_SLACK_SECONDS,
+    );
+    const watchedSeconds = alreadyCompleted
+      ? Math.max(existing.watchedSeconds, input.watchedSeconds)
+      : Math.min(input.watchedSeconds, credibleSeconds);
+
+    if (input.completed && lesson.durationSeconds > 0 && !alreadyCompleted) {
+      if (!existing) {
+        throw new BadRequestException('ابدأ مشاهدة الدرس أولاً ثم أكمله');
+      }
+      if (watchedSeconds < Math.ceil(lesson.durationSeconds * 0.9)) {
+        throw new BadRequestException('لم يتم استيفاء مدة مشاهدة الدرس');
+      }
     }
 
     await this.prisma.lessonProgress.upsert({
@@ -464,13 +499,13 @@ export class EnrollmentsService {
         enrollmentId: enrollment.id,
         lessonId: input.lessonId,
         studentId,
-        watchedSeconds: input.watchedSeconds,
+        watchedSeconds,
         status: input.completed ? 'COMPLETED' : 'IN_PROGRESS',
         completedAt: input.completed ? new Date() : null,
       },
       update: {
-        watchedSeconds: input.watchedSeconds,
-        ...(input.completed
+        watchedSeconds,
+        ...(input.completed && !alreadyCompleted
           ? { status: 'COMPLETED', completedAt: new Date() }
           : {}),
       },

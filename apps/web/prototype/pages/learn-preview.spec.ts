@@ -109,12 +109,29 @@ describe('شاشات المعاينة', () => {
     expect(screen).toContain('if (!lesson || preview) return')
   })
 
-  it('كل نداء لمسار التسجيلات يمرّ بالدالّة الحارسة', () => {
-    // التعليقات تُنزع: هي تشرح القاعدة وتذكر المسار، ولا تُنادي شيئاً.
-    const calls = code.match(/['"`]\/enrollments\//g) ?? []
-    // نداءان اثنان فقط: القراءة داخل `progressRequestPath`، والكتابة داخل
-    // `markComplete` وهي محروسة بـ`preview` أعلاه. أيّ ثالث يجب أن يُراجَع.
-    expect(calls).toHaveLength(2)
+  /*
+   * القاعدة لا العدد: كل نداء لـ`/enrollments/*` يجب أن يكون خلف حارس
+   * المعاينة. كان الاختبار يعدّ النداءات (اثنان)، فانكسر حين أُضيف تسجيل بدء
+   * الدرس — نداءٌ مشروع ومحروس. العدّ يمنع الإضافة ولا يثبت الحراسة.
+   *
+   * القراءة تمرّ بـ`progressRequestPath` (مُختبَرة أعلاه)، وكل كتابة داخل
+   * خطّاف (`useEffect`/`useCallback`) يبدأ بخروجٍ عند `preview`.
+   */
+  it('كل نداء لمسار التسجيلات خلف حارس المعاينة', () => {
+    const sites = [...code.matchAll(/['"`]\/enrollments\//g)].map((m) => m.index ?? 0)
+    expect(sites.length).toBeGreaterThan(0)
+    for (const site of sites) {
+      const before = code.slice(0, site)
+      const hook = Math.max(before.lastIndexOf('useEffect('), before.lastIndexOf('useCallback('))
+      const fn = before.lastIndexOf('function progressRequestPath(')
+      if (fn > hook) {
+        // مسار القراءة: الدالّة نفسها تعيد null في المعاينة.
+        expect(code.slice(fn, site)).toContain('if (preview || !courseId) return null')
+        continue
+      }
+      expect(hook, `نداء تسجيلات خارج أي خطّاف عند ${site}`).toBeGreaterThan(-1)
+      expect(code.slice(hook, site)).toMatch(/if \([^)]*\bpreview\b[^)]*\) return/)
+    }
   })
 
   it('مسار المعاينة يطابق شكل مسار الطالب فلا تتفرّع بناة الروابط', () => {

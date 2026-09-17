@@ -338,7 +338,29 @@ describeE2E('مسار التعلّم (e2e)', () => {
       .expect(400);
   });
 
+  /**
+   * المدة يقيسها الخادم من لحظة فتح الدرس لا من رقم المتصفح: سحب الشريط إلى
+   * آخره (أو طلب مصنوع) كان يُكمل الدرس فوراً.
+   */
+  it('يرفض إكمالاً فورياً بعد فتح الدرس مهما ادّعى المتصفح', async () => {
+    await asStudent(http().post('/api/enrollments/progress'))
+      .send({ lessonId: videoLessonId, watchedSeconds: 0, completed: false })
+      .expect(201);
+    await asStudent(http().post('/api/enrollments/progress'))
+      .send({
+        lessonId: videoLessonId,
+        watchedSeconds: VIDEO_SECONDS,
+        completed: true,
+      })
+      .expect(400);
+  });
+
   it('يقبل الإكمال عند بلوغ عتبة المشاهدة ويحسب النسبة', async () => {
+    // مضى على فتح الدرس ما يكفي مشاهدته.
+    await prisma.lessonProgress.updateMany({
+      where: { lessonId: videoLessonId },
+      data: { createdAt: new Date(Date.now() - VIDEO_SECONDS * 1000) },
+    });
     const res = await asStudent(http().post('/api/enrollments/progress'))
       .send({
         lessonId: videoLessonId,
