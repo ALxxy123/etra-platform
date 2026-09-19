@@ -619,8 +619,22 @@ export function AboutPage() {
               لذلك صنعنا مساحةً تجمع التعلّم والمعسكرات والخبرات والمجتمع التقني
               السعودي في مكانٍ واحد.
             </p>
+            {/*
+              العلم صورةٌ متجهة لا رمزاً تعبيرياً: ويندوز لا يملك محارف أعلام
+              (Regional Indicator)، فرمز علم السعودية يظهر عنده حرفين «SA» في
+              مربّع — أي علمٌ مكسور لدى أكثر زوّار المنصة. والمتجه يبقى حادّاً
+              في كل شاشة وموحَّد الشكل في كل نظام.
+            */}
             <p className="about-page__manifesto-sign">
-              إترا — منّا، وللقادم منّا. <span aria-hidden>🇸🇦</span>
+              إترا — منّا، وللقادم منّا.{" "}
+              <img
+                className="saudi-flag"
+                src="/illustrations/national-day-flag.svg"
+                alt=""
+                width={28}
+                height={19}
+                decoding="async"
+              />
             </p>
           </div>
           <div className="about-page__split about-grid">

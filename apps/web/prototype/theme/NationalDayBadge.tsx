@@ -8,8 +8,9 @@ export function NationalDayBadge() {
         className="national-day-flag"
         src="/illustrations/national-day-flag.svg"
         alt=""
-        width={24}
-        height={16}
+        width={28}
+        height={19}
+        decoding="async"
       />{" "}
       همّة تقنية لوطن طموح
     </span>

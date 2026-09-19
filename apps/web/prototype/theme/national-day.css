@@ -1,146 +1,24 @@
 /* Every override is seasonal. The original styles stay intact for rollback. */
-.national-day-showcase-wrap {
-  display: contents;
-}
 .national-day-dashboard:empty {
   display: none;
 }
-.national-reference {
-  display: none;
-}
-.national-reference-posters {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 700 / 510;
-  overflow: hidden;
-}
-.national-reference-posters img {
-  position: absolute;
-  width: 207.142857%;
-  max-width: none;
-  height: auto;
-  left: -0.714286%;
-  top: -8.823529%;
-}
-@media (min-width: 1000px) {
-  [data-national-home] {
-    position: relative;
-  }
-  [data-national-home] .editorial-header,
-  [data-national-home] .home-hero--seasonal-mobile {
-    display: none;
-  }
-  [data-national-home] .national-reference {
-    display: block;
-    position: relative;
-    width: 100%;
-    aspect-ratio: 1430 / 582;
-    overflow: hidden;
-    background: #fffdf9;
-  }
-  .national-reference__image {
-    position: absolute;
-    width: 101.398601%;
-    max-width: none;
-    height: auto;
-    left: -0.34965%;
-    top: -7.731959%;
-    pointer-events: none;
-  }
-  .national-reference__accessible {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .national-reference__link {
-    position: absolute;
-    border-radius: 12px;
-  }
-  .national-reference__link:focus-visible {
-    outline: 3px solid #237553;
-    outline-offset: 4px;
-  }
-  .national-reference__finder {
-    left: 86.5035%;
-    top: 70.1031%;
-    width: 11.3287%;
-    height: 9.2784%;
-  }
-  .national-reference__browse {
-    left: 74.7552%;
-    top: 70.1031%;
-    width: 10.8392%;
-    height: 9.2784%;
-  }
-  .national-reference__programmes {
-    left: 10.2797%;
-    top: 23.1959%;
-    width: 29.021%;
-    height: 48.9691%;
-  }
-  html[data-season="national-day"]
-    [data-national-home]
-    .editorial-announcement__inner {
-    min-height: 45px;
-    height: 45px;
-    padding-block: 0;
-    gap: 12px;
-    font-size: clamp(13px, 1.24vw, 18px);
-    font-weight: 700;
-  }
-  [data-national-home] .editorial-announcement__separator {
-    display: none;
-  }
-  html[data-season="national-day"]
-    [data-national-home]
-    .editorial-announcement
-    a {
-    min-height: 32px;
-    font-size: 13px;
-    order: 1;
-  }
-  /* The source contains the chat button. Keep the real widget precisely over
-     it, with a transparent trigger; its dialog remains live and accessible. */
-  [data-national-home] .public-chat {
-    position: absolute;
-    top: calc(45px + (100vw - 10px) * 526 / 1430 - 10px);
-    bottom: auto;
-    height: auto;
-    left: 1.678322%;
-    display: block;
-  }
-  [data-national-home] .public-chat__fab {
-    width: calc(100vw * 56 / 1430);
-    height: calc(100vw * 56 / 1430);
-    background: transparent;
-    border-color: transparent;
-    box-shadow: none;
-  }
-  [data-national-home] .public-chat__fab-icon {
-    opacity: 0;
-  }
-  [data-national-home] .public-chat__panel {
-    position: fixed;
-    top: auto;
-    bottom: 78px;
-    left: 24px;
-  }
-  [data-national-home] .public-chat__fab:focus-visible {
-    outline: 3px solid #237553;
-    outline-offset: 4px;
-  }
-}
+/* العلم رمزٌ رسمي: تُحفظ نسبته ٣:٢ ولا يُقصّ ولا يُشوَّه. الشهادة خطٌّ دقيق،
+   فالحجم الصغير جداً يميّعها — ٢٨×١٩ أدنى ما يبقيها مقروءة، مع حدٍّ رفيع
+   يفصل الأخضر عن الخلفية الفاتحة بدل أن يذوب فيها.
+
+   `saudi-flag` هو الاسم الدائم: العلم يُستعمل خارج الموسم (صفحة «عن إترا»)،
+   فلا يصحّ أن يحمل اسم حملةٍ تنتهي. و`national-day-flag` يبقى مرادفاً حتى
+   لا تنكسر مواضع قائمة. */
+.saudi-flag,
 .national-day-flag {
   display: inline-block;
   vertical-align: middle;
   flex-shrink: 0;
-  width: 30px;
-  height: 20px;
+  width: 28px;
+  height: 19px;
   object-fit: contain;
-  border-radius: 0;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #ffffff2e inset;
   margin-inline-end: 4px;
 }
 html[data-season="national-day"] {
@@ -201,18 +79,22 @@ html[data-season="national-day"] .home-hero {
   background:
     radial-gradient(ellipse at 12% 35%, #efe7f8 0%, transparent 50%), #fffefb;
 }
+/* خريطة المملكة: كانت مرسومةً داخل صورة الهيرو، وصارت طبقةً مستقلة خلفه.
+   موضعها وسط الهيرو — بين عمود النص ورزمة الأغلفة — لأن الطرفين مشغولان،
+   والوسط هو الفراغ الوحيد الذي يسعها كاملةً بلا قصّ. ولأنها زخرفة خلفية
+   يبقى `z-index: -1` مع `isolation` على الأب فلا تعلو على نصّ أبداً. */
 html[data-season="national-day"] .home-hero::before {
   content: "";
   position: absolute;
   z-index: -1;
   pointer-events: none;
-  width: min(40vw, 520px);
-  aspect-ratio: 520 / 440;
-  left: 35%;
-  bottom: 0;
-  opacity: 0.45;
-  background: url("/illustrations/national-day-map.svg") center / contain
-    no-repeat;
+  width: min(46vw, 620px);
+  aspect-ratio: 1 / 1;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  opacity: 0.38;
+  background: url("/illustrations/saudi-map.png") center / contain no-repeat;
 }
 html[data-season="national-day"] .national-day-showcase-wrap {
   display: flex;
@@ -306,10 +188,10 @@ html[data-season="national-day"] ::selection {
     display: none;
   }
   html[data-season="national-day"] .home-hero::before {
-    width: 80vw;
-    left: 5%;
-    bottom: 10%;
-    opacity: 0.25;
+    width: 88vw;
+    inset-inline-end: -14%;
+    top: 34%;
+    opacity: 0.1;
   }
   .national-day-offer {
     gap: 9px;
