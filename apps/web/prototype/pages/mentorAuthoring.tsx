@@ -153,6 +153,14 @@ export function MentorContentEditor() {
     lessonId?: string;
     draft: LessonDraft;
   } | null>(null);
+  /*
+   * مرفقٌ رُفع ملفه وامتلأ رابطه ولم يُضغط له «إضافة مرفق» بعد.
+   *
+   * الحفظ يُفرّغ `editingLesson` فيُسقط `LessonResources` بحالته كلها — ومعها
+   * الرابط. فلو حُفظ الدرس هنا لضاع الملف في R2 بلا سجل يشير إليه: لا يراه
+   * الطالب في الدرس ولا المرشد في لوحته، ويظنّ أنه سلّمه.
+   */
+  const [pendingResource, setPendingResource] = useState(false);
 
   const load = useCallback(async () => {
     if (!courseId) {
@@ -254,6 +262,17 @@ export function MentorContentEditor() {
     const { moduleId, lessonId, draft } = editingLesson;
     if (draft.title.trim().length < 2) {
       setNotice({ tone: "error", text: "عنوان الدرس يحتاج حرفين على الأقل" });
+      return;
+    }
+    /*
+     * الحفظ يُغلق المحرّر، وإغلاقه يمحو المرفق المرفوع الذي لم يُضَف. نوقفه
+     * هنا بدل أن نبتلع الملف صامتين — الرسالة تقول للمرشد أين الزرّ بالضبط.
+     */
+    if (pendingResource) {
+      setNotice({
+        tone: "error",
+        text: "رفعتَ ملفاً ولم تُضِفه بعد — اضغط «إضافة مرفق» أسفل النموذج، ثم احفظ الدرس.",
+      });
       return;
     }
     void run(
@@ -497,7 +516,17 @@ export function MentorContentEditor() {
                 <button
                   type="button"
                   className="mentor-link-btn"
-                  onClick={() => setEditingLesson(null)}
+                  onClick={() => {
+                    if (
+                      pendingResource &&
+                      !window.confirm(
+                        "رفعتَ ملفاً ولم تُضِفه مرفقاً. الإلغاء يُهمله — أتريد المتابعة؟",
+                      )
+                    )
+                      return;
+                    setPendingResource(false);
+                    setEditingLesson(null);
+                  }}
                 >
                   إلغاء
                 </button>
@@ -515,11 +544,17 @@ export function MentorContentEditor() {
                   }
                   onSave={saveLesson}
                 />
+                {/*
+                  `key` بالدرس يُعيد بناء المكوّن عند الانتقال لدرسٍ آخر: بدونه
+                  يبقى ملفٌ رُفع لدرسٍ معلّقاً في الحقل فيُضاف للدرس التالي.
+                */}
                 <LessonResources
+                  key={editingLesson.lessonId}
                   lessonId={editingLesson.lessonId}
                   resources={editingLessonResources}
                   busy={busy}
                   run={run}
+                  onPendingChange={setPendingResource}
                 />
               </>
             ) : (
@@ -546,17 +581,32 @@ function LessonResources({
   resources,
   busy,
   run,
+  onPendingChange,
 }: {
   lessonId?: string;
   resources: LessonResource[];
   busy: boolean;
   run: (action: () => Promise<unknown>, ok: string) => Promise<void>;
+  /** يُعلم الأب بملفٍ رُفع ولم يُضَف، كي لا يُغلق المحرّر فوقه. */
+  onPendingChange: (pending: boolean) => void;
 }) {
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [touched, setTouched] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  /** ملفٌ رُفع في هذه الجلسة — يميّزه عن رابطٍ لُصق يدوياً. */
+  const [uploaded, setUploaded] = useState(false);
+
+  /*
+   * ما دام الملف مرفوعاً ولم يُضَف، فإغلاق المحرّر يُضيعه. نُبقي الأب على
+   * علمٍ بذلك، ونُطفئ العلم عند إزالة المكوّن فلا يبقى قفلاً بعد رحيله.
+   */
+  const pending = uploaded && Boolean(url.trim());
+  useEffect(() => {
+    onPendingChange(pending);
+  }, [pending, onPendingChange]);
+  useEffect(() => () => onPendingChange(false), [onPendingChange]);
 
   /**
    * يرفع الملف المختار ثم يملأ حقل الرابط بنتيجته — لا يُنشئ المرفق بنفسه.
@@ -570,6 +620,7 @@ function LessonResources({
       setUrl(await uploadFileToStorage(file));
       if (!title.trim()) setTitle(file.name);
       setTouched(false);
+      setUploaded(true);
     } catch (error) {
       setUploadError(backendErrorMessage(error, "تعذّر رفع الملف."));
     } finally {
@@ -599,6 +650,7 @@ function LessonResources({
       setTitle("");
       setUrl("");
       setTouched(false);
+      setUploaded(false);
     }, "أُضيف المرفق.");
   }
 
@@ -686,6 +738,17 @@ function LessonResources({
       {uploadError ? (
         <p className="mentor-error-line" role="alert">
           {uploadError}
+        </p>
+      ) : null}
+
+      {/*
+        الرفع يملأ الرابط ولا يُنشئ المرفق. بدون هذا السطر يرى المرشد ملفه
+        «مرفوعاً» فيحفظ الدرس ويمضي — والملف لم يُسجَّل في الدرس إطلاقاً.
+      */}
+      {pending ? (
+        <p className="mentor-hint-box" role="status">
+          رُفع الملف لكن <strong>لم يُضَف المرفق بعد</strong> — اضغط «إضافة
+          مرفق» ليظهر في الدرس. حفظ الدرس وحده لا يضيفه.
         </p>
       ) : null}
 
