@@ -98,7 +98,7 @@ export function PublicHeader() {
           <span className="editorial-announcement__separator" aria-hidden>
             ·
           </span>
-          <Link to="/store/products">استعرض البرامج</Link>
+          <Link to="/store/products">{NATIONAL_DAY_ENABLED ? 'احجز مقعدك' : 'استعرض البرامج'}</Link>
         </div>
       </aside>
 

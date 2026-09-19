@@ -19,9 +19,10 @@ import { MentorRail, type EditorialMentor } from "./MentorRail";
 import { HeroShowcase } from "./HeroShowcase";
 import { NationalDayBadge } from "../../theme/NationalDayBadge";
 import {
-  NATIONAL_DAY_ENABLED,
-  NATIONAL_DAY_CODE,
-} from "../../theme/national-day";
+  NationalDayHero,
+  NationalDayPosters,
+} from "../../theme/NationalDayHero";
+import { NATIONAL_DAY_ENABLED } from "../../theme/national-day";
 import { ProgrammeFinder } from "./ProgrammeFinder";
 import "./landing-editorial.css";
 
@@ -138,7 +139,11 @@ export function LandingPage() {
 
   return (
     <div className="editorial-landing">
-      <section className="home-hero" aria-labelledby="etra-intro-title">
+      {NATIONAL_DAY_ENABLED ? <NationalDayHero /> : null}
+      <section
+        className={`home-hero${NATIONAL_DAY_ENABLED ? " home-hero--seasonal-mobile" : ""}`}
+        aria-labelledby="etra-intro-title"
+      >
         <div className="editorial-frame home-hero__grid">
           <div className="home-hero__copy">
             <NationalDayBadge />
@@ -169,25 +174,14 @@ export function LandingPage() {
           </div>
 
           <div className="national-day-showcase-wrap">
-            <HeroShowcase
-              bootcamps={bootcamps.data}
-              ready={bootcamps.status === "success"}
-            />
             {NATIONAL_DAY_ENABLED ? (
-              <Link className="national-day-offer" to="/store/products">
-                <img
-                  className="national-day-flag"
-                  src="/illustrations/national-day-flag.svg"
-                  alt=""
-                  width={24}
-                  height={16}
-                />
-                <span>
-                  نحتفي بطموحك <strong>خصم يصل إلى 30%</strong>
-                </span>
-                <bdi>{NATIONAL_DAY_CODE}</bdi>
-              </Link>
-            ) : null}
+              <NationalDayPosters />
+            ) : (
+              <HeroShowcase
+                bootcamps={bootcamps.data}
+                ready={bootcamps.status === "success"}
+              />
+            )}
           </div>
         </div>
       </section>
