@@ -5,6 +5,7 @@ import { RouteFallback } from '../lib/lazyRoute'
 import './PublicLayout.css'
 import { PublicFooter } from './public/PublicFooter'
 import { PublicHeader } from './public/PublicHeader'
+import { NATIONAL_DAY_ENABLED } from '../theme/national-day'
 import './public/public-shell.css'
 
 const AUTH_NO_FOOTER_PATHS = new Set(['/login', '/register', '/reset-password'])
@@ -29,7 +30,7 @@ export function PublicLayout() {
    * خاطئة للوحة: كانت تظهر شريطاً بيجاً أسفلها.
    */
   return (
-    <div className={isDashboardPath ? 'public-layout public-layout--dash' : 'public-layout'}>
+    <div data-national-home={NATIONAL_DAY_ENABLED && location.pathname === '/' ? '' : undefined} className={isDashboardPath ? 'public-layout public-layout--dash' : 'public-layout'}>
       {/*
         `DashboardLayout` يُصيّر `<main id="main-content">` ورابط تخطٍّ خاصّين
         به. فلو صيّرناهما هنا أيضاً لنتج على كل صفحة لوحة عنصرا `<main>`

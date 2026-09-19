@@ -8,6 +8,8 @@ import {
   type PlaybackClock,
 } from '../components/YouTubeVideo/YouTubeVideo'
 import { youtubeVideoId } from '../lib/youtubePlayer'
+import { BunnyVideo } from '../components/BunnyVideo'
+import { createProgressSaver, watchDelta } from '../lib/lessonWatch'
 import {
   backendErrorMessage,
   backendGet,
@@ -444,8 +446,7 @@ function requiredSeconds(lesson: CourseLesson): number {
  *
  * لدرس Bunny نقرأ الوقت من عنصر `<video>`، ولدرس YouTube من ساعة المشغّل
  * (`clockRef`) — وهي موضع التشغيل الحقيقي لا الزمن الجاري، فالمتوقّف لا يُحتسب.
- * ويبقى العدّ بالزمن الفعلي احتياطاً حين لا مصدر لأيّهما (إطار Bunny مثلاً):
- * تقدير محافظ لا يمنح إكمالاً لدرس لم يُفتح.
+ * لا مصدر = لا مشاهدة؛ القفز في شريط التشغيل لا يزيد الوقت المحتسب.
  */
 function useWatchTimer(lesson: CourseLesson | undefined, initialSeconds: number) {
   const [seconds, setSeconds] = useState(initialSeconds)
@@ -458,18 +459,23 @@ function useWatchTimer(lesson: CourseLesson | undefined, initialSeconds: number)
 
   useEffect(() => {
     if (!lesson || lesson.durationSeconds <= 0) return
+    let previous: number | null = null
+    let lastTick = performance.now()
     const tick = window.setInterval(() => {
-      if (document.visibilityState !== 'visible') return
+      const now = performance.now()
+      const elapsed = (now - lastTick) / 1000
+      lastTick = now
       const source: PlaybackClock | null = videoRef.current ?? clockRef.current
-      if (source && !source.paused && Number.isFinite(source.currentTime)) {
-        setSeconds((s) => Math.max(s, Math.floor(source.currentTime)))
+      if (document.visibilityState !== 'visible') {
+        previous = null
         return
       }
-      if (source) return
-      setSeconds((s) => s + 1)
+      const delta = lesson.type === 'VIDEO' ? watchDelta(source, previous, elapsed) : Math.min(elapsed, 1)
+      previous = source?.currentTime ?? null
+      if (delta > 0) setSeconds((s) => Math.min(lesson.durationSeconds, s + delta))
     }, 1000)
     return () => window.clearInterval(tick)
-  }, [lesson?.id, lesson?.durationSeconds])
+  }, [lesson?.id, lesson?.durationSeconds, lesson?.type])
 
   return { seconds, videoRef, clockRef }
 }
@@ -529,13 +535,7 @@ function LessonMedia({
     if (playback.data?.url) {
       return (
         <div className="learn-video-wrapper">
-          <iframe
-            className="learn-video-frame"
-            src={playback.data.url}
-            title={lesson.title}
-            allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-            allowFullScreen
-          />
+          <BunnyVideo url={playback.data.url} title={lesson.title} clockRef={clockRef} />
         </div>
       )
     }
@@ -579,7 +579,12 @@ function LessonMedia({
   return <p className="student-empty-line">لم يُرفَع فيديو هذا الدرس بعد.</p>
 }
 
-export function StudentLessonPage({
+export function StudentLessonPage(props: LearnViewProps = {}) {
+  const { courseId, lessonId } = useParams<{ courseId: string; lessonId: string }>()
+  return <StudentLessonContent key={`${courseId}:${lessonId}:${Boolean(props.preview)}`} {...props} />
+}
+
+function StudentLessonContent({
   preview = false,
   basePath = STUDENT_BASE_PATH,
   backTo = STUDENT_BACK_TO,
@@ -626,21 +631,36 @@ export function StudentLessonPage({
    * يسجّل فتح الدرس في الخادم مرة واحدة. الخادم يقيس مدة المشاهدة من هذه
    * اللحظة ولا يقبل الإكمال بدونها — العدّاد في المتصفح يُعرض فقط ولا يُصدَّق.
    */
-  const startedRef = useRef<string | null>(null)
+  const saverRef = useRef<ReturnType<typeof createProgressSaver> | null>(null)
   const progressReady = progress.state === 'ready'
   useEffect(() => {
-    if (!lesson || preview || !progressReady || savedProgress) return
-    if (lesson.durationSeconds <= 0 || startedRef.current === lesson.id) return
-    startedRef.current = lesson.id
-    void backendPost('/enrollments/progress', {
-      lessonId: lesson.id,
-      watchedSeconds: 0,
-      completed: false,
+    if (!lesson || preview || !progressReady || alreadyDone) return
+    const saver = createProgressSaver((watchedSeconds) => backendPost('/enrollments/progress', {
+      lessonId: lesson.id, watchedSeconds, completed: false,
+    }, true, { keepalive: true }), savedProgress?.watchedSeconds ?? 0)
+    saverRef.current = saver
+    const flush = () => { void saver.flush().then(() => {
+      setNotice((current) => current?.text === 'تعذّر حفظ المشاهدة مؤقتاً — سنعيد المحاولة تلقائياً.' ? null : current)
     }).catch(() => {
-      // إعادة المحاولة عند الإكمال تُظهر للطالب رسالة الخادم إن لزم.
-      startedRef.current = null
-    })
-  }, [lesson, preview, progressReady, savedProgress])
+      setNotice({ tone: 'error', text: 'تعذّر حفظ المشاهدة مؤقتاً — سنعيد المحاولة تلقائياً.' })
+    }) }
+    flush()
+    const timer = window.setInterval(flush, 15_000)
+    const hidden = () => { if (document.visibilityState === 'hidden') flush() }
+    document.addEventListener('visibilitychange', hidden)
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', hidden)
+      window.removeEventListener('pagehide', flush)
+      void saver.flush().catch(() => undefined)
+      if (saverRef.current === saver) saverRef.current = null
+    }
+  }, [lesson, preview, progressReady, alreadyDone, savedProgress])
+
+  useEffect(() => {
+    saverRef.current?.update(seconds)
+  }, [seconds])
 
   const needed = lesson ? requiredSeconds(lesson) : 0
   const canComplete = !lesson ? false : needed === 0 || seconds >= needed
@@ -651,9 +671,10 @@ export function StudentLessonPage({
     setSaving(true)
     setNotice(null)
     try {
+      await saverRef.current?.flush()
       const result = await backendPost<{ progressPercent: number; completed: boolean }>(
         '/enrollments/progress',
-        { lessonId: lesson.id, watchedSeconds: seconds, completed: true },
+        { lessonId: lesson.id, watchedSeconds: Math.floor(seconds), completed: true },
       )
       progress.reload()
       track(AnalyticsEvent.LESSON_COMPLETED, {
@@ -779,7 +800,7 @@ export function StudentLessonPage({
         </aside>
 
         <article className="student-panel student-player-panel">
-          <LessonMedia lesson={lesson} videoRef={videoRef} clockRef={clockRef} />
+          <LessonMedia key={lesson.id} lesson={lesson} videoRef={videoRef} clockRef={clockRef} />
 
           {lesson.description ? (
             <p className="learn-lesson__desc">{lesson.description}</p>

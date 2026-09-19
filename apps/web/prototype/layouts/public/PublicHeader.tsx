@@ -2,6 +2,7 @@ import { Menu, ShoppingBag, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Logo } from '../../components/Logo/Logo'
+import { NATIONAL_DAY_ENABLED, NATIONAL_DAY_CODE } from '../../theme/national-day'
 import { logoutEverywhere } from '../../lib/backendClient'
 import {
   authedCartCount,
@@ -91,13 +92,13 @@ export function PublicHeader() {
         في الكود، فيظهر حتى حين لا تكون أي دفعة مفتوحة. حالة المقاعد يعرفها
         الباكند وحده، فبقي الشريط تعريفاً بالبرامج لا وعداً بتسجيل مفتوح.
       */}
-      <aside className="editorial-announcement" aria-label="تعريف بالبرامج">
+      <aside className="editorial-announcement" aria-label={NATIONAL_DAY_ENABLED ? 'عروض اليوم الوطني السعودي 96' : 'تعريف بالبرامج'}>
         <div className="editorial-announcement__inner">
-          <span>معسكرات وورش وإرشاد بالعربية</span>
+          <span>{NATIONAL_DAY_ENABLED ? <><img className="national-day-flag" src="/illustrations/national-day-flag.svg" alt="" width={24} height={16} /> عروض اليوم الوطني 96: خصم يصل إلى 30% على المسارات التقنية | كود: <bdi>{NATIONAL_DAY_CODE}</bdi></> : 'معسكرات وورش وإرشاد بالعربية'}</span>
           <span className="editorial-announcement__separator" aria-hidden>
             ·
           </span>
-          <Link to="/store/products">استعرض البرامج</Link>
+          <Link to="/store/products">{NATIONAL_DAY_ENABLED ? 'احجز مقعدك' : 'استعرض البرامج'}</Link>
         </div>
       </aside>
 

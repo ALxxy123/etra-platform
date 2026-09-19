@@ -359,10 +359,13 @@ export class SessionsService {
       throw new BadRequestException('لا يمكن إنهاء جلسة ملغاة');
     }
 
-    for (const [studentId, attended] of Object.entries(dto.attendance ?? {})) {
+    const attendance = Object.entries(dto.attendance ?? {});
+    for (const [studentId] of attendance) {
       if (!session.participants.some((p) => p.studentId === studentId)) {
         throw new BadRequestException('أحد المعرّفات ليس مشاركاً في الجلسة');
       }
+    }
+    for (const [studentId, attended] of attendance) {
       await this.repository.setAttendance(id, studentId, attended);
     }
 

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 440" fill="none">
+  <defs><linearGradient id="wash" x2="1" y2="1"><stop stop-color="#247355"/><stop offset="1" stop-color="#6841aa"/></linearGradient>
+  <clipPath id="land"><path d="M65 75 112 55 140 80 205 90 258 113 285 152 308 155 320 187 343 207 355 233 421 252 454 292 437 329 342 354 277 367 239 352 203 333 181 300 159 281 145 246 119 216 106 184 89 163 77 129 54 113Z"/></clipPath></defs>
+  <path d="M65 75 112 55 140 80 205 90 258 113 285 152 308 155 320 187 343 207 355 233 421 252 454 292 437 329 342 354 277 367 239 352 203 333 181 300 159 281 145 246 119 216 106 184 89 163 77 129 54 113Z" fill="url(#wash)" fill-opacity=".12" stroke="#467e68" stroke-width="1.5"/>
+  <g clip-path="url(#land)" stroke="#6c5b91" stroke-opacity=".45"><path d="m45 90 128 48 91-57 49 109 145 104-181 70-54-153-123-32 59 104 118 81 48-127-111-26-41-73-4 145M83 82l76 201 154-93-139-52 103 226M100 179l114 32 44-98M159 283l166-46 112 92"/></g>
+  <g fill="#387957"><circle cx="173" cy="138" r="5"/><circle cx="100" cy="179" r="4"/><circle cx="159" cy="283" r="5"/><circle cx="214" cy="211" r="6"/><circle cx="313" cy="190" r="4"/><circle cx="325" cy="237" r="5"/><circle cx="277" cy="364" r="4"/></g>
+  <g stroke="#6c5b91" stroke-width="4" stroke-linecap="round"><path d="M248 267v-45m0 3q-23-28-41-4 23-8 41 4m0 0q22-28 41-4-23-8-41 4m0 0q-9-32-27-24m27 24q9-32 27-24M220 274q28 27 57 8m-57 0q28-19 57-9"/></g>
+</svg>

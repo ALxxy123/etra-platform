@@ -475,9 +475,10 @@ export class EnrollmentsService {
       existing?.watchedSeconds ?? 0,
       MAX_PLAYBACK_RATE * elapsedSeconds + WATCH_START_SLACK_SECONDS,
     );
-    const watchedSeconds = alreadyCompleted
-      ? Math.max(existing.watchedSeconds, input.watchedSeconds)
-      : Math.min(input.watchedSeconds, credibleSeconds);
+    const watchedSeconds = Math.max(
+      existing?.watchedSeconds ?? 0,
+      Math.min(input.watchedSeconds, credibleSeconds),
+    );
 
     if (input.completed && lesson.durationSeconds > 0 && !alreadyCompleted) {
       if (!existing) {
@@ -504,11 +505,20 @@ export class EnrollmentsService {
         completedAt: input.completed ? new Date() : null,
       },
       update: {
-        watchedSeconds,
         ...(input.completed && !alreadyCompleted
           ? { status: 'COMPLETED', completedAt: new Date() }
           : {}),
       },
+    });
+
+    // طلب قديم أو تبويب آخر لا يُنقص المشاهدة: المقارنة والكتابة ذريّتان.
+    await this.prisma.lessonProgress.updateMany({
+      where: {
+        enrollmentId: enrollment.id,
+        lessonId: input.lessonId,
+        watchedSeconds: { lt: watchedSeconds },
+      },
+      data: { watchedSeconds },
     });
 
     const [totalLessons, completedLessons] = await this.prisma.$transaction([
@@ -524,11 +534,11 @@ export class EnrollmentsService {
       }),
     ]);
 
+    const completed = totalLessons > 0 && completedLessons >= totalLessons;
     const progressPercent =
       totalLessons === 0
         ? 0
-        : Math.min(100, Math.round((completedLessons / totalLessons) * 100));
-    const completed = progressPercent >= 100;
+        : completed ? 100 : Math.min(99, Math.round((completedLessons / totalLessons) * 100));
 
     await this.prisma.enrollment.update({
       where: { id: enrollment.id },

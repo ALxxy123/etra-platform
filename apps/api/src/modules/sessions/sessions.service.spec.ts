@@ -394,6 +394,18 @@ describe('SessionsService.complete', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('يتحقق من كامل قائمة الحضور قبل تغيير أي طالب', async () => {
+    const setAttendance = vi.fn();
+    const { service } = build({
+      access: { ensureCanManage: vi.fn().mockResolvedValue(session) },
+      repository: { setAttendance },
+    });
+    await expect(service.complete(MENTOR, 'session-1', {
+      attendance: { s1: true, intruder: true },
+    } as never)).rejects.toBeInstanceOf(BadRequestException);
+    expect(setAttendance).not.toHaveBeenCalled();
+  });
+
   it('يرفض إنهاء جلسة ملغاة', async () => {
     const { service } = build({
       access: {

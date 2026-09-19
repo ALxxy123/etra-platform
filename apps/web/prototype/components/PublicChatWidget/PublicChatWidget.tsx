@@ -165,10 +165,10 @@ export function PublicChatWidget() {
   useEffect(() => {
     if (open) {
       wasOpen.current = true
-      closeRef.current?.focus()
+      closeRef.current?.focus({ preventScroll: true })
     } else if (wasOpen.current) {
       wasOpen.current = false
-      fabRef.current?.focus()
+      fabRef.current?.focus({ preventScroll: true })
     }
   }, [open])
 

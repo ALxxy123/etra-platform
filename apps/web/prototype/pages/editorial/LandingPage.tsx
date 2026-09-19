@@ -17,6 +17,12 @@ import { EditorialDerivedState } from "./EditorialDerivedState";
 import { FEATURED_MENTORS, normalizeMentorName } from "./featuredMentors";
 import { MentorRail, type EditorialMentor } from "./MentorRail";
 import { HeroShowcase } from "./HeroShowcase";
+import { NationalDayBadge } from "../../theme/NationalDayBadge";
+import {
+  NationalDayHero,
+  NationalDayPosters,
+} from "../../theme/NationalDayHero";
+import { NATIONAL_DAY_ENABLED } from "../../theme/national-day";
 import { ProgrammeFinder } from "./ProgrammeFinder";
 import "./landing-editorial.css";
 
@@ -133,9 +139,14 @@ export function LandingPage() {
 
   return (
     <div className="editorial-landing">
-      <section className="home-hero" aria-labelledby="etra-intro-title">
+      {NATIONAL_DAY_ENABLED ? <NationalDayHero /> : null}
+      <section
+        className={`home-hero${NATIONAL_DAY_ENABLED ? " home-hero--seasonal-mobile" : ""}`}
+        aria-labelledby="etra-intro-title"
+      >
         <div className="editorial-frame home-hero__grid">
           <div className="home-hero__copy">
+            <NationalDayBadge />
             <h1 id="etra-intro-title" className="home-hero__title">
               اعثر على برنامجك التقني، <span>وابدأ بما يناسبك.</span>
             </h1>
@@ -162,10 +173,16 @@ export function LandingPage() {
             </div>
           </div>
 
-          <HeroShowcase
-            bootcamps={bootcamps.data}
-            ready={bootcamps.status === "success"}
-          />
+          <div className="national-day-showcase-wrap">
+            {NATIONAL_DAY_ENABLED ? (
+              <NationalDayPosters />
+            ) : (
+              <HeroShowcase
+                bootcamps={bootcamps.data}
+                ready={bootcamps.status === "success"}
+              />
+            )}
+          </div>
         </div>
       </section>
 
@@ -195,8 +212,8 @@ export function LandingPage() {
               الجملة تقول ما يخرج به المتعلّم لا آلية العرض: «منشورة من
               المنصة» شأن إداري لا يعني القارئ.
             */}
-            معسكرات مباشرة بمواعيد معلنة، ومسجّلة تتعلّم فيها بالوقت المناسب
-            لك. اطّلع على المحتوى وطريقة التقديم في صفحة كل معسكر.
+            معسكرات مباشرة بمواعيد معلنة، ومسجّلة تتعلّم فيها بالوقت المناسب لك.
+            اطّلع على المحتوى وطريقة التقديم في صفحة كل معسكر.
           </SectionHead>
 
           {/*
@@ -315,8 +332,8 @@ export function LandingPage() {
       >
         <div className="editorial-frame">
           <SectionHead id="editorial-mentors-title" title="مرشدو إترا">
-            خبراء يمارسون المهنة اليوم، ينقلون للمتعلّم معايير سوق العمل
-            وأدواته كما هي، ويجهّزونه لفرصته الأولى بمشروع يثبت جاهزيته.
+            خبراء يمارسون المهنة اليوم، ينقلون للمتعلّم معايير سوق العمل وأدواته
+            كما هي، ويجهّزونه لفرصته الأولى بمشروع يثبت جاهزيته.
           </SectionHead>
           <EditorialDerivedState
             status={mentorsStatus}

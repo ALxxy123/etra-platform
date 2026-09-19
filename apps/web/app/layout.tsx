@@ -4,6 +4,8 @@ import { JetBrains_Mono } from 'next/font/google';
 import localFont from 'next/font/local';
 import { Providers } from './providers';
 import './globals.css';
+import { NATIONAL_DAY_ENABLED } from '../prototype/theme/national-day';
+import '../prototype/theme/national-day.css';
 import '../prototype/index.css';
 import '../prototype/layouts/PublicLayout.css';
 import '../prototype/theme/public-editorial.css';
@@ -115,7 +117,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="ar" dir="rtl" className={`${etraFont.variable} ${jetbrains.variable}`}>
+    <html lang="ar" dir="rtl" data-season={NATIONAL_DAY_ENABLED ? 'national-day' : undefined} className={`${etraFont.variable} ${jetbrains.variable}`}>
       <body>
         <Providers>{children}</Providers>
       </body>

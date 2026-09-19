@@ -232,7 +232,7 @@ describe('EnrollmentsService.updateLessonProgress', () => {
    */
   describe('مدة المشاهدة يحكم بها الخادم', () => {
     const DURATION = 600;
-    function build(progressRow: unknown, now = Date.now()) {
+    function build(progressRow: unknown, now = Date.now(), total = 10, done = 1) {
       const upsert = vi.fn().mockResolvedValue({});
       const service = serviceWithPrisma({
         lesson: {
@@ -242,7 +242,7 @@ describe('EnrollmentsService.updateLessonProgress', () => {
             deletedAt: null,
             module: { courseId: 'course-1', deletedAt: null },
           }),
-          count: vi.fn().mockResolvedValue(10),
+          count: vi.fn().mockResolvedValue(total),
         },
         enrollment: {
           findUnique: vi.fn().mockResolvedValue({
@@ -258,7 +258,8 @@ describe('EnrollmentsService.updateLessonProgress', () => {
         lessonProgress: {
           findUnique: vi.fn().mockResolvedValue(progressRow),
           upsert,
-          count: vi.fn().mockResolvedValue(1),
+          updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+          count: vi.fn().mockResolvedValue(done),
         },
         $transaction: vi.fn(async (queries: Promise<unknown>[]) => Promise.all(queries)),
       });
@@ -274,6 +275,20 @@ describe('EnrollmentsService.updateLessonProgress', () => {
 
     afterEach(() => vi.useRealTimers());
     beforeEach(() => vi.useFakeTimers());
+
+    it('لا يمحو طلب قديم مدة مشاهدة محفوظة', async () => {
+      const { service, upsert } = build({ ...secondsAgo(600), watchedSeconds: 300 });
+      await service.updateLessonProgress('student-1', { lessonId: 'lesson-1', watchedSeconds: 0, completed: false });
+      expect(upsert.mock.calls[0]![0].create.watchedSeconds).toBe(300);
+      expect(upsert.mock.calls[0]![0].update).not.toHaveProperty('watchedSeconds');
+    });
+
+    it('لا يكمل المعسكر بتقريب ٢٠٠ من ٢٠١ درس إلى مئة بالمئة', async () => {
+      const { service } = build(secondsAgo(600), Date.now(), 201, 200);
+      await expect(service.updateLessonProgress('student-1', complete)).resolves.toEqual({
+        progressPercent: 99, completed: false,
+      });
+    });
 
     it('يرفض الإكمال بلا فتحٍ مسجَّل للدرس', async () => {
       const { service } = build(null);
