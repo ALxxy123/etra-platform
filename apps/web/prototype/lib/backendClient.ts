@@ -158,8 +158,9 @@ export async function backendPost<T>(
   path: string,
   body: unknown,
   auth = true,
+  options: { keepalive?: boolean } = {},
 ): Promise<T> {
-  return backendWrite<T>('POST', path, body, auth)
+  return backendWrite<T>('POST', path, body, auth, options)
 }
 
 export async function backendPatch<T>(
@@ -209,6 +210,7 @@ async function backendWrite<T>(
   path: string,
   body: unknown,
   auth: boolean,
+  options: { keepalive?: boolean } = {},
 ): Promise<T> {
   const res = await withSessionRetry(
     path,
@@ -218,6 +220,7 @@ async function backendWrite<T>(
       if (token) headers.Authorization = `Bearer ${token}`
       return fetch(`${API_URL}${path}`, {
         method,
+        keepalive: options.keepalive,
         credentials: 'include',
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
