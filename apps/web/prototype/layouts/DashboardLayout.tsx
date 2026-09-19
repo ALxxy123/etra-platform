@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { AnnouncementBanner } from '../components/AnnouncementBanner/AnnouncementBanner'
+import { NationalDayBadge } from '../theme/NationalDayBadge'
 import { RouteFallback } from '../lib/lazyRoute'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Home, LogOut, Menu, X } from 'lucide-react'
@@ -237,6 +238,7 @@ export function DashboardLayout() {
         </div>
 
         <div className="dash-main-wrap">
+          <div className="national-day-dashboard"><NationalDayBadge /></div>
           <main id="main-content" className="dash-content">
             {/*
               الإعلانات أعلى المحتوى في كل لوحة: الخادم يرشّحها بدور القارئ

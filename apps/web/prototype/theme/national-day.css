@@ -1,0 +1,190 @@
+/* Every override is seasonal. The original styles stay intact for rollback. */
+.national-day-showcase-wrap {
+  display: contents;
+}
+.national-day-dashboard:empty {
+  display: none;
+}
+.national-day-flag {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+  border-radius: 2px;
+}
+html[data-season="national-day"] {
+  --color-primary: #5234b7;
+  --color-gradient: linear-gradient(120deg, #26765c, #5234b7);
+  --bg-section-alt: #f0f7f3;
+  --bg-section-gray: #f5f8f5;
+  --bg-table-header: #edf5ef;
+  --bg-table-hover: #f2f8f4;
+  --border-focus: #26765c;
+  --border-default: #dce8df;
+  --shadow-card-hover: 0 10px 28px rgba(35, 115, 83, 0.14);
+}
+html[data-season="national-day"] .public-layout {
+  --etra-public-paper: #f7f8f2;
+  --etra-public-paper-bright: #fffefb;
+  --etra-public-rule: rgba(35, 115, 83, 0.2);
+}
+html[data-season="national-day"] .editorial-announcement {
+  background: linear-gradient(105deg, #247c60 0%, #377d7e 40%, #6140ac 100%);
+  color: #fff;
+}
+html[data-season="national-day"] .editorial-announcement__inner {
+  padding-block: 5px;
+}
+html[data-season="national-day"] .editorial-announcement a {
+  min-height: 32px;
+  border-radius: 8px;
+  background: #f5f0ff;
+  color: #33235e;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+html[data-season="national-day"] .editorial-announcement bdi {
+  font-weight: 800;
+}
+html[data-season="national-day"] .editorial-announcement__separator {
+  color: #d6ede1;
+}
+.national-day-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  padding: 6px 16px;
+  margin-bottom: 18px;
+  border: 1px solid #408366;
+  border-radius: 999px;
+  color: #226246;
+  background: #e5f1e8;
+  font-size: clamp(12px, 1.3vw, 17px);
+  font-weight: 700;
+  line-height: 1.6;
+}
+html[data-season="national-day"] .home-hero {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 12% 35%, #efe7f8 0%, transparent 50%), #fffefb;
+}
+html[data-season="national-day"] .home-hero::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  width: min(40vw, 520px);
+  aspect-ratio: 520 / 440;
+  left: 35%;
+  bottom: 0;
+  opacity: 0.45;
+  background: url("/illustrations/national-day-map.svg") center / contain
+    no-repeat;
+}
+html[data-season="national-day"] .national-day-showcase-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  justify-content: center;
+  position: relative;
+}
+.national-day-offer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 12px 20px;
+  margin: -12px 12px 18px;
+  z-index: 1;
+  border: 1px solid #c9e1d1;
+  border-radius: 16px;
+  background: #fffefbf2;
+  color: #226246;
+  box-shadow: 0 12px 32px #22624614;
+  text-decoration: none;
+  font-size: 13px;
+}
+.national-day-offer strong {
+  display: block;
+  font-size: 16px;
+}
+.national-day-offer bdi {
+  padding: 7px 12px;
+  border: 1px dashed #408366;
+  border-radius: 8px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+html[data-season="national-day"] .editorial-button--primary {
+  border-color: #619a7e;
+  box-shadow: 0 10px 24px -9px #278c67a6;
+}
+html[data-season="national-day"] .editorial-button--secondary {
+  border-color: #408366;
+}
+html[data-season="national-day"] .home-hero__pillars li {
+  border-color: #dce8df;
+}
+html[data-season="national-day"] .editorial-header__nav-link--active {
+  color: #226246;
+}
+html[data-season="national-day"] .editorial-collaborate {
+  background: linear-gradient(110deg, #246c53, #5234b7);
+}
+html[data-season="national-day"] .editorial-mentors {
+  background:
+    radial-gradient(ellipse at top right, #234d3b, transparent 65%), #111016;
+}
+html[data-season="national-day"] .editorial-footer {
+  border-top: 3px solid #42866a;
+  background: linear-gradient(120deg, #eef5ef, #f4eff9);
+}
+html[data-season="national-day"] .dash-shell {
+  background:
+    radial-gradient(ellipse at top right, #e7f3eb, transparent 55%), #f8f7fb;
+}
+html[data-season="national-day"] .dash-sidebar {
+  border-inline-end-color: #c9dfd1;
+  background: linear-gradient(180deg, #f1f8f3, #fff 60%);
+}
+html[data-season="national-day"] .dash-sidebar__link--active {
+  background: #e4f1e8;
+  color: #226246;
+}
+.national-day-dashboard {
+  padding: 18px 24px 0;
+}
+.national-day-dashboard .national-day-badge {
+  margin: 0;
+}
+html[data-season="national-day"] ::selection {
+  background: #d8ebdf;
+  color: #184d37;
+}
+@media (max-width: 640px) {
+  html[data-season="national-day"] .editorial-announcement__inner {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding-block: 8px;
+    font-size: 12px;
+  }
+  html[data-season="national-day"] .editorial-announcement__separator {
+    display: none;
+  }
+  html[data-season="national-day"] .home-hero::before {
+    width: 80vw;
+    left: 5%;
+    bottom: 10%;
+    opacity: 0.25;
+  }
+  .national-day-offer {
+    gap: 9px;
+    padding: 10px 14px;
+    margin-top: 4px;
+  }
+  .national-day-dashboard {
+    padding: 14px 16px 0;
+  }
+}
