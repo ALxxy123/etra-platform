@@ -164,12 +164,10 @@ export function LandingPage() {
             </div>
           </div>
 
-          <div className="national-day-showcase-wrap">
-            <HeroShowcase
-              bootcamps={bootcamps.data}
-              ready={bootcamps.status === "success"}
-            />
-          </div>
+          <HeroShowcase
+            bootcamps={bootcamps.data}
+            ready={bootcamps.status === "success"}
+          />
         </div>
       </section>
 
