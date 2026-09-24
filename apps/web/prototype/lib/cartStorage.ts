@@ -36,6 +36,20 @@ export function isEtraSessionAuthed(): boolean {
   return sessionStorage.getItem(AUTH_KEY) === '1'
 }
 
+/**
+ * هل دخل أحدٌ من هذا المتصفّح ولم يخرج؟ الدور يُحفظ في `localStorage` عند كل
+ * دخول ويُمسح عند الخروج، فهو قرينة كعكة تحديث قد تكون حيّة — بلاها لا معنى
+ * لنداء `/auth/refresh` من زائر لم يدخل قط (٤٠١ مضمون في كل تحميل).
+ */
+export function hadEtraSession(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    return localStorage.getItem(ROLE_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
 export function startEtraSession(role: EtraUserRole) {
   sessionStorage.setItem(AUTH_KEY, '1')
   setEtraRole(role)

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  hadEtraSession,
   logoutEtraSession,
   readBackendAccessToken,
   readBackendUser,
@@ -74,11 +75,19 @@ export function tryRefreshSession(): Promise<boolean> {
         credentials: 'include',
       })
       if (!res.ok) return false
-      const payload = (await res.json()) as Wrapped<{
-        accessToken: string
-        user: { id: string; email: string; fullName: string; role: string }
-      }>
-      saveBackendSession(payload.data)
+      const payload = (await res.json()) as Partial<
+        Wrapped<{
+          accessToken?: unknown
+          user?: { id: string; email: string; fullName: string; role: string }
+        }>
+      >
+      const session = payload.data
+      // ردّ ناقص لا يُحفظ: `saveBackendSession` يعلّم الجلسة «مسجّلة» قبل أن
+      // يقرأ الدور، فكان يترك نصف جلسة بلا رمز.
+      if (typeof session?.accessToken !== 'string' || !session.user?.role) {
+        return false
+      }
+      saveBackendSession({ accessToken: session.accessToken, user: session.user })
       return true
     } catch {
       return false
@@ -106,6 +115,50 @@ export function ensureSessionRestored(): Promise<boolean> {
   if (readBackendAccessToken()) return Promise.resolve(true)
   sessionRestore ??= tryRefreshSession()
   return sessionRestore
+}
+
+/** هامش قبل انتهاء الرمز: طلب يخرج قبل الانتهاء بثوانٍ قد يصل بعده. */
+const EXPIRY_SKEW_MS = 30_000
+
+/**
+ * هل انتهى رمز الوصول؟ يُقرأ `exp` من حمولة JWT للقرار في المتصفّح فقط —
+ * التحقق من التوقيع شأن الخادم. رمز لا تُقرأ حمولته يُعامل صالحاً ويقرّر
+ * الخادم.
+ */
+function accessTokenExpired(token: string): boolean {
+  const payload = token.split('.')[1]
+  if (!payload) return false
+  try {
+    const claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as {
+      exp?: unknown
+    }
+    return typeof claims.exp === 'number' && claims.exp * 1000 <= Date.now() + EXPIRY_SKEW_MS
+  } catch {
+    return false
+  }
+}
+
+/**
+ * جلسة صالحة **قبل** طلب يتغيّر ردّه بهويّة القارئ على صفحة عامة.
+ *
+ * المسارات العامة (`OptionalJwtAuthGuard`) لا تردّ ٤٠١ على رمز منتهٍ بل تعامل
+ * صاحبه زائراً، فلا يُطلق `withSessionRetry` تجديداً — والردّ المجهول يبقى.
+ * وهذا ما رأته تابي: تحديث الصفحة بعد ربع ساعة (الرمز انتهى) أو فتحها في
+ * تبويب جديد (`sessionStorage` فارغ) ⇒ `/payments/methods` يُطلب قبل
+ * `/auth/refresh` ويردّ «تابي مطفأ» لحساب الفحص.
+ *
+ * - رمز صالح ⇒ لا شيء.
+ * - رمز منتهٍ ⇒ تجديد عبر القفل المشترك.
+ * - لا رمز ومن هذا المتصفّح دخول سابق ⇒ استعادة الإقلاع (مرّة لكل إقلاع).
+ *
+ * لا تحويل إلى `/login` هنا أبداً: فشل التجديد على صفحة عامة يعني «زائر».
+ */
+export async function ensureFreshSession(): Promise<boolean> {
+  if (typeof window === 'undefined') return false
+  const token = readBackendAccessToken()
+  if (token) return accessTokenExpired(token) ? tryRefreshSession() : true
+  if (!hadEtraSession()) return false
+  return ensureSessionRestored()
 }
 
 /** انتهت الجلسة نهائياً: تنظيف وتحويل لصفحة الدخول مع حفظ الوجهة. */

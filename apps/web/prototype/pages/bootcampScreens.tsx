@@ -876,8 +876,9 @@ export function BootcampDetailPage() {
                 </>
               )}
             </p>
+            {/* المبلغ النهائي الحالي كالدفع تماماً: الكوبون يعيد تهيئة الإعلان. */}
             {pricing.kind === "paid" ? (
-              <TabbyPromo amount={pricing.price} source="product" />
+              <TabbyPromo amount={checkoutAmount} source="product" />
             ) : null}
 
             {bootcamp.state === "ENDED" ? (

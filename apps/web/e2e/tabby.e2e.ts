@@ -6,6 +6,8 @@ import {
   expectNoHorizontalOverflow,
   mockApi,
   signIn,
+  stubTabbyWidgets,
+  tabbyWidgetCalls,
   waitForCall,
   type ApiCall,
 } from './fixtures'
@@ -47,11 +49,12 @@ async function tabbyApi(
     eligibility?: (call: ApiCall) => Eligibility
     course?: (call: ApiCall) => unknown
     methods?: unknown
+    bootcamp?: unknown
   } = {},
 ) {
   const calls = await mockApi(context, (call) => {
     const { method, path } = call
-    if (path === '/courses/bootcamps/web-bootcamp') return bootcampFixture()
+    if (path === '/courses/bootcamps/web-bootcamp') return options.bootcamp ?? bootcampFixture()
     if (path === '/payments/methods') return options.methods ?? TABBY_METHODS
     if (method === 'POST' && path === '/payments/tabby/eligibility') {
       return options.eligibility?.(call) ?? { available: true, needsPhone: false }
@@ -62,6 +65,7 @@ async function tabbyApi(
     return undefined
   })
   await stubTabbySite(context)
+  await stubTabbyWidgets(context)
   return calls
 }
 
@@ -80,34 +84,153 @@ async function shot(page: Page, name: string) {
   })
 }
 
-test('الإعلان تحت السعر بنص تابي المعتمد، و«اعرف المزيد» تفتح جدولهم', async ({ page, context }) => {
+/*
+ * فحص تابي (QA round 1، الملاحظة ١): الرسائل من ودجات تابي الرسمية وحدها.
+ * لا يُفحص هنا أي رقم قسط — ذلك حساب تابي. ما يُفحص هو ما **تسلّمه** تابي:
+ * الإعدادات الرسمية والمبلغ النهائي الحالي، وإعادة التهيئة كلما تغيّر.
+ */
+
+const OFFICIAL = {
+  currency: 'SAR',
+  lang: 'ar',
+  publicKey: 'pk_test_fixture',
+  merchantCode: 'ETRA',
+}
+
+/** الكوبون يخصم ربع السعر — كما يردّه `/payments/quote`. */
+async function quoteWithCoupon(context: BrowserContext, listPrice = 330) {
+  await context.route('**/api/payments/quote', async (route) => {
+    const body = route.request().postDataJSON() as { couponCode?: string }
+    const total = body.couponCode ? listPrice * 0.75 : listPrice
+    await route.fulfill({
+      json: {
+        success: true,
+        data: {
+          listPrice,
+          studentDiscountPct: 0,
+          studentDiscount: 0,
+          afterStudent: listPrice,
+          couponDiscount: listPrice - total,
+          total,
+        },
+      },
+    })
+  })
+}
+
+test('الإعلان الرسمي تحت السعر: TabbyPromo بإعداداتها الرسمية والسعر الحالي', async ({
+  page,
+  context,
+}) => {
   const errors = collectPageErrors(page)
   await tabbyApi(context)
 
   await page.goto('/bootcamps/web-bootcamp')
-  const promo = page.getByTestId('tabby-promo').first()
-  await expect(promo).toBeVisible()
-  // 330 × 1.015 ÷ 4 = 83.74 — تُعرض بالأرقام العربية كسائر مبالغ الموقع.
-  await expect(promo).toContainText('4 دفعات بقيمة')
-  await expect(promo).toContainText('٨٣٫٧٤')
-  await expect(promo).toContainText('شهريًا أو حتى 12 شهرًا.')
+  await expect(page.getByTestId('tabby-promo-rendered')).toHaveText('330.00')
+  expect(await tabbyWidgetCalls(page, 'promo')).toEqual([
+    { selector: '#etra-tabby-promo', price: '330.00', source: 'product', ...OFFICIAL },
+  ])
+  // لا نصّ مخصّص ولا نافذة مخصّصة بقيت.
+  await expect(page.getByText('4 دفعات بقيمة')).toHaveCount(0)
+  await expect(page.getByText('حتى 12 شهرًا')).toHaveCount(0)
+  await expect(page.locator('iframe[src*="tabby"]')).toHaveCount(0)
   await expectNoHorizontalOverflow(page)
-  await promo.scrollIntoViewIfNeeded()
   await shot(page, 'product-promo')
-
-  await promo.getByRole('button', { name: 'اعرف المزيد' }).click()
-  const dialog = page.getByRole('dialog', { name: 'التقسيط مع تابي' })
-  await expect(dialog).toBeVisible()
-  const src = await dialog.locator('iframe').getAttribute('src')
-  const url = new URL(src ?? '')
-  expect(url.origin + url.pathname).toBe(
-    'https://checkout.tabby.sa/promos/product-page/installments/ar/',
-  )
-  expect(url.searchParams.get('price')).toBe('330.00')
-  expect(url.searchParams.get('public_key')).toBe('pk_test_fixture')
-  expect(url.searchParams.get('merchant_code')).toBe('ETRA')
-  await shot(page, 'learn-more')
   expect(errors).toEqual([])
+})
+
+test('معسكر بـ١٠٠ ﷼: TabbyPromo تستلم 100.00 — والحساب لتابي', async ({ page, context }) => {
+  await tabbyApi(context, {
+    bootcamp: bootcampFixture({
+      course: { ...bootcampFixture().course, price: 100, compareAtPrice: null },
+    }),
+  })
+
+  await page.goto('/bootcamps/web-bootcamp')
+  await expect(page.getByTestId('tabby-promo-rendered')).toHaveText('100.00')
+  const [call] = await tabbyWidgetCalls(page, 'promo')
+  expect(call?.price).toBe('100.00')
+})
+
+test('الكوبون يغيّر المبلغ: الإعلان يُعاد تهيئته بالمبلغ الجديد ثم يعود بإزالته', async ({
+  page,
+  context,
+}) => {
+  const errors = collectPageErrors(page)
+  await signIn(context, 'STUDENT')
+  await tabbyApi(context)
+  await quoteWithCoupon(context)
+
+  await openBuyFlow(page)
+  await page.getByRole('button', { name: 'نعم، عندي كوبون' }).click()
+  await page.getByLabel('أدخل رمز الكوبون').fill('ETRA25')
+  await page.getByRole('button', { name: 'تطبيق' }).click()
+  await expect(page.getByTestId('tabby-promo-rendered')).toHaveText('247.50')
+
+  await page.getByRole('button', { name: 'إزالة الكوبون' }).click()
+  await expect(page.getByTestId('tabby-promo-rendered')).toHaveText('330.00')
+
+  const prices = (await tabbyWidgetCalls(page, 'promo')).map((call) => call.price)
+  expect(prices).toEqual(['330.00', '247.50', '330.00'])
+  // إعادة التهيئة على المضيف نفسه: لا تكرار.
+  await expect(page.locator('#etra-tabby-promo')).toHaveCount(1)
+  expect(errors).toEqual([])
+})
+
+test('بطاقة تابي الرسمية: تظهر باختيار تابي وحده وبالمبلغ المستحق', async ({ page, context }) => {
+  const errors = collectPageErrors(page)
+  await signIn(context, 'STUDENT')
+  await tabbyApi(context)
+
+  await openBuyFlow(page)
+  const tabby = page.getByTestId('tabby-option').first()
+  await expect(tabby).toBeVisible()
+  // قبل الاختيار: لا بطاقة.
+  await expect(page.getByTestId('tabby-card')).toHaveCount(0)
+
+  await tabby.getByRole('radio').check()
+  await expect(tabby.getByTestId('tabby-card-rendered')).toHaveText('330.00')
+  expect(await tabbyWidgetCalls(page, 'card')).toEqual([
+    { selector: '#etra-tabby-card', price: '330.00', ...OFFICIAL },
+  ])
+  await shot(page, 'picker-tabby-card')
+
+  await page.getByRole('radio', { name: 'بطاقة بنكية / ائتمانية' }).check()
+  await expect(page.getByTestId('tabby-card')).toHaveCount(0)
+
+  // العودة إلى تابي: المضيف نفسه، لا نسختان.
+  await tabby.getByRole('radio').check()
+  await expect(tabby.getByTestId('tabby-card-rendered')).toHaveText('330.00')
+  await expect(page.locator('#etra-tabby-card')).toHaveCount(1)
+  expect(errors).toEqual([])
+})
+
+test('بطاقة تابي تتبع الكوبون: تُعاد تهيئتها بالمبلغ بعد الخصم', async ({ page, context }) => {
+  await signIn(context, 'STUDENT')
+  await tabbyApi(context)
+  await quoteWithCoupon(context)
+
+  await openBuyFlow(page)
+  await page.getByTestId('tabby-option').first().getByRole('radio').check()
+  await expect(page.getByTestId('tabby-card-rendered')).toHaveText('330.00')
+
+  await page.getByRole('button', { name: 'نعم، عندي كوبون' }).click()
+  await page.getByLabel('أدخل رمز الكوبون').fill('ETRA25')
+  await page.getByRole('button', { name: 'تطبيق' }).click()
+  await expect(page.getByTestId('tabby-card-rendered')).toHaveText('247.50')
+})
+
+test('سكربت تابي محجوب (مانع إعلانات): لا مساحة فارغة، والخيار يبقى', async ({ page, context }) => {
+  await signIn(context, 'STUDENT')
+  await tabbyApi(context)
+  await context.route('https://checkout.tabby.ai/**', (route) => route.abort())
+
+  await openBuyFlow(page)
+  await expect(page.getByTestId('tabby-promo')).toHaveCount(0)
+  const tabby = page.getByTestId('tabby-option').first()
+  await tabby.getByRole('radio').check()
+  await expect(page.getByTestId('tabby-card')).toHaveCount(0)
+  await expect(tabby.getByRole('radio')).toBeChecked()
 })
 
 test('اختيار تابي: الطلب يحمل الطريقة، والتحويل في النافذة نفسها', async ({ page, context }) => {
@@ -232,6 +355,7 @@ test('السلّة: الإعلان يتبع الإجمالي بعد الكوبو
   page,
   context,
 }) => {
+  const errors = collectPageErrors(page)
   await signIn(context, 'STUDENT')
   await context.addInitScript((id) => {
     if (!localStorage.getItem('etra-cart')) {
@@ -242,36 +366,24 @@ test('السلّة: الإعلان يتبع الإجمالي بعد الكوبو
     }
   }, COURSE_ID)
   const calls = await tabbyApi(context, {})
-  await context.route('**/api/payments/quote', async (route) => {
-    const body = route.request().postDataJSON() as { couponCode?: string }
-    const total = body.couponCode ? 247.5 : 330
-    await route.fulfill({
-      json: {
-        success: true,
-        data: {
-          listPrice: 330,
-          studentDiscountPct: 0,
-          studentDiscount: 0,
-          afterStudent: 330,
-          couponDiscount: 330 - total,
-          total,
-        },
-      },
-    })
-  })
+  await quoteWithCoupon(context)
 
   await page.goto('/cart')
-  const promo = page.getByTestId('tabby-promo')
-  await expect(promo).toContainText('٨٣٫٧٤')
+  const promo = page.getByTestId('tabby-promo-rendered')
+  await expect(promo).toHaveText('330.00')
   await expectNoHorizontalOverflow(page)
   await shot(page, 'cart')
 
   await page.getByLabel('رمز الخصم').fill('ETRA25')
   await page.getByRole('button', { name: 'تفعيل' }).click()
-  // 247.5 × 1.015 ÷ 4 = 62.80
-  await expect(promo).toContainText('٦٢٫٨٠')
+  await expect(promo).toHaveText('247.50')
+  const promoCalls = await tabbyWidgetCalls(page, 'promo')
+  expect(promoCalls.map((call) => call.price)).toEqual(['330.00', '247.50'])
+  expect(promoCalls.every((call) => call.source === 'cart')).toBe(true)
 
   await page.getByTestId('tabby-option').getByRole('radio').check()
+  await expect(page.getByTestId('tabby-card-rendered')).toHaveText('247.50')
+  expect(errors).toEqual([])
   await page.getByRole('button', { name: 'إكمال الطلب' }).click()
   const created = await waitForCall(calls, 'POST', '/payments/course')
   expect(created.body).toEqual({ courseId: COURSE_ID, couponCode: 'ETRA25', method: 'tabby' })

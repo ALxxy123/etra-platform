@@ -6,7 +6,7 @@ import {
   useTabbyEligibility,
   usePaymentMethods,
 } from '../../lib/tabby'
-import { TabbyBadge, TabbyInstallmentsCopy } from '../TabbyPromo/TabbyPromo'
+import { TabbyBadge, TabbyCard } from '../TabbyPromo/TabbyPromo'
 import './PaymentMethodPicker.css'
 
 export type CheckoutMethod = 'card' | 'tabby'
@@ -115,11 +115,10 @@ export function PaymentMethodPicker({
             <p className="pay-method__note pay-method__note--error" role="alert">
               {rejection}
             </p>
-          ) : (
-            <p className="pay-method__note">
-              <TabbyInstallmentsCopy amount={amount} config={config} />
-            </p>
-          )}
+          ) : null}
+
+          {/* بطاقة تابي الرسمية بالمبلغ المستحق — حين يُختار تابي فقط. */}
+          {value === 'tabby' && !rejection ? <TabbyCard amount={amount} config={config} /> : null}
 
           {value === 'tabby' && needsPhone && !rejection ? (
             <div className="pay-method__phone">

@@ -234,15 +234,8 @@ export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
      */
     'https://www.youtube.com',
     'https://www.youtube-nocookie.com',
-    /*
-     * نافذة «اعرف المزيد» من تابي — صفحتهم المستضافة داخل إطار.
-     *
-     * إطار فقط، لا سكربت: `tabby-promo.js` يحقن `<style>` فيتطلّب
-     * `style-src 'unsafe-inline'` على الموقع كله (رُصد في متصفح 2026-09-16).
-     * فالإعلان مكوّن منّا بنص تابي المعتمد، وهو البديل الذي توثّقه تابي.
-     * والتحويل إلى صفحة الدفع تنقّلٌ كامل لا يمرّ بـCSP.
-     */
-    'https://checkout.tabby.sa',
+    // تابي لا إطار لها هنا: نوافذ ودجاتها داخل الصفحة (انظر `TABBY_WIDGETS`)،
+    // والتحويل إلى صفحة الدفع تنقّلٌ كامل لا يمرّ بـCSP.
     ...splitHosts(env.CSP_FRAME_HOSTS),
   ]);
 
@@ -280,7 +273,59 @@ export function buildBaseDirectives(
 }
 
 /**
- * سياسة صفحات HTML: الأساسية + هاشات سكربتات Next الداخلية.
+ * ودجات تابي الرسمية (`TabbyPromo`/`TabbyCard`) — أقلّ ما تعمل به، مقيساً في
+ * Chromium بالسكربتات الحقيقية مع فتح نافذتَي «لمعرفة المزيد» و«عرض الخيارات»
+ * (2026-09-24): صفر مخالفات بهذه الإضافات، وأي حذف منها يكسر شيئاً.
+ *
+ * - `script-src`: السكربتان من `checkout.tabby.ai` وحده.
+ * - `connect-src`: الودجت يجلب خطط التقسيط (`/widgets/api/web`) ويرسل قياساته
+ *   إلى الأصل نفسه.
+ * - `img-src`: شعارات النوافذ من الأصل نفسه.
+ * - `font-src`: خطّ تابي من `cdn.tabby.ai`.
+ * - `style-src-elem 'unsafe-inline'`: انظر `buildHtmlDirectives`.
+ *
+ * لا `frame-src`: النوافذ طبقات داخل الصفحة لا إطارات.
+ */
+export const TABBY_WIDGETS = {
+  script: 'https://checkout.tabby.ai',
+  connect: 'https://checkout.tabby.ai',
+  img: 'https://checkout.tabby.ai',
+  font: 'https://cdn.tabby.ai',
+} as const;
+
+/**
+ * `Referrer-Policy` — `strict-origin` بدل افتراضي helmet (`no-referrer`).
+ *
+ * واجهة ودجات تابي (`checkout.tabby.ai/widgets/api/web`) **ترفض بـ٤٠٠ كل طلب بلا
+ * `Referer`**، فيعرض الودجت أرقاماً عامّة لا خطط التاجر (١٠٠ ﷼ ⇒ «٨٫٣٣/شهر»
+ * بدل ٤ × ٢٥٫٢٩) — قيس في Chromium (2026-09-25): `no-referrer` و`same-origin`
+ * ⇒ ٤٠٠، و`strict-origin` ⇒ ٢٠٠. وطلبات السكربت تأخذ سياسة الوثيقة، فلا تكفي
+ * سمةٌ على وسم السكربت.
+ *
+ * `strict-origin` أضيق ما يعمل: الطرف الثالث يرى الأصل وحده (`https://etra.sa/`)
+ * — لا المسار ولا الاستعلام، فرموز إعادة التعيين ومعاملات صفحة نتيجة الدفع لا
+ * تتسرّب — ولا شيء إطلاقاً عند النزول من HTTPS إلى HTTP.
+ */
+export const REFERRER_POLICY = 'strict-origin' as const;
+
+/**
+ * سياسة صفحات HTML: الأساسية + هاشات سكربتات Next الداخلية + ودجات تابي.
+ *
+ * ⚠️ `style-src-elem 'self' 'unsafe-inline'` — الاستثناء الوحيد في الأنماط،
+ * ولسبب واحد: ودجات تابي الرسمية (شرطٌ في فحص تابي) تحقن عناصر `<style>` في
+ * Shadow DOM الخاص بها وقت التشغيل. قيس بسياسة إترا الصارمة: ٤٤١ عنصر نمط
+ * محجوب وبطاقة عرضها 1530px بلا تنسيق. والبدائل مسدودة:
+ * - الهاشات: محتوى الأنماط يتغيّر مع كل إصدار من سكربت غير مُرقَّم، ووجود
+ *   هاش في التوجيه نفسه **يُبطل** `'unsafe-inline'` (CSP3) — لذا لا هاشات في
+ *   `style-src-elem`.
+ * - nonce: السكربت يُنشئ عناصره بنفسه ولا يمرّر nonce.
+ * - عزل الودجت في إطار: نافذة «لمعرفة المزيد» طبقة فوق الصفحة فتُقصّ داخله.
+ * - سياسة لكل مسار: الواجهة تطبيق صفحة واحدة، فالسياسة واحدة لكل المسارات.
+ *
+ * ما يبقى محكماً: `script-src` بلا `'unsafe-inline'` ولا `'unsafe-eval'` (فحقن
+ * `<style>` يتطلّب ثغرة HTML أصلاً ولا ينفّذ شيفرة)، و`style-src` نفسها تبقى
+ * `'self'` + هاشات للمتصفّحات التي لا تعرف `style-src-elem`، وتسريب البيانات
+ * بـCSS محصور في قوائم `img-src`/`font-src`/`connect-src` المغلقة.
  *
  * ⚠️ `style-src-attr 'unsafe-inline'` مقصود وموثَّق: الواجهة تستخدم خاصية
  * `style` في مئات المواضع (و`recharts` يولّدها ديناميكياً على عناصر SVG)،
@@ -309,10 +354,15 @@ export function buildHtmlDirectives(
        * `www.youtube.com` حتى حين يكون الإطار على النطاق المحسّن للخصوصية.
        */
       'https://www.youtube.com',
+      TABBY_WIDGETS.script,
       ...hashes.scripts,
     ],
     'style-src': ["'self'", ...hashes.styles],
+    'style-src-elem': ["'self'", "'unsafe-inline'"],
     'style-src-attr': ["'unsafe-inline'"],
+    'img-src': [...(base['img-src'] ?? []), TABBY_WIDGETS.img],
+    'font-src': [...(base['font-src'] ?? []), TABBY_WIDGETS.font],
+    'connect-src': [...(base['connect-src'] ?? []), TABBY_WIDGETS.connect],
   };
 }
 

@@ -81,6 +81,59 @@ export async function mockApi(
   return calls
 }
 
+export type TabbyWidgetCall = {
+  selector: string
+  currency: string
+  price: string
+  lang: string
+  publicKey: string
+  merchantCode: string
+  source?: string
+}
+
+/**
+ * سكربتا تابي الرسميّان (`tabby-promo.js`/`tabby-card.js`) بنسختين تجريبيتين:
+ * تسجّلان كل تهيئة بإعداداتها في `window.__tabbyCalls` وترسمان المبلغ المستلَم
+ * في المضيف — كالأصل، الاستدعاء الثاني على المضيف نفسه يستبدل ما رسمه الأول.
+ * لا حساب أقساط هنا: ما يُفحص هو ما **تسلّمه** تابي، لا ما تعرضه.
+ *
+ * يُسجَّل بعد `mockApi` (الأحدث تسجيلاً يُسأل أولاً). ويعيد عدّاد تحميل كل
+ * سكربت — السكربت يُحمَّل مرّة واحدة لكل صفحة مهما تنقّل المستخدم.
+ */
+export async function stubTabbyWidgets(context: BrowserContext) {
+  const loads = { promo: 0, card: 0 }
+  for (const kind of ['promo', 'card'] as const) {
+    const global = kind === 'promo' ? 'TabbyPromo' : 'TabbyCard'
+    await context.route(`https://checkout.tabby.ai/tabby-${kind}.js`, (route) => {
+      loads[kind] += 1
+      return route.fulfill({
+        contentType: 'text/javascript',
+        body: `window.${global} = function (options) {
+          (window.__tabbyCalls = window.__tabbyCalls || []).push(Object.assign({ kind: '${kind}' }, options));
+          var host = document.querySelector(options.selector);
+          if (host) host.innerHTML = '<p data-testid="tabby-${kind}-rendered">' + options.price + '</p>';
+        };`,
+      })
+    })
+  }
+  return loads
+}
+
+/** تهيئات ودجت تابي بالترتيب كما استلمها سكربتهم. */
+export function tabbyWidgetCalls(page: Page, kind: 'promo' | 'card'): Promise<TabbyWidgetCall[]> {
+  return page.evaluate(
+    (kind) =>
+      ((window as unknown as { __tabbyCalls?: Array<{ kind: string }> }).__tabbyCalls ?? [])
+        .filter((call) => call.kind === kind)
+        .map((call) => {
+          const options: Record<string, unknown> = { ...call }
+          delete options.kind
+          return options as unknown as TabbyWidgetCall
+        }),
+    kind,
+  )
+}
+
 /** ينتظر نداءً بعينه ويعيده — الحمولة تُفحص كما أرسلتها الواجهة. */
 export async function waitForCall(
   calls: ApiCall[],

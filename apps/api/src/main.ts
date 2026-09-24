@@ -20,6 +20,7 @@ import {
   CACHE_PUBLIC_HOUR,
   CACHE_REVALIDATE,
   PERMISSIONS_POLICY,
+  REFERRER_POLICY,
   buildBaseDirectives,
   buildHtmlDirectives,
   collectInlineHashes,
@@ -67,6 +68,8 @@ async function bootstrap(): Promise<void> {
       // يطابق `frame-ancestors 'none'`؛ الافتراضي SAMEORIGIN أضعف منه.
       frameguard: { action: 'deny' },
       crossOriginEmbedderPolicy: false,
+      // الأصل وحده لا `no-referrer`: ودجات تابي ترفض الطلب بلا Referer (انظر المصدر).
+      referrerPolicy: { policy: REFERRER_POLICY },
     }),
   );
   // helmet لا يضبط Permissions-Policy، وإترا لا تستخدم أياً من هذه الواجهات.

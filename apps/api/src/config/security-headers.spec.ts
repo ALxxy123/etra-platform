@@ -11,6 +11,7 @@ import {
   originOf,
   parseWebOrigins,
   PERMISSIONS_POLICY,
+  REFERRER_POLICY,
   resolveCspHosts,
   serializeCsp,
   sourceHash,
@@ -184,7 +185,7 @@ describe('سياسة صفحات HTML', () => {
     expect(directives['script-src']).not.toContain("'unsafe-eval'");
   });
 
-  it('تحصر السكربتات الخارجية في الدفع والتحليلات ومشغّل الفيديو', () => {
+  it('تحصر السكربتات الخارجية في الدفع والتحليلات ومشغّل الفيديو وودجات تابي', () => {
     const external = (directives['script-src'] ?? []).filter((source) =>
       source.startsWith('https://'),
     );
@@ -192,6 +193,7 @@ describe('سياسة صفحات HTML', () => {
       'https://stream-embed.streampay.sa',
       'https://static.cloudflareinsights.com',
       'https://www.youtube.com',
+      'https://checkout.tabby.ai',
     ]);
   });
 
@@ -206,16 +208,59 @@ describe('سياسة صفحات HTML', () => {
   });
 
   /*
-   * سكربتا تابي الرسميّان يحقنان `<style>` فيُرفضان تحت هذه السياسة (رُصد في
-   * متصفح 2026-09-16: ٣٨ كتلة نمط). فالإعلان مكوّن منّا، ولا يلزم من تابي إلا
-   * إطار نافذة «اعرف المزيد». هذا الاختبار يمنع «الإصلاح» السهل الخاطئ.
+   * ودجات تابي الرسمية شرطٌ في فحص تابي (QA round 1). ما تحتاجه مقيس في متصفح
+   * بسكربتاتها الحقيقية (`TABBY_WIDGETS`)، وهذا الاختبار يثبّته **بالضبط**: أي
+   * نطاق تابي زائد، أو تساهل ينتقل إلى `style-src` أو `script-src`، يُسقطه.
    */
-  it('تسمح بإطار نافذة تابي وحده — لا سكربت ولا تساهل في الأنماط', () => {
-    expect(directives['frame-src']).toContain('https://checkout.tabby.sa');
-    const all = Object.entries(directives)
-      .filter(([name]) => name !== 'frame-src')
-      .flatMap(([, values]) => values);
+  it('تسمح لودجات تابي بأصولها الرسمية وحدها وفي توجيهاتها وحدها', () => {
+    const tabbyByDirective = Object.fromEntries(
+      Object.entries(directives)
+        .map(
+          ([name, values]): [string, string[]] => [
+            name,
+            values.filter((source) => source.includes('tabby')),
+          ],
+        )
+        .filter(([, values]) => values.length > 0),
+    );
+    expect(tabbyByDirective).toEqual({
+      'script-src': ['https://checkout.tabby.ai'],
+      'img-src': ['https://checkout.tabby.ai'],
+      'font-src': ['https://cdn.tabby.ai'],
+      'connect-src': ['https://checkout.tabby.ai'],
+    });
+    // لا إطار: نوافذ الودجات طبقات داخل الصفحة.
+    expect(directives['frame-src']?.some((source) => source.includes('tabby'))).toBe(false);
+  });
+
+  /*
+   * ودجات تابي تحقن `<style>` في Shadow DOM وقت التشغيل، فالتساهل محصور في
+   * عناصر النمط وحدها — وبلا هاشات في التوجيه نفسه، لأن وجود هاش يُبطل
+   * `'unsafe-inline'` في CSP3 فتنكسر الودجات بصمت.
+   */
+  it('تحصر تساهل الأنماط الجديد في style-src-elem بلا هاشات', () => {
+    expect(directives['style-src-elem']).toEqual(["'self'", "'unsafe-inline'"]);
+    expect(directives['style-src']).toEqual(["'self'", sourceHash('a{}')]);
+  });
+
+  it('لا تمسّ ودجات تابي سياسة استجابات الـAPI', () => {
+    const base = buildBaseDirectives(PROD_ENV);
+    const all = Object.values(base).flat();
     expect(all.some((source) => source.includes('tabby'))).toBe(false);
+    expect(base).not.toHaveProperty('style-src-elem');
+  });
+});
+
+/*
+ * ودجات تابي ترفض طلب خطط التقسيط بلا `Referer` (٤٠٠ ⇒ أرقام عامّة لا خطط إترا).
+ * `strict-origin` يرسل الأصل وحده: أي سياسة ترسل المسار أو الاستعلام لطرف ثالث
+ * (`unsafe-url`، `no-referrer-when-downgrade`، `origin-when-cross-origin`،
+ * `strict-origin-when-cross-origin`) تسرّب رموز الروابط، وأي سياسة لا ترسل شيئاً
+ * تكسر تابي.
+ */
+describe('Referrer-Policy', () => {
+  it('الأصل وحده، ولا شيء عند النزول إلى HTTP', () => {
+    expect(REFERRER_POLICY).toBe('strict-origin');
   });
 });
 

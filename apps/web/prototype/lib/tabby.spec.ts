@@ -5,8 +5,6 @@ import {
   isSaudiMobile,
   NO_TABBY,
   tabbyConfigOf,
-  tabbyMonthlyAmount,
-  tabbyPopupUrl,
   TABBY_CANCEL_MESSAGE,
   TABBY_METHOD_NAME,
 } from './tabby'
@@ -27,33 +25,6 @@ describe('نصوص تابي المعتمدة', () => {
     expect(TABBY_CANCEL_MESSAGE).toBe(
       'لقد ألغيت الدفعة. فضلاً حاول مجددًا أو اختر طريقة دفع أخرى.',
     )
-  })
-})
-
-describe('tabbyMonthlyAmount', () => {
-  it('الإجمالي × 1.015 ÷ 4', () => {
-    expect(tabbyMonthlyAmount(1200)).toBe(304.5)
-    // 340 × 1.015 = 345.10 ⇒ ÷ 4 = 86.275 ⇒ 86.28
-    expect(tabbyMonthlyAmount(340)).toBe(86.28)
-    expect(tabbyMonthlyAmount(0)).toBe(0)
-    expect(tabbyMonthlyAmount(Number.NaN)).toBe(0)
-  })
-})
-
-describe('tabbyPopupUrl', () => {
-  it('صفحة السعودية العربية بمعاملات مرمّزة', () => {
-    const url = new URL(
-      tabbyPopupUrl({ publicKey: 'pk_test_a b', merchantCode: 'ETRA' }, 960),
-    )
-    expect(url.origin + url.pathname).toBe(
-      'https://checkout.tabby.sa/promos/product-page/installments/ar/',
-    )
-    expect(Object.fromEntries(url.searchParams)).toEqual({
-      price: '960.00',
-      currency: 'SAR',
-      merchant_code: 'ETRA',
-      public_key: 'pk_test_a b',
-    })
   })
 })
 
@@ -89,14 +60,25 @@ describe('حدود الثقة في الواجهة', () => {
   })
 
   /*
-   * سكربتا تابي يحقنان <style> فيُرفضان تحت CSP إترا. «إصلاحهما» يستلزم
-   * `unsafe-inline` على الموقع كله — هذا الاختبار يمنع ذلك الطريق.
+   * فحص تابي (QA round 1): أرقامنا خالفت أرقامهم (١٠٠ ﷼ ⇒ ٢٥٫٣٧ عندنا و٢٥٫٢٩
+   * عندهم). فالرسائل من ودجاتهم وحدها — لا معادلة أقساط ولا نصّ مدد في الواجهة.
    */
-  it('لا تحميل لسكربتات تابي', () => {
+  it('لا حساب أقساط ولا نصّ مدد مكتوب في الواجهة', () => {
     for (const file of files) {
       const source = readFileSync(file, 'utf8')
-      expect(source, file).not.toContain('tabby-promo.js')
-      expect(source, file).not.toContain('tabby-card.js')
+      expect(source, file).not.toMatch(/1\.015/)
+      expect(source, file).not.toMatch(/حتى 12 شهر|4 دفعات بقيمة/)
+      expect(source, file).not.toContain('checkout.tabby.sa/promos')
     }
+  })
+
+  it('سكربتا الودجات الرسميّان من أصل تابي وحده، ومن ملف واحد', () => {
+    const loaders = files.filter((file) => /tabby-(promo|card)\.js/.test(readFileSync(file, 'utf8')))
+    expect(loaders.map((file) => file.replace(/\\/g, '/').replace(/.*\/prototype\//, ''))).toEqual([
+      'lib/tabbyWidgets.ts',
+    ])
+    const source = readFileSync(join(root, 'lib', 'tabbyWidgets.ts'), 'utf8')
+    expect(source).toContain("'https://checkout.tabby.ai/tabby-promo.js'")
+    expect(source).toContain("'https://checkout.tabby.ai/tabby-card.js'")
   })
 })

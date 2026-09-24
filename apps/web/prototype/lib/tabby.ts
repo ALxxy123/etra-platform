@@ -1,20 +1,17 @@
 /**
- * تقسيط تابي في الواجهة — نصوص معتمدة ودوال خالصة وخطّافان.
+ * تقسيط تابي في الواجهة — نصوص معتمدة وخطّافات.
  *
- * ### لماذا لا نحمّل سكربتات الإعلان من تابي
- *
- * سكربتا تابي (promo/card) يحقنان `<style>` فيُرفضان تحت سياسة إترا (`style-src` بلا
- * `'unsafe-inline'`) — رُصد في متصفح: ٣٨ كتلة نمط محجوبة وبطاقة بلا تنسيق.
- * فالإعلان مكوّن منّا بنص تابي المعتمد، و«اعرف المزيد» يفتح صفحتهم المستضافة
- * في إطار. هذا البديل موثَّق عندهم لهذه الحالة بالذات.
+ * رسائل التقسيط (الإعلان والبطاقة) من سكربتات تابي الرسمية وحدها
+ * (`lib/tabbyWidgets.ts`): **لا حساب أقساط هنا ولا نصّ مدد ولا رسوم ولا أهلية
+ * بالمبلغ** — تابي تحسبها وتعرضها، ونحن نمرّر المبلغ النهائي الحالي فقط.
  *
  * ⚠️ لا مفتاح سرّي هنا ولا في أي ملف واجهة: المفتاح العام وحده يأتي من
  * `GET /payments/methods`.
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { BackendError, backendGet, backendPost } from './backendClient'
-import { isEtraSessionAuthed } from './cartStorage'
+import { BackendError, backendGet, backendPost, ensureFreshSession } from './backendClient'
+import { ETRA_AUTH_CHANGED, isEtraSessionAuthed, readBackendAccessToken } from './cartStorage'
 
 /** اسم طريقة الدفع — حرفياً من توثيق تابي. */
 export const TABBY_METHOD_NAME = 'ادفع لاحقًا مع تابي'
@@ -29,8 +26,6 @@ export const TABBY_FAILURE_MESSAGE =
 
 export const TABBY_BADGE_SRC = '/brand/tabby-badge.svg'
 
-const POPUP_BASE = 'https://checkout.tabby.sa/promos/product-page/installments/ar/'
-
 export type TabbyPublicConfig = { publicKey: string; merchantCode: string }
 
 export type PaymentMethods = {
@@ -39,26 +34,6 @@ export type PaymentMethods = {
 
 export const NO_TABBY: PaymentMethods = {
   tabby: { enabled: false, publicKey: null, merchantCode: null },
-}
-
-/**
- * القسط الشهري في نص تابي المعتمد: `الإجمالي × 1.015 ÷ 4` (معادلتهم).
- * يُقرَّب إلى هللتين كما يُعرض.
- */
-export function tabbyMonthlyAmount(total: number): number {
-  if (!Number.isFinite(total) || total <= 0) return 0
-  return Math.round(((total * 1.015) / 4) * 100) / 100
-}
-
-/** صفحة «اعرف المزيد» المستضافة لدى تابي (جدول الدفعات للمبلغ). */
-export function tabbyPopupUrl(config: TabbyPublicConfig, total: number): string {
-  const params = new URLSearchParams({
-    price: Math.max(0, total).toFixed(2),
-    currency: 'SAR',
-    merchant_code: config.merchantCode,
-    public_key: config.publicKey,
-  })
-  return `${POPUP_BASE}?${params.toString()}`
 }
 
 export function tabbyConfigOf(methods: PaymentMethods | null): TabbyPublicConfig | null {
@@ -73,38 +48,63 @@ export function isSaudiMobile(input: string): boolean {
 }
 
 /**
- * طرق الدفع مرّة لكل تحميل صفحة (ولكل حالة دخول) — تُشترك بين الإعلان وصفحة
- * الدفع. الفشل يعني «لا تابي»: الشراء بالبطاقة لا يتعطّل بسببه.
+ * طرق الدفع — تُشترك بين الإعلان وصفحة الدفع. الفشل يعني «لا تابي»: الشراء
+ * بالبطاقة لا يتعطّل بسببه.
  *
- * تُطلب بالجلسة حين توجد: في الوضع التجريبي لا يرى تابي إلا حسابات الفحص،
- * والخادم يقرّر ذلك من الجلسة لا من المتصفّح.
+ * ### الردّ ملك الجلسة التي طلبته
+ *
+ * في الوضع التجريبي لا يرى تابي إلا حسابات الفحص، والخادم يقرّر ذلك من الجلسة.
+ * فالردّ يُحفظ مع **رمز الوصول الذي أُرسل به** لا مع «مسجّل/زائر»:
+ *
+ * 1. قبل الطلب تُضمن جلسة صالحة (`ensureFreshSession`) — تجديد الرمز المنتهي
+ *    واستعادة الجلسة في تبويب جديد — فلا يُطلب بهويّة زائر وصاحبها مسجّل.
+ * 2. أي تغيّر في الجلسة بعدها (تجديد، دخول، خروج، تبديل حساب) يُبطل الردّ
+ *    ويُطلب من جديد، فلا يبقى «تابي مطفأ» المجهول بعد أن تُستعاد الجلسة.
  */
-const methodsRequests = new Map<boolean, Promise<PaymentMethods>>()
+type MethodsEntry = { session: string; request: Promise<PaymentMethods> }
+let methodsEntry: MethodsEntry | null = null
 
-function loadPaymentMethods(): Promise<PaymentMethods> {
-  const authed = isEtraSessionAuthed()
-  let request = methodsRequests.get(authed)
-  if (!request) {
-    request = backendGet<PaymentMethods>('/payments/methods', authed)
+const ANONYMOUS = 'anonymous'
+
+function currentSession(): string {
+  return (isEtraSessionAuthed() && readBackendAccessToken()) || ANONYMOUS
+}
+
+export async function loadPaymentMethods(): Promise<PaymentMethods> {
+  await ensureFreshSession()
+  const session = currentSession()
+  if (methodsEntry?.session === session) return methodsEntry.request
+
+  const entry: MethodsEntry = {
+    session,
+    request: backendGet<PaymentMethods>('/payments/methods', session !== ANONYMOUS)
       .then((value) => (value?.tabby ? value : NO_TABBY))
       .catch(() => {
-        methodsRequests.delete(authed)
+        // فشلٌ لا يُحفظ: الطلب التالي يحاول من جديد.
+        if (methodsEntry === entry) methodsEntry = null
         return NO_TABBY
-      })
-    methodsRequests.set(authed, request)
+      }),
   }
-  return request
+  methodsEntry = entry
+  return entry.request
 }
 
 export function usePaymentMethods(): PaymentMethods | null {
   const [methods, setMethods] = useState<PaymentMethods | null>(null)
   useEffect(() => {
-    let cancelled = false
-    void loadPaymentMethods().then((value) => {
-      if (!cancelled) setMethods(value)
-    })
+    let latest = 0
+    const load = () => {
+      const call = ++latest
+      void loadPaymentMethods().then((value) => {
+        // ردّ جلسة سابقة لا يغطّي ردّ الجلسة الحالية.
+        if (call === latest) setMethods(value)
+      })
+    }
+    load()
+    window.addEventListener(ETRA_AUTH_CHANGED, load)
     return () => {
-      cancelled = true
+      latest = -1
+      window.removeEventListener(ETRA_AUTH_CHANGED, load)
     }
   }, [])
   return methods
