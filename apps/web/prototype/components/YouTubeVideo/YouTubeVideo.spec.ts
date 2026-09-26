@@ -41,9 +41,28 @@ describe('مشغّل درس YouTube — لا رابط يخرج بالطالب', 
   })
 
   it('يطلب ملء الشاشة على غلافنا لا على إطار YouTube', () => {
-    expect(component).toContain('wrapper.requestFullscreen')
+    expect(component).toContain('enterNativeFullscreen(wrapper)')
     expect(component).not.toContain('allowFullScreen')
     expect(styles).toContain('.yt-video:fullscreen')
+  })
+
+  /*
+   * شكوى طالبة على آيباد من داخل تيليجرام: الزرّ كان يُخفى حيث لا تعمل
+   * Fullscreen API، فلا طريقة لتكبير الشرح (إطار YouTube محجوب عن النقر عمداً).
+   */
+  it('يُبقي زرّ ملء الشاشة ظاهراً ويحتاط بملء النافذة حيث لا تعمل الواجهة', () => {
+    expect(component).not.toContain('fullscreenSupported')
+    expect(component).toContain("setFullscreenMode('window')")
+    expect(component).toContain('yt-video--window-fullscreen')
+    expect(styles).toMatch(/\.yt-video--window-fullscreen\s*\{[^}]*position:\s*fixed[^}]*inset:\s*0/s)
+    // سلفٌ بـtransform أو backdrop-filter يحبس position: fixed داخله
+    expect(styles).toMatch(
+      /:where\(\*\):has\(\.yt-video--window-fullscreen\)\s*\{[^}]*transform:\s*none[^}]*backdrop-filter:\s*none/s,
+    )
+  })
+
+  it('لا يجمع :fullscreen مع المسبوق في قائمة واحدة فيسقطا معاً', () => {
+    expect(styles).not.toMatch(/:fullscreen,\s*\n?\s*\.yt-video:-webkit-full-screen/)
   })
 
   it('يستعمل نطاق التضمين المحسّن للخصوصية', () => {

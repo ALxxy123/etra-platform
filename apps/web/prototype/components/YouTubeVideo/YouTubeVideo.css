@@ -330,7 +330,19 @@
 
 /* ---- ملء الشاشة داخل إترا ---- */
 
-.yt-video:fullscreen,
+/*
+ * كل محدِّد في قاعدة مستقلّة: المتصفّح يُسقط قائمة المحدِّدات كلّها إن لم
+ * يعرف واحداً منها، فجمع `:fullscreen` مع `:-webkit-full-screen` يُبطلهما معاً
+ * عند من لا يعرف المسبوق.
+ */
+.yt-video:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  aspect-ratio: auto;
+  border-radius: 0;
+  background: #000;
+}
+
 .yt-video:-webkit-full-screen {
   width: 100vw;
   height: 100vh;
@@ -339,8 +351,51 @@
   background: #000;
 }
 
-.yt-video:fullscreen .yt-video__controls {
-  padding: 34px 26px 22px;
+/*
+ * الاحتياط حين لا تُتاح Fullscreen API (آيفون، والمتصفّح المدمج في تيليجرام
+ * وأمثاله): المشغّل يغطّي نافذة المتصفّح، وبتدوير الجهاز يملأ الشاشة.
+ */
+.yt-video--window-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  width: auto;
+  height: auto;
+  aspect-ratio: auto;
+  border-radius: 0;
+  background: #000;
+}
+
+/*
+ * لا يصحّ نقل المشغّل إلى أعلى الشجرة: نقل `iframe` يعيد تحميله فيضيع موضع
+ * التشغيل. لكن سلفاً واحداً بـ`transform` أو `filter` أو `backdrop-filter`
+ * (البطاقات الزجاجية) يحبس `position: fixed` داخله ويحصر z-index في سياقه،
+ * فتُبطَل هذه على أسلاف المشغّل وحدهم، ما دام ممدّداً فقط.
+ */
+:where(*):has(.yt-video--window-fullscreen) {
+  transform: none !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  perspective: none !important;
+  contain: none !important;
+  will-change: auto !important;
+  isolation: auto !important;
+  z-index: auto !important;
+}
+
+/* الصفحة تحت المشغّل لا تتمرّر أثناء تمدّده. */
+html:has(.yt-video--window-fullscreen),
+html:has(.yt-video--window-fullscreen) body {
+  overflow: hidden !important;
+}
+
+/* الأزرار بعيدة عن حوافّ الشاشة ومنطقة النوتش ومؤشّر الرجوع للرئيسية. */
+.yt-video[data-fullscreen='true'] .yt-video__controls {
+  padding-top: 34px;
+  padding-right: max(26px, env(safe-area-inset-right));
+  padding-bottom: max(22px, env(safe-area-inset-bottom));
+  padding-left: max(26px, env(safe-area-inset-left));
 }
 
 @media (max-width: 600px) {

@@ -16,7 +16,22 @@ import {
   youtubePlayerVars,
   type YouTubePlayerInstance,
 } from '../../lib/youtubePlayer'
+import {
+  FULLSCREEN_CHANGE_EVENTS,
+  enterNativeFullscreen,
+  exitNativeFullscreen,
+  lockLandscapeOnTouch,
+  nativeFullscreenElement,
+  unlockOrientation,
+} from '../../lib/elementFullscreen'
 import './YouTubeVideo.css'
+
+/**
+ * - `native`: ملء الشاشة الحقيقي عبر Fullscreen API.
+ * - `window`: الاحتياط حيث لا يُسمح به (آيفون، والمتصفّحات المدمجة في
+ *   التطبيقات): المشغّل يغطّي نافذة المتصفّح كلّها.
+ */
+type FullscreenMode = 'off' | 'native' | 'window'
 
 /** ساعة تشغيل تقرأها حاسبة زمن المشاهدة — شكل `HTMLVideoElement` نفسه. */
 export type PlaybackClock = { paused: boolean; currentTime: number }
@@ -73,8 +88,8 @@ export function YouTubeVideo({ videoId, title, clockRef }: YouTubeVideoProps) {
   const [muted, setMuted] = useState(false)
   const [volume, setVolume] = useState(100)
   const [speed, setSpeed] = useState(1)
-  const [isFullscreen, setIsFullscreen] = useState(false)
-  const [fullscreenSupported, setFullscreenSupported] = useState(false)
+  const [fullscreenMode, setFullscreenMode] = useState<FullscreenMode>('off')
+  const isFullscreen = fullscreenMode !== 'off'
   const [chromeVisible, setChromeVisible] = useState(true)
   const [maskChrome, setMaskChrome] = useState(true)
 
@@ -179,36 +194,53 @@ export function YouTubeVideo({ videoId, title, clockRef }: YouTubeVideoProps) {
   }, [playing])
 
   // ---- ملء الشاشة ----
+  /*
+   * زرّ ملء الشاشة ظاهر دائماً. كان يُخفى حيث لا تعمل Fullscreen API (آيفون،
+   * والمتصفّح المدمج في تيليجرام وأمثاله) فيبقى الطالب أمام شرحٍ صغير بلا
+   * طريقة لتكبيره — وإطار YouTube نفسه محجوب عن النقر عمداً فلا بديل منه.
+   */
   useEffect(() => {
-    /*
-     * الفحص بعد التركيب لا أثناء التصيير: البناء ثابت (static export) ولا
-     * `document` في الخادم، فقراءته في التصيير تُحدث اختلاف ترطيب.
-     *
-     * و`fullscreenEnabled` تُجيب عن السؤال الصحيح — هل يسمح المتصفّح **وسياسة
-     * الأذونات** بملء الشاشة أصلاً — فيُخفى الزرّ حيث لا يعمل (iPhone مثلاً)
-     * بدل زرٍّ لا يفعل شيئاً عند الضغط.
-     */
-    setFullscreenSupported(
-      document.fullscreenEnabled &&
-        typeof wrapperRef.current?.requestFullscreen === 'function',
-    )
     const onChange = () => {
-      setIsFullscreen(document.fullscreenElement === wrapperRef.current)
+      if (nativeFullscreenElement() === wrapperRef.current) {
+        setFullscreenMode('native')
+        return
+      }
+      unlockOrientation()
+      setFullscreenMode((mode) => (mode === 'native' ? 'off' : mode))
     }
-    document.addEventListener('fullscreenchange', onChange)
-    return () => document.removeEventListener('fullscreenchange', onChange)
+    for (const type of FULLSCREEN_CHANGE_EVENTS) document.addEventListener(type, onChange)
+    return () => {
+      for (const type of FULLSCREEN_CHANGE_EVENTS) document.removeEventListener(type, onChange)
+    }
   }, [])
+
+  // ملء النافذة لا يملك زرّ خروج من المتصفّح، فـEsc يؤدّي دوره كما في الأصلي.
+  useEffect(() => {
+    if (fullscreenMode !== 'window') return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setFullscreenMode('off')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [fullscreenMode])
 
   const toggleFullscreen = useCallback(() => {
     const wrapper = wrapperRef.current
     if (!wrapper) return
-    if (document.fullscreenElement === wrapper) {
-      void document.exitFullscreen()
-    } else {
-      // الرفض وارد (سياسة أذونات، أو iOS على غير الفيديو الأصلي) فلا نتركه مهملاً
-      void wrapper.requestFullscreen?.().catch(() => setIsFullscreen(false))
+    if (nativeFullscreenElement() === wrapper) {
+      exitNativeFullscreen()
+      return
     }
-  }, [])
+    if (fullscreenMode === 'window') {
+      setFullscreenMode('off')
+      return
+    }
+    // الطلب متزامن داخل النقرة (إيماءة المستخدم)، والاحتياط بعده لا يحتاجها.
+    void enterNativeFullscreen(wrapper).then((entered) => {
+      if (entered) lockLandscapeOnTouch()
+      else setFullscreenMode('window')
+    })
+  }, [fullscreenMode])
 
   // ---- إظهار الشريط وإخفاؤه ----
   const wakeChrome = useCallback(() => {
@@ -335,7 +367,9 @@ export function YouTubeVideo({ videoId, title, clockRef }: YouTubeVideoProps) {
   return (
     <div
       ref={wrapperRef}
-      className={`yt-video${chromeVisible ? '' : ' yt-video--idle'}`}
+      className={`yt-video${chromeVisible ? '' : ' yt-video--idle'}${
+        fullscreenMode === 'window' ? ' yt-video--window-fullscreen' : ''
+      }`}
       data-fullscreen={isFullscreen ? 'true' : 'false'}
       role="group"
       aria-label={`مشغّل الفيديو: ${title}`}
@@ -456,16 +490,13 @@ export function YouTubeVideo({ videoId, title, clockRef }: YouTubeVideoProps) {
               {speed}×
             </button>
 
-            {fullscreenSupported ? (
-              <button
-                type="button"
-                className="yt-video__btn"
-                onClick={toggleFullscreen}
-                aria-label={isFullscreen ? 'إنهاء ملء الشاشة' : 'ملء الشاشة'}
-              >
-                {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
-              </button>
-            ) : null}
+            <button
+              type="button"
+              className="yt-video__btn"
+              onClick={toggleFullscreen}
+              aria-label={isFullscreen ? 'إنهاء ملء الشاشة' : 'ملء الشاشة'}            >
+              {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
+            </button>
           </div>
         </div>
       ) : null}

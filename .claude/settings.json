@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(TABBY_SECRET_KEY='sk_test_01a0a59b-a687-d4c4-3b14-b03ffcfd36ed' TABBY_MERCHANT_CODE=ETRA node /c/Users/Gamer/Desktop/etra-platform/scripts/tabby-webhook.mjs list)"
+    ]
+  }
+}
