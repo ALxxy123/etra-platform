@@ -1,0 +1,450 @@
+#!/usr/bin/env node
+/**
+ * بذرة تجريبية لكتالوج «إرشاد إترا»: مساران منشوران لتجربة المنتج.
+ *
+ *   DATABASE_URL='postgresql://…' node apps/api/scripts/seed-guidance-demo.mjs [--actor=<admin email>]
+ *   DATABASE_URL='…' node apps/api/scripts/seed-guidance-demo.mjs --remove
+ *
+ * ⚠️ بيانات **تجربة** يستبدلها مالك المسار — لا محتوى معتمد. كل ما يُنشأ يحمل
+ * البادئة `demo-` في الـslug، والحذف يستهدفها وحدها.
+ *
+ * المساران هما نطاق الـPilot المقترح في الوثيقة (§14): تطوير Backend للويب،
+ * وتحليل البيانات بـPython وSQL. المحتوى يمرّ بمخطط `@etra/validators` نفسه
+ * الذي يتحقق به الخادم، ويُنشر مباشرة لأنه تجريبي — ويُسجَّل ذلك في التدقيق
+ * باسم الأدمن المنفّذ.
+ *
+ * يرفض العمل على قاعدة غير محلية ما لم يُمرَّر `--allow-remote` صراحةً.
+ */
+
+import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { guidanceVersionContentSchema } from '@etra/validators';
+
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  console.error('✖ DATABASE_URL مطلوب.');
+  process.exit(1);
+}
+const host = new URL(connectionString).hostname;
+if (!['localhost', '127.0.0.1', '::1'].includes(host) && !process.argv.includes('--allow-remote')) {
+  console.error(`✖ القاعدة على ${host} ليست محلية. أضف --allow-remote إن كانت قاعدة اختبار فعلاً.`);
+  process.exit(1);
+}
+
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+const P = 'demo-';
+
+// ─────────────────────────────── المهارات ───────────────────────────────
+
+const SKILLS = [
+  ['http', 'HTTP وبروتوكولات الويب', 'الطلب والاستجابة، الرموز، الترويسات، والتخزين المؤقت.'],
+  ['api-design', 'تصميم API', 'الموارد، الإصدارات، الأخطاء، والتوثيق.'],
+  ['databases', 'قواعد البيانات العلائقية', 'النمذجة، الفهارس، المعاملات، والقيود.'],
+  ['auth', 'المصادقة والتفويض', 'الجلسات، الرموز، والصلاحيات.'],
+  ['testing', 'الاختبارات', 'اختبارات الوحدة والتكامل وحالات الحدود.'],
+  ['git', 'Git والتعاون', 'الفروع، الـcommits الواضحة، ومراجعة الكود.'],
+  ['containers', 'الحاويات', 'بناء صورة وتشغيل الخدمة وتبعياتها.'],
+  ['security', 'الأمان والمراقبة', 'التحقق من المدخلات، الأسرار، والسجلات.'],
+  ['python', 'Python لتحليل البيانات', 'pandas والتعامل مع الجداول.'],
+  ['sql', 'SQL التحليلي', 'التجميع، الربط، ودوال النوافذ.'],
+  ['data-cleaning', 'تنظيف البيانات', 'القيم الناقصة، التكرار، والقيم الشاذة.'],
+  ['visualization', 'التصوير البياني', 'اختيار الرسم المناسب وقراءته.'],
+  ['statistics', 'أساسيات الإحصاء', 'التوزيعات، الارتباط، وحدود الاستنتاج.'],
+  ['storytelling', 'عرض النتائج', 'تحويل التحليل إلى توصية مدعومة.'],
+];
+
+const CODE_RUBRIC = {
+  key: 'code',
+  title: 'Rubric المشروع البرمجي',
+  passingScore: 70,
+  criteria: [
+    { title: 'صحة الوظائف', weight: 35, isCritical: true, description: 'السلوك المطلوب يعمل بما فيه حالات الحدود.' },
+    { title: 'التصميم', weight: 20, isCritical: false, description: 'فصل المسؤوليات ووضوح الواجهات.' },
+    { title: 'الاختبارات', weight: 20, isCritical: false, description: 'اختبارات تثبت السلوك الحرج.' },
+    { title: 'الأمان', weight: 15, isCritical: true, description: 'لا أسرار في الكود، ومدخلات مُتحقَّق منها.' },
+    { title: 'التوثيق والعرض', weight: 10, isCritical: false, description: 'README يشرح التشغيل والقرارات.' },
+  ],
+};
+
+const ANALYSIS_RUBRIC = {
+  key: 'analysis',
+  title: 'Rubric التحليل',
+  passingScore: 70,
+  criteria: [
+    { title: 'صحة التحليل', weight: 30, isCritical: true, description: 'الأرقام صحيحة والطريقة مناسبة للسؤال.' },
+    { title: 'قابلية إعادة التشغيل', weight: 20, isCritical: true, description: 'الـNotebook يعمل من البداية إلى النهاية.' },
+    { title: 'المنهجية', weight: 20, isCritical: false, description: 'تنظيف موثّق وافتراضات معلنة.' },
+    { title: 'عرض النتائج', weight: 15, isCritical: false, description: 'رسوم واضحة وتوصية مفهومة.' },
+    { title: 'حدود البيانات', weight: 15, isCritical: false, description: 'لا خلط بين الارتباط والسببية.' },
+  ],
+};
+
+function tracks(skill) {
+  return [
+    {
+      slug: `${P}backend-web`,
+      title: 'تطوير Backend للويب',
+      family: 'PROGRAMMING',
+      summary: 'من أساسيات HTTP إلى خدمة API موثّقة ومختبرة وجاهزة للنشر.',
+      content: {
+        changeNote: 'بذرة تجريبية — يستبدلها مالك المسار',
+        levels: [
+          { key: 'L1', title: 'أساسيات الخادم', description: 'HTTP وتصميم API وقواعد البيانات.' },
+          { key: 'L2', title: 'خدمة جاهزة للإنتاج', description: 'المصادقة والاختبارات والحاويات والأمان.' },
+        ],
+        skills: [
+          { skillId: skill('http'), levelKey: 'L1', targetLevel: 3 },
+          { skillId: skill('api-design'), levelKey: 'L1', targetLevel: 3 },
+          { skillId: skill('databases'), levelKey: 'L1', targetLevel: 3 },
+          { skillId: skill('git'), levelKey: 'L1', targetLevel: 3 },
+          { skillId: skill('auth'), levelKey: 'L2', targetLevel: 3 },
+          { skillId: skill('testing'), levelKey: 'L2', targetLevel: 3 },
+          { skillId: skill('containers'), levelKey: 'L2', targetLevel: 2 },
+          { skillId: skill('security'), levelKey: 'L2', targetLevel: 3 },
+        ],
+        prerequisites: [
+          { skillId: skill('api-design'), requiresSkillId: skill('http') },
+          { skillId: skill('auth'), requiresSkillId: skill('api-design') },
+          { skillId: skill('testing'), requiresSkillId: skill('api-design') },
+          { skillId: skill('security'), requiresSkillId: skill('auth') },
+        ],
+        rubrics: [CODE_RUBRIC],
+        milestones: [
+          {
+            key: 'rest-basics',
+            levelKey: 'L1',
+            title: 'خدمة REST أولى',
+            problem: 'فريق يحتاج خدمة تعرض قائمة مواعيد وتضيف موعداً جديداً عبر HTTP.',
+            expectedOutput: 'خدمة تعمل محلياً بمسارين موثّقين ورموز استجابة صحيحة.',
+            concept: 'الموارد والأفعال، رموز 2xx/4xx/5xx، وشكل الخطأ الموحّد.',
+            practice: 'ابنِ GET /appointments وPOST /appointments بتحقق من المدخلات.',
+            acceptanceCriteria: 'مدخل ناقص يعيد 400 برسالة واضحة، والنجاح يعيد 201 بالمورد.',
+            mentorInsight: 'السياق: فرق كثيرة تعيد 200 لكل شيء. القرار: رموز دقيقة. السبب: العميل يبني منطقه عليها. النتيجة: أعطال أقل في الواجهة.',
+            estimatedHours: 6,
+            evidenceTypes: ['GIT_COMMIT'],
+            rubricKey: 'code',
+            isRequired: true,
+            skillIds: [skill('http'), skill('api-design'), skill('git')],
+            resources: [{ title: 'MDN — HTTP', url: 'https://developer.mozilla.org/docs/Web/HTTP' }],
+            challenges: [
+              {
+                key: 'baseline-backend',
+                title: 'التحدي الأساسي: مسار واحد باختبار',
+                prompt: 'في مستودع جديد، ابنِ مساراً يعيد قائمة ثابتة من ثلاثة مواعيد، واكتب اختباراً واحداً يثبت شكل الاستجابة. سلّم رابط commit محدد.',
+                evidenceTypes: ['GIT_COMMIT'],
+                rubricKey: 'code',
+                isBaseline: true,
+              },
+            ],
+          },
+          {
+            key: 'booking-api',
+            levelKey: 'L1',
+            title: 'API حجز بلا حجز مزدوج',
+            problem: 'حجزان متزامنان للموعد نفسه ينجحان معاً فيتضرّر العميل.',
+            expectedOutput: 'API حجز موثّق يرفض الحجز الثاني للمورد نفسه.',
+            concept: 'المعاملات، القيود الفريدة، ومنع تكرار الأثر (Idempotency).',
+            practice: 'اربط الخدمة بقاعدة بيانات وأضف قيداً فريداً على (المورد، الوقت).',
+            acceptanceCriteria: 'اختبار يرسل طلبين متزامنين فينجح واحد ويُرفض الآخر بـ409.',
+            mentorInsight: 'السياق: فحص «هل الموعد متاح؟» ثم إدراج ليس ذرياً. القرار: القاعدة تحكم بالقيد. السبب: التطبيق لا يرى الطلب الموازي. النتيجة: لا حجز مزدوج مهما زاد الحمل.',
+            estimatedHours: 8,
+            evidenceTypes: ['GIT_COMMIT', 'ARCHITECTURE_DOC'],
+            rubricKey: 'code',
+            isRequired: true,
+            skillIds: [skill('api-design'), skill('databases')],
+            resources: [],
+            challenges: [
+              {
+                key: 'concurrent-booking',
+                title: 'حجزان متزامنان',
+                prompt: 'اكتب اختباراً يرسل حجزين متزامنين للمورد نفسه، وأثبت أن واحداً فقط ينجح. اشرح في README لماذا لا يكفي الفحص في التطبيق.',
+                evidenceTypes: ['GIT_COMMIT'],
+                rubricKey: 'code',
+                isBaseline: false,
+              },
+            ],
+          },
+          {
+            key: 'auth-and-tests',
+            levelKey: 'L2',
+            title: 'مصادقة وصلاحيات مختبرة',
+            problem: 'أي مستخدم يستطيع إلغاء حجز غيره بتغيير المعرّف في الرابط.',
+            expectedOutput: 'مصادقة بالرموز وفحص ملكية لكل عملية، مع اختبارات للحالات الممنوعة.',
+            concept: 'الفرق بين المصادقة والتفويض، وفحص الملكية على الخادم.',
+            practice: 'أضف دخولاً وحارس ملكية على إلغاء الحجز.',
+            acceptanceCriteria: 'مستخدم يغيّر المعرّف لحجز غيره يحصل على 404 لا بيانات.',
+            estimatedHours: 10,
+            evidenceTypes: ['GIT_COMMIT'],
+            rubricKey: 'code',
+            isRequired: true,
+            skillIds: [skill('auth'), skill('testing'), skill('security')],
+            resources: [{ title: 'OWASP — Broken Access Control', url: 'https://owasp.org/Top10/A01_2021-Broken_Access_Control/' }],
+            challenges: [],
+          },
+          {
+            key: 'containerize',
+            levelKey: 'L2',
+            title: 'تشغيل الخدمة في حاوية',
+            problem: 'الخدمة تعمل على جهاز المطوّر وحده.',
+            expectedOutput: 'Dockerfile وملف تشغيل للخدمة وقاعدتها، وتعليمات في README.',
+            acceptanceCriteria: 'أمر واحد يشغّل الخدمة وقاعدتها من الصفر على جهاز نظيف.',
+            estimatedHours: 5,
+            evidenceTypes: ['GIT_COMMIT', 'DEMO_LINK'],
+            rubricKey: 'code',
+            isRequired: false,
+            skillIds: [skill('containers')],
+            resources: [],
+            challenges: [],
+          },
+        ],
+      },
+    },
+    {
+      slug: `${P}data-analysis`,
+      title: 'تحليل البيانات باستخدام Python وSQL',
+      family: 'DATA_ANALYTICS',
+      summary: 'من تنظيف بيانات حقيقية إلى توصية مدعومة بالأدلة وحدودها.',
+      content: {
+        changeNote: 'بذرة تجريبية — يستبدلها مالك المسار',
+        levels: [
+          { key: 'L1', title: 'أساسيات التحليل', description: 'SQL وpandas والتنظيف.' },
+          { key: 'L2', title: 'من التحليل إلى القرار', description: 'الإحصاء والتصوير وعرض النتائج.' },
+        ],
+        skills: [
+          { skillId: skill('sql'), levelKey: 'L1', targetLevel: 3 },
+          { skillId: skill('python'), levelKey: 'L1', targetLevel: 3 },
+          { skillId: skill('data-cleaning'), levelKey: 'L1', targetLevel: 3 },
+          { skillId: skill('statistics'), levelKey: 'L2', targetLevel: 2 },
+          { skillId: skill('visualization'), levelKey: 'L2', targetLevel: 3 },
+          { skillId: skill('storytelling'), levelKey: 'L2', targetLevel: 3 },
+        ],
+        prerequisites: [
+          { skillId: skill('data-cleaning'), requiresSkillId: skill('python') },
+          { skillId: skill('visualization'), requiresSkillId: skill('data-cleaning') },
+          { skillId: skill('storytelling'), requiresSkillId: skill('visualization') },
+        ],
+        rubrics: [ANALYSIS_RUBRIC],
+        milestones: [
+          {
+            key: 'sql-exploration',
+            levelKey: 'L1',
+            title: 'استكشاف البيانات بـSQL',
+            problem: 'إدارة المتجر تسأل: أي الشرائح تراجع نشاطها في آخر ربع؟',
+            expectedOutput: 'استعلامات موثّقة تجيب عن السؤال مع جدول نتائج.',
+            concept: 'التجميع، الربط، ودوال النوافذ للمقارنة بين الفترات.',
+            acceptanceCriteria: 'كل رقم في الجدول قابل للإعادة من استعلام محفوظ.',
+            estimatedHours: 6,
+            evidenceTypes: ['NOTEBOOK', 'DATASET'],
+            rubricKey: 'analysis',
+            isRequired: true,
+            skillIds: [skill('sql')],
+            resources: [],
+            challenges: [
+              {
+                key: 'baseline-data',
+                title: 'التحدي الأساسي: سؤال واحد بجدول واحد',
+                prompt: 'من جدول مبيعات مرفق، احسب إجمالي المبيعات لكل شهر وأبرز الشهر الأعلى، في Notebook يعمل من البداية.',
+                evidenceTypes: ['NOTEBOOK'],
+                rubricKey: 'analysis',
+                isBaseline: true,
+              },
+            ],
+          },
+          {
+            key: 'cleaning',
+            levelKey: 'L1',
+            title: 'تنظيف بيانات ناقصة ومتحيّزة',
+            problem: 'البيانات فيها قيم ناقصة وتكرار وفترة غير ممثّلة.',
+            expectedOutput: 'Notebook قابل لإعادة التشغيل يوثّق كل قرار تنظيف.',
+            concept: 'أنواع النقص، وأثر الحذف مقابل التعويض على النتيجة.',
+            acceptanceCriteria: 'كل قرار تنظيف مكتوب بسببه، وعدد الصفوف قبل وبعد ظاهر.',
+            estimatedHours: 8,
+            evidenceTypes: ['NOTEBOOK'],
+            rubricKey: 'analysis',
+            isRequired: true,
+            skillIds: [skill('python'), skill('data-cleaning')],
+            resources: [{ title: 'pandas — Working with missing data', url: 'https://pandas.pydata.org/docs/user_guide/missing_data.html' }],
+            challenges: [],
+          },
+          {
+            key: 'insight-report',
+            levelKey: 'L2',
+            title: 'تفسير تراجع نشاط شريحة',
+            problem: 'المطلوب توصية للإدارة حول سبب التراجع وما يمكن فعله.',
+            expectedOutput: 'لوحة أو تقرير برسوم واضحة وتوصية مع حدود البيانات.',
+            acceptanceCriteria: 'التقرير لا يخلط بين الارتباط والسببية ويذكر حدود البيانات صراحة.',
+            mentorInsight: 'السياق: رسم يُظهر تزامن حدثين. القرار: لا ادعاء سببية بلا تصميم يسمح بها. السبب: العوامل المشتركة. النتيجة: توصية تجريبية قابلة للاختبار بدل استنتاج قاطع.',
+            estimatedHours: 10,
+            evidenceTypes: ['NOTEBOOK', 'DASHBOARD'],
+            rubricKey: 'analysis',
+            isRequired: true,
+            skillIds: [skill('statistics'), skill('visualization'), skill('storytelling')],
+            resources: [],
+            challenges: [],
+          },
+        ],
+      },
+    },
+  ];
+}
+
+async function remove() {
+  const demoTracks = await prisma.guidanceTrack.findMany({
+    where: { slug: { startsWith: P } },
+    select: { id: true, versions: { select: { id: true } } },
+  });
+  const versionIds = demoTracks.flatMap((t) => t.versions.map((v) => v.id));
+  const trackIds = demoTracks.map((t) => t.id);
+  const skillIds = (
+    await prisma.guidanceSkill.findMany({ where: { slug: { startsWith: P } }, select: { id: true } })
+  ).map((s) => s.id);
+  await prisma.$transaction([
+    prisma.guidanceTrackVersion.deleteMany({ where: { id: { in: versionIds } } }),
+    prisma.guidanceTrack.deleteMany({ where: { id: { in: trackIds } } }),
+    prisma.guidanceSkill.deleteMany({ where: { id: { in: skillIds } } }),
+    prisma.guidanceAudit.deleteMany({
+      where: { entityId: { in: [...versionIds, ...trackIds, ...skillIds] } },
+    }),
+  ]);
+  console.log(`✔ حُذف ${trackIds.length} مسار و${skillIds.length} مهارة تجريبية.`);
+}
+
+async function seed() {
+  const actorArg = process.argv.find((a) => a.startsWith('--actor='))?.slice('--actor='.length);
+  const actor = await prisma.user.findFirst({
+    where: actorArg ? { email: actorArg, role: 'ADMIN' } : { role: 'ADMIN', deletedAt: null },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true, email: true },
+  });
+  if (!actor) {
+    console.error('✖ لا أدمن في القاعدة — سجلّ التدقيق يحتاج فاعلاً. أنشئ أدمن أو مرّر --actor=<email>.');
+    process.exit(1);
+  }
+
+  const skillId = new Map();
+  for (const [slug, name, description] of SKILLS) {
+    const full = `${P}${slug}`;
+    const existing = await prisma.guidanceSkill.findFirst({ where: { slug: full, deletedAt: null } });
+    const row = existing ?? (await prisma.guidanceSkill.create({ data: { slug: full, name, description } }));
+    skillId.set(slug, row.id);
+  }
+  const skill = (slug) => {
+    const id = skillId.get(slug);
+    if (!id) throw new Error(`مهارة غير معرّفة: ${slug}`);
+    return id;
+  };
+
+  for (const track of tracks(skill)) {
+    if (await prisma.guidanceTrack.findFirst({ where: { slug: track.slug, deletedAt: null } })) {
+      console.log(`• ${track.slug} موجود — تُرك كما هو (استعمل --remove ثم أعد البذر).`);
+      continue;
+    }
+    const content = guidanceVersionContentSchema.parse(track.content);
+    const now = new Date();
+
+    await prisma.$transaction(async (tx) => {
+      const created = await tx.guidanceTrack.create({
+        data: { slug: track.slug, title: track.title, family: track.family, summary: track.summary },
+      });
+      const version = await tx.guidanceTrackVersion.create({
+        data: {
+          trackId: created.id,
+          version: 1,
+          status: 'PUBLISHED',
+          changeNote: content.changeNote,
+          createdById: actor.id,
+          submittedAt: now,
+          approvedById: actor.id,
+          approvedAt: now,
+          publishedAt: now,
+        },
+      });
+      const levelIds = new Map();
+      for (const [position, level] of content.levels.entries()) {
+        const row = await tx.guidanceTrackLevel.create({
+          data: { versionId: version.id, key: level.key, title: level.title, description: level.description, position },
+        });
+        levelIds.set(level.key, row.id);
+      }
+      await tx.guidanceTrackSkill.createMany({
+        data: content.skills.map((s, position) => ({
+          versionId: version.id,
+          skillId: s.skillId,
+          levelId: s.levelKey ? levelIds.get(s.levelKey) : null,
+          targetLevel: s.targetLevel,
+          position,
+        })),
+      });
+      await tx.guidanceSkillPrerequisite.createMany({
+        data: content.prerequisites.map((p) => ({ versionId: version.id, ...p })),
+      });
+      const rubricIds = new Map();
+      for (const rubric of content.rubrics) {
+        const row = await tx.guidanceRubric.create({
+          data: {
+            versionId: version.id,
+            key: rubric.key,
+            title: rubric.title,
+            passingScore: rubric.passingScore,
+            criteria: { create: rubric.criteria.map((c, position) => ({ ...c, position })) },
+          },
+        });
+        rubricIds.set(rubric.key, row.id);
+      }
+      for (const [position, m] of content.milestones.entries()) {
+        await tx.guidanceMilestone.create({
+          data: {
+            versionId: version.id,
+            key: m.key,
+            position,
+            levelId: m.levelKey ? levelIds.get(m.levelKey) : null,
+            title: m.title,
+            problem: m.problem,
+            expectedOutput: m.expectedOutput,
+            concept: m.concept,
+            demo: m.demo,
+            practice: m.practice,
+            acceptanceCriteria: m.acceptanceCriteria,
+            mentorInsight: m.mentorInsight,
+            estimatedHours: m.estimatedHours,
+            evidenceTypes: m.evidenceTypes,
+            rubricId: m.rubricKey ? rubricIds.get(m.rubricKey) : null,
+            isRequired: m.isRequired,
+            resources: m.resources,
+            skills: { create: m.skillIds.map((id) => ({ skillId: id })) },
+            challenges: {
+              create: m.challenges.map((c, i) => ({
+                key: c.key,
+                position: i,
+                title: c.title,
+                prompt: c.prompt,
+                evidenceTypes: c.evidenceTypes,
+                rubricId: c.rubricKey ? rubricIds.get(c.rubricKey) : null,
+                isBaseline: c.isBaseline,
+              })),
+            },
+          },
+        });
+      }
+      await tx.guidanceAudit.create({
+        data: {
+          actorId: actor.id,
+          action: 'catalog.seed.demo',
+          entityType: 'track_version',
+          entityId: version.id,
+          reason: 'بذرة تجريبية (seed-guidance-demo.mjs)',
+          metadata: { slug: track.slug },
+        },
+      });
+    });
+    console.log(`✔ ${track.slug} — منشور (الإصدار ١، ${content.milestones.length} مراحل).`);
+  }
+  console.log(`الفاعل في التدقيق: ${actor.email}`);
+}
+
+(process.argv.includes('--remove') ? remove() : seed())
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(() => prisma.$disconnect());
