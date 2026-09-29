@@ -18,7 +18,8 @@
 
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { guidanceVersionContentSchema } from '@etra/validators';
+import { guidanceQuestionSchema, guidanceVersionContentSchema } from '@etra/validators';
+import { DEMO_QUESTIONS, DEMO_REQUIREMENTS } from './guidance-demo-questions.mjs';
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -88,6 +89,7 @@ function tracks(skill) {
       summary: 'من أساسيات HTTP إلى خدمة API موثّقة ومختبرة وجاهزة للنشر.',
       content: {
         changeNote: 'بذرة تجريبية — يستبدلها مالك المسار',
+        requirements: DEMO_REQUIREMENTS[`${P}backend-web`],
         levels: [
           { key: 'L1', title: 'أساسيات الخادم', description: 'HTTP وتصميم API وقواعد البيانات.' },
           { key: 'L2', title: 'خدمة جاهزة للإنتاج', description: 'المصادقة والاختبارات والحاويات والأمان.' },
@@ -206,6 +208,7 @@ function tracks(skill) {
       summary: 'من تنظيف بيانات حقيقية إلى توصية مدعومة بالأدلة وحدودها.',
       content: {
         changeNote: 'بذرة تجريبية — يستبدلها مالك المسار',
+        requirements: DEMO_REQUIREMENTS[`${P}data-analysis`],
         levels: [
           { key: 'L1', title: 'أساسيات التحليل', description: 'SQL وpandas والتنظيف.' },
           { key: 'L2', title: 'من التحليل إلى القرار', description: 'الإحصاء والتصوير وعرض النتائج.' },
@@ -298,15 +301,64 @@ async function remove() {
   const skillIds = (
     await prisma.guidanceSkill.findMany({ where: { slug: { startsWith: P } }, select: { id: true } })
   ).map((s) => s.id);
+  const questionIds = (
+    await prisma.guidanceQuestion.findMany({ where: { variantGroup: { startsWith: P } }, select: { id: true } })
+  ).map((q) => q.id);
+  // محاولات التقييم على المسارات التجريبية بيانات تجربة هي الأخرى (قاعدة محلية) — تُحذف
+  // قبل الإصدارات والأسئلة التي تشير إليها (المفاتيح الأجنبية Restrict).
+  const attempts = await prisma.guidanceAssessmentAttempt.deleteMany({
+    where: { OR: [{ trackVersionId: { in: versionIds } }, { answers: { some: { questionId: { in: questionIds } } } }] },
+  });
   await prisma.$transaction([
+    prisma.guidanceQuestion.deleteMany({ where: { id: { in: questionIds } } }),
     prisma.guidanceTrackVersion.deleteMany({ where: { id: { in: versionIds } } }),
     prisma.guidanceTrack.deleteMany({ where: { id: { in: trackIds } } }),
     prisma.guidanceSkill.deleteMany({ where: { id: { in: skillIds } } }),
     prisma.guidanceAudit.deleteMany({
-      where: { entityId: { in: [...versionIds, ...trackIds, ...skillIds] } },
+      where: { entityId: { in: [...versionIds, ...trackIds, ...skillIds, ...questionIds] } },
     }),
   ]);
-  console.log(`✔ حُذف ${trackIds.length} مسار و${skillIds.length} مهارة تجريبية.`);
+  console.log(`✔ حُذف ${trackIds.length} مسار و${skillIds.length} مهارة و${questionIds.length} سؤال و${attempts.count} محاولة تجريبية.`);
+}
+
+/** المسارات المبذورة قبل حقل المتطلبات: تُكمَّل متطلباتها إن كانت فارغة. */
+async function seedRequirements() {
+  for (const [slug, requirements] of Object.entries(DEMO_REQUIREMENTS)) {
+    const updated = await prisma.guidanceTrackVersion.updateMany({
+      where: { track: { slug }, status: 'PUBLISHED', requirements: { isEmpty: true } },
+      data: { requirements },
+    });
+    if (updated.count > 0) console.log(`• ${slug}: أُضيفت متطلبات البدء.`);
+  }
+}
+
+/** بنك الأسئلة التجريبي — يُتحقَّق من كل سؤال بمخطط الخادم، ويُتخطّى الموجود. */
+async function seedQuestions(skill, actorId) {
+  let created = 0;
+  for (const raw of DEMO_QUESTIONS) {
+    const exists = await prisma.guidanceQuestion.findFirst({
+      where: { variantGroup: raw.variantGroup, prompt: raw.prompt },
+      select: { id: true },
+    });
+    if (exists) continue;
+    const { skill: skillSlug, ...rest } = raw;
+    const input = guidanceQuestionSchema.parse(skillSlug ? { ...rest, skillId: skill(skillSlug) } : rest);
+    const question = await prisma.guidanceQuestion.create({
+      data: {
+        kind: input.kind,
+        skillId: input.kind === 'EXPLORATION' ? null : input.skillId,
+        difficulty: input.kind === 'EXPLORATION' ? null : input.difficulty,
+        variantGroup: input.variantGroup,
+        prompt: input.prompt,
+        options: input.options,
+      },
+    });
+    await prisma.guidanceAudit.create({
+      data: { actorId, action: 'assessment.seed.demo', entityType: 'question', entityId: question.id },
+    });
+    created += 1;
+  }
+  console.log(`✔ بنك الأسئلة: ${created} سؤال جديد (${DEMO_QUESTIONS.length} في البذرة).`);
 }
 
 async function seed() {
@@ -352,6 +404,7 @@ async function seed() {
           version: 1,
           status: 'PUBLISHED',
           changeNote: content.changeNote,
+          requirements: content.requirements,
           createdById: actor.id,
           submittedAt: now,
           approvedById: actor.id,
@@ -439,6 +492,8 @@ async function seed() {
     });
     console.log(`✔ ${track.slug} — منشور (الإصدار ١، ${content.milestones.length} مراحل).`);
   }
+  await seedRequirements();
+  await seedQuestions(skill, actor.id);
   console.log(`الفاعل في التدقيق: ${actor.email}`);
 }
 

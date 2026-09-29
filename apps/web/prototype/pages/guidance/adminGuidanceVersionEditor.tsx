@@ -256,6 +256,13 @@ function Editor({
             value={content.changeNote ?? ''}
             onChange={(e) => update((c) => ({ ...c, changeNote: e.target.value }))}
           />
+          <TextAreaField
+            id="requirements"
+            label="متطلبات البدء — سطر لكل متطلب (تظهر في التقرير المجاني قبل الشراء)"
+            hint="الجهاز، الأدوات، المعرفة السابقة. مثال: حاسوب بذاكرة ٨ جيجابايت."
+            value={content.requirements.join('\n')}
+            onChange={(e) => update((c) => ({ ...c, requirements: e.target.value.split('\n') }))}
+          />
         </Card>
 
         {/* ─── المستويات ─── */}

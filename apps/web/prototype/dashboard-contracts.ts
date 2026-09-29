@@ -703,6 +703,13 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     ],
   },
   {
+    route: "/admin/guidance/questions",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/guidance/adminGuidanceQuestions.tsx",
+    reads: ["/guidance/admin/questions", "/guidance/admin/skills"],
+    writes: ["/guidance/admin/questions", "/guidance/admin/questions/:id", "/guidance/admin/questions/:id/archive"],
+  },
+  {
     route: "/admin/badges",
     role: "ADMIN",
     source: "apps/web/prototype/pages/adminBadges.tsx",

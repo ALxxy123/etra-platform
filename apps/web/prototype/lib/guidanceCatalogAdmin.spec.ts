@@ -117,11 +117,13 @@ describe('أدوات المحرّر', () => {
     const draft = content()
     draft.milestones[0]!.levelKey = ''
     draft.milestones[0]!.concept = '   '
+    draft.requirements = ['  حاسوب  ', '', '   ']
     ;(draft.milestones[0] as { estimatedHours: unknown }).estimatedHours = '5'
     const payload = contentPayload(draft)
     expect(payload.milestones[0]!.levelKey).toBeUndefined()
     expect(payload.milestones[0]!.concept).toBeUndefined()
     expect(payload.milestones[0]!.estimatedHours).toBe(5)
+    expect(payload.requirements).toEqual(['حاسوب'])
     expect(guidanceVersionContentSchema.safeParse(payload).success).toBe(true)
   })
 })

@@ -208,6 +208,7 @@ export function contentPayload(content: GuidanceVersionContent): GuidanceVersion
   return {
     ...content,
     changeNote: blank(content.changeNote),
+    requirements: content.requirements.map((r) => r.trim()).filter(Boolean),
     levels: content.levels.map((l) => ({ ...l, description: blank(l.description) })),
     skills: content.skills.map((s) => ({ ...s, levelKey: blank(s.levelKey) })),
     rubrics: content.rubrics.map((r) => ({

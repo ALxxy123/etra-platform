@@ -93,6 +93,12 @@ const adminGuidanceCatalog = () => import('./pages/guidance/adminGuidanceCatalog
 const AdminGuidanceCatalog = lazyNamed(adminGuidanceCatalog, 'AdminGuidanceCatalog')
 const AdminGuidanceTrack = lazyNamed(adminGuidanceCatalog, 'AdminGuidanceTrack')
 const AdminGuidanceVersionEditor = lazyNamed(() => import('./pages/guidance/adminGuidanceVersionEditor'), 'AdminGuidanceVersionEditor')
+const AdminGuidanceQuestions = lazyNamed(() => import('./pages/guidance/adminGuidanceQuestions'), 'AdminGuidanceQuestions')
+const guidancePublic = () => import('./pages/guidance/guidancePublic')
+const GuidanceLandingPage = lazyNamed(guidancePublic, 'GuidanceLandingPage')
+const GuidanceStartPage = lazyNamed(guidancePublic, 'GuidanceStartPage')
+const GuidanceAssessmentPage = lazyNamed(guidancePublic, 'GuidanceAssessmentPage')
+const GuidanceResultPage = lazyNamed(guidancePublic, 'GuidanceResultPage')
 
 // ── المالية ──
 const FinancePortalPage = lazyNamed(() => import('./pages/financePortal'), 'FinancePortalPage')
@@ -204,6 +210,11 @@ export function AppRoutes() {
         <Route path="store/subscriptions" element={<Navigate to="/store/products" replace />} />
         <Route path="store/products" element={<StoreProductsPage />} />
         <Route path="bootcamps" element={<BootcampsPage />} />
+        {/* «إرشاد إترا» قبل الشراء — الخادم يردّ 404 والمفتاح مطفأ فتعرض الصفحات «غير متاح». */}
+        <Route path="guidance" element={<GuidanceLandingPage />} />
+        <Route path="guidance/start" element={<GuidanceStartPage />} />
+        <Route path="guidance/assessment/:attemptId" element={<GuidanceAssessmentPage />} />
+        <Route path="guidance/result/:attemptId" element={<GuidanceResultPage />} />
         <Route path="bootcamps/:slug" element={<BootcampDetailPage />} />
         {/* صفحة الجهة الشريكة ومعسكراتها — يشاركها الشريك مع جمهوره. */}
         <Route path="partners" element={<PartnersPage />} />
@@ -391,6 +402,7 @@ export function AppRoutes() {
           <Route path="guidance" element={<AdminGuidanceCatalog />} />
           <Route path="guidance/tracks/:trackId" element={<AdminGuidanceTrack />} />
           <Route path="guidance/versions/:versionId" element={<AdminGuidanceVersionEditor />} />
+          <Route path="guidance/questions" element={<AdminGuidanceQuestions />} />
         </Route>
 
         {/*
