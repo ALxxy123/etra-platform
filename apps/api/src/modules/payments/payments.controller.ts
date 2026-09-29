@@ -1,7 +1,5 @@
 import {
   Body,
-  DefaultValuePipe,
-  ParseIntPipe,
   Controller,
   ForbiddenException,
   Get,
@@ -29,6 +27,7 @@ import { Permissions } from '../../common/decorators/permissions.decorator';
 import { PaymentsService } from './payments.service';
 import { ManualPaymentsService } from './manual-payments.service';
 import {
+  AdminPaymentsQueryDto,
   CreateCoursePaymentDto,
   CreateSubscriptionDto,
   QuoteDto,
@@ -158,11 +157,9 @@ export class PaymentsController {
   @ApiBearerAuth()
   @Permissions(PERMISSIONS.FINANCE_READ)
   @Get('admin/page')
-  adminPage(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('pageSize', new DefaultValuePipe(50), ParseIntPipe) pageSize: number,
-  ) {
-    return this.payments.listPageForAdmin(page, pageSize);
+  adminPage(@Query() query: AdminPaymentsQueryDto) {
+    const { page, pageSize, ...filters } = query;
+    return this.payments.listPageForAdmin(page, pageSize, filters);
   }
 
   /**
@@ -204,6 +201,17 @@ export class PaymentsController {
   @Permissions(PERMISSIONS.FINANCE_RECORD)
   @Get('admin/manual/options')
   manualOptions(@Query() query: ManualOptionsDto) { return this.manualPayments.options(query.kind, query.q); }
+
+  /**
+   * تفاصيل دفعة واحدة وتشخيصها. **بعد** المسارات الثابتة تحت `admin/`
+   * عمداً: Nest يطابق بترتيب التصريح، فلو سبقها لابتلع `admin/summary`.
+   */
+  @ApiBearerAuth()
+  @Permissions(PERMISSIONS.FINANCE_READ)
+  @Get('admin/:id')
+  adminDetail(@Param('id', ParseUUIDPipe) id: string) {
+    return this.payments.adminPaymentDetail(id);
+  }
 
   /**
    * الاسترداد داخل النافذة متاح للمالية والأدمن. أمّا **تجاوز الضوابط**

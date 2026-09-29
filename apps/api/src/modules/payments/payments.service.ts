@@ -60,6 +60,11 @@ import {
 import type { PrescoreResult } from "./providers/tabby/tabby.provider";
 import { PaymentGatewayRegistry } from "./payment-gateway.registry";
 import { TabbyCheckoutService } from "./tabby-checkout.service";
+import {
+  buildAdminPaymentWhere,
+  diagnosePayment,
+  type AdminPaymentFilters,
+} from "./admin-payment-insights";
 
 /** أهلية تابي كما تُعرض في صفحة الدفع. */
 export type TabbyEligibility =
@@ -89,6 +94,15 @@ type PrescoringGateway = IPaymentProvider & {
 
 /** Legacy array endpoint limit; the admin UI uses listPageForAdmin. */
 export const ADMIN_PAYMENTS_LIMIT = 100;
+
+/** ما يُعرض في صفّ المعاملات: العميل بجواله، والمنتج، والكوبون، والفاتورة. */
+const ADMIN_PAYMENT_LIST_INCLUDE = {
+  user: { select: { id: true, fullName: true, email: true, phone: true } },
+  course: { select: { id: true, title: true, slug: true } },
+  subscription: { select: { plan: true, status: true } },
+  coupon: { select: { code: true } },
+  invoice: { select: { number: true } },
+} as const;
 
 /**
  * ما يحمله الكوبون المطبَّق إلى سجل الدفعة.
@@ -1456,7 +1470,11 @@ export class PaymentsService {
     });
   }
 
-  async listPageForAdmin(page = 1, pageSize = 50) {
+  async listPageForAdmin(
+    page = 1,
+    pageSize = 50,
+    filters: AdminPaymentFilters = {},
+  ) {
     if (
       !Number.isSafeInteger(page) ||
       page < 1 ||
@@ -1466,19 +1484,30 @@ export class PaymentsService {
     ) {
       throw new BadRequestException("رقم الصفحة أو حجمها غير صالح");
     }
-    const [items, total] = await this.prisma.$transaction(
+    const where = buildAdminPaymentWhere(filters);
+    // أرقام الحالات تتجاهل فلتر الحالة نفسه: هي عدّادات تبويباته.
+    const scope = buildAdminPaymentWhere({ ...filters, status: undefined });
+    const [items, total, byStatus] = await this.prisma.$transaction(
       [
         this.prisma.payment.findMany({
+          where,
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           skip: (page - 1) * pageSize,
           take: pageSize,
-          include: {
-            user: { select: { fullName: true, email: true } },
-            course: { select: { title: true } },
-            subscription: { select: { plan: true, status: true } },
-          },
+          include: ADMIN_PAYMENT_LIST_INCLUDE,
         }),
-        this.prisma.payment.count(),
+        this.prisma.payment.count({ where }),
+        /*
+         * أرقام الحالة **للفلاتر نفسها** لا للسجلّ كلّه: من يفلتر معسكراً وشهراً
+         * يريد نسبة إتمام الدفع فيهما، لا رقماً عامّاً يراه في الملخّص أصلاً.
+         */
+        this.prisma.payment.groupBy({
+          by: ["status"],
+          where: scope,
+          orderBy: { status: "asc" },
+          _count: { _all: true },
+          _sum: { amount: true },
+        }),
       ],
       /*
        * ⚠️ كان هنا `{ isolationLevel: "RepeatableRead" }` وقد **حُذف لأنه لم
@@ -1489,21 +1518,95 @@ export class PaymentsService {
        *
        * فبقاؤه أسوأ من غيابه: يقرأ القادمُ ضماناً غير قائم فيبني عليه.
        *
-       * ولا حاجة إليه أصلاً هنا: قراءتان بلا كتابة، وأسوأ ما يقع أن يزيد
-       * `total` واحداً عن الصفحة المعروضة إن وصلت دفعة بينهما — رقمُ صفحاتٍ
+       * ولا حاجة إليه أصلاً هنا: قراءات بلا كتابة، وأسوأ ما يقع أن يزيد
+       * `total` واحداً عن الصفحة المعروضة إن وصلت دفعة بينها — رقمُ صفحاتٍ
        * يصحّحه الطلب التالي، لا خطأ مالي. والترتيب `[createdAt, id]` كلّي
        * فلا يقفز صفّ بين الصفحات. والأهمّ أن العزل لا يحمي أصلاً من التغيّر
        * **بين** طلبَي صفحتين، وهو الاحتمال الأكبر.
        *
-       * تبقى `$transaction` لأنها تُرسل الاستعلامين في جولة واحدة.
+       * تبقى `$transaction` لأنها تُرسل الاستعلامات في جولة واحدة.
        */
     );
+    const counts: Record<PaymentStatus, number> = {
+      PENDING: 0,
+      PAID: 0,
+      FAILED: 0,
+      REFUNDED: 0,
+    };
+    const amounts: Record<PaymentStatus, number> = { ...counts };
+    for (const row of byStatus) {
+      const count = row._count;
+      counts[row.status] =
+        typeof count === "object" && count ? (count._all ?? 0) : 0;
+      amounts[row.status] = Number(row._sum?.amount ?? 0);
+    }
     return {
       items,
       total,
       page,
       pageSize,
       totalPages: Math.ceil(total / pageSize),
+      stats: { counts, amounts },
+    };
+  }
+
+  /**
+   * كل ما يلزم المشرف ليفهم دفعة واحدة دون فتح لوحة البوابة: تفصيل المبلغ،
+   * والعميل، ومحاولاته الأخرى للمنتج نفسه، ودفتر الاسترداد والقيد اليدوي،
+   * وتشخيصٌ مقروء للحالة.
+   */
+  async adminPaymentDetail(id: string) {
+    const payment = await this.prisma.payment.findUnique({
+      where: { id },
+      include: {
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            phone: true,
+            createdAt: true,
+          },
+        },
+        course: { select: { id: true, title: true, slug: true } },
+        subscription: { select: { plan: true, status: true } },
+        coupon: { select: { code: true, type: true, value: true } },
+        invoice: { select: { number: true, issuedAt: true, total: true } },
+        refundAudits: {
+          orderBy: { createdAt: "desc" },
+          include: { actor: { select: { fullName: true } } },
+        },
+        manualAudits: {
+          orderBy: { createdAt: "desc" },
+          include: { actor: { select: { fullName: true } } },
+        },
+      },
+    });
+    if (!payment) throw new NotFoundException("الدفعة غير موجودة");
+
+    const attempts = await this.prisma.payment.findMany({
+      where: {
+        userId: payment.userId,
+        ...(payment.courseId
+          ? { courseId: payment.courseId }
+          : { courseId: null, type: payment.type }),
+      },
+      orderBy: { createdAt: "asc" },
+      take: 20,
+      select: {
+        id: true,
+        status: true,
+        provider: true,
+        amount: true,
+        createdAt: true,
+        paidAt: true,
+      },
+    });
+
+    return {
+      ...payment,
+      attempts,
+      diagnosis: diagnosePayment(payment, attempts),
     };
   }
 

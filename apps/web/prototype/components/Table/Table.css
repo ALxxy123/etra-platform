@@ -4,6 +4,12 @@
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
   overflow: auto;
+  /*
+   * بلا `position` تفلت العناصر المطلقة داخل الخلايا (نصّ قارئ الشاشة في
+   * `SaudiRiyalAmount`) من قصّ الحاوية، لأن كتلتها الحاوية تصير الصفحة —
+   * فتتمرّر الصفحة كلّها أفقياً على الجوال رغم أن الجدول يتمرّر في إطاره.
+   */
+  position: relative;
 }
 
 .etra-table {

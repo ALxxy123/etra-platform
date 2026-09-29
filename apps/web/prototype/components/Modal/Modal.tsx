@@ -8,6 +8,8 @@ export type ModalProps = {
   children: ReactNode
   footer?: ReactNode
   onClose: () => void
+  /** `lg` للنوافذ التي تعرض تفاصيل بأعمدة (تفاصيل دفعة مثلاً). */
+  size?: 'md' | 'lg'
 }
 
 const FOCUSABLE =
@@ -18,7 +20,7 @@ const FOCUSABLE =
  * عند فتحها ويبقى داخلها (Tab يدور) ثم يعود إلى ما كان عليه عند إغلاقها.
  * بلا ذلك يتنقّل مستخدم لوحة المفاتيح خلف الغطاء بين عناصر لا يراها.
  */
-export function Modal({ open, title, children, footer, onClose }: ModalProps) {
+export function Modal({ open, title, children, footer, onClose, size = 'md' }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
   // الإغلاق يُقرأ من مرجع لا من الاعتماديات: دالة تُنشأ في كل رسم كانت ستعيد
   // تشغيل الأثر فتسرق التركيز من الحقل الذي يكتب فيه المستخدم.
@@ -70,7 +72,7 @@ export function Modal({ open, title, children, footer, onClose }: ModalProps) {
     >
       <div
         ref={dialogRef}
-        className="etra-modal"
+        className={size === 'lg' ? 'etra-modal etra-modal--lg' : 'etra-modal'}
         role="dialog"
         aria-modal="true"
         aria-labelledby="etra-modal-title"

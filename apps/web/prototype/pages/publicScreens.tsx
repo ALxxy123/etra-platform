@@ -30,6 +30,7 @@ import { Button } from '../components/Button/Button'
 import { Card } from '../components/Card/Card'
 import { Container } from '../components/Container/Container'
 import { EmbeddedCheckout } from '../components/EmbeddedCheckout/EmbeddedCheckout'
+import { prefersHostedCheckout } from '../lib/streampayEmbed'
 import { Logo } from '../components/Logo/Logo'
 import { SaudiRiyalAmount } from '../components/SaudiRiyalAmount/SaudiRiyalAmount'
 import { StudentDiscountNotice } from '../components/StudentDiscountNotice/StudentDiscountNotice'
@@ -996,8 +997,11 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
       /*
        * تابي في النافذة نفسها (شرط قائمتهم) لا في إطار. السلّة تبقى كما هي:
        * تُفرَّغ في صفحة النتيجة بعد تأكيد الدفع فقط، فمن يلغي يعود إليها.
+       *
+       * وكذلك البطاقة على أجهزة Apple: Apple Pay لا يعمل داخل الإطار لأن
+       * `etra.sa` غير مسجّل لدى تاجر البوابة (`prefersHostedCheckout`).
        */
-      if (tabby) {
+      if (tabby || prefersHostedCheckout()) {
         window.location.assign(result.paymentUrl)
         return
       }

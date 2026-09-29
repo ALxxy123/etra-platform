@@ -1,0 +1,472 @@
+/*
+ * شاشة المعاملات وتفاصيل المعاملة.
+ *
+ * الأرقام بخطّ ثابت العرض حيث تُقارَن عمودياً، والحالة بالنصّ واللون معاً.
+ * لا تمرير أفقي للصفحة: الجدول وحده يتمرّر داخل حاويته.
+ */
+
+.txn-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* ── أرقام الفترة ── */
+
+.txn-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-block: 20px;
+}
+
+.txn-kpi {
+  margin: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card, 12px);
+  background: var(--bg-card);
+  border-inline-start: 4px solid var(--text-brand);
+  min-width: 0;
+}
+
+.txn-kpi--success { border-inline-start-color: #0f7a4a; }
+.txn-kpi--warning { border-inline-start-color: #b45309; }
+.txn-kpi--error { border-inline-start-color: #b91c1c; }
+
+.txn-kpi__label {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: var(--fw-semibold, 600);
+}
+
+.txn-kpi__value {
+  margin: 6px 0 2px;
+  color: var(--text-primary);
+  font-size: 24px;
+  font-weight: var(--fw-bold, 700);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+
+.txn-kpi__note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* ── الفلاتر ── */
+
+.txn-filters {
+  padding: 14px 16px 4px;
+  margin-block-end: 16px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card, 12px);
+  background: var(--bg-card);
+}
+
+.txn-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-end: 12px;
+}
+
+.txn-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  background: var(--bg-page);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: var(--fw-semibold, 600);
+  cursor: pointer;
+}
+
+.txn-tab:hover {
+  border-color: var(--border-strong);
+}
+
+.txn-tab:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.txn-tab--active {
+  border-color: var(--text-brand);
+  background: var(--bg-tag-purple);
+  color: var(--text-brand);
+}
+
+.txn-tab__count {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(17, 16, 22, 0.07);
+  font-size: 12px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.txn-tab--active .txn-tab__count {
+  background: var(--text-brand);
+  color: var(--text-on-primary);
+}
+
+.txn-filter-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 2fr) minmax(150px, 1fr) minmax(140px, 1fr) minmax(140px, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.txn-filter-row > * {
+  min-width: 0;
+}
+
+.txn-filter-row__reset {
+  margin-block-end: 16px;
+}
+
+/* ── الجدول ── */
+
+/*
+ * `min-width: 0` ضروري: الحاوية عنصرٌ داخل تخطيط مرن، وافتراضها
+ * `min-width: auto` يجعلها تتّسع لعرض الجدول كاملاً فتتمرّر الصفحة كلّها
+ * أفقياً على الجوال بدل أن يتمرّر الجدول داخل إطاره.
+ */
+.txn-table {
+  min-width: 0;
+  max-width: 100%;
+  transition: opacity 0.15s ease;
+}
+
+.txn-table--loading {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.txn-status .etra-badge {
+  white-space: nowrap;
+}
+
+.txn-status {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+/* ── بطاقات الجوال ── */
+
+.txn-cards {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  gap: 12px;
+}
+
+.txn-card {
+  padding: 14px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card, 12px);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+}
+
+.txn-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.txn-card__who {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.txn-card__product {
+  margin: 10px 0 2px;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.txn-card__meta {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.txn-card__bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-block-start: 12px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--border-default);
+  font-weight: var(--fw-semibold, 600);
+}
+
+/* الجدول يحتاج قرابة ٩٠٠ بكسل لأعمدته الستّة؛ دونها بطاقات. */
+@media (max-width: 900px) {
+  .txn-table .etra-table-wrap {
+    display: none;
+  }
+  .txn-cards {
+    display: grid;
+  }
+}
+
+.txn-nowrap {
+  white-space: nowrap;
+}
+
+.txn-strong {
+  font-weight: var(--fw-semibold, 600);
+}
+
+.txn-warn {
+  color: #92400e;
+}
+
+/* البريد والأرقام اللاتينية داخل صفّ عربي ينقلب ترتيبها بلا عزل. */
+.txn-ltr {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.txn-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-block: 18px 8px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.txn-link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-brand);
+  font: inherit;
+  font-size: 13px;
+  font-weight: var(--fw-semibold, 600);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* ── التفاصيل ── */
+
+.txn-detail {
+  display: grid;
+  gap: 18px;
+}
+
+.txn-detail__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.txn-detail__product {
+  margin: 0;
+  font-size: 17px;
+  font-weight: var(--fw-bold, 700);
+  color: var(--text-primary);
+}
+
+.txn-detail__sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+
+.txn-detail__amount {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 20px;
+  font-weight: var(--fw-bold, 700);
+}
+
+.txn-diagnosis {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid;
+}
+
+.txn-diagnosis strong {
+  display: block;
+  margin-block-end: 4px;
+  font-size: 15px;
+}
+
+.txn-diagnosis p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.txn-diagnosis--success { background: #ecfdf3; border-color: rgba(15, 122, 74, 0.3); color: #0b5e39; }
+.txn-diagnosis--warning { background: #fffbeb; border-color: rgba(180, 83, 9, 0.3); color: #7c2d12; }
+.txn-diagnosis--error { background: #fef2f2; border-color: rgba(185, 28, 28, 0.3); color: #7f1d1d; }
+.txn-diagnosis--info { background: var(--bg-section-alt); border-color: var(--border-default); color: var(--text-secondary); }
+
+.txn-detail__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.txn-section {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+}
+
+.txn-section__title {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: var(--fw-bold, 700);
+}
+
+.txn-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 6px;
+  font-size: 14px;
+}
+
+.txn-row + .txn-row {
+  border-block-start: 1px dashed var(--border-default);
+}
+
+.txn-row__label {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.txn-row__value {
+  min-width: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+}
+
+.txn-row--strong .txn-row__label,
+.txn-row--strong .txn-row__value {
+  color: var(--text-primary);
+  font-weight: var(--fw-bold, 700);
+}
+
+.txn-inline {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.txn-code {
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.txn-attempts,
+.txn-audit {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+.txn-attempts li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.txn-attempts__current {
+  background: var(--bg-tag-purple);
+  font-weight: var(--fw-semibold, 600);
+}
+
+.txn-audit li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.txn-audit p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 1100px) {
+  .txn-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .txn-filter-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .txn-filter-row__search {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .txn-kpi__value {
+    font-size: 20px;
+  }
+  .txn-filters {
+    padding-inline: 12px;
+  }
+  .txn-detail__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .txn-attempts li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+@media (max-width: 420px) {
+  .txn-kpis {
+    gap: 10px;
+  }
+  .txn-kpi {
+    padding: 12px;
+  }
+  .txn-kpi__value {
+    font-size: 18px;
+  }
+  .txn-filter-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

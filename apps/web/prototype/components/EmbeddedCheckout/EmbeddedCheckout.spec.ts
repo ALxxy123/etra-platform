@@ -135,3 +135,22 @@ describe('الدفع المضمَّن — سياسة أمن المحتوى', () 
     )
   })
 })
+
+describe('Apple Pay — لا إطار على أجهزة Apple', () => {
+  /**
+   * Apple Pay داخل إطار مغاير الأصل يشترط توثيق نطاق الصفحة العليا
+   * (`etra.sa`) لدى تاجر البوابة، وهو غير موثَّق. فكان زرّ Apple Pay يظهر في
+   * الإطار ويفشل، وتبقى الدفعة معلّقة (2026-09-28). صفحة البوابة المستضافة
+   * نطاقها موثَّق، فيُحوَّل إليها كل متصفّح يملك Apple Pay.
+   */
+  it('يكشف Apple Pay بوجود ApplePaySession', () => {
+    expect(loader).toContain("'ApplePaySession' in window")
+  })
+
+  it('مسارا الشراء (المعسكر والسلّة) يحوّلان أجهزة Apple إلى صفحة البوابة', () => {
+    for (const page of ['../../pages/bootcampScreens.tsx', '../../pages/publicScreens.tsx']) {
+      const source = read(page)
+      expect(source).toContain('if (tabby || prefersHostedCheckout()) {')
+    }
+  })
+})

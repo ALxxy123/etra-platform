@@ -65,3 +65,22 @@
   background: var(--bg-section-gray);
   color: var(--text-primary);
 }
+
+.etra-modal--lg {
+  max-width: 820px;
+  max-height: min(92vh, 900px);
+}
+
+/* على الجوال تملأ النافذة الشاشة تقريباً بدل هامش ٢٤ بكسل يأكل العرض. */
+@media (max-width: 560px) {
+  .etra-modal-backdrop {
+    padding: 12px;
+  }
+  .etra-modal__body {
+    padding: 16px;
+  }
+  .etra-modal__header,
+  .etra-modal__footer {
+    padding-inline: 16px;
+  }
+}

@@ -92,6 +92,27 @@ export function loadStreamPaySdk(timeoutMs = 12_000): Promise<StreamGlobal> {
   return loading;
 }
 
+/**
+ * هل يُفتح الدفع في صفحة البوابة المستضافة بدل الإطار؟ — نعم حيث يوجد Apple Pay.
+ *
+ * ⚠️ سببُ عطلٍ حقيقي (2026-09-28، «عندكم مشكلة في مرحلة الدفع أبل»): Apple Pay
+ * داخل إطار مغاير الأصل يشترط أن يكون **نطاق الصفحة العليا** (`etra.sa`)
+ * مسجّلاً ومُوثَّقاً لدى تاجر Apple Pay الخاص بالبوابة. StreamPay وثّقت
+ * نطاقاتها وحدها (`billing.streampay.sa` و`streampay.sa` تقدّمان ملف
+ * `/.well-known/apple-developer-merchantid-domain-association`)، و`etra.sa`
+ * لا تقدّمه — فيظهر زرّ Apple Pay في الإطار ثم يفشل تحقّق التاجر، ولا يصلنا
+ * من البوابة نجاح ولا فشل، فتبقى الدفعة «معلّقة».
+ *
+ * في صفحة البوابة نفسها تكون الصفحة العليا نطاقها الموثَّق فيعمل Apple Pay،
+ * ثم تُعيد العميل إلى `/payment/callback` كما تفعل مع تابي.
+ *
+ * يُعاد الإطار لأجهزة Apple حين تسجّل البوابة `etra.sa` نطاقاً لـApple Pay
+ * ويُقدَّم ملفّها من هذا المسار — عندها فقط.
+ */
+export function prefersHostedCheckout(): boolean {
+  return typeof window !== 'undefined' && 'ApplePaySession' in window;
+}
+
 /** يرسم صفحة الدفع داخل الحاوية المعطاة. */
 export function mountStreamPayCheckout(
   sdk: StreamGlobal,

@@ -77,3 +77,31 @@ export const refundPaymentSchema = z
   });
 
 export class RefundPaymentDto extends createZodDto(refundPaymentSchema) {}
+
+/**
+ * فلاتر شاشة المعاملات. تُطبَّق **في الخادم** على السجلّ كلّه لا على الصفحة
+ * المعروضة: الفلترة في المتصفّح كانت تُري المشرف ما يطابق من خمسين صفاً فقط،
+ * فيظنّ أن «لا معلّقة» تعني لا معلّقة في السجلّ.
+ *
+ * `page` و`pageSize` هنا أيضاً لأن الـpipe العام يتحقّق من كائن الاستعلام
+ * كاملاً؛ والرفض عند الحدّ (٤٠٠) يطابق ما كان يفعله `ParseIntPipe`.
+ */
+export const adminPaymentsQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(50),
+    status: z.enum(['PENDING', 'PAID', 'FAILED', 'REFUNDED']).optional(),
+    provider: z
+      .enum(['STREAMPAY', 'TABBY', 'OFFLINE', 'MOYASAR', 'MOCK'])
+      .optional(),
+    q: z.string().trim().max(120).optional(),
+    from: z.string().datetime({ offset: true }).optional(),
+    to: z.string().datetime({ offset: true }).optional(),
+    courseId: z.string().uuid().optional(),
+  })
+  .refine(
+    (query) => !query.from || !query.to || new Date(query.from) <= new Date(query.to),
+    { path: ['to'], message: 'نهاية الفترة تسبق بدايتها' },
+  );
+
+export class AdminPaymentsQueryDto extends createZodDto(adminPaymentsQuerySchema) {}

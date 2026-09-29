@@ -58,6 +58,7 @@ export function statusLabel(status: string) {
   if (status === "ACTIVE") return "نشط";
   if (status === "PENDING") return "معلق";
   if (status === "FAILED") return "فشل";
+  if (status === "REFUNDED") return "مسترد";
   if (status === "SUSPENDED") return "موقوف";
   return status;
 }

@@ -20,6 +20,7 @@ import { Button } from "../components/Button/Button";
 import { Container } from "../components/Container/Container";
 import { CouponAsk } from "../components/CouponAsk/CouponAsk";
 import { EmbeddedCheckout } from "../components/EmbeddedCheckout/EmbeddedCheckout";
+import { prefersHostedCheckout } from "../lib/streampayEmbed";
 import {
   PaymentMethodPicker,
   type CheckoutMethod,
@@ -626,8 +627,9 @@ export function BootcampDetailPage() {
         return;
       }
 
-      // تابي في النافذة نفسها (شرط قائمتهم)، لا في إطار.
-      if (tabby) {
+      // تابي في النافذة نفسها (شرط قائمتهم)، لا في إطار. وكذلك البطاقة على
+      // أجهزة Apple: Apple Pay لا يعمل داخل الإطار (`prefersHostedCheckout`).
+      if (tabby || prefersHostedCheckout()) {
         window.location.assign(checkout.paymentUrl);
         return;
       }

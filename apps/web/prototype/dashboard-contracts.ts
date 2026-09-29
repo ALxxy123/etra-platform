@@ -458,7 +458,7 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/admin/transactions",
     role: "ADMIN",
     source: "apps/web/prototype/pages/admin/AdminTransactions.tsx",
-    reads: ["/payments/admin"],
+    reads: ["/payments/admin/page", "/payments/admin/:id"],
     writes: ["/payments/admin/:id/refund"],
   },
   {
