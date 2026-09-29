@@ -334,6 +334,11 @@ model User {
   discordRoleGrants  DiscordRoleGrant[]
   discordOAuthStates DiscordOAuthState[]
 
+  // «إرشاد إترا» — منتج مستقل عن المعسكرات
+  guidanceVersionsCreated GuidanceTrackVersion[] @relation("GuidanceVersionAuthor")
+  guidanceVersionsApproved GuidanceTrackVersion[] @relation("GuidanceVersionApprover")
+  guidanceAudits          GuidanceAudit[]        @relation("GuidanceAuditActor")
+
   @@index([role])
   @@index([status])
   @@index([deletedAt])
@@ -2726,4 +2731,295 @@ model DiscordOAuthState {
   @@index([userId])
   @@index([expiresAt])
   @@map("discord_oauth_states")
+}
+
+// ═══════════════════════ «إرشاد إترا» (Guidance V2) — الكتالوج ═══════════════════════
+//
+// منتج مستقل عن المعسكرات: لا Course ولا Enrollment هنا. المسار هويّة ثابتة،
+// ومحتواه كله داخل «إصدار» يمرّ بدورة مراجعة قبل النشر. الإصدار المنشور لا
+// يُعدَّل أبداً — التغيير إصدار جديد، فاشتراك الطالب يبقى على ما اشترى (AC-05).
+//
+// فهارس جزئية وقيود CHECK مكتوبة يدوياً في SQL الهجرة (Prisma لا يعبّر عنها):
+//   guidance_tracks_slug_active_key       — slug فريد بين غير المحذوفة
+//   guidance_skills_slug_active_key       — slug فريد بين غير المحذوفة
+//   guidance_track_versions_one_published — إصدار منشور واحد لكل مسار
+//   guidance_track_versions_one_open      — إصدار مفتوح (تحرير/مراجعة) واحد لكل مسار
+// ويحرس وجودها اختبار `guidance-migrations.spec.ts`.
+
+enum GuidanceContentStatus {
+  DRAFT
+  IN_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  PUBLISHED
+  DEPRECATED
+}
+
+enum GuidanceTrackFamily {
+  AI
+  DATA_ANALYTICS
+  UX_UI
+  PROGRAMMING
+  NETWORKS
+  CLOUD_INFRA
+  CYBERSECURITY
+}
+
+enum GuidanceEvidenceType {
+  CODE
+  GIT_COMMIT
+  FILE
+  NOTEBOOK
+  DATASET
+  DASHBOARD
+  DESIGN
+  NETWORK_CONFIG
+  ARCHITECTURE_DOC
+  LAB_RESULT
+  DEMO_RECORDING
+  DEMO_LINK
+}
+
+/// هويّة المسار الثابتة. المحتوى في `GuidanceTrackVersion`.
+model GuidanceTrack {
+  id      String              @id @default(uuid()) @db.Uuid
+  /// فريد بين غير المحذوفة فقط (فهرس جزئي) — يُعاد استعماله بعد الحذف الناعم.
+  slug    String
+  title   String
+  family  GuidanceTrackFamily
+  summary String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  versions GuidanceTrackVersion[]
+
+  @@index([slug])
+  @@index([deletedAt])
+  @@map("guidance_tracks")
+}
+
+/// مهارة في الكتالوج العام — تُربط بالمسارات عبر إصداراتها.
+model GuidanceSkill {
+  id          String  @id @default(uuid()) @db.Uuid
+  /// فريد بين غير المحذوفة فقط (فهرس جزئي).
+  slug        String
+  name        String
+  description String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  trackSkills     GuidanceTrackSkill[]
+  prerequisiteOf  GuidanceSkillPrerequisite[] @relation("GuidancePrereqSkill")
+  requiredBy      GuidanceSkillPrerequisite[] @relation("GuidancePrereqRequires")
+  milestoneSkills GuidanceMilestoneSkill[]
+
+  @@index([slug])
+  @@index([deletedAt])
+  @@map("guidance_skills")
+}
+
+/// إصدار محتوى المسار. حالات التحرير: DRAFT وCHANGES_REQUESTED فقط.
+model GuidanceTrackVersion {
+  id           String                @id @default(uuid()) @db.Uuid
+  trackId      String                @db.Uuid
+  /// رقم متسلسل داخل المسار (١، ٢، …) — لا يُعاد استعماله.
+  version      Int
+  status       GuidanceContentStatus @default(DRAFT)
+  changeNote   String?
+  /// آخر ملاحظة مراجعة (طلب تعديل) — التاريخ الكامل في `GuidanceAudit`.
+  reviewNote   String?
+  createdById  String?               @db.Uuid
+  submittedAt  DateTime?
+  approvedById String?               @db.Uuid
+  approvedAt   DateTime?
+  publishedAt  DateTime?
+  deprecatedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  track         GuidanceTrack               @relation(fields: [trackId], references: [id], onDelete: Restrict)
+  createdBy     User?                       @relation("GuidanceVersionAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedBy    User?                       @relation("GuidanceVersionApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  levels        GuidanceTrackLevel[]
+  skills        GuidanceTrackSkill[]
+  prerequisites GuidanceSkillPrerequisite[]
+  rubrics       GuidanceRubric[]
+  milestones    GuidanceMilestone[]
+
+  @@unique([trackId, version])
+  @@index([status])
+  @@map("guidance_track_versions")
+}
+
+model GuidanceTrackLevel {
+  id          String  @id @default(uuid()) @db.Uuid
+  versionId   String  @db.Uuid
+  /// مفتاح داخل المستند (يربط المهارات والمراحل بالمستوى).
+  key         String
+  title       String
+  description String?
+  position    Int
+
+  version    GuidanceTrackVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  skills     GuidanceTrackSkill[]
+  milestones GuidanceMilestone[]
+
+  @@unique([versionId, key])
+  @@unique([versionId, position])
+  @@map("guidance_track_levels")
+}
+
+/// مهارة ضمن إصدار المسار، بالمستوى المستهدف على مقياس ١–٥.
+model GuidanceTrackSkill {
+  id          String  @id @default(uuid()) @db.Uuid
+  versionId   String  @db.Uuid
+  skillId     String  @db.Uuid
+  levelId     String? @db.Uuid
+  targetLevel Int
+  position    Int
+
+  version GuidanceTrackVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  skill   GuidanceSkill        @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  level   GuidanceTrackLevel?  @relation(fields: [levelId], references: [id], onDelete: SetNull)
+
+  @@unique([versionId, skillId])
+  @@index([skillId])
+  @@map("guidance_track_skills")
+}
+
+/// «المهارة تتطلب مهارة أخرى أولاً» داخل إصدار — رسم بلا دورات (يُفحص عند المراجعة).
+model GuidanceSkillPrerequisite {
+  id              String @id @default(uuid()) @db.Uuid
+  versionId       String @db.Uuid
+  skillId         String @db.Uuid
+  requiresSkillId String @db.Uuid
+
+  version  GuidanceTrackVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  skill    GuidanceSkill        @relation("GuidancePrereqSkill", fields: [skillId], references: [id], onDelete: Restrict)
+  requires GuidanceSkill        @relation("GuidancePrereqRequires", fields: [requiresSkillId], references: [id], onDelete: Restrict)
+
+  @@unique([versionId, skillId, requiresSkillId])
+  @@map("guidance_skill_prerequisites")
+}
+
+model GuidanceRubric {
+  id           String @id @default(uuid()) @db.Uuid
+  versionId    String @db.Uuid
+  key          String
+  title        String
+  /// حدّ النجاح من ١٠٠، مع اشتراط كل معيار حرج.
+  passingScore Int
+
+  version    GuidanceTrackVersion      @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  criteria   GuidanceRubricCriterion[]
+  milestones GuidanceMilestone[]
+  challenges GuidanceChallenge[]
+
+  @@unique([versionId, key])
+  @@map("guidance_rubrics")
+}
+
+model GuidanceRubricCriterion {
+  id          String  @id @default(uuid()) @db.Uuid
+  rubricId    String  @db.Uuid
+  title       String
+  description String?
+  /// نسبة مئوية؛ مجموع معايير الـRubric = ١٠٠ (يُفحص عند المراجعة).
+  weight      Int
+  isCritical  Boolean @default(false)
+  position    Int
+
+  rubric GuidanceRubric @relation(fields: [rubricId], references: [id], onDelete: Cascade)
+
+  @@unique([rubricId, position])
+  @@map("guidance_rubric_criteria")
+}
+
+/// مرحلة إنجاز قابلة للتقييم (§16) داخل إصدار المسار.
+model GuidanceMilestone {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  versionId          String                 @db.Uuid
+  key                String
+  levelId            String?                @db.Uuid
+  position           Int
+  title              String
+  problem            String
+  expectedOutput     String
+  concept            String?
+  demo               String?
+  practice           String?
+  acceptanceCriteria String
+  mentorInsight      String?
+  estimatedHours     Int
+  evidenceTypes      GuidanceEvidenceType[]
+  rubricId           String?                @db.Uuid
+  isRequired         Boolean                @default(true)
+  /// [{ title, url }]
+  resources          Json                   @default("[]")
+
+  version    GuidanceTrackVersion     @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  level      GuidanceTrackLevel?      @relation(fields: [levelId], references: [id], onDelete: SetNull)
+  rubric     GuidanceRubric?          @relation(fields: [rubricId], references: [id], onDelete: SetNull)
+  skills     GuidanceMilestoneSkill[]
+  challenges GuidanceChallenge[]
+
+  @@unique([versionId, key])
+  @@unique([versionId, position])
+  @@map("guidance_milestones")
+}
+
+model GuidanceMilestoneSkill {
+  milestoneId String @db.Uuid
+  skillId     String @db.Uuid
+
+  milestone GuidanceMilestone @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
+  skill     GuidanceSkill     @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@id([milestoneId, skillId])
+  @@index([skillId])
+  @@map("guidance_milestone_skills")
+}
+
+/// تحدٍّ مستقل يثبت التطبيق — ومنه التحدي الأساسي (Baseline) للمسار.
+model GuidanceChallenge {
+  id            String                 @id @default(uuid()) @db.Uuid
+  milestoneId   String                 @db.Uuid
+  key           String
+  position      Int
+  title         String
+  prompt        String
+  evidenceTypes GuidanceEvidenceType[]
+  rubricId      String?                @db.Uuid
+  isBaseline    Boolean                @default(false)
+
+  milestone GuidanceMilestone @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
+  rubric    GuidanceRubric?   @relation(fields: [rubricId], references: [id], onDelete: SetNull)
+
+  @@unique([milestoneId, key])
+  @@unique([milestoneId, position])
+  @@map("guidance_challenges")
+}
+
+/// سجلّ تدقيق للإرشاد كله — للإضافة فقط. الفعل نصّ (مثل catalog.track.create)
+/// لا نوع معدود: إضافة فعل جديد لا تستدعي هجرة.
+model GuidanceAudit {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String   @db.Uuid
+  action     String
+  entityType String
+  entityId   String   @db.Uuid
+  reason     String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  actor User @relation("GuidanceAuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("guidance_audits")
 }

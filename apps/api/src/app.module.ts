@@ -54,6 +54,7 @@ import { SeoModule } from './modules/seo/seo.module';
 import { DiscordModule } from './modules/discord/discord.module';
 import { GuidanceCoreModule } from './modules/guidance/core/guidance-core.module';
 import { GuidanceKillSwitchGuard } from './modules/guidance/core/guidance-kill-switch.guard';
+import { GuidanceCatalogModule } from './modules/guidance/catalog/guidance-catalog.module';
 
 @Module({
   imports: [
@@ -115,6 +116,7 @@ import { GuidanceKillSwitchGuard } from './modules/guidance/core/guidance-kill-s
     DiscordModule,
     // «إرشاد إترا» — منتج مستقل عن المعسكرات، خلف مفتاح إيقاف عام
     GuidanceCoreModule,
+    GuidanceCatalogModule,
   ],
   controllers: [AppController],
   providers: [

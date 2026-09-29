@@ -12,3 +12,4 @@ export * from './support.schema.js';
 export * from './suggestion.schema.js';
 export * from './student-verification.schema.js';
 export * from './mentor-application.schema.js';
+export * from './guidance/catalog.schema.js';

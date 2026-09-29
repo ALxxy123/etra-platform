@@ -1,0 +1,72 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  GUIDANCE_CONTENT_STATUSES,
+  GUIDANCE_EVIDENCE_TYPES,
+  GUIDANCE_TRACK_FAMILIES,
+} from '@etra/validators';
+
+/**
+ * حراس مصدر لقاعدة بيانات الإرشاد:
+ *
+ * ١. مفردات `@etra/validators` تطابق أنواع `schema.prisma` — انحرافها يمرّ من
+ *    الواجهة وzod ثم يُرفض في القاعدة برسالة غير مفهومة.
+ * ٢. الفهارس الجزئية والقيود المكتوبة يدوياً موجودة في الهجرات — Prisma لا
+ *    يعرفها، فهجرة مولَّدة لاحقاً قد تُسقطها بصمت، ومعها يسقط «منشور واحد لكل
+ *    مسار» و«slug قابل للاستعمال بعد الحذف».
+ */
+
+const API_ROOT = join(__dirname, '..', '..', '..');
+const schema = readFileSync(join(API_ROOT, 'prisma', 'schema.prisma'), 'utf8');
+
+function prismaEnum(name: string): string[] {
+  const match = new RegExp(`enum ${name} \\{([^}]*)\\}`).exec(schema);
+  if (!match) throw new Error(`enum ${name} غير موجود في schema.prisma`);
+  return match[1]!
+    .split('\n')
+    .map((line) => line.replace(/\/\/.*$/, '').trim())
+    .filter((line) => /^[A-Z_]+$/.test(line));
+}
+
+describe('مفردات الإرشاد متطابقة بين المخطط والتحقق المشترك', () => {
+  it.each([
+    ['GuidanceContentStatus', GUIDANCE_CONTENT_STATUSES],
+    ['GuidanceTrackFamily', GUIDANCE_TRACK_FAMILIES],
+    ['GuidanceEvidenceType', GUIDANCE_EVIDENCE_TYPES],
+  ] as const)('%s', (name, values) => {
+    expect(prismaEnum(name)).toEqual([...values]);
+  });
+});
+
+describe('ما لا يعبّر عنه Prisma باقٍ في الهجرات', () => {
+  const migrationsDir = join(API_ROOT, 'prisma', 'migrations');
+  const allSql = readdirSync(migrationsDir)
+    .filter((name) => !name.endsWith('.toml'))
+    .map((name) => {
+      try {
+        return readFileSync(join(migrationsDir, name, 'migration.sql'), 'utf8');
+      } catch {
+        return '';
+      }
+    })
+    .join('\n');
+
+  it.each([
+    'guidance_tracks_slug_active_key',
+    'guidance_skills_slug_active_key',
+    'guidance_track_versions_one_published',
+    'guidance_track_versions_one_open',
+    'guidance_skill_prerequisites_not_self',
+    'guidance_rubric_criteria_weight_range',
+  ])('%s', (name) => {
+    expect(allSql).toContain(`"${name}"`);
+    // لا هجرة لاحقة تُسقطه
+    expect(allSql).not.toMatch(new RegExp(`DROP (INDEX|CONSTRAINT)[^;]*"${name}"`));
+  });
+
+  it('لا فهرس slug فريد كامل على الجداول ذات الحذف الناعم', () => {
+    expect(schema).not.toMatch(/model GuidanceTrack \{[^}]*slug\s+String\s+@unique/);
+    expect(schema).not.toMatch(/model GuidanceSkill \{[^}]*slug\s+String\s+@unique/);
+  });
+});
