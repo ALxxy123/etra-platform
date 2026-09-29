@@ -138,3 +138,38 @@ describe('validateEnv — تابي', () => {
     expect(env.TABBY_MODE).toBe('sandbox');
   });
 });
+
+describe('validateEnv — عزل معاينة الإرشاد', () => {
+  it('المعاينة مطفأة افتراضاً', () => {
+    expect(validateEnv(base).GUIDANCE_PREVIEW).toBe(false);
+  });
+
+  it('معاينة على قاعدة محلية ودفع وهمي ⇒ إقلاع', () => {
+    expect(validateEnv({ ...base, GUIDANCE_PREVIEW: 'true' }).GUIDANCE_PREVIEW).toBe(true);
+  });
+
+  // أخطر الحالات: بيئة إنتاجية كاملة فُعّلت فيها المعاينة بالخطأ.
+  it('معاينة فوق إعداد إنتاجي ⇒ لا إقلاع', () => {
+    expect(() =>
+      validateEnv({
+        ...base,
+        NODE_ENV: 'production',
+        PAYMENT_GATEWAY: 'streampay',
+        STREAMPAY_API_KEY: 'key',
+        STREAMPAY_API_SECRET: 'secret',
+        STREAMPAY_WEBHOOK_SECRET: 'webhook-secret',
+        GUIDANCE_PREVIEW: 'true',
+      }),
+    ).toThrow(/guidance preview isolation[\s\S]*NODE_ENV=production[\s\S]*PAYMENT_GATEWAY/);
+  });
+
+  it('معاينة على قاعدة بعيدة غير مسموحة ⇒ لا إقلاع', () => {
+    expect(() =>
+      validateEnv({
+        ...base,
+        DATABASE_URL: 'postgresql://app:secret@db.remote.example:5432/etra',
+        GUIDANCE_PREVIEW: 'true',
+      }),
+    ).toThrow(/DATABASE_URL host/);
+  });
+});

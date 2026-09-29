@@ -162,6 +162,16 @@ export const SETTINGS_CATALOG = {
     publicRead: false,
     label: 'أقصى عدد مقاطع مرفوعة لكل مرشد',
   },
+  // مفتاح الإيقاف العام لـ«إرشاد إترا»: `false` ⇒ كل مسارات الإرشاد 404 **للجميع
+  // بمن فيهم الأدمن**. لا `publicRead`: الواجهة تسأل `/guidance/availability`
+  // التي تحسب الإتاحة الفعلية (المفتاح أو معاينة معزولة)، لا هذا المفتاح وحده.
+  'guidance.enabled': {
+    schema: z.boolean(),
+    default: false,
+    group: 'guidance',
+    publicRead: false,
+    label: 'تفعيل «إرشاد إترا» (مفتاح الإيقاف العام)',
+  },
   'invoice.sellerName': {
     schema: z.string().trim().min(1).max(200),
     default: BRAND.legalName,

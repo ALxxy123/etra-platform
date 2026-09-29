@@ -107,3 +107,35 @@ describe('MailService — SNDR', () => {
     vi.unstubAllGlobals();
   });
 });
+
+/**
+ * بيئة معاينة الإرشاد معزولة: البريد لا يصل إلا لقائمة السماح، ولا اتصال
+ * بالمزوّد أصلاً لغيرها.
+ */
+describe('MailService — قائمة سماح معاينة الإرشاد', () => {
+  const message = { to: 'student@gmail.com', subject: 's', html: 'h', text: 't' };
+
+  it('في المعاينة: مستلم خارج القائمة ⇒ لا اتصال بالمزوّد', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 202, text: async () => '' });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const service = serviceWith({
+        SNDR_API_KEY: 'test',
+        GUIDANCE_PREVIEW: 'true',
+        GUIDANCE_EMAIL_ALLOWLIST: '@etra.test',
+      });
+      await expect(service.send(message)).resolves.toBe(false);
+      expect(fetchMock).not.toHaveBeenCalled();
+      await expect(service.send({ ...message, to: 'qa@etra.test' })).resolves.toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('خارج المعاينة: لا قيد', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 202, text: async () => '' });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await expect(serviceWith({ SNDR_API_KEY: 'test' }).send(message)).resolves.toBe(true);
+    } finally { vi.unstubAllGlobals(); }
+  });
+});

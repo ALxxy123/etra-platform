@@ -45,6 +45,15 @@ export const PERMISSIONS = {
   FINANCE_REFUND: 'finance:refund',
   FINANCE_REFUND_OVERRIDE: 'finance:refund-override',
   ACCESS_GRANT: 'access:grant',
+
+  /**
+   * «إرشاد إترا» — منتج مستقل عن المعسكرات، فصلاحياته مستقلة: إدارة محتوى
+   * المسارات والباقات، ودور المرشد فيه، وتعلّم الطالب. مفصولة عن
+   * `COURSES_MANAGE` كي لا يدير مرشدُ معسكرٍ كتالوجَ الإرشاد بلا قصد.
+   */
+  GUIDANCE_MANAGE: 'guidance:manage',
+  GUIDANCE_MENTOR: 'guidance:mentor',
+  GUIDANCE_LEARN: 'guidance:learn',
 } as const;
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
 
@@ -57,6 +66,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     PERMISSIONS.CONTENT_MANAGE,
     PERMISSIONS.STUDENTS_MENTOR,
     PERMISSIONS.ASSIGNMENTS_REVIEW,
+    PERMISSIONS.GUIDANCE_MENTOR,
   ],
   [ROLES.STUDENT]: [
     PERMISSIONS.PROFILE_MANAGE,
@@ -65,6 +75,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     PERMISSIONS.ASSIGNMENTS_SUBMIT,
     PERMISSIONS.PAYMENTS_CREATE,
     PERMISSIONS.CERTIFICATES_READ,
+    PERMISSIONS.GUIDANCE_LEARN,
   ],
   [ROLES.AMBASSADOR]: [
     PERMISSIONS.PROFILE_MANAGE,
