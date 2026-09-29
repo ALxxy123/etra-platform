@@ -234,6 +234,7 @@ export class GuidanceCatalogPrismaRepository implements GuidanceCatalogRepositor
 
     return {
       changeNote: version.changeNote ?? undefined,
+      requirements: version.requirements,
       levels: version.levels.map((level) => ({
         key: level.key,
         title: level.title,
@@ -312,7 +313,7 @@ export class GuidanceCatalogPrismaRepository implements GuidanceCatalogRepositor
       await this.insertContent(tx, id, content);
       await tx.guidanceTrackVersion.update({
         where: { id },
-        data: { changeNote: content.changeNote ?? null },
+        data: { changeNote: content.changeNote ?? null, requirements: content.requirements },
       });
       await writeAudit(tx, audit);
       return true;
@@ -338,6 +339,7 @@ export class GuidanceCatalogPrismaRepository implements GuidanceCatalogRepositor
           version: (last._max.version ?? 0) + 1,
           createdById,
           changeNote: content.changeNote ?? null,
+          requirements: content.requirements,
         },
       });
       await this.insertContent(tx, version.id, content);

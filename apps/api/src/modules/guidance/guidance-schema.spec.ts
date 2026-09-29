@@ -2,7 +2,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  GUIDANCE_ATTEMPT_STAGES,
+  GUIDANCE_ATTEMPT_STATUSES,
   GUIDANCE_CONTENT_STATUSES,
+  GUIDANCE_QUESTION_KINDS,
   GUIDANCE_EVIDENCE_TYPES,
   GUIDANCE_TRACK_FAMILIES,
 } from '@etra/validators';
@@ -34,6 +37,9 @@ describe('مفردات الإرشاد متطابقة بين المخطط وال�
     ['GuidanceContentStatus', GUIDANCE_CONTENT_STATUSES],
     ['GuidanceTrackFamily', GUIDANCE_TRACK_FAMILIES],
     ['GuidanceEvidenceType', GUIDANCE_EVIDENCE_TYPES],
+    ['GuidanceQuestionKind', GUIDANCE_QUESTION_KINDS],
+    ['GuidanceAttemptStatus', GUIDANCE_ATTEMPT_STATUSES],
+    ['GuidanceAttemptStage', GUIDANCE_ATTEMPT_STAGES],
   ] as const)('%s', (name, values) => {
     expect(prismaEnum(name)).toEqual([...values]);
   });
@@ -59,6 +65,9 @@ describe('ما لا يعبّر عنه Prisma باقٍ في الهجرات', () =
     'guidance_track_versions_one_open',
     'guidance_skill_prerequisites_not_self',
     'guidance_rubric_criteria_weight_range',
+    'guidance_assessment_attempts_one_in_progress',
+    'guidance_questions_skill_matches_kind',
+    'guidance_assessment_attempts_completed_consistent',
   ])('%s', (name) => {
     expect(allSql).toContain(`"${name}"`);
     // لا هجرة لاحقة تُسقطه

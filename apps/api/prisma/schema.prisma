@@ -338,6 +338,8 @@ model User {
   guidanceVersionsCreated GuidanceTrackVersion[] @relation("GuidanceVersionAuthor")
   guidanceVersionsApproved GuidanceTrackVersion[] @relation("GuidanceVersionApprover")
   guidanceAudits          GuidanceAudit[]        @relation("GuidanceAuditActor")
+  guidanceAttempts        GuidanceAssessmentAttempt[] @relation("GuidanceAttemptUser")
+  guidanceResults         GuidanceAssessmentResult[]  @relation("GuidanceResultUser")
 
   @@index([role])
   @@index([status])
@@ -2816,6 +2818,7 @@ model GuidanceSkill {
   prerequisiteOf  GuidanceSkillPrerequisite[] @relation("GuidancePrereqSkill")
   requiredBy      GuidanceSkillPrerequisite[] @relation("GuidancePrereqRequires")
   milestoneSkills GuidanceMilestoneSkill[]
+  questions       GuidanceQuestion[]
 
   @@index([slug])
   @@index([deletedAt])
@@ -2830,6 +2833,8 @@ model GuidanceTrackVersion {
   version      Int
   status       GuidanceContentStatus @default(DRAFT)
   changeNote   String?
+  /// متطلبات البدء (الجهاز، الأدوات، المعرفة السابقة) — تظهر في التقرير المجاني.
+  requirements String[]              @default([])
   /// آخر ملاحظة مراجعة (طلب تعديل) — التاريخ الكامل في `GuidanceAudit`.
   reviewNote   String?
   createdById  String?               @db.Uuid
@@ -2850,6 +2855,8 @@ model GuidanceTrackVersion {
   prerequisites GuidanceSkillPrerequisite[]
   rubrics       GuidanceRubric[]
   milestones    GuidanceMilestone[]
+  attempts      GuidanceAssessmentAttempt[]
+  results       GuidanceAssessmentResult[]
 
   @@unique([trackId, version])
   @@index([status])
@@ -3022,4 +3029,124 @@ model GuidanceAudit {
   @@index([entityType, entityId, createdAt])
   @@index([actorId, createdAt])
   @@map("guidance_audits")
+}
+
+// ═══════════════════════ «إرشاد إترا» — التقييم الذكي والتقرير المجاني ═══════════════════════
+//
+// فهارس جزئية وقيود مكتوبة يدوياً في SQL الهجرة:
+//   guidance_assessment_attempts_one_in_progress — محاولة جارية واحدة لكل مستخدم
+//   guidance_questions_skill_matches_kind        — سؤال الاستكشاف بلا مهارة، وغيره بمهارة
+
+enum GuidanceQuestionKind {
+  KNOWLEDGE
+  SCENARIO
+  EXPLORATION
+}
+
+enum GuidanceAttemptStatus {
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+enum GuidanceAttemptStage {
+  EXPLORATION
+  SKILLS
+}
+
+/// سؤال في بنك التقييم. **لا يُعدَّل بعد استعماله** — يُؤرشف ويُنشأ بديله، فلا
+/// تتغيّر محاولة قائمة بأثر رجعي (والمحاولة تحمل لقطتها على أي حال).
+model GuidanceQuestion {
+  id           String               @id @default(uuid()) @db.Uuid
+  kind         GuidanceQuestionKind
+  /// null لأسئلة الاستكشاف وحدها (قيد CHECK).
+  skillId      String?              @db.Uuid
+  /// المستوى الذي يثبته السؤال على مقياس ١–٥ — null للاستكشاف.
+  difficulty   Int?
+  /// الأسئلة المتكافئة تتشارك المجموعة؛ الإعادة تختار نسخة لم يرها الطالب.
+  variantGroup String
+  prompt       String
+  /// خيارات بحسب النوع (correct / score / trackWeights) — لا تغادر الخادم.
+  options      Json
+  archivedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  skill   GuidanceSkill?             @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  answers GuidanceAssessmentAnswer[]
+
+  @@index([skillId, archivedAt])
+  @@index([kind, archivedAt])
+  @@index([variantGroup])
+  @@map("guidance_questions")
+}
+
+/// محاولة تقييم. تحمل لقطة الأسئلة وقواعد التصحيح (`rulesVersion`) لحظة
+/// اختيارها، فتُستأنف وتُصحَّح كما بدأت مهما تغيّر البنك (AC-01).
+model GuidanceAssessmentAttempt {
+  id                 String                @id @default(uuid()) @db.Uuid
+  userId             String                @db.Uuid
+  status             GuidanceAttemptStatus @default(IN_PROGRESS)
+  stage              GuidanceAttemptStage
+  rulesVersion       String
+  goal               String
+  background         String
+  weeklyHours        Int
+  targetRole         String?
+  /// ما اختاره الطالب في البداية — null = «لا أعرف».
+  chosenTrackId      String?               @db.Uuid
+  /// المسار المقترح من أسئلة الاستكشاف.
+  recommendedTrackId String?               @db.Uuid
+  /// إصدار المسار المنشور الذي تُقاس عليه المهارات — يثبت عند دخول SKILLS.
+  trackVersionId     String?               @db.Uuid
+  /// لقطة الأسئلة المختارة بترتيبها (بما فيها ما يحكم الصحة).
+  questions          Json                  @default("[]")
+  startedAt          DateTime              @default(now())
+  completedAt        DateTime?
+  updatedAt          DateTime              @updatedAt
+
+  user         User                       @relation("GuidanceAttemptUser", fields: [userId], references: [id], onDelete: Cascade)
+  trackVersion GuidanceTrackVersion?      @relation(fields: [trackVersionId], references: [id], onDelete: Restrict)
+  answers      GuidanceAssessmentAnswer[]
+  result       GuidanceAssessmentResult?
+
+  @@index([userId, status])
+  @@index([userId, completedAt])
+  @@map("guidance_assessment_attempts")
+}
+
+model GuidanceAssessmentAnswer {
+  attemptId  String   @db.Uuid
+  questionId String   @db.Uuid
+  optionKey  String
+  answeredAt DateTime @default(now())
+
+  attempt  GuidanceAssessmentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question GuidanceQuestion          @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@id([attemptId, questionId])
+  @@map("guidance_assessment_answers")
+}
+
+/// نتيجة المحاولة والتقرير المجاني (Guidance Brief) — لقطة لا تتغيّر بعد إصدارها.
+model GuidanceAssessmentResult {
+  id                 String   @id @default(uuid()) @db.Uuid
+  attemptId          String   @unique @db.Uuid
+  userId             String   @db.Uuid
+  trackVersionId     String   @db.Uuid
+  rulesVersion       String
+  recommendedLevelKey String?
+  /// [{ skillId, name, targetLevel, status, estimatedLevel, knowledge, application, confidence, answered }]
+  skills             Json
+  /// الخلاصة المعروضة: نقاط القوة والفجوات وغير المقاس والمدة والمخرجات والمتطلبات.
+  brief              Json
+  createdAt          DateTime @default(now())
+
+  attempt      GuidanceAssessmentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  user         User                      @relation("GuidanceResultUser", fields: [userId], references: [id], onDelete: Cascade)
+  trackVersion GuidanceTrackVersion      @relation(fields: [trackVersionId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@map("guidance_assessment_results")
 }

@@ -201,6 +201,11 @@ export const guidanceMilestoneSchema = z.object({
 
 export const guidanceVersionContentSchema = z.object({
   changeNote: text(1000).optional(),
+  /**
+   * متطلبات البدء (الجهاز، الأدوات، المعرفة السابقة) — تظهر في التقرير المجاني
+   * قبل الشراء (§06)، فمن لا تتوفر لديه يعرف قبل أن يدفع.
+   */
+  requirements: z.array(z.string().trim().min(2).max(200)).max(15).default([]),
   levels: z.array(guidanceLevelSchema).max(10).default([]),
   skills: z.array(guidanceTrackSkillSchema).max(80).default([]),
   prerequisites: z.array(guidancePrerequisiteSchema).max(200).default([]),

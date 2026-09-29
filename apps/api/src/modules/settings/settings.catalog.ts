@@ -172,6 +172,15 @@ export const SETTINGS_CATALOG = {
     publicRead: false,
     label: 'تفعيل «إرشاد إترا» (مفتاح الإيقاف العام)',
   },
+  // حدّ محاولات التقييم المكتملة لكل حساب خلال ٣٠ يوماً — الإعادة المتكررة
+  // تستنزف بنك الأسئلة المتكافئة وتحوّل التقييم إلى حفظ للإجابات (§15).
+  'guidance.assessment.maxPer30Days': {
+    schema: z.number().int().min(1).max(20),
+    default: 3,
+    group: 'guidance',
+    publicRead: false,
+    label: 'أقصى عدد تقييمات إرشاد مكتملة لكل حساب خلال ٣٠ يوماً',
+  },
   'invoice.sellerName': {
     schema: z.string().trim().min(1).max(200),
     default: BRAND.legalName,

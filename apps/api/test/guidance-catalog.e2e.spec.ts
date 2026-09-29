@@ -54,6 +54,7 @@ describeE2E('كتالوج الإرشاد (e2e)', () => {
   function content() {
     return {
       changeNote: 'الإصدار الأول',
+      requirements: ['حاسوب بذاكرة ٨ جيجابايت', 'معرفة أساسية بلغة برمجة'],
       levels: [{ key: 'L1', title: 'أساسيات الخادم' }],
       skills: [
         { skillId: skillIds.http, levelKey: 'L1', targetLevel: 3 },
