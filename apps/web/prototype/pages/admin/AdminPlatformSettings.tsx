@@ -162,13 +162,16 @@ export function AdminPlatformSettings() {
         <AdminEmpty text="حُفظت الإعدادات وسرت على المتجر فوراً." />
       ) : null}
 
+      <nav className="admin-settings-nav" aria-label="أقسام الإعدادات">
+        {groups.map(([group]) => <a key={group} href={`#settings-${group}`}>{SETTING_GROUP_LABELS[group] ?? group}</a>)}
+      </nav>
       {groups.map(([group, items]) => {
         // مجموعة فيها مفاتيح تبديل تُعرض عموداً واحداً: صفّ المفتاح يمتدّ
         // بعرض البطاقة، فلو بقي العمودان لسقط كل حقل رسالة في نصفٍ وحده
         // وترك النصف الآخر فارغاً. والرسائل جملٌ عربية يناسبها العرض الكامل.
         const hasSwitch = items.some((s) => typeof s.value === "boolean");
         return (
-        <Card key={group} style={{ marginBottom: 16 }}>
+        <Card key={group} id={`settings-${group}`} className="admin-settings-section" style={{ marginBottom: 16 }}>
           <h2 className="etra-h4">{SETTING_GROUP_LABELS[group] ?? group}</h2>
           <div
             style={{

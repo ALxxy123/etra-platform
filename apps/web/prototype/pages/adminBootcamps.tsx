@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { filterAdminBootcamps } from "../lib/adminBootcampFilters";
 import { Badge } from "../components/Badge/Badge";
 import { Button } from "../components/Button/Button";
 import { Card } from "../components/Card/Card";
@@ -88,6 +89,10 @@ function statusLabel(status: string | undefined): string {
 }
 
 export function AdminBootcamps() {
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [deliveryFilter, setDeliveryFilter] = useState("ALL");
+  const editorRef = useRef<HTMLHeadingElement>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -113,6 +118,10 @@ export function AdminBootcamps() {
     errorMessage: "تعذّر تحميل قائمة المرشدين.",
   });
   const bootcamps = bootcampsResource.data;
+  const visibleBootcamps = useMemo(() => filterAdminBootcamps(bootcamps, query, statusFilter, deliveryFilter), [bootcamps, query, statusFilter, deliveryFilter]);
+  useEffect(() => {
+    if (editing) editorRef.current?.focus();
+  }, [editing]);
   const mentors = mentorsResource.data;
 
   const reload = bootcampsResource.retry;
@@ -286,7 +295,7 @@ export function AdminBootcamps() {
   }
 
   return (
-    <Container>
+    <Container className="admin-bootcamps-workspace">
       <PageHeader
         title="إدارة المعسكرات"
         subtitle={`${formatArNumber(bootcamps.length)} معسكراً · ${formatArNumber(totals.published)} منشور · ${formatArNumber(totals.seatsTaken)} مقعداً مباعاً`}
@@ -313,8 +322,8 @@ export function AdminBootcamps() {
       ) : null}
 
       {editing ? (
-        <Card style={{ marginBottom: 16, display: "grid", gap: 12 }}>
-          <h3 className="etra-h4" style={{ margin: 0 }}>
+        <Card className="admin-bootcamp-editor" style={{ marginBottom: 16, display: "grid", gap: 16 }}>
+          <h3 ref={editorRef} tabIndex={-1} className="etra-h4" style={{ margin: 0 }}>
             {editing === "new" ? "معسكر جديد" : `تعديل: ${form.title}`}
           </h3>
 
@@ -580,7 +589,7 @@ export function AdminBootcamps() {
             </span>
           </label>
 
-          <div style={{ display: "flex", gap: 8 }}>
+          <div className="admin-bootcamp-editor__save">
             <Button
               variant="primary"
               onClick={() => void save()}
@@ -615,6 +624,19 @@ export function AdminBootcamps() {
       {/* تكامل Discord لمعسكر محفوظ — يُحفظ مستقلاً عن النموذج أعلاه. */}
       {editing && editing !== "new" ? <BootcampDiscordSettings key={editing} courseId={editing} /> : null}
 
+      <div className="admin-bootcamp-toolbar">
+        <InputField id="bootcamp-search" label="البحث في المعسكرات" type="search" placeholder="اسم المعسكر، الرابط أو المرشد…" value={query} onChange={event => setQuery(event.target.value)} />
+        <SelectField id="bootcamp-status-filter" label="حالة النشر" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
+          <option value="ALL">كل الحالات</option>
+          {STATUSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </SelectField>
+        <SelectField id="bootcamp-delivery-filter" label="نوع المعسكر" value={deliveryFilter} onChange={event => setDeliveryFilter(event.target.value)}>
+          <option value="ALL">كل الأنواع</option><option value="LIVE">بث مباشر</option><option value="RECORDED">مسجّل</option>
+        </SelectField>
+        {(query || statusFilter !== "ALL" || deliveryFilter !== "ALL") && <Button variant="ghost" onClick={() => { setQuery(""); setStatusFilter("ALL"); setDeliveryFilter("ALL"); }}>مسح الفلاتر</Button>}
+      </div>
+      {bootcampsResource.status === "success" && <p className="admin-results-count" role="status">عرض {formatArNumber(visibleBootcamps.length)} من {formatArNumber(bootcamps.length)} معسكر</p>}
+
       <DashboardResourceState
         state={bootcampsResource}
         emptyTitle="لا توجد معسكرات بعد"
@@ -625,7 +647,7 @@ export function AdminBootcamps() {
         {() => (
           <Table
             rowKey={(row) => row.course.id}
-            rows={bootcamps}
+            rows={visibleBootcamps}
             columns={[
               {
                 key: "title",
@@ -733,9 +755,9 @@ export function AdminBootcamps() {
               },
               {
                 key: "actions",
-                header: "",
+                header: "الإجراءات",
                 render: (row) => (
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <div className="admin-bootcamp-actions">
                     {/*
                       «المسجّلون» أولاً: بعد النشر يصير سؤال الأدمن اليومي
                       «مَن اشترى وكيف يؤدّون؟» لا «كيف أعدّل العنوان؟».
@@ -747,6 +769,9 @@ export function AdminBootcamps() {
                     >
                       المسجّلون
                     </Button>
+                    <details className="admin-row-options">
+                    <summary>المزيد من الإجراءات</summary>
+                    <div className="admin-row-options__content">
                     {/*
                       «معاينة» قبل «نشر» عمداً: الترتيب هو التسلسل المقصود —
                       يفحص المحتوى بعين الطالب ثم ينشر. وتعمل على المسودّة،
@@ -790,6 +815,8 @@ export function AdminBootcamps() {
                     >
                       حذف
                     </Button>
+                    </div>
+                    </details>
                   </div>
                 ),
               },
@@ -797,6 +824,8 @@ export function AdminBootcamps() {
           />
         )}
       </DashboardResourceState>
+
+      {bootcampsResource.status === "success" && bootcamps.length > 0 && visibleBootcamps.length === 0 && <div className="admin-filter-empty"><h3>لا توجد معسكرات مطابقة</h3><p>جرّب اسمًا آخر أو امسح الفلاتر لعرض جميع المعسكرات.</p><Button variant="secondary" onClick={() => { setQuery(""); setStatusFilter("ALL"); setDeliveryFilter("ALL"); }}>عرض كل المعسكرات</Button></div>}
 
       {!bootcamps.length ? (
         <p className="etra-small" style={{ fontWeight: 700 }}>

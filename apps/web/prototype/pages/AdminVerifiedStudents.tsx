@@ -75,6 +75,7 @@ export function AdminVerifiedStudents({
         بما فيها التوثيقات المنتهية. الحسابات المسحوب توثيقها لا تظهر.
       </p>
       <form
+        className="admin-verified-filters"
         onSubmit={(event) => {
           event.preventDefault()
           setPage(1)

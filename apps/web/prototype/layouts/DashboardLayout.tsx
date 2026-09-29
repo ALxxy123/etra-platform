@@ -17,6 +17,10 @@ import {
 } from '../lib/cartStorage'
 import { navGroupsForPath, type NavGroup } from '../nav/config'
 import './DashboardLayout.css'
+import { AdminNavigation } from '../nav/AdminNavigation'
+import { Logo } from '../components/Logo/Logo'
+import { activeAdminPath } from '../nav/adminNavigationModel'
+import './admin-workspace.css'
 
 const ROLE_LABELS: Record<string, string> = {
   student: 'لوحة الطالب',
@@ -151,7 +155,7 @@ export function DashboardLayout() {
   }
 
   return (
-    <div className="dash-shell">
+    <div className={`dash-shell ${role === 'admin' ? 'admin-workspace' : ''}`}>
       <a className="skip-link" href="#main-content">
         تخطَّ إلى المحتوى
       </a>
@@ -177,8 +181,9 @@ export function DashboardLayout() {
 
       <div className="dash-body">
         <aside className="dash-sidebar" aria-label="القائمة الجانبية">
+          {role === 'admin' && <Link to="/admin" className="admin-workspace-brand"><Logo height={28} /><span>مساحة الإدارة</span></Link>}
           <nav className="dash-sidebar__nav" aria-label={`${roleLabel} — أقسام`}>
-            <SidebarNav groups={navGroups} />
+            {role === 'admin' ? <AdminNavigation groups={navGroups} /> : <SidebarNav groups={navGroups} />}
           </nav>
 
           {/*
@@ -229,7 +234,7 @@ export function DashboardLayout() {
             </button>
           </div>
           <nav className="dash-sidebar__nav dash-drawer__nav" aria-label={`${roleLabel} — الأقسام`}>
-            <SidebarNav groups={navGroups} onNavigate={() => setDrawerOpen(false)} />
+            {role === 'admin' ? <AdminNavigation groups={navGroups} onNavigate={() => setDrawerOpen(false)} /> : <SidebarNav groups={navGroups} onNavigate={() => setDrawerOpen(false)} />}
           </nav>
           <button type="button" className="dash-drawer__logout" onClick={onLogout}>
             <LogOut size={18} strokeWidth={1.8} aria-hidden />
@@ -238,6 +243,10 @@ export function DashboardLayout() {
         </div>
 
         <div className="dash-main-wrap">
+          {role === 'admin' && <div className="admin-workspace-bar">
+            <nav aria-label="مسار الصفحة"><Link to="/admin">الإدارة</Link><span aria-hidden>/</span><span>{navGroups.flatMap(group => group.items).find(item => item.to === activeAdminPath(pathname, navGroups))?.label ?? 'التفاصيل'}</span></nav>
+            <Link to="/" className="admin-workspace-site"><Home size={16} aria-hidden />عرض المنصة</Link>
+          </div>}
           <div className="national-day-dashboard"><NationalDayBadge /></div>
           <main id="main-content" className="dash-content">
             {/*

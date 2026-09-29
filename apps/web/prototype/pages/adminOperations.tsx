@@ -195,7 +195,7 @@ export function AdminSupportTickets() {
         onRetry={ticketsResource.retry}
       >
         {() => (
-          <>
+          <div className={`admin-support-workspace ${open ? 'has-detail' : ''}`}>
             <Table
               rowKey={(r) => r.id}
               columns={[
@@ -257,7 +257,7 @@ export function AdminSupportTickets() {
             />
 
             {open ? (
-              <Card style={{ marginTop: 24 }}>
+              <Card className="admin-support-detail">
                 <div
                   style={{
                     display: "flex",
@@ -284,14 +284,14 @@ export function AdminSupportTickets() {
                       disabled={busy}
                       onClick={() => changeStatus(open.id, "CLOSED")}
                     >
-                      إغلاق
+                      إغلاق التذكرة
                     </Button>
                     <Button
                       size="sm"
                       variant="ghost"
                       onClick={() => setOpen(null)}
                     >
-                      إخفاء
+                      إخفاء التفاصيل
                     </Button>
                   </div>
                 </div>
@@ -342,7 +342,7 @@ export function AdminSupportTickets() {
                 </div>
               </Card>
             ) : null}
-          </>
+          </div>
         )}
       </DashboardResourceState>
     </Container>
