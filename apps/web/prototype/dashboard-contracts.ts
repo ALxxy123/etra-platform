@@ -665,6 +665,43 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     reads: ["/categories"],
     writes: ["/categories/admin", "/categories/admin/:id"],
   },
+  /*
+   * «إرشاد إترا» — كتالوج مستقل عن المعسكرات، خلف مفتاح إيقاف في الخادم
+   * (المسارات ترد 404 للجميع والمفتاح مطفأ).
+   */
+  {
+    route: "/admin/guidance",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/guidance/adminGuidanceCatalog.tsx",
+    reads: ["/guidance/admin/tracks", "/guidance/admin/skills"],
+    writes: [
+      "/guidance/admin/tracks",
+      "/guidance/admin/skills",
+      "/guidance/admin/skills/:id",
+      "/guidance/admin/skills/:id/archive",
+    ],
+  },
+  {
+    route: "/admin/guidance/tracks/:trackId",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/guidance/adminGuidanceCatalog.tsx",
+    reads: ["/guidance/admin/tracks/:id"],
+    writes: [
+      "/guidance/admin/tracks/:id",
+      "/guidance/admin/tracks/:id/versions",
+      "/guidance/admin/tracks/:id/archive",
+    ],
+  },
+  {
+    route: "/admin/guidance/versions/:versionId",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/guidance/adminGuidanceVersionEditor.tsx",
+    reads: ["/guidance/admin/versions/:id", "/guidance/admin/skills"],
+    writes: [
+      "/guidance/admin/versions/:id/content",
+      "/guidance/admin/versions/:id/transition",
+    ],
+  },
   {
     route: "/admin/badges",
     role: "ADMIN",

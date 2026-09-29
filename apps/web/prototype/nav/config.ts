@@ -4,6 +4,7 @@ import {
   BadgeCheck,
   Bell,
   CalendarDays,
+  Compass,
   Clapperboard,
   FileText,
   Filter,
@@ -40,7 +41,13 @@ export type NavIcon = ComponentType<{
   "aria-hidden"?: boolean;
 }>;
 
-export type NavItem = { to: string; label: string; icon: NavIcon };
+/**
+ * `feature`: عنصر يتبع ميزة خلف مفتاح إيقاف — يُخفى حين تكون مطفأة
+ * (`filterNavByFeatures`). الإخفاء عرضٌ فقط؛ الحارس الحقيقي في الخادم.
+ */
+export type NavFeature = "guidance";
+
+export type NavItem = { to: string; label: string; icon: NavIcon; feature?: NavFeature };
 
 export type NavGroup = { title: string; items: NavItem[] };
 
@@ -225,6 +232,19 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    // «إرشاد إترا» منتج مستقل عن المعسكرات — مجموعته منفصلة، وتختفي كلها
+    // والمفتاح مطفأ.
+    title: "إرشاد إترا",
+    items: [
+      {
+        to: "/admin/guidance",
+        label: "كتالوج الإرشاد",
+        icon: Compass,
+        feature: "guidance",
+      },
+    ],
+  },
+  {
     title: "التواصل والإعدادات",
     items: [
       { to: "/admin/email", label: "البث البريدي", icon: Send },
@@ -234,6 +254,19 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     ],
   },
 ];
+
+/** يُسقط عناصر الميزات المطفأة، ثم المجموعات التي فرغت. */
+export function filterNavByFeatures(
+  groups: NavGroup[],
+  enabled: Partial<Record<NavFeature, boolean>>,
+): NavGroup[] {
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !item.feature || enabled[item.feature] === true),
+    }))
+    .filter((group) => group.items.length > 0);
+}
 
 function flatten(groups: NavGroup[]): NavItem[] {
   return groups.flatMap((group) => group.items);

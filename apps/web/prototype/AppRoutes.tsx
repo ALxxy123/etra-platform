@@ -88,6 +88,11 @@ const AdminCertificates = lazyNamed(() => import('./pages/adminCertificates'), '
 const AdminCertificateTemplate = lazyNamed(() => import('./pages/adminCertificateTemplate'), 'AdminCertificateTemplate')
 const AdminComments = lazyNamed(() => import('./pages/adminComments'), 'AdminComments')
 const AdminReferrals = lazyNamed(() => import('./pages/adminReferrals'), 'AdminReferrals')
+// «إرشاد إترا» — منتج مستقل عن المعسكرات، خلف مفتاح إيقاف في الخادم
+const adminGuidanceCatalog = () => import('./pages/guidance/adminGuidanceCatalog')
+const AdminGuidanceCatalog = lazyNamed(adminGuidanceCatalog, 'AdminGuidanceCatalog')
+const AdminGuidanceTrack = lazyNamed(adminGuidanceCatalog, 'AdminGuidanceTrack')
+const AdminGuidanceVersionEditor = lazyNamed(() => import('./pages/guidance/adminGuidanceVersionEditor'), 'AdminGuidanceVersionEditor')
 
 // ── المالية ──
 const FinancePortalPage = lazyNamed(() => import('./pages/financePortal'), 'FinancePortalPage')
@@ -383,6 +388,9 @@ export function AppRoutes() {
           <Route path="certificates" element={<AdminCertificates />} />
           <Route path="referrals" element={<AdminReferrals />} />
           <Route path="comments" element={<AdminComments />} />
+          <Route path="guidance" element={<AdminGuidanceCatalog />} />
+          <Route path="guidance/tracks/:trackId" element={<AdminGuidanceTrack />} />
+          <Route path="guidance/versions/:versionId" element={<AdminGuidanceVersionEditor />} />
         </Route>
 
         {/*

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADMIN_NAV_GROUPS } from "./config";
+import { ADMIN_NAV_GROUPS, filterNavByFeatures } from "./config";
 import { activeAdminPath, filterAdminNavigation } from "./adminNavigationModel";
 
 describe("admin navigation", () => {
@@ -29,5 +29,23 @@ describe("admin navigation", () => {
       filterAdminNavigation(ADMIN_NAV_GROUPS, "المالية")[0]?.items,
     ).toEqual(ADMIN_NAV_GROUPS[1]?.items);
     expect(filterAdminNavigation(ADMIN_NAV_GROUPS, "غير موجود")).toEqual([]);
+  });
+});
+
+describe("عناصر الميزات خلف مفتاح إيقاف", () => {
+  it("كتالوج الإرشاد يختفي والمفتاح مطفأ، ومجموعته معه", () => {
+    const off = filterNavByFeatures(ADMIN_NAV_GROUPS, {});
+    expect(off.flatMap((g) => g.items).some((i) => i.to === "/admin/guidance")).toBe(false);
+    expect(off.some((g) => g.title === "إرشاد إترا")).toBe(false);
+  });
+
+  it("ويظهر حين يكون متاحاً", () => {
+    const on = filterNavByFeatures(ADMIN_NAV_GROUPS, { guidance: true });
+    expect(on.flatMap((g) => g.items).some((i) => i.to === "/admin/guidance")).toBe(true);
+  });
+
+  it("لا يمسّ العناصر بلا ميزة", () => {
+    const count = (groups: typeof ADMIN_NAV_GROUPS) => groups.flatMap((g) => g.items).length;
+    expect(count(filterNavByFeatures(ADMIN_NAV_GROUPS, {}))).toBe(count(ADMIN_NAV_GROUPS) - 1);
   });
 });
