@@ -153,6 +153,12 @@ function AdminHomeContent({
 
   return (
     <>
+      <section className="admin-work-queue" aria-label="متابعة العمل">
+        <strong>متابعة العمل</strong>
+        <Button to="/admin/transactions" variant="secondary">المعاملات · {formatArNumber(paymentSummary.pendingCount)} معلقة</Button>
+        <Button to="/admin/users" variant="ghost">المستخدمون · {formatArNumber(userSummary.pendingUsers)} بانتظار التفعيل</Button>
+        <Button to="/admin/bootcamps" variant="ghost">إدارة المعسكرات</Button>
+      </section>
       <div
         style={{
           display: "flex",
@@ -333,6 +339,7 @@ function AdminHomeContent({
           <Button to="/admin/users" variant="ghost" style={{ marginTop: 12 }}>
             عرض المستخدمين
           </Button>
+          <Button to="/admin/transactions" variant="ghost" style={{ marginTop: 12 }}>عرض المعاملات</Button>
         </Card>
       </div>
     </>

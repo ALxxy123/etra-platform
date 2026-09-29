@@ -288,9 +288,11 @@ export function AdminUsers() {
                 },
                 {
                   key: "a",
-                  header: "",
+                  header: "إدارة الحساب",
                   render: (r) => (
-                    <div style={{ display: "flex", gap: 6 }}>
+                    <details className="admin-account-actions">
+                      <summary>إجراءات الحساب</summary>
+                      <div>
                       <Button
                         size="sm"
                         variant="ghost"
@@ -307,7 +309,8 @@ export function AdminUsers() {
                       >
                         حذف
                       </Button>
-                    </div>
+                      </div>
+                    </details>
                   ),
                 },
               ]}
