@@ -1,0 +1,313 @@
+/* Admin-only refinement: shared student and mentor surfaces keep their styling. */
+.admin-workspace {
+  background: #f8f7fc;
+  --sidebar-width: 256px;
+}
+.admin-workspace .dash-sidebar {
+  background: #fff;
+  backdrop-filter: none;
+  padding: 20px 14px 12px;
+  overflow: hidden;
+}
+.admin-workspace .dash-sidebar__nav {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding-inline: 2px;
+}
+.admin-workspace-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 0 12px 20px;
+  text-decoration: none;
+}
+.admin-workspace-brand strong {
+  font-size: 28px;
+  color: #5234b7;
+}
+.admin-workspace-brand span {
+  font-size: 13px;
+  color: #625b72;
+}
+.admin-nav-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  margin-bottom: 18px;
+  border: 1px solid #ded9eb;
+  border-radius: 10px;
+  color: #625b72;
+  background: #faf9fd;
+}
+.admin-nav-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: #241e32;
+}
+.admin-nav-search input::placeholder {
+  color: #70677e;
+}
+.admin-nav-search button {
+  display: flex;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+.admin-nav-heading {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: #625b72;
+  cursor: pointer;
+}
+.admin-nav-heading svg {
+  transition: transform 160ms ease;
+}
+.admin-nav-heading .is-collapsed {
+  transform: rotate(90deg);
+}
+.admin-nav-empty {
+  color: #625b72;
+  font-size: 13px;
+  padding: 12px;
+}
+.admin-workspace .dash-nav-group {
+  margin-bottom: 10px;
+}
+.admin-workspace .dash-sidebar__link {
+  min-height: 40px;
+  font-size: 14px;
+  border-radius: 8px;
+  gap: 10px;
+}
+.admin-workspace .dash-sidebar__link--active {
+  background: #efebfa;
+  box-shadow: none;
+  color: #5234b7;
+}
+.admin-workspace .dash-sidebar__footer {
+  flex-shrink: 0;
+}
+.admin-workspace-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 62px;
+  padding: 12px 28px;
+  border-bottom: 1px solid #e8e3f0;
+  background: #fff;
+  font-size: 13px;
+}
+.admin-workspace-bar nav,
+.admin-workspace-site {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.admin-workspace-bar a {
+  color: #625b72;
+  text-decoration: none;
+}
+.admin-workspace-bar a:hover {
+  color: #5234b7;
+}
+.admin-workspace .dash-content {
+  padding: 28px 32px 48px;
+}
+.admin-workspace .etra-page-header {
+  align-items: center;
+  margin-bottom: 28px;
+  gap: 20px;
+}
+.admin-workspace .etra-page-header h1 {
+  font-size: 26px;
+  line-height: 1.5;
+}
+.admin-workspace .etra-page-header p {
+  color: #625b72;
+  font-size: 14px;
+}
+.admin-workspace .etra-table-wrap,
+.admin-workspace .admin-table-scroll {
+  background: #fff;
+  border: 1px solid #e5dfef;
+  border-radius: 12px;
+  box-shadow: none;
+}
+.admin-workspace :is(.etra-table, .admin-table) {
+  font-variant-numeric: tabular-nums;
+}
+.admin-workspace :is(.etra-table, .admin-table) thead th {
+  background: #f5f2fa;
+  color: #625b72;
+  font-size: 12px;
+  padding: 14px 16px;
+}
+.admin-workspace :is(.etra-table, .admin-table) td {
+  padding: 16px;
+  vertical-align: middle;
+}
+.admin-workspace :is(.etra-table, .admin-table) tbody tr:hover {
+  background: #faf9fe;
+}
+.admin-workspace :is(button, a, input, select, summary):focus-visible {
+  outline: 2px solid #5234b7;
+  outline-offset: 3px;
+}
+.admin-workspace input,
+.admin-workspace textarea {
+  caret-color: #5234b7;
+}
+.admin-workspace ::selection {
+  background: #e4daf8;
+  color: #241e32;
+}
+.admin-workspace .admin-chat-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto auto;
+  align-items: end;
+  gap: 12px;
+}
+.admin-workspace .admin-chat-filters .etra-field {
+  margin: 0;
+}
+.admin-workspace .adm-community-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+.admin-workspace .adm-community-layout > * {
+  min-width: 0;
+}
+.admin-workspace .adm-slug {
+  overflow-wrap: anywhere;
+}
+.admin-workspace .admin-settings-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+.admin-settings-nav a {
+  padding: 8px 14px;
+  background: #fff;
+  border: 1px solid #ded9eb;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #5234b7;
+  text-decoration: none;
+}
+.admin-settings-section {
+  scroll-margin-top: 24px;
+}
+.admin-workspace .admin-verified-filters > .etra-field {
+  flex: 1 1 180px;
+  min-width: 0;
+  margin: 0;
+}
+.admin-workspace .admin-verified-filters > .etra-field:first-child {
+  flex: 2 1 260px;
+}
+.admin-support-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.admin-support-workspace.has-detail {
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+}
+.admin-support-workspace > * {
+  min-width: 0;
+}
+.admin-support-detail {
+  max-height: 80vh;
+  overflow-y: auto;
+  position: sticky;
+  top: 20px;
+}
+.admin-support-detail p {
+  overflow-wrap: anywhere;
+}
+.admin-account-actions summary {
+  color: #5234b7;
+  cursor: pointer;
+  white-space: nowrap;
+  padding: 8px 0;
+  font-size: 13px;
+}
+.admin-account-actions > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+}
+@media (max-width: 1279px) {
+  .admin-support-workspace.has-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-support-detail {
+    grid-row: 1;
+    max-height: none;
+    position: static;
+  }
+}
+.admin-work-queue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  background: #fff;
+  border: 1px solid #e5dfef;
+  border-radius: 12px;
+}
+.admin-work-queue strong {
+  margin-inline-end: auto;
+}
+.admin-work-queue .etra-button {
+  font-size: 13px;
+}
+@media (max-width: 1100px) {
+  .admin-workspace .admin-chat-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .admin-workspace .dash-content {
+    padding: 20px 16px 32px;
+  }
+  .admin-workspace-bar {
+    padding: 12px 16px;
+    min-height: 48px;
+  }
+  .admin-workspace .etra-page-header h1 {
+    font-size: 23px;
+  }
+  .admin-workspace .admin-chat-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-workspace .dash-drawer__nav {
+    flex: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-nav-heading svg {
+    transition: none;
+  }
+}

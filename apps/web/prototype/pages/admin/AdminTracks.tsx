@@ -68,7 +68,7 @@ export function AdminTracks() {
     path: "/courses/admin?pageSize=100",
     initial: EMPTY_COURSES,
     isEmpty: () => false,
-    errorMessage: "تعذّر تحميل المعسكرات",
+    errorMessage: "تعذّر تحميل المسارات",
   });
   const categoriesResource = useBackendResource<CourseCategory[]>({
     path: "/categories",
@@ -141,11 +141,11 @@ export function AdminTracks() {
   }
 
   function removeCourse(course: AdminCourse) {
-    if (!window.confirm(`حذف المعسكر «${course.title}»؟`)) return;
+    if (!window.confirm(`حذف المسار «${course.title}»؟`)) return;
     void run(
       course.id,
       () => backendDelete(`/courses/${course.id}`),
-      "تعذّر حذف المعسكر.",
+      "تعذّر حذف المسار.",
     );
   }
 
@@ -162,23 +162,23 @@ export function AdminTracks() {
         editingId
           ? backendPatch(`/courses/${editingId}`, body)
           : backendPost("/courses", body),
-      "تعذّر حفظ المعسكر. قد يكون الـ slug مستخدماً مسبقاً.",
+      "تعذّر حفظ المسار. قد يكون الـ slug مستخدماً مسبقاً.",
     );
     if (ok) {
       setShowForm(false);
       setEditingId(null);
       setForm(EMPTY_COURSE_FORM);
-      setNotice(editingId ? "حُفظت التعديلات." : "أُنشئ المعسكر.");
+      setNotice(editingId ? "حُفظت التعديلات." : "أُنشئ المسار.");
     }
   }
 
   if (coursesResource.status !== "success") {
     return (
       <Container>
-        <PageHeader title="إدارة المعسكرات" />
+        <PageHeader title="إدارة المسارات" />
         <DashboardResourceState
           state={coursesResource}
-          emptyTitle="لا توجد معسكرات"
+          emptyTitle="لا توجد مسارات"
           onRetry={coursesResource.retry}
         >
           {() => null}
@@ -189,7 +189,7 @@ export function AdminTracks() {
   if (categoriesResource.status !== "success") {
     return (
       <Container>
-        <PageHeader title="إدارة المعسكرات" />
+        <PageHeader title="إدارة المسارات" />
         <DashboardResourceState
           state={categoriesResource}
           emptyTitle="لا توجد تصنيفات"
@@ -204,14 +204,14 @@ export function AdminTracks() {
   return (
     <Container>
       <PageHeader
-        title="إدارة المعسكرات"
-        subtitle="كل ما يُملأ هنا هو ما يراه الزائر في الكتالوج — والمعسكر لا يظهر للعامة حتى يُنشر."
+        title="إدارة المسارات"
+        subtitle="كل ما يُملأ هنا هو ما يراه الزائر في الكتالوج — والمسار لا يظهر للعامة حتى يُنشر."
         actions={
           <Button
             variant="primary"
             onClick={showForm ? () => setShowForm(false) : openCreate}
           >
-            {showForm ? "إلغاء" : "إضافة معسكر +"}
+            {showForm ? "إلغاء" : "إضافة مسار +"}
           </Button>
         }
       />
@@ -234,7 +234,7 @@ export function AdminTracks() {
           >
             <InputField
               id="course-title"
-              label="عنوان المعسكر"
+              label="عنوان المسار"
               value={form.title}
               onChange={(e) => set({ title: e.target.value })}
             />
@@ -261,7 +261,7 @@ export function AdminTracks() {
           />
 
           <ProductImageUploader
-            label="صورة غلاف المعسكر"
+            label="صورة غلاف المسار"
             value={form.thumbnailUrl || null}
             disabled={busyId !== null}
             onBusyChange={setImageBusy}
@@ -347,7 +347,7 @@ export function AdminTracks() {
 
           {!categories.length ? (
             <p className="etra-small">
-              لا توجد تصنيفات بعد — أنشئها من «التصنيفات» ليظهر مجال المعسكر على
+              لا توجد تصنيفات بعد — أنشئها من «التصنيفات» ليظهر مجال المسار على
               بطاقتها.
             </p>
           ) : null}
@@ -358,7 +358,7 @@ export function AdminTracks() {
               checked={form.isFree}
               onChange={(e) => set({ isFree: e.target.checked })}
             />
-            <span>معسكر مجاني</span>
+            <span>مسار مجاني</span>
           </label>
 
           <div>
@@ -371,7 +371,7 @@ export function AdminTracks() {
                 ? "جارٍ الحفظ..."
                 : editingId
                   ? "حفظ التعديل"
-                  : "إنشاء المعسكر"}
+                  : "إنشاء المسار"}
             </Button>
             {/* زرّ معطَّل بلا سبب معروض يُقرأ عطلاً. */}
             {imageBusy ? (
@@ -391,7 +391,7 @@ export function AdminTracks() {
         columns={[
           {
             key: "n",
-            header: "المعسكر",
+            header: "المسار",
             render: (r) => (
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 {r.thumbnailUrl ? (
@@ -479,7 +479,7 @@ export function AdminTracks() {
         rows={rows}
       />
       {!rows.length ? (
-        <AdminEmpty text="لا توجد معسكرات محفوظة حالياً." />
+        <AdminEmpty text="لا توجد مسارات محفوظة حالياً." />
       ) : null}
     </Container>
   );
