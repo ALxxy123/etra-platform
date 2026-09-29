@@ -296,6 +296,7 @@ model User {
   suggestions                Suggestion[]        @relation("SuggestionAuthor")
   reviewedSuggestions        Suggestion[]        @relation("SuggestionReviewer")
   announcements              Announcement[]      @relation("AnnouncementAuthor")
+  announcementDeliveries     AnnouncementDelivery[]
   reviewedMentorApplications MentorApplication[] @relation("MentorApplicationReviewer")
 
   // Live sessions
@@ -570,6 +571,8 @@ model Course {
   /// ربط المعسكر بدور وقناة بث في Discord — واحد أو لا شيء.
   discordConfig       BootcampDiscordConfig?
   discordRoleGrants   DiscordRoleGrant[]
+  /// إعلانات تروّج لهذا المعسكر — بطاقته تُبنى في البريد لحظة الإرسال.
+  featuredInAnnouncements Announcement[] @relation("AnnouncementFeaturedCourse")
 
   @@index([slug])
   @@index([status])
@@ -1757,18 +1760,88 @@ model Announcement {
   expiresAt     DateTime?
   /// عدد المستخدمين الذين وصلهم الإعلان عند النشر (إشعار داخل المنصة)
   notifiedCount Int                  @default(0)
-  /// عدد رسائل البريد المُرسلة فعلاً (صفر إن كان البريد غير مضبوط)
+  /// عدد رسائل البريد التي قبلها المزوّد فعلاً — يزيد مع عمل المُرسِل
   emailedCount  Int                  @default(0)
   createdById   String?              @db.Uuid
+
+  // ---- القنوات: تُحفظ مع الإعلان فيُنشر المجدول بما اختاره الأدمن ----
+  notifyInApp Boolean @default(true)
+  sendEmail   Boolean @default(false)
+
+  // ---- محتوى البريد التسويقي ----
+  /// حتى ٤ صور JPEG/PNG من التخزين — الأولى صورة رئيسية أعلى الرسالة.
+  imageUrls    String[] @default([])
+  /// زر الدعوة. الرابط داخل المنصة فقط — يمرّ على `siteLink` عند العرض.
+  ctaLabel     String?
+  ctaUrl       String?
+  /// موضوع البريد إن اختلف عن العنوان.
+  emailSubject String?
+  /// سطر المعاينة في صندوق الوارد.
+  preheader    String?
+  /// «مرحباً أحمد،» أعلى الرسالة.
+  personalize  Boolean  @default(true)
+
+  /// معسكر يُروَّج له ببطاقة في البريد (الاسم والموعد والسعر تُقرأ لحظة الإرسال).
+  featuredCourseId String?   @db.Uuid
+  /// لا يصل الإعلان إلى من اشترك فعلاً في المعسكر المروَّج.
+  excludeEnrolled  Boolean   @default(true)
+
+  /// موعد النشر الآلي. `null` = مسودّة أو نُشر فوراً.
+  scheduledAt      DateTime?
+  /// آخر إرسال تجربة — نافذة التأكيد تحذّر إن عُدّل الإعلان بعده.
+  lastTestSentAt   DateTime?
+  /// رسائل البريد التي دخلت صندوق الإرسال عند النشر.
+  emailQueuedCount Int       @default(0)
+  /// رسائل رفضها المزوّد بعد استنفاد المحاولات.
+  emailFailedCount Int       @default(0)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  createdBy User? @relation("AnnouncementAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy      User?                  @relation("AnnouncementAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  featuredCourse Course?                @relation("AnnouncementFeaturedCourse", fields: [featuredCourseId], references: [id], onDelete: SetNull)
+  deliveries     AnnouncementDelivery[]
 
   @@index([isPublished, publishedAt])
   @@index([audience])
+  @@index([isPublished, scheduledAt])
   @@map("announcements")
+}
+
+enum AnnouncementDeliveryStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+  /// لم تُرسل: أوقف المستلم بريد الإعلانات أو تعطّل حسابه بعد النشر
+  SKIPPED
+}
+
+/// صندوق صادر لبريد الإعلانات — صف لكل مستلم.
+///
+/// الإرسال لا يجري داخل طلب النشر: جمهور بالآلاف يتجاوز مهلة الطلب، وإعادة
+/// نشر الخادم في منتصفه تترك نصف الجمهور بلا رسالة ولا أثر. الصف الفريد لكل
+/// (إعلان، مستخدم) يمنع وصول الرسالة مرتين، والمُرسِل يستأنف من حيث توقّف.
+model AnnouncementDelivery {
+  id             String                     @id @default(uuid()) @db.Uuid
+  announcementId String                     @db.Uuid
+  userId         String                     @db.Uuid
+  status         AnnouncementDeliveryStatus @default(PENDING)
+  attempts       Int                        @default(0)
+  /// موعد المحاولة التالية بعد رفض — وانتهاء عقد الحجز أثناء الإرسال.
+  nextAttemptAt  DateTime                   @default(now())
+  lastError      String?
+  sentAt         DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userId])
+  @@index([status, nextAttemptAt])
+  @@map("announcement_deliveries")
 }
 
 // ============================================================================

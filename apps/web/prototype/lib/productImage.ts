@@ -34,9 +34,10 @@ export type ImageSpec = {
   quality: number;
   /**
    * صيغة المخرَج. WebP افتراضاً لأنه الأصغر؛ و`png` لما يُضمَّن في PDF
-   * (شعار الشريك في الشهادة) — pdf-lib لا يقرأ WebP.
+   * (شعار الشريك في الشهادة) — pdf-lib لا يقرأ WebP؛ و`jpeg` لما يُرسل في
+   * البريد — Outlook لويندوز لا يعرض WebP.
    */
-  format?: 'webp' | 'png';
+  format?: 'webp' | 'png' | 'jpeg';
   /**
    * `cover` يقصّ بالنسبة ويتيح التكبير والإزاحة؛ `contain` يحفظ الصورة كاملة
    * بلا قصّ — الشعارات تصل بكل النسب، وقصّ حرفٍ من شعار جهة تشويهٌ لهويتها.
@@ -52,7 +53,13 @@ export type ImageSpec = {
    */
   preview: { maxPx: number; round: boolean };
   /** غرض الرفع في الباكند (`IMAGE_PURPOSES`). */
-  purpose: 'product-images' | 'blog-covers' | 'badge-icons' | 'avatars' | 'partner-logos';
+  purpose:
+    | 'product-images'
+    | 'blog-covers'
+    | 'badge-icons'
+    | 'avatars'
+    | 'partner-logos'
+    | 'announcement-images';
   /** وصف يُعرض للمستخدم تحت العنوان. */
   hint: string;
   /** الحدّ المعروض («حتى 12MB»). */
@@ -124,6 +131,29 @@ export const IMAGE_SPECS = {
     purpose: 'partner-logos',
     hint: 'شعار الجهة كاملاً بلا قصّ. PNG بخلفية شفافة أفضل — يُحفظ PNG ليظهر في الشهادة أيضاً.',
     sizeHint: 'حتى 2MB',
+  },
+  /*
+   * صورة الإعلان — تُرسل في البريد وتظهر في شريط المنصة.
+   *
+   * ١٢٠٠ عرضاً = ضعف عرض رسالة البريد (٦٠٠)، فتبقى حادّة على شاشات الريتنا؛
+   * أعرض منه لا يضيف تفصيلاً يُرى ويُبطئ فتح الرسالة على الجوال. بلا قصّ لأن
+   * البوستر التسويقي يأتي بكل النسب (مربّع، طولي، عريض) وقصّ نصّه تشويه.
+   * JPEG بجودة 0.95 لأن WebP لا يظهر في Outlook لويندوز، والجودة العالية تحفظ
+   * حدّة الخطّ العربي المرسوم في البوستر.
+   */
+  announcement: {
+    aspect: 16 / 9,
+    min: { width: 600, height: 200 },
+    max: { width: 1200, height: 2400 },
+    maxBytes: PRODUCT_IMAGE_MAX_BYTES,
+    transparent: false,
+    quality: 0.95,
+    format: 'jpeg',
+    fit: 'contain',
+    preview: { maxPx: 520, round: false },
+    purpose: 'announcement-images',
+    hint: 'بوستر أو صورة بعرض 600 بكسل على الأقل (1200 أفضل). لا تُقصّ — تُحفظ JPEG عالية الجودة تظهر في كل تطبيقات البريد.',
+    sizeHint: 'حتى 12MB',
   },
 } as const satisfies Record<string, ImageSpec>;
 
@@ -254,6 +284,12 @@ export async function processImage(
     canvas.height = size.height;
     const context = canvas.getContext("2d", { alpha: spec.transparent });
     if (!context) throw new Error("تعذّرت معالجة الصورة في هذا المتصفح");
+    const format = spec.format ?? "webp";
+    // JPEG بلا قناة ألفا: الشفافية تصير سوداء ما لم تُسطَّح على أبيض أولاً.
+    if (format === "jpeg") {
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, size.width, size.height);
+    }
     context.imageSmoothingEnabled = true;
     context.imageSmoothingQuality = "high";
     context.drawImage(
@@ -267,7 +303,6 @@ export async function processImage(
       size.width,
       size.height,
     );
-    const format = spec.format ?? "webp";
     const mime = `image/${format}`;
     const blob = await new Promise<Blob>((resolve, reject) =>
       canvas.toBlob(
@@ -280,7 +315,7 @@ export async function processImage(
       ),
     );
     const stem = file.name.replace(/\.[^.]+$/, "") || "image";
-    return new File([blob], `${stem}.${format}`, {
+    return new File([blob], `${stem}.${format === "jpeg" ? "jpg" : format}`, {
       type: mime,
       lastModified: Date.now(),
     });

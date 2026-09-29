@@ -503,7 +503,7 @@ export function ImageUploader({
                 <span className="product-image-uploader__spinner" aria-hidden />
                 <strong>
                   جارٍ تحسين الصورة وتحويلها إلى{" "}
-                  {(spec.format ?? "webp") === "png" ? "PNG" : "WebP"}…
+                  {{ png: "PNG", jpeg: "JPEG", webp: "WebP" }[spec.format ?? "webp"]}…
                 </strong>
               </div>
             )}

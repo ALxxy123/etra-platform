@@ -33,7 +33,9 @@ export type ImageUploadPurpose =
   | "avatars"
   | "certificate-templates"
   /** شعار الجهة الشريكة — PNG/JPEG وحدهما ليُضمَّن في PDF الشهادة. */
-  | "partner-logos";
+  | "partner-logos"
+  /** صور الإعلانات — JPEG/PNG لتظهر في كل عملاء البريد. */
+  | "announcement-images";
 
 /**
  * رفع صورة إلى التخزين بتذكرة موقّعة، ثم اعتمادها.

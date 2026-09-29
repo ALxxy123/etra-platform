@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { Fragment, useEffect, useState } from "react";
+import { ArrowLeft, X } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useBackendResource } from "../../lib/useBackendResource";
 import "./AnnouncementBanner.css";
 
@@ -15,6 +16,9 @@ type Announcement = {
   id: string;
   title: string;
   body: string;
+  imageUrls?: string[];
+  ctaLabel?: string | null;
+  ctaUrl?: string | null;
   publishedAt: string | null;
   expiresAt: string | null;
 };
@@ -50,6 +54,35 @@ function writeDismissed(ids: string[]): void {
   }
 }
 
+/**
+ * رابط الزرّ مساراً داخل التطبيق — أو لا شيء. الرابط الكامل على أصل الموقع
+ * يُختصر إلى مساره (تنقّلٌ داخلي بلا إعادة تحميل)، وأي أصل آخر لا يُعرض.
+ */
+export function internalPath(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (url.startsWith("/") && !url.startsWith("//")) return url;
+  try {
+    const parsed = new URL(url);
+    return parsed.origin === window.location.origin
+      ? `${parsed.pathname}${parsed.search}${parsed.hash}`
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** `**نص**` عريضٌ كما في البريد — عناصر React لا HTML، فلا حقن. */
+function RichText({ text }: { text: string }) {
+  const parts = text.split(/\*\*(.+?)\*\*/g);
+  return (
+    <>
+      {parts.map((part, index) =>
+        index % 2 === 1 ? <strong key={index}>{part}</strong> : <Fragment key={index}>{part}</Fragment>,
+      )}
+    </>
+  );
+}
+
 export function AnnouncementBanner() {
   const announcements = useBackendResource<Announcement[]>({
     path: "/announcements/active",
@@ -82,11 +115,25 @@ export function AnnouncementBanner() {
 
   return (
     <div className="announcements" role="region" aria-label="إعلانات المنصة">
-      {visible.map((row) => (
-        <article className="announcement" key={row.id}>
+      {visible.map((row) => {
+        const image = row.imageUrls?.[0];
+        const ctaPath = row.ctaLabel ? internalPath(row.ctaUrl) : null;
+        return (
+        <article
+          className={`announcement${image ? " announcement--media" : ""}`}
+          key={row.id}
+        >
+          {image ? <img className="announcement__image" src={image} alt="" loading="lazy" /> : null}
           <div className="announcement__body">
             <h2>{row.title}</h2>
-            <p>{row.body}</p>
+            <p>
+              <RichText text={row.body} />
+            </p>
+            {ctaPath ? (
+              <Link className="announcement__cta" to={ctaPath}>
+                {row.ctaLabel} <ArrowLeft size={16} aria-hidden />
+              </Link>
+            ) : null}
           </div>
           <button
             type="button"
@@ -97,7 +144,8 @@ export function AnnouncementBanner() {
             <X size={16} aria-hidden />
           </button>
         </article>
-      ))}
+        );
+      })}
     </div>
   );
 }

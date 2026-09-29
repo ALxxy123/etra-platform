@@ -544,9 +544,24 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
   {
     route: "/admin/email",
     role: "ADMIN",
-    source: "apps/web/prototype/pages/adminOperations.tsx",
-    reads: ["/announcements/admin"],
-    writes: ["/announcements/admin"],
+    source: "apps/web/prototype/pages/admin/AnnouncementStudio.tsx",
+    reads: [
+      "/announcements/admin",
+      "/announcements/admin/:id",
+      "/courses/bootcamps",
+    ],
+    writes: [
+      "/announcements/admin",
+      "/announcements/admin/:id",
+      "/announcements/admin/audience-preview",
+      "/announcements/admin/:id/preview-link",
+      "/announcements/admin/:id/test",
+      "/announcements/admin/:id/schedule",
+      "/announcements/admin/:id/publish",
+      "/announcements/admin/:id/duplicate",
+      "/announcements/admin/:id/end",
+      "/storage/image/upload",
+    ],
   },
   {
     route: "/admin/lifecycle",
@@ -566,12 +581,23 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
   {
     route: "/admin/announcements",
     role: "ADMIN",
-    source: "apps/web/prototype/pages/adminOperations.tsx",
-    reads: ["/announcements/admin"],
+    source: "apps/web/prototype/pages/admin/AnnouncementStudio.tsx",
+    reads: [
+      "/announcements/admin",
+      "/announcements/admin/:id",
+      "/courses/bootcamps",
+    ],
     writes: [
       "/announcements/admin",
       "/announcements/admin/:id",
+      "/announcements/admin/audience-preview",
+      "/announcements/admin/:id/preview-link",
+      "/announcements/admin/:id/test",
+      "/announcements/admin/:id/schedule",
       "/announcements/admin/:id/publish",
+      "/announcements/admin/:id/duplicate",
+      "/announcements/admin/:id/end",
+      "/storage/image/upload",
     ],
   },
   {

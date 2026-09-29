@@ -1,19 +1,76 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Announcement, Prisma, Role } from '@prisma/client';
 import { ANNOUNCEMENT_AUDIENCE, ROLES } from '@etra/constants';
 import type {
+  AnnouncementAudiencePreviewInput,
   CreateAnnouncementInput,
   PublishAnnouncementInput,
   UpdateAnnouncementInput,
 } from '@etra/validators';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { resolveCspHosts } from '../../config/security-headers';
 import { MailService } from '../mail/mail.service';
+import { webOrigin } from '../mail/mail.templates';
 import { LifecycleService } from '../lifecycle/lifecycle.service';
-import { announcementEmail } from './announcement.template';
+import { BootcampsService } from '../courses/bootcamps.service';
+import { activeEnrollmentWhere } from '../enrollments/enrollment-active';
+import {
+  announcementEmail,
+  type AnnouncementEmailContent,
+  type FeaturedBootcampCard,
+} from './announcement.template';
 
-/** كم رسالة بريد تُرسل معاً — دفعة كبيرة تخنق المزوّد وتستهلك الذاكرة. */
-const EMAIL_BATCH_SIZE = 20;
+/** مدة رابط المعاينة — تكفي جلسة تحرير، ولا يبقى الرابط صالحاً إن تسرّب. */
+const PREVIEW_TTL_MS = 30 * 60 * 1000;
+/** أبعد موعد جدولة — إعلان بعد ثلاثة أشهر يُنسى ويُرسل بمحتوى قديم. */
+const MAX_SCHEDULE_AHEAD_MS = 90 * 24 * 60 * 60 * 1000;
+/** أقرب موعد جدولة — ما هو أقرب من دقيقتين إرسال فوري فليُرسل الآن. */
+const MIN_SCHEDULE_AHEAD_MS = 2 * 60 * 1000;
+
+export type AnnouncementTarget = Pick<
+  Announcement,
+  'audience' | 'featuredCourseId' | 'excludeEnrolled'
+>;
+
+type Recipient = {
+  id: string;
+  email: string;
+  fullName: string;
+  emailVerifiedAt: Date | null;
+};
+
+/** حالة الإعلان كما تعرضها لوحة الأدمن — مشتقّة لا مخزّنة. */
+export type AnnouncementState =
+  | 'DRAFT'
+  | 'SCHEDULED'
+  | 'SENDING'
+  | 'SENT'
+  | 'EXPIRED';
+
+export function announcementState(
+  a: Pick<
+    Announcement,
+    | 'isPublished'
+    | 'scheduledAt'
+    | 'expiresAt'
+    | 'emailQueuedCount'
+    | 'emailedCount'
+    | 'emailFailedCount'
+  > & { pendingDeliveries?: number },
+  now = new Date(),
+): AnnouncementState {
+  if (!a.isPublished) return a.scheduledAt ? 'SCHEDULED' : 'DRAFT';
+  if ((a.pendingDeliveries ?? 0) > 0) return 'SENDING';
+  if (a.expiresAt && a.expiresAt <= now) return 'EXPIRED';
+  return 'SENT';
+}
 
 @Injectable()
 export class AnnouncementsService {
@@ -24,16 +81,21 @@ export class AnnouncementsService {
     private readonly mail: MailService,
     private readonly config: ConfigService,
     private readonly lifecycle: LifecycleService,
+    private readonly bootcamps: BootcampsService,
   ) {}
 
   // ─────────────────────────────── للمستخدمين ───────────────────────────────
 
-  /** إعلانات سارية تخصّ دور المستخدم الحالي. */
+  /**
+   * إعلانات سارية تخصّ دور المستخدم الحالي. حملة بريدية بلا قناة «داخل
+   * المنصة» لا تظهر شريطاً — الأدمن اختار ألّا تظهر.
+   */
   activeFor(role: string) {
     const now = new Date();
     return this.prisma.announcement.findMany({
       where: {
         isPublished: true,
+        notifyInApp: true,
         publishedAt: { lte: now },
         OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
         audience: { in: audiencesForRole(role) },
@@ -44,6 +106,9 @@ export class AnnouncementsService {
         id: true,
         title: true,
         body: true,
+        imageUrls: true,
+        ctaLabel: true,
+        ctaUrl: true,
         publishedAt: true,
         expiresAt: true,
       },
@@ -52,31 +117,78 @@ export class AnnouncementsService {
 
   // ────────────────────────────── إدارة الأدمن ──────────────────────────────
 
-  listForAdmin() {
-    return this.prisma.announcement.findMany({
+  async listForAdmin() {
+    const rows = await this.prisma.announcement.findMany({
       orderBy: { createdAt: 'desc' },
       take: 100,
-      include: { createdBy: { select: { fullName: true } } },
+      include: {
+        createdBy: { select: { fullName: true } },
+        featuredCourse: { select: { id: true, title: true, slug: true } },
+      },
+    });
+    const pending = await this.pendingDeliveries(rows.map((row) => row.id));
+    const now = new Date();
+    return rows.map((row) => {
+      const pendingDeliveries = pending.get(row.id) ?? 0;
+      return {
+        ...row,
+        pendingDeliveries,
+        state: announcementState({ ...row, pendingDeliveries }, now),
+      };
     });
   }
 
+  async getForAdmin(id: string) {
+    const row = await this.prisma.announcement.findUnique({
+      where: { id },
+      include: {
+        createdBy: { select: { fullName: true } },
+        featuredCourse: { select: { id: true, title: true, slug: true } },
+      },
+    });
+    if (!row) throw new NotFoundException('الإعلان غير موجود');
+    const pendingDeliveries = (await this.pendingDeliveries([id])).get(id) ?? 0;
+    return {
+      ...row,
+      pendingDeliveries,
+      state: announcementState({ ...row, pendingDeliveries }),
+    };
+  }
+
   async create(input: CreateAnnouncementInput, createdById?: string) {
+    const { publish, ...content } = input;
+    await this.assertContent(content);
     const announcement = await this.prisma.announcement.create({
       data: {
-        title: input.title,
-        body: input.body,
-        audience: input.audience,
-        expiresAt: input.expiresAt,
+        ...content,
+        ctaLabel: content.ctaLabel ?? null,
+        ctaUrl: content.ctaUrl ?? null,
+        featuredCourseId: content.featuredCourseId ?? null,
         createdById,
       },
     });
 
-    if (!input.publish) return announcement;
-    return this.publish(announcement.id, { sendEmail: input.sendEmail });
+    if (!publish) return announcement;
+    return this.publish(announcement.id, {});
   }
 
+  /**
+   * التعديل للمسودّة والمجدول فقط. المنشور وصل الناس فعلاً — تعديله يجعل
+   * الشريط يقول غير ما قاله البريد. يُنهى عرضه أو يُنسخ إلى مسودّة جديدة.
+   */
   async update(id: string, input: UpdateAnnouncementInput) {
-    await this.getOrThrow(id);
+    const current = await this.getOrThrow(id);
+    if (current.isPublished) {
+      throw new BadRequestException(
+        'لا يُعدَّل إعلان منشور — انسخه إلى مسودّة جديدة أو أنهِ عرضه',
+      );
+    }
+    const merged = { ...current, ...input };
+    if (Boolean(merged.ctaLabel) !== Boolean(merged.ctaUrl)) {
+      throw new BadRequestException('زرّ الدعوة يحتاج نصّاً ورابطاً معاً');
+    }
+    await this.assertContent(input);
+    if (current.scheduledAt && merged.sendEmail) this.assertMailConfigured();
     return this.prisma.announcement.update({
       where: { id },
       data: input as Prisma.AnnouncementUpdateInput,
@@ -85,110 +197,421 @@ export class AnnouncementsService {
 
   async remove(id: string): Promise<{ deleted: true }> {
     await this.getOrThrow(id);
+    // الحذف يوقف ما لم يُرسل بعد: صفوف الصندوق تُحذف معه (Cascade).
     await this.prisma.announcement.delete({ where: { id } });
     return { deleted: true };
   }
 
-  /**
-   * النشر يُنشئ إشعاراً داخل المنصة لكل مستخدم في الجمهور المستهدف، ويُرسل
-   * البريد اختيارياً. لا يُعاد النشر مرتين: إشعارات مكرّرة على نفس الإعلان
-   * تُزعج المستخدمين وتُفسد العدّادات.
-   */
-  async publish(
-    id: string,
-    input: PublishAnnouncementInput,
-  ): Promise<Announcement> {
-    const announcement = await this.getOrThrow(id);
-    if (announcement.isPublished) {
-      throw new BadRequestException('الإعلان منشور مسبقاً');
-    }
-
-    const recipients = await this.prisma.user.findMany({
-      where: {
-        deletedAt: null,
-        status: 'ACTIVE',
-        ...(announcement.audience === ANNOUNCEMENT_AUDIENCE.ALL
-          ? {}
-          : { role: roleForAudience(announcement.audience) }),
-      },
-      select: { id: true, email: true, fullName: true },
-    });
-
-    // createMany بدل الخدمة: البثّ قد يشمل آلاف المستخدمين، وإدراج صف صف
-    // مع بثّ لحظي لكلٍّ منهم يخنق القاعدة والسوكِت معاً.
-    if (recipients.length > 0) {
-      await this.prisma.notification.createMany({
-        data: recipients.map((user) => ({
-          userId: user.id,
-          type: 'SYSTEM' as const,
-          title: announcement.title,
-          message: announcement.body.slice(0, 500),
-          data: { announcementId: announcement.id },
-        })),
-      });
-    }
-
-    const emailedCount = input.sendEmail
-      ? await this.emailAll(recipients, announcement)
-      : 0;
-
-    this.logger.log(
-      `نُشر الإعلان ${id} إلى ${recipients.length} مستخدماً (بريد: ${emailedCount})`,
-    );
-
-    return this.prisma.announcement.update({
-      where: { id },
+  /** نسخة مسودّة من إعلان — لإعادة حملة ناجحة أو تصحيح منشور. */
+  async duplicate(id: string, createdById?: string) {
+    const source = await this.getOrThrow(id);
+    return this.prisma.announcement.create({
       data: {
-        isPublished: true,
-        publishedAt: new Date(),
-        notifiedCount: recipients.length,
-        emailedCount,
+        title: source.title,
+        body: source.body,
+        audience: source.audience,
+        notifyInApp: source.notifyInApp,
+        sendEmail: source.sendEmail,
+        imageUrls: source.imageUrls,
+        ctaLabel: source.ctaLabel,
+        ctaUrl: source.ctaUrl,
+        emailSubject: source.emailSubject,
+        preheader: source.preheader,
+        personalize: source.personalize,
+        featuredCourseId: source.featuredCourseId,
+        excludeEnrolled: source.excludeEnrolled,
+        createdById,
       },
     });
   }
 
-  /**
-   * @returns عدد الرسائل التي قبلها المزوّد فعلاً
-   *
-   * من أوقف «إعلانات المنصة بالبريد» من تفضيلاته لا يُراسَل — الإشعار داخل
-   * المنصة يصله على أي حال. وكل رسالة تحمل رابط إيقاف موقّعاً باسم مستلمها.
-   */
-  private async emailAll(
-    recipients: Array<{ id: string; email: string; fullName: string }>,
-    announcement: Announcement,
-  ): Promise<number> {
-    if (!this.mail.isConfigured) {
-      this.logger.warn(
-        `طُلب بثّ بريدي للإعلان ${announcement.id} بلا مزوّد بريد مضبوط — أُرسل الإشعار داخل المنصة فقط`,
-      );
-      return 0;
+  /** يُخفي شريط إعلان منشور الآن — البريد المرسَل لا يُسترجع. */
+  async endDisplay(id: string) {
+    const current = await this.getOrThrow(id);
+    if (!current.isPublished) {
+      throw new BadRequestException('الإعلان لم يُنشر بعد');
     }
+    return this.prisma.announcement.update({
+      where: { id },
+      data: { expiresAt: new Date() },
+    });
+  }
 
-    const optedOut = await this.lifecycle.newsOptedOut(recipients.map((user) => user.id));
-    const mailable = recipients.filter((user) => !optedOut.has(user.id));
-    const webOrigin = this.config.get<string>('WEB_ORIGIN');
-    let sent = 0;
-    for (let i = 0; i < mailable.length; i += EMAIL_BATCH_SIZE) {
-      const batch = mailable.slice(i, i + EMAIL_BATCH_SIZE);
-      const results = await Promise.all(
-        batch.map((user) =>
-          this.mail
-            .send(
-              announcementEmail({
-                to: user.email,
-                title: announcement.title,
-                body: announcement.body,
-                webOrigin,
-                unsubscribeUrl: this.lifecycle.unsubscribeUrl(user.id, 'news'),
-              }),
-            )
-            // فشل رسالة واحدة لا يوقف البثّ كله
-            .catch(() => false),
-        ),
-      );
-      sent += results.filter(Boolean).length;
+  async schedule(id: string, at: Date) {
+    const current = await this.getOrThrow(id);
+    if (current.isPublished) throw new BadRequestException('الإعلان منشور مسبقاً');
+    const ahead = at.getTime() - Date.now();
+    if (ahead < MIN_SCHEDULE_AHEAD_MS) {
+      throw new BadRequestException('اختر موعداً بعد دقيقتين على الأقل — أو أرسل الآن');
     }
-    return sent;
+    if (ahead > MAX_SCHEDULE_AHEAD_MS) {
+      throw new BadRequestException('أبعد موعد للجدولة ٩٠ يوماً');
+    }
+    this.assertChannels(current);
+    if (current.sendEmail) this.assertMailConfigured();
+    return this.prisma.announcement.update({
+      where: { id },
+      data: { scheduledAt: at },
+    });
+  }
+
+  async unschedule(id: string) {
+    const current = await this.getOrThrow(id);
+    if (current.isPublished) throw new BadRequestException('الإعلان منشور مسبقاً');
+    return this.prisma.announcement.update({
+      where: { id },
+      data: { scheduledAt: null },
+    });
+  }
+
+  /**
+   * النشر: إشعار داخل المنصة لكل الجمهور، ورسائل البريد إلى صندوق الإرسال.
+   *
+   * كل ذلك في معاملة واحدة تبدأ بمطالبة ذرّية (`isPublished: false → true`):
+   * نقرتان متتاليتان أو مُجدوِل مع نقرة يدوية لا تنشران مرتين، وفشلٌ في
+   * منتصفه لا يترك إعلاناً «منشوراً» بلا إشعارات. البريد نفسه لا يُرسل هنا —
+   * `AnnouncementDispatcher` يرسله على دفعات ويستأنف بعد أي انقطاع.
+   */
+  async publish(id: string, input: PublishAnnouncementInput): Promise<Announcement> {
+    const announcement = await this.getOrThrow(id);
+    if (announcement.isPublished) {
+      throw new BadRequestException('الإعلان منشور مسبقاً');
+    }
+    const sendEmail = input.sendEmail ?? announcement.sendEmail;
+    this.assertChannels({ ...announcement, sendEmail });
+    if (sendEmail) this.assertMailConfigured();
+
+    const recipients = await this.resolveRecipients(announcement);
+    const mailable = sendEmail ? await this.mailable(recipients) : [];
+
+    const published = await this.prisma.$transaction(
+      async (tx) => {
+        const claimed = await tx.announcement.updateMany({
+          where: { id, isPublished: false },
+          data: {
+            isPublished: true,
+            publishedAt: new Date(),
+            scheduledAt: null,
+            sendEmail,
+          },
+        });
+        if (claimed.count === 0) {
+          throw new BadRequestException('الإعلان منشور مسبقاً');
+        }
+
+        // createMany بدل الخدمة: البثّ قد يشمل آلاف المستخدمين، وإدراج صف صف
+        // مع بثّ لحظي لكلٍّ منهم يخنق القاعدة والسوكِت معاً.
+        if (announcement.notifyInApp && recipients.length > 0) {
+          await tx.notification.createMany({
+            data: recipients.map((user) => ({
+              userId: user.id,
+              type: 'SYSTEM' as const,
+              title: announcement.title,
+              message: announcement.body.replace(/\*\*/g, '').slice(0, 500),
+              data: {
+                announcementId: announcement.id,
+                ...(announcement.ctaUrl ? { link: announcement.ctaUrl } : {}),
+              },
+            })),
+          });
+        }
+        if (mailable.length > 0) {
+          await tx.announcementDelivery.createMany({
+            data: mailable.map((user) => ({ announcementId: id, userId: user.id })),
+            skipDuplicates: true,
+          });
+        }
+        return tx.announcement.update({
+          where: { id },
+          data: {
+            notifiedCount: announcement.notifyInApp ? recipients.length : 0,
+            emailQueuedCount: mailable.length,
+          },
+        });
+      },
+      { timeout: 60_000 },
+    );
+
+    this.logger.log(
+      `نُشر الإعلان ${id}: ${published.notifiedCount} إشعار، ${mailable.length} بريد في صندوق الإرسال`,
+    );
+    return published;
+  }
+
+  /**
+   * من سيصلهم الإعلان — لنافذة التأكيد قبل الإرسال ولعدّاد المحرّر.
+   * الأرقام نفسها التي سيستعملها النشر، لا تقدير.
+   */
+  async audiencePreview(input: AnnouncementAudiencePreviewInput) {
+    const recipients = await this.resolveRecipients({
+      audience: input.audience,
+      featuredCourseId: input.featuredCourseId ?? null,
+      excludeEnrolled: input.excludeEnrolled,
+    });
+    const optedOut = await this.lifecycle.newsOptedOut(recipients.map((user) => user.id));
+    const unverified = recipients.filter((user) => !user.emailVerifiedAt).length;
+    const emailable = recipients.filter(
+      (user) => user.emailVerifiedAt && !optedOut.has(user.id),
+    ).length;
+    return {
+      recipients: recipients.length,
+      emailable,
+      optedOut: optedOut.size,
+      unverified,
+      mailConfigured: this.mail.isConfigured,
+    };
+  }
+
+  /**
+   * إرسال تجربة: النسخة نفسها التي ستصل الناس، إلى بريد الأدمن أو عناوين
+   * يحدّدها (≤ ٥). الموضوع يبدأ بـ«[تجربة]».
+   *
+   * `lastTestSentAt` لا يُختم إلا إن قبل المزوّد كل الرسائل — تجربة لم تصل
+   * ليست تجربة، ونافذة التأكيد تحذّر بناءً عليه.
+   */
+  async sendTest(
+    id: string,
+    admin: { id: string; email: string; fullName?: string | null },
+    emails?: string[],
+  ) {
+    this.assertMailConfigured();
+    const announcement = await this.getOrThrow(id);
+    const card = await this.featuredCard(announcement.featuredCourseId);
+    const targets = emails?.length ? [...new Set(emails)] : [admin.email];
+
+    const results = await Promise.all(
+      targets.map(async (to) => {
+        const accepted = await this.mail
+          .send(
+            announcementEmail({
+              to,
+              content: toEmailContent(announcement),
+              recipientName: admin.fullName,
+              bootcamp: card,
+              webOrigin: webOrigin(),
+              // رابط تفضيلات لا رابط إيقاف موقّع: نقرة زميلٍ على بريد
+              // التجربة لا يجب أن توقف بريد الأدمن نفسه.
+              unsubscribeUrl: `${webOrigin()}/student/email-preferences`,
+              test: true,
+            }),
+          )
+          .catch(() => false);
+        return { to, accepted };
+      }),
+    );
+
+    const failed = results.filter((row) => !row.accepted).map((row) => row.to);
+    if (failed.length === 0) {
+      const now = new Date();
+      await this.prisma.announcement.update({
+        where: { id },
+        // الختمان بالقيمة نفسها صراحةً: «عُدّل بعد التجربة؟» = `updatedAt >
+        // lastTestSentAt`، وختمٌ تلقائي أحدث بأجزاء من الثانية يجعل كل تجربة
+        // تبدو قديمة.
+        data: { lastTestSentAt: now, updatedAt: now },
+      });
+    }
+    return { sent: results.length - failed.length, failed };
+  }
+
+  // ─────────────────────────────── المعاينة ───────────────────────────────
+
+  /** رابط معاينة موقّع لإطار المحرّر — الإطار لا يحمل ترويسة المصادقة. */
+  previewToken(id: string, adminId: string, now = Date.now()) {
+    const payload = Buffer.from(
+      JSON.stringify({ a: id, u: adminId, exp: now + PREVIEW_TTL_MS }),
+    ).toString('base64url');
+    return {
+      token: `${payload}.${this.sign(payload)}`,
+      expiresAt: new Date(now + PREVIEW_TTL_MS),
+    };
+  }
+
+  verifyPreviewToken(token: string, now = Date.now()): { announcementId: string; adminId: string } {
+    try {
+      if (!token || token.length > 1024) throw new Error('length');
+      const [payload, signature, extra] = token.split('.');
+      if (!payload || !signature || extra !== undefined) throw new Error('shape');
+      const expected = Buffer.from(this.sign(payload), 'base64url');
+      const actual = Buffer.from(signature, 'base64url');
+      if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+        throw new Error('signature');
+      }
+      const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+        a?: unknown;
+        u?: unknown;
+        exp?: unknown;
+      };
+      if (
+        typeof parsed.a !== 'string' ||
+        typeof parsed.u !== 'string' ||
+        typeof parsed.exp !== 'number' ||
+        parsed.exp <= now
+      ) {
+        throw new Error('payload');
+      }
+      return { announcementId: parsed.a, adminId: parsed.u };
+    } catch {
+      throw new BadRequestException('رابط المعاينة غير صالح أو انتهت مدته');
+    }
+  }
+
+  /** HTML البريد كما سيصل — للإطار داخل المحرّر. */
+  async renderPreview(token: string): Promise<string> {
+    const { announcementId, adminId } = this.verifyPreviewToken(token);
+    const [announcement, admin] = await Promise.all([
+      this.getOrThrow(announcementId),
+      this.prisma.user.findUnique({ where: { id: adminId }, select: { fullName: true } }),
+    ]);
+    const card = await this.featuredCard(announcement.featuredCourseId);
+    const message = announcementEmail({
+      to: 'preview@etra.sa',
+      content: toEmailContent(announcement),
+      recipientName: admin?.fullName,
+      bootcamp: card,
+      webOrigin: webOrigin(),
+      unsubscribeUrl: `${webOrigin()}/student/email-preferences`,
+    });
+    // الروابط تُفتح في نافذة جديدة لا داخل الإطار.
+    return message.html.replace('<head>', '<head>\n  <base target="_blank" />');
+  }
+
+  // ─────────────────────── مشتركة مع المُرسِل والمُجدوِل ───────────────────────
+
+  /**
+   * الجمهور: الحسابات النشطة في الدور المستهدف، ناقص من يملك وصولاً نشطاً إلى
+   * المعسكر المروَّج (لا نبيع لأحد ما اشتراه).
+   */
+  async resolveRecipients(target: AnnouncementTarget, now = new Date()): Promise<Recipient[]> {
+    return this.prisma.user.findMany({
+      where: {
+        deletedAt: null,
+        status: 'ACTIVE',
+        ...(target.audience === ANNOUNCEMENT_AUDIENCE.ALL
+          ? {}
+          : { role: roleForAudience(target.audience) }),
+        ...(target.featuredCourseId && target.excludeEnrolled
+          ? {
+              enrollments: {
+                none: { courseId: target.featuredCourseId, ...activeEnrollmentWhere(now) },
+              },
+            }
+          : {}),
+      },
+      select: { id: true, email: true, fullName: true, emailVerifiedAt: true },
+    });
+  }
+
+  /**
+   * من يُراسَل فعلاً: بريد مؤكَّد، ولم يوقف «إعلانات المنصة بالبريد». الإرسال
+   * إلى عناوين غير مؤكَّدة يرتدّ ويضرّ سمعة نطاق etra.sa — فتتوقّف معه رسائل
+   * كلمة المرور والفواتير أيضاً.
+   */
+  async mailable(recipients: Recipient[]): Promise<Recipient[]> {
+    const optedOut = await this.lifecycle.newsOptedOut(recipients.map((user) => user.id));
+    return recipients.filter((user) => user.emailVerifiedAt && !optedOut.has(user.id));
+  }
+
+  /** بطاقة المعسكر المروَّج بحالته الآن — `null` إن لم يعد منشوراً. */
+  async featuredCard(courseId: string | null): Promise<FeaturedBootcampCard | null> {
+    if (!courseId) return null;
+    const bootcamp = (await this.bootcamps.listPublished()).find(
+      (row) => row.course.id === courseId,
+    );
+    if (!bootcamp) return null;
+    const { course } = bootcamp;
+    return {
+      title: course.title,
+      slug: course.slug,
+      coverUrl: course.thumbnailUrl ?? null,
+      shortDescription: course.shortDescription ?? null,
+      startsAt: course.startsAt ?? null,
+      mentorName: bootcamp.mentor?.fullName ?? null,
+      isFree: course.isFree || Number(course.price) === 0,
+      price: Number(course.price),
+      compareAtPrice: course.compareAtPrice ? Number(course.compareAtPrice) : null,
+      seatsLeft: bootcamp.seatsLeft,
+      enrollmentOpen: bootcamp.enrollmentOpen,
+    };
+  }
+
+  /** الإعلانات المجدولة التي حان موعدها. */
+  dueScheduled(now = new Date()) {
+    return this.prisma.announcement.findMany({
+      where: { isPublished: false, scheduledAt: { lte: now } },
+      select: { id: true },
+      orderBy: { scheduledAt: 'asc' },
+      take: 10,
+    });
+  }
+
+  get mailConfigured(): boolean {
+    return this.mail.isConfigured;
+  }
+
+  // ─────────────────────────────── داخلية ───────────────────────────────
+
+  private async pendingDeliveries(ids: string[]): Promise<Map<string, number>> {
+    if (!ids.length) return new Map();
+    const rows = await this.prisma.announcementDelivery.groupBy({
+      by: ['announcementId'],
+      where: { announcementId: { in: ids }, status: { in: ['PENDING', 'SENDING'] } },
+      _count: { _all: true },
+    });
+    return new Map(rows.map((row) => [row.announcementId, row._count._all]));
+  }
+
+  /**
+   * الصور من نطاقات الصور المسموحة وحدها (نطاق التخزين): صورة من موقع آخر
+   * تتغيّر أو تسقط بعد الإرسال، أو تعدّ من فتح بريدنا.
+   * والمعسكر المروَّج معسكرٌ منشور فعلاً.
+   */
+  private async assertContent(input: {
+    imageUrls?: string[];
+    featuredCourseId?: string | null;
+  }): Promise<void> {
+    if (input.imageUrls?.length) {
+      const allowed = new Set(resolveCspHosts(process.env).img);
+      for (const url of input.imageUrls) {
+        if (!allowed.has(new URL(url).origin)) {
+          throw new BadRequestException('ارفع الصور من المنصة — روابط المواقع الأخرى غير مقبولة');
+        }
+      }
+    }
+    if (input.featuredCourseId) {
+      const course = await this.prisma.course.findFirst({
+        where: {
+          id: input.featuredCourseId,
+          kind: 'BOOTCAMP',
+          status: 'PUBLISHED',
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+      if (!course) throw new BadRequestException('المعسكر المختار غير منشور');
+    }
+  }
+
+  private assertChannels(a: { notifyInApp: boolean; sendEmail: boolean }): void {
+    if (!a.notifyInApp && !a.sendEmail) {
+      throw new BadRequestException('اختر قناة واحدة على الأقل: داخل المنصة أو البريد');
+    }
+  }
+
+  private assertMailConfigured(): void {
+    if (!this.mail.isConfigured) {
+      throw new BadRequestException(
+        'مزوّد البريد غير مضبوط على الخادم — أطفئ قناة البريد أو اضبط المزوّد',
+      );
+    }
+  }
+
+  /** مفتاح مشتقّ من سرّ JWT بوسم خاص — لا يصلح توقيعه لغرض آخر. */
+  private sign(payload: string): string {
+    const key = createHmac('sha256', this.config.getOrThrow<string>('JWT_ACCESS_SECRET'))
+      .update('etra:announcement-preview:v1')
+      .digest();
+    return createHmac('sha256', key).update(payload).digest('base64url');
   }
 
   private async getOrThrow(id: string): Promise<Announcement> {
@@ -198,6 +621,20 @@ export class AnnouncementsService {
     if (!announcement) throw new NotFoundException('الإعلان غير موجود');
     return announcement;
   }
+}
+
+export function toEmailContent(a: Announcement): AnnouncementEmailContent {
+  return {
+    id: a.id,
+    title: a.title,
+    body: a.body,
+    emailSubject: a.emailSubject,
+    preheader: a.preheader,
+    imageUrls: a.imageUrls,
+    ctaLabel: a.ctaLabel,
+    ctaUrl: a.ctaUrl,
+    personalize: a.personalize,
+  };
 }
 
 /** الجماهير التي تشمل هذا الدور — ALL يصل الجميع دائماً. */

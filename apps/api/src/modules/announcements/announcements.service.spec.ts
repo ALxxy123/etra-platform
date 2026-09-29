@@ -1,0 +1,255 @@
+import { BadRequestException } from '@nestjs/common';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AnnouncementsService, announcementState } from './announcements.service';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const NOW = new Date('2026-09-29T10:00:00Z');
+
+function announcement(overrides: Record<string, unknown> = {}): any {
+  return {
+    id: '11111111-1111-4111-8111-111111111111',
+    title: 'معسكر جديد',
+    body: 'التسجيل مفتوح',
+    audience: 'ALL',
+    isPublished: false,
+    publishedAt: null,
+    expiresAt: null,
+    notifiedCount: 0,
+    emailedCount: 0,
+    emailQueuedCount: 0,
+    emailFailedCount: 0,
+    notifyInApp: true,
+    sendEmail: true,
+    imageUrls: [],
+    ctaLabel: null,
+    ctaUrl: null,
+    emailSubject: null,
+    preheader: null,
+    personalize: true,
+    featuredCourseId: null,
+    excludeEnrolled: true,
+    scheduledAt: null,
+    lastTestSentAt: null,
+    createdById: null,
+    createdAt: NOW,
+    updatedAt: NOW,
+    ...overrides,
+  };
+}
+
+const users = [
+  { id: 'u1', email: 'a@x.sa', fullName: 'سارة', emailVerifiedAt: NOW },
+  { id: 'u2', email: 'b@x.sa', fullName: 'خالد', emailVerifiedAt: null },
+  { id: 'u3', email: 'c@x.sa', fullName: 'نورة', emailVerifiedAt: NOW },
+];
+
+describe('AnnouncementsService', () => {
+  let prisma: any;
+  let mail: any;
+  let lifecycle: any;
+  let bootcamps: any;
+  let service: AnnouncementsService;
+  const previousOrigin = process.env.WEB_ORIGIN;
+
+  beforeEach(() => {
+    process.env.WEB_ORIGIN = 'https://etra.sa';
+    prisma = {
+      announcement: {
+        findUnique: vi.fn().mockResolvedValue(announcement()),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        update: vi.fn(async ({ data }: any) => announcement({ ...data })),
+        create: vi.fn(async ({ data }: any) => announcement(data)),
+      },
+      user: {
+        findMany: vi.fn().mockResolvedValue(users),
+        findUnique: vi.fn().mockResolvedValue({ fullName: 'الأدمن' }),
+      },
+      course: { findFirst: vi.fn().mockResolvedValue({ id: 'c1' }) },
+      notification: { createMany: vi.fn().mockResolvedValue({ count: 3 }) },
+      announcementDelivery: {
+        createMany: vi.fn().mockResolvedValue({ count: 1 }),
+        groupBy: vi.fn().mockResolvedValue([]),
+      },
+      $transaction: vi.fn(async (work: (tx: any) => unknown) => work(prisma)),
+    };
+    mail = { isConfigured: true, send: vi.fn().mockResolvedValue(true) };
+    lifecycle = { newsOptedOut: vi.fn().mockResolvedValue(new Set(['u3'])) };
+    bootcamps = { listPublished: vi.fn().mockResolvedValue([]) };
+    const config = { getOrThrow: vi.fn().mockReturnValue('jwt-secret') };
+    service = new AnnouncementsService(prisma, mail, config as any, lifecycle, bootcamps);
+  });
+
+  afterEach(() => {
+    process.env.WEB_ORIGIN = previousOrigin;
+  });
+
+  describe('publish', () => {
+    it('ينشئ الإشعارات للجميع ويضع البريد في الصندوق لمن بريده مؤكَّد ولم يوقفه — بلا إرسال داخل الطلب', async () => {
+      await service.publish(announcement().id, {});
+
+      expect(prisma.notification.createMany.mock.calls[0][0].data).toHaveLength(3);
+      const queued = prisma.announcementDelivery.createMany.mock.calls[0][0];
+      expect(queued.data.map((row: any) => row.userId)).toEqual(['u1']);
+      expect(queued.skipDuplicates).toBe(true);
+      expect(mail.send).not.toHaveBeenCalled();
+      expect(prisma.announcement.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { notifiedCount: 3, emailQueuedCount: 1 } }),
+      );
+    });
+
+    it('المطالبة الذرّية: نشرٌ سبقه غيره يُرفض ولا يكرّر الإشعارات', async () => {
+      prisma.announcement.updateMany.mockResolvedValue({ count: 0 });
+      await expect(service.publish(announcement().id, {})).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(prisma.notification.createMany).not.toHaveBeenCalled();
+      expect(prisma.announcementDelivery.createMany).not.toHaveBeenCalled();
+    });
+
+    it('يرفض بريداً بلا مزوّد مضبوط بدل أن يعلق في الصندوق', async () => {
+      mail.isConfigured = false;
+      await expect(service.publish(announcement().id, {})).rejects.toThrow(/مزوّد البريد/);
+      expect(prisma.announcement.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('يرفض إعلاناً بلا أي قناة', async () => {
+      prisma.announcement.findUnique.mockResolvedValue(
+        announcement({ notifyInApp: false, sendEmail: false }),
+      );
+      await expect(service.publish(announcement().id, {})).rejects.toThrow(/قناة/);
+    });
+
+    it('حملة بريد فقط لا تُنشئ إشعارات داخل المنصة', async () => {
+      prisma.announcement.findUnique.mockResolvedValue(announcement({ notifyInApp: false }));
+      await service.publish(announcement().id, {});
+      expect(prisma.notification.createMany).not.toHaveBeenCalled();
+      expect(prisma.announcementDelivery.createMany).toHaveBeenCalled();
+    });
+  });
+
+  it('يستبعد المشتركين في المعسكر المروَّج من الجمهور', async () => {
+    await service.resolveRecipients({
+      audience: 'STUDENTS',
+      featuredCourseId: 'c1',
+      excludeEnrolled: true,
+    });
+    const where = prisma.user.findMany.mock.calls[0][0].where;
+    expect(where.role).toBe('STUDENT');
+    expect(where.enrollments.none.courseId).toBe('c1');
+  });
+
+  it('معاينة الجمهور تفصّل من سيصله البريد فعلاً', async () => {
+    await expect(
+      service.audiencePreview({ audience: 'ALL', excludeEnrolled: true }),
+    ).resolves.toEqual({
+      recipients: 3,
+      emailable: 1,
+      optedOut: 1,
+      unverified: 1,
+      mailConfigured: true,
+    });
+  });
+
+  describe('update', () => {
+    it('لا يُعدَّل إعلان منشور', async () => {
+      prisma.announcement.findUnique.mockResolvedValue(announcement({ isPublished: true }));
+      await expect(service.update('id', { title: 'جديد' })).rejects.toThrow(/منشور/);
+    });
+
+    it('يرفض صورة من نطاق غير نطاق التخزين', async () => {
+      await expect(
+        service.update('id', { imageUrls: ['https://evil.example/x.jpg'] }),
+      ).rejects.toThrow(/ارفع الصور من المنصة/);
+    });
+
+    it('يرفض زرّاً بنصّ بلا رابط بعد الدمج مع المحفوظ', async () => {
+      await expect(service.update('id', { ctaLabel: 'سجّل' })).rejects.toThrow(/زرّ الدعوة/);
+    });
+  });
+
+  describe('schedule', () => {
+    it('يرفض موعداً قريباً جداً أو بعيداً جداً', async () => {
+      await expect(service.schedule('id', new Date(Date.now() + 30_000))).rejects.toThrow(
+        /دقيقتين/,
+      );
+      await expect(
+        service.schedule('id', new Date(Date.now() + 100 * 24 * 3600_000)),
+      ).rejects.toThrow(/٩٠ يوماً/);
+    });
+
+    it('يجدول موعداً صالحاً', async () => {
+      const at = new Date(Date.now() + 3600_000);
+      await service.schedule('id', at);
+      expect(prisma.announcement.update).toHaveBeenCalledWith({
+        where: { id: 'id' },
+        data: { scheduledAt: at },
+      });
+    });
+  });
+
+  describe('sendTest', () => {
+    it('يرسل إلى بريد الأدمن بعلامة [تجربة] ويختم وقت التجربة', async () => {
+      const result = await service.sendTest('id', {
+        id: 'admin',
+        email: 'admin@etra.sa',
+        fullName: 'أحمد',
+      });
+      expect(result).toEqual({ sent: 1, failed: [] });
+      const sent = mail.send.mock.calls[0][0];
+      expect(sent.to).toBe('admin@etra.sa');
+      expect(sent.subject.startsWith('[تجربة]')).toBe(true);
+      const stamp = prisma.announcement.update.mock.calls[0][0].data;
+      expect(stamp.lastTestSentAt).toEqual(stamp.updatedAt);
+    });
+
+    it('لا يختم التجربة إن رُفضت رسالة', async () => {
+      mail.send.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+      const result = await service.sendTest('id', { id: 'a', email: 'a@x.sa' }, [
+        'one@x.sa',
+        'two@x.sa',
+      ]);
+      expect(result).toEqual({ sent: 1, failed: ['two@x.sa'] });
+      expect(prisma.announcement.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('preview token', () => {
+    it('يتحقّق من التوقيع والمدة', () => {
+      const { token } = service.previewToken('ann', 'admin', NOW.getTime());
+      expect(service.verifyPreviewToken(token, NOW.getTime() + 1000)).toEqual({
+        announcementId: 'ann',
+        adminId: 'admin',
+      });
+      expect(() => service.verifyPreviewToken(token, NOW.getTime() + 31 * 60_000)).toThrow();
+      const [payload] = token.split('.');
+      expect(() => service.verifyPreviewToken(`${payload}.forged`)).toThrow();
+    });
+
+    it('المعاينة تفتح الروابط خارج الإطار', async () => {
+      const { token } = service.previewToken('ann', 'admin');
+      const html = await service.renderPreview(token);
+      expect(html).toContain('<base target="_blank" />');
+      expect(html).toContain('مرحباً الأدمن،');
+    });
+  });
+});
+
+describe('announcementState', () => {
+  const base = {
+    isPublished: false,
+    scheduledAt: null,
+    expiresAt: null,
+    emailQueuedCount: 0,
+    emailedCount: 0,
+    emailFailedCount: 0,
+  };
+  it('يشتقّ الحالة', () => {
+    expect(announcementState(base)).toBe('DRAFT');
+    expect(announcementState({ ...base, scheduledAt: NOW })).toBe('SCHEDULED');
+    expect(announcementState({ ...base, isPublished: true, pendingDeliveries: 4 })).toBe('SENDING');
+    expect(announcementState({ ...base, isPublished: true }, NOW)).toBe('SENT');
+    expect(
+      announcementState({ ...base, isPublished: true, expiresAt: new Date(NOW.getTime() - 1) }, NOW),
+    ).toBe('EXPIRED');
+  });
+});

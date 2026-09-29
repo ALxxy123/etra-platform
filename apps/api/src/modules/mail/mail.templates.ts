@@ -18,6 +18,9 @@ const SURFACE = '#f4f5fa';
 const BORDER = '#e7e9f2';
 const FONT = "'Segoe UI',Tahoma,Arial,'Helvetica Neue',sans-serif";
 
+/** ألوان الهوية للقوالب الأغنى (الإعلانات) — مصدر واحد مع الهيكل. */
+export const MAIL_THEME = { BRAND, BRAND_SOFT, INK, MUTED, SURFACE, BORDER, FONT } as const;
+
 /**
  * أصل الموقع وقت الإرسال لا وقت تحميل الوحدة — الاختبارات تضبط البيئة بعد
  * الاستيراد، والقيمة تُقرأ هنا فتبقى صحيحة في الحالتين.
@@ -82,11 +85,14 @@ export function siteLink(input: string | undefined, fallback: string): string {
  *
  * @param preheader النص الذي يظهر في قائمة الوارد بجانب العنوان — إن تُرك
  *   فارغاً عرض العميل أول سطر من المتن وهو غالباً «مرحباً فلان».
+ * @param options.hero صورة بعرض الرسالة كاملاً تحت الشعار (رسائل الإعلانات).
+ *   المصدر يُفترض بعرض 1200 — ضعف 600 — فتبقى حادّة على شاشات الريتنا.
  */
 export function layout(
   title: string,
   bodyHtml: string,
   preheader?: string,
+  options: { hero?: { url: string; alt: string; href?: string } } = {},
 ): string {
   const year = new Date().getFullYear();
   const site = webOrigin();
@@ -125,9 +131,9 @@ export function layout(
             </td>
           </tr>
 
-          <tr>
+          ${options.hero ? heroRow(options.hero) : `<tr>
             <td style="padding:0 32px"><div style="height:1px;background:${BORDER};font-size:0;line-height:0">&nbsp;</div></td>
-          </tr>
+          </tr>`}
 
           <tr>
             <td style="padding:28px 32px 32px;font-size:15px;line-height:1.9;color:${INK}">
@@ -155,6 +161,22 @@ export function layout(
   </table>
 </body>
 </html>`;
+}
+
+/**
+ * صف الصورة الرئيسية. `width="600"` صفةً لا CSS فقط: Outlook لويندوز يتجاهل
+ * `max-width` ويرسم الصورة بعرضها الطبيعي (1200) فيكسر التخطيط.
+ */
+function heroRow(hero: { url: string; alt: string; href?: string }): string {
+  const image = `<img src="${escapeHtml(hero.url)}" width="600" alt="${escapeHtml(hero.alt)}"
+                 style="display:block;width:100%;max-width:600px;height:auto;border:0;outline:none;text-decoration:none" />`;
+  return `<tr>
+            <td style="padding:0;font-size:0;line-height:0">${
+              hero.href
+                ? `<a href="${escapeHtml(hero.href)}" style="text-decoration:none;border:0">${image}</a>`
+                : image
+            }</td>
+          </tr>`;
 }
 
 /**

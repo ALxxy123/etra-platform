@@ -245,6 +245,20 @@ export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
 export type Directives = Record<string, string[]>;
 
 /**
+ * أصول تُضمَّن **خارج** الموقع عمداً — شعار البريد تحديداً.
+ *
+ * helmet يضع `Cross-Origin-Resource-Policy: same-origin` على كل استجابة،
+ * فيرفض المتصفّح عرض الشعار في أي سياق من أصل آخر: عملاء البريد التي تجلب
+ * الصور مباشرة (لا عبر وسيط مثل Gmail)، وإطار معاينة البريد المعزول في
+ * استوديو الإعلانات. الاستثناء بالاسم لا بالنمط: بقية الأصول تبقى محصورة.
+ */
+const CROSS_ORIGIN_ASSETS = new Set(['logo-email.png']);
+
+export function isCrossOriginAsset(fileName: string): boolean {
+  return CROSS_ORIGIN_ASSETS.has(fileName);
+}
+
+/**
  * السياسة الأساسية: تسري على استجابات `/api` وعلى كل ما ليس HTML.
  * لا سكربتات داخلية هنا إطلاقاً — استجابة JSON لا تحتاج أياً منها.
  */

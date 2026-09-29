@@ -5,14 +5,12 @@ import { Card } from "../components/Card/Card";
 import { Container } from "../components/Container/Container";
 import {
   InputField,
-  SelectField,
   TextAreaField,
 } from "../components/InputField/InputField";
 import { PageHeader } from "../components/PageHeader/PageHeader";
 import { DashboardResourceState } from "../components/ResourceState/ResourceState";
 import { Table } from "../components/Table/Table";
 import {
-  backendDelete,
   backendErrorMessage,
   backendGet,
   backendPatch,
@@ -21,6 +19,7 @@ import {
 } from "../lib/backendClient";
 import { formatArNumber } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
+import { AnnouncementStudio } from "./admin/AnnouncementStudio";
 
 // ─────────────────────────────── تذاكر الدعم ───────────────────────────────
 
@@ -352,280 +351,26 @@ export function AdminSupportTickets() {
 
 // ──────────────────────────────── الإعلانات ────────────────────────────────
 
-type AdminAnnouncement = {
-  id: string;
-  title: string;
-  body: string;
-  audience: string;
-  isPublished: boolean;
-  publishedAt?: string | null;
-  notifiedCount: number;
-  emailedCount: number;
-};
-
-const EMPTY_ANNOUNCEMENTS: AdminAnnouncement[] = [];
-
-const AUDIENCE_LABELS: Record<string, string> = {
-  ALL: "الجميع",
-  STUDENTS: "الطلاب",
-  MENTORS: "المرشدون",
-  AMBASSADORS: "السفراء",
-};
-
-/**
- * الإعلانات والبثّ البريدي واجهتان لنفس المورد: الإعلان يصل كإشعار داخل
- * المنصة، ومع `sendEmail` يصل بريداً أيضاً.
+/*
+ * الإعلانات والبثّ البريدي واجهتان للاستوديو نفسه: الإعلان يصل إشعاراً داخل
+ * المنصة و/أو بريداً، والفرق بين المسارين القنوات الافتراضية لإعلانٍ جديد.
  */
-function AnnouncementComposer({
-  title,
-  withEmailToggle,
-  submitLabel,
-}: {
-  title: string;
-  withEmailToggle: boolean;
-  submitLabel: string;
-}) {
-  const [form, setForm] = useState({ title: "", body: "", audience: "ALL" });
-  const [sendEmail, setSendEmail] = useState(withEmailToggle);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const announcementsResource = useBackendResource<AdminAnnouncement[]>({
-    path: "/announcements/admin",
-    initial: EMPTY_ANNOUNCEMENTS,
-    isEmpty: (items) => items.length === 0,
-    errorMessage: "تعذّر تحميل الإعلانات.",
-  });
-  const items = announcementsResource.data;
-  const reload = announcementsResource.retry;
-
-  async function submit(publish: boolean) {
-    setError(null);
-    setNotice(null);
-    if (form.title.trim().length < 3 || form.body.trim().length < 3) {
-      setError("العنوان والمحتوى مطلوبان (٣ أحرف على الأقل).");
-      return;
-    }
-    setBusy("new");
-    try {
-      const created = await backendPost<AdminAnnouncement>(
-        "/announcements/admin",
-        {
-          title: form.title.trim(),
-          body: form.body.trim(),
-          audience: form.audience,
-          publish,
-          sendEmail: publish && sendEmail,
-        },
-      );
-      setForm({ title: "", body: "", audience: "ALL" });
-      if (publish) {
-        setNotice(
-          `وصل الإعلان إلى ${formatArNumber(created.notifiedCount)} مستخدماً` +
-            (sendEmail
-              ? created.emailedCount > 0
-                ? ` و${formatArNumber(created.emailedCount)} رسالة بريد`
-                : " — لم تُرسل رسائل بريد (مزوّد البريد غير مضبوط)"
-              : ""),
-        );
-      } else {
-        setNotice("حُفظ الإعلان كمسودة.");
-      }
-      reload();
-    } catch (err) {
-      setError(backendErrorMessage(err, "تعذّر حفظ الإعلان."));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function publishExisting(id: string) {
-    setBusy(id);
-    setError(null);
-    try {
-      const published = await backendPost<AdminAnnouncement>(
-        `/announcements/admin/${id}/publish`,
-        {
-          sendEmail,
-        },
-      );
-      setNotice(
-        `نُشر الإعلان إلى ${formatArNumber(published.notifiedCount)} مستخدماً.`,
-      );
-      reload();
-    } catch (err) {
-      setError(backendErrorMessage(err, "تعذّر نشر الإعلان."));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function remove(id: string) {
-    if (!window.confirm("حذف هذا الإعلان؟")) return;
-    setBusy(id);
-    setError(null);
-    try {
-      await backendDelete(`/announcements/admin/${id}`);
-      reload();
-    } catch (err) {
-      setError(backendErrorMessage(err, "تعذّر حذف الإعلان."));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  return (
-    <Container>
-      <PageHeader title={title} />
-
-      {error ? (
-        <p className="etra-small" style={{ fontWeight: 700 }}>
-          {error}
-        </p>
-      ) : null}
-      {notice ? (
-        <p className="etra-small" style={{ fontWeight: 700 }}>
-          {notice}
-        </p>
-      ) : null}
-
-      <Card style={{ display: "grid", gap: 12 }}>
-        <InputField
-          label="العنوان"
-          value={form.title}
-          onChange={(e) => setForm({ ...form, title: e.target.value })}
-        />
-        <SelectField
-          id="ann-audience"
-          label="الجمهور"
-          value={form.audience}
-          onChange={(e) => setForm({ ...form, audience: e.target.value })}
-        >
-          <option value="ALL">الجميع</option>
-          <option value="STUDENTS">الطلاب</option>
-          <option value="MENTORS">المرشدون</option>
-          <option value="AMBASSADORS">السفراء</option>
-        </SelectField>
-        <TextAreaField
-          id="ann-body"
-          label="المحتوى"
-          rows={6}
-          value={form.body}
-          onChange={(e) => setForm({ ...form, body: e.target.value })}
-        />
-        {withEmailToggle ? (
-          <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <input
-              type="checkbox"
-              checked={sendEmail}
-              onChange={(e) => setSendEmail(e.target.checked)}
-            />
-            <span>إرسال نسخة بالبريد الإلكتروني أيضاً</span>
-          </label>
-        ) : null}
-        <div style={{ display: "flex", gap: 8 }}>
-          <Button
-            variant="primary"
-            disabled={busy === "new"}
-            onClick={() => submit(true)}
-          >
-            {busy === "new" ? "جارٍ الإرسال..." : submitLabel}
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={busy === "new"}
-            onClick={() => submit(false)}
-          >
-            حفظ كمسودة
-          </Button>
-        </div>
-      </Card>
-
-      <div style={{ marginTop: 24 }}>
-        <DashboardResourceState
-          state={announcementsResource}
-          emptyTitle="لا توجد إعلانات بعد"
-          onRetry={announcementsResource.retry}
-        >
-          {() => (
-            <Table
-              rowKey={(r) => r.id}
-              columns={[
-                { key: "t", header: "العنوان", render: (r) => r.title },
-                {
-                  key: "au",
-                  header: "الجمهور",
-                  render: (r) => AUDIENCE_LABELS[r.audience] ?? r.audience,
-                },
-                {
-                  key: "s",
-                  header: "الحالة",
-                  render: (r) => (
-                    <Badge tone={r.isPublished ? "success" : "gray"}>
-                      {r.isPublished ? "منشور" : "مسودة"}
-                    </Badge>
-                  ),
-                },
-                {
-                  key: "n",
-                  header: "الوصول",
-                  render: (r) =>
-                    r.isPublished
-                      ? `${formatArNumber(r.notifiedCount)} إشعار · ${formatArNumber(r.emailedCount)} بريد`
-                      : "—",
-                },
-                {
-                  key: "a",
-                  header: "",
-                  render: (r) => (
-                    <div style={{ display: "flex", gap: 6 }}>
-                      {!r.isPublished ? (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={busy === r.id}
-                          onClick={() => publishExisting(r.id)}
-                        >
-                          نشر
-                        </Button>
-                      ) : null}
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        disabled={busy === r.id}
-                        onClick={() => remove(r.id)}
-                      >
-                        حذف
-                      </Button>
-                    </div>
-                  ),
-                },
-              ]}
-              rows={items}
-            />
-          )}
-        </DashboardResourceState>
-      </div>
-    </Container>
-  );
-}
-
 export function AdminAnnouncements() {
   return (
-    <AnnouncementComposer
+    <AnnouncementStudio
       title="الإعلانات"
-      withEmailToggle={false}
-      submitLabel="نشر الإعلان"
+      subtitle="أعلن عن معسكراتك وجديد المنصة: صورة وزرّ ومعاينة حيّة، وتجربة إلى بريدك قبل الإرسال للجميع."
+      defaults={{ notifyInApp: true, sendEmail: false }}
     />
   );
 }
 
 export function AdminEmailBroadcast() {
   return (
-    <AnnouncementComposer
+    <AnnouncementStudio
       title="البث البريدي"
-      withEmailToggle
-      submitLabel="إرسال الآن"
+      subtitle="حملات بريدية بتصميم إترا تصل مستخدمي المنصة — جرّبها على بريدك أولاً، ثم أرسلها الآن أو جدولها."
+      defaults={{ notifyInApp: false, sendEmail: true }}
     />
   );
 }

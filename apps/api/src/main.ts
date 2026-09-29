@@ -24,6 +24,7 @@ import {
   buildBaseDirectives,
   buildHtmlDirectives,
   collectInlineHashes,
+  isCrossOriginAsset,
   parseWebOrigins,
   serializeCsp,
 } from './config/security-headers';
@@ -183,6 +184,9 @@ function serveWebApp(
         const name = path.replace(/^.*\//, '');
         if (METADATA_IMAGE_ROUTES.test(`/${name}`)) {
           res.type('image/png');
+        }
+        if (isCrossOriginAsset(name)) {
+          res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
         }
 
         // أصول Next مبصومة بالهاش في اسمها ⇒ لا تتغيّر أبداً تحت نفس الاسم.

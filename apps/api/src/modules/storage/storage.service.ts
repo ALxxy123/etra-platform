@@ -56,6 +56,16 @@ export const IMAGE_PURPOSES = {
     roles: [ROLES.ADMIN],
     types: CERTIFICATE_IMAGE_TYPES,
   },
+  /*
+   * صور الإعلانات — تُرسل في البريد، فالقيد نفسه: PNG/JPEG. WebP لا يظهر في
+   * Outlook لويندوز، وصورة لا تظهر في بريد تسويقي أسوأ من غيابها. ٥ ميغا
+   * تكفي بوستراً بعرض 1200 بجودة عالية؛ الواجهة تصغّر قبل الرفع.
+   */
+  "announcement-images": {
+    maxBytes: 5 * 1024 * 1024,
+    roles: [ROLES.ADMIN],
+    types: CERTIFICATE_IMAGE_TYPES,
+  },
 } as const satisfies Record<
   string,
   {
