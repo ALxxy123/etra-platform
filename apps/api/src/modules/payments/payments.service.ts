@@ -639,17 +639,17 @@ export class PaymentsService {
     gateway: IPaymentProvider = this.provider,
   ): Promise<void> {
     if (payment.status === "REFUNDED" && verified.status !== "refunded") return;
-    if (verified.status === "refunded") {
-      await this.refundPaymentLocked(payment);
-      return;
-    }
-
     /*
      * البوابات التي نقرأ منها الحالة بمعرّف دفعتها (تابي): الحدث يجب أن يخصّ
      * **المعرّف المحفوظ** على دفعتنا — لا مرجعاً يشير إليها فحسب. وإلا
      * حُصّلت دفعة وسُوّيت أخرى.
      */
     if (gateway.fetchPayment && (await this.identityMismatch(payment, verified))) {
+      return;
+    }
+
+    if (verified.status === "refunded") {
+      await this.refundPaymentLocked(payment);
       return;
     }
 

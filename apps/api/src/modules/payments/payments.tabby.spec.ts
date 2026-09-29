@@ -511,6 +511,29 @@ describe("حصر تابي التجريبي في حسابات الفحص", () => 
 });
 
 describe("هوية الحدث قبل أي مال", () => {
+  it("استرداد بمعرّف تابي مختلف لا يسحب وصول دفعة صحيحة", async () => {
+    const h = build({
+      payment: pendingTabby({ status: "PAID", paidAt: new Date(), accessGrantedAt: new Date() }),
+      verified: verified({ status: "refunded", providerPaymentId: "tabby-other", providerLinkId: "tabby-other" }),
+    });
+    await h.service.handleWebhook("{}", "sig", "TABBY");
+    expect(h.current()!.status).toBe("PAID");
+    expect(h.enrollments.revokeAfterRefund).not.toHaveBeenCalled();
+    expect(h.prisma.payment.update).not.toHaveBeenCalled();
+    expect(h.notifications.notifyAdmins).toHaveBeenCalled();
+  });
+
+  it("استرداد بمعرّف تابي مطابق يسحب الوصول مرة واحدة", async () => {
+    const h = build({
+      payment: pendingTabby({ status: "PAID", paidAt: new Date(), accessGrantedAt: new Date() }),
+      verified: verified({ status: "refunded" }),
+    });
+    await h.service.handleWebhook("{}", "sig", "TABBY");
+    await h.service.handleWebhook("{}", "sig", "TABBY");
+    expect(h.current()!.status).toBe("REFUNDED");
+    expect(h.enrollments.revokeAfterRefund).toHaveBeenCalledTimes(1);
+  });
+
   it("معرّف تابي لا يطابق المحفوظ على الدفعة ⇒ لا تحصيل ولا وصول، والأدمن يُبلَّغ", async () => {
     const h = build({ verified: verified({ providerPaymentId: "tabby-other", providerLinkId: "tabby-other" }) });
     await h.service.handleWebhook("{}", "sig", "TABBY");
