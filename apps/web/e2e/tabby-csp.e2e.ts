@@ -114,7 +114,7 @@ test('ودجات تابي الرسمية تعمل تحت CSP الإنتاج بل
   await page.goto('/bootcamps/web-bootcamp')
   const promo = page.locator('#etra-tabby-promo')
   // الإعلان مرسوم ومنسَّق: نصّ تابي داخل حدود العمود (غير المنسَّق يتمدّد).
-  await expect(promo).toContainText(/tabby|تابي|دفعات/i, { timeout: 20_000 })
+  await expect(promo).toContainText(/tabby|تابي|دفع(?:ات|ة)/i, { timeout: 20_000 })
   const promoBox = await promo.boundingBox()
   expect(promoBox?.height ?? 0).toBeGreaterThan(20)
   expect(promoBox?.height ?? 0).toBeLessThan(300)
@@ -135,7 +135,7 @@ test('ودجات تابي الرسمية تعمل تحت CSP الإنتاج بل
   await page.getByRole('button', { name: 'سجّل الآن' }).first().click()
   await page.getByTestId('tabby-option').first().getByRole('radio').check()
   const card = page.locator('#etra-tabby-card')
-  await expect(card).toContainText(/tabby|تابي|دفعات|الدفعة/i, { timeout: 20_000 })
+  await expect(card).toContainText(/tabby|تابي|دفع(?:ات|ة)/i, { timeout: 20_000 })
   const cardBox = await card.boundingBox()
   const optionBox = await page.getByTestId('tabby-option').first().boundingBox()
   // البطاقة غير المنسَّقة عرضها 1530px — المنسَّقة تبقى داخل خيار تابي.

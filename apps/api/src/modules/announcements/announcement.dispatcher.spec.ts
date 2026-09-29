@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { BadRequestException } from '@nestjs/common';
 import { AnnouncementDispatcher } from './announcement.dispatcher';
+import { AnnouncementScheduleChangedError } from './announcements.service';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const NOW = new Date('2026-09-29T10:00:00Z');
@@ -29,6 +31,7 @@ describe('AnnouncementDispatcher', () => {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
       announcementDelivery: {
+        findMany: vi.fn().mockResolvedValue([]),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         groupBy: vi.fn().mockResolvedValue([
           { status: 'SENT', _count: { _all: 1 } },
@@ -43,6 +46,7 @@ describe('AnnouncementDispatcher', () => {
         ]),
       },
     };
+    prisma.$transaction = vi.fn(async (work: (tx: any) => unknown) => work(prisma));
     mail = { isConfigured: true, send: vi.fn().mockResolvedValue(true) };
     lifecycle = {
       newsOptedOut: vi.fn().mockResolvedValue(new Set(['off'])),
@@ -101,15 +105,43 @@ describe('AnnouncementDispatcher', () => {
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
+  it('يحدّث عدّاد الرسائل المستعادة حتى مع صندوق انتظار فارغ', async () => {
+    prisma.announcementDelivery.findMany.mockResolvedValue([{ announcementId: 'ann' }]);
+    prisma.announcementDelivery.groupBy.mockResolvedValue([
+      { status: 'FAILED', _count: { _all: 2 } },
+      { status: 'SENT', _count: { _all: 4 } },
+    ]);
+    await expect(dispatcher.process()).resolves.toBe(0);
+    expect(prisma.announcement.updateMany).toHaveBeenCalledWith({
+      where: { id: 'ann' }, data: { emailedCount: 4, emailFailedCount: 2 },
+    });
+    expect(mail.send).not.toHaveBeenCalled();
+  });
+
+  it('لا يمحو موعداً بديلاً عند فشل محاولة نشر قديمة', async () => {
+    announcements.dueScheduled.mockResolvedValue([{ id: 'bad', scheduledAt: NOW }]);
+    announcements.publish.mockRejectedValue(new Error('database temporarily unavailable'));
+    await expect(dispatcher.publishDue(NOW)).resolves.toBe(0);
+    expect(prisma.announcement.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('يتجاهل الموعد الذي تغيّر دون احتسابه نشراً أو إلغاء موعده الجديد', async () => {
+    announcements.dueScheduled.mockResolvedValue([{ id: 'changed', scheduledAt: NOW }]);
+    announcements.publish.mockRejectedValue(new AnnouncementScheduleChangedError());
+    await expect(dispatcher.publishDue(NOW)).resolves.toBe(0);
+    expect(announcements.publish).toHaveBeenCalledWith('changed', {}, NOW);
+    expect(prisma.announcement.updateMany).not.toHaveBeenCalled();
+  });
+
   it('المُجدوِل ينشر ما حان، ويعيد الفاشل مسودّةً بدل التكرار كل دقيقة', async () => {
-    announcements.dueScheduled.mockResolvedValue([{ id: 'good' }, { id: 'bad' }]);
+    announcements.dueScheduled.mockResolvedValue([{ id: 'good', scheduledAt: NOW }, { id: 'bad', scheduledAt: NOW }]);
     announcements.publish.mockImplementation(async (id: string) => {
-      if (id === 'bad') throw new Error('مزوّد البريد غير مضبوط');
+      if (id === 'bad') throw new BadRequestException('مزوّد البريد غير مضبوط');
     });
 
     await expect(dispatcher.publishDue(NOW)).resolves.toBe(1);
     expect(prisma.announcement.updateMany).toHaveBeenCalledWith({
-      where: { id: 'bad', isPublished: false },
+      where: { id: 'bad', isPublished: false, scheduledAt: NOW },
       data: { scheduledAt: null },
     });
   });

@@ -84,6 +84,39 @@ describe('AnnouncementsService', () => {
   });
 
   describe('publish', () => {
+    it('ينشر الموعد الذي ما زال سارياً', async () => {
+      prisma.announcement.findUnique.mockResolvedValue(announcement({ scheduledAt: NOW }));
+      await service.publish(announcement().id, {}, NOW);
+      expect(prisma.announcementDelivery.createMany).toHaveBeenCalled();
+    });
+
+    it('يتجاهل موعداً أُلغي قبل بدء تجهيز الجمهور', async () => {
+      await expect(service.publish(announcement().id, {}, NOW)).rejects.toThrow();
+      expect(prisma.user.findMany).not.toHaveBeenCalled();
+      expect(prisma.announcementDelivery.createMany).not.toHaveBeenCalled();
+    });
+
+    it.each([null, new Date(NOW.getTime() + 3600_000)])('لا ينشر موعداً أُلغي أو تغيّر أثناء تجهيز الجمهور: %s', async (scheduledAt) => {
+      prisma.announcement.findUnique.mockResolvedValue(announcement({ scheduledAt: NOW }));
+      let storedSchedule: Date | null = NOW;
+      prisma.user.findMany.mockImplementation(async () => {
+        storedSchedule = scheduledAt;
+        return users;
+      });
+      prisma.announcement.updateMany.mockImplementation(async ({ where }: any) => ({
+        count: !where.scheduledAt || storedSchedule?.getTime() === where.scheduledAt.getTime() ? 1 : 0,
+      }));
+      await expect(service.publish(announcement().id, {}, NOW)).rejects.toThrow();
+      expect(prisma.notification.createMany).not.toHaveBeenCalled();
+      expect(prisma.announcementDelivery.createMany).not.toHaveBeenCalled();
+    });
+
+    it('يرفض إلغاء الجدولة إن سبق النشر الكتابة ولا يعرض نجاحاً كاذباً', async () => {
+      prisma.announcement.findUnique.mockResolvedValue(announcement({ scheduledAt: NOW }));
+      prisma.announcement.updateMany.mockResolvedValue({ count: 0 });
+      await expect(service.unschedule('id')).rejects.toThrow(/منشور/);
+    });
+
     it('ينشئ الإشعارات للجميع ويضع البريد في الصندوق لمن بريده مؤكَّد ولم يوقفه — بلا إرسال داخل الطلب', async () => {
       await service.publish(announcement().id, {});
 
@@ -168,6 +201,10 @@ describe('AnnouncementsService', () => {
   });
 
   describe('schedule', () => {
+    it('لا يؤكد إعادة الجدولة إذا نُشر الإعلان أثناء الطلب', async () => {
+      prisma.announcement.updateMany.mockResolvedValue({ count: 0 });
+      await expect(service.schedule('id', new Date(Date.now() + 3600_000))).rejects.toThrow(/منشور/);
+    });
     it('يرفض موعداً قريباً جداً أو بعيداً جداً', async () => {
       await expect(service.schedule('id', new Date(Date.now() + 30_000))).rejects.toThrow(
         /دقيقتين/,
@@ -180,8 +217,8 @@ describe('AnnouncementsService', () => {
     it('يجدول موعداً صالحاً', async () => {
       const at = new Date(Date.now() + 3600_000);
       await service.schedule('id', at);
-      expect(prisma.announcement.update).toHaveBeenCalledWith({
-        where: { id: 'id' },
+      expect(prisma.announcement.updateMany).toHaveBeenCalledWith({
+        where: { id: 'id', isPublished: false },
         data: { scheduledAt: at },
       });
     });

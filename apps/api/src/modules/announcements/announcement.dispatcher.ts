@@ -1,12 +1,16 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import type { Announcement, AnnouncementDeliveryStatus } from '@prisma/client';
+import type { Announcement, AnnouncementDeliveryStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { webOrigin } from '../mail/mail.templates';
 import { LifecycleService } from '../lifecycle/lifecycle.service';
 import { announcementEmail } from './announcement.template';
-import { AnnouncementsService, toEmailContent } from './announcements.service';
+import {
+  AnnouncementScheduleChangedError,
+  AnnouncementsService,
+  toEmailContent,
+} from './announcements.service';
 
 /** ما يُحجز في كل دورة — ٣٠٠ رسالة في الدقيقة كحدّ أعلى، لا يخنق المزوّد. */
 const BATCH = 100;
@@ -84,20 +88,25 @@ export class AnnouncementDispatcher {
     this.scheduling = true;
     let published = 0;
     try {
-      for (const { id } of await this.announcements.dueScheduled(now)) {
+      for (const { id, scheduledAt } of await this.announcements.dueScheduled(now)) {
+        if (!scheduledAt) continue;
         try {
-          await this.announcements.publish(id, {});
+          await this.announcements.publish(id, {}, scheduledAt);
           published += 1;
         } catch (error) {
+          if (error instanceof AnnouncementScheduleChangedError) continue;
           /*
            * فشلٌ لا يُصلحه التكرار (البريد غير مضبوط، بلا قناة) يعيد الإعلان
            * مسودّةً بدل محاولةٍ كل دقيقة إلى الأبد — والأدمن يراه في قائمته.
            */
-          await this.prisma.announcement.updateMany({
-            where: { id, isPublished: false },
-            data: { scheduledAt: null },
-          });
-          this.logger.error(`تعذّر نشر الإعلان المجدول ${id} فأُعيد مسودّة: ${String(error)}`);
+          if (error instanceof BadRequestException) {
+            await this.prisma.announcement.updateMany({
+              where: { id, isPublished: false, scheduledAt },
+              data: { scheduledAt: null },
+            });
+          }
+          // عطل عابر في القاعدة يبقي الموعد للمحاولة التالية.
+          this.logger.error(`تعذّر نشر الإعلان المجدول ${id}: ${String(error)}`);
         }
       }
     } finally {
@@ -108,12 +117,23 @@ export class AnnouncementDispatcher {
 
   /** صفٌّ انتهى عقده وهو «يُرسَل» — ربما قُبلت رسالته، فلا يُعاد. */
   private async recoverLeases(): Promise<void> {
-    await this.prisma.announcementDelivery.updateMany({
-      where: { status: 'SENDING', nextAttemptAt: { lt: new Date() } },
-      data: {
-        status: 'FAILED',
-        lastError: 'انقطع العامل أثناء الإرسال — ربما وصلت، فلم تُعَد',
-      },
+    await this.prisma.$transaction(async (tx) => {
+      const where = { status: 'SENDING' as const, nextAttemptAt: { lt: new Date() } };
+      const expired = await tx.announcementDelivery.findMany({
+        where,
+        select: { announcementId: true },
+        distinct: ['announcementId'],
+      });
+      if (!expired.length) return;
+      await tx.announcementDelivery.updateMany({
+        where,
+        data: {
+          status: 'FAILED',
+          lastError: 'انقطع العامل أثناء الإرسال — ربما وصلت، فلم تُعَد',
+        },
+      });
+      // الحالة والعدّادات تُحفظ معاً، حتى إذا لم تُحجز أي رسالة جديدة بعدها.
+      await this.refreshCounters(expired.map((row) => row.announcementId), tx);
     });
   }
 
@@ -240,16 +260,19 @@ export class AnnouncementDispatcher {
   }
 
   /** العدّادات تُحسب من الصندوق لا تُزاد — فلا تنحرف مع إعادة المحاولة. */
-  private async refreshCounters(ids: string[]): Promise<void> {
+  private async refreshCounters(
+    ids: string[],
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<void> {
     for (const id of ids) {
-      const counts = await this.prisma.announcementDelivery.groupBy({
+      const counts = await db.announcementDelivery.groupBy({
         by: ['status'],
         where: { announcementId: id },
         _count: { _all: true },
       });
       const count = (status: AnnouncementDeliveryStatus) =>
         counts.find((row) => row.status === status)?._count._all ?? 0;
-      await this.prisma.announcement.updateMany({
+      await db.announcement.updateMany({
         where: { id },
         data: { emailedCount: count('SENT'), emailFailedCount: count('FAILED') },
       });

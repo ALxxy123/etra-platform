@@ -606,9 +606,14 @@ function AnnouncementEditor({
   }
 
   async function back() {
-    if (!readOnly && dirtyRef.current && contentReady(draftRef.current)) await flush();
-    if (!readOnly && dirtyRef.current && !contentReady(draftRef.current) && recordRef.current === null) {
-      if (!window.confirm("لم يُحفظ شيء بعد (العنوان والمحتوى مطلوبان). الخروج؟")) return;
+    if (!readOnly && (dirtyRef.current || savingRef.current)) {
+      if (!contentReady(draftRef.current)) {
+        if (!window.confirm("التعديلات غير محفوظة (العنوان والمحتوى مطلوبان). الخروج دون حفظها؟")) return;
+      } else {
+        const saved = await flush();
+        // لا نفقد المسودة عند خطأ شبكة، أو تعديلات وصلت أثناء انتظار الحفظ.
+        if (!saved || dirtyRef.current) return;
+      }
     }
     onClose();
   }

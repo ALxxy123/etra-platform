@@ -34,6 +34,9 @@ const MAX_SCHEDULE_AHEAD_MS = 90 * 24 * 60 * 60 * 1000;
 /** أقرب موعد جدولة — ما هو أقرب من دقيقتين إرسال فوري فليُرسل الآن. */
 const MIN_SCHEDULE_AHEAD_MS = 2 * 60 * 1000;
 
+/** التقط المجدول موعداً استُبدل أو أُلغي؛ ليست محاولة إرسال فاشلة. */
+export class AnnouncementScheduleChangedError extends Error {}
+
 export type AnnouncementTarget = Pick<
   Announcement,
   'audience' | 'featuredCourseId' | 'excludeEnrolled'
@@ -249,19 +252,23 @@ export class AnnouncementsService {
     }
     this.assertChannels(current);
     if (current.sendEmail) this.assertMailConfigured();
-    return this.prisma.announcement.update({
-      where: { id },
+    const scheduled = await this.prisma.announcement.updateMany({
+      where: { id, isPublished: false },
       data: { scheduledAt: at },
     });
+    if (!scheduled.count) throw new BadRequestException('الإعلان منشور مسبقاً');
+    return this.getOrThrow(id);
   }
 
   async unschedule(id: string) {
     const current = await this.getOrThrow(id);
     if (current.isPublished) throw new BadRequestException('الإعلان منشور مسبقاً');
-    return this.prisma.announcement.update({
-      where: { id },
+    const cancelled = await this.prisma.announcement.updateMany({
+      where: { id, isPublished: false },
       data: { scheduledAt: null },
     });
+    if (!cancelled.count) throw new BadRequestException('الإعلان منشور مسبقاً');
+    return this.getOrThrow(id);
   }
 
   /**
@@ -272,8 +279,19 @@ export class AnnouncementsService {
    * منتصفه لا يترك إعلاناً «منشوراً» بلا إشعارات. البريد نفسه لا يُرسل هنا —
    * `AnnouncementDispatcher` يرسله على دفعات ويستأنف بعد أي انقطاع.
    */
-  async publish(id: string, input: PublishAnnouncementInput): Promise<Announcement> {
+  async publish(
+    id: string,
+    input: PublishAnnouncementInput,
+    expectedSchedule?: Date,
+  ): Promise<Announcement> {
     const announcement = await this.getOrThrow(id);
+    if (
+      expectedSchedule &&
+      (announcement.isPublished ||
+        announcement.scheduledAt?.getTime() !== expectedSchedule.getTime())
+    ) {
+      throw new AnnouncementScheduleChangedError();
+    }
     if (announcement.isPublished) {
       throw new BadRequestException('الإعلان منشور مسبقاً');
     }
@@ -287,7 +305,12 @@ export class AnnouncementsService {
     const published = await this.prisma.$transaction(
       async (tx) => {
         const claimed = await tx.announcement.updateMany({
-          where: { id, isPublished: false },
+          // يُعاد فحص الموعد في الكتابة نفسها، لا في قراءة تسبق تجهيز الجمهور.
+          where: {
+            id,
+            isPublished: false,
+            ...(expectedSchedule ? { scheduledAt: expectedSchedule } : {}),
+          },
           data: {
             isPublished: true,
             publishedAt: new Date(),
@@ -296,6 +319,7 @@ export class AnnouncementsService {
           },
         });
         if (claimed.count === 0) {
+          if (expectedSchedule) throw new AnnouncementScheduleChangedError();
           throw new BadRequestException('الإعلان منشور مسبقاً');
         }
 
@@ -539,7 +563,7 @@ export class AnnouncementsService {
   dueScheduled(now = new Date()) {
     return this.prisma.announcement.findMany({
       where: { isPublished: false, scheduledAt: { lte: now } },
-      select: { id: true },
+      select: { id: true, scheduledAt: true },
       orderBy: { scheduledAt: 'asc' },
       take: 10,
     });
