@@ -288,6 +288,9 @@ async function backendWrite<T>(
     auth,
   )
   if (!res.ok) throw await toBackendError(res)
+  // 204 بلا جسم (إلغاء، أرشفة، خروج من قائمة) — `res.json()` كان يرمي فتُعرض
+  // العملية الناجحة فشلاً.
+  if (res.status === 204) return undefined as T
   const payload = (await res.json()) as Wrapped<T>
   return payload.data
 }
