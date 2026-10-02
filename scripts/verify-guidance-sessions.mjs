@@ -61,13 +61,18 @@ async function open(user, width) {
   await context.route('**/api/**', async (route) => {
     const incoming = route.request();
     const url = new URL(incoming.url());
-    const response = await route.fetch({
-      url: `${api}${url.pathname}${url.search}`,
-      headers: { ...incoming.headers(), authorization: `Bearer ${token}` },
-      maxRedirects: 0,
-    });
-    if (response.status() >= 500) serverErrors.push(`${incoming.method()} ${url.pathname}: ${response.status()}`);
-    await route.fulfill({ response });
+    try {
+      const response = await route.fetch({
+        url: `${api}${url.pathname}${url.search}`,
+        headers: { ...incoming.headers(), authorization: `Bearer ${token}` },
+        maxRedirects: 0,
+      });
+      if (response.status() >= 500) serverErrors.push(`${incoming.method()} ${url.pathname}: ${response.status()}`);
+      await route.fulfill({ response });
+    } catch (error) {
+      // طلب في الخلفية قطعه إغلاق السياق بعد انتهاء الخطوة — ليس عطلاً في المنصة.
+      if (!/disposed|closed/i.test(String(error))) throw error;
+    }
   });
   const page = await context.newPage();
   page.on('pageerror', (error) => errors.push(`${user.role} ${width}: ${error.message}`));

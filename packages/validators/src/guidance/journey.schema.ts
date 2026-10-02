@@ -1,0 +1,142 @@
+import { z } from 'zod';
+import { GUIDANCE_EVIDENCE_TYPES } from './catalog.schema.js';
+
+/**
+ * التحدي الأساسي واعتماد الخطة — §05 (الخطوات ٦–٨)، §15–§18 من الوثيقة، وAC-03/05/06.
+ *
+ * - التسليم دليل ثابت: رابط بنوعه، ومع الكود معرّف commit ثابت (§18: «لا يمكن لرابط
+ *   مستودع متغير وحده أن يثبت نسخة العمل»). لا يُعدَّل بعد الإرسال.
+ * - المراجعة بمعايير الـRubric على سلّم ٠–٤؛ التحدي الأساسي يقيس ولا يُرسِب: نتيجته
+ *   مستوى البداية.
+ * - الخطة من قالب إصدار المسار الذي اشترى عليه الطالب؛ يراها قبل اعتمادها، واعتمادها
+ *   يبدأ مدة الباقة. التعديل إصدار جديد بسبب، بلا التزامات إضافية.
+ */
+
+// ─────────────────────────────── الأدلة ───────────────────────────────
+
+/**
+ * رابط دليل: https وحده، وبلا مضيف محلي أو عنوان IP — الخادم لا يجلب الروابط،
+ * لكن الرابط يُعرض للفريق ويُفتح، فلا يكون بوابة لشبكة داخلية.
+ */
+export const guidanceEvidenceUrlSchema = z
+  .string()
+  .trim()
+  .max(1000)
+  .url('رابط غير صالح')
+  .refine((value) => {
+    try {
+      const url = new URL(value);
+      if (url.protocol !== 'https:' || url.username || url.password) return false;
+      const host = url.hostname.toLowerCase();
+      if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal') || !host.includes('.')) return false;
+      // IPv4 حرفي أو IPv6 بين أقواس.
+      if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.startsWith('[')) return false;
+      return true;
+    } catch {
+      return false;
+    }
+  }, 'استعمل رابط https عاماً (لا عنوان IP ولا رابط داخلي)');
+
+/** أنواع تثبت نسخة من الكود فتشترط commit ثابتاً. */
+export const GUIDANCE_COMMIT_EVIDENCE = ['CODE', 'GIT_COMMIT'] as const;
+
+export const guidanceEvidenceItemSchema = z
+  .object({
+    type: z.enum(GUIDANCE_EVIDENCE_TYPES),
+    url: guidanceEvidenceUrlSchema,
+    commitSha: z
+      .string()
+      .trim()
+      .regex(/^[0-9a-f]{7,40}$/i, 'معرّف commit من ٧ إلى ٤٠ خانة سداسية')
+      .optional(),
+    note: z.string().trim().max(500).optional(),
+  })
+  .superRefine((item, ctx) => {
+    if ((GUIDANCE_COMMIT_EVIDENCE as readonly string[]).includes(item.type) && !item.commitSha) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['commitSha'], message: 'أضف معرّف commit ثابتاً — رابط المستودع وحده يتغيّر' });
+    }
+  });
+export type GuidanceEvidenceItem = z.infer<typeof guidanceEvidenceItemSchema>;
+
+export const submitGuidanceBaselineSchema = z.object({
+  evidence: z.array(guidanceEvidenceItemSchema).min(1, 'أضف دليلاً واحداً على الأقل').max(10),
+  note: z.string().trim().max(2000).optional(),
+});
+export type SubmitGuidanceBaselineInput = z.infer<typeof submitGuidanceBaselineSchema>;
+
+// ─────────────────────────────── المراجعة ───────────────────────────────
+
+/** سلّم المعيار (٠–٤) — يُترجم إلى نسبة بـ٢٥٪ للدرجة. */
+export const GUIDANCE_CRITERION_LEVELS = [0, 1, 2, 3, 4] as const;
+export const GUIDANCE_CRITERION_LEVEL_LABELS: Record<number, string> = {
+  0: 'غير موجود',
+  1: 'بداية',
+  2: 'مقبول',
+  3: 'جيد',
+  4: 'متقن',
+};
+/** المعيار الحرج يُعدّ مستوفى من «مقبول» فأعلى. */
+export const GUIDANCE_CRITICAL_MIN_LEVEL = 2;
+
+export const guidanceCriterionScoreSchema = z.object({
+  criterionId: z.string().uuid(),
+  level: z.number().int().min(0).max(4),
+  note: z.string().trim().max(500).optional(),
+});
+export type GuidanceCriterionScore = z.infer<typeof guidanceCriterionScoreSchema>;
+
+/** مراجعة التحدي الأساسي: يقيس ولا يُرسِب — نتيجته مستوى البداية. */
+export const reviewGuidanceBaselineSchema = z.object({
+  startLevelKey: z.string().trim().min(1).max(60),
+  scores: z.array(guidanceCriterionScoreSchema).max(40).default([]),
+  /** يراه الطالب. */
+  feedback: z.string().trim().min(20, 'اكتب ملاحظة يفهمها الطالب').max(3000),
+  internalNotes: z.string().trim().max(2000).optional(),
+});
+export type ReviewGuidanceBaselineInput = z.infer<typeof reviewGuidanceBaselineSchema>;
+
+// ─────────────────────────────── الخطة ───────────────────────────────
+
+export const GUIDANCE_PLAN_STATUSES = ['DRAFT', 'PROPOSED', 'ACTIVE', 'SUPERSEDED'] as const;
+export type GuidancePlanStatus = (typeof GUIDANCE_PLAN_STATUSES)[number];
+
+export const GUIDANCE_PLAN_STATUS_LABELS: Record<GuidancePlanStatus, string> = {
+  DRAFT: 'مسودة لدى المرشد',
+  PROPOSED: 'بانتظار اعتمادك',
+  ACTIVE: 'معتمدة',
+  SUPERSEDED: 'استُبدلت بإصدار أحدث',
+};
+
+export const createGuidancePlanSchema = z.object({
+  /** سبب التعديل — إلزامي لإصدار بعد خطة معتمدة، ويراه الطالب قبل الاعتماد. */
+  reason: z.string().trim().min(10, 'اكتب سبب التعديل').max(1000).optional(),
+});
+export type CreateGuidancePlanInput = z.infer<typeof createGuidancePlanSchema>;
+
+export const updateGuidancePlanSchema = z.object({
+  /** التزامن المتفائل: رقم المراجعة الذي حرّره المرشد. */
+  expectedRevision: z.number().int().min(0),
+  /** المراحل المختارة بترتيبها. */
+  items: z
+    .array(
+      z.object({
+        milestoneId: z.string().uuid(),
+        targetWeek: z.number().int().min(1).max(52).nullable().default(null),
+        note: z.string().trim().max(500).optional(),
+      }),
+    )
+    .min(1, 'اختر مرحلة واحدة على الأقل')
+    .max(60),
+  /** ما يراه الطالب عن الخطة: الهدف، والتركيز، وطريقة العمل. */
+  summary: z.string().trim().min(20, 'اكتب ملخّص الخطة للطالب').max(2000),
+});
+export type UpdateGuidancePlanInput = z.infer<typeof updateGuidancePlanSchema>;
+
+export const guidancePlanRevisionSchema = z.object({ expectedRevision: z.number().int().min(0) });
+export type GuidancePlanRevisionInput = z.infer<typeof guidancePlanRevisionSchema>;
+
+export const requestGuidancePlanChangesSchema = z.object({
+  expectedRevision: z.number().int().min(0),
+  note: z.string().trim().min(10, 'اكتب ما تريد تغييره').max(1000),
+});
+export type RequestGuidancePlanChangesInput = z.infer<typeof requestGuidancePlanChangesSchema>;

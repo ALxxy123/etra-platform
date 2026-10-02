@@ -89,6 +89,11 @@ export function StudentGuidancePage() {
                       <Button size="sm" variant={e.mentor ? 'primary' : 'secondary'} to={`/student/guidance/${e.id}`}>
                         جلساتي مع المرشد
                       </Button>
+                      {e.mentor ? (
+                        <Button size="sm" variant="secondary" to={`/student/guidance/${e.id}/plan`}>
+                          خطتي والتحدي الأساسي
+                        </Button>
+                      ) : null}
                     </div>
                   ) : null}
                   <p className="guidance-admin__muted">

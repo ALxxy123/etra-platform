@@ -19,6 +19,8 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
   { route: "/mentor/guidance/sessions", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceSessions.tsx", reads: ["/guidance/mentor/slots", "/guidance/mentor/sessions/:id"], writes: ["/guidance/mentor/slots", "/guidance/mentor/slots/:id/cancel", "/guidance/mentor/sessions/:id/outcome"] },
   { route: "/admin/guidance/sessions", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceSessions.tsx", reads: ["/guidance/admin/sessions"], writes: ["/guidance/admin/sessions/:id/mentor-no-show"] },
   { route: "/student/guidance/:enrollmentId", role: "STUDENT", source: "apps/web/prototype/pages/guidance/guidanceSessions.tsx", reads: ["/guidance/enrollments/:id/sessions"], writes: ["/guidance/enrollments/:id/sessions", "/guidance/sessions/:id/cancel", "/guidance/sessions/:id/reschedule"] },
+  { route: "/student/guidance/:enrollmentId/plan", role: "STUDENT", source: "apps/web/prototype/pages/guidance/guidanceJourney.tsx", reads: ["/guidance/enrollments/:id/journey"], writes: ["/guidance/enrollments/:id/baseline", "/guidance/plans/:id/approve", "/guidance/plans/:id/request-changes"] },
+  { route: "/mentor/guidance/students/:enrollmentId", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceJourney.tsx", reads: ["/guidance/mentor/enrollments/:id/journey"], writes: ["/guidance/mentor/submissions/:id/baseline-review", "/guidance/mentor/enrollments/:id/plans", "/guidance/mentor/plans/:id", "/guidance/mentor/plans/:id/propose"] },
   { route: "/mentor/guidance/students", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceMentoring.tsx", reads: ["/guidance/mentor/students"], writes: [] },
   {
     route: "/student",

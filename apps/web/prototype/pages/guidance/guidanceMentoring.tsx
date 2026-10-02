@@ -557,6 +557,11 @@ export function MentorGuidanceStudentsPage() {
                     {GUIDANCE_ENROLLMENT_STATUS_LABELS[s.status]}
                   </p>
                   <BriefSummary brief={s.brief?.brief} />
+                  <div>
+                    <Button size="sm" variant="primary" to={`/mentor/guidance/students/${s.enrollmentId}`}>
+                      التحدي الأساسي والخطة
+                    </Button>
+                  </div>
                 </Card>
               ))}
             </div>

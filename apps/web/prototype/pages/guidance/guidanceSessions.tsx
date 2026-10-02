@@ -89,7 +89,12 @@ export function StudentGuidanceSessionsPage() {
         <PageHeader
           title="جلساتي مع المرشد"
           subtitle={view.data ? `${view.data.trackTitle} — جلسات من رصيد باقتك، تُحجز بتوقيت الرياض.` : 'جلسات من رصيد باقتك.'}
-          actions={<Button variant="secondary" to="/student/guidance">إرشادي</Button>}
+          actions={
+            <div className="guidance-admin__actions">
+              <Button variant="secondary" to={`/student/guidance/${encodeURIComponent(enrollmentId)}/plan`}>خطتي</Button>
+              <Button variant="ghost" to="/student/guidance">إرشادي</Button>
+            </div>
+          }
         />
         {error ? <p className="guidance-admin__alert" role="alert">{error}</p> : null}
         {notice && !error ? <p className="guidance-admin__notice" role="status">{notice}</p> : null}
