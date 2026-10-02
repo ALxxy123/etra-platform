@@ -103,7 +103,7 @@ export class GuidancePackagesService {
   async publish(actorId: string, versionId: string) {
     const version = await this.repo.findVersion(versionId);
     if (!version || version.status !== 'DRAFT') throw new ConflictException('لا مسودة بهذا المعرّف');
-    const issues = publishIssues(asContent(version));
+    const issues = this.issuesOf(version);
     if (issues.length > 0) {
       throw new UnprocessableEntityException({ message: 'الإصدار لا يصلح للبيع بعد', issues });
     }
@@ -185,12 +185,21 @@ export class GuidancePackagesService {
     return this.repo.listEnrollments(status);
   }
 
+  /** نواقص النشر: قواعد الاستحقاقات، ونصّ المسودة الأولى إن لم يُستبدل. */
+  private issuesOf(version: PackageVersionRecord): string[] {
+    const issues = publishIssues(asContent(version));
+    if (version.summary === FIRST_DRAFT.summary || version.outcome === FIRST_DRAFT.outcome) {
+      issues.push('اكتب ما تقدّمه الباقة ومخرجها بدل النص المبدئي');
+    }
+    return issues;
+  }
+
   private withIssues(pkg: PackageRecord) {
     return {
       ...pkg,
       versions: pkg.versions.map((v) => ({
         ...v,
-        issues: v.status === 'DRAFT' ? publishIssues(asContent(v)) : [],
+        issues: v.status === 'DRAFT' ? this.issuesOf(v) : [],
       })),
     };
   }

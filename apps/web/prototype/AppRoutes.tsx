@@ -103,6 +103,11 @@ const GuidanceIntroPage = lazyNamed(guidancePublic, 'GuidanceIntroPage')
 const guidanceIntroStaff = () => import('./pages/guidance/guidanceIntroStaff')
 const MentorGuidanceIntroPage = lazyNamed(guidanceIntroStaff, 'MentorGuidanceIntroPage')
 const AdminGuidanceIntroPage = lazyNamed(guidanceIntroStaff, 'AdminGuidanceIntroPage')
+const guidancePlans = () => import('./pages/guidance/guidancePlans')
+const GuidancePlansPage = lazyNamed(guidancePlans, 'GuidancePlansPage')
+const GuidanceCheckoutResultPage = lazyNamed(guidancePlans, 'GuidanceCheckoutResultPage')
+const StudentGuidancePage = lazyNamed(() => import('./pages/guidance/studentGuidance'), 'StudentGuidancePage')
+const AdminGuidancePackagesPage = lazyNamed(() => import('./pages/guidance/adminGuidancePackages'), 'AdminGuidancePackagesPage')
 
 // ── المالية ──
 const FinancePortalPage = lazyNamed(() => import('./pages/financePortal'), 'FinancePortalPage')
@@ -220,6 +225,8 @@ export function AppRoutes() {
         <Route path="guidance/assessment/:attemptId" element={<GuidanceAssessmentPage />} />
         <Route path="guidance/result/:attemptId" element={<GuidanceResultPage />} />
         <Route path="guidance/intro" element={<GuidanceIntroPage />} />
+        <Route path="guidance/plans" element={<GuidancePlansPage />} />
+        <Route path="guidance/checkout/result" element={<GuidanceCheckoutResultPage />} />
         <Route path="bootcamps/:slug" element={<BootcampDetailPage />} />
         {/* صفحة الجهة الشريكة ومعسكراتها — يشاركها الشريك مع جمهوره. */}
         <Route path="partners" element={<PartnersPage />} />
@@ -288,6 +295,7 @@ export function AppRoutes() {
             بلا مستهلك، فالمنصة تَعِد في وثيقة نظامية بما لا سبيل إليه.
           */}
           <Route path="invoices" element={<StudentInvoices />} />
+          <Route path="guidance" element={<StudentGuidancePage />} />
           <Route path="achievements" element={<StudentAchievements />} />
           <Route path="portfolio" element={<StudentPortfolio />} />
           <Route path="verification" element={<StudentVerification />} />
@@ -410,6 +418,7 @@ export function AppRoutes() {
           <Route path="guidance/versions/:versionId" element={<AdminGuidanceVersionEditor />} />
           <Route path="guidance/questions" element={<AdminGuidanceQuestions />} />
           <Route path="guidance/intro" element={<AdminGuidanceIntroPage />} />
+          <Route path="guidance/packages" element={<AdminGuidancePackagesPage />} />
         </Route>
 
         {/*

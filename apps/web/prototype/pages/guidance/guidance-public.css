@@ -76,6 +76,21 @@
 .guidance-skill--unmeasured .guidance-skill__bar { background: repeating-linear-gradient(-45deg, rgba(17, 16, 22, 0.06) 0 6px, transparent 6px 12px); }
 .guidance-list { margin: 0; padding-inline-start: 20px; display: grid; gap: 6px; line-height: 1.8; }
 
+/* الباقات — بطاقات متساوية؛ Ultimate بإطار بنفسجي لا شارة «الأكثر مبيعاً» (§08: بلا بيانات). */
+.guidance-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: stretch; }
+.guidance-plan { padding: 22px; border: 1px solid var(--etra-public-rule); border-radius: var(--etra-public-radius); background: var(--etra-public-paper-bright); display: grid; gap: 12px; grid-template-rows: auto auto auto auto 1fr auto; }
+.guidance-plan--ultimate { border-color: var(--etra-public-violet); box-shadow: 0 0 0 1px var(--etra-public-violet) inset; }
+.guidance-plan__head { display: grid; gap: 4px; }
+.guidance-plan__head h3 { margin: 0; font-size: 22px; }
+.guidance-plan__head p { margin: 0; color: var(--etra-public-muted); font-size: 14px; line-height: 1.8; }
+.guidance-plan > p { margin: 0; color: var(--etra-public-muted); line-height: 1.8; font-size: 14.5px; }
+.guidance-plan__price { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.guidance-plan__price strong { font-size: 34px; font-weight: 850; color: var(--etra-public-ink); }
+.guidance-plan__price span { color: var(--etra-public-muted); font-size: 14px; }
+.guidance-plan__outcome { padding: 10px 12px; border-radius: 10px; background: rgba(82, 52, 183, 0.06); color: var(--etra-public-ink) !important; display: grid; gap: 2px; }
+.guidance-plan__outcome span { color: var(--etra-public-violet); font-size: 12px; font-weight: 800; }
+.guidance-plan .guidance-list { font-size: 14px; align-content: start; }
+
 @media (max-width: 560px) {
   .guidance-skill { grid-template-columns: 1fr; }
   .guidance-choices { grid-template-columns: 1fr; }

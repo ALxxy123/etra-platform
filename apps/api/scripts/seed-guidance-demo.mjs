@@ -18,7 +18,12 @@
 
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { guidanceQuestionSchema, guidanceVersionContentSchema } from '@etra/validators';
+import {
+  guidancePackageVersionContentSchema,
+  guidanceQuestionSchema,
+  guidanceVersionContentSchema,
+  isEntitlementAvailable,
+} from '@etra/validators';
 import { DEMO_QUESTIONS, DEMO_REQUIREMENTS } from './guidance-demo-questions.mjs';
 
 const connectionString = process.env.DATABASE_URL;
@@ -291,7 +296,106 @@ function tracks(skill) {
   ];
 }
 
+/**
+ * الباقات الثلاث بأسعار الإطلاق المقترحة في الوثيقة (§08–§11) — فرضية تسعير
+ * لا سعر نهائي. الاستحقاقات المفعّلة وحدها (AC-16): لا لابات ولا خدمات مهنية.
+ */
+const PACKAGES = [
+  {
+    slug: 'basic', name: 'Basic', tier: 'BASIC', sortOrder: 1,
+    description: 'تقدّم مركّز على فجوة محددة.',
+    content: {
+      price: 349, durationWeeks: 4,
+      summary: 'التقييم وملف المهارات وتشخيص المرشد وخطة Sprint، مع محتوى مصغّر وممارسة موجّهة وتحديات.',
+      outcome: 'Mini Project أو Artifact يعالج فجوة محددة',
+      entitlements: [
+        { key: 'mentor.sessions.total', value: 2 },
+        { key: 'mentor.session_minutes', value: 30 },
+        { key: 'project.resubmission_cycles', value: 1 },
+      ],
+    },
+  },
+  {
+    slug: 'pro', name: 'Pro', tier: 'PRO', sortOrder: 2,
+    description: 'إتمام نطاق مستوى واحد بمشروع نهائي معياري.',
+    content: {
+      price: 749, durationWeeks: 8,
+      summary: 'أساس Basic مع خطة أوسع وتحديات متقدّمة، وتحليل تقدّم وتقييم نهائي وتقرير مهارات مفصّل.',
+      outcome: 'مشروع نهائي معياري يثبت مخرجات مستوى واحد',
+      entitlements: [
+        { key: 'mentor.sessions.total', value: 4 },
+        { key: 'mentor.session_minutes', value: 30 },
+        { key: 'project.resubmission_cycles', value: 2 },
+      ],
+    },
+  },
+  {
+    slug: 'ultimate', name: 'Ultimate', tier: 'ULTIMATE', sortOrder: 3,
+    description: 'مشروع مهني ومسار أوسع.',
+    content: {
+      price: 949, durationWeeks: 12,
+      summary: 'ما في Pro مع مراجعة أسبوعية موجزة وأولوية المطابقة، وسبع جلسات مباشرة منها جلسة دفاع.',
+      outcome: 'Professional Capstone من السيناريو حتى العرض والنشر',
+      entitlements: [
+        { key: 'mentor.sessions.total', value: 7 },
+        { key: 'mentor.session_minutes', value: 30 },
+        { key: 'mentor.switch_requests', value: 1 },
+        { key: 'project.resubmission_cycles', value: 3 },
+        { key: 'project.defense', value: 1 },
+      ],
+    },
+  },
+];
+
+async function seedPackages(actorId) {
+  for (const pkg of PACKAGES) {
+    const slug = `${P}${pkg.slug}`;
+    if (await prisma.guidancePackage.findFirst({ where: { slug, archivedAt: null } })) {
+      console.log(`• ${slug} موجودة — تُركت كما هي.`);
+      continue;
+    }
+    const content = guidancePackageVersionContentSchema.parse(pkg.content);
+    const off = content.entitlements.filter((e) => !isEntitlementAvailable(e.key));
+    if (off.length > 0) throw new Error(`${slug}: مزايا غير مفعّلة ${off.map((e) => e.key).join('، ')}`);
+    const now = new Date();
+    await prisma.guidancePackage.create({
+      data: {
+        slug, name: pkg.name, tier: pkg.tier, description: pkg.description, sortOrder: pkg.sortOrder,
+        versions: {
+          create: {
+            version: 1, status: 'PUBLISHED', publishedAt: now, createdById: actorId, publishedById: actorId,
+            ...content,
+          },
+        },
+      },
+    });
+    console.log(`✔ ${slug} — منشورة (${content.price} ﷼، ${content.durationWeeks} أسابيع).`);
+  }
+}
+
+async function removeEnrollments() {
+  // اشتراكات التجربة على المسارات أو الباقات التجريبية (قاعدة محلية) — تُحذف قبلها
+  // لأن مفاتيحها Restrict. الدفعات نفسها تبقى في payments.
+  const where = { OR: [{ track: { slug: { startsWith: P } } }, { package: { slug: { startsWith: P } } }] };
+  const ids = (await prisma.guidanceEnrollment.findMany({ where, select: { id: true } })).map((e) => e.id);
+  await prisma.$transaction([
+    prisma.guidanceCreditLedger.deleteMany({ where: { enrollmentId: { in: ids }, reservationId: { not: null } } }),
+    prisma.guidanceCreditLedger.deleteMany({ where: { enrollmentId: { in: ids } } }),
+    prisma.guidanceEntitlementBalance.deleteMany({ where: { enrollmentId: { in: ids } } }),
+    prisma.guidanceEnrollmentPayment.deleteMany({ where: { enrollmentId: { in: ids } } }),
+    prisma.guidanceEnrollment.deleteMany({ where: { id: { in: ids } } }),
+    prisma.guidanceWaitlistEntry.deleteMany({ where: { OR: [{ track: { slug: { startsWith: P } } }, { package: { slug: { startsWith: P } } }] } }),
+  ]);
+  const pkgIds = (await prisma.guidancePackage.findMany({ where: { slug: { startsWith: P } }, select: { id: true } })).map((p) => p.id);
+  await prisma.$transaction([
+    prisma.guidancePackageVersion.deleteMany({ where: { packageId: { in: pkgIds } } }),
+    prisma.guidancePackage.deleteMany({ where: { id: { in: pkgIds } } }),
+  ]);
+  return { enrollments: ids.length, packages: pkgIds.length };
+}
+
 async function remove() {
+  const removedSales = await removeEnrollments();
   const demoTracks = await prisma.guidanceTrack.findMany({
     where: { slug: { startsWith: P } },
     select: { id: true, versions: { select: { id: true } } },
@@ -318,6 +422,7 @@ async function remove() {
       where: { entityId: { in: [...versionIds, ...trackIds, ...skillIds, ...questionIds] } },
     }),
   ]);
+  console.log(`✔ حُذفت ${removedSales.packages} باقة و${removedSales.enrollments} اشتراك تجريبي.`);
   console.log(`✔ حُذف ${trackIds.length} مسار و${skillIds.length} مهارة و${questionIds.length} سؤال و${attempts.count} محاولة تجريبية.`);
 }
 
@@ -494,6 +599,7 @@ async function seed() {
   }
   await seedRequirements();
   await seedQuestions(skill, actor.id);
+  await seedPackages(actor.id);
   console.log(`الفاعل في التدقيق: ${actor.email}`);
 }
 

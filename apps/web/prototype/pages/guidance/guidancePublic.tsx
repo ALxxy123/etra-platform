@@ -46,10 +46,10 @@ import './guidance-public.css'
  * فتعرض الصفحات «غير متاح حالياً» ولا شيء غيره.
  */
 
-type SessionState = 'checking' | 'out' | 'not-student' | 'in'
+export type SessionState = 'checking' | 'out' | 'not-student' | 'in'
 
 /** الجلسة قد تكون حيّة في كعكة التحديث وإن مات التبويب — تُستعاد قبل الحكم. */
-function useStudentSession(): SessionState {
+export function useStudentSession(): SessionState {
   const [state, setState] = useState<SessionState>(() =>
     isEtraSessionAuthed() ? (readEtraRole() === 'student' ? 'in' : 'not-student') : 'checking',
   )
@@ -67,7 +67,7 @@ function useStudentSession(): SessionState {
   return state
 }
 
-function Unavailable() {
+export function Unavailable() {
   return (
     <section className="guidance-hero" role="status">
       <p className="guidance-index">إرشاد إترا</p>
@@ -80,7 +80,7 @@ function Unavailable() {
   )
 }
 
-function SessionGate({ state, next, children }: { state: SessionState; next: string; children: React.ReactNode }) {
+export function SessionGate({ state, next, children }: { state: SessionState; next: string; children: React.ReactNode }) {
   if (state === 'checking') return <p className="guidance-note" role="status">جارٍ التحقق من الجلسة…</p>
   if (state === 'out') {
     return (
@@ -128,6 +128,7 @@ export function GuidanceLandingPage() {
               </p>
               <div className="guidance-hero__actions">
                 <Button variant="primary" to="/guidance/start">ابدأ التقييم المجاني</Button>
+                <Button variant="ghost" to="/guidance/plans">الباقات والأسعار</Button>
               </div>
             </header>
 
@@ -844,6 +845,7 @@ function Report({ attemptId }: { attemptId: string }) {
         </p>
         <div className="guidance-hero__actions">
           <Button variant="primary" to="/guidance/intro">احجز جلسة تعريفية مجانية (١٥ دقيقة)</Button>
+          <Button variant="secondary" to="/guidance/plans">الباقات والأسعار</Button>
           <Link to="/guidance">عن إرشاد إترا</Link>
         </div>
       </section>

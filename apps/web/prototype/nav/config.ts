@@ -61,6 +61,8 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
       // مباشراً كان أو مسجّلاً.
       { to: "/student/bootcamps", label: "معسكراتي", icon: CalendarDays },
       { to: "/student/invoices", label: "فواتيري", icon: ReceiptText },
+      // «إرشاد إترا» منتج مستقل — يختفي والمفتاح مطفأ.
+      { to: "/student/guidance", label: "إرشادي", icon: Compass, feature: "guidance" },
       // أُخفي «الواجبات»: `POST /assignments` بلا مستهلك في المنتج كلّه، فلا
       // مرشد يستطيع إنشاء واجب — لا في لوحته ولا في محرّر المحتوى. والشاشة
       // تقرأ التسليمات لا الواجبات، فلا تمتلئ مهما كانت البيانات.
@@ -265,6 +267,12 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
         to: "/admin/guidance/intro",
         label: "الجلسات التعريفية",
         icon: CalendarDays,
+        feature: "guidance",
+      },
+      {
+        to: "/admin/guidance/packages",
+        label: "الباقات والاشتراكات",
+        icon: Wallet,
         feature: "guidance",
       },
     ],

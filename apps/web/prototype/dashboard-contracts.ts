@@ -140,6 +140,13 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: [],
   },
   {
+    route: "/student/guidance",
+    role: "STUDENT",
+    source: "apps/web/prototype/pages/guidance/studentGuidance.tsx",
+    reads: ["/guidance/enrollments/mine"],
+    writes: ["/guidance/waitlist/:id/cancel"],
+  },
+  {
     route: "/student/achievements",
     role: "STUDENT",
     source: "apps/web/prototype/pages/studentScreens.tsx",
@@ -708,6 +715,21 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     source: "apps/web/prototype/pages/guidance/adminGuidanceQuestions.tsx",
     reads: ["/guidance/admin/questions", "/guidance/admin/skills"],
     writes: ["/guidance/admin/questions", "/guidance/admin/questions/:id", "/guidance/admin/questions/:id/archive"],
+  },
+  {
+    route: "/admin/guidance/packages",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/guidance/adminGuidancePackages.tsx",
+    reads: ["/guidance/admin/packages", "/guidance/admin/capacity", "/guidance/admin/enrollments"],
+    writes: [
+      "/guidance/admin/packages",
+      "/guidance/admin/packages/:id/versions",
+      "/guidance/admin/packages/:id/archive",
+      "/guidance/admin/package-versions/:id",
+      "/guidance/admin/package-versions/:id/publish",
+      "/guidance/admin/tracks/:id/capacity",
+      "/guidance/admin/tracks/:id/waitlist/notify",
+    ],
   },
   {
     route: "/admin/guidance/intro",
