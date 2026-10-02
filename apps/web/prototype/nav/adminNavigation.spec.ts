@@ -46,6 +46,6 @@ describe("عناصر الميزات خلف مفتاح إيقاف", () => {
 
   it("لا يمسّ العناصر بلا ميزة", () => {
     const count = (groups: typeof ADMIN_NAV_GROUPS) => groups.flatMap((g) => g.items).length;
-    expect(count(filterNavByFeatures(ADMIN_NAV_GROUPS, {}))).toBe(count(ADMIN_NAV_GROUPS) - 2);
+    expect(count(filterNavByFeatures(ADMIN_NAV_GROUPS, {}))).toBe(count(ADMIN_NAV_GROUPS) - 3);
   });
 });

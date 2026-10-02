@@ -710,6 +710,28 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: ["/guidance/admin/questions", "/guidance/admin/questions/:id", "/guidance/admin/questions/:id/archive"],
   },
   {
+    route: "/admin/guidance/intro",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/guidance/guidanceIntroStaff.tsx",
+    reads: ["/guidance/staff/intro/slots", "/guidance/staff/intro/bookings/:id"],
+    writes: [
+      "/guidance/staff/intro/slots",
+      "/guidance/staff/intro/slots/:id/cancel",
+      "/guidance/staff/intro/bookings/:id/outcome",
+    ],
+  },
+  {
+    route: "/mentor/guidance/intro",
+    role: "MENTOR",
+    source: "apps/web/prototype/pages/guidance/guidanceIntroStaff.tsx",
+    reads: ["/guidance/staff/intro/slots", "/guidance/staff/intro/bookings/:id"],
+    writes: [
+      "/guidance/staff/intro/slots",
+      "/guidance/staff/intro/slots/:id/cancel",
+      "/guidance/staff/intro/bookings/:id/outcome",
+    ],
+  },
+  {
     route: "/admin/badges",
     role: "ADMIN",
     source: "apps/web/prototype/pages/adminBadges.tsx",

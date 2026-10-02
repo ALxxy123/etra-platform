@@ -112,6 +112,18 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    // «إرشاد إترا» — يختفي والإرشاد غير متاح.
+    title: "إرشاد إترا",
+    items: [
+      {
+        to: "/mentor/guidance/intro",
+        label: "الجلسات التعريفية",
+        icon: CalendarDays,
+        feature: "guidance",
+      },
+    ],
+  },
+  {
     title: "المحتوى والتقييم",
     items: [
       { to: "/mentor/content", label: "إدارة المحتوى", icon: Upload },
@@ -247,6 +259,12 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
         to: "/admin/guidance/questions",
         label: "بنك أسئلة التقييم",
         icon: ListChecks,
+        feature: "guidance",
+      },
+      {
+        to: "/admin/guidance/intro",
+        label: "الجلسات التعريفية",
+        icon: CalendarDays,
         feature: "guidance",
       },
     ],

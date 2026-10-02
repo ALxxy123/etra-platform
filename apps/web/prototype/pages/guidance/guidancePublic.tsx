@@ -29,6 +29,14 @@ import {
   type IntakeForm,
   type PublishedTrackOutline,
 } from '../../lib/guidanceAssessment'
+import {
+  cancellationNote,
+  eligibilityText,
+  groupSlotsByDay,
+  riyadhDayLabel,
+  riyadhTimeLabel,
+  type IntroOverview,
+} from '../../lib/guidanceIntro'
 import { useBackendResource } from '../../lib/useBackendResource'
 import './guidance-public.css'
 
@@ -579,6 +587,143 @@ function TrackChoice({
   )
 }
 
+// ─────────────────────────────── الجلسة التعريفية ───────────────────────────────
+
+export function GuidanceIntroPage() {
+  const session = useStudentSession()
+  return (
+    <div className="guidance-page">
+      <Container className="guidance-page__frame guidance-page__frame--narrow">
+        <header className="guidance-hero">
+          <p className="guidance-index">إرشاد إترا · جلسة تعريفية مجانية</p>
+          <h1>ربع ساعة مع مرشد قبل أن تقرّر</h1>
+          <p>نناقش هدفك وتقريرك المجاني والباقة الأنسب لك. الجلسة مجانية ولا تُخصم من أي باقة.</p>
+        </header>
+        <SessionGate state={session} next="/guidance/intro">
+          <IntroBooking />
+        </SessionGate>
+      </Container>
+    </div>
+  )
+}
+
+function IntroBooking() {
+  const overview = useBackendResource<IntroOverview | null>({
+    path: '/guidance/intro',
+    initial: null,
+    isEmpty: (v) => v === null,
+    errorMessage: 'تعذّر تحميل المواعيد.',
+  })
+  const [picked, setPicked] = useState('')
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  if (overview.status === 'error' && overview.errorStatus === 404) return <Unavailable />
+  if (overview.status === 'loading' || !overview.data) {
+    return overview.status === 'error' ? <p className="guidance-alert" role="alert">{overview.error}</p> : <p className="guidance-note">جارٍ تحميل المواعيد…</p>
+  }
+  const view = overview.data
+  const open = view.bookings.find((b) => b.status === 'BOOKED')
+  const blocked = eligibilityText(view.eligibility)
+
+  async function book() {
+    if (!picked) return setError('اختر موعداً')
+    setBusy(true)
+    setError(null)
+    try {
+      await backendPost('/guidance/intro/bookings', { slotId: picked, reason })
+      setNotice('حُجزت جلستك. ستجد رابط الاجتماع هنا وفي إشعاراتك.')
+      setPicked('')
+      overview.retry()
+    } catch (err) {
+      setError(backendErrorMessage(err, 'تعذّر الحجز.'))
+      overview.retry()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function cancel(id: string) {
+    if (!window.confirm('إلغاء الجلسة؟')) return
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await backendPost<{ late: boolean }>(`/guidance/intro/bookings/${id}/cancel`, {})
+      setNotice(result.late ? 'أُلغيت الجلسة إلغاءً متأخراً.' : 'أُلغيت الجلسة. يمكنك حجز موعد آخر.')
+      overview.retry()
+    } catch (err) {
+      setError(backendErrorMessage(err, 'تعذّر الإلغاء.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="guidance-form">
+      <p className="guidance-note">{view.scope}</p>
+      {notice ? <p className="guidance-note" role="status">{notice}</p> : null}
+      {error ? <p className="guidance-alert" role="alert">{error}</p> : null}
+
+      {open ? (
+        <section className="guidance-section" aria-labelledby="my-intro">
+          <h2 id="my-intro">جلستك المحجوزة</h2>
+          <dl className="guidance-summary">
+            <div><dt>الموعد (توقيت الرياض)</dt><dd>{riyadhDayLabel(open.slot.startAt)} · {riyadhTimeLabel(open.slot.startAt)}</dd></div>
+            <div><dt>المرشد</dt><dd>{open.slot.hostName}</dd></div>
+            <div><dt>المدة</dt><dd>{view.durationMinutes.toLocaleString('ar-SA')} دقيقة</dd></div>
+          </dl>
+          {open.slot.meetingUrl ? (
+            <p>رابط الاجتماع: <a href={open.slot.meetingUrl} target="_blank" rel="noreferrer noopener" dir="ltr">{open.slot.meetingUrl}</a></p>
+          ) : null}
+          <p className="guidance-note">{cancellationNote(open, view.cancelHours, view.cooldownDays)}</p>
+          <div className="guidance-hero__actions">
+            <Button variant="secondary" disabled={busy} onClick={() => cancel(open.id)}>إلغاء الجلسة</Button>
+          </div>
+        </section>
+      ) : blocked ? (
+        <p className="guidance-note" role="status">{blocked}</p>
+      ) : view.slots.length === 0 ? (
+        <p className="guidance-note" role="status">لا مواعيد متاحة حالياً. عُد لاحقاً — يفتح المرشدون مواعيد جديدة باستمرار.</p>
+      ) : (
+        <>
+          {groupSlotsByDay(view.slots).map((group) => (
+            <fieldset key={group.day}>
+              <legend>{group.label}</legend>
+              <div className="guidance-choices">
+                {group.slots.map((slot) => (
+                  <label className="guidance-choice" key={slot.id}>
+                    <input type="radio" name="intro-slot" checked={picked === slot.id} onChange={() => setPicked(slot.id)} />
+                    <span>
+                      {riyadhTimeLabel(slot.startAt)}
+                      <small>مع {slot.hostName}</small>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ))}
+          <TextAreaField
+            id="intro-reason"
+            label="ما الذي تريد مناقشته؟"
+            hint="يقرؤه المرشد قبل الجلسة مع تقريرك المجاني."
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+          <p className="guidance-note">
+            الإلغاء مجاني قبل الموعد بـ{view.cancelHours.toLocaleString('ar-SA')} ساعة. الغياب أو الإلغاء المتأخر يمنع الحجز المجاني{' '}
+            {view.cooldownDays.toLocaleString('ar-SA')} يوماً.
+          </p>
+          <div className="guidance-hero__actions">
+            <Button variant="primary" disabled={busy || !picked} onClick={book}>{busy ? 'جارٍ الحجز…' : 'احجز الجلسة'}</Button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
 // ─────────────────────────────── التقرير ───────────────────────────────
 
 export function GuidanceResultPage() {
@@ -698,6 +843,7 @@ function Report({ attemptId }: { attemptId: string }) {
           أو ترقية.
         </p>
         <div className="guidance-hero__actions">
+          <Button variant="primary" to="/guidance/intro">احجز جلسة تعريفية مجانية (١٥ دقيقة)</Button>
           <Link to="/guidance">عن إرشاد إترا</Link>
         </div>
       </section>

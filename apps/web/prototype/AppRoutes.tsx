@@ -99,6 +99,10 @@ const GuidanceLandingPage = lazyNamed(guidancePublic, 'GuidanceLandingPage')
 const GuidanceStartPage = lazyNamed(guidancePublic, 'GuidanceStartPage')
 const GuidanceAssessmentPage = lazyNamed(guidancePublic, 'GuidanceAssessmentPage')
 const GuidanceResultPage = lazyNamed(guidancePublic, 'GuidanceResultPage')
+const GuidanceIntroPage = lazyNamed(guidancePublic, 'GuidanceIntroPage')
+const guidanceIntroStaff = () => import('./pages/guidance/guidanceIntroStaff')
+const MentorGuidanceIntroPage = lazyNamed(guidanceIntroStaff, 'MentorGuidanceIntroPage')
+const AdminGuidanceIntroPage = lazyNamed(guidanceIntroStaff, 'AdminGuidanceIntroPage')
 
 // ── المالية ──
 const FinancePortalPage = lazyNamed(() => import('./pages/financePortal'), 'FinancePortalPage')
@@ -215,6 +219,7 @@ export function AppRoutes() {
         <Route path="guidance/start" element={<GuidanceStartPage />} />
         <Route path="guidance/assessment/:attemptId" element={<GuidanceAssessmentPage />} />
         <Route path="guidance/result/:attemptId" element={<GuidanceResultPage />} />
+        <Route path="guidance/intro" element={<GuidanceIntroPage />} />
         <Route path="bootcamps/:slug" element={<BootcampDetailPage />} />
         {/* صفحة الجهة الشريكة ومعسكراتها — يشاركها الشريك مع جمهوره. */}
         <Route path="partners" element={<PartnersPage />} />
@@ -300,6 +305,7 @@ export function AppRoutes() {
           <Route index element={<MentorHome />} />
           <Route path="students" element={<MentorStudents />} />
           <Route path="students/:id" element={<MentorStudentDetail />} />
+          <Route path="guidance/intro" element={<MentorGuidanceIntroPage />} />
           <Route path="chat" element={<MentorChat />} />
           <Route path="chat/:conversationId" element={<MentorChat />} />
           <Route path="content" element={<MentorContentEditor />} />
@@ -403,6 +409,7 @@ export function AppRoutes() {
           <Route path="guidance/tracks/:trackId" element={<AdminGuidanceTrack />} />
           <Route path="guidance/versions/:versionId" element={<AdminGuidanceVersionEditor />} />
           <Route path="guidance/questions" element={<AdminGuidanceQuestions />} />
+          <Route path="guidance/intro" element={<AdminGuidanceIntroPage />} />
         </Route>
 
         {/*
