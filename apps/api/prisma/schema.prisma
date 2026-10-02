@@ -3328,7 +3328,10 @@ model GuidancePackageVersion {
   packageId     String                       @db.Uuid
   version       Int
   status        GuidancePackageVersionStatus @default(DRAFT)
+  /// السعر الأساسي — لكل مجال بلا سعر خاص في domainPrices.
   price         Decimal                      @db.Decimal(10, 2)
+  /// [{ family, price }] سعر الباقة في مجال المسار (البرمجة، تحليل البيانات…).
+  domainPrices  Json                         @default("[]")
   currency      String                       @default("SAR")
   durationWeeks Int
   summary       String
@@ -3369,6 +3372,8 @@ model GuidanceEnrollment {
   entitlementSnapshot Json
   /// المقعد محجوز للدفع حتى هذه اللحظة؛ بعدها لا يُحتسب في السعة.
   holdExpiresAt       DateTime?
+  /// المبلغ المستحق لحظة الشراء (سعر الإصدار في مجال المسار) — لا يتغيّر بتغيير الأسعار.
+  price               Decimal?                 @db.Decimal(10, 2)
   paidAt              DateTime?
   startsAt            DateTime?
   endsAt              DateTime?

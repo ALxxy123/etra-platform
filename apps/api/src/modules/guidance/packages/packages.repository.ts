@@ -1,5 +1,7 @@
 import type {
   CreateGuidancePackageInput,
+  GuidanceDomainPrice,
+  GuidanceTrackFamily,
   GuidanceEnrollmentStatus,
   GuidancePackageTier,
   GuidancePackageVersionContent,
@@ -16,6 +18,7 @@ export interface PackageVersionRecord {
   version: number;
   status: PackageVersionStatus;
   price: number;
+  domainPrices: GuidanceDomainPrice[];
   currency: string;
   durationWeeks: number;
   summary: string;
@@ -40,6 +43,7 @@ export interface TrackSeats {
   id: string;
   slug: string;
   title: string;
+  family: GuidanceTrackFamily;
   capacity: number | null;
   /** مدفوعة حيّة + محجوزة للدفع لم تنتهِ مهلتها. */
   used: number;
@@ -73,6 +77,8 @@ export interface MyEnrollment {
   cancelReason: string | null;
   track: { id: string; slug: string; title: string };
   package: { id: string; name: string; tier: GuidancePackageTier };
+  /** المستحق لحظة الشراء (سعر المجال)، وللاشتراكات الأقدم سعر إصدارها. */
+  price: number;
   durationWeeks: number;
   entitlementSnapshot: unknown;
   balances: { key: string; granted: number; reserved: number; consumed: number }[];

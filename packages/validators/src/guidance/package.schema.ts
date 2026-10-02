@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GUIDANCE_TRACK_FAMILIES, type GuidanceTrackFamily } from './catalog.schema.js';
 
 /**
  * الباقات ومحرّك الاستحقاقات — §08 و§12 من الوثيقة، و§2.1–2.2 من الخطة.
@@ -122,14 +123,51 @@ export const updateGuidancePackageSchema = createGuidancePackageSchema
   .partial();
 export type UpdateGuidancePackageInput = z.infer<typeof updateGuidancePackageSchema>;
 
+/** سعر بالريال: ريال على الأقل (حدّ البوابة)، وهللتان على الأكثر. */
+const sarPriceSchema = z
+  .number()
+  .min(1, 'أقل سعر ريال واحد')
+  .max(100_000)
+  .refine((v) => Math.round(v * 100) === v * 100, 'هللتان على الأكثر');
+
+/**
+ * سعر الباقة في مجال بعينه (مجال المسار: البرمجة، تحليل البيانات…). المجال بلا
+ * سعر خاص يأخذ السعر الأساسي. جزء من الإصدار: تغييره إصدار جديد، ومن اشترك قبله
+ * على سعره.
+ */
+export const guidanceDomainPriceSchema = z.object({
+  family: z.enum(GUIDANCE_TRACK_FAMILIES),
+  price: sarPriceSchema,
+});
+export type GuidanceDomainPrice = z.infer<typeof guidanceDomainPriceSchema>;
+
+export const guidanceDomainPriceListSchema = z
+  .array(guidanceDomainPriceSchema)
+  .max(GUIDANCE_TRACK_FAMILIES.length)
+  .superRefine((list, ctx) => {
+    const seen = new Set<string>();
+    list.forEach((item, index) => {
+      if (seen.has(item.family)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'family'], message: 'المجال مكرّر' });
+      }
+      seen.add(item.family);
+    });
+  });
+
+/** السعر الفعلي للباقة في مجال المسار — مصدر واحد للخادم والواجهة. */
+export function effectivePackagePrice(
+  basePrice: number,
+  domainPrices: readonly GuidanceDomainPrice[] | null | undefined,
+  family: GuidanceTrackFamily,
+): number {
+  return domainPrices?.find((d) => d.family === family)?.price ?? basePrice;
+}
+
 /** محتوى إصدار الباقة — يُحرَّر مسودةً، ويُجمَّد بالنشر. */
 export const guidancePackageVersionContentSchema = z.object({
-  /** بالريال، بهللتين على الأكثر. */
-  price: z
-    .number()
-    .min(1, 'أقل سعر ريال واحد')
-    .max(100_000)
-    .refine((v) => Math.round(v * 100) === v * 100, 'هللتان على الأكثر'),
+  /** السعر الأساسي بالريال — لكل مجال بلا سعر خاص. */
+  price: sarPriceSchema,
+  domainPrices: guidanceDomainPriceListSchema.default([]),
   durationWeeks: z.number().int().min(1).max(52),
   summary: z.string().trim().min(10).max(500),
   /** المخرج المتوقع — «Mini Project أو Artifact يعالج فجوة محددة». */

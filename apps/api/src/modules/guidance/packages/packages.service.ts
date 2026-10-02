@@ -5,11 +5,12 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import type {
-  CreateGuidancePackageInput,
-  GuidanceEnrollmentStatus,
-  GuidancePackageVersionContent,
-  UpdateGuidancePackageInput,
+import {
+  effectivePackagePrice,
+  type CreateGuidancePackageInput,
+  type GuidanceEnrollmentStatus,
+  type GuidancePackageVersionContent,
+  type UpdateGuidancePackageInput,
 } from '@etra/validators';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { displayEntitlements, publishIssues, seatState } from './package-rules';
@@ -23,6 +24,7 @@ import {
 /** قيم المسودة الأولى لباقة بلا إصدار سابق — تُحرَّر قبل النشر. */
 const FIRST_DRAFT: GuidancePackageVersionContent = {
   price: 349,
+  domainPrices: [],
   durationWeeks: 4,
   summary: 'اكتب ما تقدّمه الباقة للمتدرب في جملتين.',
   outcome: 'المخرج المتوقع في نهاية الباقة',
@@ -34,6 +36,7 @@ const FIRST_DRAFT: GuidancePackageVersionContent = {
 
 const asContent = (v: PackageVersionRecord): GuidancePackageVersionContent => ({
   price: v.price,
+  domainPrices: v.domainPrices,
   durationWeeks: v.durationWeeks,
   summary: v.summary,
   outcome: v.outcome,
@@ -114,32 +117,41 @@ export class GuidancePackagesService {
       action: 'package.version.publish',
       entityType: 'GuidancePackageVersion',
       entityId: versionId,
-      metadata: { price: version.price, version: version.version },
+      metadata: { price: version.price, domainPrices: version.domainPrices, version: version.version },
     });
     return this.repo.findVersion(versionId);
   }
 
   /**
    * صفحة الباقات العامة. المقاعد حالةٌ لا أرقام (السعة شأن تشغيلي)،
-   * والاستحقاقات المفعّلة وحدها (AC-16).
+   * والاستحقاقات المفعّلة وحدها (AC-16). السعر لكل مسار بحسب مجاله
+   * (`trackPrices`)، و`priceFrom` أقلّها لعرض «يبدأ من» قبل اختيار المسار.
    */
   async plans() {
     const [packages, tracks] = await Promise.all([this.repo.listOnSale(), this.repo.trackSeats(new Date())]);
     return {
-      packages: packages.map((pkg) => ({
-        id: pkg.id,
-        slug: pkg.slug,
-        name: pkg.name,
-        tier: pkg.tier,
-        description: pkg.description,
-        price: pkg.version.price,
-        currency: pkg.version.currency,
-        durationWeeks: pkg.version.durationWeeks,
-        summary: pkg.version.summary,
-        outcome: pkg.version.outcome,
-        entitlements: displayEntitlements(pkg.version.entitlements),
-      })),
-      tracks: tracks.map((t) => ({ id: t.id, slug: t.slug, title: t.title, seats: seatState(t.capacity, t.used) })),
+      packages: packages.map((pkg) => {
+        const trackPrices = Object.fromEntries(
+          tracks.map((t) => [t.id, effectivePackagePrice(pkg.version.price, pkg.version.domainPrices, t.family)]),
+        );
+        const prices = Object.values(trackPrices);
+        return {
+          id: pkg.id,
+          slug: pkg.slug,
+          name: pkg.name,
+          tier: pkg.tier,
+          description: pkg.description,
+          price: pkg.version.price,
+          priceFrom: prices.length > 0 ? Math.min(...prices) : pkg.version.price,
+          trackPrices,
+          currency: pkg.version.currency,
+          durationWeeks: pkg.version.durationWeeks,
+          summary: pkg.version.summary,
+          outcome: pkg.version.outcome,
+          entitlements: displayEntitlements(pkg.version.entitlements),
+        };
+      }),
+      tracks: tracks.map((t) => ({ id: t.id, slug: t.slug, title: t.title, family: t.family, seats: seatState(t.capacity, t.used) })),
     };
   }
 

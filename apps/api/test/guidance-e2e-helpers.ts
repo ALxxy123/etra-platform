@@ -75,6 +75,7 @@ export async function publishTrack(
   adminToken: string,
   slug: string,
   skillSlugs: [string, string],
+  family = 'PROGRAMMING',
 ): Promise<{ trackId: string; versionId: string; skillIds: [string, string] }> {
   const skillIds = [] as unknown as [string, string];
   for (const skillSlug of skillSlugs) {
@@ -84,7 +85,7 @@ export async function publishTrack(
     skillIds.push(unwrap<{ id: string }>(res.body).id);
   }
   const created = await auth(http().post('/api/guidance/admin/tracks'), adminToken)
-    .send({ slug, title: `مسار ${slug}`, family: 'PROGRAMMING' })
+    .send({ slug, title: `مسار ${slug}`, family })
     .expect(201);
   const { track, versionId } = unwrap<{ track: { id: string }; versionId: string }>(created.body);
 

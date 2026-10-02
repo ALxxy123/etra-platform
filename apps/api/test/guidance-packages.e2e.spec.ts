@@ -233,6 +233,52 @@ describeE2E('باقات الإرشاد والاشتراك (e2e)', () => {
     await checkout(s.token, { packageId: basicId, trackId }).expect(409);
   });
 
+  it('السعر حسب المجال: سعر مجال المسار في العرض والدفعة، والقائم لا يتغيّر بتغيير السعر', async () => {
+    const { trackId: dataTrack } = await publishTrack(http, admin, 'gp-data', ['gp-d1', 'gp-d2'], 'DATA_ANALYTICS');
+    const sessions = [{ key: 'mentor.sessions.total', value: 4 }];
+    const { packageId, draftId } = await createPackage('gp-domain', 'PRO', sessions, 500);
+    const content = (dataPrice: number) => ({
+      price: 500,
+      domainPrices: [{ family: 'DATA_ANALYTICS', price: dataPrice }],
+      durationWeeks: 8,
+      summary: 'باقة اختبار بمحتوى كافٍ',
+      outcome: 'مخرج اختبار',
+      entitlements: sessions,
+    });
+    await auth(http().put(`/api/guidance/admin/package-versions/${draftId}`), admin).send(content(650)).expect(200);
+    await auth(http().post(`/api/guidance/admin/package-versions/${draftId}/publish`), admin).expect(200);
+
+    type PricedPlans = { packages: { id: string; priceFrom: number; trackPrices: Record<string, number> }[] };
+    const priced = async () =>
+      unwrap<PricedPlans>((await http().get('/api/guidance/plans').expect(200)).body).packages.find((p) => p.id === packageId)!;
+    expect(await priced()).toMatchObject({ priceFrom: 500, trackPrices: { [trackId]: 500, [dataTrack]: 650 } });
+
+    const s = await student('domain');
+    const c = unwrap<Checkout>((await checkout(s.token, { packageId, trackId: dataTrack }).expect(201)).body);
+    expect(Number((await prisma.payment.findUniqueOrThrow({ where: { id: c.paymentId } })).amount)).toBe(650);
+    expect(Number((await enrollment(c.enrollmentId)).price)).toBe(650);
+    await webhook(c.paymentId);
+
+    // الأدمن يغيّر سعر المجال بإصدار جديد ⇒ الجديد للمشترين القادمين، والقائم على ما دفع.
+    const next = unwrap<{ id: string }>(
+      (await auth(http().post(`/api/guidance/admin/packages/${packageId}/versions`), admin).expect(201)).body,
+    );
+    await auth(http().put(`/api/guidance/admin/package-versions/${next.id}`), admin).send(content(700)).expect(200);
+    await auth(http().post(`/api/guidance/admin/package-versions/${next.id}/publish`), admin).expect(200);
+    expect((await priced()).trackPrices[dataTrack]).toBe(700);
+    const mine = unwrap<{ enrollments: { id: string; price: number }[] }>(
+      (await auth(http().get('/api/guidance/enrollments/mine'), s.token).expect(200)).body,
+    );
+    expect(mine.enrollments.find((e) => e.id === c.enrollmentId)?.price).toBe(650);
+
+    // مجال مكرّر يُرفض عند الحفظ.
+    await auth(http().post(`/api/guidance/admin/packages/${packageId}/versions`), admin).expect(201);
+    const draft = await prisma.guidancePackageVersion.findFirstOrThrow({ where: { packageId, status: 'DRAFT' } });
+    await auth(http().put(`/api/guidance/admin/package-versions/${draft.id}`), admin)
+      .send({ ...content(700), domainPrices: [{ family: 'AI', price: 600 }, { family: 'AI', price: 610 }] })
+      .expect(400);
+  });
+
   it('webhook مكرّر ومتزامن ⇒ منح واحد', async () => {
     const s = await student('dup');
     const c = unwrap<Checkout>((await checkout(s.token, { packageId: proId, trackId }).expect(201)).body);

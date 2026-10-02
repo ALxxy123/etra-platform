@@ -1,10 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type {
-  CreateGuidancePackageInput,
-  GuidanceEnrollmentStatus,
-  GuidancePackageVersionContent,
-  UpdateGuidancePackageInput,
+import {
+  effectivePackagePrice,
+  guidanceDomainPriceListSchema,
+  type CreateGuidancePackageInput,
+  type GuidanceDomainPrice,
+  type GuidanceEnrollmentStatus,
+  type GuidanceTrackFamily,
+  type GuidancePackageVersionContent,
+  type UpdateGuidancePackageInput,
 } from '@etra/validators';
 import { PrismaService } from '../../../database/prisma/prisma.service';
 import { PAID_LIVE_STATUSES, LIVE_ENROLLMENT_STATUSES } from './package-rules';
@@ -30,6 +34,7 @@ const VERSION_SELECT = {
   version: true,
   status: true,
   price: true,
+  domainPrices: true,
   currency: true,
   durationWeeks: true,
   summary: true,
@@ -41,7 +46,17 @@ const VERSION_SELECT = {
 
 type VersionRow = Prisma.GuidancePackageVersionGetPayload<{ select: typeof VERSION_SELECT }>;
 
-const toVersion = (row: VersionRow): PackageVersionRecord => ({ ...row, price: Number(row.price) });
+/** أسعار المجالات كما حُفظت — تالفةً تُقرأ فارغة فيعمل السعر الأساسي. */
+const domainPricesOf = (raw: unknown): GuidanceDomainPrice[] => {
+  const parsed = guidanceDomainPriceListSchema.safeParse(raw);
+  return parsed.success ? parsed.data : [];
+};
+
+const toVersion = (row: VersionRow): PackageVersionRecord => ({
+  ...row,
+  price: Number(row.price),
+  domainPrices: domainPricesOf(row.domainPrices),
+});
 
 const PACKAGE_SELECT = {
   id: true,
@@ -149,12 +164,17 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
         const source = latest
           ? {
               price: latest.price,
+              domainPrices: latest.domainPrices as Prisma.InputJsonValue,
               durationWeeks: latest.durationWeeks,
               summary: latest.summary,
               outcome: latest.outcome,
               entitlements: latest.entitlements as Prisma.InputJsonValue,
             }
-          : { ...initial, entitlements: initial.entitlements as Prisma.InputJsonValue };
+          : {
+              ...initial,
+              domainPrices: initial.domainPrices as Prisma.InputJsonValue,
+              entitlements: initial.entitlements as Prisma.InputJsonValue,
+            };
         const row = await tx.guidancePackageVersion.create({
           data: { packageId, version: (latest?.version ?? 0) + 1, createdById: actorId, ...source },
           select: VERSION_SELECT,
@@ -170,7 +190,11 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
   async updateDraft(id: string, content: GuidancePackageVersionContent): Promise<'ok' | 'not_draft'> {
     const updated = await this.prisma.guidancePackageVersion.updateMany({
       where: { id, status: 'DRAFT' },
-      data: { ...content, entitlements: content.entitlements as Prisma.InputJsonValue },
+      data: {
+        ...content,
+        domainPrices: content.domainPrices as Prisma.InputJsonValue,
+        entitlements: content.entitlements as Prisma.InputJsonValue,
+      },
     });
     return updated.count === 1 ? 'ok' : 'not_draft';
   }
@@ -228,6 +252,7 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
         id: true,
         slug: true,
         title: true,
+        family: true,
         enrollmentCapacity: true,
         _count: {
           select: {
@@ -242,6 +267,7 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
       id: t.id,
       slug: t.slug,
       title: t.title,
+      family: t.family,
       capacity: t.enrollmentCapacity,
       used: t._count.enrollments,
       waiting: t._count.waitlist,
@@ -267,8 +293,10 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
         if (duplicate) return { ok: false, reason: 'DUPLICATE' };
 
         // قفل صفّ المسار: فحص السعة ثم الإدراج لا يتخلّله اشتراك متزامن.
-        const tracks = await tx.$queryRaw<{ id: string; title: string; enrollmentCapacity: number | null }[]>`
-          SELECT id, title, "enrollmentCapacity" FROM guidance_tracks
+        const tracks = await tx.$queryRaw<
+          { id: string; title: string; family: GuidanceTrackFamily; enrollmentCapacity: number | null }[]
+        >`
+          SELECT id, title, family::text AS family, "enrollmentCapacity" FROM guidance_tracks
           WHERE id = ${input.trackId}::uuid AND "deletedAt" IS NULL FOR UPDATE`;
         const track = tracks[0];
         if (!track) return { ok: false, reason: 'TRACK_UNAVAILABLE' };
@@ -303,6 +331,8 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
           if (used >= track.enrollmentCapacity) return { ok: false, reason: 'TRACK_FULL' };
         }
 
+        // السعر المستحق: سعر الإصدار في مجال المسار، يُثبَّت على الاشتراك.
+        const price = effectivePackagePrice(Number(version.price), domainPricesOf(version.domainPrices), track.family);
         const result = await tx.guidanceAssessmentResult.findFirst({
           where: { userId: input.userId, trackVersion: { trackId: track.id } },
           orderBy: { createdAt: 'desc' },
@@ -317,6 +347,7 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
             packageVersionId: version.id,
             assessmentResultId: result?.id ?? null,
             checkoutKey: input.checkoutKey,
+            price,
             entitlementSnapshot: version.entitlements as Prisma.InputJsonValue,
             holdExpiresAt: input.holdUntil,
           },
@@ -329,7 +360,7 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
             packageId: pkg.id,
             packageName: pkg.name,
             packageVersionId: version.id,
-            price: Number(version.price),
+            price,
             trackTitle: track.title,
           },
         };
@@ -391,16 +422,18 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
         endsAt: true,
         holdExpiresAt: true,
         cancelReason: true,
+        price: true,
         entitlementSnapshot: true,
         track: { select: { id: true, slug: true, title: true } },
         package: { select: { id: true, name: true, tier: true } },
-        packageVersion: { select: { durationWeeks: true } },
+        packageVersion: { select: { durationWeeks: true, price: true } },
         balances: { select: { key: true, granted: true, reserved: true, consumed: true }, orderBy: { key: 'asc' } },
         payments: { select: { paymentId: true, status: true }, orderBy: { createdAt: 'desc' }, take: 1 },
       },
     });
-    return rows.map(({ packageVersion, payments, ...row }) => ({
+    return rows.map(({ packageVersion, payments, price, ...row }) => ({
       ...row,
+      price: Number(price ?? packageVersion.price),
       durationWeeks: packageVersion.durationWeeks,
       payment: payments[0] ?? null,
     }));
@@ -478,16 +511,17 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
         status: true,
         createdAt: true,
         paidAt: true,
+        price: true,
         user: { select: { id: true, fullName: true, email: true } },
         track: { select: { title: true } },
         package: { select: { name: true, tier: true } },
         packageVersion: { select: { price: true } },
       },
     });
-    return rows.map(({ user, packageVersion, ...row }) => ({
+    return rows.map(({ user, packageVersion, price, ...row }) => ({
       ...row,
       student: user,
-      price: Number(packageVersion.price),
+      price: Number(price ?? packageVersion.price),
     }));
   }
 }

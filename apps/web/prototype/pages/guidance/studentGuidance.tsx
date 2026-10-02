@@ -11,6 +11,7 @@ import {
   enrollmentStatusLabel,
   enrollmentStatusNote,
   entitlementLine,
+  priceLabel,
   weeksLabel,
   type MyEnrollment,
   type MyGuidance,
@@ -83,7 +84,7 @@ export function StudentGuidancePage() {
                   </div>
                   <p className="guidance-admin__muted">{enrollmentStatusNote(e)}</p>
                   <p className="guidance-admin__muted">
-                    مدة الباقة: {weeksLabel(e.durationWeeks)}.
+                    مدة الباقة: {weeksLabel(e.durationWeeks)} · المبلغ: {priceLabel(e.price)} ريال.
                   </p>
                   {e.balances.length > 0 ? (
                     <div className="guidance-admin__grid" aria-label="رصيد الباقة">
