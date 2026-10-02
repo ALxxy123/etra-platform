@@ -7,6 +7,8 @@ import { lazyNamed } from './lib/lazyRoute'
 // كسولاً يضيف رحلة شبكة قبل أول رسم لأهمّ صفحة)، وصفحات الخطأ الصغيرة.
 import { LandingPage } from './pages/editorial/LandingPage'
 import { Error500Page, MaintenancePage, NotFoundPage } from './pages/sharedScreens'
+// حارس الإرشاد صغير وفي الحزمة الأولى: يقرّر قبل جلب أي حزمة من حزم الإرشاد.
+import { GuidanceGate } from './pages/guidance/GuidanceGate'
 
 /*
  * كل ما عداها يُجلب عند فتح مساره (`lazyNamed`): ملف الشاشات قطعةٌ مستقلّة،
@@ -219,14 +221,16 @@ export function AppRoutes() {
         <Route path="store/subscriptions" element={<Navigate to="/store/products" replace />} />
         <Route path="store/products" element={<StoreProductsPage />} />
         <Route path="bootcamps" element={<BootcampsPage />} />
-        {/* «إرشاد إترا» قبل الشراء — الخادم يردّ 404 والمفتاح مطفأ فتعرض الصفحات «غير متاح». */}
-        <Route path="guidance" element={<GuidanceLandingPage />} />
-        <Route path="guidance/start" element={<GuidanceStartPage />} />
-        <Route path="guidance/assessment/:attemptId" element={<GuidanceAssessmentPage />} />
-        <Route path="guidance/result/:attemptId" element={<GuidanceResultPage />} />
-        <Route path="guidance/intro" element={<GuidanceIntroPage />} />
-        <Route path="guidance/plans" element={<GuidancePlansPage />} />
-        <Route path="guidance/checkout/result" element={<GuidanceCheckoutResultPage />} />
+        {/* «إرشاد إترا» — والمفتاح مطفأ يرى الزائر صفحة 404 العادية (GuidanceGate). */}
+        <Route element={<GuidanceGate />}>
+          <Route path="guidance" element={<GuidanceLandingPage />} />
+          <Route path="guidance/start" element={<GuidanceStartPage />} />
+          <Route path="guidance/assessment/:attemptId" element={<GuidanceAssessmentPage />} />
+          <Route path="guidance/result/:attemptId" element={<GuidanceResultPage />} />
+          <Route path="guidance/intro" element={<GuidanceIntroPage />} />
+          <Route path="guidance/plans" element={<GuidancePlansPage />} />
+          <Route path="guidance/checkout/result" element={<GuidanceCheckoutResultPage />} />
+        </Route>
         <Route path="bootcamps/:slug" element={<BootcampDetailPage />} />
         {/* صفحة الجهة الشريكة ومعسكراتها — يشاركها الشريك مع جمهوره. */}
         <Route path="partners" element={<PartnersPage />} />
@@ -295,7 +299,9 @@ export function AppRoutes() {
             بلا مستهلك، فالمنصة تَعِد في وثيقة نظامية بما لا سبيل إليه.
           */}
           <Route path="invoices" element={<StudentInvoices />} />
-          <Route path="guidance" element={<StudentGuidancePage />} />
+          <Route element={<GuidanceGate />}>
+            <Route path="guidance" element={<StudentGuidancePage />} />
+          </Route>
           <Route path="achievements" element={<StudentAchievements />} />
           <Route path="portfolio" element={<StudentPortfolio />} />
           <Route path="verification" element={<StudentVerification />} />
@@ -313,7 +319,9 @@ export function AppRoutes() {
           <Route index element={<MentorHome />} />
           <Route path="students" element={<MentorStudents />} />
           <Route path="students/:id" element={<MentorStudentDetail />} />
-          <Route path="guidance/intro" element={<MentorGuidanceIntroPage />} />
+          <Route element={<GuidanceGate />}>
+            <Route path="guidance/intro" element={<MentorGuidanceIntroPage />} />
+          </Route>
           <Route path="chat" element={<MentorChat />} />
           <Route path="chat/:conversationId" element={<MentorChat />} />
           <Route path="content" element={<MentorContentEditor />} />
@@ -413,12 +421,14 @@ export function AppRoutes() {
           <Route path="certificates" element={<AdminCertificates />} />
           <Route path="referrals" element={<AdminReferrals />} />
           <Route path="comments" element={<AdminComments />} />
-          <Route path="guidance" element={<AdminGuidanceCatalog />} />
-          <Route path="guidance/tracks/:trackId" element={<AdminGuidanceTrack />} />
-          <Route path="guidance/versions/:versionId" element={<AdminGuidanceVersionEditor />} />
-          <Route path="guidance/questions" element={<AdminGuidanceQuestions />} />
-          <Route path="guidance/intro" element={<AdminGuidanceIntroPage />} />
-          <Route path="guidance/packages" element={<AdminGuidancePackagesPage />} />
+          <Route element={<GuidanceGate />}>
+            <Route path="guidance" element={<AdminGuidanceCatalog />} />
+            <Route path="guidance/tracks/:trackId" element={<AdminGuidanceTrack />} />
+            <Route path="guidance/versions/:versionId" element={<AdminGuidanceVersionEditor />} />
+            <Route path="guidance/questions" element={<AdminGuidanceQuestions />} />
+            <Route path="guidance/intro" element={<AdminGuidanceIntroPage />} />
+            <Route path="guidance/packages" element={<AdminGuidancePackagesPage />} />
+          </Route>
         </Route>
 
         {/*

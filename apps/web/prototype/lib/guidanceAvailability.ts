@@ -21,6 +21,23 @@ export function fetchGuidanceAvailability(): Promise<boolean> {
   return pending
 }
 
+export type GuidanceAvailabilityState = 'checking' | 'on' | 'off'
+
+/** للحارس: يميّز «لم يصل الرد» عن «مطفأ» فلا تومض صفحة 404 قبل الرد. */
+export function useGuidanceAvailabilityState(): GuidanceAvailabilityState {
+  const [state, setState] = useState<GuidanceAvailabilityState>('checking')
+  useEffect(() => {
+    let alive = true
+    fetchGuidanceAvailability().then((value) => {
+      if (alive) setState(value ? 'on' : 'off')
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+  return state
+}
+
 export function useGuidanceAvailability(): boolean {
   const [available, setAvailable] = useState(false)
   useEffect(() => {

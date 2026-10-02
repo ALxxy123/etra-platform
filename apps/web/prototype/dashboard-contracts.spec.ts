@@ -85,7 +85,17 @@ function routedDashboardPaths(): string[] {
         node.openingElement.getText(file).includes("DashboardLayout")
       ) {
         routes.push(`/${role}`);
-        node.children.forEach((child) => {
+        // مسار تخطيط بلا `path` (حارس مثل `GuidanceGate`) يلفّ صفحاته — تُقرأ
+        // صفحاته كأنها أبناء مباشرون.
+        const children = (parent: ts.JsxElement): ts.JsxChild[] =>
+          parent.children.flatMap((child) =>
+            ts.isJsxElement(child) &&
+            child.openingElement.tagName.getText(file) === "Route" &&
+            attribute(child, "path") === null
+              ? children(child)
+              : [child],
+          );
+        children(node).forEach((child) => {
           if (
             !ts.isJsxSelfClosingElement(child) ||
             child.tagName.getText(file) !== "Route"
