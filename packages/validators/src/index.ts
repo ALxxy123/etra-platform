@@ -17,3 +17,4 @@ export * from './guidance/assessment.schema.js';
 export * from './guidance/intro.schema.js';
 export * from './guidance/package.schema.js';
 export * from './guidance/mentoring.schema.js';
+export * from './guidance/sessions.schema.js';

@@ -84,6 +84,13 @@ export function StudentGuidancePage() {
                   </div>
                   <p className="guidance-admin__muted">{enrollmentStatusNote(e)}</p>
                   {e.mentor ? <p>مرشدك: {e.mentor.fullName.trim().split(/\s+/)[0]}</p> : null}
+                  {['PENDING_MATCH', 'DIAGNOSIS', 'ACTIVE', 'PAUSED', 'COMPLETED'].includes(e.status) ? (
+                    <div className="guidance-admin__actions">
+                      <Button size="sm" variant={e.mentor ? 'primary' : 'secondary'} to={`/student/guidance/${e.id}`}>
+                        جلساتي مع المرشد
+                      </Button>
+                    </div>
+                  ) : null}
                   <p className="guidance-admin__muted">
                     مدة الباقة: {weeksLabel(e.durationWeeks)} · المبلغ: {priceLabel(e.price)} ريال.
                   </p>

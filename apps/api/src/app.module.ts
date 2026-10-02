@@ -59,6 +59,7 @@ import { GuidanceAssessmentModule } from './modules/guidance/assessment/guidance
 import { GuidanceIntroModule } from './modules/guidance/intro/guidance-intro.module';
 import { GuidancePackagesModule } from './modules/guidance/packages/guidance-packages.module';
 import { GuidanceMentoringModule } from './modules/guidance/mentoring/guidance-mentoring.module';
+import { GuidanceSessionsModule } from './modules/guidance/sessions/guidance-sessions.module';
 
 @Module({
   imports: [
@@ -125,6 +126,7 @@ import { GuidanceMentoringModule } from './modules/guidance/mentoring/guidance-m
     GuidanceIntroModule,
     GuidancePackagesModule,
     GuidanceMentoringModule,
+    GuidanceSessionsModule,
   ],
   controllers: [AppController],
   providers: [

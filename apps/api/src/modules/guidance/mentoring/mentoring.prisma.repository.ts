@@ -2,7 +2,9 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { CreateGuidanceMentorInput, UpdateGuidanceMentorInput } from '@etra/validators';
 import { PrismaService } from '../../../database/prisma/prisma.service';
+import { GuidanceEntitlementLedger } from '../packages/entitlement-ledger.service';
 import { PAID_LIVE_STATUSES } from '../packages/package-rules';
+import { releaseOpenSessionsInTx } from '../sessions/open-sessions';
 import { assignmentNotifications } from './mentoring-notifications';
 import { evaluateMentor } from './matching';
 import type { MentorForMatch } from './matching';
@@ -97,7 +99,10 @@ const BRIEF_SELECT = {
 
 @Injectable()
 export class GuidanceMentoringPrismaRepository implements GuidanceMentoringRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ledger: GuidanceEntitlementLedger,
+  ) {}
 
   async listMentors(): Promise<MentorRecord[]> {
     const rows = await this.prisma.guidanceMentor.findMany({
@@ -373,6 +378,7 @@ export class GuidanceMentoringPrismaRepository implements GuidanceMentoringRepos
         if (active >= mentor.maxActive) return { ok: false, reason: 'FULL' };
 
         const now = new Date();
+        let releasedSessions = 0;
         if (current) {
           await tx.guidanceMentorAssignment.update({
             where: { id: current.id },
@@ -382,6 +388,12 @@ export class GuidanceMentoringPrismaRepository implements GuidanceMentoringRepos
               endReason: input.reason,
               endedById: input.actorId,
             },
+          });
+          // الموعد المحجوز كان مع المرشد السابق: يُلغى ويعود رصيده للطالب.
+          releasedSessions = await releaseOpenSessionsInTx(tx, this.ledger, {
+            enrollmentId: input.enrollmentId,
+            reason: 'تغيّر المرشد المعيَّن',
+            actorId: input.actorId,
           });
         }
         const assignment = await tx.guidanceMentorAssignment.create({
@@ -442,6 +454,18 @@ export class GuidanceMentoringPrismaRepository implements GuidanceMentoringRepos
         await tx.notification.createMany({
           data: assignmentNotifications(input.enrollmentId, result),
         });
+        if (releasedSessions > 0) {
+          await tx.notification.create({
+            data: {
+              userId: result.studentUserId,
+              type: 'SYSTEM',
+              title: 'أُلغيت جلستك المحجوزة مع مرشدك السابق',
+              message: 'عاد رصيد الجلسة لباقتك. احجز موعداً مع مرشدك الجديد من «إرشادي».',
+              data: { enrollmentId: input.enrollmentId },
+              dedupeKey: `guidance-assignment:${assignment.id}:sessions-released:${result.studentUserId}`,
+            },
+          });
+        }
         return result;
       });
     } catch (error) {

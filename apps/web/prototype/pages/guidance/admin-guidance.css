@@ -48,3 +48,12 @@
   .guidance-editor__row { grid-template-columns: 1fr; }
   .guidance-admin__grid { grid-template-columns: 1fr; }
 }
+
+/* اختيار موعد جلسة الباقة — أزرار اختيار بحجم إصبع، تلتفّ على الجوال. */
+.guidance-session__day { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 8px; }
+.guidance-session__day legend { font-weight: 800; font-size: 14px; margin-bottom: 4px; padding: 0; }
+.guidance-session__slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.guidance-session__slot { display: flex; gap: 8px; align-items: center; min-height: 44px; padding: 8px 12px; border: 1px solid #e5dfef; border-radius: 12px; background: #fff; cursor: pointer; font-weight: 700; }
+.guidance-session__slot small { display: block; color: var(--text-secondary, #625b72); font-weight: 500; font-size: 12px; }
+.guidance-session__slot.is-picked { border-color: var(--color-primary, #5234b7); box-shadow: 0 0 0 1px var(--color-primary, #5234b7) inset; background: #f7f4fe; }
+.guidance-session__slot input { accent-color: var(--color-primary, #5234b7); }

@@ -210,6 +210,28 @@ export const SETTINGS_CATALOG = {
     publicRead: false,
     label: 'أقل مهلة بين الحجز وموعد الجلسة التعريفية (ساعة)',
   },
+  // جلسات الباقة مع المرشد (§31): الإلغاء وإعادة الجدولة المجانيان، ومهلة الحضور.
+  'guidance.sessions.cancelHours': {
+    schema: z.number().int().min(1).max(168),
+    default: 24,
+    group: 'guidance',
+    publicRead: false,
+    label: 'الإلغاء وإعادة الجدولة لجلسة الباقة بلا استهلاك قبل الموعد بـ(ساعة)',
+  },
+  'guidance.sessions.minLeadHours': {
+    schema: z.number().int().min(0).max(72),
+    default: 12,
+    group: 'guidance',
+    publicRead: false,
+    label: 'أقل مهلة بين حجز جلسة الباقة وموعدها (ساعة)',
+  },
+  'guidance.sessions.noShowGraceMinutes': {
+    schema: z.number().int().min(5).max(30),
+    default: 10,
+    group: 'guidance',
+    publicRead: false,
+    label: 'مهلة الحضور قبل تسجيل غياب الطالب عن جلسة الباقة (دقيقة)',
+  },
   // مقعد المسار محجوز لمن بدأ الدفع هذه المدة، ثم يعود متاحاً لغيره.
   'guidance.checkout.holdMinutes': {
     schema: z.number().int().min(5).max(180),

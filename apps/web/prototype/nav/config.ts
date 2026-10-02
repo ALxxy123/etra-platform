@@ -118,6 +118,7 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
     title: "إرشاد إترا",
     items: [
       { to: "/mentor/guidance/students", label: "طلابي في الإرشاد", icon: Compass, feature: "guidance" },
+      { to: "/mentor/guidance/sessions", label: "جلسات الإرشاد", icon: CalendarDays, feature: "guidance" },
       {
         to: "/mentor/guidance/intro",
         label: "الجلسات التعريفية",
@@ -254,6 +255,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/admin/guidance/mentors", label: "مرشدو الإرشاد", icon: Compass, feature: "guidance" },
       { to: "/admin/guidance/matching", label: "مطابقة المرشدين", icon: ListChecks, feature: "guidance" },
+      { to: "/admin/guidance/sessions", label: "جلسات الإرشاد", icon: CalendarDays, feature: "guidance" },
       {
         to: "/admin/guidance",
         label: "كتالوج الإرشاد",

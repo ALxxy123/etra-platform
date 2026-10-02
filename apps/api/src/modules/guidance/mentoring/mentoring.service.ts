@@ -52,7 +52,7 @@ export class GuidanceMentoringService {
   async updateMentor(actorId: string, id: string, input: UpdateGuidanceMentorInput) {
     const updated = await this.repo.updateMentor(id, input, actorId);
     if (updated === 'NOT_FOUND') throw new NotFoundException('المرشد غير موجود');
-    if (updated === 'CAPACITY_OCCUPIED') throw new ConflictException('Capacity is below occupied seats');
+    if (updated === 'CAPACITY_OCCUPIED') throw new ConflictException('لا تُخفَّض السعة تحت عدد الطلاب القائمين مع المرشد');
     if (updated === 'UNKNOWN_TRACK') throw new BadRequestException('أحد المسارات غير موجود');
     return updated;
   }

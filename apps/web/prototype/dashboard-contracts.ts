@@ -16,6 +16,9 @@ export type DashboardContract = {
 export const DASHBOARD_CONTRACTS: DashboardContract[] = [
   { route: "/admin/guidance/mentors", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceMentoring.tsx", reads: ["/guidance/admin/mentors", "/guidance/admin/mentor-candidates", "/guidance/admin/tracks"], writes: ["/guidance/admin/mentors", "/guidance/admin/mentors/:id"] },
   { route: "/admin/guidance/matching", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceMentoring.tsx", reads: ["/guidance/admin/matching", "/guidance/admin/enrollments/:id/matches"], writes: ["/guidance/admin/enrollments/:id/assign"] },
+  { route: "/mentor/guidance/sessions", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceSessions.tsx", reads: ["/guidance/mentor/slots", "/guidance/mentor/sessions/:id"], writes: ["/guidance/mentor/slots", "/guidance/mentor/slots/:id/cancel", "/guidance/mentor/sessions/:id/outcome"] },
+  { route: "/admin/guidance/sessions", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceSessions.tsx", reads: ["/guidance/admin/sessions"], writes: ["/guidance/admin/sessions/:id/mentor-no-show"] },
+  { route: "/student/guidance/:enrollmentId", role: "STUDENT", source: "apps/web/prototype/pages/guidance/guidanceSessions.tsx", reads: ["/guidance/enrollments/:id/sessions"], writes: ["/guidance/enrollments/:id/sessions", "/guidance/sessions/:id/cancel", "/guidance/sessions/:id/reschedule"] },
   { route: "/mentor/guidance/students", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceMentoring.tsx", reads: ["/guidance/mentor/students"], writes: [] },
   {
     route: "/student",

@@ -353,6 +353,9 @@ model User {
   guidanceMentorsCreated           GuidanceMentor[]         @relation("GuidanceMentorCreator")
   guidanceAssignmentsMade          GuidanceMentorAssignment[] @relation("GuidanceAssignmentAssigner")
   guidanceAssignmentsEnded         GuidanceMentorAssignment[] @relation("GuidanceAssignmentEnder")
+  guidanceMentorSlotsCreated       GuidanceMentorSlot[]     @relation("GuidanceMentorSlotCreator")
+  guidanceSessionOutcomes          GuidanceSession[]        @relation("GuidanceSessionOutcomeBy")
+  guidanceSessionsCancelled        GuidanceSession[]        @relation("GuidanceSessionCancelledBy")
 
   @@index([role])
   @@index([status])
@@ -3397,6 +3400,7 @@ model GuidanceEnrollment {
   balances         GuidanceEntitlementBalance[]
   ledger           GuidanceCreditLedger[]
   assignments      GuidanceMentorAssignment[]
+  sessions         GuidanceSession[]
 
   @@index([userId, status])
   @@index([trackId, status])
@@ -3460,6 +3464,7 @@ model GuidanceCreditLedger {
   balance     GuidanceEntitlementBalance @relation(fields: [balanceId], references: [id], onDelete: Restrict)
   reservation GuidanceCreditLedger?      @relation("GuidanceLedgerReservation", fields: [reservationId], references: [id], onDelete: Restrict)
   settlements GuidanceCreditLedger[]     @relation("GuidanceLedgerReservation")
+  session     GuidanceSession?           @relation("GuidanceSessionReservation")
   actor       User?                      @relation("GuidanceLedgerActor", fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([enrollmentId, createdAt])
@@ -3522,6 +3527,8 @@ model GuidanceMentor {
   createdBy   User                       @relation("GuidanceMentorCreator", fields: [createdById], references: [id], onDelete: Restrict)
   tracks      GuidanceMentorTrack[]
   assignments GuidanceMentorAssignment[]
+  slots       GuidanceMentorSlot[]
+  sessions    GuidanceSession[]
 
   @@index([status])
   @@map("guidance_mentors")
@@ -3561,4 +3568,89 @@ model GuidanceMentorAssignment {
   @@index([mentorId, status])
   @@index([enrollmentId, startedAt])
   @@map("guidance_mentor_assignments")
+}
+
+// ═══════════════════════ «إرشاد إترا» — مواعيد المرشد وجلسات الباقة ═══════════════════════
+//
+// مكتوب يدوياً في SQL الهجرة:
+//   guidance_sessions_slot_taken     — جلسة واحدة تشغل الموعد (محجوزة أو مُنجزة)
+//   guidance_sessions_one_open       — حجز مفتوح واحد لكل اشتراك
+//   CHECK guidance_mentor_slots_minutes / _span — المدة ٣٠/٤٥/٦٠ وتطابق البداية والنهاية
+//   CHECK guidance_sessions_completed_summary   — المكتملة بملخّص وخطوة تالية
+//   CHECK guidance_sessions_outcome_marked      — المآل بتاريخه، والمحجوزة بلا مآل
+
+enum GuidanceSessionPurpose {
+  DIAGNOSIS
+  FOLLOW_UP
+}
+
+enum GuidanceSessionStatus {
+  BOOKED
+  COMPLETED
+  CANCELLED
+  LATE_CANCELLED
+  CANCELLED_BY_STAFF
+  STUDENT_NO_SHOW
+  MENTOR_NO_SHOW
+}
+
+/// موعد يفتحه مرشد الإرشاد لطلابه المعيَّنين.
+model GuidanceMentorSlot {
+  id           String    @id @default(uuid()) @db.Uuid
+  mentorId     String    @db.Uuid
+  startAt      DateTime
+  endAt        DateTime
+  minutes      Int
+  meetingUrl   String
+  createdById  String    @db.Uuid
+  cancelledAt  DateTime?
+  cancelReason String?
+  createdAt    DateTime  @default(now())
+
+  mentor    GuidanceMentor    @relation(fields: [mentorId], references: [id], onDelete: Restrict)
+  createdBy User              @relation("GuidanceMentorSlotCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  sessions  GuidanceSession[]
+
+  @@index([mentorId, startAt])
+  @@index([startAt, cancelledAt])
+  @@map("guidance_mentor_slots")
+}
+
+/// جلسة من رصيد الباقة. الحجز قيد RESERVE في الدفتر، ويُغلق باستهلاك أو تحرير مرة واحدة.
+model GuidanceSession {
+  id              String                 @id @default(uuid()) @db.Uuid
+  enrollmentId    String                 @db.Uuid
+  mentorId        String                 @db.Uuid
+  slotId          String                 @db.Uuid
+  purpose         GuidanceSessionPurpose
+  status          GuidanceSessionStatus  @default(BOOKED)
+  startAt         DateTime
+  endAt           DateTime
+  agenda          String
+  reservationId   String                 @unique @db.Uuid
+  rescheduleCount Int                    @default(0)
+  /// يراهما الطالب.
+  summary         String?
+  nextSteps       String?
+  /// للفريق وحده.
+  internalNotes   String?
+  outcomeAt       DateTime?
+  outcomeById     String?                @db.Uuid
+  cancelledAt     DateTime?
+  cancelReason    String?
+  cancelledById   String?                @db.Uuid
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  enrollment  GuidanceEnrollment   @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  mentor      GuidanceMentor       @relation(fields: [mentorId], references: [id], onDelete: Restrict)
+  slot        GuidanceMentorSlot   @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  reservation GuidanceCreditLedger @relation("GuidanceSessionReservation", fields: [reservationId], references: [id], onDelete: Restrict)
+  outcomeBy   User?                @relation("GuidanceSessionOutcomeBy", fields: [outcomeById], references: [id], onDelete: SetNull)
+  cancelledBy User?                @relation("GuidanceSessionCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+
+  @@index([enrollmentId, startAt])
+  @@index([mentorId, startAt])
+  @@index([status, startAt])
+  @@map("guidance_sessions")
 }

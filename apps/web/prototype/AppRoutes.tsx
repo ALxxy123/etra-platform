@@ -113,6 +113,10 @@ const guidanceMentoring = () => import('./pages/guidance/guidanceMentoring')
 const AdminGuidanceMentorsPage = lazyNamed(guidanceMentoring, 'AdminGuidanceMentorsPage')
 const AdminGuidanceMatchingPage = lazyNamed(guidanceMentoring, 'AdminGuidanceMatchingPage')
 const MentorGuidanceStudentsPage = lazyNamed(guidanceMentoring, 'MentorGuidanceStudentsPage')
+const guidanceSessions = () => import('./pages/guidance/guidanceSessions')
+const StudentGuidanceSessionsPage = lazyNamed(guidanceSessions, 'StudentGuidanceSessionsPage')
+const MentorGuidanceSessionsPage = lazyNamed(guidanceSessions, 'MentorGuidanceSessionsPage')
+const AdminGuidanceSessionsPage = lazyNamed(guidanceSessions, 'AdminGuidanceSessionsPage')
 const AdminGuidancePackagesPage = lazyNamed(() => import('./pages/guidance/adminGuidancePackages'), 'AdminGuidancePackagesPage')
 
 // ── المالية ──
@@ -305,6 +309,7 @@ export function AppRoutes() {
           <Route path="invoices" element={<StudentInvoices />} />
           <Route element={<GuidanceGate />}>
             <Route path="guidance" element={<StudentGuidancePage />} />
+            <Route path="guidance/:enrollmentId" element={<StudentGuidanceSessionsPage />} />
           </Route>
           <Route path="achievements" element={<StudentAchievements />} />
           <Route path="portfolio" element={<StudentPortfolio />} />
@@ -326,6 +331,7 @@ export function AppRoutes() {
           <Route element={<GuidanceGate />}>
             <Route path="guidance/intro" element={<MentorGuidanceIntroPage />} />
             <Route path="guidance/students" element={<MentorGuidanceStudentsPage />} />
+            <Route path="guidance/sessions" element={<MentorGuidanceSessionsPage />} />
           </Route>
           <Route path="chat" element={<MentorChat />} />
           <Route path="chat/:conversationId" element={<MentorChat />} />
@@ -435,6 +441,7 @@ export function AppRoutes() {
             <Route path="guidance/packages" element={<AdminGuidancePackagesPage />} />
             <Route path="guidance/mentors" element={<AdminGuidanceMentorsPage />} />
             <Route path="guidance/matching" element={<AdminGuidanceMatchingPage />} />
+            <Route path="guidance/sessions" element={<AdminGuidanceSessionsPage />} />
           </Route>
         </Route>
 

@@ -47,9 +47,9 @@ function sign(user, role) {
 
 const CASES = [
   { role: null, pages: ["/guidance", "/guidance/plans", "/guidance/start", "/guidance/intro"], home: "/" },
-  { role: "STUDENT", pages: ["/student/guidance", "/guidance/plans"], home: "/student" },
-  { role: "MENTOR", pages: ["/mentor/guidance/intro", "/mentor/guidance/students"], home: "/mentor" },
-  { role: "ADMIN", pages: ["/admin/guidance", "/admin/guidance/packages", "/admin/guidance/mentors", "/admin/guidance/matching"], home: "/admin" },
+  { role: "STUDENT", pages: ["/student/guidance", "/student/guidance/00000000-0000-4000-8000-000000000000", "/guidance/plans"], home: "/student" },
+  { role: "MENTOR", pages: ["/mentor/guidance/intro", "/mentor/guidance/students", "/mentor/guidance/sessions"], home: "/mentor" },
+  { role: "ADMIN", pages: ["/admin/guidance", "/admin/guidance/packages", "/admin/guidance/mentors", "/admin/guidance/matching", "/admin/guidance/sessions"], home: "/admin" },
 ];
 
 const out = "output/guidance-hidden";
