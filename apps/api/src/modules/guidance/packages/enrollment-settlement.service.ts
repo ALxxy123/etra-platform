@@ -176,6 +176,11 @@ export class GuidanceEnrollmentSettlement implements PaymentProductHandler, OnMo
         });
       }
       await tx.guidanceEnrollmentPayment.update({ where: { id: link.id }, data: { status: 'REFUNDED' } });
+      // الاسترداد يُنهي الإرشاد: التعيين النشط لا يبقى يشغل سعة المرشد.
+      await tx.guidanceMentorAssignment.updateMany({
+        where: { enrollmentId: link.enrollmentId, status: 'ACTIVE' },
+        data: { status: 'ENDED', endedAt: new Date(), endReason: 'أُلغي الاشتراك بالاسترداد' },
+      });
       await tx.guidanceEnrollment.updateMany({
         where: { id: link.enrollmentId, status: { not: 'CANCELLED' } },
         data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: 'refunded' },

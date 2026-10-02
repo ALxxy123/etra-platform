@@ -29,7 +29,7 @@ assert.ok(secret, "JWT_ACCESS_SECRET in apps/api/.env");
 
 const availability = await (await fetch(`${api}/api/guidance-availability`)).json();
 assert.equal(availability.data?.available, false, "guidance must be OFF for this check (no GUIDANCE_PREVIEW)");
-for (const path of ["/api/guidance/plans", "/api/guidance/tracks"]) {
+for (const path of ["/api/guidance/plans", "/api/guidance/tracks", "/api/guidance/admin/mentors", "/api/guidance/admin/matching", "/api/guidance/mentor/students"]) {
   assert.equal((await fetch(`${api}${path}`)).status, 404, `${path} must be 404`);
 }
 
@@ -48,8 +48,8 @@ function sign(user, role) {
 const CASES = [
   { role: null, pages: ["/guidance", "/guidance/plans", "/guidance/start", "/guidance/intro"], home: "/" },
   { role: "STUDENT", pages: ["/student/guidance", "/guidance/plans"], home: "/student" },
-  { role: "MENTOR", pages: ["/mentor/guidance/intro"], home: "/mentor" },
-  { role: "ADMIN", pages: ["/admin/guidance", "/admin/guidance/packages"], home: "/admin" },
+  { role: "MENTOR", pages: ["/mentor/guidance/intro", "/mentor/guidance/students"], home: "/mentor" },
+  { role: "ADMIN", pages: ["/admin/guidance", "/admin/guidance/packages", "/admin/guidance/mentors", "/admin/guidance/matching"], home: "/admin" },
 ];
 
 const out = "output/guidance-hidden";

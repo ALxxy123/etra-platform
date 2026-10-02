@@ -109,6 +109,10 @@ const guidancePlans = () => import('./pages/guidance/guidancePlans')
 const GuidancePlansPage = lazyNamed(guidancePlans, 'GuidancePlansPage')
 const GuidanceCheckoutResultPage = lazyNamed(guidancePlans, 'GuidanceCheckoutResultPage')
 const StudentGuidancePage = lazyNamed(() => import('./pages/guidance/studentGuidance'), 'StudentGuidancePage')
+const guidanceMentoring = () => import('./pages/guidance/guidanceMentoring')
+const AdminGuidanceMentorsPage = lazyNamed(guidanceMentoring, 'AdminGuidanceMentorsPage')
+const AdminGuidanceMatchingPage = lazyNamed(guidanceMentoring, 'AdminGuidanceMatchingPage')
+const MentorGuidanceStudentsPage = lazyNamed(guidanceMentoring, 'MentorGuidanceStudentsPage')
 const AdminGuidancePackagesPage = lazyNamed(() => import('./pages/guidance/adminGuidancePackages'), 'AdminGuidancePackagesPage')
 
 // ── المالية ──
@@ -321,6 +325,7 @@ export function AppRoutes() {
           <Route path="students/:id" element={<MentorStudentDetail />} />
           <Route element={<GuidanceGate />}>
             <Route path="guidance/intro" element={<MentorGuidanceIntroPage />} />
+            <Route path="guidance/students" element={<MentorGuidanceStudentsPage />} />
           </Route>
           <Route path="chat" element={<MentorChat />} />
           <Route path="chat/:conversationId" element={<MentorChat />} />
@@ -428,6 +433,8 @@ export function AppRoutes() {
             <Route path="guidance/questions" element={<AdminGuidanceQuestions />} />
             <Route path="guidance/intro" element={<AdminGuidanceIntroPage />} />
             <Route path="guidance/packages" element={<AdminGuidancePackagesPage />} />
+            <Route path="guidance/mentors" element={<AdminGuidanceMentorsPage />} />
+            <Route path="guidance/matching" element={<AdminGuidanceMatchingPage />} />
           </Route>
         </Route>
 

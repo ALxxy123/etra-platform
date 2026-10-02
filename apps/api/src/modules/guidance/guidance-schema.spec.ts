@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  GUIDANCE_MENTOR_STATUSES,
   GUIDANCE_ATTEMPT_STAGES,
   GUIDANCE_ATTEMPT_STATUSES,
   GUIDANCE_CONTENT_STATUSES,
@@ -38,6 +39,8 @@ function prismaEnum(name: string): string[] {
 
 describe('مفردات الإرشاد متطابقة بين المخطط والتحقق المشترك', () => {
   it.each([
+    ['GuidanceMentorStatus', GUIDANCE_MENTOR_STATUSES],
+    ['GuidanceAssignmentStatus', ['ACTIVE', 'ENDED']],
     ['GuidanceContentStatus', GUIDANCE_CONTENT_STATUSES],
     ['GuidanceTrackFamily', GUIDANCE_TRACK_FAMILIES],
     ['GuidanceEvidenceType', GUIDANCE_EVIDENCE_TYPES],
@@ -67,6 +70,11 @@ describe('ما لا يعبّر عنه Prisma باقٍ في الهجرات', () =
     .join('\n');
 
   it.each([
+    'guidance_mentor_assignments_one_active',
+    'guidance_mentor_assignments_ended',
+    'guidance_mentor_assignments_reason_length',
+    'guidance_mentors_capacity',
+    'guidance_mentors_has_family',
     'guidance_tracks_slug_active_key',
     'guidance_skills_slug_active_key',
     'guidance_track_versions_one_published',

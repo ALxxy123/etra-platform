@@ -1,0 +1,487 @@
+import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import type { CreateGuidanceMentorInput, UpdateGuidanceMentorInput } from '@etra/validators';
+import { PrismaService } from '../../../database/prisma/prisma.service';
+import { PAID_LIVE_STATUSES } from '../packages/package-rules';
+import { assignmentNotifications } from './mentoring-notifications';
+import { evaluateMentor } from './matching';
+import type { MentorForMatch } from './matching';
+import type {
+  AssignResult,
+  GuidanceMentoringRepository,
+  MatchSubject,
+  MentorCandidate,
+  MentorRecord,
+  MentorStudentRow,
+  QueueRow,
+} from './mentoring.repository';
+
+type Tx = Prisma.TransactionClient;
+const lock = (tx: Tx, key: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+
+/** التعيين يشغل السعة ما دام اشتراكه حيّاً مدفوعاً. */
+const OCCUPYING: Prisma.GuidanceMentorAssignmentWhereInput = {
+  status: 'ACTIVE',
+  enrollment: { status: { in: [...PAID_LIVE_STATUSES] } },
+};
+
+const MENTOR_SELECT = {
+  id: true,
+  userId: true,
+  status: true,
+  families: true,
+  maxActive: true,
+  bio: true,
+  user: { select: { fullName: true, email: true } },
+  tracks: { select: { track: { select: { id: true, title: true } } } },
+  _count: { select: { assignments: { where: OCCUPYING } } },
+} satisfies Prisma.GuidanceMentorSelect;
+
+type MentorRow = Prisma.GuidanceMentorGetPayload<{
+  select: typeof MENTOR_SELECT;
+}>;
+
+const toMentor = (row: MentorRow): MentorRecord => ({
+  id: row.id,
+  userId: row.userId,
+  fullName: row.user.fullName,
+  email: row.user.email,
+  status: row.status,
+  families: row.families,
+  tracks: row.tracks.map((t) => t.track),
+  maxActive: row.maxActive,
+  active: row._count.assignments,
+  bio: row.bio,
+});
+
+const ENROLLMENT_SELECT = {
+  id: true,
+  status: true,
+  paidAt: true,
+  userId: true,
+  assessmentResultId: true,
+  user: { select: { id: true, fullName: true } },
+  track: { select: { id: true, title: true, family: true } },
+  package: { select: { name: true, tier: true } },
+  assignments: {
+    where: { status: 'ACTIVE' },
+    select: {
+      mentor: { select: { id: true, user: { select: { fullName: true } } } },
+    },
+    take: 1,
+  },
+} satisfies Prisma.GuidanceEnrollmentSelect;
+
+type EnrollmentRow = Prisma.GuidanceEnrollmentGetPayload<{
+  select: typeof ENROLLMENT_SELECT;
+}>;
+
+const toQueueRow = (row: EnrollmentRow): QueueRow => {
+  const current = row.assignments[0]?.mentor;
+  return {
+    enrollmentId: row.id,
+    status: row.status,
+    paidAt: row.paidAt,
+    student: row.user,
+    track: row.track,
+    package: row.package,
+    mentor: current ? { id: current.id, fullName: current.user.fullName } : null,
+  };
+};
+
+const BRIEF_SELECT = {
+  createdAt: true,
+  recommendedLevelKey: true,
+  brief: true,
+} as const;
+
+@Injectable()
+export class GuidanceMentoringPrismaRepository implements GuidanceMentoringRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async listMentors(): Promise<MentorRecord[]> {
+    const rows = await this.prisma.guidanceMentor.findMany({
+      select: MENTOR_SELECT,
+      orderBy: [{ status: 'asc' }, { createdAt: 'asc' }],
+    });
+    return rows.map(toMentor);
+  }
+
+  async findMentor(id: string): Promise<MentorRecord | null> {
+    const row = await this.prisma.guidanceMentor.findUnique({
+      where: { id },
+      select: MENTOR_SELECT,
+    });
+    return row ? toMentor(row) : null;
+  }
+
+  mentorCandidates(query: string): Promise<MentorCandidate[]> {
+    const q = query.trim();
+    return this.prisma.user.findMany({
+      where: {
+        role: 'MENTOR',
+        status: 'ACTIVE',
+        deletedAt: null,
+        guidanceMentor: null,
+        ...(q
+          ? {
+              OR: [{ fullName: { contains: q, mode: 'insensitive' } }, { email: { contains: q, mode: 'insensitive' } }],
+            }
+          : {}),
+      },
+      select: { id: true, fullName: true, email: true },
+      orderBy: { fullName: 'asc' },
+      take: 20,
+    });
+  }
+
+  private async tracksExist(tx: Tx, trackIds: string[]): Promise<boolean> {
+    if (trackIds.length === 0) return true;
+    const found = await tx.guidanceTrack.count({
+      where: { id: { in: trackIds }, deletedAt: null },
+    });
+    return found === new Set(trackIds).size;
+  }
+
+  async createMentor(input: CreateGuidanceMentorInput, actorId: string) {
+    type Created = { ok: true; id: string } | { ok: false; error: 'EXISTS' | 'NOT_MENTOR' | 'UNKNOWN_TRACK' };
+    let created: Created;
+    try {
+      created = await this.prisma.$transaction(async (tx): Promise<Created> => {
+        await tx.$queryRaw`SELECT id FROM users WHERE id = ${input.userId}::uuid FOR NO KEY UPDATE`;
+        const user = await tx.user.findFirst({
+          where: { id: input.userId, deletedAt: null, status: 'ACTIVE' },
+          select: { role: true, guidanceMentor: { select: { id: true } } },
+        });
+        if (!user || user.role !== 'MENTOR') return { ok: false, error: 'NOT_MENTOR' };
+        if (user.guidanceMentor) return { ok: false, error: 'EXISTS' };
+        if (!(await this.tracksExist(tx, input.trackIds))) return { ok: false, error: 'UNKNOWN_TRACK' };
+        const row = await tx.guidanceMentor.create({
+          data: {
+            userId: input.userId,
+            families: input.families,
+            maxActive: input.maxActive,
+            bio: input.bio ?? null,
+            createdById: actorId,
+            tracks: {
+              create: [...new Set(input.trackIds)].map((trackId) => ({
+                trackId,
+              })),
+            },
+          },
+          select: { id: true },
+        });
+        await tx.guidanceAudit.create({
+          data: {
+            actorId,
+            action: 'mentor.create',
+            entityType: 'GuidanceMentor',
+            entityId: row.id,
+            metadata: input as Prisma.InputJsonValue,
+          },
+        });
+        return { ok: true, id: row.id };
+      });
+    } catch (error) {
+      // طلبان متزامنان لضمّ المرشد نفسه: القيد الفريد على userId يحسم.
+      if ((error as { code?: string }).code === 'P2002') return 'EXISTS';
+      throw error;
+    }
+    return created.ok ? (await this.findMentor(created.id))! : created.error;
+  }
+
+  async updateMentor(id: string, input: UpdateGuidanceMentorInput, actorId: string) {
+    const result = await this.prisma.$transaction(async (tx) => {
+      await lock(tx, `guidance-mentor-capacity:${id}`);
+      const exists = await tx.guidanceMentor.findUnique({
+        where: { id },
+        select: { id: true },
+      });
+      if (!exists) return 'NOT_FOUND' as const;
+      if (
+        input.maxActive !== undefined &&
+        input.maxActive <
+          (await tx.guidanceMentorAssignment.count({
+            where: { mentorId: id, ...OCCUPYING },
+          }))
+      )
+        return 'CAPACITY_OCCUPIED' as const;
+      if (input.trackIds && !(await this.tracksExist(tx, input.trackIds))) return 'UNKNOWN_TRACK' as const;
+      await tx.guidanceMentor.update({
+        where: { id },
+        data: {
+          ...(input.families ? { families: input.families } : {}),
+          ...(input.maxActive !== undefined ? { maxActive: input.maxActive } : {}),
+          ...(input.bio !== undefined ? { bio: input.bio || null } : {}),
+          ...(input.status ? { status: input.status } : {}),
+        },
+      });
+      if (input.trackIds) {
+        await tx.guidanceMentorTrack.deleteMany({ where: { mentorId: id } });
+        await tx.guidanceMentorTrack.createMany({
+          data: [...new Set(input.trackIds)].map((trackId) => ({
+            mentorId: id,
+            trackId,
+          })),
+        });
+      }
+      await tx.guidanceAudit.create({
+        data: {
+          actorId,
+          action: 'mentor.update',
+          entityType: 'GuidanceMentor',
+          entityId: id,
+          metadata: input as Prisma.InputJsonValue,
+        },
+      });
+      return 'ok' as const;
+    });
+    return result === 'ok' ? (await this.findMentor(id))! : result;
+  }
+
+  async matchingQueue(): Promise<QueueRow[]> {
+    // من ينتظر مرشداً، ثم من له اشتراك حيّ بلا تعيين نشط (انتهى تعيينه).
+    const rows = await this.prisma.guidanceEnrollment.findMany({
+      where: {
+        OR: [
+          { status: 'PENDING_MATCH' },
+          {
+            status: { in: ['DIAGNOSIS', 'ACTIVE', 'PAUSED'] },
+            assignments: { none: { status: 'ACTIVE' } },
+          },
+        ],
+      },
+      select: ENROLLMENT_SELECT,
+      orderBy: [{ paidAt: 'asc' }, { createdAt: 'asc' }],
+      take: 200,
+    });
+    return rows.map(toQueueRow);
+  }
+
+  private resolveBrief(id: string | null, userId: string, trackId: string) {
+    return this.prisma.guidanceAssessmentResult.findFirst({
+      where: { ...(id ? { id } : {}), userId, trackVersion: { trackId } },
+      orderBy: { createdAt: 'desc' },
+      select: BRIEF_SELECT,
+    });
+  }
+
+  async matchSubject(enrollmentId: string): Promise<MatchSubject | null> {
+    const row = await this.prisma.guidanceEnrollment.findUnique({
+      where: { id: enrollmentId },
+      select: ENROLLMENT_SELECT,
+    });
+    if (!row) return null;
+    const brief = await this.resolveBrief(row.assessmentResultId, row.userId, row.track.id);
+    return { ...toQueueRow(row), brief };
+  }
+
+  async mentorsForMatching(): Promise<MentorForMatch[]> {
+    const rows = await this.prisma.guidanceMentor.findMany({
+      where: {
+        status: { not: 'RETIRED' },
+        user: { status: 'ACTIVE', role: 'MENTOR', deletedAt: null },
+      },
+      select: {
+        id: true,
+        userId: true,
+        status: true,
+        families: true,
+        maxActive: true,
+        user: { select: { fullName: true } },
+        tracks: { select: { trackId: true } },
+        _count: { select: { assignments: { where: OCCUPYING } } },
+      },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      userId: r.userId,
+      fullName: r.user.fullName,
+      status: r.status,
+      families: r.families,
+      trackIds: r.tracks.map((t) => t.trackId),
+      maxActive: r.maxActive,
+      active: r._count.assignments,
+    }));
+  }
+
+  async assign(input: {
+    enrollmentId: string;
+    mentorId: string;
+    replaceMentorId: string | null;
+    reason: string;
+    actorId: string;
+  }): Promise<AssignResult> {
+    try {
+      return await this.prisma.$transaction(async (tx): Promise<AssignResult> => {
+        // قفل المرشد أولاً (السعة)، ثم صفّ الاشتراك — الترتيب ثابت فلا تشابك.
+        await lock(tx, `guidance-mentor-capacity:${input.mentorId}`);
+        const enrollments = await tx.$queryRaw<{ id: string; status: string }[]>`
+          SELECT id, status::text AS status FROM guidance_enrollments WHERE id = ${input.enrollmentId}::uuid FOR UPDATE`;
+        const enrollment = enrollments[0];
+        if (!enrollment) return { ok: false, reason: 'NOT_FOUND' };
+        if (!(PAID_LIVE_STATUSES as readonly string[]).includes(enrollment.status))
+          return { ok: false, reason: 'NOT_ASSIGNABLE' };
+
+        const mentor = await tx.guidanceMentor.findUnique({
+          where: { id: input.mentorId },
+          select: {
+            status: true,
+            maxActive: true,
+            userId: true,
+            families: true,
+            tracks: { select: { trackId: true } },
+            user: { select: { fullName: true } },
+          },
+        });
+        if (!mentor || mentor.status !== 'ACTIVE') return { ok: false, reason: 'MENTOR_UNAVAILABLE' };
+        // Serialize account eligibility edits while allowing recipient foreign-key KEY SHARE checks.
+        // FOR UPDATE deadlocks opposite mentor swaps when each notifies the previous mentor.
+        await tx.$queryRaw`SELECT id FROM users WHERE id = ${mentor.userId}::uuid FOR NO KEY UPDATE`;
+        const account = await tx.user.findFirst({
+          where: {
+            id: mentor.userId,
+            status: 'ACTIVE',
+            role: 'MENTOR',
+            deletedAt: null,
+          },
+        });
+        if (!account) return { ok: false, reason: 'MENTOR_UNAVAILABLE' };
+        const subject = await tx.guidanceEnrollment.findUniqueOrThrow({
+          where: { id: input.enrollmentId },
+          select: {
+            userId: true,
+            track: { select: { id: true, family: true } },
+          },
+        });
+        if (subject.userId === mentor.userId || !mentor.families.includes(subject.track.family))
+          return { ok: false, reason: 'INELIGIBLE' };
+        const current = await tx.guidanceMentorAssignment.findFirst({
+          where: { enrollmentId: input.enrollmentId, status: 'ACTIVE' },
+          select: {
+            id: true,
+            mentorId: true,
+            mentor: { select: { userId: true } },
+          },
+        });
+        if (current?.mentorId === input.mentorId) return { ok: false, reason: 'SAME_MENTOR' };
+        // ما رآه الأدمن لم يعد الواقع: تعيين متزامن سبقه.
+        if ((current?.mentorId ?? null) !== input.replaceMentorId) return { ok: false, reason: 'STALE' };
+        const active = await tx.guidanceMentorAssignment.count({
+          where: { mentorId: input.mentorId, ...OCCUPYING },
+        });
+        if (active >= mentor.maxActive) return { ok: false, reason: 'FULL' };
+
+        const now = new Date();
+        if (current) {
+          await tx.guidanceMentorAssignment.update({
+            where: { id: current.id },
+            data: {
+              status: 'ENDED',
+              endedAt: now,
+              endReason: input.reason,
+              endedById: input.actorId,
+            },
+          });
+        }
+        const assignment = await tx.guidanceMentorAssignment.create({
+          data: {
+            enrollmentId: input.enrollmentId,
+            mentorId: input.mentorId,
+            reason: input.reason,
+            assignedById: input.actorId,
+            startedAt: now,
+          },
+        });
+        const updated = await tx.guidanceEnrollment.update({
+          where: { id: input.enrollmentId },
+          // أول تعيين ينقل «بانتظار التعيين» إلى التشخيص؛ التغيير لا يمسّ المرحلة.
+          data: enrollment.status === 'PENDING_MATCH' ? { status: 'DIAGNOSIS' } : {},
+          select: {
+            userId: true,
+            user: { select: { fullName: true } },
+            track: { select: { title: true } },
+            package: { select: { tier: true } },
+          },
+        });
+        const result: Extract<AssignResult, { ok: true }> = {
+          ok: true,
+          assignmentId: assignment.id,
+          studentUserId: updated.userId,
+          studentName: updated.user.fullName,
+          mentorUserId: mentor.userId,
+          mentorName: mentor.user.fullName,
+          trackTitle: updated.track.title,
+          tier: updated.package.tier,
+          previousMentorUserId: current?.mentor.userId ?? null,
+        };
+        const fit = evaluateMentor(
+          {
+            trackId: subject.track.id,
+            family: subject.track.family,
+            studentUserId: subject.userId,
+          },
+          {
+            ...mentor,
+            id: input.mentorId,
+            fullName: mentor.user.fullName,
+            active,
+            trackIds: mentor.tracks.map((t) => t.trackId),
+          },
+        );
+        await tx.guidanceAudit.create({
+          data: {
+            actorId: input.actorId,
+            action: current ? 'enrollment.mentor.reassign' : 'enrollment.mentor.assign',
+            entityType: 'GuidanceEnrollment',
+            entityId: input.enrollmentId,
+            reason: input.reason,
+            metadata: { mentorId: input.mentorId, reasons: fit.reasons },
+          },
+        });
+        await tx.notification.createMany({
+          data: assignmentNotifications(input.enrollmentId, result),
+        });
+        return result;
+      });
+    } catch (error) {
+      // تعيينان متزامنان للاشتراك نفسه بمرشدين مختلفين: الفهرس الجزئي يحسم.
+      if ((error as { code?: string }).code === 'P2002') return { ok: false, reason: 'CONFLICT' };
+      throw error;
+    }
+  }
+
+  async mentorStudents(mentorUserId: string): Promise<MentorStudentRow[]> {
+    const rows = await this.prisma.guidanceMentorAssignment.findMany({
+      where: { mentor: { userId: mentorUserId }, status: 'ACTIVE' },
+      orderBy: { startedAt: 'desc' },
+      select: {
+        id: true,
+        startedAt: true,
+        enrollment: {
+          select: {
+            id: true,
+            status: true,
+            userId: true,
+            assessmentResultId: true,
+            user: { select: { id: true, fullName: true, email: true } },
+            track: { select: { id: true, title: true } },
+            package: { select: { name: true, tier: true } },
+          },
+        },
+      },
+    });
+    return Promise.all(
+      rows.map(async (r) => ({
+        assignmentId: r.id,
+        startedAt: r.startedAt,
+        enrollmentId: r.enrollment.id,
+        status: r.enrollment.status,
+        student: r.enrollment.user,
+        track: r.enrollment.track,
+        package: r.enrollment.package,
+        brief: await this.resolveBrief(r.enrollment.assessmentResultId, r.enrollment.userId, r.enrollment.track.id),
+      })),
+    );
+  }
+}

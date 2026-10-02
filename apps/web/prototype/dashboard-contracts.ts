@@ -14,6 +14,9 @@ export type DashboardContract = {
 };
 
 export const DASHBOARD_CONTRACTS: DashboardContract[] = [
+  { route: "/admin/guidance/mentors", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceMentoring.tsx", reads: ["/guidance/admin/mentors", "/guidance/admin/mentor-candidates", "/guidance/admin/tracks"], writes: ["/guidance/admin/mentors", "/guidance/admin/mentors/:id"] },
+  { route: "/admin/guidance/matching", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceMentoring.tsx", reads: ["/guidance/admin/matching", "/guidance/admin/enrollments/:id/matches"], writes: ["/guidance/admin/enrollments/:id/assign"] },
+  { route: "/mentor/guidance/students", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceMentoring.tsx", reads: ["/guidance/mentor/students"], writes: [] },
   {
     route: "/student",
     role: "STUDENT",

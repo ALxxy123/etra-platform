@@ -83,6 +83,7 @@ export function StudentGuidancePage() {
                     <Badge tone={TONE[e.status]}>{enrollmentStatusLabel(e.status)}</Badge>
                   </div>
                   <p className="guidance-admin__muted">{enrollmentStatusNote(e)}</p>
+                  {e.mentor ? <p>مرشدك: {e.mentor.fullName.trim().split(/\s+/)[0]}</p> : null}
                   <p className="guidance-admin__muted">
                     مدة الباقة: {weeksLabel(e.durationWeeks)} · المبلغ: {priceLabel(e.price)} ريال.
                   </p>

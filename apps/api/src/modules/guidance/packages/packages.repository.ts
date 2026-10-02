@@ -83,6 +83,8 @@ export interface MyEnrollment {
   entitlementSnapshot: unknown;
   balances: { key: string; granted: number; reserved: number; consumed: number }[];
   payment: { paymentId: string; status: 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED' } | null;
+  /** المرشد المعيَّن الآن، إن وُجد. */
+  mentor: { fullName: string } | null;
 }
 
 export interface WaitlistEntry {

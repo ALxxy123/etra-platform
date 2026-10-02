@@ -490,6 +490,7 @@ function EnrollmentsTab() {
                 <th>السعر</th>
                 <th>الحالة</th>
                 <th>التاريخ</th>
+                <th>المرشد</th>
               </tr>
             </thead>
             <tbody>
@@ -504,6 +505,7 @@ function EnrollmentsTab() {
                   <td>{priceLabel(r.price)} ريال</td>
                   <td>{enrollmentStatusLabel(r.status)}</td>
                   <td>{new Date(r.paidAt ?? r.createdAt).toLocaleDateString('ar-SA', { timeZone: 'Asia/Riyadh' })}</td>
+                  <td>{['PENDING_MATCH', 'DIAGNOSIS', 'ACTIVE', 'PAUSED'].includes(r.status) ? <Button size="sm" variant="secondary" to={`/admin/guidance/matching?enrollmentId=${encodeURIComponent(r.id)}`}>مراجعة تعيين المرشد</Button> : '—'}</td>
                 </tr>
               ))}
             </tbody>

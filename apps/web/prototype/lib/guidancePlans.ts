@@ -49,6 +49,7 @@ export type PlansView = { packages: PlanPackage[]; tracks: PlanTrack[] }
 export type CheckoutResult = { enrollmentId: string; paymentId: string; paymentUrl: string }
 
 export type MyEnrollment = {
+  mentor?: { fullName: string } | null
   id: string
   status: GuidanceEnrollmentStatus
   createdAt: string

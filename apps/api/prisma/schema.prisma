@@ -349,6 +349,10 @@ model User {
   guidanceEnrollments              GuidanceEnrollment[]     @relation("GuidanceEnrollmentStudent")
   guidanceLedgerActions            GuidanceCreditLedger[]   @relation("GuidanceLedgerActor")
   guidanceWaitlist                 GuidanceWaitlistEntry[]  @relation("GuidanceWaitlistStudent")
+  guidanceMentor                   GuidanceMentor?          @relation("GuidanceMentorUser")
+  guidanceMentorsCreated           GuidanceMentor[]         @relation("GuidanceMentorCreator")
+  guidanceAssignmentsMade          GuidanceMentorAssignment[] @relation("GuidanceAssignmentAssigner")
+  guidanceAssignmentsEnded         GuidanceMentorAssignment[] @relation("GuidanceAssignmentEnder")
 
   @@index([role])
   @@index([status])
@@ -2811,6 +2815,7 @@ model GuidanceTrack {
   versions    GuidanceTrackVersion[]
   enrollments GuidanceEnrollment[]
   waitlist    GuidanceWaitlistEntry[]
+  mentors     GuidanceMentorTrack[]
 
   @@index([slug])
   @@index([deletedAt])
@@ -3391,6 +3396,7 @@ model GuidanceEnrollment {
   payments         GuidanceEnrollmentPayment[]
   balances         GuidanceEntitlementBalance[]
   ledger           GuidanceCreditLedger[]
+  assignments      GuidanceMentorAssignment[]
 
   @@index([userId, status])
   @@index([trackId, status])
@@ -3478,4 +3484,81 @@ model GuidanceWaitlistEntry {
 
   @@index([trackId, status, createdAt])
   @@map("guidance_waitlist_entries")
+}
+
+// ═══════════════════════ «إرشاد إترا» — المرشدون والمطابقة والتعيين ═══════════════════════
+//
+// مكتوب يدوياً في SQL الهجرة:
+//   guidance_mentor_assignments_one_active — تعيين نشط واحد لكل اشتراك
+//   CHECK guidance_mentor_assignments_ended — الإنهاء بتاريخ وسبب معاً
+//   CHECK guidance_mentors_capacity         — السعة ١–٦٠
+
+enum GuidanceMentorStatus {
+  ACTIVE
+  PAUSED
+  RETIRED
+}
+
+enum GuidanceAssignmentStatus {
+  ACTIVE
+  ENDED
+}
+
+/// مرشد في الإرشاد — ملف مستقل عن مرشدي المعسكرات (MentorProfile).
+model GuidanceMentor {
+  id          String                @id @default(uuid()) @db.Uuid
+  userId      String                @unique @db.Uuid
+  status      GuidanceMentorStatus  @default(ACTIVE)
+  /// المجالات التي يرشد فيها (شرط أهلية: مجال مسار الطالب).
+  families    GuidanceTrackFamily[]
+  /// أقصى اشتراكات قائمة يتابعها معاً.
+  maxActive   Int
+  bio         String?
+  createdById String                @db.Uuid
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+
+  user        User                       @relation("GuidanceMentorUser", fields: [userId], references: [id], onDelete: Restrict)
+  createdBy   User                       @relation("GuidanceMentorCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  tracks      GuidanceMentorTrack[]
+  assignments GuidanceMentorAssignment[]
+
+  @@index([status])
+  @@map("guidance_mentors")
+}
+
+/// المسارات المؤهَّل لها تحديداً (التخصص الدقيق — يرفع الترتيب لا الأهلية).
+model GuidanceMentorTrack {
+  mentorId String @db.Uuid
+  trackId  String @db.Uuid
+
+  mentor GuidanceMentor @relation(fields: [mentorId], references: [id], onDelete: Cascade)
+  track  GuidanceTrack  @relation(fields: [trackId], references: [id], onDelete: Restrict)
+
+  @@id([mentorId, trackId])
+  @@index([trackId])
+  @@map("guidance_mentor_tracks")
+}
+
+/// تعيين مرشد لاشتراك. التغيير يُنهي السابق بسببه ويبدأ جديداً — التاريخ كله يبقى.
+model GuidanceMentorAssignment {
+  id           String                   @id @default(uuid()) @db.Uuid
+  enrollmentId String                   @db.Uuid
+  mentorId     String                   @db.Uuid
+  status       GuidanceAssignmentStatus @default(ACTIVE)
+  reason       String
+  assignedById String                   @db.Uuid
+  startedAt    DateTime                 @default(now())
+  endedAt      DateTime?
+  endReason    String?
+  endedById    String?                  @db.Uuid
+
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  mentor     GuidanceMentor     @relation(fields: [mentorId], references: [id], onDelete: Restrict)
+  assignedBy User               @relation("GuidanceAssignmentAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+  endedBy    User?              @relation("GuidanceAssignmentEnder", fields: [endedById], references: [id], onDelete: SetNull)
+
+  @@index([mentorId, status])
+  @@index([enrollmentId, startedAt])
+  @@map("guidance_mentor_assignments")
 }

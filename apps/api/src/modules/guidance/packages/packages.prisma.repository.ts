@@ -429,13 +429,19 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
         packageVersion: { select: { durationWeeks: true, price: true } },
         balances: { select: { key: true, granted: true, reserved: true, consumed: true }, orderBy: { key: 'asc' } },
         payments: { select: { paymentId: true, status: true }, orderBy: { createdAt: 'desc' }, take: 1 },
+        assignments: {
+          where: { status: 'ACTIVE' },
+          select: { mentor: { select: { user: { select: { fullName: true } } } } },
+          take: 1,
+        },
       },
     });
-    return rows.map(({ packageVersion, payments, price, ...row }) => ({
+    return rows.map(({ packageVersion, payments, price, assignments, ...row }) => ({
       ...row,
       price: Number(price ?? packageVersion.price),
       durationWeeks: packageVersion.durationWeeks,
       payment: payments[0] ?? null,
+      mentor: assignments[0] ? { fullName: assignments[0].mentor.user.fullName.trim().split(/\s+/)[0] ?? '' } : null,
     }));
   }
 

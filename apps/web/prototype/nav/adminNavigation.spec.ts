@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADMIN_NAV_GROUPS, filterNavByFeatures } from "./config";
+import { ADMIN_NAV_GROUPS, MENTOR_NAV_GROUPS, filterNavByFeatures } from "./config";
 import { activeAdminPath, filterAdminNavigation } from "./adminNavigationModel";
 
 describe("admin navigation", () => {
@@ -46,6 +46,16 @@ describe("عناصر الميزات خلف مفتاح إيقاف", () => {
 
   it("لا يمسّ العناصر بلا ميزة", () => {
     const count = (groups: typeof ADMIN_NAV_GROUPS) => groups.flatMap((g) => g.items).length;
-    expect(count(filterNavByFeatures(ADMIN_NAV_GROUPS, {}))).toBe(count(ADMIN_NAV_GROUPS) - 4);
+    const gatedCount = ADMIN_NAV_GROUPS.flatMap((g) => g.items).filter((item) => item.feature === 'guidance').length;
+    expect(count(filterNavByFeatures(ADMIN_NAV_GROUPS, {}))).toBe(count(ADMIN_NAV_GROUPS) - gatedCount);
+  });
+
+  it('gates mentoring navigation for both admin and mentor', () => {
+    for (const groups of [ADMIN_NAV_GROUPS, MENTOR_NAV_GROUPS]) {
+      const off = filterNavByFeatures(groups, {}).flatMap(g => g.items);
+      expect(off.some(item => item.to.includes('/guidance'))).toBe(false);
+    }
+    expect(filterNavByFeatures(ADMIN_NAV_GROUPS, { guidance: true }).flatMap(g => g.items).map(item => item.to)).toEqual(expect.arrayContaining(['/admin/guidance/mentors', '/admin/guidance/matching']));
+    expect(filterNavByFeatures(MENTOR_NAV_GROUPS, { guidance: true }).flatMap(g => g.items).map(item => item.to)).toContain('/mentor/guidance/students');
   });
 });
