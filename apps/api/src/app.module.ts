@@ -52,6 +52,12 @@ import { CommunityModule } from './modules/community/community.module';
 import { ChatModule } from './modules/chat/chat.module';
 import { SeoModule } from './modules/seo/seo.module';
 import { DiscordModule } from './modules/discord/discord.module';
+import { GuidanceCoreModule } from './modules/guidance/core/guidance-core.module';
+import { GuidanceKillSwitchGuard } from './modules/guidance/core/guidance-kill-switch.guard';
+import { GuidanceCatalogModule } from './modules/guidance/catalog/guidance-catalog.module';
+import { GuidanceAssessmentModule } from './modules/guidance/assessment/guidance-assessment.module';
+import { GuidanceIntroModule } from './modules/guidance/intro/guidance-intro.module';
+import { GuidancePackagesModule } from './modules/guidance/packages/guidance-packages.module';
 
 @Module({
   imports: [
@@ -111,12 +117,20 @@ import { DiscordModule } from './modules/discord/discord.module';
     ChatModule,
     // عالمية: تُبلغها التسجيلات والمنح بتغيّر الصلاحية (انظر discord.module.ts)
     DiscordModule,
+    // «إرشاد إترا» — منتج مستقل عن المعسكرات، خلف مفتاح إيقاف عام
+    GuidanceCoreModule,
+    GuidanceCatalogModule,
+    GuidanceAssessmentModule,
+    GuidanceIntroModule,
+    GuidancePackagesModule,
   ],
   controllers: [AppController],
   providers: [
     StartupReportService,
     { provide: APP_PIPE, useClass: ZodValidationPipe },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // قبل المصادقة: مسار إرشاد مطفأ يردّ 404 للجميع بلا كشف وجوده بـ401/403
+    { provide: APP_GUARD, useExisting: GuidanceKillSwitchGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],

@@ -15,7 +15,8 @@ import {
   isEtraSessionAuthed,
   readEtraRole,
 } from '../lib/cartStorage'
-import { navGroupsForPath, type NavGroup } from '../nav/config'
+import { filterNavByFeatures, navGroupsForPath, type NavGroup } from '../nav/config'
+import { useGuidanceAvailability } from '../lib/guidanceAvailability'
 import './DashboardLayout.css'
 import { AdminNavigation } from '../nav/AdminNavigation'
 import { Logo } from '../components/Logo/Logo'
@@ -73,7 +74,11 @@ function SidebarNav({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: (
 export function DashboardLayout() {
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
-  const navGroups = useMemo(() => navGroupsForPath(pathname), [pathname])
+  const guidanceAvailable = useGuidanceAvailability()
+  const navGroups = useMemo(
+    () => filterNavByFeatures(navGroupsForPath(pathname), { guidance: guidanceAvailable }),
+    [pathname, guidanceAvailable],
+  )
   const role = readEtraRole()
   const expectedPrefix = `/${role}`
   const [drawerOpen, setDrawerOpen] = useState(false)

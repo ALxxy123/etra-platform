@@ -140,6 +140,13 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: [],
   },
   {
+    route: "/student/guidance",
+    role: "STUDENT",
+    source: "apps/web/prototype/pages/guidance/studentGuidance.tsx",
+    reads: ["/guidance/enrollments/mine"],
+    writes: ["/guidance/waitlist/:id/cancel"],
+  },
+  {
     route: "/student/achievements",
     role: "STUDENT",
     source: "apps/web/prototype/pages/studentScreens.tsx",
@@ -664,6 +671,87 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     source: "apps/web/prototype/pages/adminCategories.tsx",
     reads: ["/categories"],
     writes: ["/categories/admin", "/categories/admin/:id"],
+  },
+  /*
+   * «إرشاد إترا» — كتالوج مستقل عن المعسكرات، خلف مفتاح إيقاف في الخادم
+   * (المسارات ترد 404 للجميع والمفتاح مطفأ).
+   */
+  {
+    route: "/admin/guidance",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/guidance/adminGuidanceCatalog.tsx",
+    reads: ["/guidance/admin/tracks", "/guidance/admin/skills"],
+    writes: [
+      "/guidance/admin/tracks",
+      "/guidance/admin/skills",
+      "/guidance/admin/skills/:id",
+      "/guidance/admin/skills/:id/archive",
+    ],
+  },
+  {
+    route: "/admin/guidance/tracks/:trackId",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/guidance/adminGuidanceCatalog.tsx",
+    reads: ["/guidance/admin/tracks/:id"],
+    writes: [
+      "/guidance/admin/tracks/:id",
+      "/guidance/admin/tracks/:id/versions",
+      "/guidance/admin/tracks/:id/archive",
+    ],
+  },
+  {
+    route: "/admin/guidance/versions/:versionId",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/guidance/adminGuidanceVersionEditor.tsx",
+    reads: ["/guidance/admin/versions/:id", "/guidance/admin/skills"],
+    writes: [
+      "/guidance/admin/versions/:id/content",
+      "/guidance/admin/versions/:id/transition",
+    ],
+  },
+  {
+    route: "/admin/guidance/questions",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/guidance/adminGuidanceQuestions.tsx",
+    reads: ["/guidance/admin/questions", "/guidance/admin/skills"],
+    writes: ["/guidance/admin/questions", "/guidance/admin/questions/:id", "/guidance/admin/questions/:id/archive"],
+  },
+  {
+    route: "/admin/guidance/packages",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/guidance/adminGuidancePackages.tsx",
+    reads: ["/guidance/admin/packages", "/guidance/admin/capacity", "/guidance/admin/enrollments"],
+    writes: [
+      "/guidance/admin/packages",
+      "/guidance/admin/packages/:id/versions",
+      "/guidance/admin/packages/:id/archive",
+      "/guidance/admin/package-versions/:id",
+      "/guidance/admin/package-versions/:id/publish",
+      "/guidance/admin/tracks/:id/capacity",
+      "/guidance/admin/tracks/:id/waitlist/notify",
+    ],
+  },
+  {
+    route: "/admin/guidance/intro",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/guidance/guidanceIntroStaff.tsx",
+    reads: ["/guidance/staff/intro/slots", "/guidance/staff/intro/bookings/:id"],
+    writes: [
+      "/guidance/staff/intro/slots",
+      "/guidance/staff/intro/slots/:id/cancel",
+      "/guidance/staff/intro/bookings/:id/outcome",
+    ],
+  },
+  {
+    route: "/mentor/guidance/intro",
+    role: "MENTOR",
+    source: "apps/web/prototype/pages/guidance/guidanceIntroStaff.tsx",
+    reads: ["/guidance/staff/intro/slots", "/guidance/staff/intro/bookings/:id"],
+    writes: [
+      "/guidance/staff/intro/slots",
+      "/guidance/staff/intro/slots/:id/cancel",
+      "/guidance/staff/intro/bookings/:id/outcome",
+    ],
   },
   {
     route: "/admin/badges",

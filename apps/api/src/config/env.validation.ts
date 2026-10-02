@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { guidancePreviewViolations } from './guidance-preview';
 
 /**
  * مخطط متغيرات البيئة. يُتحقق منه عند الإقلاع — الفشل المبكر أفضل من الفشل المتأخر.
@@ -169,6 +170,19 @@ export const envSchema = z.object({
   // Meilisearch
   MEILI_HOST: z.string().url().optional(),
   MEILI_MASTER_KEY: z.string().optional(),
+
+  // معاينة «إرشاد إترا» الداخلية — تتجاوز مفتاح الإيقاف `guidance.enabled`،
+  // فلا تُقبل إلا في بيئة معزولة عن كل مورد إنتاجي (`config/guidance-preview.ts`).
+  GUIDANCE_PREVIEW: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  // مضيفات قاعدة إضافية مسموحة في المعاينة (فواصل) — المحلية مسموحة دائماً.
+  GUIDANCE_PREVIEW_DB_HOSTS: z.string().optional(),
+  // حاويات R2 التجريبية المسموحة في المعاينة (فواصل).
+  GUIDANCE_PREVIEW_R2_BUCKETS: z.string().optional(),
+  // في المعاينة لا يُرسل بريد إلا لهذه العناوين أو النطاقات (`@example.com`).
+  GUIDANCE_EMAIL_ALLOWLIST: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -257,6 +271,14 @@ export function validateEnv(config: Record<string, unknown>): Env {
   }
 
   assertTabbyModeMatchesKeys(parsed.data);
+
+  const previewViolations = guidancePreviewViolations(parsed.data);
+  if (previewViolations.length > 0) {
+    throw new Error(
+      `❌ Invalid environment variables (guidance preview isolation):\n${previewViolations.join('\n')}`,
+    );
+  }
+
   return parsed.data;
 }
 

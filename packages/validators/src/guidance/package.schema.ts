@@ -1,0 +1,182 @@
+import { z } from 'zod';
+
+/**
+ * الباقات ومحرّك الاستحقاقات — §08 و§12 من الوثيقة، و§2.1–2.2 من الخطة.
+ *
+ * - الفرق بين الباقات **مفاتيح استحقاق** مركزية، لا شروط باسم الباقة في الكود.
+ * - كل اشتراك يحفظ لقطة استحقاقاته عند الشراء؛ تعديل الباقة إصدار جديد لا يمسّ
+ *   القائم.
+ * - المفتاح «العدّاد» له رصيد ودفتر استهلاك؛ «الحدّ» و«الميزة» قيمتان في اللقطة.
+ */
+
+export const GUIDANCE_PACKAGE_TIERS = ['BASIC', 'PRO', 'ULTIMATE'] as const;
+export type GuidancePackageTier = (typeof GUIDANCE_PACKAGE_TIERS)[number];
+
+export const GUIDANCE_PACKAGE_TIER_LABELS: Record<GuidancePackageTier, string> = {
+  BASIC: 'Basic',
+  PRO: 'Pro',
+  ULTIMATE: 'Ultimate',
+};
+
+/**
+ * المزايا التي تتجمّع تحتها المفاتيح، وهل هي **مفعّلة فعلاً** في الإصدار القابل
+ * للشراء (AC-16). مفتاحٌ ميزته غير مفعّلة لا يُنشر في باقة ولا يُعرض.
+ *
+ * - `mentoring` و`projects`: نواة الإرشاد (الجلسات والمراجعة) — تُبنى في المرحلة ٢
+ *   قبل أي بيع، والإرشاد كله خلف مفتاح الإيقاف حتى ذلك.
+ * - `messaging`: المرحلة ٤ — تُفعَّل في commit تنفيذها.
+ * - `career` و`labs`: خدمات مهنية ولابات — لا تُعرض قبل تشغيلها واجتياز بوابة الأمن.
+ */
+export const GUIDANCE_FEATURES = {
+  mentoring: { label: 'الإرشاد والجلسات', available: true },
+  projects: { label: 'المشاريع والمراجعة', available: true },
+  messaging: { label: 'المراسلة المباشرة', available: false },
+  career: { label: 'الخدمات المهنية', available: false },
+  labs: { label: 'اللابات التطبيقية', available: false },
+} as const;
+export type GuidanceFeatureKey = keyof typeof GUIDANCE_FEATURES;
+
+type EntitlementDef = {
+  /** counter: رصيد يُحجز ويُستهلك · limit: قيمة رقمية · flag: متاح/غير متاح */
+  kind: 'counter' | 'limit' | 'flag';
+  feature: GuidanceFeatureKey;
+  label: string;
+  unit?: string;
+  max: number;
+};
+
+export const GUIDANCE_ENTITLEMENTS = {
+  'mentor.sessions.total': { kind: 'counter', feature: 'mentoring', label: 'جلسات إرشاد مباشرة', unit: 'جلسة', max: 20 },
+  'mentor.session_minutes': { kind: 'limit', feature: 'mentoring', label: 'مدة الجلسة', unit: 'دقيقة', max: 120 },
+  'mentor.response_business_hours': { kind: 'limit', feature: 'mentoring', label: 'الرد على أسئلة المراحل خلال', unit: 'ساعة عمل', max: 120 },
+  'mentor.switch_requests': { kind: 'counter', feature: 'mentoring', label: 'طلب تغيير المرشد', unit: 'مرة', max: 3 },
+  'mentor.direct_messaging': { kind: 'flag', feature: 'messaging', label: 'مراسلة مباشرة مع المرشد', max: 1 },
+  'project.resubmission_cycles': { kind: 'counter', feature: 'projects', label: 'دورات تعديل وإعادة تسليم', unit: 'دورة', max: 10 },
+  'project.defense': { kind: 'flag', feature: 'projects', label: 'جلسة دفاع عن المشروع النهائي', max: 1 },
+  'career.mock_interview': { kind: 'counter', feature: 'career', label: 'مقابلة تجريبية', unit: 'مقابلة', max: 3 },
+  'career.portfolio_review': { kind: 'counter', feature: 'career', label: 'مراجعة الملف المهني والـPortfolio', unit: 'مراجعة', max: 3 },
+  'labs.credit_limit': { kind: 'counter', feature: 'labs', label: 'رصيد اللابات', unit: 'وحدة', max: 5000 },
+  'labs.concurrent_sessions': { kind: 'limit', feature: 'labs', label: 'جلسات لاب متزامنة', unit: 'جلسة', max: 3 },
+  'labs.post_access_days': { kind: 'limit', feature: 'labs', label: 'وصول اللابات بعد نهاية المسار', unit: 'يوم', max: 90 },
+} as const satisfies Record<string, EntitlementDef>;
+
+export type GuidanceEntitlementKey = keyof typeof GUIDANCE_ENTITLEMENTS;
+export const GUIDANCE_ENTITLEMENT_KEYS = Object.keys(GUIDANCE_ENTITLEMENTS) as [
+  GuidanceEntitlementKey,
+  ...GuidanceEntitlementKey[],
+];
+
+export function entitlementDef(key: GuidanceEntitlementKey): EntitlementDef {
+  return GUIDANCE_ENTITLEMENTS[key];
+}
+
+/** هل يُباع ويُعرض هذا المفتاح الآن؟ (AC-16) */
+export function isEntitlementAvailable(key: GuidanceEntitlementKey): boolean {
+  return GUIDANCE_FEATURES[GUIDANCE_ENTITLEMENTS[key].feature].available;
+}
+
+export const guidanceEntitlementSchema = z.object({
+  key: z.enum(GUIDANCE_ENTITLEMENT_KEYS),
+  value: z.number().int().min(0),
+});
+export type GuidanceEntitlement = z.infer<typeof guidanceEntitlementSchema>;
+
+export const guidanceEntitlementListSchema = z
+  .array(guidanceEntitlementSchema)
+  .max(GUIDANCE_ENTITLEMENT_KEYS.length)
+  .superRefine((list, ctx) => {
+    const seen = new Set<string>();
+    list.forEach((item, index) => {
+      const def = GUIDANCE_ENTITLEMENTS[item.key];
+      if (seen.has(item.key)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'key'], message: 'المفتاح مكرّر' });
+      }
+      seen.add(item.key);
+      if (item.value > def.max) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'value'], message: `الحدّ الأعلى ${def.max}` });
+      }
+      if (def.kind === 'flag' && item.value > 1) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'value'], message: 'الميزة ٠ أو ١' });
+      }
+    });
+  });
+
+const slugSchema = z
+  .string()
+  .trim()
+  .min(2)
+  .max(60)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'حروف إنجليزية صغيرة وأرقام وشرطات فقط');
+
+export const createGuidancePackageSchema = z.object({
+  slug: slugSchema,
+  name: z.string().trim().min(2).max(80),
+  tier: z.enum(GUIDANCE_PACKAGE_TIERS),
+  description: z.string().trim().max(500).optional(),
+  sortOrder: z.number().int().min(0).max(100).default(0),
+});
+export type CreateGuidancePackageInput = z.infer<typeof createGuidancePackageSchema>;
+
+export const updateGuidancePackageSchema = createGuidancePackageSchema
+  .pick({ name: true, description: true, sortOrder: true })
+  .partial();
+export type UpdateGuidancePackageInput = z.infer<typeof updateGuidancePackageSchema>;
+
+/** محتوى إصدار الباقة — يُحرَّر مسودةً، ويُجمَّد بالنشر. */
+export const guidancePackageVersionContentSchema = z.object({
+  /** بالريال، بهللتين على الأكثر. */
+  price: z
+    .number()
+    .min(1, 'أقل سعر ريال واحد')
+    .max(100_000)
+    .refine((v) => Math.round(v * 100) === v * 100, 'هللتان على الأكثر'),
+  durationWeeks: z.number().int().min(1).max(52),
+  summary: z.string().trim().min(10).max(500),
+  /** المخرج المتوقع — «Mini Project أو Artifact يعالج فجوة محددة». */
+  outcome: z.string().trim().min(5).max(300),
+  entitlements: guidanceEntitlementListSchema,
+});
+export type GuidancePackageVersionContent = z.infer<typeof guidancePackageVersionContentSchema>;
+
+export const setGuidanceTrackCapacitySchema = z.object({
+  /** المقاعد المفتوحة للاشتراكات القائمة على المسار؛ `null` بلا حدّ. */
+  capacity: z.number().int().min(0).max(10_000).nullable(),
+});
+export type SetGuidanceTrackCapacityInput = z.infer<typeof setGuidanceTrackCapacitySchema>;
+
+export const guidanceCheckoutSchema = z.object({
+  packageId: z.string().uuid(),
+  trackId: z.string().uuid(),
+  /** مفتاح منع التكرار من المتصفّح — نقرتان على «ادفع» دفعة واحدة. */
+  checkoutKey: z.string().uuid(),
+});
+export type GuidanceCheckoutInput = z.infer<typeof guidanceCheckoutSchema>;
+
+export const joinGuidanceWaitlistSchema = z.object({
+  trackId: z.string().uuid(),
+  packageId: z.string().uuid().optional(),
+});
+export type JoinGuidanceWaitlistInput = z.infer<typeof joinGuidanceWaitlistSchema>;
+
+export const GUIDANCE_ENROLLMENT_STATUSES = [
+  'PENDING_PAYMENT',
+  'PENDING_MATCH',
+  'DIAGNOSIS',
+  'ACTIVE',
+  'PAUSED',
+  'COMPLETED',
+  'EXPIRED',
+  'CANCELLED',
+] as const;
+export type GuidanceEnrollmentStatus = (typeof GUIDANCE_ENROLLMENT_STATUSES)[number];
+
+export const GUIDANCE_ENROLLMENT_STATUS_LABELS: Record<GuidanceEnrollmentStatus, string> = {
+  PENDING_PAYMENT: 'بانتظار الدفع',
+  PENDING_MATCH: 'بانتظار تعيين المرشد',
+  DIAGNOSIS: 'التشخيص',
+  ACTIVE: 'نشط',
+  PAUSED: 'موقوف مؤقتاً',
+  COMPLETED: 'مكتمل',
+  EXPIRED: 'انتهت المدة',
+  CANCELLED: 'ملغى',
+};

@@ -1,0 +1,97 @@
+/* رحلة «إرشاد إترا» العامة: التعريف، البداية، التقييم، التقرير — بهويّة الصفحات التحريرية. */
+
+.guidance-page {
+  min-height: 70vh;
+  background: var(--etra-public-paper);
+  color: var(--etra-public-ink);
+  padding-block: clamp(36px, 6vw, 96px) clamp(64px, 9vw, 128px);
+}
+.guidance-page__frame { max-width: 1120px; }
+.guidance-page__frame--narrow { max-width: 760px; }
+
+.guidance-index { margin: 0; color: var(--etra-public-violet); font-size: 12px; font-weight: 800; letter-spacing: 0.03em; }
+.guidance-hero { display: grid; gap: 18px; padding-block-end: clamp(28px, 5vw, 64px); border-bottom: 1px solid var(--etra-public-rule); }
+.guidance-hero h1 { margin: 0; font-size: clamp(34px, 5.6vw, 76px); font-weight: 850; line-height: 1.35; }
+.guidance-hero p { margin: 0; max-width: 680px; color: var(--etra-public-muted); font-size: clamp(15px, 1.4vw, 19px); line-height: 1.9; }
+.guidance-hero__actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+.guidance-section { padding-block: clamp(28px, 4vw, 56px); border-bottom: 1px solid var(--etra-public-rule); display: grid; gap: 18px; }
+.guidance-section:last-child { border-bottom: 0; }
+.guidance-section h2 { margin: 0; font-size: clamp(22px, 2.6vw, 32px); font-weight: 800; }
+.guidance-section > p { margin: 0; color: var(--etra-public-muted); line-height: 1.9; max-width: 720px; }
+
+.guidance-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; counter-reset: step; }
+.guidance-steps li { counter-increment: step; padding: 18px; border: 1px solid var(--etra-public-rule); border-radius: var(--etra-public-radius); background: var(--etra-public-paper-bright); display: grid; gap: 6px; }
+.guidance-steps li::before { content: counter(step, arabic-indic); color: var(--etra-public-violet); font-weight: 850; font-size: 20px; }
+.guidance-steps strong { font-size: 16px; }
+.guidance-steps span { color: var(--etra-public-muted); font-size: 14px; line-height: 1.8; }
+
+.guidance-tracks { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.guidance-track { padding: 20px; border: 1px solid var(--etra-public-rule); border-radius: var(--etra-public-radius); background: var(--etra-public-paper-bright); display: grid; gap: 10px; align-content: start; }
+.guidance-track h3 { margin: 0; font-size: 19px; }
+.guidance-track p { margin: 0; color: var(--etra-public-muted); line-height: 1.8; font-size: 14.5px; }
+.guidance-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.guidance-chips li { padding: 4px 10px; border-radius: 999px; background: rgba(82, 52, 183, 0.08); color: var(--etra-public-violet); font-size: 12.5px; font-weight: 700; }
+
+.guidance-note { margin: 0; padding: 14px 16px; border-inline-start: 3px solid var(--etra-public-violet); background: var(--etra-public-paper-bright); color: var(--etra-public-muted); line-height: 1.9; font-size: 14px; }
+.guidance-alert { margin: 0; padding: 12px 14px; border-radius: var(--etra-public-radius); border: 1px solid #f3c4c4; background: #fff5f5; color: #9b1c1c; font-weight: 700; }
+
+/* ─── النموذج ─── */
+.guidance-form { display: grid; gap: 18px; }
+.guidance-form fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 10px; min-width: 0; }
+.guidance-form legend { font-weight: 800; font-size: 16px; margin-bottom: 4px; padding: 0; }
+.guidance-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.guidance-choice { position: relative; display: flex; gap: 10px; align-items: flex-start; padding: 14px; border: 1px solid var(--etra-public-rule); border-radius: var(--etra-public-radius); background: var(--etra-public-paper-bright); cursor: pointer; line-height: 1.7; font-size: 14.5px; }
+.guidance-choice:hover { border-color: var(--etra-public-violet); }
+.guidance-choice input { margin-top: 5px; accent-color: var(--etra-public-violet); }
+.guidance-choice:has(input:checked) { border-color: var(--etra-public-violet); box-shadow: 0 0 0 2px rgba(82, 52, 183, 0.18); }
+.guidance-choice:has(input:focus-visible) { outline: 2px solid var(--etra-public-violet); outline-offset: 2px; }
+.guidance-choice small { display: block; color: var(--etra-public-muted); font-size: 12.5px; }
+
+/* ─── التقييم ─── */
+.guidance-quiz { display: grid; gap: 18px; }
+.guidance-quiz__meta { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; color: var(--etra-public-muted); font-size: 13.5px; }
+.guidance-progress { height: 6px; border-radius: 999px; background: rgba(17, 16, 22, 0.08); overflow: hidden; }
+.guidance-progress > span { display: block; height: 100%; background: var(--etra-public-violet); transition: width 0.25s ease; }
+.guidance-quiz__prompt { margin: 0; font-size: clamp(19px, 2.2vw, 25px); font-weight: 800; line-height: 1.75; }
+.guidance-quiz__skill { margin: 0; color: var(--etra-public-violet); font-size: 13px; font-weight: 800; }
+.guidance-quiz__options { display: grid; gap: 8px; }
+.guidance-quiz__nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.guidance-quiz__saving { color: var(--etra-public-muted); font-size: 13px; min-height: 1.5em; }
+
+/* ─── التقرير ─── */
+.guidance-report { display: grid; gap: 22px; }
+.guidance-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.guidance-summary div { padding: 16px; border: 1px solid var(--etra-public-rule); border-radius: var(--etra-public-radius); background: var(--etra-public-paper-bright); display: grid; gap: 4px; }
+.guidance-summary dt { color: var(--etra-public-muted); font-size: 13px; }
+.guidance-summary dd { margin: 0; font-weight: 850; font-size: 18px; }
+.guidance-skills { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.guidance-skill { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(0, 2fr); gap: 10px 16px; align-items: center; padding: 12px 14px; border: 1px solid var(--etra-public-rule); border-radius: var(--etra-public-radius); background: var(--etra-public-paper-bright); }
+.guidance-skill__name { font-weight: 800; }
+.guidance-skill__detail { display: grid; gap: 6px; }
+.guidance-skill__bar { position: relative; height: 8px; border-radius: 999px; background: rgba(17, 16, 22, 0.08); }
+.guidance-skill__bar > span { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: 999px; background: var(--etra-public-violet); }
+.guidance-skill__bar > i { position: absolute; inset-block: -3px; width: 2px; background: var(--etra-public-ink); }
+.guidance-skill__text { color: var(--etra-public-muted); font-size: 13px; }
+.guidance-skill--unmeasured .guidance-skill__bar { background: repeating-linear-gradient(-45deg, rgba(17, 16, 22, 0.06) 0 6px, transparent 6px 12px); }
+.guidance-list { margin: 0; padding-inline-start: 20px; display: grid; gap: 6px; line-height: 1.8; }
+
+/* الباقات — بطاقات متساوية؛ Ultimate بإطار بنفسجي لا شارة «الأكثر مبيعاً» (§08: بلا بيانات). */
+.guidance-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: stretch; }
+.guidance-plan { padding: 22px; border: 1px solid var(--etra-public-rule); border-radius: var(--etra-public-radius); background: var(--etra-public-paper-bright); display: grid; gap: 12px; grid-template-rows: auto auto auto auto 1fr auto; }
+.guidance-plan--ultimate { border-color: var(--etra-public-violet); box-shadow: 0 0 0 1px var(--etra-public-violet) inset; }
+.guidance-plan__head { display: grid; gap: 4px; }
+.guidance-plan__head h3 { margin: 0; font-size: 22px; }
+.guidance-plan__head p { margin: 0; color: var(--etra-public-muted); font-size: 14px; line-height: 1.8; }
+.guidance-plan > p { margin: 0; color: var(--etra-public-muted); line-height: 1.8; font-size: 14.5px; }
+.guidance-plan__price { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.guidance-plan__price strong { font-size: 34px; font-weight: 850; color: var(--etra-public-ink); }
+.guidance-plan__price span { color: var(--etra-public-muted); font-size: 14px; }
+.guidance-plan__outcome { padding: 10px 12px; border-radius: 10px; background: rgba(82, 52, 183, 0.06); color: var(--etra-public-ink) !important; display: grid; gap: 2px; }
+.guidance-plan__outcome span { color: var(--etra-public-violet); font-size: 12px; font-weight: 800; }
+.guidance-plan .guidance-list { font-size: 14px; align-content: start; }
+
+@media (max-width: 560px) {
+  .guidance-skill { grid-template-columns: 1fr; }
+  .guidance-choices { grid-template-columns: 1fr; }
+}

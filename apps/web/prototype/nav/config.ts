@@ -4,6 +4,7 @@ import {
   BadgeCheck,
   Bell,
   CalendarDays,
+  Compass,
   Clapperboard,
   FileText,
   Filter,
@@ -13,6 +14,7 @@ import {
   LifeBuoy,
   Lightbulb,
   Link2,
+  ListChecks,
   Map,
   Medal,
   Megaphone,
@@ -40,7 +42,13 @@ export type NavIcon = ComponentType<{
   "aria-hidden"?: boolean;
 }>;
 
-export type NavItem = { to: string; label: string; icon: NavIcon };
+/**
+ * `feature`: عنصر يتبع ميزة خلف مفتاح إيقاف — يُخفى حين تكون مطفأة
+ * (`filterNavByFeatures`). الإخفاء عرضٌ فقط؛ الحارس الحقيقي في الخادم.
+ */
+export type NavFeature = "guidance";
+
+export type NavItem = { to: string; label: string; icon: NavIcon; feature?: NavFeature };
 
 export type NavGroup = { title: string; items: NavItem[] };
 
@@ -53,6 +61,8 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
       // مباشراً كان أو مسجّلاً.
       { to: "/student/bootcamps", label: "معسكراتي", icon: CalendarDays },
       { to: "/student/invoices", label: "فواتيري", icon: ReceiptText },
+      // «إرشاد إترا» منتج مستقل — يختفي والمفتاح مطفأ.
+      { to: "/student/guidance", label: "إرشادي", icon: Compass, feature: "guidance" },
       // أُخفي «الواجبات»: `POST /assignments` بلا مستهلك في المنتج كلّه، فلا
       // مرشد يستطيع إنشاء واجب — لا في لوحته ولا في محرّر المحتوى. والشاشة
       // تقرأ التسليمات لا الواجبات، فلا تمتلئ مهما كانت البيانات.
@@ -101,6 +111,18 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
       { to: "/mentor", label: "الرئيسية", icon: Home },
       { to: "/mentor/students", label: "طلابي", icon: Users },
       { to: "/mentor/chat", label: "المحادثات", icon: MessageCircle },
+    ],
+  },
+  {
+    // «إرشاد إترا» — يختفي والإرشاد غير متاح.
+    title: "إرشاد إترا",
+    items: [
+      {
+        to: "/mentor/guidance/intro",
+        label: "الجلسات التعريفية",
+        icon: CalendarDays,
+        feature: "guidance",
+      },
     ],
   },
   {
@@ -225,6 +247,37 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    // «إرشاد إترا» منتج مستقل عن المعسكرات — مجموعته منفصلة، وتختفي كلها
+    // والمفتاح مطفأ.
+    title: "إرشاد إترا",
+    items: [
+      {
+        to: "/admin/guidance",
+        label: "كتالوج الإرشاد",
+        icon: Compass,
+        feature: "guidance",
+      },
+      {
+        to: "/admin/guidance/questions",
+        label: "بنك أسئلة التقييم",
+        icon: ListChecks,
+        feature: "guidance",
+      },
+      {
+        to: "/admin/guidance/intro",
+        label: "الجلسات التعريفية",
+        icon: CalendarDays,
+        feature: "guidance",
+      },
+      {
+        to: "/admin/guidance/packages",
+        label: "الباقات والاشتراكات",
+        icon: Wallet,
+        feature: "guidance",
+      },
+    ],
+  },
+  {
     title: "التواصل والإعدادات",
     items: [
       { to: "/admin/email", label: "البث البريدي", icon: Send },
@@ -234,6 +287,19 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     ],
   },
 ];
+
+/** يُسقط عناصر الميزات المطفأة، ثم المجموعات التي فرغت. */
+export function filterNavByFeatures(
+  groups: NavGroup[],
+  enabled: Partial<Record<NavFeature, boolean>>,
+): NavGroup[] {
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !item.feature || enabled[item.feature] === true),
+    }))
+    .filter((group) => group.items.length > 0);
+}
 
 function flatten(groups: NavGroup[]): NavItem[] {
   return groups.flatMap((group) => group.items);

@@ -21,6 +21,8 @@ export class BackendError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** تفاصيل التحقق حين يعيدها الخادم (`error.issues`) — مثل نواقص إصدار مسار. */
+    readonly issues: string[] = [],
   ) {
     super(message)
     this.name = 'BackendError'
@@ -37,9 +39,10 @@ const STATUS_FALLBACK: Record<number, string> = {
 /** يستخرج نص الخطأ من مغلّف AllExceptionsFilter: `{ error }` نصاً أو كائناً. */
 async function toBackendError(res: Response): Promise<BackendError> {
   let message = ''
+  let issues: string[] = []
   try {
     const body = (await res.json()) as {
-      error?: string | { message?: string | string[] }
+      error?: string | { message?: string | string[]; issues?: unknown }
     }
     const error = body.error
     if (typeof error === 'string') {
@@ -48,13 +51,16 @@ async function toBackendError(res: Response): Promise<BackendError> {
       message = Array.isArray(error.message)
         ? error.message.join('، ')
         : (error.message ?? '')
+      if (Array.isArray(error.issues)) {
+        issues = error.issues.filter((item): item is string => typeof item === 'string')
+      }
     }
   } catch {
     // جسم غير JSON (وسيط أو خطأ شبكة) — نكتفي بالرسالة الافتراضية
   }
   const fallback =
     STATUS_FALLBACK[res.status] ?? 'تعذّر إتمام الطلب — حاول مجدداً'
-  return new BackendError(message || fallback, res.status)
+  return new BackendError(message || fallback, res.status, issues)
 }
 
 /**
@@ -282,6 +288,9 @@ async function backendWrite<T>(
     auth,
   )
   if (!res.ok) throw await toBackendError(res)
+  // 204 بلا جسم (إلغاء، أرشفة، خروج من قائمة) — `res.json()` كان يرمي فتُعرض
+  // العملية الناجحة فشلاً.
+  if (res.status === 204) return undefined as T
   const payload = (await res.json()) as Wrapped<T>
   return payload.data
 }

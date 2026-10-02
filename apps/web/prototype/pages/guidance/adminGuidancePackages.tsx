@@ -1,0 +1,482 @@
+import { useState } from 'react'
+import {
+  GUIDANCE_PACKAGE_TIERS,
+  GUIDANCE_PACKAGE_TIER_LABELS,
+  type GuidancePackageTier,
+} from '@etra/validators'
+import { Badge } from '../../components/Badge/Badge'
+import { Button } from '../../components/Button/Button'
+import { Card } from '../../components/Card/Card'
+import { Container } from '../../components/Container/Container'
+import { InputField, SelectField, TextAreaField } from '../../components/InputField/InputField'
+import { PageHeader } from '../../components/PageHeader/PageHeader'
+import { DashboardResourceState } from '../../components/ResourceState/ResourceState'
+import { BackendError, backendErrorMessage, backendPost, backendPut } from '../../lib/backendClient'
+import {
+  enrollmentStatusLabel,
+  entitlementEditorRows,
+  entitlementPayload,
+  priceLabel,
+  seatLabel,
+  weeksLabel,
+  type AdminEnrollmentRow,
+  type AdminPackage,
+  type AdminPackageVersion,
+  type CapacityRow,
+  type EntitlementEditorRow,
+} from '../../lib/guidancePlans'
+import { useBackendResource } from '../../lib/useBackendResource'
+import './admin-guidance.css'
+
+/**
+ * باقات الإرشاد للأدمن: الباقة هويّة، وسعرها واستحقاقاتها في إصدار. المنشور
+ * للقراءة فقط — التعديل مسودة جديدة، ونشرها يُقاعد السابق ولا يمسّ من اشترى.
+ * النشر يرفض أي ميزة غير مفعّلة (AC-16) ويعرض السبب كما يعيده الخادم.
+ */
+
+type Tab = 'packages' | 'capacity' | 'enrollments'
+const NO_PACKAGES: AdminPackage[] = []
+const VERSION_TONE = { DRAFT: 'warning', PUBLISHED: 'success', RETIRED: 'gray' } as const
+const VERSION_LABEL = { DRAFT: 'مسودة', PUBLISHED: 'منشور', RETIRED: 'متقاعد' } as const
+
+export function AdminGuidancePackagesPage() {
+  const [tab, setTab] = useState<Tab>('packages')
+  return (
+    <Container>
+      <div className="guidance-admin">
+        <PageHeader
+          title="باقات الإرشاد والاشتراكات"
+          subtitle="الأسعار والاستحقاقات بإصدارات، وسعة المسارات وقائمة الانتظار، واشتراكات الطلاب."
+        />
+        <div className="guidance-admin__tabs" role="tablist">
+          {(
+            [
+              ['packages', 'الباقات'],
+              ['capacity', 'السعة والانتظار'],
+              ['enrollments', 'الاشتراكات'],
+            ] as const
+          ).map(([key, label]) => (
+            <Button
+              key={key}
+              role="tab"
+              aria-selected={tab === key}
+              variant={tab === key ? 'primary' : 'secondary'}
+              size="sm"
+              onClick={() => setTab(key)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+        {tab === 'packages' ? <PackagesTab /> : tab === 'capacity' ? <CapacityTab /> : <EnrollmentsTab />}
+      </div>
+    </Container>
+  )
+}
+
+// ─────────────────────────────── الباقات ───────────────────────────────
+
+function PackagesTab() {
+  const packages = useBackendResource<AdminPackage[]>({
+    path: '/guidance/admin/packages',
+    initial: NO_PACKAGES,
+    isEmpty: (rows) => rows.length === 0,
+    errorMessage: 'تعذّر تحميل الباقات.',
+  })
+  const [form, setForm] = useState({ slug: '', name: '', tier: 'BASIC' as GuidancePackageTier, description: '' })
+  const [editing, setEditing] = useState<AdminPackageVersion | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  async function run(action: () => Promise<void>, fallback: string) {
+    setBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      await action()
+      packages.retry()
+    } catch (err) {
+      setError(backendErrorMessage(err, fallback))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const create = () =>
+    run(async () => {
+      await backendPost('/guidance/admin/packages', {
+        slug: form.slug,
+        name: form.name,
+        tier: form.tier,
+        ...(form.description.trim() ? { description: form.description } : {}),
+      })
+      setForm({ slug: '', name: '', tier: 'BASIC', description: '' })
+      setNotice('أُنشئت الباقة. أنشئ مسودتها الأولى لتحدّد السعر والاستحقاقات.')
+    }, 'تعذّر إنشاء الباقة.')
+
+  const newDraft = (pkg: AdminPackage) =>
+    run(async () => {
+      const draft = await backendPost<AdminPackageVersion>(`/guidance/admin/packages/${pkg.id}/versions`, {})
+      setEditing({ ...draft, issues: [] })
+    }, 'تعذّر إنشاء المسودة.')
+
+  const archive = (pkg: AdminPackage) => {
+    const reason = window.prompt(`سبب أرشفة ${pkg.name}؟ تختفي من البيع، ويبقى ما بيع منها كما هو.`)
+    if (!reason?.trim()) return
+    void run(async () => {
+      await backendPost(`/guidance/admin/packages/${pkg.id}/archive`, { reason })
+      setNotice('أُرشفت الباقة.')
+    }, 'تعذّرت الأرشفة.')
+  }
+
+  return (
+    <>
+      {error ? <p className="guidance-admin__alert" role="alert">{error}</p> : null}
+      {notice && !error ? <p className="guidance-admin__notice" role="status">{notice}</p> : null}
+
+      {editing ? (
+        <VersionEditor
+          version={editing}
+          onClose={() => setEditing(null)}
+          onChanged={(message) => {
+            setNotice(message)
+            packages.retry()
+          }}
+        />
+      ) : null}
+
+      <Card className="guidance-admin__form">
+        <h2 style={{ margin: 0, fontSize: 17 }}>باقة جديدة</h2>
+        <div className="guidance-admin__grid">
+          <InputField id="pkg-slug" label="المعرّف" dir="ltr" hint="حروف إنجليزية صغيرة وشرطات" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} />
+          <InputField id="pkg-name" label="الاسم" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <SelectField
+            id="pkg-tier"
+            label="الفئة"
+            value={form.tier}
+            onChange={(e) => setForm({ ...form, tier: e.target.value as GuidancePackageTier })}
+          >
+            {GUIDANCE_PACKAGE_TIERS.map((t) => (
+              <option key={t} value={t}>{GUIDANCE_PACKAGE_TIER_LABELS[t]}</option>
+            ))}
+          </SelectField>
+          <InputField id="pkg-desc" label="وصف قصير" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+        </div>
+        <div>
+          <Button variant="primary" disabled={busy || !form.slug || !form.name} onClick={create}>أنشئ الباقة</Button>
+        </div>
+      </Card>
+
+      <DashboardResourceState
+        state={packages}
+        emptyTitle="لا باقات بعد"
+        emptyDescription="أنشئ Basic وPro وUltimate، ثم انشر إصدار كل منها."
+        onRetry={packages.retry}
+      >
+        {(rows) => (
+          <>
+            {rows.map((pkg) => {
+              const draft = pkg.versions.find((v) => v.status === 'DRAFT')
+              return (
+                <Card className="guidance-editor__section" key={pkg.id}>
+                  <div className="guidance-editor__section-head">
+                    <h2>
+                      {pkg.name} <span className="guidance-admin__muted" dir="ltr">({pkg.slug})</span>
+                    </h2>
+                    <div className="guidance-admin__actions">
+                      <Badge tone="brand">{GUIDANCE_PACKAGE_TIER_LABELS[pkg.tier]}</Badge>
+                      {pkg.archivedAt ? <Badge tone="gray">مؤرشفة</Badge> : null}
+                    </div>
+                  </div>
+                  {pkg.versions.length === 0 ? <p className="guidance-admin__muted">بلا إصدار — لا تظهر في البيع.</p> : null}
+                  {pkg.versions.map((v) => (
+                    <div className="guidance-editor__row" key={v.id}>
+                      <strong>الإصدار {v.version.toLocaleString('ar-SA')}</strong>
+                      <span><Badge tone={VERSION_TONE[v.status]}>{VERSION_LABEL[v.status]}</Badge></span>
+                      <span>{priceLabel(v.price)} ريال · {weeksLabel(v.durationWeeks)}</span>
+                      <div className="guidance-editor__row-actions">
+                        {v.status === 'DRAFT' && !pkg.archivedAt ? (
+                          <Button size="sm" variant="secondary" onClick={() => setEditing(v)}>تحرير المسودة</Button>
+                        ) : null}
+                      </div>
+                    </div>
+                  ))}
+                  {!pkg.archivedAt ? (
+                    <div className="guidance-admin__actions">
+                      {!draft ? (
+                        <Button size="sm" variant="secondary" disabled={busy} onClick={() => newDraft(pkg)}>
+                          {pkg.versions.length === 0 ? 'أنشئ الإصدار الأول' : 'إصدار جديد (يبدأ بنسخة من الأخير)'}
+                        </Button>
+                      ) : null}
+                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => archive(pkg)}>أرشفة</Button>
+                    </div>
+                  ) : null}
+                </Card>
+              )
+            })}
+          </>
+        )}
+      </DashboardResourceState>
+    </>
+  )
+}
+
+function VersionEditor({
+  version,
+  onClose,
+  onChanged,
+}: {
+  version: AdminPackageVersion
+  onClose: () => void
+  onChanged: (message: string) => void
+}) {
+  const [price, setPrice] = useState(String(version.price))
+  const [weeks, setWeeks] = useState(String(version.durationWeeks))
+  const [summary, setSummary] = useState(version.summary)
+  const [outcome, setOutcome] = useState(version.outcome)
+  const [rows, setRows] = useState<EntitlementEditorRow[]>(() => entitlementEditorRows(version.entitlements))
+  const [issues, setIssues] = useState<string[]>(version.issues)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const setValue = (key: string, value: number) =>
+    setRows((current) => current.map((r) => (r.key === key ? { ...r, value: Math.max(0, Math.min(r.max, value || 0)) } : r)))
+
+  const content = () => ({
+    price: Number(price),
+    durationWeeks: Number(weeks),
+    summary,
+    outcome,
+    entitlements: entitlementPayload(rows),
+  })
+
+  async function save(): Promise<boolean> {
+    setBusy(true)
+    setError(null)
+    try {
+      await backendPut(`/guidance/admin/package-versions/${version.id}`, content())
+      return true
+    } catch (err) {
+      setError(backendErrorMessage(err, 'تعذّر الحفظ.'))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function publish() {
+    if (!(await save())) return
+    if (!window.confirm('نشر الإصدار يعرضه للبيع فوراً ويُقاعد المنشور السابق. متابعة؟')) return
+    setBusy(true)
+    try {
+      await backendPost(`/guidance/admin/package-versions/${version.id}/publish`, {})
+      onChanged(`نُشر الإصدار ${version.version.toLocaleString('ar-SA')}.`)
+      onClose()
+    } catch (err) {
+      if (err instanceof BackendError && err.issues.length > 0) setIssues(err.issues)
+      setError(backendErrorMessage(err, 'تعذّر النشر.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card className="guidance-editor__section">
+      <div className="guidance-editor__section-head">
+        <h2>تحرير مسودة الإصدار {version.version.toLocaleString('ar-SA')}</h2>
+        <Button size="sm" variant="ghost" onClick={onClose}>إغلاق</Button>
+      </div>
+      {error ? <p className="guidance-admin__alert" role="alert">{error}</p> : null}
+      {issues.length > 0 ? (
+        <div className="guidance-editor__issues">
+          <h3>لا يصلح للنشر بعد</h3>
+          <ul>{issues.map((i) => <li key={i}>{i}</li>)}</ul>
+        </div>
+      ) : null}
+      <div className="guidance-admin__grid">
+        <InputField id="ver-price" label="السعر (ريال)" type="number" min={1} value={price} onChange={(e) => setPrice(e.target.value)} />
+        <InputField id="ver-weeks" label="المدة (أسابيع)" type="number" min={1} max={52} value={weeks} onChange={(e) => setWeeks(e.target.value)} />
+      </div>
+      <TextAreaField id="ver-summary" label="ما تقدّمه الباقة" value={summary} onChange={(e) => setSummary(e.target.value)} />
+      <InputField id="ver-outcome" label="المخرج المتوقع" value={outcome} onChange={(e) => setOutcome(e.target.value)} />
+
+      <fieldset className="guidance-editor__nested">
+        <legend style={{ fontWeight: 800 }}>الاستحقاقات</legend>
+        <p className="guidance-admin__muted">
+          العدّاد رصيد يُستهلك (جلسات، دورات إعادة تسليم)، والحدّ قيمة ثابتة. الميزة غير المفعّلة في هذا الإصدار لا تُنشر.
+        </p>
+        {rows.map((r) => (
+          <div className={`guidance-editor__row${r.available ? '' : ' guidance-entitlement--off'}`} key={r.key}>
+            <span>
+              {r.label}
+              {r.unit ? <small className="guidance-admin__muted"> ({r.unit})</small> : null}
+              {!r.available ? <small className="guidance-admin__muted"> — غير مفعّلة في هذا الإصدار</small> : null}
+            </span>
+            {r.kind === 'flag' ? (
+              <label className="guidance-editor__checks">
+                <input
+                  type="checkbox"
+                  checked={r.value > 0}
+                  disabled={!r.available && r.value === 0}
+                  onChange={(e) => setValue(r.key, e.target.checked ? 1 : 0)}
+                />
+                مشمولة
+              </label>
+            ) : (
+              <InputField
+                id={`ent-${r.key}`}
+                label="القيمة"
+                type="number"
+                min={0}
+                max={r.max}
+                disabled={!r.available && r.value === 0}
+                value={String(r.value)}
+                onChange={(e) => setValue(r.key, Number(e.target.value))}
+              />
+            )}
+          </div>
+        ))}
+      </fieldset>
+
+      <div className="guidance-editor__save">
+        <Button
+          variant="secondary"
+          disabled={busy}
+          onClick={async () => {
+            if (await save()) onChanged('حُفظت المسودة.')
+          }}
+        >
+          حفظ المسودة
+        </Button>
+        <Button variant="primary" disabled={busy} onClick={publish}>حفظ ونشر</Button>
+      </div>
+    </Card>
+  )
+}
+
+// ─────────────────────────────── السعة والانتظار ───────────────────────────────
+
+function CapacityTab() {
+  const capacity = useBackendResource<CapacityRow[]>({
+    path: '/guidance/admin/capacity',
+    initial: [],
+    isEmpty: (rows) => rows.length === 0,
+    errorMessage: 'تعذّر تحميل السعة.',
+  })
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  async function save(row: CapacityRow) {
+    const raw = (drafts[row.id] ?? (row.capacity === null ? '' : String(row.capacity))).trim()
+    setError(null)
+    try {
+      await backendPut(`/guidance/admin/tracks/${row.id}/capacity`, { capacity: raw === '' ? null : Number(raw) })
+      setNotice(`حُدّثت سعة ${row.title}.`)
+      capacity.retry()
+    } catch (err) {
+      setError(backendErrorMessage(err, 'تعذّر حفظ السعة.'))
+    }
+  }
+
+  async function notify(row: CapacityRow) {
+    setError(null)
+    try {
+      const result = await backendPost<{ notified: number }>(`/guidance/admin/tracks/${row.id}/waitlist/notify`, {})
+      setNotice(`أُبلغ ${result.notified.toLocaleString('ar-SA')} من قائمة انتظار ${row.title}.`)
+      capacity.retry()
+    } catch (err) {
+      setError(backendErrorMessage(err, 'تعذّر إبلاغ المنتظرين.'))
+    }
+  }
+
+  return (
+    <>
+      <p className="guidance-admin__muted">
+        السعة = اشتراكات قائمة في المسار يستطيع المرشدون خدمتها. المحجوز للدفع يُحتسب حتى تنقضي مهلته. اتركها فارغة بلا حدّ.
+      </p>
+      {error ? <p className="guidance-admin__alert" role="alert">{error}</p> : null}
+      {notice && !error ? <p className="guidance-admin__notice" role="status">{notice}</p> : null}
+      <DashboardResourceState state={capacity} emptyTitle="لا مسارات منشورة" emptyDescription="انشر مساراً من كتالوج الإرشاد أولاً." onRetry={capacity.retry}>
+        {(rows) => (
+          <>
+            {rows.map((row) => (
+              <Card className="guidance-editor__section" key={row.id}>
+                <div className="guidance-editor__section-head">
+                  <h2>{row.title}</h2>
+                  <Badge tone={row.seats === 'FULL' ? 'warning' : 'success'}>{seatLabel(row.seats)}</Badge>
+                </div>
+                <div className="guidance-editor__row">
+                  <span>المشغول: <strong>{row.used.toLocaleString('ar-SA')}</strong></span>
+                  <span>بالانتظار: <strong>{row.waiting.toLocaleString('ar-SA')}</strong></span>
+                  <InputField
+                    id={`cap-${row.id}`}
+                    label="السعة"
+                    type="number"
+                    min={0}
+                    placeholder="بلا حدّ"
+                    value={drafts[row.id] ?? (row.capacity === null ? '' : String(row.capacity))}
+                    onChange={(e) => setDrafts({ ...drafts, [row.id]: e.target.value })}
+                  />
+                  <div className="guidance-editor__row-actions">
+                    <Button size="sm" variant="secondary" onClick={() => save(row)}>حفظ السعة</Button>
+                    {row.waiting > 0 ? (
+                      <Button size="sm" variant="primary" disabled={row.seats === 'FULL'} onClick={() => notify(row)}>أبلغ المنتظرين</Button>
+                    ) : null}
+                  </div>
+                </div>
+              </Card>
+            ))}
+          </>
+        )}
+      </DashboardResourceState>
+    </>
+  )
+}
+
+// ─────────────────────────────── الاشتراكات ───────────────────────────────
+
+function EnrollmentsTab() {
+  const enrollments = useBackendResource<AdminEnrollmentRow[]>({
+    path: '/guidance/admin/enrollments',
+    initial: [],
+    isEmpty: (rows) => rows.length === 0,
+    errorMessage: 'تعذّر تحميل الاشتراكات.',
+  })
+  return (
+    <DashboardResourceState state={enrollments} emptyTitle="لا اشتراكات بعد" emptyDescription="تظهر هنا اشتراكات الطلاب فور بدء الدفع." onRetry={enrollments.retry}>
+      {(rows) => (
+        <Card className="guidance-admin__table-scroll">
+          <table className="guidance-admin__table">
+            <thead>
+              <tr>
+                <th>الطالب</th>
+                <th>المسار</th>
+                <th>الباقة</th>
+                <th>السعر</th>
+                <th>الحالة</th>
+                <th>التاريخ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    {r.student.fullName}
+                    <div className="guidance-admin__muted" dir="ltr">{r.student.email}</div>
+                  </td>
+                  <td>{r.track.title}</td>
+                  <td>{GUIDANCE_PACKAGE_TIER_LABELS[r.package.tier]}</td>
+                  <td>{priceLabel(r.price)} ريال</td>
+                  <td>{enrollmentStatusLabel(r.status)}</td>
+                  <td>{new Date(r.paidAt ?? r.createdAt).toLocaleDateString('ar-SA', { timeZone: 'Asia/Riyadh' })}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
+    </DashboardResourceState>
+  )
+}

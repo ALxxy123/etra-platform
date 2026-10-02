@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { BRAND } from '@etra/constants';
+import { csvList, isRecipientAllowed } from '../../config/guidance-preview';
 
 export interface MailMessage {
   to: string;
@@ -72,6 +73,13 @@ export class MailService {
    * المزوّد ربما قبل الرسالة قبل انقطاع الرد؛ فلا تُعاد تلقائياً.
    */
   async send(message: MailMessage, options: { throwOnUncertain?: boolean } = {}): Promise<boolean> {
+    if (!this.previewAllows(message.to)) {
+      this.logger.warn(
+        `معاينة الإرشاد: أُسقطت رسالة «${message.subject}» — المستلم خارج GUIDANCE_EMAIL_ALLOWLIST`,
+      );
+      return false;
+    }
+
     const sndrKey = this.config.get<string>('SNDR_API_KEY')?.trim();
     if (sndrKey) return this.sendViaSndr(sndrKey, message, options.throwOnUncertain);
 
@@ -88,6 +96,18 @@ export class MailService {
         'اضبط RESEND_API_KEY أو MAIL_WEBHOOK_URL.',
     );
     return false;
+  }
+
+  /**
+   * بيئة معاينة الإرشاد معزولة: لا بريد إلا لقائمة السماح. خارج المعاينة لا
+   * قيد. الحارس هنا لا في كل مُرسِل — كل بريد المنصة يمرّ بهذه الدالة.
+   */
+  private previewAllows(to: string): boolean {
+    if (String(this.config.get('GUIDANCE_PREVIEW')) !== 'true') return true;
+    return isRecipientAllowed(
+      to,
+      csvList(this.config.get<string>('GUIDANCE_EMAIL_ALLOWLIST')),
+    );
   }
 
   /**
