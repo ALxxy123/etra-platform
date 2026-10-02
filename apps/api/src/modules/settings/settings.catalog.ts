@@ -181,6 +181,35 @@ export const SETTINGS_CATALOG = {
     publicRead: false,
     label: 'أقصى عدد تقييمات إرشاد مكتملة لكل حساب خلال ٣٠ يوماً',
   },
+  // الجلسة التعريفية المجانية (١٥ دقيقة) — قيم تشغيلية تتغيّر بقرار لا بنشر.
+  'guidance.intro.cancelHours': {
+    schema: z.number().int().min(1).max(168),
+    default: 24,
+    group: 'guidance',
+    publicRead: false,
+    label: 'الإلغاء المجاني للجلسة التعريفية قبل الموعد بـ(ساعة)',
+  },
+  'guidance.intro.noShowCooldownDays': {
+    schema: z.number().int().min(0).max(365),
+    default: 30,
+    group: 'guidance',
+    publicRead: false,
+    label: 'منع الحجز المجاني بعد الغياب أو الإلغاء المتأخر (يوماً)',
+  },
+  'guidance.intro.dailyCap': {
+    schema: z.number().int().min(1).max(500),
+    default: 20,
+    group: 'guidance',
+    publicRead: false,
+    label: 'أقصى عدد جلسات تعريفية في اليوم الواحد',
+  },
+  'guidance.intro.minLeadHours': {
+    schema: z.number().int().min(0).max(72),
+    default: 3,
+    group: 'guidance',
+    publicRead: false,
+    label: 'أقل مهلة بين الحجز وموعد الجلسة التعريفية (ساعة)',
+  },
   'invoice.sellerName': {
     schema: z.string().trim().min(1).max(200),
     default: BRAND.legalName,

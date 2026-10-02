@@ -10,7 +10,6 @@ import {
   Put,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
 import { PERMISSIONS, ROLES } from '@etra/constants';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { Permissions } from '../../../common/decorators/permissions.decorator';
@@ -37,7 +36,6 @@ export class GuidanceAssessmentController {
   constructor(private readonly assessment: GuidanceAssessmentService) {}
 
   @Post()
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   start(@CurrentUser('id') userId: string, @Body() dto: StartGuidanceAssessmentDto) {
     return this.assessment.start(userId, dto);
   }

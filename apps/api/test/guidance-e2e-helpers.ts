@@ -1,3 +1,4 @@
+import type { INestApplication } from '@nestjs/common';
 import type request from 'supertest';
 import type { PrismaService } from '../src/database/prisma/prisma.service';
 import { registerAndVerify, unwrap } from './e2e-setup';
@@ -36,6 +37,31 @@ export async function accountAs(
       token = unwrap<{ accessToken: string }>(verified.body).accessToken;
     }
   }
+  return { token, id: user.id };
+}
+
+/**
+ * طالب بلا المرور بمسار التسجيل — لاختبارات تحتاج طلاباً كثيرين: حدّ معدّل
+ * التسجيل والدخول (429) حارسٌ صحيح لا نريد تعطيله. الرمز يُوقَّع بـ`TokensService`
+ * نفسه فيمرّ بـ`JwtStrategy` الحقيقي (الدور ونسخة الجلسة من القاعدة).
+ */
+export async function seededStudent(
+  app: INestApplication,
+  prisma: PrismaService,
+  email: string,
+  fullName = email,
+): Promise<{ token: string; id: string }> {
+  const { TokensService } = await import('../src/modules/auth/tokens.service');
+  const user = await prisma.user.create({
+    data: { email, fullName, role: 'STUDENT', status: 'ACTIVE', emailVerifiedAt: new Date() },
+  });
+  const token = app.get(TokensService).signAccessToken({
+    sub: user.id,
+    sessionVersion: user.sessionVersion,
+    email: user.email,
+    role: 'STUDENT',
+    fullName: user.fullName,
+  });
   return { token, id: user.id };
 }
 

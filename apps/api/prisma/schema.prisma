@@ -340,6 +340,10 @@ model User {
   guidanceAudits          GuidanceAudit[]        @relation("GuidanceAuditActor")
   guidanceAttempts        GuidanceAssessmentAttempt[] @relation("GuidanceAttemptUser")
   guidanceResults         GuidanceAssessmentResult[]  @relation("GuidanceResultUser")
+  guidanceIntroSlotsHosted  GuidanceIntroSlot[]    @relation("GuidanceIntroHost")
+  guidanceIntroSlotsCreated GuidanceIntroSlot[]    @relation("GuidanceIntroSlotCreator")
+  guidanceIntroBookings     GuidanceIntroBooking[] @relation("GuidanceIntroStudent")
+  guidanceIntroMarked       GuidanceIntroBooking[] @relation("GuidanceIntroMarker")
 
   @@index([role])
   @@index([status])
@@ -3149,4 +3153,74 @@ model GuidanceAssessmentResult {
 
   @@index([userId, createdAt])
   @@map("guidance_assessment_results")
+}
+
+// ═══════════════════════ «إرشاد إترا» — الجلسة التعريفية المجانية (١٥ دقيقة) ═══════════════════════
+//
+// فهارس جزئية مكتوبة يدوياً في SQL الهجرة:
+//   guidance_intro_bookings_slot_taken     — حجز نشط/مستهلك واحد لكل موعد
+//   guidance_intro_bookings_one_open       — حجز مفتوح واحد لكل طالب
+//   guidance_intro_bookings_one_completed  — جلسة مجانية مكتملة واحدة لكل حساب
+// عدم تداخل مواعيد المضيف وحدّ الجلسات اليومي يُحرسان بأقفال استشارية في المعاملة
+// (لا امتداد btree_gist: إنشاؤه على الإنتاج قد يتطلب صلاحيات لا يملكها دور الهجرات).
+
+enum GuidanceIntroStatus {
+  BOOKED
+  CANCELLED
+  LATE_CANCELLED
+  CANCELLED_BY_STAFF
+  COMPLETED
+  NO_SHOW
+}
+
+enum GuidanceIntroOutcome {
+  INTERESTED
+  UNDECIDED
+  NEEDS_FOUNDATION
+  NOT_FIT
+}
+
+/// موعد يفتحه مرشد (أو يفتحه الأدمن له) مدته ١٥ دقيقة.
+model GuidanceIntroSlot {
+  id          String    @id @default(uuid()) @db.Uuid
+  hostId      String    @db.Uuid
+  startAt     DateTime
+  endAt       DateTime
+  /// لا يراه إلا الطالب الحاجز والمضيف.
+  meetingUrl  String
+  createdById String    @db.Uuid
+  cancelledAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  host      User                   @relation("GuidanceIntroHost", fields: [hostId], references: [id], onDelete: Restrict)
+  createdBy User                   @relation("GuidanceIntroSlotCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  bookings  GuidanceIntroBooking[]
+
+  @@index([startAt, cancelledAt])
+  @@index([hostId, startAt])
+  @@map("guidance_intro_slots")
+}
+
+/// حجز الطالب للموعد، بسببه ونتيجته. التاريخ كله يبقى (لا حذف).
+model GuidanceIntroBooking {
+  id           String                @id @default(uuid()) @db.Uuid
+  slotId       String                @db.Uuid
+  userId       String                @db.Uuid
+  status       GuidanceIntroStatus   @default(BOOKED)
+  reason       String
+  outcome      GuidanceIntroOutcome?
+  outcomeNotes String?
+  markedById   String?               @db.Uuid
+  cancelledAt  DateTime?
+  markedAt     DateTime?
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+
+  slot     GuidanceIntroSlot @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  user     User              @relation("GuidanceIntroStudent", fields: [userId], references: [id], onDelete: Cascade)
+  markedBy User?             @relation("GuidanceIntroMarker", fields: [markedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([slotId])
+  @@map("guidance_intro_bookings")
 }
