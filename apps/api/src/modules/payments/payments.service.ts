@@ -61,6 +61,11 @@ import type { PrescoreResult } from "./providers/tabby/tabby.provider";
 import { PaymentGatewayRegistry } from "./payment-gateway.registry";
 import { TabbyCheckoutService } from "./tabby-checkout.service";
 import {
+  isSafeReturnPath,
+  PaymentProductRegistry,
+  paymentReturnPath,
+} from "./payment-products";
+import {
   buildAdminPaymentWhere,
   diagnosePayment,
   type AdminPaymentFilters,
@@ -142,6 +147,8 @@ export class PaymentsService {
      */
     @Optional() private readonly gateways?: PaymentGatewayRegistry,
     @Optional() private readonly tabbyCheckout?: TabbyCheckoutService,
+    /** منتجات خارج الدورات والاشتراكات (الإرشاد) — غيابه في اختبارات قائمة. */
+    @Optional() private readonly products?: PaymentProductRegistry,
   ) {}
 
   /**
@@ -489,6 +496,83 @@ export class PaymentsService {
       },
     });
 
+    const updated = await this.prisma.payment.update({
+      where: { id: payment.id },
+      data: { moyasarPaymentId: providerPaymentId },
+    });
+    return { payment: updated, paymentUrl };
+  }
+
+  /**
+   * دفعة لمنتج يملكه معالج مسجّل (`PaymentProductRegistry`) — الإرشاد أولاً.
+   *
+   * لا كوبونات ولا خصم طالب ولا تابي هنا: المنتج يحدّد سعره، والبوابة
+   * الأساسية وحدها. `link` يُنادى بعد إنشاء الصفّ وقبل فتح البوابة ليربط
+   * المنتجُ دفعته (في جدوله لا في `payments`) — ففشله لا يترك عميلاً دفع
+   * لشيء لا سجلّ له، وتُعلَّم الدفعة `FAILED`.
+   */
+  async createProductPayment(
+    userId: string,
+    input: {
+      kind: "guidance_package";
+      productId: string;
+      name: string;
+      amount: number;
+      description: string;
+      returnPath: string;
+      link: (payment: Payment) => Promise<void>;
+    },
+  ): Promise<{ payment: Payment; paymentUrl: string }> {
+    if (!this.products?.has(input.kind)) {
+      throw new Error(`لا معالج مسجّل لمنتج الدفع «${input.kind}»`);
+    }
+    if (!isSafeReturnPath(input.returnPath)) {
+      throw new Error(`مسار عودة غير آمن: ${input.returnPath}`);
+    }
+    const gateway = this.provider;
+    const payment = await this.prisma.payment.create({
+      data: {
+        userId,
+        type: "ONE_TIME",
+        status: "PENDING",
+        provider: gateway.name,
+        amount: input.amount,
+        currency: DEFAULT_CURRENCY,
+        description: input.description,
+        originalAmount: input.amount,
+        metadata: {
+          gateway: gateway.name,
+          product: input.kind,
+          productId: input.productId,
+          returnPath: input.returnPath,
+        },
+      },
+    });
+    try {
+      await input.link(payment);
+    } catch (error) {
+      await this.prisma.payment
+        .update({ where: { id: payment.id }, data: { status: "FAILED" } })
+        .catch(() => undefined);
+      throw error;
+    }
+
+    if (this.belowGatewayFloor(input.amount, gateway)) {
+      return this.settleFreeCheckout(payment);
+    }
+
+    const { providerPaymentId, paymentUrl } = await this.openGateway(
+      payment,
+      {
+        amount: input.amount,
+        currency: DEFAULT_CURRENCY,
+        description: input.description,
+        callbackUrl: this.callbackUrl(payment.id, input.returnPath),
+        metadata: { paymentId: payment.id },
+        productRef: { kind: input.kind, id: input.productId, name: input.name },
+      },
+      gateway,
+    );
     const updated = await this.prisma.payment.update({
       where: { id: payment.id },
       data: { moyasarPaymentId: providerPaymentId },
@@ -1105,7 +1189,10 @@ export class PaymentsService {
     const accessRemoved =
       !!payment.accessRevokedAt ||
       (await step("سحب الوصول", async () => {
-        if (payment.type === "ONE_TIME" && payment.courseId) {
+        const product = this.products?.forPayment(payment);
+        if (product) {
+          await product.revoke(payment);
+        } else if (payment.type === "ONE_TIME" && payment.courseId) {
           await this.enrollments.revokeAfterRefund(
             payment.userId,
             payment.courseId,
@@ -1664,15 +1751,16 @@ export class PaymentsService {
     return this.config.get<string>("WEB_ORIGIN") ?? "http://localhost:3000";
   }
 
-  private callbackUrl(paymentId: string): string {
-    return `${this.webOrigin()}/payment/callback?paymentId=${paymentId}`;
+  private callbackUrl(paymentId: string, returnPath = "/payment/callback"): string {
+    return `${this.webOrigin()}${returnPath}?paymentId=${paymentId}`;
   }
 
   /** صفحة نتيجة الدفع في الواجهة، بالحالة النهائية جاهزة للعرض. */
   resultUrl(payment: Payment): string {
     const web =
       this.config.get<string>("WEB_ORIGIN") ?? "http://localhost:3000";
-    return `${web}/payment/callback?paymentId=${payment.id}&status=${payment.status.toLowerCase()}`;
+    const path = paymentReturnPath(payment) ?? "/payment/callback";
+    return `${web}${path}?paymentId=${payment.id}&status=${payment.status.toLowerCase()}`;
   }
 
   /**
@@ -1701,10 +1789,17 @@ export class PaymentsService {
     if (!paid) {
       if (payment.status === "PAID" || payment.status === "FAILED")
         return payment;
-      return this.prisma.payment.update({
+      const failedPayment = await this.prisma.payment.update({
         where: { id: payment.id },
         data: { status: "FAILED" },
       });
+      // تحرير ما حجزه المنتج — فشله لا يغيّر حقيقة أن الدفع فشل.
+      await Promise.resolve()
+        .then(() => this.products?.forPayment(payment)?.failed?.(failedPayment))
+        .catch((error: unknown) =>
+          this.logger.error(`فشل الدفعة ${payment.id}: معالج المنتج: ${String(error)}`),
+        );
+      return failedPayment;
     }
     if (payment.status === "PAID" && !payment.settlementPending) return payment;
     const updated = await this.prisma.payment.update({
@@ -1727,7 +1822,10 @@ export class PaymentsService {
     };
     if (!payment.accessGrantedAt)
       await step("منح الوصول", async () => {
-        if (payment.type === "ONE_TIME" && payment.courseId) {
+        const product = this.products?.forPayment(payment);
+        if (product) {
+          await product.grant(updated);
+        } else if (payment.type === "ONE_TIME" && payment.courseId) {
           await this.enrollments.enrollAfterPayment(
             payment.userId,
             payment.courseId,

@@ -57,6 +57,7 @@ import { GuidanceKillSwitchGuard } from './modules/guidance/core/guidance-kill-s
 import { GuidanceCatalogModule } from './modules/guidance/catalog/guidance-catalog.module';
 import { GuidanceAssessmentModule } from './modules/guidance/assessment/guidance-assessment.module';
 import { GuidanceIntroModule } from './modules/guidance/intro/guidance-intro.module';
+import { GuidancePackagesModule } from './modules/guidance/packages/guidance-packages.module';
 
 @Module({
   imports: [
@@ -121,6 +122,7 @@ import { GuidanceIntroModule } from './modules/guidance/intro/guidance-intro.mod
     GuidanceCatalogModule,
     GuidanceAssessmentModule,
     GuidanceIntroModule,
+    GuidancePackagesModule,
   ],
   controllers: [AppController],
   providers: [

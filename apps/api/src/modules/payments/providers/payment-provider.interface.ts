@@ -49,7 +49,7 @@ export interface PaymentLineItem {
  * البوابات الأخرى (Moyasar/Mock) تتجاهله.
  */
 export interface PaymentProductRef {
-  kind: 'course' | 'subscription';
+  kind: 'course' | 'subscription' | 'guidance_package';
   /** معرّف الدورة، أو اسم خطة الاشتراك (MONTHLY/YEARLY) */
   id: string;
   name: string;

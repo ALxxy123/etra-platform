@@ -210,6 +210,14 @@ export const SETTINGS_CATALOG = {
     publicRead: false,
     label: 'أقل مهلة بين الحجز وموعد الجلسة التعريفية (ساعة)',
   },
+  // مقعد المسار محجوز لمن بدأ الدفع هذه المدة، ثم يعود متاحاً لغيره.
+  'guidance.checkout.holdMinutes': {
+    schema: z.number().int().min(5).max(180),
+    default: 30,
+    group: 'guidance',
+    publicRead: false,
+    label: 'مدة حجز مقعد المسار أثناء الدفع (دقيقة)',
+  },
   'invoice.sellerName': {
     schema: z.string().trim().min(1).max(200),
     default: BRAND.legalName,

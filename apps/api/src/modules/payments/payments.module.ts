@@ -19,6 +19,7 @@ import { StreamPayProvider } from './providers/streampay.provider';
 import { TabbyProvider } from './providers/tabby/tabby.provider';
 import { PaymentGatewayRegistry } from './payment-gateway.registry';
 import { TabbyCheckoutService } from './tabby-checkout.service';
+import { PaymentProductRegistry } from './payment-products';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { TabbyCheckoutService } from './tabby-checkout.service';
     TabbyProvider,
     PaymentGatewayRegistry,
     TabbyCheckoutService,
+    PaymentProductRegistry,
     {
       provide: PAYMENT_PROVIDER,
       useFactory: (
@@ -68,6 +70,6 @@ import { TabbyCheckoutService } from './tabby-checkout.service';
       ],
     },
   ],
-  exports: [PaymentsService, ManualPaymentsService],
+  exports: [PaymentsService, ManualPaymentsService, PaymentProductRegistry],
 })
 export class PaymentsModule {}

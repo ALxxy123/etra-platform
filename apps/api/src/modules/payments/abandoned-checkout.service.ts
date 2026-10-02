@@ -6,6 +6,7 @@ import { MailService } from '../mail/mail.service';
 import { abandonedCheckoutEmail } from '../mail/mail.templates';
 import { MessagingService } from '../notifications/messaging.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { paymentProductKind } from './payment-products';
 
 /** لا نذكّر قبل ساعتين: العميل قد يكون ما زال في صفحة الدفع. */
 const MIN_AGE_MS = 2 * 60 * 60 * 1000;
@@ -59,6 +60,9 @@ export class AbandonedCheckoutService {
       // مرة واحدة لكل عملية: التذكير المتكرّر يُقرأ إلحاحاً، ويكلّف اشتراك
       // البريد سمعته لدى مزوّدي البريد.
       if (metadata.abandonedReminderAt) continue;
+      // منتجات المعالجات (الإرشاد) لها مسارها ومقعد محجوز بمهلة — رابط
+      // «أكمل الشراء» هنا يقود للمعسكرات، فلا تذكير عام لها.
+      if (paymentProductKind(payment)) continue;
       if (!payment.user?.email) continue;
 
       const description =

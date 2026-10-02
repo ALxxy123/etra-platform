@@ -344,6 +344,11 @@ model User {
   guidanceIntroSlotsCreated GuidanceIntroSlot[]    @relation("GuidanceIntroSlotCreator")
   guidanceIntroBookings     GuidanceIntroBooking[] @relation("GuidanceIntroStudent")
   guidanceIntroMarked       GuidanceIntroBooking[] @relation("GuidanceIntroMarker")
+  guidancePackageVersionsCreated   GuidancePackageVersion[] @relation("GuidancePackageVersionAuthor")
+  guidancePackageVersionsPublished GuidancePackageVersion[] @relation("GuidancePackageVersionPublisher")
+  guidanceEnrollments              GuidanceEnrollment[]     @relation("GuidanceEnrollmentStudent")
+  guidanceLedgerActions            GuidanceCreditLedger[]   @relation("GuidanceLedgerActor")
+  guidanceWaitlist                 GuidanceWaitlistEntry[]  @relation("GuidanceWaitlistStudent")
 
   @@index([role])
   @@index([status])
@@ -1108,6 +1113,8 @@ model Payment {
   redemption   CouponRedemption?
   refundAudits PaymentRefundAudit[]
   manualAudits ManualPaymentAudit[]
+  /// علاقة عكسية فقط — لا عمود في `payments`؛ المفتاح في جدول الإرشاد.
+  guidanceLink GuidanceEnrollmentPayment? @relation("GuidancePaymentLink")
 
   @@index([userId])
   @@index([status])
@@ -2794,12 +2801,16 @@ model GuidanceTrack {
   title   String
   family  GuidanceTrackFamily
   summary String?
+  /// مقاعد الاشتراكات القائمة على المسار (سعة المرشدين)؛ `null` بلا حدّ.
+  enrollmentCapacity Int?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  versions GuidanceTrackVersion[]
+  versions    GuidanceTrackVersion[]
+  enrollments GuidanceEnrollment[]
+  waitlist    GuidanceWaitlistEntry[]
 
   @@index([slug])
   @@index([deletedAt])
@@ -2861,6 +2872,7 @@ model GuidanceTrackVersion {
   milestones    GuidanceMilestone[]
   attempts      GuidanceAssessmentAttempt[]
   results       GuidanceAssessmentResult[]
+  enrollments   GuidanceEnrollment[]
 
   @@unique([trackId, version])
   @@index([status])
@@ -3150,6 +3162,7 @@ model GuidanceAssessmentResult {
   attempt      GuidanceAssessmentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
   user         User                      @relation("GuidanceResultUser", fields: [userId], references: [id], onDelete: Cascade)
   trackVersion GuidanceTrackVersion      @relation(fields: [trackVersionId], references: [id], onDelete: Restrict)
+  enrollments  GuidanceEnrollment[]
 
   @@index([userId, createdAt])
   @@map("guidance_assessment_results")
@@ -3223,4 +3236,241 @@ model GuidanceIntroBooking {
   @@index([userId, status])
   @@index([slotId])
   @@map("guidance_intro_bookings")
+}
+
+// ═══════════════════════ «إرشاد إترا» — الباقات والاشتراك ودفتر الاستحقاقات ═══════════════════════
+//
+// فهارس جزئية وقيود مكتوبة يدوياً في SQL الهجرة:
+//   guidance_packages_slug_live                — slug فريد بين غير المؤرشفة
+//   guidance_package_versions_one_published    — إصدار منشور واحد لكل باقة
+//   guidance_package_versions_one_draft        — مسودة واحدة لكل باقة
+//   guidance_enrollments_one_live              — اشتراك حيّ واحد لكل طالب في المسار
+//   guidance_ledger_one_settlement             — الحجز يُستهلك أو يُحرَّر مرة واحدة
+//   guidance_waitlist_one_waiting              — انتظار واحد لكل طالب في المسار
+//   CHECK guidance_balances_within_granted     — reserved + consumed ≤ granted، والكل ≥ ٠
+
+enum GuidancePackageTier {
+  BASIC
+  PRO
+  ULTIMATE
+}
+
+enum GuidancePackageVersionStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+}
+
+enum GuidanceEnrollmentStatus {
+  PENDING_PAYMENT
+  PENDING_MATCH
+  DIAGNOSIS
+  ACTIVE
+  PAUSED
+  COMPLETED
+  EXPIRED
+  CANCELLED
+}
+
+enum GuidancePaymentPurpose {
+  PURCHASE
+  UPGRADE
+  RENEWAL
+  REPURCHASE
+}
+
+enum GuidanceEnrollmentPaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum GuidanceLedgerEntryType {
+  GRANT
+  RESERVE
+  CONSUME
+  RELEASE
+  REVOKE
+}
+
+enum GuidanceWaitlistStatus {
+  WAITING
+  NOTIFIED
+  CANCELLED
+  CONVERTED
+}
+
+/// الباقة هويّة ثابتة (Basic/Pro/Ultimate)، وسعرها واستحقاقاتها في إصداراتها.
+model GuidancePackage {
+  id          String              @id @default(uuid()) @db.Uuid
+  slug        String
+  name        String
+  tier        GuidancePackageTier
+  description String?
+  sortOrder   Int                 @default(0)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  /// أرشفة: تختفي من البيع، ويبقى ما بيع منها كما هو.
+  archivedAt  DateTime?
+
+  versions    GuidancePackageVersion[]
+  enrollments GuidanceEnrollment[]
+  waitlist    GuidanceWaitlistEntry[]
+
+  @@index([archivedAt, sortOrder])
+  @@map("guidance_packages")
+}
+
+/// إصدار الباقة: المنشور لا يُعدَّل — التعديل إصدار جديد، والقائم على لقطته.
+model GuidancePackageVersion {
+  id            String                       @id @default(uuid()) @db.Uuid
+  packageId     String                       @db.Uuid
+  version       Int
+  status        GuidancePackageVersionStatus @default(DRAFT)
+  price         Decimal                      @db.Decimal(10, 2)
+  currency      String                       @default("SAR")
+  durationWeeks Int
+  summary       String
+  outcome       String
+  /// [{ key, value }] — مفاتيح `GUIDANCE_ENTITLEMENTS`.
+  entitlements  Json
+  createdById   String                       @db.Uuid
+  publishedById String?                      @db.Uuid
+  publishedAt   DateTime?
+  retiredAt     DateTime?
+  createdAt     DateTime                     @default(now())
+  updatedAt     DateTime                     @updatedAt
+
+  package     GuidancePackage      @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  createdBy   User                 @relation("GuidancePackageVersionAuthor", fields: [createdById], references: [id], onDelete: Restrict)
+  publishedBy User?                @relation("GuidancePackageVersionPublisher", fields: [publishedById], references: [id], onDelete: SetNull)
+  enrollments GuidanceEnrollment[]
+
+  @@unique([packageId, version])
+  @@index([status])
+  @@map("guidance_package_versions")
+}
+
+/// اشتراك الطالب: المسار وإصداره، والباقة وإصدارها، ولقطة الاستحقاقات عند الشراء.
+/// مدة التعلّم لا تبدأ هنا — تبدأ عند تفعيل الخطة (AC-03).
+model GuidanceEnrollment {
+  id                  String                   @id @default(uuid()) @db.Uuid
+  userId              String                   @db.Uuid
+  trackId             String                   @db.Uuid
+  trackVersionId      String                   @db.Uuid
+  packageId           String                   @db.Uuid
+  packageVersionId    String                   @db.Uuid
+  assessmentResultId  String?                  @db.Uuid
+  status              GuidanceEnrollmentStatus @default(PENDING_PAYMENT)
+  /// مفتاح منع التكرار من المتصفّح لمحاولة الشراء — نقرتان على «ادفع» اشتراك واحد.
+  checkoutKey         String?                  @unique
+  /// [{ key, value }] كما كانت في إصدار الباقة لحظة الشراء.
+  entitlementSnapshot Json
+  /// المقعد محجوز للدفع حتى هذه اللحظة؛ بعدها لا يُحتسب في السعة.
+  holdExpiresAt       DateTime?
+  paidAt              DateTime?
+  startsAt            DateTime?
+  endsAt              DateTime?
+  cancelledAt         DateTime?
+  cancelReason        String?
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+
+  user             User                         @relation("GuidanceEnrollmentStudent", fields: [userId], references: [id], onDelete: Restrict)
+  track            GuidanceTrack                @relation(fields: [trackId], references: [id], onDelete: Restrict)
+  trackVersion     GuidanceTrackVersion         @relation(fields: [trackVersionId], references: [id], onDelete: Restrict)
+  package          GuidancePackage              @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  packageVersion   GuidancePackageVersion       @relation(fields: [packageVersionId], references: [id], onDelete: Restrict)
+  assessmentResult GuidanceAssessmentResult?    @relation(fields: [assessmentResultId], references: [id], onDelete: SetNull)
+  payments         GuidanceEnrollmentPayment[]
+  balances         GuidanceEntitlementBalance[]
+  ledger           GuidanceCreditLedger[]
+
+  @@index([userId, status])
+  @@index([trackId, status])
+  @@map("guidance_enrollments")
+}
+
+/// الوسيط بين الاشتراك والدفعة العامة — `Payment` لا يعرف الإرشاد.
+model GuidanceEnrollmentPayment {
+  id             String                          @id @default(uuid()) @db.Uuid
+  enrollmentId   String                          @db.Uuid
+  paymentId      String                          @unique @db.Uuid
+  purpose        GuidancePaymentPurpose
+  amount         Decimal                         @db.Decimal(10, 2)
+  status         GuidanceEnrollmentPaymentStatus @default(PENDING)
+  idempotencyKey String                          @unique
+  createdAt      DateTime                        @default(now())
+  updatedAt      DateTime                        @updatedAt
+
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  payment    Payment            @relation("GuidancePaymentLink", fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([enrollmentId])
+  @@map("guidance_enrollment_payments")
+}
+
+/// رصيد مفتاح «عدّاد» واحد في اشتراك واحد — يُقفل صفّه في كل عملية.
+model GuidanceEntitlementBalance {
+  id           String   @id @default(uuid()) @db.Uuid
+  enrollmentId String   @db.Uuid
+  key          String
+  granted      Int      @default(0)
+  reserved     Int      @default(0)
+  consumed     Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  enrollment GuidanceEnrollment     @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  ledger     GuidanceCreditLedger[]
+
+  @@unique([enrollmentId, key])
+  @@map("guidance_entitlement_balances")
+}
+
+/// دفتر للإضافة فقط. كل عملية بمفتاح منع تكرار فريد، والاستهلاك والتحرير
+/// مربوطان بقيد الحجز.
+model GuidanceCreditLedger {
+  id             String                  @id @default(uuid()) @db.Uuid
+  enrollmentId   String                  @db.Uuid
+  balanceId      String                  @db.Uuid
+  key            String
+  type           GuidanceLedgerEntryType
+  quantity       Int
+  idempotencyKey String                  @unique
+  /// قيد RESERVE الذي يُغلقه هذا الاستهلاك أو التحرير.
+  reservationId  String?                 @db.Uuid
+  reason         String?
+  actorId        String?                 @db.Uuid
+  createdAt      DateTime                @default(now())
+
+  enrollment  GuidanceEnrollment         @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  balance     GuidanceEntitlementBalance @relation(fields: [balanceId], references: [id], onDelete: Restrict)
+  reservation GuidanceCreditLedger?      @relation("GuidanceLedgerReservation", fields: [reservationId], references: [id], onDelete: Restrict)
+  settlements GuidanceCreditLedger[]     @relation("GuidanceLedgerReservation")
+  actor       User?                      @relation("GuidanceLedgerActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([enrollmentId, createdAt])
+  @@index([balanceId])
+  @@map("guidance_credit_ledger")
+}
+
+/// قائمة الانتظار حين يمتلئ المسار — لا دفع قبل توفّر مقعد (AC-03).
+model GuidanceWaitlistEntry {
+  id         String                 @id @default(uuid()) @db.Uuid
+  userId     String                 @db.Uuid
+  trackId    String                 @db.Uuid
+  packageId  String?                @db.Uuid
+  status     GuidanceWaitlistStatus @default(WAITING)
+  notifiedAt DateTime?
+  createdAt  DateTime               @default(now())
+  updatedAt  DateTime               @updatedAt
+
+  user    User             @relation("GuidanceWaitlistStudent", fields: [userId], references: [id], onDelete: Cascade)
+  track   GuidanceTrack    @relation(fields: [trackId], references: [id], onDelete: Restrict)
+  package GuidancePackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+
+  @@index([trackId, status, createdAt])
+  @@map("guidance_waitlist_entries")
 }

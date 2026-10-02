@@ -8,6 +8,8 @@ import {
   GUIDANCE_QUESTION_KINDS,
   GUIDANCE_EVIDENCE_TYPES,
   GUIDANCE_INTRO_OUTCOMES,
+  GUIDANCE_PACKAGE_TIERS,
+  GUIDANCE_ENROLLMENT_STATUSES,
   GUIDANCE_INTRO_STATUSES,
   GUIDANCE_TRACK_FAMILIES,
 } from '@etra/validators';
@@ -44,6 +46,8 @@ describe('مفردات الإرشاد متطابقة بين المخطط وال�
     ['GuidanceAttemptStage', GUIDANCE_ATTEMPT_STAGES],
     ['GuidanceIntroStatus', GUIDANCE_INTRO_STATUSES],
     ['GuidanceIntroOutcome', GUIDANCE_INTRO_OUTCOMES],
+    ['GuidancePackageTier', GUIDANCE_PACKAGE_TIERS],
+    ['GuidanceEnrollmentStatus', GUIDANCE_ENROLLMENT_STATUSES],
   ] as const)('%s', (name, values) => {
     expect(prismaEnum(name)).toEqual([...values]);
   });
@@ -76,6 +80,15 @@ describe('ما لا يعبّر عنه Prisma باقٍ في الهجرات', () =
     'guidance_intro_bookings_one_open',
     'guidance_intro_bookings_one_completed',
     'guidance_intro_slots_fifteen_minutes',
+    'guidance_packages_slug_live',
+    'guidance_package_versions_one_published',
+    'guidance_package_versions_one_draft',
+    'guidance_enrollments_one_live',
+    'guidance_ledger_one_settlement',
+    'guidance_waitlist_one_waiting',
+    'guidance_balances_within_granted',
+    'guidance_ledger_reservation_link',
+    'guidance_enrollments_paid_beyond_pending',
   ])('%s', (name) => {
     expect(allSql).toContain(`"${name}"`);
     // لا هجرة لاحقة تُسقطه
