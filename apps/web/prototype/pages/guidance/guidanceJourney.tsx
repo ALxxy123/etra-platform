@@ -5,7 +5,6 @@ import {
   GUIDANCE_CRITERION_LEVELS,
   GUIDANCE_ENROLLMENT_STATUS_LABELS,
   GUIDANCE_PLAN_STATUS_LABELS,
-  type GuidanceEvidenceType,
 } from '@etra/validators'
 import { Badge } from '../../components/Badge/Badge'
 import { Button } from '../../components/Button/Button'
@@ -27,7 +26,6 @@ import {
   loadText,
   lockedInPlan,
   moveItem,
-  needsCommit,
   planPayload,
   toggleItem,
   type DraftItem,
@@ -40,6 +38,8 @@ import {
 } from '../../lib/guidanceJourney'
 import { useBackendResource } from '../../lib/useBackendResource'
 import { BriefSummary } from './BriefSummary'
+import { EvidenceForm, EvidenceList } from './GuidanceEvidence'
+import { MentorProgressPanel } from './guidanceProgress'
 import './admin-guidance.css'
 
 /**
@@ -63,28 +63,6 @@ function Steps({ items }: { items: { label: string; done: boolean }[] }) {
         </li>
       ))}
     </ol>
-  )
-}
-
-function EvidenceList({ submission }: { submission: SubmissionView }) {
-  return (
-    <ul className="guidance-admin__list">
-      {submission.evidence.map((e, i) => (
-        <li key={i}>
-          {EVIDENCE_LABEL[e.type]}:{' '}
-          <bdi>
-            <a href={e.url} target="_blank" rel="noreferrer noopener" dir="ltr">{e.url}</a>
-          </bdi>
-          {e.commitSha ? (
-            <>
-              {' · '}
-              <code dir="ltr">commit {e.commitSha.slice(0, 10)}</code>
-            </>
-          ) : null}
-          {e.note ? ` — ${e.note}` : null}
-        </li>
-      ))}
-    </ul>
   )
 }
 
@@ -317,6 +295,9 @@ export function StudentGuidancePlanPage() {
                     <p>{active.summary}</p>
                     <PlanItems plan={active} />
                     <p className="guidance-admin__muted">{loadText(active.load, j.durationWeeks)}</p>
+                    <div>
+                      <Button variant="primary" to={`/student/guidance/${encodeURIComponent(enrollmentId)}/milestones`}>افتح مراحلي</Button>
+                    </div>
                   </Card>
                 ) : null}
               </>
@@ -325,64 +306,6 @@ export function StudentGuidancePlanPage() {
         </DashboardResourceState>
       </div>
     </Container>
-  )
-}
-
-function EvidenceForm({
-  rows,
-  setRows,
-  allowed,
-  note,
-  setNote,
-  busy,
-  onSubmit,
-}: {
-  rows: EvidenceRow[]
-  setRows: (rows: EvidenceRow[]) => void
-  allowed: GuidanceEvidenceType[]
-  note: string
-  setNote: (note: string) => void
-  busy: boolean
-  onSubmit: () => void
-}) {
-  const update = (index: number, patch: Partial<EvidenceRow>) => setRows(rows.map((r, i) => (i === index ? { ...r, ...patch } : r)))
-  return (
-    <fieldset className="guidance-editor__nested">
-      <legend style={{ fontWeight: 800 }}>تسليمك</legend>
-      {rows.map((row, i) => (
-        <div className="guidance-editor__row" key={i}>
-          <SelectField id={`ev-type-${i}`} label="نوع الدليل" value={row.type} onChange={(e) => update(i, { type: e.target.value as GuidanceEvidenceType })}>
-            {allowed.map((t) => <option key={t} value={t}>{EVIDENCE_LABEL[t]}</option>)}
-          </SelectField>
-          <InputField id={`ev-url-${i}`} label="الرابط (https)" dir="ltr" value={row.url} onChange={(e) => update(i, { url: e.target.value })} />
-          {needsCommit(row.type) ? (
-            <InputField
-              id={`ev-sha-${i}`}
-              label="معرّف commit"
-              hint="يثبت النسخة التي تُقيَّم — رابط المستودع وحده يتغيّر"
-              dir="ltr"
-              value={row.commitSha}
-              onChange={(e) => update(i, { commitSha: e.target.value })}
-            />
-          ) : null}
-          {rows.length > 1 ? (
-            <div className="guidance-editor__row-actions">
-              <Button size="sm" variant="ghost" onClick={() => setRows(rows.filter((_, j) => j !== i))}>إزالة</Button>
-            </div>
-          ) : null}
-        </div>
-      ))}
-      <div>
-        <Button size="sm" variant="secondary" disabled={rows.length >= 10} onClick={() => setRows([...rows, emptyEvidence(allowed[0])])}>
-          دليل آخر
-        </Button>
-      </div>
-      <TextAreaField id="ev-note" label="ملاحظة للمرشد (اختيارية)" value={note} onChange={(e) => setNote(e.target.value)} />
-      <p className="guidance-admin__muted">التسليم لا يُعدَّل بعد إرساله.</p>
-      <div>
-        <Button variant="primary" disabled={busy} onClick={onSubmit}>{busy ? 'جارٍ التسليم…' : 'سلّم التحدي'}</Button>
-      </div>
-    </fieldset>
   )
 }
 
@@ -451,6 +374,7 @@ export function MentorGuidanceJourneyPage() {
                 </Card>
                 <BaselinePanel journey={j} busy={busy} act={act} />
                 <PlanPanel journey={j} busy={busy} act={act} />
+                {j.plans.some((p) => p.status === 'ACTIVE') ? <MentorProgressPanel enrollmentId={j.enrollmentId} canAct={j.status === 'ACTIVE'} /> : null}
               </>
             ) : null
           }

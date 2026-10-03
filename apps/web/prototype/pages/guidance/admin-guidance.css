@@ -66,3 +66,30 @@
 .guidance-journey__steps li.is-done > span:first-child { background: #16a34a; color: #fff; }
 .guidance-journey__plan { margin: 0; padding-inline-start: 22px; display: grid; gap: 10px; }
 .guidance-journey__plan li { display: grid; gap: 2px; line-height: 1.7; }
+
+/* مراحل الخطة: قائمة المراحل بحالاتها، وشريط التقدّم، ومحتوى المرحلة. */
+.guidance-progress__bar { display: grid; gap: 6px; font-weight: 800; }
+.guidance-progress__bar progress { width: 100%; height: 10px; border: 0; border-radius: 999px; overflow: hidden; background: #efeaf9; accent-color: var(--color-primary, #5234b7); }
+.guidance-progress__bar progress::-webkit-progress-bar { background: #efeaf9; }
+.guidance-progress__bar progress::-webkit-progress-value { background: var(--color-primary, #5234b7); border-radius: 999px; }
+.guidance-progress__bar progress::-moz-progress-bar { background: var(--color-primary, #5234b7); border-radius: 999px; }
+.guidance-progress__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.guidance-progress__list > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px; border: 1px solid #ece7f5; border-radius: 12px; background: #fcfbfe; }
+.guidance-progress__list > li.is-locked { opacity: 0.72; }
+.guidance-progress__list > li.is-passed { border-color: #bbf7d0; background: #f0fdf4; }
+.guidance-progress__list > li.is-changes-requested { border-color: #fcd9a8; background: #fffaf2; }
+.guidance-progress__index { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 999px; background: #efeaf9; color: var(--color-primary, #5234b7); font-weight: 800; font-size: 13px; }
+.guidance-progress__list > li.is-passed .guidance-progress__index { background: #16a34a; color: #fff; }
+.guidance-progress__body { display: grid; gap: 2px; min-width: 0; line-height: 1.7; font-size: 14px; }
+.guidance-progress__title { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.guidance-progress__title strong { font-size: 15px; overflow-wrap: anywhere; }
+.guidance-progress__section { display: grid; gap: 4px; }
+.guidance-progress__section h3 { margin: 0; font-size: 14.5px; font-weight: 800; color: var(--color-primary, #5234b7); }
+.guidance-progress__text { margin: 0; white-space: pre-line; line-height: 1.9; overflow-wrap: anywhere; }
+.guidance-progress__attempt { display: grid; gap: 8px; padding: 12px; border: 1px solid #ece7f5; border-radius: 12px; background: #fcfbfe; overflow-wrap: anywhere; }
+.guidance-progress__attempt + .guidance-progress__attempt, details > .guidance-progress__attempt { margin-top: 8px; }
+
+@media (max-width: 480px) {
+  .guidance-progress__list > li { grid-template-columns: auto minmax(0, 1fr); }
+  .guidance-progress__list > li > a, .guidance-progress__list > li > button { grid-column: 1 / -1; justify-self: stretch; }
+}

@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
+import { removeGuidanceEnrollment } from './guidance-verify-cleanup.mjs';
 
 const require = createRequire(new URL('../apps/api/package.json', import.meta.url));
 const { PrismaClient } = require('@prisma/client');
@@ -256,24 +257,8 @@ try {
   throw error;
 } finally {
   await browser?.close();
-  if (enrollment) {
-    // الخطة المعتمدة مجمّدة بالمُشغّل: تُعاد مسودة قبل حذفها، واحدة واحدة.
-    for (const plan of await prisma.guidancePlan.findMany({ where: { enrollmentId: enrollment.id } })) {
-      await prisma.guidancePlan.update({ where: { id: plan.id }, data: { status: 'DRAFT' } });
-      await prisma.guidancePlanItem.deleteMany({ where: { planId: plan.id } });
-      await prisma.guidancePlan.delete({ where: { id: plan.id } });
-    }
-    const submissions = await prisma.guidanceSubmission.findMany({ where: { enrollmentId: enrollment.id }, select: { id: true } });
-    await prisma.guidanceReview.deleteMany({ where: { submissionId: { in: submissions.map((s) => s.id) } } });
-    await prisma.guidanceSubmission.deleteMany({ where: { enrollmentId: enrollment.id } });
-    await prisma.guidanceSession.deleteMany({ where: { enrollmentId: enrollment.id } });
-    await prisma.guidanceCreditLedger.deleteMany({ where: { enrollmentId: enrollment.id, reservationId: { not: null } } });
-    await prisma.guidanceCreditLedger.deleteMany({ where: { enrollmentId: enrollment.id } });
-    await prisma.guidanceEntitlementBalance.deleteMany({ where: { enrollmentId: enrollment.id } });
-    await prisma.guidanceMentorAssignment.deleteMany({ where: { enrollmentId: enrollment.id } });
-    await prisma.guidanceAudit.deleteMany({ where: { OR: [{ entityId: enrollment.id }, { actorId: { in: userIds } }] } });
-    await prisma.guidanceEnrollment.deleteMany({ where: { id: enrollment.id } });
-  }
+  // اعتماد الخطة يُنشئ حالات المراحل وسجلّ انتقالاتها — يحذفها المساعد المشترك.
+  if (enrollment) await removeGuidanceEnrollment(prisma, enrollment.id, { userIds, dbUrl });
   if (mentorProfile) {
     await prisma.guidanceMentorSlot.deleteMany({ where: { mentorId: mentorProfile.id } });
     await prisma.guidanceMentorTrack.deleteMany({ where: { mentorId: mentorProfile.id } });

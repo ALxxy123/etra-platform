@@ -29,7 +29,7 @@ assert.ok(secret, "JWT_ACCESS_SECRET in apps/api/.env");
 
 const availability = await (await fetch(`${api}/api/guidance-availability`)).json();
 assert.equal(availability.data?.available, false, "guidance must be OFF for this check (no GUIDANCE_PREVIEW)");
-for (const path of ["/api/guidance/plans", "/api/guidance/tracks", "/api/guidance/admin/mentors", "/api/guidance/admin/matching", "/api/guidance/mentor/students"]) {
+for (const path of ["/api/guidance/plans", "/api/guidance/tracks", "/api/guidance/admin/mentors", "/api/guidance/admin/matching", "/api/guidance/mentor/students", "/api/guidance/mentor/reviews", "/api/guidance/admin/appeals"]) {
   assert.equal((await fetch(`${api}${path}`)).status, 404, `${path} must be 404`);
 }
 
@@ -47,9 +47,9 @@ function sign(user, role) {
 
 const CASES = [
   { role: null, pages: ["/guidance", "/guidance/plans", "/guidance/start", "/guidance/intro"], home: "/" },
-  { role: "STUDENT", pages: ["/student/guidance", "/student/guidance/00000000-0000-4000-8000-000000000000", "/student/guidance/00000000-0000-4000-8000-000000000000/plan", "/guidance/plans"], home: "/student" },
-  { role: "MENTOR", pages: ["/mentor/guidance/intro", "/mentor/guidance/students", "/mentor/guidance/students/00000000-0000-4000-8000-000000000000", "/mentor/guidance/sessions"], home: "/mentor" },
-  { role: "ADMIN", pages: ["/admin/guidance", "/admin/guidance/packages", "/admin/guidance/mentors", "/admin/guidance/matching", "/admin/guidance/sessions"], home: "/admin" },
+  { role: "STUDENT", pages: ["/student/guidance", "/student/guidance/00000000-0000-4000-8000-000000000000", "/student/guidance/00000000-0000-4000-8000-000000000000/plan", "/student/guidance/00000000-0000-4000-8000-000000000000/milestones", "/student/guidance/00000000-0000-4000-8000-000000000000/milestones/00000000-0000-4000-8000-000000000000", "/guidance/plans"], home: "/student" },
+  { role: "MENTOR", pages: ["/mentor/guidance/intro", "/mentor/guidance/students", "/mentor/guidance/students/00000000-0000-4000-8000-000000000000", "/mentor/guidance/sessions", "/mentor/guidance/reviews", "/mentor/guidance/reviews/00000000-0000-4000-8000-000000000000"], home: "/mentor" },
+  { role: "ADMIN", pages: ["/admin/guidance", "/admin/guidance/packages", "/admin/guidance/mentors", "/admin/guidance/matching", "/admin/guidance/sessions", "/admin/guidance/appeals"], home: "/admin" },
 ];
 
 const out = "output/guidance-hidden";

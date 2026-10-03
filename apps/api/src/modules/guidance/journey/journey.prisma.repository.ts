@@ -7,6 +7,7 @@ import type {
   UpdateGuidancePlanInput,
 } from '@etra/validators';
 import { PrismaService } from '../../../database/prisma/prisma.service';
+import { syncProgressWithPlanInTx } from '../progress/progress-sync';
 import {
   defaultPlanItems,
   enrollmentEndsAt,
@@ -24,7 +25,7 @@ import type {
 
 type Tx = Prisma.TransactionClient;
 
-interface EnrollmentLock {
+export interface EnrollmentLock {
   id: string;
   userId: string;
   status: GuidanceEnrollmentStatus;
@@ -32,7 +33,7 @@ interface EnrollmentLock {
 }
 
 /** صفّ الاشتراك مقفلاً — كل كتابة في الرحلة تبدأ به، فلا تتشابك الأقفال. */
-async function lockEnrollment(tx: Tx, enrollmentId: string): Promise<EnrollmentLock | undefined> {
+export async function lockEnrollment(tx: Tx, enrollmentId: string): Promise<EnrollmentLock | undefined> {
   const rows = await tx.$queryRaw<EnrollmentLock[]>`
     SELECT id, "userId", status::text AS status, "trackVersionId"
     FROM guidance_enrollments WHERE id = ${enrollmentId}::uuid FOR UPDATE`;
@@ -40,7 +41,7 @@ async function lockEnrollment(tx: Tx, enrollmentId: string): Promise<EnrollmentL
 }
 
 /** مستخدم المرشد المعيَّن الآن للاشتراك، أو `null`. */
-async function assignedMentorUser(tx: Tx, enrollmentId: string): Promise<string | null> {
+export async function assignedMentorUser(tx: Tx, enrollmentId: string): Promise<string | null> {
   const row = await tx.guidanceMentorAssignment.findFirst({
     where: { enrollmentId, status: 'ACTIVE' },
     select: { mentor: { select: { userId: true } } },
@@ -79,7 +80,7 @@ async function templateOf(tx: Tx | PrismaService, trackVersionId: string) {
   return { levels, template };
 }
 
-async function writeNotices(tx: Tx, notices: Notices): Promise<Notices> {
+export async function writeNotices(tx: Tx, notices: Notices): Promise<Notices> {
   if (notices.length > 0) await tx.notification.createMany({ data: notices, skipDuplicates: true });
   return notices;
 }
@@ -541,6 +542,8 @@ export class GuidanceJourneyPrismaRepository implements GuidanceJourneyRepositor
           },
         });
       }
+      // حالات المراحل تتبع الخطة المعتمدة في المعاملة نفسها (§17): الأولى تُفتح.
+      await syncProgressWithPlanInTx(tx, { enrollmentId: enrollment.id, planId: plan.id, actorId: input.userId });
       await tx.guidanceAudit.create({
         data: {
           actorId: input.userId,

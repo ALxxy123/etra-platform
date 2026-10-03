@@ -359,6 +359,8 @@ model User {
   guidanceSubmissions              GuidanceSubmission[]     @relation("GuidanceSubmissionAuthor")
   guidanceReviews                  GuidanceReview[]         @relation("GuidanceReviewer")
   guidancePlansCreated             GuidancePlan[]           @relation("GuidancePlanAuthor")
+  guidanceProgressEvents           GuidanceProgressEvent[]  @relation("GuidanceProgressActor")
+  guidanceAppealsResolved          GuidanceReviewAppeal[]   @relation("GuidanceAppealResolver")
 
   @@index([role])
   @@index([status])
@@ -2845,6 +2847,7 @@ model GuidanceSkill {
   requiredBy      GuidanceSkillPrerequisite[] @relation("GuidancePrereqRequires")
   milestoneSkills GuidanceMilestoneSkill[]
   questions       GuidanceQuestion[]
+  evidence GuidanceSkillEvidence[]
 
   @@index([slug])
   @@index([deletedAt])
@@ -3003,6 +3006,7 @@ model GuidanceMilestone {
   challenges GuidanceChallenge[]
   submissions GuidanceSubmission[]
   planItems   GuidancePlanItem[]
+  progress    GuidanceMilestoneProgress[]
 
   @@unique([versionId, key])
   @@unique([versionId, position])
@@ -3409,6 +3413,9 @@ model GuidanceEnrollment {
   sessions         GuidanceSession[]
   submissions      GuidanceSubmission[]
   plans            GuidancePlan[]
+  progress         GuidanceMilestoneProgress[]
+  skillEvidence    GuidanceSkillEvidence[]
+  appeals          GuidanceReviewAppeal[]
 
   @@index([userId, status])
   @@index([trackId, status])
@@ -3715,6 +3722,7 @@ model GuidanceSubmission {
   milestone   GuidanceMilestone? @relation(fields: [milestoneId], references: [id], onDelete: Restrict)
   submittedBy User               @relation("GuidanceSubmissionAuthor", fields: [submittedById], references: [id], onDelete: Restrict)
   review      GuidanceReview?
+  skillEvidence GuidanceSkillEvidence[]
 
   @@index([enrollmentId, kind, submittedAt])
   @@index([status, submittedAt])
@@ -3735,10 +3743,14 @@ model GuidanceReview {
   startLevelKey String?
   feedback      String
   internalNotes String?
+  /// الموعد المتفق عليه لإعادة التسليم (طلب تعديل).
+  dueAt         DateTime?
   createdAt     DateTime               @default(now())
 
   submission GuidanceSubmission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
   reviewer   User               @relation("GuidanceReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  skillEvidence GuidanceSkillEvidence[]
+  appeals       GuidanceReviewAppeal[]
 
   @@index([reviewerId, createdAt])
   @@map("guidance_reviews")
@@ -3791,4 +3803,114 @@ model GuidancePlanItem {
   @@unique([planId, position])
   @@unique([planId, milestoneId])
   @@map("guidance_plan_items")
+}
+
+// ═══════════════════════ «إرشاد إترا» — تقدّم المراحل والأدلة والاعتراض ═══════════════════════
+//
+// مكتوب يدوياً في SQL الهجرة:
+//   guidance_review_appeals_one_open       — اعتراض مفتوح واحد لكل مراجعة
+//   CHECK guidance_milestone_progress_attempts — المستعمل ≤ المسموح، والكل ≥ ٠
+//   CHECK guidance_milestone_progress_passed   — المجتازة بتاريخ اجتيازها
+//   TRIGGER guidance_progress_events_append_only — سجلّ الانتقالات للإضافة فقط
+
+enum GuidanceMilestoneStatus {
+  LOCKED
+  AVAILABLE
+  IN_PROGRESS
+  SUBMITTED
+  UNDER_REVIEW
+  CHANGES_REQUESTED
+  PASSED
+}
+
+enum GuidanceAppealStatus {
+  OPEN
+  UPHELD
+  OVERTURNED
+}
+
+/// حالة مرحلة في اشتراك طالب — مستقلة عن التسليمات ومحاولاتها (§17).
+model GuidanceMilestoneProgress {
+  id              String                  @id @default(uuid()) @db.Uuid
+  enrollmentId    String                  @db.Uuid
+  milestoneId     String                  @db.Uuid
+  /// ترتيبها في الخطة المعتمدة.
+  position        Int
+  /// ضمن الخطة المعتمدة الآن؛ المرحلة التي أُزيلت بتعديل الخطة تبقى بتاريخها.
+  inPlan          Boolean                 @default(true)
+  status          GuidanceMilestoneStatus @default(LOCKED)
+  attemptsAllowed Int                     @default(3)
+  attemptsUsed    Int                     @default(0)
+  startedAt       DateTime?
+  passedAt        DateTime?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  enrollment GuidanceEnrollment      @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  milestone  GuidanceMilestone       @relation(fields: [milestoneId], references: [id], onDelete: Restrict)
+  events     GuidanceProgressEvent[]
+
+  @@unique([enrollmentId, milestoneId])
+  @@index([enrollmentId, position])
+  @@index([status])
+  @@map("guidance_milestone_progress")
+}
+
+/// سجلّ انتقالات المرحلة — للإضافة فقط، لا يعتمد على المتصفح (§17).
+model GuidanceProgressEvent {
+  id         String                   @id @default(uuid()) @db.Uuid
+  progressId String                   @db.Uuid
+  fromStatus GuidanceMilestoneStatus?
+  toStatus   GuidanceMilestoneStatus
+  kind       String
+  actorId    String?                  @db.Uuid
+  note       String?
+  createdAt  DateTime                 @default(now())
+
+  progress GuidanceMilestoneProgress @relation(fields: [progressId], references: [id], onDelete: Restrict)
+  actor    User?                     @relation("GuidanceProgressActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([progressId, createdAt])
+  @@map("guidance_progress_events")
+}
+
+/// دليل مهارة: لا ترتفع مهارة بلا تسليم مُراجَع يسندها (AC-07).
+model GuidanceSkillEvidence {
+  id           String   @id @default(uuid()) @db.Uuid
+  enrollmentId String   @db.Uuid
+  skillId      String   @db.Uuid
+  submissionId String   @db.Uuid
+  reviewId     String   @db.Uuid
+  level        Int
+  createdAt    DateTime @default(now())
+
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  skill      GuidanceSkill      @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  submission GuidanceSubmission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  review     GuidanceReview     @relation(fields: [reviewId], references: [id], onDelete: Restrict)
+
+  @@unique([submissionId, skillId])
+  @@index([enrollmentId, skillId])
+  @@map("guidance_skill_evidence")
+}
+
+/// اعتراض الطالب على مراجعة — يبتّ فيه مالك المسار (الأدمن).
+model GuidanceReviewAppeal {
+  id           String               @id @default(uuid()) @db.Uuid
+  reviewId     String               @db.Uuid
+  enrollmentId String               @db.Uuid
+  reason       String
+  status       GuidanceAppealStatus @default(OPEN)
+  resolution   String?
+  resolvedById String?              @db.Uuid
+  resolvedAt   DateTime?
+  createdAt    DateTime             @default(now())
+
+  review     GuidanceReview     @relation(fields: [reviewId], references: [id], onDelete: Restrict)
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  resolvedBy User?              @relation("GuidanceAppealResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([reviewId])
+  @@map("guidance_review_appeals")
 }

@@ -140,3 +140,76 @@ export const requestGuidancePlanChangesSchema = z.object({
   note: z.string().trim().min(10, 'اكتب ما تريد تغييره').max(1000),
 });
 export type RequestGuidancePlanChangesInput = z.infer<typeof requestGuidancePlanChangesSchema>;
+
+// ─────────────────────────────── المراحل (§17–§18) ───────────────────────────────
+
+export const GUIDANCE_MILESTONE_STATUSES = [
+  'LOCKED',
+  'AVAILABLE',
+  'IN_PROGRESS',
+  'SUBMITTED',
+  'UNDER_REVIEW',
+  'CHANGES_REQUESTED',
+  'PASSED',
+] as const;
+export type GuidanceMilestoneStatus = (typeof GUIDANCE_MILESTONE_STATUSES)[number];
+
+export const GUIDANCE_MILESTONE_STATUS_LABELS: Record<GuidanceMilestoneStatus, string> = {
+  LOCKED: 'مقفلة',
+  AVAILABLE: 'متاحة',
+  IN_PROGRESS: 'قيد العمل',
+  SUBMITTED: 'سُلّمت',
+  UNDER_REVIEW: 'قيد المراجعة',
+  CHANGES_REQUESTED: 'مطلوب تعديل',
+  PASSED: 'اجتيزت',
+};
+
+/**
+ * محاولات تحدي المرحلة الأولية (§18: «ثلاث محاولات أولية ثم تدخل علاجي»). ليست من
+ * رصيد الباقة — دورات `project.resubmission_cycles` للمشروع النهائي وحده.
+ */
+export const GUIDANCE_MILESTONE_INITIAL_ATTEMPTS = 3;
+
+export const submitGuidanceMilestoneSchema = submitGuidanceBaselineSchema;
+export type SubmitGuidanceMilestoneInput = SubmitGuidanceBaselineInput;
+
+/** مراجعة تسليم مرحلة: اجتياز، أو طلب تعديل يشرح المطلوب وطريقة التحقق. */
+export const reviewGuidanceMilestoneSchema = z.object({
+  decision: z.enum(['PASSED', 'CHANGES_REQUESTED']),
+  scores: z.array(guidanceCriterionScoreSchema).max(40).default([]),
+  /** يراه الطالب: ما تحقق، أو المعيار غير المستوفى والتغيير المطلوب وكيف يُتحقَّق منه. */
+  feedback: z.string().trim().min(20, 'اكتب ملاحظة يفهمها الطالب').max(3000),
+  /** الموعد المتفق عليه لإعادة التسليم — لطلب التعديل. */
+  dueAt: z.string().datetime({ offset: true }).optional(),
+  internalNotes: z.string().trim().max(2000).optional(),
+});
+export type ReviewGuidanceMilestoneInput = z.infer<typeof reviewGuidanceMilestoneSchema>;
+
+export const grantGuidanceAttemptSchema = z.object({
+  /** التدخل العلاجي: ما تغيّر قبل منح محاولة إضافية. */
+  reason: z.string().trim().min(10, 'اكتب ما تغيّر قبل المحاولة الإضافية').max(1000),
+});
+export type GrantGuidanceAttemptInput = z.infer<typeof grantGuidanceAttemptSchema>;
+
+// ─────────────────────────────── الاعتراض (§18) ───────────────────────────────
+
+export const GUIDANCE_APPEAL_STATUSES = ['OPEN', 'UPHELD', 'OVERTURNED'] as const;
+export type GuidanceAppealStatus = (typeof GUIDANCE_APPEAL_STATUSES)[number];
+
+export const GUIDANCE_APPEAL_STATUS_LABELS: Record<GuidanceAppealStatus, string> = {
+  OPEN: 'قيد النظر',
+  UPHELD: 'أُبقي التقييم',
+  OVERTURNED: 'قُبل الاعتراض',
+};
+
+export const appealGuidanceReviewSchema = z.object({
+  reason: z.string().trim().min(20, 'اشرح ما تراه خطأً في التقييم').max(2000),
+});
+export type AppealGuidanceReviewInput = z.infer<typeof appealGuidanceReviewSchema>;
+
+export const resolveGuidanceAppealSchema = z.object({
+  decision: z.enum(['UPHELD', 'OVERTURNED']),
+  /** يراه الطالب والمرشد. */
+  resolution: z.string().trim().min(20, 'اشرح القرار').max(2000),
+});
+export type ResolveGuidanceAppealInput = z.infer<typeof resolveGuidanceAppealSchema>;
