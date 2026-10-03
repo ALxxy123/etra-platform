@@ -13,6 +13,7 @@ const student = (patch: Partial<StudentFacts> = {}): StudentFacts => ({
   openAppeals: 0,
   assessed: false,
   certificate: null,
+  inquiryAwaitingStudent: null,
   ...patch,
 });
 const m = (status: StudentFacts['milestones'][number]['status'], title = 'الأساس', used = 0, allowed = 3) => ({
@@ -47,6 +48,14 @@ describe('studentNextAction — §34', () => {
     expect(studentNextAction(student({ milestones: [m('SUBMITTED')] }))).toMatchObject({ kind: 'WAIT', page: 'milestones' });
     expect(studentNextAction(student({ milestones: [m('CHANGES_REQUESTED', 'أ', 1)] }))).toMatchObject({ kind: 'ACT', page: 'milestone' });
     expect(studentNextAction(student({ milestones: [m('CHANGES_REQUESTED', 'أ', 3)] }))).toMatchObject({ kind: 'WAIT', page: 'sessions' });
+  });
+
+  it('معلومة يطلبها المرشد لسؤال الطالب تسبق كل شيء: مهلة الردّ متوقفة عليه', () => {
+    expect(studentNextAction(student({ inquiryAwaitingStudent: { id: 'q1', subject: 'خطأ ٤٠٩' }, milestones: [m('IN_PROGRESS')] }))).toMatchObject({
+      kind: 'ACT',
+      page: 'inquiries',
+      inquiryId: 'q1',
+    });
   });
 
   it('الاعتراض المفتوح وتعديل الخطة المقترح يسبقان المراحل', () => {
@@ -85,6 +94,7 @@ const mentor = (patch: Partial<MentorFacts> = {}): MentorFacts => ({
   project: null,
   openAppeals: 0,
   assessed: false,
+  inquiries: [],
   ...patch,
 });
 const pm = (status: MentorFacts['milestones'][number]['status'], used = 0, hoursAgo = 5): MentorFacts['milestones'][number] => ({
@@ -135,6 +145,23 @@ describe('mentorTasks — طابور الإجراءات', () => {
     expect(mentorTasks(mentor({ ...ready, openAppeals: 1 }))).toEqual([]);
     expect(mentorTasks(mentor({ ...ready, assessed: true }))).toEqual([]);
     expect(mentorTasks(mentor({ ...ready, status: 'EXPIRED' })).map((t) => t.type)).toEqual(['FINAL']);
+  });
+});
+
+describe('أسئلة الطالب في طابور المرشد', () => {
+  it('السؤال القريب من مهلته يتقدّم ولو كان أحدث، والأقلّ بقاءً أولاً', () => {
+    const tasks = mentorTasks(
+      mentor({
+        pending: [{ id: 's1', kind: 'MILESTONE', title: 'الأساس', submittedAt: at(40) }],
+        inquiries: [
+          { id: 'q-calm', subject: 'سؤال هادئ', since: at(1), remainingMinutes: 400, urgent: false },
+          { id: 'q-near', subject: 'سؤال قريب', since: at(3), remainingMinutes: 50, urgent: true },
+          { id: 'q-late', subject: 'سؤال متأخر', since: at(9), remainingMinutes: -30, urgent: true },
+        ],
+      }),
+    );
+    expect(tasks.map((t) => t.inquiryId ?? t.submissionId)).toEqual(['q-late', 'q-near', 's1', 'q-calm']);
+    expect(tasks[0]).toMatchObject({ type: 'QUESTION', page: 'inquiry', remainingMinutes: -30 });
   });
 });
 

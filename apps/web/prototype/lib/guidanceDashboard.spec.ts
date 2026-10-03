@@ -9,6 +9,8 @@ describe('روابط الإجراء التالي', () => {
     expect(nextActionLink('e1', { page: 'milestone' })).toBe('/student/guidance/e1/milestones')
     expect(nextActionLink('e1', { page: 'report' })).toBe('/student/guidance/e1/report')
     expect(nextActionLink('e1', { page: 'plans' })).toBe('/guidance/plans')
+    expect(nextActionLink('e1', { page: 'inquiries', inquiryId: 'q1' })).toBe('/student/guidance/e1/inquiries/q1')
+    expect(nextActionLink('e1', { page: 'inquiries' })).toBe('/student/guidance/e1/inquiries')
   })
 
   it('الزر فعلٌ حين على الطالب خطوة', () => {
@@ -25,6 +27,7 @@ describe('طابور المرشد', () => {
     expect(mentorTaskLink({ page: 'project', enrollmentId: 'e1' })).toBe('/mentor/guidance/students/e1/project')
     expect(mentorTaskLink({ page: 'completion', enrollmentId: 'e1' })).toBe('/mentor/guidance/students/e1/completion')
     expect(mentorTaskLink({ page: 'sessions', enrollmentId: 'e1' })).toBe('/mentor/guidance/sessions')
+    expect(mentorTaskLink({ page: 'inquiry', enrollmentId: 'e1', inquiryId: 'q1' })).toBe('/mentor/guidance/inquiries/q1')
   })
 
   it('مدة الانتظار بالساعات ثم الأيام', () => {

@@ -9,8 +9,9 @@ export type NextAction = {
   kind: 'ACT' | 'WAIT' | 'DONE'
   title: string
   detail: string
-  page: 'sessions' | 'plan' | 'milestone' | 'milestones' | 'project' | 'report' | 'plans'
+  page: 'sessions' | 'plan' | 'milestone' | 'milestones' | 'project' | 'report' | 'plans' | 'inquiries'
   milestoneId?: string
+  inquiryId?: string
 }
 
 type Balance = { granted: number; available: number } | null
@@ -32,11 +33,15 @@ export type StudentDashboard = {
 }
 
 export type MentorTask = {
-  type: 'REVIEW' | 'OUTCOME' | 'PLAN' | 'REMEDIAL' | 'ASSIGN_PROJECT' | 'DEFENSE' | 'FINAL'
+  type: 'QUESTION' | 'REVIEW' | 'OUTCOME' | 'PLAN' | 'REMEDIAL' | 'ASSIGN_PROJECT' | 'DEFENSE' | 'FINAL'
   title: string
   since: string
-  page: 'journey' | 'review' | 'project' | 'completion' | 'sessions'
+  page: 'journey' | 'review' | 'project' | 'completion' | 'sessions' | 'inquiry'
   submissionId?: string
+  inquiryId?: string
+  /** لأسئلة الطالب: ما بقي من مهلة الردّ بدقائق العمل. */
+  remainingMinutes?: number
+  urgent?: boolean
   enrollmentId: string
   student: { fullName: string }
   trackTitle: string
@@ -44,7 +49,7 @@ export type MentorTask = {
 }
 
 export type MentorDashboard = {
-  workload: { students: number; pendingReviews: number; tasks: number; sessionsToday: number }
+  workload: { students: number; pendingReviews: number; openQuestions: number; tasks: number; sessionsToday: number }
   tasks: MentorTask[]
   sessionsToday: { id: string; enrollmentId: string; student: { fullName: string }; startAt: string; endAt: string; purpose: string }[]
 }
@@ -52,13 +57,15 @@ export type MentorDashboard = {
 const ar = (n: number) => n.toLocaleString('ar-SA')
 
 /** صفحة الإجراء التالي للطالب. */
-export function nextActionLink(enrollmentId: string, next: Pick<NextAction, 'page' | 'milestoneId'>): string {
+export function nextActionLink(enrollmentId: string, next: Pick<NextAction, 'page' | 'milestoneId' | 'inquiryId'>): string {
   const base = `/student/guidance/${encodeURIComponent(enrollmentId)}`
   switch (next.page) {
     case 'sessions':
       return base
     case 'milestone':
       return next.milestoneId ? `${base}/milestones/${encodeURIComponent(next.milestoneId)}` : `${base}/milestones`
+    case 'inquiries':
+      return next.inquiryId ? `${base}/inquiries/${encodeURIComponent(next.inquiryId)}` : `${base}/inquiries`
     case 'plans':
       return '/guidance/plans'
     default:
@@ -73,11 +80,13 @@ export function nextActionButton(next: Pick<NextAction, 'kind' | 'page'>): strin
 }
 
 /** صفحة بند من طابور المرشد. */
-export function mentorTaskLink(task: Pick<MentorTask, 'page' | 'enrollmentId' | 'submissionId'>): string {
+export function mentorTaskLink(task: Pick<MentorTask, 'page' | 'enrollmentId' | 'submissionId' | 'inquiryId'>): string {
   const student = `/mentor/guidance/students/${encodeURIComponent(task.enrollmentId)}`
   switch (task.page) {
     case 'review':
       return task.submissionId ? `/mentor/guidance/reviews/${encodeURIComponent(task.submissionId)}` : '/mentor/guidance/reviews'
+    case 'inquiry':
+      return task.inquiryId ? `/mentor/guidance/inquiries/${encodeURIComponent(task.inquiryId)}` : '/mentor/guidance/inquiries'
     case 'sessions':
       return '/mentor/guidance/sessions'
     case 'journey':
@@ -105,6 +114,7 @@ export function daysLeftText(duration: Pick<StudentDashboard['duration'], 'daysL
 }
 
 export const TASK_LABEL: Record<MentorTask['type'], string> = {
+  QUESTION: 'سؤال',
   REVIEW: 'مراجعة',
   OUTCOME: 'نتيجة جلسة',
   PLAN: 'خطة',

@@ -12,6 +12,13 @@ export async function removeGuidanceEnrollment(prisma, enrollmentId, { userIds =
   const submissions = await prisma.guidanceSubmission.findMany({ where: { enrollmentId: id }, select: { id: true } });
   const submissionIds = submissions.map((s) => s.id);
 
+  // رسائل أسئلة المرشد للإضافة فقط: المُشغّل يُعطَّل لحذف رسائل هذا الاشتراك وحدها ثم يعود.
+  await prisma.$transaction([
+    prisma.$executeRawUnsafe('ALTER TABLE guidance_inquiry_messages DISABLE TRIGGER guidance_inquiry_messages_append_only'),
+    prisma.$executeRaw`DELETE FROM guidance_inquiry_messages WHERE "inquiryId" IN (SELECT id FROM guidance_inquiries WHERE "enrollmentId" = ${id}::uuid)`,
+    prisma.$executeRawUnsafe('ALTER TABLE guidance_inquiry_messages ENABLE TRIGGER guidance_inquiry_messages_append_only'),
+  ]);
+  await prisma.guidanceInquiry.deleteMany({ where: { enrollmentId: id } });
   await prisma.guidanceReviewAppeal.deleteMany({ where: { enrollmentId: id } });
   await prisma.guidanceSkillEvidence.deleteMany({ where: { enrollmentId: id } });
   await prisma.guidanceReview.deleteMany({ where: { submissionId: { in: submissionIds } } });

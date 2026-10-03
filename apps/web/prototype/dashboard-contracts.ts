@@ -33,6 +33,12 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
   { route: "/mentor/guidance/students/:enrollmentId/completion", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceCompletion.tsx", reads: ["/guidance/mentor/enrollments/:id/report"], writes: ["/guidance/mentor/enrollments/:id/final-assessment"] },
   { route: "/admin/guidance/enrollments/:enrollmentId/report", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceCompletion.tsx", reads: ["/guidance/mentor/enrollments/:id/report"], writes: [] },
   { route: "/admin/guidance/certificates", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceCompletion.tsx", reads: ["/guidance/admin/certificates"], writes: ["/guidance/admin/certificates/:id/revoke"] },
+  { route: "/student/guidance/:enrollmentId/inquiries", role: "STUDENT", source: "apps/web/prototype/pages/guidance/guidanceInquiries.tsx", reads: ["/guidance/enrollments/:id/inquiries"], writes: ["/guidance/enrollments/:id/inquiries"] },
+  { route: "/student/guidance/:enrollmentId/inquiries/:inquiryId", role: "STUDENT", source: "apps/web/prototype/pages/guidance/guidanceInquiries.tsx", reads: ["/guidance/inquiries/:id"], writes: ["/guidance/inquiries/:id/messages", "/guidance/inquiries/:id/close"] },
+  { route: "/mentor/guidance/inquiries", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceInquiries.tsx", reads: ["/guidance/mentor/inquiries"], writes: [] },
+  { route: "/mentor/guidance/inquiries/:inquiryId", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceInquiries.tsx", reads: ["/guidance/mentor/inquiries/:id"], writes: ["/guidance/mentor/inquiries/:id/reply", "/guidance/mentor/inquiries/:id/request-info"] },
+  { route: "/admin/guidance/inquiries", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceInquiries.tsx", reads: ["/guidance/admin/inquiries"], writes: [] },
+  { route: "/admin/guidance/inquiries/:inquiryId", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceInquiries.tsx", reads: ["/guidance/mentor/inquiries/:id"], writes: [] },
   { route: "/mentor/guidance", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceDashboard.tsx", reads: ["/guidance/mentor/dashboard"], writes: [] },
   { route: "/mentor/guidance/students", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceMentoring.tsx", reads: ["/guidance/mentor/students"], writes: [] },
   {

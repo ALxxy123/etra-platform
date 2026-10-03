@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BRAND } from '@etra/constants';
+import { guidanceHolidaysSchema } from '@etra/validators';
 
 /**
  * كتالوج إعدادات المنصة — مصدر الحقيقة الوحيد.
@@ -231,6 +232,21 @@ export const SETTINGS_CATALOG = {
     group: 'guidance',
     publicRead: false,
     label: 'مهلة الحضور قبل تسجيل غياب الطالب عن جلسة الباقة (دقيقة)',
+  },
+  // أسئلة الطالب لمرشده ومستوى الخدمة (§32): ساعات العمل الأحد–الخميس ٩–٥ بتوقيت الرياض.
+  'guidance.inquiries.maxOpen': {
+    schema: z.number().int().min(1).max(20),
+    default: 3,
+    group: 'guidance',
+    publicRead: false,
+    label: 'أقصى عدد أسئلة مفتوحة للطالب مع مرشده في الاشتراك الواحد',
+  },
+  'guidance.sla.holidays': {
+    schema: guidanceHolidaysSchema,
+    default: '',
+    group: 'guidance',
+    publicRead: false,
+    label: 'إجازات رسمية تُستثنى من ساعات عمل مستوى الخدمة (تواريخ 2026-09-23 بفواصل)',
   },
   // مقعد المسار محجوز لمن بدأ الدفع هذه المدة، ثم يعود متاحاً لغيره.
   'guidance.checkout.holdMinutes': {

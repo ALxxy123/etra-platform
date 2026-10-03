@@ -1,5 +1,8 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { daysLeft, mentorTasks, studentNextAction } from './dashboard-rules';
+import { parseGuidanceHolidays } from '@etra/validators';
+import { SettingsService } from '../../settings/settings.service';
+import { clockView, escalationThreshold } from '../inquiries/inquiry-rules';
+import { daysLeft, mentorTasks, sortMentorTasks, studentNextAction } from './dashboard-rules';
 import { GUIDANCE_DASHBOARD_REPOSITORY, type GuidanceDashboardRepository } from './dashboard.repository';
 
 const HOUR = 3_600_000;
@@ -20,7 +23,10 @@ export function riyadhDayBounds(now: Date): { from: Date; to: Date } {
  */
 @Injectable()
 export class GuidanceDashboardService {
-  constructor(@Inject(GUIDANCE_DASHBOARD_REPOSITORY) private readonly repo: GuidanceDashboardRepository) {}
+  constructor(
+    @Inject(GUIDANCE_DASHBOARD_REPOSITORY) private readonly repo: GuidanceDashboardRepository,
+    private readonly settings: SettingsService,
+  ) {}
 
   async student(userId: string, enrollmentId: string) {
     const data = await this.repo.student(enrollmentId);
@@ -49,22 +55,43 @@ export class GuidanceDashboardService {
   async mentor(mentorUserId: string) {
     const now = new Date();
     const { from, to } = riyadhDayBounds(now);
-    const [students, sessionsToday] = await Promise.all([this.repo.mentorStudents(mentorUserId, now), this.repo.mentorSessions(mentorUserId, from, to)]);
-    const tasks = students
-      .flatMap((s) =>
-        mentorTasks(s.facts).map((task) => ({
+    const [students, sessionsToday, holidayList] = await Promise.all([
+      this.repo.mentorStudents(mentorUserId, now),
+      this.repo.mentorSessions(mentorUserId, from, to),
+      this.settings.get('guidance.sla.holidays'),
+    ]);
+    const holidays = new Set(parseGuidanceHolidays(holidayList));
+    /** أسئلة الطالب التي عند المرشد بعدّادها الآن — بساعات العمل والإجازات المسجّلة. */
+    const inquiriesOf = (s: (typeof students)[number]) =>
+      s.waitingInquiries.flatMap((q) => {
+        const view = clockView(q, now, holidays);
+        if (!view || !q.cycleStartedAt) return [];
+        return [
+          {
+            id: q.id,
+            subject: q.subject,
+            since: q.cycleStartedAt,
+            remainingMinutes: view.remainingMinutes,
+            urgent: view.remainingMinutes <= escalationThreshold(q.slaMinutes),
+          },
+        ];
+      });
+    const tasks = sortMentorTasks(
+      students.flatMap((s) =>
+        mentorTasks({ ...s.facts, inquiries: inquiriesOf(s) }).map((task) => ({
           ...task,
           enrollmentId: s.enrollmentId,
           student: s.student,
           trackTitle: s.trackTitle,
           waitingHours: Math.max(0, Math.floor((now.getTime() - task.since.getTime()) / HOUR)),
         })),
-      )
-      .sort((a, b) => a.since.getTime() - b.since.getTime());
+      ),
+    );
     return {
       workload: {
         students: students.length,
         pendingReviews: tasks.filter((t) => t.type === 'REVIEW').length,
+        openQuestions: tasks.filter((t) => t.type === 'QUESTION').length,
         tasks: tasks.length,
         sessionsToday: sessionsToday.length,
       },

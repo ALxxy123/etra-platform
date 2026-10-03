@@ -54,6 +54,7 @@ export class GuidanceDashboardPrismaRepository implements GuidanceDashboardRepos
         appeals: { where: { status: 'OPEN' }, select: { id: true } },
         finalAssessment: { select: { id: true } },
         certificate: { select: { revokedAt: true } },
+        inquiries: { where: { status: 'WAITING_STUDENT' }, orderBy: { updatedAt: 'asc' }, take: 1, select: { id: true, subject: true } },
         balances: { where: { key: { in: [SESSIONS_KEY, GUIDANCE_PROJECT_CYCLES_KEY] } }, select: { key: true, granted: true, reserved: true, consumed: true } },
         skillEvidence: { distinct: ['skillId'], select: { skillId: true } },
       },
@@ -118,6 +119,7 @@ export class GuidanceDashboardPrismaRepository implements GuidanceDashboardRepos
         openAppeals: e.appeals.length,
         assessed: Boolean(e.finalAssessment),
         certificate: e.certificate ? { revoked: e.certificate.revokedAt !== null } : null,
+        inquiryAwaitingStudent: e.inquiries[0] ?? null,
       },
       session: booked
         ? { id: booked.id, startAt: booked.startAt, endAt: booked.endAt, purpose: booked.purpose, meetingUrl: booked.slot.meetingUrl }
@@ -176,6 +178,21 @@ export class GuidanceDashboardPrismaRepository implements GuidanceDashboardRepos
             project: { select: { status: true, updatedAt: true } },
             appeals: { where: { status: 'OPEN' }, select: { id: true } },
             finalAssessment: { select: { id: true } },
+            inquiries: {
+              where: { status: 'WAITING_MENTOR' },
+              select: {
+                id: true,
+                subject: true,
+                status: true,
+                slaMinutes: true,
+                cycleStartedAt: true,
+                cycleElapsedMinutes: true,
+                firstReplyAt: true,
+                firstResponseMinutes: true,
+                escalatedAt: true,
+                breachedAt: true,
+              },
+            },
           },
         },
       },
@@ -188,6 +205,7 @@ export class GuidanceDashboardPrismaRepository implements GuidanceDashboardRepos
         student: e.user,
         trackTitle: e.track.title,
         endsAt: e.endsAt,
+        waitingInquiries: e.inquiries,
         facts: {
           status: e.status,
           startsAt: e.startsAt,

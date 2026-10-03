@@ -25,13 +25,13 @@ export const GUIDANCE_PACKAGE_TIER_LABELS: Record<GuidancePackageTier, string> =
  *
  * - `mentoring` و`projects`: نواة الإرشاد (الجلسات والمراجعة) — تُبنى في المرحلة ٢
  *   قبل أي بيع، والإرشاد كله خلف مفتاح الإيقاف حتى ذلك.
- * - `messaging`: المرحلة ٤ — تُفعَّل في commit تنفيذها.
+ * - `messaging`: أسئلة الطالب لمرشده بمستوى خدمة معلن (المرحلة ٤د) — مفعّلة.
  * - `career` و`labs`: خدمات مهنية ولابات — لا تُعرض قبل تشغيلها واجتياز بوابة الأمن.
  */
 export const GUIDANCE_FEATURES = {
   mentoring: { label: 'الإرشاد والجلسات', available: true },
   projects: { label: 'المشاريع والمراجعة', available: true },
-  messaging: { label: 'المراسلة المباشرة', available: false },
+  messaging: { label: 'المراسلة المباشرة', available: true },
   career: { label: 'الخدمات المهنية', available: false },
   labs: { label: 'اللابات التطبيقية', available: false },
 } as const;

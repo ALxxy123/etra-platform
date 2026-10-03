@@ -1,4 +1,5 @@
 import type { GuidanceEnrollmentStatus, GuidancePackageTier } from '@etra/validators';
+import type { InquiryClock } from '../inquiries/inquiry-rules';
 import type { MentorFacts, StudentFacts } from './dashboard-rules';
 
 export const GUIDANCE_DASHBOARD_REPOSITORY = Symbol('GUIDANCE_DASHBOARD_REPOSITORY');
@@ -30,7 +31,9 @@ export interface MentorStudentData {
   student: { fullName: string };
   trackTitle: string;
   endsAt: Date | null;
-  facts: MentorFacts;
+  /** الوقائع بلا الأسئلة — عدّادها يُحسب في الخدمة بساعات العمل والإجازات. */
+  facts: Omit<MentorFacts, 'inquiries'>;
+  waitingInquiries: (InquiryClock & { id: string; subject: string })[];
 }
 
 export interface MentorSessionToday {

@@ -15,6 +15,7 @@ import {
   type MentorDashboard,
   type StudentDashboard,
 } from '../../lib/guidanceDashboard'
+import { remainingText } from '../../lib/guidanceInquiries'
 import { riyadhDayLabel, riyadhTimeLabel } from '../../lib/guidanceIntro'
 import { useBackendResource } from '../../lib/useBackendResource'
 import './admin-guidance.css'
@@ -101,7 +102,7 @@ export function EnrollmentNextAction({ enrollmentId }: { enrollmentId: string })
 
 // ─────────────────────────────── المرشد ───────────────────────────────
 
-const EMPTY: MentorDashboard = { workload: { students: 0, pendingReviews: 0, tasks: 0, sessionsToday: 0 }, tasks: [], sessionsToday: [] }
+const EMPTY: MentorDashboard = { workload: { students: 0, pendingReviews: 0, openQuestions: 0, tasks: 0, sessionsToday: 0 }, tasks: [], sessionsToday: [] }
 
 export function MentorGuidanceDashboardPage() {
   const dashboard = useBackendResource<MentorDashboard>({
@@ -121,6 +122,7 @@ export function MentorGuidanceDashboardPage() {
           actions={
             <div className="guidance-admin__actions">
               <Button variant="secondary" to="/mentor/guidance/students">طلابي</Button>
+              <Button variant="secondary" to="/mentor/guidance/inquiries">أسئلة الطلاب</Button>
               <Button variant="ghost" to="/mentor/guidance/sessions">مواعيدي</Button>
             </div>
           }
@@ -142,6 +144,10 @@ export function MentorGuidanceDashboardPage() {
                   <dd>{ar(d.workload.pendingReviews)}</dd>
                 </div>
                 <div>
+                  <dt>أسئلة تنتظر ردّي</dt>
+                  <dd>{ar(d.workload.openQuestions)}</dd>
+                </div>
+                <div>
                   <dt>جلسات اليوم</dt>
                   <dd>{ar(d.workload.sessionsToday)}</dd>
                 </div>
@@ -157,12 +163,15 @@ export function MentorGuidanceDashboardPage() {
                       <li key={`${task.enrollmentId}:${task.type}:${task.submissionId ?? i}`}>
                         <div className="guidance-dashboard__task">
                           <div className="guidance-admin__actions">
-                            <Badge tone={task.type === 'REMEDIAL' ? 'warning' : task.type === 'REVIEW' ? 'brand' : 'info'}>{TASK_LABEL[task.type]}</Badge>
+                            <Badge tone={task.urgent ? 'error' : task.type === 'REMEDIAL' ? 'warning' : task.type === 'REVIEW' ? 'brand' : 'info'}>{TASK_LABEL[task.type]}</Badge>
                             <strong>{task.student.fullName}</strong>
                           </div>
                           <span>{task.title}</span>
                           <span className="guidance-admin__muted">
-                            {task.trackTitle} · {waitingText(task.waitingHours)}
+                            {task.trackTitle} ·{' '}
+                            {task.remainingMinutes !== undefined
+                              ? `مهلة الردّ: ${remainingText({ remainingMinutes: task.remainingMinutes, overdue: task.remainingMinutes < 0 || (task.remainingMinutes === 0 && Boolean(task.urgent)) })}`
+                              : waitingText(task.waitingHours)}
                           </span>
                         </div>
                         <Button size="sm" variant="primary" to={mentorTaskLink(task)}>افتح</Button>

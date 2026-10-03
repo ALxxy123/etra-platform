@@ -33,7 +33,6 @@ describe('publishIssues — حارس AC-16', () => {
   it.each([
     'labs.credit_limit',
     'career.mock_interview',
-    'mentor.direct_messaging',
   ] as const)('%s غير مفعّل ⇒ لا نشر', (key) => {
     const issues = publishIssues({ ...base, entitlements: [...base.entitlements, { key, value: 1 }] });
     expect(issues.join(' ')).toMatch(/غير مفعّلة/);

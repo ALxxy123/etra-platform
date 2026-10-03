@@ -7,7 +7,7 @@ import type { GuidanceEnrollmentStatus, GuidanceMilestoneStatus, GuidancePlanSta
  * ولماذا (سبب القفل أو الانتظار وخطوة الحل)، بلا بحث بين صفحات متفرقة.
  */
 
-export type StudentPage = 'sessions' | 'plan' | 'milestone' | 'milestones' | 'project' | 'report' | 'plans';
+export type StudentPage = 'sessions' | 'plan' | 'milestone' | 'milestones' | 'project' | 'report' | 'plans' | 'inquiries';
 
 export interface NextAction {
   /** ACT: على الطالب خطوة · WAIT: ينتظر طرفاً آخر · DONE: لا شيء بعد. */
@@ -16,6 +16,7 @@ export interface NextAction {
   detail: string;
   page: StudentPage;
   milestoneId?: string;
+  inquiryId?: string;
 }
 
 export interface StudentFacts {
@@ -32,6 +33,8 @@ export interface StudentFacts {
   openAppeals: number;
   assessed: boolean;
   certificate: { revoked: boolean } | null;
+  /** سؤال للمرشد توقّف عدّاده لأن المرشد طلب من الطالب معلومة. */
+  inquiryAwaitingStudent: { id: string; subject: string } | null;
 }
 
 const act = (title: string, detail: string, page: StudentPage, milestoneId?: string): NextAction => ({ kind: 'ACT', title, detail, page, milestoneId });
@@ -92,6 +95,15 @@ export function studentNextAction(f: StudentFacts): NextAction {
   }
 
   // ACTIVE
+  if (f.inquiryAwaitingStudent) {
+    return {
+      kind: 'ACT',
+      title: 'مرشدك يحتاج معلومة ليجيب سؤالك',
+      detail: `«${f.inquiryAwaitingStudent.subject}» — مهلة الردّ متوقفة حتى تجيبه.`,
+      page: 'inquiries',
+      inquiryId: f.inquiryAwaitingStudent.id,
+    };
+  }
   if (f.openAppeals > 0) return wait('اعتراضك قيد البتّ', 'لا تسليم جديداً حتى يصلك القرار — ولا تُحتسب محاولة.', 'milestones');
   if (f.plans.includes('PROPOSED')) return act('راجع تعديل خطتك واعتمده', 'اقترح مرشدك إصداراً جديداً من خطتك.', 'plan');
   const current = f.milestones.find((m) => m.status !== 'PASSED' && m.status !== 'LOCKED');
@@ -119,8 +131,8 @@ export function studentNextAction(f: StudentFacts): NextAction {
 
 // ─────────────────────────────── المرشد ───────────────────────────────
 
-export type MentorTaskType = 'REVIEW' | 'OUTCOME' | 'PLAN' | 'REMEDIAL' | 'ASSIGN_PROJECT' | 'DEFENSE' | 'FINAL';
-export type MentorPage = 'journey' | 'review' | 'project' | 'completion' | 'sessions';
+export type MentorTaskType = 'QUESTION' | 'REVIEW' | 'OUTCOME' | 'PLAN' | 'REMEDIAL' | 'ASSIGN_PROJECT' | 'DEFENSE' | 'FINAL';
+export type MentorPage = 'journey' | 'review' | 'project' | 'completion' | 'sessions' | 'inquiry';
 
 export interface MentorTask {
   type: MentorTaskType;
@@ -129,6 +141,11 @@ export interface MentorTask {
   since: Date;
   page: MentorPage;
   submissionId?: string;
+  inquiryId?: string;
+  /** لأسئلة الطالب: ما بقي من مهلة الردّ بدقائق العمل (سالب إن تجاوزها). */
+  remainingMinutes?: number;
+  /** يقترب من مهلته أو تجاوزها — يتقدّم الطابور. */
+  urgent?: boolean;
 }
 
 export interface MentorFacts {
@@ -145,6 +162,8 @@ export interface MentorFacts {
   project: { status: GuidanceProjectStatus; updatedAt: Date } | null;
   openAppeals: number;
   assessed: boolean;
+  /** أسئلة الطالب التي عند المرشد الآن، بعدّادها. */
+  inquiries: { id: string; subject: string; since: Date; remainingMinutes: number; urgent: boolean }[];
 }
 
 const KIND_LABEL: Record<MentorFacts['pending'][number]['kind'], string> = {
@@ -157,6 +176,17 @@ const KIND_LABEL: Record<MentorFacts['pending'][number]['kind'], string> = {
 /** ما ينتظر المرشد في اشتراك طالب واحد — كل بند بصفحته ومنذ متى. */
 export function mentorTasks(f: MentorFacts): MentorTask[] {
   const tasks: MentorTask[] = [];
+  for (const q of f.inquiries) {
+    tasks.push({
+      type: 'QUESTION',
+      title: `أجب سؤال الطالب: ${q.subject}`,
+      since: q.since,
+      page: 'inquiry',
+      inquiryId: q.id,
+      remainingMinutes: q.remainingMinutes,
+      urgent: q.urgent,
+    });
+  }
   for (const s of f.pending) {
     tasks.push({
       type: 'REVIEW',
@@ -210,7 +240,16 @@ export function mentorTasks(f: MentorFacts): MentorTask[] {
       tasks.push({ type: 'FINAL', title: 'سجّل التقييم الختامي لتصدر الشهادة', since: f.project.updatedAt, page: 'completion' });
     }
   }
-  return tasks.sort((a, b) => a.since.getTime() - b.since.getTime());
+  return sortMentorTasks(tasks);
+}
+
+/** ما يقترب من مهلة ردّه أو تجاوزها يتقدّم الطابور (الأقلّ بقاءً أولاً)، ثم الباقي بالأقدم. */
+export function sortMentorTasks<T extends Pick<MentorTask, 'since' | 'urgent' | 'remainingMinutes'>>(tasks: T[]): T[] {
+  return [...tasks].sort((a, b) => {
+    if (Boolean(a.urgent) !== Boolean(b.urgent)) return a.urgent ? -1 : 1;
+    if (a.urgent && b.urgent) return (a.remainingMinutes ?? 0) - (b.remainingMinutes ?? 0);
+    return a.since.getTime() - b.since.getTime();
+  });
 }
 
 /** الأيام الباقية من مدة الباقة — `null` قبل بدئها، وصفر بعد نهايتها. */

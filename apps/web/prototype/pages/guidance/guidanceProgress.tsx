@@ -261,7 +261,12 @@ export function StudentGuidanceMilestonePage() {
         <PageHeader
           title={detail.data?.progress.title ?? 'المرحلة'}
           subtitle={detail.data ? nextStepText(detail.data.progress) : undefined}
-          actions={<Button variant="secondary" to={`${base}/milestones`}>مراحلي</Button>}
+          actions={
+            <div className="guidance-admin__actions">
+              <Button variant="secondary" to={`${base}/inquiries?milestone=${encodeURIComponent(milestoneId)}`}>اسأل مرشدك عنها</Button>
+              <Button variant="ghost" to={`${base}/milestones`}>مراحلي</Button>
+            </div>
+          }
         />
         {messages}
         <DashboardResourceState state={detail} emptyTitle="المرحلة غير موجودة" emptyDescription="عُد إلى مراحلك." onRetry={detail.retry}>

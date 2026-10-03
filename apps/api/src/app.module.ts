@@ -66,6 +66,7 @@ import { GuidanceProjectModule } from './modules/guidance/project/guidance-proje
 import { GuidanceCompletionModule } from './modules/guidance/completion/guidance-completion.module';
 import { GuidanceExpiryModule } from './modules/guidance/expiry/guidance-expiry.module';
 import { GuidanceDashboardModule } from './modules/guidance/dashboard/guidance-dashboard.module';
+import { GuidanceInquiriesModule } from './modules/guidance/inquiries/guidance-inquiries.module';
 
 @Module({
   imports: [
@@ -139,6 +140,7 @@ import { GuidanceDashboardModule } from './modules/guidance/dashboard/guidance-d
     GuidanceCompletionModule,
     GuidanceExpiryModule,
     GuidanceDashboardModule,
+    GuidanceInquiriesModule,
   ],
   controllers: [AppController],
   providers: [
