@@ -1,51 +1,48 @@
-import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import fontkit from '@pdf-lib/fontkit';
-import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
-import { shapeArabic, toLatinDigits } from './arabic-text';
+import fontkit from "@pdf-lib/fontkit";
+import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import { shapeArabic, toLatinDigits } from "./arabic-text";
 import {
-  CERTIFICATE_SUBJECT_WORD,
-  certificateIssuerLine,
   certificatePartnershipLine,
+  certificateHours,
+  certificatePeriod,
+  formatCertificateDate,
   type CertificateDocumentData,
-} from './certificate-document';
+} from "./certificate-document";
+import {
+  loadCompletionArtwork,
+  loadCertificateHtmlFont,
+} from "./certificate-artwork";
+import { verificationQr } from "./certificate-qr";
 
-/** A4 أفقي بالنقاط — مقاس الشهادة المتعارف عليه للطباعة. */
+/** Shared custom template default size. The supplied default uses its native 4:3 ratio. */
 export const CERTIFICATE_WIDTH = 841.89;
 export const CERTIFICATE_HEIGHT = 595.28;
-const WIDTH = CERTIFICATE_WIDTH;
-const HEIGHT = CERTIFICATE_HEIGHT;
-
-const PURPLE = rgb(0.32, 0.204, 0.718); // #5234b7 — لون إترا
-const INK = rgb(0.09, 0.09, 0.12);
-const MUTED = rgb(0.45, 0.45, 0.52);
-const GOLD = rgb(0.78, 0.62, 0.24);
-
-/**
- * ملفّ الخطّ يُقرأ مرة واحدة ويُحتفظ به: قراءة ٢٤٠ كيلوبايت من القرص لكل
- * شهادة تُطلب هدرٌ بلا سبب.
- */
-let fontBytes: Uint8Array | null = null;
+const INK = rgb(0.125, 0.078, 0.208);
+const PURPLE = rgb(0.306, 0.086, 0.639);
+const MUTED = rgb(0.451, 0.404, 0.51);
 
 export function loadCertificateFontBytes(): Uint8Array {
-  if (fontBytes) return fontBytes;
-  // يعمل من `src` أثناء التطوير ومن `dist` بعد البناء.
-  const candidates = [
-    resolve(process.cwd(), 'apps/api/assets/fonts/etra-sans-regular.otf'),
-    resolve(process.cwd(), 'assets/fonts/etra-sans-regular.otf'),
-    join(__dirname, '../../../assets/fonts/etra-sans-regular.otf'),
-    join(__dirname, '../../../../assets/fonts/etra-sans-regular.otf'),
-  ];
-  for (const candidate of candidates) {
-    try {
-      fontBytes = readFileSync(candidate);
-      return fontBytes;
-    } catch {
-      continue;
-    }
-  }
-  throw new Error('لم يُعثر على خطّ الشهادة (assets/fonts/etra-sans-regular.otf)');
+  return loadCertificateHtmlFont();
 }
+
+/** shapeArabic already returns visual LTR glyph order; prevent fontkit from reversing it again. */
+export const certificateFontkit = {
+  create(bytes: Uint8Array) {
+    const font = fontkit.create(bytes);
+    // The bundled declarations omit the script/language/direction parameters
+    // supported by fontkit's runtime. This typed adapter makes direction explicit.
+    const layout = font.layout.bind(font) as (
+      text: string,
+      features?: Parameters<typeof font.layout>[1],
+      script?: string,
+      language?: string,
+      direction?: "ltr" | "rtl",
+    ) => ReturnType<typeof font.layout>;
+    font.layout = (text, features) =>
+      layout(text, features, undefined, undefined, "ltr");
+    return font;
+  },
+};
 
 /** نسخة fontkit من الخطّ — لفحص تغطية المحارف قبل رسمها. */
 interface GlyphCoverage {
@@ -74,202 +71,331 @@ function fontCoverage(): GlyphCoverage {
  */
 export function withFontFallback(text: string): string {
   const font = fontCoverage();
-  let out = '';
+  let out = "";
   for (const char of text) {
     const cp = char.codePointAt(0)!;
     if (font.glyphForCodePoint(cp)?.id) {
       out += char;
       continue;
     }
-    const base = char.normalize('NFKC');
+    const base = char.normalize("NFKC");
     // محرف واحد فقط: الروابط (لام-ألف) تفكيكها يقلب ترتيبها بصرياً.
-    out += [...base].length === 1 && font.glyphForCodePoint(base.codePointAt(0)!)?.id
-      ? base
-      : char;
+    out +=
+      [...base].length === 1 && font.glyphForCodePoint(base.codePointAt(0)!)?.id
+        ? base
+        : char;
   }
   return out;
 }
 
-/** يرسم نصاً عربياً في منتصف العرض. */
-function centered(
-  page: PDFPage,
-  font: PDFFont,
+/** Wrap logical Arabic first, then shape each complete line. No reversed line order or truncated names. */
+function linesFor(
+  font: Pick<PDFFont, "widthOfTextAtSize">,
   text: string,
+  size: number,
+  maxWidth: number,
+): string[] {
+  const words = text.replace(/\s+/g, " ").trim().split(" ");
+  const width = (line: string) =>
+    font.widthOfTextAtSize(
+      withFontFallback(shapeArabic(toLatinDigits(line))),
+      size,
+    );
+  const lines: string[] = [];
+  let line = "";
+  for (const word of words) {
+    if (width(word) > maxWidth) {
+      if (line) {
+        lines.push(line);
+        line = "";
+      }
+      for (const char of word) {
+        if (line && width(line + char) > maxWidth) {
+          lines.push(line);
+          line = "";
+        }
+        line += char;
+      }
+    } else if (!line || width(line + " " + word) <= maxWidth)
+      line += (line ? " " : "") + word;
+    else {
+      lines.push(line);
+      line = word;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+export function layoutCertificateText(
+  font: Pick<PDFFont, "widthOfTextAtSize">,
+  text: string,
+  maxSize: number,
+  maxWidth: number,
+  maxLines = 2,
+) {
+  let size = maxSize;
+  let lines = linesFor(font, text, size, maxWidth);
+  while (lines.length > maxLines && size > 6) {
+    size = Math.max(6, size - 0.25);
+    lines = linesFor(font, text, size, maxWidth);
+  }
+  return { size, lines };
+}
+
+const ARABIC_RUNS =
+  /([\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]+|[^\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]+)/g;
+export function certificateTextRuns(
+  text: string,
+  arabic: PDFFont,
+  latin: PDFFont,
+) {
+  return (text.match(ARABIC_RUNS) ?? []).map((value) => ({
+    text: value,
+    font: /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]/.test(
+      value,
+    )
+      ? arabic
+      : latin,
+  }));
+}
+export function certificateTextWidth(
+  text: string,
+  size: number,
+  arabic: PDFFont,
+  latin: PDFFont,
+) {
+  return certificateTextRuns(text, arabic, latin).reduce(
+    (width, run) => width + run.font.widthOfTextAtSize(run.text, size),
+    0,
+  );
+}
+export function drawCertificateText(
+  page: PDFPage,
+  text: string,
+  arabic: PDFFont,
+  latin: PDFFont,
+  x: number,
   y: number,
   size: number,
   color = INK,
-): void {
-  const drawn = withFontFallback(shapeArabic(toLatinDigits(text)));
-  const width = font.widthOfTextAtSize(drawn, size);
-  page.drawText(drawn, {
-    x: (WIDTH - width) / 2,
-    y,
-    size,
-    font,
-    color,
+) {
+  for (const run of certificateTextRuns(text, arabic, latin)) {
+    page.drawText(run.text, { x, y, font: run.font, size, color });
+    x += run.font.widthOfTextAtSize(run.text, size);
+  }
+}
+
+function drawCentered(
+  page: PDFPage,
+  font: PDFFont,
+  latin: PDFFont,
+  text: string,
+  topPercent: number,
+  sizePercent: number,
+  widthPercent = 50,
+  color = INK,
+  maxLines = 1,
+) {
+  if (!text) return;
+  const width = page.getWidth(),
+    height = page.getHeight();
+  const measure = {
+    widthOfTextAtSize: (text: string, size: number) =>
+      certificateTextWidth(text, size, font, latin),
+  };
+  const layout = layoutCertificateText(
+    measure,
+    text,
+    (sizePercent / 100) * width,
+    (widthPercent / 100) * width,
+    maxLines,
+  );
+  const lineHeight = layout.size * 1.4;
+  const centerY = height * (1 - topPercent / 100);
+  layout.lines.forEach((raw, index) => {
+    const line = withFontFallback(shapeArabic(toLatinDigits(raw)));
+    const y =
+      centerY +
+      ((layout.lines.length - 1) / 2 - index) * lineHeight -
+      layout.size * 0.35;
+    drawCertificateText(
+      page,
+      line,
+      font,
+      latin,
+      (width - certificateTextWidth(line, layout.size, font, latin)) / 2,
+      y,
+      layout.size,
+      color,
+    );
   });
 }
 
-/**
- * شهادة إترا كملف PDF حقيقي.
- *
- * سبق أن كانت صفحة HTML يطبعها الطالب من متصفحه، و`pdfUrl` يبقى `null` دائماً
- * — أي لا ملف يُرفق بسيرة ذاتية ولا يُشارَك على LinkedIn. العربية تخرج من
- * مكتبات PDF مفكّكة ومعكوسة، فحُلّت في `arabic-text.ts` بالتشكيل ثم BiDi.
- */
+function drawVerificationQr(page: PDFPage, url: string) {
+  const qr = verificationQr(url),
+    width = page.getWidth(),
+    height = page.getHeight();
+  const size = width * 0.074,
+    unit = size / (qr.size + 8),
+    left = (width - size) / 2,
+    top = height * 0.24;
+  page.drawRectangle({
+    x: left,
+    y: top - size,
+    width: size,
+    height: size,
+    color: rgb(1, 1, 1),
+  });
+  for (let row = 0; row < qr.size; row++)
+    for (let col = 0; col < qr.size; col++)
+      if (qr.get(row, col)) {
+        page.drawRectangle({
+          x: left + (col + 4) * unit,
+          y: top - (row + 5) * unit,
+          width: unit + 0.005,
+          height: unit + 0.005,
+          color: rgb(0.141, 0.067, 0.31),
+        });
+      }
+}
+
 export async function renderCertificatePdf(
   data: CertificateDocumentData,
-  /** جلب شعارات الشركاء. غيابه أو فشله يُبقي الشهادة نصّاً — لا يُسقطها. */
   fetchImage?: (url: string) => Promise<Uint8Array>,
 ): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
-  pdf.registerFontkit(fontkit);
-  const font = await pdf.embedFont(loadCertificateFontBytes(), { subset: true });
-  const page = pdf.addPage([WIDTH, HEIGHT]);
-
+  pdf.registerFontkit(certificateFontkit);
+  const font = await pdf.embedFont(loadCertificateFontBytes(), {
+    subset: true,
+  });
+  const bold = await pdf.embedFont(loadCertificateHtmlFont(true), {
+    subset: true,
+  });
+  const latin = await pdf.embedFont(loadCertificateHtmlFont(false, true), {
+    subset: true,
+  });
+  const latinBold = await pdf.embedFont(loadCertificateHtmlFont(true, true), {
+    subset: true,
+  });
+  const artwork = await pdf.embedJpg(loadCompletionArtwork());
+  const width = CERTIFICATE_WIDTH,
+    height = (width * artwork.height) / artwork.width;
+  const page = pdf.addPage([width, height]);
+  page.drawImage(artwork, { x: 0, y: 0, width, height });
   pdf.setTitle(`شهادة ${data.certificateNumber}`);
   pdf.setSubject(data.courseTitle);
-  pdf.setProducer('ETRA');
-
-  // إطار مزدوج
-  page.drawRectangle({
-    x: 24,
-    y: 24,
-    width: WIDTH - 48,
-    height: HEIGHT - 48,
-    borderColor: PURPLE,
-    borderWidth: 3,
-  });
-  page.drawRectangle({
-    x: 34,
-    y: 34,
-    width: WIDTH - 68,
-    height: HEIGHT - 68,
-    borderColor: GOLD,
-    borderWidth: 0.8,
-  });
-
-  const subject = CERTIFICATE_SUBJECT_WORD;
-
-  const partnership = certificatePartnershipLine(data.partners);
-  // سطر الشراكة يأخذ مكانه تحت عنوان المعسكر ويُزيح ما تحته قليلاً.
-  const shift = partnership ? 18 : 0;
-
-  fitted(page, font, certificateIssuerLine(data.partners), HEIGHT - 92, 16, MUTED);
-  centered(page, font, `شهادة إتمام ${subject}`, HEIGHT - 145, 40, PURPLE);
-
-  centered(page, font, 'تشهد منصة إترا بأن', HEIGHT - 205, 15, MUTED);
-  centered(page, font, data.studentName, HEIGHT - 258, 34);
-
-  centered(page, font, `قد أتمّ بنجاح متطلبات ${subject}`, HEIGHT - 310, 15, MUTED);
-  centered(page, font, data.courseTitle, HEIGHT - 356, 24, PURPLE);
-  if (partnership) fitted(page, font, partnership, HEIGHT - 384, 14, GOLD);
-
-  // خطّ فاصل
-  page.drawLine({
-    start: { x: WIDTH / 2 - 140, y: HEIGHT - 390 - shift },
-    end: { x: WIDTH / 2 + 140, y: HEIGHT - 390 - shift },
-    color: GOLD,
-    thickness: 0.8,
-  });
-
-  centered(
+  pdf.setProducer("ETRA");
+  pdf.setCreationDate(data.issuedAt);
+  pdf.setModificationDate(data.issuedAt);
+  drawCentered(page, font, latin, "تشهد إدارة إترا بأن", 29.2, 1.3);
+  drawCentered(
+    page,
+    bold,
+    latinBold,
+    data.studentName,
+    37.5,
+    2.8,
+    56,
+    PURPLE,
+    2,
+  );
+  drawCentered(page, font, latin, "قد أتمّ بنجاح متطلبات معسكر", 44.8, 1.3, 72);
+  drawCentered(page, bold, latinBold, data.courseTitle, 50.5, 2, 64, PURPLE, 2);
+  drawCentered(page, font, latin, certificateHours(data), 57.5, 1.3);
+  drawCentered(page, font, latin, certificatePeriod(data), 61.5, 1.05, 62);
+  if (data.projectCompleted)
+    drawCentered(page, font, latin, "واجتاز المشروع النهائي بنجاح", 65.8, 1.15);
+  drawCentered(
     page,
     font,
-    `رقم الشهادة: ${data.certificateNumber}   •   تاريخ الإصدار: ${formatDate(data.issuedAt)}`,
-    HEIGHT - 425 - shift,
-    12,
-    MUTED,
+    latin,
+    "نتمنى له مزيدًا من التقدم والنجاح",
+    70.5,
+    1.3,
+    50,
+    PURPLE,
   );
-  centered(page, font, `رمز التحقّق: ${data.verificationCode}`, HEIGHT - 452 - shift, 12, MUTED);
-
+  const partnership = certificatePartnershipLine(data.partners);
+  if (partnership)
+    drawCentered(page, font, latin, partnership, 74, 0.85, 45, MUTED);
   if (fetchImage && data.partners?.length) {
-    await drawPartnerLogos(pdf, page, data.partners, fetchImage);
-  }
-  centered(page, font, `للتحقّق من صحّة الشهادة: ${data.verifyUrl}`, 62, 10, MUTED);
-
-  // شهادة مسحوبة يجب أن تُقرأ كذلك في الملف نفسه، لا في صفحة التحقق وحدها —
-  // وإلا بقيت النسخة المحفوظة لدى الطالب تبدو سارية إلى الأبد.
-  if (data.status === 'REVOKED') {
-    centered(page, font, 'هذه الشهادة مسحوبة وغير سارية', HEIGHT / 2 - 30, 26, rgb(0.78, 0.15, 0.15));
-  }
-
-  return pdf.save();
-}
-
-/** مثل `centered` لكن يصغّر الخطّ حتى يتّسع السطر — أسماء الجهات بلا سقف طول. */
-function fitted(
-  page: PDFPage,
-  font: PDFFont,
-  text: string,
-  y: number,
-  size: number,
-  color = INK,
-): void {
-  const maxWidth = WIDTH - 160;
-  const drawn = withFontFallback(shapeArabic(toLatinDigits(text)));
-  let fit = size;
-  while (fit > 8 && font.widthOfTextAtSize(drawn, fit) > maxWidth) fit -= 0.5;
-  centered(page, font, text, y, fit, color);
-}
-
-const LOGO_HEIGHT = 34;
-const LOGO_MAX_WIDTH = 120;
-const LOGO_GAP = 28;
-const LOGO_Y = 82;
-
-/**
- * صفّ شعارات الشركاء فوق سطر التحقّق. كل شعار مستقلّ: فشل جلب واحد أو
- * صيغة غير مدعومة يُسقطه وحده، والنصّ فوقه يحمل الشراكة بأي حال.
- */
-async function drawPartnerLogos(
-  pdf: PDFDocument,
-  page: PDFPage,
-  partners: NonNullable<CertificateDocumentData['partners']>,
-  fetchImage: (url: string) => Promise<Uint8Array>,
-): Promise<void> {
-  const images = (
-    await Promise.all(
-      partners.map(async (partner) => {
+    const results = await Promise.all(
+      data.partners.map(async (partner) => {
         if (!partner.logoUrl) return null;
         try {
           const bytes = await fetchImage(partner.logoUrl);
-          if (bytes[0] === 0x89) return await pdf.embedPng(bytes);
-          if (bytes[0] === 0xff && bytes[1] === 0xd8) return await pdf.embedJpg(bytes);
-          return null;
+          return bytes[0] === 0x89
+            ? await pdf.embedPng(bytes)
+            : bytes[0] === 0xff
+              ? await pdf.embedJpg(bytes)
+              : null;
         } catch {
           return null;
         }
       }),
-    )
-  ).filter((image): image is NonNullable<typeof image> => image !== null);
-  if (!images.length) return;
-
-  const sized = images.map((image) => {
-    const scale = Math.min(LOGO_HEIGHT / image.height, LOGO_MAX_WIDTH / image.width);
-    return { image, width: image.width * scale, height: image.height * scale };
-  });
-  const total =
-    sized.reduce((sum, logo) => sum + logo.width, 0) + LOGO_GAP * (sized.length - 1);
-  let x = (WIDTH - total) / 2;
-  for (const logo of sized) {
-    page.drawImage(logo.image, {
-      x,
-      y: LOGO_Y + (LOGO_HEIGHT - logo.height) / 2,
-      width: logo.width,
-      height: logo.height,
-    });
-    x += logo.width + LOGO_GAP;
+    );
+    const images = results.filter(
+      (v): v is NonNullable<typeof v> => v !== null,
+    );
+    let x = width * 0.61;
+    for (const image of images) {
+      const scale = Math.min(
+        (width * 0.045) / image.width,
+        (width * 0.014) / image.height,
+      );
+      page.drawImage(image, {
+        x,
+        y: height * 0.27,
+        width: image.width * scale,
+        height: image.height * scale,
+      });
+      x += image.width * scale + 4;
+    }
   }
-}
-
-function formatDate(date: Date): string {
-  // تقويم ميلادي بأرقام لاتينية: الشهادة قد تُقرأ خارج السعودية.
-  return new Intl.DateTimeFormat('ar', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    calendar: 'gregory',
-    numberingSystem: 'latn',
-  }).format(date);
+  drawVerificationQr(page, data.verifyUrl);
+  drawCentered(
+    page,
+    font,
+    latin,
+    "امسح الرمز للتحقق من صحة الشهادة",
+    86.8,
+    0.82,
+    45,
+    MUTED,
+  );
+  drawCentered(
+    page,
+    font,
+    latin,
+    `تاريخ الإصدار: ${formatCertificateDate(data.issuedAt)}`,
+    90.1,
+    0.95,
+    45,
+    PURPLE,
+  );
+  drawCentered(page, font, latin, data.certificateNumber, 92, 0.85, 45, MUTED);
+  if (data.status === "REVOKED") {
+    page.drawRectangle({
+      x: width * 0.05,
+      y: height * 0.44,
+      width: width * 0.9,
+      height: height * 0.12,
+      color: rgb(1, 0.94, 0.94),
+      opacity: 0.97,
+      borderColor: rgb(0.72, 0.1, 0.1),
+      borderWidth: 2,
+    });
+    drawCentered(
+      page,
+      font,
+      latin,
+      "هذه الشهادة مسحوبة وغير سارية",
+      50,
+      2.5,
+      80,
+      rgb(0.72, 0.1, 0.1),
+    );
+  }
+  return pdf.save();
 }

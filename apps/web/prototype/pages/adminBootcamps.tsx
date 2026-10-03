@@ -403,6 +403,16 @@ export function AdminBootcamps() {
               onChange={(e) => set({ seats: e.target.value })}
               hint="فارغ = بلا حدّ"
             />
+            <InputField
+              id="bc-duration-hours"
+              label="ساعات المعسكر"
+              type="number"
+              min={0.25}
+              step={0.25}
+              value={form.durationHours}
+              onChange={(e) => set({ durationHours: e.target.value })}
+              hint="المدة المعتمدة التي تظهر للزائر وتُطبع في الشهادة"
+            />
           </div>
 
           <TextAreaField

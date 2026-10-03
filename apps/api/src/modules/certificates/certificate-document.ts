@@ -1,9 +1,14 @@
-import { hashesFromHtml, sourceHash } from '../../config/security-headers';
+import {
+  loadCompletionArtwork,
+  loadCertificateWebFont,
+} from "./certificate-artwork";
+import { verificationQrDataUrl } from "./certificate-qr";
+import { hashesFromHtml, sourceHash } from "../../config/security-headers";
 import {
   partnershipLine,
   type CertificatePartnerSnapshot,
   type CertificateTemplateSnapshot,
-} from '@etra/validators';
+} from "@etra/validators";
 
 /**
  * مستند الشهادة: صفحة HTML عربية جاهزة للطباعة/الحفظ كـPDF من المتصفح.
@@ -20,8 +25,12 @@ export interface CertificateDocumentData {
   verificationCode: string;
   issuedAt: Date;
   verifyUrl: string;
-  status: 'ISSUED' | 'REVOKED';
+  status: "ISSUED" | "REVOKED";
   mentorName?: string | null;
+  startsAt?: Date | null;
+  endsAt?: Date | null;
+  trainingHours?: number | null;
+  projectCompleted?: boolean;
   templateSnapshot?: CertificateTemplateSnapshot | null;
   /** شركاء المعسكر كما جُمِّدوا لحظة الإصدار — لا من الدورة الحيّة. */
   partners?: CertificatePartnerSnapshot[] | null;
@@ -29,26 +38,26 @@ export interface CertificateDocumentData {
 
 /** «منصة إترا التعليمية × أ و ب» — أو السطر الأصلي بلا شركاء. */
 export function certificateIssuerLine(
-  partners: CertificateDocumentData['partners'],
+  partners: CertificateDocumentData["partners"],
 ): string {
   const names = (partners ?? []).map((partner) => partner.name);
   return names.length
-    ? `منصة إترا التعليمية × ${names.join(' و')}`
-    : 'منصة إترا التعليمية';
+    ? `منصة إترا التعليمية × ${names.join(" و")}`
+    : "منصة إترا التعليمية";
 }
 
 /** «بالشراكة مع أ · برعاية ب» — فارغ بلا شركاء. */
 export function certificatePartnershipLine(
-  partners: CertificateDocumentData['partners'],
+  partners: CertificateDocumentData["partners"],
 ): string {
-  return partners?.length ? partnershipLine(partners) : '';
+  return partners?.length ? partnershipLine(partners) : "";
 }
 
 /**
  * ما تشهد به الشهادة. ثابتٌ لا دالّة بعد حذف الدورات: إترا لا تصدر إلا
  * شهادات معسكرات، وخيارٌ بقيمة واحدة يوهم القارئ بصياغة ثانية لا وجود لها.
  */
-export const CERTIFICATE_SUBJECT_WORD = 'معسكر';
+export const CERTIFICATE_SUBJECT_WORD = "معسكر";
 
 /**
  * سياسة CSP لصفحة الشهادة وحدها.
@@ -58,115 +67,140 @@ export const CERTIFICATE_SUBJECT_WORD = 'معسكر';
  * فتظهر لصاحب العمل صفحةً خاماً بلا تنسيق. هنا يُسمح بهما **بالهاش**: لا
  * `unsafe-inline` ولا مصدر مفتوح، ولا سكربت سوى `window.print()`.
  */
-export function certificateDocumentCsp(html: string, imgHosts: readonly string[]): string {
+export function certificateDocumentCsp(
+  html: string,
+  imgHosts: readonly string[],
+  frameOrigins: readonly string[] = [],
+): string {
   const { styles } = hashesFromHtml(html);
   return [
     "default-src 'none'",
-    `style-src ${styles.join(' ') || "'none'"}`,
-    `img-src 'self' data: ${imgHosts.join(' ')}`.trim(),
-    "font-src 'self'",
+    `style-src ${styles.join(" ") || "'none'"}`,
+    `img-src 'self' data: ${imgHosts.join(" ")}`.trim(),
+    "font-src 'self' data:",
     // مستند القالب يُضمَّن PDF من المسار نفسه.
     "frame-src 'self'",
     "script-src 'none'",
     `script-src-attr 'unsafe-hashes' ${sourceHash(PRINT_HANDLER)}`,
     "base-uri 'none'",
     "form-action 'none'",
-    "frame-ancestors 'none'",
-  ].join('; ');
+    frameOrigins.length
+      ? `frame-ancestors 'self' ${frameOrigins
+          .filter((origin) => /^https?:\/\/[^\s;]+$/.test(origin))
+          .map((origin) => new URL(origin).origin)
+          .join(" ")}`
+      : "frame-ancestors 'none'",
+  ].join("; ");
 }
 
-const PRINT_HANDLER = 'window.print()';
+const PRINT_HANDLER = "window.print()";
 
 function escapeHtml(value: string): string {
   return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
-function formatArabicDate(date: Date): string {
-  return new Intl.DateTimeFormat('ar-SA', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
+export function formatCertificateDate(date: Date): string {
+  return new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    timeZone: "Asia/Riyadh",
   }).format(date);
 }
 
-export function renderCertificateHtml(data: CertificateDocumentData): string {
-  const revoked = data.status === 'REVOKED';
-  const subject = CERTIFICATE_SUBJECT_WORD;
+export function certificateHours(data: CertificateDocumentData): string {
+  return data.trainingHours &&
+    Number.isFinite(data.trainingHours) &&
+    data.trainingHours > 0
+    ? `بإجمالي ${Number(data.trainingHours.toFixed(1))} ساعة تدريبية`
+    : "";
+}
+
+export function certificatePeriod(data: CertificateDocumentData): string {
+  return data.startsAt && data.endsAt && data.startsAt <= data.endsAt
+    ? `خلال الفترة من ${formatCertificateDate(data.startsAt)} إلى ${formatCertificateDate(data.endsAt)}`
+    : "";
+}
+
+export function renderCertificateHtml(
+  data: CertificateDocumentData,
+  embedded = false,
+): string {
+  const revoked = data.status === "REVOKED";
   const partnership = certificatePartnershipLine(data.partners);
   const logos = (data.partners ?? [])
-    .filter((partner) => partner.logoUrl && /^https:\/\//i.test(partner.logoUrl))
+    .filter(
+      (partner) => partner.logoUrl && /^https:\/\//i.test(partner.logoUrl),
+    )
     .map(
       (partner) =>
         `<img src="${escapeHtml(partner.logoUrl!)}" alt="${escapeHtml(partner.name)}" />`,
     )
-    .join('');
+    .join("");
+  const nameLength = [...data.studentName].length;
+  const nameSize =
+    nameLength > 100
+      ? 1.35
+      : nameLength > 70
+        ? 1.8
+        : nameLength > 40
+          ? 2.2
+          : 2.8;
+  const courseSize =
+    [...data.courseTitle].length > 100
+      ? 1.1
+      : [...data.courseTitle].length > 65
+        ? 1.5
+        : 2;
   return `<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>شهادة ${escapeHtml(data.certificateNumber)} — إترا</title>
 <style>
-  :root { --brand:#5234b7; --ink:#17211b; --muted:#6b7280; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:#eef0f6; font-family:"Segoe UI",Tahoma,Arial,sans-serif; color:var(--ink); }
-  .sheet { width:1000px; max-width:96vw; margin:28px auto; background:#fff; border-radius:18px;
-           padding:56px 64px; box-shadow:0 24px 70px rgba(23,33,27,.12); position:relative; }
-  .sheet::before { content:""; position:absolute; inset:14px; border:2px solid var(--brand); border-radius:12px; opacity:.25; pointer-events:none; }
-  .brand { font-size:26px; font-weight:800; color:var(--brand); letter-spacing:.5px; display:flex; align-items:center; gap:14px; }
-  .brand .times { color:var(--muted); font-weight:400; }
-  .brand .logos { display:flex; gap:12px; }
-  .brand img { height:40px; max-width:140px; object-fit:contain; }
-  .partnership { color:#9a7a2e; font-weight:700; margin:-14px 0 20px; }
-  .kicker { color:var(--muted); margin-top:6px; }
-  h1 { font-size:38px; margin:34px 0 8px; }
-  .name { font-size:34px; font-weight:800; color:var(--brand); margin:18px 0; }
-  .course { font-size:24px; font-weight:700; margin:10px 0 26px; }
-  .meta { display:flex; flex-wrap:wrap; gap:26px; margin-top:34px; padding-top:22px; border-top:1px solid #e6e8ef; color:var(--muted); font-size:14px; }
-  .meta strong { display:block; color:var(--ink); font-size:15px; margin-top:4px; direction:ltr; text-align:right; }
-  .verify { margin-top:26px; font-size:13px; color:var(--muted); }
-  .verify a { color:var(--brand); word-break:break-all; }
-  .revoked { background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; padding:12px 16px; border-radius:10px; font-weight:700; margin-bottom:22px; }
-  .actions { text-align:center; margin:0 0 26px; }
-  button { background:var(--brand); color:#fff; border:0; border-radius:10px; padding:12px 26px; font-size:15px; cursor:pointer; }
-  @media print {
-    body { background:#fff; }
-    .sheet { box-shadow:none; margin:0; width:100%; padding:40px; }
-    .actions { display:none; }
-    @page { size:A4 landscape; margin:12mm; }
-  }
-</style>
-</head>
-<body>
-  <div class="actions"><button onclick="${PRINT_HANDLER}">حفظ كـPDF أو طباعة</button></div>
-  <div class="sheet">
-    ${revoked ? '<div class="revoked">⚠ هذه الشهادة ملغاة ولم تعد سارية.</div>' : ''}
-    <div class="brand">إترا${logos ? `<span class="times">×</span><span class="logos">${logos}</span>` : ''}</div>
-    <div class="kicker">${escapeHtml(certificateIssuerLine(data.partners))}</div>
-
-    <h1>شهادة إتمام ${subject}</h1>
-    <p>تشهد منصة إترا بأن</p>
-    <div class="name">${escapeHtml(data.studentName)}</div>
-    <p>قد أتمّ بنجاح متطلبات ${subject}</p>
-    <div class="course">${escapeHtml(data.courseTitle)}</div>
-    ${partnership ? `<p class="partnership">${escapeHtml(partnership)}</p>` : ''}
-
-    <div class="meta">
-      <div>رقم الشهادة<strong>${escapeHtml(data.certificateNumber)}</strong></div>
-      <div>تاريخ الإصدار<strong>${escapeHtml(formatArabicDate(data.issuedAt))}</strong></div>
-      <div>رمز التحقق<strong>${escapeHtml(data.verificationCode)}</strong></div>
-    </div>
-
-    <p class="verify">
-      للتحقق من صحة هذه الشهادة:
-      <a href="${escapeHtml(data.verifyUrl)}">${escapeHtml(data.verifyUrl)}</a>
-    </p>
-  </div>
-</body>
-</html>`;
+@font-face{font-family:EtraCertificate;src:url(data:font/woff2;base64,${loadCertificateWebFont().toString("base64")}) format('woff2');font-display:block}
+@font-face{font-family:EtraCertificate;src:url(data:font/woff2;base64,${loadCertificateWebFont(true).toString("base64")}) format('woff2');font-weight:700;font-display:block}
+@font-face{font-family:EtraLatin;src:url(data:font/woff2;base64,${loadCertificateWebFont(false, true).toString("base64")}) format('woff2');font-display:block}
+@font-face{font-family:EtraLatin;src:url(data:font/woff2;base64,${loadCertificateWebFont(true, true).toString("base64")}) format('woff2');font-weight:700;font-display:block}
+*{box-sizing:border-box}body{margin:0;background:#f3f1f8;color:#201435;font-family:EtraCertificate,EtraLatin,'Segoe UI',Tahoma,sans-serif}
+.actions{display:flex;align-items:center;justify-content:center;gap:12px;padding:18px;font-family:'Segoe UI',Tahoma,sans-serif}
+.actions a,.actions button{font:inherit;border:1px solid #ded7ee;border-radius:10px;padding:10px 18px;text-decoration:none;background:white;color:#5234b7;cursor:pointer}
+.actions button{background:#5234b7;color:#fff;border-color:#5234b7}.actions p{font-size:13px;color:#736782;margin:0}
+.sheet{position:relative;width:min(1120px,100%);aspect-ratio:4/3;margin:0 auto 24px;container-type:inline-size;overflow:hidden}
+.artwork{width:100%;height:100%;display:block}.content{position:absolute;inset:0;text-align:center}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.content p{position:absolute;margin:0;left:15%;width:70%;line-height:1.75;font-size:1.28cqw;overflow-wrap:anywhere}
+.issuer{top:28%}.certificate-name{position:absolute;top:34%;left:18%;width:64%;height:7.5%;display:flex;align-items:center;justify-content:center;font-size:${nameSize}cqw;line-height:1.3;color:#4e16a3;overflow-wrap:anywhere}
+.achievement{top:44%;left:14%!important;width:72%!important;line-height:1.9!important}.certificate-course{position:absolute;top:49%;left:18%;width:64%;height:7%;display:flex;align-items:center;justify-content:center;font-size:${courseSize}cqw;line-height:1.4;color:#4e16a3;overflow-wrap:anywhere}
+.hours{top:57%}.period{top:61%;font-size:1.05cqw!important}.project{top:65%;font-size:1.12cqw!important}.wish{top:70%;color:#4e16a3}
+.partnership{position:absolute;top:74%;left:26%;width:48%;font-size:.85cqw;color:#6d507c}.partner-logos{display:inline-flex;gap:8px;margin-inline-start:6px;vertical-align:middle}.partner-logos img{height:1.7cqw;max-width:6cqw;object-fit:contain}
+.qr-link{position:absolute;top:82%;left:47%;width:6%;aspect-ratio:1}.qr-link img{width:100%;height:100%;display:block}
+.content .qr-caption{top:88.8%;font-size:.72cqw;color:#736782}.content .issued{top:92%;font-size:.9cqw;color:#4e16a3}.content .number{top:94.2%;font-size:.8cqw;color:#736782;direction:ltr}
+.revoked{position:absolute;top:41%;left:5%;width:90%;padding:3% 2%;background:#fff0f0ef;border:2px solid #b91c1c;color:#b91c1c;font-size:2.5cqw;z-index:2}
+body.embedded{background:white}body.embedded .actions{display:none}body.embedded .sheet{margin:0;width:100%}
+@media(max-width:600px){.actions{flex-wrap:wrap;padding:10px}.actions p{width:100%;text-align:center}.sheet{margin-bottom:0}}
+@media print{body{background:white}.actions{display:none}.sheet{width:258mm;height:193.5mm;margin:auto;break-inside:avoid}@page{size:A4 landscape;margin:8mm}}
+</style></head>
+<body${embedded ? ' class="embedded"' : ""}>
+<div class="actions"><button onclick="${PRINT_HANDLER}">حفظ كـPDF أو طباعة</button><a href="${escapeHtml(data.verifyUrl)}" target="_blank" rel="noopener noreferrer">التحقق من الشهادة</a><p>وثيقة إتمام صادرة من منصة إترا</p></div>
+<main class="sheet" aria-label="شهادة إتمام معسكر">
+<img class="artwork" alt="" src="data:image/jpeg;base64,${loadCompletionArtwork().toString("base64")}" />
+<div class="content"><h1 class="sr-only">شهادة إتمام ${CERTIFICATE_SUBJECT_WORD}</h1>
+<p class="issuer">تشهد إدارة إترا بأن</p><strong class="certificate-name">${escapeHtml(data.studentName)}</strong>
+<p class="achievement">قد أتمّ بنجاح متطلبات ${CERTIFICATE_SUBJECT_WORD}</p><strong class="certificate-course">${escapeHtml(data.courseTitle)}</strong>
+${certificateHours(data) ? `<p class="hours">${escapeHtml(certificateHours(data))}</p>` : ""}
+${certificatePeriod(data) ? `<p class="period">${escapeHtml(certificatePeriod(data))}</p>` : ""}
+${data.projectCompleted ? '<p class="project">واجتاز المشروع النهائي بنجاح</p>' : ""}
+<p class="wish">نتمنى له مزيدًا من التقدم والنجاح</p>
+${partnership ? `<div class="partnership">${escapeHtml(partnership)}${logos ? `<span class="partner-logos">${logos}</span>` : ""}</div>` : ""}
+<a class="qr-link" href="${escapeHtml(data.verifyUrl)}" aria-label="التحقق من صحة الشهادة"><img src="${verificationQrDataUrl(data.verifyUrl)}" alt="رمز QR للتحقق من الشهادة" /></a>
+<p class="qr-caption">امسح الرمز للتحقق من صحة الشهادة</p>
+<p class="issued">تاريخ الإصدار: ${escapeHtml(formatCertificateDate(data.issuedAt))}</p><p class="number">${escapeHtml(data.certificateNumber)}</p>
+${revoked ? '<div class="revoked" role="alert">هذه الشهادة مسحوبة وغير سارية</div>' : ""}
+</div></main></body></html>`;
 }

@@ -93,9 +93,10 @@ export function validateCourseForm(form: CourseFormValues): string | null {
   }
   const price = Number(form.price)
   if (Number.isNaN(price) || price < 0) return 'السعر يجب أن يكون رقماً غير سالب.'
+  if (form.status === 'PUBLISHED' && !form.durationHours.trim()) return 'عدد ساعات المعسكر مطلوب قبل النشر ويظهر في المنتج والشهادة.'
   if (form.durationHours.trim()) {
     const hours = Number(form.durationHours)
-    if (Number.isNaN(hours) || hours < 0) return 'المدة يجب أن تكون رقماً غير سالب.'
+    if (Number.isNaN(hours) || hours <= 0) return 'المدة يجب أن تكون رقماً موجباً.'
   }
   if (form.compareAtPrice.trim()) {
     const compare = Number(form.compareAtPrice)

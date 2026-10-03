@@ -1,5 +1,7 @@
+import { certificateStudentNameSchema } from '@etra/validators'
 import { partnershipLine, type PartnershipType } from '../lib/partners'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { io } from 'socket.io-client'
 import { Link, useParams } from 'react-router-dom'
 import {
   Bell,
@@ -44,7 +46,8 @@ import {
   useBackendUser,
 } from '../lib/backendClient'
 import type { ResourceState } from '../lib/backendResource'
-import { updateBackendUser } from '../lib/cartStorage'
+import { ETRA_AUTH_CHANGED, readBackendAccessToken, updateBackendUser } from '../lib/cartStorage'
+import { subscribeToCertificateReady } from '../lib/certificateSocket'
 import { copyText } from '../lib/clipboard'
 import { formatArNumber, formatArPercent } from '../lib/formatAr'
 import { accessSummary } from '../lib/lifecycleUi'
@@ -949,7 +952,50 @@ export function StudentAssignmentDetail() {
   )
 }
 
+type CertificateEligibility = {
+  enrollmentId: string; courseId: string; courseTitle: string
+  status: 'BLOCKED' | 'READY' | 'ISSUED' | 'REVOKED'
+  reasons: { code: string; message: string }[]
+  confirmedName: string | null
+}
+
 export function StudentCertificates() {
+  const user = useBackendUser()
+  const eligibility = useBackendResource<CertificateEligibility[]>({ path: '/certificates/eligibility', initial: [], isEmpty: noRows, errorMessage: 'تعذّر تحميل متطلبات الشهادات.' })
+  const [refreshedEligibility, setRefreshedEligibility] = useState<CertificateEligibility[] | null>(null)
+  const [claim, setClaim] = useState<CertificateEligibility | null>(null)
+  const [studentName, setStudentName] = useState('')
+  const [confirmed, setConfirmed] = useState(false)
+  const [claimBusy, setClaimBusy] = useState(false)
+  const claimLock = useRef(false)
+  const [claimError, setClaimError] = useState('')
+  async function issueClaim(event: React.FormEvent) {
+    event.preventDefault()
+    if (!claim || claimLock.current) return
+    const parsedName = certificateStudentNameSchema.safeParse(studentName)
+    if (!parsedName.success) { setClaimError('أدخل اسماً صحيحاً بالحروف العربية أو الإنجليزية من ٢ إلى ١٢٠ حرفاً.'); return }
+    const normalized = parsedName.data
+    if (!confirmed) { setClaimError('أكد الاسم الظاهر في معاينة الشهادة أولاً.'); return }
+    claimLock.current = true
+    setClaimBusy(true)
+    setClaimError('')
+    try {
+      await backendPost('/certificates/claim', { enrollmentId: claim.enrollmentId, studentName: normalized, confirmed: true })
+      setClaim(null)
+      setRefreshedCertificates(null)
+      setRefreshedEligibility(null)
+      certificates.retry()
+      eligibility.retry()
+      const [rows, statuses] = await Promise.all([backendGet<StudentCertificate[]>('/certificates/mine'), backendGet<CertificateEligibility[]>('/certificates/eligibility')])
+      setRefreshedCertificates(rows)
+      setRefreshedEligibility(statuses)
+    } catch (error) {
+      setClaimError(backendErrorMessage(error, 'تعذّر إصدار الشهادة. حاول مرة أخرى.'))
+      setRefreshedEligibility(null)
+      eligibility.retry()
+    }
+    finally { claimLock.current = false; setClaimBusy(false) }
+  }
   const certificates = useBackendResource({
     path: '/certificates/mine',
     initial: EMPTY_CERTIFICATES,
@@ -957,18 +1003,82 @@ export function StudentCertificates() {
     errorMessage: 'تعذّر تحميل شهاداتك.',
   })
   const [copied, setCopied] = useState('')
+  const [refreshedCertificates, setRefreshedCertificates] = useState<StudentCertificate[] | null>(null)
+
+  useEffect(() => {
+    let disposed = false
+    let fetching = false
+    let refreshQueued = false
+    const refreshVisible = () => {
+      if (disposed || document.visibilityState !== 'visible') return
+      if (fetching) { refreshQueued = true; return }
+      fetching = true
+      void Promise.all([backendGet<StudentCertificate[]>('/certificates/mine'), backendGet<CertificateEligibility[]>('/certificates/eligibility')]).then(([rows, statuses]) => { if (!disposed) { setRefreshedCertificates(rows); setRefreshedEligibility(statuses) } }).catch(() => {}).finally(() => {
+        fetching = false
+        if (refreshQueued) { refreshQueued = false; refreshVisible() }
+      })
+    }
+    let stopSocket: (() => void) | undefined
+    let socketToken: string | null = null
+    const syncSocket = () => {
+      const token = readBackendAccessToken()
+      if (token === socketToken) return
+      stopSocket?.()
+      stopSocket = undefined
+      socketToken = token
+      if (!token) return
+      const socket = io(process.env.NEXT_PUBLIC_WS_URL ?? new URL(API_URL, window.location.origin).origin, { transports: ['websocket'], auth: { token }, forceNew: true })
+      stopSocket = subscribeToCertificateReady(socket, refreshVisible)
+    }
+    syncSocket()
+    window.addEventListener(ETRA_AUTH_CHANGED, syncSocket)
+    const timer = window.setInterval(refreshVisible, 30_000)
+    document.addEventListener('visibilitychange', refreshVisible)
+    window.addEventListener('focus', refreshVisible)
+    return () => {
+      disposed = true
+      stopSocket?.()
+      window.removeEventListener(ETRA_AUTH_CHANGED, syncSocket)
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshVisible)
+      window.removeEventListener('focus', refreshVisible)
+    }
+  }, [])
+
+  const visibleCertificates = refreshedCertificates ?? certificates.data
+  const certificateState = refreshedCertificates ? { status: refreshedCertificates.length ? 'success' as const : 'empty' as const, data: refreshedCertificates, error: null, errorStatus: null } : certificates
 
   return (
     <StudentPage title="الشهادات" eyebrow="شهاداتك المكتملة وقيد الإنجاز">
+      <DashboardResourceState state={refreshedEligibility ? { error: null, errorStatus: null, status: refreshedEligibility.length ? 'success' : 'empty', data: refreshedEligibility } : eligibility} onRetry={() => { setRefreshedEligibility(null); eligibility.retry() }} emptyTitle="لا توجد معسكرات قيد الإنجاز">
+        {() => <div className="student-certificate-grid">{(refreshedEligibility ?? eligibility.data).filter(row => row.status === 'READY' || row.status === 'BLOCKED').map(row => <Panel key={row.enrollmentId} className="student-certificate">
+          <h2 className="student-certificate__title">{row.courseTitle}</h2>
+          <Badge tone={row.status === 'READY' ? 'success' : 'warning'}>{row.status === 'READY' ? 'جاهزة للإصدار' : 'قيد الإنجاز'}</Badge>
+          {row.reasons.length ? <ul>{row.reasons.map(reason => <li key={reason.code}>{reason.message}</li>)}</ul> : <p>اكتملت المتطلبات. أكد اسمك لإصدار الشهادة.</p>}
+          {row.status === 'READY' ? <Button variant="primary" onClick={() => { setClaim(row); setStudentName(row.confirmedName ?? user?.fullName ?? ''); setConfirmed(false); setClaimError('') }}>إصدار الشهادة</Button> : null}
+        </Panel>)}</div>}
+      </DashboardResourceState>
+      <Modal open={claim !== null} title="تأكيد الاسم على الشهادة" onClose={() => { if (!claimLock.current) setClaim(null) }}>
+        <form onSubmit={issueClaim} className="student-certificate-claim">
+          <p>{claim?.courseTitle}</p>
+          <label htmlFor="certificate-student-name">الاسم كما سيظهر على الشهادة</label>
+          <input id="certificate-student-name" value={studentName} autoComplete="name" maxLength={120} required disabled={claimBusy} onChange={event => { setStudentName(event.target.value); setConfirmed(false); setClaimError('') }} />
+          <div className="student-certificate-claim__preview" aria-live="polite"><span>معاينة الاسم على الشهادة</span><strong>{studentName.normalize('NFC').trim().replace(/\s+/g, ' ') || 'اسم الطالب'}</strong></div>
+          <label className="student-certificate-claim__confirmation"><input type="checkbox" checked={confirmed} disabled={claimBusy} onChange={event => setConfirmed(event.target.checked)} />أؤكد صحة الاسم وأفهم أنه سيُثبّت بعد إصدار الشهادة ولا يمكن تغييره.</label>
+          <p>هذا الاسم للشهادة فقط، ولن يغيّر اسم حسابك.</p>
+          {claimError ? <p role="alert">{claimError}</p> : null}
+          <Button type="submit" variant="primary" disabled={claimBusy || !confirmed}>{claimBusy ? 'جارٍ إصدار الشهادة…' : 'تأكيد الاسم وإصدار الشهادة'}</Button>
+        </form>
+      </Modal>
       <DashboardResourceState
-        state={certificates}
+        state={certificateState}
         emptyTitle="لا توجد شهادات صادرة بعد"
         emptyDescription="ستظهر الشهادة هنا بعد استيفاء متطلبات الإصدار."
         onRetry={certificates.retry}
       >
         {() => (
           <div className="student-certificate-grid">
-            {certificates.data.map((certificate) => {
+            {visibleCertificates.map((certificate) => {
               const issued = certificate.status === 'ISSUED'
               // المستند صفحة HTML عامة برمز التحقق — تُطبع أو تُحفظ PDF من المتصفح،
               // ويصلح الرابط نفسه للمشاركة لأن التحقق لا يتطلب تسجيل دخول.
@@ -977,15 +1087,9 @@ export function StudentCertificates() {
               const pdfUrl = `${documentUrl}/pdf`
               return (
                 <Panel key={certificate.id} className="student-certificate">
-                  <div className="student-certificate__frame">
-                    <span>ETRA</span>
-                    <strong>شهادة إتمام</strong>
-                    <small>
-                      {certificate.course?.title ??
-                        certificate.certificateNumber}
-                    </small>
-                    <em>{certificate.certificateNumber}</em>
-                  </div>
+                  {issued ? <iframe className="student-certificate__document" src={`${documentUrl}?embed=1`} title={`شهادة ${certificate.course?.title ?? certificate.certificateNumber}`} loading="lazy" /> : <div className="student-certificate__revoked">سُحبت هذه الشهادة</div>}
+                  <h2 className="student-certificate__title">{certificate.course?.title ?? 'شهادة إتمام معسكر'}</h2>
+                  <p className="student-certificate__number">رقم الشهادة: <bdi>{certificate.certificateNumber}</bdi></p>
                   <div className="student-actions-row">
                     <a
                       className="etra-btn etra-btn--secondary etra-btn--sm"
@@ -1016,10 +1120,10 @@ export function StudentCertificates() {
                       size="sm"
                       disabled={!issued}
                       onClick={() => {
-                        void copyToClipboard(documentUrl, setCopied)
+                        void copyToClipboard(`${window.location.origin}/verify/${certificate.verificationCode}`, setCopied)
                       }}
                     >
-                      {copied === documentUrl
+                      {copied === `${window.location.origin}/verify/${certificate.verificationCode}`
                         ? 'تم نسخ الرابط'
                         : 'نسخ رابط التحقق'}
                     </Button>

@@ -1147,3 +1147,15 @@
   font-size: 14px;
   font-weight: 700;
 }
+.student-certificate__document { display: block; width: 100%; aspect-ratio: 4 / 3; border: 0; border-radius: 12px; background: #f7f3fd; }
+.student-certificate__title { margin: 18px 0 6px; font-size: 1.05rem; overflow-wrap: anywhere; }
+.student-certificate__number { color: var(--color-text-muted, #697386); font-size: .85rem; margin: 0 0 16px; overflow-wrap: anywhere; }
+.student-certificate__revoked { padding: 44px 16px; background: #f7f3fd; border-radius: 12px; color: #7e4855; text-align: center; }
+.student-certificate-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); max-width: 920px; }
+
+.student-certificate-claim { display: grid; gap: 16px; }
+.student-certificate-claim > input { width: 100%; padding: 12px; border: 1px solid #c9bedc; border-radius: 10px; font: inherit; }
+.student-certificate-claim__preview { display: grid; gap: 12px; padding: 24px; text-align: center; border: 1px solid #d3bf8e; border-radius: 12px; background: #fcf9f2; overflow-wrap: anywhere; }
+.student-certificate-claim__preview strong { font-size: 24px; color: #38235e; }
+.student-certificate-claim__confirmation { display: flex; align-items: flex-start; gap: 10px; }
+.student-certificate-claim__confirmation input { margin-top: 5px; flex-shrink: 0; }

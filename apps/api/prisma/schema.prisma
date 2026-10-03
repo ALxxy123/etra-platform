@@ -822,6 +822,7 @@ model AssignmentSubmission {
   status       SubmissionStatus @default(PENDING)
   score        Int?
   feedback     String?
+  certificatePassed Boolean?
   reviewedById String?          @db.Uuid
   submittedAt  DateTime?
   reviewedAt   DateTime?
@@ -966,6 +967,12 @@ model Enrollment {
   accessStartsAt      DateTime?
   accessPolicyVersion String?
   welcomePending Boolean @default(false)
+  certificateConfirmedName String?
+  certificateNameConfirmedAt DateTime?
+  certificateReadyNotifiedAt DateTime?
+  certificateManualPending Boolean @default(false)
+  certificatePendingPdf Bytes?
+  certificatePendingUploadedById String? @db.Uuid
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -1404,6 +1411,10 @@ model Certificate {
   issuedAt          DateTime          @default(now())
   revokedAt         DateTime?
   templateSnapshot  Json?
+  documentSnapshot  Json?
+  attachedPdf       Bytes?
+  source            String @default("GENERATED")
+  uploadedById      String? @db.Uuid
   emailedAt         DateTime?
   /// شركاء المعسكر لحظة الإصدار (`[{name, type, logoUrl}]`). يُجمَّد ولا يُقرأ
   /// من الدورة الحيّة: انتهاء شراكة لاحقاً لا يغيّر شهادة صدرت. `null` لشهادة

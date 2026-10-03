@@ -21,6 +21,7 @@ export type BootcampFormValues = {
   thumbnailUrl: string
   price: string
   compareAtPrice: string
+  durationHours: string
   seats: string
   /** قيم `datetime-local` — دائماً بتوقيت الرياض لا بتوقيت جهاز الأدمن */
   startsAt: string
@@ -57,6 +58,7 @@ export const EMPTY_BOOTCAMP_FORM: BootcampFormValues = {
   thumbnailUrl: '',
   price: '0',
   compareAtPrice: '',
+  durationHours: '',
   seats: '',
   startsAt: '',
   endsAt: '',
@@ -127,6 +129,8 @@ export function validateBootcampForm(form: BootcampFormValues): string | null {
 
   const price = Number(form.price)
   if (!Number.isFinite(price) || price < 0) return 'السعر رقم غير سالب.'
+  const hours = Number(form.durationHours)
+  if (form.status === 'PUBLISHED' && (!Number.isFinite(hours) || hours <= 0)) return 'عدد ساعات المعسكر مطلوب قبل النشر.'
 
   if (form.compareAtPrice.trim()) {
     const compareAt = Number(form.compareAtPrice)
@@ -250,6 +254,7 @@ export function bootcampPayload(
     compareAtPrice: trimmed(form.compareAtPrice)
       ? Number(form.compareAtPrice)
       : null,
+    durationMinutes: form.durationHours.trim() ? Math.round(Number(form.durationHours) * 60) : 0,
     seats: trimmed(form.seats) ? Number(form.seats) : null,
     mentorId: trimmed(form.mentorId) || null,
     deliveryMode: form.deliveryMode,
@@ -288,6 +293,7 @@ type BootcampLike = {
     thumbnailUrl?: string | null
     price: string | number
     compareAtPrice?: string | number | null
+    durationMinutes?: number | null
     seats?: number | null
     startsAt?: string | null
     endsAt?: string | null
@@ -317,6 +323,7 @@ export function bootcampToForm(bootcamp: BootcampLike): BootcampFormValues {
       course.compareAtPrice === null || course.compareAtPrice === undefined
         ? ''
         : String(Number(course.compareAtPrice)),
+    durationHours: course.durationMinutes && course.durationMinutes > 0 ? String(Number((course.durationMinutes / 60).toFixed(2))) : '',
     seats:
       course.seats === null || course.seats === undefined
         ? ''

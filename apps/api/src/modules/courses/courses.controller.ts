@@ -96,6 +96,13 @@ export class CoursesController {
     return this.bootcamps.listForAdmin();
   }
 
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get('bootcamps/:id/admin/duration-estimate')
+  durationEstimate(@Param('id', ParseUUIDPipe) id: string) {
+    return this.courses.durationEstimate(id);
+  }
+
   /** المسجّلون وحضورهم — يقرؤها الأدمن والمرشد المسؤول قبل إصدار الشهادات */
   @ApiBearerAuth()
   @Roles(ROLES.ADMIN, ROLES.MENTOR)

@@ -3,6 +3,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Queue } from 'bullmq';
 import { QUEUES } from '@etra/constants';
 import { CertificatesService } from './certificates.service';
+import { CertificateEligibilityError } from './certificate-eligibility.error';
 import {
   CertificateDisabledError,
   RequiredWorkOutstandingError,
@@ -33,8 +34,11 @@ export class CertificateDispatcher {
   async dispatch(payload: GenerateCertificatePayload): Promise<void> {
     if (this.queue) {
       await this.queue.add('generate-certificate', payload, {
+        jobId: `certificate-${payload.enrollmentId}`,
         attempts: 3,
         backoff: { type: 'exponential', delay: 5000 },
+        removeOnComplete: true,
+        removeOnFail: true,
       });
       return;
     }
@@ -42,6 +46,7 @@ export class CertificateDispatcher {
     try {
       await this.certificates.generate(payload);
     } catch (err) {
+      if (err instanceof CertificateEligibilityError) return;
       if (err instanceof RequiredWorkOutstandingError) {
         this.logger.log(
           `تأجّلت الشهادة: ${err.outstanding} مهمة مطلوبة لم تُسلَّم بعد`,

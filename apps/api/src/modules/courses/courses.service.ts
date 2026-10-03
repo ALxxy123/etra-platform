@@ -12,6 +12,7 @@ import type { Course, PartnershipType } from '@prisma/client';
 import { ROLES } from '@etra/constants';
 import type { PaginatedResult } from '@etra/types';
 import type { AuthUser } from '@etra/types';
+import { PrismaService } from '../../database/prisma/prisma.service';
 import type { CreateCourseInput, UpdateCourseInput } from '@etra/validators';
 import {
   assertScheduleFitsAccess,
@@ -116,6 +117,7 @@ export class CoursesService {
     @Inject(COURSES_REPOSITORY)
     private readonly courses: ICoursesRepository,
     private readonly access: CourseAccessService,
+    private readonly prisma?: PrismaService,
   ) {}
 
   async listPublic(params: {
@@ -228,6 +230,36 @@ export class CoursesService {
         ...(stripped.status === 'PUBLISHED' ? { publishedAt: new Date() } : {}),
       } as Prisma.CourseCreateInput),
     );
+  }
+
+  /** مدة تدريب مقترحة للأدمن، لا تغيّر المدة المعتمدة تلقائياً. */
+  async durationEstimate(id: string) {
+    if (!this.prisma) throw new BadRequestException('خدمة حساب المدة غير مهيأة');
+    const course = await this.courses.findById(id);
+    if (!course) throw new NotFoundException('المعسكر غير موجود');
+    if (course.deliveryMode === 'RECORDED') {
+      const rows = await this.prisma.lesson.findMany({
+        where: { deletedAt: null, module: { courseId: id, deletedAt: null } },
+        select: { durationSeconds: true },
+      });
+      const minutes = Math.ceil(rows.reduce((sum, row) => sum + Math.max(0, row.durationSeconds), 0) / 60);
+      return { courseId: id, mode: course.deliveryMode, estimatedMinutes: minutes, estimatedHours: Number((minutes / 60).toFixed(2)), lessonCount: rows.length, sessionCount: 0, approvedMinutes: course.durationMinutes, discrepancyMinutes: course.durationMinutes - minutes };
+    }
+    const sessions = await this.prisma.liveSession.findMany({
+      where: { courseId: id, deletedAt: null, status: { not: 'CANCELLED' } },
+      select: { startAt: true, endAt: true }, orderBy: { startAt: 'asc' },
+    });
+    const intervals = sessions.filter((s) => s.startAt && s.endAt).map((s) => [s.startAt!.getTime(), s.endAt!.getTime()] as [number, number]).filter(([start, end]) => end > start);
+    let merged = 0;
+    let current: [number, number] | undefined;
+    for (const interval of intervals) {
+      if (!current) { current = interval; continue; }
+      if (interval[0] <= current[1]) current[1] = Math.max(current[1], interval[1]);
+      else { merged += current[1] - current[0]; current = interval; }
+    }
+    if (current) merged += current[1] - current[0];
+    const minutes = Math.ceil(merged / 60000);
+    return { courseId: id, mode: course.deliveryMode, estimatedMinutes: minutes, estimatedHours: Number((minutes / 60).toFixed(2)), lessonCount: 0, sessionCount: sessions.length, approvedMinutes: course.durationMinutes, discrepancyMinutes: course.durationMinutes - minutes };
   }
 
   async update(

@@ -148,6 +148,7 @@ export class AssignmentsService {
         status: 'SUBMITTED',
         submittedAt: new Date(),
         score: null,
+        certificatePassed: null,
         feedback: null,
         reviewedById: null,
         reviewedAt: null,
@@ -164,35 +165,36 @@ export class AssignmentsService {
     });
     const mentorId =
       enrollment?.mentorId ??
-      (await this.prisma.course.findUnique({
-        where: { id: assignment.courseId },
-        select: { mentorId: true },
-      }))?.mentorId;
+      (
+        await this.prisma.course.findUnique({
+          where: { id: assignment.courseId },
+          select: { mentorId: true },
+        })
+      )?.mentorId;
     if (mentorId) {
-      await this.notifications.create({
-        userId: mentorId,
-        type: 'ASSIGNMENT',
-        title: 'تسليم مهمة جديد',
-        message: `قام طالب بتسليم مهمة "${assignment.title}"`,
-        data: { submissionId: submission.id, assignmentId },
-      }).catch(() => undefined);
-      this.realtime.emitToUser(
-        mentorId,
-        SOCKET_EVENTS.ASSIGNMENT_SUBMITTED,
-        { submissionId: submission.id, assignmentId },
-      );
+      await this.notifications
+        .create({
+          userId: mentorId,
+          type: 'ASSIGNMENT',
+          title: 'تسليم مهمة جديد',
+          message: `قام طالب بتسليم مهمة "${assignment.title}"`,
+          data: { submissionId: submission.id, assignmentId },
+        })
+        .catch(() => undefined);
+      this.realtime.emitToUser(mentorId, SOCKET_EVENTS.ASSIGNMENT_SUBMITTED, {
+        submissionId: submission.id,
+        assignmentId,
+      });
     }
 
-    if (
-      assignment.isRequired &&
-      enrollment &&
-      (enrollment.progressPercent ?? 0) >= 100
-    ) {
-      await this.certificates.dispatch({
-        enrollmentId: enrollment.id,
-        studentId,
-        courseId: assignment.courseId,
-      }).catch(() => undefined);
+    if (assignment.isRequired && enrollment) {
+      await this.certificates
+        .dispatch({
+          enrollmentId: enrollment.id,
+          studentId,
+          courseId: assignment.courseId,
+        })
+        .catch(() => undefined);
     }
 
     return submission;
@@ -285,11 +287,32 @@ export class AssignmentsService {
     await this.access.ensureCanReviewSubmission(user, submissionId);
     const existing = await this.prisma.assignmentSubmission.findUnique({
       where: { id: submissionId },
-      include: { assignment: { select: { title: true, maxScore: true } } },
+      include: {
+        assignment: {
+          select: { title: true, maxScore: true, kind: true, courseId: true },
+        },
+      },
     });
     if (!existing) throw new NotFoundException('التسليم غير موجود');
     if (user.role !== 'ADMIN' && existing.studentId === user.id) {
       throw new ForbiddenException('لا يمكنك مراجعة تسليمك');
+    }
+    if (existing.assignment.kind === 'PROJECT' && user.role !== 'ADMIN') {
+      const supervised = await this.prisma.enrollment.findFirst({
+        where: {
+          studentId: existing.studentId,
+          courseId: existing.assignment.courseId,
+          ...activeEnrollmentWhere(),
+          AND: [
+            { OR: [{ mentorId: user.id }, { course: { mentorId: user.id } }] },
+          ],
+        },
+        select: { id: true },
+      });
+      if (!supervised)
+        throw new ForbiddenException(
+          'لا يمكنك اعتماد مشروع لطالب لا تشرف على تسجيله',
+        );
     }
     if (dto.score > existing.assignment.maxScore) {
       throw new BadRequestException(
@@ -297,10 +320,19 @@ export class AssignmentsService {
       );
     }
 
+    if (
+      existing.assignment.kind === 'PROJECT' &&
+      typeof dto.certificatePassed !== 'boolean'
+    )
+      throw new BadRequestException('اختر اجتياز المشروع أو طلب التعديل');
+    if (dto.status === 'RETURNED' && dto.certificatePassed === true)
+      throw new BadRequestException('لا يمكن اعتماد مشروع أُعيد للتعديل');
     const submission = await this.prisma.assignmentSubmission.update({
       where: { id: submissionId },
       data: {
         score: dto.score,
+        certificatePassed:
+          dto.status === 'RETURNED' ? false : (dto.certificatePassed ?? null),
         feedback: dto.feedback,
         status: dto.status,
         reviewedById: user.id,
@@ -308,6 +340,22 @@ export class AssignmentsService {
       },
     });
 
+    const enrollments = await this.prisma.enrollment.findMany({
+      where: {
+        studentId: existing.studentId,
+        courseId: existing.assignment.courseId,
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+    for (const enrollment of enrollments)
+      await this.certificates
+        .dispatch({
+          enrollmentId: enrollment.id,
+          studentId: existing.studentId,
+          courseId: existing.assignment.courseId,
+        })
+        .catch(() => undefined);
     await this.notifications.create({
       userId: existing.studentId,
       type: 'ASSIGNMENT',
@@ -323,7 +371,11 @@ export class AssignmentsService {
 
     // وسام «مشروع مُنجز» — عند التصحيح النهائي وحده. `REVIEWED` مراجعة
     // أوّلية و`RETURNED` طلب إعادة، وكلاهما ليس إنجازاً بعد.
-    if (dto.status === 'GRADED') {
+    if (
+      dto.status === 'GRADED' &&
+      existing.assignment.kind === 'PROJECT' &&
+      dto.certificatePassed === true
+    ) {
       await this.badges
         .dispatch({
           userId: existing.studentId,

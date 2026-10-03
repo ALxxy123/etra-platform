@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { LiveSession, MentorSchedule, SessionActionItem } from '@prisma/client';
@@ -15,6 +16,7 @@ import {
 import { BootcampRosterService } from '../courses/bootcamp-roster.service';
 import { assertWithinActiveAccess } from '../enrollments/enrollment-access-policy';
 import { LifecycleService } from '../lifecycle/lifecycle.service';
+import { CertificatesService } from '../certificates/certificates.service';
 import { CourseAccessService } from '../courses/course-access.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SessionAccessService } from './session-access.service';
@@ -66,6 +68,7 @@ export class SessionsService {
     private readonly courseAccess: CourseAccessService,
     private readonly roster: BootcampRosterService,
     private readonly lifecycle: LifecycleService,
+    @Optional() private readonly certificates?: CertificatesService,
   ) {}
 
   /** حقن قابل للاستبدال في الاختبار بدل التلاعب بالساعة العامة. */
@@ -383,6 +386,7 @@ export class SessionsService {
       dto.summary?.slice(0, 300) ??
         `انتهت جلسة «${session.title}» — راجع المهام المطلوبة منك.`,
     );
+    if (session.courseId) await this.certificates?.reconcile(undefined, session.courseId);
     return completed;
   }
 

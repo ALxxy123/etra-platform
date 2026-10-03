@@ -24,6 +24,12 @@ export class PrismaService
 
   constructor() {
     super({
+      omit: {
+        enrollment: {
+          certificatePendingPdf: true,
+          certificatePendingUploadedById: true,
+        },
+      },
       adapter: new PrismaPg(
         databaseConnection(
           process.env.DATABASE_URL,

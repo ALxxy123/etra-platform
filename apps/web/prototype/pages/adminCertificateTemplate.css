@@ -1,13 +1,19 @@
 .admin-certificate-template { display:grid; gap:18px; }
 .admin-certificate-template__notice { padding:12px 16px; border-radius:10px; background:#f0edff; color:#3f248f; font-weight:700; }
 .admin-certificate-template__workspace { display:grid; grid-template-columns:minmax(0,3fr) minmax(190px,1fr); gap:20px; align-items:start; }
-.admin-certificate-template__canvas { position:relative; background-size:cover; background-position:center; overflow:hidden; container-type:size; border:1px solid #ddd8ee; }
+.admin-certificate-template__canvas { position:relative; background-size:100% 100%; background-position:center; overflow:hidden; container-type:size; border:1px solid #ddd8ee; }
 .admin-certificate-template__field { position:absolute; transform:translate(-50%,-50%); min-height:28px; border:1px dashed #5234b7; background:rgba(255,255,255,.72); cursor:move; white-space:nowrap; overflow:hidden; }
 .admin-certificate-template__field.is-selected { outline:3px solid rgba(82,52,183,.35); }
 .admin-certificate-template aside,.admin-certificate-template__controls { display:grid; gap:12px; }
 .admin-certificate-template__controls { margin-top:18px; padding-top:18px; border-top:1px solid #e6e2f0; }
 .admin-certificate-template__controls label { display:grid; gap:5px; }
 .admin-certificate-template__actions { display:flex; gap:10px; flex-wrap:wrap; }
+.admin-certificate-template__preview { display:grid; gap:12px; }
+.admin-certificate-template__preview iframe { width:100%; height:580px; border:1px solid #ddd8ee; border-radius:12px; background:#f7f4fc; }
+.admin-certificate-template__attachment { display:grid !important; justify-content:stretch !important; gap:12px !important; padding:20px !important; background:#f7f4fc; border-radius:12px; }
+.admin-certificate-template__attachment h3,.admin-certificate-template__attachment p { margin:0; }
+.admin-certificate-template__attachment label { display:grid; gap:8px; min-width:0; }
+.admin-certificate-template__attachment select,.admin-certificate-template__attachment input { width:100%; min-width:0; padding:10px; border:1px solid #ddd8ee; border-radius:8px; background:white; }
 .admin-certificate-template__participants { margin-top:18px; display:grid; gap:10px; }
 .admin-certificate-template__participants > div { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:10px 0; border-top:1px solid #eeeaf5; }
-@media (max-width:760px) { .admin-certificate-template__workspace { grid-template-columns:1fr; } }
+@media (max-width:760px) { .admin-certificate-template__workspace { grid-template-columns:1fr; } .admin-certificate-template__participants > div { flex-wrap:wrap; } .admin-certificate-template__preview iframe { height:380px; } }

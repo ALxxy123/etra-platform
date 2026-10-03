@@ -4,7 +4,9 @@ import { Button } from '../components/Button/Button';
 import { Card } from '../components/Card/Card';
 import { Container } from '../components/Container/Container';
 import { PageHeader } from '../components/PageHeader/PageHeader';
-import { backendDelete, backendErrorMessage, backendPost, backendPostBlob, backendPut } from '../lib/backendClient';
+import { backendDelete, backendErrorMessage, backendPost, backendPostBlob, backendPostForm, backendPut } from '../lib/backendClient';
+import { DashboardResourceState } from '../components/ResourceState/ResourceState';
+import { certificateUploadError } from '../lib/certificateUpload';
 import { uploadImage } from '../lib/storageUpload';
 import { useBackendResource } from '../lib/useBackendResource';
 import './adminCertificateTemplate.css';
@@ -22,6 +24,10 @@ const DEFAULT_FIELD: Field = { key: 'studentName', x: 50, y: 48, width: 70, font
 
 export function AdminCertificateTemplate() {
   const { courseId = '' } = useParams();
+  return <CertificateTemplateEditor key={courseId} courseId={courseId} />;
+}
+
+function CertificateTemplateEditor({ courseId }: { courseId: string }) {
   const resource = useBackendResource<Template | null>({ path: `/certificates/admin/templates/${courseId}`, initial: null, isEmpty: () => false, errorMessage: 'تعذّر تحميل قالب الشهادة.' });
   const participants = useBackendResource<Participant[]>({ path: `/courses/bootcamps/${courseId}/participants`, initial: [], isEmpty: (rows) => rows.length === 0, errorMessage: 'تعذّر تحميل المشاركين.' });
   const [draft, setDraft] = useState<Template | null>(null);
@@ -29,8 +35,13 @@ export function AdminCertificateTemplate() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const canvas = useRef<HTMLDivElement>(null);
+  const initialized = useRef(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [attachmentEnrollment, setAttachmentEnrollment] = useState('');
+  const [attachment, setAttachment] = useState<File | null>(null);
 
-  useEffect(() => { if (resource.data && !draft) setDraft(resource.data); }, [resource.data, draft]);
+  useEffect(() => { if (!initialized.current && resource.status === 'success') { setDraft(resource.data); initialized.current = true; } }, [resource.data, resource.status]);
+  useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
   const field = draft?.fields.find((item) => item.key === selected);
   const update = (key: Key, changes: Partial<Field>) => setDraft((value) => value ? ({ ...value, fields: value.fields.map((item) => item.key === key ? { ...item, ...changes } : item) }) : value);
   const moveTo = (event: PointerEvent<HTMLButtonElement>, key: Key) => {
@@ -47,9 +58,11 @@ export function AdminCertificateTemplate() {
   };
   async function chooseImage(file?: File) {
     if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) return setNotice('اختر صورة PNG أو JPEG أو WEBP بحجم لا يتجاوز 5 ميجابايت.');
     setBusy(true); setNotice('');
     try {
       const bitmap = await createImageBitmap(file);
+      if (bitmap.width < 100 || bitmap.height < 100 || bitmap.width * bitmap.height > 32_000_000) { bitmap.close(); throw new Error('أبعاد صورة القالب غير مناسبة.'); }
       let uploadFile = file;
       if (file.type === 'image/webp') {
         const element = document.createElement('canvas');
@@ -64,6 +77,7 @@ export function AdminCertificateTemplate() {
       if (prefix < 0) throw new Error('رابط التخزين لا يحتوي مفتاح القالب');
       const backgroundKey = path.slice(prefix);
       setDraft((old) => ({ backgroundUrl, backgroundKey, width: bitmap.width, height: bitmap.height, fields: old?.fields?.length ? old.fields : [DEFAULT_FIELD] }));
+      bitmap.close();
     } catch (error) { setNotice(backendErrorMessage(error, 'تعذّر رفع القالب.')); } finally { setBusy(false); }
   }
   function toggle(key: Key) {
@@ -75,31 +89,46 @@ export function AdminCertificateTemplate() {
     setBusy(true); try { await backendPut(`/certificates/admin/templates/${courseId}`, draft); setNotice('حُفظ قالب الشهادة.'); resource.retry(); } catch (error) { setNotice(backendErrorMessage(error, 'تعذّر حفظ القالب.')); } finally { setBusy(false); }
   }
   async function preview() {
-    if (!draft) return setNotice('ارفع القالب أولاً.');
-    setBusy(true); try { const blob = await backendPostBlob(`/certificates/admin/templates/${courseId}/preview`, draft); window.open(URL.createObjectURL(blob), '_blank', 'noopener,noreferrer'); } catch (error) { setNotice(backendErrorMessage(error, 'تعذّرت معاينة PDF.')); } finally { setBusy(false); }
+    setBusy(true); try { const blob = await backendPostBlob(`/certificates/admin/templates/${courseId}/${draft ? 'preview' : 'default-preview'}`, draft ?? {}); setPreviewUrl(URL.createObjectURL(blob)); } catch (error) { setNotice(backendErrorMessage(error, 'تعذّرت معاينة PDF.')); } finally { setBusy(false); }
   }
   async function remove() {
     if (!window.confirm('حذف قالب هذا المعسكر؟ الشهادات الصادرة ستحتفظ بنسختها.')) return;
-    await backendDelete(`/certificates/admin/templates/${courseId}`); setDraft(null); setNotice('حُذف القالب.'); resource.retry();
+    setBusy(true); setNotice('');
+    try { await backendDelete(`/certificates/admin/templates/${courseId}`); setDraft(null); setPreviewUrl(null); setNotice('حُذف القالب. ستستخدم الشهادات الجديدة قالب إترا الافتراضي.'); resource.retry(); }
+    catch (error) { setNotice(backendErrorMessage(error, 'تعذّر حذف القالب.')); } finally { setBusy(false); }
+  }
+  async function attach() {
+    if (!attachmentEnrollment || !attachment) return setNotice('اختر الطالب وملف الشهادة.');
+    const invalid = certificateUploadError(attachment);
+    if (invalid) return setNotice(invalid);
+    setBusy(true); setNotice('');
+    try {
+      const form = new FormData(); form.append('enrollmentId', attachmentEnrollment); form.append('file', attachment);
+      const result = await backendPostForm<{ alreadyIssued: boolean; emailed: boolean; pendingName?: boolean }>('/certificates/admin/attach', form);
+      setNotice(result.pendingName ? 'انتظار تأكيد اسم الطالب' : result.alreadyIssued ? 'هذه الشهادة صادرة مسبقاً ولم تُستبدل.' : result.emailed ? 'أُرفقت الشهادة وظهرت للطالب وأُرسلت بالبريد.' : 'أُرفقت الشهادة وظهرت للطالب. تعذّر البريد ويمكن إعادة إرساله من إدارة الشهادات.');
+      setAttachment(null);
+    } catch (error) { setNotice(backendErrorMessage(error, 'تعذّر إرفاق الشهادة.')); } finally { setBusy(false); }
   }
   async function issue(enrollmentId: string) {
     setBusy(true); try {
-      const result = await backendPost<{ alreadyIssued: boolean; emailed: boolean }>(`/certificates/admin/issue`, { enrollmentId });
-      setNotice(result.alreadyIssued
+      const result = await backendPost<{ alreadyIssued: boolean; emailed: boolean; pendingName?: boolean }>(`/certificates/admin/issue`, { enrollmentId });
+      setNotice(result.pendingName ? 'انتظار تأكيد اسم الطالب' : result.alreadyIssued
         ? 'هذه الشهادة صادرة مسبقاً.'
         : result.emailed
           ? 'صدرت الشهادة وأُرسلت للطالب.'
           : 'صدرت الشهادة، لكن تعذّر إرسال البريد ويمكن إعادة إرساله لاحقاً.');
     } catch (error) { setNotice(backendErrorMessage(error, 'تعذّر تسليم الشهادة.')); } finally { setBusy(false); }
   }
-  const ratio = draft ? draft.width / draft.height : 0;
   return <Container>
-    <PageHeader title="قالب الشهادة" meta="ارفع تصميم المعسكر، ثم ضع اسم الطالب وبقية البيانات بدقة." />
+    <PageHeader title="قالب الشهادة وتسليمها" meta="شهادة إترا تصدر تلقائياً للطالب المؤهل، ويمكن للإدارة إصدارها أو إرفاق ملف خاص." />
     {notice ? <p role="status" className="admin-certificate-template__notice">{notice}</p> : null}
     <Card className="admin-certificate-template">
-      <label className="etra-btn etra-btn--secondary">رفع صورة القالب<input hidden type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={(e) => void chooseImage(e.target.files?.[0])} /></label>
+      <p>الإصدار التلقائي يتطلب إتمام جميع أيام المعسكر والمهام الإلزامية واستيفاء متطلبات الدفع. الإصدار اليدوي يخضع للتحقق من الأهلية على الخادم.</p>
+      {resource.status === 'loading' ? <p role="status">جارٍ تحميل القالب…</p> : null}
+      {['error', 'unauthorized', 'forbidden'].includes(resource.status) ? <p role="alert">{resource.error} <Button size="sm" onClick={resource.retry}>إعادة المحاولة</Button></p> : null}
+      <label className="etra-btn etra-btn--secondary">رفع صورة القالب<input hidden type="file" accept="image/png,image/jpeg,image/webp" disabled={busy || resource.status !== 'success'} onChange={(e) => { void chooseImage(e.target.files?.[0]); e.target.value = ''; }} /></label>
       {draft ? <>
-        {Math.abs(ratio - 1.414) > 0.15 ? <p role="alert">تنبيه: نسبة الصورة بعيدة عن A4 أفقي وقد تُقص أطرافها.</p> : null}
+        <p>مقاس الشهادة يتبع أبعاد القالب؛ لن تُقص أطرافه. راجع معاينة PDF قبل الحفظ.</p>
         <div className="admin-certificate-template__workspace">
           <div ref={canvas} className="admin-certificate-template__canvas" style={{ aspectRatio: `${draft.width}/${draft.height}`, backgroundImage: `url(${draft.backgroundUrl})` }}>
             {draft.fields.map((item) => <button key={item.key} type="button" aria-label={`موضع ${LABELS[item.key]}`} className={`admin-certificate-template__field ${selected === item.key ? 'is-selected' : ''}`} style={{ left: `${item.x}%`, top: `${item.y}%`, width: `${item.width}%`, color: item.color, fontSize: `${item.fontSize}cqh` }} onClick={() => setSelected(item.key)} onFocus={() => setSelected(item.key)} onPointerDown={(e) => moveTo(e, item.key)} onPointerMove={(e) => { if (e.buttons) moveTo(e, item.key); }} onKeyDown={(e) => nudge(e, item.key)}>{LABELS[item.key]}</button>)}
@@ -110,8 +139,12 @@ export function AdminCertificateTemplate() {
           </aside>
         </div>
         <div className="admin-certificate-template__actions"><Button onClick={() => void save()} disabled={busy}>حفظ القالب</Button><Button variant="secondary" onClick={() => void preview()} disabled={busy}>معاينة PDF — اسم قصير وطويل</Button><Button variant="danger" onClick={() => void remove()} disabled={busy}>حذف القالب</Button></div>
-      </> : <p>لم يُرفع قالب لهذا المعسكر بعد. ستبقى الشهادة الافتراضية فعالة.</p>}
+      </> : resource.status === 'success' ? <><p>قالب إترا الافتراضي فعّال لهذا المعسكر.</p><Button variant="secondary" disabled={busy} onClick={() => void preview()}>معاينة شهادة إترا الافتراضية</Button></> : null}
+      {previewUrl ? <div className="admin-certificate-template__preview"><iframe src={previewUrl} title="معاينة PDF للشهادة" /><a href={previewUrl} download="certificate-preview.pdf" className="etra-btn etra-btn--secondary">تحميل المعاينة</a></div> : null}
     </Card>
-    <Card className="admin-certificate-template__participants"><h2>تسليم شهادات المشاركين</h2>{participants.data.map((row) => <div key={row.enrollmentId}><span>{row.student.fullName} — حضور {row.attendanceRate}%{row.hasPaid === false ? ' — ⚠️ لم يدفع' : ''}</span><Button size="sm" disabled={busy || row.hasPaid === false} title={row.hasPaid === false ? 'لا تُصدر شهادة لطالب لم يدفع ثمن المعسكر' : undefined} onClick={() => void issue(row.enrollmentId)}>تسليم شهادة</Button></div>)}</Card>
+    <Card className="admin-certificate-template__participants"><h2>شهادات المشاركين</h2><DashboardResourceState state={participants} onRetry={participants.retry} emptyTitle="لا مشاركين بعد" emptyDescription="يظهر الطلاب المسجلون في هذا المعسكر هنا.">{(rows) => <>
+      <div className="admin-certificate-template__attachment"><h3>إرفاق شهادة خاصة لطالب</h3><p>PDF من صفحة واحدة، بحد أقصى 5 ميجابايت. سيظهر الملف الأصلي للطالب مع رابط تحقق المنصة. لا يمكن استبدال شهادة صادرة أو مسحوبة.</p><label>الطالب<select value={attachmentEnrollment} disabled={busy} onChange={(e) => setAttachmentEnrollment(e.target.value)}><option value="">اختر الطالب</option>{rows.map(row => <option value={row.enrollmentId} key={row.enrollmentId}>{row.student.fullName} — {row.student.email}</option>)}</select></label><label>ملف الشهادة<input type="file" accept="application/pdf,.pdf" disabled={busy} onChange={(e) => { const file = e.target.files?.[0]; setAttachment(file ?? null); if (file) setNotice(certificateUploadError(file) ?? ''); }} /></label><Button disabled={busy || !attachmentEnrollment || !attachment} onClick={() => void attach()}>{busy ? 'جارٍ تنفيذ الإجراء…' : 'إرفاق الشهادة للطالب'}</Button></div>
+      {rows.map((row) => <div key={row.enrollmentId}><span>{row.student.fullName} — حضور {row.attendanceRate}%{row.hasPaid === false ? ' — لم يستوفِ الدفع' : ''}</span><Button size="sm" disabled={busy || row.hasPaid === false} onClick={() => void issue(row.enrollmentId)}>إصدار الشهادة يدوياً</Button></div>)}
+    </>}</DashboardResourceState></Card>
   </Container>;
 }

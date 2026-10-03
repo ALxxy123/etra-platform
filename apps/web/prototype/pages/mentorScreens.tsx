@@ -868,6 +868,7 @@ export function MentorAssignments() {
   const [selected, setSelected] = useState<MentorSubmission | null>(null)
   const [score, setScore] = useState('')
   const [feedback, setFeedback] = useState('')
+  const [certificateDecision, setCertificateDecision] = useState('')
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
 
@@ -896,6 +897,8 @@ export function MentorAssignments() {
 
   async function review(status: 'RETURNED' | 'GRADED') {
     if (!selected) return
+    if (busy) return
+    if (selected.assignment?.kind === 'PROJECT' && status === 'GRADED' && !certificateDecision) { setActionError('اختر اجتاز أو يحتاج تعديل للمشروع.'); return }
     const numericScore = Number(score)
     if (
       !score.trim() ||
@@ -913,6 +916,7 @@ export function MentorAssignments() {
         score: numericScore,
         feedback: feedback.trim() || undefined,
         status,
+        ...(selected.assignment?.kind === 'PROJECT' ? { certificatePassed: status === 'GRADED' && certificateDecision === 'passed' } : {}),
       })
       setSelected(null)
       setScore('')
@@ -982,6 +986,7 @@ export function MentorAssignments() {
                                 : String(source.score),
                             )
                             setFeedback(source?.feedback ?? '')
+                            setCertificateDecision('')
                             setActionError('')
                           }}
                         >
@@ -1053,6 +1058,9 @@ export function MentorAssignments() {
                       value={score}
                       onChange={(event) => setScore(event.target.value)}
                     />
+                    {selected.assignment?.kind === 'PROJECT' ? <SelectField label="قرار اجتياز المشروع" value={certificateDecision} onChange={event => setCertificateDecision(event.target.value)}>
+                      <option value="">اختر قراراً صريحاً</option><option value="passed">اجتاز</option><option value="revision">يحتاج تعديل</option>
+                    </SelectField> : null}
                     <TextAreaField
                       id="assignment-review-feedback"
                       label="ملاحظات للطالب"
@@ -1121,8 +1129,8 @@ function MentorCertificateParticipants({ course }: { course: { id: string; title
   async function issue(enrollmentId: string) {
     setBusyId(enrollmentId); setNotice('')
     try {
-      const result = await backendPost<{ alreadyIssued: boolean; emailed: boolean }>('/certificates/admin/issue', { enrollmentId })
-      setNotice(result.alreadyIssued
+      const result = await backendPost<{ alreadyIssued: boolean; emailed: boolean; pendingName?: boolean }>('/certificates/admin/issue', { enrollmentId })
+      setNotice(result.pendingName ? 'انتظار تأكيد اسم الطالب' : result.alreadyIssued
         ? 'هذه الشهادة صادرة مسبقاً.'
         : result.emailed
           ? 'صدرت الشهادة وأُرسلت إلى الطالب.'

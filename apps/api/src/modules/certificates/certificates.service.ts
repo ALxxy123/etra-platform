@@ -11,6 +11,7 @@ import { ROLES } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
 import {
   certificatePartnersSnapshotSchema,
+  certificateClaimSchema,
   upsertCertificateTemplateSchema,
   type CertificatePartnerSnapshot,
   type CertificateTemplateInput,
@@ -34,8 +35,13 @@ import { SOCKET_EVENTS } from '@etra/constants';
 import { BadgeDispatcher } from '../badges/badge.dispatcher';
 import { MailService } from '../mail/mail.service';
 import { certificateIssuedEmail } from '../mail/mail.templates';
-import { renderTemplateCertificatePdf, sanitizeCertificateText } from './certificate-template-pdf';
+import {
+  renderTemplateCertificatePdf,
+  sanitizeCertificateText,
+} from './certificate-template-pdf';
 import { PDFDocument } from 'pdf-lib';
+import { CertificateEligibilityError } from './certificate-eligibility.error';
+import { sanitizeAttachedCertificate } from './certificate-attachment';
 
 /** ما يُجمَّد من شركاء المعسكر في الشهادة. */
 const PARTNERS_SNAPSHOT_SELECT = {
@@ -60,10 +66,42 @@ function toPartnersSnapshot(
 }
 
 /** لقطة تالفة أو غائبة (شهادة أقدم من الحقل) ⇒ بلا شريك، لا خطأ. */
-function readPartnersSnapshot(value: Prisma.JsonValue | null | undefined): CertificatePartnerSnapshot[] {
+function readPartnersSnapshot(
+  value: Prisma.JsonValue | null | undefined,
+): CertificatePartnerSnapshot[] {
   if (value == null) return [];
   const parsed = certificatePartnersSnapshotSchema.safeParse(value);
   return parsed.success ? parsed.data : [];
+}
+
+function readDocumentSnapshot(value: Prisma.JsonValue | null | undefined) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  if (
+    typeof value.studentName !== 'string' ||
+    typeof value.courseTitle !== 'string'
+  )
+    return null;
+  const date = (raw: Prisma.JsonValue | undefined) =>
+    typeof raw === 'string' && Number.isFinite(Date.parse(raw))
+      ? new Date(raw)
+      : null;
+  return {
+    studentName: sanitizeCertificateText(value.studentName),
+    courseTitle: sanitizeCertificateText(value.courseTitle, 200),
+    startsAt: date(value.startsAt),
+    endsAt: date(value.endsAt),
+    trainingHours:
+      typeof value.trainingHours === 'number' &&
+      Number.isFinite(value.trainingHours) &&
+      value.trainingHours > 0
+        ? value.trainingHours
+        : null,
+    mentorName:
+      typeof value.mentorName === 'string'
+        ? sanitizeCertificateText(value.mentorName)
+        : null,
+    projectCompleted: value.projectCompleted === true,
+  };
 }
 
 @Injectable()
@@ -83,14 +121,26 @@ export class CertificatesService {
     return this.prisma.certificateTemplate.findUnique({ where: { courseId } });
   }
 
-  async upsertTemplate(courseId: string, raw: CertificateTemplateInput, adminId: string) {
+  async upsertTemplate(
+    courseId: string,
+    raw: CertificateTemplateInput,
+    adminId: string,
+  ) {
     const input = upsertCertificateTemplateSchema.parse(raw);
     this.assertTemplateImageLocation(input);
-    const course = await this.prisma.course.findFirst({ where: { id: courseId, deletedAt: null, kind: 'BOOTCAMP' }, select: { id: true } });
+    const course = await this.prisma.course.findFirst({
+      where: { id: courseId, deletedAt: null, kind: 'BOOTCAMP' },
+      select: { id: true },
+    });
     if (!course) throw new NotFoundException('المعسكر غير موجود');
     return this.prisma.certificateTemplate.upsert({
       where: { courseId },
-      create: { courseId, createdById: adminId, ...input, fields: input.fields },
+      create: {
+        courseId,
+        createdById: adminId,
+        ...input,
+        fields: input.fields,
+      },
       update: { ...input, fields: input.fields },
     });
   }
@@ -103,17 +153,36 @@ export class CertificatesService {
   async previewTemplate(courseId: string, raw: CertificateTemplateInput) {
     const input = upsertCertificateTemplateSchema.parse(raw);
     this.assertTemplateImageLocation(input);
-    const course = await this.prisma.course.findFirst({ where: { id: courseId, deletedAt: null, kind: 'BOOTCAMP' }, select: { title: true, mentor: { select: { fullName: true } }, partners: PARTNERS_SNAPSHOT_SELECT } });
+    const course = await this.prisma.course.findFirst({
+      where: { id: courseId, deletedAt: null, kind: 'BOOTCAMP' },
+      select: {
+        title: true,
+        mentor: { select: { fullName: true } },
+        partners: PARTNERS_SNAPSHOT_SELECT,
+      },
+    });
     if (!course) throw new NotFoundException('المعسكر غير موجود');
     const base = {
       courseTitle: course.title,
-      certificateNumber: 'ETRA-PREVIEW', verificationCode: 'PREVIEW', issuedAt: new Date(),
-      verifyUrl: 'https://etra.sa/verify/PREVIEW', status: 'ISSUED', mentorName: course.mentor?.fullName,
+      certificateNumber: 'ETRA-PREVIEW',
+      verificationCode: 'PREVIEW',
+      issuedAt: new Date(),
+      verifyUrl: 'https://etra.sa/verify/PREVIEW',
+      status: 'ISSUED',
+      mentorName: course.mentor?.fullName,
       partners: toPartnersSnapshot(course.partners),
     } as const;
     const [shortPdf, longPdf] = await Promise.all([
-      renderTemplateCertificatePdf({ ...base, studentName: 'محمد علي' }, input, (url) => this.fetchTemplateImage(url)),
-      renderTemplateCertificatePdf({ ...base, studentName: 'عبدالرحمن بن محمد العبدالعزيز الطويل جداً' }, input, (url) => this.fetchTemplateImage(url)),
+      renderTemplateCertificatePdf(
+        { ...base, studentName: 'محمد علي' },
+        input,
+        (url) => this.fetchTemplateImage(url),
+      ),
+      renderTemplateCertificatePdf(
+        { ...base, studentName: 'عبدالرحمن بن محمد العبدالعزيز الطويل جداً' },
+        input,
+        (url) => this.fetchTemplateImage(url),
+      ),
     ]);
     const preview = await PDFDocument.create();
     for (const bytes of [shortPdf, longPdf]) {
@@ -124,16 +193,66 @@ export class CertificatesService {
     return preview.save();
   }
 
+  async previewDefaultTemplate(courseId: string) {
+    const course = await this.prisma.course.findFirst({
+      where: { id: courseId, deletedAt: null, kind: 'BOOTCAMP' },
+      include: {
+        mentor: { select: { fullName: true } },
+        partners: PARTNERS_SNAPSHOT_SELECT,
+      },
+    });
+    if (!course) throw new NotFoundException('المعسكر غير موجود');
+    const webOrigin = (
+      this.config.get<string>('WEB_ORIGIN') ?? BRAND.origin
+    ).replace(/\/+$/, '');
+    return renderCertificatePdf(
+      {
+        studentName: 'عبدالرحمن بن محمد العبدالعزيز',
+        courseTitle: course.title,
+        certificateNumber: 'ETRA-PREVIEW',
+        verificationCode: 'PREVIEW',
+        issuedAt: new Date(),
+        verifyUrl: `${webOrigin}/verify/PREVIEW`,
+        status: 'ISSUED',
+        mentorName: course.mentor?.fullName,
+        partners: toPartnersSnapshot(course.partners),
+        startsAt: course.startsAt,
+        endsAt: course.endsAt,
+        trainingHours:
+          course.durationMinutes > 0 ? course.durationMinutes / 60 : null,
+        projectCompleted: false,
+      },
+      (url) => this.fetchPartnerLogo(url),
+    );
+  }
+
   /** يُستدعى من الـ processor عند إتمام الدورة 100% */
-  async generate(params: {
-    enrollmentId: string;
-    studentId: string;
-    courseId: string;
-  }): Promise<Certificate> {
+  async generate(
+    params: {
+      enrollmentId: string;
+      studentId: string;
+      courseId: string;
+    },
+    options: {
+      manual?: boolean;
+      attachedPdf?: Uint8Array;
+      uploadedById?: string;
+      retry?: number;
+      onCreated?: () => void;
+      claim?: { studentName: string; confirmed: true };
+    } = {},
+  ): Promise<Certificate> {
+    const enrollment = await this.validateEnrollment(
+      params.enrollmentId,
+      params,
+    );
     const existing = await this.prisma.certificate.findUnique({
       where: { enrollmentId: params.enrollmentId },
     });
     if (existing) return existing; // idempotent — لا نكرّر الشهادة
+
+    const manual = options.manual || enrollment.certificateManualPending;
+    if (!manual) await this.assertAutomaticCompletion(enrollment);
 
     await this.assertRequiredWorkCompleted(params.studentId, params.courseId);
 
@@ -153,48 +272,207 @@ export class CertificatesService {
     const certificateNumber = await this.uniqueNumber();
     const verificationCode = randomBytes(8).toString('hex');
 
-    const student = await this.prisma.user.findUnique({ where: { id: params.studentId }, select: { fullName: true, email: true } });
-    const cleanName = student?.fullName?.replace(/\s+/g, ' ').trim();
-    if (!cleanName) throw new BadRequestException('أكمل اسم الطالب قبل إصدار الشهادة');
-    const templateSnapshot = course.certificateTemplate ? {
-      backgroundUrl: course.certificateTemplate.backgroundUrl,
-      backgroundKey: course.certificateTemplate.backgroundKey,
-      width: course.certificateTemplate.width,
-      height: course.certificateTemplate.height,
-      fields: course.certificateTemplate.fields,
-    } : null;
+    const student = await this.prisma.user.findUnique({
+      where: { id: params.studentId },
+      select: { fullName: true, email: true },
+    });
+    const cleanName =
+      options.claim?.studentName ?? enrollment.certificateConfirmedName;
+    if (!cleanName) {
+      await this.notifyReady(enrollment);
+      throw new CertificateEligibilityError(
+        'أكد الاسم المطبوع قبل إصدار الشهادة',
+      );
+    }
+    let certificate: Certificate;
+    let didCreate = false;
+    try {
+      certificate = await this.prisma.$transaction(
+        async (tx) => {
+          const current = await this.validateEnrollment(
+            params.enrollmentId,
+            params,
+            tx,
+          );
+          const prior = await tx.certificate.findUnique({
+            where: { enrollmentId: params.enrollmentId },
+          });
+          if (prior) return prior;
+          if (!options.manual && !current.certificateManualPending)
+            await this.assertAutomaticCompletion(current, tx);
+          await this.assertRequiredWorkCompleted(
+            params.studentId,
+            params.courseId,
+            tx,
+          );
+          const snapshotCourse = await tx.course.findUnique({
+            where: { id: params.courseId },
+            include: {
+              certificateTemplate: true,
+              mentor: { select: { fullName: true } },
+              partners: PARTNERS_SNAPSHOT_SELECT,
+            },
+          });
+          const snapshotName =
+            current.certificateConfirmedName ?? options.claim?.studentName;
+          if (!current.certificateNameConfirmedAt && !options.claim)
+            throw new CertificateEligibilityError(
+              'أكد الاسم المطبوع قبل إصدار الشهادة',
+            );
+          if (!snapshotCourse || !snapshotName)
+            throw new BadRequestException('تعذر تجميد بيانات الشهادة');
+          const projects = await tx.assignment.findMany({
+            where: {
+              courseId: params.courseId,
+              deletedAt: null,
+              kind: 'PROJECT',
+            },
+            select: {
+              maxScore: true,
+              submissions: {
+                where: {
+                  studentId: params.studentId,
+                  certificatePassed: true,
+                  status: 'GRADED',
+                },
+                select: { certificatePassed: true },
+              },
+            },
+          });
 
-    const certificate = await this.prisma.certificate.create({
-      data: {
-        enrollmentId: params.enrollmentId,
-        studentId: params.studentId,
-        courseId: params.courseId,
-        certificateNumber,
-        verificationCode,
-        // رابط تولّد الشهادة عنده عند الطلب. لا نخزّن ملفاً: الشهادة قد
-        // تُسحب، وملفٌ محفوظ في التخزين يبقى قابلاً للتنزيل بعد سحبها.
-        pdfUrl: this.pdfUrlFor(verificationCode),
-        status: 'ISSUED',
-        templateSnapshot: templateSnapshot ? (templateSnapshot as Prisma.InputJsonValue) : undefined,
-        // يُجمَّد هنا: انتهاء الشراكة لاحقاً لا يعيد كتابة شهادة صدرت.
-        partnersSnapshot: toPartnersSnapshot(course.partners) as Prisma.InputJsonValue,
-      },
-    });
+          const templateSnapshot = snapshotCourse.certificateTemplate
+            ? {
+                backgroundUrl: snapshotCourse.certificateTemplate.backgroundUrl,
+                backgroundKey: snapshotCourse.certificateTemplate.backgroundKey,
+                width: snapshotCourse.certificateTemplate.width,
+                height: snapshotCourse.certificateTemplate.height,
+                fields: snapshotCourse.certificateTemplate.fields,
+              }
+            : null;
 
-    await this.notifications.create({
-      userId: params.studentId,
-      type: 'CERTIFICATE',
-      title: 'شهادتك جاهزة 🎓',
-      // نفس اللفظ الذي تحمله الشهادة نفسها، من مصدره الواحد: الإشعار أول ما
-      // يقرأه الطالب، وافتراقه عن المستند يُقرأ تناقضاً.
-      message: `تهانينا! حصلت على شهادة إتمام ${CERTIFICATE_SUBJECT_WORD} "${course.title}"`,
-      data: { certificateId: certificate.id, certificateNumber },
-    });
-    this.realtime.emitToUser(params.studentId, SOCKET_EVENTS.CERTIFICATE_READY, {
-      certificateId: certificate.id,
-      certificateNumber,
-      pdfUrl: certificate.pdfUrl,
-    });
+          const created = await tx.certificate.create({
+            data: {
+              enrollmentId: params.enrollmentId,
+              studentId: params.studentId,
+              courseId: params.courseId,
+              certificateNumber,
+              verificationCode,
+              // رابط تولّد الشهادة عنده عند الطلب. لا نخزّن ملفاً: الشهادة قد
+              // تُسحب، وملفٌ محفوظ في التخزين يبقى قابلاً للتنزيل بعد سحبها.
+              pdfUrl: this.pdfUrlFor(verificationCode),
+              status: 'ISSUED',
+              source:
+                options.attachedPdf || current.certificatePendingPdf
+                  ? 'ATTACHED'
+                  : options.manual || current.certificateManualPending
+                    ? 'MANUAL'
+                    : 'GENERATED',
+              attachedPdf:
+                options.attachedPdf || current.certificatePendingPdf
+                  ? new Uint8Array(
+                      options.attachedPdf ?? current.certificatePendingPdf!,
+                    )
+                  : undefined,
+              uploadedById:
+                options.uploadedById ?? current.certificatePendingUploadedById,
+              documentSnapshot: {
+                studentName: sanitizeCertificateText(snapshotName),
+                mentorName: snapshotCourse.mentor?.fullName
+                  ? sanitizeCertificateText(snapshotCourse.mentor.fullName)
+                  : null,
+                courseTitle: sanitizeCertificateText(snapshotCourse.title, 200),
+                startsAt: snapshotCourse.startsAt?.toISOString() ?? null,
+                endsAt: snapshotCourse.endsAt?.toISOString() ?? null,
+                trainingHours:
+                  snapshotCourse.durationMinutes > 0
+                    ? snapshotCourse.durationMinutes / 60
+                    : null,
+                // Submission alone does not establish a successful reviewed project.
+                projectCompleted:
+                  projects.length > 0 &&
+                  projects.every((project) =>
+                    project.submissions.some(
+                      (submission) => submission.certificatePassed === true,
+                    ),
+                  ),
+              },
+              templateSnapshot: templateSnapshot
+                ? (templateSnapshot as Prisma.InputJsonValue)
+                : undefined,
+              // يُجمَّد هنا: انتهاء الشراكة لاحقاً لا يعيد كتابة شهادة صدرت.
+              partnersSnapshot: toPartnersSnapshot(
+                snapshotCourse.partners,
+              ) as Prisma.InputJsonValue,
+            },
+          });
+          await tx.enrollment.update({
+            where: { id: enrollment.id },
+            data: {
+              status: 'COMPLETED',
+              certificateConfirmedName: snapshotName,
+              certificateNameConfirmedAt:
+                current.certificateNameConfirmedAt ?? new Date(),
+              certificateManualPending: false,
+              certificatePendingPdf: null,
+              certificatePendingUploadedById: null,
+              completedAt: enrollment.completedAt ?? new Date(),
+            },
+          });
+          didCreate = true;
+          return created;
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const winner = await this.prisma.certificate.findUnique({
+          where: { enrollmentId: params.enrollmentId },
+        });
+        if (winner) return winner;
+      }
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2034' &&
+        (options.retry ?? 0) < 2
+      ) {
+        return this.generate(params, {
+          ...options,
+          retry: (options.retry ?? 0) + 1,
+        });
+      }
+      throw error;
+    }
+    if (!didCreate) return certificate;
+    options.onCreated?.();
+    try {
+      await this.notifications.create({
+        userId: params.studentId,
+        type: 'CERTIFICATE',
+        title: 'شهادتك جاهزة 🎓',
+        // نفس اللفظ الذي تحمله الشهادة نفسها، من مصدره الواحد: الإشعار أول ما
+        // يقرأه الطالب، وافتراقه عن المستند يُقرأ تناقضاً.
+        message: `تهانينا! حصلت على شهادة إتمام ${CERTIFICATE_SUBJECT_WORD} "${course.title}"`,
+        data: { certificateId: certificate.id, certificateNumber },
+      });
+    } catch (error) {
+      this.logger.error(`Certificate notification failed: ${String(error)}`);
+    }
+    try {
+      await this.realtime.emitToUser(
+        params.studentId,
+        SOCKET_EVENTS.CERTIFICATE_READY,
+        {
+          certificateId: certificate.id,
+          certificateNumber,
+          pdfUrl: certificate.pdfUrl,
+        },
+      );
+    } catch (error) {
+      this.logger.error(`Certificate realtime event failed: ${String(error)}`);
+    }
 
     // وسام الشهادة. الشهادة تصدر مرّة لكل تسجيل (`enrollmentId` فريد وفحص
     // `existing` أعلاه)، فالبثّ لا يتكرّر. والفشل لا يُبطل شهادة صدرت.
@@ -207,63 +485,211 @@ export class CertificatesService {
       })
       .catch(() => undefined);
 
-    if (student?.email) await this.deliverEmail({ ...certificate, student: { fullName: cleanName, email: student.email }, course: { title: course.title } }).catch((error) => {
-      this.logger.error(`فشل إرسال شهادة ${certificateNumber}: ${String(error)}`);
-    });
+    if (student?.email)
+      await this.deliverEmail({
+        ...certificate,
+        student: { fullName: cleanName, email: student.email },
+        course: { title: course.title },
+      }).catch((error) => {
+        this.logger.error(
+          `فشل إرسال شهادة ${certificateNumber}: ${String(error)}`,
+        );
+      });
 
-    this.logger.log(`Certificate ${certificateNumber} issued for ${params.studentId}`);
+    this.logger.log(
+      `Certificate ${certificateNumber} issued for ${params.studentId}`,
+    );
     return certificate;
   }
 
   /**
-   * إصدار يدوي من الأدمن — الطريق الوحيد لشهادة المعسكر المباشر.
-   *
-   * الإصدار التلقائي معلَّق على بلوغ التقدّم 100%، والتقدّم يُحسب من الدروس
-   * المكتملة وحدها. فمعسكر `deliveryMode = LIVE` — جلسات بثّ بلا دروس مسجّلة —
-   * نسبته صفر أبداً مهما حضر صاحبه، ولا شهادة له إطلاقاً. ولوحة الأدمن تعرض
-   * `attendanceRate` لكل مشارك (`bootcamps.participants`) لتُقرأ **قبل**
-   * الإصدار، وكان ذلك الرقم بلا زرّ ينفّذه.
-   *
-   * الحالة تُضبط `COMPLETED` هنا لا في `generate`: التسجيل مكتمل فعلاً بقرار
-   * الأدمن، ولوحة الطالب تقرأ الحالة لا الشهادة. و`generate` idempotent
-   * (`enrollmentId` فريد) فتكرار النداء لا يُصدر شهادة ثانية.
+   * الإصدار اليدوي قرار إتمام من الإدارة أو المرشد المشرف؛ يسمح باستثناء
+   * الحضور والتقدم فقط، مع بقاء شروط التسجيل والدفع والمهام المطلوبة.
+   * شهادة سابقة لا تُستبدل أو تُستعاد بعد السحب.
    */
-  async issueForEnrollment(enrollmentId: string, actor?: Pick<AuthUser, 'id' | 'role'>) {
-    const enrollment = await this.prisma.enrollment.findFirst({
-      where: { id: enrollmentId, deletedAt: null },
-      select: {
-        id: true, studentId: true, courseId: true, status: true,
-        course: { select: { mentorId: true, isFree: true, price: true, hasCertificate: true } },
-      },
-    });
-    if (!enrollment) throw new NotFoundException('التسجيل غير موجود');
-    // قبل فحص الدفع والواجبات: سبب الرفض الحقيقي هو قرار المعسكر، لا نقصٌ
-    // يوهم الأدمن أن إكماله يُصدر الشهادة.
-    if (enrollment.course.hasCertificate === false) {
-      throw new CertificateDisabledError();
-    }
-    if (!['ACTIVE', 'COMPLETED'].includes(enrollment.status)) {
-      throw new BadRequestException(
-        'لا تُصدر شهادة لتسجيل ملغى أو منتهٍ — أعد تفعيله أولاً',
-      );
-    }
-    if (actor?.role === ROLES.MENTOR && enrollment.course.mentorId !== actor.id) {
+  async issueForEnrollment(
+    enrollmentId: string,
+    actor?: Pick<AuthUser, 'id' | 'role'>,
+    attachedPdf?: Uint8Array,
+  ) {
+    const enrollment = await this.validateEnrollment(enrollmentId);
+    if (
+      actor?.role === ROLES.MENTOR &&
+      enrollment.course.mentorId !== actor.id
+    ) {
       throw new ForbiddenException('لا يمكنك تسليم شهادة لمعسكر لا تشرف عليه');
     }
+    const existing = await this.prisma.certificate.findUnique({
+      where: { enrollmentId },
+    });
+    if (existing) {
+      if (existing.status === 'ISSUED' && enrollment.status !== 'COMPLETED') {
+        await this.prisma.enrollment.update({
+          where: { id: enrollment.id },
+          data: {
+            status: 'COMPLETED',
+            completedAt: enrollment.completedAt ?? new Date(),
+          },
+        });
+      }
+      return {
+        certificate: this.publicCertificate(existing),
+        alreadyIssued: true,
+        emailed: Boolean(existing.emailedAt),
+      };
+    }
+    if (!enrollment.certificateNameConfirmedAt) {
+      const pendingWinner = await this.serializable(async (tx) => {
+        const current = await this.validateEnrollment(
+          enrollmentId,
+          undefined,
+          tx,
+        );
+        if (
+          actor?.role === ROLES.MENTOR &&
+          current.course.mentorId !== actor.id
+        )
+          throw new ForbiddenException(
+            'لا يمكنك تسليم شهادة لمعسكر لا تشرف عليه',
+          );
+        await this.assertRequiredWorkCompleted(
+          current.studentId,
+          current.courseId,
+          tx,
+        );
+        const winner = await tx.certificate.findUnique({
+          where: { enrollmentId },
+        });
+        if (winner) return winner;
+        await tx.enrollment.update({
+          where: { id: enrollmentId },
+          data: {
+            certificateManualPending: true,
+            ...(attachedPdf
+              ? {
+                  certificatePendingPdf: new Uint8Array(attachedPdf),
+                  certificatePendingUploadedById: actor?.id,
+                }
+              : {}),
+          },
+        });
+      });
+      if (pendingWinner)
+        return {
+          certificate: this.publicCertificate(pendingWinner),
+          alreadyIssued: true,
+          emailed: Boolean(pendingWinner.emailedAt),
+        };
+      await this.notifyReady(enrollment);
+      return {
+        certificate: null,
+        pendingName: true,
+        alreadyIssued: false,
+        emailed: false,
+      };
+    }
+    let created = false;
+    const certificate = await this.generate(
+      {
+        enrollmentId,
+        studentId: enrollment.studentId,
+        courseId: enrollment.courseId,
+      },
+      {
+        manual: true,
+        attachedPdf,
+        uploadedById: actor?.id,
+        onCreated: () => {
+          created = true;
+        },
+      },
+    );
+    const fresh = await this.prisma.certificate.findUnique({
+      where: { id: certificate.id },
+    });
+    return {
+      certificate: this.publicCertificate(fresh ?? certificate),
+      alreadyIssued: !created,
+      emailed: Boolean(fresh?.emailedAt),
+    };
+  }
 
-    /*
-     * لا شهادة لمن لم يدفع ثمن معسكر مدفوع.
-     *
-     * `enrollment` وُجد دون دفعة قد يعني: انضمّ قبل أن يُضاف السعر، أو
-     * أُضيف يدوياً، أو تسجيل عبر باگ. المال أُخذ لدى المدفوع فالأولى
-     * التحقّق منه قبل إصدار وثيقة رسمية.
-     *
-     * الأدمن مقيَّد هنا مثل المرشد: لا شهادة بلا دفعة إلا للمجاني.
-     */
-    const courseIsFree =
-      enrollment.course.isFree || Number(enrollment.course.price) === 0;
-    if (!courseIsFree) {
-      const payment = await this.prisma.payment.findFirst({
+  private async serializable<T>(
+    operation: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.prisma.$transaction(operation, {
+          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        });
+      } catch (error) {
+        if (!(
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2034' &&
+          attempt < 2
+        ))
+          throw error;
+      }
+    }
+  }
+
+  async attachForEnrollment(
+    enrollmentId: string,
+    file: { buffer: Buffer; mimetype: string } | undefined,
+    actor: AuthUser,
+  ) {
+    if (actor.role !== ROLES.ADMIN)
+      throw new ForbiddenException('إرفاق الشهادة متاح للإدارة فقط');
+    if (!file || file.mimetype !== 'application/pdf')
+      throw new BadRequestException('أرفق ملف PDF للشهادة');
+    const pdf = await sanitizeAttachedCertificate(file.buffer);
+    return this.issueForEnrollment(enrollmentId, actor, pdf);
+  }
+
+  private publicCertificate(certificate: Certificate) {
+    const { attachedPdf: _bytes, ...publicData } = certificate;
+    return publicData;
+  }
+
+  private async validateEnrollment(
+    enrollmentId: string,
+    identity?: { studentId: string; courseId: string },
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
+    const enrollment = await db.enrollment.findFirst({
+      where: { id: enrollmentId, deletedAt: null },
+      include: { course: true },
+      omit: {
+        certificatePendingPdf: false,
+        certificatePendingUploadedById: false,
+      },
+    });
+    if (
+      !enrollment ||
+      (identity &&
+        (identity.studentId !== enrollment.studentId ||
+          identity.courseId !== enrollment.courseId))
+    ) {
+      throw new NotFoundException(
+        'التسجيل غير موجود أو لا يطابق الطالب والمعسكر',
+      );
+    }
+    if (enrollment.course.deletedAt)
+      throw new NotFoundException('المعسكر غير موجود');
+    if (enrollment.course.hasCertificate === false)
+      throw new CertificateDisabledError();
+    if (
+      !['ACTIVE', 'COMPLETED'].includes(enrollment.status) ||
+      (enrollment.status !== 'COMPLETED' &&
+        enrollment.expiresAt &&
+        enrollment.expiresAt <= new Date())
+    ) {
+      throw new CertificateEligibilityError(
+        'لا تُصدر شهادة لتسجيل ملغى أو منتهٍ — أعد تفعيله أولًا',
+      );
+    }
+    if (!enrollment.course.isFree && Number(enrollment.course.price) > 0) {
+      const paid = await db.payment.findFirst({
         where: {
           userId: enrollment.studentId,
           courseId: enrollment.courseId,
@@ -271,50 +697,244 @@ export class CertificatesService {
         },
         select: { id: true },
       });
-      if (!payment) {
-        throw new BadRequestException(
-          'لا تُصدر شهادة لطالب لم يُسدَّد ثمن المعسكر — تحقّق من سجلّ المدفوعات',
+      if (!paid)
+        throw new CertificateEligibilityError(
+          'لا تُصدر شهادة لطالب لم يُسدَّد ثمن المعسكر',
+        );
+    }
+    return enrollment;
+  }
+
+  private async assertAutomaticCompletion(
+    enrollment: Awaited<ReturnType<CertificatesService['validateEnrollment']>>,
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
+    const { course, courseId, studentId } = enrollment;
+    const now = new Date();
+    // Live and hybrid completion cannot be inferred from a cached lesson percentage.
+    if (course.kind === 'BOOTCAMP' && course.deliveryMode !== 'RECORDED') {
+      if (!course.endsAt || course.endsAt > now)
+        throw new CertificateEligibilityError('لم تنتهِ فترة المعسكر بعد');
+      const sessions = await db.liveSession.findMany({
+        where: { courseId, deletedAt: null, status: { not: 'CANCELLED' } },
+        select: {
+          status: true,
+          endAt: true,
+          participants: { where: { studentId }, select: { attended: true } },
+        },
+      });
+      if (
+        !sessions.length ||
+        sessions.some(
+          (session) =>
+            !['SCHEDULED', 'COMPLETED'].includes(session.status) ||
+            session.endAt > now ||
+            !session.participants.some((participant) => participant.attended),
+        )
+      ) {
+        throw new CertificateEligibilityError(
+          'يلزم إتمام جميع أيام المعسكر وتسجيل حضور الطالب في كل جلسة',
         );
       }
+      if (course.deliveryMode === 'LIVE') return;
     }
-    const existing = await this.prisma.certificate.findUnique({ where: { enrollmentId } });
-    if (existing) {
-      if (enrollment.status !== 'COMPLETED') {
-        await this.prisma.enrollment.update({
-          where: { id: enrollment.id },
-          data: { status: 'COMPLETED', completedAt: new Date() },
-        });
-      }
-      return { certificate: existing, alreadyIssued: true, emailed: Boolean(existing.emailedAt) };
-    }
-
-    await this.assertRequiredWorkCompleted(
-      enrollment.studentId,
-      enrollment.courseId,
-    );
-
-    const certificate = await this.generate({
-      enrollmentId: enrollment.id,
-      studentId: enrollment.studentId,
-      courseId: enrollment.courseId,
+    const lessons = await db.lesson.count({
+      where: { deletedAt: null, module: { courseId, deletedAt: null } },
     });
+    const completed = await db.lessonProgress.count({
+      where: {
+        enrollmentId: enrollment.id,
+        studentId,
+        status: 'COMPLETED',
+        lesson: { deletedAt: null, module: { courseId, deletedAt: null } },
+      },
+    });
+    if (!lessons || completed !== lessons)
+      throw new CertificateEligibilityError('يلزم إتمام جميع دروس المعسكر');
+  }
 
-    if (enrollment.status !== 'COMPLETED') {
-      await this.prisma.enrollment.update({
-        where: { id: enrollment.id },
-        data: { status: 'COMPLETED', completedAt: new Date() },
+  async claim(studentId: string, raw: unknown) {
+    const input = certificateClaimSchema.parse(raw);
+    const enrollment = await this.prisma.enrollment.findFirst({
+      where: { id: input.enrollmentId, studentId, deletedAt: null },
+    });
+    if (!enrollment) throw new NotFoundException('التسجيل غير موجود');
+    const existing = await this.prisma.certificate.findUnique({
+      where: { enrollmentId: enrollment.id },
+    });
+    if (existing?.status === 'REVOKED')
+      throw new CertificateEligibilityError('الشهادة مسحوبة');
+    if (existing) return this.publicCertificate(existing);
+    const certificate = await this.generate(
+      { enrollmentId: enrollment.id, studentId, courseId: enrollment.courseId },
+      { claim: { studentName: input.studentName, confirmed: true } },
+    );
+    if (certificate.status !== 'ISSUED')
+      throw new CertificateEligibilityError('الشهادة مسحوبة');
+    return this.publicCertificate(certificate);
+  }
+
+  async eligibility(studentId: string) {
+    const enrollments = await this.prisma.enrollment.findMany({
+      where: { studentId, deletedAt: null },
+      include: {
+        course: { select: { title: true } },
+        certificate: { select: { id: true, status: true } },
+      },
+    });
+    return Promise.all(
+      enrollments.map(async (row) => {
+        const base = {
+          enrollmentId: row.id,
+          courseId: row.courseId,
+          courseTitle: row.course.title,
+          confirmedName: row.certificateConfirmedName,
+          certificateId: row.certificate?.id,
+        };
+        if (row.certificate)
+          return {
+            ...base,
+            status: row.certificate.status === 'ISSUED' ? 'ISSUED' : 'REVOKED',
+            reasons: [],
+          };
+        try {
+          const current = await this.validateEnrollment(row.id, {
+            studentId,
+            courseId: row.courseId,
+          });
+          if (!current.certificateManualPending)
+            await this.assertAutomaticCompletion(current);
+          await this.assertRequiredWorkCompleted(studentId, row.courseId);
+          await this.notifyReady(current);
+          return { ...base, status: 'READY', reasons: [] };
+        } catch (error) {
+          if (!(
+            error instanceof CertificateEligibilityError ||
+            error instanceof RequiredWorkOutstandingError ||
+            error instanceof CertificateDisabledError ||
+            error instanceof NotFoundException
+          ))
+            throw error;
+          return {
+            ...base,
+            status: 'BLOCKED',
+            reasons: [
+              {
+                code:
+                  error instanceof RequiredWorkOutstandingError
+                    ? 'REQUIRED_WORK'
+                    : error instanceof CertificateDisabledError
+                      ? 'DISABLED'
+                      : 'COMPLETION_REQUIRED',
+                message: error.message,
+              },
+            ],
+          };
+        }
+      }),
+    );
+  }
+
+  private async notifyReady(enrollment: {
+    id: string;
+    studentId: string;
+    courseId: string;
+  }) {
+    try {
+      const notified = await this.prisma.$transaction(async (tx) => {
+        const won = await tx.enrollment.updateMany({
+          where: {
+            id: enrollment.id,
+            certificateReadyNotifiedAt: null,
+            certificate: null,
+          },
+          data: { certificateReadyNotifiedAt: new Date() },
+        });
+        if (!won.count) return;
+        await tx.notification.create({
+          data: {
+            userId: enrollment.studentId,
+            type: 'CERTIFICATE',
+            title: 'شهادتك جاهزة للتأكيد',
+            message: 'أكد الاسم المطبوع لاستلام شهادة الإتمام',
+            data: {
+              enrollmentId: enrollment.id,
+              courseId: enrollment.courseId,
+            },
+          },
+        });
+        return true;
       });
+      if (notified)
+        await this.realtime.emitToUser(
+          enrollment.studentId,
+          SOCKET_EVENTS.CERTIFICATE_READY,
+          {
+            enrollmentId: enrollment.id,
+            courseId: enrollment.courseId,
+            pendingName: true,
+          },
+        );
+    } catch (error) {
+      this.logger.error(
+        'Certificate readiness notification failed: ' + String(error),
+      );
     }
+  }
 
-    const fresh = await this.prisma.certificate.findUnique({ where: { id: certificate.id } });
-    return { certificate: fresh ?? certificate, alreadyIssued: false, emailed: Boolean(fresh?.emailedAt) };
+  async reconcile(studentId?: string, courseId?: string) {
+    let cursor: string | undefined;
+    // Keyset batches ensure an ineligible enrollment never starves later students.
+    do {
+      const candidates = await this.prisma.enrollment.findMany({
+        where: {
+          ...(studentId ? { studentId } : {}),
+          ...(courseId ? { courseId } : {}),
+          deletedAt: null,
+          status: { in: ['ACTIVE', 'COMPLETED'] },
+          certificate: null,
+          course: { deletedAt: null, hasCertificate: true },
+        },
+        orderBy: { id: 'asc' },
+        take: 100,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        select: { id: true, studentId: true, courseId: true },
+      });
+      for (const candidate of candidates) {
+        try {
+          await this.generate({
+            enrollmentId: candidate.id,
+            studentId: candidate.studentId,
+            courseId: candidate.courseId,
+          });
+        } catch (error) {
+          if (!(
+            error instanceof CertificateEligibilityError ||
+            error instanceof CertificateDisabledError ||
+            error instanceof RequiredWorkOutstandingError
+          )) {
+            this.logger.error(
+              'Certificate reconciliation failed for ' +
+                candidate.id +
+                ': ' +
+                String(error),
+            );
+          }
+        }
+      }
+      cursor =
+        candidates.length === 100
+          ? candidates[candidates.length - 1]?.id
+          : undefined;
+    } while (cursor);
   }
 
   private async assertRequiredWorkCompleted(
     studentId: string,
     courseId: string,
+    db: Prisma.TransactionClient = this.prisma,
   ): Promise<void> {
-    const outstanding = await this.prisma.assignment.count({
+    const outstanding = await db.assignment.count({
       where: {
         courseId,
         isRequired: true,
@@ -328,6 +948,39 @@ export class CertificatesService {
       },
     });
     if (outstanding > 0) throw new RequiredWorkOutstandingError(outstanding);
+    const course = await db.course.findUnique({
+      where: { id: courseId },
+      select: { kind: true, deliveryMode: true },
+    });
+    const live =
+      course?.kind === 'BOOTCAMP' && course.deliveryMode !== 'RECORDED';
+    const projects = await db.assignment.findMany({
+      where: {
+        courseId,
+        deletedAt: null,
+        kind: 'PROJECT',
+        ...(live ? {} : { isRequired: true }),
+      },
+      select: {
+        submissions: {
+          where: {
+            studentId,
+            certificatePassed: true,
+            status: 'GRADED',
+            reviewedById: { not: null },
+          },
+          select: { id: true },
+        },
+      },
+    });
+    if (live && !projects.length)
+      throw new CertificateEligibilityError(
+        'يلزم مشروع نهائي معتمد للمعسكر المباشر',
+      );
+    if (projects.some((project) => !project.submissions.length))
+      throw new CertificateEligibilityError(
+        'يلزم اعتماد المرشد لاجتياز المشروع النهائي',
+      );
   }
 
   /**
@@ -337,9 +990,10 @@ export class CertificatesService {
    * نفسها — الرقم ورمز التحقق والحالة). و`include: { course: true }` كانت
    * تنقل صفّ الدورة كاملاً بأسعاره ووصفه و`discordUrl` معه، لكل شهادة.
    */
-  listMine(studentId: string) {
+  async listMine(studentId: string) {
     return this.prisma.certificate.findMany({
       where: { studentId, status: 'ISSUED' },
+      omit: { attachedPdf: true },
       orderBy: { issuedAt: 'desc' },
       include: { course: { select: { title: true } } },
     });
@@ -347,6 +1001,7 @@ export class CertificatesService {
 
   listAllForAdmin() {
     return this.prisma.certificate.findMany({
+      omit: { attachedPdf: true },
       orderBy: { issuedAt: 'desc' },
       take: 100,
       include: {
@@ -356,30 +1011,34 @@ export class CertificatesService {
     });
   }
 
-  async revoke(id: string): Promise<Certificate> {
+  async revoke(id: string) {
     const certificate = await this.prisma.certificate.findUnique({
       where: { id },
     });
     if (!certificate) throw new NotFoundException('الشهادة غير موجودة');
-    return this.prisma.certificate.update({
+    const revoked = await this.prisma.certificate.update({
       where: { id },
       data: { status: 'REVOKED', revokedAt: new Date() },
     });
+    return this.publicCertificate(revoked);
   }
 
   async verify(code: string) {
     const cert = await this.prisma.certificate.findUnique({
       where: { verificationCode: code },
+      omit: { attachedPdf: true },
       include: { course: true, student: { select: { fullName: true } } },
     });
     if (!cert || cert.status !== 'ISSUED') {
       throw new NotFoundException('شهادة غير صالحة');
     }
+    const frozen = readDocumentSnapshot(cert.documentSnapshot);
     return {
       valid: true,
       certificateNumber: cert.certificateNumber,
-      studentName: sanitizeCertificateText(cert.student.fullName),
-      courseTitle: cert.course.title,
+      studentName:
+        frozen?.studentName ?? sanitizeCertificateText(cert.student.fullName),
+      courseTitle: frozen?.courseTitle ?? cert.course.title,
       issuedAt: cert.issuedAt,
       partners: readPartnersSnapshot(cert.partnersSnapshot),
     };
@@ -389,23 +1048,40 @@ export class CertificatesService {
    * مستند الشهادة القابل للطباعة/الحفظ كـPDF. عام عمداً: رمز التحقق نفسه
    * هو المفتاح (عشوائي 64-بت)، فصاحب العمل يفتح الرابط دون حساب.
    */
-  async renderDocument(code: string): Promise<string> {
+  async renderDocument(code: string, embedded = false): Promise<string> {
     const data = await this.documentData(code);
-    if (data.templateSnapshot) {
+    const cert = await this.prisma.certificate.findUnique({
+      where: { verificationCode: code },
+      select: { source: true },
+    });
+    if (data.templateSnapshot || cert?.source === 'ATTACHED') {
       const pdfUrl = this.pdfUrlFor(data.verificationCode);
       return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>شهادة ${data.certificateNumber}</title><style>html,body,iframe{width:100%;height:100%;margin:0;border:0}body{background:#eef0f6}</style></head><body><iframe title="شهادة ${data.certificateNumber}" src="${pdfUrl}"></iframe></body></html>`;
     }
-    return renderCertificateHtml(data);
+    return renderCertificateHtml(data, embedded);
   }
 
   /** الشهادة ملفَّ PDF جاهزاً للإرفاق بسيرة ذاتية أو المشاركة على LinkedIn. */
   async renderPdf(code: string): Promise<Uint8Array> {
     const data = await this.documentData(code);
+    const attached = await this.prisma.certificate.findUnique({
+      where: { verificationCode: code },
+      select: { attachedPdf: true, status: true },
+    });
+    if (attached?.status !== 'ISSUED' && attached?.status != null)
+      throw new NotFoundException('شهادة غير صالحة');
+    if (attached?.attachedPdf) return new Uint8Array(attached.attachedPdf);
     if (data.templateSnapshot) {
       try {
-        return await renderTemplateCertificatePdf(data, data.templateSnapshot, (url) => this.fetchTemplateImage(url));
+        return await renderTemplateCertificatePdf(
+          data,
+          data.templateSnapshot,
+          (url) => this.fetchTemplateImage(url),
+        );
       } catch (error) {
-        this.logger.error(`تعذّر رسم قالب الشهادة ${data.certificateNumber}; استُخدم التصميم الاحتياطي: ${String(error)}`);
+        this.logger.error(
+          `تعذّر رسم قالب الشهادة ${data.certificateNumber}; استُخدم التصميم الاحتياطي: ${String(error)}`,
+        );
       }
     }
     return renderCertificatePdf(data, (url) => this.fetchPartnerLogo(url));
@@ -414,9 +1090,14 @@ export class CertificatesService {
   private async documentData(code: string): Promise<CertificateDocumentData> {
     const cert = await this.prisma.certificate.findUnique({
       where: { verificationCode: code },
-      include: { course: { include: { mentor: { select: { fullName: true } } } }, student: { select: { fullName: true } } },
+      omit: { attachedPdf: true },
+      include: {
+        course: { include: { mentor: { select: { fullName: true } } } },
+        student: { select: { fullName: true } },
+      },
     });
-    if (!cert) throw new NotFoundException('شهادة غير موجودة');
+    if (!cert || cert.status !== 'ISSUED')
+      throw new NotFoundException('شهادة غير صالحة');
 
     /*
      * رابط التحقّق يقصد **صفحةً يفتحها إنسان**، لا نقطة JSON.
@@ -432,16 +1113,24 @@ export class CertificatesService {
     const webOrigin = (
       this.config.get<string>('WEB_ORIGIN') ?? BRAND.origin
     ).replace(/\/+$/, '');
-    const snapshot = cert.templateSnapshot ? upsertCertificateTemplateSchema.safeParse(cert.templateSnapshot) : null;
+    const snapshot = cert.templateSnapshot
+      ? upsertCertificateTemplateSchema.safeParse(cert.templateSnapshot)
+      : null;
+    const frozen = readDocumentSnapshot(cert.documentSnapshot);
     return {
-      studentName: sanitizeCertificateText(cert.student.fullName),
-      courseTitle: cert.course.title,
+      studentName:
+        frozen?.studentName ?? sanitizeCertificateText(cert.student.fullName),
+      courseTitle: frozen?.courseTitle ?? cert.course.title,
+      startsAt: frozen?.startsAt ?? null,
+      endsAt: frozen?.endsAt ?? null,
+      trainingHours: frozen?.trainingHours ?? null,
+      projectCompleted: frozen?.projectCompleted ?? false,
       certificateNumber: cert.certificateNumber,
       verificationCode: cert.verificationCode,
       issuedAt: cert.issuedAt,
       verifyUrl: `${webOrigin}/verify/${cert.verificationCode}`,
-      status: cert.status === 'REVOKED' ? 'REVOKED' : 'ISSUED',
-      mentorName: cert.course.mentor?.fullName,
+      status: 'ISSUED',
+      mentorName: frozen ? frozen.mentorName : cert.course.mentor?.fullName,
       templateSnapshot: snapshot?.success ? snapshot.data : null,
       partners: readPartnersSnapshot(cert.partnersSnapshot),
     };
@@ -449,26 +1138,53 @@ export class CertificatesService {
 
   async resendEmail(id: string) {
     const certificate = await this.prisma.certificate.findUnique({
-      where: { id }, include: { student: { select: { fullName: true, email: true } }, course: { select: { title: true } } },
+      where: { id },
+      include: {
+        student: { select: { fullName: true, email: true } },
+        course: { select: { title: true } },
+      },
     });
     if (!certificate) throw new NotFoundException('الشهادة غير موجودة');
+    if (certificate.status !== 'ISSUED')
+      throw new BadRequestException('لا يمكن إرسال شهادة مسحوبة');
     const emailed = await this.deliverEmail(certificate);
     return { emailed, emailedAt: emailed ? new Date() : certificate.emailedAt };
   }
 
-  private async deliverEmail(certificate: Certificate & { student: { fullName: string; email: string }; course: { title: string } }) {
+  private async deliverEmail(
+    certificate: Certificate & {
+      student: { fullName: string; email: string };
+      course: { title: string };
+    },
+  ) {
     if (!this.mail.isConfigured) return false;
-    const webOrigin = (this.config.get<string>('WEB_ORIGIN') ?? BRAND.origin).replace(/\/+$/, '');
+    const webOrigin = (
+      this.config.get<string>('WEB_ORIGIN') ?? BRAND.origin
+    ).replace(/\/+$/, '');
     const pdf = await this.renderPdf(certificate.verificationCode);
     const sent = await this.mail.send({
       ...certificateIssuedEmail({
-        to: certificate.student.email, fullName: certificate.student.fullName,
-        courseTitle: certificate.course.title, certificateNumber: certificate.certificateNumber,
-        verifyUrl: `${webOrigin}/verify/${certificate.verificationCode}`, pdfUrl: certificate.pdfUrl ?? this.pdfUrlFor(certificate.verificationCode),
+        to: certificate.student.email,
+        fullName: certificate.student.fullName,
+        courseTitle: certificate.course.title,
+        certificateNumber: certificate.certificateNumber,
+        verifyUrl: `${webOrigin}/verify/${certificate.verificationCode}`,
+        pdfUrl:
+          certificate.pdfUrl ?? this.pdfUrlFor(certificate.verificationCode),
       }),
-      attachments: [{ filename: `${certificate.certificateNumber}.pdf`, content: pdf, contentType: 'application/pdf' }],
+      attachments: [
+        {
+          filename: `${certificate.certificateNumber}.pdf`,
+          content: pdf,
+          contentType: 'application/pdf',
+        },
+      ],
     });
-    if (sent) await this.prisma.certificate.update({ where: { id: certificate.id }, data: { emailedAt: new Date() } });
+    if (sent)
+      await this.prisma.certificate.update({
+        where: { id: certificate.id },
+        data: { emailedAt: new Date() },
+      });
     return sent;
   }
 
@@ -511,18 +1227,30 @@ export class CertificatesService {
       this.config.get<string>('R2_BUCKET') ??
       'etra-files'
     ).replace(/^\/+|\/+$/g, '');
-    return publicBase?.replace(/\/+$/, '') ?? (endpoint ? `${endpoint}/${bucket}` : undefined);
+    return (
+      publicBase?.replace(/\/+$/, '') ??
+      (endpoint ? `${endpoint}/${bucket}` : undefined)
+    );
   }
 
-  private assertTemplateImageLocation(input: Pick<CertificateTemplateInput, 'backgroundUrl' | 'backgroundKey'>): void {
+  private assertTemplateImageLocation(
+    input: Pick<CertificateTemplateInput, 'backgroundUrl' | 'backgroundKey'>,
+  ): void {
     const storageBase = this.storageBase();
     if (!storageBase) {
-      throw new BadRequestException('تعذّر التحقق من رابط القالب لأن التخزين غير مهيأ');
+      throw new BadRequestException(
+        'تعذّر التحقق من رابط القالب لأن التخزين غير مهيأ',
+      );
     }
 
-    const expected = new URL(input.backgroundKey.replace(/^\/+/, ''), `${storageBase}/`);
+    const expected = new URL(
+      input.backgroundKey.replace(/^\/+/, ''),
+      `${storageBase}/`,
+    );
     if (new URL(input.backgroundUrl).href !== expected.href) {
-      throw new BadRequestException('رابط صورة القالب لا يطابق الملف المعتمد في التخزين');
+      throw new BadRequestException(
+        'رابط صورة القالب لا يطابق الملف المعتمد في التخزين',
+      );
     }
   }
 

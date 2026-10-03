@@ -15,6 +15,7 @@ function build() {
     payment: { findFirst: vi.fn().mockResolvedValue({ id: 'pay-1' }) },
     assignment: { count: vi.fn().mockResolvedValue(0) },
   };
+  Object.assign(prisma, { $transaction: vi.fn(async (operation: (tx: typeof prisma) => Promise<unknown>) => operation(prisma)) });
   const service = new CertificatesService(
     prisma as never,
     { create: vi.fn() } as never,
@@ -47,7 +48,7 @@ describe('CertificatesService template administration', () => {
 
   it('repairs an active enrollment when its certificate was already issued', async () => {
     const { service, prisma } = build();
-    const existing = { id: 'certificate-1', enrollmentId: 'e1', emailedAt: null };
+    const existing = { id: 'certificate-1', enrollmentId: 'e1', emailedAt: null, status: 'ISSUED' };
     prisma.enrollment.findFirst.mockResolvedValue({
       id: 'e1', studentId: 's1', courseId: 'course-1', status: 'ACTIVE',
       course: { mentorId: 'mentor-1', isFree: false, price: 500 },
