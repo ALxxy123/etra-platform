@@ -109,6 +109,7 @@ export type BookFail =
   | 'SLOT_UNAVAILABLE'
   | 'SLOT_TAKEN'
   | 'TOO_LONG'
+  | 'AFTER_END'
   | 'OPEN_BOOKING'
   | 'CONFLICT';
 
@@ -155,7 +156,7 @@ export interface GuidanceSessionsRepository {
     cancelHours: number;
     minLeadHours: number;
     now: Date;
-  }): Promise<{ ok: true; notices: Notices } | Fail<'NOT_FOUND' | 'NOT_BOOKED' | 'TOO_LATE' | 'SLOT_UNAVAILABLE' | 'SLOT_TAKEN' | 'TOO_LONG' | 'CONFLICT'>>;
+  }): Promise<{ ok: true; notices: Notices } | Fail<'NOT_FOUND' | 'NOT_BOOKED' | 'TOO_LATE' | 'SLOT_UNAVAILABLE' | 'SLOT_TAKEN' | 'TOO_LONG' | 'AFTER_END' | 'CONFLICT'>>;
 
   sessionForMentor(mentorUserId: string | null, sessionId: string): Promise<SessionDetail | null>;
   recordOutcome(input: {

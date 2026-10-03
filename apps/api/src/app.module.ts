@@ -64,6 +64,8 @@ import { GuidanceJourneyModule } from './modules/guidance/journey/guidance-journ
 import { GuidanceProgressModule } from './modules/guidance/progress/guidance-progress.module';
 import { GuidanceProjectModule } from './modules/guidance/project/guidance-project.module';
 import { GuidanceCompletionModule } from './modules/guidance/completion/guidance-completion.module';
+import { GuidanceExpiryModule } from './modules/guidance/expiry/guidance-expiry.module';
+import { GuidanceDashboardModule } from './modules/guidance/dashboard/guidance-dashboard.module';
 
 @Module({
   imports: [
@@ -135,6 +137,8 @@ import { GuidanceCompletionModule } from './modules/guidance/completion/guidance
     GuidanceProgressModule,
     GuidanceProjectModule,
     GuidanceCompletionModule,
+    GuidanceExpiryModule,
+    GuidanceDashboardModule,
   ],
   controllers: [AppController],
   providers: [

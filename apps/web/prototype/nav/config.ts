@@ -117,6 +117,7 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
     // «إرشاد إترا» — يختفي والإرشاد غير متاح.
     title: "إرشاد إترا",
     items: [
+      { to: "/mentor/guidance", label: "لوحة الإرشاد", icon: Gauge, feature: "guidance" },
       { to: "/mentor/guidance/students", label: "طلابي في الإرشاد", icon: Compass, feature: "guidance" },
       { to: "/mentor/guidance/sessions", label: "جلسات الإرشاد", icon: CalendarDays, feature: "guidance" },
       { to: "/mentor/guidance/reviews", label: "مراجعات الإرشاد", icon: ListChecks, feature: "guidance" },

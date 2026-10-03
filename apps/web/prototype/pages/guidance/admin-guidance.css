@@ -133,3 +133,25 @@
   .guidance-admin__table--stack td:first-child { grid-template-columns: 1fr; font-weight: 800; font-size: 15px; }
   .guidance-admin__table--stack td:first-child::before { content: none; }
 }
+
+/* لوحة الطالب (الإجراء التالي) وطابور المرشد. */
+.guidance-dashboard { display: grid; gap: 12px; }
+.guidance-dashboard__next { display: grid; gap: 6px; justify-items: start; padding: 14px; border: 1px solid #ddd3ee; border-radius: 14px; background: #f7f4fe; line-height: 1.8; }
+.guidance-dashboard__next strong { font-size: 17px; overflow-wrap: anywhere; }
+.guidance-dashboard__next.is-wait { background: #f5f8ff; border-color: #d6e2fb; }
+.guidance-dashboard__next.is-done { background: #f0fdf4; border-color: #bbf7d0; }
+.guidance-dashboard__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 0; }
+.guidance-dashboard__facts > div { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid #ece7f5; border-radius: 12px; background: #fcfbfe; }
+.guidance-dashboard__facts dt, .guidance-dashboard__stats dt { font-size: 12.5px; font-weight: 800; color: var(--text-secondary, #625b72); }
+.guidance-dashboard__facts dd { margin: 0; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.guidance-dashboard__stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0; }
+.guidance-dashboard__stats > div { display: grid; gap: 2px; padding: 14px; border: 1px solid #ece7f5; border-radius: 14px; background: #fff; box-shadow: var(--shadow-card); }
+.guidance-dashboard__stats dd { margin: 0; font-size: 26px; font-weight: 900; color: var(--color-primary, #5234b7); }
+.guidance-dashboard__tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.guidance-dashboard__tasks > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px; border: 1px solid #ece7f5; border-radius: 12px; background: #fcfbfe; }
+.guidance-dashboard__task { display: grid; gap: 2px; min-width: 0; line-height: 1.7; font-size: 14px; overflow-wrap: anywhere; }
+
+@media (max-width: 480px) {
+  .guidance-dashboard__tasks > li { grid-template-columns: 1fr; }
+  .guidance-dashboard__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

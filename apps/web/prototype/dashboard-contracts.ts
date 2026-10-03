@@ -33,6 +33,7 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
   { route: "/mentor/guidance/students/:enrollmentId/completion", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceCompletion.tsx", reads: ["/guidance/mentor/enrollments/:id/report"], writes: ["/guidance/mentor/enrollments/:id/final-assessment"] },
   { route: "/admin/guidance/enrollments/:enrollmentId/report", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceCompletion.tsx", reads: ["/guidance/mentor/enrollments/:id/report"], writes: [] },
   { route: "/admin/guidance/certificates", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceCompletion.tsx", reads: ["/guidance/admin/certificates"], writes: ["/guidance/admin/certificates/:id/revoke"] },
+  { route: "/mentor/guidance", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceDashboard.tsx", reads: ["/guidance/mentor/dashboard"], writes: [] },
   { route: "/mentor/guidance/students", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceMentoring.tsx", reads: ["/guidance/mentor/students"], writes: [] },
   {
     route: "/student",
@@ -163,7 +164,7 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/student/guidance",
     role: "STUDENT",
     source: "apps/web/prototype/pages/guidance/studentGuidance.tsx",
-    reads: ["/guidance/enrollments/mine"],
+    reads: ["/guidance/enrollments/mine", "/guidance/enrollments/:id/dashboard"],
     writes: ["/guidance/waitlist/:id/cancel"],
   },
   {

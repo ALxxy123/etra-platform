@@ -17,6 +17,7 @@ import {
   type MyGuidance,
 } from '../../lib/guidancePlans'
 import { useBackendResource } from '../../lib/useBackendResource'
+import { EnrollmentNextAction } from './guidanceDashboard'
 import './admin-guidance.css'
 
 /**
@@ -83,10 +84,11 @@ export function StudentGuidancePage() {
                     <Badge tone={TONE[e.status]}>{enrollmentStatusLabel(e.status)}</Badge>
                   </div>
                   <p className="guidance-admin__muted">{enrollmentStatusNote(e)}</p>
+                  {['PENDING_MATCH', 'DIAGNOSIS', 'ACTIVE', 'PAUSED', 'COMPLETED', 'EXPIRED'].includes(e.status) ? <EnrollmentNextAction enrollmentId={e.id} /> : null}
                   {e.mentor ? <p>مرشدك: {e.mentor.fullName.trim().split(/\s+/)[0]}</p> : null}
                   {['PENDING_MATCH', 'DIAGNOSIS', 'ACTIVE', 'PAUSED', 'COMPLETED'].includes(e.status) ? (
                     <div className="guidance-admin__actions">
-                      <Button size="sm" variant={e.mentor ? 'primary' : 'secondary'} to={`/student/guidance/${e.id}`}>
+                      <Button size="sm" variant="secondary" to={`/student/guidance/${e.id}`}>
                         جلساتي مع المرشد
                       </Button>
                       {e.mentor ? (
@@ -105,7 +107,7 @@ export function StudentGuidancePage() {
                         </Button>
                       ) : null}
                       {['ACTIVE', 'PAUSED', 'COMPLETED', 'EXPIRED'].includes(e.status) ? (
-                        <Button size="sm" variant={e.status === 'COMPLETED' ? 'primary' : 'secondary'} to={`/student/guidance/${e.id}/report`}>
+                        <Button size="sm" variant="secondary" to={`/student/guidance/${e.id}/report`}>
                           تقريري وشهادتي
                         </Button>
                       ) : null}

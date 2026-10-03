@@ -136,6 +136,7 @@ const MentorGuidanceCompletionPage = lazyNamed(guidanceCompletion, 'MentorGuidan
 const AdminGuidanceReportPage = lazyNamed(guidanceCompletion, 'AdminGuidanceReportPage')
 const AdminGuidanceCertificatesPage = lazyNamed(guidanceCompletion, 'AdminGuidanceCertificatesPage')
 const GuidanceCertificateVerifyPage = lazyNamed(guidanceCompletion, 'GuidanceCertificateVerifyPage')
+const MentorGuidanceDashboardPage = lazyNamed(() => import('./pages/guidance/guidanceDashboard'), 'MentorGuidanceDashboardPage')
 const AdminGuidancePackagesPage = lazyNamed(() => import('./pages/guidance/adminGuidancePackages'), 'AdminGuidancePackagesPage')
 
 // ── المالية ──
@@ -354,6 +355,7 @@ export function AppRoutes() {
           <Route path="students" element={<MentorStudents />} />
           <Route path="students/:id" element={<MentorStudentDetail />} />
           <Route element={<GuidanceGate />}>
+            <Route path="guidance" element={<MentorGuidanceDashboardPage />} />
             <Route path="guidance/intro" element={<MentorGuidanceIntroPage />} />
             <Route path="guidance/students" element={<MentorGuidanceStudentsPage />} />
             <Route path="guidance/students/:enrollmentId" element={<MentorGuidanceJourneyPage />} />

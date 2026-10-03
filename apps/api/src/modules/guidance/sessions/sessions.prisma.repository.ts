@@ -333,8 +333,8 @@ export class GuidanceSessionsPrismaRepository implements GuidanceSessionsReposit
         if (!slot || !isSlotBookable(slot, input.now, input.minLeadHours)) {
           return { ok: false as const, reason: 'SLOT_UNAVAILABLE' as const };
         }
-        const enrollments = await tx.$queryRaw<{ id: string; status: GuidanceEnrollmentStatus; entitlementSnapshot: unknown }[]>`
-          SELECT id, status::text AS status, "entitlementSnapshot" FROM guidance_enrollments
+        const enrollments = await tx.$queryRaw<{ id: string; status: GuidanceEnrollmentStatus; entitlementSnapshot: unknown; endsAt: Date | null }[]>`
+          SELECT id, status::text AS status, "entitlementSnapshot", "endsAt" FROM guidance_enrollments
           WHERE id = ${input.enrollmentId}::uuid AND "userId" = ${input.userId}::uuid FOR UPDATE`;
         const enrollment = enrollments[0];
         if (!enrollment) return { ok: false as const, reason: 'NOT_FOUND' as const };
@@ -342,6 +342,8 @@ export class GuidanceSessionsPrismaRepository implements GuidanceSessionsReposit
         if (!(BOOKABLE_ENROLLMENT_STATUSES as readonly string[]).includes(enrollment.status)) {
           return { ok: false as const, reason: 'NOT_ACTIVE' as const };
         }
+        // AC-13: الجلسة داخل مدة الباقة — موعد بعد نهايتها لا يُحجز ولو بقي رصيد.
+        if (enrollment.endsAt && slot.startAt >= enrollment.endsAt) return { ok: false as const, reason: 'AFTER_END' as const };
         const assignment = await tx.guidanceMentorAssignment.findFirst({
           where: { enrollmentId: enrollment.id, status: 'ACTIVE' },
           select: { mentorId: true, mentor: { select: { userId: true } } },
@@ -447,7 +449,7 @@ export class GuidanceSessionsPrismaRepository implements GuidanceSessionsReposit
   }) {
     type Out =
       | { ok: true; notices: Notices }
-      | Fail<'NOT_FOUND' | 'NOT_BOOKED' | 'TOO_LATE' | 'SLOT_UNAVAILABLE' | 'SLOT_TAKEN' | 'TOO_LONG' | 'CONFLICT'>;
+      | Fail<'NOT_FOUND' | 'NOT_BOOKED' | 'TOO_LATE' | 'SLOT_UNAVAILABLE' | 'SLOT_TAKEN' | 'TOO_LONG' | 'AFTER_END' | 'CONFLICT'>;
     try {
       return await this.prisma.$transaction(async (tx): Promise<Out> => {
         const session = await lockSession(tx, input.sessionId);
@@ -465,9 +467,10 @@ export class GuidanceSessionsPrismaRepository implements GuidanceSessionsReposit
         }
         const enrollment = await tx.guidanceEnrollment.findUniqueOrThrow({
           where: { id: session.enrollmentId },
-          select: { entitlementSnapshot: true },
+          select: { entitlementSnapshot: true, endsAt: true },
         });
         if (slot.minutes > sessionMinutesLimit(enrollment.entitlementSnapshot)) return { ok: false, reason: 'TOO_LONG' };
+        if (enrollment.endsAt && slot.startAt >= enrollment.endsAt) return { ok: false, reason: 'AFTER_END' };
         if ((await slotTaken(tx, slot.id, session.id)) > 0) return { ok: false, reason: 'SLOT_TAKEN' };
         // الحجز نفسه ينتقل بقيده — لا تحرير ولا حجز جديد.
         await tx.guidanceSession.update({

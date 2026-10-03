@@ -29,6 +29,7 @@ const REFUSALS: Record<string, () => Error> = {
   SLOT_UNAVAILABLE: () => new ConflictException('الموعد غير متاح للحجز — اختر موعداً آخر'),
   SLOT_TAKEN: () => new ConflictException('حُجز هذا الموعد للتو — اختر موعداً آخر'),
   TOO_LONG: () => new ConflictException('مدة هذا الموعد أطول مما تشمله باقتك'),
+  AFTER_END: () => new ConflictException('هذا الموعد بعد نهاية مدة باقتك — اختر موعداً قبلها'),
   OPEN_BOOKING: () => new ConflictException('لديك جلسة محجوزة — أكملها أو ألغِها قبل حجز غيرها'),
   CONFLICT: () => new ConflictException('تزامن طلبك مع حجز آخر — حدّث الصفحة وأعد المحاولة'),
   NOT_BOOKED: () => new ConflictException('الجلسة لم تعد محجوزة'),
