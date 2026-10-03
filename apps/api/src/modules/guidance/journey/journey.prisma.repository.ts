@@ -40,6 +40,24 @@ export async function lockEnrollment(tx: Tx, enrollmentId: string): Promise<Enro
   return rows[0];
 }
 
+/**
+ * اشتراك الطالب مقفلاً وصالحاً للعمل: له، ونشط، ولم تنتهِ مدته (AC-13). كل كتابة للطالب
+ * على مراحله أو مشروعه تبدأ من هنا.
+ */
+export async function lockActiveEnrollment(
+  tx: Tx,
+  enrollmentId: string,
+  userId: string,
+  now: Date,
+): Promise<{ enrollment: EnrollmentLock } | { fail: 'NOT_FOUND' | 'NOT_ACTIVE' | 'EXPIRED' }> {
+  const enrollment = await lockEnrollment(tx, enrollmentId);
+  if (!enrollment || enrollment.userId !== userId) return { fail: 'NOT_FOUND' };
+  if (enrollment.status !== 'ACTIVE') return { fail: 'NOT_ACTIVE' };
+  const dates = await tx.guidanceEnrollment.findUniqueOrThrow({ where: { id: enrollmentId }, select: { endsAt: true } });
+  if (dates.endsAt && dates.endsAt <= now) return { fail: 'EXPIRED' };
+  return { enrollment };
+}
+
 /** مستخدم المرشد المعيَّن الآن للاشتراك، أو `null`. */
 export async function assignedMentorUser(tx: Tx, enrollmentId: string): Promise<string | null> {
   const row = await tx.guidanceMentorAssignment.findFirst({

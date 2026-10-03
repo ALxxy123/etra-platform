@@ -99,6 +99,11 @@ export function StudentGuidancePage() {
                           مراحلي
                         </Button>
                       ) : null}
+                      {['ACTIVE', 'PAUSED', 'COMPLETED'].includes(e.status) ? (
+                        <Button size="sm" variant="secondary" to={`/student/guidance/${e.id}/project`}>
+                          مشروعي النهائي
+                        </Button>
+                      ) : null}
                     </div>
                   ) : null}
                   <p className="guidance-admin__muted">

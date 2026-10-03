@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import {
-  GUIDANCE_EVIDENCE_TYPES,
   GUIDANCE_SKILL_LEVEL_MAX,
   GUIDANCE_SKILL_LEVEL_MIN,
-  type GuidanceEvidenceType,
   type GuidanceVersionContent,
 } from '@etra/validators'
 import { Badge } from '../../components/Badge/Badge'
@@ -16,7 +14,6 @@ import { PageHeader } from '../../components/PageHeader/PageHeader'
 import { DashboardResourceState } from '../../components/ResourceState/ResourceState'
 import { BackendError, backendErrorMessage, backendPost, backendPut } from '../../lib/backendClient'
 import {
-  EVIDENCE_LABEL,
   STATUS_LABEL,
   STATUS_TONE,
   challengeKeys,
@@ -37,6 +34,7 @@ import {
   type VersionActionView,
 } from '../../lib/guidanceCatalogAdmin'
 import { useBackendResource } from '../../lib/useBackendResource'
+import { EvidenceChecks } from './GuidanceEvidence'
 import './admin-guidance.css'
 
 type Content = GuidanceVersionContent
@@ -638,28 +636,3 @@ function Editor({
   )
 }
 
-function EvidenceChecks({
-  id,
-  value,
-  onChange,
-}: {
-  id: string
-  value: GuidanceEvidenceType[]
-  onChange: (next: GuidanceEvidenceType[]) => void
-}) {
-  return (
-    <div className="guidance-editor__checks" role="group" aria-label="أنواع الدليل">
-      {GUIDANCE_EVIDENCE_TYPES.map((type) => (
-        <label key={type} htmlFor={`${id}-ev-${type}`}>
-          <input
-            id={`${id}-ev-${type}`}
-            type="checkbox"
-            checked={value.includes(type)}
-            onChange={(e) => onChange(e.target.checked ? [...value, type] : value.filter((t) => t !== type))}
-          />
-          {EVIDENCE_LABEL[type]}
-        </label>
-      ))}
-    </div>
-  )
-}

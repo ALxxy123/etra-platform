@@ -16,6 +16,8 @@ export async function removeGuidanceEnrollment(prisma, enrollmentId, { userIds =
   await prisma.guidanceSkillEvidence.deleteMany({ where: { enrollmentId: id } });
   await prisma.guidanceReview.deleteMany({ where: { submissionId: { in: submissionIds } } });
   await prisma.guidanceSubmission.deleteMany({ where: { enrollmentId: id } });
+  // المشروع النهائي بعد تسليماته (تشير إليه) وقبل الجلسات (يشير إلى جلسة الدفاع).
+  await prisma.guidanceProject.deleteMany({ where: { enrollmentId: id } });
 
   // سجلّ الانتقالات للإضافة فقط: المُشغّل يُعطَّل لحذف صفوف هذا الاشتراك وحدها ثم يعود.
   await prisma.$transaction([

@@ -19,3 +19,4 @@ export * from './guidance/package.schema.js';
 export * from './guidance/mentoring.schema.js';
 export * from './guidance/sessions.schema.js';
 export * from './guidance/journey.schema.js';
+export * from './guidance/project.schema.js';

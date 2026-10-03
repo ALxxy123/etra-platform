@@ -157,6 +157,8 @@ export async function publishPackage(
   tier: 'BASIC' | 'PRO' | 'ULTIMATE',
   sessions: number,
   price = 349,
+  /** استحقاقات إضافية فوق الجلسات — دورات إعادة تسليم المشروع والدفاع مثلاً. */
+  extra: { key: string; value: number }[] = [],
 ): Promise<string> {
   const pkg = unwrap<{ id: string }>(
     (await auth(http().post('/api/guidance/admin/packages'), adminToken).send({ slug, name: slug, tier }).expect(201)).body,
@@ -170,7 +172,7 @@ export async function publishPackage(
       durationWeeks: 4,
       summary: 'باقة اختبار بمحتوى كافٍ',
       outcome: 'مخرج اختبار',
-      entitlements: [{ key: 'mentor.sessions.total', value: sessions }],
+      entitlements: [{ key: 'mentor.sessions.total', value: sessions }, ...extra],
     })
     .expect(200);
   await auth(http().post(`/api/guidance/admin/package-versions/${draft.id}/publish`), adminToken).expect(200);

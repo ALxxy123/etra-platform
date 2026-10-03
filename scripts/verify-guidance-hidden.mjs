@@ -47,9 +47,9 @@ function sign(user, role) {
 
 const CASES = [
   { role: null, pages: ["/guidance", "/guidance/plans", "/guidance/start", "/guidance/intro"], home: "/" },
-  { role: "STUDENT", pages: ["/student/guidance", "/student/guidance/00000000-0000-4000-8000-000000000000", "/student/guidance/00000000-0000-4000-8000-000000000000/plan", "/student/guidance/00000000-0000-4000-8000-000000000000/milestones", "/student/guidance/00000000-0000-4000-8000-000000000000/milestones/00000000-0000-4000-8000-000000000000", "/guidance/plans"], home: "/student" },
-  { role: "MENTOR", pages: ["/mentor/guidance/intro", "/mentor/guidance/students", "/mentor/guidance/students/00000000-0000-4000-8000-000000000000", "/mentor/guidance/sessions", "/mentor/guidance/reviews", "/mentor/guidance/reviews/00000000-0000-4000-8000-000000000000"], home: "/mentor" },
-  { role: "ADMIN", pages: ["/admin/guidance", "/admin/guidance/packages", "/admin/guidance/mentors", "/admin/guidance/matching", "/admin/guidance/sessions", "/admin/guidance/appeals"], home: "/admin" },
+  { role: "STUDENT", pages: ["/student/guidance", "/student/guidance/00000000-0000-4000-8000-000000000000", "/student/guidance/00000000-0000-4000-8000-000000000000/plan", "/student/guidance/00000000-0000-4000-8000-000000000000/milestones", "/student/guidance/00000000-0000-4000-8000-000000000000/milestones/00000000-0000-4000-8000-000000000000", "/student/guidance/00000000-0000-4000-8000-000000000000/project", "/guidance/plans"], home: "/student" },
+  { role: "MENTOR", pages: ["/mentor/guidance/intro", "/mentor/guidance/students", "/mentor/guidance/students/00000000-0000-4000-8000-000000000000", "/mentor/guidance/sessions", "/mentor/guidance/reviews", "/mentor/guidance/reviews/00000000-0000-4000-8000-000000000000", "/mentor/guidance/students/00000000-0000-4000-8000-000000000000/project"], home: "/mentor" },
+  { role: "ADMIN", pages: ["/admin/guidance", "/admin/guidance/packages", "/admin/guidance/mentors", "/admin/guidance/matching", "/admin/guidance/sessions", "/admin/guidance/appeals", "/admin/guidance/enrollments/00000000-0000-4000-8000-000000000000/project"], home: "/admin" },
 ];
 
 const out = "output/guidance-hidden";

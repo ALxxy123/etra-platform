@@ -361,6 +361,8 @@ model User {
   guidancePlansCreated             GuidancePlan[]           @relation("GuidancePlanAuthor")
   guidanceProgressEvents           GuidanceProgressEvent[]  @relation("GuidanceProgressActor")
   guidanceAppealsResolved          GuidanceReviewAppeal[]   @relation("GuidanceAppealResolver")
+  guidanceProjectsAssigned         GuidanceProject[]        @relation("GuidanceProjectAssigner")
+  guidanceProjectDefenses          GuidanceProject[]        @relation("GuidanceProjectDefenseReviewer")
 
   @@index([role])
   @@index([status])
@@ -2956,6 +2958,7 @@ model GuidanceRubric {
   criteria   GuidanceRubricCriterion[]
   milestones GuidanceMilestone[]
   challenges GuidanceChallenge[]
+  projects   GuidanceProject[]
 
   @@unique([versionId, key])
   @@map("guidance_rubrics")
@@ -3416,6 +3419,7 @@ model GuidanceEnrollment {
   progress         GuidanceMilestoneProgress[]
   skillEvidence    GuidanceSkillEvidence[]
   appeals          GuidanceReviewAppeal[]
+  project          GuidanceProject?
 
   @@index([userId, status])
   @@index([trackId, status])
@@ -3663,6 +3667,7 @@ model GuidanceSession {
   reservation GuidanceCreditLedger @relation("GuidanceSessionReservation", fields: [reservationId], references: [id], onDelete: Restrict)
   outcomeBy   User?                @relation("GuidanceSessionOutcomeBy", fields: [outcomeById], references: [id], onDelete: SetNull)
   cancelledBy User?                @relation("GuidanceSessionCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  defenseOf   GuidanceProject[]
 
   @@index([enrollmentId, startAt])
   @@index([mentorId, startAt])
@@ -3682,6 +3687,8 @@ model GuidanceSession {
 enum GuidanceSubmissionKind {
   BASELINE
   MILESTONE
+  PROJECT_DESIGN
+  PROJECT
 }
 
 enum GuidanceSubmissionStatus {
@@ -3709,6 +3716,8 @@ model GuidanceSubmission {
   kind          GuidanceSubmissionKind
   challengeId   String?                  @db.Uuid
   milestoneId   String?                  @db.Uuid
+  /// لتسليمَي المشروع النهائي (التصميم والتنفيذ).
+  projectId     String?                  @db.Uuid
   attempt       Int
   /// [{ type, url, commitSha?, note? }]
   evidence      Json
@@ -3720,6 +3729,7 @@ model GuidanceSubmission {
   enrollment  GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
   challenge   GuidanceChallenge? @relation(fields: [challengeId], references: [id], onDelete: Restrict)
   milestone   GuidanceMilestone? @relation(fields: [milestoneId], references: [id], onDelete: Restrict)
+  project     GuidanceProject?   @relation(fields: [projectId], references: [id], onDelete: Restrict)
   submittedBy User               @relation("GuidanceSubmissionAuthor", fields: [submittedById], references: [id], onDelete: Restrict)
   review      GuidanceReview?
   skillEvidence GuidanceSkillEvidence[]
@@ -3913,4 +3923,53 @@ model GuidanceReviewAppeal {
   @@index([status, createdAt])
   @@index([reviewId])
   @@map("guidance_review_appeals")
+}
+
+enum GuidanceProjectStatus {
+  ASSIGNED
+  DESIGN_REVIEW
+  DESIGN_CHANGES
+  BUILDING
+  REVIEW
+  CHANGES_REQUESTED
+  DEFENSE
+  PASSED
+}
+
+/// المشروع النهائي للاشتراك (§20): سيناريو يحدّده المرشد وRubric من إصدار مسار الطالب.
+/// تسليماته في guidance_submissions بنوعَي PROJECT_DESIGN وPROJECT.
+model GuidanceProject {
+  id               String                 @id @default(uuid()) @db.Uuid
+  enrollmentId     String                 @unique @db.Uuid
+  title            String
+  brief            String
+  deliverables     String
+  rubricId         String                 @db.Uuid
+  evidenceTypes    GuidanceEvidenceType[]
+  /// لقطة من استحقاق الباقة وقت الإسناد: بوابة تصميم قبل التنفيذ، ودفاع بعده.
+  requiresDesign   Boolean                @default(false)
+  requiresDefense  Boolean                @default(false)
+  status           GuidanceProjectStatus  @default(ASSIGNED)
+  dueAt            DateTime?
+  assignedById     String                 @db.Uuid
+  /// قبول التنفيذ — قبل الدفاع إن وُجد.
+  acceptedAt       DateTime?
+  defenseSessionId String?                @db.Uuid
+  /// دليل الفهم ونتيجة المناقشة — يراه الطالب ويدخل تقريره.
+  defenseNotes     String?
+  defenseAt        DateTime?
+  defenseById      String?                @db.Uuid
+  passedAt         DateTime?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+
+  enrollment     GuidanceEnrollment   @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  rubric         GuidanceRubric       @relation(fields: [rubricId], references: [id], onDelete: Restrict)
+  assignedBy     User                 @relation("GuidanceProjectAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+  defenseBy      User?                @relation("GuidanceProjectDefenseReviewer", fields: [defenseById], references: [id], onDelete: Restrict)
+  defenseSession GuidanceSession?     @relation(fields: [defenseSessionId], references: [id], onDelete: Restrict)
+  submissions    GuidanceSubmission[]
+
+  @@index([status])
+  @@map("guidance_projects")
 }

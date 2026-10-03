@@ -9,7 +9,8 @@ import type {
 } from '@etra/validators';
 import { PrismaService } from '../../../database/prisma/prisma.service';
 import { scoreRubric } from '../journey/journey-rules';
-import { assignedMentorUser, lockEnrollment, writeNotices } from '../journey/journey.prisma.repository';
+import { assignedMentorUser, lockActiveEnrollment, lockEnrollment, writeNotices } from '../journey/journey.prisma.repository';
+import { acceptProjectInTx, lockProjectInTx } from '../project/project-sync';
 import { canReview, canStart, evidenceLevel, passAllowed, submitBlock } from './progress-rules';
 import { transitionInTx, unlockNextInTx } from './progress-sync';
 import type {
@@ -261,20 +262,10 @@ export class GuidanceProgressPrismaRepository implements GuidanceProgressReposit
 
   // ─────────────────────────────── الطالب ───────────────────────────────
 
-  /** اشتراك الطالب مقفلاً وصالحاً للعمل: نشط ولم تنتهِ مدته. */
-  private async activeEnrollment(tx: Tx, enrollmentId: string, userId: string, now: Date) {
-    const enrollment = await lockEnrollment(tx, enrollmentId);
-    if (!enrollment || enrollment.userId !== userId) return { fail: 'NOT_FOUND' as const };
-    if (enrollment.status !== 'ACTIVE') return { fail: 'NOT_ACTIVE' as const };
-    const dates = await tx.guidanceEnrollment.findUniqueOrThrow({ where: { id: enrollmentId }, select: { endsAt: true } });
-    if (dates.endsAt && dates.endsAt <= now) return { fail: 'EXPIRED' as const };
-    return { enrollment };
-  }
-
   async start(input: { userId: string; enrollmentId: string; milestoneId: string; now: Date }) {
     return this.prisma.$transaction(async (tx): Promise<{ ok: true } | Fail<'NOT_FOUND' | 'NOT_ACTIVE' | 'EXPIRED' | 'NOT_AVAILABLE'>> => {
-      const guard = await this.activeEnrollment(tx, input.enrollmentId, input.userId, input.now);
-      if ('fail' in guard) return { ok: false, reason: guard.fail! };
+      const guard = await lockActiveEnrollment(tx, input.enrollmentId, input.userId, input.now);
+      if ('fail' in guard) return { ok: false, reason: guard.fail };
       const progress = await lockProgress(tx, input.enrollmentId, input.milestoneId);
       if (!progress || !progress.inPlan) return { ok: false, reason: 'NOT_FOUND' };
       if (!canStart(progress.status)) return { ok: false, reason: 'NOT_AVAILABLE' };
@@ -301,8 +292,8 @@ export class GuidanceProgressPrismaRepository implements GuidanceProgressReposit
     type Out = { ok: true; submissionId: string; notices: Notices } | Fail<SubmitFail>;
     try {
       return await this.prisma.$transaction(async (tx): Promise<Out> => {
-        const guard = await this.activeEnrollment(tx, input.enrollmentId, input.userId, input.now);
-        if ('fail' in guard) return { ok: false, reason: guard.fail! };
+        const guard = await lockActiveEnrollment(tx, input.enrollmentId, input.userId, input.now);
+        if ('fail' in guard) return { ok: false, reason: guard.fail };
         const progress = await lockProgress(tx, input.enrollmentId, input.milestoneId);
         if (!progress || !progress.inPlan) return { ok: false, reason: 'NOT_FOUND' };
         const block = submitBlock(progress.status, progress.attemptsUsed, progress.attemptsAllowed);
@@ -383,6 +374,7 @@ export class GuidanceProgressPrismaRepository implements GuidanceProgressReposit
         submittedAt: true,
         milestone: { select: { title: true } },
         challenge: { select: { title: true } },
+        project: { select: { title: true } },
         enrollment: { select: { user: { select: { fullName: true } }, track: { select: { title: true } } } },
       },
     });
@@ -397,7 +389,7 @@ export class GuidanceProgressPrismaRepository implements GuidanceProgressReposit
       enrollmentId: r.enrollmentId,
       student: { fullName: r.enrollment.user.fullName },
       trackTitle: r.enrollment.track.title,
-      title: r.milestone?.title ?? r.challenge?.title ?? '',
+      title: r.milestone?.title ?? r.challenge?.title ?? r.project?.title ?? '',
       attempt: r.attempt,
       submittedAt: r.submittedAt,
       underReview: r.milestoneId ? claimed.has(`${r.enrollmentId}:${r.milestoneId}`) : false,
@@ -617,22 +609,41 @@ export class GuidanceProgressPrismaRepository implements GuidanceProgressReposit
           where: { id: input.reviewId },
           select: {
             decision: true,
-            submission: { select: { id: true, kind: true, enrollmentId: true, milestoneId: true, attempt: true, milestone: { select: { title: true } } } },
+            submission: {
+              select: {
+                id: true,
+                kind: true,
+                enrollmentId: true,
+                milestoneId: true,
+                projectId: true,
+                attempt: true,
+                milestone: { select: { title: true } },
+                project: { select: { title: true } },
+              },
+            },
           },
         });
-        if (!review || review.submission.kind !== 'MILESTONE' || !review.submission.milestoneId) return { ok: false, reason: 'NOT_FOUND' };
+        // يُعترض على مراجعة مرحلة أو مراجعة تنفيذ المشروع النهائي — لا التحدي الأساسي ولا بوابة التصميم.
+        if (!review) return { ok: false, reason: 'NOT_FOUND' };
+        const { kind, milestoneId, projectId } = review.submission;
+        const target: { milestoneId: string } | { projectId: string } | null =
+          kind === 'MILESTONE' && milestoneId ? { milestoneId } : kind === 'PROJECT' && projectId ? { projectId } : null;
+        if (!target) return { ok: false, reason: 'NOT_FOUND' };
         const enrollment = await lockEnrollment(tx, review.submission.enrollmentId);
         if (!enrollment || enrollment.userId !== input.userId) return { ok: false, reason: 'NOT_FOUND' };
-        const progress = await lockProgress(tx, enrollment.id, review.submission.milestoneId);
+        const status =
+          'milestoneId' in target
+            ? (await lockProgress(tx, enrollment.id, target.milestoneId))?.status
+            : (await lockProjectInTx(tx, { id: target.projectId }))?.status;
         const latest = await tx.guidanceSubmission.findFirst({
-          where: { enrollmentId: enrollment.id, milestoneId: review.submission.milestoneId, kind: 'MILESTONE' },
+          where: { enrollmentId: enrollment.id, kind: review.submission.kind, ...target },
           orderBy: { attempt: 'desc' },
           select: { id: true },
         });
         // يُعترض على آخر «طلب تعديل» قائم وحده، ومرة واحدة لكل مراجعة.
         if (
           review.decision !== 'CHANGES_REQUESTED' ||
-          progress?.status !== 'CHANGES_REQUESTED' ||
+          status !== 'CHANGES_REQUESTED' ||
           latest?.id !== review.submission.id ||
           (await tx.guidanceReviewAppeal.count({ where: { reviewId: input.reviewId } })) > 0
         ) {
@@ -649,7 +660,7 @@ export class GuidanceProgressPrismaRepository implements GuidanceProgressReposit
                 userId: mentorUserId,
                 type: 'SYSTEM',
                 title: 'اعتراض على مراجعتك',
-                message: `اعترض الطالب على مراجعة «${review.submission.milestone?.title ?? ''}». يبتّ فيه مالك المسار.`,
+                message: `اعترض الطالب على مراجعة «${review.submission.milestone?.title ?? review.submission.project?.title ?? ''}». يبتّ فيه مالك المسار.`,
                 data: { enrollmentId: enrollment.id, appealId: appeal.id },
                 dedupeKey: `guidance-appeal:${appeal.id}:opened:${mentorUserId}`,
               },
@@ -682,7 +693,7 @@ export class GuidanceProgressPrismaRepository implements GuidanceProgressReposit
             criticalMet: true,
             scores: true,
             reviewer: { select: { fullName: true } },
-            submission: { select: { evidence: true, milestone: { select: { title: true } } } },
+            submission: { select: { evidence: true, milestone: { select: { title: true } }, project: { select: { title: true } } } },
           },
         },
       },
@@ -696,7 +707,7 @@ export class GuidanceProgressPrismaRepository implements GuidanceProgressReposit
       student: { fullName: r.enrollment.user.fullName },
       mentor: { fullName: r.review.reviewer.fullName },
       trackTitle: r.enrollment.track.title,
-      milestoneTitle: r.review.submission.milestone?.title ?? '',
+      milestoneTitle: r.review.submission.milestone?.title ?? r.review.submission.project?.title ?? '',
       review: { feedback: r.review.feedback, scorePercent: r.review.scorePercent, criticalMet: r.review.criticalMet, scores: r.review.scores },
       evidence: r.review.submission.evidence,
     }));
@@ -710,11 +721,16 @@ export class GuidanceProgressPrismaRepository implements GuidanceProgressReposit
           enrollmentId: true,
           reviewId: true,
           review: {
-            select: { reviewer: { select: { id: true } }, submission: { select: { id: true, milestoneId: true, milestone: { select: { title: true } } } } },
+            select: {
+              reviewer: { select: { id: true } },
+              submission: {
+                select: { id: true, milestoneId: true, projectId: true, milestone: { select: { title: true } }, project: { select: { title: true } } },
+              },
+            },
           },
         },
       });
-      if (!found || !found.review.submission.milestoneId) return { ok: false, reason: 'NOT_FOUND' };
+      if (!found) return { ok: false, reason: 'NOT_FOUND' };
       const enrollment = (await lockEnrollment(tx, found.enrollmentId))!;
       const rows = await tx.$queryRaw<{ status: string }[]>`
         SELECT status::text AS status FROM guidance_review_appeals WHERE id = ${input.appealId}::uuid FOR UPDATE`;
@@ -724,9 +740,14 @@ export class GuidanceProgressPrismaRepository implements GuidanceProgressReposit
         where: { id: input.appealId },
         data: { status: input.resolve.decision, resolution: input.resolve.resolution, resolvedById: input.actorId, resolvedAt: input.now },
       });
-      const milestoneId = found.review.submission.milestoneId;
-      const title = found.review.submission.milestone?.title ?? '';
-      if (overturned) {
+      const { milestoneId, projectId } = found.review.submission;
+      const title = found.review.submission.milestone?.title ?? found.review.submission.project?.title ?? '';
+      if (overturned && projectId) {
+        // خطأ في مراجعة المشروع: التنفيذ يُعدّ مقبولاً بلا دورة إعادة تسليم (ملحق ب).
+        const project = await lockProjectInTx(tx, { id: projectId });
+        if (project?.status === 'CHANGES_REQUESTED') await acceptProjectInTx(tx, project, input.now);
+      }
+      if (overturned && milestoneId) {
         // خطأ في المراجعة: التسليم يُعدّ مجتازاً، ولا تُحتسب المحاولة على الطالب.
         const progress = await lockProgress(tx, enrollment.id, milestoneId);
         if (progress && progress.status !== 'PASSED') {
@@ -763,9 +784,9 @@ export class GuidanceProgressPrismaRepository implements GuidanceProgressReposit
         {
           userId: enrollment.userId,
           type: 'SYSTEM',
-          title: overturned ? `قُبل اعتراضك واجتزت «${title}»` : `بُتّ في اعتراضك على «${title}»`,
+          title: overturned ? `قُبل اعتراضك ${projectId ? 'وقُبل تنفيذ' : 'واجتزت'} «${title}»` : `بُتّ في اعتراضك على «${title}»`,
           message: input.resolve.resolution,
-          data: { enrollmentId: enrollment.id, milestoneId },
+          data: { enrollmentId: enrollment.id, ...(milestoneId ? { milestoneId } : { projectId }) },
           dedupeKey: `guidance-appeal:${input.appealId}:resolved:${enrollment.userId}`,
         },
         {

@@ -1,10 +1,9 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import {
   GUIDANCE_APPEAL_STATUSES,
   GUIDANCE_APPEAL_STATUS_LABELS,
   GUIDANCE_CRITERION_LEVEL_LABELS,
-  GUIDANCE_CRITERION_LEVELS,
   GUIDANCE_MILESTONE_STATUS_LABELS,
   type GuidanceAppealStatus,
 } from '@etra/validators'
@@ -15,7 +14,7 @@ import { Container } from '../../components/Container/Container'
 import { InputField, SelectField, TextAreaField } from '../../components/InputField/InputField'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
 import { DashboardResourceState } from '../../components/ResourceState/ResourceState'
-import { BackendError, backendErrorMessage, backendPost } from '../../lib/backendClient'
+import { backendPost } from '../../lib/backendClient'
 import { EVIDENCE_LABEL } from '../../lib/guidanceCatalogAdmin'
 import { riyadhDayLabel } from '../../lib/guidanceIntro'
 import { emptyEvidence, evidencePayload, type EvidenceRow } from '../../lib/guidanceJourney'
@@ -33,21 +32,18 @@ import {
   scorePreview,
   skillLevelText,
   type AdminAppeal,
-  type AppealView,
   type LevelChoice,
   type MilestoneContent,
-  type MilestoneReview,
   type MilestoneRow,
-  type MilestoneSubmission,
   type ProgressOverview,
   type QueueItem,
   type ReviewSubmission,
-  type ScoreRow,
   type SkillRow,
   type StudentMilestone,
 } from '../../lib/guidanceProgress'
 import { useBackendResource } from '../../lib/useBackendResource'
 import { EvidenceForm, EvidenceList } from './GuidanceEvidence'
+import { AppealForm, Attempt, RubricScoring, ScoreLines, Section, useAction } from './GuidanceReviewParts'
 import './admin-guidance.css'
 
 /**
@@ -57,39 +53,6 @@ import './admin-guidance.css'
  */
 
 const ar = (n: number) => n.toLocaleString('ar-SA')
-
-/** ينفّذ طلباً ويعيد التحميل بعد النجاح وحده — الفشل يُبقي ما كتبه المستخدم ليصحّحه. */
-function useAction(reload: () => void) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [issues, setIssues] = useState<string[]>([])
-  const [notice, setNotice] = useState<string | null>(null)
-
-  async function act(run: () => Promise<string>) {
-    setBusy(true)
-    setError(null)
-    setIssues([])
-    setNotice(null)
-    try {
-      setNotice(await run())
-      reload()
-    } catch (err) {
-      setError(backendErrorMessage(err, 'تعذّر تنفيذ الطلب.'))
-      if (err instanceof BackendError) setIssues(err.issues)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const messages = (
-    <>
-      {error ? <p className="guidance-admin__alert" role="alert">{error}</p> : null}
-      {issues.length > 0 ? <ul className="guidance-admin__list">{issues.map((i) => <li key={i}>{i}</li>)}</ul> : null}
-      {notice && !error ? <p className="guidance-admin__notice" role="status">{notice}</p> : null}
-    </>
-  )
-  return { busy, act, messages }
-}
 
 /** `guide`: سطر «ما عليك فعله الآن» — مكتوب للطالب، فلا يُعرض للمرشد. */
 function MilestoneList({ rows, link, guide = false }: { rows: MilestoneRow[]; link?: (row: MilestoneRow) => string | null; guide?: boolean }) {
@@ -144,79 +107,6 @@ function SkillsTable({ skills }: { skills: SkillRow[] }) {
         </tbody>
       </table>
     </div>
-  )
-}
-
-function ScoreLines({ scores }: { scores: ScoreRow[] }) {
-  if (scores.length === 0) return null
-  return (
-    <ul className="guidance-admin__list">
-      {scores.map((s) => (
-        <li key={s.id}>
-          {s.title}
-          {s.isCritical ? ' (حرج)' : ''}: {GUIDANCE_CRITERION_LEVEL_LABELS[s.level]}
-          {s.note ? ` — ${s.note}` : ''}
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-function AppealLine({ appeal }: { appeal: AppealView }) {
-  return (
-    <div className="guidance-editor__nested">
-      <div className="guidance-admin__actions">
-        <strong>الاعتراض</strong>
-        <Badge tone={APPEAL_TONE[appeal.status]}>{GUIDANCE_APPEAL_STATUS_LABELS[appeal.status]}</Badge>
-      </div>
-      <span>{appeal.reason}</span>
-      {appeal.resolution ? <span>القرار: {appeal.resolution}</span> : <span className="guidance-admin__muted">يبتّ فيه مالك المسار — لا مرشدك الذي راجع.</span>}
-    </div>
-  )
-}
-
-function ReviewResult({ review }: { review: MilestoneReview }) {
-  const passed = review.decision === 'PASSED'
-  return (
-    <div className="guidance-editor__nested">
-      <div className="guidance-admin__actions">
-        <Badge tone={passed ? 'success' : 'warning'}>{passed ? 'اجتيزت' : 'مطلوب تعديل'}</Badge>
-        {review.scorePercent !== null ? (
-          <span>
-            النتيجة: {ar(review.scorePercent)}٪{review.criticalMet === false ? ' — معيار حرج غير مستوفى' : ''}
-          </span>
-        ) : null}
-      </div>
-      <ScoreLines scores={review.scores} />
-      <span>ملاحظة المرشد: {review.feedback}</span>
-      {review.dueAt ? <span>موعد إعادة التسليم المتفق عليه: {riyadhDayLabel(review.dueAt)}</span> : null}
-      {review.internalNotes ? <span className="guidance-admin__muted">داخلي: {review.internalNotes}</span> : null}
-    </div>
-  )
-}
-
-function Attempt({ submission, children }: { submission: MilestoneSubmission; children?: ReactNode }) {
-  return (
-    <div className="guidance-progress__attempt">
-      <strong>
-        المحاولة {ar(submission.attempt)} · {riyadhDayLabel(submission.submittedAt)}
-      </strong>
-      <EvidenceList submission={submission} />
-      {submission.note ? <span className="guidance-admin__muted">ملاحظة الطالب: {submission.note}</span> : null}
-      {submission.review ? <ReviewResult review={submission.review} /> : <span className="guidance-admin__muted">بانتظار مراجعة المرشد.</span>}
-      {submission.review?.appeal ? <AppealLine appeal={submission.review.appeal} /> : null}
-      {children}
-    </div>
-  )
-}
-
-function Section({ title, text }: { title: string; text: string | null }) {
-  if (!text) return null
-  return (
-    <section className="guidance-progress__section">
-      <h3>{title}</h3>
-      <p className="guidance-progress__text">{text}</p>
-    </section>
   )
 }
 
@@ -288,6 +178,7 @@ export function StudentGuidanceMilestonesPage() {
           actions={
             <div className="guidance-admin__actions">
               <Button variant="secondary" to={`${base}/plan`}>خطتي</Button>
+              <Button variant="secondary" to={`${base}/project`}>مشروعي النهائي</Button>
               <Button variant="secondary" to={base}>جلساتي</Button>
               <Button variant="ghost" to="/student/guidance">إرشادي</Button>
             </div>
@@ -362,8 +253,6 @@ export function StudentGuidanceMilestonePage() {
   // حالة النماذج فوق حالة التحميل: إعادة التحميل لا تمحو ما كتبه الطالب.
   const [rows, setRows] = useState<EvidenceRow[]>([emptyEvidence()])
   const [note, setNote] = useState('')
-  const [appealing, setAppealing] = useState(false)
-  const [appealReason, setAppealReason] = useState('')
 
   return (
     <Container>
@@ -426,40 +315,7 @@ export function StudentGuidanceMilestonePage() {
                     {d.submissions.map((s) => (
                       <Attempt key={s.id} submission={s}>
                         {s === latest && actions.canAppeal && s.review ? (
-                          <div className="guidance-admin__form">
-                            <div>
-                              <Button size="sm" variant="ghost" disabled={busy} onClick={() => setAppealing((a) => !a)}>
-                                {appealing ? 'تراجع' : 'أعترض على هذا التقييم'}
-                              </Button>
-                            </div>
-                            {appealing ? (
-                              <>
-                                <TextAreaField
-                                  id="appeal-reason"
-                                  label="ما الخطأ في التقييم؟"
-                                  hint="اذكر المعيار والدليل. يبتّ فيه مالك المسار، ولا يُسلَّم جديد حتى يُبتّ — ولا تُحتسب محاولة."
-                                  value={appealReason}
-                                  onChange={(e) => setAppealReason(e.target.value)}
-                                />
-                                <div>
-                                  <Button
-                                    variant="secondary"
-                                    disabled={busy}
-                                    onClick={() =>
-                                      act(async () => {
-                                        await backendPost(`/guidance/reviews/${s.review!.id}/appeal`, { reason: appealReason })
-                                        setAppealing(false)
-                                        setAppealReason('')
-                                        return 'أُرسل اعتراضك. يصلك إشعار بالقرار.'
-                                      })
-                                    }
-                                  >
-                                    أرسل الاعتراض
-                                  </Button>
-                                </div>
-                              </>
-                            ) : null}
-                          </div>
+                          <AppealForm reviewId={s.review.id} busy={busy} act={act} />
                         ) : null}
                       </Attempt>
                     ))}
@@ -502,6 +358,20 @@ export function StudentGuidanceMilestonePage() {
 
 // ─────────────────────────────── المرشد ───────────────────────────────
 
+const QUEUE_PREFIX: Record<QueueItem['kind'], string> = {
+  BASELINE: 'التحدي الأساسي: ',
+  MILESTONE: '',
+  PROJECT_DESIGN: 'تصميم المشروع النهائي: ',
+  PROJECT: 'المشروع النهائي: ',
+}
+
+/** كل نوع تسليم يُراجَع في صفحته: المرحلة، أو رحلة الطالب (التحدي الأساسي)، أو مشروعه. */
+function queueLink(r: QueueItem): string {
+  if (r.kind === 'MILESTONE') return `/mentor/guidance/reviews/${r.submissionId}`
+  const student = `/mentor/guidance/students/${r.enrollmentId}`
+  return r.kind === 'BASELINE' ? student : `${student}/project`
+}
+
 export function MentorGuidanceReviewsPage() {
   const queue = useBackendResource<QueueItem[]>({
     path: '/guidance/mentor/reviews',
@@ -527,9 +397,9 @@ export function MentorGuidanceReviewsPage() {
                     <p className="guidance-admin__muted">{r.trackTitle}</p>
                   </div>
                   <div>
-                    <span>{r.kind === 'BASELINE' ? `التحدي الأساسي` : r.title}</span>
+                    <span>{QUEUE_PREFIX[r.kind]}{r.title}</span>
                     <p className="guidance-admin__muted">
-                      {r.kind === 'MILESTONE' ? `المحاولة ${ar(r.attempt)} · ` : ''}سُلّم {riyadhDayLabel(r.submittedAt)}
+                      {r.kind === 'BASELINE' ? '' : `المحاولة ${ar(r.attempt)} · `}سُلّم {riyadhDayLabel(r.submittedAt)}
                     </p>
                   </div>
                   <div className="guidance-editor__row-actions">
@@ -537,7 +407,7 @@ export function MentorGuidanceReviewsPage() {
                     <Button
                       size="sm"
                       variant="primary"
-                      to={r.kind === 'MILESTONE' ? `/mentor/guidance/reviews/${r.submissionId}` : `/mentor/guidance/students/${r.enrollmentId}`}
+                      to={queueLink(r)}
                     >
                       راجِع
                     </Button>
@@ -636,31 +506,7 @@ export function MentorGuidanceReviewPage() {
                 {pending ? (
                   <Card className="guidance-editor__section">
                     <h2 style={{ margin: 0, fontSize: 17 }}>تقييمك</h2>
-                    {criteria.length > 0 ? (
-                      <fieldset className="guidance-editor__nested">
-                        <legend style={{ fontWeight: 800 }}>معايير الـRubric</legend>
-                        {criteria.map((c) => (
-                          <SelectField
-                            key={c.id}
-                            id={`crit-${c.id}`}
-                            label={`${c.title} (${ar(c.weight)}٪${c.isCritical ? ' · حرج' : ''})`}
-                            hint={c.description ?? undefined}
-                            value={levels[c.id] === undefined ? '' : String(levels[c.id])}
-                            onChange={(e) => setLevels({ ...levels, [c.id]: Number(e.target.value) })}
-                          >
-                            <option value="" disabled>اختر الدرجة</option>
-                            {GUIDANCE_CRITERION_LEVELS.map((l) => (
-                              <option key={l} value={l}>{ar(l)} — {GUIDANCE_CRITERION_LEVEL_LABELS[l]}</option>
-                            ))}
-                          </SelectField>
-                        ))}
-                        <p className={preview.complete && blocked ? 'guidance-editor__weight guidance-editor__weight--bad' : 'guidance-editor__weight guidance-editor__weight--ok'} role="status">
-                          {preview.scorePercent === null
-                            ? 'قيّم كل المعايير لتظهر النتيجة.'
-                            : `النتيجة ${ar(preview.scorePercent)}٪ — حدّ النجاح ${ar(f.content.rubric!.passingScore)}٪.${blocked ? ` ${blocked}` : ' يجوز الاجتياز.'}`}
-                        </p>
-                      </fieldset>
-                    ) : null}
+                    <RubricScoring criteria={criteria} passingScore={f.content.rubric?.passingScore ?? null} levels={levels} setLevels={setLevels} />
                     <SelectField id="rv-decision" label="القرار" value={decision} onChange={(e) => setDecision(e.target.value as typeof decision)}>
                       <option value="" disabled>اختر القرار</option>
                       <option value="PASSED" disabled={blocked !== null}>اجتاز — تُفتح المرحلة التالية</option>

@@ -26,6 +26,9 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
   { route: "/mentor/guidance/reviews", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceProgress.tsx", reads: ["/guidance/mentor/reviews"], writes: [] },
   { route: "/mentor/guidance/reviews/:submissionId", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceProgress.tsx", reads: ["/guidance/mentor/submissions/:id"], writes: ["/guidance/mentor/submissions/:id/start-review", "/guidance/mentor/submissions/:id/review"] },
   { route: "/admin/guidance/appeals", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceProgress.tsx", reads: ["/guidance/admin/appeals"], writes: ["/guidance/admin/appeals/:id/resolve"] },
+  { route: "/student/guidance/:enrollmentId/project", role: "STUDENT", source: "apps/web/prototype/pages/guidance/guidanceProject.tsx", reads: ["/guidance/enrollments/:id/project"], writes: ["/guidance/enrollments/:id/project/design", "/guidance/enrollments/:id/project/submissions", "/guidance/reviews/:id/appeal"] },
+  { route: "/mentor/guidance/students/:enrollmentId/project", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceProject.tsx", reads: ["/guidance/mentor/enrollments/:id/project"], writes: ["/guidance/mentor/enrollments/:id/project", "/guidance/mentor/project-submissions/:id/review", "/guidance/mentor/projects/:id/defense"] },
+  { route: "/admin/guidance/enrollments/:enrollmentId/project", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceProject.tsx", reads: ["/guidance/mentor/enrollments/:id/project"], writes: ["/guidance/admin/projects/:id/grant-cycle"] },
   { route: "/mentor/guidance/students", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceMentoring.tsx", reads: ["/guidance/mentor/students"], writes: [] },
   {
     route: "/student",

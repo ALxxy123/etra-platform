@@ -16,6 +16,7 @@ import {
   GUIDANCE_PLAN_STATUSES,
   GUIDANCE_MILESTONE_STATUSES,
   GUIDANCE_APPEAL_STATUSES,
+  GUIDANCE_PROJECT_STATUSES,
   GUIDANCE_INTRO_STATUSES,
   GUIDANCE_TRACK_FAMILIES,
 } from '@etra/validators';
@@ -61,6 +62,7 @@ describe('مفردات الإرشاد متطابقة بين المخطط وال�
     ['GuidancePlanStatus', GUIDANCE_PLAN_STATUSES],
     ['GuidanceMilestoneStatus', GUIDANCE_MILESTONE_STATUSES],
     ['GuidanceAppealStatus', GUIDANCE_APPEAL_STATUSES],
+    ['GuidanceProjectStatus', GUIDANCE_PROJECT_STATUSES],
   ] as const)('%s', (name, values) => {
     expect(prismaEnum(name)).toEqual([...values]);
   });
@@ -121,6 +123,11 @@ describe('ما لا يعبّر عنه Prisma باقٍ في الهجرات', () =
     'guidance_skill_evidence_level',
     'guidance_review_appeals_resolved',
     'guidance_progress_events_append_only',
+    'guidance_submissions_target_v2',
+    'guidance_submissions_project_attempt',
+    'guidance_projects_passed',
+    'guidance_projects_defense',
+    'guidance_projects_defense_stage',
   ])('%s', (name) => {
     expect(allSql).toContain(`"${name}"`);
     // لا هجرة لاحقة تُسقطه

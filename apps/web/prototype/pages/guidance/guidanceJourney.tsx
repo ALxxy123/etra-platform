@@ -40,6 +40,7 @@ import { useBackendResource } from '../../lib/useBackendResource'
 import { BriefSummary } from './BriefSummary'
 import { EvidenceForm, EvidenceList } from './GuidanceEvidence'
 import { MentorProgressPanel } from './guidanceProgress'
+import { Steps } from './GuidanceReviewParts'
 import './admin-guidance.css'
 
 /**
@@ -51,20 +52,6 @@ import './admin-guidance.css'
 const ar = (n: number) => n.toLocaleString('ar-SA')
 /** عنوان التحدي كما كُتب، بلا تكرار «التحدي الأساسي:» إن بدأ بها. */
 const baselineHeading = (title: string) => (title.startsWith('التحدي الأساسي') ? title : `التحدي الأساسي: ${title}`)
-
-function Steps({ items }: { items: { label: string; done: boolean }[] }) {
-  return (
-    <ol className="guidance-journey__steps" aria-label="مراحل البداية">
-      {items.map((s, i) => (
-        <li key={s.label} className={s.done ? 'is-done' : ''}>
-          <span aria-hidden="true">{s.done ? '✓' : ar(i + 1)}</span>
-          {s.label}
-          <span className="visually-hidden">{s.done ? ' (مكتملة)' : ''}</span>
-        </li>
-      ))}
-    </ol>
-  )
-}
 
 function ReviewSummary({ submission, levels }: { submission: SubmissionView; levels: LevelView[] }) {
   const r = submission.review
@@ -347,7 +334,12 @@ export function MentorGuidanceJourneyPage() {
         <PageHeader
           title="رحلة الطالب"
           subtitle={journey.data ? `${journey.data.student.fullName} — ${journey.data.track.title} · ${journey.data.package.name}` : undefined}
-          actions={<Button variant="secondary" to="/mentor/guidance/students">طلابي</Button>}
+          actions={
+            <div className="guidance-admin__actions">
+              <Button variant="secondary" to={`/mentor/guidance/students/${encodeURIComponent(enrollmentId)}/project`}>المشروع النهائي</Button>
+              <Button variant="ghost" to="/mentor/guidance/students">طلابي</Button>
+            </div>
+          }
         />
         {error ? <p className="guidance-admin__alert" role="alert">{error}</p> : null}
         {issues.length > 0 ? (

@@ -112,7 +112,7 @@ export interface MilestoneDetail {
 
 export interface QueueItem {
   submissionId: string;
-  kind: 'BASELINE' | 'MILESTONE';
+  kind: 'BASELINE' | 'MILESTONE' | 'PROJECT_DESIGN' | 'PROJECT';
   enrollmentId: string;
   student: { fullName: string };
   trackTitle: string;

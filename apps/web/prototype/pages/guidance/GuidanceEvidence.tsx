@@ -1,4 +1,4 @@
-import type { GuidanceEvidenceType } from '@etra/validators'
+import { GUIDANCE_EVIDENCE_TYPES, type GuidanceEvidenceType } from '@etra/validators'
 import { Button } from '../../components/Button/Button'
 import { InputField, SelectField, TextAreaField } from '../../components/InputField/InputField'
 import { EVIDENCE_LABEL } from '../../lib/guidanceCatalogAdmin'
@@ -85,5 +85,32 @@ export function EvidenceForm({
         <Button variant="primary" disabled={busy} onClick={onSubmit}>{busy ? 'جارٍ التسليم…' : submitLabel}</Button>
       </div>
     </fieldset>
+  )
+}
+
+/** اختيار أنواع الدليل المقبولة — لمرحلة أو تحدٍّ أو مشروع. */
+export function EvidenceChecks({
+  id,
+  value,
+  onChange,
+}: {
+  id: string
+  value: GuidanceEvidenceType[]
+  onChange: (next: GuidanceEvidenceType[]) => void
+}) {
+  return (
+    <div className="guidance-editor__checks" role="group" aria-label="أنواع الدليل">
+      {GUIDANCE_EVIDENCE_TYPES.map((type) => (
+        <label key={type} htmlFor={`${id}-ev-${type}`}>
+          <input
+            id={`${id}-ev-${type}`}
+            type="checkbox"
+            checked={value.includes(type)}
+            onChange={(e) => onChange(e.target.checked ? [...value, type] : value.filter((t) => t !== type))}
+          />
+          {EVIDENCE_LABEL[type]}
+        </label>
+      ))}
+    </div>
   )
 }
