@@ -127,6 +127,21 @@ export function certificatePeriod(data: CertificateDocumentData): string {
     : "";
 }
 
+/** The same factual wording is used by the browser document and server PDF. */
+export function certificateCompletionText(
+  data: CertificateDocumentData,
+): string {
+  const hours = certificateHours(data);
+  return (
+    "بعد استيفاء المتطلبات التدريبية وإكمال الأنشطة والتطبيقات المقررة" +
+    (hours ? "، " + hours : "") +
+    "."
+  );
+}
+
+export const CERTIFICATE_CLOSING =
+  "وبناءً عليه، مُنحت هذه الشهادة توثيقًا لإتمام المعسكر، مع تمنياتنا بدوام التوفيق والنجاح.";
+
 export function renderCertificateHtml(
   data: CertificateDocumentData,
   embedded = false,
@@ -175,12 +190,12 @@ export function renderCertificateHtml(
 .artwork{width:100%;height:100%;display:block}.content{position:absolute;inset:0;text-align:center}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .content p{position:absolute;margin:0;left:15%;width:70%;line-height:1.75;font-size:1.28cqw;overflow-wrap:anywhere}
-.issuer{top:28%}.certificate-name{position:absolute;top:34%;left:18%;width:64%;height:7.5%;display:flex;align-items:center;justify-content:center;font-size:${nameSize}cqw;line-height:1.3;color:#4e16a3;overflow-wrap:anywhere}
+.issuer{top:29%}.certificate-name{position:absolute;top:34%;left:18%;width:64%;height:8%;display:flex;align-items:center;justify-content:center;font-size:${nameSize}cqw;line-height:1.3;color:#4e16a3;overflow-wrap:anywhere}
 .achievement{top:44%;left:14%!important;width:72%!important;line-height:1.9!important}.certificate-course{position:absolute;top:49%;left:18%;width:64%;height:7%;display:flex;align-items:center;justify-content:center;font-size:${courseSize}cqw;line-height:1.4;color:#4e16a3;overflow-wrap:anywhere}
-.hours{top:57%}.period{top:61%;font-size:1.05cqw!important}.project{top:65%;font-size:1.12cqw!important}.wish{top:70%;color:#4e16a3}
-.partnership{position:absolute;top:74%;left:26%;width:48%;font-size:.85cqw;color:#6d507c}.partner-logos{display:inline-flex;gap:8px;margin-inline-start:6px;vertical-align:middle}.partner-logos img{height:1.7cqw;max-width:6cqw;object-fit:contain}
-.qr-link{position:absolute;top:82%;left:47%;width:6%;aspect-ratio:1}.qr-link img{width:100%;height:100%;display:block}
-.content .qr-caption{top:88.8%;font-size:.72cqw;color:#736782}.content .issued{top:92%;font-size:.9cqw;color:#4e16a3}.content .number{top:94.2%;font-size:.8cqw;color:#736782;direction:ltr}
+.completion-details{position:absolute;top:56%;left:14%;width:72%;height:7%;display:flex;flex-direction:column;justify-content:center;gap:.25cqw}.content .completion-details p{position:static;width:100%;font-size:1.25cqw;line-height:1.7}.content .completion-details .period,.content .completion-details .project{font-size:1cqw}.content .wish{top:64%;left:14%;width:72%;font-size:1.22cqw;color:#4e16a3;line-height:1.7}
+.partnership{position:absolute;top:72%;left:26%;width:48%;font-size:.85cqw;color:#6d507c}.partner-logos{display:inline-flex;gap:8px;margin-inline-start:6px;vertical-align:middle}.partner-logos img{height:1.7cqw;max-width:6cqw;object-fit:contain}
+.qr-link{position:absolute;top:76%;left:46.3%;width:7.4%;aspect-ratio:1}.qr-link img{width:100%;height:100%;display:block}
+.content .qr-caption{top:86%;font-size:.65cqw;color:#736782}.content .issued{top:88%;font-size:.9cqw;color:#4e16a3}.content .number{top:90%;left:30%;width:40%;font-size:.8cqw;color:#736782;direction:rtl}.number bdi{direction:ltr}
 .revoked{position:absolute;top:41%;left:5%;width:90%;padding:3% 2%;background:#fff0f0ef;border:2px solid #b91c1c;color:#b91c1c;font-size:2.5cqw;z-index:2}
 body.embedded{background:white}body.embedded .actions{display:none}body.embedded .sheet{margin:0;width:100%}
 @media(max-width:600px){.actions{flex-wrap:wrap;padding:10px}.actions p{width:100%;text-align:center}.sheet{margin-bottom:0}}
@@ -193,14 +208,14 @@ body.embedded{background:white}body.embedded .actions{display:none}body.embedded
 <div class="content"><h1 class="sr-only">شهادة إتمام ${CERTIFICATE_SUBJECT_WORD}</h1>
 <p class="issuer">تشهد إدارة إترا بأن</p><strong class="certificate-name">${escapeHtml(data.studentName)}</strong>
 <p class="achievement">قد أتمّ بنجاح متطلبات ${CERTIFICATE_SUBJECT_WORD}</p><strong class="certificate-course">${escapeHtml(data.courseTitle)}</strong>
-${certificateHours(data) ? `<p class="hours">${escapeHtml(certificateHours(data))}</p>` : ""}
+<div class="completion-details"><p class="completion">${escapeHtml(certificateCompletionText(data))}</p>
 ${certificatePeriod(data) ? `<p class="period">${escapeHtml(certificatePeriod(data))}</p>` : ""}
-${data.projectCompleted ? '<p class="project">واجتاز المشروع النهائي بنجاح</p>' : ""}
-<p class="wish">نتمنى له مزيدًا من التقدم والنجاح</p>
+${data.projectCompleted ? '<p class="project">واجتاز المشروع النهائي بنجاح</p>' : ""}</div>
+<p class="wish">${escapeHtml(CERTIFICATE_CLOSING)}</p>
 ${partnership ? `<div class="partnership">${escapeHtml(partnership)}${logos ? `<span class="partner-logos">${logos}</span>` : ""}</div>` : ""}
 <a class="qr-link" href="${escapeHtml(data.verifyUrl)}" aria-label="التحقق من صحة الشهادة"><img src="${verificationQrDataUrl(data.verifyUrl)}" alt="رمز QR للتحقق من الشهادة" /></a>
 <p class="qr-caption">امسح الرمز للتحقق من صحة الشهادة</p>
-<p class="issued">تاريخ الإصدار: ${escapeHtml(formatCertificateDate(data.issuedAt))}</p><p class="number">${escapeHtml(data.certificateNumber)}</p>
+<p class="issued">تاريخ الإصدار: ${escapeHtml(formatCertificateDate(data.issuedAt))}</p><p class="number">رقم الشهادة: <bdi>${escapeHtml(data.certificateNumber)}</bdi></p>
 ${revoked ? '<div class="revoked" role="alert">هذه الشهادة مسحوبة وغير سارية</div>' : ""}
 </div></main></body></html>`;
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { sourceHash } from "../../config/security-headers";
 import {
   CERTIFICATE_SUBJECT_WORD,
+  certificateCompletionText,
   certificateDocumentCsp,
   certificateIssuerLine,
   certificatePartnershipLine,
@@ -20,6 +21,21 @@ const sample: CertificateDocumentData = {
 };
 
 describe("صياغة شهادة إترا", () => {
+  it("combines verified hours into the professional paragraph without inventing missing hours", () => {
+    expect(certificateCompletionText(sample)).toBe(
+      "بعد استيفاء المتطلبات التدريبية وإكمال الأنشطة والتطبيقات المقررة.",
+    );
+    expect(
+      certificateCompletionText({ ...sample, trainingHours: 25 }),
+    ).toContain("، بإجمالي 25 ساعة تدريبية.");
+    expect(
+      certificateCompletionText({ ...sample, trainingHours: 0 }),
+    ).not.toContain("ساعة");
+    expect(
+      certificateCompletionText({ ...sample, trainingHours: NaN }),
+    ).not.toContain("NaN");
+  });
+
   it("uses the supplied completion design, centered fields and an encoded verification QR", () => {
     const html = renderCertificateHtml({
       ...sample,

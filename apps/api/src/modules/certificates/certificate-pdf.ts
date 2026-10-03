@@ -3,7 +3,8 @@ import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { shapeArabic, toLatinDigits } from "./arabic-text";
 import {
   certificatePartnershipLine,
-  certificateHours,
+  certificateCompletionText,
+  CERTIFICATE_CLOSING,
   certificatePeriod,
   formatCertificateDate,
   type CertificateDocumentData,
@@ -302,23 +303,24 @@ export async function renderCertificatePdf(
   );
   drawCentered(page, font, latin, "قد أتمّ بنجاح متطلبات معسكر", 44.8, 1.3, 72);
   drawCentered(page, bold, latinBold, data.courseTitle, 50.5, 2, 64, PURPLE, 2);
-  drawCentered(page, font, latin, certificateHours(data), 57.5, 1.3);
-  drawCentered(page, font, latin, certificatePeriod(data), 61.5, 1.05, 62);
-  if (data.projectCompleted)
-    drawCentered(page, font, latin, "واجتاز المشروع النهائي بنجاح", 65.8, 1.15);
   drawCentered(
     page,
     font,
     latin,
-    "نتمنى له مزيدًا من التقدم والنجاح",
-    70.5,
-    1.3,
-    50,
-    PURPLE,
+    certificateCompletionText(data),
+    58,
+    1.25,
+    72,
+    INK,
+    2,
   );
+  drawCentered(page, font, latin, certificatePeriod(data), 61, 1, 72);
+  if (data.projectCompleted)
+    drawCentered(page, font, latin, "واجتاز المشروع النهائي بنجاح", 63, 1, 72);
+  drawCentered(page, font, latin, CERTIFICATE_CLOSING, 66, 1.22, 72, PURPLE, 2);
   const partnership = certificatePartnershipLine(data.partners);
   if (partnership)
-    drawCentered(page, font, latin, partnership, 74, 0.85, 45, MUTED);
+    drawCentered(page, font, latin, partnership, 73, 0.85, 45, MUTED);
   if (fetchImage && data.partners?.length) {
     const results = await Promise.all(
       data.partners.map(async (partner) => {
@@ -346,7 +348,7 @@ export async function renderCertificatePdf(
       );
       page.drawImage(image, {
         x,
-        y: height * 0.27,
+        y: height * 0.255,
         width: image.width * scale,
         height: image.height * scale,
       });
@@ -359,8 +361,8 @@ export async function renderCertificatePdf(
     font,
     latin,
     "امسح الرمز للتحقق من صحة الشهادة",
-    86.8,
-    0.82,
+    87,
+    0.65,
     45,
     MUTED,
   );
@@ -369,12 +371,21 @@ export async function renderCertificatePdf(
     font,
     latin,
     `تاريخ الإصدار: ${formatCertificateDate(data.issuedAt)}`,
-    90.1,
+    89,
     0.95,
     45,
     PURPLE,
   );
-  drawCentered(page, font, latin, data.certificateNumber, 92, 0.85, 45, MUTED);
+  drawCentered(
+    page,
+    font,
+    latin,
+    `رقم الشهادة: ${data.certificateNumber}`,
+    91,
+    0.8,
+    40,
+    MUTED,
+  );
   if (data.status === "REVOKED") {
     page.drawRectangle({
       x: width * 0.05,
