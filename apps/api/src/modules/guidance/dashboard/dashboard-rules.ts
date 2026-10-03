@@ -131,8 +131,8 @@ export function studentNextAction(f: StudentFacts): NextAction {
 
 // ─────────────────────────────── المرشد ───────────────────────────────
 
-export type MentorTaskType = 'QUESTION' | 'REVIEW' | 'OUTCOME' | 'PLAN' | 'REMEDIAL' | 'ASSIGN_PROJECT' | 'DEFENSE' | 'FINAL';
-export type MentorPage = 'journey' | 'review' | 'project' | 'completion' | 'sessions' | 'inquiry';
+export type MentorTaskType = 'QUESTION' | 'RISK' | 'REVIEW' | 'OUTCOME' | 'PLAN' | 'REMEDIAL' | 'ASSIGN_PROJECT' | 'DEFENSE' | 'FINAL';
+export type MentorPage = 'journey' | 'review' | 'project' | 'completion' | 'sessions' | 'inquiry' | 'risk';
 
 export interface MentorTask {
   type: MentorTaskType;
@@ -142,6 +142,7 @@ export interface MentorTask {
   page: MentorPage;
   submissionId?: string;
   inquiryId?: string;
+  riskFlagId?: string;
   /** لأسئلة الطالب: ما بقي من مهلة الردّ بدقائق العمل (سالب إن تجاوزها). */
   remainingMinutes?: number;
   /** يقترب من مهلته أو تجاوزها — يتقدّم الطابور. */
@@ -164,6 +165,8 @@ export interface MentorFacts {
   assessed: boolean;
   /** أسئلة الطالب التي عند المرشد الآن، بعدّادها. */
   inquiries: { id: string; subject: string; since: Date; remainingMinutes: number; urgent: boolean }[];
+  /** تنبيهات تعثّر مفتوحة يملك المرشد إجراءها — `urgent` لما يحتاج تدخّلاً أو حان موعد متابعته. */
+  risks: { id: string; reason: string; since: Date; urgent: boolean }[];
 }
 
 const KIND_LABEL: Record<MentorFacts['pending'][number]['kind'], string> = {
@@ -186,6 +189,9 @@ export function mentorTasks(f: MentorFacts): MentorTask[] {
       remainingMinutes: q.remainingMinutes,
       urgent: q.urgent,
     });
+  }
+  for (const r of f.risks) {
+    tasks.push({ type: 'RISK', title: `تابِع الطالب: ${r.reason}`, since: r.since, page: 'risk', riskFlagId: r.id, urgent: r.urgent });
   }
   for (const s of f.pending) {
     tasks.push({

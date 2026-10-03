@@ -102,7 +102,7 @@ export function EnrollmentNextAction({ enrollmentId }: { enrollmentId: string })
 
 // ─────────────────────────────── المرشد ───────────────────────────────
 
-const EMPTY: MentorDashboard = { workload: { students: 0, pendingReviews: 0, openQuestions: 0, tasks: 0, sessionsToday: 0 }, tasks: [], sessionsToday: [] }
+const EMPTY: MentorDashboard = { workload: { students: 0, pendingReviews: 0, openQuestions: 0, openRisks: 0, tasks: 0, sessionsToday: 0 }, tasks: [], sessionsToday: [] }
 
 export function MentorGuidanceDashboardPage() {
   const dashboard = useBackendResource<MentorDashboard>({
@@ -123,6 +123,7 @@ export function MentorGuidanceDashboardPage() {
             <div className="guidance-admin__actions">
               <Button variant="secondary" to="/mentor/guidance/students">طلابي</Button>
               <Button variant="secondary" to="/mentor/guidance/inquiries">أسئلة الطلاب</Button>
+              <Button variant="secondary" to="/mentor/guidance/risk">متابعة الطلاب</Button>
               <Button variant="ghost" to="/mentor/guidance/sessions">مواعيدي</Button>
             </div>
           }
@@ -148,6 +149,10 @@ export function MentorGuidanceDashboardPage() {
                   <dd>{ar(d.workload.openQuestions)}</dd>
                 </div>
                 <div>
+                  <dt>طلاب يحتاجون متابعة</dt>
+                  <dd>{ar(d.workload.openRisks)}</dd>
+                </div>
+                <div>
                   <dt>جلسات اليوم</dt>
                   <dd>{ar(d.workload.sessionsToday)}</dd>
                 </div>
@@ -160,7 +165,7 @@ export function MentorGuidanceDashboardPage() {
                 ) : (
                   <ul className="guidance-dashboard__tasks">
                     {d.tasks.map((task, i) => (
-                      <li key={`${task.enrollmentId}:${task.type}:${task.submissionId ?? i}`}>
+                      <li key={`${task.enrollmentId}:${task.type}:${task.submissionId ?? task.inquiryId ?? task.riskFlagId ?? i}`}>
                         <div className="guidance-dashboard__task">
                           <div className="guidance-admin__actions">
                             <Badge tone={task.urgent ? 'error' : task.type === 'REMEDIAL' ? 'warning' : task.type === 'REVIEW' ? 'brand' : 'info'}>{TASK_LABEL[task.type]}</Badge>

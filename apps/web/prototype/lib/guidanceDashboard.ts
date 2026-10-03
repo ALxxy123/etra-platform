@@ -33,12 +33,13 @@ export type StudentDashboard = {
 }
 
 export type MentorTask = {
-  type: 'QUESTION' | 'REVIEW' | 'OUTCOME' | 'PLAN' | 'REMEDIAL' | 'ASSIGN_PROJECT' | 'DEFENSE' | 'FINAL'
+  type: 'QUESTION' | 'RISK' | 'REVIEW' | 'OUTCOME' | 'PLAN' | 'REMEDIAL' | 'ASSIGN_PROJECT' | 'DEFENSE' | 'FINAL'
   title: string
   since: string
-  page: 'journey' | 'review' | 'project' | 'completion' | 'sessions' | 'inquiry'
+  page: 'journey' | 'review' | 'project' | 'completion' | 'sessions' | 'inquiry' | 'risk'
   submissionId?: string
   inquiryId?: string
+  riskFlagId?: string
   /** لأسئلة الطالب: ما بقي من مهلة الردّ بدقائق العمل. */
   remainingMinutes?: number
   urgent?: boolean
@@ -49,7 +50,7 @@ export type MentorTask = {
 }
 
 export type MentorDashboard = {
-  workload: { students: number; pendingReviews: number; openQuestions: number; tasks: number; sessionsToday: number }
+  workload: { students: number; pendingReviews: number; openQuestions: number; openRisks: number; tasks: number; sessionsToday: number }
   tasks: MentorTask[]
   sessionsToday: { id: string; enrollmentId: string; student: { fullName: string }; startAt: string; endAt: string; purpose: string }[]
 }
@@ -89,6 +90,8 @@ export function mentorTaskLink(task: Pick<MentorTask, 'page' | 'enrollmentId' | 
       return task.inquiryId ? `/mentor/guidance/inquiries/${encodeURIComponent(task.inquiryId)}` : '/mentor/guidance/inquiries'
     case 'sessions':
       return '/mentor/guidance/sessions'
+    case 'risk':
+      return '/mentor/guidance/risk'
     case 'journey':
       return student
     default:
@@ -115,6 +118,7 @@ export function daysLeftText(duration: Pick<StudentDashboard['duration'], 'daysL
 
 export const TASK_LABEL: Record<MentorTask['type'], string> = {
   QUESTION: 'سؤال',
+  RISK: 'متابعة',
   REVIEW: 'مراجعة',
   OUTCOME: 'نتيجة جلسة',
   PLAN: 'خطة',

@@ -28,6 +28,7 @@ describe('طابور المرشد', () => {
     expect(mentorTaskLink({ page: 'completion', enrollmentId: 'e1' })).toBe('/mentor/guidance/students/e1/completion')
     expect(mentorTaskLink({ page: 'sessions', enrollmentId: 'e1' })).toBe('/mentor/guidance/sessions')
     expect(mentorTaskLink({ page: 'inquiry', enrollmentId: 'e1', inquiryId: 'q1' })).toBe('/mentor/guidance/inquiries/q1')
+    expect(mentorTaskLink({ page: 'risk', enrollmentId: 'e1' })).toBe('/mentor/guidance/risk')
   })
 
   it('مدة الانتظار بالساعات ثم الأيام', () => {

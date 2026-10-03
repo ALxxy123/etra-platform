@@ -19,6 +19,7 @@ export async function removeGuidanceEnrollment(prisma, enrollmentId, { userIds =
     prisma.$executeRawUnsafe('ALTER TABLE guidance_inquiry_messages ENABLE TRIGGER guidance_inquiry_messages_append_only'),
   ]);
   await prisma.guidanceInquiry.deleteMany({ where: { enrollmentId: id } });
+  await prisma.guidanceRiskFlag.deleteMany({ where: { enrollmentId: id } });
   await prisma.guidanceReviewAppeal.deleteMany({ where: { enrollmentId: id } });
   await prisma.guidanceSkillEvidence.deleteMany({ where: { enrollmentId: id } });
   await prisma.guidanceReview.deleteMany({ where: { submissionId: { in: submissionIds } } });

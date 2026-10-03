@@ -95,6 +95,7 @@ const mentor = (patch: Partial<MentorFacts> = {}): MentorFacts => ({
   openAppeals: 0,
   assessed: false,
   inquiries: [],
+  risks: [],
   ...patch,
 });
 const pm = (status: MentorFacts['milestones'][number]['status'], used = 0, hoursAgo = 5): MentorFacts['milestones'][number] => ({

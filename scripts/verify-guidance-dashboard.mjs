@@ -259,7 +259,8 @@ try {
     // طابوره لطلابه القائمين: بانتظار التشخيص بلا إجراء عليه، والمنتهية بلا شروط مكتملة خارج الطابور.
     assert.equal(await page.locator('.guidance-dashboard__tasks').first().locator('> li').count(), 1, 'only the pending review is in the queue');
     assert.equal(await page.locator('.guidance-dashboard__stats dd').nth(0).innerText(), '٣', 'three live students');
-    assert.equal(await page.locator('.guidance-dashboard__stats dd').nth(3).innerText(), '١', 'one session today');
+    // بالعنوان لا بالموضع: اللوحة تكبر ببطاقات جديدة.
+    assert.equal(await page.locator('.guidance-dashboard__stats > div', { hasText: 'جلسات اليوم' }).locator('dd').innerText(), '١', 'one session today');
     await capture(page, 'mentor-dashboard', width);
     if (width === 1440) {
       await task.getByRole('link', { name: 'افتح' }).click();

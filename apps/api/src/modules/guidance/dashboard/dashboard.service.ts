@@ -92,6 +92,7 @@ export class GuidanceDashboardService {
         students: students.length,
         pendingReviews: tasks.filter((t) => t.type === 'REVIEW').length,
         openQuestions: tasks.filter((t) => t.type === 'QUESTION').length,
+        openRisks: tasks.filter((t) => t.type === 'RISK').length,
         tasks: tasks.length,
         sessionsToday: sessionsToday.length,
       },

@@ -20,6 +20,10 @@ import {
   GUIDANCE_CERTIFICATE_KINDS,
   GUIDANCE_INQUIRY_STATUSES,
   GUIDANCE_INQUIRY_MESSAGE_KINDS,
+  GUIDANCE_RISK_TYPES,
+  GUIDANCE_RISK_SEVERITIES,
+  GUIDANCE_RISK_STATUSES,
+  GUIDANCE_RISK_INTERVENTIONS,
   GUIDANCE_INTRO_STATUSES,
   GUIDANCE_TRACK_FAMILIES,
 } from '@etra/validators';
@@ -69,6 +73,10 @@ describe('مفردات الإرشاد متطابقة بين المخطط وال�
     ['GuidanceCertificateKind', GUIDANCE_CERTIFICATE_KINDS],
     ['GuidanceInquiryStatus', GUIDANCE_INQUIRY_STATUSES],
     ['GuidanceInquiryMessageKind', GUIDANCE_INQUIRY_MESSAGE_KINDS],
+    ['GuidanceRiskType', GUIDANCE_RISK_TYPES],
+    ['GuidanceRiskSeverity', GUIDANCE_RISK_SEVERITIES],
+    ['GuidanceRiskStatus', GUIDANCE_RISK_STATUSES],
+    ['GuidanceRiskIntervention', GUIDANCE_RISK_INTERVENTIONS],
   ] as const)('%s', (name, values) => {
     expect(prismaEnum(name)).toEqual([...values]);
   });
@@ -141,6 +149,8 @@ describe('ما لا يعبّر عنه Prisma باقٍ في الهجرات', () =
     'guidance_inquiries_closed',
     'guidance_inquiries_first_reply',
     'guidance_inquiry_messages_append_only',
+    'guidance_risk_flags_one_open',
+    'guidance_risk_flags_resolution',
   ])('%s', (name) => {
     expect(allSql).toContain(`"${name}"`);
     // لا هجرة لاحقة تُسقطه

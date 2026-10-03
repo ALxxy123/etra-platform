@@ -248,6 +248,22 @@ export const SETTINGS_CATALOG = {
     publicRead: false,
     label: 'إجازات رسمية تُستثنى من ساعات عمل مستوى الخدمة (تواريخ 2026-09-23 بفواصل)',
   },
+  // اكتشاف التعثّر (§33): أيام لا تُحتسب غياباً — إجازات طويلة أو عطل عام في المنصة.
+  'guidance.risk.excludedDays': {
+    schema: guidanceHolidaysSchema,
+    default: '',
+    group: 'guidance',
+    publicRead: false,
+    label: 'أيام تُستثنى من حساب غياب نشاط الطالب (تواريخ 2026-09-23 بفواصل)',
+  },
+  // لوحة الإدارة (§34): أساس تقدير تكلفة الجلسات المنفَّذة. صفر = غير محدّدة، فلا يُعرض تقدير.
+  'guidance.cost.sessionHourRate': {
+    schema: z.number().min(0).max(5000),
+    default: 0,
+    group: 'guidance',
+    publicRead: false,
+    label: 'تكلفة ساعة جلسة المرشد بالريال — لتقدير تكلفة الجلسات في لوحة الإرشاد (٠ = غير محدّدة)',
+  },
   // مقعد المسار محجوز لمن بدأ الدفع هذه المدة، ثم يعود متاحاً لغيره.
   'guidance.checkout.holdMinutes': {
     schema: z.number().int().min(5).max(180),

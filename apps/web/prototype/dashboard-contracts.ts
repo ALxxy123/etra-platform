@@ -39,6 +39,9 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
   { route: "/mentor/guidance/inquiries/:inquiryId", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceInquiries.tsx", reads: ["/guidance/mentor/inquiries/:id"], writes: ["/guidance/mentor/inquiries/:id/reply", "/guidance/mentor/inquiries/:id/request-info"] },
   { route: "/admin/guidance/inquiries", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceInquiries.tsx", reads: ["/guidance/admin/inquiries"], writes: [] },
   { route: "/admin/guidance/inquiries/:inquiryId", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceInquiries.tsx", reads: ["/guidance/mentor/inquiries/:id"], writes: [] },
+  { route: "/mentor/guidance/risk", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceRisk.tsx", reads: ["/guidance/mentor/risk-flags"], writes: ["/guidance/mentor/risk-flags/:id/resolve", "/guidance/mentor/risk-flags/:id/follow-up"] },
+  { route: "/admin/guidance/risk", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceRisk.tsx", reads: ["/guidance/admin/risk-flags"], writes: ["/guidance/admin/risk-flags/scan", "/guidance/mentor/risk-flags/:id/resolve", "/guidance/mentor/risk-flags/:id/follow-up"] },
+  { route: "/admin/guidance/overview", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceRisk.tsx", reads: ["/guidance/admin/overview"], writes: [] },
   { route: "/mentor/guidance", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceDashboard.tsx", reads: ["/guidance/mentor/dashboard"], writes: [] },
   { route: "/mentor/guidance/students", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceMentoring.tsx", reads: ["/guidance/mentor/students"], writes: [] },
   {

@@ -144,6 +144,10 @@ const MentorGuidanceInquiriesPage = lazyNamed(guidanceInquiries, 'MentorGuidance
 const MentorGuidanceInquiryPage = lazyNamed(guidanceInquiries, 'MentorGuidanceInquiryPage')
 const AdminGuidanceInquiriesPage = lazyNamed(guidanceInquiries, 'AdminGuidanceInquiriesPage')
 const AdminGuidanceInquiryPage = lazyNamed(guidanceInquiries, 'AdminGuidanceInquiryPage')
+const guidanceRisk = () => import('./pages/guidance/guidanceRisk')
+const MentorGuidanceRiskPage = lazyNamed(guidanceRisk, 'MentorGuidanceRiskPage')
+const AdminGuidanceRiskPage = lazyNamed(guidanceRisk, 'AdminGuidanceRiskPage')
+const AdminGuidanceOverviewPage = lazyNamed(guidanceRisk, 'AdminGuidanceOverviewPage')
 const AdminGuidancePackagesPage = lazyNamed(() => import('./pages/guidance/adminGuidancePackages'), 'AdminGuidancePackagesPage')
 
 // ── المالية ──
@@ -371,6 +375,7 @@ export function AppRoutes() {
             <Route path="guidance/students/:enrollmentId/project" element={<MentorGuidanceProjectPage />} />
             <Route path="guidance/students/:enrollmentId/completion" element={<MentorGuidanceCompletionPage />} />
             <Route path="guidance/sessions" element={<MentorGuidanceSessionsPage />} />
+            <Route path="guidance/risk" element={<MentorGuidanceRiskPage />} />
             <Route path="guidance/inquiries" element={<MentorGuidanceInquiriesPage />} />
             <Route path="guidance/inquiries/:inquiryId" element={<MentorGuidanceInquiryPage />} />
             <Route path="guidance/reviews" element={<MentorGuidanceReviewsPage />} />
@@ -489,6 +494,8 @@ export function AppRoutes() {
             <Route path="guidance/enrollments/:enrollmentId/project" element={<AdminGuidanceProjectPage />} />
             <Route path="guidance/enrollments/:enrollmentId/report" element={<AdminGuidanceReportPage />} />
             <Route path="guidance/certificates" element={<AdminGuidanceCertificatesPage />} />
+            <Route path="guidance/overview" element={<AdminGuidanceOverviewPage />} />
+            <Route path="guidance/risk" element={<AdminGuidanceRiskPage />} />
             <Route path="guidance/inquiries" element={<AdminGuidanceInquiriesPage />} />
             <Route path="guidance/inquiries/:inquiryId" element={<AdminGuidanceInquiryPage />} />
           </Route>

@@ -368,6 +368,7 @@ model User {
   guidanceInquiriesAsked           GuidanceInquiry[]        @relation("GuidanceInquiryAuthor")
   guidanceInquiriesClosed          GuidanceInquiry[]        @relation("GuidanceInquiryCloser")
   guidanceInquiryMessages          GuidanceInquiryMessage[] @relation("GuidanceInquiryMessageAuthor")
+  guidanceRiskFlagsResolved        GuidanceRiskFlag[]       @relation("GuidanceRiskResolver")
 
   @@index([role])
   @@index([status])
@@ -3429,6 +3430,7 @@ model GuidanceEnrollment {
   finalAssessment  GuidanceFinalAssessment?
   certificate      GuidanceCertificate?
   inquiries        GuidanceInquiry[]
+  riskFlags        GuidanceRiskFlag[]
 
   @@index([userId, status])
   @@index([trackId, status])
@@ -4095,4 +4097,62 @@ model GuidanceInquiryMessage {
 
   @@index([inquiryId, createdAt])
   @@map("guidance_inquiry_messages")
+}
+
+enum GuidanceRiskType {
+  INACTIVITY
+  FAILED_ATTEMPTS
+  MISSED_SESSIONS
+  RUSHED_WEAK_EVIDENCE
+  PROJECT_LATE
+}
+
+enum GuidanceRiskSeverity {
+  ATTENTION
+  HIGH
+}
+
+enum GuidanceRiskStatus {
+  OPEN
+  RESOLVED
+}
+
+enum GuidanceRiskIntervention {
+  REMINDER
+  SIMPLER_TASK
+  PREREQUISITE_REVIEW
+  PLAN_ADJUSTMENT
+  SESSION
+  OTHER
+}
+
+/// تنبيه تعثّر (§33): إشارة للفريق لا حكم على الطالب. مالك الإجراء مرشد الاشتراك المعيَّن
+/// (والمشرف إن لم يُعيَّن)، ويُغلق بتوثيق التدخّل.
+model GuidanceRiskFlag {
+  id             String                    @id @default(uuid()) @db.Uuid
+  enrollmentId   String                    @db.Uuid
+  type           GuidanceRiskType
+  severity       GuidanceRiskSeverity
+  status         GuidanceRiskStatus        @default(OPEN)
+  reason         String
+  /// [{ label, value }] — ما بُني عليه التنبيه.
+  evidence       Json
+  /// مفتاح الحدث الذي ولّد التنبيه: لا يُولَّد تنبيه ثانٍ للحدث نفسه ولو أُغلق الأول.
+  dedupeKey      String
+  followUpAt     DateTime
+  followUpNote   String?
+  intervention   GuidanceRiskIntervention?
+  resolutionNote String?
+  resolvedById   String?                   @db.Uuid
+  resolvedAt     DateTime?
+  createdAt      DateTime                  @default(now())
+  updatedAt      DateTime                  @updatedAt
+
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  resolvedBy User?              @relation("GuidanceRiskResolver", fields: [resolvedById], references: [id], onDelete: Restrict)
+
+  @@unique([enrollmentId, dedupeKey])
+  @@index([status, severity])
+  @@index([enrollmentId, status])
+  @@map("guidance_risk_flags")
 }

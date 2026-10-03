@@ -178,6 +178,7 @@ export class GuidanceDashboardPrismaRepository implements GuidanceDashboardRepos
             project: { select: { status: true, updatedAt: true } },
             appeals: { where: { status: 'OPEN' }, select: { id: true } },
             finalAssessment: { select: { id: true } },
+            riskFlags: { where: { status: 'OPEN' }, orderBy: { createdAt: 'asc' }, select: { id: true, reason: true, severity: true, followUpAt: true, createdAt: true } },
             inquiries: {
               where: { status: 'WAITING_MENTOR' },
               select: {
@@ -227,6 +228,7 @@ export class GuidanceDashboardPrismaRepository implements GuidanceDashboardRepos
           project: e.project,
           openAppeals: e.appeals.length,
           assessed: Boolean(e.finalAssessment),
+          risks: e.riskFlags.map((r) => ({ id: r.id, reason: r.reason, since: r.createdAt, urgent: r.severity === 'HIGH' || r.followUpAt <= now })),
         },
       };
     });

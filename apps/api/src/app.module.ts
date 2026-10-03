@@ -67,6 +67,7 @@ import { GuidanceCompletionModule } from './modules/guidance/completion/guidance
 import { GuidanceExpiryModule } from './modules/guidance/expiry/guidance-expiry.module';
 import { GuidanceDashboardModule } from './modules/guidance/dashboard/guidance-dashboard.module';
 import { GuidanceInquiriesModule } from './modules/guidance/inquiries/guidance-inquiries.module';
+import { GuidanceRiskModule } from './modules/guidance/risk/guidance-risk.module';
 
 @Module({
   imports: [
@@ -141,6 +142,7 @@ import { GuidanceInquiriesModule } from './modules/guidance/inquiries/guidance-i
     GuidanceExpiryModule,
     GuidanceDashboardModule,
     GuidanceInquiriesModule,
+    GuidanceRiskModule,
   ],
   controllers: [AppController],
   providers: [

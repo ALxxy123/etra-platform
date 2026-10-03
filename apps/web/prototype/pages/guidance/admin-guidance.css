@@ -162,3 +162,14 @@
 .guidance-inquiry__messages > li.is-mine { justify-self: end; background: #f7f4fe; border-color: #ddd3ee; }
 .guidance-inquiry__meta { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 12.5px; color: var(--text-secondary, #625b72); }
 .guidance-inquiry__meta strong { font-size: 13.5px; color: var(--text-primary, #17132b); }
+
+/* تنبيهات التعثّر: بطاقة بسببها ودليلها وموعد متابعتها، ونموذج التوثيق تحتها. */
+.guidance-risk__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.guidance-risk__list > li { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid #ece7f5; border-radius: 14px; background: #fcfbfe; }
+.guidance-risk__flag { display: grid; gap: 6px; line-height: 1.7; font-size: 14px; overflow-wrap: anywhere; }
+.guidance-risk__flag > strong { font-size: 15.5px; }
+.guidance-risk__evidence { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; font-size: 13px; }
+.guidance-risk__evidence > div { display: flex; gap: 6px; }
+.guidance-risk__evidence dt { color: var(--text-secondary, #625b72); font-weight: 800; }
+.guidance-risk__evidence dd { margin: 0; }
+.guidance-risk__form { display: grid; gap: 10px; padding-top: 10px; border-top: 1px dashed #ddd3ee; }
