@@ -29,6 +29,10 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
   { route: "/student/guidance/:enrollmentId/project", role: "STUDENT", source: "apps/web/prototype/pages/guidance/guidanceProject.tsx", reads: ["/guidance/enrollments/:id/project"], writes: ["/guidance/enrollments/:id/project/design", "/guidance/enrollments/:id/project/submissions", "/guidance/reviews/:id/appeal"] },
   { route: "/mentor/guidance/students/:enrollmentId/project", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceProject.tsx", reads: ["/guidance/mentor/enrollments/:id/project"], writes: ["/guidance/mentor/enrollments/:id/project", "/guidance/mentor/project-submissions/:id/review", "/guidance/mentor/projects/:id/defense"] },
   { route: "/admin/guidance/enrollments/:enrollmentId/project", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceProject.tsx", reads: ["/guidance/mentor/enrollments/:id/project"], writes: ["/guidance/admin/projects/:id/grant-cycle"] },
+  { route: "/student/guidance/:enrollmentId/report", role: "STUDENT", source: "apps/web/prototype/pages/guidance/guidanceCompletion.tsx", reads: ["/guidance/enrollments/:id/report"], writes: [] },
+  { route: "/mentor/guidance/students/:enrollmentId/completion", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceCompletion.tsx", reads: ["/guidance/mentor/enrollments/:id/report"], writes: ["/guidance/mentor/enrollments/:id/final-assessment"] },
+  { route: "/admin/guidance/enrollments/:enrollmentId/report", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceCompletion.tsx", reads: ["/guidance/mentor/enrollments/:id/report"], writes: [] },
+  { route: "/admin/guidance/certificates", role: "ADMIN", source: "apps/web/prototype/pages/guidance/guidanceCompletion.tsx", reads: ["/guidance/admin/certificates"], writes: ["/guidance/admin/certificates/:id/revoke"] },
   { route: "/mentor/guidance/students", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceMentoring.tsx", reads: ["/guidance/mentor/students"], writes: [] },
   {
     route: "/student",

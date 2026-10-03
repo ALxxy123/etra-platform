@@ -363,6 +363,8 @@ model User {
   guidanceAppealsResolved          GuidanceReviewAppeal[]   @relation("GuidanceAppealResolver")
   guidanceProjectsAssigned         GuidanceProject[]        @relation("GuidanceProjectAssigner")
   guidanceProjectDefenses          GuidanceProject[]        @relation("GuidanceProjectDefenseReviewer")
+  guidanceFinalAssessments         GuidanceFinalAssessment[] @relation("GuidanceFinalAssessor")
+  guidanceCertificatesRevoked      GuidanceCertificate[]    @relation("GuidanceCertificateRevoker")
 
   @@index([role])
   @@index([status])
@@ -3420,6 +3422,8 @@ model GuidanceEnrollment {
   skillEvidence    GuidanceSkillEvidence[]
   appeals          GuidanceReviewAppeal[]
   project          GuidanceProject?
+  finalAssessment  GuidanceFinalAssessment?
+  certificate      GuidanceCertificate?
 
   @@index([userId, status])
   @@index([trackId, status])
@@ -3972,4 +3976,53 @@ model GuidanceProject {
 
   @@index([status])
   @@map("guidance_projects")
+}
+
+enum GuidanceCertificateKind {
+  GUIDANCE
+  SPRINT
+}
+
+/// التقييم الختامي (§21): يسجّله المرشد المعيَّن مرة واحدة، وبه تكتمل شروط التخرج.
+model GuidanceFinalAssessment {
+  id                String   @id @default(uuid()) @db.Uuid
+  enrollmentId      String   @unique @db.Uuid
+  assessorId        String   @db.Uuid
+  summary           String
+  developmentPoints String
+  /// أسئلة التحقق من الفهم ونتيجتها — تُغني عنها نتيجة الدفاع.
+  verification      String?
+  /// الاستعداد المهني والتوصية التالية — لباقة Ultimate.
+  readiness         String?
+  recommendation    String?
+  createdAt         DateTime @default(now())
+
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  assessor   User               @relation("GuidanceFinalAssessor", fields: [assessorId], references: [id], onDelete: Restrict)
+
+  @@map("guidance_final_assessments")
+}
+
+/// شهادة الإتمام: رقمها ورمز تحققها لا يُحرَّران ولا يُعاد استعمالهما — الإلغاء وسمٌ لا حذف.
+model GuidanceCertificate {
+  id           String                  @id @default(uuid()) @db.Uuid
+  enrollmentId String                  @unique @db.Uuid
+  /// EG-<السنة>-<تسلسل> من guidance_certificate_number_seq.
+  number       String                  @unique
+  verifyCode   String                  @unique
+  kind         GuidanceCertificateKind
+  /// لقطات وقت الإصدار: تغيير اسم الطالب أو المسار لاحقاً لا يغيّر الشهادة.
+  holderName   String
+  trackTitle   String
+  packageName  String
+  issuedAt     DateTime                @default(now())
+  revokedAt    DateTime?
+  revokedById  String?                 @db.Uuid
+  revokeReason String?
+
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  revokedBy  User?              @relation("GuidanceCertificateRevoker", fields: [revokedById], references: [id], onDelete: Restrict)
+
+  @@index([issuedAt])
+  @@map("guidance_certificates")
 }

@@ -16,6 +16,13 @@ export async function removeGuidanceEnrollment(prisma, enrollmentId, { userIds =
   await prisma.guidanceSkillEvidence.deleteMany({ where: { enrollmentId: id } });
   await prisma.guidanceReview.deleteMany({ where: { submissionId: { in: submissionIds } } });
   await prisma.guidanceSubmission.deleteMany({ where: { enrollmentId: id } });
+  await prisma.guidanceFinalAssessment.deleteMany({ where: { enrollmentId: id } });
+  // الشهادة لا تُحذف (معرّف تاريخي): المُشغّل يُعطَّل لحذف شهادة اشتراك الفحص وحدها ثم يعود.
+  await prisma.$transaction([
+    prisma.$executeRawUnsafe('ALTER TABLE guidance_certificates DISABLE TRIGGER guidance_certificates_identity'),
+    prisma.$executeRaw`DELETE FROM guidance_certificates WHERE "enrollmentId" = ${id}::uuid`,
+    prisma.$executeRawUnsafe('ALTER TABLE guidance_certificates ENABLE TRIGGER guidance_certificates_identity'),
+  ]);
   // المشروع النهائي بعد تسليماته (تشير إليه) وقبل الجلسات (يشير إلى جلسة الدفاع).
   await prisma.guidanceProject.deleteMany({ where: { enrollmentId: id } });
 

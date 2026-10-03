@@ -130,6 +130,12 @@ const guidanceProject = () => import('./pages/guidance/guidanceProject')
 const StudentGuidanceProjectPage = lazyNamed(guidanceProject, 'StudentGuidanceProjectPage')
 const MentorGuidanceProjectPage = lazyNamed(guidanceProject, 'MentorGuidanceProjectPage')
 const AdminGuidanceProjectPage = lazyNamed(guidanceProject, 'AdminGuidanceProjectPage')
+const guidanceCompletion = () => import('./pages/guidance/guidanceCompletion')
+const StudentGuidanceReportPage = lazyNamed(guidanceCompletion, 'StudentGuidanceReportPage')
+const MentorGuidanceCompletionPage = lazyNamed(guidanceCompletion, 'MentorGuidanceCompletionPage')
+const AdminGuidanceReportPage = lazyNamed(guidanceCompletion, 'AdminGuidanceReportPage')
+const AdminGuidanceCertificatesPage = lazyNamed(guidanceCompletion, 'AdminGuidanceCertificatesPage')
+const GuidanceCertificateVerifyPage = lazyNamed(guidanceCompletion, 'GuidanceCertificateVerifyPage')
 const AdminGuidancePackagesPage = lazyNamed(() => import('./pages/guidance/adminGuidancePackages'), 'AdminGuidancePackagesPage')
 
 // ── المالية ──
@@ -250,6 +256,7 @@ export function AppRoutes() {
           <Route path="guidance/result/:attemptId" element={<GuidanceResultPage />} />
           <Route path="guidance/intro" element={<GuidanceIntroPage />} />
           <Route path="guidance/plans" element={<GuidancePlansPage />} />
+          <Route path="guidance/verify/:code" element={<GuidanceCertificateVerifyPage />} />
           <Route path="guidance/checkout/result" element={<GuidanceCheckoutResultPage />} />
         </Route>
         <Route path="bootcamps/:slug" element={<BootcampDetailPage />} />
@@ -327,6 +334,7 @@ export function AppRoutes() {
             <Route path="guidance/:enrollmentId/milestones" element={<StudentGuidanceMilestonesPage />} />
             <Route path="guidance/:enrollmentId/milestones/:milestoneId" element={<StudentGuidanceMilestonePage />} />
             <Route path="guidance/:enrollmentId/project" element={<StudentGuidanceProjectPage />} />
+            <Route path="guidance/:enrollmentId/report" element={<StudentGuidanceReportPage />} />
           </Route>
           <Route path="achievements" element={<StudentAchievements />} />
           <Route path="portfolio" element={<StudentPortfolio />} />
@@ -350,6 +358,7 @@ export function AppRoutes() {
             <Route path="guidance/students" element={<MentorGuidanceStudentsPage />} />
             <Route path="guidance/students/:enrollmentId" element={<MentorGuidanceJourneyPage />} />
             <Route path="guidance/students/:enrollmentId/project" element={<MentorGuidanceProjectPage />} />
+            <Route path="guidance/students/:enrollmentId/completion" element={<MentorGuidanceCompletionPage />} />
             <Route path="guidance/sessions" element={<MentorGuidanceSessionsPage />} />
             <Route path="guidance/reviews" element={<MentorGuidanceReviewsPage />} />
             <Route path="guidance/reviews/:submissionId" element={<MentorGuidanceReviewPage />} />
@@ -465,6 +474,8 @@ export function AppRoutes() {
             <Route path="guidance/sessions" element={<AdminGuidanceSessionsPage />} />
             <Route path="guidance/appeals" element={<AdminGuidanceAppealsPage />} />
             <Route path="guidance/enrollments/:enrollmentId/project" element={<AdminGuidanceProjectPage />} />
+            <Route path="guidance/enrollments/:enrollmentId/report" element={<AdminGuidanceReportPage />} />
+            <Route path="guidance/certificates" element={<AdminGuidanceCertificatesPage />} />
           </Route>
         </Route>
 

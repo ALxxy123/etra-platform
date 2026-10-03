@@ -491,7 +491,7 @@ function EnrollmentsTab() {
                 <th>الحالة</th>
                 <th>التاريخ</th>
                 <th>المرشد</th>
-                <th>المشروع</th>
+                <th>المشروع والتقرير</th>
               </tr>
             </thead>
             <tbody>
@@ -507,7 +507,12 @@ function EnrollmentsTab() {
                   <td>{enrollmentStatusLabel(r.status)}</td>
                   <td>{new Date(r.paidAt ?? r.createdAt).toLocaleDateString('ar-SA', { timeZone: 'Asia/Riyadh' })}</td>
                   <td>{['PENDING_MATCH', 'DIAGNOSIS', 'ACTIVE', 'PAUSED'].includes(r.status) ? <Button size="sm" variant="secondary" to={`/admin/guidance/matching?enrollmentId=${encodeURIComponent(r.id)}`}>مراجعة تعيين المرشد</Button> : '—'}</td>
-                  <td>{['ACTIVE', 'PAUSED', 'COMPLETED', 'EXPIRED'].includes(r.status) ? <Button size="sm" variant="ghost" to={`/admin/guidance/enrollments/${encodeURIComponent(r.id)}/project`}>المشروع النهائي</Button> : '—'}</td>
+                  <td>{['ACTIVE', 'PAUSED', 'COMPLETED', 'EXPIRED'].includes(r.status) ? (
+                    <div className="guidance-admin__actions">
+                      <Button size="sm" variant="ghost" to={`/admin/guidance/enrollments/${encodeURIComponent(r.id)}/project`}>المشروع</Button>
+                      <Button size="sm" variant="ghost" to={`/admin/guidance/enrollments/${encodeURIComponent(r.id)}/report`}>التقرير</Button>
+                    </div>
+                  ) : '—'}</td>
                 </tr>
               ))}
             </tbody>

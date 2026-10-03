@@ -93,3 +93,43 @@
   .guidance-progress__list > li { grid-template-columns: auto minmax(0, 1fr); }
   .guidance-progress__list > li > a, .guidance-progress__list > li > button { grid-column: 1 / -1; justify-self: stretch; }
 }
+
+/* التخرج: شروطه، والشهادة واجهةً حقيقية تُطبع كما تُعرض. */
+.guidance-completion__checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.guidance-completion__checks li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border: 1px solid #ece7f5; border-radius: 12px; background: #fcfbfe; }
+.guidance-completion__checks li > span:first-child { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 999px; background: #efeaf9; color: var(--color-primary, #5234b7); font-weight: 800; }
+.guidance-completion__checks li.is-met { border-color: #bbf7d0; background: #f0fdf4; }
+.guidance-completion__checks li.is-met > span:first-child { background: #16a34a; color: #fff; }
+.guidance-completion__verify { max-width: 860px; margin-inline: auto; width: 100%; }
+.guidance-certificate { display: grid; gap: 8px; justify-items: center; text-align: center; padding: clamp(20px, 5vw, 48px); border: 2px solid var(--color-primary, #5234b7); border-radius: 18px; background: linear-gradient(180deg, #fbf9ff 0%, #fff 60%); outline: 1px solid #ddd3ee; outline-offset: -10px; overflow-wrap: anywhere; }
+.guidance-certificate p { margin: 0; }
+.guidance-certificate h2 { margin: 0; font-size: clamp(18px, 3.4vw, 26px); font-weight: 800; color: var(--color-primary, #5234b7); }
+.guidance-certificate__brand { font-weight: 900; letter-spacing: 0.4em; color: var(--color-primary, #5234b7); font-size: 18px; }
+.guidance-certificate__name { font-size: clamp(22px, 5vw, 34px); font-weight: 900; }
+.guidance-certificate__track { font-size: clamp(17px, 3.4vw, 22px); font-weight: 800; }
+.guidance-certificate__meta { color: var(--text-secondary, #625b72); font-size: 13.5px; }
+.guidance-certificate dl { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 28px; margin: 12px 0 0; }
+.guidance-certificate dl > div { display: grid; gap: 2px; }
+.guidance-certificate dt { font-size: 12px; color: var(--text-secondary, #625b72); }
+.guidance-certificate dd { margin: 0; font-weight: 800; }
+.guidance-certificate__verify { font-size: 12.5px; color: var(--text-secondary, #625b72); }
+.guidance-certificate.is-revoked { border-color: #b91c1c; border-style: dashed; background: #fafafa; }
+.guidance-certificate.is-revoked > :not(.guidance-certificate__revoked) { opacity: 0.55; filter: grayscale(1); }
+.guidance-certificate__revoked { padding: 4px 18px; border: 2px solid #b91c1c; border-radius: 8px; color: #b91c1c; font-weight: 900; font-size: 18px; letter-spacing: 0.08em; }
+
+@media print {
+  body * { visibility: hidden !important; }
+  .guidance-certificate, .guidance-certificate * { visibility: visible !important; }
+  .guidance-certificate { position: fixed; inset: 0; margin: auto; height: fit-content; max-width: 720px; box-shadow: none; }
+}
+
+/* جدول بأعمدة كثيرة على الجوال: كل صفّ بطاقة، وكل خانة بعنوانها — لا تمرير أفقي يخفي أعمدة. */
+@media (max-width: 640px) {
+  .guidance-admin__table--stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .guidance-admin__table--stack, .guidance-admin__table--stack tbody { display: grid; gap: 8px; }
+  .guidance-admin__table--stack tr { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid #ece7f5; border-radius: 12px; background: #fcfbfe; }
+  .guidance-admin__table--stack td { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; padding: 0; border: 0; }
+  .guidance-admin__table--stack td::before { content: attr(data-label); font-size: 12.5px; font-weight: 800; color: var(--text-secondary, #625b72); }
+  .guidance-admin__table--stack td:first-child { grid-template-columns: 1fr; font-weight: 800; font-size: 15px; }
+  .guidance-admin__table--stack td:first-child::before { content: none; }
+}

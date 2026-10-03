@@ -337,6 +337,7 @@ export function MentorGuidanceJourneyPage() {
           actions={
             <div className="guidance-admin__actions">
               <Button variant="secondary" to={`/mentor/guidance/students/${encodeURIComponent(enrollmentId)}/project`}>المشروع النهائي</Button>
+              <Button variant="secondary" to={`/mentor/guidance/students/${encodeURIComponent(enrollmentId)}/completion`}>التقييم الختامي</Button>
               <Button variant="ghost" to="/mentor/guidance/students">طلابي</Button>
             </div>
           }

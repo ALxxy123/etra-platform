@@ -179,6 +179,7 @@ export function StudentGuidanceMilestonesPage() {
             <div className="guidance-admin__actions">
               <Button variant="secondary" to={`${base}/plan`}>خطتي</Button>
               <Button variant="secondary" to={`${base}/project`}>مشروعي النهائي</Button>
+              <Button variant="secondary" to={`${base}/report`}>تقريري</Button>
               <Button variant="secondary" to={base}>جلساتي</Button>
               <Button variant="ghost" to="/student/guidance">إرشادي</Button>
             </div>

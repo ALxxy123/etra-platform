@@ -258,6 +258,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
       { to: "/admin/guidance/matching", label: "مطابقة المرشدين", icon: ListChecks, feature: "guidance" },
       { to: "/admin/guidance/sessions", label: "جلسات الإرشاد", icon: CalendarDays, feature: "guidance" },
       { to: "/admin/guidance/appeals", label: "اعتراضات الإرشاد", icon: LifeBuoy, feature: "guidance" },
+      { to: "/admin/guidance/certificates", label: "شهادات الإرشاد", icon: Medal, feature: "guidance" },
       {
         to: "/admin/guidance",
         label: "كتالوج الإرشاد",
