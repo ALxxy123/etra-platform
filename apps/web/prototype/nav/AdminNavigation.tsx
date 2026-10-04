@@ -1,20 +1,25 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ChevronDown, Search, X } from "lucide-react";
-import { activeAdminPath, filterAdminNavigation } from "./adminNavigationModel";
+import { activeWorkspacePath, filterAdminNavigation } from "./adminNavigationModel";
 import type { NavGroup } from "./config";
 
+/** تنقّل مساحات العمل (الإدارة والمرشد): بحث، مجموعات قابلة للطي، وتحديد دقيق. */
 export function AdminNavigation({
   groups,
   onNavigate,
+  root = "/admin",
+  searchLabel = "ابحث في أقسام الإدارة",
 }: {
   groups: NavGroup[];
   onNavigate?: () => void;
+  root?: string;
+  searchLabel?: string;
 }) {
   const { pathname } = useLocation();
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<string[]>([]);
-  const active = activeAdminPath(pathname, groups);
+  const active = activeWorkspacePath(pathname, groups, root);
   const visible = filterAdminNavigation(groups, query);
   return (
     <>
@@ -22,7 +27,7 @@ export function AdminNavigation({
         <Search size={17} aria-hidden />
         <input
           type="search"
-          aria-label="ابحث في أقسام الإدارة"
+          aria-label={searchLabel}
           placeholder="ابحث عن قسم…"
           value={query}
           onChange={(event) => setQuery(event.target.value)}

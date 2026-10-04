@@ -7,7 +7,14 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { ClipboardList, TrendingUp, Users, Wallet } from 'lucide-react'
+import {
+  CalendarDays,
+  CheckCircle2,
+  ClipboardList,
+  TrendingUp,
+  Users,
+  Wallet,
+} from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Avatar } from '../components/Avatar/Avatar'
@@ -47,6 +54,13 @@ import {
 import { useBackendResource } from '../lib/useBackendResource'
 import { safeExternalUrl } from '../lib/bootcampLearning'
 import { MentorAssignmentsAuthoring } from './mentorAssignmentsAuthoring'
+import {
+  formatRiyadhDateTime,
+  formatRiyadhToday,
+  orderUpcomingSessions,
+  sessionStatusLabel,
+  startsIn,
+} from './mentorHomeModel'
 import './mentor-dashboard.css'
 
 type MentorStudent = {
@@ -272,7 +286,11 @@ function studentRow(student: MentorStudent): MentorStudentRow {
     track: student.track || 'غير محدد',
     progress: formatArPercent(student.progress ?? 0),
     active: student.lastActive
-      ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(
+      ? new Intl.DateTimeFormat('ar-SA', {
+          dateStyle: 'medium',
+          calendar: 'gregory',
+          timeZone: 'Asia/Riyadh',
+        }).format(
           new Date(student.lastActive),
         )
       : 'لا يوجد نشاط',
@@ -286,7 +304,11 @@ function submissionRow(submission: MentorSubmission): MentorSubmissionRow {
     student: submission.student?.fullName ?? 'طالب',
     assignment: submission.assignment?.title ?? 'مهمة بدون عنوان',
     submitted: submission.submittedAt
-      ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(
+      ? new Intl.DateTimeFormat('ar-SA', {
+          dateStyle: 'medium',
+          calendar: 'gregory',
+          timeZone: 'Asia/Riyadh',
+        }).format(
           new Date(submission.submittedAt),
         )
       : 'غير محدد',
@@ -331,199 +353,239 @@ function ProgressBar({ value }: { value: string }) {
 
 export function MentorHome() {
   const { user, dashboard, submissions, sessions, earnings } = useMentorData()
+  const name = firstName(user?.fullName)
+  const summary = dashboard.status === 'success' ? dashboard.data : null
+  const upcomingCount =
+    sessions.status === 'success'
+      ? sessions.data.filter((session) => session.status === 'SCHEDULED').length
+      : null
 
   return (
     <Container>
       <PageHeader
-        title={`مرحباً، ${firstName(user?.fullName)}`}
-        meta="لوحة متابعة الطلاب، الجلسات، التسليمات، والأرباح."
+        title={name ? `مرحباً، ${name}` : 'مرحباً بك'}
+        meta={
+          <span className="mentor-today">
+            <CalendarDays size={15} strokeWidth={1.8} aria-hidden />
+            {formatRiyadhToday()} · بتوقيت الرياض
+          </span>
+        }
+        actions={
+          <>
+            <Button to="/mentor/sessions" variant="secondary">
+              إضافة وقت متاح
+            </Button>
+            <Button to="/mentor/content" variant="primary">
+              إدارة المحتوى
+            </Button>
+          </>
+        }
       />
-      <section className="mentor-hero">
-        <div>
-          {/* لا شارة تخصّص مكتوبة: كانت «مرشد تطوير ويب» تظهر لكل مرشد أياً
-              كان مجاله، والباكند لا يعيد تخصّصاً في لوحة المرشد. */}
-          <Badge tone="brand">لوحة المرشد</Badge>
-          <h2>تابع أداء متعلّميك ووجّههم بخطوات واضحة</h2>
-          <p>إدارة جلساتك ومحتواك وتسليمات طلابك في مكان واحد.</p>
-        </div>
-        <div className="mentor-hero__actions">
-          <Button to="/mentor/sessions" variant="secondary">
-            إضافة وقت متاح
-          </Button>
-          <Button to="/mentor/content" variant="primary">
-            إدارة المحتوى
-          </Button>
-        </div>
+
+      {/*
+        الشريط نفسه في الصفحة الرئيسية للإدارة: ما ينتظر المرشد أولاً، بأرقام
+        حيّة من الخادم. لا رقم يُعرض قبل وصوله — زرّ بلا عدد أصدق من صفر مؤقت.
+      */}
+      <section className="admin-work-queue" aria-label="متابعة العمل">
+        <strong>متابعة العمل</strong>
+        <Button
+          to="/mentor/assignments"
+          variant={summary?.pendingSubmissions ? 'primary' : 'secondary'}
+        >
+          {summary
+            ? `التسليمات · ${formatArNumber(summary.pendingSubmissions)} بانتظار التقييم`
+            : 'التسليمات'}
+        </Button>
+        <Button to="/mentor/sessions" variant="ghost">
+          {upcomingCount === null
+            ? 'الجلسات القادمة'
+            : `الجلسات القادمة · ${formatArNumber(upcomingCount)}`}
+        </Button>
+        <Button to="/mentor/students" variant="ghost">
+          {summary
+            ? `طلابي · ${formatArNumber(summary.totalStudents)}`
+            : 'طلابي'}
+        </Button>
       </section>
+
       <DashboardResourceState
         state={dashboard}
         emptyTitle="لا توجد بيانات للوحة المرشد"
         onRetry={dashboard.retry}
       >
-        {(summary) => (
-          <DashboardResourceState
-            state={earnings}
-            emptyTitle="لا توجد بيانات أرباح"
-            onRetry={earnings.retry}
-          >
-            {(earningsData) => (
-              <>
-                <div className="mentor-stats">
-                  <StatCard
-                    icon={<Users size={18} strokeWidth={1.8} aria-hidden />}
-                    label="إجمالي الطلاب"
-                    value={formatArNumber(summary.totalStudents)}
-                  />
-                  <StatCard
-                    icon={
-                      <ClipboardList size={18} strokeWidth={1.8} aria-hidden />
-                    }
-                    label="التقييمات المكتملة"
-                    value={formatArNumber(summary.reviewedSubmissions)}
-                  />
-                  <StatCard
-                    icon={
-                      <ClipboardList size={18} strokeWidth={1.8} aria-hidden />
-                    }
-                    label="الواجبات المعلقة"
-                    value={formatArNumber(summary.pendingSubmissions)}
-                  />
-                  <StatCard
-                    icon={<Wallet size={18} strokeWidth={1.8} aria-hidden />}
-                    label="أرباح هذا الشهر"
-                    value={
-                      <SaudiRiyalAmount amount={earningsData.monthAmount} />
-                    }
-                  />
-                </div>
+        {(data) => (
+          <div className="mentor-stats">
+            <StatCard
+              icon={<Users size={18} strokeWidth={1.8} aria-hidden />}
+              label="إجمالي الطلاب"
+              value={formatArNumber(data.totalStudents)}
+            />
+            <StatCard
+              icon={<ClipboardList size={18} strokeWidth={1.8} aria-hidden />}
+              label="بانتظار التقييم"
+              value={formatArNumber(data.pendingSubmissions)}
+            />
+            <StatCard
+              icon={<CheckCircle2 size={18} strokeWidth={1.8} aria-hidden />}
+              label="التقييمات المكتملة"
+              value={formatArNumber(data.reviewedSubmissions)}
+            />
+            {/*
+              الأرباح من مورد مستقل: تعثّرها لا يُسقط ملخص الطلاب والتسليمات
+              كما كان حين تداخلت الحالتان.
+            */}
+            <StatCard
+              icon={<Wallet size={18} strokeWidth={1.8} aria-hidden />}
+              label="أرباح هذا الشهر"
+              value={
+                earnings.status === 'success' ? (
+                  <SaudiRiyalAmount amount={earnings.data.monthAmount} />
+                ) : earnings.status === 'loading' ? (
+                  '…'
+                ) : (
+                  '—'
+                )
+              }
+            />
+          </div>
+        )}
+      </DashboardResourceState>
 
-                <div className="mentor-grid mentor-grid--home">
-                  <DashboardResourceState
-                    state={sessions}
-                    emptyTitle="لا توجد جلسات قادمة"
-                    onRetry={sessions.retry}
-                  >
-                    {(sessionRows) => (
-                      <MentorPanel
-                        title="الجلسات القادمة"
-                        action={
-                          <Button
-                            to="/mentor/sessions"
-                            size="sm"
-                            variant="ghost"
-                          >
-                            عرض التقويم
-                          </Button>
-                        }
+      <div className="mentor-grid mentor-grid--home">
+        <DashboardResourceState
+          state={sessions}
+          emptyTitle="لا توجد جلسات قادمة"
+          onRetry={sessions.retry}
+        >
+          {(sessionRows) => {
+            const { next, rest } = orderUpcomingSessions(sessionRows)
+            return (
+              <MentorPanel
+                title="الجلسات القادمة"
+                action={
+                  <Button to="/mentor/sessions" size="sm" variant="ghost">
+                    عرض التقويم
+                  </Button>
+                }
+              >
+                {next ? (
+                  <div className="mentor-next-session" aria-label="الجلسة التالية">
+                    <span className="mentor-next-session__eyebrow">
+                      الجلسة التالية · {startsIn(next.startAt)}
+                    </span>
+                    <strong>{next.title}</strong>
+                    <span>{formatRiyadhDateTime(next.startAt)}</span>
+                  </div>
+                ) : null}
+                <div className="mentor-list">
+                  {rest.slice(0, next ? 3 : 4).map((session) => (
+                    <div key={session.id} className="mentor-list__item">
+                      <div>
+                        <strong>{session.title}</strong>
+                        <span>{formatRiyadhDateTime(session.startAt)}</span>
+                      </div>
+                      <Badge
+                        tone={session.status === 'SCHEDULED' ? 'brand' : 'gray'}
                       >
-                        <div className="mentor-list">
-                          {sessionRows.length ? (
-                            sessionRows.slice(0, 4).map((session) => (
-                              <div
-                                key={session.id}
-                                className="mentor-list__item"
-                              >
-                                <div>
-                                  <strong>{session.title}</strong>
-                                  <span>
-                                    {new Intl.DateTimeFormat('ar-SA', {
-                                      dateStyle: 'medium',
-                                      timeStyle: 'short',
-                                    }).format(new Date(session.startAt))}
-                                  </span>
-                                </div>
-                                <Badge tone="brand">{session.status}</Badge>
-                              </div>
-                            ))
-                          ) : (
-                            <MentorEmpty text="لا توجد جلسات قادمة في حسابك." />
-                          )}
-                        </div>
-                      </MentorPanel>
-                    )}
-                  </DashboardResourceState>
-                  <DashboardResourceState
-                    state={submissions}
-                    emptyTitle="لا توجد تسليمات"
-                    onRetry={submissions.retry}
-                  >
-                    {(submissionData) => {
-                      // `.items` لا الكائن: اللوحة تعرض أحدث أربعة من الصفحة
-                      // الأولى كما كانت تماماً.
-                      const pendingRows =
-                        submissionData.items.map(submissionRow)
-                      return (
-                        <MentorPanel
-                          title="أحدث التسليمات"
-                          action={
-                            <Button
-                              to="/mentor/assignments"
-                              size="sm"
-                              variant="ghost"
-                            >
-                              كل الواجبات
-                            </Button>
-                          }
-                        >
-                          <div className="mentor-list">
-                            {pendingRows.length ? (
-                              pendingRows.slice(0, 4).map((item) => (
-                                <div
-                                  key={item.id}
-                                  className="mentor-list__item"
-                                >
-                                  <div>
-                                    <strong>{item.student}</strong>
-                                    <span>
-                                      {item.assignment} — {item.submitted}
-                                    </span>
-                                  </div>
-                                  <Button
-                                    to="/mentor/assignments"
-                                    size="sm"
-                                    variant="primary"
-                                  >
-                                    تقييم
-                                  </Button>
-                                </div>
-                              ))
-                            ) : (
-                              <MentorEmpty text="لا توجد تسليمات بانتظار التقييم." />
-                            )}
-                          </div>
-                        </MentorPanel>
-                      )
-                    }}
-                  </DashboardResourceState>
-                </div>
-
-                <MentorPanel title="أرباح آخر ٦ أشهر">
-                  {earningsData.series.some((entry) => entry.value > 0) ? (
-                    <div className="mentor-chart">
-                      <ResponsiveContainer>
-                        <BarChart data={earningsData.series}>
-                          <CartesianGrid
-                            strokeDasharray="3 3"
-                            stroke="rgba(82,52,183,0.12)"
-                          />
-                          <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-                          <YAxis tick={{ fontSize: 12 }} />
-                          <Tooltip />
-                          <Bar
-                            dataKey="value"
-                            fill="#9E59CD"
-                            radius={[8, 8, 0, 0]}
-                          />
-                        </BarChart>
-                      </ResponsiveContainer>
+                        {sessionStatusLabel(session.status)}
+                      </Badge>
                     </div>
+                  ))}
+                  {!next && !rest.length ? (
+                    <MentorEmpty text="لا توجد جلسات قادمة في حسابك. أضف وقتاً متاحاً ليحجز طلابك." />
+                  ) : null}
+                </div>
+              </MentorPanel>
+            )
+          }}
+        </DashboardResourceState>
+        <DashboardResourceState
+          state={submissions}
+          emptyTitle="لا توجد تسليمات"
+          onRetry={submissions.retry}
+        >
+          {(submissionData) => {
+            // `.items` لا الكائن: اللوحة تعرض أحدث أربعة من الصفحة الأولى.
+            const pendingRows = submissionData.items.map(submissionRow)
+            const shown = Math.min(pendingRows.length, 4)
+            return (
+              <MentorPanel
+                title="بانتظار التقييم"
+                action={
+                  <Button to="/mentor/assignments" size="sm" variant="ghost">
+                    كل الواجبات
+                  </Button>
+                }
+              >
+                <div className="mentor-list">
+                  {pendingRows.length ? (
+                    pendingRows.slice(0, 4).map((item) => (
+                      <div key={item.id} className="mentor-list__item">
+                        <div>
+                          <strong>{item.student}</strong>
+                          <span>
+                            {item.assignment} — {item.submitted}
+                          </span>
+                        </div>
+                        <Button
+                          to="/mentor/assignments"
+                          size="sm"
+                          variant="primary"
+                          aria-label={`تقييم تسليم ${item.student}`}
+                        >
+                          تقييم
+                        </Button>
+                      </div>
+                    ))
                   ) : (
-                    <MentorEmpty text="لا توجد أرباح مدفوعة خلال الأشهر الستة الأخيرة." />
+                    <MentorEmpty text="لا توجد تسليمات بانتظار التقييم — أحسنت." />
                   )}
-                </MentorPanel>
-              </>
+                </div>
+                {submissionData.total > shown ? (
+                  <p className="mentor-muted mentor-panel-foot">
+                    و{formatArNumber(submissionData.total - shown)} غيرها في
+                    طابور المراجعة.
+                  </p>
+                ) : null}
+              </MentorPanel>
+            )
+          }}
+        </DashboardResourceState>
+      </div>
+
+      <DashboardResourceState
+        state={earnings}
+        emptyTitle="لا توجد بيانات أرباح"
+        onRetry={earnings.retry}
+      >
+        {(earningsData) => (
+          <MentorPanel
+            title="أرباح آخر ٦ أشهر"
+            action={
+              <Button to="/mentor/earnings" size="sm" variant="ghost">
+                تفاصيل الأرباح
+              </Button>
+            }
+          >
+            {earningsData.series.some((entry) => entry.value > 0) ? (
+              <div className="mentor-chart">
+                <ResponsiveContainer>
+                  <BarChart data={earningsData.series}>
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      stroke="rgba(82,52,183,0.12)"
+                    />
+                    <XAxis dataKey="month" tick={{ fontSize: 12 }} />
+                    <YAxis tick={{ fontSize: 12 }} />
+                    <Tooltip />
+                    <Bar dataKey="value" fill="#9E59CD" radius={[8, 8, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <MentorEmpty text="لا توجد أرباح مدفوعة خلال الأشهر الستة الأخيرة." />
             )}
-          </DashboardResourceState>
+          </MentorPanel>
         )}
       </DashboardResourceState>
     </Container>
@@ -535,6 +597,7 @@ export function MentorStudents() {
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
   const [track, setTrack] = useState('all')
+  const [status, setStatus] = useState<'all' | 'active' | 'inactive'>('all')
   const [startingChatId, setStartingChatId] = useState<string | null>(null)
   const [chatError, setChatError] = useState('')
 
@@ -556,7 +619,10 @@ export function MentorStudents() {
 
   return (
     <Container>
-      <PageHeader title="طلابي" />
+      <PageHeader
+        title="طلابي"
+        meta="تابع تقدّم كل طالب، وراسله، وافتح ملفه بنقرة."
+      />
       {chatError ? <p role="alert" className="mentor-empty-line">{chatError}</p> : null}
       <DashboardResourceState
         state={students}
@@ -574,8 +640,21 @@ export function MentorStudents() {
               `${student.name} ${student.email}`
                 .toLocaleLowerCase('ar')
                 .includes(query)
-            return matchesSearch && (track === 'all' || student.track === track)
+            const matchesStatus =
+              status === 'all' ||
+              (status === 'active') === (student.status === 'ACTIVE')
+            return (
+              matchesSearch &&
+              matchesStatus &&
+              (track === 'all' || student.track === track)
+            )
           })
+          const filtered = Boolean(query) || track !== 'all' || status !== 'all'
+          const clearFilters = () => {
+            setSearch('')
+            setTrack('all')
+            setStatus('all')
+          }
           const rows = visible.map(studentRow)
           return (
             <>
@@ -597,6 +676,17 @@ export function MentorStudents() {
                       {value}
                     </option>
                   ))}
+                </SelectField>
+                <SelectField
+                  label="الحالة"
+                  value={status}
+                  onChange={(event) =>
+                    setStatus(event.target.value as typeof status)
+                  }
+                >
+                  <option value="all">كل الحالات</option>
+                  <option value="active">نشط</option>
+                  <option value="inactive">غير نشط</option>
                 </SelectField>
                 <Button
                   variant="secondary"
@@ -626,7 +716,16 @@ export function MentorStudents() {
                   تصدير القائمة
                 </Button>
               </div>
-              <MentorPanel title="قائمة الطلاب">
+              <MentorPanel
+                title="قائمة الطلاب"
+                action={
+                  <span className="mentor-result-count" role="status">
+                    {filtered
+                      ? `${formatArNumber(rows.length)} من ${formatArNumber(data.length)} طالب`
+                      : `${formatArNumber(data.length)} طالب`}
+                  </span>
+                }
+              >
                 <Table
                   rowKey={(r) => r.id}
                   columns={[
@@ -654,7 +753,11 @@ export function MentorStudents() {
                     {
                       key: 'plan',
                       header: 'الحالة',
-                      render: (r) => <Badge tone="brand">{r.plan}</Badge>,
+                      render: (r) => (
+                        <Badge tone={r.plan === 'نشط' ? 'success' : 'gray'}>
+                          {r.plan}
+                        </Badge>
+                      ),
                     },
                     {
                       key: 'action',
@@ -683,7 +786,14 @@ export function MentorStudents() {
                   rows={rows}
                 />
                 {!rows.length ? (
-                  <MentorEmpty text="لا توجد نتائج مطابقة للبحث." />
+                  <div className="mentor-no-results">
+                    <MentorEmpty text="لا توجد نتائج مطابقة للبحث." />
+                    {filtered ? (
+                      <Button size="sm" variant="secondary" onClick={clearFilters}>
+                        مسح الفلاتر
+                      </Button>
+                    ) : null}
+                  </div>
                 ) : null}
               </MentorPanel>
             </>

@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { AnnouncementBanner } from '../components/AnnouncementBanner/AnnouncementBanner'
 import { NationalDayBadge } from '../theme/NationalDayBadge'
 import { RouteFallback } from '../lib/lazyRoute'
@@ -20,7 +20,7 @@ import { useGuidanceAvailability } from '../lib/guidanceAvailability'
 import './DashboardLayout.css'
 import { AdminNavigation } from '../nav/AdminNavigation'
 import { Logo } from '../components/Logo/Logo'
-import { activeAdminPath } from '../nav/adminNavigationModel'
+import { workspaceCrumbs } from '../nav/adminNavigationModel'
 import './admin-workspace.css'
 
 const ROLE_LABELS: Record<string, string> = {
@@ -29,6 +29,16 @@ const ROLE_LABELS: Record<string, string> = {
   ambassador: 'لوحة السفير',
   admin: 'لوحة الإدارة',
   finance: 'لوحة المالية',
+}
+
+/**
+ * مساحات العمل التشغيلية تتشارك هوية واحدة (`admin-workspace.css`): علامة في
+ * رأس الشريط، بحث في الأقسام، مجموعات قابلة للطي، ومسار صفحة أعلى المحتوى.
+ * لوحتا الطالب والسفير تبقيان على تصميمهما.
+ */
+const WORKSPACES: Record<string, { root: string; brand: string; crumb: string; searchLabel: string }> = {
+  admin: { root: '/admin', brand: 'مساحة الإدارة', crumb: 'الإدارة', searchLabel: 'ابحث في أقسام الإدارة' },
+  mentor: { root: '/mentor', brand: 'مساحة المرشد', crumb: 'المرشد', searchLabel: 'ابحث في أقسام المرشد' },
 }
 
 function SidebarNav({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () => void }) {
@@ -148,6 +158,18 @@ export function DashboardLayout() {
   }
 
   const roleLabel = ROLE_LABELS[role] ?? 'لوحة إترا'
+  const workspace = WORKSPACES[role]
+  const renderNav = (onNavigate?: () => void) =>
+    workspace ? (
+      <AdminNavigation
+        groups={navGroups}
+        root={workspace.root}
+        searchLabel={workspace.searchLabel}
+        onNavigate={onNavigate}
+      />
+    ) : (
+      <SidebarNav groups={navGroups} onNavigate={onNavigate} />
+    )
   // الاسم الأول وحده يكفي للتعريف، ولا يفيض عن عرض الشريط.
   const userName = firstName(user?.fullName) || 'حسابك'
 
@@ -160,7 +182,7 @@ export function DashboardLayout() {
   }
 
   return (
-    <div className={`dash-shell ${role === 'admin' ? 'admin-workspace' : ''}`}>
+    <div className={`dash-shell ${workspace ? `admin-workspace ${role}-workspace` : ''}`.trim()}>
       <a className="skip-link" href="#main-content">
         تخطَّ إلى المحتوى
       </a>
@@ -186,9 +208,14 @@ export function DashboardLayout() {
 
       <div className="dash-body">
         <aside className="dash-sidebar" aria-label="القائمة الجانبية">
-          {role === 'admin' && <Link to="/admin" className="admin-workspace-brand"><Logo height={28} /><span>مساحة الإدارة</span></Link>}
+          {workspace ? (
+            <Link to={workspace.root} className="admin-workspace-brand">
+              <Logo height={28} />
+              <span>{workspace.brand}</span>
+            </Link>
+          ) : null}
           <nav className="dash-sidebar__nav" aria-label={`${roleLabel} — أقسام`}>
-            {role === 'admin' ? <AdminNavigation groups={navGroups} /> : <SidebarNav groups={navGroups} />}
+            {renderNav()}
           </nav>
 
           {/*
@@ -239,7 +266,7 @@ export function DashboardLayout() {
             </button>
           </div>
           <nav className="dash-sidebar__nav dash-drawer__nav" aria-label={`${roleLabel} — الأقسام`}>
-            {role === 'admin' ? <AdminNavigation groups={navGroups} onNavigate={() => setDrawerOpen(false)} /> : <SidebarNav groups={navGroups} onNavigate={() => setDrawerOpen(false)} />}
+            {renderNav(() => setDrawerOpen(false))}
           </nav>
           <button type="button" className="dash-drawer__logout" onClick={onLogout}>
             <LogOut size={18} strokeWidth={1.8} aria-hidden />
@@ -248,10 +275,27 @@ export function DashboardLayout() {
         </div>
 
         <div className="dash-main-wrap">
-          {role === 'admin' && <div className="admin-workspace-bar">
-            <nav aria-label="مسار الصفحة"><Link to="/admin">الإدارة</Link><span aria-hidden>/</span><span>{navGroups.flatMap(group => group.items).find(item => item.to === activeAdminPath(pathname, navGroups))?.label ?? 'التفاصيل'}</span></nav>
-            <Link to="/" className="admin-workspace-site"><Home size={16} aria-hidden />عرض المنصة</Link>
-          </div>}
+          {workspace ? (
+            <div className="admin-workspace-bar">
+              <nav aria-label="مسار الصفحة">
+                <Link to={workspace.root}>{workspace.crumb}</Link>
+                {workspaceCrumbs(pathname, navGroups, workspace.root).map((crumb) => (
+                  <Fragment key={crumb.label}>
+                    <span aria-hidden>/</span>
+                    {crumb.to ? (
+                      <Link to={crumb.to}>{crumb.label}</Link>
+                    ) : (
+                      <span aria-current="page">{crumb.label}</span>
+                    )}
+                  </Fragment>
+                ))}
+              </nav>
+              <Link to="/" className="admin-workspace-site">
+                <Home size={16} aria-hidden />
+                عرض المنصة
+              </Link>
+            </div>
+          ) : null}
           <div className="national-day-dashboard"><NationalDayBadge /></div>
           <main id="main-content" className="dash-content">
             {/*
