@@ -5,7 +5,7 @@ import { Container } from "../components/Container/Container";
 import { InputField } from "../components/InputField/InputField";
 import { PageHeader } from "../components/PageHeader/PageHeader";
 import { DashboardResourceState } from "../components/ResourceState/ResourceState";
-import { backendErrorMessage, backendPatch, backendPost } from "../lib/backendClient";
+import { API_URL, backendErrorMessage, backendPatch, backendPost } from "../lib/backendClient";
 import { normalizeArabic } from "../lib/bootcampFilters";
 import { formatArNumber } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
@@ -217,7 +217,7 @@ export function AdminCertificates() {
                                   */}
                                   <a
                                     className="etra-btn etra-btn--ghost etra-btn--sm"
-                                    href={`/verify/${row.verificationCode}`}
+                                    href={revoked ? `/verify/${row.verificationCode}` : `${API_URL}/certificates/document/${row.verificationCode}`}
                                     target="_blank"
                                     rel="noreferrer noopener"
                                   >
@@ -233,9 +233,9 @@ export function AdminCertificates() {
                                       {busyId === row.id ? "جارٍ…" : "سحب"}
                                     </Button>
                                   )}
-                                  <Button variant="secondary" size="sm" disabled={busyId !== null} onClick={() => void resend(row)}>
+                                  {revoked ? null : <Button variant="secondary" size="sm" disabled={busyId !== null} onClick={() => void resend(row)}>
                                     {busyId === row.id ? "جارٍ…" : "إعادة الإرسال"}
-                                  </Button>
+                                  </Button>}
                                 </div>
                               </td>
                             </tr>

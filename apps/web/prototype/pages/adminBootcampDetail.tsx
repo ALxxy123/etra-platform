@@ -239,12 +239,12 @@ export function AdminBootcampDetail() {
     setBusy(true);
     setNotice(null);
     try {
-      await backendPost("/certificates/admin/issue", {
+      const result = await backendPost<{ pendingName?: boolean }>("/certificates/admin/issue", {
         enrollmentId: row.enrollmentId,
       });
       participants.retry();
       overview.retry();
-      setNotice({ tone: "ok", text: "صدرت الشهادة." });
+      setNotice({ tone: "ok", text: result.pendingName ? "انتظار تأكيد اسم الطالب" : "صدرت الشهادة." });
     } catch (error) {
       setNotice({ tone: "error", text: backendErrorMessage(error, "تعذّر إصدار الشهادة.") });
     } finally {

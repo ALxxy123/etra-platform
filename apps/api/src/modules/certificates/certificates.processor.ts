@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import type { Job } from 'bullmq';
 import { QUEUES } from '@etra/constants';
 import { CertificatesService } from './certificates.service';
+import { CertificateEligibilityError } from './certificate-eligibility.error';
 import {
   CertificateDisabledError,
   RequiredWorkOutstandingError,
@@ -28,6 +29,7 @@ export class CertificatesProcessor extends WorkerHost {
     try {
       await this.certificates.generate(job.data);
     } catch (error) {
+      if (error instanceof CertificateEligibilityError) return { ok: false };
       // حالة متوقّعة لا عطل: إعادة المحاولة لن تغيّرها، وآخر تسليم مطلوب
       // يُطلق التوليد من جديد.
       if (error instanceof RequiredWorkOutstandingError) {

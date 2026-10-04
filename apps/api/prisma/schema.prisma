@@ -230,7 +230,7 @@ model User {
   /// من منح الإعفاء. لا سجلّ تدقيق في المنصة، وإضعافُ بوّابة الدخول أخطر من
   /// أن يبقى بلا صاحب يُسأل عنه.
   loginOtpExemptById String?   @db.Uuid
-  sessionVersion Int @default(0)
+  sessionVersion     Int       @default(0)
 
   /// البريد الجامعي المُتحقَّق منه. **فريد على مستوى المنصة**: بريد واحد لحساب
   /// واحد، وإلا مُرِّر خصم الطالب بين الأصدقاء بإعادة استخدام نفس البريد.
@@ -248,9 +248,10 @@ model User {
   deletedAt DateTime?
 
   // Profiles
-  mentorProfile     MentorProfile?
-  ambassadorProfile AmbassadorProfile?
-  wallet            Wallet?
+  mentorProfile          MentorProfile?
+  ambassadorProfile      AmbassadorProfile?
+  ambassadorApplications AmbassadorApplication[] @relation("AmbassadorApplicant")
+  wallet                 Wallet?
 
   // Activity
   enrollments          Enrollment[]
@@ -290,14 +291,14 @@ model User {
   loginOtpExemptionsGiven User[] @relation("LoginOtpExemption")
 
   // Support + announcements
-  supportTickets             SupportTicket[]     @relation("TicketRequester")
-  assignedTickets            SupportTicket[]     @relation("TicketAssignee")
+  supportTickets             SupportTicket[]        @relation("TicketRequester")
+  assignedTickets            SupportTicket[]        @relation("TicketAssignee")
   supportMessages            SupportMessage[]
-  suggestions                Suggestion[]        @relation("SuggestionAuthor")
-  reviewedSuggestions        Suggestion[]        @relation("SuggestionReviewer")
-  announcements              Announcement[]      @relation("AnnouncementAuthor")
+  suggestions                Suggestion[]           @relation("SuggestionAuthor")
+  reviewedSuggestions        Suggestion[]           @relation("SuggestionReviewer")
+  announcements              Announcement[]         @relation("AnnouncementAuthor")
   announcementDeliveries     AnnouncementDelivery[]
-  reviewedMentorApplications MentorApplication[] @relation("MentorApplicationReviewer")
+  reviewedMentorApplications MentorApplication[]    @relation("MentorApplicationReviewer")
 
   // Live sessions
   mentoredSessions     LiveSession[]        @relation("SessionMentor")
@@ -314,20 +315,20 @@ model User {
   badgeEvents BadgeEvent[]
 
   // التوثيق الطلابي الجامعي
-  studentUniversity  University?                @relation(fields: [studentUniversityId], references: [id], onDelete: SetNull)
-  studentOtps        StudentEmailOtp[]
-  studentProofs      StudentProofRequest[]      @relation("StudentProofRequester")
-  reviewedProofs     StudentProofRequest[]      @relation("StudentProofReviewer")
-  lessonVideoUploads LessonVideoUpload[]        @relation("LessonVideoUploader")
-  lessonVideoReviews LessonVideoUpload[]        @relation("LessonVideoReviewer")
-  verificationAudits StudentVerificationAudit[]
-  refundsPerformed   PaymentRefundAudit[]       @relation("RefundActor")
-  manualPaymentsRecorded ManualPaymentAudit[]   @relation("ManualPaymentActor")
-  accessGrants        AccessGrant[]             @relation("AccessGrantStudent")
-  accessGrantsGiven   AccessGrant[]             @relation("AccessGrantGranter")
-  accessGrantsRevoked AccessGrant[]             @relation("AccessGrantRevoker")
-  bootcampActions    BootcampAdminAudit[]       @relation("BootcampAuditActor")
-  bootcampActionsOn  BootcampAdminAudit[]       @relation("BootcampAuditStudent")
+  studentUniversity      University?                @relation(fields: [studentUniversityId], references: [id], onDelete: SetNull)
+  studentOtps            StudentEmailOtp[]
+  studentProofs          StudentProofRequest[]      @relation("StudentProofRequester")
+  reviewedProofs         StudentProofRequest[]      @relation("StudentProofReviewer")
+  lessonVideoUploads     LessonVideoUpload[]        @relation("LessonVideoUploader")
+  lessonVideoReviews     LessonVideoUpload[]        @relation("LessonVideoReviewer")
+  verificationAudits     StudentVerificationAudit[]
+  refundsPerformed       PaymentRefundAudit[]       @relation("RefundActor")
+  manualPaymentsRecorded ManualPaymentAudit[]       @relation("ManualPaymentActor")
+  accessGrants           AccessGrant[]              @relation("AccessGrantStudent")
+  accessGrantsGiven      AccessGrant[]              @relation("AccessGrantGranter")
+  accessGrantsRevoked    AccessGrant[]              @relation("AccessGrantRevoker")
+  bootcampActions        BootcampAdminAudit[]       @relation("BootcampAuditActor")
+  bootcampActionsOn      BootcampAdminAudit[]       @relation("BootcampAuditStudent")
 
   // تكامل Discord — الربط وسجلّ الأدوار التي تديرها إترا
   discordAccount     DiscordAccount?
@@ -403,14 +404,22 @@ model AmbassadorProfile {
   totalEarnings             Decimal @default(0) @db.Decimal(12, 2)
   isActive                  Boolean @default(true)
 
+  /// بيانات صرف العمولات. تُنسخ لقطةً في طلب الصرف، فتعديلها لاحقاً لا يغيّر
+  /// وجهة طلب قائم.
+  payoutAccountName String?
+  payoutBankName    String?
+  payoutIban        String?
+
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   referrals     Referral[]
+  sales         AmbassadorSale[]
+  earnings      AmbassadorEarning[]
   payouts       AmbassadorPayout[]
-  subscriptions Subscription[]     @relation("AmbassadorSubscriptions")
+  subscriptions Subscription[]      @relation("AmbassadorSubscriptions")
 
   @@index([code])
   @@index([isActive])
@@ -434,14 +443,14 @@ model PasswordResetToken {
 }
 
 model RefreshToken {
-  sessionVersion Int @default(0)
-  id        String    @id @default(uuid()) @db.Uuid
-  userId    String    @db.Uuid
-  tokenHash String    @unique // نخزّن hash للتوكن لا التوكن نفسه
-  userAgent String?
-  ipAddress String?
-  expiresAt DateTime
-  revokedAt DateTime?
+  sessionVersion Int       @default(0)
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @db.Uuid
+  tokenHash      String    @unique // نخزّن hash للتوكن لا التوكن نفسه
+  userAgent      String?
+  ipAddress      String?
+  expiresAt      DateTime
+  revokedAt      DateTime?
 
   createdAt DateTime @default(now())
 
@@ -533,6 +542,8 @@ model Course {
   /// يدخل أي حساب — الخصم الفعلي عند الدفع من الكوبونات وحدها. يُترك فارغاً
   /// حين لا يوجد عرض، ويجب أن يكون أعلى من `price` وإلا صار العرض كذباً.
   compareAtPrice     Decimal?     @db.Decimal(10, 2)
+  /// مؤهَّل لبرنامج السفراء: شراؤه عبر رابط سفير يُحتسب في شرائح عمولته.
+  ambassadorEligible Boolean      @default(true)
   isFree             Boolean      @default(false)
   level              CourseLevel  @default(BEGINNER)
   status             CourseStatus @default(DRAFT)
@@ -588,27 +599,27 @@ model Course {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  category            Category?            @relation(fields: [categoryId], references: [id])
-  createdBy           User?                @relation("CourseCreator", fields: [createdById], references: [id])
-  mentor              User?                @relation("CourseMentor", fields: [mentorId], references: [id], onDelete: SetNull)
-  modules             Module[]
-  assignments         Assignment[]
-  quizzes             Quiz[]
-  enrollments         Enrollment[]
-  payments            Payment[]
-  accessGrants        AccessGrant[]
-  certificates        Certificate[]
-  certificateTemplate CertificateTemplate?
-  liveSessions        LiveSession[]
+  category                Category?              @relation(fields: [categoryId], references: [id])
+  createdBy               User?                  @relation("CourseCreator", fields: [createdById], references: [id])
+  mentor                  User?                  @relation("CourseMentor", fields: [mentorId], references: [id], onDelete: SetNull)
+  modules                 Module[]
+  assignments             Assignment[]
+  quizzes                 Quiz[]
+  enrollments             Enrollment[]
+  payments                Payment[]
+  accessGrants            AccessGrant[]
+  certificates            Certificate[]
+  certificateTemplate     CertificateTemplate?
+  liveSessions            LiveSession[]
   /// مساحة المجتمع الخاصة بهذا المعسكر — واحدة أو لا شيء.
-  communitySpace      ForumCategory?
+  communitySpace          ForumCategory?
   /// الجهات الشريكة في المعسكر مرتّبةً بـ`sortOrder` — حتى ٣ عند المُحقِّق.
-  partners            CoursePartner[]
+  partners                CoursePartner[]
   /// ربط المعسكر بدور وقناة بث في Discord — واحد أو لا شيء.
-  discordConfig       BootcampDiscordConfig?
-  discordRoleGrants   DiscordRoleGrant[]
+  discordConfig           BootcampDiscordConfig?
+  discordRoleGrants       DiscordRoleGrant[]
   /// إعلانات تروّج لهذا المعسكر — بطاقته تُبنى في البريد لحظة الإرسال.
-  featuredInAnnouncements Announcement[] @relation("AnnouncementFeaturedCourse")
+  featuredInAnnouncements Announcement[]         @relation("AnnouncementFeaturedCourse")
 
   @@index([slug])
   @@index([status])
@@ -777,8 +788,8 @@ model LessonVideoUpload {
   reviewNote   String?
 
   /// متى حُذف الملف من Bunny فعلاً — فراغه مع REJECTED يعني حذفاً فاشلاً يُعاد
-  purgedAt DateTime?
-  cleanupRetryAt DateTime @default(now())
+  purgedAt       DateTime?
+  cleanupRetryAt DateTime  @default(now())
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -795,9 +806,10 @@ model LessonVideoUpload {
 
 /// Durable intent written before creating a remote object, including ambiguous timeouts.
 model VideoUploadIntent {
-  id String @id @default(uuid()) @db.Uuid
-  createdAt DateTime @default(now())
+  id           String   @id @default(uuid()) @db.Uuid
+  createdAt    DateTime @default(now())
   cleanupAfter DateTime
+
   @@index([cleanupAfter])
   @@map("video_upload_intents")
 }
@@ -807,13 +819,13 @@ model VideoUploadIntent {
 // ============================================================================
 
 model Assignment {
-  id          String    @id @default(uuid()) @db.Uuid
-  courseId    String    @db.Uuid
-  lessonId    String?   @db.Uuid
-  title       String
-  description String?
-  maxScore    Int       @default(100)
-  dueAt       DateTime?
+  id           String         @id @default(uuid()) @db.Uuid
+  courseId     String         @db.Uuid
+  lessonId     String?        @db.Uuid
+  title        String
+  description  String?
+  maxScore     Int            @default(100)
+  dueAt        DateTime?
   kind         AssignmentKind @default(HOMEWORK)
   isRequired   Boolean        @default(false)
   requirements String?
@@ -834,17 +846,18 @@ model Assignment {
 }
 
 model AssignmentSubmission {
-  id           String           @id @default(uuid()) @db.Uuid
-  assignmentId String           @db.Uuid
-  studentId    String           @db.Uuid
-  content      String?
-  fileUrl      String?
-  status       SubmissionStatus @default(PENDING)
-  score        Int?
-  feedback     String?
-  reviewedById String?          @db.Uuid
-  submittedAt  DateTime?
-  reviewedAt   DateTime?
+  id                String           @id @default(uuid()) @db.Uuid
+  assignmentId      String           @db.Uuid
+  studentId         String           @db.Uuid
+  content           String?
+  fileUrl           String?
+  status            SubmissionStatus @default(PENDING)
+  score             Int?
+  feedback          String?
+  certificatePassed Boolean?
+  reviewedById      String?          @db.Uuid
+  submittedAt       DateTime?
+  reviewedAt        DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -971,21 +984,27 @@ model QuizAnswer {
 
 model Enrollment {
   /// Complimentary access owner; a purchase clears this marker.
-  activeGrantId String? @db.Uuid
-  id              String           @id @default(uuid()) @db.Uuid
-  studentId       String           @db.Uuid
-  courseId        String           @db.Uuid
-  mentorId        String?          @db.Uuid
-  status          EnrollmentStatus @default(ACTIVE)
-  progressPercent Int              @default(0)
-  enrolledAt      DateTime         @default(now())
-  completedAt     DateTime?
-  expiresAt       DateTime?
+  activeGrantId                  String?          @db.Uuid
+  id                             String           @id @default(uuid()) @db.Uuid
+  studentId                      String           @db.Uuid
+  courseId                       String           @db.Uuid
+  mentorId                       String?          @db.Uuid
+  status                         EnrollmentStatus @default(ACTIVE)
+  progressPercent                Int              @default(0)
+  enrolledAt                     DateTime         @default(now())
+  completedAt                    DateTime?
+  expiresAt                      DateTime?
   /// بداية نافذة الوصول ونسخة السياسة لحظة التفعيل — لا تتغيّران بعده.
   /// `null` = تسجيل قديم على شروطه السابقة (بلا مدة محددة).
-  accessStartsAt      DateTime?
-  accessPolicyVersion String?
-  welcomePending Boolean @default(false)
+  accessStartsAt                 DateTime?
+  accessPolicyVersion            String?
+  welcomePending                 Boolean          @default(false)
+  certificateConfirmedName       String?
+  certificateNameConfirmedAt     DateTime?
+  certificateReadyNotifiedAt     DateTime?
+  certificateManualPending       Boolean          @default(false)
+  certificatePendingPdf          Bytes?
+  certificatePendingUploadedById String?          @db.Uuid
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -1018,7 +1037,7 @@ model Enrollment {
 /// المكرّرة يتمّ بفحص التسجيل النشط في الخدمة.
 model AccessGrant {
   syncPending Boolean @default(false)
-  syncVersion Int @default(0)
+  syncVersion Int     @default(0)
   id          String  @id @default(uuid()) @db.Uuid
   studentId   String  @db.Uuid
   courseId    String  @db.Uuid
@@ -1092,18 +1111,18 @@ model Payment {
   /// تاريخ التحويل في البنك — يختلف عن `paidAt` (لحظة القيد في المنصة).
   offlineTransferredAt DateTime?
 
-  courseId         String?         @db.Uuid
-  subscriptionId   String?         @db.Uuid
-  ambassadorCode   String?
-  description      String?
-  metadata         Json?
-  paidAt           DateTime?
-  refundedAt       DateTime?
-  settlementPending Boolean @default(false)
+  courseId          String?   @db.Uuid
+  subscriptionId    String?   @db.Uuid
+  ambassadorCode    String?
+  description       String?
+  metadata          Json?
+  paidAt            DateTime?
+  refundedAt        DateTime?
+  settlementPending Boolean   @default(false)
   settlementRetryAt DateTime?
-  accessGrantedAt DateTime?
-  accessRevokedAt DateTime?
-  receiptSentAt DateTime?
+  accessGrantedAt   DateTime?
+  accessRevokedAt   DateTime?
+  receiptSentAt     DateTime?
 
   /// مالك الحصة والنسبة والمبلغ وقت إنشاء عملية الشراء؛ لا تتغير بتعديل الدورة أو الإعداد لاحقاً.
   earningMentorId        String?  @db.Uuid
@@ -1125,16 +1144,17 @@ model Payment {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
-  course       Course?              @relation(fields: [courseId], references: [id])
-  subscription Subscription?        @relation(fields: [subscriptionId], references: [id])
-  invoice      Invoice?
-  coupon       Coupon?              @relation(fields: [couponId], references: [id], onDelete: SetNull)
-  redemption   CouponRedemption?
-  refundAudits PaymentRefundAudit[]
-  manualAudits ManualPaymentAudit[]
+  user           User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course         Course?                    @relation(fields: [courseId], references: [id])
+  subscription   Subscription?              @relation(fields: [subscriptionId], references: [id])
+  invoice        Invoice?
+  coupon         Coupon?                    @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  redemption     CouponRedemption?
+  refundAudits   PaymentRefundAudit[]
+  ambassadorSale AmbassadorSale?
+  manualAudits   ManualPaymentAudit[]
   /// علاقة عكسية فقط — لا عمود في `payments`؛ المفتاح في جدول الإرشاد.
-  guidanceLink GuidanceEnrollmentPayment? @relation("GuidancePaymentLink")
+  guidanceLink   GuidanceEnrollmentPayment? @relation("GuidancePaymentLink")
 
   @@index([userId])
   @@index([status])
@@ -1386,6 +1406,85 @@ model Referral {
   @@map("referrals")
 }
 
+enum AmbassadorApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// طلب الانضمام لبرنامج السفراء. صاحبه مستخدم مسجّل، والقبول يحوّل دوره إلى
+/// سفير وينشئ رمزه.
+model AmbassadorApplication {
+  id           String                      @id @default(uuid()) @db.Uuid
+  userId       String                      @db.Uuid
+  fullName     String
+  phone        String?
+  city         String?
+  /// أين سينشر: حسابات التواصل أو المجتمعات التي يصل إليها.
+  channels     String
+  audienceSize String?
+  motivation   String
+  status       AmbassadorApplicationStatus @default(PENDING)
+  reviewNote   String?
+  reviewedById String?                     @db.Uuid
+  reviewedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation("AmbassadorApplicant", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@map("ambassador_applications")
+}
+
+enum AmbassadorSaleStatus {
+  ACTIVE
+  VOIDED
+}
+
+/// عملية شراء مدفوعة عبر رابط سفير. تُسجَّل عند تسوية الدفعة وتُلغى عند
+/// استردادها؛ والمبلغ هو المحصَّل فعلاً بعد الخصومات.
+model AmbassadorSale {
+  id           String               @id @default(uuid()) @db.Uuid
+  ambassadorId String               @db.Uuid
+  paymentId    String               @unique @db.Uuid
+  buyerId      String               @db.Uuid
+  courseId     String?              @db.Uuid
+  amount       Decimal              @db.Decimal(10, 2)
+  paidAt       DateTime
+  status       AmbassadorSaleStatus @default(ACTIVE)
+  voidedAt     DateTime?
+
+  createdAt DateTime @default(now())
+
+  ambassador AmbassadorProfile @relation(fields: [ambassadorId], references: [id], onDelete: Cascade)
+  payment    Payment           @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([ambassadorId, paidAt])
+  @@index([status])
+  @@map("ambassador_sales")
+}
+
+/// عمولة شهر مكتمل: تُحسب مرة واحدة بعد انقضاء مهلة الاسترداد لآخر عملية في
+/// الشهر، بالشريحة التي بلغها عدد العمليات المؤهَّلة.
+model AmbassadorEarning {
+  id             String  @id @default(uuid()) @db.Uuid
+  ambassadorId   String  @db.Uuid
+  /// `YYYY-MM` بتوقيت الرياض.
+  period         String
+  qualifiedSales Int
+  amount         Decimal @db.Decimal(10, 2)
+
+  createdAt DateTime @default(now())
+
+  ambassador AmbassadorProfile @relation(fields: [ambassadorId], references: [id], onDelete: Cascade)
+
+  @@unique([ambassadorId, period])
+  @@map("ambassador_earnings")
+}
+
 // دفعة تحويل الأرباح للسفير (تجميع عدة عمولات في دفعة واحدة)
 model AmbassadorPayout {
   id           String       @id @default(uuid()) @db.Uuid
@@ -1394,6 +1493,12 @@ model AmbassadorPayout {
   currency     String       @default("SAR")
   status       PayoutStatus @default(PENDING)
   reference    String?
+  /// لقطة بيانات الحساب البنكي لحظة الطلب — وجهة التحويل لا تتغيّر بعده.
+  accountName  String?
+  bankName     String?
+  iban         String?
+  /// سبب الرفض أو ملاحظة الأدمن للسفير.
+  note         String?
   periodStart  DateTime?
   periodEnd    DateTime?
   paidAt       DateTime?
@@ -1424,6 +1529,10 @@ model Certificate {
   issuedAt          DateTime          @default(now())
   revokedAt         DateTime?
   templateSnapshot  Json?
+  documentSnapshot  Json?
+  attachedPdf       Bytes?
+  source            String            @default("GENERATED")
+  uploadedById      String?           @db.Uuid
   emailedAt         DateTime?
   /// شركاء المعسكر لحظة الإصدار (`[{name, type, logoUrl}]`). يُجمَّد ولا يُقرأ
   /// من الدورة الحيّة: انتهاء شراكة لاحقاً لا يغيّر شهادة صدرت. `null` لشهادة
@@ -1578,13 +1687,14 @@ model Notification {
 
   createdAt DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dedupeKey String? @unique
 
-  /*
+  /**
    * جدول الإشعارات أسرع الجداول نموّاً: صفٌّ لكل مستخدم لكل حدث. وكل قراءاته
    * مقيَّدة بـ`userId` ثم مرتَّبة بالتاريخ أو مُرشَّحة بـ`isRead`:
-   *   - `listForUser`: where userId + order by createdAt desc + صفحات
-   *   - `unreadCount` و`markAllRead`: where userId + isRead
+   * - `listForUser`: where userId + order by createdAt desc + صفحات
+   * - `unreadCount` و`markAllRead`: where userId + isRead
    * الفهرسان المركّبان يخدمان هذين المسارين بالضبط. و`@@index([userId])`
    * المفرد سقط لأن `[userId, createdAt]` بادئته — فهرسٌ زائد يُبطئ الإدراج بلا
    * أن يُسرِّع قراءة.
@@ -1594,8 +1704,6 @@ model Notification {
   @@index([isRead])
   @@index([type])
   @@map("notifications")
-  dedupeKey String? @unique
-
 }
 
 model Wallet {
@@ -1820,9 +1928,9 @@ model Announcement {
   personalize  Boolean  @default(true)
 
   /// معسكر يُروَّج له ببطاقة في البريد (الاسم والموعد والسعر تُقرأ لحظة الإرسال).
-  featuredCourseId String?   @db.Uuid
+  featuredCourseId String? @db.Uuid
   /// لا يصل الإعلان إلى من اشترك فعلاً في المعسكر المروَّج.
-  excludeEnrolled  Boolean   @default(true)
+  excludeEnrolled  Boolean @default(true)
 
   /// موعد النشر الآلي. `null` = مسودّة أو نُشر فوراً.
   scheduledAt      DateTime?
@@ -2145,9 +2253,10 @@ enum MentorApplicationStatus {
 /// (`auth.service.ts`)، وحساب المرشد يُنشأ عند قبول طلبه فيدخل ولا يسجّل.
 /// ولذلك هذا الجدول مستقلّ عن `User` — المتقدّم ليس مستخدماً بعد.
 model MentorApplicationCv {
-  applicationId String @id @db.Uuid
-  data Bytes
-  application MentorApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  applicationId String            @id @db.Uuid
+  data          Bytes
+  application   MentorApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
   @@map("mentor_application_cvs")
 }
 
@@ -2160,29 +2269,29 @@ model MentorApplication {
   ///
   /// الحلّ أن يصف المخطَّط الواقع لا أن يُغيَّر الإنتاج: إسقاط افتراضية مفتاح
   /// أساسي يزيل شبكة أمان تلتقط أي إدراج لا يمرّ بـPrisma، مقابل لا شيء.
-  id                String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  fullName          String
-  email             String
-  phone             String?
+  id                 String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  fullName           String
+  email              String
+  phone              String?
   /// مجال الإرشاد من مجالات إترا المعتمدة
-  domain            String
-  yearsOfExperience Int
-  city String?
-  qualification String?
-  weeklyHours Int?
-  topics String?
+  domain             String
+  yearsOfExperience  Int
+  city               String?
+  qualification      String?
+  weeklyHours        Int?
+  topics             String?
   teachingExperience String?
-  cvFileName String?
-  cv MentorApplicationCv?
-  shortlisted Boolean @default(false)
-  rating Int @default(0)
-  internalNote String?
-  triagedById String? @db.Uuid
-  triagedAt DateTime?
+  cvFileName         String?
+  cv                 MentorApplicationCv?
+  shortlisted        Boolean                 @default(false)
+  rating             Int                     @default(0)
+  internalNote       String?
+  triagedById        String?                 @db.Uuid
+  triagedAt          DateTime?
   /// لينكدإن أو جيتهب أو معرض أعمال
-  link              String?
-  bio               String
-  status            MentorApplicationStatus @default(PENDING)
+  link               String?
+  bio                String
+  status             MentorApplicationStatus @default(PENDING)
 
   /// أثر المراجعة: من بتّ في الطلب ومتى، وسبب الرفض إن وُجد
   reviewedAt   DateTime?
@@ -2815,12 +2924,12 @@ enum GuidanceEvidenceType {
 
 /// هويّة المسار الثابتة. المحتوى في `GuidanceTrackVersion`.
 model GuidanceTrack {
-  id      String              @id @default(uuid()) @db.Uuid
+  id                 String              @id @default(uuid()) @db.Uuid
   /// فريد بين غير المحذوفة فقط (فهرس جزئي) — يُعاد استعماله بعد الحذف الناعم.
-  slug    String
-  title   String
-  family  GuidanceTrackFamily
-  summary String?
+  slug               String
+  title              String
+  family             GuidanceTrackFamily
+  summary            String?
   /// مقاعد الاشتراكات القائمة على المسار (سعة المرشدين)؛ `null` بلا حدّ.
   enrollmentCapacity Int?
 
@@ -3175,17 +3284,17 @@ model GuidanceAssessmentAnswer {
 
 /// نتيجة المحاولة والتقرير المجاني (Guidance Brief) — لقطة لا تتغيّر بعد إصدارها.
 model GuidanceAssessmentResult {
-  id                 String   @id @default(uuid()) @db.Uuid
-  attemptId          String   @unique @db.Uuid
-  userId             String   @db.Uuid
-  trackVersionId     String   @db.Uuid
-  rulesVersion       String
+  id                  String   @id @default(uuid()) @db.Uuid
+  attemptId           String   @unique @db.Uuid
+  userId              String   @db.Uuid
+  trackVersionId      String   @db.Uuid
+  rulesVersion        String
   recommendedLevelKey String?
   /// [{ skillId, name, targetLevel, status, estimatedLevel, knowledge, application, confidence, answered }]
-  skills             Json
+  skills              Json
   /// الخلاصة المعروضة: نقاط القوة والفجوات وغير المقاس والمدة والمخرجات والمتطلبات.
-  brief              Json
-  createdAt          DateTime @default(now())
+  brief               Json
+  createdAt           DateTime @default(now())
 
   attempt      GuidanceAssessmentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
   user         User                      @relation("GuidanceResultUser", fields: [userId], references: [id], onDelete: Cascade)

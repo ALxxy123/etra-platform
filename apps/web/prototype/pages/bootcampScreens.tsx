@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { referralPayload } from "../lib/referral";
 import {
   ArrowLeft,
   ArrowRight,
@@ -615,6 +616,8 @@ export function BootcampDetailPage() {
       const checkout = await backendPost<CheckoutResponse>("/payments/course", {
         courseId: course.id,
         ...(couponCode ? { couponCode } : {}),
+        // رابط سفير فُتح خلال ٣٠ يوماً — الخادم وحده يقرّر صلاحيته.
+        ...referralPayload(),
         // البطاقة تُرسل كما كانت حرفياً — `method` لتابي وحده.
         ...(tabby
           ? { method, ...(phone.trim() ? { phone: phone.trim() } : {}) }

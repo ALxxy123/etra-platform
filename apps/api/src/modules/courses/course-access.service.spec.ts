@@ -35,7 +35,7 @@ describe('CourseAccessService.ensureCanReviewSubmission', () => {
 
     const where = enrollmentFindFirst.mock.calls[0]![0].where;
     expect(where).toMatchObject({
-      mentorId: 'mentor-1',
+      AND: [{ OR: [{ mentorId: 'mentor-1' }, { course: { mentorId: 'mentor-1' } }] }],
       studentId: 'student-1',
       courseId: 'course-1',
       status: { in: ['ACTIVE', 'COMPLETED'] },

@@ -9,12 +9,20 @@ import {
   Post,
   Put,
   Res,
+  Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { createZodDto } from 'nestjs-zod';
-import { ROLES } from '@etra/constants';
-import { issueCertificateSchema } from '@etra/validators';
+import { ROLES, BRAND } from '@etra/constants';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { MAX_CERTIFICATE_PDF_BYTES } from './certificate-attachment';
+import {
+  certificateClaimSchema,
+  issueCertificateSchema,
+} from '@etra/validators';
 import { upsertCertificateTemplateSchema } from '@etra/validators';
 import type { AuthUser } from '@etra/types';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -24,8 +32,11 @@ import { resolveCspHosts } from '../../config/security-headers';
 import { certificateDocumentCsp } from './certificate-document';
 import { CertificatesService } from './certificates.service';
 
+class ClaimCertificateDto extends createZodDto(certificateClaimSchema) {}
 class IssueCertificateDto extends createZodDto(issueCertificateSchema) {}
-class CertificateTemplateDto extends createZodDto(upsertCertificateTemplateSchema) {}
+class CertificateTemplateDto extends createZodDto(
+  upsertCertificateTemplateSchema,
+) {}
 
 @ApiTags('certificates')
 @Controller('certificates')
@@ -37,6 +48,20 @@ export class CertificatesController {
   @Get('mine')
   mine(@CurrentUser('id') userId: string) {
     return this.certificates.listMine(userId);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.STUDENT)
+  @Get('eligibility')
+  eligibility(@CurrentUser('id') userId: string) {
+    return this.certificates.eligibility(userId);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.STUDENT)
+  @Post('claim')
+  claim(@CurrentUser('id') userId: string, @Body() dto: ClaimCertificateDto) {
+    return this.certificates.claim(userId, dto);
   }
 
   @ApiBearerAuth()
@@ -56,7 +81,11 @@ export class CertificatesController {
   @ApiBearerAuth()
   @Roles(ROLES.ADMIN)
   @Put('admin/templates/:courseId')
-  saveTemplate(@Param('courseId', ParseUUIDPipe) courseId: string, @Body() dto: CertificateTemplateDto, @CurrentUser('id') adminId: string) {
+  saveTemplate(
+    @Param('courseId', ParseUUIDPipe) courseId: string,
+    @Body() dto: CertificateTemplateDto,
+    @CurrentUser('id') adminId: string,
+  ) {
     return this.certificates.upsertTemplate(courseId, dto, adminId);
   }
 
@@ -70,22 +99,51 @@ export class CertificatesController {
   @ApiBearerAuth()
   @Roles(ROLES.ADMIN)
   @Post('admin/templates/:courseId/preview')
-  async previewTemplate(@Param('courseId', ParseUUIDPipe) courseId: string, @Body() dto: CertificateTemplateDto, @Res() res: Response) {
+  async previewTemplate(
+    @Param('courseId', ParseUUIDPipe) courseId: string,
+    @Body() dto: CertificateTemplateDto,
+    @Res() res: Response,
+  ) {
     const file = await this.certificates.previewTemplate(courseId, dto);
     res.type('application/pdf').send(Buffer.from(file));
   }
 
   /**
-   * إصدار شهادة يدوياً لتسجيل بعينه — لمعسكر البثّ المباشر خصوصاً، إذ لا دروس
-   * له فلا يبلغ تقدّمه 100% ولا تصدر شهادته تلقائياً مهما حضر صاحبه.
-   * الأدمن يقرأ `GET /courses/bootcamps/:id/participants` (وفيه نسبة الحضور)
-   * ثم يُصدر.
+   * قرار إتمام يدوي، مع شروط الدفع والتسجيل والمهام المطلوبة نفسها.
    */
   @ApiBearerAuth()
   @Roles(ROLES.ADMIN, ROLES.MENTOR)
   @Post('admin/issue')
   issue(@Body() dto: IssueCertificateDto, @CurrentUser() user: AuthUser) {
     return this.certificates.issueForEnrollment(dto.enrollmentId, user);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Post('admin/attach')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_CERTIFICATE_PDF_BYTES, files: 1, fields: 1 },
+    }),
+  )
+  attach(
+    @Body() dto: IssueCertificateDto,
+    @UploadedFile() file: { buffer: Buffer; mimetype: string } | undefined,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.certificates.attachForEnrollment(dto.enrollmentId, file, user);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Post('admin/templates/:courseId/default-preview')
+  async defaultPreview(
+    @Param('courseId', ParseUUIDPipe) courseId: string,
+    @Res() res: Response,
+  ) {
+    const file = await this.certificates.previewDefaultTemplate(courseId);
+    res.setHeader('Cache-Control', 'no-store');
+    res.type('application/pdf').send(Buffer.from(file));
   }
 
   @ApiBearerAuth()
@@ -105,12 +163,20 @@ export class CertificatesController {
   /** مستند الشهادة للطباعة أو الحفظ كـPDF (عام برمز التحقق) */
   @Public()
   @Get('document/:code')
-  async document(@Param('code') code: string, @Res() res: Response) {
-    const html = await this.certificates.renderDocument(code);
+  async document(
+    @Param('code') code: string,
+    @Query('embed') embed: string | undefined,
+    @Res() res: Response,
+  ) {
+    const html = await this.certificates.renderDocument(code, embed === '1');
     res.setHeader(
       'Content-Security-Policy',
-      certificateDocumentCsp(html, resolveCspHosts(process.env).img),
+      certificateDocumentCsp(html, resolveCspHosts(process.env).img, [
+        process.env.WEB_ORIGIN ?? BRAND.origin,
+      ]),
     );
+    res.removeHeader('X-Frame-Options');
+    res.setHeader('Cache-Control', 'no-store');
     res.type('html').send(html);
   }
 
@@ -123,9 +189,10 @@ export class CertificatesController {
     // سياسة الـAPI العامة (`frame-ancestors 'none'`) كانت تحجبه.
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'none'; frame-ancestors 'self'",
+      certificateDocumentCsp('', [], [process.env.WEB_ORIGIN ?? BRAND.origin]),
     );
-    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.removeHeader('X-Frame-Options');
+    res.setHeader('Cache-Control', 'no-store');
     res
       .type('application/pdf')
       // inline: يفتح في المتصفح، والمستخدم يحفظه إن أراد — أفضل من تنزيل
@@ -137,7 +204,11 @@ export class CertificatesController {
   /** تحقق عام من صحة الشهادة برمز التحقق */
   @Public()
   @Get('verify/:code')
-  verify(@Param('code') code: string) {
+  verify(
+    @Param('code') code: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    res.setHeader('Cache-Control', 'no-store');
     return this.certificates.verify(code);
   }
 }

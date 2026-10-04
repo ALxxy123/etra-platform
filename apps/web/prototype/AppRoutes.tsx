@@ -19,7 +19,7 @@ import { GuidanceGate } from './pages/guidance/GuidanceGate'
 // ── عامّة ──
 const publicScreens = () => import('./pages/publicScreens')
 const AboutPage = lazyNamed(publicScreens, 'AboutPage')
-const AmbassadorJoinPage = lazyNamed(publicScreens, 'AmbassadorJoinPage')
+const AmbassadorJoinPage = lazyNamed(() => import('./pages/ambassadorJoin'), 'AmbassadorJoinPage')
 const CartPage = lazyNamed(publicScreens, 'CartPage')
 const LoginPage = lazyNamed(publicScreens, 'LoginPage')
 const MentorJoinPage = lazyNamed(publicScreens, 'MentorJoinPage')
@@ -53,6 +53,7 @@ const AmbassadorEarnings = lazyNamed(ambassadorScreens, 'AmbassadorEarnings')
 const AmbassadorHome = lazyNamed(ambassadorScreens, 'AmbassadorHome')
 const AmbassadorLinks = lazyNamed(ambassadorScreens, 'AmbassadorLinks')
 const AmbassadorProfile = lazyNamed(ambassadorScreens, 'AmbassadorProfile')
+const MemberAmbassador = lazyNamed(ambassadorScreens, 'MemberAmbassador')
 
 // ── الأدمن ──
 const AdminHome = lazyNamed(() => import('./pages/admin/AdminHome'), 'AdminHome')
@@ -90,6 +91,7 @@ const AdminCertificates = lazyNamed(() => import('./pages/adminCertificates'), '
 const AdminCertificateTemplate = lazyNamed(() => import('./pages/adminCertificateTemplate'), 'AdminCertificateTemplate')
 const AdminComments = lazyNamed(() => import('./pages/adminComments'), 'AdminComments')
 const AdminReferrals = lazyNamed(() => import('./pages/adminReferrals'), 'AdminReferrals')
+const AdminAmbassadorProgram = lazyNamed(() => import('./pages/adminAmbassadors'), 'AdminAmbassadorProgram')
 // «إرشاد إترا» — منتج مستقل عن المعسكرات، خلف مفتاح إيقاف في الخادم
 const adminGuidanceCatalog = () => import('./pages/guidance/adminGuidanceCatalog')
 const AdminGuidanceCatalog = lazyNamed(adminGuidanceCatalog, 'AdminGuidanceCatalog')
@@ -361,6 +363,7 @@ export function AppRoutes() {
           <Route path="profile" element={<StudentProfile />} />
           <Route path="email-preferences" element={<StudentEmailPreferences />} />
           <Route path="support" element={<StudentSupport />} />
+          <Route path="ambassador" element={<MemberAmbassador />} />
         </Route>
 
         <Route path="mentor" element={<DashboardLayout />}>
@@ -401,6 +404,7 @@ export function AppRoutes() {
           <Route path="sessions" element={<MentorSessions />} />
           <Route path="session-notes" element={<MentorSessionNotes />} />
           <Route path="wallet" element={<MentorWallet />} />
+          <Route path="ambassador" element={<MemberAmbassador />} />
           <Route path="assignments" element={<MentorAssignments />} />
           <Route path="certificates" element={<MentorCertificates />} />
           <Route path="earnings" element={<MentorEarnings />} />
@@ -479,6 +483,7 @@ export function AppRoutes() {
           */}
           <Route path="certificates" element={<AdminCertificates />} />
           <Route path="referrals" element={<AdminReferrals />} />
+          <Route path="ambassadors" element={<AdminAmbassadorProgram />} />
           <Route path="comments" element={<AdminComments />} />
           <Route element={<GuidanceGate />}>
             <Route path="guidance" element={<AdminGuidanceCatalog />} />

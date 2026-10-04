@@ -1,4 +1,5 @@
 import { PartnerStrip, usePartnerShowcase } from '../components/PartnerStrip/PartnerStrip'
+import { referralPayload } from '../lib/referral'
 import { type FormEvent, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -7,10 +8,7 @@ import {
   GraduationCap,
   HardDrive,
   Lightbulb,
-  Mail,
   MailCheck,
-  MessagesSquare,
-  Rocket,
   Tent,
   Wrench,
   RadioTower,
@@ -46,7 +44,6 @@ import {
   useRegistrationGate,
 } from '../lib/publicSettings'
 import { trustLine } from '../fixtures/common'
-import { mailtoUrl } from '../lib/contact'
 import { AnalyticsEvent, track } from '../../lib/analytics'
 import {
   dashboardPathForRole,
@@ -96,82 +93,6 @@ import './blog-page.css'
  * إن كانتا مجرّد تحويل لموقع خارجي.
  */
 
-/**
- * انضمام السفير ما زال يمرّ ببريد إترا: لا يوجد نظام طلبات للسفراء بعد
- * (بخلاف المرشد الذي صار له نموذج ومسار وجدول). والموضوع يسبق البريد ليصل
- * مصنَّفاً.
- */
-const AMBASSADOR_SUBJECT = 'طلب انضمام كسفير'
-
-/**
- * ⚠️ **لا وعد مالي في هذه الصفحة.**
- *
- * `recordReferral` في `payments.service.ts` لا يُستدعى إلا في فرع `SUBSCRIPTION`،
- * وشراء الاشتراك مرفوض بـForbidden في `payments.controller.ts`. أي أن لا مسار
- * يصرف للسفير شيئاً اليوم. ذكر عمولة أو أرباح هنا وعدٌ لا يستطيع النظام الوفاء
- * به، ويخالف قاعدة `PRODUCT.md`: كل ادّعاء عام له مصدر حقيقي.
- *
- * **شرط إعادة الوعد:** ربط الإحالة بالشراء المباشر (`ONE_TIME`) في
- * `payments.service.ts::markPaid`. عندها تُراجَع هذه الصفحة.
- */
-const ambassadorPerks = [
-  {
-    title: 'روابط إحالة خاصة',
-    text: 'رابط باسمك تشارك به برامج إترا مع من حولك.',
-  },
-  {
-    title: 'متابعة الأداء',
-    text: 'تتبّع النقرات والتسجيلات القادمة من روابطك في لوحة السفير.',
-  },
-  {
-    title: 'محتوى جاهز للنشر',
-    text: 'رسائل مختصرة وأفكار نشر تعينك على تعريف المتعلّمين بالبرامج.',
-  },
-  {
-    title: 'قناة تواصل مباشرة',
-    text: 'صلة مباشرة بفريق إترا لاقتراح ما يناسب جمهورك من البرامج.',
-  },
-]
-
-const ambassadorJourney = [
-  {
-    title: 'راسلنا بنبذة عنك',
-    icon: <Mail size={20} strokeWidth={1.8} aria-hidden />,
-  },
-  {
-    title: 'نتفق على التفاصيل',
-    icon: <MessagesSquare size={20} strokeWidth={1.8} aria-hidden />,
-  },
-  {
-    title: 'نفعّل حسابك كسفير',
-    icon: <Rocket size={20} strokeWidth={1.8} aria-hidden />,
-  },
-]
-
-const ambassadorTestimonials: Array<{ name: string; text: string }> = []
-
-const ambassadorFaqs = [
-  {
-    q: 'ما هي مهامي كسفير؟',
-    a: 'مشاركة روابط إترا، وتعريف المتعلّمين بالبرامج المناسبة لهم، ومتابعة نتائج روابطك من لوحة السفير.',
-  },
-  {
-    q: 'كيف أنضم كسفير؟',
-    a: 'راسلنا على بريد إترا بنبذة عنك وطريقتك في الوصول للمتعلّمين، ونتواصل معك عند فتح باب التسجيل.',
-  },
-  {
-    q: 'هل البرنامج مفتوح الآن؟',
-    a: 'البرنامج قيد التفعيل. نستقبل طلبات الاهتمام حالياً، ونعلن شروط المشاركة والعوائد قبل تشغيله رسمياً.',
-  },
-  {
-    q: 'أين أجد الروابط الخاصة بي؟',
-    a: 'بعد تفعيل حسابك كسفير وتسجيل دخولك، تظهر لك روابط الإحالة داخل لوحة السفير.',
-  },
-  {
-    q: 'هل تؤثّر مشاركتي على سعر المتعلّم؟',
-    a: 'لا. رابط الإحالة لا يغيّر سعر البرنامج على المتعلّم ولا مستحقّات المرشد.',
-  },
-]
 
 const mentorPerks = [
   {
@@ -254,135 +175,6 @@ const mentorFaqs = [
   },
 ]
 
-export function AmbassadorJoinPage() {
-  return (
-    <div className="ambassador-public">
-      <section className="ambassador-public-hero">
-        <Container>
-          <div className="ambassador-public-hero__content">
-            <span className="ambassador-public__badge">
-              برنامج سفراء إترا · قيد التفعيل
-            </span>
-            <h1>عرّف مجتمعك التقني ببرامج إترا</h1>
-            <p>
-              نستقبل اليوم طلبات الاهتمام بالانضمام إلى سفراء إترا. سجّل اهتمامك
-              لنتواصل معك بشروط المشاركة عند تشغيل البرنامج رسمياً.
-            </p>
-            <a
-              href={mailtoUrl(AMBASSADOR_SUBJECT)}
-              className="landing-cta-pill"
-            >
-              سجّل اهتمامك بالانضمام
-            </a>
-          </div>
-          <div className="ambassador-public-float ambassador-public-float--a">
-            روابط خاصة
-          </div>
-          <div className="ambassador-public-float ambassador-public-float--b">
-            متابعة الأداء
-          </div>
-          <div className="ambassador-public-float ambassador-public-float--c">
-            محتوى جاهز
-          </div>
-          <div className="ambassador-public-float ambassador-public-float--d">
-            تعريف بالبرامج
-          </div>
-        </Container>
-      </section>
-
-      <section className="ambassador-public-section">
-        <Container>
-          <h2>لماذا تنضم كسفير في إترا؟</h2>
-          <div className="ambassador-public-perks">
-            {ambassadorPerks.map((perk) => (
-              <article key={perk.title} className="ambassador-public-card">
-                <h3>{perk.title}</h3>
-                <p>{perk.text}</p>
-              </article>
-            ))}
-          </div>
-        </Container>
-      </section>
-
-      <section className="ambassador-public-visual">
-        <Container>
-          {/* تسميات لا أرقام: كانت اللقطة تعلن «٠ تحويل» و«٠ ريال أرباح الشهر»،
-              أي أنها تعرض على الزائر صفراً وتَعِده بعائد لا يصرفه النظام. */}
-          <div className="ambassador-public-phone" aria-hidden>
-            <div className="ambassador-public-phone__screen">
-              <span>لوحة السفير</span>
-              <strong>روابطك ونتائجها</strong>
-              <p>نقرات وتسجيلات في مكان واحد</p>
-            </div>
-          </div>
-          <div className="ambassador-public-feature ambassador-public-feature--right">
-            <p>التعريف بالروابط</p>
-            <p>وصول للمتعلّمين</p>
-            <p>محتوى جاهز للنشر</p>
-          </div>
-          <div className="ambassador-public-feature ambassador-public-feature--left">
-            <p>لوحة سفير</p>
-            <p>قوالب تسويقية</p>
-            <p>تقارير أداء</p>
-          </div>
-        </Container>
-      </section>
-
-      <section className="ambassador-public-journey">
-        <Container>
-          <h2>خطوات الانضمام</h2>
-          <div className="ambassador-public-journey__grid">
-            {ambassadorJourney.map((step) => (
-              <article key={step.title}>
-                <span>{step.icon}</span>
-                <h3>{step.title}</h3>
-              </article>
-            ))}
-          </div>
-          <a href={mailtoUrl(AMBASSADOR_SUBJECT)} className="landing-cta-pill">
-            سجّل اهتمامك بالانضمام
-          </a>
-        </Container>
-      </section>
-
-      <section className="ambassador-public-section ambassador-public-section--soft">
-        <Container>
-          <h2>آراء سفراء إترا</h2>
-          <div className="ambassador-public-testimonials">
-            {ambassadorTestimonials.length ? (
-              ambassadorTestimonials.map((item) => (
-                <article key={item.name}>
-                  <strong>{item.name}</strong>
-
-                  <p>{item.text}</p>
-                </article>
-              ))
-            ) : (
-              <article>
-                <strong>لا توجد آراء منشورة حالياً</strong>
-                <p>تظهر التجارب هنا بعد إضافتها من الباكند.</p>
-              </article>
-            )}
-          </div>
-        </Container>
-      </section>
-
-      <section className="ambassador-public-section">
-        <Container>
-          <h2>الأسئلة الشائعة</h2>
-          <div className="ambassador-public-faq">
-            {ambassadorFaqs.map((item) => (
-              <details key={item.q}>
-                <summary>{item.q}</summary>
-                <p>{item.a}</p>
-              </details>
-            ))}
-          </div>
-        </Container>
-      </section>
-    </div>
-  )
-}
 
 /**
  * نموذج طلب الانضمام كمرشد.
@@ -979,6 +771,8 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
       const result = await backendPost<CheckoutResponse>('/payments/course', {
         courseId: current.id,
         ...(code ? { couponCode: code } : {}),
+        // رابط سفير فُتح خلال ٣٠ يوماً — الخادم وحده يقرّر صلاحيته.
+        ...referralPayload(),
         // البطاقة تُرسل كما كانت حرفياً — `method` لتابي وحده.
         ...(tabby ? { method, ...(phone.trim() ? { phone: phone.trim() } : {}) } : {}),
       })

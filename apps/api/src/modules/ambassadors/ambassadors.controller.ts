@@ -6,24 +6,81 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
+  Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { ROLES } from '@etra/constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { AmbassadorsService } from './ambassadors.service';
-import { CreatePayoutDto } from './dto/ambassador.dto';
+import {
+  ApplyAmbassadorDto,
+  BankDetailsDto,
+  CreatePayoutDto,
+  PayoutActionDto,
+  ProfileActiveDto,
+  ReviewApplicationDto,
+} from './dto/ambassador.dto';
+
+/**
+ * برنامج السفراء.
+ *
+ * السفير **ملف** لا دور فقط: الطالب أو المرشد المقبول يبقى بدوره ويملك ملف
+ * سفير. فمسارات السفير مفتوحة لهذه الأدوار، والخدمة ترفض من لا ملف له.
+ */
+/**
+ * شروط البرنامج والشرائح للزائر. متحكّم مستقل بلا `@Roles`: حارس الأدوار
+ * يرفض طلباً بلا مستخدم، فلا يصلح مساراً عاماً داخل متحكّم مقيّد بالأدوار.
+ */
+@ApiTags('ambassadors')
+@Controller('ambassador-program')
+export class AmbassadorProgramController {
+  constructor(private readonly ambassadors: AmbassadorsService) {}
+
+  @Public()
+  @Get()
+  program() {
+    return this.ambassadors.programConfig();
+  }
+}
+
+const MEMBER_ROLES = [ROLES.AMBASSADOR, ROLES.STUDENT, ROLES.MENTOR] as const;
 
 @ApiTags('ambassadors')
 @ApiBearerAuth()
-@Roles(ROLES.AMBASSADOR)
+@Roles(...MEMBER_ROLES)
 @Controller('ambassadors')
 export class AmbassadorsController {
   constructor(private readonly ambassadors: AmbassadorsService) {}
 
+  @Get('me')
+  me(@CurrentUser('id') userId: string) {
+    return this.ambassadors.myStatus(userId);
+  }
+
+  /** طلب الانضمام — لحساب مسجّل، ومقيّد كي لا يُغرق الأدمن بالإشعارات. */
+  @Throttle({ default: { ttl: 300_000, limit: 5 } })
+  @Post('applications')
+  apply(@CurrentUser('id') userId: string, @Body() dto: ApplyAmbassadorDto) {
+    return this.ambassadors.apply(userId, dto);
+  }
+
   @Get('dashboard')
   dashboard(@CurrentUser('id') userId: string) {
     return this.ambassadors.getDashboard(userId);
+  }
+
+  @Get('sales')
+  sales(@CurrentUser('id') userId: string) {
+    return this.ambassadors.listSales(userId);
+  }
+
+  @Get('monthly-earnings')
+  monthlyEarnings(@CurrentUser('id') userId: string) {
+    return this.ambassadors.listEarnings(userId);
   }
 
   @Get('referrals')
@@ -36,19 +93,63 @@ export class AmbassadorsController {
     return this.ambassadors.listPayouts(userId);
   }
 
+  @Put('bank-details')
+  bankDetails(@CurrentUser('id') userId: string, @Body() dto: BankDetailsDto) {
+    return this.ambassadors.updateBankDetails(userId, dto);
+  }
+
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  @Post('payouts')
+  requestPayout(@CurrentUser('id') userId: string) {
+    return this.ambassadors.requestPayout(userId);
+  }
+
+  // ───────────────────────────── الأدمن ─────────────────────────────
+
   @Roles(ROLES.ADMIN)
   @Get('admin')
   adminList() {
     return this.ambassadors.listProfilesForAdmin();
   }
 
-  /**
-   * إحالات كل السفراء للأدمن.
-   *
-   * بلا هذه النقطة كان `approve`/`cancel` أدناه **غير قابلين للوصول**: لا
-   * شاشة تعرض معرّف إحالة، و`listReferrals` تطلب معرّف السفير نفسه. فوُجد
-   * إجراءان لا سبيل لاستدعائهما.
-   */
+  @Roles(ROLES.ADMIN)
+  @Get('admin/overview')
+  adminOverview() {
+    return this.ambassadors.adminOverview();
+  }
+
+  @Roles(ROLES.ADMIN)
+  @Patch('admin/profiles/:id/active')
+  setActive(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ProfileActiveDto,
+  ) {
+    return this.ambassadors.setProfileActive(id, dto.isActive);
+  }
+
+  @Roles(ROLES.ADMIN)
+  @Get('admin/applications')
+  applications(@Query('status') status?: string) {
+    return this.ambassadors.listApplications(status);
+  }
+
+  @Roles(ROLES.ADMIN)
+  @Patch('admin/applications/:id')
+  review(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReviewApplicationDto,
+    @CurrentUser('id') adminId: string,
+  ) {
+    return this.ambassadors.reviewApplication(id, dto.decision, dto.note, adminId);
+  }
+
+  @Roles(ROLES.ADMIN)
+  @Get('admin/sales')
+  adminSales() {
+    return this.ambassadors.listSalesForAdmin();
+  }
+
+  /** إحالات الاشتراكات القديمة — للتاريخ. */
   @Roles(ROLES.ADMIN)
   @Get('admin/referrals')
   adminReferrals() {
@@ -87,13 +188,19 @@ export class AmbassadorsController {
 
   @Roles(ROLES.ADMIN)
   @Patch('admin/payouts/:id/paid')
-  markPayoutPaid(@Param('id', ParseUUIDPipe) id: string) {
-    return this.ambassadors.updatePayoutStatus(id, 'PAID');
+  markPayoutPaid(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: PayoutActionDto,
+  ) {
+    return this.ambassadors.updatePayoutStatus(id, 'PAID', dto);
   }
 
   @Roles(ROLES.ADMIN)
   @Patch('admin/payouts/:id/reject')
-  rejectPayout(@Param('id', ParseUUIDPipe) id: string) {
-    return this.ambassadors.updatePayoutStatus(id, 'FAILED');
+  rejectPayout(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: PayoutActionDto,
+  ) {
+    return this.ambassadors.updatePayoutStatus(id, 'FAILED', dto);
   }
 }

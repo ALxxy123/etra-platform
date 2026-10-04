@@ -21,6 +21,7 @@ export type BootcampFormValues = {
   thumbnailUrl: string
   price: string
   compareAtPrice: string
+  durationHours: string
   seats: string
   /** قيم `datetime-local` — دائماً بتوقيت الرياض لا بتوقيت جهاز الأدمن */
   startsAt: string
@@ -36,6 +37,8 @@ export type BootcampFormValues = {
   comingSoon: boolean
   /** يمنح شهادة إتمام — تظهر للزائر في تفاصيل المعسكر ويُصدرها النظام عند الإتمام. */
   hasCertificate: boolean
+  /** يُحتسب شراؤه عبر رابط سفير في شرائح عمولته. */
+  ambassadorEligible: boolean
   /**
    * مميزات المعسكر — سطر لكل ميزة كما يكتبها الأدمن في textarea.
    * تُحوَّل إلى مصفوفة في الحمولة، والفراغ يعني «بلا مميزات».
@@ -57,6 +60,7 @@ export const EMPTY_BOOTCAMP_FORM: BootcampFormValues = {
   thumbnailUrl: '',
   price: '0',
   compareAtPrice: '',
+  durationHours: '',
   seats: '',
   startsAt: '',
   endsAt: '',
@@ -68,6 +72,7 @@ export const EMPTY_BOOTCAMP_FORM: BootcampFormValues = {
   deliveryMode: 'LIVE',
   comingSoon: false,
   hasCertificate: true,
+  ambassadorEligible: true,
   features: '',
   partners: [],
   accreditationConfirmed: false,
@@ -127,6 +132,8 @@ export function validateBootcampForm(form: BootcampFormValues): string | null {
 
   const price = Number(form.price)
   if (!Number.isFinite(price) || price < 0) return 'السعر رقم غير سالب.'
+  const hours = Number(form.durationHours)
+  if (form.status === 'PUBLISHED' && (!Number.isFinite(hours) || hours <= 0)) return 'عدد ساعات المعسكر مطلوب قبل النشر.'
 
   if (form.compareAtPrice.trim()) {
     const compareAt = Number(form.compareAtPrice)
@@ -250,11 +257,13 @@ export function bootcampPayload(
     compareAtPrice: trimmed(form.compareAtPrice)
       ? Number(form.compareAtPrice)
       : null,
+    durationMinutes: form.durationHours.trim() ? Math.round(Number(form.durationHours) * 60) : 0,
     seats: trimmed(form.seats) ? Number(form.seats) : null,
     mentorId: trimmed(form.mentorId) || null,
     deliveryMode: form.deliveryMode,
     comingSoon: form.comingSoon,
     hasCertificate: form.hasCertificate,
+    ambassadorEligible: form.ambassadorEligible,
     // مصفوفة دائماً لا undefined: الطلب القادم بميزاتٍ فارغة يعني «امسحها»
     // لا «لا تغيّرها» — وإلا تعذّر على الأدمن نزع ميزة كتبها سابقاً.
     features: parseFeatures(form.features),
@@ -288,6 +297,7 @@ type BootcampLike = {
     thumbnailUrl?: string | null
     price: string | number
     compareAtPrice?: string | number | null
+    durationMinutes?: number | null
     seats?: number | null
     startsAt?: string | null
     endsAt?: string | null
@@ -299,6 +309,7 @@ type BootcampLike = {
     deliveryMode?: string | null
     comingSoon?: boolean | null
     hasCertificate?: boolean | null
+    ambassadorEligible?: boolean | null
     features?: string[] | null
   }
 }
@@ -317,6 +328,7 @@ export function bootcampToForm(bootcamp: BootcampLike): BootcampFormValues {
       course.compareAtPrice === null || course.compareAtPrice === undefined
         ? ''
         : String(Number(course.compareAtPrice)),
+    durationHours: course.durationMinutes && course.durationMinutes > 0 ? String(Number((course.durationMinutes / 60).toFixed(2))) : '',
     seats:
       course.seats === null || course.seats === undefined
         ? ''
@@ -335,6 +347,8 @@ export function bootcampToForm(bootcamp: BootcampLike): BootcampFormValues {
     // استجابة قديمة بلا الحقل = معسكر يُصدر شهادته، وهو افتراض القاعدة. العكس
     // هنا يعني أن حفظ تعديلٍ على العنوان وحده يوقف شهادات المعسكر بصمت.
     hasCertificate: course.hasCertificate !== false,
+    // استجابة بلا الحقل = مؤهَّل، وهو افتراض القاعدة.
+    ambassadorEligible: course.ambassadorEligible !== false,
     // استجابة قديمة بلا الحقل = معسكر بلا مميزات، وهو ما كان عليه.
     features: Array.isArray(course.features) ? course.features.join('\n') : '',
     partners: (bootcamp.partners ?? []).map(({ id, type, name, logoUrl }) => ({ partnerId: id, type, name, logoUrl, originalName: name, originalLogoUrl: logoUrl })),

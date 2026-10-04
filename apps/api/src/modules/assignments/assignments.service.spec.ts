@@ -185,3 +185,32 @@ describe('AssignmentsService management and review', () => {
     await expect(service.review({ id: 'mentor-1', role: 'MENTOR' } as never, 'submission-1', { score: 251, status: 'GRADED' })).rejects.toThrow(/250/);
   });
 });
+
+describe('explicit final project acceptance', () => {
+  function projectReview(supervised = true) {
+    const update = vi.fn().mockResolvedValue({ id: 'sub' });
+    const prisma = {
+      assignmentSubmission: { findUnique: vi.fn().mockResolvedValue({ studentId: 'student', assignment: { kind: 'PROJECT', maxScore: 100, title: 'Final', courseId: 'course' } }), update },
+      enrollment: { findFirst: vi.fn().mockResolvedValue(supervised ? { id: 'enrollment' } : null), findMany: vi.fn().mockResolvedValue([{ id: 'enrollment' }]) },
+    };
+    const dispatch = vi.fn().mockResolvedValue(undefined);
+    const service = new AssignmentsService(prisma as never, { create: vi.fn().mockResolvedValue({}) } as never, { emitToUser: vi.fn() } as never, { ensureCanReviewSubmission: vi.fn() } as never, { dispatch: vi.fn().mockResolvedValue(undefined) } as never, { dispatch } as never);
+    return { service, update, dispatch };
+  }
+  it('numeric full marks alone cannot pass a final project', async () => {
+    const { service, update } = projectReview();
+    await expect(service.review({ id: 'mentor', role: 'MENTOR' } as never, 'sub', { score: 100, status: 'GRADED' })).rejects.toThrow('اختر اجتياز');
+    expect(update).not.toHaveBeenCalled();
+  });
+  it('a mentor assigned elsewhere cannot approve this course project', async () => {
+    const { service, update } = projectReview(false);
+    await expect(service.review({ id: 'mentor', role: 'MENTOR' } as never, 'sub', { score: 100, status: 'GRADED', certificatePassed: true })).rejects.toThrow('لا يمكنك اعتماد');
+    expect(update).not.toHaveBeenCalled();
+  });
+  it('records explicit acceptance and rechecks graduation', async () => {
+    const { service, update, dispatch } = projectReview();
+    await service.review({ id: 'mentor', role: 'MENTOR' } as never, 'sub', { score: 70, status: 'GRADED', certificatePassed: true });
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ certificatePassed: true }) }));
+    expect(dispatch).toHaveBeenCalledWith({ enrollmentId: 'enrollment', studentId: 'student', courseId: 'course' });
+  });
+});

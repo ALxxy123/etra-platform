@@ -136,10 +136,10 @@ export class CourseAccessService {
     // المرشد يقيّم ويعدّل درجات طالبٍ انتهت علاقته به.
     const enrollment = await this.prisma.enrollment.findFirst({
       where: {
-        mentorId: user.id,
         studentId: submission.studentId,
         courseId: submission.assignment.courseId,
         ...activeEnrollmentWhere(),
+        AND: [{ OR: [{ mentorId: user.id }, { course: { mentorId: user.id } }] }],
       },
       select: { id: true },
     });

@@ -366,7 +366,14 @@ export class PaymentsService {
         amount,
         currency: DEFAULT_CURRENCY,
         courseId: course.id,
-        ambassadorCode: input.ambassadorCode,
+        // يُحفظ الرمز الصالح وحده: سفير نشط، ليس المشتري نفسه، ومنتج مؤهَّل.
+        ambassadorCode: input.ambassadorCode
+          ? (await this.ambassadors.attributionFor(
+              input.ambassadorCode,
+              userId,
+              course,
+            )) ?? undefined
+          : undefined,
         description: `شراء معسكر: ${course.title}`,
         metadata: { gateway: gateway.name },
         ...this.discountColumns(breakdown, applied?.couponId),
@@ -1214,6 +1221,10 @@ export class PaymentsService {
         }),
       );
     }
+    if (payment.ambassadorCode)
+      await step("إلغاء عملية السفير", () =>
+        this.ambassadors.voidSale(payment.id),
+      );
     if (accessRemoved)
       await step("إشعار الاسترداد", () =>
         this.notifications.create({
@@ -1865,6 +1876,8 @@ export class PaymentsService {
           amount: Number(payment.mentorShareAmount),
         }),
       );
+    if (payment.ambassadorCode && payment.type === "ONE_TIME")
+      await step("عملية السفير", () => this.ambassadors.recordSale(updated));
     for (const eventType of ["FIRST_PURCHASE", "PURCHASE_COUNT"] as const) {
       await step("وسام الشراء", () =>
         this.badges.dispatch({

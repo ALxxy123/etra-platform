@@ -403,6 +403,16 @@ export function AdminBootcamps() {
               onChange={(e) => set({ seats: e.target.value })}
               hint="فارغ = بلا حدّ"
             />
+            <InputField
+              id="bc-duration-hours"
+              label="ساعات المعسكر"
+              type="number"
+              min={0.25}
+              step={0.25}
+              value={form.durationHours}
+              onChange={(e) => set({ durationHours: e.target.value })}
+              hint="المدة المعتمدة التي تظهر للزائر وتُطبع في الشهادة"
+            />
           </div>
 
           <TextAreaField
@@ -586,6 +596,27 @@ export function AdminBootcamps() {
               {form.hasCertificate
                 ? "تظهر للزائر في تفاصيل المعسكر، وتُصدر للمشترك عند الإتمام."
                 : "لا تُعرض في صفحة المعسكر، ولا تُصدر شهادة لأي مشترك فيه."}
+            </span>
+          </label>
+
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              fontSize: 14,
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={form.ambassadorEligible}
+              onChange={(e) => set({ ambassadorEligible: e.target.checked })}
+            />
+            مؤهَّل لبرنامج السفراء
+            <span className="etra-small">
+              {form.ambassadorEligible
+                ? "الشراء عبر رابط سفير يُحتسب في شرائح عمولته الشهرية."
+                : "الشراء عبر روابط السفراء لا يُحتسب في عمولاتهم."}
             </span>
           </label>
 

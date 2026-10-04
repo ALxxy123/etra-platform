@@ -22,7 +22,8 @@ const priceSurfaces = [
   './adminBootcamps.tsx',
   './adminCoupons.tsx',
   './mentorScreens.tsx',
-  './ambassadorScreens.tsx',
+  './ambassadorCenter.tsx',
+  './adminAmbassadors.tsx',
 ]
 
 describe('Saudi Riyal visual policy', () => {

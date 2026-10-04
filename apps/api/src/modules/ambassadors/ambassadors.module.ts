@@ -1,9 +1,12 @@
 import { Module } from '@nestjs/common';
-import { AmbassadorsController } from './ambassadors.controller';
+import {
+  AmbassadorProgramController,
+  AmbassadorsController,
+} from './ambassadors.controller';
 import { AmbassadorsService } from './ambassadors.service';
 
 @Module({
-  controllers: [AmbassadorsController],
+  controllers: [AmbassadorsController, AmbassadorProgramController],
   providers: [AmbassadorsService],
   exports: [AmbassadorsService],
 })

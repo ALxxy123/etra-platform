@@ -16,7 +16,7 @@ A first-time visitor understands what ETRA is, sees the real published catalogue
 
 - Student: discover, buy, attend, submit, progress, and earn certificates.
 - Mentor: manage assigned cohorts, sessions, students, reviews, and content.
-- Ambassador: manage links and analytics. **Earnings are not payable today** — `recordReferral` fires only in the `SUBSCRIPTION` branch of `payments.service.ts`, and subscription purchase is refused. Public ambassador copy must therefore promise no commission until referrals are wired to one-time purchases.
+- Ambassador: any approved account (student, mentor, or ambassador role) shares a referral link (`?ref=CODE`, last click wins for 30 days). Paid, eligible bootcamp purchases count toward a **monthly tiered commission** (tiers and minimum payout are admin settings); a month settles after the refund window, refunds void the sale, and the ambassador requests payout to a Saudi IBAN. Public copy must read tiers from `/ambassador-program`, never hard-code amounts.
 - Admin: manage users, bootcamps, content, finance, operations, and settings.
 
 ## Non-Negotiable Product Rules

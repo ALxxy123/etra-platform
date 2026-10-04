@@ -142,6 +142,13 @@ describe('السياسة الأساسية', () => {
 });
 
 describe('سياسة الأذونات', () => {
+  it('allows authenticated PDF blob previews and the explicitly configured API document origin', () => {
+    const hosts = resolveCspHosts({ API_PUBLIC_URL: 'https://api.etra.test/api' });
+    const policy = buildBaseDirectives({}, hosts);
+    expect(policy['frame-src']).toContain('blob:');
+    expect(policy['frame-src']).toContain('https://api.etra.test');
+    expect(policy['frame-src']).not.toContain('*');
+  });
   /*
    * `payment=(self)` كانت تحجب Apple Pay/Google Pay داخل إطار البوابة: الإذن
    * يُمنح للأصل المُدرَج، و`self` هي إترا لا `billing.streampay.sa`.

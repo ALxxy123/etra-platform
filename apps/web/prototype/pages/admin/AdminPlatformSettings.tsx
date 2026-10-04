@@ -36,6 +36,7 @@ const SETTING_GROUP_LABELS: Record<string, string> = {
   student: "الطلاب",
   video: "المقاطع المرفوعة",
   invoice: "الفوترة",
+  ambassadors: "برنامج السفراء",
 };
 
 // ترتيب العرض: بوّابات التسجيل أولاً — هي ما يُفتح ويُغلق بتواتر، وبقيّة

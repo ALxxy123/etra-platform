@@ -19,9 +19,16 @@ describe('CertificatesService.generate', () => {
           partners: [{ type: 'PARTNERSHIP', partner: { name: '  جامعة‮ أ ', logoUrl: null } }],
         }),
       },
-      assignment: { count: vi.fn().mockResolvedValue(0) },
+      assignment: { count: vi.fn().mockResolvedValue(0), findMany: vi.fn().mockResolvedValue([]) },
+      enrollment: {
+        findFirst: vi.fn().mockResolvedValue({ id: 'enrollment-1', studentId: 'student-1', courseId: 'course-1', status: 'ACTIVE', certificateConfirmedName: 'طالب', certificateNameConfirmedAt: new Date(), course: { hasCertificate: true, isFree: true } }),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      lesson: { count: vi.fn().mockResolvedValue(1) },
+      lessonProgress: { count: vi.fn().mockResolvedValue(1) },
       user: { findUnique: vi.fn().mockResolvedValue({ fullName: 'طالب', email: '' }) },
     };
+    Object.assign(prisma, { $transaction: vi.fn(async (operation: (tx: typeof prisma) => Promise<unknown>) => operation(prisma)) });
     const notifications = { create: vi.fn() };
     const realtime = { emitToUser: vi.fn() };
     const service = new CertificatesService(
@@ -99,6 +106,7 @@ describe('CertificatesService — معسكر بلا شهادة إتمام', () =
 
   it('الإتمام التلقائي لا يُصدر شهادة ويرمي خطأً يتخطّاه الطابور', async () => {
     const prisma = {
+      enrollment: { findFirst: vi.fn().mockResolvedValue({ id: 'e', studentId: 's', courseId: 'course-1', status: 'ACTIVE', course: { hasCertificate: false } }) },
       certificate: { findUnique: vi.fn().mockResolvedValue(null), create: vi.fn() },
       course: {
         findUnique: vi.fn().mockResolvedValue({

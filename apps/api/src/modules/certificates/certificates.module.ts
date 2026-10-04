@@ -3,6 +3,7 @@ import { CertificatesController } from './certificates.controller';
 import { CertificatesProcessor } from './certificates.processor';
 import { CertificatesService } from './certificates.service';
 import { CertificateDispatcher } from './certificate.dispatcher';
+import { CertificateReconciliationService } from './certificate-reconciliation.service';
 
 // عامل الطابور يُسجَّل فقط عند تفعيل Redis (وإلا يحاول الاتصال ويغرق الكونسول)
 const queueWorkers: Provider[] =
@@ -10,7 +11,12 @@ const queueWorkers: Provider[] =
 
 @Module({
   controllers: [CertificatesController],
-  providers: [CertificatesService, CertificateDispatcher, ...queueWorkers],
+  providers: [
+    CertificatesService,
+    CertificateDispatcher,
+    CertificateReconciliationService,
+    ...queueWorkers,
+  ],
   exports: [CertificatesService, CertificateDispatcher],
 })
 export class CertificatesModule {}

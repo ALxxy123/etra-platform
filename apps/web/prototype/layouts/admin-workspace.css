@@ -1,4 +1,4 @@
-/* Admin-only refinement: shared student and mentor surfaces keep their styling. */
+/* Workspaces (admin, mentor and student) share this refinement; the ambassador surface keeps its styling. */
 .admin-workspace {
   background: #f8f7fc;
   --sidebar-width: 256px;
@@ -309,5 +309,55 @@
 @media (prefers-reduced-motion: reduce) {
   .admin-nav-heading svg {
     transition: none;
+  }
+}
+
+/*
+ * مساحة المرشد: الهوية نفسها (`admin-workspace` على الغلاف)، وهنا ما يخصّ
+ * أسطح المرشد فقط — بطاقات مسطّحة بحدود هادئة بدل الظلال الثقيلة.
+ */
+.mentor-workspace .mentor-card,
+.mentor-workspace .mentor-student-hero {
+  border: 1px solid #e5dfef;
+  border-radius: 12px;
+  box-shadow: none;
+}
+.mentor-workspace .mentor-card__head h3 {
+  font-size: 18px;
+}
+.mentor-workspace .mentor-list__item {
+  border-radius: 10px;
+  border-color: #ece7f5;
+}
+.mentor-workspace .mentor-list__item:hover {
+  border-color: #ded4f5;
+  background: #f8f5fe;
+}
+.mentor-workspace .etra-stat-card {
+  border: 1px solid #e5dfef;
+  border-radius: 12px;
+  box-shadow: none;
+}
+.mentor-workspace .etra-stat-card__value {
+  font-variant-numeric: tabular-nums;
+}
+.mentor-workspace .mentor-grid {
+  margin-block: 20px;
+}
+@media (max-width: 767px) {
+  .mentor-workspace .admin-work-queue strong {
+    width: 100%;
+  }
+  .mentor-workspace .admin-work-queue .etra-btn {
+    flex: 1 1 100%;
+  }
+}
+@media (max-width: 767px) {
+  .mentor-workspace .mentor-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .mentor-workspace .etra-stat-card {
+    padding: 16px;
   }
 }

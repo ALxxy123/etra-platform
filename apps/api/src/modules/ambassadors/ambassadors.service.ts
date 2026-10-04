@@ -1,17 +1,39 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { randomBytes } from 'node:crypto';
 import type {
   AmbassadorProfile,
   CommissionStatus,
+  Payment,
   PayoutStatus,
   Referral,
 } from '@prisma/client';
+import { REFUND_WINDOW_DAYS } from '@etra/constants';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { SettingsService } from '../settings/settings.service';
+import {
+  availableBalance,
+  isPeriodSettled,
+  nextTier,
+  normalizeAmbassadorCode,
+  normalizeSaudiIban,
+  normalizeTiers,
+  periodBounds,
+  periodSettlesAt,
+  riyadhPeriod,
+  tierAmount,
+  tierFor,
+  type AmbassadorTier,
+} from './ambassador-program';
 
 /** نصّ إشعار السفير عند كل حالة صرف. */
 const PAYOUT_NOTICE: Record<
@@ -28,16 +50,81 @@ const PAYOUT_NOTICE: Record<
   },
   FAILED: {
     title: 'تعذّر صرف العمولة',
-    message: 'لم يكتمل تحويل عمولاتك — تواصل مع الدعم',
+    message: 'لم يكتمل طلب الصرف وعاد المبلغ إلى رصيدك',
   },
 };
 
+export type ApplyInput = {
+  fullName: string;
+  phone?: string;
+  city?: string;
+  channels: string;
+  audienceSize?: string;
+  motivation: string;
+};
+
+export type BankDetailsInput = {
+  accountName: string;
+  bankName: string;
+  iban: string;
+};
+
+const money = (value: unknown) => Math.round(Number(value ?? 0) * 100) / 100;
+
+/** «سارة م.» — يكفي السفير ليعرف أن العملية حقيقية، ولا يكشف هوية المشتري. */
+export function maskBuyerName(fullName: string | null | undefined): string {
+  const parts = (fullName ?? '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'مشترٍ';
+  const [first, ...rest] = parts;
+  const last = rest.at(-1);
+  // «المطيري» ⇐ «م.» لا «ا.»: أداة التعريف ليست حرفاً مميّزاً.
+  return last ? `${first} ${last.replace(/^ال(?=.)/, '').slice(0, 1)}.` : first!;
+}
+
+function maskIban(iban: string | null | undefined): string | null {
+  return iban ? `${iban.slice(0, 4)} •••• ${iban.slice(-4)}` : null;
+}
+
 @Injectable()
 export class AmbassadorsService {
+  private readonly logger = new Logger(AmbassadorsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
+    @Optional() private readonly settings?: SettingsService,
   ) {}
+
+  // ───────────────────────────── الإعداد ─────────────────────────────
+
+  /** شروط البرنامج كما تعرضها الصفحة العامة ولوحة السفير. */
+  async programConfig(): Promise<{
+    open: boolean;
+    tiers: AmbassadorTier[];
+    minPayout: number;
+    refundWindowDays: number;
+  }> {
+    const all = this.settings ? await this.settings.getAll() : null;
+    const tiers = all
+      ? normalizeTiers(
+          ([1, 2, 3, 4] as const).map((i) => ({
+            minSales: all[`ambassadors.tier${i}.minSales`],
+            amount: all[`ambassadors.tier${i}.amount`],
+          })),
+        )
+      : normalizeTiers([
+          { minSales: 5, amount: 75 },
+          { minSales: 10, amount: 150 },
+          { minSales: 20, amount: 300 },
+          { minSales: 30, amount: 450 },
+        ]);
+    return {
+      open: all ? all['ambassadors.programOpen'] : true,
+      tiers,
+      minPayout: all ? all['ambassadors.minPayout'] : 100,
+      refundWindowDays: REFUND_WINDOW_DAYS,
+    };
+  }
 
   findByCode(code: string): Promise<AmbassadorProfile | null> {
     return this.prisma.ambassadorProfile.findFirst({
@@ -45,68 +132,351 @@ export class AmbassadorsService {
     });
   }
 
-  /**
-   * يسجّل إحالة لاشتراك جديد بعمولة ثابتة = commissionPerSubscription.
-   * يُستدعى من PaymentsService عند نجاح اشتراك بكود سفير.
-   */
-  async recordReferral(params: {
-    ambassadorId: string;
-    subscriptionId: string;
-    referredUserId: string;
-  }): Promise<Referral> {
-    const profile = await this.prisma.ambassadorProfile.findUnique({
-      where: { id: params.ambassadorId },
-    });
-    if (!profile) throw new NotFoundException('السفير غير موجود');
+  // ─────────────────────────── ربط الشراء ───────────────────────────
 
-    return this.prisma.referral.create({
+  /**
+   * الرمز الذي يُحفظ على الدفعة — أو `null`. يُرفض بصمت (لا خطأ للمشتري):
+   * رمز غير صالح أو سفير موقوف أو شراء السفير لنفسه أو منتج غير مؤهَّل.
+   * المشتري لا يتعطّل شراؤه أبداً بسبب رابط.
+   */
+  async attributionFor(
+    rawCode: unknown,
+    buyerId: string,
+    course: { ambassadorEligible?: boolean | null },
+  ): Promise<string | null> {
+    const code = normalizeAmbassadorCode(rawCode);
+    if (!code || course.ambassadorEligible === false) return null;
+    const profile = await this.findByCode(code);
+    if (!profile || profile.userId === buyerId) return null;
+    return profile.code;
+  }
+
+  /**
+   * تُستدعى من تسوية الدفعة. متكرّرة الأمان: الدفعة الواحدة عملية واحدة
+   * (`paymentId` فريد)، فإعادة التسوية بعد فشل جزئي لا تضاعف العدّ.
+   */
+  async recordSale(payment: Payment): Promise<void> {
+    if (!payment.ambassadorCode || payment.type !== 'ONE_TIME') return;
+    const amount = money(payment.amount);
+    // «المدفوعة والمحصّلة فعلاً»: الشراء المجاني بعد الخصم لا يُحتسب.
+    if (amount <= 0) return;
+    const profile = await this.prisma.ambassadorProfile.findFirst({
+      where: { code: payment.ambassadorCode, deletedAt: null },
+    });
+    if (!profile || profile.userId === payment.userId) return;
+    if (payment.courseId) {
+      const course = await this.prisma.course.findUnique({
+        where: { id: payment.courseId },
+        select: { ambassadorEligible: true },
+      });
+      if (course && !course.ambassadorEligible) return;
+    }
+    const paidAt = payment.paidAt ?? new Date();
+    const existing = await this.prisma.ambassadorSale.findUnique({
+      where: { paymentId: payment.id },
+    });
+    if (existing) return;
+    await this.prisma.ambassadorSale.create({
       data: {
-        ambassadorId: params.ambassadorId,
-        subscriptionId: params.subscriptionId,
-        referredUserId: params.referredUserId,
-        commissionAmount: profile.commissionPerSubscription,
-        status: 'PENDING',
+        ambassadorId: profile.id,
+        paymentId: payment.id,
+        buyerId: payment.userId,
+        courseId: payment.courseId,
+        amount,
+        paidAt,
+      },
+    });
+    await this.notifications.create({
+      userId: profile.userId,
+      type: 'COMMISSION',
+      title: 'عملية شراء جديدة عبر رابطك',
+      message:
+        'تُحتسب في شريحة هذا الشهر بعد انقضاء مهلة الاسترداد. تابع تقدّمك من لوحة السفير.',
+      data: { paymentId: payment.id },
+      dedupeKey: `ambassador-sale:${payment.id}`,
+    });
+  }
+
+  /**
+   * تُستدعى من استرداد الدفعة: العملية تخرج من العدّ. وإن كان شهرها قد
+   * احتُسب (معسكر مباشر يُسترد قبل انطلاقه بعد انقضاء الشهر) يُعاد حساب عمولة
+   * ذلك الشهر، فينقص الرصيد — وما صُرف زيادةً يُقتطع من العمولات القادمة.
+   */
+  async voidSale(paymentId: string): Promise<void> {
+    const sale = await this.prisma.ambassadorSale.findUnique({
+      where: { paymentId },
+    });
+    if (!sale || sale.status === 'VOIDED') return;
+    await this.prisma.ambassadorSale.update({
+      where: { id: sale.id },
+      data: { status: 'VOIDED', voidedAt: new Date() },
+    });
+    const period = riyadhPeriod(sale.paidAt);
+    const earning = await this.prisma.ambassadorEarning.findUnique({
+      where: { ambassadorId_period: { ambassadorId: sale.ambassadorId, period } },
+    });
+    if (!earning) return;
+    const { tiers } = await this.programConfig();
+    const count = await this.countActiveSales(sale.ambassadorId, period);
+    await this.prisma.ambassadorEarning.update({
+      where: { id: earning.id },
+      data: { qualifiedSales: count, amount: tierAmount(count, tiers) },
+    });
+  }
+
+  private countActiveSales(ambassadorId: string, period: string) {
+    const { start, end } = periodBounds(period);
+    return this.prisma.ambassadorSale.count({
+      where: {
+        ambassadorId,
+        status: 'ACTIVE',
+        paidAt: { gte: start, lt: end },
       },
     });
   }
 
-  /** لوحة السفير: إجمالي المشتركين (نشط + ملغى) والأرباح المستحقة */
-  async getDashboard(userId: string) {
-    const profile = await this.requireProfile(userId);
+  // ───────────────────────── احتساب الشهور ─────────────────────────
 
-    const [total, active, cancelled, pendingAgg, paidAgg] = await this.prisma.$transaction([
-      this.prisma.referral.count({ where: { ambassadorId: profile.id } }),
-      this.prisma.referral.count({
-        where: { ambassadorId: profile.id, subscription: { status: 'ACTIVE' } },
+  /**
+   * يحتسب كل شهر انقضت مهلة استرداد آخر يوم فيه ولم يُحتسب بعد. متكرّر
+   * الأمان: الصفّ فريد بالسفير والشهر، فتشغيله مرتين لا يضاعف شيئاً.
+   */
+  async finalizeSettledPeriods(now = new Date()): Promise<number> {
+    const { tiers } = await this.programConfig();
+    // كل عملية قبل بداية الشهر الذي يحوي (الآن − المهلة) تنتمي لشهر مستحق.
+    const boundary = periodBounds(
+      riyadhPeriod(new Date(now.getTime() - REFUND_WINDOW_DAYS * 86_400_000)),
+    ).start;
+    const sales = await this.prisma.ambassadorSale.findMany({
+      where: { status: 'ACTIVE', paidAt: { lt: boundary } },
+      select: { ambassadorId: true, paidAt: true },
+    });
+    const counts = new Map<string, number>();
+    for (const sale of sales) {
+      const key = `${sale.ambassadorId}|${riyadhPeriod(sale.paidAt)}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    if (!counts.size) return 0;
+    const existing = await this.prisma.ambassadorEarning.findMany({
+      where: { ambassadorId: { in: [...new Set(sales.map((s) => s.ambassadorId))] } },
+      select: { ambassadorId: true, period: true },
+    });
+    const done = new Set(existing.map((e) => `${e.ambassadorId}|${e.period}`));
+    let created = 0;
+    for (const [key, count] of counts) {
+      if (done.has(key)) continue;
+      const [ambassadorId, period] = key.split('|') as [string, string];
+      if (!isPeriodSettled(period, REFUND_WINDOW_DAYS, now)) continue;
+      const amount = tierAmount(count, tiers);
+      const row = await this.prisma.ambassadorEarning.createMany({
+        data: [{ ambassadorId, period, qualifiedSales: count, amount }],
+        skipDuplicates: true,
+      });
+      if (!row.count) continue;
+      created += 1;
+      const profile = await this.prisma.ambassadorProfile.findUnique({
+        where: { id: ambassadorId },
+        select: { userId: true },
+      });
+      if (profile)
+        await this.notifications.create({
+          userId: profile.userId,
+          type: 'COMMISSION',
+          title: amount > 0 ? 'أُضيفت عمولة شهرية إلى رصيدك' : 'اكتمل احتساب شهرك',
+          message:
+            amount > 0
+              ? `حقّقت ${count} عملية مؤهَّلة في ${period} وأُضيف ${amount} ر.س إلى رصيدك القابل للصرف.`
+              : `حقّقت ${count} عملية مؤهَّلة في ${period}، ولم تبلغ أول شريحة بعد. استمر!`,
+          data: { period },
+          dedupeKey: `ambassador-earning:${ambassadorId}:${period}`,
+        });
+    }
+    return created;
+  }
+
+  @Cron(CronExpression.EVERY_HOUR, { name: 'ambassador-earnings' })
+  async finalizeOnSchedule(): Promise<void> {
+    try {
+      const created = await this.finalizeSettledPeriods();
+      if (created) this.logger.log(`احتُسبت ${created} عمولة شهرية للسفراء`);
+    } catch (error) {
+      this.logger.error(`تعذّر احتساب عمولات السفراء: ${String(error)}`);
+    }
+  }
+
+  // ─────────────────────────── السفير نفسه ───────────────────────────
+
+  /** حالة المستخدم في البرنامج: سفير، أو صاحب طلب، أو لا شيء. */
+  async myStatus(userId: string) {
+    const [profile, application, config] = await Promise.all([
+      this.prisma.ambassadorProfile.findUnique({ where: { userId } }),
+      this.prisma.ambassadorApplication.findFirst({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, status: true, reviewNote: true, createdAt: true },
       }),
-      this.prisma.referral.count({
-        where: {
-          ambassadorId: profile.id,
-          subscription: { status: 'CANCELLED' },
-        },
-      }),
-      this.prisma.referral.aggregate({
-        where: { ambassadorId: profile.id, status: { in: ['PENDING', 'APPROVED'] } },
-        _sum: { commissionAmount: true },
-      }),
-      this.prisma.referral.aggregate({
-        where: { ambassadorId: profile.id, status: 'PAID' },
-        _sum: { commissionAmount: true },
-      }),
+      this.programConfig(),
     ]);
-
     return {
-      code: profile.code,
-      commissionPerSubscription: profile.commissionPerSubscription,
-      totalReferrals: total,
-      activeReferrals: active,
-      cancelledReferrals: cancelled, // تبقى للتاريخ المالي
-      pendingEarnings: pendingAgg._sum.commissionAmount ?? 0,
-      paidEarnings: paidAgg._sum.commissionAmount ?? 0,
+      isAmbassador: Boolean(profile && profile.isActive && !profile.deletedAt),
+      suspended: Boolean(profile && (!profile.isActive || profile.deletedAt)),
+      code: profile && profile.isActive ? profile.code : null,
+      application,
+      programOpen: config.open,
     };
   }
 
-  /** قائمة كل من اشترك عبر السفير (نشط وملغى) */
+  async apply(userId: string, input: ApplyInput) {
+    const config = await this.programConfig();
+    if (!config.open) {
+      throw new BadRequestException('استقبال طلبات السفراء متوقف حالياً');
+    }
+    const profile = await this.prisma.ambassadorProfile.findUnique({
+      where: { userId },
+    });
+    if (profile && !profile.deletedAt) {
+      throw new ConflictException('أنت سفير في البرنامج بالفعل');
+    }
+    const pending = await this.prisma.ambassadorApplication.findFirst({
+      where: { userId, status: 'PENDING' },
+    });
+    if (pending) throw new ConflictException('طلبك قيد المراجعة بالفعل');
+    const application = await this.prisma.ambassadorApplication.create({
+      data: { userId, ...input },
+    });
+    await this.notifications.notifyAdmins({
+      type: 'SYSTEM',
+      title: 'طلب انضمام جديد لبرنامج السفراء',
+      message: `${input.fullName} يطلب الانضمام كسفير.`,
+      data: { applicationId: application.id },
+      dedupeKey: `ambassador-application:${application.id}`,
+    });
+    return application;
+  }
+
+  async getDashboard(userId: string, now = new Date()) {
+    const profile = await this.requireProfile(userId);
+    // حساب ما استحقّ قبل القراءة: السفير لا ينتظر دورة المؤقّت ليرى رصيده.
+    await this.finalizeSettledPeriods(now).catch((error: unknown) =>
+      this.logger.error(`احتساب العمولات عند القراءة: ${String(error)}`),
+    );
+    const config = await this.programConfig();
+    const currentPeriod = riyadhPeriod(now);
+    const previousPeriod = riyadhPeriod(
+      new Date(periodBounds(currentPeriod).start.getTime() - 1),
+    );
+    const [currentCount, previousCount, earnings, payouts, totals, legacy] =
+      await Promise.all([
+        this.countActiveSales(profile.id, currentPeriod),
+        this.countActiveSales(profile.id, previousPeriod),
+        this.prisma.ambassadorEarning.findMany({
+          where: { ambassadorId: profile.id },
+          select: { amount: true, period: true },
+        }),
+        this.prisma.ambassadorPayout.findMany({
+          where: { ambassadorId: profile.id },
+          select: { amount: true, status: true },
+        }),
+        this.prisma.ambassadorSale.groupBy({
+          by: ['status'],
+          where: { ambassadorId: profile.id },
+          _count: { _all: true },
+        }),
+        this.prisma.referral.count({ where: { ambassadorId: profile.id } }),
+      ]);
+    const earned = earnings.reduce((sum, row) => sum + money(row.amount), 0);
+    const payoutRows = payouts.map((p) => ({
+      amount: money(p.amount),
+      status: p.status,
+    }));
+    const paid = payoutRows
+      .filter((p) => p.status === 'PAID')
+      .reduce((sum, p) => sum + p.amount, 0);
+    const inFlight = payoutRows
+      .filter((p) => p.status === 'PENDING' || p.status === 'PROCESSING')
+      .reduce((sum, p) => sum + p.amount, 0);
+    const previousSettled = isPeriodSettled(
+      previousPeriod,
+      config.refundWindowDays,
+      now,
+    );
+    const reached = tierFor(currentCount, config.tiers);
+    const upcoming = nextTier(currentCount, config.tiers);
+    return {
+      code: profile.code,
+      isActive: profile.isActive,
+      tiers: config.tiers,
+      minPayout: config.minPayout,
+      refundWindowDays: config.refundWindowDays,
+      currentPeriod: {
+        period: currentPeriod,
+        qualifiedSales: currentCount,
+        tierAmount: reached?.amount ?? 0,
+        nextTier: upcoming
+          ? { minSales: upcoming.tier.minSales, amount: upcoming.tier.amount, remaining: upcoming.remaining }
+          : null,
+        settlesAt: periodSettlesAt(currentPeriod, config.refundWindowDays),
+      },
+      // الشهر الماضي ما زال داخل مهلة الاسترداد في أيامه الأولى.
+      pendingPeriod: previousSettled
+        ? null
+        : {
+            period: previousPeriod,
+            qualifiedSales: previousCount,
+            tierAmount: tierAmount(previousCount, config.tiers),
+            settlesAt: periodSettlesAt(previousPeriod, config.refundWindowDays),
+          },
+      totals: {
+        activeSales: totals.find((t) => t.status === 'ACTIVE')?._count._all ?? 0,
+        voidedSales: totals.find((t) => t.status === 'VOIDED')?._count._all ?? 0,
+        legacyReferrals: legacy,
+      },
+      balance: {
+        earned: money(earned),
+        paid: money(paid),
+        inFlight: money(inFlight),
+        available: availableBalance(earned, payoutRows),
+      },
+      bank: {
+        accountName: profile.payoutAccountName,
+        bankName: profile.payoutBankName,
+        iban: maskIban(profile.payoutIban),
+        complete: Boolean(
+          profile.payoutAccountName && profile.payoutBankName && profile.payoutIban,
+        ),
+      },
+    };
+  }
+
+  /** عمليات الشراء عبر رابط السفير، الأحدث أولاً، بلا هوية المشتري. */
+  async listSales(userId: string) {
+    const profile = await this.requireProfile(userId);
+    const sales = await this.prisma.ambassadorSale.findMany({
+      where: { ambassadorId: profile.id },
+      orderBy: { paidAt: 'desc' },
+      take: 200,
+      include: { payment: { select: { user: { select: { fullName: true } } } } },
+    });
+    const titles = await this.courseTitles(sales.map((s) => s.courseId));
+    return sales.map((sale) => ({
+      id: sale.id,
+      period: riyadhPeriod(sale.paidAt),
+      paidAt: sale.paidAt,
+      status: sale.status,
+      courseTitle: sale.courseId ? titles.get(sale.courseId) ?? null : null,
+      buyer: maskBuyerName(sale.payment.user?.fullName),
+    }));
+  }
+
+  async listEarnings(userId: string) {
+    const profile = await this.requireProfile(userId);
+    return this.prisma.ambassadorEarning.findMany({
+      where: { ambassadorId: profile.id },
+      orderBy: { period: 'desc' },
+    });
+  }
+
+  /** الإحالات القديمة (اشتراكات) — تبقى للتاريخ المالي. */
   async listReferrals(userId: string) {
     const profile = await this.requireProfile(userId);
     return this.prisma.referral.findMany({
@@ -130,15 +500,262 @@ export class AmbassadorsService {
     return this.prisma.ambassadorPayout.findMany({
       where: { ambassadorId: profile.id },
       orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        amount: true,
+        currency: true,
+        status: true,
+        reference: true,
+        note: true,
+        iban: true,
+        paidAt: true,
+        createdAt: true,
+      },
+    }).then((rows) => rows.map((row) => ({ ...row, iban: maskIban(row.iban) })));
+  }
+
+  async updateBankDetails(userId: string, input: BankDetailsInput) {
+    const profile = await this.requireProfile(userId);
+    const iban = normalizeSaudiIban(input.iban);
+    if (!iban) {
+      throw new BadRequestException(
+        'رقم الآيبان غير صحيح — يبدأ بـ SA ويليه ٢٢ رقماً',
+      );
+    }
+    await this.prisma.ambassadorProfile.update({
+      where: { id: profile.id },
+      data: {
+        payoutAccountName: input.accountName.trim(),
+        payoutBankName: input.bankName.trim(),
+        payoutIban: iban,
+      },
+    });
+    return { saved: true, iban: maskIban(iban) };
+  }
+
+  /**
+   * طلب صرف الرصيد المتاح كاملاً. قفل استشاري على السفير يمنع طلبين
+   * متزامنين من حجز الرصيد نفسه مرتين.
+   */
+  async requestPayout(userId: string) {
+    const profile = await this.requireProfile(userId);
+    if (!profile.isActive) throw new ForbiddenException('حساب السفير موقوف');
+    if (!profile.payoutIban || !profile.payoutAccountName || !profile.payoutBankName) {
+      throw new BadRequestException('أضف بيانات حسابك البنكي أولاً');
+    }
+    await this.finalizeSettledPeriods().catch(() => undefined);
+    const { minPayout } = await this.programConfig();
+    const payout = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${profile.id}))`;
+      const open = await tx.ambassadorPayout.count({
+        where: { ambassadorId: profile.id, status: { in: ['PENDING', 'PROCESSING'] } },
+      });
+      if (open) throw new ConflictException('لديك طلب صرف قيد المعالجة');
+      const [earnings, payouts] = await Promise.all([
+        tx.ambassadorEarning.findMany({
+          where: { ambassadorId: profile.id },
+          select: { amount: true },
+        }),
+        tx.ambassadorPayout.findMany({
+          where: { ambassadorId: profile.id },
+          select: { amount: true, status: true },
+        }),
+      ]);
+      const earned = earnings.reduce((sum, row) => sum + money(row.amount), 0);
+      const available = availableBalance(
+        earned,
+        payouts.map((p) => ({ amount: money(p.amount), status: p.status })),
+      );
+      if (available < minPayout || available <= 0) {
+        throw new BadRequestException(
+          `أقل مبلغ للصرف ${minPayout} ر.س — رصيدك المتاح ${available} ر.س`,
+        );
+      }
+      return tx.ambassadorPayout.create({
+        data: {
+          ambassadorId: profile.id,
+          amount: available,
+          status: 'PENDING',
+          accountName: profile.payoutAccountName,
+          bankName: profile.payoutBankName,
+          iban: profile.payoutIban,
+        },
+      });
+    });
+    await this.notifications.notifyAdmins({
+      type: 'COMMISSION',
+      title: 'طلب صرف عمولة سفير',
+      message: `طلب صرف بمبلغ ${money(payout.amount)} ر.س بانتظار التحويل.`,
+      data: { payoutId: payout.id },
+      dedupeKey: `ambassador-payout:${payout.id}`,
+    });
+    return payout;
+  }
+
+  // ───────────────────────────── الأدمن ─────────────────────────────
+
+  listApplications(status?: string) {
+    const valid = ['PENDING', 'APPROVED', 'REJECTED'];
+    return this.prisma.ambassadorApplication.findMany({
+      where: status && valid.includes(status) ? { status: status as 'PENDING' } : {},
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      include: { user: { select: { email: true, role: true, fullName: true } } },
     });
   }
 
   /**
-   * إحالات كل السفراء — للأدمن وحده.
-   *
-   * محدودة بـ٢٠٠ كأخواتها: صفحة إدارية تُقرأ بالعين لا تُستهلك آلياً، وقائمة
-   * بلا سقف تصير بطيئة بصمت مع نموّ المنصة.
+   * القبول ينشئ ملف السفير ورمزه **دون تغيير دور الحساب**: الطالب يبقى
+   * طالباً بمعسكراته ويصل لوحة السفير من حسابه نفسه.
    */
+  async reviewApplication(
+    id: string,
+    decision: 'APPROVED' | 'REJECTED',
+    note: string | undefined,
+    adminId: string,
+  ) {
+    const application = await this.prisma.ambassadorApplication.findUnique({
+      where: { id },
+    });
+    if (!application) throw new NotFoundException('الطلب غير موجود');
+    if (application.status !== 'PENDING') {
+      throw new BadRequestException('رُوجع هذا الطلب مسبقاً');
+    }
+    if (decision === 'REJECTED' && !note?.trim()) {
+      throw new BadRequestException('اكتب سبب الاعتذار ليصل إلى المتقدّم');
+    }
+    const code = decision === 'APPROVED' ? await this.generateCode() : null;
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (code) {
+        await tx.ambassadorProfile.upsert({
+          where: { userId: application.userId },
+          update: { isActive: true, deletedAt: null },
+          create: { userId: application.userId, code },
+        });
+      }
+      return tx.ambassadorApplication.update({
+        where: { id },
+        data: {
+          status: decision,
+          reviewNote: note?.trim() || null,
+          reviewedById: adminId,
+          reviewedAt: new Date(),
+        },
+      });
+    });
+    await this.notifications.create({
+      userId: application.userId,
+      type: 'SYSTEM',
+      title:
+        decision === 'APPROVED'
+          ? 'مرحباً بك سفيراً لإترا 🎉'
+          : 'بخصوص طلب الانضمام لبرنامج السفراء',
+      message:
+        decision === 'APPROVED'
+          ? 'قُبل طلبك. رابطك الخاص جاهز في لوحة السفير — شاركه وابدأ رحلتك.'
+          : `نعتذر عن قبول الطلب حالياً: ${note!.trim()}`,
+      data: { applicationId: id },
+      dedupeKey: `ambassador-application:${id}:${decision}`,
+    });
+    return updated;
+  }
+
+  /** السفراء مع أرقامهم — للأدمن. */
+  async adminOverview(now = new Date()) {
+    await this.finalizeSettledPeriods(now).catch(() => undefined);
+    const period = riyadhPeriod(now);
+    const { start, end } = periodBounds(period);
+    const profiles = await this.prisma.ambassadorProfile.findMany({
+      where: { deletedAt: null },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      include: { user: { select: { fullName: true, email: true, role: true } } },
+    });
+    const ids = profiles.map((p) => p.id);
+    const [monthSales, allSales, earnings, payouts] = await Promise.all([
+      this.prisma.ambassadorSale.groupBy({
+        by: ['ambassadorId'],
+        where: { ambassadorId: { in: ids }, status: 'ACTIVE', paidAt: { gte: start, lt: end } },
+        _count: { _all: true },
+      }),
+      this.prisma.ambassadorSale.groupBy({
+        by: ['ambassadorId'],
+        where: { ambassadorId: { in: ids }, status: 'ACTIVE' },
+        _count: { _all: true },
+      }),
+      this.prisma.ambassadorEarning.groupBy({
+        by: ['ambassadorId'],
+        where: { ambassadorId: { in: ids } },
+        _sum: { amount: true },
+      }),
+      this.prisma.ambassadorPayout.findMany({
+        where: { ambassadorId: { in: ids } },
+        select: { ambassadorId: true, amount: true, status: true },
+      }),
+    ]);
+    const { tiers } = await this.programConfig();
+    return profiles.map((profile) => {
+      const mine = payouts
+        .filter((p) => p.ambassadorId === profile.id)
+        .map((p) => ({ amount: money(p.amount), status: p.status }));
+      const earned = money(
+        earnings.find((e) => e.ambassadorId === profile.id)?._sum.amount,
+      );
+      const month = monthSales.find((s) => s.ambassadorId === profile.id)?._count._all ?? 0;
+      return {
+        id: profile.id,
+        userId: profile.userId,
+        code: profile.code,
+        isActive: profile.isActive,
+        createdAt: profile.createdAt,
+        user: profile.user,
+        monthSales: month,
+        monthTierAmount: tierAmount(month, tiers),
+        totalSales: allSales.find((s) => s.ambassadorId === profile.id)?._count._all ?? 0,
+        earned,
+        paid: money(mine.filter((p) => p.status === 'PAID').reduce((s, p) => s + p.amount, 0)),
+        available: availableBalance(earned, mine),
+        bankComplete: Boolean(profile.payoutIban),
+      };
+    });
+  }
+
+  async setProfileActive(id: string, isActive: boolean) {
+    const profile = await this.prisma.ambassadorProfile.findUnique({ where: { id } });
+    if (!profile) throw new NotFoundException('السفير غير موجود');
+    return this.prisma.ambassadorProfile.update({
+      where: { id },
+      data: { isActive },
+      select: { id: true, isActive: true },
+    });
+  }
+
+  async listSalesForAdmin() {
+    const sales = await this.prisma.ambassadorSale.findMany({
+      orderBy: { paidAt: 'desc' },
+      take: 300,
+      include: {
+        ambassador: {
+          select: { code: true, user: { select: { fullName: true } } },
+        },
+        payment: { select: { user: { select: { fullName: true, email: true } } } },
+      },
+    });
+    const titles = await this.courseTitles(sales.map((s) => s.courseId));
+    return sales.map((sale) => ({
+      id: sale.id,
+      paymentId: sale.paymentId,
+      period: riyadhPeriod(sale.paidAt),
+      paidAt: sale.paidAt,
+      amount: money(sale.amount),
+      status: sale.status,
+      courseTitle: sale.courseId ? titles.get(sale.courseId) ?? null : null,
+      ambassador: sale.ambassador,
+      buyer: sale.payment.user,
+    }));
+  }
+
+  /** إحالات الاشتراكات القديمة — للأدمن وحده. */
   listReferralsForAdmin() {
     return this.prisma.referral.findMany({
       orderBy: { createdAt: 'desc' },
@@ -162,11 +779,7 @@ export class AmbassadorsService {
     });
   }
 
-  /**
-   * ملفّات السفراء للأدمن — محدودة بـ٢٠٠ كأخواتها (`listReferralsForAdmin`
-   * و`listPayoutsForAdmin`). كانت وحدها بلا سقف، وقائمة بلا سقف تصير بطيئة
-   * بصمت مع نموّ المنصة.
-   */
+  /** ملفّات السفراء للأدمن — محدودة بـ٢٠٠ كأخواتها. */
   listProfilesForAdmin() {
     return this.prisma.ambassadorProfile.findMany({
       where: { deletedAt: null },
@@ -193,6 +806,7 @@ export class AmbassadorsService {
     });
   }
 
+  /** دفعة يدوية يُنشئها الأدمن (تعويض أو تسوية خارج الشرائح). */
   async createPayout(params: {
     ambassadorId: string;
     amount: number;
@@ -209,11 +823,14 @@ export class AmbassadorsService {
         amount: params.amount,
         reference: params.reference,
         status: 'PENDING',
+        accountName: profile.payoutAccountName,
+        bankName: profile.payoutBankName,
+        iban: profile.payoutIban,
       },
     });
   }
 
-  /** كل طلبات الصرف للأدمن، الأحدث أولاً، مع اسم السفير. */
+  /** كل طلبات الصرف للأدمن، الأحدث أولاً، مع اسم السفير ووجهة التحويل. */
   listPayoutsForAdmin() {
     return this.prisma.ambassadorPayout.findMany({
       orderBy: { createdAt: 'desc' },
@@ -222,6 +839,7 @@ export class AmbassadorsService {
         ambassador: {
           select: {
             id: true,
+            code: true,
             user: { select: { fullName: true, email: true } },
           },
         },
@@ -230,12 +848,13 @@ export class AmbassadorsService {
   }
 
   /**
-   * تغيير حالة طلب صرف. PAID نهائية: لا يُعاد فتحها ولا يُعاد الإشعار،
-   * فسجل الصرف جزء من التاريخ المالي.
+   * تغيير حالة طلب صرف. PAID نهائية ولا تتمّ بلا مرجع تحويل؛ والرفض يحتاج
+   * سبباً يصل السفير، ويعيد المبلغ إلى رصيده تلقائياً.
    */
   async updatePayoutStatus(
     payoutId: string,
     status: Extract<PayoutStatus, 'PROCESSING' | 'PAID' | 'FAILED'>,
+    extra: { reference?: string; note?: string } = {},
   ) {
     const payout = await this.prisma.ambassadorPayout.findUnique({
       where: { id: payoutId },
@@ -245,28 +864,97 @@ export class AmbassadorsService {
     if (payout.status === 'PAID') {
       throw new BadRequestException('الطلب مدفوع مسبقاً ولا يُعدَّل');
     }
+    if (payout.status === 'FAILED') {
+      throw new BadRequestException('الطلب مرفوض ولا يُعاد فتحه — يطلب السفير صرفاً جديداً');
+    }
+    const reference = extra.reference?.trim() || payout.reference;
+    if (status === 'PAID' && !reference) {
+      throw new BadRequestException('أدخل مرجع التحويل البنكي');
+    }
+    if (status === 'FAILED' && !extra.note?.trim()) {
+      throw new BadRequestException('اكتب سبب رفض الطلب');
+    }
 
     const updated = await this.prisma.ambassadorPayout.update({
       where: { id: payoutId },
-      data: { status, paidAt: status === 'PAID' ? new Date() : null },
+      data: {
+        status,
+        reference,
+        note: extra.note?.trim() || payout.note,
+        paidAt: status === 'PAID' ? new Date() : null,
+      },
     });
 
     await this.notifications.create({
       userId: payout.ambassador.userId,
       type: 'COMMISSION',
       title: PAYOUT_NOTICE[status].title,
-      message: `${PAYOUT_NOTICE[status].message} (${Number(payout.amount)} ${payout.currency})`,
+      message: `${PAYOUT_NOTICE[status].message} (${Number(payout.amount)} ${payout.currency})${
+        status === 'FAILED' ? ` — ${extra.note!.trim()}` : ''
+      }`,
       data: { payoutId },
+      dedupeKey: `ambassador-payout:${payoutId}:${status}`,
     });
 
     return updated;
+  }
+
+  // ───────────────────────────── مساعدات ─────────────────────────────
+
+  private async courseTitles(ids: Array<string | null>) {
+    const unique = [...new Set(ids.filter((id): id is string => Boolean(id)))];
+    if (!unique.length) return new Map<string, string>();
+    const rows = await this.prisma.course.findMany({
+      where: { id: { in: unique } },
+      select: { id: true, title: true },
+    });
+    return new Map(rows.map((row) => [row.id, row.title]));
+  }
+
+  private async generateCode(): Promise<string> {
+    for (let i = 0; i < 5; i++) {
+      const code = `ETRA${randomBytes(3).toString('hex').toUpperCase()}`;
+      const exists = await this.prisma.ambassadorProfile.findUnique({
+        where: { code },
+      });
+      if (!exists) return code;
+    }
+    return `ETRA${Date.now().toString(36).toUpperCase()}`;
   }
 
   private async requireProfile(userId: string): Promise<AmbassadorProfile> {
     const profile = await this.prisma.ambassadorProfile.findUnique({
       where: { userId },
     });
-    if (!profile) throw new ForbiddenException('لا تملك ملف سفير');
+    if (!profile || profile.deletedAt) {
+      throw new ForbiddenException('لا تملك ملف سفير');
+    }
     return profile;
+  }
+
+  /**
+   * يسجّل إحالة لاشتراك جديد بعمولة ثابتة = commissionPerSubscription.
+   * يُستدعى من PaymentsService عند نجاح اشتراك بكود سفير (بيع الاشتراك
+   * موقوف اليوم، فيبقى للتاريخ).
+   */
+  async recordReferral(params: {
+    ambassadorId: string;
+    subscriptionId: string;
+    referredUserId: string;
+  }): Promise<Referral> {
+    const profile = await this.prisma.ambassadorProfile.findUnique({
+      where: { id: params.ambassadorId },
+    });
+    if (!profile) throw new NotFoundException('السفير غير موجود');
+
+    return this.prisma.referral.create({
+      data: {
+        ambassadorId: params.ambassadorId,
+        subscriptionId: params.subscriptionId,
+        referredUserId: params.referredUserId,
+        commissionAmount: profile.commissionPerSubscription,
+        status: 'PENDING',
+      },
+    });
   }
 }

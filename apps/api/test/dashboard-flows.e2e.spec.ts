@@ -230,16 +230,14 @@ describeE2E("عقود لوحات التحكم حسب الدور (e2e)", () => {
     ).expect(200);
     const data = unwrap<{
       code: string;
-      totalReferrals: number;
-      pendingEarnings: number;
-      paidEarnings: number;
+      currentPeriod: { qualifiedSales: number; tierAmount: number };
+      balance: { earned: number; paid: number; available: number };
+      tiers: Array<{ minSales: number; amount: number }>;
     }>(ambassador.body);
     expect(data.code).toMatch(/^ETRA/);
-    expect(data).toMatchObject({
-      totalReferrals: 0,
-      pendingEarnings: 0,
-      paidEarnings: 0,
-    });
+    expect(data.currentPeriod).toMatchObject({ qualifiedSales: 0, tierAmount: 0 });
+    expect(data.balance).toMatchObject({ earned: 0, paid: 0, available: 0 });
+    expect(data.tiers[0]).toEqual({ minSales: 5, amount: 75 });
   });
 
   it("ينفذ تسليم الطالب ومراجعة المرشد عبر نفس عقود اللوحتين", async () => {

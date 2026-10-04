@@ -1,0 +1,2 @@
+ALTER TABLE "enrollments" ADD COLUMN "certificateConfirmedName" TEXT, ADD COLUMN "certificateNameConfirmedAt" TIMESTAMP(3), ADD COLUMN "certificateReadyNotifiedAt" TIMESTAMP(3), ADD COLUMN "certificateManualPending" BOOLEAN NOT NULL DEFAULT false, ADD COLUMN "certificatePendingPdf" BYTEA, ADD COLUMN "certificatePendingUploadedById" UUID;
+ALTER TABLE "assignment_submissions" ADD COLUMN "certificatePassed" BOOLEAN;

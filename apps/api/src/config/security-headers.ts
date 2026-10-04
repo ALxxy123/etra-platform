@@ -217,6 +217,9 @@ export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
    * `https://streampay.sa` وحدها — القفزة الأولى فقط.
    */
   const frame = unique([
+    // Actual student certificates can be served by a separate configured API.
+    originOf(env.API_PUBLIC_URL),
+    originOf(env.NEXT_PUBLIC_API_URL),
     // نطاق سكربت الـSDK…
     'https://stream-embed.streampay.sa',
     // …والقفزة الأولى: SDK يضع `src` = رابط الدفع كما ردّته البوابة.
@@ -275,7 +278,7 @@ export function buildBaseDirectives(
     'font-src': ["'self'", 'data:'],
     'connect-src': ["'self'", ...hosts.connect],
     'media-src': ["'self'", 'blob:', ...hosts.img],
-    'frame-src': ["'self'", ...hosts.frame],
+    'frame-src': ["'self'", 'blob:', ...hosts.frame],
     'worker-src': ["'self'", 'blob:'],
     'manifest-src': ["'self'"],
     'object-src': ["'none'"],

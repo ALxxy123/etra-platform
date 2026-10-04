@@ -35,6 +35,7 @@ export const submitAssignmentSchema = z
   });
 
 export const reviewSubmissionSchema = z.object({
+  certificatePassed: z.boolean().optional(),
   score: z.number().int().min(0).max(1000),
   feedback: z.string().max(5_000).optional(),
   status: z.enum(['REVIEWED', 'GRADED', 'RETURNED']).default('GRADED'),

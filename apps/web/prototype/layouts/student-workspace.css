@@ -1,0 +1,339 @@
+/*
+ * مساحة الطالب — طبقة تجربة فوق هوية مساحات العمل (`admin-workspace.css`).
+ * كل القواعد محصورة في `.student-workspace`، فلا تمسّ لوحات الأدوار الأخرى،
+ * ولا تُخفي أي محتوى: تغيّر العرض وحده.
+ */
+.student-workspace {
+  --student-ink: #241e32;
+  --student-muted: #6b6480;
+  --student-brand: #5234b7;
+  --student-brand-2: #9e59cd;
+  --student-line: #e7e1f2;
+  --student-soft: #f6f2fd;
+  background:
+    radial-gradient(1200px 420px at 100% -10%, rgba(158, 89, 205, 0.08), transparent 60%),
+    #f8f7fc;
+}
+
+/* ───── الشريط الجانبي: مؤشّر واضح للصفحة الحالية ───── */
+.student-workspace .dash-sidebar__link {
+  position: relative;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+.student-workspace .dash-sidebar__link--active {
+  background: linear-gradient(90deg, #f1ebff 0%, #ebe3fb 100%);
+  font-weight: var(--fw-bold);
+}
+.student-workspace .dash-sidebar__link--active::before {
+  content: '';
+  position: absolute;
+  inset-block: 9px;
+  inset-inline-start: -14px;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(180deg, var(--student-brand), var(--student-brand-2));
+}
+
+/* ───── رأس كل صفحة: بطاقة واحدة بالهوية نفسها في كل الأقسام ───── */
+.student-workspace :is(
+    .student-page__header,
+    .student-bootcamps__head,
+    .student-bootcamp__head,
+    .student-invoices__head,
+    .etra-page-header
+  ) {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  margin-bottom: 22px;
+  padding: clamp(20px, 2.6vw, 28px) clamp(20px, 3vw, 32px);
+  border: 1px solid var(--student-line);
+  border-radius: 20px;
+  background:
+    linear-gradient(110deg, #ffffff 0%, #ffffff 55%, #f3edfe 100%);
+  box-shadow: 0 1px 2px rgba(36, 30, 50, 0.04);
+}
+.student-workspace :is(
+    .student-page__header,
+    .student-bootcamps__head,
+    .student-bootcamp__head,
+    .student-invoices__head,
+    .etra-page-header
+  )::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset-block-start: -90px;
+  inset-inline-end: -70px;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(158, 89, 205, 0.1), transparent 70%);
+}
+.student-workspace :is(
+    .student-page__header,
+    .student-bootcamps__head,
+    .student-bootcamp__head,
+    .student-invoices__head,
+    .etra-page-header
+  )::before {
+  content: '';
+  position: absolute;
+  inset-block: 22px;
+  inset-inline-start: 0;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(180deg, var(--student-brand), var(--student-brand-2));
+}
+.student-workspace :is(.student-page__header, .student-bootcamps__head, .student-bootcamp__head, .student-invoices__head) h1,
+.student-workspace .etra-page-header h1 {
+  margin: 0;
+  color: var(--student-ink);
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 800;
+  line-height: 1.35;
+}
+.student-workspace .student-page__eyebrow {
+  display: inline-flex;
+  margin-bottom: 8px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #f1ebff;
+  color: var(--student-brand);
+  font-size: 12px;
+  font-weight: 700;
+}
+.student-workspace :is(.student-bootcamps__head, .student-invoices__head) p,
+.student-workspace .etra-page-header p,
+.student-workspace .student-portfolio__intro {
+  max-width: 720px;
+  color: var(--student-muted);
+  line-height: 1.8;
+}
+
+/* الرئيسية لها بطاقة الخطوة التالية — رأسها يبقى خفيفاً بلا بطاقة. */
+.student-workspace .student-page:has(.student-daily-focus) > .student-page__header {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+.student-workspace .student-page:has(.student-daily-focus) > .student-page__header::before,
+.student-workspace .student-page:has(.student-daily-focus) > .student-page__header::after {
+  display: none;
+}
+
+/* ───── البطاقات والقوائم ───── */
+.student-workspace .student-panel {
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.student-workspace .student-panel:not(.student-daily-focus):hover {
+  border-color: #dcd2f1;
+  box-shadow: 0 10px 30px rgba(82, 52, 183, 0.07);
+}
+.student-workspace :is(.student-list-item, .student-notification, .student-conversation) {
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+.student-workspace :is(.student-list-item, .student-notification):hover {
+  border-color: #d9cdf3;
+  background: #f8f5fe;
+}
+
+/* ───── التبويبات: شريط مقسّم واضح ───── */
+.student-workspace .student-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--student-line);
+  border-radius: 14px;
+  background: #fff;
+}
+.student-workspace .student-tabs button {
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+}
+.student-workspace .student-tabs button.is-active,
+.student-workspace .student-tabs button[aria-pressed='true'] {
+  background: linear-gradient(135deg, var(--student-brand), #7343c9);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(82, 52, 183, 0.25);
+}
+
+/* ───── الحالات الفارغة: دعوة واضحة لا صندوق رمادي ───── */
+.student-workspace .etra-empty {
+  margin-block: 4px;
+  padding: 40px 24px;
+  border: 1px dashed #d9cdf3;
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(158, 89, 205, 0.1), transparent 55%),
+    #fff;
+}
+.student-workspace .etra-empty__icon {
+  width: 72px;
+  height: 72px;
+  border: 0;
+  border-radius: 22px;
+  background: linear-gradient(135deg, var(--student-brand), var(--student-brand-2));
+  color: #fff;
+  box-shadow: 0 14px 30px rgba(82, 52, 183, 0.28);
+}
+.student-workspace .etra-empty__title {
+  color: var(--student-ink);
+  font-weight: 800;
+}
+.student-workspace .etra-empty__desc {
+  line-height: 1.8;
+}
+
+/* ───── الجداول ───── */
+.student-workspace .student-invoices__scroll {
+  border-color: var(--student-line);
+  border-radius: 16px;
+  background: #fff;
+}
+
+/* ───── دخول الصفحة: ظهور هادئ متتابع ───── */
+@keyframes student-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.student-workspace :is(.student-page, .student-bootcamps, .student-invoices) > * {
+  animation: student-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.student-workspace :is(.student-page, .student-bootcamps, .student-invoices) > :nth-child(2) {
+  animation-delay: 0.05s;
+}
+.student-workspace :is(.student-page, .student-bootcamps, .student-invoices) > :nth-child(3) {
+  animation-delay: 0.1s;
+}
+.student-workspace :is(.student-page, .student-bootcamps, .student-invoices) > :nth-child(n + 4) {
+  animation-delay: 0.15s;
+}
+.student-workspace .student-page > .dashboard-resource > *,
+.student-workspace .student-page > :is(div, section) > .student-panel {
+  animation: student-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ───── الشريط السفلي على الجوال ───── */
+.student-tabbar {
+  /* معرَّفة هنا لا على الغلاف: الشريط يخدم مساحة السفير أيضاً. */
+  --student-brand: #5234b7;
+  --student-brand-2: #9e59cd;
+  --student-line: #e7e1f2;
+  display: none;
+}
+@media (max-width: 1023px) {
+  .student-tabbar {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 90;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--student-line);
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 -10px 30px rgba(36, 30, 50, 0.08);
+  }
+  .student-tabbar :is(a, button) {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    min-height: 54px;
+    padding: 6px 2px;
+    border: 0;
+    border-radius: 14px;
+    background: transparent;
+    color: #7a728e;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    transition: color 0.18s ease, background 0.18s ease;
+  }
+  .student-tabbar :is(a, button).is-active {
+    color: var(--student-brand);
+    background: #f1ebff;
+  }
+  .student-tabbar :is(a, button).is-active::before {
+    content: '';
+    position: absolute;
+    top: -7px;
+    width: 26px;
+    height: 3px;
+    border-radius: 0 0 4px 4px;
+    background: linear-gradient(90deg, var(--student-brand), var(--student-brand-2));
+  }
+  .student-tabbar :is(a, button):focus-visible {
+    outline: 2px solid var(--student-brand);
+    outline-offset: 2px;
+  }
+  /* مكان للشريط أسفل المحتوى، ورفع زرّ المحادثة العائم فوقه. */
+  .student-tabbar--four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  :is(.student-workspace, .ambassador-workspace) .dash-content {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+  body:has(.student-tabbar) .public-chat {
+    bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 767px) {
+  .student-workspace :is(
+      .student-page__header,
+      .student-bootcamps__head,
+      .student-invoices__head,
+      .etra-page-header
+    ) {
+    border-radius: 16px;
+  }
+  .student-workspace .student-tabs {
+    display: flex;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .student-workspace :is(.student-page, .student-bootcamps, .student-invoices) > *,
+  .student-workspace .student-page > .dashboard-resource > *,
+  .student-workspace .student-page > :is(div, section) > .student-panel {
+    animation: none;
+  }
+  .student-workspace .student-panel,
+  .student-tabbar :is(a, button) {
+    transition: none;
+  }
+}
+
+@media print {
+  .student-workspace :is(.student-page__header, .etra-page-header) {
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .student-workspace :is(.student-page__header, .etra-page-header)::before,
+  .student-workspace :is(.student-page__header, .etra-page-header)::after {
+    display: none;
+  }
+  .student-tabbar {
+    display: none !important;
+  }
+  .student-workspace :is(.student-page, .student-bootcamps, .student-invoices) > * {
+    animation: none;
+  }
+}
