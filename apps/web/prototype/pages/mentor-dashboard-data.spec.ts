@@ -107,7 +107,7 @@ describe('mentor dashboard data truth', () => {
     })
 
     it('لوحة المرشد تقرأ monthAmount ولا تعتمد على rows', () => {
-      expect(source).toContain('earningsData.monthAmount')
+      expect(source).toContain('earnings.data.monthAmount')
     })
   })
 

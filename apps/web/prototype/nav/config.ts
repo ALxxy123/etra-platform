@@ -28,6 +28,7 @@ import {
   Settings,
   Share2,
   Tags,
+  TrendingUp,
   Trophy,
   Upload,
   UserRound,
@@ -129,16 +130,15 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
     title: "المحتوى والتقييم",
     items: [
       { to: "/mentor/content", label: "إدارة المحتوى", icon: Upload },
-      { to: "/mentor/quizzes", label: "منشئ الاختبارات", icon: NotebookPen },
+      { to: "/mentor/quizzes", label: "منشئ الاختبارات", icon: ListChecks },
       { to: "/mentor/assignments", label: "الواجبات والمشاريع", icon: NotebookPen },
     ],
   },
   {
     title: "الجلسات",
     items: [
-      { to: "/mentor/wallet", label: "محفظتي", icon: Wallet },
-      { to: "/mentor/bootcamps", label: "جداول معسكراتي", icon: Route },
       { to: "/mentor/sessions", label: "الجلسات", icon: CalendarDays },
+      { to: "/mentor/bootcamps", label: "جداول معسكراتي", icon: Route },
       { to: "/mentor/session-notes", label: "ملاحظات الجلسة", icon: FileText },
     ],
   },
@@ -148,7 +148,9 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
       // أُخفيت «الشهادات»: جسم الصفحة جملة ثابتة واحدة بلا أي نداء للباكند
       // ولا إجراء — لا تتغيّر مهما كانت البيانات.
       // **شرط الإعادة:** قدرة فعلية للمرشد على الشهادات.
-      { to: "/mentor/earnings", label: "أرباحي", icon: Wallet },
+      // «محفظتي» هنا لا تحت «الجلسات»: هي رصيد المرشد وسحوباته.
+      { to: "/mentor/earnings", label: "أرباحي", icon: TrendingUp },
+      { to: "/mentor/wallet", label: "محفظتي", icon: Wallet },
       { to: "/mentor/profile", label: "الملف الشخصي", icon: UserRound },
     ],
   },

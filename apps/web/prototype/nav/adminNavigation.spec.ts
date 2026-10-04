@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { ADMIN_NAV_GROUPS, filterNavByFeatures } from "./config";
-import { activeAdminPath, filterAdminNavigation } from "./adminNavigationModel";
+import { ADMIN_NAV_GROUPS, MENTOR_NAV_GROUPS, filterNavByFeatures } from "./config";
+import {
+  activeAdminPath,
+  activeWorkspacePath,
+  filterAdminNavigation,
+  workspaceCrumbs,
+} from "./adminNavigationModel";
 
 describe("admin navigation", () => {
   it("selects performance without also selecting bootcamps", () => {
@@ -47,5 +52,39 @@ describe("عناصر الميزات خلف مفتاح إيقاف", () => {
   it("لا يمسّ العناصر بلا ميزة", () => {
     const count = (groups: typeof ADMIN_NAV_GROUPS) => groups.flatMap((g) => g.items).length;
     expect(count(filterNavByFeatures(ADMIN_NAV_GROUPS, {}))).toBe(count(ADMIN_NAV_GROUPS) - 4);
+  });
+});
+
+describe("mentor workspace navigation", () => {
+  it("highlights the deepest mentor section and builds the page trail", () => {
+    expect(activeWorkspacePath("/mentor", MENTOR_NAV_GROUPS, "/mentor")).toBe(
+      "/mentor",
+    );
+    expect(
+      activeWorkspacePath("/mentor/students/abc", MENTOR_NAV_GROUPS, "/mentor"),
+    ).toBe("/mentor/students");
+    expect(workspaceCrumbs("/mentor", MENTOR_NAV_GROUPS, "/mentor")).toEqual([
+      { label: "الرئيسية" },
+    ]);
+    expect(
+      workspaceCrumbs("/mentor/students/abc", MENTOR_NAV_GROUPS, "/mentor"),
+    ).toEqual([
+      { label: "طلابي", to: "/mentor/students" },
+      { label: "التفاصيل" },
+    ]);
+    expect(
+      workspaceCrumbs("/mentor/preview/courses/1", MENTOR_NAV_GROUPS, "/mentor"),
+    ).toEqual([{ label: "التفاصيل" }]);
+  });
+  it("keeps the wallet with earnings, not sessions", () => {
+    const group = MENTOR_NAV_GROUPS.find((g) =>
+      g.items.some((i) => i.to === "/mentor/wallet"),
+    );
+    expect(group?.title).toBe("الحساب والأرباح");
+    expect(
+      filterAdminNavigation(MENTOR_NAV_GROUPS, "محفظ")
+        .flatMap((g) => g.items)
+        .map((i) => i.to),
+    ).toEqual(["/mentor/wallet"]);
   });
 });
