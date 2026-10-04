@@ -4,12 +4,16 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { io } from 'socket.io-client'
 import { Link, useParams } from 'react-router-dom'
 import {
+  Award,
   Bell,
   BookOpen,
   CalendarDays,
+  Check,
   ClipboardList,
   Lock,
+  MessagesSquare,
   Star,
+  Upload,
 } from 'lucide-react'
 import { Badge } from '../components/Badge/Badge'
 import { DiscordAccountPanel } from '../components/DiscordAccountPanel/DiscordAccountPanel'
@@ -55,6 +59,11 @@ import { pageItems } from '../lib/pagedResource'
 import { notificationTypeLabel } from '../lib/studentLabels'
 import { selectDashboardAction } from '../lib/studentPortfolio'
 import { useBackendResource } from '../lib/useBackendResource'
+import {
+  greetingFor,
+  journeyDoneCount,
+  learningJourney,
+} from './studentHomeModel'
 import './student-dashboard.css'
 
 type Tone = 'brand' | 'success' | 'warning' | 'error' | 'info' | 'gray'
@@ -184,7 +193,39 @@ function todayLabel() {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
+    calendar: 'gregory',
+    timeZone: 'Asia/Riyadh',
   }).format(new Date())
+}
+
+/** حلقة تقدّم — النسبة نفسها التي يعرضها الشريط، بشكل يُقرأ بنظرة. */
+function ProgressRing({ value }: { value: number }) {
+  const clamped = Math.max(0, Math.min(100, value))
+  const radius = 42
+  const circumference = 2 * Math.PI * radius
+  return (
+    <div
+      className="student-ring"
+      role="img"
+      aria-label={`أنجزت ${formatArPercent(clamped)} من المعسكر`}
+    >
+      <svg viewBox="0 0 100 100" aria-hidden>
+        <circle className="student-ring__track" cx="50" cy="50" r={radius} />
+        <circle
+          className="student-ring__value"
+          cx="50"
+          cy="50"
+          r={radius}
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - clamped / 100)}
+        />
+      </svg>
+      <span>
+        <strong>{formatArPercent(clamped)}</strong>
+        <small>منجز</small>
+      </span>
+    </div>
+  )
 }
 
 function courseView(enrollment: StudentEnrollment): StudentCourseView {
@@ -373,6 +414,19 @@ export function StudentHome() {
       : null,
     ['success', 'empty'].includes(assignments.status),
   )
+  const issuedCertificates = certificates.data.filter(
+    (row) => row.status === 'ISSUED',
+  ).length
+  const journey = learningJourney({
+    enrolled: courseCards.length,
+    // المباشر لا نسبة له، فالتسجيل في معسكر مباشر مفتوح يعدّ بدءاً للتعلّم.
+    started: courseCards.some(
+      (course) => course.progress > 0 || (!course.isRecorded && course.hasAccess),
+    ),
+    submitted: assignments.data.length,
+    graded: assignments.data.filter((row) => row.status === 'GRADED').length,
+    certificates: issuedCertificates,
+  })
   const reviewedFeedback = assignments.data.filter((assignment) =>
     assignment.feedback?.trim(),
   )
@@ -408,7 +462,11 @@ export function StudentHome() {
 
   return (
     <StudentPage
-      title={`مرحباً، ${firstName(user?.fullName)}`}
+      title={
+        firstName(user?.fullName)
+          ? `${greetingFor()}، ${firstName(user?.fullName)}`
+          : greetingFor()
+      }
       eyebrow={todayLabel()}
       action={
         <div className="student-header-badges">
@@ -449,17 +507,32 @@ export function StudentHome() {
                 </p>
                 <h2>{dashboardAction.title}</h2>
                 <p>{dashboardAction.detail}</p>
+                <Button
+                  to={dashboardAction.href}
+                  variant="primary"
+                  className="student-daily-focus__cta"
+                >
+                  {dashboardAction.action}
+                </Button>
               </div>
-              <Button to={dashboardAction.href} variant="primary">
-                {dashboardAction.action}
-              </Button>
+              {currentCourse?.isRecorded ? (
+                <ProgressRing value={currentCourse.progress} />
+              ) : (
+                <div className="student-daily-focus__badge" aria-hidden>
+                  {currentCourse ? (
+                    <CalendarDays size={40} strokeWidth={1.5} />
+                  ) : (
+                    <BookOpen size={40} strokeWidth={1.5} />
+                  )}
+                </div>
+              )}
               <div className="student-daily-focus__facts">
                 <Link to="/student/assignments">
                   <strong>{formatArNumber(pendingAssignments.length)}</strong>
                   <span>تسليمات معلّقة أو قيد المراجعة</span>
                 </Link>
                 <Link to="/student/certificates">
-                  <strong>{['success', 'empty'].includes(certificates.status) ? formatArNumber(certificates.data.filter((row) => row.status === 'ISSUED').length) : '—'}</strong>
+                  <strong>{['success', 'empty'].includes(certificates.status) ? formatArNumber(issuedCertificates) : '—'}</strong>
                   <span>شهادات صادرة</span>
                 </Link>
                 <Link to="/student/portfolio">
@@ -472,6 +545,39 @@ export function StudentHome() {
                   <span>تسليمات مُقيَّمة — ملف الإنجاز</span>
                 </Link>
               </div>
+            </Panel>
+
+            <Panel className="student-journey">
+              <div className="student-journey__head">
+                <h2 className="student-panel__title">رحلتك في إترا</h2>
+                <span className="student-journey__count">
+                  {formatArNumber(journeyDoneCount(journey))} من{' '}
+                  {formatArNumber(journey.length)} مراحل
+                </span>
+              </div>
+              <ol className="student-journey__steps">
+                {journey.map((step, index) => (
+                  <li
+                    key={step.key}
+                    className={`student-journey__step is-${step.state}`}
+                    aria-current={step.state === 'current' ? 'step' : undefined}
+                  >
+                    <Link to={step.href}>
+                      <span className="student-journey__dot" aria-hidden>
+                        {step.state === 'done' ? (
+                          <Check size={16} strokeWidth={2.4} />
+                        ) : (
+                          formatArNumber(index + 1)
+                        )}
+                      </span>
+                      <strong>{step.label}</strong>
+                      <small>
+                        {step.state === 'current' ? 'أنت هنا الآن' : step.hint}
+                      </small>
+                    </Link>
+                  </li>
+                ))}
+              </ol>
             </Panel>
 
             <div className="student-stats-grid">
@@ -560,30 +666,101 @@ export function StudentHome() {
                             «واجباتي» تعرض ما سُلِّم فقط، فلا يجد فيها الطالب
                             ما عليه تسليمه.
                           */}
-                  <Button
+                  <Link
+                    className="student-quick-tile"
                     to={
                       currentCourse
                         ? `/student/bootcamps/${currentCourse.courseId}#homework`
                         : '/student/assignments'
                     }
-                    variant="secondary"
                   >
-                    رفع واجب
-                  </Button>
-                  <Button to="/student/sessions-calendar" variant="secondary">
-                    احجز جلسة
-                  </Button>
+                    <span aria-hidden>
+                      <Upload size={20} strokeWidth={1.8} />
+                    </span>
+                    <strong>رفع واجب</strong>
+                    <small>سلّم مهمة المعسكر</small>
+                  </Link>
+                  <Link className="student-quick-tile" to="/student/sessions-calendar">
+                    <span aria-hidden>
+                      <CalendarDays size={20} strokeWidth={1.8} />
+                    </span>
+                    <strong>احجز جلسة</strong>
+                    <small>موعد مع مرشد</small>
+                  </Link>
                   {/*
                             الثلاثة إجراءات متكافئة، فأسلوبها واحد. كان
                             الثالث `ghost` نصّياً بلا إطار بين زرّين مؤطّرين،
                             فيُقرأ رابطاً ثانوياً لا إجراءً.
                           */}
-                  <Button to="/student/community" variant="secondary">
-                    المجتمع
-                  </Button>
+                  <Link className="student-quick-tile" to="/student/community">
+                    <span aria-hidden>
+                      <MessagesSquare size={20} strokeWidth={1.8} />
+                    </span>
+                    <strong>المجتمع</strong>
+                    <small>اسأل وشارك زملاءك</small>
+                  </Link>
+                  <Link className="student-quick-tile" to="/student/certificates">
+                    <span aria-hidden>
+                      <Award size={20} strokeWidth={1.8} />
+                    </span>
+                    <strong>شهاداتي</strong>
+                    <small>
+                      {issuedCertificates
+                        ? `${formatArNumber(issuedCertificates)} صادرة`
+                        : 'تظهر عند الإتمام'}
+                    </small>
+                  </Link>
                 </div>
               </Panel>
             </div>
+
+            {openCourses.length > 1 ? (
+              <Panel className="student-my-courses">
+                <div className="student-journey__head">
+                  <h2 className="student-panel__title">معسكراتك</h2>
+                  <Link className="student-text-link" to="/student/bootcamps">
+                    كل معسكراتي
+                  </Link>
+                </div>
+                <ul>
+                  {openCourses.slice(0, 4).map((course) => (
+                    <li key={course.courseId}>
+                      <Link to={`/student/bootcamps/${course.courseId}`}>
+                        <span className="student-my-courses__icon" aria-hidden>
+                          {course.isRecorded ? (
+                            <BookOpen size={18} strokeWidth={1.8} />
+                          ) : (
+                            <CalendarDays size={18} strokeWidth={1.8} />
+                          )}
+                        </span>
+                        <span className="student-my-courses__body">
+                          <strong>{course.title}</strong>
+                          {course.isRecorded ? (
+                            <span className="student-course-tile__progress-row">
+                              <Progress value={course.progress} />
+                              <b>{formatArPercent(course.progress)}</b>
+                            </span>
+                          ) : (
+                            <small>جلسات مباشرة بمواعيد</small>
+                          )}
+                        </span>
+                        <Badge
+                          tone={
+                            course.state === 'مكتمل'
+                              ? 'success'
+                              : course.state === 'لم يبدأ بعد'
+                                ? 'gray'
+                                : 'brand'
+                          }
+                        >
+                          {course.state}
+                        </Badge>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </Panel>
+            ) : null}
 
             <div className="student-layout student-dashboard-followup">
               <Panel title="أحدث ملاحظات المرشد">
@@ -639,6 +816,8 @@ export function StudentHome() {
                           {new Intl.DateTimeFormat('ar-SA', {
                             dateStyle: 'medium',
                             timeStyle: 'short',
+                            calendar: 'gregory',
+                            timeZone: 'Asia/Riyadh',
                           }).format(new Date(notification.createdAt))}
                         </small>
                       </li>

@@ -1,4 +1,4 @@
-/* Operational workspaces (admin and mentor) share this refinement; student and ambassador surfaces keep their styling. */
+/* Workspaces (admin, mentor and student) share this refinement; the ambassador surface keeps its styling. */
 .admin-workspace {
   background: #f8f7fc;
   --sidebar-width: 256px;
