@@ -95,6 +95,11 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    // برنامج السفراء مفتوح لكل طالب: من لم يُقبل يرى طلب الانضمام وحالته.
+    title: "برنامج السفراء",
+    items: [{ to: "/student/ambassador", label: "سفير إترا", icon: Megaphone }],
+  },
+  {
     title: "الحساب",
     items: [
       { to: "/student/notifications", label: "الإشعارات", icon: Bell },
@@ -151,6 +156,7 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
       // «محفظتي» هنا لا تحت «الجلسات»: هي رصيد المرشد وسحوباته.
       { to: "/mentor/earnings", label: "أرباحي", icon: TrendingUp },
       { to: "/mentor/wallet", label: "محفظتي", icon: Wallet },
+      { to: "/mentor/ambassador", label: "سفير إترا", icon: Megaphone },
       { to: "/mentor/profile", label: "الملف الشخصي", icon: UserRound },
     ],
   },
@@ -161,21 +167,14 @@ export const AMBASSADOR_NAV_GROUPS: NavGroup[] = [
     title: "النشاط",
     items: [
       { to: "/ambassador", label: "الرئيسية", icon: Home },
-      // الباكند يصدر رمزاً واحداً، ولا يوجد حالياً مسار إحالة عام لتسميته رابطاً.
-      { to: "/ambassador/links", label: "رمز السفير", icon: Link2 },
+      { to: "/ambassador/links", label: "روابطي", icon: Link2 },
     ],
   },
   {
-    // حُذف مدخل «التحليلات»: شاشته كانت رسمين بيانيين يُغذّيان بمصفوفة فارغة
-    // دائماً وقمع تحويل قمّته صفر ثابت — الباكند لا يعدّ الزيارات ولا يُرجع
-    // سلاسل زمنية. تُعاد الشاشة مع مسارها.
-    title: "العوائد",
-    items: [{ to: "/ambassador/earnings", label: "العوائد", icon: Wallet }],
-  },
-  {
-    title: "الحساب",
+    title: "العمولات",
     items: [
-      { to: "/ambassador/profile", label: "الملف الشخصي", icon: UserRound },
+      { to: "/ambassador/earnings", label: "العمولات والصرف", icon: Wallet },
+      { to: "/ambassador/profile", label: "بيانات الصرف", icon: UserRound },
     ],
   },
 ];
@@ -245,7 +244,8 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
       },
       { to: "/admin/certificates", label: "الشهادات", icon: Award },
       { to: "/admin/badges", label: "الأوسمة", icon: Medal },
-      { to: "/admin/referrals", label: "إحالات السفراء", icon: Share2 },
+      // البرنامج كاملاً؛ إحالات الاشتراكات القديمة رابطٌ من داخله.
+      { to: "/admin/ambassadors", label: "برنامج السفراء", icon: Share2 },
     ],
   },
   {

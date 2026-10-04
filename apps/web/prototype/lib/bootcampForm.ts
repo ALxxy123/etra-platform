@@ -37,6 +37,8 @@ export type BootcampFormValues = {
   comingSoon: boolean
   /** يمنح شهادة إتمام — تظهر للزائر في تفاصيل المعسكر ويُصدرها النظام عند الإتمام. */
   hasCertificate: boolean
+  /** يُحتسب شراؤه عبر رابط سفير في شرائح عمولته. */
+  ambassadorEligible: boolean
   /**
    * مميزات المعسكر — سطر لكل ميزة كما يكتبها الأدمن في textarea.
    * تُحوَّل إلى مصفوفة في الحمولة، والفراغ يعني «بلا مميزات».
@@ -70,6 +72,7 @@ export const EMPTY_BOOTCAMP_FORM: BootcampFormValues = {
   deliveryMode: 'LIVE',
   comingSoon: false,
   hasCertificate: true,
+  ambassadorEligible: true,
   features: '',
   partners: [],
   accreditationConfirmed: false,
@@ -260,6 +263,7 @@ export function bootcampPayload(
     deliveryMode: form.deliveryMode,
     comingSoon: form.comingSoon,
     hasCertificate: form.hasCertificate,
+    ambassadorEligible: form.ambassadorEligible,
     // مصفوفة دائماً لا undefined: الطلب القادم بميزاتٍ فارغة يعني «امسحها»
     // لا «لا تغيّرها» — وإلا تعذّر على الأدمن نزع ميزة كتبها سابقاً.
     features: parseFeatures(form.features),
@@ -305,6 +309,7 @@ type BootcampLike = {
     deliveryMode?: string | null
     comingSoon?: boolean | null
     hasCertificate?: boolean | null
+    ambassadorEligible?: boolean | null
     features?: string[] | null
   }
 }
@@ -342,6 +347,8 @@ export function bootcampToForm(bootcamp: BootcampLike): BootcampFormValues {
     // استجابة قديمة بلا الحقل = معسكر يُصدر شهادته، وهو افتراض القاعدة. العكس
     // هنا يعني أن حفظ تعديلٍ على العنوان وحده يوقف شهادات المعسكر بصمت.
     hasCertificate: course.hasCertificate !== false,
+    // استجابة بلا الحقل = مؤهَّل، وهو افتراض القاعدة.
+    ambassadorEligible: course.ambassadorEligible !== false,
     // استجابة قديمة بلا الحقل = معسكر بلا مميزات، وهو ما كان عليه.
     features: Array.isArray(course.features) ? course.features.join('\n') : '',
     partners: (bootcamp.partners ?? []).map(({ id, type, name, logoUrl }) => ({ partnerId: id, type, name, logoUrl, originalName: name, originalLogoUrl: logoUrl })),

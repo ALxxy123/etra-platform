@@ -2,11 +2,13 @@ import { useEffect, useRef } from 'react'
 import { BrowserRouter, useLocation, useNavigationType } from 'react-router-dom'
 import { AppRoutes } from './AppRoutes'
 import { trackPageview } from '../lib/analytics'
+import { captureReferral } from './lib/referral'
 
 export default function App() {
   return (
     <BrowserRouter>
       <PageviewTracker />
+      <ReferralCapture />
       <HashScroller />
       <AppRoutes />
     </BrowserRouter>
@@ -56,5 +58,14 @@ function PageviewTracker() {
     trackPageview(pathname + search)
   }, [pathname, search])
 
+  return null
+}
+
+/** رابط سفير (`?ref=`) على أي صفحة يُحفظ حتى الشراء — انظر `lib/referral`. */
+function ReferralCapture() {
+  const { search } = useLocation()
+  useEffect(() => {
+    if (search.includes('ref=')) captureReferral(search)
+  }, [search])
   return null
 }

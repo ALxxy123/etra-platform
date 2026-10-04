@@ -115,6 +115,80 @@ export const SETTINGS_CATALOG = {
     publicRead: true,
     label: 'رسالة إغلاق طلبات تعاون الأندية (اختياري)',
   },
+  // برنامج السفراء. الشرائح شهرية: عدد عمليات الشراء المؤهَّلة في الشهر
+  // (مدفوعة، بعد الخصم، غير مستردّة) يحدّد مبلغ العمولة كاملاً. أربع شرائح
+  // بمفاتيح منفصلة لأن لوحة الإعدادات تحرّر قيماً مفردة. عامّة القراءة:
+  // صفحة البرنامج تعرضها للزائر كما هي.
+  'ambassadors.programOpen': {
+    schema: z.boolean(),
+    default: true,
+    group: 'ambassadors',
+    publicRead: true,
+    label: 'استقبال طلبات الانضمام لبرنامج السفراء',
+  },
+  'ambassadors.tier1.minSales': {
+    schema: z.number().int().min(1).max(10_000),
+    default: 5,
+    group: 'ambassadors',
+    publicRead: true,
+    label: 'الشريحة 1: أقل عدد عمليات في الشهر',
+  },
+  'ambassadors.tier1.amount': {
+    schema: sar,
+    default: 75,
+    group: 'ambassadors',
+    publicRead: true,
+    label: 'الشريحة 1: مبلغ العمولة الشهرية (ر.س)',
+  },
+  'ambassadors.tier2.minSales': {
+    schema: z.number().int().min(1).max(10_000),
+    default: 10,
+    group: 'ambassadors',
+    publicRead: true,
+    label: 'الشريحة 2: أقل عدد عمليات في الشهر',
+  },
+  'ambassadors.tier2.amount': {
+    schema: sar,
+    default: 150,
+    group: 'ambassadors',
+    publicRead: true,
+    label: 'الشريحة 2: مبلغ العمولة الشهرية (ر.س)',
+  },
+  'ambassadors.tier3.minSales': {
+    schema: z.number().int().min(1).max(10_000),
+    default: 20,
+    group: 'ambassadors',
+    publicRead: true,
+    label: 'الشريحة 3: أقل عدد عمليات في الشهر',
+  },
+  'ambassadors.tier3.amount': {
+    schema: sar,
+    default: 300,
+    group: 'ambassadors',
+    publicRead: true,
+    label: 'الشريحة 3: مبلغ العمولة الشهرية (ر.س)',
+  },
+  'ambassadors.tier4.minSales': {
+    schema: z.number().int().min(1).max(10_000),
+    default: 30,
+    group: 'ambassadors',
+    publicRead: true,
+    label: 'الشريحة 4: أقل عدد عمليات في الشهر',
+  },
+  'ambassadors.tier4.amount': {
+    schema: sar,
+    default: 450,
+    group: 'ambassadors',
+    publicRead: true,
+    label: 'الشريحة 4: مبلغ العمولة الشهرية (ر.س)',
+  },
+  'ambassadors.minPayout': {
+    schema: sar,
+    default: 100,
+    group: 'ambassadors',
+    publicRead: true,
+    label: 'أقل رصيد يمكن طلب صرفه (ر.س)',
+  },
   'finance.mentorSharePct': {
     schema: z.number().min(0).max(100),
     default: 40,

@@ -36,11 +36,12 @@ const ROLE_LABELS: Record<string, string> = {
 /**
  * مساحات العمل التشغيلية تتشارك هوية واحدة (`admin-workspace.css`): علامة في
  * رأس الشريط، بحث في الأقسام، مجموعات قابلة للطي، ومسار صفحة أعلى المحتوى.
- * لوحة السفير تبقى على تصميمها.
+ * كل الأدوار التشغيلية تتشارك الهوية نفسها.
  */
 const WORKSPACES: Record<string, { root: string; brand: string; crumb: string; searchLabel: string }> = {
   admin: { root: '/admin', brand: 'مساحة الإدارة', crumb: 'الإدارة', searchLabel: 'ابحث في أقسام الإدارة' },
   student: { root: '/student', brand: 'مساحة الطالب', crumb: 'الطالب', searchLabel: 'ابحث في أقسام الطالب' },
+  ambassador: { root: '/ambassador', brand: 'مساحة السفير', crumb: 'السفير', searchLabel: 'ابحث في أقسام السفير' },
   mentor: { root: '/mentor', brand: 'مساحة المرشد', crumb: 'المرشد', searchLabel: 'ابحث في أقسام المرشد' },
 }
 

@@ -407,18 +407,22 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     reads: ["/users/me"],
     writes: ["/users/me"],
   },
+  /*
+   * برنامج السفراء: شاشة واحدة (`AmbassadorCenter`) لكل الأدوار. السفير بدوره
+   * يرى كل قسم في مسار، والطالب والمرشد المقبولان يريانها بتبويبات.
+   */
   {
     route: "/ambassador",
     role: "AMBASSADOR",
-    source: "apps/web/prototype/pages/ambassadorScreens.tsx",
-    reads: ["/ambassadors/dashboard", "/ambassadors/referrals"],
-    writes: [],
+    source: "apps/web/prototype/pages/ambassadorCenter.tsx",
+    reads: ["/ambassadors/me", "/ambassadors/dashboard"],
+    writes: ["/ambassadors/payouts"],
   },
   {
     route: "/ambassador/links",
     role: "AMBASSADOR",
-    source: "apps/web/prototype/pages/ambassadorScreens.tsx",
-    reads: ["/ambassadors/dashboard"],
+    source: "apps/web/prototype/pages/ambassadorCenter.tsx",
+    reads: ["/ambassadors/me", "/ambassadors/dashboard", "/courses/bootcamps"],
     writes: [],
   },
   {
@@ -431,16 +435,30 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
   {
     route: "/ambassador/earnings",
     role: "AMBASSADOR",
-    source: "apps/web/prototype/pages/ambassadorScreens.tsx",
-    reads: ["/ambassadors/earnings"],
-    writes: [],
+    source: "apps/web/prototype/pages/ambassadorCenter.tsx",
+    reads: ["/ambassadors/me", "/ambassadors/dashboard", "/ambassadors/sales", "/ambassadors/monthly-earnings", "/ambassadors/earnings"],
+    writes: ["/ambassadors/payouts"],
   },
   {
     route: "/ambassador/profile",
     role: "AMBASSADOR",
-    source: "apps/web/prototype/pages/ambassadorScreens.tsx",
-    reads: ["/users/me"],
-    writes: ["/users/me"],
+    source: "apps/web/prototype/pages/ambassadorCenter.tsx",
+    reads: ["/ambassadors/me", "/ambassadors/dashboard"],
+    writes: ["/ambassadors/bank-details"],
+  },
+  {
+    route: "/student/ambassador",
+    role: "STUDENT",
+    source: "apps/web/prototype/pages/ambassadorCenter.tsx",
+    reads: ["/ambassadors/me", "/ambassadors/dashboard"],
+    writes: ["/ambassadors/applications", "/ambassadors/payouts", "/ambassadors/bank-details"],
+  },
+  {
+    route: "/mentor/ambassador",
+    role: "MENTOR",
+    source: "apps/web/prototype/pages/ambassadorCenter.tsx",
+    reads: ["/ambassadors/me", "/ambassadors/dashboard"],
+    writes: ["/ambassadors/applications", "/ambassadors/payouts", "/ambassadors/bank-details"],
   },
   {
     route: "/admin",
@@ -879,6 +897,22 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     source: "apps/web/prototype/pages/adminCertificateTemplate.tsx",
     reads: ["/certificates/admin/templates/:courseId", "/courses/bootcamps/:id/participants"],
     writes: ["/certificates/admin/templates/:courseId", "/certificates/admin/templates/:courseId/preview", "/certificates/admin/issue"],
+  },
+  {
+    route: "/admin/ambassadors",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminAmbassadors.tsx",
+    reads: [
+      "/ambassadors/admin/applications",
+      "/ambassadors/admin/overview",
+      "/ambassadors/admin/sales",
+      "/ambassadors/admin/payouts",
+    ],
+    writes: [
+      "/ambassadors/admin/applications/:id",
+      "/ambassadors/admin/profiles/:id/active",
+      "/ambassadors/admin/payouts/:id/:action",
+    ],
   },
   {
     route: "/admin/referrals",

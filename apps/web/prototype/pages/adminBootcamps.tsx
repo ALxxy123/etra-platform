@@ -599,6 +599,27 @@ export function AdminBootcamps() {
             </span>
           </label>
 
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              fontSize: 14,
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={form.ambassadorEligible}
+              onChange={(e) => set({ ambassadorEligible: e.target.checked })}
+            />
+            مؤهَّل لبرنامج السفراء
+            <span className="etra-small">
+              {form.ambassadorEligible
+                ? "الشراء عبر رابط سفير يُحتسب في شرائح عمولته الشهرية."
+                : "الشراء عبر روابط السفراء لا يُحتسب في عمولاتهم."}
+            </span>
+          </label>
+
           <div className="admin-bootcamp-editor__save">
             <Button
               variant="primary"

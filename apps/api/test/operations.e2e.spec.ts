@@ -269,6 +269,7 @@ describeE2E('عمليات المنصة (e2e)', () => {
     const paid = await http()
       .patch(`/api/ambassadors/admin/payouts/${payoutId}/paid`)
       .set('Authorization', `Bearer ${adminToken}`)
+      .send({ reference: 'TRX-250' })
       .expect(200);
     expect(unwrap<{ status: string; paidAt: string }>(paid.body).status).toBe(
       'PAID',
@@ -284,6 +285,7 @@ describeE2E('عمليات المنصة (e2e)', () => {
     await http()
       .patch(`/api/ambassadors/admin/payouts/${payoutId}/reject`)
       .set('Authorization', `Bearer ${adminToken}`)
+      .send({ note: 'محاولة بعد الدفع' })
       .expect(400);
   });
 
