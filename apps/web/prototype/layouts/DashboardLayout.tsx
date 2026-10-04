@@ -19,9 +19,11 @@ import { filterNavByFeatures, navGroupsForPath, type NavGroup } from '../nav/con
 import { useGuidanceAvailability } from '../lib/guidanceAvailability'
 import './DashboardLayout.css'
 import { AdminNavigation } from '../nav/AdminNavigation'
+import { StudentTabBar } from '../nav/StudentTabBar'
 import { Logo } from '../components/Logo/Logo'
 import { workspaceCrumbs } from '../nav/adminNavigationModel'
 import './admin-workspace.css'
+import './student-workspace.css'
 
 const ROLE_LABELS: Record<string, string> = {
   student: 'لوحة الطالب',
@@ -311,6 +313,13 @@ export function DashboardLayout() {
           </main>
         </div>
       </div>
+      {role === 'student' ? (
+        <StudentTabBar
+          groups={navGroups}
+          menuOpen={drawerOpen}
+          onMore={() => setDrawerOpen((open) => !open)}
+        />
+      ) : null}
     </div>
   )
 }
