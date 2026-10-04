@@ -19,7 +19,7 @@ import { filterNavByFeatures, navGroupsForPath, type NavGroup } from '../nav/con
 import { useGuidanceAvailability } from '../lib/guidanceAvailability'
 import './DashboardLayout.css'
 import { AdminNavigation } from '../nav/AdminNavigation'
-import { StudentTabBar } from '../nav/StudentTabBar'
+import { AmbassadorTabBar, StudentTabBar } from '../nav/StudentTabBar'
 import { Logo } from '../components/Logo/Logo'
 import { workspaceCrumbs } from '../nav/adminNavigationModel'
 import './admin-workspace.css'
@@ -321,6 +321,7 @@ export function DashboardLayout() {
           onMore={() => setDrawerOpen((open) => !open)}
         />
       ) : null}
+      {role === 'ambassador' ? <AmbassadorTabBar groups={navGroups} /> : null}
     </div>
   )
 }

@@ -5,6 +5,7 @@ import {
   mockApi,
   signIn,
 } from "./fixtures";
+import { ambassadorResponse } from "./ambassadorFixtures";
 
 const PROGRAM = {
   open: true,
@@ -113,7 +114,7 @@ test("an accepted ambassador sees progress, shares, and adds bank details", asyn
   });
   await page.goto("/student/ambassador");
   await expect(page.getByRole("textbox", { name: "نسخ الرابط" })).toHaveValue(/\?ref=ETRA7F3A21$/);
-  await expect(page.getByText("باقي")).toContainText("٣ عمليات");
+  await expect(page.getByText(/لتصل إلى عمولة/)).toContainText("٣ عمليات");
   await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "40");
   await expect(page.getByText("شريحتك الآن")).toBeVisible();
   await expect(page.getByRole("button", { name: "اطلب صرف رصيدي" })).toBeDisabled();
@@ -166,4 +167,35 @@ test("admin approves an application from the program screen", async ({ page, con
   await expect
     .poll(() => calls.find((c) => c.method === "PATCH")?.body)
     .toEqual({ decision: "APPROVED" });
+});
+
+test("an ambassador account gets the full workspace with charts, filters and a tab bar", async ({ page, context }, testInfo) => {
+  await signIn(context, "AMBASSADOR");
+  const errors = collectPageErrors(page);
+  await mockApi(context, ({ path, method }) => ambassadorResponse(path, method));
+  await page.goto("/ambassador");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/مرحباً/);
+  await expect(page.getByRole("img", { name: /العمليات شهرياً/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "أحدث العمليات" }).getByRole("listitem")).toHaveCount(5);
+  await expect(page.getByText(/يوماً على نهاية الشهر|اليوم الأخير/)).toBeVisible();
+  // كل الخطوات الأولى منجزة في البيانات — لا لوحة بداية
+  await expect(page.getByRole("region", { name: "خطوات البداية" })).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+
+  if (testInfo.project.name === "mobile") {
+    const bar = page.getByRole("navigation", { name: "التنقل السريع" });
+    await bar.getByRole("link", { name: "العمولات" }).click();
+  } else {
+    await page.locator(".dash-sidebar > nav").getByRole("link", { name: "العمولات والصرف" }).click();
+  }
+  await expect(page).toHaveURL(/\/ambassador\/earnings$/);
+  await expect(page.getByRole("button", { name: /عرض المزيد/ })).toBeVisible();
+  await page.getByLabel("تصفية العمليات بالشهر").selectOption("2026-09");
+  await expect(page.getByRole("status").filter({ hasText: "سبتمبر" })).toContainText("١١ عملية محتسبة");
+  await expect(page.getByRole("button", { name: /عرض المزيد/ })).toBeVisible();
+  await page.goto("/ambassador/links");
+  await expect(page.getByRole("button", { name: /نسخ رسالة/ })).toHaveCount(3);
+  await expect(page.getByRole("link", { name: /مشاركة .* عبر واتساب/ })).toHaveAttribute("href", /wa\.me/);
+  await expectNoHorizontalOverflow(page);
+  expect(errors).toEqual([]);
 });

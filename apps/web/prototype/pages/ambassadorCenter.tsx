@@ -5,6 +5,10 @@ import {
   BadgeCheck,
   CalendarClock,
   Check,
+  CircleCheck,
+  Circle,
+  Lock,
+  MessageSquareText,
   Copy,
   Landmark,
   Link2,
@@ -15,6 +19,16 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react'
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { InputField, TextAreaField } from '../components/InputField/InputField'
@@ -25,6 +39,7 @@ import {
   backendErrorMessage,
   backendPost,
   backendPut,
+  firstName,
   useBackendUser,
 } from '../lib/backendClient'
 import type { Bootcamp } from '../lib/bootcamps'
@@ -35,7 +50,11 @@ import { useBackendResource } from '../lib/useBackendResource'
 import {
   PAYOUT_STATUS,
   SALE_STATUS,
+  daysLeftInPeriod,
+  monthlySeries,
+  onboardingSteps,
   payoutBlocker,
+  shareMessages,
   periodLabel,
   riyadhDate,
   salesCount,
@@ -103,6 +122,14 @@ const NO_ME: Me = {
   application: null,
 }
 
+/** عنوان كل قسم ووصفه — ما يجده السفير هنا بجملة واحدة. */
+const SECTION_COPY: Record<AmbassadorSection, string> = {
+  overview: 'تقدّمك هذا الشهر، ورابطك، ورصيدك — في نظرة واحدة.',
+  links: 'روابط جاهزة ورسائل للنسخ لكل معسكر — شارك ما يناسب جمهورك.',
+  earnings: 'كل عملية وعمولة وتحويل، شهراً بشهر.',
+  settings: 'الحساب البنكي الذي تُحوَّل إليه عمولاتك.',
+}
+
 const SECTIONS: Array<{ key: AmbassadorSection; label: string }> = [
   { key: 'overview', label: 'نظرة عامة' },
   { key: 'links', label: 'روابطي' },
@@ -124,8 +151,17 @@ export function AmbassadorCenter({
     isEmpty: () => false,
     errorMessage: 'تعذّر تحميل حالتك في برنامج السفراء',
   })
+  const user = useBackendUser()
   const [active, setActive] = useState<AmbassadorSection>(section ?? 'overview')
   const current = tabs ? active : section ?? 'overview'
+  const name = firstName(user?.fullName)
+  const title = tabs
+    ? 'سفير إترا'
+    : current === 'overview'
+      ? name
+        ? `مرحباً، ${name}`
+        : 'مرحباً بك'
+      : SECTIONS.find((s) => s.key === current)?.label
 
   return (
     <section className="amb-center">
@@ -134,8 +170,12 @@ export function AmbassadorCenter({
           <p className="amb-center__eyebrow">
             <Megaphone size={14} aria-hidden /> برنامج سفراء إترا
           </p>
-          <h1>{tabs ? 'سفير إترا' : SECTIONS.find((s) => s.key === current)?.label}</h1>
-          <p>شارك رابطك، وكل عملية شراء مؤهَّلة تقرّبك من شريحة عمولة أعلى.</p>
+          <h1>{title}</h1>
+          <p>
+            {tabs
+              ? 'شارك رابطك، وكل عملية شراء مؤهَّلة تقرّبك من شريحة عمولة أعلى.'
+              : SECTION_COPY[current]}
+          </p>
         </div>
       </header>
       <DashboardResourceState state={me} emptyTitle="" onRetry={me.retry}>
@@ -236,6 +276,14 @@ function Overview({
   const link = referralLink(window.location.origin, data.code)
   const month = data.currentPeriod
   const progress = tierProgress(month.qualifiedSales, data.tiers)
+  const daysLeft = daysLeftInPeriod(month.period)
+  const steps = onboardingSteps(data)
+  const sales = useBackendResource<Sale[]>({
+    path: '/ambassadors/sales',
+    initial: [],
+    isEmpty: () => false,
+    errorMessage: 'تعذّر تحميل العمليات',
+  })
   return (
     <>
       {!data.isActive ? (
@@ -288,10 +336,99 @@ function Overview({
               'بلغت أعلى شريحة هذا الشهر 🎉'
             )}
           </p>
+          <span className="amb-hero__days">
+            <CalendarClock size={14} aria-hidden />
+            {daysLeft > 1
+              ? `باقي ${formatArNumber(daysLeft)} يوماً على نهاية الشهر`
+              : 'اليوم الأخير في الشهر'}
+          </span>
         </div>
       </div>
 
+      {steps.some((step) => !step.done) ? (
+        <section className="amb-panel amb-onboarding" aria-label="خطوات البداية">
+          <div className="amb-panel__head">
+            <h2>ابدأ رحلتك كسفير</h2>
+            <span className="amb-chip">
+              {formatArNumber(steps.filter((s) => s.done).length)} من {formatArNumber(steps.length)}
+            </span>
+          </div>
+          <ol>
+            {steps.map((step) => (
+              <li key={step.key} className={step.done ? 'is-done' : undefined}>
+                {step.done ? (
+                  <CircleCheck size={20} aria-hidden />
+                ) : (
+                  <Circle size={20} aria-hidden />
+                )}
+                <span>{step.label}</span>
+                {step.key === 'bank' && !step.done ? (
+                  onNavigate ? (
+                    <button type="button" className="amb-link-btn" onClick={() => onNavigate('settings')}>
+                      أضفه الآن
+                    </button>
+                  ) : (
+                    <Link to="/ambassador/profile" className="amb-link-btn">
+                      أضفه الآن
+                    </Link>
+                  )
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+
       <TierLadder tiers={data.tiers} sales={month.qualifiedSales} />
+
+      <div className="amb-split">
+        <section className="amb-panel" aria-label="أداؤك آخر ستة أشهر">
+          <div className="amb-panel__head">
+            <h2>أداؤك آخر ٦ أشهر</h2>
+            <span className="amb-muted">العمليات المحتسبة شهرياً</span>
+          </div>
+          <PerformanceChart
+            data={monthlySeries(sales.data, month.period, month.qualifiedSales)}
+            tiers={data.tiers}
+          />
+        </section>
+        <section className="amb-panel" aria-label="أحدث العمليات">
+          <div className="amb-panel__head">
+            <h2>أحدث العمليات</h2>
+            {onNavigate ? (
+              <button type="button" className="amb-link-btn" onClick={() => onNavigate('earnings')}>
+                عرض الكل
+              </button>
+            ) : (
+              <Link to="/ambassador/earnings" className="amb-link-btn">
+                عرض الكل
+              </Link>
+            )}
+          </div>
+          {sales.data.length ? (
+            <ul className="amb-feed">
+              {sales.data.slice(0, 5).map((sale) => (
+                <li key={sale.id}>
+                  <span className={`amb-feed__dot ${sale.status === 'ACTIVE' ? 'is-ok' : ''}`.trim()} aria-hidden />
+                  <div>
+                    <strong>{sale.courseTitle ?? 'عملية شراء'}</strong>
+                    <small>
+                      {sale.buyer} · {riyadhDate(sale.paidAt)}
+                    </small>
+                  </div>
+                  <Badge tone={SALE_STATUS[sale.status]?.tone ?? 'gray'}>
+                    {SALE_STATUS[sale.status]?.text ?? sale.status}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="amb-muted">
+              لا عمليات بعد. انسخ رابطك أعلاه وشاركه — أول عملية تظهر هنا فوراً.
+            </p>
+          )}
+        </section>
+      </div>
 
       <div className="amb-stats">
         <Stat
@@ -332,6 +469,43 @@ function Overview({
       <PayoutCard data={data} onChanged={onChanged} onNavigate={onNavigate} />
       <ProgramRules tiers={data.tiers} minPayout={data.minPayout} refundDays={data.refundWindowDays} />
     </>
+  )
+}
+
+function PerformanceChart({
+  data,
+  tiers,
+}: {
+  data: Array<{ label: string; sales: number }>
+  tiers: AmbassadorTier[]
+}) {
+  const top = Math.max(...data.map((d) => d.sales), 0)
+  // خطوط الشرائح التي يقترب منها الأداء فقط — لا تُسطّح الأعمدة بخط ٣٠ بعيد.
+  const lines = tiers.filter((tier) => tier.minSales <= Math.max(top + 5, tiers[0]?.minSales ?? 0))
+  return (
+    <div className="amb-chart" role="img" aria-label={`العمليات شهرياً: ${data.map((d) => `${d.label} ${d.sales}`).join('، ')}`}>
+      <ResponsiveContainer>
+        <BarChart data={data} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(82,52,183,0.1)" vertical={false} />
+          <XAxis dataKey="label" tick={{ fontSize: 12 }} axisLine={false} tickLine={false} reversed />
+          <YAxis allowDecimals={false} tick={{ fontSize: 12 }} axisLine={false} tickLine={false} orientation="right" width={28} />
+          <Tooltip
+            cursor={{ fill: 'rgba(82,52,183,0.06)' }}
+            formatter={(value) => [`${formatArNumber(Number(value))} عملية`, 'المحتسبة']}
+          />
+          {lines.map((tier) => (
+            <ReferenceLine
+              key={tier.minSales}
+              y={tier.minSales}
+              stroke="#9e59cd"
+              strokeDasharray="4 4"
+              label={{ value: `${formatArNumber(tier.amount)} ر.س`, position: 'insideTopLeft', fontSize: 11, fill: '#6b3fc4' }}
+            />
+          ))}
+          <Bar dataKey="sales" fill="#5234b7" radius={[8, 8, 0, 0]} maxBarSize={42} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
   )
 }
 
@@ -521,22 +695,51 @@ function Links({ code }: { code: string }) {
           {(rows) =>
             rows.length ? (
               <ul className="amb-links">
-                {rows.map(({ course }) => (
-                  <li key={course.id}>
-                    <strong>{course.title}</strong>
-                    <CopyField
-                      value={referralLink(origin, code, `/bootcamps/${encodeURIComponent(course.slug)}`)}
-                      label={`نسخ رابط ${course.title}`}
-                      compact
-                    />
-                  </li>
-                ))}
+                {rows.map(({ course }) => {
+                  const url = referralLink(origin, code, `/bootcamps/${encodeURIComponent(course.slug)}`)
+                  const whatsapp = shareTargets(url).find((t) => t.key === 'whatsapp')!
+                  return (
+                    <li key={course.id} className="amb-course">
+                      <div className="amb-course__media" aria-hidden>
+                        {course.thumbnailUrl ? <img src={course.thumbnailUrl} alt="" loading="lazy" /> : <Link2 size={22} />}
+                      </div>
+                      <div className="amb-course__body">
+                        <strong>{course.title}</strong>
+                        <CopyField value={url} label={`نسخ رابط ${course.title}`} compact />
+                      </div>
+                      <a
+                        className="amb-course__share"
+                        href={whatsapp.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`مشاركة ${course.title} عبر واتساب`}
+                      >
+                        <Share2 size={16} aria-hidden /> واتساب
+                      </a>
+                    </li>
+                  )
+                })}
               </ul>
             ) : (
               <p className="amb-muted">لا معسكرات منشورة الآن.</p>
             )
           }
         </DashboardResourceState>
+      </div>
+      <div className="amb-panel">
+        <h2>رسائل جاهزة للنسخ</h2>
+        <p>اختر ما يناسب أسلوبك، وعدّل عليه بكلماتك — الرابط العام مضاف فيها.</p>
+        <div className="amb-messages">
+          {shareMessages(referralLink(origin, code)).map((message) => (
+            <article key={message.key}>
+              <span className="amb-messages__title">
+                <MessageSquareText size={16} aria-hidden /> {message.title}
+              </span>
+              <p>{message.text}</p>
+              <CopyButton text={message.text} label={`نسخ رسالة: ${message.title}`} />
+            </article>
+          ))}
+        </div>
       </div>
       <div className="amb-panel amb-tips">
         <h2>أفكار للمشاركة</h2>
@@ -548,6 +751,26 @@ function Links({ code }: { code: string }) {
         </ul>
       </div>
     </>
+  )
+}
+
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <button
+      type="button"
+      className="amb-copy-btn"
+      aria-label={label}
+      onClick={async () => {
+        if (await copyText(text)) {
+          setCopied(true)
+          window.setTimeout(() => setCopied(false), 2000)
+        }
+      }}
+    >
+      {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
+      {copied ? 'نُسخت' : 'نسخ الرسالة'}
+    </button>
   )
 }
 
@@ -594,8 +817,28 @@ function Earnings({ data, onChanged }: { data: AmbassadorDashboard; onChanged: (
     isEmpty: () => false,
     errorMessage: 'تعذّر تحميل سجل الصرف',
   })
+  const [period, setPeriod] = useState('all')
+  const [shown, setShown] = useState(10)
   return (
     <>
+      <div className="amb-summary" aria-label="ملخص الرصيد">
+        <div>
+          <span>المستحق منذ انضمامك</span>
+          <strong><SaudiRiyalAmount amount={data.balance.earned} /></strong>
+        </div>
+        <div>
+          <span>حُوّل لك</span>
+          <strong><SaudiRiyalAmount amount={data.balance.paid} /></strong>
+        </div>
+        <div>
+          <span>قيد التحويل</span>
+          <strong><SaudiRiyalAmount amount={data.balance.inFlight} /></strong>
+        </div>
+        <div className="is-primary">
+          <span>متاح للصرف</span>
+          <strong><SaudiRiyalAmount amount={data.balance.available} /></strong>
+        </div>
+      </div>
       <PayoutCard data={data} onChanged={() => { onChanged(); payouts.retry() }} />
       <div className="amb-panel">
         <h2>العمولات الشهرية</h2>
@@ -620,32 +863,65 @@ function Earnings({ data, onChanged }: { data: AmbassadorDashboard; onChanged: (
         </DashboardResourceState>
       </div>
       <div className="amb-panel">
-        <h2>العمليات عبر رابطك</h2>
+        <div className="amb-panel__head">
+          <h2>العمليات عبر رابطك</h2>
+          {sales.data.length ? (
+            <select
+              className="etra-input amb-select"
+              aria-label="تصفية العمليات بالشهر"
+              value={period}
+              onChange={(e) => {
+                setPeriod(e.target.value)
+                setShown(10)
+              }}
+            >
+              <option value="all">كل الأشهر</option>
+              {[...new Set(sales.data.map((sale) => sale.period))].map((p) => (
+                <option key={p} value={p}>
+                  {periodLabel(p)}
+                </option>
+              ))}
+            </select>
+          ) : null}
+        </div>
         <DashboardResourceState state={sales} emptyTitle="" onRetry={sales.retry}>
-          {(rows) =>
-            rows.length ? (
-              <Table
-                rowKey={(r) => r.id}
-                rows={rows}
-                columns={[
-                  { key: 'date', header: 'التاريخ', render: (r) => riyadhDate(r.paidAt) },
-                  { key: 'course', header: 'المعسكر', render: (r) => r.courseTitle ?? '—' },
-                  { key: 'buyer', header: 'المشتري', render: (r) => r.buyer },
-                  {
-                    key: 'status',
-                    header: 'الحالة',
-                    render: (r) => (
-                      <Badge tone={SALE_STATUS[r.status]?.tone ?? 'gray'}>
-                        {SALE_STATUS[r.status]?.text ?? r.status}
-                      </Badge>
-                    ),
-                  },
-                ]}
-              />
+          {(rows) => {
+            const filtered = period === 'all' ? rows : rows.filter((r) => r.period === period)
+            const counted = filtered.filter((r) => r.status === 'ACTIVE').length
+            return rows.length ? (
+              <>
+                <p className="amb-muted" role="status">
+                  {period === 'all' ? 'كل العمليات' : periodLabel(period)}: {salesCount(counted)} محتسبة
+                  {filtered.length > counted ? ` و${formatArNumber(filtered.length - counted)} مستردّة` : ''}
+                </p>
+                <Table
+                  rowKey={(r) => r.id}
+                  rows={filtered.slice(0, shown)}
+                  columns={[
+                    { key: 'date', header: 'التاريخ', render: (r) => riyadhDate(r.paidAt) },
+                    { key: 'course', header: 'المعسكر', render: (r) => r.courseTitle ?? '—' },
+                    { key: 'buyer', header: 'المشتري', render: (r) => r.buyer },
+                    {
+                      key: 'status',
+                      header: 'الحالة',
+                      render: (r) => (
+                        <Badge tone={SALE_STATUS[r.status]?.tone ?? 'gray'}>
+                          {SALE_STATUS[r.status]?.text ?? r.status}
+                        </Badge>
+                      ),
+                    },
+                  ]}
+                />
+                {filtered.length > shown ? (
+                  <Button variant="secondary" onClick={() => setShown((n) => n + 10)}>
+                    عرض المزيد ({formatArNumber(filtered.length - shown)})
+                  </Button>
+                ) : null}
+              </>
             ) : (
               <p className="amb-muted">لا عمليات بعد — شارك رابطك لتبدأ.</p>
             )
-          }
+          }}
         </DashboardResourceState>
       </div>
       <div className="amb-panel">
@@ -713,15 +989,31 @@ function Settings({ data, onSaved }: { data: AmbassadorDashboard; onSaved: () =>
 
   return (
     <>
-      <form className="amb-panel amb-form" onSubmit={save}>
-        <h2>الحساب البنكي لاستلام العمولات</h2>
-        <p>
-          {data.bank.complete ? (
-            <>الحساب الحالي: {data.bank.bankName} — <span dir="ltr">{data.bank.iban}</span>. أدخل البيانات من جديد لتغييره.</>
-          ) : (
-            'يجب أن يكون الحساب باسمك وفي بنك سعودي.'
-          )}
+      <div className="amb-settings">
+      <aside className={`amb-bank ${data.bank.complete ? 'is-set' : ''}`.trim()} aria-label="الحساب الحالي">
+        <span className="amb-bank__icon"><Landmark size={22} aria-hidden /></span>
+        {data.bank.complete ? (
+          <>
+            <small>الحساب الحالي لاستلام العمولات</small>
+            <strong>{data.bank.bankName}</strong>
+            <span>{data.bank.accountName}</span>
+            <span dir="ltr" className="amb-bank__iban">{data.bank.iban}</span>
+            <Badge tone="success">جاهز للصرف</Badge>
+          </>
+        ) : (
+          <>
+            <small>لا حساب بنكي بعد</small>
+            <strong>أضف حسابك لتطلب صرف عمولاتك</strong>
+            <Badge tone="warning">مطلوب قبل أول صرف</Badge>
+          </>
+        )}
+        <p className="amb-bank__note">
+          <Lock size={14} aria-hidden /> يظهر الآيبان مقنّعاً، ولا يراه كاملاً إلا فريق المالية عند التحويل.
         </p>
+      </aside>
+      <form className="amb-panel amb-form" onSubmit={save}>
+        <h2>{data.bank.complete ? 'تغيير الحساب البنكي' : 'إضافة الحساب البنكي'}</h2>
+        <p>يجب أن يكون الحساب باسمك وفي بنك سعودي. الطلبات القائمة تُحوَّل إلى الحساب الذي طُلبت عليه.</p>
         <div className="amb-form__grid">
           <InputField
             label="اسم صاحب الحساب كما في البنك"
@@ -759,6 +1051,7 @@ function Settings({ data, onSaved }: { data: AmbassadorDashboard; onSaved: () =>
           ) : null}
         </div>
       </form>
+      </div>
       <ProgramRules tiers={data.tiers} minPayout={data.minPayout} refundDays={data.refundWindowDays} />
     </>
   )

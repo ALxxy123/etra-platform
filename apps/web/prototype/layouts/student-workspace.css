@@ -227,6 +227,10 @@
 
 /* ───── الشريط السفلي على الجوال ───── */
 .student-tabbar {
+  /* معرَّفة هنا لا على الغلاف: الشريط يخدم مساحة السفير أيضاً. */
+  --student-brand: #5234b7;
+  --student-brand-2: #9e59cd;
+  --student-line: #e7e1f2;
   display: none;
 }
 @media (max-width: 1023px) {
@@ -279,7 +283,10 @@
     outline-offset: 2px;
   }
   /* مكان للشريط أسفل المحتوى، ورفع زرّ المحادثة العائم فوقه. */
-  .student-workspace .dash-content {
+  .student-tabbar--four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  :is(.student-workspace, .ambassador-workspace) .dash-content {
     padding-bottom: calc(96px + env(safe-area-inset-bottom));
   }
   body:has(.student-tabbar) .public-chat {

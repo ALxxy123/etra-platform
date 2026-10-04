@@ -115,3 +115,92 @@ export function shareTargets(link: string) {
     { key: 'linkedin', label: 'LinkedIn', href: `https://www.linkedin.com/sharing/share-offsite/?url=${enc(link)}` },
   ]
 }
+
+const RIYADH_OFFSET_MS = 3 * 60 * 60 * 1000
+
+/** بداية الشهر التالي (نهاية `period`) بتوقيت الرياض. */
+function periodEnd(period: string): Date {
+  const [year, month] = period.split('-').map(Number) as [number, number]
+  return new Date(Date.UTC(year, month, 1) - RIYADH_OFFSET_MS)
+}
+
+/** الأيام الباقية على نهاية شهر العمولة — ٠ في يومه الأخير بعد انتهائه. */
+export function daysLeftInPeriod(period: string, now: Date = new Date()): number {
+  if (!/^\d{4}-\d{2}$/.test(period)) return 0
+  return Math.max(0, Math.ceil((periodEnd(period).getTime() - now.getTime()) / 86_400_000))
+}
+
+/** `YYYY-MM` قبل `period` بعدد `back` من الأشهر. */
+export function shiftPeriod(period: string, back: number): string {
+  const [year, month] = period.split('-').map(Number) as [number, number]
+  const date = new Date(Date.UTC(year, month - 1 - back, 1))
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
+}
+
+/**
+ * عمليات آخر `months` أشهر (المحتسبة وحدها)، الأقدم أولاً — لرسم الأداء.
+ * الشهر الجاري يأخذ عدّه من اللوحة لا من القائمة: القائمة مسقوفة بـ٢٠٠.
+ */
+export function monthlySeries(
+  sales: Array<{ period: string; status: string }>,
+  currentPeriod: string,
+  currentCount: number,
+  months = 6,
+): Array<{ period: string; label: string; sales: number }> {
+  const counts = new Map<string, number>()
+  for (const sale of sales) {
+    if (sale.status !== 'ACTIVE') continue
+    counts.set(sale.period, (counts.get(sale.period) ?? 0) + 1)
+  }
+  return Array.from({ length: months }, (_, i) => {
+    const period = shiftPeriod(currentPeriod, months - 1 - i)
+    const [year, month] = period.split('-').map(Number) as [number, number]
+    return {
+      period,
+      label: new Intl.DateTimeFormat('ar-SA', { month: 'short', calendar: 'gregory', timeZone: 'UTC' }).format(
+        new Date(Date.UTC(year, month - 1, 15)),
+      ),
+      sales: period === currentPeriod ? currentCount : counts.get(period) ?? 0,
+    }
+  })
+}
+
+export type OnboardingStep = { key: string; label: string; done: boolean }
+
+/** خطوات البداية — تختفي اللوحة حين تكتمل كلها. */
+export function onboardingSteps(dashboard: AmbassadorDashboard): OnboardingStep[] {
+  const firstTier = Math.min(...dashboard.tiers.map((t) => t.minSales).filter((n) => n > 0), Infinity)
+  return [
+    { key: 'bank', label: 'أضف حسابك البنكي لاستلام العمولات', done: dashboard.bank.complete },
+    { key: 'sale', label: 'حقّق أول عملية عبر رابطك', done: dashboard.totals.activeSales > 0 },
+    {
+      key: 'tier',
+      label: Number.isFinite(firstTier)
+        ? `اجمع ${firstTier.toLocaleString('ar-SA')} عمليات في شهر لتصل أول شريحة`
+        : 'اصل إلى أول شريحة عمولة',
+      done: dashboard.balance.earned > 0 || dashboard.currentPeriod.tierAmount > 0,
+    },
+    { key: 'payout', label: 'استلم أول تحويل لعمولاتك', done: dashboard.balance.paid > 0 },
+  ]
+}
+
+/** رسائل جاهزة للنسخ — بلا وعود بخصم أو مزايا غير معلنة. */
+export function shareMessages(link: string): Array<{ key: string; title: string; text: string }> {
+  return [
+    {
+      key: 'short',
+      title: 'رسالة قصيرة',
+      text: `تبي تتعلّم مهارة تقنية مطلوبة بطريقة عملية؟ جرّب معسكرات إترا 👇\n${link}`,
+    },
+    {
+      key: 'story',
+      title: 'تجربة شخصية',
+      text: `من أكثر الأشياء اللي ساعدتني أطوّر نفسي تقنياً: معسكرات عملية بمرشدين ومشاريع حقيقية. إذا ودك تبدأ، هذا رابط إترا:\n${link}`,
+    },
+    {
+      key: 'community',
+      title: 'لمجتمع أو قروب',
+      text: `للي يسألون من وين يبدأون في التقنية: إترا فيها معسكرات مباشرة ومسجّلة مع شهادة إتمام. التفاصيل والمواعيد هنا:\n${link}`,
+    },
+  ]
+}

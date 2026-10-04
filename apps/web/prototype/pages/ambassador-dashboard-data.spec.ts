@@ -85,3 +85,61 @@ describe("ambassador view model", () => {
     expect(salesCount(12)).toBe("١٢ عملية");
   });
 });
+
+describe("ambassador overview helpers", () => {
+  it("counts the days left in the Riyadh month", async () => {
+    const { daysLeftInPeriod } = await import("./ambassadorModel");
+    // نهاية أكتوبر بتوقيت الرياض = ٣١ أكتوبر ٢١:٠٠ UTC
+    expect(daysLeftInPeriod("2026-10", new Date("2026-10-30T21:00:00Z"))).toBe(1);
+    expect(daysLeftInPeriod("2026-10", new Date("2026-10-04T21:00:00Z"))).toBe(27);
+    expect(daysLeftInPeriod("2026-10", new Date("2026-11-02T00:00:00Z"))).toBe(0);
+  });
+
+  it("builds six months oldest first, counting only active sales", async () => {
+    const { monthlySeries } = await import("./ambassadorModel");
+    const series = monthlySeries(
+      [
+        { period: "2026-09", status: "ACTIVE" },
+        { period: "2026-09", status: "VOIDED" },
+        { period: "2026-01", status: "ACTIVE" },
+      ],
+      "2026-10",
+      7,
+    );
+    expect(series.map((s) => s.period)).toEqual([
+      "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10",
+    ]);
+    expect(series.map((s) => s.sales)).toEqual([0, 0, 0, 0, 1, 7]);
+    expect(monthlySeries([], "2026-02", 0, 3).map((s) => s.period)).toEqual(["2025-12", "2026-01", "2026-02"]);
+  });
+
+  it("guides a new ambassador until every first step is done", async () => {
+    const { onboardingSteps } = await import("./ambassadorModel");
+    const fresh = {
+      code: "X", isActive: true, tiers: TIERS, minPayout: 100, refundWindowDays: 3,
+      currentPeriod: { period: "2026-10", qualifiedSales: 0, tierAmount: 0, nextTier: null, settlesAt: "" },
+      pendingPeriod: null,
+      totals: { activeSales: 0, voidedSales: 0, legacyReferrals: 0 },
+      balance: { earned: 0, paid: 0, inFlight: 0, available: 0 },
+      bank: { accountName: null, bankName: null, iban: null, complete: false },
+    };
+    const steps = onboardingSteps(fresh);
+    expect(steps.map((s) => s.done)).toEqual([false, false, false, false]);
+    expect(steps[2]!.label).toContain("٥");
+    const veteran = onboardingSteps({
+      ...fresh,
+      bank: { ...fresh.bank, complete: true },
+      totals: { ...fresh.totals, activeSales: 9 },
+      balance: { ...fresh.balance, earned: 75, paid: 75 },
+    });
+    expect(veteran.every((s) => s.done)).toBe(true);
+  });
+
+  it("share messages carry the link and promise no discount", async () => {
+    const { shareMessages } = await import("./ambassadorModel");
+    for (const m of shareMessages("https://etra.sa/?ref=ETRA1")) {
+      expect(m.text).toContain("https://etra.sa/?ref=ETRA1");
+      expect(m.text).not.toMatch(/خصم|مجاناً|كوبون/);
+    }
+  });
+});
