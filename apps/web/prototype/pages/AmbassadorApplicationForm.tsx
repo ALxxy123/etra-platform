@@ -162,7 +162,20 @@ export function AmbassadorApplicationForm({
   const [error, setError] = useState('')
   const [receipt, setReceipt] = useState('')
   const top = useRef<HTMLDivElement>(null)
+  const stepHeading = useRef<HTMLLegendElement>(null)
+  const focusInvalid = useRef(false)
   const errors = useMemo(() => fieldErrors(draft, mode), [draft, mode])
+
+  useEffect(() => {
+    stepHeading.current?.focus({ preventScroll: true })
+  }, [step])
+
+  useEffect(() => {
+    if (focusInvalid.current) {
+      top.current?.querySelector<HTMLElement>('[aria-invalid="true"], .has-error input')?.focus()
+      focusInvalid.current = false
+    }
+  }, [error, step, touched])
 
   useEffect(() => {
     try {
@@ -200,6 +213,7 @@ export function AmbassadorApplicationForm({
   function next() {
     setTouched((current) => new Set(current).add(step))
     if (stepErrors(step).length) {
+      focusInvalid.current = true
       setError('أكمل الحقول المعلّمة في هذه الخطوة للمتابعة.')
       return
     }
@@ -207,9 +221,11 @@ export function AmbassadorApplicationForm({
   }
 
   async function submit() {
+    if (busy) return
     setTouched(new Set([0, 1, 2, 3]))
     const firstInvalid = STEPS.findIndex((_, i) => stepErrors(i).length)
     if (firstInvalid !== -1) {
+      focusInvalid.current = true
       if (firstInvalid !== step) goTo(firstInvalid)
       setError('بعض الإجابات تحتاج إكمالاً قبل الإرسال.')
       return
@@ -259,6 +275,11 @@ export function AmbassadorApplicationForm({
 
   return (
     <div className="aaf" ref={top}>
+      <header className="aaf-intro">
+        <h3>عرّفنا بك وبجمهورك</h3>
+        <p>شاركنا قنواتك وخطتك للتعريف بإترا. أكمل الخطوات الأربع، ثم راجع طلبك قبل الإرسال.</p>
+        <span>الحقول المعلّمة بنجمة (*) مطلوبة.</span>
+      </header>
       <ol className="aaf-steps" aria-label="خطوات الطلب">
         {STEPS.map((s, i) => (
           <li
@@ -266,17 +287,19 @@ export function AmbassadorApplicationForm({
             className={i === step ? 'is-current' : i < step ? 'is-done' : undefined}
             aria-current={i === step ? 'step' : undefined}
           >
-            <span className="aaf-steps__dot" aria-hidden>
-              {i < step ? <Check size={14} /> : (i + 1).toLocaleString('ar-SA')}
-            </span>
-            <span className="aaf-steps__text">
-              <strong>{s.title}</strong>
-              <small>{s.hint}</small>
-            </span>
+            <button type="button" className="aaf-step-button" disabled={busy || i > step} onClick={() => goTo(i)} aria-current={i === step ? 'step' : undefined}>
+              <span className="aaf-steps__dot" aria-hidden>
+                {i < step ? <Check size={14} /> : (i + 1).toLocaleString('ar-SA')}
+              </span>
+              <span className="aaf-steps__text">
+                <strong>{s.title}</strong>
+                <small>{s.hint}</small>
+              </span>
+            </button>
           </li>
         ))}
       </ol>
-      <div className="aaf-progress" aria-hidden>
+      <div className="aaf-progress" role="progressbar" aria-label="تقدّم خطوات الطلب" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={step + 1} aria-valuetext={STEPS[step]!.title}>
         <span style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} />
       </div>
 
@@ -291,9 +314,10 @@ export function AmbassadorApplicationForm({
         aria-busy={busy}
       >
         <fieldset disabled={busy}>
-          <legend className="aaf-legend">
+          <legend className="aaf-legend" ref={stepHeading} tabIndex={-1}>
             الخطوة {(step + 1).toLocaleString('ar-SA')} من {STEPS.length.toLocaleString('ar-SA')}: {STEPS[step]!.title}
           </legend>
+          <p className="aaf-step-hint">{STEPS[step]!.hint}</p>
 
           {step === 0 ? (
             <div className="aaf-grid">
@@ -407,7 +431,7 @@ export function AmbassadorApplicationForm({
             <span />
           )}
           {step < STEPS.length - 1 ? (
-            <Button type="submit">
+            <Button type="submit" disabled={busy}>
               التالي <ArrowLeft size={16} aria-hidden />
             </Button>
           ) : (
@@ -508,6 +532,7 @@ function Review({ draft, mode, onEdit }: { draft: Draft; mode: Mode; onEdit: (st
       rows: [
         ['القنوات', list(draft.platforms, AMBASSADOR_PLATFORMS)],
         ['الرابط الرئيسي', draft.primaryLink],
+        ...(draft.otherLinks ? [['روابط أخرى', draft.otherLinks] as [string, string]] : []),
         ['حجم الجمهور', ambassadorOptionLabel(AMBASSADOR_FOLLOWER_RANGES, draft.followersRange)],
         ['الجمهور', list(draft.audienceTypes, AMBASSADOR_AUDIENCES)],
         ['المجالات', list(draft.topics, AMBASSADOR_TOPICS)],

@@ -17,6 +17,7 @@ async function fillApplication(page: Page, { email }: { email?: string } = {}) {
   // خطوة لا تُتجاوز ناقصة
   await page.getByRole("button", { name: "التالي" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "أكمل الحقول" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /أؤكد أن عمري/ })).toBeFocused();
   await page.getByText("أؤكد أن عمري ١٨ عاماً أو أكثر").click();
   await page.getByRole("button", { name: "التالي" }).click();
 
@@ -24,6 +25,7 @@ async function fillApplication(page: Page, { email }: { email?: string } = {}) {
   await platforms.getByText("إكس (تويتر)").click();
   await platforms.getByText("سيرفرات ديسكورد").click();
   await page.getByLabel("رابط حسابك أو قناتك الرئيسية").fill("https://x.com/sara_dev");
+  await page.getByLabel("روابط أخرى (اختياري)").fill("https://example.test/community");
   await page.getByRole("group", { name: /كم عدد من تصل/ }).getByText("٢٬٠٠٠ – ١٠٬٠٠٠").click();
   await page.getByRole("group", { name: /من هم جمهورك/ }).getByText("طلاب الجامعات").click();
   await page.getByRole("group", { name: /عن ماذا يتحدّث/ }).getByText("تطوير الويب").click();
@@ -41,6 +43,11 @@ async function fillApplication(page: Page, { email }: { email?: string } = {}) {
     .fill("أشارك محتوى تقنياً وأثق بمعسكرات إترا وأريد التعريف بها.");
   await page.getByRole("button", { name: "التالي" }).click();
   await expect(page.getByRole("region", { name: "مراجعة: جمهورك وقنواتك" })).toContainText("https://x.com/sara_dev");
+  await expect(page.getByRole("region", { name: "مراجعة: جمهورك وقنواتك" })).toContainText("https://example.test/community");
+  await page.getByRole("button", { name: /^جمهورك وقنواتك/ }).click();
+  await expect(page.getByLabel("رابط حسابك أو قناتك الرئيسية")).toHaveValue("https://x.com/sara_dev");
+  await page.getByRole("button", { name: "التالي" }).click();
+  await page.getByRole("button", { name: "التالي" }).click();
 }
 
 const EXPECTED_ANSWERS = {
@@ -121,6 +128,9 @@ test("a visitor applies from the public page without an account", async ({ page,
   await expect(page.getByRole("contentinfo").getByRole("link", { name: "انضم كسفير" })).toBeVisible();
 
   await page.getByRole("link", { name: "قدّم طلب الانضمام" }).click();
+  await expect(page.getByRole("heading", { name: "عرّفنا بك وبجمهورك" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "خطوات الطلب" }).getByText("خبرتك وخطتك")).toBeVisible();
+  await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath("join-form.png") });
   await fillApplication(page, { email: "Sara@Example.test" });
   await expectNoHorizontalOverflow(page);

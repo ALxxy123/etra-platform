@@ -4,6 +4,36 @@
   gap: 18px;
   color: var(--amb-ink, #241e32);
   scroll-margin-top: 96px;
+  padding: clamp(16px, 3vw, 32px);
+  border: 1px solid var(--amb-line, #e7e1f2);
+  border-radius: 16px;
+  background: #fff;
+  text-align: start;
+  accent-color: var(--amb-brand, #5234b7);
+  caret-color: var(--amb-brand, #5234b7);
+}
+.aaf ::selection {
+  background: #e4dcf2;
+  color: #241e32;
+}
+.aaf :is(button, input, textarea, select, a):focus-visible {
+  outline: 2px solid var(--amb-brand, #5234b7);
+  outline-offset: 3px;
+}
+.aaf-intro h3 {
+  margin: 0 0 8px;
+  font-size: clamp(22px, 3vw, 28px);
+  font-weight: 800;
+}
+.aaf-intro p {
+  max-width: 65ch;
+  margin: 0 0 8px;
+  line-height: 1.8;
+  color: var(--amb-muted, #6b6480);
+}
+.aaf-intro > span {
+  font-size: 13px;
+  color: var(--amb-muted, #6b6480);
 }
 
 /* ── الخطوات ── */
@@ -20,12 +50,31 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--amb-line, #e7e1f2);
-  border-radius: 14px;
-  background: #fff;
+  border-radius: 10px;
   color: var(--amb-muted, #6b6480);
   transition: border-color 0.2s, background 0.2s;
+}
+.aaf-step-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  min-height: 60px;
+  padding: 10px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.aaf-step-button:disabled {
+  cursor: default;
+}
+.aaf-step-button:not(:disabled):hover {
+  background: #f1eef8;
 }
 .aaf-steps__dot {
   display: inline-grid;
@@ -44,10 +93,8 @@
   min-width: 0;
 }
 .aaf-steps__text strong {
-  overflow: hidden;
   font-size: 13.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.6;
 }
 .aaf-steps__text small {
   overflow: hidden;
@@ -56,14 +103,12 @@
   white-space: nowrap;
 }
 .aaf-steps li.is-current {
-  border-color: var(--amb-brand, #5234b7);
   background: #f8f5ff;
   color: var(--amb-ink, #241e32);
-  box-shadow: 0 0 0 3px rgb(82 52 183 / 0.08);
 }
 .aaf-steps li.is-current .aaf-steps__dot,
 .aaf-steps li.is-done .aaf-steps__dot {
-  background: linear-gradient(135deg, var(--amb-brand, #5234b7), var(--amb-brand-2, #9e59cd));
+  background: var(--amb-brand, #5234b7);
   color: #fff;
 }
 .aaf-steps li.is-done {
@@ -80,37 +125,52 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--amb-brand, #5234b7), var(--amb-brand-2, #9e59cd));
-  transition: width 0.35s ease;
+  background: var(--amb-brand, #5234b7);
 }
 
 /* ── جسم النموذج ── */
 .aaf-body {
   display: grid;
-  gap: 16px;
-  padding: clamp(18px, 3vw, 28px);
-  border: 1px solid var(--amb-line, #e7e1f2);
-  border-radius: 20px;
-  background: #fff;
-  box-shadow: 0 12px 32px -24px rgb(36 30 50 / 0.35);
+  gap: 24px;
 }
 .aaf-body > fieldset {
   min-width: 0;
   margin: 0;
-  padding: 0;
-  border: 0;
+  padding: clamp(16px, 3vw, 24px);
+  border: 1px solid #e4dcf2;
+  border-radius: 16px;
 }
 .aaf-legend {
-  margin-bottom: 18px;
-  padding: 0;
-  color: var(--amb-ink, #241e32);
-  font-size: 18px;
-  font-weight: 800;
+  padding: 0 8px;
+  color: var(--amb-brand, #5234b7);
+  font-size: 16px;
+  font-weight: 700;
+}
+.aaf-step-hint {
+  margin: 0 0 24px;
+  color: var(--amb-muted, #6b6480);
+  font-size: 14px;
+  line-height: 1.7;
+}
+.aaf .etra-field__label {
+  line-height: 1.7;
+}
+.aaf :is(.etra-input, .etra-select, .etra-textarea) {
+  background-color: #fff;
+  border-radius: 10px;
+  font-size: 16px;
+}
+.aaf :is(.etra-input, .etra-select) {
+  min-height: 48px;
+}
+.aaf .etra-field__hint {
+  line-height: 1.7;
+  color: var(--amb-muted, #6b6480);
 }
 .aaf-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px 16px;
+  gap: 20px;
   align-items: start;
 }
 .aaf-grid__full {
@@ -118,7 +178,7 @@
 }
 .aaf-stack {
   display: grid;
-  gap: 20px;
+  gap: 28px;
 }
 
 /* ── مجموعات الاختيار ── */
@@ -151,13 +211,13 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 40px;
-  padding: 0 14px;
+  min-height: 46px;
+  padding: 10px 14px;
   border: 1px solid var(--amb-line, #e7e1f2);
   border-radius: 999px;
   background: #fff;
   color: var(--amb-ink, #241e32);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s, color 0.15s;
@@ -165,9 +225,22 @@
 }
 .aaf-radios label {
   border-radius: 12px;
+  flex: 1 1 140px;
 }
-.aaf-chips input,
 .aaf-radios input {
+  position: static;
+  opacity: 1;
+  pointer-events: auto;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin: 0;
+}
+.aaf :is(.aaf-chips, .aaf-radios) label:has(input:disabled) {
+  cursor: wait;
+  opacity: 0.65;
+}
+.aaf-chips input {
   position: absolute;
   opacity: 0;
   pointer-events: none;
@@ -264,27 +337,25 @@
   gap: 12px;
 }
 .aaf-review section {
-  border: 1px solid var(--amb-line, #e7e1f2);
-  border-radius: 14px;
-  overflow: hidden;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--amb-line, #e7e1f2);
 }
 .aaf-review header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 14px;
-  background: #f8f5ff;
+  padding: 8px 0;
 }
 .aaf-review h4 {
   margin: 0;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 800;
 }
 .aaf-review dl {
   display: grid;
   margin: 0;
-  padding: 4px 14px 8px;
+  padding: 4px 0 8px;
 }
 .aaf-review dl div {
   display: grid;
@@ -311,7 +382,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 32px;
+  min-height: 44px;
   padding: 0 10px;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -333,7 +404,7 @@
   padding: clamp(24px, 4vw, 40px);
   border: 1px solid var(--amb-line, #e7e1f2);
   border-radius: 20px;
-  background: linear-gradient(180deg, #fff 0%, #f8f5ff 100%);
+  background: #fff;
   text-align: center;
 }
 .aaf-done__icon {
@@ -379,26 +450,26 @@
 
 @media (max-width: 760px) {
   .aaf-steps {
-    grid-template-columns: repeat(4, auto);
-    justify-content: space-between;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
   .aaf-steps li {
-    padding: 6px;
+    padding: 0;
     border: 0;
     background: transparent;
     box-shadow: none;
   }
   .aaf-steps li.is-current {
-    background: transparent;
+    background: #f8f5ff;
     box-shadow: none;
   }
   .aaf-steps__text {
-    display: none;
+    display: grid;
   }
   .aaf-steps li.is-current .aaf-steps__text {
     display: grid;
   }
-  .aaf-steps li.is-current .aaf-steps__text small {
+  .aaf-steps__text small {
     display: none;
   }
   .aaf-grid {
@@ -410,6 +481,10 @@
   }
   .aaf-nav :is(button, a) {
     flex: 1;
+    min-height: 48px;
+  }
+  .aaf-nav > span {
+    display: none;
   }
 }
 
