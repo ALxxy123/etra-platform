@@ -29,7 +29,7 @@ assert.ok(secret, "JWT_ACCESS_SECRET in apps/api/.env");
 
 const availability = await (await fetch(`${api}/api/guidance-availability`)).json();
 assert.equal(availability.data?.available, false, "guidance must be OFF for this check (no GUIDANCE_PREVIEW)");
-for (const path of ["/api/guidance/plans", "/api/guidance/tracks", "/api/guidance/admin/mentors", "/api/guidance/admin/matching", "/api/guidance/mentor/students", "/api/guidance/mentor/reviews", "/api/guidance/admin/appeals", "/api/guidance/certificates/verify/ABCDEFGHJKMNPQRS", "/api/guidance/admin/certificates", "/api/guidance/mentor/dashboard", "/api/guidance/mentor/inquiries", "/api/guidance/admin/inquiries", "/api/guidance/mentor/risk-flags", "/api/guidance/admin/risk-flags", "/api/guidance/admin/overview"]) {
+for (const path of ["/api/guidance/plans", "/api/guidance/tracks", "/api/guidance/admin/mentors", "/api/guidance/admin/matching", "/api/guidance/mentor/students", "/api/guidance/mentor/reviews", "/api/guidance/admin/appeals", "/api/guidance/certificates/verify/ABCDEFGHJKMNPQRS", "/api/guidance/admin/certificates", "/api/guidance/mentor/dashboard", "/api/guidance/mentor/inquiries", "/api/guidance/admin/inquiries", "/api/guidance/mentor/risk-flags", "/api/guidance/admin/risk-flags", "/api/guidance/admin/overview", "/api/guidance/evidence-files/00000000-0000-4000-8000-000000000000", "/api/guidance/mentor/evidence-files/00000000-0000-4000-8000-000000000000"]) {
   assert.equal((await fetch(`${api}${path}`)).status, 404, `${path} must be 404`);
 }
 

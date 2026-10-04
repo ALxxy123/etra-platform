@@ -370,6 +370,7 @@ model User {
   guidanceInquiriesClosed          GuidanceInquiry[]        @relation("GuidanceInquiryCloser")
   guidanceInquiryMessages          GuidanceInquiryMessage[] @relation("GuidanceInquiryMessageAuthor")
   guidanceRiskFlagsResolved        GuidanceRiskFlag[]       @relation("GuidanceRiskResolver")
+  guidanceEvidenceFiles            GuidanceEvidenceFile[]   @relation("GuidanceEvidenceUploader")
 
   @@index([role])
   @@index([status])
@@ -3540,6 +3541,7 @@ model GuidanceEnrollment {
   certificate      GuidanceCertificate?
   inquiries        GuidanceInquiry[]
   riskFlags        GuidanceRiskFlag[]
+  evidenceFiles    GuidanceEvidenceFile[]
 
   @@index([userId, status])
   @@index([trackId, status])
@@ -3853,6 +3855,7 @@ model GuidanceSubmission {
   submittedBy User               @relation("GuidanceSubmissionAuthor", fields: [submittedById], references: [id], onDelete: Restrict)
   review      GuidanceReview?
   skillEvidence GuidanceSkillEvidence[]
+  files         GuidanceEvidenceFile[]
 
   @@index([enrollmentId, kind, submittedAt])
   @@index([status, submittedAt])
@@ -4264,4 +4267,31 @@ model GuidanceRiskFlag {
   @@index([status, severity])
   @@index([enrollmentId, status])
   @@map("guidance_risk_flags")
+}
+
+/// ملف دليل مرفوع (§18): خاصّ بالاشتراك، يُحفظ في القاعدة ولا رابط عاماً له. قبل دخوله
+/// تسليماً يراه صاحبه وحده ويُحذف إن بقي يوماً بلا تسليم؛ وبعده يثبت مع التسليم فلا يُعدَّل
+/// ولا يُحذف (مُشغّل guidance_evidence_files_frozen).
+model GuidanceEvidenceFile {
+  id           String    @id @default(uuid()) @db.Uuid
+  enrollmentId String    @db.Uuid
+  uploadedById String    @db.Uuid
+  fileName     String
+  /// مستنتج من محتوى الملف لا من ادّعاء المتصفح.
+  contentType  String
+  size         Int
+  sha256       String
+  data         Bytes
+  submissionId String?   @db.Uuid
+  attachedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  enrollment GuidanceEnrollment  @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  uploadedBy User                @relation("GuidanceEvidenceUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  submission GuidanceSubmission? @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+
+  @@index([enrollmentId, submissionId])
+  @@index([submissionId])
+  @@index([createdAt])
+  @@map("guidance_evidence_files")
 }

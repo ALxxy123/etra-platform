@@ -335,6 +335,7 @@ export function StudentGuidanceMilestonePage() {
                       الأدلة المقبولة: {content.evidenceTypes.map((t) => EVIDENCE_LABEL[t]).join('، ')}. المحاولات المتبقية: {ar(actions.attemptsLeft)}.
                     </p>
                     <EvidenceForm
+                      enrollmentId={enrollmentId}
                       rows={rows}
                       setRows={setRows}
                       allowed={content.evidenceTypes}

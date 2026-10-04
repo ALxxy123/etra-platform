@@ -4,8 +4,8 @@ import { GUIDANCE_EVIDENCE_TYPES } from './catalog.schema.js';
 /**
  * التحدي الأساسي واعتماد الخطة — §05 (الخطوات ٦–٨)، §15–§18 من الوثيقة، وAC-03/05/06.
  *
- * - التسليم دليل ثابت: رابط بنوعه، ومع الكود معرّف commit ثابت (§18: «لا يمكن لرابط
- *   مستودع متغير وحده أن يثبت نسخة العمل»). لا يُعدَّل بعد الإرسال.
+ * - التسليم دليل ثابت: رابط بنوعه أو ملف مرفوع، ومع الكود معرّف commit ثابت (§18: «لا يمكن
+ *   لرابط مستودع متغير وحده أن يثبت نسخة العمل»). لا يُعدَّل بعد الإرسال.
  * - المراجعة بمعايير الـRubric على سلّم ٠–٤؛ التحدي الأساسي يقيس ولا يُرسِب: نتيجته
  *   مستوى البداية.
  * - الخطة من قالب إصدار المسار الذي اشترى عليه الطالب؛ يراها قبل اعتمادها، واعتمادها
@@ -40,10 +40,25 @@ export const guidanceEvidenceUrlSchema = z
 /** أنواع تثبت نسخة من الكود فتشترط commit ثابتاً. */
 export const GUIDANCE_COMMIT_EVIDENCE = ['CODE', 'GIT_COMMIT'] as const;
 
+/** أنواع لا يثبتها ملف مرفوع: الكود يثبته commit، والعرض الحي رابط. */
+export const GUIDANCE_LINK_ONLY_EVIDENCE = ['CODE', 'GIT_COMMIT', 'DEMO_LINK'] as const;
+
+/**
+ * ملف الدليل المرفوع (§18): يُحفظ خاصاً مع الاشتراك، ونوعه يُقرأ من محتواه لا من ادّعاء
+ * المتصفح. PDF وصور فقط — لا ملف يُنفَّذ ولا أرشيف يُفتح عند المراجع.
+ */
+export const GUIDANCE_EVIDENCE_FILE_MAX_BYTES = 10 * 1024 * 1024;
+export const GUIDANCE_EVIDENCE_FILE_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'] as const;
+export type GuidanceEvidenceFileType = (typeof GUIDANCE_EVIDENCE_FILE_TYPES)[number];
+/** ملفات رُفعت ولم تدخل تسليماً بعد — سقفها في الاشتراك الواحد. */
+export const GUIDANCE_EVIDENCE_DRAFT_FILES_MAX = 10;
+
 export const guidanceEvidenceItemSchema = z
   .object({
     type: z.enum(GUIDANCE_EVIDENCE_TYPES),
-    url: guidanceEvidenceUrlSchema,
+    /** رابط الدليل — أو `fileId` لملف مرفوع؛ واحد منهما. */
+    url: guidanceEvidenceUrlSchema.optional(),
+    fileId: z.string().uuid().optional(),
     commitSha: z
       .string()
       .trim()
@@ -52,11 +67,35 @@ export const guidanceEvidenceItemSchema = z
     note: z.string().trim().max(500).optional(),
   })
   .superRefine((item, ctx) => {
+    if (Boolean(item.url) === Boolean(item.fileId)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['url'], message: 'أضف رابطاً أو ارفع ملفاً — واحداً منهما' });
+    }
+    if (item.fileId && (GUIDANCE_LINK_ONLY_EVIDENCE as readonly string[]).includes(item.type)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['fileId'], message: 'هذا النوع يُثبَت برابط لا بملف' });
+    }
     if ((GUIDANCE_COMMIT_EVIDENCE as readonly string[]).includes(item.type) && !item.commitSha) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['commitSha'], message: 'أضف معرّف commit ثابتاً — رابط المستودع وحده يتغيّر' });
     }
   });
 export type GuidanceEvidenceItem = z.infer<typeof guidanceEvidenceItemSchema>;
+
+/** لقطة الملف داخل التسليم الثابت: اسمه ونوعه وحجمه وبصمته كما كانت لحظة التسليم. */
+export interface GuidanceEvidenceFileRef {
+  id: string;
+  name: string;
+  contentType: GuidanceEvidenceFileType;
+  size: number;
+  sha256: string;
+}
+
+/** الدليل كما يُحفظ في التسليم ويُعرض: رابط، أو ملف بلقطته. */
+export interface GuidanceStoredEvidence {
+  type: GuidanceEvidenceItem['type'];
+  url?: string;
+  commitSha?: string;
+  note?: string;
+  file?: GuidanceEvidenceFileRef;
+}
 
 export const submitGuidanceBaselineSchema = z.object({
   evidence: z.array(guidanceEvidenceItemSchema).min(1, 'أضف دليلاً واحداً على الأقل').max(10),

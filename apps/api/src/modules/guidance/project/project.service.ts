@@ -32,6 +32,7 @@ const REFUSALS: Record<string, () => Error> = {
   PASSED: () => new ConflictException('قُبل تنفيذ هذا المشروع بالفعل'),
   APPEAL_OPEN: () => new ConflictException('اعتراضك على المراجعة الأخيرة قيد البتّ — انتظر نتيجته قبل تسليم جديد'),
   BAD_EVIDENCE: () => new UnprocessableEntityException('نوع الدليل غير مقبول في هذا المشروع'),
+  BAD_FILE: () => new UnprocessableEntityException('ملف الدليل غير موجود أو استُعمل في تسليم سابق — ارفعه من جديد'),
   NO_CYCLES: () => new ConflictException('استُنفدت دورات إعادة التسليم في باقتك — تواصل مع مرشدك'),
   NOT_REVIEWABLE: () => new ConflictException('هذا التسليم لا ينتظر مراجعة'),
   NOT_DEFENSE: () => new ConflictException('يُسجَّل الدفاع بعد قبول تنفيذ المشروع'),

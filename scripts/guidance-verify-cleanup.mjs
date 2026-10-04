@@ -20,6 +20,11 @@ export async function removeGuidanceEnrollment(prisma, enrollmentId, { userIds =
   ]);
   await prisma.guidanceInquiry.deleteMany({ where: { enrollmentId: id } });
   await prisma.guidanceRiskFlag.deleteMany({ where: { enrollmentId: id } });
+  await prisma.$transaction([
+    prisma.$executeRawUnsafe('ALTER TABLE guidance_evidence_files DISABLE TRIGGER guidance_evidence_files_frozen'),
+    prisma.$executeRaw`DELETE FROM guidance_evidence_files WHERE "enrollmentId" = ${id}::uuid`,
+    prisma.$executeRawUnsafe('ALTER TABLE guidance_evidence_files ENABLE TRIGGER guidance_evidence_files_frozen'),
+  ]);
   await prisma.guidanceReviewAppeal.deleteMany({ where: { enrollmentId: id } });
   await prisma.guidanceSkillEvidence.deleteMany({ where: { enrollmentId: id } });
   await prisma.guidanceReview.deleteMany({ where: { submissionId: { in: submissionIds } } });

@@ -89,6 +89,8 @@ export async function publishTrack(
   slug: string,
   skillSlugs: [string, string],
   family = 'PROGRAMMING',
+  /** أنواع الدليل المقبولة في مرحلة المسار — الافتراضي commit وحده. */
+  evidenceTypes: string[] = ['GIT_COMMIT'],
 ): Promise<{ trackId: string; versionId: string; skillIds: [string, string] }> {
   const skillIds = [] as unknown as [string, string];
   for (const skillSlug of skillSlugs) {
@@ -117,7 +119,7 @@ export async function publishTrack(
           expectedOutput: 'مخرج قابل للتقييم',
           acceptanceCriteria: 'شرط قبول واضح',
           estimatedHours: 10,
-          evidenceTypes: ['GIT_COMMIT'],
+          evidenceTypes,
           rubricKey: 'r',
           skillIds,
           challenges: [

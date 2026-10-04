@@ -1,5 +1,9 @@
 import {
   GUIDANCE_COMMIT_EVIDENCE,
+  GUIDANCE_EVIDENCE_FILE_MAX_BYTES,
+  GUIDANCE_EVIDENCE_FILE_TYPES,
+  GUIDANCE_LINK_ONLY_EVIDENCE,
+  type GuidanceEvidenceFileRef,
   type GuidanceEnrollmentStatus,
   type GuidanceEvidenceType,
   type GuidancePlanStatus,
@@ -10,7 +14,8 @@ import {
  * الشروط نفسها يفرضها الخادم؛ هنا تُعرض قبل الحفظ كي لا يُفاجأ أحد بالرفض.
  */
 
-export type EvidenceRow = { type: GuidanceEvidenceType; url: string; commitSha: string; note: string }
+/** صفّ دليل في نموذج التسليم: رابط يكتبه الطالب، أو ملف رفعه (`file`) — واحد منهما. */
+export type EvidenceRow = { type: GuidanceEvidenceType; url: string; commitSha: string; note: string; file: GuidanceEvidenceFileRef | null }
 
 export type ReviewView = {
   decision: string
@@ -26,7 +31,7 @@ export type ReviewView = {
 export type SubmissionView = {
   id: string
   attempt: number
-  evidence: { type: GuidanceEvidenceType; url: string; commitSha?: string; note?: string }[]
+  evidence: { type: GuidanceEvidenceType; url?: string; commitSha?: string; note?: string; file?: GuidanceEvidenceFileRef }[]
   note: string | null
   status: 'SUBMITTED' | 'REVIEWED'
   submittedAt: string
@@ -114,15 +119,35 @@ export type MentorJourney = {
   plans: PlanView[]
 }
 
-export const emptyEvidence = (type: GuidanceEvidenceType = 'GIT_COMMIT'): EvidenceRow => ({ type, url: '', commitSha: '', note: '' })
+export const emptyEvidence = (type: GuidanceEvidenceType = 'GIT_COMMIT'): EvidenceRow => ({ type, url: '', commitSha: '', note: '', file: null })
 
 export const needsCommit = (type: GuidanceEvidenceType) => (GUIDANCE_COMMIT_EVIDENCE as readonly string[]).includes(type)
 
-/** ما يُرسل: الحقول الفارغة تُسقط، والـcommit لنوعَي الكود وحدهما. */
+/** الكود يثبته commit والعرض الحي رابط؛ ما سواهما يُثبَت برابط أو بملف مرفوع. */
+export const acceptsFile = (type: GuidanceEvidenceType) => !(GUIDANCE_LINK_ONLY_EVIDENCE as readonly string[]).includes(type)
+
+/** صيغ ملف الدليل لحقل الاختيار — الخادم يتحقق من المحتوى نفسه. */
+export const EVIDENCE_FILE_ACCEPT = GUIDANCE_EVIDENCE_FILE_TYPES.join(',')
+
+/** ما يمنع رفع الملف قبل إرساله — كي لا ينتظر الطالب رفعاً يُرفض. */
+export function evidenceFileIssue(file: { size: number; type: string }): string | null {
+  if (file.size === 0) return 'الملف فارغ.'
+  if (file.size > GUIDANCE_EVIDENCE_FILE_MAX_BYTES) return 'حجم الملف يجب ألا يتجاوز ١٠ ميغابايت.'
+  if (file.type && !(GUIDANCE_EVIDENCE_FILE_TYPES as readonly string[]).includes(file.type)) return 'الصيغ المقبولة: PDF أو PNG أو JPG أو WEBP.'
+  return null
+}
+
+/** حجم الملف كما يُقرأ: كيلوبايت تحت الميغا، ثم ميغابايت بكسر واحد. */
+export function fileSizeText(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024)).toLocaleString('ar-SA')} ك.ب`
+  return `${(Math.round((bytes / (1024 * 1024)) * 10) / 10).toLocaleString('ar-SA')} م.ب`
+}
+
+/** ما يُرسل: ملف مرفوع بمعرّفه أو رابط، والحقول الفارغة تُسقط، والـcommit لنوعَي الكود وحدهما. */
 export function evidencePayload(rows: EvidenceRow[]) {
   return rows.map((r) => ({
     type: r.type,
-    url: r.url.trim(),
+    ...(r.file && acceptsFile(r.type) ? { fileId: r.file.id } : { url: r.url.trim() }),
     ...(needsCommit(r.type) && r.commitSha.trim() ? { commitSha: r.commitSha.trim() } : {}),
     ...(r.note.trim() ? { note: r.note.trim() } : {}),
   }))

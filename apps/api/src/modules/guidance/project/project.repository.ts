@@ -90,6 +90,7 @@ export type ProjectSubmitFail =
   | 'PASSED'
   | 'APPEAL_OPEN'
   | 'BAD_EVIDENCE'
+  | 'BAD_FILE'
   | 'NO_CYCLES';
 
 export interface GuidanceProjectRepository {

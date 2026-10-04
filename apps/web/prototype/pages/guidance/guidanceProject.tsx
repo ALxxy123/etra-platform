@@ -186,6 +186,7 @@ export function StudentGuidanceProjectPage() {
                           : 'تسليمك الأول بلا مقابل.'}
                     </p>
                     <EvidenceForm
+                      enrollmentId={enrollmentId}
                       rows={rows}
                       setRows={setRows}
                       allowed={project.evidenceTypes}

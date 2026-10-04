@@ -151,7 +151,8 @@ export type SubmitFail =
   | 'PASSED'
   | 'NO_ATTEMPTS'
   | 'APPEAL_OPEN'
-  | 'BAD_EVIDENCE';
+  | 'BAD_EVIDENCE'
+  | 'BAD_FILE';
 
 export interface GuidanceProgressRepository {
   overview(enrollmentId: string): Promise<ProgressOverview | null>;

@@ -7,6 +7,7 @@ import type {
   UpdateGuidancePlanInput,
 } from '@etra/validators';
 import { PrismaService } from '../../../database/prisma/prisma.service';
+import { attachEvidenceFilesInTx, resolveEvidenceInTx } from '../evidence/evidence-files';
 import { syncProgressWithPlanInTx } from '../progress/progress-sync';
 import {
   defaultPlanItems,
@@ -235,7 +236,7 @@ export class GuidanceJourneyPrismaRepository implements GuidanceJourneyRepositor
   async submitBaseline(input: { userId: string; enrollmentId: string; evidence: GuidanceEvidenceItem[]; note?: string }) {
     type Out =
       | { ok: true; submissionId: string; notices: Notices }
-      | Fail<'NOT_FOUND' | 'NOT_ALLOWED' | 'NO_BASELINE' | 'PENDING' | 'ASSESSED'>;
+      | Fail<'NOT_FOUND' | 'NOT_ALLOWED' | 'NO_BASELINE' | 'PENDING' | 'ASSESSED' | 'BAD_FILE'>;
     try {
       return await this.prisma.$transaction(async (tx): Promise<Out> => {
         const enrollment = await lockEnrollment(tx, input.enrollmentId);
@@ -254,18 +255,21 @@ export class GuidanceJourneyPrismaRepository implements GuidanceJourneyRepositor
         });
         if (prior.some((p) => p.status === 'SUBMITTED')) return { ok: false, reason: 'PENDING' };
         if (prior.some((p) => p.status === 'REVIEWED')) return { ok: false, reason: 'ASSESSED' };
+        const evidence = await resolveEvidenceInTx(tx, { enrollmentId: enrollment.id, userId: input.userId, evidence: input.evidence });
+        if (!evidence) return { ok: false, reason: 'BAD_FILE' };
         const submission = await tx.guidanceSubmission.create({
           data: {
             enrollmentId: enrollment.id,
             kind: 'BASELINE',
             challengeId: challenge.id,
             attempt: prior.length + 1,
-            evidence: input.evidence as unknown as Prisma.InputJsonValue,
+            evidence: evidence.stored as unknown as Prisma.InputJsonValue,
             note: input.note ?? null,
             submittedById: input.userId,
           },
           select: { id: true },
         });
+        await attachEvidenceFilesInTx(tx, evidence.fileIds, submission.id, new Date());
         const mentorUserId = await assignedMentorUser(tx, enrollment.id);
         const student = await tx.user.findUniqueOrThrow({ where: { id: input.userId }, select: { fullName: true } });
         const notices: Notices = mentorUserId

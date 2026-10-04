@@ -14,6 +14,7 @@ import { scoreRubric } from '../journey/journey-rules';
 import { assignedMentorUser, lockActiveEnrollment, lockEnrollment, writeNotices } from '../journey/journey.prisma.repository';
 import { GuidanceEntitlementLedger } from '../packages/entitlement-ledger.service';
 import { passAllowed } from '../progress/progress-rules';
+import { attachEvidenceFilesInTx, resolveEvidenceInTx } from '../evidence/evidence-files';
 import {
   buildSubmitBlock,
   canEditBrief,
@@ -255,6 +256,9 @@ export class GuidanceProjectPrismaRepository implements GuidanceProjectRepositor
         const detail = await tx.guidanceProject.findUniqueOrThrow({ where: { id: project.id }, select: { title: true, evidenceTypes: true } });
         const allowed = new Set<string>(detail.evidenceTypes);
         if (input.evidence.some((e) => !allowed.has(e.type))) return { ok: false, reason: 'BAD_EVIDENCE' };
+        // قبل خصم دورة الإعادة: ملف غير صالح لا يستهلك رصيداً.
+        const evidence = await resolveEvidenceInTx(tx, { enrollmentId: input.enrollmentId, userId: input.userId, evidence: input.evidence });
+        if (!evidence) return { ok: false, reason: 'BAD_FILE' };
 
         const kind = KIND[input.stage];
         const attempt = (await tx.guidanceSubmission.count({ where: { projectId: project.id, kind } })) + 1;
@@ -289,12 +293,13 @@ export class GuidanceProjectPrismaRepository implements GuidanceProjectRepositor
             kind,
             projectId: project.id,
             attempt,
-            evidence: input.evidence as unknown as Prisma.InputJsonValue,
+            evidence: evidence.stored as unknown as Prisma.InputJsonValue,
             note: input.note ?? null,
             submittedById: input.userId,
           },
           select: { id: true },
         });
+        await attachEvidenceFilesInTx(tx, evidence.fileIds, submission.id, input.now);
         await tx.guidanceProject.update({
           where: { id: project.id },
           data: { status: input.stage === 'DESIGN' ? 'DESIGN_REVIEW' : 'REVIEW' },

@@ -173,3 +173,9 @@
 .guidance-risk__evidence dt { color: var(--text-secondary, #625b72); font-weight: 800; }
 .guidance-risk__evidence dd { margin: 0; }
 .guidance-risk__form { display: grid; gap: 10px; padding-top: 10px; border-top: 1px dashed #ddd3ee; }
+
+/* ملف الدليل: اسمه وحجمه وزر تنزيله أو إزالته، وحقل رفعه في نموذج التسليم. */
+.guidance-evidence__file { display: inline-flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; overflow-wrap: anywhere; }
+.guidance-evidence__upload { display: grid; gap: 4px; min-width: 0; }
+.guidance-evidence__upload input[type='file'] { max-width: 100%; font: inherit; font-size: 13px; }
+.guidance-evidence__error { color: #9b1c1c; font-size: 12.5px; font-weight: 700; }

@@ -11,6 +11,7 @@ import { PrismaService } from '../../../database/prisma/prisma.service';
 import { scoreRubric } from '../journey/journey-rules';
 import { assignedMentorUser, lockActiveEnrollment, lockEnrollment, writeNotices } from '../journey/journey.prisma.repository';
 import { acceptProjectInTx, lockProjectInTx } from '../project/project-sync';
+import { attachEvidenceFilesInTx, resolveEvidenceInTx } from '../evidence/evidence-files';
 import { canReview, canStart, evidenceLevel, passAllowed, submitBlock } from './progress-rules';
 import { transitionInTx, unlockNextInTx } from './progress-sync';
 import type {
@@ -309,6 +310,8 @@ export class GuidanceProgressPrismaRepository implements GuidanceProgressReposit
         });
         const allowed = new Set<string>(milestone.evidenceTypes);
         if (input.evidence.some((e) => !allowed.has(e.type))) return { ok: false, reason: 'BAD_EVIDENCE' };
+        const evidence = await resolveEvidenceInTx(tx, { enrollmentId: input.enrollmentId, userId: input.userId, evidence: input.evidence });
+        if (!evidence) return { ok: false, reason: 'BAD_FILE' };
 
         const prior = await tx.guidanceSubmission.count({
           where: { enrollmentId: input.enrollmentId, milestoneId: input.milestoneId, kind: 'MILESTONE' },
@@ -319,12 +322,13 @@ export class GuidanceProgressPrismaRepository implements GuidanceProgressReposit
             kind: 'MILESTONE',
             milestoneId: input.milestoneId,
             attempt: prior + 1,
-            evidence: input.evidence as unknown as Prisma.InputJsonValue,
+            evidence: evidence.stored as unknown as Prisma.InputJsonValue,
             note: input.note ?? null,
             submittedById: input.userId,
           },
           select: { id: true },
         });
+        await attachEvidenceFilesInTx(tx, evidence.fileIds, submission.id, input.now);
         await transitionInTx(tx, {
           progressId: progress.id,
           from: progress.status,

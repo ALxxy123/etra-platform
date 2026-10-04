@@ -101,7 +101,7 @@ export interface GuidanceJourneyRepository {
     enrollmentId: string;
     evidence: GuidanceEvidenceItem[];
     note?: string;
-  }): Promise<{ ok: true; submissionId: string; notices: Notices } | Fail<'NOT_FOUND' | 'NOT_ALLOWED' | 'NO_BASELINE' | 'PENDING' | 'ASSESSED'>>;
+  }): Promise<{ ok: true; submissionId: string; notices: Notices } | Fail<'NOT_FOUND' | 'NOT_ALLOWED' | 'NO_BASELINE' | 'PENDING' | 'ASSESSED' | 'BAD_FILE'>>;
 
   reviewBaseline(input: {
     mentorUserId: string;

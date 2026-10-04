@@ -151,6 +151,9 @@ describe('ما لا يعبّر عنه Prisma باقٍ في الهجرات', () =
     'guidance_inquiry_messages_append_only',
     'guidance_risk_flags_one_open',
     'guidance_risk_flags_resolution',
+    'guidance_evidence_files_size',
+    'guidance_evidence_files_attached',
+    'guidance_evidence_files_frozen',
   ])('%s', (name) => {
     expect(allSql).toContain(`"${name}"`);
     // لا هجرة لاحقة تُسقطه

@@ -189,6 +189,7 @@ export function StudentGuidancePlanPage() {
                       </>
                     ) : canSubmit ? (
                       <EvidenceForm
+                        enrollmentId={enrollmentId}
                         rows={rows}
                         setRows={setRows}
                         allowed={j.baseline.evidenceTypes}
