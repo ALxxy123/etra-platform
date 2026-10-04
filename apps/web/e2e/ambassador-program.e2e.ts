@@ -160,6 +160,8 @@ test("admin approves an application from the program screen", async ({ page, con
     return undefined;
   });
   await page.goto("/admin/ambassadors");
+  await expect(page.getByRole("button", { name: /طلبات الانضمام/ })).toContainText("١");
+  await page.getByRole("button", { name: /طلبات الانضمام/ }).first().click();
   await expect(page.getByRole("heading", { name: "سارة المطيري" })).toBeVisible();
   await expect(page.getByRole("button", { name: "اعتذار" })).toBeDisabled();
   await page.screenshot({ path: testInfo.outputPath("admin.png"), fullPage: true });
@@ -197,5 +199,76 @@ test("an ambassador account gets the full workspace with charts, filters and a t
   await expect(page.getByRole("button", { name: /نسخ رسالة/ })).toHaveCount(3);
   await expect(page.getByRole("link", { name: /مشاركة .* عبر واتساب/ })).toHaveAttribute("href", /wa\.me/);
   await expectNoHorizontalOverflow(page);
+  expect(errors).toEqual([]);
+});
+
+test("admin runs the program from one screen: summary, filters, export and confirmed payouts", async ({ page, context }, testInfo) => {
+  await signIn(context, "ADMIN");
+  const errors = collectPageErrors(page);
+  const now = new Date().toISOString();
+  const calls = await mockApi(context, ({ path }) => {
+    if (path === "/ambassadors/admin/applications")
+      return [
+        { id: "a1", fullName: "نورة القحطاني", phone: null, city: "جدة", channels: "قناة يوتيوب تقنية", audienceSize: null,
+          motivation: "أقدّم شروحات برمجة وأحب أوصي بمعسكرات عملية.", status: "PENDING", reviewNote: null, createdAt: now,
+          user: { email: "noura@example.test", role: "STUDENT", fullName: "نورة القحطاني" } },
+      ];
+    if (path === "/ambassadors/admin/overview")
+      return [
+        { id: "p1", code: "ETRA7F3A21", isActive: true, createdAt: now, user: { fullName: "سارة المطيري", email: "sara@example.test", role: "STUDENT" },
+          monthSales: 12, monthTierAmount: 150, totalSales: 31, earned: 525, paid: 300, available: 225, bankComplete: true },
+        { id: "p2", code: "ETRA11AA22", isActive: false, createdAt: now, user: { fullName: "خالد العتيبي", email: "khaled@example.test", role: "MENTOR" },
+          monthSales: 3, monthTierAmount: 0, totalSales: 3, earned: 0, paid: 0, available: 0, bankComplete: false },
+      ];
+    if (path === "/ambassadors/admin/sales")
+      return [
+        { id: "s1", period: now.slice(0, 7), paidAt: now, amount: 400, status: "ACTIVE", courseTitle: "معسكر تطوير الويب",
+          ambassador: { code: "ETRA7F3A21", user: { fullName: "سارة المطيري" } }, buyer: { fullName: "فهد السبيعي", email: "fahad@example.test" } },
+        { id: "s2", period: now.slice(0, 7), paidAt: now, amount: 300, status: "VOIDED", courseTitle: "معسكر تحليل البيانات",
+          ambassador: { code: "ETRA11AA22", user: { fullName: "خالد العتيبي" } }, buyer: { fullName: "ريم الحربي", email: "reem@example.test" } },
+      ];
+    if (path === "/ambassadors/admin/payouts")
+      return [
+        { id: "11111111-2222-4333-8444-666666666666", amount: "225.00", status: "PENDING", reference: null, note: null,
+          accountName: "سارة المطيري", bankName: "الراجحي", iban: "SA0380000000608010167519", createdAt: now,
+          ambassador: { code: "ETRA7F3A21", user: { fullName: "سارة المطيري", email: "sara@example.test" } } },
+      ];
+    return undefined;
+  });
+  await page.goto("/admin/ambassadors");
+  const kpis = page.getByRole("region", { name: "ملخص البرنامج" });
+  await expect(kpis.getByRole("button", { name: /سفراء نشطون/ })).toContainText("١");
+  await expect(kpis.getByRole("button", { name: /طلبات صرف مفتوحة/ })).toContainText("٢٢٥");
+  await expect(page.getByRole("region", { name: "يحتاج إجراءً" }).getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("region", { name: "متصدرو الشهر" })).toContainText("سارة المطيري");
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath("admin-overview.png"), fullPage: true });
+
+  await kpis.getByRole("button", { name: /سفراء نشطون/ }).click();
+  await page.getByLabel("حالة السفير").selectOption("suspended");
+  await expect(page.getByRole("status").filter({ hasText: "سفير" })).toContainText("١");
+  await expect(page.getByRole("cell", { name: /خالد العتيبي/ })).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "تصدير" }).click();
+  expect((await download).suggestedFilename()).toMatch(/^etra-ambassadors-/);
+
+  await page.getByRole("button", { name: /^العمليات/ }).click();
+  await page.getByLabel("حالة العملية").selectOption("VOIDED");
+  await expect(page.getByRole("cell", { name: /ريم الحربي/ })).toBeVisible();
+  await expect(page.getByRole("cell", { name: /فهد السبيعي/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: /طلبات الصرف/ }).first().click();
+  await expect(page.getByText("SA0380000000608010167519")).toBeVisible();
+  await page.getByLabel(/مرجع أو سبب لطلب/).fill("TRX-777");
+  await page.getByRole("button", { name: "تم التحويل" }).click();
+  // خطوة تأكيد قبل الإرسال — لا تحويل بنقرة واحدة
+  expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+  await page.getByRole("button", { name: /تأكيد: حُوّل بمرجع TRX-777/ }).click();
+  await expect
+    .poll(() => calls.find((c) => c.method === "PATCH")?.path)
+    .toBe("/ambassadors/admin/payouts/11111111-2222-4333-8444-666666666666/paid");
+  expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ reference: "TRX-777" });
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath("admin-payouts.png"), fullPage: true });
   expect(errors).toEqual([]);
 });

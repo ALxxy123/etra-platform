@@ -488,7 +488,7 @@ function PerformanceChart({
         <BarChart data={data} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="rgba(82,52,183,0.1)" vertical={false} />
           <XAxis dataKey="label" tick={{ fontSize: 12 }} axisLine={false} tickLine={false} reversed />
-          <YAxis allowDecimals={false} tick={{ fontSize: 12 }} axisLine={false} tickLine={false} orientation="right" width={28} />
+          <YAxis allowDecimals={false} tickFormatter={(v: number) => formatArNumber(v)} tick={{ fontSize: 12 }} axisLine={false} tickLine={false} orientation="right" width={28} />
           <Tooltip
             cursor={{ fill: 'rgba(82,52,183,0.06)' }}
             formatter={(value) => [`${formatArNumber(Number(value))} عملية`, 'المحتسبة']}

@@ -204,3 +204,16 @@ export function shareMessages(link: string): Array<{ key: string; title: string;
     },
   ]
 }
+
+/** شهر العمولة الجاري `YYYY-MM` بتوقيت الرياض. */
+export function currentRiyadhPeriod(now: Date = new Date()): string {
+  const local = new Date(now.getTime() + RIYADH_OFFSET_MS)
+  return `${local.getUTCFullYear()}-${String(local.getUTCMonth() + 1).padStart(2, '0')}`
+}
+
+/** مطابقة بحث عربية/لاتينية بلا حساسية لحالة الأحرف. */
+export function matchesQuery(query: string, ...fields: Array<string | null | undefined>): boolean {
+  const q = query.trim().toLocaleLowerCase('ar')
+  if (!q) return true
+  return fields.some((field) => (field ?? '').toLocaleLowerCase('ar').includes(q))
+}
