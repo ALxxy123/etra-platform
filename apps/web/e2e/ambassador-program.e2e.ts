@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import {
   collectPageErrors,
   expectNoHorizontalOverflow,
@@ -6,6 +6,74 @@ import {
   signIn,
 } from "./fixtures";
 import { ambassadorResponse } from "./ambassadorFixtures";
+
+/** يملأ نموذج الانضمام بخطواته الأربع ويقف عند صفحة المراجعة. */
+async function fillApplication(page: Page, { email }: { email?: string } = {}) {
+  await page.getByLabel("الاسم الكامل").fill("سارة المطيري");
+  if (email) await page.getByRole("textbox", { name: "البريد الإلكتروني *" }).fill(email);
+  await page.getByLabel("رقم الجوال").fill("0551234567");
+  await page.getByLabel("المدينة").fill("الرياض");
+  await page.getByLabel("وضعك الحالي").selectOption("CREATOR");
+  // خطوة لا تُتجاوز ناقصة
+  await page.getByRole("button", { name: "التالي" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "أكمل الحقول" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /أؤكد أن عمري/ })).toBeFocused();
+  await page.getByText("أؤكد أن عمري ١٨ عاماً أو أكثر").click();
+  await page.getByRole("button", { name: "التالي" }).click();
+
+  const platforms = page.getByRole("group", { name: /أين ستشارك رابطك/ });
+  await platforms.getByText("إكس (تويتر)").click();
+  await platforms.getByText("سيرفرات ديسكورد").click();
+  await page.getByLabel("رابط حسابك أو قناتك الرئيسية").fill("https://x.com/sara_dev");
+  await page.getByLabel("روابط أخرى (اختياري)").fill("https://example.test/community");
+  await page.getByRole("group", { name: /كم عدد من تصل/ }).getByText("٢٬٠٠٠ – ١٠٬٠٠٠").click();
+  await page.getByRole("group", { name: /من هم جمهورك/ }).getByText("طلاب الجامعات").click();
+  await page.getByRole("group", { name: /عن ماذا يتحدّث/ }).getByText("تطوير الويب").click();
+  await page.getByRole("button", { name: "التالي" }).click();
+
+  await page.getByRole("group", { name: /علاقتك بإترا/ }).getByText("درستُ في إترا من قبل").click();
+  await page.getByRole("group", { name: /سبق لك العمل سفيراً/ }).getByText("لا", { exact: true }).click();
+  await page
+    .getByLabel("كيف ستعرّف جمهورك بإترا؟")
+    .fill("سلسلة أسبوعية على X عن تعلّم الويب مع رابط المعسكر المناسب، ومشاركة في سيرفر الجامعة قبل كل دفعة.");
+  await page.getByLabel("هدفك الشهري التقريبي").selectOption("G10_19");
+  await page.getByLabel("الوقت المتاح أسبوعياً").selectOption("H3_5");
+  await page
+    .getByLabel("لماذا تريد أن تكون سفيراً لإترا؟")
+    .fill("أشارك محتوى تقنياً وأثق بمعسكرات إترا وأريد التعريف بها.");
+  await page.getByRole("button", { name: "التالي" }).click();
+  await expect(page.getByRole("region", { name: "مراجعة: جمهورك وقنواتك" })).toContainText("https://x.com/sara_dev");
+  await expect(page.getByRole("region", { name: "مراجعة: جمهورك وقنواتك" })).toContainText("https://example.test/community");
+  await page.getByRole("button", { name: /^جمهورك وقنواتك/ }).click();
+  await expect(page.getByLabel("رابط حسابك أو قناتك الرئيسية")).toHaveValue("https://x.com/sara_dev");
+  await page.getByRole("button", { name: "التالي" }).click();
+  await page.getByRole("button", { name: "التالي" }).click();
+}
+
+const EXPECTED_ANSWERS = {
+  fullName: "سارة المطيري",
+  phone: "0551234567",
+  city: "الرياض",
+  occupation: "CREATOR",
+  isAdult: true,
+  platforms: ["X", "DISCORD"],
+  primaryLink: "https://x.com/sara_dev",
+  followersRange: "R2K_10K",
+  audienceTypes: ["UNIVERSITY"],
+  topics: ["WEB"],
+  etraRelation: "STUDIED",
+  hasPriorExperience: false,
+  monthlyGoal: "G10_19",
+  weeklyHours: "H3_5",
+  agreedTerms: true,
+  agreedHonesty: true,
+};
+
+async function agreeAndSubmit(page: Page) {
+  await page.getByText(/وأوافق عليها/).click();
+  await page.getByText(/أتعهد بالترويج الصادق/).click();
+  await page.getByRole("button", { name: "أرسل طلب الانضمام" }).click();
+}
 
 const PROGRAM = {
   open: true,
@@ -43,21 +111,55 @@ const DASHBOARD = {
   bank: { accountName: null, bankName: null, iban: null, complete: false },
 };
 
-test("public program page shows live tiers and leads to applying", async ({ page, context }, testInfo) => {
+test("a visitor applies from the public page without an account", async ({ page, context }, testInfo) => {
   const errors = collectPageErrors(page);
-  await mockApi(context, ({ path }) => (path === "/ambassador-program" ? PROGRAM : undefined));
+  const calls = await mockApi(context, ({ method, path }) => {
+    if (path === "/ambassador-program") return PROGRAM;
+    if (method === "POST" && path === "/ambassador-program/applications")
+      return { id: "9f8e7d6c-0000-4000-8000-000000000001", status: "PENDING" };
+    return undefined;
+  });
   await page.goto("/ambassador-join");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("شارك ما تؤمن به");
   const ladder = page.getByRole("list", { name: "شرائح العمولة الشهرية" });
   await expect(ladder.getByRole("listitem")).toHaveCount(4);
   await expect(ladder).toContainText("٣٠ عملية فأكثر");
-  await expect(page.getByRole("link", { name: "انضم كسفير الآن" })).toHaveAttribute(
-    "href",
-    `/register?next=${encodeURIComponent("/student/ambassador")}`,
-  );
+  await expect(page.getByRole("link", { name: "قدّم طلب الانضمام" })).toHaveAttribute("href", "#ambassador-apply");
+  await expect(page.getByRole("contentinfo").getByRole("link", { name: "انضم كسفير" })).toBeVisible();
+
+  await page.getByRole("link", { name: "قدّم طلب الانضمام" }).click();
+  await expect(page.getByRole("heading", { name: "عرّفنا بك وبجمهورك" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "خطوات الطلب" }).getByText("خبرتك وخطتك")).toBeVisible();
   await expectNoHorizontalOverflow(page);
-  await page.screenshot({ path: testInfo.outputPath("join.png"), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("join-form.png") });
+  await fillApplication(page, { email: "Sara@Example.test" });
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath("join-review.png"), fullPage: true });
+  await agreeAndSubmit(page);
+  await expect(page.getByRole("heading", { name: /وصلنا طلبك/ })).toBeVisible();
+  await expect(page.getByText("9F8E7D6C")).toBeVisible();
+  const body = calls.find((c) => c.path === "/ambassador-program/applications")?.body;
+  expect(body).toMatchObject({ ...EXPECTED_ANSWERS, email: "Sara@Example.test" });
+  // المسودّة تُمحى بعد الإرسال
+  expect(await page.evaluate(() => localStorage.getItem("etra-ambassador-application-draft"))).toBeNull();
   expect(errors).toEqual([]);
+});
+
+test("a closed gate hides the form, the CTA and the footer link", async ({ page, context }, testInfo) => {
+  await mockApi(context, ({ path }) => {
+    if (path === "/ambassador-program") return { ...PROGRAM, open: false };
+    if (path === "/settings/public")
+      return { "registration.ambassadorOpen": false, "registration.ambassadorClosedNote": "نفتح الدفعة القادمة في نوفمبر." };
+    return undefined;
+  });
+  await page.goto("/ambassador-join");
+  const notice = page.getByRole("status", { name: "أُغلق استقبال طلبات السفراء مؤقتاً" });
+  await expect(notice).toContainText("نفتح الدفعة القادمة في نوفمبر.");
+  await expect(page.getByLabel("الاسم الكامل")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "قدّم طلب الانضمام" })).toHaveCount(0);
+  await expect(page.getByText("استقبال الطلبات متوقف مؤقتاً")).toBeVisible();
+  await expect(page.getByRole("contentinfo").getByRole("link", { name: "انضم كسفير" })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("join-closed.png"), fullPage: true });
 });
 
 test("a referral link is remembered until checkout", async ({ page, context }) => {
@@ -89,17 +191,14 @@ test("a student applies, then sees the review state", async ({ page, context }) 
     return undefined;
   });
   await page.goto("/student/ambassador");
-  await page.getByLabel("أين ستشارك رابطك؟").fill("حسابي على X ومجتمع ديسكورد للمطوّرين");
-  await page
-    .getByLabel("لماذا تريد أن تكون سفيراً لإترا؟")
-    .fill("أشارك محتوى تقنياً وأثق بمعسكرات إترا وأريد التعريف بها.");
-  await page.getByLabel("الاسم الكامل").fill("طالبة التجربة");
-  await page.getByRole("button", { name: "أرسل طلب الانضمام" }).click();
+  // البريد من الحساب — للقراءة فقط
+  await expect(page.getByRole("textbox", { name: "البريد الإلكتروني" })).toHaveAttribute("readonly", "");
+  await fillApplication(page);
+  await agreeAndSubmit(page);
   await expect(page.getByRole("heading", { name: "طلبك قيد المراجعة" })).toBeVisible();
-  expect(calls.find((c) => c.path === "/ambassadors/applications")?.body).toMatchObject({
-    fullName: "طالبة التجربة",
-    channels: "حسابي على X ومجتمع ديسكورد للمطوّرين",
-  });
+  const body = calls.find((c) => c.path === "/ambassadors/applications")?.body as Record<string, unknown>;
+  expect(body).toMatchObject(EXPECTED_ANSWERS);
+  expect(body).not.toHaveProperty("email");
 });
 
 test("an accepted ambassador sees progress, shares, and adds bank details", async ({ page, context }, testInfo) => {
@@ -127,6 +226,8 @@ test("an accepted ambassador sees progress, shares, and adds bank details", asyn
   await page.getByLabel("اسم البنك").fill("الراجحي");
   await page.getByLabel("رقم الآيبان (IBAN)").fill("SA12");
   await expect(page.getByText("رقم الآيبان غير مكتمل أو غير صحيح")).toBeVisible();
+  await page.getByLabel("رقم الآيبان (IBAN)").fill("SA04 8000 0000 6080 1016 7519");
+  await expect(page.getByRole("button", { name: "حفظ بيانات الصرف" })).toBeDisabled();
   await page.getByLabel("رقم الآيبان (IBAN)").fill("SA03 8000 0000 6080 1016 7519");
   await page.getByRole("button", { name: "حفظ بيانات الصرف" }).click();
   await expect(page.getByRole("status").filter({ hasText: "حُفظت" })).toBeVisible();
@@ -138,37 +239,108 @@ test("an accepted ambassador sees progress, shares, and adds bank details", asyn
   expect(errors).toEqual([]);
 });
 
-test("admin approves an application from the program screen", async ({ page, context }, testInfo) => {
+const STRUCTURED_APPLICATION = {
+  id: "11111111-2222-4333-8444-555555555555",
+  fullName: "سارة المطيري",
+  email: "sara@example.test",
+  phone: "0551234567",
+  city: "الرياض",
+  isAdult: true,
+  occupation: "CREATOR",
+  platforms: ["X", "DISCORD", "YOUTUBE"],
+  primaryLink: "https://x.com/sara_dev",
+  otherLinks: "https://youtube.com/@sara",
+  followersRange: "R10K_50K",
+  audienceTypes: ["UNIVERSITY", "CAREER_SHIFT"],
+  topics: ["WEB", "DATA"],
+  etraRelation: "STUDIED",
+  hasPriorExperience: true,
+  priorExperience: "سفيرة لمنصة تعليمية لستة أشهر",
+  promotionPlan: "سلسلة أسبوعية على X عن تعلّم الويب مع رابط المعسكر المناسب، ومقاطع قصيرة على يوتيوب.",
+  monthlyGoal: "G10_19",
+  weeklyHours: "H6_10",
+  agreedTerms: true,
+  channels: "https://x.com/sara_dev\nhttps://youtube.com/@sara",
+  audienceSize: null,
+  motivation: "أشارك يومياً محتوى عن تطوير الويب وأوصي بمعسكرات عملية.",
+  status: "PENDING",
+  reviewNote: null,
+  shortlisted: false,
+  rating: 0,
+  internalNote: null,
+  createdAt: "2026-10-03T09:00:00Z",
+  user: null,
+};
+
+test("admin reviews a structured application: fit, triage, gate and approval", async ({ page, context }, testInfo) => {
   await signIn(context, "ADMIN");
-  const calls = await mockApi(context, ({ path }) => {
+  const errors = collectPageErrors(page);
+  let gateOpen = true;
+  const calls = await mockApi(context, ({ method, path, body }) => {
     if (path === "/ambassadors/admin/applications")
       return [
-        {
-          id: "11111111-2222-4333-8444-555555555555",
-          fullName: "سارة المطيري",
-          phone: "0551234567",
-          city: "الرياض",
-          channels: "حساب تقني على X (١٢ ألف متابع)",
-          audienceSize: "١٢٠٠٠",
-          motivation: "أشارك يومياً محتوى عن تطوير الويب وأوصي بمعسكرات عملية.",
-          status: "PENDING",
-          reviewNote: null,
-          createdAt: "2026-10-03T09:00:00Z",
-          user: { email: "sara@example.test", role: "STUDENT", fullName: "سارة المطيري" },
-        },
+        STRUCTURED_APPLICATION,
+        { ...STRUCTURED_APPLICATION, id: "legacy-1", fullName: "خالد العتيبي", email: "khaled@example.test",
+          primaryLink: null, followersRange: null, platforms: [], audienceTypes: [], topics: [], occupation: null,
+          channels: "حساب تقني على X", audienceSize: "٣٠٠٠", createdAt: "2026-09-01T09:00:00Z",
+          user: { email: "khaled@example.test", role: "STUDENT", status: "ACTIVE", fullName: "خالد العتيبي" } },
       ];
+    if (path === "/settings/admin" && method === "GET")
+      return [
+        { key: "registration.ambassadorOpen", value: gateOpen },
+        { key: "registration.ambassadorClosedNote", value: "" },
+      ];
+    if (path === "/settings/admin" && method === "PATCH") {
+      gateOpen = (body as Record<string, boolean>)["registration.ambassadorOpen"] ?? gateOpen;
+      return [];
+    }
+    if (method === "PATCH" && path.endsWith("/triage")) return { ok: true };
     return undefined;
   });
   await page.goto("/admin/ambassadors");
-  await expect(page.getByRole("button", { name: /طلبات الانضمام/ })).toContainText("١");
+  await expect(page.getByRole("button", { name: /طلبات الانضمام/ })).toContainText("٢");
   await page.getByRole("button", { name: /طلبات الانضمام/ }).first().click();
-  await expect(page.getByRole("heading", { name: "سارة المطيري" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "اعتذار" })).toBeDisabled();
-  await page.screenshot({ path: testInfo.outputPath("admin.png"), fullPage: true });
-  await page.getByRole("button", { name: "قبول وإنشاء رمز" }).click();
+
+  const card = page.getByRole("article", { name: "طلب سارة المطيري" });
+  await expect(card).toContainText("لا حساب بهذا البريد");
+  await expect(card.locator(".aap-fit")).toContainText("ملاءمة عالية");
+  await expect(card.getByRole("link", { name: "https://x.com/sara_dev" })).toHaveAttribute("rel", /noopener/);
+  await card.getByText("كامل الإجابات ومؤشر الملاءمة").click();
+  await expect(card).toContainText("سفيرة لمنصة تعليمية لستة أشهر");
+  await expect(card).toContainText("موظفون يريدون التحوّل للتقنية");
+  await expect(page.getByRole("article", { name: "طلب خالد العتيبي" })).toContainText("نموذج قديم");
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath("admin-applications.png"), fullPage: true });
+
+  // التقييم الداخلي
+  await card.getByRole("button", { name: "٤ من ٥" }).click();
+  await card.getByRole("button", { name: "رشّح للقبول" }).click();
+  await expect(card.getByRole("button", { name: "مرشّح" })).toHaveAttribute("aria-pressed", "true");
+  const triage = calls.filter((c) => c.path.endsWith("/triage")).map((c) => c.body);
+  expect(triage).toEqual([{ rating: 4 }, { shortlisted: true }]);
+
+  await page.getByLabel("الترتيب").selectOption("oldest");
+  await expect(page.getByRole("article").first()).toHaveAttribute("aria-label", "طلب خالد العتيبي");
+  await page.getByLabel("الملاءمة").selectOption("HIGH");
+  await expect(page.getByRole("article")).toHaveCount(1);
+
+  // فتح النموذج وإغلاقه من مكان المراجعة نفسه
+  const gate = page.getByRole("region", { name: "حالة نموذج الانضمام" });
+  await expect(gate).toContainText("نموذج الانضمام مفتوح");
+  await gate.getByLabel("رسالة الإغلاق").fill("نفتح الدفعة القادمة في نوفمبر.");
+  await gate.getByRole("button", { name: "إغلاق النموذج" }).click();
+  await expect(gate).toContainText("نموذج الانضمام مغلق");
+  expect(calls.find((c) => c.path === "/settings/admin" && c.method === "PATCH")?.body).toEqual({
+    "registration.ambassadorOpen": false,
+    "registration.ambassadorClosedNote": "نفتح الدفعة القادمة في نوفمبر.",
+  });
+
+  await expect(card.getByRole("button", { name: "اعتذار" })).toBeDisabled();
+  await card.getByRole("button", { name: "قبول سفيراً" }).click();
   await expect
-    .poll(() => calls.find((c) => c.method === "PATCH")?.body)
+    .poll(() => calls.find((c) => c.method === "PATCH" && c.path === `/ambassadors/admin/applications/${STRUCTURED_APPLICATION.id}`)?.body)
     .toEqual({ decision: "APPROVED" });
+  expect(errors).toEqual([]);
 });
 
 test("an ambassador account gets the full workspace with charts, filters and a tab bar", async ({ page, context }, testInfo) => {
@@ -271,4 +443,51 @@ test("admin runs the program from one screen: summary, filters, export and confi
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath("admin-payouts.png"), fullPage: true });
   expect(errors).toEqual([]);
+});
+
+test("admin distinguishes an accepted mentor membership from the account role", async ({ page, context }, testInfo) => {
+  await signIn(context, "ADMIN");
+  await mockApi(context, ({ path }) => {
+    if (path === "/ambassadors/admin/overview")
+      return [
+        {
+          id: "member-mentor",
+          code: "ETRATEST123",
+          isActive: true,
+          createdAt: "2026-10-04T09:00:00Z",
+          user: {
+            fullName: "أحمد مباركي",
+            email: "mentor@example.test",
+            role: "MENTOR",
+          },
+          membershipSource: "APPLICATION",
+          approvedAt: "2026-10-04T09:00:00Z",
+          monthSales: 0,
+          monthTierAmount: 0,
+          totalSales: 0,
+          earned: 0,
+          paid: 0,
+          available: 0,
+          bankComplete: false,
+        },
+      ];
+    return undefined;
+  });
+  await page.goto("/admin/ambassadors");
+  await page.getByRole("button", { name: /^السفراء/ }).click();
+  await expect(
+    page.getByRole("columnheader", { name: "دور الحساب الأساسي" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("columnheader", { name: "اعتماد العضوية" }),
+  ).toBeVisible();
+  await expect(page.getByText("طلب مقبول", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("mentor@example.test", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("cell", { name: "مرشد", exact: true }),
+  ).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath("admin-membership.png"), fullPage: true });
 });

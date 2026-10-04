@@ -1,5 +1,9 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
+import {
+  ambassadorApplicationSchema,
+  publicAmbassadorApplicationSchema,
+} from '@etra/validators';
 
 export const createPayoutSchema = z.object({
   ambassadorId: z.string().uuid(),
@@ -11,21 +15,21 @@ export class CreatePayoutDto extends createZodDto(createPayoutSchema) {}
 
 const text = (min: number, max: number) => z.string().trim().min(min).max(max);
 
-export const applyAmbassadorSchema = z.object({
-  fullName: text(3, 120),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^(\+?966|0)?5\d{8}$/, 'رقم جوال سعودي غير صالح')
-    .optional()
-    .or(z.literal('').transform(() => undefined)),
-  city: text(2, 80).optional().or(z.literal('').transform(() => undefined)),
-  channels: text(5, 600),
-  audienceSize: text(1, 80).optional().or(z.literal('').transform(() => undefined)),
-  motivation: text(20, 1500),
-});
+/** نموذج الطلب من لوحة الحساب — البريد من الحساب نفسه. */
+export class ApplyAmbassadorDto extends createZodDto(ambassadorApplicationSchema) {}
 
-export class ApplyAmbassadorDto extends createZodDto(applyAmbassadorSchema) {}
+/** النموذج العام بلا حساب — البريد من النموذج. */
+export class PublicApplyAmbassadorDto extends createZodDto(publicAmbassadorApplicationSchema) {}
+
+export const triageApplicationSchema = z
+  .object({
+    shortlisted: z.boolean().optional(),
+    rating: z.number().int().min(0).max(5).optional(),
+    internalNote: z.string().trim().max(1000).nullable().optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, 'لا تعديل في الطلب');
+
+export class TriageApplicationDto extends createZodDto(triageApplicationSchema) {}
 
 export const bankDetailsSchema = z.object({
   accountName: text(3, 120),

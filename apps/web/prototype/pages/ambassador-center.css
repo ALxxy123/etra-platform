@@ -915,3 +915,16 @@
     transition: none;
   }
 }
+
+.amb-panel > .amb-panel__lead {
+  margin: 4px 0 18px;
+  color: var(--amb-muted);
+  font-size: 14px;
+  line-height: 1.8;
+}
+/* النموذج داخل لوحة: لا بطاقة داخل بطاقة. */
+.amb-panel .aaf-body {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}

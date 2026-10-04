@@ -135,3 +135,25 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+#ambassador-apply {
+  scroll-margin-top: 80px;
+}
+.amb-join__state {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 28px;
+  border: 1px solid #e7e1f2;
+  border-radius: 20px;
+  background: #fff;
+  color: #5234b7;
+  text-align: center;
+}
+.amb-join__state p {
+  margin: 0;
+  color: #241e32;
+  line-height: 1.8;
+}

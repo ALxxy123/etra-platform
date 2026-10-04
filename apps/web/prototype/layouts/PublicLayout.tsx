@@ -10,13 +10,16 @@ import './public/public-shell.css'
 
 const AUTH_NO_FOOTER_PATHS = new Set(['/login', '/register', '/reset-password'])
 
+const DASHBOARD_ROOTS = ['/student', '/mentor', '/ambassador', '/admin']
+
 export function PublicLayout() {
   const location = useLocation()
-  const isDashboardPath =
-    location.pathname.startsWith('/student') ||
-    location.pathname.startsWith('/mentor') ||
-    location.pathname.startsWith('/ambassador') ||
-    location.pathname.startsWith('/admin')
+  // مطابقة بالمقطع لا بالبادئة: `/mentor-join` و`/ambassador-join` صفحتان
+  // عامّتان تبدآن بحروف `/mentor` و`/ambassador`، وكانتا تُعامَلان لوحةً
+  // فتُصيَّران بلا ترويسة الموقع ولا تذييله.
+  const isDashboardPath = DASHBOARD_ROOTS.some(
+    (root) => location.pathname === root || location.pathname.startsWith(`${root}/`),
+  )
   const hidePublicFooter =
     AUTH_NO_FOOTER_PATHS.has(location.pathname) || isDashboardPath
   /*

@@ -22,7 +22,9 @@ import {
   CreatePayoutDto,
   PayoutActionDto,
   ProfileActiveDto,
+  PublicApplyAmbassadorDto,
   ReviewApplicationDto,
+  TriageApplicationDto,
 } from './dto/ambassador.dto';
 
 /**
@@ -45,6 +47,17 @@ export class AmbassadorProgramController {
   program() {
     return this.ambassadors.programConfig();
   }
+
+  /**
+   * النموذج العام: زائر بلا حساب يقدّم ببريده، كطلبات المرشدين. ومقيّد بشدّة:
+   * مسار كتابة عام بلا مصادقة، فبلا حدّ يُغرق الجدول والأدمن بالإشعارات.
+   */
+  @Public()
+  @Throttle({ default: { ttl: 300_000, limit: 5 } })
+  @Post('applications')
+  applyPublic(@Body() dto: PublicApplyAmbassadorDto) {
+    return this.ambassadors.apply(dto);
+  }
 }
 
 const MEMBER_ROLES = [ROLES.AMBASSADOR, ROLES.STUDENT, ROLES.MENTOR] as const;
@@ -65,7 +78,7 @@ export class AmbassadorsController {
   @Throttle({ default: { ttl: 300_000, limit: 5 } })
   @Post('applications')
   apply(@CurrentUser('id') userId: string, @Body() dto: ApplyAmbassadorDto) {
-    return this.ambassadors.apply(userId, dto);
+    return this.ambassadors.apply(dto, userId);
   }
 
   @Get('dashboard')
@@ -131,6 +144,16 @@ export class AmbassadorsController {
   @Get('admin/applications')
   applications(@Query('status') status?: string) {
     return this.ambassadors.listApplications(status);
+  }
+
+  @Roles(ROLES.ADMIN)
+  @Patch('admin/applications/:id/triage')
+  triage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: TriageApplicationDto,
+    @CurrentUser('id') adminId: string,
+  ) {
+    return this.ambassadors.triageApplication(id, dto, adminId);
   }
 
   @Roles(ROLES.ADMIN)

@@ -55,6 +55,8 @@ const SETTING_HINTS: Record<string, string> = {
     "يخفي النداء من الموقع فقط — أوقف النموذج في Jotform أيضاً لمنع الإرسال.",
   "registration.mentorOpen":
     "يُغلق النموذج ويرفض الخادم أي طلب — إغلاق تامّ.",
+  "registration.ambassadorOpen":
+    "يُغلق نموذج السفراء ويرفض الخادم أي طلب جديد — إغلاق تامّ. السفراء الحاليون لا يتأثرون.",
 };
 
 export function AdminPlatformSettings() {

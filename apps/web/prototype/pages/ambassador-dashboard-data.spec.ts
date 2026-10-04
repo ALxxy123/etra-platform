@@ -10,6 +10,7 @@ import {
 
 const center = readFileSync(new URL("./ambassadorCenter.tsx", import.meta.url), "utf8");
 const join = readFileSync(new URL("./ambassadorJoin.tsx", import.meta.url), "utf8");
+const form = readFileSync(new URL("./AmbassadorApplicationForm.tsx", import.meta.url), "utf8");
 
 const TIERS = [
   { minSales: 5, amount: 75 },
@@ -34,10 +35,24 @@ describe("ambassador dashboard data truth", () => {
       "/ambassadors/earnings",
       "/ambassadors/bank-details",
       "/ambassadors/payouts",
-      "/ambassadors/applications",
     ])
       expect(center).toContain(path);
     expect(join).toContain("'/ambassador-program'");
+  });
+
+  it("applies through one shared form, validated by the server's own schemas", () => {
+    expect(form).toContain("'/ambassador-program/applications'");
+    expect(form).toContain("'/ambassadors/applications'");
+    expect(form).toContain("publicAmbassadorApplicationSchema");
+    expect(form).toContain("ambassadorApplicationSchema");
+    expect(center).toContain("<AmbassadorApplicationForm");
+    expect(join).toContain("<AmbassadorApplicationForm");
+  });
+
+  it("hides the form behind the admin-controlled registration gate", () => {
+    expect(join).toContain("REGISTRATION_GATES.ambassador");
+    expect(join).toContain("<ClosedNotice");
+    expect(center).toContain("<ClosedNotice");
   });
 
   it("never hard-codes a tier amount in the UI", () => {

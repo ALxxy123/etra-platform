@@ -41,6 +41,29 @@ describeE2E('برنامج السفراء (e2e)', () => {
   const as = (token: string) => (req: request.Test) =>
     req.set('Authorization', `Bearer ${token}`);
 
+  /** إجابات نموذج طلب الانضمام الكاملة — يُعدَّل منها ما يخصّ الحالة. */
+  const answers = (overrides: Record<string, unknown> = {}) => ({
+    fullName: 'متقدّم للبرنامج',
+    phone: '0551234567',
+    city: 'الرياض',
+    isAdult: true,
+    occupation: 'UNI_STUDENT',
+    topics: ['WEB', 'CAREER'],
+    platforms: ['X', 'DISCORD'],
+    primaryLink: 'https://x.com/etra_ambassador',
+    followersRange: 'R2K_10K',
+    audienceTypes: ['UNIVERSITY'],
+    etraRelation: 'FOLLOWER',
+    hasPriorExperience: false,
+    promotionPlan: 'أنشر سلسلة أسبوعية عن تعلّم البرمجة على X وأشارك رابط المعسكر المناسب في ديسكورد الجامعة.',
+    monthlyGoal: 'G5_9',
+    weeklyHours: 'H3_5',
+    motivation: 'أحب مساعدة زملائي على اختيار طريق تعلّم واضح وعملي في التقنية.',
+    agreedTerms: true,
+    agreedHonesty: true,
+    ...overrides,
+  });
+
   beforeAll(async () => {
     applyTestEnv();
     resetTestSchema();
@@ -150,24 +173,18 @@ describeE2E('برنامج السفراء (e2e)', () => {
   it('طلب الانضمام يراجعه الأدمن، والقبول يُبقي دور الطالب ويمنحه رمزاً', async () => {
     await as(ambassadorToken)(http().get('/api/ambassadors/dashboard')).expect(403);
     const application = await as(ambassadorToken)(http().post('/api/ambassadors/applications'))
-      .send({
-        fullName: 'سارة السفيرة',
-        channels: 'حساب تقني على X ومجتمع ديسكورد للمطوّرين',
-        motivation: 'أشارك محتوى تقنياً يومياً وأريد تعريف متابعيّ بمعسكرات إترا.',
-      })
+      .send(answers({ fullName: 'سارة السفيرة' }))
       .expect(201);
     const applicationId = unwrap<{ id: string }>(application.body).id;
     await as(ambassadorToken)(http().post('/api/ambassadors/applications'))
-      .send({
-        fullName: 'سارة السفيرة',
-        channels: 'حساب تقني على X',
-        motivation: 'طلب ثانٍ أثناء مراجعة الأول يجب أن يُرفض.',
-      })
+      .send(answers({ fullName: 'سارة السفيرة' }))
       .expect(409);
 
     await as(buyerTokens[0]!)(http().get('/api/ambassadors/admin/applications')).expect(403);
     const list = await as(adminToken)(http().get('/api/ambassadors/admin/applications?status=PENDING')).expect(200);
-    expect(unwrap<Array<{ id: string }>>(list.body).map((a) => a.id)).toEqual([applicationId]);
+    const rows = unwrap<Array<{ id: string; email: string; platforms: string[]; user: { role: string } | null }>>(list.body);
+    expect(rows.map((a) => a.id)).toEqual([applicationId]);
+    expect(rows[0]).toMatchObject({ email: 'sara@amb.test', platforms: ['X', 'DISCORD'], user: { role: 'STUDENT' } });
 
     await as(adminToken)(http().patch(`/api/ambassadors/admin/applications/${applicationId}`))
       .send({ decision: 'REJECTED' })
@@ -184,6 +201,105 @@ describeE2E('برنامج السفراء (e2e)', () => {
     code = me.code;
     const user = await prisma.user.findUniqueOrThrow({ where: { id: ambassadorUserId } });
     expect(user.role).toBe('STUDENT');
+  });
+
+  it('النموذج العام: زائر بلا حساب، يُفرز ويُقبل فيُنشأ له حساب ويصله رابط كلمة المرور', async () => {
+    const res = await http()
+      .post('/api/ambassador-program/applications')
+      .send(answers({ fullName: 'نورة الزائرة', email: 'Noura@Guest.test' }))
+      .expect(201);
+    const id = unwrap<{ id: string }>(res.body).id;
+    // طلب ناقص يُرفض بأسبابه
+    await http()
+      .post('/api/ambassador-program/applications')
+      .send(answers({ email: 'minor@guest.test', isAdult: false }))
+      .expect(400);
+    await http()
+      .post('/api/ambassador-program/applications')
+      .send(answers({ fullName: 'نورة الزائرة', email: 'noura@guest.test' }))
+      .expect(409);
+
+    const listed = unwrap<Array<{ id: string; email: string; user: unknown }>>(
+      (await as(adminToken)(http().get('/api/ambassadors/admin/applications?status=PENDING')).expect(200)).body,
+    ).find((a) => a.id === id)!;
+    expect(listed).toMatchObject({ email: 'noura@guest.test', user: null });
+
+    await as(adminToken)(http().patch(`/api/ambassadors/admin/applications/${id}/triage`))
+      .send({ shortlisted: true, rating: 4, internalNote: 'جمهور جامعي ممتاز' })
+      .expect(200);
+    await as(adminToken)(http().patch(`/api/ambassadors/admin/applications/${id}/triage`))
+      .send({ rating: 9 })
+      .expect(400);
+    expect(await prisma.ambassadorApplication.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      shortlisted: true,
+      rating: 4,
+      internalNote: 'جمهور جامعي ممتاز',
+    });
+
+    const { MailService } = await import('../src/modules/mail/mail.service');
+    const send = vi.mocked(app.get(MailService).send);
+    send.mockClear();
+    await as(adminToken)(http().patch(`/api/ambassadors/admin/applications/${id}`))
+      .send({ decision: 'APPROVED' })
+      .expect(200);
+    const created = await prisma.user.findUniqueOrThrow({
+      where: { email: 'noura@guest.test' },
+      include: { ambassadorProfile: true },
+    });
+    expect(created).toMatchObject({ role: 'STUDENT', status: 'ACTIVE', passwordHash: null });
+    expect(created.ambassadorProfile?.code).toMatch(/^ETRA/);
+    const mail = send.mock.calls.map(([m]) => m as { to: string; subject: string; text: string });
+    const welcome = mail.find((m) => m.subject.includes('سفيراً'));
+    expect(welcome?.to).toBe('noura@guest.test');
+    expect(welcome?.text).toMatch(/reset-password\?token=/);
+  });
+
+  it('طلب عام ببريد حساب قائم يُربط به عند القبول، والاعتذار يصل ببريد وسببه', async () => {
+    const existing = await prisma.user.findUniqueOrThrow({ where: { email: 'buyer3@amb.test' } });
+    const res = await http()
+      .post('/api/ambassador-program/applications')
+      .send(answers({ fullName: 'مشترٍ رقم 3', email: 'BUYER3@amb.test' }))
+      .expect(201);
+    const id = unwrap<{ id: string }>(res.body).id;
+    expect((await prisma.ambassadorApplication.findUniqueOrThrow({ where: { id } })).userId).toBe(existing.id);
+    // يرى حالة طلبه من حسابه
+    const me = unwrap<{ application: { status: string } }>(
+      (await as(buyerTokens[2]!)(http().get('/api/ambassadors/me')).expect(200)).body,
+    );
+    expect(me.application.status).toBe('PENDING');
+
+    const { MailService } = await import('../src/modules/mail/mail.service');
+    const send = vi.mocked(app.get(MailService).send);
+    send.mockClear();
+    await as(adminToken)(http().patch(`/api/ambassadors/admin/applications/${id}`))
+      .send({ decision: 'REJECTED', note: 'نحتاج جمهوراً أكبر في المجال التقني' })
+      .expect(200);
+    const rejection = send.mock.calls.map(([m]) => m as { to: string; text: string }).find((m) => m.to === 'buyer3@amb.test');
+    expect(rejection?.text).toContain('نحتاج جمهوراً أكبر');
+    expect(await prisma.ambassadorProfile.count({ where: { userId: existing.id } })).toBe(0);
+  });
+
+  it('إغلاق البوّابة من الإعدادات يرفض أي طلب جديد، وفتحها يعيده', async () => {
+    await as(adminToken)(http().patch('/api/settings/admin'))
+      .send({ 'registration.ambassadorOpen': false, 'registration.ambassadorClosedNote': 'نفتح الدفعة القادمة قريباً' })
+      .expect(200);
+    const pub = unwrap<Record<string, unknown>>((await http().get('/api/settings/public').expect(200)).body);
+    expect(pub).toMatchObject({ 'registration.ambassadorOpen': false, 'registration.ambassadorClosedNote': 'نفتح الدفعة القادمة قريباً' });
+    expect(unwrap<{ open: boolean }>((await http().get('/api/ambassador-program').expect(200)).body).open).toBe(false);
+    await http()
+      .post('/api/ambassador-program/applications')
+      .send(answers({ email: 'late@guest.test' }))
+      .expect(403);
+    await as(buyerTokens[4]!)(http().post('/api/ambassadors/applications')).send(answers()).expect(403);
+    await as(adminToken)(http().patch('/api/settings/admin'))
+      .send({ 'registration.ambassadorOpen': true })
+      .expect(200);
+    // المسار العام مقيّد بخمسة طلبات كل خمس دقائق — والاختبار استنفدها عمداً.
+    await http()
+      .post('/api/ambassador-program/applications')
+      .send(answers({ email: 'spam@guest.test' }))
+      .expect(429);
+    await as(buyerTokens[4]!)(http().post('/api/ambassadors/applications')).send(answers()).expect(201);
   });
 
   it('يربط الشراء بالسفير بشروطه: لا لنفسه، ولا لمنتج غير مؤهَّل، والرمز بأي حالة أحرف', async () => {
