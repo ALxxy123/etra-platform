@@ -32,6 +32,8 @@ export type PublicSettings = {
   'plans.yearly.name': string
   'registration.mentorOpen': boolean
   'registration.mentorClosedNote': string
+  'registration.ambassadorOpen': boolean
+  'registration.ambassadorClosedNote': string
   'registration.bootcampProposalOpen': boolean
   'registration.bootcampProposalClosedNote': string
   'registration.clubPartnershipOpen': boolean
@@ -48,6 +50,10 @@ export const REGISTRATION_GATES = {
   mentor: {
     openKey: 'registration.mentorOpen',
     noteKey: 'registration.mentorClosedNote',
+  },
+  ambassador: {
+    openKey: 'registration.ambassadorOpen',
+    noteKey: 'registration.ambassadorClosedNote',
   },
   bootcampProposal: {
     openKey: 'registration.bootcampProposalOpen',
@@ -69,6 +75,8 @@ const FALLBACK: PublicSettings = {
   'plans.yearly.name': '',
   'registration.mentorOpen': true,
   'registration.mentorClosedNote': '',
+  'registration.ambassadorOpen': true,
+  'registration.ambassadorClosedNote': '',
   'registration.bootcampProposalOpen': true,
   'registration.bootcampProposalClosedNote': '',
   'registration.clubPartnershipOpen': true,

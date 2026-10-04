@@ -1395,26 +1395,52 @@ enum AmbassadorApplicationStatus {
 /// طلب الانضمام لبرنامج السفراء. صاحبه مستخدم مسجّل، والقبول يحوّل دوره إلى
 /// سفير وينشئ رمزه.
 model AmbassadorApplication {
-  id           String                      @id @default(uuid()) @db.Uuid
-  userId       String                      @db.Uuid
-  fullName     String
-  phone        String?
-  city         String?
-  /// أين سينشر: حسابات التواصل أو المجتمعات التي يصل إليها.
-  channels     String
-  audienceSize String?
-  motivation   String
-  status       AmbassadorApplicationStatus @default(PENDING)
-  reviewNote   String?
-  reviewedById String?                     @db.Uuid
-  reviewedAt   DateTime?
+  id                 String                      @id @default(uuid()) @db.Uuid
+  /// صاحب الطلب إن قدّم من حسابه. الطلب العام يأتي بلا حساب ويُربط عند القبول
+  /// بحساب بريده، أو يُنشأ له حساب.
+  userId             String?                     @db.Uuid
+  email              String
+  fullName           String
+  phone              String?
+  city               String?
+  isAdult            Boolean                     @default(false)
+  occupation         String?
+  topics             String[]                    @default([])
+  platforms          String[]                    @default([])
+  primaryLink        String?
+  otherLinks         String?
+  /// أين سينشر — النصّ الحرّ القديم، ويُملأ بالروابط في الطلب الجديد.
+  channels           String
+  followersRange     String?
+  audienceTypes      String[]                    @default([])
+  /// النطاق القديم الحرّ — يبقى لطلبات ما قبل النموذج المفصّل.
+  audienceSize       String?
+  etraRelation       String?
+  hasPriorExperience Boolean                     @default(false)
+  priorExperience    String?
+  promotionPlan      String?
+  monthlyGoal        String?
+  weeklyHours        String?
+  motivation         String
+  agreedTerms        Boolean                     @default(false)
+  status             AmbassadorApplicationStatus @default(PENDING)
+  reviewNote         String?
+  reviewedById       String?                     @db.Uuid
+  reviewedAt         DateTime?
+  /// فرز الأدمن قبل القرار — لا يراه المتقدّم.
+  shortlisted        Boolean                     @default(false)
+  rating             Int                         @default(0)
+  internalNote       String?
+  triagedById        String?                     @db.Uuid
+  triagedAt          DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user User @relation("AmbassadorApplicant", fields: [userId], references: [id], onDelete: Cascade)
+  user User? @relation("AmbassadorApplicant", fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([userId])
+  @@index([email])
   @@index([status])
   @@map("ambassador_applications")
 }

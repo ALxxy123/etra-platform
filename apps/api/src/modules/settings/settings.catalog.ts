@@ -87,6 +87,22 @@ export const SETTINGS_CATALOG = {
     publicRead: true,
     label: 'رسالة إغلاق طلبات المرشدين (اختياري)',
   },
+  // نموذج طلب الانضمام سفيراً — بوّابة حقيقية كالمرشد: الخادم يرفض الطلب
+  // والبوّابة مغلقة (`AmbassadorsService.apply`)، لا إخفاءُ عرض فقط.
+  'registration.ambassadorOpen': {
+    schema: z.boolean(),
+    default: true,
+    group: 'registration',
+    publicRead: true,
+    label: 'استقبال طلبات الانضمام كسفير',
+  },
+  'registration.ambassadorClosedNote': {
+    schema: z.string().trim().max(300),
+    default: '',
+    group: 'registration',
+    publicRead: true,
+    label: 'رسالة إغلاق طلبات السفراء (اختياري)',
+  },
   'registration.bootcampProposalOpen': {
     schema: z.boolean(),
     default: true,
@@ -119,13 +135,6 @@ export const SETTINGS_CATALOG = {
   // (مدفوعة، بعد الخصم، غير مستردّة) يحدّد مبلغ العمولة كاملاً. أربع شرائح
   // بمفاتيح منفصلة لأن لوحة الإعدادات تحرّر قيماً مفردة. عامّة القراءة:
   // صفحة البرنامج تعرضها للزائر كما هي.
-  'ambassadors.programOpen': {
-    schema: z.boolean(),
-    default: true,
-    group: 'ambassadors',
-    publicRead: true,
-    label: 'استقبال طلبات الانضمام لبرنامج السفراء',
-  },
   'ambassadors.tier1.minSales': {
     schema: z.number().int().min(1).max(10_000),
     default: 5,

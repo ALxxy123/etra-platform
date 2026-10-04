@@ -518,6 +518,75 @@ export function mentorApplicationApprovedEmail(params: {
   };
 }
 
+/**
+ * قبول طلب السفير. صاحب الحساب القائم يدخل كعادته، ومن قدّم بلا حساب أُنشئ له
+ * حساب ويختار كلمة مروره من الرابط.
+ */
+export function ambassadorApplicationApprovedEmail(params: {
+  to: string;
+  fullName: string;
+  setPasswordUrl?: string;
+  dashboardUrl: string;
+}): MailMessage {
+  const title = 'مرحباً بك سفيراً لإترا';
+  const action = params.setPasswordUrl
+    ? button(params.setPasswordUrl, 'عيّن كلمة المرور وابدأ')
+    : button(params.dashboardUrl, 'افتح لوحة السفير');
+  return {
+    to: params.to,
+    subject: `${title} 🎉`,
+    html: layout(
+      title,
+      `<p style="margin:0 0 6px">أهلاً ${escapeHtml(params.fullName)}،</p>
+       <p style="margin:0;color:${MUTED}">
+         قُبل طلب انضمامك لبرنامج سفراء إترا. رابطك الخاص جاهز في لوحة السفير،
+         ومعه شرائح العمولة الشهرية ورسائل جاهزة للمشاركة.
+       </p>
+       ${params.setPasswordUrl ? `<p style="margin:12px 0 0;color:${MUTED}">أنشأنا لك حساباً ببريدك هذا — يبقى أن تختار كلمة مرورك (ينتهي الرابط خلال ساعة).</p>` : ''}
+       ${action}`,
+      'قُبل طلبك — رابطك جاهز',
+    ),
+    text: [
+      `أهلاً ${params.fullName}،`,
+      'قُبل طلب انضمامك لبرنامج سفراء إترا، ورابطك الخاص جاهز في لوحة السفير.',
+      params.setPasswordUrl
+        ? `عيّن كلمة مرورك خلال ساعة: ${params.setPasswordUrl}`
+        : `لوحة السفير: ${params.dashboardUrl}`,
+    ].join('\n\n'),
+  };
+}
+
+export function ambassadorApplicationRejectedEmail(params: {
+  to: string;
+  fullName: string;
+  reviewNote?: string | null;
+}): MailMessage {
+  const title = 'بخصوص طلب انضمامك لبرنامج سفراء إترا';
+  const reason = params.reviewNote?.trim();
+  return {
+    to: params.to,
+    subject: title,
+    html: layout(
+      title,
+      `<p style="margin:0 0 6px">أهلاً ${escapeHtml(params.fullName)}،</p>
+       <p style="margin:0;color:${MUTED}">
+         شكراً لاهتمامك ببرنامج سفراء إترا. لم نتمكّن من قبول طلبك في هذه المرحلة.
+       </p>
+       ${reason ? note(escapeHtml(reason)) : ''}
+       <p style="margin:16px 0 0;color:${MUTED}">
+         يسعدنا أن تتقدّم مجدداً حين يكبر جمهورك أو تتّضح خطتك.
+       </p>`,
+      'تحديث بخصوص طلب الانضمام',
+    ),
+    text: [
+      `أهلاً ${params.fullName}،`,
+      'شكراً لاهتمامك ببرنامج سفراء إترا. لم نتمكّن من قبول طلبك في هذه المرحلة.',
+      ...(reason ? [`الملاحظة: ${reason}`] : []),
+      'يسعدنا أن تتقدّم مجدداً حين يكبر جمهورك أو تتّضح خطتك.',
+    ].join('\n\n'),
+  };
+}
+
 /** يصل المتقدّم عند الرفض. سبب الرفض يُذكر إن كتبه الأدمن. */
 export function mentorApplicationRejectedEmail(params: {
   to: string;

@@ -16,7 +16,15 @@ import type {
   PayoutStatus,
   Referral,
 } from '@prisma/client';
-import { REFUND_WINDOW_DAYS } from '@etra/constants';
+import { REFUND_WINDOW_DAYS, ROLES } from '@etra/constants';
+import type { AmbassadorApplicationInput } from '@etra/validators';
+import { AuthService } from '../auth/auth.service';
+import { MailService } from '../mail/mail.service';
+import {
+  ambassadorApplicationApprovedEmail,
+  ambassadorApplicationRejectedEmail,
+  webOrigin,
+} from '../mail/mail.templates';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SettingsService } from '../settings/settings.service';
@@ -54,13 +62,13 @@ const PAYOUT_NOTICE: Record<
   },
 };
 
-export type ApplyInput = {
-  fullName: string;
-  phone?: string;
-  city?: string;
-  channels: string;
-  audienceSize?: string;
-  motivation: string;
+/** إجابات النموذج المشتركة + البريد (من الحساب أو من النموذج العام). */
+export type ApplyInput = AmbassadorApplicationInput & { email?: string };
+
+export type TriageInput = {
+  shortlisted?: boolean;
+  rating?: number;
+  internalNote?: string | null;
 };
 
 export type BankDetailsInput = {
@@ -93,6 +101,8 @@ export class AmbassadorsService {
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
     @Optional() private readonly settings?: SettingsService,
+    @Optional() private readonly auth?: AuthService,
+    @Optional() private readonly mail?: MailService,
   ) {}
 
   // ───────────────────────────── الإعداد ─────────────────────────────
@@ -119,7 +129,7 @@ export class AmbassadorsService {
           { minSales: 30, amount: 450 },
         ]);
     return {
-      open: all ? all['ambassadors.programOpen'] : true,
+      open: all ? all['registration.ambassadorOpen'] : true,
       tiers,
       minPayout: all ? all['ambassadors.minPayout'] : 100,
       refundWindowDays: REFUND_WINDOW_DAYS,
@@ -308,10 +318,15 @@ export class AmbassadorsService {
 
   /** حالة المستخدم في البرنامج: سفير، أو صاحب طلب، أو لا شيء. */
   async myStatus(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true },
+    });
     const [profile, application, config] = await Promise.all([
       this.prisma.ambassadorProfile.findUnique({ where: { userId } }),
       this.prisma.ambassadorApplication.findFirst({
-        where: { userId },
+        // الطلب العام بلا حساب يُعرف ببريده: من قدّم ثم سجّل يرى حالة طلبه.
+        where: { OR: [{ userId }, ...(user ? [{ email: user.email.toLowerCase() }] : [])] },
         orderBy: { createdAt: 'desc' },
         select: { id: true, status: true, reviewNote: true, createdAt: true },
       }),
@@ -326,29 +341,79 @@ export class AmbassadorsService {
     };
   }
 
-  async apply(userId: string, input: ApplyInput) {
+  /**
+   * طلب انضمام — من حساب (`userId`) أو عام بالبريد. البوّابة حارسٌ حقيقي هنا
+   * لا في الواجهة: إخفاء النموذج تحسين عرض، والإغلاق يرفض أي مسار يصل.
+   */
+  async apply(input: ApplyInput, userId?: string) {
     const config = await this.programConfig();
     if (!config.open) {
-      throw new BadRequestException('استقبال طلبات السفراء متوقف حالياً');
+      throw new ForbiddenException(
+        'استقبال طلبات الانضمام كسفير مغلق حالياً — تابعنا لإعلان فتحه مجدداً.',
+      );
     }
-    const profile = await this.prisma.ambassadorProfile.findUnique({
-      where: { userId },
-    });
-    if (profile && !profile.deletedAt) {
-      throw new ConflictException('أنت سفير في البرنامج بالفعل');
+    const account = userId
+      ? await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true } })
+      : null;
+    const email = (account?.email ?? input.email ?? '').trim().toLowerCase();
+    if (!email) throw new BadRequestException('البريد الإلكتروني مطلوب');
+
+    const owner = userId
+      ? { id: userId }
+      : await this.prisma.user.findFirst({
+          where: { email: { equals: email, mode: 'insensitive' }, deletedAt: null },
+          select: { id: true },
+        });
+    if (owner) {
+      const profile = await this.prisma.ambassadorProfile.findUnique({
+        where: { userId: owner.id },
+      });
+      if (profile && !profile.deletedAt) {
+        throw new ConflictException('هذا الحساب مسجّل سفيراً بالفعل — ادخل إلى لوحة السفير.');
+      }
     }
-    const pending = await this.prisma.ambassadorApplication.findFirst({
-      where: { userId, status: 'PENDING' },
-    });
-    if (pending) throw new ConflictException('طلبك قيد المراجعة بالفعل');
-    const application = await this.prisma.ambassadorApplication.create({
-      data: { userId, ...input },
+
+    const application = await this.prisma.$transaction(async (tx) => {
+      // طلبان متزامنان بالبريد نفسه لا يُنشئان طلبين معلّقين.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'ambassador:' + email}))`;
+      const pending = await tx.ambassadorApplication.findFirst({
+        where: { email, status: 'PENDING' },
+        select: { id: true },
+      });
+      if (pending) throw new ConflictException('لديك طلب قيد المراجعة بالفعل بهذا البريد');
+      return tx.ambassadorApplication.create({
+        data: {
+          userId: owner?.id ?? null,
+          email,
+          fullName: input.fullName,
+          phone: input.phone,
+          city: input.city,
+          isAdult: input.isAdult,
+          occupation: input.occupation,
+          topics: input.topics,
+          platforms: input.platforms,
+          primaryLink: input.primaryLink,
+          otherLinks: input.otherLinks ?? null,
+          channels: [input.primaryLink, input.otherLinks].filter(Boolean).join('\n'),
+          followersRange: input.followersRange,
+          audienceTypes: input.audienceTypes,
+          etraRelation: input.etraRelation,
+          hasPriorExperience: input.hasPriorExperience,
+          priorExperience: input.hasPriorExperience ? input.priorExperience ?? null : null,
+          promotionPlan: input.promotionPlan,
+          monthlyGoal: input.monthlyGoal,
+          weeklyHours: input.weeklyHours,
+          motivation: input.motivation,
+          agreedTerms: input.agreedTerms && input.agreedHonesty,
+        },
+        select: { id: true, status: true, createdAt: true },
+      });
     });
     await this.notifications.notifyAdmins({
       type: 'SYSTEM',
       title: 'طلب انضمام جديد لبرنامج السفراء',
       message: `${input.fullName} يطلب الانضمام كسفير.`,
-      data: { applicationId: application.id },
+      data: { applicationId: application.id, path: '/admin/ambassadors' },
       dedupeKey: `ambassador-application:${application.id}`,
     });
     return application;
@@ -594,19 +659,58 @@ export class AmbassadorsService {
 
   // ───────────────────────────── الأدمن ─────────────────────────────
 
-  listApplications(status?: string) {
+  /**
+   * الطلبات للأدمن مع حالة حساب كل بريد: هل له حساب (وبأي دور)، فيعرف الأدمن
+   * قبل القبول أن حساباً سيُنشأ أو سيُربط.
+   */
+  async listApplications(status?: string) {
     const valid = ['PENDING', 'APPROVED', 'REJECTED'];
-    return this.prisma.ambassadorApplication.findMany({
+    const rows = await this.prisma.ambassadorApplication.findMany({
       where: status && valid.includes(status) ? { status: status as 'PENDING' } : {},
       orderBy: { createdAt: 'desc' },
-      take: 200,
-      include: { user: { select: { email: true, role: true, fullName: true } } },
+      take: 300,
+    });
+    const emails = [...new Set(rows.map((r) => r.email))];
+    const accounts = emails.length
+      ? await this.prisma.user.findMany({
+          where: { email: { in: emails, mode: 'insensitive' }, deletedAt: null },
+          select: { email: true, role: true, status: true },
+        })
+      : [];
+    const byEmail = new Map(accounts.map((a) => [a.email.toLowerCase(), a]));
+    return rows.map((row) => {
+      const account = byEmail.get(row.email);
+      return {
+        ...row,
+        user: account
+          ? { email: account.email, role: account.role, status: account.status, fullName: row.fullName }
+          : null,
+      };
+    });
+  }
+
+  async triageApplication(id: string, input: TriageInput, adminId: string) {
+    const exists = await this.prisma.ambassadorApplication.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!exists) throw new NotFoundException('الطلب غير موجود');
+    return this.prisma.ambassadorApplication.update({
+      where: { id },
+      data: {
+        ...(input.shortlisted === undefined ? {} : { shortlisted: input.shortlisted }),
+        ...(input.rating === undefined ? {} : { rating: input.rating }),
+        ...(input.internalNote === undefined ? {} : { internalNote: input.internalNote?.trim() || null }),
+        triagedById: adminId,
+        triagedAt: new Date(),
+      },
     });
   }
 
   /**
-   * القبول ينشئ ملف السفير ورمزه **دون تغيير دور الحساب**: الطالب يبقى
-   * طالباً بمعسكراته ويصل لوحة السفير من حسابه نفسه.
+   * القرار. القبول يربط الطلب بحساب بريده إن وُجد — **دون تغيير دوره** —
+   * أو يُنشئ حساب طالب بلا كلمة مرور ويُرسل رابط تعيينها، على نمط طلبات
+   * المرشدين. والاعتذار يحتاج سبباً يصل المتقدّم بالبريد.
    */
   async reviewApplication(
     id: string,
@@ -614,50 +718,125 @@ export class AmbassadorsService {
     note: string | undefined,
     adminId: string,
   ) {
-    const application = await this.prisma.ambassadorApplication.findUnique({
-      where: { id },
-    });
-    if (!application) throw new NotFoundException('الطلب غير موجود');
-    if (application.status !== 'PENDING') {
-      throw new BadRequestException('رُوجع هذا الطلب مسبقاً');
-    }
     if (decision === 'REJECTED' && !note?.trim()) {
       throw new BadRequestException('اكتب سبب الاعتذار ليصل إلى المتقدّم');
     }
     const code = decision === 'APPROVED' ? await this.generateCode() : null;
-    const updated = await this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "ambassador_applications" WHERE "id" = ${id}::uuid FOR UPDATE`;
+      const application = await tx.ambassadorApplication.findUnique({ where: { id } });
+      if (!application) throw new NotFoundException('الطلب غير موجود');
+      if (application.status !== 'PENDING') {
+        throw new BadRequestException('رُوجع هذا الطلب مسبقاً');
+      }
+      let userId = application.userId;
+      let createdAccount = false;
       if (code) {
+        const existing = userId
+          ? await tx.user.findUnique({
+              where: { id: userId },
+              select: { id: true, role: true, status: true, deletedAt: true },
+            })
+          : await tx.user.findFirst({
+              where: { email: { equals: application.email, mode: 'insensitive' } },
+              select: { id: true, role: true, status: true, deletedAt: true },
+            });
+        if (existing) {
+          if (existing.deletedAt || existing.status !== 'ACTIVE') {
+            throw new ConflictException('حساب هذا البريد غير نشط — لا يمكن قبوله سفيراً.');
+          }
+          if (existing.role === ROLES.ADMIN || existing.role === ROLES.FINANCE) {
+            throw new ConflictException('حسابات الإدارة والمالية لا تصبح حسابات سفراء.');
+          }
+          userId = existing.id;
+        } else {
+          const user = await tx.user.create({
+            data: {
+              email: application.email,
+              fullName: application.fullName,
+              phone: application.phone,
+              role: ROLES.STUDENT,
+              status: 'ACTIVE',
+              emailVerifiedAt: new Date(),
+              wallet: { create: {} },
+            },
+            select: { id: true },
+          });
+          userId = user.id;
+          createdAccount = true;
+        }
         await tx.ambassadorProfile.upsert({
-          where: { userId: application.userId },
+          where: { userId },
           update: { isActive: true, deletedAt: null },
-          create: { userId: application.userId, code },
+          create: { userId, code },
         });
       }
-      return tx.ambassadorApplication.update({
+      const reviewed = await tx.ambassadorApplication.update({
         where: { id },
         data: {
           status: decision,
+          userId,
           reviewNote: note?.trim() || null,
           reviewedById: adminId,
           reviewedAt: new Date(),
         },
       });
+      return { application, reviewed, userId, createdAccount };
     });
-    await this.notifications.create({
-      userId: application.userId,
-      type: 'SYSTEM',
-      title:
-        decision === 'APPROVED'
-          ? 'مرحباً بك سفيراً لإترا 🎉'
-          : 'بخصوص طلب الانضمام لبرنامج السفراء',
-      message:
-        decision === 'APPROVED'
-          ? 'قُبل طلبك. رابطك الخاص جاهز في لوحة السفير — شاركه وابدأ رحلتك.'
-          : `نعتذر عن قبول الطلب حالياً: ${note!.trim()}`,
-      data: { applicationId: id },
-      dedupeKey: `ambassador-application:${id}:${decision}`,
+
+    const { application, userId, createdAccount } = result;
+    if (userId) {
+      await this.notifications.create({
+        userId,
+        type: 'SYSTEM',
+        title:
+          decision === 'APPROVED'
+            ? 'مرحباً بك سفيراً لإترا 🎉'
+            : 'بخصوص طلب الانضمام لبرنامج السفراء',
+        message:
+          decision === 'APPROVED'
+            ? 'قُبل طلبك. رابطك الخاص جاهز في لوحة السفير — شاركه وابدأ رحلتك.'
+            : `نعتذر عن قبول الطلب حالياً: ${note!.trim()}`,
+        data: { applicationId: id },
+        dedupeKey: `ambassador-application:${id}:${decision}`,
+      });
+    }
+    await this.safeSend(async () => {
+      if (!this.mail) return;
+      if (decision === 'REJECTED') {
+        await this.mail.send(
+          ambassadorApplicationRejectedEmail({
+            to: application.email,
+            fullName: application.fullName,
+            reviewNote: note,
+          }),
+        );
+        return;
+      }
+      let setPasswordUrl: string | undefined;
+      if (createdAccount && this.auth) {
+        const issued = await this.auth.requestPasswordReset(application.email, false);
+        if (issued) setPasswordUrl = this.auth.passwordResetUrl(issued.token);
+      }
+      await this.mail.send(
+        ambassadorApplicationApprovedEmail({
+          to: application.email,
+          fullName: application.fullName,
+          setPasswordUrl,
+          dashboardUrl: `${webOrigin()}/student/ambassador`,
+        }),
+      );
     });
-    return updated;
+    return result.reviewed;
+  }
+
+  /** البريد لا يُسقط القرار: الحساب والملف أُنشئا، والإشعار داخل المنصة وصل. */
+  private async safeSend(action: () => Promise<unknown>) {
+    try {
+      await action();
+    } catch (error) {
+      this.logger.warn(`تعذّر إرسال بريد طلب السفير: ${String(error)}`);
+    }
   }
 
   /** السفراء مع أرقامهم — للأدمن. */

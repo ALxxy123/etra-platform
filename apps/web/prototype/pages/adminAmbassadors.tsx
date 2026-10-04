@@ -10,15 +10,32 @@ import {
   YAxis,
 } from 'recharts'
 import {
+  AMBASSADOR_AUDIENCES,
+  AMBASSADOR_ETRA_RELATIONS,
+  AMBASSADOR_FOLLOWER_RANGES,
+  AMBASSADOR_MONTHLY_GOALS,
+  AMBASSADOR_OCCUPATIONS,
+  AMBASSADOR_PLATFORMS,
+  AMBASSADOR_TOPICS,
+  AMBASSADOR_WEEKLY_HOURS,
+  ambassadorFit,
+  ambassadorOptionLabel,
+} from '@etra/validators'
+import {
+  Bookmark,
   Check,
   ClipboardList,
   Copy,
   Download,
+  ExternalLink,
   Inbox,
   Landmark,
+  Lock,
   Search,
   Settings2,
+  Star,
   TrendingUp,
+  Unlock,
   Users,
   Wallet,
 } from 'lucide-react'
@@ -33,6 +50,7 @@ import { backendErrorMessage, backendPatch } from '../lib/backendClient'
 import { copyText } from '../lib/clipboard'
 import { datedFileName, downloadCsv } from '../lib/csv'
 import { formatArNumber } from '../lib/formatAr'
+import { invalidatePublicSettings } from '../lib/publicSettings'
 import { useBackendResource } from '../lib/useBackendResource'
 import {
   PAYOUT_STATUS,
@@ -64,15 +82,35 @@ type Tab = 'overview' | 'applications' | 'ambassadors' | 'sales' | 'payouts'
 type Application = {
   id: string
   fullName: string
+  email: string
   phone: string | null
   city: string | null
+  isAdult: boolean
+  occupation: string | null
+  platforms: string[]
+  primaryLink: string | null
+  otherLinks: string | null
+  followersRange: string | null
+  audienceTypes: string[]
+  topics: string[]
+  etraRelation: string | null
+  hasPriorExperience: boolean
+  priorExperience: string | null
+  promotionPlan: string | null
+  monthlyGoal: string | null
+  weeklyHours: string | null
+  agreedTerms: boolean
+  /** النموذج القديم: الرابط الأساسي والإضافية معاً. */
   channels: string
   audienceSize: string | null
   motivation: string
   status: 'PENDING' | 'APPROVED' | 'REJECTED'
   reviewNote: string | null
+  shortlisted: boolean
+  rating: number
+  internalNote: string | null
   createdAt: string
-  user: { email: string; role: string; fullName: string }
+  user: { email: string; role: string; status: string; fullName: string } | null
 }
 
 type AmbassadorRow = {
@@ -154,6 +192,9 @@ export function AdminAmbassadorProgram() {
     errorMessage: 'تعذّر تحميل طلبات الصرف',
   })
   const [tab, setTab] = useState<Tab>('overview')
+  // حالة التصفية هنا لا في التبويب: القرار يعيد جلب الطلبات فيُعاد تركيب
+  // التبويب، ولا يصحّ أن يعود المراجع إلى أول القائمة بعد كل قبول.
+  const [appView, setAppView] = useState<AppView>(DEFAULT_APP_VIEW)
 
   const pendingApps = applications.data.filter((a) => a.status === 'PENDING')
   const openPayouts = payouts.data.filter(isOpenPayout)
@@ -226,7 +267,7 @@ export function AdminAmbassadorProgram() {
       ) : null}
       {tab === 'applications' ? (
         <DashboardResourceState state={applications} emptyTitle="" onRetry={applications.retry}>
-          {(rows) => <Applications rows={rows} onChanged={() => { applications.retry(); ambassadors.retry() }} />}
+          {(rows) => <Applications rows={rows} view={appView} onView={setAppView} onChanged={() => { applications.retry(); ambassadors.retry() }} />}
         </DashboardResourceState>
       ) : null}
       {tab === 'ambassadors' ? (
@@ -392,23 +433,89 @@ function Overview({
 
 // ─────────────────────────────── الطلبات ───────────────────────────────
 
-function Applications({ rows, onChanged }: { rows: Application[]; onChanged: () => void }) {
-  const [status, setStatus] = useState<'PENDING' | 'APPROVED' | 'REJECTED' | 'ALL'>('PENDING')
-  const [query, setQuery] = useState('')
+type AppView = {
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'ALL'
+  query: string
+  fit: 'ALL' | 'HIGH' | 'MEDIUM' | 'LOW'
+  shortlistedOnly: boolean
+  sort: 'newest' | 'oldest' | 'fit' | 'rating'
+}
+
+const DEFAULT_APP_VIEW: AppView = {
+  status: 'PENDING',
+  query: '',
+  fit: 'ALL',
+  shortlistedOnly: false,
+  sort: 'newest',
+}
+
+const FIT_LEVEL: Record<'HIGH' | 'MEDIUM' | 'LOW', { text: string; className: string }> = {
+  HIGH: { text: 'ملاءمة عالية', className: 'is-high' },
+  MEDIUM: { text: 'ملاءمة متوسطة', className: 'is-medium' },
+  LOW: { text: 'ملاءمة منخفضة', className: 'is-low' },
+}
+
+/** طلبات النموذج القديم (قبل الأسئلة المنظّمة) بلا رابط أساسي — لا تُقيَّم. */
+const isStructured = (app: Application) => Boolean(app.primaryLink && app.followersRange)
+
+function fitOf(app: Application) {
+  return isStructured(app) ? ambassadorFit(app) : null
+}
+
+function Applications({
+  rows,
+  view,
+  onView,
+  onChanged,
+}: {
+  rows: Application[]
+  view: AppView
+  onView: (view: AppView) => void
+  onChanged: () => void
+}) {
+  const [local, setLocal] = useState<Record<string, Partial<Application>>>({})
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState('')
-  const counts = {
-    PENDING: rows.filter((r) => r.status === 'PENDING').length,
-    APPROVED: rows.filter((r) => r.status === 'APPROVED').length,
-    REJECTED: rows.filter((r) => r.status === 'REJECTED').length,
-    ALL: rows.length,
-  }
-  const visible = rows.filter(
-    (r) =>
-      (status === 'ALL' || r.status === status) &&
-      matchesQuery(query, r.fullName, r.user.email, r.city, r.channels),
+  const set = (patch: Partial<AppView>) => onView({ ...view, ...patch })
+
+  const merged = useMemo(
+    () => rows.map((r) => ({ ...r, ...local[r.id] }) as Application),
+    [rows, local],
   )
+  const scored = useMemo(() => merged.map((app) => ({ app, fit: fitOf(app) })), [merged])
+  const counts = {
+    PENDING: merged.filter((r) => r.status === 'PENDING').length,
+    APPROVED: merged.filter((r) => r.status === 'APPROVED').length,
+    REJECTED: merged.filter((r) => r.status === 'REJECTED').length,
+    ALL: merged.length,
+  }
+  const visible = scored
+    .filter(
+      ({ app, fit }) =>
+        (view.status === 'ALL' || app.status === view.status) &&
+        (!view.shortlistedOnly || app.shortlisted) &&
+        (view.fit === 'ALL' || fit?.level === view.fit) &&
+        matchesQuery(view.query, app.fullName, app.email, app.city, app.channels, app.primaryLink),
+    )
+    .sort((a, b) => {
+      if (view.sort === 'fit') return (b.fit?.score ?? -1) - (a.fit?.score ?? -1)
+      if (view.sort === 'rating') return (b.app.rating ?? 0) - (a.app.rating ?? 0)
+      const diff = new Date(b.app.createdAt).getTime() - new Date(a.app.createdAt).getTime()
+      return view.sort === 'oldest' ? -diff : diff
+    })
+
+  async function triage(id: string, patch: { shortlisted?: boolean; rating?: number; internalNote?: string | null }) {
+    const before = local[id]
+    setLocal((l) => ({ ...l, [id]: { ...l[id], ...patch } }))
+    setError('')
+    try {
+      await backendPatch(`/ambassadors/admin/applications/${id}/triage`, patch)
+    } catch (err) {
+      setLocal((l) => ({ ...l, [id]: before ?? {} }))
+      setError(backendErrorMessage(err, 'تعذّر حفظ التقييم'))
+    }
+  }
 
   async function review(id: string, decision: 'APPROVED' | 'REJECTED') {
     setBusy(id)
@@ -428,6 +535,7 @@ function Applications({ rows, onChanged }: { rows: Application[]; onChanged: () 
 
   return (
     <>
+      <FormGate />
       <div className="aap-toolbar">
         <div className="amb-tabs" role="group" aria-label="تصفية الطلبات">
           {(
@@ -441,82 +549,340 @@ function Applications({ rows, onChanged }: { rows: Application[]; onChanged: () 
             <button
               key={value}
               type="button"
-              aria-pressed={status === value}
-              className={status === value ? 'is-active' : undefined}
-              onClick={() => setStatus(value)}
+              aria-pressed={view.status === value}
+              className={view.status === value ? 'is-active' : undefined}
+              onClick={() => set({ status: value })}
             >
               {label} <span className="aap-count aap-count--soft">{formatArNumber(counts[value])}</span>
             </button>
           ))}
         </div>
-        <SearchBox value={query} onChange={setQuery} label="ابحث في الطلبات" placeholder="الاسم، البريد، المدينة…" />
+        <SearchBox value={view.query} onChange={(query) => set({ query })} label="ابحث في الطلبات" placeholder="الاسم، البريد، المدينة، الرابط…" />
+      </div>
+      <div className="aap-toolbar aap-toolbar--filters">
+        <label className="aap-filter">
+          <span>الملاءمة</span>
+          <select className="etra-input" value={view.fit} onChange={(e) => set({ fit: e.target.value as AppView['fit'] })}>
+            <option value="ALL">الكل</option>
+            <option value="HIGH">عالية</option>
+            <option value="MEDIUM">متوسطة</option>
+            <option value="LOW">منخفضة</option>
+          </select>
+        </label>
+        <label className="aap-filter">
+          <span>الترتيب</span>
+          <select className="etra-input" value={view.sort} onChange={(e) => set({ sort: e.target.value as AppView['sort'] })}>
+            <option value="newest">الأحدث أولاً</option>
+            <option value="oldest">الأقدم أولاً</option>
+            <option value="fit">الأعلى ملاءمة</option>
+            <option value="rating">الأعلى تقييماً</option>
+          </select>
+        </label>
+        <label className="aap-switch">
+          <input type="checkbox" checked={view.shortlistedOnly} onChange={(e) => set({ shortlistedOnly: e.target.checked })} />
+          <Star size={15} aria-hidden /> المرشّحون فقط
+        </label>
+        <span className="amb-muted aap-toolbar__count">{formatArNumber(visible.length)} طلب</span>
       </div>
       {error ? <p className="amb-alert" role="alert">{error}</p> : null}
       {visible.length ? (
         <div className="aap-cards">
-          {visible.map((app) => (
-            <article key={app.id} className="amb-panel aap-app">
-              <header>
-                <span className="aap-avatar" aria-hidden>{app.fullName.trim().slice(0, 1)}</span>
-                <div>
-                  <h2>{app.fullName}</h2>
-                  <p className="amb-muted">
-                    <span dir="ltr">{app.user.email}</span>
-                    {app.phone ? <> · <span dir="ltr">{app.phone}</span></> : null}
-                    {app.city ? ` · ${app.city}` : ''} · {ROLE_LABEL[app.user.role] ?? app.user.role}
-                  </p>
-                </div>
-                <Badge tone={APP_STATUS[app.status]!.tone}>{APP_STATUS[app.status]!.text}</Badge>
-              </header>
-              <dl className="amb-app-fields">
-                <dt>أين سيشارك</dt>
-                <dd>{app.channels}</dd>
-                {app.audienceSize ? (
-                  <>
-                    <dt>حجم الجمهور</dt>
-                    <dd>{app.audienceSize}</dd>
-                  </>
-                ) : null}
-                <dt>الدافع</dt>
-                <dd>{app.motivation}</dd>
-                <dt>تاريخ الطلب</dt>
-                <dd>{riyadhDate(app.createdAt)}</dd>
-                {app.reviewNote ? (
-                  <>
-                    <dt>ملاحظة المراجعة</dt>
-                    <dd>{app.reviewNote}</dd>
-                  </>
-                ) : null}
-              </dl>
-              {app.status === 'PENDING' ? (
-                <div className="amb-form__actions">
-                  <input
-                    className="etra-input"
-                    style={{ flex: '1 1 260px' }}
-                    placeholder="سبب الاعتذار (يصل للمتقدّم) — مطلوب عند الاعتذار"
-                    aria-label={`ملاحظة على طلب ${app.fullName}`}
-                    value={notes[app.id] ?? ''}
-                    onChange={(e) => setNotes((n) => ({ ...n, [app.id]: e.target.value }))}
-                  />
-                  <Button disabled={busy === app.id} onClick={() => void review(app.id, 'APPROVED')}>
-                    قبول وإنشاء رمز
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    disabled={busy === app.id || !notes[app.id]?.trim()}
-                    onClick={() => void review(app.id, 'REJECTED')}
-                  >
-                    اعتذار
-                  </Button>
-                </div>
-              ) : null}
-            </article>
+          {visible.map(({ app, fit }) => (
+            <ApplicationCard
+              key={app.id}
+              app={app}
+              fit={fit}
+              busy={busy === app.id}
+              note={notes[app.id] ?? ''}
+              onNote={(value) => setNotes((n) => ({ ...n, [app.id]: value }))}
+              onTriage={(patch) => void triage(app.id, patch)}
+              onReview={(decision) => void review(app.id, decision)}
+            />
           ))}
         </div>
       ) : (
-        <EmptyLine text={query ? 'لا طلبات مطابقة للبحث.' : 'لا طلبات في هذه القائمة.'} />
+        <EmptyLine text={view.query || view.fit !== 'ALL' || view.shortlistedOnly ? 'لا طلبات مطابقة للتصفية.' : 'لا طلبات في هذه القائمة.'} />
       )}
     </>
+  )
+}
+
+function ApplicationCard({
+  app,
+  fit,
+  busy,
+  note,
+  onNote,
+  onTriage,
+  onReview,
+}: {
+  app: Application
+  fit: ReturnType<typeof ambassadorFit> | null
+  busy: boolean
+  note: string
+  onNote: (value: string) => void
+  onTriage: (patch: { shortlisted?: boolean; rating?: number; internalNote?: string | null }) => void
+  onReview: (decision: 'APPROVED' | 'REJECTED') => void
+}) {
+  const [internal, setInternal] = useState(app.internalNote ?? '')
+  const label = (list: ReadonlyArray<{ value: string; label: string }>, value: string | null) =>
+    value ? ambassadorOptionLabel(list, value) : '—'
+  const labels = (list: ReadonlyArray<{ value: string; label: string }>, values: string[] | null) =>
+    values?.length ? values.map((v) => ambassadorOptionLabel(list, v)).join('، ') : '—'
+  const links = (app.otherLinks ?? '')
+    .split(/\s+/)
+    .map((l) => l.trim())
+    .filter((l) => /^https?:\/\//i.test(l))
+
+  return (
+    <article className={`amb-panel aap-app ${app.shortlisted ? 'is-shortlisted' : ''}`.trim()} aria-label={`طلب ${app.fullName}`}>
+      <header>
+        <span className="aap-avatar" aria-hidden>{app.fullName.trim().slice(0, 1)}</span>
+        <div>
+          <h2>{app.fullName}</h2>
+          <p className="amb-muted">
+            <span dir="ltr">{app.email}</span>
+            {app.phone ? <> · <span dir="ltr">{app.phone}</span></> : null}
+            {app.city ? ` · ${app.city}` : ''}
+            {app.occupation ? ` · ${label(AMBASSADOR_OCCUPATIONS, app.occupation)}` : ''}
+          </p>
+          <p className="aap-app__account">
+            {app.user
+              ? `له حساب في إترا (${ROLE_LABEL[app.user.role] ?? app.user.role}) — تُضاف إليه لوحة السفير عند القبول`
+              : 'لا حساب بهذا البريد — يُنشأ حساب ويصله رابط تعيين كلمة المرور عند القبول'}
+            {' · '}قُدّم {riyadhDate(app.createdAt)}
+          </p>
+        </div>
+        <div className="aap-app__badges">
+          <Badge tone={APP_STATUS[app.status]!.tone}>{APP_STATUS[app.status]!.text}</Badge>
+          {fit ? (
+            <span className={`aap-fit ${FIT_LEVEL[fit.level].className}`} title="مؤشر استرشادي من إجابات المتقدّم — القرار لك">
+              <strong>{formatArNumber(fit.score)}</strong>/{formatArNumber(100)} · {FIT_LEVEL[fit.level].text}
+            </span>
+          ) : (
+            <span className="aap-fit is-legacy">نموذج قديم</span>
+          )}
+        </div>
+      </header>
+
+      {isStructured(app) ? (
+        <>
+          <div className="aap-facts">
+            <span><Users size={14} aria-hidden /> {label(AMBASSADOR_FOLLOWER_RANGES, app.followersRange)}</span>
+            <span>{labels(AMBASSADOR_PLATFORMS, app.platforms)}</span>
+            <span>⏱ {label(AMBASSADOR_WEEKLY_HOURS, app.weeklyHours)}</span>
+            <span>🎯 {label(AMBASSADOR_MONTHLY_GOALS, app.monthlyGoal)}</span>
+          </div>
+          <a className="aap-primary-link" href={app.primaryLink!} target="_blank" rel="noopener noreferrer nofollow" dir="ltr">
+            <ExternalLink size={14} aria-hidden /> {app.primaryLink}
+          </a>
+          <details className="aap-answers">
+            <summary>كامل الإجابات ومؤشر الملاءمة</summary>
+            <div className="aap-answers__grid">
+              <section>
+                <h3>الجمهور والقنوات</h3>
+                <dl className="amb-app-fields">
+                  <dt>القنوات</dt>
+                  <dd>{labels(AMBASSADOR_PLATFORMS, app.platforms)}</dd>
+                  <dt>حجم الجمهور</dt>
+                  <dd>{label(AMBASSADOR_FOLLOWER_RANGES, app.followersRange)}</dd>
+                  <dt>الجمهور</dt>
+                  <dd>{labels(AMBASSADOR_AUDIENCES, app.audienceTypes)}</dd>
+                  <dt>المجالات</dt>
+                  <dd>{labels(AMBASSADOR_TOPICS, app.topics)}</dd>
+                  {links.length ? (
+                    <>
+                      <dt>روابط أخرى</dt>
+                      <dd className="aap-links">
+                        {links.map((l) => (
+                          <a key={l} href={l} target="_blank" rel="noopener noreferrer nofollow" dir="ltr">{l}</a>
+                        ))}
+                      </dd>
+                    </>
+                  ) : null}
+                </dl>
+              </section>
+              <section>
+                <h3>الخبرة والخطة</h3>
+                <dl className="amb-app-fields">
+                  <dt>علاقته بإترا</dt>
+                  <dd>{label(AMBASSADOR_ETRA_RELATIONS, app.etraRelation)}</dd>
+                  <dt>خبرة سابقة</dt>
+                  <dd>{app.hasPriorExperience ? app.priorExperience || 'نعم' : 'لا'}</dd>
+                  <dt>خطة الترويج</dt>
+                  <dd>{app.promotionPlan || '—'}</dd>
+                  <dt>الدافع</dt>
+                  <dd>{app.motivation}</dd>
+                  <dt>الإقرارات</dt>
+                  <dd>{app.isAdult ? '١٨+ ✓' : '—'} · {app.agreedTerms ? 'الشروط والترويج الصادق ✓' : '—'}</dd>
+                </dl>
+              </section>
+              {fit ? (
+                <section className="aap-fit-breakdown">
+                  <h3>تفصيل مؤشر الملاءمة</h3>
+                  <ul>
+                    {fit.signals.map((s) => (
+                      <li key={s.label}>
+                        <span>{s.label}</span>
+                        <span className="aap-bar" aria-hidden><span style={{ width: `${s.max ? (s.points / s.max) * 100 : 0}%` }} /></span>
+                        <small>{formatArNumber(s.points)}/{formatArNumber(s.max)}</small>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="amb-muted">مؤشر استرشادي من الإجابات وحدها — افتح الرابط وتحقّق قبل القرار.</p>
+                </section>
+              ) : null}
+            </div>
+          </details>
+        </>
+      ) : (
+        <dl className="amb-app-fields">
+          <dt>أين سيشارك</dt>
+          <dd>{app.channels}</dd>
+          {app.audienceSize ? (
+            <>
+              <dt>حجم الجمهور</dt>
+              <dd>{app.audienceSize}</dd>
+            </>
+          ) : null}
+          <dt>الدافع</dt>
+          <dd>{app.motivation}</dd>
+        </dl>
+      )}
+
+      {app.reviewNote ? (
+        <p className="aap-review-note"><strong>ملاحظة القرار:</strong> {app.reviewNote}</p>
+      ) : null}
+
+      <div className="aap-triage" aria-label="تقييم داخلي">
+        <div className="aap-stars" role="group" aria-label="تقييمك للطلب">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button
+              key={n}
+              type="button"
+              aria-label={`${formatArNumber(n)} من ٥`}
+              aria-pressed={(app.rating ?? 0) >= n}
+              className={(app.rating ?? 0) >= n ? 'is-on' : undefined}
+              onClick={() => onTriage({ rating: app.rating === n ? 0 : n })}
+            >
+              <Star size={18} aria-hidden />
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className={`aap-shortlist ${app.shortlisted ? 'is-on' : ''}`.trim()}
+          aria-pressed={app.shortlisted}
+          onClick={() => onTriage({ shortlisted: !app.shortlisted })}
+        >
+          <Bookmark size={15} aria-hidden /> {app.shortlisted ? 'مرشّح' : 'رشّح للقبول'}
+        </button>
+        <input
+          className="etra-input aap-internal"
+          placeholder="ملاحظة داخلية للفريق (لا تصل للمتقدّم)"
+          aria-label={`ملاحظة داخلية على طلب ${app.fullName}`}
+          value={internal}
+          onChange={(e) => setInternal(e.target.value)}
+          onBlur={() => {
+            if (internal.trim() !== (app.internalNote ?? '').trim()) onTriage({ internalNote: internal.trim() || null })
+          }}
+        />
+      </div>
+
+      {app.status === 'PENDING' ? (
+        <div className="amb-form__actions">
+          <input
+            className="etra-input"
+            style={{ flex: '1 1 260px' }}
+            placeholder="سبب الاعتذار (يصل للمتقدّم بالبريد) — مطلوب عند الاعتذار"
+            aria-label={`ملاحظة على طلب ${app.fullName}`}
+            value={note}
+            onChange={(e) => onNote(e.target.value)}
+          />
+          <Button disabled={busy} onClick={() => onReview('APPROVED')}>
+            <Check size={16} aria-hidden /> قبول سفيراً
+          </Button>
+          <Button variant="secondary" disabled={busy || !note.trim()} onClick={() => onReview('REJECTED')}>
+            اعتذار
+          </Button>
+        </div>
+      ) : null}
+    </article>
+  )
+}
+
+/**
+ * مفتاح نموذج الانضمام من مكان المراجعة نفسه — نفس إعداد «إعدادات المنصة»
+ * (`registration.ambassadorOpen`)، فلا يفترق المكانان.
+ */
+function FormGate() {
+  const settings = useBackendResource<Array<{ key: string; value: string | number | boolean }>>({
+    path: '/settings/admin',
+    initial: [],
+    isEmpty: () => false,
+    errorMessage: 'تعذّر قراءة حالة النموذج',
+  })
+  const [override, setOverride] = useState<{ open: boolean; note: string } | null>(null)
+  const [draftNote, setDraftNote] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  if (settings.status !== 'success') return null
+  const stored = {
+    open: settings.data.find((s) => s.key === 'registration.ambassadorOpen')?.value !== false,
+    note: String(settings.data.find((s) => s.key === 'registration.ambassadorClosedNote')?.value ?? ''),
+  }
+  const state = override ?? stored
+  const note = draftNote ?? state.note
+
+  async function save(open: boolean) {
+    setBusy(true)
+    setError('')
+    try {
+      await backendPatch('/settings/admin', {
+        'registration.ambassadorOpen': open,
+        'registration.ambassadorClosedNote': note.trim(),
+      })
+      setOverride({ open, note: note.trim() })
+      setDraftNote(null)
+      invalidatePublicSettings()
+    } catch (err) {
+      setError(backendErrorMessage(err, 'تعذّر تحديث حالة النموذج'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className={`amb-panel aap-gate ${state.open ? 'is-open' : 'is-closed'}`} aria-label="حالة نموذج الانضمام">
+      <div className="aap-gate__status">
+        <span className="aap-gate__dot" aria-hidden />
+        <div>
+          <strong>{state.open ? 'نموذج الانضمام مفتوح' : 'نموذج الانضمام مغلق'}</strong>
+          <small>
+            {state.open
+              ? 'يظهر في صفحة البرنامج والتذييل ولوحات الحسابات، ويستقبل الخادم الطلبات.'
+              : 'مخفيّ من الموقع ويرفض الخادم أي طلب جديد. السفراء الحاليون لا يتأثرون.'}
+          </small>
+        </div>
+      </div>
+      <input
+        className="etra-input aap-gate__note"
+        placeholder="رسالة تظهر للزوار عند الإغلاق (اختياري)"
+        aria-label="رسالة الإغلاق"
+        maxLength={300}
+        value={note}
+        onChange={(e) => setDraftNote(e.target.value)}
+      />
+      <div className="aap-gate__actions">
+        {draftNote !== null && draftNote.trim() !== state.note ? (
+          <Button variant="ghost" disabled={busy} onClick={() => void save(state.open)}>حفظ الرسالة</Button>
+        ) : null}
+        <Button variant={state.open ? 'secondary' : 'primary'} disabled={busy} onClick={() => void save(!state.open)}>
+          {state.open ? <><Lock size={15} aria-hidden /> إغلاق النموذج</> : <><Unlock size={15} aria-hidden /> فتح النموذج</>}
+        </Button>
+      </div>
+      {error ? <p className="amb-alert" role="alert">{error}</p> : null}
+    </section>
   )
 }
 

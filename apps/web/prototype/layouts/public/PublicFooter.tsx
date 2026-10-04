@@ -45,7 +45,7 @@ const learnerLinks: readonly FooterLink[] = [
     label: 'انضم كمرشد',
     gate: 'registration.mentorOpen',
   },
-  { to: '/ambassador-join', label: 'انضم كسفير' },
+  { to: '/ambassador-join', label: 'انضم كسفير', gate: 'registration.ambassadorOpen' },
 ]
 
 /*

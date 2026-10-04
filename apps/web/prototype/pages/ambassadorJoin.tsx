@@ -1,6 +1,8 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   BadgeCheck,
+  CalendarClock,
   Landmark,
   Link2,
   MousePointerClick,
@@ -9,13 +11,17 @@ import {
   TrendingUp,
   UserPlus,
 } from 'lucide-react'
+import { ClosedNotice } from '../components/ClosedNotice/ClosedNotice'
 import { Container } from '../components/Container/Container'
 import { DashboardResourceState } from '../components/ResourceState/ResourceState'
+import { backendGet, useBackendUser } from '../lib/backendClient'
 import { isEtraSessionAuthed, readEtraRole } from '../lib/cartStorage'
 import { formatArNumber } from '../lib/formatAr'
+import { REGISTRATION_GATES, useRegistrationGate } from '../lib/publicSettings'
 import { useBackendResource } from '../lib/useBackendResource'
+import { AmbassadorApplicationForm } from './AmbassadorApplicationForm'
 import { ProgramRules, TierLadder } from './ambassadorCenter'
-import type { AmbassadorTier } from './ambassadorModel'
+import { riyadhDate, type AmbassadorTier } from './ambassadorModel'
 import './ambassador-center.css'
 import './ambassador-join.css'
 
@@ -24,7 +30,12 @@ import './ambassador-join.css'
  *
  * كل رقم فيها من الخادم (`GET /ambassador-program`): الشرائح والحدّ الأدنى
  * للصرف ومهلة الاسترداد إعدادات يغيّرها الأدمن، فلا رقم مكتوب هنا يفترق عن
- * الحساب الفعلي. والانضمام بطلب يراجعه الفريق من حساب مسجّل.
+ * الحساب الفعلي.
+ *
+ * والانضمام بنموذج في الصفحة نفسها (`#ambassador-apply`) يراجعه الفريق: الزائر
+ * يقدّم ببريده بلا حساب ويُنشأ حسابه عند القبول، وصاحب الحساب يقدّم منه. ويُغلق
+ * النموذج ويُفتح من إعدادات المنصة (`registration.ambassadorOpen`) كنموذج
+ * المرشدين تماماً — والخادم يرفض أي طلب والبوّابة مغلقة.
  */
 
 type Program = {
@@ -46,8 +57,8 @@ export function ambassadorEntry(authed: boolean, role: string): string {
 }
 
 const STEPS = [
-  { icon: <UserPlus size={22} aria-hidden />, title: 'قدّم طلبك', text: 'من حسابك في إترا، بنبذة عن جمهورك وأين ستشارك.' },
-  { icon: <BadgeCheck size={22} aria-hidden />, title: 'نراجع ونقبل', text: 'يصلك إشعار بالقبول ومعه رابطك الخاص ولوحة السفير.' },
+  { icon: <UserPlus size={22} aria-hidden />, title: 'قدّم طلبك', text: 'نموذج قصير هنا عن جمهورك وقنواتك وخطتك — لا تحتاج حساباً مسبقاً.' },
+  { icon: <BadgeCheck size={22} aria-hidden />, title: 'نراجع ونقبل', text: 'يصلك بريد القبول ومعه لوحة السفير ورابطك الخاص، ونُنشئ حسابك إن لم يكن لديك.' },
   { icon: <Link2 size={22} aria-hidden />, title: 'شارك رابطك', text: 'رابط عام أو رابط لمعسكر بعينه — بنقرة نسخ أو مشاركة.' },
   { icon: <Landmark size={22} aria-hidden />, title: 'استلم عمولتك', text: 'تُعتمد شهرياً وتطلب صرفها إلى حسابك البنكي.' },
 ]
@@ -67,8 +78,8 @@ export function AmbassadorJoinPage() {
     isEmpty: () => false,
     errorMessage: 'تعذّر تحميل شروط البرنامج',
   })
-  const entry = ambassadorEntry(isEtraSessionAuthed(), readEtraRole())
-  const open = program.status !== 'success' || program.data.open
+  const gate = useRegistrationGate(REGISTRATION_GATES.ambassador)
+  const open = !gate.loading && gate.open
 
   return (
     <div className="ambassador-public amb-join">
@@ -81,10 +92,10 @@ export function AmbassadorJoinPage() {
             أثرك.
           </p>
           <div className="amb-join__cta">
-            {open ? (
-              <Link to={entry} className="landing-cta-pill">
-                انضم كسفير الآن
-              </Link>
+            {gate.loading ? null : open ? (
+              <a href="#ambassador-apply" className="landing-cta-pill">
+                قدّم طلب الانضمام
+              </a>
             ) : (
               <span className="amb-join__closed">استقبال الطلبات متوقف مؤقتاً</span>
             )}
@@ -153,7 +164,11 @@ export function AmbassadorJoinPage() {
           <div className="ambassador-public-faq amb-join__faq">
             <details>
               <summary>من يستطيع الانضمام؟</summary>
-              <p>أي صاحب حساب في إترا — طالباً أو مرشداً أو صانع محتوى — يقدّم طلبه ويراجعه الفريق. يبقى حسابك كما هو وتضاف إليه لوحة السفير.</p>
+              <p>كل من بلغ ١٨ عاماً وله جمهور أو مجتمع يهتم بالتقنية والتعلّم — طالباً أو موظفاً أو صانع محتوى. لا تحتاج حساباً لتقدّم: عند القبول نُنشئ حسابك ويصلك رابط تعيين كلمة المرور، وإن كان لك حساب تُضاف إليه لوحة السفير.</p>
+            </details>
+            <details>
+              <summary>على أي أساس تُقبل الطلبات؟</summary>
+              <p>نقرأ كل طلب: قنواتك وصلة جمهورك بالتعلّم التقني، ووضوح خطتك، والوقت الذي تستطيع منحه. لا يُشترط عدد متابعين كبير — مجتمع صغير متفاعل قد يكون أنسب من حساب ضخم.</p>
             </details>
             <details>
               <summary>ما العمليات التي تُحتسب؟</summary>
@@ -172,15 +187,99 @@ export function AmbassadorJoinPage() {
               <p>٣٠ يوماً من آخر زيارة عبر رابطك. وإن فتح المشتري رابط سفير آخر بعدك يُنسب الشراء للأحدث.</p>
             </details>
           </div>
-          {open ? (
-            <div className="amb-join__cta amb-join__cta--end">
-              <Link to={entry} className="landing-cta-pill">
-                ابدأ طلب الانضمام
-              </Link>
-            </div>
-          ) : null}
+        </Container>
+      </section>
+
+      <section className="amb-join__section" id="ambassador-apply">
+        <Container style={{ maxWidth: 880 }}>
+          <h2>نموذج طلب الانضمام</h2>
+          {gate.loading ? null : gate.open ? (
+            <>
+              <p className="amb-join__lead">
+                أربع خطوات قصيرة عن نفسك وجمهورك وخطتك. نقرأ كل طلب بعناية ويصلك القرار على بريدك.
+              </p>
+              <ApplySlot />
+            </>
+          ) : (
+            <ClosedNotice
+              title="أُغلق استقبال طلبات السفراء مؤقتاً"
+              note={
+                gate.note ||
+                'نستقبل السفراء على دفعات لنمنح كل طلب قراءةً يستحقّها، وقد اكتملت الدفعة الحالية. سيُفتح الباب من جديد قريباً.'
+              }
+            />
+          )}
         </Container>
       </section>
     </div>
+  )
+}
+
+type MyStatus = {
+  isAmbassador: boolean
+  suspended: boolean
+  application: { status: 'PENDING' | 'APPROVED' | 'REJECTED'; createdAt: string } | null
+}
+
+/**
+ * ما يظهر مكان النموذج: الزائر يرى النموذج العام، وصاحب الحساب يُسأل الخادم
+ * عن حاله أولاً — السفير يُوجَّه للوحته، وصاحب طلب معلّق يرى حالته، وغيرهما
+ * يقدّم من حسابه.
+ */
+function ApplySlot() {
+  const authed = isEtraSessionAuthed()
+  const role = readEtraRole()
+  const user = useBackendUser()
+  const staff = role === 'admin' || role === 'finance'
+  const [me, setMe] = useState<MyStatus | null | 'error'>(null)
+
+  useEffect(() => {
+    if (!authed || staff) return
+    let cancelled = false
+    backendGet<MyStatus>('/ambassadors/me')
+      .then((value) => !cancelled && setMe(value))
+      .catch(() => !cancelled && setMe('error'))
+    return () => {
+      cancelled = true
+    }
+  }, [authed, staff])
+
+  if (!authed) return <AmbassadorApplicationForm mode="public" />
+  if (staff) {
+    return (
+      <div className="amb-join__state">
+        <p>أنت مسجّل دخولك بحساب فريق إترا، وحسابات الفريق لا تنضم كسفراء. الطلبات الواردة تُراجع من لوحة الإدارة.</p>
+        {role === 'admin' ? (
+          <Link to="/admin/ambassadors" className="landing-cta-pill">طلبات السفراء</Link>
+        ) : null}
+      </div>
+    )
+  }
+  if (me === null) return null
+  if (me !== 'error' && (me.isAmbassador || me.suspended)) {
+    return (
+      <div className="amb-join__state">
+        <BadgeCheck size={28} aria-hidden />
+        <p>{me.suspended ? 'حسابك في البرنامج موقوف مؤقتاً — التفاصيل في لوحة السفير.' : 'أنت سفير لإترا بالفعل — رابطك وعمولاتك في لوحتك.'}</p>
+        <Link to={ambassadorEntry(true, role)} className="landing-cta-pill">لوحة السفير</Link>
+      </div>
+    )
+  }
+  if (me !== 'error' && me.application?.status === 'PENDING') {
+    return (
+      <div className="amb-join__state">
+        <CalendarClock size={28} aria-hidden />
+        <p>
+          استلمنا طلبك في {riyadhDate(me.application.createdAt)} وهو قيد المراجعة. يصلك القرار على
+          بريدك وفي إشعارات حسابك.
+        </p>
+      </div>
+    )
+  }
+  return (
+    <AmbassadorApplicationForm
+      mode="account"
+      defaults={{ fullName: user?.fullName, email: user?.email }}
+    />
   )
 }

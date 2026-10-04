@@ -30,8 +30,9 @@ import {
   YAxis,
 } from 'recharts'
 import { Badge } from '../components/Badge/Badge'
+import { ClosedNotice } from '../components/ClosedNotice/ClosedNotice'
 import { Button } from '../components/Button/Button'
-import { InputField, TextAreaField } from '../components/InputField/InputField'
+import { InputField } from '../components/InputField/InputField'
 import { DashboardResourceState } from '../components/ResourceState/ResourceState'
 import { SaudiRiyalAmount } from '../components/SaudiRiyalAmount/SaudiRiyalAmount'
 import { Table } from '../components/Table/Table'
@@ -45,6 +46,7 @@ import {
 import type { Bootcamp } from '../lib/bootcamps'
 import { copyText } from '../lib/clipboard'
 import { formatArNumber } from '../lib/formatAr'
+import { REGISTRATION_GATES, useRegistrationGate } from '../lib/publicSettings'
 import { referralLink } from '../lib/referral'
 import { useBackendResource } from '../lib/useBackendResource'
 import {
@@ -63,6 +65,7 @@ import {
   type AmbassadorDashboard,
   type AmbassadorTier,
 } from './ambassadorModel'
+import { AmbassadorApplicationForm } from './AmbassadorApplicationForm'
 import './ambassador-center.css'
 
 /**
@@ -1061,18 +1064,7 @@ function Settings({ data, onSaved }: { data: AmbassadorDashboard; onSaved: () =>
 
 function JoinPanel({ me, onApplied }: { me: Me; onApplied: () => void }) {
   const user = useBackendUser()
-  const [form, setForm] = useState({
-    fullName: user?.fullName ?? '',
-    phone: '',
-    city: '',
-    channels: '',
-    audienceSize: '',
-    motivation: '',
-  })
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const set = (key: keyof typeof form) => (e: { target: { value: string } }) =>
-    setForm((current) => ({ ...current, [key]: e.target.value }))
+  const gate = useRegistrationGate(REGISTRATION_GATES.ambassador)
 
   if (me.suspended) {
     return (
@@ -1092,24 +1084,10 @@ function JoinPanel({ me, onApplied }: { me: Me; onApplied: () => void }) {
         <h2>طلبك قيد المراجعة</h2>
         <p>
           استلمنا طلبك في {riyadhDate(me.application.createdAt)}. نراجع الطلبات خلال أيام عمل قليلة،
-          وسيصلك إشعار بالنتيجة هنا.
+          وسيصلك إشعار بالنتيجة هنا وعلى بريدك.
         </p>
       </div>
     )
-  }
-
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    setBusy(true)
-    setError('')
-    try {
-      await backendPost('/ambassadors/applications', form)
-      onApplied()
-    } catch (err) {
-      setError(backendErrorMessage(err, 'تعذّر إرسال الطلب'))
-    } finally {
-      setBusy(false)
-    }
   }
 
   return (
@@ -1133,50 +1111,22 @@ function JoinPanel({ me, onApplied }: { me: Me; onApplied: () => void }) {
         </p>
       ) : null}
       {!me.programOpen ? (
-        <div className="amb-panel amb-status">
-          <h2>استقبال الطلبات متوقف مؤقتاً</h2>
-          <p>نفتح باب الانضمام على دفعات. تابع إعلانات إترا لمعرفة موعد الدفعة القادمة.</p>
-        </div>
+        <ClosedNotice
+          title="أُغلق استقبال طلبات السفراء مؤقتاً"
+          note={gate.note || 'نفتح باب الانضمام على دفعات. تابع إعلانات إترا لمعرفة موعد الدفعة القادمة.'}
+        />
       ) : (
-        <form className="amb-panel amb-form" onSubmit={submit}>
-          <h2>طلب الانضمام</h2>
-          <div className="amb-form__grid">
-            <InputField label="الاسم الكامل" value={form.fullName} onChange={set('fullName')} required minLength={3} />
-            <InputField label="رقم الجوال (اختياري)" dir="ltr" placeholder="05XXXXXXXX" value={form.phone} onChange={set('phone')} />
-            <InputField label="المدينة (اختياري)" value={form.city} onChange={set('city')} />
-            <InputField
-              label="حجم جمهورك تقريباً (اختياري)"
-              placeholder="مثلاً: ٢٠٠٠ متابع"
-              value={form.audienceSize}
-              onChange={set('audienceSize')}
-            />
-          </div>
-          <TextAreaField
-            label="أين ستشارك رابطك؟"
-            hint="حساباتك أو مجتمعاتك أو قناتك — مع الروابط إن وُجدت."
-            value={form.channels}
-            onChange={set('channels')}
-            required
-            minLength={5}
-            rows={3}
+        <section className="amb-panel" aria-label="طلب الانضمام">
+          <h2>طلب الانضمام لبرنامج السفراء</h2>
+          <p className="amb-panel__lead">
+            أسئلة قصيرة عن جمهورك وخطتك تساعدنا على قبول من يناسب البرنامج — تستغرق قرابة خمس دقائق.
+          </p>
+          <AmbassadorApplicationForm
+            mode="account"
+            defaults={{ fullName: user?.fullName, email: user?.email }}
+            onSubmitted={onApplied}
           />
-          <TextAreaField
-            label="لماذا تريد أن تكون سفيراً لإترا؟"
-            hint="سطران أو ثلاثة تكفي (٢٠ حرفاً على الأقل)."
-            value={form.motivation}
-            onChange={set('motivation')}
-            required
-            minLength={20}
-            rows={4}
-          />
-          {error ? <p className="amb-alert" role="alert">{error}</p> : null}
-          <div className="amb-form__actions">
-            <Button type="submit" disabled={busy}>
-              {busy ? 'جارٍ الإرسال…' : 'أرسل طلب الانضمام'}
-            </Button>
-            <small>بإرسال الطلب توافق على شروط البرنامج المعروضة في صفحته.</small>
-          </div>
-        </form>
+        </section>
       )}
     </>
   )
