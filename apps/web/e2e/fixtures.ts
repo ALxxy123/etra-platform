@@ -183,7 +183,8 @@ export function bootcampFixture(overrides: Record<string, unknown> = {}) {
       compareAtPrice: 650,
       isFree: false,
       level: 'BEGINNER',
-      durationMinutes: 0,
+      // النشر يشترط ساعاتٍ؛ معسكر منشور بلا ساعات لا يُحفظ من النموذج.
+      durationMinutes: 2520,
       startsAt: '2026-10-01T17:00:00.000Z',
       endsAt: '2026-11-12T19:00:00.000Z',
       seats: 30,

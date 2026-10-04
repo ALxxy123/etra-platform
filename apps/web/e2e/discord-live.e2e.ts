@@ -211,6 +211,8 @@ test('إعداد الأدمن: المعرّفات تُرسل نصوصاً حرف
     return undefined
   })
   await page.goto('/admin/bootcamps')
+  // «تعديل» داخل قائمة «المزيد من الإجراءات» لا ظاهرٌ في الصف.
+  await page.getByText('المزيد من الإجراءات', { exact: true }).first().click()
   await page.getByRole('button', { name: 'تعديل', exact: true }).first().click()
 
   const roleInput = page.getByLabel('Role ID (دور المعسكر)')

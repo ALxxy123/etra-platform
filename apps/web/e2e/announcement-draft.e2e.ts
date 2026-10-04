@@ -14,6 +14,12 @@ test('فشل حفظ المسودة يبقي المحرر والتعديل ثم �
   }
   await mockApi(context, ({ path, method, body }) => {
     if (path === '/announcements/admin') return [row]
+    // بلا هذين يعود الافتراضي `[]` فتنهار الواجهة عند تنسيق أعداد المعاينة،
+    // وتتوقف النتيجة على أيّ الطلبين يصل أولاً.
+    if (path === '/announcements/admin/audience-preview') {
+      return { recipients: 10, emailable: 8, optedOut: 1, unverified: 1, mailConfigured: true }
+    }
+    if (path === '/announcements/admin/draft-1' && method === 'GET') return row
     if (path === '/announcements/admin/draft-1' && method === 'PATCH') {
       row = { ...row, ...(body as object) }
       return row
