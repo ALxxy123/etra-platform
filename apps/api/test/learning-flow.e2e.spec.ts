@@ -15,8 +15,8 @@ import type { PrismaService } from '../src/database/prisma/prisma.service';
 
 /**
  * دورة التعلّم كاملة على قاعدة حقيقية: المرشد ينشئ وحدات ودروساً واختباراً
- * بأسئلته، ثم الطالب يسجّل ويقرأ الهيكل ويكمل الدروس ويؤدي الاختبار حتى تصدر
- * الشهادة.
+ * بأسئلته، ثم الطالب يسجّل ويقرأ الهيكل ويكمل الدروس ويؤدي الاختبار ويؤكد
+ * الاسم حتى تصدر الشهادة.
  *
  * هذا ما تستهلكه شاشات `learnScreens.tsx` و`mentorAuthoring.tsx` حرفياً — أي
  * تغيير يكسر العقد يسقط هنا قبل أن يصل لطالب دفع مقابل الدورة.
@@ -95,6 +95,7 @@ describeE2E('مسار التعلّم (e2e)', () => {
       .send({
         title: 'أساسيات الأمن السيبراني',
         slug: 'cyber-basics',
+        deliveryMode: 'RECORDED',
         shortDescription: 'مدخل عملي',
         price: 0,
         isFree: true,
@@ -451,7 +452,7 @@ describeE2E('مسار التعلّم (e2e)', () => {
 
   // ──────────────────────── الإتمام وإصدار الشهادة ────────────────────────
 
-  it('يصدر الشهادة تلقائياً عند إكمال آخر درس', async () => {
+  it('يجهز الشهادة عند إكمال آخر درس ويصدرها بعد تأكيد الاسم', async () => {
     const res = await asStudent(http().post('/api/enrollments/progress'))
       .send({ lessonId: textLessonId, watchedSeconds: 0, completed: true })
       .expect(201);
@@ -460,6 +461,18 @@ describeE2E('مسار التعلّم (e2e)', () => {
     );
     expect(progress.progressPercent).toBe(100);
     expect(progress.completed).toBe(true);
+
+    const enrollment = await prisma.enrollment.findFirstOrThrow({
+      where: { courseId },
+    });
+    expect(await prisma.certificate.count({ where: { courseId } })).toBe(0);
+    await asStudent(http().post('/api/certificates/claim'))
+      .send({
+        enrollmentId: enrollment.id,
+        studentName: 'طالب التعلّم',
+        confirmed: true,
+      })
+      .expect(201);
 
     const certificates = await prisma.certificate.findMany({
       where: { courseId },

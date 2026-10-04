@@ -126,6 +126,8 @@ type AmbassadorRow = {
   paid: number
   available: number
   bankComplete: boolean
+  membershipSource: 'APPLICATION' | 'ADMIN_ROLE'
+  approvedAt: string | null
 }
 
 type SaleRow = {
@@ -218,6 +220,7 @@ export function AdminAmbassadorProgram() {
         meta={
           <span>
             الطلبات والسفراء والعمليات والصرف في لوحة واحدة ·{' '}
+            عضوية البرنامج مستقلة عن دور الحساب؛ الطالب والمرشد ينضمان بعد قبول طلبهما ·{' '}
             <Link to="/admin/referrals">إحالات الاشتراكات القديمة</Link>
           </span>
         }
@@ -966,18 +969,24 @@ function Ambassadors({ rows, onChanged }: { rows: AmbassadorRow[]; onChanged: ()
           columns={[
             {
               key: 'name',
-              header: 'السفير',
+              header: 'عضو البرنامج',
               render: (r) => (
                 <span className="aap-person">
                   <span className="aap-avatar aap-avatar--sm" aria-hidden>{r.user.fullName.trim().slice(0, 1)}</span>
                   <span>
                     <strong>{r.user.fullName}</strong>
+                    <small dir="ltr">{r.user.email}</small>
                     <small dir="ltr">{r.code}</small>
                   </span>
                 </span>
               ),
             },
-            { key: 'role', header: 'الحساب', render: (r) => ROLE_LABEL[r.user.role] ?? r.user.role },
+            { key: 'role', header: 'دور الحساب الأساسي', render: (r) => ROLE_LABEL[r.user.role] ?? r.user.role },
+            {
+              key: 'membership',
+              header: 'اعتماد العضوية',
+              render: (r) => <span><span>{r.membershipSource === 'APPLICATION' ? 'طلب مقبول' : 'تعيين إداري'}</span>{r.approvedAt ? <small>{riyadhDate(r.approvedAt)}</small> : null}</span>,
+            },
             {
               key: 'month',
               header: 'هذا الشهر',

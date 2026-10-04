@@ -1,10 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import {
   SETTINGS_CATALOG,
   SETTING_KEYS,
   isSettingKey,
+  validAmbassadorTierOrder,
   type SettingKey,
   type SettingValues,
   type UpdateSettingsInput,
@@ -57,6 +58,17 @@ export class SettingsService {
       sink[key] = this.resolve(key, stored.get(key));
     }
 
+    if (!validAmbassadorTierOrder(values)) {
+      this.logger.warn(
+        'شرائح سفراء قديمة غير متسقة — استُخدمت الشرائح الافتراضية حتى تصحيحها',
+      );
+      for (const key of SETTING_KEYS.filter((key) =>
+        key.startsWith('ambassadors.tier'),
+      )) {
+        sink[key] = SETTINGS_CATALOG[key].default;
+      }
+    }
+
     this.cache = values;
     this.cachedAt = Date.now();
     return values;
@@ -78,12 +90,20 @@ export class SettingsService {
   /** وصف الكتالوج للوحة الأدمن (تسمية ومجموعة وقيمة حالية). */
   async describeForAdmin() {
     const all = await this.getAll();
+    // The public calculation may use safe defaults for invalid legacy tiers.
+    // Show their stored values to admins so they can actually repair them.
+    const rows = await this.prisma.setting.findMany({
+      where: { key: { startsWith: 'ambassadors.tier' } },
+    });
+    const stored = new Map(rows.map((row) => [row.key, row.value]));
     return SETTING_KEYS.map((key) => ({
       key,
       label: SETTINGS_CATALOG[key].label,
       group: SETTINGS_CATALOG[key].group,
       isPublic: SETTINGS_CATALOG[key].publicRead,
-      value: all[key],
+      value: key.startsWith('ambassadors.tier')
+        ? this.resolve(key, stored.get(key))
+        : all[key],
       defaultValue: SETTINGS_CATALOG[key].default,
     }));
   }
@@ -97,9 +117,27 @@ export class SettingsService {
       ([key, value]) => isSettingKey(key) && value !== undefined,
     ) as [SettingKey, SettingValues[SettingKey]][];
 
-    await this.prisma.$transaction(
-      entries.map(([key, value]) =>
-        this.prisma.setting.upsert({
+    await this.prisma.$transaction(async (tx) => {
+      // Validate against fresh stored values under one lock, not a stale cache.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(1293, 1)`;
+      if (entries.some(([key]) => key.startsWith('ambassadors.tier'))) {
+        const rows = await tx.setting.findMany({
+          where: { key: { in: SETTING_KEYS } },
+        });
+        const stored = new Map(rows.map((row) => [row.key, row.value]));
+        const merged = {} as SettingValues;
+        const sink = merged as Record<string, unknown>;
+        for (const key of SETTING_KEYS)
+          sink[key] = this.resolve(key, stored.get(key));
+        for (const [key, value] of entries) sink[key] = value;
+        if (!validAmbassadorTierOrder(merged)) {
+          throw new BadRequestException(
+            'يجب أن تزيد حدود العمليات ومبالغ العمولة بين الشرائح المفعلة دون تكرار',
+          );
+        }
+      }
+      for (const [key, value] of entries) {
+        await tx.setting.upsert({
           where: { key },
           create: {
             key,
@@ -107,9 +145,9 @@ export class SettingsService {
             group: SETTINGS_CATALOG[key].group,
           },
           update: { value: value as never },
-        }),
-      ),
-    );
+        });
+      }
+    });
 
     this.invalidate();
     this.logger.log(`حُدّثت الإعدادات: ${entries.map(([k]) => k).join('، ')}`);

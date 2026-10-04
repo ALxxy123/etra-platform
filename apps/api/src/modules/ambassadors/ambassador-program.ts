@@ -14,6 +14,8 @@
  * يوم تُحسب لشهرها لا للشهر التالي.
  */
 
+export { normalizeSaudiIban } from '@etra/validators';
+
 export type AmbassadorTier = { minSales: number; amount: number };
 
 /** إزاحة الرياض عن UTC بالمللي ثانية — ثابتة طوال السنة. */
@@ -35,8 +37,13 @@ export function periodBounds(period: string): { start: Date; end: Date } {
 }
 
 /** لحظة استحقاق عمولة الشهر: نهايته + مهلة الاسترداد. */
-export function periodSettlesAt(period: string, refundWindowDays: number): Date {
-  return new Date(periodBounds(period).end.getTime() + refundWindowDays * DAY_MS);
+export function periodSettlesAt(
+  period: string,
+  refundWindowDays: number,
+): Date {
+  return new Date(
+    periodBounds(period).end.getTime() + refundWindowDays * DAY_MS,
+  );
 }
 
 export function isPeriodSettled(
@@ -91,12 +98,6 @@ export function availableBalance(
     .filter((payout) => payout.status !== 'FAILED')
     .reduce((sum, payout) => sum + payout.amount, 0);
   return Math.max(0, Math.round((earned - reserved) * 100) / 100);
-}
-
-/** آيبان سعودي: SA + ٢٢ رقماً. المسافات تُزال قبل الفحص. */
-export function normalizeSaudiIban(raw: string): string | null {
-  const iban = raw.replace(/\s+/g, '').toUpperCase();
-  return /^SA\d{22}$/.test(iban) ? iban : null;
 }
 
 /** رمز السفير كما يُكتب في الرابط: حروف وأرقام لاتينية فقط. */

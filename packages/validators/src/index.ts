@@ -1,4 +1,5 @@
 export * from './academic-email.js';
+export * from './saudi-iban.js';
 export * from './announcement.schema.js';
 export * from './auth.schema.js';
 export * from './badge.schema.js';

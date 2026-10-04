@@ -171,9 +171,10 @@ describeE2E('عمليات المنصة (e2e)', () => {
       })
       .expect(201);
 
-    const announcement = unwrap<{ notifiedCount: number; emailedCount: number }>(
-      res.body,
-    );
+    const announcement = unwrap<{
+      notifiedCount: number;
+      emailedCount: number;
+    }>(res.body);
     // ثلاثة طلاب مسجّلين (الطالب، الآخر، السفير قبل ترقيته)
     expect(announcement.notifiedCount).toBe(3);
     // لا مزوّد بريد في بيئة الاختبار ⇒ صفر رسائل، والنشر لا يفشل
@@ -252,6 +253,24 @@ describeE2E('عمليات المنصة (e2e)', () => {
 
     const profile = await prisma.ambassadorProfile.findUniqueOrThrow({
       where: { userId: ambassadorUserId },
+    });
+    // Administrative requests draw from an actual recorded entitlement and
+    // retain a validated destination, just like a member's own request.
+    await prisma.ambassadorProfile.update({
+      where: { id: profile.id },
+      data: {
+        payoutAccountName: 'سفير إترا',
+        payoutBankName: 'الراجحي',
+        payoutIban: 'SA0380000000608010167519',
+      },
+    });
+    await prisma.ambassadorEarning.create({
+      data: {
+        ambassadorId: profile.id,
+        period: '2026-01',
+        qualifiedSales: 20,
+        amount: 300,
+      },
     });
 
     const created = await http()
