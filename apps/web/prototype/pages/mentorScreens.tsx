@@ -367,7 +367,7 @@ export function MentorHome() {
         meta={
           <span className="mentor-today">
             <CalendarDays size={15} strokeWidth={1.8} aria-hidden />
-            {formatRiyadhToday()} · بتوقيت الرياض
+            {formatRiyadhToday()}
           </span>
         }
         actions={
