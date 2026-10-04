@@ -1392,8 +1392,7 @@ enum AmbassadorApplicationStatus {
   REJECTED
 }
 
-/// طلب الانضمام لبرنامج السفراء. صاحبه مستخدم مسجّل، والقبول يحوّل دوره إلى
-/// سفير وينشئ رمزه.
+/// قبول الطلب ينشئ عضوية ورمزاً دون تغيير دور الطالب أو المرشد.
 model AmbassadorApplication {
   id           String                      @id @default(uuid()) @db.Uuid
   userId       String                      @db.Uuid
@@ -1456,6 +1455,10 @@ model AmbassadorEarning {
   period         String
   qualifiedSales Int
   amount         Decimal @db.Decimal(10, 2)
+  /// لقطة الشرائح عند أول احتساب للشهر؛ التصحيحات لا تعيد تسعيره.
+  tiersSnapshot  Json?
+  /// يتيح إعادة محاولة إشعار الشهر بعد فشل الشبكة دون تكرار قيده.
+  noticeSentAt   DateTime?
 
   createdAt DateTime @default(now())
 

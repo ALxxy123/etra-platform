@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { mailtoUrl } from '@etra/constants'
+import { normalizeSaudiIban } from '@etra/validators'
 import { Link } from 'react-router-dom'
 import {
   BadgeCheck,
@@ -589,6 +590,7 @@ export function ProgramRules({
           يُنسب الشراء لآخر رابط سفير فتحه المشتري خلال ٣٠ يوماً، ولا يدفع المشتري أي مبلغ إضافي.
         </li>
         <li>تطلب صرف رصيدك متى بلغ {formatArNumber(minPayout)} ر.س، ويُحوَّل إلى حسابك البنكي.</li>
+        <li>تُحفظ شرائح الشهر عند اعتماده؛ تعديلها لاحقاً لا يعيد تسعيره، والاسترداد يصحح عدد عملياته.</li>
       </ul>
     </details>
   )
@@ -969,7 +971,7 @@ function Settings({ data, onSaved }: { data: AmbassadorDashboard; onSaved: () =>
   const [iban, setIban] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
-  const ibanValid = /^SA\d{22}$/.test(iban.replace(/\s+/g, '').toUpperCase())
+  const ibanValid = normalizeSaudiIban(iban) !== null
 
   async function save(event: FormEvent) {
     event.preventDefault()

@@ -127,6 +127,8 @@ test("an accepted ambassador sees progress, shares, and adds bank details", asyn
   await page.getByLabel("اسم البنك").fill("الراجحي");
   await page.getByLabel("رقم الآيبان (IBAN)").fill("SA12");
   await expect(page.getByText("رقم الآيبان غير مكتمل أو غير صحيح")).toBeVisible();
+  await page.getByLabel("رقم الآيبان (IBAN)").fill("SA04 8000 0000 6080 1016 7519");
+  await expect(page.getByRole("button", { name: "حفظ بيانات الصرف" })).toBeDisabled();
   await page.getByLabel("رقم الآيبان (IBAN)").fill("SA03 8000 0000 6080 1016 7519");
   await page.getByRole("button", { name: "حفظ بيانات الصرف" }).click();
   await expect(page.getByRole("status").filter({ hasText: "حُفظت" })).toBeVisible();
@@ -271,4 +273,51 @@ test("admin runs the program from one screen: summary, filters, export and confi
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath("admin-payouts.png"), fullPage: true });
   expect(errors).toEqual([]);
+});
+
+test("admin distinguishes an accepted mentor membership from the account role", async ({ page, context }, testInfo) => {
+  await signIn(context, "ADMIN");
+  await mockApi(context, ({ path }) => {
+    if (path === "/ambassadors/admin/overview")
+      return [
+        {
+          id: "member-mentor",
+          code: "ETRATEST123",
+          isActive: true,
+          createdAt: "2026-10-04T09:00:00Z",
+          user: {
+            fullName: "أحمد مباركي",
+            email: "mentor@example.test",
+            role: "MENTOR",
+          },
+          membershipSource: "APPLICATION",
+          approvedAt: "2026-10-04T09:00:00Z",
+          monthSales: 0,
+          monthTierAmount: 0,
+          totalSales: 0,
+          earned: 0,
+          paid: 0,
+          available: 0,
+          bankComplete: false,
+        },
+      ];
+    return undefined;
+  });
+  await page.goto("/admin/ambassadors");
+  await page.getByRole("button", { name: /^السفراء/ }).click();
+  await expect(
+    page.getByRole("columnheader", { name: "دور الحساب الأساسي" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("columnheader", { name: "اعتماد العضوية" }),
+  ).toBeVisible();
+  await expect(page.getByText("طلب مقبول", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("mentor@example.test", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("cell", { name: "مرشد", exact: true }),
+  ).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath("admin-membership.png"), fullPage: true });
 });

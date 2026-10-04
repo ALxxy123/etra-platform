@@ -10,11 +10,13 @@ import {
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { randomBytes } from 'node:crypto';
 import type {
+  AmbassadorEarning,
   AmbassadorProfile,
   CommissionStatus,
   Payment,
   PayoutStatus,
   Referral,
+  Prisma,
 } from '@prisma/client';
 import { REFUND_WINDOW_DAYS } from '@etra/constants';
 import { PrismaService } from '../../database/prisma/prisma.service';
@@ -71,6 +73,20 @@ export type BankDetailsInput = {
 
 const money = (value: unknown) => Math.round(Number(value ?? 0) * 100) / 100;
 
+// Legacy ambassador-role accounts were assigned by an administrator. Students
+// and mentors need an approved application, even if an old profile still exists.
+const ADMITTED_PROFILE: Prisma.AmbassadorProfileWhereInput = {
+  user: {
+    OR: [
+      { role: 'AMBASSADOR' },
+      {
+        role: { in: ['STUDENT', 'MENTOR'] },
+        ambassadorApplications: { some: { status: 'APPROVED' } },
+      },
+    ],
+  },
+};
+
 /** «سارة م.» — يكفي السفير ليعرف أن العملية حقيقية، ولا يكشف هوية المشتري. */
 export function maskBuyerName(fullName: string | null | undefined): string {
   const parts = (fullName ?? '').trim().split(/\s+/).filter(Boolean);
@@ -78,7 +94,9 @@ export function maskBuyerName(fullName: string | null | undefined): string {
   const [first, ...rest] = parts;
   const last = rest.at(-1);
   // «المطيري» ⇐ «م.» لا «ا.»: أداة التعريف ليست حرفاً مميّزاً.
-  return last ? `${first} ${last.replace(/^ال(?=.)/, '').slice(0, 1)}.` : first!;
+  return last
+    ? `${first} ${last.replace(/^ال(?=.)/, '').slice(0, 1)}.`
+    : first!;
 }
 
 function maskIban(iban: string | null | undefined): string | null {
@@ -128,7 +146,7 @@ export class AmbassadorsService {
 
   findByCode(code: string): Promise<AmbassadorProfile | null> {
     return this.prisma.ambassadorProfile.findFirst({
-      where: { code, isActive: true, deletedAt: null },
+      where: { ...ADMITTED_PROFILE, code, isActive: true, deletedAt: null },
     });
   }
 
@@ -172,20 +190,32 @@ export class AmbassadorsService {
       if (course && !course.ambassadorEligible) return;
     }
     const paidAt = payment.paidAt ?? new Date();
-    const existing = await this.prisma.ambassadorSale.findUnique({
-      where: { paymentId: payment.id },
+    const { tiers } = await this.programConfig();
+    const recorded = await this.withAmbassadorLock(profile.id, async (tx) => {
+      const current = await tx.payment.findUnique({
+        where: { id: payment.id },
+      });
+      if (current?.status !== 'PAID') return false;
+      const existing = await tx.ambassadorSale.findUnique({
+        where: { paymentId: payment.id },
+      });
+      if (!existing) {
+        await tx.ambassadorSale.create({
+          data: {
+            ambassadorId: profile.id,
+            paymentId: payment.id,
+            buyerId: payment.userId,
+            courseId: payment.courseId,
+            amount,
+            paidAt,
+          },
+        });
+      }
+      // Also repair an earning when this is a retry after a partial failure.
+      await this.reconcilePeriod(tx, profile.id, riyadhPeriod(paidAt), tiers);
+      return !existing || existing.status === 'ACTIVE';
     });
-    if (existing) return;
-    await this.prisma.ambassadorSale.create({
-      data: {
-        ambassadorId: profile.id,
-        paymentId: payment.id,
-        buyerId: payment.userId,
-        courseId: payment.courseId,
-        amount,
-        paidAt,
-      },
-    });
+    if (!recorded) return;
     await this.notifications.create({
       userId: profile.userId,
       type: 'COMMISSION',
@@ -206,21 +236,19 @@ export class AmbassadorsService {
     const sale = await this.prisma.ambassadorSale.findUnique({
       where: { paymentId },
     });
-    if (!sale || sale.status === 'VOIDED') return;
-    await this.prisma.ambassadorSale.update({
-      where: { id: sale.id },
-      data: { status: 'VOIDED', voidedAt: new Date() },
-    });
-    const period = riyadhPeriod(sale.paidAt);
-    const earning = await this.prisma.ambassadorEarning.findUnique({
-      where: { ambassadorId_period: { ambassadorId: sale.ambassadorId, period } },
-    });
-    if (!earning) return;
+    if (!sale) return;
     const { tiers } = await this.programConfig();
-    const count = await this.countActiveSales(sale.ambassadorId, period);
-    await this.prisma.ambassadorEarning.update({
-      where: { id: earning.id },
-      data: { qualifiedSales: count, amount: tierAmount(count, tiers) },
+    await this.withAmbassadorLock(sale.ambassadorId, async (tx) => {
+      await tx.ambassadorSale.updateMany({
+        where: { id: sale.id, status: 'ACTIVE' },
+        data: { status: 'VOIDED', voidedAt: new Date() },
+      });
+      await this.reconcilePeriod(
+        tx,
+        sale.ambassadorId,
+        riyadhPeriod(sale.paidAt),
+        tiers,
+      );
     });
   }
 
@@ -230,6 +258,7 @@ export class AmbassadorsService {
       where: {
         ambassadorId,
         status: 'ACTIVE',
+        payment: { status: 'PAID' },
         paidAt: { gte: start, lt: end },
       },
     });
@@ -247,42 +276,35 @@ export class AmbassadorsService {
     const boundary = periodBounds(
       riyadhPeriod(new Date(now.getTime() - REFUND_WINDOW_DAYS * 86_400_000)),
     ).start;
-    const sales = await this.prisma.ambassadorSale.findMany({
-      where: { status: 'ACTIVE', paidAt: { lt: boundary } },
-      select: { ambassadorId: true, paidAt: true },
-    });
-    const counts = new Map<string, number>();
-    for (const sale of sales) {
-      const key = `${sale.ambassadorId}|${riyadhPeriod(sale.paidAt)}`;
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    if (!counts.size) return 0;
-    const existing = await this.prisma.ambassadorEarning.findMany({
-      where: { ambassadorId: { in: [...new Set(sales.map((s) => s.ambassadorId))] } },
-      select: { ambassadorId: true, period: true },
-    });
-    const done = new Set(existing.map((e) => `${e.ambassadorId}|${e.period}`));
+    // Query months, not every historical sale. Include voided sales so a month
+    // with zero remaining purchases is reconciled as well.
+    const periods = await this.prisma.$queryRaw<
+      Array<{ ambassadorId: string; period: string }>
+    >`
+      SELECT DISTINCT "ambassadorId",
+        to_char("paidAt" + interval '3 hours', 'YYYY-MM') AS period
+      FROM "ambassador_sales" WHERE "paidAt" < ${boundary}
+    `;
     let created = 0;
-    for (const [key, count] of counts) {
-      if (done.has(key)) continue;
-      const [ambassadorId, period] = key.split('|') as [string, string];
-      if (!isPeriodSettled(period, REFUND_WINDOW_DAYS, now)) continue;
-      const amount = tierAmount(count, tiers);
-      const row = await this.prisma.ambassadorEarning.createMany({
-        data: [{ ambassadorId, period, qualifiedSales: count, amount }],
-        skipDuplicates: true,
-      });
-      if (!row.count) continue;
-      created += 1;
+    for (const { ambassadorId, period } of periods) {
+      const result = await this.withAmbassadorLock(ambassadorId, (tx) =>
+        this.reconcilePeriod(tx, ambassadorId, period, tiers, now),
+      );
+      if (!result) continue;
+      if (result.created) created += 1;
+      if (result.earning.noticeSentAt) continue;
+      const count = result.earning.qualifiedSales;
+      const amount = money(result.earning.amount);
       const profile = await this.prisma.ambassadorProfile.findUnique({
         where: { id: ambassadorId },
         select: { userId: true },
       });
-      if (profile)
+      if (profile) {
         await this.notifications.create({
           userId: profile.userId,
           type: 'COMMISSION',
-          title: amount > 0 ? 'أُضيفت عمولة شهرية إلى رصيدك' : 'اكتمل احتساب شهرك',
+          title:
+            amount > 0 ? 'أُضيفت عمولة شهرية إلى رصيدك' : 'اكتمل احتساب شهرك',
           message:
             amount > 0
               ? `حقّقت ${count} عملية مؤهَّلة في ${period} وأُضيف ${amount} ر.س إلى رصيدك القابل للصرف.`
@@ -290,6 +312,13 @@ export class AmbassadorsService {
           data: { period },
           dedupeKey: `ambassador-earning:${ambassadorId}:${period}`,
         });
+        await this.withAmbassadorLock(ambassadorId, (tx) =>
+          tx.ambassadorEarning.updateMany({
+            where: { id: result.earning.id, noticeSentAt: null },
+            data: { noticeSentAt: new Date() },
+          }),
+        );
+      }
     }
     return created;
   }
@@ -309,7 +338,9 @@ export class AmbassadorsService {
   /** حالة المستخدم في البرنامج: سفير، أو صاحب طلب، أو لا شيء. */
   async myStatus(userId: string) {
     const [profile, application, config] = await Promise.all([
-      this.prisma.ambassadorProfile.findUnique({ where: { userId } }),
+      this.prisma.ambassadorProfile.findFirst({
+        where: { ...ADMITTED_PROFILE, userId },
+      }),
       this.prisma.ambassadorApplication.findFirst({
         where: { userId },
         orderBy: { createdAt: 'desc' },
@@ -320,7 +351,8 @@ export class AmbassadorsService {
     return {
       isAmbassador: Boolean(profile && profile.isActive && !profile.deletedAt),
       suspended: Boolean(profile && (!profile.isActive || profile.deletedAt)),
-      code: profile && profile.isActive ? profile.code : null,
+      code:
+        profile && profile.isActive && !profile.deletedAt ? profile.code : null,
       application,
       programOpen: config.open,
     };
@@ -331,18 +363,17 @@ export class AmbassadorsService {
     if (!config.open) {
       throw new BadRequestException('استقبال طلبات السفراء متوقف حالياً');
     }
-    const profile = await this.prisma.ambassadorProfile.findUnique({
-      where: { userId },
-    });
-    if (profile && !profile.deletedAt) {
-      throw new ConflictException('أنت سفير في البرنامج بالفعل');
-    }
-    const pending = await this.prisma.ambassadorApplication.findFirst({
-      where: { userId, status: 'PENDING' },
-    });
-    if (pending) throw new ConflictException('طلبك قيد المراجعة بالفعل');
-    const application = await this.prisma.ambassadorApplication.create({
-      data: { userId, ...input },
+    const application = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(1292, hashtext(${userId}))`;
+      const profile = await tx.ambassadorProfile.findFirst({
+        where: { ...ADMITTED_PROFILE, userId, deletedAt: null },
+      });
+      if (profile) throw new ConflictException('أنت سفير في البرنامج بالفعل');
+      const pending = await tx.ambassadorApplication.findFirst({
+        where: { userId, status: 'PENDING' },
+      });
+      if (pending) throw new ConflictException('طلبك قيد المراجعة بالفعل');
+      return tx.ambassadorApplication.create({ data: { userId, ...input } });
     });
     await this.notifications.notifyAdmins({
       type: 'SYSTEM',
@@ -413,7 +444,11 @@ export class AmbassadorsService {
         qualifiedSales: currentCount,
         tierAmount: reached?.amount ?? 0,
         nextTier: upcoming
-          ? { minSales: upcoming.tier.minSales, amount: upcoming.tier.amount, remaining: upcoming.remaining }
+          ? {
+              minSales: upcoming.tier.minSales,
+              amount: upcoming.tier.amount,
+              remaining: upcoming.remaining,
+            }
           : null,
         settlesAt: periodSettlesAt(currentPeriod, config.refundWindowDays),
       },
@@ -427,8 +462,10 @@ export class AmbassadorsService {
             settlesAt: periodSettlesAt(previousPeriod, config.refundWindowDays),
           },
       totals: {
-        activeSales: totals.find((t) => t.status === 'ACTIVE')?._count._all ?? 0,
-        voidedSales: totals.find((t) => t.status === 'VOIDED')?._count._all ?? 0,
+        activeSales:
+          totals.find((t) => t.status === 'ACTIVE')?._count._all ?? 0,
+        voidedSales:
+          totals.find((t) => t.status === 'VOIDED')?._count._all ?? 0,
         legacyReferrals: legacy,
       },
       balance: {
@@ -442,7 +479,10 @@ export class AmbassadorsService {
         bankName: profile.payoutBankName,
         iban: maskIban(profile.payoutIban),
         complete: Boolean(
-          profile.payoutAccountName && profile.payoutBankName && profile.payoutIban,
+          profile.payoutAccountName &&
+          profile.payoutBankName &&
+          profile.payoutIban &&
+          normalizeSaudiIban(profile.payoutIban),
         ),
       },
     };
@@ -455,7 +495,9 @@ export class AmbassadorsService {
       where: { ambassadorId: profile.id },
       orderBy: { paidAt: 'desc' },
       take: 200,
-      include: { payment: { select: { user: { select: { fullName: true } } } } },
+      include: {
+        payment: { select: { user: { select: { fullName: true } } } },
+      },
     });
     const titles = await this.courseTitles(sales.map((s) => s.courseId));
     return sales.map((sale) => ({
@@ -463,7 +505,7 @@ export class AmbassadorsService {
       period: riyadhPeriod(sale.paidAt),
       paidAt: sale.paidAt,
       status: sale.status,
-      courseTitle: sale.courseId ? titles.get(sale.courseId) ?? null : null,
+      courseTitle: sale.courseId ? (titles.get(sale.courseId) ?? null) : null,
       buyer: maskBuyerName(sale.payment.user?.fullName),
     }));
   }
@@ -497,21 +539,25 @@ export class AmbassadorsService {
 
   async listPayouts(userId: string) {
     const profile = await this.requireProfile(userId);
-    return this.prisma.ambassadorPayout.findMany({
-      where: { ambassadorId: profile.id },
-      orderBy: { createdAt: 'desc' },
-      select: {
-        id: true,
-        amount: true,
-        currency: true,
-        status: true,
-        reference: true,
-        note: true,
-        iban: true,
-        paidAt: true,
-        createdAt: true,
-      },
-    }).then((rows) => rows.map((row) => ({ ...row, iban: maskIban(row.iban) })));
+    return this.prisma.ambassadorPayout
+      .findMany({
+        where: { ambassadorId: profile.id },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          amount: true,
+          currency: true,
+          status: true,
+          reference: true,
+          note: true,
+          iban: true,
+          paidAt: true,
+          createdAt: true,
+        },
+      })
+      .then((rows) =>
+        rows.map((row) => ({ ...row, iban: maskIban(row.iban) })),
+      );
   }
 
   async updateBankDetails(userId: string, input: BankDetailsInput) {
@@ -519,17 +565,19 @@ export class AmbassadorsService {
     const iban = normalizeSaudiIban(input.iban);
     if (!iban) {
       throw new BadRequestException(
-        'رقم الآيبان غير صحيح — يبدأ بـ SA ويليه ٢٢ رقماً',
+        'رقم الآيبان السعودي غير صحيح — تحقق من الرقم ورقم التحقق البنكي',
       );
     }
-    await this.prisma.ambassadorProfile.update({
-      where: { id: profile.id },
-      data: {
-        payoutAccountName: input.accountName.trim(),
-        payoutBankName: input.bankName.trim(),
-        payoutIban: iban,
-      },
-    });
+    await this.withAmbassadorLock(profile.id, (tx) =>
+      tx.ambassadorProfile.update({
+        where: { id: profile.id },
+        data: {
+          payoutAccountName: input.accountName.trim(),
+          payoutBankName: input.bankName.trim(),
+          payoutIban: iban,
+        },
+      }),
+    );
     return { saved: true, iban: maskIban(iban) };
   }
 
@@ -540,32 +588,43 @@ export class AmbassadorsService {
   async requestPayout(userId: string) {
     const profile = await this.requireProfile(userId);
     if (!profile.isActive) throw new ForbiddenException('حساب السفير موقوف');
-    if (!profile.payoutIban || !profile.payoutAccountName || !profile.payoutBankName) {
+    if (
+      !profile.payoutIban ||
+      !profile.payoutAccountName ||
+      !profile.payoutBankName
+    ) {
       throw new BadRequestException('أضف بيانات حسابك البنكي أولاً');
     }
-    await this.finalizeSettledPeriods().catch(() => undefined);
+    await this.finalizeSettledPeriods();
     const { minPayout } = await this.programConfig();
-    const payout = await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${profile.id}))`;
+    const payout = await this.withAmbassadorLock(profile.id, async (tx) => {
+      // Re-read the bank destination and active state after taking the lock.
+      const current = await tx.ambassadorProfile.findFirst({
+        where: {
+          ...ADMITTED_PROFILE,
+          id: profile.id,
+          isActive: true,
+          deletedAt: null,
+        },
+      });
+      if (!current)
+        throw new ForbiddenException('حساب السفير موقوف أو غير معتمد');
+      if (
+        !current.payoutAccountName ||
+        !current.payoutBankName ||
+        !current.payoutIban ||
+        !normalizeSaudiIban(current.payoutIban)
+      ) {
+        throw new BadRequestException('أضف بيانات حساب بنكي صحيحة أولاً');
+      }
       const open = await tx.ambassadorPayout.count({
-        where: { ambassadorId: profile.id, status: { in: ['PENDING', 'PROCESSING'] } },
+        where: {
+          ambassadorId: profile.id,
+          status: { in: ['PENDING', 'PROCESSING'] },
+        },
       });
       if (open) throw new ConflictException('لديك طلب صرف قيد المعالجة');
-      const [earnings, payouts] = await Promise.all([
-        tx.ambassadorEarning.findMany({
-          where: { ambassadorId: profile.id },
-          select: { amount: true },
-        }),
-        tx.ambassadorPayout.findMany({
-          where: { ambassadorId: profile.id },
-          select: { amount: true, status: true },
-        }),
-      ]);
-      const earned = earnings.reduce((sum, row) => sum + money(row.amount), 0);
-      const available = availableBalance(
-        earned,
-        payouts.map((p) => ({ amount: money(p.amount), status: p.status })),
-      );
+      const available = await this.spendableBalance(tx, profile.id);
       if (available < minPayout || available <= 0) {
         throw new BadRequestException(
           `أقل مبلغ للصرف ${minPayout} ر.س — رصيدك المتاح ${available} ر.س`,
@@ -576,9 +635,9 @@ export class AmbassadorsService {
           ambassadorId: profile.id,
           amount: available,
           status: 'PENDING',
-          accountName: profile.payoutAccountName,
-          bankName: profile.payoutBankName,
-          iban: profile.payoutIban,
+          accountName: current.payoutAccountName,
+          bankName: current.payoutBankName,
+          iban: current.payoutIban,
         },
       });
     });
@@ -597,10 +656,13 @@ export class AmbassadorsService {
   listApplications(status?: string) {
     const valid = ['PENDING', 'APPROVED', 'REJECTED'];
     return this.prisma.ambassadorApplication.findMany({
-      where: status && valid.includes(status) ? { status: status as 'PENDING' } : {},
+      where:
+        status && valid.includes(status) ? { status: status as 'PENDING' } : {},
       orderBy: { createdAt: 'desc' },
       take: 200,
-      include: { user: { select: { email: true, role: true, fullName: true } } },
+      include: {
+        user: { select: { email: true, role: true, fullName: true } },
+      },
     });
   }
 
@@ -626,6 +688,19 @@ export class AmbassadorsService {
     }
     const code = decision === 'APPROVED' ? await this.generateCode() : null;
     const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(1292, hashtext(${application.userId}))`;
+      const current = await tx.ambassadorApplication.findUnique({
+        where: { id },
+      });
+      if (!current || current.status !== 'PENDING')
+        throw new ConflictException('رُوجع هذا الطلب مسبقاً');
+      const owner = await tx.user.findUnique({
+        where: { id: application.userId },
+        select: { role: true },
+      });
+      if (!owner || !['STUDENT', 'MENTOR', 'AMBASSADOR'].includes(owner.role)) {
+        throw new BadRequestException('دور الحساب غير مؤهل لبرنامج السفراء');
+      }
       if (code) {
         await tx.ambassadorProfile.upsert({
           where: { userId: application.userId },
@@ -666,16 +741,34 @@ export class AmbassadorsService {
     const period = riyadhPeriod(now);
     const { start, end } = periodBounds(period);
     const profiles = await this.prisma.ambassadorProfile.findMany({
-      where: { deletedAt: null },
+      where: { ...ADMITTED_PROFILE, deletedAt: null },
       orderBy: { createdAt: 'desc' },
       take: 200,
-      include: { user: { select: { fullName: true, email: true, role: true } } },
+      include: {
+        user: {
+          select: {
+            fullName: true,
+            email: true,
+            role: true,
+            ambassadorApplications: {
+              where: { status: 'APPROVED' },
+              orderBy: { reviewedAt: 'desc' },
+              take: 1,
+              select: { reviewedAt: true },
+            },
+          },
+        },
+      },
     });
     const ids = profiles.map((p) => p.id);
     const [monthSales, allSales, earnings, payouts] = await Promise.all([
       this.prisma.ambassadorSale.groupBy({
         by: ['ambassadorId'],
-        where: { ambassadorId: { in: ids }, status: 'ACTIVE', paidAt: { gte: start, lt: end } },
+        where: {
+          ambassadorId: { in: ids },
+          status: 'ACTIVE',
+          paidAt: { gte: start, lt: end },
+        },
         _count: { _all: true },
       }),
       this.prisma.ambassadorSale.groupBy({
@@ -701,33 +794,56 @@ export class AmbassadorsService {
       const earned = money(
         earnings.find((e) => e.ambassadorId === profile.id)?._sum.amount,
       );
-      const month = monthSales.find((s) => s.ambassadorId === profile.id)?._count._all ?? 0;
+      const month =
+        monthSales.find((s) => s.ambassadorId === profile.id)?._count._all ?? 0;
       return {
         id: profile.id,
         userId: profile.userId,
         code: profile.code,
         isActive: profile.isActive,
         createdAt: profile.createdAt,
-        user: profile.user,
+        user: {
+          fullName: profile.user.fullName,
+          email: profile.user.email,
+          role: profile.user.role,
+        },
+        membershipSource: profile.user.ambassadorApplications.length
+          ? 'APPLICATION'
+          : 'ADMIN_ROLE',
+        approvedAt: profile.user.ambassadorApplications[0]?.reviewedAt ?? null,
         monthSales: month,
         monthTierAmount: tierAmount(month, tiers),
-        totalSales: allSales.find((s) => s.ambassadorId === profile.id)?._count._all ?? 0,
+        totalSales:
+          allSales.find((s) => s.ambassadorId === profile.id)?._count._all ?? 0,
         earned,
-        paid: money(mine.filter((p) => p.status === 'PAID').reduce((s, p) => s + p.amount, 0)),
+        paid: money(
+          mine
+            .filter((p) => p.status === 'PAID')
+            .reduce((s, p) => s + p.amount, 0),
+        ),
         available: availableBalance(earned, mine),
-        bankComplete: Boolean(profile.payoutIban),
+        bankComplete: Boolean(
+          profile.payoutAccountName &&
+          profile.payoutBankName &&
+          profile.payoutIban &&
+          normalizeSaudiIban(profile.payoutIban),
+        ),
       };
     });
   }
 
   async setProfileActive(id: string, isActive: boolean) {
-    const profile = await this.prisma.ambassadorProfile.findUnique({ where: { id } });
-    if (!profile) throw new NotFoundException('السفير غير موجود');
-    return this.prisma.ambassadorProfile.update({
+    const profile = await this.prisma.ambassadorProfile.findUnique({
       where: { id },
-      data: { isActive },
-      select: { id: true, isActive: true },
     });
+    if (!profile) throw new NotFoundException('السفير غير موجود');
+    return this.withAmbassadorLock(id, (tx) =>
+      tx.ambassadorProfile.update({
+        where: { id },
+        data: { isActive },
+        select: { id: true, isActive: true },
+      }),
+    );
   }
 
   async listSalesForAdmin() {
@@ -738,7 +854,9 @@ export class AmbassadorsService {
         ambassador: {
           select: { code: true, user: { select: { fullName: true } } },
         },
-        payment: { select: { user: { select: { fullName: true, email: true } } } },
+        payment: {
+          select: { user: { select: { fullName: true, email: true } } },
+        },
       },
     });
     const titles = await this.courseTitles(sales.map((s) => s.courseId));
@@ -749,7 +867,7 @@ export class AmbassadorsService {
       paidAt: sale.paidAt,
       amount: money(sale.amount),
       status: sale.status,
-      courseTitle: sale.courseId ? titles.get(sale.courseId) ?? null : null,
+      courseTitle: sale.courseId ? (titles.get(sale.courseId) ?? null) : null,
       ambassador: sale.ambassador,
       buyer: sale.payment.user,
     }));
@@ -782,7 +900,7 @@ export class AmbassadorsService {
   /** ملفّات السفراء للأدمن — محدودة بـ٢٠٠ كأخواتها. */
   listProfilesForAdmin() {
     return this.prisma.ambassadorProfile.findMany({
-      where: { deletedAt: null },
+      where: { ...ADMITTED_PROFILE, deletedAt: null },
       orderBy: { createdAt: 'desc' },
       take: 200,
       include: {
@@ -806,27 +924,62 @@ export class AmbassadorsService {
     });
   }
 
-  /** دفعة يدوية يُنشئها الأدمن (تعويض أو تسوية خارج الشرائح). */
+  /** طلب صرف إداري من الرصيد المستحق؛ لا يُنشئ استحقاقاً خارج دفتر العمولات. */
   async createPayout(params: {
     ambassadorId: string;
     amount: number;
     reference?: string;
   }) {
-    const profile = await this.prisma.ambassadorProfile.findUnique({
-      where: { id: params.ambassadorId },
-    });
-    if (!profile) throw new NotFoundException('السفير غير موجود');
-
-    return this.prisma.ambassadorPayout.create({
-      data: {
-        ambassadorId: params.ambassadorId,
-        amount: params.amount,
-        reference: params.reference,
-        status: 'PENDING',
-        accountName: profile.payoutAccountName,
-        bankName: profile.payoutBankName,
-        iban: profile.payoutIban,
-      },
+    await this.finalizeSettledPeriods();
+    return this.withAmbassadorLock(params.ambassadorId, async (tx) => {
+      const profile = await tx.ambassadorProfile.findFirst({
+        where: {
+          ...ADMITTED_PROFILE,
+          id: params.ambassadorId,
+          deletedAt: null,
+          isActive: true,
+        },
+      });
+      if (!profile)
+        throw new NotFoundException('السفير غير موجود أو غير معتمد');
+      const open = await tx.ambassadorPayout.count({
+        where: {
+          ambassadorId: profile.id,
+          status: { in: ['PENDING', 'PROCESSING'] },
+        },
+      });
+      if (open) throw new ConflictException('لدى السفير طلب صرف قيد المعالجة');
+      const amount = money(params.amount);
+      if (
+        amount <= 0 ||
+        amount !== params.amount ||
+        amount > (await this.spendableBalance(tx, profile.id))
+      ) {
+        throw new BadRequestException(
+          'مبلغ الصرف يتجاوز الرصيد المستحق أو غير صالح',
+        );
+      }
+      if (
+        !profile.payoutAccountName ||
+        !profile.payoutBankName ||
+        !profile.payoutIban ||
+        !normalizeSaudiIban(profile.payoutIban)
+      ) {
+        throw new BadRequestException(
+          'بيانات الحساب البنكي غير مكتملة أو غير صحيحة',
+        );
+      }
+      return tx.ambassadorPayout.create({
+        data: {
+          ambassadorId: params.ambassadorId,
+          amount,
+          reference: params.reference,
+          status: 'PENDING',
+          accountName: profile.payoutAccountName,
+          bankName: profile.payoutBankName,
+          iban: profile.payoutIban,
+        },
+      });
     });
   }
 
@@ -856,34 +1009,65 @@ export class AmbassadorsService {
     status: Extract<PayoutStatus, 'PROCESSING' | 'PAID' | 'FAILED'>,
     extra: { reference?: string; note?: string } = {},
   ) {
-    const payout = await this.prisma.ambassadorPayout.findUnique({
+    const identity = await this.prisma.ambassadorPayout.findUnique({
       where: { id: payoutId },
-      include: { ambassador: { select: { userId: true } } },
+      select: { ambassadorId: true },
     });
-    if (!payout) throw new NotFoundException('طلب الصرف غير موجود');
-    if (payout.status === 'PAID') {
-      throw new BadRequestException('الطلب مدفوع مسبقاً ولا يُعدَّل');
-    }
-    if (payout.status === 'FAILED') {
-      throw new BadRequestException('الطلب مرفوض ولا يُعاد فتحه — يطلب السفير صرفاً جديداً');
-    }
-    const reference = extra.reference?.trim() || payout.reference;
-    if (status === 'PAID' && !reference) {
-      throw new BadRequestException('أدخل مرجع التحويل البنكي');
-    }
-    if (status === 'FAILED' && !extra.note?.trim()) {
-      throw new BadRequestException('اكتب سبب رفض الطلب');
-    }
-
-    const updated = await this.prisma.ambassadorPayout.update({
-      where: { id: payoutId },
-      data: {
-        status,
-        reference,
-        note: extra.note?.trim() || payout.note,
-        paidAt: status === 'PAID' ? new Date() : null,
+    if (!identity) throw new NotFoundException('طلب الصرف غير موجود');
+    await this.finalizeSettledPeriods();
+    const { payout, updated } = await this.withAmbassadorLock(
+      identity.ambassadorId,
+      async (tx) => {
+        const payout = await tx.ambassadorPayout.findUnique({
+          where: { id: payoutId },
+          include: { ambassador: { select: { userId: true } } },
+        });
+        if (!payout) throw new NotFoundException('طلب الصرف غير موجود');
+        if (payout.status === 'PAID')
+          throw new BadRequestException('الطلب مدفوع مسبقاً ولا يُعدَّل');
+        if (payout.status === 'FAILED')
+          throw new BadRequestException(
+            'الطلب مرفوض ولا يُعاد فتحه — يطلب السفير صرفاً جديداً',
+          );
+        if (payout.status === status)
+          throw new ConflictException('الطلب في هذه الحالة بالفعل');
+        const reference = extra.reference?.trim() || payout.reference;
+        if (status === 'PAID' && !reference)
+          throw new BadRequestException('أدخل مرجع التحويل البنكي');
+        if (status === 'FAILED' && !extra.note?.trim())
+          throw new BadRequestException('اكتب سبب رفض الطلب');
+        if (status !== 'FAILED') {
+          if (
+            !payout.accountName ||
+            !payout.bankName ||
+            !payout.iban ||
+            !normalizeSaudiIban(payout.iban)
+          ) {
+            throw new BadRequestException(
+              'وجهة التحويل غير مكتملة أو غير صحيحة؛ ارفض الطلب وأعد إنشاؤه ببيانات صحيحة',
+            );
+          }
+          if (
+            money(payout.amount) >
+            (await this.spendableBalance(tx, payout.ambassadorId, payout.id))
+          ) {
+            throw new ConflictException(
+              'انخفض الرصيد المستحق بعد الاسترداد؛ ارفض الطلب ليُنشأ طلب بالمبلغ الصحيح',
+            );
+          }
+        }
+        const updated = await tx.ambassadorPayout.update({
+          where: { id: payoutId },
+          data: {
+            status,
+            reference,
+            note: extra.note?.trim() || payout.note,
+            paidAt: status === 'PAID' ? new Date() : null,
+          },
+        });
+        return { payout, updated };
       },
-    });
+    );
 
     await this.notifications.create({
       userId: payout.ambassador.userId,
@@ -911,6 +1095,106 @@ export class AmbassadorsService {
     return new Map(rows.map((row) => [row.id, row.title]));
   }
 
+  private withAmbassadorLock<T>(
+    ambassadorId: string,
+    run: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(1291, hashtext(${ambassadorId}))`;
+        return run(tx);
+      },
+      { maxWait: 10_000, timeout: 15_000 },
+    );
+  }
+
+  /** Old releases retained only the reached amount. Preserve that known tier
+   * when establishing a legacy snapshot; unavailable historical tiers use the
+   * current configuration. New earnings always retain the complete snapshot. */
+  private earningTiers(
+    existing: AmbassadorEarning | null,
+    tiers: AmbassadorTier[],
+  ): AmbassadorTier[] {
+    if (existing?.tiersSnapshot) {
+      return existing.tiersSnapshot as unknown as AmbassadorTier[];
+    }
+    const snapshot = normalizeTiers(tiers).map((tier) => ({ ...tier }));
+    if (!existing) return snapshot;
+    const earned = money(existing.amount);
+    const reached = tierFor(existing.qualifiedSales, snapshot);
+    if (earned === 0) {
+      return snapshot.filter((tier) => tier.minSales > existing.qualifiedSales);
+    }
+    if (reached) reached.amount = earned;
+    else if (existing.qualifiedSales > 0)
+      snapshot.unshift({ minSales: existing.qualifiedSales, amount: earned });
+    return snapshot;
+  }
+
+  private async reconcilePeriod(
+    tx: Prisma.TransactionClient,
+    ambassadorId: string,
+    period: string,
+    tiers: AmbassadorTier[],
+    now = new Date(),
+  ): Promise<{ earning: AmbassadorEarning; created: boolean } | null> {
+    const existing = await tx.ambassadorEarning.findUnique({
+      where: { ambassadorId_period: { ambassadorId, period } },
+    });
+    if (!existing && !isPeriodSettled(period, REFUND_WINDOW_DAYS, now))
+      return null;
+    const { start, end } = periodBounds(period);
+    const count = await tx.ambassadorSale.count({
+      where: {
+        ambassadorId,
+        status: 'ACTIVE',
+        payment: { status: 'PAID' },
+        paidAt: { gte: start, lt: end },
+      },
+    });
+    const snapshot = this.earningTiers(existing, tiers);
+    const amount = tierAmount(count, snapshot);
+    if (
+      existing &&
+      existing.tiersSnapshot &&
+      existing.qualifiedSales === count &&
+      money(existing.amount) === amount
+    ) {
+      return { earning: existing, created: false };
+    }
+    const data = { qualifiedSales: count, amount, tiersSnapshot: snapshot };
+    const earning = existing
+      ? await tx.ambassadorEarning.update({ where: { id: existing.id }, data })
+      : await tx.ambassadorEarning.create({
+          data: { ambassadorId, period, ...data },
+        });
+    return { earning, created: !existing };
+  }
+
+  private async spendableBalance(
+    tx: Prisma.TransactionClient,
+    ambassadorId: string,
+    excludingPayout?: string,
+  ) {
+    const [earnings, payouts] = await Promise.all([
+      tx.ambassadorEarning.findMany({
+        where: { ambassadorId },
+        select: { amount: true },
+      }),
+      tx.ambassadorPayout.findMany({
+        where: {
+          ambassadorId,
+          ...(excludingPayout ? { id: { not: excludingPayout } } : {}),
+        },
+        select: { amount: true, status: true },
+      }),
+    ]);
+    return availableBalance(
+      earnings.reduce((sum, row) => sum + money(row.amount), 0),
+      payouts.map((p) => ({ amount: money(p.amount), status: p.status })),
+    );
+  }
+
   private async generateCode(): Promise<string> {
     for (let i = 0; i < 5; i++) {
       const code = `ETRA${randomBytes(3).toString('hex').toUpperCase()}`;
@@ -923,8 +1207,8 @@ export class AmbassadorsService {
   }
 
   private async requireProfile(userId: string): Promise<AmbassadorProfile> {
-    const profile = await this.prisma.ambassadorProfile.findUnique({
-      where: { userId },
+    const profile = await this.prisma.ambassadorProfile.findFirst({
+      where: { ...ADMITTED_PROFILE, userId },
     });
     if (!profile || profile.deletedAt) {
       throw new ForbiddenException('لا تملك ملف سفير');

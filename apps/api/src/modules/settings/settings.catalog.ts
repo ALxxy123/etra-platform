@@ -307,6 +307,22 @@ export type SettingValues = {
   [K in SettingKey]: z.infer<(typeof SETTINGS_CATALOG)[K]['schema']>;
 };
 
+/** Disabled tiers are omitted; every active tier must raise both thresholds. */
+export function validAmbassadorTierOrder(values: SettingValues): boolean {
+  const tiers = ([1, 2, 3, 4] as const)
+    .map((i) => ({
+      minSales: values[`ambassadors.tier${i}.minSales`],
+      amount: values[`ambassadors.tier${i}.amount`],
+    }))
+    .filter((tier) => tier.amount > 0);
+  return tiers.every(
+    (tier, i) =>
+      i === 0 ||
+      (tier.minSales > tiers[i - 1]!.minSales &&
+        tier.amount > tiers[i - 1]!.amount),
+  );
+}
+
 export const SETTING_KEYS = Object.keys(SETTINGS_CATALOG) as SettingKey[];
 
 export function isSettingKey(key: string): key is SettingKey {
