@@ -68,6 +68,12 @@ export const FEATURED_MENTORS: FeaturedMentor[] = [
     bio: "متخصصة في التقنية والتعليم | الروبوتات، الذكاء الاصطناعي، تطوير الويب.",
     avatarUrl: "/mentors/najat-alshehri.jpeg",
   },
+  {
+    id: "featured-raghad-aljohani",
+    fullName: "رغد الجهني",
+    bio: "مصممة UI/UX | تصميم المنتجات الرقمية وتجربة المستخدم، Figma، FigJam، Sketch.",
+    avatarUrl: "/mentors/raghad-aljohani.jpeg",
+  },
 ];
 
 /**

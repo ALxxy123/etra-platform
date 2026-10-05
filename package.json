@@ -1,6 +1,6 @@
 {
   "name": "etra-platform",
-  "version": "1.32.2",
+  "version": "1.32.3",
   "private": true,
   "description": "ETRA LMS Platform — pnpm workspace monorepo (web + api + shared packages)",
   "packageManager": "pnpm@10.33.2",
