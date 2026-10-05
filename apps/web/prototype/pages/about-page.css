@@ -260,16 +260,6 @@
   background: linear-gradient(135deg, #5234b7, #9e59cd);
 }
 
-.about-page__trust {
-  margin-top: 24px;
-  padding: 14px 18px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, rgba(82, 52, 183, 0.08), rgba(158, 89, 205, 0.08));
-  border: 1px solid rgba(82, 52, 183, 0.15);
-  font-size: 15px;
-  font-weight: var(--fw-semibold);
-  color: #4c1d95;
-}
 
 .about-page__cta {
   margin-top: 32px;
