@@ -21,6 +21,7 @@ import {
 import { isEtraSessionAuthed, readEtraRole } from '../lib/cartStorage'
 import { copyText } from '../lib/clipboard'
 import { formatArNumber } from '../lib/formatAr'
+import { usePublicSettings } from '../lib/publicSettings'
 import { useBackendResource } from '../lib/useBackendResource'
 import './blog-page.css'
 
@@ -78,6 +79,11 @@ export function BlogListPage() {
   const page = Math.max(1, Number(params.get('page')) || 1)
   const [draft, setDraft] = useState(search)
   useEffect(() => setDraft(search), [search])
+  // دعوة «انضم كمرشد» تختفي حين يُغلق الأدمن تسجيل المرشدين؛ المرشد المسجَّل يبقى له «اكتب مقالاً».
+  const publicSettings = usePublicSettings()
+  const isMentor = isEtraSessionAuthed() && readEtraRole() === 'mentor'
+  const showWriteBanner =
+    isMentor || publicSettings.loading || publicSettings.settings['registration.mentorOpen']
 
   const filtered = Boolean(search || categoryId || authorId)
 
@@ -262,6 +268,7 @@ export function BlogListPage() {
             </nav>
           ) : null}
 
+          {showWriteBanner ? (
           <section className="bl-write" aria-label="اكتب في مدونة إترا">
             <PenLine size={26} aria-hidden />
             <div>
@@ -272,6 +279,7 @@ export function BlogListPage() {
               {authed && role === 'mentor' ? 'اكتب مقالاً' : 'انضم كمرشد'}
             </Link>
           </section>
+          ) : null}
         </Container>
       </div>
     </div>

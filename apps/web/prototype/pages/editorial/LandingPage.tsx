@@ -115,6 +115,8 @@ export function LandingPage() {
    * فالصفحة تحمل ما يستحقّ النزول إليه.
    */
   const publicSettings = usePublicSettings();
+  const mentorJoinOpen =
+    publicSettings.loading || publicSettings.settings["registration.mentorOpen"];
   const showCollaborateCta =
     publicSettings.loading ||
     publicSettings.settings["registration.bootcampProposalOpen"] ||
@@ -331,7 +333,8 @@ export function LandingPage() {
             <MentorRail mentors={mentors} />
           </EditorialDerivedState>
 
-          {/* الدعوة الختامية — خارج حالات التحميل: باب الانضمام مفتوح دائماً. */}
+          {/* الدعوة الختامية — خارج حالات التحميل. تختفي كلياً حين يُغلق الأدمن تسجيل المرشدين (كما في التذييل)؛ أثناء التحميل تظهر. */}
+          {mentorJoinOpen ? (
           <div className="editorial-mentors__cta">
             <div>
               <p className="editorial-mentors__cta-title">كن أحد مرشدي إترا</p>
@@ -345,6 +348,7 @@ export function LandingPage() {
               <ArrowLeft aria-hidden size={18} strokeWidth={2} />
             </Link>
           </div>
+          ) : null}
         </div>
       </section>
     </div>
