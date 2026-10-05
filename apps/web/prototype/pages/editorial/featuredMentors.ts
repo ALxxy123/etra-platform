@@ -74,6 +74,12 @@ export const FEATURED_MENTORS: FeaturedMentor[] = [
     bio: "مصممة UI/UX | تصميم المنتجات الرقمية وتجربة المستخدم، Figma، FigJam، Sketch.",
     avatarUrl: "/mentors/raghad-aljohani.jpeg",
   },
+  {
+    id: "featured-hiba-alqahtani",
+    fullName: "هبه القحطاني",
+    bio: "مصممة UI/UX | Figma، UX Research، Prototyping، Wireframing.",
+    avatarUrl: "/mentors/hiba-alqahtani.jpeg",
+  },
 ];
 
 /**
