@@ -173,6 +173,8 @@ enum CertificateStatus {
 
 enum PostStatus {
   DRAFT
+  PENDING_REVIEW
+  CHANGES_REQUESTED
   PUBLISHED
   ARCHIVED
 }
@@ -1475,12 +1477,12 @@ model AmbassadorSale {
 /// عمولة شهر مكتمل: تُحسب مرة واحدة بعد انقضاء مهلة الاسترداد لآخر عملية في
 /// الشهر، بالشريحة التي بلغها عدد العمليات المؤهَّلة.
 model AmbassadorEarning {
-  id             String  @id @default(uuid()) @db.Uuid
-  ambassadorId   String  @db.Uuid
+  id             String    @id @default(uuid()) @db.Uuid
+  ambassadorId   String    @db.Uuid
   /// `YYYY-MM` بتوقيت الرياض.
   period         String
   qualifiedSales Int
-  amount         Decimal @db.Decimal(10, 2)
+  amount         Decimal   @db.Decimal(10, 2)
   /// لقطة الشرائح عند أول احتساب للشهر؛ التصحيحات لا تعيد تسعيره.
   tiersSnapshot  Json?
   /// يتيح إعادة محاولة إشعار الشهر بعد فشل الشبكة دون تكرار قيده.
@@ -1610,9 +1612,23 @@ model BlogPost {
   excerpt       String?
   content       String
   coverImageUrl String?
+  /// كتل المقال المرتّبة (`@etra/validators` blogBlockSchema). `content` نصّها المسطّح للبحث.
+  blocks        Json?
   status        PostStatus @default(DRAFT)
   viewCount     Int        @default(0)
   publishedAt   DateTime?
+  isFeatured    Boolean    @default(false)
+
+  // المراجعة: المرشد يرسل، والأدمن يقبل أو يطلب تعديلاً بملاحظة.
+  submittedAt  DateTime?
+  reviewNote   String?
+  reviewedById String?   @db.Uuid
+  reviewedAt   DateTime?
+
+  /// تعديل مقترح على مقال منشور — يبقى المنشور كما هو حتى يُعتمد.
+  revision            Json?
+  revisionSubmittedAt DateTime?
+  revisionNote        String?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -1628,6 +1644,7 @@ model BlogPost {
   @@index([authorId])
   @@index([categoryId])
   @@index([publishedAt])
+  @@index([isFeatured])
   @@map("blog_posts")
 }
 

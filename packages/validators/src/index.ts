@@ -18,3 +18,4 @@ export * from './guidance/assessment.schema.js';
 export * from './guidance/intro.schema.js';
 export * from './guidance/package.schema.js';
 export * from './ambassador-application.schema.js';
+export * from './blog.schema.js';

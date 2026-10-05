@@ -36,6 +36,8 @@ const CERTIFICATE_IMAGE_TYPES = new Set(["image/jpeg", "image/png"]);
 export const IMAGE_PURPOSES = {
   "product-images": { maxBytes: PRODUCT_IMAGE_MAX_BYTES, roles: null },
   "blog-covers": { maxBytes: PRODUCT_IMAGE_MAX_BYTES, roles: null },
+  // صور داخل متن المقال — يرفعها كاتبه (مرشد أو أدمن) بنسبتها الأصلية.
+  "blog-images": { maxBytes: PRODUCT_IMAGE_MAX_BYTES, roles: null },
   "badge-icons": { maxBytes: 2 * 1024 * 1024, roles: [ROLES.ADMIN] },
   // كل مستخدم مصادَق: الطالب صاحب الحساب أولى الناس بصورته.
   avatars: { maxBytes: 4 * 1024 * 1024, roles: "any" },

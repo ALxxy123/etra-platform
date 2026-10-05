@@ -1,15 +1,15 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, Check, Clock3, Link2, PenLine, Search, Share2, X } from 'lucide-react'
+import { blogOutline } from '@etra/validators'
 import { Avatar } from '../components/Avatar/Avatar'
-import { Badge } from '../components/Badge/Badge'
+import { BlogBlocks, headingAnchor } from '../components/BlogBlocks/BlogBlocks'
 import { Container } from '../components/Container/Container'
 import { PlainProse } from '../components/PlainProse/PlainProse'
-import {
-  backendErrorMessage,
-  backendPost,
-} from '../lib/backendClient'
+import { backendErrorMessage, backendPost } from '../lib/backendClient'
 import {
   EMPTY_BLOG_PAGE,
+  authorTitle,
   formatPostDate,
   postCover,
   postSummary,
@@ -18,104 +18,95 @@ import {
   type BlogCategory,
   type BlogPage,
 } from '../lib/blogData'
-import { isEtraSessionAuthed } from '../lib/cartStorage'
+import { isEtraSessionAuthed, readEtraRole } from '../lib/cartStorage'
+import { copyText } from '../lib/clipboard'
 import { formatArNumber } from '../lib/formatAr'
 import { useBackendResource } from '../lib/useBackendResource'
 import './blog-page.css'
 
 /**
- * المدوّنة العامة — **من الخادم لا من بيانات ثابتة**.
+ * المدوّنة العامة — من الخادم لا من بيانات ثابتة.
  *
- * ## العطل
+ * يكتب فيها مرشدو إترا وفريقها، ولا يصل القارئ إلا ما راجعه الفريق. والمقال
+ * كتل يرتّبها كاتبه (فقرات وعناوين وصور بتعليقها ومعارض واقتباسات وشيفرة)،
+ * تُرسم هنا بالمكوّن نفسه الذي رأى به الكاتب معاينته.
  *
- * كانت الصفحتان تقرآن `BLOG_POSTS` من `fixtures/`: مقالات تجريبية مكتوبة في
- * الشيفرة. فالأدمن يكتب مقالاً من `/admin/blog` وينشره **ولا يراه زائر
- * واحد** — يرى مقالات لم تُكتب له. وهو عطل من صنف غلاف المعسكر نفسه: عمل
- * يُحفظ بنجاح ثم تُلغيه الواجهة بصمت.
- *
- * ## ما لا يعرفه الخادم لا يُعرض
- *
- * البيانات الثابتة كانت أغنى (كتل محتوى مبنيّة، عنوان SEO ووصفه، سمة تمييز،
- * نبذة كاتب). فما يُشتقّ بصدق يُشتقّ — وقت القراءة من عدد الكلمات، والمقال
- * المميَّز هو الأحدث — وما لا يُعرف يُترك بلا اختلاق.
+ * والتصفية في الرابط (`?q=` و`?category=` و`?author=` و`?page=`): نتيجة بحث
+ * أو صفحة مقالات كاتب يمكن مشاركتها، وزرّ الرجوع يعيد القارئ إلى حيث كان.
  */
 
 const BLOG_PAGE_SIZE = 9
 const NO_CATEGORIES: BlogCategory[] = []
 
-function setMetaDescription(content: string) {
-  let tag = document.querySelector<HTMLMetaElement>('meta[name="description"]')
+function setMeta(selector: string, attr: 'name' | 'property', key: string, content: string) {
+  let tag = document.querySelector<HTMLMetaElement>(selector)
   if (!tag) {
     tag = document.createElement('meta')
-    tag.name = 'description'
+    tag.setAttribute(attr, key)
     document.head.appendChild(tag)
   }
   tag.content = content
 }
 
-function useBlogListingSeo() {
+function useSeo(title: string | null, description: string | null) {
   useEffect(() => {
+    if (!title) return
     const prev = document.title
-    document.title = 'مدونة إترا | مقالات برمجية وتصميم وتقنية'
-    setMetaDescription(
-      'تصفّح مقالات إترا: برمجة، تصميم، وتقنية — مع بحث وتصنيف وترقيم صفحات. محتوى عربي واضح لربط التعلّم بسوق العمل.',
-    )
+    document.title = title
+    if (description) setMeta('meta[name="description"]', 'name', 'description', description)
     return () => {
       document.title = prev
     }
-  }, [])
+  }, [title, description])
 }
 
-/**
- * وصف الصفحة من الملخّص الحقيقي لا من حقل SEO مستقلّ.
- *
- * المخطط لا يحمل `seoDescription`، وإضافته حقلاً يكتبه الأدمن تعني حقلاً
- * يُنسى فيتقادم. والملخّص هو ما كُتب للقارئ أصلاً.
- */
-function useArticleSeo(post: ApiBlogPost | null) {
-  useEffect(() => {
-    if (!post) return
-    const prev = document.title
-    document.title = `${post.title} | مدونة إترا`
-    setMetaDescription(postSummary(post, 160))
-    return () => {
-      document.title = prev
-    }
-  }, [post])
+function minutesLabel(post: ApiBlogPost): string {
+  return `${formatArNumber(readingMinutes(post.content))} د قراءة`
 }
+
+// ───────────────────────────── القائمة ─────────────────────────────
 
 export function BlogListPage() {
-  useBlogListingSeo()
-  const [searchDraft, setSearchDraft] = useState('')
-  const [search, setSearch] = useState('')
-  const [categoryId, setCategoryId] = useState<string | null>(null)
-  const [page, setPage] = useState(1)
+  useSeo(
+    'مدونة إترا | مقالات تقنية من مرشدين يعملون في الميدان',
+    'مقالات عربية في البرمجة والبيانات والتصميم والمسار المهني، يكتبها مرشدو إترا ويراجعها فريقها.',
+  )
+  const [params, setParams] = useSearchParams()
+  const search = params.get('q')?.trim() ?? ''
+  const categoryId = params.get('category')
+  const authorId = params.get('author')
+  const page = Math.max(1, Number(params.get('page')) || 1)
+  const [draft, setDraft] = useState(search)
+  useEffect(() => setDraft(search), [search])
+
+  const filtered = Boolean(search || categoryId || authorId)
 
   const categories = useBackendResource<BlogCategory[]>({
     path: '/blog/categories',
     initial: NO_CATEGORIES,
     auth: false,
     isEmpty: (rows) => rows.length === 0,
-    // التصنيفات زينة تصفية: فشلها يُخفي الرقائق ولا يُقلق القارئ بشريط خطأ.
     errorMessage: '',
   })
-
-  /*
-   * التصفية والترقيم على الخادم.
-   *
-   * القائمة مُرقَّمة صفحاتٍ، فبحثٌ في المتصفّح يفحص **الصفحة المعروضة وحدها**
-   * — يكتب القارئ كلمةً في مقال بالصفحة الثالثة فيُقال له «لا نتائج»، وهو
-   * أسوأ من غياب البحث لأنه ينفي وجود ما هو موجود.
-   */
-  const query = new URLSearchParams({
-    page: String(page),
-    pageSize: String(BLOG_PAGE_SIZE),
+  const featured = useBackendResource<ApiBlogPost | null>({
+    path: filtered ? null : '/blog/featured',
+    initial: null,
+    auth: false,
+    isEmpty: (value) => !value,
+    errorMessage: '',
   })
+  const featuredPost = !filtered && featured.status === 'success' ? featured.data : null
+  const waitingFeatured = !filtered && featured.status === 'loading'
+
+  const query = new URLSearchParams({ page: String(page), pageSize: String(BLOG_PAGE_SIZE) })
   if (categoryId) query.set('categoryId', categoryId)
+  if (authorId) query.set('authorId', authorId)
   if (search) query.set('search', search)
+  // المقال المميّز لا يتكرّر في الشبكة — في كل الصفحات، فلا يختلّ الترقيم.
+  if (featuredPost) query.set('exclude', featuredPost.id)
 
   const posts = useBackendResource<BlogPage>({
-    path: `/blog/posts?${query.toString()}`,
+    path: waitingFeatured ? null : `/blog/posts?${query.toString()}`,
     initial: EMPTY_BLOG_PAGE,
     auth: false,
     isEmpty: (data) => data.items.length === 0,
@@ -123,188 +114,141 @@ export function BlogListPage() {
   })
 
   const items = posts.data.items
-  // المميَّز هو الأحدث في الصفحة الأولى بلا تصفية — لا سمة تُخزَّن في المخطط.
-  const featured = page === 1 && !search && !categoryId ? items[0] : undefined
-  const gridItems = featured ? items.slice(1) : items
   const totalPages = Math.max(1, posts.data.totalPages || 1)
+  const authorName = authorId ? items.find((p) => p.author?.id === authorId)?.author?.fullName : null
+  const categoryName = categoryId ? categories.data.find((c) => c.id === categoryId)?.name : null
+  const loading = waitingFeatured || posts.status === 'loading'
 
-  function submitSearch(event: FormEvent) {
+  function update(next: Record<string, string | null>) {
+    const merged = new URLSearchParams(params)
+    for (const [key, value] of Object.entries(next)) {
+      if (value) merged.set(key, value)
+      else merged.delete(key)
+    }
+    if (!('page' in next)) merged.delete('page')
+    setParams(merged)
+  }
+
+  function submit(event: FormEvent) {
     event.preventDefault()
-    setSearch(searchDraft.trim())
-    setPage(1)
+    update({ q: draft.trim() || null })
   }
 
-  function pickCategory(next: string | null) {
-    setCategoryId(next)
-    setPage(1)
-  }
+  const role = readEtraRole()
+  const authed = isEtraSessionAuthed()
 
   return (
     <div className="blog-page">
-      <header className="blog-page__hero">
+      <header className="bl-hero">
         <Container>
-          <div className="blog-page__hero-inner">
-            <p className="blog-page__badge">مدونة إترا</p>
-            <h1 className="blog-page__title">مقالات برمجية وتصميم وتقنية</h1>
-            <p className="blog-page__lead">
-              محتوى عربي واضح يربط التعلّم بسوق العمل — ابحث، وصفِّ حسب
-              التصنيف، وتنقّل بين الصفحات.
+          <div className="bl-hero__inner">
+            <p className="bl-eyebrow">مدونة إترا</p>
+            <h1>معرفة تقنية يكتبها من يعمل بها</h1>
+            <p className="bl-hero__lead">
+              مقالات عربية في البرمجة والبيانات والتصميم والمسار المهني — يكتبها مرشدو إترا من
+              تجاربهم، ويراجعها فريقنا قبل النشر.
             </p>
-          </div>
-        </Container>
-      </header>
-
-      <div className="blog-page__main">
-        <Container>
-          {featured ? (
-            <article
-              className="blog-featured"
-              aria-labelledby="blog-featured-title"
-            >
-              <div className="blog-featured__media">
-                <img
-                  src={postCover(featured)}
-                  alt=""
-                  loading="eager"
-                  width={1200}
-                  height={675}
-                />
-              </div>
-              <div className="blog-featured__body">
-                {featured.category?.name ? (
-                  <Badge tone="brand">{featured.category.name}</Badge>
-                ) : null}
-                <h2 id="blog-featured-title" className="blog-featured__title">
-                  {featured.title}
-                </h2>
-                <p className="blog-featured__excerpt">{postSummary(featured)}</p>
-                <Link
-                  to={`/blog/${featured.slug}`}
-                  className="landing-cta-pill blog-featured__cta"
-                >
-                  اقرأ المزيد
-                </Link>
-              </div>
-            </article>
-          ) : null}
-
-          <div className="blog-page__toolbar">
-            <form
-              className="blog-page__search-wrap"
-              role="search"
-              onSubmit={submitSearch}
-            >
+            <form className="bl-search" role="search" onSubmit={submit}>
+              <Search size={18} aria-hidden />
               <label className="visually-hidden" htmlFor="blog-search">
                 ابحث في المقالات
               </label>
               <input
                 id="blog-search"
                 type="search"
-                value={searchDraft}
-                placeholder="ابحث في المقالات…"
-                onChange={(event) => setSearchDraft(event.target.value)}
+                value={draft}
+                placeholder="ابحث عن موضوع، أداة، أو مهارة…"
+                onChange={(event) => setDraft(event.target.value)}
               />
-              <button type="submit" className="blog-page__search-btn">
-                بحث
-              </button>
+              <button type="submit">بحث</button>
             </form>
+          </div>
+        </Container>
+      </header>
 
-            {/* التصنيفات الموجودة فعلاً وحدها — خيار بلا نتيجة يخذل من ضغطه. */}
+      <div className="bl-main">
+        <Container>
+          {featuredPost && page === 1 ? <FeaturedCard post={featuredPost} /> : null}
+
+          <div className="bl-toolbar">
             {categories.status === 'success' && categories.data.length ? (
-              <div
-                className="blog-page__chips"
-                role="group"
-                aria-label="تصنيفات"
-              >
-                <button
-                  type="button"
-                  className={`blog-page__chip${categoryId === null ? ' blog-page__chip--on' : ''}`}
-                  aria-pressed={categoryId === null}
-                  onClick={() => pickCategory(null)}
-                >
+              <div className="bl-chips" role="group" aria-label="تصنيفات">
+                <button type="button" className={!categoryId ? 'is-on' : undefined} aria-pressed={!categoryId} onClick={() => update({ category: null })}>
                   الكل
                 </button>
                 {categories.data.map((category) => (
                   <button
                     key={category.id}
                     type="button"
-                    className={`blog-page__chip${categoryId === category.id ? ' blog-page__chip--on' : ''}`}
+                    className={categoryId === category.id ? 'is-on' : undefined}
                     aria-pressed={categoryId === category.id}
-                    onClick={() => pickCategory(category.id)}
+                    onClick={() => update({ category: category.id })}
                   >
                     {category.name}
                   </button>
                 ))}
               </div>
             ) : null}
+            {filtered ? (
+              <div className="bl-filters" role="status">
+                {search ? (
+                  <FilterPill label={`بحث: «${search}»`} onClear={() => update({ q: null })} />
+                ) : null}
+                {categoryName ? <FilterPill label={categoryName} onClear={() => update({ category: null })} /> : null}
+                {authorId ? (
+                  <FilterPill label={`بقلم ${authorName ?? 'الكاتب'}`} onClear={() => update({ author: null })} />
+                ) : null}
+                {posts.status === 'success' ? <span>{formatArNumber(posts.data.total)} مقال</span> : null}
+              </div>
+            ) : null}
           </div>
 
-          {posts.status === 'loading' ? (
-            <p className="blog-page__empty" role="status" aria-live="polite">
-              جارٍ تحميل المقالات…
-            </p>
+          {loading ? (
+            <ul className="bl-grid" aria-hidden>
+              {Array.from({ length: 6 }, (_, i) => (
+                <li key={i} className="bl-skeleton" />
+              ))}
+            </ul>
           ) : posts.status === 'error' ? (
-            <div className="blog-page__empty" role="alert">
+            <div className="bl-empty" role="alert">
               <p>{posts.error}</p>
               <button type="button" onClick={posts.retry}>
                 إعادة المحاولة
               </button>
             </div>
           ) : items.length === 0 ? (
-            <p className="blog-page__empty" role="status">
-              {search || categoryId
-                ? 'لا مقال يطابق بحثك.'
-                : 'لا توجد مقالات منشورة بعد.'}
-            </p>
+            featuredPost && !filtered ? null : (
+              <div className="bl-empty" role="status">
+                <p>{filtered ? 'لا مقال يطابق بحثك — جرّب كلمة أخرى أو تصنيفاً آخر.' : 'لا توجد مقالات منشورة بعد.'}</p>
+                {filtered ? (
+                  <button type="button" onClick={() => setParams(new URLSearchParams())}>
+                    عرض كل المقالات
+                  </button>
+                ) : null}
+              </div>
+            )
           ) : (
-            <ul className="blog-page__grid" aria-label="قائمة المقالات">
-              {gridItems.map((item) => (
-                <li key={item.id} className="blog-page__grid-item">
-                  <Link to={`/blog/${item.slug}`} className="blog-card">
-                    <div className="blog-card__media">
-                      <img
-                        src={postCover(item)}
-                        alt=""
-                        loading="lazy"
-                        width={800}
-                        height={450}
-                      />
-                    </div>
-                    <div className="blog-card__body">
-                      {item.category?.name ? (
-                        <Badge tone="info">{item.category.name}</Badge>
-                      ) : null}
-                      <h3 className="blog-card__title">{item.title}</h3>
-                      <p className="blog-card__excerpt">{postSummary(item)}</p>
-                      <p className="blog-card__meta">
-                        {formatPostDate(item.publishedAt)} ·{' '}
-                        {formatArNumber(readingMinutes(item.content))} دقائق
-                        قراءة
-                      </p>
-                    </div>
-                  </Link>
+            <ul className="bl-grid" aria-label="قائمة المقالات">
+              {items.map((item) => (
+                <li key={item.id}>
+                  <PostCard post={item} />
                 </li>
               ))}
             </ul>
           )}
 
           {totalPages > 1 ? (
-            <nav className="blog-pagination" aria-label="ترقيم صفحات المدونة">
-              <button
-                type="button"
-                className="blog-pagination__btn"
-                disabled={page <= 1}
-                onClick={() => setPage((n) => Math.max(1, n - 1))}
-              >
+            <nav className="bl-pagination" aria-label="ترقيم صفحات المدونة">
+              <button type="button" disabled={page <= 1} onClick={() => update({ page: String(page - 1) })}>
                 السابق
               </button>
-              <ol className="blog-pagination__pages">
+              <ol>
                 {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
                   <li key={n}>
                     <button
                       type="button"
-                      className={`blog-pagination__page${n === page ? ' blog-pagination__page--current' : ''}`}
-                      onClick={() => setPage(n)}
+                      className={n === page ? 'is-on' : undefined}
+                      onClick={() => update({ page: n === 1 ? null : String(n) })}
                       aria-current={n === page ? 'page' : undefined}
                     >
                       {formatArNumber(n)}
@@ -312,21 +256,101 @@ export function BlogListPage() {
                   </li>
                 ))}
               </ol>
-              <button
-                type="button"
-                className="blog-pagination__btn"
-                disabled={page >= totalPages}
-                onClick={() => setPage((n) => Math.min(totalPages, n + 1))}
-              >
+              <button type="button" disabled={page >= totalPages} onClick={() => update({ page: String(page + 1) })}>
                 التالي
               </button>
             </nav>
           ) : null}
+
+          <section className="bl-write" aria-label="اكتب في مدونة إترا">
+            <PenLine size={26} aria-hidden />
+            <div>
+              <h2>مرشد في إترا؟ شارك ما تعرفه</h2>
+              <p>اكتب مقالاً بعناوينه وصوره من لوحتك، ويراجعه فريقنا وينشره باسمك.</p>
+            </div>
+            <Link className="landing-cta-pill" to={authed && role === 'mentor' ? '/mentor/blog/new' : '/mentor-join'}>
+              {authed && role === 'mentor' ? 'اكتب مقالاً' : 'انضم كمرشد'}
+            </Link>
+          </section>
         </Container>
       </div>
     </div>
   )
 }
+
+function FilterPill({ label, onClear }: { label: string; onClear: () => void }) {
+  return (
+    <span className="bl-pill">
+      {label}
+      <button type="button" onClick={onClear} aria-label={`إزالة: ${label}`}>
+        <X size={13} aria-hidden />
+      </button>
+    </span>
+  )
+}
+
+function AuthorLine({ post }: { post: ApiBlogPost }) {
+  const name = post.author?.fullName
+  return (
+    <span className="bl-author">
+      {name ? <Avatar name={name} src={post.author?.avatarUrl ?? undefined} size="sm" /> : null}
+      <span>
+        {name ? <strong>{name}</strong> : null}
+        <small>
+          {formatPostDate(post.publishedAt)} · {minutesLabel(post)}
+        </small>
+      </span>
+    </span>
+  )
+}
+
+function FeaturedCard({ post }: { post: ApiBlogPost }) {
+  return (
+    <article className="bl-featured" aria-labelledby="bl-featured-title">
+      <Link to={`/blog/${post.slug}`} className="bl-featured__media" tabIndex={-1} aria-hidden>
+        <img src={postCover(post)} alt="" loading="eager" width={1200} height={675} />
+      </Link>
+      <div className="bl-featured__body">
+        <div className="bl-featured__tags">
+          <span className="bl-tag bl-tag--star">مقال مميّز</span>
+          {post.category?.name ? <span className="bl-tag">{post.category.name}</span> : null}
+        </div>
+        <h2 id="bl-featured-title">
+          <Link to={`/blog/${post.slug}`}>{post.title}</Link>
+        </h2>
+        <p>{postSummary(post, 220)}</p>
+        <div className="bl-featured__foot">
+          <AuthorLine post={post} />
+          <Link to={`/blog/${post.slug}`} className="bl-read">
+            اقرأ المقال <ArrowLeft size={16} aria-hidden />
+          </Link>
+        </div>
+      </div>
+    </article>
+  )
+}
+
+function PostCard({ post }: { post: ApiBlogPost }) {
+  return (
+    <article className="bl-card">
+      <Link to={`/blog/${post.slug}`} className="bl-card__link">
+        <div className="bl-card__media">
+          <img src={postCover(post)} alt="" loading="lazy" width={800} height={450} />
+          {post.category?.name ? <span className="bl-tag bl-tag--on-image">{post.category.name}</span> : null}
+        </div>
+        <div className="bl-card__body">
+          <h3>{post.title}</h3>
+          <p>{postSummary(post, 150)}</p>
+        </div>
+      </Link>
+      <div className="bl-card__foot">
+        <AuthorLine post={post} />
+      </div>
+    </article>
+  )
+}
+
+// ───────────────────────────── المقال ─────────────────────────────
 
 export function BlogDetailPage() {
   const { slug } = useParams<{ slug: string }>()
@@ -337,24 +361,29 @@ export function BlogDetailPage() {
     isEmpty: (value) => value === null,
     errorMessage: 'تعذّر تحميل المقال. حاول مجدداً.',
   })
-
-  useArticleSeo(post.status === 'success' ? post.data : null)
+  const article = post.status === 'success' ? post.data : null
+  useSeo(article ? `${article.title} | مدونة إترا` : null, article ? postSummary(article, 160) : null)
 
   if (post.status === 'loading') {
     return (
-      <Container style={{ paddingBlock: 48 }}>
-        <p className="blog-page__empty" role="status" aria-live="polite">
-          جارٍ تحميل المقال…
-        </p>
-      </Container>
+      <div className="blog-page">
+        <Container>
+          <div className="br-loading" role="status" aria-live="polite">
+            <span className="br-loading__line" />
+            <span className="br-loading__line br-loading__line--short" />
+            <span className="br-loading__cover" />
+            <span className="visually-hidden">جارٍ تحميل المقال…</span>
+          </div>
+        </Container>
+      </div>
     )
   }
 
-  if (post.status !== 'success' || !post.data) {
+  if (!article) {
     return (
-      <Container style={{ paddingBlock: 48 }}>
-        <div className="blog-page__empty" role="status">
-          <h1 className="etra-h3">المقال غير متوفر</h1>
+      <Container style={{ paddingBlock: 64 }}>
+        <div className="bl-empty" role="status">
+          <h1>المقال غير متوفر</h1>
           <p>ربما تغيّر الرابط أو لم يعد المقال منشوراً.</p>
           <Link className="landing-cta-pill" to="/blog">
             العودة للمدونة
@@ -364,58 +393,208 @@ export function BlogDetailPage() {
     )
   }
 
-  const article = post.data
+  return <Article article={article} />
+}
+
+function Article({ article }: { article: ApiBlogPost }) {
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const outline = useMemo(() => (article.blocks ? blogOutline(article.blocks) : []), [article.blocks])
+  const active = useActiveHeading(outline.map((o) => headingAnchor(o.id)))
+  const author = article.author
 
   return (
-    <div className="blog-page">
-      <Container>
-        <article className="blog-article">
-          <Link className="blog-article__back" to="/blog">
-            كل المقالات ←
-          </Link>
-
-          {article.category?.name ? (
-            <Badge tone="brand">{article.category.name}</Badge>
-          ) : null}
-          <h1 className="blog-article__title">{article.title}</h1>
-
-          <p className="blog-article__meta">
-            {article.author?.fullName ? (
+    <div className="blog-page br">
+      <ReadingProgress target={bodyRef} />
+      <header className="br-head">
+        <Container>
+          <nav className="br-crumbs" aria-label="مسار الصفحة">
+            <Link to="/blog">المدونة</Link>
+            {article.category ? (
               <>
-                <Avatar
-                  name={article.author.fullName}
-                  src={article.author.avatarUrl ?? undefined}
-                  size="sm"
-                />
-                {`${article.author.fullName} · `}
+                <span aria-hidden>‹</span>
+                <Link to={`/blog?category=${article.category.id}`}>{article.category.name}</Link>
               </>
             ) : null}
-            {formatPostDate(article.publishedAt)} ·{' '}
-            {formatArNumber(readingMinutes(article.content))} دقائق قراءة
-          </p>
+          </nav>
+          <h1 className="br-title">{article.title}</h1>
+          {article.excerpt ? <p className="br-lead">{article.excerpt}</p> : null}
+          <div className="br-meta">
+            {author?.fullName ? (
+              <span className="br-meta__author">
+                <Avatar name={author.fullName} src={author.avatarUrl ?? undefined} size="md" />
+                <span>
+                  <strong>{author.fullName}</strong>
+                  <small>{authorTitle(author.role)}</small>
+                </span>
+              </span>
+            ) : null}
+            <span className="br-meta__facts">
+              <span>{formatPostDate(article.publishedAt)}</span>
+              <span>
+                <Clock3 size={14} aria-hidden /> {minutesLabel(article)}
+              </span>
+            </span>
+          </div>
+        </Container>
+      </header>
 
-          <img
-            className="blog-article__cover"
-            src={postCover(article)}
-            alt=""
-            loading="eager"
-            width={1600}
-            height={900}
-          />
+      <Container>
+        <figure className="br-cover">
+          <img src={postCover(article)} alt="" loading="eager" width={1600} height={900} />
+        </figure>
 
-          {/*
-            متن المقال نصّ عادي في القاعدة. `PlainProse` يقرأ بنيته من شكل
-            السطر — عناوين وقوائم وفقرات — بلا `dangerouslySetInnerHTML`:
-            محتوى يصل من محرّر ويُحقن HTML يفتح ثغرة XSS مخزَّنة.
-          */}
-          <PlainProse className="blog-article__body" source={article.content} />
-        </article>
+        <div className={`br-layout ${outline.length >= 2 ? 'has-toc' : ''}`.trim()}>
+          {outline.length >= 2 ? (
+            <aside className="br-toc" aria-label="في هذا المقال">
+              <p>في هذا المقال</p>
+              <ol>
+                {outline.map((item) => (
+                  <li key={item.id} className={`lvl-${item.level} ${active === headingAnchor(item.id) ? 'is-on' : ''}`.trim()}>
+                    <a href={`#${headingAnchor(item.id)}`}>{item.text}</a>
+                  </li>
+                ))}
+              </ol>
+            </aside>
+          ) : null}
+          <div className="br-body" ref={bodyRef}>
+            {article.blocks ? (
+              <BlogBlocks blocks={article.blocks} />
+            ) : (
+              /* مقال قديم بنصّ واحد — يُقرأ بنيته من شكل السطر بلا HTML. */
+              <PlainProse className="br-legacy" source={article.content} />
+            )}
+            <ShareBar title={article.title} />
+            {author?.fullName ? (
+              <section className="br-author" aria-label="عن الكاتب">
+                <Avatar name={author.fullName} src={author.avatarUrl ?? undefined} size="xl" />
+                <div>
+                  <small>{authorTitle(author.role)}</small>
+                  <h2>{author.fullName}</h2>
+                  {author.bio ? <p>{author.bio}</p> : null}
+                  {author.id ? (
+                    <Link to={`/blog?author=${author.id}`}>
+                      كل مقالات {author.fullName} <ArrowLeft size={14} aria-hidden />
+                    </Link>
+                  ) : null}
+                </div>
+              </section>
+            ) : null}
+          </div>
+        </div>
+
+        {article.related?.length ? (
+          <section className="br-related" aria-labelledby="br-related-title">
+            <h2 id="br-related-title">اقرأ أيضاً</h2>
+            <ul className="bl-grid">
+              {article.related.map((item) => (
+                <li key={item.id}>
+                  <PostCard post={item} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         <PostComments postId={article.id} />
       </Container>
     </div>
   )
 }
+
+/** شريط تقدّم القراءة — يقيس المتن وحده لا الصفحة بتذييلها وتعليقاتها. */
+function ReadingProgress({ target }: { target: RefObject<HTMLDivElement | null> }) {
+  const [progress, setProgress] = useState(0)
+  useEffect(() => {
+    let frame = 0
+    const measure = () => {
+      frame = 0
+      const el = target.current
+      if (!el) return
+      const rect = el.getBoundingClientRect()
+      const total = rect.height - window.innerHeight * 0.6
+      const done = Math.min(1, Math.max(0, -rect.top / Math.max(1, total)))
+      setProgress(done)
+    }
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(measure)
+    }
+    measure()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+      if (frame) window.cancelAnimationFrame(frame)
+    }
+  }, [target])
+  return (
+    <div className="br-progress" aria-hidden>
+      <span style={{ transform: `scaleX(${progress})` }} />
+    </div>
+  )
+}
+
+/** العنوان الظاهر الآن — يُبرز في الفهرس. */
+function useActiveHeading(ids: string[]): string | null {
+  const [active, setActive] = useState<string | null>(null)
+  const key = ids.join('|')
+  useEffect(() => {
+    const watched = key ? key.split('|') : []
+    if (!watched.length || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
+        if (visible[0]) setActive(visible[0].target.id)
+      },
+      { rootMargin: '-80px 0px -65% 0px' },
+    )
+    for (const id of watched) {
+      const el = document.getElementById(id)
+      if (el) observer.observe(el)
+    }
+    return () => observer.disconnect()
+  }, [key])
+  return active
+}
+
+function ShareBar({ title }: { title: string }) {
+  const [copied, setCopied] = useState(false)
+  const url = typeof window === 'undefined' ? '' : window.location.href.split('#')[0]!
+  const enc = encodeURIComponent
+  const targets = [
+    { label: 'X', href: `https://twitter.com/intent/tweet?text=${enc(title)}&url=${enc(url)}` },
+    { label: 'واتساب', href: `https://wa.me/?text=${enc(`${title}\n${url}`)}` },
+    { label: 'LinkedIn', href: `https://www.linkedin.com/sharing/share-offsite/?url=${enc(url)}` },
+  ]
+  return (
+    <section className="br-share" aria-label="شارك المقال">
+      <span>
+        <Share2 size={16} aria-hidden /> شارك المقال
+      </span>
+      <div>
+        {targets.map((t) => (
+          <a key={t.label} href={t.href} target="_blank" rel="noopener noreferrer" aria-label={`مشاركة عبر ${t.label}`}>
+            {t.label}
+          </a>
+        ))}
+        <button
+          type="button"
+          onClick={() => {
+            void copyText(url).then((ok) => {
+              if (!ok) return
+              setCopied(true)
+              window.setTimeout(() => setCopied(false), 1800)
+            })
+          }}
+        >
+          {copied ? <Check size={14} aria-hidden /> : <Link2 size={14} aria-hidden />} {copied ? 'نُسخ الرابط' : 'نسخ الرابط'}
+        </button>
+      </div>
+    </section>
+  )
+}
+
+// ───────────────────────────── التعليقات ─────────────────────────────
 
 type PostComment = {
   id: string
@@ -427,14 +606,8 @@ type PostComment = {
 const NO_COMMENTS: PostComment[] = []
 
 /**
- * تعليقات المقال.
- *
- * `POST /blog/comments` و`GET /blog/posts/:id/comments` كانا بلا مستهلك —
- * ولم يكن ممكناً وصلهما أصلاً قبل ربط المدوّنة بالخادم: التعليق يحتاج معرّف
- * مقال حقيقي، ومقالات البيانات الثابتة بلا معرّفات.
- *
- * والقائمة تعرض **المعتمَد وحده** (يرشّحه الخادم)، فالتعليق الجديد لا يظهر
- * فور إرساله — ولهذا تقول الرسالة ذلك صراحةً بدل أن يظنّ صاحبه أنه ضاع.
+ * تعليقات المقال — المعتمَد وحده يُعرض (يرشّحه الخادم)، فالتعليق الجديد لا
+ * يظهر فور إرساله، ولهذا تقول الرسالة ذلك صراحةً بدل أن يظنّ صاحبه أنه ضاع.
  */
 function PostComments({ postId }: { postId: string }) {
   const comments = useBackendResource<PostComment[]>({
@@ -446,10 +619,7 @@ function PostComments({ postId }: { postId: string }) {
   })
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
-  const [notice, setNotice] = useState<{
-    tone: 'ok' | 'error'
-    text: string
-  } | null>(null)
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
   const authed = isEtraSessionAuthed()
 
   async function submit(event: FormEvent) {
@@ -459,21 +629,14 @@ function PostComments({ postId }: { postId: string }) {
       setNotice({ tone: 'error', text: 'اكتب تعليقاً أطول قليلاً.' })
       return
     }
-
     setBusy(true)
     setNotice(null)
     try {
       await backendPost('/blog/comments', { postId, content })
       setDraft('')
-      setNotice({
-        tone: 'ok',
-        text: 'وصل تعليقك — يظهر بعد مراجعته.',
-      })
+      setNotice({ tone: 'ok', text: 'وصل تعليقك — يظهر بعد مراجعته.' })
     } catch (error) {
-      setNotice({
-        tone: 'error',
-        text: backendErrorMessage(error, 'تعذّر إرسال تعليقك.'),
-      })
+      setNotice({ tone: 'error', text: backendErrorMessage(error, 'تعذّر إرسال تعليقك.') })
     } finally {
       setBusy(false)
     }
@@ -481,18 +644,16 @@ function PostComments({ postId }: { postId: string }) {
 
   return (
     <section className="blog-comments" aria-labelledby="blog-comments-title">
-      <h2 id="blog-comments-title">التعليقات</h2>
+      <h2 id="blog-comments-title">
+        التعليقات{comments.status === 'success' && comments.data.length ? ` (${formatArNumber(comments.data.length)})` : ''}
+      </h2>
 
       {comments.status === 'success' && comments.data.length ? (
         <ul className="blog-comments__list">
           {comments.data.map((comment) => (
             <li key={comment.id} className="blog-comment">
               <p className="blog-comment__author">
-                <Avatar
-                  name={comment.user?.fullName ?? 'قارئ'}
-                  src={comment.user?.avatarUrl ?? undefined}
-                  size="sm"
-                />
+                <Avatar name={comment.user?.fullName ?? 'قارئ'} src={comment.user?.avatarUrl ?? undefined} size="sm" />
                 {comment.user?.fullName ?? 'قارئ'}
                 <span> · {formatPostDate(comment.createdAt)}</span>
               </p>
@@ -526,20 +687,14 @@ function PostComments({ postId }: { postId: string }) {
           </button>
         </form>
       ) : (
-        /*
-         * `POST /blog/comments` يتطلّب حساباً. وعرض نموذج يرتدّ بـ٤٠١ بعد
-         * الكتابة يُضيع ما كُتب ويُقرأ عطلاً — فيُقال ذلك قبل الكتابة.
-         */
+        /* `POST /blog/comments` يتطلّب حساباً — يُقال ذلك قبل الكتابة لا بعد ٤٠١. */
         <p className="blog-comments__empty">
           <Link to="/login">سجّل الدخول</Link> لتكتب تعليقاً.
         </p>
       )}
 
       {notice ? (
-        <p
-          className={`blog-comments__notice${notice.tone === 'error' ? ' blog-comments__notice--error' : ''}`}
-          role="status"
-        >
+        <p className={`blog-comments__notice${notice.tone === 'error' ? ' blog-comments__notice--error' : ''}`} role="status">
           {notice.text}
         </p>
       ) : null}

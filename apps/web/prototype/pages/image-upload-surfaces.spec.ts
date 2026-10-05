@@ -35,27 +35,32 @@ describe('أيقونة الوسام', () => {
   })
 })
 
-describe('غلاف المقال', () => {
-  const source = read('admin/AdminBlog.tsx')
+describe('غلاف المقال وصوره', () => {
+  const editor = readFileSync(resolve(__dirname, '../components/BlogEditor/BlogEditor.tsx'), 'utf8')
+  const admin = read('admin/AdminBlog.tsx')
+  const mentor = read('mentorBlog.tsx')
 
-  it('النموذج يحمل الغلاف ويرسله للخادم', () => {
-    expect(source).toContain('spec="blogCover"')
-    expect(source).toContain('coverImageUrl: form.coverImageUrl || undefined')
+  it('الغلاف وصور المتن تُرفع من الجهاز لا تُلصق روابط', () => {
+    expect(editor).toContain('spec="blogCover"')
+    expect(editor).toContain('spec="blogImage"')
+    expect(editor).not.toContain('https://files.etra.sa/...')
   })
 
-  it('غلافٌ لم يُعتمد يقفل النشر', () => {
-    expect(source).toContain('busyId !== null || coverBusy')
+  /** صورة لم يُعتمد رفعها تقفل الحفظ والإرسال — وإلا حُفظ المقال بلا صورته. */
+  it('صورةٌ لم تُعتمد تقفل الحفظ والنشر', () => {
+    for (const source of [admin, mentor]) {
+      expect(source).toContain('onBusyChange={setUploading}')
+      expect(source).toMatch(/disabled=\{[^}]*uploading/)
+    }
   })
 
   /**
-   * الشاشة كانت تُنشئ وتنشر وتحذف بلا تعديل، فمقالٌ نُشر قبل إضافة الغلاف
-   * لا يمكن أن يناله أبداً — ولا يُصلَح خطأ إملائي في عنوانه إلا بحذفه
-   * وضياع تعليقاته ومشاهداته ورابطه.
+   * كانت الشاشة تُنشئ وتنشر وتحذف بلا تعديل، فلا يُصلَح خطأ في عنوان مقال
+   * إلا بحذفه وضياع تعليقاته ومشاهداته ورابطه.
    */
   it('المقال القائم قابل للتعديل — لا حذفٌ وإعادةُ كتابة', () => {
-    expect(source).toContain('openEditPost')
-    expect(source).toContain('backendPatch(`/blog/posts/${editingId}`, body)')
-    expect(source).toContain('"حفظ التعديلات"')
+    expect(admin).toContain('backendPatch<{ id: string }>(`/blog/posts/${id}`, body)')
+    expect(mentor).toContain('backendPut<EditorPost>(`/blog/mine/${id}`, draft)')
   })
 })
 
@@ -118,7 +123,8 @@ describe('عرض الصورة الرمزية', () => {
   it('الأسطح التي تقرأ `avatarUrl` تمرّره فعلاً', () => {
     for (const [file, count] of [
       ['collaborationScreens.tsx', 4],
-      ['blogScreens.tsx', 2],
+      // بطاقة المقال، ورأسه، وبطاقة الكاتب، والتعليق.
+      ['blogScreens.tsx', 4],
     ] as const) {
       const matches = read(file).match(/src=\{[^}]*avatarUrl[^}]*\}/g) ?? []
       expect(matches.length).toBe(count)

@@ -37,6 +37,7 @@ export const finalizeProductImageUploadSchema = z.object({
 export const IMAGE_PURPOSE_VALUES = [
   "product-images",
   "blog-covers",
+  "blog-images",
   "badge-icons",
   "avatars",
   "certificate-templates",

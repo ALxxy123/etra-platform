@@ -29,6 +29,8 @@ export async function uploadFileToStorage(file: File): Promise<string> {
 export type ImageUploadPurpose =
   | "product-images"
   | "blog-covers"
+  /** صور داخل متن المقال — بنسبتها الأصلية. */
+  | "blog-images"
   | "badge-icons"
   | "avatars"
   | "certificate-templates"

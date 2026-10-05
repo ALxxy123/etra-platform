@@ -31,6 +31,7 @@ import {
   TrendingUp,
   Trophy,
   Upload,
+  PenSquare,
   UserRound,
   UserPlus,
   Users,
@@ -135,6 +136,7 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
     title: "المحتوى والتقييم",
     items: [
       { to: "/mentor/content", label: "إدارة المحتوى", icon: Upload },
+      { to: "/mentor/blog", label: "مدونتي", icon: PenSquare },
       { to: "/mentor/quizzes", label: "منشئ الاختبارات", icon: ListChecks },
       { to: "/mentor/assignments", label: "الواجبات والمشاريع", icon: NotebookPen },
     ],
