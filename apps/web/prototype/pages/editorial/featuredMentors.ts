@@ -62,6 +62,12 @@ export const FEATURED_MENTORS: FeaturedMentor[] = [
     bio: "مهندسة ذكاء اصطناعي | AI Agents، RAG، Python، FastAPI، n8n، Supabase.",
     avatarUrl: "/mentors/hadeel-alhazmi.jpeg",
   },
+  {
+    id: "featured-najat-alshehri",
+    fullName: "نجاة الشهري",
+    bio: "متخصصة في التقنية والتعليم | الروبوتات، الذكاء الاصطناعي، تطوير الويب.",
+    avatarUrl: "/mentors/najat-alshehri.jpeg",
+  },
 ];
 
 /**
