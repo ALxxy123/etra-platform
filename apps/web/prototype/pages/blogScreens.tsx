@@ -69,7 +69,7 @@ function minutesLabel(post: ApiBlogPost): string {
 export function BlogListPage() {
   useSeo(
     'مدونة إترا | مقالات تقنية من مرشدين يعملون في الميدان',
-    'مقالات عربية في البرمجة والبيانات والتصميم والمسار المهني، يكتبها مرشدو إترا ويراجعها فريقها.',
+    'مقالات عربية في البرمجة والبيانات والتصميم والمسار المهني، يكتبها مرشدو إترا — المرشدون الذين يعلّمونك.',
   )
   const [params, setParams] = useSearchParams()
   const search = params.get('q')?.trim() ?? ''
@@ -145,8 +145,8 @@ export function BlogListPage() {
             <p className="bl-eyebrow">مدونة إترا</p>
             <h1>معرفة تقنية يكتبها من يعمل بها</h1>
             <p className="bl-hero__lead">
-              مقالات عربية في البرمجة والبيانات والتصميم والمسار المهني — يكتبها مرشدو إترا من
-              تجاربهم، ويراجعها فريقنا قبل النشر.
+              مقالات عربية في البرمجة والبيانات والتصميم والمسار المهني — يكتبها مرشدو إترا،
+              المرشدون الذين يعلّمونك.
             </p>
             <form className="bl-search" role="search" onSubmit={submit}>
               <Search size={18} aria-hidden />
@@ -266,7 +266,7 @@ export function BlogListPage() {
             <PenLine size={26} aria-hidden />
             <div>
               <h2>مرشد في إترا؟ شارك ما تعرفه</h2>
-              <p>اكتب مقالاً بعناوينه وصوره من لوحتك، ويراجعه فريقنا وينشره باسمك.</p>
+              <p>اكتب مقالاً بعناوينه وصوره من لوحتك، ويُنشر باسمك في مدونة إترا.</p>
             </div>
             <Link className="landing-cta-pill" to={authed && role === 'mentor' ? '/mentor/blog/new' : '/mentor-join'}>
               {authed && role === 'mentor' ? 'اكتب مقالاً' : 'انضم كمرشد'}
