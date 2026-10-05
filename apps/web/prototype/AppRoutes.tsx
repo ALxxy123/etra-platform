@@ -69,6 +69,7 @@ const AdminAmbassadorDetail = lazyNamed(adminUserDetail, 'AdminAmbassadorDetail'
 const AdminPlatformSettings = lazyNamed(() => import('./pages/admin/AdminPlatformSettings'), 'AdminPlatformSettings')
 const AdminTracks = lazyNamed(() => import('./pages/admin/AdminTracks'), 'AdminTracks')
 const AdminBlog = lazyNamed(() => import('./pages/admin/AdminBlog'), 'AdminBlog')
+const AdminBlogEditor = lazyNamed(() => import('./pages/admin/AdminBlog'), 'AdminBlogEditor')
 const adminOperations = () => import('./pages/adminOperations')
 const AdminAnnouncements = lazyNamed(adminOperations, 'AdminAnnouncements')
 const AdminEmailBroadcast = lazyNamed(adminOperations, 'AdminEmailBroadcast')
@@ -127,6 +128,9 @@ const MentorProfile = lazyNamed(mentorScreens, 'MentorProfile')
 const MentorStudentDetail = lazyNamed(mentorScreens, 'MentorStudentDetail')
 const MentorStudents = lazyNamed(mentorScreens, 'MentorStudents')
 const mentorAuthoring = () => import('./pages/mentorAuthoring')
+const mentorBlog = () => import('./pages/mentorBlog')
+const MentorBlogList = lazyNamed(mentorBlog, 'MentorBlogList')
+const MentorBlogEditor = lazyNamed(mentorBlog, 'MentorBlogEditor')
 const MentorContentEditor = lazyNamed(mentorAuthoring, 'MentorContentEditor')
 const MentorQuizBuilder = lazyNamed(mentorAuthoring, 'MentorQuizBuilder')
 const mentorSessions = () => import('./pages/mentorSessions')
@@ -328,6 +332,9 @@ export function AppRoutes() {
           <Route path="chat" element={<MentorChat />} />
           <Route path="chat/:conversationId" element={<MentorChat />} />
           <Route path="content" element={<MentorContentEditor />} />
+          <Route path="blog" element={<MentorBlogList />} />
+          <Route path="blog/new" element={<MentorBlogEditor />} />
+          <Route path="blog/:id" element={<MentorBlogEditor />} />
           {/*
             معاينة ما رُفع كما يراه الطالب، قبل تسليمه للأدمن لينشره. الشاشة
             نفسها التي يراها المشترك — لا نسخة ثانية تفترق عنها بصمت.
@@ -417,6 +424,8 @@ export function AppRoutes() {
           <Route path="manual-payment" element={<FinanceManualPaymentPage />} />
           <Route path="suggestions" element={<AdminSuggestions />} />
           <Route path="blog" element={<AdminBlog />} />
+          <Route path="blog/new" element={<AdminBlogEditor />} />
+          <Route path="blog/:id" element={<AdminBlogEditor />} />
           {/*
             ثلاث شاشات لإجراءات كانت **غير قابلة للوصول**: لا واجهة تعرض
             معرّف شهادة أو إحالة أو تعليق منتظر، فبقيت نقاط الاعتماد والسحب

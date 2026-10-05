@@ -56,6 +56,7 @@ export type ImageSpec = {
   purpose:
     | 'product-images'
     | 'blog-covers'
+    | 'blog-images'
     | 'badge-icons'
     | 'avatars'
     | 'partner-logos'
@@ -89,6 +90,24 @@ export const IMAGE_SPECS = {
     preview: { maxPx: 520, round: false },
     purpose: 'blog-covers',
     hint: 'JPG أو PNG أو WebP، بدقة 1280×720 على الأقل. تُقصّ 16:9 وتُحفظ WebP.',
+    sizeHint: 'حتى 12MB',
+  },
+  /*
+   * صورة داخل متن المقال — تُحفظ بنسبتها الأصلية بلا قصّ: لقطة شاشة طولية أو
+   * رسم بياني عريض يُشوّهه قصٌّ إلى ١٦:٩. ١٦٠٠ عرضاً تكفي العرض الكامل على
+   * شاشات 2x دون ملفات ضخمة.
+   */
+  blogImage: {
+    aspect: 16 / 9,
+    min: { width: 480, height: 240 },
+    max: { width: 1600, height: 2000 },
+    maxBytes: PRODUCT_IMAGE_MAX_BYTES,
+    transparent: false,
+    quality: 0.9,
+    fit: 'contain',
+    preview: { maxPx: 520, round: false },
+    purpose: 'blog-images',
+    hint: 'JPG أو PNG أو WebP بعرض 480 بكسل على الأقل. تُحفظ كاملة بنسبتها بلا قصّ.',
     sizeHint: 'حتى 12MB',
   },
   avatar: {

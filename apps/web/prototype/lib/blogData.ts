@@ -17,9 +17,14 @@
  * نفسها التي منعت تلفيق «منصة إترا» مدرّباً لكل دورة.
  */
 
+import type { BlogBlock } from '@etra/validators'
+
 export type BlogAuthor = {
+  id?: string
   fullName?: string | null
   avatarUrl?: string | null
+  bio?: string | null
+  role?: string | null
 }
 
 export type BlogCategory = {
@@ -36,9 +41,32 @@ export type ApiBlogPost = {
   content: string
   coverImageUrl?: string | null
   publishedAt?: string | null
+  updatedAt?: string | null
   viewCount?: number
+  isFeatured?: boolean
+  /** متن الكتل — `null` لمقال قديم بنصّ واحد يُرسم من `content`. */
+  blocks?: BlogBlock[] | null
   author?: BlogAuthor | null
   category?: BlogCategory | null
+  /** «اقرأ أيضاً» — في صفحة المقال وحدها. */
+  related?: ApiBlogPost[]
+}
+
+export type BlogPostStatus = 'DRAFT' | 'PENDING_REVIEW' | 'CHANGES_REQUESTED' | 'PUBLISHED' | 'ARCHIVED'
+
+export const BLOG_STATUS: Record<BlogPostStatus, { text: string; tone: 'gray' | 'warning' | 'error' | 'success' | 'brand' }> = {
+  DRAFT: { text: 'مسودة', tone: 'gray' },
+  PENDING_REVIEW: { text: 'بانتظار المراجعة', tone: 'warning' },
+  CHANGES_REQUESTED: { text: 'مطلوب تعديل', tone: 'error' },
+  PUBLISHED: { text: 'منشور', tone: 'success' },
+  ARCHIVED: { text: 'مؤرشف', tone: 'gray' },
+}
+
+/** دور الكاتب كما يُقدَّم للقارئ. */
+export function authorTitle(role: string | null | undefined): string {
+  if (role === 'MENTOR') return 'مرشد في إترا'
+  if (role === 'ADMIN') return 'فريق إترا'
+  return 'كاتب في إترا'
 }
 
 export type BlogPage = {
