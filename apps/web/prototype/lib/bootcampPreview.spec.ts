@@ -25,6 +25,10 @@ const filled: BootcampFormValues = {
   endsAt: '2026-11-15T20:00',
   features: 'ميزة ١\nميزة ٢\nميزة ٣',
   mentorId: 'm1',
+  faqs: [
+    { question: 'متى يبدأ المعسكر؟', answer: 'في الموعد المعلن.' },
+    { question: 'هل توجد شهادة؟', answer: 'نعم عند الإتمام.' },
+  ],
 }
 
 describe('bootcampFromForm', () => {

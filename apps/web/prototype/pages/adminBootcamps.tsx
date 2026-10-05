@@ -57,6 +57,7 @@ import {
   PriceSummary,
 } from "./adminBootcampEditorParts";
 import { useBackendResource } from "../lib/useBackendResource";
+import { BootcampFaqField } from "./adminBootcampFaqField";
 import { BootcampPartnersField } from "./adminBootcampPartners";
 import { BootcampDiscordSettings } from "./adminBootcampDiscord";
 import "./adminBootcamps.css";
@@ -563,6 +564,7 @@ export function AdminBootcamps() {
                     </>
                   }
                 />
+                <BootcampFaqField faqs={form.faqs} onChange={(faqs) => set({ faqs })} />
               </EditorSection>
 
               <EditorSection id="team">

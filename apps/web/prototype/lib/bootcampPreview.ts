@@ -11,6 +11,7 @@
  */
 
 import {
+  cleanFaqs,
   parseFeatures,
   riyadhInputToIso,
   type BootcampFormValues,
@@ -110,6 +111,7 @@ export function bootcampFromForm(
       deliveryMode: form.deliveryMode,
       comingSoon: form.comingSoon,
       features: parseFeatures(form.features),
+      faqs: cleanFaqs(form.faqs),
       hasCertificate: form.hasCertificate,
       status: form.status,
       kind: 'BOOTCAMP',
@@ -205,6 +207,14 @@ export function bootcampReadiness(form: BootcampFormValues): ReadinessItem[] {
       level: 'recommended',
       done: features.length >= 3,
       tip: 'سطر لكل ميزة — تظهر قائمةً مُعلَّمة في الصفحة.',
+    },
+    {
+      id: 'faqs',
+      section: 'content',
+      label: 'سؤالان شائعان على الأقل',
+      level: 'recommended',
+      done: cleanFaqs(form.faqs).length >= 2,
+      tip: 'تجيب عن أسئلة المشتري قبل أن يسألها وتقلّل رسائل الدعم.',
     },
     {
       id: 'mentor',

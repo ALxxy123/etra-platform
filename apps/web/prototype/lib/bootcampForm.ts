@@ -13,6 +13,9 @@ export type BootcampDeliveryMode = 'LIVE' | 'RECORDED'
 /** شريك في نموذج المعسكر — ترتيب المصفوفة هو ترتيب العرض. */
 export type BootcampPartnerLink = { partnerId: string; clientId?: string; type: PartnershipType; name?: string; logoUrl?: string | null; originalName?: string; originalLogoUrl?: string | null }
 
+/** سؤال شائع كما يكتبه الأدمن — ترتيب المصفوفة هو ترتيب العرض. */
+export type BootcampFaq = { question: string; answer: string }
+
 export type BootcampFormValues = {
   title: string
   slug: string
@@ -44,6 +47,7 @@ export type BootcampFormValues = {
    * تُحوَّل إلى مصفوفة في الحمولة، والفراغ يعني «بلا مميزات».
    */
   features: string
+  faqs: BootcampFaq[]
   partners: BootcampPartnerLink[]
   /**
    * تأكيد الأدمن أن «معتمد من» قائمٌ على اتفاق فعلي. لا يُرسل للخادم — هو
@@ -74,6 +78,7 @@ export const EMPTY_BOOTCAMP_FORM: BootcampFormValues = {
   hasCertificate: true,
   ambassadorEligible: true,
   features: '',
+  faqs: [],
   partners: [],
   accreditationConfirmed: false,
 }
@@ -186,7 +191,34 @@ export function validateBootcampForm(form: BootcampFormValues): string | null {
     return 'كل ميزة ١٢٠ حرفاً كأحد أقصى — اجعلها سطراً قصيراً.'
   }
 
+  const faqError = validateFaqs(form.faqs)
+  if (faqError) return faqError
+
   return validatePartnerLinks(form)
+}
+
+/** الصفّ الفارغ كلياً يُهمل عند الحفظ؛ نصف الصفّ خطأ يُسمّى. مرآة `course.schema`. */
+export function validateFaqs(faqs: BootcampFaq[]): string | null {
+  const filled = cleanFaqs(faqs)
+  if (filled.length > 15) return 'الأسئلة الشائعة ١٥ سؤالاً كأقصى حدّ.'
+  for (const [index, faq] of faqs.entries()) {
+    const q = faq.question.trim()
+    const a = faq.answer.trim()
+    if (!q && !a) continue
+    const label = `السؤال ${formatArNumber(index + 1)}`
+    if (q.length < 3) return `${label}: اكتب نصّ السؤال (٣ أحرف فأكثر).`
+    if (q.length > 200) return `${label}: السؤال ٢٠٠ حرف كأقصى حدّ.`
+    if (a.length < 2) return `${label}: اكتب جوابه أو احذف السؤال.`
+    if (a.length > 1500) return `${label}: الجواب ١٥٠٠ حرف كأقصى حدّ.`
+  }
+  return null
+}
+
+/** الأسئلة المعتمدة: مقصوصة، والصفوف الفارغة محذوفة. */
+export function cleanFaqs(faqs: BootcampFaq[]): BootcampFaq[] {
+  return faqs
+    .map(({ question, answer }) => ({ question: question.trim(), answer: answer.trim() }))
+    .filter((faq) => faq.question || faq.answer)
 }
 
 /** مرآة `bootcampPartnersSchema` — ومعها تأكيد الاعتماد الذي لا يعرفه الخادم. */
@@ -267,6 +299,8 @@ export function bootcampPayload(
     // مصفوفة دائماً لا undefined: الطلب القادم بميزاتٍ فارغة يعني «امسحها»
     // لا «لا تغيّرها» — وإلا تعذّر على الأدمن نزع ميزة كتبها سابقاً.
     features: parseFeatures(form.features),
+    // مصفوفة دائماً كالمميزات: الفارغة تمسح الأسئلة القديمة.
+    faqs: cleanFaqs(form.faqs),
     /*
      * المسجّل يُصفَّر تاريخاه صراحةً لا يُتركان.
      *
@@ -311,6 +345,7 @@ type BootcampLike = {
     hasCertificate?: boolean | null
     ambassadorEligible?: boolean | null
     features?: string[] | null
+    faqs?: BootcampFaq[] | null
   }
 }
 
@@ -351,6 +386,7 @@ export function bootcampToForm(bootcamp: BootcampLike): BootcampFormValues {
     ambassadorEligible: course.ambassadorEligible !== false,
     // استجابة قديمة بلا الحقل = معسكر بلا مميزات، وهو ما كان عليه.
     features: Array.isArray(course.features) ? course.features.join('\n') : '',
+    faqs: Array.isArray(course.faqs) ? course.faqs.map(({ question, answer }) => ({ question, answer })) : [],
     partners: (bootcamp.partners ?? []).map(({ id, type, name, logoUrl }) => ({ partnerId: id, type, name, logoUrl, originalName: name, originalLogoUrl: logoUrl })),
     // اعتمادٌ محفوظ سبق تأكيده عند إضافته — لا يُطلب مع كل تعديل عنوان.
     accreditationConfirmed: (bootcamp.partners ?? []).some(

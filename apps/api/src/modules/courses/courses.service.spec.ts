@@ -195,6 +195,7 @@ describe('CoursesService.create — علاقات فارغة', () => {
         deliveryMode: 'RECORDED',
         comingSoon: true,
         features: ['شهادة معتمدة'],
+        faqs: [{ question: 'متى يبدأ؟', answer: 'الأسبوع القادم.' }],
         hasCertificate: false,
       } as never,
       mentor,
@@ -211,6 +212,7 @@ describe('CoursesService.create — علاقات فارغة', () => {
       'deliveryMode',
       'comingSoon',
       'features',
+      'faqs',
       'hasCertificate',
     ]) {
       expect(data, `${field} يجب أن يُحذف`).not.toHaveProperty(field);

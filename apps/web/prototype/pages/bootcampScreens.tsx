@@ -50,6 +50,7 @@ import { isEtraSessionAuthed } from "../lib/cartStorage";
 import { formatArNumber, formatLessonsCount } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
 import { AnalyticsEvent, track } from "../../lib/analytics";
+import { BootcampFaq } from "../components/BootcampFaq/BootcampFaq";
 import { CampCard } from "../components/CampCard/CampCard";
 import { PlainProse } from "../components/PlainProse/PlainProse";
 import {
@@ -1063,6 +1064,9 @@ export function BootcampDetailPage() {
               {curriculumSection ? (
                 <a href="#bootcamp-curriculum-title">المنهج</a>
               ) : null}
+              {course.faqs?.length ? (
+                <a href="#bootcamp-faq-title">الأسئلة الشائعة</a>
+              ) : null}
               <a href="#bootcamp-information-title">معلومات المعسكر</a>
             </nav>
           ) : null}
@@ -1143,6 +1147,8 @@ export function BootcampDetailPage() {
               </ul>
             </section>
           ) : null}
+
+          <BootcampFaq faqs={course.faqs} />
 
           <section
             className="bp-section bp-info"

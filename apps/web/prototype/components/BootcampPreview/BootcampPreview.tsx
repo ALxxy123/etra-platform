@@ -11,6 +11,7 @@ import {
   Users,
 } from 'lucide-react'
 import { Button } from '../Button/Button'
+import { BootcampFaq } from '../BootcampFaq/BootcampFaq'
 import { CampCard } from '../CampCard/CampCard'
 import { Modal } from '../Modal/Modal'
 import { PartnerLockup } from '../PartnerLockup/PartnerLockup'
@@ -279,6 +280,8 @@ function BootcampPagePreview({ bootcamp }: { bootcamp: Bootcamp }) {
               </ul>
             </section>
           ) : null}
+
+          <BootcampFaq faqs={course.faqs} idPrefix="bc-preview" />
 
           <section className="bp-section bp-info">
             <h2>معلومات المعسكر</h2>

@@ -56,6 +56,9 @@ try {
     await page.getByLabel("بداية المعسكر").fill("2026-11-01T20:00");
     await page.getByLabel("نهاية المعسكر").fill("2026-11-22T20:00");
     await page.getByLabel(/مميزات المعسكر/).fill("محتوى مسجّل تتابعه في أي وقت\nمرشد يرافقك طوال المعسكر\nمشروع تخرّج بمراجعة فردية");
+    await page.getByRole("button", { name: "إضافة سؤال +" }).click();
+    await page.getByLabel("السؤال", { exact: true }).fill("هل أستطيع استرداد المبلغ؟");
+    await page.getByLabel("الجواب", { exact: true }).fill("نعم قبل انطلاق المعسكر وفق سياسة الاسترجاع.");
     await page.getByLabel("المرشد المسؤول").selectOption("m1");
     await page.getByText(/خصم ٤٠٪/).waitFor();
     await page.getByText("كل شيء جاهز للنشر.").first().waitFor({ state: "attached" }).catch(() => {});
@@ -69,6 +72,9 @@ try {
     await page.screenshot({ path: `${out}/preview-card-${name}.png` });
     await dialog.getByRole("tab", { name: "صفحة المعسكر" }).click();
     await dialog.getByText("مميزات المعسكر").waitFor();
+    await dialog.getByRole("heading", { name: "الأسئلة الشائعة" }).waitFor();
+    await dialog.getByText("هل أستطيع استرداد المبلغ؟").click();
+    await dialog.getByText("نعم قبل انطلاق المعسكر").waitFor();
     await dialog.getByText("خصم").first().waitFor({ state: "attached" }).catch(() => {});
     await page.screenshot({ path: `${out}/preview-page-${name}.png` });
 

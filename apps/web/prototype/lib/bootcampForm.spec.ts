@@ -365,3 +365,36 @@ it('يحمل اسم الجهة وشعارها عند تعديل المعسكر',
   expect(values.partners[0]).toMatchObject({ partnerId: partner.id, name: partner.name, logoUrl: partner.logoUrl, originalName: partner.name, originalLogoUrl: partner.logoUrl })
   expect(bootcampPayload(values).partners).toEqual([{ partnerId: partner.id, type: partner.type }])
 })
+
+describe('الأسئلة الشائعة', () => {
+  const faq = (question: string, answer: string) => ({ question, answer })
+
+  it('الصفوف الفارغة تُهمل والباقي يُقصّ في الحمولة', () => {
+    const payload = bootcampPayload(form({ faqs: [faq('  متى يبدأ؟ ', ' الأسبوع القادم '), faq('', '')] }))
+    expect(payload.faqs).toEqual([faq('متى يبدأ؟', 'الأسبوع القادم')])
+  })
+
+  it('القائمة الفارغة تُرسل مصفوفة تمسح القديم', () => {
+    expect(bootcampPayload(form()).faqs).toEqual([])
+  })
+
+  it('نصف الصفّ خطأ يُسمّى برقمه', () => {
+    expect(validateBootcampForm(form({ faqs: [faq('متى يبدأ المعسكر؟', '')] }))).toMatch(/السؤال ١.*جوابه/)
+    expect(validateBootcampForm(form({ faqs: [faq('', 'جواب بلا سؤال')] }))).toMatch(/نصّ السؤال/)
+  })
+
+  it('السقوف مرآة المُحقِّق', () => {
+    const many = Array.from({ length: 16 }, (_, i) => faq(`سؤال ${i + 1}؟`, 'جواب'))
+    expect(validateBootcampForm(form({ faqs: many }))).toMatch(/١٥/)
+    expect(validateBootcampForm(form({ faqs: [faq('س'.repeat(201), 'جواب')] }))).toMatch(/٢٠٠/)
+    expect(validateBootcampForm(form({ faqs: [faq('سؤال؟', 'ج'.repeat(1501))] }))).toMatch(/١٥٠٠/)
+  })
+
+  it('تُملأ من معسكر قائم، وغيابها بلا أسئلة', () => {
+    const base = { course: { title: 'م', slug: 'abc', price: 0 } }
+    expect(bootcampToForm(base).faqs).toEqual([])
+    expect(
+      bootcampToForm({ course: { ...base.course, faqs: [faq('س؟', 'ج')] } }).faqs,
+    ).toEqual([faq('س؟', 'ج')])
+  })
+})
