@@ -61,6 +61,4 @@ export type PrototypeCourse = {
  * (٢٤ كحدّ أقصى) لا العدد الكلّي، فيكذب أيضاً يوم تكثر الدورات.
  */
 
-export const trustLine = 'البيانات المعروضة مرتبطة بالباكند'
-
 export { formatArNumber, formatArPercent }

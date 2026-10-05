@@ -43,7 +43,6 @@ import {
   REGISTRATION_GATES,
   useRegistrationGate,
 } from '../lib/publicSettings'
-import { trustLine } from '../fixtures/common'
 import { AnalyticsEvent, track } from '../../lib/analytics'
 import {
   dashboardPathForRole,
@@ -447,9 +446,6 @@ export function AboutPage() {
                 واجهة المنصة عربية بالكامل، وتصميمها قريب من احتياجات المتعلّمين
                 والمرشدين في المملكة والمنطقة.
               </p>
-              <div className="about-page__trust" role="note">
-                {trustLine}: لا نعرض رقماً ولا تجربة ما لم تصدر عن الباكند.
-              </div>
             </div>
             <div className="about-page__visual-card" aria-hidden>
               <span className="about-page__visual-icons">
