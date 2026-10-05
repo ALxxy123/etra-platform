@@ -1,0 +1,82 @@
+/* نافذة معاينة المعسكر — الإطار فقط؛ المحتوى بأنماط الصفحة العامة نفسها. */
+.etra-modal--lg:has(.bc-preview) {
+  max-width: min(1180px, 96vw);
+  max-height: 94vh;
+}
+
+.bc-preview {
+  display: grid;
+  gap: 14px;
+}
+
+.bc-preview__notice {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--bg-tag-amber, #fff4dc);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.bc-preview__tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--bg-section-gray, #f4f2f8);
+  justify-self: start;
+}
+
+.bc-preview__tabs button {
+  border: 0;
+  padding: 8px 18px;
+  border-radius: 9px;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--text-secondary, #625b72);
+}
+
+.bc-preview__tabs button.is-active {
+  background: #fff;
+  color: var(--text-brand, #5234b7);
+  box-shadow: 0 1px 3px rgba(36, 30, 50, 0.12);
+}
+
+.bc-preview__stage {
+  border: 1px dashed var(--border-strong, #cfc8dc);
+  border-radius: 14px;
+  background: #fff;
+  overflow: hidden;
+  cursor: default;
+}
+
+.bc-preview__card {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  padding: 28px 16px 36px;
+}
+
+.bc-preview__card .camp-card {
+  width: min(380px, 100%);
+}
+
+.bc-preview__label {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted, #8b8497);
+}
+
+/* الصفحة داخل نافذة: لا التصاق ولا شريط جوال */
+.bc-preview__page .bootcamp-detail__side {
+  position: static;
+}
+
+@media (max-width: 720px) {
+  .etra-modal--lg:has(.bc-preview) {
+    max-height: 100vh;
+    border-radius: 0;
+  }
+}

@@ -32,6 +32,7 @@ import {
   EMPTY_BOOTCAMP_FORM,
   bootcampPayload,
   bootcampToForm,
+  parseFeatures,
   validateBootcampForm,
   type BootcampFormValues,
 } from "../lib/bootcampForm";
@@ -43,6 +44,18 @@ import {
   type Bootcamp,
 } from "../lib/bootcamps";
 import { formatArNumber } from "../lib/formatAr";
+import {
+  bootcampFromForm,
+  bootcampReadiness,
+  scheduleSpanDays,
+} from "../lib/bootcampPreview";
+import { BootcampPreviewModal } from "../components/BootcampPreview/BootcampPreview";
+import {
+  Counter,
+  EditorNav,
+  EditorSection,
+  PriceSummary,
+} from "./adminBootcampEditorParts";
 import { useBackendResource } from "../lib/useBackendResource";
 import { BootcampPartnersField } from "./adminBootcampPartners";
 import { BootcampDiscordSettings } from "./adminBootcampDiscord";
@@ -104,6 +117,7 @@ export function AdminBootcamps() {
   /** مرشد المعسكر لحظة فتح التعديل — تغييره يستدعي معاينة أثره قبل الحفظ. */
   const [loadedMentorId, setLoadedMentorId] = useState("");
   const [handover, setHandover] = useState<MentorHandoverPreview | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const bootcampsResource = useBackendResource<Bootcamp[]>({
     path: "/courses/bootcamps/admin/list",
@@ -123,6 +137,18 @@ export function AdminBootcamps() {
     if (editing) editorRef.current?.focus();
   }, [editing]);
   const mentors = mentorsResource.data;
+  const editedBootcamp = editing && editing !== "new" ? bootcamps.find((b) => b.course.id === editing) : undefined;
+  const readiness = useMemo(() => bootcampReadiness(form), [form]);
+  const span = scheduleSpanDays(form);
+  const featureCount = parseFeatures(form.features).length;
+  const previewBootcamp = useMemo(() => {
+    const mentor = mentors.items.find((m) => m.id === form.mentorId);
+    return bootcampFromForm(form, {
+      mentor: mentor ? { id: mentor.id, fullName: mentor.fullName, avatarUrl: null } : null,
+      curriculum: editedBootcamp?.curriculum,
+      seatsTaken: editedBootcamp?.seatsTaken ?? 0,
+    });
+  }, [form, mentors.items, editedBootcamp]);
 
   const reload = bootcampsResource.retry;
   const set = (patch: Partial<BootcampFormValues>) =>
@@ -186,9 +212,18 @@ export function AdminBootcamps() {
     }
   }
 
+  /** النشر بلا وصف مختصر يعرض بطاقة فارغة في المتجر — يُمنع بسببٍ مسمّى. */
+  function publishBlocker(): string | null {
+    if (form.status !== "PUBLISHED") return null;
+    const missing = readiness.filter((item) => item.level === "required" && !item.done);
+    return missing.length
+      ? `قبل النشر أكمل: ${missing.map((item) => item.label).join("، ")}.`
+      : null;
+  }
+
   async function save() {
     if (imageBusy || partnerLogoBusy || busyId !== null) return;
-    const invalid = validateBootcampForm(form);
+    const invalid = validateBootcampForm(form) ?? publishBlocker();
     if (invalid) {
       setError(invalid);
       setNotice(null);
@@ -322,303 +357,339 @@ export function AdminBootcamps() {
       ) : null}
 
       {editing ? (
-        <Card className="admin-bootcamp-editor" style={{ marginBottom: 16, display: "grid", gap: 16 }}>
-          <h3 ref={editorRef} tabIndex={-1} className="etra-h4" style={{ margin: 0 }}>
-            {editing === "new" ? "معسكر جديد" : `تعديل: ${form.title}`}
-          </h3>
-
-          <div
-            style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap: 12 }}
-          >
-            <InputField
-              id="bc-title"
-              label="عنوان المعسكر"
-              value={form.title}
-              onChange={(e) => set({ title: e.target.value })}
-            />
-            <InputField
-              id="bc-slug"
-              label="slug (إنجليزي)"
-              value={form.slug}
-              onChange={(e) => set({ slug: e.target.value })}
-              placeholder="ai-bootcamp"
-              hint="يدخل في الرابط العام: /bootcamps/ai-bootcamp"
-            />
-          </div>
-
-          <InputField
-            id="bc-short"
-            label="وصف مختصر"
-            value={form.shortDescription}
-            onChange={(e) => set({ shortDescription: e.target.value })}
-            maxLength={300}
-            hint="يظهر على البطاقة وفي نتائج البحث"
-          />
-          <TextAreaField
-            id="bc-desc"
-            label="الوصف الكامل"
-            rows={5}
-            value={form.description}
-            onChange={(e) => set({ description: e.target.value })}
-          />
-          <ProductImageUploader
-            label="صورة غلاف المعسكر"
-            value={form.thumbnailUrl || null}
-            disabled={busyId !== null}
-            onBusyChange={setImageBusy}
-            onChange={(url) => set({ thumbnailUrl: url ?? "" })}
-          />
-
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, 100%), 1fr))",
-              gap: 12,
-            }}
-          >
-            <InputField
-              id="bc-price"
-              label="السعر"
-              type="number"
-              min={0}
-              value={form.price}
-              onChange={(e) => set({ price: e.target.value })}
-              hint="صفر = معسكر مجاني"
-            />
-            <InputField
-              id="bc-compare"
-              label="سعر الشطب"
-              type="number"
-              min={0}
-              value={form.compareAtPrice}
-              onChange={(e) => set({ compareAtPrice: e.target.value })}
-              hint="يجب أن يفوق السعر — اتركه فارغاً بلا عرض"
-            />
-            <InputField
-              id="bc-seats"
-              label="عدد المقاعد"
-              type="number"
-              min={1}
-              value={form.seats}
-              onChange={(e) => set({ seats: e.target.value })}
-              hint="فارغ = بلا حدّ"
-            />
-            <InputField
-              id="bc-duration-hours"
-              label="ساعات المعسكر"
-              type="number"
-              min={0.25}
-              step={0.25}
-              value={form.durationHours}
-              onChange={(e) => set({ durationHours: e.target.value })}
-              hint="المدة المعتمدة التي تظهر للزائر وتُطبع في الشهادة"
-            />
-          </div>
-
-          <TextAreaField
-            id="bc-features"
-            label="مميزات المعسكر — سطر لكل ميزة"
-            rows={5}
-            value={form.features}
-            onChange={(e) => set({ features: e.target.value })}
-            placeholder={"محتوى مسجّل متاح لك في أي وقت — إن فاتك البث المباشر تتابعه مسجّلاً\nمرشد يرافقك على مدار المعسكر ويجيب أسئلتك ويتابع تقدّمك في كل مرحلة\nمجتمع خاص للمشتركين ومراسلة مباشرة للمرشد\nمشروع تطبيقي تخرج بمراجعة فردية من المرشد"}
-            hint="تظهر قائمةً بخطوات مُعلَّمة في صفحة المعسكر للزائر — اتركه فارغاً لعدم عرض قسم المميزات (١٢ ميزة كأقصى حدّ)."
-          />
-
-          {form.deliveryMode === "RECORDED" ? (
-            <p className="etra-small" style={{ margin: 0 }}>
-              المعسكر المسجّل متاح فور الشراء — لا مواعيد جلسات له، فيُخفى
-              تاريخا البداية والنهاية ويُصفَّران عند الحفظ.
-            </p>
-          ) : (
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, 100%), 1fr))",
-                gap: 12,
-              }}
-            >
-              <InputField
-                id="bc-starts"
-                label="بداية المعسكر"
-                type="datetime-local"
-                value={form.startsAt}
-                onChange={(e) => set({ startsAt: e.target.value })}
-                hint="بتوقيت الرياض"
-              />
-              <InputField
-                id="bc-ends"
-                label="نهاية المعسكر"
-                type="datetime-local"
-                value={form.endsAt}
-                onChange={(e) => set({ endsAt: e.target.value })}
-                hint="بتوقيت الرياض"
-              />
-              <InputField
-                id="bc-close"
-                label="إقفال التسجيل"
-                type="datetime-local"
-                value={form.enrollmentClosesAt}
-                onChange={(e) => set({ enrollmentClosesAt: e.target.value })}
-                hint="فارغ = يبقى مفتوحاً حتى نفاد المقاعد"
-              />
+        <Card className="admin-bootcamp-editor">
+          <header className="bce-head">
+            <div>
+              <h3 ref={editorRef} tabIndex={-1} className="etra-h4" style={{ margin: 0 }}>
+                {editing === "new" ? "معسكر جديد" : `تعديل: ${form.title || "بلا عنوان"}`}
+              </h3>
+              <p className="etra-small" style={{ margin: "4px 0 0" }}>
+                أكمل الأقسام بالترتيب — الشريط الجانبي يوضّح ما ينقص، وزر المعاينة
+                يريك المعسكر كما سيظهر للزائر قبل أن تحفظ.
+              </p>
             </div>
-          )}
-          {form.deliveryMode === "RECORDED" ? (
-            <InputField
-              id="bc-close-recorded"
-              label="إقفال التسجيل"
-              type="datetime-local"
-              value={form.enrollmentClosesAt}
-              onChange={(e) => set({ enrollmentClosesAt: e.target.value })}
-              hint="اختياري — بيع محدود المدّة يصحّ للمسجّل أيضاً"
-            />
-          ) : null}
+            <div className="bce-head__actions">
+              <Badge tone={statusTone(form.status)}>{statusLabel(form.status)}</Badge>
+              <Button variant="secondary" onClick={() => setPreviewOpen(true)}>
+                معاينة كمنتج
+              </Button>
+            </div>
+          </header>
 
-          <div
-            style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap: 12 }}
-          >
-            <InputField
-              id="bc-discord"
-              label="رابط ديسكورد"
-              value={form.discordUrl}
-              onChange={(e) => set({ discordUrl: e.target.value })}
-              placeholder="https://discord.gg/…"
-              hint="لا يُكشف إلا لمن اشترى"
-            />
-            <SelectField
-              id="bc-mentor"
-              label="المرشد المسؤول"
-              value={form.mentorId}
-              onChange={(e) => set({ mentorId: e.target.value })}
-              hint={
-                editing !== "new" && form.mentorId.trim() !== loadedMentorId
-                  ? "تغيير المرشد ينقل طلابه وجلساته القادمة — تُعرض عليك المعاينة قبل الحفظ."
-                  : "يدير الجلسات والتسجيلات — لا السعر ولا النشر"
-              }
-            >
-              <option value="">بلا مرشد مسنَد</option>
-              {mentors.items.map((mentor) => (
-                <option key={mentor.id} value={mentor.id}>
-                  {mentor.fullName} — {mentor.email}
-                </option>
-              ))}
-            </SelectField>
+          <div className="bce-layout">
+            <EditorNav readiness={readiness} onPreview={() => setPreviewOpen(true)} />
+
+            <div className="bce-sections">
+              <EditorSection id="basics">
+                <div className="bce-grid bce-grid--2">
+                  <InputField
+                    id="bc-title"
+                    label="عنوان المعسكر"
+                    value={form.title}
+                    onChange={(e) => set({ title: e.target.value })}
+                    maxLength={120}
+                    placeholder="مثال: معسكر بناء تطبيقات الذكاء الاصطناعي"
+                  />
+                  <InputField
+                    id="bc-slug"
+                    label="الرابط (slug) بالإنجليزية"
+                    value={form.slug}
+                    onChange={(e) => set({ slug: e.target.value.toLowerCase().replace(/\s+/g, "-") })}
+                    placeholder="ai-bootcamp"
+                    dir="ltr"
+                    hint={
+                      <>
+                        سيكون الرابط:{" "}
+                        <bdi dir="ltr" className="bce-url">
+                          etra.sa/bootcamps/{form.slug.trim() || "…"}
+                        </bdi>
+                      </>
+                    }
+                  />
+                </div>
+
+                <InputField
+                  id="bc-short"
+                  label="وصف مختصر"
+                  value={form.shortDescription}
+                  onChange={(e) => set({ shortDescription: e.target.value })}
+                  maxLength={300}
+                  hint={
+                    <>
+                      يظهر على البطاقة وأعلى الصفحة وفي نتائج البحث — جملتان تكفيان.{" "}
+                      <Counter value={form.shortDescription} max={300} />
+                    </>
+                  }
+                />
+                <TextAreaField
+                  id="bc-desc"
+                  label="الوصف الكامل"
+                  rows={8}
+                  value={form.description}
+                  onChange={(e) => set({ description: e.target.value })}
+                  hint="يظهر في «عن المعسكر». افصل الفقرات بسطر فارغ، واكتب العنوان الفرعي في سطر مستقل، وابدأ النقاط بـ «-»."
+                />
+                <ProductImageUploader
+                  label="صورة غلاف المعسكر"
+                  value={form.thumbnailUrl || null}
+                  disabled={busyId !== null}
+                  onBusyChange={setImageBusy}
+                  onChange={(url) => set({ thumbnailUrl: url ?? "" })}
+                />
+              </EditorSection>
+
+              <EditorSection id="pricing">
+                <div className="bce-grid bce-grid--4">
+                  <InputField
+                    id="bc-price"
+                    label="السعر (ريال)"
+                    type="number"
+                    min={0}
+                    value={form.price}
+                    onChange={(e) => set({ price: e.target.value })}
+                    hint="صفر = معسكر مجاني"
+                  />
+                  <InputField
+                    id="bc-compare"
+                    label="السعر قبل الخصم"
+                    type="number"
+                    min={0}
+                    value={form.compareAtPrice}
+                    onChange={(e) => set({ compareAtPrice: e.target.value })}
+                    hint="اختياري — يظهر مشطوباً"
+                  />
+                  <InputField
+                    id="bc-seats"
+                    label="عدد المقاعد"
+                    type="number"
+                    min={1}
+                    value={form.seats}
+                    onChange={(e) => set({ seats: e.target.value })}
+                    hint="فارغ = بلا حدّ"
+                  />
+                  <InputField
+                    id="bc-duration-hours"
+                    label="ساعات المعسكر"
+                    type="number"
+                    min={0.25}
+                    step={0.25}
+                    value={form.durationHours}
+                    onChange={(e) => set({ durationHours: e.target.value })}
+                    hint="تظهر للزائر وتُطبع في الشهادة"
+                  />
+                </div>
+                <PriceSummary price={form.price} compareAt={form.compareAtPrice} />
+              </EditorSection>
+
+              <EditorSection id="schedule">
+                <SelectField
+                  id="bc-delivery"
+                  label="نوع المعسكر"
+                  value={form.deliveryMode}
+                  onChange={(e) =>
+                    set({ deliveryMode: e.target.value === "RECORDED" ? "RECORDED" : "LIVE" })
+                  }
+                >
+                  {DELIVERY_MODES.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </SelectField>
+
+                {form.deliveryMode === "RECORDED" ? (
+                  <p className="bce-note">
+                    المعسكر المسجّل متاح فور الشراء — لا مواعيد جلسات له، فيُخفى
+                    تاريخا البداية والنهاية ويُصفَّران عند الحفظ.
+                  </p>
+                ) : (
+                  <div className="bce-grid bce-grid--3">
+                    <InputField
+                      id="bc-starts"
+                      label="بداية المعسكر"
+                      type="datetime-local"
+                      value={form.startsAt}
+                      onChange={(e) => set({ startsAt: e.target.value })}
+                      hint="بتوقيت الرياض"
+                    />
+                    <InputField
+                      id="bc-ends"
+                      label="نهاية المعسكر"
+                      type="datetime-local"
+                      value={form.endsAt}
+                      onChange={(e) => set({ endsAt: e.target.value })}
+                      hint="بتوقيت الرياض"
+                    />
+                    <InputField
+                      id="bc-close"
+                      label="إقفال التسجيل"
+                      type="datetime-local"
+                      value={form.enrollmentClosesAt}
+                      onChange={(e) => set({ enrollmentClosesAt: e.target.value })}
+                      hint="فارغ = مفتوح حتى نفاد المقاعد"
+                    />
+                  </div>
+                )}
+                {form.deliveryMode === "RECORDED" ? (
+                  <InputField
+                    id="bc-close-recorded"
+                    label="إقفال التسجيل"
+                    type="datetime-local"
+                    value={form.enrollmentClosesAt}
+                    onChange={(e) => set({ enrollmentClosesAt: e.target.value })}
+                    hint="اختياري — بيع محدود المدّة يصحّ للمسجّل أيضاً"
+                  />
+                ) : span !== null ? (
+                  <p className="bce-note bce-note--ok">
+                    مدة المعسكر {formatArNumber(span)} {span === 1 ? "يوم" : "أيام"} من البداية إلى النهاية.
+                  </p>
+                ) : null}
+              </EditorSection>
+
+              <EditorSection id="content">
+                <TextAreaField
+                  id="bc-features"
+                  label="مميزات المعسكر — سطر لكل ميزة"
+                  rows={6}
+                  value={form.features}
+                  onChange={(e) => set({ features: e.target.value })}
+                  placeholder={"محتوى مسجّل متاح لك في أي وقت — إن فاتك البث المباشر تتابعه مسجّلاً\nمرشد يرافقك على مدار المعسكر ويجيب أسئلتك\nمشروع تطبيقي تخرج بمراجعة فردية من المرشد"}
+                  hint={
+                    <>
+                      تظهر قائمةً مُعلَّمة في صفحة المعسكر. حتى ١٢ ميزة، وكل ميزة ١٢٠ حرفاً كحدّ أقصى.{" "}
+                      <span className={`bce-counter${featureCount > 12 ? " is-near" : ""}`}>
+                        {formatArNumber(featureCount)} / {formatArNumber(12)}
+                      </span>
+                    </>
+                  }
+                />
+              </EditorSection>
+
+              <EditorSection id="team">
+                <div className="bce-grid bce-grid--2">
+                  <SelectField
+                    id="bc-mentor"
+                    label="المرشد المسؤول"
+                    value={form.mentorId}
+                    onChange={(e) => set({ mentorId: e.target.value })}
+                    hint={
+                      editing !== "new" && form.mentorId.trim() !== loadedMentorId
+                        ? "تغيير المرشد ينقل طلابه وجلساته القادمة — تُعرض عليك المعاينة قبل الحفظ."
+                        : "يدير الجلسات والتسجيلات — لا السعر ولا النشر"
+                    }
+                  >
+                    <option value="">بلا مرشد مسنَد</option>
+                    {mentors.items.map((mentor) => (
+                      <option key={mentor.id} value={mentor.id}>
+                        {mentor.fullName} — {mentor.email}
+                      </option>
+                    ))}
+                  </SelectField>
+                  <InputField
+                    id="bc-discord"
+                    label="رابط ديسكورد"
+                    value={form.discordUrl}
+                    onChange={(e) => set({ discordUrl: e.target.value })}
+                    placeholder="https://discord.gg/…"
+                    dir="ltr"
+                    hint="لا يُكشف إلا لمن اشترى"
+                  />
+                </div>
+
+                <BootcampPartnersField
+                  key={editing}
+                  links={form.partners}
+                  onBusyChange={setPartnerLogoBusy}
+                  accreditationConfirmed={form.accreditationConfirmed}
+                  disabled={busyId !== null}
+                  onChange={set}
+                />
+              </EditorSection>
+
+              <EditorSection id="settings">
+                <div className="bce-grid bce-grid--2">
+                  <SelectField
+                    id="bc-level"
+                    label="المستوى"
+                    value={form.level}
+                    onChange={(e) => set({ level: e.target.value })}
+                  >
+                    {LEVELS.map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </SelectField>
+                  <SelectField
+                    id="bc-status"
+                    label="حالة النشر"
+                    value={form.status}
+                    onChange={(e) => set({ status: e.target.value })}
+                    hint={
+                      form.status === "PUBLISHED"
+                        ? "ظاهر للزائر في المتجر."
+                        : form.status === "ARCHIVED"
+                          ? "مخفيّ عن المتجر ومحفوظ للأرشيف."
+                          : "مسودة — لا يراه إلا الأدمن."
+                    }
+                  >
+                    {STATUSES.map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </SelectField>
+                </div>
+
+                <div className="bce-toggles">
+                  <label className="bce-toggle">
+                    <input
+                      type="checkbox"
+                      checked={form.comingSoon}
+                      onChange={(e) => set({ comingSoon: e.target.checked })}
+                    />
+                    <span>
+                      <strong>قريباً — إعلان مع تسجيل مبكر</strong>
+                      <small>
+                        يظهر بشارة «قريباً» ويبقى التسجيل مفتوحاً. لإيقاف البيع
+                        استعمل «إقفال التسجيل» أو المقاعد.
+                      </small>
+                    </span>
+                  </label>
+                  <label className="bce-toggle">
+                    <input
+                      type="checkbox"
+                      checked={form.hasCertificate}
+                      onChange={(e) => set({ hasCertificate: e.target.checked })}
+                    />
+                    <span>
+                      <strong>يوجد شهادة إتمام معسكر</strong>
+                      <small>
+                        {form.hasCertificate
+                          ? "تظهر للزائر في تفاصيل المعسكر، وتُصدر للمشترك عند الإتمام."
+                          : "لا تُعرض في صفحة المعسكر، ولا تُصدر شهادة لأي مشترك فيه."}
+                      </small>
+                    </span>
+                  </label>
+                  <label className="bce-toggle">
+                    <input
+                      type="checkbox"
+                      checked={form.ambassadorEligible}
+                      onChange={(e) => set({ ambassadorEligible: e.target.checked })}
+                    />
+                    <span>
+                      <strong>مؤهَّل لبرنامج السفراء</strong>
+                      <small>
+                        {form.ambassadorEligible
+                          ? "الشراء عبر رابط سفير يُحتسب في شرائح عمولته الشهرية."
+                          : "الشراء عبر روابط السفراء لا يُحتسب في عمولاتهم."}
+                      </small>
+                    </span>
+                  </label>
+                </div>
+              </EditorSection>
+            </div>
           </div>
-
-          <BootcampPartnersField
-            key={editing}
-            links={form.partners}
-            onBusyChange={setPartnerLogoBusy}
-            accreditationConfirmed={form.accreditationConfirmed}
-            disabled={busyId !== null}
-            onChange={set}
-          />
-
-          <div
-            style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, 100%), 1fr))", gap: 12 }}
-          >
-            <SelectField
-              id="bc-level"
-              label="المستوى"
-              value={form.level}
-              onChange={(e) => set({ level: e.target.value })}
-            >
-              {LEVELS.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </SelectField>
-            <SelectField
-              id="bc-status"
-              label="حالة النشر"
-              value={form.status}
-              onChange={(e) => set({ status: e.target.value })}
-            >
-              {STATUSES.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </SelectField>
-            <SelectField
-              id="bc-delivery"
-              label="نوع المعسكر"
-              value={form.deliveryMode}
-              onChange={(e) =>
-                set({ deliveryMode: e.target.value === "RECORDED" ? "RECORDED" : "LIVE" })
-              }
-            >
-              {DELIVERY_MODES.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </SelectField>
-          </div>
-
-          <label
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              fontSize: 14,
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={form.comingSoon}
-              onChange={(e) => set({ comingSoon: e.target.checked })}
-            />
-            قريباً — إعلان مع تسجيل مبكر
-            <span className="etra-small">
-              يظهر بشارة «قريباً» ويبقى التسجيل مفتوحاً. لإيقاف البيع استعمل
-              «إقفال التسجيل» أو المقاعد.
-            </span>
-          </label>
-
-          <label
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              fontSize: 14,
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={form.hasCertificate}
-              onChange={(e) => set({ hasCertificate: e.target.checked })}
-            />
-            يوجد شهادة إتمام معسكر
-            <span className="etra-small">
-              {form.hasCertificate
-                ? "تظهر للزائر في تفاصيل المعسكر، وتُصدر للمشترك عند الإتمام."
-                : "لا تُعرض في صفحة المعسكر، ولا تُصدر شهادة لأي مشترك فيه."}
-            </span>
-          </label>
-
-          <label
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              fontSize: 14,
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={form.ambassadorEligible}
-              onChange={(e) => set({ ambassadorEligible: e.target.checked })}
-            />
-            مؤهَّل لبرنامج السفراء
-            <span className="etra-small">
-              {form.ambassadorEligible
-                ? "الشراء عبر رابط سفير يُحتسب في شرائح عمولته الشهرية."
-                : "الشراء عبر روابط السفراء لا يُحتسب في عمولاتهم."}
-            </span>
-          </label>
 
           <div className="admin-bootcamp-editor__save">
             <Button
@@ -632,24 +703,28 @@ export function AdminBootcamps() {
                   ? "إنشاء المعسكر"
                   : "حفظ التعديلات"}
             </Button>
-            <Button
-              variant="ghost"
-              onClick={closeForm}
-              disabled={busyId !== null}
-            >
+            <Button variant="secondary" onClick={() => setPreviewOpen(true)}>
+              معاينة كمنتج
+            </Button>
+            <Button variant="ghost" onClick={closeForm} disabled={busyId !== null}>
               إلغاء
             </Button>
             {/* زرّ معطَّل بلا سبب معروض يُقرأ عطلاً. */}
             {imageBusy ? (
-              <p
-                role="status"
-                style={{ alignSelf: "center", margin: 0, fontSize: 13 }}
-              >
+              <p role="status" style={{ alignSelf: "center", margin: 0, fontSize: 13 }}>
                 أنهِ اعتماد صورة الغلاف أولاً.
               </p>
             ) : null}
           </div>
         </Card>
+      ) : null}
+
+      {editing ? (
+        <BootcampPreviewModal
+          open={previewOpen}
+          bootcamp={previewBootcamp}
+          onClose={() => setPreviewOpen(false)}
+        />
       ) : null}
 
       {/* تكامل Discord لمعسكر محفوظ — يُحفظ مستقلاً عن النموذج أعلاه. */}
