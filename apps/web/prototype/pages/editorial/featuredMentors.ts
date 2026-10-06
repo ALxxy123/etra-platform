@@ -80,6 +80,12 @@ export const FEATURED_MENTORS: FeaturedMentor[] = [
     bio: "مصممة UI/UX | Figma، UX Research، Prototyping، Wireframing.",
     avatarUrl: "/mentors/hiba-alqahtani.jpeg",
   },
+  {
+    id: "featured-remas-alanazi",
+    fullName: "ريماس فيصل العنزي",
+    bio: "مطورة برمجيات | متخصصة في التقنيات الناشئة والعميقة.",
+    avatarUrl: "/mentors/remas-alanazi.jpeg",
+  },
 ];
 
 /**
