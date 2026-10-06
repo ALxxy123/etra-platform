@@ -82,7 +82,7 @@ export const FEATURED_MENTORS: FeaturedMentor[] = [
   },
   {
     id: "featured-remas-alanazi",
-    fullName: "ريماس فيصل العنزي",
+    fullName: "ريماس العنزي",
     bio: "مطورة برمجيات | متخصصة في التقنيات الناشئة والعميقة.",
     avatarUrl: "/mentors/remas-alanazi.jpeg",
   },
