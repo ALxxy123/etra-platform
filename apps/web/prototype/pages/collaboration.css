@@ -499,6 +499,45 @@
   font-size: 13px;
 }
 
+/* «ابدأ محادثة مع مرشدك» — أعلى القائمة، مفصولة عن المحادثات القائمة. */
+.collab-chat-contacts {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid #ece9f5;
+}
+
+.collab-chat-contacts__title {
+  margin: 0;
+  padding: 0 4px;
+  color: #6b7280;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.collab-chat-list button.collab-chat-contact {
+  border-color: rgba(82, 52, 183, 0.18);
+  background: #faf8ff;
+}
+
+.collab-chat-list button.collab-chat-contact:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.collab-chat-contact > div {
+  min-width: 0;
+}
+
+.collab-chat-contact__cta {
+  margin-inline-start: auto;
+  flex: none;
+  color: #5234b7;
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .collab-unread {
   margin-inline-start: auto;
   min-width: 22px;

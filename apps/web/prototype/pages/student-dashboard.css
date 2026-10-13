@@ -86,6 +86,34 @@
   gap: 16px;
 }
 
+/* تنبيه معسكر أزالته الإدارة — فوق «خطوتك التالية» لأنه يغيّر ما بعده. */
+.student-removed-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-bottom: 14px;
+  padding: 14px 18px;
+  border: 1px solid #fecaca;
+  border-radius: var(--radius-card, 12px);
+  background: #fef2f2;
+  color: #7f1d1d;
+  line-height: 1.8;
+}
+
+.student-removed-notice span {
+  color: #991b1b;
+  font-size: 14px;
+}
+
+.student-removed-notice a {
+  margin-inline-start: auto;
+  color: #7f1d1d;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .student-daily-focus {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

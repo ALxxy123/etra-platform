@@ -6,6 +6,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { Course, PartnershipType } from '@prisma/client';
@@ -18,6 +19,8 @@ import {
   assertScheduleFitsAccess,
   assertWithinActiveAccess,
 } from '../enrollments/enrollment-access-policy';
+import { activeEnrollmentWhere } from '../enrollments/enrollment-active';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CourseAccessService } from './course-access.service';
 import {
   COURSES_REPOSITORY,
@@ -118,6 +121,7 @@ export class CoursesService {
     private readonly courses: ICoursesRepository,
     private readonly access: CourseAccessService,
     private readonly prisma?: PrismaService,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   async listPublic(params: {
@@ -339,7 +343,46 @@ export class CoursesService {
         'حذف معسكر منشور أو مؤرشف قرار إداري — تواصل مع الإدارة',
       );
     }
-    return this.courses.softDelete(id);
+    // المشتركون يُقرؤون قبل الحذف: بعده يبقى التسجيل لكن المعسكر يختفي من
+    // كل مسار يجلبه بـ`deletedAt: null`.
+    const affected = await this.activeStudentIds(id);
+    const removed = await this.courses.softDelete(id);
+    await this.notifyRemoval(id, removed.title, affected);
+    return removed;
+  }
+
+  private async activeStudentIds(courseId: string): Promise<string[]> {
+    if (!this.prisma) return [];
+    const rows = await this.prisma.enrollment.findMany({
+      where: { courseId, ...activeEnrollmentWhere() },
+      select: { studentId: true },
+    });
+    return rows.map((row) => row.studentId);
+  }
+
+  /**
+   * حذف المعسكر كان صامتاً: يختفي من «معسكراتي» بلا كلمة، فيظنّ من دفع أن
+   * حسابه تعطّل. الإشعار يخبره بما جرى وأين يسأل. لا يرمي: الحذف تمّ، وفشل
+   * الإشعار لا يجوز أن يُعيده للأدمن خطأً يدفعه لإعادة المحاولة.
+   */
+  private async notifyRemoval(
+    courseId: string,
+    title: string,
+    studentIds: string[],
+  ): Promise<void> {
+    if (!this.notifications || studentIds.length === 0) return;
+    try {
+      await this.notifications.createForUsers(studentIds, {
+        type: 'COURSE_UPDATE',
+        title: 'أُزيل معسكر مشترك فيه',
+        message: `أزالت إدارة إترا معسكر "${title}" من المنصة. تواصل مع الدعم لأي استفسار عن اشتراكك أو الاسترداد.`,
+        data: { courseId, reason: 'COURSE_REMOVED' },
+      });
+    } catch (error) {
+      this.logger.error(
+        `تعذّر إشعار مشتركي المعسكر المحذوف ${courseId}: ${String(error)}`,
+      );
+    }
   }
 
   /**

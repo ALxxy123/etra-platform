@@ -77,6 +77,8 @@ type StudentEnrollment = {
   hasAccess?: boolean
   accessExpired?: boolean
   expiresAt?: string | null
+  /** تاريخ إزالة الإدارة للمعسكر — `null` للقائم، ويغيب عن استجابة أقدم. */
+  courseRemovedAt?: string | null
   course: {
     title: string
     /**
@@ -143,6 +145,8 @@ type StudentCourseView = {
   duration: string
   /** وصول سارٍ الآن — المنتهي أو المسحوب لا يُقترح «متابعته». */
   hasAccess: boolean
+  /** أزالته الإدارة: لا يُتابَع ولا يدخل الإحصاء، ويُبلَّغ الطالب به. */
+  removed: boolean
   /** «ينتهي الوصول في …» — يغيب عن التسجيل القديم بلا مدة */
   accessLabel: string | null
   /** «بالشراكة مع …» — فارغ لمعسكر بلا شريك. */
@@ -231,6 +235,7 @@ function ProgressRing({ value }: { value: number }) {
 function courseView(enrollment: StudentEnrollment): StudentCourseView {
   const progress = enrollment.progressPercent ?? 0
   const isRecorded = enrollment.course.deliveryMode === 'RECORDED'
+  const removed = Boolean(enrollment.courseRemovedAt)
   return {
     courseId: enrollment.courseId,
     title: enrollment.course.title,
@@ -242,7 +247,9 @@ function courseView(enrollment: StudentEnrollment): StudentCourseView {
      * المعسكر المباشر لا يُقاس بنسبة إنجاز دروس — لا دروس فيه. وكان يُعرض
      * «غير مبدوءة» لمعسكر مباشر لم ينطلق موعده بعد: جملة بلا معنى تُقرأ عطلاً.
      */
-    state: !isRecorded
+    state: removed
+      ? 'أُزيل المعسكر'
+      : !isRecorded
       ? 'معسكر مباشر'
       : progress >= 100
         ? 'مكتمل'
@@ -253,7 +260,8 @@ function courseView(enrollment: StudentEnrollment): StudentCourseView {
       enrollment.course.durationMinutes && enrollment.course.durationMinutes > 0
         ? `${formatArNumber(Math.max(1, Math.round(enrollment.course.durationMinutes / 60)))} ساعة`
         : 'المدة غير محددة',
-    hasAccess: enrollment.hasAccess ?? enrollment.status !== 'CANCELLED',
+    hasAccess: !removed && (enrollment.hasAccess ?? enrollment.status !== 'CANCELLED'),
+    removed,
     accessLabel: enrollment.expiresAt ? accessSummary(enrollment).label : null,
     partnership: enrollment.course.partners?.length
       ? partnershipLine(
@@ -390,7 +398,10 @@ export function StudentHome() {
    * المعسكر المسجّل وحده يُقاس بنسبة إنجاز — فيه دروس تُحتسب. والمباشر جدولُ
    * جلسات، ودخوله في المتوسط يخفضه بصفرٍ لا يعني تعثّراً.
    */
-  const teachingCourses = courseCards.filter((course) => course.isRecorded)
+  const teachingCourses = courseCards.filter(
+    (course) => course.isRecorded && !course.removed,
+  )
+  const removedCourses = courseCards.filter((course) => course.removed)
   // «استمر من حيث توقفت» لمعسكر يمكن متابعته فعلاً — لا لمنتهٍ أو مسحوب.
   const openCourses = courseCards.filter((course) => course.hasAccess)
   const currentCourse =
@@ -498,6 +509,29 @@ export function StudentHome() {
       >
         {() => (
           <>
+            {/*
+              حذف المعسكر كان صامتاً: يبقى في اللوحة كأنه قائم ورابطه يفتح
+              خطأ. التنبيه يقول ما جرى ويوصل إلى صفحته التي تشرح البقية.
+            */}
+            {removedCourses.length ? (
+              <div className="student-removed-notice" role="status">
+                <strong>
+                  {removedCourses.length === 1
+                    ? `أزالت الإدارة معسكر «${removedCourses[0]!.title}» من المنصة.`
+                    : `أزالت الإدارة ${formatArNumber(removedCourses.length)} من معسكراتك من المنصة.`}
+                </strong>
+                <span>اشتراكك محفوظ في سجلّك، والدعم يجيبك عن الاسترداد أو البديل.</span>
+                <Link
+                  to={
+                    removedCourses.length === 1
+                      ? `/student/bootcamps/${removedCourses[0]!.courseId}`
+                      : '/student/bootcamps'
+                  }
+                >
+                  التفاصيل
+                </Link>
+              </div>
+            ) : null}
             <Panel
               className={`student-daily-focus student-daily-focus--${dashboardAction.kind}`}
             >
@@ -1338,7 +1372,9 @@ export function StudentAchievements() {
    * وآخر مباشر بلا نسبة يرى «٢٣٪» — نصف إنجازه الحقيقي، لأن المباشر دخل
    * القسمة بصفر لا يعني تعثّراً.
    */
-  const teachingCourses = courseCards.filter((course) => course.isRecorded)
+  const teachingCourses = courseCards.filter(
+    (course) => course.isRecorded && !course.removed,
+  )
   const [selected, setSelected] = useState<ApiUserBadge | null>(null)
 
   // أوسمة المستخدم وكتالوج ما يمكن نيله. الكتالوج يفشل صامتاً

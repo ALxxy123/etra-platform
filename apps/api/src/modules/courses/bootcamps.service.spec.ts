@@ -503,3 +503,25 @@ describe('toPartnerViews', () => {
     expect(published).not.toHaveProperty('archivedAt');
   });
 });
+
+describe('BootcampsService.listRemovedForStudent', () => {
+  it('يعيد المعسكرات المحذوفة التي كان الطالب مشتركاً فيها بعنوانها وتاريخ إزالتها', async () => {
+    const { prisma, bootcamps } = service();
+    const removedAt = new Date('2026-10-01T10:00:00Z');
+    const enrolledAt = new Date('2026-09-01T10:00:00Z');
+    const findMany = vi.fn().mockResolvedValue([
+      { courseId: 'c9', enrolledAt, course: { title: 'معسكر قديم', deletedAt: removedAt } },
+    ]);
+    (prisma.enrollment as Record<string, unknown>).findMany = findMany;
+
+    await expect(bootcamps.listRemovedForStudent('student-1')).resolves.toEqual([
+      { courseId: 'c9', title: 'معسكر قديم', enrolledAt, removedAt },
+    ]);
+    expect(findMany.mock.calls[0]![0].where).toMatchObject({
+      studentId: 'student-1',
+      deletedAt: null,
+      status: { in: ['ACTIVE', 'COMPLETED'] },
+      course: { kind: 'BOOTCAMP', deletedAt: { not: null } },
+    });
+  });
+});

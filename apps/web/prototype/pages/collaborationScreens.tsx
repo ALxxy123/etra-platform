@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Pin } from 'lucide-react'
 import { Avatar } from '../components/Avatar/Avatar'
 import { Badge } from '../components/Badge/Badge'
@@ -19,6 +19,7 @@ import {
   formatTime,
   useLoadable,
   SESSION_STATUS_LABEL,
+  type ChatContact,
   type ChatMessage,
   type Conversation,
   type ForumCategory,
@@ -35,6 +36,7 @@ const NO_SESSIONS: LiveSession[] = []
 const NO_SLOTS: ScheduleSlot[] = []
 const NO_CATEGORIES: ForumCategory[] = []
 const NO_CONVERSATIONS: Conversation[] = []
+const NO_CONTACTS: ChatContact[] = []
 const EMPTY_THREADS = { items: [] as ForumThreadSummary[], total: 0 }
 
 type Notice = { tone: 'ok' | 'error'; text: string } | null
@@ -880,8 +882,19 @@ export function StudentThreadDetail() {
 function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
   const user = useBackendUser()
   const { conversationId } = useParams<{ conversationId?: string }>()
+  const [searchParams, setSearchParams] = useSearchParams()
   const conversations = useLoadable('/chat/conversations', NO_CONVERSATIONS)
+  /*
+   * مرشدو معسكرات الطالب. كان الطالب لا يستطيع مراسلة مرشده حتى يبدأ المرشد
+   * — الخادم يسمح، لكن الشاشة لم تعرض مع من يبدأ. المرشد يبدأ من «طلابي».
+   */
+  const contacts = useLoadable<ChatContact[]>(
+    audience === 'student' ? '/chat/contacts' : null,
+    NO_CONTACTS,
+  )
   const [activeId, setActiveId] = useState(conversationId ?? '')
+  const [startingWith, setStartingWith] = useState('')
+  const [startError, setStartError] = useState('')
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   /** خطأ الإرسال يُعرض بجوار الخانة التي كُتب فيها — لا أعلى الصفحة. */
@@ -899,8 +912,56 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
 
   useEffect(() => {
     const first = conversations.data[0]
-    if (!activeId && first) setActiveId(first.id)
-  }, [conversations.data, activeId])
+    if (!activeId && first && !searchParams.get('with')) setActiveId(first.id)
+  }, [conversations.data, activeId, searchParams])
+
+  /** المحادثة القائمة مع هذا الطرف إن وُجدت — الخادم يعيدها بدل نسخة ثانية. */
+  function conversationWith(userId: string) {
+    return conversations.data.find((conversation) =>
+      conversation.participants.some((p) => p.userId === userId),
+    )
+  }
+
+  async function startWith(contact: ChatContact) {
+    const existing = conversationWith(contact.userId)
+    if (existing) {
+      setActiveId(existing.id)
+      return
+    }
+    setStartingWith(contact.userId)
+    setStartError('')
+    try {
+      const created = await backendPost<Conversation>('/chat/conversations', {
+        userId: contact.userId,
+      })
+      setActiveId(created.id)
+      conversations.reload()
+    } catch (error) {
+      setStartError(backendErrorMessage(error, 'تعذّر بدء المحادثة'))
+    } finally {
+      setStartingWith('')
+    }
+  }
+
+  // «راسل مرشد المعسكر» من صفحة المعسكر يصل بـ`?with=<المرشد>`.
+  const withId = searchParams.get('with')
+  useEffect(() => {
+    if (!withId || conversations.loading || contacts.loading) return
+    const contact = contacts.data.find((row) => row.userId === withId)
+    const existing = conversationWith(withId)
+    if (existing) setActiveId(existing.id)
+    else if (contact) void startWith(contact)
+    else setStartError('لا تتيح علاقتك الحالية مراسلة هذا المرشد — تواصل مع الدعم.')
+    setSearchParams({}, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [withId, conversations.loading, contacts.loading])
+
+  const peerIds = new Set(
+    conversations.data.flatMap((conversation) =>
+      conversation.participants.map((p) => p.userId),
+    ),
+  )
+  const newContacts = contacts.data.filter((contact) => !peerIds.has(contact.userId))
 
   // تعليم المحادثة مقروءة عند فتحها — العدّاد يعكس ما لم يُقرأ فعلاً
   useEffect(() => {
@@ -959,6 +1020,42 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
       <p className="collab-muted">يمكن لإدارة إترا مراجعة المحادثات لضمان جودة الإرشاد والتواصل، بما فيها الرسائل المحذوفة.</p>
       <div className="collab-chat-layout">
         <Panel className="collab-chat-list">
+          {audience === 'student' && newContacts.length ? (
+            <div className="collab-chat-contacts" aria-label="ابدأ محادثة مع مرشدك">
+              <p className="collab-chat-contacts__title">ابدأ محادثة مع مرشدك</p>
+              {newContacts.map((contact) => (
+                <button
+                  key={contact.userId}
+                  type="button"
+                  className="collab-chat-contact"
+                  disabled={Boolean(startingWith)}
+                  onClick={() => void startWith(contact)}
+                >
+                  <Avatar
+                    name={contact.fullName}
+                    src={contact.avatarUrl ?? undefined}
+                    size="sm"
+                  />
+                  <div>
+                    <strong>{contact.fullName}</strong>
+                    <small>
+                      {contact.bootcamps.length
+                        ? `مرشد ${contact.bootcamps.join('، ')}`
+                        : 'مرشدك'}
+                    </small>
+                  </div>
+                  <span className="collab-chat-contact__cta">
+                    {startingWith === contact.userId ? 'جارٍ الفتح...' : 'مراسلة'}
+                  </span>
+                </button>
+              ))}
+              {startError ? (
+                <p className="collab-chat-error" role="alert">
+                  {startError}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           {conversations.data.length ? (
             conversations.data.map((conversation) => {
               const peer = conversation.participants.find((p) => p.userId !== user?.id)
@@ -1002,7 +1099,9 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
                 empty={
                   audience === 'mentor'
                     ? 'لا توجد محادثات بعد — ابدأ محادثة من صفحة «طلابي».'
-                    : 'لا توجد محادثات بعد — تصلك هنا حين يبدأها مرشدك أو فريق الدعم.'
+                    : newContacts.length
+                      ? 'لا توجد محادثات بعد — اختر مرشدك أعلاه لتبدأ.'
+                      : 'لا توجد محادثات بعد — تظهر هنا محادثاتك مع مرشد معسكرك وفريق الدعم.'
                 }
               />
               {audience === 'student' && !conversations.loading && !conversations.error ? (

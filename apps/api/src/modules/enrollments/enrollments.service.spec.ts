@@ -462,3 +462,31 @@ describe('roster failure boundaries', () => {
     );
   });
 });
+
+describe('EnrollmentsService.listMine — المعسكر المحذوف', () => {
+  it('يبقى في القائمة بتاريخ إزالته وبلا وصول', async () => {
+    const removedAt = new Date('2026-10-01T10:00:00Z');
+    const base = {
+      status: 'ACTIVE',
+      progressPercent: 40,
+      accessStartsAt: null,
+      expiresAt: null,
+      accessPolicyVersion: null,
+    };
+    const service = serviceWithPrisma({
+      enrollment: {
+        findMany: vi.fn().mockResolvedValue([
+          { ...base, id: 'e1', courseId: 'c1', course: { title: 'قائم', deletedAt: null } },
+          { ...base, id: 'e2', courseId: 'c2', course: { title: 'محذوف', deletedAt: removedAt } },
+        ]),
+      },
+    });
+
+    const [live, removed] = await service.listMine('student-1');
+
+    expect(live).toMatchObject({ hasAccess: true, courseRemovedAt: null });
+    expect(removed).toMatchObject({ hasAccess: false, courseRemovedAt: removedAt });
+    // الحقل يُنقل إلى مستوى التسجيل لا يُكرَّر داخل الدورة.
+    expect(removed!.course).toEqual({ title: 'محذوف' });
+  });
+});

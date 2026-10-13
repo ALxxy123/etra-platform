@@ -37,7 +37,7 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/student/bootcamps",
     role: "STUDENT",
     source: "apps/web/prototype/pages/studentBootcamps.tsx",
-    reads: ["/courses/bootcamps/mine/list"],
+    reads: ["/courses/bootcamps/mine/list", "/courses/bootcamps/mine/removed"],
     writes: [],
   },
   {
@@ -46,6 +46,7 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     source: "apps/web/prototype/pages/studentBootcamps.tsx",
     reads: [
       "/courses/bootcamps/mine/list",
+      "/courses/bootcamps/mine/removed",
       "/courses/bootcamps/:courseId/enrolled",
       "/courses/:courseId/structure",
       "/enrollments/:courseId/progress",
@@ -194,15 +195,15 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/student/chat",
     role: "STUDENT",
     source: "apps/web/prototype/pages/collaborationScreens.tsx",
-    reads: ["/chat/conversations"],
+    reads: ["/chat/conversations", "/chat/contacts"],
     writes: ["/chat/conversations", "/chat/conversations/:id/messages"],
   },
   {
     route: "/student/chat/:conversationId",
     role: "STUDENT",
     source: "apps/web/prototype/pages/collaborationScreens.tsx",
-    reads: ["/chat/conversations", "/chat/conversations/:id/messages"],
-    writes: ["/chat/conversations/:id/messages", "/chat/conversations/:id/read"],
+    reads: ["/chat/conversations", "/chat/conversations/:id/messages", "/chat/contacts"],
+    writes: ["/chat/conversations", "/chat/conversations/:id/messages", "/chat/conversations/:id/read"],
   },
   {
     route: "/student/notifications",

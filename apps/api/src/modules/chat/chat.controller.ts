@@ -31,6 +31,12 @@ export class ChatController {
     return this.chat.listMine(user);
   }
 
+  /** من يستطيع المستخدم أن يبدأ محادثة معه — للطالب: مرشدو معسكراته. */
+  @Get('contacts')
+  contacts(@CurrentUser() user: AuthUser) {
+    return this.chat.contacts(user);
+  }
+
   @Post('conversations')
   start(@CurrentUser() user: AuthUser, @Body() dto: StartConversationDto) {
     return this.chat.start(user, dto);

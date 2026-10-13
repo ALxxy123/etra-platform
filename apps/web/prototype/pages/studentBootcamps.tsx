@@ -63,6 +63,83 @@ type StudentBootcamp = Bootcamp & EnrollmentAccess;
 const NO_BOOTCAMPS: StudentBootcamp[] = [];
 const noRows = (rows: StudentBootcamp[]) => rows.length === 0;
 
+/**
+ * معسكر اشترك فيه الطالب ثم أزالته الإدارة. كان يختفي من «معسكراتي» بلا
+ * أثر فيظنّ من دفع أن اشتراكه ضاع؛ الآن يبقى بعنوانه وتاريخ إزالته.
+ */
+type RemovedBootcamp = {
+  courseId: string;
+  title: string;
+  enrolledAt: string;
+  removedAt: string | null;
+};
+
+const NO_REMOVED: RemovedBootcamp[] = [];
+const noRemoved = (rows: RemovedBootcamp[]) => rows.length === 0;
+
+function useRemovedBootcamps() {
+  return useBackendResource<RemovedBootcamp[]>({
+    path: "/courses/bootcamps/mine/removed",
+    initial: NO_REMOVED,
+    isEmpty: noRemoved,
+    errorMessage: "تعذّر تحميل المعسكرات المُزالة.",
+  });
+}
+
+function formatRemovedDate(value: string | null): string | null {
+  if (!value) return null;
+  return new Intl.DateTimeFormat("ar-SA", {
+    dateStyle: "long",
+    calendar: "gregory",
+    timeZone: "Asia/Riyadh",
+  }).format(new Date(value));
+}
+
+/** قسم «أُزيلت من المنصة» أسفل قائمة المعسكرات — لا يُرسم إن لم يوجد شيء. */
+function RemovedBootcampsSection({ rows }: { rows: RemovedBootcamp[] }) {
+  if (!rows.length) return null;
+  return (
+    <section
+      className="student-bootcamps__removed"
+      aria-labelledby="removed-bootcamps-title"
+    >
+      <h2 id="removed-bootcamps-title">معسكرات أزالتها الإدارة</h2>
+      <p>
+        هذه معسكرات كنت مشتركاً فيها ثم أُزيلت من المنصة، فلم يعد محتواها
+        متاحاً. اشتراكك فيها محفوظ في سجلّك، والدعم يجيبك عن الاسترداد أو
+        البديل.
+      </p>
+      <ul className="student-bootcamps__list">
+        {rows.map((row) => {
+          const removedOn = formatRemovedDate(row.removedAt);
+          return (
+            <li key={row.courseId}>
+              <Link
+                className="student-bootcamps__row is-removed"
+                to={`/student/bootcamps/${row.courseId}`}
+              >
+                <div className="student-bootcamps__row-copy">
+                  <h2>{row.title}</h2>
+                  <p>
+                    {removedOn
+                      ? `أُزيل من المنصة في ${removedOn}`
+                      : "أُزيل من المنصة"}
+                  </p>
+                </div>
+                <Badge tone="error">أُزيل المعسكر</Badge>
+                <span className="student-bootcamps__row-cta" aria-hidden>
+                  التفاصيل
+                  <ChevronLeft size={18} strokeWidth={2} />
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 /** قائمة معسكرات الطالب. */
 export function StudentBootcamps() {
   const bootcamps = useBackendResource<StudentBootcamp[]>({
@@ -71,6 +148,7 @@ export function StudentBootcamps() {
     isEmpty: noRows,
     errorMessage: "تعذّر تحميل معسكراتك.",
   });
+  const removed = useRemovedBootcamps();
 
   return (
     <section className="student-bootcamps">
@@ -82,7 +160,12 @@ export function StudentBootcamps() {
       <DashboardResourceState
         state={bootcamps}
         onRetry={bootcamps.retry}
-        emptyTitle="لم تشترك في أي معسكر بعد"
+        // «لم تشترك بعد» تكذّب قسم المعسكرات المُزالة أسفلها.
+        emptyTitle={
+          removed.data.length
+            ? "لا معسكر نشط في حسابك الآن"
+            : "لم تشترك في أي معسكر بعد"
+        }
         emptyDescription="المعسكرات المباشرة والمسجّلة التي تشترك فيها تظهر هنا فوراً."
         emptyAction={
           <Link
@@ -144,6 +227,7 @@ export function StudentBootcamps() {
           </ul>
         )}
       </DashboardResourceState>
+      <RemovedBootcampsSection rows={removed.data} />
     </section>
   );
 }
@@ -172,8 +256,9 @@ export function StudentBootcampDetail() {
     isEmpty: noRows,
     errorMessage: "تعذّر تحميل حالة الوصول.",
   });
+  const removed = useRemovedBootcamps();
 
-  if (mine.status === "loading") {
+  if (mine.status === "loading" || removed.status === "loading") {
     return (
       <section className="student-bootcamp">
         <DashboardResourceState state={mine} onRetry={mine.retry} emptyTitle="">
@@ -184,6 +269,12 @@ export function StudentBootcampDetail() {
   }
   // فشل قراءة القائمة لا يحجب المعسكر: الخادم يحرس الوصول في كل الأحوال.
   const enrollment = mine.data.find((row) => row.course.id === courseId) ?? null;
+  const removedRow = enrollment
+    ? null
+    : (removed.data.find((row) => row.courseId === courseId) ?? null);
+  if (removedRow) {
+    return <RemovedBootcampView bootcamp={removedRow} />;
+  }
   if (enrollment?.accessExpired) {
     return <ExpiredBootcampView bootcamp={enrollment} />;
   }
@@ -220,6 +311,46 @@ function CurrentBootcampDetail({
           data ? <EnrolledBootcampView bootcamp={data} access={access} /> : null
         }
       </DashboardResourceState>
+    </section>
+  );
+}
+
+/**
+ * معسكر أزالته الإدارة: كان رابطه يفتح «لم نجد هذا المعسكر ضمن اشتراكاتك»
+ * — جملة تتّهم الطالب بخطأ لم يرتكبه. هنا يُقال ما جرى وما بقي له.
+ */
+function RemovedBootcampView({ bootcamp }: { bootcamp: RemovedBootcamp }) {
+  const removedOn = formatRemovedDate(bootcamp.removedAt);
+  return (
+    <section className="student-bootcamp">
+      <Link className="student-bootcamp__back" to="/student/bootcamps">
+        معسكراتي ←
+      </Link>
+      <div className="student-bootcamp__expired is-removed" role="status">
+        <Badge tone="error">أُزيل المعسكر</Badge>
+        <h1>{bootcamp.title}</h1>
+        <p>
+          أزالت إدارة إترا هذا المعسكر من المنصة
+          {removedOn ? ` في ${removedOn}` : ""}، فتوقّف محتواه وجلساته. لم
+          يُحذف اشتراكك من سجلّك.
+        </p>
+        <ul className="student-bootcamp__preserved">
+          <li>فواتيرك متاحة كما هي.</li>
+          <li>الشهادات التي صدرت لك قابلة للتحميل والتحقق.</li>
+          <li>تواصل مع الدعم للاستفسار عن الاسترداد أو نقلك إلى معسكر بديل.</li>
+        </ul>
+        <div className="student-bootcamp__preserved-links">
+          <Link className="etra-btn etra-btn--primary etra-btn--sm" to="/student/support">
+            تواصل مع الدعم
+          </Link>
+          <Link className="etra-btn etra-btn--secondary etra-btn--sm" to="/student/invoices">
+            الفواتير
+          </Link>
+          <Link className="etra-btn etra-btn--secondary etra-btn--sm" to="/student/certificates">
+            الشهادات
+          </Link>
+        </div>
+      </div>
     </section>
   );
 }
@@ -381,6 +512,15 @@ function EnrolledBootcampView({
         */}
         {rangeAndMentor ? (
           <p className="student-bootcamp__range">{rangeAndMentor}</p>
+        ) : null}
+        {/* المشترك يبدأ المراسلة بنفسه — لا ينتظر أن يبدأها المرشد. */}
+        {bootcamp.mentor ? (
+          <Link
+            className="etra-btn etra-btn--secondary etra-btn--sm student-bootcamp__message-mentor"
+            to={`/student/chat?with=${bootcamp.mentor.id}`}
+          >
+            راسل مرشد المعسكر
+          </Link>
         ) : null}
         {/* ما اشتراه الطالب «معسكر إترا × جهة» — يراه في حسابه كما رآه قبل الشراء. */}
         {bootcamp.partners?.length ? (
