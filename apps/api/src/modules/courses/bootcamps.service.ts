@@ -430,6 +430,39 @@ export class BootcampsService {
   }
 
   /**
+   * معسكرات اشترك فيها الطالب ثم حذفتها الإدارة.
+   *
+   * `listMine` تستبعد المحذوف (لا محتوى ولا جلسات تُعرض له)، فكان المعسكر
+   * يختفي من «معسكراتي» بلا أثر ويظنّ من دفع أن اشتراكه ضاع. هذه القائمة
+   * تُبقيه ظاهراً بعنوانه وتاريخ إزالته فقط — لا رابط ولا محتوى.
+   *
+   * الشرط حالة التسجيل لا وجوده: من سُحب وصوله أو استُرد ماله قبل الحذف لم
+   * يفقد شيئاً بالحذف، فلا يُبلَّغ به.
+   */
+  async listRemovedForStudent(studentId: string) {
+    const rows = await this.prisma.enrollment.findMany({
+      where: {
+        studentId,
+        deletedAt: null,
+        status: { in: [...ACTIVE_ENROLLMENT_STATUSES] },
+        course: { kind: 'BOOTCAMP', deletedAt: { not: null } },
+      },
+      orderBy: { enrolledAt: 'desc' },
+      select: {
+        courseId: true,
+        enrolledAt: true,
+        course: { select: { title: true, deletedAt: true } },
+      },
+    });
+    return rows.map((row) => ({
+      courseId: row.courseId,
+      title: row.course.title,
+      enrolledAt: row.enrolledAt,
+      removedAt: row.course.deletedAt,
+    }));
+  }
+
+  /**
    * صفحة المعسكر للطالب المشترك: الجلسات بمواعيدها وتسجيلاتها ورابط الدخول.
    *
    * التسجيل يُعرض لكل من اشترى بلا شرط حضور — من فاتته الجلسة يتابعها، وهذا

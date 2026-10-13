@@ -377,6 +377,8 @@ export class EnrollmentsService {
         course: {
           select: {
             title: true,
+            // معسكر حذفته الإدارة يبقى في القائمة بحالته — لا يختفي بلا تفسير.
+            deletedAt: true,
             deliveryMode: true,
             level: true,
             durationMinutes: true,
@@ -394,10 +396,13 @@ export class EnrollmentsService {
       },
     });
     const now = new Date();
-    return rows.map((row) => ({
+    return rows.map(({ course: { deletedAt: courseRemovedAt, ...course }, ...row }) => ({
       ...row,
-      hasAccess: isActiveEnrollment(row, now),
+      course,
+      // المحذوف لا وصول إليه مهما كانت حالة التسجيل: كل مسار محتوى يستبعده.
+      hasAccess: !courseRemovedAt && isActiveEnrollment(row, now),
       accessExpired: hasAccessExpired(row, now),
+      courseRemovedAt,
     }));
   }
 

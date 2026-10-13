@@ -679,3 +679,66 @@ describe('CoursesService.remove — حذف المعسكر', () => {
     expect(repository.softDelete).toHaveBeenCalledWith('c1');
   });
 });
+
+/**
+ * حذف المعسكر كان صامتاً: يختفي من «معسكراتي» فيظنّ المشترك أن اشتراكه ضاع.
+ * المشتركون النشطون يُقرؤون قبل الحذف ويُبلَّغون بعده.
+ */
+describe('CoursesService.remove — إبلاغ المشتركين', () => {
+  function buildNotified(options: { notifyFails?: boolean } = {}) {
+    const repository = {
+      softDelete: vi.fn().mockResolvedValue({ id: 'c1', title: 'معسكر البيانات' }),
+    };
+    const access = {
+      ensureCanManageCourse: vi.fn().mockResolvedValue({ id: 'c1', status: 'PUBLISHED' }),
+    };
+    const prisma = {
+      enrollment: {
+        findMany: vi.fn().mockResolvedValue([{ studentId: 's1' }, { studentId: 's2' }]),
+      },
+    };
+    const notifications = {
+      createForUsers: options.notifyFails
+        ? vi.fn().mockRejectedValue(new Error('db down'))
+        : vi.fn().mockResolvedValue(2),
+    };
+    return {
+      service: new CoursesService(
+        repository as never,
+        access as never,
+        prisma as never,
+        notifications as never,
+      ),
+      repository,
+      prisma,
+      notifications,
+    };
+  }
+
+  it('يُشعر كل مشترك نشط باسم المعسكر المحذوف', async () => {
+    const { service, prisma, notifications } = buildNotified();
+
+    await service.remove('c1', admin);
+
+    expect(prisma.enrollment.findMany.mock.calls[0]![0].where).toMatchObject({
+      courseId: 'c1',
+      deletedAt: null,
+      status: { in: ['ACTIVE', 'COMPLETED'] },
+    });
+    expect(notifications.createForUsers).toHaveBeenCalledWith(
+      ['s1', 's2'],
+      expect.objectContaining({
+        type: 'COURSE_UPDATE',
+        message: expect.stringContaining('معسكر البيانات'),
+        data: { courseId: 'c1', reason: 'COURSE_REMOVED' },
+      }),
+    );
+  });
+
+  it('فشل الإشعار لا يُفشل الحذف', async () => {
+    const { service, repository } = buildNotified({ notifyFails: true });
+
+    await expect(service.remove('c1', admin)).resolves.toMatchObject({ id: 'c1' });
+    expect(repository.softDelete).toHaveBeenCalledWith('c1');
+  });
+});

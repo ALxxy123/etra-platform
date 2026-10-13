@@ -53,6 +53,11 @@ export class ChatService {
     }));
   }
 
+  /** المرشدون الذين يستطيع الطالب أن يبدأ مراسلتهم — راجع `studentContacts`. */
+  contacts(user: AuthUser) {
+    return this.access.studentContacts(user);
+  }
+
   /**
    * يفتح محادثة مع طرف، أو يعيد القائمة بينهما إن وُجدت.
    * إعادة استعمال المحادثة القائمة مقصودة: نسختان لنفس الطرفين تشتّتان السجل

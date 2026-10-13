@@ -70,6 +70,13 @@ export class CoursesController {
     return this.bootcamps.listMine(userId);
   }
 
+  /** معسكرات اشترك فيها الطالب ثم أزالتها الإدارة — تُعرض بحالتها لا تختفي */
+  @ApiBearerAuth()
+  @Get('bootcamps/mine/removed')
+  myRemovedBootcamps(@CurrentUser('id') userId: string) {
+    return this.bootcamps.listRemovedForStudent(userId);
+  }
+
   /** صفحة المعسكر بعد الشراء: الجلسات والتسجيلات ورابط الدخول */
   @ApiBearerAuth()
   @Get('bootcamps/:id/enrolled')

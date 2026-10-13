@@ -122,7 +122,8 @@ describe('عرض الصورة الرمزية', () => {
 
   it('الأسطح التي تقرأ `avatarUrl` تمرّره فعلاً', () => {
     for (const [file, count] of [
-      ['collaborationScreens.tsx', 4],
+      // …والخامسة: قائمة «ابدأ محادثة مع مرشدك».
+      ['collaborationScreens.tsx', 5],
       // بطاقة المقال، ورأسه، وبطاقة الكاتب، والتعليق.
       ['blogScreens.tsx', 4],
     ] as const) {

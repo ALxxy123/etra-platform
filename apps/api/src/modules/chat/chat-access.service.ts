@@ -19,6 +19,14 @@ type ConversationShape = {
   participants: Array<{ userId: string }>;
 };
 
+/** طرف يستطيع الطالب مراسلته، ومعسكراته المشتركة معه سبباً ظاهراً. */
+export type ChatContact = {
+  userId: string;
+  fullName: string;
+  avatarUrl: string | null;
+  bootcamps: string[];
+};
+
 const pairKey = (pair: MentorStudentPair) => `${pair.mentorId}:${pair.studentId}`;
 
 /** زوج مرشد↔طالب بين الطرفين، أو `null` إن لم يكونا كذلك. */
@@ -75,6 +83,63 @@ export class ChatAccessService {
     if (!related.has(pairKey(pair))) {
       throw new ForbiddenException('لا توجد علاقة إرشاد تتيح المراسلة');
     }
+  }
+
+  /**
+   * من يستطيع الطالب أن يبدأ محادثة معه الآن: مرشدو معسكراته النشطة ومرشده
+   * المُسنَد مباشرةً.
+   *
+   * الخادم كان يسمح للطالب ببدء المحادثة، لكن الواجهة لم تعرف مع من — فلا
+   * زرّ ولا قائمة، وينتظر الطالب أن يبدأ المرشد. هذه القائمة مجموعة جزئية
+   * مما تقبله `ensureCanStartWith` (والمعسكر المحذوف خارجها)، فكل اسم فيها
+   * يُفتح فعلاً.
+   */
+  async studentContacts(user: AuthUser): Promise<ChatContact[]> {
+    if (user.role !== ROLES.STUDENT) return [];
+    const [assigned, enrolled] = await Promise.all([
+      this.prisma.mentorStudent.findMany({
+        where: { studentId: user.id, deletedAt: null },
+        select: { mentorId: true },
+      }),
+      this.prisma.enrollment.findMany({
+        where: {
+          studentId: user.id,
+          mentorId: { not: null },
+          course: { deletedAt: null },
+          ...activeEnrollmentWhere(),
+        },
+        select: { mentorId: true, course: { select: { title: true } } },
+      }),
+    ]);
+
+    const bootcampsByMentor = new Map<string, string[]>();
+    for (const { mentorId } of assigned) {
+      if (!bootcampsByMentor.has(mentorId)) bootcampsByMentor.set(mentorId, []);
+    }
+    for (const row of enrolled) {
+      if (!row.mentorId) continue;
+      const titles = bootcampsByMentor.get(row.mentorId) ?? [];
+      titles.push(row.course.title);
+      bootcampsByMentor.set(row.mentorId, titles);
+    }
+    if (bootcampsByMentor.size === 0) return [];
+
+    const mentors = await this.prisma.user.findMany({
+      where: {
+        id: { in: [...bootcampsByMentor.keys()] },
+        role: ROLES.MENTOR,
+        deletedAt: null,
+        status: { not: 'SUSPENDED' },
+      },
+      select: { id: true, fullName: true, avatarUrl: true },
+      orderBy: { fullName: 'asc' },
+    });
+    return mentors.map((mentor) => ({
+      userId: mentor.id,
+      fullName: mentor.fullName,
+      avatarUrl: mentor.avatarUrl,
+      bootcamps: bootcampsByMentor.get(mentor.id) ?? [],
+    }));
   }
 
   /** الكتابة في محادثة قائمة: القاعدة نفسها، مفحوصةً الآن. */

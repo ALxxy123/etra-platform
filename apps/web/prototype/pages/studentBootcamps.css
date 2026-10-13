@@ -151,6 +151,51 @@
   font-size: 14px;
 }
 
+.student-bootcamp__message-mentor {
+  margin-top: 10px;
+}
+
+/* ── معسكرات أزالتها الإدارة ── */
+
+.student-bootcamps__removed {
+  margin-top: 32px;
+}
+
+.student-bootcamps__removed > h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: var(--fw-bold);
+}
+
+.student-bootcamps__removed > p {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  line-height: 1.8;
+}
+
+.student-bootcamps__row.is-removed {
+  background: var(--bg-section-gray);
+  border-style: dashed;
+}
+
+.student-bootcamps__row.is-removed h2 {
+  color: var(--text-secondary);
+}
+
+.student-bootcamps__row.is-removed .student-bootcamps__row-cta {
+  color: var(--text-secondary);
+}
+
+@media (max-width: 640px) {
+  /* بلا غلاف: النص يأخذ العمود الأول كاملاً. */
+  .student-bootcamps__row.is-removed {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "copy cta"
+      "badge cta";
+  }
+}
+
 /* ── معسكر انتهت مدة وصوله ── */
 
 .student-bootcamp__expired {

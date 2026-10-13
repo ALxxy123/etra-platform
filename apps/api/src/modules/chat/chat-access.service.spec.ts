@@ -180,3 +180,73 @@ describe('ChatAccessService.ensureCanStartWith', () => {
     await expect(access.ensureCanStartWith(STUDENT, 'mentor-1')).resolves.toBeUndefined();
   });
 });
+
+/**
+ * الطالب لم يكن يستطيع بدء محادثة مع مرشد معسكره — الخادم يسمح لكن الواجهة
+ * لا تعرف مع من. `studentContacts` هي تلك القائمة.
+ */
+describe('ChatAccessService.studentContacts', () => {
+  function buildContacts(options: {
+    assigned?: Array<{ mentorId: string }>;
+    enrolled?: Array<{ mentorId: string | null; course: { title: string } }>;
+    mentors?: Array<{ id: string; fullName: string; avatarUrl: string | null }>;
+  }) {
+    const prisma = {
+      mentorStudent: { findMany: vi.fn(async (_args: unknown) => options.assigned ?? []) },
+      enrollment: { findMany: vi.fn(async (_args: { where: unknown }) => options.enrolled ?? []) },
+      user: {
+        findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) =>
+          (options.mentors ?? []).filter((m) => where.id.in.includes(m.id)),
+        ),
+      },
+    };
+    return { access: new ChatAccessService(prisma as never), prisma };
+  }
+
+  it('يعيد مرشد المعسكر النشط مع عناوين معسكراته', async () => {
+    const { access, prisma } = buildContacts({
+      enrolled: [
+        { mentorId: 'mentor-1', course: { title: 'معسكر أ' } },
+        { mentorId: 'mentor-1', course: { title: 'معسكر ب' } },
+      ],
+      mentors: [{ id: 'mentor-1', fullName: 'رهف', avatarUrl: null }],
+    });
+
+    await expect(access.studentContacts(STUDENT)).resolves.toEqual([
+      { userId: 'mentor-1', fullName: 'رهف', avatarUrl: null, bootcamps: ['معسكر أ', 'معسكر ب'] },
+    ]);
+    // المعسكر المحذوف والتسجيل غير النشط خارج القائمة.
+    expect(prisma.enrollment.findMany.mock.calls[0]![0].where).toMatchObject({
+      studentId: 'student-1',
+      course: { deletedAt: null },
+      deletedAt: null,
+      status: { in: ['ACTIVE', 'COMPLETED'] },
+    });
+  });
+
+  it('يشمل المرشد المُسنَد مباشرةً بلا معسكر', async () => {
+    const { access } = buildContacts({
+      assigned: [{ mentorId: 'mentor-2' }],
+      mentors: [{ id: 'mentor-2', fullName: 'سارة', avatarUrl: null }],
+    });
+
+    await expect(access.studentContacts(STUDENT)).resolves.toEqual([
+      { userId: 'mentor-2', fullName: 'سارة', avatarUrl: null, bootcamps: [] },
+    ]);
+  });
+
+  it('لا يعيد شيئاً لغير الطالب ولا يستعلم', async () => {
+    const { access, prisma } = buildContacts({});
+
+    await expect(access.studentContacts(MENTOR)).resolves.toEqual([]);
+    expect(prisma.enrollment.findMany).not.toHaveBeenCalled();
+  });
+
+  it('كل اسم في القائمة تقبله ensureCanStartWith', async () => {
+    const { access } = build({
+      enrolled: [{ mentorId: 'mentor-1', studentId: 'student-1' }],
+    });
+
+    await expect(access.ensureCanStartWith(STUDENT, 'mentor-1')).resolves.toBeUndefined();
+  });
+});
