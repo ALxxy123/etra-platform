@@ -629,8 +629,8 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
   {
     route: "/admin/support",
     role: "ADMIN",
-    source: "apps/web/prototype/pages/adminOperations.tsx",
-    reads: ["/support/admin/tickets"],
+    source: "apps/web/prototype/pages/admin/SupportWorkspace.tsx",
+    reads: ["/support/admin/tickets", "/support/admin/summary", "/support/admin/staff", "/support/tickets/:id", "/support/admin/tickets/:id/requester", "/support/admin/tickets/:id/requester/:section"],
     writes: ["/support/tickets/:id/messages", "/support/admin/tickets/:id"],
   },
   {
