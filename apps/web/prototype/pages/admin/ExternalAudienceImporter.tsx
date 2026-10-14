@@ -1,5 +1,10 @@
 import { useMemo, useRef, useState } from "react";
-import type { Workbook } from "exceljs";
+import {
+  emailColumnIndex,
+  readExternalWorkbook,
+  suggestedSheetIndex,
+  type ExternalImportSheet,
+} from "./externalExcelWorkbook";
 import { Button } from "../../components/Button/Button";
 import { SelectField } from "../../components/InputField/InputField";
 import {
@@ -19,7 +24,7 @@ export function ExternalAudienceImporter({
   recipients: ExternalRecipient[];
   onChange: (rows: ExternalRecipient[]) => void;
 }) {
-  const [workbook, setWorkbook] = useState<Workbook | null>(null);
+  const [workbook, setWorkbook] = useState<ExternalImportSheet[] | null>(null);
   const [sheetIndex, setSheetIndex] = useState(0);
   const [emailColumn, setEmailColumn] = useState(-1);
   const [nameColumn, setNameColumn] = useState(-1);
@@ -28,20 +33,11 @@ export function ExternalAudienceImporter({
   const [error, setError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const rows = useMemo(() => {
-    const sheet = workbook?.worksheets[sheetIndex];
+    const sheet = workbook?.[sheetIndex];
     if (!sheet) return [];
-    if (sheet.rowCount > 2001 || sheet.columnCount > 100) return null;
-    const values: string[][] = [];
-    for (let i = 1; i <= sheet.rowCount; i++) {
-      const row: string[] = [];
-      for (let j = 1; j <= sheet.columnCount; j++) {
-        const cell = sheet.getRow(i).getCell(j);
-        // لا تُنفّذ الصيغ ولا تُستخدم نتائجها في عناوين البريد.
-        row.push(cell.formula ? "" : cell.text);
-      }
-      values.push(row);
-    }
-    return values;
+    if (sheet.rows.length > 2001 || sheet.rows.some((row) => row.length > 100))
+      return null;
+    return sheet.rows;
   }, [workbook, sheetIndex]);
   const preview = useMemo(() => {
     if (!rows || emailColumn < 0) return null;
@@ -52,20 +48,11 @@ export function ExternalAudienceImporter({
     }
   }, [rows, emailColumn, nameColumn]);
 
-  function guess(sheet: Workbook["worksheets"][number]) {
-    const headers = Array.from(
-      { length: Math.min(sheet.columnCount, 100) },
-      (_, i) =>
-        sheet
-          .getRow(1)
-          .getCell(i + 1)
-          .text.trim(),
-    );
-    setEmailColumn(
-      headers.findIndex((value) =>
-        /email|e-mail|إيميل|ايميل|البريد/i.test(value),
-      ),
-    );
+  function guess(sheet: ExternalImportSheet) {
+    const headers = (sheet.rows[0] ?? [])
+      .slice(0, 100)
+      .map((value) => value.trim());
+    setEmailColumn(emailColumnIndex(headers));
     setNameColumn(headers.findIndex((value) => /name|اسم/i.test(value)));
   }
 
@@ -78,17 +65,20 @@ export function ExternalAudienceImporter({
         throw new Error("استخدم ملف Excel بصيغة .xlsx.");
       if (file.size > 2 * 1024 * 1024)
         throw new Error("حجم الملف يجب ألا يتجاوز ٢ ميجابايت.");
-      const Excel = await excel();
-      const book = new Excel.Workbook();
-      await book.xlsx.load(await file.arrayBuffer());
-      if (!book.worksheets.length)
-        throw new Error("الملف لا يحتوي على أوراق بيانات.");
+      const book = await readExternalWorkbook(await file.arrayBuffer());
+      if (!book.length) throw new Error("الملف لا يحتوي على أوراق بيانات.");
+      const selected = suggestedSheetIndex(book);
       setWorkbook(book);
-      setSheetIndex(0);
+      setSheetIndex(selected);
       setFileName(file.name);
-      guess(book.worksheets[0]!);
+      guess(book[selected]!);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "تعذّر قراءة الملف.");
+      setError(
+        err instanceof Error &&
+          /استخدم ملف|حجم الملف|أوراق بيانات/.test(err.message)
+          ? err.message
+          : "تعذّر قراءة ملف Excel. تأكد أنه ملف .xlsx سليم، أو أعد حفظه بصيغة Excel ثم حاول مجدداً.",
+      );
     } finally {
       setBusy(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -170,11 +160,11 @@ export function ExternalAudienceImporter({
             onChange={(e) => {
               const index = Number(e.target.value);
               setSheetIndex(index);
-              guess(workbook.worksheets[index]!);
+              guess(workbook[index]!);
             }}
           >
-            {workbook.worksheets.map((sheet, i) => (
-              <option key={sheet.id} value={i}>
+            {workbook.map((sheet, i) => (
+              <option key={i} value={i}>
                 {sheet.name}
               </option>
             ))}
@@ -183,6 +173,12 @@ export function ExternalAudienceImporter({
             <p role="alert">الورقة تتجاوز ٢٬٠٠٠ صف بيانات أو ١٠٠ عمود.</p>
           ) : (
             <>
+              {rows.length <= 1 && (
+                <p role="status">
+                  هذه الورقة لا تحتوي على بيانات مستلمين. اختر ورقة أخرى أو أضف
+                  الأسماء والإيميلات تحت العناوين.
+                </p>
+              )}
               <div className="ann-two-fields">
                 <SelectField
                   label="عمود البريد الإلكتروني"
