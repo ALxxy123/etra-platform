@@ -45,10 +45,20 @@ const optionalText = (max: number) =>
     .transform((value) => (value.length ? value : null))
     .nullable();
 
+export const externalAnnouncementRecipientsSchema = z.array(z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+  fullName: z.string().trim().max(100).default(''),
+})).max(2000).refine(
+  (rows) => new Set(rows.map((row) => row.email)).size === rows.length,
+  'القائمة تحتوي على إيميلات مكررة',
+);
+
 const contentFields = {
   title: z.string().trim().min(3).max(200),
   body: z.string().trim().min(3).max(5000),
   audience,
+  externalAudience: z.boolean(),
+  externalRecipients: externalAnnouncementRecipientsSchema,
   expiresAt: z.coerce.date().nullable(),
   notifyInApp: z.boolean(),
   sendEmail: z.boolean(),
@@ -73,6 +83,8 @@ export const createAnnouncementSchema = z
     title: contentFields.title,
     body: contentFields.body,
     audience: audience.default(ANNOUNCEMENT_AUDIENCE.ALL),
+    externalAudience: z.boolean().default(false),
+    externalRecipients: externalAnnouncementRecipientsSchema.default([]),
     expiresAt: z.coerce.date().optional(),
     notifyInApp: z.boolean().default(true),
     sendEmail: z.boolean().default(false),
@@ -123,6 +135,8 @@ export type ScheduleAnnouncementInput = z.infer<typeof scheduleAnnouncementSchem
 
 /** معاينة الجمهور قبل الحفظ — نفس حقول الاستهداف في الإعلان. */
 export const announcementAudiencePreviewSchema = z.object({
+  externalAudience: z.boolean().default(false),
+  externalRecipients: externalAnnouncementRecipientsSchema.default([]),
   audience: audience.default(ANNOUNCEMENT_AUDIENCE.ALL),
   featuredCourseId: z.string().uuid().nullable().optional(),
   excludeEnrolled: z.boolean().default(true),

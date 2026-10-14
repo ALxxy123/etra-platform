@@ -17,6 +17,8 @@ export type Role = 'STUDENT' | 'MENTOR' | 'ADMIN' | 'AMBASSADOR'
 /** يدخل بحساب تجريبي — كما يحفظ `saveBackendSession` الجلسة بعد الدخول. */
 export async function signIn(context: BrowserContext, role: Role) {
   await context.addInitScript((role) => {
+    // إطار معاينة البريد معزول؛ الجلسة تخص صفحة التطبيق وحدها.
+    if (window.top !== window) return;
     sessionStorage.setItem('etra-auth', '1')
     sessionStorage.setItem('etra-access-token', 'browser-test-fixture')
     sessionStorage.setItem(

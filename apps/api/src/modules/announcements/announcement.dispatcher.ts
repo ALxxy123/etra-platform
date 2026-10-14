@@ -1,16 +1,20 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
-import type { Announcement, AnnouncementDeliveryStatus, Prisma } from '@prisma/client';
-import { PrismaService } from '../../database/prisma/prisma.service';
-import { MailService } from '../mail/mail.service';
-import { webOrigin } from '../mail/mail.templates';
-import { LifecycleService } from '../lifecycle/lifecycle.service';
-import { announcementEmail } from './announcement.template';
+import { BadRequestException, Injectable, Logger } from "@nestjs/common";
+import { Cron, CronExpression } from "@nestjs/schedule";
+import type {
+  Announcement,
+  AnnouncementDeliveryStatus,
+  Prisma,
+} from "@prisma/client";
+import { PrismaService } from "../../database/prisma/prisma.service";
+import { MailService } from "../mail/mail.service";
+import { webOrigin } from "../mail/mail.templates";
+import { LifecycleService } from "../lifecycle/lifecycle.service";
+import { announcementEmail } from "./announcement.template";
 import {
   AnnouncementScheduleChangedError,
   AnnouncementsService,
   toEmailContent,
-} from './announcements.service';
+} from "./announcements.service";
 
 /** ما يُحجز في كل دورة — ٣٠٠ رسالة في الدقيقة كحدّ أعلى، لا يخنق المزوّد. */
 const BATCH = 100;
@@ -23,7 +27,9 @@ const MAX_ATTEMPTS = 3;
 type Claimed = {
   id: string;
   announcementId: string;
-  userId: string;
+  userId: string | null;
+  recipientEmail: string | null;
+  recipientName: string | null;
   attempts: number;
 };
 
@@ -57,7 +63,7 @@ export class AnnouncementDispatcher {
     private readonly announcements: AnnouncementsService,
   ) {}
 
-  @Cron('*/20 * * * * *', { name: 'announcement-outbox' })
+  @Cron("*/20 * * * * *", { name: "announcement-outbox" })
   async process(): Promise<number> {
     if (this.running || !this.mail.isConfigured) return 0;
     this.running = true;
@@ -67,7 +73,10 @@ export class AnnouncementDispatcher {
       if (!claimed.length) return 0;
 
       const touched = new Set<string>();
-      for (const [announcementId, rows] of groupBy(claimed, (row) => row.announcementId)) {
+      for (const [announcementId, rows] of groupBy(
+        claimed,
+        (row) => row.announcementId,
+      )) {
         touched.add(announcementId);
         await this.dispatchGroup(announcementId, rows);
       }
@@ -82,13 +91,15 @@ export class AnnouncementDispatcher {
   }
 
   /** ينشر ما حان موعده. المطالبة الذرّية في `publish` تمنع النشر المزدوج. */
-  @Cron(CronExpression.EVERY_MINUTE, { name: 'announcement-scheduler' })
+  @Cron(CronExpression.EVERY_MINUTE, { name: "announcement-scheduler" })
   async publishDue(now = new Date()): Promise<number> {
     if (this.scheduling) return 0;
     this.scheduling = true;
     let published = 0;
     try {
-      for (const { id, scheduledAt } of await this.announcements.dueScheduled(now)) {
+      for (const { id, scheduledAt } of await this.announcements.dueScheduled(
+        now,
+      )) {
         if (!scheduledAt) continue;
         try {
           await this.announcements.publish(id, {}, scheduledAt);
@@ -106,7 +117,9 @@ export class AnnouncementDispatcher {
             });
           }
           // عطل عابر في القاعدة يبقي الموعد للمحاولة التالية.
-          this.logger.error(`تعذّر نشر الإعلان المجدول ${id}: ${String(error)}`);
+          this.logger.error(
+            `تعذّر نشر الإعلان المجدول ${id}: ${String(error)}`,
+          );
         }
       }
     } finally {
@@ -118,22 +131,28 @@ export class AnnouncementDispatcher {
   /** صفٌّ انتهى عقده وهو «يُرسَل» — ربما قُبلت رسالته، فلا يُعاد. */
   private async recoverLeases(): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
-      const where = { status: 'SENDING' as const, nextAttemptAt: { lt: new Date() } };
+      const where = {
+        status: "SENDING" as const,
+        nextAttemptAt: { lt: new Date() },
+      };
       const expired = await tx.announcementDelivery.findMany({
         where,
         select: { announcementId: true },
-        distinct: ['announcementId'],
+        distinct: ["announcementId"],
       });
       if (!expired.length) return;
       await tx.announcementDelivery.updateMany({
         where,
         data: {
-          status: 'FAILED',
-          lastError: 'انقطع العامل أثناء الإرسال — ربما وصلت، فلم تُعَد',
+          status: "FAILED",
+          lastError: "انقطع العامل أثناء الإرسال — ربما وصلت، فلم تُعَد",
         },
       });
       // الحالة والعدّادات تُحفظ معاً، حتى إذا لم تُحجز أي رسالة جديدة بعدها.
-      await this.refreshCounters(expired.map((row) => row.announcementId), tx);
+      await this.refreshCounters(
+        expired.map((row) => row.announcementId),
+        tx,
+      );
     });
   }
 
@@ -150,19 +169,37 @@ export class AnnouncementDispatcher {
           ORDER BY "createdAt", id
           FOR UPDATE SKIP LOCKED
           LIMIT ${BATCH})
-      RETURNING id, "announcementId", "userId", attempts`;
+      RETURNING id, "announcementId", "userId", "recipientEmail", "recipientName", attempts`;
   }
 
-  private async dispatchGroup(announcementId: string, rows: Claimed[]): Promise<void> {
+  private async dispatchGroup(
+    announcementId: string,
+    rows: Claimed[],
+  ): Promise<void> {
     const announcement = await this.prisma.announcement.findUnique({
       where: { id: announcementId },
     });
     // حُذف الإعلان بين الحجز والإرسال — صفوفه حُذفت معه (Cascade).
     if (!announcement) return;
 
+    const userIds = rows.flatMap((row) => (row.userId ? [row.userId] : []));
+    const externalRows = rows.filter(
+      (row) => !row.userId && row.recipientEmail,
+    );
+    const external = externalRows.length
+      ? await this.announcements.externalAudiencePreview(
+          externalRows.map((row) => ({
+            email: row.recipientEmail!,
+            fullName: row.recipientName ?? "",
+          })),
+        )
+      : null;
+    const eligibleEmails = new Set(
+      external?.eligible.map((row) => row.email) ?? [],
+    );
     const [users, optedOut, card] = await Promise.all([
       this.prisma.user.findMany({
-        where: { id: { in: rows.map((row) => row.userId) } },
+        where: { id: { in: userIds } },
         select: {
           id: true,
           email: true,
@@ -172,7 +209,7 @@ export class AnnouncementDispatcher {
           emailVerifiedAt: true,
         },
       }),
-      this.lifecycle.newsOptedOut(rows.map((row) => row.userId)),
+      this.lifecycle.newsOptedOut(userIds),
       this.announcements.featuredCard(announcement.featuredCourseId),
     ]);
     const byId = new Map(users.map((user) => [user.id, user]));
@@ -183,7 +220,14 @@ export class AnnouncementDispatcher {
       outcomes.push(
         ...(await Promise.all(
           chunk.map((row) =>
-            this.sendOne(row, byId.get(row.userId), optedOut, announcement, card),
+            this.sendOne(
+              row,
+              row.userId ? byId.get(row.userId) : undefined,
+              optedOut,
+              announcement,
+              card,
+              eligibleEmails,
+            ),
           ),
         )),
       );
@@ -193,11 +237,11 @@ export class AnnouncementDispatcher {
     await Promise.all(
       outcomes.map((outcome) =>
         this.prisma.announcementDelivery.updateMany({
-          where: { id: outcome.id, status: 'SENDING' },
+          where: { id: outcome.id, status: "SENDING" },
           data: {
             status: outcome.status,
             lastError: outcome.lastError,
-            ...(outcome.status === 'SENT' ? { sentAt: now } : {}),
+            ...(outcome.status === "SENT" ? { sentAt: now } : {}),
             ...(outcome.retryAt ? { nextAttemptAt: outcome.retryAt } : {}),
           },
         }),
@@ -218,42 +262,71 @@ export class AnnouncementDispatcher {
       | undefined,
     optedOut: Set<string>,
     announcement: Announcement,
-    card: Awaited<ReturnType<AnnouncementsService['featuredCard']>>,
+    card: Awaited<ReturnType<AnnouncementsService["featuredCard"]>>,
+    eligibleEmails: Set<string>,
   ): Promise<Outcome> {
-    if (!user || user.deletedAt || user.status !== 'ACTIVE' || !user.emailVerifiedAt) {
-      return { id: row.id, status: 'SKIPPED', lastError: 'الحساب غير نشط أو البريد غير مؤكَّد' };
+    const external = !row.userId && Boolean(row.recipientEmail);
+    if (external && !eligibleEmails.has(row.recipientEmail!)) {
+      return {
+        id: row.id,
+        status: "SKIPPED",
+        lastError: "أوقف المستلم البريد أو سجّل في المنصة",
+      };
     }
-    if (optedOut.has(row.userId)) {
-      return { id: row.id, status: 'SKIPPED', lastError: 'أوقف المستخدم بريد الإعلانات' };
+    if (
+      !external &&
+      (!user ||
+        user.deletedAt ||
+        user.status !== "ACTIVE" ||
+        !user.emailVerifiedAt)
+    ) {
+      return {
+        id: row.id,
+        status: "SKIPPED",
+        lastError: "الحساب غير نشط أو البريد غير مؤكَّد",
+      };
+    }
+    if (row.userId && optedOut.has(row.userId)) {
+      return {
+        id: row.id,
+        status: "SKIPPED",
+        lastError: "أوقف المستخدم بريد الإعلانات",
+      };
     }
 
     let accepted: boolean;
     try {
       accepted = await this.mail.send(
         announcementEmail({
-          to: user.email,
+          to: external ? row.recipientEmail! : user!.email,
           content: toEmailContent(announcement),
-          recipientName: user.fullName,
+          recipientName: external ? row.recipientName : user!.fullName,
           bootcamp: card,
           webOrigin: webOrigin(),
-          unsubscribeUrl: this.lifecycle.unsubscribeUrl(row.userId, 'news'),
+          unsubscribeUrl: external
+            ? this.announcements.externalUnsubscribeUrl(row.recipientEmail!)
+            : this.lifecycle.unsubscribeUrl(row.userId!, "news"),
         }),
         { throwOnUncertain: true },
       );
     } catch (error) {
       return {
         id: row.id,
-        status: 'FAILED',
+        status: "FAILED",
         lastError: `خطأ ملتبس من المزوّد — ربما وصلت، فلم تُعَد: ${String(error).slice(0, 200)}`,
       };
     }
-    if (accepted) return { id: row.id, status: 'SENT', lastError: null };
+    if (accepted) return { id: row.id, status: "SENT", lastError: null };
     if (row.attempts >= MAX_ATTEMPTS) {
-      return { id: row.id, status: 'FAILED', lastError: 'رفض المزوّد الرسالة بعد استنفاد المحاولات' };
+      return {
+        id: row.id,
+        status: "FAILED",
+        lastError: "رفض المزوّد الرسالة بعد استنفاد المحاولات",
+      };
     }
     return {
       id: row.id,
-      status: 'PENDING',
+      status: "PENDING",
       lastError: `رفض المزوّد المحاولة ${row.attempts}`,
       retryAt: new Date(Date.now() + row.attempts * 2 * 60 * 1000),
     };
@@ -266,7 +339,7 @@ export class AnnouncementDispatcher {
   ): Promise<void> {
     for (const id of ids) {
       const counts = await db.announcementDelivery.groupBy({
-        by: ['status'],
+        by: ["status"],
         where: { announcementId: id },
         _count: { _all: true },
       });
@@ -274,7 +347,10 @@ export class AnnouncementDispatcher {
         counts.find((row) => row.status === status)?._count._all ?? 0;
       await db.announcement.updateMany({
         where: { id },
-        data: { emailedCount: count('SENT'), emailFailedCount: count('FAILED') },
+        data: {
+          emailedCount: count("SENT"),
+          emailFailedCount: count("FAILED"),
+        },
       });
     }
   }

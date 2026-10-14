@@ -41,6 +41,8 @@ async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap');
 
   app.setGlobalPrefix('api');
+  // قوائم Excel محدودة بـ٢٬٠٠٠ صف؛ حد أكبر محصور بطلبات إدارة الإعلانات.
+  app.use('/api/announcements/admin', express.json({ limit: '2mb' }));
   // عنوان العميل الحقيقي خلف الوسطاء — يقرؤه حدّ المعدّل. الشرح في `trust-proxy.ts`.
   app
     .getHttpAdapter()

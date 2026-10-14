@@ -1,3 +1,4 @@
+import type { ExternalRecipient } from "./externalAudienceImport";
 /**
  * منطق استوديو الإعلانات النقيّ — بلا React، فيُختبر وحده.
  */
@@ -6,6 +7,8 @@ export type AnnouncementDraft = {
   title: string;
   body: string;
   audience: string;
+  externalAudience?: boolean;
+  externalRecipients?: ExternalRecipient[];
   notifyInApp: boolean;
   sendEmail: boolean;
   imageUrls: string[];
@@ -44,6 +47,8 @@ export function payloadFrom(draft: AnnouncementDraft) {
     title: draft.title.trim(),
     body: draft.body.trim(),
     audience: draft.audience,
+    externalAudience: draft.externalAudience ?? false,
+    externalRecipients: draft.externalRecipients ?? [],
     notifyInApp: draft.notifyInApp,
     sendEmail: draft.sendEmail,
     imageUrls: draft.imageUrls,

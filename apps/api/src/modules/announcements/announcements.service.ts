@@ -1,31 +1,37 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import {
+  externalRecipients,
+  externalUnsubscribeToken,
+  verifyExternalUnsubscribeToken,
+  type ExternalRecipient,
+} from "./external-marketing";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import {
   BadRequestException,
   Injectable,
   Logger,
   NotFoundException,
-} from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import type { Announcement, Prisma, Role } from '@prisma/client';
-import { ANNOUNCEMENT_AUDIENCE, ROLES } from '@etra/constants';
+} from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import type { Announcement, Prisma, Role } from "@prisma/client";
+import { ANNOUNCEMENT_AUDIENCE, ROLES } from "@etra/constants";
 import type {
   AnnouncementAudiencePreviewInput,
   CreateAnnouncementInput,
   PublishAnnouncementInput,
   UpdateAnnouncementInput,
-} from '@etra/validators';
-import { PrismaService } from '../../database/prisma/prisma.service';
-import { resolveCspHosts } from '../../config/security-headers';
-import { MailService } from '../mail/mail.service';
-import { webOrigin } from '../mail/mail.templates';
-import { LifecycleService } from '../lifecycle/lifecycle.service';
-import { BootcampsService } from '../courses/bootcamps.service';
-import { activeEnrollmentWhere } from '../enrollments/enrollment-active';
+} from "@etra/validators";
+import { PrismaService } from "../../database/prisma/prisma.service";
+import { resolveCspHosts } from "../../config/security-headers";
+import { MailService } from "../mail/mail.service";
+import { webOrigin } from "../mail/mail.templates";
+import { LifecycleService } from "../lifecycle/lifecycle.service";
+import { BootcampsService } from "../courses/bootcamps.service";
+import { activeEnrollmentWhere } from "../enrollments/enrollment-active";
 import {
   announcementEmail,
   type AnnouncementEmailContent,
   type FeaturedBootcampCard,
-} from './announcement.template';
+} from "./announcement.template";
 
 /** مدة رابط المعاينة — تكفي جلسة تحرير، ولا يبقى الرابط صالحاً إن تسرّب. */
 const PREVIEW_TTL_MS = 30 * 60 * 1000;
@@ -39,7 +45,7 @@ export class AnnouncementScheduleChangedError extends Error {}
 
 export type AnnouncementTarget = Pick<
   Announcement,
-  'audience' | 'featuredCourseId' | 'excludeEnrolled'
+  "audience" | "featuredCourseId" | "excludeEnrolled"
 >;
 
 type Recipient = {
@@ -51,28 +57,24 @@ type Recipient = {
 
 /** حالة الإعلان كما تعرضها لوحة الأدمن — مشتقّة لا مخزّنة. */
 export type AnnouncementState =
-  | 'DRAFT'
-  | 'SCHEDULED'
-  | 'SENDING'
-  | 'SENT'
-  | 'EXPIRED';
+  "DRAFT" | "SCHEDULED" | "SENDING" | "SENT" | "EXPIRED";
 
 export function announcementState(
   a: Pick<
     Announcement,
-    | 'isPublished'
-    | 'scheduledAt'
-    | 'expiresAt'
-    | 'emailQueuedCount'
-    | 'emailedCount'
-    | 'emailFailedCount'
+    | "isPublished"
+    | "scheduledAt"
+    | "expiresAt"
+    | "emailQueuedCount"
+    | "emailedCount"
+    | "emailFailedCount"
   > & { pendingDeliveries?: number },
   now = new Date(),
 ): AnnouncementState {
-  if (!a.isPublished) return a.scheduledAt ? 'SCHEDULED' : 'DRAFT';
-  if ((a.pendingDeliveries ?? 0) > 0) return 'SENDING';
-  if (a.expiresAt && a.expiresAt <= now) return 'EXPIRED';
-  return 'SENT';
+  if (!a.isPublished) return a.scheduledAt ? "SCHEDULED" : "DRAFT";
+  if ((a.pendingDeliveries ?? 0) > 0) return "SENDING";
+  if (a.expiresAt && a.expiresAt <= now) return "EXPIRED";
+  return "SENT";
 }
 
 @Injectable()
@@ -103,7 +105,7 @@ export class AnnouncementsService {
         OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
         audience: { in: audiencesForRole(role) },
       },
-      orderBy: { publishedAt: 'desc' },
+      orderBy: { publishedAt: "desc" },
       take: 20,
       select: {
         id: true,
@@ -122,7 +124,7 @@ export class AnnouncementsService {
 
   async listForAdmin() {
     const rows = await this.prisma.announcement.findMany({
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
       take: 100,
       include: {
         createdBy: { select: { fullName: true } },
@@ -135,6 +137,9 @@ export class AnnouncementsService {
       const pendingDeliveries = pending.get(row.id) ?? 0;
       return {
         ...row,
+        externalRecipients: undefined,
+        externalRecipientCount: Array.isArray(row.externalRecipients)
+          ? row.externalRecipients.length : 0,
         pendingDeliveries,
         state: announcementState({ ...row, pendingDeliveries }, now),
       };
@@ -149,7 +154,7 @@ export class AnnouncementsService {
         featuredCourse: { select: { id: true, title: true, slug: true } },
       },
     });
-    if (!row) throw new NotFoundException('الإعلان غير موجود');
+    if (!row) throw new NotFoundException("الإعلان غير موجود");
     const pendingDeliveries = (await this.pendingDeliveries([id])).get(id) ?? 0;
     return {
       ...row,
@@ -160,6 +165,7 @@ export class AnnouncementsService {
 
   async create(input: CreateAnnouncementInput, createdById?: string) {
     const { publish, ...content } = input;
+    this.assertExternalChannels(content);
     await this.assertContent(content);
     const announcement = await this.prisma.announcement.create({
       data: {
@@ -183,19 +189,23 @@ export class AnnouncementsService {
     const current = await this.getOrThrow(id);
     if (current.isPublished) {
       throw new BadRequestException(
-        'لا يُعدَّل إعلان منشور — انسخه إلى مسودّة جديدة أو أنهِ عرضه',
+        "لا يُعدَّل إعلان منشور — انسخه إلى مسودّة جديدة أو أنهِ عرضه",
       );
     }
     const merged = { ...current, ...input };
+    this.assertExternalChannels(merged);
     if (Boolean(merged.ctaLabel) !== Boolean(merged.ctaUrl)) {
-      throw new BadRequestException('زرّ الدعوة يحتاج نصّاً ورابطاً معاً');
+      throw new BadRequestException("زرّ الدعوة يحتاج نصّاً ورابطاً معاً");
     }
     await this.assertContent(input);
     if (current.scheduledAt && merged.sendEmail) this.assertMailConfigured();
-    return this.prisma.announcement.update({
-      where: { id },
-      data: input as Prisma.AnnouncementUpdateInput,
+    const changed = await this.prisma.announcement.updateMany({
+      where: { id, isPublished: false, updatedAt: current.updatedAt },
+      data: input as Prisma.AnnouncementUpdateManyMutationInput,
     });
+    if (!changed.count)
+      throw new BadRequestException("تغيّرت المسودة؛ أعد تحميلها قبل التعديل");
+    return this.getOrThrow(id);
   }
 
   async remove(id: string): Promise<{ deleted: true }> {
@@ -213,6 +223,8 @@ export class AnnouncementsService {
         title: source.title,
         body: source.body,
         audience: source.audience,
+        externalAudience: source.externalAudience,
+        externalRecipients: source.externalRecipients as Prisma.InputJsonValue,
         notifyInApp: source.notifyInApp,
         sendEmail: source.sendEmail,
         imageUrls: source.imageUrls,
@@ -232,7 +244,7 @@ export class AnnouncementsService {
   async endDisplay(id: string) {
     const current = await this.getOrThrow(id);
     if (!current.isPublished) {
-      throw new BadRequestException('الإعلان لم يُنشر بعد');
+      throw new BadRequestException("الإعلان لم يُنشر بعد");
     }
     return this.prisma.announcement.update({
       where: { id },
@@ -242,32 +254,37 @@ export class AnnouncementsService {
 
   async schedule(id: string, at: Date) {
     const current = await this.getOrThrow(id);
-    if (current.isPublished) throw new BadRequestException('الإعلان منشور مسبقاً');
+    if (current.isPublished)
+      throw new BadRequestException("الإعلان منشور مسبقاً");
     const ahead = at.getTime() - Date.now();
     if (ahead < MIN_SCHEDULE_AHEAD_MS) {
-      throw new BadRequestException('اختر موعداً بعد دقيقتين على الأقل — أو أرسل الآن');
+      throw new BadRequestException(
+        "اختر موعداً بعد دقيقتين على الأقل — أو أرسل الآن",
+      );
     }
     if (ahead > MAX_SCHEDULE_AHEAD_MS) {
-      throw new BadRequestException('أبعد موعد للجدولة ٩٠ يوماً');
+      throw new BadRequestException("أبعد موعد للجدولة ٩٠ يوماً");
     }
     this.assertChannels(current);
+    await this.assertExternalReady(current);
     if (current.sendEmail) this.assertMailConfigured();
     const scheduled = await this.prisma.announcement.updateMany({
       where: { id, isPublished: false },
       data: { scheduledAt: at },
     });
-    if (!scheduled.count) throw new BadRequestException('الإعلان منشور مسبقاً');
+    if (!scheduled.count) throw new BadRequestException("الإعلان منشور مسبقاً");
     return this.getOrThrow(id);
   }
 
   async unschedule(id: string) {
     const current = await this.getOrThrow(id);
-    if (current.isPublished) throw new BadRequestException('الإعلان منشور مسبقاً');
+    if (current.isPublished)
+      throw new BadRequestException("الإعلان منشور مسبقاً");
     const cancelled = await this.prisma.announcement.updateMany({
       where: { id, isPublished: false },
       data: { scheduledAt: null },
     });
-    if (!cancelled.count) throw new BadRequestException('الإعلان منشور مسبقاً');
+    if (!cancelled.count) throw new BadRequestException("الإعلان منشور مسبقاً");
     return this.getOrThrow(id);
   }
 
@@ -293,14 +310,23 @@ export class AnnouncementsService {
       throw new AnnouncementScheduleChangedError();
     }
     if (announcement.isPublished) {
-      throw new BadRequestException('الإعلان منشور مسبقاً');
+      throw new BadRequestException("الإعلان منشور مسبقاً");
     }
     const sendEmail = input.sendEmail ?? announcement.sendEmail;
     this.assertChannels({ ...announcement, sendEmail });
+    await this.assertExternalReady({ ...announcement, sendEmail });
     if (sendEmail) this.assertMailConfigured();
 
-    const recipients = await this.resolveRecipients(announcement);
+    const recipients = announcement.externalAudience
+      ? []
+      : await this.resolveRecipients(announcement);
+    const external = announcement.externalAudience
+      ? await this.externalAudiencePreview(
+          externalRecipients(announcement.externalRecipients),
+        )
+      : null;
     const mailable = sendEmail ? await this.mailable(recipients) : [];
+    const externalMailable = external?.eligible ?? [];
 
     const published = await this.prisma.$transaction(
       async (tx) => {
@@ -309,6 +335,7 @@ export class AnnouncementsService {
           where: {
             id,
             isPublished: false,
+            updatedAt: announcement.updatedAt,
             ...(expectedSchedule ? { scheduledAt: expectedSchedule } : {}),
           },
           data: {
@@ -320,7 +347,7 @@ export class AnnouncementsService {
         });
         if (claimed.count === 0) {
           if (expectedSchedule) throw new AnnouncementScheduleChangedError();
-          throw new BadRequestException('الإعلان منشور مسبقاً');
+          throw new BadRequestException("الإعلان منشور مسبقاً");
         }
 
         // createMany بدل الخدمة: البثّ قد يشمل آلاف المستخدمين، وإدراج صف صف
@@ -329,9 +356,9 @@ export class AnnouncementsService {
           await tx.notification.createMany({
             data: recipients.map((user) => ({
               userId: user.id,
-              type: 'SYSTEM' as const,
+              type: "SYSTEM" as const,
               title: announcement.title,
-              message: announcement.body.replace(/\*\*/g, '').slice(0, 500),
+              message: announcement.body.replace(/\*\*/g, "").slice(0, 500),
               data: {
                 announcementId: announcement.id,
                 ...(announcement.ctaUrl ? { link: announcement.ctaUrl } : {}),
@@ -341,7 +368,20 @@ export class AnnouncementsService {
         }
         if (mailable.length > 0) {
           await tx.announcementDelivery.createMany({
-            data: mailable.map((user) => ({ announcementId: id, userId: user.id })),
+            data: mailable.map((user) => ({
+              announcementId: id,
+              userId: user.id,
+            })),
+            skipDuplicates: true,
+          });
+        }
+        if (externalMailable.length) {
+          await tx.announcementDelivery.createMany({
+            data: externalMailable.map((recipient) => ({
+              announcementId: id,
+              recipientEmail: recipient.email,
+              recipientName: recipient.fullName,
+            })),
             skipDuplicates: true,
           });
         }
@@ -349,7 +389,7 @@ export class AnnouncementsService {
           where: { id },
           data: {
             notifiedCount: announcement.notifyInApp ? recipients.length : 0,
-            emailQueuedCount: mailable.length,
+            emailQueuedCount: mailable.length + externalMailable.length,
           },
         });
       },
@@ -357,7 +397,7 @@ export class AnnouncementsService {
     );
 
     this.logger.log(
-      `نُشر الإعلان ${id}: ${published.notifiedCount} إشعار، ${mailable.length} بريد في صندوق الإرسال`,
+      `نُشر الإعلان ${id}: ${published.notifiedCount} إشعار، ${published.emailQueuedCount} بريد في صندوق الإرسال`,
     );
     return published;
   }
@@ -367,13 +407,29 @@ export class AnnouncementsService {
    * الأرقام نفسها التي سيستعملها النشر، لا تقدير.
    */
   async audiencePreview(input: AnnouncementAudiencePreviewInput) {
+    if (input.externalAudience) {
+      const { eligible, optedOut, registered } =
+        await this.externalAudiencePreview(input.externalRecipients);
+      return {
+        recipients: input.externalRecipients.length,
+        emailable: eligible.length,
+        optedOut,
+        registered,
+        unverified: 0,
+        mailConfigured: this.mail.isConfigured,
+      };
+    }
     const recipients = await this.resolveRecipients({
       audience: input.audience,
       featuredCourseId: input.featuredCourseId ?? null,
       excludeEnrolled: input.excludeEnrolled,
     });
-    const optedOut = await this.lifecycle.newsOptedOut(recipients.map((user) => user.id));
-    const unverified = recipients.filter((user) => !user.emailVerifiedAt).length;
+    const optedOut = await this.lifecycle.newsOptedOut(
+      recipients.map((user) => user.id),
+    );
+    const unverified = recipients.filter(
+      (user) => !user.emailVerifiedAt,
+    ).length;
     const emailable = recipients.filter(
       (user) => user.emailVerifiedAt && !optedOut.has(user.id),
     ).length;
@@ -444,39 +500,48 @@ export class AnnouncementsService {
   previewToken(id: string, adminId: string, now = Date.now()) {
     const payload = Buffer.from(
       JSON.stringify({ a: id, u: adminId, exp: now + PREVIEW_TTL_MS }),
-    ).toString('base64url');
+    ).toString("base64url");
     return {
       token: `${payload}.${this.sign(payload)}`,
       expiresAt: new Date(now + PREVIEW_TTL_MS),
     };
   }
 
-  verifyPreviewToken(token: string, now = Date.now()): { announcementId: string; adminId: string } {
+  verifyPreviewToken(
+    token: string,
+    now = Date.now(),
+  ): { announcementId: string; adminId: string } {
     try {
-      if (!token || token.length > 1024) throw new Error('length');
-      const [payload, signature, extra] = token.split('.');
-      if (!payload || !signature || extra !== undefined) throw new Error('shape');
-      const expected = Buffer.from(this.sign(payload), 'base64url');
-      const actual = Buffer.from(signature, 'base64url');
-      if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
-        throw new Error('signature');
+      if (!token || token.length > 1024) throw new Error("length");
+      const [payload, signature, extra] = token.split(".");
+      if (!payload || !signature || extra !== undefined)
+        throw new Error("shape");
+      const expected = Buffer.from(this.sign(payload), "base64url");
+      const actual = Buffer.from(signature, "base64url");
+      if (
+        actual.length !== expected.length ||
+        !timingSafeEqual(actual, expected)
+      ) {
+        throw new Error("signature");
       }
-      const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      const parsed = JSON.parse(
+        Buffer.from(payload, "base64url").toString("utf8"),
+      ) as {
         a?: unknown;
         u?: unknown;
         exp?: unknown;
       };
       if (
-        typeof parsed.a !== 'string' ||
-        typeof parsed.u !== 'string' ||
-        typeof parsed.exp !== 'number' ||
+        typeof parsed.a !== "string" ||
+        typeof parsed.u !== "string" ||
+        typeof parsed.exp !== "number" ||
         parsed.exp <= now
       ) {
-        throw new Error('payload');
+        throw new Error("payload");
       }
       return { announcementId: parsed.a, adminId: parsed.u };
     } catch {
-      throw new BadRequestException('رابط المعاينة غير صالح أو انتهت مدته');
+      throw new BadRequestException("رابط المعاينة غير صالح أو انتهت مدته");
     }
   }
 
@@ -485,11 +550,14 @@ export class AnnouncementsService {
     const { announcementId, adminId } = this.verifyPreviewToken(token);
     const [announcement, admin] = await Promise.all([
       this.getOrThrow(announcementId),
-      this.prisma.user.findUnique({ where: { id: adminId }, select: { fullName: true } }),
+      this.prisma.user.findUnique({
+        where: { id: adminId },
+        select: { fullName: true },
+      }),
     ]);
     const card = await this.featuredCard(announcement.featuredCourseId);
     const message = announcementEmail({
-      to: 'preview@etra.sa',
+      to: "preview@etra.sa",
       content: toEmailContent(announcement),
       recipientName: admin?.fullName,
       bootcamp: card,
@@ -497,7 +565,7 @@ export class AnnouncementsService {
       unsubscribeUrl: `${webOrigin()}/student/email-preferences`,
     });
     // الروابط تُفتح في نافذة جديدة لا داخل الإطار.
-    return message.html.replace('<head>', '<head>\n  <base target="_blank" />');
+    return message.html.replace("<head>", '<head>\n  <base target="_blank" />');
   }
 
   // ─────────────────────── مشتركة مع المُرسِل والمُجدوِل ───────────────────────
@@ -506,18 +574,24 @@ export class AnnouncementsService {
    * الجمهور: الحسابات النشطة في الدور المستهدف، ناقص من يملك وصولاً نشطاً إلى
    * المعسكر المروَّج (لا نبيع لأحد ما اشتراه).
    */
-  async resolveRecipients(target: AnnouncementTarget, now = new Date()): Promise<Recipient[]> {
+  async resolveRecipients(
+    target: AnnouncementTarget,
+    now = new Date(),
+  ): Promise<Recipient[]> {
     return this.prisma.user.findMany({
       where: {
         deletedAt: null,
-        status: 'ACTIVE',
+        status: "ACTIVE",
         ...(target.audience === ANNOUNCEMENT_AUDIENCE.ALL
           ? {}
           : { role: roleForAudience(target.audience) }),
         ...(target.featuredCourseId && target.excludeEnrolled
           ? {
               enrollments: {
-                none: { courseId: target.featuredCourseId, ...activeEnrollmentWhere(now) },
+                none: {
+                  courseId: target.featuredCourseId,
+                  ...activeEnrollmentWhere(now),
+                },
               },
             }
           : {}),
@@ -532,12 +606,18 @@ export class AnnouncementsService {
    * كلمة المرور والفواتير أيضاً.
    */
   async mailable(recipients: Recipient[]): Promise<Recipient[]> {
-    const optedOut = await this.lifecycle.newsOptedOut(recipients.map((user) => user.id));
-    return recipients.filter((user) => user.emailVerifiedAt && !optedOut.has(user.id));
+    const optedOut = await this.lifecycle.newsOptedOut(
+      recipients.map((user) => user.id),
+    );
+    return recipients.filter(
+      (user) => user.emailVerifiedAt && !optedOut.has(user.id),
+    );
   }
 
   /** بطاقة المعسكر المروَّج بحالته الآن — `null` إن لم يعد منشوراً. */
-  async featuredCard(courseId: string | null): Promise<FeaturedBootcampCard | null> {
+  async featuredCard(
+    courseId: string | null,
+  ): Promise<FeaturedBootcampCard | null> {
     if (!courseId) return null;
     const bootcamp = (await this.bootcamps.listPublished()).find(
       (row) => row.course.id === courseId,
@@ -553,7 +633,9 @@ export class AnnouncementsService {
       mentorName: bootcamp.mentor?.fullName ?? null,
       isFree: course.isFree || Number(course.price) === 0,
       price: Number(course.price),
-      compareAtPrice: course.compareAtPrice ? Number(course.compareAtPrice) : null,
+      compareAtPrice: course.compareAtPrice
+        ? Number(course.compareAtPrice)
+        : null,
       seatsLeft: bootcamp.seatsLeft,
       enrollmentOpen: bootcamp.enrollmentOpen,
     };
@@ -564,7 +646,7 @@ export class AnnouncementsService {
     return this.prisma.announcement.findMany({
       where: { isPublished: false, scheduledAt: { lte: now } },
       select: { id: true, scheduledAt: true },
-      orderBy: { scheduledAt: 'asc' },
+      orderBy: { scheduledAt: "asc" },
       take: 10,
     });
   }
@@ -575,11 +657,94 @@ export class AnnouncementsService {
 
   // ─────────────────────────────── داخلية ───────────────────────────────
 
+  async externalAudiencePreview(rows: ExternalRecipient[]) {
+    if (!rows.length) return { eligible: [], optedOut: 0, registered: 0 };
+    const emails = rows.map((row) => row.email);
+    const [stops, users] = await Promise.all([
+      this.prisma.externalMarketingOptOut.findMany({
+        where: { email: { in: emails } },
+        select: { email: true },
+      }),
+      this.prisma.user.findMany({
+        where: { email: { in: emails, mode: "insensitive" } },
+        select: { email: true },
+      }),
+    ]);
+    const blocked = new Set(stops.map((row) => row.email));
+    const registered = new Set(users.map((row) => row.email.toLowerCase()));
+    return {
+      eligible: rows.filter(
+        (row) => !blocked.has(row.email) && !registered.has(row.email),
+      ),
+      optedOut: rows.filter((row) => blocked.has(row.email)).length,
+      registered: rows.filter(
+        (row) => registered.has(row.email) && !blocked.has(row.email),
+      ).length,
+    };
+  }
+
+  externalUnsubscribeUrl(email: string) {
+    const token = externalUnsubscribeToken(
+      email,
+      this.config.getOrThrow<string>("JWT_ACCESS_SECRET"),
+    );
+    return (
+      webOrigin() +
+      "/email/unsubscribe?source=external&token=" +
+      encodeURIComponent(token)
+    );
+  }
+
+  checkExternalUnsubscribe(token: string) {
+    return verifyExternalUnsubscribeToken(
+      token,
+      this.config.getOrThrow<string>("JWT_ACCESS_SECRET"),
+    );
+  }
+
+  async unsubscribeExternal(token: string) {
+    const email = this.checkExternalUnsubscribe(token);
+    await this.prisma.externalMarketingOptOut.upsert({
+      where: { email },
+      create: { email },
+      update: {},
+    });
+    return { unsubscribed: true };
+  }
+
+  private assertExternalChannels(a: {
+    externalAudience?: boolean;
+    notifyInApp: boolean;
+    sendEmail: boolean;
+  }) {
+    if (a.externalAudience && (a.notifyInApp || !a.sendEmail)) {
+      throw new BadRequestException(
+        "الجمهور الخارجي يستقبل البريد فقط؛ فعّل البريد وأوقف إشعار المنصة",
+      );
+    }
+  }
+
+  private async assertExternalReady(a: Announcement) {
+    this.assertExternalChannels(a);
+    if (a.externalAudience) {
+      const result = await this.externalAudiencePreview(
+        externalRecipients(a.externalRecipients),
+      );
+      if (!result.eligible.length)
+        throw new BadRequestException(
+          "أضف قائمة بها مستلم مؤهل واحد على الأقل",
+        );
+    }
+  }
+
   private async pendingDeliveries(ids: string[]): Promise<Map<string, number>> {
     if (!ids.length) return new Map();
     const rows = await this.prisma.announcementDelivery.groupBy({
-      by: ['announcementId'],
-      where: { announcementId: { in: ids }, status: { in: ['PENDING', 'SENDING'] } },
+      by: ["announcementId"],
+      where: {
+        announcementId: { in: ids },
+        status: { in: ["PENDING", "SENDING"] },
+      },
       _count: { _all: true },
     });
     return new Map(rows.map((row) => [row.announcementId, row._count._all]));
@@ -598,7 +763,9 @@ export class AnnouncementsService {
       const allowed = new Set(resolveCspHosts(process.env).img);
       for (const url of input.imageUrls) {
         if (!allowed.has(new URL(url).origin)) {
-          throw new BadRequestException('ارفع الصور من المنصة — روابط المواقع الأخرى غير مقبولة');
+          throw new BadRequestException(
+            "ارفع الصور من المنصة — روابط المواقع الأخرى غير مقبولة",
+          );
         }
       }
     }
@@ -606,43 +773,51 @@ export class AnnouncementsService {
       const course = await this.prisma.course.findFirst({
         where: {
           id: input.featuredCourseId,
-          kind: 'BOOTCAMP',
-          status: 'PUBLISHED',
+          kind: "BOOTCAMP",
+          status: "PUBLISHED",
           deletedAt: null,
         },
         select: { id: true },
       });
-      if (!course) throw new BadRequestException('المعسكر المختار غير منشور');
+      if (!course) throw new BadRequestException("المعسكر المختار غير منشور");
     }
   }
 
-  private assertChannels(a: { notifyInApp: boolean; sendEmail: boolean }): void {
+  private assertChannels(a: {
+    notifyInApp: boolean;
+    sendEmail: boolean;
+  }): void {
     if (!a.notifyInApp && !a.sendEmail) {
-      throw new BadRequestException('اختر قناة واحدة على الأقل: داخل المنصة أو البريد');
+      throw new BadRequestException(
+        "اختر قناة واحدة على الأقل: داخل المنصة أو البريد",
+      );
     }
   }
 
   private assertMailConfigured(): void {
     if (!this.mail.isConfigured) {
       throw new BadRequestException(
-        'مزوّد البريد غير مضبوط على الخادم — أطفئ قناة البريد أو اضبط المزوّد',
+        "مزوّد البريد غير مضبوط على الخادم — أطفئ قناة البريد أو اضبط المزوّد",
       );
     }
   }
 
   /** مفتاح مشتقّ من سرّ JWT بوسم خاص — لا يصلح توقيعه لغرض آخر. */
   private sign(payload: string): string {
-    const key = createHmac('sha256', this.config.getOrThrow<string>('JWT_ACCESS_SECRET'))
-      .update('etra:announcement-preview:v1')
+    const key = createHmac(
+      "sha256",
+      this.config.getOrThrow<string>("JWT_ACCESS_SECRET"),
+    )
+      .update("etra:announcement-preview:v1")
       .digest();
-    return createHmac('sha256', key).update(payload).digest('base64url');
+    return createHmac("sha256", key).update(payload).digest("base64url");
   }
 
   private async getOrThrow(id: string): Promise<Announcement> {
     const announcement = await this.prisma.announcement.findUnique({
       where: { id },
     });
-    if (!announcement) throw new NotFoundException('الإعلان غير موجود');
+    if (!announcement) throw new NotFoundException("الإعلان غير موجود");
     return announcement;
   }
 }
@@ -673,7 +848,7 @@ function audiencesForRole(role: string) {
 }
 
 function roleForAudience(audience: string): Role {
-  if (audience === ANNOUNCEMENT_AUDIENCE.MENTORS) return 'MENTOR';
-  if (audience === ANNOUNCEMENT_AUDIENCE.AMBASSADORS) return 'AMBASSADOR';
-  return 'STUDENT';
+  if (audience === ANNOUNCEMENT_AUDIENCE.MENTORS) return "MENTOR";
+  if (audience === ANNOUNCEMENT_AUDIENCE.AMBASSADORS) return "AMBASSADOR";
+  return "STUDENT";
 }
