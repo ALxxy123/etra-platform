@@ -23,7 +23,8 @@ describe('مسارات رسائل الرحلة وتحكّماتها', () => {
   it('الإيقاف من البريد يتطلب تأكيداً صريحاً — فتح الرابط لا يغيّر شيئاً', () => {
     expect(routes).toContain('path="email/unsubscribe"')
     expect(pages).toContain('backendGet<UnsubscribeCheck>')
-    expect(pages).toContain("backendPost('/lifecycle/unsubscribe'")
+    expect(pages).toContain("external ? '/announcements/external-unsubscribe' : '/lifecycle/unsubscribe'")
+    expect(pages).toContain('backendPost(unsubscribePath, { token }, false)')
     expect(pages).toContain('تأكيد الإيقاف')
   })
 

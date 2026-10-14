@@ -408,3 +408,11 @@
   .ann-actionbar { bottom: 8px; padding: 10px 12px; }
   .ann-summary__stats > div { flex: 1 1 120px; min-width: 0; }
 }
+.ann-import { display: grid; gap: 14px; padding: 18px; border: 1px solid var(--border-default); border-radius: 12px; }
+.ann-import p { margin: 0; line-height: 1.8; }
+.ann-import__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ann-import__table { overflow-x: auto; }
+.ann-import table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ann-import caption { text-align: start; padding: 8px 0; color: var(--text-muted); }
+.ann-import th, .ann-import td { text-align: start; padding: 10px; border-bottom: 1px solid var(--border-default); overflow-wrap: anywhere; }
+.ann-import th { background: var(--bg-table-header); }

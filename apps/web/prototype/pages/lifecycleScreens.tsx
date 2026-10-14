@@ -137,6 +137,8 @@ type UnsubscribeCheck = { valid: true; key: PreferenceKey }
 export function PublicUnsubscribePage() {
   const [params] = useSearchParams()
   const token = params.get('token') ?? ''
+  const external = params.get('source') === 'external'
+  const unsubscribePath = external ? '/announcements/external-unsubscribe' : '/lifecycle/unsubscribe'
   const [check, setCheck] = useState<UnsubscribeCheck | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'saving' | 'done' | 'invalid' | 'error'>(
     token ? 'loading' : 'invalid',
@@ -145,7 +147,7 @@ export function PublicUnsubscribePage() {
   useEffect(() => {
     if (!token) return
     let cancelled = false
-    backendGet<UnsubscribeCheck>(`/lifecycle/unsubscribe?token=${encodeURIComponent(token)}`, false)
+    backendGet<UnsubscribeCheck>(`${unsubscribePath}?token=${encodeURIComponent(token)}`, false)
       .then((data) => {
         if (cancelled) return
         setCheck(data)
@@ -155,12 +157,12 @@ export function PublicUnsubscribePage() {
     return () => {
       cancelled = true
     }
-  }, [token])
+  }, [token, unsubscribePath])
 
   async function confirm() {
     setState('saving')
     try {
-      await backendPost('/lifecycle/unsubscribe', { token }, false)
+      await backendPost(unsubscribePath, { token }, false)
       setState('done')
     } catch {
       setState('error')
@@ -178,28 +180,24 @@ export function PublicUnsubscribePage() {
           <>
             <MailX size={30} aria-hidden />
             <h1>الرابط غير صالح أو انتهت مدته</h1>
-            <p>يمكنك تعديل الرسائل التي تصلك في أي وقت من تفضيلات البريد داخل حسابك.</p>
-            <Button to="/student/email-preferences">افتح تفضيلات البريد</Button>
+            <p>{external ? "افتح رابط إلغاء الاشتراك الموجود في البريد الذي وصلك." : "يمكنك تعديل الرسائل التي تصلك في أي وقت من تفضيلات البريد داخل حسابك."}</p>
+            {!external && <Button to="/student/email-preferences">افتح تفضيلات البريد</Button>}
           </>
         ) : state === 'done' ? (
           <>
             <MailCheck size={30} aria-hidden />
             <h1>أُوقفت «{title}»</h1>
             <p>
-              لن تصلك هذه الرسائل بالبريد بعد الآن. رسائل الأمان والخدمة لحسابك تبقى كما هي، ويمكنك
-              إعادة التفعيل متى شئت.
+              {external ? "لن تصلك حملات إترا المرسلة إلى القوائم الخارجية بعد الآن، حتى عند إعادة استيراد بريدك." : "لن تصلك هذه الرسائل بالبريد بعد الآن. يمكنك تعديل تفضيلاتك داخل حسابك."}
             </p>
-            <Button variant="secondary" to="/student/email-preferences">
-              تفضيلات البريد
-            </Button>
+            {!external && <Button variant="secondary" to="/student/email-preferences">تفضيلات البريد</Button>}
           </>
         ) : (
           <>
             <BellRing size={30} aria-hidden />
             <h1>إيقاف «{title}»</h1>
             <p>
-              ستتوقف رسائل «{title}» عن الوصول إلى بريدك. لن يتأثّر أي شيء آخر في حسابك، ولا رسائل
-              الأمان والخدمة.
+              {external ? "أكد إيقاف الحملات الإعلانية المرسلة إلى بريدك من قوائم إترا الخارجية. لا تحتاج إلى حساب لإلغاء الاشتراك." : `ستتوقف رسائل «${title}» عن الوصول إلى بريدك. لن تتأثر رسائل الأمان والخدمة.`}
             </p>
             {state === 'error' ? (
               <p className="lifecycle-notice is-error" role="alert">

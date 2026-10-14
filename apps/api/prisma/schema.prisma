@@ -1930,6 +1930,9 @@ model Announcement {
   title         String
   body          String
   audience      AnnouncementAudience @default(ALL)
+  /// جمهور خارجي محفوظ مع المسودة؛ لا تُنشأ له حسابات.
+  externalAudience Boolean @default(false)
+  externalRecipients Json @default("[]")
   isPublished   Boolean              @default(false)
   publishedAt   DateTime?
   expiresAt     DateTime?
@@ -2000,7 +2003,9 @@ enum AnnouncementDeliveryStatus {
 model AnnouncementDelivery {
   id             String                     @id @default(uuid()) @db.Uuid
   announcementId String                     @db.Uuid
-  userId         String                     @db.Uuid
+  userId         String?                    @db.Uuid
+  recipientEmail String?
+  recipientName  String?
   status         AnnouncementDeliveryStatus @default(PENDING)
   attempts       Int                        @default(0)
   /// موعد المحاولة التالية بعد رفض — وانتهاء عقد الحجز أثناء الإرسال.
@@ -2012,11 +2017,20 @@ model AnnouncementDelivery {
   updatedAt DateTime @updatedAt
 
   announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
-  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([announcementId, userId])
+  @@unique([announcementId, recipientEmail])
   @@index([status, nextAttemptAt])
   @@map("announcement_deliveries")
+}
+
+/// إيقاف دائم لبريد الجمهور الخارجي، لا يُلغيه إعادة استيراد الملف.
+model ExternalMarketingOptOut {
+  email String @id
+  createdAt DateTime @default(now())
+
+  @@map("external_marketing_opt_outs")
 }
 
 // ============================================================================

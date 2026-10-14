@@ -1,3 +1,5 @@
+import { ExternalAudienceImporter } from "./ExternalAudienceImporter";
+import type { ExternalRecipient } from "./externalAudienceImport";
 import {
   AlertTriangle,
   ArrowDown,
@@ -71,6 +73,8 @@ type AdminAnnouncement = {
   title: string;
   body: string;
   audience: string;
+  externalAudience: boolean;
+  externalRecipients?: ExternalRecipient[];
   isPublished: boolean;
   publishedAt: string | null;
   expiresAt: string | null;
@@ -102,6 +106,7 @@ type AudiencePreview = {
   emailable: number;
   optedOut: number;
   unverified: number;
+  registered?: number;
   mailConfigured: boolean;
 };
 
@@ -136,6 +141,7 @@ const STATE_BADGES: Record<
 };
 
 const EMPTY: AdminAnnouncement[] = [];
+const EMPTY_EXTERNAL: ExternalRecipient[] = [];
 const NO_BOOTCAMPS: PublishedBootcamp[] = [];
 
 function stateOf(row: AdminAnnouncement): AnnouncementState {
@@ -152,6 +158,8 @@ function draftFrom(
     title: row?.title ?? "",
     body: row?.body ?? "",
     audience: row?.audience ?? "ALL",
+    externalAudience: row?.externalAudience ?? false,
+    externalRecipients: row?.externalRecipients ?? [],
     notifyInApp: row?.notifyInApp ?? defaults.notifyInApp,
     sendEmail: row?.sendEmail ?? defaults.sendEmail,
     imageUrls: row?.imageUrls ?? [],
@@ -288,6 +296,19 @@ function AnnouncementList({
     }
   }
 
+  async function open(row: AdminAnnouncement) {
+    if (!row.externalAudience) return onOpen(row);
+    setBusy(row.id);
+    setError(null);
+    try {
+      onOpen(await backendGet<AdminAnnouncement>(`/announcements/admin/${row.id}`));
+    } catch (err) {
+      setError(backendErrorMessage(err, "تعذّر تحميل قائمة المستلمين."));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
     <Container>
       <PageHeader
@@ -329,7 +350,7 @@ function AnnouncementList({
                 key={row.id}
                 row={row}
                 busy={busy === row.id}
-                onOpen={() => onOpen(row)}
+                onOpen={() => void open(row)}
                 onDuplicate={() => void duplicate(row)}
                 onEnd={() =>
                   void act(
@@ -431,7 +452,7 @@ function AnnouncementCard({
           </button>
         </h3>
         <p className="ann-card__meta">
-          <Users size={14} aria-hidden /> {AUDIENCE_LABELS[row.audience] ?? row.audience}
+          <Users size={14} aria-hidden /> {row.externalAudience ? "قائمة Excel" : AUDIENCE_LABELS[row.audience] ?? row.audience}
           {row.featuredCourse ? <> · يروّج لـ«{row.featuredCourse.title}»</> : null}
         </p>
 
@@ -635,6 +656,7 @@ function AnnouncementEditor({
     if (draft.title.trim().length < 3) list.push("العنوان (٣ أحرف على الأقل)");
     if (draft.body.trim().length < 3) list.push("المحتوى (٣ أحرف على الأقل)");
     if (!draft.notifyInApp && !draft.sendEmail) list.push("قناة واحدة على الأقل");
+    if (draft.externalAudience && !draft.externalRecipients?.length) list.push("قائمة مستلمين من Excel");
     const cta = ctaProblem(draft);
     if (cta) list.push("زرّ الدعوة");
     return list;
@@ -855,7 +877,15 @@ function AnnouncementEditor({
 
               <Card className="ann-section">
                 <SectionTitle step="٤" title="الجمهور والقنوات" />
-                <SelectField
+                <SelectField label="مصدر الجمهور" value={draft.externalAudience ? "external" : "platform"}
+                  onChange={(e) => update(e.target.value === "external"
+                    ? { externalAudience: true, notifyInApp: false, sendEmail: true }
+                    : { externalAudience: false })}>
+                  <option value="platform">المسجلون في المنصة</option>
+                  <option value="external">جمهور من ملف Excel</option>
+                </SelectField>
+                {draft.externalAudience ? <ExternalAudienceImporter recipients={draft.externalRecipients ?? []}
+                  onChange={(externalRecipients) => update({ externalRecipients })} /> : <SelectField
                   label="الجمهور"
                   value={draft.audience}
                   onChange={(e) => update({ audience: e.target.value })}
@@ -864,11 +894,12 @@ function AnnouncementEditor({
                   <option value="STUDENTS">الطلاب</option>
                   <option value="MENTORS">المرشدون</option>
                   <option value="AMBASSADORS">السفراء</option>
-                </SelectField>
+                </SelectField>}
                 <div className="ann-channels">
                   <label className={`ann-channel${draft.notifyInApp ? " is-on" : ""}`}>
                     <input
                       type="checkbox"
+                      disabled={draft.externalAudience}
                       checked={draft.notifyInApp}
                       onChange={(e) => update({ notifyInApp: e.target.checked })}
                     />
@@ -881,6 +912,7 @@ function AnnouncementEditor({
                   <label className={`ann-channel${draft.sendEmail ? " is-on" : ""}`}>
                     <input
                       type="checkbox"
+                      disabled={draft.externalAudience}
                       checked={draft.sendEmail}
                       onChange={(e) => update({ sendEmail: e.target.checked })}
                     />
@@ -892,6 +924,8 @@ function AnnouncementEditor({
                   </label>
                 </div>
                 <AudienceCounter
+                  externalAudience={draft.externalAudience ?? false}
+                  externalRecipients={draft.externalRecipients ?? EMPTY_EXTERNAL}
                   audience={draft.audience}
                   featuredCourseId={draft.featuredCourseId}
                   excludeEnrolled={draft.excludeEnrolled}
@@ -1114,7 +1148,7 @@ function PublishedSummary({
         ) : null}
       </div>
       <p className="ann-summary__note">
-        نُشر {formatRiyadh(record.publishedAt)} · {AUDIENCE_LABELS[record.audience] ?? record.audience}. الإعلان
+        نُشر {formatRiyadh(record.publishedAt)} · {record.externalAudience ? "جمهور ملف Excel" : AUDIENCE_LABELS[record.audience] ?? record.audience}. الإعلان
         المنشور لا يُعدَّل — انسخه لإعادة إرساله بتعديلات.
       </p>
       <Button variant="secondary" onClick={onDuplicate}>
@@ -1125,11 +1159,15 @@ function PublishedSummary({
 }
 
 function AudienceCounter({
+  externalAudience,
+  externalRecipients,
   audience,
   featuredCourseId,
   excludeEnrolled,
   sendEmail,
 }: {
+  externalAudience: boolean;
+  externalRecipients: ExternalRecipient[];
   audience: string;
   featuredCourseId: string;
   excludeEnrolled: boolean;
@@ -1140,7 +1178,10 @@ function AudienceCounter({
   useEffect(() => {
     let cancelled = false;
     const timer = window.setTimeout(() => {
+      setPreview(null);
       backendPost<AudiencePreview>("/announcements/admin/audience-preview", {
+        externalAudience,
+        externalRecipients,
         audience,
         featuredCourseId: featuredCourseId || null,
         excludeEnrolled,
@@ -1156,14 +1197,14 @@ function AudienceCounter({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [audience, featuredCourseId, excludeEnrolled]);
+  }, [audience, featuredCourseId, excludeEnrolled, externalAudience, externalRecipients]);
 
   if (!preview) return null;
   return (
     <div className="ann-audience" role="status" aria-live="polite">
       <Users size={18} aria-hidden />
       <span>
-        يصل إلى <strong>{formatArNumber(preview.recipients)}</strong> مستخدم
+        يصل إلى <strong>{formatArNumber(preview.recipients)}</strong> {externalAudience ? "مستلم في القائمة" : "مستخدم"}
         {sendEmail ? (
           <>
             {" "}· <strong>{formatArNumber(preview.emailable)}</strong> رسالة بريد
@@ -1177,6 +1218,7 @@ function AudienceCounter({
           </>
         ) : null}
       </span>
+      {externalAudience && Boolean(preview.registered) ? <p>استُبعد {formatArNumber(preview.registered!)} عنوان مسجل في المنصة.</p> : null}
       {sendEmail && !preview.mailConfigured ? (
         <p className="ann-audience__warn">
           <AlertTriangle size={15} aria-hidden /> مزوّد البريد غير مضبوط على الخادم — لن يُرسل بريد.
@@ -1396,6 +1438,8 @@ function SendDialog({
       : new Date(Date.now() + 60 * 60_000);
     setWhen(toRiyadhInput(initial));
     backendPost<AudiencePreview>("/announcements/admin/audience-preview", {
+      externalAudience: draft.externalAudience ?? false,
+      externalRecipients: draft.externalRecipients ?? [],
       audience: draft.audience,
       featuredCourseId: draft.featuredCourseId || null,
       excludeEnrolled: draft.excludeEnrolled,
@@ -1451,7 +1495,7 @@ function SendDialog({
           <Button
             variant="primary"
             onClick={() => void confirm()}
-            disabled={busy || !preview || Boolean(mailMissing)}
+            disabled={busy || !preview || Boolean(mailMissing) || Boolean(draft.externalAudience && !preview.emailable)}
           >
             {mode === "schedule" ? <CalendarClock size={17} aria-hidden /> : <Send size={17} aria-hidden />}{" "}
             {busy ? "جارٍ التنفيذ…" : mode === "schedule" ? "تأكيد الجدولة" : `أرسل الآن إلى ${reach}`}
@@ -1461,7 +1505,7 @@ function SendDialog({
     >
       <div className="ann-dialog">
         <p className="ann-dialog__lead">
-          «{draft.title.trim()}» إلى <strong>{AUDIENCE_LABELS[draft.audience]}</strong>: {reach}.
+          «{draft.title.trim()}» إلى <strong>{draft.externalAudience ? "جمهور ملف Excel" : AUDIENCE_LABELS[draft.audience]}</strong>: {reach}.
         </p>
         {preview && draft.sendEmail && preview.optedOut + preview.unverified > 0 ? (
           <p className="ann-dialog__muted">
@@ -1470,6 +1514,7 @@ function SendDialog({
           </p>
         ) : null}
 
+        {draft.externalAudience && preview && Boolean(preview.registered) ? <p>استُبعد {formatArNumber(preview.registered!)} عنوان مسجل في المنصة.</p> : null}
         {staleTest ? (
           <div className="ann-alert ann-alert--warn">
             <AlertTriangle size={18} aria-hidden />
