@@ -1,19 +1,20 @@
 import {
   ForbiddenException,
+  BadRequestException,
   Injectable,
   Logger,
   NotFoundException,
-} from '@nestjs/common';
-import type { Prisma, SupportTicket } from '@prisma/client';
-import { ROLES } from '@etra/constants';
+} from "@nestjs/common";
+import type { Prisma, SupportTicket } from "@prisma/client";
+import { ROLES } from "@etra/constants";
 import type {
   CreateTicketInput,
   ListTicketsQuery,
   ReplyTicketInput,
   UpdateTicketInput,
-} from '@etra/validators';
-import { PrismaService } from '../../database/prisma/prisma.service';
-import { NotificationsService } from '../notifications/notifications.service';
+} from "@etra/validators";
+import { PrismaService } from "../../database/prisma/prisma.service";
+import { NotificationsService } from "../notifications/notifications.service";
 
 /** ما يُعاد مع التذكرة في القوائم — بلا الرسائل حتى لا تثقل الصفحة. */
 const TICKET_SUMMARY = {
@@ -55,7 +56,7 @@ export class SupportService {
   listMine(userId: string) {
     return this.prisma.supportTicket.findMany({
       where: { userId },
-      orderBy: { lastReplyAt: 'desc' },
+      orderBy: { lastReplyAt: "desc" },
       include: { _count: { select: { messages: true } } },
     });
   }
@@ -70,14 +71,16 @@ export class SupportService {
       include: {
         ...TICKET_SUMMARY,
         messages: {
-          orderBy: { createdAt: 'asc' },
-          include: { author: { select: { id: true, fullName: true, role: true } } },
+          orderBy: { createdAt: "asc" },
+          include: {
+            author: { select: { id: true, fullName: true, role: true } },
+          },
         },
       },
     });
-    if (!ticket) throw new NotFoundException('التذكرة غير موجودة');
+    if (!ticket) throw new NotFoundException("التذكرة غير موجودة");
     if (ticket.userId !== userId && role !== ROLES.ADMIN) {
-      throw new ForbiddenException('لا تملك صلاحية على هذه التذكرة');
+      throw new ForbiddenException("لا تملك صلاحية على هذه التذكرة");
     }
     return ticket;
   }
@@ -96,14 +99,14 @@ export class SupportService {
       where: { id },
       select: { id: true, userId: true, status: true, subject: true },
     });
-    if (!ticket) throw new NotFoundException('التذكرة غير موجودة');
+    if (!ticket) throw new NotFoundException("التذكرة غير موجودة");
 
     const isStaff = role === ROLES.ADMIN;
     if (ticket.userId !== userId && !isStaff) {
-      throw new ForbiddenException('لا تملك صلاحية على هذه التذكرة');
+      throw new ForbiddenException("لا تملك صلاحية على هذه التذكرة");
     }
-    if (ticket.status === 'CLOSED') {
-      throw new ForbiddenException('التذكرة مغلقة — افتح تذكرة جديدة');
+    if (ticket.status === "CLOSED") {
+      throw new ForbiddenException("التذكرة مغلقة — افتح تذكرة جديدة");
     }
 
     const [message] = await this.prisma.$transaction([
@@ -114,7 +117,7 @@ export class SupportService {
         where: { id },
         data: {
           lastReplyAt: new Date(),
-          status: isStaff ? 'PENDING' : 'OPEN',
+          status: isStaff ? "PENDING" : "OPEN",
         },
       }),
     ]);
@@ -122,8 +125,8 @@ export class SupportService {
     if (isStaff) {
       await this.notifications.create({
         userId: ticket.userId,
-        type: 'SYSTEM',
-        title: 'ردّ جديد على تذكرتك',
+        type: "SYSTEM",
+        title: "ردّ جديد على تذكرتك",
         message: `وصلك ردّ على «${ticket.subject}»`,
         data: { ticketId: id },
       });
@@ -137,14 +140,33 @@ export class SupportService {
   // ────────────────────────────── إدارة الأدمن ──────────────────────────────
 
   async listForAdmin(query: ListTicketsQuery) {
-    const where: Prisma.SupportTicketWhereInput = query.status
-      ? { status: query.status }
-      : {};
+    const where: Prisma.SupportTicketWhereInput = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.category ? { category: query.category } : {}),
+      ...(query.priority ? { priority: query.priority } : {}),
+      ...(query.search
+        ? {
+            OR: [
+              { subject: { contains: query.search, mode: "insensitive" } },
+              {
+                user: {
+                  fullName: { contains: query.search, mode: "insensitive" },
+                },
+              },
+              {
+                user: {
+                  email: { contains: query.search, mode: "insensitive" },
+                },
+              },
+            ],
+          }
+        : {}),
+    };
 
     const [items, total] = await this.prisma.$transaction([
       this.prisma.supportTicket.findMany({
         where,
-        orderBy: { lastReplyAt: 'desc' },
+        orderBy: [{ lastReplyAt: "desc" }, { id: "desc" }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
         include: TICKET_SUMMARY,
@@ -160,18 +182,36 @@ export class SupportService {
       where: { id },
       select: { id: true, userId: true, subject: true, status: true },
     });
-    if (!ticket) throw new NotFoundException('التذكرة غير موجودة');
+    if (!ticket) throw new NotFoundException("التذكرة غير موجودة");
+    if (input.assignedToId) {
+      const staff = await this.prisma.user.findFirst({
+        where: {
+          id: input.assignedToId,
+          role: ROLES.ADMIN,
+          status: "ACTIVE",
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+      if (!staff)
+        throw new BadRequestException("اختر مسؤولاً من فريق الدعم النشط");
+    }
 
     const closing =
-      (input.status === 'RESOLVED' || input.status === 'CLOSED') &&
-      ticket.status !== 'RESOLVED' &&
-      ticket.status !== 'CLOSED';
+      (input.status === "RESOLVED" || input.status === "CLOSED") &&
+      ticket.status !== "RESOLVED" &&
+      ticket.status !== "CLOSED";
 
     const updated = await this.prisma.supportTicket.update({
       where: { id },
       data: {
         ...input,
-        closedAt: input.status === 'CLOSED' ? new Date() : undefined,
+        closedAt:
+          input.status === "CLOSED"
+            ? new Date()
+            : input.status
+              ? null
+              : undefined,
       },
       include: TICKET_SUMMARY,
     });
@@ -179,8 +219,8 @@ export class SupportService {
     if (closing) {
       await this.notifications.create({
         userId: ticket.userId,
-        type: 'SYSTEM',
-        title: 'تم إغلاق تذكرتك',
+        type: "SYSTEM",
+        title: "تم إغلاق تذكرتك",
         message: `أُغلقت التذكرة «${ticket.subject}». إن بقيت المشكلة افتح تذكرة جديدة.`,
         data: { ticketId: id },
       });
@@ -192,7 +232,7 @@ export class SupportService {
   /** لوحة الأدمن: كم تذكرة في كل حالة (للشارات). */
   async adminSummary() {
     const grouped = await this.prisma.supportTicket.groupBy({
-      by: ['status'],
+      by: ["status"],
       _count: { _all: true },
     });
     const counts = Object.fromEntries(
@@ -206,20 +246,28 @@ export class SupportService {
     };
   }
 
+  staff() {
+    return this.prisma.user.findMany({
+      where: { role: ROLES.ADMIN, status: "ACTIVE", deletedAt: null },
+      select: { id: true, fullName: true },
+      orderBy: { fullName: "asc" },
+    });
+  }
+
   /**
    * إشعار فريق الدعم. الأدمن قد يكون أكثر من واحد، والإشعار داخل المنصة
    * أضمن من البريد الذي قد لا يكون مضبوطاً.
    */
   private async notifyStaff(ticketId: string, subject: string): Promise<void> {
     const admins = await this.prisma.user.findMany({
-      where: { role: ROLES.ADMIN, deletedAt: null, status: 'ACTIVE' },
+      where: { role: ROLES.ADMIN, deletedAt: null, status: "ACTIVE" },
       select: { id: true },
     });
     await this.notifications.createForUsers(
       admins.map((admin) => admin.id),
       {
-        type: 'SYSTEM',
-        title: 'تذكرة دعم بانتظار الرد',
+        type: "SYSTEM",
+        title: "تذكرة دعم بانتظار الرد",
         message: subject,
         data: { ticketId },
       },

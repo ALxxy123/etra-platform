@@ -1,9 +1,9 @@
-import { z } from 'zod';
+import { z } from "zod";
 import {
   SUPPORT_CATEGORY,
   SUPPORT_PRIORITY,
   SUPPORT_STATUS,
-} from '@etra/constants';
+} from "@etra/constants";
 
 /** نص رسالة الدعم — حدّ أعلى يمنع إغراق القاعدة برسالة واحدة ضخمة. */
 const messageBody = z.string().trim().min(2).max(5000);
@@ -49,13 +49,16 @@ export const updateTicketSchema = z
   })
   .partial()
   .refine((body) => Object.keys(body).length > 0, {
-    message: 'لا يوجد تغيير مطلوب',
+    message: "لا يوجد تغيير مطلوب",
   });
 export type UpdateTicketInput = z.infer<typeof updateTicketSchema>;
 
 export const listTicketsQuerySchema = z.object({
   page: z.coerce.number().int().positive().default(1),
   pageSize: z.coerce.number().int().positive().max(100).default(20),
+  search: z.string().trim().max(100).optional(),
+  category: createTicketSchema.shape.category.removeDefault().optional(),
+  priority: createTicketSchema.shape.priority.removeDefault().optional(),
   status: z
     .enum([
       SUPPORT_STATUS.OPEN,
@@ -66,3 +69,25 @@ export const listTicketsQuerySchema = z.object({
     .optional(),
 });
 export type ListTicketsQuery = z.infer<typeof listTicketsQuerySchema>;
+
+export const supportRequesterSectionSchema = z.enum([
+  "enrollments",
+  "payments",
+  "invoices",
+  "subscriptions",
+  "assignments",
+  "quizzes",
+  "certificates",
+  "lessons",
+  "tickets",
+  "courses",
+  "wallet",
+]);
+export type SupportRequesterSection = z.infer<
+  typeof supportRequesterSectionSchema
+>;
+export const supportRequesterPageSchema = z.object({
+  page: z.coerce.number().int().positive().default(1),
+  pageSize: z.coerce.number().int().positive().max(50).default(10),
+});
+export type SupportRequesterPage = z.infer<typeof supportRequesterPageSchema>;

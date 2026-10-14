@@ -1,0 +1,48 @@
+.support-queue, .support-ticket__actions, .support-person__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
+.support-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-block: 18px; }
+.support-filters > .etra-field { flex: 1 1 140px; }
+.support-filters > .etra-field:first-child { flex: 2 1 260px; }
+.admin-support-workspace.has-detail { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); }
+.admin-support-detail { padding: 20px; }
+.support-ticket__heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 12px; }
+.support-ticket__heading h2 { margin: 0; font-size: 20px; }
+.support-ticket__heading p { margin: 8px 0; font-size: 13px; color: var(--text-muted); }
+.support-ticket__management { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-block: 16px; }
+.support-person { border: 1px solid var(--border-default); border-radius: 14px; padding: 14px; margin-block: 20px; background: var(--bg-card); }
+.support-person > summary { cursor: pointer; font-weight: 700; color: var(--text-brand); padding-block: 4px; }
+.support-person__header { display: flex; gap: 12px; align-items: center; margin-block: 16px; }
+.support-person__header > div { min-width: 0; }
+.support-person__header h4 { margin: 0; font-size: 18px; }
+.support-person__header p { margin: 5px 0; font-size: 13px; }
+.support-person__avatar { flex: none; width: 48px; height: 48px; border-radius: 50%; background: var(--bg-tag-purple); color: var(--text-brand); display: grid; place-items: center; font-size: 22px; overflow: hidden; }
+.support-person__avatar img { width: 100%; height: 100%; object-fit: cover; }
+.support-person__tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 16px; }
+.support-person__tabs button { border: 1px solid var(--border-default); color: var(--text-secondary); background: var(--bg-card); border-radius: 10px; padding: 8px 10px; cursor: pointer; font: inherit; font-size: 12px; }
+.support-person__tabs button[aria-pressed="true"] { background: var(--bg-tag-purple); color: var(--text-brand); border-color: var(--border-focus); }
+.support-person__tabs button span { margin-inline-start: 6px; font-weight: 700; }
+.support-person__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-block: 14px; }
+.support-person__fields > div { min-width: 0; }
+.support-person__fields dt { color: var(--text-muted); font-size: 12px; margin-bottom: 5px; }
+.support-person__fields dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.support-person h5 { margin-block: 12px; font-size: 15px; }
+.support-person__records { display: grid; gap: 12px; }
+.support-person__record { padding: 12px; border: 1px solid var(--border-default); border-radius: 12px; }
+.support-person__record h5 { margin-top: 0; }
+.support-person__text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow-y: auto; }
+.support-pagination { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-block: 16px; font-size: 12px; }
+.support-muted { display: block; color: var(--text-muted); font-size: 12px; margin-block: 5px; overflow-wrap: anywhere; }
+.support-ticket-list .support-muted[dir="ltr"] { max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.support-ticket-list .etra-table th:last-child, .support-ticket-list .etra-table td:last-child { position: sticky; inset-inline-end: 0; background: var(--bg-card); border-inline-start: 1px solid var(--border-default); }
+.support-ticket-list .etra-table th:last-child { background: var(--bg-table-header); }
+.support-notice { padding: 10px 12px; background: var(--bg-tag-purple); border-radius: 10px; font-size: 13px; }
+.support-notice.is-error { color: var(--color-error); background: var(--bg-tag-red); }
+.support-conversation { display: grid; gap: 12px; }
+.support-conversation h3 { font-size: 16px; margin-block: 12px 0; }
+.support-message { padding: 12px; border: 1px solid var(--border-default); border-radius: 12px; }
+.support-message.is-staff { background: var(--bg-section-gray); }
+.support-message__meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 12px; }
+.support-message__meta time { color: var(--text-muted); }
+.support-message p { white-space: pre-wrap; margin-bottom: 0; }
+.support-reply { margin-top: 20px; display: grid; gap: 12px; }
+@media (max-width: 1279px) { .admin-support-workspace.has-detail { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 540px) { .support-person__fields, .support-ticket__management { grid-template-columns: minmax(0, 1fr); } .admin-support-detail { padding: 14px; } }
