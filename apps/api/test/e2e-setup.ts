@@ -3,10 +3,12 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { vi } from 'vitest';
 import type { PrismaService } from '../src/database/prisma/prisma.service';
+import { configureRequestBodyParsing } from '../src/config/request-body';
 
 /**
  * تشغيل تطبيق Nest حقيقي فوق قاعدة بيانات حقيقية.
@@ -119,8 +121,11 @@ export async function createTestApp(): Promise<{
 
   // نفس تركيب main.ts فيما يخصّ المسار المالي: بادئة /api، الجسم الخام
   // لتوقيع الـwebhook، ومغلّف الاستجابة {success, data}.
-  const app = moduleRef.createNestApplication({ rawBody: true });
+  const app = moduleRef.createNestApplication<NestExpressApplication>({
+    rawBody: true,
+  });
   app.setGlobalPrefix('api');
+  configureRequestBodyParsing(app);
   app.use(cookieParser());
   app.useGlobalFilters(new AllExceptionsFilter());
   app.useGlobalInterceptors(new TransformInterceptor());
