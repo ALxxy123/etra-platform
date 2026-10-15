@@ -5,6 +5,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { BRAND } from '@etra/constants';
 import cookieParser from 'cookie-parser';
@@ -14,6 +15,7 @@ import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { createApiEdgeMiddleware } from './config/api-edge.middleware';
+import { configureRequestBodyParsing } from './config/request-body';
 import {
   CACHE_IMMUTABLE,
   CACHE_NO_STORE,
@@ -34,15 +36,14 @@ import { SeoService, jsonLdScript, type PageMeta } from './modules/seo/seo.servi
 
 async function bootstrap(): Promise<void> {
   // rawBody: true يحفظ الجسم الخام للطلبات — ضروري للتحقق من توقيع HMAC لـ webhook الدفع
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: false,
     rawBody: true,
   });
   const logger = new Logger('Bootstrap');
 
   app.setGlobalPrefix('api');
-  // قوائم Excel محدودة بـ٢٬٠٠٠ صف؛ حد أكبر محصور بطلبات إدارة الإعلانات.
-  app.use('/api/announcements/admin', express.json({ limit: '2mb' }));
+  configureRequestBodyParsing(app);
   // عنوان العميل الحقيقي خلف الوسطاء — يقرؤه حدّ المعدّل. الشرح في `trust-proxy.ts`.
   app
     .getHttpAdapter()
