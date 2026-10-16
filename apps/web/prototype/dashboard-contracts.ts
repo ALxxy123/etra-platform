@@ -874,6 +874,13 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: [],
   },
   {
+    route: "/admin/bootcamps/enrollments",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminBootcampEnrollments.tsx",
+    reads: ["/courses/bootcamps/admin/enrollments"],
+    writes: [],
+  },
+  {
     route: "/admin/bootcamps/:courseId",
     role: "ADMIN",
     source: "apps/web/prototype/pages/adminBootcampDetail.tsx",

@@ -84,7 +84,7 @@ test("admin navigation and bootcamp filtering retain actions and save through th
     "/admin/student-verification",
   );
   await nav.getByRole("button", { name: "مسح البحث" }).click();
-  await expect(nav.getByRole("link")).toHaveCount(29);
+  await expect(nav.getByRole("link")).toHaveCount(30);
   await nav.getByRole("button", { name: "المالية", exact: true }).click();
   await expect(nav.getByRole("link", { name: "الكوبونات" })).toHaveCount(0);
   await nav.getByRole("button", { name: "المالية", exact: true }).click();

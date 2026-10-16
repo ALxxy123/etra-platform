@@ -25,6 +25,7 @@ import {
 } from './courses.service';
 import { BootcampAdminService } from './bootcamp-admin.service';
 import { BootcampsService } from './bootcamps.service';
+import { BootcampEnrollmentsService } from './bootcamp-enrollments.service';
 import {
   BootcampAdminReasonDto,
   BootcampAnnounceDto,
@@ -54,6 +55,7 @@ export class CoursesController {
     private readonly courses: CoursesService,
     private readonly bootcamps: BootcampsService,
     private readonly bootcampAdmin: BootcampAdminService,
+    private readonly bootcampEnrollments: BootcampEnrollmentsService,
   ) {}
 
   /** قائمة المعسكرات المنشورة — عامة ليفهرسها قوقل ويتصفّحها الزائر. */
@@ -101,6 +103,17 @@ export class CoursesController {
   @Get('bootcamps/admin/list')
   adminBootcamps() {
     return this.bootcamps.listForAdmin();
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get('bootcamps/admin/enrollments')
+  adminEnrollments(
+    @Query('q') q?: string,
+    @Query('page') page?: string,
+    @Query('courseId', new ParseUUIDPipe({ optional: true })) courseId?: string,
+  ) {
+    return this.bootcampEnrollments.list({ q, page, courseId });
   }
 
   @ApiBearerAuth()
