@@ -235,6 +235,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/admin/tracks", label: "إدارة المسارات", icon: Map },
       { to: "/admin/bootcamps", label: "إدارة المعسكرات", icon: Rocket },
+      { to: "/admin/bootcamps/enrollments", label: "مسجّلو المعسكرات", icon: Users },
       { to: "/admin/bootcamps/performance", label: "أداء المعسكرات", icon: Gauge },
       { to: "/admin/categories", label: "التصنيفات", icon: Tags },
       { to: "/admin/blog", label: "إدارة المدونة", icon: NotebookPen },

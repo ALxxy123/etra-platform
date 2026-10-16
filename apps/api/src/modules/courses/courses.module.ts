@@ -5,6 +5,7 @@ import { CoursesService } from './courses.service';
 import { CourseAccessService } from './course-access.service';
 import { BootcampAdminService } from './bootcamp-admin.service';
 import { BootcampsService } from './bootcamps.service';
+import { BootcampEnrollmentsService } from './bootcamp-enrollments.service';
 import { COURSES_REPOSITORY } from './courses.repository';
 import { PrismaCoursesRepository } from './courses.prisma.repository';
 
@@ -20,6 +21,7 @@ import { PrismaCoursesRepository } from './courses.prisma.repository';
     CoursesService,
     CourseAccessService,
     BootcampsService,
+    BootcampEnrollmentsService,
     BootcampAdminService,
     { provide: COURSES_REPOSITORY, useClass: PrismaCoursesRepository },
   ],

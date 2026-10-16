@@ -77,6 +77,7 @@ const AdminSupportTickets = lazyNamed(adminOperations, 'AdminSupportTickets')
 const AdminWordFilters = lazyNamed(adminOperations, 'AdminWordFilters')
 const AdminBootcamps = lazyNamed(() => import('./pages/adminBootcamps'), 'AdminBootcamps')
 const AdminBootcampDetail = lazyNamed(() => import('./pages/adminBootcampDetail'), 'AdminBootcampDetail')
+const AdminBootcampEnrollments = lazyNamed(() => import('./pages/adminBootcampEnrollments'), 'AdminBootcampEnrollments')
 const AdminBootcampPerformance = lazyNamed(() => import('./pages/adminBootcampPerformance'), 'AdminBootcampPerformance')
 const AdminCategories = lazyNamed(() => import('./pages/adminCategories'), 'AdminCategories')
 const AdminBadges = lazyNamed(() => import('./pages/adminBadges'), 'AdminBadges')
@@ -396,6 +397,7 @@ export function AppRoutes() {
             معرّفَ معسكر فتفتح صفحة التفاصيل على لا شيء.
           */}
           <Route path="bootcamps/performance" element={<AdminBootcampPerformance />} />
+          <Route path="bootcamps/enrollments" element={<AdminBootcampEnrollments />} />
           <Route path="bootcamps/:courseId" element={<AdminBootcampDetail />} />
           <Route path="bootcamps/:courseId/certificate-template" element={<AdminCertificateTemplate />} />
           {/*
