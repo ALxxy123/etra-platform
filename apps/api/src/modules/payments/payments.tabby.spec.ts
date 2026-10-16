@@ -192,6 +192,9 @@ function build(
     notifyAdmins: vi.fn().mockResolvedValue(undefined),
   };
   const coupons = {
+    reserveForPurchase: vi.fn().mockImplementation(async (_code, _userId, _context, create) =>
+      create({ coupon: { id: options.coupon?.id ?? "c1" }, discount: options.coupon?.discount ?? 0 }, prisma),
+    ),
     resolveForPurchase: vi.fn().mockResolvedValue({
       coupon: { id: options.coupon?.id ?? "c1" },
       discount: options.coupon?.discount ?? 0,

@@ -236,6 +236,7 @@ describe('StreamPayProvider.verifyWebhook', () => {
     expect(result.status).toBe('paid');
     expect(result.metadata.paymentId).toBe('etra-payment-1');
     expect(result.providerPaymentId).toBe('pay_123');
+    expect(result.verifiedPaymentId).toBe('pay_123');
   });
 
   it('extracts paymentId from data.metadata — الشكل الذي يرسله StreamPay فعلياً', async () => {
@@ -255,6 +256,18 @@ describe('StreamPayProvider.verifyWebhook', () => {
     // معرّف رابط الدفع هو ما نخزّنه عند الإنشاء — لازم للمطابقة الاحتياطية
     expect(result.providerLinkId).toBe('link_9');
     expect(result.amount).toBe(499);
+  });
+
+  it('accepts an explicitly typed payment entity without a nested payment object', async () => {
+    const provider = providerWith({ STREAMPAY_WEBHOOK_SECRET: SECRET });
+    const body = JSON.stringify({
+      event_type: 'PAYMENT_SUCCEEDED',
+      entity_type: 'PAYMENT',
+      entity_id: 'pay_entity',
+      data: {},
+    });
+    const result = await provider.verifyWebhook(body, signHeader(body));
+    expect(result.verifiedPaymentId).toBe('pay_entity');
   });
 
   it('maps INVOICE_COMPLETED to paid with subscription/invoice refs (تجديد)', async () => {
@@ -277,6 +290,7 @@ describe('StreamPayProvider.verifyWebhook', () => {
     expect(result.status).toBe('paid');
     expect(result.eventType).toBe('INVOICE_COMPLETED');
     expect(result.providerInvoiceId).toBe('inv_77');
+    expect(result.verifiedPaymentId).toBeUndefined();
     expect(result.providerSubscriptionId).toBe('sub_1');
     expect(result.providerLinkId).toBe('link_9');
     expect(result.periodEnd?.toISOString()).toBe('2026-09-01T00:00:00.000Z');
@@ -346,5 +360,60 @@ describe('StreamPayProvider.verifyWebhook', () => {
     const body = JSON.stringify({ event_type: 'INVOICE_CREATED', data: {} });
     const result = await provider.verifyWebhook(body, signHeader(body));
     expect(result.status).toBe('pending');
+  });
+});
+
+describe('StreamPayProvider.refund references', () => {
+  const config = { STREAMPAY_API_KEY: 'key', STREAMPAY_API_SECRET: 'secret' };
+  const params = {
+    providerPaymentId: 'link_9',
+    amount: 100,
+    reason: 'REQUESTED_BY_CUSTOMER' as const,
+  };
+
+  it('refunds an explicitly verified payment without requiring an invoice', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await providerWith(config).refund({ ...params, verifiedPaymentId: 'pay_123' });
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/payments/pay_123/refund'),
+        expect.objectContaining({ method: 'POST' }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('retains invoice lookup for older payments without a verified payment reference', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ items: [{ id: 'pay_old' }] }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await providerWith(config).refund({ ...params, providerInvoiceId: 'inv_old' });
+      expect(fetchMock).toHaveBeenNthCalledWith(1,
+        expect.stringContaining('/payments?invoice_id=inv_old&limit=1'),
+        expect.objectContaining({ method: 'GET' }),
+      );
+      expect(fetchMock).toHaveBeenNthCalledWith(2,
+        expect.stringContaining('/payments/pay_old/refund'),
+        expect.objectContaining({ method: 'POST' }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('never treats a legacy ambiguous provider identifier as a payment identifier', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await expect(providerWith(config).refund(params)).rejects.toThrow('StreamPay');
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

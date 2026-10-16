@@ -99,9 +99,9 @@ export class SessionsService {
 
   async getOne(user: AuthUser, id: string): Promise<SessionWithRelations> {
     const session = await this.access.ensureCanView(user, id, this.now());
-    return user.role === 'STUDENT'
-      ? hidePeerGoals(redactCourseMeetingUrl(session, this.now()), user.id)
-      : session;
+    return user.role === 'ADMIN' || session.mentorId === user.id
+      ? session
+      : hidePeerGoals(redactCourseMeetingUrl(session, this.now()), user.id);
   }
 
   /** جدول المعسكر كاملاً لمن يديره — أيّاً كان منشئ كل جلسة. */
@@ -368,17 +368,14 @@ export class SessionsService {
         throw new BadRequestException('أحد المعرّفات ليس مشاركاً في الجلسة');
       }
     }
-    for (const [studentId, attended] of attendance) {
-      await this.repository.setAttendance(id, studentId, attended);
-    }
-
-    const completed = await this.repository.update(id, {
+    const completed = await this.repository.completeWithAttendance(id, {
       status: 'COMPLETED',
       ...(dto.summary === undefined ? {} : { summary: dto.summary }),
       ...(dto.recordingUrl === undefined
         ? {}
         : { recordingUrl: dto.recordingUrl }),
-    });
+    }, attendance);
+    if (!completed) throw new BadRequestException('لا يمكن إنهاء جلسة ملغاة');
 
     await this.notifyParticipants(
       session,
@@ -468,13 +465,17 @@ export class SessionsService {
     // بدون هذا الشرط كان أي طالب ينضم لجلسة معسكر مدفوع مجاناً.
     this.ensureNotCourseBound(session);
 
-    const taken = await this.repository.countParticipants(sessionId);
-    if (taken >= session.capacity) {
-      throw new ConflictException('اكتمل عدد المقاعد في هذه الجلسة');
-    }
-
     try {
-      return await this.repository.addParticipant(sessionId, userId, dto.goals);
+      const result = await this.repository.joinGroupSession(sessionId, userId, () => this.now(), dto.goals);
+      switch (result.status) {
+        case 'JOINED': return result.participant;
+        case 'NOT_FOUND': throw new NotFoundException('الجلسة غير موجودة');
+        case 'UNAVAILABLE': throw new BadRequestException('هذه الجلسة لم تعد مجدولة');
+        case 'PAST': throw new BadRequestException('لا يمكن الحجز في وقت مضى');
+        case 'NOT_GROUP': throw new BadRequestException('هذه جلسة فردية تُحجز من التقويم');
+        case 'COURSE_BOUND': throw new BadRequestException('جلسة معسكر — الوصول يكون بشراء المعسكر');
+        case 'FULL': throw new ConflictException('اكتمل عدد المقاعد في هذه الجلسة');
+      }
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictException('أنت مسجّل في هذه الجلسة بالفعل');
@@ -496,6 +497,7 @@ export class SessionsService {
    */
   async markSelfAttendance(userId: string, sessionId: string): Promise<void> {
     const session = await this.access.getSessionOrThrow(sessionId);
+    this.ensureOpen(session);
     if (!isSessionJoinable(session, this.now())) {
       throw new BadRequestException('لا يُسجَّل الحضور خارج وقت الجلسة');
     }
@@ -506,7 +508,9 @@ export class SessionsService {
     await this.access.ensureCurrentAccess(userId, session, this.now());
     if (participant.attended) return;
 
-    await this.repository.setAttendance(sessionId, userId, true);
+    if (!await this.repository.markSelfAttendanceIfScheduled(sessionId, userId, () => this.now())) {
+      throw new BadRequestException('هذه الجلسة لم تعد متاحة لتسجيل الحضور');
+    }
   }
 
   /**

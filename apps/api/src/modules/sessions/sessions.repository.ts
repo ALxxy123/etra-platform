@@ -34,6 +34,12 @@ export interface ISessionsRepository {
     goals?: string;
   }): Promise<LiveSession>;
   update(id: string, data: Prisma.LiveSessionUpdateInput): Promise<LiveSession>;
+  /** Manual attendance and completion share a session row lock with self attendance. */
+  completeWithAttendance(
+    id: string,
+    data: Prisma.LiveSessionUpdateInput,
+    attendance: Array<[string, boolean]>,
+  ): Promise<LiveSession | null>;
   listForMentor(
     mentorId: string,
     filter: SessionListFilter,
@@ -65,22 +71,23 @@ export interface ISessionsRepository {
   ): Promise<Date | null>;
 
   // ---- المشاركون ----
-  countParticipants(sessionId: string): Promise<number>;
   findParticipant(
     sessionId: string,
     studentId: string,
   ): Promise<SessionParticipant | null>;
-  addParticipant(
+  /** Lock, recheck eligibility/capacity, then insert in one transaction. */
+  joinGroupSession(
     sessionId: string,
     studentId: string,
+    clock: () => Date,
     goals?: string,
-  ): Promise<SessionParticipant>;
+  ): Promise<GroupSessionJoinResult>;
   removeParticipant(sessionId: string, studentId: string): Promise<void>;
-  setAttendance(
+  markSelfAttendanceIfScheduled(
     sessionId: string,
     studentId: string,
-    attended: boolean,
-  ): Promise<SessionParticipant>;
+    clock: () => Date,
+  ): Promise<boolean>;
 
   // ---- المهام والأهداف ----
   addActionItem(
@@ -110,6 +117,10 @@ export interface ISessionsRepository {
     mentorId?: string,
   ): Promise<Array<MentorSchedule & { mentor: { id: string; fullName: string } }>>;
 }
+
+export type GroupSessionJoinResult =
+  | { status: 'JOINED'; participant: SessionParticipant }
+  | { status: 'NOT_FOUND' | 'UNAVAILABLE' | 'PAST' | 'NOT_GROUP' | 'COURSE_BOUND' | 'FULL' };
 
 export type SessionListFilter = {
   /** `upcoming` يشمل الجلسات المجدولة التي لم ينتهِ وقتها بعد */

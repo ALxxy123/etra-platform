@@ -12,7 +12,7 @@ import {
 import { ConfigService } from "@nestjs/config";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { PaymentLockService } from "./payment-lock.service";
-import type { Payment, PaymentStatus, SubscriptionPlan } from "@prisma/client";
+import type { Payment, PaymentStatus, Prisma, SubscriptionPlan } from "@prisma/client";
 import {
   DEFAULT_CURRENCY,
   PERMISSIONS,
@@ -52,7 +52,7 @@ import {
   type RefundReason,
   type VerifiedWebhook,
 } from "./providers/payment-provider.interface";
-import { GatewayDeclinedError } from "./providers/gateway-errors";
+import { GatewayDeclinedError, GatewayRequestRejectedError } from "./providers/gateway-errors";
 import {
   TABBY_REJECTION_MESSAGES,
   type TabbyRejectionReason,
@@ -180,6 +180,25 @@ export class PaymentsService {
       context,
     );
     return { couponId: coupon.id, discountAmount: discount };
+  }
+
+  private createReservedCheckout<T>(
+    code: string | undefined,
+    userId: string,
+    context: PurchaseContext,
+    create: (
+      tx: Prisma.TransactionClient,
+      applied: AppliedCoupon | null,
+    ) => Promise<T>,
+  ): Promise<T> {
+    if (!code) return create(this.prisma, null);
+    return this.coupons.reserveForPurchase(
+      code,
+      userId,
+      context,
+      ({ coupon, discount }, tx) =>
+        create(tx, { couponId: coupon.id, discountAmount: discount }),
+    );
   }
 
   /**
@@ -330,13 +349,6 @@ export class PaymentsService {
       Number(course.price),
       await this.pricing.studentDiscountPct(userId),
     );
-    const applied = await this.applyCoupon(input.couponCode, userId, {
-      kind: "course",
-      courseId: course.id,
-      amount: cut.afterStudent,
-    });
-    const breakdown = finalize(cut, applied?.discountAmount ?? 0);
-    const amount = breakdown.total;
     const mentorSharePct = course.mentorId
       ? await this.pricing.mentorSharePct()
       : null;
@@ -347,44 +359,58 @@ export class PaymentsService {
      */
     const isTabby = input.method === "tabby";
     const gateway = isTabby
-      ? this.gateways?.forMethod("tabby", email) ??
+      ? (this.gateways?.forMethod("tabby", email) ??
         (() => {
-          throw new BadRequestException("التقسيط غير متاح حالياً — اختر الدفع بالبطاقة.");
-        })()
+          throw new BadRequestException(
+            "التقسيط غير متاح حالياً — اختر الدفع بالبطاقة.",
+          );
+        })())
       : this.provider;
     const buyer =
       isTabby && this.tabbyCheckout
         ? await this.tabbyCheckout.buyerFor(userId, null, input.phone)
         : undefined;
 
-    const payment = await this.prisma.payment.create({
-      data: {
-        userId,
-        type: "ONE_TIME",
-        status: "PENDING",
-        provider: gateway.name,
-        amount,
-        currency: DEFAULT_CURRENCY,
-        courseId: course.id,
-        // يُحفظ الرمز الصالح وحده: سفير نشط، ليس المشتري نفسه، ومنتج مؤهَّل.
-        ambassadorCode: input.ambassadorCode
-          ? (await this.ambassadors.attributionFor(
-              input.ambassadorCode,
-              userId,
-              course,
-            )) ?? undefined
-          : undefined,
-        description: `شراء معسكر: ${course.title}`,
-        metadata: { gateway: gateway.name },
-        ...this.discountColumns(breakdown, applied?.couponId),
-        earningMentorId: course.mentorId,
-        mentorSharePctSnapshot: mentorSharePct,
-        mentorShareAmount:
-          mentorSharePct === null
-            ? null
-            : Math.round(((amount * mentorSharePct) / 100) * 100) / 100,
+    const ambassadorCode = input.ambassadorCode
+      ? ((await this.ambassadors.attributionFor(
+          input.ambassadorCode,
+          userId,
+          course,
+        )) ?? undefined)
+      : undefined;
+    const { payment, breakdown } = await this.createReservedCheckout(
+      input.couponCode,
+      userId,
+      { kind: "course", courseId: course.id, amount: cut.afterStudent },
+      async (tx, applied) => {
+        const breakdown = finalize(cut, applied?.discountAmount ?? 0);
+        const amount = breakdown.total;
+        const payment = await tx.payment.create({
+          data: {
+            userId,
+            type: "ONE_TIME",
+            status: "PENDING",
+            provider: gateway.name,
+            amount,
+            currency: DEFAULT_CURRENCY,
+            courseId: course.id,
+            // يُحفظ الرمز الصالح وحده: سفير نشط، ليس المشتري نفسه، ومنتج مؤهَّل.
+            ambassadorCode,
+            description: `شراء معسكر: ${course.title}`,
+            metadata: { gateway: gateway.name },
+            ...this.discountColumns(breakdown, applied?.couponId),
+            earningMentorId: course.mentorId,
+            mentorSharePctSnapshot: mentorSharePct,
+            mentorShareAmount:
+              mentorSharePct === null
+                ? null
+                : Math.round(((amount * mentorSharePct) / 100) * 100) / 100,
+          },
+        });
+        return { payment, breakdown };
       },
-    });
+    );
+    const amount = breakdown.total;
 
     if (this.belowGatewayFloor(amount, gateway)) {
       return this.settleFreeCheckout(payment);
@@ -410,7 +436,9 @@ export class PaymentsService {
                 listPrice: breakdown.listPrice,
                 discount: breakdown.studentDiscount + breakdown.couponDiscount,
                 ...(course.slug
-                  ? { productUrl: `${web}/bootcamps/${encodeURIComponent(course.slug)}` }
+                  ? {
+                      productUrl: `${web}/bootcamps/${encodeURIComponent(course.slug)}`,
+                    }
                   : {}),
                 ...(course.thumbnailUrl?.startsWith("https://")
                   ? { imageUrl: course.thumbnailUrl }
@@ -450,41 +478,48 @@ export class PaymentsService {
     // `paySubscription`، لكن تركه بلا خصم كان سيعني عودةً صامتة للسعر الكامل
     // يوم يُعاد فتح البيع — وهو بالضبط نوع الفرق الذي لا يلاحظه أحد.
     const cut = studentCut(listPrice, studentPct);
-    const applied = await this.applyCoupon(input.couponCode, userId, {
-      kind: "subscription",
-      amount: cut.afterStudent,
-    });
-    const breakdown = finalize(cut, applied?.discountAmount ?? 0);
-    const amount = breakdown.total;
 
     // ربط السفير إن وُجد كود صالح
     const ambassador = input.ambassadorCode
       ? await this.ambassadors.findByCode(input.ambassadorCode)
       : null;
 
-    const subscription = await this.subscriptions.createPending({
+    const payment = await this.createReservedCheckout(
+      input.couponCode,
       userId,
-      plan: input.plan,
-      amount,
-      ambassadorId: ambassador?.id,
-      ambassadorCode: ambassador ? input.ambassadorCode : undefined,
-    });
+      { kind: "subscription", amount: cut.afterStudent },
+      async (tx, applied) => {
+        const breakdown = finalize(cut, applied?.discountAmount ?? 0);
+        const amount = breakdown.total;
+        const subscription = await this.subscriptions.createPending(
+          {
+            userId,
+            plan: input.plan,
+            amount,
+            ambassadorId: ambassador?.id,
+            ambassadorCode: ambassador ? input.ambassadorCode : undefined,
+          },
+          tx,
+        );
 
-    const payment = await this.prisma.payment.create({
-      data: {
-        userId,
-        type: "SUBSCRIPTION",
-        status: "PENDING",
-        provider: this.provider.name,
-        amount,
-        currency: DEFAULT_CURRENCY,
-        subscriptionId: subscription.id,
-        ambassadorCode: ambassador ? input.ambassadorCode : undefined,
-        description: planName,
-        metadata: { gateway: this.provider.name },
-        ...this.discountColumns(breakdown, applied?.couponId),
+        return tx.payment.create({
+          data: {
+            userId,
+            type: "SUBSCRIPTION",
+            status: "PENDING",
+            provider: this.provider.name,
+            amount,
+            currency: DEFAULT_CURRENCY,
+            subscriptionId: subscription.id,
+            ambassadorCode: ambassador ? input.ambassadorCode : undefined,
+            description: planName,
+            metadata: { gateway: this.provider.name },
+            ...this.discountColumns(breakdown, applied?.couponId),
+          },
+        });
       },
-    });
+    );
+    const amount = Number(payment.amount);
 
     if (this.belowGatewayFloor(amount)) {
       return this.settleFreeCheckout(payment);
@@ -629,7 +664,22 @@ export class PaymentsService {
       return await gateway.createPayment(params);
     } catch (error) {
       await this.prisma.payment
-        .update({ where: { id: payment.id }, data: { status: "FAILED" } })
+        .update({
+          where: { id: payment.id },
+          data: {
+            status: "FAILED",
+            ...(payment.couponId &&
+            !(error instanceof GatewayDeclinedError) &&
+            !(error instanceof GatewayRequestRejectedError)
+              ? {
+                  metadata: {
+                    ...((payment.metadata ?? {}) as Record<string, Prisma.InputJsonValue>),
+                    couponHoldActive: true,
+                  },
+                }
+              : {}),
+          },
+        })
         .catch((updateError: unknown) => {
           this.logger.error(
             `وتعذّر كذلك تعليم الدفعة ${payment.id} فاشلة: ${String(updateError)}`,
@@ -662,7 +712,33 @@ export class PaymentsService {
   private async settleFreeCheckout(
     payment: Payment,
   ): Promise<{ payment: Payment; paymentUrl: string }> {
-    const settled = await this.settlePayment(payment, true);
+    const settled = await this.paymentLock.run(payment.id, async () => {
+      const current = await this.prisma.payment.findUnique({
+        where: { id: payment.id },
+      });
+      if (!current) throw new NotFoundException("الدفعة غير موجودة");
+      if (current.status !== "PENDING")
+        return this.settlePaymentLocked(current, true);
+      // Access is waived, but no cash was collected. Preserve the quoted
+      // remainder separately so revenue and commissions use the actual zero.
+      const waived = await this.prisma.payment.update({
+        where: { id: current.id },
+        data: {
+          amount: 0,
+          originalAmount: current.originalAmount ?? current.amount,
+          mentorShareAmount: current.mentorShareAmount === null ? null : 0,
+          metadata: {
+            ...((current.metadata ?? {}) as Record<
+              string,
+              Prisma.InputJsonValue
+            >),
+            gatewayWaived: true,
+            waivedAmount: Number(current.amount),
+          },
+        },
+      });
+      return this.settlePaymentLocked(waived, true);
+    });
     return { payment: settled, paymentUrl: this.resultUrl(settled) };
   }
 
@@ -735,7 +811,10 @@ export class PaymentsService {
      * **المعرّف المحفوظ** على دفعتنا — لا مرجعاً يشير إليها فحسب. وإلا
      * حُصّلت دفعة وسُوّيت أخرى.
      */
-    if (gateway.fetchPayment && (await this.identityMismatch(payment, verified))) {
+    if (
+      gateway.fetchPayment &&
+      (await this.identityMismatch(payment, verified))
+    ) {
       return;
     }
 
@@ -781,8 +860,41 @@ export class PaymentsService {
      * والمعاملة لا تُقلب `FAILED`: قد يكون الاختلاف خطأ تهيئة لا احتيالاً،
      * وقلبها فشلاً يمنع التسوية اليدوية. تُترك كما هي ويُبلَّغ الأدمن.
      */
-    if (verified.status === "paid" && (await this.amountMismatch(payment, verified))) {
+    if (
+      verified.status === "paid" &&
+      (await this.amountMismatch(payment, verified))
+    ) {
       return;
+    }
+
+    if (verified.status === "paid" && payment.type === "ONE_TIME") {
+      const metadata = (payment.metadata ?? {}) as Record<
+        string,
+        Prisma.InputJsonValue
+      >;
+      if (
+        metadata.providerPaymentId !== verified.providerPaymentId ||
+        (verified.verifiedPaymentId &&
+          metadata.verifiedProviderPaymentId !== verified.verifiedPaymentId) ||
+        (verified.providerInvoiceId &&
+          metadata.invoiceId !== verified.providerInvoiceId)
+      ) {
+        payment = await this.prisma.payment.update({
+          where: { id: payment.id },
+          data: {
+            metadata: {
+              ...metadata,
+              providerPaymentId: verified.providerPaymentId,
+              ...(verified.verifiedPaymentId
+                ? { verifiedProviderPaymentId: verified.verifiedPaymentId }
+                : {}),
+              ...(verified.providerInvoiceId
+                ? { invoiceId: verified.providerInvoiceId }
+                : {}),
+            },
+          },
+        });
+      }
     }
 
     await this.settlePaymentLocked(payment, verified.status === "paid");
@@ -1001,6 +1113,10 @@ export class PaymentsService {
       const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
       await gateway.refund({
         providerPaymentId: payment.moyasarPaymentId!,
+        verifiedPaymentId:
+          typeof metadata.verifiedProviderPaymentId === "string"
+            ? metadata.verifiedProviderPaymentId
+            : undefined,
         providerInvoiceId:
           typeof metadata.invoiceId === "string"
             ? metadata.invoiceId
@@ -1847,7 +1963,7 @@ export class PaymentsService {
           );
         } else if (payment.type === "SUBSCRIPTION" && payment.subscriptionId) {
           const sub = await this.subscriptions.activate(payment.subscriptionId);
-          if (sub.ambassadorId)
+          if (sub.ambassadorId && Number(payment.amount) > 0)
             await this.ambassadors.recordReferral({
               ambassadorId: sub.ambassadorId,
               subscriptionId: sub.id,
@@ -1868,7 +1984,7 @@ export class PaymentsService {
           discountAmount: Number(payment.discountAmount ?? 0),
         }),
       );
-    if (payment.earningMentorId && payment.mentorShareAmount)
+    if (Number(payment.amount) > 0 && payment.earningMentorId && payment.mentorShareAmount)
       await step("حصة المرشد", () =>
         this.wallet.creditMentorShare({
           mentorId: payment.earningMentorId!,
@@ -1876,7 +1992,7 @@ export class PaymentsService {
           amount: Number(payment.mentorShareAmount),
         }),
       );
-    if (payment.ambassadorCode && payment.type === "ONE_TIME")
+    if (Number(payment.amount) > 0 && payment.ambassadorCode && payment.type === "ONE_TIME")
       await step("عملية السفير", () => this.ambassadors.recordSale(updated));
     for (const eventType of ["FIRST_PURCHASE", "PURCHASE_COUNT"] as const) {
       await step("وسام الشراء", () =>

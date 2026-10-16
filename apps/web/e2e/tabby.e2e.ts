@@ -23,7 +23,7 @@ const TABBY_METHODS = {
   tabby: { enabled: true, publicKey: 'pk_test_fixture', merchantCode: 'ETRA' },
 }
 const TABBY_URL = 'https://checkout.tabby.sa/?sessionId=fixture-session'
-const PAYMENT = { id: 'pay-tabby-1', status: 'PENDING' }
+const PAYMENT = { id: 'aa8752c8-12e0-4b28-9f62-82667ff1cc03', status: 'PENDING' }
 const REJECTION =
   'نأسف، تابي غير قادرة على الموافقة على هذه العملية. الرجاء استخدام طريقة دفع أخرى.'
 const SHOTS = process.env.TABBY_SHOTS_DIR

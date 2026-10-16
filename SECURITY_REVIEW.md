@@ -1,3 +1,60 @@
+# Security review — 16 October 2026
+
+## Current summary
+
+Release **1.39.1** remediates account, payment, learning-access, upload and privacy defects. The baseline scan recorded **13 findings: one high and twelve medium**. Twelve have code fixes and regression coverage. The exposed sandbox credential was removed from the working tree; **provider-side revocation remains required**. Deleting it does not revoke it or erase Git history.
+
+This risk-based review covers critical flows and repository-wide automated checks. It is not a guarantee that every defect has been found. See [the dated audit](docs/audits/2026-10-16-platform-audit.md) and [release notes](docs/releases/1.39.1.md).
+
+## Files reviewed, vulnerabilities and fixes
+
+Reviewed API authentication/OTP, payment providers/refunds, coupons, subscriptions, ambassadors, invoices, enrollments/certificates, quizzes, sessions, verification, storage, realtime and course authorization; web callback/analytics/socket/session refresh flows; startup/Prisma/Docker; deployment/backup scripts, workflows and dependency manifests. Live checks covered health, headers, configuration presence and backup artifacts, without publishing secret values or row contents.
+
+| Severity | Finding | Applied fix |
+| --- | --- | --- |
+| High | Callback ID could change an authenticated request path | Validate UUID before requests; encode path segments; browser injection regressions. |
+| Medium | Concurrent checkouts exceeded coupon limits | Lock coupon and create the reserved payment in one short transaction. |
+| Medium | In-flight completion restored revoked enrollment | Conditional access transition; guard issued-certificate repair as well. |
+| Medium | Recovery preserved old session generation | Password, session-version increment and refresh revocation commit together. |
+| Medium | Reset token could be consumed concurrently | Conditional unused/unexpired claim; also protect OTP consumption. |
+| Medium | Private socket events outlived JWT expiry | Enforce finite expiry/timers and recheck before events; refresh client safely. |
+| Medium | R2 signatures did not enforce MIME | Explicitly sign approved Content-Type using the real installed SDK. |
+| Medium | Declared image size did not bind upload | Sign Content-Length; retain finalize metadata checks. |
+| Medium | Sandbox key appeared in repository config | Removed without reproducing value; **revocation remains open**. |
+| Medium | Analytics forwarded URL credentials | Strip query/hash at common event boundary and remove sensitive DOM data. |
+| Medium | Mentor attendees could read peer goals | Authorize by session host/admin relationship. |
+| Medium | Quiz author could attach a foreign-course lesson | Check active lesson/module/course binding on write and filter structure. |
+| Medium | Self-attendance overwrote finalized absence | Serialize mentor completion/attendance and recheck time after locking. |
+
+Additional fixes cover quiz deadlines/rollback, seat capacity, proof-approval rollback, verified refund references, waived revenue, stale refreshes, preview isolation, containers, deployment provenance and backup failure cleanup.
+
+## Remaining risks and manual checklist
+
+- [ ] Revoke/rotate the exposed **Tabby sandbox** credential in its dashboard. Validity was not tested; production uses a distinct key.
+- [ ] Store the backup encryption passphrase in an independently recoverable owner vault. Its current local recovery copy uses Windows CurrentUser DPAPI and depends on this profile/device. See [backup operations](docs/operations/backups.md).
+- [ ] Configure the optional private off-site R2 destination. A verified encrypted GitHub backup and a durable CranL safety snapshot exist; R2 backup delivery is not configured.
+- [ ] Observe the real production proxy chain through authenticated diagnostics before setting TRUST_PROXY; no hop count was guessed. Verify client rate-limit separation.
+- [ ] Run provider-backed acceptance with designated accounts: Google/OTP delivery, authorized payment/refund, browser R2 upload and video playback. This audit did not charge/refund real payments or email users.
+- [ ] Build/start Docker images when a daemon is available; local daemon validation was unavailable. Configure error-monitoring delivery if required; Sentry is currently disabled.
+
+Production dependency audit: zero known advisories at this date. Whole-workspace audit retains one unpatched high **development-only** braces advisory via Next ESLint/fast-glob ([advisory](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm)); do not process untrusted glob patterns with development tooling. No patched release is published at this date.
+
+Outstanding coupon holds intentionally remain while provider settlement is possible. Operator release requires provider-finality evidence; see [coupon operations](docs/operations/coupon-reservations.md). Historical small payments are not rewritten without provider evidence. Signed MIME is not a file-content malware scan.
+
+## Validation and recommended next tools
+
+Release gates include lint, typecheck, API/web builds, unit tests, PostgreSQL 18 integration tests and desktop/mobile Playwright. Live verification covers health, database, strict headers, no-store and CORS. Version plus a newer build timestamp is a limited fallback when hosting omits its commit SHA.
+
+The encrypted production backup was restored into a password-authenticated, loopback-only disposable PostgreSQL 18 instance: 132 public tables, with users/payments/enrollments checked by aggregate counts. The temporary instance was stopped and its restored data removed. Production was never a restore target.
+
+Semgrep, Gitleaks and TruffleHog executables were unavailable locally. Codex Security source review, dependency audits, focused secret-pattern search, independent review and regressions were used; unavailable tools are not passing scans. Recommended next checks are scheduled secret scanning and designated-account provider acceptance.
+
+---
+
+# Historical review — 12 September 2026
+
+The document below is retained as historical context. Its readiness statements, dependency counts, backup configuration and open-item statuses are superseded by the current review above.
+
 # مراجعة أمنية وجاهزية الإطلاق — منصة إترا
 
 **تاريخ المراجعة:** ٢٠٢٦-٠٩-١٢ · **الإصدار:** 1.6.0

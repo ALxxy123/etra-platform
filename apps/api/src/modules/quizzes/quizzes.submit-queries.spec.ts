@@ -23,7 +23,7 @@ function makeService(questionCount: number) {
   }));
 
   const quizAnswer = { create: vi.fn(), createMany: vi.fn() };
-  const prisma = {
+  const queries = {
     quizAttempt: {
       findUnique: vi.fn().mockResolvedValue({
         id: 'attempt-1',
@@ -37,7 +37,15 @@ function makeService(questionCount: number) {
     quizQuestion: { findMany: vi.fn().mockResolvedValue(questions) },
     quizAnswer,
   };
-  const access = { ensureStudentCourseEnrollment: vi.fn().mockResolvedValue(undefined) };
+  const prisma = {
+    ...queries,
+    $transaction: vi.fn((work: (client: typeof queries) => unknown) =>
+      work(queries),
+    ),
+  };
+  const access = {
+    ensureStudentCourseEnrollment: vi.fn().mockResolvedValue(undefined),
+  };
 
   return {
     service: new QuizzesService(prisma as never, access as never),
@@ -172,7 +180,9 @@ describe('QuizzesService.submitAttempt — سلامة الدرجة', () => {
 
     await expect(
       service.submitAttempt('student-1', 'attempt-1', {
-        answers: [{ questionId: questions[0]!.id, selectedOptionId: 'q-0-right' }],
+        answers: [
+          { questionId: questions[0]!.id, selectedOptionId: 'q-0-right' },
+        ],
       } as never),
     ).rejects.toThrow('تم تسليم هذه المحاولة مسبقاً');
     expect(quizAnswer.createMany).not.toHaveBeenCalled();

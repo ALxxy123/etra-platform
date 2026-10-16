@@ -15,6 +15,7 @@ import {
   TABBY_FAILURE_MESSAGE,
 } from '../../../prototype/lib/tabby';
 import { AnalyticsEvent, track } from '../../../lib/analytics';
+import { readPaymentId } from './paymentId';
 
 /** ما يعيده `GET /payments/mine/:id` — حالة صفٍّ واحد لا صفّ الدفعة كاملاً. */
 type MyPaymentStatus = { id: string; status: string; courseId?: string | null };
@@ -48,7 +49,9 @@ function usePaymentStatus(paymentId: string | null, syncWithGateway: boolean) {
   } | null>(null);
 
   useEffect(() => {
-    if (!paymentId) return;
+    const safePaymentId = readPaymentId(paymentId);
+    if (!safePaymentId) return;
+    const encodedPaymentId = encodeURIComponent(safePaymentId);
 
     let cancelled = false;
     const startedAt = Date.now();
@@ -64,9 +67,9 @@ function usePaymentStatus(paymentId: string | null, syncWithGateway: boolean) {
         const sync = syncWithGateway && polls % TABBY_SYNC_EVERY === 0;
         polls += 1;
         const found = sync
-          ? await backendPost<MyPaymentStatus>(`/payments/mine/${paymentId}/sync`, {})
+          ? await backendPost<MyPaymentStatus>(`/payments/mine/${encodedPaymentId}/sync`, {})
           : await backendGet<MyPaymentStatus>(
-          `/payments/mine/${paymentId}`,
+          `/payments/mine/${encodedPaymentId}`,
         );
         if (!cancelled) {
           setResult({
@@ -148,7 +151,7 @@ function useInCart(courseId: string | null): boolean {
 
 export function PaymentCallbackClient() {
   const params = useSearchParams();
-  const paymentId = params.get('paymentId');
+  const paymentId = readPaymentId(params.get('paymentId'));
   const isTabby = params.get('gateway') === 'tabby';
   const outcome = params.get('outcome');
   const { status, courseId, retry } = usePaymentStatus(paymentId, isTabby);
@@ -162,6 +165,7 @@ export function PaymentCallbackClient() {
    * دفعٌ فعلاً تنقلب الصفحة إلى «تم تأكيد الدفع».
    */
   const tabbyNotCompleted =
+    Boolean(paymentId) &&
     isTabby &&
     (outcome === 'cancel' || outcome === 'failure') &&
     status !== 'paid' &&

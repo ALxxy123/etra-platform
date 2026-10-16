@@ -199,6 +199,8 @@ async function importLegacyData(owner: Client): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  const { assertPreviewDatabaseIsolation } = await import('../scripts/check-startup-env.mjs');
+  assertPreviewDatabaseIsolation(process.env);
   if (!OWNER_URL) {
     log('لا MIGRATE_DATABASE_URL ولا DATABASE_URL — تخطّي التمهيد');
     return;

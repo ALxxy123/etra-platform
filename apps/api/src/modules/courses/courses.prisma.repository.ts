@@ -266,7 +266,7 @@ export class PrismaCoursesRepository implements ICoursesRepository {
                 // `GET /quizzes/:id` الذي يحجب `isCorrect`. لا تُضِف `questions`
                 // هنا: هذا المسار متاح للطالب وسيكشف الإجابات الصحيحة.
                 quizzes: {
-                  where: { deletedAt: null },
+                  where: { deletedAt: null, courseId: id },
                   orderBy: { createdAt: 'asc' },
                   select: {
                     id: true,

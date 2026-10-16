@@ -45,7 +45,13 @@ export function csvList(raw: string | undefined): string[] {
 
 function databaseHost(url: string): string | null {
   try {
-    return new URL(url).hostname.toLowerCase();
+    const parsed = new URL(url);
+    // PostgreSQL drivers can use these instead of the URL hostname. A local
+    // hostname must not conceal a different connection destination.
+    if (parsed.searchParams.has('host') || parsed.searchParams.has('hostaddr')) {
+      return null;
+    }
+    return parsed.hostname.toLowerCase();
   } catch {
     return null;
   }

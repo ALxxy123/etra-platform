@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  ETRA_AUTH_CHANGED,
   hadEtraSession,
   logoutEtraSession,
   readBackendAccessToken,
@@ -75,6 +76,14 @@ let refreshInFlight: Promise<boolean> | null = null
 
 export function tryRefreshSession(): Promise<boolean> {
   refreshInFlight ??= (async () => {
+    const originalToken = readBackendAccessToken()
+    const originalUserId = readBackendUser()?.id
+    let superseded = false
+    const checkSession = () => {
+      if (readBackendAccessToken() !== originalToken || readBackendUser()?.id !== originalUserId) superseded = true
+    }
+    const onSessionChanged = () => { superseded = true }
+    if (typeof window !== 'undefined') window.addEventListener(ETRA_AUTH_CHANGED, onSessionChanged)
     try {
       const res = await fetch(`${API_URL}/auth/refresh`, {
         method: 'POST',
@@ -88,6 +97,9 @@ export function tryRefreshSession(): Promise<boolean> {
         }>
       >
       const session = payload.data
+      // A late refresh must never restore a logged-out or replaced account.
+      checkSession()
+      if (superseded) return Boolean(readBackendAccessToken())
       // ردّ ناقص لا يُحفظ: `saveBackendSession` يعلّم الجلسة «مسجّلة» قبل أن
       // يقرأ الدور، فكان يترك نصف جلسة بلا رمز.
       if (typeof session?.accessToken !== 'string' || !session.user?.role) {
@@ -98,6 +110,7 @@ export function tryRefreshSession(): Promise<boolean> {
     } catch {
       return false
     } finally {
+      if (typeof window !== 'undefined') window.removeEventListener(ETRA_AUTH_CHANGED, onSessionChanged)
       refreshInFlight = null
     }
   })()

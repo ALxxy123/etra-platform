@@ -17,7 +17,7 @@ import {
  * فمن لا كوبون معه لم يصل إلى البوابة من هذه الصفحة إطلاقاً.
  */
 
-const PAYMENT = { id: 'pay-fixture-1', status: 'PENDING' }
+const PAYMENT = { id: 'aa8752c8-12e0-4b28-9f62-82667ff1cc02', status: 'PENDING' }
 const PAYMENT_URL = 'https://pay.streampay.test/link/fixture-1'
 
 async function openBootcamp(page: import('@playwright/test').Page) {
@@ -60,7 +60,7 @@ test('بلا كوبون: «لا، الدفع مباشرة» تنشئ الدفع�
 
   // الـwebhook يؤكّد الدفع في الخادم ⇒ الاستطلاع يلتقطه وينقل إلى صفحة النتيجة.
   paid = true
-  await page.waitForURL(/\/payment\/callback\?paymentId=pay-fixture-1&status=paid/, { timeout: 15_000 })
+  await page.waitForURL(/\/payment\/callback\?paymentId=aa8752c8-12e0-4b28-9f62-82667ff1cc02&status=paid/, { timeout: 15_000 })
   await expect(page.getByRole('heading', { name: 'تم تأكيد الدفع' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'افتح معسكراتي' })).toHaveAttribute('href', '/student/bootcamps')
   expect(errors).toEqual([])

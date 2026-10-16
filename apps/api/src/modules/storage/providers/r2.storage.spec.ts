@@ -1,3 +1,4 @@
+import { createHash, createHmac } from 'node:crypto';
 import { ServiceUnavailableException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import { R2Storage } from './r2.storage';
@@ -13,6 +14,73 @@ const PROD = {
   R2_BUCKET_NAME: 'etra-files',
   R2_PUBLIC_URL: 'https://files.etra.sa',
 };
+
+// Independently verify SigV4 with dummy credentials: no upload or network access.
+function uploadSignature(url: string, headers: Record<string, string>) {
+  const request = new URL(url);
+  const query = request.searchParams;
+  const signedHeaders = query.get('X-Amz-SignedHeaders')!;
+  const credentialScope = query.get('X-Amz-Credential')!.split('/').slice(1);
+  const encode = (value: string) => encodeURIComponent(value).replace(
+    /[!'()*]/g,
+    (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  const canonicalQuery = [...query.entries()]
+    .filter(([key]) => key !== 'X-Amz-Signature')
+    .map(([key, value]) => [encode(key), encode(value)])
+    .sort(([leftKey, leftValue], [rightKey, rightValue]) =>
+      leftKey! < rightKey! ? -1 : leftKey! > rightKey! ? 1 :
+        leftValue! < rightValue! ? -1 : leftValue! > rightValue! ? 1 : 0)
+    .map(([key, value]) => `${key}=${value}`)
+    .join('&');
+  const canonicalHeaders = signedHeaders.split(';').map((header) => {
+    const value = header === 'host' ? request.host : headers[header];
+    return `${header}:${value?.trim().replace(/\s+/g, ' ') ?? ''}\n`;
+  }).join('');
+  const canonicalRequest = [
+    'PUT', request.pathname, canonicalQuery, canonicalHeaders, signedHeaders,
+    query.get('X-Amz-Content-Sha256') ?? 'UNSIGNED-PAYLOAD',
+  ].join('\n');
+  const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+  let signingKey: Buffer = Buffer.from(`AWS4${PROD.R2_SECRET_ACCESS_KEY}`);
+  for (const part of credentialScope) {
+    signingKey = createHmac('sha256', signingKey).update(part).digest();
+  }
+  return createHmac('sha256', signingKey).update([
+    'AWS4-HMAC-SHA256', query.get('X-Amz-Date'), credentialScope.join('/'),
+    hash(canonicalRequest),
+  ].join('\n')).digest('hex');
+}
+
+describe('R2Storage upload constraints', () => {
+  it('signs the approved MIME type even for generic file uploads', async () => {
+    const url = await build(PROD).getUploadUrl('a.pdf', 'application/pdf');
+    const query = new URL(url).searchParams;
+    expect(query.get('X-Amz-SignedHeaders')?.split(';')).toContain('content-type');
+    expect(uploadSignature(url, { 'content-type': 'application/pdf' }))
+      .toBe(query.get('X-Amz-Signature'));
+    expect(uploadSignature(url, { 'content-type': 'text/html' }))
+      .not.toBe(query.get('X-Amz-Signature'));
+    expect(uploadSignature(url, {})).not.toBe(query.get('X-Amz-Signature'));
+  });
+
+  it('binds an image ticket to its exact approved byte length and MIME type', async () => {
+    const url = await build(PROD).getUploadUrl('avatar.png', 'image/png', 1024);
+    const query = new URL(url).searchParams;
+    expect(query.get('X-Amz-SignedHeaders')?.split(';'))
+      .toEqual(expect.arrayContaining(['content-type', 'content-length']));
+    const headers = { 'content-type': 'image/png', 'content-length': '1024' };
+    const signature = query.get('X-Amz-Signature');
+    expect(uploadSignature(url, headers)).toBe(signature);
+    expect(uploadSignature(url, { ...headers, 'content-type': 'text/html' }))
+      .not.toBe(signature);
+    expect(uploadSignature(url, { ...headers, 'content-length': '1025' }))
+      .not.toBe(signature);
+    expect(uploadSignature(url, { ...headers, 'content-length': '1023' }))
+      .not.toBe(signature);
+    expect(uploadSignature(url, { 'content-type': 'image/png' })).not.toBe(signature);
+  });
+});
 
 describe('R2Storage — الرابط العام', () => {
   it('يبني الرابط على النطاق المخصّص لا على عنوان S3', () => {

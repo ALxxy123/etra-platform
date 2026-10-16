@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../../database/prisma/prisma.service';
+import { GatewayRequestRejectedError } from './gateway-errors';
 import type {
   CreatePaymentParams,
   CreatePaymentResult,
@@ -282,6 +283,9 @@ export class StreamPayProvider implements IPaymentProvider {
 
     return {
       providerPaymentId: data.payment?.id ?? body.entity_id ?? '',
+      verifiedPaymentId:
+        data.payment?.id ??
+        (body.entity_type === 'PAYMENT' ? body.entity_id : undefined),
       status,
       amount,
       metadata,
@@ -450,7 +454,7 @@ export class StreamPayProvider implements IPaymentProvider {
       );
     }
 
-    await this.request('POST', `/payments/${paymentId}/refund`, {
+    await this.request('POST', `/payments/${encodeURIComponent(paymentId)}/refund`, {
       refund_reason: params.reason,
       ...(params.note ? { refund_note: params.note.slice(0, 512) } : {}),
     });
@@ -460,6 +464,7 @@ export class StreamPayProvider implements IPaymentProvider {
 
   /** يحوّل ما نخزّنه إلى معرّف الدفعة لدى StreamPay. */
   private async resolvePaymentId(params: RefundParams): Promise<string | null> {
+    if (params.verifiedPaymentId) return params.verifiedPaymentId;
     if (!params.providerInvoiceId) return null;
     try {
       const page = await this.request<{ items?: Array<{ id?: string }> }>(
@@ -506,6 +511,9 @@ export class StreamPayProvider implements IPaymentProvider {
     if (!res.ok) {
       const text = await res.text();
       this.logger.error(`StreamPay ${method} ${path} → ${res.status} ${text}`);
+      if (res.status >= 400 && res.status < 500 && res.status !== 408) {
+        throw new GatewayRequestRejectedError(`فشل طلب StreamPay (${res.status})`);
+      }
       throw new Error(`فشل طلب StreamPay (${res.status})`);
     }
     return (await res.json()) as T;

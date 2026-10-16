@@ -14,7 +14,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import type { UpdateProgressInput } from '@etra/validators';
 import { BadgeDispatcher } from '../badges/badge.dispatcher';
-import { isActiveEnrollment } from './enrollment-active';
+import { activeEnrollmentWhere, isActiveEnrollment } from './enrollment-active';
 import {
   assertScheduleFitsAccess,
   enrollmentAccessWindow,
@@ -545,15 +545,37 @@ export class EnrollmentsService {
         ? 0
         : completed ? 100 : Math.min(99, Math.round((completedLessons / totalLessons) * 100));
 
-    await this.prisma.enrollment.update({
-      where: { id: enrollment.id },
-      data: {
-        progressPercent,
-        ...(completed && enrollment.status !== 'COMPLETED'
-          ? { status: 'COMPLETED', completedAt: new Date() }
-          : {}),
-      },
-    });
+    // Access may have been revoked/expired while lesson progress was saved.
+    // Claim completion against the live row: only one concurrent request may
+    // transition ACTIVE -> COMPLETED and dispatch its completion rewards.
+    let completedNow = false;
+    if (completed) {
+      const transition = await this.prisma.enrollment.updateMany({
+        where: {
+          id: enrollment.id,
+          ...activeEnrollmentWhere(),
+          status: 'ACTIVE',
+          course: { deletedAt: null, status: 'PUBLISHED' },
+        },
+        data: { progressPercent, status: 'COMPLETED', completedAt: new Date() },
+      });
+      completedNow = transition.count > 0;
+    }
+    if (!completedNow) {
+      // Already-completed enrollments still accept progress saves, but neither
+      // this path nor a stale completion request may restore cancelled access.
+      const saved = await this.prisma.enrollment.updateMany({
+        where: {
+          id: enrollment.id,
+          ...activeEnrollmentWhere(),
+          course: { deletedAt: null, status: 'PUBLISHED' },
+        },
+        data: { progressPercent },
+      });
+      if (saved.count === 0) {
+        throw new BadRequestException('تسجيلك في هذا المعسكر غير نشط');
+      }
+    }
 
     this.realtime.emitToUser(studentId, SOCKET_EVENTS.COURSE_PROGRESS_UPDATED, {
       courseId,
@@ -561,7 +583,7 @@ export class EnrollmentsService {
     });
 
     // عند الإتمام لأول مرة: ولّد الشهادة (طابور مع Redis، أو مباشرة بدونه)
-    if (completed && enrollment.status !== 'COMPLETED') {
+    if (completedNow) {
       await this.certificateDispatcher.dispatch({
         enrollmentId: enrollment.id,
         studentId,

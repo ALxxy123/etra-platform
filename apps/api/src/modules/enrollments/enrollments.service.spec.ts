@@ -253,7 +253,7 @@ describe('EnrollmentsService.updateLessonProgress', () => {
             expiresAt: null,
             course: { kind: 'BOOTCAMP', status: 'PUBLISHED', deletedAt: null },
           }),
-          update: vi.fn().mockResolvedValue({}),
+          updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         },
         lessonProgress: {
           findUnique: vi.fn().mockResolvedValue(progressRow),

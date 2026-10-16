@@ -1,8 +1,9 @@
-import { Logger } from '@nestjs/common';
+import { Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import {
   OnGatewayConnection,
+  OnGatewayDisconnect,
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
@@ -28,8 +29,9 @@ function userRoom(userId: string): string {
     credentials: true,
   },
 })
-export class RealtimeGateway implements OnGatewayConnection {
+export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect, OnModuleDestroy {
   private readonly logger = new Logger(RealtimeGateway.name);
+  private readonly expiryTimers = new Map<Socket, ReturnType<typeof setTimeout>>();
 
   @WebSocketServer()
   server!: Server;
@@ -49,9 +51,14 @@ export class RealtimeGateway implements OnGatewayConnection {
         client.disconnect(true);
         return;
       }
-      const payload = this.jwt.verify<AccessTokenPayload>(token, {
+      const payload = this.jwt.verify<AccessTokenPayload & { exp?: number }>(token, {
         secret: this.config.getOrThrow<string>('JWT_ACCESS_SECRET'),
       });
+      if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp) ||
+          !Number.isFinite(payload.exp * 1000) || payload.exp * 1000 <= Date.now()) {
+        client.disconnect(true);
+        return;
+      }
       // الـJWT قد يبقى صالحاً بعد إيقاف الحساب أو حذفه؛ نتحقق من الحالة
       // الحالية قبل فتح قناة لحظية خاصة به.
       const activeUser = await this.prisma.user.findFirst({
@@ -66,11 +73,38 @@ export class RealtimeGateway implements OnGatewayConnection {
         return;
       }
       client.data.sessionVersion = payload.sessionVersion ?? 0;
+      client.data.expiresAt = payload.exp * 1000;
       await client.join(userRoom(payload.sub));
+      if (!client.connected) return;
+      this.scheduleExpiry(client);
       this.logger.debug(`Socket connected: user ${payload.sub}`);
     } catch {
       client.disconnect(true);
     }
+  }
+
+  handleDisconnect(client: Socket): void {
+    const timer = this.expiryTimers.get(client);
+    if (timer) clearTimeout(timer);
+    this.expiryTimers.delete(client);
+  }
+
+  onModuleDestroy(): void {
+    for (const timer of this.expiryTimers.values()) clearTimeout(timer);
+    this.expiryTimers.clear();
+  }
+
+  private scheduleExpiry(client: Socket): void {
+    this.handleDisconnect(client);
+    const remaining = client.data.expiresAt - Date.now();
+    if (remaining <= 0) {
+      client.disconnect(true);
+      return;
+    }
+    // Node clamps overflowing timeouts to 1 ms; rearm long-lived tokens safely.
+    const timer = setTimeout(() => this.scheduleExpiry(client), Math.min(remaining, 2_147_483_647));
+    timer.unref();
+    this.expiryTimers.set(client, timer);
   }
 
   /** يبثّ حدثاً لمستخدم محدد */
@@ -87,7 +121,8 @@ export class RealtimeGateway implements OnGatewayConnection {
       });
       const sockets = await this.server.in(userRoom(userId)).fetchSockets();
       for (const socket of sockets) {
-        if (!user || socket.data.sessionVersion !== user.sessionVersion)
+        if (!user || socket.data.sessionVersion !== user.sessionVersion ||
+            !Number.isFinite(socket.data.expiresAt) || socket.data.expiresAt <= Date.now())
           socket.disconnect(true);
         else socket.emit(event, payload);
       }

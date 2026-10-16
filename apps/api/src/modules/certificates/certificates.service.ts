@@ -42,6 +42,7 @@ import {
 import { PDFDocument } from 'pdf-lib';
 import { CertificateEligibilityError } from './certificate-eligibility.error';
 import { sanitizeAttachedCertificate } from './certificate-attachment';
+import { activeEnrollmentWhere } from '../enrollments/enrollment-active';
 
 /** ما يُجمَّد من شركاء المعسكر في الشهادة. */
 const PARTNERS_SNAPSHOT_SELECT = {
@@ -524,13 +525,31 @@ export class CertificatesService {
     });
     if (existing) {
       if (existing.status === 'ISSUED' && enrollment.status !== 'COMPLETED') {
-        await this.prisma.enrollment.update({
-          where: { id: enrollment.id },
+        // A certificate lookup can overlap a refund, access expiry or another
+        // issuance request. Repair only a currently active enrollment; never
+        // revive cancelled access or overwrite a concurrent completion time.
+        const repaired = await this.prisma.enrollment.updateMany({
+          where: {
+            id: enrollment.id,
+            ...activeEnrollmentWhere(),
+            status: 'ACTIVE',
+            course: { deletedAt: null, hasCertificate: true },
+          },
           data: {
             status: 'COMPLETED',
             completedAt: enrollment.completedAt ?? new Date(),
           },
         });
+        if (repaired.count === 0) {
+          // Another request completing first remains an idempotent success.
+          // Revalidation rejects revocation/deletion/expired active access.
+          const current = await this.validateEnrollment(enrollment.id);
+          if (current.status !== 'COMPLETED') {
+            throw new CertificateEligibilityError(
+              'لا تُصدر شهادة لتسجيل ملغى أو منتهٍ — أعد تفعيله أولًا',
+            );
+          }
+        }
       }
       return {
         certificate: this.publicCertificate(existing),

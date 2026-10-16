@@ -171,14 +171,15 @@ export class StorageService {
       );
     }
     const key = buildObjectKey(fileName, purpose);
-    const uploadUrl = await this.files.getUploadUrl(key, normalizedType);
+    // Enforce the validated length at R2 even if the caller skips finalize.
+    const uploadUrl = await this.files.getUploadUrl(key, normalizedType, fileSize);
     return { key, uploadUrl };
   }
 
   /**
    * الاعتماد بعد الرفع: يقرأ ما وصل فعلاً إلى التخزين.
    *
-   * التذكرة تَعِد بحجم ونوع، والرفع المباشر إلى R2 لا يضمن الوفاء بهما.
+   * الحجم والنوع مربوطان بتوقيع التذكرة؛ وهذا فحص إضافي لما وصل فعلاً.
    * فالمخالف يُحذف من التخزين لا يُترك يتيماً يستهلك الحصّة.
    */
   async finalizeImageUpload(purpose: ImagePurpose, user: AuthUser, key: string) {
