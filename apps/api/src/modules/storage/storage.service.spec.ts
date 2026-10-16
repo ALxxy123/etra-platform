@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
-import { StorageService, isImagePurpose } from "./storage.service";
+import { IMAGE_PURPOSES, StorageService, isImagePurpose, type ImagePurpose } from "./storage.service";
 
 function build() {
   const files = {
@@ -128,8 +128,22 @@ describe("StorageService.createImageUpload", () => {
     );
     expect(ticket.key).toMatch(/^product-images\/\d{4}-\d{2}-\d{2}\//);
     expect(ticket.uploadUrl).toContain("https://r2.test/");
-    expect(files.getUploadUrl).toHaveBeenCalledWith(ticket.key, "image/png");
+    expect(files.getUploadUrl).toHaveBeenCalledWith(ticket.key, "image/png", 2_000_000);
   });
+
+  it.each(Object.keys(IMAGE_PURPOSES) as ImagePurpose[])(
+    'passes the validated size to the signer for %s before finalize',
+    async (purpose) => {
+      const { service, files } = build();
+      const size = IMAGE_PURPOSES[purpose].maxBytes;
+      const ticket = await service.createImageUpload(purpose, ADMIN, 'image.png', 'image/png', size);
+      expect(files.getUploadUrl).toHaveBeenCalledWith(ticket.key, 'image/png', size);
+      expect(files.getObjectMetadata).not.toHaveBeenCalled();
+      await expect(service.createImageUpload(purpose, ADMIN, 'image.png', 'image/png', size + 1))
+        .rejects.toBeInstanceOf(BadRequestException);
+      expect(files.getUploadUrl).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it.each([
     ["x.svg", "image/svg+xml", 20_000],

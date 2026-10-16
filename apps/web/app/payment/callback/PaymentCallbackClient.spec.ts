@@ -16,7 +16,7 @@ const source = readFileSync(
  */
 describe('صفحة نتيجة الدفع — الاستطلاع', () => {
   it('تستطلع مسار الدفعة المفردة لا قائمة الدفعات', () => {
-    expect(source).toContain('`/payments/mine/${paymentId}`')
+    expect(source).toContain('`/payments/mine/${encodedPaymentId}`')
     expect(source).not.toContain("'/payments/mine'")
     expect(source).not.toContain('MyPayment[]')
     expect(source).not.toContain('payments.find(')

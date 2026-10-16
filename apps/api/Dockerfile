@@ -26,4 +26,4 @@ COPY --from=builder --chown=node:node /app ./
 USER node
 
 EXPOSE 4000
-CMD ["node", "apps/api/dist/main.js"]
+CMD ["sh", "-c", "node apps/api/scripts/check-startup-env.mjs && pnpm --filter @etra/api db:deploy && node apps/api/dist/bootstrap-db.js && exec node apps/api/dist/main.js"]

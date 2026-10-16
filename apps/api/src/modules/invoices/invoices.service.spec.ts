@@ -59,6 +59,23 @@ function satisfiesConstraint(n: { subtotal: number; discountAmount: number; tota
 }
 
 describe('InvoicesService.issueForPayment — أرقام الفاتورة', () => {
+  it('includes a gateway waiver in invoice discount while leaving the coupon ledger separate', async () => {
+    const n = await issued({
+      amount: '0.00', originalAmount: '1.00', discountAmount: '0.50',
+      metadata: { gatewayWaived: true, waivedAmount: 0.5 },
+    });
+    expect(n).toEqual({ subtotal: 1, discountAmount: 1, total: 0 });
+    expect(satisfiesConstraint(n)).toBe(true);
+  });
+
+  it('does not double-count a waiver already included in a legacy discount', async () => {
+    const n = await issued({
+      amount: '0.00', originalAmount: '1.00', discountAmount: '1.00',
+      metadata: { gatewayWaived: true, waivedAmount: 0.5 },
+    });
+    expect(n).toEqual({ subtotal: 1, discountAmount: 1, total: 0 });
+  });
+
   it('بلا خصم: المجموع الفرعي يساوي الإجمالي', async () => {
     const n = await issued({ amount: '49.00' });
     expect(n).toEqual({ subtotal: 49, discountAmount: 0, total: 49 });

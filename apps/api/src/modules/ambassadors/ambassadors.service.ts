@@ -190,7 +190,7 @@ export class AmbassadorsService {
     if (!payment.ambassadorCode || payment.type !== 'ONE_TIME') return;
     const amount = money(payment.amount);
     // «المدفوعة والمحصّلة فعلاً»: الشراء المجاني بعد الخصم لا يُحتسب.
-    if (amount <= 0) return;
+    if (amount <= 0 || (payment.metadata as Record<string, unknown> | null)?.gatewayWaived === true) return;
     const profile = await this.prisma.ambassadorProfile.findFirst({
       where: { code: payment.ambassadorCode, deletedAt: null },
     });

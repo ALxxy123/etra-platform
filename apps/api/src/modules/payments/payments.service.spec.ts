@@ -2,6 +2,7 @@ import { BadGatewayException } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
 import { ROLES, ROLE_PERMISSIONS } from "@etra/constants";
 import { PaymentsService } from "./payments.service";
+import { GatewayRequestRejectedError } from "./providers/gateway-errors";
 import type { VerifiedWebhook } from "./providers/payment-provider.interface";
 
 /** دفعة اشتراك مدفوعة أصلاً — نقطة انطلاق كل سيناريوهات التجديد */
@@ -182,6 +183,9 @@ describe("PaymentsService — الكوبونات", () => {
       },
     };
     const coupons = {
+      reserveForPurchase: vi.fn().mockImplementation(async (_code, _userId, _context, create) =>
+        create({ coupon: { id: "coupon-1", code: "SAVE" }, discount: options.discount }, prisma),
+      ),
       resolveForPurchase: vi.fn().mockResolvedValue({
         coupon: { id: "coupon-1", code: "SAVE" },
         discount: options.discount,
@@ -325,7 +329,7 @@ describe("PaymentsService — الكوبونات", () => {
       discount: 100,
     });
     provider.createPayment.mockRejectedValue(
-      new Error("فشل طلب StreamPay (422)"),
+      new GatewayRequestRejectedError("فشل طلب StreamPay (422)"),
     );
 
     await expect(
@@ -489,10 +493,11 @@ describe("PaymentsService — الكوبونات", () => {
       couponCode: "SAVE",
     } as never);
 
-    expect(coupons.resolveForPurchase).toHaveBeenCalledWith(
+    expect(coupons.reserveForPurchase).toHaveBeenCalledWith(
       "SAVE",
       "user-1",
       expect.objectContaining({ amount: 320 }),
+      expect.any(Function),
     );
   });
 

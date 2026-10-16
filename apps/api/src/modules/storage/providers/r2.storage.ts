@@ -106,17 +106,30 @@ export class R2Storage implements IFileStorage {
     return this.client;
   }
 
-  async getUploadUrl(key: string, contentType: string): Promise<string> {
+  async getUploadUrl(
+    key: string,
+    contentType: string,
+    contentLength?: number,
+  ): Promise<string> {
     const command = new PutObjectCommand({
       Bucket: this.bucket,
       Key: key,
       // جزء من التوقيع: رفعٌ بنوع محتوى مختلف عمّا وُقِّع عليه يُرفض، فلا
       // يستطيع أحد تحويل رابط رفع صورة إلى رفع HTML قابل للتنفيذ من نطاقنا.
       ContentType: contentType,
+      ContentLength: contentLength,
     });
 
     return getSignedUrl(this.getClient(), command, {
       expiresIn: UPLOAD_URL_TTL_SECONDS,
+      // The S3 presigner excludes Content-Type by default, even when it is in
+      // PutObjectCommand. Opt in explicitly so R2 enforces the approved type.
+      // File/Blob PUTs send Content-Length automatically in the browser; JS
+      // must not try to set that forbidden header itself.
+      signableHeaders: new Set([
+        "content-type",
+        ...(contentLength === undefined ? [] : ["content-length"]),
+      ]),
     });
   }
 

@@ -37,14 +37,6 @@ export type ResolvedCoupon = {
   discount: number;
 };
 
-/**
- * نافذة «الحجز»: دفعة معلّقة تحمل الكوبون تُحتسب ضمن الحصة خلال هذه المدة.
- * بدونها يستطيع مستخدم إنشاء عدة عمليات معلّقة بكوبون حدّه واحد ثم يدفعها
- * كلها — لأن الاستهلاك لا يُسجَّل إلا عند الدفع. وبعد انقضائها تُحرَّر الحصة
- * تلقائياً فلا تُجمّد السلال المهجورة الكوبون إلى الأبد.
- */
-const PENDING_HOLD_MINUTES = 60;
-
 @Injectable()
 export class CouponsService {
   private readonly logger = new Logger(CouponsService.name);
@@ -103,24 +95,39 @@ export class CouponsService {
     code: string,
     userId: string,
     context: PurchaseContext,
+    db: Prisma.TransactionClient = this.prisma,
   ): Promise<ResolvedCoupon> {
-    const coupon = await this.prisma.coupon.findUnique({
+    const coupon = await db.coupon.findUnique({
       where: { code: code.trim().toUpperCase() },
     });
     if (!coupon) throw new NotFoundException('رمز الكوبون غير صحيح');
 
-    const heldSince = new Date(Date.now() - PENDING_HOLD_MINUTES * 60_000);
+    // A checkout remains a reservation while its provider link can be paid.
+    // PAID without a redemption also holds quota during settlement retries.
     const pendingHold = {
       couponId: coupon.id,
-      status: 'PENDING' as const,
-      createdAt: { gte: heldSince },
+      OR: [
+        { status: 'PENDING' as const },
+        { status: 'PAID' as const, redemption: { is: null } },
+        // A failed attempt does not disable a reusable StreamPay link; an
+        // uncertain checkout request can also have succeeded at the provider.
+        {
+          status: 'FAILED' as const,
+          provider: 'STREAMPAY' as const,
+          moyasarPaymentId: { not: null },
+        },
+        {
+          status: 'FAILED' as const,
+          metadata: { path: ['couponHoldActive'], equals: true },
+        },
+      ],
     };
     const [redemptions, userHolds, allHolds] = await Promise.all([
-      this.prisma.couponRedemption.count({
+      db.couponRedemption.count({
         where: { couponId: coupon.id, userId },
       }),
-      this.prisma.payment.count({ where: { ...pendingHold, userId } }),
-      this.prisma.payment.count({ where: pendingHold }),
+      db.payment.count({ where: { ...pendingHold, userId } }),
+      db.payment.count({ where: pendingHold }),
     ]);
 
     // الحصة المتبقّية تُحسب على المستهلَك + المحجوز، فلا يتجاوز أحد الحدّ
@@ -143,6 +150,32 @@ export class CouponsService {
     // للعميل سعراً لا يُحاسَب به.
     const discount = computeDiscount(toDiscountable(coupon), context.amount);
     return { coupon, discount };
+  }
+
+  /** Serialize quota validation and pending-payment creation across processes.
+   * Keep the callback to database writes; provider calls belong after commit.
+   * Locking the coupon row also coordinates with redemption's counter update.
+   */
+  reserveForPurchase<T>(
+    code: string,
+    userId: string,
+    context: PurchaseContext,
+    create: (
+      resolved: ResolvedCoupon,
+      tx: Prisma.TransactionClient,
+    ) => Promise<T>,
+  ): Promise<T> {
+    const normalizedCode = code.trim().toUpperCase();
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "coupons" WHERE "code" = ${normalizedCode} FOR UPDATE`;
+      const resolved = await this.resolveForPurchase(
+        normalizedCode,
+        userId,
+        context,
+        tx,
+      );
+      return create(resolved, tx);
+    });
   }
 
   /**

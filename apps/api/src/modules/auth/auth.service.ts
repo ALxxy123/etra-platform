@@ -584,26 +584,32 @@ export class AuthService {
     const record = await this.prisma.passwordResetToken.findUnique({
       where: { token: tokenHash },
     });
-    if (!record || record.usedAt || record.expiresAt < new Date()) {
+    if (!record || record.usedAt || record.expiresAt <= new Date()) {
       throw new UnauthorizedException('رابط إعادة التعيين غير صالح أو منتهٍ');
     }
 
     const passwordHash = await argon2.hash(input.password);
-    await this.prisma.$transaction([
-      this.prisma.user.update({
+    await this.prisma.$transaction(async (tx) => {
+      // Hashing can overlap another reset or token expiry. Claim the live token
+      // in the transaction so only its winner can change the password.
+      const now = new Date();
+      const claimed = await tx.passwordResetToken.updateMany({
+        where: { id: record.id, usedAt: null, expiresAt: { gt: now } },
+        data: { usedAt: now },
+      });
+      if (claimed.count !== 1) {
+        throw new UnauthorizedException('رابط إعادة التعيين غير صالح أو منتهٍ');
+      }
+      await tx.user.update({
         where: { id: record.userId },
-        data: { passwordHash },
-      }),
-      this.prisma.passwordResetToken.update({
-        where: { id: record.id },
-        data: { usedAt: new Date() },
-      }),
+        data: { passwordHash, sessionVersion: { increment: 1 } },
+      });
       // إبطال كل جلسات المستخدم بعد تغيير كلمة المرور
-      this.prisma.refreshToken.updateMany({
+      await tx.refreshToken.updateMany({
         where: { userId: record.userId, revokedAt: null },
-        data: { revokedAt: new Date() },
-      }),
-    ]);
+        data: { revokedAt: now },
+      });
+    });
   }
 
   private async issueSession(

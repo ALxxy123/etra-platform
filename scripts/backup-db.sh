@@ -17,18 +17,23 @@
 #      استخدم `sslmode=require` في رابط النسخ الاحتياطي.
 
 set -euo pipefail
+umask 077
 
 : "${BACKUP_DATABASE_URL:?BACKUP_DATABASE_URL غير مضبوط}"
 : "${BACKUP_ENCRYPTION_PASSPHRASE:?BACKUP_ENCRYPTION_PASSPHRASE غير مضبوط}"
 
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
 BACKUP_MIN_TABLES="${BACKUP_MIN_TABLES:-20}"
+[[ "$BACKUP_MIN_TABLES" =~ ^[0-9]+$ ]] || { echo 'BACKUP_MIN_TABLES must be a non-negative integer' >&2; exit 1; }
 
 stamp="$(date -u +%Y%m%d-%H%M%S)"
-dump="${BACKUP_DIR}/etra-${stamp}.dump"
-encrypted="${dump}.gpg"
+encrypted="${BACKUP_DIR}/etra-${stamp}.dump.gpg"
 
 mkdir -p "$BACKUP_DIR"
+workdir="$(mktemp -d "${BACKUP_DIR}/.etra-backup.XXXXXX")"
+trap 'rm -rf -- "$workdir"' EXIT
+dump="${workdir}/backup.dump"
+pending="${workdir}/backup.dump.gpg"
 
 echo "▶ أخذ النسخة…"
 # -Fc (الصيغة المخصّصة): مضغوطة، وتسمح باستعادة انتقائية لجدول واحد.
@@ -43,24 +48,28 @@ pg_dump "$BACKUP_DATABASE_URL" \
 echo "▶ التحقق من محتوى النسخة…"
 # نسخة «ناجحة» لمخطّط فارغ هي أخطر من فشل صريح: تبدو سليمة حتى لحظة
 # الاستعادة. لذلك نعدّ كتل بيانات الجداول ونرفض ما دونها.
-tables="$(pg_restore --list "$dump" | grep -c 'TABLE DATA' || true)"
+listing="$(pg_restore --list "$dump")"
+tables="$(printf '%s\n' "$listing" | awk '/TABLE DATA/ { count++ } END { print count+0 }')"
 if [ "$tables" -lt "$BACKUP_MIN_TABLES" ]; then
   echo "✖ النسخة تحوي ${tables} جدولاً فقط (الحدّ الأدنى ${BACKUP_MIN_TABLES})." >&2
   echo "  إمّا أن الرابط يشير لقاعدة خاطئة أو أن البيانات ضاعت — لا تُعتمد." >&2
-  rm -f "$dump"
   exit 1
 fi
 
 echo "▶ التشفير…"
 printf '%s' "$BACKUP_ENCRYPTION_PASSPHRASE" |
   gpg --batch --yes --quiet \
+    --pinentry-mode loopback \
     --symmetric --cipher-algo AES256 \
     --passphrase-fd 0 \
-    --output "$encrypted" \
+    --output "$pending" \
     "$dump"
 
 # الملف الخام يحوي بيانات بلا تشفير — لا يبقى على القرص لحظة زائدة.
 rm -f "$dump"
+# Publish a complete ciphertext atomically, without replacing an existing backup
+# when two runs share the same timestamp. Both files live on the same filesystem.
+ln -- "$pending" "$encrypted"
 
 size="$(du -h "$encrypted" | cut -f1)"
 echo "✔ ${encrypted} (${tables} جدولاً، ${size})"

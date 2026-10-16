@@ -59,6 +59,22 @@ describe('عزل معاينة الإرشاد', () => {
     ).toEqual([]);
   });
 
+  it.each([
+    'postgresql://u:p@localhost/etra?host=live.invalid',
+    'postgresql://u:p@[::1]/etra?hostaddr=203.0.113.10',
+    'postgresql://localhost:password@live.invalid/etra',
+  ])('rejects alternate destinations concealed by a local-looking URL (%s)', (url) => {
+    expect(guidancePreviewViolations({ ...isolated, DATABASE_URL: url })).toEqual([
+      expect.stringMatching(/DATABASE_URL/),
+    ]);
+  });
+
+  it('accepts IPv6 loopback while keeping userinfo separate from the host', () => {
+    expect(guidancePreviewViolations({
+      ...isolated, DATABASE_URL: 'postgresql://live.invalid:password@[::1]/etra',
+    })).toEqual([]);
+  });
+
   it.each(['streampay', 'moyasar'] as const)('ترفض بوابة دفع حقيقية (%s)', (gateway) => {
     expect(guidancePreviewViolations({ ...isolated, PAYMENT_GATEWAY: gateway })).toEqual([
       expect.stringMatching(/PAYMENT_GATEWAY/),

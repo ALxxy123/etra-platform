@@ -83,6 +83,17 @@ pnpm dev            # الـ API (4000) والواجهة (3000) معاً
 الواجهة المُصدَّرة (`apps/web/out`) من الأصل نفسه. (بعد كل `build:web` أعد تشغيل
 الـAPI: `index.html` يُقرأ مرّة عند الإقلاع.)
 
+**Docker محلي كامل:** `docker compose up --build` يبني الواجهة والـAPI ويطبّق
+الهجرات وتهيئة القاعدة قبل بدء الخادم. الواجهة على 3000 والـAPI على 4000؛
+صورة الويب تقدّم التصدير الثابت وصورة الـAPI مستقلة عنها. هذا الملف محلي فقط:
+بوابة `mock` و`NODE_ENV=development` مع منافذ مرتبطة بـ`127.0.0.1`؛ صور التشغيل
+مبنية مسبقاً ولا تعيد التحميل تلقائياً. التفاصيل في [RUN.md](RUN.md).
+
+عند `GUIDANCE_PREVIEW=true` يفحص مسار بدء التشغيل والهجرات جميع روابط القاعدة
+(`DATABASE_URL` و`MIGRATE_DATABASE_URL` و`LEGACY_DATABASE_URL` و`SHADOW_DATABASE_URL`)
+قبل أي تعديل: محلية أو مدرجة صراحةً في `GUIDANCE_PREVIEW_DB_HOSTS`. لا تُقبل
+المعاينة في `NODE_ENV=production`.
+
 ### محرك عروض ETRA
 
 المسار `/presentation/day-01` يعرض 28 شريحة عربية على لوحة 16:9 ثابتة، مع التنقل بلوحة المفاتيح، وضع ملء الشاشة، وشريط تقدم وتصدير PDF عبر طباعة المتصفح.
@@ -167,5 +178,5 @@ TEST_DATABASE_URL='postgresql://postgres@127.0.0.1:55432/etra_test' pnpm exec vi
   و`pg_dump` لا يعرف `sslmode=no-verify` الذي يقبله عميل `pg` في التطبيق.
 - Prisma 7 يتصل عبر driver adapter (`@prisma/adapter-pg`)؛ رابط الهجرات من
   `MIGRATE_DATABASE_URL` ثم `DATABASE_URL` في `apps/api/prisma.config.ts`.
-- `apps/web/Dockerfile` **ليس مسار الإنتاج** (يشغّل `next start` على بناء `export`
-  ولا يعمل بهذا الشكل) — الإنتاج صورة الـAPI وحدها تقدّم الواجهة.
+- `apps/web/Dockerfile` يقدّم التصدير الثابت في مسار Docker المحلي؛ صورة الـAPI
+  فيه مستقلة عن الواجهة. النشر الحالي يجمع تصدير الويب مع الـAPI كما في وثيقة النشر.

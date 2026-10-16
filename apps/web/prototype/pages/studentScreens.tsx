@@ -1,7 +1,7 @@
 import { certificateStudentNameSchema } from '@etra/validators'
 import { partnershipLine, type PartnershipType } from '../lib/partners'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { io } from 'socket.io-client'
+import { createAuthenticatedSocket } from '../../lib/socket'
 import { Link, useParams } from 'react-router-dom'
 import {
   Award,
@@ -1240,8 +1240,9 @@ export function StudentCertificates() {
       stopSocket = undefined
       socketToken = token
       if (!token) return
-      const socket = io(process.env.NEXT_PUBLIC_WS_URL ?? new URL(API_URL, window.location.origin).origin, { transports: ['websocket'], auth: { token }, forceNew: true })
-      stopSocket = subscribeToCertificateReady(socket, refreshVisible)
+      const connection = createAuthenticatedSocket(token, process.env.NEXT_PUBLIC_WS_URL ?? new URL(API_URL, window.location.origin).origin)
+      const stopCertificate = subscribeToCertificateReady(connection.socket, refreshVisible)
+      stopSocket = () => { connection.stop(); stopCertificate() }
     }
     syncSocket()
     window.addEventListener(ETRA_AUTH_CHANGED, syncSocket)

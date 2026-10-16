@@ -16,3 +16,11 @@ export class GatewayDeclinedError extends Error {
     this.name = 'GatewayDeclinedError';
   }
 }
+
+/** A definitive request rejection: the provider did not create a checkout. */
+export class GatewayRequestRejectedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'GatewayRequestRejectedError';
+  }
+}

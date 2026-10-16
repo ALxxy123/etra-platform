@@ -39,10 +39,22 @@ export class InvoicesService {
     // الخصمان معاً: الكوبون وخصم الطالب الجامعي. عمودان في القاعدة لأن دفتر
     // استهلاك الكوبونات يقرأ `discountAmount` وحده، لكنهما في الفاتورة سطر
     // خصم واحد يراه العميل.
-    const discountAmount = roundSar(
+    const purchaseDiscount = roundSar(
       Number(payment.discountAmount ?? 0) +
         Number(payment.studentDiscountAmount ?? 0),
     );
+    const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
+    const waivedAmount = Number(metadata.waivedAmount ?? 0);
+    // A local waiver is an additional invoice discount, never a coupon
+    // redemption. Cap it at the list-price gap to avoid counting it twice.
+    const waiverDiscount =
+      metadata.gatewayWaived === true && total === 0 && Number.isFinite(waivedAmount)
+        ? Math.min(
+            Math.max(0, waivedAmount),
+            Math.max(0, Number(payment.originalAmount ?? purchaseDiscount + waivedAmount) - purchaseDiscount),
+          )
+        : 0;
+    const discountAmount = roundSar(purchaseDiscount + waiverDiscount);
     // المجموع الفرعي = سعر القائمة قبل الخصم، **مشتقّاً** من المدفوع والخصم لا
     // منسوخاً من `originalAmount`: القاعدة تفرض
     // `invoices_subtotal_minus_discount_matches_total`، والمدفوع فعلاً هو

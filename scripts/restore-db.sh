@@ -12,6 +12,7 @@
 # استُعيدت على القاعدة الخطأ تُحوّل حادثة إلى كارثة.
 
 set -euo pipefail
+umask 077
 
 archive="${1:?مرّر مسار ملف النسخة المشفّرة}"
 : "${RESTORE_DATABASE_URL:?RESTORE_DATABASE_URL غير مضبوط}"
@@ -24,15 +25,20 @@ if [ "${RESTORE_CONFIRM:-}" != "yes" ]; then
 fi
 
 workdir="$(mktemp -d)"
-trap 'rm -rf "$workdir"' EXIT
+trap 'rm -rf -- "$workdir"' EXIT
 dump="${workdir}/restore.dump"
 
 echo "▶ فكّ التشفير…"
 printf '%s' "$BACKUP_ENCRYPTION_PASSPHRASE" |
-  gpg --batch --yes --quiet --decrypt --passphrase-fd 0 \
+  gpg --batch --yes --quiet --pinentry-mode loopback --decrypt --passphrase-fd 0 \
     --output "$dump" "$archive"
 
-tables="$(pg_restore --list "$dump" | grep -c 'TABLE DATA' || true)"
+listing="$(pg_restore --list "$dump")"
+tables="$(printf '%s\n' "$listing" | awk '/TABLE DATA/ { count++ } END { print count+0 }')"
+if [ "$tables" -eq 0 ]; then
+  echo '✖ النسخة لا تحوي بيانات جداول — أُلغيت الاستعادة.' >&2
+  exit 1
+fi
 echo "▶ النسخة تحوي ${tables} جدولاً — البدء…"
 
 # --clean --if-exists: يحذف الكائن قبل إعادة إنشائه، فالاستعادة فوق قاعدة
@@ -40,6 +46,7 @@ echo "▶ النسخة تحوي ${tables} جدولاً — البدء…"
 pg_restore \
   --dbname="$RESTORE_DATABASE_URL" \
   --clean --if-exists \
+  --exit-on-error \
   --no-owner --no-privileges \
   "$dump"
 

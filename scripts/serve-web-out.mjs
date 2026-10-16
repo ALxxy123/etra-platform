@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(fileURLToPath(new URL("../apps/web/out", import.meta.url)));
 const port = Number(process.env.WEB_OUT_PORT ?? 4173);
+const host = process.env.WEB_OUT_HOST ?? "127.0.0.1";
 
 if (!existsSync(join(root, "index.html"))) {
   console.error(`No export at ${root} — run "pnpm build:web" first.`);
@@ -83,6 +84,6 @@ const server = createServer((req, res) => {
   res.end(shell);
 });
 
-server.listen(port, "127.0.0.1", () => {
-  console.log(`Serving ${root} at http://127.0.0.1:${port}`);
+server.listen(port, host, () => {
+  console.log(`Serving ${root} at http://${host}:${server.address().port}`);
 });

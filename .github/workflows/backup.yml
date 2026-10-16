@@ -46,18 +46,16 @@ jobs:
           BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
           BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
           BACKUP_DIR: backups
-        # التخطّي لا يُفشل الوظيفة (قرار ثابت: CI لا يحمرّ قبل ضبط الأسرار)، لكنه
-        # لا يمرّ صامتاً أيضاً: تنبيه `::warning::` يظهر في صفحة التشغيل وملخّصها
-        # وقائمة Actions — «أخضر» بلا نسخة كان يُقرأ «نُسخت».
+        # Missing mandatory configuration must fail: green means a backup exists.
         run: |
           missing=()
           [ -n "${BACKUP_DATABASE_URL}" ] || missing+=(BACKUP_DATABASE_URL)
           [ -n "${BACKUP_ENCRYPTION_PASSPHRASE}" ] || missing+=(BACKUP_ENCRYPTION_PASSPHRASE)
           if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::warning title=لم تُؤخذ نسخة احتياطية::أسرار ناقصة: ${missing[*]} — لا نسخة لقاعدة الإنتاج في هذا التشغيل."
+            echo "::error title=لم تُؤخذ نسخة احتياطية::أسرار ناقصة: ${missing[*]} — لا نسخة لقاعدة الإنتاج في هذا التشغيل."
             echo "skipped=true" >> "$GITHUB_OUTPUT"
             echo "missing=${missing[*]}" >> "$GITHUB_OUTPUT"
-            exit 0
+            exit 1
           fi
           echo "skipped=false" >> "$GITHUB_OUTPUT"
           chmod +x scripts/backup-db.sh
@@ -131,12 +129,12 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Skipped summary
-        if: ${{ steps.backup.outputs.skipped == 'true' }}
+        if: ${{ always() && steps.backup.outputs.skipped == 'true' }}
         run: |
           {
             echo '### ⚠️ لم تُؤخذ نسخة احتياطية'
             echo ''
-            echo '**لا نسخة لقاعدة الإنتاج من هذا التشغيل** — الوظيفة خضراء لأن الأسرار لم تُضبط بعد، لا لأن النسخ نجح.'
+            echo '**لا نسخة لقاعدة الإنتاج من هذا التشغيل** — فشلت الوظيفة بسبب غياب إعداد إلزامي.'
             echo ''
             echo "- الأسرار الناقصة: \`${{ steps.backup.outputs.missing }}\`"
             echo '- الضبط: Settings ← Secrets and variables ← Actions (انظر `docs/operations/backups.md`).'

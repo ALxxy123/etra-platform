@@ -1,4 +1,6 @@
-# ETRA — بيئة تطوير/إنتاج متكاملة.  التشغيل: docker compose up --build
+# ETRA — LOCAL development only. التشغيل: docker compose up --build
+# Production-built assets with development runtime/mock payments; never deploy
+# this file publicly. The standalone API image still defaults to production.
 services:
   db:
     # نفس إصدار الإنتاج وCI — فروق الإصدارات تظهر في SQL لا في الكود.
@@ -8,7 +10,7 @@ services:
       POSTGRES_PASSWORD: etra_dev_password
       POSTGRES_DB: etra_platform
     ports:
-      - '5432:5432'
+      - '127.0.0.1:5432:5432'
     # من ١٨ صار مجلّد الصورة `/var/lib/postgresql` (وPGDATA تحته `18/docker`)،
     # والتركيب على `/data` القديم يمنعها من الإقلاع. واسم المجلّد جديد عمداً:
     # بيانات ١٦ القائمة لا يقرؤها ١٨ بلا pg_upgrade، فتبقى في `db_data` كما هي.
@@ -23,7 +25,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - '6379:6379'
+      - '127.0.0.1:6379:6379'
 
   api:
     build:
@@ -33,7 +35,8 @@ services:
       db:
         condition: service_healthy
     environment:
-      NODE_ENV: production
+      NODE_ENV: development
+      PAYMENT_GATEWAY: mock
       PORT: '4000'
       DATABASE_URL: 'postgresql://etra:etra_dev_password@db:5432/etra_platform?sslmode=disable'
       JWT_ACCESS_SECRET: 'dev-access-secret-change-in-prod-000'
@@ -42,9 +45,8 @@ services:
       REDIS_URL: 'redis://redis:6379'
       WEB_ORIGIN: 'http://localhost:3000'
     ports:
-      - '4000:4000'
-    # طبّق المخطط ثم شغّل الخادم
-    command: sh -c "pnpm --filter @etra/api db:deploy && node apps/api/dist/main.js"
+      - '127.0.0.1:4000:4000'
+    # The image CMD checks isolation, migrates, bootstraps, then starts the API.
 
   web:
     build:
@@ -56,7 +58,7 @@ services:
     depends_on:
       - api
     ports:
-      - '3000:3000'
+      - '127.0.0.1:3000:3000'
 
 volumes:
   db_data18:

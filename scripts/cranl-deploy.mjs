@@ -7,6 +7,8 @@
  *   HEALTH_URL        مسار الصحّة العام (افتراضي: https://etra.sa/api/health)
  *   DEPLOY_TIMEOUT    ثوانٍ لانتظار البناء (افتراضي: 900)
  *   HEALTH_TIMEOUT    ثوانٍ لانتظار تحوّل الترافيك (افتراضي: 300)
+ *   EXPECT_COMMIT     كوميت متوقّع للتحقق من هوية الكود
+ *   EXPECT_VERSION    إصدار متوقّع جديد، بديل محدود عند غياب ختم الكوميت
  *   DRY_RUN=1         يقرأ الحالة ولا ينشر — للتحقق من الاتصال والصلاحيات
  *
  * ⚠️ الدرس الذي بُني عليه هذا السكربت: `status: "done"` من CranL يعني **انتهاء
@@ -14,13 +16,15 @@
  * في 2026-09-07 و2026-09-14 أُعيد إنشاء الحاوية (فانخفض `uptime`) بصورة
  * **البناء السابق**. الإثبات الوحيد أن الكوميت الذي يختمه البناء في
  * `/api/health` يساوي كوميت النشر الذي يعلنه CranL (`description: "Commit: …"`).
- * الرجوع إلى `uptime` مقصورٌ على نسخ قديمة لا تختم كوميتاً، ومع تحذير صريح.
+ * عند غياب الختم يلزم EXPECT_VERSION مختلف عن السابق ووقت بناء أحدث؛
+ * هذا يثبت وصول الإصدار، ولا يثبت هوية الكوميت. uptime لا يكفي مطلقاً.
  *
  * بـNode لا بـbash+jq عمداً: يعمل كما هو على ويندوز عند المطوّر وعلى
  * ubuntu في GitHub Actions، بلا أداة إضافية تُثبَّت.
  */
 
 import { sameCommit } from './verify-production.mjs';
+import { pathToFileURL } from 'node:url';
 
 const TOKEN = process.env.CRANL_API_TOKEN?.trim();
 const APP_ID = process.env.CRANL_APP_ID?.trim();
@@ -30,12 +34,53 @@ const DEPLOY_TIMEOUT = Number(process.env.DEPLOY_TIMEOUT ?? 900) * 1000;
 const HEALTH_TIMEOUT = Number(process.env.HEALTH_TIMEOUT ?? 300) * 1000;
 const DRY_RUN = process.env.DRY_RUN === '1';
 
-if (!TOKEN || !APP_ID) {
-  console.error('✖ CRANL_API_TOKEN و CRANL_APP_ID مطلوبان.');
-  process.exit(1);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export function decodeToolResponse(raw) {
+  const envelopes = raw.trim().startsWith('{')
+    ? [JSON.parse(raw)]
+    : raw.split(/\r?\n\r?\n/).flatMap((event) => {
+      const data = event.split(/\r?\n/).filter((line) => line.startsWith('data:'))
+        .map((line) => line.slice(5).trimStart()).join('\n');
+      return data ? [JSON.parse(data)] : [];
+    });
+  const envelope = envelopes.findLast((entry) => entry.result !== undefined || entry.error);
+  if (!envelope || envelope.error) throw new Error('CranL returned an invalid or failed RPC response.');
+  const result = envelope.result;
+  if (result?.isError) throw new Error('CranL tool failed; inspect the operation in the dashboard.');
+  if (result?.structuredContent !== undefined) {
+    if (result.structuredContent?.error || result.structuredContent?.success === false) throw new Error('CranL operation failed.');
+    return result.structuredContent;
+  }
+  const content = result?.content?.filter((entry) => entry.type === 'text').map((entry) => entry.text).join('\n');
+  if (!content) throw new Error('CranL returned no tool data.');
+  let decoded;
+  try { decoded = JSON.parse(content); } catch { throw new Error('CranL returned non-JSON tool data.'); }
+  if (decoded?.error || decoded?.success === false) throw new Error('CranL operation failed.');
+  return decoded;
 }
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+export function deploymentStatus(status) {
+  if (['done', 'success', 'succeeded'].includes(status)) return 'succeeded';
+  if (['error', 'failed', 'cancelled', 'canceled'].includes(status)) return 'failed';
+  return 'pending';
+}
+
+export function isNewDeployment(deployment, previousId, triggeredId) {
+  if (!deployment?.id || deployment.id === previousId) return false;
+  return !triggeredId || deployment.id === triggeredId;
+}
+
+export function trafficMatches(now, before, expectedCommit, expectedVersion) {
+  if (now?.db !== 'up') return false;
+  if (expectedCommit && now.commit) return sameCommit(now.commit, expectedCommit);
+  // A version alone can already be running before deployment. Require a new,
+  // valid build timestamp as well. Uptime never establishes code provenance.
+  const builtAt = Date.parse(now.builtAt);
+  const beforeBuiltAt = Date.parse(before?.builtAt);
+  return Boolean(expectedVersion && expectedVersion !== before?.version && now.version === expectedVersion
+    && Number.isFinite(builtAt) && Number.isFinite(beforeBuiltAt) && builtAt > beforeBuiltAt);
+}
 
 /**
  * CranL يكشف أدواته عبر MCP فوق HTTP. الاستجابة بصيغة SSE: أسطر `data: `
@@ -59,29 +104,14 @@ async function cranl(tool, args = {}) {
   });
 
   const raw = await res.text();
-  if (!res.ok) throw new Error(`CranL ${tool}: HTTP ${res.status} — ${raw.slice(0, 200)}`);
-
-  const payload = raw
-    .split(/\r?\n/)
-    .filter((line) => line.startsWith('data: '))
-    .map((line) => line.slice(6))
-    .join('');
-
-  const envelope = JSON.parse(payload || raw);
-  if (envelope.error) throw new Error(`CranL ${tool}: ${envelope.error.message}`);
-
-  const text = envelope.result?.content?.[0]?.text;
-  if (!text) return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
+  if (!res.ok) throw new Error(`CranL ${tool}: HTTP ${res.status}`);
+  return decodeToolResponse(raw);
 }
 
 async function health() {
   try {
     const res = await fetch(HEALTH_URL, { signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) return null;
     const body = await res.json();
     // الاستجابة ملفوفة بـTransformInterceptor: { success, data: { … } }
     return body.data ?? body;
@@ -91,7 +121,7 @@ async function health() {
 }
 
 async function latestDeployment() {
-  const result = await cranl('cranl_get_deployments', { appId: APP_ID });
+  const result = await cranl('list_deployments', { app_id: APP_ID, limit: 1 });
   const list = Array.isArray(result) ? result : (result?.deployments ?? []);
   return list[0] ?? null;
 }
@@ -104,6 +134,7 @@ function deploymentCommit(deployment) {
 const short = (sha) => (sha ? String(sha).slice(0, 7) : '?');
 
 async function main() {
+  if (!TOKEN || !APP_ID) throw new Error('CRANL_API_TOKEN و CRANL_APP_ID مطلوبان.');
   const before = await health();
   console.log(
     `▶ قبل النشر: commit=${short(before?.commit)} uptime=${before?.uptime ?? 'غير معروف'} db=${before?.db ?? '?'}`,
@@ -116,7 +147,9 @@ async function main() {
   }
 
   console.log('▶ إطلاق النشر…');
-  await cranl('cranl_deploy_app', { appId: APP_ID });
+  const previous = await latestDeployment();
+  const triggered = await cranl('deploy_app', { app_id: APP_ID, wait: false });
+  const triggeredId = triggered?.deployment_id ?? triggered?.deployment?.id;
 
   console.log(`▶ انتظار البناء (حتى ${DEPLOY_TIMEOUT / 1000}ث)…`);
   const buildDeadline = Date.now() + DEPLOY_TIMEOUT;
@@ -127,15 +160,17 @@ async function main() {
     deployment = await latestDeployment();
     status = deployment?.status ?? null;
     console.log(`  … الحالة: ${status ?? '?'}`);
-    if (status === 'done' || status === 'success') break;
-    if (['error', 'failed', 'cancelled'].includes(status)) {
+    if (!isNewDeployment(deployment, previous?.id, triggeredId)) continue;
+    if (deploymentStatus(status) === 'succeeded') break;
+    if (deploymentStatus(status) === 'failed') {
       throw new Error(`فشل البناء (${status}) — راجع سجل البناء في لوحة CranL.`);
     }
   }
-  if (status !== 'done' && status !== 'success') {
+  if (!isNewDeployment(deployment, previous?.id, triggeredId) || deploymentStatus(status) !== 'succeeded') {
     throw new Error(`انتهت المهلة والبناء ما زال «${status ?? 'غير معروف'}».`);
   }
   const expected = process.env.EXPECT_COMMIT?.trim().toLowerCase() || deploymentCommit(deployment);
+  const expectedVersion = process.env.EXPECT_VERSION?.trim();
   console.log(`✔ اكتمل البناء (كوميت النشر: ${short(expected)}).`);
 
   console.log(`▶ التحقّق أن النطاق يخدم هذا الكوميت (حتى ${HEALTH_TIMEOUT / 1000}ث)…`);
@@ -148,19 +183,9 @@ async function main() {
     console.log(`  … db=${now?.db ?? '?'} commit=${short(now?.commit)} uptime=${now?.uptime ?? '?'}`);
     if (now?.db !== 'up') continue;
 
-    // الإثبات الحاسم: الكوميت الذي يعمل هو كوميت النشر.
-    if (expected && now.commit) {
-      if (sameCommit(now.commit, expected)) {
-        console.log(`✔ النطاق يخدم ${short(now.commit)} — v${now.version ?? '?'} بُني ${now.builtAt ?? '?'}.`);
-        return;
-      }
-      continue;
-    }
-
-    // نسخة قديمة لا تختم كوميتاً (أو نشرٌ بلا كوميت معلن) ⇒ أضعف دليل متاح.
-    console.warn('  ⚠ لا كوميت للمقارنة — الرجوع إلى uptime، وهو لا يثبت أيّ كود يعمل.');
-    if (before?.uptime == null || now.uptime < before.uptime) {
-      console.log('✔ عملية جديدة تجيب (غير مُثبَت أنها البناء الجديد).');
+    if (trafficMatches(now, before, expected, expectedVersion)) {
+      if (!expected || !now.commit) console.warn('⚠ تحقق بالإصدار ووقت بناء أحدث؛ هوية الكوميت غير متاحة.');
+      console.log(`✔ النطاق يخدم ${short(now.commit)} — v${now.version ?? '?'} بُني ${now.builtAt ?? '?'}.`);
       return;
     }
   }
@@ -176,7 +201,7 @@ async function main() {
   );
 }
 
-main().catch((error) => {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch((error) => {
   console.error(`✖ ${error.message}`);
   process.exit(1);
 });

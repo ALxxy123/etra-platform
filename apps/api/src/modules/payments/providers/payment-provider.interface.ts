@@ -79,6 +79,8 @@ export interface CreatePaymentResult {
 
 export interface VerifiedWebhook {
   providerPaymentId: string;
+  /** A payment identifier verified as such, never an invoice/link event identifier. */
+  verifiedPaymentId?: string;
   /**
    * `authorized`: المال محجوز لدى البوابة ولم يُؤكَّد تحصيله. لا يُمنح وصول
    * عليه — `PaymentsService` يطلب التحصيل (`capture`) أولاً ثم يسوّي.
@@ -108,6 +110,8 @@ export type RefundReason =
   | 'OTHER';
 
 export interface RefundParams {
+  /** Trusted payment-only reference saved from a verified gateway event. */
+  verifiedPaymentId?: string;
   /**
    * ما خزّناه عن الدفعة لدى البوابة. يُمرَّر كاملاً لأن ما نخزّنه ليس دائماً
    * معرّف «الدفعة» لدى البوابة: في StreamPay هو معرّف **رابط الدفع**، ولا

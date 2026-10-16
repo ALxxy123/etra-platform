@@ -23,10 +23,14 @@ RUN corepack enable
 WORKDIR /app
 ENV NODE_ENV=production
 
-COPY --from=builder --chown=node:node /app ./
+# Static export needs no Next.js runtime or node_modules.
+COPY --from=builder --chown=node:node /app/apps/web/out ./apps/web/out
+COPY --chown=node:node scripts/serve-web-out.mjs ./scripts/serve-web-out.mjs
+ENV WEB_OUT_HOST=0.0.0.0
+ENV WEB_OUT_PORT=3000
 
 # لا root في التشغيل: ثغرةٌ في التطبيق أو تبعية لا تمنح صلاحيات الحاوية كلها.
 USER node
 
 EXPOSE 3000
-CMD ["pnpm", "--filter", "@etra/web", "start"]
+CMD ["node", "scripts/serve-web-out.mjs"]

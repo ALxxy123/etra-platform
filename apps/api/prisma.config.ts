@@ -1,6 +1,11 @@
 import 'dotenv/config';
 import path from 'node:path';
 import { defineConfig } from 'prisma/config';
+import { assertPreviewDatabaseIsolation } from './scripts/check-startup-env.mjs';
+
+// Prisma executes before Nest on startup. Check owner/import/shadow URLs too,
+// before any migration can touch a database outside the preview allowlist.
+assertPreviewDatabaseIsolation(process.env);
 
 /**
  * Prisma 7 config — بديل `datasource.url` في schema.prisma وبديل مفتاح `prisma`

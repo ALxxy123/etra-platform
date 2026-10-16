@@ -197,7 +197,7 @@ describe('SessionsService.join', () => {
   it('يرفض الانضمام بعد اكتمال المقاعد', async () => {
     const { service } = build({
       access: { getSessionOrThrow: vi.fn().mockResolvedValue(groupSession) },
-      repository: { countParticipants: vi.fn().mockResolvedValue(3) },
+      repository: { joinGroupSession: vi.fn().mockResolvedValue({ status: 'FULL' }) },
     });
 
     await expect(
@@ -209,8 +209,7 @@ describe('SessionsService.join', () => {
     const { service } = build({
       access: { getSessionOrThrow: vi.fn().mockResolvedValue(groupSession) },
       repository: {
-        countParticipants: vi.fn().mockResolvedValue(1),
-        addParticipant: vi.fn().mockRejectedValue(uniqueViolation()),
+        joinGroupSession: vi.fn().mockRejectedValue(uniqueViolation()),
       },
     });
 
@@ -220,19 +219,32 @@ describe('SessionsService.join', () => {
   });
 
   it('ينضم بنجاح حين يتوفّر مقعد', async () => {
-    const addParticipant = vi.fn().mockResolvedValue({ id: 'p-1' });
+    const joinGroupSession = vi.fn().mockResolvedValue({ status: 'JOINED', participant: { id: 'p-1' } });
     const { service } = build({
       access: { getSessionOrThrow: vi.fn().mockResolvedValue(groupSession) },
       repository: {
-        countParticipants: vi.fn().mockResolvedValue(1),
-        addParticipant,
+        joinGroupSession,
       },
     });
 
     await expect(
       service.join('student-1', 'session-1', { goals: 'أتعلم' } as never),
     ).resolves.toEqual({ id: 'p-1' });
-    expect(addParticipant).toHaveBeenCalledWith('session-1', 'student-1', 'أتعلم');
+    expect(joinGroupSession).toHaveBeenCalledWith('session-1', 'student-1', expect.any(Function), 'أتعلم');
+  });
+
+  it.each([
+    ['NOT_FOUND', NotFoundException],
+    ['UNAVAILABLE', BadRequestException],
+    ['PAST', BadRequestException],
+    ['NOT_GROUP', BadRequestException],
+    ['COURSE_BOUND', BadRequestException],
+  ])('maps a locked eligibility recheck of %s to the expected response', async (status, error) => {
+    const { service } = build({
+      access: { getSessionOrThrow: vi.fn().mockResolvedValue(groupSession) },
+      repository: { joinGroupSession: vi.fn().mockResolvedValue({ status }) },
+    });
+    await expect(service.join('student-1', 'session-1', {} as never)).rejects.toBeInstanceOf(error);
   });
 });
 
@@ -384,7 +396,7 @@ describe('SessionsService.complete', () => {
   it('يرفض حضوراً لمعرّف ليس مشاركاً', async () => {
     const { service } = build({
       access: { ensureCanManage: vi.fn().mockResolvedValue(session) },
-      repository: { setAttendance: vi.fn() },
+      repository: { completeWithAttendance: vi.fn() },
     });
 
     await expect(
@@ -395,15 +407,15 @@ describe('SessionsService.complete', () => {
   });
 
   it('يتحقق من كامل قائمة الحضور قبل تغيير أي طالب', async () => {
-    const setAttendance = vi.fn();
+    const completeWithAttendance = vi.fn();
     const { service } = build({
       access: { ensureCanManage: vi.fn().mockResolvedValue(session) },
-      repository: { setAttendance },
+      repository: { completeWithAttendance },
     });
     await expect(service.complete(MENTOR, 'session-1', {
       attendance: { s1: true, intruder: true },
     } as never)).rejects.toBeInstanceOf(BadRequestException);
-    expect(setAttendance).not.toHaveBeenCalled();
+    expect(completeWithAttendance).not.toHaveBeenCalled();
   });
 
   it('يرفض إنهاء جلسة ملغاة', async () => {
@@ -422,10 +434,10 @@ describe('SessionsService.complete', () => {
   });
 
   it('يسجّل الحضور ويُرسل الملخص', async () => {
-    const setAttendance = vi.fn().mockResolvedValue({});
+    const completeWithAttendance = vi.fn().mockResolvedValue({});
     const { service, notifications } = build({
       access: { ensureCanManage: vi.fn().mockResolvedValue(session) },
-      repository: { setAttendance, update: vi.fn().mockResolvedValue({}) },
+      repository: { completeWithAttendance },
     });
 
     await service.complete(MENTOR, 'session-1', {
@@ -433,8 +445,19 @@ describe('SessionsService.complete', () => {
       attendance: { s1: true },
     } as never);
 
-    expect(setAttendance).toHaveBeenCalledWith('session-1', 's1', true);
+    expect(completeWithAttendance).toHaveBeenCalledWith(
+      'session-1', { status: 'COMPLETED', summary: 'راجعنا المشروع' }, [['s1', true]],
+    );
     expect(notifications.createForUsers).toHaveBeenCalledOnce();
+  });
+
+  it('does not announce completion if the locked session was cancelled meanwhile', async () => {
+    const { service, notifications } = build({
+      access: { ensureCanManage: vi.fn().mockResolvedValue(session) },
+      repository: { completeWithAttendance: vi.fn().mockResolvedValue(null) },
+    });
+    await expect(service.complete(MENTOR, 'session-1', {} as never)).rejects.toBeInstanceOf(BadRequestException);
+    expect(notifications.createForUsers).not.toHaveBeenCalled();
   });
 });
 
@@ -586,6 +609,7 @@ describe('SessionsService.createBatch — جدول المعسكر', () => {
 describe('SessionsService — رابط جلسة المعسكر للطالب', () => {
   const courseSession = {
     id: 'session-1',
+    mentorId: 'mentor-1',
     courseId: 'course-1',
     startAt: FUTURE,
     endAt: new Date(FUTURE.getTime() + 7200_000),
@@ -831,6 +855,7 @@ describe('SessionsService.listOpenGroupSessions — لا بيانات مشارك
 describe('SessionsService — أهداف الزملاء خاصة', () => {
   const shared = () => ({
     id: 'session-1',
+    mentorId: 'mentor-1',
     kind: 'GROUP',
     status: 'SCHEDULED',
     courseId: null,
@@ -854,6 +879,32 @@ describe('SessionsService — أهداف الزملاء خاصة', () => {
     );
 
     expect(session.participants.map((p) => p.goals)).toEqual(['هدفي أنا', null]);
+  });
+
+  it('a participating mentor still sees only their own goals and the course join window', async () => {
+    const original = {
+      ...shared(), courseId: 'course-1',
+      endAt: new Date(FUTURE.getTime() + 3_600_000),
+      meetingUrl: 'https://discord.gg/private-session',
+    };
+    const { service } = build({
+      access: { ensureCanView: vi.fn().mockResolvedValue(original) },
+      repository: {},
+    });
+    const session = await service.getOne({ id: 'student-1', role: 'MENTOR' } as never, 'session-1');
+    expect(session.participants.map((p) => p.goals)).toEqual(['هدفي أنا', null]);
+    expect(session.meetingUrl).toBeNull();
+    expect(original.participants[1]!.goals).toBe('هدف زميلي الخاص');
+    expect(original.meetingUrl).toBe('https://discord.gg/private-session');
+  });
+
+  it('an administrator retains access to every participant goal', async () => {
+    const { service } = build({
+      access: { ensureCanView: vi.fn().mockResolvedValue(shared()) },
+      repository: {},
+    });
+    const session = await service.getOne({ id: 'admin-1', role: 'ADMIN' } as never, 'session-1');
+    expect(session.participants.map((p) => p.goals)).toEqual(['هدفي أنا', 'هدف زميلي الخاص']);
   });
 
   it('قوائم الطالب تحجب أهداف الآخرين كذلك', async () => {
@@ -939,8 +990,7 @@ describe('SessionsService — جلسات مرتبطة بدورة', () => {
           .mockResolvedValue({ ...cohortSession, courseId: null }),
       },
       repository: {
-        countParticipants: vi.fn().mockResolvedValue(0),
-        addParticipant: vi.fn().mockResolvedValue({ id: 'p-1' }),
+        joinGroupSession: vi.fn().mockResolvedValue({ status: 'JOINED', participant: { id: 'p-1' } }),
       },
     });
 
@@ -1015,12 +1065,23 @@ describe('SessionsService.markSelfAttendance', () => {
    */
   const live = {
     id: 'session-1',
+    status: 'SCHEDULED',
     startAt: new Date('2026-08-03T09:30:00.000Z'),
     endAt: new Date('2026-08-03T11:00:00.000Z'),
   }
 
-  it('يسجّل الحضور داخل النافذة', async () => {
-    const setAttendance = vi.fn().mockResolvedValue({})
+  it.each(['COMPLETED', 'CANCELLED'])('rejects %s sessions even inside the time window', async (status) => {
+    const markSelfAttendanceIfScheduled = vi.fn();
+    const { service } = build({
+      access: { getSessionOrThrow: vi.fn().mockResolvedValue({ ...live, status }) },
+      repository: { markSelfAttendanceIfScheduled, findParticipant: vi.fn() },
+    });
+    await expect(service.markSelfAttendance('student-1', 'session-1')).rejects.toBeInstanceOf(BadRequestException);
+    expect(markSelfAttendanceIfScheduled).not.toHaveBeenCalled();
+  });
+
+  it('rejects a session completed after the initial access check', async () => {
+    const markSelfAttendanceIfScheduled = vi.fn().mockResolvedValue(false);
     const { service } = build({
       access: {
         getSessionOrThrow: vi.fn().mockResolvedValue(live),
@@ -1028,17 +1089,33 @@ describe('SessionsService.markSelfAttendance', () => {
       },
       repository: {
         findParticipant: vi.fn().mockResolvedValue({ id: 'p-1', attended: false }),
-        setAttendance,
+        markSelfAttendanceIfScheduled,
+      },
+    });
+    await expect(service.markSelfAttendance('student-1', 'session-1')).rejects.toBeInstanceOf(BadRequestException);
+    expect(markSelfAttendanceIfScheduled).toHaveBeenCalledWith('session-1', 'student-1', expect.any(Function));
+  });
+
+  it('يسجّل الحضور داخل النافذة', async () => {
+    const markSelfAttendanceIfScheduled = vi.fn().mockResolvedValue(true)
+    const { service } = build({
+      access: {
+        getSessionOrThrow: vi.fn().mockResolvedValue(live),
+        ensureCurrentAccess: vi.fn().mockResolvedValue(undefined),
+      },
+      repository: {
+        findParticipant: vi.fn().mockResolvedValue({ id: 'p-1', attended: false }),
+        markSelfAttendanceIfScheduled,
       },
     })
 
     await service.markSelfAttendance('student-1', 'session-1')
 
-    expect(setAttendance).toHaveBeenCalledWith('session-1', 'student-1', true)
+    expect(markSelfAttendanceIfScheduled).toHaveBeenCalledWith('session-1', 'student-1', expect.any(Function))
   })
 
   it('يفتح قبل الموعد بربع ساعة', async () => {
-    const setAttendance = vi.fn().mockResolvedValue({})
+    const markSelfAttendanceIfScheduled = vi.fn().mockResolvedValue(true)
     const { service } = build({
       access: {
         getSessionOrThrow: vi.fn().mockResolvedValue({
@@ -1050,17 +1127,17 @@ describe('SessionsService.markSelfAttendance', () => {
       },
       repository: {
         findParticipant: vi.fn().mockResolvedValue({ id: 'p-1', attended: false }),
-        setAttendance,
+        markSelfAttendanceIfScheduled,
       },
     })
 
     await service.markSelfAttendance('student-1', 'session-1')
 
-    expect(setAttendance).toHaveBeenCalled()
+    expect(markSelfAttendanceIfScheduled).toHaveBeenCalled()
   })
 
   it('يرفض قبل النافذة', async () => {
-    const setAttendance = vi.fn()
+    const markSelfAttendanceIfScheduled = vi.fn()
     const { service } = build({
       access: {
         getSessionOrThrow: vi.fn().mockResolvedValue({
@@ -1069,17 +1146,17 @@ describe('SessionsService.markSelfAttendance', () => {
           endAt: new Date('2026-08-03T13:00:00.000Z'),
         }),
       },
-      repository: { findParticipant: vi.fn(), setAttendance },
+      repository: { findParticipant: vi.fn(), markSelfAttendanceIfScheduled },
     })
 
     await expect(
       service.markSelfAttendance('student-1', 'session-1'),
     ).rejects.toBeInstanceOf(BadRequestException)
-    expect(setAttendance).not.toHaveBeenCalled()
+    expect(markSelfAttendanceIfScheduled).not.toHaveBeenCalled()
   })
 
   it('يرفض بعد انتهاء الجلسة', async () => {
-    const setAttendance = vi.fn()
+    const markSelfAttendanceIfScheduled = vi.fn()
     const { service } = build({
       access: {
         getSessionOrThrow: vi.fn().mockResolvedValue({
@@ -1088,33 +1165,33 @@ describe('SessionsService.markSelfAttendance', () => {
           endAt: new Date('2026-08-03T08:00:00.000Z'),
         }),
       },
-      repository: { findParticipant: vi.fn(), setAttendance },
+      repository: { findParticipant: vi.fn(), markSelfAttendanceIfScheduled },
     })
 
     await expect(
       service.markSelfAttendance('student-1', 'session-1'),
     ).rejects.toBeInstanceOf(BadRequestException)
-    expect(setAttendance).not.toHaveBeenCalled()
+    expect(markSelfAttendanceIfScheduled).not.toHaveBeenCalled()
   })
 
   it('يرفض من ليس مشاركاً', async () => {
-    const setAttendance = vi.fn()
+    const markSelfAttendanceIfScheduled = vi.fn()
     const { service } = build({
       access: {
         getSessionOrThrow: vi.fn().mockResolvedValue(live),
         ensureCurrentAccess: vi.fn().mockResolvedValue(undefined),
       },
-      repository: { findParticipant: vi.fn().mockResolvedValue(null), setAttendance },
+      repository: { findParticipant: vi.fn().mockResolvedValue(null), markSelfAttendanceIfScheduled },
     })
 
     await expect(
       service.markSelfAttendance('student-1', 'session-1'),
     ).rejects.toBeInstanceOf(NotFoundException)
-    expect(setAttendance).not.toHaveBeenCalled()
+    expect(markSelfAttendanceIfScheduled).not.toHaveBeenCalled()
   })
 
   it('لا يكتب شيئاً حين الحضور مُعلَّم أصلاً', async () => {
-    const setAttendance = vi.fn()
+    const markSelfAttendanceIfScheduled = vi.fn()
     const { service } = build({
       access: {
         getSessionOrThrow: vi.fn().mockResolvedValue(live),
@@ -1122,18 +1199,18 @@ describe('SessionsService.markSelfAttendance', () => {
       },
       repository: {
         findParticipant: vi.fn().mockResolvedValue({ id: 'p-1', attended: true }),
-        setAttendance,
+        markSelfAttendanceIfScheduled,
       },
     })
 
     await service.markSelfAttendance('student-1', 'session-1')
 
     // تعليم المرشد هو المرجع: الطالب لا يعيد كتابته ولا يُنقصه.
-    expect(setAttendance).not.toHaveBeenCalled()
+    expect(markSelfAttendanceIfScheduled).not.toHaveBeenCalled()
   })
 
   it('يرفض مَن سُحب وصوله للمعسكر وإن بقي صفّ مشاركته', async () => {
-    const setAttendance = vi.fn()
+    const markSelfAttendanceIfScheduled = vi.fn()
     const ensureCurrentAccess = vi
       .fn()
       .mockRejectedValue(new ForbiddenException('انتهى وصولك إلى هذا المعسكر'))
@@ -1144,7 +1221,7 @@ describe('SessionsService.markSelfAttendance', () => {
       },
       repository: {
         findParticipant: vi.fn().mockResolvedValue({ id: 'p-1', attended: false }),
-        setAttendance,
+        markSelfAttendanceIfScheduled,
       },
     })
 
@@ -1156,7 +1233,7 @@ describe('SessionsService.markSelfAttendance', () => {
       expect.objectContaining({ courseId: 'course-1' }),
       NOW,
     )
-    expect(setAttendance).not.toHaveBeenCalled()
+    expect(markSelfAttendanceIfScheduled).not.toHaveBeenCalled()
   })
 })
 

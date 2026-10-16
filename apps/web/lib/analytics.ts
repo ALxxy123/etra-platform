@@ -6,6 +6,7 @@
  * البناء على CranL لا في وقت التشغيل.
  */
 import posthog from 'posthog-js';
+import { sanitizeAnalyticsEvent, sanitizeAnalyticsProperties, sanitizeAnalyticsUrl } from './analyticsPrivacy';
 
 const key = process.env.NEXT_PUBLIC_POSTHOG_KEY?.trim();
 const host = process.env.NEXT_PUBLIC_POSTHOG_HOST?.trim() || 'https://eu.i.posthog.com';
@@ -26,14 +27,17 @@ export function initAnalytics(): void {
     capture_pageleave: true,
     persistence: 'localStorage+cookie',
     // لا نلتقط قيم الحقول: نماذجنا فيها بريد وكلمات مرور.
-    mask_all_text: false,
+    mask_all_text: true,
+    mask_all_element_attributes: true,
+    disable_session_recording: true,
+    before_send: sanitizeAnalyticsEvent,
     autocapture: { dom_event_allowlist: ['click'] },
   });
 }
 
 export function trackPageview(path: string): void {
   if (!analyticsEnabled) return;
-  posthog.capture('$pageview', { $current_url: window.location.origin + path });
+  posthog.capture('$pageview', { $current_url: sanitizeAnalyticsUrl(window.location.origin + path) });
 }
 
 /**
@@ -76,5 +80,5 @@ type EventName = (typeof AnalyticsEvent)[keyof typeof AnalyticsEvent];
 
 export function track(event: EventName, properties?: Record<string, unknown>): void {
   if (!analyticsEnabled) return;
-  posthog.capture(event, properties);
+  posthog.capture(event, properties ? sanitizeAnalyticsProperties(properties) : undefined);
 }

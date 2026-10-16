@@ -16,6 +16,10 @@ import type {
   UpdateQuizDto,
 } from './dto/quiz.dto';
 
+// The browser starts its timer after the start response and submits on a 1s tick.
+// Bound network/timer tolerance instead of allowing indefinitely late answers.
+const SUBMISSION_TRANSPORT_ALLOWANCE_MS = 5_000;
+
 @Injectable()
 export class QuizzesService {
   constructor(
@@ -29,12 +33,16 @@ export class QuizzesService {
     });
     if (!course) throw new NotFoundException('المعسكر غير موجود');
     await this.access.ensureCanManageCourse(user, dto.courseId);
+    if (dto.lessonId)
+      await this.ensureLessonInCourse(dto.lessonId, dto.courseId);
     return this.prisma.quiz.create({ data: dto });
   }
 
   async update(quizId: string, dto: UpdateQuizDto, user: AuthUser) {
     const quiz = await this.ensureQuiz(quizId);
     await this.access.ensureCanManageCourse(user, quiz.courseId);
+    if (dto.lessonId)
+      await this.ensureLessonInCourse(dto.lessonId, quiz.courseId);
     return this.prisma.quiz.update({ where: { id: quizId }, data: dto });
   }
 
@@ -118,6 +126,27 @@ export class QuizzesService {
       throw new BadRequestException('تم تسليم هذه المحاولة مسبقاً');
     }
 
+    // Capture submission time before loading/grading the question set.
+    const submittedAt = new Date();
+    if (
+      attempt.quiz.timeLimitMin &&
+      submittedAt.getTime() >
+        attempt.startedAt.getTime() +
+          attempt.quiz.timeLimitMin * 60_000 +
+          SUBMISSION_TRANSPORT_ALLOWANCE_MS
+    ) {
+      // There is no EXPIRED attempt status. Close at zero so this attempt cannot
+      // be reused; even a quiz with passingScore=0 must not pass on expiration.
+      await this.markAttemptGraded(
+        this.prisma,
+        attemptId,
+        0,
+        false,
+        submittedAt,
+      );
+      throw new BadRequestException('انتهى الوقت المسموح لهذه المحاولة');
+    }
+
     const questions = await this.prisma.quizQuestion.findMany({
       where: { quizId: attempt.quizId },
       include: { options: true },
@@ -142,14 +171,19 @@ export class QuizzesService {
       if (!q || answered.has(q.id)) continue;
       answered.add(q.id);
 
+      if (
+        ans.selectedOptionId &&
+        !q.options.some((o) => o.id === ans.selectedOptionId)
+      ) {
+        throw new BadRequestException('الخيار المحدد لا ينتمي إلى السؤال');
+      }
+
       let isCorrect: boolean | null = null;
       let points = 0;
 
       if (q.type === 'MCQ' || q.type === 'TRUE_FALSE') {
         const correct = q.options.find((o) => o.isCorrect);
-        isCorrect = Boolean(
-          correct && ans.selectedOptionId === correct.id,
-        );
+        isCorrect = Boolean(correct && ans.selectedOptionId === correct.id);
         points = isCorrect ? q.points : 0;
       }
       // SHORT_ANSWER / ESSAY / MULTI_SELECT → تصحيح يدوي لاحقاً (isCorrect=null)
@@ -171,10 +205,27 @@ export class QuizzesService {
     // المطالبة بالمحاولة **قبل** كتابة الإجابات، وبشرط حالتها: تسليمان
     // متزامنان كانا يجتازان فحص `IN_PROGRESS` أعلاه معاً فتُكتب إجاباتهما معاً.
     // الآن يفوز واحد، والثاني يُرفض قبل أن يلمس شيئاً.
+    await this.prisma.$transaction(async (tx) => {
+      await this.markAttemptGraded(tx, attemptId, score, passed, submittedAt);
+      if (rows.length > 0) {
+        await tx.quizAnswer.createMany({ data: rows });
+      }
+    });
+
+    return { score, passed };
+  }
+
+  private async markAttemptGraded(
+    client: Pick<Prisma.TransactionClient, 'quizAttempt'>,
+    attemptId: string,
+    score: number,
+    passed: boolean,
+    submittedAt: Date,
+  ) {
     try {
-      await this.prisma.quizAttempt.update({
+      await client.quizAttempt.update({
         where: { id: attemptId, status: 'IN_PROGRESS' },
-        data: { score, passed, status: 'GRADED', submittedAt: new Date() },
+        data: { score, passed, status: 'GRADED', submittedAt },
       });
     } catch (error) {
       if ((error as { code?: string }).code === 'P2025') {
@@ -182,12 +233,6 @@ export class QuizzesService {
       }
       throw error;
     }
-
-    if (rows.length > 0) {
-      await this.prisma.quizAnswer.createMany({ data: rows });
-    }
-
-    return { score, passed };
   }
 
   // ---- إدارة الأسئلة (مرشد/مدير) ----
@@ -334,5 +379,17 @@ export class QuizzesService {
     });
     if (!quiz) throw new NotFoundException('الاختبار غير موجود');
     return quiz;
+  }
+
+  private async ensureLessonInCourse(lessonId: string, courseId: string) {
+    const lesson = await this.prisma.lesson.findFirst({
+      where: {
+        id: lessonId,
+        deletedAt: null,
+        module: { deletedAt: null, courseId, course: { deletedAt: null } },
+      },
+      select: { id: true },
+    });
+    if (!lesson) throw new NotFoundException('الدرس غير موجود في المعسكر');
   }
 }

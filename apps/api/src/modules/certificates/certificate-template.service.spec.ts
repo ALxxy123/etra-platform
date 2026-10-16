@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CertificatesService } from './certificates.service';
 
 function build() {
@@ -10,7 +10,7 @@ function build() {
       upsert: vi.fn(async ({ create }) => ({ id: 'template-1', ...create })),
       deleteMany: vi.fn(),
     },
-    enrollment: { findFirst: vi.fn(), update: vi.fn() },
+    enrollment: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
     certificate: { findUnique: vi.fn() },
     payment: { findFirst: vi.fn().mockResolvedValue({ id: 'pay-1' }) },
     assignment: { count: vi.fn().mockResolvedValue(0) },
@@ -33,6 +33,7 @@ const input = {
 };
 
 describe('CertificatesService template administration', () => {
+  afterEach(() => vi.useRealTimers());
   it('upserts one template per bootcamp', async () => {
     const { service, prisma } = build();
     await service.upsertTemplate('course-1', input, 'admin-1');
@@ -58,11 +59,73 @@ describe('CertificatesService template administration', () => {
 
     const result = await service.issueForEnrollment('e1', { id: 'admin-1', role: 'ADMIN' } as never);
 
-    expect(prisma.enrollment.update).toHaveBeenCalledWith({
-      where: { id: 'e1' },
+    expect(prisma.enrollment.updateMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        id: 'e1', status: 'ACTIVE', deletedAt: null,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: expect.any(Date) } }],
+      }),
       data: { status: 'COMPLETED', completedAt: expect.any(Date) },
     });
     expect(result).toEqual({ certificate: existing, alreadyIssued: true, emailed: false });
+  });
+
+  it.each(['revocation', 'expiry', 'deletion'] as const)(
+    'does not repair access when %s occurs after enrollment validation',
+    async (boundary) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-10-16T10:00:00Z'));
+      const { service, prisma } = build();
+      const row = {
+        id: 'e1', studentId: 's1', courseId: 'course-1', status: 'ACTIVE',
+        expiresAt: new Date(Date.now() + 1_000), deletedAt: null as Date | null,
+        completedAt: null as Date | null,
+        course: { mentorId: 'mentor-1', isFree: true, price: 0, deletedAt: null },
+      };
+      prisma.enrollment.findFirst.mockImplementation(async () => row.deletedAt ? null : { ...row });
+      prisma.enrollment.update.mockImplementation(async ({ data }) => Object.assign(row, data));
+      prisma.enrollment.updateMany.mockResolvedValue({ count: 0 });
+      prisma.certificate.findUnique.mockImplementationOnce(async () => {
+        if (boundary === 'revocation') row.status = 'CANCELLED';
+        else if (boundary === 'expiry') vi.setSystemTime(new Date(Date.now() + 1_000));
+        else row.deletedAt = new Date();
+        return { id: 'certificate-1', enrollmentId: row.id, status: 'ISSUED' };
+      });
+
+      await expect(service.issueForEnrollment(row.id, { id: 'admin-1', role: 'ADMIN' } as never)).rejects.toThrow();
+      expect(row.status).toBe(boundary === 'revocation' ? 'CANCELLED' : 'ACTIVE');
+      expect(row.completedAt).toBeNull();
+      expect(prisma.enrollment.update).not.toHaveBeenCalled();
+      expect(prisma.enrollment.updateMany).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          id: row.id, status: 'ACTIVE', deletedAt: null,
+          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        }),
+        data: { status: 'COMPLETED', completedAt: expect.any(Date) },
+      });
+    },
+  );
+
+  it('preserves the completion timestamp when another request repairs the enrollment first', async () => {
+    const { service, prisma } = build();
+    const completedAt = new Date('2026-10-15T10:00:00Z');
+    const row = {
+      id: 'e1', studentId: 's1', courseId: 'course-1', status: 'ACTIVE', completedAt: null as Date | null,
+      course: { mentorId: 'mentor-1', isFree: true, price: 0 },
+    };
+    prisma.enrollment.findFirst.mockImplementation(async () => ({ ...row }));
+    prisma.enrollment.update.mockImplementation(async ({ data }) => Object.assign(row, data));
+    prisma.enrollment.updateMany.mockResolvedValue({ count: 0 });
+    const existing = { id: 'certificate-1', enrollmentId: row.id, status: 'ISSUED', emailedAt: null };
+    prisma.certificate.findUnique.mockImplementationOnce(async () => {
+      row.status = 'COMPLETED';
+      row.completedAt = completedAt;
+      return existing;
+    });
+
+    await expect(service.issueForEnrollment(row.id, { id: 'admin-1', role: 'ADMIN' } as never))
+      .resolves.toEqual({ certificate: existing, alreadyIssued: true, emailed: false });
+    expect(row.completedAt).toEqual(completedAt);
+    expect(prisma.enrollment.update).not.toHaveBeenCalled();
   });
 
   it('rejects issuing a certificate when the student has no PAID payment on a paid bootcamp', async () => {

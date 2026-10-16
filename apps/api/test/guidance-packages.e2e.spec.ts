@@ -300,9 +300,11 @@ describeE2E('باقات الإرشاد والاشتراك (e2e)', () => {
       await prisma.guidanceCreditLedger.count({ where: { reservationId: reserved.entryId, type: { in: ['CONSUME', 'RELEASE'] } } }),
     ).toBe(1);
 
+    // استخدم مفتاح العملية التي فازت فعلاً؛ ترتيب فوز CONSUME/RELEASE غير مضمون.
+    const closedKey = closes[0]?.status === 'fulfilled' ? `s:${e.id}:c` : `s:${e.id}:x`;
     // مفتاح عملية أعيد استعماله لنوع آخر ⇒ خطأ لا «نجاح».
     await expect(
-      ledger.reserve({ enrollmentId: e.enrollmentId, key: 'mentor.sessions.total', quantity: 1, idempotencyKey: `s:${e.id}:c`, reason: 'x' }),
+      ledger.reserve({ enrollmentId: e.enrollmentId, key: 'mentor.sessions.total', quantity: 1, idempotencyKey: closedKey, reason: 'x' }),
     ).rejects.toThrow();
   });
 

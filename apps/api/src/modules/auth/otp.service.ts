@@ -113,7 +113,7 @@ export class OtpService {
     const invalid = new BadRequestException('الرمز غير صحيح أو منتهي الصلاحية');
     if (!otp) throw invalid;
 
-    if (otp.expiresAt < new Date()) {
+    if (otp.expiresAt <= new Date()) {
       await this.consume(otp.id);
       throw invalid;
     }
@@ -134,7 +134,19 @@ export class OtpService {
       throw invalid;
     }
 
-    await this.consume(otp.id);
+    // Recheck after Argon2: concurrent verification must consume the code once,
+    // and expiry or exhausted attempts during hashing must still reject it.
+    const now = new Date();
+    const claimed = await this.prisma.emailOtp.updateMany({
+      where: {
+        id: otp.id,
+        consumedAt: null,
+        expiresAt: { gt: now },
+        attempts: { lt: MAX_ATTEMPTS },
+      },
+      data: { consumedAt: now },
+    });
+    if (claimed.count !== 1) throw invalid;
   }
 
   /** حذف الرموز المنتهية — يُستدعى من مهمة الصيانة الدورية. */

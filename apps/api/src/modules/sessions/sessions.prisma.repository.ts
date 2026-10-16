@@ -11,7 +11,9 @@ import {
   activeEnrollmentWhere,
   earliestActiveTimedExpiry,
 } from '../enrollments/enrollment-active';
+import { isSessionJoinable } from '../courses/bootcamp-status';
 import type {
+  GroupSessionJoinResult,
   ISessionsRepository,
   SessionListFilter,
   SessionWithRelations,
@@ -119,6 +121,29 @@ export class PrismaSessionsRepository implements ISessionsRepository {
     return this.prisma.liveSession.update({ where: { id }, data });
   }
 
+  completeWithAttendance(
+    id: string,
+    data: Prisma.LiveSessionUpdateInput,
+    attendance: Array<[string, boolean]>,
+  ): Promise<LiveSession | null> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockSession(tx, id);
+      const session = await tx.liveSession.findFirst({ where: { id, deletedAt: null } });
+      if (!session || session.status === 'CANCELLED') return null;
+      for (const [studentId, attended] of attendance) {
+        await tx.sessionParticipant.update({
+          where: { sessionId_studentId: { sessionId: id, studentId } },
+          data: { attended },
+        });
+      }
+      return tx.liveSession.update({ where: { id }, data });
+    });
+  }
+
+  private async lockSession(tx: Prisma.TransactionClient, id: string): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM live_sessions WHERE id = ${id}::uuid FOR UPDATE`;
+  }
+
   listForMentor(
     mentorId: string,
     filter: SessionListFilter,
@@ -193,10 +218,6 @@ export class PrismaSessionsRepository implements ISessionsRepository {
     return earliestActiveTimedExpiry(this.prisma, courseId, now);
   }
 
-  countParticipants(sessionId: string): Promise<number> {
-    return this.prisma.sessionParticipant.count({ where: { sessionId } });
-  }
-
   findParticipant(
     sessionId: string,
     studentId: string,
@@ -206,13 +227,29 @@ export class PrismaSessionsRepository implements ISessionsRepository {
     });
   }
 
-  addParticipant(
+  joinGroupSession(
     sessionId: string,
     studentId: string,
+    clock: () => Date,
     goals?: string,
-  ): Promise<SessionParticipant> {
-    return this.prisma.sessionParticipant.create({
-      data: { sessionId, studentId, goals },
+  ): Promise<GroupSessionJoinResult> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockSession(tx, sessionId);
+      const session = await tx.liveSession.findFirst({
+        where: { id: sessionId, deletedAt: null },
+      });
+      if (!session) return { status: 'NOT_FOUND' };
+      if (session.status !== 'SCHEDULED') return { status: 'UNAVAILABLE' };
+      // A request can wait across the booking deadline while acquiring the lock.
+      if (session.startAt <= clock()) return { status: 'PAST' };
+      if (session.kind !== 'GROUP') return { status: 'NOT_GROUP' };
+      if (session.courseId !== null) return { status: 'COURSE_BOUND' };
+      const taken = await tx.sessionParticipant.count({ where: { sessionId } });
+      if (taken >= session.capacity) return { status: 'FULL' };
+      const participant = await tx.sessionParticipant.create({
+        data: { sessionId, studentId, goals },
+      });
+      return { status: 'JOINED', participant };
     });
   }
 
@@ -222,14 +259,26 @@ export class PrismaSessionsRepository implements ISessionsRepository {
     });
   }
 
-  setAttendance(
+  markSelfAttendanceIfScheduled(
     sessionId: string,
     studentId: string,
-    attended: boolean,
-  ): Promise<SessionParticipant> {
-    return this.prisma.sessionParticipant.update({
-      where: { sessionId_studentId: { sessionId, studentId } },
-      data: { attended },
+    clock: () => Date,
+  ): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      // Completion acquires this lock before any attendance writes. Whichever
+      // operation starts first, an explicit mentor decision remains final.
+      await this.lockSession(tx, sessionId);
+      const session = await tx.liveSession.findFirst({
+        where: { id: sessionId, deletedAt: null },
+      });
+      if (!session || session.status !== 'SCHEDULED' || !isSessionJoinable(session, clock())) {
+        return false;
+      }
+      await tx.sessionParticipant.updateMany({
+        where: { sessionId, studentId, attended: false },
+        data: { attended: true },
+      });
+      return true;
     });
   }
 

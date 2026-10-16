@@ -53,6 +53,14 @@ const RESEND_COOLDOWN_MS = 2 * 60 * 1000;
  */
 const INVALID = 'الرمز غير صحيح أو منتهي الصلاحية';
 
+type VerificationGrant = {
+  userId: string;
+  universityId?: string;
+  studentEmail?: string;
+  method: 'UNIVERSITY_EMAIL' | 'MANUAL_PROOF';
+  action: StudentVerificationAction;
+};
+
 @Injectable()
 export class StudentVerificationService {
   private readonly logger = new Logger(StudentVerificationService.name);
@@ -427,7 +435,9 @@ export class StudentVerificationService {
   }
 
   /** وثيقة إثبات طلبٍ بعينه — للأدمن وحده، عبر مسارٍ لا يُخزَّن مؤقتاً. */
-  async proofFile(requestId: string): Promise<{ contentType: string; data: Buffer }> {
+  async proofFile(
+    requestId: string,
+  ): Promise<{ contentType: string; data: Buffer }> {
     const file = await this.prisma.studentProofFile.findUnique({
       where: { requestId },
     });
@@ -438,9 +448,9 @@ export class StudentVerificationService {
   /**
    * البتّ في طلب إثبات.
    *
-   * القبول يمرّ بـ`grant` نفسها التي يمرّ بها مسار الرمز — **موضع واحد يمنح
-   * صفة الطالب**. لو كتب كل مسار منحه لاختلفا في تفصيل (مدة الصلاحية مثلاً)
-   * وصار للخصم عمران مختلفان حسب طريق الحصول عليه.
+   * القبول وكتابة صفة الطالب في معاملة واحدة. مسار الرمز والإثبات يشتركان
+   * في `writeVerification` و`completeGrant` لتوحيد المنح والإشعارات،
+   * ولا يُرسل إشعار القبول إلا بعد نجاح المعاملة.
    */
   async reviewProof(
     adminId: string,
@@ -455,15 +465,54 @@ export class StudentVerificationService {
       throw new BadRequestException('بُتّ في هذا الطلب مسبقاً');
     }
 
-    await this.prisma.studentProofRequest.update({
-      where: { id: requestId },
-      data: {
-        status: input.approve ? 'APPROVED' : 'REJECTED',
-        reviewedAt: new Date(),
-        reviewedById: adminId,
-        reviewNote: input.note?.trim() || null,
-      },
-    });
+    const params: VerificationGrant = {
+      userId: request.userId,
+      universityId: request.universityId ?? undefined,
+      studentEmail: request.universityEmail ?? undefined,
+      method: 'MANUAL_PROOF',
+      action: 'PROOF_APPROVED',
+    };
+    const now = new Date();
+    const verifiedUntil = input.approve
+      ? expiryFrom(now, await this.settings.get('student.verificationMonths'))
+      : now;
+    let verifiedName: string | null | undefined;
+    try {
+      verifiedName = await this.prisma.$transaction(async (tx) => {
+        // The status predicate is checked again after a concurrent reviewer
+        // releases the row lock. Only one reviewer may claim the request.
+        const claimed = await tx.studentProofRequest.updateMany({
+          where: { id: requestId, status: 'PENDING' },
+          data: {
+            status: input.approve ? 'APPROVED' : 'REJECTED',
+            reviewedAt: now,
+            reviewedById: adminId,
+            reviewNote: input.note?.trim() || null,
+          },
+        });
+        if (claimed.count !== 1) {
+          throw new BadRequestException('بُتّ في هذا الطلب مسبقاً');
+        }
+        if (input.approve) {
+          const user = await this.writeVerification(
+            tx,
+            params,
+            now,
+            verifiedUntil,
+          );
+          return user.fullName;
+        }
+        return undefined;
+      });
+    } catch (error) {
+      // Let the failed user write roll back the claim before mapping the error.
+      if (isUniqueViolation(error)) {
+        throw new BadRequestException(
+          'البريد الجامعي مستخدم في حساب آخر. ما زال الطلب قيد المراجعة.',
+        );
+      }
+      throw error;
+    }
 
     if (!input.approve) {
       await this.audit({
@@ -483,15 +532,7 @@ export class StudentVerificationService {
       return { approved: false };
     }
 
-    await this.grant({
-      userId: request.userId,
-      universityId: request.universityId ?? undefined,
-      // البريد الجامعي قد لا يوجد في هذا المسار (بطاقة جامعية فقط) — يبقى
-      // فارغاً ولا يُختلق، فقيد التفرّد لا يُحجز بلا سبب.
-      studentEmail: request.universityEmail ?? undefined,
-      method: 'MANUAL_PROOF',
-      action: 'PROOF_APPROVED',
-    });
+    await this.completeGrant(params, now, verifiedUntil, verifiedName);
 
     return { approved: true };
   }
@@ -654,29 +695,21 @@ export class StudentVerificationService {
     };
   }
 
-  private async grant(params: {
-    userId: string;
-    universityId?: string;
-    studentEmail?: string;
-    method: 'UNIVERSITY_EMAIL' | 'MANUAL_PROOF';
-    action: StudentVerificationAction;
-  }): Promise<{ verifiedUntil: Date }> {
+  private async grant(
+    params: VerificationGrant,
+  ): Promise<{ verifiedUntil: Date }> {
     const months = await this.settings.get('student.verificationMonths');
     const now = new Date();
     const verifiedUntil = expiryFrom(now, months);
 
     let verifiedName = params.studentEmail ?? 'مستخدم';
     try {
-      const updated = await this.prisma.user.update({
-        where: { id: params.userId },
-        data: {
-          studentEmail: params.studentEmail,
-          studentUniversityId: params.universityId,
-          studentVerifiedAt: now,
-          studentVerifiedUntil: verifiedUntil,
-          studentVerificationMethod: params.method,
-        },
-      });
+      const updated = await this.writeVerification(
+        this.prisma,
+        params,
+        now,
+        verifiedUntil,
+      );
       verifiedName = updated.fullName || verifiedName;
     } catch (error) {
       // سباق: بريد سُجّل لحساب آخر بين الفحص والكتابة. القيد الفريد يمسكه.
@@ -693,6 +726,36 @@ export class StudentVerificationService {
       throw error;
     }
 
+    return this.completeGrant(params, now, verifiedUntil, verifiedName);
+  }
+
+  /** Shared grant write; manual reviews supply their transaction client. */
+  private writeVerification(
+    db: Pick<Prisma.TransactionClient, 'user'>,
+    params: VerificationGrant,
+    now: Date,
+    verifiedUntil: Date,
+  ) {
+    return db.user.update({
+      where: { id: params.userId },
+      data: {
+        studentEmail: params.studentEmail,
+        studentUniversityId: params.universityId,
+        studentVerifiedAt: now,
+        studentVerifiedUntil: verifiedUntil,
+        studentVerificationMethod: params.method,
+      },
+    });
+  }
+
+  /** Audit and notifications run only after the verification write commits. */
+  private async completeGrant(
+    params: VerificationGrant,
+    now: Date,
+    verifiedUntil: Date,
+    fullName?: string | null,
+  ): Promise<{ verifiedUntil: Date }> {
+    const verifiedName = fullName || params.studentEmail || 'مستخدم';
     await this.audit({
       userId: params.userId,
       action: params.action,

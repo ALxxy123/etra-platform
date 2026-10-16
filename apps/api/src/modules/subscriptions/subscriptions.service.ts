@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { Subscription, SubscriptionPlan } from '@prisma/client';
+import type { Prisma, Subscription, SubscriptionPlan } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
 
 const PLAN_DURATION_DAYS: Record<SubscriptionPlan, number> = {
@@ -38,8 +38,8 @@ export class SubscriptionsService {
     amount: number;
     ambassadorId?: string;
     ambassadorCode?: string;
-  }): Promise<Subscription> {
-    return this.prisma.subscription.create({
+  }, db: Prisma.TransactionClient = this.prisma): Promise<Subscription> {
+    return db.subscription.create({
       data: {
         userId: params.userId,
         plan: params.plan,
