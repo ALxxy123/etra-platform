@@ -216,6 +216,53 @@ export const SETTINGS_CATALOG = {
     publicRead: false,
     label: 'خصم الطالب الجامعي الموثَّق (٪)',
   },
+  // عمر رابط الدفع: بعده لا تقبل البوابة دفعاً جديداً عليه (`valid_until`)،
+  // فلا يُدفع رابطٌ قديم بسعر أو كوبون أو موعد إقفال تغيّر بعده.
+  'payments.checkout.ttlMinutes': {
+    schema: z.number().int().min(15).max(1440),
+    default: 60,
+    group: 'finance',
+    publicRead: false,
+    label: 'صلاحية رابط الدفع (دقيقة)',
+  },
+  // الدفعات الجارية لحظة إيقاف الرابط قد تكتمل بعده (توثيق StreamPay)، فلا
+  // يُحرَّر حجز الكوبون قبل هذه المهلة من الإيقاف المؤكَّد.
+  'payments.checkout.lateSettlementGraceHours': {
+    schema: z.number().int().min(1).max(168),
+    default: 24,
+    group: 'finance',
+    publicRead: false,
+    label: 'مهلة تحرير حجز الكوبون بعد إيقاف الرابط (ساعة)',
+  },
+  // مفتاح طوارئ للحقل الوحيد غير المُتحقَّق منه في مسار الشراء: إن رفضت
+  // StreamPay `valid_until` يُطفأ فوراً بلا إعادة نشر، فتعود الروابط كروابط
+  // 1.39 (بلا انتهاء لدى البوابة، ولا إعادة استعمال ولا تذكير، وحجزها باقٍ).
+  'payments.checkout.sendLinkExpiry': {
+    schema: z.boolean(),
+    default: true,
+    group: 'finance',
+    publicRead: false,
+    label: 'إرسال صلاحية رابط الدفع إلى البوابة (valid_until)',
+  },
+  // مفتاح الإيقاف لمهمة روابط الدفع. `off`: لا نداء للبوابة ولا تحرير حجز.
+  // `dry-run` (الافتراضي): قراءةٌ فقط — يُسجَّل ما كان سيُوقف، وتُحرَّر حجوز
+  // روابط 1.40.0 حين تؤكّد البوابة انقضاءها ولا مال محصَّل. `live`: يُوقف
+  // الروابط فعلاً (PATCH) — **لا يُفعَّل إلا بقرار صريح** بعد قراءة التقرير.
+  'payments.checkout.linkDeactivationMode': {
+    schema: z.enum(['off', 'dry-run', 'live']),
+    default: 'dry-run',
+    group: 'finance',
+    publicRead: false,
+    label: 'إيقاف روابط الدفع لدى البوابة (off | dry-run | live)',
+  },
+  // عدد الروابط في كل دورة (كل ٥ دقائق) — يحدّ ضغط الترحيل على البوابة.
+  'payments.checkout.linkDeactivationBatchSize': {
+    schema: z.number().int().min(1).max(200),
+    default: 25,
+    group: 'finance',
+    publicRead: false,
+    label: 'عدد روابط الدفع في كل دورة مراجعة',
+  },
   // مدة صلاحية التوثيق قبل إعادة التحقق — الطالب يتخرّج، والخصم الدائم
   // لغير المستحق لا سبيل لاكتشافه لاحقاً.
   'student.verificationMonths': {

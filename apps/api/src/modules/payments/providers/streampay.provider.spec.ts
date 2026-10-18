@@ -5,6 +5,7 @@ import {
   StreamPayProvider,
   verifyStreamPaySignature,
 } from './streampay.provider';
+import { GatewayRequestRejectedError, GatewayUnavailableError } from './gateway-errors';
 
 const SECRET = 'whsec_test_streampay_secret';
 
@@ -413,6 +414,262 @@ describe('StreamPayProvider.refund references', () => {
       await expect(providerWith(config).refund(params)).rejects.toThrow('StreamPay');
       expect(fetchMock).not.toHaveBeenCalled();
     } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('StreamPayProvider — دورة حياة رابط الدفع (P-01)', () => {
+  const config = { STREAMPAY_API_KEY: 'key', STREAMPAY_API_SECRET: 'secret' };
+
+  function linkBodies(fetchMock: ReturnType<typeof vi.fn>) {
+    return fetchMock.mock.calls
+      .filter(([url, init]) => String(url).endsWith('/payment_links') && init.method === 'POST')
+      .map(([, init]) => JSON.parse(init.body) as Record<string, unknown>);
+  }
+
+  it('يرسل `valid_until` فتفرض البوابة انتهاء الرابط بنفسها', async () => {
+    const h = catalogHarness({
+      settings: { 'streampay:product:course:course-1:300': 'prod_300' },
+      catalog: { prod_300: { id: 'prod_300', price: '300', type: 'ONE_OFF' } },
+    });
+    vi.stubGlobal('fetch', h.fetchMock);
+    try {
+      const expiresAt = new Date('2026-10-18T10:00:00.000Z');
+      await providerWith(config, h.prisma).createPayment({ ...COURSE_PARAMS, amount: 300, expiresAt });
+      expect(linkBodies(h.fetchMock)).toEqual([
+        expect.objectContaining({ valid_until: '2026-10-18T10:00:00.000Z', max_number_of_payments: 1 }),
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('بلا `expiresAt` يبقى الطلب كما كان (توافق المنادين القدامى)', async () => {
+    const h = catalogHarness({
+      settings: { 'streampay:product:course:course-1:300': 'prod_300' },
+      catalog: { prod_300: { id: 'prod_300', price: '300', type: 'ONE_OFF' } },
+    });
+    vi.stubGlobal('fetch', h.fetchMock);
+    try {
+      await providerWith(config, h.prisma).createPayment({ ...COURSE_PARAMS, amount: 300 });
+      expect(linkBodies(h.fetchMock)[0]).not.toHaveProperty('valid_until');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('يوقف الرابط بـPATCH status=INACTIVE على المسار الموثَّق', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ status: 'INACTIVE' }) });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await providerWith(config).deactivatePaymentLink('link 1/x');
+      expect(fetchMock).toHaveBeenCalledOnce();
+      const [url, init] = fetchMock.mock.calls[0]!;
+      expect(String(url)).toMatch(/\/payment_links\/link%201%2Fx\/status$/);
+      expect(init.method).toBe('PATCH');
+      expect(JSON.parse(init.body)).toMatchObject({ status: 'INACTIVE' });
+      // The returned state is what the provider declared, not the fact that we asked.
+      await expect(providerWith(config).deactivatePaymentLink('x')).resolves.toMatchObject({ status: 'INACTIVE' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('رفض البوابة الإيقاف (4xx) يُرمى خطأَ رفضٍ لا خطأ شبكة — فلا يُحرَّر حجز', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 422, text: async () => 'completed' });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await expect(providerWith(config).deactivatePaymentLink('link_paid')).rejects.toBeInstanceOf(
+        GatewayRequestRejectedError,
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('عطل البوابة (5xx) خطأ عابر يُعاد لاحقاً', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 503, text: async () => 'down' });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const error = await providerWith(config).deactivatePaymentLink('link_x').catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(Error);
+      expect(error).not.toBeInstanceOf(GatewayRequestRejectedError);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('يقرأ حالة الرابط وما حُصّل عليه قراءةً فقط (GET + insights)', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init: { method: string }) => ({
+      ok: true,
+      json: async () =>
+        String(url).endsWith('/insights')
+          ? { amount_collected: '90.00' }
+          : { id: 'link_1', status: 'INACTIVE', valid_until: '2026-10-18T10:00:00Z' },
+      method: init.method,
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await expect(providerWith(config).inspectPaymentLink('link_1')).resolves.toEqual({
+        status: 'INACTIVE',
+        validUntil: new Date('2026-10-18T10:00:00Z'),
+        amountCollected: 90,
+      });
+      expect(fetchMock.mock.calls.map(([, init]) => init.method)).toEqual(['GET', 'GET']);
+      expect(fetchMock.mock.calls.map(([url]) => String(url).split('/api/v2')[1])).toEqual([
+        '/payment_links/link_1',
+        '/payment_links/link_1/insights',
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('لا يفترض ما لم تعلنه البوابة: مبلغ محصَّل غائب = null لا صفر', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await expect(providerWith(config).inspectPaymentLink('link_2')).resolves.toEqual({
+        status: 'UNKNOWN',
+        validUntil: null,
+        amountCollected: null,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    [{ data: { status: 'INACTIVE' } }, { data: { amount_collected: '0' } }],
+    [{ payment_link: { status: 'INACTIVE' } }, { amount_collected: '' }],
+    [{ status: 'inactive' }, { amount_collected: '-1' }],
+    [{ status: 'CLOSED' }, { amount_collected: '1e2' }],
+    [null, { amount_collected: 'NaN' }],
+    [[], { amount_collected: true }],
+  ])('keeps undocumented or malformed provider shapes unknown (%j, %j)', async (link, insights) => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => link })
+      .mockResolvedValueOnce({ ok: true, json: async () => insights });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await expect(providerWith(config).inspectPaymentLink('link_2')).resolves.toEqual({
+        status: 'UNKNOWN',
+        validUntil: null,
+        amountCollected: null,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('StreamPayProvider request deadline', () => {
+  const config = { STREAMPAY_API_KEY: 'key', STREAMPAY_API_SECRET: 'secret' };
+
+  it.each(['fetch', 'json', 'text'] as const)(
+    'bounds a stalled %s and classifies its unknown outcome as retryable',
+    async (stage) => {
+      vi.useFakeTimers();
+      const never = () => new Promise<never>(() => {});
+      const fetchMock = vi.fn().mockImplementation(() => {
+        if (stage === 'fetch') return never();
+        return Promise.resolve({
+          ok: stage === 'json',
+          status: stage === 'json' ? 200 : 422,
+          json: never,
+          text: never,
+        });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      try {
+        const outcome = providerWith(config).deactivatePaymentLink('link_stalled')
+          .catch((error: unknown) => error);
+        const signal = fetchMock.mock.calls[0]![1].signal as AbortSignal;
+        expect(signal.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(14_999);
+        expect(signal.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        const error = await outcome;
+        expect(error).toBeInstanceOf(GatewayUnavailableError);
+        expect(error).not.toBeInstanceOf(GatewayRequestRejectedError);
+        expect(signal.aborted).toBe(true);
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it('aborts cooperative transport and releases the total deadline timer', async () => {
+    vi.useFakeTimers();
+    const aborted = vi.fn();
+    const fetchMock = vi.fn().mockImplementation((_: string, init: RequestInit) =>
+      new Promise((_, reject) => {
+        init.signal!.addEventListener('abort', () => {
+          aborted();
+          reject(init.signal!.reason);
+        }, { once: true });
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const outcome = providerWith(config).deactivatePaymentLink('link_stalled')
+        .catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(await outcome).toBeInstanceOf(GatewayUnavailableError);
+      expect(aborted).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('shares one total budget between waiting for headers and reading the body', async () => {
+    vi.useFakeTimers();
+    const readBody = vi.fn(() => new Promise<never>(() => {}));
+    const fetchMock = vi.fn().mockImplementation(() => new Promise((resolve) => {
+      setTimeout(() => resolve({ ok: true, json: readBody }), 10_000);
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const outcome = providerWith(config).deactivatePaymentLink('link_slow')
+        .catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(readBody).toHaveBeenCalledOnce();
+      const signal = fetchMock.mock.calls[0]![1].signal as AbortSignal;
+      expect(signal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await outcome).toBeInstanceOf(GatewayUnavailableError);
+      expect(signal.aborted).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([200, 422, 503])('clears the deadline after a completed HTTP %i response', async (status) => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: status === 200,
+      status,
+      json: async () => ({ status: 'INACTIVE' }),
+      text: async () => 'provider response',
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const outcome = await providerWith(config).deactivatePaymentLink('link_1')
+        .catch((error: unknown) => error);
+      if (status === 200) expect(outcome).toMatchObject({ status: 'INACTIVE' });
+      else expect(outcome).toBeInstanceOf(status === 422 ? GatewayRequestRejectedError : GatewayUnavailableError);
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect((fetchMock.mock.calls[0]![1].signal as AbortSignal).aborted).toBe(false);
+    } finally {
+      vi.useRealTimers();
       vi.unstubAllGlobals();
     }
   });

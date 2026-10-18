@@ -69,6 +69,11 @@ export interface CreatePaymentParams {
   buyer?: PaymentBuyer;
   /** البند بسعره وخصمه — لبوابات تفصّل الطلب */
   lineItem?: PaymentLineItem;
+  /**
+   * آخر لحظة يقبل فيها الرابط دفعاً جديداً. البوابة التي تدعمه تفرضه بنفسها
+   * (`valid_until` لدى StreamPay)، فلا يبقى رابطٌ قديم صالحاً بشروط قديمة.
+   */
+  expiresAt?: Date;
 }
 
 export interface CreatePaymentResult {
@@ -184,4 +189,31 @@ export interface IPaymentProvider {
    * المجدولة، حين لا يصل الـwebhook.
    */
   fetchPayment?(providerPaymentId: string): Promise<VerifiedWebhook>;
+  /**
+   * يوقف رابط الدفع فلا يقبل دفعاً **جديداً**. آمن عند التكرار، ويعيد الحالة
+   * التي أعلنتها البوابة في ردّها — الإرسال وحده ليس تأكيداً.
+   *
+   * ⚠️ لا يعني أن الرابط لن يُسوّى أبداً: الدفعات الجارية لحظة الإيقاف تكتمل
+   * (توثيق StreamPay)، ولذلك لا يُحرَّر حجزٌ إلا بعد مهلة من الإيقاف.
+   * يرمي `GatewayRequestRejectedError` حين ترفض البوابة الإيقاف (4xx).
+   */
+  deactivatePaymentLink?(providerPaymentId: string): Promise<PaymentLinkState>;
+  /**
+   * قراءة حالة الرابط لدى البوابة — لا يعدّل شيئاً. مصدر التأكيد قبل تحرير أي
+   * حجز: هل ما زال يقبل دفعاً، وهل حُصّل عليه مال.
+   */
+  inspectPaymentLink?(providerPaymentId: string): Promise<PaymentLinkState>;
+}
+
+/** ما تعلنه البوابة عن رابط دفع. `null`/`UNKNOWN` = لم تُعلنه (لا يُفترض). */
+export interface PaymentLinkState {
+  /**
+   * PaymentLinkStatus الموثَّق لدى StreamPay. `UNKNOWN` حين يغيب الحقل أو تأتي
+   * قيمة غير موثَّقة أو بنية ردّ غير البنية الموثَّقة — لا يُقرأ «فعّالاً» ولا «مغلقاً».
+   */
+  status: 'ACTIVE' | 'INACTIVE' | 'COMPLETED' | 'UNKNOWN';
+  /** `valid_until` كما تحفظه البوابة */
+  validUntil: Date | null;
+  /** المحصَّل فعلاً على الرابط بالريال (`/insights`) */
+  amountCollected: number | null;
 }

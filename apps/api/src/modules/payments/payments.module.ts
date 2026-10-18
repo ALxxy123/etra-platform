@@ -20,6 +20,7 @@ import { TabbyProvider } from './providers/tabby/tabby.provider';
 import { PaymentGatewayRegistry } from './payment-gateway.registry';
 import { TabbyCheckoutService } from './tabby-checkout.service';
 import { PaymentProductRegistry } from './payment-products';
+import { CheckoutSessionsService } from './checkout-sessions.service';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { PaymentProductRegistry } from './payment-products';
     PaymentsService,
     ManualPaymentsService,
     PaymentLockService,
+    CheckoutSessionsService,
     AbandonedCheckoutService,
     MockPaymentProvider,
     MoyasarProvider,

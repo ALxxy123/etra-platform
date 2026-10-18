@@ -3,15 +3,23 @@ import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
-import { abandonedCheckoutEmail } from '../mail/mail.templates';
+import { abandonedCheckoutEmail, riyadhTime } from '../mail/mail.templates';
 import { MessagingService } from '../notifications/messaging.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { paymentProductKind } from './payment-products';
 
-/** لا نذكّر قبل ساعتين: العميل قد يكون ما زال في صفحة الدفع. */
-const MIN_AGE_MS = 2 * 60 * 60 * 1000;
-/** ولا بعد يومين: تذكير بعملية نسيها العميل تماماً يُقرأ إزعاجاً. */
-const MAX_AGE_MS = 48 * 60 * 60 * 1000;
+/**
+ * توقيت التذكير مربوط بعمر رابط الدفع لا بساعات ثابتة (1.40.0).
+ *
+ * كان التذكير يصل بعد ساعتين، والرابط ينتهي بعد ساعة، وحجز الكوبون يبقى
+ * يوماً بعدها: فيعود العميل إلى رابطٍ منتهٍ، أو إلى شراءٍ جديد يرفض كوبونه
+ * لأن عمليته القديمة ما زالت محجوزة. الآن يُرسل التذكير **ما دامت العملية
+ * قابلة للإكمال**: بعد ربع ساعة من بدئها (قد يكون العميل ما زال في الصفحة)،
+ * وقبل انتهاء رابطها بعشرين دقيقة على الأقل — أكثر من هامش إعادة الرابط نفسه
+ * (`REUSE_MIN_REMAINING_MS`)، فمن يضغط «إكمال» يصل الرابط نفسه لا رابطاً جديداً.
+ */
+const MIN_AGE_MS = 15 * 60 * 1000;
+const MIN_REMAINING_MS = 20 * 60 * 1000;
 /** حدّ لكل دورة تشغيل — يمنع دفعة ضخمة تُغرق مزوّد البريد دفعة واحدة. */
 const BATCH_SIZE = 50;
 
@@ -35,16 +43,24 @@ export class AbandonedCheckoutService {
     private readonly config: ConfigService,
   ) {}
 
-  @Cron(CronExpression.EVERY_HOUR, { name: 'abandoned-checkout-reminders' })
+  @Cron(CronExpression.EVERY_5_MINUTES, { name: 'abandoned-checkout-reminders' })
   async remindAll(): Promise<number> {
     const now = Date.now();
     const candidates = await this.prisma.payment.findMany({
       where: {
         status: 'PENDING',
-        createdAt: {
-          gte: new Date(now - MAX_AGE_MS),
-          lte: new Date(now - MIN_AGE_MS),
-        },
+        createdAt: { lte: new Date(now - MIN_AGE_MS) },
+        // The buyer's current open checkout, with a link that still accepts
+        // payment long enough to be resumed. Superseded, stopped, closed or
+        // flagged checkouts — and pre-1.40.0 links with no known expiry — are
+        // never sent back to the customer.
+        checkoutKey: { not: null },
+        checkoutUrl: { not: null },
+        checkoutExpiresAt: { gte: new Date(now + MIN_REMAINING_MS) },
+        checkoutSupersededAt: null,
+        linkDeactivatedAt: null,
+        linkDeactivationError: null,
+        checkoutClosedAt: null,
       },
       include: {
         user: { select: { id: true, email: true, fullName: true } },
@@ -70,6 +86,10 @@ export class AbandonedCheckoutService {
         payment.description ??
         (payment.type === 'SUBSCRIPTION' ? 'اشتراك إترا' : 'عملية شراء');
 
+      // Re-checked per payment: the batch may take time to send.
+      const expiresAt = payment.checkoutExpiresAt;
+      if (!expiresAt || expiresAt.getTime() - Date.now() < MIN_REMAINING_MS) continue;
+
       const ok = await this.mail.send(
         abandonedCheckoutEmail({
           to: payment.user.email,
@@ -78,12 +98,13 @@ export class AbandonedCheckoutService {
           amount: Number(payment.amount),
           currency: payment.currency,
           resumeUrl: this.resumeUrl(payment.course?.slug),
+          expiresAt,
         }),
       );
 
       // القناة الخارجية إضافة لا بديل: متى كانت معطّلة يبقى البريد كافياً.
       await this.messaging.sendToUser(payment.userId, {
-        text: `أهلاً ${payment.user.fullName}، عمليتك في إترا (${description}) لم تكتمل بعد.`,
+        text: `أهلاً ${payment.user.fullName}، عمليتك في إترا (${description}) لم تكتمل بعد — صفحة الدفع صالحة حتى ${riyadhTime(expiresAt)} بتوقيت الرياض.`,
         templateKey: this.config.get<string>('WHATSAPP_TEMPLATE_ABANDONED'),
         variables: [payment.user.fullName, description],
       });
@@ -92,7 +113,7 @@ export class AbandonedCheckoutService {
         userId: payment.userId,
         type: 'PAYMENT',
         title: 'عمليتك لم تكتمل',
-        message: `ما زال بإمكانك إكمال شراء «${description}».`,
+        message: `ما زال بإمكانك إكمال شراء «${description}» حتى ${riyadhTime(expiresAt)} بتوقيت الرياض.`,
         data: { paymentId: payment.id },
       });
 

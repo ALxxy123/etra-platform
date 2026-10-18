@@ -1109,6 +1109,36 @@ model Payment {
   accessRevokedAt   DateTime?
   receiptSentAt     DateTime?
 
+  /// دورة حياة صفحة الدفع (1.40.0). `checkoutKey` = `course:{userId}:{courseId}`
+  /// ما دامت هذه العملية هي العملية **المفتوحة** للمشتري في هذا المعسكر، ثم
+  /// يُفرَّغ. **فريد**: قاعدة البيانات نفسها تمنع عمليتين مفتوحتين للشراء نفسه
+  /// — القفل الاستشاري في الكود يرتّب الطلبات، وهذا القيد آخر حارس.
+  checkoutKey         String?   @unique
+  /// رابط البوابة كما أُعطي للمشتري — يُعاد هو نفسه لطلبٍ مكرّر بالشروط نفسها.
+  checkoutUrl         String?
+  /// آخر لحظة يقبل فيها رابط البوابة دفعاً جديداً (`valid_until` لدى StreamPay).
+  /// لا يُعدَّل بعد الإنشاء: هو ما تفرضه البوابة لا ما نعرضه نحن.
+  checkoutExpiresAt   DateTime?
+  /// استُبدلت العملية بأخرى بشروط جديدة — رابطها مرشّح للإيقاف المبكر.
+  checkoutSupersededAt DateTime?
+  /// **حالةٌ أكّدتها البوابة** أن الرابط لم يعد يقبل دفعاً جديداً (ردّ الإيقاف
+  /// `INACTIVE`، أو قراءةٌ تُظهر انقضاء `valid_until`) — لا مجرد إرسال طلب.
+  /// الحجز لا يُحرَّر قبل مهلة بعدها: الدفعات الجارية قد تكتمل.
+  linkDeactivatedAt   DateTime?
+  /// يحتاج مراجعة يدوية فلا يُحرَّر حجزه آلياً: رفضت البوابة الإيقاف، أو
+  /// أظهرت مالاً محصَّلاً على الرابط، أو بقي فعّالاً بعد انقضاء صلاحيته.
+  linkDeactivationError String?
+  /// أُغلقت العملية وحُرِّر حجز الكوبون. دفعٌ يصل بعدها «تسوية متأخرة» تُعلَّم.
+  checkoutClosedAt    DateTime?
+  /// جدولة مراجعة الرابط لدى البوابة: محاولات متتالية لم تُحسم (عطل مؤقت أو
+  /// حالة غير معلنة)، وموعد المحاولة التالية بتراجع أُسّي — فلا يحتكر رابطٌ
+  /// متعثّر دفعة المهمة ولا يُختار قبل غيره.
+  linkCheckAttempts   Int       @default(0)
+  linkCheckNextAt     DateTime?
+  linkCheckLastError  String?
+  /// صُعِّد مرّة واحدة بعد استنفاد المحاولات — لا تنبيه مكرّر.
+  linkCheckEscalatedAt DateTime?
+
   /// مالك الحصة والنسبة والمبلغ وقت إنشاء عملية الشراء؛ لا تتغير بتعديل الدورة أو الإعداد لاحقاً.
   earningMentorId        String?  @db.Uuid
   mentorSharePctSnapshot Decimal? @db.Decimal(5, 2)
@@ -1138,6 +1168,7 @@ model Payment {
   refundAudits   PaymentRefundAudit[]
   ambassadorSale AmbassadorSale?
   manualAudits   ManualPaymentAudit[]
+  linkAudits     PaymentLinkAudit[]
   /// علاقة عكسية فقط — لا عمود في `payments`؛ المفتاح في جدول الإرشاد.
   guidanceLink   GuidanceEnrollmentPayment? @relation("GuidancePaymentLink")
 
@@ -1151,6 +1182,8 @@ model Payment {
   @@index([earningMentorId, status, paidAt])
   /// تقارير الإيرادات تفلتر PAID وترتّب بـpaidAt
   @@index([status, paidAt])
+  /// مهمة إغلاق العمليات المنتهية تمسح العمليات غير المغلقة بحالتها
+  @@index([status, checkoutClosedAt])
   @@map("payments")
 }
 
@@ -1202,6 +1235,11 @@ model ManualPaymentAudit {
   actorId       String?  @db.Uuid
   reference     String
   amount        Decimal  @db.Decimal(10, 2)
+  /// ما كان المشتري سيدفعه عبر البوابة لحظة القيد (سعر القائمة بعد خصم
+  /// الطالب) — يحسبه الخادم ولا يُقبل من المنفّذ. `null` للقيود السابقة لـ1.40.0.
+  expectedAmount Decimal? @db.Decimal(10, 2)
+  /// قُيِّد مبلغٌ أقلّ من المستحق باعتماد إداري (`access:grant`) وسبب مكتوب.
+  underpayment  Boolean  @default(false)
   transferredAt DateTime
   note          String?
   createdAt     DateTime @default(now())
@@ -1213,6 +1251,32 @@ model ManualPaymentAudit {
   @@index([actorId])
   @@index([createdAt])
   @@map("manual_payment_audits")
+}
+
+/// دفتر إلحاقي لكل ما فعلته مهمة دورة حياة الروابط بكل رابط دفع — وضع التشغيل
+/// (`dry-run` / `live`)، والمرحلة، والنتيجة، وما أعلنته البوابة. يُقرأ منه
+/// تقرير الترحيل قبل تفعيل الإيقاف الحيّ، ويُراجَع به كل إيقاف أو تحرير حجز.
+model PaymentLinkAudit {
+  id              String   @id @default(uuid()) @db.Uuid
+  paymentId       String   @db.Uuid
+  providerLinkId  String?
+  /// `dry-run` | `live`
+  mode            String
+  /// `deactivate` | `confirm` | `release`
+  phase           String
+  /// e.g. `would_deactivate`, `deactivated`, `confirmed_closed`, `released`,
+  /// `rejected`, `transient_error`, `collected_at_provider`, `still_active_after_expiry`
+  outcome         String
+  providerStatus  String?
+  amountCollected Decimal? @db.Decimal(10, 2)
+  detail          String?
+  createdAt       DateTime @default(now())
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId, createdAt])
+  @@index([outcome, createdAt])
+  @@map("payment_link_audits")
 }
 
 enum CouponType {

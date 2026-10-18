@@ -400,13 +400,14 @@ describeE2E('المسار المالي (e2e)', () => {
       }),
     ).toBe(0);
 
-    // ومع ذلك تُحسب ضمن الحصة، فمحاولة ثانية تُرفض
+    // ومع ذلك تُحسب ضمن الحصة، فمحاولة ثانية تُرفض — برسالة تقول الحقيقة
+    // (عملية لم تُغلق) لا «استخدمت الكوبون» لمن لم يدفع شيئاً (1.40.0).
     const second = await http()
       .post('/api/coupons/preview')
       .set('Authorization', `Bearer ${studentToken}`)
       .send({ code: 'HOLD1', courseId: holdCourseId })
       .expect(400);
-    expect(JSON.stringify(second.body)).toContain('الحد المسموح');
+    expect(JSON.stringify(second.body)).toContain('لم تُغلق بعد');
   });
 
   it('كوبون 100% يُنهي الشراء محلياً بلا مرور على البوابة', async () => {

@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ManualPaymentsService } from './manual-payments.service';
 
@@ -37,14 +41,22 @@ describe('ManualPaymentsService', () => {
       user: { findFirst: vi.fn().mockResolvedValue({ id: STUDENT }) },
       payment: {
         findUnique: vi.fn().mockResolvedValue(null),
+        findFirst: vi.fn().mockResolvedValue(null),
+        // Online payments that might still settle (B1 overlap detection).
+        findMany: vi.fn().mockResolvedValue([]),
         create: vi.fn().mockImplementation(async ({ data }) => ({ id: 'pay-1', ...data })),
       },
       manualPaymentAudit: { create: vi.fn().mockResolvedValue({}) },
+      $executeRaw: vi.fn().mockResolvedValue(1),
     };
+    prisma.$transaction = vi.fn((work: (tx: unknown) => unknown) => work(prisma));
     payments = {
       settlePayment: vi.fn().mockResolvedValue({ id: 'pay-1', status: 'PAID' }),
     };
-    pricing = { mentorSharePct: vi.fn().mockResolvedValue(50) };
+    pricing = {
+      mentorSharePct: vi.fn().mockResolvedValue(50),
+      studentDiscountPct: vi.fn().mockResolvedValue(0),
+    };
     enrollments = { hasLiveEnrollment: vi.fn().mockResolvedValue(false) };
     service = new ManualPaymentsService(prisma, payments, pricing, enrollments);
   });
@@ -159,5 +171,153 @@ describe('ManualPaymentsService', () => {
     await expect(service.record(VALID, ACTOR)).rejects.toThrow(
       BadRequestException,
     );
+  });
+
+  // ───────────── F-04: قيمة الدفعة يحسبها الخادم لا المنفّذ ─────────────
+
+  describe('قيمة التحويل المستحقة (F-04)', () => {
+    const FINANCE_PERMS = ['finance:read', 'finance:record', 'finance:refund'] as never;
+    const ADMIN_PERMS = [...FINANCE_PERMS, 'access:grant'] as never;
+
+    it('⛔ المالية لا تفتح معسكراً بـ٣٣٠ بقيد ٠٫٠١', async () => {
+      await expect(
+        service.record({ ...VALID, amount: 0.01 }, ACTOR, FINANCE_PERMS),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+      expect(payments.settlePayment).not.toHaveBeenCalled();
+    });
+
+    it('⛔ مُنادٍ لا يصرّح بصلاحياته يُعامَل بلا صلاحية (فشل مغلق)', async () => {
+      await expect(service.record({ ...VALID, amount: 329.99 }, ACTOR)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('المستحق يحسب خصم الطالب الموثَّق — قيد ٢٦٤ لطالب خصمه ٢٠٪ مقبول من المالية', async () => {
+      pricing.studentDiscountPct.mockResolvedValue(20);
+      await service.record({ ...VALID, amount: 264 }, ACTOR, FINANCE_PERMS);
+      const audit = prisma.payment.create.mock.calls[0][0].data.manualAudits.create;
+      expect([audit.expectedAmount, audit.underpayment]).toEqual([264, false]);
+      expect(pricing.studentDiscountPct).toHaveBeenCalledWith(STUDENT);
+    });
+
+    it('المبلغ الزائد عن المستحق يُقيَّد كما وصل', async () => {
+      await service.record({ ...VALID, amount: 335 }, ACTOR, FINANCE_PERMS);
+      expect(prisma.payment.create.mock.calls[0][0].data.amount).toBe(335);
+    });
+
+    it('⛔ الأدمن لا يقيّد مبلغاً أقل بلا سبب مكتوب', async () => {
+      await expect(
+        service.record({ ...VALID, amount: 100, note: 'خصم' }, ACTOR, ADMIN_PERMS),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+    });
+
+    it('الأدمن يقيّد مبلغاً أقل بسبب مكتوب ويُعلَّم في الدفتر', async () => {
+      await service.record(
+        { ...VALID, amount: 100, note: 'تسوية متفق عليها مع الجهة الراعية' },
+        ACTOR,
+        ADMIN_PERMS,
+      );
+      const { data } = prisma.payment.create.mock.calls[0][0];
+      expect(data.manualAudits.create).toMatchObject({
+        amount: 100,
+        expectedAmount: 330,
+        underpayment: true,
+      });
+      expect(data.metadata).toMatchObject({ expectedAmount: 330, underpayment: true });
+    });
+
+    it('القيد يأخذ قفل صفحة الدفع نفسه داخل معاملته', async () => {
+      await service.record(VALID, ACTOR, FINANCE_PERMS);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('⛔ يرفض القيد إن وُجدت للطالب دفعة مدفوعة للمعسكر نفسه', async () => {
+      prisma.payment.findFirst.mockResolvedValue({ id: 'paid-before' });
+      await expect(service.record(VALID, ACTOR, FINANCE_PERMS)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+    });
+
+    // B1: a link that can still take a NEW payment blocks even admin approval;
+    // unresolved older operations instead require admin approval and a reason.
+    const onlyPayable = (row: unknown) =>
+      async ({ where }: { where: { status?: unknown } }) => (where.status === 'PAID' ? null : row);
+
+    it('⛔ يرفض القيد ما دامت صفحة دفع إلكترونية تقبل الدفع — لا تحصيل مزدوج', async () => {
+      prisma.payment.findFirst.mockImplementation(
+        onlyPayable({ id: 'open-checkout', checkoutExpiresAt: new Date(Date.now() + 30 * 60_000) }),
+      );
+      await expect(service.record(VALID, ACTOR, FINANCE_PERMS)).rejects.toThrow('ما زالت تقبل الدفع');
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+    });
+
+    it('⛔ يرفض القيد أثناء إنشاء عملية إلكترونية في اللحظة نفسها', async () => {
+      prisma.payment.findFirst.mockImplementation(onlyPayable({ id: 'in-flight', checkoutExpiresAt: null }));
+      await expect(service.record(VALID, ACTOR, FINANCE_PERMS)).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('⛔ المالية لا تعتمد تحويلاً فوق دفع إلكتروني غير محسوم ولو كان المبلغ كاملاً والسبب مكتوباً', async () => {
+      prisma.payment.findMany.mockResolvedValue([{ id: 'expired-unconfirmed' }]);
+      await expect(service.record({ ...VALID, note: 'تمت مراجعة كشف الحساب البنكي' }, ACTOR, FINANCE_PERMS))
+        .rejects.toBeInstanceOf(ForbiddenException);
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+      expect(payments.settlePayment).not.toHaveBeenCalled();
+    });
+
+    it.each([undefined, '', '  ', 'مراجعة', '   123456789   '])(
+      '⛔ اعتماد التداخل الإداري يتطلب سبباً لا يقل عن عشرة أحرف بعد التشذيب (%s)',
+      async (note) => {
+        prisma.payment.findMany.mockResolvedValue([{ id: 'expired-unconfirmed' }]);
+        await expect(service.record({ ...VALID, note }, ACTOR, ADMIN_PERMS))
+          .rejects.toBeInstanceOf(BadRequestException);
+        expect(prisma.payment.create).not.toHaveBeenCalled();
+        expect(payments.settlePayment).not.toHaveBeenCalled();
+      },
+    );
+
+    it('عملية إلكترونية انتهى رابطها ولم تُحسم تُقبل باعتماد إداري وسبب مكتوب وتُسجَّل للمطابقة', async () => {
+      prisma.payment.findMany.mockResolvedValue([{ id: 'expired-unconfirmed' }, { id: 'declined-link' }]);
+      const note = 'اعتماد بعد مطابقة الحوالة ومراجعة العملية الإلكترونية';
+      await service.record({ ...VALID, amount: 342.75, note }, ACTOR, ADMIN_PERMS);
+      const { data } = prisma.payment.create.mock.calls[0][0];
+      expect(data.metadata.overlapsOnlinePaymentIds).toEqual(['expired-unconfirmed', 'declined-link']);
+      expect(data.amount).toBe(342.75);
+      expect(data.manualAudits.create).toMatchObject({ actorId: ACTOR, amount: 342.75, note });
+      expect(payments.settlePayment).toHaveBeenCalled();
+    });
+
+    it('⛔ وجود رابط قابل للدفع يمنع حتى الاعتماد الإداري بسبب مكتوب', async () => {
+      prisma.payment.findFirst.mockImplementation(
+        onlyPayable({ id: 'open-checkout', checkoutExpiresAt: new Date(Date.now() + 30 * 60_000) }),
+      );
+      prisma.payment.findMany.mockResolvedValue([{ id: 'open-checkout' }]);
+      await expect(service.record({ ...VALID, note: 'اعتماد بعد مراجعة كشف الحساب' }, ACTOR, ADMIN_PERMS))
+        .rejects.toBeInstanceOf(ConflictException);
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+    });
+
+    it('يشمل خطر فشل إنشاء StreamPay دون اشتراط معرّف رابط أو صلاحية محلية', async () => {
+      await service.record(VALID, ACTOR, FINANCE_PERMS);
+      const unresolvedWhere = prisma.payment.findMany.mock.calls[0][0].where;
+      expect(unresolvedWhere.OR).toContainEqual({ status: 'FAILED', provider: 'STREAMPAY' });
+      expect(unresolvedWhere.checkoutClosedAt).toBeNull();
+    });
+
+    it('شرط «يقبل الدفع» يستثني المستبدَل والموقوف والمغلق، ولا يقرأ مفتاح العملية', async () => {
+      await service.record(VALID, ACTOR, FINANCE_PERMS);
+      const payableWhere = prisma.payment.findFirst.mock.calls
+        .map(([args]: [{ where: Record<string, unknown> }]) => args.where)
+        .find((where: Record<string, unknown>) => where.status !== 'PAID');
+      expect(payableWhere).toMatchObject({
+        checkoutClosedAt: null,
+        linkDeactivatedAt: null,
+        checkoutSupersededAt: null,
+      });
+      expect(JSON.stringify(payableWhere)).not.toContain('checkoutKey');
+    });
   });
 });

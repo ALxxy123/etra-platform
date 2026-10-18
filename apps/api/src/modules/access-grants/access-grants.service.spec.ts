@@ -18,6 +18,7 @@ describe("Atomic access grants", () => {
       $queryRaw: vi.fn(),
       user: { findFirst: vi.fn().mockResolvedValue({ id: "student" }) },
       course: {
+        findUnique: vi.fn().mockResolvedValue({ isFree: false, price: 330, deletedAt: null }),
         findFirst: vi
           .fn()
           .mockResolvedValue({
@@ -32,6 +33,7 @@ describe("Atomic access grants", () => {
         upsert: vi.fn().mockResolvedValue({ id: "enrollment" }),
         updateMany: vi.fn().mockResolvedValue({ count: 0 }),
       },
+      payment: { findFirst: vi.fn().mockResolvedValue(null) },
       accessGrant: {
         create: vi.fn(async ({ data }) => ({
           ...data,
@@ -48,6 +50,8 @@ describe("Atomic access grants", () => {
           .mockResolvedValue({ _sum: { listPriceSnapshot: null } }),
       },
       $transaction: vi.fn(async (work) => work(prisma)),
+      // F-03: grants serialise with settlement and refunds on the course-access lock.
+      $executeRaw: vi.fn().mockResolvedValue(1),
     };
     roster = {
       addStudentToCourseSessions: vi.fn(),
@@ -185,6 +189,47 @@ describe("Atomic access grants", () => {
       .mockResolvedValueOnce({ status: 'ACTIVE', deletedAt: null, expiresAt: null, activeGrantId: null });
     await service.grant(input, 'admin');
     expect(prisma.accessGrant.updateMany).not.toHaveBeenCalled();
+  });
+  it.each(['ACTIVE', 'CANCELLED'])(
+    'grant revocation preserves independently paid access without changing %s status',
+    async (status) => {
+      const grant = {
+        id: 'grant', studentId: 'student', courseId: 'course',
+        enrollmentId: 'enrollment', revokedAt: null, syncVersion: 0,
+      };
+      prisma.accessGrant.findUnique.mockResolvedValue(grant);
+      prisma.accessGrant.update.mockResolvedValue({ ...grant, revokedAt: new Date(), syncVersion: 1 });
+      prisma.payment.findFirst.mockResolvedValue({ id: 'paid' });
+      prisma.enrollment.findUnique.mockResolvedValue({
+        status, deletedAt: null, expiresAt: null, activeGrantId: null,
+      });
+
+      await service.revoke(grant.id, 'admin');
+
+      expect(prisma.enrollment.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'enrollment', studentId: 'student', courseId: 'course', activeGrantId: 'grant',
+        },
+        data: { activeGrantId: null },
+      });
+      expect(prisma.payment.findFirst).toHaveBeenCalledWith({
+        where: { userId: 'student', courseId: 'course', type: 'ONE_TIME', status: 'PAID' },
+        select: { id: true },
+      });
+    },
+  );
+  it('keeps access when the course became free before the grant was revoked', async () => {
+    const grant = {
+      id: 'grant', studentId: 'student', courseId: 'course',
+      enrollmentId: 'enrollment', revokedAt: null, syncVersion: 0,
+    };
+    prisma.accessGrant.findUnique.mockResolvedValue(grant);
+    prisma.accessGrant.update.mockResolvedValue({ ...grant, revokedAt: new Date(), syncVersion: 1 });
+    prisma.course.findUnique.mockResolvedValue({ isFree: true, price: 0, deletedAt: null });
+
+    await service.revoke(grant.id, 'admin');
+
+    expect(prisma.enrollment.updateMany.mock.calls[0][0].data).toEqual({ activeGrantId: null });
   });
   it("reports an empty ledger as zero", async () => {
     expect(await service.list()).toMatchObject({ total: 0, totalValue: 0 });

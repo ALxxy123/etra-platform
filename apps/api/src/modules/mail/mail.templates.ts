@@ -446,6 +446,22 @@ export function subscriptionRenewedEmail(params: {
  * ⚠️ الرسالة تُرسل مرة واحدة فقط لكل عملية. التذكير المتكرّر بشراء لم يتمّ
  * يُقرأ إلحاحاً لا خدمة، ويكلّف اشتراك البريد سمعته لدى مزوّدي البريد.
  */
+/** «٤:٣٠ م» بتوقيت الرياض — الموعد الذي يتوقّف عنده رابط الدفع فعلاً. */
+export function riyadhTime(date: Date): string {
+  return new Intl.DateTimeFormat('ar', {
+    timeZone: 'Asia/Riyadh',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    numberingSystem: 'latn',
+  }).format(date);
+}
+
+/**
+ * تذكير بعملية دفع ما زالت **قابلة للإكمال**: يُرسل قبل انتهاء رابطها، ويذكر
+ * موعد انتهائه بدقّة. رابط «إكمال الشراء» يقود لصفحة المعسكر، ومنها يُعاد
+ * رابط الدفع نفسه ما دام صالحاً — لا رابط منتهٍ يُرسل في رسالة.
+ */
 export function abandonedCheckoutEmail(params: {
   to: string;
   fullName: string;
@@ -453,32 +469,38 @@ export function abandonedCheckoutEmail(params: {
   amount: number;
   currency: string;
   resumeUrl: string;
+  /** آخر لحظة يقبل فيها رابط الدفع دفعاً (`valid_until`) */
+  expiresAt: Date;
 }): MailMessage {
   const title = 'أكمل عمليتك في إترا';
   const amount = `${params.amount.toFixed(2)} ${params.currency}`;
+  const until = riyadhTime(params.expiresAt);
   return {
     to: params.to,
     subject: `${title} — ${params.description}`,
     html: layout(
       title,
       `<p style="margin:0 0 6px">أهلاً ${escapeHtml(params.fullName)}، بدأت عملية شراء ولم تكتمل.</p>
-       <p style="margin:0;color:${MUTED}">ما زال بإمكانك إكمالها الآن:</p>
+       <p style="margin:0;color:${MUTED}">صفحة الدفع محفوظة لك حتى الساعة <strong>${escapeHtml(until)}</strong> بتوقيت الرياض:</p>
 
        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 0;border-collapse:collapse">
          ${row('المطلوب', params.description)}
          ${row('المبلغ', amount, true)}
+         ${row('صالحة حتى', `${until} (بتوقيت الرياض)`)}
        </table>
 
        ${button(params.resumeUrl, 'إكمال الشراء')}
        <p style="margin:0;color:${MUTED}">
+         بعد هذا الموعد تنتهي صفحة الدفع، ويمكنك بدء عملية جديدة من صفحة المعسكر.
          إن كنت قد عدلت عن الشراء فتجاهل هذه الرسالة — لن نذكّرك بها مجدداً.
        </p>`,
-      `${amount} · ${params.description}`,
+      `${amount} · ${params.description} · حتى ${until}`,
     ),
     text: [
       `أهلاً ${params.fullName}، بدأت عملية شراء في إترا ولم تكتمل.`,
       `المطلوب: ${params.description}`,
       `المبلغ: ${amount}`,
+      `صفحة الدفع صالحة حتى ${until} بتوقيت الرياض.`,
       `لإكمالها: ${params.resumeUrl}`,
     ].join('\n'),
   };

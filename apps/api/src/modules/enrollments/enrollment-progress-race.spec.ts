@@ -55,7 +55,13 @@ function setup() {
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       count: vi.fn().mockResolvedValue(1),
     },
-    $transaction: vi.fn(async (queries: Promise<unknown>[]) => Promise.all(queries)),
+    payment: { findFirst: vi.fn().mockResolvedValue(null) },
+    accessGrant: { findFirst: vi.fn().mockResolvedValue(null) },
+    course: { findUnique: vi.fn().mockResolvedValue({ isFree: false, price: 100, deletedAt: null }) },
+    $executeRaw: vi.fn().mockResolvedValue(1),
+    $transaction: vi.fn(async (arg: unknown): Promise<unknown> =>
+      typeof arg === 'function' ? arg(prisma) : Promise.all(arg as Promise<unknown>[]),
+    ),
   };
   const service = new EnrollmentsService(
     prisma as never, {} as never, realtime as never, certificate as never,
@@ -77,7 +83,7 @@ describe('lesson progress live enrollment write boundary', () => {
   it('does not resurrect enrollment or emit completion after a concurrent refund', async () => {
     const fixture = setup();
     fixture.prisma.lessonProgress.count.mockImplementationOnce(async () => {
-      await fixture.service.revokeAfterRefund('student', 'course');
+      await fixture.service.revokeAfterRefund('student', 'course', 'refunded-payment');
       return 1;
     });
     await expect(fixture.complete()).rejects.toBeInstanceOf(BadRequestException);

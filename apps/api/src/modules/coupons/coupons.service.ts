@@ -32,6 +32,9 @@ import {
  * الكوبون وخصمه فقط. **لا مبلغ نهائي**: المبلغ من اختصاص
  * `checkout-pricing.finalize` وحدها، فلا يوجد رقمان نهائيان يمكن أن يفترقا.
  */
+export const OPEN_CHECKOUT_HOLD_MESSAGE =
+  'لديك عملية دفع سابقة بهذا الكوبون لم تُغلق بعد — أكملها من صفحة الدفع نفسها، أو أعد المحاولة بعد انتهاء صلاحيتها.';
+
 export type ResolvedCoupon = {
   coupon: Coupon;
   discount: number;
@@ -104,8 +107,12 @@ export class CouponsService {
 
     // A checkout remains a reservation while its provider link can be paid.
     // PAID without a redemption also holds quota during settlement retries.
+    // `checkoutClosedAt` is set only after the provider confirmed the link
+    // stopped accepting payments AND the late-settlement grace elapsed
+    // (PaymentsService.expireStaleCheckouts) — the one way a hold ends early.
     const pendingHold = {
       couponId: coupon.id,
+      checkoutClosedAt: null,
       OR: [
         { status: 'PENDING' as const },
         { status: 'PAID' as const, redemption: { is: null } },
@@ -140,6 +147,11 @@ export class CouponsService {
       context,
       redemptions + userHolds,
     );
+    if (rejection === 'USER_LIMIT' && redemptions < coupon.maxPerUser) {
+      // The limit is reached by the buyer's own unfinished checkout, not by a
+      // completed purchase. Saying «used» here sent buyers to support.
+      throw new BadRequestException(OPEN_CHECKOUT_HOLD_MESSAGE);
+    }
     if (rejection) {
       throw new BadRequestException(COUPON_REJECTION_MESSAGES[rejection]);
     }
@@ -165,17 +177,48 @@ export class CouponsService {
       tx: Prisma.TransactionClient,
     ) => Promise<T>,
   ): Promise<T> {
+    return this.prisma.$transaction(async (tx) =>
+      create(await this.reserveInTransaction(tx, code, userId, context), tx),
+    );
+  }
+
+  /**
+   * Quota check under the coupon row lock, inside the caller's transaction.
+   * The caller must create the reserving payment in that same transaction.
+   */
+  async reserveInTransaction(
+    tx: Prisma.TransactionClient,
+    code: string,
+    userId: string,
+    context: PurchaseContext,
+  ): Promise<ResolvedCoupon> {
     const normalizedCode = code.trim().toUpperCase();
-    return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT "id" FROM "coupons" WHERE "code" = ${normalizedCode} FOR UPDATE`;
-      const resolved = await this.resolveForPurchase(
-        normalizedCode,
-        userId,
-        context,
-        tx,
-      );
-      return create(resolved, tx);
+    await tx.$queryRaw`SELECT "id" FROM "coupons" WHERE "code" = ${normalizedCode} FOR UPDATE`;
+    return this.resolveForPurchase(normalizedCode, userId, context, tx);
+  }
+
+  /**
+   * The discount an EXISTING reservation of `couponId` would still carry, or
+   * `null` when the coupon changed, lapsed or no longer applies. Quota is not
+   * re-checked: the reservation already holds its slot.
+   */
+  async discountForExistingReservation(
+    code: string | undefined,
+    couponId: string | null,
+    context: PurchaseContext,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<number | null> {
+    if (!code) return couponId === null ? 0 : null;
+    const coupon = await db.coupon.findUnique({
+      where: { code: code.trim().toUpperCase() },
     });
+    if (!coupon || coupon.id !== couponId) return null;
+    const rejection = findRejection(
+      { ...toDiscountable(coupon), maxRedemptions: null, maxPerUser: Number.MAX_SAFE_INTEGER },
+      context,
+      0,
+    );
+    return rejection ? null : computeDiscount(toDiscountable(coupon), context.amount);
   }
 
   /**
@@ -190,21 +233,32 @@ export class CouponsService {
     userId: string;
     paymentId: string;
     discountAmount: number;
-  }): Promise<void> {
+  }): Promise<{ recorded: boolean; overQuota: boolean }> {
     try {
-      await this.prisma.$transaction([
+      const [, coupon, userRedemptions] = await this.prisma.$transaction([
         this.prisma.couponRedemption.create({ data: input }),
         this.prisma.coupon.update({
           where: { id: input.couponId },
           data: { redemptionCount: { increment: 1 } },
         }),
+        this.prisma.couponRedemption.count({
+          where: { couponId: input.couponId, userId: input.userId },
+        }),
       ]);
       this.logger.log(
         `استُهلك الكوبون ${input.couponId} في الدفعة ${input.paymentId}`,
       );
+      // Reservations make this unreachable for live checkouts; only a payment
+      // that settles after its reservation was released can exceed a limit.
+      // It is reported to the caller, never absorbed silently.
+      const overQuota =
+        (coupon.maxRedemptions !== null &&
+          coupon.redemptionCount > coupon.maxRedemptions) ||
+        userRedemptions > coupon.maxPerUser;
+      return { recorded: true, overQuota };
     } catch (error) {
       // P2002 = الدفعة مسجّلة أصلاً (إعادة إرسال webhook) — ليست حالة خطأ
-      if (isUniqueViolation(error)) return;
+      if (isUniqueViolation(error)) return { recorded: false, overQuota: false };
       throw error;
     }
   }

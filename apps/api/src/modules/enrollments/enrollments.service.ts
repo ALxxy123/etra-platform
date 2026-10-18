@@ -23,6 +23,17 @@ import {
 } from './enrollment-access-policy';
 import { LifecycleService } from '../lifecycle/lifecycle.service';
 import { DiscordAccessService } from '../discord/discord-access.service';
+import { lockCourseAccess } from './course-access-lock';
+
+/** نتيجة سحب الوصول بعد استرداد دفعة بعينها. */
+export type RefundAccessOutcome =
+  | { revoked: true }
+  | {
+      revoked: false;
+      /** المصدر الذي ما زال يموّل الوصول، فلم يُلغَ التسجيل. */
+      retainedBy: 'payment' | 'grant' | 'free_course';
+      coveringId: string;
+    };
 
 /** أقصى سرعة تشغيل تُحتسب مشاهدتها — المشغّل يسمح بـ٢× وما دونها. */
 const MAX_PLAYBACK_RATE = 2;
@@ -60,11 +71,84 @@ export class EnrollmentsService {
   }
 
   /**
-   * سحب التسجيل بعد استرداد الدفعة. لا نحذف السجل — نُلغيه فقط ليبقى التاريخ
-   * والتقدّم لو أعاد الطالب الشراء لاحقاً. لا يرمي إن لم يوجد تسجيل.
+   * سحب التسجيل بعد استرداد **دفعة بعينها** (F-03). لا نحذف السجل — نُلغيه
+   * فقط ليبقى التاريخ والتقدّم لو أعاد الطالب الشراء لاحقاً.
+   *
+   * ## الاسترداد يخصّ الدفعة لا المعسكر
+   *
+   * التسجيل سطرٌ واحد لكل طالب ومعسكر، والذي يموّله قد يكون أكثر من مصدر.
+   * فلا يُلغى إلا إن لم يبقَ له مصدر وصول مشروع غير الدفعة المستردّة:
+   * - دفعة أخرى `PAID` للمعسكر نفسه (شراء مكرّر، أو إعادة شراء بعد استرداد
+   *   ثم وصول إعادة محاولة متأخرة لاسترداد الأولى)؛
+   * - منحة مقعد نشطة (`activeGrantId`)؛
+   * - معسكر صار مجانياً.
+   *
+   * الفحص والإلغاء تحت قفل وصول المعسكر نفسه الذي تأخذه التسوية قبل تفعيل
+   * التسجيل: تسويةٌ متزامنة لدفعة أخرى إمّا تُرى `PAID` هنا فيُبقى الوصول، أو
+   * تأتي بعد الإلغاء فتُعيد تفعيله — لا تشابك يُلغي وصولاً مدفوعاً.
    */
-  async revokeAfterRefund(studentId: string, courseId: string): Promise<void> {
-    await this.revokeAccess(studentId, courseId, 'استرداد', true);
+  async revokeAfterRefund(
+    studentId: string,
+    courseId: string,
+    refundedPaymentId: string,
+  ): Promise<RefundAccessOutcome> {
+    const outcome = await this.prisma.$transaction(
+      async (tx): Promise<RefundAccessOutcome> => {
+        await lockCourseAccess(tx, studentId, courseId);
+        const otherPayment = await tx.payment.findFirst({
+          where: {
+            userId: studentId,
+            courseId,
+            type: 'ONE_TIME',
+            status: 'PAID',
+            id: { not: refundedPaymentId },
+          },
+          orderBy: { paidAt: 'asc' },
+          select: { id: true },
+        });
+        if (otherPayment) {
+          return { revoked: false, retainedBy: 'payment', coveringId: otherPayment.id };
+        }
+        const enrollment = await tx.enrollment.findUnique({
+          where: { studentId_courseId: { studentId, courseId } },
+          select: { activeGrantId: true },
+        });
+        if (enrollment?.activeGrantId) {
+          const grant = await tx.accessGrant.findFirst({
+            where: { id: enrollment.activeGrantId, revokedAt: null },
+            select: { id: true },
+          });
+          if (grant) return { revoked: false, retainedBy: 'grant', coveringId: grant.id };
+        }
+        const course = await tx.course.findUnique({
+          where: { id: courseId },
+          select: { isFree: true, price: true, deletedAt: true },
+        });
+        if (course && !course.deletedAt && course.isFree && Number(course.price) === 0) {
+          return { revoked: false, retainedBy: 'free_course', coveringId: courseId };
+        }
+        await tx.enrollment.updateMany({
+          where: { studentId, courseId, status: { not: 'CANCELLED' } },
+          data: { status: 'CANCELLED', activeGrantId: null },
+        });
+        return { revoked: true };
+      },
+    );
+    if (!outcome.revoked) return outcome;
+
+    this.discord?.entitlementChanged(studentId);
+    // إزالة الجلسات خارج القفل (تكتب صفوف مشاركة عبر خدمة أخرى)، ثم تحقّقٌ:
+    // تسويةٌ لدفعة أخرى فعّلت التسجيل بعد إلغائنا تُعاد صفوفها لا تُترك ناقصة.
+    await this.roster.removeStudentFromCourseSessions(courseId, studentId);
+    const after = await this.prisma.enrollment.findUnique({
+      where: { studentId_courseId: { studentId, courseId } },
+      select: { status: true, deletedAt: true, expiresAt: true },
+    });
+    if (isActiveEnrollment(after)) {
+      await this.roster.addStudentToCourseSessions(courseId, studentId);
+      this.discord?.entitlementChanged(studentId);
+    }
+    return outcome;
   }
 
   /**
@@ -242,77 +326,86 @@ export class EnrollmentsService {
     // التسجيل لا يُحذف عند الاسترداد أو الانتهاء — يبقى السطر بحالة CANCELLED
     // ليُحفظ التقدّم (انظر revokeAfterRefund). وقيد @@unique([studentId, courseId])
     // يمنع إنشاء سطر جديد، فإعادة الشراء تُعيد تفعيل السطر القائم بدل أن تفشل.
-    const existing = await this.prisma.enrollment.findUnique({
-      where: { studentId_courseId: { studentId, courseId } },
+    //
+    // القراءة والكتابة تحت قفل وصول المعسكر (F-03): استردادٌ متزامن لدفعة أخرى
+    // لا يُلغي ما تفعّله هذه التسوية بعد أن قرأه حيّاً.
+    const welcomePending =
+      this.lifecycle.mode === 'live' || this.lifecycle.mode === 'dry-run';
+    const decided = await this.prisma.$transaction(async (tx) => {
+      await lockCourseAccess(tx, studentId, courseId);
+      const existing = await tx.enrollment.findUnique({
+        where: { studentId_courseId: { studentId, courseId } },
+      });
+      const isLive = isActiveEnrollment(existing);
+      const expired = hasAccessExpired(existing);
+      if (!options.allowPaid) {
+        if (expired) {
+          throw new ConflictException('انتهت مدة وصولك إلى هذا المعسكر');
+        }
+        if (isLive) throw new ConflictException('أنت مسجّل في هذا المعسكر بالفعل');
+        // لا مال أُخذ بعد: الجدول المتعارض يُرفض هنا كما يُرفض عند بدء الدفع.
+        assertScheduleFitsAccess(course);
+      }
+      // Settlement retries preserve progress and repair the roster after partial failures.
+      if (isLive && existing) {
+        // A late payment adds a funding source; it does not revoke an existing
+        // grant. Keep its identity so refunding that payment can retain access.
+        return { enrollment: existing, alreadyLive: true as const, expired };
+      }
+
+      /*
+       * نافذة الوصول تُكتب مرة واحدة عند أول تفعيل وفق السياسة، ولا تُعاد:
+       * - تسوية مكرّرة أو إعادة شراء بعد استرداد لا تمدّدان نافذة محفوظة
+       *   (ولا تُفتح نافذة انتهت — `hasLiveEnrollment` يمنع الدفع لها أصلاً).
+       * - التسجيل القديم المُلغى (بلا نافذة) يدخل السياسة الحالية حين يُفعَّل
+       *   من جديد، بدل أن يرث وصولاً غير محدود لعملية استُردّت.
+       */
+      const window = needsAccessWindow(existing)
+        ? enrollmentAccessWindow(course)
+        : null;
+
+      /*
+       * `mentorId` يُنسخ من الدورة عند التسجيل.
+       *
+       * كان يُترك فارغاً دائماً، وهو الحقل الذي تقرؤه ثلاثة حرّاس مستقلّة:
+       * `chat-access` (يسمح بمراسلة المرشد)، و`course-access::ensureCanReviewSubmission`
+       * (يسمح للمرشد بتقييم التسليم)، و`assignments::submit` (يُشعر المرشد). فبقاؤه
+       * فارغاً كان يعطّل الثلاثة معاً لكل مشترٍ — وأوضحها المعسكر، إذ يشتري المتعلّم
+       * معسكراً لمرشد معلوم ثم لا يستطيع مراسلته ولا يستطيع المرشد تقييم تسليمه.
+       *
+       * وعند إعادة التفعيل لا يُمحى مرشد مُسنَد يدوياً حين تكون الدورة بلا مرشد.
+       */
+      const enrollment = existing
+        ? await tx.enrollment.update({
+            where: { id: existing.id },
+            // التقدّم يبقى كما هو؛ نرفع الحجب فقط ونمنح وصولاً جديداً
+            data: {
+              status: 'ACTIVE',
+              deletedAt: null,
+              mentorId: course.mentorId ?? existing.mentorId,
+              ...(window ?? {}),
+              welcomePending,
+            },
+          })
+        : await tx.enrollment.create({
+            data: {
+              studentId,
+              courseId,
+              status: 'ACTIVE',
+              mentorId: course.mentorId,
+              ...window,
+              welcomePending,
+            },
+          });
+      return { enrollment, alreadyLive: false as const, expired };
     });
-    const isLive = isActiveEnrollment(existing);
-    const expired = hasAccessExpired(existing);
-    if (!options.allowPaid) {
-      if (expired) {
-        throw new ConflictException('انتهت مدة وصولك إلى هذا المعسكر');
-      }
-      if (isLive) throw new ConflictException('أنت مسجّل في هذا المعسكر بالفعل');
-      // لا مال أُخذ بعد: الجدول المتعارض يُرفض هنا كما يُرفض عند بدء الدفع.
-      assertScheduleFitsAccess(course);
-    }
-    // Settlement retries preserve progress and repair the roster after partial failures.
-    if (isLive && existing) {
-      if (existing.activeGrantId) {
-        await this.prisma.enrollment.update({
-          where: { id: existing.id },
-          data: { activeGrantId: null, status: existing.status },
-        });
-      }
+
+    const { enrollment, expired } = decided;
+    if (decided.alreadyLive) {
       if (course.kind === 'BOOTCAMP')
         await this.roster.addStudentToCourseSessions(courseId, studentId);
-      return existing;
+      return enrollment;
     }
-
-    /*
-     * نافذة الوصول تُكتب مرة واحدة عند أول تفعيل وفق السياسة، ولا تُعاد:
-     * - تسوية مكرّرة أو إعادة شراء بعد استرداد لا تمدّدان نافذة محفوظة
-     *   (ولا تُفتح نافذة انتهت — `hasLiveEnrollment` يمنع الدفع لها أصلاً).
-     * - التسجيل القديم المُلغى (بلا نافذة) يدخل السياسة الحالية حين يُفعَّل
-     *   من جديد، بدل أن يرث وصولاً غير محدود لعملية استُردّت.
-     */
-    const window = needsAccessWindow(existing)
-      ? enrollmentAccessWindow(course)
-      : null;
-
-    /*
-     * `mentorId` يُنسخ من الدورة عند التسجيل.
-     *
-     * كان يُترك فارغاً دائماً، وهو الحقل الذي تقرؤه ثلاثة حرّاس مستقلّة:
-     * `chat-access` (يسمح بمراسلة المرشد)، و`course-access::ensureCanReviewSubmission`
-     * (يسمح للمرشد بتقييم التسليم)، و`assignments::submit` (يُشعر المرشد). فبقاؤه
-     * فارغاً كان يعطّل الثلاثة معاً لكل مشترٍ — وأوضحها المعسكر، إذ يشتري المتعلّم
-     * معسكراً لمرشد معلوم ثم لا يستطيع مراسلته ولا يستطيع المرشد تقييم تسليمه.
-     *
-     * وعند إعادة التفعيل لا يُمحى مرشد مُسنَد يدوياً حين تكون الدورة بلا مرشد.
-     */
-    const enrollment = existing
-      ? await this.prisma.enrollment.update({
-          where: { id: existing.id },
-          // التقدّم يبقى كما هو؛ نرفع الحجب فقط ونمنح وصولاً جديداً
-          data: {
-            status: 'ACTIVE',
-            activeGrantId: null,
-            deletedAt: null,
-            mentorId: course.mentorId ?? existing.mentorId,
-            ...(window ?? {}),
-            welcomePending: this.lifecycle.mode === 'live' || this.lifecycle.mode === 'dry-run',
-          },
-        })
-      : await this.prisma.enrollment.create({
-          data: {
-            studentId,
-            courseId,
-            status: 'ACTIVE',
-            mentorId: course.mentorId,
-            ...window,
-            welcomePending: this.lifecycle.mode === 'live' || this.lifecycle.mode === 'dry-run',
-          },
-        });
 
     // شرط `BOOTCAMP` هو ما يمنع نمو صفوف مشاركة للدورات المسجّلة: لا جلسات لها.
     // والتسجيل المنتهي لا يعود إلى صفوف الجلسات القادمة.
