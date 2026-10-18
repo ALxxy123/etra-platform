@@ -48,6 +48,7 @@ import {
   type CreatePaymentResult,
   type IPaymentProvider,
   type PaymentBuyer,
+  type PaymentLinkState,
   type PaymentProviderName,
   type RefundReason,
   type VerifiedWebhook,
@@ -60,6 +61,18 @@ import {
 import type { PrescoreResult } from "./providers/tabby/tabby.provider";
 import { PaymentGatewayRegistry } from "./payment-gateway.registry";
 import { TabbyCheckoutService } from "./tabby-checkout.service";
+import {
+  CheckoutSessionsService,
+  TABBY_SESSION_MS,
+  type LinkAuditEntry,
+  type LinkDeactivationMode,
+} from "./checkout-sessions.service";
+import {
+  LINK_CHECK_ESCALATE_AFTER,
+  ProviderAuthIncident,
+  classifyProviderFailure,
+  nextLinkCheckAt,
+} from "./link-reconciliation";
 import {
   isSafeReturnPath,
   PaymentProductRegistry,
@@ -97,6 +110,43 @@ type PrescoringGateway = IPaymentProvider & {
   prescore(params: { amount: number; buyer: PaymentBuyer }): Promise<PrescoreResult>;
 };
 
+/** فارق ساعة مقبول بين `valid_until` الذي أرسلناه وما تعلنه البوابة. */
+const VALID_UNTIL_TOLERANCE_MS = 5 * 60_000;
+/** توقّف مراجعة الروابط بعد رفض البوابة المصادقة (401/403). */
+const PROVIDER_AUTH_PAUSE_MS = 30 * 60_000;
+
+export type CheckoutJobResult = {
+  mode: LinkDeactivationMode;
+  /** لم تعمل الدورة: عاملٌ آخر يعمل الآن، أو حادثة مصادقة مع البوابة. */
+  skipped?: 'another_worker' | 'integration_paused';
+  deactivated: number;
+  reported: number;
+  confirmed: number;
+  closed: number;
+  /** روابط أُجّلت بتراجع (عطل مؤقت أو حالة غير معلنة). */
+  deferred: number;
+};
+
+function emptyJobResult(mode: LinkDeactivationMode): CheckoutJobResult {
+  return { mode, deactivated: 0, reported: 0, confirmed: 0, closed: 0, deferred: 0 };
+}
+
+type JobTally = {
+  result: CheckoutJobResult;
+  newlyFlagged: Record<string, number>;
+  escalated: number;
+};
+
+type LinkAuditBase = Pick<LinkAuditEntry, 'paymentId' | 'providerLinkId' | 'mode' | 'phase'>;
+
+function linkAuditBase(
+  payment: Payment,
+  mode: LinkAuditEntry['mode'],
+  phase: LinkAuditEntry['phase'],
+): LinkAuditBase {
+  return { paymentId: payment.id, providerLinkId: payment.moyasarPaymentId, mode, phase };
+}
+
 /** Legacy array endpoint limit; the admin UI uses listPageForAdmin. */
 export const ADMIN_PAYMENTS_LIMIT = 100;
 
@@ -124,6 +174,8 @@ type AppliedCoupon = {
 @Injectable()
 export class PaymentsService {
   private readonly logger = new Logger(PaymentsService.name);
+  /** مراجعة الروابط موقوفة حتى هذه اللحظة بعد حادثة مصادقة مع البوابة. */
+  private providerPausedUntil = 0;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -141,6 +193,8 @@ export class PaymentsService {
     private readonly bootcamps: BootcampsService,
     private readonly badges: BadgeDispatcher,
     private readonly paymentLock: PaymentLockService,
+    /** دورة حياة صفحة الدفع: عملية مفتوحة واحدة لكل مشترٍ ومعسكر، وانتهاؤها. */
+    private readonly checkouts: CheckoutSessionsService,
     /*
      * اختياريان وفي الذيل عمداً: البوابة الأساسية (`provider`) تبقى كما هي،
      * وغيابهما يعني موقعاً ببوابة واحدة — وهو ما تبنيه اختبارات قائمة.
@@ -378,12 +432,36 @@ export class PaymentsService {
           course,
         )) ?? undefined)
       : undefined;
-    const { payment, breakdown } = await this.createReservedCheckout(
-      input.couponCode,
+
+    /*
+     * عملية مفتوحة واحدة لكل مشترٍ ومعسكر (F-01). كان كل نقرٍ على «ادفع»
+     * يُنشئ رابطاً جديداً قابلاً للدفع وحجزاً جديداً للكوبون: نقرتان = رابطان
+     * يُدفعان معاً، والعودة بعد التخلّي = «استخدمت هذا الكوبون».
+     * الآن: الشروط نفسها ⇒ الرابط نفسه؛ شروط جديدة ⇒ يُستبدل القديم ويُوقف.
+     */
+    const policy = await this.checkouts.policy();
+    const now = new Date();
+    // `null` when the emergency switch stops sending `valid_until`: the link
+    // then behaves as a pre-1.40 link (no reuse, no reminder, held until confirmed).
+    const expiresAt = policy.sendLinkExpiry
+      ? new Date(
+          now.getTime() +
+            (isTabby ? Math.min(policy.ttlMs, TABBY_SESSION_MS) : policy.ttlMs),
+        )
+      : null;
+    const opened = await this.checkouts.openCourseCheckout({
       userId,
-      { kind: "course", courseId: course.id, amount: cut.afterStudent },
-      async (tx, applied) => {
-        const breakdown = finalize(cut, applied?.discountAmount ?? 0);
+      courseId: course.id,
+      provider: gateway.name,
+      reusable: typeof gateway.deactivatePaymentLink === "function",
+      couponCode: input.couponCode,
+      ambassadorCode,
+      context: { kind: "course", courseId: course.id, amount: cut.afterStudent },
+      now,
+      expiresAt,
+      expectedTotal: (couponDiscount) => finalize(cut, couponDiscount).total,
+      create: async (tx, applied, lifecycle) => {
+        const breakdown = finalize(cut, applied?.discount ?? 0);
         const amount = breakdown.total;
         const payment = await tx.payment.create({
           data: {
@@ -398,18 +476,25 @@ export class PaymentsService {
             ambassadorCode,
             description: `شراء معسكر: ${course.title}`,
             metadata: { gateway: gateway.name },
-            ...this.discountColumns(breakdown, applied?.couponId),
+            ...this.discountColumns(breakdown, applied?.coupon.id),
             earningMentorId: course.mentorId,
             mentorSharePctSnapshot: mentorSharePct,
             mentorShareAmount:
               mentorSharePct === null
                 ? null
                 : Math.round(((amount * mentorSharePct) / 100) * 100) / 100,
+            ...lifecycle,
           },
         });
         return { payment, breakdown };
       },
-    );
+    });
+    if (opened.kind === "reused") {
+      return { payment: opened.payment, paymentUrl: opened.payment.checkoutUrl };
+    }
+    // الإيقاف الفوري للمستبدَل في live وحده؛ وإلا ينتهي الرابط بـ`valid_until`.
+    if (opened.superseded && policy.mode === "live") await this.deactivateLink(opened.superseded);
+    const { payment, breakdown } = opened.created;
     const amount = breakdown.total;
 
     if (this.belowGatewayFloor(amount, gateway)) {
@@ -428,6 +513,7 @@ export class PaymentsService {
           : this.callbackUrl(payment.id),
         metadata: { paymentId: payment.id },
         productRef: { kind: "course", id: course.id, name: course.title },
+        expiresAt: expiresAt ?? undefined,
         ...(buyer
           ? {
               buyer,
@@ -450,9 +536,10 @@ export class PaymentsService {
       gateway,
     );
 
+    // الرابط يُحفظ ليُعاد هو نفسه لطلبٍ مكرّر — لا يُنشأ رابط ثانٍ للشراء نفسه.
     const updated = await this.prisma.payment.update({
       where: { id: payment.id },
-      data: { moyasarPaymentId: providerPaymentId },
+      data: { moyasarPaymentId: providerPaymentId, checkoutUrl: paymentUrl },
     });
     return { payment: updated, paymentUrl };
   }
@@ -572,6 +659,9 @@ export class PaymentsService {
       throw new Error(`مسار عودة غير آمن: ${input.returnPath}`);
     }
     const gateway = this.provider;
+    // الرابط ينتهي لدى البوابة كرابط المعسكر (P-01): لا يُدفع بسعر باقةٍ تغيّر.
+    const { ttlMs, sendLinkExpiry } = await this.checkouts.policy();
+    const expiresAt = sendLinkExpiry ? new Date(Date.now() + ttlMs) : null;
     const payment = await this.prisma.payment.create({
       data: {
         userId,
@@ -581,6 +671,7 @@ export class PaymentsService {
         amount: input.amount,
         currency: DEFAULT_CURRENCY,
         description: input.description,
+        checkoutExpiresAt: expiresAt,
         originalAmount: input.amount,
         metadata: {
           gateway: gateway.name,
@@ -612,6 +703,7 @@ export class PaymentsService {
         callbackUrl: this.callbackUrl(payment.id, input.returnPath),
         metadata: { paymentId: payment.id },
         productRef: { kind: input.kind, id: input.productId, name: input.name },
+        expiresAt: expiresAt ?? undefined,
       },
       gateway,
     );
@@ -668,6 +760,9 @@ export class PaymentsService {
           where: { id: payment.id },
           data: {
             status: "FAILED",
+            // لا رابط أُعطي للمشتري، فلا عملية مفتوحة تُعاد له. الحجز (إن
+            // كان الطلب ملتبساً) يبقى بـ`couponHoldActive` حتى تنتهي صلاحيته.
+            checkoutKey: null,
             ...(payment.couponId &&
             !(error instanceof GatewayDeclinedError) &&
             !(error instanceof GatewayRequestRejectedError)
@@ -1309,6 +1404,10 @@ export class PaymentsService {
         return false;
       }
     };
+    // الوصول الذي بقي لأن مصدراً آخر يموّله (F-03) — من هذه المحاولة أو من
+    // محاولة سابقة أكملت الخطوة.
+    let retainedBy = (payment.metadata as Record<string, unknown> | null)
+      ?.accessRetainedBy as string | undefined;
     const accessRemoved =
       !!payment.accessRevokedAt ||
       (await step("سحب الوصول", async () => {
@@ -1316,10 +1415,28 @@ export class PaymentsService {
         if (product) {
           await product.revoke(payment);
         } else if (payment.type === "ONE_TIME" && payment.courseId) {
-          await this.enrollments.revokeAfterRefund(
+          const outcome = await this.enrollments.revokeAfterRefund(
             payment.userId,
             payment.courseId,
+            payment.id,
           );
+          if (!outcome.revoked) retainedBy = outcome.retainedBy;
+          if (!outcome.revoked) {
+            const current = await this.prisma.payment.findUnique({
+              where: { id: payment.id },
+              select: { metadata: true },
+            });
+            await this.prisma.payment.update({
+              where: { id: payment.id },
+              data: {
+                metadata: {
+                  ...((current?.metadata ?? {}) as Record<string, Prisma.InputJsonValue>),
+                  accessRetainedBy: outcome.retainedBy,
+                  accessRetainedById: outcome.coveringId,
+                },
+              },
+            });
+          }
         } else if (payment.type === "SUBSCRIPTION" && payment.subscriptionId) {
           await this.subscriptions.cancelFromProvider(payment.subscriptionId);
         }
@@ -1347,7 +1464,9 @@ export class PaymentsService {
           userId: payment.userId,
           type: "PAYMENT",
           title: "تم استرداد مبلغ دفعتك",
-          message: `تم استرداد ${Number(payment.amount)} ${payment.currency}، وأُوقف الوصول المرتبط بهذه العملية.`,
+          message: retainedBy
+            ? `تم استرداد ${Number(payment.amount)} ${payment.currency}. وصولك إلى المعسكر باقٍ لأنه مموَّل بعملية أخرى.`
+            : `تم استرداد ${Number(payment.amount)} ${payment.currency}، وأُوقف الوصول المرتبط بهذه العملية.`,
           data: { paymentId: payment.id },
           dedupeKey: `payment:${payment.id}:refunded`,
         }),
@@ -1916,9 +2035,19 @@ export class PaymentsService {
     if (!paid) {
       if (payment.status === "PAID" || payment.status === "FAILED")
         return payment;
+      // محاولة StreamPay الفاشلة لا تُبطل رابطها: المشتري يعيد المحاولة على
+      // الرابط نفسه، فتبقى العملية مفتوحة له حتى ينتهي الرابط. غير ذلك يُغلق.
+      const linkStillPayable =
+        payment.provider === "STREAMPAY" &&
+        !!payment.moyasarPaymentId &&
+        !payment.linkDeactivatedAt &&
+        !payment.checkoutClosedAt;
       const failedPayment = await this.prisma.payment.update({
         where: { id: payment.id },
-        data: { status: "FAILED" },
+        data: {
+          status: "FAILED",
+          ...(linkStillPayable ? {} : { checkoutKey: null }),
+        },
       });
       // تحرير ما حجزه المنتج — فشله لا يغيّر حقيقة أن الدفع فشل.
       await Promise.resolve()
@@ -1929,6 +2058,14 @@ export class PaymentsService {
       return failedPayment;
     }
     if (payment.status === "PAID" && !payment.settlementPending) return payment;
+    /*
+     * تسوية متأخرة: وصل المال بعد أن أُغلقت العملية وحُرِّر حجزها (دفعةٌ كانت
+     * جارية لحظة إيقاف الرابط ثم اكتملت بعد المهلة). السياسة المعتمدة
+     * (2026-10-18): المال وصل ⇒ يُمنح الوصول كما في تجاوز المقاعد، وتُعلَّم
+     * الدفعة ويُبلَّغ الأدمن — لا استرداد آلي، ولا تجاوز صامت للحصة.
+     */
+    const metadata = (payment.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
+    const lateSettlement = !!payment.checkoutClosedAt;
     const updated = await this.prisma.payment.update({
       where: { id: payment.id },
       data: {
@@ -1936,6 +2073,10 @@ export class PaymentsService {
         paidAt: payment.paidAt ?? new Date(),
         settlementPending: true,
         settlementRetryAt: new Date(),
+        checkoutKey: null,
+        ...(lateSettlement && !metadata.lateSettlementAt
+          ? { metadata: { ...metadata, lateSettlementAt: new Date().toISOString() } }
+          : {}),
       },
     });
     let failed = false;
@@ -1975,13 +2116,92 @@ export class PaymentsService {
           data: { accessGrantedAt: new Date() },
         });
       });
+    // دفعتان مدفوعتان للمعسكر نفسه (رابطٌ مستبدَل دُفع متأخراً، أو تحويلٌ بنكي
+    // ودفعٌ إلكتروني)، أو تحويلٌ قُيِّد وللطالب عملية إلكترونية لم تُحسم: لا
+    // يُمنع مالٌ وصل، لكنه لا يمرّ صامتاً — يُعلَّم ويُبلَّغ الأدمن ليقرّر
+    // الاسترداد. الوصول يبقى سليماً: الاسترداد يخصّ الدفعة (F-03).
+    if (payment.type === "ONE_TIME" && payment.courseId)
+      await step("كشف تداخل مصادر الدفع", async () => {
+        const meta = (updated.metadata ?? {}) as Record<string, unknown>;
+        const overlaps = Array.isArray(meta.overlapsOnlinePaymentIds)
+          ? (meta.overlapsOnlinePaymentIds as string[])
+          : [];
+        const duplicate = await this.prisma.payment.findFirst({
+          where: {
+            userId: payment.userId,
+            courseId: payment.courseId,
+            type: "ONE_TIME",
+            status: "PAID",
+            id: { not: payment.id },
+          },
+          orderBy: { paidAt: "asc" },
+          select: { id: true },
+        });
+        if (!duplicate && overlaps.length === 0) return;
+        if (duplicate && meta.duplicateOfPaymentId !== duplicate.id) {
+          const current = await this.prisma.payment.findUnique({
+            where: { id: payment.id },
+            select: { metadata: true },
+          });
+          await this.prisma.payment.update({
+            where: { id: payment.id },
+            data: {
+              metadata: {
+                ...((current?.metadata ?? {}) as Record<string, Prisma.InputJsonValue>),
+                duplicateOfPaymentId: duplicate.id,
+              },
+            },
+          });
+        }
+        await this.notifications.notifyAdmins({
+          type: "PAYMENT",
+          title: duplicate
+            ? "دفعتان مدفوعتان للمعسكر نفسه — راجع الاسترداد"
+            : "تحويل بنكي قُيِّد وللطالب دفع إلكتروني لم يُحسم",
+          message: duplicate
+            ? `الدفعة ${payment.id} سُوّيت وللطالب دفعة مدفوعة أخرى (${duplicate.id}) للمعسكر نفسه. الوصول سليم؛ قرّر استرداد إحداهما.`
+            : `الدفعة ${payment.id} قُيِّدت وللطالب عمليات إلكترونية لم تُغلق بعد (${overlaps.join("، ")}). إن اكتملت إحداها ستظهر دفعة مكرّرة.`,
+          data: { paymentId: payment.id, duplicateOf: duplicate?.id ?? null, overlaps },
+          dedupeKey: `payment:${payment.id}:payment-overlap`,
+        });
+      });
+    let couponOverQuota = false;
     if (payment.couponId)
-      await step("تسجيل الكوبون", () =>
-        this.coupons.recordRedemption({
+      await step("تسجيل الكوبون", async () => {
+        const redemption = await this.coupons.recordRedemption({
           couponId: payment.couponId!,
           userId: payment.userId,
           paymentId: payment.id,
           discountAmount: Number(payment.discountAmount ?? 0),
+        });
+        if (!redemption?.overQuota) return;
+        couponOverQuota = true;
+        const current = await this.prisma.payment.findUnique({
+          where: { id: payment.id },
+          select: { metadata: true },
+        });
+        await this.prisma.payment.update({
+          where: { id: payment.id },
+          data: {
+            metadata: {
+              ...((current?.metadata ?? {}) as Record<string, Prisma.InputJsonValue>),
+              couponOverQuota: true,
+            },
+          },
+        });
+      });
+    if (lateSettlement || couponOverQuota)
+      await step("تنبيه التسوية المتأخرة", () =>
+        this.notifications.notifyAdmins({
+          type: "PAYMENT",
+          title: couponOverQuota
+            ? "دفعة متأخرة تجاوزت حدّ الكوبون"
+            : "دفعة وصلت بعد إغلاق عمليتها",
+          message:
+            `الدفعة ${payment.id} سُوّيت ${lateSettlement ? "بعد إغلاق عملية الدفع وتحرير حجزها" : ""}` +
+            `${couponOverQuota ? " وتجاوز بها الكوبون حدّه" : ""}. مُنح الوصول لأن المال وصل — راجعها.`,
+          data: { paymentId: payment.id },
+          dedupeKey: `payment:${payment.id}:late-settlement`,
         }),
       );
     if (Number(payment.amount) > 0 && payment.earningMentorId && payment.mentorShareAmount)
@@ -2075,6 +2295,514 @@ export class PaymentsService {
         this.logger.error(`تعذّر استكمال ${candidate.id}: ${String(error)}`);
       }
     }
+  }
+
+  /**
+   * دورة حياة روابط الدفع (F-01 / P-01) — ثلاث مراحل لا تُدمج، يحكمها مفتاح
+   * `payments.checkout.linkDeactivationMode`:
+   *
+   * ١. **الإيقاف** (live وحده): روابط لا تنتهي بنفسها — ما قبل 1.40.0 بلا
+   *    `valid_until`، والمستبدلة قبل انتهائها — تُوقف بـPATCH، ولا يُعدّ
+   *    الإيقاف مؤكَّداً إلا بحالة `INACTIVE` تعلنها البوابة. في dry-run تُسجَّل
+   *    مرّة واحدة («كانت ستُوقف») مع قراءةٍ لحالتها وما حُصّل عليها.
+   * ٢. **التأكيد** (dry-run وlive، قراءة فقط): رابطٌ انقضى `valid_until` الذي
+   *    أرسلناه يُسأل عنه. حالةٌ لا تعلنها البوابة صراحةً (`UNKNOWN`، أو غياب
+   *    `valid_until`) **غير محسومة**: تُعاد المحاولة بتراجع، لا تُحرَّر ولا تُعلَّم.
+   * ٣. **التحرير** بعد مهلة من التأكيد، وبقراءة أخيرة: لا مال محصَّل على الرابط.
+   *
+   * أعطال البوابة تُصنَّف (`link-reconciliation.ts`): 401/403 حادثة تكامل توقف
+   * الدورة كلها؛ 404 ورفضٌ دائم ⇒ مراجعة يدوية (خطأ HTTP ليس دليلاً على أن
+   * لا مال حُصّل)؛ 408/429/5xx/شبكة ⇒ إعادة بتراجع أُسّي، وتصعيدٌ واحد بعد
+   * استنفاد المحاولات. الروابط المتعثّرة تُؤجَّل فلا تحتكر الدفعة.
+   *
+   * عاملٌ واحد في كل لحظة على مستوى قاعدة البيانات (`runSingleton`)، و`off`
+   * يوقف كل شيء: لا نداء للبوابة ولا تحرير.
+   */
+  @Cron(CronExpression.EVERY_5_MINUTES, { name: "checkout-expiry" })
+  async expireStaleCheckouts(now: Date = new Date()): Promise<CheckoutJobResult> {
+    const run = await this.paymentLock.runSingleton("checkout-lifecycle", () =>
+      this.runCheckoutLifecycle(now),
+    );
+    if (!run.skipped) return run.result;
+    const policy = await this.checkouts.policy();
+    return { ...emptyJobResult(policy.mode), skipped: "another_worker" };
+  }
+
+  private async runCheckoutLifecycle(now: Date): Promise<CheckoutJobResult> {
+    const policy = await this.checkouts.policy();
+    const result = emptyJobResult(policy.mode);
+    if (policy.mode === "off") return result;
+    // Read under the database-wide job lock; every replica observes the same
+    // pause even after a restart. This internal key is not an admin setting.
+    const incident = await this.prisma.setting.findUnique({
+      where: { key: "internal.checkout.providerAuthPauseUntil" },
+    });
+    const pauseValue = incident?.value as { until?: unknown } | string | undefined;
+    const until = typeof pauseValue === "string" ? pauseValue : pauseValue?.until;
+    const sharedPause = typeof until === "string" ? Date.parse(until) : 0;
+    this.providerPausedUntil = Math.max(this.providerPausedUntil, sharedPause || 0);
+    if (now.getTime() < this.providerPausedUntil) {
+      return { ...result, skipped: "integration_paused" };
+    }
+    // The pause has elapsed: this run is the probe; a new 401/403 re-arms it.
+    this.providerPausedUntil = 0;
+    const mode = policy.mode;
+    const providers = [this.provider].filter(
+      (gateway) => typeof gateway.inspectPaymentLink === "function",
+    ).map((gateway) => gateway.name);
+    const tally: JobTally = { result, newlyFlagged: {}, escalated: 0 };
+
+    try {
+      for (const candidate of await this.checkouts.linksToDeactivate(now, policy, providers, {
+        skipDryRunReported: mode === "dry-run",
+      })) {
+        if (mode === "live") {
+          if (await this.deactivateLink(candidate, now, tally)) result.deactivated += 1;
+        } else if (await this.reportWouldDeactivate(candidate, now, tally)) {
+          result.reported += 1;
+        }
+      }
+      for (const candidate of await this.checkouts.linksToConfirm(now, policy, providers)) {
+        if (await this.confirmExpiredLink(candidate, mode, now, tally)) result.confirmed += 1;
+      }
+      for (const candidate of await this.checkouts.checkoutsToClose(now, policy)) {
+        try {
+          if (await this.releaseCheckout(candidate, mode, now, tally)) result.closed += 1;
+        } catch (error) {
+          if (error instanceof ProviderAuthIncident) throw error;
+          this.logger.error(`تعذّر إغلاق العملية ${candidate.id}: ${String(error)}`);
+        }
+      }
+    } catch (error) {
+      if (!(error instanceof ProviderAuthIncident)) throw error;
+      await this.onProviderAuthIncident(now, error);
+      result.skipped = "integration_paused";
+    }
+
+    await this.sendJobSummaryAlerts(now, tally);
+    if (!result.skipped && (result.confirmed || result.deactivated || result.reported || result.closed)) {
+      await this.prisma.setting.deleteMany({ where: { key: "internal.checkout.providerAuthPauseUntil" } });
+    }
+    if (result.deactivated || result.reported || result.confirmed || result.closed || result.deferred) {
+      this.logger.log(
+        `روابط الدفع (${mode}): أُوقف ${result.deactivated}، رُصد ${result.reported}، ` +
+          `تأكّد ${result.confirmed}، حُرّر ${result.closed}، أُجّل ${result.deferred}`,
+      );
+    }
+    return result;
+  }
+
+  /** تقرير الترحيل قبل تفعيل الإيقاف الحيّ — قراءة من القاعدة وحدها. */
+  checkoutLifecycleReport() {
+    return this.checkouts.lifecycleReport();
+  }
+
+  /** dry-run: ما كان سيُوقف، مع قراءةٍ لحالته وما حُصّل عليه — بلا أي تعديل لدى البوابة. */
+  private async reportWouldDeactivate(payment: Payment, now: Date, tally: JobTally): Promise<boolean> {
+    const gateway = this.providerFor(payment);
+    if (!gateway?.inspectPaymentLink || !payment.moyasarPaymentId) return false;
+    const base = linkAuditBase(payment, "dry-run", "deactivate");
+    let state: PaymentLinkState;
+    try {
+      state = await gateway.inspectPaymentLink(payment.moyasarPaymentId);
+    } catch (error) {
+      await this.onProviderFailure(payment, base, error, now, tally, "provider_rejected");
+      return false;
+    }
+    await this.checkouts.audit({
+      ...base,
+      outcome: "would_deactivate",
+      providerStatus: state.status,
+      amountCollected: state.amountCollected,
+      detail: (state.amountCollected ?? 0) > 0 || state.status === "COMPLETED"
+        ? "collected_at_provider — مالٌ على الرابط بلا تسوية عندنا: راجعه قبل live"
+        : state.amountCollected === null
+          ? "collected_unknown"
+          : payment.couponId
+            ? "holds_coupon"
+            : undefined,
+    });
+    await this.clearLinkCheck(payment.id);
+    return true;
+  }
+
+  /**
+   * live: PATCH ثم **تأكيد**. `true` = أكّدت البوابة أن الرابط `INACTIVE`.
+   * النداء الشبكي **خارج** قفل الدفعة: webhook يصل أثناءه لا يُرَدّ بـ503.
+   */
+  private async deactivateLink(payment: Payment, now: Date = new Date(), tally?: JobTally): Promise<boolean> {
+    const gateway = this.providerFor(payment);
+    if (!gateway?.deactivatePaymentLink || !payment.moyasarPaymentId) {
+      return false;
+    }
+    const base = linkAuditBase(payment, "live", "deactivate");
+    let state: PaymentLinkState;
+    try {
+      state = await gateway.deactivatePaymentLink(payment.moyasarPaymentId);
+      if (state.status !== "INACTIVE" && gateway.inspectPaymentLink) {
+        state = await gateway.inspectPaymentLink(payment.moyasarPaymentId);
+      }
+    } catch (error) {
+      await this.onProviderFailure(payment, base, error, now, tally, "rejected_by_gateway");
+      return false;
+    }
+    if (state.status === "COMPLETED" || (state.amountCollected ?? 0) > 0) {
+      await this.checkouts.audit({ ...base, outcome: "collected_at_provider", providerStatus: state.status, amountCollected: state.amountCollected });
+      await this.flagForReview(payment, "completed_at_provider", "الرابط مكتمل لدى البوابة أو عليه مال محصَّل", tally);
+      return false;
+    }
+    if (state.status !== "INACTIVE") {
+      // أُرسل الطلب ولم تؤكّد البوابة الحالة: لا شيء يُعدّ موقوفاً.
+      await this.deferLinkCheck(payment, base, `unconfirmed_deactivation status=${state.status}`, now, tally);
+      return false;
+    }
+    const recorded = await this.recordLinkClosed(payment.id, now);
+    await this.checkouts.audit({
+      ...base,
+      outcome: recorded ? "deactivated" : "deactivated_already_settled",
+      providerStatus: state.status,
+    });
+    return recorded;
+  }
+
+  /** قراءةٌ فقط: رابطٌ انقضى `valid_until` الذي أرسلناه — هل تؤكّد البوابة ذلك صراحةً؟ */
+  private async confirmExpiredLink(
+    payment: Payment,
+    mode: "dry-run" | "live",
+    now: Date,
+    tally: JobTally,
+  ): Promise<boolean> {
+    const gateway = this.providerFor(payment);
+    if (!gateway?.inspectPaymentLink || !payment.moyasarPaymentId) return false;
+    const base = linkAuditBase(payment, mode, "confirm");
+    let state: PaymentLinkState;
+    try {
+      state = await gateway.inspectPaymentLink(payment.moyasarPaymentId);
+    } catch (error) {
+      await this.onProviderFailure(payment, base, error, now, tally, "provider_rejected");
+      return false;
+    }
+    const audited = { ...base, providerStatus: state.status, amountCollected: state.amountCollected };
+    if (state.status === "COMPLETED" || (state.amountCollected ?? 0) > 0) {
+      await this.checkouts.audit({ ...audited, outcome: "collected_at_provider" });
+      await this.flagForReview(payment, "collected_at_provider", "مال محصَّل على رابط منتهٍ بلا تسوية", tally);
+      return false;
+    }
+    let closedAt: Date | null = null;
+    if (state.status === "INACTIVE") {
+      closedAt = now;
+    } else if (state.status === "ACTIVE" && state.validUntil) {
+      if (state.validUntil.getTime() <= now.getTime()) {
+        closedAt = state.validUntil;
+      } else if (
+        payment.checkoutExpiresAt &&
+        state.validUntil.getTime() - payment.checkoutExpiresAt.getTime() > VALID_UNTIL_TOLERANCE_MS
+      ) {
+        // دليلٌ صريح: البوابة تعدّ الرابط صالحاً بعد الموعد الذي أرسلناه.
+        await this.checkouts.audit({ ...audited, outcome: "still_active_after_expiry" });
+        await this.flagForReview(
+          payment,
+          "still_active_after_expiry",
+          `البوابة تعلن الرابط ACTIVE حتى ${state.validUntil.toISOString()} وقد أرسلنا ${payment.checkoutExpiresAt.toISOString()}`,
+          tally,
+        );
+        return false;
+      }
+    }
+    if (!closedAt) {
+      // حالة غير معلنة صراحةً (UNKNOWN، أو ACTIVE بلا valid_until، أو فارق
+      // ساعة) — لا تُفسَّر فعّالةً ولا مغلقة. تُعاد لاحقاً بتراجع.
+      await this.deferLinkCheck(
+        payment,
+        audited,
+        `unverified_state status=${state.status} valid_until=${state.validUntil?.toISOString() ?? "missing"}`,
+        now,
+        tally,
+      );
+      return false;
+    }
+    const recorded = await this.recordLinkClosed(payment.id, closedAt);
+    await this.checkouts.audit({ ...audited, outcome: recorded ? "confirmed_closed" : "already_settled" });
+    return recorded;
+  }
+
+  /** يسجّل التأكيد تحت قفل الدفعة — لا يمسّ دفعةً سُوّيت في الأثناء. */
+  private recordLinkClosed(paymentId: string, closedAt: Date): Promise<boolean> {
+    return this.paymentLock
+      .run(paymentId, async () => {
+        const current = await this.prisma.payment.findUnique({ where: { id: paymentId } });
+        if (
+          !current ||
+          current.linkDeactivatedAt ||
+          (current.status !== "PENDING" && current.status !== "FAILED")
+        ) {
+          return false;
+        }
+        await this.prisma.payment.update({
+          where: { id: paymentId },
+          data: {
+            linkDeactivatedAt: closedAt,
+            checkoutKey: null,
+            linkCheckAttempts: 0,
+            linkCheckNextAt: null,
+            linkCheckLastError: null,
+          },
+        });
+        return true;
+      })
+      .catch((error: unknown) => {
+        // الحالة لدى البوابة لم تتغيّر بسببنا؛ التأكيد يُعاد في الدورة التالية.
+        this.logger.warn(`تأكيد إغلاق رابط ${paymentId} لم يُسجَّل بعد: ${String(error)}`);
+        return false;
+      });
+  }
+
+  /**
+   * عطل بوابة لرابطٍ بعينه. 401/403 لا يخصّ الرابط فيوقف الدورة؛ 404 ورفضٌ
+   * دائم ⇒ مراجعة يدوية؛ ما عداهما يُؤجَّل بتراجع.
+   */
+  private async onProviderFailure(
+    payment: Payment,
+    base: LinkAuditBase,
+    error: unknown,
+    now: Date,
+    tally: JobTally | undefined,
+    rejectedCode: string,
+  ): Promise<void> {
+    const kind = classifyProviderFailure(error);
+    if (kind === "auth") throw new ProviderAuthIncident(error);
+    if (kind === "not_found") {
+      await this.checkouts.audit({ ...base, outcome: "link_not_found", detail: String(error) });
+      await this.flagForReview(payment, "link_not_found", "البوابة لا تعرف الرابط (404) — طابِقه يدوياً قبل أي تحرير", tally, false);
+      return;
+    }
+    if (kind === "rejected") {
+      await this.checkouts.audit({ ...base, outcome: "rejected", detail: String(error) });
+      await this.flagForReview(payment, rejectedCode, String(error), tally, rejectedCode === "rejected_by_gateway");
+      return;
+    }
+    await this.deferLinkCheck(payment, base, String(error), now, tally);
+  }
+
+  /**
+   * يؤجّل الرابط بتراجع أُسّي. يُدوَّن في الدفتر أول تعثّر والتصعيد وحدهما
+   * (لا سطر لكل محاولة)، ويُصعَّد مرّة واحدة بعد استنفاد المحاولات — ولا يُحرَّر.
+   */
+  private async deferLinkCheck(
+    payment: Payment,
+    base: LinkAuditBase & { providerStatus?: string | null; amountCollected?: number | null },
+    detail: string,
+    now: Date,
+    tally: JobTally | undefined,
+  ): Promise<void> {
+    const attempts = payment.linkCheckAttempts + 1;
+    const escalate = attempts >= LINK_CHECK_ESCALATE_AFTER && !payment.linkCheckEscalatedAt;
+    await this.prisma.payment.update({
+      where: { id: payment.id },
+      data: {
+        linkCheckAttempts: attempts,
+        linkCheckNextAt: attempts >= LINK_CHECK_ESCALATE_AFTER ? null : nextLinkCheckAt(now, attempts),
+        linkCheckLastError: detail.slice(0, 300),
+        ...(escalate ? { linkCheckEscalatedAt: now } : {}),
+      },
+    });
+    if (tally) tally.result.deferred += 1;
+    if (attempts === 1) {
+      await this.checkouts.audit({ ...base, outcome: "retry_scheduled", detail });
+    }
+    if (escalate) {
+      await this.checkouts.audit({ ...base, outcome: "escalated_unresolved", detail: `${attempts} attempts: ${detail}` });
+      if (tally) tally.escalated += 1;
+      this.logger.error(`⚠️ رابط الدفعة ${payment.id} لم يُحسم بعد ${attempts} محاولة: ${detail}`);
+    }
+  }
+
+  private async clearLinkCheck(paymentId: string): Promise<void> {
+    await this.prisma.payment.updateMany({
+      where: { id: paymentId, linkCheckAttempts: { gt: 0 } },
+      data: { linkCheckAttempts: 0, linkCheckNextAt: null, linkCheckLastError: null },
+    });
+  }
+
+  private async onProviderAuthIncident(now: Date, error: ProviderAuthIncident): Promise<void> {
+    this.providerPausedUntil = now.getTime() + PROVIDER_AUTH_PAUSE_MS;
+    const previous = await this.prisma.setting.findUnique({
+      where: { key: "internal.checkout.providerAuthPauseUntil" },
+    });
+    const prior = previous?.value as { since?: unknown } | undefined;
+    const since = typeof prior?.since === "string" ? prior.since : now.toISOString();
+    const value = { until: new Date(this.providerPausedUntil).toISOString(), since };
+    await this.prisma.setting.upsert({
+      where: { key: "internal.checkout.providerAuthPauseUntil" },
+      create: { key: "internal.checkout.providerAuthPauseUntil", value, group: "internal" },
+      update: { value },
+    });
+    this.logger.error(`⚠️ بوابة الدفع رفضت المصادقة — أُوقفت مراجعة الروابط مؤقتاً: ${String(error.providerError)}`);
+    await this.notifications
+      .notifyAdmins({
+        type: "PAYMENT",
+        title: "بوابة الدفع رفضت مفاتيح إترا (401/403)",
+        message:
+          "توقّفت مراجعة روابط الدفع لأن البوابة رفضت المصادقة. لم يُحرَّر أي حجز ولم يُعلَّم أي رابط. " +
+          "راجع مفاتيح StreamPay — تُستأنف المحاولة تلقائياً بعد ٣٠ دقيقة.",
+        dedupeKey: `payment-provider:auth-incident:${since}`,
+      })
+      .catch(() => undefined);
+  }
+
+  /** تنبيهٌ واحد لكل نوع في اليوم بدل تنبيه لكل رابط (404، رفض قراءة، تصعيد). */
+  private async sendJobSummaryAlerts(now: Date, tally: JobTally): Promise<void> {
+    const day = now.toISOString().slice(0, 10);
+    const groups = Object.entries(tally.newlyFlagged).filter(([, count]) => count > 0);
+    if (tally.escalated > 0) groups.push(["escalated_unresolved", tally.escalated]);
+    for (const [code, count] of groups) {
+      await this.notifications
+        .notifyAdmins({
+          type: "PAYMENT",
+          title: "روابط دفع تحتاج مراجعة — حجوزها باقية",
+          message:
+            `${count} رابط دفع (${code}) لم تُحسم حالتها لدى البوابة. لم يُحرَّر أي حجز. ` +
+            "التفاصيل في تقرير دورة حياة الروابط.",
+          dedupeKey: `checkout-lifecycle:summary:${code}:${day}`,
+        })
+        .catch(() => undefined);
+    }
+  }
+
+  /** مراجعة يدوية: لا تحرير آلي ولا إعادة محاولة لهذا الرابط بعدها. */
+  private async flagForReview(
+    payment: Payment,
+    code: string,
+    detail: string,
+    tally?: JobTally,
+    notifyIndividually = true,
+  ): Promise<void> {
+    const flagged = await this.paymentLock
+      .run(payment.id, async () => {
+        const current = await this.prisma.payment.findUnique({ where: { id: payment.id } });
+        if (!current || current.linkDeactivationError || current.checkoutClosedAt) return false;
+        if (current.status === "PAID" || current.status === "REFUNDED") return false;
+        await this.prisma.payment.update({
+          where: { id: payment.id },
+          data: { linkDeactivationError: code, linkCheckNextAt: null },
+        });
+        return true;
+      })
+      .catch(() => false);
+    if (!flagged) return;
+    this.logger.error(`⚠️ رابط الدفعة ${payment.id} يحتاج مراجعة (${code}): ${detail}`);
+    if (!notifyIndividually) {
+      if (tally) tally.newlyFlagged[code] = (tally.newlyFlagged[code] ?? 0) + 1;
+      return;
+    }
+    await this.notifications
+      .notifyAdmins({
+        type: "PAYMENT",
+        title: "رابط دفع يحتاج مراجعة — حجزه باقٍ",
+        message:
+          `الدفعة ${payment.id}: ${detail}. قد يكون دُفع ولم يصلنا حدثه. ` +
+          `حجز الكوبون باقٍ حتى تُراجَع في لوحة البوابة.`,
+        data: { paymentId: payment.id, reason: code },
+        dedupeKey: `payment:${payment.id}:link-review:${code}`,
+      })
+      .catch(() => undefined);
+  }
+
+  /**
+   * يحرّر حجز عملية انقضت مهلتها بعد قراءة أخيرة: لا مال محصَّل على رابطها.
+   * المعلّقة تمرّ بمسار الفشل نفسه أولاً.
+   */
+  private async releaseCheckout(
+    payment: Payment,
+    mode: "dry-run" | "live",
+    now: Date,
+    tally: JobTally,
+  ): Promise<boolean> {
+    const base = linkAuditBase(payment, mode, "release");
+    // A lost creation response can hide a real link and captured money. Local
+    // expiry is never sufficient evidence to release its reservation.
+    if (!payment.moyasarPaymentId) {
+      await this.checkouts.audit({ ...base, outcome: "unverified_creation" });
+      await this.flagForReview(payment, "unverified_creation", "لم يرجع معرّف الرابط — طابق طلب الإنشاء والمدفوعات لدى البوابة قبل تحرير الحجز", tally, false);
+      return false;
+    }
+    let collected: number | null = null;
+    let providerStatus: string | null = null;
+    if (payment.moyasarPaymentId) {
+      const gateway = this.providerFor(payment);
+      if (!gateway?.inspectPaymentLink) return false;
+      let state: PaymentLinkState;
+      try {
+        state = await gateway.inspectPaymentLink(payment.moyasarPaymentId);
+      } catch (error) {
+        await this.onProviderFailure(payment, base, error, now, tally, "provider_rejected");
+        return false;
+      }
+      collected = state.amountCollected;
+      providerStatus = state.status;
+      if ((collected ?? 0) > 0 || providerStatus === "COMPLETED") {
+        await this.checkouts.audit({ ...base, outcome: "collected_at_provider", providerStatus, amountCollected: collected });
+        await this.flagForReview(payment, "collected_at_provider", "مال محصَّل على الرابط بلا تسوية عندنا", tally);
+        return false;
+      }
+      const stillClosed = state.status === "INACTIVE" ||
+        (state.status === "ACTIVE" && state.validUntil !== null && state.validUntil.getTime() <= now.getTime());
+      if (!stillClosed) {
+        // A changed/unverifiable final state invalidates the old confirmation.
+        // A later closure must earn a fresh grace period; the old timestamp
+        // cannot cover payments started after a provider reactivation.
+        await this.prisma.payment.updateMany({
+          where: { id: payment.id, status: { in: ["PENDING", "FAILED"] }, checkoutClosedAt: null },
+          data: { linkDeactivatedAt: null },
+        });
+        await this.deferLinkCheck(payment, { ...base, providerStatus }, "unverified_closure_at_release", now, tally);
+        return false;
+      }
+      if (collected === null) {
+        await this.deferLinkCheck(payment, { ...base, providerStatus }, "unverified_collected", now, tally);
+        return false;
+      }
+    }
+    const released = await this.closeCheckout(payment.id);
+    await this.checkouts.audit({
+      ...base,
+      outcome: released ? (payment.moyasarPaymentId ? "released" : "released_no_link") : "release_skipped",
+      providerStatus,
+      amountCollected: collected,
+    });
+    return released;
+  }
+
+  /** يحرّر حجز عملية انقضت مهلتها. المعلّقة تمرّ بمسار الفشل نفسه أولاً. */
+  private closeCheckout(paymentId: string): Promise<boolean> {
+    return this.paymentLock.run(paymentId, async () => {
+      const current = await this.prisma.payment.findUnique({
+        where: { id: paymentId },
+      });
+      if (
+        !current ||
+        current.checkoutClosedAt ||
+        (current.status !== "PENDING" && current.status !== "FAILED")
+      ) {
+        return false;
+      }
+      const failed =
+        current.status === "PENDING"
+          ? await this.settlePaymentLocked(current, false)
+          : current;
+      await this.prisma.payment.update({
+        where: { id: paymentId },
+        data: {
+          checkoutClosedAt: new Date(),
+          checkoutKey: null,
+          metadata: {
+            ...((failed.metadata ?? {}) as Record<string, Prisma.InputJsonValue>),
+            checkoutClosedReason: "expired",
+          },
+        },
+      });
+      return true;
+    });
   }
 
   /**

@@ -140,6 +140,18 @@ export class PaymentsController {
     );
   }
 
+  /**
+   * تقرير دورة حياة روابط الدفع (dry-run قبل تفعيل الإيقاف الحيّ): ما سيُوقف،
+   * وما ينتظر التأكيد أو المهلة، وما يحتاج مراجعة، وما استُثني لأنه سُوّي.
+   * قراءةٌ من القاعدة وحدها — لا نداء للبوابة.
+   */
+  @ApiBearerAuth()
+  @Permissions(PERMISSIONS.FINANCE_READ)
+  @Get('admin/checkout-lifecycle')
+  checkoutLifecycleReport() {
+    return this.payments.checkoutLifecycleReport();
+  }
+
   @ApiBearerAuth()
   @Permissions(PERMISSIONS.FINANCE_READ)
   @Get('admin/summary')
@@ -183,6 +195,8 @@ export class PaymentsController {
   adminRecordManual(
     @Body() dto: RecordManualPaymentDto,
     @CurrentUser('id') actorId: string,
+    // قيدُ مبلغٍ دون المستحق قرارُ منحٍ لا قيدُ مال: يُحرَس في الخدمة بـ`access:grant`.
+    @CurrentUser('permissions') actorPermissions: Permission[] | undefined,
   ) {
     return this.manualPayments.record(
       {
@@ -194,6 +208,7 @@ export class PaymentsController {
         note: dto.note,
       },
       actorId,
+      actorPermissions ?? [],
     );
   }
 

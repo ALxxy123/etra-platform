@@ -1,0 +1,381 @@
+{
+  "release": "1.40.1",
+  "branch": "security/checkout-lifecycle-phase1",
+  "base": "1900780a7a1e0fad21a72780fcd915b541752fac",
+  "head": "1900780a7a1e0fad21a72780fcd915b541752fac",
+  "sourceFingerprint": "6351b97d54c4f5991b1ce8daee0fee5bf8464b0230259bf21228e1791b21b44f",
+  "sourceFileCount": 1488,
+  "hashDefinition": "SHA256(path + NUL + contentSHA256 + LF), paths sorted; all tracked non-doc files plus new apps/packages files",
+  "manifestExcludesSelf": true,
+  "intendedCommitFileCount": 50,
+  "trackedModified": 32,
+  "intendedNewFiles": 18,
+  "excluded": [
+    ".router/**",
+    "ignored dependencies/build/test artifacts",
+    ".env files and real credentials"
+  ],
+  "files": [
+    {
+      "path": "apps/api/package.json",
+      "bytes": 2366,
+      "sha256": "d7261cf125f207392ca31348b256115447c28fa6440b632f219c5f8ba0c27b89",
+      "gitBlobOid": "cef935df6057aa618f76b26b865d90e213ecd15b"
+    },
+    {
+      "path": "apps/api/prisma/migrations/20261018120000_checkout_lifecycle/migration.sql",
+      "bytes": 2266,
+      "sha256": "7f33f7c2ece2673c9a32ca60d483ea5af256a08903aa74d76a424cd550c3aacb",
+      "gitBlobOid": "c6e57423891ab38b65a2f86bfff2773376a0d10a"
+    },
+    {
+      "path": "apps/api/prisma/schema.prisma",
+      "bytes": 147570,
+      "sha256": "dd872816e286313f07309754f34a69440c2690a72f6e29a35b904d9cd390e351",
+      "gitBlobOid": "f311f09c3ca42e84e2f645fe137737a3bef5581e"
+    },
+    {
+      "path": "apps/api/src/modules/access-grants/access-grants.service.spec.ts",
+      "bytes": 9393,
+      "sha256": "f6a9888d38126d9a60a6442ff43a7d3a8d6642977dc1958011cb0e2e76a08dc8",
+      "gitBlobOid": "1cbdbd9da253921df18f8cb367f31d8ea6442ca7"
+    },
+    {
+      "path": "apps/api/src/modules/access-grants/access-grants.service.ts",
+      "bytes": 11939,
+      "sha256": "93685355c77c84a8c06d9b3fca3e972f44f79bcb5c8d90edc6dc88682518e5ff",
+      "gitBlobOid": "66cd1195ec08c72944f3e050c41b9d8aaa2bcf41"
+    },
+    {
+      "path": "apps/api/src/modules/coupons/coupons.service.ts",
+      "bytes": 17943,
+      "sha256": "8987dc77197edb14e92a35c01d57bee792de32273ed29063dd7ac086ab302ccf",
+      "gitBlobOid": "2d488e6c2e0e95b0bbc9c86b31fb7c328879a6da"
+    },
+    {
+      "path": "apps/api/src/modules/enrollments/course-access-lock.ts",
+      "bytes": 1057,
+      "sha256": "ce4127541d1a508e0f0467b1086e259f477b7d4157fb397ddeea504c50447fe7",
+      "gitBlobOid": "9f5cbd7e8a954b6af109c07c940168a4d75eac74"
+    },
+    {
+      "path": "apps/api/src/modules/enrollments/enrollment-progress-race.spec.ts",
+      "bytes": 6583,
+      "sha256": "df165865fff689651557bf0a2b4d2d22730cc70071570a7caec43700f90189d2",
+      "gitBlobOid": "4bb24c33a66a48ff168da137f73aee08495d886a"
+    },
+    {
+      "path": "apps/api/src/modules/enrollments/enrollments.service.spec.ts",
+      "bytes": 20040,
+      "sha256": "c68cc3d5129caecf1eb20419f2cb09c5b8bdb4cbf59908685c8f49387cfae702",
+      "gitBlobOid": "d129600be163148f2a538774b35deca4355dad99"
+    },
+    {
+      "path": "apps/api/src/modules/enrollments/enrollments.service.ts",
+      "bytes": 32741,
+      "sha256": "b279e4b1ccc630956ddee7f9797090f2d4637974dfe8e8c5cdd627ab844eebd6",
+      "gitBlobOid": "1a0fa8637e95c17f8f4591d9e0fc7e1f9ba5348c"
+    },
+    {
+      "path": "apps/api/src/modules/mail/mail.templates.ts",
+      "bytes": 30934,
+      "sha256": "3e2ff1c3bc00cd7bb969a8a764f9ae5b80e3a43c8abf4c6f53899cacbb20e0b0",
+      "gitBlobOid": "4047e7dac31ca6dcc8e890e6a4a84805564acfed"
+    },
+    {
+      "path": "apps/api/src/modules/payments/abandoned-checkout.service.spec.ts",
+      "bytes": 5848,
+      "sha256": "a587247adf69322ddf8d8ba3a9e7a3b877d16917d2cd8e327f9809b45b7c9479",
+      "gitBlobOid": "5611d5d008c6c229b0d181fb25ef15205171069a"
+    },
+    {
+      "path": "apps/api/src/modules/payments/abandoned-checkout.service.ts",
+      "bytes": 6943,
+      "sha256": "736bda1774981a4029436e0752fc5ddd87a014f863c80dfb83007590fb1df3c3",
+      "gitBlobOid": "f6e1844135907d77e4ec74cb948071ff8fb9eed1"
+    },
+    {
+      "path": "apps/api/src/modules/payments/checkout-sessions.service.ts",
+      "bytes": 19099,
+      "sha256": "113c0e6c4d6f80b83afd4c14c0dadb9f7c7b262d0de59fc6710f602fc2d7e4a9",
+      "gitBlobOid": "a6bd078fde3922f1a57a92025c492cd267d2e674"
+    },
+    {
+      "path": "apps/api/src/modules/payments/checkout-sessions.test-doubles.ts",
+      "bytes": 1889,
+      "sha256": "281632ddcf97a4d39d6d132f6b36297f39f5077db8ef2c68936322f23778ba08",
+      "gitBlobOid": "44c7ecd10ac0066b17f43c773fe8399a8c300e3a"
+    },
+    {
+      "path": "apps/api/src/modules/payments/link-reconciliation.spec.ts",
+      "bytes": 1775,
+      "sha256": "22abf326074c6367d415e3cc55aa337cd7097648bc641c4d92bd35fa4fac942e",
+      "gitBlobOid": "3a8ab4d08d01de27fd6f0c8e9fbc252f6f584cb3"
+    },
+    {
+      "path": "apps/api/src/modules/payments/link-reconciliation.ts",
+      "bytes": 2200,
+      "sha256": "b922872bd5e3a685f01cdba81072f50da1ee01d54fc865dda996b2f9a546b2fe",
+      "gitBlobOid": "88e4e23b71289d8cd61bb567df8e9305a3520051"
+    },
+    {
+      "path": "apps/api/src/modules/payments/manual-payments.service.spec.ts",
+      "bytes": 15013,
+      "sha256": "8827e58f164ba5ff05504abfb23a2cfc53ceaae591b6f4b491962c699f478769",
+      "gitBlobOid": "39cd92565e681603e632e8d858313edf0900bb57"
+    },
+    {
+      "path": "apps/api/src/modules/payments/manual-payments.service.ts",
+      "bytes": 13235,
+      "sha256": "f5309ccdf0eefbb556fed772a98feb9639a9644fe437551637eea05a94988af5",
+      "gitBlobOid": "fbc73ae53fe588ddcb93c23558d62e7c565fc46b"
+    },
+    {
+      "path": "apps/api/src/modules/payments/payment-lock.service.ts",
+      "bytes": 3164,
+      "sha256": "03cfc3d4aff05affc11f1ce9584a6a28dba6d032e0927b7c2d6586729f346b6a",
+      "gitBlobOid": "1afc05a6868081ac9dfca6ff7dcd85d3ad8468b6"
+    },
+    {
+      "path": "apps/api/src/modules/payments/payments.controller.ts",
+      "bytes": 15710,
+      "sha256": "4301286c8cbcd6915b570ea3064702c3d9e211ff257e68d44aff1c3a4287ea15",
+      "gitBlobOid": "6aad3b8d625237de423b49b0dccc0b1c5092a111"
+    },
+    {
+      "path": "apps/api/src/modules/payments/payments.financial.spec.ts",
+      "bytes": 9802,
+      "sha256": "309995ddbbe93b9537ed4063c94eaeec97e04f2acabad6f13e81b0e215259415",
+      "gitBlobOid": "5f27fa5e71e37ff3b62e59898ebf2eba96434a0e"
+    },
+    {
+      "path": "apps/api/src/modules/payments/payments.module.ts",
+      "bytes": 2808,
+      "sha256": "0e2f5c66afcd84163df613e3dbe3a8432753377d965a055c38cf7fec8393c236",
+      "gitBlobOid": "f390d899f2405b7f861e67b72880f8178a0de3f2"
+    },
+    {
+      "path": "apps/api/src/modules/payments/payments.service.spec.ts",
+      "bytes": 47660,
+      "sha256": "c77ad2a48d1adac0a0fc3e9f465edc8df0cbdf9cdc139a03953580ea30d2baf6",
+      "gitBlobOid": "adac1069a87ccd4b87341f586530a29c47658732"
+    },
+    {
+      "path": "apps/api/src/modules/payments/payments.service.ts",
+      "bytes": 121130,
+      "sha256": "e4f69eafa3f3bc97b227fd049d1e9fddc184f40ff13c3f884f56f5050b0f3bc1",
+      "gitBlobOid": "4ecb5af0147d4f70c109fa3b63b6e43fa103a68c"
+    },
+    {
+      "path": "apps/api/src/modules/payments/payments.tabby.spec.ts",
+      "bytes": 27436,
+      "sha256": "fd50187a8be9f71716e31055647bc6a137936a6d234892c367df983042b08d51",
+      "gitBlobOid": "6f21722e4f52e6c9a2e64c3279c6fa03f0a45dfc"
+    },
+    {
+      "path": "apps/api/src/modules/payments/providers/gateway-errors.ts",
+      "bytes": 1524,
+      "sha256": "8aeba0e7e1150e101f3ed90baa6045fe2c82a84251c0895d6f309aca4173778a",
+      "gitBlobOid": "3c342bf5d1876254fdc37c6d29cab3c8a77279a8"
+    },
+    {
+      "path": "apps/api/src/modules/payments/providers/mock.provider.ts",
+      "bytes": 2649,
+      "sha256": "3f60f1a80e17d1a8fa5f2c30f0500f2d0df21ce2867fde884f7384be1c9d44e5",
+      "gitBlobOid": "8a368f363a8ddfe98409b87c5fab7943a552139e"
+    },
+    {
+      "path": "apps/api/src/modules/payments/providers/payment-provider.interface.ts",
+      "bytes": 9996,
+      "sha256": "40df10e169ebfaef96085e68d8181227d2d6c2ab1e893ee9e59ca7a42b0f64d5",
+      "gitBlobOid": "7d357eff2fbbbd32a93d846e8544655418b88b05"
+    },
+    {
+      "path": "apps/api/src/modules/payments/providers/streampay.provider.spec.ts",
+      "bytes": 26983,
+      "sha256": "bf05afe5ddaf22c526a3662aee8df185f7c1546176730ae7246cbba4be960bc8",
+      "gitBlobOid": "31f1f6905404d4f88b95f62451287727953f694e"
+    },
+    {
+      "path": "apps/api/src/modules/payments/providers/streampay.provider.ts",
+      "bytes": 23499,
+      "sha256": "6af8d8443758f9826e045db881914c32b1481f5a3713d127fa4eeb9443e95989",
+      "gitBlobOid": "c114fe03a744768b06a79fb8c0035abb75c00eeb"
+    },
+    {
+      "path": "apps/api/src/modules/settings/settings.catalog.ts",
+      "bytes": 16939,
+      "sha256": "6c123442fdcf42fa952708a338091a0a1f46b2750e71bc028c0c2f653700e210",
+      "gitBlobOid": "b13455b89d2fd150babe1b1c89d7112709545613"
+    },
+    {
+      "path": "apps/api/test/checkout-lifecycle.e2e.spec.ts",
+      "bytes": 45131,
+      "sha256": "6ea8180c80b9b32b4395c5301bc79310d9e7dd34290ece3b2993897a5f1b6fde",
+      "gitBlobOid": "2d2c64a1d13cdf2edc7a55e3be8bde702a81e595"
+    },
+    {
+      "path": "apps/api/test/checkout-rollback.e2e.spec.ts",
+      "bytes": 8537,
+      "sha256": "1521cb6fd1735549d280eb3eb30b0d5e0c5d413954b82cec8158b5ef1b94d2a8",
+      "gitBlobOid": "cc891828f9c08ae957aeeb6b19c8b3ed75246a9d"
+    },
+    {
+      "path": "apps/api/test/enrollment-progress-race.e2e.spec.ts",
+      "bytes": 5500,
+      "sha256": "fa38cb852038a6bb63a2914b645f1c67ebef392d975d394e9336052b007b5070",
+      "gitBlobOid": "6e03c59b68a22e3eaf2caa37249c6f54e77b28e9"
+    },
+    {
+      "path": "apps/api/test/manual-payment-value.e2e.spec.ts",
+      "bytes": 17140,
+      "sha256": "4d54a2ab620d466a977d7223bf3d644811802ecfe1522dad0833cbceea65df4a",
+      "gitBlobOid": "f9c4c64c090e0919e434dc89a40fdc263bf89157"
+    },
+    {
+      "path": "apps/api/test/payment-flow.e2e.spec.ts",
+      "bytes": 24790,
+      "sha256": "cdaae3cdef18bdea00fb6b33e1fe98a03a519756f643386a7e06fa5011668532",
+      "gitBlobOid": "a29d2b431543da3da8d5cf8b5769f533d4af6d30"
+    },
+    {
+      "path": "apps/api/test/refund-entitlement.e2e.spec.ts",
+      "bytes": 14375,
+      "sha256": "c9d2d66b08b072d031688e6ec540f9e6999ac8a6702531719c1ff5eaa0130f5d",
+      "gitBlobOid": "72ee879d6bdcbb018e0b80d591d80fff671e69d9"
+    },
+    {
+      "path": "apps/web/package.json",
+      "bytes": 1357,
+      "sha256": "6e0250c407bb8ccdf42ab2d6d7d74eb87295fba398af14f40167ac45c201669e",
+      "gitBlobOid": "bc103f604b9f5793094acd517f7f945185b53c9e"
+    },
+    {
+      "path": "apps/web/prototype/pages/admin/AdminPlatformSettings.tsx",
+      "bytes": 10533,
+      "sha256": "f35dede460d5fdfc925d07a24abcc941bfbb927d9320f1cdcd5f88064b367335",
+      "gitBlobOid": "d144b5c8daf108865b4989e94228c688f9cefbe7"
+    },
+    {
+      "path": "docs/operations/coupon-reservations.md",
+      "bytes": 8453,
+      "sha256": "3c892169fa5f3bf41e40d510eeb090bd62aa7e4cd8cb09efbf1a08bea3134944",
+      "gitBlobOid": "261a8aa7c89bfc62e0da145b1145cc2c835f4f12"
+    },
+    {
+      "path": "docs/operations/payment-link-lifecycle.md",
+      "bytes": 16902,
+      "sha256": "f3d7bd38e83485d5da0940cc8c5afa2307c2b874b1b79f8599aebe3931207988",
+      "gitBlobOid": "146d4d8ed120ae2221e0168bdd5dd65d19f943d5"
+    },
+    {
+      "path": "docs/operations/phase-1.2-release-gate.md",
+      "bytes": 9717,
+      "sha256": "ade5384fc76aee53b9b1d4ffcc84606880a6066488b383b9956596633f00c0fc",
+      "gitBlobOid": "bf7d0ff057b419fecf628b05b7b7d25c3d4c84d0"
+    },
+    {
+      "path": "docs/operations/streampay-sandbox-validation-1.40.1.md",
+      "bytes": 19639,
+      "sha256": "abc556e0e4f26488b277bca7bc659cf0d7806f4b1c40a63d03b3f4c8524317fe",
+      "gitBlobOid": "39b1b93e0c53f6b26e0ead0ce62f75517be57ded"
+    },
+    {
+      "path": "docs/releases/1.40.0.md",
+      "bytes": 6295,
+      "sha256": "23c47019480cac9b416d231bc54a8ad4275bece9076c9031bec38eb4610d18ff",
+      "gitBlobOid": "3d2ae6d75b2943b030a3f69acdf3f092a7ea36ba"
+    },
+    {
+      "path": "docs/releases/1.40.1-rc-files.txt",
+      "bytes": 2483,
+      "sha256": "8d07e9c1c6fe67f80a44cac9fce676b93ff67ae34a2d2151e7617b61359f16f4",
+      "gitBlobOid": "bab7651291892258fe8cb0f7b782c8a1e485338f"
+    },
+    {
+      "path": "docs/releases/1.40.1-rc.md",
+      "bytes": 14842,
+      "sha256": "e03039a511dd46cef21140e4a8080be80563a21a5c881b8e2ab43d6c6fea0cc3",
+      "gitBlobOid": "4ce9a408277894695c291a2824ed52e892b61c37"
+    },
+    {
+      "path": "docs/releases/1.40.1.md",
+      "bytes": 3170,
+      "sha256": "25aa603cc447a8866b2171720be236643f08f08cbfa4aebab0fc1c4f66356355",
+      "gitBlobOid": "88d582aab484586059fff035918a80ea734a4d62"
+    },
+    {
+      "path": "package.json",
+      "bytes": 2476,
+      "sha256": "518dd7243aa4c28da60812c7036417d03674b851f83158af889b937977f0d300",
+      "gitBlobOid": "3055efe25fd2e361b12ab1a2b9da54823716ee27"
+    }
+  ],
+  "checks": [
+    {
+      "startedAtUtc": "2026-10-18T19:07:40.1899589Z",
+      "log": ".router/rc-freeze/e2e.log",
+      "completedAtUtc": "2026-10-18T19:16:59.6760159Z",
+      "check": "e2e",
+      "exitCode": 0,
+      "resultEvidenceSha256": "fc2188ec2fc36b2b4d22c6927fe9728f8d4be3f26eedfa73160c9f0b100c9192",
+      "logSha256": "b6054ef9ab4190c3024b9f456a49ed27b5266bfe1b60fb830c6b20dc5d08de08"
+    },
+    {
+      "startedAtUtc": "2026-10-18T19:07:40.2012859Z",
+      "log": ".router/rc-freeze/unit.log",
+      "check": "unit",
+      "exitCode": 0,
+      "completedAtUtc": "2026-10-18T19:11:35.8614423Z",
+      "resultEvidenceSha256": "c862c9a80c7e5afba0ca1efb667cd3bbdcf20b9bf508a2bd4fe668f35731fa91",
+      "logSha256": "61de8d8b6065a940b6fbf17f36f9eef739b52a58ad122be0c71a9fe46ab0e1bc"
+    },
+    {
+      "exitCode": 0,
+      "completedAtUtc": "2026-10-18T19:11:33.2275391Z",
+      "startedAtUtc": "2026-10-18T19:08:54.3287377Z",
+      "check": "browser",
+      "log": ".router/rc-freeze/browser.log",
+      "resultEvidenceSha256": "90c2bc802726d59c9d6458e4f8f75ae2743e35e5da2480e05b642d1201c0489d",
+      "logSha256": "0e7eb36635753327e96ce12bfeec21c4485d1e3c70eb8976e63ce6ab1a0d3f14"
+    },
+    {
+      "completedAtUtc": "2026-10-18T19:08:06.3101209Z",
+      "log": ".router/rc-freeze/typecheck.log",
+      "check": "typecheck",
+      "startedAtUtc": "2026-10-18T19:07:40.1998818Z",
+      "exitCode": 0,
+      "resultEvidenceSha256": "eb2e28deafd4cd10ed030c7fa272efa027de701b6329540189b1f0f9844ff1f7",
+      "logSha256": "1b8cc9d3c943d5d3192112e4a0df68b31fc47ea0bea1cd90de4a21ff00815244"
+    },
+    {
+      "startedAtUtc": "2026-10-18T19:07:40.2095772Z",
+      "check": "lint",
+      "log": ".router/rc-freeze/lint.log",
+      "completedAtUtc": "2026-10-18T19:07:55.0644120Z",
+      "exitCode": 0,
+      "resultEvidenceSha256": "b7cc37834ba56677ebe02e3bb068da11ae95632d8fd0ba6a26045ca6a05d877f",
+      "logSha256": "45f3681120bc1185d1aabdfff9450152db41f06118bb3d74fc6090e904f157fb"
+    },
+    {
+      "check": "build",
+      "log": ".router/rc-freeze/build.log",
+      "completedAtUtc": "2026-10-18T19:08:21.5647852Z",
+      "startedAtUtc": "2026-10-18T19:07:40.2404908Z",
+      "exitCode": 0,
+      "resultEvidenceSha256": "d55a8b863c4fdda7ce96d084818d8bd0b4cb732c14682499ee18938330b6e440",
+      "logSha256": "738fe361432e18f63620d41ec7da0b47fa07a2c779ac7578e958af4eb517b621"
+    },
+    {
+      "existingDriftUnchanged": true,
+      "check": "migration",
+      "exitCode": 0,
+      "completedAtUtc": "2026-10-18T19:12:37.9052034Z",
+      "startedAtUtc": "2026-10-18T19:12:28.0904965Z",
+      "migrationCount": 67,
+      "resultEvidenceSha256": "cf495c4569236bd12b237edcb0e3a5019af2626562ff9bd2bc64c9ab473ecc3a"
+    }
+  ],
+  "providerIntegration": "UNVERIFIED; no StreamPay production/sandbox calls",
+  "approval": "Candidate review only; no commit/push/merge/deploy authorization"
+}

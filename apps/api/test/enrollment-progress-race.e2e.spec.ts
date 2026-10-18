@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { BadRequestException, type INestApplication } from '@nestjs/common';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../src/database/prisma/prisma.service';
@@ -25,8 +26,10 @@ suite('persisted enrollment progress concurrency boundary', () => {
       email: `${name}@etra.test`, passwordHash: 'x', fullName: name, role: 'STUDENT',
     } });
     const course = await prisma.course.create({ data: {
+      // Paid: since 1.40.0 a free bootcamp is itself an access source, so a
+      // refund there legitimately keeps access (F-03).
       title: name, slug: name, kind: 'BOOTCAMP', deliveryMode: 'RECORDED',
-      isFree: true, price: 0, status: 'PUBLISHED',
+      isFree: false, price: 100, status: 'PUBLISHED',
     } });
     const module = await prisma.module.create({ data: { title: name, courseId: course.id } });
     const lesson = await prisma.lesson.create({ data: { title: name, moduleId: module.id, durationSeconds: 0 } });
@@ -73,7 +76,7 @@ suite('persisted enrollment progress concurrency boundary', () => {
       await gate.paused;
       try {
         if (boundary === 'refund') {
-          await f.service.revokeAfterRefund(f.student.id, f.course.id);
+          await f.service.revokeAfterRefund(f.student.id, f.course.id, randomUUID());
         } else if (boundary === 'course removal') {
           await prisma.course.update({ where: { id: f.course.id }, data: { deletedAt: new Date() } });
         } else {

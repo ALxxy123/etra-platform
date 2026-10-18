@@ -2,6 +2,7 @@ import { BadGatewayException } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
 import { ROLES, ROLE_PERMISSIONS } from "@etra/constants";
 import { PaymentsService } from "./payments.service";
+import { fakeCheckoutSessions } from "./checkout-sessions.test-doubles";
 import { GatewayRequestRejectedError } from "./providers/gateway-errors";
 import type { VerifiedWebhook } from "./providers/payment-provider.interface";
 
@@ -67,7 +68,7 @@ function buildService(options: {
   };
   const enrollments = {
     enrollAfterPayment: vi.fn().mockResolvedValue({}),
-    revokeAfterRefund: vi.fn().mockResolvedValue(undefined),
+    revokeAfterRefund: vi.fn().mockResolvedValue({ revoked: true }),
     hasLiveEnrollment: vi.fn().mockResolvedValue(false),
     progressSnapshot: vi.fn().mockResolvedValue(null),
   };
@@ -113,6 +114,7 @@ function buildService(options: {
     bootcamps as never,
     { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
     { run: (_id: string, work: () => Promise<unknown>) => work() } as never,
+    fakeCheckoutSessions(prisma, coupons) as never,
   );
 
   return {
@@ -169,6 +171,8 @@ describe("PaymentsService — الكوبونات", () => {
       },
       payment: {
         findUnique: vi.fn().mockResolvedValue(created),
+        // Settlement looks for another PAID purchase of the same course (overlap check).
+        findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue(created),
         update: vi
           .fn()
@@ -183,9 +187,10 @@ describe("PaymentsService — الكوبونات", () => {
       },
     };
     const coupons = {
-      reserveForPurchase: vi.fn().mockImplementation(async (_code, _userId, _context, create) =>
-        create({ coupon: { id: "coupon-1", code: "SAVE" }, discount: options.discount }, prisma),
-      ),
+      reserveInTransaction: vi.fn().mockResolvedValue({
+        coupon: { id: "coupon-1", code: "SAVE" },
+        discount: options.discount,
+      }),
       resolveForPurchase: vi.fn().mockResolvedValue({
         coupon: { id: "coupon-1", code: "SAVE" },
         discount: options.discount,
@@ -238,6 +243,7 @@ describe("PaymentsService — الكوبونات", () => {
       } as never,
       { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
       { run: (_id: string, work: () => Promise<unknown>) => work() } as never,
+      fakeCheckoutSessions(prisma, coupons) as never,
     );
     return { service, prisma, coupons, provider, enrollments };
   }
@@ -343,7 +349,8 @@ describe("PaymentsService — الكوبونات", () => {
     expect(prisma.payment.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: "payment-1" },
-        data: { status: "FAILED" },
+        // لا رابط أُعطي للمشتري: لا عملية مفتوحة تُعاد له.
+        data: { status: "FAILED", checkoutKey: null },
       }),
     );
   });
@@ -493,11 +500,11 @@ describe("PaymentsService — الكوبونات", () => {
       couponCode: "SAVE",
     } as never);
 
-    expect(coupons.reserveForPurchase).toHaveBeenCalledWith(
+    expect(coupons.reserveInTransaction).toHaveBeenCalledWith(
+      expect.anything(),
       "SAVE",
       "user-1",
       expect.objectContaining({ amount: 320 }),
-      expect.any(Function),
     );
   });
 
@@ -663,6 +670,8 @@ describe("PaymentsService.handleWebhook — تجديد الاشتراك", () => 
     expect(enrollments.revokeAfterRefund).toHaveBeenCalledWith(
       "user-1",
       "course-1",
+      // F-03: the refund names the specific payment it revokes.
+      expect.any(String),
     );
     expect(notifications.create).toHaveBeenCalledWith(
       expect.objectContaining({ title: "تم استرداد مبلغ دفعتك" }),
@@ -781,6 +790,8 @@ describe("PaymentsService.refundByAdmin", () => {
     expect(enrollments.revokeAfterRefund).toHaveBeenCalledWith(
       "user-1",
       "course-1",
+      // F-03: the refund names the specific payment it revokes.
+      expect.any(String),
     );
   });
 
@@ -853,6 +864,8 @@ describe("PaymentsService.refundByAdmin", () => {
       expect(enrollments.revokeAfterRefund).toHaveBeenCalledWith(
         "user-1",
         "course-1",
+        // F-03: the refund names the specific payment it revokes.
+        expect.any(String),
       );
     });
 
@@ -962,6 +975,8 @@ describe("PaymentsService.refundByAdmin", () => {
       expect(enrollments.revokeAfterRefund).toHaveBeenCalledWith(
         "user-1",
         "course-1",
+        // F-03: the refund names the specific payment it revokes.
+        expect.any(String),
       );
     });
 

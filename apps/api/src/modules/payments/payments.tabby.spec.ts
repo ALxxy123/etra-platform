@@ -5,6 +5,7 @@ import {
 } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
 import { PaymentsService } from "./payments.service";
+import { fakeCheckoutSessions } from "./checkout-sessions.test-doubles";
 import { GatewayDeclinedError } from "./providers/gateway-errors";
 import type { VerifiedWebhook } from "./providers/payment-provider.interface";
 import { TABBY_REJECTION_MESSAGES } from "./providers/tabby/tabby.messages";
@@ -183,7 +184,7 @@ function build(
       events.push("enroll");
       return {};
     }),
-    revokeAfterRefund: vi.fn().mockResolvedValue(undefined),
+    revokeAfterRefund: vi.fn().mockResolvedValue({ revoked: true }),
     hasLiveEnrollment: vi.fn().mockResolvedValue(false),
     progressSnapshot: vi.fn().mockResolvedValue(null),
   };
@@ -192,9 +193,10 @@ function build(
     notifyAdmins: vi.fn().mockResolvedValue(undefined),
   };
   const coupons = {
-    reserveForPurchase: vi.fn().mockImplementation(async (_code, _userId, _context, create) =>
-      create({ coupon: { id: options.coupon?.id ?? "c1" }, discount: options.coupon?.discount ?? 0 }, prisma),
-    ),
+    reserveInTransaction: vi.fn().mockResolvedValue({
+      coupon: { id: options.coupon?.id ?? "c1" },
+      discount: options.coupon?.discount ?? 0,
+    }),
     resolveForPurchase: vi.fn().mockResolvedValue({
       coupon: { id: options.coupon?.id ?? "c1" },
       discount: options.coupon?.discount ?? 0,
@@ -228,6 +230,7 @@ function build(
     } as never,
     { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
     { run: (_id: string, work: () => Promise<unknown>) => work() } as never,
+    fakeCheckoutSessions(prisma, coupons) as never,
     gateways as never,
     tabbyCheckout as never,
   );

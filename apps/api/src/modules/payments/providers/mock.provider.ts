@@ -5,6 +5,7 @@ import type {
   CreatePaymentParams,
   CreatePaymentResult,
   IPaymentProvider,
+  PaymentLinkState,
   RefundParams,
   RefundResult,
   VerifiedWebhook,
@@ -27,6 +28,16 @@ export class MockPaymentProvider implements IPaymentProvider {
       providerPaymentId,
       paymentUrl: `${this.apiBase()}/payments/mock/checkout/${providerPaymentId}`,
     };
+  }
+
+  /** لا رابط حقيقي يُوقَف — تنجح لتعمل دورة إغلاق العمليات محلياً. */
+  async deactivatePaymentLink(_providerPaymentId: string): Promise<PaymentLinkState> {
+    return { status: 'INACTIVE', validUntil: null, amountCollected: 0 };
+  }
+
+  /** بوابة وهمية: لا مال يُحصَّل، والرابط موقوف بعد صلاحيته. */
+  async inspectPaymentLink(_providerPaymentId: string): Promise<PaymentLinkState> {
+    return { status: 'INACTIVE', validUntil: null, amountCollected: 0 };
   }
 
   // Useful for automated local tests or future mock webhooks.

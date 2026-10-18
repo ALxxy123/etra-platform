@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Payment } from '@prisma/client';
 import { AmbassadorsService } from '../ambassadors/ambassadors.service';
 import { PaymentsService } from './payments.service';
+import { fakeCheckoutSessions } from './checkout-sessions.test-doubles';
 import { GatewayRequestRejectedError } from './providers/gateway-errors';
 import type { VerifiedWebhook } from './providers/payment-provider.interface';
 
@@ -33,6 +34,8 @@ function checkoutHarness(listPrice = 100, discount = 0) {
           }),
       ),
       findUnique: vi.fn().mockImplementation(async () => current),
+      // Settlement looks for another PAID purchase of the same course (overlap check).
+      findFirst: vi.fn().mockResolvedValue(null),
       update: vi
         .fn()
         .mockImplementation(
@@ -64,11 +67,9 @@ function checkoutHarness(listPrice = 100, discount = 0) {
     refund: vi.fn().mockResolvedValue({}),
   };
   const coupons = {
-    reserveForPurchase: vi
+    reserveInTransaction: vi
       .fn()
-      .mockImplementation(async (_code, _user, _context, create) =>
-        create({ coupon: { id: 'coupon-1' }, discount }, prisma),
-      ),
+      .mockResolvedValue({ coupon: { id: 'coupon-1' }, discount }),
     recordRedemption: vi.fn().mockResolvedValue(undefined),
   };
   const ambassadors = {
@@ -79,7 +80,7 @@ function checkoutHarness(listPrice = 100, discount = 0) {
   const enrollments = {
     hasLiveEnrollment: vi.fn().mockResolvedValue(false),
     enrollAfterPayment: vi.fn().mockResolvedValue({}),
-    revokeAfterRefund: vi.fn().mockResolvedValue(undefined),
+    revokeAfterRefund: vi.fn().mockResolvedValue({ revoked: true }),
     progressSnapshot: vi.fn().mockResolvedValue(null),
   };
   const wallet = {
@@ -112,6 +113,7 @@ function checkoutHarness(listPrice = 100, discount = 0) {
     } as never,
     { dispatch: vi.fn() } as never,
     { run: (_id: string, run: () => Promise<unknown>) => run() } as never,
+    fakeCheckoutSessions(prisma, coupons) as never,
   );
   const create = (withCoupon = true) =>
     service.createCoursePayment('buyer-1', {

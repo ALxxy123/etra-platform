@@ -6,11 +6,15 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../../database/prisma/prisma.service';
-import { GatewayRequestRejectedError } from './gateway-errors';
+import {
+  GatewayRequestRejectedError,
+  GatewayUnavailableError,
+} from './gateway-errors';
 import type {
   CreatePaymentParams,
   CreatePaymentResult,
   IPaymentProvider,
+  PaymentLinkState,
   PaymentProductRef,
   RefundParams,
   RefundResult,
@@ -18,6 +22,8 @@ import type {
 } from './payment-provider.interface';
 
 const DEFAULT_API_BASE = 'https://stream-app-service.streampay.sa/api/v2';
+// One deadline includes connection, headers and the entire response body.
+const REQUEST_TIMEOUT_MS = 15_000;
 /** نافذة سماح لطابع الوقت لمنع إعادة التشغيل (replay) */
 const SIGNATURE_TOLERANCE_SEC = 300;
 
@@ -29,6 +35,41 @@ interface StreamPayProduct {
 interface StreamPayPaymentLink {
   id: string;
   url: string;
+}
+/** The fields of StreamPay's PaymentLink object this integration reads. */
+interface StreamPayLinkDetails {
+  id?: string;
+  status?: string | null;
+  valid_until?: string | null;
+}
+
+/**
+ * Only the documented shape is trusted: the PaymentLink object at the top
+ * level of the response, with `status` one of the documented
+ * PaymentLinkStatus values. Anything else — a wrapper object, a missing or
+ * unrecognised field — is `UNKNOWN`, never a guess at ACTIVE or CLOSED.
+ */
+const LINK_STATUSES = new Set(['ACTIVE', 'INACTIVE', 'COMPLETED'] as const);
+
+function linkStatus(link: unknown): PaymentLinkState['status'] {
+  const status = (link as StreamPayLinkDetails | null)?.status;
+  return typeof status === 'string' && LINK_STATUSES.has(status as 'ACTIVE')
+    ? (status as 'ACTIVE' | 'INACTIVE' | 'COMPLETED')
+    : 'UNKNOWN';
+}
+
+function linkValidUntil(link: unknown): Date | null {
+  const value = (link as StreamPayLinkDetails | null)?.valid_until;
+  return typeof value === 'string' ? (parseDate(value) ?? null) : null;
+}
+
+/** `/insights` → `amount_collected` (decimal string). Unparseable = unknown. */
+function collectedAmount(insights: unknown): number | null {
+  const value = (insights as { amount_collected?: unknown } | null)?.amount_collected;
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  if (typeof value === 'string' && !/^\d+(\.\d+)?$/.test(value.trim())) return null;
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount >= 0 ? amount : null;
 }
 interface StreamPayInvoice {
   id: string;
@@ -199,10 +240,55 @@ export class StreamPayProvider implements IPaymentProvider {
         success_redirect_url: params.callbackUrl,
         failure_redirect_url: this.withStatus(params.callbackUrl, 'failed'),
         max_number_of_payments: 1,
+        // بلا تاريخ انتهاء كان الرابط يقبل الدفع إلى الأبد بالسعر والكوبون
+        // اللذين أُنشئ بهما (P-01). البوابة نفسها تفرضه.
+        ...(params.expiresAt ? { valid_until: params.expiresAt.toISOString() } : {}),
       },
     );
 
     return { providerPaymentId: link.id, paymentUrl: link.url };
+  }
+
+  /**
+   * `PATCH /payment_links/{id}/status` بـ`INACTIVE` (توثيق StreamPay v2):
+   * الرابط لا يقبل دفعاً جديداً، والدفعات الجارية لحظتها لا تتأثّر.
+   */
+  async deactivatePaymentLink(providerPaymentId: string): Promise<PaymentLinkState> {
+    const link = await this.request<StreamPayLinkDetails>(
+      'PATCH',
+      `/payment_links/${encodeURIComponent(providerPaymentId)}/status`,
+      {
+        status: 'INACTIVE',
+        deactivate_message: 'انتهت صلاحية رابط الدفع — ابدأ عملية شراء جديدة من صفحة المعسكر.',
+      },
+    );
+    // The PATCH response is the PaymentLink object (StreamPay v2 docs); its
+    // `status` is the confirmation, not the fact that the request was sent.
+    return {
+      status: linkStatus(link),
+      validUntil: linkValidUntil(link),
+      amountCollected: null,
+    };
+  }
+
+  /**
+   * Read-only: `GET /payment_links/{id}` (status, valid_until) and
+   * `GET /payment_links/{id}/insights` (amount_collected).
+   */
+  async inspectPaymentLink(providerPaymentId: string): Promise<PaymentLinkState> {
+    const id = encodeURIComponent(providerPaymentId);
+    const [link, insights] = await Promise.all([
+      this.request<StreamPayLinkDetails>('GET', `/payment_links/${id}`),
+      this.request<{ amount_collected?: string | number | null }>(
+        'GET',
+        `/payment_links/${id}/insights`,
+      ),
+    ]);
+    return {
+      status: linkStatus(link),
+      validUntil: linkValidUntil(link),
+      amountCollected: collectedAmount(insights),
+    };
   }
 
   async verifyWebhook(
@@ -496,27 +582,47 @@ export class StreamPayProvider implements IPaymentProvider {
   }
 
   private async request<T>(
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PATCH',
     path: string,
     body?: unknown,
   ): Promise<T> {
-    const res = await fetch(`${this.apiBase()}${path}`, {
-      method,
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': this.authHeader(),
-      },
-      body: body ? JSON.stringify(body) : undefined,
+    const controller = new AbortController();
+    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      deadlineTimer = setTimeout(() => {
+        const error = new GatewayUnavailableError('انتهت مهلة طلب StreamPay');
+        // Settle independently of fetch/body abort cooperation, then cancel I/O.
+        reject(error);
+        controller.abort(error);
+      }, REQUEST_TIMEOUT_MS);
     });
-    if (!res.ok) {
-      const text = await res.text();
-      this.logger.error(`StreamPay ${method} ${path} → ${res.status} ${text}`);
-      if (res.status >= 400 && res.status < 500 && res.status !== 408) {
-        throw new GatewayRequestRejectedError(`فشل طلب StreamPay (${res.status})`);
-      }
-      throw new Error(`فشل طلب StreamPay (${res.status})`);
+    try {
+      return await Promise.race([
+        (async () => {
+          const res = await fetch(`${this.apiBase()}${path}`, {
+            method,
+            headers: {
+              'Content-Type': 'application/json',
+              'x-api-key': this.authHeader(),
+            },
+            body: body ? JSON.stringify(body) : undefined,
+            signal: controller.signal,
+          });
+          if (!res.ok) {
+            const text = await res.text();
+            this.logger.error(`StreamPay ${method} ${path} → ${res.status} ${text}`);
+            if (res.status >= 400 && res.status < 500 && res.status !== 408) {
+              throw new GatewayRequestRejectedError(`فشل طلب StreamPay (${res.status})`, res.status);
+            }
+            throw new GatewayUnavailableError(`فشل طلب StreamPay (${res.status})`, res.status);
+          }
+          return (await res.json()) as T;
+        })(),
+        deadline,
+      ]);
+    } finally {
+      clearTimeout(deadlineTimer);
     }
-    return (await res.json()) as T;
   }
 
   private withStatus(url: string, status: string): string {

@@ -22,6 +22,7 @@ import {
 } from "../enrollments/enrollment-access-policy";
 import { LifecycleService } from "../lifecycle/lifecycle.service";
 import { DiscordAccessService } from "../discord/discord-access.service";
+import { lockCourseAccess } from "../enrollments/course-access-lock";
 export interface GrantAccessInput {
   studentId: string;
   courseId: string;
@@ -49,6 +50,8 @@ export class AccessGrantsService {
     try {
       grant = await this.prisma.$transaction(
         async (tx) => {
+          // قفل وصول المعسكر (F-03): لا تتشابك المنحة مع تسوية أو استرداد.
+          await lockCourseAccess(tx, input.studentId, input.courseId);
           const student = await tx.user.findFirst({
             where: { id: input.studentId, deletedAt: null },
           });
@@ -135,13 +138,38 @@ export class AccessGrantsService {
 
   async revoke(grantId: string, actorId: string): Promise<AccessGrant> {
     const grant = await this.prisma.$transaction(async (tx) => {
+      // قفل وصول المعسكر أولاً ثم صفّ المنحة — ترتيب الأقفال نفسه في كل المسارات.
+      const target = await tx.accessGrant.findUnique({
+        where: { id: grantId },
+        select: { studentId: true, courseId: true },
+      });
+      if (target) await lockCourseAccess(tx, target.studentId, target.courseId);
       await tx.$queryRaw`SELECT id FROM access_grants WHERE id = ${grantId}::uuid FOR UPDATE`;
       const current = await tx.accessGrant.findUnique({
         where: { id: grantId },
       });
       if (!current) throw new NotFoundException("المنحة غير موجودة");
       if (current.revokedAt) return current;
-      // Ownership protects any later purchase or new grant.
+      // Payment settlement preserves grant identity: both sources may coexist.
+      // Removing one source must not cancel access funded by the other. Keep a
+      // disciplinary CANCELLED status intact by omitting status when covered.
+      const payment = await tx.payment.findFirst({
+        where: {
+          userId: current.studentId,
+          courseId: current.courseId,
+          type: "ONE_TIME",
+          status: "PAID",
+        },
+        select: { id: true },
+      });
+      const course = payment ? null : await tx.course.findUnique({
+        where: { id: current.courseId },
+        select: { isFree: true, price: true, deletedAt: true },
+      });
+      const covered = !!payment || !!(
+        course && !course.deletedAt && course.isFree && Number(course.price) === 0
+      );
+      // Ownership still protects any newer grant.
       await tx.enrollment.updateMany({
         where: {
           id: current.enrollmentId ?? undefined,
@@ -149,7 +177,7 @@ export class AccessGrantsService {
           courseId: current.courseId,
           activeGrantId: current.id,
         },
-        data: { status: "CANCELLED", activeGrantId: null },
+        data: { ...(covered ? {} : { status: "CANCELLED" as const }), activeGrantId: null },
       });
       return tx.accessGrant.update({
         where: { id: grantId },

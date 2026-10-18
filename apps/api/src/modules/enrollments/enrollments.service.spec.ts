@@ -2,9 +2,28 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EnrollmentsService } from './enrollments.service';
 
+/**
+ * Enrollment writes run inside an interactive transaction under the
+ * course-access lock (F-03). The fake client runs that callback against
+ * itself; array transactions keep their previous behaviour.
+ */
+function withTransactions(prisma: unknown) {
+  const db = prisma as Record<string, unknown>;
+  const batch = db.$transaction as ((queries: unknown) => unknown) | undefined;
+  db.$transaction = vi.fn(async (arg: unknown) =>
+    typeof arg === 'function'
+      ? (arg as (tx: unknown) => unknown)(db)
+      : batch
+        ? batch(arg)
+        : Promise.all(arg as Promise<unknown>[]),
+  );
+  db.$executeRaw ??= vi.fn().mockResolvedValue(1);
+  return db;
+}
+
 function serviceWithPrisma(prisma: unknown) {
   return new EnrollmentsService(
-    prisma as never,
+    withTransactions(prisma) as never,
     { create: vi.fn() } as never,
     { emitToUser: vi.fn() } as never,
     { dispatch: vi.fn() } as never,
@@ -156,7 +175,6 @@ describe('EnrollmentsService.enrollAfterPayment', () => {
       where: { id: 'enrollment-1' },
       data: {
         status: 'ACTIVE',
-        activeGrantId: null,
         deletedAt: null,
         mentorId: undefined,
         accessStartsAt: expect.any(Date),
@@ -185,6 +203,26 @@ describe('EnrollmentsService.enrollAfterPayment', () => {
     await expect(
       service.enrollAfterPayment('student-1', 'course-1'),
     ).resolves.toMatchObject({ id: 'enrollment-1', progressPercent: 10 });
+  });
+
+  it('preserves the grant when a pending purchase settles after the grant', async () => {
+    const existing = {
+      id: 'enrollment-1',
+      status: 'ACTIVE',
+      deletedAt: null,
+      expiresAt: null,
+      activeGrantId: 'scholarship',
+      progressPercent: 10,
+    };
+    const update = vi.fn();
+    const service = serviceWithPrisma({
+      course: { findFirst: vi.fn().mockResolvedValue(freeCourse) },
+      enrollment: { findUnique: vi.fn().mockResolvedValue(existing), update },
+    });
+
+    await expect(service.enrollAfterPayment('student-1', 'course-1'))
+      .resolves.toMatchObject({ activeGrantId: 'scholarship', progressPercent: 10 });
+    expect(update).not.toHaveBeenCalled();
   });
 });
 
@@ -429,7 +467,18 @@ describe('roster failure boundaries', () => {
         create: vi.fn().mockResolvedValue({ id: 'e' }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
+      // F-03: the refund revocation checks every other access source first.
+      payment: { findFirst: vi.fn().mockResolvedValue(null) },
+      accessGrant: { findFirst: vi.fn().mockResolvedValue(null) },
+      $executeRaw: vi.fn().mockResolvedValue(1),
     };
+    Object.assign(prisma.course, {
+      // The refund sync test needs a PAID course: a free course retains access.
+      findUnique: vi.fn().mockResolvedValue({ isFree: false, price: 100, deletedAt: null }),
+    });
+    Object.assign(prisma, {
+      $transaction: vi.fn(async (work: (tx: unknown) => unknown) => work(prisma)),
+    });
     const service = new EnrollmentsService(
       prisma as never,
       { create: vi.fn() } as never,
@@ -457,7 +506,7 @@ describe('roster failure boundaries', () => {
     await expect(
       service.revokeAccess('s', 'c', 'admin'),
     ).resolves.toBeUndefined();
-    await expect(service.revokeAfterRefund('s', 'c')).rejects.toThrow(
+    await expect(service.revokeAfterRefund('s', 'c', 'payment-1')).rejects.toThrow(
       'roster unavailable',
     );
   });

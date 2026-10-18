@@ -19,8 +19,26 @@ export class GatewayDeclinedError extends Error {
 
 /** A definitive request rejection: the provider did not create a checkout. */
 export class GatewayRequestRejectedError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** HTTP status the provider answered with (4xx), when known. */
+    readonly status?: number,
+  ) {
     super(message);
     this.name = 'GatewayRequestRejectedError';
+  }
+}
+
+/**
+ * The provider answered 408/5xx: the outcome of the request is unknown and it
+ * may be retried later. (Network failures surface as plain errors.)
+ */
+export class GatewayUnavailableError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+    this.name = 'GatewayUnavailableError';
   }
 }

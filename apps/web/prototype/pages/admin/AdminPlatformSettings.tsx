@@ -57,6 +57,8 @@ const SETTING_HINTS: Record<string, string> = {
     "يُغلق النموذج ويرفض الخادم أي طلب — إغلاق تامّ.",
   "registration.ambassadorOpen":
     "يُغلق نموذج السفراء ويرفض الخادم أي طلب جديد — إغلاق تامّ. السفراء الحاليون لا يتأثرون.",
+  "payments.checkout.linkDeactivationMode":
+    "off يوقف مهمة الروابط فقط. dry-run يقرأ البوابة وقد يحرّر حجوزات الكوبونات محلياً؛ live يوقف الروابط لدى StreamPay أيضاً. النشر الأول: off مع تعطيل إرسال صلاحية الرابط. لا تفعّل dry-run أو live قبل التحقق من توافق البوابة واعتماده.",
 };
 
 export function AdminPlatformSettings() {
