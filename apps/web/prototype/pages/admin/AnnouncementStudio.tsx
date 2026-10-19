@@ -1,4 +1,5 @@
 import { ExternalAudienceImporter } from "./ExternalAudienceImporter";
+import { AnnouncementDeliveries, AnnouncementDeliveryButton, type DeliveryCounts } from "./AnnouncementDeliveries";
 import type { ExternalRecipient } from "./externalAudienceImport";
 import {
   AlertTriangle,
@@ -257,6 +258,7 @@ function AnnouncementList({
     errorMessage: "تعذّر تحميل الإعلانات.",
   });
   const [busy, setBusy] = useState<string | null>(null);
+  const [reportId, setReportId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const reload = resource.retry;
   const sending = resource.data.some((row) => stateOf(row) === "SENDING");
@@ -315,7 +317,7 @@ function AnnouncementList({
         title={title}
         subtitle={subtitle}
         actions={
-          <Button variant="primary" onClick={onCreate}>
+          <Button variant="primary" onClick={onCreate} data-announcement-create>
             <Plus size={18} aria-hidden /> إعلان جديد
           </Button>
         }
@@ -352,6 +354,7 @@ function AnnouncementList({
                 busy={busy === row.id}
                 onOpen={() => void open(row)}
                 onDuplicate={() => void duplicate(row)}
+                onDeliveryReport={() => setReportId(row.id)}
                 onEnd={() =>
                   void act(
                     row.id,
@@ -383,6 +386,14 @@ function AnnouncementList({
           </div>
         )}
       </DashboardResourceState>
+      {reportId ? <AnnouncementDeliveries id={reportId} onClose={() => {
+        const openerId = reportId;
+        setReportId(null);
+        window.requestAnimationFrame(() => {
+          const opener = document.querySelector<HTMLButtonElement>(`[data-delivery-report="${CSS.escape(openerId)}"]`);
+          (opener ?? document.querySelector<HTMLButtonElement>("[data-announcement-create]"))?.focus();
+        });
+      }} onCounts={reload} /> : null}
     </Container>
   );
 }
@@ -392,6 +403,7 @@ function AnnouncementCard({
   busy,
   onOpen,
   onDuplicate,
+  onDeliveryReport,
   onEnd,
   onUnschedule,
   onRemove,
@@ -400,6 +412,7 @@ function AnnouncementCard({
   busy: boolean;
   onOpen: () => void;
   onDuplicate: () => void;
+  onDeliveryReport: () => void;
   onEnd: () => void;
   onUnschedule: () => void;
   onRemove: () => void;
@@ -490,6 +503,7 @@ function AnnouncementCard({
           <Button size="sm" variant="ghost" onClick={onDuplicate} disabled={busy}>
             <Copy size={15} aria-hidden /> نسخ
           </Button>
+          {row.isPublished && row.sendEmail ? <Button variant="secondary" size="sm" onClick={onDeliveryReport} data-delivery-report={row.id}><Mail size={16} aria-hidden /> المستلمون وإعادة الإرسال</Button> : null}
           {state === "SCHEDULED" ? (
             <Button size="sm" variant="ghost" onClick={onUnschedule} disabled={busy}>
               إلغاء الجدولة
@@ -1119,6 +1133,7 @@ function PublishedSummary({
   record: AdminAnnouncement;
   onDuplicate: () => void;
 }) {
+  const [counts, setCounts] = useState<DeliveryCounts | null>(null);
   return (
     <Card className="ann-summary">
       <div className="ann-summary__stats">
@@ -1131,16 +1146,16 @@ function PublishedSummary({
         {record.sendEmail ? (
           <>
             <div>
-              <strong>{formatArNumber(record.emailedCount)}</strong>
+              <strong>{formatArNumber(counts?.SENT ?? record.emailedCount)}</strong>
               <span>بريد قبله المزوّد</span>
             </div>
             <div>
               <strong>{formatArNumber(record.emailQueuedCount)}</strong>
               <span>في قائمة الإرسال</span>
             </div>
-            {record.emailFailedCount > 0 ? (
+            {(counts?.FAILED ?? record.emailFailedCount) > 0 ? (
               <div className="is-failed">
-                <strong>{formatArNumber(record.emailFailedCount)}</strong>
+                <strong>{formatArNumber(counts?.FAILED ?? record.emailFailedCount)}</strong>
                 <span>تعذّر إرساله</span>
               </div>
             ) : null}
@@ -1151,9 +1166,12 @@ function PublishedSummary({
         نُشر {formatRiyadh(record.publishedAt)} · {record.externalAudience ? "جمهور ملف Excel" : AUDIENCE_LABELS[record.audience] ?? record.audience}. الإعلان
         المنشور لا يُعدَّل — انسخه لإعادة إرساله بتعديلات.
       </p>
-      <Button variant="secondary" onClick={onDuplicate}>
-        <Copy size={16} aria-hidden /> نسخ إلى مسودّة جديدة
-      </Button>
+      <div className="ann-deliveries__actions">
+        {record.sendEmail ? <AnnouncementDeliveryButton id={record.id} onCounts={setCounts} /> : null}
+        <Button variant="secondary" onClick={onDuplicate}>
+          <Copy size={16} aria-hidden /> نسخ إلى مسودّة جديدة
+        </Button>
+      </div>
     </Card>
   );
 }

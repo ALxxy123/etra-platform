@@ -12,7 +12,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import type { Announcement, Prisma, Role } from "@prisma/client";
+import type { Announcement, AnnouncementDeliveryStatus, Prisma, Role } from "@prisma/client";
 import { ANNOUNCEMENT_AUDIENCE, ROLES } from "@etra/constants";
 import type {
   AnnouncementAudiencePreviewInput,
@@ -32,6 +32,10 @@ import {
   type AnnouncementEmailContent,
   type FeaturedBootcampCard,
 } from "./announcement.template";
+import type {
+  AnnouncementDeliveriesQueryDto,
+  RetryAnnouncementDeliveriesDto,
+} from "./dto/announcement.dto";
 
 /** مدة رابط المعاينة — تكفي جلسة تحرير، ولا يبقى الرابط صالحاً إن تسرّب. */
 const PREVIEW_TTL_MS = 30 * 60 * 1000;
@@ -161,6 +165,81 @@ export class AnnouncementsService {
       pendingDeliveries,
       state: announcementState({ ...row, pendingDeliveries }),
     };
+  }
+
+  /** صفوف الجمهور الذي دخل صندوق الإرسال فعلياً؛ البحث يشمل الحسابات والعناوين الخارجية. */
+  async deliveriesForAdmin(id: string, query: AnnouncementDeliveriesQueryDto) {
+    const exists = await this.prisma.announcement.findUnique({ where: { id }, select: { id: true } });
+    if (!exists) throw new NotFoundException("الإعلان غير موجود");
+    const pageSize = 50;
+    const where: Prisma.AnnouncementDeliveryWhereInput = {
+      announcementId: id,
+      ...(query.status === "ALL" ? {} : { status: query.status }),
+      ...(query.search ? {
+        OR: [
+          { recipientEmail: { contains: query.search, mode: "insensitive" } },
+          { recipientName: { contains: query.search, mode: "insensitive" } },
+          { user: { email: { contains: query.search, mode: "insensitive" } } },
+          { user: { fullName: { contains: query.search, mode: "insensitive" } } },
+        ],
+      } : {}),
+    };
+    return this.prisma.$transaction(async (tx) => {
+      const [rows, total, grouped] = await Promise.all([
+        tx.announcementDelivery.findMany({
+          where,
+          skip: (query.page - 1) * pageSize,
+          take: pageSize,
+          orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+          select: {
+            id: true, recipientEmail: true, recipientName: true,
+            user: { select: { email: true, fullName: true } },
+            status: true, attempts: true, lastError: true, sentAt: true, updatedAt: true,
+          },
+        }),
+        tx.announcementDelivery.count({ where }),
+        tx.announcementDelivery.groupBy({
+          by: ["status"], where: { announcementId: id }, _count: { _all: true },
+        }),
+      ]);
+      const counts: Record<AnnouncementDeliveryStatus, number> = {
+        FAILED: 0, PENDING: 0, SENDING: 0, SENT: 0, SKIPPED: 0,
+      };
+      for (const row of grouped) counts[row.status] = row._count._all;
+      return {
+        items: rows.map(({ recipientEmail, recipientName, user, ...row }) => ({
+          ...row, email: recipientEmail ?? user?.email ?? null,
+          name: recipientName ?? user?.fullName ?? null,
+        })),
+        total, page: query.page, pageSize, counts,
+      };
+    }, { isolationLevel: "RepeatableRead" });
+  }
+
+  /** يعيد الصفوف المتعذرة وحدها؛ العامل يعيد فحص الموافقة والأهلية قبل الإرسال. */
+  async retryDeliveries(id: string, input: RetryAnnouncementDeliveriesDto) {
+    this.assertMailConfigured();
+    return this.prisma.$transaction(async (tx) => {
+      await lockAnnouncementDeliveries(tx, id);
+      const announcement = await tx.announcement.findUnique({
+        where: { id }, select: { id: true, isPublished: true, sendEmail: true },
+      });
+      if (!announcement) throw new NotFoundException("الإعلان غير موجود");
+      if (!announcement.isPublished || !announcement.sendEmail) {
+        throw new BadRequestException("إعادة المحاولة متاحة للإعلانات البريدية المنشورة فقط");
+      }
+      const result = await tx.announcementDelivery.updateMany({
+        where: {
+          announcementId: id,
+          status: "FAILED",
+          ...(input.deliveryIds ? { id: { in: input.deliveryIds } } : {}),
+        },
+        // يحتفظ بسبب التعذر حتى تُسجَّل نتيجة المحاولة الجديدة.
+        data: { status: "PENDING", attempts: 0, nextAttemptAt: new Date() },
+      });
+      await refreshAnnouncementDeliveryCounters(tx, id);
+      return { queued: result.count };
+    });
   }
 
   async create(input: CreateAnnouncementInput, createdById?: string) {
@@ -820,6 +899,24 @@ export class AnnouncementsService {
     if (!announcement) throw new NotFoundException("الإعلان غير موجود");
     return announcement;
   }
+}
+
+/** قفل مشترك لإعادة المحاولة وحفظ نتيجة العامل: الحالة والعدّادات لا تتسابق. */
+export async function lockAnnouncementDeliveries(tx: Prisma.TransactionClient, id: string) {
+  await tx.$queryRaw`SELECT id FROM announcements WHERE id = ${id}::uuid FOR UPDATE`;
+}
+
+/** يُستدعى بعد قفل الإعلان وقبل إنهاء معاملة تغيير حالة المستلمين. */
+export async function refreshAnnouncementDeliveryCounters(tx: Prisma.TransactionClient, id: string) {
+  const counts = await tx.announcementDelivery.groupBy({
+    by: ["status"], where: { announcementId: id }, _count: { _all: true },
+  });
+  const count = (status: AnnouncementDeliveryStatus) =>
+    counts.find((row) => row.status === status)?._count._all ?? 0;
+  await tx.announcement.updateMany({
+    where: { id },
+    data: { emailedCount: count("SENT"), emailFailedCount: count("FAILED") },
+  });
 }
 
 export function toEmailContent(a: Announcement): AnnouncementEmailContent {

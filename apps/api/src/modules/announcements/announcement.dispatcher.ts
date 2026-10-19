@@ -3,7 +3,6 @@ import { Cron, CronExpression } from "@nestjs/schedule";
 import type {
   Announcement,
   AnnouncementDeliveryStatus,
-  Prisma,
 } from "@prisma/client";
 import { PrismaService } from "../../database/prisma/prisma.service";
 import { MailService } from "../mail/mail.service";
@@ -14,6 +13,8 @@ import {
   AnnouncementScheduleChangedError,
   AnnouncementsService,
   toEmailContent,
+  lockAnnouncementDeliveries,
+  refreshAnnouncementDeliveryCounters,
 } from "./announcements.service";
 
 /** ما يُحجز في كل دورة — ٣٠٠ رسالة في الدقيقة كحدّ أعلى، لا يخنق المزوّد. */
@@ -31,6 +32,7 @@ type Claimed = {
   recipientEmail: string | null;
   recipientName: string | null;
   attempts: number;
+  nextAttemptAt: Date;
 };
 
 type Outcome = {
@@ -72,15 +74,12 @@ export class AnnouncementDispatcher {
       const claimed = await this.claim();
       if (!claimed.length) return 0;
 
-      const touched = new Set<string>();
       for (const [announcementId, rows] of groupBy(
         claimed,
         (row) => row.announcementId,
       )) {
-        touched.add(announcementId);
         await this.dispatchGroup(announcementId, rows);
       }
-      await this.refreshCounters([...touched]);
       return claimed.length;
     } catch (error) {
       this.logger.error(`تعذّرت معالجة صندوق بريد الإعلانات: ${String(error)}`);
@@ -141,18 +140,18 @@ export class AnnouncementDispatcher {
         distinct: ["announcementId"],
       });
       if (!expired.length) return;
-      await tx.announcementDelivery.updateMany({
-        where,
-        data: {
-          status: "FAILED",
-          lastError: "انقطع العامل أثناء الإرسال — ربما وصلت، فلم تُعَد",
-        },
-      });
-      // الحالة والعدّادات تُحفظ معاً، حتى إذا لم تُحجز أي رسالة جديدة بعدها.
-      await this.refreshCounters(
-        expired.map((row) => row.announcementId),
-        tx,
-      );
+      // ترتيب القفل ثابت حتى لا تتعطل معاملتان تستعيدان إعلانات متعددة.
+      for (const id of expired.map((row) => row.announcementId).sort()) {
+        await lockAnnouncementDeliveries(tx, id);
+        await tx.announcementDelivery.updateMany({
+          where: { ...where, announcementId: id },
+          data: {
+            status: "FAILED",
+            lastError: "انقطع العامل أثناء الإرسال — ربما وصلت، فلم تُعَد",
+          },
+        });
+        await refreshAnnouncementDeliveryCounters(tx, id);
+      }
     });
   }
 
@@ -161,7 +160,7 @@ export class AnnouncementDispatcher {
       UPDATE announcement_deliveries
          SET status = 'SENDING',
              attempts = attempts + 1,
-             "nextAttemptAt" = NOW() + (${LEASE_MS} * INTERVAL '1 millisecond'),
+             "nextAttemptAt" = date_trunc('milliseconds', NOW()) + (${LEASE_MS} * INTERVAL '1 millisecond'),
              "updatedAt" = NOW()
        WHERE id IN (
          SELECT id FROM announcement_deliveries
@@ -169,7 +168,7 @@ export class AnnouncementDispatcher {
           ORDER BY "createdAt", id
           FOR UPDATE SKIP LOCKED
           LIMIT ${BATCH})
-      RETURNING id, "announcementId", "userId", "recipientEmail", "recipientName", attempts`;
+      RETURNING id, "announcementId", "userId", "recipientEmail", "recipientName", attempts, "nextAttemptAt"`;
   }
 
   private async dispatchGroup(
@@ -234,19 +233,27 @@ export class AnnouncementDispatcher {
     }
 
     const now = new Date();
-    await Promise.all(
-      outcomes.map((outcome) =>
-        this.prisma.announcementDelivery.updateMany({
-          where: { id: outcome.id, status: "SENDING" },
+    const claimsById = new Map(rows.map((row) => [row.id, row]));
+    await this.prisma.$transaction(async (tx) => {
+      await lockAnnouncementDeliveries(tx, announcementId);
+      await Promise.all(outcomes.map((outcome) => {
+        const claim = claimsById.get(outcome.id)!;
+        return tx.announcementDelivery.updateMany({
+          // عامل قديم انتهى عقده لا يكتب فوق محاولة يدوية أحدث.
+          where: {
+            id: outcome.id, status: "SENDING",
+            attempts: claim.attempts, nextAttemptAt: claim.nextAttemptAt,
+          },
           data: {
             status: outcome.status,
             lastError: outcome.lastError,
             ...(outcome.status === "SENT" ? { sentAt: now } : {}),
             ...(outcome.retryAt ? { nextAttemptAt: outcome.retryAt } : {}),
           },
-        }),
-      ),
-    );
+        });
+      }));
+      await refreshAnnouncementDeliveryCounters(tx, announcementId);
+    });
   }
 
   private async sendOne(
@@ -332,28 +339,6 @@ export class AnnouncementDispatcher {
     };
   }
 
-  /** العدّادات تُحسب من الصندوق لا تُزاد — فلا تنحرف مع إعادة المحاولة. */
-  private async refreshCounters(
-    ids: string[],
-    db: Prisma.TransactionClient = this.prisma,
-  ): Promise<void> {
-    for (const id of ids) {
-      const counts = await db.announcementDelivery.groupBy({
-        by: ["status"],
-        where: { announcementId: id },
-        _count: { _all: true },
-      });
-      const count = (status: AnnouncementDeliveryStatus) =>
-        counts.find((row) => row.status === status)?._count._all ?? 0;
-      await db.announcement.updateMany({
-        where: { id },
-        data: {
-          emailedCount: count("SENT"),
-          emailFailedCount: count("FAILED"),
-        },
-      });
-    }
-  }
 }
 
 function groupBy<T>(rows: T[], key: (row: T) => string): Map<string, T[]> {

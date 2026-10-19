@@ -23,8 +23,10 @@ import { AnnouncementsService } from "./announcements.service";
 import { announcementPreviewCsp } from "./announcement-preview";
 import {
   AnnouncementAudiencePreviewDto,
+  AnnouncementDeliveriesQueryDto,
   CreateAnnouncementDto,
   PublishAnnouncementDto,
+  RetryAnnouncementDeliveriesDto,
   ScheduleAnnouncementDto,
   TestAnnouncementDto,
   UpdateAnnouncementDto,
@@ -100,6 +102,25 @@ export class AnnouncementsController {
   @Get("admin/:id")
   get(@Param("id", ParseUUIDPipe) id: string) {
     return this.announcements.getForAdmin(id);
+  }
+
+  @Roles(ROLES.ADMIN)
+  @Get("admin/:id/deliveries")
+  deliveries(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Query() query: AnnouncementDeliveriesQueryDto,
+  ) {
+    return this.announcements.deliveriesForAdmin(id, query);
+  }
+
+  @Roles(ROLES.ADMIN)
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  @Post("admin/:id/retry-deliveries")
+  retryDeliveries(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() dto: RetryAnnouncementDeliveriesDto,
+  ) {
+    return this.announcements.retryDeliveries(id, dto);
   }
 
   @Roles(ROLES.ADMIN)
