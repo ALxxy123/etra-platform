@@ -341,6 +341,7 @@ describeE2E('checkout lifecycle (database)', () => {
     await setMode('live');
     const [user, c] = await Promise.all([buyer(), course(100)]);
     const old = await checkout(user.id, c.id);
+    inspect.mockResolvedValueOnce({ status: 'ACTIVE', validUntil: at(TTL), amountCollected: 0 });
     await prisma.course.update({ where: { id: c.id }, data: { price: 500 } });
     await checkout(user.id, c.id);
 
@@ -449,6 +450,7 @@ describeE2E('checkout lifecycle (database)', () => {
     await setMode('live');
     const [user, c, limited] = await Promise.all([buyer(), course(), coupon({ maxRedemptions: 1 })]);
     const legacy = await legacyLink(user.id, c.id, limited.id);
+    inspect.mockResolvedValueOnce({ status: 'ACTIVE', validUntil: at(TTL), amountCollected: 0 });
 
     expect(await payments.expireStaleCheckouts(new Date())).toMatchObject({ deactivated: 1, closed: 0 });
     expect(deactivate).toHaveBeenCalledWith(legacy.moyasarPaymentId);
@@ -468,7 +470,7 @@ describeE2E('checkout lifecycle (database)', () => {
     const [user, c, limited] = await Promise.all([buyer(), course(), coupon({ maxRedemptions: 1 })]);
     const legacy = await legacyLink(user.id, c.id, limited.id);
     deactivate.mockResolvedValue({ status: 'UNKNOWN', validUntil: null, amountCollected: null });
-    inspect.mockResolvedValue({ status: 'ACTIVE', validUntil: null, amountCollected: 0 });
+    inspect.mockResolvedValue({ status: 'ACTIVE', validUntil: new Date('2099-01-01T00:00:00Z'), amountCollected: 0 });
 
     await payments.expireStaleCheckouts(new Date());
     await payments.expireStaleCheckouts(at(2 * GRACE));
@@ -498,6 +500,7 @@ describeE2E('checkout lifecycle (database)', () => {
     await setMode('live');
     const [user, c, limited] = await Promise.all([buyer(), course(), coupon({ maxRedemptions: 1 })]);
     const legacy = await legacyLink(user.id, c.id, limited.id);
+    inspect.mockResolvedValue({ status: 'ACTIVE', validUntil: new Date('2099-01-01T00:00:00Z'), amountCollected: 0 });
     deactivate.mockRejectedValue(new GatewayRequestRejectedError('link already completed'));
 
     await payments.expireStaleCheckouts(new Date());
@@ -672,7 +675,257 @@ describeE2E('checkout lifecycle (database)', () => {
     },
   );
 
+  it.each(['ACTIVE', 'COMPLETED'] as const)(
+    'a newer expired provider validity on final %s read invalidates old proof and earns its own grace',
+    async (status) => {
+      const [user, c, limited] = await Promise.all([buyer(), course(), coupon({ maxRedemptions: 1 })]);
+      const { payment } = await checkout(user.id, c.id, limited.code);
+      await payments.expireStaleCheckouts(at(TTL + MIN));
+      const firstProof = (await reload(payment.id)).linkDeactivatedAt!;
+      expect(firstProof).not.toBeNull();
+      const finalCheck = new Date(firstProof.getTime() + GRACE + MIN);
+      // The extended validity has already expired by the final read, but the
+      // old proof cannot cover payments begun during that extension.
+      const extendedExpiry = new Date(finalCheck.getTime() - MIN);
+      expect(extendedExpiry.getTime()).toBeGreaterThan(firstProof.getTime());
+      inspect.mockResolvedValue({ status, validUntil: extendedExpiry, amountCollected: 0 });
+      expect(await payments.expireStaleCheckouts(finalCheck)).toMatchObject({ closed: 0, deferred: 1 });
+      const invalidated = await reload(payment.id);
+      expect([invalidated.linkDeactivatedAt, invalidated.checkoutClosedAt]).toEqual([null, null]);
+      expect(invalidated.linkCheckLastError).toBe('newer_provider_expiry_at_release');
+      expect(invalidated.linkCheckNextAt).not.toBeNull();
+      expect(await slotFreeFor(limited.code, c.id)).toBe(false);
+
+      const reconfirmAt = new Date(invalidated.linkCheckNextAt!.getTime() + 1_000);
+      expect(await payments.expireStaleCheckouts(reconfirmAt)).toMatchObject({ confirmed: 1, closed: 0 });
+      const reconfirmed = await reload(payment.id);
+      expect(reconfirmed.linkDeactivatedAt).not.toBeNull();
+      expect(reconfirmed.linkDeactivatedAt!.getTime()).toBeGreaterThan(firstProof.getTime());
+      expect(reconfirmed.linkDeactivatedAt!.getTime()).toBeGreaterThanOrEqual(extendedExpiry.getTime());
+      expect(reconfirmed.checkoutClosedAt).toBeNull();
+      const freshGraceEnds = reconfirmed.linkDeactivatedAt!.getTime() + GRACE;
+      expect(await payments.expireStaleCheckouts(new Date(freshGraceEnds - MIN))).toMatchObject({ closed: 0 });
+      expect(await slotFreeFor(limited.code, c.id)).toBe(false);
+      inspect.mockClear();
+      expect(await payments.expireStaleCheckouts(new Date(freshGraceEnds + MIN))).toMatchObject({ closed: 1 });
+      expect(inspect).toHaveBeenCalledWith(payment.moyasarPaymentId);
+      expect((await reload(payment.id)).checkoutClosedAt).not.toBeNull();
+      expect(await slotFreeFor(limited.code, c.id)).toBe(true);
+      expect(deactivate).not.toHaveBeenCalled();
+    },
+  );
+
   // ───────────────────────── B3: error classes, fairness, single worker ─────────────────────────
+
+  it('COMPLETED with expired provider validity and exactly zero collected starts grace and releases only after a fresh zero read', async () => {
+    const [user, c, limited] = await Promise.all([buyer(), course(), coupon({ maxRedemptions: 1 })]);
+    const { payment } = await checkout(user.id, c.id, limited.code);
+    const expired: PaymentLinkState = {
+      status: 'COMPLETED', validUntil: payment.checkoutExpiresAt, amountCollected: 0,
+    };
+    inspect.mockResolvedValue(expired);
+    expect(await payments.expireStaleCheckouts(at(TTL + MIN))).toMatchObject({ confirmed: 1, closed: 0 });
+    const confirmed = await reload(payment.id);
+    expect(confirmed.linkDeactivatedAt).not.toBeNull();
+    expect(confirmed.linkDeactivationError).toBeNull();
+    expect(await slotFreeFor(limited.code, c.id)).toBe(false);
+    expect(deactivate).not.toHaveBeenCalled();
+    expect(inspect).toHaveBeenCalledTimes(1);
+
+    const graceEnds = confirmed.linkDeactivatedAt!.getTime() + GRACE;
+    expect(await payments.expireStaleCheckouts(new Date(graceEnds - 1))).toMatchObject({ closed: 0 });
+    expect(inspect).toHaveBeenCalledTimes(1);
+    expect(await slotFreeFor(limited.code, c.id)).toBe(false);
+    expect(await payments.expireStaleCheckouts(new Date(graceEnds + MIN))).toMatchObject({ closed: 1 });
+    expect(inspect).toHaveBeenCalledTimes(2);
+    expect((await reload(payment.id)).checkoutClosedAt).not.toBeNull();
+    expect(await slotFreeFor(limited.code, c.id)).toBe(true);
+    expect((await audits(payment.id)).map((row) => row.outcome)).toEqual(['confirmed_closed', 'released']);
+  });
+
+  it.each([
+    { label: 'positive collected amount', collected: 90, expiry: 'past' },
+    { label: 'unknown collected amount', collected: null, expiry: 'past' },
+    { label: 'future provider validity', collected: 0, expiry: 'future' },
+    { label: 'missing provider validity', collected: 0, expiry: 'missing' },
+  ] as const)('COMPLETED with $label never proves expiry or releases a coupon', async ({ collected, expiry }) => {
+    const [user, c, limited] = await Promise.all([buyer(), course(), coupon({ maxRedemptions: 1 })]);
+    const { payment } = await checkout(user.id, c.id, limited.code);
+    inspect.mockResolvedValue({
+      status: 'COMPLETED',
+      validUntil: expiry === 'past' ? payment.checkoutExpiresAt : expiry === 'future' ? at(7 * GRACE) : null,
+      amountCollected: collected,
+    });
+    await payments.expireStaleCheckouts(at(TTL + MIN));
+    await payments.expireStaleCheckouts(at(TTL + 2 * GRACE));
+    const retained = await reload(payment.id);
+    expect(retained.linkDeactivatedAt).toBeNull();
+    expect(retained.checkoutClosedAt).toBeNull();
+    expect(await slotFreeFor(limited.code, c.id)).toBe(false);
+    expect(deactivate).not.toHaveBeenCalled();
+    expect((await audits(payment.id)).some((row) => row.outcome === 'released')).toBe(false);
+    if (collected !== null && collected > 0) {
+      expect(retained.linkDeactivationError).not.toBeNull();
+    }
+  });
+
+  it.each([
+    { label: 'positive collection', collected: 90, expiry: 'past' },
+    { label: 'unknown collection', collected: null, expiry: 'past' },
+    { label: 'renewed provider validity', collected: 0, expiry: 'future' },
+    { label: 'missing provider validity', collected: 0, expiry: 'missing' },
+  ] as const)('a final COMPLETED read with $label invalidates earlier expiry proof and keeps the hold', async ({ collected, expiry }) => {
+    const [user, c, limited] = await Promise.all([buyer(), course(), coupon({ maxRedemptions: 1 })]);
+    const { payment } = await checkout(user.id, c.id, limited.code);
+    inspect.mockResolvedValue({ status: 'COMPLETED', validUntil: payment.checkoutExpiresAt, amountCollected: 0 });
+    await payments.expireStaleCheckouts(at(TTL + MIN));
+    const confirmed = await reload(payment.id);
+    expect(confirmed.linkDeactivatedAt).not.toBeNull();
+    inspect.mockResolvedValue({
+      status: 'COMPLETED',
+      validUntil: expiry === 'past' ? payment.checkoutExpiresAt : expiry === 'future' ? at(7 * GRACE) : null,
+      amountCollected: collected,
+    });
+    await payments.expireStaleCheckouts(new Date(confirmed.linkDeactivatedAt!.getTime() + GRACE + MIN));
+    const invalidated = await reload(payment.id);
+    expect(invalidated.checkoutClosedAt).toBeNull();
+    expect(invalidated.linkDeactivatedAt).toBeNull();
+    expect(await slotFreeFor(limited.code, c.id)).toBe(false);
+    expect(deactivate).not.toHaveBeenCalled();
+  });
+
+  it.each(['INACTIVE', 'ACTIVE', 'COMPLETED'] as const)(
+    'live reconciliation reads an already closed legacy %s link without PATCH',
+    async (status) => {
+      await setMode('live');
+      const [user, c, limited] = await Promise.all([buyer(), course(), coupon({ maxRedemptions: 1 })]);
+      const legacy = await legacyLink(user.id, c.id, limited.id);
+      inspect.mockResolvedValue({ status, validUntil: status === 'INACTIVE' ? null : at(-MIN), amountCollected: 0 });
+      await payments.expireStaleCheckouts(new Date());
+      expect(inspect).toHaveBeenCalledWith(legacy.moyasarPaymentId);
+      expect(deactivate).not.toHaveBeenCalled();
+      expect((await reload(legacy.id)).linkDeactivatedAt).not.toBeNull();
+      expect((await reload(legacy.id)).checkoutClosedAt).toBeNull();
+      expect(await slotFreeFor(limited.code, c.id)).toBe(false);
+    },
+  );
+
+  it('live reconciliation reviews positive collected money before attempting any PATCH', async () => {
+    await setMode('live');
+    const [user, c, limited] = await Promise.all([buyer(), course(), coupon({ maxRedemptions: 1 })]);
+    const legacy = await legacyLink(user.id, c.id, limited.id);
+    inspect.mockResolvedValue({ status: 'ACTIVE', validUntil: at(TTL), amountCollected: 90 });
+    await payments.expireStaleCheckouts(new Date());
+    expect(deactivate).not.toHaveBeenCalled();
+    const retained = await reload(legacy.id);
+    expect(retained.linkDeactivationError).not.toBeNull();
+    expect([retained.linkDeactivatedAt, retained.checkoutClosedAt]).toEqual([null, null]);
+    expect(await slotFreeFor(limited.code, c.id)).toBe(false);
+  });
+
+  it('PATCH 403 is reconciled by exactly one fresh COMPLETED zero expired read without pausing provider authentication', async () => {
+    await setMode('live');
+    const [user, c, limited] = await Promise.all([buyer(), course(), coupon({ maxRedemptions: 1 })]);
+    const legacy = await legacyLink(user.id, c.id, limited.id);
+    inspect.mockResolvedValueOnce({ status: 'ACTIVE', validUntil: at(TTL), amountCollected: 0 })
+      .mockResolvedValue({ status: 'COMPLETED', validUntil: at(-MIN), amountCollected: 0 });
+    deactivate.mockRejectedValueOnce(new GatewayRequestRejectedError('completed links cannot be modified', 403));
+    const now = new Date();
+    const result = await payments.expireStaleCheckouts(now);
+    expect(result).not.toHaveProperty('skipped');
+    expect(deactivate).toHaveBeenCalledTimes(1);
+    expect(inspect).toHaveBeenCalledTimes(2);
+    const confirmed = await reload(legacy.id);
+    expect(confirmed.linkDeactivatedAt).not.toBeNull();
+    expect(confirmed.linkDeactivationError).toBeNull();
+    expect(confirmed.checkoutClosedAt).toBeNull();
+    expect(await slotFreeFor(limited.code, c.id)).toBe(false);
+    expect(await prisma.setting.findUnique({ where: { key: 'internal.checkout.providerAuthPauseUntil' } })).toBeNull();
+    expect(notifyAdmins.mock.calls.some(([n]) => String(n.dedupeKey).startsWith('payment-provider:auth-incident'))).toBe(false);
+    expect(await payments.expireStaleCheckouts(new Date(confirmed.linkDeactivatedAt!.getTime() + GRACE + MIN)))
+      .toMatchObject({ closed: 1 });
+    expect(await slotFreeFor(limited.code, c.id)).toBe(true);
+    expect(deactivate).toHaveBeenCalledTimes(1);
+  });
+
+  it('a link expiring during PATCH 403 recovery uses the fresh wall clock and starts a fresh grace without an auth pause', async () => {
+    await setMode('live');
+    const [user, c, limited] = await Promise.all([buyer(), course(), coupon({ maxRedemptions: 1 })]);
+    const legacy = await legacyLink(user.id, c.id, limited.id);
+    const jobNow = new Date();
+    const providerExpiry = new Date(jobNow.getTime() + MIN);
+    let wallClock = jobNow.getTime();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => wallClock);
+    try {
+      inspect.mockResolvedValueOnce({ status: 'ACTIVE', validUntil: providerExpiry, amountCollected: 0 })
+        .mockResolvedValue({ status: 'COMPLETED', validUntil: providerExpiry, amountCollected: 0 });
+      deactivate.mockImplementationOnce(async () => {
+        // The provider expires the link while processing PATCH. The job's
+        // original timestamp is now stale when the fresh GET comes back.
+        wallClock = providerExpiry.getTime() + MIN;
+        throw new GatewayRequestRejectedError('link expired during modification', 403);
+      });
+      expect(await payments.expireStaleCheckouts(jobNow)).not.toHaveProperty('skipped');
+      expect(jobNow.getTime()).toBeLessThan(providerExpiry.getTime());
+      expect(providerExpiry.getTime()).toBeLessThan(wallClock);
+      expect(inspect).toHaveBeenCalledTimes(2);
+      expect(deactivate).toHaveBeenCalledTimes(1);
+      const confirmed = await reload(legacy.id);
+      expect(confirmed.linkDeactivatedAt?.getTime()).toBe(wallClock);
+      expect(confirmed.linkDeactivatedAt!.getTime()).toBeGreaterThanOrEqual(providerExpiry.getTime());
+      expect([confirmed.checkoutClosedAt, confirmed.linkDeactivationError]).toEqual([null, null]);
+      expect(await slotFreeFor(limited.code, c.id)).toBe(false);
+      expect(await prisma.setting.findUnique({ where: { key: 'internal.checkout.providerAuthPauseUntil' } })).toBeNull();
+      expect(notifyAdmins.mock.calls.some(([n]) => String(n.dedupeKey).startsWith('payment-provider:auth-incident'))).toBe(false);
+      expect(await payments.expireStaleCheckouts(new Date(wallClock + GRACE - 1))).toMatchObject({ closed: 0 });
+      expect(await slotFreeFor(limited.code, c.id)).toBe(false);
+      expect(inspect).toHaveBeenCalledTimes(2);
+      expect(deactivate).toHaveBeenCalledTimes(1);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it.each(['ACTIVE', 'UNKNOWN'] as const)(
+    'PATCH 403 followed by fresh %s retains the hold and preserves the auth incident pause',
+    async (status) => {
+      await setMode('live');
+      const [user, c, limited] = await Promise.all([buyer(), course(), coupon({ maxRedemptions: 1 })]);
+      const legacy = await legacyLink(user.id, c.id, limited.id);
+      inspect.mockResolvedValueOnce({ status: 'ACTIVE', validUntil: at(TTL), amountCollected: 0 })
+        .mockResolvedValue({ status, validUntil: status === 'ACTIVE' ? at(TTL) : null, amountCollected: status === 'ACTIVE' ? 0 : null });
+      deactivate.mockRejectedValueOnce(new GatewayRequestRejectedError('StreamPay 403', 403));
+      expect(await payments.expireStaleCheckouts(new Date())).toMatchObject({ skipped: 'integration_paused' });
+      expect(deactivate).toHaveBeenCalledTimes(1);
+      expect(inspect).toHaveBeenCalledTimes(2);
+      const retained = await reload(legacy.id);
+      expect([retained.linkDeactivatedAt, retained.checkoutClosedAt, retained.linkDeactivationError]).toEqual([null, null, null]);
+      expect(await slotFreeFor(limited.code, c.id)).toBe(false);
+      expect(await prisma.setting.findUnique({ where: { key: 'internal.checkout.providerAuthPauseUntil' } })).not.toBeNull();
+      expect(notifyAdmins.mock.calls.filter(([n]) => String(n.dedupeKey).startsWith('payment-provider:auth-incident'))).toHaveLength(1);
+    },
+  );
+
+  it.each(['initial inspection', 'inspection after PATCH 403'] as const)(
+    'a 403 on %s remains an auth incident and cannot establish closure',
+    async (stage) => {
+      await setMode('live');
+      const [user, c, limited] = await Promise.all([buyer(), course(), coupon({ maxRedemptions: 1 })]);
+      const legacy = await legacyLink(user.id, c.id, limited.id);
+      inspect.mockRejectedValue(new GatewayRequestRejectedError('inspect forbidden', 403));
+      if (stage === 'inspection after PATCH 403') {
+        inspect.mockResolvedValueOnce({ status: 'ACTIVE', validUntil: at(TTL), amountCollected: 0 });
+        deactivate.mockRejectedValueOnce(new GatewayRequestRejectedError('PATCH forbidden', 403));
+      }
+      expect(await payments.expireStaleCheckouts(new Date())).toMatchObject({ skipped: 'integration_paused' });
+      expect(deactivate).toHaveBeenCalledTimes(stage === 'initial inspection' ? 0 : 1);
+      expect(inspect).toHaveBeenCalledTimes(stage === 'initial inspection' ? 1 : 2);
+      const retained = await reload(legacy.id);
+      expect([retained.linkDeactivatedAt, retained.checkoutClosedAt, retained.linkDeactivationError]).toEqual([null, null, null]);
+      expect(await slotFreeFor(limited.code, c.id)).toBe(false);
+      expect(await prisma.setting.findUnique({ where: { key: 'internal.checkout.providerAuthPauseUntil' } })).not.toBeNull();
+    },
+  );
 
   it('a 404 is reconciled manually: flagged once, never re-selected, one summary alert — never read as "nothing collected"', async () => {
     const [user, c, limited] = await Promise.all([buyer(), course(), coupon({ maxRedemptions: 1 })]);

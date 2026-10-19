@@ -2,12 +2,35 @@ import { describe, expect, it } from 'vitest';
 import {
   LINK_CHECK_MAX_DELAY_MS,
   classifyProviderFailure,
+  confirmedLinkClosure,
   nextLinkCheckAt,
 } from './link-reconciliation';
 import {
   GatewayRequestRejectedError,
   GatewayUnavailableError,
 } from './providers/gateway-errors';
+import type { PaymentLinkState } from './providers/payment-provider.interface';
+
+describe('provider-confirmed closure', () => {
+  const now = new Date('2026-10-19T00:00:00Z');
+  const past = new Date(now.getTime() - 60_000);
+  const future = new Date(now.getTime() + 60_000);
+  it('accepts an elapsed COMPLETED link only with explicit zero collection', () => {
+    expect(confirmedLinkClosure({ status: 'COMPLETED', validUntil: past, amountCollected: 0 }, now)).toEqual(past);
+  });
+  it.each([
+    ['COMPLETED', past, 1], ['COMPLETED', past, null],
+    ['COMPLETED', null, 0], ['COMPLETED', future, 0],
+    ['COMPLETED', new Date('invalid'), 0], ['UNKNOWN', past, 0],
+    ['ACTIVE', future, 0], ['INACTIVE', null, 1],
+  ] as const)('does not infer closure from %s/%s/%s', (status, validUntil, amountCollected) => {
+    expect(confirmedLinkClosure({ status, validUntil, amountCollected } as PaymentLinkState, now)).toBeNull();
+  });
+  it('preserves INACTIVE and elapsed ACTIVE proof; collection is checked separately before release', () => {
+    expect(confirmedLinkClosure({ status: 'INACTIVE', validUntil: null, amountCollected: null }, now)).toEqual(now);
+    expect(confirmedLinkClosure({ status: 'ACTIVE', validUntil: past, amountCollected: 0 }, now)).toEqual(past);
+  });
+});
 
 describe('provider failure classification (B3)', () => {
   it.each([

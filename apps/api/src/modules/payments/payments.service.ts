@@ -71,6 +71,7 @@ import {
   LINK_CHECK_ESCALATE_AFTER,
   ProviderAuthIncident,
   classifyProviderFailure,
+  confirmedLinkClosure,
   nextLinkCheckAt,
 } from "./link-reconciliation";
 import {
@@ -2436,33 +2437,63 @@ export class PaymentsService {
       return false;
     }
     const base = linkAuditBase(payment, "live", "deactivate");
-    let state: PaymentLinkState;
+    let state: PaymentLinkState = { status: "UNKNOWN", validUntil: null, amountCollected: null };
+    let alreadyClosed = false;
+    let confirmedAt = now;
     try {
-      state = await gateway.deactivatePaymentLink(payment.moyasarPaymentId);
-      if (state.status !== "INACTIVE" && gateway.inspectPaymentLink) {
+      if (gateway.inspectPaymentLink) {
         state = await gateway.inspectPaymentLink(payment.moyasarPaymentId);
+        alreadyClosed = confirmedLinkClosure(state, now) !== null;
+        if ((state.amountCollected ?? 0) > 0 || (state.status === "COMPLETED" && !alreadyClosed)) {
+          await this.checkouts.audit({ ...base, outcome: "collected_at_provider", providerStatus: state.status, amountCollected: state.amountCollected });
+          await this.flagForReview(payment, "completed_at_provider", "الرابط مكتمل دون دليل انتهاء غير محصّل، أو عليه مال محصّل", tally);
+          return false;
+        }
+        if (!alreadyClosed && state.status === "UNKNOWN") {
+          await this.deferLinkCheck(payment, base, "unverified_state_before_deactivation", now, tally);
+          return false;
+        }
+      }
+      if (!alreadyClosed) {
+        try {
+          state = await gateway.deactivatePaymentLink(payment.moyasarPaymentId);
+        } catch (error) {
+          // The link can expire between GET and PATCH. A 403 alone proves
+          // nothing; only a fresh authenticated read can resolve that race.
+          if (!(error instanceof GatewayRequestRejectedError) || error.status !== 403 || !gateway.inspectPaymentLink) throw error;
+          const fresh = await gateway.inspectPaymentLink(payment.moyasarPaymentId);
+          confirmedAt = new Date(Math.max(now.getTime(), Date.now()));
+          alreadyClosed = confirmedLinkClosure(fresh, confirmedAt) !== null;
+          if (!alreadyClosed && !((fresh.amountCollected ?? 0) > 0)) throw error;
+          state = fresh;
+        }
+        if (state.status !== "INACTIVE" && !alreadyClosed && gateway.inspectPaymentLink) {
+          state = await gateway.inspectPaymentLink(payment.moyasarPaymentId);
+          alreadyClosed = confirmedLinkClosure(state, now) !== null;
+        }
       }
     } catch (error) {
       await this.onProviderFailure(payment, base, error, now, tally, "rejected_by_gateway");
       return false;
     }
-    if (state.status === "COMPLETED" || (state.amountCollected ?? 0) > 0) {
+    if ((state.status === "COMPLETED" && !alreadyClosed) || (state.amountCollected ?? 0) > 0) {
       await this.checkouts.audit({ ...base, outcome: "collected_at_provider", providerStatus: state.status, amountCollected: state.amountCollected });
       await this.flagForReview(payment, "completed_at_provider", "الرابط مكتمل لدى البوابة أو عليه مال محصَّل", tally);
       return false;
     }
-    if (state.status !== "INACTIVE") {
+    if (state.status !== "INACTIVE" && !alreadyClosed) {
       // أُرسل الطلب ولم تؤكّد البوابة الحالة: لا شيء يُعدّ موقوفاً.
       await this.deferLinkCheck(payment, base, `unconfirmed_deactivation status=${state.status}`, now, tally);
       return false;
     }
-    const recorded = await this.recordLinkClosed(payment.id, now);
+    const recorded = await this.recordLinkClosed(payment.id, new Date(Math.max(confirmedAt.getTime(), Date.now())));
     await this.checkouts.audit({
       ...base,
-      outcome: recorded ? "deactivated" : "deactivated_already_settled",
+      outcome: recorded ? (alreadyClosed ? "confirmed_closed" : "deactivated") : "deactivated_already_settled",
       providerStatus: state.status,
     });
-    return recorded;
+    if (recorded && alreadyClosed && tally) tally.result.confirmed += 1;
+    return recorded && !alreadyClosed;
   }
 
   /** قراءةٌ فقط: رابطٌ انقضى `valid_until` الذي أرسلناه — هل تؤكّد البوابة ذلك صراحةً؟ */
@@ -2483,12 +2514,13 @@ export class PaymentsService {
       return false;
     }
     const audited = { ...base, providerStatus: state.status, amountCollected: state.amountCollected };
-    if (state.status === "COMPLETED" || (state.amountCollected ?? 0) > 0) {
+    const closure = confirmedLinkClosure(state, now);
+    if ((state.status === "COMPLETED" && !closure) || (state.amountCollected ?? 0) > 0) {
       await this.checkouts.audit({ ...audited, outcome: "collected_at_provider" });
       await this.flagForReview(payment, "collected_at_provider", "مال محصَّل على رابط منتهٍ بلا تسوية", tally);
       return false;
     }
-    let closedAt: Date | null = null;
+    let closedAt: Date | null = state.status === "COMPLETED" && closure ? now : null;
     if (state.status === "INACTIVE") {
       closedAt = now;
     } else if (state.status === "ACTIVE" && state.validUntil) {
@@ -2740,21 +2772,30 @@ export class PaymentsService {
       }
       collected = state.amountCollected;
       providerStatus = state.status;
-      if ((collected ?? 0) > 0 || providerStatus === "COMPLETED") {
-        await this.checkouts.audit({ ...base, outcome: "collected_at_provider", providerStatus, amountCollected: collected });
-        await this.flagForReview(payment, "collected_at_provider", "مال محصَّل على الرابط بلا تسوية عندنا", tally);
-        return false;
-      }
-      const stillClosed = state.status === "INACTIVE" ||
-        (state.status === "ACTIVE" && state.validUntil !== null && state.validUntil.getTime() <= now.getTime());
-      if (!stillClosed) {
-        // A changed/unverifiable final state invalidates the old confirmation.
-        // A later closure must earn a fresh grace period; the old timestamp
-        // cannot cover payments started after a provider reactivation.
+      const closure = confirmedLinkClosure(state, now);
+      const newerExpiry = closure !== null && state.status !== "INACTIVE" &&
+        state.validUntil !== null && payment.linkDeactivatedAt !== null &&
+        state.validUntil.getTime() > payment.linkDeactivatedAt.getTime();
+      if (!closure || newerExpiry) {
         await this.prisma.payment.updateMany({
           where: { id: payment.id, status: { in: ["PENDING", "FAILED"] }, checkoutClosedAt: null },
           data: { linkDeactivatedAt: null },
         });
+      }
+      if (newerExpiry) {
+        await this.deferLinkCheck(payment, { ...base, providerStatus }, "newer_provider_expiry_at_release", now, tally);
+        return false;
+      }
+      if ((collected ?? 0) > 0 || (providerStatus === "COMPLETED" && !closure)) {
+        await this.checkouts.audit({ ...base, outcome: "collected_at_provider", providerStatus, amountCollected: collected });
+        await this.flagForReview(payment, "collected_at_provider", "مال محصَّل على الرابط بلا تسوية عندنا", tally);
+        return false;
+      }
+      const stillClosed = closure !== null;
+      if (!stillClosed) {
+        // A changed/unverifiable final state invalidates the old confirmation.
+        // A later closure must earn a fresh grace period; the old timestamp
+        // cannot cover payments started after a provider reactivation.
         await this.deferLinkCheck(payment, { ...base, providerStatus }, "unverified_closure_at_release", now, tally);
         return false;
       }
