@@ -4,6 +4,10 @@ import {
   AnnouncementsService,
   announcementState,
 } from "./announcements.service";
+import {
+  announcementDeliveriesQuerySchema,
+  retryAnnouncementDeliveriesSchema,
+} from "./dto/announcement.dto";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const NOW = new Date("2026-09-29T10:00:00Z");
@@ -57,6 +61,7 @@ describe("AnnouncementsService", () => {
   beforeEach(() => {
     process.env.WEB_ORIGIN = "https://etra.sa";
     prisma = {
+      $queryRaw: vi.fn().mockResolvedValue([]),
       announcement: {
         findMany: vi.fn().mockResolvedValue([]),
         findUnique: vi.fn().mockResolvedValue(announcement()),
@@ -76,6 +81,9 @@ describe("AnnouncementsService", () => {
       notification: { createMany: vi.fn().mockResolvedValue({ count: 3 }) },
       announcementDelivery: {
         createMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         groupBy: vi.fn().mockResolvedValue([]),
       },
       $transaction: vi.fn(async (work: (tx: any) => unknown) => work(prisma)),
@@ -95,6 +103,124 @@ describe("AnnouncementsService", () => {
 
   afterEach(() => {
     process.env.WEB_ORIGIN = previousOrigin;
+  });
+
+  describe("delivery report and manual retry", () => {
+    const id = announcement().id;
+    const deliveryId = "22222222-2222-4222-8222-222222222222";
+    const acknowledged = { acknowledgePossibleDuplicates: true as const };
+
+    it("validates filters, bounded paging and explicit retry acknowledgement", () => {
+      expect(announcementDeliveriesQuerySchema.parse({})).toEqual({
+        status: "FAILED", search: "", page: 1,
+      });
+      expect(announcementDeliveriesQuerySchema.parse({ page: "2", search: " Sara " }))
+        .toMatchObject({ page: 2, search: "Sara" });
+      for (const query of [
+        { status: "UNKNOWN" }, { page: "0" }, { page: "1.5" },
+        { page: "1000001" }, { page: "no" }, { search: "x".repeat(201) },
+        { status: ["SENT", "FAILED"] }, { pageSize: "50000" },
+      ]) expect(announcementDeliveriesQuerySchema.safeParse(query).success).toBe(false);
+      for (const body of [
+        {}, { acknowledgePossibleDuplicates: false },
+        { ...acknowledged, deliveryIds: [] },
+        { ...acknowledged, deliveryIds: ["bad"] },
+        { ...acknowledged, deliveryIds: [deliveryId, deliveryId] },
+        { ...acknowledged, deliveryIds: Array(501).fill(deliveryId) },
+        { ...acknowledged, announcementId: "another" },
+      ]) expect(retryAnnouncementDeliveriesSchema.safeParse(body).success).toBe(false);
+      expect(retryAnnouncementDeliveriesSchema.parse(acknowledged)).toEqual(acknowledged);
+    });
+
+    it("lists external snapshots and internal contact names with scoped search and global counts", async () => {
+      const base = { status: "FAILED", attempts: 3, lastError: "رفض المزوّد", sentAt: null, updatedAt: NOW };
+      prisma.announcementDelivery.findMany.mockResolvedValue([
+        { ...base, id: "external", recipientEmail: "external@example.com", recipientName: "سارة", user: null },
+        { ...base, id: "internal", recipientEmail: null, recipientName: null, user: { email: "user@example.com", fullName: "نورة" } },
+      ]);
+      prisma.announcementDelivery.count.mockResolvedValue(2);
+      prisma.announcementDelivery.groupBy.mockResolvedValue([
+        { status: "FAILED", _count: { _all: 7 } },
+        { status: "SENT", _count: { _all: 9 } },
+      ]);
+      const report = await service.deliveriesForAdmin(id, { status: "FAILED", search: "example", page: 2 });
+      expect(report).toMatchObject({
+        total: 2, page: 2, pageSize: 50,
+        counts: { FAILED: 7, SENT: 9, PENDING: 0, SENDING: 0, SKIPPED: 0 },
+        items: [
+          { id: "external", email: "external@example.com", name: "سارة" },
+          { id: "internal", email: "user@example.com", name: "نورة" },
+        ],
+      });
+      const listing = prisma.announcementDelivery.findMany.mock.calls[0][0];
+      expect(listing).toMatchObject({ where: { announcementId: id, status: "FAILED" }, skip: 50, take: 50 });
+      expect(listing.where.OR).toHaveLength(4);
+      expect(prisma.announcementDelivery.count).toHaveBeenCalledWith({ where: listing.where });
+      expect(prisma.announcementDelivery.groupBy).toHaveBeenCalledWith({
+        by: ["status"], where: { announcementId: id }, _count: { _all: true },
+      });
+      expect(prisma.$transaction.mock.calls[0][1]).toEqual({ isolationLevel: "RepeatableRead" });
+    });
+
+    it("ALL lists every delivery state and missing announcements return not found", async () => {
+      await service.deliveriesForAdmin(id, { status: "ALL", search: "", page: 1 });
+      expect(prisma.announcementDelivery.findMany.mock.calls[0][0].where).toEqual({ announcementId: id });
+      prisma.announcement.findUnique.mockResolvedValue(null);
+      await expect(service.deliveriesForAdmin(id, { status: "ALL", search: "", page: 1 }))
+        .rejects.toThrow("الإعلان غير موجود");
+    });
+
+    it("requeues selected failed rows atomically without changing original queue total", async () => {
+      prisma.announcement.findUnique.mockResolvedValue(announcement({ isPublished: true }));
+      prisma.announcementDelivery.groupBy.mockResolvedValue([
+        { status: "FAILED", _count: { _all: 2 } }, { status: "SENT", _count: { _all: 5 } },
+      ]);
+      await expect(service.retryDeliveries(id, { ...acknowledged, deliveryIds: [deliveryId] })).resolves.toEqual({ queued: 1 });
+      expect(prisma.announcementDelivery.updateMany).toHaveBeenCalledWith({
+        where: { announcementId: id, status: "FAILED", id: { in: [deliveryId] } },
+        data: { status: "PENDING", attempts: 0, nextAttemptAt: expect.any(Date) },
+      });
+      expect(prisma.announcement.updateMany).toHaveBeenCalledWith({
+        where: { id }, data: { emailedCount: 5, emailFailedCount: 2 },
+      });
+      expect(prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        prisma.announcementDelivery.updateMany.mock.invocationCallOrder[0],
+      );
+      expect(mail.send).not.toHaveBeenCalled();
+      expect(prisma.announcementDelivery.createMany).not.toHaveBeenCalled();
+    });
+
+    it("concurrent and repeated retries touch only same-campaign FAILED rows", async () => {
+      prisma.announcement.findUnique.mockResolvedValue(announcement({ isPublished: true }));
+      const rows = [
+        ...["FAILED", "PENDING", "SENDING", "SENT", "SKIPPED"].map((status, index) => ({ id: String(index), announcementId: id, status })),
+        { id: "foreign", announcementId: "another", status: "FAILED" },
+      ];
+      prisma.announcementDelivery.updateMany.mockImplementation(async ({ where, data }: any) => {
+        const matching = rows.filter((row) => row.announcementId === where.announcementId && row.status === where.status);
+        for (const row of matching) row.status = data.status;
+        return { count: matching.length };
+      });
+      const results = await Promise.all([
+        service.retryDeliveries(id, acknowledged), service.retryDeliveries(id, acknowledged),
+      ]);
+      expect(results.map((result) => result.queued).sort()).toEqual([0, 1]);
+      await expect(service.retryDeliveries(id, acknowledged)).resolves.toEqual({ queued: 0 });
+      expect(rows.map((row) => row.status)).toEqual(["PENDING", "PENDING", "SENDING", "SENT", "SKIPPED", "FAILED"]);
+      expect(prisma.announcementDelivery.updateMany.mock.calls[0][0].where).toEqual({ announcementId: id, status: "FAILED" });
+    });
+
+    it("requires a published email announcement and configured provider", async () => {
+      for (const overrides of [{ isPublished: false }, { isPublished: true, sendEmail: false }]) {
+        prisma.announcement.findUnique.mockResolvedValue(announcement(overrides));
+        await expect(service.retryDeliveries(id, acknowledged)).rejects.toBeInstanceOf(BadRequestException);
+      }
+      prisma.announcement.findUnique.mockResolvedValue(null);
+      await expect(service.retryDeliveries(id, acknowledged)).rejects.toThrow("الإعلان غير موجود");
+      mail.isConfigured = false;
+      await expect(service.retryDeliveries(id, acknowledged)).rejects.toThrow("مزوّد البريد غير مضبوط");
+      expect(prisma.announcementDelivery.updateMany).not.toHaveBeenCalled();
+    });
   });
 
   describe("external Excel audience", () => {

@@ -15,7 +15,7 @@ const ANN = {
 };
 
 function claimed(userId: string, attempts = 1) {
-  return { id: `d-${userId}`, announcementId: "ann", userId, attempts };
+  return { id: `d-${userId}`, announcementId: "ann", userId, attempts, nextAttemptAt: NOW };
 }
 
 describe("AnnouncementDispatcher", () => {
@@ -116,6 +116,7 @@ describe("AnnouncementDispatcher", () => {
         recipientEmail: "new@example.com",
         recipientName: "سارة",
         attempts: 1,
+        nextAttemptAt: NOW,
       },
       {
         id: "external-stop",
@@ -124,6 +125,7 @@ describe("AnnouncementDispatcher", () => {
         recipientEmail: "stopped@example.com",
         recipientName: "خالد",
         attempts: 1,
+        nextAttemptAt: NOW,
       },
     ]);
     await expect(dispatcher.process()).resolves.toBe(2);
@@ -183,6 +185,43 @@ describe("AnnouncementDispatcher", () => {
     mail.isConfigured = false;
     await expect(dispatcher.process()).resolves.toBe(0);
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it("saves outcomes and refreshed counters after the shared campaign lock", async () => {
+    prisma.$queryRaw.mockResolvedValue([claimed("ok")]);
+    await dispatcher.process();
+    expect(prisma.$queryRaw.mock.calls.some((call: any[]) =>
+      call[0].join("").includes("date_trunc('milliseconds', NOW())"),
+    )).toBe(true);
+    const lockIndex = prisma.$queryRaw.mock.calls.findIndex((call: any[]) =>
+      call[0].join("").includes("FROM announcements"),
+    );
+    expect(lockIndex).toBeGreaterThan(-1);
+    expect(prisma.$queryRaw.mock.invocationCallOrder[lockIndex]).toBeLessThan(
+      prisma.announcementDelivery.updateMany.mock.invocationCallOrder[0],
+    );
+    expect(prisma.announcementDelivery.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "d-ok", status: "SENDING", attempts: 1, nextAttemptAt: NOW },
+    }));
+    expect(prisma.announcementDelivery.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+      prisma.announcementDelivery.groupBy.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("a late outcome cannot overwrite a newly claimed manual retry", async () => {
+    prisma.$queryRaw.mockResolvedValue([claimed("ok")]);
+    const newerLease = new Date(NOW.getTime() + 10_000);
+    const current = { status: "SENDING", attempts: 1, nextAttemptAt: newerLease };
+    prisma.announcementDelivery.updateMany.mockImplementation(async ({ where, data }: any) => {
+      if (where.status === current.status && where.attempts === current.attempts &&
+          where.nextAttemptAt?.getTime() === current.nextAttemptAt.getTime()) {
+        Object.assign(current, data);
+        return { count: 1 };
+      }
+      return { count: 0 };
+    });
+    await expect(dispatcher.process()).resolves.toBe(1);
+    expect(current).toEqual({ status: "SENDING", attempts: 1, nextAttemptAt: newerLease });
   });
 
   it("يحدّث عدّاد الرسائل المستعادة حتى مع صندوق انتظار فارغ", async () => {
