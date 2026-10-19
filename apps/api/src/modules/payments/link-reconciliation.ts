@@ -2,6 +2,21 @@ import {
   GatewayRequestRejectedError,
   GatewayUnavailableError,
 } from './providers/gateway-errors';
+import type { PaymentLinkState } from './providers/payment-provider.interface';
+
+/**
+ * COMPLETED is also returned for a naturally expired, unpaid StreamPay link.
+ * It proves closure only with an elapsed provider expiry and explicit zero
+ * collection. Missing/future expiry or unknown collection never qualify.
+ */
+export function confirmedLinkClosure(state: PaymentLinkState, now: Date): Date | null {
+  if ((state.amountCollected ?? 0) > 0) return null;
+  if (state.status === 'INACTIVE') return now;
+  const expiry = state.validUntil;
+  if (!expiry || !Number.isFinite(expiry.getTime()) || expiry.getTime() > now.getTime()) return null;
+  if (state.status === 'ACTIVE' || (state.status === 'COMPLETED' && state.amountCollected === 0)) return expiry;
+  return null;
+}
 
 /**
  * How a provider failure affects one payment link's reconciliation.
