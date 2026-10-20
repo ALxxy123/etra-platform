@@ -1,0 +1,27 @@
+# Dedicated synthetic sandbox only. Never combine with the normal compose file.
+name: etra-ai-support-sandbox
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: etra_ai_sandbox
+      POSTGRES_PASSWORD: local-synthetic-only-password
+      POSTGRES_DB: etra_ai_support_sandbox
+    ports:
+      - '127.0.0.1:55432:5432'
+    volumes:
+      - sandbox_data:/var/lib/postgresql
+    networks:
+      - sandbox
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'etra_ai_sandbox', '-d', 'etra_ai_support_sandbox']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+networks:
+  # Not `internal`: Docker does not publish host ports for internal networks.
+  # Host exposure is still limited to 127.0.0.1:55432 on the db service.
+  sandbox: {}
+volumes:
+  sandbox_data:
+    name: etra_ai_support_sandbox_data

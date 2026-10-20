@@ -53,6 +53,11 @@ jobs:
       - name: Test
         run: pnpm test
 
+      # اختبارات node:test لحزام صندوق المساعد لا يجمعها vitest. بلا شبكة ولا قاعدة
+      # ولا أسرار: تفحص حدود الأمان والسيناريوهات التركيبية وقواعد التقييم فقط.
+      - name: AI Support sandbox harness (node:test)
+        run: node --test scripts/ai-support-sandbox.test.mjs scripts/ai-support-sandbox-eval.test.mjs
+
       - name: Build API
         run: pnpm --filter @etra/api build
 
