@@ -14,6 +14,36 @@ export const envSchema = z.object({
   // `sslmode=no-verify`. انظر `database/database-tls.ts`.
   DATABASE_CA_CERT: z.string().optional(),
 
+  // مساعد خدمة العملاء الداخلي — مغلق افتراضياً ولا يرسل واتساب.
+  AI_SUPPORT_MODE: z.enum(['off', 'test']).default('off'),
+  OPENROUTER_API_KEY: z.preprocess(
+    (value) => (typeof value === 'string' && !value.trim() ? undefined : value),
+    z.string().trim().min(10).optional(),
+  ),
+  OPENROUTER_MODEL: z
+    .enum(['openai/gpt-4.1-mini'])
+    .default('openai/gpt-4.1-mini'),
+  AI_SUPPORT_MAX_COMPLETION_TOKENS: z.coerce
+    .number()
+    .int()
+    .min(128)
+    .max(1000)
+    .default(500),
+  AI_SUPPORT_MAX_TOOL_CALLS: z.coerce.number().int().min(1).max(5).default(3),
+  AI_SUPPORT_MAX_TURNS: z.coerce.number().int().min(2).max(4).default(3),
+  AI_SUPPORT_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1000)
+    .max(30_000)
+    .default(15_000),
+  AI_SUPPORT_CONVERSATION_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1000)
+    .max(60_000)
+    .default(30_000),
+
   // Auth
   JWT_ACCESS_SECRET: z.string().min(16),
   // تاريخي: كانت رموز التجديد JWT. اليوم رموز التجديد عشوائية مُخزَّنة
@@ -212,6 +242,21 @@ export function validateEnv(config: Record<string, unknown>): Env {
         2,
       )}`,
     );
+  }
+
+  /*
+   * وضع تجربة المساعد داخلي: يستدعي مزوداً مدفوعاً ويجيب من كتالوج حيّ. المخطط
+   * يملأ NODE_ENV الغائب بـ`development`، فنفحص القيمة الأصلية المعلنة: لا يُقبل
+   * `test` إلا مع `NODE_ENV=development` أو `test` صريحاً، فيسقط الغياب والفراغ
+   * والإنتاج بلا متغيّر استثناء. التفعيل المراقَب مرحلة لاحقة منفصلة.
+   */
+  if (parsed.data.AI_SUPPORT_MODE === 'test') {
+    const declared = config.NODE_ENV;
+    if (declared !== 'development' && declared !== 'test') {
+      throw new Error(
+        '❌ Invalid environment variables:\nAI_SUPPORT_MODE=test requires NODE_ENV to be explicitly "development" or "test"',
+      );
+    }
   }
 
   if (parsed.data.NODE_ENV === 'production') {
