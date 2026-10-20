@@ -9,6 +9,7 @@ import {
 import * as Sentry from '@sentry/nestjs';
 import type { Request, Response } from 'express';
 import { sentryEnabled } from '../../instrument';
+import { monitoringRequestUrl } from '../../sentry-scrub';
 
 /**
  * أخطاء القاعدة المعروفة → ردود مفهومة.
@@ -72,7 +73,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     if (status >= 500) {
       this.logger.error(
-        `${request.method} ${request.url}`,
+        `${request.method} ${monitoringRequestUrl(request.url)}`,
         exception instanceof Error ? exception.stack : String(exception),
       );
       // ٥xx فقط: أخطاء المدخلات (4xx) سلوك متوقّع، وإرسالها يُغرق التنبيهات
@@ -83,7 +84,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     response.status(status).json({
       success: false,
       statusCode: status,
-      path: request.url,
+      path: monitoringRequestUrl(request.url),
       timestamp: new Date().toISOString(),
       error: message,
     });
@@ -103,7 +104,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       Sentry.withScope((scope) => {
         scope.setContext('request', {
           method: request.method,
-          url: request.url,
+          url: monitoringRequestUrl(request.url),
         });
         if (user?.id) scope.setUser({ id: user.id });
         if (user?.role) scope.setTag('role', user.role);
