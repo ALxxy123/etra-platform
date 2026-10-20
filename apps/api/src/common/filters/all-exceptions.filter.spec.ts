@@ -1,4 +1,9 @@
-import { BadRequestException, HttpStatus } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpStatus,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import type { ArgumentsHost } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { AllExceptionsFilter } from './all-exceptions.filter';
@@ -6,11 +11,11 @@ import { AllExceptionsFilter } from './all-exceptions.filter';
 /**
  * مضيف طلب مصغَّر: يكفي المرشِّح منه الطلب والاستجابة.
  */
-function host() {
+function host(url = '/api/courses') {
   const json = vi.fn();
   const status = vi.fn().mockReturnValue({ json });
   const response = { status };
-  const request = { method: 'POST', url: '/api/courses' };
+  const request = { method: 'POST', url };
 
   return {
     json,
@@ -31,6 +36,24 @@ function prismaError(code: string) {
 
 describe('AllExceptionsFilter — أخطاء القاعدة المعروفة', () => {
   const filter = new AllExceptionsFilter();
+
+  it('keeps sandbox query content out of error logs and error response paths', () => {
+    const log = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+    try {
+      const ctx = host(
+        '/API/Admin/AI-Support/TEST/?question=private-person@example.test',
+      );
+      filter.catch(new ServiceUnavailableException('safe fallback'), ctx.host);
+      expect(JSON.stringify(log.mock.calls)).not.toContain('private-person');
+      expect(ctx.json).toHaveBeenCalledWith(
+        expect.objectContaining({ path: '/api/admin/ai-support/test' }),
+      );
+    } finally {
+      log.mockRestore();
+    }
+  });
 
   it.each([
     ['P2002', HttpStatus.CONFLICT, 'القيمة مستخدمة مسبقاً'],
