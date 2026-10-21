@@ -3710,3 +3710,134 @@ model GuidanceWaitlistEntry {
   @@index([trackId, status, createdAt])
   @@map("guidance_waitlist_entries")
 }
+
+// ============================================================================
+// قاعدة المعرفة لمساعد الدعم (المرحلة 3B) — إضافية بالكامل، لا تمسّ أي جدول قائم
+// ============================================================================
+// المبادئ: معرفة عامة معتمدة فقط (لا بيانات حسابات)، هوية الموضوع (key, locale)،
+// كل نص له مصدر وبصمة محتوى ومراجعة بشرية قبل أن يصير قابلاً للاستعمال في إجابة،
+// ولا يُنشر شيء تلقائياً من المزامنة. الأسعار والمواعيد والمقاعد ليست هنا أبداً:
+// مصدرها الكتالوج الحي للقراءة فقط (المرحلة 3C).
+
+enum KnowledgeCategory {
+  CONTACT
+  COMPANY
+  POLICY_LEGAL
+  POLICY_FINANCIAL
+  PROCESS
+  FAQ
+  SERVICE
+}
+
+/// يُشتق من الفئة: سياسات المال والنظام لا تُجاب من نص قديم أو متعارض أبداً.
+enum KnowledgeSensitivity {
+  PUBLIC_INFO
+  FINANCIAL_LEGAL
+}
+
+enum KnowledgeRevisionStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  PUBLISHED
+  SUPERSEDED
+  REJECTED
+  ARCHIVED
+}
+
+enum KnowledgeSourceKind {
+  MANUAL
+  PUBLIC_SITE_SYNC
+  REPOSITORY_EXTRACT
+}
+
+enum KnowledgeAuditAction {
+  DRAFT_CREATED
+  SUBMITTED
+  APPROVED
+  REJECTED
+  PUBLISHED
+  ARCHIVED
+  SOURCE_VERIFIED
+  SOURCE_CHANGED
+  SYNC_SKIPPED
+}
+
+/// هوية الموضوع: (key, locale). لا يوجد key فريد وحده — الموضوع نفسه يحيا بلغتين.
+model KnowledgeEntry {
+  id                  String               @id @default(uuid()) @db.Uuid
+  key                 String
+  locale              String               @default("ar")
+  category            KnowledgeCategory
+  sensitivity         KnowledgeSensitivity
+  /// النسخة المنشورة الحالية؛ فريدة فلا تُنشر نسختان لموضوع واحد.
+  publishedRevisionId String?              @unique @db.Uuid
+  /// يُضبط عندما يختلف المصدر العام عن المنشور، ويُمسح حين يُنشر ما يطابقه.
+  divergedAt          DateTime?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  revisions         KnowledgeRevision[]   @relation("EntryRevisions")
+  publishedRevision KnowledgeRevision?    @relation("EntryPublished", fields: [publishedRevisionId], references: [id], onDelete: SetNull)
+  auditEvents       KnowledgeAuditEvent[]
+
+  @@unique([key, locale])
+  @@index([category, locale])
+  @@map("knowledge_entries")
+}
+
+model KnowledgeRevision {
+  id                String                  @id @default(uuid()) @db.Uuid
+  entryId           String                  @db.Uuid
+  version           Int
+  title             String
+  /// نصّ عادي فقط (بلا HTML) — يُنظَّف عند الإنشاء.
+  body              String
+  sourceKind        KnowledgeSourceKind
+  /// رابط الصفحة العامة على etra.sa التي نُقل منها النص (إن وُجد).
+  sourceUrl         String?
+  /// مرجع داخلي للمصدر (مسار ملف أو معرّف قسم) — للتتبّع لا للعرض.
+  sourceRef         String?
+  contentHash       String
+  status            KnowledgeRevisionStatus @default(DRAFT)
+  /// معرّف المستخدم الكاتب؛ null = النظام (استخراج/مزامنة).
+  authorId          String?                 @db.Uuid
+  approvedById      String?                 @db.Uuid
+  approvedAt        DateTime?
+  publishedAt       DateTime?
+  /// آخر مرة تحقّق فيها إنسان (أو جلب حيّ من etra.sa) من هذا المحتوى. NULL = لم يُتحقَّق منه قط؛
+  /// لا يُقدَّر بتاريخ مختلق، ويُعامَل كغير صالح للنشر والاستعمال (الفشل المغلق).
+  lastVerifiedAt    DateTime?
+  /// وسوم مغلقة المفردات من فاحص المحتوى (حقن تعليمات، سعر/تاريخ ديناميكي...).
+  contentFlags      String[]
+  /// الوسوم التي أقرّ المراجع صراحةً بمراجعتها عند الاعتماد.
+  acknowledgedFlags String[]
+  createdAt         DateTime                @default(now())
+
+  entry        KnowledgeEntry  @relation("EntryRevisions", fields: [entryId], references: [id], onDelete: Cascade)
+  publishedFor KnowledgeEntry? @relation("EntryPublished")
+
+  @@unique([entryId, version])
+  @@index([entryId, status])
+  @@index([contentHash])
+  @@map("knowledge_revisions")
+}
+
+/// سجل تدقيق للإلحاق فقط: لا تعديل ولا حذف من التطبيق.
+model KnowledgeAuditEvent {
+  id         String               @id @default(uuid()) @db.Uuid
+  entryId    String?              @db.Uuid
+  revisionId String?              @db.Uuid
+  action     KnowledgeAuditAction
+  /// null = النظام.
+  actorId    String?              @db.Uuid
+  /// بيانات مغلقة الشكل (أسباب، وسوم، بصمات) — لا نصوص حرّة من مزوّدات خارجية.
+  detail     Json                 @default("{}")
+  createdAt  DateTime             @default(now())
+
+  entry KnowledgeEntry? @relation(fields: [entryId], references: [id], onDelete: SetNull)
+
+  @@index([entryId, createdAt])
+  @@index([action, createdAt])
+  @@map("knowledge_audit_events")
+}

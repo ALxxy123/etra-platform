@@ -45,6 +45,7 @@ import { SearchModule } from './modules/search/search.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { SupportModule } from './modules/support/support.module';
 import { AiSupportModule } from './modules/ai-support/ai-support.module';
+import { KnowledgeModule } from './modules/knowledge/knowledge.module';
 import { SuggestionsModule } from './modules/suggestions/suggestions.module';
 import { AnnouncementsModule } from './modules/announcements/announcements.module';
 import { MaintenanceModule } from './modules/maintenance/maintenance.module';
@@ -112,6 +113,7 @@ import { GuidancePackagesModule } from './modules/guidance/packages/guidance-pac
     ReportsModule,
     SupportModule,
     AiSupportModule,
+    KnowledgeModule,
     SuggestionsModule,
     AnnouncementsModule,
     SessionsModule,
