@@ -1,6 +1,6 @@
 # ETRA AI Support — Knowledge Base (Phase 3B)
 
-**Status (v1.43.0 merged into `main`; audit-trigger correction in v1.43.1).** An admin-managed, versioned, multilingual knowledge base exists in the API. v1.43.0 was merged into `main` (PR #44); the audit-trigger hardening described below belongs to v1.43.1. Whether and when the application was deployed to CranL has **not been independently verified** here. The knowledge base is **not connected to the AI module**, serves **no customer-facing route**, and sends nothing anywhere: there is no customer-facing AI or WhatsApp integration. `AI_SUPPORT_MODE=off` remains the default. The architecture of the whole program is in `docs/ai-support-architecture.md`; this file covers only Phase 3B.
+**Status (v1.43.0 merged into `main`; audit-trigger corrections in v1.43.1 and v1.43.2).** An admin-managed, versioned, multilingual knowledge base exists in the API. v1.43.0 was merged into `main` (PR #44); the audit-trigger hardening described below began in v1.43.1 and was completed in v1.43.2 (1.43.1 alone could still be bypassed with a temporary table that shadows the parent table). Whether and when the application was deployed to CranL has **not been independently verified** here. The knowledge base is **not connected to the AI module**, serves **no customer-facing route**, and sends nothing anywhere: there is no customer-facing AI or WhatsApp integration. `AI_SUPPORT_MODE=off` remains the default. The architecture of the whole program is in `docs/ai-support-architecture.md`; this file covers only Phase 3B.
 
 > **Principle:** the public website is the source of truth for public company information. Nobody is asked to retype what is already published. Everything the assistant may say comes from a revision that a person approved against its public source.
 
@@ -65,9 +65,12 @@ KnowledgeRevision     id, entryId, version, title, body (plain text), sourceKind
 KnowledgeAuditEvent   id, entryId?, revisionId?, action, actorId?, detail (closed-shape JSON), createdAt
                       append-only: no update or delete path in the code, and a database trigger refuses every DELETE and every
                       UPDATE for every role, except the foreign key's own detach (`entryId` -> NULL), which is allowed only
-                      once the entry has been deleted (hardened in 1.43.1; the first version also allowed a direct detach
-                      from an entry that still existed). INSERT is always allowed, and the application role can still
-                      delete an entry, which detaches its events and cascades its revisions.
+                      once the entry has been deleted. 1.43.1 added that parent-absence check; 1.43.2 made it effective by
+                      schema-qualifying the parent table (`public."knowledge_entries"`) and pinning the function's own
+                      `search_path` to `pg_catalog, pg_temp` (before 1.43.2 a role able to create temporary tables could
+                      shadow the parent table). Not protected: INSERT is always allowed; the application role can still
+                      delete an entry, which detaches its events and cascades its revisions; and the database-level
+                      TEMPORARY privilege is still granted (the fix no longer depends on it being revoked).
 ```
 Enums: category (`CONTACT COMPANY POLICY_LEGAL POLICY_FINANCIAL PROCESS FAQ SERVICE`), sensitivity (`PUBLIC_INFO FINANCIAL_LEGAL`, **derived from the category**), revision status (`DRAFT IN_REVIEW APPROVED PUBLISHED SUPERSEDED REJECTED ARCHIVED`), source kind (`MANUAL PUBLIC_SITE_SYNC REPOSITORY_EXTRACT`).
 Foreign keys: revisions cascade with their entry; audit events survive an entry deletion (`entryId` set null); the published pointer is unique and nulls out if its revision disappears. Actor ids are plain identifiers (no relation to `users`), so the migration does not touch the `User` model.

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import { hasTestDatabase, resetTestSchema, TEST_DATABASE_URL } from './e2e-setup';
@@ -17,12 +18,29 @@ import { hasTestDatabase, resetTestSchema, TEST_DATABASE_URL } from './e2e-setup
  * cannot change unnoticed.
  *
  * Every run applies the real migration chain (`resetTestSchema`) and connects as a freshly created restricted role.
+ *
+ * 1.43.2: the function that 1.43.1 installed still named `knowledge_entries` without a schema and pinned no search_path, so a role that
+ * could create temporary objects (the database-level TEMPORARY privilege is granted to PUBLIC by default) shadowed the parent table
+ * with `CREATE TEMP TABLE knowledge_entries (id uuid)` and detached events from an entry that still existed. The cases tagged
+ * "1.43.2" below pin that down, including a negative control that re-installs the 1.43.1 function to prove the technique works.
  */
 
 const suite = hasTestDatabase ? describe : describe.skip;
 
 const APPEND_ONLY = /append-only/;
 const DENIED = /permission denied|must be owner/;
+
+const MIGRATION_1431 = '20261021140000_knowledge_audit_trigger_harden';
+const MIGRATION_1432 = '20261021180000_knowledge_audit_trigger_pin_search_path';
+const migrationSql = (name: string): string =>
+  readFileSync(new URL(`../prisma/migrations/${name}/migration.sql`, import.meta.url), 'utf8');
+// The CREATE OR REPLACE FUNCTION statement of a migration, taken from the file that really ships (comments removed first).
+const functionSql = (name: string): string => {
+  const code = migrationSql(name).split('\n').filter((l) => !l.trimStart().startsWith('--')).join('\n');
+  const found = code.match(/CREATE OR REPLACE FUNCTION[\s\S]*?\n\$\$;/);
+  if (!found) throw new Error(`no function statement in migration ${name}`);
+  return found[0];
+};
 
 suite('knowledge_audit_events append-only trigger (restricted application role)', () => {
   let admin: Client;
@@ -269,5 +287,151 @@ suite('knowledge_audit_events append-only trigger (restricted application role)'
     expect((await admin.query('SELECT 1 FROM knowledge_revisions WHERE "entryId" = $1', [entryId])).rowCount).toBe(0);
     expect(await detachedAmong(eventIds)).toBe(2);
     // If a later change revokes DELETE on knowledge_entries from the application role, this case should be rewritten, not deleted.
+  });
+
+  // ------------------------------------------------------------------ 1.43.2: search_path / temporary-schema shadowing
+  // A fresh session as the restricted role. Its temporary objects die with the session, so they can never leak into other cases
+  // (they would otherwise shadow `knowledge_entries` for the shared `app` connection).
+  const inRoleSession = async <T>(fn: (session: Client) => Promise<T>): Promise<T> => {
+    const session = asRestricted();
+    await session.connect();
+    try {
+      return await fn(session);
+    } finally {
+      await session.end().catch(() => undefined);
+    }
+  };
+  // Qualified on purpose: under a hostile search_path the statement must still reach the REAL audit table.
+  const detachEntry = 'UPDATE public.knowledge_audit_events SET "entryId" = NULL WHERE "entryId" = $1';
+
+  it('1.43.2 premise: the application role can create temporary objects, but nothing in public', async (ctx) => {
+    requireRole(ctx);
+    const r = await app.query<{ temp: boolean; create_public: boolean }>(
+      `SELECT has_database_privilege(current_user, current_database(), 'TEMPORARY') AS temp,
+              has_schema_privilege(current_user, 'public', 'CREATE') AS create_public`,
+    );
+    expect(r.rows[0]).toEqual({ temp: true, create_public: false });
+  });
+
+  it('1.43.2 negative control: against the 1.43.1 function a temporary-table shadow DOES defeat the check (so the refusals below mean something)', async (ctx) => {
+    requireRole(ctx);
+    const { entryId, eventIds } = await seedEntry();
+    await admin.query(functionSql(MIGRATION_1431));
+    try {
+      await inRoleSession(async (session) => {
+        await expect(session.query(detachEntry, [entryId])).rejects.toThrow(APPEND_ONLY); // refused while nothing is shadowed
+        await session.query('CREATE TEMP TABLE knowledge_entries (id uuid)');
+        const detached = await session.query(detachEntry, [entryId]);
+        expect(detached.rowCount).toBe(2); // accepted although the real parent entry still exists
+      });
+      expect((await admin.query('SELECT 1 FROM public.knowledge_entries WHERE id = $1', [entryId])).rowCount).toBe(1);
+      expect(await detachedAmong(eventIds)).toBe(2);
+    } finally {
+      await admin.query(functionSql(MIGRATION_1432)); // always leave the shipped function installed
+    }
+  });
+
+  it('1.43.2 refuses the temporary-table shadow: the identical exploit is rejected, for one event and for the whole entry', async (ctx) => {
+    requireRole(ctx);
+    const { entryId, eventIds } = await seedEntry();
+    await inRoleSession(async (session) => {
+      await session.query('CREATE TEMP TABLE knowledge_entries (id uuid)');
+      await expect(session.query('UPDATE knowledge_audit_events SET "entryId" = NULL WHERE id = $1', [eventIds[0]])).rejects.toThrow(APPEND_ONLY);
+      await expect(session.query(detachEntry, [entryId])).rejects.toThrow(APPEND_ONLY);
+    });
+    expect(await attachedTo(entryId)).toBe(2);
+  });
+
+  it('1.43.2: changing the session search_path (temporary first, an own schema first, SET LOCAL) cannot restore the bypass', async (ctx) => {
+    requireRole(ctx);
+    const { entryId } = await seedEntry();
+    const schema = `kb_shadow_${randomBytes(4).toString('hex')}`;
+    await admin.query(`CREATE SCHEMA ${schema} AUTHORIZATION ${role}`); // a schema the restricted role owns, so it can put tables in it
+    try {
+      await inRoleSession(async (session) => {
+        await session.query('CREATE TEMP TABLE knowledge_entries (id uuid)');
+        await session.query(`CREATE TABLE ${schema}.knowledge_entries (id uuid)`);
+        for (const path of ['pg_temp, public', 'pg_temp', `${schema}, public`, `${schema}, pg_temp, public`, 'public, pg_temp']) {
+          await session.query(`SET search_path = ${path}`);
+          await expect(session.query(detachEntry, [entryId]), `search_path = ${path}`).rejects.toThrow(APPEND_ONLY);
+        }
+        await session.query('BEGIN');
+        try {
+          await session.query(`SET LOCAL search_path = ${schema}, pg_temp`);
+          await expect(session.query(detachEntry, [entryId])).rejects.toThrow(APPEND_ONLY);
+        } finally {
+          await session.query('ROLLBACK');
+        }
+      });
+    } finally {
+      await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+    }
+    expect(await attachedTo(entryId)).toBe(2);
+  });
+
+  it('1.43.2: the installed function is the pinned, schema-qualified one, and the same trigger is still bound to it', async () => {
+    const fn = await admin.query<{ prosecdef: boolean; proconfig: string[] | null; prosrc: string; owner_matches: boolean; trigger_count: string; trigger_uses_it: boolean; trigger_enabled: string }>(
+      `SELECT p.prosecdef, p.proconfig, p.prosrc, (p.proowner = c.relowner) AS owner_matches,
+              (SELECT count(*) FROM pg_trigger t WHERE t.tgrelid = c.oid AND NOT t.tgisinternal) AS trigger_count,
+              EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = c.oid AND NOT t.tgisinternal AND t.tgfoid = p.oid) AS trigger_uses_it,
+              (SELECT t.tgenabled FROM pg_trigger t WHERE t.tgrelid = c.oid AND NOT t.tgisinternal) AS trigger_enabled
+         FROM pg_proc p
+         JOIN pg_namespace n ON n.oid = p.pronamespace
+         CROSS JOIN pg_class c
+        WHERE n.nspname = 'public' AND p.proname = 'knowledge_audit_events_append_only' AND p.pronargs = 0
+          AND c.oid = 'public.knowledge_audit_events'::regclass`,
+    );
+    const row = fn.rows[0]!;
+    expect(row.prosecdef).toBe(false);
+    expect(row.proconfig).toEqual(['search_path=pg_catalog, pg_temp']); // pg_catalog first, the temporary schema LAST
+    expect(row.prosrc).toContain('public."knowledge_entries"');
+    expect(row.prosrc).not.toMatch(/FROM\s+"knowledge_entries"/); // no remaining unqualified reference to the parent table
+    expect(row.owner_matches).toBe(true);
+    expect(Number(row.trigger_count)).toBe(1);
+    expect(row.trigger_uses_it).toBe(true);
+    expect(row.trigger_enabled).toBe('O');
+  });
+
+  it('1.43.2: legitimate parent deletion still detaches the events while the session carries a shadow table and a hostile search_path', async (ctx) => {
+    requireRole(ctx);
+    const { entryId, eventIds } = await seedEntry();
+    await inRoleSession(async (session) => {
+      await session.query('CREATE TEMP TABLE knowledge_entries (id uuid)');
+      await session.query('SET search_path = pg_temp, public');
+      await session.query('DELETE FROM public.knowledge_entries WHERE id = $1', [entryId]);
+    });
+    expect(await detachedAmong(eventIds)).toBe(2); // nothing lost: the foreign key's own detach is unaffected by the session's settings
+  });
+
+  it('1.43.2 migration on a database that already holds data: only the function changes (no rewrite, same trigger, same rows), and it is idempotent', async () => {
+    const { entryId } = await seedEntry();
+    await admin.query(
+      `INSERT INTO knowledge_revisions (id, "entryId", version, title, body, "sourceKind", "contentHash")
+       VALUES (gen_random_uuid(), $1, 1, 't', 'b', 'MANUAL', 'h')`,
+      [entryId],
+    );
+    const fingerprint = async () =>
+      (
+        await admin.query(
+          `SELECT (SELECT md5(COALESCE(string_agg(e::text, ',' ORDER BY e.id), '')) FROM knowledge_entries e)     AS entries,
+                  (SELECT md5(COALESCE(string_agg(r::text, ',' ORDER BY r.id), '')) FROM knowledge_revisions r)  AS revisions,
+                  (SELECT md5(COALESCE(string_agg(v::text, ',' ORDER BY v.id), '')) FROM knowledge_audit_events v) AS events,
+                  (SELECT string_agg(c.relname || ':' || c.relfilenode::text, ',' ORDER BY c.relname) FROM pg_class c
+                    WHERE c.oid IN ('public.knowledge_entries'::regclass, 'public.knowledge_revisions'::regclass, 'public.knowledge_audit_events'::regclass)) AS files,
+                  (SELECT t.oid::text || ':' || t.tgenabled::text FROM pg_trigger t
+                    WHERE t.tgrelid = 'public.knowledge_audit_events'::regclass AND NOT t.tgisinternal) AS trigger`,
+        )
+      ).rows[0];
+    await admin.query(functionSql(MIGRATION_1431)); // the state a database is in after 1.43.1
+    try {
+      const before = await fingerprint();
+      await admin.query(migrationSql(MIGRATION_1432));
+      const after = await fingerprint();
+      expect(after).toEqual(before); // identical rows, identical files on disk (no table rewrite), identical trigger oid and state
+      await admin.query(migrationSql(MIGRATION_1432));
+      expect(await fingerprint()).toEqual(after); // running it again changes nothing
+    } finally {
+      await admin.query(migrationSql(MIGRATION_1432)); // always leave the shipped function installed
+    }
   });
 });
