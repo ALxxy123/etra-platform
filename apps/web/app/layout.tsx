@@ -56,6 +56,10 @@ const jetbrains = JetBrains_Mono({
   subsets: ['latin'],
   variable: '--font-jetbrains',
   display: 'swap',
+  // لا يُستعمل إلا في شرائح `/presentation` (styles/presentation.css). التحميل
+  // المسبق كان يحجز ~٤٣KB من النطاق في كل صفحة، وعلى الجوال تتنافس هذه
+  // البايتات مع JavaScript الذي يرسم الصفحة. يُجلب عند الحاجة لا مسبقاً.
+  preload: false,
 });
 
 export const metadata: Metadata = {

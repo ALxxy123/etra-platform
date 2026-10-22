@@ -28,10 +28,18 @@ import {
   collectInlineHashes,
   isCrossOriginAsset,
   parseWebOrigins,
+  resolveCspHosts,
+  resolveHsts,
   serializeCsp,
 } from './config/security-headers';
+import { SECURITY_TXT_PATH, buildSecurityTxt } from './config/security-txt';
+import {
+  createHeroPreloadProvider,
+  injectIntoHead,
+} from './config/home-preload';
 import { isAssetPath } from './config/spa-fallback';
 import { parseTrustProxy } from './config/trust-proxy';
+import { BootcampsService } from './modules/courses/bootcamps.service';
 import { SeoService, jsonLdScript, type PageMeta } from './modules/seo/seo.service';
 
 async function bootstrap(): Promise<void> {
@@ -71,6 +79,9 @@ async function bootstrap(): Promise<void> {
       },
       // يطابق `frame-ancestors 'none'`؛ الافتراضي SAMEORIGIN أضعف منه.
       frameguard: { action: 'deny' },
+      // صريحة لا افتراضية: `includeSubDomains` و`preload` قراران مقصودان
+      // بمتغيّر بيئة (الشرح في `resolveHsts`).
+      strictTransportSecurity: resolveHsts(process.env),
       crossOriginEmbedderPolicy: false,
       // الأصل وحده لا `no-referrer`: ودجات تابي ترفض الطلب بلا Referer (انظر المصدر).
       referrerPolicy: { policy: REFERRER_POLICY },
@@ -151,6 +162,12 @@ function serveWebApp(
 
   const server = app.getHttpAdapter().getInstance() as express.Express;
   const seo = app.get(SeoService, { strict: false });
+  const bootcamps = app.get(BootcampsService, { strict: false });
+  // وسوم preload لغلاف الهيرو في `/` فقط. الشرح والضمانات في `home-preload.ts`.
+  const heroPreloads = createHeroPreloadProvider({
+    load: () => bootcamps.listPublished(),
+    allowedOrigins: resolveCspHosts(process.env).img,
+  });
 
   // هاشات السكربتات الداخلية تُحسب من ملفات البناء نفسها عند الإقلاع، فتتجدّد
   // مع كل نشر بلا قائمة يدوية تتعفّن وتُسقط الواجهة بصمت.
@@ -170,6 +187,18 @@ function serveWebApp(
         res.type('application/xml; charset=utf-8').send(xml);
       })
       .catch(next);
+  });
+
+  // RFC 9116. `express.static` يتجاهل المجلدات المخفية (`.well-known`) فلا يصلح
+  // ملف في `public/`. بلا `SECURITY_CONTACT` صالح يُردّ 404 — لا بريد مخترع.
+  server.get(SECURITY_TXT_PATH, (_req, res) => {
+    const body = buildSecurityTxt(process.env);
+    if (!body) {
+      res.setHeader('Cache-Control', CACHE_NO_STORE);
+      return res.status(404).type('text/plain; charset=utf-8').send('Not Found');
+    }
+    res.setHeader('Cache-Control', CACHE_PUBLIC_HOUR);
+    return res.type('text/plain; charset=utf-8').send(body);
   });
 
   // مسارات الوسوم المولَّدة في Next (`opengraph-image`، `icon`، `apple-icon`)
@@ -249,9 +278,12 @@ function serveWebApp(
     // بلا وصف ولا صورة.
     return seo
       .metaFor(req.path)
-      .then((meta) => {
+      .then(async (meta) => {
+        const page = meta ? injectMeta(shell, meta) : shell;
         res.type('text/html; charset=utf-8');
-        res.send(meta ? injectMeta(shell, meta) : shell);
+        res.send(
+          req.path === '/' ? injectIntoHead(page, await heroPreloads()) : page,
+        );
       })
       .catch(() => res.type('text/html; charset=utf-8').send(shell));
   });

@@ -53,3 +53,23 @@ describe("showcaseBootcamps", () => {
     expect(showcaseBootcamps([])).toEqual([]);
   });
 });
+
+/*
+ * عقد الخادم والواجهة: الخادم يحقن preload لغلافَي الهيرو الأماميين
+ * (`apps/api/src/config/home-preload.ts`) ويجب أن يختار البطاقات التي تختارها
+ * `showcaseBootcamps` نفسها بالترتيب نفسه، وإلا حُمِّلت صورة لا تُعرض.
+ */
+describe("server hero preload contract", () => {
+  it("picks the same covers, in the same order, as showcaseBootcamps", async () => {
+    const { heroCovers } = await import("../../../../api/src/config/home-preload");
+    const catalogue = [
+      bootcamp("closed-with-cover", { open: false, cover: "https://files.etra.sa/closed.webp" }),
+      bootcamp("open-no-cover", { open: true }),
+      bootcamp("open-b", { open: true, cover: "https://files.etra.sa/b.webp" }),
+      bootcamp("open-a", { open: true, cover: "https://files.etra.sa/a.webp" }),
+      bootcamp("open-c", { open: true, cover: "https://files.etra.sa/c.webp" }),
+    ];
+    const fromClient = showcaseBootcamps(catalogue).map((row) => row.course.thumbnailUrl ?? null);
+    expect(heroCovers(catalogue)).toEqual(fromClient);
+  });
+});

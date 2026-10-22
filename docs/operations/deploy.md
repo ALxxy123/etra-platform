@@ -81,6 +81,49 @@ CranL يبني المستودع بنفسه (Railpack)، فمتغيّرات ال�
 
 القيمة قائمة مفصولة بفواصل أو مسافات: `"https://a.example https://b.example"`.
 
+⚠️ قائمتا `frame-src` و`worker-src` **مبرَّرتان نطاقاً نطاقاً** ومقفلتان باختبار
+(`security-headers.spec.ts`): `blob:` في `frame-src` لمعاينة PDF للشهادة عند
+الأدمن، و`blob:` في `worker-src` لأن `read-excel-file` يفكّ ملفات xlsx الأكبر من
+512KB بـWorker على blob (استيراد جمهور Excel). حذف أيّهما يكسر وظيفة إدارية.
+
+### HSTS — `includeSubDomains` و`preload` قراران صريحان
+
+الأصل كان يرسل `max-age=31536000; includeSubDomains` (افتراضي helmet) بينما
+Cloudflare تستبدلها على الحافة بـ`max-age=15552000` وحدها. صار الأصل يرسل
+`max-age=31536000` **بلا** `includeSubDomains` افتراضياً، أي مطابقاً لما يراه
+المتصفّح اليوم، فإزالة إعداد Cloudflare يوماً لا تفاجئ أي نطاق فرعي.
+
+| المتغيّر | القيمة | ملاحظة |
+|---|---|---|
+| `HSTS_MAX_AGE` | ثوانٍ (افتراضي `31536000`، الحد ٢٤ شهراً) | قيمة غير صالحة ⇒ الافتراضي |
+| `HSTS_INCLUDE_SUBDOMAINS` | `true` | **لا تفعّله** قبل التحقق أن كل نطاق فرعي (مرئي في لوحة DNS في Cloudflare، لا الموقع فقط) يخدم HTTPS صالحاً: أي نطاق فرعي لا يفعل سيتعذّر وصوله عند كل زائر سبق له زيارة etra.sa طوال المدّة |
+| `HSTS_PRELOAD` | `true` | يُرسَل فقط مع `includeSubDomains` و`max-age` ≥ سنة. التزام شبه نهائي: الخروج من قائمة المتصفّحات يستغرق شهوراً. لا تفعّله قبل التقديم المقصود في hstspreload.org |
+
+ولا يظهر الأثر على etra.sa ما دام إعداد HSTS في Cloudflare (SSL/TLS ← Edge
+Certificates) يستبدل الترويسة: غيّره هناك أيضاً.
+
+### `/.well-known/security.txt` (RFC 9116)
+
+لا يُقدَّم الملف (يعود 404) إلا بعد ضبط جهة اتصال أمنية يملكها المسؤول —
+لا يوجد بريد افتراضي عمداً، فقناة إفصاح لا يقرؤها أحد أسوأ من غيابها.
+
+| المتغيّر | |
+|---|---|
+| `SECURITY_CONTACT` | **مطلوب**. بريد أو `mailto:` أو `https://` أو `tel:+…`، ويجوز أكثر من واحد بفواصل (الأول مفضَّل) |
+| `SECURITY_TXT_EXPIRES` | اختياري، ISO 8601 خلال سنة؛ بدونه يُحسب تلقائياً (٦ أشهر) |
+| `SECURITY_POLICY_URL` | اختياري، رابط سياسة إفصاح منشورة (`https`) |
+| `SECURITY_PREFERRED_LANGUAGES` | اختياري، مثل `ar, en` |
+
+`Canonical` يُشتقّ من `WEB_ORIGIN`. ولأن Cloudflare وBunny أمام الخادم، امسح
+الكاش بعد أول ضبط إن كان 404 مخزَّناً.
+
+### كوكي التجديد
+
+`COOKIE_SAMESITE` ∈ `lax` (افتراضي) | `strict` | `none` بأي حالة أحرف؛ القيمة
+الخارجة عن المجموعة تُعامَل `lax`، و`none` تفرض `Secure`. الخصائص كلها
+(`HttpOnly`، `Secure` في الإنتاج، بلا `Domain`، `Path=/api/auth`، ٧ أيام)
+محروسة بـ`cookie-options.spec.ts`.
+
 ## خطوة يدوية في Bunny CDN — ترويسة CORS على الأصول
 
 ⚠️ **لا تُنفَّذ من المستودع.** أمام `etra.sa` منطقة سحب Bunny

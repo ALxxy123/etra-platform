@@ -54,7 +54,12 @@ export function HeroShowcase({
               alt=""
               width={640}
               height={400}
-              loading={index === 0 ? "eager" : "lazy"}
+              // الغلافان الأماميان أكبر عنصر مرئي في الشاشة الأولى (عنصر LCP):
+              // `lazy` يؤجّل جلبهما حتى يُحسب التخطيط فيتأخر أهمّ رسم في الصفحة
+              // — وعلى الجوال كان الغلاف الثاني هو عنصر LCP نفسه. الثالث خلفهما
+              // وتحت الطيّ غالباً فيبقى كسولاً.
+              loading={index < 2 ? "eager" : "lazy"}
+              fetchPriority={index === 0 ? "high" : undefined}
               decoding="async"
             />
             <span className="home-showcase__caption">
