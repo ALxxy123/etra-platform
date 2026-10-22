@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { partialPatch } from '../patch.js';
 
 /**
  * كتالوج «إرشاد إترا»: المسارات وإصداراتها ومحتوى كل إصدار.
@@ -99,9 +100,7 @@ export const createGuidanceTrackSchema = z.object({
 });
 export type CreateGuidanceTrackInput = z.infer<typeof createGuidanceTrackSchema>;
 
-export const updateGuidanceTrackSchema = createGuidanceTrackSchema
-  .omit({ slug: true })
-  .partial()
+export const updateGuidanceTrackSchema = partialPatch(createGuidanceTrackSchema.omit({ slug: true }))
   .refine((body) => Object.keys(body).length > 0, { message: 'لا توجد حقول للتحديث' });
 export type UpdateGuidanceTrackInput = z.infer<typeof updateGuidanceTrackSchema>;
 
@@ -112,9 +111,7 @@ export const createGuidanceSkillSchema = z.object({
 });
 export type CreateGuidanceSkillInput = z.infer<typeof createGuidanceSkillSchema>;
 
-export const updateGuidanceSkillSchema = createGuidanceSkillSchema
-  .omit({ slug: true })
-  .partial()
+export const updateGuidanceSkillSchema = partialPatch(createGuidanceSkillSchema.omit({ slug: true }))
   .refine((body) => Object.keys(body).length > 0, { message: 'لا توجد حقول للتحديث' });
 export type UpdateGuidanceSkillInput = z.infer<typeof updateGuidanceSkillSchema>;
 

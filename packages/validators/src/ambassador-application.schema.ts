@@ -120,10 +120,10 @@ export const ambassadorApplicationFields = {
     .regex(/^(\+?966|0)?5\d{8}$/, 'رقم جوال سعودي غير صالح — مثال: 05XXXXXXXX'),
   city: z.string().trim().min(2, 'المدينة مطلوبة').max(80),
   isAdult: z.literal(true, {
-    errorMap: () => ({ message: 'البرنامج لمن أتمّ ١٨ عاماً' }),
+    error: 'البرنامج لمن أتمّ ١٨ عاماً',
   }),
   occupation: z.enum(values(AMBASSADOR_OCCUPATIONS), {
-    errorMap: () => ({ message: 'اختر وضعك الحالي' }),
+    error: 'اختر وضعك الحالي',
   }),
   topics: z
     .array(z.enum(values(AMBASSADOR_TOPICS)))
@@ -136,14 +136,14 @@ export const ambassadorApplicationFields = {
   primaryLink: link,
   otherLinks: optionalText(600),
   followersRange: z.enum(values(AMBASSADOR_FOLLOWER_RANGES), {
-    errorMap: () => ({ message: 'اختر حجم جمهورك التقريبي' }),
+    error: 'اختر حجم جمهورك التقريبي',
   }),
   audienceTypes: z
     .array(z.enum(values(AMBASSADOR_AUDIENCES)))
     .min(1, 'اختر فئة واحدة على الأقل من جمهورك')
     .max(AMBASSADOR_AUDIENCES.length),
   etraRelation: z.enum(values(AMBASSADOR_ETRA_RELATIONS), {
-    errorMap: () => ({ message: 'أخبرنا بعلاقتك بإترا' }),
+    error: 'أخبرنا بعلاقتك بإترا',
   }),
   hasPriorExperience: z.boolean(),
   priorExperience: optionalText(800),
@@ -153,10 +153,10 @@ export const ambassadorApplicationFields = {
     .min(40, 'اشرح خطتك في ٤٠ حرفاً على الأقل: أين ستنشر، وكيف، وكم مرة')
     .max(1500),
   monthlyGoal: z.enum(values(AMBASSADOR_MONTHLY_GOALS), {
-    errorMap: () => ({ message: 'اختر هدفك الشهري التقريبي' }),
+    error: 'اختر هدفك الشهري التقريبي',
   }),
   weeklyHours: z.enum(values(AMBASSADOR_WEEKLY_HOURS), {
-    errorMap: () => ({ message: 'اختر الوقت المتاح أسبوعياً' }),
+    error: 'اختر الوقت المتاح أسبوعياً',
   }),
   motivation: z
     .string()
@@ -164,10 +164,10 @@ export const ambassadorApplicationFields = {
     .min(30, 'اكتب سبب رغبتك في ٣٠ حرفاً على الأقل')
     .max(1500),
   agreedTerms: z.literal(true, {
-    errorMap: () => ({ message: 'الموافقة على الشروط مطلوبة لإرسال الطلب' }),
+    error: 'الموافقة على الشروط مطلوبة لإرسال الطلب',
   }),
   agreedHonesty: z.literal(true, {
-    errorMap: () => ({ message: 'التعهد بالترويج الصادق مطلوب' }),
+    error: 'التعهد بالترويج الصادق مطلوب',
   }),
 };
 

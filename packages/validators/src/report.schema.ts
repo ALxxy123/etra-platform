@@ -10,7 +10,9 @@ const rangeShape = {
 };
 
 /** قيود المدى تُطبَّق على كل مخطط يرث الشكل، لا على الأساس وحده. */
-function withRangeRules<T extends z.ZodTypeAny>(schema: T) {
+function withRangeRules<T extends z.ZodType<{ from?: Date; to?: Date }>>(
+  schema: T,
+) {
   return schema
     .refine((v: z.infer<T>) => !v.from || !v.to || v.from < v.to, {
       message: 'تاريخ البداية يجب أن يسبق تاريخ النهاية',

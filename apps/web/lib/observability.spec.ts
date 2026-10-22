@@ -51,7 +51,10 @@ describe('error monitoring with a DSN', () => {
     monitoring.captureRenderError(failure, { componentStack: '\n at Page' })
     await vi.waitFor(() => expect(order).toHaveLength(3))
     expect(order).toEqual(['init', 'setUser', 'capture'])
-    expect(sentry.init).toHaveBeenCalledWith(expect.objectContaining({ sendDefaultPii: false, dsn: 'https://public@o0.ingest.example/1' }))
+    expect(sentry.init).toHaveBeenCalledWith(expect.objectContaining({
+      dataCollection: expect.objectContaining({ userInfo: false, cookies: false, httpBodies: [] }),
+      dsn: 'https://public@o0.ingest.example/1',
+    }))
     // المعرّف فقط — لا بريد ولا اسم.
     expect(sentry.setUser).toHaveBeenCalledWith({ id: 'u-1' })
     expect(sentry.setTag).toHaveBeenCalledWith('role', 'ADMIN')

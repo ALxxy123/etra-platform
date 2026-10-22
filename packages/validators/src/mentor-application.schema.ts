@@ -38,7 +38,7 @@ export const createMentorApplicationSchema = z.object({
     .optional()
     .or(z.literal("").transform(() => undefined)),
   domain: z.enum(MENTOR_DOMAINS, {
-    errorMap: () => ({ message: "اختر مجالاً من مجالات إترا" }),
+    error: "اختر مجالاً من مجالات إترا",
   }),
   // سقف ٦٠ لا لأن أحداً يبلغه، بل لأن غيابه يجعل الحقل بلا معنى.
   yearsOfExperience: z.coerce

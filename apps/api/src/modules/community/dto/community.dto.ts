@@ -1,5 +1,6 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
+import { partialPatch } from '@etra/validators';
 
 export const createCategorySchema = z.object({
   name: z.string().min(2).max(100),
@@ -13,7 +14,7 @@ export const createCategorySchema = z.object({
   isActive: z.boolean().default(true),
 });
 
-export const updateCategorySchema = createCategorySchema.partial();
+export const updateCategorySchema = partialPatch(createCategorySchema);
 
 export const createThreadSchema = z.object({
   categoryId: z.string().uuid(),
