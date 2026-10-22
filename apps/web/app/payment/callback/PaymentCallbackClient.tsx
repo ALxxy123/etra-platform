@@ -23,8 +23,8 @@ type MyPaymentStatus = { id: string; status: string; courseId?: string | null };
 /** كم ننتظر تأكيد البوابة قبل أن نطلب من العميل التحقق لاحقاً. */
 const POLL_INTERVAL_MS = 3000;
 const POLL_TIMEOUT_MS = 90_000;
-/** كل كم محاولة تُطلب المزامنة من تابي بدل القراءة من قاعدتنا. */
-const TABBY_SYNC_EVERY = 3;
+/** كل كم محاولة تُطلب المزامنة من البوابة بدل القراءة من قاعدتنا. */
+const GATEWAY_SYNC_EVERY = 3;
 
 /**
  * البوابة تعيد العميل إلى هنا بـ`paymentId` فقط — الحالة تصل عبر webhook
@@ -39,7 +39,7 @@ const TABBY_SYNC_EVERY = 3;
  * تصفير متزامن للحالة داخل التأثير — ذاك يُطلق عرضاً متتالياً
  * (`react-hooks/set-state-in-effect`).
  */
-function usePaymentStatus(paymentId: string | null, syncWithGateway: boolean) {
+function usePaymentStatus(paymentId: string | null) {
   const [attempt, setAttempt] = useState(0);
   const requestKey = `${paymentId ?? ''}#${attempt}`;
   const [result, setResult] = useState<{
@@ -58,13 +58,14 @@ function usePaymentStatus(paymentId: string | null, syncWithGateway: boolean) {
     let polls = 0;
 
     /*
-     * العائد من تابي: لا نعتمد على رابط العودة (شرطهم) ولا ننتظر الـwebhook
-     * وحده — المزامنة تسأل تابي عبر الخادم أول مرّة ثم كل بضع محاولات،
-     * والقراءات بينها من قاعدتنا.
+     * لا نعتمد على رابط العودة ولا ننتظر الـwebhook وحده — لأي بوابة. حين
+     * انقطع webhook StreamPay (2026-10-20) دفع المشترون وبقيت الصفحة «بانتظار
+     * التأكيد» ثم «تعذّر». المزامنة تسأل البوابة عبر الخادم أول مرّة ثم كل
+     * بضع محاولات، والقراءات بينها من قاعدتنا.
      */
     async function check() {
       try {
-        const sync = syncWithGateway && polls % TABBY_SYNC_EVERY === 0;
+        const sync = polls % GATEWAY_SYNC_EVERY === 0;
         polls += 1;
         const found = sync
           ? await backendPost<MyPaymentStatus>(`/payments/mine/${encodedPaymentId}/sync`, {})
@@ -106,7 +107,7 @@ function usePaymentStatus(paymentId: string | null, syncWithGateway: boolean) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [paymentId, requestKey, syncWithGateway]);
+  }, [paymentId, requestKey]);
 
   const current = result?.key === requestKey ? result : null;
   return {
@@ -154,7 +155,7 @@ export function PaymentCallbackClient() {
   const paymentId = readPaymentId(params.get('paymentId'));
   const isTabby = params.get('gateway') === 'tabby';
   const outcome = params.get('outcome');
-  const { status, courseId, retry } = usePaymentStatus(paymentId, isTabby);
+  const { status, courseId, retry } = usePaymentStatus(paymentId);
   const paid = status === 'paid';
   usePurchaseTracking(paid, paymentId);
   useClearPurchasedFromCart(paid, courseId);

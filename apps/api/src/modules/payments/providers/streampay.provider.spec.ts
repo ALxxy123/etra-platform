@@ -674,3 +674,88 @@ describe('StreamPayProvider request deadline', () => {
     }
   });
 });
+
+/*
+ * شبكة الأمان حين لا يصل الـwebhook: الدفعة المحصَّلة على رابط الدفع كما
+ * تعلنها البوابة (`GET /invoices?payment_link_id=…&include_payments=true`).
+ */
+describe('StreamPayProvider.fetchLinkPayment', () => {
+  const config = { STREAMPAY_API_KEY: 'key', STREAMPAY_API_SECRET: 'secret' };
+  const LINK = 'bbcae2b9-1c99-4e91-8525-d16cffa37720';
+
+  function invoice(payments: Array<Record<string, unknown>>, overrides: Record<string, unknown> = {}) {
+    return { id: 'inv_1', payment_link_id: LINK, currency: 'SAR', status: 'COMPLETED', payments, ...overrides };
+  }
+
+  async function lookup(body: unknown) {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => body });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      return { result: await providerWith(config).fetchLinkPayment(LINK), fetchMock };
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }
+
+  it('يقرأ فاتورة الرابط بدفعاتها — GET واحد، والفلتر برابط الدفعة', async () => {
+    const { fetchMock } = await lookup({ data: [] });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(init.method).toBe('GET');
+    expect(String(url).split('/api/v2')[1]).toBe(
+      `/invoices?payment_link_id=${LINK}&include_payments=true&limit=10`,
+    );
+  });
+
+  it.each(['SUCCEEDED', 'SETTLED'])('دفعة %s ⇒ مدفوعة بمعرّفها ومبلغها وفاتورتها', async (status) => {
+    const { result } = await lookup({
+      data: [invoice([
+        { id: 'pay_failed', amount: '85.00', current_status: 'FAILED' },
+        { id: 'pay_ok', amount: '85.00', currency: 'SAR', current_status: status },
+      ])],
+    });
+    expect(result).toEqual({
+      providerPaymentId: 'pay_ok',
+      verifiedPaymentId: 'pay_ok',
+      status: 'paid',
+      amount: 85,
+      currency: 'SAR',
+      metadata: {},
+      eventType: 'GATEWAY_RECONCILIATION',
+      providerLinkId: LINK,
+      providerInvoiceId: 'inv_1',
+    });
+  });
+
+  it.each(['PENDING', 'PROCESSING', 'FAILED', 'CANCELED', 'UNDER_REVIEW', 'EXPIRED', 'REFUNDED', 'PARTIALLY_REFUNDED'])(
+    'دفعة %s ليست مالاً محصَّلاً ⇒ null',
+    async (status) => {
+      const { result } = await lookup({ data: [invoice([{ id: 'p', amount: '85', current_status: status }])] });
+      expect(result).toBeNull();
+    },
+  );
+
+  it('ردٌّ يتجاهل الفلتر لا يسوّي رابطاً آخر', async () => {
+    const { result } = await lookup({
+      data: [invoice([{ id: 'p', amount: '85', current_status: 'SUCCEEDED' }], { payment_link_id: 'another-link' })],
+    });
+    expect(result).toBeNull();
+  });
+
+  it.each([[{}], [{ data: null }], [{ data: {} }], [null], [{ data: [null, { payments: null }] }]])(
+    'بنية غير موثّقة لا تُفسَّر دفعاً (%j)',
+    async (body) => {
+      const { result } = await lookup(body);
+      expect(result).toBeNull();
+    },
+  );
+
+  it('رفض البوابة يُرمى ولا يُبتلع — المنادي يقرّر', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401, text: async () => 'no' }));
+    try {
+      await expect(providerWith(config).fetchLinkPayment(LINK)).rejects.toBeInstanceOf(GatewayRequestRejectedError);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

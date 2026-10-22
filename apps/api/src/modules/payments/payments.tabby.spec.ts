@@ -64,6 +64,8 @@ function build(
     pendingRows?: Row[];
     studentPct?: number;
     coupon?: { id: string; discount: number };
+    /** ما تعلنه StreamPay عن رابط الدفعة (`fetchLinkPayment`). غيابه = لا تدعمه البوابة. */
+    cardLinkPayment?: VerifiedWebhook | null;
   } = {},
 ) {
   let current: Row | null =
@@ -125,6 +127,8 @@ function build(
     verifyWebhook: vi.fn(),
     refund: vi.fn().mockResolvedValue({}),
   };
+  const fetchLinkPayment = vi.fn().mockResolvedValue(options.cardLinkPayment ?? null);
+  if (options.cardLinkPayment !== undefined) Object.assign(card, { fetchLinkPayment });
 
   const tabby = {
     name: "TABBY",
@@ -229,7 +233,10 @@ function build(
       noteOversellAtSettlement: vi.fn(),
     } as never,
     { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
-    { run: (_id: string, work: () => Promise<unknown>) => work() } as never,
+    {
+      run: (_id: string, work: () => Promise<unknown>) => work(),
+      runSingleton: async (_name: string, work: () => Promise<unknown>) => ({ skipped: false, result: await work() }),
+    } as never,
     fakeCheckoutSessions(prisma, coupons) as never,
     gateways as never,
     tabbyCheckout as never,
@@ -239,6 +246,7 @@ function build(
     service,
     prisma,
     card,
+    fetchLinkPayment,
     tabby,
     tabbyCheckout,
     enrollments,
@@ -648,5 +656,134 @@ describe("الاسترداد والأهلية", () => {
       reason: "not_available",
       message: TABBY_REJECTION_MESSAGES.not_available,
     });
+  });
+});
+
+/*
+ * 2026-10-20 → 22: webhook StreamPay كان مسجّلاً على حاوية قديمة فانقطع، وكان
+ * **المسار الوحيد** لتسوية دفعاتها. دفع ثمانية مشترين وبقيت دفعاتهم «غير
+ * مكتملة» بلا وصول ولا تنبيه. هذه شبكة الأمان: البوابة نفسها تُسأل.
+ */
+describe("StreamPay — التسوية من البوابة حين لا يصل الـwebhook", () => {
+  const LINK_ID = "pl_link_1";
+  const GATEWAY_PAYMENT_ID = "sp_payment_1";
+
+  function pendingCard(overrides: Row = {}): Row {
+    return pendingTabby({
+      provider: "STREAMPAY",
+      amount: 85,
+      moyasarPaymentId: LINK_ID,
+      metadata: { gateway: "STREAMPAY" },
+      ...overrides,
+    });
+  }
+
+  function collected(overrides: Partial<VerifiedWebhook> = {}): VerifiedWebhook {
+    return {
+      providerPaymentId: GATEWAY_PAYMENT_ID,
+      verifiedPaymentId: GATEWAY_PAYMENT_ID,
+      status: "paid",
+      amount: 85,
+      currency: "SAR",
+      metadata: {},
+      eventType: "GATEWAY_RECONCILIATION",
+      providerLinkId: LINK_ID,
+      providerInvoiceId: "inv_1",
+      ...overrides,
+    };
+  }
+
+  it("العودة إلى صفحة النتيجة تسأل البوابة برابط الدفعة وتسوّي وتمنح الوصول", async () => {
+    const h = build({ payment: pendingCard(), cardLinkPayment: collected() });
+    await expect(h.service.syncMine("user-1", PAYMENT_ID)).resolves.toMatchObject({ status: "PAID" });
+    expect(h.fetchLinkPayment).toHaveBeenCalledWith(LINK_ID);
+    expect(h.enrollments.enrollAfterPayment).toHaveBeenCalled();
+    // معرّف الدفعة لدى البوابة يُحفظ — الاسترداد يحتاجه لا معرّف الرابط.
+    expect(h.current()!.metadata).toMatchObject({
+      verifiedProviderPaymentId: GATEWAY_PAYMENT_ID,
+      invoiceId: "inv_1",
+    });
+  });
+
+  it("لا شيء محصَّل لدى البوابة ⇒ تبقى معلّقة ولا تُقلب فشلاً", async () => {
+    const h = build({ payment: pendingCard(), cardLinkPayment: null });
+    await expect(h.service.syncMine("user-1", PAYMENT_ID)).resolves.toMatchObject({ status: "PENDING" });
+    expect(h.enrollments.enrollAfterPayment).not.toHaveBeenCalled();
+  });
+
+  it("مبلغ محصَّل لا يطابق ⇒ لا وصول، والأدمن يُبلَّغ", async () => {
+    const h = build({ payment: pendingCard(), cardLinkPayment: collected({ amount: 40 }) });
+    await expect(h.service.syncMine("user-1", PAYMENT_ID)).resolves.toMatchObject({ status: "PENDING" });
+    expect(h.enrollments.enrollAfterPayment).not.toHaveBeenCalled();
+    expect(h.notifications.notifyAdmins).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "مبلغ محصَّل لا يطابق الدفعة" }),
+    );
+  });
+
+  it("محاولة فاشلة ثم دفعٌ ناجح على الرابط نفسه تُسوّى", async () => {
+    const h = build({ payment: pendingCard({ status: "FAILED" }), cardLinkPayment: collected() });
+    await expect(h.service.syncMine("user-1", PAYMENT_ID)).resolves.toMatchObject({ status: "PAID" });
+  });
+
+  it("خطأ البوابة أثناء المزامنة لا يُفشل صفحة النتيجة", async () => {
+    const h = build({ payment: pendingCard(), cardLinkPayment: null });
+    h.fetchLinkPayment.mockRejectedValueOnce(new Error("down"));
+    await expect(h.service.syncMine("user-1", PAYMENT_ID)).resolves.toMatchObject({ status: "PENDING" });
+  });
+
+  /*
+   * حارس انحدار: `fetchLinkPayment` منفصلة عن `fetchPayment` لأن وجود الأخيرة
+   * يفعّل مطابقة معرّف الحدث بالمحفوظ — وأحداث StreamPay تحمل معرّف الدفعة
+   * لا الرابط، فكانت كل webhooks البطاقة ستُتجاهل.
+   */
+  it("webhook StreamPay ما زال يسوّي بعد إضافة المراجعة (لا مطابقة معرّف تُسقطه)", async () => {
+    const h = build({ payment: pendingCard(), cardLinkPayment: null });
+    h.card.verifyWebhook.mockResolvedValue({
+      ...collected(),
+      metadata: { paymentId: PAYMENT_ID },
+      eventType: "PAYMENT_SUCCEEDED",
+    });
+    await h.service.handleWebhook("{}", "sig");
+    expect(h.current()!.status).toBe("PAID");
+  });
+
+  it("المهمة الدورية تراجع المعلّقة والفاشلة من البوابة، وتُبلغ الأدمن بما سوّته", async () => {
+    const h = build({
+      payment: pendingCard(),
+      cardLinkPayment: collected(),
+      pendingRows: [pendingCard({ id: "other", moyasarPaymentId: "pl_other" }), pendingCard()],
+    });
+    h.fetchLinkPayment.mockRejectedValueOnce(new Error("boom"));
+    const now = new Date();
+    await expect(h.service.reconcileRecentLinkPayments(now)).resolves.toBe(1);
+
+    const query = h.prisma.payment.findMany.mock.calls[0]![0];
+    expect(query.where).toMatchObject({
+      provider: { in: ["STREAMPAY"] },
+      status: { in: ["PENDING", "FAILED"] },
+      moyasarPaymentId: { not: null },
+    });
+    expect(now.getTime() - query.where.createdAt.lte.getTime()).toBe(2 * 60_000);
+    expect(now.getTime() - query.where.createdAt.gte.getTime()).toBe(6 * 3600_000);
+    expect(h.current()!.status).toBe("PAID");
+    expect(h.notifications.notifyAdmins).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "دفعات سُوّيت من البوابة دون إشعارها" }),
+    );
+  });
+
+  it("المراجعة الساعية تغطي ٣٠ يوماً وتبدأ حيث تنتهي الحديثة", async () => {
+    const h = build({ payment: pendingCard(), cardLinkPayment: null, pendingRows: [] });
+    const now = new Date();
+    await expect(h.service.reconcileOlderLinkPayments(now)).resolves.toBe(0);
+    const { createdAt } = h.prisma.payment.findMany.mock.calls[0]![0].where;
+    expect(now.getTime() - createdAt.gte.getTime()).toBe(30 * 24 * 3600_000);
+    expect(now.getTime() - createdAt.lte.getTime()).toBe(6 * 3600_000);
+    expect(h.notifications.notifyAdmins).not.toHaveBeenCalled();
+  });
+
+  it("بوابة لا تدعم قراءة الرابط ⇒ المهمة لا تقرأ القاعدة أصلاً", async () => {
+    const h = build({ payment: pendingCard() });
+    await expect(h.service.reconcileRecentLinkPayments()).resolves.toBe(0);
+    expect(h.prisma.payment.findMany).not.toHaveBeenCalled();
   });
 });

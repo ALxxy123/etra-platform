@@ -190,6 +190,16 @@ export interface IPaymentProvider {
    */
   fetchPayment?(providerPaymentId: string): Promise<VerifiedWebhook>;
   /**
+   * للبوابات التي نخزّن لها معرّف **رابط الدفع** لا معرّف الدفعة (StreamPay):
+   * الدفعة المحصَّلة على هذا الرابط كما تعلنها البوابة، أو `null` إن لم
+   * يُحصَّل عليه شيء بعد. قراءة فقط.
+   *
+   * منفصلة عن `fetchPayment` عمداً: وجود تلك يفعّل مطابقة معرّف الدفعة
+   * بالمحفوظ (`identityMismatch`)، وأحداث StreamPay تحمل معرّف الدفعة لا الرابط
+   * فكانت ستُرفض كلها.
+   */
+  fetchLinkPayment?(providerLinkId: string): Promise<VerifiedWebhook | null>;
+  /**
    * يوقف رابط الدفع فلا يقبل دفعاً **جديداً**. آمن عند التكرار، ويعيد الحالة
    * التي أعلنتها البوابة في ردّها — الإرسال وحده ليس تأكيداً.
    *

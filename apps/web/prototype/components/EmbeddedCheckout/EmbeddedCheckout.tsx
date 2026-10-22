@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Modal } from '../Modal/Modal'
-import { backendGet } from '../../lib/backendClient'
+import { backendGet, backendPost } from '../../lib/backendClient'
 import {
   loadStreamPaySdk,
   mountStreamPayCheckout,
@@ -10,6 +10,11 @@ import './EmbeddedCheckout.css'
 /** كم ننتظر تأكيد البوابة قبل أن نطلب من العميل المتابعة من صفحة النتيجة. */
 const POLL_INTERVAL_MS = 3000
 const POLL_TIMEOUT_MS = 180_000
+/**
+ * كل كم نبضة يُطلب من الخادم سؤالُ البوابة نفسها (`/sync`) بدل قراءة قاعدتنا:
+ * إن لم يصل الـwebhook لا يبقى المشتري الذي دفع أمام «بانتظار التأكيد».
+ */
+const GATEWAY_SYNC_EVERY = 5
 
 /** ما يعيده `GET /payments/mine/:id` — حالة صفٍّ واحد لا صفّ الدفعة كاملاً. */
 type MyPaymentStatus = { id: string; status: string }
@@ -76,11 +81,16 @@ export function EmbeddedCheckout({
     let cancelled = false
     let timer: ReturnType<typeof setTimeout>
     const startedAt = Date.now()
+    let polls = 0
     setTimedOut(false)
 
     async function settled(): Promise<boolean> {
       try {
-        const payment = await backendGet<MyPaymentStatus>(
+        // الأولى قراءة من قاعدتنا: المشتري لم يدفع بعد لحظة فتح النافذة.
+        polls += 1
+        const payment = polls % GATEWAY_SYNC_EVERY === 0
+          ? await backendPost<MyPaymentStatus>(`/payments/mine/${paymentId}/sync`, {})
+          : await backendGet<MyPaymentStatus>(
           `/payments/mine/${paymentId}`,
         )
         if (payment.status === 'PAID') {

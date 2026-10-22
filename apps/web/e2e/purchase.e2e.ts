@@ -34,7 +34,7 @@ test('بلا كوبون: «لا، الدفع مباشرة» تنشئ الدفع�
     if (method === 'POST' && path === '/payments/course') {
       return { payment: PAYMENT, paymentUrl: PAYMENT_URL }
     }
-    if (path === `/payments/mine/${PAYMENT.id}`) {
+    if (path === `/payments/mine/${PAYMENT.id}` || path === `/payments/mine/${PAYMENT.id}/sync`) {
       return { id: PAYMENT.id, status: paid ? 'PAID' : 'PENDING' }
     }
     return undefined

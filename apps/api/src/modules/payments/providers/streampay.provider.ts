@@ -78,6 +78,22 @@ interface StreamPayInvoice {
   period_end?: string | null;
   total_amount?: string | number | null;
 }
+/** `GET /invoices` → `data[]` with `include_payments=true` (StreamPay v2 OpenAPI). */
+interface StreamPayInvoicePayment {
+  id?: string | null;
+  amount?: string | number | null;
+  currency?: string | null;
+  current_status?: string | null;
+}
+interface StreamPayInvoiceListItem {
+  id?: string | null;
+  payment_link_id?: string | null;
+  currency?: string | null;
+  payments?: StreamPayInvoicePayment[] | null;
+}
+/** PaymentStatusEnum values that mean the money was collected. */
+const COLLECTED_PAYMENT_STATUSES = new Set(['SUCCEEDED', 'SETTLED']);
+
 interface StreamPaySubscription {
   id: string;
   latest_invoice_id?: string | null;
@@ -289,6 +305,49 @@ export class StreamPayProvider implements IPaymentProvider {
       validUntil: linkValidUntil(link),
       amountCollected: collectedAmount(insights),
     };
+  }
+
+  /**
+   * الدفعة المحصَّلة على رابط الدفع كما تعلنها البوابة — شبكة الأمان حين لا
+   * يصل الـwebhook (عنوان قديم، انقطاع، تعطيل من لوحة البوابة). قراءة فقط:
+   * `GET /invoices?payment_link_id=…&include_payments=true`.
+   *
+   * لا يُقبل إلا ما تعلنه البوابة صراحةً: فاتورة **لهذا الرابط** (الفلتر من
+   * الخادم، وردٌّ يتجاهله لا يُسوّي رابطاً آخر) فيها دفعة `SUCCEEDED`/`SETTLED`.
+   * المحاولة الفاشلة والمستردّة والجارية ليست دفعاً ⇒ `null`، فلا تُقلب دفعتنا
+   * فشلاً من هنا: المشتري قد يعيد المحاولة على الرابط نفسه.
+   */
+  async fetchLinkPayment(providerLinkId: string): Promise<VerifiedWebhook | null> {
+    const page = await this.request<{ data?: unknown }>(
+      'GET',
+      `/invoices?payment_link_id=${encodeURIComponent(providerLinkId)}&include_payments=true&limit=10`,
+    );
+    const invoices = Array.isArray(page?.data)
+      ? (page.data as Array<StreamPayInvoiceListItem | null>)
+      : [];
+    for (const invoice of invoices) {
+      if (!invoice?.id || invoice.payment_link_id !== providerLinkId) continue;
+      const collected = (invoice.payments ?? []).filter(
+        (payment): payment is StreamPayInvoicePayment & { id: string } =>
+          typeof payment?.id === 'string' &&
+          COLLECTED_PAYMENT_STATUSES.has(payment.current_status ?? ''),
+      );
+      const first = collected[0];
+      if (!first) continue;
+      return {
+        providerPaymentId: first.id,
+        verifiedPaymentId: first.id,
+        status: 'paid',
+        // المجموع لا الأولى: دفعتان على فاتورة واحدة تُبلَّغان كعدم تطابق مبلغ.
+        amount: collected.reduce((sum, payment) => sum + toNumber(payment.amount), 0),
+        currency: first.currency ?? invoice.currency ?? undefined,
+        metadata: {},
+        eventType: 'GATEWAY_RECONCILIATION',
+        providerLinkId,
+        providerInvoiceId: invoice.id,
+      };
+    }
+    return null;
   }
 
   async verifyWebhook(

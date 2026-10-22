@@ -106,6 +106,18 @@ const TABBY_RECONCILE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 /** لا تُراجع دفعة عمرها أقلّ من دقيقة: العميل لم يصل صفحة تابي بعد. */
 const TABBY_RECONCILE_MIN_AGE_MS = 60 * 1000;
 
+/**
+ * مراجعة دفعات روابط الدفع (StreamPay) من البوابة حين لا يصل الـwebhook.
+ * الحديثة كل خمس دقائق (المشتري ينتظر)، والأقدم حتى ٣٠ يوماً كل ساعة: مالٌ
+ * وصل ولم يُسجَّل يبقى قابلاً للاكتشاف أياً كان طول الانقطاع. والرابط نفسه
+ * ينتهي بعد ساعة (`ttlMinutes`)، فالمعلّقة الحقيقية تخرج من المراجعة الحديثة سريعاً.
+ */
+const LINK_RECONCILE_RECENT_MS = 6 * 60 * 60 * 1000;
+const LINK_RECONCILE_SWEEP_MS = 30 * 24 * 60 * 60 * 1000;
+/** دقيقتان: لم يكد المشتري يصل صفحة الدفع. */
+const LINK_RECONCILE_MIN_AGE_MS = 2 * 60 * 1000;
+const LINK_RECONCILE_BATCH = 100;
+
 /** بوابة تابي بالحدّ الأدنى الذي تحتاجه الخدمة (الفحص المسبق). */
 type PrescoringGateway = IPaymentProvider & {
   prescore(params: { amount: number; buyer: PaymentBuyer }): Promise<PrescoreResult>;
@@ -1736,7 +1748,11 @@ export class PaymentsService {
     });
     if (!owned) throw new NotFoundException("عملية الدفع غير موجودة");
 
-    if (owned.status === "PENDING") {
+    // محاولة StreamPay الفاشلة لا تُغلق رابطها: الدفع الناجح بعدها يُسوّى أيضاً.
+    const reconcilable =
+      owned.status === "PENDING" ||
+      (owned.status === "FAILED" && !!this.providerFor(owned)?.fetchLinkPayment);
+    if (reconcilable) {
       await this.reconcileFromGateway(owned).catch((error: unknown) => {
         this.logger.warn(`تعذّرت مزامنة الدفعة ${owned.id}: ${String(error)}`);
       });
@@ -1779,9 +1795,14 @@ export class PaymentsService {
    */
   private async reconcileFromGateway(payment: Payment): Promise<void> {
     const gateway = this.providerFor(payment);
-    if (!gateway?.fetchPayment || !payment.moyasarPaymentId) return;
+    if (!gateway || !payment.moyasarPaymentId) return;
 
-    const verified = await gateway.fetchPayment(payment.moyasarPaymentId);
+    const verified = gateway.fetchPayment
+      ? await gateway.fetchPayment(payment.moyasarPaymentId)
+      : gateway.fetchLinkPayment
+        ? await gateway.fetchLinkPayment(payment.moyasarPaymentId)
+        : null;
+    if (!verified) return;
     await this.paymentLock.run(payment.id, async () => {
       const current = await this.prisma.payment.findUnique({
         where: { id: payment.id },
@@ -1789,6 +1810,86 @@ export class PaymentsService {
       if (!current) return;
       await this.handleVerifiedPayment(current, verified, gateway);
     });
+  }
+
+  /**
+   * شبكة أمان StreamPay: الـwebhook كان **المسار الوحيد** لتسوية دفعاتها.
+   * حين انقطع (2026-10-20: الإشعارات مسجّلة على حاوية قديمة) دفع المشترون
+   * وبقيت دفعاتهم «غير مكتملة» بلا وصول ولا تنبيه. الآن تُسأل البوابة نفسها
+   * عن كل دفعة لم تُسوَّ، وما تعلنه محصَّلاً يمرّ في خطّ التسوية نفسه (مطابقة
+   * المبلغ، القفل، المنح، الفاتورة). `FAILED` مشمولة: المحاولة الفاشلة لا تُبطل
+   * الرابط، والنجاح بعدها مال وصل.
+   */
+  @Cron(CronExpression.EVERY_5_MINUTES, { name: "link-payment-reconciliation" })
+  async reconcileRecentLinkPayments(now: Date = new Date()): Promise<number> {
+    return this.reconcileLinkPayments("recent", now, LINK_RECONCILE_RECENT_MS);
+  }
+
+  @Cron(CronExpression.EVERY_HOUR, { name: "link-payment-reconciliation-sweep" })
+  async reconcileOlderLinkPayments(now: Date = new Date()): Promise<number> {
+    return this.reconcileLinkPayments("sweep", now, LINK_RECONCILE_SWEEP_MS, LINK_RECONCILE_RECENT_MS);
+  }
+
+  /** @returns عدد الدفعات التي صارت `PAID` في هذه الدورة. */
+  private async reconcileLinkPayments(
+    run: "recent" | "sweep",
+    now: Date,
+    maxAgeMs: number,
+    minAgeMs: number = LINK_RECONCILE_MIN_AGE_MS,
+  ): Promise<number> {
+    const providers = [this.provider].filter(
+      (gateway) => typeof gateway.fetchLinkPayment === "function",
+    );
+    if (!providers.length) return 0;
+
+    const job = await this.paymentLock.runSingleton(`link-payment-reconciliation:${run}`, async () => {
+      const candidates = await this.prisma.payment.findMany({
+        where: {
+          provider: { in: providers.map((gateway) => gateway.name) },
+          status: { in: ["PENDING", "FAILED"] },
+          moyasarPaymentId: { not: null },
+          createdAt: {
+            gte: new Date(now.getTime() - maxAgeMs),
+            lte: new Date(now.getTime() - minAgeMs),
+          },
+        },
+        orderBy: { createdAt: "desc" },
+        take: LINK_RECONCILE_BATCH,
+      });
+      let settled = 0;
+      for (const candidate of candidates) {
+        try {
+          await this.reconcileFromGateway(candidate);
+          const after = await this.prisma.payment.findUnique({
+            where: { id: candidate.id },
+            select: { status: true },
+          });
+          if (after?.status === "PAID") {
+            settled += 1;
+            this.logger.warn(
+              `⚠️ دفعة ${candidate.id} سُوّيت من البوابة لا من الـwebhook — تحقّق من تسجيل webhook StreamPay`,
+            );
+          }
+        } catch (error) {
+          this.logger.error(`تعذّرت مراجعة الدفعة ${candidate.id} من البوابة: ${String(error)}`);
+        }
+      }
+      return settled;
+    });
+    const settled = job.skipped ? 0 : job.result;
+    if (settled > 0) {
+      await this.notifications
+        .notifyAdmins({
+          type: "PAYMENT",
+          title: "دفعات سُوّيت من البوابة دون إشعارها",
+          message:
+            `${settled} دفعة وجدتها المراجعة مدفوعة لدى StreamPay ولم يصل إشعارها (webhook)، ` +
+            `فسُوّيت ومُنح أصحابها الوصول. تأكّد أن webhook البوابة مسجّل على https://etra.sa/api/payments/webhook.`,
+          dedupeKey: `link-reconciliation:${now.toISOString().slice(0, 13)}`,
+        })
+        .catch(() => undefined);
+    }
+    return settled;
   }
 
   /** Compatibility endpoint. New consumers must use the paginated endpoint. */

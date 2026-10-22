@@ -37,7 +37,7 @@ test('الترشيح يتبع الإجابات الحالية والمنهج ي�
 test('الرابط لا يثبت الدفع والخادم يحدد المعسكر المشترى', async ({ page, context }) => {
   await signIn(context, 'STUDENT')
   let confirmed = false
-  await mockApi(context, ({ path }) => path === '/payments/mine/aa8752c8-12e0-4b28-9f62-82667ff1cc01' ? { id: 'aa8752c8-12e0-4b28-9f62-82667ff1cc01', status: confirmed ? 'PAID' : 'PENDING', courseId: COURSE_ID } : undefined)
+  await mockApi(context, ({ path }) => (path === '/payments/mine/aa8752c8-12e0-4b28-9f62-82667ff1cc01' || path === '/payments/mine/aa8752c8-12e0-4b28-9f62-82667ff1cc01/sync') ? { id: 'aa8752c8-12e0-4b28-9f62-82667ff1cc01', status: confirmed ? 'PAID' : 'PENDING', courseId: COURSE_ID } : undefined)
   await page.goto('/payment/callback?paymentId=aa8752c8-12e0-4b28-9f62-82667ff1cc01&status=paid')
   await expect(page.getByRole('heading', { name: 'بانتظار تأكيد الدفع' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'تم تأكيد الدفع' })).toHaveCount(0)
@@ -49,7 +49,7 @@ test('الرابط لا يثبت الدفع والخادم يحدد المعسك
 test('تأخر تأكيد الدفع يعطي إعادة تحقق، والاسترداد حالة نهائية', async ({ page, context }) => {
   await signIn(context, 'STUDENT')
   let refunded = false
-  await mockApi(context, ({ path }) => path === '/payments/mine/aa8752c8-12e0-4b28-9f62-82667ff1cc01' ? { id: 'aa8752c8-12e0-4b28-9f62-82667ff1cc01', status: refunded ? 'REFUNDED' : 'PENDING' } : undefined)
+  await mockApi(context, ({ path }) => (path === '/payments/mine/aa8752c8-12e0-4b28-9f62-82667ff1cc01' || path === '/payments/mine/aa8752c8-12e0-4b28-9f62-82667ff1cc01/sync') ? { id: 'aa8752c8-12e0-4b28-9f62-82667ff1cc01', status: refunded ? 'REFUNDED' : 'PENDING' } : undefined)
   await page.clock.install()
   await page.goto('/payment/callback?paymentId=aa8752c8-12e0-4b28-9f62-82667ff1cc01')
   await expect(page.getByRole('heading', { name: 'بانتظار تأكيد الدفع' })).toBeVisible()
