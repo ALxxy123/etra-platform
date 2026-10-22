@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { partialPatch } from './patch.js';
 
 /** مخططات التوثيق الطلابي الجامعي — مشتركة بين الواجهة والخادم. */
 
@@ -48,7 +49,7 @@ const baseUniversitySchema = z.object({
 });
 
 export const createUniversitySchema = baseUniversitySchema;
-export const updateUniversitySchema = baseUniversitySchema.partial();
+export const updateUniversitySchema = partialPatch(baseUniversitySchema);
 
 export type RequestStudentOtpInput = z.infer<typeof requestStudentOtpSchema>;
 export type VerifyStudentOtpInput = z.infer<typeof verifyStudentOtpSchema>;

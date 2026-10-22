@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { partialPatch } from './patch.js';
 
 /**
  * مفردات محرّك الأوسمة ومخططات إدارته.
@@ -81,7 +82,7 @@ const baseBadgeSchema = z.object({
 });
 
 export const createBadgeSchema = baseBadgeSchema;
-export const updateBadgeSchema = baseBadgeSchema.partial();
+export const updateBadgeSchema = partialPatch(baseBadgeSchema);
 
 export const createBadgeRuleSchema = z.object({
   badgeId: z.string().uuid(),
@@ -96,9 +97,7 @@ export const createBadgeRuleSchema = z.object({
   active: z.boolean().default(true),
 });
 
-export const updateBadgeRuleSchema = createBadgeRuleSchema
-  .omit({ badgeId: true })
-  .partial();
+export const updateBadgeRuleSchema = partialPatch(createBadgeRuleSchema.omit({ badgeId: true }));
 
 /** منح يدوي من لوحة الإدارة. */
 export const awardBadgeSchema = z.object({

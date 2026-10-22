@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { partialPatch } from './patch.js';
 
 /**
  * نوع علاقة الجهة بالمعسكر. الترتيب هنا ترتيب القائمة في نموذج الأدمن.
@@ -57,7 +58,7 @@ export const createPartnerSchema = z.object({
 });
 export type CreatePartnerInput = z.infer<typeof createPartnerSchema>;
 
-export const updatePartnerSchema = createPartnerSchema.partial();
+export const updatePartnerSchema = partialPatch(createPartnerSchema);
 export type UpdatePartnerInput = z.infer<typeof updatePartnerSchema>;
 
 /** ربط شريك بمعسكر. ترتيب المصفوفة هو ترتيب العرض. */

@@ -26,7 +26,19 @@ if (dsn) {
     // ١٠٪ افتراضاً: يكفي لرصد التدهور بلا استهلاك الحصّة المجانية.
     tracesSampleRate: Number(process.env.SENTRY_TRACES_SAMPLE_RATE ?? '0.1'),
     // لا نرسل بيانات المستخدم تلقائياً؛ المعالج العام يُلحق المعرّف فقط.
-    sendDefaultPii: false,
+    dataCollection: {
+      userInfo: false,
+      cookies: false,
+      httpHeaders: {
+        request: { deny: ['forwarded', '-ip', 'remote-', 'via', '-user'] },
+        response: { deny: ['forwarded', '-ip', 'remote-', 'via', '-user'] },
+      },
+      httpBodies: [],
+      urlQueryParams: { deny: ['forwarded', '-ip', 'remote-', 'via', '-user'] },
+      genAI: { inputs: false, outputs: false },
+      databaseQueryData: false,
+      graphQL: { document: false, variables: false },
+    },
     beforeSend: scrubSentryEvent,
     beforeSendTransaction: scrubSentryEvent,
   });

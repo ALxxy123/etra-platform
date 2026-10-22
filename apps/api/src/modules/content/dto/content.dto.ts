@@ -1,5 +1,6 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
+import { partialPatch } from '@etra/validators';
 
 export const createModuleSchema = z.object({
   courseId: z.string().uuid(),
@@ -8,9 +9,7 @@ export const createModuleSchema = z.object({
   order: z.number().int().nonnegative().default(0),
 });
 
-export const updateModuleSchema = createModuleSchema
-  .omit({ courseId: true })
-  .partial();
+export const updateModuleSchema = partialPatch(createModuleSchema.omit({ courseId: true }));
 
 export const createLessonSchema = z.object({
   moduleId: z.string().uuid(),
@@ -27,9 +26,7 @@ export const createLessonSchema = z.object({
   content: z.string().optional(),
 });
 
-export const updateLessonSchema = createLessonSchema
-  .omit({ moduleId: true })
-  .partial();
+export const updateLessonSchema = partialPatch(createLessonSchema.omit({ moduleId: true }));
 
 export const createResourceSchema = z.object({
   lessonId: z.string().uuid(),

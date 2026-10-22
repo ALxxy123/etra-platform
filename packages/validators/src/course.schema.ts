@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { partialPatch } from './patch.js';
 import { COURSE_LEVEL, COURSE_STATUS } from '@etra/constants';
 import { bootcampPartnersSchema } from './partner.schema.js';
 
@@ -102,7 +103,7 @@ export const createCourseSchema = z.object({
 });
 export type CreateCourseInput = z.infer<typeof createCourseSchema>;
 
-export const updateCourseSchema = createCourseSchema.partial();
+export const updateCourseSchema = partialPatch(createCourseSchema);
 export type UpdateCourseInput = z.infer<typeof updateCourseSchema>;
 
 export const enrollSchema = z.object({
@@ -164,7 +165,7 @@ export type CreateCourseCategoryInput = z.infer<
   typeof createCourseCategorySchema
 >;
 
-export const updateCourseCategorySchema = createCourseCategorySchema.partial();
+export const updateCourseCategorySchema = partialPatch(createCourseCategorySchema);
 export type UpdateCourseCategoryInput = z.infer<
   typeof updateCourseCategorySchema
 >;

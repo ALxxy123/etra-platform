@@ -374,7 +374,7 @@ export function AdminReports() {
               <XAxis dataKey="label" />
               <YAxis />
               <Tooltip
-                formatter={(value: number) => formatArCurrencyText(value)}
+                formatter={(value) => formatArCurrencyText(Number(value ?? 0))}
               />
               <Area
                 type="monotone"

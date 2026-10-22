@@ -41,7 +41,21 @@ export function initErrorMonitoring(): void {
         process.env.NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE ?? '0.1',
       ),
       // لا نرسل الكوكيز ولا عناوين IP ولا محتوى الحقول.
-      sendDefaultPii: false,
+      dataCollection: {
+        userInfo: false,
+        cookies: false,
+        httpHeaders: {
+          request: { deny: ['forwarded', '-ip', 'remote-', 'via', '-user'] },
+          response: { deny: ['forwarded', '-ip', 'remote-', 'via', '-user'] },
+        },
+        httpBodies: [],
+        urlQueryParams: {
+          deny: ['forwarded', '-ip', 'remote-', 'via', '-user'],
+        },
+        genAI: { inputs: false, outputs: false },
+        databaseQueryData: false,
+        graphQL: { document: false, variables: false },
+      },
       // ضجيج المتصفحات والإضافات: يستهلك الحصّة ولا يدلّ على عطل في المنصّة.
       ignoreErrors: [
         'ResizeObserver loop limit exceeded',

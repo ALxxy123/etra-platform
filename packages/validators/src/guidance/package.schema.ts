@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { partialPatch } from '../patch.js';
 
 /**
  * الباقات ومحرّك الاستحقاقات — §08 و§12 من الوثيقة، و§2.1–2.2 من الخطة.
@@ -117,9 +118,9 @@ export const createGuidancePackageSchema = z.object({
 });
 export type CreateGuidancePackageInput = z.infer<typeof createGuidancePackageSchema>;
 
-export const updateGuidancePackageSchema = createGuidancePackageSchema
-  .pick({ name: true, description: true, sortOrder: true })
-  .partial();
+export const updateGuidancePackageSchema = partialPatch(
+  createGuidancePackageSchema.pick({ name: true, description: true, sortOrder: true }),
+);
 export type UpdateGuidancePackageInput = z.infer<typeof updateGuidancePackageSchema>;
 
 /** محتوى إصدار الباقة — يُحرَّر مسودةً، ويُجمَّد بالنشر. */

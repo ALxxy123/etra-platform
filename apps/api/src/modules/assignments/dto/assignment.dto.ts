@@ -1,5 +1,6 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
+import { partialPatch } from '@etra/validators';
 
 export const createAssignmentSchema = z.object({
   courseId: z.string().uuid(),
@@ -15,9 +16,7 @@ export const createAssignmentSchema = z.object({
   rubric: z.string().max(10_000).nullable().optional(),
 });
 
-export const updateAssignmentSchema = createAssignmentSchema
-  .omit({ courseId: true })
-  .partial();
+export const updateAssignmentSchema = partialPatch(createAssignmentSchema.omit({ courseId: true }));
 
 export const submitAssignmentSchema = z
   .object({

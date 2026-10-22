@@ -1,5 +1,6 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
+import { partialPatch } from '@etra/validators';
 
 export const createQuizSchema = z.object({
   courseId: z.string().uuid(),
@@ -11,9 +12,7 @@ export const createQuizSchema = z.object({
   maxAttempts: z.number().int().nonnegative().default(0),
 });
 
-export const updateQuizSchema = createQuizSchema
-  .omit({ courseId: true })
-  .partial();
+export const updateQuizSchema = partialPatch(createQuizSchema.omit({ courseId: true }));
 
 export const submitAttemptSchema = z.object({
   answers: z
@@ -78,15 +77,14 @@ export const createQuestionSchema = z
   .object(questionShape)
   .superRefine(refineOptions);
 
-export const updateQuestionSchema = z
-  .object(questionShape)
-  .partial()
-  .superRefine((value, ctx) => {
-    // التعديل جزئي: نتحقق من الخيارات فقط حين تُرسَل، ونستعمل نوع السؤال
-    // المُرسَل إن وُجد وإلا نتجاوز فحص صح/خطأ (الخدمة تعيده على النوع المخزَّن).
-    if (!value.options) return;
-    refineOptions({ type: value.type ?? '', options: value.options }, ctx);
-  });
+export const updateQuestionSchema = partialPatch(
+  z.object(questionShape),
+).superRefine((value, ctx) => {
+  // التعديل جزئي: نتحقق من الخيارات فقط حين تُرسَل، ونستعمل نوع السؤال
+  // المُرسَل إن وُجد وإلا نتجاوز فحص صح/خطأ (الخدمة تعيده على النوع المخزَّن).
+  if (!value.options) return;
+  refineOptions({ type: value.type ?? '', options: value.options }, ctx);
+});
 
 export class CreateQuizDto extends createZodDto(createQuizSchema) {}
 export class UpdateQuizDto extends createZodDto(updateQuizSchema) {}

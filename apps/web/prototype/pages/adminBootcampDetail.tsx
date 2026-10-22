@@ -404,8 +404,8 @@ export function AdminBootcampDetail() {
                           <XAxis dataKey="title" tick={{ fontSize: 11 }} />
                           <YAxis allowDecimals={false} />
                           <Tooltip
-                            formatter={(value: number, name: string) => [
-                              formatArNumber(value),
+                            formatter={(value, name) => [
+                              formatArNumber(Number(value ?? 0)),
                               name === "attended" ? "حضروا" : "مسجّلون",
                             ]}
                           />

@@ -251,7 +251,7 @@ function AdminHomeContent({
                   <XAxis dataKey="m" tick={{ fontSize: 11 }} />
                   <YAxis tick={{ fontSize: 11 }} />
                   <Tooltip
-                    formatter={(value: number) => formatArCurrencyText(value)}
+                    formatter={(value) => formatArCurrencyText(Number(value ?? 0))}
                   />
                   <Area
                     type="monotone"

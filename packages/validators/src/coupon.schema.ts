@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { partialPatch } from './patch.js';
 import { COUPON_SCOPE, COUPON_TYPE, SUBSCRIPTION_PLAN } from '@etra/constants';
 
 /** الرمز يُخزَّن ويُطابَق بأحرف كبيرة، فالمستخدم يكتبه كيفما شاء. */
@@ -85,8 +86,7 @@ function checkCouponRules(
 export const createCouponSchema = baseCouponSchema.superRefine(checkCouponRules);
 export type CreateCouponInput = z.infer<typeof createCouponSchema>;
 
-export const updateCouponSchema = baseCouponSchema
-  .partial()
+export const updateCouponSchema = partialPatch(baseCouponSchema)
   .superRefine(checkCouponRules);
 export type UpdateCouponInput = z.infer<typeof updateCouponSchema>;
 
