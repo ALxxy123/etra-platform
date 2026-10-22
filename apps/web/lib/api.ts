@@ -88,6 +88,8 @@ api.interceptors.response.use(
           hadSession &&
           !window.location.pathname.startsWith('/login')
         ) {
+          // تحميل كامل مقصود: يمسح حالة الذاكرة (الرمز وذاكرة الاستعلامات) لجلسة انتهت.
+          // eslint-disable-next-line @next/next/no-location-assign-relative-destination
           window.location.href = '/login';
         }
         return Promise.reject(refreshErr);
