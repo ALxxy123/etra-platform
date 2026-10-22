@@ -434,6 +434,50 @@ export const PERMISSIONS_POLICY = [
   'usb=()',
 ].join(', ');
 
+/**
+ * HSTS صريحة — لا نترك القرار لافتراضيات helmet.
+ *
+ * ⚠️ كان الأصل يرسل `max-age=31536000; includeSubDomains` (افتراضي helmet)،
+ * بينما يستبدلها Cloudflare على الحافة بـ`max-age=15552000` وحدها. فالسياسة
+ * الفعلية للمتصفّح بلا `includeSubDomains` **بإعداد خارج الكود**، وإزالة ذلك
+ * الإعداد يوماً كانت ستُفعّل `includeSubDomains` على كل `*.etra.sa` فجأةً ــ
+ * أي نطاق فرعي (بريد، لوحات، خدمات طرف ثالث) لا يخدم HTTPS صالحاً يصير
+ * غير قابل للوصول عند كل زائر سبق له زيارة الموقع، طوال مدّة `max-age`، ولا
+ * يُلغى إلا بانتهائها.
+ *
+ * فالقيمة الافتراضية هنا مطابقة لما يراه المتصفّح اليوم (بلا `includeSubDomains`)،
+ * والتشديد قرار صريح بمتغيّر بيئة بعد التحقق من كل النطاقات الفرعية:
+ * - `HSTS_INCLUDE_SUBDOMAINS=true`
+ * - `HSTS_PRELOAD=true` — **لا يُرسل إلا** مع `includeSubDomains` و`max-age` ≥
+ *   سنة (شرط قوائم المتصفّحات)، وهو التزام شبه نهائي: الخروج من القائمة يستغرق
+ *   شهوراً. لا تفعّله إلا بعد التقديم المقصود في hstspreload.org.
+ */
+export const HSTS_DEFAULT_MAX_AGE = 31_536_000;
+const HSTS_MAX_AGE_CEILING = 63_072_000;
+const HSTS_PRELOAD_MIN_MAX_AGE = 31_536_000;
+
+export type HstsOptions = {
+  readonly maxAge: number;
+  readonly includeSubDomains: boolean;
+  readonly preload: boolean;
+};
+
+export function resolveHsts(env: NodeJS.ProcessEnv): HstsOptions {
+  const requested = Number.parseInt(env.HSTS_MAX_AGE ?? '', 10);
+  const maxAge =
+    Number.isFinite(requested) &&
+    requested >= 0 &&
+    requested <= HSTS_MAX_AGE_CEILING
+      ? requested
+      : HSTS_DEFAULT_MAX_AGE;
+  const includeSubDomains = env.HSTS_INCLUDE_SUBDOMAINS?.trim() === 'true';
+  const preload =
+    env.HSTS_PRELOAD?.trim() === 'true' &&
+    includeSubDomains &&
+    maxAge >= HSTS_PRELOAD_MIN_MAX_AGE;
+  return { maxAge, includeSubDomains, preload };
+}
+
 export const CACHE_IMMUTABLE = 'public, max-age=31536000, immutable';
 export const CACHE_NO_STORE = 'no-store';
 export const CACHE_REVALIDATE = 'no-cache';

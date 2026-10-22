@@ -430,3 +430,101 @@ describe('isCrossOriginAsset', () => {
     expect(isCrossOriginAsset('index.html')).toBe(false);
   });
 });
+
+describe('HSTS صريحة', () => {
+  it('الافتراضي سنة بلا includeSubDomains ولا preload (مطابق لما يراه المتصفّح اليوم)', () => {
+    expect(securityHeaders.resolveHsts({} as NodeJS.ProcessEnv)).toEqual({
+      maxAge: 31_536_000,
+      includeSubDomains: false,
+      preload: false,
+    });
+  });
+
+  it('includeSubDomains قرار صريح بمتغيّر بيئة', () => {
+    const hsts = securityHeaders.resolveHsts({
+      HSTS_INCLUDE_SUBDOMAINS: 'true',
+    } as NodeJS.ProcessEnv);
+    expect(hsts.includeSubDomains).toBe(true);
+    expect(hsts.preload).toBe(false);
+  });
+
+  it('preload لا يُفعَّل بدون includeSubDomains', () => {
+    expect(
+      securityHeaders.resolveHsts({ HSTS_PRELOAD: 'true' } as NodeJS.ProcessEnv)
+        .preload,
+    ).toBe(false);
+  });
+
+  it('preload لا يُفعَّل بمدّة أقصر من سنة', () => {
+    expect(
+      securityHeaders.resolveHsts({
+        HSTS_PRELOAD: 'true',
+        HSTS_INCLUDE_SUBDOMAINS: 'true',
+        HSTS_MAX_AGE: '15552000',
+      } as NodeJS.ProcessEnv).preload,
+    ).toBe(false);
+  });
+
+  it('preload يُفعَّل حين تتحقق كل شروطه معاً', () => {
+    expect(
+      securityHeaders.resolveHsts({
+        HSTS_PRELOAD: 'true',
+        HSTS_INCLUDE_SUBDOMAINS: 'true',
+        HSTS_MAX_AGE: '63072000',
+      } as NodeJS.ProcessEnv),
+    ).toEqual({ maxAge: 63_072_000, includeSubDomains: true, preload: true });
+  });
+
+  it.each(['abc', '-5', '999999999', ''])(
+    'قيمة max-age غير صالحة (%s) تعود للافتراضي',
+    (value) => {
+      expect(
+        securityHeaders.resolveHsts({ HSTS_MAX_AGE: value } as NodeJS.ProcessEnv)
+          .maxAge,
+      ).toBe(31_536_000);
+    },
+  );
+});
+
+/*
+ * قفل القوائم المبرَّرة. إضافة نطاق إطار أو worker هنا يستلزم تعديل هذا الاختبار
+ * عمداً وكتابة سببه — فلا يتسلّل مصدر جديد بصمت.
+ */
+describe('قائمتا frame-src وworker-src مبرَّرتان ومحصورتان', () => {
+  const html = () => buildHtmlDirectives(PROD_ENV, { scripts: [], styles: [] });
+
+  it('frame-src: الأصل، وblob لمعاينة PDF للأدمن، وسلسلة الدفع، والفيديو — لا غير', () => {
+    expect([...(html()['frame-src'] ?? [])].sort()).toEqual(
+      [
+        "'self'",
+        // معاينة PDF للشهادة عند الأدمن (iframe على blob: URL).
+        'blob:',
+        // StreamPay: سكربت الـSDK ثم القفزات الثلاث لرابط الدفع.
+        'https://stream-embed.streampay.sa',
+        'https://streampay.sa',
+        'https://stream-app-service.streampay.sa',
+        'https://billing.streampay.sa',
+        // مشغّل Bunny Stream لدروس الفيديو.
+        'https://iframe.mediadelivery.net',
+        // مشغّل YouTube (النطاقان معاً — انظر الشرح في resolveCspHosts).
+        'https://www.youtube.com',
+        'https://www.youtube-nocookie.com',
+      ].sort(),
+    );
+  });
+
+  it('frame-src لا يفتح الصفحات لأي إطار عام ولا data:', () => {
+    for (const source of html()['frame-src'] ?? []) {
+      expect(['*', 'https:', 'http:', 'data:']).not.toContain(source);
+    }
+  });
+
+  it('frame-ancestors none: لا أحد يضمّن إترا في إطار', () => {
+    expect(html()['frame-ancestors']).toEqual(["'none'"]);
+  });
+
+  it('worker-src: الأصل وblob فقط — blob لازم لـfflate (فكّ xlsx > 512KB في استيراد الأدمن)', () => {
+    expect(html()['worker-src']).toEqual(["'self'", 'blob:']);
+    expect(buildBaseDirectives(PROD_ENV)['worker-src']).toEqual(["'self'", 'blob:']);
+  });
+});

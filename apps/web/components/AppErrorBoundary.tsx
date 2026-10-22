@@ -1,18 +1,33 @@
 'use client';
 
-import { ErrorBoundary } from '@sentry/react';
+import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { captureRenderError } from '../lib/observability';
 
 /**
  * حاجز أخطاء العرض. بدونه أي استثناء داخل شجرة React يُفرغ الصفحة كلها
  * فيرى المستخدم بياضاً بلا تفسير ولا مخرج — وهو أسوأ من رسالة خطأ صريحة.
  *
- * `ErrorBoundary` من Sentry يعمل بلا تهيئة أيضاً: إن لم يكن هناك DSN فهو
- * حاجز React عادي بلا إرسال، فلا يتغيّر شيء في التطوير المحلي.
+ * حاجز React عادي لا يستورد Sentry: كان يستعمل `ErrorBoundary` منها فتدخل
+ * المكتبة كلها في الحزمة الأولى والمراقبة معطّلة أصلاً. الإبلاغ يمرّ عبر
+ * `captureRenderError` الذي لا يفعل شيئاً بلا DSN ويجلب المكتبة عند وجوده.
  */
-export function AppErrorBoundary({ children }: { children: React.ReactNode }) {
-  return (
-    <ErrorBoundary fallback={<ErrorFallback />}>{children}</ErrorBoundary>
-  );
+export class AppErrorBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+
+  override componentDidCatch(error: unknown, info: ErrorInfo): void {
+    captureRenderError(error, info);
+  }
+
+  override render(): ReactNode {
+    return this.state.failed ? <ErrorFallback /> : this.props.children;
+  }
 }
 
 function ErrorFallback() {

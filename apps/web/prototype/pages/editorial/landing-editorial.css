@@ -259,11 +259,15 @@
   aspect-ratio: 1;
 }
 
+/*
+ * حالة الشعار تحجز مساحة الرزمة نفسها (نسبة `.home-showcase` أعلاه وفي
+ * استعلام الجوال). كانت `aspect-ratio: auto` فيقصر الصندوق أثناء انتظار
+ * الأغلفة ثم يتمدّد إليها حين يصل الرد — أكبر إزاحة تخطيط في الصفحة
+ * (CLS ‏0.076 من 0.084 على سطح المكتب).
+ */
 .home-showcase--logo {
   display: grid;
   place-items: center;
-  aspect-ratio: auto;
-  padding-block: 32px;
 }
 
 .home-showcase__card {
@@ -949,11 +953,6 @@
   .home-showcase {
     max-width: 400px;
     aspect-ratio: 1.02;
-  }
-
-  .home-showcase--logo {
-    aspect-ratio: auto;
-    padding-block: 20px;
   }
 
   .home-showcase__card {
