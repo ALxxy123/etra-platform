@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { config as zodConfig } from 'zod';
 import { AppErrorBoundary } from '../components/AppErrorBoundary';
 import { identifyUser, initAnalytics } from '../lib/analytics';
 import { identifyForMonitoring, initErrorMonitoring } from '../lib/observability';
@@ -9,6 +10,12 @@ import {
   ETRA_AUTH_CHANGED,
   readBackendUser,
 } from '../prototype/lib/cartStorage';
+
+// zod 4 يسبر `Function("")` ليقرّر هل يُولّد مُحلّلات JIT. سياسة CSP عندنا بلا
+// `'unsafe-eval'` فيمنعها المتصفح ويُطلق حدث مخالفة في كل صفحة (يلتقطه try/catch
+// داخل zod فلا ينكسر شيء، لكن تقارير المخالفات تتلوّث). التعطيل الصريح يتخطّى
+// المسبار؛ والتحقق على الواجهة صغير فلا خسارة تُذكر.
+zodConfig({ jitless: true });
 
 // خارج المكوّن عمداً: يبدأ الرصد لحظة تحميل الحزمة، فيلتقط حتى أخطاء أول رسم
 // (وهي تحديداً الأخطاء التي تُفرِغ الشاشة قبل أن يعمل أي useEffect).

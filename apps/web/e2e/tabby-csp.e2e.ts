@@ -71,7 +71,9 @@ async function recordCspViolations(context: BrowserContext, page: Page) {
       'securitypolicyviolation',
       (event) => {
         const report = (window as unknown as { __reportCsp: (entry: string) => void }).__reportCsp
-        report(`${event.effectiveDirective} ← ${event.blockedURI || 'inline'}`)
+        report(
+          `${event.effectiveDirective} ← ${event.blockedURI || 'inline'} @ ${event.sourceFile}:${event.lineNumber}:${event.columnNumber} [${event.sample}]`,
+        )
       },
       true,
     )
