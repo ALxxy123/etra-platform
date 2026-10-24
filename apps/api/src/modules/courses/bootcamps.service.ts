@@ -188,9 +188,14 @@ export class BootcampsService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  /** المعسكرات المنشورة — أقربها بداية أولاً، وغير المجدولة في الآخر. */
+  /**
+   * المعسكرات المنشورة — أقربها بداية أولاً، وغير المجدولة في الآخر.
+   *
+   * `limit` اختياري ويقيّد القراءة (مساعد إترا يطلب سقفاً+١ فيعرف هل بقي غيرها
+   * دون قراءة الكتالوج كله). قيمة غير صحيحة موجبة تُهمَل: لا تصل قاعدة البيانات.
+   */
   async listPublished(
-    filter: { partnerId?: string } = {},
+    filter: { partnerId?: string; limit?: number } = {},
   ): Promise<BootcampView[]> {
     const bootcamps = await this.prisma.course.findMany({
       where: {
@@ -203,6 +208,9 @@ export class BootcampsService {
       },
       include: BOOTCAMP_INCLUDE,
       orderBy: [{ startsAt: 'asc' }, { createdAt: 'desc' }],
+      ...(Number.isInteger(filter.limit) && (filter.limit as number) > 0
+        ? { take: filter.limit }
+        : {}),
     });
 
     const counts = await this.seatsTakenFor(bootcamps.map((b) => b.id));
