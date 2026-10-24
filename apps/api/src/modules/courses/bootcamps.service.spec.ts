@@ -94,6 +94,29 @@ describe('BootcampsService.enrolledDetail', () => {
   });
 });
 
+describe('BootcampsService.listPublished limit', () => {
+  it('reads the whole published catalog by default and a bounded page when asked', async () => {
+    const { prisma, bootcamps } = service();
+    await bootcamps.listPublished();
+    expect(prisma.course.findMany.mock.calls[0]?.[0]).not.toHaveProperty('take');
+
+    await bootcamps.listPublished({ limit: 16 });
+    expect(prisma.course.findMany.mock.calls[1]?.[0]).toMatchObject({
+      take: 16,
+      where: { kind: 'BOOTCAMP', status: 'PUBLISHED', deletedAt: null },
+    });
+  });
+
+  it('ignores a limit that is not a positive integer instead of passing it to the database', async () => {
+    const { prisma, bootcamps } = service();
+    for (const limit of [0, -1, 1.5, Number.NaN, Infinity]) {
+      await bootcamps.listPublished({ limit });
+    }
+    for (const [args] of prisma.course.findMany.mock.calls)
+      expect(args).not.toHaveProperty('take');
+  });
+});
+
 describe('BootcampsService public privacy', () => {
   it('does not expose private course fields anywhere in the anonymous list', async () => {
     const { bootcamps } = service();

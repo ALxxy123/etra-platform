@@ -20,6 +20,8 @@ const functionCallSchema = z.object({
   }),
 });
 const tokenCount = z.number().int().nonnegative().safe();
+/** The longest model reply the client accepts. The answer verifier sizes its own input limit from it. */
+export const MAX_MODEL_REPLY_CHARS = 12_000;
 const responseSchema = z.object({
   // OpenRouter generation id: an opaque audit handle for exact cost reconciliation. A malformed id is dropped, never fatal.
   id: z
@@ -35,7 +37,7 @@ const responseSchema = z.object({
         finish_reason: z.string().max(40).nullable().optional(),
         message: z.object({
           role: z.literal('assistant'),
-          content: z.string().max(12_000).nullable().optional(),
+          content: z.string().max(MAX_MODEL_REPLY_CHARS).nullable().optional(),
           // Documented refusal field (finish_reason content_filter). Only its presence is used; the text is dropped.
           refusal: z.string().max(4_000).nullable().optional(),
           tool_calls: z.array(functionCallSchema).max(4).optional(),

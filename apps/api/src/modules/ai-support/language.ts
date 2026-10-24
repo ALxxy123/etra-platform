@@ -224,6 +224,16 @@ const FALLBACKS = {
     ar: 'لا توجد معسكرات منشورة حاليًا. تابعنا لمعرفة المعسكرات القادمة أو تواصل مع دعم إترا.',
     en: 'There are no published bootcamps at the moment. Please check back soon or contact ETRA support.',
   },
+  // Phase 3C. No approved, verified policy text was available (missing, stale, unverified, contradictory, other locale).
+  policyUnavailable: {
+    ar: 'لا أستطيع تأكيد هذه السياسة حاليًا لأنها غير متاحة لي بصيغتها المعتمدة. فضلاً راجع الصفحة الرسمية على موقع إترا أو تواصل مع دعم إترا.',
+    en: "I can't confirm that policy right now because I don't have an approved version of it. Please check the official page on ETRA's website or contact ETRA support.",
+  },
+  // Phase 3C. The model's answer contained a price, date, time, seat count, status, link or duration that the tool data does not support.
+  unverifiedFact: {
+    ar: 'لم أتمكن من التحقق من تفاصيل الإجابة مقابل بيانات إترا الحالية، لذلك لا أستطيع تأكيدها. فضلاً راجع صفحة المعسكر الرسمية أو تواصل مع دعم إترا.',
+    en: "I couldn't verify the details of that answer against ETRA's current data, so I can't confirm it. Please check the official bootcamp page or contact ETRA support.",
+  },
 } satisfies Record<string, Phrase>;
 export type FallbackKey = keyof typeof FALLBACKS;
 

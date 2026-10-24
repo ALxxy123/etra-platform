@@ -23,6 +23,11 @@ import { AiSupportController } from './ai-support.controller';
 import { AiSupportService } from './ai-support.service';
 import { OpenRouterClient, type AiChatMessage } from './openrouter.client';
 
+// The controller tests never reach the knowledge base; an empty one makes any accidental lookup a non-answer.
+const noKnowledge = {
+  getAnswerable: async () => ({ status: 'missing' as const, availableLocales: [] as string[] }),
+};
+
 // Monitoring is replaced by recorders so the privacy regression below can inspect
 // exactly what the exception filter would hand to Sentry. Nothing is sent anywhere.
 const monitoring = vi.hoisted(() => ({
@@ -148,6 +153,7 @@ describe('AI support sandbox HTTP boundary (isolated, mocked OpenRouter)', () =>
               config,
               { complete } as never,
               bootcamps as never,
+              noKnowledge as never,
             ),
         },
         {
@@ -277,7 +283,12 @@ describe('AI support network boundary (real client, fetch spied, no request ever
   const build = (values: Record<string, unknown>) => {
     const config = new ConfigService(values);
     const client = new OpenRouterClient(config);
-    const service = new AiSupportService(config, client, catalog as never);
+    const service = new AiSupportService(
+      config,
+      client,
+      catalog as never,
+      noKnowledge as never,
+    );
     return new AiSupportController(config, service);
   };
   const fetchSpy = () =>
@@ -411,6 +422,7 @@ describe('AI support privacy: synthetic sensitive values never reach responses, 
           }),
       } as never,
       { listPublished: catalog, getBySlug: catalog } as never,
+      noKnowledge as never,
     );
     const controller = new AiSupportController(config, service);
     const url = `/api/admin/ai-support/test?question=${encodeURIComponent(QUESTION)}`;

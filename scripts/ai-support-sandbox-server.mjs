@@ -15,6 +15,8 @@ const source = (file) => require(path.join(root, 'apps/api/dist', file));
 const { validateEnv } = source('config/env.validation.js');
 const { PrismaService } = source('database/prisma/prisma.service.js');
 const { BootcampsService } = source('modules/courses/bootcamps.service.js');
+const { KnowledgeService } = source('modules/knowledge/knowledge.service.js');
+const { PrismaKnowledgeRepository } = source('modules/knowledge/knowledge.prisma.repository.js');
 const { AiSupportController } = source('modules/ai-support/ai-support.controller.js');
 const { AiSupportService } = source('modules/ai-support/ai-support.service.js');
 const { OpenRouterClient, LlmClient } = source('modules/ai-support/openrouter.client.js');
@@ -26,6 +28,8 @@ const config = new ConfigService(validateEnv(process.env));
 const prisma = new PrismaService();
 const notifications = new Proxy({}, { get: () => () => { throw new Error('Outbound notifications are forbidden in this sandbox.'); } });
 const bootcamps = new BootcampsService(prisma, notifications);
+// Read-only use: the assistant only calls getAnswerable. No knowledge controller, sync or fetch module is loaded.
+const knowledge = new KnowledgeService(new PrismaKnowledgeRepository(prisma));
 const client = new OpenRouterClient(config);
 class SandboxModule {}
 Module({
@@ -37,7 +41,7 @@ Module({
     { provide: BootcampsService, useValue: bootcamps },
     { provide: LlmClient, useValue: client },
     { provide: OpenRouterClient, useValue: client },
-    { provide: AiSupportService, useFactory: () => new AiSupportService(config, client, bootcamps) },
+    { provide: AiSupportService, useFactory: () => new AiSupportService(config, client, bootcamps, knowledge) },
     { provide: JwtStrategy, useFactory: () => new JwtStrategy(config, prisma) },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
