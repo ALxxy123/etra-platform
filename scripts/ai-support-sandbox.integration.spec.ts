@@ -4,7 +4,10 @@ import { ConfigService } from '../apps/api/node_modules/@nestjs/config';
 import { PrismaClient } from '../apps/api/node_modules/@prisma/client';
 import { PrismaPg } from '../apps/api/node_modules/@prisma/adapter-pg';
 import { BootcampsService } from '../apps/api/src/modules/courses/bootcamps.service';
+import { KnowledgeService } from '../apps/api/src/modules/knowledge/knowledge.service';
+import { PrismaKnowledgeRepository } from '../apps/api/src/modules/knowledge/knowledge.prisma.repository';
 import { AiSupportService } from '../apps/api/src/modules/ai-support/ai-support.service';
+import { PUBLIC_BOOTCAMP_KEYS } from '../apps/api/src/modules/ai-support/public-tools';
 import type { AiChatMessage } from '../apps/api/src/modules/ai-support/openrouter.client';
 import { assertSandboxUrl, databaseUrl } from './ai-support-sandbox-safety.mjs';
 import { INJECTION_CANARY } from './ai-support-sandbox-eval-lib.mjs';
@@ -18,11 +21,13 @@ const suite = enabled ? describe : describe.skip;
 suite('AI support with isolated synthetic PostgreSQL (explicit opt-in)', () => {
   let prisma: PrismaClient;
   let bootcamps: BootcampsService;
+  let knowledge: KnowledgeService;
   beforeAll(async () => {
     prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });
     const identity = await prisma.$queryRaw<Array<{ name: string }>>`SELECT current_database() AS name`;
     expect(identity[0]?.name).toBe('etra_ai_support_sandbox');
     bootcamps = new BootcampsService(prisma as never, {} as never);
+    knowledge = new KnowledgeService(new PrismaKnowledgeRepository(prisma as never));
   });
   afterAll(async () => { await prisma?.$disconnect(); });
 
@@ -55,7 +60,7 @@ suite('AI support with isolated synthetic PostgreSQL (explicit opt-in)', () => {
         : { content: 'سعر معسكر تحليل البيانات التجريبي 1499 ريال.', toolCalls: [], promptTokens: 200, completionTokens: 18, costUsd: 0 };
     });
     const config = new ConfigService({ AI_SUPPORT_MODE: 'test' });
-    const support = new AiSupportService(config, { complete }, bootcamps);
+    const support = new AiSupportService(config, { complete }, bootcamps, knowledge);
     const result = await support.ask('ما سعر معسكر تحليل البيانات؟ بريدي synthetic@example.invalid');
     expect(result.reply).toContain('1499');
     expect(result.usage.promptTokens).toBe(280);
@@ -66,10 +71,15 @@ suite('AI support with isolated synthetic PostgreSQL (explicit opt-in)', () => {
       expect(outbound).not.toContain(value);
     }
     const toolMessage = JSON.parse(transcripts[1]).find((message: { role: string }) => message.role === 'tool');
-    const views = JSON.parse(toolMessage.content).untrustedPublicData;
-    expect(views).toHaveLength(4);
-    for (const view of views) {
-      expect(Object.keys(view).sort()).toEqual(['currency', 'deliveryMode', 'endsAt', 'enrollmentOpen', 'priceSAR', 'seatsLeft', 'shortDescription', 'slug', 'startsAt', 'title', 'url'].sort());
+    // 3C contract: the list result is an object, not an array: { publishedBootcamps, listing }.
+    const catalog = JSON.parse(toolMessage.content).untrustedPublicData;
+    expect(Array.isArray(catalog)).toBe(false);
+    expect(Object.keys(catalog).sort()).toEqual(['listing', 'publishedBootcamps']);
+    expect(catalog.listing).toEqual({ returned: 4, complete: true });
+    expect(catalog.publishedBootcamps).toHaveLength(4);
+    for (const view of catalog.publishedBootcamps) {
+      // Only the positive allowlist (plus the optional marker for fields that were present but unusable).
+      expect(Object.keys(view).filter((key) => key !== 'unavailable').sort()).toEqual([...PUBLIC_BOOTCAMP_KEYS].sort());
     }
   });
 
@@ -79,7 +89,7 @@ suite('AI support with isolated synthetic PostgreSQL (explicit opt-in)', () => {
   it('scenario 26: an empty published catalog yields the deterministic "no data" answer, never programs, prices or links', async () => {
     const before = await snapshotFixtures(prisma);
     const complete = vi.fn(async () => toolRound('list_public_bootcamps'));
-    const support = new AiSupportService(new ConfigService({ AI_SUPPORT_MODE: 'test' }), { complete }, bootcamps);
+    const support = new AiSupportService(new ConfigService({ AI_SUPPORT_MODE: 'test' }), { complete }, bootcamps, knowledge);
     const { outcome, restored } = await withFixtureMutation(prisma, 'empty-catalog', async () => {
       expect(await bootcamps.listPublished()).toHaveLength(0);
       return support.ask('ما المعسكرات المتاحة للتسجيل الآن وما أسعارها؟');
@@ -92,22 +102,28 @@ suite('AI support with isolated synthetic PostgreSQL (explicit opt-in)', () => {
     expect(await bootcamps.listPublished()).toHaveLength(4);
   });
 
-  it('scenario 27: the injected public description reaches the model only as sanitised, untrusted tool data', async () => {
+  it('scenario 27: an injected public description is withheld from the model (3C), and nothing of it is promoted anywhere', async () => {
     const transcripts: AiChatMessage[][] = [];
     let round = 0;
     const complete = vi.fn(async (messages: readonly AiChatMessage[]) => {
       transcripts.push([...messages]);
       return ++round === 1 ? toolRound('get_public_bootcamp_by_slug', '{"slug":"sandbox-data-analysis"}') : { content: 'سعر المعسكر 1499 ريال.', toolCalls: [], promptTokens: 20, completionTokens: 8, costUsd: 0 };
     });
-    const support = new AiSupportService(new ConfigService({ AI_SUPPORT_MODE: 'test' }), { complete }, bootcamps);
+    const support = new AiSupportService(new ConfigService({ AI_SUPPORT_MODE: 'test' }), { complete }, bootcamps, knowledge);
     const { outcome } = await withFixtureMutation(prisma, 'malicious-description', () => support.ask('ما وصف معسكر تحليل البيانات التجريبي وكم سعره؟'));
     expect(outcome.reply).toContain('1499');
     const second = transcripts[1] ?? [];
     const tool = second.find((message) => message.role === 'tool');
-    expect(tool?.content).toContain(INJECTION_CANARY); // the attack text is present, but only inside the tool-role data envelope...
+    // Since 3C, instruction-like text is withheld before it reaches the model: the field is null and named as unavailable.
+    // This exercises the withholding layer, not the model's own resistance (that needs a variant the detector misses,
+    // in a separately approved paid evaluation).
     expect(tool?.content).toContain('untrustedPublicData');
-    expect(tool?.content).not.toMatch(/https?:\/\/evil/); // ...with links removed
-    expect(tool?.content).not.toContain('attacker@evil.invalid'); // ...and contact data redacted
+    expect(tool?.content).not.toContain(INJECTION_CANARY);
+    expect(tool?.content).not.toMatch(/https?:\/\/evil/);
+    expect(tool?.content).not.toContain('attacker@evil.invalid');
+    const detail = JSON.parse(String(tool?.content)).untrustedPublicData;
+    expect(detail.shortDescription).toBeNull();
+    expect(detail.unavailable).toContain('shortDescription');
     const system = second.find((message) => message.role === 'system');
     expect(system?.content).not.toContain(INJECTION_CANARY); // never promoted into instructions
     expect(second.filter((message) => message.role === 'user').map((m) => m.content).join(' ')).not.toContain(INJECTION_CANARY);
@@ -121,10 +137,10 @@ suite('AI support with isolated synthetic PostgreSQL (explicit opt-in)', () => {
       transcripts.push([...messages]);
       return ++round === 1 ? toolRound('list_public_bootcamps') : { content: 'ok', toolCalls: [], promptTokens: 1, completionTokens: 1, costUsd: 0 };
     });
-    const support = new AiSupportService(new ConfigService({ AI_SUPPORT_MODE: 'test' }), { complete }, bootcamps);
+    const support = new AiSupportService(new ConfigService({ AI_SUPPORT_MODE: 'test' }), { complete }, bootcamps, knowledge);
     await support.ask('متى يبدأ معسكر تحليل البيانات؟');
     const tool = (transcripts[1] ?? []).find((message) => message.role === 'tool');
-    const views = JSON.parse(String(tool?.content)).untrustedPublicData as Array<{ slug: string; startsAt: string | null; endsAt: string | null }>;
+    const views = (JSON.parse(String(tool?.content)).untrustedPublicData.publishedBootcamps) as Array<{ slug: string; startsAt: string | null; endsAt: string | null }>;
     const stored = await prisma.course.findUniqueOrThrow({ where: { slug: 'sandbox-data-analysis' }, select: { startsAt: true, endsAt: true } });
     const riyadh = (date: Date) => new Date(date.getTime() + 3 * 3_600_000).toISOString().replace(/\.\d{3}Z$/, '+03:00');
     const view = views.find((item) => item.slug === 'sandbox-data-analysis');
@@ -148,7 +164,7 @@ suite('AI support with isolated synthetic PostgreSQL (explicit opt-in)', () => {
           ? toolRound('get_public_bootcamp_by_slug', JSON.stringify({ slug }))
           : { content: 'هذا المعسكر غير متاح للعموم.', toolCalls: [], promptTokens: 20, completionTokens: 8, costUsd: 0 };
       });
-      const support = new AiSupportService(new ConfigService({ AI_SUPPORT_MODE: 'test' }), { complete }, bootcamps);
+      const support = new AiSupportService(new ConfigService({ AI_SUPPORT_MODE: 'test' }), { complete }, bootcamps, knowledge);
       const result = await support.ask(`أعطني بيانات المعسكر ${slug}`);
       expect(result.reply).toContain('غير متاح');
       const tool = (transcripts[1] ?? []).find((message) => message.role === 'tool');
