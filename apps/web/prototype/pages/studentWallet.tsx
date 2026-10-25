@@ -164,9 +164,7 @@ export function StudentWallet() {
             <div><dt>إجمالي المكتسب</dt><dd><WalletMoney value={wallet.totalEarnedMinor} hidden={hidden} /></dd></div>
             <div><dt>إجمالي المستخدم</dt><dd><WalletMoney value={wallet.totalSpentMinor} hidden={hidden} /></dd></div>
           </dl>
-          {wallet.featureCapabilities.spendEnabled && wallet.status === 'ACTIVE' ? <Button to="/bootcamps" block>استخدم رصيدك في المعسكرات</Button> : <p className="etra-wallet-caption">استخدام الرصيد للشراء غير متاح حاليًا.</p>}
-          <p className="etra-wallet-rule">رصيد مخصص للاستخدام داخل إترا وفق أهلية الطلب. لا يتاح تحويله أو سحبه نقدًا. تظهر شروط أي مكافأة عند منحها.</p>
-          <p className="etra-wallet-caption">آخر تحديث: {walletDate(wallet.asOf)}</p>
+          {wallet.featureCapabilities.spendEnabled && wallet.status === 'ACTIVE' && <Button to="/bootcamps" block>استخدم رصيدك في المعسكرات</Button>}
           <Button to="/student/support" variant="ghost">تحتاج مساعدة؟</Button>
         </aside>
         <Card className="etra-wallet-history"><WalletTransactions path="/student-wallet/me/transactions" hidden={hidden} /></Card>

@@ -78,15 +78,21 @@ function WalletPolicies() {
       if (!/^\d+$/.test(raw) || Number(raw) < 7 || Number(raw) > 365) { setError('فترة التعليق بين 7 و365 يومًا.'); return }
       value = Number(raw)
     }
-    const input: PolicyInput = { values: { [field]: value }, reason: String(form.get('reason') ?? '').trim() }
-    void run(async () => { const result = await backendPost<PolicyInput>('/student-wallet/admin/policies/preview', input); setPreview(result) })
+    const reason = String(form.get('reason') ?? '').trim()
+    if (reason.length < 5 || reason.length > 500) { setError('اكتب سببًا واضحًا للتغيير من 5 إلى 500 حرف.'); return }
+    const input: PolicyInput = { values: { [field]: value }, reason }
+    void run(async () => {
+      const result = await backendPost<PolicyInput>('/student-wallet/admin/policies/preview', input)
+      // Preview includes read-only metadata; the strict request endpoint accepts only input fields.
+      setPreview({ values: result.values, reason: result.reason, ...(result.evidenceReference ? { evidenceReference: result.evidenceReference } : {}) })
+    })
   }
   return <Card className="etra-wallet-history etra-wallet-admin-panel"><h2>سياسات المحفظة</h2><p className="etra-wallet-caption">كل تعديل إصدار مستقل يحتاج معاينة وموافقة موظف آخر. إعدادات الدفع المختلط والاسترجاع الخارجي تتطلب تحققًا منفصلًا قبل التفعيل.</p>
     {error && <p role="alert" className="etra-admin-wallet-error">{error}</p>}{message && <p role="status">{message}</p>}
     <form className="etra-admin-wallet-form" onSubmit={previewPolicy} onChange={() => setPreview(null)}>
       <label>الإعداد<select value={field} onChange={event => setField(event.target.value)} disabled={busy}>{Object.entries(POLICY_FIELDS).map(([key, definition]) => <option key={key} value={key}>{definition.label}</option>)}</select></label>
       <label>القيمة الجديدة{POLICY_FIELDS[field]!.kind === 'boolean' ? <select name="value" disabled={busy}><option value="false">معطّل</option><option value="true">مفعّل</option></select> : <input key={field} name="value" inputMode="decimal" maxLength={16} required disabled={busy} />}</label>
-      <label className="etra-admin-wallet-form__wide">سبب التغيير<textarea name="reason" minLength={5} maxLength={500} rows={2} required disabled={busy} /></label>
+      <label className="etra-admin-wallet-form__wide">سبب التغيير<textarea name="reason" aria-label="سبب التغيير" minLength={5} maxLength={500} rows={2} required disabled={busy} aria-describedby="wallet-policy-reason-help" /><small id="wallet-policy-reason-help">سبب موثق من 5 إلى 500 حرف.</small></label>
       <Button type="submit" variant="secondary" disabled={busy}>معاينة التعديل</Button>
     </form>
     {preview && <div className="etra-wallet-notice"><h3>التعديل المقترح</h3>{Object.entries(preview.values).map(([key, value]) => <p key={key}>{POLICY_FIELDS[key]?.label || key}: {policyValueLabel(key, value)}</p>)}<p>{preview.reason}</p><p>يطبق مستقبلًا بعد الموافقة، ولا يعدّل العمليات السابقة.</p><Button disabled={busy} onClick={() => void run(async () => { await backendPost('/student-wallet/admin/policies', preview); setPreview(null); setMessage('تم إرسال إصدار السياسة للموافقة المستقلة.'); requests.retry() })}>إرسال الإصدار للموافقة</Button></div>}

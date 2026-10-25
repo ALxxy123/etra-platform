@@ -20,6 +20,7 @@ const KINDS: Record<GrantKind, string> = { GIFT: 'هدية من إدارة إت�
 const STATUSES: Record<GrantCampaign['status'], string> = { DRAFT: 'معاينة', PENDING: 'بانتظار الموافقة', APPROVED: 'معتمد', PROCESSING: 'قيد التنفيذ', COMPLETED: 'مكتمل', REVIEW: 'يحتاج متابعة', EXPIRED: 'منتهي الصلاحية', CANCELLED: 'ملغى قبل الاعتماد', CLOSED: 'أُغلق المتبقي' }
 /** Server wallet errors are stable codes; staff read the Arabic meaning, never the code. */
 const WALLET_ERRORS: Record<string, string> = {
+  INVALID_WALLET_INPUT: 'تحقق من القيم المدخلة، واكتب سببًا واضحًا من 5 أحرف على الأقل.',
   DAILY_ADJUSTMENT_LIMIT: 'يتجاوز الحد اليومي لمقدم الطلب (يشمل التسويات الفردية والمنح الجماعية).',
   SENIOR_STEP_UP_REQUIRED: 'المبلغ لكل طالب يتجاوز 1000 ر.س ويحتاج اعتمادًا أعلى غير متاح حاليًا.',
   INDEPENDENT_APPROVAL_REQUIRED: 'يلزم موظف مستقل: لا يعتمد مقدم الطلب أو أحد المستفيدين.',
