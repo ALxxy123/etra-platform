@@ -7,6 +7,7 @@ import {
   type LabDefinition,
 } from "@etra/guidance-labs/browser";
 import { FileWorkspace, LabExperience } from "./LabWorkspace";
+import { useLabConfirm } from "./LabConfirm";
 export function DefinitionEditor({
   definition: d,
   onChange,
@@ -16,6 +17,7 @@ export function DefinitionEditor({
   onChange: (d: LabDefinition) => void;
   busy: boolean;
 }) {
+  const confirm = useLabConfirm();
   const [tab, setTab] = useState("brief");
   const update = (patch: Partial<LabDefinition>) =>
     onChange({ ...d, ...patch });
@@ -130,6 +132,35 @@ export function DefinitionEditor({
               />
             </label>
           ))}
+          {(["prerequisites", "acceptanceCriteria", "testCases"] as const).map(
+            (k) => (
+              <label key={k}>
+                {
+                  {
+                    prerequisites: "المتطلبات السابقة · عنصر لكل سطر",
+                    acceptanceCriteria: "شروط القبول · شرط لكل سطر",
+                    testCases:
+                      "حالات الاختبار · حالة ونتيجتها المتوقعة لكل سطر",
+                  }[k]
+                }
+                <textarea
+                  rows={4}
+                  value={(d[k] ?? []).join("\n")}
+                  onChange={(e) =>
+                    update({ [k]: e.target.value.split("\n").filter(Boolean) })
+                  }
+                />
+              </label>
+            ),
+          )}
+          <label>
+            البيئة المطلوبة وحدود التشغيل
+            <textarea
+              rows={3}
+              value={d.environmentNote ?? ""}
+              onChange={(e) => update({ environmentNote: e.target.value })}
+            />
+          </label>
         </div>
       )}
       {tab === "files" && (
@@ -274,15 +305,22 @@ export function DefinitionEditor({
                   <option value="static">HTML / CSS / JavaScript</option>
                   <option value="vanilla-ts">Vanilla TypeScript</option>
                   <option value="angular">Angular</option>
-                  <option value="svelte">Svelte</option>
+                  <option value="svelte" disabled>
+                    Svelte · المعاينة موقوفة مؤقتًا
+                  </option>
                   <option value="solid">Solid</option>
                 </select>
               </label>
               <button
                 type="button"
-                onClick={() =>
-                  update({ starterFiles: frameworkFiles(d.framework) })
-                }
+                onClick={async () => {
+                  if (
+                    await confirm(
+                      "استبدال كل ملفات البداية بمثال الفريمورك؟ احفظ أو نزّل نسخة قبل المتابعة.",
+                    )
+                  )
+                    update({ starterFiles: frameworkFiles(d.framework) });
+                }}
               >
                 استبدال ملفات القالب بمثال الفريمورك
               </button>
@@ -307,13 +345,19 @@ export function DefinitionEditor({
               </label>
               <button
                 type="button"
-                onClick={() =>
+                onClick={async () => {
+                  if (
+                    !(await confirm(
+                      "استبدال ملفات البداية بمثال اللغة المختارة؟",
+                    ))
+                  )
+                    return;
                   update({
                     starterFiles: structuredClone(
                       CODE_EXAMPLES[d.runtime ?? "javascript"],
                     ),
-                  })
-                }
+                  });
+                }}
               >
                 استبدال ملفات القالب بمثال اللغة
               </button>
@@ -439,11 +483,42 @@ export function DefinitionEditor({
           </p>
           <h2>{d.title}</h2>
           <p>{d.description}</p>
+          {d.environmentNote && <p className="gl-note">{d.environmentNote}</p>}
+          {d.prerequisites && (
+            <>
+              <h3>المتطلبات السابقة</h3>
+              <ul>
+                {d.prerequisites.map((v, i) => (
+                  <li key={i}>{v}</li>
+                ))}
+              </ul>
+            </>
+          )}
           <ol>
             {d.steps.map((s, i) => (
               <li key={i}>{s}</li>
             ))}
           </ol>
+          {d.acceptanceCriteria && (
+            <>
+              <h3>شروط القبول</h3>
+              <ul>
+                {d.acceptanceCriteria.map((v, i) => (
+                  <li key={i}>{v}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          {d.testCases && (
+            <>
+              <h3>اختبارات الطالب</h3>
+              <ol>
+                {d.testCases.map((v, i) => (
+                  <li key={i}>{v}</li>
+                ))}
+              </ol>
+            </>
+          )}
           <FileWorkspace readonly files={d.starterFiles} onChange={() => {}} />
           <LabExperience definition={d} files={d.starterFiles} />
         </>

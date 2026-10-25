@@ -33,6 +33,7 @@ export type Attempt = {
     criteria: { id: string; points: number; comment: string }[];
   } | null;
   createdAt: string;
+  archivedAt?: string | null;
   student?: { id: string; name: string };
   integrity?: boolean;
   solution?: string;
@@ -54,4 +55,5 @@ export type HistoryRow = Pick<
   | "score"
   | "passed"
   | "createdAt"
+  | "archivedAt"
 > & { title: string; family: Family };

@@ -3056,8 +3056,10 @@ model GuidanceLabAttempt {
   submittedAt DateTime?
   reviewedAt DateTime?
   reviewedById String? @db.Uuid
+  archivedAt DateTime?
   @@index([userId, createdAt])
   @@index([trackId, status])
+  @@index([userId, labId, status, archivedAt])
   @@map("guidance_lab_attempts")
 }
 model GuidanceLabAudit {

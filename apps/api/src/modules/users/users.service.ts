@@ -1,5 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { Inject, Injectable, NotFoundException, Optional } from "@nestjs/common";
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from "@nestjs/common";
 import type { Prisma, User } from "@prisma/client";
 import type { Role, UserStatus } from "@etra/constants";
 import type { PaginatedResult } from "@etra/types";
@@ -96,6 +101,23 @@ export class UsersService {
   }
 
   async mentorDashboard(mentorId: string) {
+    const labAssignments = await this.prisma.guidanceLabAssignment.findMany({
+      where: { mentorId, revokedAt: null },
+      select: { trackId: true },
+    });
+    const labTracks = await this.prisma.guidanceTrack.findMany({
+      where: {
+        id: { in: labAssignments.map((a) => a.trackId) },
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+    const pendingLabSubmissions = await this.prisma.guidanceLabAttempt.count({
+      where: {
+        trackId: { in: labTracks.map((t) => t.id) },
+        status: "submitted",
+      },
+    });
     const reviewScope = await this.prisma.enrollment.findMany({
       where: { mentorId, ...activeEnrollmentWhere() },
       select: { studentId: true, courseId: true },
@@ -116,6 +138,8 @@ export class UsersService {
     return {
       totalStudents: students.length,
       pendingSubmissions,
+      pendingLabSubmissions,
+      labTrackCount: labTracks.length,
       reviewedSubmissions,
       recentStudents: students.slice(0, 6),
     };
@@ -243,7 +267,10 @@ export class UsersService {
         where: { id },
         // من خرج من دور المرشد يخرج من صفحة المرشدين معه: قيمة نشرٍ معلّقة
         // كانت ستعيده للصفحة لحظة عودته مرشداً دون قرار جديد.
-        data: { role, ...(role === "MENTOR" ? {} : { mentorPublishedAt: null }) },
+        data: {
+          role,
+          ...(role === "MENTOR" ? {} : { mentorPublishedAt: null }),
+        },
       });
       await tx.refreshToken.updateMany({
         where: { userId: id, revokedAt: null },
@@ -318,7 +345,10 @@ export class UsersService {
     const user = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.user.update({
         where: { id },
-        data: { ...data, ...(!exempt ? { sessionVersion: { increment: 1 } } : {}) },
+        data: {
+          ...data,
+          ...(!exempt ? { sessionVersion: { increment: 1 } } : {}),
+        },
       });
       if (!exempt) {
         await tx.refreshToken.updateMany({

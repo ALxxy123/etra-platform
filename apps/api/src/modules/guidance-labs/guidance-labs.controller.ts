@@ -7,6 +7,7 @@ import {
   Param,
   ParseUUIDPipe,
   BadRequestException,
+  Query,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import type { AuthUser } from "@etra/types";
@@ -15,6 +16,7 @@ import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { GuidanceFeature } from "../guidance/core/guidance-feature.decorator";
 import { GuidanceLabsService } from "./guidance-labs.service";
+import { labListQuery } from "./lab-list-query";
 const revision = z.number().int().min(0),
   revisionOnly = z.object({ revision }).strict();
 function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
@@ -109,8 +111,15 @@ export class GuidanceLabsStudioController {
   @Get("tracks/:id/reviews") reviews(
     @CurrentUser() u: AuthUser,
     @Param("id", ParseUUIDPipe) id: string,
+    @Query() query: Record<string, string>,
   ) {
-    return this.labs.reviews(u, id);
+    return this.labs.reviews(u, id, labListQuery(query));
+  }
+  @Get("reviews") allReviews(
+    @CurrentUser() u: AuthUser,
+    @Query() query: Record<string, string>,
+  ) {
+    return this.labs.reviews(u, undefined, labListQuery(query));
   }
   @Get("reviews/:id") reviewDetail(
     @CurrentUser() u: AuthUser,
@@ -139,11 +148,17 @@ export class GuidanceLabsStudioController {
 @Controller("guidance-labs")
 export class GuidanceLabsController {
   constructor(private readonly labs: GuidanceLabsService) {}
-  @Get("catalog") catalog(@CurrentUser() u: AuthUser) {
-    return this.labs.catalog(u.id);
+  @Get("catalog") catalog(
+    @CurrentUser() u: AuthUser,
+    @Query() query: Record<string, string>,
+  ) {
+    return this.labs.catalog(u.id, labListQuery(query));
   }
-  @Get("attempts") history(@CurrentUser() u: AuthUser) {
-    return this.labs.history(u.id);
+  @Get("attempts") history(
+    @CurrentUser() u: AuthUser,
+    @Query() query: Record<string, string>,
+  ) {
+    return this.labs.history(u.id, labListQuery(query));
   }
   @Post("attempts") create(@CurrentUser() u: AuthUser, @Body() raw: unknown) {
     return this.labs.createAttempt(
@@ -179,5 +194,16 @@ export class GuidanceLabsController {
   ) {
     parse(z.object({}).strict(), raw);
     return this.labs.revise(u.id, id);
+  }
+  @Post("attempts/:id/archive") archive(
+    @CurrentUser() u: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() raw: unknown,
+  ) {
+    const b = parse(
+      z.object({ revision, archived: z.boolean() }).strict(),
+      raw,
+    );
+    return this.labs.archive(u.id, id, b.revision, b.archived);
   }
 }

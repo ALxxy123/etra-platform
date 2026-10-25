@@ -18,10 +18,14 @@ import {
   publicDefinition,
   submissionIssues,
   gradeReview,
+  teachingChecks,
+  frameworkAvailable,
   type LabDefinition,
   type SubmissionPayload,
 } from "@etra/guidance-labs";
 import { PrismaService } from "../../database/prisma/prisma.service";
+import { listWindow, pageOf, type LabListQuery } from "./lab-list-query";
+import { assertLabPilot } from "./lab-pilot";
 const j = (value: unknown) =>
   JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 const canonical = (value: unknown): string => {
@@ -177,9 +181,10 @@ export class GuidanceLabsService {
     }
   }
   async templates(user: AuthUser) {
-    if (!(await this.access(user)).allowed)
-      throw new ForbiddenException("لم يُسند إليك مسار");
-    return LAB_TEMPLATES;
+    const access = await this.access(user);
+    if (!access.allowed) throw new ForbiddenException("لم يُسند إليك مسار");
+    const families = access.tracks.map((t) => t.family);
+    return LAB_TEMPLATES.filter((t) => families.includes(t.definition.family));
   }
   async listLabs(user: AuthUser, trackId: string) {
     await this.authorize(user, trackId);
@@ -275,11 +280,18 @@ export class GuidanceLabsService {
       throw new ConflictException("احفظ آخر نسخة أولًا");
     const d = this.parse(row.draft);
     return {
-      valid: true,
+      valid:
+        teachingChecks(d).every((c) => c.passed) &&
+        (d.kind !== "web" || frameworkAvailable(d.framework)),
       checks: [
         { label: "تعريف وملفات وروابط صالحة", passed: true },
         { label: "أوزان التقييم مجموعها 100", passed: true },
         { label: "حل مرجعي خاص موجود", passed: true },
+        ...teachingChecks(d),
+        {
+          label: "بيئة معاينة معتمدة",
+          passed: d.kind !== "web" || frameworkAvailable(d.framework),
+        },
       ],
       notice:
         "فحص جاهزية، وليس تنفيذًا للحل أو تقييمًا آليًا. يتولى المرشد مراجعة التسليم.",
@@ -294,6 +306,10 @@ export class GuidanceLabsService {
   ) {
     const row = await this.getLab(user, id),
       draft = this.parse(row.draft);
+    if (publish && draft.kind === "web" && !frameworkAvailable(draft.framework))
+      throw new BadRequestException(
+        "نشر Svelte موقوف مؤقتًا لمشكلة توافق؛ اختر بيئة معتمدة. المحاولات القديمة وملفاتها محفوظة.",
+      );
     await this.prisma.$transaction(async (tx) => {
       const changed = await tx.guidanceLabDefinition.updateMany({
         where: { id, revision, archived: false },
@@ -332,6 +348,7 @@ export class GuidanceLabsService {
     };
   }
   async studentAccess(userId: string, trackId: string) {
+    assertLabPilot(userId);
     if (
       !(await this.prisma.guidanceTrack.findFirst({
         where: { id: trackId, family: { in: [...FAMILIES] }, deletedAt: null },
@@ -344,7 +361,8 @@ export class GuidanceLabsService {
     )
       throw new ForbiddenException("لا يوجد اشتراك إرشاد ساري لهذا المسار");
   }
-  async catalog(userId: string) {
+  async catalog(userId: string, query: LabListQuery = {}) {
+    assertLabPilot(userId);
     const enrollments = await this.prisma.guidanceEnrollment.findMany({
       where: this.enrollmentWhere(userId),
       select: { trackId: true },
@@ -357,17 +375,45 @@ export class GuidanceLabsService {
       },
       select: { id: true, title: true, family: true },
     });
-    const labs = await this.prisma.guidanceLabDefinition.findMany({
-      where: {
+    const where: Prisma.GuidanceLabDefinitionWhereInput = {
         trackId: { in: tracks.map((t) => t.id) },
         archived: false,
         publishedAt: { not: null },
+        ...(query.family && query.family !== "all"
+          ? { family: query.family }
+          : {}),
+        ...(query.q
+          ? { title: { contains: query.q, mode: "insensitive" } }
+          : {}),
       },
-      orderBy: { publishedAt: "desc" },
-      take: 200,
+      window = listWindow(query, 200);
+    const labs = await this.prisma.guidanceLabDefinition.findMany({
+      where,
+      orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
+      skip: window.skip,
+      take: window.size,
+    });
+    const total =
+      query.paged === "1"
+        ? await this.prisma.guidanceLabDefinition.count({ where })
+        : labs.length;
+    const drafts = await this.prisma.guidanceLabAttempt.findMany({
+      where: {
+        userId,
+        labId: { in: labs.map((l) => l.id) },
+        status: "draft",
+        archivedAt: null,
+      },
+      orderBy: { updatedAt: "desc" },
+      select: { id: true, labId: true, labVersion: true, createdAt: true },
     });
     return {
       tracks,
+      drafts,
+      total,
+      page: window.page,
+      pageSize: window.size,
+      totalPages: Math.ceil(total / window.size),
       labs: labs.map((r) => ({
         id: r.id,
         trackId: r.trackId,
@@ -392,28 +438,31 @@ export class GuidanceLabsService {
   }
   async createAttempt(userId: string, labId: string) {
     const row = await this.publicLab(userId, labId);
-    if (
-      (await this.prisma.guidanceLabAttempt.count({
-        where: { userId, status: "draft" },
-      })) >= 20
-    )
-      throw new HttpException("الحد الأقصى 20 محاولة مفتوحة", 429);
     const d = row.published as unknown as LabDefinition;
-    const a = await this.prisma.guidanceLabAttempt.create({
-      data: {
-        labId,
-        trackId: row.trackId,
-        userId,
-        labVersion: row.version,
-        definition: j(d),
-        payload: j({
-          // Keep fixtures/styles/data available for execution. Submission evidence
-          // extensions are checked at submit, not used to strip required assets.
-          files: cleanFiles(d.starterFiles),
-          links: [],
-          notes: "",
-        }),
-      },
+    const a = await this.prisma.$transaction(async (tx) => {
+      await this.lockLearner(tx, userId);
+      const existing = await tx.guidanceLabAttempt.findFirst({
+        where: { userId, labId, status: "draft", archivedAt: null },
+        orderBy: { updatedAt: "desc" },
+      });
+      if (existing) return existing;
+      await this.assertDraftSlot(tx, userId);
+      return tx.guidanceLabAttempt.create({
+        data: {
+          labId,
+          trackId: row.trackId,
+          userId,
+          labVersion: row.version,
+          definition: j(d),
+          payload: j({
+            // Keep fixtures/styles/data available for execution. Submission evidence
+            // extensions are checked at submit, not used to strip required assets.
+            files: cleanFiles(d.starterFiles),
+            links: [],
+            notes: "",
+          }),
+        },
+      });
     });
     return this.view(a);
   }
@@ -434,6 +483,7 @@ export class GuidanceLabsService {
       createdAt: a.createdAt,
       submittedAt: a.submittedAt,
       reviewedAt: a.reviewedAt,
+      archivedAt: a.archivedAt,
     };
   }
   async owned(userId: string, id: string) {
@@ -447,13 +497,29 @@ export class GuidanceLabsService {
   async getAttempt(userId: string, id: string) {
     return this.view(await this.owned(userId, id));
   }
-  async history(userId: string) {
+  async history(userId: string, query: LabListQuery = {}) {
+    const window = listWindow(query, 50),
+      where: Prisma.GuidanceLabAttemptWhereInput = {
+        userId,
+        ...(query.status && query.status !== "all"
+          ? { status: query.status }
+          : {}),
+        ...(query.archived === "active"
+          ? { archivedAt: null }
+          : query.archived === "archived"
+            ? { archivedAt: { not: null } }
+            : {}),
+        ...(query.family && query.family !== "all"
+          ? { definition: { path: ["family"], equals: query.family } }
+          : {}),
+      };
     const rows = await this.prisma.guidanceLabAttempt.findMany({
-      where: { userId },
-      orderBy: { createdAt: "desc" },
-      take: 50,
+      where,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: window.skip,
+      take: window.size,
     });
-    return rows.map((a) => ({
+    const items = rows.map((a) => ({
       id: a.id,
       labId: a.labId,
       trackId: a.trackId,
@@ -464,7 +530,16 @@ export class GuidanceLabsService {
       score: a.score,
       passed: a.passed,
       createdAt: a.createdAt,
+      archivedAt: a.archivedAt,
     }));
+    return query.paged === "1"
+      ? pageOf(
+          items,
+          await this.prisma.guidanceLabAttempt.count({ where }),
+          window.page,
+          window.size,
+        )
+      : items;
   }
   parsePayload(raw: unknown): SubmissionPayload {
     const p = payloadSchema.safeParse(raw);
@@ -487,7 +562,7 @@ export class GuidanceLabsService {
     raw: unknown,
   ) {
     const a = await this.owned(userId, id);
-    if (a.status !== "draft")
+    if (a.status !== "draft" || a.archivedAt)
       throw new ConflictException("المحاولة المسلّمة مقفلة");
     const payload = this.parsePayload(raw);
     const changed = await this.prisma.guidanceLabAttempt.updateMany({
@@ -500,7 +575,7 @@ export class GuidanceLabsService {
   }
   async submit(userId: string, id: string, revision: number) {
     const a = await this.owned(userId, id);
-    if (a.status !== "draft")
+    if (a.status !== "draft" || a.archivedAt)
       throw new ConflictException("المحاولة المسلّمة مقفلة");
     const d = a.definition as unknown as LabDefinition,
       p = this.parsePayload(a.payload),
@@ -531,31 +606,78 @@ export class GuidanceLabsService {
           detail: { artifactHash: hash, labVersion: a.labVersion },
         },
       });
+      const assignment = await tx.guidanceLabAssignment.findFirst({
+        where: { trackId: a.trackId, revokedAt: null },
+        select: { mentorId: true },
+      });
+      if (assignment)
+        await tx.notification.upsert({
+          where: { dedupeKey: `lab-submitted:${id}` },
+          update: {},
+          create: {
+            userId: assignment.mentorId,
+            dedupeKey: `lab-submitted:${id}`,
+            title: "تسليم لاب بانتظار مراجعتك",
+            message: `وصل تسليم جديد في ${d.title}. افتح لابات الإرشاد وتسليماتها.`,
+            data: {
+              url: `/mentor/guidance/labs?trackId=${a.trackId}&attemptId=${id}&panel=reviews`,
+            },
+          },
+        });
     });
     return this.getAttempt(userId, id);
   }
-  async reviews(user: AuthUser, trackId: string) {
-    await this.authorize(user, trackId);
+  async reviews(
+    user: AuthUser,
+    trackId: string | undefined,
+    query: LabListQuery = {},
+  ) {
+    if (trackId) await this.authorize(user, trackId);
+    const accessible = trackId
+      ? [trackId]
+      : (await this.access(user)).tracks.map((t) => t.id);
+    const window = listWindow(query, 100),
+      where: Prisma.GuidanceLabAttemptWhereInput = {
+        trackId: { in: accessible },
+        status:
+          query.status && query.status !== "all" && query.status !== "draft"
+            ? query.status
+            : { not: "draft" },
+        ...(query.q
+          ? { definition: { path: ["title"], string_contains: query.q } }
+          : {}),
+      };
     const rows = await this.prisma.guidanceLabAttempt.findMany({
-      where: { trackId, status: { not: "draft" } },
-      orderBy: { submittedAt: "desc" },
-      take: 100,
+      where,
+      orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
+      skip: window.skip,
+      take: window.size,
     });
     const users = await this.prisma.user.findMany({
       where: { id: { in: rows.map((a) => a.userId) } },
       select: { id: true, fullName: true },
     });
-    return rows.map((a) => ({
+    const items = rows.map((a) => ({
       id: a.id,
       title: (a.definition as unknown as LabDefinition).title,
       status: a.status,
       score: a.score,
       labVersion: a.labVersion,
+      trackId: a.trackId,
+      submittedAt: a.submittedAt,
       student: {
         id: a.userId,
         name: users.find((u) => u.id === a.userId)?.fullName ?? "طالب",
       },
     }));
+    return query.paged === "1"
+      ? pageOf(
+          items,
+          await this.prisma.guidanceLabAttempt.count({ where }),
+          window.page,
+          window.size,
+        )
+      : items;
   }
   async getReview(user: AuthUser, id: string) {
     const a = await this.prisma.guidanceLabAttempt.findFirst({
@@ -620,6 +742,20 @@ export class GuidanceLabsService {
           },
         },
       });
+      await tx.notification.upsert({
+        where: { dedupeKey: `lab-reviewed:${id}` },
+        update: {},
+        create: {
+          userId: a.userId,
+          dedupeKey: `lab-reviewed:${id}`,
+          title:
+            grade.review.verdict === "changes_requested"
+              ? "مرشدك طلب تعديل اللاب"
+              : "مراجعة لابك جاهزة",
+          message: "افتح محاولاتي ونتائجي لقراءة الملاحظات ومعايير التقييم.",
+          data: { url: `/student/guidance/labs?attemptId=${id}` },
+        },
+      });
     });
     return this.getReview(user, id);
   }
@@ -627,23 +763,102 @@ export class GuidanceLabsService {
     const a = await this.owned(userId, id);
     if (a.status !== "changes_requested")
       throw new ConflictException("إعادة التسليم متاحة بعد طلب المرشد تعديلًا");
-    if (
-      (await this.prisma.guidanceLabAttempt.count({
-        where: { userId, status: "draft" },
-      })) >= 20
-    )
-      throw new HttpException("سلّم محاولة قبل بدء أخرى", 429);
-    const next = await this.prisma.guidanceLabAttempt.create({
-      data: {
-        userId,
-        labId: a.labId,
-        trackId: a.trackId,
-        labVersion: a.labVersion,
-        definition: a.definition as Prisma.InputJsonValue,
-        payload: a.payload as Prisma.InputJsonValue,
-      },
+    const next = await this.prisma.$transaction(async (tx) => {
+      await this.lockLearner(tx, userId);
+      const existing = await tx.guidanceLabAttempt.findFirst({
+        where: { userId, labId: a.labId, status: "draft", archivedAt: null },
+        orderBy: { updatedAt: "desc" },
+      });
+      if (existing) {
+        if (existing.labVersion !== a.labVersion)
+          throw new ConflictException(
+            "لديك مسودة لنسخة أخرى من هذا اللاب؛ أرشفها قبل بدء تصحيح النسخة الأصلية.",
+          );
+        return existing;
+      }
+      await this.assertDraftSlot(tx, userId);
+      return tx.guidanceLabAttempt.create({
+        data: {
+          userId,
+          labId: a.labId,
+          trackId: a.trackId,
+          labVersion: a.labVersion,
+          definition: a.definition as Prisma.InputJsonValue,
+          payload: a.payload as Prisma.InputJsonValue,
+        },
+      });
     });
     return this.view(next);
+  }
+  private async lockLearner(tx: Prisma.TransactionClient, userId: string) {
+    // Per-user row lock serializes create/revise/restore across API processes.
+    const rows = await tx.$queryRaw<
+      { id: string }[]
+    >`SELECT "id" FROM "users" WHERE "id" = ${userId}::uuid AND "status" = 'ACTIVE' AND "deletedAt" IS NULL FOR UPDATE`;
+    if (!rows.length)
+      throw new ForbiddenException("الحساب غير متاح لبدء محاولة.");
+  }
+  private async assertDraftSlot(tx: Prisma.TransactionClient, userId: string) {
+    if (
+      (await tx.guidanceLabAttempt.count({
+        where: { userId, status: "draft", archivedAt: null },
+      })) >= 20
+    )
+      throw new HttpException(
+        "لديك 20 مسودة مفتوحة؛ أكمل واحدة أو أرشفها أولًا. يمكن استعادتها لاحقًا.",
+        429,
+      );
+  }
+  async archive(
+    userId: string,
+    id: string,
+    revision: number,
+    archived: boolean,
+  ) {
+    const a = await this.owned(userId, id);
+    if (a.status !== "draft")
+      throw new ConflictException(
+        "الأرشفة للمسودات فقط؛ التسليمات والنتائج محفوظة.",
+      );
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockLearner(tx, userId);
+      if (!archived && a.archivedAt) {
+        await this.assertDraftSlot(tx, userId);
+        if (
+          await tx.guidanceLabAttempt.findFirst({
+            where: {
+              userId,
+              labId: a.labId,
+              status: "draft",
+              archivedAt: null,
+            },
+          })
+        )
+          throw new ConflictException(
+            "توجد مسودة نشطة لهذا اللاب؛ أرشفها قبل استعادة الأخرى.",
+          );
+      }
+      const result = await tx.guidanceLabAttempt.updateMany({
+        where: { id, userId, revision, status: "draft" },
+        data: {
+          archivedAt: archived ? new Date() : null,
+          revision: { increment: 1 },
+        },
+      });
+      if (result.count !== 1)
+        throw new ConflictException("تغيّرت المسودة؛ افتح آخر نسخة.");
+      await tx.guidanceLabAudit.create({
+        data: {
+          trackId: a.trackId,
+          labId: a.labId,
+          attemptId: id,
+          actorId: userId,
+          action: archived ? "attempt.archived" : "attempt.restored",
+          detail: { revision: revision + 1 },
+        },
+      });
+    });
+    return this.getAttempt(userId, id);
   }
   async audit(user: AuthUser, trackId: string) {
     await this.authorize(user, trackId);

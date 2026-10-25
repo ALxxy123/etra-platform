@@ -209,6 +209,14 @@ export const definitionSchema = z
     difficulty: z.enum(["أساسي", "متوسط", "متقدم"]),
     minutes: z.number().int().min(5).max(480),
     objectives: z.array(z.string().min(2).max(200)).min(1).max(12),
+    prerequisites: z.array(z.string().min(3).max(300)).min(1).max(8).optional(),
+    acceptanceCriteria: z
+      .array(z.string().min(5).max(600))
+      .min(2)
+      .max(10)
+      .optional(),
+    testCases: z.array(z.string().min(5).max(600)).min(2).max(10).optional(),
+    environmentNote: z.string().min(20).max(1200).optional(),
     steps: z.array(z.string().min(5).max(1000)).min(1).max(16),
     hints: z.array(z.string().min(2).max(500)).max(8),
     starterFiles: filesSchema,
@@ -314,6 +322,23 @@ export const definitionSchema = z
       bad("حدد دليل تسليم مطلوبًا");
   });
 export type LabDefinition = z.infer<typeof definitionSchema>;
+export function teachingChecks(d: LabDefinition) {
+  return [
+    { label: "متطلبات سابقة واضحة", passed: !!d.prerequisites?.length },
+    {
+      label: "نواتج قبول محددة للطالب",
+      passed: (d.acceptanceCriteria?.length ?? 0) >= 2,
+    },
+    {
+      label: "حالتا اختبار على الأقل",
+      passed: (d.testCases?.length ?? 0) >= 2,
+    },
+    {
+      label: "توضيح البيئة وحدودها",
+      passed: (d.environmentNote?.length ?? 0) >= 20,
+    },
+  ];
+}
 export type PublicDefinition = Omit<
   LabDefinition,
   "solution" | "solutionFiles"

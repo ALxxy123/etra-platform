@@ -33,7 +33,15 @@ function fixture(assigned = true) {
       findFirst: vi.fn().mockResolvedValue(null),
       updateMany: vi.fn(),
     },
-    $transaction: vi.fn().mockImplementation((f) => f(tx)),
+    $transaction: vi
+      .fn()
+      .mockImplementation((f) =>
+        f({
+          ...prisma,
+          ...tx,
+          $queryRaw: vi.fn().mockResolvedValue([{ id: "student" }]),
+        }),
+      ),
   };
   return {
     prisma,

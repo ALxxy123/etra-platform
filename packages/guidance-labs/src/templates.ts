@@ -5,6 +5,7 @@ import {
   type LabFile,
 } from "./schema";
 import { EXECUTION_TEMPLATES } from "./execution-templates";
+import { improveTemplate } from "./teaching-template-content";
 const file = (name: string, content: string): LabFile => ({ name, content });
 const notebook = (title: string, cells: string[]) =>
   file(
@@ -310,7 +311,7 @@ export const LAB_TEMPLATES = [
   ...EXECUTION_TEMPLATES,
 ].map((d, i) => ({
   id: `template${i + 1}`,
-  definition: definitionSchema.parse(d),
+  definition: definitionSchema.parse(improveTemplate(d, i)),
 }));
 export function templateById(id: string): LabDefinition {
   const t = LAB_TEMPLATES.find((t) => t.id === id);

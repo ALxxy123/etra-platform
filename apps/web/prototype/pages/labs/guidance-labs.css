@@ -7,6 +7,146 @@
   max-width: 1480px;
   margin: auto;
 }
+.guidance-labs .gl-sticky-actions {
+  position: sticky;
+  top: 10px;
+  z-index: 15;
+  background: #fff;
+  border: 1px solid #ded3ed;
+  border-radius: 12px;
+  padding: 12px;
+  box-shadow: 0 5px 20px #21143610;
+}
+.gl-save-status {
+  flex-basis: 100%;
+  margin: 0 !important;
+  color: #49345f;
+}
+.gl-save-error {
+  border: 1px solid #b03c54;
+  background: #fff0f4;
+}
+.gl-execution-split {
+  display: grid;
+  gap: 18px;
+  align-items: start;
+}
+.gl-execution-split > div {
+  min-width: 0;
+}
+.gl-source-editor {
+  min-width: 0;
+  border: 1px solid #d8cee6;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.gl-editor-help {
+  padding: 9px;
+  background: #f4f0fa;
+  font-size: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.gl-editor-search {
+  padding: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.gl-editor-search label {
+  flex: 1;
+  min-width: 130px;
+}
+.gl-pagination {
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 20px 0;
+}
+.gl-layout-controls {
+  max-width: 340px;
+  margin-bottom: 15px;
+}
+.gl-source-editor .cm-editor {
+  direction: ltr;
+}
+.gl-source-editor .cm-gutters {
+  direction: ltr;
+}
+.gl-source-editor .cm-content {
+  text-align: left;
+}
+.gl-source-editor .cm-tooltip-autocomplete {
+  z-index: 30;
+}
+.etra-lab-confirm {
+  margin: auto;
+  position: fixed;
+  inset: 0;
+  max-height: 90vh;
+  overflow: auto;
+  direction: rtl;
+  border: 1px solid #cbbadd;
+  border-radius: 18px;
+  padding: 26px;
+  max-width: min(92vw, 540px);
+  color: #30203f;
+  background: #fff;
+  font: inherit;
+  line-height: 1.8;
+  box-shadow: 0 20px 80px #170c3940;
+}
+.etra-lab-confirm::backdrop {
+  background: #17102880;
+}
+.etra-lab-confirm div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+}
+.etra-lab-confirm button {
+  border: 1px solid #bba5d4;
+  border-radius: 9px;
+  background: #fff;
+  color: #43258f;
+  padding: 10px 18px;
+  font: inherit;
+  cursor: pointer;
+}
+.etra-lab-confirm .etra-confirm-accept {
+  background: #5635b7;
+  color: #fff;
+}
+.etra-lab-confirm button:focus-visible {
+  outline: 3px solid #43258f;
+  outline-offset: 3px;
+}
+@media (max-width: 1350px) {
+  .gl-execution-split {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .gl-layout-controls {
+    display: none !important;
+  }
+}
+@media (max-width: 600px) {
+  .guidance-labs .gl-sticky-actions {
+    position: static;
+  }
+  .gl-runtime-head {
+    gap: 8px;
+    padding: 12px;
+  }
+  .gl-runtime-head > div {
+    flex-wrap: wrap;
+  }
+}
 .gl-runtime {
   border: 1px solid #ddd3ed;
   border-radius: 14px;
@@ -190,6 +330,12 @@
   background: #5635b7;
   color: white;
   border-color: #5635b7;
+}
+.guidance-labs button.gl-primary:hover:not(:disabled),
+.guidance-labs button.gl-primary:focus-visible {
+  background: #43258f;
+  color: #fff;
+  border-color: #43258f;
 }
 .guidance-labs button:focus-visible,
 .guidance-labs input:focus-visible,

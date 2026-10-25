@@ -25,7 +25,8 @@ export function CodeRunner({
       started: number;
     }>();
   const frame = useRef<HTMLIFrameElement>(null),
-    timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
+    executionStarted = useRef(false);
   const ext =
     language === "python"
       ? ".py"
@@ -60,6 +61,19 @@ export function CodeRunner({
       const data = event.data;
       if (data.type === "status") {
         setOutput(data.text ?? "جارٍ التشغيل…");
+        if (data.phase === "running" && !executionStarted.current) {
+          executionStarted.current = true;
+          clearTimeout(timer.current);
+          timer.current = setTimeout(
+            () => {
+              stop();
+              setError(
+                "أُوقف البرنامج لانتهاء مهلة التنفيذ: Python حتى 30 ثانية، وبقية اللغات حتى 5 ثوانٍ. وقت التحميل لا يُحسب منها.",
+              );
+            },
+            frameJob.language === "python" ? 30000 : 5000,
+          );
+        }
         return;
       }
       clearTimeout(timer.current);
@@ -89,6 +103,7 @@ export function CodeRunner({
     setError("");
     setOutput("جارٍ تجهيز البيئة المعزولة…");
     setRunning(true);
+    executionStarted.current = false;
     const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)))
       .map((n) => n.toString(16).padStart(2, "0"))
       .join("");
@@ -101,16 +116,13 @@ export function CodeRunner({
       runtimeBase: location.origin + "/labs/runtime/",
       started: Date.now(),
     });
-    timer.current = setTimeout(
-      () => {
-        stop();
-        setError(
-          "أُوقف التشغيل لانتهاء المهلة. Python: 30 ثانية شاملة التحميل؛ بقية اللغات: 5 ثوانٍ.",
-        );
-        setOutput("أُوقف التنفيذ قبل اكتماله.");
-      },
-      language === "python" ? 30000 : 5000,
-    );
+    timer.current = setTimeout(() => {
+      stop();
+      setError(
+        "تعذر تجهيز البيئة خلال مهلة التحميل (3 دقائق). تحقق من اتصالك ثم أعد التشغيل؛ لم يبدأ برنامجك بعد.",
+      );
+      setOutput("أُوقف التنفيذ قبل اكتماله.");
+    }, 180000);
   };
   return (
     <section className="gl-runtime" aria-label="تشغيل الكود داخل إترا">

@@ -1,6 +1,6 @@
 {
   "name": "etra-platform",
-  "version": "1.40.0",
+  "version": "1.41.0",
   "private": true,
   "description": "ETRA LMS Platform — pnpm workspace monorepo (web + api + shared packages)",
   "packageManager": "pnpm@10.33.2",
@@ -8,6 +8,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "test:lab-reliability": "vitest run apps/web/prototype/pages/labs/draftSession.spec.ts apps/api/src/modules/guidance-labs/lab-list-query.spec.ts packages/guidance-labs/src/teaching-template-content.spec.ts apps/api/src/modules/users/mentor-dashboard.service.spec.ts",
     "prepare:lab-runtime": "pnpm --filter @etra/guidance-labs build && node apps/web/scripts/prepare-lab-runtime.mjs",
     "test:lab-runtime": "vitest run packages/guidance-labs/src/linux.spec.ts apps/web/prototype/pages/labs/code-worker.spec.ts apps/web/prototype/pages/labs/runtimeSandbox.spec.ts apps/web/prototype/pages/labs/client-boundary.spec.ts apps/api/src/config/lab-runtime-assets.spec.ts",
     "test:guidance-labs": "vitest run packages/guidance-labs/src/schema.spec.ts apps/api/src/modules/guidance-labs/guidance-labs.service.spec.ts apps/web/prototype/pages/labs/sql-worker.spec.ts apps/api/src/config/security-headers.spec.ts apps/api/src/config/guidance-lab-parser.spec.ts apps/web/prototype/nav/adminNavigation.spec.ts apps/api/src/database/database-pool.spec.ts apps/api/src/database/database-tls.spec.ts",
@@ -32,21 +33,6 @@
     "db:migrate": "pnpm --filter @etra/api db:migrate",
     "db:deploy": "pnpm --filter @etra/api db:deploy",
     "db:studio": "pnpm --filter @etra/api db:studio"
-  },
-  "pnpm": {
-    "overrides": {
-      "fast-uri": ">=4.1.3",
-      "find-my-way": ">=9.7.0",
-      "js-yaml": ">=4.3.0",
-      "multer": ">=2.3.0",
-      "postcss": ">=8.5.18",
-      "qs": ">=6.16.0",
-      "socket.io-parser": ">=4.2.7",
-      "sharp": ">=0.35.4",
-      "mysql2": ">=3.23.1",
-      "nanoid@<4": "^3.3.18",
-      "valibot": ">=1.4.2"
-    }
   },
   "devDependencies": {
     "@playwright/test": "1.62.1",

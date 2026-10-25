@@ -12,6 +12,7 @@ addEventListener("message", async (e) => {
   const send = (data) => parent.postMessage({ ...data, nonce }, "*");
   try {
     if (job.language === "html") {
+      send({type:"status",phase:"running",text:"جارٍ إنشاء المعاينة المحلية…"});
       const doc = new DOMParser().parseFromString(job.code, "text/html");
       const files = Object.fromEntries(
         job.files.map((f) => [f.name, f.content]),

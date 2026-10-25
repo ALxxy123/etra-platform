@@ -8,6 +8,7 @@ export function acceptedRuntimeMessage(
   nonce: string;
   type: "status" | "done" | "error";
   text?: string;
+  phase?: "loading" | "running";
   lines?: string[];
   error?: string;
 } {
@@ -16,6 +17,7 @@ export function acceptedRuntimeMessage(
   return (
     d.nonce === nonce &&
     ["status", "done", "error"].includes(String(d.type)) &&
+    (d.phase === undefined || d.phase === "loading" || d.phase === "running") &&
     (d.text === undefined ||
       (typeof d.text === "string" && d.text.length <= 300)) &&
     (d.error === undefined ||

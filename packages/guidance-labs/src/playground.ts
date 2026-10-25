@@ -1,5 +1,9 @@
 import { type LabFile, type LabDefinition } from "./schema";
 const f = (name: string, content: string): LabFile => ({ name, content });
+// Kept in the schema for historic attempts, but not offered as a working runtime
+// until provider/compiler compatibility has passed interactive acceptance tests.
+export const frameworkAvailable = (framework: LabDefinition["framework"]) =>
+  framework !== "svelte";
 export const CODE_EXAMPLES = {
   javascript: [
     f(
@@ -84,7 +88,7 @@ export function frameworkFiles(
       return [
         f(
           "App.svelte",
-          '<script>let count=0;</script>\n<main dir="rtl"><h1>ETRA Svelte</h1><button on:click={()=>count++}>العداد: {count}</button></main>',
+          '<script>\nlet count = 0;\nfunction increment() { count = count + 1; }\n</script>\n<main dir="rtl"><h1>ETRA Svelte</h1><button on:click={increment}>العداد: {count}</button></main>',
         ),
       ];
     case "solid":

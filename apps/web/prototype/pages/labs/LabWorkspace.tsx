@@ -1,6 +1,8 @@
 import { useEffect, useState, useRef, lazy, Suspense } from "react";
 import { CodeRunner } from "./CodeRunner";
 import { LinuxTerminal } from "./LinuxTerminal";
+import { SourceEditor } from "./SourceEditor";
+import { useLabConfirm } from "./LabConfirm";
 import {
   normalizeNotebook,
   colabLink,
@@ -33,6 +35,7 @@ function NotebookEditor({
   onChange: (f: LabFile) => void;
   readonly: boolean;
 }) {
+  const confirm = useLabConfirm();
   try {
     const doc = JSON.parse(normalizeNotebook(file.content)) as {
       cells: { cell_type: string; source: string }[];
@@ -60,7 +63,10 @@ function NotebookEditor({
               </bdi>
               {!readonly && (
                 <button
-                  onClick={() => save(doc.cells.filter((_, n) => n !== i))}
+                  onClick={async () => {
+                    if (await confirm("إزالة هذه الخلية من Notebook؟"))
+                      save(doc.cells.filter((_, n) => n !== i));
+                  }}
                 >
                   حذف الخلية
                 </button>
@@ -140,6 +146,7 @@ export function FileWorkspace({
   onChange: (f: LabFile[]) => void;
   readonly?: boolean;
 }) {
+  const confirm = useLabConfirm();
   const [selected, setSelected] = useState(files[0]?.name ?? ""),
     [name, setName] = useState("answer.md"),
     [error, setError] = useState(""),
@@ -260,7 +267,14 @@ export function FileWorkspace({
             )}
             {!readonly && (
               <button
-                onClick={() => onChange(files.filter((v) => v.name !== f.name))}
+                onClick={async () => {
+                  if (
+                    await confirm(
+                      `إزالة ${f.name} من مساحة العمل؟ نزّل نسخة إن كنت تحتاجه.`,
+                    )
+                  )
+                    onChange(files.filter((v) => v.name !== f.name));
+                }}
               >
                 إزالة الملف
               </button>
@@ -269,14 +283,11 @@ export function FileWorkspace({
           {f.name.endsWith(".ipynb") && !raw ? (
             <NotebookEditor file={f} readonly={readonly} onChange={update} />
           ) : (
-            <textarea
-              className="gl-code"
-              aria-label={`محتوى ${f.name}`}
-              dir="ltr"
-              rows={16}
-              readOnly={readonly}
-              value={f.content}
-              onChange={(e) => update({ ...f, content: e.target.value })}
+            <SourceEditor
+              name={f.name}
+              content={f.content}
+              readonly={readonly}
+              onChange={(content) => update({ ...f, content })}
             />
           )}{" "}
           {f.name.endsWith(".csv") && (
@@ -414,33 +425,42 @@ export function LabExperience({
   const [preview, setPreview] = useState(false);
   const launch = colabLink(d.launchUrl),
     embed = figmaEmbed(d.launchUrl);
+  const notebookCode = files
+    .filter((f) => f.name.endsWith(".ipynb"))
+    .map((f) => {
+      try {
+        return (
+          JSON.parse(normalizeNotebook(f.content)).cells as {
+            cell_type: string;
+            source: string;
+          }[]
+        )
+          .filter((c) => c.cell_type === "code")
+          .map((c) => c.source)
+          .join("\n\n");
+      } catch {
+        return "";
+      }
+    })
+    .join("\n\n");
+  const scientificPackages =
+    /(?:^|\n)\s*(?:from|import)\s+(?:pandas|numpy|sklearn|scipy|matplotlib|seaborn|torch|tensorflow)\b/.test(
+      notebookCode,
+    );
   return (
     <section className="gl-experience">
       <h3>مساحة التنفيذ · {KIND_LABELS[d.kind]}</h3>
       {d.kind === "notebook" ? (
         <>
-          <CodeRunner
-            language="python"
-            files={files}
-            code={files
-              .filter((f) => f.name.endsWith(".ipynb"))
-              .map((f) => {
-                try {
-                  return (
-                    JSON.parse(normalizeNotebook(f.content)).cells as {
-                      cell_type: string;
-                      source: string;
-                    }[]
-                  )
-                    .filter((c) => c.cell_type === "code")
-                    .map((c) => c.source)
-                    .join("\n\n");
-                } catch {
-                  return "";
-                }
-              })
-              .join("\n\n")}
-          />
+          {scientificPackages ? (
+            <p className="gl-note" role="status">
+              هذا Notebook يستورد حزمًا علمية غير مرفقة بالمشغل المحلي. حرّره
+              هنا، ثم نزّل الملفات وشغّلها في Colab/Jupyter من الروابط أدناه.
+              الحفظ والتسليم والمراجعة تبقى داخل إترا.
+            </p>
+          ) : (
+            <CodeRunner language="python" files={files} code={notebookCode} />
+          )}
           <p>
             شغّل خلايا Python معًا داخل إترا بالمكتبات القياسية، أو استخدم Colab
             للحزم الثقيلة. كل تشغيل يبدأ من بيئة جديدة؛ المخرجات للمعاينة فقط.
@@ -497,9 +517,7 @@ export function LabExperience({
         </>
       ) : d.kind === "sql" ? (
         <SqlPreview
-          schema={
-            d.starterFiles.find((f) => f.name === "schema.sql")?.content ?? ""
-          }
+          schema={files.find((f) => f.name === "schema.sql")?.content ?? ""}
           query={files.find((f) => f.name === "answer.sql")?.content ?? ""}
         />
       ) : d.kind === "design" ? (

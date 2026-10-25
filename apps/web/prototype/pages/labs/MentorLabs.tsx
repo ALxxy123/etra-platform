@@ -1,7 +1,12 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { DraftRecovery, useLabDraft } from "./useLabDraft";
+import { Pagination, type LabPage } from "./Pagination";
+import { useLabConfirm } from "./LabConfirm";
 import {
   definitionSchema,
+  teachingChecks,
+  frameworkAvailable,
   FAMILY_LABELS,
   type LabDefinition,
 } from "@etra/guidance-labs/browser";
@@ -12,7 +17,7 @@ import {
   backendErrorMessage,
 } from "../../lib/backendClient";
 import { DefinitionEditor } from "./DefinitionEditor";
-import { FileWorkspace, LabExperience } from "./LabWorkspace";
+import { FileWorkspace, LabExperience, downloadFile } from "./LabWorkspace";
 import {
   STATUS_LABELS,
   type Track,
@@ -20,6 +25,23 @@ import {
   type Attempt,
 } from "./labTypes";
 type Template = { id: string; definition: LabDefinition };
+const validDefinitionDraft = (raw: unknown): raw is LabDefinition => {
+  const d = raw as LabDefinition | undefined;
+  return (
+    !!d &&
+    typeof d.title === "string" &&
+    typeof d.description === "string" &&
+    Array.isArray(d.steps) &&
+    Array.isArray(d.starterFiles) &&
+    Array.isArray(d.solutionFiles) &&
+    Array.isArray(d.rubric) &&
+    !!d.submission &&
+    typeof d.solution === "string" &&
+    Array.isArray(d.objectives) &&
+    Array.isArray(d.resources) &&
+    Array.isArray(d.hints)
+  );
+};
 type ReviewCard = {
   id: string;
   title: string;
@@ -27,6 +49,7 @@ type ReviewCard = {
   score: number | null;
   student: { id: string; name: string };
   labVersion: number;
+  trackId?: string;
 };
 function AssignmentPanel({ onSaved }: { onSaved: () => void }) {
   const [options, setOptions] = useState<{
@@ -117,10 +140,12 @@ function AssignmentPanel({ onSaved }: { onSaved: () => void }) {
 function ReviewEditor({
   attempt: a,
   onReviewed,
+  onDirty,
   busy,
 }: {
   attempt: Attempt;
   onReviewed: (data: unknown) => void;
+  onDirty: (dirty: boolean) => void;
   busy: boolean;
 }) {
   const [criteria, setCriteria] = useState(
@@ -131,6 +156,20 @@ function ReviewEditor({
       })),
     ),
     [feedback, setFeedback] = useState(a.review?.feedback ?? "");
+  const edited =
+    a.status === "submitted" &&
+    (feedback !== (a.review?.feedback ?? "") ||
+      criteria.some((c) => {
+        const saved = a.review?.criteria.find((r) => r.id === c.id);
+        return (
+          c.points !== (saved?.points ?? 0) ||
+          c.comment !== (saved?.comment ?? "")
+        );
+      }));
+  useEffect(() => {
+    onDirty(edited);
+  }, [edited, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
   return (
     <section className="gl-review-detail">
       <div className="gl-workhead">
@@ -225,6 +264,22 @@ function ReviewEditor({
         التعديل ينشئ تسليمًا جديدًا.
       </p>
       <div className="gl-tools">
+        {edited && (
+          <button
+            onClick={() =>
+              downloadFile({
+                name: "etra-review-draft.json",
+                content: JSON.stringify(
+                  { attemptId: a.id, revision: a.revision, feedback, criteria },
+                  null,
+                  2,
+                ),
+              })
+            }
+          >
+            تنزيل مسودة المراجعة
+          </button>
+        )}
         {a.status === "submitted" &&
           ["reviewed", "changes_requested"].map((verdict) => (
             <button
@@ -250,6 +305,8 @@ function ReviewEditor({
   );
 }
 export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
+  const confirmAction = useLabConfirm();
+  const [reviewDirty, setReviewDirty] = useState(false);
   const [labSearch, setLabSearch] = useState("");
   const [params] = useSearchParams();
   const [tracks, setTracks] = useState<Track[]>([]),
@@ -258,24 +315,90 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
     [templateId, setTemplateId] = useState(""),
     [rows, setRows] = useState<LabRow[]>([]),
     [row, setRow] = useState<LabRow>(),
-    [d, setD] = useState<LabDefinition>(),
-    [panel, setPanel] = useState("labs"),
+    [panel, setPanel] = useState(
+      params.get("panel") === "reviews" ? "reviews" : "labs",
+    ),
     [reviews, setReviews] = useState<ReviewCard[]>([]),
     [review, setReview] = useState<Attempt>(),
     [audits, setAudits] = useState<
       { id: string; action: string; createdAt: string }[]
     >([]),
-    [dirty, setDirty] = useState(false),
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
+  const draft = useLabDraft<LabDefinition>(
+    "mentor",
+    async (id, revision, value) => {
+      const parsed = definitionSchema.parse(value);
+      const next = await backendPut<LabRow & { draft: LabDefinition }>(
+        `/guidance-labs/studio/labs/${id}`,
+        { revision, definition: parsed },
+      );
+      setRow((old) => (old?.id === id ? next : old));
+      return { revision: next.revision, value: next.draft };
+    },
+    validDefinitionDraft,
+    reviewDirty,
+  );
+  const d = draft.value,
+    dirty = draft.dirty || reviewDirty;
+  const [mentorTested, setMentorTested] = useState(false);
+  useEffect(() => {
+    setMentorTested(false);
+  }, [draft.revision, draft.version]);
+  const publishChecks = d ? teachingChecks(d) : [];
+  const [reviewPage, setReviewPage] = useState(1),
+    [reviewFilter, setReviewFilter] = useState("submitted"),
+    [reviewSearch, setReviewSearch] = useState(""),
+    [reviewMeta, setReviewMeta] = useState({ total: 0, totalPages: 0 });
+  const reviewRequest = useRef(0),
+    openedReviewLink = useRef("");
+  const loadReviews = useCallback(async () => {
+    if (
+      !trackId ||
+      (trackId !== "all" && !tracks.some((t) => t.id === trackId))
+    )
+      return;
+    const request = ++reviewRequest.current;
+    const result = await backendGet<LabPage<ReviewCard>>(
+      `/guidance-labs/studio/${trackId === "all" ? "reviews" : `tracks/${trackId}/reviews`}?paged=1&pageSize=15&page=${reviewPage}&status=${reviewFilter}&q=${encodeURIComponent(reviewSearch)}`,
+    );
+    if (request !== reviewRequest.current) return;
+    setReviews(result.items);
+    setReviewMeta(result);
+  }, [trackId, tracks, reviewPage, reviewFilter, reviewSearch]);
+  useEffect(() => {
+    if (panel === "reviews")
+      void loadReviews().catch((e) =>
+        setError(backendErrorMessage(e, "تعذر تحميل التسليمات")),
+      );
+  }, [panel, loadReviews]);
+  useEffect(() => {
+    const id = params.get("attemptId");
+    if (
+      !id ||
+      openedReviewLink.current === id ||
+      !tracks.some((t) => t.id === trackId)
+    )
+      return;
+    openedReviewLink.current = id;
+    void backendGet<Attempt>(
+      `/guidance-labs/studio/reviews/${encodeURIComponent(id)}`,
+    )
+      .then((r) => {
+        setReview(r);
+        setPanel("reviews");
+      })
+      .catch((e) => setError(backendErrorMessage(e, "تعذر فتح التسليم")));
+  }, [params, tracks, trackId]);
   const access = async () => {
     const a = await backendGet<{ tracks: Track[] }>(
       "/guidance-labs/studio/access",
     );
     setTracks(a.tracks);
     setTrackId((current) =>
+      (current === "all" && params.get("panel") === "reviews") ||
       a.tracks.some((t) => t.id === current)
         ? current
         : (a.tracks[0]?.id ?? ""),
@@ -299,17 +422,22 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
     );
   };
   const track = tracks.find((t) => t.id === trackId),
-    available = templates.filter((t) => t.definition.family === track?.family),
+    available = templates.filter(
+      (t) =>
+        t.definition.family === track?.family &&
+        (t.definition.kind !== "web" ||
+          frameworkAvailable(t.definition.framework)),
+    ),
     selectedTemplate =
       available.find((t) => t.id === templateId) ?? available[0];
   useEffect(() => {
     setRow(undefined);
-    setD(undefined);
-    setDirty(false);
+    draft.session.close();
     setReview(undefined);
     setReviews([]);
-    setPanel("labs");
-    if (trackId)
+    setPanel((current) => (current === "reviews" ? "reviews" : "labs"));
+    setReviewPage(1);
+    if (trackId && trackId !== "all")
       void reload().catch((e) =>
         setError(backendErrorMessage(e, "تعذر تحميل اللابات")),
       );
@@ -332,8 +460,7 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
       `/guidance-labs/studio/labs/${id}`,
     );
     setRow(next);
-    setD(next.draft);
-    setDirty(false);
+    draft.session.open(next.id, next.revision, next.draft);
     setPanel("labs");
   };
   const save = async () => {
@@ -345,13 +472,7 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
           .map((i) => `${i.path.join(".")}: ${i.message}`)
           .join("، "),
       );
-    const next = await backendPut<LabRow & { draft: LabDefinition }>(
-      `/guidance-labs/studio/labs/${row.id}`,
-      { revision: row.revision, definition: parsed.data },
-    );
-    setRow(next);
-    setD(next.draft);
-    setDirty(false);
+    await draft.session.save();
     await reload();
     setNotice("حُفظت المسودة. لا تتغير النسخة المنشورة حتى النشر مجددًا.");
   };
@@ -368,8 +489,11 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
         <div className="gl-tools">
           <button
             aria-pressed={panel === "labs"}
-            disabled={busy}
-            onClick={() => setPanel("labs")}
+            disabled={busy || reviewDirty}
+            onClick={() => {
+              setPanel("labs");
+              if (trackId === "all") setTrackId(tracks[0]?.id ?? "");
+            }}
           >
             تأليف اللابات
           </button>
@@ -378,12 +502,8 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
             aria-pressed={panel === "reviews"}
             onClick={() =>
               run(async () => {
-                setReviews(
-                  await backendGet(
-                    `/guidance-labs/studio/tracks/${trackId}/reviews`,
-                  ),
-                );
                 setPanel("reviews");
+                setReviewPage(1);
                 setReview(undefined);
               })
             }
@@ -391,7 +511,7 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
             تسليمات الطلاب
           </button>
           <button
-            disabled={!trackId || busy || dirty}
+            disabled={!trackId || trackId === "all" || busy || dirty}
             onClick={() =>
               run(async () => {
                 setAudits(
@@ -454,6 +574,9 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
                 disabled={dirty || busy}
                 onChange={(e) => setTrackId(e.target.value)}
               >
+                {panel === "reviews" && (
+                  <option value="all">كل المسارات المسندة إليّ</option>
+                )}
                 {tracks.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.title} · {FAMILY_LABELS[t.family]}
@@ -461,72 +584,84 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
                 ))}
               </select>
             </label>
-            <h3>قوالب البداية</h3>
-            <label>
-              اختر نموذجًا
-              <select
-                value={selectedTemplate?.id ?? ""}
-                disabled={dirty || busy}
-                onChange={(e) => setTemplateId(e.target.value)}
-              >
-                {available.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.definition.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              className="gl-primary"
-              disabled={busy || dirty || !selectedTemplate}
-              onClick={() =>
-                run(async () => {
-                  if (!selectedTemplate) return;
-                  const next = await backendPost<LabRow>(
-                    `/guidance-labs/studio/tracks/${trackId}/labs`,
-                    selectedTemplate.definition,
-                  );
-                  await reload();
-                  await open(next.id);
-                  setNotice("أُنشئ لاب من قالب قابل للتعديل؛ راجعه قبل النشر.");
-                })
-              }
-            >
-              + إنشاء لاب
-            </button>
-            <h3>مكتبة المسار</h3>
-            <input
-              type="search"
-              aria-label="بحث في لابات المسار"
-              placeholder="ابحث عن لاب…"
-              value={labSearch}
-              onChange={(e) => setLabSearch(e.target.value)}
-            />
-            <div className="gl-lab-list">
-              {rows
-                .filter((r) =>
-                  r.title.toLowerCase().includes(labSearch.toLowerCase()),
-                )
-                .map((r) => (
-                  <button
-                    className="gl-history"
-                    aria-pressed={r.id === row?.id}
-                    disabled={busy || dirty}
-                    key={r.id}
-                    onClick={() => run(() => open(r.id))}
+            {panel !== "reviews" ? (
+              <>
+                <h3>قوالب البداية</h3>
+                <label>
+                  اختر نموذجًا
+                  <select
+                    value={selectedTemplate?.id ?? ""}
+                    disabled={dirty || busy}
+                    onChange={(e) => setTemplateId(e.target.value)}
                   >
-                    <strong>{r.title}</strong>
-                    <small>
-                      {r.publishedAt ? "منشور" : "مسودة"} ·{" "}
-                      <bdi>v{r.version}</bdi>
-                    </small>
-                  </button>
-                ))}
-            </div>
-            <p className="gl-note">
-              احفظ التعديلات أو أعد فتح المحفوظ قبل الانتقال. المحاولات السابقة
-              تحتفظ بنسخها ومعاييرها.
-            </p>
+                    {available.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.definition.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  className="gl-primary"
+                  disabled={busy || dirty || !selectedTemplate}
+                  onClick={() =>
+                    run(async () => {
+                      if (!selectedTemplate) return;
+                      const next = await backendPost<LabRow>(
+                        `/guidance-labs/studio/tracks/${trackId}/labs`,
+                        selectedTemplate.definition,
+                      );
+                      await reload();
+                      await open(next.id);
+                      setNotice(
+                        "أُنشئ لاب من قالب قابل للتعديل؛ راجعه قبل النشر.",
+                      );
+                    })
+                  }
+                >
+                  + إنشاء لاب
+                </button>
+                <h3>مكتبة المسار</h3>
+                <input
+                  type="search"
+                  aria-label="بحث في لابات المسار"
+                  placeholder="ابحث عن لاب…"
+                  value={labSearch}
+                  onChange={(e) => setLabSearch(e.target.value)}
+                />
+                <div className="gl-lab-list">
+                  {rows
+                    .filter((r) =>
+                      r.title.toLowerCase().includes(labSearch.toLowerCase()),
+                    )
+                    .map((r) => (
+                      <button
+                        className="gl-history"
+                        aria-pressed={r.id === row?.id}
+                        disabled={busy || dirty}
+                        key={r.id}
+                        onClick={() => run(() => open(r.id))}
+                      >
+                        <strong>{r.title}</strong>
+                        <small>
+                          {r.publishedAt ? "منشور" : "مسودة"} ·{" "}
+                          <bdi>v{r.version}</bdi>
+                        </small>
+                      </button>
+                    ))}
+                </div>
+                <p className="gl-note">
+                  احفظ التعديلات أو أعد فتح المحفوظ قبل الانتقال. المحاولات
+                  السابقة تحتفظ بنسخها ومعاييرها.
+                </p>
+              </>
+            ) : (
+              <p className="gl-note">
+                هنا تسليمات المسارات المسندة إليك فقط. اختر تسليمًا لقراءة
+                المصدر ثم راجع المعايير. الملاحظات لا تُعتمد إلا عند إرسال
+                المراجعة، ويمكن تنزيل مسودتها.
+              </p>
+            )}
           </aside>
           <section className="gl-card gl-studio-main">
             {panel === "audit" ? (
@@ -542,12 +677,40 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
             ) : panel === "reviews" ? (
               <>
                 <h2>تسليمات المسار</h2>
+                <div className="gl-tools">
+                  <label>
+                    حالة التسليم
+                    <select
+                      value={reviewFilter}
+                      onChange={(e) => {
+                        setReviewFilter(e.target.value);
+                        setReviewPage(1);
+                      }}
+                    >
+                      <option value="submitted">بانتظار المراجعة</option>
+                      <option value="all">كل التسليمات</option>
+                      <option value="reviewed">تمت المراجعة</option>
+                      <option value="changes_requested">مطلوب تعديل</option>
+                    </select>
+                  </label>
+                  <label>
+                    بحث بعنوان اللاب
+                    <input
+                      type="search"
+                      value={reviewSearch}
+                      onChange={(e) => {
+                        setReviewSearch(e.target.value);
+                        setReviewPage(1);
+                      }}
+                    />
+                  </label>
+                </div>
                 <div className="gl-reviewlist">
                   {reviews.map((r) => (
                     <button
                       className="gl-history"
                       key={r.id}
-                      disabled={busy}
+                      disabled={busy || reviewDirty}
                       onClick={() =>
                         run(async () =>
                           setReview(
@@ -569,6 +732,13 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
                     </button>
                   ))}
                 </div>
+                <Pagination
+                  page={reviewPage}
+                  total={reviewMeta.total}
+                  totalPages={reviewMeta.totalPages}
+                  onPage={setReviewPage}
+                  busy={busy}
+                />
                 {!reviews.length && (
                   <p className="gl-note">
                     لا يوجد تسليم بعد. تظهر هنا الأعمال المسلّمة فقط، لا مسودات
@@ -579,6 +749,7 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
                   <ReviewEditor
                     key={review.id}
                     attempt={review}
+                    onDirty={setReviewDirty}
                     busy={busy}
                     onReviewed={(raw) =>
                       run(async () => {
@@ -588,11 +759,7 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
                             raw,
                           ),
                         );
-                        setReviews(
-                          await backendGet(
-                            `/guidance-labs/studio/tracks/${trackId}/reviews`,
-                          ),
-                        );
+                        await loadReviews();
                         setNotice(
                           "حُفظت المراجعة والنتيجة على الخادم وأصبحت متاحة للطالب.",
                         );
@@ -612,7 +779,28 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
                     </small>
                   </div>
                 </div>
-                <div className="gl-tools">
+                <details className="gl-note" open>
+                  <summary>قائمة اعتماد اللاب قبل النشر</summary>
+                  <ul>
+                    {publishChecks.map((c) => (
+                      <li key={c.label}>
+                        {c.passed ? "✓" : "○"} {c.label}
+                      </li>
+                    ))}
+                  </ul>
+                  <label className="gl-check">
+                    <input
+                      type="checkbox"
+                      checked={mentorTested}
+                      disabled={dirty || draft.saving}
+                      onChange={(e) => setMentorTested(e.target.checked)}
+                    />
+                    راجعت نسخة الطالب وجرّبت المطلوب وحالاته في البيئة المحددة
+                    لهذه النسخة المحفوظة. هذا إقرار مني، وليس فحصًا آليًا للحل.
+                  </label>
+                </details>
+                <div className="gl-tools gl-sticky-actions">
+                  <DraftRecovery draft={draft} />
                   <button
                     className="gl-primary"
                     disabled={busy || !dirty}
@@ -621,21 +809,41 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
                     حفظ المسودة
                   </button>
                   <button
-                    disabled={busy || dirty}
+                    disabled={busy || dirty || draft.saving || !!draft.recovery}
                     onClick={() =>
                       run(async () => {
-                        const check = await backendPost<{ notice: string }>(
-                          `/guidance-labs/studio/labs/${row.id}/readiness`,
-                          { revision: row.revision },
+                        const check = await backendPost<{
+                          notice: string;
+                          valid: boolean;
+                          checks: { label: string; passed: boolean }[];
+                        }>(`/guidance-labs/studio/labs/${row.id}/readiness`, {
+                          revision: row.revision,
+                        });
+                        setNotice(
+                          (check.valid
+                            ? "اكتملت قائمة الجاهزية. "
+                            : "نواقص: " +
+                              check.checks
+                                .filter((c) => !c.passed)
+                                .map((c) => c.label)
+                                .join("، ") +
+                              ". ") + check.notice,
                         );
-                        setNotice("جاهز بنيويًا للنشر. " + check.notice);
                       })
                     }
                   >
                     فحص الجاهزية
                   </button>
                   <button
-                    disabled={busy || dirty}
+                    disabled={
+                      busy ||
+                      dirty ||
+                      draft.saving ||
+                      !!draft.recovery ||
+                      !mentorTested ||
+                      publishChecks.some((c) => !c.passed) ||
+                      (d.kind === "web" && !frameworkAvailable(d.framework))
+                    }
                     onClick={() =>
                       run(async () => {
                         const next = await backendPost<
@@ -644,7 +852,7 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
                           revision: row.revision,
                         });
                         setRow(next);
-                        setD(next.draft);
+                        draft.session.open(next.id, next.revision, next.draft);
                         await reload();
                         setNotice(
                           "نُشرت نسخة للمشتركين في المسار. لا تتغير المحاولات السابقة.",
@@ -656,14 +864,21 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
                   </button>
                   {row.publishedAt && (
                     <button
-                      disabled={busy || dirty}
+                      disabled={
+                        busy || dirty || draft.saving || !!draft.recovery
+                      }
                       onClick={() =>
                         run(async () => {
-                          setRow(
-                            await backendPost(
-                              `/guidance-labs/studio/labs/${row.id}/unpublish`,
-                              { revision: row.revision },
-                            ),
+                          const next = await backendPost<
+                            LabRow & { draft: LabDefinition }
+                          >(`/guidance-labs/studio/labs/${row.id}/unpublish`, {
+                            revision: row.revision,
+                          });
+                          setRow(next);
+                          draft.session.open(
+                            next.id,
+                            next.revision,
+                            next.draft,
                           );
                           await reload();
                           setNotice("أُلغي النشر للمحاولات الجديدة فقط.");
@@ -674,8 +889,20 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
                     </button>
                   )}
                   <button
-                    disabled={busy}
-                    onClick={() => run(() => open(row.id))}
+                    disabled={busy || draft.saving}
+                    onClick={async () => {
+                      if (
+                        (dirty || draft.recovery) &&
+                        !(await confirmAction(
+                          "استبدال تعديلات المسودة بنسخة الخادم؟ نزّل نسخة احتياطية قبل المتابعة إن كنت تحتاجها.",
+                        ))
+                      )
+                        return;
+                      void run(async () => {
+                        draft.session.forgetRecovery();
+                        await open(row.id);
+                      });
+                    }}
                   >
                     إعادة فتح المحفوظ
                   </button>
@@ -698,10 +925,9 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
                 <DefinitionEditor
                   key={row.id}
                   definition={d}
-                  busy={busy}
+                  busy={busy || !!draft.recovery}
                   onChange={(next) => {
-                    setD(next);
-                    setDirty(true);
+                    draft.session.update(next);
                   }}
                 />
                 <p className="gl-note">

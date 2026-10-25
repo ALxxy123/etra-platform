@@ -96,6 +96,26 @@ for (const [i, t] of templates.entries()) {
     mentor,
   );
   const labPath = `${studio}/labs/${row.id}`;
+  if (t.definition.kind === "web" && t.definition.framework === "svelte") {
+    const readiness = await call(
+      "POST",
+      labPath + "/readiness",
+      { revision: row.revision },
+      mentor,
+    );
+    assert.equal(readiness.valid, false);
+    await call(
+      "POST",
+      labPath + "/publish",
+      { revision: row.revision },
+      mentor,
+      400,
+    );
+    console.log(
+      "Svelte: retained draft/history, disabled runtime and server publish gate PASS",
+    );
+    continue;
+  }
   await call("GET", labPath, undefined, otherMentor, 403);
   const readiness = await call(
     "POST",

@@ -143,19 +143,36 @@ describe("UsersService.mentorDashboard", () => {
   it("عدّاد المراجعة يطابق شرط الطابور نفسه", async () => {
     const count = vi.fn().mockResolvedValue(4);
     const prisma = {
+      guidanceLabAssignment: {
+        findMany: vi.fn().mockResolvedValue([{ trackId: "lab-track" }]),
+      },
+      guidanceTrack: {
+        findMany: vi.fn().mockResolvedValue([{ id: "lab-track" }]),
+      },
+      guidanceLabAttempt: { count: vi.fn().mockResolvedValue(3) },
       mentorStudent: { findMany: vi.fn().mockResolvedValue([]) },
       enrollment: { findMany: vi.fn().mockResolvedValue([]) },
       assignmentSubmission: { count },
-      $transaction: vi.fn((queries: Promise<unknown>[]) => Promise.all(queries)),
+      $transaction: vi.fn((queries: Promise<unknown>[]) =>
+        Promise.all(queries),
+      ),
     };
     const service = new UsersService({} as never, prisma as never);
 
     const result = await service.mentorDashboard("mentor-1");
 
     expect(result.pendingSubmissions).toBe(4);
-    expect(count.mock.calls[0]?.[0].where).toEqual(pendingForMentorWhere("mentor-1"));
+    expect(result.pendingLabSubmissions).toBe(3);
+    expect(prisma.guidanceLabAttempt.count).toHaveBeenCalledWith({
+      where: { trackId: { in: ["lab-track"] }, status: "submitted" },
+    });
+    expect(count.mock.calls[0]?.[0].where).toEqual(
+      pendingForMentorWhere("mentor-1"),
+    );
     // الإسناد المنتهي لا يُحتسب.
-    expect(JSON.stringify(count.mock.calls[0]?.[0].where)).toContain('"deletedAt":null');
+    expect(JSON.stringify(count.mock.calls[0]?.[0].where)).toContain(
+      '"deletedAt":null',
+    );
   });
 });
 
@@ -169,7 +186,9 @@ describe("UsersService.listStudentsForMentor", () => {
     const prisma = {
       mentorStudent: { findMany: vi.fn().mockResolvedValue([]) },
       enrollment: { findMany: vi.fn().mockResolvedValue([]) },
-      $transaction: vi.fn((queries: Promise<unknown>[]) => Promise.all(queries)),
+      $transaction: vi.fn((queries: Promise<unknown>[]) =>
+        Promise.all(queries),
+      ),
     };
     const service = new UsersService({} as never, prisma as never);
     return { prisma, service };

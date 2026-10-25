@@ -37,7 +37,7 @@ self.onmessage = async ({ data: job }) => {
       throw Error("Invalid runtime assets");
     if (job.language === "python") {
       importScripts(base.href + "pyodide-0.29.3/pyodide.js");
-      self.postMessage({ type: "status", text: "جارٍ تحميل Python المحلي…" });
+      self.postMessage({ type: "status", phase: "loading", text: "جارٍ تحميل Python المحلي… مهلة التحميل منفصلة عن تنفيذ برنامجك." });
       const py = await loadPyodide({
         indexURL: base.href + "pyodide-0.29.3/",
         stdout: print,
@@ -57,6 +57,7 @@ self.onmessage = async ({ data: job }) => {
       await py.runPythonAsync(
         'import sys, io, os\nos.chdir("/home/pyodide")\nsys.stdin=io.StringIO(_etra_stdin)\nsys.argv=["main.py"]',
       );
+      self.postMessage({type:"status",phase:"running",text:"اكتمل تحميل Python؛ جارٍ تنفيذ البرنامج…"});
       const result = await py.runPythonAsync(job.code);
       if (result !== undefined && result !== null) {
         print(String(result));
@@ -85,6 +86,7 @@ self.onmessage = async ({ data: job }) => {
         code = output.outputText;
       }
       const inputLines = job.stdin ? job.stdin.split("\n") : [];
+      self.postMessage({type:"status",phase:"running",text:"جارٍ تنفيذ البرنامج…"});
       let cursor = 0;
       const input = () => {
         if (cursor >= inputLines.length) throw Error("stdin exhausted");
