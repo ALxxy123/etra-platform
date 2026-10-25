@@ -45,6 +45,17 @@ export const PERMISSIONS = {
   FINANCE_REFUND: 'finance:refund',
   FINANCE_REFUND_OVERRIDE: 'finance:refund-override',
   ACCESS_GRANT: 'access:grant',
+  WALLET_READ: 'wallet.read',
+  WALLET_DETAILS: 'wallet.details',
+  WALLET_REPORTS: 'wallet.reports',
+  WALLET_CREDIT: 'wallet.credit',
+  WALLET_DEBIT: 'wallet.debit',
+  WALLET_ADJUSTMENT_APPROVE: 'wallet.adjustment.approve',
+  WALLET_CASHBACK_MANAGE: 'wallet.cashback.manage',
+  WALLET_REFUND_POLICY_MANAGE: 'wallet.refund-policy.manage',
+  WALLET_POLICY_MANAGE: 'wallet.policy.manage',
+  WALLET_EXPORT: 'wallet.export',
+  WALLET_AUDIT_READ: 'wallet.audit.read',
 
   /**
    * «إرشاد إترا» — منتج مستقل عن المعسكرات، فصلاحياته مستقلة: إدارة محتوى

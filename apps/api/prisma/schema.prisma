@@ -109,6 +109,7 @@ enum PaymentProvider {
   /// تحويل بنكي تمّ خارج المنصة وسجّلته المالية يدوياً. لا معرّف بوابة له،
   /// فاستردادُه لا يمرّ ببوابة — انظر التفرّع في `refundByAdminLocked`.
   OFFLINE
+  WALLET
   /// تقسيط تابي — معرّف دفعتها لدى تابي في `moyasarPaymentId`.
   TABBY
 }
@@ -254,6 +255,7 @@ model User {
   ambassadorProfile      AmbassadorProfile?
   ambassadorApplications AmbassadorApplication[] @relation("AmbassadorApplicant")
   wallet                 Wallet?
+  studentWallet          StudentWallet?
 
   // Activity
   enrollments          Enrollment[]
@@ -3840,4 +3842,214 @@ model KnowledgeAuditEvent {
   @@index([entryId, createdAt])
   @@index([action, createdAt])
   @@map("knowledge_audit_events")
+}
+
+// Student rewards ledger. Existing mentor Wallet remains independent.
+model StudentWallet {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @unique @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  currency String @default("SAR")
+  status String @default("ACTIVE")
+  version Int @default(0)
+  createdAt DateTime @default(now())
+  accounts StudentWalletAccount[]
+  journals StudentWalletJournal[]
+  lots StudentWalletLot[]
+  holds StudentWalletHold[]
+  @@map("student_wallets")
+}
+model StudentWalletAccount {
+  id String @id @default(uuid()) @db.Uuid
+  walletId String @db.Uuid
+  wallet StudentWallet @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  category String
+  bucket String
+  balanceMinor BigInt @default(0)
+  postings StudentWalletPosting[]
+  @@unique([walletId, category, bucket])
+  @@map("student_wallet_accounts")
+}
+model StudentWalletJournal {
+  id String @id @default(uuid()) @db.Uuid
+  sequence BigInt @unique @default(autoincrement())
+  walletId String @db.Uuid
+  wallet StudentWallet @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  businessKey String @unique
+  fingerprint String
+  transactionId BigInt @default(dbgenerated("txid_current()"))
+  type String
+  sourceId String
+  reason String
+  actorId String? @db.Uuid
+  amountMinor BigInt
+  signedAmountMinor BigInt
+  balanceAfterMinor BigInt
+  result Json
+  createdAt DateTime @default(now())
+  postings StudentWalletPosting[]
+  allocations StudentWalletLotAllocation[]
+  @@index([walletId, sequence])
+  @@index([sourceId, type])
+  @@map("student_wallet_journals")
+}
+model StudentWalletPosting {
+  id String @id @default(uuid()) @db.Uuid
+  journalId String @db.Uuid
+  journal StudentWalletJournal @relation(fields: [journalId], references: [id], onDelete: Restrict)
+  accountId String @db.Uuid
+  account StudentWalletAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  debitMinor BigInt @default(0)
+  creditMinor BigInt @default(0)
+  @@index([accountId])
+  @@map("student_wallet_postings")
+}
+model StudentWalletLot {
+  id String @id @default(uuid()) @db.Uuid
+  walletId String @db.Uuid
+  wallet StudentWallet @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  category String
+  sourceId String
+  originalMinor BigInt
+  availableMinor BigInt
+  reservedMinor BigInt @default(0)
+  pendingMinor BigInt @default(0)
+  consumedMinor BigInt @default(0)
+  availableAt DateTime @default(now())
+  expiresAt DateTime?
+  createdAt DateTime @default(now())
+  allocations StudentWalletLotAllocation[]
+  @@index([walletId, availableAt, createdAt])
+  @@map("student_wallet_lots")
+}
+model StudentWalletLotAllocation {
+  id String @id @default(uuid()) @db.Uuid
+  lotId String @db.Uuid
+  lot StudentWalletLot @relation(fields: [lotId], references: [id], onDelete: Restrict)
+  journalId String @db.Uuid
+  journal StudentWalletJournal @relation(fields: [journalId], references: [id], onDelete: Restrict)
+  holdId String? @db.Uuid
+  hold StudentWalletHold? @relation(fields: [holdId], references: [id], onDelete: Restrict)
+  amountMinor BigInt
+  kind String
+  @@index([holdId, kind])
+  @@map("student_wallet_lot_allocations")
+}
+model StudentWalletHold {
+  id String @id @default(uuid()) @db.Uuid
+  walletId String @db.Uuid
+  wallet StudentWallet @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  sourceId String @unique
+  amountMinor BigInt
+  status String @default("RESERVED")
+  nextReviewAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  allocations StudentWalletLotAllocation[]
+  @@index([status, nextReviewAt])
+  @@map("student_wallet_holds")
+}
+model StudentWalletAdjustment {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  requestedById String @db.Uuid
+  approvedById String? @db.Uuid
+  businessKey String @unique
+  fingerprint String
+  direction String
+  category String
+  /// Student-facing label (gift, competition prize, ...); `reason` stays internal.
+  kind String @default("SPECIAL")
+  amountMinor BigInt
+  reason String
+  reference String
+  status String @default("PENDING")
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  approvedAt DateTime?
+  journalId String? @unique @db.Uuid
+  @@index([status, createdAt])
+  @@map("student_wallet_adjustments")
+}
+model StudentWalletAudit {
+  id String @id @default(uuid()) @db.Uuid
+  actorId String? @db.Uuid
+  userId String? @db.Uuid
+  action String
+  reason String
+  data Json
+  createdAt DateTime @default(now())
+  @@index([userId, createdAt])
+  @@map("student_wallet_audit")
+}
+model StudentWalletReconciliation {
+  id String @id @default(uuid()) @db.Uuid
+  walletId String @db.Uuid
+  passed Boolean
+  differences Json
+  createdAt DateTime @default(now())
+  @@index([walletId, createdAt])
+  @@map("student_wallet_reconciliations")
+}
+model StudentWalletOrder {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  courseId String @db.Uuid
+  paymentId String? @unique @db.Uuid
+  totalMinor BigInt
+  walletMinor BigInt
+  externalMinor BigInt
+  status String @default("PENDING")
+  snapshot Json
+  idempotencyKey String @unique
+  holdId String? @unique @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([userId, createdAt])
+  @@map("student_wallet_orders")
+}
+
+
+model StudentWalletPolicyChange {
+  id String @id @default(uuid()) @db.Uuid
+  requestedById String @db.Uuid
+  approvedById String? @db.Uuid
+  values Json
+  reason String
+  evidenceReference String?
+  status String @default("PENDING")
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  approvedAt DateTime?
+  @@map("student_wallet_policy_changes")
+}
+model StudentWalletOutbox {
+  id String @id @default(uuid()) @db.Uuid
+  businessKey String @unique
+  userId String @db.Uuid
+  type String
+  title String
+  message String
+  deliveredAt DateTime?
+  attempts Int @default(0)
+  nextAttemptAt DateTime @default(now())
+  createdAt DateTime @default(now())
+  @@index([deliveredAt, nextAttemptAt])
+  @@map("student_wallet_outbox")
+}
+model StudentWalletCashbackAward {
+  id String @id @default(uuid()) @db.Uuid
+  walletId String @db.Uuid
+  sourceId String
+  eligibleExternalMinor BigInt
+  rateBps Int
+  capMinor BigInt?
+  amountMinor BigInt
+  reversedMinor BigInt @default(0)
+  recoveryMinor BigInt @default(0)
+  availableAt DateTime
+  status String @default("PENDING")
+  createdAt DateTime @default(now())
+  @@unique([walletId, sourceId])
+  @@map("student_wallet_cashback_awards")
 }

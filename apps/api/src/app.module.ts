@@ -39,6 +39,7 @@ import { BlogModule } from './modules/blog/blog.module';
 import { BadgesModule } from './modules/badges/badges.module';
 import { StudentVerificationModule } from './modules/student-verification/student-verification.module';
 import { WalletModule } from './modules/wallet/wallet.module';
+import { StudentWalletModule } from './modules/student-wallet/student-wallet.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { LessonVideosModule } from './modules/lesson-videos/lesson-videos.module';
 import { SearchModule } from './modules/search/search.module';
@@ -107,6 +108,7 @@ import { GuidancePackagesModule } from './modules/guidance/packages/guidance-pac
     StudentVerificationModule,
     BlogModule,
     WalletModule,
+    StudentWalletModule,
     StorageModule,
     LessonVideosModule,
     SearchModule,
