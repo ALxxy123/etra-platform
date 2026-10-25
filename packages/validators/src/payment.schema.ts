@@ -7,6 +7,9 @@ export const createCoursePaymentSchema = z.object({
   courseId: z.string().uuid(),
   ambassadorCode: z.string().trim().min(3).max(32).optional(),
   couponCode: couponCodeSchema.optional(),
+  useWallet: z.boolean().optional(),
+  /** Quote total bound to this purchase; all amounts are still recomputed by the server. */
+  expectedTotalMinor: z.string().regex(/^(0|[1-9]\d{0,18})$/).optional(),
   /** طريقة الدفع — غيابها يعني البطاقة كما كان */
   method: z.enum(['card', 'tabby']).optional(),
   /** جوال المشتري لتابي حين لا يكون في حسابه (تُرسل إليه رموز التحقق) */

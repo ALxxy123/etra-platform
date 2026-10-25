@@ -23,6 +23,7 @@ export const quoteSchema = z
     courseId: z.string().uuid().optional(),
     plan: z.enum(['MONTHLY', 'YEARLY']).optional(),
     couponCode: z.string().trim().min(1).max(64).optional(),
+    useWallet: z.boolean().optional(),
   })
   .refine((body) => Boolean(body.courseId) !== Boolean(body.plan), {
     message: 'حدّد معسكراً أو خطة اشتراك، لا كليهما',
@@ -92,7 +93,7 @@ export const adminPaymentsQuerySchema = z
     pageSize: z.coerce.number().int().min(1).max(100).default(50),
     status: z.enum(['PENDING', 'PAID', 'FAILED', 'REFUNDED']).optional(),
     provider: z
-      .enum(['STREAMPAY', 'TABBY', 'OFFLINE', 'MOYASAR', 'MOCK'])
+      .enum(['STREAMPAY', 'TABBY', 'OFFLINE', 'MOYASAR', 'MOCK', 'WALLET'])
       .optional(),
     q: z.string().trim().max(120).optional(),
     from: z.string().datetime({ offset: true }).optional(),

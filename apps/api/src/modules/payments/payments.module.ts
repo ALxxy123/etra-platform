@@ -21,9 +21,11 @@ import { PaymentGatewayRegistry } from './payment-gateway.registry';
 import { TabbyCheckoutService } from './tabby-checkout.service';
 import { PaymentProductRegistry } from './payment-products';
 import { CheckoutSessionsService } from './checkout-sessions.service';
+import { StudentWalletModule } from '../student-wallet/student-wallet.module';
 
 @Module({
   imports: [
+    StudentWalletModule,
     WalletModule,
     InvoicesModule,
     EnrollmentsModule,

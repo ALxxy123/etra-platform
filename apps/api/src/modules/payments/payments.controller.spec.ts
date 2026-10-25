@@ -101,11 +101,12 @@ describe('PaymentsController — تابي', () => {
 
     const course = { createCoursePayment: vi.fn().mockResolvedValue({}) };
     const withCourse = new PaymentsController(course as never, {} as never);
-    await withCourse.payCourse('user-1', { courseId: 'c', method: 'tabby' } as never, 'qa@example.test');
+    await withCourse.payCourse('user-1', { courseId: 'c', method: 'tabby' } as never, 'qa@example.test', 'wallet-key-0000000001');
     expect(course.createCoursePayment).toHaveBeenCalledWith(
       'user-1',
       { courseId: 'c', method: 'tabby' },
       'qa@example.test',
+      'wallet-key-0000000001',
     );
   });
 

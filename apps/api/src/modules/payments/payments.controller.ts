@@ -106,8 +106,9 @@ export class PaymentsController {
     @CurrentUser('id') userId: string,
     @Body() dto: CreateCoursePaymentDto,
     @CurrentUser('email') email?: string,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.payments.createCoursePayment(userId, dto, email);
+    return this.payments.createCoursePayment(userId, dto, email, idempotencyKey);
   }
 
   /**

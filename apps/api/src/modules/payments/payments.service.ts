@@ -1,6 +1,7 @@
 import {
   BadGatewayException,
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -10,9 +11,10 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { createHash, randomUUID } from "node:crypto";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { PaymentLockService } from "./payment-lock.service";
-import type { Payment, PaymentStatus, Prisma, SubscriptionPlan } from "@prisma/client";
+import { Prisma, type Payment, type PaymentStatus, type SubscriptionPlan } from "@prisma/client";
 import {
   DEFAULT_CURRENCY,
   PERMISSIONS,
@@ -29,6 +31,10 @@ import { NotificationsService } from "../notifications/notifications.service";
 import { SubscriptionsService } from "../subscriptions/subscriptions.service";
 import { InvoicesService } from "../invoices/invoices.service";
 import { WalletService } from "../wallet/wallet.service";
+import { StudentWalletService } from "../student-wallet/student-wallet.service";
+import { decimalSarToMinor, minorToDecimalSar, splitFunding, snapshotCashback } from './wallet-funding';
+import { SETTINGS_CATALOG } from '../settings/settings.catalog';
+import { isStudentActive } from '../student-verification/student-status';
 import { MailService } from "../mail/mail.service";
 import { paymentReceiptEmail } from "../mail/mail.templates";
 import { CouponsService } from "../coupons/coupons.service";
@@ -63,6 +69,7 @@ import { PaymentGatewayRegistry } from "./payment-gateway.registry";
 import { TabbyCheckoutService } from "./tabby-checkout.service";
 import {
   CheckoutSessionsService,
+  lockCourseCheckout,
   TABBY_SESSION_MS,
   type LinkAuditEntry,
   type LinkDeactivationMode,
@@ -184,6 +191,12 @@ type AppliedCoupon = {
   discountAmount: number;
 };
 
+/** Course title frozen in the wallet order: renaming the course must not change a retried journal. */
+function walletOrderTitle(order: { snapshot: unknown }): string {
+  const title = (order.snapshot as { title?: unknown } | null)?.title;
+  return typeof title === "string" && title ? title : "معسكر";
+}
+
 @Injectable()
 export class PaymentsService {
   private readonly logger = new Logger(PaymentsService.name);
@@ -216,6 +229,7 @@ export class PaymentsService {
     @Optional() private readonly tabbyCheckout?: TabbyCheckoutService,
     /** منتجات خارج الدورات والاشتراكات (الإرشاد) — غيابه في اختبارات قائمة. */
     @Optional() private readonly products?: PaymentProductRegistry,
+    @Optional() private readonly studentWallet?: StudentWalletService,
   ) {}
 
   /**
@@ -311,8 +325,9 @@ export class PaymentsService {
       courseId?: string;
       plan?: SubscriptionPlan;
       couponCode?: string;
+      useWallet?: boolean;
     },
-  ): Promise<PriceBreakdown> {
+  ): Promise<PriceBreakdown & { funding?: { totalMinor: string; walletMinor: string; externalMinor: string; eligible: boolean; reason?: string } }> {
     const listPrice = input.courseId
       ? await this.pricing.coursePrice(input.courseId)
       : await this.pricing.planPrice(input.plan!);
@@ -327,7 +342,11 @@ export class PaymentsService {
       : { kind: "subscription", amount: cut.afterStudent };
 
     const applied = await this.applyCoupon(input.couponCode, userId, context);
-    return finalize(cut, applied?.discountAmount ?? 0);
+    const breakdown = finalize(cut, applied?.discountAmount ?? 0);
+    if (!input.useWallet) return breakdown;
+    const totalMinor = decimalSarToMinor(String(breakdown.total));
+    const funding = await this.walletQuoteFunding(userId, totalMinor);
+    return { ...breakdown, funding };
   }
 
   /**
@@ -393,7 +412,9 @@ export class PaymentsService {
     input: CreateCoursePaymentInput,
     /** بريد الحساب من الجلسة — يحصر تابي التجريبي في حسابات الفحص */
     email?: string | null,
+    idempotencyKey?: string,
   ): Promise<{ payment: Payment; paymentUrl: string }> {
+    if (input.useWallet) return this.createWalletCoursePayment(userId, input, idempotencyKey);
     const course = await this.prisma.course.findFirst({
       where: { id: input.courseId, deletedAt: null },
     });
@@ -488,7 +509,7 @@ export class PaymentsService {
             // يُحفظ الرمز الصالح وحده: سفير نشط، ليس المشتري نفسه، ومنتج مؤهَّل.
             ambassadorCode,
             description: `شراء معسكر: ${course.title}`,
-            metadata: { gateway: gateway.name },
+            metadata: { gateway: gateway.name, ...(await this.cashbackSnapshot(tx, userId, course.id, decimalSarToMinor(String(amount)))) },
             ...this.discountColumns(breakdown, applied?.coupon.id),
             earningMentorId: course.mentorId,
             mentorSharePctSnapshot: mentorSharePct,
@@ -555,6 +576,168 @@ export class PaymentsService {
       data: { moyasarPaymentId: providerPaymentId, checkoutUrl: paymentUrl },
     });
     return { payment: updated, paymentUrl };
+  }
+
+  private async walletQuoteFunding(userId: string, totalMinor: bigint) {
+    const unavailable = (reason: string) => ({ totalMinor: totalMinor.toString(), walletMinor: '0', externalMinor: totalMinor.toString(), eligible: false, reason });
+    if (!this.studentWallet) return unavailable('WALLET_SPEND_DISABLED');
+    const flags = await this.studentWallet.capabilities(userId);
+    if (!flags.visible || !flags.spendEnabled) return unavailable('WALLET_SPEND_DISABLED');
+    const summary = await this.studentWallet.getSummary(userId);
+    if (summary.status !== 'ACTIVE') return unavailable('WALLET_FROZEN');
+    const split = splitFunding(totalMinor, BigInt(summary.availableMinor), true);
+    if (!split.walletMinor) return unavailable('INSUFFICIENT_AVAILABLE_BALANCE');
+    if (split.externalMinor && (!flags.mixedSpendEnabled || !flags.providerFinalityVerified || this.provider.name !== 'STREAMPAY'))
+      return unavailable('MIXED_WALLET_DISABLED');
+    return { totalMinor: totalMinor.toString(), walletMinor: split.walletMinor.toString(), externalMinor: split.externalMinor.toString(), eligible: true };
+  }
+
+  /** Durable request binding survives lost HTTP responses and later price changes. */
+  private async createWalletCoursePayment(userId: string, input: CreateCoursePaymentInput, requestKey?: string): Promise<{ payment: Payment; paymentUrl: string }> {
+    if (!this.studentWallet) throw new ForbiddenException('WALLET_SPEND_DISABLED');
+    if (!requestKey || !/^[A-Za-z0-9_-]{16,100}$/.test(requestKey)) throw new BadRequestException('IDEMPOTENCY_KEY_REQUIRED');
+    if (input.method === 'tabby') throw new BadRequestException('WALLET_TABBY_UNAVAILABLE');
+    if (!input.expectedTotalMinor) throw new BadRequestException('CHECKOUT_QUOTE_REQUIRED');
+    const idempotencyKey = `wallet-course:${userId}:${requestKey}`;
+    const fingerprint = createHash('sha256').update(JSON.stringify({
+      userId, courseId: input.courseId, couponCode: input.couponCode ?? null,
+      ambassadorCode: input.ambassadorCode ?? null, method: input.method ?? 'card',
+      expectedTotalMinor: input.expectedTotalMinor,
+    })).digest('hex');
+    const previous = await this.prisma.studentWalletOrder.findUnique({ where: { idempotencyKey } });
+    if (previous) return this.walletCheckoutReplay(previous, fingerprint);
+    const course = await this.prisma.course.findFirst({ where: { id: input.courseId, deletedAt: null } });
+    if (!course) throw new NotFoundException('المعسكر غير موجود');
+    if (course.isFree) throw new BadRequestException('هذا المعسكر مجاني — سجّل مباشرة');
+    await this.bootcamps.ensurePurchasable(course.id);
+    const ambassadorCode = input.ambassadorCode
+      ? (await this.ambassadors.attributionFor(input.ambassadorCode, userId, course)) ?? undefined : undefined;
+    const policy = await this.checkouts.policy();
+    const expiresAt = policy.sendLinkExpiry ? new Date(Date.now() + policy.ttlMs) : null;
+    const created = await this.studentWallet.transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${idempotencyKey}, 0))`;
+      await lockCourseCheckout(tx, userId, course.id);
+      const existing = await tx.studentWalletOrder.findUnique({ where: { idempotencyKey } });
+      if (existing) return { replay: existing };
+      const currentCourse = await tx.course.findUnique({ where: { id: course.id } });
+      if (!currentCourse || currentCourse.deletedAt || String(currentCourse.price) !== String(course.price)) throw new ConflictException('CHECKOUT_CHANGED');
+      const [enrollment, outstanding] = await Promise.all([
+        tx.enrollment.findUnique({ where: { studentId_courseId: { studentId: userId, courseId: course.id } } }),
+        tx.payment.findFirst({ where: { userId, courseId: course.id, type: 'ONE_TIME', OR: [ { status: 'PAID' }, { checkoutClosedAt: null, status: { in: ['PENDING', 'FAILED'] } } ] } }),
+      ]);
+      // Never replace an unresolved external link with wallet funding: it may still settle.
+      if (enrollment || outstanding) throw new ConflictException('CHECKOUT_ALREADY_EXISTS');
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(1293, 1)`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`student-wallet:${userId}`}, 0))`;
+      const flags = await this.studentWallet!.capabilities(userId, tx);
+      if (!flags.visible || !flags.spendEnabled) throw new ForbiddenException('WALLET_SPEND_DISABLED');
+      const buyer = await tx.user.findFirst({ where: { id: userId, deletedAt: null }, select: { studentVerifiedAt: true, studentVerifiedUntil: true } });
+      const settingRows = await tx.setting.findMany({ where: { key: { in: ['finance.studentDiscountPct', 'finance.mentorSharePct'] } } });
+      const pricingSettings = new Map(settingRows.map(row => [row.key, row.value]));
+      const discountResult = SETTINGS_CATALOG['finance.studentDiscountPct'].schema.safeParse(pricingSettings.get('finance.studentDiscountPct'));
+      const shareResult = SETTINGS_CATALOG['finance.mentorSharePct'].schema.safeParse(pricingSettings.get('finance.mentorSharePct'));
+      const cut = studentCut(Number(currentCourse.price), isStudentActive(buyer, new Date())
+        ? discountResult.success ? discountResult.data : SETTINGS_CATALOG['finance.studentDiscountPct'].default : 0);
+      const mentorSharePct = currentCourse.mentorId ? shareResult.success ? shareResult.data : SETTINGS_CATALOG['finance.mentorSharePct'].default : null;
+      const applied = input.couponCode ? await this.coupons.reserveInTransaction(tx, input.couponCode, userId,
+        { kind: 'course', courseId: course.id, amount: cut.afterStudent }) : null;
+      const breakdown = finalize(cut, applied?.discount ?? 0);
+      const totalMinor = decimalSarToMinor(String(breakdown.total));
+      if (!totalMinor || totalMinor.toString() !== input.expectedTotalMinor) throw new ConflictException('CHECKOUT_CHANGED');
+      const available = await tx.studentWalletAccount.aggregate({ where: { wallet: { userId }, bucket: 'AVAILABLE' }, _sum: { balanceMinor: true } });
+      const split = splitFunding(totalMinor, available._sum.balanceMinor ?? 0n, true);
+      if (!split.walletMinor) throw new ConflictException('INSUFFICIENT_AVAILABLE_BALANCE');
+      if (split.externalMinor && (!flags.mixedSpendEnabled || !flags.providerFinalityVerified || this.provider.name !== 'STREAMPAY')) throw new ForbiddenException('MIXED_WALLET_DISABLED');
+      const externalAmount = Number(minorToDecimalSar(split.externalMinor));
+      if (split.externalMinor && this.belowGatewayFloor(externalAmount, this.provider)) throw new ConflictException('WALLET_EXTERNAL_BELOW_GATEWAY_MINIMUM');
+      const orderId = randomUUID();
+      const payment = await tx.payment.create({ data: {
+        userId, courseId: course.id, type: 'ONE_TIME', status: 'PENDING',
+        provider: split.externalMinor ? this.provider.name : 'WALLET', amount: minorToDecimalSar(split.externalMinor), currency: DEFAULT_CURRENCY,
+        ambassadorCode, description: `شراء معسكر: ${course.title}`, metadata: { studentWalletOrderId: orderId,
+          ...(await this.cashbackSnapshot(tx, userId, course.id, split.externalMinor)) },
+        ...this.discountColumns(breakdown, applied?.coupon.id), earningMentorId: course.mentorId,
+        mentorSharePctSnapshot: mentorSharePct,
+        mentorShareAmount: mentorSharePct === null ? null : Math.round(breakdown.total * mentorSharePct) / 100,
+        checkoutKey: `course:${userId}:${course.id}`, checkoutExpiresAt: split.externalMinor ? expiresAt : null,
+      } });
+      const order = await tx.studentWalletOrder.create({ data: {
+        id: orderId, userId, courseId: course.id, paymentId: payment.id, totalMinor, ...split,
+        idempotencyKey, snapshot: { requestFingerprint: fingerprint, title: course.title, pricing: breakdown },
+      } });
+      if (split.externalMinor) {
+        const hold = await this.studentWallet!.reserve({ userId, amountMinor: split.walletMinor, businessKey: `order:${order.id}:reserve`, sourceId: order.id, reason: `حجز رصيد لشراء معسكر: ${course.title}` }, tx);
+        await tx.studentWalletOrder.update({ where: { id: order.id }, data: { holdId: hold.holdId, status: 'RESERVED' } });
+        return { payment, order, externalAmount };
+      }
+      await this.studentWallet!.spend({ userId, amountMinor: split.walletMinor, businessKey: `order:${order.id}:spend`, sourceId: order.id, reason: `شراء معسكر: ${course.title}` }, tx);
+      await tx.studentWalletOrder.update({ where: { id: order.id }, data: { status: 'FUNDED' } });
+      const funded = await tx.payment.update({ where: { id: payment.id }, data: { status: 'PAID', paidAt: new Date(), checkoutKey: null, settlementPending: true, settlementRetryAt: new Date() } });
+      return { payment: funded, order, externalAmount: 0 };
+    });
+    if ('replay' in created && created.replay) return this.walletCheckoutReplay(created.replay, fingerprint);
+    const { payment, order, externalAmount } = created;
+    if (!payment || !order) throw new ConflictException('PAYMENT_UNDER_REVIEW');
+    if (!externalAmount) {
+      const settled = await this.settlePayment(payment, true);
+      return { payment: settled, paymentUrl: this.resultUrl(settled) };
+    }
+    // Network uncertainty never releases the hold or creates a second provider link.
+    const result = await this.openGateway(payment, { amount: externalAmount, currency: DEFAULT_CURRENCY,
+      description: payment.description!, callbackUrl: this.callbackUrl(payment.id), metadata: { paymentId: payment.id },
+      productRef: { kind: 'course', id: course.id, name: course.title }, expiresAt: expiresAt ?? undefined }, this.provider);
+    const linked = await this.prisma.payment.update({ where: { id: payment.id }, data: { moyasarPaymentId: result.providerPaymentId, checkoutUrl: result.paymentUrl } });
+    return { payment: linked, paymentUrl: result.paymentUrl };
+  }
+
+  private async walletCheckoutReplay(order: { paymentId: string | null; snapshot: unknown }, fingerprint: string): Promise<{ payment: Payment; paymentUrl: string }> {
+    if ((order.snapshot as Record<string, unknown>).requestFingerprint !== fingerprint) throw new ConflictException('IDEMPOTENCY_CONFLICT');
+    const payment = order.paymentId ? await this.prisma.payment.findUnique({ where: { id: order.paymentId } }) : null;
+    if (!payment) throw new ConflictException('PAYMENT_UNDER_REVIEW');
+    if (payment.status === 'PAID' || payment.status === 'REFUNDED') {
+      const settled = payment.status === 'PAID' && payment.settlementPending ? await this.settlePayment(payment, true) : payment;
+      return { payment: settled, paymentUrl: this.resultUrl(settled) };
+    }
+    if (payment.checkoutUrl) return { payment, paymentUrl: payment.checkoutUrl };
+    throw new ConflictException('PAYMENT_UNDER_REVIEW');
+  }
+
+  /** Sale value includes wallet funding; Payment.amount always remains external cash. */
+  private async saleAmount(payment: Payment): Promise<number> {
+    const meta = payment.metadata as Record<string, unknown> | null;
+    if (typeof meta?.studentWalletOrderId !== 'string') return Number(payment.amount);
+    const order = await this.prisma.studentWalletOrder.findUnique({ where: { paymentId: payment.id } });
+    if (!order) throw new ConflictException('WALLET_ORDER_MISSING');
+    return Number(minorToDecimalSar(order.totalMinor));
+  }
+
+  /** Settings values and their hash are frozen with the purchase, never with the webhook. */
+  private async cashbackSnapshot(tx: Prisma.TransactionClient, userId: string, courseId: string, externalMinor: bigint): Promise<Record<string, Prisma.InputJsonValue>> {
+    if (!this.studentWallet) return {};
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(1293, 1)`;
+    const flags = await this.studentWallet.capabilities(userId, tx);
+    if (!flags.cashbackEnabled || !flags.creditsEnabled || externalMinor === 0n) return {};
+    const keys = ['studentWallet.cashbackRateBps', 'studentWallet.cashbackCapMinor', 'studentWallet.cashbackDelayDays', 'studentWallet.cashbackExcludedCourseIds', 'studentWallet.cashbackCourseOverrides'] as const;
+    const rows = await tx.setting.findMany({ where: { key: { in: [...keys] } } });
+    const stored = new Map(rows.map(row => [row.key, row.value]));
+    const values = Object.fromEntries(keys.map(key => {
+      const result = SETTINGS_CATALOG[key].schema.safeParse(stored.get(key));
+      return [key, result.success ? result.data : SETTINGS_CATALOG[key].default];
+    }));
+    const at = new Date();
+    const overrides = values['studentWallet.cashbackCourseOverrides'] as { courseId: string; rateBps: number; capMinor: string; startsAt?: string; endsAt?: string }[];
+    const override = overrides.find(row => row.courseId === courseId && (!row.startsAt || Date.parse(row.startsAt) <= at.getTime()) && (!row.endsAt || at.getTime() < Date.parse(row.endsAt)));
+    const excluded = (values['studentWallet.cashbackExcludedCourseIds'] as string[]).includes(courseId);
+    const version = createHash('sha256').update(JSON.stringify(values)).digest('hex');
+    const snapshot = snapshotCashback({ id: override ? `course:${courseId}` : 'general', version,
+      scope: excluded ? 'EXCLUSION' : override ? 'PRODUCT' : 'GENERAL', active: true, priority: 0,
+      productIds: override || excluded ? [courseId] : [], startsAt: null, endsAt: null,
+      rateBps: override?.rateBps ?? values['studentWallet.cashbackRateBps'] as number,
+      capMinor: BigInt(override?.capMinor ?? values['studentWallet.cashbackCapMinor'] as string),
+    }, externalMinor);
+    const course = await tx.course.findUnique({ where: { id: courseId }, select: { kind: true, deliveryMode: true, startsAt: true } });
+    return { cashback: { ...snapshot, delayDays: values['studentWallet.cashbackDelayDays'] as number,
+      refundNotBefore: course?.kind === 'BOOTCAMP' && course.deliveryMode === 'LIVE' ? course.startsAt?.toISOString() ?? null : null } };
   }
 
   /** بدء اشتراك (شهري/سنوي) مع كود سفير وكوبون اختياريين */
@@ -927,6 +1110,10 @@ export class PaymentsService {
     }
 
     if (verified.status === "refunded") {
+      const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
+      if (metadata.studentWalletOrderId || metadata.cashback) await this.prisma.payment.update({ where: { id: payment.id }, data: {
+        status: 'REFUNDED', refundedAt: payment.refundedAt ?? new Date(), settlementPending: true, settlementRetryAt: new Date(),
+      } });
       await this.refundPaymentLocked(payment);
       return;
     }
@@ -1173,14 +1360,19 @@ export class PaymentsService {
      * الآخر.
      */
     const isOffline = payment.provider === "OFFLINE";
+    const isWallet = payment.provider === 'WALLET';
+    const walletOrder = (payment.metadata as Record<string, unknown> | null)?.studentWalletOrderId
+      ? await this.prisma.studentWalletOrder.findUnique({ where: { paymentId: payment.id } }) : null;
     const reverseReference = input.reverseReference?.trim();
-    const gateway = isOffline ? null : this.providerFor(payment);
+    const gateway = isOffline || isWallet ? null : this.providerFor(payment);
     if (isOffline) {
       if (!reverseReference) {
         throw new BadRequestException(
           "استرداد التحويل البنكي يتطلّب رقم مرجع التحويل العكسي",
         );
       }
+    } else if (isWallet) {
+      if (!walletOrder || walletOrder.externalMinor !== 0n) throw new ConflictException('WALLET_FUNDING_MISMATCH');
     } else if (!payment.moyasarPaymentId) {
       throw new BadRequestException("الدفعة بلا معرّف لدى البوابة");
     } else if (!gateway) {
@@ -1218,8 +1410,20 @@ export class PaymentsService {
     }
 
     if (gateway) {
+      const financialMetadata = (payment.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
+      const walletAwareRefund = !!walletOrder || !!financialMetadata.cashback;
+      const previousIntent = financialMetadata.walletRefundIntent as { state?: string } | undefined;
+      if (walletAwareRefund && previousIntent && previousIntent.state !== 'CONFIRMED') throw new ConflictException('REFUND_UNDER_REVIEW');
+      if (walletOrder) {
+        if (walletOrder.status !== 'FUNDED' && walletOrder.status !== 'REFUND_CONFIRMED') throw new ConflictException('REFUND_UNDER_REVIEW');
+        // Once sent, a network failure is ambiguous. Never send a second mixed refund blindly.
+        if (walletOrder.status !== 'REFUND_CONFIRMED') await this.prisma.studentWalletOrder.update({ where: { id: walletOrder.id }, data: { status: 'REFUND_REQUESTED' } });
+      }
+      if (walletAwareRefund && previousIntent?.state !== 'CONFIRMED') await this.prisma.payment.update({ where: { id: payment.id }, data: {
+        metadata: { ...financialMetadata, walletRefundIntent: { state: 'REQUESTED', actorId, reason, requestedAt: new Date().toISOString() } },
+      } });
       const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
-      await gateway.refund({
+      try { if (walletOrder?.status !== 'REFUND_CONFIRMED' && previousIntent?.state !== 'CONFIRMED') await gateway.refund({
         providerPaymentId: payment.moyasarPaymentId!,
         verifiedPaymentId:
           typeof metadata.verifiedProviderPaymentId === "string"
@@ -1234,6 +1438,17 @@ export class PaymentsService {
         note,
         referenceId: payment.id,
       });
+      if (walletOrder) await this.prisma.studentWalletOrder.update({ where: { id: walletOrder.id }, data: { status: 'REFUND_CONFIRMED' } });
+      // External money has already been returned. Persist that fact before wallet recovery,
+      // so settlement retries cannot send another provider refund after a ledger failure.
+      if (walletAwareRefund) await this.prisma.payment.update({ where: { id: payment.id }, data: {
+        status: 'REFUNDED', refundedAt: new Date(), settlementPending: true, settlementRetryAt: new Date(),
+        metadata: { ...financialMetadata, walletRefundIntent: { state: 'CONFIRMED', actorId, reason, confirmedAt: new Date().toISOString() } },
+      } });
+      } catch (error) {
+        if (walletOrder) await this.prisma.studentWalletOrder.update({ where: { id: walletOrder.id }, data: { status: 'REFUND_REVIEW' } });
+        throw error;
+      }
     }
 
     // المرجع العكسي يدخل الدفتر مع الملاحظة: هو الورقة الوحيدة التي تُطابَق
@@ -1302,7 +1517,7 @@ export class PaymentsService {
 
     return {
       paymentId: payment.id,
-      amount: Number(payment.amount),
+      amount: await this.saleAmount(payment),
       status: payment.status,
       paidAt: payment.paidAt,
       customer: payment.user,
@@ -1376,7 +1591,7 @@ export class PaymentsService {
           daysSincePayment: entry.gate.daysSincePayment,
           progressPercent: progress?.progressPercent ?? null,
           watchedSeconds: progress?.watchedSeconds ?? null,
-          amount: payment.amount,
+          amount: await this.saleAmount(payment),
         },
       });
     } catch (error) {
@@ -1397,15 +1612,29 @@ export class PaymentsService {
     if (payment.status !== "PAID" && payment.status !== "REFUNDED") {
       throw new BadRequestException("لا تُستردّ إلا دفعة مدفوعة");
     }
-    await this.prisma.payment.update({
-      where: { id: payment.id },
-      data: {
+    const refundData: Prisma.PaymentUpdateInput = {
         status: "REFUNDED",
         refundedAt: payment.refundedAt ?? new Date(),
         settlementPending: true,
         settlementRetryAt: new Date(),
-      },
-    });
+    };
+    const refundMetadata = (payment.metadata ?? {}) as Record<string, unknown>;
+    if (refundMetadata.studentWalletOrderId || refundMetadata.cashback) {
+      if (!this.studentWallet) throw new ConflictException('WALLET_SETTLEMENT_UNAVAILABLE');
+      await this.studentWallet.transaction(async tx => {
+        if (refundMetadata.studentWalletOrderId) {
+          const order = await tx.studentWalletOrder.findUnique({ where: { paymentId: payment.id } });
+          if (!order || order.userId !== payment.userId) throw new ConflictException('WALLET_ORDER_MISSING');
+          await this.studentWallet!.refund({ userId: payment.userId, amountMinor: order.walletMinor,
+            businessKey: `order:${order.id}:refund`, sourceId: `refund:${order.id}:full`, originalSourceId: order.id, reason: `استرجاع رصيد شراء معسكر: ${walletOrderTitle(order)}` }, tx);
+          await tx.studentWalletOrder.update({ where: { id: order.id }, data: { status: 'REFUNDED' } });
+        }
+        if (refundMetadata.cashback) await this.studentWallet!.reverseCashback({ userId: payment.userId,
+          sourceId: `payment:${payment.id}:cashback`, businessKey: `payment:${payment.id}:cashback:reverse` }, tx);
+        await tx.payment.update({ where: { id: payment.id }, data: refundData });
+      });
+    } else await this.prisma.payment.update({ where: { id: payment.id }, data: refundData });
+    const refundedSaleAmount = await this.saleAmount(payment);
     let failed = false;
     const step = async (name: string, run: () => Promise<unknown>) => {
       try {
@@ -1478,8 +1707,8 @@ export class PaymentsService {
           type: "PAYMENT",
           title: "تم استرداد مبلغ دفعتك",
           message: retainedBy
-            ? `تم استرداد ${Number(payment.amount)} ${payment.currency}. وصولك إلى المعسكر باقٍ لأنه مموَّل بعملية أخرى.`
-            : `تم استرداد ${Number(payment.amount)} ${payment.currency}، وأُوقف الوصول المرتبط بهذه العملية.`,
+            ? `تم استرداد ${refundedSaleAmount} ${payment.currency}. وصولك إلى المعسكر باقٍ لأنه مموَّل بعملية أخرى.`
+            : `تم استرداد ${refundedSaleAmount} ${payment.currency}، وأُوقف الوصول المرتبط بهذه العملية.`,
           data: { paymentId: payment.id },
           dedupeKey: `payment:${payment.id}:refunded`,
         }),
@@ -2140,7 +2369,7 @@ export class PaymentsService {
       // محاولة StreamPay الفاشلة لا تُبطل رابطها: المشتري يعيد المحاولة على
       // الرابط نفسه، فتبقى العملية مفتوحة له حتى ينتهي الرابط. غير ذلك يُغلق.
       const linkStillPayable =
-        payment.provider === "STREAMPAY" &&
+        ((payment.metadata as Record<string, unknown> | null)?.studentWalletOrderId || payment.provider === "STREAMPAY") &&
         !!payment.moyasarPaymentId &&
         !payment.linkDeactivatedAt &&
         !payment.checkoutClosedAt;
@@ -2168,9 +2397,7 @@ export class PaymentsService {
      */
     const metadata = (payment.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
     const lateSettlement = !!payment.checkoutClosedAt;
-    const updated = await this.prisma.payment.update({
-      where: { id: payment.id },
-      data: {
+    const paidData: Prisma.PaymentUpdateInput = {
         status: "PAID",
         paidAt: payment.paidAt ?? new Date(),
         settlementPending: true,
@@ -2179,8 +2406,23 @@ export class PaymentsService {
         ...(lateSettlement && !metadata.lateSettlementAt
           ? { metadata: { ...metadata, lateSettlementAt: new Date().toISOString() } }
           : {}),
-      },
-    });
+    };
+    const updated = typeof metadata.studentWalletOrderId === 'string'
+      ? await this.prisma.$transaction(async tx => {
+          if (!this.studentWallet) throw new ConflictException('WALLET_SETTLEMENT_UNAVAILABLE');
+          const order = await tx.studentWalletOrder.findUnique({ where: { paymentId: payment.id } });
+          if (!order || order.userId !== payment.userId || order.courseId !== payment.courseId ||
+              decimalSarToMinor(payment.amount.toString()) !== order.externalMinor) throw new ConflictException('WALLET_FUNDING_MISMATCH');
+          if (order.status !== 'FUNDED') {
+            if (!order.holdId || order.status !== 'RESERVED') throw new ConflictException('PAYMENT_UNDER_REVIEW');
+            await this.studentWallet.capture({ userId: payment.userId, holdId: order.holdId,
+              businessKey: `order:${order.id}:capture`, sourceId: order.id, reason: `استخدام الرصيد في شراء معسكر: ${walletOrderTitle(order)}` }, tx);
+            await tx.studentWalletOrder.update({ where: { id: order.id }, data: { status: 'FUNDED' } });
+          }
+          return tx.payment.update({ where: { id: payment.id }, data: paidData });
+        })
+      : await this.prisma.payment.update({ where: { id: payment.id }, data: paidData });
+    const saleAmount = await this.saleAmount(updated);
     let failed = false;
     const step = async (name: string, run: () => Promise<unknown>) => {
       try {
@@ -2306,7 +2548,7 @@ export class PaymentsService {
           dedupeKey: `payment:${payment.id}:late-settlement`,
         }),
       );
-    if (Number(payment.amount) > 0 && payment.earningMentorId && payment.mentorShareAmount)
+    if (saleAmount > 0 && payment.earningMentorId && payment.mentorShareAmount)
       await step("حصة المرشد", () =>
         this.wallet.creditMentorShare({
           mentorId: payment.earningMentorId!,
@@ -2314,8 +2556,18 @@ export class PaymentsService {
           amount: Number(payment.mentorShareAmount),
         }),
       );
-    if (Number(payment.amount) > 0 && payment.ambassadorCode && payment.type === "ONE_TIME")
-      await step("عملية السفير", () => this.ambassadors.recordSale(updated));
+    if (saleAmount > 0 && payment.ambassadorCode && payment.type === "ONE_TIME")
+      await step("عملية السفير", () => this.ambassadors.recordSale({ ...updated, amount: new Prisma.Decimal(saleAmount) }));
+    const cashback = metadata.cashback as { awardMinor?: string; rateBps?: number; capMinor?: string; eligibleExternalMinor?: string; delayDays?: number; refundNotBefore?: string | null } | undefined;
+    if (this.studentWallet && cashback?.awardMinor && BigInt(cashback.awardMinor) > 0n)
+      await step('مكافأة المحفظة', async () => {
+        const delayedUntil = (updated.paidAt ?? new Date()).getTime() + Math.max(7, cashback.delayDays ?? 7) * 86_400_000;
+        const refundableUntil = cashback.refundNotBefore ? Date.parse(cashback.refundNotBefore) : delayedUntil;
+        await this.studentWallet!.awardCashback({ userId: payment.userId, sourceId: `payment:${payment.id}:cashback`,
+          businessKey: `payment:${payment.id}:cashback`, eligibleExternalMinor: cashback.eligibleExternalMinor!, reason: `كاش باك بعد ${payment.description ?? "شراء معسكر"}`,
+          rateBps: cashback.rateBps!, capMinor: cashback.capMinor ?? undefined,
+          availableAt: new Date(Math.max(delayedUntil, refundableUntil)) });
+      });
     for (const eventType of ["FIRST_PURCHASE", "PURCHASE_COUNT"] as const) {
       await step("وسام الشراء", () =>
         this.badges.dispatch({
@@ -2324,7 +2576,7 @@ export class PaymentsService {
           sourceEventId: `payment:${payment.id}:${eventType}`,
           data: {
             paymentId: payment.id,
-            amount: Number(payment.amount),
+            amount: saleAmount,
             courseId: payment.courseId ?? undefined,
           },
         }),
@@ -2335,7 +2587,7 @@ export class PaymentsService {
         userId: payment.userId,
         type: "PAYMENT",
         title: "تم استلام الدفع",
-        message: `تم تأكيد دفعتك بمبلغ ${Number(payment.amount)} ${payment.currency}`,
+        message: `تم تأكيد دفعتك بمبلغ ${saleAmount} ${payment.currency}`,
         data: { paymentId: payment.id },
         dedupeKey: `payment:${payment.id}:paid`,
       }),
@@ -2928,6 +3180,12 @@ export class PaymentsService {
       ) {
         return false;
       }
+      if ((current.metadata as Record<string, unknown> | null)?.studentWalletOrderId) {
+        // Provider closure plus elapsed grace has no contractual finality proof here.
+        // Keep both the wallet reserve and unique checkout key until reviewed.
+        await this.prisma.payment.update({ where: { id: current.id }, data: { linkDeactivationError: 'wallet_finality_review' } });
+        return false;
+      }
       const failed =
         current.status === "PENDING"
           ? await this.settlePaymentLocked(current, false)
@@ -2965,7 +3223,7 @@ export class PaymentsService {
         to: user.email,
         fullName: user.fullName,
         description: payment.description ?? "عملية شراء في إترا",
-        amount: Number(payment.amount),
+        amount: await this.saleAmount(payment),
         currency: payment.currency,
         paymentId: payment.id,
         invoiceUrl:
