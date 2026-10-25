@@ -15,6 +15,7 @@ import type {
   CreatePaymentResult,
   IPaymentProvider,
   LinkPaymentObservation,
+  ProviderPaymentState,
   PaymentLinkState,
   PaymentProductRef,
   RefundParams,
@@ -384,6 +385,21 @@ export class StreamPayProvider implements IPaymentProvider {
       }
     }
     return observations;
+  }
+
+  /** `GET /payments/{id}`: `current_status`, `amount`, `amount_refunded` (sum of refund rows). */
+  async inspectPayment(providerPaymentId: string): Promise<ProviderPaymentState> {
+    const payment = await this.request<{
+      id?: string; current_status?: string | null; amount?: string | number | null; amount_refunded?: string | number | null;
+    }>('GET', `/payments/${encodeURIComponent(providerPaymentId)}`);
+    if (payment?.id !== providerPaymentId) throw new Error('StreamPay payment response for another id');
+    return {
+      id: payment.id,
+      status: typeof payment.current_status === 'string' ? payment.current_status : 'UNKNOWN',
+      amountMinor: exactMinor(payment.amount),
+      // A missing refunded figure is unknown, never zero.
+      refundedMinor: payment.amount_refunded === undefined || payment.amount_refunded === null ? null : exactMinor(payment.amount_refunded),
+    };
   }
 
   async verifyWebhook(

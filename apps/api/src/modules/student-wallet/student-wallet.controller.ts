@@ -8,6 +8,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import { StudentWalletService } from './student-wallet.service';
 import { StudentWalletPolicyService } from './student-wallet-policy.service';
+import { StudentWalletReportsService } from './student-wallet-reports.service';
 import { ADJUSTMENT_KINDS } from './student-wallet.types';
 
 const historySchema = z.object({ cursor: z.string().max(100).optional(), limit: z.coerce.number().int().min(1).max(50).optional(), type: z.string().max(50).optional(), from: z.iso.datetime().optional(), to: z.iso.datetime().optional(), q: z.string().trim().max(100).optional() }).strict();
@@ -21,11 +22,26 @@ const uuid = (value: string) => parse(z.uuid(), value);
 @ApiBearerAuth()
 @Controller('student-wallet')
 export class StudentWalletController {
-  constructor(private readonly wallet: StudentWalletService, private readonly policies: StudentWalletPolicyService) {}
+  constructor(private readonly wallet: StudentWalletService, private readonly policies: StudentWalletPolicyService,
+    private readonly reportsCentre: StudentWalletReportsService) {}
+
+  @Get('admin/reports/liabilities')
+  @Permissions(PERMISSIONS.WALLET_REPORTS)
+  liabilities() { return this.reportsCentre.liabilities(); }
+
+  @Get('admin/reports/activity')
+  @Permissions(PERMISSIONS.WALLET_REPORTS)
+  activity(@Query('from') from?: string, @Query('to') to?: string) { return this.reportsCentre.activity(from, to); }
+
+  @Get('admin/reports/reconciliation')
+  @Permissions(PERMISSIONS.WALLET_AUDIT_READ)
+  ledgerReconciliation() { return this.reportsCentre.reconciliation(); }
 
   @Get('capabilities')
   async capabilities(@CurrentUser() user: AuthUser) {
-    return { ...await this.wallet.capabilities(user.id), canReadAdmin: has(user, PERMISSIONS.WALLET_READ), canCreateAdjustment: has(user, PERMISSIONS.WALLET_CREDIT) || has(user, PERMISSIONS.WALLET_DEBIT), canApproveAdjustment: has(user, PERMISSIONS.WALLET_ADJUSTMENT_APPROVE), canManagePolicies: has(user, PERMISSIONS.WALLET_POLICY_MANAGE) };
+    return { ...await this.wallet.capabilities(user.id), canReadAdmin: has(user, PERMISSIONS.WALLET_READ), canCreateAdjustment: has(user, PERMISSIONS.WALLET_CREDIT) || has(user, PERMISSIONS.WALLET_DEBIT), canApproveAdjustment: has(user, PERMISSIONS.WALLET_ADJUSTMENT_APPROVE), canManagePolicies: has(user, PERMISSIONS.WALLET_POLICY_MANAGE),
+      canReadReports: has(user, PERMISSIONS.WALLET_REPORTS), canReadAudit: has(user, PERMISSIONS.WALLET_AUDIT_READ), canReadDetails: has(user, PERMISSIONS.WALLET_DETAILS),
+      canRequestReview: has(user, PERMISSIONS.WALLET_REVIEW_REQUEST), canApproveReview: has(user, PERMISSIONS.WALLET_REVIEW_APPROVE), canRefund: has(user, PERMISSIONS.FINANCE_REFUND) };
   }
 
   @Get('me')

@@ -8,6 +8,8 @@ import { AmbassadorsModule } from '../ambassadors/ambassadors.module';
 import { EnrollmentsModule } from '../enrollments/enrollments.module';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import { PaymentsController } from './payments.controller';
+import { WalletReviewsController } from './wallet-reviews.controller';
+import { WalletReviewsService } from './wallet-reviews.service';
 import { PaymentsService } from './payments.service';
 import { ManualPaymentsService } from './manual-payments.service';
 import { PaymentLockService } from './payment-lock.service';
@@ -34,12 +36,13 @@ import { StudentWalletModule } from '../student-wallet/student-wallet.module';
     CouponsModule,
     CoursesModule,
   ],
-  controllers: [PaymentsController],
+  controllers: [PaymentsController, WalletReviewsController],
   providers: [
     PaymentsService,
     ManualPaymentsService,
     PaymentLockService,
     CheckoutSessionsService,
+    WalletReviewsService,
     AbandonedCheckoutService,
     MockPaymentProvider,
     MoyasarProvider,

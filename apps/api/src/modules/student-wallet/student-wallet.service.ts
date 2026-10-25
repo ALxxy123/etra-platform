@@ -2,6 +2,8 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { createHash, randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { cumulativeCashbackReversal } from '../payments/wallet-funding';
+import { KeyedQueue } from './keyed-queue';
 import { ADJUSTMENT_LABELS, JOURNAL_LABELS, adjustmentCategoryAllowed, minor, cashbackMinor, type AdjustmentKind, type AmountCommand, type HoldCommand, type WalletCategory, type WalletCommand, type WalletHistoryQuery, type WalletResult, type WalletTx } from './student-wallet.types';
 
 type Category = WalletCategory | 'PLATFORM';
@@ -12,6 +14,9 @@ const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(va
 
 @Injectable()
 export class StudentWalletService {
+  /** Per-student, per-instance serialization in front of the pool; see transaction(). */
+  private readonly queue = new KeyedQueue(64);
+
   constructor(private readonly prisma: PrismaService) {}
 
   /**
@@ -25,9 +30,15 @@ export class StudentWalletService {
    * (P2028, measured under a 50-operation storm). Retrying is safe: every command is
    * idempotent by its businessKey and a rolled-back attempt left nothing behind. When
    * retries run out the caller gets a retryable 503, never a raw 500.
+   *
+   * `studentKey` queues the transaction in-process per student first (KeyedQueue), so a
+   * burst on one wallet holds one connection per instance instead of the whole pool.
+   * Work inside must pass its `tx` to nested wallet calls, never a key: re-queuing on the
+   * same key from inside its own job would wait on itself.
    */
-  async transaction<T>(work: (tx: WalletTx) => Promise<T>, tx?: WalletTx): Promise<T> {
+  async transaction<T>(work: (tx: WalletTx) => Promise<T>, tx?: WalletTx, studentKey?: string): Promise<T> {
     if (tx) return work(tx);
+    if (studentKey) return this.queue.run(studentKey, () => this.transaction(work));
     for (let attempt = 0; ; attempt++) {
       try { return await this.prisma.$transaction(work, { isolationLevel: 'ReadCommitted', maxWait: 10_000, timeout: 20_000 }); }
       catch (error) {
@@ -144,7 +155,7 @@ export class StudentWalletService {
         await client.studentWalletLotAllocation.create({ data: { lotId: a.lot.id, journalId: result.journalId, holdId: hold.id, amountMinor: a.amount, kind: 'RESERVE' } });
       }
       return result;
-    }, tx);
+    }, tx, command.userId);
   }
 
   async spend(command: AmountCommand, tx?: WalletTx) {
@@ -166,7 +177,7 @@ export class StudentWalletService {
         await client.studentWalletLotAllocation.create({ data: { lotId: a.lot.id, journalId: result.journalId, amountMinor: a.amount, kind: 'SPEND' } });
       }
       return result;
-    }, tx);
+    }, tx, command.userId);
   }
 
   async capture(command: HoldCommand, tx?: WalletTx) { return this.finishHold(command, true, tx); }
@@ -195,7 +206,7 @@ export class StudentWalletService {
       }
       await client.studentWalletHold.update({ where: { id: hold.id }, data: { status: capture ? 'CAPTURED' : 'RELEASED' } });
       return result;
-    }, tx);
+    }, tx, command.userId);
   }
 
   private async credit(command: AmountCommand, category: WalletCategory, type: string, availableAt: Date, actorId?: string, tx?: WalletTx) {
@@ -210,7 +221,7 @@ export class StudentWalletService {
       await client.studentWalletLot.create({ data: { walletId: wallet.id, category, sourceId: command.sourceId, originalMinor: amount,
         availableMinor: pending ? 0n : amount, pendingMinor: pending ? amount : 0n, availableAt } });
       return result;
-    }, tx);
+    }, tx, command.userId);
   }
 
   async awardCashback(command: WalletCommand & { eligibleExternalMinor: string | bigint; rateBps: number; capMinor?: string | bigint; availableAt: Date }, tx?: WalletTx) {
@@ -233,39 +244,73 @@ export class StudentWalletService {
         capMinor: command.capMinor === undefined ? null : this.amount(command.capMinor, true), amountMinor: amount,
         availableAt: command.availableAt, status: command.availableAt > new Date() ? 'PENDING' : 'AVAILABLE' } });
       return result;
-    }, tx);
+    }, tx, command.userId);
   }
 
+  /** Full refund of the purchase: the whole award is withdrawn. */
   async reverseCashback(command: WalletCommand, tx?: WalletTx) {
+    return this.adjustCashbackForRefund({ ...command, cumulativeRefundedMinor: 'ALL' }, tx);
+  }
+
+  /**
+   * Bring an award in line with how much of its purchase has been refunded so far
+   * (approved policy, architecture.md): entitlement = cashback(eligible − refunded),
+   * computed cumulatively so rounding never drifts across several partial refunds.
+   *
+   * The withdrawal takes unspent reward first (pending, then available). What the
+   * student already spent is recorded as `recoveryMinor` — never a negative balance,
+   * never taken from other money. Idempotent: replaying the same cumulative level, or a
+   * lower one arriving out of order, moves nothing because `reversedMinor` already covers it.
+   */
+  async adjustCashbackForRefund(command: WalletCommand & { cumulativeRefundedMinor: string | bigint | 'ALL' }, tx?: WalletTx) {
     return this.transaction(async client => {
       const wallet = await this.lock(command.userId, client);
       const award = await client.studentWalletCashbackAward.findUnique({ where: { walletId_sourceId: { walletId: wallet.id, sourceId: command.sourceId } } });
-      if (!award || award.status === 'REVERSED') return { reversedMinor: '0', recoveryMinor: award?.recoveryMinor.toString() ?? '0' };
-      const lots = await client.studentWalletLot.findMany({ where: { walletId: wallet.id, sourceId: command.sourceId, category: 'PROMOTIONAL' } });
-      const unspent = lots.reduce((sum, lot) => sum + lot.availableMinor + lot.pendingMinor, 0n);
-      let journalId: string | undefined;
-      if (unspent) {
-        const replay = await this.replay(command, 'CASHBACK_REVERSAL', award.id, client);
-        const entries: Entry[] = [];
-        for (const lot of lots) {
-          if (lot.availableMinor) entries.push({ category: 'PROMOTIONAL', bucket: 'AVAILABLE', delta: -lot.availableMinor });
-          if (lot.pendingMinor) entries.push({ category: 'PROMOTIONAL', bucket: 'PENDING', delta: -lot.pendingMinor });
-        }
-        entries.push({ category: 'PLATFORM', bucket: 'CLEARING', delta: unspent });
-        const result = await this.post(wallet.id, command, 'CASHBACK_REVERSAL', unspent, -unspent, replay.fingerprint, entries, client);
-        journalId = result.journalId;
-        for (const lot of lots) await client.studentWalletLot.update({ where: { id: lot.id }, data: {
-          availableMinor: 0n, pendingMinor: 0n, consumedMinor: { increment: lot.availableMinor + lot.pendingMinor } } });
+      if (!award) return { reversedMinor: '0', recoveryMinor: '0' };
+      const refunded = command.cumulativeRefundedMinor === 'ALL' ? award.eligibleExternalMinor
+        : (() => { const value = this.amount(command.cumulativeRefundedMinor, true); return value > award.eligibleExternalMinor ? award.eligibleExternalMinor : value; })();
+      const target = refunded === award.eligibleExternalMinor ? award.amountMinor
+        : cumulativeCashbackReversal(award.eligibleExternalMinor, refunded, award.rateBps, award.capMinor ?? undefined);
+      const delta = target - award.reversedMinor;
+      if (delta <= 0n) return { reversedMinor: '0', recoveryMinor: award.recoveryMinor.toString() };
+
+      const lots = await client.studentWalletLot.findMany({ where: { walletId: wallet.id, sourceId: command.sourceId, category: 'PROMOTIONAL' }, orderBy: { createdAt: 'asc' } });
+      const takes: { lotId: string; pending: bigint; available: bigint }[] = [];
+      let remaining = delta;
+      for (const lot of lots) {
+        const pending = lot.pendingMinor < remaining ? lot.pendingMinor : remaining; remaining -= pending;
+        const available = lot.availableMinor < remaining ? lot.availableMinor : remaining; remaining -= available;
+        if (pending || available) takes.push({ lotId: lot.id, pending, available });
+        if (!remaining) break;
       }
-      const recovery = award.amountMinor - unspent;
-      await client.studentWalletCashbackAward.update({ where: { id: award.id }, data: { status: 'REVERSED', reversedMinor: award.amountMinor, recoveryMinor: recovery } });
-      await client.studentWalletAudit.create({ data: { userId: command.userId, action: 'CASHBACK_REVERSED', reason: command.reason || 'استرجاع الشراء الأصلي',
-        data: { awardId: award.id, unspentMinor: unspent.toString(), recoveryMinor: recovery.toString(), journalId: journalId ?? null } } });
-      return { reversedMinor: award.amountMinor.toString(), recoveryMinor: recovery.toString() };
-    }, tx);
+      const taken = delta - remaining;
+      let journalId: string | null = null;
+      if (taken) {
+        const reversal = { ...command, businessKey: `${command.sourceId}:reversal:${target}`, reason: command.reason || 'إلغاء مكافأة مرتبطة بعملية شراء مسترجعة' };
+        const replay = await this.replay(reversal, 'CASHBACK_REVERSAL', { awardId: award.id, target: target.toString() }, client);
+        if (replay.previous) return { reversedMinor: '0', recoveryMinor: award.recoveryMinor.toString() };
+        const pendingTotal = takes.reduce((sum, take) => sum + take.pending, 0n);
+        const availableTotal = takes.reduce((sum, take) => sum + take.available, 0n);
+        const entries: Entry[] = [{ category: 'PLATFORM', bucket: 'CLEARING', delta: taken }];
+        if (pendingTotal) entries.push({ category: 'PROMOTIONAL', bucket: 'PENDING', delta: -pendingTotal });
+        if (availableTotal) entries.push({ category: 'PROMOTIONAL', bucket: 'AVAILABLE', delta: -availableTotal });
+        journalId = (await this.post(wallet.id, reversal, 'CASHBACK_REVERSAL', taken, -taken, replay.fingerprint, entries, client)).journalId;
+        for (const take of takes) await client.studentWalletLot.update({ where: { id: take.lotId }, data: {
+          pendingMinor: { decrement: take.pending }, availableMinor: { decrement: take.available }, consumedMinor: { increment: take.pending + take.available } } });
+      }
+      const reversed = award.reversedMinor + delta;
+      await client.studentWalletCashbackAward.update({ where: { id: award.id }, data: {
+        reversedMinor: reversed, recoveryMinor: { increment: remaining }, ...(reversed === award.amountMinor ? { status: 'REVERSED' } : {}) } });
+      await client.studentWalletAudit.create({ data: { userId: command.userId, action: reversed === award.amountMinor ? 'CASHBACK_REVERSED' : 'CASHBACK_PARTIALLY_REVERSED',
+        reason: command.reason || 'استرجاع الشراء الأصلي', data: { awardId: award.id, refundedEligibleMinor: refunded.toString(),
+          withdrawnMinor: taken.toString(), recoveryMinor: remaining.toString(), journalId } } });
+      return { reversedMinor: delta.toString(), recoveryMinor: (award.recoveryMinor + remaining).toString() };
+    }, tx, command.userId);
   }
 
   async maturePendingLot(lotId: string) {
+    const owner = await this.prisma.studentWalletLot.findUnique({ where: { id: lotId }, select: { wallet: { select: { userId: true } } } });
+    if (!owner) return;
     return this.transaction(async tx => {
       const initial = await tx.studentWalletLot.findUnique({ where: { id: lotId }, include: { wallet: true } });
       if (!initial) return;
@@ -273,12 +318,13 @@ export class StudentWalletService {
       const lot = await tx.studentWalletLot.findUniqueOrThrow({ where: { id: lotId } });
       if (!lot.pendingMinor || lot.availableAt > new Date()) return;
       // Cashback matures only while its purchase still stands: a refund whose wallet
-      // settlement is still pending, or a gateway partial refund, freezes it for a day.
+      // settlement is still pending, or a gateway refund not yet synchronized into the
+      // award, freezes it for a day. A synchronized partial refund has already reduced it.
       const source = /^payment:([0-9a-f-]{36}):cashback$/.exec(lot.sourceId)?.[1];
       if (source) {
         const payment = await tx.payment.findUnique({ where: { id: source }, select: { status: true, metadata: true } });
         const flags = (payment?.metadata ?? {}) as Record<string, unknown>;
-        if (payment?.status !== 'PAID' || flags.gatewayPartialRefundAt || flags.walletSettlementReviewAt) {
+        if (payment?.status !== 'PAID' || flags.gatewayRefundSyncNeededAt || flags.walletSettlementReviewAt) {
           await tx.studentWalletLot.update({ where: { id: lot.id }, data: { availableAt: new Date(Date.now() + 86_400_000) } });
           return;
         }
@@ -290,7 +336,7 @@ export class StudentWalletService {
       await tx.studentWalletLot.update({ where: { id: lot.id }, data: { pendingMinor: 0n, availableMinor: { increment: lot.pendingMinor } } });
       await tx.studentWalletCashbackAward.updateMany({ where: { walletId: wallet.id, sourceId: lot.sourceId, status: 'PENDING' }, data: { status: 'AVAILABLE' } });
       return result;
-    });
+    }, undefined, owner.wallet.userId);
   }
 
   /** Refund only prior wallet funding, preserving original lot category and cumulative cap. */
@@ -315,7 +361,7 @@ export class StudentWalletService {
         await this.settleRestoredRecovery(command, a.lot.id, a.amount, client);
       }
       return result;
-    }, tx);
+    }, tx, command.userId);
   }
 
   async getSummary(userId: string, admin = false) {
@@ -376,12 +422,14 @@ export class StudentWalletService {
       const result = await tx.studentWalletAdjustment.create({ data: { ...input, requestedById: actorId, businessKey, fingerprint, amountMinor: amount, expiresAt: new Date(Date.now() + 86_400_000) } });
       await tx.studentWalletAudit.create({ data: { actorId, userId: input.userId, action: 'ADJUSTMENT_REQUESTED', reason: input.reason, data: { adjustmentId: result.id } } });
       return this.adjustmentDto(result);
-    });
+    }, undefined, input.userId);
   }
 
   private adjustmentDto<T extends { amountMinor: bigint }>(row: T) { return { ...row, amountMinor: row.amountMinor.toString() }; }
 
   async approveAdjustment(actorId: string, id: string) {
+    const owner = await this.prisma.studentWalletAdjustment.findUnique({ where: { id }, select: { userId: true } });
+    if (!owner) throw new NotFoundException('ADJUSTMENT_NOT_FOUND');
     return this.transaction(async tx => {
       const initial = await tx.studentWalletAdjustment.findUnique({ where: { id } });
       if (!initial) throw new NotFoundException('ADJUSTMENT_NOT_FOUND');
@@ -408,7 +456,7 @@ export class StudentWalletService {
       const approved = await tx.studentWalletAdjustment.update({ where: { id }, data: { status: 'APPROVED', approvedById: actorId, approvedAt: new Date(), journalId: result.journalId } });
       await tx.studentWalletAudit.create({ data: { actorId, userId: request.userId, action: 'ADJUSTMENT_APPROVED', reason: request.reason, data: { adjustmentId: id, journalId: result.journalId } } });
       return this.adjustmentDto(approved);
-    });
+    }, undefined, owner.userId);
   }
 
   async adjustments(userId?: string) { const items = await this.prisma.studentWalletAdjustment.findMany({ where: userId ? { userId } : {}, orderBy: { createdAt: 'desc' }, take: 50 }); return { items: items.map(row => this.adjustmentDto(row)), nextCursor: null }; }
@@ -437,7 +485,7 @@ export class StudentWalletService {
       await tx.studentWallet.update({ where: { id: wallet.id }, data: { status } });
       await tx.studentWalletAudit.create({ data: { actorId, userId, action: 'STATUS_CHANGED', reason, data: { before: wallet.status, after: status } } });
       return { status };
-    });
+    }, undefined, userId);
   }
 
   audit() { return this.prisma.studentWalletAudit.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }); }
@@ -456,7 +504,7 @@ export class StudentWalletService {
       }
       if (differences.length) await tx.studentWallet.update({ where: { id: wallet.id }, data: { status: 'FROZEN' } });
       return tx.studentWalletReconciliation.create({ data: { walletId: wallet.id, passed: !differences.length, differences } });
-    }, existingTx);
+    }, existingTx, userId);
   }
 
   /** A restored promotional source can satisfy only its own revoked reward recovery. */

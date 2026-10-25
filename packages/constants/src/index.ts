@@ -56,6 +56,10 @@ export const PERMISSIONS = {
   WALLET_POLICY_MANAGE: 'wallet.policy.manage',
   WALLET_EXPORT: 'wallet.export',
   WALLET_AUDIT_READ: 'wallet.audit.read',
+  /** Request a two-person review (hold release, late-payment refund). */
+  WALLET_REVIEW_REQUEST: 'wallet.review.request',
+  /** Decide such a review; never on one's own request. */
+  WALLET_REVIEW_APPROVE: 'wallet.review.approve',
 
   /**
    * «إرشاد إترا» — منتج مستقل عن المعسكرات، فصلاحياته مستقلة: إدارة محتوى

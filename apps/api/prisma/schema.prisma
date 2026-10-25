@@ -4053,3 +4053,30 @@ model StudentWalletCashbackAward {
   @@unique([walletId, sourceId])
   @@map("student_wallet_cashback_awards")
 }
+/// Two-person decisions on money the system will not move by itself: releasing a mixed-order
+/// hold, or refunding an external payment that arrived after its hold was released.
+model StudentWalletReview {
+  id String @id @default(uuid()) @db.Uuid
+  /// HOLD_RELEASE | LATE_PAYMENT_REFUND
+  kind String
+  /// holdId for HOLD_RELEASE, paymentId for LATE_PAYMENT_REFUND
+  targetId String @db.Uuid
+  paymentId String? @db.Uuid
+  userId String @db.Uuid
+  amountMinor BigInt
+  /// PENDING | APPROVED | REJECTED | EXPIRED | EXECUTING | REVIEW
+  status String @default("PENDING")
+  requestedById String @db.Uuid
+  decidedById String? @db.Uuid
+  reason String
+  decisionNote String?
+  /// Provider evidence captured at request time; the approval re-reads it.
+  evidence Json
+  result Json?
+  createdAt DateTime @default(now())
+  decidedAt DateTime?
+  expiresAt DateTime
+  @@index([kind, status, createdAt])
+  @@index([targetId])
+  @@map("student_wallet_reviews")
+}

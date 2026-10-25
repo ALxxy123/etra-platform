@@ -5,6 +5,8 @@ import { StudentWalletPolicyService } from './student-wallet-policy.service';
 import { SettingsModule } from '../settings/settings.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { StudentWalletWorker } from './student-wallet.worker';
+import { StudentWalletReportsService } from './student-wallet-reports.service';
+import { PaymentLockService } from '../payments/payment-lock.service';
 
-@Module({ imports: [SettingsModule, NotificationsModule], controllers: [StudentWalletController], providers: [StudentWalletService, StudentWalletPolicyService, StudentWalletWorker], exports: [StudentWalletService] })
+@Module({ imports: [SettingsModule, NotificationsModule], controllers: [StudentWalletController], providers: [StudentWalletService, StudentWalletPolicyService, StudentWalletReportsService, StudentWalletWorker, PaymentLockService], exports: [StudentWalletService] })
 export class StudentWalletModule {}

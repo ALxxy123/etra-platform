@@ -303,20 +303,85 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
     expect(await journals(buyer.id, 'CAPTURE')).toBe(0);
   });
 
-  it('a gateway partial refund is recorded and freezes the purchase cashback instead of maturing it', async () => {
-    const { buyer, payment } = await mixedOrder();
-    await paidWebhook(payment);
-    expect(await balance(buyer.id)).toMatchObject({ pendingMinor: '500' });
-    await gatewayEvent(payment, 'pending', 'PAYMENT_PARTIALLY_REFUNDED');
-    expect(((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).metadata as Record<string, unknown>).gatewayPartialRefundAt).toBeTruthy();
-    expect((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).status).toBe('PAID');
+  describe('gateway partial refunds (cumulative, provider is the source of truth)', () => {
+    const PROVIDER_PAYMENT = 'sp-payment-1';
+    /** Paid with a verified provider payment id, as a real StreamPay success carries. */
+    const paidVerified = async () => {
+      const order = await mixedOrder();
+      vi.mocked(provider.verifyWebhook).mockResolvedValueOnce({
+        providerPaymentId: PROVIDER_PAYMENT, verifiedPaymentId: PROVIDER_PAYMENT, providerLinkId: order.payment.moyasarPaymentId ?? undefined,
+        metadata: { paymentId: order.payment.id }, amount: 100, currency: 'SAR', status: 'paid',
+      } as VerifiedWebhook);
+      await payments.handleWebhook('e2e');
+      return order;
+    };
+    const inspect = () => vi.spyOn(provider as Required<IPaymentProvider>, 'inspectPayment');
+    const refundedSoFar = (refundedMinor: bigint) =>
+      inspect().mockResolvedValue({ id: PROVIDER_PAYMENT, status: 'PARTIALLY_REFUNDED', amountMinor: 10_000n, refundedMinor });
+    const award = (paymentId: string) => prisma.studentWalletCashbackAward.findFirstOrThrow({ where: { sourceId: `payment:${paymentId}:cashback` } });
+    const meta = async (paymentId: string) => (await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } })).metadata as Record<string, unknown>;
 
-    const lot = await prisma.studentWalletLot.findFirstOrThrow({ where: { sourceId: `payment:${payment.id}:cashback` } });
-    await prisma.studentWalletLot.update({ where: { id: lot.id }, data: { availableAt: new Date(Date.now() - 1000) } });
-    await wallet.maturePendingLot(lot.id);
-    expect(await balance(buyer.id)).toMatchObject({ pendingMinor: '500', availableMinor: '0' });
-    expect((await prisma.studentWalletLot.findUniqueOrThrow({ where: { id: lot.id } })).availableAt.getTime()).toBeGreaterThan(Date.now());
-    expect((await wallet.reconcile(buyer.id)).passed).toBe(true);
+    it('withdraws cashback in proportion to the cumulative refund, ignoring duplicates and out-of-order events', async () => {
+      const { buyer, payment } = await paidVerified();
+      expect(await balance(buyer.id)).toMatchObject({ pendingMinor: '500' });
+      refundedSoFar(5_000n); // 50 of the 100 SAR card part
+      await gatewayEvent(payment, 'pending', 'PAYMENT_PARTIALLY_REFUNDED');
+      expect(await balance(buyer.id)).toMatchObject({ pendingMinor: '250' });
+      await gatewayEvent(payment, 'pending', 'PAYMENT_PARTIALLY_REFUNDED'); // duplicate
+      refundedSoFar(3_000n); // stale read / out-of-order lower level
+      await gatewayEvent(payment, 'pending', 'PAYMENT_PARTIALLY_REFUNDED');
+      expect(await balance(buyer.id)).toMatchObject({ pendingMinor: '250' });
+      refundedSoFar(7_500n); // cumulative: entitlement 5% of 25 SAR = 125
+      await gatewayEvent(payment, 'pending', 'PAYMENT_PARTIALLY_REFUNDED');
+      expect(await balance(buyer.id)).toMatchObject({ pendingMinor: '125' });
+      expect(await award(payment.id)).toMatchObject({ reversedMinor: 375n, recoveryMinor: 0n, status: 'PENDING' });
+      expect(await meta(payment.id)).toMatchObject({ gatewayRefundedMinor: '7500' });
+      expect((await meta(payment.id)).gatewayRefundSyncNeededAt).toBeUndefined();
+      expect((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).status).toBe('PAID');
+      expect((await wallet.reconcile(buyer.id)).passed).toBe(true);
+    });
+
+    it('records spent reward as recovery, never a negative balance', async () => {
+      const { buyer, payment } = await paidVerified();
+      const lot = await prisma.studentWalletLot.findFirstOrThrow({ where: { sourceId: `payment:${payment.id}:cashback` } });
+      await prisma.studentWalletLot.update({ where: { id: lot.id }, data: { availableAt: new Date(Date.now() - 1000) } });
+      await wallet.maturePendingLot(lot.id);
+      await wallet.spend({ userId: buyer.id, amountMinor: '450', sourceId: randomUUID(), businessKey: randomUUID() });
+      expect(await balance(buyer.id)).toMatchObject({ availableMinor: '50', pendingMinor: '0' });
+      refundedSoFar(8_000n); // entitlement 5% of 20 SAR = 100 → withdraw 400, only 50 left unspent
+      await gatewayEvent(payment, 'pending', 'PAYMENT_PARTIALLY_REFUNDED');
+      expect(await balance(buyer.id)).toMatchObject({ availableMinor: '0', pendingMinor: '0' });
+      expect(await award(payment.id)).toMatchObject({ reversedMinor: 400n, recoveryMinor: 350n });
+      expect((await wallet.reconcile(buyer.id)).passed).toBe(true);
+    });
+
+    it('a provider read failure keeps the reward frozen until a later sync succeeds', async () => {
+      const { buyer, payment } = await paidVerified();
+      inspect().mockRejectedValue(new Error('timeout'));
+      await gatewayEvent(payment, 'pending', 'PAYMENT_PARTIALLY_REFUNDED');
+      expect((await meta(payment.id)).gatewayRefundSyncNeededAt).toBeTruthy();
+      const lot = await prisma.studentWalletLot.findFirstOrThrow({ where: { sourceId: `payment:${payment.id}:cashback` } });
+      await prisma.studentWalletLot.update({ where: { id: lot.id }, data: { availableAt: new Date(Date.now() - 1000) } });
+      await wallet.maturePendingLot(lot.id);
+      expect(await balance(buyer.id)).toMatchObject({ pendingMinor: '500', availableMinor: '0' });
+
+      refundedSoFar(5_000n);
+      await payments.syncPendingGatewayRefunds();
+      expect((await meta(payment.id)).gatewayRefundSyncNeededAt).toBeUndefined();
+      expect(await balance(buyer.id)).toMatchObject({ pendingMinor: '250' });
+    });
+
+    it('a cumulative refund reaching the whole payment takes the full refund path once', async () => {
+      const { buyer, camp, payment } = await paidVerified();
+      refundedSoFar(10_000n);
+      await gatewayEvent(payment, 'pending', 'PAYMENT_PARTIALLY_REFUNDED');
+      expect((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).status).toBe('REFUNDED');
+      expect((await enrollment(buyer.id, camp.id))?.status).toBe('CANCELLED');
+      expect(await balance(buyer.id)).toMatchObject({ availableMinor: '30000', pendingMinor: '0' });
+      expect(await award(payment.id)).toMatchObject({ status: 'REVERSED', reversedMinor: 500n });
+      expect(await journals(buyer.id, 'REFUND')).toBe(1);
+      expect(refundAtGateway).not.toHaveBeenCalled();
+    });
   });
 
   it('matures cashback normally while the purchase still stands', async () => {

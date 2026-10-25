@@ -3,14 +3,19 @@ import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { StudentWalletService } from './student-wallet.service';
+import { PaymentLockService } from '../payments/payment-lock.service';
 
 @Injectable()
 export class StudentWalletWorker {
   private readonly logger = new Logger(StudentWalletWorker.name);
-  constructor(private readonly prisma: PrismaService, private readonly wallet: StudentWalletService, private readonly notifications: NotificationsService) {}
+  constructor(private readonly prisma: PrismaService, private readonly wallet: StudentWalletService, private readonly notifications: NotificationsService,
+    private readonly locks: PaymentLockService) {}
 
+  /** One worker database-wide: a second instance on the same database skips the cycle. */
   @Cron('*/1 * * * *')
-  async process() {
+  async process() { await this.locks.runSingleton('student-wallet-worker', () => this.processCycle()); }
+
+  private async processCycle() {
     const lots = await this.prisma.studentWalletLot.findMany({ where: { pendingMinor: { gt: 0n }, availableAt: { lte: new Date() }, wallet: { status: 'ACTIVE' } }, orderBy: { availableAt: 'asc' }, take: 100 });
     for (const lot of lots) {
       try { await this.wallet.maturePendingLot(lot.id); }
@@ -31,7 +36,9 @@ export class StudentWalletWorker {
   }
 
   @Cron('0 * * * *')
-  async reconcile() {
+  async reconcile() { await this.locks.runSingleton('student-wallet-reconciliation', () => this.reconcileCycle()); }
+
+  private async reconcileCycle() {
     // Full cursor walk; existing obligations continue to be audited with flags off.
     let cursor: string | undefined;
     for (;;) {

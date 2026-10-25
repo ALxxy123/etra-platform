@@ -35,7 +35,7 @@ describeE2E('student wallet under concurrency (database)', () => {
   };
   const summary = (userId: string) => wallet.getSummary(userId, true);
   /** Rejections allowed under contention; anything else is a defect. */
-  const BUSINESS = /INSUFFICIENT_AVAILABLE_BALANCE|HOLD_ALREADY_FINAL|REFUND_EXCEEDS_WALLET_FUNDING|DAILY_ADJUSTMENT_LIMIT|DISABLED|CHECKOUT_ALREADY_EXISTS|MIXED_WALLET_DISABLED/;
+  const BUSINESS = /WALLET_BUSY|INSUFFICIENT_AVAILABLE_BALANCE|HOLD_ALREADY_FINAL|REFUND_EXCEEDS_WALLET_FUNDING|DAILY_ADJUSTMENT_LIMIT|DISABLED|CHECKOUT_ALREADY_EXISTS|MIXED_WALLET_DISABLED/;
   const settle = async <T>(work: Promise<T>[]) => {
     const results = await Promise.allSettled(work);
     const unexpected = results.flatMap(result => result.status === 'rejected' && !BUSINESS.test(String((result.reason as Error)?.message))
@@ -97,17 +97,16 @@ describeE2E('student wallet under concurrency (database)', () => {
 
     // Phase B: race capture against release on every hold, and refund every successful spend twice.
     const spentSources = spends.filter((_, index) => phaseA[index]!.status === 'fulfilled');
-    const phaseB = await settle<unknown>([
-      ...held.flatMap(holdId => [
-        wallet.capture({ userId: student.id, holdId, sourceId: key(), businessKey: key() }),
-        wallet.release({ userId: student.id, holdId, sourceId: key(), businessKey: key(), finalityConfirmed: true }),
-      ]),
-      ...spentSources.flatMap(spend => [0, 1].map(() =>
-        wallet.refund({ userId: student.id, amountMinor: '1000', sourceId: key(), businessKey: key(), originalSourceId: spend.sourceId }))),
-    ]);
+    // Two batches, each under the per-student queue depth (64): capacity refusals are tested separately.
+    const holdRace = await settle<unknown>(held.flatMap(holdId => [
+      wallet.capture({ userId: student.id, holdId, sourceId: key(), businessKey: key() }),
+      wallet.release({ userId: student.id, holdId, sourceId: key(), businessKey: key(), finalityConfirmed: true }),
+    ]));
+    const refundRace = await settle<unknown>(spentSources.flatMap(spend => [0, 1].map(() =>
+      wallet.refund({ userId: student.id, amountMinor: '1000', sourceId: key(), businessKey: key(), originalSourceId: spend.sourceId }))));
     // Exactly one terminal winner per hold; exactly one refund per spend (the cap blocks the twin).
-    expect(ok(phaseB.slice(0, held.length * 2))).toBe(held.length);
-    expect(ok(phaseB.slice(held.length * 2))).toBe(spentSources.length);
+    expect(ok(holdRace)).toBe(held.length);
+    expect(ok(refundRace)).toBe(spentSources.length);
     const captured = await prisma.studentWalletHold.count({ where: { id: { in: held }, status: 'CAPTURED' } });
     expect(await summary(student.id)).toMatchObject({ reservedMinor: '0', availableMinor: String(55_000 - captured * 1000) });
     await assertLedger(student.id);
@@ -182,6 +181,53 @@ describeE2E('student wallet under concurrency (database)', () => {
     expect(results[3]!.status).toBe('fulfilled');
     expect(await prisma.studentWalletJournal.count({ where: { wallet: { userId: student.id }, type: 'PURCHASE' } })).toBe(1);
     expect(await summary(student.id)).toMatchObject({ availableMinor: '100' });
+    await assertLedger(student.id);
+  }, 120_000);
+
+  // ───────────────────── 1.46.2: one student must not starve the others ─────────────────────
+
+  it('a 60-operation storm on one wallet holds one connection and leaves another student fast', async () => {
+    const [noisy, quiet] = await Promise.all([user(), user()]);
+    await grant(noisy.id, '50000');
+    await grant(quiet.id, '10000');
+    let sampling = true; let peak = 0;
+    const sampler = (async () => {
+      while (sampling) {
+        const [row] = await prisma.$queryRaw<{ active: bigint }[]>`
+          SELECT count(*)::bigint AS active FROM pg_stat_activity
+          WHERE datname = current_database() AND pid <> pg_backend_pid() AND state <> 'idle'`;
+        peak = Math.max(peak, Number(row?.active ?? 0));
+        await new Promise(resolve => setTimeout(resolve, 5));
+      }
+    })();
+    const storm = Array.from({ length: 60 }, () => wallet.spend({ userId: noisy.id, amountMinor: '100', sourceId: key(), businessKey: key() }));
+    const latencies: number[] = [];
+    for (let index = 0; index < 5; index++) {
+      const started = Date.now();
+      await wallet.spend({ userId: quiet.id, amountMinor: '100', sourceId: key(), businessKey: key() });
+      latencies.push(Date.now() - started);
+    }
+    const results = await settle(storm);
+    sampling = false; await sampler;
+    console.info(`quiet student latency ms: ${latencies.join(', ')}; peak non-idle DB sessions: ${peak}`);
+    expect(ok(results)).toBe(60);
+    expect(Math.max(...latencies)).toBeLessThan(2_000);
+    // The noisy wallet's waiters queue in memory, not on pooled connections.
+    expect(peak).toBeLessThanOrEqual(6);
+    expect(await summary(quiet.id)).toMatchObject({ availableMinor: '9500' });
+    await assertLedger(noisy.id);
+  }, 120_000);
+
+  it('beyond the per-student queue depth requests are refused with 429, never half-applied', async () => {
+    const student = await user();
+    await grant(student.id, '50000');
+    const results = await settle(Array.from({ length: 100 }, () =>
+      wallet.spend({ userId: student.id, amountMinor: '100', sourceId: key(), businessKey: key() })));
+    const busy = results.filter(result => result.status === 'rejected' && String((result.reason as Error).message) === 'WALLET_BUSY').length;
+    console.info(`100 parallel spends: ${ok(results)} applied, ${busy} refused WALLET_BUSY`);
+    expect(busy).toBeGreaterThan(0);
+    expect(ok(results) + busy).toBe(100);
+    expect(await summary(student.id)).toMatchObject({ availableMinor: String(50_000 - ok(results) * 100) });
     await assertLedger(student.id);
   }, 120_000);
 });

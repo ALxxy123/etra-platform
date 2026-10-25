@@ -8,6 +8,7 @@ import {
   Logger,
   NotFoundException,
   Optional,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -56,6 +57,8 @@ import {
   type IPaymentProvider,
   type PaymentBuyer,
   type PaymentLinkState,
+  type LinkPaymentObservation,
+  type ProviderPaymentState,
   type PaymentProviderName,
   type RefundReason,
   type VerifiedWebhook,
@@ -675,7 +678,7 @@ export class PaymentsService {
       await tx.studentWalletOrder.update({ where: { id: order.id }, data: { status: 'FUNDED' } });
       const funded = await tx.payment.update({ where: { id: payment.id }, data: { status: 'PAID', paidAt: new Date(), checkoutKey: null, settlementPending: true, settlementRetryAt: new Date() } });
       return { payment: funded, order, externalAmount: 0 };
-    });
+    }, undefined, userId);
     if ('replay' in created && created.replay) return this.walletCheckoutReplay(created.replay, fingerprint);
     const { payment, order, externalAmount } = created;
     if (!payment || !order) throw new ConflictException('PAYMENT_UNDER_REVIEW');
@@ -1257,22 +1260,92 @@ export class PaymentsService {
   }
 
   /**
-   * StreamPay supports dashboard partial refunds; ETRA has no partial-refund ledger yet.
-   * Record it once, freeze wallet rewards tied to the payment, and escalate.
+   * A partial refund made at the gateway (StreamPay dashboard). The event is only a trigger:
+   * the cumulative refunded amount is read from the provider (`amount_refunded`), so a
+   * duplicated, out-of-order or lost event cannot over- or under-count. The sync-needed flag
+   * is durable first and freezes cashback maturity until the read succeeds.
+   *
+   * Approved policy (architecture.md): cashback follows the refunded share cumulatively.
+   * Access and the invoice are a commercial decision not yet taken: unchanged, escalated.
    */
-  private async recordGatewayPartialRefund(payment: Payment, verified: VerifiedWebhook): Promise<void> {
+  private async recordGatewayPartialRefund(payment: Payment, _verified: VerifiedWebhook): Promise<void> {
     const metadata = (payment.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
-    if (!metadata.gatewayPartialRefundAt) await this.prisma.payment.update({ where: { id: payment.id }, data: {
-      metadata: { ...metadata, gatewayPartialRefundAt: new Date().toISOString(),
-        gatewayPartialRefundEventAmount: verified.amount },
+    await this.prisma.payment.update({ where: { id: payment.id }, data: {
+      metadata: { ...metadata, gatewayPartialRefundAt: metadata.gatewayPartialRefundAt ?? new Date().toISOString(),
+        gatewayRefundSyncNeededAt: new Date().toISOString() },
     } });
-    this.logger.error(`⚠️ partial refund at the gateway for payment ${payment.id}`);
+    await this.syncGatewayRefundLocked(payment.id);
+  }
+
+  /** Must run under the payment lock. Never throws for provider trouble: the flag stays and a job retries. */
+  private async syncGatewayRefundLocked(paymentId: string): Promise<"SYNCED" | "UNCHANGED" | "FULL" | "FAILED"> {
+    const payment = await this.prisma.payment.findUnique({ where: { id: paymentId } });
+    if (!payment) return "FAILED";
+    const metadata = (payment.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
+    const fail = async (detail: string) => {
+      this.logger.error(`⚠️ gateway refund sync failed for ${payment.id}: ${detail}`);
+      await this.notifications.notifyAdmins({
+        type: "PAYMENT", title: "تعذّرت مزامنة استرداد جزئي",
+        message: `استرداد جزئي على الدفعة ${payment.id} لم تُقرأ قيمته من البوابة (${detail}). المكافأة المرتبطة مجمّدة حتى المزامنة.`,
+        dedupeKey: `payment:${payment.id}:gateway-refund-sync-failed`, data: { paymentId: payment.id },
+      }).catch(() => undefined);
+      return "FAILED" as const;
+    };
+    if (payment.status !== "PAID") return payment.status === "REFUNDED" ? "FULL" : fail(`status ${payment.status}`);
+    const gateway = this.providerFor(payment);
+    const providerPaymentId = typeof metadata.verifiedProviderPaymentId === "string" ? metadata.verifiedProviderPaymentId : null;
+    if (!gateway?.inspectPayment || !providerPaymentId) return fail("no verified provider payment id");
+    let state: Awaited<ReturnType<NonNullable<IPaymentProvider["inspectPayment"]>>>;
+    try { state = await gateway.inspectPayment(providerPaymentId); }
+    catch (error) { return fail(`provider read failed: ${String(error).slice(0, 80)}`); }
+    const external = decimalSarToMinor(payment.amount.toString());
+    if (state.amountMinor !== external || state.refundedMinor === null) return fail("provider amount or refunded figure does not match");
+
+    if (state.refundedMinor >= external) {
+      // Cumulative refunds reached the whole payment: the full-refund path owns it.
+      await this.handleVerifiedPayment(payment, {
+        providerPaymentId, verifiedPaymentId: providerPaymentId, status: "refunded", amount: Number(payment.amount),
+        metadata: {}, eventType: "GATEWAY_REFUND_SYNC", providerLinkId: payment.moyasarPaymentId ?? undefined,
+      });
+      return "FULL";
+    }
+    const processed = typeof metadata.gatewayRefundedMinor === "string" ? BigInt(metadata.gatewayRefundedMinor) : 0n;
+    const { gatewayRefundSyncNeededAt: _cleared, ...rest } = metadata;
+    if (state.refundedMinor <= processed) {
+      // Duplicate or out-of-order event: the cumulative figure we already applied covers it.
+      await this.prisma.payment.update({ where: { id: payment.id }, data: { metadata: rest } });
+      return "UNCHANGED";
+    }
+    if (this.studentWallet && metadata.cashback) await this.studentWallet.adjustCashbackForRefund({
+      userId: payment.userId, sourceId: `payment:${payment.id}:cashback`, businessKey: `payment:${payment.id}:cashback:refund-sync`,
+      cumulativeRefundedMinor: state.refundedMinor, reason: "استرداد جزئي لعملية الشراء الأصلية",
+    });
+    await this.prisma.payment.update({ where: { id: payment.id }, data: {
+      metadata: { ...rest, gatewayRefundedMinor: state.refundedMinor.toString(), gatewayRefundSyncedAt: new Date().toISOString() },
+    } });
     await this.notifications.notifyAdmins({
       type: "PAYMENT", title: "استرداد جزئي من لوحة البوابة",
-      message: `استُرد جزء من الدفعة ${payment.id} من لوحة البوابة. لا يدعم النظام الاسترداد الجزئي بعد: ` +
-        "أُوقف نضوج مكافأة المحفظة المرتبطة، والوصول والفاتورة بلا تغيير. راجعها يدوياً.",
-      dedupeKey: `payment:${payment.id}:gateway-partial-refund`, data: { paymentId: payment.id },
+      message: `استُرد ${minorToDecimalSar(state.refundedMinor)} ر.س تراكمياً من الدفعة ${payment.id}. سُوّيت مكافأة المحفظة بنسبته؛ ` +
+        "الوصول والفاتورة بلا تغيير حتى يُعتمد قرار الاسترجاع الجزئي التجاري.",
+      dedupeKey: `payment:${payment.id}:gateway-partial-refund:${state.refundedMinor}`, data: { paymentId: payment.id },
     }).catch(() => undefined);
+    return "SYNCED";
+  }
+
+  /** Retries partial-refund syncs whose provider read failed. One worker database-wide. */
+  @Cron(CronExpression.EVERY_10_MINUTES, { name: "gateway-refund-sync" })
+  async syncPendingGatewayRefunds(): Promise<number> {
+    const run = await this.paymentLock.runSingleton("gateway-refund-sync", async () => {
+      const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+        SELECT id FROM payments WHERE status = 'PAID' AND metadata ? 'gatewayRefundSyncNeededAt' ORDER BY "updatedAt" LIMIT 50`;
+      let synced = 0;
+      for (const row of rows) {
+        const outcome = await this.paymentLock.run(row.id, () => this.syncGatewayRefundLocked(row.id)).catch(() => "FAILED" as const);
+        if (outcome !== "FAILED") synced++;
+      }
+      return synced;
+    });
+    return run.skipped ? 0 : run.result;
   }
 
   /**
@@ -2653,6 +2726,10 @@ export class PaymentsService {
           businessKey: `payment:${payment.id}:cashback`, eligibleExternalMinor: cashback.eligibleExternalMinor!, reason: `كاش باك بعد ${payment.description ?? "شراء معسكر"}`,
           rateBps: cashback.rateBps!, capMinor: cashback.capMinor ?? undefined,
           availableAt: new Date(Math.max(delayedUntil, refundableUntil)) });
+        // A partial refund synchronized before this step ran must not leave the full award.
+        const refunded = ((await this.prisma.payment.findUnique({ where: { id: payment.id }, select: { metadata: true } }))?.metadata as Record<string, unknown> | null)?.gatewayRefundedMinor;
+        if (typeof refunded === "string") await this.studentWallet!.adjustCashbackForRefund({ userId: payment.userId,
+          sourceId: `payment:${payment.id}:cashback`, businessKey: `payment:${payment.id}:cashback:refund-sync`, cumulativeRefundedMinor: refunded });
       });
     for (const eventType of ["FIRST_PURCHASE", "PURCHASE_COUNT"] as const) {
       await step("وسام الشراء", () =>
@@ -2768,7 +2845,6 @@ export class PaymentsService {
     });
     const order = await this.prisma.studentWalletOrder.findUnique({ where: { holdId } });
     const payment = order?.paymentId ? await this.prisma.payment.findUnique({ where: { id: order.paymentId } }) : null;
-    const gateway = payment ? this.providerFor(payment) : null;
     if (!order || !payment) { await later(6 * 3_600_000); return null; }
     if (payment.status === "PAID" || payment.status === "REFUNDED") {
       // A settled payment with a still-reserved hold is a ledger inconsistency, not a finality question.
@@ -2776,30 +2852,7 @@ export class PaymentsService {
       await later(6 * 3_600_000);
       return "UNKNOWN";
     }
-    let assessment: FinalityAssessment;
-    if (!payment.moyasarPaymentId || !gateway?.inspectPaymentLink || !gateway.listLinkPayments) {
-      // No provider link id: the creation response may have been lost after the link existed.
-      assessment = { state: "UNKNOWN", reason: "no provider link to inspect", closedAt: null, quietUntil: null };
-    } else {
-      const prior = (payment.metadata as { walletFinality?: { closedAt?: string | null } } | null)?.walletFinality;
-      try {
-        const [link, attempts] = await Promise.all([
-          gateway.inspectPaymentLink(payment.moyasarPaymentId), gateway.listLinkPayments(payment.moyasarPaymentId),
-        ]);
-        assessment = assessFinality({ link, payments: attempts, expectedMinor: order.externalMinor, now,
-          firstClosedAt: payment.linkDeactivatedAt ?? (prior?.closedAt ? new Date(prior.closedAt) : null) });
-      } catch (error) {
-        assessment = { state: "UNKNOWN", reason: `provider read failed: ${String(error).slice(0, 120)}`, closedAt: prior?.closedAt ?? null, quietUntil: null };
-      }
-    }
-    await this.paymentLock.run(payment.id, async () => {
-      const current = await this.prisma.payment.findUnique({ where: { id: payment.id } });
-      if (!current) return;
-      const metadata = (current.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
-      await this.prisma.payment.update({ where: { id: payment.id }, data: {
-        metadata: { ...metadata, walletFinality: { ...assessment, checkedAt: now.toISOString() } },
-      } });
-    });
+    const { assessment } = await this.walletFinalityEvidence(payment, order.externalMinor, now);
     if (assessment.state === "COLLECTED") await this.reconcileFromGateway(payment);
     else if (assessment.state === "RELEASE_CANDIDATE")
       await this.escalateWalletHold(payment.id, holdId, assessment.state,
@@ -2810,6 +2863,143 @@ export class PaymentsService {
     await later(assessment.state === "OPEN" || assessment.state === "IN_FLIGHT" ? 15 * 60_000
       : assessment.state === "QUIET" ? Math.max(quietLeft, 15 * 60_000) : 6 * 3_600_000);
     return assessment.state;
+  }
+
+  /**
+   * Fresh provider evidence for the external leg of a wallet order, recorded on the payment
+   * (`metadata.walletFinality`). Provider reads happen outside the payment lock.
+   */
+  async walletFinalityEvidence(payment: Payment, externalMinor: bigint, now: Date = new Date()): Promise<{
+    assessment: FinalityAssessment; link: PaymentLinkState | null; attempts: LinkPaymentObservation[]; checkedAt: string;
+  }> {
+    const gateway = this.providerFor(payment);
+    const prior = (payment.metadata as { walletFinality?: { closedAt?: string | null } } | null)?.walletFinality;
+    let assessment: FinalityAssessment;
+    let link: PaymentLinkState | null = null;
+    let attempts: LinkPaymentObservation[] = [];
+    if (!payment.moyasarPaymentId || !gateway?.inspectPaymentLink || !gateway.listLinkPayments) {
+      // No provider link id: the creation response may have been lost after the link existed.
+      assessment = { state: "UNKNOWN", reason: "no provider link to inspect", closedAt: null, quietUntil: null };
+    } else {
+      try {
+        [link, attempts] = await Promise.all([
+          gateway.inspectPaymentLink(payment.moyasarPaymentId), gateway.listLinkPayments(payment.moyasarPaymentId),
+        ]);
+        assessment = assessFinality({ link, payments: attempts, expectedMinor: externalMinor, now,
+          firstClosedAt: payment.linkDeactivatedAt ?? (prior?.closedAt ? new Date(prior.closedAt) : null) });
+      } catch (error) {
+        assessment = { state: "UNKNOWN", reason: `provider read failed: ${String(error).slice(0, 120)}`, closedAt: prior?.closedAt ?? null, quietUntil: null };
+      }
+    }
+    const checkedAt = now.toISOString();
+    // Recording is informational: if a webhook or a decision holds the payment lock right
+    // now, skip the write rather than fail the read (the verdict is still returned).
+    await this.paymentLock.run(payment.id, async () => {
+      const current = await this.prisma.payment.findUnique({ where: { id: payment.id } });
+      if (!current) return;
+      const metadata = (current.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
+      await this.prisma.payment.update({ where: { id: payment.id }, data: {
+        metadata: { ...metadata, walletFinality: { ...assessment, checkedAt } },
+      } });
+    }).catch((error: unknown) => {
+      if (!(error instanceof ServiceUnavailableException)) throw error;
+    });
+    return { assessment, link, attempts, checkedAt };
+  }
+
+  /**
+   * Release a mixed-order hold after an approved two-person review. Everything is re-checked
+   * under the payment lock, which webhooks and reconciliation also take: a late success that
+   * got there first leaves the payment PAID and this refuses; one arriving after finds the
+   * share released and becomes a late-payment case (never access, never a wallet debit).
+   */
+  async executeWalletHoldRelease(holdId: string, reviewId: string): Promise<{ journalId: string; paymentId: string }> {
+    if (!this.studentWallet) throw new ConflictException("WALLET_SETTLEMENT_UNAVAILABLE");
+    const order = await this.prisma.studentWalletOrder.findUnique({ where: { holdId } });
+    if (!order?.paymentId) throw new ConflictException("HOLD_WITHOUT_ORDER");
+    return this.paymentLock.run(order.paymentId, () => this.studentWallet!.transaction(async (tx) => {
+      const payment = await tx.payment.findUniqueOrThrow({ where: { id: order.paymentId! } });
+      const current = await tx.studentWalletOrder.findUniqueOrThrow({ where: { id: order.id } });
+      const hold = await tx.studentWalletHold.findUniqueOrThrow({ where: { id: holdId } });
+      const metadata = (payment.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
+      if (payment.status === "PAID" || payment.status === "REFUNDED" || metadata.walletSettlementReviewAt)
+        throw new ConflictException("PAYMENT_SETTLED_OR_UNDER_REVIEW");
+      if (current.status !== "RESERVED" || hold.status !== "RESERVED") throw new ConflictException("HOLD_NOT_RESERVED");
+      const result = await this.studentWallet!.release({ userId: payment.userId, holdId, finalityConfirmed: true,
+        businessKey: `review:${reviewId}:release`, sourceId: order.id, reason: "إعادة رصيد محجوز لطلب لم يكتمل دفعه" }, tx);
+      await tx.studentWalletOrder.update({ where: { id: order.id }, data: { status: "RELEASED" } });
+      await tx.payment.update({ where: { id: payment.id }, data: {
+        status: "FAILED", checkoutKey: null, checkoutClosedAt: payment.checkoutClosedAt ?? new Date(),
+        metadata: { ...metadata, walletHoldReleasedAt: new Date().toISOString(), walletHoldReleaseReviewId: reviewId },
+      } });
+      return { journalId: result.journalId, paymentId: payment.id };
+    }, undefined, order.userId));
+  }
+
+  /** Provider truth for a late external payment: status, amount and cumulative refunds. */
+  async latePaymentEvidence(paymentId: string): Promise<{ payment: Payment; state: ProviderPaymentState | null; error?: string }> {
+    const payment = await this.prisma.payment.findUnique({ where: { id: paymentId } });
+    if (!payment) throw new NotFoundException("PAYMENT_NOT_FOUND");
+    const gateway = this.providerFor(payment);
+    const providerPaymentId = (payment.metadata as Record<string, unknown> | null)?.verifiedProviderPaymentId;
+    if (!gateway?.inspectPayment || typeof providerPaymentId !== "string") return { payment, state: null, error: "no verified provider payment id" };
+    try { return { payment, state: await gateway.inspectPayment(providerPaymentId) }; }
+    catch (error) { return { payment, state: null, error: String(error).slice(0, 120) }; }
+  }
+
+  /**
+   * Refund a late external payment to its source after an approved review. Never twice:
+   * the provider's cumulative refunded figure is re-read under the lock, and the intent is
+   * recorded before the call. An ambiguous failure (network) leaves the intent REQUESTED and
+   * blocks another attempt for an hour; afterwards only a fresh read showing nothing refunded
+   * allows one. Never touches the wallet and never grants access.
+   */
+  async executeLatePaymentRefund(paymentId: string, reviewId: string, note: string): Promise<{ alreadyRefunded: boolean }> {
+    return this.paymentLock.run(paymentId, async () => {
+      const { payment, state, error } = await this.latePaymentEvidence(paymentId);
+      const metadata = (payment.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
+      if (!metadata.walletSettlementReviewAt || payment.status === "PAID" || payment.status === "REFUNDED")
+        throw new ConflictException("NOT_A_LATE_PAYMENT_CASE");
+      const external = decimalSarToMinor(payment.amount.toString());
+      if (!state || state.amountMinor !== external || state.refundedMinor === null)
+        throw new ConflictException(`PROVIDER_EVIDENCE_UNAVAILABLE${error ? `: ${error}` : ""}`);
+      const close = async (alreadyRefunded: boolean) => {
+        await this.prisma.$transaction(async (tx) => {
+          await tx.payment.update({ where: { id: payment.id }, data: {
+            status: "REFUNDED", refundedAt: payment.refundedAt ?? new Date(), settlementPending: false,
+            metadata: { ...metadata, lateRefund: { state: "CONFIRMED", reviewId, alreadyRefunded, confirmedAt: new Date().toISOString() } },
+          } });
+          await tx.studentWalletOrder.updateMany({ where: { paymentId: payment.id }, data: { status: "LATE_PAYMENT_REFUNDED" } });
+        });
+        return { alreadyRefunded };
+      };
+      if (state.refundedMinor >= external) return close(true);
+      if (!["SUCCEEDED", "SETTLED"].includes(state.status)) throw new ConflictException(`PROVIDER_STATUS_${state.status}`);
+      if (state.refundedMinor > 0n) throw new ConflictException("PARTIALLY_REFUNDED_AT_PROVIDER");
+      const prior = metadata.lateRefund as { state?: string; requestedAt?: string } | undefined;
+      if (prior?.state === "REQUESTED" && prior.requestedAt && Date.now() - Date.parse(prior.requestedAt) < 3_600_000)
+        throw new ConflictException("REFUND_OUTCOME_PENDING");
+      const gateway = this.providerFor(payment);
+      if (!gateway || !payment.moyasarPaymentId) throw new ConflictException("GATEWAY_UNAVAILABLE");
+      await this.prisma.payment.update({ where: { id: payment.id }, data: {
+        metadata: { ...metadata, lateRefund: { state: "REQUESTED", reviewId, requestedAt: new Date().toISOString() } },
+      } });
+      try {
+        await gateway.refund({ providerPaymentId: payment.moyasarPaymentId, verifiedPaymentId: state.id, amount: Number(payment.amount),
+          reason: "OTHER", note: note.slice(0, 400), referenceId: `late-refund-${payment.id}` });
+      } catch (failure) {
+        this.logger.error(`⚠️ late-payment refund outcome unknown for ${payment.id}: ${String(failure)}`);
+        await this.notifications.notifyAdmins({
+          type: "PAYMENT", title: "نتيجة استرداد غير معروفة",
+          message: `تعذّر تأكيد استرداد الدفعة المتأخرة ${payment.id}. لا تُعِد المحاولة قبل التحقق من لوحة البوابة.`,
+          dedupeKey: `payment:${payment.id}:late-refund-unknown`, data: { paymentId: payment.id },
+        }).catch(() => undefined);
+        throw new ConflictException("REFUND_OUTCOME_UNKNOWN");
+      }
+      const refreshed = (await this.prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).metadata as Record<string, Prisma.InputJsonValue>;
+      Object.assign(metadata, refreshed);
+      return close(false);
+    });
   }
 
   private async escalateWalletHold(paymentId: string, holdId: string, state: FinalityState, detail: string): Promise<void> {

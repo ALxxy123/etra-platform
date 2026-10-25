@@ -41,6 +41,14 @@ export const SETTINGS_CATALOG = {
     schema: z.boolean(), default: false, group: 'studentWallet', publicRead: false,
     label: 'إثبات نهائية إغلاق الدفع الخارجي في بيئة الاختبار',
   },
+  'studentWallet.holdReleaseEnabled': {
+    schema: z.boolean(), default: false, group: 'studentWallet', publicRead: false,
+    label: 'أداة تحرير حجوزات الدفع المختلط بموافقة ثنائية',
+  },
+  'studentWallet.latePaymentRefundEnabled': {
+    schema: z.boolean(), default: false, group: 'studentWallet', publicRead: false,
+    label: 'استرداد الدفع الخارجي المتأخر بموافقة ثنائية',
+  },
   'studentWallet.allowlist': {
     schema: z.array(z.string().uuid()).max(100), default: [] as string[],
     group: 'studentWallet', publicRead: false, label: 'حسابات اختبار محفظة الطالب',
