@@ -4,6 +4,7 @@ import { JetBrains_Mono } from 'next/font/google';
 import localFont from 'next/font/local';
 import { Providers } from './providers';
 import './globals.css';
+import '../prototype/pages/labs/guidance-labs.css';
 import { NATIONAL_DAY_ENABLED } from '../prototype/theme/national-day';
 import '../prototype/theme/national-day.css';
 import '../prototype/index.css';

@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
-import { databaseConnection } from '../database-tls';
+import { databaseConnection, databasePoolMax } from '../database-tls';
 
 /**
  * PrismaService — نقطة الوصول الوحيدة لقاعدة البيانات.
@@ -30,12 +30,13 @@ export class PrismaService
           certificatePendingUploadedById: true,
         },
       },
-      adapter: new PrismaPg(
-        databaseConnection(
+      adapter: new PrismaPg({
+        ...databaseConnection(
           process.env.DATABASE_URL,
           process.env.DATABASE_CA_CERT,
         ),
-      ),
+        max: databasePoolMax(process.env.DATABASE_POOL_MAX),
+      }),
     });
   }
 

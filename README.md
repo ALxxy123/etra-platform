@@ -1,5 +1,11 @@
 # منصة إترا التعليمية (ETRA LMS)
 
+## مختبرات الإرشاد — 1.40.0
+
+استوديو مرشد وواجهة طالب للمسارات الستة غير الشبكات، مع عشرة قوالب عملية قابلة للتعديل والنشر، ملفات وNotebook وSQL ومعاينات واجهات وتصميم، وتسليمات ومراجعات بمعايير محفوظة. تبقى مختبرات الشبكات بمحركها المستقل. التشغيل والصلاحيات والتكامل والحدود موثقة بالعربية في [GUIDANCE_LABS.md](docs/GUIDANCE_LABS.md)، والشبكات في [NETWORK_LAB_STUDIO.md](docs/NETWORK_LAB_STUDIO.md).
+
+أصبحت القوالب 22 مع مشغّل JS/TypeScript/Python وHTML محلي وطرفية Linux تدريبية، وتحديات أمنية معزولة. الطالب يكتب ويشغل داخل المنصة في `/student/guidance/playground` أو داخل محاولة اللاب، والمرشد يحدد النوع واللغة. الحدود المهمة: Linux ليس نظامًا كاملًا، Python قياسي بلا pip/حزم ML، الفريموركس الخارجية اختيارية عبر Sandpack، ولا تشغيل كود طالب على NestJS أو منح درجات من مخرجاته. [الدليل التفصيلي لمساحات التنفيذ](docs/INTEGRATED_RUNTIME.md).
+
 منصة تعليمية متكاملة: معسكرات مباشرة ومسجّلة، جلسات بث وجداول، واجبات ومشاريع، شهادات، مدفوعات (StreamPay)، نظام سفراء، ومدونة.
 
 ## التقنيات
@@ -169,3 +175,9 @@ TEST_DATABASE_URL='postgresql://postgres@127.0.0.1:55432/etra_test' pnpm exec vi
   `MIGRATE_DATABASE_URL` ثم `DATABASE_URL` في `apps/api/prisma.config.ts`.
 - `apps/web/Dockerfile` **ليس مسار الإنتاج** (يشغّل `next start` على بناء `export`
   ولا يعمل بهذا الشكل) — الإنتاج صورة الـAPI وحدها تقدّم الواجهة.
+
+## مختبر الشبكات
+
+الإصدار 1.37.0 يضيف محاكي الشبكات إلى صفحة الطالب `/student/network-labs`. للتجربة المستقلة: `pnpm dev:network-lab` ثم افتح `http://127.0.0.1:5174`. دليل التشغيل والربط والأمان ونطاق الأوامر في [docs/NETWORK_SIMULATOR.md](docs/NETWORK_SIMULATOR.md).
+
+الإصدار 1.38.0 يضيف مساحة مرشد الشبكات `/mentor/guidance/network-labs`: تأليف اللابات والتوبولوجي وشروط النجاح، مرجع أوامر قابل للتوسعة ومعاينة ونشر للمشتركين. تسند الإدارة المسؤول عبر `/admin/guidance/network-labs`؛ الدليل والصلاحيات في [docs/NETWORK_LAB_STUDIO.md](docs/NETWORK_LAB_STUDIO.md).

@@ -1,17 +1,24 @@
 {
   "name": "@etra/web",
-  "version": "1.36.0",
+  "version": "1.40.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "next dev -p 3000",
-    "prebuild": "node ./scripts/clean-export.mjs",
-    "build": "next build",
+    "predev": "node ./scripts/prepare-lab-runtime.mjs",
+    "prebuild": "node ./scripts/prepare-lab-runtime.mjs && node ./scripts/clean-export.mjs",
+    "build": "next build --webpack",
     "start": "next start -p 3000",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "pyodide": "0.29.3",
+    "@etra/guidance-labs": "workspace:*",
+    "@codesandbox/sandpack-react": "2.20.0",
+    "sql.js": "1.13.0",
+    "@etra/network-core": "workspace:*",
+    "@etra/network-ui": "workspace:*",
     "@etra/constants": "workspace:*",
     "@etra/types": "workspace:*",
     "@etra/validators": "workspace:*",

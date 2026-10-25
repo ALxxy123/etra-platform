@@ -1,6 +1,6 @@
 {
   "name": "@etra/api",
-  "version": "1.36.0",
+  "version": "1.40.0",
   "private": true,
   "scripts": {
     "build": "nest build && node scripts/write-build-info.mjs",
@@ -15,6 +15,8 @@
     "db:studio": "prisma studio"
   },
   "dependencies": {
+    "@etra/guidance-labs": "workspace:*",
+    "@etra/network-core": "workspace:*",
     "@aws-sdk/client-s3": "^3.1101.0",
     "@aws-sdk/s3-request-presigner": "^3.1101.0",
     "@etra/constants": "workspace:*",

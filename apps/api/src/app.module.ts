@@ -58,6 +58,8 @@ import { GuidanceCatalogModule } from './modules/guidance/catalog/guidance-catal
 import { GuidanceAssessmentModule } from './modules/guidance/assessment/guidance-assessment.module';
 import { GuidanceIntroModule } from './modules/guidance/intro/guidance-intro.module';
 import { GuidancePackagesModule } from './modules/guidance/packages/guidance-packages.module';
+import { NetworkLabsModule } from './modules/network-labs/network-labs.module';
+import { GuidanceLabsModule } from './modules/guidance-labs/guidance-labs.module';
 
 @Module({
   imports: [
@@ -123,6 +125,8 @@ import { GuidancePackagesModule } from './modules/guidance/packages/guidance-pac
     GuidanceAssessmentModule,
     GuidanceIntroModule,
     GuidancePackagesModule,
+    NetworkLabsModule,
+    GuidanceLabsModule,
   ],
   controllers: [AppController],
   providers: [

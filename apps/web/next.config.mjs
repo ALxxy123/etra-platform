@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { runtimeCsp } from '@etra/guidance-labs';
 
 /** @type {import('next').NextConfig} */
 
@@ -13,11 +14,13 @@ const isProductionBuild = process.env.NODE_ENV === 'production';
 const { version: appVersion } = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
 );
+// Development can be opened by either loopback hostname; only public assets.
+const devRuntimePolicy = runtimeCsp('http://localhost:3000').replaceAll('http://localhost:3000/labs/runtime/', 'http://localhost:3000/labs/runtime/ http://127.0.0.1:3000/labs/runtime/');
 
 const nextConfig = {
   reactStrictMode: true,
   devIndicators: false,
-  transpilePackages: ['@etra/constants', '@etra/types', '@etra/validators'],
+  transpilePackages: ['@etra/constants', '@etra/types', '@etra/validators', '@etra/network-core', '@etra/network-ui', '@etra/guidance-labs'],
   // نسبي افتراضياً = نفس أصل الواجهة. اضبط المتغيّر صراحةً لو استُضيف الـAPI منفصلاً.
   env: {
     NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL ?? '/api',
@@ -39,6 +42,10 @@ const nextConfig = {
             },
           ];
         },
+        async headers() { return [
+          {source:'/labs/runner.html',headers:[{key:'Content-Security-Policy',value:devRuntimePolicy},{key:'Cache-Control',value:'no-store'}]},
+          {source:'/labs/runtime/:path*',headers:[{key:'Access-Control-Allow-Origin',value:'*'},{key:'Cross-Origin-Resource-Policy',value:'cross-origin'}]},
+        ]; },
       }),
 };
 

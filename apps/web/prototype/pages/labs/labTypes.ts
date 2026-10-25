@@ -1,0 +1,57 @@
+import type {
+  LabDefinition,
+  PublicDefinition,
+  SubmissionPayload,
+  Family,
+} from "@etra/guidance-labs/browser";
+export type Track = { id: string; title: string; family: Family };
+export type LabRow = {
+  id: string;
+  trackId: string;
+  title: string;
+  family: Family;
+  kind: LabDefinition["kind"];
+  revision: number;
+  version: number;
+  publishedAt: string | null;
+  draft?: LabDefinition;
+};
+export type Attempt = {
+  id: string;
+  labId: string;
+  trackId: string;
+  labVersion: number;
+  definition: PublicDefinition;
+  payload: SubmissionPayload;
+  revision: number;
+  status: "draft" | "submitted" | "reviewed" | "changes_requested";
+  score: number | null;
+  passed: boolean | null;
+  artifactHash: string | null;
+  review: {
+    feedback: string;
+    criteria: { id: string; points: number; comment: string }[];
+  } | null;
+  createdAt: string;
+  student?: { id: string; name: string };
+  integrity?: boolean;
+  solution?: string;
+  solutionFiles?: LabDefinition["solutionFiles"];
+};
+export const STATUS_LABELS = {
+  draft: "قيد العمل",
+  submitted: "بانتظار مراجعة المرشد",
+  reviewed: "تمت المراجعة",
+  changes_requested: "مطلوب تعديل",
+};
+export type HistoryRow = Pick<
+  Attempt,
+  | "id"
+  | "labId"
+  | "trackId"
+  | "labVersion"
+  | "status"
+  | "score"
+  | "passed"
+  | "createdAt"
+> & { title: string; family: Family };

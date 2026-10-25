@@ -48,7 +48,7 @@ export type NavIcon = ComponentType<{
  * `feature`: عنصر يتبع ميزة خلف مفتاح إيقاف — يُخفى حين تكون مطفأة
  * (`filterNavByFeatures`). الإخفاء عرضٌ فقط؛ الحارس الحقيقي في الخادم.
  */
-export type NavFeature = "guidance";
+export type NavFeature = "guidance" | "networkLabs" | "guidanceLabs";
 
 export type NavItem = { to: string; label: string; icon: NavIcon; feature?: NavFeature };
 
@@ -62,6 +62,8 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
       // «دوراتي» حُذفت مع حذف الدورات — «معسكراتي» هي كل ما اشتراه الطالب،
       // مباشراً كان أو مسجّلاً.
       { to: "/student/bootcamps", label: "معسكراتي", icon: CalendarDays },
+      { to: "/student/network-labs", label: "مختبر الشبكات", icon: Route },
+      { to: "/student/guidance/labs", label: "مختبراتي", icon: Compass, feature: "guidance" },
       { to: "/student/invoices", label: "فواتيري", icon: ReceiptText },
       // «إرشاد إترا» منتج مستقل — يختفي والمفتاح مطفأ.
       { to: "/student/guidance", label: "إرشادي", icon: Compass, feature: "guidance" },
@@ -116,6 +118,8 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
     title: "التوجيه",
     items: [
       { to: "/mentor", label: "الرئيسية", icon: Home },
+      { to: "/mentor/guidance/network-labs", label: "تعديل اللابات وإضافتها", icon: Route, feature: "networkLabs" },
+      { to: "/mentor/guidance/labs", label: "لابات الإرشاد وتسليماتها", icon: Compass, feature: "guidanceLabs" },
       { to: "/mentor/students", label: "طلابي", icon: Users },
       { to: "/mentor/chat", label: "المحادثات", icon: MessageCircle },
     ],
@@ -261,6 +265,8 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
         icon: Compass,
         feature: "guidance",
       },
+      { to: "/admin/guidance/network-labs", label: "مختبرات الشبكات والإسناد", icon: Route, feature: "guidance" },
+      { to: "/admin/guidance/labs", label: "استوديو لابات الإرشاد", icon: Compass, feature: "guidance" },
       {
         to: "/admin/guidance/questions",
         label: "بنك أسئلة التقييم",

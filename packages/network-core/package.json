@@ -1,0 +1,11 @@
+{
+  "name": "@etra/network-core",
+  "version": "1.0.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist", "README.md"],
+  "dependencies": { "zod": "^3.24.1" },
+  "scripts": { "build": "tsc -p tsconfig.json", "typecheck": "tsc --noEmit" },
+  "devDependencies": { "typescript": "^5.7.2" }
+}

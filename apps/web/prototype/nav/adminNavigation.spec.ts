@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ADMIN_NAV_GROUPS, MENTOR_NAV_GROUPS, filterNavByFeatures } from "./config";
+import {
+  ADMIN_NAV_GROUPS,
+  MENTOR_NAV_GROUPS,
+  filterNavByFeatures,
+} from "./config";
 import {
   activeAdminPath,
   activeWorkspacePath,
@@ -40,22 +44,49 @@ describe("admin navigation", () => {
 describe("عناصر الميزات خلف مفتاح إيقاف", () => {
   it("كتالوج الإرشاد يختفي والمفتاح مطفأ، ومجموعته معه", () => {
     const off = filterNavByFeatures(ADMIN_NAV_GROUPS, {});
-    expect(off.flatMap((g) => g.items).some((i) => i.to === "/admin/guidance")).toBe(false);
+    expect(
+      off.flatMap((g) => g.items).some((i) => i.to === "/admin/guidance"),
+    ).toBe(false);
     expect(off.some((g) => g.title === "إرشاد إترا")).toBe(false);
   });
 
   it("ويظهر حين يكون متاحاً", () => {
     const on = filterNavByFeatures(ADMIN_NAV_GROUPS, { guidance: true });
-    expect(on.flatMap((g) => g.items).some((i) => i.to === "/admin/guidance")).toBe(true);
+    expect(
+      on.flatMap((g) => g.items).some((i) => i.to === "/admin/guidance"),
+    ).toBe(true);
   });
 
   it("لا يمسّ العناصر بلا ميزة", () => {
-    const count = (groups: typeof ADMIN_NAV_GROUPS) => groups.flatMap((g) => g.items).length;
-    expect(count(filterNavByFeatures(ADMIN_NAV_GROUPS, {}))).toBe(count(ADMIN_NAV_GROUPS) - 4);
+    const count = (groups: typeof ADMIN_NAV_GROUPS) =>
+      groups.flatMap((g) => g.items).length;
+    expect(count(filterNavByFeatures(ADMIN_NAV_GROUPS, {}))).toBe(
+      count(ADMIN_NAV_GROUPS) -
+        ADMIN_NAV_GROUPS.flatMap((g) => g.items).filter((i) => i.feature)
+          .length,
+    );
   });
 });
 
 describe("mentor workspace navigation", () => {
+  it("shows general labs only for an assigned guidance author", () => {
+    const visible = (features: Parameters<typeof filterNavByFeatures>[1]) =>
+      filterNavByFeatures(MENTOR_NAV_GROUPS, features)
+        .flatMap((g) => g.items)
+        .some((i) => i.to === "/mentor/guidance/labs");
+    expect(visible({ guidance: true })).toBe(false);
+    expect(visible({ guidance: true, guidanceLabs: true })).toBe(true);
+  });
+  it("shows lab authoring only for an assigned network mentor", () => {
+    const path = "/mentor/guidance/network-labs";
+    const visible = (features: Parameters<typeof filterNavByFeatures>[1]) =>
+      filterNavByFeatures(MENTOR_NAV_GROUPS, features)
+        .flatMap((g) => g.items)
+        .some((i) => i.to === path);
+    expect(visible({ guidance: true })).toBe(false);
+    expect(visible({ guidance: true, networkLabs: false })).toBe(false);
+    expect(visible({ guidance: true, networkLabs: true })).toBe(true);
+  });
   it("highlights the deepest mentor section and builds the page trail", () => {
     expect(activeWorkspacePath("/mentor", MENTOR_NAV_GROUPS, "/mentor")).toBe(
       "/mentor",
@@ -73,7 +104,11 @@ describe("mentor workspace navigation", () => {
       { label: "التفاصيل" },
     ]);
     expect(
-      workspaceCrumbs("/mentor/preview/courses/1", MENTOR_NAV_GROUPS, "/mentor"),
+      workspaceCrumbs(
+        "/mentor/preview/courses/1",
+        MENTOR_NAV_GROUPS,
+        "/mentor",
+      ),
     ).toEqual([{ label: "التفاصيل" }]);
   });
   it("keeps the wallet with earnings, not sessions", () => {
