@@ -233,3 +233,8 @@
 .etra-wallet-launch__icon.is-live { background: #edf7f1; color: #246344; }
 @media (max-width: 640px) { .etra-wallet-launch__head { flex-wrap: wrap; } .etra-wallet-launch__head > .etra-btn { width: 100%; justify-content: center; } }
 .etra-wallet-launch-card { margin-bottom: 24px; }
+
+.etra-wallet-policy-state { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 20px; border-block: 1px solid var(--wallet-line); margin-block: 20px; }
+.etra-wallet-policy-state p { margin: 8px 0 0; }
+.etra-wallet-policy-pending { padding: 16px; background: var(--wallet-soft); border-radius: 12px; line-height: 1.8; }
+@media (max-width: 550px) { .etra-wallet-policy-state { flex-wrap: wrap; } }

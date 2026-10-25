@@ -28,17 +28,27 @@ export class StudentWalletPolicyService {
     // Provider sandbox verification is a release gate, not a policy toggle.
     if (values['studentWallet.mixedSpendEnabled'] === true || values['studentWallet.refundToWalletEnabled'] === true)
       throw new ForbiddenException('PROVIDER_AND_COMPLIANCE_RELEASE_REVIEW_REQUIRED');
-    return { values, reason: input.reason.trim(), evidenceReference: input.evidenceReference?.slice(0, 500), requiresIndependentApproval: true };
+    return { values, reason: input.reason.trim(), evidenceReference: input.evidenceReference?.slice(0, 500), requiresIndependentApproval: false };
   }
 
   async request(actorId: string, input: WalletPolicyInput) {
     const preview = this.preview(input);
-    return this.wallet.transaction(async tx => {
+    const result = await this.wallet.transaction(async tx => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(1293, 1)`;
-      const request = await tx.studentWalletPolicyChange.create({ data: { requestedById: actorId, values: preview.values, reason: preview.reason, evidenceReference: preview.evidenceReference, expiresAt: new Date(Date.now() + 86_400_000) } });
-      await tx.studentWalletAudit.create({ data: { actorId, action: 'POLICY_REQUESTED', reason: input.reason, data: { policyId: request.id, values: preview.values } } });
+      for (const [key, value] of Object.entries(preview.values)) {
+        await tx.setting.upsert({ where: { key }, create: { key, value, group: 'studentWallet' }, update: { value } });
+      }
+      const request = await tx.studentWalletPolicyChange.create({ data: {
+        requestedById: actorId, approvedById: actorId, approvedAt: new Date(), status: 'APPROVED',
+        values: preview.values, reason: preview.reason, evidenceReference: preview.evidenceReference,
+        expiresAt: new Date(Date.now() + 86_400_000),
+      } });
+      await tx.studentWalletAudit.create({ data: { actorId, action: 'POLICY_APPROVED', reason: preview.reason,
+        data: { policyId: request.id, values: preview.values, approvalMode: 'SINGLE_ADMIN' } } });
       return request;
     });
+    this.settings.invalidate();
+    return result;
   }
 
   async approve(actorId: string, id: string) {
@@ -46,7 +56,6 @@ export class StudentWalletPolicyService {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(1293, 1)`;
       const request = await tx.studentWalletPolicyChange.findUnique({ where: { id } });
       if (!request) throw new NotFoundException('POLICY_NOT_FOUND');
-      if (request.requestedById === actorId) throw new ForbiddenException('INDEPENDENT_APPROVAL_REQUIRED');
       if (request.status === 'APPROVED') return request;
       if (request.status !== 'PENDING' || request.expiresAt < new Date()) throw new ConflictException('POLICY_EXPIRED');
       const preview = this.preview({ values: request.values as Record<string, unknown>, reason: request.reason, evidenceReference: request.evidenceReference ?? undefined });
@@ -69,12 +78,25 @@ export class StudentWalletPolicyService {
     return result;
   }
 
-  async list() { return { items: await this.prisma.studentWalletPolicyChange.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }), nextCursor: null }; }
+  async list() {
+    const keys = ['studentWallet.creditsEnabled', 'studentWallet.spendEnabled', 'studentWallet.cashbackEnabled',
+      'studentWallet.cashbackRateBps', 'studentWallet.cashbackCapMinor', 'studentWallet.cashbackDelayDays'] as const;
+    const [items, rows] = await Promise.all([
+      this.prisma.studentWalletPolicyChange.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }),
+      this.prisma.setting.findMany({ where: { key: { in: [...keys] } } }),
+    ]);
+    const stored = new Map(rows.map(row => [row.key, row.value]));
+    const currentValues = Object.fromEntries(keys.map(key => {
+      const parsed = SETTINGS_CATALOG[key].schema.safeParse(stored.get(key));
+      return [key, parsed.success ? parsed.data : SETTINGS_CATALOG[key].default];
+    }));
+    return { items, nextCursor: null, currentValues };
+  }
 
   /**
    * Launch switch. One policy manager may show or hide the wallet to every student at once.
    * Visibility moves no money and only narrows access (spending and notifications also require
-   * it), so it skips the second approver that financial flags keep. Every change is audited.
+   * it), it applies immediately, as do policy changes. Every change is audited.
    */
   async setVisibility(actorId: string, visible: boolean, reason: string) {
     const changed = await this.wallet.transaction(async tx => {
@@ -92,7 +114,7 @@ export class StudentWalletPolicyService {
 
   /**
    * Emergency stop: one policy manager turns every money switch off at once. Narrowing access
-   * needs no second person; turning anything back on still goes through independent approval.
+   * needs no second person; turning anything back on requires an explicit audited policy save.
    * Existing balances, holds and history are untouched.
    */
   async emergencyStop(actorId: string, reason: string) {

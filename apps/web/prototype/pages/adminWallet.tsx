@@ -47,21 +47,21 @@ function policyValueLabel(key: string, value: unknown) {
   return typeof value === 'object' ? JSON.stringify(value) : String(value)
 }
 
-function WalletPolicies() {
-  const user = useBackendUser()
+function WalletPolicies({ onChanged }: { onChanged: () => void }) {
   const [field, setField] = useState('studentWallet.cashbackRateBps')
   const [preview, setPreview] = useState<PolicyInput | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
-  const requests = useBackendResource<WalletPage<PolicyChange>>({ path: '/student-wallet/admin/policies', initial: { items: [], nextCursor: null }, isEmpty: value => value.items.length === 0, errorMessage: 'تعذّر تحميل إصدارات السياسات.' })
+  const requests = useBackendResource<WalletPage<PolicyChange> & { currentValues?: Record<string, unknown> }>({ path: '/student-wallet/admin/policies', initial: { items: [], nextCursor: null }, isEmpty: value => value.items.length === 0, errorMessage: 'تعذّر تحميل إصدارات السياسات.' })
   async function run(action: () => Promise<void>) {
     if (lock.current) return
     lock.current = true; setBusy(true); setError(null); setMessage(null)
     try { await action() } catch (failure) { setError(walletAdminError(failure, 'تعذّر إتمام إجراء السياسة. حدّث الطلبات للتحقق من الحالة قبل إعادة الإرسال.')); requests.retry() }
     finally { lock.current = false; setBusy(false) }
   }
+  const currentKnown = (requests.status === 'success' || requests.status === 'empty') && Object.hasOwn(requests.data.currentValues ?? {}, field)
   function previewPolicy(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -87,16 +87,17 @@ function WalletPolicies() {
       setPreview({ values: result.values, reason: result.reason, ...(result.evidenceReference ? { evidenceReference: result.evidenceReference } : {}) })
     })
   }
-  return <Card className="etra-wallet-history etra-wallet-admin-panel"><h2>سياسات المحفظة</h2><p className="etra-wallet-caption">كل تعديل إصدار مستقل يحتاج معاينة وموافقة موظف آخر. إعدادات الدفع المختلط والاسترجاع الخارجي تتطلب تحققًا منفصلًا قبل التفعيل.</p>
+  return <Card className="etra-wallet-history etra-wallet-admin-panel"><h2>سياسات المحفظة</h2><p className="etra-wallet-caption">اختر الإعداد وراجع القيمة، ثم احفظ التغيير لتطبيقه مباشرة. يُسجّل التعديل باسمك في سجل التدقيق.</p>
     {error && <p role="alert" className="etra-admin-wallet-error">{error}</p>}{message && <p role="status">{message}</p>}
+    <div className="etra-wallet-policy-state"><div><strong>الإعداد الفعّال الآن</strong><p>{POLICY_FIELDS[field]!.label}: {currentKnown ? policyValueLabel(field, requests.data.currentValues![field]) : requests.status === 'loading' ? 'جارٍ التحقق…' : 'تعذّر التحقق؛ حدّث الحالة'}</p></div><Button variant="ghost" disabled={busy || requests.status === 'loading'} onClick={() => { requests.retry(); onChanged() }}>تحديث الحالة</Button></div>
     <form className="etra-admin-wallet-form" onSubmit={previewPolicy} onChange={() => setPreview(null)}>
       <label>الإعداد<select value={field} onChange={event => setField(event.target.value)} disabled={busy}>{Object.entries(POLICY_FIELDS).map(([key, definition]) => <option key={key} value={key}>{definition.label}</option>)}</select></label>
-      <label>القيمة الجديدة{POLICY_FIELDS[field]!.kind === 'boolean' ? <select name="value" disabled={busy}><option value="false">معطّل</option><option value="true">مفعّل</option></select> : <input key={field} name="value" inputMode="decimal" maxLength={16} required disabled={busy} />}</label>
+      <label>القيمة المقترحة{POLICY_FIELDS[field]!.kind === 'boolean' ? <select key={field} name="value" disabled={busy}><option value="false">معطّل</option><option value="true">مفعّل</option></select> : <input key={field} name="value" inputMode="decimal" maxLength={16} required disabled={busy} />}</label>
       <label className="etra-admin-wallet-form__wide">سبب التغيير<textarea name="reason" aria-label="سبب التغيير" minLength={5} maxLength={500} rows={2} required disabled={busy} aria-describedby="wallet-policy-reason-help" /><small id="wallet-policy-reason-help">سبب موثق من 5 إلى 500 حرف.</small></label>
       <Button type="submit" variant="secondary" disabled={busy}>معاينة التعديل</Button>
     </form>
-    {preview && <div className="etra-wallet-notice"><h3>التعديل المقترح</h3>{Object.entries(preview.values).map(([key, value]) => <p key={key}>{POLICY_FIELDS[key]?.label || key}: {policyValueLabel(key, value)}</p>)}<p>{preview.reason}</p><p>يطبق مستقبلًا بعد الموافقة، ولا يعدّل العمليات السابقة.</p><Button disabled={busy} onClick={() => void run(async () => { await backendPost('/student-wallet/admin/policies', preview); setPreview(null); setMessage('تم إرسال إصدار السياسة للموافقة المستقلة.'); requests.retry() })}>إرسال الإصدار للموافقة</Button></div>}
-    <h3>إصدارات السياسات</h3><DashboardResourceState state={requests} onRetry={requests.retry} emptyTitle="لا إصدارات سياسات بعد">{data => <ul className="etra-admin-wallet-requests">{data.items.map(request => <li key={request.id}><div><strong>{request.reason}</strong>{Object.entries(request.values).map(([key, value]) => <p key={key}>{POLICY_FIELDS[key]?.label || key}: {policyValueLabel(key, value)}</p>)}<small>{walletDate(request.createdAt)} · {request.status === 'APPROVED' ? 'معتمد' : 'بانتظار الموافقة'}</small></div>{request.status === 'PENDING' && request.requestedById !== user?.id && <Button disabled={busy || new Date(request.expiresAt).getTime() <= Date.now()} onClick={() => void run(async () => { await backendPost(`/student-wallet/admin/policies/${encodeURIComponent(request.id)}/approve`, {}); setMessage('تم اعتماد إصدار السياسة.'); requests.retry() })}>اعتماد السياسة</Button>}</li>)}</ul>}</DashboardResourceState>
+    {preview && <div className="etra-wallet-notice"><h3>التعديل المقترح</h3>{Object.entries(preview.values).map(([key, value]) => <p key={key}>{POLICY_FIELDS[key]?.label || key}: {policyValueLabel(key, value)}</p>)}<p>{preview.reason}</p><p>يُطبّق عند الحفظ على العمليات الجديدة، ولا يعدّل العمليات السابقة.</p><Button disabled={busy} onClick={() => void run(async () => { await backendPost('/student-wallet/admin/policies', preview); setPreview(null); setMessage('تم حفظ السياسة وتطبيق التغيير بنجاح.'); requests.retry(); onChanged() })}>حفظ وتطبيق التغيير</Button></div>}
+    <h3>إصدارات السياسات</h3><DashboardResourceState state={requests} onRetry={requests.retry} emptyTitle="لا إصدارات سياسات بعد">{data => <ul className="etra-admin-wallet-requests">{data.items.map(request => <li key={request.id}><div><strong>{request.reason}</strong>{Object.entries(request.values).map(([key, value]) => <p key={key}>{POLICY_FIELDS[key]?.label || key}: {policyValueLabel(key, value)}</p>)}<small>{walletDate(request.createdAt)} · {request.status === 'APPROVED' ? 'تم اعتماد هذا الإصدار' : request.status !== 'PENDING' ? 'مغلق' : new Date(request.expiresAt).getTime() <= Date.now() ? 'انتهت صلاحية الطلب' : 'طلب سابق لم يُطبّق'}</small></div>{request.status === 'PENDING' && <Button disabled={busy || new Date(request.expiresAt).getTime() <= Date.now()} onClick={() => void run(async () => { await backendPost(`/student-wallet/admin/policies/${encodeURIComponent(request.id)}/approve`, {}); setMessage('تم تطبيق السياسة وتحديث الإعداد الفعّال.'); requests.retry(); onChanged() })}>تطبيق الطلب السابق</Button>}</li>)}</ul>}</DashboardResourceState>
   </Card>
 }
 
@@ -267,7 +268,7 @@ function WalletLaunchSwitch({ canManage, onChanged }: { canManage: boolean; onCh
   </section>
 }
 
-/** One-person emergency stop of every money switch; turning anything back on needs two people. */
+/** One-person emergency stop of every money switch; reactivation requires an explicit policy save. */
 function WalletEmergencyStop({ onChanged }: { onChanged: () => void }) {
   const [confirming, setConfirming] = useState(false)
   const [reason, setReason] = useState('')
@@ -281,7 +282,7 @@ function WalletEmergencyStop({ onChanged }: { onChanged: () => void }) {
     lock.current = true; setBusy(true); setError(null); setMessage(null)
     try {
       const result = await backendPost<{ stopped: string[] }>('/student-wallet/admin/emergency-stop', { reason: reason.trim() })
-      setMessage(result.stopped.length ? `أُوقفت ${result.stopped.length} من الحركات المالية فورًا. إعادة التشغيل تحتاج طلب سياسة وموافقة موظف آخر.` : 'لم يكن هناك أي حركة مالية مفعّلة.')
+      setMessage(result.stopped.length ? `أُوقفت ${result.stopped.length} من الحركات المالية فورًا. يمكن إعادة التشغيل بحفظ سياسة جديدة من الأدمن.` : 'لم يكن هناك أي حركة مالية مفعّلة.')
       setConfirming(false); setReason(''); onChanged()
     } catch (failure) { setError(walletAdminError(failure, 'تعذّر تنفيذ الإيقاف الطارئ. أعد المحاولة فورًا.')) }
     finally { lock.current = false; setBusy(false) }
@@ -367,7 +368,7 @@ export function AdminWallet() {
       {tab === 'approvals' && canSeeGrantRequests && <div className="etra-wallet-admin-panel-stack">{capabilities.data.canReadDetails && <Card className="etra-wallet-admin-panel"><WalletGrantRequests key={refreshKey} capabilities={capabilities.data} onChanged={() => { wallets.retry(); reports.retry() }} /></Card>}<Card className="etra-wallet-admin-panel"><WalletAdjustmentRequests onChanged={refresh} /></Card><div className="etra-wallet-admin-note"><ListChecks size={20} aria-hidden /><p>إنشاء الطلب لا ينقل أي رصيد. الاعتماد ينفذه موظف آخر، وتبقى كل حركة محفوظة في دفتر المحفظة.</p></div></div>}
       {tab === 'reports' && capabilities.data.canReadReports && <WalletReportsPanel />}
       {tab === 'reviews' && capabilities.data.canReadDetails && <div className="etra-wallet-admin-panel-stack"><WalletHoldsPanel capabilities={capabilities.data} /><LatePaymentsPanel capabilities={capabilities.data} /></div>}
-      {tab === 'policies' && capabilities.data.canManagePolicies && <div className="etra-wallet-admin-panel-stack"><WalletPolicies /><Card className="etra-wallet-admin-panel"><WalletEmergencyStop onChanged={refresh} /></Card></div>}
+      {tab === 'policies' && capabilities.data.canManagePolicies && <div className="etra-wallet-admin-panel-stack"><WalletPolicies onChanged={refresh} /><Card className="etra-wallet-admin-panel"><WalletEmergencyStop onChanged={refresh} /></Card></div>}
     </div>
     <Modal open={selected !== null} title="تفاصيل محفظة الطالب" size="lg" onClose={() => setSelected(null)}>{selected && <WalletAdminDetail key={selected.id} user={selected} onChanged={refresh} />}</Modal>
   </div></Container>

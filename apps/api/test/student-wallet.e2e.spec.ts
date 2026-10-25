@@ -255,21 +255,20 @@ describeE2E('student wallet financial invariants and authorization (database)', 
     expect((await prisma.studentWalletAdjustment.findUniqueOrThrow({ where: { id: debit.id } })).status).toBe('PENDING');
   });
 
-  it('requires independent policy approval and prevents generic settings from bypassing wallet controls', async () => {
-    const [requester, approver, student] = await Promise.all([staff(), staff(), user()]);
+  it('applies policies immediately for one manager and prevents generic settings bypass', async () => {
+    const [requester, student] = await Promise.all([staff(), user()]);
     const policies = app.get(StudentWalletPolicyService);
     await expect(app.get(SettingsService).update({ 'studentWallet.creditsEnabled': false })).rejects.toThrow();
     const policy = await policies.request(requester.id, {
       values: { 'studentWallet.creditsEnabled': false }, reason: 'Pause new wallet rewards',
     });
-    expect((await wallet.capabilities(student.id)).creditsEnabled).toBe(true);
-    await expect(policies.approve(requester.id, policy.id)).rejects.toThrow('INDEPENDENT_APPROVAL_REQUIRED');
-    await policies.approve(approver.id, policy.id);
+    expect(policy.status).toBe('APPROVED');
+    expect(policy.approvedById).toBe(requester.id);
     expect((await wallet.capabilities(student.id)).creditsEnabled).toBe(false);
     expect(await cashback(student.id, '100')).toBeNull();
     expect(() => policies.preview({ values: { 'studentWallet.mixedSpendEnabled': true }, reason: 'Attempt activation before provider review' })).toThrow('PROVIDER_AND_COMPLIANCE_RELEASE_REVIEW_REQUIRED');
     expect(() => policies.preview({ values: { 'studentWallet.refundToWalletEnabled': true }, reason: 'Attempt activation before compliance review' })).toThrow('PROVIDER_AND_COMPLIANCE_RELEASE_REVIEW_REQUIRED');
-    expect(await prisma.studentWalletAudit.count({ where: { action: 'POLICY_APPROVED', actorId: approver.id } })).toBe(1);
+    expect(await prisma.studentWalletAudit.count({ where: { action: 'POLICY_APPROVED', actorId: requester.id } })).toBe(1);
   });
 
   it('keeps student transaction details scoped to the authenticated owner and blocks admin writes', async () => {
