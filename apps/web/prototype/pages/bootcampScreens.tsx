@@ -35,6 +35,8 @@ import {
   backendPost,
 } from "../lib/backendClient";
 import { useCouponFlow } from "../lib/couponFlow";
+import { useStudentWalletCapabilities } from "../lib/studentWalletAvailability";
+import type { CheckoutQuote } from "../lib/checkoutQuote";
 import type { CheckoutResponse, CheckoutSession } from "./publicScreens";
 import {
   bootcampDetailResourceView,
@@ -458,6 +460,11 @@ export function BootcampDetailPage() {
   const [error, setError] = useState<string | null>(null);
   // خطّ الكوبون يُفتح بمجرّد الضغط على «سجّل الآن» — قبل أي تحويل للدفع.
   const couponFlow = useCouponFlow(resource.data?.course.id ?? null);
+  const walletCapabilities = useStudentWalletCapabilities();
+  const [useWallet, setUseWallet] = useState(false);
+  const [walletPreview, setWalletPreview] = useState<{ key: string; quote: CheckoutQuote } | null>(null);
+  const [walletQuoteError, setWalletQuoteError] = useState<string | null>(null);
+  const walletAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
   // طريقة الدفع — البطاقة افتراضاً، وتابي حين يُفعَّل ويختاره المشتري.
   const [method, setMethod] = useState<CheckoutMethod>("card");
   const [phone, setPhone] = useState("");
@@ -478,6 +485,21 @@ export function BootcampDetailPage() {
    * فصفحةُ ٤٠٤ ليست اطّلاعاً على معسكر.
    */
   const viewedCourseId = resource.data?.course.id ?? null;
+  const walletEnabled = walletCapabilities.status === 'success' && walletCapabilities.data.visible && walletCapabilities.data.spendEnabled;
+  const appliedCoupon = couponFlow.stage === 'applied' ? couponFlow.code.trim() : '';
+  const walletQuoteKey = `${viewedCourseId ?? ''}|${appliedCoupon}|${method}`;
+  const walletQuote = walletPreview?.key === walletQuoteKey ? walletPreview.quote : null;
+  useEffect(() => {
+    let cancelled = false;
+    setWalletPreview(null);
+    setWalletQuoteError(null);
+    if (!useWallet || !walletEnabled || !viewedCourseId || method !== 'card') return;
+    backendPost<CheckoutQuote>('/payments/quote', {
+      courseId: viewedCourseId, ...(appliedCoupon ? { couponCode: appliedCoupon } : {}), useWallet: true,
+    }).then(quote => { if (!cancelled) setWalletPreview({ key: walletQuoteKey, quote }); })
+      .catch(failure => { if (!cancelled) setWalletQuoteError(backendErrorMessage(failure, 'تعذّر حساب تمويل المحفظة. أعد اختيارها للمحاولة.')); });
+    return () => { cancelled = true; };
+  }, [useWallet, walletEnabled, viewedCourseId, appliedCoupon, method, walletQuoteKey]);
   useEffect(() => {
     if (!viewedCourseId) return;
     track(AnalyticsEvent.COURSE_VIEWED, { courseId: viewedCourseId, slug });
@@ -600,6 +622,11 @@ export function BootcampDetailPage() {
    */
   async function proceedToPayment(couponCode?: string) {
     const tabby = method === "tabby";
+    const walletSelected = useWallet && walletEnabled;
+    if (walletSelected && (tabby || !walletQuote?.funding?.eligible || (couponCode?.trim() ?? '') !== appliedCoupon)) {
+      setError('تعذّر استخدام المحفظة لهذا الطلب. راجع التسعيرة أو ألغِ اختيار المحفظة للمتابعة بوسيلة الدفع المعتادة.');
+      return;
+    }
     if (tabby && !tabbyReady) {
       setError("أكمل بيانات التقسيط مع تابي أو اختر الدفع بالبطاقة.");
       document
@@ -614,7 +641,7 @@ export function BootcampDetailPage() {
         kind: "bootcamp",
         slug: course.slug,
       });
-      const checkout = await backendPost<CheckoutResponse>("/payments/course", {
+      const checkoutBody = {
         courseId: course.id,
         ...(couponCode ? { couponCode } : {}),
         // رابط سفير فُتح خلال ٣٠ يوماً — الخادم وحده يقرّر صلاحيته.
@@ -623,7 +650,12 @@ export function BootcampDetailPage() {
         ...(tabby
           ? { method, ...(phone.trim() ? { phone: phone.trim() } : {}) }
           : {}),
-      });
+        ...(walletSelected ? { useWallet: true, expectedTotalMinor: walletQuote!.funding!.totalMinor } : {}),
+      };
+      const fingerprint = JSON.stringify(checkoutBody);
+      if (walletSelected && walletAttempt.current?.fingerprint !== fingerprint) walletAttempt.current = { fingerprint, key: crypto.randomUUID() };
+      const checkout = await backendPost<CheckoutResponse>("/payments/course", checkoutBody, true,
+        walletSelected ? { idempotencyKey: walletAttempt.current!.key } : {});
 
       // كوبون غطّى المبلغ كاملاً: سُوّي في الخادم ويعيد صفحة النتيجة.
       if (checkout.payment.status === "PAID") {
@@ -903,6 +935,14 @@ export function BootcampDetailPage() {
             {bootcamp.enrollmentOpen &&
             pricing.kind === "paid" &&
             couponFlow.stage !== "idle" ? (
+              <>
+              {walletEnabled && <div className="bootcamp-detail__note">
+                <label><input type="checkbox" checked={useWallet} disabled={busy || method === 'tabby'} onChange={event => setUseWallet(event.target.checked)} /> استخدم رصيد محفظة إترا</label>
+                {method === 'tabby' && <p>المحفظة غير متاحة مع تابي.</p>}
+                {useWallet && method !== 'tabby' && <div aria-live="polite">
+                  {walletQuoteError ? <p role="alert">{walletQuoteError}</p> : !walletQuote ? <p>جارٍ حساب تمويل المحفظة…</p> : walletQuote.funding?.eligible ? <p>من المحفظة: <SaudiRiyalAmount amountMinor={walletQuote.funding.walletMinor} /> · دفع خارجي: <SaudiRiyalAmount amountMinor={walletQuote.funding.externalMinor} /></p> : <p>رصيد المحفظة لا يغطي هذا الطلب أو أن الطلب غير مؤهل. الدفع المختلط غير متاح حاليًا؛ ألغِ اختيار المحفظة للمتابعة.</p>}
+                </div>}
+              </div>}
               <PaymentMethodPicker
                 courseId={course.id}
                 amount={checkoutAmount}
@@ -912,6 +952,7 @@ export function BootcampDetailPage() {
                 value={method}
                 onChange={(next) => {
                   setMethod(next);
+                  if (next === 'tabby') setUseWallet(false);
                   setError(null);
                 }}
                 phone={phone}
@@ -923,6 +964,7 @@ export function BootcampDetailPage() {
                     : null
                 }
               />
+              </>
             ) : null}
 
             {bootcamp.enrollmentOpen &&

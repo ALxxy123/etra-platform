@@ -17,6 +17,7 @@ import {
 } from '../lib/cartStorage'
 import { filterNavByFeatures, navGroupsForPath, type NavGroup } from '../nav/config'
 import { useGuidanceAvailability } from '../lib/guidanceAvailability'
+import { useStudentWalletCapabilities } from '../lib/studentWalletAvailability'
 import './DashboardLayout.css'
 import { AdminNavigation } from '../nav/AdminNavigation'
 import { AmbassadorTabBar, StudentTabBar } from '../nav/StudentTabBar'
@@ -89,9 +90,14 @@ export function DashboardLayout() {
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const guidanceAvailable = useGuidanceAvailability()
+  const walletCapabilities = useStudentWalletCapabilities()
   const navGroups = useMemo(
-    () => filterNavByFeatures(navGroupsForPath(pathname), { guidance: guidanceAvailable }),
-    [pathname, guidanceAvailable],
+    () => filterNavByFeatures(navGroupsForPath(pathname), {
+      guidance: guidanceAvailable,
+      studentWallet: walletCapabilities.status === 'success' && walletCapabilities.data.visible,
+      adminWallet: walletCapabilities.status === 'success' && walletCapabilities.data.canReadAdmin === true,
+    }),
+    [pathname, guidanceAvailable, walletCapabilities.status, walletCapabilities.data.visible, walletCapabilities.data.canReadAdmin],
   )
   const role = readEtraRole()
   const expectedPrefix = `/${role}`

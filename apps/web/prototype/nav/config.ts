@@ -48,7 +48,7 @@ export type NavIcon = ComponentType<{
  * `feature`: عنصر يتبع ميزة خلف مفتاح إيقاف — يُخفى حين تكون مطفأة
  * (`filterNavByFeatures`). الإخفاء عرضٌ فقط؛ الحارس الحقيقي في الخادم.
  */
-export type NavFeature = "guidance";
+export type NavFeature = "guidance" | "studentWallet" | "adminWallet";
 
 export type NavItem = { to: string; label: string; icon: NavIcon; feature?: NavFeature };
 
@@ -63,6 +63,7 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
       // مباشراً كان أو مسجّلاً.
       { to: "/student/bootcamps", label: "معسكراتي", icon: CalendarDays },
       { to: "/student/invoices", label: "فواتيري", icon: ReceiptText },
+      { to: "/student/wallet", label: "محفظتي", icon: Wallet, feature: "studentWallet" },
       // «إرشاد إترا» منتج مستقل — يختفي والمفتاح مطفأ.
       { to: "/student/guidance", label: "إرشادي", icon: Compass, feature: "guidance" },
       // أُخفي «الواجبات»: `POST /assignments` بلا مستهلك في المنتج كلّه، فلا
@@ -193,6 +194,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     title: "المالية",
     items: [
       { to: "/admin/finance", label: "نظرة مالية", icon: Wallet },
+      { to: "/admin/wallet", label: "محافظ الطلاب", icon: Wallet, feature: "adminWallet" },
       { to: "/admin/manual-payment", label: "تسجيل تحويل بنكي", icon: ReceiptText },
       { to: "/admin/transactions", label: "المعاملات", icon: ReceiptText },
       // أُخفيت «المدفوعات»: الشاشة تعتمد وتدفع وترفض صفوفاً لا يستطيع أحد

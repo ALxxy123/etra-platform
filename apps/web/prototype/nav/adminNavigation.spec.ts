@@ -51,7 +51,13 @@ describe("عناصر الميزات خلف مفتاح إيقاف", () => {
 
   it("لا يمسّ العناصر بلا ميزة", () => {
     const count = (groups: typeof ADMIN_NAV_GROUPS) => groups.flatMap((g) => g.items).length;
-    expect(count(filterNavByFeatures(ADMIN_NAV_GROUPS, {}))).toBe(count(ADMIN_NAV_GROUPS) - 4);
+    expect(count(filterNavByFeatures(ADMIN_NAV_GROUPS, {}))).toBe(count(ADMIN_NAV_GROUPS) - 5);
+  });
+
+  it("محافظ الطلاب لا تظهر إلا بصلاحية الخادم المستقلة", () => {
+    const paths = (enabled: { studentWallet?: boolean; adminWallet?: boolean }) => filterNavByFeatures(ADMIN_NAV_GROUPS, enabled).flatMap(group => group.items).map(item => item.to);
+    expect(paths({ studentWallet: true })).not.toContain('/admin/wallet');
+    expect(paths({ adminWallet: true })).toContain('/admin/wallet');
   });
 });
 

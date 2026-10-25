@@ -15,6 +15,20 @@ export type DashboardContract = {
 
 export const DASHBOARD_CONTRACTS: DashboardContract[] = [
   {
+    route: "/student/wallet",
+    role: "STUDENT",
+    source: "apps/web/prototype/pages/studentWallet.tsx",
+    reads: ["/student-wallet/capabilities", "/student-wallet/me", "/student-wallet/me/transactions"],
+    writes: [],
+  },
+  {
+    route: "/admin/wallet",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminWallet.tsx",
+    reads: ["/student-wallet/capabilities", "/student-wallet/admin/wallets", "/student-wallet/admin/wallets/:userId", "/student-wallet/admin/wallets/:userId/transactions", "/student-wallet/admin/adjustments", "/student-wallet/admin/reports", "/student-wallet/admin/policies", "/users"],
+    writes: ["/student-wallet/admin/adjustments", "/student-wallet/admin/adjustments/:id/approve", "/student-wallet/admin/policies/preview", "/student-wallet/admin/policies", "/student-wallet/admin/policies/:id/approve"],
+  },
+  {
     route: "/student",
     role: "STUDENT",
     source: "apps/web/prototype/pages/studentScreens.tsx",
