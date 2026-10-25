@@ -1,0 +1,1 @@
+SELECT * FROM payments WHERE provider = 'TABBY' AND status = 'PENDING' AND "moyasarPaymentId" IS NOT NULL AND "createdAt" BETWEEN now() - interval '7 days' AND now() - interval '10 minutes' ORDER BY "createdAt" ASC LIMIT 50;

@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { activeEnrollmentWhere } from '../enrollments/enrollment-active';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -33,7 +33,7 @@ export class SessionRemindersService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  @Cron(CronExpression.EVERY_5_MINUTES, { name: 'session-reminders' })
+  @Cron('47 */5 * * * *', { name: 'session-reminders' })
   async dispatch(now: Date = new Date()): Promise<number> {
     return (
       (await this.send('DAY_BEFORE', now)) + (await this.send('BEFORE_START', now))

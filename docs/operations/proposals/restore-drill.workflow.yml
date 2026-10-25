@@ -1,0 +1,61 @@
+# PROPOSAL — not active. Monthly automated restore drill on a throw-away PostgreSQL 18 service container.
+# Never connects to CranL. Reads the newest object from R2 with a read-only token.
+# The decryption passphrase must be a separate secret (RESTORE_DRILL_PASSPHRASE) holding the same value as the backup one;
+# if it is missing the job fails: a drill that cannot decrypt IS the finding.
+name: Restore drill
+on:
+  schedule:
+    - cron: '0 4 5 * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      pg:
+        image: postgres:18
+        env: { POSTGRES_PASSWORD: drill, POSTGRES_DB: drill }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_READONLY_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_READONLY_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+      R2_BACKUP_BUCKET: ${{ secrets.R2_BACKUP_BUCKET }}
+      BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.RESTORE_DRILL_PASSPHRASE }}
+      RESTORE_DATABASE_URL: postgresql://postgres:drill@127.0.0.1:5432/drill
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL 18 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-18
+      - name: Fetch newest backup
+        run: |
+          key=$(aws s3api list-objects-v2 --bucket "$R2_BACKUP_BUCKET" --prefix db/ --endpoint-url "$R2_ENDPOINT" --query 'sort_by(Contents,&LastModified)[-1].Key' --output text)
+          aws s3 cp "s3://$R2_BACKUP_BUCKET/$key" drill.dump.gpg --endpoint-url "$R2_ENDPOINT"
+      - name: Restore (requires scripts/restore-db.sh hardening so the empty-target check passes)
+        run: RESTORE_CONFIRM=yes bash scripts/restore-db.sh drill.dump.gpg
+      - name: Verify the restored copy
+        run: |
+          psql "$RESTORE_DATABASE_URL" -X -At -v ON_ERROR_STOP=1 <<'SQL'
+          select 'tables=' || count(*) from pg_tables where schemaname='public';
+          select 'migrations=' || count(*) from _prisma_migrations where finished_at is not null and rolled_back_at is null;
+          do $$ begin
+            if (select count(*) from users) = 0 then raise exception 'users empty'; end if;
+            if (select count(*) from _prisma_migrations where finished_at is null and rolled_back_at is null) > 0 then raise exception 'failed migration rows'; end if;
+            if (select count(*) from pg_trigger where not tgisinternal and tgenabled = 'D') > 0 then raise exception 'disabled triggers'; end if;
+          end $$;
+          SQL
+      - name: Alert
+        if: failure()
+        env: { ALERT_WEBHOOK_URL: '${{ secrets.ALERT_WEBHOOK_URL }}' }
+        run: |
+          [ -n "${ALERT_WEBHOOK_URL:-}" ] && curl -fsS -m 15 -H 'Content-Type: application/json' \
+            -d "{\"text\":\"ETRA restore drill FAILED: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}\"}" "$ALERT_WEBHOOK_URL" || true

@@ -1,0 +1,298 @@
+### Q01 unread count (heavy user)
+                                                          QUERY PLAN                                                           
+-------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=0.145..0.145 rows=1.00 loops=1)
+   Buffers: shared hit=4
+   ->  Index Only Scan using "notifications_userId_isRead_idx" on notifications (actual time=0.094..0.117 rows=547.00 loops=1)
+         Index Cond: (("userId" = '<uuid>') AND ("isRead" = false))
+         Heap Fetches: 0
+         Index Searches: 1
+         Buffers: shared hit=4
+ Planning:
+   Buffers: shared hit=135
+ Planning Time: 3.583 ms
+ Execution Time: 0.175 ms
+(11 rows)
+
+### Q02 notification list (heavy user)
+                                                             QUERY PLAN                                                              
+-------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=0.022..0.060 rows=20.00 loops=1)
+   Buffers: shared hit=23
+   ->  Index Scan Backward using "notifications_userId_createdAt_idx" on notifications (actual time=0.020..0.056 rows=20.00 loops=1)
+         Index Cond: ("userId" = '<uuid>')
+         Index Searches: 1
+         Buffers: shared hit=23
+ Planning:
+   Buffers: shared hit=84 read=1
+ Planning Time: 0.729 ms
+ Execution Time: 0.085 ms
+(10 rows)
+
+### Q03 refresh token lookup
+                                                   QUERY PLAN                                                   
+----------------------------------------------------------------------------------------------------------------
+ Index Scan using "refresh_tokens_tokenHash_key" on refresh_tokens (actual time=0.083..0.083 rows=0.00 loops=1)
+   Index Cond: ("tokenHash" = '<hash>'::text)
+   Filter: ("revokedAt" IS NULL)
+   Rows Removed by Filter: 1
+   Index Searches: 1
+   Buffers: shared hit=1 read=3
+ Planning:
+   Buffers: shared hit=94
+ Planning Time: 2.015 ms
+ Execution Time: 0.090 ms
+(10 rows)
+
+### Q05 settlement scan
+                                                                     QUERY PLAN                                                                      
+-----------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=0.638..0.641 rows=33.00 loops=1)
+   Buffers: shared hit=9 read=34
+   ->  Incremental Sort (actual time=0.638..0.639 rows=33.00 loops=1)
+         Sort Key: "settlementRetryAt", id
+         Presorted Key: "settlementRetryAt"
+         Full-sort Groups: 1  Sort Method: quicksort  Average Memory: 33kB  Peak Memory: 33kB
+         Buffers: shared hit=9 read=34
+         ->  Index Scan using payments_settlement_pending_retry_idx on payments (actual time=0.047..0.492 rows=33.00 loops=1)
+               Filter: ((status = ANY ('{PAID,REFUNDED}'::"PaymentStatus"[])) AND (("settlementRetryAt" IS NULL) OR ("settlementRetryAt" <= now())))
+               Index Searches: 1
+               Buffers: shared read=34
+ Planning:
+   Buffers: shared hit=425 read=15
+ Planning Time: 6.992 ms
+ Execution Time: 0.797 ms
+(15 rows)
+
+### Q06 tabby scan
+                                                                                                 QUERY PLAN                                                                                                 
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=2.659..2.662 rows=26.00 loops=1)
+   Buffers: shared hit=33 read=393
+   ->  Sort (actual time=2.658..2.660 rows=26.00 loops=1)
+         Sort Key: "createdAt"
+         Sort Method: quicksort  Memory: 31kB
+         Buffers: shared hit=33 read=393
+         ->  Bitmap Heap Scan on payments (actual time=0.995..2.643 rows=26.00 loops=1)
+               Recheck Cond: (status = 'PENDING'::"PaymentStatus")
+               Filter: (("moyasarPaymentId" IS NOT NULL) AND (provider = 'TABBY'::"PaymentProvider") AND ("createdAt" >= (now() - '7 days'::interval)) AND ("createdAt" <= (now() - '00:10:00'::interval)))
+               Rows Removed by Filter: 5654
+               Heap Blocks: exact=420
+               Buffers: shared hit=33 read=393
+               ->  Bitmap Index Scan on payments_status_idx (actual time=0.169..0.170 rows=5680.00 loops=1)
+                     Index Cond: (status = 'PENDING'::"PaymentStatus")
+                     Index Searches: 1
+                     Buffers: shared read=6
+ Planning:
+   Buffers: shared hit=3
+ Planning Time: 0.166 ms
+ Execution Time: 2.706 ms
+(20 rows)
+
+### Q07 abandoned checkout scan
+                                                                                                                                                                    QUERY PLAN                                                                                                                                                                     
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=1.023..1.024 rows=0.00 loops=1)
+   Buffers: shared hit=426
+   ->  Sort (actual time=1.023..1.023 rows=0.00 loops=1)
+         Sort Key: "createdAt"
+         Sort Method: quicksort  Memory: 25kB
+         Buffers: shared hit=426
+         ->  Bitmap Heap Scan on payments (actual time=1.019..1.020 rows=0.00 loops=1)
+               Recheck Cond: (status = 'PENDING'::"PaymentStatus")
+               Filter: (("checkoutKey" IS NOT NULL) AND ("checkoutUrl" IS NOT NULL) AND ("checkoutSupersededAt" IS NULL) AND ("linkDeactivatedAt" IS NULL) AND ("linkDeactivationError" IS NULL) AND ("checkoutClosedAt" IS NULL) AND ("createdAt" <= (now() - '00:30:00'::interval)) AND ("checkoutExpiresAt" >= (now() + '00:15:00'::interval)))
+               Rows Removed by Filter: 5680
+               Heap Blocks: exact=420
+               Buffers: shared hit=426
+               ->  Bitmap Index Scan on payments_status_idx (actual time=0.099..0.100 rows=5680.00 loops=1)
+                     Index Cond: (status = 'PENDING'::"PaymentStatus")
+                     Index Searches: 1
+                     Buffers: shared hit=6
+ Planning Time: 0.140 ms
+ Execution Time: 1.055 ms
+(18 rows)
+
+### Q08 student enrollments
+                                                       QUERY PLAN                                                       
+------------------------------------------------------------------------------------------------------------------------
+ Sort (actual time=0.295..0.296 rows=2.00 loops=1)
+   Sort Key: e."enrolledAt" DESC
+   Sort Method: quicksort  Memory: 25kB
+   Buffers: shared hit=2 read=6
+   ->  Hash Join (actual time=0.284..0.290 rows=2.00 loops=1)
+         Hash Cond: (e."courseId" = c.id)
+         Buffers: shared hit=2 read=6
+         ->  Index Scan using "enrollments_studentId_idx" on enrollments e (actual time=0.178..0.183 rows=2.00 loops=1)
+               Index Cond: ("studentId" = '<uuid>')
+               Filter: ("deletedAt" IS NULL)
+               Index Searches: 1
+               Buffers: shared hit=1 read=4
+         ->  Hash (actual time=0.091..0.091 rows=14.00 loops=1)
+               Buckets: 1024  Batches: 1  Memory Usage: 10kB
+               Buffers: shared hit=1 read=2
+               ->  Seq Scan on courses c (actual time=0.016..0.084 rows=14.00 loops=1)
+                     Buffers: shared hit=1 read=2
+ Planning:
+   Buffers: shared hit=352 read=19
+ Planning Time: 8.913 ms
+ Execution Time: 0.337 ms
+(21 rows)
+
+### Q09 lifecycle discovery page (200)
+                                                                                        QUERY PLAN                                                                                         
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=0.184..2.669 rows=200.00 loops=1)
+   Buffers: shared hit=163 read=174
+   ->  Nested Loop (actual time=0.183..2.656 rows=200.00 loops=1)
+         Buffers: shared hit=163 read=174
+         ->  Index Scan using enrollments_pkey on enrollments e (actual time=0.168..2.558 rows=204.00 loops=1)
+               Index Cond: (id > '<uuid>')
+               Filter: (("deletedAt" IS NULL) AND (status = ANY ('{ACTIVE,COMPLETED}'::"EnrollmentStatus"[])) AND (("expiresAt" IS NULL) OR ("expiresAt" > (now() - '3 days'::interval))))
+               Rows Removed by Filter: 114
+               Index Searches: 1
+               Buffers: shared hit=147 read=174
+         ->  Memoize (actual time=0.000..0.000 rows=0.98 loops=204)
+               Cache Key: e."courseId"
+               Cache Mode: logical
+               Hits: 196  Misses: 8  Evictions: 0  Overflows: 0  Memory Usage: 2kB
+               Buffers: shared hit=16
+               ->  Index Scan using courses_pkey on courses c (actual time=0.002..0.002 rows=0.62 loops=8)
+                     Index Cond: (id = e."courseId")
+                     Filter: (("deletedAt" IS NULL) AND (status = 'PUBLISHED'::"CourseStatus"))
+                     Rows Removed by Filter: 0
+                     Index Searches: 8
+                     Buffers: shared hit=16
+ Planning:
+   Buffers: shared hit=37
+ Planning Time: 0.251 ms
+ Execution Time: 2.704 ms
+(25 rows)
+
+### Q10 user payments
+                                                 QUERY PLAN                                                  
+-------------------------------------------------------------------------------------------------------------
+ Limit (actual time=0.043..0.044 rows=1.00 loops=1)
+   Buffers: shared hit=1 read=2
+   ->  Sort (actual time=0.043..0.043 rows=1.00 loops=1)
+         Sort Key: "createdAt" DESC
+         Sort Method: quicksort  Memory: 25kB
+         Buffers: shared hit=1 read=2
+         ->  Index Scan using "payments_userId_idx" on payments (actual time=0.038..0.039 rows=1.00 loops=1)
+               Index Cond: ("userId" = '<uuid>')
+               Index Searches: 1
+               Buffers: shared hit=1 read=2
+ Planning Time: 0.120 ms
+ Execution Time: 0.072 ms
+(12 rows)
+
+### Q11 revenue report 30d
+                                                      QUERY PLAN                                                      
+----------------------------------------------------------------------------------------------------------------------
+ GroupAggregate (actual time=2.181..2.315 rows=31.00 loops=1)
+   Group Key: (date_trunc('day'::text, "paidAt"))
+   Buffers: shared hit=392 read=8
+   ->  Sort (actual time=0.679..0.714 rows=1022.00 loops=1)
+         Sort Key: (date_trunc('day'::text, "paidAt"))
+         Sort Method: quicksort  Memory: 56kB
+         Buffers: shared hit=392 read=8
+         ->  Bitmap Heap Scan on payments (actual time=0.172..0.582 rows=1022.00 loops=1)
+               Recheck Cond: ((status = 'PAID'::"PaymentStatus") AND ("paidAt" >= (now() - '30 days'::interval)))
+               Heap Blocks: exact=389
+               Buffers: shared hit=392 read=8
+               ->  Bitmap Index Scan on "payments_status_paidAt_idx" (actual time=0.138..0.138 rows=1022.00 loops=1)
+                     Index Cond: ((status = 'PAID'::"PaymentStatus") AND ("paidAt" >= (now() - '30 days'::interval)))
+                     Index Searches: 1
+                     Buffers: shared hit=3 read=8
+ Planning:
+   Buffers: shared hit=18 read=2
+ Planning Time: 0.438 ms
+ Execution Time: 2.334 ms
+(19 rows)
+
+### Q12 admin payments list (PAID)
+                                          QUERY PLAN                                          
+----------------------------------------------------------------------------------------------
+ Limit (actual time=18.573..18.576 rows=20.00 loops=1)
+   Buffers: shared hit=1307
+   ->  Sort (actual time=18.571..18.573 rows=20.00 loops=1)
+         Sort Key: p."createdAt" DESC
+         Sort Method: top-N heapsort  Memory: 32kB
+         Buffers: shared hit=1307
+         ->  Hash Join (actual time=10.667..15.683 rows=10060.00 loops=1)
+               Hash Cond: (p."userId" = u.id)
+               Buffers: shared hit=1307
+               ->  Seq Scan on payments p (actual time=0.011..1.349 rows=10060.00 loops=1)
+                     Filter: (status = 'PAID'::"PaymentStatus")
+                     Rows Removed by Filter: 10034
+                     Buffers: shared hit=420
+               ->  Hash (actual time=10.520..10.521 rows=51014.00 loops=1)
+                     Buckets: 65536  Batches: 1  Memory Usage: 4136kB
+                     Buffers: shared hit=887
+                     ->  Seq Scan on users u (actual time=0.008..4.832 rows=51014.00 loops=1)
+                           Buffers: shared hit=887
+ Planning:
+   Buffers: shared hit=126 read=13
+ Planning Time: 5.137 ms
+ Execution Time: 19.069 ms
+(22 rows)
+
+### Q14 lesson progress by enrollment
+                                                          QUERY PLAN                                                          
+------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using "lesson_progress_enrollmentId_lessonId_key" on lesson_progress (actual time=0.056..0.057 rows=3.00 loops=1)
+   Index Cond: ("enrollmentId" = '<uuid>')
+   Index Searches: 1
+   Buffers: shared read=4
+ Planning:
+   Buffers: shared hit=112 read=5
+ Planning Time: 3.158 ms
+ Execution Time: 0.073 ms
+(8 rows)
+
+### Q16 admin users list
+                                   QUERY PLAN                                   
+--------------------------------------------------------------------------------
+ Limit (actual time=7.713..7.716 rows=20.00 loops=1)
+   Buffers: shared hit=887
+   ->  Sort (actual time=7.712..7.713 rows=20.00 loops=1)
+         Sort Key: "createdAt" DESC
+         Sort Method: top-N heapsort  Memory: 34kB
+         Buffers: shared hit=887
+         ->  Seq Scan on users (actual time=0.008..4.144 rows=50992.00 loops=1)
+               Filter: (("deletedAt" IS NULL) AND (role = 'STUDENT'::"Role"))
+               Rows Removed by Filter: 22
+               Buffers: shared hit=887
+ Planning:
+   Buffers: shared hit=77
+ Planning Time: 0.193 ms
+ Execution Time: 7.740 ms
+(14 rows)
+
+### Q17 user search ILIKE
+                                                         QUERY PLAN                                                         
+----------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=0.494..5.065 rows=20.00 loops=1)
+   Buffers: shared hit=238
+   ->  Seq Scan on users (actual time=0.494..5.061 rows=20.00 loops=1)
+         Filter: (("deletedAt" IS NULL) AND (("fullName" ~~* '%Scale User 123%'::text) OR (email ~~* '%scale123@%'::text)))
+         Rows Removed by Filter: 13302
+         Buffers: shared hit=238
+ Planning Time: 0.129 ms
+ Execution Time: 5.074 ms
+(8 rows)
+
+### Q13 purge expired refresh tokens (rolled back)
+                                                   QUERY PLAN                                                   
+----------------------------------------------------------------------------------------------------------------
+ Delete on refresh_tokens (actual time=60.023..60.023 rows=0.00 loops=1)
+   Buffers: shared hit=62231
+   ->  Seq Scan on refresh_tokens (actual time=0.047..41.390 rows=59720.00 loops=1)
+         Filter: (("expiresAt" < (now() - '7 days'::interval)) OR ("revokedAt" < (now() - '7 days'::interval)))
+         Rows Removed by Filter: 90746
+         Buffers: shared hit=2511
+ Planning:
+   Buffers: shared hit=3
+ Planning Time: 0.071 ms
+ Execution Time: 61.288 ms
+(10 rows)
+

@@ -13,7 +13,7 @@ export class StudentWalletWorker {
     private readonly locks: PaymentLockService, private readonly grants: StudentWalletGrantsService) {}
 
   /** One worker database-wide: a second instance on the same database skips the cycle. */
-  @Cron('*/1 * * * *')
+  @Cron('27 * * * * *', { name: 'student-wallet-worker' })
   async process() { await this.locks.runSingleton('student-wallet-worker', () => this.processCycle()); }
 
   private async processCycle() {
@@ -44,7 +44,7 @@ export class StudentWalletWorker {
     // Hold finality is reviewed with provider evidence by PaymentsService.reviewWalletHolds.
   }
 
-  @Cron('0 * * * *')
+  @Cron('3 15 * * * *', { name: 'student-wallet-reconciliation' })
   async reconcile() { await this.locks.runSingleton('student-wallet-reconciliation', () => this.reconcileCycle()); }
 
   private async reconcileCycle() {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowLeft, ArrowUpRight, Clock3, Eye, EyeOff, Gift, ListChecks, LockKeyhole, RefreshCw, ShieldCheck, Wallet } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Clock3, Eye, EyeOff, Gift, ListChecks, LockKeyhole, RefreshCw, ShieldCheck } from 'lucide-react'
 import { Container } from '../components/Container/Container'
 import { PageHeader } from '../components/PageHeader/PageHeader'
 import { Card } from '../components/Card/Card'
@@ -343,8 +343,8 @@ export function AdminWallet() {
     <div role="tabpanel" id={`wallet-panel-${tab}`} aria-labelledby={`wallet-tab-${tab}`} className="etra-wallet-admin-tab-content">
       {tab === 'overview' && <>
         <Card className="etra-wallet-admin-panel etra-wallet-launch-card"><WalletLaunchSwitch canManage={Boolean(capabilities.data.canManagePolicies)} onChanged={refresh} /></Card>
-        <section className="etra-wallet-admin-overview" aria-labelledby="wallet-overview-title"><div className="etra-wallet-admin-overview__intro"><div className="etra-wallet-admin-mark"><Wallet size={22} aria-hidden /></div><h2 id="wallet-overview-title">رصيد واضح.<br />وقرارات موثّقة.</h2><p>راقب التزامات الطلاب، وأرسل المنح الفردية والجماعية عبر مسار موافقة مستقل.</p><div className="etra-wallet-admin-guard"><ShieldCheck size={17} aria-hidden />كل إضافة مرتبطة بسبب ومرجع وسجل مالي.</div></div>
-          <div className="etra-wallet-admin-overview__balances"><div className="etra-admin-wallet-section-head"><h2>الالتزامات الحالية</h2><span className="etra-wallet-status">لقطة حالية</span></div>
+        <section className="etra-wallet-admin-overview" aria-labelledby="wallet-overview-title">
+          <div className="etra-wallet-admin-overview__balances"><div className="etra-admin-wallet-section-head"><h2 id="wallet-overview-title">الالتزامات الحالية</h2><span className="etra-wallet-status">لقطة حالية</span></div>
             <DashboardResourceState state={reports} onRetry={reports.retry} emptyTitle="لا يوجد ملخص متاح" emptyDescription="لا نعرض أرصدة تقديرية عند غياب البيانات.">{report => report && <><dl className="etra-wallet-admin-balance-strip">{([{ bucket: 'AVAILABLE', title: 'متاح للاستخدام', icon: ArrowUpRight }, { bucket: 'RESERVED', title: 'محجوز لطلبات', icon: LockKeyhole }, { bucket: 'PENDING', title: 'مكافآت معلّقة', icon: Clock3 }] as const).map(item => <div key={item.bucket}><item.icon size={18} aria-hidden /><dt>{item.title}</dt><dd><WalletMoney value={report.balances.filter(balance => balance.bucket === item.bucket).reduce((sum, balance) => sum + BigInt(balance.amountMinor), 0n).toString()} /></dd></div>)}</dl><div className="etra-wallet-admin-asof"><span>{report.walletCount} محفظة في النظام</span><span>آخر قراءة {walletDate(report.asOf, true)}</span></div><p className="etra-wallet-caption">أرصدة حالية؛ لا تمثل إيرادات فترة تاريخية.</p></>}</DashboardResourceState>
           </div>
         </section>

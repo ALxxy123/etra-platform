@@ -360,6 +360,7 @@ model User {
   @@index([deletedAt])
   /// يُقرأ عند كل تسعير لموثَّق، ويُمسح دورياً للبحث عمّن انتهت صلاحيته
   @@index([studentVerifiedUntil])
+  @@index([role, createdAt(sort: Desc)])
   @@map("users")
 }
 
@@ -1186,6 +1187,7 @@ model Payment {
   @@index([status, paidAt])
   /// مهمة إغلاق العمليات المنتهية تمسح العمليات غير المغلقة بحالتها
   @@index([status, checkoutClosedAt])
+  @@index([status, createdAt(sort: Desc), id(sort: Desc)])
   @@map("payments")
 }
 

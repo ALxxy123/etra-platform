@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
-import { collectPageErrors, expectNoHorizontalOverflow, mockApi, signIn } from './fixtures'
+import { collectPageErrors, expectNoHorizontalOverflow, mockApi, signIn, type ApiCall } from './fixtures'
 
 const firstStudent = { id: '11111111-1111-4111-8111-111111111111', fullName: 'طالبة المحفظة', email: 'wallet@example.test' }
 const newStudent = { id: '22222222-2222-4222-8222-222222222222', fullName: 'طالب بلا محفظة', email: 'new-wallet@example.test' }
@@ -26,10 +26,13 @@ function campaign(overrides: Record<string, unknown> = {}) {
   }
 }
 
-async function adminApi(context: BrowserContext, options: { disabled?: boolean; campaigns?: ReturnType<typeof campaign>[] } = {}) {
+async function adminApi(context: BrowserContext, options: { disabled?: boolean; campaigns?: ReturnType<typeof campaign>[]; handler?: (call: ApiCall) => unknown } = {}) {
   let campaigns = options.campaigns ?? []
   let visible = false
-  return mockApi(context, ({ path, method, body }) => {
+  return mockApi(context, call => {
+    const { path, method, body } = call
+    const custom = options.handler?.(call)
+    if (custom !== undefined) return custom
     if (path === '/student-wallet/capabilities') return { ...permissions, creditsEnabled: !options.disabled }
     if (path === '/student-wallet/admin/visibility' && method === 'POST') { visible = (body as { visible: boolean }).visible; return { visible, rolloutCount: 0, changed: true, lastChange: { at: asOf, by: 'مشرف الاختبار', reason: (body as { reason: string }).reason, visible } } }
     if (path === '/student-wallet/admin/visibility') return { visible, rolloutCount: 0, lastChange: null }
@@ -88,6 +91,8 @@ test('admin operational overview is RTL, responsive and explains disabled credit
   await page.goto('/admin/wallet')
   await expect(page.getByRole('heading', { level: 1, name: 'محافظ الطلاب' })).toBeVisible()
   await expect(page.locator('.etra-admin-wallet')).toHaveAttribute('dir', 'rtl')
+  await expect(page.locator('.etra-wallet-admin-overview__intro')).toHaveCount(0)
+  await expect(page.getByText('رصيد واضح.', { exact: false })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'إضافة رصيد', exact: true })).toBeVisible()
   await expect(page.getByText(/منح الأرصدة.*معط|إضافة الأرصدة.*معط|منح الأرصدة.*مغلق/).first()).toBeVisible()
   await expectNoHorizontalOverflow(page)
@@ -258,4 +263,119 @@ test('the launch switch shows the wallet to students only after a documented con
   await page.getByRole('button', { name: 'تأكيد الإيقاف الطارئ', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: 'أُوقفت 2 من الحركات المالية فورًا' })).toBeVisible()
   expect(calls.find(call => call.path === '/student-wallet/admin/emergency-stop')!.body).toEqual({ reason: 'نشاط مشبوه قيد التحقق' })
+})
+
+test('review reveals a failed recipient beyond the preview sample and pages the immutable snapshot and campaign queue', async ({ page, context }, testInfo) => {
+  await signIn(context, 'ADMIN')
+  const errors = collectPageErrors(page)
+  const grantId = '99999999-9999-4999-8999-999999999999'
+  const oldGrantId = '88888888-8888-4888-8888-888888888888'
+  const recipientId = (index: number) => `a1111111-1111-4111-8111-${String(index).padStart(12, '0')}`
+  const completed = Array.from({ length: 20 }, (_, index) => ({
+    id: recipientId(index + 1), userId: recipientId(index + 101), fullName: `مستفيد مكتمل ${index + 1}`,
+    email: `completed-${index + 1}@example.test`, status: 'COMPLETED', lastError: null,
+    journalId: recipientId(index + 201), completedAt: asOf,
+  }))
+  const failed = {
+    id: recipientId(21), userId: recipientId(121), fullName: 'المستفيد الحادي والعشرون',
+    email: 'failed-21@example.test', status: 'REVIEW', lastError: 'WALLET_FROZEN', journalId: null, completedAt: null,
+  }
+  const reviewed = campaign({ id: grantId, status: 'REVIEW', requestedById: 'another-admin', approvedById: 'admin-fixture',
+    recipientCount: 21, totalMinor: '25914', completedCount: 20, failedCount: 1, reference: 'snapshot-review-21',
+    sampleRecipients: completed.map(row => ({ id: row.userId, fullName: row.fullName, email: row.email })), lastError: 'WALLET_FROZEN' })
+  const older = campaign({ id: oldGrantId, status: 'COMPLETED', requestedById: 'another-admin', completedCount: 2, reference: 'older-completed-grant' })
+  const calls = await adminApi(context, { handler: ({ path, method, request }) => {
+    if (method !== 'GET') return undefined
+    const query = new URL(request.url()).searchParams
+    if (path === '/student-wallet/admin/grants') return query.get('cursor')
+      ? { items: [older], nextCursor: null }
+      : { items: [reviewed], nextCursor: oldGrantId }
+    if (path === `/student-wallet/admin/grants/${grantId}/recipients`) {
+      if (query.get('status') === 'REVIEW') return { items: [failed], nextCursor: null }
+      return query.get('cursor') ? { items: [failed], nextCursor: null } : { items: completed, nextCursor: completed[19]!.id }
+    }
+    return undefined
+  } })
+  await page.goto('/admin/wallet')
+  await page.getByRole('tab', { name: /الموافقات/ }).click()
+  const current = page.locator('.etra-wallet-campaign-list > li').filter({ hasText: 'snapshot-review-21' })
+  await expect(page.getByText(failed.fullName, { exact: true })).toHaveCount(0)
+  await current.getByRole('button', { name: 'عرض المستفيدين', exact: true }).click()
+  const recipients = current.getByRole('region', { name: 'تفاصيل المستفيدين' })
+  await expect(recipients.getByLabel('حالة المستفيد', { exact: true })).toHaveValue('REVIEW')
+  await expect(recipients.getByText(failed.fullName, { exact: true })).toBeVisible()
+  await expect(recipients.getByText(failed.email, { exact: true })).toBeVisible()
+  const campaignBox = await current.boundingBox()
+  expect(campaignBox).not.toBeNull()
+  expect(campaignBox!.x).toBeGreaterThanOrEqual(0)
+  expect(campaignBox!.x + campaignBox!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  await expect(recipients.getByText('محفظة الطالب مجمّدة.', { exact: true })).toBeVisible()
+  await expect(recipients.getByText('WALLET_FROZEN', { exact: true })).toHaveCount(0)
+  expect(new URL(calls.find(call => call.path.endsWith('/recipients') && call.path.includes(grantId))!.request.url()).searchParams.get('status')).toBe('REVIEW')
+  await expectNoHorizontalOverflow(page)
+  await mkdir('output/playwright', { recursive: true })
+  await page.screenshot({ path: `output/playwright/admin-wallet-review-${testInfo.project.name}.png`, fullPage: true })
+
+  await recipients.getByLabel('حالة المستفيد', { exact: true }).selectOption('')
+  await expect(recipients.getByText(completed[0]!.fullName, { exact: true })).toBeVisible()
+  await expect(recipients.getByRole('row')).toHaveCount(21)
+  await expect(recipients.getByText(failed.fullName, { exact: true })).toHaveCount(0)
+  await recipients.getByRole('button', { name: 'المستفيدون التاليون', exact: true }).click()
+  await expect(recipients.getByText(failed.fullName, { exact: true })).toBeVisible()
+  expect(calls.some(call => call.path.endsWith('/recipients') && new URL(call.request.url()).searchParams.get('cursor') === completed[19]!.id)).toBe(true)
+  await recipients.getByRole('button', { name: 'المستفيدون السابقون', exact: true }).click()
+  await expect(recipients.getByText(completed[0]!.fullName, { exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: 'طلبات أقدم', exact: true }).click()
+  await expect(page.getByText('older-completed-grant', { exact: true })).toBeVisible()
+  await expect(page.getByText('snapshot-review-21', { exact: true })).toHaveCount(0)
+  expect(calls.some(call => call.path === '/student-wallet/admin/grants' && new URL(call.request.url()).searchParams.get('cursor') === oldGrantId)).toBe(true)
+  await page.getByRole('button', { name: 'الطلبات السابقة', exact: true }).click()
+  await expect(page.getByText('snapshot-review-21', { exact: true })).toBeVisible()
+  expect(calls.filter(call => call.method === 'POST')).toHaveLength(0)
+  await expectNoHorizontalOverflow(page)
+  expect(errors).toEqual([])
+})
+
+test('an expanded failed-recipient view reloads the completed outcome after an explicit resume', async ({ page, context }) => {
+  await signIn(context, 'ADMIN')
+  const errors = collectPageErrors(page)
+  const grantId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  const recipientPath = `/student-wallet/admin/grants/${grantId}/recipients`
+  let completed = false
+  const record = () => campaign({ id: grantId, status: completed ? 'COMPLETED' : 'REVIEW',
+    requestedById: 'another-admin', approvedById: 'admin-fixture', recipientCount: 1,
+    completedCount: completed ? 1 : 0, failedCount: completed ? 0 : 1,
+    reference: 'resume-refresh-regression', lastError: completed ? null : 'WALLET_FROZEN' })
+  const calls = await adminApi(context, { handler: ({ path, method, request }) => {
+    if (path === `/student-wallet/admin/grants/${grantId}/resume` && method === 'POST') { completed = true; return record() }
+    if (path === '/student-wallet/admin/grants' && method === 'GET') return { items: [record()], nextCursor: null }
+    if (path === recipientPath && method === 'GET') {
+      const filter = new URL(request.url()).searchParams.get('status')
+      if (completed && filter === 'REVIEW') return { items: [], nextCursor: null }
+      return { items: [{ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', userId: firstStudent.id,
+        fullName: firstStudent.fullName, email: firstStudent.email, status: completed ? 'COMPLETED' : 'REVIEW',
+        lastError: completed ? null : 'WALLET_FROZEN', journalId: completed ? 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' : null,
+        completedAt: completed ? asOf : null }], nextCursor: null }
+    }
+    return undefined
+  } })
+  await page.goto('/admin/wallet')
+  await page.getByRole('tab', { name: /الموافقات/ }).click()
+  const current = page.locator('.etra-wallet-campaign-list > li').filter({ hasText: 'resume-refresh-regression' })
+  await current.getByRole('button', { name: 'عرض المستفيدين', exact: true }).click()
+  const recipients = current.getByRole('region', { name: 'تفاصيل المستفيدين' })
+  await expect(recipients.getByLabel('حالة المستفيد', { exact: true })).toHaveValue('REVIEW')
+  await expect(recipients.getByText('محفظة الطالب مجمّدة.', { exact: true })).toBeVisible()
+  expect(calls.filter(call => call.path === recipientPath)).toHaveLength(1)
+
+  await current.getByRole('button', { name: 'استكمال المنح', exact: true }).click()
+  await expect(current.getByText('مكتمل', { exact: true })).toBeVisible()
+  await expect.poll(() => calls.filter(call => call.path === recipientPath).length).toBe(2)
+  await expect(recipients.getByText('محفظة الطالب مجمّدة.', { exact: true })).toHaveCount(0)
+  await expect(recipients.getByText(firstStudent.fullName, { exact: true })).toBeVisible()
+  await expect(recipients.getByRole('cell', { name: 'أُضيف الرصيد', exact: true })).toBeVisible()
+  expect(calls.filter(call => call.path.endsWith('/resume') && call.method === 'POST')).toHaveLength(1)
+  await expectNoHorizontalOverflow(page)
+  expect(errors).toEqual([])
 })

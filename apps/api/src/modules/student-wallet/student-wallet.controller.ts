@@ -18,6 +18,8 @@ const policySchema = z.object({ values: z.record(z.string(), z.unknown()), reaso
 const grantSchema = z.object({ audience: z.enum(['SELECTED', 'ALL']), userIds: z.array(z.uuid()).min(1).max(10_000).optional(), amountMinor: z.string().regex(/^[1-9]\d{0,11}$/),
   kind: z.enum(['GIFT', 'COMPETITION', 'COMPENSATION', 'SPECIAL']), reason: z.string().trim().min(5).max(500), reference: z.string().trim().min(1).max(180) }).strict()
   .refine(input => input.audience === 'SELECTED' ? Boolean(input.userIds?.length) : input.userIds === undefined);
+const grantPageSchema = z.object({ cursor: z.uuid().optional(), limit: z.coerce.number().int().min(1).max(50).optional() }).strict();
+const grantRecipientPageSchema = grantPageSchema.extend({ status: z.enum(['PENDING', 'COMPLETED', 'REVIEW', 'CANCELLED']).optional() });
 function parse<T>(schema: z.ZodType<T>, value: unknown): T { const parsed = schema.safeParse(value); if (!parsed.success) throw new BadRequestException('INVALID_WALLET_INPUT'); return parsed.data; }
 const has = (user: AuthUser, permission: Permission) => ROLE_PERMISSIONS[user.role]?.includes(permission) ?? false;
 const uuid = (value: string) => parse(z.uuid(), value);
@@ -72,7 +74,11 @@ export class StudentWalletController {
 
   @Get('admin/grants')
   @Permissions(PERMISSIONS.WALLET_DETAILS)
-  grantList() { return this.grants.list(); }
+  grantList(@Query() query: unknown) { return this.grants.list(parse(grantPageSchema, query)); }
+
+  @Get('admin/grants/:id/recipients')
+  @Permissions(PERMISSIONS.WALLET_DETAILS)
+  grantRecipients(@Param('id') id: string, @Query() query: unknown) { return this.grants.campaignRecipients(uuid(id), parse(grantRecipientPageSchema, query)); }
 
   @Get('admin/grants/:id')
   @Permissions(PERMISSIONS.WALLET_DETAILS)

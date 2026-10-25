@@ -13,7 +13,7 @@ import {
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createHash, randomUUID } from "node:crypto";
-import { Cron, CronExpression } from "@nestjs/schedule";
+import { Cron } from "@nestjs/schedule";
 import { PaymentLockService } from "./payment-lock.service";
 import { Prisma, type Payment, type PaymentStatus, type SubscriptionPlan } from "@prisma/client";
 import {
@@ -1333,7 +1333,7 @@ export class PaymentsService {
   }
 
   /** Retries partial-refund syncs whose provider read failed. One worker database-wide. */
-  @Cron(CronExpression.EVERY_10_MINUTES, { name: "gateway-refund-sync" })
+  @Cron("29 */10 * * * *", { name: "gateway-refund-sync" })
   async syncPendingGatewayRefunds(): Promise<number> {
     const run = await this.paymentLock.runSingleton("gateway-refund-sync", async () => {
       const rows = await this.prisma.$queryRaw<{ id: string }[]>`
@@ -2147,7 +2147,7 @@ export class PaymentsService {
    * بعد رمز التحقق — سيناريو في قائمة اعتمادهم). بلا هذه المهمة تبقى معلّقة
    * والمال محجوز، ولا وصول.
    */
-  @Cron("0 */2 * * * *", { name: "tabby-reconciliation" })
+  @Cron("53 */2 * * * *", { name: "tabby-reconciliation" })
   async reconcileTabbyPending(): Promise<void> {
     if (!this.gateways?.tabbyEnabled()) return;
     const now = Date.now();
@@ -2202,12 +2202,12 @@ export class PaymentsService {
    * المبلغ، القفل، المنح، الفاتورة). `FAILED` مشمولة: المحاولة الفاشلة لا تُبطل
    * الرابط، والنجاح بعدها مال وصل.
    */
-  @Cron(CronExpression.EVERY_5_MINUTES, { name: "link-payment-reconciliation" })
+  @Cron("23 */5 * * * *", { name: "link-payment-reconciliation" })
   async reconcileRecentLinkPayments(now: Date = new Date()): Promise<number> {
     return this.reconcileLinkPayments("recent", now, LINK_RECONCILE_RECENT_MS);
   }
 
-  @Cron(CronExpression.EVERY_HOUR, { name: "link-payment-reconciliation-sweep" })
+  @Cron("33 20 * * * *", { name: "link-payment-reconciliation-sweep" })
   async reconcileOlderLinkPayments(now: Date = new Date()): Promise<number> {
     return this.reconcileLinkPayments("sweep", now, LINK_RECONCILE_SWEEP_MS, LINK_RECONCILE_RECENT_MS);
   }
@@ -2782,7 +2782,7 @@ export class PaymentsService {
       });
   }
 
-  @Cron(CronExpression.EVERY_MINUTE, { name: "payment-reconciliation" })
+  @Cron("43 * * * * *", { name: "payment-reconciliation" })
   async retryPendingSettlements(): Promise<void> {
     const candidates = await this.prisma.payment.findMany({
       where: {
@@ -2822,7 +2822,7 @@ export class PaymentsService {
    * releases** a hold: StreamPay documents no settlement bound, so a release needs an
    * approved policy and a human. One worker database-wide.
    */
-  @Cron(CronExpression.EVERY_10_MINUTES, { name: "wallet-hold-finality-review" })
+  @Cron("57 */10 * * * *", { name: "wallet-hold-finality-review" })
   async reviewWalletHolds(now: Date = new Date()): Promise<number> {
     if (!this.studentWallet) return 0;
     const run = await this.paymentLock.runSingleton("wallet-hold-finality-review", async () => {
@@ -3032,7 +3032,7 @@ export class PaymentsService {
    * عاملٌ واحد في كل لحظة على مستوى قاعدة البيانات (`runSingleton`)، و`off`
    * يوقف كل شيء: لا نداء للبوابة ولا تحرير.
    */
-  @Cron(CronExpression.EVERY_5_MINUTES, { name: "checkout-expiry" })
+  @Cron("37 */5 * * * *", { name: "checkout-expiry" })
   async expireStaleCheckouts(now: Date = new Date()): Promise<CheckoutJobResult> {
     const run = await this.paymentLock.runSingleton("checkout-lifecycle", () =>
       this.runCheckoutLifecycle(now),

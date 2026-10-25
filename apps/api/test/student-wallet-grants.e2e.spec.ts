@@ -299,6 +299,79 @@ suite('admin wallet grant snapshots, independent approval and resumable ledger (
     } finally { await flag('spendEnabled', false); }
   });
 
+  it('emergency stop invalidates pending enables even when a money switch was false or absent', async () => {
+    const policies = app.get(StudentWalletPolicyService);
+    const [requester, approver] = await Promise.all([user('ADMIN'), user('ADMIN')]);
+    for (const missing of [false, true]) {
+      if (missing) await db.setting.deleteMany({ where: { key: 'studentWallet.spendEnabled' } });
+      else await flag('spendEnabled', false);
+      const enable = await policies.request(requester.id, { values: { 'studentWallet.spendEnabled': true }, reason: 'Pending launch before incident' });
+      await policies.emergencyStop(approver.id, 'Emergency stop while launch request pending');
+      await expect(policies.approve(approver.id, enable.id)).rejects.toThrow('POLICY_STALE');
+      expect((await db.setting.findUniqueOrThrow({ where: { key: 'studentWallet.spendEnabled' } })).value).toBe(false);
+    }
+    // The stop invalidates prior decisions, not a new independently reviewed decision.
+    const fresh = await policies.request(requester.id, { values: { 'studentWallet.spendEnabled': true }, reason: 'Fresh reviewed launch after incident' });
+    await policies.approve(approver.id, fresh.id);
+    expect((await db.setting.findUniqueOrThrow({ where: { key: 'studentWallet.spendEnabled' } })).value).toBe(true);
+    await flag('spendEnabled', false);
+  });
+
+  it('exposes failed recipients beyond the twenty-person sample through an authorized snapshot page', async () => {
+    const [admin, approver] = await Promise.all([user('ADMIN'), user('ADMIN')]);
+    const students = await Promise.all(Array.from({ length: 21 }, () => user()));
+    const campaign = await pending(admin.id, students.map(row => row.id), '1');
+    const snapshot = await db.studentWalletGrantRecipient.findMany({ where: { grantId: campaign.id }, orderBy: { id: 'asc' } });
+    const failed = snapshot[20]!;
+    await db.user.update({ where: { id: failed.userId }, data: { status: 'SUSPENDED' } });
+    expect(await grants.approve(approver.id, campaign.id)).toMatchObject({ completedCount: 20, status: 'PROCESSING' });
+    const result = await grants.resume(approver.id, campaign.id);
+    expect(result).toMatchObject({ status: 'REVIEW', failedCount: 1 });
+    expect(result.sampleRecipients.map(row => row.id)).not.toContain(failed.userId);
+    const api = () => request(app.getHttpServer());
+    const path = `/api/student-wallet/admin/grants/${campaign.id}/recipients`;
+    await api().get(path).set('Authorization', `Bearer ${token(students[0]!.id)}`).expect(403);
+    const response = await api().get(`${path}?status=REVIEW&limit=1`).set('Authorization', `Bearer ${token(approver.id)}`).expect(200);
+    expect(unwrap<{ items: Array<{ userId: string; status: string; lastError: string }>; nextCursor: string | null }>(response.body)).toMatchObject({
+      items: [{ userId: failed.userId, status: 'REVIEW', lastError: 'GRANT_INELIGIBLE_RECIPIENT' }], nextCursor: null,
+    });
+    const page1 = await grants.campaignRecipients(campaign.id, { limit: 20 });
+    expect(page1.items).toHaveLength(20);
+    expect(page1.nextCursor).not.toBeNull();
+    await user(); // A newly registered student cannot leak into a historical campaign.
+    const page2 = await grants.campaignRecipients(campaign.id, { cursor: page1.nextCursor!, limit: 20 });
+    expect(page2.items.map(row => row.userId)).toEqual([failed.userId]);
+    expect(page2.nextCursor).toBeNull();
+    await api().get(`${path}?status=UNKNOWN`).set('Authorization', `Bearer ${token(approver.id)}`).expect(400);
+  }, 60_000);
+
+  it('paginates campaigns without dropping older pending work and batches list projections', async () => {
+    const [admin, student] = await Promise.all([user('ADMIN'), user()]);
+    const campaigns = [];
+    for (let i = 0; i < 4; i++) campaigns.push(await pending(admin.id, [student.id], '1'));
+    const sql = vi.spyOn(db, '$queryRaw');
+    const recipientCounts = vi.spyOn(db.studentWalletGrantRecipient, 'groupBy');
+    const singles = vi.spyOn(db.studentWalletAdjustment, 'groupBy');
+    try {
+      const page = await grants.list({ limit: 50 });
+      expect(page.items.length).toBeGreaterThanOrEqual(4);
+      expect(sql).toHaveBeenCalledTimes(2); // All samples + all requester campaign budgets.
+      expect(recipientCounts).toHaveBeenCalledTimes(1);
+      expect(singles).toHaveBeenCalledTimes(1);
+    } finally { sql.mockRestore(); recipientCounts.mockRestore(); singles.mockRestore(); }
+    const ids: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await grants.list({ limit: 2, cursor });
+      ids.push(...page.items.map(row => row.id));
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toEqual(expect.arrayContaining(campaigns.map(row => row.id)));
+    const api = () => request(app.getHttpServer());
+    await api().get('/api/student-wallet/admin/grants?limit=51').set('Authorization', `Bearer ${token(admin.id)}`).expect(400);
+  }, 60_000);
+
   it('individual adjustments reach student accounts only, and only while the requester is still authorized', async () => {
     const [admin, approver, mentor, student] = await Promise.all([user('ADMIN'), user('ADMIN'), user('MENTOR'), user()]);
     const adjust = (userId: string) => wallet.requestAdjustment(admin.id, randomUUID(), { userId, amountMinor: '1000', direction: 'CREDIT',

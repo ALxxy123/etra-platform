@@ -1,11 +1,11 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { type StudentWalletGrant } from '@prisma/client';
+import { Prisma, type StudentWalletGrant } from '@prisma/client';
 import { PERMISSIONS, ROLE_PERMISSIONS } from '@etra/constants';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { StudentWalletService } from './student-wallet.service';
 import { minor, type WalletTx } from './student-wallet.types';
-import { adjustmentBudgetUsed, DAILY_ADJUSTMENT_LIMIT_MINOR, MAX_ADJUSTMENT_MINOR } from './student-wallet-grant-budget';
+import { adjustmentBudgetUsed, DAILY_ADJUSTMENT_LIMIT_MINOR, MAX_ADJUSTMENT_MINOR, riyadhDayStart } from './student-wallet-grant-budget';
 
 type GrantInput = {
   audience: 'SELECTED' | 'ALL'; userIds?: string[]; amountMinor: string;
@@ -107,13 +107,48 @@ export class StudentWalletGrantsService {
     });
   }
 
-  /** Every open campaign (it may still need approval, resumption or closing), then recent finished ones. */
-  async list() {
-    const [open, finished] = await Promise.all([
-      this.prisma.studentWalletGrant.findMany({ where: { status: { in: ['PENDING', 'APPROVED', 'PROCESSING', 'REVIEW'] } }, orderBy: { createdAt: 'desc' }, take: 200 }),
-      this.prisma.studentWalletGrant.findMany({ where: { status: { in: FINAL } }, orderBy: { createdAt: 'desc' }, take: 20 }),
+  /** Bounded pages; five queries per page rather than four for every campaign. */
+  async list(query: { cursor?: string; limit?: number } = {}) {
+    const limit = Math.min(query.limit ?? 20, 50);
+    const rows = await this.prisma.studentWalletGrant.findMany({ where: { status: { not: 'DRAFT' } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}) });
+    const page = rows.slice(0, limit);
+    if (!page.length) return { items: [], nextCursor: null };
+    const ids = page.map(row => row.id);
+    const requesterIds = [...new Set(page.map(row => row.requestedById))];
+    const day = riyadhDayStart();
+    const [states, samples, singles, campaignBudgets] = await Promise.all([
+      this.prisma.studentWalletGrantRecipient.groupBy({ by: ['grantId', 'status'], where: { grantId: { in: ids } }, _count: { _all: true } }),
+      this.prisma.$queryRaw<Array<{ grantId: string; userId: string; fullName: string; email: string }>>(Prisma.sql`
+        SELECT r."grantId", r."userId", r."fullName", r.email
+        FROM student_wallet_grants g CROSS JOIN LATERAL (
+          SELECT "grantId", "userId", "fullName", email FROM student_wallet_grant_recipients
+          WHERE "grantId"=g.id ORDER BY id ASC LIMIT 20
+        ) r WHERE g.id IN (${Prisma.join(ids.map(id => Prisma.sql`${id}::uuid`))})`),
+      this.prisma.studentWalletAdjustment.groupBy({ by: ['requestedById'], where: { requestedById: { in: requesterIds }, status: 'APPROVED', approvedAt: { gte: day } }, _sum: { amountMinor: true } }),
+      this.prisma.$queryRaw<Array<{ requestedById: string; amount: bigint }>>(Prisma.sql`
+        SELECT g."requestedById", COALESCE(sum(g."amountMinor"),0)::bigint AS amount
+        FROM student_wallet_grants g JOIN student_wallet_grant_recipients r ON r."grantId"=g.id
+        WHERE g."requestedById" IN (${Prisma.join(requesterIds.map(id => Prisma.sql`${id}::uuid`))}) AND g."approvedAt" IS NOT NULL
+        AND (r.status IN ('PENDING','REVIEW') OR (r.status='COMPLETED' AND r."completedAt">=${day})) GROUP BY g."requestedById"`),
     ]);
-    return { items: await Promise.all([...open, ...finished].map(row => this.dto(row))), nextCursor: null };
+    const used = new Map(singles.map(row => [row.requestedById, row._sum.amountMinor ?? 0n]));
+    for (const row of campaignBudgets) used.set(row.requestedById, (used.get(row.requestedById) ?? 0n) + row.amount);
+    return { items: page.map(row => this.publicDto(row, states.filter(state => state.grantId === row.id), samples.filter(sample => sample.grantId === row.id), used.get(row.requestedById) ?? 0n)),
+      nextCursor: rows.length > limit ? page[page.length - 1]!.id : null };
+  }
+
+  /** Reads the immutable campaign snapshot, not today's mutable eligible-user list. */
+  async campaignRecipients(id: string, query: { cursor?: string; limit?: number; status?: 'PENDING' | 'COMPLETED' | 'REVIEW' | 'CANCELLED' } = {}) {
+    if (!await this.prisma.studentWalletGrant.findUnique({ where: { id }, select: { id: true } })) throw new NotFoundException('GRANT_NOT_FOUND');
+    const limit = Math.min(query.limit ?? 20, 50);
+    const rows = await this.prisma.studentWalletGrantRecipient.findMany({
+      where: { grantId: id, ...(query.status ? { status: query.status } : {}), ...(query.cursor ? { id: { gt: query.cursor } } : {}) },
+      orderBy: { id: 'asc' }, take: limit + 1,
+      select: { id: true, userId: true, fullName: true, email: true, status: true, lastError: true, journalId: true, completedAt: true },
+    });
+    return { items: rows.slice(0, limit), nextCursor: rows.length > limit ? rows[limit - 1]!.id : null };
   }
 
   async get(id: string) {
@@ -248,13 +283,18 @@ export class StudentWalletGrantsService {
       tx.studentWalletGrantRecipient.findMany({ where: { grantId: record.id }, orderBy: { id: 'asc' }, take: 20, select: { userId: true, fullName: true, email: true } }),
       adjustmentBudgetUsed(tx, record.requestedById),
     ]);
+    return this.publicDto(record, states, sampleRecipients, used);
+  }
+
+  private publicDto(record: StudentWalletGrant, states: Array<{ status: string; _count: { _all: number } }>,
+    sampleRecipients: Array<{ userId: string; fullName: string; email: string }>, used: bigint) {
     const { fingerprint: _fingerprint, businessKey: _businessKey, ...publicFields } = record;
     const remaining = DAILY_ADJUSTMENT_LIMIT_MINOR - used;
     return { ...publicFields, status: ['DRAFT', 'PENDING'].includes(record.status) && record.expiresAt <= new Date() ? 'EXPIRED' : record.status,
       amountMinor: record.amountMinor.toString(), totalMinor: record.totalMinor.toString(), createdAt: record.createdAt.toISOString(), expiresAt: record.expiresAt.toISOString(),
       completedCount: states.find(row => row.status === 'COMPLETED')?._count._all ?? 0, failedCount: states.find(row => row.status === 'REVIEW')?._count._all ?? 0,
       cancelledCount: states.find(row => row.status === 'CANCELLED')?._count._all ?? 0,
-      sampleRecipients: sampleRecipients.map(({ userId, ...student }) => ({ id: userId, ...student })),
+      sampleRecipients: sampleRecipients.map(({ userId, fullName, email }) => ({ id: userId, fullName, email })),
       canSubmit: record.totalMinor <= remaining,
       exclusionReason: record.excludedCount ? 'FROZEN_OR_OUTSIDE_ROLLOUT' : null,
       limits: { dailyLimitMinor: DAILY_ADJUSTMENT_LIMIT_MINOR.toString(), remainingMinor: (remaining > 0n ? remaining : 0n).toString() } };

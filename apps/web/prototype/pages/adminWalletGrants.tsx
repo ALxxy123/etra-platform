@@ -146,13 +146,46 @@ export function WalletGrantComposer({ capabilities, onStudent, onChanged, onPoli
   </section>
 }
 
+type GrantRecipientRow = Recipient & {
+  userId: string; status: 'PENDING' | 'COMPLETED' | 'REVIEW' | 'CANCELLED'
+  lastError: string | null; journalId: string | null; completedAt: string | null
+}
+const RECIPIENT_STATUS: Record<GrantRecipientRow['status'], string> = {
+  PENDING: 'بانتظار التنفيذ', COMPLETED: 'أُضيف الرصيد', REVIEW: 'تحتاج مراجعة', CANCELLED: 'أُوقفت الإضافة',
+}
+
+function GrantRecipients({ grantId, failed }: { grantId: string; failed: boolean }) {
+  const [status, setStatus] = useState(failed ? 'REVIEW' : '')
+  const [cursor, setCursor] = useState<string | null>(null)
+  const [history, setHistory] = useState<Array<string | null>>([])
+  const recipients = useBackendResource<{ items: GrantRecipientRow[]; nextCursor: string | null }>({
+    path: `/student-wallet/admin/grants/${encodeURIComponent(grantId)}/recipients?limit=20${status ? `&status=${status}` : ''}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+    initial: { items: [], nextCursor: null }, isEmpty: value => value.items.length === 0,
+    errorMessage: 'تعذّر تحميل مستفيدي الطلب. أعد المحاولة.',
+  })
+  return <section className="etra-wallet-campaign-recipients" aria-label="تفاصيل المستفيدين">
+    <div className="etra-wallet-recipient-filter"><label htmlFor={`grant-recipient-status-${grantId}`}>حالة المستفيد</label><select id={`grant-recipient-status-${grantId}`} value={status} onChange={event => { setStatus(event.target.value); setCursor(null); setHistory([]) }}>
+      <option value="">جميع المستفيدين</option>{Object.entries(RECIPIENT_STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    </select></div>
+    <DashboardResourceState state={recipients} onRetry={recipients.retry} emptyTitle="لا مستفيدين بهذه الحالة">{data => <div className="etra-wallet-table-wrap"><table className="etra-admin-wallet-table"><thead><tr><th scope="col">الطالب</th><th scope="col">حالة الإضافة</th><th scope="col">التفاصيل</th></tr></thead><tbody>{data.items.map(recipient => <tr key={recipient.id}>
+      <td><strong>{recipient.fullName}</strong><small><bdi>{recipient.email}</bdi></small></td>
+      <td>{RECIPIENT_STATUS[recipient.status]}</td>
+      <td>{recipient.lastError ? walletErrorLabel(recipient.lastError) : recipient.completedAt ? walletDate(recipient.completedAt, true) : '—'}</td>
+    </tr>)}</tbody></table></div>}</DashboardResourceState>
+    <div className="etra-wallet-pagination">{history.length > 0 && <Button variant="ghost" size="sm" onClick={() => { setCursor(history[history.length - 1] ?? null); setHistory(history.slice(0, -1)) }}>المستفيدون السابقون</Button>}{recipients.status === 'success' && recipients.data.nextCursor && <Button variant="secondary" size="sm" onClick={() => { setHistory([...history, cursor]); setCursor(recipients.data.nextCursor) }}>المستفيدون التاليون</Button>}</div>
+  </section>
+}
+
 export function WalletGrantRequests({ capabilities, onChanged }: { capabilities: StudentWalletCapabilities; onChanged: () => void }) {
   const user = useBackendUser()
   const [busy, setBusy] = useState<string | null>(null)
   const lock = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
-  const requests = useBackendResource<{ items: GrantCampaign[]; nextCursor: null }>({ path: '/student-wallet/admin/grants', initial: { items: [], nextCursor: null }, isEmpty: value => value.items.length === 0, errorMessage: 'تعذّر تحميل طلبات المنح.' })
+  const [cursor, setCursor] = useState<string | null>(null)
+  const [history, setHistory] = useState<Array<string | null>>([])
+  const [expanded, setExpanded] = useState<string | null>(null)
+  const requests = useBackendResource<{ items: GrantCampaign[]; nextCursor: string | null }>({ path: `/student-wallet/admin/grants${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, initial: { items: [], nextCursor: null }, isEmpty: value => value.items.length === 0, errorMessage: 'تعذّر تحميل طلبات المنح.' })
   const [stopping, setStopping] = useState<string | null>(null)
   const [stopReason, setStopReason] = useState('')
   async function action(campaign: GrantCampaign, operation: 'approve' | 'resume' | 'cancel') {
@@ -183,6 +216,8 @@ export function WalletGrantRequests({ capabilities, onChanged }: { capabilities:
         <div className="etra-wallet-campaign-facts"><span><Users size={15} aria-hidden />{campaign.recipientCount} طالب · {campaign.audience === 'ALL' ? 'جميع الطلاب المؤهلين' : 'طلاب محددون'}</span><span>لكل طالب <WalletMoney value={campaign.amountMinor} /></span><span>{walletDate(campaign.createdAt, true)}</span></div>
         <p className="etra-wallet-campaign-reason">{campaign.reason}</p><div className="etra-wallet-campaign-progress"><span>نُفّذ {campaign.completedCount} من {campaign.recipientCount}</span>{campaign.failedCount > 0 && <span>تعذّر {campaign.failedCount}</span>}<progress value={campaign.completedCount} max={Math.max(1, campaign.recipientCount)} aria-label="تقدم منح الرصيد" /></div>
         {campaign.lastError && !['CANCELLED', 'CLOSED'].includes(campaign.status) && <p className="etra-admin-wallet-error">{walletErrorLabel(campaign.lastError)}</p>}
+        <Button variant="ghost" size="sm" aria-expanded={expanded === campaign.id} onClick={() => setExpanded(expanded === campaign.id ? null : campaign.id)}>{expanded === campaign.id ? 'إخفاء المستفيدين' : 'عرض المستفيدين'}</Button>
+        {expanded === campaign.id && <GrantRecipients key={`${campaign.id}:${campaign.status}:${campaign.completedCount}:${campaign.failedCount}:${campaign.cancelledCount ?? 0}`} grantId={campaign.id} failed={campaign.failedCount > 0} />}
         {campaign.cancelReason && <p className="etra-wallet-caption">سبب الإيقاف: {campaign.cancelReason}{campaign.status === 'CLOSED' ? ` · أُوقفت ${campaign.cancelledCount ?? 0} إضافة لم تُنفذ، وأُعيد حجزها إلى الحد اليومي.` : ''}</p>}
         <div className="etra-wallet-form-footer"><small>{own && campaign.status === 'PENDING' ? 'لا يمكنك اعتماد طلب أنشأته بنفسك.' : unapproved && expired ? 'انتهت صلاحية هذا الطلب؛ أنشئ معاينة جديدة.' : campaign.status === 'PENDING' ? 'راجع المستفيدين والإجمالي قبل اعتماد الحركة المالية.' : campaign.status === 'CANCELLED' ? 'لم يُنفذ أي رصيد من هذا الطلب.' : campaign.status === 'CLOSED' ? 'الإضافات المنفذة باقية في دفتر المحفظة.' : 'يُحفظ تقدم التنفيذ مع كل إضافة ناجحة.'}</small>
           {campaign.status === 'PENDING' && !own && capabilities.canApproveAdjustment && <Button disabled={busy !== null || expired || !(capabilities.adminCreditsEnabled ?? capabilities.creditsEnabled)} onClick={() => void action(campaign, 'approve')}>اعتماد المنح</Button>}
@@ -196,5 +231,6 @@ export function WalletGrantRequests({ capabilities, onChanged }: { capabilities:
         </form>}
       </li>
     })}</ul>}</DashboardResourceState>
+    <div className="etra-wallet-pagination">{history.length > 0 && <Button variant="ghost" onClick={() => { setCursor(history[history.length - 1] ?? null); setHistory(history.slice(0, -1)); setExpanded(null) }}>الطلبات السابقة</Button>}{requests.status === 'success' && requests.data.nextCursor && <Button variant="secondary" onClick={() => { setHistory([...history, cursor]); setCursor(requests.data.nextCursor); setExpanded(null) }}>طلبات أقدم</Button>}</div>
   </section>
 }

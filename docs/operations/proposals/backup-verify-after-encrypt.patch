@@ -1,0 +1,55 @@
+diff --git a/scripts/backup-db.sh b/scripts/backup-db.sh
+index 253c2c4..8cd9f31 100755
+--- a/scripts/backup-db.sh
++++ b/scripts/backup-db.sh
+@@ -65,6 +65,18 @@ printf '%s' "$BACKUP_ENCRYPTION_PASSPHRASE" |
+     --output "$pending" \
+     "$dump"
+ 
++echo "▶ التحقق من الأرشيف المشفّر (فك كامل ومقارنة بصمة)…"
++# نسخة لا تُفكّ أخطر من غيابها: تبدو ناجحة حتى يوم الحاجة. الفك الكامل يتحقق من سلامة
++# التشفير (MDC) ومن أن العبارة المستعملة هي التي تفتحه.
++expected="$(sha256sum "$dump" | cut -d' ' -f1)"
++actual="$(printf '%s' "$BACKUP_ENCRYPTION_PASSPHRASE" |
++  gpg --batch --quiet --pinentry-mode loopback --decrypt --passphrase-fd 0 "$pending" |
++  sha256sum | cut -d' ' -f1)"
++if [ "$expected" != "$actual" ]; then
++  echo "✖ الأرشيف المشفّر لا يطابق النسخة الخام بعد الفك — لا يُعتمد." >&2
++  exit 1
++fi
++
+ # الملف الخام يحوي بيانات بلا تشفير — لا يبقى على القرص لحظة زائدة.
+ rm -f "$dump"
+ # Publish a complete ciphertext atomically, without replacing an existing backup
+diff --git a/scripts/backup-safety.test.ts b/scripts/backup-safety.test.ts
+index 8225c7d..d5130df 100644
+--- a/scripts/backup-safety.test.ts
++++ b/scripts/backup-safety.test.ts
+@@ -56,12 +56,17 @@ fi`,
+   );
+   stub(
+     "gpg",
+-    `target=''
++    `target=''; decrypt=''
+ while [ "$#" -gt 0 ]; do
+   if [ "$1" = --output ]; then target="$2"; shift; fi
++  if [ "$1" = --decrypt ]; then decrypt=1; fi
+   shift
+ done
+ cat >/dev/null
++if [ -n "$decrypt" ] && [ -z "$target" ]; then
++  if [ "$MODE" = verify-mismatch ]; then printf 'different'; else printf 'private database contents'; fi
++  exit 0
++fi
+ printf 'ciphertext' > "$target"
+ [ "$MODE" != encryption-failure ]`,
+   );
+@@ -101,7 +106,7 @@ printf 'ciphertext' > "$target"
+ }
+ 
+ describe("backup and restore failure safety (stubbed tools; no database access)", () => {
+-  it.each(["dump-failure", "list-failure", "encryption-failure"])(
++  it.each(["dump-failure", "list-failure", "encryption-failure", "verify-mismatch"])(
+     "removes plaintext and partial ciphertext after %s",
+     (mode) => {
+       const test = fixture();

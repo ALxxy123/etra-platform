@@ -1,0 +1,83 @@
+--- a/scripts/restore-db.sh
++++ b/scripts/restore-db.sh
+@@ -1,15 +1,22 @@
+ #!/usr/bin/env bash
+ #
+-# استعادة نسخة احتياطية مشفّرة.
++# استعادة نسخة احتياطية مشفّرة.   [PROPOSED HARDENING — not applied]
+ #
+ #   ./scripts/restore-db.sh backups/etra-20260803-101500.dump.gpg
+ #
+ #   RESTORE_DATABASE_URL           قاعدة الوجهة (إلزامي)
+ #   BACKUP_ENCRYPTION_PASSPHRASE   عبارة فك التشفير (إلزامية)
+ #   RESTORE_CONFIRM=yes            تأكيد صريح — بدونه لا يُنفَّذ شيء
++#   RESTORE_ALLOW_NONEMPTY=yes     يسمح بالكتابة فوق قاعدة فيها جداول (الافتراضي: وجهة فارغة فقط)
++#   RESTORE_ALLOW_REMOTE_HOST=<h>  يسمح بمضيف غير محلي — يجب أن يطابق مضيف الرابط تماماً
+ #
+ # ⚠️ الاستعادة تكتب فوق بيانات الوجهة. التأكيد الصريح مقصود: نسخة احتياطية
+ # استُعيدت على القاعدة الخطأ تُحوّل حادثة إلى كارثة.
++#
++# حمايات إضافية (لا تُعطَّل بمتغيّر):
++#   • وجهة إنتاج CranL مرفوضة دائماً (مضيف `*.cranl.*`، أو مطابق لمضيف BACKUP_DATABASE_URL،
++#     أو اسم القاعدة ` etra-db-secure`). الاستعادة إلى الإنتاج قرار بشري خارج هذا السكربت.
++#   • الاستعادة ذرّية (`--single-transaction`): فشلها يترك الوجهة كما كانت.
+ 
+ set -euo pipefail
+ umask 077
+@@ -18,12 +25,41 @@
+ : "${RESTORE_DATABASE_URL:?RESTORE_DATABASE_URL غير مضبوط}"
+ : "${BACKUP_ENCRYPTION_PASSPHRASE:?BACKUP_ENCRYPTION_PASSPHRASE غير مضبوط}"
+ 
++# --- تحليل الرابط (دون كلمة المرور) ---------------------------------------
++url_re='^postgres(ql)?://([^@/]*@)?(\[[^]]+\]|[^:/?#]+)(:[0-9]+)?/([^?#]*)'
++[[ "$RESTORE_DATABASE_URL" =~ $url_re ]] || { echo '✖ رابط الوجهة غير مفهوم.' >&2; exit 1; }
++host="${BASH_REMATCH[3]}"
++db_raw="${BASH_REMATCH[5]}"
++db="$(printf '%b' "${db_raw//%/\\x}")"
++
++if [[ "$host" =~ (^|\.)cranl\. ]] || [ "$db" = ' etra-db-secure' ]; then
++  echo "✖ الوجهة (${host}) إنتاج CranL — مرفوضة. استعمل مثيل PostgreSQL معزولاً." >&2
++  exit 1
++fi
++if [ -n "${BACKUP_DATABASE_URL:-}" ] && [[ "$BACKUP_DATABASE_URL" =~ $url_re ]] && [ "${BASH_REMATCH[3]}" = "$host" ]; then
++  echo '✖ مضيف الوجهة هو مضيف مصدر النسخ الاحتياطي (الإنتاج) — مرفوض.' >&2
++  exit 1
++fi
++case "$host" in
++  127.0.0.1|localhost|'[::1]') ;;
++  *) [ "${RESTORE_ALLOW_REMOTE_HOST:-}" = "$host" ] || { echo "✖ المضيف ${host} غير محلي. للسماح: RESTORE_ALLOW_REMOTE_HOST=${host}" >&2; exit 1; } ;;
++esac
++
+ if [ "${RESTORE_CONFIRM:-}" != "yes" ]; then
+-  echo "✖ الاستعادة ستكتب فوق بيانات قاعدة الوجهة." >&2
++  echo "✖ الاستعادة ستكتب فوق بيانات ${host}/${db}." >&2
+   echo "  راجع RESTORE_DATABASE_URL ثم أعد التشغيل بـ RESTORE_CONFIRM=yes" >&2
+   exit 1
+ fi
+ 
++if [ "${RESTORE_ALLOW_NONEMPTY:-}" != "yes" ]; then
++  existing="$(psql "$RESTORE_DATABASE_URL" -X -At -c "select count(*) from pg_tables where schemaname = 'public'")"
++  if [ "${existing:-0}" != "0" ]; then
++    echo "✖ الوجهة ${host}/${db} فيها ${existing} جدولاً. للكتابة فوقها: RESTORE_ALLOW_NONEMPTY=yes" >&2
++    exit 1
++  fi
++fi
++echo "▶ الوجهة: ${host}/${db}"
++
+ workdir="$(mktemp -d)"
+ trap 'rm -rf -- "$workdir"' EXIT
+ dump="${workdir}/restore.dump"
+@@ -41,10 +77,11 @@
+ fi
+ echo "▶ النسخة تحوي ${tables} جدولاً — البدء…"
+ 
+-# --clean --if-exists: يحذف الكائن قبل إعادة إنشائه، فالاستعادة فوق قاعدة
+-# مأهولة لا تفشل بـ«already exists».
++# --single-transaction: كل شيء أو لا شيء. يتضمّن --exit-on-error ولا يجتمع مع -j.
++# --clean --if-exists يبقى لمن سمح بوجهة غير فارغة.
+ pg_restore \
+   --dbname="$RESTORE_DATABASE_URL" \
++  --single-transaction \
+   --clean --if-exists \
+   --exit-on-error \
+   --no-owner --no-privileges \

@@ -1,0 +1,51 @@
+# PROPOSAL — not active (lives under docs/, not .github/workflows). Needs owner approval + secret ALERT_WEBHOOK_URL.
+# Dead-man's switch: fails (and alerts) when the newest backup is missing, stale or tiny — including the
+# case the backup workflow itself never ran (disabled schedule, GitHub outage, expired secret).
+name: Backup watchdog
+on:
+  schedule:
+    - cron: '30 6 * * *'   # 06:30 UTC, ~4.5 h after the 02:00 UTC backup
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MAX_AGE_HOURS: '26'
+      MIN_BYTES: '1000000'      # ~37 MB today; below 1 MB means an empty or truncated dump
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_READONLY_ACCESS_KEY_ID }}       # read-only token, separate from the upload token
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_READONLY_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+      R2_BACKUP_BUCKET: ${{ secrets.R2_BACKUP_BUCKET }}
+    steps:
+      - name: Newest off-site object is fresh and non-trivial
+        id: r2
+        run: |
+          set -euo pipefail
+          line=$(aws s3api list-objects-v2 --bucket "$R2_BACKUP_BUCKET" --prefix db/ --endpoint-url "$R2_ENDPOINT" \
+            --query 'sort_by(Contents,&LastModified)[-1].[Key,LastModified,Size]' --output text)
+          read -r key modified size <<<"$line"
+          age=$(( ( $(date -u +%s) - $(date -u -d "$modified" +%s) ) / 3600 ))
+          echo "newest=$key age_h=$age size=$size"
+          [ "$age" -le "$MAX_AGE_HOURS" ] || { echo "::error::newest backup is ${age}h old (limit ${MAX_AGE_HOURS}h)"; exit 1; }
+          [ "$size" -ge "$MIN_BYTES" ]    || { echo "::error::newest backup is only ${size} bytes"; exit 1; }
+      - name: Last scheduled backup run succeeded
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          conclusion=$(gh api "repos/${{ github.repository }}/actions/workflows/backup.yml/runs?per_page=1&status=completed" --jq '.workflow_runs[0].conclusion')
+          echo "last completed backup run: $conclusion"
+          [ "$conclusion" = success ] || { echo "::error::last backup run concluded: $conclusion"; exit 1; }
+      - name: Alert
+        if: failure()
+        env:
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: |
+          [ -n "${ALERT_WEBHOOK_URL:-}" ] || { echo "::warning::ALERT_WEBHOOK_URL not set; failing job only"; exit 0; }
+          curl -fsS -m 15 -H 'Content-Type: application/json' \
+            -d "{\"text\":\"ETRA backup watchdog FAILED: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}\"}" "$ALERT_WEBHOOK_URL"

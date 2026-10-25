@@ -50,6 +50,11 @@ export class StudentWalletPolicyService {
       if (request.status === 'APPROVED') return request;
       if (request.status !== 'PENDING' || request.expiresAt < new Date()) throw new ConflictException('POLICY_EXPIRED');
       const preview = this.preview({ values: request.values as Record<string, unknown>, reason: request.reason, evidenceReference: request.evidenceReference ?? undefined });
+      // Stamp ordering can share one millisecond. The emergency event also invalidates
+      // older financial requests when their switch was already false or absent.
+      if (Object.keys(preview.values).some(key => MONEY_SWITCHES.includes(key)) &&
+        await tx.studentWalletAudit.count({ where: { action: 'EMERGENCY_STOP', createdAt: { gte: request.createdAt } } }))
+        throw new ConflictException('POLICY_STALE');
       // A request is a decision about the values it saw. If any of its keys changed since
       // (e.g. an emergency stop), approving it would silently undo that newer decision.
       if (await tx.setting.count({ where: { key: { in: Object.keys(preview.values) }, updatedAt: { gt: request.createdAt } } }))
@@ -94,7 +99,10 @@ export class StudentWalletPolicyService {
     const stopped = await this.wallet.transaction(async tx => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(1293, 1)`;
       const rows = await tx.setting.findMany({ where: { key: { in: MONEY_SWITCHES }, value: { equals: true } } });
-      for (const row of rows) await tx.setting.update({ where: { key: row.key }, data: { value: false } });
+      // Mark every switch, including false/missing rows: a pending enable must never
+      // survive the stop merely because there was nothing active to turn off.
+      for (const key of MONEY_SWITCHES) await tx.setting.upsert({ where: { key },
+        create: { key, value: false, group: 'studentWallet' }, update: { value: false } });
       await tx.studentWalletAudit.create({ data: { actorId, action: 'EMERGENCY_STOP', reason, data: { stopped: rows.map(row => row.key) } } });
       return rows.map(row => row.key);
     });
