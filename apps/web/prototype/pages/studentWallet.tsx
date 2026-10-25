@@ -23,6 +23,7 @@ export type WalletTransaction = {
   id: string; publicId: string; type: string; amountMinor: string; signedAmountMinor: string
   reason: string; sourceId: string | null; status: string; createdAt: string
   balanceAfterMinor: string | null
+  postingStatus?: 'POSTED'; rewardStatus?: string | null; rewardAvailability?: string | null; holdStatus?: string | null; availableAt?: string | null
 }
 export type WalletPage<T> = { items: T[]; nextCursor: string | null }
 
@@ -46,6 +47,13 @@ export function walletDirection(signedAmountMinor: string): WalletDirection {
   return /^0+$/.test(signedAmountMinor) ? 'neutral' : 'credit'
 }
 const DIRECTION_TEXT: Record<WalletDirection, string> = { credit: 'إضافة', debit: 'خصم', neutral: 'حركة داخلية' }
+function transactionState(row: WalletTransaction): string {
+  if (row.rewardStatus === 'PARTIALLY_REVERSED' && row.rewardAvailability === 'PENDING') return 'مكافأة معلقة عُكس جزء منها'
+  if (row.rewardStatus) return ({ PENDING: 'مكافأة معلقة', AVAILABLE: 'مكافأة متاحة',
+    PARTIALLY_REVERSED: 'مكافأة عُكس جزء منها', REVERSED: 'مكافأة معكوسة' } as Record<string, string>)[row.rewardStatus] ?? row.rewardStatus
+  if (row.holdStatus) return ({ RESERVED: 'رصيد محجوز', CAPTURED: 'تم استخدام الحجز', RELEASED: 'تم تحرير الحجز', REVIEW: 'قيد المراجعة' } as Record<string, string>)[row.holdStatus] ?? row.holdStatus
+  return row.status === 'POSTED' ? 'مرحّلة' : row.status
+}
 export function WalletMoney({ value, hidden = false }: { value: string; hidden?: boolean }) {
   return <span className="etra-wallet-money">{hidden ? <span aria-label="المبلغ مخفي">••••</span> : <SaudiRiyalAmount amountMinor={value} />}</span>
 }
@@ -82,7 +90,8 @@ export function WalletTransactions({ path, hidden = false, inlineDetails = false
     <dt>المبلغ</dt><dd><WalletMoney value={walletDirection(selected.signedAmountMinor) === 'neutral' ? selected.amountMinor : selected.signedAmountMinor} hidden={hidden} /></dd>
     <dt>التاريخ والوقت (الرياض)</dt><dd>{walletDate(selected.createdAt, true)}</dd>
     <dt>المرجع</dt><dd><bdi>{selected.publicId}</bdi></dd>
-    <dt>الحالة</dt><dd>{selected.status === 'POSTED' ? 'مرحّلة' : selected.status}</dd>
+    <dt>الحالة</dt><dd>{transactionState(selected)}</dd>
+    {selected.availableAt && (selected.rewardStatus === 'PENDING' || selected.rewardAvailability === 'PENDING') && <><dt>موعد الاستحقاق المقرر (الرياض)</dt><dd>{walletDate(selected.availableAt, true)}</dd></>}
     {selected.balanceAfterMinor !== null && <><dt>الرصيد المتاح بعد العملية</dt><dd><WalletMoney value={selected.balanceAfterMinor} hidden={hidden} /></dd></>}
   </dl>
   return <section className="etra-wallet-activity" aria-labelledby="wallet-activity-title">
@@ -105,7 +114,7 @@ export function WalletTransactions({ path, hidden = false, inlineDetails = false
         return <li key={row.id}><button type="button" onClick={() => setSelected(row)} className="etra-wallet-transaction">
           <span className={`etra-wallet-transaction__icon is-${direction}`}><Icon size={20} aria-hidden /></span>
           <span className="etra-wallet-transaction__text"><strong>{row.reason || walletTypeLabel[row.type] || 'عملية محفظة'}</strong><small>{walletDate(row.createdAt, true)} · {walletTypeLabel[row.type] || row.type}</small></span>
-          <span className={`etra-wallet-transaction__amount is-${direction}`}><span className="visually-hidden">{DIRECTION_TEXT[direction]}</span>{!hidden && sign && <span aria-hidden>{sign} </span>}<WalletMoney value={row.amountMinor} hidden={hidden} /><small>{row.status === 'POSTED' ? 'مرحّلة' : row.status}</small></span>
+          <span className={`etra-wallet-transaction__amount is-${direction}`}><span className="visually-hidden">{DIRECTION_TEXT[direction]}</span>{!hidden && sign && <span aria-hidden>{sign} </span>}<WalletMoney value={row.amountMinor} hidden={hidden} /><small>{transactionState(row)}</small></span>
         </button></li>
       })}</ul>}
     </DashboardResourceState>
@@ -128,7 +137,7 @@ export function StudentWallet() {
         <aside className="etra-wallet-overview">
           <div className="etra-wallet-premium" role="group" aria-label="بطاقة محفظة إترا Premium">
             <svg className="etra-wallet-contours" viewBox="0 0 400 250" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth=".7">{[0, 10, 20, 30, 40, 50, 60].map(x => <path key={x} transform={`translate(${x} 0)`} d="M210-25c-130 100 140 85 35 180S350 300 440 190" />)}</g></svg>
-            <div className="etra-wallet-premium__top"><Logo variant="white" height={27} /><span lang="en" dir="ltr">PREMIUM</span></div>
+            <div className="etra-wallet-premium__top"><Logo variant="gradient" height={27} /><span lang="en" dir="ltr">PREMIUM</span></div>
             <div className="etra-wallet-premium__balance"><span>الرصيد المتاح</span><strong><WalletMoney value={wallet.availableMinor} hidden={hidden} /></strong></div>
             <div className="etra-wallet-premium__bottom"><div><b>محفظة إترا</b><small>خطوتك القادمة تبدأ هنا</small></div><Wallet size={27} aria-hidden /></div>
           </div>

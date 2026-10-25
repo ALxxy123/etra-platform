@@ -60,7 +60,8 @@ function ReviewDecisions({ reviews, capabilities, onAction, busy, refund = false
   if (!reviews.length) return null
   return <ul className="etra-admin-wallet-requests">{reviews.map(review => {
     const mine = review.requestedById === user?.id
-    const canDecide = review.status === 'PENDING' && capabilities.canApproveReview && !mine && (!refund || capabilities.canRefund)
+    const resuming = review.status === 'EXECUTING' || review.status === 'REVIEW'
+    const canDecide = (review.status === 'PENDING' || resuming) && capabilities.canApproveReview && !mine && (!refund || capabilities.canRefund)
     const note = notes[review.id] ?? ''
     return <li key={review.id}><div>
       <strong>{REVIEW_STATUS[review.status] ?? review.status}</strong><p>{review.reason}</p>
@@ -70,8 +71,8 @@ function ReviewDecisions({ reviews, capabilities, onAction, busy, refund = false
     </div>
     {canDecide && <div className="etra-admin-wallet-form">
       <label className="etra-admin-wallet-form__wide">ملاحظة القرار<input value={note} minLength={5} maxLength={500} disabled={busy} onChange={event => setNotes({ ...notes, [review.id]: event.target.value })} /></label>
-      <Button disabled={busy || note.trim().length < 5} onClick={() => onAction(review.id, 'approve', note.trim())}>{refund ? 'اعتماد الاسترداد' : 'اعتماد التحرير'}</Button>
-      <Button variant="ghost" disabled={busy || note.trim().length < 5} onClick={() => onAction(review.id, 'reject', note.trim())}>رفض</Button>
+      <Button disabled={busy || note.trim().length < 5} onClick={() => onAction(review.id, 'approve', note.trim())}>{resuming ? 'التحقق واستكمال التوثيق' : refund ? 'اعتماد الاسترداد' : 'اعتماد التحرير'}</Button>
+      {!resuming && <Button variant="ghost" disabled={busy || note.trim().length < 5} onClick={() => onAction(review.id, 'reject', note.trim())}>رفض</Button>}
     </div>}
     </li>
   })}</ul>

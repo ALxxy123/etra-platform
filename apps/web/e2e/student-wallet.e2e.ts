@@ -52,6 +52,14 @@ test('student Premium wallet displays real contract data in RTL and hides all am
   await expect(page.getByRole('heading', { level: 1, name: 'محفظتي' })).toBeVisible()
   const card = page.getByRole('group', { name: 'بطاقة محفظة إترا Premium' })
   await expect(card).toBeVisible()
+  const logo = card.getByRole('img', { name: 'ETRA' })
+  await expect(logo).toHaveAttribute('src', '/logo-email.png')
+  await expect.poll(() => logo.evaluate(image => {
+    const element = image as HTMLImageElement
+    return element.complete && element.naturalWidth > element.naturalHeight * 2
+  })).toBe(true)
+  const logoBox = await logo.boundingBox()
+  expect(logoBox!.width).toBeGreaterThan(logoBox!.height * 2)
   await expect(card.locator('bdi')).toHaveText('1,250.50')
   await expect(page.locator('.etra-student-wallet')).toHaveAttribute('dir', 'rtl')
   await expect(page.getByRole('button', { name: /مكافأة إكمال المعسكر/ })).toBeVisible()
@@ -59,6 +67,10 @@ test('student Premium wallet displays real contract data in RTL and hides all am
   // Credits: green up arrow and +; debits: red down arrow and −, plus hidden text for screen readers.
   const credit = page.getByRole('button', { name: /مكافأة إكمال المعسكر/ })
   const debit = page.getByRole('button', { name: /شراء معسكر: تحليل البيانات/ })
+  const expectedDateTime = await page.evaluate(value => new Intl.DateTimeFormat('ar-SA', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Riyadh', calendar: 'gregory',
+  }).format(new Date(value)), transaction.createdAt)
+  await expect(credit.locator('.etra-wallet-transaction__text small')).toContainText(expectedDateTime)
   await expect(credit.locator('.etra-wallet-transaction__icon.is-credit svg.lucide-arrow-up')).toHaveCount(1)
   await expect(credit.locator('.etra-wallet-transaction__amount')).toContainText('+')
   await expect(credit).toContainText('إضافة')
@@ -77,12 +89,33 @@ test('student Premium wallet displays real contract data in RTL and hides all am
   await page.getByRole('button', { name: /مكافأة إكمال المعسكر/ }).click()
   const dialog = page.getByRole('dialog', { name: 'تفاصيل العملية' })
   await expect(dialog.getByText('ETRA-WALLET-001', { exact: true })).toBeVisible()
+  await expect(dialog.getByText(expectedDateTime, { exact: true })).toBeVisible()
   await expect(dialog.locator('.etra-wallet-money bdi')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await page.getByRole('button', { name: 'إظهار الأرصدة' }).click()
   await expect(card.locator('bdi')).toHaveText('1,250.50')
   expect(errors).toEqual([])
+})
+
+test('pending cashback shows its own availability and schedule separately from a posted journal', async ({ page, context }) => {
+  await signIn(context, 'STUDENT')
+  await mockApi(context, ({ path }) => {
+    if (path === '/student-wallet/capabilities') return capabilities
+    if (path === '/student-wallet/me') return summary
+    if (path === '/student-wallet/me/transactions') return { items: [{
+      ...transaction, type: 'CASHBACK', reason: 'كاش باك قيد الاستحقاق',
+      postingStatus: 'POSTED', rewardStatus: 'PENDING', availableAt: '2026-11-01T12:00:00Z',
+    }], nextCursor: null }
+    return studentResponse(path)
+  })
+  await page.goto('/student/wallet')
+  const pending = page.getByRole('button', { name: /كاش باك قيد الاستحقاق/ })
+  await expect(pending).toContainText('مكافأة معلقة')
+  await pending.click()
+  const details = page.getByRole('dialog', { name: 'تفاصيل العملية' })
+  await expect(details).toContainText('مكافأة معلقة')
+  await expect(details).toContainText('موعد الاستحقاق المقرر (الرياض)')
 })
 
 test('wallet filters send Riyadh date boundaries and pagination resets for a new search', async ({ page, context }) => {
