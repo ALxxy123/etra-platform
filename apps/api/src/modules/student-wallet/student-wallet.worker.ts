@@ -27,12 +27,7 @@ export class StudentWalletWorker {
         this.logger.error(`Wallet notification retry: ${message.id}`, error);
       }
     }
-    // Never infer provider finality from elapsed time. Escalate due holds, never release them here.
-    const holds = await this.prisma.studentWalletHold.findMany({ where: { status: 'RESERVED', nextReviewAt: { lte: new Date() } }, take: 100 });
-    for (const hold of holds) {
-      await this.notifications.notifyAdmins({ type: 'SYSTEM', title: 'حجز محفظة يحتاج مراجعة', message: 'تحقق من نهائية حالة الدفع قبل تحرير حجز المحفظة.', dedupeKey: `wallet-hold-review:${hold.id}`, data: { holdId: hold.id } });
-      await this.prisma.studentWalletHold.updateMany({ where: { id: hold.id, status: 'RESERVED' }, data: { nextReviewAt: new Date(Date.now() + 3_600_000) } });
-    }
+    // Hold finality is reviewed with provider evidence by PaymentsService.reviewWalletHolds.
   }
 
   @Cron('0 * * * *')

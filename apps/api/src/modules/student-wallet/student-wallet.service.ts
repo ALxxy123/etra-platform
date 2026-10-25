@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
@@ -20,13 +20,20 @@ export class StudentWalletService {
    * lock, so statements after it read the latest committed state. Under SERIALIZABLE the
    * snapshot is taken by the lock statement itself, before the wait, and every queued
    * waiter then fails with P2034 (measured: 20 parallel purchases lost valid ones).
+   *
+   * Waiters hold a pool connection, so a burst can exhaust Prisma's default 2 s `maxWait`
+   * (P2028, measured under a 50-operation storm). Retrying is safe: every command is
+   * idempotent by its businessKey and a rolled-back attempt left nothing behind. When
+   * retries run out the caller gets a retryable 503, never a raw 500.
    */
   async transaction<T>(work: (tx: WalletTx) => Promise<T>, tx?: WalletTx): Promise<T> {
     if (tx) return work(tx);
     for (let attempt = 0; ; attempt++) {
-      try { return await this.prisma.$transaction(work, { isolationLevel: 'ReadCommitted', timeout: 20_000 }); }
+      try { return await this.prisma.$transaction(work, { isolationLevel: 'ReadCommitted', maxWait: 10_000, timeout: 20_000 }); }
       catch (error) {
-        if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2034' || attempt >= 4) throw error;
+        const code = error instanceof Prisma.PrismaClientKnownRequestError ? error.code : undefined;
+        if (code !== 'P2034' && code !== 'P2028') throw error;
+        if (attempt >= 4) throw new ServiceUnavailableException('WALLET_BUSY');
         await new Promise(resolve => setTimeout(resolve, 10 + Math.random() * 30 * (attempt + 1)));
       }
     }
@@ -265,6 +272,17 @@ export class StudentWalletService {
       const wallet = await this.lock(initial.wallet.userId, tx);
       const lot = await tx.studentWalletLot.findUniqueOrThrow({ where: { id: lotId } });
       if (!lot.pendingMinor || lot.availableAt > new Date()) return;
+      // Cashback matures only while its purchase still stands: a refund whose wallet
+      // settlement is still pending, or a gateway partial refund, freezes it for a day.
+      const source = /^payment:([0-9a-f-]{36}):cashback$/.exec(lot.sourceId)?.[1];
+      if (source) {
+        const payment = await tx.payment.findUnique({ where: { id: source }, select: { status: true, metadata: true } });
+        const flags = (payment?.metadata ?? {}) as Record<string, unknown>;
+        if (payment?.status !== 'PAID' || flags.gatewayPartialRefundAt || flags.walletSettlementReviewAt) {
+          await tx.studentWalletLot.update({ where: { id: lot.id }, data: { availableAt: new Date(Date.now() + 86_400_000) } });
+          return;
+        }
+      }
       const command = { userId: initial.wallet.userId, businessKey: `mature:${lot.id}`, sourceId: lot.sourceId, reason: 'أصبحت المكافأة متاحة للاستخدام' };
       const replay = await this.replay(command, 'CASHBACK_AVAILABLE', lot.id, tx); if (replay.previous) return;
       const result = await this.post(wallet.id, command, 'CASHBACK_AVAILABLE', lot.pendingMinor, 0n, replay.fingerprint,

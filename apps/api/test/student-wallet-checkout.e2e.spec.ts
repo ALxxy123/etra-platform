@@ -61,6 +61,27 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
     } as VerifiedWebhook);
     await payments.handleWebhook('e2e');
   };
+  const gatewayEvent = async (payment: Payment, status: VerifiedWebhook['status'], eventType: string) => {
+    vi.mocked(provider.verifyWebhook).mockResolvedValueOnce({
+      providerPaymentId: randomUUID(), providerLinkId: payment.moyasarPaymentId ?? undefined, eventType,
+      metadata: { paymentId: payment.id }, amount: Number(payment.amount), currency: 'SAR', status,
+    } as VerifiedWebhook);
+    await payments.handleWebhook('e2e');
+  };
+  /** 300 SAR from the wallet + 100 SAR by card, with 5% cashback on the card part. */
+  const mixedOrder = async () => {
+    await flags({ mixedSpendEnabled: true, providerFinalityVerified: true, cashbackEnabled: true });
+    await setting('studentWallet.cashbackRateBps', 500);
+    await setting('studentWallet.cashbackCapMinor', '100000');
+    const [buyer, camp] = await Promise.all([user(), course()]);
+    await grant(buyer.id, '30000');
+    const { payment } = await buy(buyer.id, camp.id);
+    return { buyer, camp, payment };
+  };
+  const holdOf = async (paymentId: string) => {
+    const order = await prisma.studentWalletOrder.findUniqueOrThrow({ where: { paymentId } });
+    return prisma.studentWalletHold.findUniqueOrThrow({ where: { id: order.holdId! } });
+  };
   const refundByAdmin = (payment: Payment) =>
     payments.refundByAdmin(payment.id, { reason: 'REQUESTED_BY_CUSTOMER' }, adminId);
   const enrollment = (studentId: string, courseId: string) =>
@@ -240,5 +261,130 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
     await paidWebhook(payment);
     expect((await enrollment(buyer.id, camp.id))?.status).toBe('ACTIVE');
     expect(await prisma.studentWallet.count({ where: { userId: buyer.id } })).toBe(0);
+  });
+
+  // ─────────────── 1.46.1: provider finality and out-of-order events ───────────────
+
+  it('a refund that overtakes the success event never grants access later, and keeps the wallet hold for review', async () => {
+    const { buyer, camp, payment } = await mixedOrder();
+    await gatewayEvent(payment, 'refunded', 'PAYMENT_REFUNDED');
+    const refunded = await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
+    expect(refunded).toMatchObject({ status: 'REFUNDED', settlementPending: false, checkoutKey: null });
+    expect((refunded.metadata as Record<string, unknown>).refundedBeforeSettlementAt).toBeTruthy();
+    expect((await prisma.studentWalletOrder.findUniqueOrThrow({ where: { paymentId: payment.id } })).status).toBe('REFUND_REVIEW');
+
+    await paidWebhook(payment);
+    expect(await enrollment(buyer.id, camp.id)).toBeNull();
+    expect((await holdOf(payment.id)).status).toBe('RESERVED');
+    expect(await journals(buyer.id, 'CAPTURE')).toBe(0);
+    expect(await balance(buyer.id)).toMatchObject({ reservedMinor: '30000', availableMinor: '0' });
+    expect(await prisma.notification.count({ where: { dedupeKey: { startsWith: `payment:${payment.id}:refunded-before-settlement:` } } })).toBeGreaterThan(0);
+  });
+
+  it('the same out-of-order refund on an ordinary card payment no longer leaves it payable', async () => {
+    await flags({ visible: false, creditsEnabled: false, spendEnabled: false });
+    const [buyer, camp] = await Promise.all([user(), course()]);
+    const { payment } = await payments.createCoursePayment(buyer.id, { courseId: camp.id } as never, null);
+    await gatewayEvent(payment, 'refunded', 'PAYMENT_REFUNDED');
+    await paidWebhook(payment);
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).status).toBe('REFUNDED');
+    expect(await enrollment(buyer.id, camp.id)).toBeNull();
+  });
+
+  it('a success for a wallet order whose share is not reserved is escalated once, without access or a loop', async () => {
+    const { buyer, camp, payment } = await mixedOrder();
+    await prisma.studentWalletOrder.update({ where: { paymentId: payment.id }, data: { status: 'REFUND_REVIEW' } });
+    await paidWebhook(payment);
+    await paidWebhook(payment);
+    expect(await enrollment(buyer.id, camp.id)).toBeNull();
+    const after = await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
+    expect(after.status).toBe('PENDING');
+    expect((after.metadata as Record<string, unknown>).walletSettlementReviewAt).toBeTruthy();
+    expect(await journals(buyer.id, 'CAPTURE')).toBe(0);
+  });
+
+  it('a gateway partial refund is recorded and freezes the purchase cashback instead of maturing it', async () => {
+    const { buyer, payment } = await mixedOrder();
+    await paidWebhook(payment);
+    expect(await balance(buyer.id)).toMatchObject({ pendingMinor: '500' });
+    await gatewayEvent(payment, 'pending', 'PAYMENT_PARTIALLY_REFUNDED');
+    expect(((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).metadata as Record<string, unknown>).gatewayPartialRefundAt).toBeTruthy();
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).status).toBe('PAID');
+
+    const lot = await prisma.studentWalletLot.findFirstOrThrow({ where: { sourceId: `payment:${payment.id}:cashback` } });
+    await prisma.studentWalletLot.update({ where: { id: lot.id }, data: { availableAt: new Date(Date.now() - 1000) } });
+    await wallet.maturePendingLot(lot.id);
+    expect(await balance(buyer.id)).toMatchObject({ pendingMinor: '500', availableMinor: '0' });
+    expect((await prisma.studentWalletLot.findUniqueOrThrow({ where: { id: lot.id } })).availableAt.getTime()).toBeGreaterThan(Date.now());
+    expect((await wallet.reconcile(buyer.id)).passed).toBe(true);
+  });
+
+  it('matures cashback normally while the purchase still stands', async () => {
+    const { buyer, payment } = await mixedOrder();
+    await paidWebhook(payment);
+    const lot = await prisma.studentWalletLot.findFirstOrThrow({ where: { sourceId: `payment:${payment.id}:cashback` } });
+    await prisma.studentWalletLot.update({ where: { id: lot.id }, data: { availableAt: new Date(Date.now() - 1000) } });
+    await wallet.maturePendingLot(lot.id);
+    expect(await balance(buyer.id)).toMatchObject({ pendingMinor: '0', availableMinor: '500' });
+  });
+
+  describe('hold finality review', () => {
+    const inspect = () => vi.spyOn(provider as Required<IPaymentProvider>, 'inspectPaymentLink');
+    const list = () => vi.spyOn(provider as Required<IPaymentProvider>, 'listLinkPayments');
+    const dayLater = () => new Date(Date.now() + 25 * 3_600_000);
+    const finality = async (paymentId: string) =>
+      ((await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } })).metadata as { walletFinality?: { state: string } }).walletFinality?.state;
+    // Each case reviews only its own hold: park holds left reserved by earlier cases.
+    beforeEach(() => prisma.studentWalletHold.updateMany({ where: { status: 'RESERVED' }, data: { nextReviewAt: new Date('2099-01-01') } }));
+
+    it('an attempt still processing keeps the hold and reschedules a short review', async () => {
+      const { payment } = await mixedOrder();
+      inspect().mockResolvedValueOnce({ status: 'INACTIVE', validUntil: null, amountCollected: 0 });
+      list().mockResolvedValueOnce([{ id: 'a', status: 'PROCESSING', amountMinor: 10_000n }]);
+      const now = dayLater();
+      await payments.reviewWalletHolds(now);
+      expect(await finality(payment.id)).toBe('IN_FLIGHT');
+      const hold = await holdOf(payment.id);
+      expect(hold.status).toBe('RESERVED');
+      expect(hold.nextReviewAt.getTime()).toBe(now.getTime() + 15 * 60_000);
+    });
+
+    it('a quiet closed link becomes only a release candidate: escalated, never released', async () => {
+      const { buyer, payment } = await mixedOrder();
+      const closedAt = new Date(Date.now() - 30 * 3_600_000);
+      await prisma.payment.update({ where: { id: payment.id }, data: { linkDeactivatedAt: closedAt } });
+      inspect().mockResolvedValueOnce({ status: 'INACTIVE', validUntil: null, amountCollected: 0 });
+      list().mockResolvedValueOnce([{ id: 'a', status: 'FAILED', amountMinor: 10_000n }]);
+      await payments.reviewWalletHolds(dayLater());
+      expect(await finality(payment.id)).toBe('RELEASE_CANDIDATE');
+      expect((await holdOf(payment.id)).status).toBe('RESERVED');
+      expect(await balance(buyer.id)).toMatchObject({ reservedMinor: '30000' });
+      const hold = await holdOf(payment.id);
+      expect(await prisma.notification.count({ where: { dedupeKey: { startsWith: `wallet-hold:${hold.id}:RELEASE_CANDIDATE:` } } })).toBeGreaterThan(0);
+    });
+
+    it('a provider read failure is UNKNOWN and escalated, never treated as failure', async () => {
+      const { payment } = await mixedOrder();
+      inspect().mockRejectedValueOnce(new Error('timeout'));
+      list().mockResolvedValueOnce([]);
+      await payments.reviewWalletHolds(dayLater());
+      expect(await finality(payment.id)).toBe('UNKNOWN');
+      expect((await holdOf(payment.id)).status).toBe('RESERVED');
+    });
+
+    it('a collected payment found during review settles once through the normal path', async () => {
+      const { buyer, camp, payment } = await mixedOrder();
+      inspect().mockResolvedValueOnce({ status: 'COMPLETED', validUntil: null, amountCollected: 100 });
+      list().mockResolvedValueOnce([{ id: 'paid-attempt', status: 'SUCCEEDED', amountMinor: 10_000n }]);
+      vi.spyOn(provider as Required<IPaymentProvider>, 'fetchLinkPayment').mockResolvedValueOnce({
+        providerPaymentId: 'paid-attempt', verifiedPaymentId: 'paid-attempt', status: 'paid', amount: 100, currency: 'SAR',
+        metadata: {}, eventType: 'GATEWAY_RECONCILIATION', providerLinkId: payment.moyasarPaymentId ?? undefined,
+      });
+      await payments.reviewWalletHolds(dayLater());
+      expect(await finality(payment.id)).toBe('COLLECTED');
+      expect((await enrollment(buyer.id, camp.id))?.status).toBe('ACTIVE');
+      expect((await holdOf(payment.id)).status).toBe('CAPTURED');
+      expect(await journals(buyer.id, 'CAPTURE')).toBe(1);
+    });
   });
 });

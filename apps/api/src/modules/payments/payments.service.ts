@@ -33,6 +33,7 @@ import { InvoicesService } from "../invoices/invoices.service";
 import { WalletService } from "../wallet/wallet.service";
 import { StudentWalletService } from "../student-wallet/student-wallet.service";
 import { decimalSarToMinor, minorToDecimalSar, splitFunding, snapshotCashback } from './wallet-funding';
+import { assessFinality, type FinalityAssessment, type FinalityState } from './wallet-finality';
 import { SETTINGS_CATALOG } from '../settings/settings.catalog';
 import { isStudentActive } from '../student-verification/student-status';
 import { MailService } from "../mail/mail.service";
@@ -1110,6 +1111,12 @@ export class PaymentsService {
     }
 
     if (verified.status === "refunded") {
+      // A refund can overtake the success event: StreamPay retries a failed success
+      // delivery for hours, while a dashboard refund notifies at once.
+      if (payment.status !== "PAID" && payment.status !== "REFUNDED") {
+        await this.refundedBeforeSettlement(payment, verified);
+        return;
+      }
       const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
       if (metadata.studentWalletOrderId || metadata.cashback) await this.prisma.payment.update({ where: { id: payment.id }, data: {
         status: 'REFUNDED', refundedAt: payment.refundedAt ?? new Date(), settlementPending: true, settlementRetryAt: new Date(),
@@ -1137,6 +1144,11 @@ export class PaymentsService {
      *
      * الحدث الحاسم سيصل بعده؛ فالصواب ألّا نلمس الدفعة الآن.
      */
+    if (verified.eventType === "PAYMENT_PARTIALLY_REFUNDED") {
+      await this.recordGatewayPartialRefund(payment, verified);
+      return;
+    }
+
     if (verified.status !== "paid" && verified.status !== "failed") {
       this.logger.log(
         `حدث وسيط للدفعة ${payment.id} (${verified.eventType ?? "بلا نوع"}) — تُركت كما هي`,
@@ -1193,6 +1205,74 @@ export class PaymentsService {
     }
 
     await this.settlePaymentLocked(payment, verified.status === "paid");
+  }
+
+  /**
+   * Refund event for a payment we never settled. The provider says the money came
+   * and went back, so a success event arriving later must not grant access: the row
+   * becomes REFUNDED with nothing to undo. A wallet hold is kept for review — the
+   * provider's refund is not proof that no other attempt on the link can settle.
+   */
+  private async refundedBeforeSettlement(payment: Payment, verified: VerifiedWebhook): Promise<void> {
+    const metadata = (payment.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
+    const walletOrderId = typeof metadata.studentWalletOrderId === "string" ? metadata.studentWalletOrderId : null;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.payment.update({ where: { id: payment.id }, data: {
+        status: "REFUNDED", refundedAt: payment.refundedAt ?? new Date(), settlementPending: false,
+        checkoutKey: null, checkoutClosedAt: payment.checkoutClosedAt ?? new Date(),
+        metadata: { ...metadata, refundedBeforeSettlementAt: new Date().toISOString(),
+          ...(verified.providerPaymentId ? { providerPaymentId: verified.providerPaymentId } : {}) },
+      } });
+      if (walletOrderId) await tx.studentWalletOrder.updateMany({
+        where: { id: walletOrderId, status: { in: ["PENDING", "RESERVED"] } }, data: { status: "REFUND_REVIEW" },
+      });
+    });
+    this.logger.error(`⚠️ refund event before settlement for payment ${payment.id}`);
+    await this.notifications.notifyAdmins({
+      type: "PAYMENT", title: "استرداد وصل قبل تأكيد الدفع",
+      message: `أعلنت البوابة استرداد الدفعة ${payment.id} قبل أن يصلنا نجاحها. لم يُمنح وصول ولن يُمنح.` +
+        (walletOrderId ? " حجز رصيد المحفظة باقٍ حتى المراجعة." : ""),
+      dedupeKey: `payment:${payment.id}:refunded-before-settlement`, data: { paymentId: payment.id },
+    }).catch(() => undefined);
+  }
+
+  /**
+   * External payment succeeded for a wallet order whose share is no longer reserved
+   * (released, under refund review, or missing). Which way to resolve it — refund the
+   * cash, or re-fund the order — is a business decision, so nothing moves here. Recorded
+   * once and escalated; returning normally stops webhook retries from looping.
+   */
+  private async walletSettlementReview(payment: Payment): Promise<void> {
+    const metadata = (payment.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
+    if (!metadata.walletSettlementReviewAt) await this.prisma.payment.update({ where: { id: payment.id }, data: {
+      metadata: { ...metadata, walletSettlementReviewAt: new Date().toISOString() },
+    } });
+    this.logger.error(`⚠️ external success for wallet payment ${payment.id} without a reserved wallet share`);
+    await this.notifications.notifyAdmins({
+      type: "PAYMENT", title: "دفع خارجي لطلب محفظة غير محجوز",
+      message: `وصل نجاح الدفعة ${payment.id} وحصة المحفظة لم تعد محجوزة. لم يُمنح وصول. ` +
+        "قرّر: استرداد المبلغ الخارجي أو إعادة تمويل الطلب.",
+      dedupeKey: `payment:${payment.id}:wallet-settlement-review`, data: { paymentId: payment.id },
+    }).catch(() => undefined);
+  }
+
+  /**
+   * StreamPay supports dashboard partial refunds; ETRA has no partial-refund ledger yet.
+   * Record it once, freeze wallet rewards tied to the payment, and escalate.
+   */
+  private async recordGatewayPartialRefund(payment: Payment, verified: VerifiedWebhook): Promise<void> {
+    const metadata = (payment.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
+    if (!metadata.gatewayPartialRefundAt) await this.prisma.payment.update({ where: { id: payment.id }, data: {
+      metadata: { ...metadata, gatewayPartialRefundAt: new Date().toISOString(),
+        gatewayPartialRefundEventAmount: verified.amount },
+    } });
+    this.logger.error(`⚠️ partial refund at the gateway for payment ${payment.id}`);
+    await this.notifications.notifyAdmins({
+      type: "PAYMENT", title: "استرداد جزئي من لوحة البوابة",
+      message: `استُرد جزء من الدفعة ${payment.id} من لوحة البوابة. لا يدعم النظام الاسترداد الجزئي بعد: ` +
+        "أُوقف نضوج مكافأة المحفظة المرتبطة، والوصول والفاتورة بلا تغيير. راجعها يدوياً.",
+      dedupeKey: `payment:${payment.id}:gateway-partial-refund`, data: { paymentId: payment.id },
+    }).catch(() => undefined);
   }
 
   /**
@@ -2414,14 +2494,20 @@ export class PaymentsService {
           if (!order || order.userId !== payment.userId || order.courseId !== payment.courseId ||
               decimalSarToMinor(payment.amount.toString()) !== order.externalMinor) throw new ConflictException('WALLET_FUNDING_MISMATCH');
           if (order.status !== 'FUNDED') {
-            if (!order.holdId || order.status !== 'RESERVED') throw new ConflictException('PAYMENT_UNDER_REVIEW');
-            await this.studentWallet.capture({ userId: payment.userId, holdId: order.holdId,
+            const hold = order.holdId ? await tx.studentWalletHold.findUnique({ where: { id: order.holdId } }) : null;
+            // Cash arrived but the wallet share is no longer held: never grant on half the money.
+            if (!hold || order.status !== 'RESERVED' || hold.status !== 'RESERVED') return null;
+            await this.studentWallet.capture({ userId: payment.userId, holdId: hold.id,
               businessKey: `order:${order.id}:capture`, sourceId: order.id, reason: `استخدام الرصيد في شراء معسكر: ${walletOrderTitle(order)}` }, tx);
             await tx.studentWalletOrder.update({ where: { id: order.id }, data: { status: 'FUNDED' } });
           }
           return tx.payment.update({ where: { id: payment.id }, data: paidData });
         })
       : await this.prisma.payment.update({ where: { id: payment.id }, data: paidData });
+    if (!updated) {
+      await this.walletSettlementReview(payment);
+      return payment;
+    }
     const saleAmount = await this.saleAmount(updated);
     let failed = false;
     const step = async (name: string, run: () => Promise<unknown>) => {
@@ -2649,6 +2735,89 @@ export class PaymentsService {
         this.logger.error(`تعذّر استكمال ${candidate.id}: ${String(error)}`);
       }
     }
+  }
+
+  /**
+   * Finality evidence for mixed wallet orders whose hold review is due.
+   *
+   * Reads the link and every attempt on it, records the verdict on the payment, settles a
+   * collected payment through the normal path, and escalates anything else. It **never
+   * releases** a hold: StreamPay documents no settlement bound, so a release needs an
+   * approved policy and a human. One worker database-wide.
+   */
+  @Cron(CronExpression.EVERY_10_MINUTES, { name: "wallet-hold-finality-review" })
+  async reviewWalletHolds(now: Date = new Date()): Promise<number> {
+    if (!this.studentWallet) return 0;
+    const run = await this.paymentLock.runSingleton("wallet-hold-finality-review", async () => {
+      const holds = await this.prisma.studentWalletHold.findMany({
+        where: { status: "RESERVED", nextReviewAt: { lte: now } }, orderBy: { nextReviewAt: "asc" }, take: 50,
+      });
+      let reviewed = 0;
+      for (const hold of holds) {
+        try { await this.reviewWalletHold(hold.id, now); reviewed++; }
+        catch (error) { this.logger.error(`wallet hold review failed ${hold.id}: ${String(error)}`); }
+      }
+      return reviewed;
+    });
+    return run.skipped ? 0 : run.result;
+  }
+
+  private async reviewWalletHold(holdId: string, now: Date): Promise<FinalityState | null> {
+    const later = (ms: number) => this.prisma.studentWalletHold.updateMany({
+      where: { id: holdId, status: "RESERVED" }, data: { nextReviewAt: new Date(now.getTime() + ms) },
+    });
+    const order = await this.prisma.studentWalletOrder.findUnique({ where: { holdId } });
+    const payment = order?.paymentId ? await this.prisma.payment.findUnique({ where: { id: order.paymentId } }) : null;
+    const gateway = payment ? this.providerFor(payment) : null;
+    if (!order || !payment) { await later(6 * 3_600_000); return null; }
+    if (payment.status === "PAID" || payment.status === "REFUNDED") {
+      // A settled payment with a still-reserved hold is a ledger inconsistency, not a finality question.
+      await this.escalateWalletHold(payment.id, holdId, "UNKNOWN", `الدفعة ${payment.status} والحجز ما زال قائماً`);
+      await later(6 * 3_600_000);
+      return "UNKNOWN";
+    }
+    let assessment: FinalityAssessment;
+    if (!payment.moyasarPaymentId || !gateway?.inspectPaymentLink || !gateway.listLinkPayments) {
+      // No provider link id: the creation response may have been lost after the link existed.
+      assessment = { state: "UNKNOWN", reason: "no provider link to inspect", closedAt: null, quietUntil: null };
+    } else {
+      const prior = (payment.metadata as { walletFinality?: { closedAt?: string | null } } | null)?.walletFinality;
+      try {
+        const [link, attempts] = await Promise.all([
+          gateway.inspectPaymentLink(payment.moyasarPaymentId), gateway.listLinkPayments(payment.moyasarPaymentId),
+        ]);
+        assessment = assessFinality({ link, payments: attempts, expectedMinor: order.externalMinor, now,
+          firstClosedAt: payment.linkDeactivatedAt ?? (prior?.closedAt ? new Date(prior.closedAt) : null) });
+      } catch (error) {
+        assessment = { state: "UNKNOWN", reason: `provider read failed: ${String(error).slice(0, 120)}`, closedAt: prior?.closedAt ?? null, quietUntil: null };
+      }
+    }
+    await this.paymentLock.run(payment.id, async () => {
+      const current = await this.prisma.payment.findUnique({ where: { id: payment.id } });
+      if (!current) return;
+      const metadata = (current.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
+      await this.prisma.payment.update({ where: { id: payment.id }, data: {
+        metadata: { ...metadata, walletFinality: { ...assessment, checkedAt: now.toISOString() } },
+      } });
+    });
+    if (assessment.state === "COLLECTED") await this.reconcileFromGateway(payment);
+    else if (assessment.state === "RELEASE_CANDIDATE")
+      await this.escalateWalletHold(payment.id, holdId, assessment.state,
+        "الرابط مغلق ولا تحصيل ولا محاولة جارية منذ أكثر من 24 ساعة. لا يُحرَّر الحجز تلقائياً: نهائية StreamPay غير موثّقة.");
+    else if (assessment.state === "UNKNOWN" || assessment.state === "REFUNDED")
+      await this.escalateWalletHold(payment.id, holdId, assessment.state, assessment.reason);
+    const quietLeft = assessment.quietUntil ? Date.parse(assessment.quietUntil) - now.getTime() : 0;
+    await later(assessment.state === "OPEN" || assessment.state === "IN_FLIGHT" ? 15 * 60_000
+      : assessment.state === "QUIET" ? Math.max(quietLeft, 15 * 60_000) : 6 * 3_600_000);
+    return assessment.state;
+  }
+
+  private async escalateWalletHold(paymentId: string, holdId: string, state: FinalityState, detail: string): Promise<void> {
+    await this.notifications.notifyAdmins({
+      type: "PAYMENT", title: "حجز محفظة يحتاج قراراً",
+      message: `حجز المحفظة للدفعة ${paymentId} (${state}): ${detail}`,
+      dedupeKey: `wallet-hold:${holdId}:${state}`, data: { paymentId, holdId, finality: state },
+    }).catch(() => undefined);
   }
 
   /**

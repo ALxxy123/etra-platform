@@ -759,3 +759,39 @@ describe('StreamPayProvider.fetchLinkPayment', () => {
     }
   });
 });
+
+describe('StreamPayProvider.listLinkPayments', () => {
+  const config = { STREAMPAY_API_KEY: 'key', STREAMPAY_API_SECRET: 'secret' };
+  const LINK = 'bbcae2b9-1c99-4e91-8525-d16cffa37720';
+
+  async function list(body: unknown) {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => body });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      return { result: await providerWith(config).listLinkPayments(LINK), fetchMock };
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }
+
+  it('returns every attempt on this link with its status and exact halalas, ignoring other links', async () => {
+    const { result, fetchMock } = await list({ data: [
+      { id: 'inv_1', payment_link_id: LINK, payments: [
+        { id: 'p1', current_status: 'FAILED', amount: '100.00' },
+        { id: 'p2', current_status: 'PROCESSING', amount: '100' },
+        { id: 'p3', amount: '100.005' },
+      ] },
+      { id: 'inv_2', payment_link_id: 'another-link', payments: [{ id: 'x', current_status: 'SUCCEEDED', amount: '100' }] },
+    ] });
+    expect(String(fetchMock.mock.calls[0]![0]).split('/api/v2')[1]).toBe(`/invoices?payment_link_id=${LINK}&include_payments=true&limit=100`);
+    expect(result).toEqual([
+      { id: 'p1', status: 'FAILED', amountMinor: 10_000n },
+      { id: 'p2', status: 'PROCESSING', amountMinor: 10_000n },
+      { id: 'p3', status: 'UNKNOWN', amountMinor: null },
+    ]);
+  });
+
+  it('an unexpected envelope is an error, never an empty (= no payment) list', async () => {
+    await expect(list({ items: [] })).rejects.toThrow('without data[]');
+  });
+});
