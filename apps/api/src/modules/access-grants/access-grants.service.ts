@@ -6,7 +6,7 @@ import {
   ConflictException,
   Optional,
 } from "@nestjs/common";
-import { Cron, CronExpression } from "@nestjs/schedule";
+import { Cron } from "@nestjs/schedule";
 import { randomUUID } from "node:crypto";
 import { Prisma, type AccessGrant } from "@prisma/client";
 import { PrismaService } from "../../database/prisma/prisma.service";
@@ -258,7 +258,7 @@ export class AccessGrantsService {
     }
   }
 
-  @Cron(CronExpression.EVERY_MINUTE, { name: "access-grant-reconciliation" })
+  @Cron("7 * * * * *", { name: "access-grant-reconciliation" })
   async retryPending(): Promise<void> {
     const grants = await this.prisma.accessGrant.findMany({
       where: { syncPending: true },

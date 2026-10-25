@@ -7,7 +7,7 @@ export class CertificateReconciliationService {
   private running = false;
   constructor(private readonly certificates: CertificatesService) {}
 
-  @Cron('0 * * * * *', { name: 'certificate-completion-reconciliation' })
+  @Cron('31 * * * * *', { name: 'certificate-completion-reconciliation' })
   async reconcile() {
     if (this.running) return;
     this.running = true;

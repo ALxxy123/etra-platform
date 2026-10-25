@@ -41,7 +41,7 @@ export class DiscordSyncScheduler {
   /** قابل للاستبدال في الاختبارات. */
   clock: () => number = () => Date.now();
 
-  @Cron('0 */10 * * * *', { name: 'discord-role-reconciliation' })
+  @Cron('13 */10 * * * *', { name: 'discord-role-reconciliation' })
   async reconcileAll(): Promise<void> {
     if (!this.api.isBotConfigured || this.running) return;
     this.running = true;

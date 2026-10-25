@@ -10,7 +10,7 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { Cron, CronExpression } from "@nestjs/schedule";
+import { Cron } from "@nestjs/schedule";
 import { PaymentLockService } from "./payment-lock.service";
 import type { Payment, PaymentStatus, Prisma, SubscriptionPlan } from "@prisma/client";
 import {
@@ -1765,7 +1765,7 @@ export class PaymentsService {
    * بعد رمز التحقق — سيناريو في قائمة اعتمادهم). بلا هذه المهمة تبقى معلّقة
    * والمال محجوز، ولا وصول.
    */
-  @Cron("0 */2 * * * *", { name: "tabby-reconciliation" })
+  @Cron("53 */2 * * * *", { name: "tabby-reconciliation" })
   async reconcileTabbyPending(): Promise<void> {
     if (!this.gateways?.tabbyEnabled()) return;
     const now = Date.now();
@@ -1820,12 +1820,12 @@ export class PaymentsService {
    * المبلغ، القفل، المنح، الفاتورة). `FAILED` مشمولة: المحاولة الفاشلة لا تُبطل
    * الرابط، والنجاح بعدها مال وصل.
    */
-  @Cron(CronExpression.EVERY_5_MINUTES, { name: "link-payment-reconciliation" })
+  @Cron("23 */5 * * * *", { name: "link-payment-reconciliation" })
   async reconcileRecentLinkPayments(now: Date = new Date()): Promise<number> {
     return this.reconcileLinkPayments("recent", now, LINK_RECONCILE_RECENT_MS);
   }
 
-  @Cron(CronExpression.EVERY_HOUR, { name: "link-payment-reconciliation-sweep" })
+  @Cron("33 20 * * * *", { name: "link-payment-reconciliation-sweep" })
   async reconcileOlderLinkPayments(now: Date = new Date()): Promise<number> {
     return this.reconcileLinkPayments("sweep", now, LINK_RECONCILE_SWEEP_MS, LINK_RECONCILE_RECENT_MS);
   }
@@ -2367,7 +2367,7 @@ export class PaymentsService {
       });
   }
 
-  @Cron(CronExpression.EVERY_MINUTE, { name: "payment-reconciliation" })
+  @Cron("43 * * * * *", { name: "payment-reconciliation" })
   async retryPendingSettlements(): Promise<void> {
     const candidates = await this.prisma.payment.findMany({
       where: {
@@ -2420,7 +2420,7 @@ export class PaymentsService {
    * عاملٌ واحد في كل لحظة على مستوى قاعدة البيانات (`runSingleton`)، و`off`
    * يوقف كل شيء: لا نداء للبوابة ولا تحرير.
    */
-  @Cron(CronExpression.EVERY_5_MINUTES, { name: "checkout-expiry" })
+  @Cron("37 */5 * * * *", { name: "checkout-expiry" })
   async expireStaleCheckouts(now: Date = new Date()): Promise<CheckoutJobResult> {
     const run = await this.paymentLock.runSingleton("checkout-lifecycle", () =>
       this.runCheckoutLifecycle(now),

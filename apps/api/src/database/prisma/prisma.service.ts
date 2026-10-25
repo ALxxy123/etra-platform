@@ -7,6 +7,7 @@ import {
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 import { databaseConnection } from '../database-tls';
+import { poolLimits, TRANSACTION_DEFAULTS } from '../pool-config';
 
 /**
  * PrismaService — نقطة الوصول الوحيدة لقاعدة البيانات.
@@ -30,12 +31,16 @@ export class PrismaService
           certificatePendingUploadedById: true,
         },
       },
-      adapter: new PrismaPg(
-        databaseConnection(
+      transactionOptions: { ...TRANSACTION_DEFAULTS },
+      adapter: new PrismaPg({
+        ...databaseConnection(
           process.env.DATABASE_URL,
           process.env.DATABASE_CA_CERT,
         ),
-      ),
+        ...poolLimits(),
+        // يظهر في pg_stat_activity فيُعرف مصدر كل اتصال.
+        application_name: 'etra-api',
+      }),
     });
   }
 

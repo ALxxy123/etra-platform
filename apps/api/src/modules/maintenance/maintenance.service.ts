@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../../database/prisma/prisma.service';
 
 /** كم يبقى التوكن المنتهي أو المُبطل قبل الحذف — نافذة تكفي لتحرّي إساءة الاستخدام */
@@ -17,7 +17,7 @@ export class MaintenanceService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  @Cron(CronExpression.EVERY_HOUR, { name: 'purge-expired-tokens' })
+  @Cron('17 35 * * * *', { name: 'purge-expired-tokens' })
   async purgeExpiredTokens(): Promise<void> {
     const now = Date.now();
     const refreshCutoff = new Date(now - REFRESH_GRACE_MS);

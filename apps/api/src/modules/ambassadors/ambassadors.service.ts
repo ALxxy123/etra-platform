@@ -7,7 +7,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
 import { randomBytes } from 'node:crypto';
 import type {
   AmbassadorEarning,
@@ -336,7 +336,7 @@ export class AmbassadorsService {
     return created;
   }
 
-  @Cron(CronExpression.EVERY_HOUR, { name: 'ambassador-earnings' })
+  @Cron('17 5 * * * *', { name: 'ambassador-earnings' })
   async finalizeOnSchedule(): Promise<void> {
     try {
       const created = await this.finalizeSettledPeriods();

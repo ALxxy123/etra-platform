@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { abandonedCheckoutEmail, riyadhTime } from '../mail/mail.templates';
@@ -43,7 +43,7 @@ export class AbandonedCheckoutService {
     private readonly config: ConfigService,
   ) {}
 
-  @Cron(CronExpression.EVERY_5_MINUTES, { name: 'abandoned-checkout-reminders' })
+  @Cron('11 */5 * * * *', { name: 'abandoned-checkout-reminders' })
   async remindAll(): Promise<number> {
     const now = Date.now();
     const candidates = await this.prisma.payment.findMany({

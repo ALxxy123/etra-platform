@@ -73,7 +73,7 @@ export class LifecycleScheduler {
     private readonly lifecycle: LifecycleService,
   ) {}
 
-  @Cron('0 */15 * * * *', { name: 'lifecycle-discovery' })
+  @Cron('41 */15 * * * *', { name: 'lifecycle-discovery' })
   async discover(now = new Date()): Promise<number> {
     if (this.lifecycle.mode === 'off' || this.running) return 0;
     this.running = true;

@@ -539,7 +539,7 @@ export class LessonVideosService {
 
   private cleanupRunning = false;
 
-  @Cron('0 */5 * * * *')
+  @Cron('29 */5 * * * *')
   async retryCleanup(): Promise<void> {
     if (!this.video.isConfigured || this.cleanupRunning) return;
     this.cleanupRunning = true;

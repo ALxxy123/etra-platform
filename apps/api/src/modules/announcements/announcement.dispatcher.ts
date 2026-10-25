@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, Logger } from "@nestjs/common";
-import { Cron, CronExpression } from "@nestjs/schedule";
+import { Cron } from "@nestjs/schedule";
 import type {
   Announcement,
   AnnouncementDeliveryStatus,
@@ -90,7 +90,7 @@ export class AnnouncementDispatcher {
   }
 
   /** ينشر ما حان موعده. المطالبة الذرّية في `publish` تمنع النشر المزدوج. */
-  @Cron(CronExpression.EVERY_MINUTE, { name: "announcement-scheduler" })
+  @Cron("19 * * * * *", { name: "announcement-scheduler" })
   async publishDue(now = new Date()): Promise<number> {
     if (this.scheduling) return 0;
     this.scheduling = true;
