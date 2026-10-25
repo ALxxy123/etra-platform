@@ -25,6 +25,12 @@ type Liabilities = {
 }
 type Reconciliation = { asOf: string; ledgerIntact: boolean; checks: { key: string; title: string; count: number; severity: string; sample: string[] }[] }
 
+type Activity = {
+  from: string; to: string; cashbackGrantedMinor: string; cashbackWithdrawnMinor: string
+  spentMinor: string; refundedToWalletMinor: string; adminCreditsMinor: string; adminDebitsMinor: string; netMinor: string
+  adminAdjustments: { source?: 'ADJUSTMENT' | 'GRANT'; kind: string; label: string; direction: string; count: number; amountMinor: string }[]
+}
+
 const FINALITY: Record<string, string> = {
   COLLECTED: 'محصَّل لدى البوابة', IN_FLIGHT: 'محاولة دفع جارية', OPEN: 'الرابط ما زال يقبل الدفع',
   QUIET: 'مغلق، داخل نافذة الانتظار', RELEASE_CANDIDATE: 'مرشّح للتحرير بموافقتين', REFUNDED: 'استرداد لدى البوابة', UNKNOWN: 'غير معروف، يبقى قيد المراجعة',
@@ -34,6 +40,31 @@ const REVIEW_STATUS: Record<string, string> = {
   PENDING: 'بانتظار موافقة ثانية', APPROVED: 'نُفّذ', REJECTED: 'مرفوض', EXPIRED: 'انتهت صلاحيته', EXECUTING: 'قيد التنفيذ', REVIEW: 'نتيجة غير معروفة، راجع البوابة',
 }
 const CATEGORY: Record<string, string> = { PROMOTIONAL: 'المكافآت', COMPENSATION: 'التعويضات', REFUND: 'الاسترجاعات' }
+
+function WalletPeriodActivity() {
+  const today = new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10)
+  const [period, setPeriod] = useState<{ from: string; to: string } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const activity = useBackendResource<Activity | null>({ path: period ? `/student-wallet/admin/reports/activity?from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}` : null, initial: null, isEmpty: value => value === null, errorMessage: 'تعذّر تحميل حركة الفترة.' })
+  function apply(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const from = new Date(`${String(form.get('from'))}T00:00:00+03:00`)
+    const lastDay = new Date(`${String(form.get('to'))}T00:00:00+03:00`)
+    const to = new Date(+lastDay + 86_400_000)
+    if (!Number.isFinite(+from) || !Number.isFinite(+to) || from >= to || +to - +from > 366 * 86_400_000) { setError('اختر فترة صالحة لا تتجاوز 366 يومًا.'); return }
+    setError(null); setPeriod({ from: from.toISOString(), to: to.toISOString() })
+  }
+  const fields: { key: keyof Pick<Activity, 'cashbackGrantedMinor' | 'cashbackWithdrawnMinor' | 'spentMinor' | 'refundedToWalletMinor' | 'adminCreditsMinor' | 'adminDebitsMinor' | 'netMinor'>; label: string }[] = [
+    { key: 'adminCreditsMinor', label: 'إضافات الإدارة' }, { key: 'adminDebitsMinor', label: 'خصومات الإدارة' },
+    { key: 'cashbackGrantedMinor', label: 'كاش باك ممنوح' }, { key: 'cashbackWithdrawnMinor', label: 'كاش باك معكوس وتسويات استرداده' },
+    { key: 'spentMinor', label: 'مصروف على مشتريات' }, { key: 'refundedToWalletMinor', label: 'معاد إلى المحفظة' }, { key: 'netMinor', label: 'صافي حركة الرصيد' },
+  ]
+  return <section className="etra-wallet-period-report" aria-labelledby="wallet-period-title"><h3 id="wallet-period-title">حركة المحفظة خلال فترة</h3><p className="etra-wallet-caption">حدد التواريخ بتوقيت الرياض. يشمل التقرير يوم النهاية كاملًا، وهو مستقل عن الأرصدة الحالية.</p><form className="etra-wallet-filters" onSubmit={apply}><label>من تاريخ<input name="from" type="date" defaultValue={`${today.slice(0, 7)}-01`} required /></label><label>إلى تاريخ<input name="to" type="date" defaultValue={today} required /></label><Button type="submit" variant="secondary">عرض حركة الفترة</Button></form>
+    {error && <p className="etra-admin-wallet-error" role="alert">{error}</p>}
+    {period && <DashboardResourceState state={activity} onRetry={activity.retry} emptyTitle="لا بيانات حركة للفترة">{data => data && <><dl className="etra-wallet-breakdown">{fields.map(field => <div key={field.key}><dt>{field.label}</dt><dd><WalletMoney value={data[field.key]} /></dd></div>)}</dl>{data.adminAdjustments.length > 0 && <div className="etra-wallet-table-wrap"><table className="etra-admin-wallet-table"><caption>الإضافات والتسويات الإدارية المنفذة</caption><thead><tr><th scope="col">النوع</th><th scope="col">المسار</th><th scope="col">الاتجاه</th><th scope="col">العمليات</th><th scope="col">المبلغ</th></tr></thead><tbody>{data.adminAdjustments.map(row => <tr key={`${row.source ?? 'ADJUSTMENT'}-${row.kind}-${row.direction}`}><td>{row.label}</td><td>{row.source === 'GRANT' ? 'منح جماعي' : 'تسوية فردية'}</td><td>{row.direction === 'CREDIT' ? 'إضافة' : 'خصم'}</td><td>{row.count}</td><td><WalletMoney value={row.amountMinor} /></td></tr>)}</tbody></table></div>}</>}</DashboardResourceState>}
+  </section>
+}
 
 /** One in-flight action per panel; a double click never sends twice. */
 function useAction(onDone: () => void) {
@@ -92,7 +123,7 @@ function RequestForm({ label, busy, onSubmit }: { label: string; busy: boolean; 
 export function WalletReportsPanel() {
   const liabilities = useBackendResource<Liabilities | null>({ path: '/student-wallet/admin/reports/liabilities', initial: null, isEmpty: value => value === null, errorMessage: 'تعذّر تحميل الالتزامات.' })
   const reconciliation = useBackendResource<Reconciliation | null>({ path: '/student-wallet/admin/reports/reconciliation', initial: null, isEmpty: value => value === null, errorMessage: 'تعذّر تحميل تقرير المطابقة.' })
-  return <Card className="etra-wallet-history"><h2>تقارير المحفظة</h2>
+  return <Card className="etra-wallet-history etra-wallet-admin-panel"><h2>تقارير المحفظة</h2>
     <p className="etra-wallet-caption">كل رقم مشتق من دفتر القيود مباشرة. الأرصدة لقطة لحظية؛ لا تمثل حركة فترة.</p>
     <DashboardResourceState state={liabilities} onRetry={liabilities.retry} emptyTitle="لا بيانات">{data => data && <>
       <dl className="etra-wallet-breakdown">
@@ -103,10 +134,11 @@ export function WalletReportsPanel() {
         <div><dt>مكافآت مصروفة ثم استُرد أصلها</dt><dd><WalletMoney value={data.rewardRecoveryMinor} /></dd></div>
         <div><dt>حجوزات غير محسومة</dt><dd>{data.unresolvedHolds.count} · <WalletMoney value={data.unresolvedHolds.amountMinor} /></dd></div>
       </dl>
-      <table className="etra-admin-wallet-table"><thead><tr><th>الفئة</th><th>متاح</th><th>محجوز</th><th>معلّق</th></tr></thead>
-        <tbody>{data.byCategory.map(row => <tr key={row.category}><td>{CATEGORY[row.category] ?? row.category}</td><td><WalletMoney value={row.availableMinor} /></td><td><WalletMoney value={row.reservedMinor} /></td><td><WalletMoney value={row.pendingMinor} /></td></tr>)}</tbody></table>
+      <div className="etra-wallet-table-wrap"><table className="etra-admin-wallet-table"><thead><tr><th>الفئة</th><th>متاح</th><th>محجوز</th><th>معلّق</th></tr></thead>
+        <tbody>{data.byCategory.map(row => <tr key={row.category}><td>{CATEGORY[row.category] ?? row.category}</td><td><WalletMoney value={row.availableMinor} /></td><td><WalletMoney value={row.reservedMinor} /></td><td><WalletMoney value={row.pendingMinor} /></td></tr>)}</tbody></table></div>
       <p className="etra-wallet-caption">{data.walletsWithBalance} من {data.walletCount} محفظة برصيد · كما في {walletDate(data.asOf, true)}</p>
     </>}</DashboardResourceState>
+    <WalletPeriodActivity />
     <h3>مطابقة الدفتر</h3>
     <DashboardResourceState state={reconciliation} onRetry={reconciliation.retry} emptyTitle="لا بيانات">{data => data && <>
       <p role="status" className={data.ledgerIntact ? 'etra-wallet-caption' : 'etra-admin-wallet-error'}>{data.ledgerIntact ? 'الدفتر متطابق: لا فروق في الأرصدة أو القيود.' : 'يوجد خلل في سلامة الدفتر. راجع البنود أدناه قبل أي حركة.'}</p>

@@ -33,6 +33,8 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
   let ownerToken = '';
 
   const PRICE_MINOR = '40000';
+  // Wallet requesters and approvers are staff; only ADMIN holds wallet permissions.
+  const staff = async () => prisma.user.update({ where: { id: (await user()).id }, data: { role: 'ADMIN' } });
   const user = () => prisma.user.create({ data: { email: `${randomUUID()}@wallet.test`, fullName: 'Wallet buyer', status: 'ACTIVE' } });
   const setting = (key: string, value: unknown) => prisma.setting.upsert({
     where: { key }, create: { key, value: value as never, group: key.split('.')[0]! }, update: { value: value as never },
@@ -45,7 +47,7 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
     status: 'PUBLISHED', deliveryMode: 'RECORDED', mentorId,
   } });
   const grant = async (userId: string, amountMinor: string) => {
-    const [requester, approver] = await Promise.all([user(), user()]);
+    const [requester, approver] = await Promise.all([staff(), staff()]);
     const adjustment = await wallet.requestAdjustment(requester.id, randomUUID(), {
       userId, amountMinor, direction: 'CREDIT', category: 'PROMOTIONAL', kind: 'GIFT', reason: 'Reviewed checkout test award', reference: randomUUID(),
     });
@@ -403,6 +405,44 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
       expect(await journals(buyer.id, 'REFUND')).toBe(1);
       expect(refundAtGateway).not.toHaveBeenCalled();
     });
+  });
+
+  it('keeps cashback pending while its LIVE bootcamp is still refundable, then matures once it starts', async () => {
+    await flags({ mixedSpendEnabled: true, providerFinalityVerified: true, cashbackEnabled: true });
+    await setting('studentWallet.cashbackRateBps', 500);
+    await setting('studentWallet.cashbackCapMinor', '100000');
+    const buyer = await user();
+    const camp = await prisma.course.create({ data: { title: 'Live wallet camp', slug: `live-wallet-${randomUUID()}`, price: 400, isFree: false,
+      status: 'PUBLISHED', kind: 'BOOTCAMP', deliveryMode: 'LIVE', mentorId, startsAt: new Date(Date.now() + 30 * 86_400_000), endsAt: new Date(Date.now() + 60 * 86_400_000) } });
+    await grant(buyer.id, '30000');
+    const { payment } = await buy(buyer.id, camp.id);
+    await paidWebhook(payment);
+    const due = async () => {
+      const lot = await prisma.studentWalletLot.findFirstOrThrow({ where: { sourceId: `payment:${payment.id}:cashback` } });
+      await prisma.studentWalletLot.update({ where: { id: lot.id }, data: { availableAt: new Date(Date.now() - 1000) } });
+      await wallet.maturePendingLot(lot.id);
+      return prisma.studentWalletLot.findUniqueOrThrow({ where: { id: lot.id } });
+    };
+    // Postponed or not yet started: the purchase is still refundable, so the reward waits a day.
+    expect((await due()).availableAt.getTime()).toBeGreaterThan(Date.now());
+    expect(await balance(buyer.id)).toMatchObject({ pendingMinor: '500', availableMinor: '0' });
+    await prisma.course.update({ where: { id: camp.id }, data: { startsAt: new Date(Date.now() - 86_400_000) } });
+    await due();
+    expect(await balance(buyer.id)).toMatchObject({ pendingMinor: '0', availableMinor: '500' });
+  });
+
+  it('forfeits cashback once when it can no longer be paid at settlement, instead of retrying forever', async () => {
+    const buyer = await user();
+    await flags({ cashbackEnabled: false });
+    const sourceId = `payment:${randomUUID()}:cashback`;
+    const award = () => wallet.awardCashback({ userId: buyer.id, sourceId, businessKey: sourceId, eligibleExternalMinor: '10000', rateBps: 500,
+      reason: 'كاش باك اختبار', availableAt: new Date(Date.now() + 7 * 86_400_000) });
+    expect(await award()).toBeNull();
+    await flags({ cashbackEnabled: true });
+    // Turning cashback back on later never pays an old purchase at its stale rate.
+    expect(await award()).toBeNull();
+    expect(await prisma.studentWalletAudit.count({ where: { userId: buyer.id, action: 'CASHBACK_FORFEITED' } })).toBe(1);
+    expect(await balance(buyer.id)).toMatchObject({ pendingMinor: '0', availableMinor: '0' });
   });
 
   it('matures cashback normally while the purchase still stands', async () => {

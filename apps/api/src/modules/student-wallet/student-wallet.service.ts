@@ -1,9 +1,12 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import { Prisma, type StudentWalletJournal } from '@prisma/client';
+import { PERMISSIONS, ROLE_PERMISSIONS } from '@etra/constants';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { cumulativeCashbackReversal } from '../payments/wallet-funding';
+import { evaluateBootcamp } from '../courses/bootcamp-status';
 import { KeyedQueue } from './keyed-queue';
+import { adjustmentBudgetUsed, DAILY_ADJUSTMENT_LIMIT_MINOR } from './student-wallet-grant-budget';
 import { ADJUSTMENT_LABELS, JOURNAL_LABELS, adjustmentCategoryAllowed, minor, cashbackMinor, type AdjustmentKind, type AmountCommand, type HoldCommand, type WalletCategory, type WalletCommand, type WalletHistoryQuery, type WalletResult, type WalletTx } from './student-wallet.types';
 
 type Category = WalletCategory | 'PLATFORM';
@@ -58,6 +61,13 @@ export class StudentWalletService {
     const rows = await tx.setting.findMany({ where: { key: { startsWith: 'studentWallet.' } } });
     const values = new Map(rows.map(row => [row.key.slice(14), row.value]));
     return this.capabilitiesFromValues(userId, values);
+  }
+
+  /** Students who can currently see their wallet; one settings read for the whole batch. */
+  async visibleUserIds(userIds: string[]) {
+    const rows = await this.prisma.setting.findMany({ where: { key: { startsWith: 'studentWallet.' } } });
+    const values = new Map(rows.map(row => [row.key.slice(14), row.value]));
+    return new Set(userIds.filter(id => this.capabilitiesFromValues(id, values).visible));
   }
 
   private capabilitiesFromValues(userId: string, values: Map<string, Prisma.JsonValue>) {
@@ -240,9 +250,26 @@ export class StudentWalletService {
     let amount: bigint; try { amount = cashbackMinor(command.eligibleExternalMinor, command.rateBps, command.capMinor); } catch { throw new BadRequestException('INVALID_CASHBACK'); }
     if (!amount) return null;
     return this.transaction(async client => {
+      // Settlement needs a final outcome. An award that can no longer be paid (kill switch,
+      // rollout, frozen wallet, inactive account) is recorded as forfeited once, instead of
+      // failing settlement into an endless retry and paying later at a stale rate.
+      const forfeited = () => client.studentWalletAudit.findFirst({ where: { userId: command.userId, action: 'CASHBACK_FORFEITED', data: { path: ['sourceId'], equals: command.sourceId } } });
+      const forfeit = async (cause: string) => {
+        if (!await forfeited()) await client.studentWalletAudit.create({ data: { userId: command.userId, action: 'CASHBACK_FORFEITED',
+          reason: 'لم تُمنح مكافأة الشراء لأن شروط المنح لم تكن متاحة عند تسوية الدفع', data: { sourceId: command.sourceId, amountMinor: amount.toString(), cause } } });
+        return null;
+      };
+      if (await forfeited()) return null;
+      const owner = await client.user.findUnique({ where: { id: command.userId }, select: { status: true, deletedAt: true } });
+      if (!owner || owner.deletedAt || owner.status !== 'ACTIVE') return forfeit('OWNER_INACTIVE');
       const wallet = await this.lock(command.userId, client);
       const existing = await client.studentWalletCashbackAward.findUnique({ where: { walletId_sourceId: { walletId: wallet.id, sourceId: command.sourceId } } });
       if (existing?.status === 'REVERSED') return null;
+      if (!existing) {
+        const flags = await this.capabilities(command.userId, client);
+        if (!flags.cashbackEnabled || !flags.creditsEnabled) return forfeit('CASHBACK_DISABLED');
+        if (wallet.status !== 'ACTIVE') return forfeit(`WALLET_${wallet.status}`);
+      }
       if (existing) {
         if (existing.eligibleExternalMinor !== this.amount(command.eligibleExternalMinor, true) || existing.rateBps !== command.rateBps || existing.amountMinor !== amount)
           throw new ConflictException('IDEMPOTENCY_CONFLICT');
@@ -320,6 +347,19 @@ export class StudentWalletService {
     }, tx, command.userId);
   }
 
+  /**
+   * Mirrors PaymentsService.refundGate, read live: a postponed bootcamp, or one without a start
+   * date, stays refundable, so its cashback must not become spendable yet. Otherwise the
+   * student could spend the reward, then refund the purchase and leave an unrecoverable gap.
+   */
+  private async stillRefundable(payment: { courseId: string | null }, tx: WalletTx) {
+    // Other purchases are refundable for REFUND_WINDOW_DAYS (3) after payment, while cashback is
+    // held at least 7 days (catalog minimum), so only a LIVE bootcamp can still be refundable here.
+    const course = payment.courseId ? await tx.course.findFirst({ where: { id: payment.courseId, deletedAt: null },
+      select: { kind: true, deliveryMode: true, startsAt: true, endsAt: true, enrollmentClosesAt: true, seats: true } }) : null;
+    return course?.kind === 'BOOTCAMP' && course.deliveryMode === 'LIVE' && evaluateBootcamp(course, 0).refundable;
+  }
+
   async maturePendingLot(lotId: string) {
     const owner = await this.prisma.studentWalletLot.findUnique({ where: { id: lotId }, select: { wallet: { select: { userId: true } } } });
     if (!owner) return;
@@ -334,9 +374,9 @@ export class StudentWalletService {
       // award, freezes it for a day. A synchronized partial refund has already reduced it.
       const source = /^payment:([0-9a-f-]{36}):cashback$/.exec(lot.sourceId)?.[1];
       if (source) {
-        const payment = await tx.payment.findUnique({ where: { id: source }, select: { status: true, metadata: true } });
+        const payment = await tx.payment.findUnique({ where: { id: source }, select: { status: true, metadata: true, courseId: true } });
         const flags = (payment?.metadata ?? {}) as Record<string, unknown>;
-        if (payment?.status !== 'PAID' || flags.gatewayRefundSyncNeededAt || flags.walletSettlementReviewAt) {
+        if (payment?.status !== 'PAID' || flags.gatewayRefundSyncNeededAt || flags.walletSettlementReviewAt || await this.stillRefundable(payment, tx)) {
           await tx.studentWalletLot.update({ where: { id: lot.id }, data: { availableAt: new Date(Date.now() + 86_400_000) } });
           return;
         }
@@ -460,6 +500,8 @@ export class StudentWalletService {
     if (!(input.kind in ADJUSTMENT_LABELS) || (input.direction === 'DEBIT' && input.kind !== 'SETTLEMENT') || !adjustmentCategoryAllowed(input.kind, input.category))
       throw new BadRequestException('INVALID_ADJUSTMENT_KIND');
     return this.transaction(async tx => {
+      // Checked before lock(), which would otherwise create a wallet for any account.
+      await this.assertAdjustmentTarget(input.userId, input.direction, tx);
       await this.lock(input.userId, tx); const fingerprint = digest({ actorId, input });
       const previous = await tx.studentWalletAdjustment.findUnique({ where: { businessKey } });
       if (previous) { if (previous.fingerprint !== fingerprint) throw new ConflictException('IDEMPOTENCY_CONFLICT'); return this.adjustmentDto(previous); }
@@ -470,6 +512,23 @@ export class StudentWalletService {
   }
 
   private adjustmentDto<T extends { amountMinor: bigint }>(row: T) { return { ...row, amountMinor: row.amountMinor.toString() }; }
+
+  /** Manual balance changes are for student accounts only. A credit also needs an active
+   * account; a corrective debit may settle a suspended student's balance. FOR SHARE holds
+   * the row until commit so a concurrent promotion cannot slip in between check and posting. */
+  private async assertAdjustmentTarget(userId: string, direction: string, tx: WalletTx) {
+    const rows = await tx.$queryRaw<Array<{ status: string }>>`SELECT status::text AS status FROM users
+      WHERE id=${userId}::uuid AND role='STUDENT' AND "deletedAt" IS NULL FOR SHARE`;
+    if (!rows.length || (direction === 'CREDIT' && rows[0]!.status !== 'ACTIVE')) throw new ForbiddenException('ADJUSTMENT_INELIGIBLE_RECIPIENT');
+  }
+
+  /** The requester's authority is re-checked at approval, as campaigns do. */
+  private async assertActiveRequester(requesterId: string, direction: string, tx: WalletTx) {
+    const requester = await tx.user.findUnique({ where: { id: requesterId }, select: { role: true, status: true, deletedAt: true } });
+    const permission = direction === 'CREDIT' ? PERMISSIONS.WALLET_CREDIT : PERMISSIONS.WALLET_DEBIT;
+    if (!requester || requester.deletedAt || requester.status !== 'ACTIVE' || !ROLE_PERMISSIONS[requester.role]?.includes(permission))
+      throw new ForbiddenException('REQUESTER_NO_LONGER_AUTHORIZED');
+  }
 
   async approveAdjustment(actorId: string, id: string) {
     const owner = await this.prisma.studentWalletAdjustment.findUnique({ where: { id }, select: { userId: true } });
@@ -488,10 +547,10 @@ export class StudentWalletService {
       if (request.status !== 'PENDING' || request.expiresAt < new Date()) throw new ConflictException('ADJUSTMENT_EXPIRED');
       // All manual changes require an independent approver. Above 1000 SAR is deferred until step-up exists.
       if (request.amountMinor > 100_000n) throw new ForbiddenException('SENIOR_STEP_UP_REQUIRED');
+      await this.assertAdjustmentTarget(request.userId, request.direction, tx);
+      await this.assertActiveRequester(request.requestedById, request.direction, tx);
       // Calendar day in Asia/Riyadh (UTC+3, no DST).
-      const day = new Date(Date.now() + 3 * 3_600_000); day.setUTCHours(0, 0, 0, 0); day.setTime(+day - 3 * 3_600_000);
-      const total = await tx.studentWalletAdjustment.aggregate({ where: { requestedById: request.requestedById, status: 'APPROVED', approvedAt: { gte: day } }, _sum: { amountMinor: true } });
-      if ((total._sum.amountMinor ?? 0n) + request.amountMinor > 50_000n) throw new ForbiddenException('DAILY_ADJUSTMENT_LIMIT');
+      if (await adjustmentBudgetUsed(tx, request.requestedById) + request.amountMinor > DAILY_ADJUSTMENT_LIMIT_MINOR) throw new ForbiddenException('DAILY_ADJUSTMENT_LIMIT');
       const command = { userId: request.userId, amountMinor: request.amountMinor, businessKey: `adjustment:${id}`, sourceId: id,
         reason: ADJUSTMENT_LABELS[request.kind as AdjustmentKind] ?? JOURNAL_LABELS[`ADJUSTMENT_${request.direction}`] };
       const result = request.direction === 'CREDIT'
@@ -504,6 +563,25 @@ export class StudentWalletService {
   }
 
   async adjustments(userId?: string) { const items = await this.prisma.studentWalletAdjustment.findMany({ where: userId ? { userId } : {}, orderBy: { createdAt: 'desc' }, take: 50 }); return { items: items.map(row => this.adjustmentDto(row)), nextCursor: null }; }
+
+  /** Internal delivery boundary. Only an independently approved immutable snapshot
+   * may reach the existing credit ledger; this is not an unrestricted credit API.
+   */
+  async creditApprovedGrant(grantId: string, userId: string, tx: WalletTx) {
+    const grant = await tx.studentWalletGrant.findUniqueOrThrow({ where: { id: grantId } });
+    const recipient = await tx.studentWalletGrantRecipient.findUnique({ where: { grantId_userId: { grantId, userId } } });
+    if (!grant.approvedAt || !grant.approvedById || !recipient || grant.requestedById === userId || grant.approvedById === userId || grant.approvedById === grant.requestedById)
+      throw new ForbiddenException('INDEPENDENT_APPROVAL_REQUIRED');
+    await this.lock(userId, tx);
+    // Profile writers do not take the wallet advisory lock. Hold the user row until
+    // credit commits, so promotion/deactivation cannot race the role eligibility check.
+    const student = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM users WHERE id=${userId}::uuid
+      AND role='STUDENT' AND status='ACTIVE' AND "deletedAt" IS NULL FOR SHARE`;
+    if (!student.length) throw new ForbiddenException('GRANT_INELIGIBLE_RECIPIENT');
+    return this.credit({ userId, amountMinor: grant.amountMinor, businessKey: `grant:${grantId}:${userId}`, sourceId: grantId,
+      reason: ADJUSTMENT_LABELS[grant.kind as AdjustmentKind] }, grant.kind === 'COMPENSATION' ? 'COMPENSATION' : 'PROMOTIONAL',
+    'ADJUSTMENT_CREDIT', new Date(0), grant.approvedById, tx);
+  }
 
   async listWallets(query: WalletHistoryQuery = {}) {
     const limit = Math.min(query.limit ?? 20, 50);
@@ -541,6 +619,8 @@ export class StudentWalletService {
 
   async setStatus(actorId: string, userId: string, status: 'ACTIVE' | 'FROZEN', reason: string) {
     return this.transaction(async tx => {
+      // Freezing a student without a wallet creates a frozen one; never a wallet for staff.
+      if (!await tx.studentWallet.findUnique({ where: { userId }, select: { id: true } })) await this.assertAdjustmentTarget(userId, 'DEBIT', tx);
       const wallet = await this.lock(userId, tx);
       if (status === 'ACTIVE') {
         const check = await this.reconcile(userId, tx);

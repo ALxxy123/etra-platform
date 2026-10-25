@@ -3980,6 +3980,7 @@ model StudentWalletAudit {
   data Json
   createdAt DateTime @default(now())
   @@index([userId, createdAt])
+  @@index([action, createdAt])
   @@map("student_wallet_audit")
 }
 model StudentWalletReconciliation {
@@ -4053,6 +4054,52 @@ model StudentWalletCashbackAward {
   @@unique([walletId, sourceId])
   @@map("student_wallet_cashback_awards")
 }
+/// Independently approved credit campaign over an immutable recipient snapshot.
+/// DRAFT|PENDING|APPROVED|PROCESSING|COMPLETED|REVIEW|CANCELLED|CLOSED
+model StudentWalletGrant {
+  id String @id @default(uuid()) @db.Uuid
+  requestedById String @db.Uuid
+  approvedById String? @db.Uuid
+  businessKey String? @unique
+  fingerprint String
+  audience String
+  amountMinor BigInt
+  totalMinor BigInt
+  recipientCount Int
+  excludedCount Int @default(0)
+  kind String
+  reason String
+  reference String
+  status String @default("DRAFT")
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  approvedAt DateTime?
+  lastError String?
+  cancelledById String? @db.Uuid
+  cancelledAt DateTime?
+  cancelReason String?
+  recipients StudentWalletGrantRecipient[]
+  @@index([requestedById, approvedAt])
+  @@index([status, createdAt])
+  @@map("student_wallet_grants")
+}
+
+model StudentWalletGrantRecipient {
+  id String @id @default(uuid()) @db.Uuid
+  grantId String @db.Uuid
+  grant StudentWalletGrant @relation(fields: [grantId], references: [id], onDelete: Restrict)
+  userId String @db.Uuid
+  fullName String
+  email String
+  status String @default("PENDING")
+  journalId String? @unique @db.Uuid
+  completedAt DateTime?
+  lastError String?
+  @@unique([grantId, userId])
+  @@index([grantId, status, id])
+  @@map("student_wallet_grant_recipients")
+}
+
 /// Two-person decisions on money the system will not move by itself: releasing a mixed-order
 /// hold, or refunding an external payment that arrived after its hold was released.
 model StudentWalletReview {

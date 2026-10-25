@@ -26,6 +26,8 @@ describeE2E('wallet hold release and late-payment refund reviews (database)', ()
   let refundAtGateway: MockInstance<IPaymentProvider['refund']>;
   let alice: AuthUser; let bob: AuthUser; let carol: AuthUser;
 
+  // Wallet requesters and approvers are staff; only ADMIN holds wallet permissions.
+  const staff = async () => prisma.user.update({ where: { id: (await user()).id }, data: { role: 'ADMIN' } });
   const user = (role: 'STUDENT' | 'ADMIN' = 'STUDENT') =>
     prisma.user.create({ data: { email: `${randomUUID()}@review.test`, fullName: `Review ${role}`, role, status: 'ACTIVE' } });
   const asActor = (row: User): AuthUser => ({ id: row.id, email: row.email, role: row.role } as AuthUser);
@@ -33,7 +35,7 @@ describeE2E('wallet hold release and late-payment refund reviews (database)', ()
     where: { key }, create: { key, value: value as never, group: 'studentWallet' }, update: { value: value as never },
   });
   const grant = async (userId: string, amountMinor: string) => {
-    const [requester, approver] = await Promise.all([user(), user()]);
+    const [requester, approver] = await Promise.all([staff(), staff()]);
     const request = await wallet.requestAdjustment(requester.id, randomUUID(), {
       userId, amountMinor, direction: 'CREDIT', category: 'PROMOTIONAL', kind: 'GIFT', reason: 'Review test funding', reference: randomUUID(),
     });

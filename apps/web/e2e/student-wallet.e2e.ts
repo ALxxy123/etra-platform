@@ -61,6 +61,16 @@ test('student Premium wallet displays real contract data in RTL and hides all am
   const logoBox = await logo.boundingBox()
   expect(logoBox!.width).toBeGreaterThan(logoBox!.height * 2)
   await expect(card.locator('bdi')).toHaveText('1,250.50')
+  // Bank-card dressing: chip, cardholder and ETRA mark; never a card number.
+  await expect(card.locator('.etra-wallet-chip')).toBeVisible()
+  await expect(card.locator('.etra-wallet-mark')).toBeVisible()
+  await expect(card.locator('.etra-wallet-premium__bottom b')).not.toBeEmpty()
+  await expect(card).not.toContainText(/\d{4}\s?\d{4}/)
+  const cardBox = (await card.boundingBox())!
+  expect(Math.abs(cardBox.width / cardBox.height - 1.586)).toBeLessThan(0.05)
+  await page.evaluate(() => document.fonts.ready)
+  await mkdir('output/playwright', { recursive: true })
+  await card.screenshot({ path: `output/playwright/wallet-card-${testInfo.project.name}.png` })
   await expect(page.locator('.etra-student-wallet')).toHaveAttribute('dir', 'rtl')
   await expect(page.getByRole('button', { name: /مكافأة إكمال المعسكر/ })).toBeVisible()
   await expect(page.getByRole('link', { name: 'استخدم رصيدك في المعسكرات' })).toHaveCount(0)
@@ -282,9 +292,11 @@ test('admin sees ledger-derived reports and requests a hold release with a writt
   await signIn(context, 'ADMIN')
   const calls = await opsApi(context)
   await page.goto('/admin/wallet')
+  await page.getByRole('tab', { name: 'التقارير', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'تقارير المحفظة' })).toBeVisible()
   await expect(page.getByText('الدفتر متطابق: لا فروق في الأرصدة أو القيود.')).toBeVisible()
   await expect(page.getByText('دفع خارجي متأخر بانتظار قرار: 1')).toBeVisible()
+  await page.getByRole('tab', { name: 'مراجعات الدفع', exact: true }).click()
   await expect(page.getByText('مرشّح للتحرير بموافقتين')).toBeVisible()
   await expect(page.getByText('اليقين: متوسط', { exact: false })).toBeVisible()
   await page.getByLabel('السبب والدليل').fill('الرابط مغلق منذ 30 ساعة ولا تحصيل')
@@ -303,6 +315,7 @@ test('a second admin approves with a note; the requester cannot approve their ow
     reason: 'طلب من موظف آخر', decisionNote: null, createdAt: summary.asOf, expiresAt: '2099-01-01T00:00:00Z' }
   const calls = await opsApi(context, [pending])
   await page.goto('/admin/wallet')
+  await page.getByRole('tab', { name: 'مراجعات الدفع', exact: true }).click()
   const approve = page.getByRole('button', { name: 'اعتماد التحرير' })
   await expect(approve).toBeDisabled()
   await page.getByLabel('ملاحظة القرار').fill('تحققت من الدليل بنفسي')
@@ -316,6 +329,25 @@ test('the requester sees their own pending request as not approvable', async ({ 
   await opsApi(context, [{ id: 'review-2', kind: 'HOLD_RELEASE', status: 'PENDING', requestedById: 'admin-fixture', decidedById: null,
     reason: 'طلبي أنا', decisionNote: null, createdAt: summary.asOf, expiresAt: '2099-01-01T00:00:00Z' }])
   await page.goto('/admin/wallet')
+  await page.getByRole('tab', { name: 'مراجعات الدفع', exact: true }).click()
   await expect(page.getByText('لا يمكنك اعتماد طلب أنشأته بنفسك.', { exact: false }).first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'اعتماد التحرير' })).toHaveCount(0)
+})
+
+test('a frozen wallet says so on the card itself and offers no spending', async ({ page, context }, testInfo) => {
+  await signIn(context, 'STUDENT')
+  await mockApi(context, ({ path }) => {
+    if (path === '/student-wallet/capabilities') return { ...capabilities, visible: true, spendEnabled: true }
+    if (path === '/student-wallet/me') return { ...summary, status: 'FROZEN', featureCapabilities: { ...summary.featureCapabilities, spendEnabled: true } }
+    if (path === '/student-wallet/me/transactions') return { items: [], nextCursor: null }
+    return studentResponse(path)
+  })
+  await page.goto('/student/wallet')
+  const card = page.getByRole('group', { name: 'بطاقة محفظة إترا Premium' })
+  await expect(card.getByText('مجمّدة', { exact: true })).toBeVisible()
+  await expect(card).toHaveClass(/is-inactive/)
+  await expect(page.getByText('محفظتك مجمّدة مؤقتًا', { exact: false })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'استخدم رصيدك في المعسكرات' })).toHaveCount(0)
+  await page.evaluate(() => document.fonts.ready)
+  await card.screenshot({ path: `output/playwright/wallet-card-frozen-${testInfo.project.name}.png` })
 })

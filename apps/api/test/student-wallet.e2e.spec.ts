@@ -23,6 +23,8 @@ describeE2E('student wallet financial invariants and authorization (database)', 
   let ownerToken: string;
   let otherToken: string;
 
+  // Wallet requesters and approvers are staff; only ADMIN holds wallet permissions.
+  const staff = async () => prisma.user.update({ where: { id: (await user()).id }, data: { role: 'ADMIN' } });
   const user = () => prisma.user.create({ data: {
     email: `${randomUUID()}@wallet.test`, fullName: 'Wallet integration student', status: 'ACTIVE',
   } });
@@ -39,7 +41,7 @@ describeE2E('student wallet financial invariants and authorization (database)', 
     rateBps: 10_000, availableAt: new Date(0), reason: 'Verified external test payment',
   });
   const grant = async (userId: string, amountMinor: string, category: 'PROMOTIONAL' | 'COMPENSATION' = 'PROMOTIONAL') => {
-    const [requester, approver] = await Promise.all([user(), user()]);
+    const [requester, approver] = await Promise.all([staff(), staff()]);
     const adjustment = await wallet.requestAdjustment(requester.id, randomUUID(), {
       userId, amountMinor, direction: 'CREDIT', category, kind: category === 'COMPENSATION' ? 'COMPENSATION' : 'GIFT',
       reason: 'Independent reviewed test award', reference: randomUUID(),
@@ -135,7 +137,8 @@ describeE2E('student wallet financial invariants and authorization (database)', 
     const hold = await wallet.reserve(command(student.id, '3000'));
     await flag('creditsEnabled', false);
     await flag('spendEnabled', false);
-    await expect(cashback(student.id, '1')).rejects.toThrow('DISABLED');
+    // Settlement must finish: an award that cannot be paid is forfeited (audited), never an endless retry.
+    expect(await cashback(student.id, '1')).toBeNull();
     await expect(wallet.spend(command(student.id, '1'))).rejects.toThrow('DISABLED');
     expect(await summary(student.id)).toMatchObject({ availableMinor: '7000', reservedMinor: '3000' });
     await wallet.capture({ userId: student.id, holdId: hold.holdId!, sourceId: randomUUID(), businessKey: randomUUID() });
@@ -159,7 +162,7 @@ describeE2E('student wallet financial invariants and authorization (database)', 
     const held = await wallet.reserve(command(student.id, '200'));
     await prisma.studentWallet.update({ where: { userId: student.id }, data: { status: 'FROZEN' } });
     await expect(wallet.spend(command(student.id, '1'))).rejects.toThrow('WALLET_FROZEN');
-    await expect(cashback(student.id, '1')).rejects.toThrow('WALLET_FROZEN');
+    expect(await cashback(student.id, '1')).toBeNull();
     expect(await wallet.getSummary(student.id)).toMatchObject({ status: 'FROZEN', availableMinor: '800', reservedMinor: '200' });
     await wallet.release({ userId: student.id, holdId: held.holdId!, sourceId: randomUUID(), businessKey: randomUUID(), finalityConfirmed: true });
     expect(await wallet.getSummary(student.id)).toMatchObject({ status: 'FROZEN', availableMinor: '1000', reservedMinor: '0' });
@@ -203,7 +206,7 @@ describeE2E('student wallet financial invariants and authorization (database)', 
   });
 
   it('enforces independent adjustment approval and atomically applies a simultaneous daily limit', async () => {
-    const [student, requester, approver] = await Promise.all([user(), user(), user()]);
+    const [student, requester, approver] = await Promise.all([user(), staff(), staff()]);
     const make = (amountMinor: string) => wallet.requestAdjustment(requester.id, randomUUID(), {
       userId: student.id, amountMinor, direction: 'CREDIT', category: 'COMPENSATION', kind: 'COMPENSATION', reason: 'Reviewed compensation', reference: randomUUID(),
     });
@@ -216,7 +219,7 @@ describeE2E('student wallet financial invariants and authorization (database)', 
   });
 
   it('applies one requester daily limit across different students approved in parallel', async () => {
-    const [first, second, requester, approver] = await Promise.all([user(), user(), user(), user()]);
+    const [first, second, requester, approver] = await Promise.all([user(), user(), staff(), staff()]);
     const make = (userId: string) => wallet.requestAdjustment(requester.id, randomUUID(), {
       userId, amountMinor: '30000', direction: 'CREDIT', category: 'COMPENSATION', kind: 'COMPENSATION', reason: 'Reviewed compensation', reference: randomUUID(),
     });
@@ -230,7 +233,7 @@ describeE2E('student wallet financial invariants and authorization (database)', 
   });
 
   it('records a single approval when the same adjustment is approved twice in parallel', async () => {
-    const [student, requester, a, b] = await Promise.all([user(), user(), user(), user()]);
+    const [student, requester, a, b] = await Promise.all([user(), staff(), staff(), staff()]);
     const request = await wallet.requestAdjustment(requester.id, randomUUID(), {
       userId: student.id, amountMinor: '500', direction: 'CREDIT', category: 'PROMOTIONAL', kind: 'GIFT', reason: 'Reviewed promotional grant', reference: randomUUID(),
     });
@@ -240,7 +243,7 @@ describeE2E('student wallet financial invariants and authorization (database)', 
   });
 
   it('prevents self-awards, unsupported external refund credits and debit overdrafts on approval', async () => {
-    const [student, requester, approver] = await Promise.all([user(), user(), user()]);
+    const [student, requester, approver] = await Promise.all([user(), staff(), staff()]);
     const input = { userId: student.id, amountMinor: '100', direction: 'CREDIT' as const, category: 'PROMOTIONAL' as const, kind: 'GIFT' as const, reason: 'Explicit review reason', reference: randomUUID() };
     await expect(wallet.requestAdjustment(student.id, randomUUID(), input)).rejects.toThrow('SELF_AWARD_FORBIDDEN');
     await expect(wallet.requestAdjustment(requester.id, randomUUID(), { ...input, category: 'REFUND' })).rejects.toThrow('EXTERNAL_REFUND_TO_WALLET_DISABLED');
@@ -253,7 +256,7 @@ describeE2E('student wallet financial invariants and authorization (database)', 
   });
 
   it('requires independent policy approval and prevents generic settings from bypassing wallet controls', async () => {
-    const [requester, approver, student] = await Promise.all([user(), user(), user()]);
+    const [requester, approver, student] = await Promise.all([staff(), staff(), user()]);
     const policies = app.get(StudentWalletPolicyService);
     await expect(app.get(SettingsService).update({ 'studentWallet.creditsEnabled': false })).rejects.toThrow();
     const policy = await policies.request(requester.id, {
@@ -263,7 +266,7 @@ describeE2E('student wallet financial invariants and authorization (database)', 
     await expect(policies.approve(requester.id, policy.id)).rejects.toThrow('INDEPENDENT_APPROVAL_REQUIRED');
     await policies.approve(approver.id, policy.id);
     expect((await wallet.capabilities(student.id)).creditsEnabled).toBe(false);
-    await expect(cashback(student.id, '100')).rejects.toThrow('DISABLED');
+    expect(await cashback(student.id, '100')).toBeNull();
     expect(() => policies.preview({ values: { 'studentWallet.mixedSpendEnabled': true }, reason: 'Attempt activation before provider review' })).toThrow('PROVIDER_AND_COMPLIANCE_RELEASE_REVIEW_REQUIRED');
     expect(() => policies.preview({ values: { 'studentWallet.refundToWalletEnabled': true }, reason: 'Attempt activation before compliance review' })).toThrow('PROVIDER_AND_COMPLIANCE_RELEASE_REVIEW_REQUIRED');
     expect(await prisma.studentWalletAudit.count({ where: { action: 'POLICY_APPROVED', actorId: approver.id } })).toBe(1);

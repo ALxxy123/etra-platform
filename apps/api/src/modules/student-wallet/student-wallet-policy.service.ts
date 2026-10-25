@@ -5,6 +5,10 @@ import { SettingsService } from '../settings/settings.service';
 import { SETTINGS_CATALOG, isSettingKey } from '../settings/settings.catalog';
 import { StudentWalletService } from './student-wallet.service';
 
+const VISIBLE = 'studentWallet.visible';
+const MONEY_SWITCHES = ['creditsEnabled', 'spendEnabled', 'cashbackEnabled', 'mixedSpendEnabled', 'refundToWalletEnabled', 'holdReleaseEnabled', 'latePaymentRefundEnabled']
+  .map(flag => `studentWallet.${flag}`);
+
 export interface WalletPolicyInput { values: Record<string, unknown>; reason: string; evidenceReference?: string }
 
 @Injectable()
@@ -46,6 +50,10 @@ export class StudentWalletPolicyService {
       if (request.status === 'APPROVED') return request;
       if (request.status !== 'PENDING' || request.expiresAt < new Date()) throw new ConflictException('POLICY_EXPIRED');
       const preview = this.preview({ values: request.values as Record<string, unknown>, reason: request.reason, evidenceReference: request.evidenceReference ?? undefined });
+      // A request is a decision about the values it saw. If any of its keys changed since
+      // (e.g. an emergency stop), approving it would silently undo that newer decision.
+      if (await tx.setting.count({ where: { key: { in: Object.keys(preview.values) }, updatedAt: { gt: request.createdAt } } }))
+        throw new ConflictException('POLICY_STALE');
       for (const [key, value] of Object.entries(preview.values)) {
         await tx.setting.upsert({ where: { key }, create: { key, value, group: 'studentWallet' }, update: { value } });
       }
@@ -57,4 +65,51 @@ export class StudentWalletPolicyService {
   }
 
   async list() { return { items: await this.prisma.studentWalletPolicyChange.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }), nextCursor: null }; }
+
+  /**
+   * Launch switch. One policy manager may show or hide the wallet to every student at once.
+   * Visibility moves no money and only narrows access (spending and notifications also require
+   * it), so it skips the second approver that financial flags keep. Every change is audited.
+   */
+  async setVisibility(actorId: string, visible: boolean, reason: string) {
+    const changed = await this.wallet.transaction(async tx => {
+      // Exclusive policy lock: no money movement reads the flags mid-change.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(1293, 1)`;
+      const current = await tx.setting.findUnique({ where: { key: VISIBLE } });
+      if ((current?.value === true) === visible) return false;
+      await tx.setting.upsert({ where: { key: VISIBLE }, create: { key: VISIBLE, value: visible, group: 'studentWallet' }, update: { value: visible } });
+      await tx.studentWalletAudit.create({ data: { actorId, action: visible ? 'WALLET_SHOWN' : 'WALLET_HIDDEN', reason, data: { key: VISIBLE, from: current?.value === true, to: visible } } });
+      return true;
+    });
+    this.settings.invalidate();
+    return { ...await this.visibility(), changed };
+  }
+
+  /**
+   * Emergency stop: one policy manager turns every money switch off at once. Narrowing access
+   * needs no second person; turning anything back on still goes through independent approval.
+   * Existing balances, holds and history are untouched.
+   */
+  async emergencyStop(actorId: string, reason: string) {
+    const stopped = await this.wallet.transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(1293, 1)`;
+      const rows = await tx.setting.findMany({ where: { key: { in: MONEY_SWITCHES }, value: { equals: true } } });
+      for (const row of rows) await tx.setting.update({ where: { key: row.key }, data: { value: false } });
+      await tx.studentWalletAudit.create({ data: { actorId, action: 'EMERGENCY_STOP', reason, data: { stopped: rows.map(row => row.key) } } });
+      return rows.map(row => row.key);
+    });
+    this.settings.invalidate();
+    return { stopped };
+  }
+
+  async visibility() {
+    const [setting, last] = await Promise.all([
+      this.prisma.setting.findUnique({ where: { key: VISIBLE } }),
+      this.prisma.studentWalletAudit.findFirst({ where: { action: { in: ['WALLET_SHOWN', 'WALLET_HIDDEN'] } }, orderBy: { createdAt: 'desc' } }),
+    ]);
+    const actor = last?.actorId ? await this.prisma.user.findUnique({ where: { id: last.actorId }, select: { fullName: true } }) : null;
+    const allowlist = await this.prisma.setting.findUnique({ where: { key: 'studentWallet.allowlist' } });
+    return { visible: setting?.value === true, rolloutCount: Array.isArray(allowlist?.value) ? allowlist.value.length : 0,
+      lastChange: last ? { at: last.createdAt.toISOString(), by: actor?.fullName ?? null, reason: last.reason, visible: last.action === 'WALLET_SHOWN' } : null };
+  }
 }

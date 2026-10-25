@@ -49,10 +49,16 @@ export class StudentWalletReportsService {
     const to = toText ? new Date(toText) : new Date();
     if (!Number.isFinite(+from) || !Number.isFinite(+to) || from >= to || +to - +from > 366 * 86_400_000) throw new BadRequestException('INVALID_PERIOD');
     const byType = await this.prisma.studentWalletJournal.groupBy({ by: ['type'], where: { createdAt: { gte: from, lt: to } }, _sum: { amountMinor: true, signedAmountMinor: true }, _count: true });
-    const adjustments = await this.prisma.$queryRaw<{ kind: string; direction: string; count: bigint; amount: bigint | null }[]>`
-      SELECT a.kind, a.direction, count(*)::bigint AS count, sum(j."amountMinor")::bigint AS amount
+    // Individual adjustments and campaign grants both post ADJUSTMENT_* journals; listing both
+    // keeps the breakdown summing to adminCreditsMinor/adminDebitsMinor.
+    const adjustments = await this.prisma.$queryRaw<{ source: string; kind: string; direction: string; count: bigint; amount: bigint | null }[]>`
+      SELECT 'ADJUSTMENT' AS source, a.kind, a.direction, count(*)::bigint AS count, sum(j."amountMinor")::bigint AS amount
       FROM student_wallet_adjustments a JOIN student_wallet_journals j ON j.id = a."journalId"
-      WHERE j."createdAt" >= ${from} AND j."createdAt" < ${to} GROUP BY a.kind, a.direction`;
+      WHERE j."createdAt" >= ${from} AND j."createdAt" < ${to} GROUP BY a.kind, a.direction
+      UNION ALL
+      SELECT 'GRANT' AS source, g.kind, 'CREDIT' AS direction, count(*)::bigint AS count, sum(j."amountMinor")::bigint AS amount
+      FROM student_wallet_grant_recipients r JOIN student_wallet_grants g ON g.id = r."grantId" JOIN student_wallet_journals j ON j.id = r."journalId"
+      WHERE j."createdAt" >= ${from} AND j."createdAt" < ${to} GROUP BY g.kind`;
     const total = (types: string[]) => byType.filter(row => types.includes(row.type)).reduce((sum, row) => sum + (row._sum.amountMinor ?? 0n), 0n);
     return {
       from: from.toISOString(), to: to.toISOString(), currency: 'SAR',
@@ -64,7 +70,7 @@ export class StudentWalletReportsService {
       adminDebitsMinor: text(total(['ADJUSTMENT_DEBIT'])),
       netMinor: text(byType.reduce((sum, row) => sum + (row._sum.signedAmountMinor ?? 0n), 0n)),
       byType: byType.map(row => ({ type: row.type, count: row._count, amountMinor: text(row._sum.amountMinor), netMinor: text(row._sum.signedAmountMinor) })),
-      adminAdjustments: adjustments.map(row => ({ kind: row.kind, label: ADJUSTMENT_LABELS[row.kind as AdjustmentKind] ?? row.kind,
+      adminAdjustments: adjustments.map(row => ({ source: row.source, kind: row.kind, label: ADJUSTMENT_LABELS[row.kind as AdjustmentKind] ?? row.kind,
         direction: row.direction, count: Number(row.count), amountMinor: text(row.amount) })),
     };
   }

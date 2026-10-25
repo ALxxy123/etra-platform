@@ -4,25 +4,34 @@ import { PrismaService } from '../../database/prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { StudentWalletService } from './student-wallet.service';
 import { PaymentLockService } from '../payments/payment-lock.service';
+import { StudentWalletGrantsService } from './student-wallet-grants.service';
 
 @Injectable()
 export class StudentWalletWorker {
   private readonly logger = new Logger(StudentWalletWorker.name);
   constructor(private readonly prisma: PrismaService, private readonly wallet: StudentWalletService, private readonly notifications: NotificationsService,
-    private readonly locks: PaymentLockService) {}
+    private readonly locks: PaymentLockService, private readonly grants: StudentWalletGrantsService) {}
 
   /** One worker database-wide: a second instance on the same database skips the cycle. */
   @Cron('*/1 * * * *')
   async process() { await this.locks.runSingleton('student-wallet-worker', () => this.processCycle()); }
 
   private async processCycle() {
+    await this.grants.processApproved();
     const lots = await this.prisma.studentWalletLot.findMany({ where: { pendingMinor: { gt: 0n }, availableAt: { lte: new Date() }, wallet: { status: 'ACTIVE' } }, orderBy: { availableAt: 'asc' }, take: 100 });
     for (const lot of lots) {
       try { await this.wallet.maturePendingLot(lot.id); }
       catch (error) { this.logger.error(`Wallet pending release failed: ${lot.id}`, error); }
     }
     const messages = await this.prisma.studentWalletOutbox.findMany({ where: { deliveredAt: null, nextAttemptAt: { lte: new Date() } }, orderBy: { createdAt: 'asc' }, take: 100 });
+    // A hidden wallet must not be announced by its own notifications (e.g. a grant prepared
+    // before launch). Hold them; they are delivered once the wallet is shown to that student.
+    const visible = await this.wallet.visibleUserIds([...new Set(messages.map(message => message.userId))]);
     for (const message of messages) {
+      if (!visible.has(message.userId)) {
+        await this.prisma.studentWalletOutbox.update({ where: { id: message.id }, data: { nextAttemptAt: new Date(Date.now() + 10 * 60_000) } });
+        continue;
+      }
       try {
         await this.notifications.create({ userId: message.userId, type: 'SYSTEM', title: message.title, message: message.message,
           dedupeKey: `student-wallet:${message.businessKey}`, data: { walletEvent: message.type } });

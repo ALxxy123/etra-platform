@@ -12,6 +12,8 @@ describeE2E('source-linked cashback recovery after restoration (database)', () =
   let app: INestApplication;
   let prisma: PrismaService;
   let wallet: StudentWalletService;
+  // Wallet requesters and approvers are staff; only ADMIN holds wallet permissions.
+  const staff = async () => prisma.user.update({ where: { id: (await user()).id }, data: { role: 'ADMIN' } });
   const user = () => prisma.user.create({ data: {
     email: `${randomUUID()}@wallet-recovery.test`, fullName: 'Recovery audit student', status: 'ACTIVE',
   } });
@@ -85,7 +87,7 @@ describeE2E('source-linked cashback recovery after restoration (database)', () =
     const purchase = command(buyer.id, '1000');
     await wallet.spend(purchase);
     await wallet.reverseCashback({ userId: buyer.id, sourceId, businessKey: randomUUID() });
-    const [requester, approver] = await Promise.all([user(), user()]);
+    const [requester, approver] = await Promise.all([staff(), staff()]);
     const request = await wallet.requestAdjustment(requester.id, randomUUID(), { userId: buyer.id, amountMinor: '2000',
       direction: 'CREDIT', category: 'COMPENSATION', kind: 'COMPENSATION', reason: 'Independent compensation fixture', reference: randomUUID() });
     await wallet.approveAdjustment(approver.id, request.id);
@@ -108,7 +110,10 @@ describeE2E('source-linked cashback recovery after restoration (database)', () =
     const hold = await wallet.reserve(command(buyer.id, '500'));
     await prisma.user.update({ where: { id: buyer.id }, data: { deletedAt: new Date() } });
     await expect(wallet.spend(command(buyer.id, '1'))).rejects.toThrow();
-    await expect(award(buyer.id)).rejects.toThrow();
+    // A purchase settled after deletion forfeits its reward: no fresh money for a deleted owner.
+    const lots = await prisma.studentWalletLot.count({ where: { wallet: { userId: buyer.id } } });
+    await award(buyer.id);
+    expect(await prisma.studentWalletLot.count({ where: { wallet: { userId: buyer.id } } })).toBe(lots);
     await wallet.refund({ ...command(buyer.id, '500'), originalSourceId: purchase.sourceId });
     await wallet.release({ userId: buyer.id, sourceId: randomUUID(), businessKey: randomUUID(), holdId: hold.holdId!, finalityConfirmed: true });
     await wallet.reverseCashback({ userId: buyer.id, sourceId, businessKey: randomUUID() });

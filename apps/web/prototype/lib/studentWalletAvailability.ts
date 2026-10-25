@@ -5,6 +5,9 @@ export type StudentWalletCapabilities = {
   visible: boolean; creditsEnabled: boolean; spendEnabled: boolean
   cashbackEnabled: boolean; refundToWalletEnabled: boolean
   canReadAdmin?: boolean; canCreateAdjustment?: boolean; canApproveAdjustment?: boolean
+  /** Global grant switch for operators; recipient rollout is checked by the API. */
+  adminCreditsEnabled?: boolean
+  canCreateCredit?: boolean
   canManagePolicies?: boolean
   canReadReports?: boolean; canReadAudit?: boolean; canReadDetails?: boolean
   canRequestReview?: boolean; canApproveReview?: boolean; canRefund?: boolean

@@ -10,10 +10,14 @@ import { StudentWalletService } from './student-wallet.service';
 import { StudentWalletPolicyService } from './student-wallet-policy.service';
 import { StudentWalletReportsService } from './student-wallet-reports.service';
 import { ADJUSTMENT_KINDS } from './student-wallet.types';
+import { StudentWalletGrantsService } from './student-wallet-grants.service';
 
 const historySchema = z.object({ cursor: z.string().max(100).optional(), limit: z.coerce.number().int().min(1).max(50).optional(), type: z.string().max(50).optional(), from: z.iso.datetime().optional(), to: z.iso.datetime().optional(), q: z.string().trim().max(100).optional() }).strict();
 const adjustmentSchema = z.object({ userId: z.uuid(), amountMinor: z.string().regex(/^[1-9]\d{0,11}$/), direction: z.enum(['CREDIT', 'DEBIT']), category: z.enum(['PROMOTIONAL', 'COMPENSATION', 'REFUND']), kind: z.enum(ADJUSTMENT_KINDS), reason: z.string().trim().min(5).max(500), reference: z.string().trim().min(1).max(180) }).strict();
 const policySchema = z.object({ values: z.record(z.string(), z.unknown()), reason: z.string().trim().min(5).max(500), evidenceReference: z.string().trim().max(500).optional() }).strict();
+const grantSchema = z.object({ audience: z.enum(['SELECTED', 'ALL']), userIds: z.array(z.uuid()).min(1).max(10_000).optional(), amountMinor: z.string().regex(/^[1-9]\d{0,11}$/),
+  kind: z.enum(['GIFT', 'COMPETITION', 'COMPENSATION', 'SPECIAL']), reason: z.string().trim().min(5).max(500), reference: z.string().trim().min(1).max(180) }).strict()
+  .refine(input => input.audience === 'SELECTED' ? Boolean(input.userIds?.length) : input.userIds === undefined);
 function parse<T>(schema: z.ZodType<T>, value: unknown): T { const parsed = schema.safeParse(value); if (!parsed.success) throw new BadRequestException('INVALID_WALLET_INPUT'); return parsed.data; }
 const has = (user: AuthUser, permission: Permission) => ROLE_PERMISSIONS[user.role]?.includes(permission) ?? false;
 const uuid = (value: string) => parse(z.uuid(), value);
@@ -23,7 +27,7 @@ const uuid = (value: string) => parse(z.uuid(), value);
 @Controller('student-wallet')
 export class StudentWalletController {
   constructor(private readonly wallet: StudentWalletService, private readonly policies: StudentWalletPolicyService,
-    private readonly reportsCentre: StudentWalletReportsService) {}
+    private readonly reportsCentre: StudentWalletReportsService, private readonly grants: StudentWalletGrantsService) {}
 
   @Get('admin/reports/liabilities')
   @Permissions(PERMISSIONS.WALLET_REPORTS)
@@ -41,7 +45,55 @@ export class StudentWalletController {
   async capabilities(@CurrentUser() user: AuthUser) {
     return { ...await this.wallet.capabilities(user.id), canReadAdmin: has(user, PERMISSIONS.WALLET_READ), canCreateAdjustment: has(user, PERMISSIONS.WALLET_CREDIT) || has(user, PERMISSIONS.WALLET_DEBIT), canApproveAdjustment: has(user, PERMISSIONS.WALLET_ADJUSTMENT_APPROVE), canManagePolicies: has(user, PERMISSIONS.WALLET_POLICY_MANAGE),
       canReadReports: has(user, PERMISSIONS.WALLET_REPORTS), canReadAudit: has(user, PERMISSIONS.WALLET_AUDIT_READ), canReadDetails: has(user, PERMISSIONS.WALLET_DETAILS),
-      canRequestReview: has(user, PERMISSIONS.WALLET_REVIEW_REQUEST), canApproveReview: has(user, PERMISSIONS.WALLET_REVIEW_APPROVE), canRefund: has(user, PERMISSIONS.FINANCE_REFUND) };
+      canRequestReview: has(user, PERMISSIONS.WALLET_REVIEW_REQUEST), canApproveReview: has(user, PERMISSIONS.WALLET_REVIEW_APPROVE), canRefund: has(user, PERMISSIONS.FINANCE_REFUND),
+      canCreateCredit: has(user, PERMISSIONS.WALLET_CREDIT),
+      adminCreditsEnabled: has(user, PERMISSIONS.WALLET_CREDIT) && await this.grants.creditsEnabled() };
+  }
+
+  @Get('admin/recipients')
+  @Permissions(PERMISSIONS.WALLET_CREDIT)
+  recipients(@CurrentUser('id') actor: string, @Query() query: unknown) {
+    return this.grants.recipients(actor, parse(z.object({ q: z.string().trim().max(100).optional(), cursor: z.uuid().optional(), limit: z.coerce.number().int().min(1).max(50).optional() }).strict(), query));
+  }
+
+  @Post('admin/grants/preview')
+  @Permissions(PERMISSIONS.WALLET_CREDIT)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  grantPreview(@CurrentUser('id') actor: string, @Body() body: unknown) { return this.grants.preview(actor, parse(grantSchema, body)); }
+
+  @Post('admin/grants')
+  @Permissions(PERMISSIONS.WALLET_CREDIT)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  grantRequest(@CurrentUser('id') actor: string, @Headers('idempotency-key') key: string | undefined, @Body() body: unknown) {
+    const input = parse(z.object({ previewId: z.uuid() }).strict(), body);
+    if (!key || key.length > 128 || !/^[A-Za-z0-9:_-]+$/.test(key)) throw new BadRequestException('IDEMPOTENCY_KEY_REQUIRED');
+    return this.grants.request(actor, input.previewId, `admin:${actor}:${key}`);
+  }
+
+  @Get('admin/grants')
+  @Permissions(PERMISSIONS.WALLET_DETAILS)
+  grantList() { return this.grants.list(); }
+
+  @Get('admin/grants/:id')
+  @Permissions(PERMISSIONS.WALLET_DETAILS)
+  grantDetail(@Param('id') id: string) { return this.grants.get(uuid(id)); }
+
+  @Post('admin/grants/:id/approve')
+  @Permissions(PERMISSIONS.WALLET_ADJUSTMENT_APPROVE)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  grantApprove(@CurrentUser('id') actor: string, @Param('id') id: string) { return this.grants.approve(actor, uuid(id)); }
+
+  @Post('admin/grants/:id/resume')
+  @Permissions(PERMISSIONS.WALLET_ADJUSTMENT_APPROVE)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  grantResume(@CurrentUser('id') actor: string, @Param('id') id: string) { return this.grants.resume(actor, uuid(id)); }
+
+  /** Requester withdraws, or an independent approver rejects / closes the unpaid remainder; the service checks which. */
+  @Post('admin/grants/:id/cancel')
+  @Permissions(PERMISSIONS.WALLET_DETAILS)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  grantCancel(@CurrentUser('id') actor: string, @Param('id') id: string, @Body() body: unknown) {
+    return this.grants.cancel(actor, uuid(id), parse(z.object({ reason: z.string().trim().min(5).max(500) }).strict(), body).reason);
   }
 
   @Get('me')
@@ -101,6 +153,27 @@ export class StudentWalletController {
   @Post('admin/wallets/:userId/reconcile')
   @Permissions(PERMISSIONS.WALLET_AUDIT_READ)
   reconcile(@Param('userId') id: string) { return this.wallet.reconcile(uuid(id)); }
+
+  @Get('admin/visibility')
+  @Permissions(PERMISSIONS.WALLET_READ)
+  visibility() { return this.policies.visibility(); }
+
+  /** Launch switch: shows or hides the wallet to students immediately (audited, no money moves). */
+  @Post('admin/visibility')
+  @Permissions(PERMISSIONS.WALLET_POLICY_MANAGE)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  setVisibility(@CurrentUser('id') actor: string, @Body() body: unknown) {
+    const input = parse(z.object({ visible: z.boolean(), reason: z.string().trim().min(5).max(500) }).strict(), body);
+    return this.policies.setVisibility(actor, input.visible, input.reason);
+  }
+
+  /** One-person emergency stop of every money switch (audited); re-enabling needs two people. */
+  @Post('admin/emergency-stop')
+  @Permissions(PERMISSIONS.WALLET_POLICY_MANAGE)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  emergencyStop(@CurrentUser('id') actor: string, @Body() body: unknown) {
+    return this.policies.emergencyStop(actor, parse(z.object({ reason: z.string().trim().min(5).max(500) }).strict(), body).reason);
+  }
 
   @Get('admin/policies')
   @Permissions(PERMISSIONS.WALLET_POLICY_MANAGE)

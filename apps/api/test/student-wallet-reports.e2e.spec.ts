@@ -20,12 +20,14 @@ describeE2E('wallet reports foundation (database)', () => {
   let studentToken = '';
   const students: string[] = [];
 
+  // Wallet requesters and approvers are staff; only ADMIN holds wallet permissions.
+  const staff = async () => prisma.user.update({ where: { id: (await user()).id }, data: { role: 'ADMIN' } });
   const user = () => prisma.user.create({ data: { email: `${randomUUID()}@reports.test`, fullName: 'Reports student', status: 'ACTIVE' } });
   const setting = (key: string, value: unknown) => prisma.setting.upsert({
     where: { key }, create: { key, value: value as never, group: 'studentWallet' }, update: { value: value as never },
   });
   const grant = async (userId: string, amountMinor: string, kind: 'GIFT' | 'COMPETITION' | 'COMPENSATION') => {
-    const [requester, approver] = await Promise.all([user(), user()]);
+    const [requester, approver] = await Promise.all([staff(), staff()]);
     const adjustment = await wallet.requestAdjustment(requester.id, randomUUID(), {
       userId, amountMinor, direction: 'CREDIT', category: kind === 'COMPENSATION' ? 'COMPENSATION' : 'PROMOTIONAL', kind, reason: 'Reports fixture', reference: randomUUID(),
     });

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { ArrowDown, ArrowLeftRight, ArrowUp, Eye, EyeOff, Wallet } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Eye, EyeOff } from 'lucide-react'
 import { Container } from '../components/Container/Container'
 import { PageHeader } from '../components/PageHeader/PageHeader'
 import { Card } from '../components/Card/Card'
@@ -9,6 +9,7 @@ import { SaudiRiyalAmount } from '../components/SaudiRiyalAmount/SaudiRiyalAmoun
 import { Modal } from '../components/Modal/Modal'
 import { DashboardResourceState } from '../components/ResourceState/ResourceState'
 import { useBackendResource } from '../lib/useBackendResource'
+import { useBackendUser } from '../lib/backendClient'
 import type { StudentWalletCapabilities } from '../lib/studentWalletAvailability'
 export { formatWalletMinor } from '../lib/checkoutQuote'
 import './studentWallet.css'
@@ -126,7 +127,26 @@ export function WalletTransactions({ path, hidden = false, inlineDetails = false
   </section>
 }
 
+/**
+ * The approved ETRA Premium Card (docs/wallet/concepts) dressed as a bank card: chip,
+ * cardholder and the ETRA mark where a card network would sit. Deliberately no card
+ * number or contactless symbol: this balance is not a payment card (architecture.md).
+ */
+function WalletPremiumCard({ wallet, hidden, holder }: { wallet: StudentWalletSummary; hidden: boolean; holder?: string }) {
+  const inactive = wallet.status !== 'ACTIVE'
+  return <div className={`etra-wallet-premium${inactive ? ' is-inactive' : ''}`} role="group" aria-label="بطاقة محفظة إترا Premium">
+    <svg className="etra-wallet-contours" viewBox="0 0 400 250" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth=".7">{[0, 10, 20, 30, 40, 50, 60].map(x => <path key={x} transform={`translate(${x} 0)`} d="M210-25c-130 100 140 85 35 180S350 300 440 190" />)}</g></svg>
+    <div className="etra-wallet-premium__top"><Logo variant="gradient" height={27} />{inactive ? <span className="etra-wallet-premium__state">{wallet.status === 'FROZEN' ? 'مجمّدة' : 'مغلقة'}</span> : <span lang="en" dir="ltr">PREMIUM</span>}</div>
+    <div className="etra-wallet-premium__middle">
+      <div className="etra-wallet-premium__balance"><span>الرصيد المتاح</span><strong><WalletMoney value={wallet.availableMinor} hidden={hidden} /></strong></div>
+      <svg className="etra-wallet-chip" viewBox="0 0 46 34" aria-hidden="true"><defs><linearGradient id="etra-wallet-chip-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f3e2b0" /><stop offset=".5" stopColor="#d4b16a" /><stop offset="1" stopColor="#a8823c" /></linearGradient></defs><rect x=".5" y=".5" width="45" height="33" rx="6" fill="url(#etra-wallet-chip-gold)" stroke="#8a6a2e" strokeOpacity=".5" /><g fill="none" stroke="#7a5c26" strokeOpacity=".55" strokeWidth=".9"><path d="M0 12h14M0 22h14M32 12h14M32 22h14M14 0v34M32 0v34" /><rect x="14" y="9" width="18" height="16" rx="3" /></g></svg>
+    </div>
+    <div className="etra-wallet-premium__bottom"><div><small>محفظة إترا</small><b>{holder?.trim() || 'مكافآت تصنع فرصًا جديدة'}</b></div><span className="etra-wallet-mark" aria-hidden="true"><i /><i /><i /></span></div>
+  </div>
+}
+
 export function StudentWallet() {
+  const user = useBackendUser()
   const [hidden, setHidden] = useState(false)
   const summary = useBackendResource<StudentWalletSummary | null>({ path: '/student-wallet/me', initial: null,
     isEmpty: value => value === null, errorMessage: 'تعذّر تحميل المحفظة. تحقق من الاتصال ثم أعد المحاولة.' })
@@ -135,12 +155,7 @@ export function StudentWallet() {
     <DashboardResourceState state={summary} onRetry={summary.retry} emptyTitle="المحفظة غير متاحة">
       {wallet => wallet && <div className="etra-wallet-layout">
         <aside className="etra-wallet-overview">
-          <div className="etra-wallet-premium" role="group" aria-label="بطاقة محفظة إترا Premium">
-            <svg className="etra-wallet-contours" viewBox="0 0 400 250" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth=".7">{[0, 10, 20, 30, 40, 50, 60].map(x => <path key={x} transform={`translate(${x} 0)`} d="M210-25c-130 100 140 85 35 180S350 300 440 190" />)}</g></svg>
-            <div className="etra-wallet-premium__top"><Logo variant="gradient" height={27} /><span lang="en" dir="ltr">PREMIUM</span></div>
-            <div className="etra-wallet-premium__balance"><span>الرصيد المتاح</span><strong><WalletMoney value={wallet.availableMinor} hidden={hidden} /></strong></div>
-            <div className="etra-wallet-premium__bottom"><div><b>محفظة إترا</b><small>خطوتك القادمة تبدأ هنا</small></div><Wallet size={27} aria-hidden /></div>
-          </div>
+          <WalletPremiumCard wallet={wallet} hidden={hidden} holder={user?.fullName} />
           {wallet.status !== 'ACTIVE' && <p className="etra-wallet-notice" role="status">{wallet.status === 'FROZEN' ? 'محفظتك مجمّدة مؤقتًا. تواصل مع الدعم للاستفسار.' : 'المحفظة مغلقة للاستخدام. يظل سجل العمليات متاحًا.'}</p>}
           <p className="etra-wallet-caption">الرصيد المعلّق والمحجوز غير متاح للشراء.</p>
           <dl className="etra-wallet-breakdown">

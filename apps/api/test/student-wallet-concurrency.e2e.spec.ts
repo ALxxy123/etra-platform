@@ -21,13 +21,15 @@ describeE2E('student wallet under concurrency (database)', () => {
   let wallet: StudentWalletService;
   let payments: PaymentsService;
 
+  // Wallet requesters and approvers are staff; only ADMIN holds wallet permissions.
+  const staff = async () => prisma.user.update({ where: { id: (await user()).id }, data: { role: 'ADMIN' } });
   const user = () => prisma.user.create({ data: { email: `${randomUUID()}@stress.test`, fullName: 'Stress student', status: 'ACTIVE' } });
   const setting = (key: string, value: unknown) => prisma.setting.upsert({
     where: { key }, create: { key, value: value as never, group: 'studentWallet' }, update: { value: value as never },
   });
   const key = () => randomUUID();
   const grant = async (userId: string, amountMinor: string) => {
-    const [requester, approver] = await Promise.all([user(), user()]);
+    const [requester, approver] = await Promise.all([staff(), staff()]);
     const request = await wallet.requestAdjustment(requester.id, key(), {
       userId, amountMinor, direction: 'CREDIT', category: 'PROMOTIONAL', kind: 'GIFT', reason: 'Stress test funding', reference: key(),
     });
@@ -126,7 +128,7 @@ describeE2E('student wallet under concurrency (database)', () => {
   }, 180_000);
 
   it('one requester daily cap holds across ten students approved by ten approvers at once', async () => {
-    const [requester, ...rest] = await Promise.all(Array.from({ length: 21 }, () => user()));
+    const [requester, ...rest] = await Promise.all(Array.from({ length: 21 }, (_, i) => i === 0 || i > 10 ? staff() : user()));
     const students = rest.slice(0, 10);
     const approvers = rest.slice(10);
     const requests = await Promise.all(students.map(student => wallet.requestAdjustment(requester!.id, key(), {
@@ -139,7 +141,7 @@ describeE2E('student wallet under concurrency (database)', () => {
   }, 60_000);
 
   it('ten approvers racing on one request credit it exactly once', async () => {
-    const [student, requester, ...approvers] = await Promise.all(Array.from({ length: 12 }, () => user()));
+    const [student, requester, ...approvers] = await Promise.all(Array.from({ length: 12 }, (_, i) => i === 0 ? user() : staff()));
     const request = await wallet.requestAdjustment(requester!.id, key(), {
       userId: student!.id, amountMinor: '2500', direction: 'CREDIT', category: 'PROMOTIONAL', kind: 'GIFT', reason: 'Stress approval race', reference: key(),
     });
@@ -150,7 +152,7 @@ describeE2E('student wallet under concurrency (database)', () => {
   }, 60_000);
 
   it('a kill switch approved mid-storm never deadlocks and stops every spend that starts after it', async () => {
-    const [student, requester, approver] = await Promise.all([user(), user(), user()]);
+    const [student, requester, approver] = await Promise.all([user(), staff(), staff()]);
     await grant(student!.id, '50000');
     const policies = app.get(StudentWalletPolicyService);
     const policy = await policies.request(requester!.id, { values: { 'studentWallet.spendEnabled': false }, reason: 'Stress kill switch' });
@@ -169,7 +171,7 @@ describeE2E('student wallet under concurrency (database)', () => {
       title: 'Stress camp', slug: `stress-${randomUUID()}`, price: 400, isFree: false, status: 'PUBLISHED', deliveryMode: 'RECORDED',
     } })));
     // Interleave an approval for the same student: student lock → requester lock, against course lock → student lock.
-    const [requester, approver] = await Promise.all([user(), user()]);
+    const [requester, approver] = await Promise.all([staff(), staff()]);
     const extra = await wallet.requestAdjustment(requester.id, key(), {
       userId: student.id, amountMinor: '100', direction: 'CREDIT', category: 'PROMOTIONAL', kind: 'GIFT', reason: 'Stress interleave', reference: key(),
     });
