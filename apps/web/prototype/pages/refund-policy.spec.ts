@@ -23,6 +23,13 @@ const routes = read(join(here, '..', 'AppRoutes.tsx'))
 const footer = read(join(here, '..', 'layouts', 'public', 'PublicFooter.tsx'))
 
 describe('سياسة الاسترجاع', () => {
+  it('يوضح الاسترجاع إلى محفظة إترا بموافقة الطالب ويحفظ حقوقه النظامية', () => {
+    expect(refund).toContain('عند اعتماد الاسترجاع إلى المحفظة وموافقتك عليه')
+    expect(refund).toContain('إلى محفظتك داخل منصة إترا')
+    expect(refund).toContain('لا يخل ذلك بحقوقك النظامية')
+    expect(refund).not.toContain('إلى وسيلة الدفع نفسها')
+    expect(refund).not.toContain('أربعة عشر يوم عمل إضافية')
+  })
   it('الشروط تربط إلى الصفحة المستقلة بدل تكرار نصّها', () => {
     expect(legal).toContain('/refund-policy')
   })

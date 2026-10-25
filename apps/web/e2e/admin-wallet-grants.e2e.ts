@@ -379,3 +379,43 @@ test('an expanded failed-recipient view reloads the completed outcome after an e
   await expectNoHorizontalOverflow(page)
   expect(errors).toEqual([])
 })
+
+test('wallet policy form previews and submits only strict input fields, with trimmed reason validation', async ({ page, context }) => {
+  await signIn(context, 'ADMIN')
+  const changes: Array<Record<string, unknown>> = []
+  const calls = await adminApi(context, { handler: ({ path, method, body }) => {
+    if (path === '/student-wallet/admin/policies/preview') return { ...(body as object), requiresIndependentApproval: true }
+    if (path === '/student-wallet/admin/policies' && method === 'GET') return { items: changes, nextCursor: null }
+    return undefined
+  } })
+  await context.route('**/api/student-wallet/admin/policies', async route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    const body = route.request().postDataJSON() as Record<string, unknown>
+    expect(Object.keys(body).sort()).toEqual(['reason', 'values'])
+    expect(body.reason).toBe('سبب موثق لتعديل سياسة المحفظة')
+    changes.push({ ...body, id: `policy-${changes.length}`, requestedById: 'admin-fixture', status: 'PENDING', createdAt: asOf, expiresAt: '2099-12-31T00:00:00Z' })
+    await route.fulfill({ json: { success: true, data: changes.at(-1) } })
+  })
+  await page.goto('/admin/wallet')
+  await page.getByRole('tab', { name: 'السياسات', exact: true }).click()
+  const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'معاينة التعديل', exact: true }) })
+  await form.getByLabel('سبب التغيير', { exact: true }).fill('     ')
+  await form.locator('input[name="value"]').fill('2.50')
+  await form.getByRole('button', { name: 'معاينة التعديل', exact: true }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'اكتب سببًا واضحًا' })).toBeVisible()
+  expect(calls.filter(call => call.path.endsWith('/policies/preview'))).toHaveLength(0)
+  for (const field of ['studentWallet.creditsEnabled', 'studentWallet.cashbackRateBps']) {
+    await form.locator('select').first().selectOption(field)
+    if (field === 'studentWallet.creditsEnabled') await form.locator('select[name="value"]').selectOption('true')
+    else await form.locator('input[name="value"]').fill('2.50')
+    await form.getByLabel('سبب التغيير', { exact: true }).fill('  سبب موثق لتعديل سياسة المحفظة  ')
+    await form.getByRole('button', { name: 'معاينة التعديل', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'التعديل المقترح', exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'إرسال الإصدار للموافقة', exact: true }).click()
+    await expect.poll(() => changes.length).toBe(field === 'studentWallet.creditsEnabled' ? 1 : 2)
+    expect(changes.at(-1)!.values).toEqual({ [field]: field === 'studentWallet.creditsEnabled' ? true : 250 })
+    await expect(page.getByRole('status').filter({ hasText: 'تم إرسال إصدار السياسة' })).toBeVisible()
+  }
+  await expect(page.getByRole('button', { name: 'اعتماد السياسة', exact: true })).toHaveCount(0)
+  await expectNoHorizontalOverflow(page)
+})
