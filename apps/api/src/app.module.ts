@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD, APP_PIPE } from '@nestjs/core';
-import { ScheduleModule } from '@nestjs/schedule';
+import { schedulerImports } from './config/scheduler';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ZodValidationPipe } from 'nestjs-zod';
@@ -72,7 +72,8 @@ import { GuidancePackagesModule } from './modules/guidance/packages/guidance-pac
       validate: validateEnv,
     }),
     ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
-    ScheduleModule.forRoot(),
+    // Jobs run unless SCHEDULER_ENABLED=false (a second instance must not compete).
+    ...schedulerImports(),
     // البنية التحتية
     PrismaModule,
     MaintenanceModule,

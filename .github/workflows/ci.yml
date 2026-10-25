@@ -171,45 +171,29 @@ jobs:
             test-results
           retention-days: 14
 
-  # تُحدَّث قاعدة الإنتاج بعد نجاح الفحوص؛ نشر التطبيق على CRANL يدوي.
-  migrate:
-    name: Migrate production database
-    needs: [build-and-test, e2e, browser]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  # الدمج في main لم يعد يهاجر قاعدة الإنتاج: الهجرة قرار إصدار مستقل في
+  # migrate-production.yml (تشغيل يدوي بموافقة). وهذه الوظيفة تمنع دخول هجرة
+  # جديدة إلى main خفيةً: أي PR يضيف مجلداً تحت prisma/migrations يحتاج وسم
+  # `migration-approved` من صاحب القرار.
+  migration-approval:
+    name: Migration requires explicit approval
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    # تسلسل هجرات الإنتاج؛ المجموعة مشتركة مع إصدارات المسار السابقة.
-    concurrency:
-      group: production-deploy
-      cancel-in-progress: false
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
         with:
-          node-version-file: '.nvmrc'
-          cache: pnpm
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
-      # الهجرات **قبل** تبديل الحاوية لا بعده: الحاوية الجديدة تقرأ المخطط
-      # الجديد لحظة إقلاعها، فلو أُخّرت الهجرة لخدمت الحاوية طلبات على قاعدة
-      # ينقصها عمود — وذلك يخرج للمستخدم «Internal server error» أجرد، لأن
-      # AllExceptionsFilter يترجم P2002/P2025/P2003 وحدها.
-      #
-      # ولا تخطٍّ صامت هنا بخلاف خطوة النشر: غياب المفتاح كان يعني «تُطبَّق
-      # الهجرات يدوياً»، وهو ما ينساه الإنسان — وانحراف المخطط لا يظهر في أي
-      # فحص، بل في وجه أوّل أدمن يحفظ نموذجاً.
-      - name: Apply database migrations
+          fetch-depth: 0
+      - name: Detect new migrations
         env:
-          MIGRATE_DATABASE_URL: ${{ secrets.MIGRATE_DATABASE_URL }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'migration-approved') }}
         run: |
-          if [ -z "${MIGRATE_DATABASE_URL}" ]; then
-            echo '✖ MIGRATE_DATABASE_URL غير مضبوط — لا يجوز نشر كود بلا تطبيق هجراته.'
-            echo '  اضبطه في Settings → Secrets and variables → Actions، بدور يملك DDL.'
+          added=$(git diff --name-only --diff-filter=A "$BASE_SHA"...HEAD -- 'apps/api/prisma/migrations/*/migration.sql')
+          if [ -z "$added" ]; then echo 'No new migration.'; exit 0; fi
+          echo "New migrations:"; echo "$added"
+          if [ "$APPROVED" != 'true' ]; then
+            echo '✖ This PR adds a database migration. Add the "migration-approved" label after the release plan and backup are approved.'
             exit 1
           fi
-          pnpm --filter @etra/api db:deploy
+          echo 'Approved by label. Merging still does NOT migrate production; run "Migrate production database" manually.'
