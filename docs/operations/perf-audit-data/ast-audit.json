@@ -1,0 +1,2700 @@
+{
+ "unboundedFindMany": [
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 477,
+   "model": "ambassadorEarning",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 481,
+   "model": "ambassadorPayout",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 589,
+   "model": "ambassadorEarning",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 598,
+   "model": "referral",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 616,
+   "model": "ambassadorPayout",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 743,
+   "model": "user",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 958,
+   "model": "ambassadorPayout",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 1265,
+   "model": "course",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 1354,
+   "model": "ambassadorEarning",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 1358,
+   "model": "ambassadorPayout",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/announcements/announcement.dispatcher.ts",
+   "l": 137,
+   "model": "announcementDelivery",
+   "hasWhere": false,
+   "a": true
+  },
+  {
+   "f": "modules/announcements/announcement.dispatcher.ts",
+   "l": 200,
+   "model": "user",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/announcements/announcements.service.ts",
+   "l": 660,
+   "model": "user",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/announcements/announcements.service.ts",
+   "l": 743,
+   "model": "externalMarketingOptOut",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/announcements/announcements.service.ts",
+   "l": 747,
+   "model": "user",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/assignments/assignments.service.ts",
+   "l": 48,
+   "model": "assignment",
+   "hasWhere": false,
+   "a": true
+  },
+  {
+   "f": "modules/assignments/assignments.service.ts",
+   "l": 50,
+   "model": "assignment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/assignments/assignments.service.ts",
+   "l": 221,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/assignments/assignments.service.ts",
+   "l": 343,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/assignments/assignments.service.ts",
+   "l": 393,
+   "model": "assignmentSubmission",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/badges/badges.prisma.repository.ts",
+   "l": 25,
+   "model": "badgeRule",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/badges/badges.prisma.repository.ts",
+   "l": 44,
+   "model": "userBadge",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/badges/badges.prisma.repository.ts",
+   "l": 100,
+   "model": "badge",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/badges/badges.prisma.repository.ts",
+   "l": 114,
+   "model": "userBadge",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/badges/badges.prisma.repository.ts",
+   "l": 122,
+   "model": "badge",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/badges/badges.prisma.repository.ts",
+   "l": 153,
+   "model": "badgeRule",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/blog/blog.service.ts",
+   "l": 211,
+   "model": "blogCategory",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/blog/blog.service.ts",
+   "l": 608,
+   "model": "blogComment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/categories/categories.prisma.repository.ts",
+   "l": 14,
+   "model": "category",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/certificates/certificates.service.ts",
+   "l": 325,
+   "model": "assignment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/certificates/certificates.service.ts",
+   "l": 737,
+   "model": "liveSession",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/certificates/certificates.service.ts",
+   "l": 797,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/certificates/certificates.service.ts",
+   "l": 976,
+   "model": "assignment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/certificates/certificates.service.ts",
+   "l": 1013,
+   "model": "certificate",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/chat/chat-access.service.ts",
+   "l": 100,
+   "model": "mentorStudent",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/chat/chat-access.service.ts",
+   "l": 104,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/chat/chat-access.service.ts",
+   "l": 127,
+   "model": "user",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/chat/chat-access.service.ts",
+   "l": 174,
+   "model": "user",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/chat/chat-access.service.ts",
+   "l": 212,
+   "model": "mentorStudent",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/chat/chat-access.service.ts",
+   "l": 216,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/chat/chat.prisma.repository.ts",
+   "l": 165,
+   "model": "conversationParticipant",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/community/community.prisma.repository.ts",
+   "l": 35,
+   "model": "forumCategory",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/community/community.prisma.repository.ts",
+   "l": 52,
+   "model": "forumCategory",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/community/community.prisma.repository.ts",
+   "l": 81,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/community/community.prisma.repository.ts",
+   "l": 102,
+   "model": "course",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/community/community.prisma.repository.ts",
+   "l": 121,
+   "model": "course",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/bootcamp-admin.service.ts",
+   "l": 172,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/bootcamp-enrollments.service.ts",
+   "l": 49,
+   "model": "course",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/bootcamp-roster.service.ts",
+   "l": 31,
+   "model": "liveSession",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/bootcamp-roster.service.ts",
+   "l": 52,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/bootcamps.service.ts",
+   "l": 398,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/bootcamps.service.ts",
+   "l": 419,
+   "model": "course",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/bootcamps.service.ts",
+   "l": 451,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/bootcamps.service.ts",
+   "l": 493,
+   "model": "liveSession",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/bootcamps.service.ts",
+   "l": 532,
+   "model": "course",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/bootcamps.service.ts",
+   "l": 547,
+   "model": "course",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/bootcamps.service.ts",
+   "l": 569,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/bootcamps.service.ts",
+   "l": 597,
+   "model": "liveSession",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/bootcamps.service.ts",
+   "l": 620,
+   "model": "payment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/bootcamps.service.ts",
+   "l": 719,
+   "model": "liveSession",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/bootcamps.service.ts",
+   "l": 774,
+   "model": "liveSession",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/bootcamps.service.ts",
+   "l": 805,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/bootcamps.service.ts",
+   "l": 837,
+   "model": "liveSession",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/bootcamps.service.ts",
+   "l": 852,
+   "model": "payment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/bootcamps.service.ts",
+   "l": 903,
+   "model": "course",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/bootcamps.service.ts",
+   "l": 923,
+   "model": "liveSession",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/courses.prisma.repository.ts",
+   "l": 78,
+   "model": "partner",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/courses.prisma.repository.ts",
+   "l": 85,
+   "model": "coursePartner",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/courses.service.ts",
+   "l": 245,
+   "model": "lesson",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/courses.service.ts",
+   "l": 252,
+   "model": "liveSession",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/courses/courses.service.ts",
+   "l": 356,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/discord/discord.prisma.repository.ts",
+   "l": 102,
+   "model": "bootcampDiscordConfig",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/discord/discord.prisma.repository.ts",
+   "l": 124,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/discord/discord.prisma.repository.ts",
+   "l": 137,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/discord/discord.prisma.repository.ts",
+   "l": 149,
+   "model": "discordRoleGrant",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/discord/discord.prisma.repository.ts",
+   "l": 185,
+   "model": "discordRoleGrant",
+   "hasWhere": false,
+   "a": true
+  },
+  {
+   "f": "modules/enrollments/enrollments.service.ts",
+   "l": 459,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/guidance/assessment/assessment.prisma.repository.ts",
+   "l": 172,
+   "model": "guidanceTrack",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/guidance/assessment/assessment.prisma.repository.ts",
+   "l": 184,
+   "model": "guidanceQuestion",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/guidance/assessment/assessment.prisma.repository.ts",
+   "l": 192,
+   "model": "guidanceQuestion",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/guidance/assessment/assessment.prisma.repository.ts",
+   "l": 341,
+   "model": "guidanceAssessmentAnswer",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/guidance/catalog/catalog.prisma.repository.ts",
+   "l": 69,
+   "model": "guidanceTrack",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/guidance/catalog/catalog.prisma.repository.ts",
+   "l": 127,
+   "model": "guidanceSkill",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/guidance/catalog/catalog.prisma.repository.ts",
+   "l": 144,
+   "model": "guidanceSkill",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/guidance/catalog/catalog.prisma.repository.ts",
+   "l": 488,
+   "model": "guidanceTrack",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/guidance/intro/intro.prisma.repository.ts",
+   "l": 92,
+   "model": "guidanceIntroSlot",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/guidance/intro/intro.prisma.repository.ts",
+   "l": 149,
+   "model": "guidanceIntroBooking",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/guidance/packages/enrollment-settlement.service.ts",
+   "l": 166,
+   "model": "guidanceEntitlementBalance",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/guidance/packages/entitlement-ledger.service.ts",
+   "l": 167,
+   "model": "guidanceEntitlementBalance",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/guidance/packages/packages.prisma.repository.ts",
+   "l": 83,
+   "model": "guidancePackage",
+   "hasWhere": false,
+   "a": true
+  },
+  {
+   "f": "modules/guidance/packages/packages.prisma.repository.ts",
+   "l": 225,
+   "model": "guidanceTrack",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/guidance/packages/packages.prisma.repository.ts",
+   "l": 427,
+   "model": "guidanceWaitlistEntry",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/invoices/invoices.service.ts",
+   "l": 116,
+   "model": "invoice",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/knowledge/knowledge.prisma.repository.ts",
+   "l": 37,
+   "model": "knowledgeEntry",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/knowledge/knowledge.prisma.repository.ts",
+   "l": 136,
+   "model": "knowledgeRevision",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/lesson-videos/lesson-videos.service.ts",
+   "l": 427,
+   "model": "lessonVideoUpload",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/lesson-videos/lesson-videos.service.ts",
+   "l": 526,
+   "model": "lessonVideoUpload",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.activity.ts",
+   "l": 38,
+   "model": "assignmentSubmission",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.activity.ts",
+   "l": 46,
+   "model": "sessionParticipant",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.dispatcher.ts",
+   "l": 175,
+   "model": "lifecycleMessage",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.scheduler.ts",
+   "l": 214,
+   "model": "module",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.scheduler.ts",
+   "l": 218,
+   "model": "assignment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.scheduler.ts",
+   "l": 226,
+   "model": "liveSession",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.scheduler.ts",
+   "l": 241,
+   "model": "liveSession",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.scheduler.ts",
+   "l": 297,
+   "model": "assignmentSubmission",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.scheduler.ts",
+   "l": 425,
+   "model": "user",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.service.ts",
+   "l": 193,
+   "model": "lifecyclePreference",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.service.ts",
+   "l": 270,
+   "model": "lifecycleRule",
+   "hasWhere": false,
+   "a": false
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.service.ts",
+   "l": 334,
+   "model": "user",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/mentor-applications/mentor-applications.prisma.repository.ts",
+   "l": 18,
+   "model": "mentorApplication",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/mentor-applications/mentor-applications.service.ts",
+   "l": 307,
+   "model": "user",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/notifications/notifications.service.ts",
+   "l": 87,
+   "model": "user",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/partners/partners.prisma.repository.ts",
+   "l": 15,
+   "model": "partner",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/partners/partners.prisma.repository.ts",
+   "l": 31,
+   "model": "partner",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/payments/payments.service.ts",
+   "l": 1692,
+   "model": "payment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/quizzes/quizzes.service.ts",
+   "l": 150,
+   "model": "quizQuestion",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/quizzes/quizzes.service.ts",
+   "l": 258,
+   "model": "quiz",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/quizzes/quizzes.service.ts",
+   "l": 370,
+   "model": "quizAttempt",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/reports/reports.service.ts",
+   "l": 190,
+   "model": "course",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/reports/reports.service.ts",
+   "l": 292,
+   "model": "coupon",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/reports/reports.service.ts",
+   "l": 406,
+   "model": "user",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/seo/seo.service.ts",
+   "l": 153,
+   "model": "course",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/seo/seo.service.ts",
+   "l": 158,
+   "model": "blogPost",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/seo/seo.service.ts",
+   "l": 164,
+   "model": "partner",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/sessions/session-reminders.service.ts",
+   "l": 133,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/sessions/sessions.prisma.repository.ts",
+   "l": 203,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/settings/settings.service.ts",
+   "l": 48,
+   "model": "setting",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/settings/settings.service.ts",
+   "l": 95,
+   "model": "setting",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/settings/settings.service.ts",
+   "l": 124,
+   "model": "setting",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/student-verification/student-verification.service.ts",
+   "l": 79,
+   "model": "university",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/student-verification/student-verification.service.ts",
+   "l": 102,
+   "model": "university",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/student-verification/student-verification.service.ts",
+   "l": 179,
+   "model": "university",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/student-verification/student-verification.service.ts",
+   "l": 576,
+   "model": "university",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/subscriptions/subscriptions.service.ts",
+   "l": 172,
+   "model": "subscription",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/suggestions/suggestions.service.ts",
+   "l": 113,
+   "model": "user",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/support/support-requester.service.ts",
+   "l": 126,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/support/support-requester.service.ts",
+   "l": 170,
+   "model": "payment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/support/support-requester.service.ts",
+   "l": 199,
+   "model": "invoice",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/support/support-requester.service.ts",
+   "l": 222,
+   "model": "subscription",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/support/support-requester.service.ts",
+   "l": 245,
+   "model": "assignmentSubmission",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/support/support-requester.service.ts",
+   "l": 278,
+   "model": "quizAttempt",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/support/support-requester.service.ts",
+   "l": 305,
+   "model": "certificate",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/support/support-requester.service.ts",
+   "l": 325,
+   "model": "lessonProgress",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/support/support-requester.service.ts",
+   "l": 349,
+   "model": "supportTicket",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/support/support-requester.service.ts",
+   "l": 371,
+   "model": "course",
+   "hasWhere": false,
+   "a": true
+  },
+  {
+   "f": "modules/support/support-requester.service.ts",
+   "l": 388,
+   "model": "walletTransaction",
+   "hasWhere": false,
+   "a": true
+  },
+  {
+   "f": "modules/support/support.service.ts",
+   "l": 57,
+   "model": "supportTicket",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/support/support.service.ts",
+   "l": 250,
+   "model": "user",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/support/support.service.ts",
+   "l": 262,
+   "model": "user",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/users/users.service.ts",
+   "l": 99,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/users/users.service.ts",
+   "l": 166,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/users/users.service.ts",
+   "l": 424,
+   "model": "enrollment",
+   "hasWhere": true,
+   "a": true
+  },
+  {
+   "f": "modules/wallet/wallet.service.ts",
+   "l": 22,
+   "model": "walletTransaction",
+   "hasWhere": true,
+   "a": true
+  }
+ ],
+ "loopQueries": [
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 311,
+   "call": "ambassadorProfile.findUnique",
+   "ctx": "loop",
+   "write": false
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 329,
+   "call": "ambassadorEarning.updateMany",
+   "ctx": "loop",
+   "write": true
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 1375,
+   "call": "ambassadorProfile.findUnique",
+   "ctx": "loop",
+   "write": false
+  },
+  {
+   "f": "modules/announcements/announcement.dispatcher.ts",
+   "l": 113,
+   "call": "announcement.updateMany",
+   "ctx": "loop",
+   "write": true
+  },
+  {
+   "f": "modules/announcements/announcement.dispatcher.ts",
+   "l": 146,
+   "call": "announcementDelivery.updateMany",
+   "ctx": "loop",
+   "write": true
+  },
+  {
+   "f": "modules/announcements/announcement.dispatcher.ts",
+   "l": 241,
+   "call": "announcementDelivery.updateMany",
+   "ctx": "map",
+   "write": true
+  },
+  {
+   "f": "modules/blog/blog.service.ts",
+   "l": 721,
+   "call": "blogPost.findUnique",
+   "ctx": "loop",
+   "write": false
+  },
+  {
+   "f": "modules/blog/blog.service.ts",
+   "l": 730,
+   "call": "blogCategory.findUnique",
+   "ctx": "loop",
+   "write": false
+  },
+  {
+   "f": "modules/certificates/certificates.service.ts",
+   "l": 908,
+   "call": "enrollment.findMany",
+   "ctx": "loop",
+   "write": false
+  },
+  {
+   "f": "modules/certificates/certificates.service.ts",
+   "l": 1286,
+   "call": "certificate.findUnique",
+   "ctx": "loop",
+   "write": false
+  },
+  {
+   "f": "modules/chat/chat.service.ts",
+   "l": 159,
+   "call": "user.findUnique",
+   "ctx": "loop",
+   "write": false
+  },
+  {
+   "f": "modules/guidance/catalog/catalog.prisma.repository.ts",
+   "l": 392,
+   "call": "guidanceTrackLevel.create",
+   "ctx": "loop",
+   "write": true
+  },
+  {
+   "f": "modules/guidance/catalog/catalog.prisma.repository.ts",
+   "l": 428,
+   "call": "guidanceRubric.create",
+   "ctx": "loop",
+   "write": true
+  },
+  {
+   "f": "modules/guidance/catalog/catalog.prisma.repository.ts",
+   "l": 449,
+   "call": "guidanceMilestone.create",
+   "ctx": "loop",
+   "write": true
+  },
+  {
+   "f": "modules/guidance/intro/intro.prisma.repository.ts",
+   "l": 101,
+   "call": "guidanceIntroSlot.create",
+   "ctx": "loop",
+   "write": true
+  },
+  {
+   "f": "modules/invoices/invoices.service.ts",
+   "l": 85,
+   "call": "invoice.create",
+   "ctx": "loop",
+   "write": true
+  },
+  {
+   "f": "modules/invoices/invoices.service.ts",
+   "l": 105,
+   "call": "invoice.findUnique",
+   "ctx": "loop",
+   "write": false
+  },
+  {
+   "f": "modules/invoices/invoices.service.ts",
+   "l": 159,
+   "call": "invoice.findUnique",
+   "ctx": "loop",
+   "write": false
+  },
+  {
+   "f": "modules/knowledge/knowledge.prisma.repository.ts",
+   "l": 92,
+   "call": "knowledgeEntry.findUnique",
+   "ctx": "loop",
+   "write": false
+  },
+  {
+   "f": "modules/knowledge/knowledge.prisma.repository.ts",
+   "l": 96,
+   "call": "knowledgeEntry.create",
+   "ctx": "loop",
+   "write": true
+  },
+  {
+   "f": "modules/knowledge/knowledge.prisma.repository.ts",
+   "l": 100,
+   "call": "knowledgeRevision.findFirst",
+   "ctx": "loop",
+   "write": false
+  },
+  {
+   "f": "modules/knowledge/knowledge.prisma.repository.ts",
+   "l": 105,
+   "call": "knowledgeRevision.create",
+   "ctx": "loop",
+   "write": true
+  },
+  {
+   "f": "modules/lesson-videos/lesson-videos.service.ts",
+   "l": 427,
+   "call": "lessonVideoUpload.findMany",
+   "ctx": "map",
+   "write": false
+  },
+  {
+   "f": "modules/lesson-videos/lesson-videos.service.ts",
+   "l": 532,
+   "call": "lessonVideoUpload.update",
+   "ctx": "loop",
+   "write": true
+  },
+  {
+   "f": "modules/lesson-videos/lesson-videos.service.ts",
+   "l": 570,
+   "call": "lesson.findFirst",
+   "ctx": "loop",
+   "write": false
+  },
+  {
+   "f": "modules/lesson-videos/lesson-videos.service.ts",
+   "l": 575,
+   "call": "lessonVideoUpload.updateMany",
+   "ctx": "loop",
+   "write": true
+  },
+  {
+   "f": "modules/lesson-videos/lesson-videos.service.ts",
+   "l": 591,
+   "call": "videoUploadIntent.updateMany",
+   "ctx": "loop",
+   "write": true
+  },
+  {
+   "f": "modules/lesson-videos/lesson-videos.service.ts",
+   "l": 600,
+   "call": "lessonVideoUpload.findUnique",
+   "ctx": "loop",
+   "write": false
+  },
+  {
+   "f": "modules/lesson-videos/lesson-videos.service.ts",
+   "l": 611,
+   "call": "videoUploadIntent.deleteMany",
+   "ctx": "loop",
+   "write": true
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.scheduler.ts",
+   "l": 133,
+   "call": "enrollment.findMany",
+   "ctx": "loop",
+   "write": false
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.scheduler.ts",
+   "l": 189,
+   "call": "enrollment.updateMany",
+   "ctx": "loop",
+   "write": true
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.scheduler.ts",
+   "l": 397,
+   "call": "assignmentSubmission.count",
+   "ctx": "loop",
+   "write": false
+  },
+  {
+   "f": "modules/payments/abandoned-checkout.service.ts",
+   "l": 122,
+   "call": "payment.update",
+   "ctx": "loop",
+   "write": true
+  },
+  {
+   "f": "modules/payments/payments.service.ts",
+   "l": 1554,
+   "call": "payment.findFirst",
+   "ctx": "loop",
+   "write": false
+  },
+  {
+   "f": "modules/payments/payments.service.ts",
+   "l": 1863,
+   "call": "payment.findUnique",
+   "ctx": "loop",
+   "write": false
+  },
+  {
+   "f": "modules/payments/payments.service.ts",
+   "l": 2387,
+   "call": "payment.findUnique",
+   "ctx": "loop",
+   "write": false
+  },
+  {
+   "f": "modules/sessions/session-reminders.service.ts",
+   "l": 72,
+   "call": "liveSession.update",
+   "ctx": "loop",
+   "write": true
+  },
+  {
+   "f": "modules/sessions/sessions.prisma.repository.ts",
+   "l": 82,
+   "call": "liveSession.create",
+   "ctx": "map",
+   "write": true
+  },
+  {
+   "f": "modules/sessions/sessions.prisma.repository.ts",
+   "l": 134,
+   "call": "sessionParticipant.update",
+   "ctx": "loop",
+   "write": true
+  },
+  {
+   "f": "modules/settings/settings.service.ts",
+   "l": 140,
+   "call": "setting.upsert",
+   "ctx": "loop",
+   "write": true
+  },
+  {
+   "f": "modules/users/users.service.ts",
+   "l": 166,
+   "call": "enrollment.findMany",
+   "ctx": "map",
+   "write": false
+  },
+  {
+   "f": "modules/users/users.service.ts",
+   "l": 486,
+   "call": "ambassadorProfile.findUnique",
+   "ctx": "loop",
+   "write": false
+  }
+ ],
+ "txs": [
+  {
+   "f": "modules/access-grants/access-grants.service.ts",
+   "l": 51,
+   "iso": "Prisma.TransactionIsolationLevel.Serializable",
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 77
+  },
+  {
+   "f": "modules/access-grants/access-grants.service.ts",
+   "l": 140,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 52
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 403,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 49
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 793,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 63
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 1276,
+   "iso": null,
+   "interactive": true,
+   "timeout": "15_000",
+   "maxWait": "10_000",
+   "len": 7
+  },
+  {
+   "f": "modules/announcements/announcement.dispatcher.ts",
+   "l": 132,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 24
+  },
+  {
+   "f": "modules/announcements/announcement.dispatcher.ts",
+   "l": 237,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 20
+  },
+  {
+   "f": "modules/announcements/announcements.service.ts",
+   "l": 187,
+   "iso": "\"RepeatableRead\"",
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 30
+  },
+  {
+   "f": "modules/announcements/announcements.service.ts",
+   "l": 222,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 21
+  },
+  {
+   "f": "modules/announcements/announcements.service.ts",
+   "l": 410,
+   "iso": null,
+   "interactive": true,
+   "timeout": "60_000",
+   "maxWait": null,
+   "len": 67
+  },
+  {
+   "f": "modules/assignments/assignments.service.ts",
+   "l": 227,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 31
+  },
+  {
+   "f": "modules/auth/auth.service.ts",
+   "l": 565,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 13
+  },
+  {
+   "f": "modules/auth/auth.service.ts",
+   "l": 592,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 21
+  },
+  {
+   "f": "modules/auth/otp.service.ts",
+   "l": 63,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 14
+  },
+  {
+   "f": "modules/blog/blog.service.ts",
+   "l": 145,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 10
+  },
+  {
+   "f": "modules/blog/blog.service.ts",
+   "l": 545,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 4
+  },
+  {
+   "f": "modules/blog/blog.service.ts",
+   "l": 577,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 4
+  },
+  {
+   "f": "modules/certificates/certificates.service.ts",
+   "l": 291,
+   "iso": "Prisma.TransactionIsolationLevel.Serializable",
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 136
+  },
+  {
+   "f": "modules/certificates/certificates.service.ts",
+   "l": 641,
+   "iso": "Prisma.TransactionIsolationLevel.Serializable",
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 3
+  },
+  {
+   "f": "modules/certificates/certificates.service.ts",
+   "l": 863,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 24
+  },
+  {
+   "f": "modules/chat/admin-chat.controller.ts",
+   "l": 50,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 14
+  },
+  {
+   "f": "modules/chat/admin-chat.controller.ts",
+   "l": 79,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 9
+  },
+  {
+   "f": "modules/chat/chat.prisma.repository.ts",
+   "l": 126,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 24
+  },
+  {
+   "f": "modules/community/community.prisma.repository.ts",
+   "l": 185,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 16
+  },
+  {
+   "f": "modules/community/community.prisma.repository.ts",
+   "l": 252,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 14
+  },
+  {
+   "f": "modules/community/community.prisma.repository.ts",
+   "l": 274,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 10
+  },
+  {
+   "f": "modules/coupons/coupons.service.ts",
+   "l": 180,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 3
+  },
+  {
+   "f": "modules/coupons/coupons.service.ts",
+   "l": 238,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 10
+  },
+  {
+   "f": "modules/coupons/coupons.service.ts",
+   "l": 399,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 10
+  },
+  {
+   "f": "modules/courses/bootcamp-enrollments.service.ts",
+   "l": 33,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 26
+  },
+  {
+   "f": "modules/courses/courses.prisma.repository.ts",
+   "l": 102,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 28
+  },
+  {
+   "f": "modules/courses/courses.prisma.repository.ts",
+   "l": 233,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 10
+  },
+  {
+   "f": "modules/enrollments/enrollments.service.ts",
+   "l": 95,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 42
+  },
+  {
+   "f": "modules/enrollments/enrollments.service.ts",
+   "l": 334,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 68
+  },
+  {
+   "f": "modules/enrollments/enrollments.service.ts",
+   "l": 622,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 12
+  },
+  {
+   "f": "modules/guidance/assessment/assessment.prisma.repository.ts",
+   "l": 256,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 12
+  },
+  {
+   "f": "modules/guidance/assessment/assessment.prisma.repository.ts",
+   "l": 274,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 19
+  },
+  {
+   "f": "modules/guidance/assessment/assessment.prisma.repository.ts",
+   "l": 296,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 20
+  },
+  {
+   "f": "modules/guidance/assessment/assessment.prisma.repository.ts",
+   "l": 319,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 6
+  },
+  {
+   "f": "modules/guidance/assessment/assessment.prisma.repository.ts",
+   "l": 391,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 7
+  },
+  {
+   "f": "modules/guidance/assessment/assessment.prisma.repository.ts",
+   "l": 402,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 7
+  },
+  {
+   "f": "modules/guidance/assessment/assessment.prisma.repository.ts",
+   "l": 413,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 6
+  },
+  {
+   "f": "modules/guidance/catalog/catalog.prisma.repository.ts",
+   "l": 88,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 19
+  },
+  {
+   "f": "modules/guidance/catalog/catalog.prisma.repository.ts",
+   "l": 110,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 5
+  },
+  {
+   "f": "modules/guidance/catalog/catalog.prisma.repository.ts",
+   "l": 118,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 4
+  },
+  {
+   "f": "modules/guidance/catalog/catalog.prisma.repository.ts",
+   "l": 163,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 8
+  },
+  {
+   "f": "modules/guidance/catalog/catalog.prisma.repository.ts",
+   "l": 174,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 5
+  },
+  {
+   "f": "modules/guidance/catalog/catalog.prisma.repository.ts",
+   "l": 182,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 4
+  },
+  {
+   "f": "modules/guidance/catalog/catalog.prisma.repository.ts",
+   "l": 299,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 22
+  },
+  {
+   "f": "modules/guidance/catalog/catalog.prisma.repository.ts",
+   "l": 329,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 20
+  },
+  {
+   "f": "modules/guidance/catalog/catalog.prisma.repository.ts",
+   "l": 358,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 26
+  },
+  {
+   "f": "modules/guidance/intro/intro.prisma.repository.ts",
+   "l": 87,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 31
+  },
+  {
+   "f": "modules/guidance/intro/intro.prisma.repository.ts",
+   "l": 121,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 15
+  },
+  {
+   "f": "modules/guidance/intro/intro.prisma.repository.ts",
+   "l": 172,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 28
+  },
+  {
+   "f": "modules/guidance/intro/intro.prisma.repository.ts",
+   "l": 219,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 23
+  },
+  {
+   "f": "modules/guidance/packages/enrollment-settlement.service.ts",
+   "l": 53,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 77
+  },
+  {
+   "f": "modules/guidance/packages/enrollment-settlement.service.ts",
+   "l": 162,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 22
+  },
+  {
+   "f": "modules/guidance/packages/enrollment-settlement.service.ts",
+   "l": 188,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 9
+  },
+  {
+   "f": "modules/guidance/packages/entitlement-ledger.service.ts",
+   "l": 96,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 15
+  },
+  {
+   "f": "modules/guidance/packages/entitlement-ledger.service.ts",
+   "l": 129,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 34
+  },
+  {
+   "f": "modules/guidance/packages/packages.prisma.repository.ts",
+   "l": 141,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 23
+  },
+  {
+   "f": "modules/guidance/packages/packages.prisma.repository.ts",
+   "l": 180,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 16
+  },
+  {
+   "f": "modules/guidance/packages/packages.prisma.repository.ts",
+   "l": 260,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 77
+  },
+  {
+   "f": "modules/guidance/packages/packages.prisma.repository.ts",
+   "l": 357,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 10
+  },
+  {
+   "f": "modules/guidance/packages/packages.prisma.repository.ts",
+   "l": 451,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 18
+  },
+  {
+   "f": "modules/knowledge/knowledge.prisma.repository.ts",
+   "l": 90,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 20
+  },
+  {
+   "f": "modules/knowledge/knowledge.prisma.repository.ts",
+   "l": 133,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 16
+  },
+  {
+   "f": "modules/knowledge/knowledge.prisma.repository.ts",
+   "l": 157,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 19
+  },
+  {
+   "f": "modules/knowledge/knowledge.prisma.repository.ts",
+   "l": 179,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 13
+  },
+  {
+   "f": "modules/lesson-videos/lesson-videos.service.ts",
+   "l": 144,
+   "iso": "Prisma.TransactionIsolationLevel.Serializable",
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 18
+  },
+  {
+   "f": "modules/lesson-videos/lesson-videos.service.ts",
+   "l": 363,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 86
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.dispatcher.ts",
+   "l": 171,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 31
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.service.ts",
+   "l": 347,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 18
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.service.ts",
+   "l": 373,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 19
+  },
+  {
+   "f": "modules/maintenance/maintenance.service.ts",
+   "l": 27,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 27
+  },
+  {
+   "f": "modules/mentor-applications/mentor-applications.service.ts",
+   "l": 73,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 34
+  },
+  {
+   "f": "modules/mentor-applications/mentor-applications.service.ts",
+   "l": 136,
+   "iso": "\"RepeatableRead\"",
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 19
+  },
+  {
+   "f": "modules/mentor-applications/mentor-applications.service.ts",
+   "l": 196,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 58
+  },
+  {
+   "f": "modules/notifications/notifications.service.ts",
+   "l": 114,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 9
+  },
+  {
+   "f": "modules/payments/checkout-sessions.service.ts",
+   "l": 148,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 75
+  },
+  {
+   "f": "modules/payments/manual-payments.service.ts",
+   "l": 175,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 123
+  },
+  {
+   "f": "modules/payments/payments.service.ts",
+   "l": 1925,
+   "iso": "\"RepeatableRead\"",
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 40
+  },
+  {
+   "f": "modules/payments/payments.service.ts",
+   "l": 2059,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 24
+  },
+  {
+   "f": "modules/quizzes/quizzes.service.ts",
+   "l": 88,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 18
+  },
+  {
+   "f": "modules/quizzes/quizzes.service.ts",
+   "l": 208,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 6
+  },
+  {
+   "f": "modules/quizzes/quizzes.service.ts",
+   "l": 308,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 26
+  },
+  {
+   "f": "modules/sessions/sessions.prisma.repository.ts",
+   "l": 81,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 3
+  },
+  {
+   "f": "modules/sessions/sessions.prisma.repository.ts",
+   "l": 129,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 12
+  },
+  {
+   "f": "modules/sessions/sessions.prisma.repository.ts",
+   "l": 236,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 18
+  },
+  {
+   "f": "modules/sessions/sessions.prisma.repository.ts",
+   "l": 267,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 16
+  },
+  {
+   "f": "modules/settings/settings.service.ts",
+   "l": 120,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 31
+  },
+  {
+   "f": "modules/student-verification/student-verification.service.ts",
+   "l": 243,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 16
+  },
+  {
+   "f": "modules/student-verification/student-verification.service.ts",
+   "l": 481,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 26
+  },
+  {
+   "f": "modules/student-verification/student-verification.service.ts",
+   "l": 667,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 19
+  },
+  {
+   "f": "modules/subscriptions/subscriptions.service.ts",
+   "l": 198,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 11
+  },
+  {
+   "f": "modules/suggestions/suggestions.prisma.repository.ts",
+   "l": 39,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 10
+  },
+  {
+   "f": "modules/support/support.service.ts",
+   "l": 112,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 12
+  },
+  {
+   "f": "modules/support/support.service.ts",
+   "l": 166,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 10
+  },
+  {
+   "f": "modules/users/users.prisma.repository.ts",
+   "l": 57,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 9
+  },
+  {
+   "f": "modules/users/users.service.ts",
+   "l": 74,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 14
+  },
+  {
+   "f": "modules/users/users.service.ts",
+   "l": 241,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 36
+  },
+  {
+   "f": "modules/users/users.service.ts",
+   "l": 283,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 8
+  },
+  {
+   "f": "modules/users/users.service.ts",
+   "l": 318,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 13
+  },
+  {
+   "f": "modules/users/users.service.ts",
+   "l": 338,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 8
+  },
+  {
+   "f": "modules/users/users.service.ts",
+   "l": 351,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 26
+  },
+  {
+   "f": "modules/users/users.service.ts",
+   "l": 401,
+   "iso": null,
+   "interactive": false,
+   "timeout": null,
+   "maxWait": null,
+   "len": 40
+  },
+  {
+   "f": "modules/wallet/wallet.service.ts",
+   "l": 59,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 16
+  },
+  {
+   "f": "modules/wallet/wallet.service.ts",
+   "l": 116,
+   "iso": null,
+   "interactive": true,
+   "timeout": null,
+   "maxWait": null,
+   "len": 16
+  }
+ ],
+ "rawLocks": [
+  {
+   "f": "modules/access-grants/access-grants.service.ts",
+   "l": 147,
+   "skipLocked": false,
+   "nowait": false,
+   "t": "tx.$queryRaw`SELECT id FROM access_grants WHERE id = ${grantId}::uuid FOR UPDATE`"
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 794,
+   "skipLocked": false,
+   "nowait": false,
+   "t": "tx.$queryRaw`SELECT \"id\" FROM \"ambassador_applications\" WHERE \"id\" = ${id}::uuid FOR UPDATE`"
+  },
+  {
+   "f": "modules/announcements/announcement.dispatcher.ts",
+   "l": 159,
+   "skipLocked": true,
+   "nowait": false,
+   "t": "this.prisma.$queryRaw<Claimed[]>` UPDATE announcement_deliveries SET status = 'SENDING', attempts = attempts + 1, \"nextAttemptAt\" = date_tru"
+  },
+  {
+   "f": "modules/announcements/announcements.service.ts",
+   "l": 906,
+   "skipLocked": false,
+   "nowait": false,
+   "t": "tx.$queryRaw`SELECT id FROM announcements WHERE id = ${id}::uuid FOR UPDATE`"
+  },
+  {
+   "f": "modules/coupons/coupons.service.ts",
+   "l": 196,
+   "skipLocked": false,
+   "nowait": false,
+   "t": "tx.$queryRaw`SELECT \"id\" FROM \"coupons\" WHERE \"code\" = ${normalizedCode} FOR UPDATE`"
+  },
+  {
+   "f": "modules/guidance/assessment/assessment.prisma.repository.ts",
+   "l": 139,
+   "skipLocked": false,
+   "nowait": false,
+   "t": "tx.$queryRaw<{ status: GuidanceAttemptStatus; stage: GuidanceAttemptStage }[]>` SELECT status, stage FROM guidance_assessment_attempts WHERE"
+  },
+  {
+   "f": "modules/guidance/catalog/catalog.prisma.repository.ts",
+   "l": 302,
+   "skipLocked": false,
+   "nowait": false,
+   "t": "tx.$queryRaw<{ status: GuidanceContentStatus }[]>` SELECT status FROM guidance_track_versions WHERE id = ${id}::uuid FOR UPDATE`"
+  },
+  {
+   "f": "modules/guidance/catalog/catalog.prisma.repository.ts",
+   "l": 331,
+   "skipLocked": false,
+   "nowait": false,
+   "t": "tx.$queryRaw`SELECT id FROM guidance_tracks WHERE id = ${trackId}::uuid FOR UPDATE`"
+  },
+  {
+   "f": "modules/guidance/intro/intro.prisma.repository.ts",
+   "l": 175,
+   "skipLocked": false,
+   "nowait": false,
+   "t": "tx.$queryRaw<{ startAt: Date; cancelledAt: Date | null }[]>` SELECT \"startAt\", \"cancelledAt\" FROM guidance_intro_slots WHERE id = ${input.sl"
+  },
+  {
+   "f": "modules/guidance/packages/enrollment-settlement.service.ts",
+   "l": 56,
+   "skipLocked": false,
+   "nowait": false,
+   "t": "tx.$queryRaw<EnrollmentRow[]>` SELECT id, \"userId\", \"trackId\", status::text AS status, \"entitlementSnapshot\" FROM guidance_enrollments WHERE"
+  },
+  {
+   "f": "modules/guidance/packages/enrollment-settlement.service.ts",
+   "l": 165,
+   "skipLocked": false,
+   "nowait": false,
+   "t": "tx.$queryRaw`SELECT id FROM guidance_enrollments WHERE id = ${link.enrollmentId}::uuid FOR UPDATE`"
+  },
+  {
+   "f": "modules/guidance/packages/enrollment-settlement.service.ts",
+   "l": 203,
+   "skipLocked": false,
+   "nowait": false,
+   "t": "tx.$queryRaw<LinkRow[]>` SELECT id, \"enrollmentId\", status::text AS status FROM guidance_enrollment_payments WHERE \"paymentId\" = ${paymentId"
+  },
+  {
+   "f": "modules/guidance/packages/entitlement-ledger.service.ts",
+   "l": 63,
+   "skipLocked": false,
+   "nowait": false,
+   "t": "tx.$queryRaw<BalanceRow[]>` SELECT id, granted, reserved, consumed FROM guidance_entitlement_balances WHERE \"enrollmentId\" = ${input.enrollm"
+  },
+  {
+   "f": "modules/guidance/packages/entitlement-ledger.service.ts",
+   "l": 175,
+   "skipLocked": false,
+   "nowait": false,
+   "t": "tx.$queryRaw<BalanceRow[]>` SELECT id, granted, reserved, consumed FROM guidance_entitlement_balances WHERE \"enrollmentId\" = ${enrollmentId}"
+  },
+  {
+   "f": "modules/guidance/packages/entitlement-ledger.service.ts",
+   "l": 184,
+   "skipLocked": false,
+   "nowait": false,
+   "t": "tx.$queryRaw<BalanceRow[]>` SELECT id, granted, reserved, consumed FROM guidance_entitlement_balances WHERE \"enrollmentId\" = ${enrollmentId}"
+  },
+  {
+   "f": "modules/guidance/packages/packages.prisma.repository.ts",
+   "l": 181,
+   "skipLocked": false,
+   "nowait": false,
+   "t": "tx.$queryRaw<{ packageId: string; status: string }[]>` SELECT \"packageId\", status::text FROM guidance_package_versions WHERE id = ${id}::uui"
+  },
+  {
+   "f": "modules/guidance/packages/packages.prisma.repository.ts",
+   "l": 270,
+   "skipLocked": false,
+   "nowait": false,
+   "t": "tx.$queryRaw<{ id: string; title: string; enrollmentCapacity: number | null }[]>` SELECT id, title, \"enrollmentCapacity\" FROM guidance_track"
+  },
+  {
+   "f": "modules/guidance/packages/packages.prisma.repository.ts",
+   "l": 453,
+   "skipLocked": true,
+   "nowait": false,
+   "t": "tx.$queryRaw<{ id: string; userId: string }[]>` SELECT w.id, w.\"userId\" FROM guidance_waitlist_entries w WHERE w.\"trackId\" = ${trackId}::uui"
+  },
+  {
+   "f": "modules/knowledge/knowledge.prisma.repository.ts",
+   "l": 153,
+   "skipLocked": false,
+   "nowait": false,
+   "t": "tx.$queryRaw`SELECT \"id\" FROM \"knowledge_entries\" WHERE \"id\" = ${entryId}::uuid FOR UPDATE`"
+  },
+  {
+   "f": "modules/lesson-videos/lesson-videos.service.ts",
+   "l": 366,
+   "skipLocked": false,
+   "nowait": false,
+   "t": "tx.$queryRaw`SELECT id FROM lessons WHERE id = ${upload.lessonId}::uuid FOR UPDATE`"
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.dispatcher.ts",
+   "l": 88,
+   "skipLocked": true,
+   "nowait": false,
+   "t": "this.prisma.$queryRaw<LifecycleMessage[]>` UPDATE lifecycle_messages SET status = 'PROCESSING', \"leaseToken\" = ${token}, \"leaseUntil\" = NOW("
+  },
+  {
+   "f": "modules/mentor-applications/mentor-applications.service.ts",
+   "l": 197,
+   "skipLocked": false,
+   "nowait": false,
+   "t": "tx.$queryRaw`SELECT \"id\" FROM \"mentor_applications\" WHERE \"id\" = ${id}::uuid FOR UPDATE`"
+  },
+  {
+   "f": "modules/sessions/sessions.prisma.repository.ts",
+   "l": 144,
+   "skipLocked": false,
+   "nowait": false,
+   "t": "tx.$queryRaw`SELECT id FROM live_sessions WHERE id = ${id}::uuid FOR UPDATE`"
+  }
+ ],
+ "advisory": [
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 406,
+   "t": "tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'ambassador:' + email}))`"
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 408,
+   "t": "tx.$executeRaw`SELECT pg_advisory_xact_lock(1292, hashtext(${owner.id}))`"
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 820,
+   "t": "tx.$executeRaw`SELECT pg_advisory_xact_lock(1292, hashtext(${existing.id}))`"
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 1278,
+   "t": "tx.$executeRaw`SELECT pg_advisory_xact_lock(1291, hashtext(${ambassadorId}))`"
+  },
+  {
+   "f": "modules/enrollments/course-access-lock.ts",
+   "l": 25,
+   "t": "tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`"
+  },
+  {
+   "f": "modules/guidance/intro/intro.prisma.repository.ts",
+   "l": 60,
+   "t": "tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`"
+  },
+  {
+   "f": "modules/guidance/packages/packages.prisma.repository.ts",
+   "l": 24,
+   "t": "tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`"
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.dispatcher.ts",
+   "l": 173,
+   "t": "tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${message.userId}))`"
+  },
+  {
+   "f": "modules/mentor-applications/mentor-applications.service.ts",
+   "l": 75,
+   "t": "tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${email}))`"
+  },
+  {
+   "f": "modules/quizzes/quizzes.service.ts",
+   "l": 89,
+   "t": "tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`quiz-attempt:${quizId}:${studentId}`}))`"
+  },
+  {
+   "f": "modules/settings/settings.service.ts",
+   "l": 122,
+   "t": "tx.$executeRaw`SELECT pg_advisory_xact_lock(1293, 1)`"
+  }
+ ],
+ "serializable": [],
+ "includeDeep": [
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 568,
+   "call": "ambassadorSale.findMany",
+   "depth": 3
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 598,
+   "call": "referral.findMany",
+   "depth": 3
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 917,
+   "call": "ambassadorProfile.findMany",
+   "depth": 3
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 1024,
+   "call": "ambassadorSale.findMany",
+   "depth": 3
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 1052,
+   "call": "referral.findMany",
+   "depth": 3
+  },
+  {
+   "f": "modules/ambassadors/ambassadors.service.ts",
+   "l": 1162,
+   "call": "ambassadorPayout.findMany",
+   "depth": 3
+  },
+  {
+   "f": "modules/certificates/certificates.service.ts",
+   "l": 1110,
+   "call": "certificate.findUnique",
+   "depth": 3
+  },
+  {
+   "f": "modules/coupons/coupons.service.ts",
+   "l": 414,
+   "call": "coupon.findUnique",
+   "depth": 3
+  },
+  {
+   "f": "modules/courses/courses.prisma.repository.ts",
+   "l": 247,
+   "call": "course.findFirst",
+   "depth": 5
+  },
+  {
+   "f": "modules/enrollments/enrollments.service.ts",
+   "l": 459,
+   "call": "enrollment.findMany",
+   "depth": 4
+  },
+  {
+   "f": "modules/guidance/catalog/catalog.prisma.repository.ts",
+   "l": 498,
+   "call": "guidanceTrack.findFirst",
+   "depth": 4
+  },
+  {
+   "f": "modules/lesson-videos/lesson-videos.service.ts",
+   "l": 299,
+   "call": "lessonVideoUpload.findMany",
+   "depth": 4
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.scheduler.ts",
+   "l": 312,
+   "call": "assignmentSubmission.findMany",
+   "depth": 3
+  },
+  {
+   "f": "modules/lifecycle/lifecycle.scheduler.ts",
+   "l": 324,
+   "call": "supportMessage.findMany",
+   "depth": 3
+  },
+  {
+   "f": "modules/payments/payments.service.ts",
+   "l": 1994,
+   "call": "payment.findUnique",
+   "depth": 3
+  },
+  {
+   "f": "modules/quizzes/quizzes.service.ts",
+   "l": 60,
+   "call": "quiz.findFirst",
+   "depth": 3
+  },
+  {
+   "f": "modules/seo/seo.service.ts",
+   "l": 222,
+   "call": "course.findFirst",
+   "depth": 3
+  },
+  {
+   "f": "modules/support/support-requester.service.ts",
+   "l": 35,
+   "call": "user.findUnique",
+   "depth": 3
+  },
+  {
+   "f": "modules/support/support-requester.service.ts",
+   "l": 325,
+   "call": "lessonProgress.findMany",
+   "depth": 3
+  },
+  {
+   "f": "modules/support/support.service.ts",
+   "l": 69,
+   "call": "supportTicket.findUnique",
+   "depth": 3
+  },
+  {
+   "f": "modules/users/users.service.ts",
+   "l": 177,
+   "call": "user.findFirst",
+   "depth": 3
+  },
+  {
+   "f": "modules/users/users.service.ts",
+   "l": 402,
+   "call": "mentorStudent.findMany",
+   "depth": 4
+  }
+ ]
+}

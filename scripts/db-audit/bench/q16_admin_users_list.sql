@@ -1,0 +1,1 @@
+SELECT * FROM users WHERE role = 'STUDENT' AND "deletedAt" IS NULL ORDER BY "createdAt" DESC LIMIT 20 OFFSET 0;

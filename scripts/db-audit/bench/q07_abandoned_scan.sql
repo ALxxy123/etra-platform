@@ -1,0 +1,1 @@
+SELECT * FROM payments WHERE status = 'PENDING' AND "createdAt" <= now() - interval '30 minutes' AND "checkoutKey" IS NOT NULL AND "checkoutUrl" IS NOT NULL AND "checkoutExpiresAt" >= now() + interval '15 minutes' AND "checkoutSupersededAt" IS NULL AND "linkDeactivatedAt" IS NULL AND "linkDeactivationError" IS NULL AND "checkoutClosedAt" IS NULL ORDER BY "createdAt" ASC LIMIT 20;
