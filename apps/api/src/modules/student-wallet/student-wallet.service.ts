@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
-import { Prisma } from '@prisma/client';
+import { Prisma, type StudentWalletJournal } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { cumulativeCashbackReversal } from '../payments/wallet-funding';
 import { KeyedQueue } from './keyed-queue';
@@ -57,6 +57,10 @@ export class StudentWalletService {
   async capabilities(userId: string, tx: WalletTx = this.prisma) {
     const rows = await tx.setting.findMany({ where: { key: { startsWith: 'studentWallet.' } } });
     const values = new Map(rows.map(row => [row.key.slice(14), row.value]));
+    return this.capabilitiesFromValues(userId, values);
+  }
+
+  private capabilitiesFromValues(userId: string, values: Map<string, Prisma.JsonValue>) {
     const allowed = Array.isArray(values.get('allowlist')) && (values.get('allowlist') as unknown[]).includes(userId);
     const result = Object.fromEntries(FLAGS.map(flag => [flag, values.get(flag) === true]));
     // Allowlist restricts rollout when populated; it never overrides a kill switch.
@@ -65,12 +69,19 @@ export class StudentWalletService {
     return result as Record<typeof FLAGS[number], boolean>;
   }
 
-  private async lock(userId: string, tx: WalletTx) {
+  private async lock(userId: string, tx: WalletTx, existingObligation = false) {
     // Shared; policy approval takes it exclusively, so a kill switch never races a money movement.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(1293, 1)`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`student-wallet:${userId}`}, 0))`;
     const user = await tx.user.findUnique({ where: { id: userId }, select: { id: true, deletedAt: true, status: true } });
-    if (!user || user.deletedAt) throw new NotFoundException('WALLET_OWNER_NOT_FOUND');
+    if (!user || (user.deletedAt && !existingObligation)) throw new NotFoundException('WALLET_OWNER_NOT_FOUND');
+    // Deleting a profile does not erase financial obligations. Their retained wallet
+    // can settle, but this path must never create a wallet for a deleted account.
+    if (existingObligation) {
+      const wallet = await tx.studentWallet.findUnique({ where: { userId } });
+      if (wallet) return wallet;
+      if (user.deletedAt) throw new NotFoundException('WALLET_NOT_FOUND');
+    }
     return tx.studentWallet.upsert({ where: { userId }, create: { userId }, update: {} });
   }
 
@@ -188,7 +199,7 @@ export class StudentWalletService {
 
   private async finishHold(command: HoldCommand, capture: boolean, tx?: WalletTx) {
     return this.transaction(async client => {
-      const wallet = await this.lock(command.userId, client);
+      const wallet = await this.lock(command.userId, client, true);
       const type = capture ? 'CAPTURE' : 'RELEASE';
       const replay = await this.replay(command, type, command.holdId, client); if (replay.previous) return replay.previous;
       // Existing obligations settle even when a flag is disabled or the wallet frozen.
@@ -203,6 +214,7 @@ export class StudentWalletService {
         await client.studentWalletLot.update({ where: { id: a.lotId }, data: { reservedMinor: { decrement: a.amountMinor },
           ...(capture ? { consumedMinor: { increment: a.amountMinor } } : { availableMinor: { increment: a.amountMinor } }) } });
         await client.studentWalletLotAllocation.create({ data: { lotId: a.lotId, journalId: result.journalId, holdId: hold.id, amountMinor: a.amountMinor, kind: type } });
+        if (!capture) await this.settleRestoredRecovery(command, a.lotId, a.amountMinor, client);
       }
       await client.studentWalletHold.update({ where: { id: hold.id }, data: { status: capture ? 'CAPTURED' : 'RELEASED' } });
       return result;
@@ -264,7 +276,7 @@ export class StudentWalletService {
    */
   async adjustCashbackForRefund(command: WalletCommand & { cumulativeRefundedMinor: string | bigint | 'ALL' }, tx?: WalletTx) {
     return this.transaction(async client => {
-      const wallet = await this.lock(command.userId, client);
+      const wallet = await this.lock(command.userId, client, true);
       const award = await client.studentWalletCashbackAward.findUnique({ where: { walletId_sourceId: { walletId: wallet.id, sourceId: command.sourceId } } });
       if (!award) return { reversedMinor: '0', recoveryMinor: '0' };
       const refunded = command.cumulativeRefundedMinor === 'ALL' ? award.eligibleExternalMinor
@@ -343,7 +355,7 @@ export class StudentWalletService {
   async refund(command: AmountCommand & { originalSourceId: string }, tx?: WalletTx) {
     const amount = this.amount(command.amountMinor);
     return this.transaction(async client => {
-      const wallet = await this.lock(command.userId, client);
+      const wallet = await this.lock(command.userId, client, true);
       const replay = await this.replay(command, 'REFUND', { amount: amount.toString(), originalSourceId: command.originalSourceId }, client); if (replay.previous) return replay.previous;
       const spent = await client.studentWalletLotAllocation.findMany({ where: { journal: { walletId: wallet.id, sourceId: command.originalSourceId, type: { in: ['PURCHASE', 'CAPTURE'] } }, kind: { in: ['SPEND', 'CAPTURE'] } }, include: { lot: true } });
       const refunds = await client.studentWalletLotAllocation.findMany({ where: { kind: `REFUND:${command.originalSourceId}`, journal: { walletId: wallet.id } } });
@@ -391,9 +403,41 @@ export class StudentWalletService {
     }
     if (query.from || query.to) { const from = query.from ? new Date(query.from) : undefined; const to = query.to ? new Date(query.to) : undefined;
       if ((from && !Number.isFinite(+from)) || (to && !Number.isFinite(+to))) throw new BadRequestException('INVALID_DATE'); filter.createdAt = { gte: from, lte: to }; }
-    if (query.q?.trim()) filter.OR = [{ reason: { contains: query.q.trim().slice(0, 100), mode: 'insensitive' } }, { sourceId: { contains: query.q.trim().slice(0, 100), mode: 'insensitive' } }];
+    if (query.q?.trim()) {
+      const search = query.q.trim().slice(0, 100);
+      const isReference = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(search);
+      filter.OR = [{ reason: { contains: search, mode: 'insensitive' } }, { sourceId: { contains: search, mode: 'insensitive' } },
+        ...(isReference ? [{ id: search }] : [])];
+    }
     const rows = await this.prisma.studentWalletJournal.findMany({ where: filter, orderBy: { sequence: 'desc' }, take: take + 1 });
-    return { items: rows.slice(0, take).map(row => this.publicJournal(row)), nextCursor: rows.length > take ? rows[take - 1]!.sequence.toString() : null };
+    return { items: await this.publicJournals(rows.slice(0, take)), nextCursor: rows.length > take ? rows[take - 1]!.sequence.toString() : null };
+  }
+
+  /** Accounting posting state is immutable; reward/hold lifecycle is separate current state. */
+  private async publicJournals(rows: StudentWalletJournal[]) {
+    if (!rows.length) return [];
+    const sources = rows.map(row => ({ walletId: row.walletId, sourceId: row.sourceId }));
+    const holdReferences = rows.flatMap(row => {
+      const result = row.result as Record<string, unknown> | null;
+      return typeof result?.holdId === 'string' ? [{ id: result.holdId, walletId: row.walletId }] : [];
+    });
+    const [awards, holds] = await Promise.all([
+      this.prisma.studentWalletCashbackAward.findMany({ where: { OR: sources },
+        select: { walletId: true, sourceId: true, status: true, reversedMinor: true, availableAt: true } }),
+      holdReferences.length ? this.prisma.studentWalletHold.findMany({ where: { OR: holdReferences },
+        select: { id: true, walletId: true, status: true } }) : [],
+    ]);
+    const awardBySource = new Map(awards.map(award => [`${award.walletId}:${award.sourceId}`, award]));
+    const holdById = new Map(holds.map(hold => [`${hold.walletId}:${hold.id}`, hold]));
+    return rows.map(row => {
+      const award = awardBySource.get(`${row.walletId}:${row.sourceId}`);
+      const result = row.result as Record<string, unknown> | null;
+      const hold = holdById.get(`${row.walletId}:${String(result?.holdId ?? '')}`);
+      return { ...this.publicJournal(row), postingStatus: 'POSTED' as const,
+        rewardStatus: award ? award.status === 'REVERSED' ? 'REVERSED' : award.reversedMinor > 0n ? 'PARTIALLY_REVERSED' : award.status : null,
+        rewardAvailability: award?.status ?? null, availableAt: award?.availableAt.toISOString() ?? null,
+        holdStatus: hold?.status ?? null };
+    });
   }
 
   private publicJournal(row: { id: string; type: string; amountMinor: bigint; signedAmountMinor: bigint; reason: string; sourceId: string; createdAt: Date; balanceAfterMinor: bigint }) {
@@ -406,7 +450,7 @@ export class StudentWalletService {
   async detail(userId: string, id: string) {
     if (!(await this.capabilities(userId)).visible) throw new NotFoundException('WALLET_NOT_AVAILABLE');
     const row = await this.prisma.studentWalletJournal.findFirst({ where: { id, wallet: { userId } } });
-    if (!row) throw new NotFoundException('TRANSACTION_NOT_FOUND'); return this.publicJournal(row);
+    if (!row) throw new NotFoundException('TRANSACTION_NOT_FOUND'); return (await this.publicJournals([row]))[0]!;
   }
 
   async requestAdjustment(actorId: string, businessKey: string, input: { userId: string; amountMinor: string; direction: 'CREDIT' | 'DEBIT'; category: WalletCategory; kind: AdjustmentKind; reason: string; reference: string }) {
@@ -464,8 +508,28 @@ export class StudentWalletService {
   async listWallets(query: WalletHistoryQuery = {}) {
     const limit = Math.min(query.limit ?? 20, 50);
     const wallets = await this.prisma.studentWallet.findMany({ where: { ...(query.q ? { user: { OR: [{ fullName: { contains: query.q, mode: 'insensitive' } }, { email: { contains: query.q, mode: 'insensitive' } }] } } : {}), ...(query.cursor ? { id: { gt: query.cursor } } : {}) },
-      include: { user: { select: { id: true, fullName: true, email: true } } }, orderBy: { id: 'asc' }, take: limit + 1 });
-    return { items: await Promise.all(wallets.slice(0, limit).map(async wallet => ({ ...await this.getSummary(wallet.userId, true), user: { ...wallet.user, name: wallet.user.fullName } }))), nextCursor: wallets.length > limit ? wallets[limit - 1]!.id : null };
+      include: { accounts: true, user: { select: { id: true, fullName: true, email: true } } }, orderBy: { id: 'asc' }, take: limit + 1 });
+    const page = wallets.slice(0, limit);
+    if (!page.length) return { items: [], nextCursor: null };
+    const walletIds = page.map(wallet => wallet.id);
+    const [earned, spent, recovery, settings] = await Promise.all([
+      this.prisma.studentWalletJournal.groupBy({ by: ['walletId'], where: { walletId: { in: walletIds }, type: { in: ['CASHBACK', 'ADJUSTMENT_CREDIT'] } }, _sum: { amountMinor: true } }),
+      this.prisma.studentWalletJournal.groupBy({ by: ['walletId'], where: { walletId: { in: walletIds }, type: { in: ['PURCHASE', 'CAPTURE'] } }, _sum: { amountMinor: true } }),
+      this.prisma.studentWalletCashbackAward.groupBy({ by: ['walletId'], where: { walletId: { in: walletIds } }, _sum: { recoveryMinor: true } }),
+      this.prisma.setting.findMany({ where: { key: { startsWith: 'studentWallet.' } } }),
+    ]);
+    const earnedById = new Map(earned.map(row => [row.walletId, row._sum.amountMinor ?? 0n]));
+    const spentById = new Map(spent.map(row => [row.walletId, row._sum.amountMinor ?? 0n]));
+    const recoveryById = new Map(recovery.map(row => [row.walletId, row._sum.recoveryMinor ?? 0n]));
+    const values = new Map(settings.map(row => [row.key.slice(14), row.value]));
+    const asOf = new Date().toISOString();
+    return { items: page.map(wallet => {
+      const sum = (bucket: string) => wallet.accounts.filter(account => account.bucket === bucket).reduce((total, account) => total + account.balanceMinor, 0n).toString();
+      return { userId: wallet.userId, availableMinor: sum('AVAILABLE'), reservedMinor: sum('RESERVED'), pendingMinor: sum('PENDING'),
+        rewardRecoveryMinor: (recoveryById.get(wallet.id) ?? 0n).toString(), totalEarnedMinor: (earnedById.get(wallet.id) ?? 0n).toString(),
+        totalSpentMinor: (spentById.get(wallet.id) ?? 0n).toString(), currency: 'SAR', status: wallet.status, asOf, version: wallet.version,
+        featureCapabilities: this.capabilitiesFromValues(wallet.userId, values), user: { ...wallet.user, name: wallet.user.fullName } };
+    }), nextCursor: wallets.length > limit ? wallets[limit - 1]!.id : null };
   }
 
   async reports(query: WalletHistoryQuery = {}) {
@@ -492,7 +556,7 @@ export class StudentWalletService {
 
   async reconcile(userId: string, existingTx?: WalletTx) {
     return this.transaction(async tx => {
-      const wallet = await this.lock(userId, tx);
+      const wallet = await this.lock(userId, tx, true);
       const accounts = await tx.studentWalletAccount.findMany({ where: { walletId: wallet.id }, include: { postings: true } });
       const lots = await tx.studentWalletLot.findMany({ where: { walletId: wallet.id } });
       const differences: string[] = [];
@@ -512,9 +576,12 @@ export class StudentWalletService {
     const lot = await tx.studentWalletLot.findUniqueOrThrow({ where: { id: lotId } });
     if (lot.category !== 'PROMOTIONAL') return;
     const award = await tx.studentWalletCashbackAward.findUnique({ where: { walletId_sourceId: { walletId: lot.walletId, sourceId: lot.sourceId } } });
-    if (!award || award.status !== 'REVERSED' || !award.recoveryMinor) return;
+    // A partial refund leaves the award AVAILABLE/PENDING while still revoking part
+    // of its already consumed/reserved source. Restoration must settle that exact
+    // outstanding amount even before the award becomes fully REVERSED.
+    if (!award || award.recoveryMinor <= 0n) return;
     const amount = restoredMinor < award.recoveryMinor ? restoredMinor : award.recoveryMinor;
-    const reversal = { userId: command.userId, businessKey: `${command.businessKey}:recovery:${lotId}`, sourceId: lot.sourceId,
+    const reversal = { userId: command.userId, businessKey: `recovery:${digest({ businessKey: command.businessKey, lotId })}`, sourceId: lot.sourceId,
       reason: 'تسوية مكافأة معكوسة من رصيدها الترويجي المسترجع' };
     const replay = await this.replay(reversal, 'RECOVERY_SETTLEMENT', amount.toString(), tx); if (replay.previous) return;
     await this.post(lot.walletId, reversal, 'RECOVERY_SETTLEMENT', amount, -amount, replay.fingerprint,
