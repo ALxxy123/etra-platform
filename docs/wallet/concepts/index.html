@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>محفظة إترا — ثلاثة اتجاهات للتصميم</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="preview.js" defer></script>
+</head>
+<body>
+<svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M12 5v14m-6-6 6 6 6-6"/></symbol>
+  <symbol id="wallet" viewBox="0 0 24 24"><path d="M20 8V5H5a2 2 0 0 0 0 4h15v11H5a2 2 0 0 1-2-2V7m17 5h-5v5h5"/><path d="M17 14.5h.1"/></symbol>
+  <symbol id="chevron" viewBox="0 0 24 24"><path d="m14 7-5 5 5 5"/></symbol>
+</defs></svg>
+<header class="site-header">
+  <a class="brand" href="#main" aria-label="إترا، الانتقال إلى التصاميم"><img src="../../../apps/web/public/logo-email.png" alt="إترا" width="112" height="34"></a>
+  <span class="header-title">استوديو محفظة إترا</span>
+  <span class="review-status">بانتظار اعتماد التصميم</span>
+</header>
+<main id="main">
+  <div class="intro">
+    <div><h1>رصيدك، بملامح إترا.</h1><p>ثلاثة اتجاهات لبطاقة واحدة. قارن الشخصية البصرية، ثم استعرض كل اتجاه داخل سياق صفحة المحفظة.</p></div>
+    <button class="visibility-button" id="visibility" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#eye"/></svg><span>إخفاء الأرصدة</span></button>
+  </div>
+  <p class="preview-notice">معاينة مستقلة للمناقشة فقط. جميع الأرصدة والحركات والأسماء توضيحية، ولا ترتبط بحساب حقيقي. تغيير العرض لا يحفظ اختيارًا ولا يُعد اعتمادًا.</p>
+  <section class="concept-grid" aria-label="مقارنة تصاميم بطاقة المحفظة">
+    <article class="concept" data-concept="premium">
+      <div class="concept-heading"><h2 lang="en" dir="ltr">ETRA Premium Card</h2><span class="concept-type">عمق تقني</span></div>
+      <div class="wallet-card premium" role="group" aria-label="التصميم الأول: بطاقة بنفسجية داكنة، رصيد توضيحي">
+        <svg class="contours" viewBox="0 0 400 250" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width=".7"><path d="M210-25c-130 100 140 85 35 180S350 300 440 190"/><path d="M220-25c-130 100 140 85 35 180S360 300 450 190"/><path d="M230-25c-130 100 140 85 35 180S370 300 460 190"/><path d="M240-25c-130 100 140 85 35 180S380 300 470 190"/><path d="M250-25c-130 100 140 85 35 180S390 300 480 190"/><path d="M260-25c-130 100 140 85 35 180S400 300 490 190"/><path d="M270-25c-130 100 140 85 35 180S410 300 500 190"/></g></svg>
+        <div class="card-top"><img src="../../../apps/web/public/logo-email.png" alt="" width="94" height="28"><span lang="en" dir="ltr">PREMIUM</span></div>
+        <div class="card-balance"><span>الرصيد المتاح</span><div><strong class="money" data-value="250.00">250.00</strong><span class="currency">ر.س</span></div></div>
+        <div class="card-bottom"><div><b>محفظة إترا</b><small>مكافآت تصنع فرصًا جديدة</small></div><span class="card-mark" aria-hidden="true"><i></i><i></i><i></i></span></div>
+      </div>
+      <div class="concept-description"><p>بنفسجي عميق وخطوط تقنية هادئة؛ حضور فاخر مع رصيد واضح.</p><p><b>القوة:</b> الأقرب لهوية إترا وذو تباين قوي.<br><b>المقايضة:</b> أكثر حضورًا بصريًا من بقية الصفحة.</p></div>
+      <button class="view-button" type="button" data-view="premium" aria-pressed="true">استعراض في الصفحة <svg aria-hidden="true"><use href="#chevron"/></svg></button>
+    </article>
+    <article class="concept" data-concept="lavender">
+      <div class="concept-heading"><h2 lang="en" dir="ltr">ETRA Lavender Glass</h2><span class="concept-type">خفة مضيئة</span></div>
+      <div class="wallet-card lavender" role="group" aria-label="التصميم الثاني: بطاقة لافندر شفافة الطبقات، رصيد توضيحي">
+        <div class="glass-panel" aria-hidden="true"></div>
+        <div class="card-top"><img src="../../../apps/web/public/logo-email.png" alt="" width="94" height="28"><span lang="en" dir="ltr">LAVENDER</span></div>
+        <div class="card-balance"><span>الرصيد المتاح</span><div><strong class="money" data-value="250.00">250.00</strong><span class="currency">ر.س</span></div></div>
+        <div class="card-bottom"><div><b>محفظة إترا</b><small>مساحة لنمو طموحك</small></div><span class="glass-emblem" aria-hidden="true"></span></div>
+      </div>
+      <div class="concept-description"><p>لافندر بطبقات زجاجية محدودة؛ إحساس خفيف يحتفظ بوضوح النص.</p><p><b>القوة:</b> منسجم مع خلفيات لوحة الطالب الفاتحة.<br><b>المقايضة:</b> تأثير الزجاج أقل بروزًا للحفاظ على القراءة.</p></div>
+      <button class="view-button" type="button" data-view="lavender" aria-pressed="false">استعراض في الصفحة <svg aria-hidden="true"><use href="#chevron"/></svg></button>
+    </article>
+    <article class="concept" data-concept="neo">
+      <div class="concept-heading"><h2 lang="en" dir="ltr">ETRA Neo Banking</h2><span class="concept-type">وضوح مؤسسي</span></div>
+      <div class="wallet-card neo" role="group" aria-label="التصميم الثالث: بطاقة بيضاء مبسطة بلمسة بنفسجية، رصيد توضيحي">
+        <div class="card-top"><img src="../../../apps/web/public/logo-email.png" alt="" width="94" height="28"><span lang="en" dir="ltr">ETRA WALLET</span></div>
+        <div class="card-balance"><span>الرصيد المتاح</span><div><strong class="money" data-value="250.00">250.00</strong><span class="currency">ر.س</span></div></div>
+        <div class="card-bottom"><div><b>محفظة إترا</b><small>رصيد تعلّمك، في مكان واحد</small></div><span class="neo-mark" aria-hidden="true">E</span></div>
+      </div>
+      <div class="concept-description"><p>أبيض دافئ وتفاصيل بنفسجية دقيقة؛ المعلومات هي محور البطاقة.</p><p><b>القوة:</b> الأكثر هدوءًا وقابلية للمسح السريع.<br><b>المقايضة:</b> أقل تميزًا وفخامة من الاتجاه الأول.</p></div>
+      <button class="view-button" type="button" data-view="neo" aria-pressed="false">استعراض في الصفحة <svg aria-hidden="true"><use href="#chevron"/></svg></button>
+    </article>
+  </section>
+  <aside class="recommendation"><strong>ترشيح التصميم: ETRA Premium Card</strong><p>يوظف بنفسجي إترا الأساسي ويمنح المحفظة شخصية مميزة دون إضعاف قراءة الرصيد. الترشيح للمناقشة؛ الاعتماد النهائي لك.</p></aside>
+  <section class="page-preview" aria-labelledby="page-title" data-theme="premium">
+    <header class="preview-header"><div><span class="preview-label">تصور صفحة الطالب · بيانات توضيحية</span><h2 id="page-title">محفظتي</h2></div><p id="active-concept" role="status">العرض الحالي: ETRA Premium Card</p></header>
+    <div class="preview-layout">
+      <div class="wallet-overview"><div id="active-card"></div><p class="balance-caption">الرصيد المتاح للاستخدام داخل إترا</p><div class="balance-breakdown"><div><span>رصيد محجوز</span><b class="money" data-value="30.00 ر.س">30.00 ر.س</b></div><div><span>مكافآت قيد الاستحقاق</span><b class="money" data-value="15.00 ر.س">15.00 ر.س</b></div></div><p class="wallet-rule">رصيد المكافآت مخصص للمشتريات المؤهلة داخل إترا. لا يتضمن هذا التصور شحنًا أو تحويلًا أو سحبًا نقديًا.</p></div>
+      <div class="activity"><div class="activity-heading"><h3>سجل العمليات</h3><span>آخر الحركات التوضيحية</span></div><div class="transactions" role="list">
+        <div class="transaction" role="listitem"><span class="transaction-icon credit"><svg aria-hidden="true"><use href="#up"/></svg></span><div class="transaction-text"><strong>كاش باك معسكر تطوير الويب</strong><span>٢٤ أكتوبر ٢٠٢٦ · مكافأة مستحقة</span></div><div class="transaction-amount credit"><b class="money" data-value="+ 40.00">+ 40.00</b><small>ر.س · إضافة</small></div></div>
+        <div class="transaction" role="listitem"><span class="transaction-icon debit"><svg aria-hidden="true"><use href="#down"/></svg></span><div class="transaction-text"><strong>شراء معسكر تجربة المستخدم</strong><span>٢٢ أكتوبر ٢٠٢٦ · دفع بالمحفظة</span></div><div class="transaction-amount debit"><b class="money" data-value="− 85.00">− 85.00</b><small>ر.س · خصم</small></div></div>
+        <div class="transaction" role="listitem"><span class="transaction-icon credit"><svg aria-hidden="true"><use href="#up"/></svg></span><div class="transaction-text"><strong>مكافأة تحدي إترا</strong><span>٢٠ أكتوبر ٢٠٢٦ · جائزة مسابقة</span></div><div class="transaction-amount credit"><b class="money" data-value="+ 100.00">+ 100.00</b><small>ر.س · إضافة</small></div></div>
+      </div><p class="activity-note">كل حركة توضح السبب والتاريخ والمبلغ والاتجاه. قواعد الأرصدة والاستحقاق تحتاج اعتمادًا قبل التنفيذ.</p></div>
+    </div>
+  </section>
+  <footer class="footer">مرحلة التصاميم · لا يوجد اتصال بخادم أو قاعدة بيانات · التنفيذ الفعلي متوقف لحين اعتماد التصميم والقرارات المعمارية والسياسات</footer>
+</main>
+</body>
+</html>
