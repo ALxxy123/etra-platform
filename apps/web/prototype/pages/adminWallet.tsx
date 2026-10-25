@@ -9,6 +9,7 @@ import { backendErrorMessage, backendPost, useBackendUser } from '../lib/backend
 import { useBackendResource } from '../lib/useBackendResource'
 import { useStudentWalletCapabilities } from '../lib/studentWalletAvailability'
 import { WalletMoney, WalletTransactions, walletDate, formatWalletMinor, type StudentWalletSummary, type WalletPage } from './studentWallet'
+import { LatePaymentsPanel, WalletHoldsPanel, WalletReportsPanel } from './adminWalletOps'
 import './adminWallet.css'
 
 type AdminWalletRow = StudentWalletSummary & { user: { id: string; name: string; email: string } }
@@ -233,6 +234,9 @@ export function AdminWallet() {
       </DashboardResourceState>
       <div className="etra-wallet-pagination">{history.length > 0 && <Button variant="ghost" onClick={() => { setCursor(history[history.length - 1] ?? null); setHistory(history.slice(0, -1)) }}>السابق</Button>}{wallets.status === 'success' && wallets.data.nextCursor && <Button variant="secondary" onClick={() => { setHistory([...history, cursor]); setCursor(wallets.data.nextCursor) }}>التالي</Button>}</div>
     </Card>
+    {capabilities.data.canReadReports && <WalletReportsPanel />}
+    {capabilities.data.canReadDetails && <WalletHoldsPanel capabilities={capabilities.data} />}
+    {capabilities.data.canReadDetails && <LatePaymentsPanel capabilities={capabilities.data} />}
     {capabilities.data.canManagePolicies && <WalletPolicies />}
     <Modal open={selected !== null} title="تفاصيل محفظة الطالب" size="lg" onClose={() => setSelected(null)}>{selected && <WalletAdminDetail key={selected.id} user={selected} onChanged={() => { wallets.retry(); reports.retry() }} />}</Modal>
   </div></Container>

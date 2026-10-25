@@ -211,3 +211,78 @@ test('admin without adjustment capability can read but cannot create', async ({ 
   await expect(dialog.getByRole('button', { name: 'إرسال للموافقة' })).toHaveCount(0)
   await expect(dialog.getByLabel('المبلغ (ر.س)')).toHaveCount(0)
 })
+
+const holdFixture = (reviews: unknown[] = []) => ({
+  holdId: '44444444-4444-4444-8444-444444444444', amountMinor: '30000', createdAt: '2026-10-24T08:00:00Z',
+  student: { id: userId, fullName: 'طالبة المحفظة', email: 'wallet@example.test' },
+  order: { id: 'order-1', status: 'RESERVED', totalMinor: '40000', walletMinor: '30000', externalMinor: '10000', title: 'معسكر تحليل البيانات' },
+  payment: { id: 'payment-1', status: 'FAILED', provider: 'STREAMPAY', flags: [] },
+  heldBecause: 'AWAITING_EXTERNAL_PAYMENT', certainty: 'MEDIUM',
+  finality: { state: 'RELEASE_CANDIDATE', reason: 'closed, zero collected', checkedAt: '2026-10-25T09:00:00Z' }, reviews,
+})
+
+async function opsApi(context: BrowserContext, reviews: unknown[] = []) {
+  return mockApi(context, ({ path, method }) => {
+    if (path === '/student-wallet/capabilities') return {
+      ...capabilities, canReadAdmin: true, canReadReports: true, canReadDetails: true, canRequestReview: true, canApproveReview: true, canRefund: true,
+    }
+    if (path === '/student-wallet/admin/reports/liabilities') return {
+      asOf: summary.asOf, totals: { totalMinor: '41000', availableMinor: '10000', reservedMinor: '30000', pendingMinor: '1000' },
+      byCategory: [{ category: 'PROMOTIONAL', availableMinor: '10000', reservedMinor: '30000', pendingMinor: '1000' }],
+      walletCount: 3, walletsWithBalance: 2, rewardRecoveryMinor: '350', unresolvedHolds: { count: 1, amountMinor: '30000' },
+    }
+    if (path === '/student-wallet/admin/reports/reconciliation') return {
+      asOf: summary.asOf, ledgerIntact: true,
+      checks: [{ key: 'PROJECTION_DRIFT', title: 'رصيد حساب لا يساوي مجموع ترحيلاته', count: 0, severity: 'INTEGRITY', sample: [] },
+        { key: 'LATE_PAYMENT_CASE', title: 'دفع خارجي متأخر بانتظار قرار', count: 1, severity: 'OPEN_CASE', sample: ['payment-9'] }],
+    }
+    if (path === '/student-wallet/admin/holds') return { items: [holdFixture(reviews)] }
+    if (path === '/student-wallet/admin/late-payments') return { items: [] }
+    if (method === 'POST') return { status: 'PENDING' }
+    if (path === '/student-wallet/admin/wallets') return { items: [], nextCursor: null }
+    if (path === '/student-wallet/admin/reports') return { asOf: summary.asOf, currency: 'SAR', walletCount: 3, balances: [] }
+    return undefined
+  })
+}
+
+test('admin sees ledger-derived reports and requests a hold release with a written reason', async ({ page, context }, testInfo) => {
+  await signIn(context, 'ADMIN')
+  const calls = await opsApi(context)
+  await page.goto('/admin/wallet')
+  await expect(page.getByRole('heading', { name: 'تقارير المحفظة' })).toBeVisible()
+  await expect(page.getByText('الدفتر متطابق: لا فروق في الأرصدة أو القيود.')).toBeVisible()
+  await expect(page.getByText('دفع خارجي متأخر بانتظار قرار: 1')).toBeVisible()
+  await expect(page.getByText('مرشّح للتحرير بموافقتين')).toBeVisible()
+  await expect(page.getByText('اليقين: متوسط', { exact: false })).toBeVisible()
+  await page.getByLabel('السبب والدليل').fill('الرابط مغلق منذ 30 ساعة ولا تحصيل')
+  await page.getByRole('button', { name: 'طلب تحرير الحجز' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'أُرسل الطلب لموافقة موظف ثانٍ.' })).toBeVisible()
+  const request = calls.find(call => call.method === 'POST' && call.path.endsWith('/release-requests'))!
+  expect(request.body).toEqual({ reason: 'الرابط مغلق منذ 30 ساعة ولا تحصيل' })
+  await expectNoHorizontalOverflow(page)
+  await page.evaluate(() => document.fonts.ready)
+  await page.screenshot({ path: `output/playwright/wallet-admin-ops-${testInfo.project.name}.png`, fullPage: true })
+})
+
+test('a second admin approves with a note; the requester cannot approve their own request', async ({ page, context }) => {
+  await signIn(context, 'ADMIN')
+  const pending = { id: 'review-1', kind: 'HOLD_RELEASE', status: 'PENDING', requestedById: 'someone-else', decidedById: null,
+    reason: 'طلب من موظف آخر', decisionNote: null, createdAt: summary.asOf, expiresAt: '2099-01-01T00:00:00Z' }
+  const calls = await opsApi(context, [pending])
+  await page.goto('/admin/wallet')
+  const approve = page.getByRole('button', { name: 'اعتماد التحرير' })
+  await expect(approve).toBeDisabled()
+  await page.getByLabel('ملاحظة القرار').fill('تحققت من الدليل بنفسي')
+  await approve.click()
+  const decision = calls.find(call => call.method === 'POST' && call.path === '/student-wallet/admin/reviews/review-1/approve')!
+  expect(decision.body).toEqual({ note: 'تحققت من الدليل بنفسي' })
+})
+
+test('the requester sees their own pending request as not approvable', async ({ page, context }) => {
+  await signIn(context, 'ADMIN')
+  await opsApi(context, [{ id: 'review-2', kind: 'HOLD_RELEASE', status: 'PENDING', requestedById: 'admin-fixture', decidedById: null,
+    reason: 'طلبي أنا', decisionNote: null, createdAt: summary.asOf, expiresAt: '2099-01-01T00:00:00Z' }])
+  await page.goto('/admin/wallet')
+  await expect(page.getByText('لا يمكنك اعتماد طلب أنشأته بنفسك.', { exact: false }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'اعتماد التحرير' })).toHaveCount(0)
+})

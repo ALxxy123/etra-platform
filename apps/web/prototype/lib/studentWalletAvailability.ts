@@ -6,6 +6,8 @@ export type StudentWalletCapabilities = {
   cashbackEnabled: boolean; refundToWalletEnabled: boolean
   canReadAdmin?: boolean; canCreateAdjustment?: boolean; canApproveAdjustment?: boolean
   canManagePolicies?: boolean
+  canReadReports?: boolean; canReadAudit?: boolean; canReadDetails?: boolean
+  canRequestReview?: boolean; canApproveReview?: boolean; canRefund?: boolean
 }
 export const WALLET_DISABLED: StudentWalletCapabilities = {
   visible: false, creditsEnabled: false, spendEnabled: false,
