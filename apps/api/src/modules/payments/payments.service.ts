@@ -660,7 +660,7 @@ export class PaymentsService {
         provider: split.externalMinor ? this.provider.name : 'WALLET', amount: minorToDecimalSar(split.externalMinor), currency: DEFAULT_CURRENCY,
         ambassadorCode, description: `شراء معسكر: ${course.title}`, metadata: { studentWalletOrderId: orderId,
           ...(await this.cashbackSnapshot(tx, userId, course.id, split.externalMinor)) },
-        ...this.discountColumns(breakdown, applied?.coupon.id), earningMentorId: course.mentorId,
+        ...this.discountColumns(breakdown, applied?.coupon.id), earningMentorId: currentCourse.mentorId,
         mentorSharePctSnapshot: mentorSharePct,
         mentorShareAmount: mentorSharePct === null ? null : Math.round(breakdown.total * mentorSharePct) / 100,
         checkoutKey: `course:${userId}:${course.id}`, checkoutExpiresAt: split.externalMinor ? expiresAt : null,
@@ -2951,8 +2951,9 @@ export class PaymentsService {
    * Refund a late external payment to its source after an approved review. Never twice:
    * the provider's cumulative refunded figure is re-read under the lock, and the intent is
    * recorded before the call. An ambiguous failure (network) leaves the intent REQUESTED and
-   * blocks another attempt for an hour; afterwards only a fresh read showing nothing refunded
-   * allows one. Never touches the wallet and never grants access.
+   * blocks another submission until the provider confirms completion. A zero cumulative
+   * refunded amount, even after a long delay, does not prove that the original request failed.
+   * Never touches the wallet and never grants access.
    */
   async executeLatePaymentRefund(paymentId: string, reviewId: string, note: string): Promise<{ alreadyRefunded: boolean }> {
     return this.paymentLock.run(paymentId, async () => {
@@ -2977,7 +2978,7 @@ export class PaymentsService {
       if (!["SUCCEEDED", "SETTLED"].includes(state.status)) throw new ConflictException(`PROVIDER_STATUS_${state.status}`);
       if (state.refundedMinor > 0n) throw new ConflictException("PARTIALLY_REFUNDED_AT_PROVIDER");
       const prior = metadata.lateRefund as { state?: string; requestedAt?: string } | undefined;
-      if (prior?.state === "REQUESTED" && prior.requestedAt && Date.now() - Date.parse(prior.requestedAt) < 3_600_000)
+      if (prior?.state === "REQUESTED")
         throw new ConflictException("REFUND_OUTCOME_PENDING");
       const gateway = this.providerFor(payment);
       if (!gateway || !payment.moyasarPaymentId) throw new ConflictException("GATEWAY_UNAVAILABLE");

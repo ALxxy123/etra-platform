@@ -153,6 +153,27 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
     expect((await wallet.reconcile(ownerId)).passed).toBe(true);
   });
 
+  it('snapshots the current mentor when reassigned between preflight and wallet transaction', async () => {
+    const [buyer, camp, nextMentor] = await Promise.all([
+      user(), course(), prisma.user.create({ data: {
+        email: `${randomUUID()}@mentor-audit.test`, fullName: 'Current mentor', role: 'MENTOR', status: 'ACTIVE',
+      } }),
+    ]);
+    await grant(buyer.id, '50000');
+    const runTransaction = wallet.transaction.bind(wallet);
+    const transaction = vi.spyOn(wallet, 'transaction').mockImplementationOnce(async (work, tx, queueUserId) => {
+      await prisma.course.update({ where: { id: camp.id }, data: { mentorId: nextMentor.id } });
+      return runTransaction(work, tx, queueUserId);
+    });
+    try {
+      const { payment } = await buy(buyer.id, camp.id);
+      expect(payment.earningMentorId).toBe(nextMentor.id);
+      expect(await prisma.walletTransaction.findFirst({ where: {
+        referenceId: payment.id, wallet: { userId: nextMentor.id }, type: 'CREDIT',
+      } })).not.toBeNull();
+    } finally { transaction.mockRestore(); }
+  });
+
   it('refunds a full-wallet order back to the wallet once, revokes access and never calls the gateway', async () => {
     const [buyer, camp] = await Promise.all([user(), course()]);
     await grant(buyer.id, '50000');

@@ -157,7 +157,7 @@ describeE2E('wallet hold release and late-payment refund reviews (database)', ()
     expect(results.filter(result => result.status === 'fulfilled').length).toBeLessThanOrEqual(1);
     // Lock contention may defer both; the request then stays open and a retry completes it once.
     if (!results.some(result => result.status === 'fulfilled')) {
-      expect((await prisma.studentWalletReview.findUniqueOrThrow({ where: { id: review.id } })).status).toBe('PENDING');
+      expect(['PENDING', 'EXECUTING']).toContain((await prisma.studentWalletReview.findUniqueOrThrow({ where: { id: review.id } })).status);
       await reviews.approve(bob, review.id, 'Retry after contention');
     }
     expect(await prisma.studentWalletJournal.count({ where: { wallet: { userId: student.id }, type: 'RELEASE' } })).toBe(1);
@@ -245,7 +245,12 @@ describeE2E('wallet hold release and late-payment refund reviews (database)', ()
       const first = await reviews.requestLatePaymentRefund(alice, payment.id, 'Paid after its hold was released');
       await expect(reviews.approve(bob, first.id, 'Refund to original card')).rejects.toThrow('REFUND_OUTCOME_UNKNOWN');
       expect((await prisma.studentWalletReview.findUniqueOrThrow({ where: { id: first.id } })).status).toBe('REVIEW');
-      // A new request inside the hour is refused at execution even though the provider still reads zero.
+      // Even after two days, zero completed refunds cannot prove the first request failed.
+      const latest = await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
+      const metadata = latest.metadata as Record<string, unknown>;
+      await prisma.payment.update({ where: { id: payment.id }, data: { metadata: {
+        ...metadata, lateRefund: { ...(metadata.lateRefund as object), requestedAt: new Date(Date.now() - 48 * 3_600_000).toISOString() },
+      } as never } });
       const second = await reviews.requestLatePaymentRefund(alice, payment.id, 'Retry after unknown outcome');
       await expect(reviews.approve(carol, second.id, 'Retry approval')).rejects.toThrow('REFUND_OUTCOME_PENDING');
       expect(refundAtGateway).toHaveBeenCalledTimes(1);

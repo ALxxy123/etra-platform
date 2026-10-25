@@ -149,15 +149,62 @@ export class WalletReviewsService {
 
   // ───────────────────────────── decisions ─────────────────────────────
 
+  /**
+   * A financial operation may have committed just before its process stopped. Recover
+   * only evidence tied to this exact decision; never infer completion from an amount,
+   * elapsed time, or another operator's review.
+   */
+  private async completedEffect(review: StudentWalletReview): Promise<Record<string, unknown> | null> {
+    if (review.kind === "HOLD_RELEASE") {
+      const hold = await this.prisma.studentWalletHold.findUnique({ where: { id: review.targetId } });
+      if (hold?.status !== "RELEASED") return null;
+      const order = await this.prisma.studentWalletOrder.findUnique({ where: { holdId: review.targetId } });
+      // The order can legitimately advance to a late-payment review/refund before
+      // this bookkeeping resumes. The final hold and exact journal prove release.
+      if (!order?.paymentId) return null;
+      const payment = await this.prisma.payment.findUnique({ where: { id: order.paymentId } });
+      const metadata = (payment?.metadata ?? {}) as Record<string, unknown>;
+      if (metadata.walletHoldReleaseReviewId !== review.id) return null;
+      const journal = await this.prisma.studentWalletJournal.findUnique({ where: { businessKey: `review:${review.id}:release` } });
+      return journal ? { journalId: journal.id, paymentId: order.paymentId } : null;
+    }
+    const payment = await this.prisma.payment.findUnique({ where: { id: review.targetId } });
+    const refund = (payment?.metadata as { lateRefund?: { state?: string; reviewId?: string; alreadyRefunded?: boolean } } | null)?.lateRefund;
+    return payment?.status === "REFUNDED" && refund?.state === "CONFIRMED" && refund.reviewId === review.id
+      ? { alreadyRefunded: refund.alreadyRefunded === true } : null;
+  }
+
+  private async finalize(review: StudentWalletReview, result: Record<string, unknown>, resumedById: string) {
+    return this.prisma.$transaction(async tx => {
+      const updated = await tx.studentWalletReview.updateMany({ where: {
+        id: review.id, status: { in: ["EXECUTING", "REVIEW"] }, decidedById: review.decidedById,
+      }, data: { status: "APPROVED", result: json(result) } });
+      if (!updated.count) throw new ConflictException("REVIEW_ALREADY_DECIDED");
+      await tx.studentWalletAudit.create({ data: {
+        actorId: review.decidedById, userId: review.userId, action: `${review.kind}_APPROVED`,
+        reason: (review.decisionNote || review.reason).slice(0, 500),
+        data: json({ reviewId: review.id, result, ...(resumedById !== review.decidedById ? { resumedById } : {}) }),
+      } });
+      return this.dto(await tx.studentWalletReview.findUniqueOrThrow({ where: { id: review.id } }));
+    });
+  }
+
   async approve(actor: AuthUser, reviewId: string, note: string) {
-    const review = await this.prisma.studentWalletReview.findUnique({ where: { id: reviewId } });
+    let review = await this.prisma.studentWalletReview.findUnique({ where: { id: reviewId } });
     if (!review) throw new NotFoundException("REVIEW_NOT_FOUND");
     const kind = review.kind as Kind;
-    await this.requireFlag(kind);
     if (review.requestedById === actor.id || review.userId === actor.id) throw new ForbiddenException("INDEPENDENT_APPROVAL_REQUIRED");
     if (kind === "LATE_PAYMENT_REFUND" && !has(actor, PERMISSIONS.FINANCE_REFUND)) throw new ForbiddenException("FINANCE_REFUND_REQUIRED");
-    if (review.status !== "PENDING") throw new ConflictException(`REVIEW_${review.status}`);
-    if (review.expiresAt < new Date()) {
+    if (!["PENDING", "EXECUTING", "REVIEW"].includes(review.status)) throw new ConflictException(`REVIEW_${review.status}`);
+    // Bookkeeping for an already-applied obligation must remain recoverable even if
+    // the tool was disabled afterwards. It does not authorize a new money movement.
+    if (review.status !== "PENDING") {
+      if (!review.decidedById) throw new ConflictException("REVIEW_DECISION_MISSING");
+      const completed = await this.completedEffect(review);
+      if (completed) return this.finalize(review, completed, actor.id);
+    }
+    await this.requireFlag(kind);
+    if (review.status === "PENDING" && review.expiresAt < new Date()) {
       await this.prisma.studentWalletReview.updateMany({ where: { id: reviewId, status: "PENDING" }, data: { status: "EXPIRED" } });
       throw new ConflictException("REVIEW_EXPIRED");
     }
@@ -169,26 +216,45 @@ export class WalletReviewsService {
       const evidence = await this.payments.walletFinalityEvidence(payment, order.externalMinor);
       if (evidence.assessment.state !== "RELEASE_CANDIDATE") throw new ConflictException(`FINALITY_${evidence.assessment.state}`);
     }
-    // Claim the decision: exactly one approver wins a race.
-    const claimed = await this.prisma.studentWalletReview.updateMany({ where: { id: reviewId, status: "PENDING" },
-      data: { status: "EXECUTING", decidedById: actor.id, decidedAt: new Date(), decisionNote: note } });
-    if (!claimed.count) throw new ConflictException("REVIEW_ALREADY_DECIDED");
+    if (review.status === "PENDING") {
+      // Claim the decision: exactly one approver wins a race. Recovery keeps this
+      // decision identity and note, rather than silently substituting the resumer.
+      const decidedAt = new Date();
+      const claimed = await this.prisma.studentWalletReview.updateMany({ where: { id: reviewId, status: "PENDING" },
+        data: { status: "EXECUTING", decidedById: actor.id, decidedAt, decisionNote: note } });
+      if (!claimed.count) throw new ConflictException("REVIEW_ALREADY_DECIDED");
+      review = { ...review, status: "EXECUTING", decidedById: actor.id, decidedAt, decisionNote: note };
+    } else if (review.status === "REVIEW") {
+      const claimed = await this.prisma.studentWalletReview.updateMany({ where: { id: reviewId, status: "REVIEW" }, data: { status: "EXECUTING" } });
+      if (!claimed.count) throw new ConflictException("REVIEW_ALREADY_DECIDED");
+      review = { ...review, status: "EXECUTING" };
+    }
+    let result: Record<string, unknown>;
     try {
-      const result = kind === "HOLD_RELEASE"
+      result = kind === "HOLD_RELEASE"
         ? await this.payments.executeWalletHoldRelease(review.targetId, review.id)
-        : await this.payments.executeLatePaymentRefund(review.targetId, review.id, note || review.reason);
-      const done = await this.prisma.studentWalletReview.update({ where: { id: reviewId }, data: { status: "APPROVED", result: json(result) } });
-      await this.audit(actor.id, review.userId, `${kind}_APPROVED`, note || review.reason, { reviewId, result });
-      return this.dto(done);
+        : await this.payments.executeLatePaymentRefund(review.targetId, review.id, review.decisionNote || review.reason);
     } catch (error) {
+      // A commit acknowledgement can also be lost. Check its durable identity before
+      // classifying a failure; if that read fails, leave EXECUTING for reconciliation.
+      const completed = await this.completedEffect(review);
+      if (completed) return this.finalize(review, completed, actor.id);
       const code = error instanceof Error ? error.message : "FAILED";
-      // Lock busy (a webhook is settling right now): nothing moved, the request stays open.
-      const status = error instanceof ServiceUnavailableException ? "PENDING" : code === "REFUND_OUTCOME_UNKNOWN" ? "REVIEW" : "REJECTED";
-      await this.prisma.studentWalletReview.update({ where: { id: reviewId }, data: { status,
-        ...(status === "PENDING" ? { decidedById: null, decidedAt: null, decisionNote: null } : { result: json({ error: code }) }) } });
-      await this.audit(actor.id, review.userId, `${kind}_${status === "PENDING" ? "RETRY" : status}`, code, { reviewId });
+      // A contending execution may still be running on another instance. Never
+      // clear its approval or reset it to PENDING when its payment lock is busy.
+      if (error instanceof ServiceUnavailableException) throw error;
+      const uncertain = code === "REFUND_OUTCOME_UNKNOWN" || code === "REFUND_OUTCOME_PENDING" || !(error instanceof ConflictException);
+      const status = uncertain ? "REVIEW" : "REJECTED";
+      await this.prisma.$transaction(async tx => {
+        const updated = await tx.studentWalletReview.updateMany({ where: { id: reviewId, status: "EXECUTING" }, data: { status, result: json({ error: code }) } });
+        if (updated.count) await tx.studentWalletAudit.create({ data: { actorId: review!.decidedById,
+          userId: review!.userId, action: `${kind}_${status}`, reason: code.slice(0, 500), data: json({ reviewId }) } });
+      });
       throw error;
     }
+    // Deliberately outside the execution catch: a final audit/storage failure must
+    // never downgrade an operation whose money movement has already committed.
+    return this.finalize(review, result, actor.id);
   }
 
   async reject(actor: AuthUser, reviewId: string, note: string) {
