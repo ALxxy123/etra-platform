@@ -8,6 +8,7 @@ import type { Invoice, Payment } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { roundSar } from '../coupons/coupon-discount';
 import { SettingsService } from '../settings/settings.service';
+import { minorToDecimalSar } from '../payments/wallet-funding';
 
 @Injectable()
 export class InvoicesService {
@@ -35,7 +36,10 @@ export class InvoicesService {
 
     const sellerName = await this.settings.get('invoice.sellerName');
 
-    const total = roundSar(Number(payment.amount));
+    const walletOrder = (payment.metadata as Record<string, unknown> | null)?.studentWalletOrderId
+      ? await this.prisma.studentWalletOrder.findUnique({ where: { paymentId: payment.id } }) : null;
+    if (payment.provider === 'WALLET' && !walletOrder) throw new Error('WALLET_ORDER_MISSING');
+    const total = walletOrder ? Number(minorToDecimalSar(walletOrder.totalMinor)) : roundSar(Number(payment.amount));
     // الخصمان معاً: الكوبون وخصم الطالب الجامعي. عمودان في القاعدة لأن دفتر
     // استهلاك الكوبونات يقرأ `discountAmount` وحده، لكنهما في الفاتورة سطر
     // خصم واحد يراه العميل.

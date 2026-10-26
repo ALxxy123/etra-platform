@@ -1,4 +1,10 @@
-# Security review — 16 October 2026
+# Wallet security and financial review — 25 October 2026
+
+Release **1.46.3** reviews wallet implementation at `8837a85` and fixes confirmed source-recovery, deleted-owner settlement, ambiguous refund retry, review-finalization, mentor snapshot and wallet read/visual defects. New PostgreSQL regressions reproduced the defects before repair. See [the wallet audit, evidence and remaining acceptance gaps](docs/wallet/audit-1.46.3.md).
+
+The wallet's original acceptance criteria are **not all complete**: unresolved refunded-before-settlement holds, admin/reporting surfaces, partial-refund accounting policy and provider/legal activation evidence remain explicitly open. No production access or deployment was performed by this review. Passing mocked provider tests is not proof of provider finality.
+
+# Historical platform security review — 16 October 2026
 
 ## Current summary
 

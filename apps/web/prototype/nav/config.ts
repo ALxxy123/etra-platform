@@ -48,7 +48,7 @@ export type NavIcon = ComponentType<{
  * `feature`: عنصر يتبع ميزة خلف مفتاح إيقاف — يُخفى حين تكون مطفأة
  * (`filterNavByFeatures`). الإخفاء عرضٌ فقط؛ الحارس الحقيقي في الخادم.
  */
-export type NavFeature = "guidance" | "networkLabs" | "guidanceLabs";
+export type NavFeature = "guidance" | "networkLabs" | "guidanceLabs" | "studentWallet" | "adminWallet";
 
 export type NavItem = { to: string; label: string; icon: NavIcon; feature?: NavFeature };
 
@@ -65,6 +65,7 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
       { to: "/student/network-labs", label: "مختبر الشبكات", icon: Route },
       { to: "/student/guidance/labs", label: "مختبراتي", icon: Compass, feature: "guidance" },
       { to: "/student/invoices", label: "فواتيري", icon: ReceiptText },
+      { to: "/student/wallet", label: "محفظتي", icon: Wallet, feature: "studentWallet" },
       // «إرشاد إترا» منتج مستقل — يختفي والمفتاح مطفأ.
       { to: "/student/guidance", label: "إرشادي", icon: Compass, feature: "guidance" },
       // أُخفي «الواجبات»: `POST /assignments` بلا مستهلك في المنتج كلّه، فلا
@@ -202,7 +203,8 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
   {
     title: "المالية",
     items: [
-      { to: "/admin/finance", label: "نظرة مالية", icon: Wallet },
+      { to: "/admin/finance/mentors", label: "مستحقات المرشدين", icon: Users },
+      { to: "/admin/wallet", label: "محافظ الطلاب", icon: Wallet, feature: "adminWallet" },
       { to: "/admin/manual-payment", label: "تسجيل تحويل بنكي", icon: ReceiptText },
       { to: "/admin/transactions", label: "المعاملات", icon: ReceiptText },
       // أُخفيت «المدفوعات»: الشاشة تعتمد وتدفع وترفض صفوفاً لا يستطيع أحد
@@ -350,6 +352,7 @@ export const FINANCE_NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/finance/access-grants", label: "دفتر المنح", icon: Award },
       { to: "/finance", label: "المدفوعات", icon: Wallet },
+      { to: "/finance/mentors", label: "مستحقات المرشدين", icon: Users },
       {
         to: "/finance/manual-payment",
         label: "تسجيل تحويل بنكي",

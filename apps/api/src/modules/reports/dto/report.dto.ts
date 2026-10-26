@@ -2,6 +2,8 @@ import { createZodDto } from 'nestjs-zod';
 import {
   learningReportQuerySchema,
   mentorEarningsQuerySchema,
+  mentorPayoutsQuerySchema,
+  mentorSalesQuerySchema,
   reportRangeSchema,
   topCoursesQuerySchema,
 } from '@etra/validators';
@@ -14,3 +16,7 @@ export class LearningReportQueryDto extends createZodDto(
 export class MentorEarningsQueryDto extends createZodDto(
   mentorEarningsQuerySchema,
 ) {}
+export class MentorPayoutsQueryDto extends createZodDto(
+  mentorPayoutsQuerySchema,
+) {}
+export class MentorSalesQueryDto extends createZodDto(mentorSalesQuerySchema) {}

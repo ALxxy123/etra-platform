@@ -8,6 +8,8 @@ import { AmbassadorsModule } from '../ambassadors/ambassadors.module';
 import { EnrollmentsModule } from '../enrollments/enrollments.module';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import { PaymentsController } from './payments.controller';
+import { WalletReviewsController } from './wallet-reviews.controller';
+import { WalletReviewsService } from './wallet-reviews.service';
 import { PaymentsService } from './payments.service';
 import { ManualPaymentsService } from './manual-payments.service';
 import { PaymentLockService } from './payment-lock.service';
@@ -21,9 +23,11 @@ import { PaymentGatewayRegistry } from './payment-gateway.registry';
 import { TabbyCheckoutService } from './tabby-checkout.service';
 import { PaymentProductRegistry } from './payment-products';
 import { CheckoutSessionsService } from './checkout-sessions.service';
+import { StudentWalletModule } from '../student-wallet/student-wallet.module';
 
 @Module({
   imports: [
+    StudentWalletModule,
     WalletModule,
     InvoicesModule,
     EnrollmentsModule,
@@ -32,12 +36,13 @@ import { CheckoutSessionsService } from './checkout-sessions.service';
     CouponsModule,
     CoursesModule,
   ],
-  controllers: [PaymentsController],
+  controllers: [PaymentsController, WalletReviewsController],
   providers: [
     PaymentsService,
     ManualPaymentsService,
     PaymentLockService,
     CheckoutSessionsService,
+    WalletReviewsService,
     AbandonedCheckoutService,
     MockPaymentProvider,
     MoyasarProvider,

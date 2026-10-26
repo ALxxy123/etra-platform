@@ -9,12 +9,16 @@ import { describeProxyChain } from './config/proxy-chain';
 import { PrismaService } from './database/prisma/prisma.service';
 
 const DB_PROBE_TIMEOUT_MS = 3000;
+const DB_PROBE_CACHE_MS = 1000;
+type DatabaseProbeState = 'up' | 'down';
 
 @ApiTags('health')
 @Controller()
 export class AppController {
   /** تُقرأ مرة واحدة: البصمة لا تتغيّر طوال عمر العملية. */
   private readonly build: BuildInfo = readBuildInfo();
+  private databaseProbe: Promise<DatabaseProbeState> | undefined;
+  private databaseProbeCache: { state: DatabaseProbeState; expiresAt: number } | undefined;
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -43,22 +47,36 @@ export class AppController {
     return { status: 'ready', db, ...this.build };
   }
 
-  /** مهلة قصيرة: مجمّع اتصالات مشبَع كان يعلّق الفحص بدل أن يُبلغ عن نفسه. */
-  private async probeDatabase(): Promise<'up' | 'down'> {
-    let timer: NodeJS.Timeout | undefined;
-    try {
-      await Promise.race([
-        this.prisma.$queryRaw`SELECT 1`,
-        new Promise((_, reject) => {
-          timer = setTimeout(() => reject(new Error('database probe timed out')), DB_PROBE_TIMEOUT_MS);
-        }),
-      ]);
-      return 'up';
-    } catch {
-      return 'down';
-    } finally {
-      clearTimeout(timer);
+  /**
+   * الفحص مشترك بين المسارين وله مهلة استجابة قصيرة. انتهاء المهلة لا يلغي
+   * استعلام Prisma، لذلك نبقي الفحص مشغولاً حتى ينتهي الاستعلام الحقيقي:
+   * الطلبات التالية تقرأ النتيجة نفسها بدل إضافة استعلامات إلى مجمّع مشبَع.
+   */
+  private probeDatabase(): Promise<DatabaseProbeState> {
+    if (this.databaseProbe) return this.databaseProbe;
+    if (this.databaseProbeCache && this.databaseProbeCache.expiresAt > Date.now()) {
+      return Promise.resolve(this.databaseProbeCache.state);
     }
+
+    let timer: NodeJS.Timeout;
+    // Normalize rejection (including a synchronous adapter error) before sharing it.
+    const query = Promise.resolve()
+      .then(() => this.prisma.$queryRaw`SELECT 1`)
+      .then<DatabaseProbeState, DatabaseProbeState>(() => 'up', () => 'down');
+    const response = Promise.race([
+      query,
+      new Promise<DatabaseProbeState>((resolve) => {
+        timer = setTimeout(() => resolve('down'), DB_PROBE_TIMEOUT_MS);
+      }),
+    ]);
+    this.databaseProbe = response;
+
+    void query.then((state) => {
+      clearTimeout(timer);
+      this.databaseProbeCache = { state, expiresAt: Date.now() + DB_PROBE_CACHE_MS };
+      if (this.databaseProbe === response) this.databaseProbe = undefined;
+    });
+    return response;
   }
 
   /** سلسلة الوسطاء كما يراها الخادم — لضبط `TRUST_PROXY` (انظر `proxy-chain.ts`). */

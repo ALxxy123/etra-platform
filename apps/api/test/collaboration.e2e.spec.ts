@@ -764,6 +764,16 @@ describeE2E('التعاون: جلسات ومجتمع ومحادثات (e2e)', ()
     await auth(http().get(`/api/chat/conversations/${archived.id}`), studentToken).expect(404);
   });
 
+  it('leaves conversations without any message out of oversight', async () => {
+    const empty = await prisma.conversation.create({
+      data: { participants: { create: [{ userId: mentorId }, { userId: strangerId }] } },
+    });
+    for (const status of ['all', 'active']) {
+      const res = await auth(http().get('/api/chat/admin/conversations').query({ status }), adminToken).expect(200);
+      expect(unwrap<{ items: Array<{ id: string }> }>(res.body).items.map((c) => c.id)).not.toContain(empty.id);
+    }
+  });
+
   // محرر الأكواد (`/api/playground`) حُذف موديولُه في f62f4bc مع إسقاط
   // `unsafe-eval` من سياسة الأمن، فاختباراته حُذفت معه.
 });

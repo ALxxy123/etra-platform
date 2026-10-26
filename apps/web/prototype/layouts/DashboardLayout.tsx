@@ -19,6 +19,7 @@ import { filterNavByFeatures, navGroupsForPath, type NavGroup } from '../nav/con
 import { useGuidanceAvailability } from '../lib/guidanceAvailability'
 import { useNetworkLabAuthoringAccess } from '../lib/networkLabAccess'
 import { useGuidanceLabAuthoringAccess } from '../lib/guidanceLabAccess'
+import { useStudentWalletCapabilities } from '../lib/studentWalletAvailability'
 import './DashboardLayout.css'
 import { AdminNavigation } from '../nav/AdminNavigation'
 import { AmbassadorTabBar, StudentTabBar } from '../nav/StudentTabBar'
@@ -91,12 +92,19 @@ export function DashboardLayout() {
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const guidanceAvailable = useGuidanceAvailability()
+  const walletCapabilities = useStudentWalletCapabilities()
   const role = readEtraRole()
   const networkLabs = useNetworkLabAuthoringAccess(role === 'mentor' && guidanceAvailable)
   const guidanceLabs = useGuidanceLabAuthoringAccess(role === 'mentor' && guidanceAvailable)
   const navGroups = useMemo(
-    () => filterNavByFeatures(navGroupsForPath(pathname), { guidance: guidanceAvailable, networkLabs, guidanceLabs }),
-    [pathname, guidanceAvailable, networkLabs, guidanceLabs],
+    () => filterNavByFeatures(navGroupsForPath(pathname), {
+      guidance: guidanceAvailable,
+      networkLabs,
+      guidanceLabs,
+      studentWallet: walletCapabilities.status === 'success' && walletCapabilities.data.visible,
+      adminWallet: walletCapabilities.status === 'success' && walletCapabilities.data.canReadAdmin === true,
+    }),
+    [pathname, guidanceAvailable, networkLabs, guidanceLabs, walletCapabilities.status, walletCapabilities.data.visible, walletCapabilities.data.canReadAdmin],
   )
   const expectedPrefix = `/${role}`
   const [drawerOpen, setDrawerOpen] = useState(false)

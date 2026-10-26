@@ -19,7 +19,7 @@
 param(
   [Parameter(Mandatory)][ValidateSet('Copy', 'Verify')][string]$Mode,
   [string]$BlobPath = 'C:\Users\Gamer\.codex\.sandbox-secrets\etra-backup\backup-passphrase.dpapi',
-  [int]$Seconds = 20
+  [ValidateRange(1, 300)][int]$Seconds = 20
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Security, System.Windows.Forms
@@ -30,16 +30,17 @@ if ($history -eq 1 -or $cloud -eq 1) { throw 'Clipboard history/cloud clipboard 
 
 $blob = [Convert]::FromBase64String(([IO.File]::ReadAllText($BlobPath)).Trim())
 $raw = [Security.Cryptography.ProtectedData]::Unprotect($blob, $null, 'CurrentUser')
+$copied = $false
+$a = $null; $b = $null; $value = $null; $other = $null
 try {
   $value = [Text.Encoding]::UTF8.GetString($raw)
   if ($value -match '[\r\n]') { throw 'The stored value contains a line break. Fix the source before escrow.' }
 
   if ($Mode -eq 'Copy') {
     [Windows.Forms.Clipboard]::SetText($value)
+    $copied = $true
     "Copied. Paste into the vault now; the clipboard is cleared in $Seconds s."
     Start-Sleep -Seconds $Seconds
-    [Windows.Forms.Clipboard]::Clear()
-    'Clipboard cleared.'
   }
   else {
     $other = [Windows.Forms.Clipboard]::GetText()
@@ -51,4 +52,18 @@ try {
     if ($diff -eq 0) { 'MATCH' } else { 'MISMATCH' }
   }
 }
-finally { [Array]::Clear($raw, 0, $raw.Length); $value = $null; $other = $null }
+finally {
+  try {
+    # Clean up even when waiting is interrupted. Do not erase something copied later.
+    if ($copied -and [Windows.Forms.Clipboard]::GetText() -ceq $value) {
+      [Windows.Forms.Clipboard]::Clear()
+      'Clipboard cleared.'
+    }
+  }
+  finally {
+    [Array]::Clear($raw, 0, $raw.Length)
+    if ($null -ne $a) { [Array]::Clear($a, 0, $a.Length) }
+    if ($null -ne $b) { [Array]::Clear($b, 0, $b.Length) }
+    $value = $null; $other = $null
+  }
+}

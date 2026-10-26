@@ -59,3 +59,22 @@ export const mentorEarningsQuerySchema = z.object({
   pageSize: z.coerce.number().int().positive().max(100).default(20),
 });
 export type MentorEarningsQuery = z.infer<typeof mentorEarningsQuerySchema>;
+
+/**
+ * شهر الاستحقاق بصيغة `YYYY-MM` بتوقيت الرياض. غيابه يعني الشهر الجاري.
+ * الصيغة محصورة بالتعبير النمطي فلا يصل للخدمة نصٌّ يُحسب منه تاريخ غير صالح.
+ */
+export const mentorPayoutsQuerySchema = z.object({
+  month: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'صيغة الشهر YYYY-MM')
+    .optional(),
+});
+export type MentorPayoutsQuery = z.infer<typeof mentorPayoutsQuerySchema>;
+
+/** مبيعات مرشد واحد: شهر محدد أو كل التاريخ عند غيابه، مُرقَّمة. */
+export const mentorSalesQuerySchema = mentorPayoutsQuerySchema.extend({
+  page: z.coerce.number().int().positive().default(1),
+  pageSize: z.coerce.number().int().positive().max(100).default(25),
+});
+export type MentorSalesQuery = z.infer<typeof mentorSalesQuerySchema>;

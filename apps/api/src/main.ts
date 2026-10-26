@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { configureDevelopmentSwagger } from './config/development-swagger';
 import { BRAND } from '@etra/constants';
 import cookieParser from 'cookie-parser';
 import express from 'express';
@@ -22,12 +22,14 @@ import {
   CACHE_NO_STORE,
   CACHE_PUBLIC_HOUR,
   CACHE_REVALIDATE,
+  CACHE_STATIC_MEDIA,
   PERMISSIONS_POLICY,
   REFERRER_POLICY,
   buildBaseDirectives,
   buildHtmlDirectives,
   collectInlineHashes,
   isCrossOriginAsset,
+  isStaticMedia,
   parseWebOrigins,
   resolveCspHosts,
   resolveHsts,
@@ -130,23 +132,14 @@ async function bootstrap(): Promise<void> {
   app.useGlobalFilters(new AllExceptionsFilter());
   app.useGlobalInterceptors(new TransformInterceptor());
 
-  if (process.env.NODE_ENV !== 'production') {
-    const config = new DocumentBuilder()
-      .setTitle('ETRA Platform API')
-      .setDescription('منصة إترا التعليمية — REST API')
-      .setVersion('1.0')
-      .addBearerAuth()
-      .build();
-    const document = SwaggerModule.createDocument(app, config);
-    SwaggerModule.setup('api/docs', app, document);
-  }
+  const swaggerAvailable = configureDevelopmentSwagger(app, process.env.NODE_ENV, logger);
 
   serveWebApp(app, logger);
 
   const port = Number(process.env.PORT ?? 4000);
   await app.listen(port);
   logger.log(`🚀 API running on http://localhost:${port}/api`);
-  if (process.env.NODE_ENV !== 'production') {
+  if (swaggerAvailable) {
     logger.log(`📚 Swagger on http://localhost:${port}/api/docs`);
   }
 }
@@ -252,6 +245,12 @@ function serveWebApp(
           if (path.endsWith('/labs/runner.html')) return;
           res.setHeader('Content-Security-Policy', htmlCsp);
           res.setHeader('Cache-Control', CACHE_REVALIDATE);
+          return;
+        }
+
+        // صورة مرشد بنصف ميغابايت كانت تُعاد من الخادم كل ساعة لكل زائر.
+        if (isStaticMedia(name)) {
+          res.setHeader('Cache-Control', CACHE_STATIC_MEDIA);
         }
       },
     }),

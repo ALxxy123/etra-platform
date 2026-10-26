@@ -30,4 +30,62 @@ describe('health endpoints', () => {
       vi.useRealTimers();
     }
   });
+
+  it('shares a timed-out query across health and readiness until the real query settles', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveQuery!: (value: unknown) => void;
+      const query = vi.fn(() => new Promise((resolve) => { resolveQuery = resolve; }));
+      const app = controller(query);
+      const health = app.health();
+      // Attach a rejection handler before advancing the readiness timeout.
+      const ready = app.ready().catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(3100);
+      await expect(health).resolves.toMatchObject({ db: 'down' });
+      expect(await ready).toBeInstanceOf(ServiceUnavailableException);
+      for (let index = 0; index < 5; index++) {
+        await expect(app.health()).resolves.toMatchObject({ db: 'down' });
+        await expect(app.ready()).rejects.toBeInstanceOf(ServiceUnavailableException);
+      }
+      expect(query).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+
+      resolveQuery([{ '?column?': 1 }]);
+      await vi.advanceTimersByTimeAsync(0);
+      await expect(app.ready()).resolves.toMatchObject({ db: 'up' });
+      expect(query).toHaveBeenCalledTimes(1);
+
+      // A settled probe is cached briefly, then a fresh query can establish recovery.
+      query.mockImplementation(() => Promise.resolve([]));
+      await vi.advanceTimersByTimeAsync(1001);
+      await expect(app.health()).resolves.toMatchObject({ db: 'up' });
+      expect(query).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('handles a late query rejection and permits a new probe after the short cache expires', async () => {
+    vi.useFakeTimers();
+    try {
+      let rejectQuery!: (reason: Error) => void;
+      const query = vi.fn(() => new Promise((_, reject) => { rejectQuery = reject; }));
+      const app = controller(query);
+      const pending = app.health();
+      await vi.advanceTimersByTimeAsync(3100);
+      await expect(pending).resolves.toMatchObject({ db: 'down' });
+      rejectQuery(new Error('late connection failure'));
+      await vi.advanceTimersByTimeAsync(0);
+      await expect(app.health()).resolves.toMatchObject({ db: 'down' });
+      expect(query).toHaveBeenCalledTimes(1);
+      query.mockImplementation(() => Promise.resolve([]));
+      await vi.advanceTimersByTimeAsync(1001);
+      await expect(app.ready()).resolves.toMatchObject({ db: 'up' });
+      expect(query).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

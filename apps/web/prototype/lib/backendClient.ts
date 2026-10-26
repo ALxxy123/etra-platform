@@ -245,7 +245,7 @@ export async function backendPost<T>(
   path: string,
   body: unknown,
   auth = true,
-  options: { keepalive?: boolean } = {},
+  options: { keepalive?: boolean; idempotencyKey?: string } = {},
 ): Promise<T> {
   return backendWrite<T>('POST', path, body, auth, options)
 }
@@ -297,13 +297,14 @@ async function backendWrite<T>(
   path: string,
   body: unknown,
   auth: boolean,
-  options: { keepalive?: boolean } = {},
+  options: { keepalive?: boolean; idempotencyKey?: string } = {},
 ): Promise<T> {
   const res = await withSessionRetry(
     path,
     (token) => {
       const headers: Record<string, string> = {}
       if (body !== undefined) headers['Content-Type'] = 'application/json'
+      if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey
       if (token) headers.Authorization = `Bearer ${token}`
       return fetch(`${API_URL}${path}`, {
         method,

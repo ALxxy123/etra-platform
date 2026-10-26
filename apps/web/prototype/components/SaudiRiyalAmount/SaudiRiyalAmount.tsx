@@ -1,10 +1,10 @@
 import { formatArCurrencyText, formatArNumber } from "../../lib/formatAr";
+import { formatWalletMinor } from "../../lib/checkoutQuote";
 import "./SaudiRiyalAmount.css";
 
 export const SAUDI_RIYAL_SYMBOL_URL = "/saudi-riyal-symbol.svg";
 
-export type SaudiRiyalAmountProps = {
-  amount: number;
+export type SaudiRiyalAmountProps = ({ amount: number; amountMinor?: never } | { amount?: never; amountMinor: string }) & {
   fractionDigits?: number;
   className?: string;
   /**
@@ -28,12 +28,20 @@ export type SaudiRiyalAmountProps = {
 };
 
 export function SaudiRiyalAmount({
-  amount,
+  amount = 0,
+  amountMinor,
   fractionDigits = 2,
   className = "",
   freeLabel = false,
   struck = false,
 }: SaudiRiyalAmountProps) {
+  if (amountMinor !== undefined) {
+    const exactAmount = formatWalletMinor(amountMinor);
+    return <span className={`saudi-riyal-amount ${className}`.trim()}>
+      <span className="visually-hidden">{exactAmount} ريال سعودي</span>
+      <span className="saudi-riyal-amount__visual" aria-hidden="true"><bdi dir="ltr">{exactAmount}</bdi><span className="saudi-riyal-amount__symbol" style={{ maskImage: `url(${SAUDI_RIYAL_SYMBOL_URL})`, WebkitMaskImage: `url(${SAUDI_RIYAL_SYMBOL_URL})` }} /></span>
+    </span>;
+  }
   if (amount === 0 && freeLabel) {
     return <span className={className}>مجاناً</span>;
   }

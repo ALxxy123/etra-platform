@@ -14,7 +14,7 @@ const mentors: EditorialMentor[] = [
   {
     id: "m-2",
     fullName: "أحمد علي",
-    avatarUrl: "/mentors/ahmed.png",
+    avatarUrl: "/mentors/ahmed.webp",
     bio: null,
   },
 ];

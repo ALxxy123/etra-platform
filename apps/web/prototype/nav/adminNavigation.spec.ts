@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ADMIN_NAV_GROUPS,
   MENTOR_NAV_GROUPS,
+  STUDENT_NAV_GROUPS,
   filterNavByFeatures,
 } from "./config";
 import {
@@ -59,7 +60,7 @@ describe("عناصر الميزات خلف مفتاح إيقاف", () => {
 
   it("لا يمسّ العناصر بلا ميزة", () => {
     const count = (groups: typeof ADMIN_NAV_GROUPS) => groups.flatMap((g) => g.items).length;
-    const gatedCount = ADMIN_NAV_GROUPS.flatMap((g) => g.items).filter((item) => item.feature === 'guidance').length;
+    const gatedCount = ADMIN_NAV_GROUPS.flatMap((g) => g.items).filter((item) => item.feature).length;
     expect(count(filterNavByFeatures(ADMIN_NAV_GROUPS, {}))).toBe(count(ADMIN_NAV_GROUPS) - gatedCount);
   });
 
@@ -71,9 +72,25 @@ describe("عناصر الميزات خلف مفتاح إيقاف", () => {
     expect(filterNavByFeatures(ADMIN_NAV_GROUPS, { guidance: true }).flatMap(g => g.items).map(item => item.to)).toEqual(expect.arrayContaining(['/admin/guidance/mentors', '/admin/guidance/matching']));
     expect(filterNavByFeatures(MENTOR_NAV_GROUPS, { guidance: true }).flatMap(g => g.items).map(item => item.to)).toContain('/mentor/guidance/students');
   });
+
+  it("محافظ الطلاب لا تظهر إلا بصلاحية الخادم المستقلة", () => {
+    const paths = (enabled: { studentWallet?: boolean; adminWallet?: boolean }) => filterNavByFeatures(ADMIN_NAV_GROUPS, enabled).flatMap(group => group.items).map(item => item.to);
+    expect(paths({ studentWallet: true })).not.toContain('/admin/wallet');
+    expect(paths({ adminWallet: true })).toContain('/admin/wallet');
+  });
 });
 
 describe("mentor workspace navigation", () => {
+  it("keeps wallet access independent of guidance and lab authoring flags", () => {
+    const studentPaths = filterNavByFeatures(STUDENT_NAV_GROUPS, { guidance: false, studentWallet: true })
+      .flatMap((group) => group.items).map((item) => item.to);
+    expect(studentPaths).toContain("/student/wallet");
+    expect(studentPaths).not.toContain("/student/guidance/labs");
+    const adminPaths = filterNavByFeatures(ADMIN_NAV_GROUPS, { guidance: true, adminWallet: false })
+      .flatMap((group) => group.items).map((item) => item.to);
+    expect(adminPaths).toContain("/admin/guidance");
+    expect(adminPaths).not.toContain("/admin/wallet");
+  });
   it("hides cached lab authoring access when guidance is switched off", () => {
     const items = filterNavByFeatures(MENTOR_NAV_GROUPS, {
       guidance: false,

@@ -46,6 +46,15 @@ it("uses western digits visually for the struck old price", () => {
   expect(markup).toContain("السعر قبل الخصم ٢٤٩ ريال سعودي");
 });
 
+it("retains exact integer halalas beyond Number precision using the official symbol", () => {
+  const markup = renderToStaticMarkup(createElement(SaudiRiyalAmount, { amountMinor: '900719925474099301' }));
+  const exact = new Intl.NumberFormat('ar-SA', { numberingSystem: 'latn' }).format(9007199254740993n) + '.01';
+  expect(markup).toContain(exact);
+  expect(markup).toContain('ريال سعودي');
+  expect(markup).toContain('saudi-riyal-amount__symbol');
+  expect(markup).not.toContain('مجاناً');
+});
+
 /**
  * «مجاناً» وصف سعر، والصفر في تقرير مالي رقم.
  *

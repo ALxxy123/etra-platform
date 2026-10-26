@@ -1,3 +1,12 @@
+-- Destructive permission probes: the limited test role on the isolated drill only.
+\set ON_ERROR_STOP on
+DO $$ BEGIN
+  IF current_database() <> 't_prod' OR current_user <> 'etra_app'
+     OR current_setting('port') <> '55460'
+     OR COALESCE(inet_server_addr()::text, '') NOT IN ('127.0.0.1', '::1') THEN
+    RAISE EXCEPTION 'permission probes require etra_app on loopback drill t_prod:55460';
+  END IF;
+END $$;
 \set ON_ERROR_STOP off
 \echo A1 DROP TABLE
 drop table users cascade;

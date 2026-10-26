@@ -45,4 +45,16 @@ describe('backendPost', () => {
     vi.stubGlobal('fetch', async () => Response.json({ success: false, error: { message: 'تسليمك السابق ينتظر مراجعة المرشد' } }, { status: 409 }))
     await expect(backendPost('/x', {}, false)).rejects.toThrow('تسليمك السابق ينتظر مراجعة المرشد')
   })
+
+  it('forwards the same idempotency key on each submission without altering the body', async () => {
+    const fetch = vi.fn(async () => Response.json({ success: true, data: { id: 'adjustment' } }))
+    vi.stubGlobal('fetch', fetch)
+    const body = { amountMinor: '8500' }
+    await backendPost('/student-wallet/admin/adjustments', body, false, { idempotencyKey: 'stable-wallet-request' })
+    await backendPost('/student-wallet/admin/adjustments', body, false, { idempotencyKey: 'stable-wallet-request' })
+    for (const [, request] of fetch.mock.calls as unknown as Array<[string, RequestInit]>) {
+      expect(request.headers).toMatchObject({ 'Idempotency-Key': 'stable-wallet-request' })
+      expect(request.body).toBe(JSON.stringify(body))
+    }
+  })
 })

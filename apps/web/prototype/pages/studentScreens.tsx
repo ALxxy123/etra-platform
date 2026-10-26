@@ -1421,6 +1421,7 @@ export function StudentAchievements() {
                     name={user?.fullName ?? 'المستخدم'}
                     src={user?.avatarUrl ?? undefined}
                     size="xl"
+                    viewable
                   />
                   {/*
                     عناصر متتابعة لا متراكبة: كان الشريط والنصّ يتداخلان

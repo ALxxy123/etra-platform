@@ -1,0 +1,240 @@
+.etra-admin-wallet {
+  --wallet-accent: #5234b7;
+  --wallet-soft: #f2effa;
+  --wallet-ink: var(--text-primary, #211a32);
+  --wallet-muted: var(--color-text-secondary, #6d637c);
+  --wallet-line: var(--color-border, #e8e3ef);
+  min-width: 0;
+  color: var(--wallet-ink);
+}
+.etra-admin-wallet *, .etra-admin-wallet-detail * { box-sizing: border-box; }
+.etra-admin-wallet .etra-page-header { margin-bottom: 24px; gap: 20px; }
+.etra-admin-wallet .etra-page-header h1 { font-size: 28px; line-height: 1.5; }
+.etra-admin-wallet .etra-page-header .etra-body { font-size: 14px; color: var(--wallet-muted); }
+.etra-admin-wallet .etra-page-header__actions { gap: 10px; }
+.etra-admin-wallet h2, .etra-admin-wallet-detail h3 { font-size: 18px; font-weight: 650; margin: 0; line-height: 1.7; }
+.etra-admin-wallet h3 { font-size: 16px; font-weight: 600; line-height: 1.7; }
+.etra-admin-wallet button, .etra-admin-wallet input, .etra-admin-wallet textarea { caret-color: var(--wallet-accent); }
+.etra-admin-wallet ::selection { background: #e4d8fb; color: #2b1857; }
+.etra-admin-wallet :focus-visible, .etra-admin-wallet-detail :focus-visible { outline: 3px solid #9e59cd; outline-offset: 3px; }
+.etra-wallet-admin-tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--wallet-line); margin-bottom: 28px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #c8b8e9 transparent; }
+.etra-wallet-admin-tabs button { flex-shrink: 0; position: relative; border: 0; background: none; color: var(--wallet-muted); font: inherit; font-size: 14px; padding: 13px 2px 17px; cursor: pointer; }
+.etra-wallet-admin-tabs button[aria-selected="true"] { color: var(--wallet-accent); font-weight: 650; }
+.etra-wallet-admin-tabs button[aria-selected="true"]::after { content: ''; position: absolute; inset: auto 0 0; height: 3px; background: var(--wallet-accent); border-radius: 3px 3px 0 0; }
+.etra-wallet-admin-tabs button:hover { color: var(--wallet-accent); }
+.etra-wallet-admin-tab-content { min-width: 0; }
+.etra-wallet-admin-panel-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.etra-admin-wallet .etra-wallet-admin-panel, .etra-admin-wallet .etra-wallet-history { padding: 26px; border: 1px solid var(--wallet-line); box-shadow: none; border-radius: 14px; background: var(--color-surface, #fff); min-width: 0; }
+.etra-admin-wallet-section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 22px; }
+.etra-admin-wallet-section-head p { font-size: 13px; color: var(--wallet-muted); line-height: 1.9; margin: 5px 0 0; max-width: 65ch; }
+.etra-admin-wallet-section-head > svg { color: #7655b2; flex-shrink: 0; margin-top: 4px; }
+.etra-wallet-admin-overview { border-radius: 14px; overflow: hidden; margin-bottom: 24px; border: 1px solid var(--wallet-line); background: var(--color-surface, #fff); }
+.etra-wallet-admin-overview__balances { padding: 28px; min-width: 0; align-self: center; }
+.etra-wallet-admin-balance-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 28px 0; gap: 22px; }
+.etra-wallet-admin-balance-strip > div { min-width: 0; }
+.etra-wallet-admin-balance-strip svg { color: #766486; margin-bottom: 12px; }
+.etra-wallet-admin-balance-strip dt { font-size: 12px; color: var(--wallet-muted); margin-bottom: 8px; }
+.etra-wallet-admin-balance-strip dd { font-size: 23px; font-weight: 650; margin: 0; line-height: 1.7; }
+.etra-wallet-admin-asof { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 20px; border-top: 1px solid var(--wallet-line); font-size: 11px; color: var(--wallet-muted); }
+.etra-wallet-admin-overview__balances .etra-wallet-caption { margin-bottom: 0; }
+.etra-wallet-campaign-recipients { margin-block: 16px; padding-block: 16px; border-block: 1px solid var(--wallet-line); min-width: 0; max-width: 100%; }
+.etra-wallet-recipient-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 13px; }
+.etra-wallet-campaign-recipients select { max-width: 100%; font: inherit; color: inherit; background: var(--color-surface, #fff); border: 1px solid var(--wallet-line); border-radius: 8px; padding: 8px 12px; }
+.etra-wallet-campaign-recipients td:last-child { white-space: normal; min-width: 160px; max-width: 380px; }
+.etra-wallet-campaign-recipients td small { display: block; color: var(--wallet-muted); font-size: 12px; }
+.etra-wallet-admin-notice { display: flex; align-items: flex-start; gap: 12px; padding: 18px 20px; background: #f4f0fb; color: #4e3974; border: 1px solid #e2d7f2; border-radius: 12px; margin: 0 0 24px; font-size: 13px; line-height: 1.8; }
+.etra-wallet-admin-notice > svg { flex-shrink: 0; margin-top: 3px; }
+.etra-wallet-admin-notice > div { flex: 1; min-width: 0; }
+.etra-wallet-admin-notice p { font-size: 12px; margin: 3px 0 0; color: #6b568c; }
+.etra-wallet-admin-notice strong { font-weight: 650; }
+.etra-wallet-admin-note { display: flex; align-items: flex-start; gap: 10px; font-size: 12px; color: var(--wallet-muted); line-height: 1.9; padding: 0 4px; }
+.etra-wallet-admin-note svg { flex-shrink: 0; color: #7655b2; margin-top: 2px; }
+.etra-wallet-admin-note p { margin: 0; }
+.etra-wallet-status { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 6px; background: #f3f0f7; color: #675576; font-size: 11px; font-weight: 500; white-space: nowrap; line-height: 1.7; }
+.etra-wallet-status--active, .etra-wallet-status--completed, .etra-wallet-status--approved { background: #edf7f1; color: #246344; }
+.etra-wallet-status--pending, .etra-wallet-status--review, .etra-wallet-status--frozen { background: #fff5e5; color: #815623; }
+.etra-wallet-status--processing { background: #f0ebfb; color: #623c9a; }
+.etra-wallet-status--expired, .etra-wallet-status--closed, .etra-wallet-status--cancelled { background: #f3f1f4; color: #716b78; }
+.etra-admin-wallet .etra-wallet-filters { margin: 0 0 20px; gap: 12px; align-items: end; }
+.etra-admin-wallet .etra-wallet-filters input { padding: 12px 14px; min-height: 44px; border-radius: 9px; }
+.etra-admin-wallet .etra-wallet-filters label { font-size: 12px; color: var(--wallet-muted); gap: 8px; }
+.etra-wallet-table-wrap { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #c8b8e9 transparent; }
+.etra-admin-wallet-table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 13px; }
+.etra-admin-wallet-table th, .etra-admin-wallet-table td { text-align: start; border-bottom: 1px solid var(--wallet-line, #e8e3ef); padding: 15px 12px; white-space: nowrap; }
+.etra-admin-wallet-table th { font-size: 11px; font-weight: 500; color: var(--wallet-muted); background: #faf9fc; }
+.etra-admin-wallet-table tbody tr:last-child td { border-bottom: 0; }
+.etra-wallet-wallets-table { margin: 0; }
+.etra-wallet-wallets-table td:first-child { padding-inline-start: 8px; }
+.etra-wallet-wallets-table tbody tr:hover { background: #fcfaff; }
+.etra-wallet-wallets-table .etra-wallet-money { font-size: 14px; }
+.etra-wallet-student-link { display: flex; align-items: center; gap: 11px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: start; padding: 0; }
+.etra-wallet-student-link strong { font-size: 13px; font-weight: 600; }
+.etra-wallet-student-link small { display: block; font-size: 11px; color: var(--wallet-muted); margin-top: 5px; }
+.etra-wallet-avatar { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 11px; background: #f0ebf8; color: #7152a4; font-size: 16px; flex-shrink: 0; }
+.etra-wallet-row-open { display: inline-flex; border: 0; background: none; color: #7655b2; padding: 8px; border-radius: 8px; cursor: pointer; }
+.etra-wallet-row-open:hover { background: #eee7fa; }
+.etra-wallet-admin-wallets .etra-wallet-pagination:empty { display: none; }
+.etra-wallet-scope { border: 0; padding: 0; margin: 0 0 24px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.etra-wallet-scope legend { font-size: 13px; font-weight: 600; margin-bottom: 12px; }
+.etra-wallet-scope label { display: flex; gap: 12px; align-items: center; padding: 17px 14px; border: 1px solid var(--wallet-line); border-radius: 11px; position: relative; cursor: pointer; min-width: 0; }
+.etra-wallet-scope label > input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.etra-wallet-scope label:focus-within { outline: 3px solid #9e59cd; outline-offset: 3px; }
+.etra-wallet-scope label > svg { flex-shrink: 0; color: #766486; }
+.etra-wallet-scope label > span { min-width: 0; }
+.etra-wallet-scope label strong { display: block; font-size: 13px; font-weight: 600; }
+.etra-wallet-scope label small { display: block; margin-top: 5px; color: var(--wallet-muted); font-size: 11px; line-height: 1.8; }
+.etra-wallet-scope label.is-selected { border-color: #9574ce; background: #f7f3fd; }
+.etra-wallet-scope label.is-selected > svg { color: #69449d; }
+.etra-wallet-scope .etra-wallet-scope__check { margin-inline-start: auto; }
+.etra-wallet-recipient-picker { border-top: 1px solid var(--wallet-line); padding-top: 22px; }
+.etra-wallet-recipient-results, .etra-wallet-campaign-list, .etra-admin-wallet-list, .etra-admin-wallet-requests { list-style: none; padding: 0; margin: 0; }
+.etra-wallet-recipient-results li + li { border-top: 1px solid var(--wallet-line); }
+.etra-wallet-recipient-results button { display: flex; align-items: center; width: 100%; text-align: start; padding: 12px 10px; gap: 12px; background: transparent; border: 0; font: inherit; color: inherit; cursor: pointer; border-radius: 8px; }
+.etra-wallet-recipient-results button:hover { background: #f8f5fc; }
+.etra-wallet-recipient-results button:disabled { opacity: .65; cursor: default; }
+.etra-wallet-recipient-results strong { display: block; font-size: 13px; font-weight: 600; }
+.etra-wallet-recipient-results small { display: block; color: var(--wallet-muted); font-size: 11px; margin-top: 4px; overflow-wrap: anywhere; }
+.etra-wallet-recipient-results button > span:nth-child(2) { flex: 1; min-width: 0; }
+.etra-wallet-recipient-action { display: flex; align-items: center; gap: 4px; color: #7655b2; font-size: 11px; }
+.etra-wallet-selected-students { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
+.etra-wallet-selected-students button { display: flex; align-items: center; gap: 8px; border: 1px solid #ded1ee; background: #f6f1fc; color: #5b3d80; border-radius: 7px; padding: 7px 9px; font: inherit; font-size: 12px; cursor: pointer; }
+.etra-wallet-selected-students small { font-size: 11px; color: var(--wallet-muted); }
+.etra-wallet-all-audience { display: flex; align-items: flex-start; gap: 15px; padding: 22px; background: #faf9fc; border-radius: 10px; margin-bottom: 24px; }
+.etra-wallet-all-audience > svg { color: #7655b2; flex-shrink: 0; }
+.etra-wallet-all-audience strong { font-size: 14px; font-weight: 600; }
+.etra-wallet-all-audience p { font-size: 12px; color: var(--wallet-muted); line-height: 1.9; margin: 5px 0 0; max-width: 70ch; }
+.etra-admin-wallet-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.etra-admin-wallet-form label { display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: var(--color-text-secondary, #6d637c); min-width: 0; }
+.etra-admin-wallet-form input, .etra-admin-wallet-form select, .etra-admin-wallet-form textarea { font: inherit; font-size: 13px; color: var(--text-primary, #211a32); background: var(--color-surface, #fff); border: 1px solid var(--color-border, #ded6eb); border-radius: 9px; padding: 12px; min-width: 0; width: 100%; }
+.etra-admin-wallet-form input:disabled, .etra-admin-wallet-form select:disabled, .etra-admin-wallet-form textarea:disabled { background: #f7f5f9; color: #8e829b; }
+.etra-admin-wallet-form textarea { resize: vertical; line-height: 1.8; }
+.etra-admin-wallet-form__wide { grid-column: 1 / -1; }
+.etra-wallet-detail-fields { border: 0; padding: 0; margin: 0; display: contents; }
+.etra-wallet-grant-fields { border-top: 1px solid var(--wallet-line); padding-top: 24px; margin-top: 24px; }
+.etra-wallet-form-footer { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin-top: 10px; }
+.etra-wallet-form-footer p, .etra-wallet-form-footer > small { font-size: 12px; color: var(--wallet-muted, #6d637c); margin: 0; line-height: 1.9; max-width: 65ch; }
+.etra-wallet-form-footer p svg { vertical-align: middle; margin-inline-end: 5px; color: #7655b2; }
+.etra-wallet-grant-preview { border: 1px solid #d8c7ed; padding: 24px; border-radius: 12px; background: #fcfaff; margin-top: 26px; }
+.etra-wallet-grant-preview dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; padding-block: 20px; border-block: 1px solid #e9dff3; margin: 0; }
+.etra-wallet-grant-preview dt { font-size: 11px; color: var(--wallet-muted); }
+.etra-wallet-grant-preview dd { margin: 8px 0 0; font-size: 19px; font-weight: 600; }
+.etra-wallet-preview-recipients { border-top: 1px solid #e9dff3; padding-block: 16px; font-size: 12px; }
+.etra-wallet-preview-recipients p { color: var(--wallet-muted); line-height: 1.9; margin-bottom: 0; }
+.etra-wallet-campaign-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
+.etra-wallet-campaign-list > li { border-top: 1px solid var(--wallet-line); padding-top: 22px; min-width: 0; }
+.etra-wallet-campaign-list > li:first-child { border-top: 0; padding-top: 0; }
+.etra-wallet-campaign-top { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+.etra-wallet-campaign-top h3 { margin: 9px 0 3px; }
+.etra-wallet-campaign-top p { margin: 0; color: var(--wallet-muted); font-size: 11px; }
+.etra-wallet-campaign-total { font-size: 22px; font-weight: 650; }
+.etra-wallet-campaign-total > small { display: block; font-size: 11px; font-weight: 400; color: var(--wallet-muted); margin-top: 6px; }
+.etra-wallet-campaign-facts { display: flex; flex-wrap: wrap; gap: 12px 22px; margin: 18px 0; color: var(--wallet-muted); font-size: 11px; }
+.etra-wallet-campaign-facts > span { display: inline-flex; align-items: center; gap: 6px; }
+.etra-wallet-campaign-reason { font-size: 13px; line-height: 1.9; margin: 14px 0; overflow-wrap: anywhere; }
+.etra-wallet-campaign-progress { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--wallet-muted); margin: 18px 0; }
+.etra-wallet-campaign-progress progress { accent-color: #7655b2; height: 7px; width: 140px; border: 0; border-radius: 4px; overflow: hidden; }
+.etra-admin-wallet-error { padding: 14px 16px; color: #97374b; background: #fff7f8; border: 1px solid #efcfd7; border-radius: 9px; font-size: 13px; line-height: 1.9; margin-block: 14px; }
+.etra-wallet-admin-success { display: flex; align-items: center; gap: 8px; padding: 14px 16px; color: #2c694c; background: #f0f8f3; border-radius: 9px; font-size: 13px; line-height: 1.9; }
+.etra-admin-wallet-detail { display: flex; flex-direction: column; gap: 24px; min-width: 0; color: var(--text-primary, #211a32); }
+.etra-admin-wallet-detail > section { border-top: 1px solid #e8e3ef; padding-top: 20px; }
+.etra-admin-wallet-detail .etra-wallet-breakdown { background: #faf8fd; border-radius: 10px; border: 0; padding: 18px; }
+.etra-admin-wallet-requests li { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 18px 0; border-bottom: 1px solid var(--wallet-line, #e8e3ef); }
+.etra-admin-wallet-requests li:last-child { border-bottom: 0; }
+.etra-admin-wallet-requests strong { display: block; font-size: 14px; font-weight: 600; margin-top: 7px; }
+.etra-admin-wallet-requests p { font-size: 13px; line-height: 1.9; margin: 6px 0; overflow-wrap: anywhere; }
+.etra-admin-wallet-requests small { font-size: 11px; color: var(--wallet-muted, #6d637c); overflow-wrap: anywhere; line-height: 1.9; }
+.etra-admin-wallet-hold { padding: 22px 0; border-bottom: 1px solid var(--wallet-line); display: grid; gap: 10px; font-size: 13px; line-height: 1.9; overflow-wrap: anywhere; }
+.etra-admin-wallet-hold p { margin: 0; }
+.etra-admin-wallet-hold small { font-size: 11px; color: var(--wallet-muted); }
+.etra-admin-wallet-hold .etra-admin-wallet-form { margin-top: 10px; }
+.etra-admin-wallet-hold > .etra-btn { justify-self: start; }
+.etra-admin-wallet .etra-wallet-history > h2 { margin-bottom: 8px; }
+.etra-admin-wallet .etra-wallet-history > h3 { margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--wallet-line); }
+.etra-admin-wallet .etra-wallet-breakdown { gap: 24px; }
+.etra-admin-wallet .dashboard-resource--loading { min-height: 130px; }
+.etra-admin-wallet .etra-empty-state { padding-block: 35px; }
+.etra-wallet-visually-hidden { position: absolute; height: 1px; width: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+@media (max-width: 1100px) {
+  .etra-wallet-admin-overview__balances { padding: 22px; }
+  .etra-wallet-admin-balance-strip { gap: 12px; }
+  .etra-wallet-admin-balance-strip dd { font-size: 20px; }
+  .etra-wallet-scope { gap: 9px; }
+  .etra-wallet-scope label { flex-wrap: wrap; padding: 14px 12px; gap: 8px; }
+  .etra-wallet-scope label > span { flex: 1; }
+}
+@media (max-width: 760px) {
+  .etra-admin-wallet .etra-page-header { align-items: start; flex-direction: column; gap: 12px; }
+  .etra-admin-wallet .etra-page-header__actions { width: 100%; justify-content: flex-end; }
+  .etra-wallet-admin-tabs { gap: 21px; margin-bottom: 20px; }
+  .etra-wallet-admin-tabs button { font-size: 13px; }
+  .etra-wallet-admin-balance-strip { margin-block: 24px; }
+  .etra-wallet-admin-balance-strip dd { font-size: 20px; }
+  .etra-admin-wallet .etra-wallet-admin-panel, .etra-admin-wallet .etra-wallet-history { padding: 20px; }
+  .etra-wallet-admin-notice { flex-wrap: wrap; padding: 16px; }
+  .etra-wallet-admin-notice > .etra-btn { margin-inline-start: 30px; }
+  .etra-wallet-grant-preview dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .etra-wallet-wallets-table { display: block; }
+  .etra-wallet-wallets-table thead { display: none; }
+  .etra-wallet-wallets-table tbody { display: grid; }
+  .etra-wallet-wallets-table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; border-bottom: 1px solid var(--wallet-line); padding: 20px 0; }
+  .etra-wallet-wallets-table tr:first-child { padding-top: 4px; }
+  .etra-wallet-wallets-table tr:last-child { border-bottom: 0; }
+  .etra-wallet-wallets-table td { display: block; padding: 0; border: 0; }
+  .etra-wallet-wallets-table td:first-child { grid-column: 1 / -1; padding: 0; }
+  .etra-wallet-wallets-table td:nth-child(2)::before, .etra-wallet-wallets-table td:nth-child(3)::before, .etra-wallet-wallets-table td:nth-child(4)::before { display: block; font-size: 10px; color: var(--wallet-muted); margin-bottom: 6px; }
+  .etra-wallet-wallets-table td:nth-child(2)::before { content: 'المتاح'; }
+  .etra-wallet-wallets-table td:nth-child(3)::before { content: 'المحجوز'; }
+  .etra-wallet-wallets-table td:nth-child(4)::before { content: 'المعلّق'; }
+  .etra-wallet-wallets-table td:last-child { grid-column: 3; text-align: end; }
+  .etra-wallet-wallets-table .etra-wallet-money { font-size: 13px; }
+}
+@media (max-width: 550px) {
+  .etra-admin-wallet .etra-page-header h1 { font-size: 24px; }
+  .etra-wallet-admin-overview__balances { padding: 20px 16px; }
+  .etra-wallet-admin-balance-strip { gap: 8px; }
+  .etra-wallet-admin-balance-strip dd { font-size: 18px; }
+  .etra-wallet-admin-balance-strip dt { font-size: 10px; }
+  .etra-admin-wallet-section-head { gap: 12px; flex-wrap: wrap; }
+  .etra-admin-wallet-section-head h2 { font-size: 17px; }
+  .etra-wallet-scope { grid-template-columns: 1fr; gap: 9px; }
+  .etra-wallet-scope label { flex-wrap: nowrap; padding: 13px 14px; }
+  .etra-wallet-scope label small { margin-top: 2px; }
+  .etra-admin-wallet-form { grid-template-columns: 1fr; }
+  .etra-wallet-form-footer { align-items: stretch; flex-direction: column; gap: 14px; }
+  .etra-wallet-form-footer .etra-btn { width: 100%; }
+  .etra-wallet-grant-preview { padding: 18px; }
+  .etra-wallet-grant-preview dl { gap: 20px 12px; }
+  .etra-wallet-grant-preview dd { font-size: 17px; }
+  .etra-wallet-recipient-action { font-size: 10px; }
+  .etra-wallet-recipient-results button { gap: 8px; padding-inline: 0; }
+  .etra-wallet-recipient-results strong { font-size: 12px; }
+  .etra-wallet-recipient-results small { font-size: 10px; }
+  .etra-admin-wallet-requests li { flex-wrap: wrap; gap: 12px; }
+  .etra-wallet-campaign-total { font-size: 18px; }
+  .etra-wallet-campaign-top h3 { font-size: 14px; }
+  .etra-wallet-campaign-facts { gap: 9px; }
+  .etra-admin-wallet .etra-wallet-history { padding: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .etra-admin-wallet *, .etra-admin-wallet-detail * { animation: none !important; transition: none !important; }
+}
+
+.etra-wallet-period-report { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--wallet-line); }
+.etra-wallet-period-report > h3 { margin: 0; }
+.etra-wallet-period-report table caption { text-align: start; font-size: 12px; color: var(--wallet-muted); padding-bottom: 12px; }
+.etra-wallet-status-controls .etra-admin-wallet-form { align-items: end; }
+.etra-wallet-status-controls .etra-btn { justify-self: start; }
+.etra-wallet-stop-form { margin-top: 14px; padding: 16px; border: 1px solid var(--wallet-line); border-radius: 12px; background: var(--wallet-soft); }
+.etra-wallet-launch__head { display: flex; align-items: flex-start; gap: 16px; }
+.etra-wallet-launch__head > div { flex: 1; min-width: 0; }
+.etra-wallet-launch__head h2 { margin: 0 0 8px; font-size: 18px; }
+.etra-wallet-launch__head p { margin: 0 0 6px; }
+.etra-wallet-launch__icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #f3f1f4; color: #716b78; }
+.etra-wallet-launch__icon.is-live { background: #edf7f1; color: #246344; }
+@media (max-width: 640px) { .etra-wallet-launch__head { flex-wrap: wrap; } .etra-wallet-launch__head > .etra-btn { width: 100%; justify-content: center; } }
+.etra-wallet-launch-card { margin-bottom: 24px; }
+
+.etra-wallet-policy-state { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 20px; border-block: 1px solid var(--wallet-line); margin-block: 20px; }
+.etra-wallet-policy-state p { margin: 8px 0 0; }
+.etra-wallet-policy-pending { padding: 16px; background: var(--wallet-soft); border-radius: 12px; line-height: 1.8; }
+@media (max-width: 550px) { .etra-wallet-policy-state { flex-wrap: wrap; } }

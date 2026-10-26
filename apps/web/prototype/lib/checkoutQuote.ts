@@ -24,6 +24,17 @@ export type CheckoutQuote = {
   couponDiscount: number
   /** ما يُحاسَب به العميل فعلاً */
   total: number
+  funding?: { totalMinor: string; walletMinor: string; externalMinor: string; eligible: boolean; reason?: string }
+  /** حاضر فقط حين يَعِد الخادم هذا الحساب بمكافأة على هذه العملية. */
+  cashback?: { rateBps: number; awardMinor: string; capMinor: string | null; delayDays: number }
+}
+
+/** Exact presentation for integer halalas, including balances beyond Number precision. */
+export function formatWalletMinor(value: string): string {
+  if (!/^-?\d+$/.test(value)) return '—'
+  const amount = BigInt(value)
+  const absolute = amount < 0n ? -amount : amount
+  return `${amount < 0n ? '−' : ''}${new Intl.NumberFormat('ar-SA', { numberingSystem: 'latn' }).format(absolute / 100n)}.${(absolute % 100n).toString().padStart(2, '0')}`
 }
 
 /** سطر خصم قابل للعرض في ملخّص الطلب. */

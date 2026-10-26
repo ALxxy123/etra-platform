@@ -12,7 +12,7 @@ import { expect } from '@playwright/test'
 
 export const COURSE_ID = '11111111-1111-4111-8111-111111111111'
 
-export type Role = 'STUDENT' | 'MENTOR' | 'ADMIN' | 'AMBASSADOR'
+export type Role = 'STUDENT' | 'MENTOR' | 'ADMIN' | 'AMBASSADOR' | 'FINANCE'
 
 /** يدخل بحساب تجريبي — كما يحفظ `saveBackendSession` الجلسة بعد الدخول. */
 export async function signIn(context: BrowserContext, role: Role) {

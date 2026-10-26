@@ -38,6 +38,8 @@ export class AdminChatController {
     }
     const query = search.trim();
     const where: Prisma.ConversationWhereInput = {
+      // محادثة بلا رسائل (فُتحت ولم يُكتب فيها) لا شيء فيها يُراجَع.
+      messages: { some: {} },
       ...(status === 'active' ? { deletedAt: null } : {}),
       ...(status === 'deleted' ? { deletedAt: { not: null } } : {}),
       ...(query ? { OR: [

@@ -1,4 +1,5 @@
 -- helper tables so pgbench scripts can pick real ids without reading data into logs. Isolated copies only.
+\set ON_ERROR_STOP on
 do $$ begin if current_database() not like 'etra\_scale%' then raise exception 'isolated etra_scale* only'; end if; end $$;
 drop table if exists bench_users, bench_enroll, bench_tokens;
 create table bench_users as select row_number() over (order by id)::int as n, id from users where email like 'scale%@scale.invalid';

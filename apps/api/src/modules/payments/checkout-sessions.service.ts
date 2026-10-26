@@ -182,6 +182,9 @@ export class CheckoutSessionsService {
         let superseded: Payment | null = null;
 
         if (open) {
+          if ((open.metadata as Record<string, unknown> | null)?.studentWalletOrderId) {
+            throw new ConflictException('PAYMENT_UNDER_REVIEW');
+          }
           if (
             open.status === 'PENDING' &&
             !open.checkoutUrl &&

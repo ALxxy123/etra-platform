@@ -14,6 +14,8 @@ import type {
   CreatePaymentParams,
   CreatePaymentResult,
   IPaymentProvider,
+  LinkPaymentObservation,
+  ProviderPaymentState,
   PaymentLinkState,
   PaymentProductRef,
   RefundParams,
@@ -168,6 +170,16 @@ function parseDate(value?: string | null): Date | undefined {
   if (!value) return undefined;
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? undefined : d;
+}
+
+/** "100", "100.5", "100.0000" → halalas; anything not exactly representable → null. */
+export function exactMinor(value?: string | number | null): bigint | null {
+  const text = typeof value === 'number' ? String(value) : value;
+  const match = typeof text === 'string' ? /^(\d{1,15})(?:\.(\d+))?$/.exec(text.trim()) : null;
+  if (!match) return null;
+  const fraction = (match[2] ?? '').replace(/0+$/, '');
+  if (fraction.length > 2) return null;
+  return BigInt(match[1]!) * 100n + BigInt(fraction.padEnd(2, '0'));
 }
 
 function toNumber(value?: string | number | null): number {
@@ -348,6 +360,46 @@ export class StreamPayProvider implements IPaymentProvider {
       };
     }
     return null;
+  }
+
+  /**
+   * All attempts on the link, any status (`GET /invoices?payment_link_id=…&include_payments=true`,
+   * the endpoint `fetchLinkPayment` already relies on). An invoice for another link is ignored.
+   */
+  async listLinkPayments(providerLinkId: string): Promise<LinkPaymentObservation[]> {
+    const page = await this.request<{ data?: unknown }>(
+      'GET',
+      `/invoices?payment_link_id=${encodeURIComponent(providerLinkId)}&include_payments=true&limit=100`,
+    );
+    if (!Array.isArray(page?.data)) throw new Error('StreamPay invoices response without data[]');
+    const observations: LinkPaymentObservation[] = [];
+    for (const invoice of page.data as Array<StreamPayInvoiceListItem | null>) {
+      if (!invoice?.id || invoice.payment_link_id !== providerLinkId) continue;
+      for (const payment of invoice.payments ?? []) {
+        if (typeof payment?.id !== 'string') continue;
+        observations.push({
+          id: payment.id,
+          status: typeof payment.current_status === 'string' ? payment.current_status : 'UNKNOWN',
+          amountMinor: exactMinor(payment.amount),
+        });
+      }
+    }
+    return observations;
+  }
+
+  /** `GET /payments/{id}`: `current_status`, `amount`, `amount_refunded` (sum of refund rows). */
+  async inspectPayment(providerPaymentId: string): Promise<ProviderPaymentState> {
+    const payment = await this.request<{
+      id?: string; current_status?: string | null; amount?: string | number | null; amount_refunded?: string | number | null;
+    }>('GET', `/payments/${encodeURIComponent(providerPaymentId)}`);
+    if (payment?.id !== providerPaymentId) throw new Error('StreamPay payment response for another id');
+    return {
+      id: payment.id,
+      status: typeof payment.current_status === 'string' ? payment.current_status : 'UNKNOWN',
+      amountMinor: exactMinor(payment.amount),
+      // A missing refunded figure is unknown, never zero.
+      refundedMinor: payment.amount_refunded === undefined || payment.amount_refunded === null ? null : exactMinor(payment.amount_refunded),
+    };
   }
 
   async verifyWebhook(

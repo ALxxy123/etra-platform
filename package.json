@@ -1,6 +1,6 @@
 {
   "name": "etra-platform",
-  "version": "1.46.0",
+  "version": "1.52.0",
   "private": true,
   "description": "ETRA LMS Platform — pnpm workspace monorepo (web + api + shared packages)",
   "packageManager": "pnpm@10.33.2",
@@ -19,7 +19,7 @@
     "build:api": "pnpm -r --filter \"./packages/*\" build && pnpm --filter @etra/api db:generate && pnpm --filter @etra/api build",
     "build:web": "pnpm --filter @etra/web build",
     "build:all": "pnpm run build",
-    "start": "node apps/api/scripts/check-startup-env.mjs && pnpm --filter @etra/api db:deploy && node apps/api/dist/bootstrap-db.js && node apps/api/dist/main.js",
+    "start": "node apps/api/scripts/check-startup-env.mjs && node apps/api/scripts/startup-migrations.mjs && node apps/api/dist/bootstrap-db.js && node apps/api/dist/main.js",
     "dev": "pnpm --parallel --filter @etra/api --filter @etra/web dev",
     "lint": "pnpm --filter @etra/api lint && pnpm --filter @etra/web lint",
     "typecheck": "pnpm -r --filter \"./packages/*\" typecheck && pnpm --filter @etra/api typecheck && pnpm --filter @etra/web typecheck && pnpm --filter @etra/network-lab typecheck",

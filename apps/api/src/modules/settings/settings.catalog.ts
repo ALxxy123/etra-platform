@@ -14,6 +14,75 @@ import { guidanceHolidaysSchema } from '@etra/validators';
 const sar = z.number().nonnegative().max(1_000_000);
 
 export const SETTINGS_CATALOG = {
+  'studentWallet.visible': {
+    schema: z.boolean(), default: false, group: 'studentWallet', publicRead: false,
+    label: 'إظهار محفظة الطالب',
+  },
+  'studentWallet.creditsEnabled': {
+    schema: z.boolean(), default: false, group: 'studentWallet', publicRead: false,
+    label: 'السماح بمنح أرصدة جديدة للطلاب',
+  },
+  'studentWallet.spendEnabled': {
+    schema: z.boolean(), default: false, group: 'studentWallet', publicRead: false,
+    label: 'السماح بالشراء بمحفظة الطالب',
+  },
+  'studentWallet.cashbackEnabled': {
+    schema: z.boolean(), default: false, group: 'studentWallet', publicRead: false,
+    label: 'تفعيل مكافآت الكاش باك',
+  },
+  'studentWallet.refundToWalletEnabled': {
+    schema: z.boolean(), default: false, group: 'studentWallet', publicRead: false,
+    label: 'تحويل أموال الاسترجاع الخارجية إلى رصيد (يتطلب اعتمادًا مستقلًا)',
+  },
+  'studentWallet.mixedSpendEnabled': {
+    schema: z.boolean(), default: false, group: 'studentWallet', publicRead: false,
+    label: 'السماح بالدفع المختلط بعد التحقق من عقد المزود',
+  },
+  'studentWallet.providerFinalityVerified': {
+    schema: z.boolean(), default: false, group: 'studentWallet', publicRead: false,
+    label: 'إثبات نهائية إغلاق الدفع الخارجي في بيئة الاختبار',
+  },
+  'studentWallet.holdReleaseEnabled': {
+    schema: z.boolean(), default: false, group: 'studentWallet', publicRead: false,
+    label: 'أداة تحرير حجوزات الدفع المختلط بموافقة ثنائية',
+  },
+  'studentWallet.latePaymentRefundEnabled': {
+    schema: z.boolean(), default: false, group: 'studentWallet', publicRead: false,
+    label: 'استرداد الدفع الخارجي المتأخر بموافقة ثنائية',
+  },
+  'studentWallet.allowlist': {
+    schema: z.array(z.string().uuid()).max(100), default: [] as string[],
+    group: 'studentWallet', publicRead: false, label: 'حسابات اختبار محفظة الطالب',
+  },
+  'studentWallet.cashbackRateBps': {
+    schema: z.number().int().min(0).max(10_000), default: 0,
+    group: 'studentWallet', publicRead: false, label: 'نسبة الكاش باك بنقاط الأساس (500 = 5٪)',
+  },
+  'studentWallet.cashbackCapMinor': {
+    schema: z.string().regex(/^(0|[1-9]\d{0,10})$/), default: '0',
+    group: 'studentWallet', publicRead: false, label: 'سقف الكاش باك للعملية بالهللة (صفر يوقف المنح)',
+  },
+  'studentWallet.cashbackDelayDays': {
+    schema: z.number().int().min(7).max(365), default: 7,
+    group: 'studentWallet', publicRead: false, label: 'أيام تعليق المكافأة (لا تقل عن 7)',
+  },
+  'studentWallet.cashbackExcludedCourseIds': {
+    schema: z.array(z.string().uuid()).max(1000), default: [] as string[],
+    group: 'studentWallet', publicRead: false, label: 'معسكرات مستثناة من الكاش باك',
+  },
+  'studentWallet.cashbackCourseOverrides': {
+    schema: z.array(z.object({
+      courseId: z.string().uuid(), rateBps: z.number().int().min(0).max(10_000),
+      capMinor: z.string().regex(/^(0|[1-9]\d{0,10})$/),
+      startsAt: z.string().datetime({ offset: true }).optional(),
+      endsAt: z.string().datetime({ offset: true }).optional(),
+    }).strict().refine((row) => !row.startsAt || !row.endsAt || Date.parse(row.startsAt) < Date.parse(row.endsAt), {
+      message: 'نهاية عرض الكاش باك يجب أن تكون بعد بدايته',
+    })).max(1000).refine((rows) => new Set(rows.map(row => row.courseId)).size === rows.length, {
+      message: 'لا يمكن تكرار قاعدة المعسكر',
+    }), default: [] as { courseId: string; rateBps: number; capMinor: string; startsAt?: string; endsAt?: string }[],
+    group: 'studentWallet', publicRead: false, label: 'قواعد الكاش باك الخاصة بالمعسكرات',
+  },
   // ⚠️ افتراضي فقط: الجدول في القاعدة يحمل الفروق، فإن كُتب صفّ لهذا المفتاح
   // فهو من يظهر في الإنتاج ولا يصله تعديل الكود.
   'store.name': {

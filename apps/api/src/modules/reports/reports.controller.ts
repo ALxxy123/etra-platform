@@ -1,4 +1,4 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { PERMISSIONS, ROLES } from '@etra/constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -9,6 +9,8 @@ import { ReportsService } from './reports.service';
 import {
   LearningReportQueryDto,
   MentorEarningsQueryDto,
+  MentorPayoutsQueryDto,
+  MentorSalesQueryDto,
   ReportRangeDto,
   TopCoursesQueryDto,
 } from './dto/report.dto';
@@ -48,6 +50,27 @@ export class ReportsController {
   @Get('mentors')
   mentors(@Query() query: ReportRangeDto) {
     return this.reports.mentorRevenue(query);
+  }
+
+  /** مستحقات المرشدين لشهر واحد (بتوقيت الرياض) مع إجمالي كل مرشد منذ البداية. */
+  @Get('mentors/payouts')
+  mentorPayouts(@Query() query: MentorPayoutsQueryDto) {
+    return this.reports.mentorPayouts(query);
+  }
+
+  /** سجلّ مستحقات مرشد واحد شهراً بشهر منذ أول بيعة. */
+  @Get('mentors/:mentorId/monthly')
+  mentorMonthly(@Param('mentorId', ParseUUIDPipe) mentorId: string) {
+    return this.reports.mentorMonthlyHistory(mentorId);
+  }
+
+  /** مبيعات مرشد واحد سطراً سطراً: من اشترى، ومتى، وأي معسكر، والحصة. */
+  @Get('mentors/:mentorId/sales')
+  mentorSales(
+    @Param('mentorId', ParseUUIDPipe) mentorId: string,
+    @Query() query: MentorSalesQueryDto,
+  ) {
+    return this.reports.mentorSales(mentorId, query);
   }
 }
 

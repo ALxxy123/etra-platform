@@ -3,10 +3,21 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   discountLines,
+  formatWalletMinor,
   isFullyCovered,
   pendingAmount,
   type CheckoutQuote,
 } from './checkoutQuote'
+
+describe('integer halala presentation', () => {
+  it('retains pennies beyond JavaScript number precision', () => {
+    expect(formatWalletMinor('900719925474099301')).toBe(`${new Intl.NumberFormat('ar-SA', { numberingSystem: 'latn' }).format(9007199254740993n)}.01`)
+    expect(formatWalletMinor('1')).toBe('0.01')
+    expect(formatWalletMinor('-101')).toBe('−1.01')
+    expect(formatWalletMinor('0')).toBe('0.00')
+    expect(formatWalletMinor('1.3')).toBe('—')
+  })
+})
 
 function quote(overrides: Partial<CheckoutQuote> = {}): CheckoutQuote {
   return {

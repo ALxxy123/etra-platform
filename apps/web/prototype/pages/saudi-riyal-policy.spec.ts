@@ -13,7 +13,8 @@ const priceSurfaces = [
   './bootcampScreens.tsx',
   // شاشات الأدمن التي تعرض مبالغ — بعد تقسيم `adminScreens.tsx` حسب الميزة.
   './admin/AdminHome.tsx',
-  './admin/AdminFinance.tsx',
+  './admin/MentorPayouts.tsx',
+  './admin/MentorPayoutDetail.tsx',
   './admin/AdminTransactions.tsx',
   './admin/AdminPayouts.tsx',
   './admin/AdminReports.tsx',

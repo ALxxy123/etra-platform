@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD, APP_PIPE } from '@nestjs/core';
-import { ScheduleModule } from '@nestjs/schedule';
+import { schedulerImports } from './config/scheduler';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ZodValidationPipe } from 'nestjs-zod';
@@ -39,6 +39,7 @@ import { BlogModule } from './modules/blog/blog.module';
 import { BadgesModule } from './modules/badges/badges.module';
 import { StudentVerificationModule } from './modules/student-verification/student-verification.module';
 import { WalletModule } from './modules/wallet/wallet.module';
+import { StudentWalletModule } from './modules/student-wallet/student-wallet.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { LessonVideosModule } from './modules/lesson-videos/lesson-videos.module';
 import { SearchModule } from './modules/search/search.module';
@@ -85,7 +86,8 @@ import { GuidanceLabsModule } from './modules/guidance-labs/guidance-labs.module
       validate: validateEnv,
     }),
     ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
-    ScheduleModule.forRoot(),
+    // Jobs run unless SCHEDULER_ENABLED=false (a second instance must not compete).
+    ...schedulerImports(),
     // البنية التحتية
     PrismaModule,
     MaintenanceModule,
@@ -121,6 +123,7 @@ import { GuidanceLabsModule } from './modules/guidance-labs/guidance-labs.module
     StudentVerificationModule,
     BlogModule,
     WalletModule,
+    StudentWalletModule,
     StorageModule,
     LessonVideosModule,
     SearchModule,

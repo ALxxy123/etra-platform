@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { DashboardLayout } from './layouts/DashboardLayout'
 import { PublicLayout } from './layouts/PublicLayout'
@@ -9,6 +9,7 @@ import { LandingPage } from './pages/editorial/LandingPage'
 import { Error500Page, MaintenancePage, NotFoundPage } from './pages/sharedScreens'
 // حارس الإرشاد صغير وفي الحزمة الأولى: يقرّر قبل جلب أي حزمة من حزم الإرشاد.
 import { GuidanceGate } from './pages/guidance/GuidanceGate'
+import { useStudentWalletCapabilities } from './lib/studentWalletAvailability'
 
 /*
  * كل ما عداها يُجلب عند فتح مساره (`lazyNamed`): ملف الشاشات قطعةٌ مستقلّة،
@@ -57,7 +58,10 @@ const MemberAmbassador = lazyNamed(ambassadorScreens, 'MemberAmbassador')
 
 // ── الأدمن ──
 const AdminHome = lazyNamed(() => import('./pages/admin/AdminHome'), 'AdminHome')
-const AdminFinance = lazyNamed(() => import('./pages/admin/AdminFinance'), 'AdminFinance')
+const AdminWallet = lazyNamed(() => import('./pages/adminWallet'), 'AdminWallet')
+const StudentWallet = lazyNamed(() => import('./pages/studentWallet'), 'StudentWallet')
+const MentorPayouts = lazyNamed(() => import('./pages/admin/MentorPayouts'), 'MentorPayouts')
+const MentorPayoutDetail = lazyNamed(() => import('./pages/admin/MentorPayoutDetail'), 'MentorPayoutDetail')
 const AdminTransactions = lazyNamed(() => import('./pages/admin/AdminTransactions'), 'AdminTransactions')
 const AdminPayouts = lazyNamed(() => import('./pages/admin/AdminPayouts'), 'AdminPayouts')
 const AdminReports = lazyNamed(() => import('./pages/admin/AdminReports'), 'AdminReports')
@@ -241,6 +245,14 @@ function LegacyCourseRedirect() {
   return <Navigate to={slug ? `/bootcamps/${slug}` : '/store/products'} replace />
 }
 
+function StudentWalletGate({ children, admin = false }: { children: ReactNode; admin?: boolean }) {
+  const capabilities = useStudentWalletCapabilities()
+  if (capabilities.status === 'loading') return <p role="status">جارٍ التحميل…</p>
+  if (capabilities.status !== 'success') return <div role="alert"><p>{capabilities.error || 'تعذّر التحقق من إتاحة المحفظة.'}</p><button type="button" onClick={capabilities.retry}>إعادة المحاولة</button></div>
+  const allowed = admin ? capabilities.data.canReadAdmin === true : capabilities.data.visible
+  return allowed ? children : <NotFoundPage />
+}
+
 export function AppRoutes() {
   return (
     <Routes>
@@ -354,6 +366,7 @@ export function AppRoutes() {
             بلا مستهلك، فالمنصة تَعِد في وثيقة نظامية بما لا سبيل إليه.
           */}
           <Route path="invoices" element={<StudentInvoices />} />
+          <Route path="wallet" element={<StudentWalletGate><StudentWallet /></StudentWalletGate>} />
           <Route element={<GuidanceGate />}>
             <Route path="guidance" element={<StudentGuidancePage />} />
             <Route path="guidance/:enrollmentId" element={<StudentGuidanceSessionsPage />} />
@@ -443,7 +456,11 @@ export function AppRoutes() {
 
         <Route path="admin" element={<DashboardLayout />}>
           <Route index element={<AdminHome />} />
-          <Route path="finance" element={<AdminFinance />} />
+          {/* «نظرة مالية» دُمجت في مستحقات المرشدين: الرابط القديم يحوِّل إليها. */}
+          <Route path="finance" element={<Navigate to="/admin/finance/mentors" replace />} />
+          <Route path="finance/mentors" element={<MentorPayouts />} />
+          <Route path="finance/mentors/:mentorId" element={<MentorPayoutDetail />} />
+          <Route path="wallet" element={<StudentWalletGate admin><AdminWallet /></StudentWalletGate>} />
           <Route path="transactions" element={<AdminTransactions />} />
           <Route path="payouts" element={<AdminPayouts />} />
           <Route path="reports" element={<AdminReports />} />
@@ -542,6 +559,8 @@ export function AppRoutes() {
         <Route path="finance" element={<DashboardLayout />}>
           <Route index element={<FinancePortalPage />} />
           <Route path="access-grants" element={<AdminAccessGrantsPage readOnly />} />
+          <Route path="mentors" element={<MentorPayouts />} />
+          <Route path="mentors/:mentorId" element={<MentorPayoutDetail />} />
           <Route path="manual-payment" element={<FinanceManualPaymentPage />} />
         </Route>
       </Route>

@@ -532,3 +532,16 @@ describe('قائمتا frame-src وworker-src مبرَّرتان ومحصورت�
     expect(buildBaseDirectives(PROD_ENV)['worker-src']).toEqual(["'self'", 'blob:']);
   });
 });
+
+describe('static media caching', () => {
+  it('caches unhashed images and fonts but never HTML or scripts', () => {
+    const { isStaticMedia, CACHE_STATIC_MEDIA } = securityHeaders;
+    for (const name of ['muath-alshanqiti.webp', 'logo.PNG', 'map.svg', 'font.woff2', 'photo.jpeg']) {
+      expect(isStaticMedia(name)).toBe(true);
+    }
+    for (const name of ['index.html', 'app.js', 'robots.txt', 'manifest.webmanifest']) {
+      expect(isStaticMedia(name)).toBe(false);
+    }
+    expect(CACHE_STATIC_MEDIA).not.toContain('immutable');
+  });
+});

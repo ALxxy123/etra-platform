@@ -16,6 +16,7 @@ export type AdminPaymentSummary = {
 export type AdminUser = {
   id: string;
   fullName: string;
+  avatarUrl?: string | null;
   email: string;
   role: string;
   status: string;

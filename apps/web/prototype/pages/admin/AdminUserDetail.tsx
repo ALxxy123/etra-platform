@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useParams } from "react-router-dom";
+import { Avatar } from "../../components/Avatar/Avatar";
 import { Badge } from "../../components/Badge/Badge";
 import { Button } from "../../components/Button/Button";
 import { Card } from "../../components/Card/Card";
@@ -83,21 +84,27 @@ function AdminUserDetail({
                 لهذا الرابط.
               </p>
             ) : null}
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-                gap: 12,
-              }}
-            >
+            <div className="admin-user-hero">
+              <Avatar
+                name={data.fullName}
+                src={data.avatarUrl ?? undefined}
+                size="xxl"
+                viewable
+                caption={roleLabel(data.role)}
+              />
               <div>
-                <span className="etra-small">الاسم</span>
-                <strong>{data.fullName}</strong>
+                <h2>{data.fullName}</h2>
+                <p>
+                  {roleLabel(data.role)} ·{" "}
+                  <span dir="ltr">{data.email}</span>
+                </p>
+                {!data.avatarUrl ? (
+                  <p className="etra-small">لم يرفع صورة شخصية بعد.</p>
+                ) : null}
               </div>
-              <div>
-                <span className="etra-small">البريد</span>
-                <strong dir="ltr">{data.email}</strong>
-              </div>
+            </div>
+            {/* الاسم والبريد في الرأس أعلاه؛ هنا بقية الحقول، والعنوان فوق قيمته. */}
+            <div className="admin-user-fields">
               <div>
                 <span className="etra-small">الدور</span>
                 <strong>{roleLabel(data.role)}</strong>

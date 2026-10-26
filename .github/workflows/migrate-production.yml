@@ -1,0 +1,78 @@
+name: Migrate production database
+
+# الهجرة قرار إصدار، لا أثر جانبي للدمج ولا لإقلاع حاوية.
+# تُشغَّل يدوياً فقط، على المرجع (الفرع/الوسم) الذي يحمل الهجرة، **قبل** نشر الكود
+# الذي يحتاجها (expand-first: الهجرة إضافية ومتوافقة مع الإصدار المنشور).
+#
+# قبل التشغيل: نسخة احتياطية يدوية حديثة (backup.yml → Run workflow) واستعادة
+# تجريبية لها على قاعدة معزولة (docs/operations/wallet-release-safety.md).
+# بيئة GitHub `production` يجب أن تُضبط بمراجِع مطلوب (Settings → Environments).
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Version in package.json of the ref being migrated (e.g. 1.46.2)'
+        required: true
+      backup_reference:
+        description: 'Run URL or file name of the fresh pre-migration backup'
+        required: true
+      confirm:
+        description: 'Type exactly: MIGRATE PRODUCTION'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Migrate production database
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the operator's inputs
+        env:
+          RELEASE: ${{ inputs.release }}
+          CONFIRM: ${{ inputs.confirm }}
+          BACKUP: ${{ inputs.backup_reference }}
+        run: |
+          if [ "$CONFIRM" != 'MIGRATE PRODUCTION' ]; then echo '✖ confirmation text does not match'; exit 1; fi
+          if [ -z "$(echo "$BACKUP" | tr -d '[:space:]')" ]; then echo '✖ a pre-migration backup reference is required'; exit 1; fi
+          actual=$(node -p "require('./package.json').version")
+          if [ "$actual" != "$RELEASE" ]; then echo "✖ ref is version $actual, not $RELEASE"; exit 1; fi
+          echo "Migrating ref ${GITHUB_REF_NAME} (${GITHUB_SHA}) as $actual; backup: $BACKUP"
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Migration status before
+        env:
+          MIGRATE_DATABASE_URL: ${{ secrets.MIGRATE_DATABASE_URL }}
+        run: |
+          if [ -z "${MIGRATE_DATABASE_URL}" ]; then echo '✖ MIGRATE_DATABASE_URL is not set'; exit 1; fi
+          # Exit code 1 means "pending migrations" here, which is expected before deploy.
+          pnpm --filter @etra/api exec prisma migrate status || true
+
+      - name: Apply database migrations
+        env:
+          MIGRATE_DATABASE_URL: ${{ secrets.MIGRATE_DATABASE_URL }}
+        run: pnpm --filter @etra/api db:deploy
+
+      - name: Migration status after (must be up to date)
+        env:
+          MIGRATE_DATABASE_URL: ${{ secrets.MIGRATE_DATABASE_URL }}
+        run: pnpm --filter @etra/api exec prisma migrate status

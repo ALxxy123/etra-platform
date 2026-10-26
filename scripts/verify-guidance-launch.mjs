@@ -33,7 +33,7 @@ const token = (u) => {
   const value = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: u.id, email: u.email, role: u.role, fullName: u.fullName, sessionVersion: u.sessionVersion, iat, exp: iat + 3600 })}`;
   return `${value}.${createHmac('sha256', secret).update(value).digest('base64url')}`;
 };
-let server, browser;
+let server, browser, lastPage;
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: db }) });
 const result = { run, environment: 'local PostgreSQL18 + actual exported web/API', checks: [], captures: [], pageErrors: [], serverErrors: [] };
 const check = (s) => { result.checks.push(s); console.log('PASS', s); };
@@ -60,7 +60,7 @@ async function open(u, path, width = 1440) {
       await route.fulfill({ response });
     } catch (e) { if (!/disposed|closed/i.test(String(e))) throw e; }
   });
-  const page = await context.newPage();
+  const page = await context.newPage(); lastPage = page;
   page.on('pageerror', (e) => result.pageErrors.push(e.message));
   await page.goto(origin + path, { waitUntil: 'networkidle' });
   return { context, page };
@@ -91,7 +91,7 @@ try {
   const admin = await user('ADMIN', 'إدارة تجربة الإطلاق'), mentor = await user('MENTOR', 'مرشد تجربة الإطلاق'), learner = await user('STUDENT', 'طالب تجربة الإطلاق'), buyer = await user('STUDENT', 'مشترك تجربة الإطلاق');
   const skillIds = [];
   for (const suffix of ['code', 'validation']) skillIds.push((await api(admin, 'POST', '/guidance/admin/skills', { slug: `qa-${run}-${suffix}`, name: `مهارة ${suffix}` })).id);
-  const created = await api(admin, 'POST', '/guidance/admin/tracks', { slug: `qa-launch-${run}`, title: 'Backend — تجربة إطلاق إرشاد إترا', family: 'PROGRAMMING' });
+  const created = await api(admin, 'POST', '/guidance/admin/tracks', { slug: `qa-launch-${run}`, title: `Backend — تجربة إطلاق إرشاد إترا ${run}`, family: 'PROGRAMMING' });
   const trackId = created.track.id, versionId = created.versionId;
   await api(admin, 'PUT', `/guidance/admin/versions/${versionId}/content`, {
     requirements: ['حاسوب شخصي وبيئة Node محلية'], levels: [{ key: 'L1', title: 'الأساسيات' }],
@@ -102,7 +102,7 @@ try {
       challenges: [{ key: 'baseline', title: 'التحدي الأساسي', prompt: 'اشرح ما الذي يضمن صحة البرنامج', evidenceTypes: ['GIT_COMMIT'], rubricKey: 'r', isBaseline: true }] }],
   });
   for (const action of ['SUBMIT', 'APPROVE', 'PUBLISH']) await api(admin, 'POST', `/guidance/admin/versions/${versionId}/transition`, { action }, 200);
-  const pkg = await api(admin, 'POST', '/guidance/admin/packages', { slug: `qa-${run}-basic`, name: 'Basic تجربة', tier: 'BASIC' });
+  const pkg = await api(admin, 'POST', '/guidance/admin/packages', { slug: `qa-${run}-basic`, name: `Basic تجربة ${run}`, tier: 'BASIC' });
   const version = await api(admin, 'POST', `/guidance/admin/packages/${pkg.id}/versions`, {});
   const entitlements = [{ key: 'mentor.sessions.total', value: 2 }, { key: 'mentor.session_minutes', value: 30 }, { key: 'mentor.response_business_hours', value: 48 }, { key: 'project.resubmission_cycles', value: 1 }, { key: 'labs.workspace_access', value: 1 }];
   await api(admin, 'PUT', `/guidance/admin/package-versions/${version.id}`, { price: 349, durationWeeks: 4, summary: 'تجربة QA محلية لرحلة متصلة بمراجعة المرشد', outcome: 'إثبات عمل برمجي بأدلة راجعها المرشد', entitlements });
@@ -120,10 +120,11 @@ try {
   browser = await chromium.launch({ headless: true });
   for (const width of [390, 768, 1440]) {
     const p = await open(buyer, '/guidance/plans', width);
-    await p.page.getByRole('button', { name: 'اشترك في Basic تجربة', exact: true }).waitFor();
-    assert.ok(await p.page.getByRole('button', { name: 'اشترك في Basic تجربة', exact: true }).isDisabled());
-    await p.page.getByRole('checkbox').check();
-    assert.ok(await p.page.getByRole('button', { name: 'اشترك في Basic تجربة', exact: true }).isEnabled());
+    await p.page.getByRole('button', { name: `اشترك في Basic تجربة ${run}`, exact: true }).waitFor();
+    assert.ok(await p.page.getByRole('button', { name: `اشترك في Basic تجربة ${run}`, exact: true }).isDisabled());
+    await p.page.locator('label.guidance-choice').filter({ hasText: run }).getByRole('radio').check();
+    await p.page.getByRole('article').filter({ hasText: `Basic تجربة ${run}` }).getByRole('checkbox').check();
+    assert.ok(await p.page.getByRole('button', { name: `اشترك في Basic تجربة ${run}`, exact: true }).isEnabled());
     await capture(p.page, `plans-consent-${width}`); await p.context.close();
   }
   check('Plans checkout disabled until explicit policy acceptance at 390/768/1440');
@@ -135,7 +136,7 @@ try {
   await s.page.waitForFunction(() => !Array.from(document.querySelectorAll('button')).find((b) => b.textContent.trim() === 'تسليم للمرشد')?.disabled);
   await s.page.getByRole('button', { name: 'تسليم للمرشد', exact: true }).click();
   await s.page.getByRole('button', { name: 'تأكيد التسليم', exact: true }).click();
-  await s.page.getByText('قيد المراجعة', { exact: false }).first().waitFor();
+  await s.page.getByText('بانتظار مراجعة المرشد', { exact: false }).first().waitFor();
   const attempt = await prisma.guidanceLabAttempt.findFirstOrThrow({ where: { userId: learner.id, labId: lab.id }, orderBy: { createdAt: 'desc' } });
   assert.equal(attempt.status, 'submitted'); assert.equal(attempt.enrollmentId, enrollment.id);
   await capture(s.page, 'student-submitted-1440'); await s.context.close();
@@ -162,6 +163,8 @@ try {
   check('No browser page exceptions, 5xx responses or horizontal overflow in captures');
   result.status = 'PASS';
 } catch (e) {
+  await lastPage?.screenshot({ path: `${out}/failure.png`, fullPage: true }).catch(() => {});
+  if (lastPage) await writeFile(`${out}/failure.txt`, await lastPage.locator('body').innerText().catch(() => 'Page unavailable'));
   result.status = 'FAIL'; result.error = String(e.stack ?? e); console.error(result.error); process.exitCode = 1;
 } finally {
   await writeFile(`${out}/report.json`, JSON.stringify(result, null, 2));

@@ -113,6 +113,11 @@ export class SettingsService {
    * فما يصل هنا صالح — نكتبه ونُبطل التخزين المؤقت فوراً.
    */
   async update(input: UpdateSettingsInput): Promise<SettingValues> {
+    // Financial controls must pass the wallet policy version/audit endpoint.
+    // The generic settings editor must never bypass its independent permissions.
+    if (Object.keys(input).some((key) => key.startsWith('studentWallet.'))) {
+      throw new BadRequestException('عدّل إعدادات المحفظة من قسم سياسات المحفظة الموثق');
+    }
     const entries = Object.entries(input).filter(
       ([key, value]) => isSettingKey(key) && value !== undefined,
     ) as [SettingKey, SettingValues[SettingKey]][];

@@ -213,6 +213,32 @@ export interface IPaymentProvider {
    * حجز: هل ما زال يقبل دفعاً، وهل حُصّل عليه مال.
    */
   inspectPaymentLink?(providerPaymentId: string): Promise<PaymentLinkState>;
+  /**
+   * Every payment attempt the provider holds for this link, whatever its status.
+   * Read-only; used as finality evidence for wallet holds, never to settle by itself.
+   */
+  listLinkPayments?(providerLinkId: string): Promise<LinkPaymentObservation[]>;
+  /**
+   * One provider payment as the provider sees it now: status, amount and the cumulative
+   * refunded amount. Read-only; the source of truth for partial refunds and late payments.
+   */
+  inspectPayment?(providerPaymentId: string): Promise<ProviderPaymentState>;
+}
+
+export interface ProviderPaymentState {
+  id: string;
+  status: string;
+  /** null when the provider's figure is missing or not exact to the halala */
+  amountMinor: bigint | null;
+  refundedMinor: bigint | null;
+}
+
+/** One provider payment on a link. `amountMinor` is null when the amount is not exact. */
+export interface LinkPaymentObservation {
+  id: string;
+  /** PaymentStatusEnum as the provider spells it; unknown values are kept verbatim. */
+  status: string;
+  amountMinor: bigint | null;
 }
 
 /** ما تعلنه البوابة عن رابط دفع. `null`/`UNKNOWN` = لم تُعلنه (لا يُفترض). */
