@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { randomUUID } from 'node:crypto';
 import type { LifecycleMessage, Prisma } from '@prisma/client';
@@ -6,6 +6,7 @@ import { PrismaService } from '../../database/prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { lifecycleEmail } from '../mail/lifecycle.templates';
 import { isActiveEnrollment } from '../enrollments/enrollment-active';
+import { GuidanceAvailabilityService } from '../guidance/core/guidance-availability.service';
 import { lastLearningActivity } from './lifecycle.activity';
 import {
   DAY,
@@ -44,6 +45,7 @@ export class LifecycleDispatcher {
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
     private readonly lifecycle: LifecycleService,
+    @Optional() private readonly guidance?: GuidanceAvailabilityService,
   ) {}
 
   @Cron('*/30 * * * * *', { name: 'lifecycle-outbox' })
@@ -170,7 +172,9 @@ export class LifecycleDispatcher {
   private async reserve(message: LifecycleMessage): Promise<true | string> {
     return this.prisma.$transaction(async (tx) => {
       if (message.category === 'MOTIVATION') {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${message.userId}))`;
+        // `$executeRaw` لا `$queryRaw`: الدالة تعيد `void` ولا يقرؤه مشغّل Prisma، فكان الاستعلام
+        // يرمي ويُبقي كل رسالة متابعة عالقة في الصندوق بلا إرسال.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${message.userId}))`;
         const weekAgo = new Date(Date.now() - 7 * DAY);
         const recent = await tx.lifecycleMessage.findMany({
           where: {
@@ -263,6 +267,8 @@ export class LifecycleDispatcher {
     }
     const rule = await this.prisma.lifecycleRule.findUnique({ where: { kind: message.kind } });
     if (rule?.enabled === false) return 'القاعدة موقوفة من الإدارة';
+    // مفتاح إيقاف الإرشاد عام: رسالة جُدولت قبل إطفائه لا تخرج بعده.
+    if (message.kind.startsWith('guidance_') && !(await this.guidance?.isAvailable())) return 'إرشاد إترا غير متاح';
 
     if (message.enrollmentId) {
       const reason = await this.enrollmentExclusion(message, data, now);

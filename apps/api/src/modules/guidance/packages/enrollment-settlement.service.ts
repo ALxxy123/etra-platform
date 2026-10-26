@@ -4,6 +4,7 @@ import type { Payment } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma/prisma.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { PaymentProductRegistry, type PaymentProductHandler } from '../../payments/payment-products';
+import { releaseOpenSessionsInTx } from '../sessions/open-sessions';
 import { GuidanceEntitlementLedger } from './entitlement-ledger.service';
 import { counterGrants, LIVE_ENROLLMENT_STATUSES, PAID_LIVE_STATUSES, settlementAction } from './package-rules';
 
@@ -163,6 +164,8 @@ export class GuidanceEnrollmentSettlement implements PaymentProductHandler, OnMo
       const link = await this.lockLink(tx, payment.id);
       if (link.status === 'REFUNDED') return;
       await tx.$queryRaw`SELECT id FROM guidance_enrollments WHERE id = ${link.enrollmentId}::uuid FOR UPDATE`;
+      // الجلسات المحجوزة تُلغى أولاً ويُحرَّر رصيدها، ثم يُسحب المتاح كله.
+      await releaseOpenSessionsInTx(tx, this.ledger, { enrollmentId: link.enrollmentId, reason: 'refunded' });
       const balances = await tx.guidanceEntitlementBalance.findMany({
         where: { enrollmentId: link.enrollmentId },
         select: { key: true },
@@ -176,6 +179,11 @@ export class GuidanceEnrollmentSettlement implements PaymentProductHandler, OnMo
         });
       }
       await tx.guidanceEnrollmentPayment.update({ where: { id: link.id }, data: { status: 'REFUNDED' } });
+      // الاسترداد يُنهي الإرشاد: التعيين النشط لا يبقى يشغل سعة المرشد.
+      await tx.guidanceMentorAssignment.updateMany({
+        where: { enrollmentId: link.enrollmentId, status: 'ACTIVE' },
+        data: { status: 'ENDED', endedAt: new Date(), endReason: 'أُلغي الاشتراك بالاسترداد' },
+      });
       await tx.guidanceEnrollment.updateMany({
         where: { id: link.enrollmentId, status: { not: 'CANCELLED' } },
         data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: 'refunded' },

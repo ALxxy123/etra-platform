@@ -60,6 +60,18 @@ import { GuidanceCatalogModule } from './modules/guidance/catalog/guidance-catal
 import { GuidanceAssessmentModule } from './modules/guidance/assessment/guidance-assessment.module';
 import { GuidanceIntroModule } from './modules/guidance/intro/guidance-intro.module';
 import { GuidancePackagesModule } from './modules/guidance/packages/guidance-packages.module';
+import { GuidanceMentoringModule } from './modules/guidance/mentoring/guidance-mentoring.module';
+import { GuidanceSessionsModule } from './modules/guidance/sessions/guidance-sessions.module';
+import { GuidanceJourneyModule } from './modules/guidance/journey/guidance-journey.module';
+import { GuidanceProgressModule } from './modules/guidance/progress/guidance-progress.module';
+import { GuidanceProjectModule } from './modules/guidance/project/guidance-project.module';
+import { GuidanceCompletionModule } from './modules/guidance/completion/guidance-completion.module';
+import { GuidanceExpiryModule } from './modules/guidance/expiry/guidance-expiry.module';
+import { GuidanceDashboardModule } from './modules/guidance/dashboard/guidance-dashboard.module';
+import { GuidanceInquiriesModule } from './modules/guidance/inquiries/guidance-inquiries.module';
+import { GuidanceRiskModule } from './modules/guidance/risk/guidance-risk.module';
+import { GuidanceMailModule } from './modules/guidance/mail/guidance-mail.module';
+import { GuidanceEvidenceModule } from './modules/guidance/evidence/guidance-evidence.module';
 
 @Module({
   imports: [
@@ -127,6 +139,18 @@ import { GuidancePackagesModule } from './modules/guidance/packages/guidance-pac
     GuidanceAssessmentModule,
     GuidanceIntroModule,
     GuidancePackagesModule,
+    GuidanceMentoringModule,
+    GuidanceSessionsModule,
+    GuidanceJourneyModule,
+    GuidanceProgressModule,
+    GuidanceProjectModule,
+    GuidanceCompletionModule,
+    GuidanceExpiryModule,
+    GuidanceDashboardModule,
+    GuidanceInquiriesModule,
+    GuidanceRiskModule,
+    GuidanceMailModule,
+    GuidanceEvidenceModule,
   ],
   controllers: [AppController],
   providers: [

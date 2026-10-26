@@ -9,6 +9,7 @@ import {
   entitlementLine,
   newCheckoutKey,
   paymentOutcome,
+  planPrice,
   priceLabel,
   seatLabel,
   weeksLabel,
@@ -144,6 +145,8 @@ export function GuidancePlansPage() {
                   {view.packages.map((pkg) => {
                     const full = track?.seats === 'FULL'
                     const canAct = session === 'in' && Boolean(track) && busy === null
+                    // السعر بحسب مجال المسار المختار؛ وقبل الاختيار «يبدأ من» إن اختلف.
+                    const shown = planPrice(pkg, track?.id)
                     return (
                       <article className={`guidance-plan guidance-plan--${pkg.tier.toLowerCase()}`} key={pkg.id}>
                         <header className="guidance-plan__head">
@@ -154,7 +157,8 @@ export function GuidancePlansPage() {
                           {pkg.description ? <p>{pkg.description}</p> : null}
                         </header>
                         <p className="guidance-plan__price">
-                          <strong>{priceLabel(pkg.price)}</strong> <span>ريال · {weeksLabel(pkg.durationWeeks)}</span>
+                          {shown.from ? <span>يبدأ من</span> : null}
+                          <strong>{priceLabel(shown.amount)}</strong> <span>ريال · {weeksLabel(pkg.durationWeeks)}</span>
                         </p>
                         <p>{pkg.summary}</p>
                         <p className="guidance-plan__outcome"><span>المخرج</span>{pkg.outcome}</p>

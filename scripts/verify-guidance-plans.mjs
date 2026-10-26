@@ -204,13 +204,26 @@ try {
       await card.getByRole("button", { name: "أنشئ الإصدار الأول" }).click();
       await page.getByRole("heading", { name: /تحرير مسودة الإصدار/ }).waitFor();
       await page.getByText("— غير مفعّلة في هذا الإصدار").first().waitFor();
-      await page.getByLabel("السعر (ريال)").fill("199");
+      await page.getByLabel("السعر الأساسي (ريال)").fill("199");
+      await page.getByLabel("تحليل البيانات", { exact: true }).fill("249");
       await page.getByLabel("ما تقدّمه الباقة").fill("باقة قصيرة لفحص مسار النشر من لوحة الأدمن.");
       await page.getByLabel("المخرج المتوقع").fill("إصدار منشور ثم مؤرشف");
       await page.screenshot({ path: `${out}/admin-editor-1440.png`, fullPage: true });
       await page.getByRole("button", { name: "حفظ ونشر" }).click();
       await page.getByText("نُشر الإصدار ١.").waitFor();
       await card.getByText("منشور").waitFor();
+      await card.getByText("سعر خاص في ١ مجال").waitFor();
+      // صفحة الباقات: «يبدأ من» قبل اختيار المسار، ثم سعر مجال المسار المختار.
+      await page.goto(`${origin}/guidance/plans`);
+      const offer = page.locator(".guidance-plan", { hasText: "باقة الفحص" });
+      await offer.getByText("يبدأ من").waitFor();
+      await page.getByLabel(/تحليل البيانات/).check();
+      await offer.getByText("٢٤٩").waitFor();
+      await page.screenshot({ path: `${out}/plans-domain-price-1440.png`, fullPage: true });
+      await page.getByLabel(/تطوير Backend/).check();
+      await offer.getByText("١٩٩").waitFor();
+      await page.goto(`${origin}/admin/guidance/packages`);
+      await card.waitFor();
       await card.getByRole("button", { name: "أرشفة" }).click();
       await page.getByText("أُرشفت الباقة.").waitFor();
       await page.getByRole("tab", { name: "الاشتراكات" }).click();

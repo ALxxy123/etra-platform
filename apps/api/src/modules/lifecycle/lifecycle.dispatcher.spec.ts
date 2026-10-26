@@ -50,6 +50,7 @@ describe('LifecycleDispatcher', () => {
       payment: { findUnique: vi.fn() },
       supportTicket: { findUnique: vi.fn() },
       $queryRaw: vi.fn(),
+      $executeRaw: vi.fn().mockResolvedValue(1),
       $transaction: vi.fn(async (work: (tx: any) => unknown) => work(prisma)),
     };
     mail = { isConfigured: true, send: vi.fn().mockResolvedValue(true) };
@@ -227,7 +228,7 @@ describe('LifecycleDispatcher', () => {
     it('سقف رسائل التحفيز: رسالة واحدة في اليوم', async () => {
       prisma.lifecycleMessage.findMany.mockResolvedValue([{ acceptedAt: new Date(), dispatchStartedAt: new Date() }]);
       await dispatcher.dispatch(message({ kind: 'weekly_digest', category: 'MOTIVATION' }));
-      expect(prisma.$queryRaw).toHaveBeenCalled(); // قفل المستخدم
+      expect(prisma.$executeRaw).toHaveBeenCalled(); // قفل المستخدم
       expect(mail.send).not.toHaveBeenCalled();
       expect(finalStatus()).toMatchObject({ status: 'CANCELLED', lastError: 'تجاوز سقف رسائل المتابعة للمستخدم' });
     });

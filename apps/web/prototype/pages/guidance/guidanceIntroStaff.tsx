@@ -24,8 +24,8 @@ import {
   type StaffSlot,
 } from '../../lib/guidanceIntro'
 import type { BriefView } from '../../lib/guidanceAssessment'
-import { CONFIDENCE_LABEL, durationLabel } from '../../lib/guidanceAssessment'
 import { useBackendResource } from '../../lib/useBackendResource'
+import { BriefSummary } from './BriefSummary'
 import './admin-guidance.css'
 
 /**
@@ -230,18 +230,7 @@ function BookingDetail({ detail, onClose, onSaved }: { detail: Detail; onClose: 
         الموعد: {riyadhDayLabel(detail.slot.startAt)}، {riyadhTimeLabel(detail.slot.startAt)} ·{' '}
         <a href={detail.slot.meetingUrl} target="_blank" rel="noreferrer noopener" dir="ltr">رابط الاجتماع</a>
       </p>
-      {brief ? (
-        <div className="guidance-editor__nested">
-          <strong>تقريره المجاني: {brief.track.title}</strong>
-          <span>
-            المستوى المقترح: {brief.recommendedLevel?.title ?? '—'} · ثقة القياس: {CONFIDENCE_LABEL[brief.overallConfidence]} · المدة: {durationLabel(brief)}
-          </span>
-          {brief.gaps.length > 0 ? <span>الفجوات: {brief.gaps.map((g) => `${g.name} (${g.estimatedLevel.toLocaleString('ar-SA')}←${g.targetLevel.toLocaleString('ar-SA')})`).join('، ')}</span> : null}
-          {brief.unmeasured.length > 0 ? <span>غير مقاس: {brief.unmeasured.join('، ')}</span> : null}
-        </div>
-      ) : (
-        <p className="guidance-admin__muted">لم يُكمل الطالب تقييماً بعد.</p>
-      )}
+      <BriefSummary brief={brief} />
 
       {detail.status === 'BOOKED' ? (
         hasStarted(detail.slot) ? (

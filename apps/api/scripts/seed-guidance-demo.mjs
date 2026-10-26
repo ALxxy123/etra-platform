@@ -310,6 +310,7 @@ const PACKAGES = [
       outcome: 'Mini Project أو Artifact يعالج فجوة محددة',
       entitlements: [
         { key: 'mentor.sessions.total', value: 2 },
+        { key: 'mentor.response_business_hours', value: 48 },
         { key: 'mentor.session_minutes', value: 30 },
         { key: 'project.resubmission_cycles', value: 1 },
       ],
@@ -324,6 +325,8 @@ const PACKAGES = [
       outcome: 'مشروع نهائي معياري يثبت مخرجات مستوى واحد',
       entitlements: [
         { key: 'mentor.sessions.total', value: 4 },
+        { key: 'mentor.response_business_hours', value: 24 },
+        { key: 'mentor.direct_messaging', value: 1 },
         { key: 'mentor.session_minutes', value: 30 },
         { key: 'project.resubmission_cycles', value: 2 },
       ],
@@ -338,6 +341,8 @@ const PACKAGES = [
       outcome: 'Professional Capstone من السيناريو حتى العرض والنشر',
       entitlements: [
         { key: 'mentor.sessions.total', value: 7 },
+        { key: 'mentor.response_business_hours', value: 8 },
+        { key: 'mentor.direct_messaging', value: 1 },
         { key: 'mentor.session_minutes', value: 30 },
         { key: 'mentor.switch_requests', value: 1 },
         { key: 'project.resubmission_cycles', value: 3 },

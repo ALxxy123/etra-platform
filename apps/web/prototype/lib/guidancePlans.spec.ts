@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  domainPricePayload,
+  domainPriceRows,
+  planPrice,
   entitlementEditorRows,
   entitlementLine,
   entitlementPayload,
@@ -70,5 +73,25 @@ describe('paymentOutcome', () => {
     [null, 'waiting'],
   ] as const)('%s ⇒ %s', (status, outcome) => {
     expect(paymentOutcome(status)).toBe(outcome)
+  })
+})
+
+describe('السعر حسب المجال', () => {
+  const pkg = { price: 500, priceFrom: 500, trackPrices: { backend: 500, data: 650 } }
+
+  it('مسار مختار ⇒ سعر مجاله', () => {
+    expect(planPrice(pkg, 'data')).toEqual({ amount: 650, from: false })
+  })
+
+  it('قبل الاختيار ومع اختلاف الأسعار ⇒ «يبدأ من» الأقل', () => {
+    expect(planPrice(pkg)).toEqual({ amount: 500, from: true })
+    expect(planPrice({ price: 349, priceFrom: 349, trackPrices: { a: 349, b: 349 } })).toEqual({ amount: 349, from: false })
+  })
+
+  it('المحرّر: كل المجالات، والفارغ لا يُرسل', () => {
+    const rows = domainPriceRows([{ family: 'DATA_ANALYTICS', price: 650 }])
+    expect(rows).toHaveLength(7)
+    expect(rows.find((r) => r.family === 'DATA_ANALYTICS')?.value).toBe('650')
+    expect(domainPricePayload(rows)).toEqual([{ family: 'DATA_ANALYTICS', price: 650 }])
   })
 })

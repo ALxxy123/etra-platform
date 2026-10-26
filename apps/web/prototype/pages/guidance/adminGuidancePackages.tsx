@@ -13,6 +13,8 @@ import { PageHeader } from '../../components/PageHeader/PageHeader'
 import { DashboardResourceState } from '../../components/ResourceState/ResourceState'
 import { BackendError, backendErrorMessage, backendPost, backendPut } from '../../lib/backendClient'
 import {
+  domainPricePayload,
+  domainPriceRows,
   enrollmentStatusLabel,
   entitlementEditorRows,
   entitlementPayload,
@@ -23,6 +25,7 @@ import {
   type AdminPackage,
   type AdminPackageVersion,
   type CapacityRow,
+  type DomainPriceRow,
   type EntitlementEditorRow,
 } from '../../lib/guidancePlans'
 import { useBackendResource } from '../../lib/useBackendResource'
@@ -194,7 +197,12 @@ function PackagesTab() {
                     <div className="guidance-editor__row" key={v.id}>
                       <strong>الإصدار {v.version.toLocaleString('ar-SA')}</strong>
                       <span><Badge tone={VERSION_TONE[v.status]}>{VERSION_LABEL[v.status]}</Badge></span>
-                      <span>{priceLabel(v.price)} ريال · {weeksLabel(v.durationWeeks)}</span>
+                      <span>
+                        {priceLabel(v.price)} ريال · {weeksLabel(v.durationWeeks)}
+                        {v.domainPrices.length > 0 ? (
+                          <small className="guidance-admin__muted"> · سعر خاص في {v.domainPrices.length.toLocaleString('ar-SA')} مجال</small>
+                        ) : null}
+                      </span>
                       <div className="guidance-editor__row-actions">
                         {v.status === 'DRAFT' && !pkg.archivedAt ? (
                           <Button size="sm" variant="secondary" onClick={() => setEditing(v)}>تحرير المسودة</Button>
@@ -236,6 +244,7 @@ function VersionEditor({
   const [summary, setSummary] = useState(version.summary)
   const [outcome, setOutcome] = useState(version.outcome)
   const [rows, setRows] = useState<EntitlementEditorRow[]>(() => entitlementEditorRows(version.entitlements))
+  const [domains, setDomains] = useState<DomainPriceRow[]>(() => domainPriceRows(version.domainPrices))
   const [issues, setIssues] = useState<string[]>(version.issues)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -245,6 +254,7 @@ function VersionEditor({
 
   const content = () => ({
     price: Number(price),
+    domainPrices: domainPricePayload(domains),
     durationWeeks: Number(weeks),
     summary,
     outcome,
@@ -295,9 +305,32 @@ function VersionEditor({
         </div>
       ) : null}
       <div className="guidance-admin__grid">
-        <InputField id="ver-price" label="السعر (ريال)" type="number" min={1} value={price} onChange={(e) => setPrice(e.target.value)} />
+        <InputField id="ver-price" label="السعر الأساسي (ريال)" type="number" min={1} value={price} onChange={(e) => setPrice(e.target.value)} />
         <InputField id="ver-weeks" label="المدة (أسابيع)" type="number" min={1} max={52} value={weeks} onChange={(e) => setWeeks(e.target.value)} />
       </div>
+      <fieldset className="guidance-editor__nested">
+        <legend style={{ fontWeight: 800 }}>السعر حسب المجال</legend>
+        <p className="guidance-admin__muted">
+          المجال الفارغ يأخذ السعر الأساسي ({priceLabel(Number(price) || 0)} ريال). يرى المشتري سعر مجال المسار الذي
+          يختاره، ومن اشترك قبل نشر هذا الإصدار يبقى على ما دفع.
+        </p>
+        <div className="guidance-admin__grid">
+          {domains.map((d) => (
+            <InputField
+              key={d.family}
+              id={`dom-${d.family}`}
+              label={d.label}
+              type="number"
+              min={1}
+              placeholder="السعر الأساسي"
+              value={d.value}
+              onChange={(e) =>
+                setDomains((current) => current.map((r) => (r.family === d.family ? { ...r, value: e.target.value } : r)))
+              }
+            />
+          ))}
+        </div>
+      </fieldset>
       <TextAreaField id="ver-summary" label="ما تقدّمه الباقة" value={summary} onChange={(e) => setSummary(e.target.value)} />
       <InputField id="ver-outcome" label="المخرج المتوقع" value={outcome} onChange={(e) => setOutcome(e.target.value)} />
 
@@ -457,6 +490,8 @@ function EnrollmentsTab() {
                 <th>السعر</th>
                 <th>الحالة</th>
                 <th>التاريخ</th>
+                <th>المرشد</th>
+                <th>المشروع والتقرير</th>
               </tr>
             </thead>
             <tbody>
@@ -471,6 +506,13 @@ function EnrollmentsTab() {
                   <td>{priceLabel(r.price)} ريال</td>
                   <td>{enrollmentStatusLabel(r.status)}</td>
                   <td>{new Date(r.paidAt ?? r.createdAt).toLocaleDateString('ar-SA', { timeZone: 'Asia/Riyadh' })}</td>
+                  <td>{['PENDING_MATCH', 'DIAGNOSIS', 'ACTIVE', 'PAUSED'].includes(r.status) ? <Button size="sm" variant="secondary" to={`/admin/guidance/matching?enrollmentId=${encodeURIComponent(r.id)}`}>مراجعة تعيين المرشد</Button> : '—'}</td>
+                  <td>{['ACTIVE', 'PAUSED', 'COMPLETED', 'EXPIRED'].includes(r.status) ? (
+                    <div className="guidance-admin__actions">
+                      <Button size="sm" variant="ghost" to={`/admin/guidance/enrollments/${encodeURIComponent(r.id)}/project`}>المشروع</Button>
+                      <Button size="sm" variant="ghost" to={`/admin/guidance/enrollments/${encodeURIComponent(r.id)}/report`}>التقرير</Button>
+                    </div>
+                  ) : '—'}</td>
                 </tr>
               ))}
             </tbody>

@@ -29,6 +29,9 @@ export const LIFECYCLE_KINDS = {
   payment_refunded: { category: 'SERVICE', label: 'إتمام استرداد دفعة' },
   mentor_digest: { category: 'SERVICE', label: 'الملخص الأسبوعي للمرشد' },
   admin_alert: { category: 'SERVICE', label: 'تنبيه تشغيلي يومي للإدارة' },
+  // «إرشاد إترا» (منتج مستقل عن المعسكرات): نسخة بريدية من إشعار الطالب داخل المنصة.
+  guidance_update: { category: 'SERVICE', label: 'تحديث في رحلة إرشاد إترا' },
+  guidance_nudge: { category: 'MOTIVATION', label: 'خطوة متابعة مساعدة في إرشاد إترا' },
 } as const satisfies Record<string, { category: LifecycleCategory; label: string }>;
 
 export type LifecycleKind = keyof typeof LIFECYCLE_KINDS;

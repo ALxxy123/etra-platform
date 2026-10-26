@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BRAND } from '@etra/constants';
+import { guidanceHolidaysSchema } from '@etra/validators';
 
 /**
  * كتالوج إعدادات المنصة — مصدر الحقيقة الوحيد.
@@ -339,6 +340,59 @@ export const SETTINGS_CATALOG = {
     group: 'guidance',
     publicRead: false,
     label: 'أقل مهلة بين الحجز وموعد الجلسة التعريفية (ساعة)',
+  },
+  // جلسات الباقة مع المرشد (§31): الإلغاء وإعادة الجدولة المجانيان، ومهلة الحضور.
+  'guidance.sessions.cancelHours': {
+    schema: z.number().int().min(1).max(168),
+    default: 24,
+    group: 'guidance',
+    publicRead: false,
+    label: 'الإلغاء وإعادة الجدولة لجلسة الباقة بلا استهلاك قبل الموعد بـ(ساعة)',
+  },
+  'guidance.sessions.minLeadHours': {
+    schema: z.number().int().min(0).max(72),
+    default: 12,
+    group: 'guidance',
+    publicRead: false,
+    label: 'أقل مهلة بين حجز جلسة الباقة وموعدها (ساعة)',
+  },
+  'guidance.sessions.noShowGraceMinutes': {
+    schema: z.number().int().min(5).max(30),
+    default: 10,
+    group: 'guidance',
+    publicRead: false,
+    label: 'مهلة الحضور قبل تسجيل غياب الطالب عن جلسة الباقة (دقيقة)',
+  },
+  // أسئلة الطالب لمرشده ومستوى الخدمة (§32): ساعات العمل الأحد–الخميس ٩–٥ بتوقيت الرياض.
+  'guidance.inquiries.maxOpen': {
+    schema: z.number().int().min(1).max(20),
+    default: 3,
+    group: 'guidance',
+    publicRead: false,
+    label: 'أقصى عدد أسئلة مفتوحة للطالب مع مرشده في الاشتراك الواحد',
+  },
+  'guidance.sla.holidays': {
+    schema: guidanceHolidaysSchema,
+    default: '',
+    group: 'guidance',
+    publicRead: false,
+    label: 'إجازات رسمية تُستثنى من ساعات عمل مستوى الخدمة (تواريخ 2026-09-23 بفواصل)',
+  },
+  // اكتشاف التعثّر (§33): أيام لا تُحتسب غياباً — إجازات طويلة أو عطل عام في المنصة.
+  'guidance.risk.excludedDays': {
+    schema: guidanceHolidaysSchema,
+    default: '',
+    group: 'guidance',
+    publicRead: false,
+    label: 'أيام تُستثنى من حساب غياب نشاط الطالب (تواريخ 2026-09-23 بفواصل)',
+  },
+  // لوحة الإدارة (§34): أساس تقدير تكلفة الجلسات المنفَّذة. صفر = غير محدّدة، فلا يُعرض تقدير.
+  'guidance.cost.sessionHourRate': {
+    schema: z.number().min(0).max(5000),
+    default: 0,
+    group: 'guidance',
+    publicRead: false,
+    label: 'تكلفة ساعة جلسة المرشد بالريال — لتقدير تكلفة الجلسات في لوحة الإرشاد (٠ = غير محدّدة)',
   },
   // مقعد المسار محجوز لمن بدأ الدفع هذه المدة، ثم يعود متاحاً لغيره.
   'guidance.checkout.holdMinutes': {

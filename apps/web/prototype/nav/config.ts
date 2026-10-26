@@ -124,6 +124,12 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
     // «إرشاد إترا» — يختفي والإرشاد غير متاح.
     title: "إرشاد إترا",
     items: [
+      { to: "/mentor/guidance", label: "لوحة الإرشاد", icon: Gauge, feature: "guidance" },
+      { to: "/mentor/guidance/students", label: "طلابي في الإرشاد", icon: Compass, feature: "guidance" },
+      { to: "/mentor/guidance/sessions", label: "جلسات الإرشاد", icon: CalendarDays, feature: "guidance" },
+      { to: "/mentor/guidance/reviews", label: "مراجعات الإرشاد", icon: ListChecks, feature: "guidance" },
+      { to: "/mentor/guidance/inquiries", label: "أسئلة الطلاب", icon: MessagesSquare, feature: "guidance" },
+      { to: "/mentor/guidance/risk", label: "طلاب يحتاجون متابعة", icon: LifeBuoy, feature: "guidance" },
       {
         to: "/mentor/guidance/intro",
         label: "الجلسات التعريفية",
@@ -256,6 +262,14 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     // والمفتاح مطفأ.
     title: "إرشاد إترا",
     items: [
+      { to: "/admin/guidance/overview", label: "لوحة الإرشاد", icon: Gauge, feature: "guidance" },
+      { to: "/admin/guidance/mentors", label: "مرشدو الإرشاد", icon: Compass, feature: "guidance" },
+      { to: "/admin/guidance/matching", label: "مطابقة المرشدين", icon: ListChecks, feature: "guidance" },
+      { to: "/admin/guidance/sessions", label: "جلسات الإرشاد", icon: CalendarDays, feature: "guidance" },
+      { to: "/admin/guidance/appeals", label: "اعتراضات الإرشاد", icon: LifeBuoy, feature: "guidance" },
+      { to: "/admin/guidance/certificates", label: "شهادات الإرشاد", icon: Medal, feature: "guidance" },
+      { to: "/admin/guidance/inquiries", label: "أسئلة الإرشاد", icon: MessagesSquare, feature: "guidance" },
+      { to: "/admin/guidance/risk", label: "تعثّر الإرشاد", icon: Bell, feature: "guidance" },
       {
         to: "/admin/guidance",
         label: "كتالوج الإرشاد",

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { GuidancePackageVersionContent } from '@etra/validators';
+import {
+  effectivePackagePrice,
+  guidancePackageVersionContentSchema,
+  type GuidancePackageVersionContent,
+} from '@etra/validators';
 import {
   counterGrants,
   displayEntitlements,
@@ -10,6 +14,7 @@ import {
 
 const base: GuidancePackageVersionContent = {
   price: 349,
+  domainPrices: [],
   durationWeeks: 4,
   summary: 'تقدم مركّز على فجوة محددة',
   outcome: 'Mini Project أو Artifact',
@@ -28,7 +33,6 @@ describe('publishIssues — حارس AC-16', () => {
   it.each([
     'labs.credit_limit',
     'career.mock_interview',
-    'mentor.direct_messaging',
   ] as const)('%s غير مفعّل ⇒ لا نشر', (key) => {
     const issues = publishIssues({ ...base, entitlements: [...base.entitlements, { key, value: 1 }] });
     expect(issues.join(' ')).toMatch(/غير مفعّلة/);
@@ -94,5 +98,27 @@ describe('settlementAction', () => {
     ['CANCELLED', 'ACTIVE', 'CONFLICT'],
   ] as const)('%s مع %s ⇒ %s', (status, other, action) => {
     expect(settlementAction(status, other)).toBe(action);
+  });
+});
+
+describe('السعر حسب المجال', () => {
+  const domainPrices = [{ family: 'DATA_ANALYTICS' as const, price: 449 }];
+
+  it('المجال بسعر خاص يأخذه، وغيره يأخذ الأساسي', () => {
+    expect(effectivePackagePrice(349, domainPrices, 'DATA_ANALYTICS')).toBe(449);
+    expect(effectivePackagePrice(349, domainPrices, 'PROGRAMMING')).toBe(349);
+    expect(effectivePackagePrice(349, null, 'AI')).toBe(349);
+  });
+
+  it('المجال المكرّر والسعر دون ريال مرفوضان، وغياب الأسعار يعني قائمة فارغة', () => {
+    const dup = guidancePackageVersionContentSchema.safeParse({
+      ...base,
+      domainPrices: [...domainPrices, { family: 'DATA_ANALYTICS', price: 500 }],
+    });
+    expect(dup.success).toBe(false);
+    const cheap = guidancePackageVersionContentSchema.safeParse({ ...base, domainPrices: [{ family: 'AI', price: 0.5 }] });
+    expect(cheap.success).toBe(false);
+    const { domainPrices: _omit, ...withoutDomains } = base;
+    expect(guidancePackageVersionContentSchema.parse(withoutDomains).domainPrices).toEqual([]);
   });
 });

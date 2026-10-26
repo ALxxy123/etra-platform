@@ -1,7 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
 import type request from 'supertest';
 import type { PrismaService } from '../src/database/prisma/prisma.service';
-import { registerAndVerify, unwrap } from './e2e-setup';
+import { randomUUID } from 'node:crypto';
+import { vi } from 'vitest';
+import { registerAndVerify, signWebhook, unwrap } from './e2e-setup';
 
 /**
  * مساعدات مشتركة لاختبارات الإرشاد: حساب بدور معيّن، وتفعيل المفتاح، ومسار
@@ -51,15 +53,26 @@ export async function seededStudent(
   email: string,
   fullName = email,
 ): Promise<{ token: string; id: string }> {
+  return seededAccount(app, prisma, email, 'STUDENT', fullName);
+}
+
+/** حساب بأي دور بلا مسار التسجيل — المرشدون الكثيرون في اختبارات المطابقة مثلاً. */
+export async function seededAccount(
+  app: INestApplication,
+  prisma: PrismaService,
+  email: string,
+  role: 'STUDENT' | 'MENTOR' | 'ADMIN',
+  fullName = email,
+): Promise<{ token: string; id: string }> {
   const { TokensService } = await import('../src/modules/auth/tokens.service');
   const user = await prisma.user.create({
-    data: { email, fullName, role: 'STUDENT', status: 'ACTIVE', emailVerifiedAt: new Date() },
+    data: { email, fullName, role, status: 'ACTIVE', emailVerifiedAt: new Date() },
   });
   const token = app.get(TokensService).signAccessToken({
     sub: user.id,
     sessionVersion: user.sessionVersion,
     email: user.email,
-    role: 'STUDENT',
+    role,
     fullName: user.fullName,
   });
   return { token, id: user.id };
@@ -75,6 +88,9 @@ export async function publishTrack(
   adminToken: string,
   slug: string,
   skillSlugs: [string, string],
+  family = 'PROGRAMMING',
+  /** أنواع الدليل المقبولة في مرحلة المسار — الافتراضي commit وحده. */
+  evidenceTypes: string[] = ['GIT_COMMIT'],
 ): Promise<{ trackId: string; versionId: string; skillIds: [string, string] }> {
   const skillIds = [] as unknown as [string, string];
   for (const skillSlug of skillSlugs) {
@@ -84,7 +100,7 @@ export async function publishTrack(
     skillIds.push(unwrap<{ id: string }>(res.body).id);
   }
   const created = await auth(http().post('/api/guidance/admin/tracks'), adminToken)
-    .send({ slug, title: `مسار ${slug}`, family: 'PROGRAMMING' })
+    .send({ slug, title: `مسار ${slug}`, family })
     .expect(201);
   const { track, versionId } = unwrap<{ track: { id: string }; versionId: string }>(created.body);
 
@@ -103,7 +119,7 @@ export async function publishTrack(
           expectedOutput: 'مخرج قابل للتقييم',
           acceptanceCriteria: 'شرط قبول واضح',
           estimatedHours: 10,
-          evidenceTypes: ['GIT_COMMIT'],
+          evidenceTypes,
           rubricKey: 'r',
           skillIds,
           challenges: [
@@ -119,4 +135,78 @@ export async function publishTrack(
       .expect(200);
   }
   return { trackId: track.id, versionId, skillIds };
+}
+
+/** StreamPay الخارجية وحدها مُحاكاة: رابط دفع ومنتج لكل طلب صادر. يُستدعى قبل إنشاء التطبيق. */
+export function stubStreamPay(prefix: string): void {
+  let links = 0;
+  vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes('/payment_links')) {
+      links += 1;
+      return Response.json({ id: `${prefix}_${links}`, url: `https://streampay.test/s/${prefix}_${links}` });
+    }
+    if (url.includes('/products')) return Response.json({ id: `prod_${prefix}_${links}` });
+    return Response.json({});
+  });
+}
+
+/** باقة منشورة عبر الـAPI نفسه (الفحوص كما في الإنتاج). */
+export async function publishPackage(
+  http: Http,
+  adminToken: string,
+  slug: string,
+  tier: 'BASIC' | 'PRO' | 'ULTIMATE',
+  sessions: number,
+  price = 349,
+  /** استحقاقات إضافية فوق الجلسات — دورات إعادة تسليم المشروع والدفاع مثلاً. */
+  extra: { key: string; value: number }[] = [],
+): Promise<string> {
+  const pkg = unwrap<{ id: string }>(
+    (await auth(http().post('/api/guidance/admin/packages'), adminToken).send({ slug, name: slug, tier }).expect(201)).body,
+  );
+  const draft = unwrap<{ id: string }>(
+    (await auth(http().post(`/api/guidance/admin/packages/${pkg.id}/versions`), adminToken).expect(201)).body,
+  );
+  await auth(http().put(`/api/guidance/admin/package-versions/${draft.id}`), adminToken)
+    .send({
+      price,
+      durationWeeks: 4,
+      summary: 'باقة اختبار بمحتوى كافٍ',
+      outcome: 'مخرج اختبار',
+      entitlements: [{ key: 'mentor.sessions.total', value: sessions }, ...extra],
+    })
+    .expect(200);
+  await auth(http().post(`/api/guidance/admin/package-versions/${draft.id}/publish`), adminToken).expect(200);
+  return pkg.id;
+}
+
+/** اشتراك مدفوع: بدء الدفع ثم webhook موقّع بخطّ التسوية الحقيقي. */
+export async function paidEnrollment(
+  http: Http,
+  prisma: PrismaService,
+  studentToken: string,
+  packageId: string,
+  trackId: string,
+): Promise<{ enrollmentId: string; paymentId: string }> {
+  const res = await auth(http().post('/api/guidance/enrollments/checkout'), studentToken)
+    .send({ packageId, trackId, checkoutKey: randomUUID() })
+    .expect(201);
+  const checkout = unwrap<{ enrollmentId: string; paymentId: string }>(res.body);
+  const payment = await prisma.payment.findUniqueOrThrow({ where: { id: checkout.paymentId } });
+  const body = JSON.stringify({
+    event_type: 'PAYMENT_SUCCEEDED',
+    data: {
+      payment: { id: payment.moyasarPaymentId, amount: Number(payment.amount) },
+      currency: 'SAR',
+      metadata: { paymentId: payment.id },
+    },
+  });
+  await http()
+    .post('/api/payments/webhook')
+    .set('x-webhook-signature', signWebhook(body))
+    .set('Content-Type', 'application/json')
+    .send(body)
+    .expect(200);
+  return checkout;
 }

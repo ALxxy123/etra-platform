@@ -11,11 +11,13 @@ import {
   enrollmentStatusLabel,
   enrollmentStatusNote,
   entitlementLine,
+  priceLabel,
   weeksLabel,
   type MyEnrollment,
   type MyGuidance,
 } from '../../lib/guidancePlans'
 import { useBackendResource } from '../../lib/useBackendResource'
+import { EnrollmentNextAction } from './guidanceDashboard'
 import './admin-guidance.css'
 
 /**
@@ -82,8 +84,42 @@ export function StudentGuidancePage() {
                     <Badge tone={TONE[e.status]}>{enrollmentStatusLabel(e.status)}</Badge>
                   </div>
                   <p className="guidance-admin__muted">{enrollmentStatusNote(e)}</p>
+                  {['PENDING_MATCH', 'DIAGNOSIS', 'ACTIVE', 'PAUSED', 'COMPLETED', 'EXPIRED'].includes(e.status) ? <EnrollmentNextAction enrollmentId={e.id} /> : null}
+                  {e.mentor ? <p>مرشدك: {e.mentor.fullName.trim().split(/\s+/)[0]}</p> : null}
+                  {['PENDING_MATCH', 'DIAGNOSIS', 'ACTIVE', 'PAUSED', 'COMPLETED'].includes(e.status) ? (
+                    <div className="guidance-admin__actions">
+                      <Button size="sm" variant="secondary" to={`/student/guidance/${e.id}`}>
+                        جلساتي مع المرشد
+                      </Button>
+                      {e.mentor ? (
+                        <Button size="sm" variant="secondary" to={`/student/guidance/${e.id}/plan`}>
+                          خطتي والتحدي الأساسي
+                        </Button>
+                      ) : null}
+                      {['ACTIVE', 'PAUSED', 'COMPLETED'].includes(e.status) ? (
+                        <Button size="sm" variant="secondary" to={`/student/guidance/${e.id}/milestones`}>
+                          مراحلي
+                        </Button>
+                      ) : null}
+                      {['ACTIVE', 'PAUSED', 'COMPLETED'].includes(e.status) ? (
+                        <Button size="sm" variant="secondary" to={`/student/guidance/${e.id}/project`}>
+                          مشروعي النهائي
+                        </Button>
+                      ) : null}
+                      {['ACTIVE', 'PAUSED', 'COMPLETED', 'EXPIRED'].includes(e.status) ? (
+                        <Button size="sm" variant="secondary" to={`/student/guidance/${e.id}/report`}>
+                          تقريري وشهادتي
+                        </Button>
+                      ) : null}
+                      {['ACTIVE', 'PAUSED', 'COMPLETED', 'EXPIRED'].includes(e.status) ? (
+                        <Button size="sm" variant="secondary" to={`/student/guidance/${e.id}/inquiries`}>
+                          أسئلتي لمرشدي
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <p className="guidance-admin__muted">
-                    مدة الباقة: {weeksLabel(e.durationWeeks)}.
+                    مدة الباقة: {weeksLabel(e.durationWeeks)} · المبلغ: {priceLabel(e.price)} ريال.
                   </p>
                   {e.balances.length > 0 ? (
                     <div className="guidance-admin__grid" aria-label="رصيد الباقة">
