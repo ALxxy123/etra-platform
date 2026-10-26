@@ -448,98 +448,208 @@
 
 /* ---- المحادثات ---- */
 
-.collab-chat-layout {
+/* سطح واحد بلوحتين كتطبيقات المراسلة: القائمة يميناً والمحادثة يساراً. */
+.collab-chat-shell {
   display: grid;
-  grid-template-columns: 300px 1fr;
-  gap: 18px;
-  align-items: start;
-  min-height: 520px;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  height: clamp(540px, calc(100vh - 210px), 820px);
+  border: 1px solid #e7e3f0;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(23, 20, 31, 0.06), 0 12px 32px rgba(82, 52, 183, 0.06);
+  overflow: hidden;
+  scroll-margin-top: 84px;
+}
+
+.collab-chat-sidebar {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-inline-end: 1px solid #ece9f5;
+  background: #fcfbfe;
+}
+
+.collab-chat-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 14px 4px;
+  padding: 0 12px;
+  border: 1px solid #e7e3f0;
+  border-radius: 12px;
+  background: #fff;
+  color: #8b8798;
+}
+
+.collab-chat-search:focus-within {
+  border-color: #5234b7;
+  box-shadow: 0 0 0 3px rgba(82, 52, 183, 0.12);
+}
+
+.collab-chat-search input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  color: #17141f;
 }
 
 .collab-chat-list {
-  display: grid;
-  gap: 6px;
-  align-content: start;
-  max-height: 620px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  padding: 10px 8px;
 }
 
-.collab-chat-list button {
+.collab-chat-row,
+.collab-chat-contact {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: 14px;
   border: 1px solid transparent;
   background: none;
   font: inherit;
   cursor: pointer;
   text-align: start;
   color: inherit;
+  transition: background-color 0.15s;
 }
 
-.collab-chat-list button:hover {
+.collab-chat-row:hover,
+.collab-chat-contact:hover:not(:disabled) {
   background: rgba(82, 52, 183, 0.05);
 }
 
-.collab-chat-list button.is-active {
+.collab-chat-row.is-active {
   background: rgba(82, 52, 183, 0.1);
-  border-color: rgba(82, 52, 183, 0.25);
 }
 
-.collab-chat-list strong {
-  display: block;
+.collab-chat-row.is-active::before {
+  content: '';
+  position: absolute;
+  inset-block: 14px;
+  inset-inline-start: 0;
+  width: 3px;
+  border-radius: 3px;
+  background: #5234b7;
+}
+
+.collab-chat-row:focus-visible,
+.collab-chat-contact:focus-visible,
+.collab-chat-back:focus-visible,
+.collab-chat-send:focus-visible {
+  outline: 3px solid #9e59cd;
+  outline-offset: 2px;
+}
+
+.collab-chat-row__main {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.collab-chat-row__top,
+.collab-chat-row__bottom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.collab-chat-row strong,
+.collab-chat-contact strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 15px;
+  font-weight: 700;
+  color: #17141f;
 }
 
-.collab-chat-list small {
-  display: block;
+.collab-chat-row time {
+  flex: none;
+  font-size: 12px;
+  color: #8b8798;
+}
+
+.collab-chat-row small,
+.collab-chat-contact small {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: #6b7280;
   font-size: 13px;
+}
+
+.collab-chat-row.is-unread strong {
+  font-weight: 800;
+}
+
+.collab-chat-row.is-unread small {
+  color: #2a2536;
+  font-weight: 600;
+}
+
+.collab-chat-row.is-unread time {
+  color: #5234b7;
+  font-weight: 700;
 }
 
 /* «ابدأ محادثة مع مرشدك» — أعلى القائمة، مفصولة عن المحادثات القائمة. */
 .collab-chat-contacts {
   display: grid;
   gap: 6px;
-  padding-bottom: 10px;
-  margin-bottom: 4px;
+  padding: 4px 0 12px;
+  margin-bottom: 6px;
   border-bottom: 1px solid #ece9f5;
 }
 
 .collab-chat-contacts__title {
   margin: 0;
-  padding: 0 4px;
+  padding: 0 6px;
   color: #6b7280;
   font-size: 13px;
   font-weight: 700;
 }
 
-.collab-chat-list button.collab-chat-contact {
+.collab-chat-contact {
   border-color: rgba(82, 52, 183, 0.18);
   background: #faf8ff;
 }
 
-.collab-chat-list button.collab-chat-contact:disabled {
+.collab-chat-contact:disabled {
   cursor: progress;
   opacity: 0.7;
 }
 
-.collab-chat-contact > div {
-  min-width: 0;
-}
-
 .collab-chat-contact__cta {
-  margin-inline-start: auto;
   flex: none;
-  color: #5234b7;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #5234b7;
+  color: #fff;
   font-size: 13px;
   font-weight: 700;
 }
 
 .collab-unread {
-  margin-inline-start: auto;
   min-width: 22px;
   height: 22px;
   padding: 0 6px;
@@ -553,77 +663,240 @@
   flex: none;
 }
 
+.collab-chat-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 28px 12px;
+  text-align: center;
+  color: #8b8798;
+}
+
+.collab-chat-empty .student-empty-line {
+  margin: 0;
+}
+
+.collab-chat-empty--thread {
+  flex: 1;
+  align-content: center;
+}
+
+.collab-chat-empty--thread strong {
+  color: #17141f;
+  font-size: 17px;
+}
+
+.collab-chat-privacy {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 16px;
+  border-top: 1px solid #ece9f5;
+  color: #6b7280;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.collab-chat-privacy svg {
+  flex: none;
+  margin-top: 3px;
+  color: #5234b7;
+}
+
 .collab-chat-thread {
   display: flex;
   flex-direction: column;
-  min-height: 520px;
+  min-width: 0;
+  min-height: 0;
+  background: #f8f7fb;
 }
 
 .collab-chat-thread__head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid rgba(82, 52, 183, 0.1);
+  gap: 12px;
+  padding: 12px 20px;
+  border-bottom: 1px solid #ece9f5;
+  background: #fff;
+}
+
+.collab-chat-thread__who {
+  display: grid;
+  min-width: 0;
+}
+
+.collab-chat-thread__who strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+}
+
+.collab-chat-thread__who small {
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.collab-chat-back {
+  display: none;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: #f4f1fb;
+  color: #2a2536;
+  cursor: pointer;
 }
 
 .collab-chat-messages {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px 4px;
+  gap: 2px;
+  padding: 18px 20px;
   overflow-y: auto;
-  max-height: 420px;
+  overscroll-behavior: contain;
+}
+
+.collab-chat-day {
+  display: flex;
+  justify-content: center;
+  margin: 14px 0 10px;
+}
+
+.collab-chat-day span {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid #e7e3f0;
+  color: #6b7280;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .collab-bubble {
-  max-width: 78%;
-  padding: 10px 14px;
-  border-radius: 14px;
-  background: rgba(248, 247, 255, 0.9);
-  border: 1px solid rgba(82, 52, 183, 0.12);
+  max-width: min(75%, 560px);
+  margin-top: 8px;
+  padding: 9px 14px 6px;
+  border-radius: 18px;
+  border-start-start-radius: 6px;
+  background: #fff;
+  border: 1px solid #ece9f5;
+  box-shadow: 0 1px 2px rgba(23, 20, 31, 0.04);
   align-self: flex-start;
+}
+
+.collab-bubble.is-grouped {
+  margin-top: 0;
 }
 
 .collab-bubble.is-mine {
   align-self: flex-end;
-  background: rgba(82, 52, 183, 0.1);
-  border-color: rgba(82, 52, 183, 0.28);
+  border-radius: 18px;
+  border-start-end-radius: 6px;
+  background: linear-gradient(135deg, #5234b7 0%, #7a45c4 100%);
+  border-color: transparent;
+  color: #fff;
 }
 
 .collab-bubble p {
   margin: 0;
-  line-height: 1.7;
+  line-height: 1.75;
+  font-size: 15px;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
 .collab-bubble time {
   display: block;
-  margin-top: 4px;
-  font-size: 12px;
-  color: #6b7280;
+  margin-top: 2px;
+  text-align: end;
+  font-size: 11px;
+  color: #8b8798;
+}
+
+.collab-bubble.is-mine time {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.collab-chat-compose {
+  padding: 12px 16px 14px;
+  border-top: 1px solid #ece9f5;
+  background: #fff;
 }
 
 .collab-chat-input {
   display: flex;
+  align-items: flex-end;
   gap: 10px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(82, 52, 183, 0.1);
 }
 
-.collab-chat-input input {
+.collab-chat-input textarea {
   flex: 1;
   min-width: 0;
+  min-height: 46px;
+  max-height: 160px;
+  resize: none;
   font: inherit;
-  padding: 11px 14px;
-  border-radius: 10px;
-  border: 1px solid rgba(82, 52, 183, 0.2);
+  font-size: 15px;
+  line-height: 1.6;
+  padding: 11px 16px;
+  border-radius: 23px;
+  border: 1px solid #e0dbec;
+  background: #f8f7fb;
+  color: #17141f;
+  transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
 }
 
-.collab-chat-input input[aria-invalid="true"] {
+.collab-chat-input textarea:focus {
+  outline: 0;
+  border-color: #5234b7;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(82, 52, 183, 0.12);
+}
+
+.collab-chat-input textarea[aria-invalid="true"] {
   border-color: rgba(185, 28, 28, 0.55);
+}
+
+.collab-chat-send {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #5234b7 0%, #9e59cd 100%);
+  color: #fff;
+  cursor: pointer;
+  transition: transform 0.15s, opacity 0.15s;
+}
+
+/* الأيقونة تشير يساراً في الواجهة العربية — اتجاه الكتابة. */
+.collab-chat-send svg {
+  transform: scaleX(-1);
+}
+
+.collab-chat-send:hover:not(:disabled) {
+  transform: scale(1.05);
+}
+
+.collab-chat-send:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.collab-chat-limit {
+  display: block;
+  margin-top: 6px;
+  color: #92400e;
+  font-size: 12px;
 }
 
 /* خطأ الإرسال فوق الخانة مباشرة — حيث ينظر من ضغط «إرسال». */
@@ -639,19 +912,25 @@
 
 /* تحلّ محلّ خانة الكتابة حين تنتهي علاقة الإرشاد: السجلّ للقراءة. */
 .collab-chat-readonly {
-  display: grid;
-  gap: 4px;
+  display: flex;
+  gap: 10px;
   margin: 0;
-  padding: 12px 14px;
-  border-top: 1px solid rgba(82, 52, 183, 0.1);
-  border-radius: 0 0 10px 10px;
-  background: rgba(82, 52, 183, 0.05);
+  padding: 14px 18px;
+  border-top: 1px solid #ece9f5;
+  background: #f4f1fb;
   font-size: 14px;
-  line-height: 1.6;
+  line-height: 1.7;
+  color: #4b4458;
 }
 
-.collab-chat-readonly span {
-  color: #4b4458;
+.collab-chat-readonly svg {
+  flex: none;
+  margin-top: 4px;
+  color: #5234b7;
+}
+
+.collab-chat-readonly strong {
+  color: #17141f;
 }
 
 .collab-chat-readonly a {
@@ -659,9 +938,53 @@
   font-weight: 600;
 }
 
+/* الجوال واللوحي: لوحة واحدة في كل مرة، والعودة بزرّ في رأس المحادثة. */
 @media (max-width: 960px) {
-  .collab-community-layout,
-  .collab-chat-layout {
+  .collab-chat-shell {
+    grid-template-columns: 1fr;
+    /* الشريط العلوي (~٨٠) والشريط السفلي للطالب (~٦٥) خارج الارتفاع. */
+    height: calc(100dvh - 160px);
+    min-height: 440px;
+    border-radius: 16px;
+  }
+
+  /* زرّ الدعم العائم يقع على زرّ «إرسال» في الجوال — يُخفى ما دامت محادثة مفتوحة. */
+  body:has(.collab-chat-shell.is-thread-open) .public-chat {
+    display: none;
+  }
+
+  .collab-chat-sidebar {
+    border-inline-end: 0;
+  }
+
+  .collab-chat-shell:not(.is-thread-open) .collab-chat-thread,
+  .collab-chat-shell.is-thread-open .collab-chat-sidebar {
+    display: none;
+  }
+
+  .collab-chat-back {
+    display: grid;
+  }
+
+  .collab-chat-thread__head {
+    padding: 10px 12px;
+  }
+
+  .collab-chat-messages {
+    padding: 12px;
+  }
+
+  .collab-bubble {
+    max-width: 86%;
+  }
+
+  .collab-chat-compose {
+    padding: 10px 12px;
+  }
+}
+
+@media (max-width: 960px) {
+  .collab-community-layout {
     grid-template-columns: 1fr;
   }
 

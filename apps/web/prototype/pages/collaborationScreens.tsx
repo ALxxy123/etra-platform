@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Pin } from 'lucide-react'
+import { ArrowRight, Lock, MessagesSquare, Pin, Search, Send, ShieldCheck } from 'lucide-react'
 import { Avatar } from '../components/Avatar/Avatar'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
@@ -879,6 +879,25 @@ export function StudentThreadDetail() {
 // المحادثات
 // ===========================================================================
 
+const CHAT_ROLE_LABEL: Record<string, string> = { MENTOR: 'مرشد', STUDENT: 'طالب', ADMIN: 'فريق إترا' }
+
+const localDayKey = (value: string | Date) => new Date(value).toDateString()
+
+/** وقت صفّ المحادثة: الساعة لرسائل اليوم، و«أمس»، ثم التاريخ. */
+function listStamp(value: string): string {
+  const key = localDayKey(value)
+  if (key === localDayKey(new Date())) return formatTime(value)
+  if (key === localDayKey(new Date(Date.now() - 86_400_000))) return 'أمس'
+  return new Intl.DateTimeFormat('ar-SA', { day: 'numeric', month: 'short' }).format(new Date(value))
+}
+
+function dayDivider(value: string): string {
+  const key = localDayKey(value)
+  if (key === localDayKey(new Date())) return 'اليوم'
+  if (key === localDayKey(new Date(Date.now() - 86_400_000))) return 'أمس'
+  return formatDay(value)
+}
+
 function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
   const user = useBackendUser()
   const { conversationId } = useParams<{ conversationId?: string }>()
@@ -893,21 +912,35 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
     NO_CONTACTS,
   )
   const [activeId, setActiveId] = useState(conversationId ?? '')
+  /**
+   * على الجوال لوحة واحدة في كل مرة. فتح أول محادثة تلقائياً لا يقلب العرض —
+   * وإلا لما رأى الطالب قائمته أبداً — إنما يقلبه اختيارٌ صريح أو رابط مباشر.
+   */
+  const [threadOpen, setThreadOpen] = useState(Boolean(conversationId))
+  const [filter, setFilter] = useState('')
   const [startingWith, setStartingWith] = useState('')
   const [startError, setStartError] = useState('')
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   /** خطأ الإرسال يُعرض بجوار الخانة التي كُتب فيها — لا أعلى الصفحة. */
   const [sendError, setSendError] = useState('')
-  const bottomRef = useRef<HTMLDivElement | null>(null)
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const shellRef = useRef<HTMLDivElement | null>(null)
+  const inputRef = useRef<HTMLTextAreaElement | null>(null)
 
   const messages = useLoadable<ChatMessage[]>(
     activeId ? `/chat/conversations/${activeId}/messages` : null,
     [],
   )
 
+  function open(id: string) {
+    setActiveId(id)
+    setThreadOpen(true)
+  }
+
   useEffect(() => {
-    if (conversationId) setActiveId(conversationId)
+    if (conversationId) open(conversationId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId])
 
   useEffect(() => {
@@ -925,7 +958,7 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
   async function startWith(contact: ChatContact) {
     const existing = conversationWith(contact.userId)
     if (existing) {
-      setActiveId(existing.id)
+      open(existing.id)
       return
     }
     setStartingWith(contact.userId)
@@ -934,7 +967,7 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
       const created = await backendPost<Conversation>('/chat/conversations', {
         userId: contact.userId,
       })
-      setActiveId(created.id)
+      open(created.id)
       conversations.reload()
     } catch (error) {
       setStartError(backendErrorMessage(error, 'تعذّر بدء المحادثة'))
@@ -949,7 +982,7 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
     if (!withId || conversations.loading || contacts.loading) return
     const contact = contacts.data.find((row) => row.userId === withId)
     const existing = conversationWith(withId)
-    if (existing) setActiveId(existing.id)
+    if (existing) open(existing.id)
     else if (contact) void startWith(contact)
     else setStartError('لا تتيح علاقتك الحالية مراسلة هذا المرشد — تواصل مع الدعم.')
     setSearchParams({}, { replace: true })
@@ -962,6 +995,14 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
     ),
   )
   const newContacts = contacts.data.filter((contact) => !peerIds.has(contact.userId))
+  const needle = filter.trim().toLowerCase()
+  const visible = needle
+    ? conversations.data.filter((conversation) =>
+        conversation.participants.some(
+          (p) => p.userId !== user?.id && p.user.fullName.toLowerCase().includes(needle),
+        ),
+      )
+    : conversations.data
 
   // تعليم المحادثة مقروءة عند فتحها — العدّاد يعكس ما لم يُقرأ فعلاً
   useEffect(() => {
@@ -974,12 +1015,25 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId])
 
+  // على الجوال تملأ المحادثة المفتوحة الشاشة: رأسها تحت الشريط العلوي وخانة الكتابة فوق السفلي.
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: 'end' })
-  }, [messages.data])
+    if (threadOpen && window.matchMedia('(max-width: 960px)').matches) {
+      shellRef.current?.scrollIntoView({ block: 'start' })
+    }
+  }, [threadOpen, activeId])
+
+  /*
+   * التمرير داخل صندوق الرسائل لا `scrollIntoView`: الأخيرة تمرّر الصفحة
+   * كلّها أيضاً، فيقفز الجوال إلى أسفل الشاشة مع كل رسالة تصل.
+   */
+  useEffect(() => {
+    const box = scrollRef.current
+    if (box) box.scrollTop = box.scrollHeight
+  }, [messages.data, threadOpen])
 
   const active = conversations.data.find((c) => c.id === activeId)
   const other = active?.participants.find((p) => p.userId !== user?.id)?.user
+  const otherName = other?.fullName ?? 'إترا'
   // `!== false` لا `=== true`: ردٌّ قديم بلا الحقل يبقى قابلاً للكتابة، والخادم
   // هو الحَكَم على أي حال.
   const writable = active?.canSend !== false
@@ -991,8 +1045,16 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
   // الخادم يعيد الأحدث أولاً للترحيل؛ العرض يحتاج الترتيب الزمني
   const ordered = useMemo(() => [...messages.data].reverse(), [messages.data])
 
+  /** الخانة تتّسع مع النص حتى ستة أسطر تقريباً ثم تتمرّر. */
+  useEffect(() => {
+    const input = inputRef.current
+    if (!input) return
+    input.style.height = 'auto'
+    input.style.height = `${Math.min(input.scrollHeight, 160)}px`
+  }, [draft])
+
   async function send() {
-    if (!activeId || !draft.trim()) return
+    if (!activeId || !draft.trim() || busy) return
     setBusy(true)
     setSendError('')
     try {
@@ -1002,6 +1064,7 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
       setDraft('')
       messages.reload()
       conversations.reload()
+      inputRef.current?.focus()
     } catch (error) {
       setSendError(backendErrorMessage(error, 'تعذّر إرسال الرسالة'))
       // ٤٠٣ = انتهت العلاقة منذ حُمّلت القائمة: إعادة تحميلها تُحوّل المحادثة
@@ -1017,137 +1080,197 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
       title="المحادثات"
       eyebrow={audience === 'mentor' ? 'تواصل مباشرةً مع طلابك المرتبطين بك' : 'تواصل مع مرشدك أو الدعم'}
     >
-      <p className="collab-muted">يمكن لإدارة إترا مراجعة المحادثات لضمان جودة الإرشاد والتواصل، بما فيها الرسائل المحذوفة.</p>
-      <div className="collab-chat-layout">
-        <Panel className="collab-chat-list">
-          {audience === 'student' && newContacts.length ? (
-            <div className="collab-chat-contacts" aria-label="ابدأ محادثة مع مرشدك">
-              <p className="collab-chat-contacts__title">ابدأ محادثة مع مرشدك</p>
-              {newContacts.map((contact) => (
-                <button
-                  key={contact.userId}
-                  type="button"
-                  className="collab-chat-contact"
-                  disabled={Boolean(startingWith)}
-                  onClick={() => void startWith(contact)}
-                >
-                  <Avatar
-                    name={contact.fullName}
-                    src={contact.avatarUrl ?? undefined}
-                    size="sm"
-                  />
-                  <div>
-                    <strong>{contact.fullName}</strong>
-                    <small>
-                      {contact.bootcamps.length
-                        ? `مرشد ${contact.bootcamps.join('، ')}`
-                        : 'مرشدك'}
-                    </small>
-                  </div>
-                  <span className="collab-chat-contact__cta">
-                    {startingWith === contact.userId ? 'جارٍ الفتح...' : 'مراسلة'}
-                  </span>
-                </button>
-              ))}
-              {startError ? (
-                <p className="collab-chat-error" role="alert">
-                  {startError}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-          {conversations.data.length ? (
-            conversations.data.map((conversation) => {
-              const peer = conversation.participants.find((p) => p.userId !== user?.id)
-              const last = conversation.messages[0]
-              return (
-                <button
-                  key={conversation.id}
-                  type="button"
-                  className={conversation.id === activeId ? 'is-active' : ''}
-                  onClick={() => setActiveId(conversation.id)}
-                >
-                  <Avatar
-                    name={peer?.user.fullName ?? 'إترا'}
-                    src={peer?.user.avatarUrl ?? undefined}
-                    size="sm"
-                  />
-                  <div>
-                    <strong>{peer?.user.fullName ?? 'إترا'}</strong>
-                    <small>{last ? last.body.slice(0, 40) : 'لا رسائل بعد'}</small>
-                  </div>
-                  {conversation.unreadCount > 0 ? (
-                    <span className="collab-unread">
-                      {formatArNumber(conversation.unreadCount)}
-                    </span>
-                  ) : null}
-                </button>
-              )
-            })
-          ) : (
-            /*
-              نصٌّ يصف الواقع.
-              كان يقول «تبدأ المحادثة من صفحة مرشدك أو الدعم» بينما لا زرّ
-              لبدء محادثة في أيّهما — يُرسل المستخدم يبحث عمّا لا وجود له.
-              فيُقال ما يجري فعلاً، ويُعطى المسار الذي يعمل: تذكرة دعم.
-            */
-            <>
-              <StateLine
-                loading={conversations.loading}
-                error={conversations.error}
-                onRetry={conversations.reload}
-                empty={
-                  audience === 'mentor'
-                    ? 'لا توجد محادثات بعد — ابدأ محادثة من صفحة «طلابي».'
-                    : newContacts.length
-                      ? 'لا توجد محادثات بعد — اختر مرشدك أعلاه لتبدأ.'
-                      : 'لا توجد محادثات بعد — تظهر هنا محادثاتك مع مرشد معسكرك وفريق الدعم.'
-                }
+      <div ref={shellRef} className={`collab-chat-shell${threadOpen ? ' is-thread-open' : ''}`}>
+        <aside className="collab-chat-sidebar" aria-label="قائمة المحادثات">
+          {conversations.data.length > 4 ? (
+            <label className="collab-chat-search">
+              <Search size={17} aria-hidden />
+              <input
+                type="search"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder="ابحث بالاسم"
+                aria-label="ابحث في محادثاتك بالاسم"
               />
-              {audience === 'student' && !conversations.loading && !conversations.error ? (
-                <Button to="/student/support" variant="secondary" size="sm">
-                  تواصل مع الدعم
-                </Button>
-              ) : null}
-            </>
-          )}
-        </Panel>
+            </label>
+          ) : null}
 
-        <Panel className="collab-chat-thread">
+          <div className="collab-chat-list">
+            {audience === 'student' && newContacts.length ? (
+              <div className="collab-chat-contacts" aria-label="ابدأ محادثة مع مرشدك">
+                <p className="collab-chat-contacts__title">ابدأ محادثة مع مرشدك</p>
+                {newContacts.map((contact) => (
+                  <button
+                    key={contact.userId}
+                    type="button"
+                    className="collab-chat-contact"
+                    disabled={Boolean(startingWith)}
+                    onClick={() => void startWith(contact)}
+                  >
+                    <Avatar
+                      name={contact.fullName}
+                      src={contact.avatarUrl ?? undefined}
+                      size="md"
+                    />
+                    <span className="collab-chat-row__main">
+                      <strong>{contact.fullName}</strong>
+                      <small>
+                        {contact.bootcamps.length
+                          ? `مرشد ${contact.bootcamps.join('، ')}`
+                          : 'مرشدك'}
+                      </small>
+                    </span>
+                    <span className="collab-chat-contact__cta">
+                      {startingWith === contact.userId ? 'جارٍ الفتح...' : 'مراسلة'}
+                    </span>
+                  </button>
+                ))}
+                {startError ? (
+                  <p className="collab-chat-error" role="alert">
+                    {startError}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
+            {visible.length ? (
+              visible.map((conversation) => {
+                const peer = conversation.participants.find((p) => p.userId !== user?.id)
+                const last = conversation.messages[0]
+                const unread = conversation.unreadCount > 0
+                const stamp = conversation.lastMessageAt ?? last?.createdAt
+                return (
+                  <button
+                    key={conversation.id}
+                    type="button"
+                    aria-current={conversation.id === activeId ? 'true' : undefined}
+                    className={`collab-chat-row${conversation.id === activeId ? ' is-active' : ''}${unread ? ' is-unread' : ''}`}
+                    onClick={() => open(conversation.id)}
+                  >
+                    <Avatar
+                      name={peer?.user.fullName ?? 'إترا'}
+                      src={peer?.user.avatarUrl ?? undefined}
+                      size="md"
+                    />
+                    <span className="collab-chat-row__main">
+                      <span className="collab-chat-row__top">
+                        <strong>{peer?.user.fullName ?? 'إترا'}</strong>
+                        {stamp ? <time dateTime={stamp}>{listStamp(stamp)}</time> : null}
+                      </span>
+                      <span className="collab-chat-row__bottom">
+                        <small>
+                          {last
+                            ? `${last.sender.id === user?.id ? 'أنت: ' : ''}${last.body}`
+                            : 'لا رسائل بعد'}
+                        </small>
+                        {unread ? (
+                          <span className="collab-unread" aria-label={`${formatArNumber(conversation.unreadCount)} غير مقروءة`}>
+                            {formatArNumber(conversation.unreadCount)}
+                          </span>
+                        ) : null}
+                      </span>
+                    </span>
+                  </button>
+                )
+              })
+            ) : needle && conversations.data.length ? (
+              <p className="student-empty-line">لا محادثة باسمٍ يطابق «{filter.trim()}».</p>
+            ) : (
+              /*
+                نصٌّ يصف الواقع.
+                كان يقول «تبدأ المحادثة من صفحة مرشدك أو الدعم» بينما لا زرّ
+                لبدء محادثة في أيّهما — يُرسل المستخدم يبحث عمّا لا وجود له.
+                فيُقال ما يجري فعلاً، ويُعطى المسار الذي يعمل: تذكرة دعم.
+              */
+              <div className="collab-chat-empty">
+                <StateLine
+                  loading={conversations.loading}
+                  error={conversations.error}
+                  onRetry={conversations.reload}
+                  empty={
+                    audience === 'mentor'
+                      ? 'لا توجد محادثات بعد — ابدأ محادثة من صفحة «طلابي».'
+                      : newContacts.length
+                        ? 'لا توجد محادثات بعد — اختر مرشدك أعلاه لتبدأ.'
+                        : 'لا توجد محادثات بعد — تظهر هنا محادثاتك مع مرشد معسكرك وفريق الدعم.'
+                  }
+                />
+                {audience === 'student' && !conversations.loading && !conversations.error ? (
+                  <Button to="/student/support" variant="secondary" size="sm">
+                    تواصل مع الدعم
+                  </Button>
+                ) : null}
+              </div>
+            )}
+          </div>
+
+          <p className="collab-chat-privacy">
+            <ShieldCheck size={15} aria-hidden />
+            <span>يمكن لإدارة إترا مراجعة المحادثات لضمان جودة الإرشاد والتواصل، بما فيها الرسائل المحذوفة.</span>
+          </p>
+        </aside>
+
+        <section className="collab-chat-thread" aria-label={active ? `محادثتك مع ${otherName}` : 'المحادثة'}>
           {active ? (
             <>
-              <div className="collab-chat-thread__head">
-                <Avatar
-                  name={other?.fullName ?? 'إترا'}
-                  src={other?.avatarUrl ?? undefined}
-                  size="sm"
-                />
-                <strong>{other?.fullName ?? 'إترا'}</strong>
-              </div>
+              <header className="collab-chat-thread__head">
+                <button
+                  type="button"
+                  className="collab-chat-back"
+                  aria-label="العودة إلى المحادثات"
+                  onClick={() => setThreadOpen(false)}
+                >
+                  <ArrowRight size={19} aria-hidden />
+                </button>
+                <Avatar name={otherName} src={other?.avatarUrl ?? undefined} size="md" />
+                <div className="collab-chat-thread__who">
+                  <strong>{otherName}</strong>
+                  {other?.role && CHAT_ROLE_LABEL[other.role] ? (
+                    <small>{CHAT_ROLE_LABEL[other.role]}</small>
+                  ) : null}
+                </div>
+              </header>
 
-              <div className="collab-chat-messages">
-                {ordered.map((message) => (
-                  <div
-                    key={message.id}
-                    className={`collab-bubble ${message.senderId === user?.id ? 'is-mine' : ''}`}
-                  >
-                    <p>{message.body}</p>
-                    <time>{formatRelative(message.createdAt)}</time>
-                  </div>
-                ))}
+              <div className="collab-chat-messages" ref={scrollRef}>
+                {ordered.map((message, index) => {
+                  const previous = ordered[index - 1]
+                  const newDay =
+                    !previous || localDayKey(previous.createdAt) !== localDayKey(message.createdAt)
+                  const grouped = !newDay && previous?.senderId === message.senderId
+                  const mine = message.senderId === user?.id
+                  return (
+                    <Fragment key={message.id}>
+                      {newDay ? (
+                        <div className="collab-chat-day">
+                          <span>{dayDivider(message.createdAt)}</span>
+                        </div>
+                      ) : null}
+                      <div
+                        className={`collab-bubble${mine ? ' is-mine' : ''}${grouped ? ' is-grouped' : ''}`}
+                      >
+                        <p>{message.body}</p>
+                        <time dateTime={message.createdAt} title={formatDateTime(message.createdAt)}>
+                          {formatTime(message.createdAt)}
+                        </time>
+                      </div>
+                    </Fragment>
+                  )
+                })}
                 {!ordered.length ? (
-                  <StateLine
-                    loading={messages.loading}
-                    error={messages.error}
-                    onRetry={messages.reload}
-                    empty="ابدأ المحادثة برسالة."
-                  />
+                  <div className="collab-chat-empty collab-chat-empty--thread">
+                    {messages.loading || messages.error ? null : <MessagesSquare size={36} aria-hidden />}
+                    <StateLine
+                      loading={messages.loading}
+                      error={messages.error}
+                      onRetry={messages.reload}
+                      empty={`ابدأ المحادثة برسالة إلى ${otherName}.`}
+                    />
+                  </div>
                 ) : null}
-                <div ref={bottomRef} />
               </div>
 
               {writable ? (
-                <>
+                <div className="collab-chat-compose">
                   {sendError ? (
                     <p className="collab-chat-error" role="alert">
                       {sendError}
@@ -1160,24 +1283,45 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
                       void send()
                     }}
                   >
-                    <input
+                    <textarea
+                      ref={inputRef}
+                      rows={1}
                       value={draft}
                       maxLength={5000}
                       onChange={(e) => setDraft(e.target.value)}
-                      placeholder="اكتب رسالة..."
-                      aria-label={`رسالة إلى ${other?.fullName ?? 'إترا'}`}
+                      onKeyDown={(e) => {
+                        // Enter يرسل، وShift+Enter سطر جديد؛ ولا إرسال أثناء تركيب حروف لوحة المفاتيح.
+                        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                          e.preventDefault()
+                          void send()
+                        }
+                      }}
+                      placeholder="اكتب رسالتك..."
+                      aria-label={`رسالة إلى ${otherName}`}
                       aria-invalid={sendError ? true : undefined}
                     />
-                    <Button variant="primary" type="submit" disabled={busy || !draft.trim()}>
-                      إرسال
-                    </Button>
+                    <button
+                      type="submit"
+                      className="collab-chat-send"
+                      disabled={busy || !draft.trim()}
+                      aria-label="إرسال"
+                      title="إرسال (Enter)"
+                    >
+                      <Send size={19} aria-hidden />
+                    </button>
                   </form>
-                </>
+                  {draft.length > 4500 ? (
+                    <small className="collab-chat-limit">
+                      {formatArNumber(5000 - draft.length)} حرفاً متبقياً
+                    </small>
+                  ) : null}
+                </div>
               ) : (
                 <p className="collab-chat-readonly" role="status">
-                  <strong>المحادثة للقراءة فقط</strong>
+                  <Lock size={16} aria-hidden />
                   <span>
-                    انتهت علاقة الإرشاد بينكما — يبقى السجلّ متاحاً لك.
+                    <strong>المحادثة للقراءة فقط</strong>
+                    {' '}انتهت علاقة الإرشاد بينكما — يبقى السجلّ متاحاً لك.
                     {audience === 'student' ? (
                       <>
                         {' '}للمساعدة <Link to="/student/support">تواصل مع الدعم</Link>.
@@ -1188,9 +1332,13 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
               )}
             </>
           ) : (
-            <p className="student-empty-line">اختر محادثة من القائمة.</p>
+            <div className="collab-chat-empty collab-chat-empty--thread">
+              <MessagesSquare size={44} aria-hidden />
+              <strong>اختر محادثة من القائمة</strong>
+              <p className="collab-muted">رسائلك مع مرشدك وفريق إترا تظهر هنا.</p>
+            </div>
           )}
-        </Panel>
+        </section>
       </div>
     </Page>
   )
