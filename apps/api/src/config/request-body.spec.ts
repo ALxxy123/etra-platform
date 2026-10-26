@@ -28,6 +28,11 @@ class BodyController {
     return { length: body.content.length };
   }
 
+  @Post('guidance-labs/assets')
+  lab(@Body() body: { content: string }) {
+    return { length: body.content.length };
+  }
+
   @Post('payments/webhooks/streampay')
   webhook(@Req() req: RawBodyRequest<Request>) {
     return {
@@ -96,6 +101,22 @@ describe('production HTTP body parsing', () => {
   it('rejects announcement imports larger than 2mb', async () => {
     const response = await request(app.getHttpServer())
       .post('/api/announcements/admin')
+      .send({ content: 'a'.repeat(2 * 1024 * 1024) });
+    expect(response.status).toBe(413);
+  });
+
+  it('accepts lab documents above 100kb alongside announcement imports', async () => {
+    const content = 'a'.repeat(150 * 1024);
+    const response = await request(app.getHttpServer())
+      .post('/api/guidance-labs/assets')
+      .send({ content });
+    expect(response.status).toBe(201);
+    expect(response.body).toEqual({ length: content.length });
+  });
+
+  it('rejects lab documents larger than their 2mb allowance', async () => {
+    const response = await request(app.getHttpServer())
+      .post('/api/guidance-labs/assets')
       .send({ content: 'a'.repeat(2 * 1024 * 1024) });
     expect(response.status).toBe(413);
   });

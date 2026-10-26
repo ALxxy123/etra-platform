@@ -7,6 +7,82 @@ generator client {
   provider = "prisma-client-js"
 }
 
+/// Network simulator state and grading are writable only by the API service.
+/// userId/courseId reference platform IDs; the service validates access before use.
+model NetworkLabAttempt {
+  enrollmentId String? @db.Uuid
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  courseId    String?  @db.Uuid
+  scenarioId  String
+  labId       String?  @db.Uuid
+  trackId     String?  @db.Uuid
+  labVersion  Int?
+  preview     Boolean  @default(false)
+  revision    Int      @default(0)
+  status      String   @default("active")
+  payload     Json
+  score       Int?
+  passed      Boolean?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  submittedAt DateTime?
+
+  @@index([userId, createdAt])
+  @@index([userId, status])
+  @@map("network_lab_attempts")
+  @@index([enrollmentId, status])
+}
+
+/// Explicit, revocable network-guidance responsibility. One responsible mentor per track.
+model NetworkLabAssignment {
+  trackId     String   @id @db.Uuid
+  mentorId    String   @db.Uuid
+  assignedById String  @db.Uuid
+  assignedAt  DateTime @default(now())
+  revokedAt   DateTime?
+  @@index([mentorId, revokedAt])
+  @@map("network_lab_assignments")
+}
+
+model NetworkLabDefinition {
+  id          String   @id @default(uuid()) @db.Uuid
+  trackId     String   @db.Uuid
+  createdById String   @db.Uuid
+  title       String
+  draft       Json
+  published   Json?
+  revision    Int      @default(0)
+  version     Int      @default(0)
+  archived    Boolean  @default(false)
+  publishedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([trackId, archived, publishedAt])
+  @@map("network_lab_definitions")
+}
+
+model NetworkLabLibrary {
+  trackId     String   @id @db.Uuid
+  commands    Json
+  revision    Int      @default(0)
+  updatedById String   @db.Uuid
+  updatedAt   DateTime @updatedAt
+  @@map("network_lab_libraries")
+}
+
+model NetworkLabAudit {
+  id        String   @id @default(uuid()) @db.Uuid
+  trackId   String   @db.Uuid
+  actorId   String   @db.Uuid
+  action    String
+  labId     String?  @db.Uuid
+  detail    Json
+  createdAt DateTime @default(now())
+  @@index([trackId, createdAt])
+  @@map("network_lab_audits")
+}
+
 datasource db {
   provider = "postgresql"
 }
@@ -3037,6 +3113,73 @@ enum GuidanceTrackFamily {
   CYBERSECURITY
 }
 
+model GuidanceLabAssignment {
+  trackId String @id @db.Uuid
+  mentorId String @db.Uuid
+  assignedById String @db.Uuid
+  assignedAt DateTime @default(now())
+  revokedAt DateTime?
+  @@index([mentorId, revokedAt])
+  @@map("guidance_lab_assignments")
+}
+model GuidanceLabDefinition {
+  id String @id @default(uuid()) @db.Uuid
+  trackId String @db.Uuid
+  createdById String @db.Uuid
+  title String
+  family String
+  kind String
+  draft Json
+  published Json?
+  revision Int @default(0)
+  version Int @default(0)
+  archived Boolean @default(false)
+  publishedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([trackId, archived, publishedAt])
+  @@map("guidance_lab_definitions")
+}
+model GuidanceLabAttempt {
+  enrollmentId String? @db.Uuid
+  id String @id @default(uuid()) @db.Uuid
+  labId String @db.Uuid
+  trackId String @db.Uuid
+  userId String @db.Uuid
+  labVersion Int
+  definition Json
+  payload Json
+  revision Int @default(0)
+  status String @default("draft")
+  review Json?
+  score Int?
+  passed Boolean?
+  artifactHash String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  submittedAt DateTime?
+  reviewedAt DateTime?
+  reviewedById String? @db.Uuid
+  archivedAt DateTime?
+  @@index([userId, createdAt])
+  @@index([trackId, status])
+  @@index([userId, labId, status, archivedAt])
+  @@map("guidance_lab_attempts")
+  @@index([enrollmentId, status])
+}
+model GuidanceLabAudit {
+  id String @id @default(uuid()) @db.Uuid
+  trackId String @db.Uuid
+  actorId String @db.Uuid
+  action String
+  labId String? @db.Uuid
+  attemptId String? @db.Uuid
+  detail Json
+  createdAt DateTime @default(now())
+  @@index([trackId, createdAt])
+  @@map("guidance_lab_audits")
+}
+
 enum GuidanceEvidenceType {
   CODE
   GIT_COMMIT
@@ -3637,6 +3780,8 @@ model GuidanceEnrollment {
   checkoutKey         String?                  @unique
   /// [{ key, value }] كما كانت في إصدار الباقة لحظة الشراء.
   entitlementSnapshot Json
+  /// Versioned lab execution disclosure accepted before purchase.
+  labPolicyAcceptance Json?
   /// المقعد محجوز للدفع حتى هذه اللحظة؛ بعدها لا يُحتسب في السعة.
   holdExpiresAt       DateTime?
   /// المبلغ المستحق لحظة الشراء (سعر الإصدار في مجال المسار) — لا يتغيّر بتغيير الأسعار.
@@ -3761,7 +3906,7 @@ model GuidanceWaitlistEntry {
   @@map("guidance_waitlist_entries")
 }
 
-// =====================================================================}
+// ============================================================================
 
 // قاعدة المعرفة لمساعد الدعم (المرحلة 3B) — إضافية بالكامل، لا تمسّ أي جدول قائم
 // ============================================================================
@@ -3891,7 +4036,8 @@ model KnowledgeAuditEvent {
   @@index([entryId, createdAt])
   @@index([action, createdAt])
   @@map("knowledge_audit_events")
-=======
+}
+
 // ═══════════════════════ «إرشاد إترا» — المرشدون والمطابقة والتعيين ═══════════════════════
 //
 // مكتوب يدوياً في SQL الهجرة:
@@ -3919,6 +4065,8 @@ model GuidanceMentor {
   families    GuidanceTrackFamily[]
   /// أقصى اشتراكات قائمة يتابعها معاً.
   maxActive   Int
+  /// Admin-verified scope, language, level and current availability; null means unverified.
+  eligibility Json?
   bio         String?
   createdById String                @db.Uuid
   createdAt   DateTime              @default(now())
@@ -3935,7 +4083,7 @@ model GuidanceMentor {
   @@map("guidance_mentors")
 }
 
-/// المسارات المؤهَّل لها تحديداً (التخصص الدقيق — يرفع الترتيب لا الأهلية).
+/// المسارات المؤهَّل لها تحديداً — شرط أهلية إلزامي قبل ترتيب الترشيحات.
 model GuidanceMentorTrack {
   mentorId String @db.Uuid
   trackId  String @db.Uuid

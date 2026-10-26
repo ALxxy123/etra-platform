@@ -1,3 +1,4 @@
+import { verifiedMentorEligibility, MENTOR_REQUIREMENTS } from './guidance-e2e-helpers';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -13,6 +14,7 @@ import {
   stubStreamPay,
 } from './guidance-e2e-helpers';
 import type { PrismaService } from '../src/database/prisma/prisma.service';
+import { historicalUltimateEnrollment, historicalUltimatePackage } from './guidance-legacy-fixtures';
 
 /**
  * التخرج والشهادة والتقرير على قاعدة وتطبيق حقيقيين (§21، AC-07).
@@ -82,13 +84,15 @@ describeE2E('التخرج والشهادة والتقرير (e2e)', () => {
     return sessionId;
   }
 
-  /** من الدفع إلى خطة معتمدة عبر الـAPI وحده. */
+  /** البيع الحالي عبر HTTP؛ Ultimate عقد سابق ثابت، ثم الرحلة كلها عبر HTTP. */
   async function activeStudent(name: string, packageId = packages.pro): Promise<Student> {
     const account = await seededAccount(app, prisma, `${name}@gc.test`, 'STUDENT', `طالب ${name} العتيبي`);
-    const e = await paidEnrollment(http, prisma, account.token, packageId, trackId);
+    const e = packageId === packages.ultimate
+      ? await historicalUltimateEnrollment(prisma, account.id, packageId, trackId)
+      : await paidEnrollment(http, prisma, account.token, packageId, trackId);
     const s = { ...account, ...e };
     await auth(http().post(`/api/guidance/admin/enrollments/${s.enrollmentId}/assign`), admin)
-      .send({ mentorId: mentor.guidanceId, replaceMentorId: null, reason: 'مؤهَّل للمسار وسعته تسمح' })
+      .send({ mentorId: mentor.guidanceId, replaceMentorId: null, reason: 'مؤهَّل للمسار وسعته تسمح', requirements: MENTOR_REQUIREMENTS })
       .expect(200);
     await completeSession(s);
     await auth(http().post(`/api/guidance/enrollments/${s.enrollmentId}/baseline`), s.token).send({ evidence }).expect(201);
@@ -177,14 +181,17 @@ describeE2E('التخرج والشهادة والتقرير (e2e)', () => {
     packages = {
       basic: await publishPackage(http, admin, 'gc-basic', 'BASIC', 2, 199, [{ key: CYCLES, value: 1 }]),
       pro: await publishPackage(http, admin, 'gc-pro', 'PRO', 4, 349, [{ key: CYCLES, value: 2 }]),
-      ultimate: await publishPackage(http, admin, 'gc-ultimate', 'ULTIMATE', 5, 899, [
+      // Full Ultimate cannot be sold now. Its old contracts must still graduate under their sold terms.
+      ultimate: await historicalUltimatePackage(prisma,
+        (await prisma.user.findUniqueOrThrow({ where: { email: 'gc-admin@ops.test' }, select: { id: true } })).id,
+        'gc-ultimate', 5, 899, [
         { key: CYCLES, value: 3 },
         { key: 'project.defense', value: 1 },
       ]),
     };
     const m = await seededAccount(app, prisma, 'gc-mentor@ops.test', 'MENTOR', 'خالد مرشد التخرج');
     const res = await auth(http().post('/api/guidance/admin/mentors'), admin)
-      .send({ userId: m.id, families: ['PROGRAMMING'], trackIds: [trackId], maxActive: 30 })
+      .send({ userId: m.id, families: ['PROGRAMMING'], trackIds: [trackId], maxActive: 30, eligibility: verifiedMentorEligibility([trackId]) })
       .expect(201);
     mentor = { ...m, guidanceId: unwrap<{ id: string }>(res.body).id };
     other = await seededAccount(app, prisma, 'gc-other@ops.test', 'MENTOR', 'مرشد آخر');

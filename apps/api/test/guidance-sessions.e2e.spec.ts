@@ -1,3 +1,4 @@
+import { verifiedMentorEligibility, MENTOR_REQUIREMENTS } from './guidance-e2e-helpers';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -74,7 +75,7 @@ describeE2E('جلسات الباقة (e2e)', () => {
     const s = await seededAccount(app, prisma, `${name}@gs.test`, 'STUDENT', `طالب ${name}`);
     const e = await paidEnrollment(http, prisma, s.token, packageId, trackId);
     await auth(http().post(`/api/guidance/admin/enrollments/${e.enrollmentId}/assign`), admin)
-      .send({ mentorId: mentors[mentor]!.guidanceId, replaceMentorId: null, reason: 'مؤهَّل للمسار وسعته تسمح' })
+      .send({ mentorId: mentors[mentor]!.guidanceId, replaceMentorId: null, reason: 'مؤهَّل للمسار وسعته تسمح', requirements: MENTOR_REQUIREMENTS })
       .expect(200);
     return { ...s, ...e };
   }
@@ -117,7 +118,7 @@ describeE2E('جلسات الباقة (e2e)', () => {
       let guidanceId = '';
       if (key !== 'outsider') {
         const res = await auth(http().post('/api/guidance/admin/mentors'), admin)
-          .send({ userId: m.id, families: ['PROGRAMMING'], trackIds: [trackId], maxActive: 30 })
+          .send({ userId: m.id, families: ['PROGRAMMING'], trackIds: [trackId], maxActive: 30, eligibility: verifiedMentorEligibility([trackId]) })
           .expect(201);
         guidanceId = unwrap<{ id: string }>(res.body).id;
       }
@@ -320,7 +321,7 @@ describeE2E('جلسات الباقة (e2e)', () => {
     const [slot] = await openSlots('main');
     const s = unwrap<{ sessionId: string }>((await book(a.token, a.enrollmentId, slot!).expect(201)).body);
     await auth(http().post(`/api/guidance/admin/enrollments/${a.enrollmentId}/assign`), admin)
-      .send({ mentorId: mentors.other!.guidanceId, replaceMentorId: mentors.main!.guidanceId, reason: 'تغيير بطلب الطالب لملاءمة المواعيد' })
+      .send({ mentorId: mentors.other!.guidanceId, replaceMentorId: mentors.main!.guidanceId, reason: 'تغيير بطلب الطالب لملاءمة المواعيد', requirements: MENTOR_REQUIREMENTS })
       .expect(200);
     expect(await prisma.guidanceSession.findUniqueOrThrow({ where: { id: s.sessionId } })).toMatchObject({ status: 'CANCELLED_BY_STAFF' });
     expect(await balance(a.enrollmentId)).toMatchObject({ reserved: 0 });

@@ -17,6 +17,8 @@ import {
 } from '../lib/cartStorage'
 import { filterNavByFeatures, navGroupsForPath, type NavGroup } from '../nav/config'
 import { useGuidanceAvailability } from '../lib/guidanceAvailability'
+import { useNetworkLabAuthoringAccess } from '../lib/networkLabAccess'
+import { useGuidanceLabAuthoringAccess } from '../lib/guidanceLabAccess'
 import './DashboardLayout.css'
 import { AdminNavigation } from '../nav/AdminNavigation'
 import { AmbassadorTabBar, StudentTabBar } from '../nav/StudentTabBar'
@@ -89,11 +91,13 @@ export function DashboardLayout() {
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const guidanceAvailable = useGuidanceAvailability()
-  const navGroups = useMemo(
-    () => filterNavByFeatures(navGroupsForPath(pathname), { guidance: guidanceAvailable }),
-    [pathname, guidanceAvailable],
-  )
   const role = readEtraRole()
+  const networkLabs = useNetworkLabAuthoringAccess(role === 'mentor' && guidanceAvailable)
+  const guidanceLabs = useGuidanceLabAuthoringAccess(role === 'mentor' && guidanceAvailable)
+  const navGroups = useMemo(
+    () => filterNavByFeatures(navGroupsForPath(pathname), { guidance: guidanceAvailable, networkLabs, guidanceLabs }),
+    [pathname, guidanceAvailable, networkLabs, guidanceLabs],
+  )
   const expectedPrefix = `/${role}`
   const [drawerOpen, setDrawerOpen] = useState(false)
   const menuButtonRef = useRef<HTMLButtonElement>(null)

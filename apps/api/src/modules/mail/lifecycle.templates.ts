@@ -81,6 +81,8 @@ const MAX_TEXT = 300;
 /** وجهة بريد الإرشاد: داخل صفحات الإرشاد وحدها — وإلا فبطاقة «إرشادي». */
 function guidancePath(data: Record<string, unknown>): string {
   const path = typeof data.path === 'string' ? data.path : '';
+  // A lab review opens one owned attempt. No arbitrary query strings or external return URLs.
+  if (/^\/student\/guidance\/labs\?attemptId=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(path)) return path;
   return /^\/(student\/guidance|guidance)(\/[A-Za-z0-9-]+)*$/.test(path) ? path : '/student/guidance';
 }
 

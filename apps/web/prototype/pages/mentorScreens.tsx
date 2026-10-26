@@ -76,6 +76,8 @@ type MentorStudent = {
 type MentorDashboardData = {
   totalStudents: number
   pendingSubmissions: number
+  pendingLabSubmissions?: number
+  labTrackCount?: number
   reviewedSubmissions: number
   recentStudents: MentorStudent[]
 }
@@ -396,6 +398,7 @@ export function MentorHome() {
             ? `التسليمات · ${formatArNumber(summary.pendingSubmissions)} بانتظار التقييم`
             : 'التسليمات'}
         </Button>
+        {!!summary?.labTrackCount && <Button to="/mentor/guidance/labs?panel=reviews&trackId=all" variant={summary.pendingLabSubmissions ? 'primary' : 'secondary'}>تسليمات اللابات · {formatArNumber(summary.pendingLabSubmissions ?? 0)} بانتظار المراجعة</Button>}
         <Button to="/mentor/sessions" variant="ghost">
           {upcomingCount === null
             ? 'الجلسات القادمة'
@@ -422,7 +425,7 @@ export function MentorHome() {
             />
             <StatCard
               icon={<ClipboardList size={18} strokeWidth={1.8} aria-hidden />}
-              label="بانتظار التقييم"
+              label="واجبات بانتظار التقييم"
               value={formatArNumber(data.pendingSubmissions)}
             />
             <StatCard
@@ -538,7 +541,7 @@ export function MentorHome() {
                       </div>
                     ))
                   ) : (
-                    <MentorEmpty text="لا توجد تسليمات بانتظار التقييم — أحسنت." />
+                    <MentorEmpty text="لا توجد واجبات بانتظار التقييم هنا. تسليمات لابات الإرشاد لها طابور مستقل في استوديو اللابات." />
                   )}
                 </div>
                 {submissionData.total > shown ? (

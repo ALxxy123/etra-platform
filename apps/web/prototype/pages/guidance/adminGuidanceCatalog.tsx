@@ -419,6 +419,8 @@ export function AdminGuidanceTrack() {
                     </Button>
                   }
                 />
+                {row.family === 'NETWORKS' && <Button variant="secondary" to={`/admin/guidance/network-labs?trackId=${row.id}`}>إسناد مرشد الشبكات وإدارة اللابات</Button>}
+                {row.family !== 'NETWORKS' && <Button variant="secondary" to="/admin/guidance/labs">إسناد مرشد وإدارة لابات المسار</Button>}
                 <Feedback error={error} notice={notice} />
                 <Card className="guidance-admin__form">
                   {edit ? (

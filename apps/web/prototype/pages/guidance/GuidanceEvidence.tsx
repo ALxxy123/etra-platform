@@ -1,9 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { GUIDANCE_EVIDENCE_TYPES, type GuidanceEvidenceFileRef, type GuidanceEvidenceType } from '@etra/validators'
 import { Button } from '../../components/Button/Button'
 import { InputField, SelectField, TextAreaField } from '../../components/InputField/InputField'
-import { backendDelete, backendErrorMessage, backendGetBlob, backendPostForm } from '../../lib/backendClient'
+import { backendDelete, backendErrorMessage, backendGet, backendGetBlob, backendPostForm } from '../../lib/backendClient'
 import { EVIDENCE_LABEL } from '../../lib/guidanceCatalogAdmin'
 import {
   EVIDENCE_FILE_ACCEPT,
@@ -11,6 +11,7 @@ import {
   emptyEvidence,
   evidenceFileIssue,
   fileSizeText,
+  guidanceLabEvidencePath,
   needsCommit,
   type EvidenceRow,
   type SubmissionView,
@@ -60,18 +61,29 @@ function FileDownload({ file }: { file: GuidanceEvidenceFileRef }) {
 }
 
 export function EvidenceList({ submission }: { submission: Pick<SubmissionView, 'evidence'> }) {
+  const { pathname } = useLocation()
   return (
     <ul className="guidance-admin__list">
       {submission.evidence.map((e, i) => (
         <li key={i}>
           {EVIDENCE_LABEL[e.type]}:{' '}
-          {e.file ? (
+          {e.lab ? (
+            <span>
+              <a href={guidanceLabEvidencePath(pathname, e.lab.attemptId)}>
+                {e.lab.title}
+              </a>
+              {' · '}نتيجة داخل إترا راجعها المرشد: {e.lab.score.toLocaleString('ar-SA')}/١٠٠
+              {' · '}نسخة اللاب {e.lab.labVersion.toLocaleString('ar-SA')}
+              <span className="guidance-admin__muted"> — أُرفقت نسخة النتيجة وقت التسليم؛ اجتياز المرحلة له مراجعته المستقلة.</span>
+            </span>
+          ) : e.file ? (
             <FileDownload file={e.file} />
           ) : (
             <bdi>
               <a href={e.url} target="_blank" rel="noreferrer noopener" dir="ltr">{e.url}</a>
             </bdi>
           )}
+          {e.type === 'LAB_RESULT' && !e.lab ? <span className="guidance-admin__muted"> — دليل خارجي يُراجع ضمن التسليم</span> : null}
           {e.commitSha ? (
             <>
               {' · '}
@@ -82,6 +94,63 @@ export function EvidenceList({ submission }: { submission: Pick<SubmissionView, 
         </li>
       ))}
     </ul>
+  )
+}
+
+type ReviewedLab = {
+  id: string
+  enrollmentId: string | null
+  title: string
+  labVersion: number
+  passed: boolean | null
+  score: number | null
+}
+
+/** قائمة النتائج للمالك؛ الخادم يتحقق من الملكية والبصمة عند التسليم مجدداً. */
+function ReviewedLabField({ index, enrollmentId, value, onChange }: {
+  index: number
+  enrollmentId: string
+  value: string
+  onChange: (id: string) => void
+}) {
+  const [page, setPage] = useState(1)
+  const [results, setResults] = useState<ReviewedLab[]>([])
+  const [pages, setPages] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    let current = true
+    setLoading(true)
+    setError(null)
+    void backendGet<{ items: ReviewedLab[]; totalPages: number }>(
+      `/guidance-labs/attempts?paged=1&pageSize=20&status=reviewed&enrollmentId=${encodeURIComponent(enrollmentId)}&page=${page}`,
+    ).then((response) => {
+      if (!current) return
+      setResults(response.items.filter((r) => r.enrollmentId === enrollmentId && r.passed === true))
+      setPages(response.totalPages)
+    }).catch((err) => {
+      if (current) setError(backendErrorMessage(err, 'تعذّر تحميل نتائج اللابات.'))
+    }).finally(() => { if (current) setLoading(false) })
+    return () => { current = false }
+  }, [enrollmentId, page, retry])
+  return (
+    <div>
+      <SelectField id={`ev-lab-${index}`} label="نتيجة لاب ناجحة راجعها المرشد" value={value} disabled={loading} onChange={(e) => onChange(e.target.value)}>
+        <option value="">استخدم رابطاً أو ملفاً خارجياً، أو اختر نتيجة من إترا</option>
+        {value && !results.some((r) => r.id === value) ? <option value={value}>النتيجة المختارة محفوظة</option> : null}
+        {results.map((r) => <option key={r.id} value={r.id}>{r.title} — نسخة {r.labVersion} — {r.score}/١٠٠</option>)}
+      </SelectField>
+      {loading ? <p role="status">جارٍ تحميل النتائج…</p> : null}
+      {!loading && !error && results.length === 0 ? <p className="guidance-admin__muted">لا توجد نتيجة ناجحة في هذه الصفحة لهذا الاشتراك. أكمل اللاب وانتظر مراجعته، أو أرفق دليلاً خارجياً.</p> : null}
+      {pages > 1 ? <div>
+        <Button size="sm" variant="ghost" disabled={loading || page <= 1} onClick={() => setPage((p) => p - 1)}>السابق</Button>
+        <span>{page.toLocaleString('ar-SA')} / {pages.toLocaleString('ar-SA')}</span>
+        <Button size="sm" variant="ghost" disabled={loading || page >= pages} onClick={() => setPage((p) => p + 1)}>التالي</Button>
+      </div> : null}
+      {error ? <div role="alert">{error} <Button size="sm" variant="ghost" onClick={() => setRetry((n) => n + 1)}>أعد المحاولة</Button></div> : null}
+      <p className="guidance-admin__muted">تُرفق النتيجة بنسختها المراجَعة، ثم يراجع المرشد متطلبات المرحلة؛ نجاح اللاب وحده لا يجيزها.</p>
+    </div>
   )
 }
 
@@ -199,13 +268,14 @@ export function EvidenceForm({
       <legend style={{ fontWeight: 800 }}>تسليمك</legend>
       {rows.map((row, i) => (
         <div className="guidance-editor__row" key={i}>
-          <SelectField id={`ev-type-${i}`} label="نوع الدليل" value={row.type} onChange={(e) => update(i, { type: e.target.value as GuidanceEvidenceType })}>
+          <SelectField id={`ev-type-${i}`} label="نوع الدليل" value={row.type} onChange={(e) => update(i, { type: e.target.value as GuidanceEvidenceType, guidanceLabAttemptId: undefined })}>
             {allowed.map((t) => <option key={t} value={t}>{EVIDENCE_LABEL[t]}</option>)}
           </SelectField>
-          {row.file && acceptsFile(row.type) ? null : (
+          {row.type === 'LAB_RESULT' ? <ReviewedLabField index={i} enrollmentId={enrollmentId} value={row.guidanceLabAttemptId ?? ''} onChange={(id) => update(i, { guidanceLabAttemptId: id || undefined })} /> : null}
+          {row.guidanceLabAttemptId || (row.file && acceptsFile(row.type)) ? null : (
             <InputField id={`ev-url-${i}`} label="الرابط (https)" dir="ltr" value={row.url} onChange={(e) => update(i, { url: e.target.value })} />
           )}
-          {acceptsFile(row.type) ? (
+          {!row.guidanceLabAttemptId && acceptsFile(row.type) ? (
             <EvidenceFileField index={i} enrollmentId={enrollmentId} file={row.file} onChange={(file) => update(i, { file })} />
           ) : null}
           {needsCommit(row.type) ? (

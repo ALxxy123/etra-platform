@@ -76,7 +76,7 @@ describe('من ينزّل الملف', () => {
   });
 });
 
-describe('دليل التسليم: رابط أو ملف', () => {
+describe('دليل التسليم: رابط أو ملف أو نتيجة لاب مراجَعة', () => {
   const FILE = '11111111-1111-4111-8111-111111111111';
   const issues = (item: unknown) => {
     const parsed = guidanceEvidenceItemSchema.safeParse(item);
@@ -86,9 +86,16 @@ describe('دليل التسليم: رابط أو ملف', () => {
   it('واحد منهما لا كلاهما ولا لا شيء', () => {
     expect(issues({ type: 'ARCHITECTURE_DOC', fileId: FILE })).toEqual([]);
     expect(issues({ type: 'ARCHITECTURE_DOC', url: 'https://docs.example.com/a' })).toEqual([]);
-    expect(issues({ type: 'ARCHITECTURE_DOC' })).toEqual(['أضف رابطاً أو ارفع ملفاً — واحداً منهما']);
-    expect(issues({ type: 'ARCHITECTURE_DOC', fileId: FILE, url: 'https://docs.example.com/a' })).toEqual(['أضف رابطاً أو ارفع ملفاً — واحداً منهما']);
+    expect(issues({ type: 'ARCHITECTURE_DOC' })).toEqual(['اختر دليلاً واحداً: رابط أو ملف أو نتيجة لاب مراجَعة']);
+    expect(issues({ type: 'ARCHITECTURE_DOC', fileId: FILE, url: 'https://docs.example.com/a' })).toEqual(['اختر دليلاً واحداً: رابط أو ملف أو نتيجة لاب مراجَعة']);
     expect(issues({ type: 'FILE', fileId: 'not-a-uuid' }).length).toBeGreaterThan(0);
+  });
+
+  it('نتيجة اللاب بديل مستقل لنوعها فقط ولا تُجمع مع رابط أو ملف', () => {
+    expect(issues({ type: 'LAB_RESULT', guidanceLabAttemptId: FILE })).toEqual([]);
+    expect(issues({ type: 'LAB_RESULT', guidanceLabAttemptId: FILE, fileId: FILE })).toEqual(['اختر دليلاً واحداً: رابط أو ملف أو نتيجة لاب مراجَعة']);
+    expect(issues({ type: 'LAB_RESULT', guidanceLabAttemptId: FILE, url: 'https://docs.example.com/a' })).toEqual(['اختر دليلاً واحداً: رابط أو ملف أو نتيجة لاب مراجَعة']);
+    expect(issues({ type: 'FILE', guidanceLabAttemptId: FILE })).toEqual(['نتيجة اللاب الداخلية لنوع «نتيجة لاب» فقط']);
   });
 
   it('الكود يثبته commit والعرض الحي رابط — لا ملف', () => {

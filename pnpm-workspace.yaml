@@ -3,13 +3,32 @@ packages:
   - "packages/*"
 overrides:
   "@hono/node-server": "^1.19.13"
-  "js-yaml": "^4.3.0"
-  "multer": "^2.2.0"
-  "postcss": "^8.5.16"
+  "js-yaml": ">=5.4.1"
+  "multer": "^2.5.0"
+  "postcss": ">=8.5.18"
+  "fast-uri": "^4.2.3"
+  "find-my-way": ">=9.7.0"
+  "qs": ">=6.16.0"
+  "socket.io-parser": ">=4.2.7"
+  "sharp": ">=0.35.5"
+  "mysql2": ">=3.23.1"
+  "nanoid@<4": "^3.3.18"
+  "valibot": ">=1.4.2"
+  "engine.io": ">=6.6.10"
+  "source-map-js": ">=1.2.2"
+  "proxy-addr": ">=2.0.8"
+  "follow-redirects": "^1.16.1"
+  "dompurify": "^3.4.17"
+  "body-parser": "^2.4.0"
+  "brace-expansion@<2": "^1.1.21"
+  "uuid@<11": "^11.1.1"
+  "deepmerge-ts": ">=8.0.0"
+  "brace-expansion@>=4": "^5.0.12"
+  "vite@>=7 <7.3.7": "7.3.7"
 allowBuilds:
-  '@prisma/client': true
-  '@prisma/engines': true
-  '@scarf/scarf': true
+  "@prisma/client": true
+  "@prisma/engines": true
+  "@scarf/scarf": true
   argon2: true
   msgpackr-extract: true
   prisma: true

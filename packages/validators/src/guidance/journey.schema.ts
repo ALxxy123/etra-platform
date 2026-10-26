@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { GUIDANCE_EVIDENCE_TYPES } from './catalog.schema.js';
 
+// Runtime URL exists in supported browsers and Node; this shared package intentionally has no DOM lib.
+declare const URL: { new(value: string): { protocol: string; username: string; password: string; hostname: string } };
+
 /**
  * التحدي الأساسي واعتماد الخطة — §05 (الخطوات ٦–٨)، §15–§18 من الوثيقة، وAC-03/05/06.
  *
@@ -59,6 +62,8 @@ export const guidanceEvidenceItemSchema = z
     /** رابط الدليل — أو `fileId` لملف مرفوع؛ واحد منهما. */
     url: guidanceEvidenceUrlSchema.optional(),
     fileId: z.string().uuid().optional(),
+    /** نتيجة لاب داخل إترا؛ يحلّها الخادم من المراجعة المحفوظة، لا من درجة العميل. */
+    guidanceLabAttemptId: z.string().uuid().optional(),
     commitSha: z
       .string()
       .trim()
@@ -66,9 +71,13 @@ export const guidanceEvidenceItemSchema = z
       .optional(),
     note: z.string().trim().max(500).optional(),
   })
+  .strict()
   .superRefine((item, ctx) => {
-    if (Boolean(item.url) === Boolean(item.fileId)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['url'], message: 'أضف رابطاً أو ارفع ملفاً — واحداً منهما' });
+    if ([item.url, item.fileId, item.guidanceLabAttemptId].filter(Boolean).length !== 1) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['url'], message: 'اختر دليلاً واحداً: رابط أو ملف أو نتيجة لاب مراجَعة' });
+    }
+    if (item.guidanceLabAttemptId && item.type !== 'LAB_RESULT') {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['guidanceLabAttemptId'], message: 'نتيجة اللاب الداخلية لنوع «نتيجة لاب» فقط' });
     }
     if (item.fileId && (GUIDANCE_LINK_ONLY_EVIDENCE as readonly string[]).includes(item.type)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['fileId'], message: 'هذا النوع يُثبَت برابط لا بملف' });
@@ -88,6 +97,20 @@ export interface GuidanceEvidenceFileRef {
   sha256: string;
 }
 
+/** مرجع ثابت لنسخة تسليم اللاب ومراجعتها؛ حقول ينشئها الخادم وحده. */
+export interface GuidanceLabEvidenceRef {
+  attemptId: string;
+  labId: string;
+  enrollmentId: string;
+  labVersion: number;
+  title: string;
+  artifactHash: string;
+  score: number;
+  reviewedAt: string;
+  reviewedById: string;
+  review: unknown;
+}
+
 /** الدليل كما يُحفظ في التسليم ويُعرض: رابط، أو ملف بلقطته. */
 export interface GuidanceStoredEvidence {
   type: GuidanceEvidenceItem['type'];
@@ -95,6 +118,7 @@ export interface GuidanceStoredEvidence {
   commitSha?: string;
   note?: string;
   file?: GuidanceEvidenceFileRef;
+  lab?: GuidanceLabEvidenceRef;
 }
 
 export const submitGuidanceBaselineSchema = z.object({

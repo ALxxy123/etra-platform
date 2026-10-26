@@ -493,7 +493,7 @@ describe('HSTS صريحة', () => {
 describe('قائمتا frame-src وworker-src مبرَّرتان ومحصورتان', () => {
   const html = () => buildHtmlDirectives(PROD_ENV, { scripts: [], styles: [] });
 
-  it('frame-src: الأصل، وblob لمعاينة PDF للأدمن، وسلسلة الدفع، والفيديو — لا غير', () => {
+  it('frame-src: الأصول المحددة للدفع والفيديو ومعاينات اللابات الاختيارية', () => {
     expect([...(html()['frame-src'] ?? [])].sort()).toEqual(
       [
         "'self'",
@@ -509,6 +509,10 @@ describe('قائمتا frame-src وworker-src مبرَّرتان ومحصورت�
         // مشغّل YouTube (النطاقان معاً — انظر الشرح في resolveCspHosts).
         'https://www.youtube.com',
         'https://www.youtube-nocookie.com',
+        // Lab previews load only after explicit user consent; exact pinned origins, no wildcard.
+        'https://2-19-8-sandpack.codesandbox.io',
+        'https://embed.figma.com',
+        'https://www.figma.com',
       ].sort(),
     );
   });

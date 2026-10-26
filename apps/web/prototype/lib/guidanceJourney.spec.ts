@@ -5,6 +5,7 @@ import {
   evidenceFileIssue,
   evidencePayload,
   fileSizeText,
+  guidanceLabEvidencePath,
   loadText,
   lockedInPlan,
   moveItem,
@@ -24,7 +25,22 @@ const t = (id: string, position: number, levelPosition: number | null, isRequire
 const template = [t('m1', 1, 1), t('m2', 2, 1, false), t('m3', 3, 2)]
 const item = (milestoneId: string) => ({ milestoneId, targetWeek: '', note: '' })
 
+describe('lab evidence dashboard navigation', () => {
+  it.each([
+    ['/student/guidance/milestones/one', '/student/guidance/labs?attemptId=attempt-1'],
+    ['/mentor/guidance/reviews/one', '/mentor/guidance/labs?attemptId=attempt-1&panel=reviews'],
+    ['/admin/guidance/enrollments/one', '/admin/guidance/labs?attemptId=attempt-1&panel=reviews'],
+  ])('keeps %s within its dashboard', (pathname, expected) => {
+    expect(guidanceLabEvidencePath(pathname, 'attempt-1')).toBe(expected)
+  })
+})
+
 describe('evidencePayload', () => {
+  it('يرسل معرّف النتيجة الداخلية وحده، ويهمله بعد تغيير نوع الدليل', () => {
+    const row = { type: 'LAB_RESULT' as const, url: 'https://old.example/result', commitSha: '', note: 'نتيجتي', file: null, guidanceLabAttemptId: 'lab-attempt' }
+    expect(evidencePayload([row])).toEqual([{ type: 'LAB_RESULT', guidanceLabAttemptId: 'lab-attempt', note: 'نتيجتي' }])
+    expect(evidencePayload([{ ...row, type: 'FILE' }])).toEqual([{ type: 'FILE', url: 'https://old.example/result', note: 'نتيجتي' }])
+  })
   it('الـcommit لنوعَي الكود وحدهما، والفارغ يُسقط', () => {
     expect(
       evidencePayload([

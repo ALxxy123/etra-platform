@@ -15,9 +15,24 @@ export type DatabaseConnection = {
 
 const PEM_MARKER = '-----BEGIN CERTIFICATE-----';
 
+/** Optional pg pool bound; URL connection_limit belongs to Prisma's old driver. */
+export function databasePoolMax(raw: string | undefined): number | undefined {
+  if (!raw?.trim()) return undefined;
+  const value = Number(raw);
+  if (
+    !/^\d+$/.test(raw.trim()) ||
+    !Number.isInteger(value) ||
+    value < 1 ||
+    value > 50
+  )
+    throw new Error('DATABASE_POOL_MAX must be an integer from 1 to 50');
+  return value;
+}
+
 function readCa(raw: string): string {
   const value = raw.trim();
-  if (value.includes(PEM_MARKER)) return value.endsWith('\n') ? value : `${value}\n`;
+  if (value.includes(PEM_MARKER))
+    return value.endsWith('\n') ? value : `${value}\n`;
   const decoded = Buffer.from(value, 'base64').toString('utf8');
   if (decoded.includes(PEM_MARKER)) return decoded;
   throw new Error('DATABASE_CA_CERT ليست شهادة PEM (ولا base64 منها)');

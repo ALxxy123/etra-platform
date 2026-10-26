@@ -5,10 +5,14 @@ import type {
   GuidancePackageTier,
   GuidanceTrackFamily,
   UpdateGuidanceMentorInput,
-} from '@etra/validators';
-import type { MentorForMatch } from './matching';
+  GuidanceMentorEligibility,
+  GuidanceMatchingRequirements,
+} from "@etra/validators";
+import type { MentorForMatch } from "./matching";
 
-export const GUIDANCE_MENTORING_REPOSITORY = Symbol('GUIDANCE_MENTORING_REPOSITORY');
+export const GUIDANCE_MENTORING_REPOSITORY = Symbol(
+  "GUIDANCE_MENTORING_REPOSITORY",
+);
 
 export interface MentorRecord {
   id: string;
@@ -21,6 +25,7 @@ export interface MentorRecord {
   maxActive: number;
   active: number;
   bio: string | null;
+  eligibility: GuidanceMentorEligibility | null;
 }
 
 export interface MentorCandidate {
@@ -40,6 +45,7 @@ export interface QueueRow {
 }
 
 export interface MatchSubject extends QueueRow {
+  levels: { key: string; title: string }[];
   /** آخر تقرير مجاني للطالب في هذا المسار — للأدمن قبل التعيين. */
   brief: {
     createdAt: Date;
@@ -63,14 +69,14 @@ export type AssignResult =
   | {
       ok: false;
       reason:
-        | 'NOT_FOUND'
-        | 'NOT_ASSIGNABLE'
-        | 'MENTOR_UNAVAILABLE'
-        | 'FULL'
-        | 'SAME_MENTOR'
-        | 'STALE'
-        | 'CONFLICT'
-        | 'INELIGIBLE';
+        | "NOT_FOUND"
+        | "NOT_ASSIGNABLE"
+        | "MENTOR_UNAVAILABLE"
+        | "FULL"
+        | "SAME_MENTOR"
+        | "STALE"
+        | "CONFLICT"
+        | "INELIGIBLE";
     };
 
 export interface MentorStudentRow {
@@ -95,12 +101,14 @@ export interface GuidanceMentoringRepository {
   createMentor(
     input: CreateGuidanceMentorInput,
     actorId: string,
-  ): Promise<MentorRecord | 'EXISTS' | 'NOT_MENTOR' | 'UNKNOWN_TRACK'>;
+  ): Promise<MentorRecord | "EXISTS" | "NOT_MENTOR" | "UNKNOWN_TRACK">;
   updateMentor(
     id: string,
     input: UpdateGuidanceMentorInput,
     actorId: string,
-  ): Promise<MentorRecord | 'NOT_FOUND' | 'UNKNOWN_TRACK' | 'CAPACITY_OCCUPIED'>;
+  ): Promise<
+    MentorRecord | "NOT_FOUND" | "UNKNOWN_TRACK" | "CAPACITY_OCCUPIED"
+  >;
 
   matchingQueue(): Promise<QueueRow[]>;
   matchSubject(enrollmentId: string): Promise<MatchSubject | null>;
@@ -112,6 +120,7 @@ export interface GuidanceMentoringRepository {
     replaceMentorId: string | null;
     reason: string;
     actorId: string;
+    requirements: GuidanceMatchingRequirements;
   }): Promise<AssignResult>;
 
   mentorStudents(mentorUserId: string): Promise<MentorStudentRow[]>;

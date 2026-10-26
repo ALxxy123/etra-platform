@@ -38,7 +38,7 @@ const REFUSALS: Record<string, () => Error> = {
   NO_ATTEMPTS: () => new ConflictException('استُنفدت محاولات هذه المرحلة — يحدّد مرشدك معك الخطوة التالية'),
   APPEAL_OPEN: () => new ConflictException('اعتراضك على المراجعة الأخيرة قيد البتّ — انتظر نتيجته قبل تسليم جديد'),
   BAD_EVIDENCE: () => new UnprocessableEntityException('نوع الدليل غير مقبول في هذه المرحلة'),
-  BAD_FILE: () => new UnprocessableEntityException('ملف الدليل غير موجود أو استُعمل في تسليم سابق — ارفعه من جديد'),
+  BAD_FILE: () => new UnprocessableEntityException('الدليل غير صالح: أعد رفع الملف أو اختر نتيجة لاب ناجحة راجعها مرشدك في الاشتراك نفسه'),
   NOT_REVIEWABLE: () => new ConflictException('هذا التسليم لا ينتظر مراجعة'),
   NOT_NEEDED: () => new ConflictException('تُمنح المحاولة الإضافية بعد استنفاد المحاولات وطلب تعديل قائم'),
   NOT_APPEALABLE: () => new ConflictException('يُعترض مرة واحدة على آخر مراجعة طلبت تعديلاً'),

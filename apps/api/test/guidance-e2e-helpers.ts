@@ -14,6 +14,18 @@ type Http = () => request.Agent;
 
 export const auth = (req: request.Test, token: string) => req.set('Authorization', `Bearer ${token}`);
 
+/** Explicit synthetic operational declarations; production never gets inferred defaults. */
+export const MENTOR_REQUIREMENTS = { language: 'ar' as const, levelKey: 'L1' };
+export function verifiedMentorEligibility(trackIds: string[], levelKeys = ['L1']) {
+  return {
+    languages: ['ar' as const],
+    tracks: trackIds.map((trackId) => ({ trackId, levelKeys })),
+    weeklyMinutes: 600,
+    availableUntil: new Date(Date.now() + 30 * 86400_000).toISOString(),
+    verificationNote: 'إقرار أهلية وتوفر مصطنع لحساب اختبار محلي',
+  };
+}
+
 /** يسجّل حساباً ويرقّيه للدور المطلوب ثم يدخل من جديد — الرمز يحمل الدور وقت إصداره. */
 export async function accountAs(
   http: Http,

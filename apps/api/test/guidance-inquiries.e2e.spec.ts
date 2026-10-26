@@ -1,3 +1,4 @@
+import { verifiedMentorEligibility, MENTOR_REQUIREMENTS } from './guidance-e2e-helpers';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -64,7 +65,7 @@ describeE2E('أسئلة الطالب لمرشده ومستوى الخدمة (e2e
     const account = await seededAccount(app, prisma, `${name}@gq.test`, 'STUDENT', `طالب ${name}`);
     const e = await paidEnrollment(http, prisma, account.token, packageId, trackId);
     await auth(http().post(`/api/guidance/admin/enrollments/${e.enrollmentId}/assign`), admin)
-      .send({ mentorId: mentor.guidanceId, replaceMentorId: null, reason: 'مؤهَّل للمسار وسعته تسمح' })
+      .send({ mentorId: mentor.guidanceId, replaceMentorId: null, reason: 'مؤهَّل للمسار وسعته تسمح', requirements: MENTOR_REQUIREMENTS })
       .expect(200);
     return { ...account, ...e };
   }
@@ -142,7 +143,7 @@ describeE2E('أسئلة الطالب لمرشده ومستوى الخدمة (e2e
     };
     const m = await seededAccount(app, prisma, 'gq-mentor@ops.test', 'MENTOR', 'خالد مرشد الأسئلة');
     const res = await auth(http().post('/api/guidance/admin/mentors'), admin)
-      .send({ userId: m.id, families: ['PROGRAMMING'], trackIds: [trackId], maxActive: 30 })
+      .send({ userId: m.id, families: ['PROGRAMMING'], trackIds: [trackId], maxActive: 30, eligibility: verifiedMentorEligibility([trackId]) })
       .expect(201);
     mentor = { ...m, guidanceId: unwrap<{ id: string }>(res.body).id };
     other = await seededAccount(app, prisma, 'gq-other@ops.test', 'MENTOR', 'مرشد آخر');

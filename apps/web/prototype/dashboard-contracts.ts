@@ -1,9 +1,5 @@
 export type DashboardRole =
-  | "STUDENT"
-  | "MENTOR"
-  | "AMBASSADOR"
-  | "ADMIN"
-  | "FINANCE";
+  "STUDENT" | "MENTOR" | "AMBASSADOR" | "ADMIN" | "FINANCE";
 
 export type DashboardContract = {
   route: string;
@@ -45,10 +41,79 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
   { route: "/mentor/guidance", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceDashboard.tsx", reads: ["/guidance/mentor/dashboard"], writes: [] },
   { route: "/mentor/guidance/students", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceMentoring.tsx", reads: ["/guidance/mentor/students"], writes: [] },
   {
+    route: "/student/network-labs",
+    role: "STUDENT",
+    source: "apps/web/prototype/pages/networkLabs.tsx",
+    reads: ["/network-labs/catalog", "/network-labs/attempts"],
+    writes: [
+      "/network-labs/attempts",
+      "/network-labs/attempts/:id/commands",
+      "/network-labs/attempts/:id/submit",
+    ],
+  },
+  {
+    route: "/student/guidance/labs",
+    role: "STUDENT",
+    source: "apps/web/prototype/pages/labs/StudentLabs.tsx",
+    reads: ["/guidance-labs/catalog", "/guidance-labs/attempts"],
+    writes: [
+      "/guidance-labs/attempts",
+      "/guidance-labs/attempts/:id",
+      "/guidance-labs/attempts/:id/submit",
+      "/guidance-labs/attempts/:id/archive",
+      "/guidance-labs/attempts/:id/revise",
+    ],
+  },
+  {
+    route: "/student/guidance/playground",
+    role: "STUDENT",
+    source: "apps/web/prototype/pages/labs/IntegratedPlayground.tsx",
+    reads: [],
+    writes: [],
+  },
+  ...(["mentor", "admin"] as const).flatMap((role) => [
+    {
+      route: `/${role}/guidance/network-labs`,
+      role: role.toUpperCase() as DashboardRole,
+      source: "apps/web/prototype/pages/networkLabStudio.tsx",
+      reads: [
+        "/network-labs/studio/access",
+        "/network-labs/studio/templates",
+        "/network-labs/studio/tracks/:id/labs",
+      ],
+      writes: [
+        "/network-labs/studio/tracks/:id/labs",
+        "/network-labs/studio/labs/:id",
+        "/network-labs/studio/labs/:id/publish",
+      ],
+    },
+    {
+      route: `/${role}/guidance/labs`,
+      role: role.toUpperCase() as DashboardRole,
+      source: "apps/web/prototype/pages/labs/MentorLabs.tsx",
+      reads: [
+        "/guidance-labs/studio/access",
+        "/guidance-labs/studio/templates",
+        "/guidance-labs/studio/reviews",
+      ],
+      writes: [
+        "/guidance-labs/studio/tracks/:id/labs",
+        "/guidance-labs/studio/labs/:id",
+        "/guidance-labs/studio/labs/:id/publish",
+        "/guidance-labs/studio/reviews/:id",
+      ],
+    },
+  ]),
+  {
     route: "/student",
     role: "STUDENT",
     source: "apps/web/prototype/pages/studentScreens.tsx",
-    reads: ["/enrollments/my-courses", "/assignments/mine", "/notifications", "/certificates/mine"],
+    reads: [
+      "/enrollments/my-courses",
+      "/assignments/mine",
+      "/notifications",
+      "/certificates/mine",
+    ],
     writes: [],
   },
   {
@@ -193,7 +258,12 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/student/portfolio",
     role: "STUDENT",
     source: "apps/web/prototype/pages/StudentPortfolio.tsx",
-    reads: ["/enrollments/my-courses", "/assignments/mine", "/assignments?courseId=:courseId", "/certificates/mine"],
+    reads: [
+      "/enrollments/my-courses",
+      "/assignments/mine",
+      "/assignments?courseId=:courseId",
+      "/certificates/mine",
+    ],
     writes: [],
   },
   {
@@ -232,8 +302,16 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/student/chat/:conversationId",
     role: "STUDENT",
     source: "apps/web/prototype/pages/collaborationScreens.tsx",
-    reads: ["/chat/conversations", "/chat/conversations/:id/messages", "/chat/contacts"],
-    writes: ["/chat/conversations", "/chat/conversations/:id/messages", "/chat/conversations/:id/read"],
+    reads: [
+      "/chat/conversations",
+      "/chat/conversations/:id/messages",
+      "/chat/contacts",
+    ],
+    writes: [
+      "/chat/conversations",
+      "/chat/conversations/:id/messages",
+      "/chat/conversations/:id/read",
+    ],
   },
   {
     route: "/student/notifications",
@@ -294,14 +372,20 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     role: "MENTOR",
     source: "apps/web/prototype/pages/collaborationScreens.tsx",
     reads: ["/chat/conversations"],
-    writes: ["/chat/conversations/:id/messages", "/chat/conversations/:id/read"],
+    writes: [
+      "/chat/conversations/:id/messages",
+      "/chat/conversations/:id/read",
+    ],
   },
   {
     route: "/mentor/chat/:conversationId",
     role: "MENTOR",
     source: "apps/web/prototype/pages/collaborationScreens.tsx",
     reads: ["/chat/conversations", "/chat/conversations/:id/messages"],
-    writes: ["/chat/conversations/:id/messages", "/chat/conversations/:id/read"],
+    writes: [
+      "/chat/conversations/:id/messages",
+      "/chat/conversations/:id/read",
+    ],
   },
   {
     route: "/mentor/content",
@@ -421,7 +505,10 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/mentor/certificates",
     role: "MENTOR",
     source: "apps/web/prototype/pages/mentorScreens.tsx",
-    reads: ["/courses/bootcamps/mentor/list", "/courses/bootcamps/:id/participants"],
+    reads: [
+      "/courses/bootcamps/mentor/list",
+      "/courses/bootcamps/:id/participants",
+    ],
     writes: ["/certificates/admin/issue"],
   },
   {
@@ -467,7 +554,13 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/ambassador/earnings",
     role: "AMBASSADOR",
     source: "apps/web/prototype/pages/ambassadorCenter.tsx",
-    reads: ["/ambassadors/me", "/ambassadors/dashboard", "/ambassadors/sales", "/ambassadors/monthly-earnings", "/ambassadors/earnings"],
+    reads: [
+      "/ambassadors/me",
+      "/ambassadors/dashboard",
+      "/ambassadors/sales",
+      "/ambassadors/monthly-earnings",
+      "/ambassadors/earnings",
+    ],
     writes: ["/ambassadors/payouts"],
   },
   {
@@ -482,14 +575,22 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     role: "STUDENT",
     source: "apps/web/prototype/pages/ambassadorCenter.tsx",
     reads: ["/ambassadors/me", "/ambassadors/dashboard"],
-    writes: ["/ambassadors/applications", "/ambassadors/payouts", "/ambassadors/bank-details"],
+    writes: [
+      "/ambassadors/applications",
+      "/ambassadors/payouts",
+      "/ambassadors/bank-details",
+    ],
   },
   {
     route: "/mentor/ambassador",
     role: "MENTOR",
     source: "apps/web/prototype/pages/ambassadorCenter.tsx",
     reads: ["/ambassadors/me", "/ambassadors/dashboard"],
-    writes: ["/ambassadors/applications", "/ambassadors/payouts", "/ambassadors/bank-details"],
+    writes: [
+      "/ambassadors/applications",
+      "/ambassadors/payouts",
+      "/ambassadors/bank-details",
+    ],
   },
   {
     route: "/admin",
@@ -682,7 +783,13 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     role: "ADMIN",
     source: "apps/web/prototype/pages/admin/AdminTracks.tsx",
     reads: ["/courses/admin", "/categories"],
-    writes: ["/courses", "/courses/:id", "/partners", "/storage/image/upload", "/storage/product-image/upload"],
+    writes: [
+      "/courses",
+      "/courses/:id",
+      "/partners",
+      "/storage/image/upload",
+      "/storage/product-image/upload",
+    ],
   },
   {
     route: "/admin/bootcamps",
@@ -763,13 +870,21 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     role: "ADMIN",
     source: "apps/web/prototype/pages/guidance/adminGuidanceQuestions.tsx",
     reads: ["/guidance/admin/questions", "/guidance/admin/skills"],
-    writes: ["/guidance/admin/questions", "/guidance/admin/questions/:id", "/guidance/admin/questions/:id/archive"],
+    writes: [
+      "/guidance/admin/questions",
+      "/guidance/admin/questions/:id",
+      "/guidance/admin/questions/:id/archive",
+    ],
   },
   {
     route: "/admin/guidance/packages",
     role: "ADMIN",
     source: "apps/web/prototype/pages/guidance/adminGuidancePackages.tsx",
-    reads: ["/guidance/admin/packages", "/guidance/admin/capacity", "/guidance/admin/enrollments"],
+    reads: [
+      "/guidance/admin/packages",
+      "/guidance/admin/capacity",
+      "/guidance/admin/enrollments",
+    ],
     writes: [
       "/guidance/admin/packages",
       "/guidance/admin/packages/:id/versions",
@@ -784,7 +899,10 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/admin/guidance/intro",
     role: "ADMIN",
     source: "apps/web/prototype/pages/guidance/guidanceIntroStaff.tsx",
-    reads: ["/guidance/staff/intro/slots", "/guidance/staff/intro/bookings/:id"],
+    reads: [
+      "/guidance/staff/intro/slots",
+      "/guidance/staff/intro/bookings/:id",
+    ],
     writes: [
       "/guidance/staff/intro/slots",
       "/guidance/staff/intro/slots/:id/cancel",
@@ -795,7 +913,10 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/mentor/guidance/intro",
     role: "MENTOR",
     source: "apps/web/prototype/pages/guidance/guidanceIntroStaff.tsx",
-    reads: ["/guidance/staff/intro/slots", "/guidance/staff/intro/bookings/:id"],
+    reads: [
+      "/guidance/staff/intro/slots",
+      "/guidance/staff/intro/bookings/:id",
+    ],
     writes: [
       "/guidance/staff/intro/slots",
       "/guidance/staff/intro/slots/:id/cancel",
@@ -866,20 +987,28 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: ["/access-grants/admin", "/access-grants/admin/:id"],
   },
   {
-    route: "/admin/manual-payment", role: "ADMIN",
+    route: "/admin/manual-payment",
+    role: "ADMIN",
     source: "apps/web/prototype/pages/financeManualPayment.tsx",
-    reads: ["/payments/admin/manual/options"], writes: ["/payments/admin/manual"],
+    reads: ["/payments/admin/manual/options"],
+    writes: ["/payments/admin/manual"],
   },
   {
-    route: "/finance/access-grants", role: "FINANCE",
+    route: "/finance/access-grants",
+    role: "FINANCE",
     source: "apps/web/prototype/pages/adminAccessGrants.tsx",
-    reads: ["/access-grants/admin"], writes: [],
+    reads: ["/access-grants/admin"],
+    writes: [],
   },
   {
     route: "/finance",
     role: "FINANCE",
     source: "apps/web/prototype/pages/financePortal.tsx",
-    reads: ["/payments/admin/summary", "/payments/admin/page", "/payments/admin/:id/refund-context"],
+    reads: [
+      "/payments/admin/summary",
+      "/payments/admin/page",
+      "/payments/admin/:id/refund-context",
+    ],
     writes: ["/payments/admin/:id/refund"],
   },
   {
@@ -894,7 +1023,10 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     role: "ADMIN",
     source: "apps/web/prototype/pages/adminCertificates.tsx",
     reads: ["/certificates/admin"],
-    writes: ["/certificates/admin/:id/revoke", "/certificates/admin/:id/resend"],
+    writes: [
+      "/certificates/admin/:id/revoke",
+      "/certificates/admin/:id/resend",
+    ],
   },
   {
     route: "/admin/bootcamps/performance",
@@ -933,8 +1065,15 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/admin/bootcamps/:courseId/certificate-template",
     role: "ADMIN",
     source: "apps/web/prototype/pages/adminCertificateTemplate.tsx",
-    reads: ["/certificates/admin/templates/:courseId", "/courses/bootcamps/:id/participants"],
-    writes: ["/certificates/admin/templates/:courseId", "/certificates/admin/templates/:courseId/preview", "/certificates/admin/issue"],
+    reads: [
+      "/certificates/admin/templates/:courseId",
+      "/courses/bootcamps/:id/participants",
+    ],
+    writes: [
+      "/certificates/admin/templates/:courseId",
+      "/certificates/admin/templates/:courseId/preview",
+      "/certificates/admin/issue",
+    ],
   },
   {
     route: "/admin/ambassadors",

@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, rayan-KSA]
   pull_request:
-    branches: [main]
+    branches: [main, rayan-KSA]
 
 # أقلّ صلاحية: لا وظيفة هنا تكتب إلى المستودع. بلا هذا السطر يرث `GITHUB_TOKEN`
 # صلاحيات المستودع الافتراضية (قد تكون كتابة)، وأي تبعية مخترَقة تعمل بها.
@@ -16,9 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # لا يتصل بقاعدة أثناء generate/build — قيمة وهمية تكفي لتحميل prisma.config.ts
-      DATABASE_URL: 'postgresql://ci:ci@localhost:5432/etra_ci?sslmode=disable'
-      NEXT_PUBLIC_API_URL: 'http://localhost:4000/api'
-      NEXT_PUBLIC_WS_URL: 'http://localhost:4000'
+      DATABASE_URL: "postgresql://ci:ci@localhost:5432/etra_ci?sslmode=disable"
+      NEXT_PUBLIC_API_URL: "http://localhost:4000/api"
+      NEXT_PUBLIC_WS_URL: "http://localhost:4000"
     steps:
       - uses: actions/checkout@v4
 
@@ -29,7 +29,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version-file: '.nvmrc'
+          node-version-file: ".nvmrc"
           cache: pnpm
 
       - name: Install
@@ -64,6 +64,9 @@ jobs:
       - name: Build Web
         run: pnpm --filter @etra/web build
 
+      - name: Verify private lab client boundary
+        run: node scripts/verify-guidance-client-bundle.mjs
+
   # اختبارات تشغّل تطبيق Nest كاملاً فوق PostgreSQL حقيقي: HTTP → حراس →
   # تحقق zod → خدمات → SQL. تُتخطّى في `build-and-test` لغياب قاعدة، فتبقى
   # أثمن تغطية عندنا بلا حارس. هنا تعمل في كل دفعة.
@@ -93,13 +96,13 @@ jobs:
           --health-retries 10
 
     env:
-      TEST_DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/etra_test'
+      TEST_DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/etra_test"
       # يقرأه prisma.config.ts عند `generate`؛ الاختبارات تمرّر رابطها صراحةً.
-      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/etra_test'
+      DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/etra_test"
       # ملفات e2e تتخطّى نفسها بلا قاعدة — مقصودٌ محلياً، وخطأ إعداد هنا. بهذا
       # يفشل كل ملف إن ضاع `TEST_DATABASE_URL` بدل أن تمرّ ٢٤٥ حالة «خضراء»
       # وهي لم تعمل (`apps/api/test/e2e-setup.ts`).
-      REQUIRE_E2E_DATABASE: '1'
+      REQUIRE_E2E_DATABASE: "1"
 
     steps:
       - uses: actions/checkout@v4
@@ -111,7 +114,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version-file: '.nvmrc'
+          node-version-file: ".nvmrc"
           cache: pnpm
 
       - name: Install
@@ -142,7 +145,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version-file: '.nvmrc'
+          node-version-file: ".nvmrc"
           cache: pnpm
 
       - name: Install
@@ -189,7 +192,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version-file: '.nvmrc'
+          node-version-file: ".nvmrc"
           cache: pnpm
 
       - name: Install

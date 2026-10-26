@@ -7,6 +7,7 @@ import {
   type GuidanceEnrollmentStatus,
   type GuidanceEvidenceType,
   type GuidancePlanStatus,
+  type GuidanceStoredEvidence,
 } from '@etra/validators'
 
 /**
@@ -15,7 +16,7 @@ import {
  */
 
 /** صفّ دليل في نموذج التسليم: رابط يكتبه الطالب، أو ملف رفعه (`file`) — واحد منهما. */
-export type EvidenceRow = { type: GuidanceEvidenceType; url: string; commitSha: string; note: string; file: GuidanceEvidenceFileRef | null }
+export type EvidenceRow = { type: GuidanceEvidenceType; url: string; commitSha: string; note: string; file: GuidanceEvidenceFileRef | null; guidanceLabAttemptId?: string }
 
 export type ReviewView = {
   decision: string
@@ -31,7 +32,7 @@ export type ReviewView = {
 export type SubmissionView = {
   id: string
   attempt: number
-  evidence: { type: GuidanceEvidenceType; url?: string; commitSha?: string; note?: string; file?: GuidanceEvidenceFileRef }[]
+  evidence: GuidanceStoredEvidence[]
   note: string | null
   status: 'SUBMITTED' | 'REVIEWED'
   submittedAt: string
@@ -147,10 +148,18 @@ export function fileSizeText(bytes: number): string {
 export function evidencePayload(rows: EvidenceRow[]) {
   return rows.map((r) => ({
     type: r.type,
-    ...(r.file && acceptsFile(r.type) ? { fileId: r.file.id } : { url: r.url.trim() }),
+      ...(r.type === 'LAB_RESULT' && r.guidanceLabAttemptId
+        ? { guidanceLabAttemptId: r.guidanceLabAttemptId }
+        : r.file && acceptsFile(r.type) ? { fileId: r.file.id } : { url: r.url.trim() }),
     ...(needsCommit(r.type) && r.commitSha.trim() ? { commitSha: r.commitSha.trim() } : {}),
     ...(r.note.trim() ? { note: r.note.trim() } : {}),
   }))
+}
+
+/** Keep evidence navigation inside the viewer's dashboard; the destination still authorizes access. */
+export function guidanceLabEvidencePath(pathname: string, attemptId: string): string {
+  const section = /^\/admin(?:\/|$)/.test(pathname) ? 'admin' : /^\/mentor(?:\/|$)/.test(pathname) ? 'mentor' : 'student'
+  return `/${section}/guidance/labs?attemptId=${encodeURIComponent(attemptId)}${section === 'student' ? '' : '&panel=reviews'}`
 }
 
 export function levelTitle(levels: LevelView[], key: string | null): string {

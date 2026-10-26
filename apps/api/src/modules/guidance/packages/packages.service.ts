@@ -7,13 +7,15 @@ import {
 } from '@nestjs/common';
 import {
   effectivePackagePrice,
+  GUIDANCE_LAB_POLICY,
+  hasGuidanceWorkspaceAccess,
   type CreateGuidancePackageInput,
   type GuidanceEnrollmentStatus,
   type GuidancePackageVersionContent,
   type UpdateGuidancePackageInput,
 } from '@etra/validators';
 import { NotificationsService } from '../../notifications/notifications.service';
-import { displayEntitlements, publishIssues, seatState } from './package-rules';
+import { displayEntitlements, packageSaleAvailable, publishIssues, seatState } from './package-rules';
 import {
   GUIDANCE_PACKAGES_REPOSITORY,
   type GuidancePackagesRepository,
@@ -106,7 +108,9 @@ export class GuidancePackagesService {
   async publish(actorId: string, versionId: string) {
     const version = await this.repo.findVersion(versionId);
     if (!version || version.status !== 'DRAFT') throw new ConflictException('لا مسودة بهذا المعرّف');
-    const issues = this.issuesOf(version);
+    const pkg = await this.repo.findPackage(version.packageId);
+    if (!pkg || pkg.archivedAt) throw new NotFoundException('الباقة غير موجودة أو مؤرشفة');
+    const issues = this.issuesOf(version, pkg.tier);
     if (issues.length > 0) {
       throw new UnprocessableEntityException({ message: 'الإصدار لا يصلح للبيع بعد', issues });
     }
@@ -130,7 +134,8 @@ export class GuidancePackagesService {
   async plans() {
     const [packages, tracks] = await Promise.all([this.repo.listOnSale(), this.repo.trackSeats(new Date())]);
     return {
-      packages: packages.map((pkg) => {
+      labPolicy: GUIDANCE_LAB_POLICY,
+      packages: packages.filter((pkg) => packageSaleAvailable(pkg.tier, pkg.version.entitlements)).map((pkg) => {
         const trackPrices = Object.fromEntries(
           tracks.map((t) => [t.id, effectivePackagePrice(pkg.version.price, pkg.version.domainPrices, t.family)]),
         );
@@ -149,6 +154,7 @@ export class GuidancePackagesService {
           summary: pkg.version.summary,
           outcome: pkg.version.outcome,
           entitlements: displayEntitlements(pkg.version.entitlements),
+          requiresLabPolicyAcceptance: hasGuidanceWorkspaceAccess(pkg.version.entitlements),
         };
       }),
       tracks: tracks.map((t) => ({ id: t.id, slug: t.slug, title: t.title, family: t.family, seats: seatState(t.capacity, t.used) })),
@@ -198,8 +204,8 @@ export class GuidancePackagesService {
   }
 
   /** نواقص النشر: قواعد الاستحقاقات، ونصّ المسودة الأولى إن لم يُستبدل. */
-  private issuesOf(version: PackageVersionRecord): string[] {
-    const issues = publishIssues(asContent(version));
+  private issuesOf(version: PackageVersionRecord, tier?: PackageRecord['tier']): string[] {
+    const issues = publishIssues(asContent(version), tier);
     if (version.summary === FIRST_DRAFT.summary || version.outcome === FIRST_DRAFT.outcome) {
       issues.push('اكتب ما تقدّمه الباقة ومخرجها بدل النص المبدئي');
     }
@@ -211,7 +217,7 @@ export class GuidancePackagesService {
       ...pkg,
       versions: pkg.versions.map((v) => ({
         ...v,
-        issues: v.status === 'DRAFT' ? this.issuesOf(v) : [],
+        issues: v.status === 'DRAFT' ? this.issuesOf(v, pkg.tier) : [],
       })),
     };
   }

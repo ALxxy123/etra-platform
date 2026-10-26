@@ -2,10 +2,12 @@ import {
   GUIDANCE_ENTITLEMENTS,
   guidanceEntitlementListSchema,
   isEntitlementAvailable,
+  isGuidancePackageTierAvailable,
   type GuidanceEnrollmentStatus,
   type GuidanceEntitlement,
   type GuidanceEntitlementKey,
   type GuidancePackageVersionContent,
+  type GuidancePackageTier,
 } from '@etra/validators';
 
 /** الحالات التي تشغل مقعداً في المسار وتمنع اشتراكاً ثانياً فيه. */
@@ -29,8 +31,11 @@ export const PAID_LIVE_STATUSES = [
  * ما يمنع نشر إصدار باقة. النشر = عرضه للبيع، فالفحص هنا هو حارس AC-16:
  * لا تُنشر باقة تَعِد بميزة غير مفعّلة في الإصدار القابل للشراء.
  */
-export function publishIssues(content: GuidancePackageVersionContent): string[] {
+export function publishIssues(content: GuidancePackageVersionContent, tier?: GuidancePackageTier): string[] {
   const issues: string[] = [];
+  if (tier && !isGuidancePackageTierAvailable(tier)) {
+    issues.push('عرض Ultimate الكامل مؤجل حتى تفعيل الخدمات المهنية وطلب تغيير المرشد؛ لا يمكن نشره للبيع حالياً');
+  }
   const parsed = guidanceEntitlementListSchema.safeParse(content.entitlements);
   if (!parsed.success) {
     issues.push('الاستحقاقات غير صالحة');
@@ -45,7 +50,20 @@ export function publishIssues(content: GuidancePackageVersionContent): string[] 
   if (!sessions || sessions.value < 1) {
     issues.push('الباقة بلا جلسة إرشاد واحدة على الأقل');
   }
+  if (parsed.data.some((e) => e.key === 'labs.post_access_days' && e.value > 0)
+      && !parsed.data.some((e) => e.key === 'labs.workspace_access' && e.value === 1)) {
+    issues.push('الوصول الإضافي للابات يحتاج تفعيل مساحة اللابات في الباقة');
+  }
   return issues;
+}
+
+/** لا نخفي ميزة معطلة من عرض قديم ثم نبيع بقيته بصمت. */
+export function packageSaleAvailable(tier: GuidancePackageTier, entitlements: unknown): boolean {
+  const parsed = guidanceEntitlementListSchema.safeParse(entitlements);
+  return isGuidancePackageTierAvailable(tier) && parsed.success
+    && parsed.data.every((e) => e.value === 0 || isEntitlementAvailable(e.key))
+    && (!parsed.data.some((e) => e.key === 'labs.post_access_days' && e.value > 0)
+      || parsed.data.some((e) => e.key === 'labs.workspace_access' && e.value === 1));
 }
 
 export interface DisplayEntitlement {

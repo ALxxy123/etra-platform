@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
-import { databaseConnection } from '../database-tls';
+import { databaseConnection, databasePoolMax } from '../database-tls';
 import { poolLimits, TRANSACTION_DEFAULTS } from '../pool-config';
 
 /**
@@ -24,6 +24,11 @@ export class PrismaService
   private readonly logger = new Logger(PrismaService.name);
 
   constructor() {
+    const limits = poolLimits();
+    // Keep the platform pool/timeouts; accept the lab pilot alias only as a fallback.
+    const max = process.env.DB_POOL_MAX?.trim()
+      ? limits.max
+      : (databasePoolMax(process.env.DATABASE_POOL_MAX) ?? limits.max);
     super({
       omit: {
         enrollment: {
@@ -37,7 +42,8 @@ export class PrismaService
           process.env.DATABASE_URL,
           process.env.DATABASE_CA_CERT,
         ),
-        ...poolLimits(),
+        ...limits,
+        max,
         // يظهر في pg_stat_activity فيُعرف مصدر كل اتصال.
         application_name: 'etra-api',
       }),

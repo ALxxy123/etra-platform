@@ -8,6 +8,9 @@ import {
   GUIDANCE_TRACK_FAMILIES,
   GUIDANCE_TRACK_FAMILY_LABELS,
   GUIDANCE_ENROLLMENT_STATUS_LABELS,
+  GUIDANCE_LANGUAGES,
+  GUIDANCE_LANGUAGE_LABELS,
+  type GuidanceMatchingRequirements,
   type GuidanceMentorStatus,
   type GuidanceTrackFamily,
 } from "@etra/validators";
@@ -23,7 +26,10 @@ import { PageHeader } from "../../components/PageHeader/PageHeader";
 import { DashboardResourceState } from "../../components/ResourceState/ResourceState";
 import { backendErrorMessage } from "../../lib/backendClient";
 import { useBackendResource } from "../../lib/useBackendResource";
-import type { GuidanceTrackRow } from "../../lib/guidanceCatalogAdmin";
+import type {
+  GuidanceTrackRow,
+  GuidanceVersionDetail,
+} from "../../lib/guidanceCatalogAdmin";
 import {
   assignMentor,
   canAssign,
@@ -123,6 +129,11 @@ export function AdminGuidanceMentorsPage() {
                       "لم تُحدّد مسارات تخصصية"}
                   </p>
                   {m.bio ? <p>{m.bio}</p> : null}
+                  <p>
+                    {m.eligibility
+                      ? `أهلية موثقة حتى ${new Date(m.eligibility.availableUntil).toLocaleDateString("ar-SA", { timeZone: "Asia/Riyadh" })} · ${m.eligibility.languages.map((l) => GUIDANCE_LANGUAGE_LABELS[l]).join("، ")} · ${m.eligibility.weeklyMinutes.toLocaleString("ar-SA")} دقيقة أسبوعياً`
+                      : "الأهلية والتوفر لم يُوثّقا بعد؛ التعيينات الجديدة تتطلب استكمال الملف."}
+                  </p>
                 </Card>
               ))}
             </div>
@@ -155,6 +166,29 @@ function MentorEditor({
   );
   const [capacity, setCapacity] = useState(String(mentor?.maxActive ?? 5));
   const [bio, setBio] = useState(mentor?.bio ?? "");
+  const [verified, setVerified] = useState(!!mentor?.eligibility);
+  const [languages, setLanguages] = useState<("ar" | "en")[]>(
+    mentor?.eligibility?.languages ?? [],
+  );
+  const [levelKeys, setLevelKeys] = useState<Record<string, string[]>>(
+    Object.fromEntries(
+      mentor?.eligibility?.tracks.map((t) => [t.trackId, t.levelKeys]) ?? [],
+    ),
+  );
+  const [weeklyMinutes, setWeeklyMinutes] = useState(
+    String(mentor?.eligibility?.weeklyMinutes ?? ""),
+  );
+  const [availableUntil, setAvailableUntil] = useState(
+    mentor?.eligibility
+      ? new Date(mentor.eligibility.availableUntil).toLocaleDateString(
+          "en-CA",
+          { timeZone: "Asia/Riyadh" },
+        )
+      : "",
+  );
+  const [verificationNote, setVerificationNote] = useState(
+    mentor?.eligibility?.verificationNote ?? "",
+  );
   const [status, setStatus] = useState<GuidanceMentorStatus>(
     mentor?.status ?? "ACTIVE",
   );
@@ -174,7 +208,24 @@ function MentorEditor({
     }
   }
   async function save() {
-    const values = { families, trackIds, maxActive: Number(capacity), bio };
+    const values = {
+      families,
+      trackIds,
+      maxActive: Number(capacity),
+      bio,
+      eligibility: verified
+        ? {
+            languages,
+            tracks: trackIds.map((trackId) => ({
+              trackId,
+              levelKeys: levelKeys[trackId] ?? [],
+            })),
+            weeklyMinutes: Number(weeklyMinutes),
+            availableUntil: `${availableUntil}T23:59:59+03:00`,
+            verificationNote,
+          }
+        : null,
+    };
     const parsed = mentor
       ? updateGuidanceMentorSchema.safeParse({ ...values, status })
       : createGuidanceMentorSchema.safeParse({ ...values, userId });
@@ -251,7 +302,7 @@ function MentorEditor({
         ))}
       </fieldset>
       <fieldset>
-        <legend>المسارات المؤهّل لها تحديداً (اختياري)</legend>
+        <legend>المسارات المؤهّل لها تحديداً — مطلوبة للتعيين</legend>
         {tracks.map((t) => (
           <label key={t.id} style={{ display: "block" }}>
             <input
@@ -268,6 +319,83 @@ function MentorEditor({
             {t.title}
           </label>
         ))}
+      </fieldset>
+      <fieldset>
+        <legend>توثيق الأهلية والتوفر</legend>
+        <p>
+          راجع تخصص المرشد ومستواه ولغاته والوقت المتاح معه. الإقرار يُحفظ في
+          سجل التدقيق ولا يغيّر تعييناته القائمة.
+        </p>
+        <label>
+          <input
+            type="checkbox"
+            checked={verified}
+            onChange={(e) => setVerified(e.target.checked)}
+          />{" "}
+          وثّقت أهلية المرشد وتوفره
+        </label>
+        {verified ? (
+          <>
+            <fieldset>
+              <legend>لغات الإرشاد المؤكدة</legend>
+              {GUIDANCE_LANGUAGES.map((language) => (
+                <label key={language} style={{ display: "block" }}>
+                  <input
+                    type="checkbox"
+                    checked={languages.includes(language)}
+                    onChange={(e) =>
+                      setLanguages(
+                        e.target.checked
+                          ? [...languages, language]
+                          : languages.filter((l) => l !== language),
+                      )
+                    }
+                  />{" "}
+                  {GUIDANCE_LANGUAGE_LABELS[language]}
+                </label>
+              ))}
+            </fieldset>
+            {tracks
+              .filter((t) => trackIds.includes(t.id))
+              .map((track) => (
+                <MentorTrackLevels
+                  key={track.id}
+                  track={track}
+                  selected={levelKeys[track.id] ?? []}
+                  onChange={(keys) =>
+                    setLevelKeys((old) => ({ ...old, [track.id]: keys }))
+                  }
+                />
+              ))}
+            <InputField
+              id="mentor-weekly-minutes"
+              label="الدقائق المتاحة أسبوعياً للإرشاد"
+              type="number"
+              min={1}
+              max={10080}
+              value={weeklyMinutes}
+              onChange={(e) => setWeeklyMinutes(e.target.value)}
+              hint="وقت أكّده المرشد؛ لا يُستنتج من عدد طلابه."
+            />
+            <InputField
+              id="mentor-available-until"
+              label="التوفر مؤكد حتى (بتوقيت الرياض)"
+              type="date"
+              value={availableUntil}
+              onChange={(e) => setAvailableUntil(e.target.value)}
+              hint="بعد هذا التاريخ يلزم تحديث التوفر قبل أي تعيين جديد."
+            />
+            <TextAreaField
+              id="mentor-verification-note"
+              label="أساس التحقق من الأهلية والتوفر"
+              minLength={10}
+              maxLength={500}
+              value={verificationNote}
+              onChange={(e) => setVerificationNote(e.target.value)}
+              hint="وثّق مراجعة التخصص والمستويات واللغة والتوفر وأي تعارض مصالح معروف."
+            />
+          </>
+        ) : null}
       </fieldset>
       <InputField
         id="mentor-capacity"
@@ -313,6 +441,75 @@ function MentorEditor({
   );
 }
 
+function MentorTrackLevels({
+  track,
+  selected,
+  onChange,
+}: {
+  track: GuidanceTrackRow;
+  selected: string[];
+  onChange: (keys: string[]) => void;
+}) {
+  const version =
+    track.versions.find((v) => v.status === "PUBLISHED") ?? track.versions[0];
+  const resource = useBackendResource<GuidanceVersionDetail | null>({
+    path: version ? `/guidance/admin/versions/${version.id}` : null,
+    initial: null,
+    isEmpty: (value) => !value,
+    errorMessage: "تعذّر تحميل مستويات المسار.",
+  });
+  return (
+    <fieldset>
+      <legend>مستويات {track.title} المؤهّل لها</legend>
+      <DashboardResourceState
+        state={resource}
+        emptyTitle="أضف مستويات المسار أولاً"
+        onRetry={resource.retry}
+      >
+        {(value) =>
+          value ? (
+            <>
+              {value.content.levels.map((level) => (
+                <label key={level.key} style={{ display: "block" }}>
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(level.key)}
+                    onChange={(e) =>
+                      onChange(
+                        e.target.checked
+                          ? [...selected, level.key]
+                          : selected.filter((key) => key !== level.key),
+                      )
+                    }
+                  />{" "}
+                  {level.title}
+                </label>
+              ))}
+              {selected
+                .filter(
+                  (key) =>
+                    !value.content.levels.some((level) => level.key === key),
+                )
+                .map((key) => (
+                  <label key={key} style={{ display: "block" }}>
+                    <input
+                      type="checkbox"
+                      checked
+                      onChange={() =>
+                        onChange(selected.filter((v) => v !== key))
+                      }
+                    />{" "}
+                    مستوى من إصدار سابق: {key}
+                  </label>
+                ))}
+            </>
+          ) : null
+        }
+      </DashboardResourceState>
+    </fieldset>
+  );
+}
+
 export function AdminGuidanceMatchingPage() {
   const queue = useBackendResource<MatchingEnrollment[]>({
     path: "/guidance/admin/matching",
@@ -325,6 +522,8 @@ export function AdminGuidanceMatchingPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [language, setLanguage] = useState<"" | "ar" | "en">("");
+  const [levelKey, setLevelKey] = useState("");
   const request = useRef(0);
   const pendingAssignment = useRef<number | null>(null);
   const [searchParams] = useSearchParams();
@@ -345,7 +544,7 @@ export function AdminGuidanceMatchingPage() {
       request.current++;
     };
   }, [enrollmentId]);
-  async function open(id: string) {
+  async function open(id: string, requirements?: GuidanceMatchingRequirements) {
     const current = ++request.current;
     setBusy(true);
     setError(null);
@@ -353,8 +552,12 @@ export function AdminGuidanceMatchingPage() {
     setDetail(null);
     setReason("");
     try {
-      const next = await loadMatches(id);
-      if (current === request.current) setDetail(next);
+      const next = await loadMatches(id, requirements);
+      if (current === request.current) {
+        setDetail(next);
+        setLanguage(requirements?.language ?? "");
+        setLevelKey(requirements?.levelKey ?? "");
+      }
     } catch (err) {
       if (current === request.current)
         setError(backendErrorMessage(err, "تعذّر تحميل المرشحين."));
@@ -432,6 +635,55 @@ export function AdminGuidanceMatchingPage() {
               {detail.enrollment.package.name}
             </p>
             <BriefSummary brief={detail.enrollment.brief?.brief} />
+            <p>
+              أكّد لغة التواصل والمستوى مع الطالب. لا تُستنتج اللغة من اسم
+              الطالب أو من لغة الصفحة.
+            </p>
+            <SelectField
+              id="matching-language"
+              label="لغة الإرشاد المتفق عليها"
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as "" | "ar" | "en")}
+            >
+              <option value="">اختر بعد التأكيد مع الطالب</option>
+              {GUIDANCE_LANGUAGES.map((l) => (
+                <option key={l} value={l}>
+                  {GUIDANCE_LANGUAGE_LABELS[l]}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              id="matching-level"
+              label="مستوى المسار المطلوب"
+              value={levelKey}
+              onChange={(e) => setLevelKey(e.target.value)}
+            >
+              <option value="">اختر المستوى بعد مراجعة التقرير</option>
+              {detail.enrollment.levels.map((l) => (
+                <option key={l.key} value={l.key}>
+                  {l.title}
+                </option>
+              ))}
+            </SelectField>
+            <Button
+              variant="secondary"
+              disabled={busy || !language || !levelKey}
+              onClick={() => {
+                if (language && levelKey)
+                  void open(detail.enrollment.enrollmentId, {
+                    language,
+                    levelKey,
+                  });
+              }}
+            >
+              مراجعة الترشيحات بهذه المتطلبات
+            </Button>
+            {detail.requirements?.language !== language ||
+            detail.requirements?.levelKey !== levelKey ? (
+              <p role="status">
+                راجع الترشيحات بمتطلبات الطالب الحالية قبل اعتماد التعيين.
+              </p>
+            ) : null}
             <p>معايير غير مقاسة للمطابقة: {detail.unmeasured.join("، ")}.</p>
             <TextAreaField
               id="assignment-reason"
@@ -449,7 +701,12 @@ export function AdminGuidanceMatchingPage() {
               <Button
                 variant="secondary"
                 disabled={busy}
-                onClick={() => open(detail.enrollment.enrollmentId)}
+                onClick={() =>
+                  open(
+                    detail.enrollment.enrollmentId,
+                    detail.requirements ?? undefined,
+                  )
+                }
               >
                 تحديث الترشيحات والحالة
               </Button>
@@ -475,7 +732,15 @@ export function AdminGuidanceMatchingPage() {
                     <Button
                       variant="primary"
                       disabled={
-                        busy || !canAssign(detail.enrollment, c, reason)
+                        busy ||
+                        detail.requirements?.language !== language ||
+                        detail.requirements?.levelKey !== levelKey ||
+                        !canAssign(
+                          detail.enrollment,
+                          c,
+                          reason,
+                          detail.requirements,
+                        )
                       }
                       onClick={() => assign(c.mentorId)}
                     >
@@ -558,7 +823,11 @@ export function MentorGuidanceStudentsPage() {
                   </p>
                   <BriefSummary brief={s.brief?.brief} />
                   <div>
-                    <Button size="sm" variant="primary" to={`/mentor/guidance/students/${s.enrollmentId}`}>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      to={`/mentor/guidance/students/${s.enrollmentId}`}
+                    >
                       التحدي الأساسي والخطة
                     </Button>
                   </div>

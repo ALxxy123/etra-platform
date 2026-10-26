@@ -8,6 +8,7 @@ import {
   counterGrants,
   displayEntitlements,
   publishIssues,
+  packageSaleAvailable,
   seatState,
   settlementAction,
 } from './package-rules';
@@ -32,6 +33,8 @@ describe('publishIssues — حارس AC-16', () => {
 
   it.each([
     'labs.credit_limit',
+    'labs.concurrent_sessions',
+    'mentor.switch_requests',
     'career.mock_interview',
   ] as const)('%s غير مفعّل ⇒ لا نشر', (key) => {
     const issues = publishIssues({ ...base, entitlements: [...base.entitlements, { key, value: 1 }] });
@@ -44,6 +47,23 @@ describe('publishIssues — حارس AC-16', () => {
       entitlements: base.entitlements.filter((e) => e.key !== 'mentor.sessions.total'),
     });
     expect(issues).toContain('الباقة بلا جلسة إرشاد واحدة على الأقل');
+  });
+
+  it('مساحة اللاب متاحة دون بيع حوسبة وهمية، والوصول الإضافي يحتاجها', () => {
+    expect(publishIssues({ ...base, entitlements: [...base.entitlements,
+      { key: 'labs.workspace_access', value: 1 }, { key: 'labs.post_access_days', value: 30 },
+    ] })).toEqual([]);
+    expect(publishIssues({ ...base, entitlements: [...base.entitlements,
+      { key: 'labs.post_access_days', value: 30 },
+    ] }).join(' ')).toContain('يحتاج تفعيل مساحة اللابات');
+  });
+
+  it('عرض Ultimate الكامل لا يُنشر قبل خدماته ولا يُباع من نسخة قديمة', () => {
+    expect(publishIssues(base, 'ULTIMATE').join(' ')).toContain('Ultimate');
+    expect(packageSaleAvailable('ULTIMATE', base.entitlements)).toBe(false);
+    expect(packageSaleAvailable('BASIC', base.entitlements)).toBe(true);
+    expect(packageSaleAvailable('PRO', [...base.entitlements, { key: 'career.mock_interview', value: 1 }])).toBe(false);
+    expect(packageSaleAvailable('PRO', [{ key: 'unknown', value: 1 }])).toBe(false);
   });
 });
 

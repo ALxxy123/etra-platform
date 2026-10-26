@@ -7,6 +7,7 @@ import { MailService } from '../mail/mail.service';
 import { lifecycleEmail } from '../mail/lifecycle.templates';
 import { isActiveEnrollment } from '../enrollments/enrollment-active';
 import { GuidanceAvailabilityService } from '../guidance/core/guidance-availability.service';
+import { isCurrentSessionReminder, sessionReminderMetadata } from '../guidance/sessions/session-reminder-validity';
 import { lastLearningActivity } from './lifecycle.activity';
 import {
   DAY,
@@ -269,6 +270,12 @@ export class LifecycleDispatcher {
     if (rule?.enabled === false) return 'القاعدة موقوفة من الإدارة';
     // مفتاح إيقاف الإرشاد عام: رسالة جُدولت قبل إطفائه لا تخرج بعده.
     if (message.kind.startsWith('guidance_') && !(await this.guidance?.isAvailable())) return 'إرشاد إترا غير متاح';
+    if (message.kind === 'guidance_update' && 'guidanceSessionReminder' in data) {
+      const reminder = sessionReminderMetadata(data.guidanceSessionReminder);
+      if (!reminder || !(await isCurrentSessionReminder(this.prisma, reminder, message.userId, now))) {
+        return 'تغيّرت جلسة الإرشاد أو لم تعد متاحة — أُلغي التذكير القديم';
+      }
+    }
 
     if (message.enrollmentId) {
       const reason = await this.enrollmentExclusion(message, data, now);

@@ -195,7 +195,9 @@ export async function ensureFreshSession(): Promise<boolean> {
 
 /** انتهت الجلسة نهائياً: تنظيف وتحويل لصفحة الدخول مع حفظ الوجهة. */
 function expireSession(): never {
-  logoutEtraSession()
+  // Recoverable, user-scoped lab work survives an expired login. Explicit logout
+  // still removes that account's local drafts on shared computers.
+  logoutEtraSession({ preserveLabDrafts: true })
   const here = `${window.location.pathname}${window.location.search}`
   const inDashboard = /^\/(student|mentor|admin|ambassador)(\/|$)/.test(here)
   const target = inDashboard

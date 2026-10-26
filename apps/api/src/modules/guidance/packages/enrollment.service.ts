@@ -1,4 +1,4 @@
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import {
   GUIDANCE_ENTITLEMENTS,
   type GuidanceCheckoutInput,
@@ -19,6 +19,7 @@ const CHECKOUT_REFUSALS = {
   TRACK_FULL: () => new ConflictException('اكتملت مقاعد هذا المسار حالياً — انضم لقائمة الانتظار'),
   TRACK_UNAVAILABLE: () => new NotFoundException('المسار غير متاح للاشتراك'),
   PACKAGE_UNAVAILABLE: () => new NotFoundException('الباقة غير متاحة للاشتراك'),
+  LAB_POLICY_REQUIRED: () => new UnprocessableEntityException('اقرأ حدود تنفيذ اللابات ووافق عليها قبل بدء الدفع'),
 } as const;
 
 /**
@@ -41,6 +42,7 @@ export class GuidanceEnrollmentService {
       trackId: input.trackId,
       packageId: input.packageId,
       checkoutKey: input.checkoutKey,
+      labPolicyVersion: input.labPolicyVersion,
       holdUntil: new Date(now.getTime() + holdMinutes * 60_000),
       now,
     });

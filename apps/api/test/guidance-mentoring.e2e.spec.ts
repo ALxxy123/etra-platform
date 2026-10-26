@@ -20,6 +20,8 @@ import {
   seededAccount,
   setGuidanceEnabled,
   stubStreamPay,
+  verifiedMentorEligibility,
+  MENTOR_REQUIREMENTS,
 } from './guidance-e2e-helpers';
 import {
   GUIDANCE_MENTORING_REPOSITORY,
@@ -73,18 +75,20 @@ describeE2E('مرشدو الإرشاد والمطابقة (e2e)', () => {
   };
   const matches = async (enrollmentId: string) =>
     unwrap<Matches>(
-      (await auth(http().get(`/api/guidance/admin/enrollments/${enrollmentId}/matches`), admin).expect(200)).body,
+      (await auth(http().get(`/api/guidance/admin/enrollments/${enrollmentId}/matches?language=ar&levelKey=L1`), admin).expect(200)).body,
     );
   const assign = (enrollmentId: string, mentorId: string, replaceMentorId: string | null = null) =>
     auth(http().post(`/api/guidance/admin/enrollments/${enrollmentId}/assign`), admin).send({
       mentorId,
       replaceMentorId,
       reason: 'مؤهَّل للمسار وسعته تسمح بالمتابعة',
+      requirements: MENTOR_REQUIREMENTS,
     });
 
   async function onboard(key: string, body: { families: string[]; trackIds?: string[]; maxActive: number }) {
+    const trackIds = body.trackIds ?? [backendTrack];
     const res = await auth(http().post('/api/guidance/admin/mentors'), admin)
-      .send({ userId: mentorUsers[key]!.id, trackIds: [], ...body })
+      .send({ userId: mentorUsers[key]!.id, ...body, trackIds, eligibility: verifiedMentorEligibility(trackIds) })
       .expect(201);
     mentorIds[key] = unwrap<{ id: string }>(res.body).id;
   }
@@ -173,7 +177,7 @@ describeE2E('مرشدو الإرشاد والمطابقة (e2e)', () => {
     const data = view.candidates.find((c) => c.mentorId === mentorIds.data)!;
     expect(data).toMatchObject({
       eligible: false,
-      blockers: ['لا يرشد في مجال البرمجة'],
+      blockers: expect.arrayContaining(['لا يرشد في مجال البرمجة']),
     });
     expect(view.unmeasured).toContain('جودة الأداء');
     expect(JSON.stringify(view)).not.toMatch(/[%٪]|"score"/);
@@ -370,7 +374,9 @@ describeE2E('مرشدو الإرشاد والمطابقة (e2e)', () => {
   it('rechecks profile changes committed after service matching preflight', async () => {
     const repo = app.get<GuidanceMentoringRepository>(GUIDANCE_MENTORING_REPOSITORY);
     const realAssign = repo.assign.bind(repo);
-    for (const change of [{ families: ['DATA_ANALYTICS'] }, { status: 'PAUSED' }, { maxActive: 1 }]) {
+    for (const change of [{ families: ['DATA_ANALYTICS'] }, { status: 'PAUSED' }, { maxActive: 1 },
+      { eligibility: { ...verifiedMentorEligibility([backendTrack]), languages: ['en'] } },
+      { trackIds: [], eligibility: null }]) {
       const s = await buy('profile-' + Object.keys(change)[0]);
       let enter!: () => void;
       let release!: () => void;
@@ -397,7 +403,7 @@ describeE2E('مرشدو الإرشاد والمطابقة (e2e)', () => {
         release();
         spy.mockRestore();
         await auth(http().patch('/api/guidance/admin/mentors/' + mentorIds.exact), admin)
-          .send({ families: ['PROGRAMMING'], status: 'ACTIVE', maxActive: 8 })
+          .send({ families: ['PROGRAMMING'], status: 'ACTIVE', maxActive: 8, trackIds: [backendTrack], eligibility: verifiedMentorEligibility([backendTrack]) })
           .expect(200);
       }
     }
@@ -448,6 +454,7 @@ describeE2E('مرشدو الإرشاد والمطابقة (e2e)', () => {
         mentorId: mentorIds.exact!,
         replaceMentorId: null,
         reason: 'locked domain regression',
+        requirements: MENTOR_REQUIREMENTS,
         actorId,
       });
       await waiting(2);
@@ -498,6 +505,7 @@ describeE2E('مرشدو الإرشاد والمطابقة (e2e)', () => {
       mentorId: mentorIds.exact!,
       replaceMentorId: null,
       reason: 'locked account regression',
+      requirements: MENTOR_REQUIREMENTS,
       actorId,
     });
     try {
@@ -575,6 +583,7 @@ describeE2E('مرشدو الإرشاد والمطابقة (e2e)', () => {
           mentorId: mentorIds.exact!,
           replaceMentorId: null,
           reason: 'audit rollback regression',
+          requirements: MENTOR_REQUIREMENTS,
           actorId,
         }),
       ).rejects.toThrow();
@@ -820,6 +829,45 @@ describeE2E('مرشدو الإرشاد والمطابقة (e2e)', () => {
         data: { endReason: 'invalid active ending' },
       }),
     ).rejects.toThrow();
+  });
+
+  it('requires explicit student requirements and rejects unknown track levels', async () => {
+    const s = await buy('eligibility-requirements');
+    const unconfirmed = unwrap<Matches>((await auth(http().get(`/api/guidance/admin/enrollments/${s.enrollmentId}/matches`), admin).expect(200)).body);
+    expect(unconfirmed.candidates.every((candidate) => !candidate.eligible)).toBe(true);
+    expect(unconfirmed.candidates[0]!.blockers).toContain('أكّد لغة الطالب ومستوى المسار قبل التعيين');
+    await auth(http().post(`/api/guidance/admin/enrollments/${s.enrollmentId}/assign`), admin)
+      .send({ mentorId: mentorIds.exact, replaceMentorId: null, reason: 'تأكيد ملاءمة المرشد لهذا الطالب' }).expect(400);
+    await auth(http().get(`/api/guidance/admin/enrollments/${s.enrollmentId}/matches?language=ar&levelKey=unknown`), admin).expect(400);
+    await auth(http().post(`/api/guidance/admin/enrollments/${s.enrollmentId}/assign`), admin)
+      .send({ mentorId: mentorIds.exact, replaceMentorId: null, reason: 'تأكيد ملاءمة المرشد لهذا الطالب', requirements: { language: 'ar', levelKey: 'unknown' } }).expect(400);
+  });
+
+  it('missing, expired, wrong-language or unassigned-track declarations block new matches without ending current assignments', async () => {
+    const s = await buy('eligibility-declarations');
+    const ongoing = await prisma.guidanceMentorAssignment.count({ where: { mentorId: mentorIds.exact, status: 'ACTIVE' } });
+    const declarations = [
+      { eligibility: null },
+      { eligibility: { ...verifiedMentorEligibility([backendTrack]), availableUntil: new Date(Date.now() - 1000).toISOString() } },
+      { eligibility: { ...verifiedMentorEligibility([backendTrack]), languages: ['en'] } },
+      { trackIds: [], eligibility: null },
+    ];
+    try {
+      for (const declaration of declarations) {
+        await auth(http().patch(`/api/guidance/admin/mentors/${mentorIds.exact}`), admin)
+          .send({ trackIds: [backendTrack], ...declaration }).expect(200);
+        const candidate = (await matches(s.enrollmentId)).candidates.find((c) => c.mentorId === mentorIds.exact)!;
+        expect(candidate.eligible).toBe(false);
+        expect(candidate.blockers.some((b) => /الأهلية|التوفر|لغة|المسار/.test(b))).toBe(true);
+        await assign(s.enrollmentId, mentorIds.exact!).expect(409);
+        expect(await prisma.guidanceMentorAssignment.count({ where: { mentorId: mentorIds.exact, status: 'ACTIVE' } })).toBe(ongoing);
+      }
+    } finally {
+      await auth(http().patch(`/api/guidance/admin/mentors/${mentorIds.exact}`), admin)
+        .send({ trackIds: [backendTrack], eligibility: verifiedMentorEligibility([backendTrack]) }).expect(200);
+    }
+    const declared = verifiedMentorEligibility([backendTrack], ['unknown-level']);
+    await auth(http().patch(`/api/guidance/admin/mentors/${mentorIds.exact}`), admin).send({ eligibility: declared }).expect(400);
   });
 
   it('الحدود: الطالب والمرشد لا يصلان للمطابقة، ومرشد بلا ملف إرشاد لا يرى طلاباً، والمفتاح المطفأ 404', async () => {

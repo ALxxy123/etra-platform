@@ -7,6 +7,7 @@ import {
 
 const mentorId = "11111111-1111-4111-8111-111111111111";
 const previousId = "22222222-2222-4222-8222-222222222222";
+const requirements = { language: "ar" as const, levelKey: "foundation" };
 const candidate: MentorMatch = {
   mentorId,
   userId: "user",
@@ -25,11 +26,13 @@ describe("guidance assignment approval", () => {
         { mentor: null },
         mentorId,
         "  اختيار المرشد المناسب للمسار  ",
+        requirements,
       ),
     ).toEqual({
       mentorId,
       replaceMentorId: null,
       reason: "اختيار المرشد المناسب للمسار",
+      requirements,
     });
   });
   it("preserves the reviewed mentor id when reassigning instead of silently replacing a newer assignment", () => {
@@ -38,15 +41,25 @@ describe("guidance assignment approval", () => {
         { mentor: { id: previousId, fullName: "سابق" } },
         mentorId,
         "تغيير بسبب التخصص المناسب",
+        requirements,
       ).replaceMentorId,
     ).toBe(previousId);
   });
   it("requires the trimmed reason to be 10–500 characters", () => {
-    expect(canAssign({ mentor: null }, candidate, "  قصير  ")).toBe(false);
     expect(
-      canAssign({ mentor: null }, candidate, "سبب واضح لاعتماد المرشد"),
+      canAssign({ mentor: null }, candidate, "  قصير  ", requirements),
+    ).toBe(false);
+    expect(
+      canAssign(
+        { mentor: null },
+        candidate,
+        "سبب واضح لاعتماد المرشد",
+        requirements,
+      ),
     ).toBe(true);
-    expect(canAssign({ mentor: null }, candidate, "أ".repeat(501))).toBe(false);
+    expect(
+      canAssign({ mentor: null }, candidate, "أ".repeat(501), requirements),
+    ).toBe(false);
     expect(() => assignmentInput({ mentor: null }, mentorId, "قصير")).toThrow();
   });
   it("does not allow an ineligible candidate or reassignment to the current mentor", () => {
@@ -55,6 +68,7 @@ describe("guidance assignment approval", () => {
         { mentor: null },
         { ...candidate, eligible: false, blockers: ["سعة ممتلئة"] },
         "سبب واضح لاعتماد المرشد",
+        requirements,
       ),
     ).toBe(false);
     expect(
@@ -62,6 +76,7 @@ describe("guidance assignment approval", () => {
         { mentor: { id: mentorId, fullName: "حالي" } },
         candidate,
         "سبب واضح لاعتماد المرشد",
+        requirements,
       ),
     ).toBe(false);
     expect(
@@ -69,7 +84,16 @@ describe("guidance assignment approval", () => {
         { mentor: { id: previousId, fullName: "سابق" } },
         candidate,
         "سبب واضح لاعتماد المرشد",
+        requirements,
       ),
     ).toBe(true);
+  });
+  it("requires explicit student language and level rather than a guessed default", () => {
+    expect(
+      canAssign({ mentor: null }, candidate, "سبب واضح لاعتماد المرشد"),
+    ).toBe(false);
+    expect(() =>
+      assignmentInput({ mentor: null }, mentorId, "سبب واضح لاعتماد المرشد"),
+    ).toThrow();
   });
 });

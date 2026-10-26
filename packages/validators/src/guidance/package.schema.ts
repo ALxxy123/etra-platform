@@ -33,10 +33,18 @@ export const GUIDANCE_FEATURES = {
   mentoring: { label: 'الإرشاد والجلسات', available: true },
   projects: { label: 'المشاريع والمراجعة', available: true },
   messaging: { label: 'المراسلة المباشرة', available: true },
+  mentor_switch: { label: 'طلب تغيير المرشد للملاءمة', available: false },
   career: { label: 'الخدمات المهنية', available: false },
-  labs: { label: 'اللابات التطبيقية', available: false },
+  lab_workspace: { label: 'مساحات اللابات والتسليم', available: true },
+  labs: { label: 'موارد حوسبة اللابات المستضافة', available: false },
 } as const;
 export type GuidanceFeatureKey = keyof typeof GUIDANCE_FEATURES;
+
+/** العرض الكامل مؤجل حتى تعمل الخدمات الموعودة؛ لا يمسّ اشتراكاً سبق بيعه. */
+export function isGuidancePackageTierAvailable(tier: GuidancePackageTier): boolean {
+  const required: GuidanceFeatureKey[] = tier === 'ULTIMATE' ? ['career', 'mentor_switch'] : [];
+  return required.every((feature) => GUIDANCE_FEATURES[feature].available);
+}
 
 type EntitlementDef = {
   /** counter: رصيد يُحجز ويُستهلك · limit: قيمة رقمية · flag: متاح/غير متاح */
@@ -51,15 +59,16 @@ export const GUIDANCE_ENTITLEMENTS = {
   'mentor.sessions.total': { kind: 'counter', feature: 'mentoring', label: 'جلسات إرشاد مباشرة', unit: 'جلسة', max: 20 },
   'mentor.session_minutes': { kind: 'limit', feature: 'mentoring', label: 'مدة الجلسة', unit: 'دقيقة', max: 120 },
   'mentor.response_business_hours': { kind: 'limit', feature: 'mentoring', label: 'الرد على أسئلة المراحل خلال', unit: 'ساعة عمل', max: 120 },
-  'mentor.switch_requests': { kind: 'counter', feature: 'mentoring', label: 'طلب تغيير المرشد', unit: 'مرة', max: 3 },
+  'mentor.switch_requests': { kind: 'counter', feature: 'mentor_switch', label: 'طلب تغيير المرشد', unit: 'مرة', max: 3 },
   'mentor.direct_messaging': { kind: 'flag', feature: 'messaging', label: 'مراسلة مباشرة مع المرشد', max: 1 },
   'project.resubmission_cycles': { kind: 'counter', feature: 'projects', label: 'دورات تعديل وإعادة تسليم', unit: 'دورة', max: 10 },
   'project.defense': { kind: 'flag', feature: 'projects', label: 'جلسة دفاع عن المشروع النهائي', max: 1 },
   'career.mock_interview': { kind: 'counter', feature: 'career', label: 'مقابلة تجريبية', unit: 'مقابلة', max: 3 },
   'career.portfolio_review': { kind: 'counter', feature: 'career', label: 'مراجعة الملف المهني والـPortfolio', unit: 'مراجعة', max: 3 },
+  'labs.workspace_access': { kind: 'flag', feature: 'lab_workspace', label: 'مساحة لابات وتحرير وتسليم مع مراجعة المرشد', max: 1 },
   'labs.credit_limit': { kind: 'counter', feature: 'labs', label: 'رصيد اللابات', unit: 'وحدة', max: 5000 },
   'labs.concurrent_sessions': { kind: 'limit', feature: 'labs', label: 'جلسات لاب متزامنة', unit: 'جلسة', max: 3 },
-  'labs.post_access_days': { kind: 'limit', feature: 'labs', label: 'وصول اللابات بعد نهاية المسار', unit: 'يوم', max: 90 },
+  'labs.post_access_days': { kind: 'limit', feature: 'lab_workspace', label: 'وصول مساحة اللابات بعد نهاية المسار دون خدمات المرشد', unit: 'يوم', max: 90 },
 } as const satisfies Record<string, EntitlementDef>;
 
 export type GuidanceEntitlementKey = keyof typeof GUIDANCE_ENTITLEMENTS;
@@ -183,11 +192,31 @@ export const setGuidanceTrackCapacitySchema = z.object({
 });
 export type SetGuidanceTrackCapacityInput = z.infer<typeof setGuidanceTrackCapacitySchema>;
 
+/** نص عقد التنفيذ البديل؛ تغييره يستلزم إصداراً جديداً وقبولاً جديداً قبل الشراء. */
+export const GUIDANCE_LAB_POLICY = {
+  version: 'workspace-r1-2026-10-26',
+  title: 'حدود تنفيذ اللابات في هذا الإصدار',
+  paragraphs: [
+    'تشمل الباقة مساحة لتحرير ملفات اللاب وحفظها وتسليمها ومراجعة المرشد أثناء مدة الإرشاد؛ نتيجة التنفيذ في المتصفح لا تمنح نجاحاً أو شهادة تلقائياً.',
+    'مشاريع Backend تعمل على جهازك أو في بيئة خارجية تختارها وفق تعليمات المسار. دفاتر Python التي تحتاج مكتبات علمية تعمل في Colab أو Jupyter؛ تنقل آخر تعديلاتك بتنزيل الملف ورفعه يدوياً، ولا توجد مزامنة تلقائية مع Google.',
+    'تشغيل JavaScript وTypeScript وPython الأساسي وSQLite داخل المتصفح محدود بالبيئة والموارد المتاحة. طرفية Linux ومحاكي الشبكات أدوات تدريبية وليسا Linux أو أجهزة شبكات حقيقية. لا تشمل الباقة خادم Backend أو GPU أو موارد سحابية محجوزة.',
+    'معاينات الواجهات الخارجية اختيارية وتطلب موافقتك قبل إرسال الكود إلى مزودها. قد تحتاج الأدوات الخارجية إلى إنترنت وحساب خاص بك؛ لا تضع أسراراً أو بيانات خاصة في ملفات التدريب.',
+    'الوصول الإضافي لمساحة اللابات بعد نهاية المسار، إن ظهر في استحقاقات الباقة، لا يمدد الجلسات أو المراسلات أو مهلة رد المرشد. تبقى أدلة التسليم والتقارير وفق سياسة الاحتفاظ المعلنة.',
+  ],
+} as const;
+
+export function hasGuidanceWorkspaceAccess(entitlements: unknown): boolean {
+  const parsed = guidanceEntitlementListSchema.safeParse(entitlements);
+  return parsed.success && parsed.data.some((e) => e.key === 'labs.workspace_access' && e.value === 1);
+}
+
 export const guidanceCheckoutSchema = z.object({
   packageId: z.string().uuid(),
   trackId: z.string().uuid(),
   /** مفتاح منع التكرار من المتصفّح — نقرتان على «ادفع» دفعة واحدة. */
   checkoutKey: z.string().uuid(),
+  /** الإقرار الصريح بالنسخة المعروضة، مطلوب خادمياً إذا شملت الباقة مساحة اللابات. */
+  labPolicyVersion: z.literal(GUIDANCE_LAB_POLICY.version).optional(),
 });
 export type GuidanceCheckoutInput = z.infer<typeof guidanceCheckoutSchema>;
 

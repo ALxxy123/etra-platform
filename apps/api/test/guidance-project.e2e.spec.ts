@@ -1,3 +1,4 @@
+import { verifiedMentorEligibility, MENTOR_REQUIREMENTS } from './guidance-e2e-helpers';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -13,6 +14,7 @@ import {
   stubStreamPay,
 } from './guidance-e2e-helpers';
 import type { PrismaService } from '../src/database/prisma/prisma.service';
+import { historicalUltimateEnrollment, historicalUltimatePackage } from './guidance-legacy-fixtures';
 
 /**
  * المشروع النهائي والدفاع على قاعدة وتطبيق حقيقيين (§20، ملحق ب).
@@ -86,14 +88,16 @@ describeE2E('المشروع النهائي والدفاع (e2e)', () => {
 
   async function assignedStudent(name: string, packageId: string): Promise<Student> {
     const account = await seededAccount(app, prisma, `${name}@gpr.test`, 'STUDENT', `طالب ${name}`);
-    const e = await paidEnrollment(http, prisma, account.token, packageId, trackId);
+    const e = packageId === ultimatePackage
+      ? await historicalUltimateEnrollment(prisma, account.id, packageId, trackId)
+      : await paidEnrollment(http, prisma, account.token, packageId, trackId);
     await auth(http().post(`/api/guidance/admin/enrollments/${e.enrollmentId}/assign`), admin)
-      .send({ mentorId: mentor.guidanceId, replaceMentorId: null, reason: 'مؤهَّل للمسار وسعته تسمح' })
+      .send({ mentorId: mentor.guidanceId, replaceMentorId: null, reason: 'مؤهَّل للمسار وسعته تسمح', requirements: MENTOR_REQUIREMENTS })
       .expect(200);
     return { ...account, ...e };
   }
 
-  /** من الدفع إلى خطة معتمدة عبر الـAPI وحده. */
+  /** البيع الحالي عبر HTTP؛ Ultimate عقد سابق ثابت، ثم الرحلة كلها عبر HTTP. */
   async function activeStudent(name: string, packageId = proPackage): Promise<Student> {
     const s = await assignedStudent(name, packageId);
     await completeSession(s);
@@ -156,13 +160,16 @@ describeE2E('المشروع النهائي والدفاع (e2e)', () => {
     const foreign = await publishTrack(http, admin, 'gpr-data', ['gpr-pandas', 'gpr-stats']);
     foreignRubricId = (await prisma.guidanceRubric.findFirstOrThrow({ where: { versionId: foreign.versionId } })).id;
     proPackage = await publishPackage(http, admin, 'gpr-pro', 'PRO', 4, 349, [{ key: CYCLES, value: 1 }]);
-    ultimatePackage = await publishPackage(http, admin, 'gpr-ultimate', 'ULTIMATE', 5, 899, [
+    // A retired sold version proves preservation of prior rights without reopening new Ultimate sales.
+    ultimatePackage = await historicalUltimatePackage(prisma,
+      (await prisma.user.findUniqueOrThrow({ where: { email: 'gpr-admin@ops.test' }, select: { id: true } })).id,
+      'gpr-ultimate', 5, 899, [
       { key: CYCLES, value: 3 },
       { key: 'project.defense', value: 1 },
     ]);
     const m = await seededAccount(app, prisma, 'gpr-mentor@ops.test', 'MENTOR', 'مرشد المشروع');
     const res = await auth(http().post('/api/guidance/admin/mentors'), admin)
-      .send({ userId: m.id, families: ['PROGRAMMING'], trackIds: [trackId], maxActive: 30 })
+      .send({ userId: m.id, families: ['PROGRAMMING'], trackIds: [trackId], maxActive: 30, eligibility: verifiedMentorEligibility([trackId]) })
       .expect(201);
     mentor = { ...m, guidanceId: unwrap<{ id: string }>(res.body).id };
     other = await seededAccount(app, prisma, 'gpr-other@ops.test', 'MENTOR', 'مرشد آخر');

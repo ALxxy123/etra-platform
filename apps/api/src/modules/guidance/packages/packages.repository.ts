@@ -63,7 +63,7 @@ export type OpenCheckoutResult =
   | { ok: true; checkout: CheckoutOpened }
   | {
       ok: false;
-      reason: 'PACKAGE_UNAVAILABLE' | 'TRACK_UNAVAILABLE' | 'ALREADY_ENROLLED' | 'TRACK_FULL' | 'DUPLICATE';
+      reason: 'PACKAGE_UNAVAILABLE' | 'TRACK_UNAVAILABLE' | 'ALREADY_ENROLLED' | 'TRACK_FULL' | 'DUPLICATE' | 'LAB_POLICY_REQUIRED';
     };
 
 export interface MyEnrollment {
@@ -130,6 +130,7 @@ export interface GuidancePackagesRepository {
     trackId: string;
     packageId: string;
     checkoutKey: string;
+    labPolicyVersion?: string;
     holdUntil: Date;
     now: Date;
   }): Promise<OpenCheckoutResult>;

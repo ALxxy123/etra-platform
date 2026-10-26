@@ -24,7 +24,7 @@ const REFUSALS: Record<string, () => Error> = {
   NOT_FOUND: () => new NotFoundException('غير موجود'),
   NOT_ALLOWED: () => new ConflictException('حالة الاشتراك لا تسمح بهذه الخطوة الآن'),
   NO_BASELINE: () => new ConflictException('لا تحدّي أساسياً في إصدار هذا المسار'),
-  BAD_FILE: () => new UnprocessableEntityException('ملف الدليل غير موجود أو استُعمل في تسليم سابق — ارفعه من جديد'),
+  BAD_FILE: () => new UnprocessableEntityException('الدليل غير صالح: أعد رفع الملف أو اختر نتيجة لاب ناجحة راجعها مرشدك في الاشتراك نفسه'),
   PENDING: () => new ConflictException('تسليمك السابق ينتظر مراجعة المرشد'),
   ASSESSED: () => new ConflictException('قيّم المرشد تحدّيك الأساسي بالفعل'),
   REVIEWED: () => new ConflictException('رُوجع هذا التسليم بالفعل'),

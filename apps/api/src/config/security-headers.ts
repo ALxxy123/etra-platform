@@ -217,6 +217,10 @@ export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
    * `https://streampay.sa` وحدها — القفزة الأولى فقط.
    */
   const frame = unique([
+    // Fixed Sandpack runtime used by explicit, opt-in code previews; no wildcard.
+    'https://2-19-8-sandpack.codesandbox.io',
+    'https://embed.figma.com',
+    'https://www.figma.com',
     // Actual student certificates can be served by a separate configured API.
     originOf(env.API_PUBLIC_URL),
     originOf(env.NEXT_PUBLIC_API_URL),

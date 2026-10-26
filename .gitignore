@@ -49,3 +49,6 @@ tmp/
 
 # إعدادات مساحة العمل تحمل مفتاح CranL — لا تُلتزم
 .zcode/config.json
+apps/network-lab/.local/
+dist-server/
+apps/web/public/labs/runtime/

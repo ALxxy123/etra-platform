@@ -1,4 +1,5 @@
 import type { LifecycleIntent } from '../../lifecycle/lifecycle.service';
+import { sessionReminderMetadata } from '../sessions/session-reminder-validity';
 
 /**
  * بريد انتقالات الإرشاد (§41) — دوال نقيّة.
@@ -41,10 +42,15 @@ export function mailKind(dedupeKey: string): 'guidance_update' | 'guidance_nudge
 export function mailPath(dedupeKey: string, data: unknown): string {
   if (dedupeKey.startsWith('guidance-intro:')) return '/guidance/intro';
   if (dedupeKey.startsWith('guidance-waitlist:')) return '/guidance/plans';
+  if (dedupeKey.startsWith('guidance-lab:')) {
+    const attemptId = id(data, 'attemptId');
+    return attemptId ? `/student/guidance/labs?attemptId=${attemptId}` : '/student/guidance/labs';
+  }
   const enrollmentId = id(data, 'enrollmentId');
   const inquiryId = id(data, 'inquiryId');
   if (enrollmentId && inquiryId) return `/student/guidance/${enrollmentId}/inquiries/${inquiryId}`;
   if (enrollmentId && dedupeKey.startsWith('guidance-certificate:')) return `/student/guidance/${enrollmentId}/report`;
+  if (enrollmentId && dedupeKey.startsWith('guidance-session:')) return `/student/guidance/${enrollmentId}`;
   return '/student/guidance';
 }
 
@@ -57,11 +63,20 @@ const COVERED_BY_RECEIPT = /^guidance-enrollment:[^:]+:paid$/;
 /** إشعار إرشاد لطالب ← رسالة بريد واحدة؛ `null` لما ليس إشعار إرشاد أو له بريده. */
 export function toMailIntent(notice: RelayNotice): LifecycleIntent | null {
   if (!notice.dedupeKey?.startsWith(GUIDANCE_NOTICE_PREFIX) || COVERED_BY_RECEIPT.test(notice.dedupeKey)) return null;
+  const isSessionReminder = notice.dedupeKey.startsWith('guidance-session:') && notice.dedupeKey.includes(':reminder:');
+  const reminder = isSessionReminder ? sessionReminderMetadata(notice.data) : null;
+  // A reminder without the exact booking identity cannot be revalidated safely on a retry.
+  if (isSessionReminder && !reminder) return null;
   return {
     userId: notice.userId,
     kind: mailKind(notice.dedupeKey),
     // من معرّف الإشعار: الإشعار الواحد رسالة واحدة مهما أُعيد النسخ.
     dedupeKey: `guidance-mail:${notice.id}`,
-    data: { title: notice.title, message: notice.message, path: mailPath(notice.dedupeKey, notice.data) },
+    data: {
+      title: notice.title,
+      message: notice.message,
+      path: mailPath(notice.dedupeKey, notice.data),
+      ...(reminder ? { guidanceSessionReminder: reminder } : {}),
+    },
   };
 }

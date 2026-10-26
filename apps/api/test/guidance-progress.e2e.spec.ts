@@ -1,3 +1,4 @@
+import { verifiedMentorEligibility, MENTOR_REQUIREMENTS } from './guidance-e2e-helpers';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -163,7 +164,7 @@ describeE2E('مراحل الخطة: التسليم والمراجعة والاع
     const e = await paidEnrollment(http, prisma, account.token, packageId, trackId);
     const s = { ...account, ...e };
     await auth(http().post(`/api/guidance/admin/enrollments/${s.enrollmentId}/assign`), admin)
-      .send({ mentorId: mentor.guidanceId, replaceMentorId: null, reason: 'مؤهَّل للمسار وسعته تسمح' })
+      .send({ mentorId: mentor.guidanceId, replaceMentorId: null, reason: 'مؤهَّل للمسار وسعته تسمح', requirements: MENTOR_REQUIREMENTS })
       .expect(200);
     await completeDiagnosis(s.token, s.enrollmentId);
     await auth(http().post(`/api/guidance/enrollments/${s.enrollmentId}/baseline`), s.token).send({ evidence }).expect(201);
@@ -212,7 +213,7 @@ describeE2E('مراحل الخطة: التسليم والمراجعة والاع
     packageId = await publishPackage(http, admin, 'gp-pro', 'PRO', 4);
     const m = await seededAccount(app, prisma, 'gp-mentor@ops.test', 'MENTOR', 'مرشد المراحل');
     const res = await auth(http().post('/api/guidance/admin/mentors'), admin)
-      .send({ userId: m.id, families: ['PROGRAMMING'], trackIds: [trackId], maxActive: 30 })
+      .send({ userId: m.id, families: ['PROGRAMMING'], trackIds: [trackId], maxActive: 30, eligibility: verifiedMentorEligibility([trackId], ['L1', 'L2']) })
       .expect(201);
     mentor = { ...m, guidanceId: unwrap<{ id: string }>(res.body).id };
     other = await seededAccount(app, prisma, 'gp-other@ops.test', 'MENTOR', 'مرشد آخر');

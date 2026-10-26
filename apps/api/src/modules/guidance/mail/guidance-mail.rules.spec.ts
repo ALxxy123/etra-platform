@@ -47,6 +47,46 @@ describe('بريد انتقالات الإرشاد', () => {
     expect(mailPath('guidance-waitlist:w1', {})).toBe('/guidance/plans');
     expect(mailPath('guidance-inquiry:q1:asked', { enrollmentId: '../admin', inquiryId: Q })).toBe('/student/guidance');
     expect(mailPath('guidance-inquiry:q1:asked', { enrollmentId: E, inquiryId: 'https://evil.test' })).toBe('/student/guidance');
+    expect(mailPath('guidance-session:s1:reminder:slot:0', { enrollmentId: E })).toBe(`/student/guidance/${E}`);
+  });
+
+  it('تذكير الجلسة يحمل هوية الموعد لإعادة فحصها قبل الإرسال ولا ينسخ أسرار الاجتماع', () => {
+    const metadata = {
+      enrollmentId: E, sessionId: Q, slotId: '33333333-3333-4333-8333-333333333333',
+      rescheduleCount: 2, startsAt: '2026-10-27T10:00:00.000Z',
+    };
+    const intent = toMailIntent(notice({
+      dedupeKey: `guidance-session:${Q}:reminder:${metadata.slotId}:2`,
+      data: { ...metadata, meetingUrl: 'https://private.test/secret', internalNotes: 'private' },
+    }));
+    expect(intent?.data).toMatchObject({ guidanceSessionReminder: metadata, path: `/student/guidance/${E}` });
+    expect(JSON.stringify(intent)).not.toMatch(/private.test|internalNotes|meetingUrl/);
+    expect(toMailIntent(notice({ dedupeKey: `guidance-session:${Q}:reminder:slot:0`, data: {} }))).toBeNull();
+  });
+
+  it('نتيجة اللاب تفتح المحاولة الآمنة من البريد ولا تثق برابط الإشعار', () => {
+    const path = `/student/guidance/labs?attemptId=${Q}`;
+    const intent = toMailIntent(notice({
+      dedupeKey: `guidance-lab:${Q}:reviewed`,
+      data: { enrollmentId: E, attemptId: Q, url: 'https://evil.test' },
+    }));
+    expect(intent?.kind).toBe('guidance_update');
+    expect(intent?.data?.path).toBe(path);
+    expect(mailPath(`guidance-lab:${Q}:changes_requested`, { attemptId: Q })).toBe(path);
+    expect(mailPath('guidance-lab:wrong:reviewed', { attemptId: '../admin' })).toBe('/student/guidance/labs');
+    const mail = lifecycleEmail('guidance_update', { title: 'نتيجة اللاب', message: 'راجع الملاحظات', path });
+    expect(mail.html).toContain(path);
+    for (const bad of [
+      '/student/guidance/labs?attemptId=../admin',
+      `${path}&next=https://evil.test`,
+      '/student/guidance/labs?url=https://evil.test',
+    ]) {
+      const rejected = lifecycleEmail('guidance_update', { title: 'نتيجة اللاب', message: 'نص', path: bad });
+      expect(rejected.html).not.toContain(bad);
+      expect(rejected.html).toContain('/student/guidance"');
+    }
+    // Existing notices without the guidance prefix were never eligible and are not resent.
+    expect(toMailIntent(notice({ dedupeKey: `lab-reviewed:${Q}` }))).toBeNull();
   });
 
   it('القالب: العنوان والنص من الإشعار مهرَّبَين، والرابط داخل المنصة، والإلغاء للاختيارية وحدها', () => {

@@ -1,0 +1,681 @@
+.etra-lab {
+  --lab-purple: #5234b7;
+  --lab-line: #e7e2f0;
+  color: #231d36;
+  font-family: var(--font-ui, "Segoe UI", Tahoma, sans-serif);
+  background: #fcfbfe;
+  border: 1px solid var(--lab-line);
+  border-radius: 24px;
+  overflow: hidden;
+  max-width: 1600px;
+  margin: auto;
+  text-align: right;
+  line-height: 1.65;
+}
+.etra-lab * {
+  box-sizing: border-box;
+}
+.etra-lab button {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid var(--lab-line);
+  border-radius: 9px;
+  background: white;
+  padding: 9px 15px;
+  color: #44365d;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.etra-lab button:hover {
+  background: #f1edfa;
+  border-color: #bba9e4;
+}
+.etra-lab button:focus-visible {
+  outline: 3px solid #a786e9;
+  outline-offset: 3px;
+}
+.etra-lab button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.etra-lab bdi {
+  direction: ltr;
+  unicode-bidi: isolate;
+  display: inline-block;
+}
+.etra-lab h1,
+.etra-lab h2,
+.etra-lab h3,
+.etra-lab p {
+  margin: 0;
+}
+.etra-lab-primary {
+  background: var(--lab-purple) !important;
+  color: #fff !important;
+  border-color: var(--lab-purple) !important;
+}
+.etra-lab-primary:hover {
+  background: #4228a0 !important;
+}
+.etra-lab-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  padding: 32px 34px;
+  background: linear-gradient(110deg, #f4efff, #fff 62%);
+  border-bottom: 1px solid var(--lab-line);
+}
+.etra-lab-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.3px;
+  color: #78649e;
+}
+.etra-lab-header h1 {
+  font-size: 30px;
+  line-height: 1.5;
+  font-weight: 800;
+  margin: 6px 0;
+}
+.etra-lab-header p {
+  font-size: 14px;
+  color: #756d84;
+}
+.etra-lab-mark {
+  width: 110px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--lab-purple);
+}
+.etra-lab-mark > span {
+  font-size: 38px;
+  font-weight: 900;
+  line-height: 1.3;
+}
+.etra-lab-mark small {
+  font:
+    9px ui-monospace,
+    monospace;
+  letter-spacing: 2px;
+  margin-top: 7px;
+}
+.etra-lab-topline {
+  padding: 12px 34px;
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--lab-line);
+  font-size: 11px;
+  color: #796f89;
+  background: #fff;
+}
+.etra-lab-led,
+.etra-lab i.up,
+.etra-lab i.down {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #23ac85;
+  margin: 0 5px;
+}
+.etra-lab i.down {
+  background: #e36b7b;
+}
+.etra-lab-dot {
+  margin: 0 12px;
+  color: #b3a8c6;
+}
+.etra-lab-welcome {
+  padding: 34px;
+}
+.etra-lab-section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.etra-lab-section-heading h2 {
+  font-size: 20px;
+}
+.etra-lab-section-heading > span {
+  color: #8a8197;
+  font-size: 12px;
+}
+.etra-lab-scenarios {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+.etra-lab-scenario {
+  text-align: right !important;
+  padding: 24px !important;
+  border-radius: 15px !important;
+  min-height: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.etra-lab-scenario.selected {
+  border: 2px solid var(--lab-purple);
+  background: #f6f2ff;
+}
+.etra-lab-scenario > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #8b7c9e;
+  font-size: 11px;
+}
+.etra-lab-number {
+  font:
+    26px ui-monospace,
+    monospace;
+  color: #b9a8d5;
+}
+.etra-lab-scenario h3 {
+  font-size: 18px;
+}
+.etra-lab-scenario p {
+  font-size: 13px;
+  color: #7d738c;
+  line-height: 1.9;
+  flex: 1;
+}
+.etra-lab-scenario-select {
+  color: var(--lab-purple);
+  font-size: 12px;
+}
+.etra-lab-start {
+  margin-top: 25px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 25px;
+}
+.etra-lab-start p {
+  font-size: 13px;
+  color: #7e748d;
+}
+.etra-lab-history {
+  margin-top: 35px;
+}
+.etra-lab-history h3 {
+  font-size: 16px;
+  margin-bottom: 12px;
+}
+.etra-lab-history button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  margin: 5px 0;
+  text-align: right;
+  font-size: 12px;
+}
+.etra-lab-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 22px 28px;
+}
+.etra-lab-toolbar h2 {
+  font-size: 19px;
+  margin-top: 3px;
+}
+.etra-lab-toolbar > div:last-child {
+  display: flex;
+  gap: 8px;
+}
+.etra-lab-toolbar button {
+  font-size: 12px;
+}
+.etra-lab-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 18px;
+  padding: 0 28px;
+}
+.etra-lab-canvas-panel,
+.etra-lab-task-panel,
+.etra-lab-device-details {
+  border: 1px solid var(--lab-line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: white;
+}
+.etra-lab-panel-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--lab-line);
+  font-size: 13px;
+}
+.etra-lab-panel-title bdi {
+  font-size: 10px;
+  color: #9a8baa;
+  margin-right: 8px;
+}
+.etra-lab-panel-title small {
+  font-size: 10px;
+  color: #93859f;
+}
+.etra-lab-canvas {
+  height: 420px;
+  background: #fcfbff;
+}
+.etra-lab-device {
+  width: 138px;
+  min-height: 122px;
+  padding: 12px 8px;
+  background: white;
+  border: 1px solid #ddd5ed;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  box-shadow: 0 4px 12px #44326908;
+  font-family: "Segoe UI", sans-serif;
+  direction: ltr;
+}
+.etra-lab-device.is-selected {
+  border: 2px solid #7753c9;
+  box-shadow: 0 0 0 5px #5234b712;
+}
+.etra-lab-device-icon {
+  color: #7b65a8;
+}
+.etra-lab-device-icon.router {
+  color: #6585af;
+}
+.etra-lab-device-icon.pc {
+  color: #7a839a;
+}
+.etra-lab-device strong {
+  font:
+    600 13px ui-monospace,
+    monospace;
+}
+.etra-lab-device small {
+  font-size: 9px;
+  color: #a199ad;
+}
+.etra-lab-device-type {
+  font-size: 9px;
+  color: #94859f;
+}
+.etra-lab-device .react-flow__handle {
+  width: 5px;
+  height: 5px;
+  min-width: 5px;
+  min-height: 5px;
+  background: #ac9cc8;
+  border-color: #fff;
+}
+.etra-lab-device-tabs {
+  display: flex;
+  gap: 7px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--lab-line);
+  overflow: auto;
+}
+.etra-lab-device-tabs button {
+  font:
+    11px ui-monospace,
+    monospace;
+  padding: 6px 13px;
+}
+.etra-lab-device-tabs button[aria-pressed="true"] {
+  background: #eee8fc;
+  color: var(--lab-purple);
+  border-color: #c9b6ed;
+}
+.etra-lab-task-panel {
+  padding: 20px;
+}
+.etra-lab-task-panel > p {
+  font-size: 13px;
+  line-height: 1.9;
+  margin: 10px 0 20px;
+  color: #6e6280;
+}
+.etra-lab-task-panel ol {
+  padding-right: 18px;
+  margin: 0;
+  color: #655772;
+  font-size: 12px;
+}
+.etra-lab-task-panel li {
+  padding-right: 5px;
+  margin: 14px 0;
+}
+.etra-lab-hint {
+  width: 100%;
+  margin-top: 18px;
+  color: #7c5eb0 !important;
+  background: #f8f5ff !important;
+  text-align: right;
+  font-size: 12px !important;
+  display: flex;
+  justify-content: space-between;
+}
+.etra-lab-hint-text {
+  font-size: 11px !important;
+  background: #f8f5ff;
+  padding: 10px;
+  border-radius: 8px;
+  margin: 10px 0 !important;
+}
+.etra-lab-reference-button {
+  border: none !important;
+  border-radius: 0 !important;
+  border-top: 1px solid var(--lab-line) !important;
+  width: 100%;
+  margin-top: 15px;
+  text-align: right;
+  padding: 12px 0 !important;
+  font-size: 12px !important;
+}
+.etra-lab-reference {
+  font:
+    10px ui-monospace,
+    monospace;
+  text-align: left;
+  line-height: 2;
+  color: #755a9b;
+  overflow-wrap: anywhere;
+}
+.etra-lab-console-row {
+  padding: 18px 28px 28px;
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 18px;
+}
+.etra-lab-device-details {
+  padding: 20px;
+}
+.etra-lab-device-details > div:first-of-type {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: var(--lab-purple);
+  margin: 10px 0;
+}
+.etra-lab-device-details h3 {
+  font:
+    18px ui-monospace,
+    monospace;
+}
+.etra-lab-device-details dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  font-size: 11px;
+  gap: 9px;
+  color: #988da5;
+  margin: 15px 0;
+}
+.etra-lab-device-details dd {
+  margin: 0;
+  color: #635676;
+  font:
+    11px ui-monospace,
+    monospace;
+}
+.etra-lab-ports {
+  border-top: 1px solid var(--lab-line);
+  padding-top: 10px;
+  direction: ltr;
+}
+.etra-lab-ports > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font:
+    10px ui-monospace,
+    monospace;
+  margin: 9px 0;
+  color: #8d7f9e;
+}
+.etra-lab-ports bdi:last-child {
+  margin-left: auto;
+  font-size: 9px;
+}
+.etra-lab-terminal-shell {
+  background: #131024;
+  color: #e8e5f4;
+  border-radius: 14px;
+  padding: 0 18px 14px;
+  min-width: 0;
+  position: relative;
+}
+.etra-lab-terminal-caption {
+  height: 45px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-bottom: 1px solid #ffffff0d;
+  font:
+    11px ui-monospace,
+    monospace;
+  color: #a799bf;
+  margin-bottom: 10px;
+}
+.etra-lab-terminal-caption > span:last-child {
+  margin-left: auto;
+  font-size: 9px;
+  color: #796989;
+}
+.etra-lab-terminal {
+  height: 270px;
+  text-align: left;
+}
+.etra-lab-terminal-loading {
+  position: absolute;
+  top: 80px;
+  left: 20px;
+  color: #b2a2ce;
+  font-size: 12px;
+}
+.etra-lab-terminal .xterm-viewport {
+  border-radius: 4px;
+}
+.etra-lab-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  border-top: 1px solid var(--lab-line);
+  padding: 14px 28px;
+  color: #a093ad;
+  font-size: 10px;
+}
+.etra-lab-error {
+  margin: 18px 28px;
+  padding: 12px;
+  background: #fff0f2;
+  border: 1px solid #f5ccd2;
+  border-radius: 9px;
+  color: #a54655;
+  font-size: 13px;
+}
+.etra-lab-error button {
+  margin-right: 15px;
+  font-size: 11px;
+}
+.etra-lab-confirm {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 28px 18px;
+  padding: 15px;
+  border: 1px solid #decdf5;
+  background: #f2ecfa;
+  border-radius: 12px;
+  font-size: 13px;
+}
+.etra-lab-confirm p {
+  flex: 1;
+}
+.etra-lab-result {
+  margin: 0 28px 28px;
+  border: 1px solid #edd5aa;
+  border-radius: 15px;
+  background: #fffaf1;
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 22px;
+}
+.etra-lab-result.passed {
+  background: #f0faf6;
+  border-color: #b8e5d3;
+}
+.etra-lab-result h2 {
+  font-size: 18px;
+}
+.etra-lab-result p {
+  font-size: 12px;
+  color: #8a7a63;
+}
+.etra-lab-score {
+  font:
+    28px ui-monospace,
+    monospace;
+  color: #8662a8;
+}
+.etra-lab-result ul {
+  font-size: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.etra-lab-result li {
+  margin: 6px 0;
+}
+.etra-lab-result li span {
+  margin-left: 7px;
+}
+@media (max-width: 1000px) {
+  .etra-lab-workspace {
+    grid-template-columns: minmax(0, 1fr) 235px;
+  }
+  .etra-lab-console-row {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+  .etra-lab-header h1 {
+    font-size: 25px;
+  }
+  .etra-lab-scenarios {
+    gap: 10px;
+  }
+  .etra-lab-scenario {
+    padding: 17px !important;
+  }
+}
+@media (max-width: 760px) {
+  .etra-lab {
+    border-radius: 15px;
+  }
+  .etra-lab-header {
+    padding: 22px 18px;
+  }
+  .etra-lab-header h1 {
+    font-size: 23px;
+  }
+  .etra-lab-header p {
+    font-size: 12px;
+  }
+  .etra-lab-mark {
+    display: none;
+  }
+  .etra-lab-topline {
+    padding: 10px 18px;
+    font-size: 9px;
+  }
+  .etra-lab-topline > span:last-child {
+    display: none;
+  }
+  .etra-lab-welcome {
+    padding: 20px 18px;
+  }
+  .etra-lab-section-heading > span {
+    display: none;
+  }
+  .etra-lab-scenarios {
+    grid-template-columns: 1fr;
+  }
+  .etra-lab-scenario {
+    min-height: 210px;
+  }
+  .etra-lab-start {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .etra-lab-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 18px;
+  }
+  .etra-lab-toolbar > div:last-child {
+    flex-wrap: wrap;
+  }
+  .etra-lab-workspace {
+    display: flex;
+    flex-direction: column;
+    padding: 0 14px;
+  }
+  .etra-lab-console-row {
+    display: flex;
+    flex-direction: column;
+    padding: 14px;
+  }
+  .etra-lab-canvas {
+    height: 370px;
+  }
+  .etra-lab-terminal {
+    height: 300px;
+  }
+  .etra-lab-footer {
+    padding: 14px;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .etra-lab-result {
+    margin: 0 14px 20px;
+    flex-direction: column;
+  }
+  .etra-lab-confirm {
+    margin: 0 14px 15px;
+    flex-wrap: wrap;
+  }
+  .etra-lab-panel-title small {
+    display: none;
+  }
+  .etra-lab-device-details {
+    padding: 15px;
+  }
+  .etra-lab-ports {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .etra-lab-ports > div {
+    gap: 5px;
+  }
+  .etra-lab-terminal-caption > span:last-child {
+    font-size: 8px;
+  }
+}
+.etra-lab .react-flow__controls-button {
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+  border-radius: 0;
+  color: #7d6e91;
+}
+.etra-lab .react-flow__controls-button svg {
+  max-width: 14px;
+  max-height: 14px;
+}

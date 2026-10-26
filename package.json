@@ -1,6 +1,6 @@
 {
   "name": "etra-platform",
-  "version": "1.45.2",
+  "version": "1.46.0",
   "private": true,
   "description": "ETRA LMS Platform — pnpm workspace monorepo (web + api + shared packages)",
   "packageManager": "pnpm@10.33.2",
@@ -8,14 +8,21 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "pnpm -r --filter \"./packages/*\" build && pnpm --filter @etra/api db:generate && pnpm --filter @etra/api build && pnpm run build:web",
+    "test:lab-reliability": "vitest run apps/web/prototype/pages/labs/draftSession.spec.ts apps/api/src/modules/guidance-labs/lab-list-query.spec.ts packages/guidance-labs/src/teaching-template-content.spec.ts apps/api/src/modules/users/mentor-dashboard.service.spec.ts",
+    "prepare:lab-runtime": "pnpm --filter @etra/guidance-labs build && node apps/web/scripts/prepare-lab-runtime.mjs",
+    "test:lab-runtime": "vitest run packages/guidance-labs/src/linux.spec.ts apps/web/prototype/pages/labs/code-worker.spec.ts apps/web/prototype/pages/labs/runtimeSandbox.spec.ts apps/web/prototype/pages/labs/client-boundary.spec.ts apps/api/src/config/lab-runtime-assets.spec.ts",
+    "test:guidance-labs": "vitest run packages/guidance-labs/src/schema.spec.ts apps/api/src/modules/guidance-labs/guidance-labs.service.spec.ts apps/web/prototype/pages/labs/sql-worker.spec.ts apps/api/src/config/security-headers.spec.ts apps/api/src/config/guidance-lab-parser.spec.ts apps/web/prototype/nav/adminNavigation.spec.ts apps/api/src/database/database-pool.spec.ts apps/api/src/database/database-tls.spec.ts",
+    "verify:guidance-labs": "node scripts/verify-guidance-labs.mjs",
+    "dev:network-lab": "pnpm --filter @etra/network-core build && pnpm --filter @etra/network-lab dev",
+    "test:network-lab": "vitest run packages/network-core/src/engine.spec.ts packages/network-core/src/authoring.spec.ts apps/network-lab/server/server.spec.ts apps/api/src/modules/network-labs/network-labs.service.spec.ts apps/api/src/modules/network-labs/network-lab-studio.service.spec.ts",
+    "build": "pnpm -r --filter \"./packages/*\" build && pnpm --filter @etra/api db:generate && pnpm --filter @etra/api build && pnpm run build:web && node scripts/verify-guidance-client-bundle.mjs",
     "build:api": "pnpm -r --filter \"./packages/*\" build && pnpm --filter @etra/api db:generate && pnpm --filter @etra/api build",
     "build:web": "pnpm --filter @etra/web build",
     "build:all": "pnpm run build",
     "start": "node apps/api/scripts/check-startup-env.mjs && pnpm --filter @etra/api db:deploy && node apps/api/dist/bootstrap-db.js && node apps/api/dist/main.js",
     "dev": "pnpm --parallel --filter @etra/api --filter @etra/web dev",
     "lint": "pnpm --filter @etra/api lint && pnpm --filter @etra/web lint",
-    "typecheck": "pnpm -r --filter \"./packages/*\" typecheck && pnpm --filter @etra/api typecheck && pnpm --filter @etra/web typecheck",
+    "typecheck": "pnpm -r --filter \"./packages/*\" typecheck && pnpm --filter @etra/api typecheck && pnpm --filter @etra/web typecheck && pnpm --filter @etra/network-lab typecheck",
     "test": "vitest run",
     "test:browser": "playwright test",
     "measure:web": "node scripts/measure-web-bundle.mjs",
@@ -26,31 +33,6 @@
     "db:migrate": "pnpm --filter @etra/api db:migrate",
     "db:deploy": "pnpm --filter @etra/api db:deploy",
     "db:studio": "pnpm --filter @etra/api db:studio"
-  },
-  "pnpm": {
-    "overrides": {
-      "body-parser": "^2.4.0",
-      "fast-uri": "^4.2.3",
-      "find-my-way": ">=9.7.0",
-      "js-yaml": ">=5.4.1",
-      "multer": "^2.5.0",
-      "postcss": ">=8.5.18",
-      "qs": ">=6.16.0",
-      "socket.io-parser": ">=4.2.7",
-      "sharp": ">=0.35.5",
-      "mysql2": ">=3.23.1",
-      "nanoid@<4": "^3.3.18",
-      "valibot": ">=1.4.2",
-      "brace-expansion@<2": "^1.1.21",
-      "engine.io": ">=6.6.10",
-      "proxy-addr": ">=2.0.8",
-      "source-map-js": ">=1.2.2",
-      "dompurify": ">=3.4.16",
-      "uuid@<11": "^11.1.1",
-      "deepmerge-ts": ">=8.0.0",
-      "brace-expansion@>=4": "^5.0.12",
-      "vite@>=7 <7.3.7": "7.3.7"
-    }
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",

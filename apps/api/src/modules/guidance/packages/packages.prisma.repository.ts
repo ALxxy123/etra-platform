@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   effectivePackagePrice,
+  GUIDANCE_LAB_POLICY,
+  hasGuidanceWorkspaceAccess,
   guidanceDomainPriceListSchema,
   type CreateGuidancePackageInput,
   type GuidanceDomainPrice,
@@ -11,7 +13,7 @@ import {
   type UpdateGuidancePackageInput,
 } from '@etra/validators';
 import { PrismaService } from '../../../database/prisma/prisma.service';
-import { PAID_LIVE_STATUSES, LIVE_ENROLLMENT_STATUSES } from './package-rules';
+import { PAID_LIVE_STATUSES, LIVE_ENROLLMENT_STATUSES, packageSaleAvailable } from './package-rules';
 import type {
   AdminEnrollmentRow,
   GuidancePackagesRepository,
@@ -242,7 +244,8 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
       select: { ...PACKAGE_SELECT, versions: { where: { status: 'PUBLISHED' }, select: VERSION_SELECT, take: 1 } },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
     });
-    return rows.map(({ versions, ...pkg }) => ({ ...pkg, version: toVersion(versions[0]!) }));
+    return rows.filter((pkg) => packageSaleAvailable(pkg.tier, pkg.versions[0]?.entitlements))
+      .map(({ versions, ...pkg }) => ({ ...pkg, version: toVersion(versions[0]!) }));
   }
 
   async trackSeats(now: Date): Promise<TrackSeats[]> {
@@ -279,6 +282,7 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
     trackId: string;
     packageId: string;
     checkoutKey: string;
+    labPolicyVersion?: string;
     holdUntil: Date;
     now: Date;
   }): Promise<OpenCheckoutResult> {
@@ -308,10 +312,15 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
 
         const pkg = await tx.guidancePackage.findFirst({
           where: { id: input.packageId, archivedAt: null },
-          select: { id: true, name: true, versions: { where: { status: 'PUBLISHED' }, select: VERSION_SELECT, take: 1 } },
+          select: { id: true, name: true, tier: true, versions: { where: { status: 'PUBLISHED' }, select: VERSION_SELECT, take: 1 } },
         });
         const version = pkg?.versions[0];
         if (!pkg || !version) return { ok: false, reason: 'PACKAGE_UNAVAILABLE' };
+        if (!packageSaleAvailable(pkg.tier, version.entitlements)) return { ok: false, reason: 'PACKAGE_UNAVAILABLE' };
+        const requiresLabPolicy = hasGuidanceWorkspaceAccess(version.entitlements);
+        if (requiresLabPolicy && input.labPolicyVersion !== GUIDANCE_LAB_POLICY.version) {
+          return { ok: false, reason: 'LAB_POLICY_REQUIRED' };
+        }
 
         const live = await tx.guidanceEnrollment.findFirst({
           where: { userId: input.userId, trackId: track.id, status: { in: [...LIVE_ENROLLMENT_STATUSES] } },
@@ -349,6 +358,11 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
             checkoutKey: input.checkoutKey,
             price,
             entitlementSnapshot: version.entitlements as Prisma.InputJsonValue,
+            ...(requiresLabPolicy ? { labPolicyAcceptance: {
+              version: GUIDANCE_LAB_POLICY.version,
+              acceptedAt: input.now.toISOString(),
+              text: [...GUIDANCE_LAB_POLICY.paragraphs],
+            } } : {}),
             holdExpiresAt: input.holdUntil,
           },
           select: { id: true },

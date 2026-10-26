@@ -42,11 +42,22 @@ export type PlanPackage = {
   summary: string
   outcome: string
   entitlements: DisplayEntitlement[]
+  requiresLabPolicyAcceptance?: boolean
 }
 
 export type PlanTrack = { id: string; slug: string; title: string; family: GuidanceTrackFamily; seats: SeatState }
-export type PlansView = { packages: PlanPackage[]; tracks: PlanTrack[] }
+export type LabPolicy = { version: string; title: string; paragraphs: readonly string[] }
+export type PlansView = { packages: PlanPackage[]; tracks: PlanTrack[]; labPolicy?: LabPolicy }
 export type CheckoutResult = { enrollmentId: string; paymentId: string; paymentUrl: string }
+
+export function planRequiresLabPolicy(pkg: Pick<PlanPackage, 'entitlements' | 'requiresLabPolicyAcceptance'>): boolean {
+  return pkg.requiresLabPolicyAcceptance === true || pkg.entitlements.some((e) => e.key === 'labs.workspace_access' && e.value === 1)
+}
+
+/** الإقرار خاص بعرض ومسار ونسخة؛ لا ينتقل إلى اختيار آخر. */
+export function labPolicyConsentKey(packageId: string, trackId: string, version: string): string {
+  return `${packageId}:${trackId}:${version}`
+}
 
 export type MyEnrollment = {
   mentor?: { fullName: string } | null

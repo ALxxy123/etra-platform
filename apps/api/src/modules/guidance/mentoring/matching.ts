@@ -1,9 +1,12 @@
 import {
   GUIDANCE_MATCH_WEIGHTS,
   GUIDANCE_TRACK_FAMILY_LABELS,
+  GUIDANCE_LANGUAGE_LABELS,
+  guidanceMentorEligibilitySchema,
+  type GuidanceMatchingRequirements,
   type GuidanceMentorStatus,
   type GuidanceTrackFamily,
-} from '@etra/validators';
+} from "@etra/validators";
 
 /**
  * المطابقة (§29): شروط أهلية إلزامية، ثم ترتيب بأوزان. الدرجة للترتيب وحده
@@ -14,6 +17,8 @@ export interface MatchContext {
   trackId: string;
   family: GuidanceTrackFamily;
   studentUserId: string;
+  requirements?: GuidanceMatchingRequirements;
+  now?: Date;
 }
 
 export interface MentorForMatch {
@@ -26,6 +31,7 @@ export interface MentorForMatch {
   maxActive: number;
   /** اشتراكات قائمة معه الآن. */
   active: number;
+  eligibility?: unknown;
 }
 
 export interface MentorMatch {
@@ -44,31 +50,73 @@ export interface MentorMatch {
 }
 
 /** معايير الوثيقة التي لا تملك المنصة بيانات عنها بعد — تُذكر ولا تُختلق. */
-export const UNMEASURED_CRITERIA = ['ملاءمة الهدف', 'ملاءمة المستوى', 'التوفر في المواعيد', 'جودة الأداء'] as const;
+export const UNMEASURED_CRITERIA = ["ملاءمة الهدف", "جودة الأداء"] as const;
 
-const ar = (n: number) => n.toLocaleString('ar-SA');
+const ar = (n: number) => n.toLocaleString("ar-SA");
 
-export function evaluateMentor(ctx: MatchContext, mentor: MentorForMatch): MentorMatch {
+export function evaluateMentor(
+  ctx: MatchContext,
+  mentor: MentorForMatch,
+): MentorMatch {
   const blockers: string[] = [];
   const reasons: string[] = [];
   const familyLabel = GUIDANCE_TRACK_FAMILY_LABELS[ctx.family];
 
-  if (mentor.status !== 'ACTIVE') blockers.push('موقوف عن استقبال طلاب جدد');
-  if (mentor.userId === ctx.studentUserId) blockers.push('تعارض مصالح: هو الطالب نفسه');
+  if (mentor.status !== "ACTIVE") blockers.push("موقوف عن استقبال طلاب جدد");
+  if (mentor.userId === ctx.studentUserId)
+    blockers.push("تعارض مصالح: هو الطالب نفسه");
   const inField = mentor.families.includes(ctx.family);
   if (!inField) blockers.push(`لا يرشد في مجال ${familyLabel}`);
+  const exact = mentor.trackIds.includes(ctx.trackId);
+  if (!exact) blockers.push("لم تُوثَّق أهليته لهذا المسار تحديداً");
+  const eligibility = guidanceMentorEligibilitySchema.safeParse(
+    mentor.eligibility,
+  );
+  if (!ctx.requirements)
+    blockers.push("أكّد لغة الطالب ومستوى المسار قبل التعيين");
+  if (!eligibility.success) {
+    blockers.push("إقرار الأهلية والتوفر غير مكتمل — حدّث ملف المرشد");
+  } else {
+    const declaration = eligibility.data;
+    if (
+      new Date(declaration.availableUntil).getTime() <=
+      (ctx.now ?? new Date()).getTime()
+    )
+      blockers.push("انتهت صلاحية تأكيد التوفر — راجع المرشد وحدّث ملفه");
+    else
+      reasons.push(`توفر أسبوعي موثّق: ${ar(declaration.weeklyMinutes)} دقيقة`);
+    if (ctx.requirements) {
+      if (!declaration.languages.includes(ctx.requirements.language))
+        blockers.push(
+          `لغة الطالب غير مشمولة: ${GUIDANCE_LANGUAGE_LABELS[ctx.requirements.language]}`,
+        );
+      else
+        reasons.push(
+          `لغة الإرشاد مؤكدة: ${GUIDANCE_LANGUAGE_LABELS[ctx.requirements.language]}`,
+        );
+      if (
+        !declaration.tracks
+          .find((t) => t.trackId === ctx.trackId)
+          ?.levelKeys.includes(ctx.requirements.levelKey)
+      )
+        blockers.push("لم يُؤهَّل المرشد للمستوى المطلوب في هذا المسار");
+      else reasons.push("مستوى الطالب ضمن أهلية المسار الموثقة");
+    }
+  }
   const free = mentor.maxActive - mentor.active;
-  if (free <= 0) blockers.push(`سعته ممتلئة (${ar(mentor.active)} من ${ar(mentor.maxActive)})`);
+  if (free <= 0)
+    blockers.push(
+      `سعته ممتلئة (${ar(mentor.active)} من ${ar(mentor.maxActive)})`,
+    );
 
   let score = 0;
-  const exact = mentor.trackIds.includes(ctx.trackId);
   if (inField) {
     score += GUIDANCE_MATCH_WEIGHTS.field;
     reasons.push(`يرشد في مجال ${familyLabel}`);
   }
   if (exact) {
     score += GUIDANCE_MATCH_WEIGHTS.specialization;
-    reasons.push('مؤهَّل لهذا المسار تحديداً');
+    reasons.push("مؤهَّل لهذا المسار تحديداً");
   }
   if (free > 0) {
     score += GUIDANCE_MATCH_WEIGHTS.capacity * (free / mentor.maxActive);
@@ -89,7 +137,10 @@ export function evaluateMentor(ctx: MatchContext, mentor: MentorForMatch): Mento
 }
 
 /** المؤهَّلون أولاً بالدرجة، ثم الأخفّ حملاً، ثم الاسم — ترتيب ثابت لا يتبدّل بين طلبين. */
-export function rankMentors(ctx: MatchContext, mentors: MentorForMatch[]): MentorMatch[] {
+export function rankMentors(
+  ctx: MatchContext,
+  mentors: MentorForMatch[],
+): MentorMatch[] {
   return mentors
     .map((m) => evaluateMentor(ctx, m))
     .sort(
@@ -97,6 +148,6 @@ export function rankMentors(ctx: MatchContext, mentors: MentorForMatch[]): Mento
         Number(b.eligible) - Number(a.eligible) ||
         b.score - a.score ||
         a.active - b.active ||
-        a.fullName.localeCompare(b.fullName, 'ar'),
+        a.fullName.localeCompare(b.fullName, "ar"),
     );
 }
