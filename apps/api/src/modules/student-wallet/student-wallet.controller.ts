@@ -181,6 +181,10 @@ export class StudentWalletController {
     return this.policies.emergencyStop(actor, parse(z.object({ reason: z.string().trim().min(5).max(500) }).strict(), body).reason);
   }
 
+  @Get('admin/cashback-rules')
+  @Permissions(PERMISSIONS.WALLET_POLICY_MANAGE)
+  cashbackRules() { return this.policies.cashbackRules(); }
+
   @Get('admin/policies')
   @Permissions(PERMISSIONS.WALLET_POLICY_MANAGE)
   policiesList() { return this.policies.list(); }

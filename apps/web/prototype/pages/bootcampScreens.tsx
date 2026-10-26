@@ -27,6 +27,8 @@ import {
   type CheckoutMethod,
 } from "../components/PaymentMethodPicker/PaymentMethodPicker";
 import { TabbyPromo } from "../components/TabbyPromo/TabbyPromo";
+import { CashbackNote } from "../components/CashbackNote/CashbackNote";
+import { useCashbackOffer } from "../lib/cashbackOffer";
 import { SaudiRiyalAmount } from "../components/SaudiRiyalAmount/SaudiRiyalAmount";
 import { StudentDiscountNotice } from "../components/StudentDiscountNotice/StudentDiscountNotice";
 import {
@@ -489,6 +491,12 @@ export function BootcampDetailPage() {
   const appliedCoupon = couponFlow.stage === 'applied' ? couponFlow.code.trim() : '';
   const walletQuoteKey = `${viewedCourseId ?? ''}|${appliedCoupon}|${method}`;
   const walletQuote = walletPreview?.key === walletQuoteKey ? walletPreview.quote : null;
+  // الكاش باك على النقد الفعلي: يتبع الكوبون المطبَّق واستخدام المحفظة.
+  const cashbackOffer = useCashbackOffer({
+    courseId: viewedCourseId,
+    couponCode: appliedCoupon,
+    useWallet: useWallet && walletEnabled && method === 'card',
+  });
   useEffect(() => {
     let cancelled = false;
     setWalletPreview(null);
@@ -917,6 +925,9 @@ export function BootcampDetailPage() {
             {/* المبلغ النهائي الحالي كالدفع تماماً: الكوبون يعيد تهيئة الإعلان. */}
             {pricing.kind === "paid" ? (
               <TabbyPromo amount={checkoutAmount} source="product" />
+            ) : null}
+            {pricing.kind === "paid" ? (
+              <CashbackNote offer={cashbackOffer} />
             ) : null}
 
             {bootcamp.state === "ENDED" ? (

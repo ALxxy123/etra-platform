@@ -59,3 +59,15 @@ export const mentorEarningsQuerySchema = z.object({
   pageSize: z.coerce.number().int().positive().max(100).default(20),
 });
 export type MentorEarningsQuery = z.infer<typeof mentorEarningsQuerySchema>;
+
+/**
+ * شهر الاستحقاق بصيغة `YYYY-MM` بتوقيت الرياض. غيابه يعني الشهر الجاري.
+ * الصيغة محصورة بالتعبير النمطي فلا يصل للخدمة نصٌّ يُحسب منه تاريخ غير صالح.
+ */
+export const mentorPayoutsQuerySchema = z.object({
+  month: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'صيغة الشهر YYYY-MM')
+    .optional(),
+});
+export type MentorPayoutsQuery = z.infer<typeof mentorPayoutsQuerySchema>;

@@ -1,0 +1,22 @@
+.etra-cashback-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #ecfdf3;
+  color: #05603a;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.etra-cashback-note__badge {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #067647;
+  color: #fff;
+  font-weight: 600;
+  font-size: 0.78rem;
+}

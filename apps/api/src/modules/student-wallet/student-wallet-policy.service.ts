@@ -69,6 +69,32 @@ export class StudentWalletPolicyService {
     return result;
   }
 
+  /**
+   * القواعد الحالية للكاش باك كما سيقرؤها الشراء: العامة وقواعد المعسكرات والمستثنى،
+   * مع أسماء المعسكرات ليختار المشرف منها. قراءة فقط — التعديل يمرّ بسياسة موثّقة.
+   */
+  async cashbackRules() {
+    const keys = ['studentWallet.cashbackRateBps', 'studentWallet.cashbackCapMinor', 'studentWallet.cashbackDelayDays',
+      'studentWallet.cashbackExcludedCourseIds', 'studentWallet.cashbackCourseOverrides'] as const;
+    const [rows, courses] = await Promise.all([
+      this.prisma.setting.findMany({ where: { key: { in: [...keys] } } }),
+      this.prisma.course.findMany({ select: { id: true, title: true, status: true }, orderBy: { title: 'asc' }, take: 500 }),
+    ]);
+    const stored = new Map(rows.map(row => [row.key, row.value]));
+    const value = <K extends typeof keys[number]>(key: K) => {
+      const parsed = SETTINGS_CATALOG[key].schema.safeParse(stored.get(key));
+      return (parsed.success ? parsed.data : SETTINGS_CATALOG[key].default) as never;
+    };
+    return {
+      rateBps: value('studentWallet.cashbackRateBps') as number,
+      capMinor: value('studentWallet.cashbackCapMinor') as string,
+      delayDays: value('studentWallet.cashbackDelayDays') as number,
+      excludedCourseIds: value('studentWallet.cashbackExcludedCourseIds') as string[],
+      overrides: value('studentWallet.cashbackCourseOverrides') as { courseId: string; rateBps: number; capMinor: string; startsAt?: string; endsAt?: string }[],
+      courses,
+    };
+  }
+
   async list() { return { items: await this.prisma.studentWalletPolicyChange.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }), nextCursor: null }; }
 
   /**

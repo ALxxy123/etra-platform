@@ -262,6 +262,29 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
     expect((await wallet.reconcile(buyer.id)).passed).toBe(true);
   });
 
+  it('quote advertises the cashback the purchase will earn, honouring per-course rules and the wallet portion', async () => {
+    const [buyer, camp, other] = await Promise.all([user(), course(), course()]);
+    // Disabled: the buyer is promised nothing.
+    expect((await payments.quote(buyer.id, { courseId: camp.id })).cashback).toBeUndefined();
+
+    await flags({ cashbackEnabled: true });
+    await setting('studentWallet.cashbackRateBps', 500);
+    await setting('studentWallet.cashbackCapMinor', '100000');
+    await setting('studentWallet.cashbackDelayDays', 7);
+    // General 5% of 400 SAR = 20 SAR; the per-course rule lifts the first course to 10%, capped at 30 SAR.
+    expect((await payments.quote(buyer.id, { courseId: camp.id })).cashback).toEqual({ rateBps: 500, awardMinor: '2000', capMinor: '100000', delayDays: 7 });
+    await setting('studentWallet.cashbackCourseOverrides', [{ courseId: camp.id, rateBps: 1000, capMinor: '3000' }]);
+    expect((await payments.quote(buyer.id, { courseId: camp.id })).cashback).toEqual({ rateBps: 1000, awardMinor: '3000', capMinor: '3000', delayDays: 7 });
+    expect((await payments.quote(buyer.id, { courseId: other.id })).cashback?.rateBps).toBe(500);
+
+    // Excluded courses and accounts outside the rollout see no promise.
+    await setting('studentWallet.cashbackExcludedCourseIds', [other.id]);
+    expect((await payments.quote(buyer.id, { courseId: other.id })).cashback).toBeUndefined();
+    await setting('studentWallet.cashbackExcludedCourseIds', []);
+    await setting('studentWallet.allowlist', [randomUUID()]);
+    expect((await payments.quote(buyer.id, { courseId: camp.id })).cashback).toBeUndefined();
+  });
+
   it('awards no cashback on a purchase paid entirely from the wallet', async () => {
     await flags({ cashbackEnabled: true });
     await setting('studentWallet.cashbackRateBps', 500);

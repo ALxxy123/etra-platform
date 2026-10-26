@@ -321,6 +321,26 @@ describeE2E('دور المالية والمقاعد الممنوحة (e2e)', () 
     await http().get('/api/access-grants/admin').set(authFinance()).expect(200);
   });
 
+  it('المالية ترى مستحقات المرشدين الشهرية، والطالب لا يراها', async () => {
+    const payouts = unwrap<{ month: string; items: unknown[]; totals: { monthShare: number } }>(
+      (
+        await http()
+          .get('/api/reports/admin/mentors/payouts?month=2026-10')
+          .set(authFinance())
+          .expect(200)
+      ).body,
+    );
+    expect(payouts.month).toBe('2026-10');
+    expect(Array.isArray(payouts.items)).toBe(true);
+
+    await http()
+      .get('/api/reports/admin/mentors/payouts?month=2026-10')
+      .set({ Authorization: `Bearer ${buyerToken}` })
+      .expect(403);
+    await http().get('/api/reports/admin/mentors/payouts?month=2026-13').set(authFinance()).expect(400);
+    await http().get('/api/reports/admin/mentors/not-a-uuid/monthly').set(authFinance()).expect(400);
+  });
+
   // ─────────────────────── استرداد التحويل البنكي ───────────────────────
 
   it('⛔ استرداد دفعة OFFLINE بلا مرجع عكسي يُرفض', async () => {

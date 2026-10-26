@@ -194,6 +194,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     title: "المالية",
     items: [
       { to: "/admin/finance", label: "نظرة مالية", icon: Wallet },
+      { to: "/admin/finance/mentors", label: "مستحقات المرشدين", icon: Users },
       { to: "/admin/wallet", label: "محافظ الطلاب", icon: Wallet, feature: "adminWallet" },
       { to: "/admin/manual-payment", label: "تسجيل تحويل بنكي", icon: ReceiptText },
       { to: "/admin/transactions", label: "المعاملات", icon: ReceiptText },
@@ -324,6 +325,7 @@ export const FINANCE_NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/finance/access-grants", label: "دفتر المنح", icon: Award },
       { to: "/finance", label: "المدفوعات", icon: Wallet },
+      { to: "/finance/mentors", label: "مستحقات المرشدين", icon: Users },
       {
         to: "/finance/manual-payment",
         label: "تسجيل تحويل بنكي",

@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import type {
   MentorEarningsQuery,
+  MentorPayoutsQuery,
   ReportRangeQuery,
   TopCoursesQuery,
 } from "@etra/validators";
@@ -616,6 +617,158 @@ export class ReportsService {
     };
   }
 
+  /**
+   * مستحقات المرشدين لشهر واحد، وإجمالي كل مرشد منذ أول بيعة، في مسح واحد.
+   *
+   * الشهر بتوقيت الرياض (UTC+3 ثابت بلا توقيت صيفي)، فحدّاه يُحسبان في JS
+   * بدقّة ويُمرَّران معاملين مربوطين. `paidAt` عمود `timestamp` ساذج يحمل لحظة
+   * UTC، لذا يُقارَن بلحظات UTC مباشرة — كما في `mentorEarnings`.
+   *
+   * ما يُحسب: دفعات `PAID` لمرة واحدة بدورة فقط. الدفعة المستردّة تخرج من
+   * الشهر الذي دُفعت فيه لأن حالتها تتغيّر؛ فإن كان المرشد قد استلم حصته
+   * فاستردادٌ لاحق يُسوّى يدوياً — والواجهة تقول ذلك صراحةً.
+   */
+  async mentorPayouts(query: MentorPayoutsQuery) {
+    const month = query.month ?? reportMonthKey(new Date());
+    const { start, end } = riyadhMonthBounds(month);
+
+    const [currentSharePct, rows, first] = await Promise.all([
+      this.settings.get("finance.mentorSharePct"),
+      this.prisma.$queryRaw<
+        Array<{
+          mentorId: string | null;
+          monthSales: number;
+          monthRevenue: number;
+          monthShare: number;
+          totalSales: number;
+          totalRevenue: number;
+          totalShare: number;
+        }>
+      >`
+        select
+          "earningMentorId" as "mentorId",
+          (count(*) filter (where "paidAt" >= ${start} and "paidAt" < ${end}))::int as "monthSales",
+          coalesce(sum(amount) filter (where "paidAt" >= ${start} and "paidAt" < ${end}), 0)::float8 as "monthRevenue",
+          coalesce(sum("mentorShareAmount") filter (where "paidAt" >= ${start} and "paidAt" < ${end}), 0)::float8 as "monthShare",
+          count(*)::int as "totalSales",
+          coalesce(sum(amount), 0)::float8 as "totalRevenue",
+          coalesce(sum("mentorShareAmount"), 0)::float8 as "totalShare"
+        from payments
+        where status = 'PAID'
+          and type = 'ONE_TIME'
+          and "courseId" is not null
+          and "paidAt" is not null
+        group by 1
+      `,
+      this.prisma.payment.aggregate({
+        where: {
+          status: "PAID",
+          type: "ONE_TIME",
+          courseId: { not: null },
+          paidAt: { not: null },
+        },
+        _min: { paidAt: true },
+      }),
+    ]);
+
+    const mentorIds = rows
+      .map((row) => row.mentorId)
+      .filter((id): id is string => id !== null);
+    const mentors = await this.prisma.user.findMany({
+      where: { id: { in: mentorIds }, deletedAt: null },
+      select: { id: true, fullName: true, email: true },
+    });
+    const byMentor = new Map(mentors.map((mentor) => [mentor.id, mentor]));
+
+    const items = rows
+      .map((row) => {
+        const mentor = row.mentorId ? byMentor.get(row.mentorId) : undefined;
+        return {
+          mentorId: row.mentorId,
+          name: mentor?.fullName ?? (row.mentorId ? "مرشد محذوف" : "المنصة"),
+          email: mentor?.email ?? null,
+          monthSales: row.monthSales,
+          monthRevenue: round2(row.monthRevenue),
+          monthShare: round2(row.monthShare),
+          totalSales: row.totalSales,
+          totalRevenue: round2(row.totalRevenue),
+          totalShare: round2(row.totalShare),
+        };
+      })
+      .sort(
+        (a, b) =>
+          b.monthShare - a.monthShare ||
+          b.totalShare - a.totalShare ||
+          a.name.localeCompare(b.name, "ar") ||
+          (a.mentorId ?? "").localeCompare(b.mentorId ?? ""),
+      );
+
+    const sum = (pick: (row: (typeof items)[number]) => number) =>
+      round2(items.reduce((total, row) => total + pick(row), 0));
+
+    return {
+      month,
+      range: { from: start, to: end },
+      mentorSharePct: currentSharePct,
+      // أول شهر فيه بيعة، ليبني العميل قائمة الأشهر دون تخمين.
+      firstMonth: first._min.paidAt ? reportMonthKey(first._min.paidAt) : null,
+      items,
+      totals: {
+        monthSales: items.reduce((total, row) => total + row.monthSales, 0),
+        monthRevenue: sum((row) => row.monthRevenue),
+        monthShare: sum((row) => row.monthShare),
+        totalRevenue: sum((row) => row.totalRevenue),
+        totalShare: sum((row) => row.totalShare),
+      },
+    };
+  }
+
+  /** حصة مرشد في كل شهر (بتوقيت الرياض) منذ أول بيعة، الأحدث أولاً. */
+  async mentorMonthlyHistory(mentorId: string) {
+    const [mentor, buckets] = await Promise.all([
+      this.prisma.user.findFirst({
+        where: { id: mentorId, deletedAt: null },
+        select: { id: true, fullName: true, email: true },
+      }),
+      this.prisma.$queryRaw<
+        Array<{ key: string; sales: number; revenue: number; share: number }>
+      >`
+        select
+          to_char(
+            date_trunc('month', "paidAt" at time zone 'UTC' at time zone ${REPORT_TZ}),
+            'YYYY-MM'
+          ) as key,
+          count(*)::int as sales,
+          coalesce(sum(amount), 0)::float8 as revenue,
+          coalesce(sum("mentorShareAmount"), 0)::float8 as share
+        from payments
+        where status = 'PAID'
+          and type = 'ONE_TIME'
+          and "courseId" is not null
+          and "paidAt" is not null
+          and "earningMentorId" = ${mentorId}::uuid
+        group by 1
+        order by 1 desc
+      `,
+    ]);
+
+    const months = buckets.map((row) => ({
+      month: row.key,
+      sales: row.sales,
+      revenue: round2(row.revenue),
+      share: round2(row.share),
+    }));
+    return {
+      mentor: mentor ?? null,
+      months,
+      totals: {
+        sales: months.reduce((total, row) => total + row.sales, 0),
+        revenue: round2(months.reduce((total, row) => total + row.revenue, 0)),
+        share: round2(months.reduce((total, row) => total + row.share, 0)),
+      },
+    };
+  }
+
   private async sumPaid(from: Date, to: Date) {
     const result = await this.prisma.payment.aggregate({
       where: { status: "PAID", paidAt: { gte: from, lt: to } },
@@ -639,6 +792,16 @@ function reportMonthKey(value: Date): string {
   const year = parts.find((part) => part.type === "year")?.value ?? "";
   const month = parts.find((part) => part.type === "month")?.value ?? "";
   return `${year}-${month}`;
+}
+
+/** حدّا الشهر بتوقيت الرياض (UTC+3 ثابت) كلحظتي UTC: [بداية، بداية التالي). */
+function riyadhMonthBounds(month: string): { start: Date; end: Date } {
+  const [year, mon] = month.split("-").map(Number) as [number, number];
+  const offset = 3 * 3_600_000;
+  return {
+    start: new Date(Date.UTC(year, mon - 1, 1) - offset),
+    end: new Date(Date.UTC(year, mon, 1) - offset),
+  };
 }
 
 function resolveRange(query: ReportRangeQuery): { from: Date; to: Date } {

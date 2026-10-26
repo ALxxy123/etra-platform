@@ -75,6 +75,7 @@ import {
   pendingAmount,
   type CheckoutQuote,
 } from '../lib/checkoutQuote'
+import { CashbackNote } from '../components/CashbackNote/CashbackNote'
 import { MentorApplicationForm } from './MentorApplicationForm'
 import './landing-shaguf.css'
 import './register-page.css'
@@ -909,6 +910,7 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                   }
                 />
               ) : null}
+              <CashbackNote offer={quote?.cashback ?? null} />
               <button
                 type="button"
                 className="checkout-pay__submit"

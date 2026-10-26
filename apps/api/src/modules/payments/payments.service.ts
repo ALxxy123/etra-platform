@@ -331,7 +331,10 @@ export class PaymentsService {
       couponCode?: string;
       useWallet?: boolean;
     },
-  ): Promise<PriceBreakdown & { funding?: { totalMinor: string; walletMinor: string; externalMinor: string; eligible: boolean; reason?: string } }> {
+  ): Promise<PriceBreakdown & {
+    funding?: { totalMinor: string; walletMinor: string; externalMinor: string; eligible: boolean; reason?: string };
+    cashback?: { rateBps: number; awardMinor: string; capMinor: string | null; delayDays: number };
+  }> {
     const listPrice = input.courseId
       ? await this.pricing.coursePrice(input.courseId)
       : await this.pricing.planPrice(input.plan!);
@@ -347,10 +350,12 @@ export class PaymentsService {
 
     const applied = await this.applyCoupon(input.couponCode, userId, context);
     const breakdown = finalize(cut, applied?.discountAmount ?? 0);
-    if (!input.useWallet) return breakdown;
     const totalMinor = decimalSarToMinor(String(breakdown.total));
-    const funding = await this.walletQuoteFunding(userId, totalMinor);
-    return { ...breakdown, funding };
+    const funding = input.useWallet ? await this.walletQuoteFunding(userId, totalMinor) : undefined;
+    // الكاش باك على النقد الفعلي فقط، كما يُحتسب عند الشراء.
+    const eligibleMinor = funding?.eligible ? BigInt(funding.externalMinor) : totalMinor;
+    const cashback = input.courseId ? await this.cashbackOffer(userId, input.courseId, eligibleMinor) : null;
+    return { ...breakdown, ...(funding ? { funding } : {}), ...(cashback ? { cashback } : {}) };
   }
 
   /**
@@ -715,14 +720,17 @@ export class PaymentsService {
     return Number(minorToDecimalSar(order.totalMinor));
   }
 
-  /** Settings values and their hash are frozen with the purchase, never with the webhook. */
-  private async cashbackSnapshot(tx: Prisma.TransactionClient, userId: string, courseId: string, externalMinor: bigint): Promise<Record<string, Prisma.InputJsonValue>> {
-    if (!this.studentWallet) return {};
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(1293, 1)`;
-    const flags = await this.studentWallet.capabilities(userId, tx);
-    if (!flags.cashbackEnabled || !flags.creditsEnabled || externalMinor === 0n) return {};
+  /**
+   * يحلّ سياسة الكاش باك لطالب ومعسكر ومبلغ نقدي مؤهَّل. مصدر واحد للعرض في
+   * التسعيرة وللّقطة المجمَّدة عند الشراء، فلا يختلف ما وُعد به الطالب عمّا يُمنح.
+   * يعيد `null` حين لا كاش باك لهذا الحساب أو لهذا المبلغ.
+   */
+  private async resolveCashback(client: Prisma.TransactionClient, userId: string, courseId: string, externalMinor: bigint) {
+    if (!this.studentWallet) return null;
+    const flags = await this.studentWallet.capabilities(userId, client);
+    if (!flags.cashbackEnabled || !flags.creditsEnabled || externalMinor === 0n) return null;
     const keys = ['studentWallet.cashbackRateBps', 'studentWallet.cashbackCapMinor', 'studentWallet.cashbackDelayDays', 'studentWallet.cashbackExcludedCourseIds', 'studentWallet.cashbackCourseOverrides'] as const;
-    const rows = await tx.setting.findMany({ where: { key: { in: [...keys] } } });
+    const rows = await client.setting.findMany({ where: { key: { in: [...keys] } } });
     const stored = new Map(rows.map(row => [row.key, row.value]));
     const values = Object.fromEntries(keys.map(key => {
       const result = SETTINGS_CATALOG[key].schema.safeParse(stored.get(key));
@@ -739,9 +747,25 @@ export class PaymentsService {
       rateBps: override?.rateBps ?? values['studentWallet.cashbackRateBps'] as number,
       capMinor: BigInt(override?.capMinor ?? values['studentWallet.cashbackCapMinor'] as string),
     }, externalMinor);
+    return { snapshot, delayDays: values['studentWallet.cashbackDelayDays'] as number };
+  }
+
+  /** Settings values and their hash are frozen with the purchase, never with the webhook. */
+  private async cashbackSnapshot(tx: Prisma.TransactionClient, userId: string, courseId: string, externalMinor: bigint): Promise<Record<string, Prisma.InputJsonValue>> {
+    if (!this.studentWallet) return {};
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(1293, 1)`;
+    const resolved = await this.resolveCashback(tx, userId, courseId, externalMinor);
+    if (!resolved) return {};
     const course = await tx.course.findUnique({ where: { id: courseId }, select: { kind: true, deliveryMode: true, startsAt: true } });
-    return { cashback: { ...snapshot, delayDays: values['studentWallet.cashbackDelayDays'] as number,
+    return { cashback: { ...resolved.snapshot, delayDays: resolved.delayDays,
       refundNotBefore: course?.kind === 'BOOTCAMP' && course.deliveryMode === 'LIVE' ? course.startsAt?.toISOString() ?? null : null } };
+  }
+
+  /** ما سيراه الطالب قبل الدفع: نسبة المكافأة ومقدارها المتوقع. `null` إن لم يكن له كاش باك. */
+  private async cashbackOffer(userId: string, courseId: string, externalMinor: bigint) {
+    const resolved = await this.resolveCashback(this.prisma, userId, courseId, externalMinor);
+    if (!resolved || resolved.snapshot.rateBps === 0 || resolved.snapshot.awardMinor === '0') return null;
+    return { rateBps: resolved.snapshot.rateBps, awardMinor: resolved.snapshot.awardMinor, capMinor: resolved.snapshot.capMinor, delayDays: resolved.delayDays };
   }
 
   /** بدء اشتراك (شهري/سنوي) مع كود سفير وكوبون اختياريين */

@@ -25,6 +25,8 @@ export type CheckoutQuote = {
   /** ما يُحاسَب به العميل فعلاً */
   total: number
   funding?: { totalMinor: string; walletMinor: string; externalMinor: string; eligible: boolean; reason?: string }
+  /** حاضر فقط حين يَعِد الخادم هذا الحساب بمكافأة على هذه العملية. */
+  cashback?: { rateBps: number; awardMinor: string; capMinor: string | null; delayDays: number }
 }
 
 /** Exact presentation for integer halalas, including balances beyond Number precision. */

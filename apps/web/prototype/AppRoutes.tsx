@@ -61,6 +61,7 @@ const AdminHome = lazyNamed(() => import('./pages/admin/AdminHome'), 'AdminHome'
 const AdminWallet = lazyNamed(() => import('./pages/adminWallet'), 'AdminWallet')
 const StudentWallet = lazyNamed(() => import('./pages/studentWallet'), 'StudentWallet')
 const AdminFinance = lazyNamed(() => import('./pages/admin/AdminFinance'), 'AdminFinance')
+const MentorPayouts = lazyNamed(() => import('./pages/admin/MentorPayouts'), 'MentorPayouts')
 const AdminTransactions = lazyNamed(() => import('./pages/admin/AdminTransactions'), 'AdminTransactions')
 const AdminPayouts = lazyNamed(() => import('./pages/admin/AdminPayouts'), 'AdminPayouts')
 const AdminReports = lazyNamed(() => import('./pages/admin/AdminReports'), 'AdminReports')
@@ -385,6 +386,7 @@ export function AppRoutes() {
         <Route path="admin" element={<DashboardLayout />}>
           <Route index element={<AdminHome />} />
           <Route path="finance" element={<AdminFinance />} />
+          <Route path="finance/mentors" element={<MentorPayouts />} />
           <Route path="wallet" element={<StudentWalletGate admin><AdminWallet /></StudentWalletGate>} />
           <Route path="transactions" element={<AdminTransactions />} />
           <Route path="payouts" element={<AdminPayouts />} />
@@ -471,6 +473,7 @@ export function AppRoutes() {
         <Route path="finance" element={<DashboardLayout />}>
           <Route index element={<FinancePortalPage />} />
           <Route path="access-grants" element={<AdminAccessGrantsPage readOnly />} />
+          <Route path="mentors" element={<MentorPayouts />} />
           <Route path="manual-payment" element={<FinanceManualPaymentPage />} />
         </Route>
       </Route>

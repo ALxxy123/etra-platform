@@ -11,6 +11,7 @@ import { useBackendResource } from '../lib/useBackendResource'
 import { useStudentWalletCapabilities } from '../lib/studentWalletAvailability'
 import { WalletMoney, WalletTransactions, walletDate, formatWalletMinor, type StudentWalletSummary, type WalletPage } from './studentWallet'
 import { LatePaymentsPanel, WalletHoldsPanel, WalletReportsPanel } from './adminWalletOps'
+import { WalletCashbackCourses } from './adminWalletCashback'
 import { WalletGrantComposer, WalletGrantRequests, walletAdminError } from './adminWalletGrants'
 import './adminWallet.css'
 
@@ -311,6 +312,7 @@ function useStableWalletCapabilities() {
 export function AdminWallet() {
   const capabilities = useStableWalletCapabilities()
   const [tab, setTab] = useState<WalletTab>('overview')
+  const [policyEpoch, setPolicyEpoch] = useState(0)
   const [query, setQuery] = useState('')
   const [cursor, setCursor] = useState<string | null>(null)
   const [history, setHistory] = useState<Array<string | null>>([])
@@ -367,7 +369,7 @@ export function AdminWallet() {
       {tab === 'approvals' && canSeeGrantRequests && <div className="etra-wallet-admin-panel-stack">{capabilities.data.canReadDetails && <Card className="etra-wallet-admin-panel"><WalletGrantRequests key={refreshKey} capabilities={capabilities.data} onChanged={() => { wallets.retry(); reports.retry() }} /></Card>}<Card className="etra-wallet-admin-panel"><WalletAdjustmentRequests onChanged={refresh} /></Card><div className="etra-wallet-admin-note"><ListChecks size={20} aria-hidden /><p>إنشاء الطلب لا ينقل أي رصيد. الاعتماد ينفذه موظف آخر، وتبقى كل حركة محفوظة في دفتر المحفظة.</p></div></div>}
       {tab === 'reports' && capabilities.data.canReadReports && <WalletReportsPanel />}
       {tab === 'reviews' && capabilities.data.canReadDetails && <div className="etra-wallet-admin-panel-stack"><WalletHoldsPanel capabilities={capabilities.data} /><LatePaymentsPanel capabilities={capabilities.data} /></div>}
-      {tab === 'policies' && capabilities.data.canManagePolicies && <div className="etra-wallet-admin-panel-stack"><WalletPolicies /><Card className="etra-wallet-admin-panel"><WalletEmergencyStop onChanged={refresh} /></Card></div>}
+      {tab === 'policies' && capabilities.data.canManagePolicies && <div className="etra-wallet-admin-panel-stack"><WalletCashbackCourses onSubmitted={() => setPolicyEpoch(value => value + 1)} /><WalletPolicies key={policyEpoch} /><Card className="etra-wallet-admin-panel"><WalletEmergencyStop onChanged={refresh} /></Card></div>}
     </div>
     <Modal open={selected !== null} title="تفاصيل محفظة الطالب" size="lg" onClose={() => setSelected(null)}>{selected && <WalletAdminDetail key={selected.id} user={selected} onChanged={refresh} />}</Modal>
   </div></Container>

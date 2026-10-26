@@ -495,6 +495,13 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: [],
   },
   {
+    route: "/admin/finance/mentors",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/admin/MentorPayouts.tsx",
+    reads: ["/reports/admin/mentors/payouts", "/reports/admin/mentors/:mentorId/monthly"],
+    writes: [],
+  },
+  {
     route: "/admin/transactions",
     role: "ADMIN",
     source: "apps/web/prototype/pages/admin/AdminTransactions.tsx",
@@ -865,6 +872,13 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     source: "apps/web/prototype/pages/financePortal.tsx",
     reads: ["/payments/admin/summary", "/payments/admin/page", "/payments/admin/:id/refund-context"],
     writes: ["/payments/admin/:id/refund"],
+  },
+  {
+    route: "/finance/mentors",
+    role: "FINANCE",
+    source: "apps/web/prototype/pages/admin/MentorPayouts.tsx",
+    reads: ["/reports/admin/mentors/payouts", "/reports/admin/mentors/:mentorId/monthly"],
+    writes: [],
   },
   {
     route: "/finance/manual-payment",
