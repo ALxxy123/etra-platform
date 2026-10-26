@@ -175,6 +175,12 @@ for (const width of [390, 1440]) {
     await photo.click();
     const viewer = page.getByRole("dialog", { name: `صورة ${MENTOR.fullName}` });
     await expect(viewer).toContainText("مرشد");
+    // لا مطّ فوق المقاس الحقيقي — المطّ هو ما جعل صور قوقل ٩٦ بكسل «مكسّرة» (1.51.1).
+    const big = viewer.getByRole("img");
+    await expect.poll(() => big.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    await expect.poll(() =>
+      big.evaluate((img: HTMLImageElement) => img.getBoundingClientRect().width <= Math.max(160, img.naturalWidth) + 1),
+    ).toBe(true);
     await page.screenshot({ path: testInfo.outputPath(`admin-users-photo-${width}.png`) });
     await viewer.getByRole("button", { name: "إغلاق" }).click();
     await expect(viewer).toBeHidden();

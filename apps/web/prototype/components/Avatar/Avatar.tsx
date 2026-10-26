@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { PhotoViewer } from './PhotoViewer'
+import { photoUrlAt } from './photoUrl'
 import './Avatar.css'
 
 type Size = 'sm' | 'md' | 'lg' | 'xl' | 'xxl'
@@ -36,6 +37,8 @@ export function Avatar({ name, src, size = 'md', className = '', viewable = fals
 
   const px = SIZE_PX[size]
   const showImage = Boolean(src) && !failed
+  // ضعف المقاس لشاشات 2x — صورة قوقل الافتراضية ٩٦ تتحبّب في دائرة ٦٤ أو ٩٦.
+  const imageSrc = src ? photoUrlAt(src, px * 2) : src
 
   // حساب بلا صورة لا يُفتح: الحرف المكبّر لا يضيف شيئاً.
   if (viewable && showImage) {
@@ -51,7 +54,7 @@ export function Avatar({ name, src, size = 'md', className = '', viewable = fals
             setViewing(true)
           }}
         >
-          <img src={src} alt="" width={px} height={px} loading="lazy" decoding="async" onError={() => setFailed(true)} />
+          <img src={imageSrc} alt="" width={px} height={px} loading="lazy" decoding="async" onError={() => setFailed(true)} />
         </button>
         {viewing ? (
           <PhotoViewer src={src!} name={name} caption={caption} onClose={() => setViewing(false)} />
@@ -74,7 +77,7 @@ export function Avatar({ name, src, size = 'md', className = '', viewable = fals
     >
       {showImage ? (
         <img
-          src={src}
+          src={imageSrc}
           alt=""
           /*
            * الأبعاد صريحة ليحجز المتصفّح مكانها قبل التحميل: بدونها تقفز

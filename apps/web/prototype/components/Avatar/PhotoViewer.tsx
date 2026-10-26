@@ -1,6 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { photoUrlAt } from './photoUrl'
+
+/** أكبر مقاس يُعرض به في النافذة (بكسل CSS) — يُطلب ضعفه لشاشات 2x. */
+const VIEW_PX = 440
 
 type PhotoViewerProps = {
   src: string
@@ -17,6 +21,12 @@ type PhotoViewerProps = {
  */
 export function PhotoViewer({ src, name, caption, onClose }: PhotoViewerProps) {
   const closeRef = useRef<HTMLButtonElement>(null)
+  /*
+   * المقاس الطبيعي بعد التحميل: صورة أصغر من مكان العرض لا تُمطّ فوق حجمها
+   * (المطّ هو ما يجعلها «مكسّرة»)، بل تُعرض بحجمها الحادّ.
+   */
+  const [natural, setNatural] = useState<number | null>(null)
+  const full = photoUrlAt(src, VIEW_PX * 2)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
 
@@ -56,7 +66,20 @@ export function PhotoViewer({ src, name, caption, onClose }: PhotoViewerProps) {
         <X size={22} aria-hidden />
       </button>
       <figure className="etra-photo-viewer__figure">
-        <img src={src} alt={`صورة ${name}`} />
+        <img
+          src={full}
+          alt={`صورة ${name}`}
+          // الصغيرة المحمّلة في الدائرة تظهر فوراً خلف الكبيرة حتى تصل.
+          style={{
+            backgroundImage: `url("${src}")`,
+            ...(natural ? { width: `min(80vw, 70vh, ${natural}px)`, height: `min(80vw, 70vh, ${natural}px)` } : null),
+          }}
+          onLoad={(event) => {
+            const img = event.currentTarget
+            // لا تكبير فوق ١:١، مع حدٍّ أدنى ١٦٠ كي لا تصير الصورة الصغيرة جداً نقطة.
+            setNatural(Math.max(160, Math.min(img.naturalWidth, img.naturalHeight)))
+          }}
+        />
         <figcaption>
           <strong>{name}</strong>
           {caption ? <span>{caption}</span> : null}

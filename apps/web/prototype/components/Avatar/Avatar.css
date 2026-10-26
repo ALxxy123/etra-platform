@@ -104,7 +104,8 @@
   max-width: 70vh;
   object-fit: cover;
   border-radius: 24px;
-  background: #2a2536;
+  /* الصورة الصغيرة من الدائرة خلف الكبيرة حتى تصل — لا مربّع فارغ. */
+  background: #2a2536 center / cover no-repeat;
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
 }
 
