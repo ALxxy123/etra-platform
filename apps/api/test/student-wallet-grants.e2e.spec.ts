@@ -285,7 +285,7 @@ suite('admin wallet grant snapshots, independent approval and resumable ledger (
     const policies = app.get(StudentWalletPolicyService);
     const [a, b, c] = await Promise.all([user('ADMIN'), user('ADMIN'), user('ADMIN')]);
     try {
-      const enable = await policies.request(a.id, { values: { 'studentWallet.spendEnabled': true }, reason: 'Enable spending for launch' });
+      const enable = await db.studentWalletPolicyChange.create({ data: { requestedById: a.id, values: { 'studentWallet.spendEnabled': true }, reason: 'Legacy pending launch', expiresAt: new Date(Date.now() + 86400000) } });
       const disable = await policies.request(b.id, { values: { 'studentWallet.spendEnabled': false }, reason: 'Incident: stop spending' });
       await policies.approve(c.id, disable.id);
       await expect(policies.approve(c.id, enable.id)).rejects.toThrow('POLICY_STALE');
@@ -305,7 +305,7 @@ suite('admin wallet grant snapshots, independent approval and resumable ledger (
     for (const missing of [false, true]) {
       if (missing) await db.setting.deleteMany({ where: { key: 'studentWallet.spendEnabled' } });
       else await flag('spendEnabled', false);
-      const enable = await policies.request(requester.id, { values: { 'studentWallet.spendEnabled': true }, reason: 'Pending launch before incident' });
+      const enable = await db.studentWalletPolicyChange.create({ data: { requestedById: requester.id, values: { 'studentWallet.spendEnabled': true }, reason: 'Legacy pending launch', expiresAt: new Date(Date.now() + 86400000) } });
       await policies.emergencyStop(approver.id, 'Emergency stop while launch request pending');
       await expect(policies.approve(approver.id, enable.id)).rejects.toThrow('POLICY_STALE');
       expect((await db.setting.findUniqueOrThrow({ where: { key: 'studentWallet.spendEnabled' } })).value).toBe(false);

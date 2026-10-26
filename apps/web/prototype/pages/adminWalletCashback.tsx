@@ -48,8 +48,8 @@ function windowLabel(row: CourseOverride) {
 }
 
 /**
- * نسبة كاش باك خاصة بكل معسكر. الحفظ لا يطبّق شيئاً مباشرة: يمرّ بنفس إصدار
- * السياسات الموثّق (معاينة ثم موافقة مستقلة)، لأن النسبة تحرّك مالاً.
+ * نسبة كاش باك خاصة بكل معسكر. الحفظ يمرّ بنفس مسار السياسات الموثّق (معاينة ثم
+ * حفظ مسجَّل في سجلّ التدقيق)، لأن النسبة تحرّك مالاً.
  */
 export function WalletCashbackCourses({ onSubmitted }: { onSubmitted: () => void }) {
   const rules = useBackendResource<CashbackRules>({
@@ -112,7 +112,7 @@ export function WalletCashbackCourses({ onSubmitted }: { onSubmitted: () => void
     <Card className="etra-wallet-history etra-wallet-admin-panel">
       <h2>كاش باك المعسكرات</h2>
       <p className="etra-wallet-caption">
-        حدّد نسبة مختلفة لمعسكر بعينه، فتظهر للطالب في صفحة المعسكر والسلّة بمبلغ المكافأة المتوقع. المعسكر بلا قاعدة يأخذ النسبة العامة. التعديل يمرّ بمعاينة ثم موافقة موظف آخر.
+        حدّد نسبة مختلفة لمعسكر بعينه، فتظهر للطالب في صفحة المعسكر والسلّة بمبلغ المكافأة المتوقع. المعسكر بلا قاعدة يأخذ النسبة العامة. التعديل يُعاين أولاً ثم يُطبَّق عند الحفظ ويُسجَّل في سجلّ التدقيق.
       </p>
       {error && <p role="alert" className="etra-admin-wallet-error">{error}</p>}
       {message && <p role="status">{message}</p>}
@@ -161,12 +161,12 @@ export function WalletCashbackCourses({ onSubmitted }: { onSubmitted: () => void
           <h3>التعديل المقترح</h3>
           <p>{preview.summary}</p>
           <p>{preview.input.reason}</p>
-          <p>يطبَّق على المشتريات الجديدة بعد الموافقة، ولا يعدّل مكافآت سبق منحها.</p>
+          <p>يُطبَّق على المشتريات الجديدة عند الحفظ، ولا يعدّل مكافآت سبق منحها.</p>
           <Button disabled={busy} onClick={() => void run(async () => {
             await backendPost('/student-wallet/admin/policies', preview.input)
-            setPreview(null); setMessage('أُرسل التعديل للموافقة المستقلة من إصدارات السياسات.')
+            setPreview(null); setMessage('تم حفظ القاعدة وتطبيقها على المشتريات الجديدة.')
             rules.retry(); onSubmitted()
-          })}>إرسال للموافقة</Button>
+          })}>حفظ وتطبيق</Button>
         </div>
       )}
     </Card>
