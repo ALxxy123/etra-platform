@@ -262,6 +262,13 @@ export function EvidenceForm({
   onSubmit: () => void
   submitLabel?: string
 }) {
+  // A page can load asynchronously with only LAB_RESULT allowed while its initial
+  // row still defaults to GIT_COMMIT. Keep state aligned with the visible option.
+  useEffect(() => {
+    const firstAllowed = allowed[0]
+    if (!firstAllowed || rows.every((row) => allowed.includes(row.type))) return
+    setRows(rows.map((row) => allowed.includes(row.type) ? row : { ...row, type: firstAllowed, guidanceLabAttemptId: undefined }))
+  }, [allowed, rows, setRows])
   const update = (index: number, patch: Partial<EvidenceRow>) => setRows(rows.map((r, i) => (i === index ? { ...r, ...patch } : r)))
   return (
     <fieldset className="guidance-editor__nested">
