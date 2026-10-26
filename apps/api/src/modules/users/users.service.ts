@@ -180,6 +180,7 @@ export class UsersService {
         id: true,
         fullName: true,
         email: true,
+        avatarUrl: true,
         status: true,
         lastLoginAt: true,
         enrollments: {
@@ -408,6 +409,7 @@ export class UsersService {
                 id: true,
                 fullName: true,
                 email: true,
+                avatarUrl: true,
                 status: true,
                 lastLoginAt: true,
                 enrollments: {
@@ -430,6 +432,7 @@ export class UsersService {
                 id: true,
                 fullName: true,
                 email: true,
+                avatarUrl: true,
                 status: true,
                 lastLoginAt: true,
               },
@@ -445,6 +448,7 @@ export class UsersService {
         id: string;
         name: string;
         email: string;
+        avatarUrl: string | null;
         status: string;
         track: string;
         progress: number;
@@ -458,6 +462,7 @@ export class UsersService {
         id: row.student.id,
         name: row.student.fullName,
         email: row.student.email,
+        avatarUrl: row.student.avatarUrl,
         status: row.student.status,
         track: latest?.course.title ?? "غير محدد",
         progress: latest?.progressPercent ?? 0,
@@ -470,6 +475,7 @@ export class UsersService {
         id: row.student.id,
         name: row.student.fullName,
         email: row.student.email,
+        avatarUrl: row.student.avatarUrl,
         status: row.student.status,
         track: row.course.title,
         progress: row.progressPercent,

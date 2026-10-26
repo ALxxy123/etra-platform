@@ -35,14 +35,32 @@ const dayKey = (date: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'A
 /** وقت الصفّ في القائمة: الساعة لرسائل اليوم، والتاريخ لما قبله. */
 const listStamp = (date: string) =>
   dayKey(date) === dayKey(new Date().toISOString()) ? timeFmt.format(new Date(date)) : shortDateFmt.format(new Date(date))
-const names = (participants: Array<{ user: PublicUser }>) => participants.map((p) => p.user.fullName).join(' ↔ ')
 
-function AvatarPair({ participants }: { participants: Array<{ user: PublicUser }> }) {
-  const [first, second] = participants
+/**
+ * الاسمان كلٌّ في `<bdi>`: اسم لاتيني بجوار عربي كان يقلب ترتيب السطر ويقصّ
+ * بداية الاسم الأول («…qiti ↔ Abdulrahman»).
+ */
+function Names({ participants }: { participants: Array<{ user: PublicUser }> }) {
   return (
-    <span className="admin-chat-avatars" aria-hidden>
-      {first ? <Avatar name={first.user.fullName} src={first.user.avatarUrl ?? undefined} size="sm" /> : null}
-      {second ? <Avatar name={second.user.fullName} src={second.user.avatarUrl ?? undefined} size="sm" /> : null}
+    <>
+      {participants.map((p, index) => (
+        <Fragment key={p.user.id}>
+          {index ? <span className="admin-chat-sep"> ↔ </span> : null}
+          <bdi>{p.user.fullName}</bdi>
+        </Fragment>
+      ))}
+    </>
+  )
+}
+
+/** `viewable` خارج صفوف القائمة فقط: الصفّ نفسه زرّ ولا يحوي زرّاً. */
+function AvatarPair({ participants, viewable = false }: { participants: Array<{ user: PublicUser }>; viewable?: boolean }) {
+  return (
+    <span className="admin-chat-avatars">
+      {participants.slice(0, 2).map((p) => (
+        <Avatar key={p.user.id} name={p.user.fullName} src={p.user.avatarUrl ?? undefined}
+          size={viewable ? 'md' : 'sm'} viewable={viewable} caption={roleName(p.user.role)} />
+      ))}
     </span>
   )
 }
@@ -124,7 +142,7 @@ export function AdminChat() {
                   <AvatarPair participants={row.participants} />
                   <span className="admin-chat-row__main">
                     <span className="admin-chat-row__top">
-                      <strong>{names(row.participants)}</strong>
+                      <strong><Names participants={row.participants} /></strong>
                       {row.lastMessageAt ? <time dateTime={row.lastMessageAt}>{listStamp(row.lastMessageAt)}</time> : null}
                     </span>
                     <span className={`admin-chat-row__preview${last?.deletedAt || !last ? ' is-muted' : ''}`}>
@@ -182,9 +200,9 @@ function ConversationReview({ id, onBack }: { id: string; onBack: () => void }) 
         <button type="button" className="admin-chat-icon-btn admin-chat-back" aria-label="العودة إلى القائمة" onClick={onBack}>
           <ArrowRight size={18} aria-hidden />
         </button>
-        <AvatarPair participants={participants} />
+        <AvatarPair participants={participants} viewable />
         <div className="admin-chat-thread__title">
-          <h2>{data ? names(participants) : 'سجل المحادثة'}</h2>
+          <h2>{data ? <Names participants={participants} /> : 'سجل المحادثة'}</h2>
           {data ? (
             <p>
               {participants.map((p) => `${p.user.fullName} (${roleName(p.user.role)})`).join(' · ')}
@@ -223,7 +241,11 @@ function ConversationReview({ id, onBack }: { id: string; onBack: () => void }) 
                 {newDay ? <div className="admin-chat-day"><span>{fullDateFmt.format(new Date(message.createdAt))}</span></div> : null}
                 <article className={`admin-chat-bubble ${side}${message.deletedAt ? ' is-deleted' : ''}${sameSender ? ' is-grouped' : ''}`}>
                   {sameSender ? null : (
-                    <header><strong>{message.sender.fullName}</strong><span>{roleName(message.sender.role)}</span></header>
+                    <header>
+                      <Avatar name={message.sender.fullName} src={message.sender.avatarUrl ?? undefined} size="sm"
+                        viewable caption={roleName(message.sender.role)} />
+                      <strong><bdi>{message.sender.fullName}</bdi></strong><span>{roleName(message.sender.role)}</span>
+                    </header>
                   )}
                   {message.deletedAt ? (
                     <p className="admin-chat-bubble__flag"><Trash2 size={12} aria-hidden /> حذفها المرسل — ظاهرة للإدارة فقط</p>

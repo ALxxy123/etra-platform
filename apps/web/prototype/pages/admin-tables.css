@@ -222,3 +222,56 @@
   font-weight: 600;
   color: var(--text-primary);
 }
+
+/* الاسم مع الصورة الشخصية في جدول المستخدمين — الصورة تُفتح مكبّرة بالنقر. */
+.admin-user-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-weight: 600;
+}
+
+/* رأس صفحة المستخدم: الصورة كبيرة بجوار الاسم والدور. */
+.admin-user-hero {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-default, #e7e3f0);
+}
+
+.admin-user-hero h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.admin-user-hero p {
+  margin: 4px 0 0;
+  color: var(--text-muted, #5d5a6b);
+}
+
+.admin-user-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 12px;
+}
+
+.admin-user-fields > div > .etra-small {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-muted, #5d5a6b);
+}
+
+@media (max-width: 560px) {
+  .admin-user-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-user-hero {
+    flex-direction: column;
+    text-align: center;
+  }
+}

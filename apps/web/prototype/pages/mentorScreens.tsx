@@ -66,6 +66,7 @@ import './mentor-dashboard.css'
 type MentorStudent = {
   id: string
   name: string
+  avatarUrl?: string | null
   email: string
   status: string
   track: string
@@ -128,6 +129,7 @@ type MentorEarningsData = {
 type MentorStudentDetailData = {
   id: string
   fullName: string
+  avatarUrl?: string | null
   email: string
   status: string
   lastLoginAt?: string | null
@@ -173,6 +175,7 @@ type MentorProfileData = {
 type MentorStudentRow = {
   id: string
   name: string
+  avatarUrl?: string | null
   track: string
   progress: string
   active: string
@@ -283,6 +286,7 @@ function studentRow(student: MentorStudent): MentorStudentRow {
   return {
     id: student.id,
     name: student.name,
+    avatarUrl: student.avatarUrl,
     track: student.track || 'غير محدد',
     progress: formatArPercent(student.progress ?? 0),
     active: student.lastActive
@@ -734,7 +738,7 @@ export function MentorStudents() {
                       header: 'الطالب',
                       render: (r) => (
                         <span className="mentor-person">
-                          <Avatar name={r.name} size="sm" />
+                          <Avatar name={r.name} src={r.avatarUrl ?? undefined} size="sm" viewable caption="طالب" />
                           {r.name}
                         </span>
                       ),
@@ -845,7 +849,7 @@ export function MentorStudentDetail() {
         {(data) => (
           <>
             <section className="mentor-student-hero">
-              <Avatar name={data.fullName} size="lg" />
+              <Avatar name={data.fullName} src={data.avatarUrl ?? undefined} size="xl" viewable caption="طالب" />
               <div>
                 <h2>{data.fullName}</h2>
                 <p>{data.email}</p>
@@ -1560,7 +1564,9 @@ export function MentorProfile() {
                 <Avatar
                   name={fullName || data.fullName}
                   src={avatarUrl ?? undefined}
-                  size="lg"
+                  size="xl"
+                  viewable
+                  caption="مرشد في منصة إترا"
                 />
                 <h3>{fullName || data.fullName}</h3>
                 <p>مرشد في منصة إترا</p>

@@ -474,7 +474,7 @@ function Article({ article }: { article: ApiBlogPost }) {
             <ShareBar title={article.title} />
             {author?.fullName ? (
               <section className="br-author" aria-label="عن الكاتب">
-                <Avatar name={author.fullName} src={author.avatarUrl ?? undefined} size="xl" />
+                <Avatar name={author.fullName} src={author.avatarUrl ?? undefined} size="xl" viewable caption="كاتب المقال" />
                 <div>
                   <small>{authorTitle(author.role)}</small>
                   <h2>{author.fullName}</h2>
@@ -661,7 +661,7 @@ function PostComments({ postId }: { postId: string }) {
           {comments.data.map((comment) => (
             <li key={comment.id} className="blog-comment">
               <p className="blog-comment__author">
-                <Avatar name={comment.user?.fullName ?? 'قارئ'} src={comment.user?.avatarUrl ?? undefined} size="sm" />
+                <Avatar name={comment.user?.fullName ?? 'قارئ'} src={comment.user?.avatarUrl ?? undefined} size="sm" viewable />
                 {comment.user?.fullName ?? 'قارئ'}
                 <span> · {formatPostDate(comment.createdAt)}</span>
               </p>

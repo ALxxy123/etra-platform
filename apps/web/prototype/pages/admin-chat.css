@@ -69,9 +69,11 @@
 .admin-chat-row__main { display: grid; gap: 4px; flex: 1; min-width: 0; }
 .admin-chat-row__top { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
 .admin-chat-row__top strong {
-  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 14px; font-weight: 700; color: var(--text-primary, #17141f);
+  flex: 1; min-width: 0; overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  font-size: 14px; line-height: 1.6; font-weight: 700; color: var(--text-primary, #17141f);
 }
+.admin-chat-sep { color: var(--text-placeholder, #8b8798); font-weight: 400; }
 .admin-chat-row__top time { flex: none; color: var(--text-placeholder, #8b8798); font-size: 12px; }
 .admin-chat-row__preview {
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
@@ -88,6 +90,7 @@
 .admin-chat-avatars { display: inline-flex; flex: none; }
 .admin-chat-avatars .etra-avatar { box-shadow: 0 0 0 2px #fff; }
 .admin-chat-avatars .etra-avatar + .etra-avatar { margin-inline-start: -10px; }
+.admin-chat-thread__head .admin-chat-avatars .etra-avatar + .etra-avatar { margin-inline-start: -8px; }
 
 .admin-chat-skeleton { display: grid; gap: 8px; padding: 14px 12px; }
 .admin-chat-skeleton span {
@@ -157,7 +160,8 @@
 .admin-chat-bubble.is-start { align-self: flex-start; border-start-start-radius: 4px; }
 .admin-chat-bubble.is-end { align-self: flex-end; border-start-end-radius: 4px; background: #f1edfb; border-color: #ddd3f5; }
 .admin-chat-bubble.is-deleted { border-style: dashed; border-color: #f0b4a0; background: #fff8f5; }
-.admin-chat-bubble header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; }
+.admin-chat-bubble header { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.admin-chat-bubble header .etra-avatar { width: 26px; height: 26px; font-size: 11px; }
 .admin-chat-bubble header strong { font-size: 13px; color: var(--text-brand, #5234b7); }
 .admin-chat-bubble.is-end header strong { color: #7a3fa9; }
 .admin-chat-bubble header span { font-size: 11px; color: var(--text-placeholder, #8b8798); }

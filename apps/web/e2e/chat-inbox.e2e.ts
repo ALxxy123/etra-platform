@@ -4,11 +4,13 @@ import { studentResponse } from "./studentFixtures";
 
 /**
  * واجهة المحادثات بلوحتين (1.50.0): صندوق مراقبة الأدمن، ومحادثات الطالب.
+ * والصور الشخصية تُفتح مكبّرة بالنقر (1.51.0).
  * على الجوال لوحة واحدة في كل مرة — القائمة، ثم السجلّ بزرّ عودة.
  */
 
 const STUDENT = { id: "student-fixture", fullName: "طالبة التجربة", role: "STUDENT", avatarUrl: null };
-const MENTOR = { id: "mentor-1", fullName: "معاذ الشنقيطي", role: "MENTOR", avatarUrl: null };
+const PHOTO = "/mentors/hadeel-alhazmi.webp";
+const MENTOR = { id: "mentor-1", fullName: "معاذ الشنقيطي", role: "MENTOR", avatarUrl: PHOTO };
 const OTHER = { id: "student-2", fullName: "هديل سعود", role: "STUDENT", avatarUrl: null };
 
 const at = (daysAgo: number, hour: number) => {
@@ -70,6 +72,13 @@ for (const width of [390, 768, 1440]) {
     await row.click();
     const thread = page.getByRole("region", { name: "سجل المحادثة" });
     await expect(thread.getByText("رابط المستودع يكفي")).toBeVisible();
+    // الصورة في رأس السجلّ تُفتح مكبّرة، وEsc يغلقها.
+    await thread.getByRole("button", { name: `عرض صورة ${MENTOR.fullName}` }).first().click();
+    const viewer = page.getByRole("dialog", { name: `صورة ${MENTOR.fullName}` });
+    await expect(viewer.getByRole("img")).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`admin-chat-photo-${width}.png`) });
+    await page.keyboard.press("Escape");
+    await expect(viewer).toBeHidden();
     await expect(thread.getByText("حذفها المرسل — ظاهرة للإدارة فقط")).toBeVisible();
     await expectNoHorizontalOverflow(page);
     await page.screenshot({ path: testInfo.outputPath(`admin-chat-thread-${width}.png`) });
@@ -113,7 +122,7 @@ for (const width of [390, 768, 1440]) {
     });
 
     await page.goto("/student/chat");
-    const row = page.getByRole("button", { name: new RegExp(MENTOR.fullName) });
+    const row = page.getByRole("button", { name: new RegExp(`^${MENTOR.fullName}`) });
     await expect(row).toBeVisible();
     await expectNoHorizontalOverflow(page);
     await page.screenshot({ path: testInfo.outputPath(`student-chat-list-${width}.png`) });
@@ -136,6 +145,44 @@ for (const width of [390, 768, 1440]) {
     await page.getByRole("button", { name: new RegExp(OTHER.fullName) }).click();
     await expect(page.getByText("المحادثة للقراءة فقط")).toBeVisible();
     await expect(page.getByRole("textbox", { name: /رسالة إلى/ })).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}
+
+const USERS = [
+  { id: "u1", fullName: MENTOR.fullName, email: "mentor@example.test", role: "MENTOR", status: "ACTIVE", avatarUrl: PHOTO },
+  { id: "u2", fullName: OTHER.fullName, email: "student@example.test", role: "STUDENT", status: "ACTIVE", avatarUrl: null },
+];
+
+for (const width of [390, 1440]) {
+  test(`admin users show profile photos that open large at ${width}px`, async ({ page, context }, testInfo) => {
+    await page.setViewportSize({ width, height: width < 800 ? 844 : 900 });
+    await signIn(context, "ADMIN");
+    const errors = collectPageErrors(page);
+    await mockApi(context, ({ path }) => {
+      if (path === "/users") return { items: USERS, total: 2, page: 1, pageSize: 20, totalPages: 1 };
+      if (path === "/users/u1") return { ...USERS[0], createdAt: at(30, 9) };
+      return undefined;
+    });
+
+    await page.goto("/admin/users");
+    const photo = page.getByRole("button", { name: `عرض صورة ${MENTOR.fullName}` });
+    await expect(photo).toBeVisible();
+    // من لا صورة له يبقى بحرفه الأول، ولا زرّ يفتح فراغاً.
+    await expect(page.getByRole("button", { name: `عرض صورة ${OTHER.fullName}` })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath(`admin-users-${width}.png`) });
+
+    await photo.click();
+    const viewer = page.getByRole("dialog", { name: `صورة ${MENTOR.fullName}` });
+    await expect(viewer).toContainText("مرشد");
+    await page.screenshot({ path: testInfo.outputPath(`admin-users-photo-${width}.png`) });
+    await viewer.getByRole("button", { name: "إغلاق" }).click();
+    await expect(viewer).toBeHidden();
+
+    await page.goto("/admin/users/mentors/u1");
+    await expect(page.getByRole("button", { name: `عرض صورة ${MENTOR.fullName}` })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await page.screenshot({ path: testInfo.outputPath(`admin-user-detail-${width}.png`) });
     expect(errors).toEqual([]);
   });
 }

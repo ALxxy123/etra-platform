@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { Avatar } from "../../components/Avatar/Avatar";
 import { Badge } from "../../components/Badge/Badge";
 import { Button } from "../../components/Button/Button";
 import { Container } from "../../components/Container/Container";
@@ -223,7 +224,18 @@ export function AdminUsers() {
                   header: "الاسم",
                   render: (r) => {
                     const to = userDetailPath(r.role, r.id);
-                    return to ? <Link to={to}>{r.fullName}</Link> : r.fullName;
+                    return (
+                      <span className="admin-user-cell">
+                        <Avatar
+                          name={r.fullName}
+                          src={r.avatarUrl ?? undefined}
+                          size="md"
+                          viewable
+                          caption={roleLabel(r.role)}
+                        />
+                        {to ? <Link to={to}>{r.fullName}</Link> : <span>{r.fullName}</span>}
+                      </span>
+                    );
                   },
                 },
                 { key: "e", header: "البريد", render: (r) => r.email },

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Avatar } from "../../components/Avatar/Avatar";
 import { Button } from "../../components/Button/Button";
 import { DashboardResourceState } from "../../components/ResourceState/ResourceState";
 import { SaudiRiyalAmount } from "../../components/SaudiRiyalAmount/SaudiRiyalAmount";
@@ -113,13 +114,13 @@ function PersonProfile({
   return (
     <>
       <div className="support-person__header">
-        <div className="support-person__avatar" aria-hidden>
-          {p.avatarUrl ? (
-            <img src={p.avatarUrl} alt="" />
-          ) : (
-            p.fullName.slice(0, 1)
-          )}
-        </div>
+        <Avatar
+          name={p.fullName}
+          src={p.avatarUrl ?? undefined}
+          size="lg"
+          viewable
+          caption={roleLabel(p.role)}
+        />
         <div>
           <h4>{p.fullName}</h4>
           <p>

@@ -825,7 +825,8 @@ export function StudentThreadDetail() {
             <Avatar
               name={item.author.fullName}
               src={item.author.avatarUrl ?? undefined}
-              size="sm"
+              size="md"
+              viewable
             />
             <div>
               <div className="collab-reply__head">
@@ -1222,7 +1223,13 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
                 >
                   <ArrowRight size={19} aria-hidden />
                 </button>
-                <Avatar name={otherName} src={other?.avatarUrl ?? undefined} size="md" />
+                <Avatar
+                  name={otherName}
+                  src={other?.avatarUrl ?? undefined}
+                  size="md"
+                  viewable
+                  caption={other?.role ? CHAT_ROLE_LABEL[other.role] : undefined}
+                />
                 <div className="collab-chat-thread__who">
                   <strong>{otherName}</strong>
                   {other?.role && CHAT_ROLE_LABEL[other.role] ? (
