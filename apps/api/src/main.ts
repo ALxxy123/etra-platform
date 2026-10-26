@@ -21,12 +21,14 @@ import {
   CACHE_NO_STORE,
   CACHE_PUBLIC_HOUR,
   CACHE_REVALIDATE,
+  CACHE_STATIC_MEDIA,
   PERMISSIONS_POLICY,
   REFERRER_POLICY,
   buildBaseDirectives,
   buildHtmlDirectives,
   collectInlineHashes,
   isCrossOriginAsset,
+  isStaticMedia,
   parseWebOrigins,
   resolveCspHosts,
   resolveHsts,
@@ -230,6 +232,12 @@ function serveWebApp(
         if (path.endsWith('.html')) {
           res.setHeader('Content-Security-Policy', htmlCsp);
           res.setHeader('Cache-Control', CACHE_REVALIDATE);
+          return;
+        }
+
+        // صورة مرشد بنصف ميغابايت كانت تُعاد من الخادم كل ساعة لكل زائر.
+        if (isStaticMedia(name)) {
+          res.setHeader('Cache-Control', CACHE_STATIC_MEDIA);
         }
       },
     }),

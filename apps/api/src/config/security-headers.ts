@@ -482,3 +482,15 @@ export const CACHE_IMMUTABLE = 'public, max-age=31536000, immutable';
 export const CACHE_NO_STORE = 'no-store';
 export const CACHE_REVALIDATE = 'no-cache';
 export const CACHE_PUBLIC_HOUR = 'public, max-age=3600';
+/**
+ * صور وخطوط `public/` غير المبصومة (صور المرشدين، الرسوم): يومٌ طازج ثم
+ * أسبوعٌ يُقدَّم فيه المخزَّن فوراً بينما يُجلب الجديد في الخلفية. لا `immutable`:
+ * الاسم قد يُعاد استخدامه لصورة جديدة، فاليوم سقف ما يبقى قديماً.
+ */
+export const CACHE_STATIC_MEDIA =
+  'public, max-age=86400, stale-while-revalidate=604800';
+
+/** امتدادات الوسائط الثابتة التي تستحق `CACHE_STATIC_MEDIA`. */
+export function isStaticMedia(name: string): boolean {
+  return /.(png|jpe?g|webp|avif|gif|svg|ico|woff2?|ttf|otf)$/i.test(name);
+}
