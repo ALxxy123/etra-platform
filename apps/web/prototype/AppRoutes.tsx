@@ -60,8 +60,8 @@ const MemberAmbassador = lazyNamed(ambassadorScreens, 'MemberAmbassador')
 const AdminHome = lazyNamed(() => import('./pages/admin/AdminHome'), 'AdminHome')
 const AdminWallet = lazyNamed(() => import('./pages/adminWallet'), 'AdminWallet')
 const StudentWallet = lazyNamed(() => import('./pages/studentWallet'), 'StudentWallet')
-const AdminFinance = lazyNamed(() => import('./pages/admin/AdminFinance'), 'AdminFinance')
 const MentorPayouts = lazyNamed(() => import('./pages/admin/MentorPayouts'), 'MentorPayouts')
+const MentorPayoutDetail = lazyNamed(() => import('./pages/admin/MentorPayoutDetail'), 'MentorPayoutDetail')
 const AdminTransactions = lazyNamed(() => import('./pages/admin/AdminTransactions'), 'AdminTransactions')
 const AdminPayouts = lazyNamed(() => import('./pages/admin/AdminPayouts'), 'AdminPayouts')
 const AdminReports = lazyNamed(() => import('./pages/admin/AdminReports'), 'AdminReports')
@@ -385,8 +385,10 @@ export function AppRoutes() {
 
         <Route path="admin" element={<DashboardLayout />}>
           <Route index element={<AdminHome />} />
-          <Route path="finance" element={<AdminFinance />} />
+          {/* «نظرة مالية» دُمجت في مستحقات المرشدين: الرابط القديم يحوِّل إليها. */}
+          <Route path="finance" element={<Navigate to="/admin/finance/mentors" replace />} />
           <Route path="finance/mentors" element={<MentorPayouts />} />
+          <Route path="finance/mentors/:mentorId" element={<MentorPayoutDetail />} />
           <Route path="wallet" element={<StudentWalletGate admin><AdminWallet /></StudentWalletGate>} />
           <Route path="transactions" element={<AdminTransactions />} />
           <Route path="payouts" element={<AdminPayouts />} />
@@ -474,6 +476,7 @@ export function AppRoutes() {
           <Route index element={<FinancePortalPage />} />
           <Route path="access-grants" element={<AdminAccessGrantsPage readOnly />} />
           <Route path="mentors" element={<MentorPayouts />} />
+          <Route path="mentors/:mentorId" element={<MentorPayoutDetail />} />
           <Route path="manual-payment" element={<FinanceManualPaymentPage />} />
         </Route>
       </Route>

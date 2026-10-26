@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { monthLabel, monthOptions, riyadhMonthKey } from "./MentorPayouts";
+import { monthLabel, monthOptions, riyadhMonthKey } from "./mentorPayoutsShared";
 
 describe("mentor payouts month helpers", () => {
   it("lists months from the first sale to the current one, newest first", () => {

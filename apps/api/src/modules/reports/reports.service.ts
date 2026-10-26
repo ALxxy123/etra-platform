@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import type {
   MentorEarningsQuery,
   MentorPayoutsQuery,
+  MentorSalesQuery,
   ReportRangeQuery,
   TopCoursesQuery,
 } from "@etra/validators";
@@ -690,6 +691,8 @@ export class ReportsService {
           monthSales: row.monthSales,
           monthRevenue: round2(row.monthRevenue),
           monthShare: round2(row.monthShare),
+          // الفرق قبل التقريب، كما في `mentorRevenue`.
+          monthPlatformShare: round2(row.monthRevenue - row.monthShare),
           totalSales: row.totalSales,
           totalRevenue: round2(row.totalRevenue),
           totalShare: round2(row.totalShare),
@@ -717,6 +720,8 @@ export class ReportsService {
         monthSales: items.reduce((total, row) => total + row.monthSales, 0),
         monthRevenue: sum((row) => row.monthRevenue),
         monthShare: sum((row) => row.monthShare),
+        monthPlatformShare: sum((row) => row.monthPlatformShare),
+        totalSales: items.reduce((total, row) => total + row.totalSales, 0),
         totalRevenue: sum((row) => row.totalRevenue),
         totalShare: sum((row) => row.totalShare),
       },
@@ -766,6 +771,162 @@ export class ReportsService {
         revenue: round2(months.reduce((total, row) => total + row.revenue, 0)),
         share: round2(months.reduce((total, row) => total + row.share, 0)),
       },
+    };
+  }
+
+  /**
+   * مبيعات مرشد واحد لشهر (بتوقيت الرياض) أو لكل التاريخ: ملخّص، وتوزيع على
+   * المعسكرات، وصفحة من العمليات بأسماء المشترين وتواريخها.
+   *
+   * الأرقام العلوية من `PAID` وحدها كبقية التقرير. والسجلّ يُظهر المستردّ
+   * أيضاً بحالته — المحاسب الذي حوّل حصةً ثم استُردّت دفعتها يحتاج أن يراها
+   * ليسوّيها، وإخفاؤها كان سيجعل الفرق بلا تفسير.
+   */
+  async mentorSales(mentorId: string, query: MentorSalesQuery) {
+    const bounds = query.month ? riyadhMonthBounds(query.month) : null;
+    const paidAt = bounds
+      ? { gte: bounds.start, lt: bounds.end }
+      : { not: null };
+    const base = {
+      type: "ONE_TIME",
+      earningMentorId: mentorId,
+      courseId: { not: null },
+      paidAt,
+    } satisfies Prisma.PaymentWhereInput;
+    const paid = { ...base, status: "PAID" } satisfies Prisma.PaymentWhereInput;
+    const listed = {
+      ...base,
+      status: { in: ["PAID", "REFUNDED"] },
+    } satisfies Prisma.PaymentWhereInput;
+
+    const [mentor, summary, refunded, byCourse, rows, total] =
+      await Promise.all([
+        this.prisma.user.findFirst({
+          where: { id: mentorId },
+          select: { id: true, fullName: true, email: true, deletedAt: true },
+        }),
+        this.prisma.payment.aggregate({
+          where: paid,
+          _sum: {
+            amount: true,
+            mentorShareAmount: true,
+            discountAmount: true,
+            studentDiscountAmount: true,
+          },
+          _count: { _all: true },
+        }),
+        this.prisma.payment.aggregate({
+          where: { ...base, status: "REFUNDED" },
+          _sum: { amount: true, mentorShareAmount: true },
+          _count: { _all: true },
+        }),
+        this.prisma.payment.groupBy({
+          by: ["courseId"],
+          where: paid,
+          _sum: { amount: true, mentorShareAmount: true },
+          _count: { _all: true },
+        }),
+        this.prisma.payment.findMany({
+          where: listed,
+          // الأحدث أولاً، و`id` فاصل تعادل كي لا يقفز صفّ بين صفحتين.
+          orderBy: [{ paidAt: "desc" }, { id: "desc" }],
+          skip: (query.page - 1) * query.pageSize,
+          take: query.pageSize,
+          select: {
+            id: true,
+            status: true,
+            provider: true,
+            amount: true,
+            originalAmount: true,
+            discountAmount: true,
+            studentDiscountAmount: true,
+            mentorSharePctSnapshot: true,
+            mentorShareAmount: true,
+            paidAt: true,
+            refundedAt: true,
+            user: { select: { id: true, fullName: true, email: true } },
+            course: { select: { id: true, title: true } },
+            coupon: { select: { code: true } },
+          },
+        }),
+        this.prisma.payment.count({ where: listed }),
+      ]);
+
+    const courseIds = byCourse
+      .map((row) => row.courseId)
+      .filter((id): id is string => id !== null);
+    const courses = await this.prisma.course.findMany({
+      where: { id: { in: courseIds } },
+      select: { id: true, title: true },
+    });
+    const titles = new Map(courses.map((course) => [course.id, course.title]));
+
+    const num = (value: Prisma.Decimal | number | null | undefined) =>
+      round2(Number(value ?? 0));
+
+    return {
+      mentor: mentor
+        ? {
+            id: mentor.id,
+            fullName: mentor.fullName,
+            email: mentor.email,
+            deleted: mentor.deletedAt !== null,
+          }
+        : null,
+      month: query.month ?? null,
+      summary: {
+        sales: summary._count._all,
+        revenue: num(summary._sum.amount),
+        share: num(summary._sum.mentorShareAmount),
+        platformShare: round2(
+          Number(summary._sum.amount ?? 0) -
+            Number(summary._sum.mentorShareAmount ?? 0),
+        ),
+        discounts: round2(
+          Number(summary._sum.discountAmount ?? 0) +
+            Number(summary._sum.studentDiscountAmount ?? 0),
+        ),
+        refundedCount: refunded._count._all,
+        refundedAmount: num(refunded._sum.amount),
+        refundedShare: num(refunded._sum.mentorShareAmount),
+      },
+      courses: byCourse
+        .map((row) => ({
+          courseId: row.courseId,
+          title: titles.get(row.courseId ?? "") ?? "معسكر محذوف",
+          sales: row._count._all,
+          revenue: num(row._sum.amount),
+          share: num(row._sum.mentorShareAmount),
+        }))
+        .sort((a, b) => b.revenue - a.revenue || a.title.localeCompare(b.title, "ar")),
+      rows: rows.map((row) => ({
+        id: row.id,
+        status: row.status,
+        provider: row.provider,
+        studentId: row.user.id,
+        studentName: row.user.fullName,
+        studentEmail: row.user.email,
+        courseTitle: row.course?.title ?? "",
+        amount: num(row.amount),
+        listPrice: row.originalAmount === null ? null : num(row.originalAmount),
+        discount: round2(
+          Number(row.discountAmount ?? 0) +
+            Number(row.studentDiscountAmount ?? 0),
+        ),
+        couponCode: row.coupon?.code ?? null,
+        sharePct:
+          row.mentorSharePctSnapshot === null
+            ? null
+            : Number(row.mentorSharePctSnapshot),
+        share: num(row.mentorShareAmount),
+        // `paidAt` غير فارغ بحكم `where`.
+        paidAt: row.paidAt!.toISOString(),
+        refundedAt: row.refundedAt?.toISOString() ?? null,
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      totalPages: Math.ceil(total / query.pageSize),
     };
   }
 

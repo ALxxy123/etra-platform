@@ -488,17 +488,10 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: [],
   },
   {
-    route: "/admin/finance",
-    role: "ADMIN",
-    source: "apps/web/prototype/pages/admin/AdminFinance.tsx",
-    reads: ["/reports/admin/mentors"],
-    writes: [],
-  },
-  {
     route: "/admin/finance/mentors",
     role: "ADMIN",
     source: "apps/web/prototype/pages/admin/MentorPayouts.tsx",
-    reads: ["/reports/admin/mentors/payouts", "/reports/admin/mentors/:mentorId/monthly"],
+    reads: ["/reports/admin/mentors/payouts"],
     writes: [],
   },
   {
@@ -874,10 +867,32 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: ["/payments/admin/:id/refund"],
   },
   {
+    // «نظرة مالية» دُمجت في مستحقات المرشدين؛ المسار القديم تحويل فقط.
+    route: "/admin/finance",
+    role: "ADMIN",
+    source: "apps/web/prototype/AppRoutes.tsx",
+    reads: [],
+    writes: [],
+  },
+  {
+    route: "/admin/finance/mentors/:mentorId",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/admin/MentorPayoutDetail.tsx",
+    reads: ["/reports/admin/mentors/:mentorId/sales", "/reports/admin/mentors/:mentorId/monthly"],
+    writes: [],
+  },
+  {
+    route: "/finance/mentors/:mentorId",
+    role: "FINANCE",
+    source: "apps/web/prototype/pages/admin/MentorPayoutDetail.tsx",
+    reads: ["/reports/admin/mentors/:mentorId/sales", "/reports/admin/mentors/:mentorId/monthly"],
+    writes: [],
+  },
+  {
     route: "/finance/mentors",
     role: "FINANCE",
     source: "apps/web/prototype/pages/admin/MentorPayouts.tsx",
-    reads: ["/reports/admin/mentors/payouts", "/reports/admin/mentors/:mentorId/monthly"],
+    reads: ["/reports/admin/mentors/payouts"],
     writes: [],
   },
   {

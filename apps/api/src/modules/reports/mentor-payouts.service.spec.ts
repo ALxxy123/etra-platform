@@ -77,9 +77,69 @@ describe("ReportsService.mentorPayouts", () => {
       monthSales: 3,
       monthRevenue: 600.01,
       monthShare: 200,
+      monthPlatformShare: 400,
+      totalSales: 16,
       totalRevenue: 3100,
       totalShare: 1080,
     });
+  });
+});
+
+describe("ReportsService.mentorSales", () => {
+  function salesService(rows: unknown[] = []) {
+    const prisma = {
+      user: { findFirst: vi.fn().mockResolvedValue({ id: MENTOR, fullName: "سارة", email: "sara@etra.test", deletedAt: null }) },
+      payment: {
+        aggregate: vi
+          .fn()
+          .mockResolvedValueOnce({ _sum: { amount: 750.5, mentorShareAmount: 300.2, discountAmount: 50, studentDiscountAmount: 10 }, _count: { _all: 3 } })
+          .mockResolvedValueOnce({ _sum: { amount: 100, mentorShareAmount: 40 }, _count: { _all: 1 } }),
+        groupBy: vi.fn().mockResolvedValue([
+          { courseId: "c1", _sum: { amount: 250.5, mentorShareAmount: 100.2 }, _count: { _all: 1 } },
+          { courseId: "c2", _sum: { amount: 500, mentorShareAmount: 200 }, _count: { _all: 2 } },
+        ]),
+        findMany: vi.fn().mockResolvedValue(rows),
+        count: vi.fn().mockResolvedValue(rows.length),
+      },
+      course: { findMany: vi.fn().mockResolvedValue([{ id: "c1", title: "أ" }, { id: "c2", title: "ب" }]) },
+    };
+    return { prisma, service: new ReportsService(prisma as never, { get: vi.fn() } as never) };
+  }
+
+  it("filters by the Riyadh month and summarises paid sales only", async () => {
+    const { service, prisma } = salesService();
+    const report = await service.mentorSales(MENTOR, { month: "2026-10", page: 2, pageSize: 25 });
+
+    const where = prisma.payment.findMany.mock.calls[0]![0].where;
+    expect(where.paidAt.gte.toISOString()).toBe("2026-09-30T21:00:00.000Z");
+    expect(where.status).toEqual({ in: ["PAID", "REFUNDED"] });
+    expect(prisma.payment.findMany.mock.calls[0]![0].skip).toBe(25);
+    expect(report.summary).toEqual({
+      sales: 3, revenue: 750.5, share: 300.2, platformShare: 450.3, discounts: 60,
+      refundedCount: 1, refundedAmount: 100, refundedShare: 40,
+    });
+    expect(report.courses.map((row) => row.title)).toEqual(["ب", "أ"]);
+  });
+
+  it("covers all time when no month is given and maps buyers and timestamps", async () => {
+    const { service, prisma } = salesService([
+      {
+        id: "p1", status: "PAID", provider: "STREAMPAY", amount: 340, originalAmount: 400, discountAmount: 40,
+        studentDiscountAmount: 20, mentorSharePctSnapshot: 40, mentorShareAmount: 136,
+        paidAt: new Date("2026-10-05T09:15:00.000Z"), refundedAt: null,
+        user: { id: "u1", fullName: "نورة", email: "noura@etra.test" }, course: { id: "c1", title: "أ" }, coupon: { code: "ETRA10" },
+      },
+    ]);
+    const report = await service.mentorSales(MENTOR, { page: 1, pageSize: 25 });
+
+    expect(prisma.payment.findMany.mock.calls[0]![0].where.paidAt).toEqual({ not: null });
+    expect(report.month).toBeNull();
+    expect(report.rows[0]).toEqual({
+      id: "p1", status: "PAID", provider: "STREAMPAY", studentId: "u1", studentName: "نورة", studentEmail: "noura@etra.test",
+      courseTitle: "أ", amount: 340, listPrice: 400, discount: 60, couponCode: "ETRA10", sharePct: 40, share: 136,
+      paidAt: "2026-10-05T09:15:00.000Z", refundedAt: null,
+    });
+    expect(report.totalPages).toBe(1);
   });
 });
 

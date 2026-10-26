@@ -10,6 +10,7 @@ import {
   LearningReportQueryDto,
   MentorEarningsQueryDto,
   MentorPayoutsQueryDto,
+  MentorSalesQueryDto,
   ReportRangeDto,
   TopCoursesQueryDto,
 } from './dto/report.dto';
@@ -61,6 +62,15 @@ export class ReportsController {
   @Get('mentors/:mentorId/monthly')
   mentorMonthly(@Param('mentorId', ParseUUIDPipe) mentorId: string) {
     return this.reports.mentorMonthlyHistory(mentorId);
+  }
+
+  /** مبيعات مرشد واحد سطراً سطراً: من اشترى، ومتى، وأي معسكر، والحصة. */
+  @Get('mentors/:mentorId/sales')
+  mentorSales(
+    @Param('mentorId', ParseUUIDPipe) mentorId: string,
+    @Query() query: MentorSalesQueryDto,
+  ) {
+    return this.reports.mentorSales(mentorId, query);
   }
 }
 

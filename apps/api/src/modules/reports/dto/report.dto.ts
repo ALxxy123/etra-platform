@@ -3,6 +3,7 @@ import {
   learningReportQuerySchema,
   mentorEarningsQuerySchema,
   mentorPayoutsQuerySchema,
+  mentorSalesQuerySchema,
   reportRangeSchema,
   topCoursesQuerySchema,
 } from '@etra/validators';
@@ -18,3 +19,4 @@ export class MentorEarningsQueryDto extends createZodDto(
 export class MentorPayoutsQueryDto extends createZodDto(
   mentorPayoutsQuerySchema,
 ) {}
+export class MentorSalesQueryDto extends createZodDto(mentorSalesQuerySchema) {}

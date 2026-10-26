@@ -339,6 +339,12 @@ describeE2E('دور المالية والمقاعد الممنوحة (e2e)', () 
       .expect(403);
     await http().get('/api/reports/admin/mentors/payouts?month=2026-13').set(authFinance()).expect(400);
     await http().get('/api/reports/admin/mentors/not-a-uuid/monthly').set(authFinance()).expect(400);
+    await http().get('/api/reports/admin/mentors/00000000-0000-4000-8000-000000000000/sales?month=2026-10').set(authFinance()).expect(200);
+    await http()
+      .get('/api/reports/admin/mentors/00000000-0000-4000-8000-000000000000/sales')
+      .set({ Authorization: `Bearer ${buyerToken}` })
+      .expect(403);
+    await http().get('/api/reports/admin/mentors/00000000-0000-4000-8000-000000000000/sales?pageSize=500').set(authFinance()).expect(400);
   });
 
   // ─────────────────────── استرداد التحويل البنكي ───────────────────────

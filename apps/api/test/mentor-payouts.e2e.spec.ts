@@ -123,6 +123,24 @@ describeE2E('مستحقات المرشدين الشهرية (e2e)', () => {
     expect(history.totals).toEqual({ sales: 3, revenue: 650.5, share: 260.2 });
   });
 
+  it('lists who bought from a mentor, when, and flags refunds without counting them', async () => {
+    const october = await reports.mentorSales(mentorId, { month: '2026-10', page: 1, pageSize: 25 });
+    expect(october.mentor?.fullName).toBe('سارة المرشدة');
+    // مدفوعتان في أكتوبر الرياض + مستردّة واحدة ظاهرة بحالتها؛ الاشتراك وبلا دورة خارج السجل.
+    expect(october.rows.map((row) => row.status)).toEqual(['PAID', 'REFUNDED', 'PAID']);
+    expect(october.rows[0]).toMatchObject({ studentName: 'مشترٍ', studentEmail: 'payout-buyer@etra.test', courseTitle: 'معسكر', amount: 300, share: 120 });
+    expect(october.rows.at(-1)!.paidAt).toBe('2026-09-30T21:00:00.000Z');
+    expect(october.summary).toMatchObject({ sales: 2, revenue: 550.5, share: 220.2, platformShare: 330.3, refundedCount: 1, refundedAmount: 999, refundedShare: 400 });
+    expect(october.courses).toEqual([{ courseId: expect.any(String), title: 'معسكر', sales: 2, revenue: 550.5, share: 220.2 }]);
+
+    const lifetime = await reports.mentorSales(mentorId, { page: 1, pageSize: 2 });
+    expect(lifetime.summary).toMatchObject({ sales: 3, share: 260.2 });
+    expect(lifetime.total).toBe(4);
+    expect(lifetime.totalPages).toBe(2);
+    const second = await reports.mentorSales(mentorId, { page: 2, pageSize: 2 });
+    expect(new Set([...lifetime.rows, ...second.rows].map((row) => row.id)).size).toBe(4);
+  });
+
   it('reports a month nobody sold in as empty rows, not an error', async () => {
     const report = await reports.mentorPayouts({ month: '2025-01' });
     expect(report.items.every((row) => row.monthShare === 0 && row.monthSales === 0)).toBe(true);

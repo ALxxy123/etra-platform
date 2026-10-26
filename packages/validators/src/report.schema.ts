@@ -71,3 +71,10 @@ export const mentorPayoutsQuerySchema = z.object({
     .optional(),
 });
 export type MentorPayoutsQuery = z.infer<typeof mentorPayoutsQuerySchema>;
+
+/** مبيعات مرشد واحد: شهر محدد أو كل التاريخ عند غيابه، مُرقَّمة. */
+export const mentorSalesQuerySchema = mentorPayoutsQuerySchema.extend({
+  page: z.coerce.number().int().positive().default(1),
+  pageSize: z.coerce.number().int().positive().max(100).default(25),
+});
+export type MentorSalesQuery = z.infer<typeof mentorSalesQuerySchema>;

@@ -1,0 +1,408 @@
+/* ───────────── مستحقات المرشدين وتفاصيل المرشد ───────────── */
+
+.payouts-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-block: 4px 20px;
+  padding: 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+}
+
+.payouts-toolbar__month {
+  flex: 0 1 240px;
+  min-width: 180px;
+}
+
+.payouts-toolbar__search {
+  flex: 1 1 220px;
+  min-width: 180px;
+}
+
+.payouts-toolbar__nav {
+  display: flex;
+  gap: 6px;
+}
+
+.payouts-toolbar__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-size: var(--fs-small);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.payouts-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.payouts-stat {
+  position: relative;
+  padding: 20px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.payouts-stat--primary {
+  border-color: rgba(82, 52, 183, 0.35);
+  background: linear-gradient(160deg, var(--bg-tag-purple), var(--bg-card) 70%);
+}
+
+.payouts-stat__label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+
+.payouts-stat__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--bg-tag-purple);
+  color: var(--text-brand);
+  flex: none;
+}
+
+.payouts-stat__value {
+  margin-top: 10px;
+  font-size: 28px;
+  font-weight: var(--fw-extrabold);
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.payouts-stat__hint {
+  margin-top: 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.payouts-note {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-block: 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg-section-alt);
+  border: 1px solid var(--border-default);
+  font-size: var(--fs-small);
+  line-height: 1.8;
+  color: var(--text-secondary);
+}
+
+.payouts-note svg {
+  flex: none;
+  margin-top: 4px;
+  color: var(--text-brand);
+}
+
+.payouts-section {
+  margin-top: 24px;
+}
+
+.payouts-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.payouts-section__title {
+  margin: 0;
+  font-size: var(--fs-h4);
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
+}
+
+.payouts-section__meta {
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+
+.payouts-person {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.payouts-person a,
+.payouts-person strong {
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.payouts-person a:hover {
+  color: var(--text-brand);
+  text-decoration: underline;
+}
+
+.payouts-person small {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  direction: ltr;
+  text-align: end;
+  word-break: break-word;
+}
+
+.payouts-amount--strong {
+  font-weight: var(--fw-bold);
+  color: var(--text-brand);
+}
+
+.payouts-muted {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.payouts-when {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.payouts-when small {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.payouts-struck {
+  text-decoration: line-through;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.payouts-sales .etra-table {
+  min-width: 860px;
+}
+
+.payouts-sale-cards {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.payouts-sale-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+}
+
+.payouts-sale-card--refunded {
+  border-color: rgba(217, 45, 32, 0.35);
+  background: var(--bg-tag-red);
+}
+
+.payouts-sale-card__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.payouts-sale-card__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 0;
+}
+
+.payouts-sale-card__facts dt {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.payouts-sale-card__facts dd {
+  margin: 2px 0 0;
+  font-size: var(--fs-small);
+}
+
+/* ترويسة المرشد */
+.payouts-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.payouts-hero__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--color-gradient, var(--color-primary));
+  color: var(--text-on-primary);
+  font-size: 22px;
+  font-weight: var(--fw-bold);
+  flex: none;
+}
+
+.payouts-hero__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.payouts-hero__name {
+  margin: 0;
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-extrabold);
+  color: var(--text-primary);
+}
+
+.payouts-hero__email {
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+  direction: ltr;
+  text-align: end;
+}
+
+.payouts-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: var(--fs-small);
+  color: var(--text-brand);
+  text-decoration: none;
+}
+
+.payouts-back:hover {
+  text-decoration: underline;
+}
+
+/* منحنى الأشهر: أعمدة أفقية تُقرأ بلا مكتبة رسم */
+.payouts-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+}
+
+.payouts-bar {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.payouts-bar:hover,
+.payouts-bar[aria-pressed="true"] {
+  background: var(--bg-table-hover);
+}
+
+.payouts-bar__label {
+  font-size: var(--fs-small);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.payouts-bar__track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--bg-section-gray);
+  overflow: hidden;
+}
+
+.payouts-bar__fill {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: inherit;
+  background: var(--color-primary);
+}
+
+.payouts-bar__value {
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+
+.payouts-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+@media (max-width: 1024px) {
+  .payouts-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .payouts-sales {
+    display: none;
+  }
+
+  .payouts-sale-cards {
+    display: flex;
+  }
+}
+
+@media (max-width: 560px) {
+  .payouts-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .payouts-stat__value {
+    font-size: 24px;
+  }
+
+  .payouts-bar {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+
+  .payouts-bar__value {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+
+  .payouts-toolbar__month,
+  .payouts-toolbar__search {
+    flex-basis: 100%;
+  }
+}
