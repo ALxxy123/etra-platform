@@ -102,9 +102,9 @@ for (const ref of refs) {
   const app = module.createNestApplication({ logger: false });
   app.setGlobalPrefix('api');
   app.useGlobalGuards(new GuidanceKillSwitchGuard(new Reflector(), availability));
-  // Admin recovery routes (grants, launch state) pass the kill switch by design;
+  // Admin recovery routes (grants, launch state, setup checklist) pass the kill switch by design;
   // the JWT, ADMIN role and guidance:manage guards — absent from this harness — still apply.
-  const recoveryRoute = /\/(?:guidance\/admin\/access-grants(?:\/|$)|guidance\/admin\/tracks\/[0-9a-f-]{36}\/launch$)/i;
+  const recoveryRoute = /\/(?:guidance\/admin\/access-grants(?:\/|$)|guidance\/admin\/tracks\/[0-9a-f-]{36}\/launch$|guidance\/admin\/setup$)/i;
   let denied = 0, bypassed = 0, recovery = 0;
   try {
     await app.listen(0, '127.0.0.1');

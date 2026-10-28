@@ -37,6 +37,7 @@ import {
 } from '../../lib/guidanceRisk'
 import { useBackendResource } from '../../lib/useBackendResource'
 import { useAction } from './GuidanceReviewParts'
+import { GuidanceSetupChecklist, type GuidanceSetupStatus } from './guidanceSetup'
 import './admin-guidance.css'
 
 /**
@@ -289,8 +290,17 @@ export function AdminGuidanceRiskPage() {
 const LIVE = ['PENDING_MATCH', 'DIAGNOSIS', 'ACTIVE', 'PAUSED'] as const
 
 export function AdminGuidanceOverviewPage() {
+  // The checklist is readable while the service switch is off; the overview is not,
+  // so it is only requested once the service runs (no error box before setup).
+  const setup = useBackendResource<GuidanceSetupStatus | null>({
+    path: '/guidance/admin/setup',
+    initial: null,
+    isEmpty: (v) => v === null,
+    errorMessage: 'تعذّر تحميل خطوات التجهيز.',
+  })
+  const serviceEnabled = setup.status === 'success' && !!setup.data?.counts.serviceEnabled
   const overview = useBackendResource<GuidanceOverview | null>({
-    path: '/guidance/admin/overview',
+    path: serviceEnabled ? '/guidance/admin/overview' : null,
     initial: null,
     isEmpty: (v) => v === null,
     errorMessage: 'تعذّر تحميل لوحة الإرشاد.',
@@ -301,16 +311,20 @@ export function AdminGuidanceOverviewPage() {
       <div className="guidance-admin">
         <PageHeader
           title="لوحة الإرشاد"
-          subtitle="السعة، وما ينتظر قراراً، والتعثّر، ومستوى الخدمة — من بيانات الرحلة كما هي."
-          actions={
+          subtitle="ما ينتظر قراراً، والسعة، والتعثّر، ومستوى الخدمة — من بيانات الرحلة كما هي."
+          actions={serviceEnabled ? (
             <div className="guidance-admin__actions">
               <Button variant="secondary" to="/admin/guidance/matching">المطابقة</Button>
-              <Button variant="secondary" to="/admin/guidance/risk">التعثّر</Button>
+              <Button variant="secondary" to="/admin/guidance/risk">المتابعة</Button>
               <Button variant="ghost" to="/admin/guidance/inquiries">الأسئلة</Button>
             </div>
-          }
+          ) : undefined}
         />
-        <DashboardResourceState state={overview} emptyTitle="لا بيانات" emptyDescription="" onRetry={overview.retry}>
+        {setup.status === 'error' && (
+          <DashboardResourceState state={setup} emptyTitle="" emptyDescription="" onRetry={setup.retry}>{() => null}</DashboardResourceState>
+        )}
+        <GuidanceSetupChecklist setup={setup} />
+        {serviceEnabled && <DashboardResourceState state={overview} emptyTitle="لا بيانات" emptyDescription="" onRetry={overview.retry}>
           {(o) => {
             if (!o) return null
             const live = o.enrollments.filter((e) => (LIVE as readonly string[]).includes(e.status)).reduce((sum, e) => sum + e.count, 0)
@@ -528,7 +542,7 @@ export function AdminGuidanceOverviewPage() {
               </>
             )
           }}
-        </DashboardResourceState>
+        </DashboardResourceState>}
       </div>
     </Container>
   )
