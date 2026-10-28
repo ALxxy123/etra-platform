@@ -58,6 +58,8 @@ async function adminApi(context: BrowserContext, options: { disabled?: boolean; 
     }
     if (path === '/student-wallet/admin/reports/reconciliation') return { asOf, ledgerIntact: true, checks: [] }
     if (path === '/student-wallet/admin/adjustments' || path === '/student-wallet/admin/policies') return { items: [], nextCursor: null }
+    // The policies tab also renders per-course cashback rules (1.48.0); unmocked, the fallback array crashed it.
+    if (path === '/student-wallet/admin/cashback-rules') return { rateBps: 500, capMinor: '5000', delayDays: 7, excludedCourseIds: [], overrides: [], courses: [] }
     if (path === '/student-wallet/admin/holds' || path === '/student-wallet/admin/late-payments') return { items: [] }
     if (path === '/student-wallet/admin/grants/preview') {
       const draft = body as Record<string, unknown>
