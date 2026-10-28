@@ -62,7 +62,8 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
       // «دوراتي» حُذفت مع حذف الدورات — «معسكراتي» هي كل ما اشتراه الطالب،
       // مباشراً كان أو مسجّلاً.
       { to: "/student/bootcamps", label: "معسكراتي", icon: CalendarDays },
-      { to: "/student/network-labs", label: "مختبر الشبكات", icon: Route },
+      // اللابات المجانية تتبع إتاحة الإرشاد للحساب (منح أو اشتراك أو مسار مفتوح).
+      { to: "/student/network-labs", label: "مختبر الشبكات", icon: Route, feature: "guidance" },
       { to: "/student/guidance/labs", label: "مختبراتي", icon: Compass, feature: "guidance" },
       { to: "/student/invoices", label: "فواتيري", icon: ReceiptText },
       { to: "/student/wallet", label: "محفظتي", icon: Wallet, feature: "studentWallet" },

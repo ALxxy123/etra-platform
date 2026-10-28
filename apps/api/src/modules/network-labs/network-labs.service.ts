@@ -26,6 +26,7 @@ import { PrismaService } from "../../database/prisma/prisma.service";
 import { activeEnrollmentWhere } from "../enrollments/enrollment-active";
 import { NetworkLabStudioService } from "./network-lab-studio.service";
 import { GuidanceAvailabilityService } from "../guidance/core/guidance-availability.service";
+import { GuidanceAccessService } from "../guidance/core/guidance-access.service";
 import type { AuthUser } from "@etra/types";
 
 @Injectable()
@@ -34,8 +35,24 @@ export class NetworkLabsService {
     private readonly prisma: PrismaService,
     @Optional() private readonly studio?: NetworkLabStudioService,
     @Optional() private readonly guidance?: GuidanceAvailabilityService,
+    @Optional() private readonly guidanceAccess?: GuidanceAccessService,
   ) {}
+
+  /**
+   * The free scenarios ship with Guidance, so they follow its private rollout:
+   * only accounts that can see Guidance (a grant, a current subscription or an
+   * OPEN track) may use them. Fails closed when either service is missing.
+   * Bootcamp-linked attempts (courseId) are authorized by their enrollment instead.
+   */
+  private async assertFreeLabs(userId: string) {
+    const visible = !!this.guidance && !!this.guidanceAccess
+      && (await this.guidance.isAvailable())
+      && (await this.guidanceAccess.isVisible({ id: userId, role: "STUDENT" }));
+    if (!visible) throw new NotFoundException("اللاب غير متاح");
+  }
+
   async scenarios(userId: string) {
+    await this.assertFreeLabs(userId);
     return [
       ...SCENARIOS,
       ...(this.studio && (await this.guidance?.isAvailable())
@@ -46,8 +63,8 @@ export class NetworkLabsService {
 
   private async access(userId: string, courseId: string | null) {
     // The global JWT guard checks ACTIVE status/session revocation on every request.
-    // Free labs are available to authenticated students; linked labs also check enrollment on every mutation/read.
-    if (!courseId) return;
+    // Free labs follow Guidance visibility; linked labs check enrollment on every mutation/read.
+    if (!courseId) return this.assertFreeLabs(userId);
     const enrollment = await this.prisma.enrollment.findFirst({
       where: {
         studentId: userId,
@@ -132,8 +149,12 @@ export class NetworkLabsService {
       orderBy: { createdAt: "desc" },
       take: 30,
     });
+    const freeVisible = await this.assertFreeLabs(userId).then(() => true, (error) => {
+      if (error instanceof NotFoundException) return false;
+      throw error;
+    });
     const allowed = await Promise.all(rows.map(async row => {
-      if (!row.trackId) return row;
+      if (!row.trackId) return row.courseId || freeVisible ? row : null;
       if (!this.studio || !(await this.guidance?.isAvailable()) || !row.enrollmentId) return null;
       try { await this.studio.studentAccess(userId, row.trackId, row.enrollmentId, undefined, false); return row; }
       catch (error) { if (error instanceof ForbiddenException || error instanceof NotFoundException) return null; throw error; }

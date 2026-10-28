@@ -37,12 +37,45 @@ function fixture() {
       create: vi.fn(),
     },
   };
+  const guidance = { isAvailable: vi.fn().mockResolvedValue(true) };
+  const guidanceAccess = { isVisible: vi.fn().mockResolvedValue(true) };
   return {
     row,
     prisma,
-    service: new NetworkLabsService(prisma as unknown as PrismaService),
+    guidance,
+    guidanceAccess,
+    service: new NetworkLabsService(
+      prisma as unknown as PrismaService,
+      undefined,
+      guidance as never,
+      guidanceAccess as never,
+    ),
   };
 }
+describe("Free labs follow the private Guidance rollout", () => {
+  it("rejects scenarios, create and reads for accounts that cannot see Guidance", async () => {
+    const { service, guidanceAccess, prisma, row } = fixture();
+    guidanceAccess.isVisible.mockResolvedValue(false);
+    await expect(service.scenarios("owner")).rejects.toThrow("اللاب غير متاح");
+    await expect(service.create("owner", { scenarioId: "shutdown" })).rejects.toThrow("اللاب غير متاح");
+    await expect(service.get("owner", row.id)).rejects.toThrow("اللاب غير متاح");
+    expect(prisma.networkLabAttempt.create).not.toHaveBeenCalled();
+  });
+  it("fails closed when the Guidance switch is off or its services are missing", async () => {
+    const { service, guidance } = fixture();
+    guidance.isAvailable.mockResolvedValue(false);
+    await expect(service.scenarios("owner")).rejects.toThrow("اللاب غير متاح");
+    const bare = new NetworkLabsService(fixture().prisma as unknown as PrismaService);
+    await expect(bare.scenarios("owner")).rejects.toThrow("اللاب غير متاح");
+  });
+  it("hides free attempts from the list once Guidance is not visible", async () => {
+    const { service, guidanceAccess, prisma, row } = fixture();
+    (prisma.networkLabAttempt as Record<string, unknown>).findMany = vi.fn().mockResolvedValue([row]);
+    expect(await service.list("owner")).toHaveLength(1);
+    guidanceAccess.isVisible.mockResolvedValue(false);
+    expect(await service.list("owner")).toHaveLength(0);
+  });
+});
 describe("Native LMS server boundary", () => {
   it("hides other students attempts and grades and never commits a forbidden mutation", async () => {
     const { service, prisma, row } = fixture();
