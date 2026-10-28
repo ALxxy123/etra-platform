@@ -2,10 +2,14 @@ import {
   GUIDANCE_ENTITLEMENTS,
   GUIDANCE_ENTITLEMENT_KEYS,
   GUIDANCE_ENROLLMENT_STATUS_LABELS,
+  GUIDANCE_TRACK_FAMILIES,
+  GUIDANCE_TRACK_FAMILY_LABELS,
   isEntitlementAvailable,
+  type GuidanceDomainPrice,
   type GuidanceEnrollmentStatus,
   type GuidanceEntitlementKey,
   type GuidancePackageTier,
+  type GuidanceTrackFamily,
 } from '@etra/validators'
 
 /**
@@ -14,6 +18,7 @@ import {
  */
 
 export type SeatState = 'UNLIMITED' | 'OPEN' | 'FULL'
+export type GuidanceBillingModel = 'MONTHLY' | 'LEGACY_FIXED_TERM'
 
 export type DisplayEntitlement = {
   key: GuidanceEntitlementKey
@@ -29,19 +34,38 @@ export type PlanPackage = {
   name: string
   tier: GuidancePackageTier
   description: string | null
+  /** السعر الأساسي — والسعر الفعلي لكل مسار في `trackPrices` بحسب مجاله. */
   price: number
+  priceFrom: number
+  trackPrices: Record<string, number>
+  trackOffers?: Record<string, { price: number; entitlements: DisplayEntitlement[]; requiresLabPolicyAcceptance: boolean }>
   currency: string
   durationWeeks: number
+  billingModel?: GuidanceBillingModel
+  creditRolloverPolicy?: 'EXPIRE_UNUSED' | 'CARRY_OVER' | null
   summary: string
   outcome: string
   entitlements: DisplayEntitlement[]
+  requiresLabPolicyAcceptance?: boolean
 }
 
-export type PlanTrack = { id: string; slug: string; title: string; seats: SeatState }
-export type PlansView = { packages: PlanPackage[]; tracks: PlanTrack[] }
+export type PlanTrack = { id: string; slug: string; title: string; family: GuidanceTrackFamily; seats: SeatState }
+export type LabPolicy = { version: string; title: string; paragraphs: readonly string[] }
+export type PlansView = { packages: PlanPackage[]; tracks: PlanTrack[]; labPolicy?: LabPolicy }
 export type CheckoutResult = { enrollmentId: string; paymentId: string; paymentUrl: string }
 
+export function planRequiresLabPolicy(pkg: Pick<PlanPackage, 'entitlements' | 'requiresLabPolicyAcceptance'>): boolean {
+  return pkg.requiresLabPolicyAcceptance === true || pkg.entitlements.some((e) => e.key === 'labs.workspace_access' && e.value === 1)
+}
+
+/** الإقرار خاص بعرض ومسار ونسخة؛ لا ينتقل إلى اختيار آخر. */
+export function labPolicyConsentKey(packageId: string, trackId: string, version: string): string {
+  return `${packageId}:${trackId}:${version}`
+}
+
 export type MyEnrollment = {
+  accessOrigin?: string
+  mentor?: { fullName: string } | null
   id: string
   status: GuidanceEnrollmentStatus
   createdAt: string
@@ -52,7 +76,9 @@ export type MyEnrollment = {
   cancelReason: string | null
   track: { id: string; slug: string; title: string }
   package: { id: string; name: string; tier: GuidancePackageTier }
+  price: number
   durationWeeks: number
+  billingModel?: GuidanceBillingModel
   entitlements: DisplayEntitlement[]
   balances: { key: string; label: string; granted: number; reserved: number; consumed: number; available: number }[]
   payment: { paymentId: string; status: 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED' } | null
@@ -75,6 +101,11 @@ export type AdminPackageVersion = {
   version: number
   status: 'DRAFT' | 'PUBLISHED' | 'RETIRED'
   price: number
+  domainPrices: GuidanceDomainPrice[]
+  perTrackPrices?: { trackId: string; price: number }[]
+  perTrackOffers?: { trackId: string; price?: number; entitlements?: { key: GuidanceEntitlementKey; value: number }[] }[]
+  billingModel?: GuidanceBillingModel
+  creditRolloverPolicy?: 'EXPIRE_UNUSED' | 'CARRY_OVER' | null
   currency: string
   durationWeeks: number
   summary: string
@@ -106,6 +137,7 @@ export type CapacityRow = {
 }
 
 export type AdminEnrollmentRow = {
+  accessOrigin?: string
   id: string
   status: GuidanceEnrollmentStatus
   createdAt: string
@@ -126,6 +158,32 @@ export function weeksLabel(weeks: number): string {
   return `${ar(weeks)} أسبوعاً`
 }
 
+/** الاشتراك الشهري لا يحدد مدة إنهاء المسار التعليمي. */
+export function billingLabel(value: { billingModel?: GuidanceBillingModel; durationWeeks: number }): string {
+  return value.billingModel === 'MONTHLY' ? 'شهرياً' : weeksLabel(value.durationWeeks)
+}
+
+export type GuidanceBillingView = {
+  billingModel: GuidanceBillingModel | 'TRIAL'
+  accessOrigin?: string
+  startsAt?: string | null
+  endsAt?: string | null
+  awaitingActivation?: boolean
+  subscription: null | {
+    status: 'ACTIVE' | 'FROZEN' | 'EXPIRED' | 'CANCELLED'
+    price: number
+    currency: string
+    endsAt: string | null
+    graceEndsAt: string | null
+    creditRolloverPolicy?: 'EXPIRE_UNUSED' | 'CARRY_OVER' | null
+  }
+  capabilities: { automaticRenewal: false; manualRenewal: boolean }
+  access: { state: 'ACTIVE' | 'GRACE' | 'LOCKED' | 'FROZEN'; content: boolean; services: boolean }
+  labPolicy?: LabPolicy
+  requiresLabPolicyAcceptance?: boolean
+  entitlements?: DisplayEntitlement[]
+}
+
 /** سطر الميزة كما يقرؤه المشتري: «جلسات إرشاد مباشرة: ٤»، «مدة الجلسة: ٣٠ دقيقة». */
 export function entitlementLine(e: DisplayEntitlement): string {
   if (e.kind === 'flag') return e.label
@@ -135,6 +193,37 @@ export function entitlementLine(e: DisplayEntitlement): string {
 
 export function priceLabel(price: number): string {
   return price.toLocaleString('ar-SA', { maximumFractionDigits: 2 })
+}
+
+/**
+ * سعر الباقة كما يُعرض: لمسار مختار سعرُ مجاله، وقبل الاختيار «يبدأ من» إن
+ * اختلفت الأسعار بين المجالات.
+ */
+export function planPrice(pkg: Pick<PlanPackage, 'price' | 'priceFrom' | 'trackPrices'>, trackId?: string): { amount: number; from: boolean } {
+  const forTrack = trackId ? pkg.trackPrices[trackId] : undefined
+  if (forTrack !== undefined) return { amount: forTrack, from: false }
+  const values = Object.values(pkg.trackPrices)
+  const varies = values.some((v) => v !== values[0])
+  return { amount: values.length > 0 ? pkg.priceFrom : pkg.price, from: varies }
+}
+
+/** صفّ محرّر سعر المجال: فارغ = السعر الأساسي. */
+export type DomainPriceRow = { family: GuidanceTrackFamily; label: string; value: string }
+
+export function domainPriceRows(current: GuidanceDomainPrice[]): DomainPriceRow[] {
+  const prices = new Map(current.map((d) => [d.family, d.price]))
+  return GUIDANCE_TRACK_FAMILIES.map((family) => ({
+    family,
+    label: GUIDANCE_TRACK_FAMILY_LABELS[family],
+    value: prices.has(family) ? String(prices.get(family)) : '',
+  }))
+}
+
+/** ما يُرسل للخادم: المجالات ذات السعر وحدها (والرقم كما كُتب ليرفض الخادم غير الصالح). */
+export function domainPricePayload(rows: DomainPriceRow[]): { family: GuidanceTrackFamily; price: number }[] {
+  return rows
+    .filter((r) => r.value.trim() !== '')
+    .map((r) => ({ family: r.family, price: Number(r.value) }))
 }
 
 export function seatLabel(seats: SeatState): string {

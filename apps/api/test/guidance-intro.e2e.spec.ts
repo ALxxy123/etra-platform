@@ -76,6 +76,13 @@ describeE2E('الجلسة التعريفية المجانية (e2e)', () => {
       students[name] = (await seededStudent(app, prisma, `gi-${name}@ops.test`)).token;
     }
     await setGuidanceEnabled(http, admin, true);
+    // These tests exercise a public introductory booking surface explicitly.
+    const openTrack = await prisma.guidanceTrack.create({ data: { slug: 'intro-open-fixture', title: 'مسار مواعيد اختباري', family: 'PROGRAMMING', launchState: 'OPEN' } });
+    const creator = await prisma.user.findUniqueOrThrow({ where: { email: 'gi-admin@ops.test' } });
+    for (const email of ['gi-mentor@ops.test', 'gi-mentor2@ops.test']) {
+      const host = await prisma.user.findUniqueOrThrow({ where: { email } });
+      await prisma.guidanceMentor.create({ data: { userId: host.id, families: [], maxActive: 5, createdById: creator.id, tracks: { create: { trackId: openTrack.id } } } });
+    }
   }, 300_000);
 
   afterAll(async () => {

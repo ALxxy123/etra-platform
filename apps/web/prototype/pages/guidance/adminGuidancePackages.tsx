@@ -13,17 +13,21 @@ import { PageHeader } from '../../components/PageHeader/PageHeader'
 import { DashboardResourceState } from '../../components/ResourceState/ResourceState'
 import { BackendError, backendErrorMessage, backendPost, backendPut } from '../../lib/backendClient'
 import {
+  domainPricePayload,
+  domainPriceRows,
   enrollmentStatusLabel,
   entitlementEditorRows,
   entitlementPayload,
   priceLabel,
   seatLabel,
-  weeksLabel,
+  billingLabel,
   type AdminEnrollmentRow,
   type AdminPackage,
   type AdminPackageVersion,
   type CapacityRow,
+  type DomainPriceRow,
   type EntitlementEditorRow,
+  type GuidanceBillingModel,
 } from '../../lib/guidancePlans'
 import { useBackendResource } from '../../lib/useBackendResource'
 import './admin-guidance.css'
@@ -194,7 +198,12 @@ function PackagesTab() {
                     <div className="guidance-editor__row" key={v.id}>
                       <strong>الإصدار {v.version.toLocaleString('ar-SA')}</strong>
                       <span><Badge tone={VERSION_TONE[v.status]}>{VERSION_LABEL[v.status]}</Badge></span>
-                      <span>{priceLabel(v.price)} ريال · {weeksLabel(v.durationWeeks)}</span>
+                      <span>
+                        {priceLabel(v.price)} ريال · {billingLabel(v)}
+                        {v.domainPrices.length > 0 ? (
+                          <small className="guidance-admin__muted"> · سعر خاص في {v.domainPrices.length.toLocaleString('ar-SA')} مجال</small>
+                        ) : null}
+                      </span>
                       <div className="guidance-editor__row-actions">
                         {v.status === 'DRAFT' && !pkg.archivedAt ? (
                           <Button size="sm" variant="secondary" onClick={() => setEditing(v)}>تحرير المسودة</Button>
@@ -233,9 +242,15 @@ function VersionEditor({
 }) {
   const [price, setPrice] = useState(String(version.price))
   const [weeks, setWeeks] = useState(String(version.durationWeeks))
+  const [billingModel, setBillingModel] = useState<GuidanceBillingModel>(version.billingModel ?? 'LEGACY_FIXED_TERM')
+  const [rollover, setRollover] = useState(version.creditRolloverPolicy ?? '')
+  const tracks = useBackendResource<CapacityRow[]>({ path: '/guidance/admin/capacity', initial: [], isEmpty: (v) => v.length === 0, errorMessage: 'تعذّر تحميل المسارات لتخصيص السعر.' })
+  const [trackPrices, setTrackPrices] = useState<Record<string, string>>(() => Object.fromEntries([...(version.perTrackPrices ?? []), ...(version.perTrackOffers ?? []).filter((o) => o.price !== undefined)].map((p) => [p.trackId, String(p.price)])))
+  const [trackEntitlements, setTrackEntitlements] = useState<Record<string, EntitlementEditorRow[]>>(() => Object.fromEntries((version.perTrackOffers ?? []).filter(o => o.entitlements).map(o => [o.trackId, entitlementEditorRows(o.entitlements ?? [])])))
   const [summary, setSummary] = useState(version.summary)
   const [outcome, setOutcome] = useState(version.outcome)
   const [rows, setRows] = useState<EntitlementEditorRow[]>(() => entitlementEditorRows(version.entitlements))
+  const [domains, setDomains] = useState<DomainPriceRow[]>(() => domainPriceRows(version.domainPrices))
   const [issues, setIssues] = useState<string[]>(version.issues)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -245,7 +260,12 @@ function VersionEditor({
 
   const content = () => ({
     price: Number(price),
+    domainPrices: domainPricePayload(domains),
     durationWeeks: Number(weeks),
+    billingModel,
+    creditRolloverPolicy: rollover || null,
+    perTrackOffers: Object.entries(trackEntitlements).map(([trackId, entitlements]) => ({ trackId, entitlements: entitlementPayload(entitlements) })),
+    perTrackPrices: Object.entries(trackPrices).filter(([, value]) => value.trim() !== '').map(([trackId, value]) => ({ trackId, price: Number(value) })),
     summary,
     outcome,
     entitlements: entitlementPayload(rows),
@@ -267,7 +287,7 @@ function VersionEditor({
 
   async function publish() {
     if (!(await save())) return
-    if (!window.confirm('نشر الإصدار يعرضه للبيع فوراً ويُقاعد المنشور السابق. متابعة؟')) return
+    if (!window.confirm('نشر الإصدار يُقاعد المنشور السابق. إتاحة الاشتراك تتبع حالة إطلاق كل مسار وصلاحيات الوصول إليه. متابعة؟')) return
     setBusy(true)
     try {
       await backendPost(`/guidance/admin/package-versions/${version.id}/publish`, {})
@@ -295,9 +315,68 @@ function VersionEditor({
         </div>
       ) : null}
       <div className="guidance-admin__grid">
-        <InputField id="ver-price" label="السعر (ريال)" type="number" min={1} value={price} onChange={(e) => setPrice(e.target.value)} />
-        <InputField id="ver-weeks" label="المدة (أسابيع)" type="number" min={1} max={52} value={weeks} onChange={(e) => setWeeks(e.target.value)} />
+        <InputField id="ver-price" label="السعر الأساسي (ريال)" type="number" min={1} value={price} onChange={(e) => setPrice(e.target.value)} />
+        <SelectField id="ver-billing" label="دورة الاشتراك" value={billingModel} onChange={(e) => setBillingModel(e.target.value as GuidanceBillingModel)}>
+          <option value="MONTHLY">شهري</option>
+          <option value="LEGACY_FIXED_TERM">مدة ثابتة — عقد سابق</option>
+        </SelectField>
+        {billingModel === 'LEGACY_FIXED_TERM' ? <InputField id="ver-weeks" label="المدة السابقة (أسابيع)" type="number" min={1} max={52} value={weeks} onChange={(e) => setWeeks(e.target.value)} /> : null}
       </div>
+      {billingModel === 'MONTHLY' ? <p className="guidance-admin__muted">السعر والاستحقاقات لكل دورة شهرية. مدة الخطة التعليمية مستقلة عن الفوترة؛ لا يلزم إنهاء المسار خلال شهر. التجديد التلقائي غير مفعّل.</p> : null}
+      {billingModel === 'MONTHLY' ? <SelectField id="ver-rollover" label="الأرصدة غير المستخدمة عند التجديد" value={rollover} onChange={(e) => setRollover(e.target.value as typeof rollover)} hint="قرار تجاري صريح. بقاء القرار معلقاً يمنع تجديد دورة لها رصيد غير مستخدم.">
+        <option value="">لم يعتمد القرار بعد</option>
+        <option value="EXPIRE_UNUSED">تنتهي بنهاية الدورة</option>
+        <option value="CARRY_OVER">تُرحّل إلى الدورة التالية</option>
+      </SelectField> : null}
+      <fieldset className="guidance-editor__nested">
+        <legend style={{ fontWeight: 800 }}>سعر خاص لكل مسار</legend>
+        <p className="guidance-admin__muted">سعر المسار يتقدم على سعر المجال. اتركه فارغاً لاستخدام سعر المجال أو السعر الأساسي. التغيير لا يعدّل ما وافق عليه مشترك قائم.</p>
+        {tracks.status === 'error' ? <p role="alert">{tracks.error} <Button size="sm" variant="ghost" onClick={tracks.retry}>إعادة المحاولة</Button></p> : null}
+        <div className="guidance-admin__grid">
+          {tracks.data.map((track) => <InputField key={track.id} id={`track-price-${track.id}`} label={track.title} type="number" min={1} step="0.01" placeholder="السعر الافتراضي" value={trackPrices[track.id] ?? ''} onChange={(e) => setTrackPrices((current) => ({ ...current, [track.id]: e.target.value }))} />)}
+        </div>
+      </fieldset>
+      <fieldset className="guidance-editor__nested">
+        <legend style={{ fontWeight: 800 }}>استحقاقات الباقة لكل مسار</legend>
+        <p className="guidance-admin__muted">القيم الافتراضية أدناه تطبق على المسارات بلا تخصيص. التخصيص يحفظ جلسات ومدة وصلاحيات هذا المسار في عرض مستقل داخل الإصدار، ثم في لقطة المشترك.</p>
+        {tracks.data.map(track => <details key={track.id} className="guidance-editor__nested">
+          <summary>{track.title}{trackEntitlements[track.id] ? ' — استحقاقات مخصصة' : ' — الاستحقاقات الافتراضية'}</summary>
+          <label className="guidance-editor__checks"><input type="checkbox" checked={!!trackEntitlements[track.id]} onChange={event => setTrackEntitlements(current => {
+            if (event.target.checked) return { ...current, [track.id]: rows.map(row => ({ ...row })) }
+            const next = { ...current }; delete next[track.id]; return next
+          })} />تخصيص استحقاقات هذا المسار</label>
+          {(trackEntitlements[track.id] ?? []).map(row => <div key={row.key} className="guidance-editor__row">
+            <span>{row.label}{row.unit ? ' (' + row.unit + ')' : ''}{!row.available ? ' — غير مفعلة' : ''}</span>
+            <InputField id={`track-ent-${track.id}-${row.key}`} label="القيمة" type="number" min={0} max={row.max} disabled={!row.available && row.value === 0} value={String(row.value)} onChange={event => {
+              const value = Math.max(0, Math.min(row.max, Number(event.target.value) || 0))
+              setTrackEntitlements(current => ({ ...current, [track.id]: (current[track.id] ?? []).map(item => item.key === row.key ? { ...item, value } : item) }))
+            }} />
+          </div>)}
+        </details>)}
+      </fieldset>
+      <fieldset className="guidance-editor__nested">
+        <legend style={{ fontWeight: 800 }}>السعر حسب المجال</legend>
+        <p className="guidance-admin__muted">
+          المجال الفارغ يأخذ السعر الأساسي ({priceLabel(Number(price) || 0)} ريال). يرى المشتري سعر مجال المسار الذي
+          يختاره، ومن اشترك قبل نشر هذا الإصدار يبقى على ما دفع.
+        </p>
+        <div className="guidance-admin__grid">
+          {domains.map((d) => (
+            <InputField
+              key={d.family}
+              id={`dom-${d.family}`}
+              label={d.label}
+              type="number"
+              min={1}
+              placeholder="السعر الأساسي"
+              value={d.value}
+              onChange={(e) =>
+                setDomains((current) => current.map((r) => (r.family === d.family ? { ...r, value: e.target.value } : r)))
+              }
+            />
+          ))}
+        </div>
+      </fieldset>
       <TextAreaField id="ver-summary" label="ما تقدّمه الباقة" value={summary} onChange={(e) => setSummary(e.target.value)} />
       <InputField id="ver-outcome" label="المخرج المتوقع" value={outcome} onChange={(e) => setOutcome(e.target.value)} />
 
@@ -457,6 +536,8 @@ function EnrollmentsTab() {
                 <th>السعر</th>
                 <th>الحالة</th>
                 <th>التاريخ</th>
+                <th>المرشد</th>
+                <th>المشروع والتقرير</th>
               </tr>
             </thead>
             <tbody>
@@ -471,6 +552,13 @@ function EnrollmentsTab() {
                   <td>{priceLabel(r.price)} ريال</td>
                   <td>{enrollmentStatusLabel(r.status)}</td>
                   <td>{new Date(r.paidAt ?? r.createdAt).toLocaleDateString('ar-SA', { timeZone: 'Asia/Riyadh' })}</td>
+                  <td>{['PENDING_MATCH', 'DIAGNOSIS', 'ACTIVE', 'PAUSED'].includes(r.status) ? <Button size="sm" variant="secondary" to={`/admin/guidance/matching?enrollmentId=${encodeURIComponent(r.id)}`}>مراجعة تعيين المرشد</Button> : '—'}</td>
+                  <td>{['ACTIVE', 'PAUSED', 'COMPLETED', 'EXPIRED'].includes(r.status) ? (
+                    <div className="guidance-admin__actions">
+                      <Button size="sm" variant="ghost" to={`/admin/guidance/enrollments/${encodeURIComponent(r.id)}/project`}>المشروع</Button>
+                      <Button size="sm" variant="ghost" to={`/admin/guidance/enrollments/${encodeURIComponent(r.id)}/report`}>التقرير</Button>
+                    </div>
+                  ) : '—'}</td>
                 </tr>
               ))}
             </tbody>

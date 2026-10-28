@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BRAND } from '@etra/constants';
+import { guidanceHolidaysSchema, guidanceBusinessCalendarSchema, DEFAULT_GUIDANCE_BUSINESS_CALENDAR } from '@etra/validators';
 
 /**
  * كتالوج إعدادات المنصة — مصدر الحقيقة الوحيد.
@@ -361,15 +362,19 @@ export const SETTINGS_CATALOG = {
     publicRead: false,
     label: 'أقصى عدد مقاطع مرفوعة لكل مرشد',
   },
-  // مفتاح الإيقاف العام لـ«إرشاد إترا»: `false` ⇒ كل مسارات الإرشاد 404 **للجميع
-  // بمن فيهم الأدمن**. لا `publicRead`: الواجهة تسأل `/guidance/availability`
-  // التي تحسب الإتاحة الفعلية (المفتاح أو معاينة معزولة)، لا هذا المفتاح وحده.
-  'guidance.enabled': {
+  // مفتاح الإيقاف العام لـ«إرشاد إترا»: `false` ⇒ كل مسارات الإرشاد 404 (عدا
+  // استعادة المنح وحالة الإطلاق للأدمن). وحتى `true` لا يفتح شيئاً وحده: الوصول
+  // بحسب حالة المسار والمنح. لا `publicRead`: الواجهة تسأل `/guidance-availability`.
+  //
+  // ⚠️ اسم جديد عمداً، لا `guidance.enabled`: إصدارات ≤1.51.1 تقرأ ذلك المفتاح
+  // فتفتح الإرشاد للجميع بلا منح. ببقائه `false` إلى الأبد يبقى الرجوع إلى نسخة
+  // قديمة مغلقاً دون اعتماد على تذكّر المشغّل إطفاء شيء قبله.
+  'guidance.service.enabled': {
     schema: z.boolean(),
     default: false,
     group: 'guidance',
     publicRead: false,
-    label: 'تفعيل «إرشاد إترا» (مفتاح الإيقاف العام)',
+    label: 'تشغيل «إرشاد إترا» (مفتاح الإيقاف العام — الوصول بحسب حالة المسار والمنح)',
   },
   // حدّ محاولات التقييم المكتملة لكل حساب خلال ٣٠ يوماً — الإعادة المتكررة
   // تستنزف بنك الأسئلة المتكافئة وتحوّل التقييم إلى حفظ للإجابات (§15).
@@ -408,6 +413,73 @@ export const SETTINGS_CATALOG = {
     group: 'guidance',
     publicRead: false,
     label: 'أقل مهلة بين الحجز وموعد الجلسة التعريفية (ساعة)',
+  },
+  // جلسات الباقة مع المرشد (§31): الإلغاء وإعادة الجدولة المجانيان، ومهلة الحضور.
+  'guidance.sessions.cancelHours': {
+    schema: z.number().int().min(1).max(168),
+    default: 24,
+    group: 'guidance',
+    publicRead: false,
+    label: 'الإلغاء وإعادة الجدولة لجلسة الباقة بلا استهلاك قبل الموعد بـ(ساعة)',
+  },
+  'guidance.sessions.minLeadHours': {
+    schema: z.number().int().min(0).max(72),
+    default: 12,
+    group: 'guidance',
+    publicRead: false,
+    label: 'أقل مهلة بين حجز جلسة الباقة وموعدها (ساعة)',
+  },
+  'guidance.sessions.noShowGraceMinutes': {
+    schema: z.number().int().min(5).max(30),
+    default: 10,
+    group: 'guidance',
+    publicRead: false,
+    label: 'مهلة الحضور قبل تسجيل غياب الطالب عن جلسة الباقة (دقيقة)',
+  },
+  // أسئلة الطالب لمرشده ومستوى الخدمة (§32): ساعات العمل الأحد–الخميس ٩–٥ بتوقيت الرياض.
+  'guidance.inquiries.maxOpen': {
+    schema: z.number().int().min(1).max(20),
+    default: 3,
+    group: 'guidance',
+    publicRead: false,
+    label: 'أقصى عدد أسئلة مفتوحة للطالب مع مرشده في الاشتراك الواحد',
+  },
+  'guidance.sla.calendar': {
+    schema: guidanceBusinessCalendarSchema,
+    default: DEFAULT_GUIDANCE_BUSINESS_CALENDAR,
+    group: 'guidance',
+    publicRead: false,
+    label: 'تقويم ساعات عمل الإرشاد بتوقيت الرياض — يثبت مع السؤال الجديد',
+  },
+  'guidance.reviews.responseHours': {
+    schema: z.number().int().min(1).max(120).nullable(),
+    default: null,
+    group: 'guidance',
+    publicRead: false,
+    label: 'مهلة مراجعة التسليمات الجديدة (ساعة عمل) — فارغ حتى الاتفاق مع المرشد',
+  },
+  'guidance.sla.holidays': {
+    schema: guidanceHolidaysSchema,
+    default: '',
+    group: 'guidance',
+    publicRead: false,
+    label: 'إجازات رسمية تُستثنى من ساعات عمل مستوى الخدمة (تواريخ 2026-09-23 بفواصل)',
+  },
+  // اكتشاف التعثّر (§33): أيام لا تُحتسب غياباً — إجازات طويلة أو عطل عام في المنصة.
+  'guidance.risk.excludedDays': {
+    schema: guidanceHolidaysSchema,
+    default: '',
+    group: 'guidance',
+    publicRead: false,
+    label: 'أيام تُستثنى من حساب غياب نشاط الطالب (تواريخ 2026-09-23 بفواصل)',
+  },
+  // لوحة الإدارة (§34): أساس تقدير تكلفة الجلسات المنفَّذة. صفر = غير محدّدة، فلا يُعرض تقدير.
+  'guidance.cost.sessionHourRate': {
+    schema: z.number().min(0).max(5000),
+    default: 0,
+    group: 'guidance',
+    publicRead: false,
+    label: 'تكلفة ساعة جلسة المرشد بالريال — لتقدير تكلفة الجلسات في لوحة الإرشاد (٠ = غير محدّدة)',
   },
   // مقعد المسار محجوز لمن بدأ الدفع هذه المدة، ثم يعود متاحاً لغيره.
   'guidance.checkout.holdMinutes': {

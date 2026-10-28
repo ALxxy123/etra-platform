@@ -49,7 +49,10 @@ describe('LifecycleDispatcher', () => {
       lesson: { findFirst: vi.fn().mockResolvedValue(null) },
       payment: { findUnique: vi.fn() },
       supportTicket: { findUnique: vi.fn() },
+      guidanceSession: { findFirst: vi.fn() },
+      guidanceMentorAssignment: { findFirst: vi.fn().mockResolvedValue({ id: 'assignment-1' }) },
       $queryRaw: vi.fn(),
+      $executeRaw: vi.fn().mockResolvedValue(1),
       $transaction: vi.fn(async (work: (tx: any) => unknown) => work(prisma)),
     };
     mail = { isConfigured: true, send: vi.fn().mockResolvedValue(true) };
@@ -62,6 +65,60 @@ describe('LifecycleDispatcher', () => {
   });
 
   const finalStatus = () => prisma.lifecycleMessage.updateMany.mock.calls.at(-1)[0].data;
+
+  describe('تذكير جلسة الإرشاد وقت الإرسال', () => {
+    const metadata = {
+      enrollmentId: '11111111-1111-4111-8111-111111111111',
+      sessionId: '22222222-2222-4222-8222-222222222222',
+      slotId: '33333333-3333-4333-8333-333333333333',
+      rescheduleCount: 0,
+      startsAt: new Date(NOW.getTime() + 3_600_000).toISOString(),
+    };
+    const reminder = (overrides: Record<string, unknown> = {}) => message({
+      kind: 'guidance_update',
+      data: { title: 'تذكير الجلسة', message: 'افتح صفحة جلساتك', guidanceSessionReminder: metadata },
+      ...overrides,
+    });
+    const setup = () => {
+      const endAt = new Date(NOW.getTime() + 5_400_000);
+      prisma.guidanceSession.findFirst.mockResolvedValue({
+        id: metadata.sessionId, mentorId: 'mentor-1', endAt, slot: { endAt }, enrollment: { endsAt: null },
+      });
+      const available = { isAvailable: vi.fn().mockResolvedValue(true) };
+      dispatcher = new LifecycleDispatcher(prisma, mail, lifecycle, available as never);
+      return available;
+    };
+
+    it('الرسالة الصحيحة تذهب عبر قناة البريد المعتادة', async () => {
+      setup();
+      expect(await dispatcher.exclusion(reminder(), NOW)).toBeNull();
+      await dispatcher.dispatch(reminder());
+      expect(mail.send).toHaveBeenCalledTimes(1);
+      expect(finalStatus()).toMatchObject({ status: 'ACCEPTED' });
+    });
+
+    it.each(['إلغاء الجلسة', 'إعادة الجدولة', 'سحب الاشتراك', 'تغير صاحب الاشتراك'])('%s قبل إعادة محاولة الإرسال يلغي التذكير ولا يستدعي البريد', async () => {
+      setup();
+      prisma.guidanceSession.findFirst.mockResolvedValue(null);
+      await dispatcher.dispatch(reminder());
+      expect(mail.send).not.toHaveBeenCalled();
+      expect(finalStatus()).toMatchObject({ status: 'CANCELLED', lastError: expect.stringContaining('التذكير القديم') });
+    });
+
+    it('الإرشاد المطفأ يمنع التذكير قبل فحص الجلسة', async () => {
+      const available = setup();
+      available.isAvailable.mockResolvedValue(false);
+      expect(await dispatcher.exclusion(reminder(), NOW)).toBe('إرشاد إترا غير متاح');
+      expect(prisma.guidanceSession.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('هوية الموعد الناقصة أو بدء الجلسة يمنعان إرسال التذكير', async () => {
+      setup();
+      expect(await dispatcher.exclusion(reminder({ data: { guidanceSessionReminder: {} } }), NOW)).not.toBeNull();
+      expect(await dispatcher.exclusion(reminder(), new Date(metadata.startsAt))).not.toBeNull();
+      expect(prisma.guidanceSession.findFirst).not.toHaveBeenCalled();
+    });
+  });
 
   describe('الأهلية وقت الإرسال', () => {
     it.each([-1, 0, 1])('revalidates the deadline at dispatch (offset %i)', async (offset) => {
@@ -227,7 +284,7 @@ describe('LifecycleDispatcher', () => {
     it('سقف رسائل التحفيز: رسالة واحدة في اليوم', async () => {
       prisma.lifecycleMessage.findMany.mockResolvedValue([{ acceptedAt: new Date(), dispatchStartedAt: new Date() }]);
       await dispatcher.dispatch(message({ kind: 'weekly_digest', category: 'MOTIVATION' }));
-      expect(prisma.$queryRaw).toHaveBeenCalled(); // قفل المستخدم
+      expect(prisma.$executeRaw).toHaveBeenCalled(); // قفل المستخدم
       expect(mail.send).not.toHaveBeenCalled();
       expect(finalStatus()).toMatchObject({ status: 'CANCELLED', lastError: 'تجاوز سقف رسائل المتابعة للمستخدم' });
     });

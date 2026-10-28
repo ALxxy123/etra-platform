@@ -101,6 +101,9 @@ const AdminAmbassadorProgram = lazyNamed(() => import('./pages/adminAmbassadors'
 // «إرشاد إترا» — منتج مستقل عن المعسكرات، خلف مفتاح إيقاف في الخادم
 const adminGuidanceCatalog = () => import('./pages/guidance/adminGuidanceCatalog')
 const AdminGuidanceCatalog = lazyNamed(adminGuidanceCatalog, 'AdminGuidanceCatalog')
+const MentorGuidanceContent = lazyNamed(adminGuidanceCatalog, 'MentorGuidanceContent')
+const AdminGuidanceAccessPage = lazyNamed(() => import('./pages/guidance/adminGuidanceAccess'), 'AdminGuidanceAccessPage')
+const AdminGuidanceSubscriptionRequests = lazyNamed(() => import('./pages/guidance/guidanceSubscriptionActions'), 'AdminGuidanceSubscriptionRequests')
 const AdminGuidanceTrack = lazyNamed(adminGuidanceCatalog, 'AdminGuidanceTrack')
 const AdminGuidanceVersionEditor = lazyNamed(() => import('./pages/guidance/adminGuidanceVersionEditor'), 'AdminGuidanceVersionEditor')
 const AdminGuidanceQuestions = lazyNamed(() => import('./pages/guidance/adminGuidanceQuestions'), 'AdminGuidanceQuestions')
@@ -112,11 +115,57 @@ const GuidanceResultPage = lazyNamed(guidancePublic, 'GuidanceResultPage')
 const GuidanceIntroPage = lazyNamed(guidancePublic, 'GuidanceIntroPage')
 const guidanceIntroStaff = () => import('./pages/guidance/guidanceIntroStaff')
 const MentorGuidanceIntroPage = lazyNamed(guidanceIntroStaff, 'MentorGuidanceIntroPage')
+const MentorNetworkLabStudio = lazyNamed(() => import('./pages/networkLabStudio'), 'MentorNetworkLabStudio')
+const MentorGuidanceLabs = lazyNamed(() => import('./pages/labs/MentorLabs'), 'MentorGuidanceLabs')
+const AdminGuidanceLabs = lazyNamed(() => import('./pages/labs/MentorLabs'), 'AdminGuidanceLabs')
+const StudentGuidanceLabs = lazyNamed(() => import('./pages/labs/StudentLabs'), 'StudentGuidanceLabs')
+const IntegratedPlayground = lazyNamed(() => import('./pages/labs/IntegratedPlayground'), 'IntegratedPlayground')
+const AdminNetworkLabStudio = lazyNamed(() => import('./pages/networkLabStudio'), 'AdminNetworkLabStudio')
 const AdminGuidanceIntroPage = lazyNamed(guidanceIntroStaff, 'AdminGuidanceIntroPage')
 const guidancePlans = () => import('./pages/guidance/guidancePlans')
 const GuidancePlansPage = lazyNamed(guidancePlans, 'GuidancePlansPage')
 const GuidanceCheckoutResultPage = lazyNamed(guidancePlans, 'GuidanceCheckoutResultPage')
 const StudentGuidancePage = lazyNamed(() => import('./pages/guidance/studentGuidance'), 'StudentGuidancePage')
+const guidanceMentoring = () => import('./pages/guidance/guidanceMentoring')
+const AdminGuidanceMentorsPage = lazyNamed(guidanceMentoring, 'AdminGuidanceMentorsPage')
+const AdminGuidanceMatchingPage = lazyNamed(guidanceMentoring, 'AdminGuidanceMatchingPage')
+const MentorGuidanceStudentsPage = lazyNamed(guidanceMentoring, 'MentorGuidanceStudentsPage')
+const guidanceSessions = () => import('./pages/guidance/guidanceSessions')
+const StudentGuidanceSessionsPage = lazyNamed(guidanceSessions, 'StudentGuidanceSessionsPage')
+const MentorGuidanceSessionsPage = lazyNamed(guidanceSessions, 'MentorGuidanceSessionsPage')
+const AdminGuidanceSessionsPage = lazyNamed(guidanceSessions, 'AdminGuidanceSessionsPage')
+const guidanceJourney = () => import('./pages/guidance/guidanceJourney')
+const StudentGuidancePlanPage = lazyNamed(guidanceJourney, 'StudentGuidancePlanPage')
+const StudentGuidanceSubscriptionPage = lazyNamed(guidanceJourney, 'StudentGuidanceSubscriptionPage')
+const MentorGuidanceJourneyPage = lazyNamed(guidanceJourney, 'MentorGuidanceJourneyPage')
+const guidanceProgress = () => import('./pages/guidance/guidanceProgress')
+const StudentGuidanceMilestonesPage = lazyNamed(guidanceProgress, 'StudentGuidanceMilestonesPage')
+const StudentGuidanceMilestonePage = lazyNamed(guidanceProgress, 'StudentGuidanceMilestonePage')
+const MentorGuidanceReviewsPage = lazyNamed(guidanceProgress, 'MentorGuidanceReviewsPage')
+const MentorGuidanceReviewPage = lazyNamed(guidanceProgress, 'MentorGuidanceReviewPage')
+const AdminGuidanceAppealsPage = lazyNamed(guidanceProgress, 'AdminGuidanceAppealsPage')
+const guidanceProject = () => import('./pages/guidance/guidanceProject')
+const StudentGuidanceProjectPage = lazyNamed(guidanceProject, 'StudentGuidanceProjectPage')
+const MentorGuidanceProjectPage = lazyNamed(guidanceProject, 'MentorGuidanceProjectPage')
+const AdminGuidanceProjectPage = lazyNamed(guidanceProject, 'AdminGuidanceProjectPage')
+const guidanceCompletion = () => import('./pages/guidance/guidanceCompletion')
+const StudentGuidanceReportPage = lazyNamed(guidanceCompletion, 'StudentGuidanceReportPage')
+const MentorGuidanceCompletionPage = lazyNamed(guidanceCompletion, 'MentorGuidanceCompletionPage')
+const AdminGuidanceReportPage = lazyNamed(guidanceCompletion, 'AdminGuidanceReportPage')
+const AdminGuidanceCertificatesPage = lazyNamed(guidanceCompletion, 'AdminGuidanceCertificatesPage')
+const GuidanceCertificateVerifyPage = lazyNamed(guidanceCompletion, 'GuidanceCertificateVerifyPage')
+const MentorGuidanceDashboardPage = lazyNamed(() => import('./pages/guidance/guidanceDashboard'), 'MentorGuidanceDashboardPage')
+const guidanceInquiries = () => import('./pages/guidance/guidanceInquiries')
+const StudentGuidanceInquiriesPage = lazyNamed(guidanceInquiries, 'StudentGuidanceInquiriesPage')
+const StudentGuidanceInquiryPage = lazyNamed(guidanceInquiries, 'StudentGuidanceInquiryPage')
+const MentorGuidanceInquiriesPage = lazyNamed(guidanceInquiries, 'MentorGuidanceInquiriesPage')
+const MentorGuidanceInquiryPage = lazyNamed(guidanceInquiries, 'MentorGuidanceInquiryPage')
+const AdminGuidanceInquiriesPage = lazyNamed(guidanceInquiries, 'AdminGuidanceInquiriesPage')
+const AdminGuidanceInquiryPage = lazyNamed(guidanceInquiries, 'AdminGuidanceInquiryPage')
+const guidanceRisk = () => import('./pages/guidance/guidanceRisk')
+const MentorGuidanceRiskPage = lazyNamed(guidanceRisk, 'MentorGuidanceRiskPage')
+const AdminGuidanceRiskPage = lazyNamed(guidanceRisk, 'AdminGuidanceRiskPage')
+const AdminGuidanceOverviewPage = lazyNamed(guidanceRisk, 'AdminGuidanceOverviewPage')
 const AdminGuidancePackagesPage = lazyNamed(() => import('./pages/guidance/adminGuidancePackages'), 'AdminGuidancePackagesPage')
 
 // ── المالية ──
@@ -151,6 +200,7 @@ const StudentAssignmentDetail = lazyNamed(studentScreens, 'StudentAssignmentDeta
 const StudentAssignments = lazyNamed(studentScreens, 'StudentAssignments')
 const StudentCertificates = lazyNamed(studentScreens, 'StudentCertificates')
 const StudentHome = lazyNamed(studentScreens, 'StudentHome')
+const StudentNetworkLabs = lazyNamed(() => import('./pages/networkLabs'), 'StudentNetworkLabs')
 const StudentNotifications = lazyNamed(studentScreens, 'StudentNotifications')
 const StudentProfile = lazyNamed(studentScreens, 'StudentProfile')
 const StudentProgressMap = lazyNamed(studentScreens, 'StudentProgressMap')
@@ -248,6 +298,7 @@ export function AppRoutes() {
           <Route path="guidance/result/:attemptId" element={<GuidanceResultPage />} />
           <Route path="guidance/intro" element={<GuidanceIntroPage />} />
           <Route path="guidance/plans" element={<GuidancePlansPage />} />
+          <Route path="guidance/verify/:code" element={<GuidanceCertificateVerifyPage />} />
           <Route path="guidance/checkout/result" element={<GuidanceCheckoutResultPage />} />
         </Route>
         <Route path="bootcamps/:slug" element={<BootcampDetailPage />} />
@@ -293,6 +344,7 @@ export function AppRoutes() {
 
         <Route path="student" element={<DashboardLayout />}>
           <Route index element={<StudentHome />} />
+          <Route path="network-labs" element={<StudentNetworkLabs />} />
           {/* «دوراتي» حُذفت — «معسكراتي» هي قائمة ما اشتراه الطالب كلّه. */}
           <Route path="courses" element={<Navigate to="/student/bootcamps" replace />} />
           <Route path="bootcamps" element={<StudentBootcamps />} />
@@ -321,6 +373,17 @@ export function AppRoutes() {
           <Route path="wallet" element={<StudentWalletGate><StudentWallet /></StudentWalletGate>} />
           <Route element={<GuidanceGate />}>
             <Route path="guidance" element={<StudentGuidancePage />} />
+            <Route path="guidance/:enrollmentId" element={<StudentGuidanceSessionsPage />} />
+            <Route path="guidance/:enrollmentId/plan" element={<StudentGuidancePlanPage />} />
+            <Route path="guidance/:enrollmentId/subscription" element={<StudentGuidanceSubscriptionPage />} />
+            <Route path="guidance/:enrollmentId/milestones" element={<StudentGuidanceMilestonesPage />} />
+            <Route path="guidance/:enrollmentId/milestones/:milestoneId" element={<StudentGuidanceMilestonePage />} />
+            <Route path="guidance/:enrollmentId/project" element={<StudentGuidanceProjectPage />} />
+            <Route path="guidance/:enrollmentId/report" element={<StudentGuidanceReportPage />} />
+            <Route path="guidance/:enrollmentId/inquiries" element={<StudentGuidanceInquiriesPage />} />
+            <Route path="guidance/:enrollmentId/inquiries/:inquiryId" element={<StudentGuidanceInquiryPage />} />
+            <Route path="guidance/labs" element={<StudentGuidanceLabs />} />
+            <Route path="guidance/playground" element={<IntegratedPlayground />} />
           </Route>
           <Route path="achievements" element={<StudentAchievements />} />
           <Route path="portfolio" element={<StudentPortfolio />} />
@@ -341,7 +404,22 @@ export function AppRoutes() {
           <Route path="students" element={<MentorStudents />} />
           <Route path="students/:id" element={<MentorStudentDetail />} />
           <Route element={<GuidanceGate />}>
+            <Route path="guidance" element={<MentorGuidanceDashboardPage />} />
             <Route path="guidance/intro" element={<MentorGuidanceIntroPage />} />
+            <Route path="guidance/students" element={<MentorGuidanceStudentsPage />} />
+            <Route path="guidance/content" element={<MentorGuidanceContent />} />
+            <Route path="guidance/content/versions/:versionId" element={<AdminGuidanceVersionEditor mentor />} />
+            <Route path="guidance/students/:enrollmentId" element={<MentorGuidanceJourneyPage />} />
+            <Route path="guidance/students/:enrollmentId/project" element={<MentorGuidanceProjectPage />} />
+            <Route path="guidance/students/:enrollmentId/completion" element={<MentorGuidanceCompletionPage />} />
+            <Route path="guidance/sessions" element={<MentorGuidanceSessionsPage />} />
+            <Route path="guidance/risk" element={<MentorGuidanceRiskPage />} />
+            <Route path="guidance/inquiries" element={<MentorGuidanceInquiriesPage />} />
+            <Route path="guidance/inquiries/:inquiryId" element={<MentorGuidanceInquiryPage />} />
+            <Route path="guidance/reviews" element={<MentorGuidanceReviewsPage />} />
+            <Route path="guidance/reviews/:submissionId" element={<MentorGuidanceReviewPage />} />
+            <Route path="guidance/network-labs" element={<MentorNetworkLabStudio />} />
+            <Route path="guidance/labs" element={<MentorGuidanceLabs />} />
           </Route>
           <Route path="chat" element={<MentorChat />} />
           <Route path="chat/:conversationId" element={<MentorChat />} />
@@ -461,6 +539,21 @@ export function AppRoutes() {
             <Route path="guidance/questions" element={<AdminGuidanceQuestions />} />
             <Route path="guidance/intro" element={<AdminGuidanceIntroPage />} />
             <Route path="guidance/packages" element={<AdminGuidancePackagesPage />} />
+            <Route path="guidance/access" element={<AdminGuidanceAccessPage />} />
+            <Route path="guidance/subscription-requests" element={<AdminGuidanceSubscriptionRequests />} />
+            <Route path="guidance/mentors" element={<AdminGuidanceMentorsPage />} />
+            <Route path="guidance/matching" element={<AdminGuidanceMatchingPage />} />
+            <Route path="guidance/sessions" element={<AdminGuidanceSessionsPage />} />
+            <Route path="guidance/appeals" element={<AdminGuidanceAppealsPage />} />
+            <Route path="guidance/enrollments/:enrollmentId/project" element={<AdminGuidanceProjectPage />} />
+            <Route path="guidance/enrollments/:enrollmentId/report" element={<AdminGuidanceReportPage />} />
+            <Route path="guidance/certificates" element={<AdminGuidanceCertificatesPage />} />
+            <Route path="guidance/overview" element={<AdminGuidanceOverviewPage />} />
+            <Route path="guidance/risk" element={<AdminGuidanceRiskPage />} />
+            <Route path="guidance/inquiries" element={<AdminGuidanceInquiriesPage />} />
+            <Route path="guidance/inquiries/:inquiryId" element={<AdminGuidanceInquiryPage />} />
+            <Route path="guidance/network-labs" element={<AdminNetworkLabStudio />} />
+            <Route path="guidance/labs" element={<AdminGuidanceLabs />} />
           </Route>
         </Route>
 

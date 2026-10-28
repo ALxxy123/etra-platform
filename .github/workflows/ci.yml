@@ -64,6 +64,9 @@ jobs:
       - name: Build Web
         run: pnpm --filter @etra/web build
 
+      - name: Verify private lab client boundary
+        run: node scripts/verify-guidance-client-bundle.mjs
+
   # اختبارات تشغّل تطبيق Nest كاملاً فوق PostgreSQL حقيقي: HTTP → حراس →
   # تحقق zod → خدمات → SQL. تُتخطّى في `build-and-test` لغياب قاعدة، فتبقى
   # أثمن تغطية عندنا بلا حارس. هنا تعمل في كل دفعة.

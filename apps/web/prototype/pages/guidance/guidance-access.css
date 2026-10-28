@@ -1,0 +1,6 @@
+.guidance-access__form { display: grid; gap: 12px; margin-block: 16px; }
+.guidance-access__search { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-block: 12px; }
+.guidance-access__search > .etra-field { flex: 1 1 240px; }
+.guidance-access__list { display: grid; gap: 16px; }
+.guidance-access__item { display: grid; gap: 10px; border: 1px solid var(--border-color, #e6e1ee); border-radius: 12px; padding: 16px; min-width: 0; overflow-wrap: anywhere; }
+.guidance-access__item h3, .guidance-access__item p { margin: 0; }

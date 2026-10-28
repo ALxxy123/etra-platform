@@ -1,4 +1,5 @@
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException, Optional, UnprocessableEntityException } from '@nestjs/common';
+import { GuidanceAccessService } from '../core/guidance-access.service';
 import {
   GUIDANCE_ENTITLEMENTS,
   type GuidanceCheckoutInput,
@@ -19,6 +20,7 @@ const CHECKOUT_REFUSALS = {
   TRACK_FULL: () => new ConflictException('اكتملت مقاعد هذا المسار حالياً — انضم لقائمة الانتظار'),
   TRACK_UNAVAILABLE: () => new NotFoundException('المسار غير متاح للاشتراك'),
   PACKAGE_UNAVAILABLE: () => new NotFoundException('الباقة غير متاحة للاشتراك'),
+  LAB_POLICY_REQUIRED: () => new UnprocessableEntityException('اقرأ حدود تنفيذ اللابات ووافق عليها قبل بدء الدفع'),
 } as const;
 
 /**
@@ -31,6 +33,7 @@ export class GuidanceEnrollmentService {
     @Inject(GUIDANCE_PACKAGES_REPOSITORY) private readonly repo: GuidancePackagesRepository,
     private readonly payments: PaymentsService,
     private readonly settings: SettingsService,
+    @Optional() private readonly access?: GuidanceAccessService,
   ) {}
 
   async checkout(userId: string, input: GuidanceCheckoutInput) {
@@ -41,6 +44,7 @@ export class GuidanceEnrollmentService {
       trackId: input.trackId,
       packageId: input.packageId,
       checkoutKey: input.checkoutKey,
+      labPolicyVersion: input.labPolicyVersion,
       holdUntil: new Date(now.getTime() + holdMinutes * 60_000),
       now,
     });
@@ -66,7 +70,18 @@ export class GuidanceEnrollmentService {
   }
 
   async mine(userId: string) {
-    const [enrollments, waitlist] = await Promise.all([this.repo.listMine(userId), this.repo.myWaitlist(userId)]);
+    const actor = { id: userId, role: 'STUDENT' };
+    const [allEnrollments, allWaitlist, visibleIds, managementIds] = await Promise.all([this.repo.listMine(userId), this.repo.myWaitlist(userId), this.access?.visibleTrackIds(actor), this.access?.managementEnrollmentIds(actor) ?? Promise.resolve([] as string[])]);
+    const candidates = allEnrollments.filter(row => !visibleIds || visibleIds.includes(row.track.id) || managementIds.includes(row.id));
+    const enrollments = [];
+    for (const row of candidates) {
+      if (this.access && row.accessOrigin === 'INTERNAL_GRANT') {
+        try { await this.access.assertEnrollment(actor, row.id, false); }
+        catch (error) { if (error instanceof NotFoundException) continue; throw error; }
+      }
+      enrollments.push(row);
+    }
+    const waitlist = allWaitlist.filter(row => !visibleIds || visibleIds.includes(row.track.id));
     return {
       enrollments: enrollments.map(({ entitlementSnapshot, balances, ...row }) => ({
         ...row,

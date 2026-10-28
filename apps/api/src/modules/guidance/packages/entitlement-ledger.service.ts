@@ -93,22 +93,34 @@ export class GuidanceEntitlementLedger {
       throw new Error('كمية الحجز عدد صحيح موجب');
     }
     return this.retryOnDuplicate(input.idempotencyKey, 'RESERVE', () =>
-      this.prisma.$transaction(async (tx) => {
-        const balance = await this.lockOrMissing(tx, input.enrollmentId, input.key);
-        const prior = await this.replay(tx, input.idempotencyKey, 'RESERVE', balance.id);
-        if (prior) return prior;
-        const available = balance.granted - balance.reserved - balance.consumed;
-        if (available < input.quantity) {
-          throw new ConflictException('لا رصيد كافٍ في باقتك لهذه العملية');
-        }
-        const entry = await this.append(tx, balance.id, input, 'RESERVE', input.quantity);
-        await tx.guidanceEntitlementBalance.update({
-          where: { id: balance.id },
-          data: { reserved: { increment: input.quantity } },
-        });
-        return { entryId: entry, replayed: false };
-      }),
+      this.prisma.$transaction((tx) => this.reserveInTx(tx, input)),
     );
+  }
+
+  /**
+   * الحجز داخل معاملة المتّصل — حين يجب أن يقع مع كتابة أخرى أو لا يقع (حجز
+   * جلسة: الموعد والرصيد معاً). على المتّصل ترتيب أقفاله قبل قفل الرصيد.
+   */
+  async reserveInTx(
+    tx: Tx,
+    input: { enrollmentId: string; key: string; quantity: number; idempotencyKey: string; reason: string; actorId?: string },
+  ): Promise<LedgerResult> {
+    if (!Number.isInteger(input.quantity) || input.quantity < 1) {
+      throw new Error('كمية الحجز عدد صحيح موجب');
+    }
+    const balance = await this.lockOrMissing(tx, input.enrollmentId, input.key);
+    const prior = await this.replay(tx, input.idempotencyKey, 'RESERVE', balance.id);
+    if (prior) return prior;
+    const available = balance.granted - balance.reserved - balance.consumed;
+    if (available < input.quantity) {
+      throw new ConflictException('لا رصيد كافٍ في باقتك لهذه العملية');
+    }
+    const entry = await this.append(tx, balance.id, input, 'RESERVE', input.quantity);
+    await tx.guidanceEntitlementBalance.update({
+      where: { id: balance.id },
+      data: { reserved: { increment: input.quantity } },
+    });
+    return { entryId: entry, replayed: false };
   }
 
   /** الحجز تمّ (جلسة اكتملت، أو غياب يُحتسب). */
@@ -126,41 +138,48 @@ export class GuidanceEntitlementLedger {
     input: { reservationId: string; idempotencyKey: string; reason: string; actorId?: string },
   ): Promise<LedgerResult> {
     return this.retryOnDuplicate(input.idempotencyKey, type, () =>
-      this.prisma.$transaction(async (tx) => {
-        const reservation = await tx.guidanceCreditLedger.findUnique({
-          where: { id: input.reservationId },
-          select: { id: true, type: true, enrollmentId: true, key: true, quantity: true },
-        });
-        if (!reservation || reservation.type !== 'RESERVE') {
-          throw new NotFoundException('الحجز غير موجود');
-        }
-        const balance = await this.lock(tx, reservation.enrollmentId, reservation.key);
-        const prior = await this.replay(tx, input.idempotencyKey, type, balance.id);
-        if (prior) return prior;
-        const closed = await tx.guidanceCreditLedger.findFirst({
-          where: { reservationId: reservation.id, type: { in: ['CONSUME', 'RELEASE'] } },
-          select: { type: true },
-        });
-        if (closed) throw new ConflictException('أُغلق هذا الحجز مسبقاً');
-
-        const entry = await this.append(
-          tx,
-          balance.id,
-          { enrollmentId: reservation.enrollmentId, key: reservation.key, ...input },
-          type,
-          reservation.quantity,
-          reservation.id,
-        );
-        await tx.guidanceEntitlementBalance.update({
-          where: { id: balance.id },
-          data:
-            type === 'CONSUME'
-              ? { reserved: { decrement: reservation.quantity }, consumed: { increment: reservation.quantity } }
-              : { reserved: { decrement: reservation.quantity } },
-        });
-        return { entryId: entry, replayed: false };
-      }),
+      this.prisma.$transaction((tx) => this.settleInTx(tx, type, input)),
     );
+  }
+
+  /** استهلاك الحجز أو تحريره داخل معاملة المتّصل (نتيجة الجلسة مع قيدها). */
+  async settleInTx(
+    tx: Tx,
+    type: 'CONSUME' | 'RELEASE',
+    input: { reservationId: string; idempotencyKey: string; reason: string; actorId?: string },
+  ): Promise<LedgerResult> {
+    const reservation = await tx.guidanceCreditLedger.findUnique({
+      where: { id: input.reservationId },
+      select: { id: true, type: true, enrollmentId: true, key: true, quantity: true },
+    });
+    if (!reservation || reservation.type !== 'RESERVE') {
+      throw new NotFoundException('الحجز غير موجود');
+    }
+    const balance = await this.lock(tx, reservation.enrollmentId, reservation.key);
+    const prior = await this.replay(tx, input.idempotencyKey, type, balance.id);
+    if (prior) return prior;
+    const closed = await tx.guidanceCreditLedger.findFirst({
+      where: { reservationId: reservation.id, type: { in: ['CONSUME', 'RELEASE'] } },
+      select: { type: true },
+    });
+    if (closed) throw new ConflictException('أُغلق هذا الحجز مسبقاً');
+
+    const entry = await this.append(
+      tx,
+      balance.id,
+      { enrollmentId: reservation.enrollmentId, key: reservation.key, ...input },
+      type,
+      reservation.quantity,
+      reservation.id,
+    );
+    await tx.guidanceEntitlementBalance.update({
+      where: { id: balance.id },
+      data:
+        type === 'CONSUME'
+          ? { reserved: { decrement: reservation.quantity }, consumed: { increment: reservation.quantity } }
+          : { reserved: { decrement: reservation.quantity } },
+    });
+    return { entryId: entry, replayed: false };
   }
 
   balances(enrollmentId: string) {

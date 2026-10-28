@@ -140,22 +140,68 @@ describe("UsersService.mentorStudentDetail — نطاق الإرشاد", () => {
 });
 
 describe("UsersService.mentorDashboard", () => {
-  it("عدّاد المراجعة يطابق شرط الطابور نفسه", async () => {
+  function dashboard(assigned = true, authorsTrack = true) {
     const count = vi.fn().mockResolvedValue(4);
     const prisma = {
+      guidanceLabAssignment: {
+        findMany: vi.fn().mockResolvedValue(authorsTrack ? [{ trackId: "lab-track" }] : []),
+      },
+      guidanceTrack: {
+        findMany: vi.fn().mockResolvedValue(authorsTrack ? [{ id: "lab-track" }] : []),
+      },
+      guidanceMentorAssignment: {
+        findMany: vi.fn().mockResolvedValue(assigned ? [
+          { enrollmentId: "assigned-enrollment", enrollment: { trackId: "student-track" } },
+        ] : []),
+      },
+      guidanceLabAttempt: { count: vi.fn().mockResolvedValue(assigned ? 3 : 0) },
       mentorStudent: { findMany: vi.fn().mockResolvedValue([]) },
       enrollment: { findMany: vi.fn().mockResolvedValue([]) },
       assignmentSubmission: { count },
       $transaction: vi.fn((queries: Promise<unknown>[]) => Promise.all(queries)),
     };
     const service = new UsersService({} as never, prisma as never);
+    return { prisma, count, service };
+  }
 
+  it("counts lab submissions only for currently assigned learners", async () => {
+    const { prisma, count, service } = dashboard();
     const result = await service.mentorDashboard("mentor-1");
 
     expect(result.pendingSubmissions).toBe(4);
+    expect(result.pendingLabSubmissions).toBe(3);
+    expect(prisma.guidanceMentorAssignment.findMany).toHaveBeenCalledWith({
+      where: {
+        status: "ACTIVE",
+        mentor: {
+          userId: "mentor-1",
+          status: "ACTIVE",
+          user: { status: "ACTIVE", deletedAt: null },
+        },
+      },
+      select: { enrollmentId: true, enrollment: { select: { trackId: true } } },
+    });
+    expect(prisma.guidanceLabAttempt.count).toHaveBeenCalledWith({
+      where: { enrollmentId: { in: ["assigned-enrollment"] }, status: "submitted" },
+    });
     expect(count.mock.calls[0]?.[0].where).toEqual(pendingForMentorWhere("mentor-1"));
-    // الإسناد المنتهي لا يُحتسب.
     expect(JSON.stringify(count.mock.calls[0]?.[0].where)).toContain('"deletedAt":null');
+  });
+
+  it("does not count all submissions just because the mentor authors their track", async () => {
+    const { prisma, service } = dashboard(false, true);
+    const result = await service.mentorDashboard("mentor-1");
+    expect(result.pendingLabSubmissions).toBe(0);
+    expect(prisma.guidanceLabAttempt.count).toHaveBeenCalledWith({
+      where: { enrollmentId: { in: [] }, status: "submitted" },
+    });
+  });
+
+  it("keeps the review link available to assigned mentors without author rights", async () => {
+    const { service } = dashboard(true, false);
+    const result = await service.mentorDashboard("mentor-1");
+    expect(result.labTrackCount).toBe(1);
+    expect(result.pendingLabSubmissions).toBe(3);
   });
 });
 
@@ -169,7 +215,9 @@ describe("UsersService.listStudentsForMentor", () => {
     const prisma = {
       mentorStudent: { findMany: vi.fn().mockResolvedValue([]) },
       enrollment: { findMany: vi.fn().mockResolvedValue([]) },
-      $transaction: vi.fn((queries: Promise<unknown>[]) => Promise.all(queries)),
+      $transaction: vi.fn((queries: Promise<unknown>[]) =>
+        Promise.all(queries),
+      ),
     };
     const service = new UsersService({} as never, prisma as never);
     return { prisma, service };

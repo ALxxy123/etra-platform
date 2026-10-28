@@ -179,10 +179,11 @@ export class GuidanceAssessmentPrismaRepository implements GuidanceAssessmentRep
 
   // ─────────────────────────────── البنك ───────────────────────────────
 
-  async activeSkillQuestions(skillIds: string[]): Promise<BankQuestion[]> {
+  async activeSkillQuestions(skillIds: string[], trackVersionId?: string): Promise<BankQuestion[]> {
     if (skillIds.length === 0) return [];
     const rows = await this.prisma.guidanceQuestion.findMany({
-      where: { skillId: { in: skillIds }, archivedAt: null, kind: { in: ['KNOWLEDGE', 'SCENARIO'] } },
+      where: { skillId: { in: skillIds }, archivedAt: null, kind: { in: ['KNOWLEDGE', 'SCENARIO'] },
+        OR: [{ trackVersionId: null }, ...(trackVersionId ? [{ trackVersionId }] : [])] },
       orderBy: { createdAt: 'asc' },
     });
     return rows.map(toBankQuestion);
@@ -190,7 +191,7 @@ export class GuidanceAssessmentPrismaRepository implements GuidanceAssessmentRep
 
   async activeExplorationQuestions(): Promise<BankQuestion[]> {
     const rows = await this.prisma.guidanceQuestion.findMany({
-      where: { kind: 'EXPLORATION', archivedAt: null },
+      where: { kind: 'EXPLORATION', archivedAt: null, trackVersionId: null },
       orderBy: { createdAt: 'asc' },
     });
     return rows.map(toBankQuestion);
@@ -356,6 +357,7 @@ export class GuidanceAssessmentPrismaRepository implements GuidanceAssessmentRep
         skillId: filter.skillId,
         kind: filter.kind,
         archivedAt: filter.includeArchived ? undefined : null,
+        trackVersionId: null,
       },
       orderBy: [{ variantGroup: 'asc' }, { createdAt: 'asc' }],
       take: 500,
@@ -370,7 +372,7 @@ export class GuidanceAssessmentPrismaRepository implements GuidanceAssessmentRep
   }
 
   async findQuestion(id: string): Promise<AdminQuestionRecord | null> {
-    const row = await this.prisma.guidanceQuestion.findUnique({ where: { id } });
+    const row = await this.prisma.guidanceQuestion.findFirst({ where: { id, trackVersionId: null } });
     if (!row) return null;
     const used = await this.usedIds([id]);
     return { ...toBankQuestion(row), archivedAt: row.archivedAt, createdAt: row.createdAt, used: used.has(id) };
@@ -400,7 +402,7 @@ export class GuidanceAssessmentPrismaRepository implements GuidanceAssessmentRep
 
   async updateQuestion(id: string, input: GuidanceQuestionInput, actorId: string) {
     const row = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.guidanceQuestion.update({ where: { id }, data: this.questionData(input) });
+      const updated = await tx.guidanceQuestion.update({ where: { id, trackVersionId: null }, data: this.questionData(input) });
       await tx.guidanceAudit.create({
         data: { actorId, action: 'assessment.question.update', entityType: 'question', entityId: id },
       });
@@ -411,7 +413,7 @@ export class GuidanceAssessmentPrismaRepository implements GuidanceAssessmentRep
 
   async archiveQuestion(id: string, reason: string, actorId: string) {
     await this.prisma.$transaction([
-      this.prisma.guidanceQuestion.update({ where: { id }, data: { archivedAt: new Date() } }),
+      this.prisma.guidanceQuestion.update({ where: { id, trackVersionId: null }, data: { archivedAt: new Date() } }),
       this.prisma.guidanceAudit.create({
         data: { actorId, action: 'assessment.question.archive', entityType: 'question', entityId: id, reason },
       }),

@@ -176,11 +176,10 @@ describe("dashboard contracts", () => {
 });
 
 /*
- * محرّر الأكواد حُذف بقرار المالك. والحذف الجزئي أسوأ من عدمه: رابط تنقّل
- * باقٍ إلى مسار محذوف يعطي الطالب صفحة بيضاء، وعقد شاشة باقٍ يجعل التوثيق
- * يَعِد بما لا وجود له.
+ * لا نعيد محرر learn/code المتقاعد. مساحة التدريب الجديدة طلبها المالك
+ * ضمن guidance/playground؛ تختلف عن شاشة CodeSnippet القديمة.
  */
-describe("محرّر الأكواد محذوف", () => {
+describe("المحرر المتقاعد ومساحة التدريب الجديدة", () => {
   const files = [
     "apps/web/prototype/AppRoutes.tsx",
     "apps/web/prototype/nav/config.ts",
@@ -192,9 +191,16 @@ describe("محرّر الأكواد محذوف", () => {
     for (const file of files) {
       const source = readFileSync(resolve(root, file), "utf8");
       expect(source, file).not.toContain("learn/code");
-      expect(source, file).not.toContain("playground");
-      expect(source, file).not.toContain("Playground");
       expect(source, file).not.toContain("CodeSnippet");
     }
+  });
+  it("يربط مساحة التدريب المعتمدة بمسار طالب وعقد شاشة", () => {
+    expect(routedDashboardPaths()).toContain("/student/guidance/playground");
+    expect(
+      DASHBOARD_CONTRACTS.some(
+        (c) =>
+          c.route === "/student/guidance/playground" && c.role === "STUDENT",
+      ),
+    ).toBe(true);
   });
 });

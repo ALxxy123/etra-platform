@@ -37,13 +37,22 @@ const STATUS_FALLBACK: Record<number, string> = {
   429: 'محاولات كثيرة — انتظر قليلاً ثم أعد المحاولة',
 }
 
+/** رسائل حقول zod بلا تكرار — ثلاث على الأكثر كي يبقى التنبيه مقروءاً. */
+function validationMessages(errors: unknown): string[] {
+  if (!Array.isArray(errors)) return []
+  const messages = errors
+    .map((item) => (item && typeof item === 'object' ? (item as { message?: unknown }).message : null))
+    .filter((text): text is string => typeof text === 'string' && text.trim() !== '')
+  return [...new Set(messages)].slice(0, 3)
+}
+
 /** يستخرج نص الخطأ من مغلّف AllExceptionsFilter: `{ error }` نصاً أو كائناً. */
 async function toBackendError(res: Response): Promise<BackendError> {
   let message = ''
   let issues: string[] = []
   try {
     const body = (await res.json()) as {
-      error?: string | { message?: string | string[]; issues?: unknown }
+      error?: string | { message?: string | string[]; issues?: unknown; errors?: unknown }
     }
     const error = body.error
     if (typeof error === 'string') {
@@ -55,6 +64,10 @@ async function toBackendError(res: Response): Promise<BackendError> {
       if (Array.isArray(error.issues)) {
         issues = error.issues.filter((item): item is string => typeof item === 'string')
       }
+      // فشل تحقق zod: الخادم يرسل «Validation failed» ورسائل الحقول العربية في `errors`.
+      // تُعرض هي — المستخدم يحتاج أن يعرف أي حقل يصحّح.
+      const fields = validationMessages(error.errors)
+      if (fields.length > 0) message = fields.join('، ')
     }
   } catch {
     // جسم غير JSON (وسيط أو خطأ شبكة) — نكتفي بالرسالة الافتراضية
@@ -182,7 +195,9 @@ export async function ensureFreshSession(): Promise<boolean> {
 
 /** انتهت الجلسة نهائياً: تنظيف وتحويل لصفحة الدخول مع حفظ الوجهة. */
 function expireSession(): never {
-  logoutEtraSession()
+  // Recoverable, user-scoped lab work survives an expired login. Explicit logout
+  // still removes that account's local drafts on shared computers.
+  logoutEtraSession({ preserveLabDrafts: true })
   const here = `${window.location.pathname}${window.location.search}`
   const inDashboard = /^\/(student|mentor|admin|ambassador)(\/|$)/.test(here)
   const target = inDashboard

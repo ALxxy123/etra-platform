@@ -48,3 +48,134 @@
   .guidance-editor__row { grid-template-columns: 1fr; }
   .guidance-admin__grid { grid-template-columns: 1fr; }
 }
+
+/* اختيار موعد جلسة الباقة — أزرار اختيار بحجم إصبع، تلتفّ على الجوال. */
+.guidance-session__day { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 8px; }
+.guidance-session__day legend { font-weight: 800; font-size: 14px; margin-bottom: 4px; padding: 0; }
+.guidance-session__slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.guidance-session__slot { display: flex; gap: 8px; align-items: center; min-height: 44px; padding: 8px 12px; border: 1px solid #e5dfef; border-radius: 12px; background: #fff; cursor: pointer; font-weight: 700; }
+.guidance-session__slot small { display: block; color: var(--text-secondary, #625b72); font-weight: 500; font-size: 12px; }
+.guidance-session__slot.is-picked { border-color: var(--color-primary, #5234b7); box-shadow: 0 0 0 1px var(--color-primary, #5234b7) inset; background: #f7f4fe; }
+.guidance-session__slot input { accent-color: var(--color-primary, #5234b7); }
+
+/* مراحل البداية (التشخيص ← التحدي الأساسي ← اعتماد الخطة) وقائمة الخطة. */
+.guidance-journey__steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.guidance-journey__steps li { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border: 1px solid #ece7f5; border-radius: 12px; background: #fcfbfe; font-weight: 700; color: var(--text-secondary, #625b72); }
+.guidance-journey__steps li > span:first-child { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 999px; background: #efeaf9; color: var(--color-primary, #5234b7); font-size: 13px; flex: none; }
+.guidance-journey__steps li.is-done { color: #166534; border-color: #bbf7d0; background: #f0fdf4; }
+.guidance-journey__steps li.is-done > span:first-child { background: #16a34a; color: #fff; }
+.guidance-journey__plan { margin: 0; padding-inline-start: 22px; display: grid; gap: 10px; }
+.guidance-journey__plan li { display: grid; gap: 2px; line-height: 1.7; }
+
+/* مراحل الخطة: قائمة المراحل بحالاتها، وشريط التقدّم، ومحتوى المرحلة. */
+.guidance-progress__bar { display: grid; gap: 6px; font-weight: 800; }
+.guidance-progress__bar progress { width: 100%; height: 10px; border: 0; border-radius: 999px; overflow: hidden; background: #efeaf9; accent-color: var(--color-primary, #5234b7); }
+.guidance-progress__bar progress::-webkit-progress-bar { background: #efeaf9; }
+.guidance-progress__bar progress::-webkit-progress-value { background: var(--color-primary, #5234b7); border-radius: 999px; }
+.guidance-progress__bar progress::-moz-progress-bar { background: var(--color-primary, #5234b7); border-radius: 999px; }
+.guidance-progress__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.guidance-progress__list > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px; border: 1px solid #ece7f5; border-radius: 12px; background: #fcfbfe; }
+.guidance-progress__list > li.is-locked { opacity: 0.72; }
+.guidance-progress__list > li.is-passed { border-color: #bbf7d0; background: #f0fdf4; }
+.guidance-progress__list > li.is-changes-requested { border-color: #fcd9a8; background: #fffaf2; }
+.guidance-progress__index { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 999px; background: #efeaf9; color: var(--color-primary, #5234b7); font-weight: 800; font-size: 13px; }
+.guidance-progress__list > li.is-passed .guidance-progress__index { background: #16a34a; color: #fff; }
+.guidance-progress__body { display: grid; gap: 2px; min-width: 0; line-height: 1.7; font-size: 14px; }
+.guidance-progress__title { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.guidance-progress__title strong { font-size: 15px; overflow-wrap: anywhere; }
+.guidance-progress__section { display: grid; gap: 4px; }
+.guidance-progress__section h3 { margin: 0; font-size: 14.5px; font-weight: 800; color: var(--color-primary, #5234b7); }
+.guidance-progress__text { margin: 0; white-space: pre-line; line-height: 1.9; overflow-wrap: anywhere; }
+.guidance-progress__attempt { display: grid; gap: 8px; padding: 12px; border: 1px solid #ece7f5; border-radius: 12px; background: #fcfbfe; overflow-wrap: anywhere; }
+.guidance-progress__attempt + .guidance-progress__attempt, details > .guidance-progress__attempt { margin-top: 8px; }
+
+@media (max-width: 480px) {
+  .guidance-progress__list > li { grid-template-columns: auto minmax(0, 1fr); }
+  .guidance-progress__list > li > a, .guidance-progress__list > li > button { grid-column: 1 / -1; justify-self: stretch; }
+}
+
+/* التخرج: شروطه، والشهادة واجهةً حقيقية تُطبع كما تُعرض. */
+.guidance-completion__checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.guidance-completion__checks li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border: 1px solid #ece7f5; border-radius: 12px; background: #fcfbfe; }
+.guidance-completion__checks li > span:first-child { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 999px; background: #efeaf9; color: var(--color-primary, #5234b7); font-weight: 800; }
+.guidance-completion__checks li.is-met { border-color: #bbf7d0; background: #f0fdf4; }
+.guidance-completion__checks li.is-met > span:first-child { background: #16a34a; color: #fff; }
+.guidance-completion__verify { max-width: 860px; margin-inline: auto; width: 100%; }
+.guidance-certificate { display: grid; gap: 8px; justify-items: center; text-align: center; padding: clamp(20px, 5vw, 48px); border: 2px solid var(--color-primary, #5234b7); border-radius: 18px; background: linear-gradient(180deg, #fbf9ff 0%, #fff 60%); outline: 1px solid #ddd3ee; outline-offset: -10px; overflow-wrap: anywhere; }
+.guidance-certificate p { margin: 0; }
+.guidance-certificate h2 { margin: 0; font-size: clamp(18px, 3.4vw, 26px); font-weight: 800; color: var(--color-primary, #5234b7); }
+.guidance-certificate__brand { font-weight: 900; letter-spacing: 0.4em; color: var(--color-primary, #5234b7); font-size: 18px; }
+.guidance-certificate__name { font-size: clamp(22px, 5vw, 34px); font-weight: 900; }
+.guidance-certificate__track { font-size: clamp(17px, 3.4vw, 22px); font-weight: 800; }
+.guidance-certificate__meta { color: var(--text-secondary, #625b72); font-size: 13.5px; }
+.guidance-certificate dl { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 28px; margin: 12px 0 0; }
+.guidance-certificate dl > div { display: grid; gap: 2px; }
+.guidance-certificate dt { font-size: 12px; color: var(--text-secondary, #625b72); }
+.guidance-certificate dd { margin: 0; font-weight: 800; }
+.guidance-certificate__verify { font-size: 12.5px; color: var(--text-secondary, #625b72); }
+.guidance-certificate.is-revoked { border-color: #b91c1c; border-style: dashed; background: #fafafa; }
+.guidance-certificate.is-revoked > :not(.guidance-certificate__revoked) { opacity: 0.55; filter: grayscale(1); }
+.guidance-certificate__revoked { padding: 4px 18px; border: 2px solid #b91c1c; border-radius: 8px; color: #b91c1c; font-weight: 900; font-size: 18px; letter-spacing: 0.08em; }
+
+@media print {
+  body * { visibility: hidden !important; }
+  .guidance-certificate, .guidance-certificate * { visibility: visible !important; }
+  .guidance-certificate { position: fixed; inset: 0; margin: auto; height: fit-content; max-width: 720px; box-shadow: none; }
+}
+
+/* جدول بأعمدة كثيرة على الجوال: كل صفّ بطاقة، وكل خانة بعنوانها — لا تمرير أفقي يخفي أعمدة. */
+@media (max-width: 640px) {
+  .guidance-admin__table--stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .guidance-admin__table--stack, .guidance-admin__table--stack tbody { display: grid; gap: 8px; }
+  .guidance-admin__table--stack tr { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid #ece7f5; border-radius: 12px; background: #fcfbfe; }
+  .guidance-admin__table--stack td { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; padding: 0; border: 0; }
+  .guidance-admin__table--stack td::before { content: attr(data-label); font-size: 12.5px; font-weight: 800; color: var(--text-secondary, #625b72); }
+  .guidance-admin__table--stack td:first-child { grid-template-columns: 1fr; font-weight: 800; font-size: 15px; }
+  .guidance-admin__table--stack td:first-child::before { content: none; }
+}
+
+/* لوحة الطالب (الإجراء التالي) وطابور المرشد. */
+.guidance-dashboard { display: grid; gap: 12px; }
+.guidance-dashboard__next { display: grid; gap: 6px; justify-items: start; padding: 14px; border: 1px solid #ddd3ee; border-radius: 14px; background: #f7f4fe; line-height: 1.8; }
+.guidance-dashboard__next strong { font-size: 17px; overflow-wrap: anywhere; }
+.guidance-dashboard__next.is-wait { background: #f5f8ff; border-color: #d6e2fb; }
+.guidance-dashboard__next.is-done { background: #f0fdf4; border-color: #bbf7d0; }
+.guidance-dashboard__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 0; }
+.guidance-dashboard__facts > div { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid #ece7f5; border-radius: 12px; background: #fcfbfe; }
+.guidance-dashboard__facts dt, .guidance-dashboard__stats dt { font-size: 12.5px; font-weight: 800; color: var(--text-secondary, #625b72); }
+.guidance-dashboard__facts dd { margin: 0; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.guidance-dashboard__stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0; }
+.guidance-dashboard__stats > div { display: grid; gap: 2px; padding: 14px; border: 1px solid #ece7f5; border-radius: 14px; background: #fff; box-shadow: var(--shadow-card); }
+.guidance-dashboard__stats dd { margin: 0; font-size: 26px; font-weight: 900; color: var(--color-primary, #5234b7); }
+.guidance-dashboard__tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.guidance-dashboard__tasks > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px; border: 1px solid #ece7f5; border-radius: 12px; background: #fcfbfe; }
+.guidance-dashboard__task { display: grid; gap: 2px; min-width: 0; line-height: 1.7; font-size: 14px; overflow-wrap: anywhere; }
+
+@media (max-width: 480px) {
+  .guidance-dashboard__tasks > li { grid-template-columns: 1fr; }
+  .guidance-dashboard__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* رسائل سؤال الطالب لمرشده: فقاعات بمرسلها ونوعها ووقتها. */
+.guidance-inquiry__messages { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.guidance-inquiry__messages > li { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid #ece7f5; border-radius: 14px; background: #fcfbfe; max-width: min(100%, 720px); justify-self: start; overflow-wrap: anywhere; }
+.guidance-inquiry__messages > li.is-mine { justify-self: end; background: #f7f4fe; border-color: #ddd3ee; }
+.guidance-inquiry__meta { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 12.5px; color: var(--text-secondary, #625b72); }
+.guidance-inquiry__meta strong { font-size: 13.5px; color: var(--text-primary, #17132b); }
+
+/* تنبيهات التعثّر: بطاقة بسببها ودليلها وموعد متابعتها، ونموذج التوثيق تحتها. */
+.guidance-risk__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.guidance-risk__list > li { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid #ece7f5; border-radius: 14px; background: #fcfbfe; }
+.guidance-risk__flag { display: grid; gap: 6px; line-height: 1.7; font-size: 14px; overflow-wrap: anywhere; }
+.guidance-risk__flag > strong { font-size: 15.5px; }
+.guidance-risk__evidence { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; font-size: 13px; }
+.guidance-risk__evidence > div { display: flex; gap: 6px; }
+.guidance-risk__evidence dt { color: var(--text-secondary, #625b72); font-weight: 800; }
+.guidance-risk__evidence dd { margin: 0; }
+.guidance-risk__form { display: grid; gap: 10px; padding-top: 10px; border-top: 1px dashed #ddd3ee; }
+
+/* ملف الدليل: اسمه وحجمه وزر تنزيله أو إزالته، وحقل رفعه في نموذج التسليم. */
+.guidance-evidence__file { display: inline-flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; overflow-wrap: anywhere; }
+.guidance-evidence__upload { display: grid; gap: 4px; min-width: 0; }
+.guidance-evidence__upload input[type='file'] { max-width: 100%; font: inherit; font-size: 13px; }
+.guidance-evidence__error { color: #9b1c1c; font-size: 12.5px; font-weight: 700; }

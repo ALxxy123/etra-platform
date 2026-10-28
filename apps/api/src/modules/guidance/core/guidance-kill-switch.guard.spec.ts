@@ -18,6 +18,7 @@ function contextFor(cls: new () => { handler(): void }): ExecutionContext {
   return {
     getClass: () => cls,
     getHandler: () => cls.prototype.handler,
+    switchToHttp: () => ({ getRequest: () => ({ url: '/guidance/tracks' }) }),
   } as unknown as ExecutionContext;
 }
 

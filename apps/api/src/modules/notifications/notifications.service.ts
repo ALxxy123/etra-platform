@@ -1,9 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import type { Notification, NotificationType, Prisma } from '@prisma/client';
 import { SOCKET_EVENTS } from '@etra/constants';
 import type { PaginatedResult } from '@etra/types';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { GuidanceAccessService } from '../guidance/core/guidance-access.service';
+import { GuidanceAvailabilityService } from '../guidance/core/guidance-availability.service';
 
 export interface CreateNotificationParams {
   userId: string;
@@ -21,6 +23,8 @@ export class NotificationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeGateway,
+    @Optional() private readonly guidanceAccess?: GuidanceAccessService,
+    @Optional() private readonly guidanceAvailability?: GuidanceAvailabilityService,
   ) {}
 
   /** يحفظ الإشعار في DB ويبثّه فوراً عبر Socket.io */
@@ -33,7 +37,7 @@ export class NotificationsService {
           update: {},
         })
       : await this.prisma.notification.create({ data });
-    this.realtime.emitToUser(
+    if (await this.canEmit(notification)) this.realtime.emitToUser(
       params.userId,
       SOCKET_EVENTS.NOTIFICATION_NEW,
       notification,
@@ -65,7 +69,7 @@ export class NotificationsService {
       data: unique.map((userId) => ({ ...params, userId })),
     });
     for (const notification of created) {
-      this.realtime.emitToUser(
+      if (await this.canEmit(notification)) this.realtime.emitToUser(
         notification.userId,
         SOCKET_EVENTS.NOTIFICATION_NEW,
         notification,
@@ -111,14 +115,15 @@ export class NotificationsService {
   ): Promise<PaginatedResult<Notification>> {
     const p = Math.max(1, page);
     const size = Math.min(100, Math.max(1, pageSize));
+    const visible = await this.visibilityWhere(userId);
     const [items, total] = await this.prisma.$transaction([
       this.prisma.notification.findMany({
-        where: { userId },
+        where: { userId, ...visible },
         orderBy: { createdAt: 'desc' },
         skip: (p - 1) * size,
         take: size,
       }),
-      this.prisma.notification.count({ where: { userId } }),
+      this.prisma.notification.count({ where: { userId, ...visible } }),
     ]);
     return {
       items,
@@ -130,25 +135,61 @@ export class NotificationsService {
   }
 
   async unreadCount(userId: string): Promise<{ count: number }> {
+    const visible = await this.visibilityWhere(userId);
     const count = await this.prisma.notification.count({
-      where: { userId, isRead: false },
+      where: { userId, isRead: false, ...visible },
     });
     return { count };
   }
 
   async markRead(userId: string, id: string): Promise<{ success: boolean }> {
+    const visible = await this.visibilityWhere(userId);
     await this.prisma.notification.updateMany({
-      where: { id, userId },
+      where: { id, userId, ...visible },
       data: { isRead: true, readAt: new Date() },
     });
     return { success: true };
   }
 
   async markAllRead(userId: string): Promise<{ success: boolean }> {
+    const visible = await this.visibilityWhere(userId);
     await this.prisma.notification.updateMany({
-      where: { userId, isRead: false },
+      where: { userId, isRead: false, ...visible },
       data: { isRead: true, readAt: new Date() },
     });
     return { success: true };
+  }
+
+  private async canEmit(notification: Notification): Promise<boolean> {
+    if (!notification.dedupeKey?.startsWith('guidance-') && !notification.dedupeKey?.startsWith('lab-submitted:')) return true;
+    if (!this.guidanceAccess) return false;
+    return !!(await this.prisma.notification.findFirst({ where: { id: notification.id, userId: notification.userId, ...(await this.visibilityWhere(notification.userId)) }, select: { id: true } }));
+  }
+
+  /** Filter in SQL before pagination AND count; revoked notices remain stored but cannot leak via sockets/history. */
+  private async visibilityWhere(userId: string): Promise<Prisma.NotificationWhereInput> {
+    const ordinary: Prisma.NotificationWhereInput[] = [{ dedupeKey: null }, { AND: [{ NOT: { dedupeKey: { startsWith: 'guidance-' } } }, { NOT: { dedupeKey: { startsWith: 'lab-submitted:' } } }] }];
+    if (!this.guidanceAccess) return { OR: ordinary };
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    if (user?.role === 'ADMIN') return {};
+    if (!user || !(await this.guidanceAvailability?.isAvailable())) return { OR: ordinary };
+    const actor = { id: userId, role: user.role };
+    const ids = await this.guidanceAccess.activeEnrollmentIds(actor);
+    const trackIds = await this.guidanceAccess.visibleTrackIds(actor);
+    const scoped: Prisma.NotificationWhereInput[] = ids.map(id => ({ data: { path: ['enrollmentId'], equals: id } }));
+    scoped.push(...trackIds.map(id => ({ AND: [{ dedupeKey: { startsWith: 'guidance-waitlist:' } }, { data: { path: ['trackId'], equals: id } }] })));
+    // Intro is account-level and precedes enrollment. Unknown legacy Guidance contexts fail closed.
+    if (trackIds.length) scoped.push({ dedupeKey: { startsWith: 'guidance-intro:' } });
+    // Do not place an empty OR inside AND: Prisma normalizes empty nested filters,
+    // which can leave only the prefix condition and reveal every revoked notice.
+    const visible: Prisma.NotificationWhereInput[] = [...ordinary];
+    if (scoped.length) visible.push({ AND: [{ dedupeKey: { startsWith: 'guidance-' } }, { OR: scoped }] });
+    // Historical lab submission notices carried no enrollmentId. Resolve their immutable
+    // attempt binding, never treat this known private prefix as an ordinary platform notice.
+    if (ids.length) {
+      const attempts = await this.prisma.guidanceLabAttempt.findMany({ where: { enrollmentId: { in: ids } }, select: { id: true } });
+      if (attempts.length) visible.push({ dedupeKey: { in: attempts.map(attempt => `lab-submitted:${attempt.id}`) } });
+    }
+    return { OR: visible };
   }
 }

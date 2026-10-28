@@ -10,6 +10,7 @@ import type {
   IntroSlotRecord,
 } from './intro.repository';
 import { overlappingStarts } from './intro-rules';
+import { hasGuidanceBookingOverlap, lockGuidanceSchedules } from '../sessions/schedule-locks';
 
 type Tx = Prisma.TransactionClient;
 
@@ -85,7 +86,7 @@ export class GuidanceIntroPrismaRepository implements GuidanceIntroRepository {
 
   createSlots(hostId: string, createdById: string, starts: Date[], meetingUrl: string, durationMinutes: number) {
     return this.prisma.$transaction(async (tx) => {
-      await lock(tx, `guidance-intro-host:${hostId}`);
+      await lockGuidanceSchedules(tx, [hostId]);
       const span = durationMinutes * 60_000;
       const min = new Date(Math.min(...starts.map((s) => s.getTime())) - span);
       const max = new Date(Math.max(...starts.map((s) => s.getTime())) + span);
@@ -93,7 +94,11 @@ export class GuidanceIntroPrismaRepository implements GuidanceIntroRepository {
         where: { hostId, cancelledAt: null, startAt: { lt: max }, endAt: { gt: min } },
         select: { startAt: true, endAt: true },
       });
-      const conflicts = overlappingStarts(starts, existing, durationMinutes);
+      const paid = await tx.guidanceMentorSlot.findMany({
+        where: { mentor: { userId: hostId }, cancelledAt: null, startAt: { lt: max }, endAt: { gt: min } },
+        select: { startAt: true, endAt: true },
+      });
+      const conflicts = overlappingStarts(starts, [...existing, ...paid], durationMinutes);
       if (conflicts.length > 0) return { created: [], conflicts };
 
       const created: IntroSlotRecord[] = [];
@@ -170,6 +175,9 @@ export class GuidanceIntroPrismaRepository implements GuidanceIntroRepository {
   }): Promise<BookResult> {
     try {
       return await this.prisma.$transaction(async (tx) => {
+        const candidate = await tx.guidanceIntroSlot.findUnique({ where: { id: input.slotId }, select: { hostId: true, startAt: true, endAt: true } });
+        if (!candidate) return { ok: false as const, reason: 'SLOT_UNAVAILABLE' as const };
+        await lockGuidanceSchedules(tx, [input.userId, candidate.hostId]);
         // الحدّ اليومي: الفحص ثم الإدراج تحت قفل اليوم، فلا يتجاوزه حجزان متزامنان.
         await lock(tx, `guidance-intro-day:${input.dayFrom.toISOString()}`);
         const slot = await tx.$queryRaw<{ startAt: Date; cancelledAt: Date | null }[]>`
@@ -182,6 +190,7 @@ export class GuidanceIntroPrismaRepository implements GuidanceIntroRepository {
           where: { slotId: input.slotId, status: { in: [...TAKING] } },
         });
         if (taken > 0) return { ok: false as const, reason: 'SLOT_TAKEN' as const };
+        if (await hasGuidanceBookingOverlap(tx, { userIds: [input.userId, candidate.hostId], startAt: candidate.startAt, endAt: candidate.endAt })) return { ok: false as const, reason: 'SLOT_UNAVAILABLE' as const };
 
         const today = await tx.guidanceIntroBooking.count({
           where: {

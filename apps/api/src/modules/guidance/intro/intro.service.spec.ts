@@ -99,18 +99,28 @@ describe('GuidanceIntroService', () => {
   let repo: FakeRepo;
   let notify: ReturnType<typeof vi.fn>;
   let service: GuidanceIntroService;
+  let introHosts: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     repo = new FakeRepo();
     notify = vi.fn().mockResolvedValue({});
+    introHosts = vi.fn().mockResolvedValue([MENTOR.id, OTHER_MENTOR.id, ADMIN.id]);
     service = new GuidanceIntroService(
       repo,
       { get: async (key: string) => SETTINGS[key] } as unknown as SettingsService,
       { create: notify } as unknown as NotificationsService,
+      { introHostIds: introHosts } as unknown as import('../core/guidance-access.service').GuidanceAccessService,
     );
   });
 
   describe('الطالب', () => {
+    it('does not list or book an introductory host outside the learner accessible tracks', async () => {
+      introHosts.mockResolvedValue([MENTOR.id]);
+      const foreign = repo.addSlot(h(30), OTHER_MENTOR.id);
+      expect((await service.overview(STUDENT.id, NOW)).slots).toEqual([]);
+      await expect(service.book(STUDENT.id, { slotId: foreign.id, reason: 'اختبار حجز مسار غير ممنوح' }, NOW)).rejects.toBeInstanceOf(NotFoundException);
+      expect(repo.bookings.size).toBe(0);
+    });
     it('المواعيد المتاحة بلا رابط الاجتماع وباسم المضيف الأول، ومع نصّ النطاق', async () => {
       repo.addSlot(h(30));
       const view = await service.overview(STUDENT.id, NOW);

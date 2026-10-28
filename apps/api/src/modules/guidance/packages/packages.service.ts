@@ -2,17 +2,22 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Optional,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import type {
-  CreateGuidancePackageInput,
-  GuidanceEnrollmentStatus,
-  GuidancePackageVersionContent,
-  UpdateGuidancePackageInput,
+import {
+  effectiveGuidanceTrackOffer,
+  GUIDANCE_LAB_POLICY,
+  hasGuidanceWorkspaceAccess,
+  type CreateGuidancePackageInput,
+  type GuidanceEnrollmentStatus,
+  type GuidancePackageVersionContent,
+  type UpdateGuidancePackageInput,
 } from '@etra/validators';
 import { NotificationsService } from '../../notifications/notifications.service';
-import { displayEntitlements, publishIssues, seatState } from './package-rules';
+import { GuidanceAccessService, type GuidanceActor } from '../core/guidance-access.service';
+import { displayEntitlements, packageSaleAvailable, publishIssues, seatState } from './package-rules';
 import {
   GUIDANCE_PACKAGES_REPOSITORY,
   type GuidancePackagesRepository,
@@ -23,7 +28,12 @@ import {
 /** قيم المسودة الأولى لباقة بلا إصدار سابق — تُحرَّر قبل النشر. */
 const FIRST_DRAFT: GuidancePackageVersionContent = {
   price: 349,
+  domainPrices: [],
   durationWeeks: 4,
+  billingModel: 'MONTHLY',
+  perTrackPrices: [],
+  perTrackOffers: [],
+  creditRolloverPolicy: null,
   summary: 'اكتب ما تقدّمه الباقة للمتدرب في جملتين.',
   outcome: 'المخرج المتوقع في نهاية الباقة',
   entitlements: [
@@ -34,7 +44,12 @@ const FIRST_DRAFT: GuidancePackageVersionContent = {
 
 const asContent = (v: PackageVersionRecord): GuidancePackageVersionContent => ({
   price: v.price,
+  domainPrices: v.domainPrices,
   durationWeeks: v.durationWeeks,
+  billingModel: v.billingModel,
+  perTrackPrices: v.perTrackPrices,
+  perTrackOffers: v.perTrackOffers,
+  creditRolloverPolicy: v.creditRolloverPolicy as GuidancePackageVersionContent['creditRolloverPolicy'],
   summary: v.summary,
   outcome: v.outcome,
   entitlements: v.entitlements as GuidancePackageVersionContent['entitlements'],
@@ -51,6 +66,7 @@ export class GuidancePackagesService {
   constructor(
     @Inject(GUIDANCE_PACKAGES_REPOSITORY) private readonly repo: GuidancePackagesRepository,
     private readonly notifications: NotificationsService,
+    @Optional() private readonly access?: GuidanceAccessService,
   ) {}
 
   async listAdmin() {
@@ -103,7 +119,9 @@ export class GuidancePackagesService {
   async publish(actorId: string, versionId: string) {
     const version = await this.repo.findVersion(versionId);
     if (!version || version.status !== 'DRAFT') throw new ConflictException('لا مسودة بهذا المعرّف');
-    const issues = this.issuesOf(version);
+    const pkg = await this.repo.findPackage(version.packageId);
+    if (!pkg || pkg.archivedAt) throw new NotFoundException('الباقة غير موجودة أو مؤرشفة');
+    const issues = this.issuesOf(version, pkg.tier);
     if (issues.length > 0) {
       throw new UnprocessableEntityException({ message: 'الإصدار لا يصلح للبيع بعد', issues });
     }
@@ -114,32 +132,50 @@ export class GuidancePackagesService {
       action: 'package.version.publish',
       entityType: 'GuidancePackageVersion',
       entityId: versionId,
-      metadata: { price: version.price, version: version.version },
+      metadata: { price: version.price, domainPrices: version.domainPrices, version: version.version },
     });
     return this.repo.findVersion(versionId);
   }
 
   /**
    * صفحة الباقات العامة. المقاعد حالةٌ لا أرقام (السعة شأن تشغيلي)،
-   * والاستحقاقات المفعّلة وحدها (AC-16).
+   * والاستحقاقات المفعّلة وحدها (AC-16). السعر لكل مسار بحسب مجاله
+   * (`trackPrices`)، و`priceFrom` أقلّها لعرض «يبدأ من» قبل اختيار المسار.
    */
-  async plans() {
-    const [packages, tracks] = await Promise.all([this.repo.listOnSale(), this.repo.trackSeats(new Date())]);
+  async plans(actor?: GuidanceActor) {
+    const [packages, allTracks, visibleIds, packageIds] = await Promise.all([this.repo.listOnSale(), this.repo.trackSeats(new Date()), this.access?.visibleTrackIds(actor) ?? Promise.resolve([] as string[]), this.access?.visiblePackageIds(actor) ?? Promise.resolve([] as string[])]);
+    const tracks = allTracks.filter(track => visibleIds.includes(track.id));
     return {
-      packages: packages.map((pkg) => ({
-        id: pkg.id,
-        slug: pkg.slug,
-        name: pkg.name,
-        tier: pkg.tier,
-        description: pkg.description,
-        price: pkg.version.price,
-        currency: pkg.version.currency,
-        durationWeeks: pkg.version.durationWeeks,
-        summary: pkg.version.summary,
-        outcome: pkg.version.outcome,
-        entitlements: displayEntitlements(pkg.version.entitlements),
-      })),
-      tracks: tracks.map((t) => ({ id: t.id, slug: t.slug, title: t.title, seats: seatState(t.capacity, t.used) })),
+      labPolicy: GUIDANCE_LAB_POLICY,
+      packages: packages.filter((pkg) => pkg.version.billingModel === 'MONTHLY' && (packageIds === null || packageIds.includes(pkg.id)) && packageSaleAvailable(pkg.tier, pkg.version.entitlements)).map((pkg) => {
+        const trackPrices = Object.fromEntries(
+          tracks.map((t) => [t.id, effectiveGuidanceTrackOffer(pkg.version, t.id, t.family).price]),
+        );
+        const prices = Object.values(trackPrices);
+        return {
+          id: pkg.id,
+          slug: pkg.slug,
+          name: pkg.name,
+          tier: pkg.tier,
+          description: pkg.description,
+          price: pkg.version.price,
+          priceFrom: prices.length > 0 ? Math.min(...prices) : pkg.version.price,
+          trackPrices,
+          trackOffers: Object.fromEntries(tracks.map(t => {
+            const offer = effectiveGuidanceTrackOffer(pkg.version, t.id, t.family);
+            return [t.id, { price: offer.price, entitlements: displayEntitlements(offer.entitlements), requiresLabPolicyAcceptance: hasGuidanceWorkspaceAccess(offer.entitlements) }];
+          })),
+          currency: pkg.version.currency,
+          durationWeeks: pkg.version.durationWeeks,
+          billingModel: pkg.version.billingModel,
+          creditRolloverPolicy: pkg.version.creditRolloverPolicy,
+          summary: pkg.version.summary,
+          outcome: pkg.version.outcome,
+          entitlements: displayEntitlements(pkg.version.entitlements),
+          requiresLabPolicyAcceptance: hasGuidanceWorkspaceAccess(pkg.version.entitlements),
+        };
+      }),
+      tracks: tracks.map((t) => ({ id: t.id, slug: t.slug, title: t.title, family: t.family, seats: seatState(t.capacity, t.used) })),
     };
   }
 
@@ -186,8 +222,8 @@ export class GuidancePackagesService {
   }
 
   /** نواقص النشر: قواعد الاستحقاقات، ونصّ المسودة الأولى إن لم يُستبدل. */
-  private issuesOf(version: PackageVersionRecord): string[] {
-    const issues = publishIssues(asContent(version));
+  private issuesOf(version: PackageVersionRecord, tier?: PackageRecord['tier']): string[] {
+    const issues = publishIssues(asContent(version), tier);
     if (version.summary === FIRST_DRAFT.summary || version.outcome === FIRST_DRAFT.outcome) {
       issues.push('اكتب ما تقدّمه الباقة ومخرجها بدل النص المبدئي');
     }
@@ -199,7 +235,7 @@ export class GuidancePackagesService {
       ...pkg,
       versions: pkg.versions.map((v) => ({
         ...v,
-        issues: v.status === 'DRAFT' ? this.issuesOf(v) : [],
+        issues: v.status === 'DRAFT' ? this.issuesOf(v, pkg.tier) : [],
       })),
     };
   }

@@ -115,6 +115,11 @@ export const guidanceQuestionSchema = z.discriminatedUnion('kind', [
 ]);
 export type GuidanceQuestionInput = z.infer<typeof guidanceQuestionSchema>;
 
+/** Track authors prepare skill assessments for their version; cross-track
+ * exploration remains an administrator-owned shared bank. */
+export const guidanceScopedQuestionSchema = z.discriminatedUnion('kind', [knowledgeQuestion, scenarioQuestion]);
+export type GuidanceScopedQuestionInput = z.infer<typeof guidanceScopedQuestionSchema>;
+
 // ─────────────────────────────── محاولة الطالب ───────────────────────────────
 
 export const startGuidanceAssessmentSchema = z.object({

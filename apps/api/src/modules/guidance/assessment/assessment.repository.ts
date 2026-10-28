@@ -75,7 +75,7 @@ export interface GuidanceAssessmentRepository {
   publishedTracks(): Promise<{ id: string; slug: string; title: string }[]>;
 
   // البنك
-  activeSkillQuestions(skillIds: string[]): Promise<BankQuestion[]>;
+  activeSkillQuestions(skillIds: string[], trackVersionId?: string): Promise<BankQuestion[]>;
   activeExplorationQuestions(): Promise<BankQuestion[]>;
   /** كل الأسئلة التي عُرضت على المستخدم في محاولاته السابقة. */
   seenQuestionIds(userId: string): Promise<string[]>;

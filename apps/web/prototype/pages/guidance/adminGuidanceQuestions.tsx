@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { GUIDANCE_QUESTION_KINDS, type GuidanceQuestionKind } from '@etra/validators'
 import { Badge } from '../../components/Badge/Badge'
 import { Button } from '../../components/Button/Button'
@@ -31,7 +31,10 @@ import './admin-guidance.css'
 const NO_QUESTIONS: AdminQuestion[] = []
 const NO_SKILLS: GuidanceSkillRow[] = []
 
-export function AdminGuidanceQuestions() {
+export function AdminGuidanceQuestions({ scope, embedded = false }: { scope?: { versionId: string; skills: { id: string; name: string }[]; editable: boolean }; embedded?: boolean } = {}) {
+  const editable = scope?.editable ?? true
+  const base = scope ? `/guidance/content-versions/${scope.versionId}/questions` : '/guidance/admin/questions'
+  const kinds = scope ? GUIDANCE_QUESTION_KINDS.filter((kind) => kind !== 'EXPLORATION') : GUIDANCE_QUESTION_KINDS
   const [skillFilter, setSkillFilter] = useState('')
   const [kindFilter, setKindFilter] = useState<GuidanceQuestionKind | ''>('')
   const [form, setForm] = useState<QuestionForm | null>(null)
@@ -44,18 +47,20 @@ export function AdminGuidanceQuestions() {
   if (skillFilter) query.set('skillId', skillFilter)
   if (kindFilter) query.set('kind', kindFilter)
   const questions = useBackendResource<AdminQuestion[]>({
-    path: `/guidance/admin/questions${query.toString() ? `?${query}` : ''}`,
+    path: `${base}${query.toString() ? `?${query}` : ''}`,
     initial: NO_QUESTIONS,
+    select: (raw) => (raw as AdminQuestion[]).filter((question) => (!skillFilter || question.skillId === skillFilter) && (!kindFilter || question.kind === kindFilter)),
     isEmpty: (rows) => rows.length === 0,
     errorMessage: 'تعذّر تحميل بنك الأسئلة.',
   })
   const skills = useBackendResource<GuidanceSkillRow[]>({
-    path: '/guidance/admin/skills',
+    path: scope ? null : '/guidance/admin/skills',
     initial: NO_SKILLS,
     isEmpty: () => false,
     errorMessage: 'تعذّر تحميل المهارات.',
   })
-  const skillName = useMemo(() => new Map(skills.data.map((s) => [s.id, s.name])), [skills.data])
+  const skillRows = scope?.skills ?? skills.data
+  const skillName = useMemo(() => new Map(skillRows.map((s) => [s.id, s.name])), [skillRows])
 
   function set(patch: Partial<QuestionForm>) {
     setForm((current) => (current ? { ...current, ...patch } : current))
@@ -67,7 +72,7 @@ export function AdminGuidanceQuestions() {
   }
 
   async function save() {
-    if (!form) return
+    if (!form || !editable) return
     const payload = questionPayload(form)
     if (!payload.ok) {
       setError(payload.error)
@@ -76,8 +81,8 @@ export function AdminGuidanceQuestions() {
     setBusy(true)
     setError(null)
     try {
-      if (editingId) await backendPut(`/guidance/admin/questions/${editingId}`, payload.body)
-      else await backendPost('/guidance/admin/questions', payload.body)
+      if (editingId) await backendPut(`${base}/${editingId}`, payload.body)
+      else await backendPost(base, payload.body)
       setForm(null)
       setEditingId(null)
       questions.retry()
@@ -95,7 +100,7 @@ export function AdminGuidanceQuestions() {
     setBusy(true)
     setError(null)
     try {
-      await backendPost(`/guidance/admin/questions/${row.id}/archive`, { reason })
+      await backendPost(`${base}/${row.id}/archive`, { reason })
       questions.retry()
       setNotice('أُرشف السؤال.')
     } catch (err) {
@@ -105,15 +110,17 @@ export function AdminGuidanceQuestions() {
     }
   }
 
+  const Wrapper = embedded ? Fragment : Container
   return (
-    <Container>
+    <Wrapper>
       <div className="guidance-admin">
         <PageHeader
-          title="بنك أسئلة التقييم"
-          subtitle="أسئلة معرفة وسيناريوهات قرار لكل مهارة، وأسئلة استكشاف لمن لا يعرف مساره. الإجابات والدرجات لا تصل المتصفّح أبداً."
+          title={scope ? 'أسئلة تقييم هذا الإصدار' : 'بنك أسئلة التقييم العام'}
+          subtitle={scope ? 'أسئلة مستقلة لمهارات الإصدار المحفوظة. يتولى الأدمن الاعتماد والنشر؛ الإجابات خاصة بالفريق ولا تظهر للطلاب.' : 'أسئلة معرفة وسيناريوهات قرار لكل مهارة، وأسئلة استكشاف لمن لا يعرف مساره. الإجابات والدرجات لا تصل إلى الطلاب.'}
           actions={
             <Button
               variant="primary"
+              disabled={!editable}
               onClick={() => {
                 setEditingId(null)
                 setForm(form ? null : emptyQuestionForm())
@@ -128,18 +135,18 @@ export function AdminGuidanceQuestions() {
         <div className="guidance-admin__grid">
           <SelectField id="filter-skill" label="المهارة" value={skillFilter} onChange={(e) => setSkillFilter(e.target.value)}>
             <option value="">كل المهارات</option>
-            {skills.data.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            {skillRows.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </SelectField>
           <SelectField id="filter-kind" label="النوع" value={kindFilter} onChange={(e) => setKindFilter(e.target.value as GuidanceQuestionKind | '')}>
             <option value="">كل الأنواع</option>
-            {GUIDANCE_QUESTION_KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
+            {kinds.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
           </SelectField>
         </div>
 
         {error ? <p className="guidance-admin__alert" role="alert">{error}</p> : null}
         {notice && !error ? <p className="guidance-admin__notice" role="status">{notice}</p> : null}
 
-        {form ? (
+        {form && editable ? (
           <Card className="guidance-admin__form">
             <div className="guidance-admin__grid">
               <SelectField
@@ -149,13 +156,13 @@ export function AdminGuidanceQuestions() {
                 disabled={Boolean(editingId)}
                 onChange={(e) => setForm({ ...emptyQuestionForm(e.target.value as GuidanceQuestionKind), prompt: form.prompt, variantGroup: form.variantGroup })}
               >
-                {GUIDANCE_QUESTION_KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
+                {kinds.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
               </SelectField>
               {form.kind !== 'EXPLORATION' ? (
                 <>
                   <SelectField id="q-skill" label="المهارة" value={form.skillId} onChange={(e) => set({ skillId: e.target.value })}>
                     <option value="">اختر…</option>
-                    {skills.data.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    {skillRows.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                   </SelectField>
                   <SelectField id="q-difficulty" label="المستوى الذي يثبته (١–٥)" value={form.difficulty} onChange={(e) => set({ difficulty: e.target.value })}>
                     {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
@@ -230,7 +237,7 @@ export function AdminGuidanceQuestions() {
                         <Button
                           size="sm"
                           variant="ghost"
-                          disabled={r.used}
+                          disabled={r.used || !editable}
                           title={r.used ? 'عُرض في محاولة — أرشفه وأنشئ بديلاً' : undefined}
                           onClick={() => {
                             setEditingId(r.id)
@@ -240,7 +247,7 @@ export function AdminGuidanceQuestions() {
                         >
                           تعديل
                         </Button>
-                        <Button size="sm" variant="danger" disabled={busy} onClick={() => archive(r)}>أرشفة</Button>
+                        <Button size="sm" variant="danger" disabled={busy || !editable} onClick={() => archive(r)}>أرشفة</Button>
                       </div>
                     ),
                   },
@@ -250,6 +257,6 @@ export function AdminGuidanceQuestions() {
           )}
         </DashboardResourceState>
       </div>
-    </Container>
+    </Wrapper>
   )
 }

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  domainPricePayload,
+  domainPriceRows,
+  planPrice,
+  planRequiresLabPolicy,
+  labPolicyConsentKey,
   entitlementEditorRows,
   entitlementLine,
   entitlementPayload,
@@ -39,6 +44,7 @@ describe('محرّر الاستحقاقات', () => {
     const rows = entitlementEditorRows([{ key: 'mentor.sessions.total', value: 2 }])
     expect(rows.find((r) => r.key === 'mentor.sessions.total')).toMatchObject({ value: 2, available: true })
     expect(rows.find((r) => r.key === 'labs.credit_limit')).toMatchObject({ value: 0, available: false })
+    expect(rows.find((r) => r.key === 'labs.workspace_access')).toMatchObject({ value: 0, available: true })
   })
 
   it('يُرسل الموجب وحده', () => {
@@ -47,6 +53,20 @@ describe('محرّر الاستحقاقات', () => {
       { key: 'project.defense', value: 0 },
     ])
     expect(entitlementPayload(rows)).toEqual([{ key: 'mentor.sessions.total', value: 2 }])
+  })
+})
+
+describe('قبول حدود اللابات قبل الشراء', () => {
+  it('يطلب إقرار مساحة اللاب حتى إذا غاب الحقل المشتق من رد قديم', () => {
+    expect(planRequiresLabPolicy({ entitlements: [{ key: 'labs.workspace_access', value: 1, label: 'مساحة لاب', kind: 'flag', unit: null }] })).toBe(true)
+    expect(planRequiresLabPolicy({ entitlements: [], requiresLabPolicyAcceptance: true })).toBe(true)
+    expect(planRequiresLabPolicy({ entitlements: [] })).toBe(false)
+  })
+  it('تغيير المسار أو الباقة أو نسخة السياسة يحتاج إقراراً جديداً', () => {
+    const key = labPolicyConsentKey('basic', 'backend', 'v1')
+    expect(key).not.toBe(labPolicyConsentKey('pro', 'backend', 'v1'))
+    expect(key).not.toBe(labPolicyConsentKey('basic', 'data', 'v1'))
+    expect(key).not.toBe(labPolicyConsentKey('basic', 'backend', 'v2'))
   })
 })
 
@@ -70,5 +90,25 @@ describe('paymentOutcome', () => {
     [null, 'waiting'],
   ] as const)('%s ⇒ %s', (status, outcome) => {
     expect(paymentOutcome(status)).toBe(outcome)
+  })
+})
+
+describe('السعر حسب المجال', () => {
+  const pkg = { price: 500, priceFrom: 500, trackPrices: { backend: 500, data: 650 } }
+
+  it('مسار مختار ⇒ سعر مجاله', () => {
+    expect(planPrice(pkg, 'data')).toEqual({ amount: 650, from: false })
+  })
+
+  it('قبل الاختيار ومع اختلاف الأسعار ⇒ «يبدأ من» الأقل', () => {
+    expect(planPrice(pkg)).toEqual({ amount: 500, from: true })
+    expect(planPrice({ price: 349, priceFrom: 349, trackPrices: { a: 349, b: 349 } })).toEqual({ amount: 349, from: false })
+  })
+
+  it('المحرّر: كل المجالات، والفارغ لا يُرسل', () => {
+    const rows = domainPriceRows([{ family: 'DATA_ANALYTICS', price: 650 }])
+    expect(rows).toHaveLength(7)
+    expect(rows.find((r) => r.family === 'DATA_ANALYTICS')?.value).toBe('650')
+    expect(domainPricePayload(rows)).toEqual([{ family: 'DATA_ANALYTICS', price: 650 }])
   })
 })

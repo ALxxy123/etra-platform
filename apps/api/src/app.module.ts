@@ -57,10 +57,28 @@ import { SeoModule } from './modules/seo/seo.module';
 import { DiscordModule } from './modules/discord/discord.module';
 import { GuidanceCoreModule } from './modules/guidance/core/guidance-core.module';
 import { GuidanceKillSwitchGuard } from './modules/guidance/core/guidance-kill-switch.guard';
+import { GuidanceAccessGuard } from './modules/guidance/core/guidance-access.guard';
+import { GuidanceAccessGrantsModule } from './modules/guidance/access-grants/guidance-access-grants.module';
+import { GuidanceSubscriptionActionsModule } from './modules/guidance/subscription-actions/subscription-actions.module';
+import { GuidanceContentAssetsModule } from './modules/guidance/content-assets/guidance-content-assets.module';
 import { GuidanceCatalogModule } from './modules/guidance/catalog/guidance-catalog.module';
 import { GuidanceAssessmentModule } from './modules/guidance/assessment/guidance-assessment.module';
 import { GuidanceIntroModule } from './modules/guidance/intro/guidance-intro.module';
 import { GuidancePackagesModule } from './modules/guidance/packages/guidance-packages.module';
+import { GuidanceMentoringModule } from './modules/guidance/mentoring/guidance-mentoring.module';
+import { GuidanceSessionsModule } from './modules/guidance/sessions/guidance-sessions.module';
+import { GuidanceJourneyModule } from './modules/guidance/journey/guidance-journey.module';
+import { GuidanceProgressModule } from './modules/guidance/progress/guidance-progress.module';
+import { GuidanceProjectModule } from './modules/guidance/project/guidance-project.module';
+import { GuidanceCompletionModule } from './modules/guidance/completion/guidance-completion.module';
+import { GuidanceExpiryModule } from './modules/guidance/expiry/guidance-expiry.module';
+import { GuidanceDashboardModule } from './modules/guidance/dashboard/guidance-dashboard.module';
+import { GuidanceInquiriesModule } from './modules/guidance/inquiries/guidance-inquiries.module';
+import { GuidanceRiskModule } from './modules/guidance/risk/guidance-risk.module';
+import { GuidanceMailModule } from './modules/guidance/mail/guidance-mail.module';
+import { GuidanceEvidenceModule } from './modules/guidance/evidence/guidance-evidence.module';
+import { NetworkLabsModule } from './modules/network-labs/network-labs.module';
+import { GuidanceLabsModule } from './modules/guidance-labs/guidance-labs.module';
 
 @Module({
   imports: [
@@ -126,10 +144,27 @@ import { GuidancePackagesModule } from './modules/guidance/packages/guidance-pac
     DiscordModule,
     // «إرشاد إترا» — منتج مستقل عن المعسكرات، خلف مفتاح إيقاف عام
     GuidanceCoreModule,
+    GuidanceAccessGrantsModule,
+    GuidanceSubscriptionActionsModule,
+    GuidanceContentAssetsModule,
     GuidanceCatalogModule,
     GuidanceAssessmentModule,
     GuidanceIntroModule,
     GuidancePackagesModule,
+    GuidanceMentoringModule,
+    GuidanceSessionsModule,
+    GuidanceJourneyModule,
+    GuidanceProgressModule,
+    GuidanceProjectModule,
+    GuidanceCompletionModule,
+    GuidanceExpiryModule,
+    GuidanceDashboardModule,
+    GuidanceInquiriesModule,
+    GuidanceRiskModule,
+    GuidanceMailModule,
+    GuidanceEvidenceModule,
+    NetworkLabsModule,
+    GuidanceLabsModule,
   ],
   controllers: [AppController],
   providers: [
@@ -139,6 +174,7 @@ import { GuidancePackagesModule } from './modules/guidance/packages/guidance-pac
     // قبل المصادقة: مسار إرشاد مطفأ يردّ 404 للجميع بلا كشف وجوده بـ401/403
     { provide: APP_GUARD, useExisting: GuidanceKillSwitchGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useExisting: GuidanceAccessGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
 })

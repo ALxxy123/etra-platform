@@ -7,6 +7,82 @@ generator client {
   provider = "prisma-client-js"
 }
 
+/// Network simulator state and grading are writable only by the API service.
+/// userId/courseId reference platform IDs; the service validates access before use.
+model NetworkLabAttempt {
+  enrollmentId String? @db.Uuid
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  courseId    String?  @db.Uuid
+  scenarioId  String
+  labId       String?  @db.Uuid
+  trackId     String?  @db.Uuid
+  labVersion  Int?
+  preview     Boolean  @default(false)
+  revision    Int      @default(0)
+  status      String   @default("active")
+  payload     Json
+  score       Int?
+  passed      Boolean?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  submittedAt DateTime?
+
+  @@index([userId, createdAt])
+  @@index([userId, status])
+  @@map("network_lab_attempts")
+  @@index([enrollmentId, status])
+}
+
+/// Explicit, revocable network-guidance responsibility. One responsible mentor per track.
+model NetworkLabAssignment {
+  trackId     String   @id @db.Uuid
+  mentorId    String   @db.Uuid
+  assignedById String  @db.Uuid
+  assignedAt  DateTime @default(now())
+  revokedAt   DateTime?
+  @@index([mentorId, revokedAt])
+  @@map("network_lab_assignments")
+}
+
+model NetworkLabDefinition {
+  id          String   @id @default(uuid()) @db.Uuid
+  trackId     String   @db.Uuid
+  createdById String   @db.Uuid
+  title       String
+  draft       Json
+  published   Json?
+  revision    Int      @default(0)
+  version     Int      @default(0)
+  archived    Boolean  @default(false)
+  publishedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([trackId, archived, publishedAt])
+  @@map("network_lab_definitions")
+}
+
+model NetworkLabLibrary {
+  trackId     String   @id @db.Uuid
+  commands    Json
+  revision    Int      @default(0)
+  updatedById String   @db.Uuid
+  updatedAt   DateTime @updatedAt
+  @@map("network_lab_libraries")
+}
+
+model NetworkLabAudit {
+  id        String   @id @default(uuid()) @db.Uuid
+  trackId   String   @db.Uuid
+  actorId   String   @db.Uuid
+  action    String
+  labId     String?  @db.Uuid
+  detail    Json
+  createdAt DateTime @default(now())
+  @@index([trackId, createdAt])
+  @@map("network_lab_audits")
+}
+
 datasource db {
   provider = "postgresql"
 }
@@ -340,20 +416,47 @@ model User {
   discordOAuthStates DiscordOAuthState[]
 
   // «إرشاد إترا» — منتج مستقل عن المعسكرات
-  guidanceVersionsCreated          GuidanceTrackVersion[]      @relation("GuidanceVersionAuthor")
-  guidanceVersionsApproved         GuidanceTrackVersion[]      @relation("GuidanceVersionApprover")
-  guidanceAudits                   GuidanceAudit[]             @relation("GuidanceAuditActor")
-  guidanceAttempts                 GuidanceAssessmentAttempt[] @relation("GuidanceAttemptUser")
-  guidanceResults                  GuidanceAssessmentResult[]  @relation("GuidanceResultUser")
-  guidanceIntroSlotsHosted         GuidanceIntroSlot[]         @relation("GuidanceIntroHost")
-  guidanceIntroSlotsCreated        GuidanceIntroSlot[]         @relation("GuidanceIntroSlotCreator")
-  guidanceIntroBookings            GuidanceIntroBooking[]      @relation("GuidanceIntroStudent")
-  guidanceIntroMarked              GuidanceIntroBooking[]      @relation("GuidanceIntroMarker")
-  guidancePackageVersionsCreated   GuidancePackageVersion[]    @relation("GuidancePackageVersionAuthor")
-  guidancePackageVersionsPublished GuidancePackageVersion[]    @relation("GuidancePackageVersionPublisher")
-  guidanceEnrollments              GuidanceEnrollment[]        @relation("GuidanceEnrollmentStudent")
-  guidanceLedgerActions            GuidanceCreditLedger[]      @relation("GuidanceLedgerActor")
-  guidanceWaitlist                 GuidanceWaitlistEntry[]     @relation("GuidanceWaitlistStudent")
+  guidanceVersionsCreated GuidanceTrackVersion[] @relation("GuidanceVersionAuthor")
+  guidanceVersionsApproved GuidanceTrackVersion[] @relation("GuidanceVersionApprover")
+  guidanceAudits          GuidanceAudit[]        @relation("GuidanceAuditActor")
+  guidanceAttempts        GuidanceAssessmentAttempt[] @relation("GuidanceAttemptUser")
+  guidanceResults         GuidanceAssessmentResult[]  @relation("GuidanceResultUser")
+  guidanceIntroSlotsHosted  GuidanceIntroSlot[]    @relation("GuidanceIntroHost")
+  guidanceIntroSlotsCreated GuidanceIntroSlot[]    @relation("GuidanceIntroSlotCreator")
+  guidanceIntroBookings     GuidanceIntroBooking[] @relation("GuidanceIntroStudent")
+  guidanceIntroMarked       GuidanceIntroBooking[] @relation("GuidanceIntroMarker")
+  guidancePackageVersionsCreated   GuidancePackageVersion[] @relation("GuidancePackageVersionAuthor")
+  guidancePackageVersionsPublished GuidancePackageVersion[] @relation("GuidancePackageVersionPublisher")
+  guidanceEnrollments              GuidanceEnrollment[]     @relation("GuidanceEnrollmentStudent")
+  guidanceLedgerActions            GuidanceCreditLedger[]   @relation("GuidanceLedgerActor")
+  guidanceWaitlist                 GuidanceWaitlistEntry[]  @relation("GuidanceWaitlistStudent")
+  guidanceMentor                   GuidanceMentor?          @relation("GuidanceMentorUser")
+  guidanceMentorsCreated           GuidanceMentor[]         @relation("GuidanceMentorCreator")
+  guidanceAssignmentsMade          GuidanceMentorAssignment[] @relation("GuidanceAssignmentAssigner")
+  guidanceAssignmentsEnded         GuidanceMentorAssignment[] @relation("GuidanceAssignmentEnder")
+  guidanceMentorSlotsCreated       GuidanceMentorSlot[]     @relation("GuidanceMentorSlotCreator")
+  guidanceSessionOutcomes          GuidanceSession[]        @relation("GuidanceSessionOutcomeBy")
+  guidanceSessionsCancelled        GuidanceSession[]        @relation("GuidanceSessionCancelledBy")
+  guidanceSubmissions              GuidanceSubmission[]     @relation("GuidanceSubmissionAuthor")
+  guidanceReviews                  GuidanceReview[]         @relation("GuidanceReviewer")
+  guidancePlansCreated             GuidancePlan[]           @relation("GuidancePlanAuthor")
+  guidanceProgressEvents           GuidanceProgressEvent[]  @relation("GuidanceProgressActor")
+  guidanceAppealsResolved          GuidanceReviewAppeal[]   @relation("GuidanceAppealResolver")
+  guidanceProjectsAssigned         GuidanceProject[]        @relation("GuidanceProjectAssigner")
+  guidanceProjectDefenses          GuidanceProject[]        @relation("GuidanceProjectDefenseReviewer")
+  guidanceFinalAssessments         GuidanceFinalAssessment[] @relation("GuidanceFinalAssessor")
+  guidanceCertificatesRevoked      GuidanceCertificate[]    @relation("GuidanceCertificateRevoker")
+  guidanceInquiriesAsked           GuidanceInquiry[]        @relation("GuidanceInquiryAuthor")
+  guidanceInquiriesClosed          GuidanceInquiry[]        @relation("GuidanceInquiryCloser")
+  guidanceInquiryMessages          GuidanceInquiryMessage[] @relation("GuidanceInquiryMessageAuthor")
+  guidanceRiskFlagsResolved        GuidanceRiskFlag[]       @relation("GuidanceRiskResolver")
+  guidanceEvidenceFiles            GuidanceEvidenceFile[]   @relation("GuidanceEvidenceUploader")
+  guidancePrivateGrants            GuidanceAccessGrant[] @relation("GuidancePrivateGrantStudent")
+  guidancePrivateGrantsGiven       GuidanceAccessGrant[] @relation("GuidancePrivateGrantGranter")
+  guidancePrivateGrantsRevoked     GuidanceAccessGrant[] @relation("GuidancePrivateGrantRevoker")
+  guidanceContentAssets            GuidanceContentAsset[] @relation("GuidanceContentAssetUploader")
+  guidanceSubscriptionRequests     GuidanceSubscriptionRequest[] @relation("GuidanceSubscriptionRequester")
+  guidanceSubscriptionDecisions    GuidanceSubscriptionRequest[] @relation("GuidanceSubscriptionDecider")
 
   @@index([role])
   @@index([status])
@@ -1174,6 +1277,8 @@ model Payment {
   linkAudits     PaymentLinkAudit[]
   /// علاقة عكسية فقط — لا عمود في `payments`؛ المفتاح في جدول الإرشاد.
   guidanceLink   GuidanceEnrollmentPayment? @relation("GuidancePaymentLink")
+  guidanceSubscriptionRequests GuidanceSubscriptionRequest[]
+  guidanceBillingPeriod GuidanceBillingPeriod?
 
   @@index([userId])
   @@index([status])
@@ -3018,6 +3123,73 @@ enum GuidanceTrackFamily {
   CYBERSECURITY
 }
 
+model GuidanceLabAssignment {
+  trackId String @id @db.Uuid
+  mentorId String @db.Uuid
+  assignedById String @db.Uuid
+  assignedAt DateTime @default(now())
+  revokedAt DateTime?
+  @@index([mentorId, revokedAt])
+  @@map("guidance_lab_assignments")
+}
+model GuidanceLabDefinition {
+  id String @id @default(uuid()) @db.Uuid
+  trackId String @db.Uuid
+  createdById String @db.Uuid
+  title String
+  family String
+  kind String
+  draft Json
+  published Json?
+  revision Int @default(0)
+  version Int @default(0)
+  archived Boolean @default(false)
+  publishedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([trackId, archived, publishedAt])
+  @@map("guidance_lab_definitions")
+}
+model GuidanceLabAttempt {
+  enrollmentId String? @db.Uuid
+  id String @id @default(uuid()) @db.Uuid
+  labId String @db.Uuid
+  trackId String @db.Uuid
+  userId String @db.Uuid
+  labVersion Int
+  definition Json
+  payload Json
+  revision Int @default(0)
+  status String @default("draft")
+  review Json?
+  score Int?
+  passed Boolean?
+  artifactHash String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  submittedAt DateTime?
+  reviewedAt DateTime?
+  reviewedById String? @db.Uuid
+  archivedAt DateTime?
+  @@index([userId, createdAt])
+  @@index([trackId, status])
+  @@index([userId, labId, status, archivedAt])
+  @@map("guidance_lab_attempts")
+  @@index([enrollmentId, status])
+}
+model GuidanceLabAudit {
+  id String @id @default(uuid()) @db.Uuid
+  trackId String @db.Uuid
+  actorId String @db.Uuid
+  action String
+  labId String? @db.Uuid
+  attemptId String? @db.Uuid
+  detail Json
+  createdAt DateTime @default(now())
+  @@index([trackId, createdAt])
+  @@map("guidance_lab_audits")
+}
+
 enum GuidanceEvidenceType {
   CODE
   GIT_COMMIT
@@ -3034,6 +3206,162 @@ enum GuidanceEvidenceType {
 }
 
 /// هويّة المسار الثابتة. المحتوى في `GuidanceTrackVersion`.
+model GuidanceDomain {
+  id String @id @default(uuid()) @db.Uuid
+  slug String @unique
+  name String
+  description String?
+  archivedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tracks GuidanceTrack[]
+  @@map("guidance_domains")
+}
+
+model GuidanceAccessGrant {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  trackId String @db.Uuid
+  packageVersionId String @db.Uuid
+  enrollmentId String @unique @db.Uuid
+  requestKey String @unique
+  startsAt DateTime
+  endsAt DateTime
+  status String @default("ACTIVE")
+  reason String
+  grantedById String @db.Uuid
+  revokedAt DateTime?
+  revokedById String? @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user User @relation("GuidancePrivateGrantStudent", fields: [userId], references: [id], onDelete: Restrict)
+  track GuidanceTrack @relation(fields: [trackId], references: [id], onDelete: Restrict)
+  packageVersion GuidancePackageVersion @relation(fields: [packageVersionId], references: [id], onDelete: Restrict)
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  grantedBy User @relation("GuidancePrivateGrantGranter", fields: [grantedById], references: [id], onDelete: Restrict)
+  revokedBy User? @relation("GuidancePrivateGrantRevoker", fields: [revokedById], references: [id], onDelete: Restrict)
+  @@index([userId, trackId, status])
+  @@map("guidance_access_grants")
+}
+
+model GuidanceContentAsset {
+  id String @id @default(uuid()) @db.Uuid
+  versionId String @db.Uuid
+  /// Stable key within the frozen content version; draft saves replace milestone row IDs.
+  milestoneKey String?
+  fileName String
+  contentType String
+  sizeBytes Int
+  sha256 String
+  data Bytes
+  visibility String @default("LEARNER")
+  uploadedById String @db.Uuid
+  createdAt DateTime @default(now())
+  version GuidanceTrackVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  uploadedBy User @relation("GuidanceContentAssetUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  @@index([versionId, visibility])
+  @@index([versionId, milestoneKey])
+  @@map("guidance_content_assets")
+}
+
+model GuidanceSubscriptionRequest {
+  id String @id @default(uuid()) @db.Uuid
+  enrollmentId String @db.Uuid
+  userId String @db.Uuid
+  kind String
+  status String @default("PENDING")
+  requestKey String @unique
+  reason String
+  decisionReason String?
+  decidedById String? @db.Uuid
+  decidedAt DateTime?
+  frozenAt DateTime?
+  resumedAt DateTime?
+  remainingMilliseconds BigInt?
+  previousEnrollmentStatus String?
+  paymentId String? @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  user User @relation("GuidanceSubscriptionRequester", fields: [userId], references: [id], onDelete: Restrict)
+  decidedBy User? @relation("GuidanceSubscriptionDecider", fields: [decidedById], references: [id], onDelete: Restrict)
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  @@index([enrollmentId, kind, status])
+  @@map("guidance_subscription_requests")
+}
+
+enum GuidanceBillingModel {
+  LEGACY_FIXED_TERM
+  MONTHLY
+}
+
+enum GuidanceSubscriptionStatus {
+  ACTIVE
+  FROZEN
+  EXPIRED
+  CANCELLED
+}
+
+enum GuidanceBillingPeriodStatus {
+  PENDING
+  ACTIVE
+  EXPIRED
+  REFUNDED
+}
+
+model GuidanceSubscription {
+  id String @id @default(uuid()) @db.Uuid
+  enrollmentId String @unique @db.Uuid
+  status GuidanceSubscriptionStatus @default(ACTIVE)
+  renewalMode String @default("MANUAL")
+  creditRolloverPolicy String?
+  startsAt DateTime?
+  endsAt DateTime?
+  graceEndsAt DateTime?
+  billingAnchorDay Int
+  packageVersionId String @db.Uuid
+  entitlementSnapshot Json
+  price Decimal @db.Decimal(10, 2)
+  currency String @default("SAR")
+  currentPeriodId String? @unique @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  packageVersion GuidancePackageVersion @relation(fields: [packageVersionId], references: [id], onDelete: Restrict)
+  periods GuidanceBillingPeriod[]
+  currentPeriod GuidanceBillingPeriod? @relation("GuidanceCurrentPeriod", fields: [currentPeriodId], references: [id], onDelete: Restrict)
+  @@map("guidance_subscriptions")
+}
+
+model GuidanceBillingPeriod {
+  holdExpiresAt DateTime?
+  id String @id @default(uuid()) @db.Uuid
+  enrollmentId String @db.Uuid
+  subscriptionId String @db.Uuid
+  paymentId String? @unique @db.Uuid
+  sequence Int
+  purpose String
+  creditRolloverPolicy String?
+  startsAt DateTime?
+  endsAt DateTime?
+  status GuidanceBillingPeriodStatus @default(PENDING)
+  price Decimal @db.Decimal(10, 2)
+  currency String @default("SAR")
+  entitlementSnapshot Json
+  packageVersionId String @db.Uuid
+  idempotencyKey String @unique
+  createdAt DateTime @default(now())
+  paidAt DateTime?
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  subscription GuidanceSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  packageVersion GuidancePackageVersion @relation(fields: [packageVersionId], references: [id], onDelete: Restrict)
+  paymentLink GuidanceEnrollmentPayment?
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  currentFor GuidanceSubscription? @relation("GuidanceCurrentPeriod")
+  @@unique([subscriptionId, sequence])
+  @@map("guidance_billing_periods")
+}
+
 model GuidanceTrack {
   id                 String              @id @default(uuid()) @db.Uuid
   /// فريد بين غير المحذوفة فقط (فهرس جزئي) — يُعاد استعماله بعد الحذف الناعم.
@@ -3041,6 +3369,12 @@ model GuidanceTrack {
   title              String
   family             GuidanceTrackFamily
   summary            String?
+  domainId           String? @db.Uuid
+  domain             GuidanceDomain? @relation(fields: [domainId], references: [id], onDelete: Restrict)
+  /// Commercial availability is independent of published educational versions.
+  launchState        String @default("PREPARATION")
+  emergencyDisabled  Boolean @default(false)
+  emergencyReason    String?
   /// مقاعد الاشتراكات القائمة على المسار (سعة المرشدين)؛ `null` بلا حدّ.
   enrollmentCapacity Int?
 
@@ -3051,6 +3385,8 @@ model GuidanceTrack {
   versions    GuidanceTrackVersion[]
   enrollments GuidanceEnrollment[]
   waitlist    GuidanceWaitlistEntry[]
+  mentors     GuidanceMentorTrack[]
+  privateGrants GuidanceAccessGrant[]
 
   @@index([slug])
   @@index([deletedAt])
@@ -3074,6 +3410,7 @@ model GuidanceSkill {
   requiredBy      GuidanceSkillPrerequisite[] @relation("GuidancePrereqRequires")
   milestoneSkills GuidanceMilestoneSkill[]
   questions       GuidanceQuestion[]
+  evidence GuidanceSkillEvidence[]
 
   @@index([slug])
   @@index([deletedAt])
@@ -3113,6 +3450,8 @@ model GuidanceTrackVersion {
   attempts      GuidanceAssessmentAttempt[]
   results       GuidanceAssessmentResult[]
   enrollments   GuidanceEnrollment[]
+  contentAssets GuidanceContentAsset[]
+  questions GuidanceQuestion[]
 
   @@unique([trackId, version])
   @@index([status])
@@ -3182,6 +3521,7 @@ model GuidanceRubric {
   criteria   GuidanceRubricCriterion[]
   milestones GuidanceMilestone[]
   challenges GuidanceChallenge[]
+  projects   GuidanceProject[]
 
   @@unique([versionId, key])
   @@map("guidance_rubrics")
@@ -3230,6 +3570,10 @@ model GuidanceMilestone {
   rubric     GuidanceRubric?          @relation(fields: [rubricId], references: [id], onDelete: SetNull)
   skills     GuidanceMilestoneSkill[]
   challenges GuidanceChallenge[]
+  submissions GuidanceSubmission[]
+  planItems   GuidancePlanItem[]
+  progress    GuidanceMilestoneProgress[]
+  inquiries   GuidanceInquiry[]
 
   @@unique([versionId, key])
   @@unique([versionId, position])
@@ -3260,8 +3604,9 @@ model GuidanceChallenge {
   rubricId      String?                @db.Uuid
   isBaseline    Boolean                @default(false)
 
-  milestone GuidanceMilestone @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
-  rubric    GuidanceRubric?   @relation(fields: [rubricId], references: [id], onDelete: SetNull)
+  milestone   GuidanceMilestone    @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
+  rubric      GuidanceRubric?      @relation(fields: [rubricId], references: [id], onDelete: SetNull)
+  submissions GuidanceSubmission[]
 
   @@unique([milestoneId, key])
   @@unique([milestoneId, position])
@@ -3313,6 +3658,7 @@ enum GuidanceAttemptStage {
 /// سؤال في بنك التقييم. **لا يُعدَّل بعد استعماله** — يُؤرشف ويُنشأ بديله، فلا
 /// تتغيّر محاولة قائمة بأثر رجعي (والمحاولة تحمل لقطتها على أي حال).
 model GuidanceQuestion {
+  trackVersionId String? @db.Uuid
   id           String               @id @default(uuid()) @db.Uuid
   kind         GuidanceQuestionKind
   /// null لأسئلة الاستكشاف وحدها (قيد CHECK).
@@ -3330,6 +3676,7 @@ model GuidanceQuestion {
   updatedAt DateTime @updatedAt
 
   skill   GuidanceSkill?             @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  trackVersion GuidanceTrackVersion? @relation(fields: [trackVersionId], references: [id], onDelete: Restrict)
   answers GuidanceAssessmentAnswer[]
 
   @@index([skillId, archivedAt])
@@ -3568,9 +3915,16 @@ model GuidancePackageVersion {
   packageId     String                       @db.Uuid
   version       Int
   status        GuidancePackageVersionStatus @default(DRAFT)
+  /// السعر الأساسي — لكل مجال بلا سعر خاص في domainPrices.
   price         Decimal                      @db.Decimal(10, 2)
+  /// [{ family, price }] سعر الباقة في مجال المسار (البرمجة، تحليل البيانات…).
+  domainPrices  Json                         @default("[]")
   currency      String                       @default("SAR")
   durationWeeks Int
+  billingModel GuidanceBillingModel @default(LEGACY_FIXED_TERM)
+  perTrackPrices Json @default("[]")
+  perTrackOffers Json @default("[]")
+  creditRolloverPolicy String?
   summary       String
   outcome       String
   /// [{ key, value }] — مفاتيح `GUIDANCE_ENTITLEMENTS`.
@@ -3586,6 +3940,9 @@ model GuidancePackageVersion {
   createdBy   User                 @relation("GuidancePackageVersionAuthor", fields: [createdById], references: [id], onDelete: Restrict)
   publishedBy User?                @relation("GuidancePackageVersionPublisher", fields: [publishedById], references: [id], onDelete: SetNull)
   enrollments GuidanceEnrollment[]
+  subscriptions GuidanceSubscription[]
+  billingPeriods GuidanceBillingPeriod[]
+  privateGrants GuidanceAccessGrant[]
 
   @@unique([packageId, version])
   @@index([status])
@@ -3607,8 +3964,13 @@ model GuidanceEnrollment {
   checkoutKey         String?                  @unique
   /// [{ key, value }] كما كانت في إصدار الباقة لحظة الشراء.
   entitlementSnapshot Json
+  /// Versioned lab execution disclosure accepted before purchase.
+  labPolicyAcceptance Json?
+  accessOrigin        String @default("PURCHASE")
   /// المقعد محجوز للدفع حتى هذه اللحظة؛ بعدها لا يُحتسب في السعة.
   holdExpiresAt       DateTime?
+  /// المبلغ المستحق لحظة الشراء (سعر الإصدار في مجال المسار) — لا يتغيّر بتغيير الأسعار.
+  price               Decimal?                 @db.Decimal(10, 2)
   paidAt              DateTime?
   startsAt            DateTime?
   endsAt              DateTime?
@@ -3626,6 +3988,23 @@ model GuidanceEnrollment {
   payments         GuidanceEnrollmentPayment[]
   balances         GuidanceEntitlementBalance[]
   ledger           GuidanceCreditLedger[]
+  assignments      GuidanceMentorAssignment[]
+  sessions         GuidanceSession[]
+  submissions      GuidanceSubmission[]
+  plans            GuidancePlan[]
+  progress         GuidanceMilestoneProgress[]
+  skillEvidence    GuidanceSkillEvidence[]
+  appeals          GuidanceReviewAppeal[]
+  project          GuidanceProject?
+  finalAssessment  GuidanceFinalAssessment?
+  certificate      GuidanceCertificate?
+  inquiries        GuidanceInquiry[]
+  riskFlags        GuidanceRiskFlag[]
+  evidenceFiles    GuidanceEvidenceFile[]
+  subscription     GuidanceSubscription?
+  billingPeriods   GuidanceBillingPeriod[]
+  privateGrant     GuidanceAccessGrant?
+  subscriptionRequests GuidanceSubscriptionRequest[]
 
   @@index([userId, status])
   @@index([trackId, status])
@@ -3641,6 +4020,8 @@ model GuidanceEnrollmentPayment {
   amount         Decimal                         @db.Decimal(10, 2)
   status         GuidanceEnrollmentPaymentStatus @default(PENDING)
   idempotencyKey String                          @unique
+  billingPeriodId String? @unique @db.Uuid
+  billingPeriod GuidanceBillingPeriod? @relation(fields: [billingPeriodId], references: [id], onDelete: Restrict)
   createdAt      DateTime                        @default(now())
   updatedAt      DateTime                        @updatedAt
 
@@ -3689,6 +4070,7 @@ model GuidanceCreditLedger {
   balance     GuidanceEntitlementBalance @relation(fields: [balanceId], references: [id], onDelete: Restrict)
   reservation GuidanceCreditLedger?      @relation("GuidanceLedgerReservation", fields: [reservationId], references: [id], onDelete: Restrict)
   settlements GuidanceCreditLedger[]     @relation("GuidanceLedgerReservation")
+  session     GuidanceSession?           @relation("GuidanceSessionReservation")
   actor       User?                      @relation("GuidanceLedgerActor", fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([enrollmentId, createdAt])
@@ -3716,6 +4098,7 @@ model GuidanceWaitlistEntry {
 }
 
 // ============================================================================
+
 // قاعدة المعرفة لمساعد الدعم (المرحلة 3B) — إضافية بالكامل، لا تمسّ أي جدول قائم
 // ============================================================================
 // المبادئ: معرفة عامة معتمدة فقط (لا بيانات حسابات)، هوية الموضوع (key, locale)،
@@ -3844,6 +4227,676 @@ model KnowledgeAuditEvent {
   @@index([entryId, createdAt])
   @@index([action, createdAt])
   @@map("knowledge_audit_events")
+}
+
+// ═══════════════════════ «إرشاد إترا» — المرشدون والمطابقة والتعيين ═══════════════════════
+//
+// مكتوب يدوياً في SQL الهجرة:
+//   guidance_mentor_assignments_one_active — تعيين نشط واحد لكل اشتراك
+//   CHECK guidance_mentor_assignments_ended — الإنهاء بتاريخ وسبب معاً
+//   CHECK guidance_mentors_capacity         — السعة ١–٦٠
+
+enum GuidanceMentorStatus {
+  ACTIVE
+  PAUSED
+  RETIRED
+}
+
+enum GuidanceAssignmentStatus {
+  ACTIVE
+  ENDED
+}
+
+/// مرشد في الإرشاد — ملف مستقل عن مرشدي المعسكرات (MentorProfile).
+model GuidanceMentor {
+  id          String                @id @default(uuid()) @db.Uuid
+  userId      String                @unique @db.Uuid
+  status      GuidanceMentorStatus  @default(ACTIVE)
+  /// المجالات التي يرشد فيها (شرط أهلية: مجال مسار الطالب).
+  families    GuidanceTrackFamily[]
+  /// أقصى اشتراكات قائمة يتابعها معاً.
+  maxActive   Int
+  /// Admin-verified scope, language, level and current availability; null means unverified.
+  eligibility Json?
+  bio         String?
+  createdById String                @db.Uuid
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+
+  user        User                       @relation("GuidanceMentorUser", fields: [userId], references: [id], onDelete: Restrict)
+  createdBy   User                       @relation("GuidanceMentorCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  tracks      GuidanceMentorTrack[]
+  assignments GuidanceMentorAssignment[]
+  slots       GuidanceMentorSlot[]
+  sessions    GuidanceSession[]
+
+  @@index([status])
+  @@map("guidance_mentors")
+}
+
+/// المسارات المؤهَّل لها تحديداً — شرط أهلية إلزامي قبل ترتيب الترشيحات.
+model GuidanceMentorTrack {
+  mentorId String @db.Uuid
+  trackId  String @db.Uuid
+  maxActive Int?
+
+  mentor GuidanceMentor @relation(fields: [mentorId], references: [id], onDelete: Cascade)
+  track  GuidanceTrack  @relation(fields: [trackId], references: [id], onDelete: Restrict)
+
+  @@id([mentorId, trackId])
+  @@index([trackId])
+  @@map("guidance_mentor_tracks")
+}
+
+/// تعيين مرشد لاشتراك. التغيير يُنهي السابق بسببه ويبدأ جديداً — التاريخ كله يبقى.
+model GuidanceMentorAssignment {
+  id           String                   @id @default(uuid()) @db.Uuid
+  enrollmentId String                   @db.Uuid
+  mentorId     String                   @db.Uuid
+  status       GuidanceAssignmentStatus @default(ACTIVE)
+  reason       String
+  assignedById String                   @db.Uuid
+  startedAt    DateTime                 @default(now())
+  endedAt      DateTime?
+  endReason    String?
+  endedById    String?                  @db.Uuid
+
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  mentor     GuidanceMentor     @relation(fields: [mentorId], references: [id], onDelete: Restrict)
+  assignedBy User               @relation("GuidanceAssignmentAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+  endedBy    User?              @relation("GuidanceAssignmentEnder", fields: [endedById], references: [id], onDelete: SetNull)
+
+  @@index([mentorId, status])
+  @@index([enrollmentId, startedAt])
+  @@map("guidance_mentor_assignments")
+}
+
+// ═══════════════════════ «إرشاد إترا» — مواعيد المرشد وجلسات الباقة ═══════════════════════
+//
+// مكتوب يدوياً في SQL الهجرة:
+//   guidance_sessions_slot_taken     — جلسة واحدة تشغل الموعد (محجوزة أو مُنجزة)
+//   guidance_sessions_one_open       — حجز مفتوح واحد لكل اشتراك
+//   CHECK guidance_mentor_slots_minutes / _span — المدة ٣٠/٤٥/٦٠ وتطابق البداية والنهاية
+//   CHECK guidance_sessions_completed_summary   — المكتملة بملخّص وخطوة تالية
+//   CHECK guidance_sessions_outcome_marked      — المآل بتاريخه، والمحجوزة بلا مآل
+
+enum GuidanceSessionPurpose {
+  DIAGNOSIS
+  FOLLOW_UP
+}
+
+enum GuidanceSessionStatus {
+  BOOKED
+  COMPLETED
+  CANCELLED
+  LATE_CANCELLED
+  CANCELLED_BY_STAFF
+  STUDENT_NO_SHOW
+  MENTOR_NO_SHOW
+}
+
+/// موعد يفتحه مرشد الإرشاد لطلابه المعيَّنين.
+model GuidanceMentorSlot {
+  id           String    @id @default(uuid()) @db.Uuid
+  mentorId     String    @db.Uuid
+  startAt      DateTime
+  endAt        DateTime
+  minutes      Int
+  meetingUrl   String
+  createdById  String    @db.Uuid
+  cancelledAt  DateTime?
+  cancelReason String?
+  createdAt    DateTime  @default(now())
+
+  mentor    GuidanceMentor    @relation(fields: [mentorId], references: [id], onDelete: Restrict)
+  createdBy User              @relation("GuidanceMentorSlotCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  sessions  GuidanceSession[]
+
+  @@index([mentorId, startAt])
+  @@index([startAt, cancelledAt])
+  @@map("guidance_mentor_slots")
+}
+
+/// جلسة من رصيد الباقة. الحجز قيد RESERVE في الدفتر، ويُغلق باستهلاك أو تحرير مرة واحدة.
+model GuidanceSession {
+  id              String                 @id @default(uuid()) @db.Uuid
+  enrollmentId    String                 @db.Uuid
+  mentorId        String                 @db.Uuid
+  slotId          String                 @db.Uuid
+  purpose         GuidanceSessionPurpose
+  status          GuidanceSessionStatus  @default(BOOKED)
+  startAt         DateTime
+  endAt           DateTime
+  agenda          String
+  reservationId   String                 @unique @db.Uuid
+  rescheduleCount Int                    @default(0)
+  /// يراهما الطالب.
+  summary         String?
+  nextSteps       String?
+  /// للفريق وحده.
+  internalNotes   String?
+  outcomeAt       DateTime?
+  outcomeById     String?                @db.Uuid
+  cancelledAt     DateTime?
+  cancelReason    String?
+  cancelledById   String?                @db.Uuid
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  enrollment  GuidanceEnrollment   @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  mentor      GuidanceMentor       @relation(fields: [mentorId], references: [id], onDelete: Restrict)
+  slot        GuidanceMentorSlot   @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  reservation GuidanceCreditLedger @relation("GuidanceSessionReservation", fields: [reservationId], references: [id], onDelete: Restrict)
+  outcomeBy   User?                @relation("GuidanceSessionOutcomeBy", fields: [outcomeById], references: [id], onDelete: SetNull)
+  cancelledBy User?                @relation("GuidanceSessionCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  defenseOf   GuidanceProject[]
+
+  @@index([enrollmentId, startAt])
+  @@index([mentorId, startAt])
+  @@index([status, startAt])
+  @@map("guidance_sessions")
+}
+
+// ═══════════════════════ «إرشاد إترا» — التسليمات والمراجعة والخطة ═══════════════════════
+//
+// مكتوب يدوياً في SQL الهجرة:
+//   guidance_submissions_baseline_attempt  — محاولة فريدة لكل تحدٍّ أساسي في الاشتراك
+//   guidance_submissions_one_pending       — تسليم واحد ينتظر المراجعة لكل نوع ومرحلة
+//   guidance_plans_one_active / _one_open  — خطة معتمدة واحدة، ومسودة/مقترحة واحدة
+//   TRIGGER guidance_submissions_immutable — الدليل لا يُعدَّل بعد الإرسال (AC-06)
+//   TRIGGER guidance_plan_items_frozen     — بنود الخطة تُحرَّر في المسودة وحدها
+
+enum GuidanceSubmissionKind {
+  BASELINE
+  MILESTONE
+  PROJECT_DESIGN
+  PROJECT
+}
+
+enum GuidanceSubmissionStatus {
+  SUBMITTED
+  REVIEWED
+}
+
+enum GuidanceReviewDecision {
+  ASSESSED
+  PASSED
+  CHANGES_REQUESTED
+}
+
+enum GuidancePlanStatus {
+  DRAFT
+  PROPOSED
+  ACTIVE
+  SUPERSEDED
+}
+
+/// تسليم دليل — لا يُعدَّل بعد الإرسال؛ الإعادة محاولة جديدة.
+model GuidanceSubmission {
+  reviewDueAt DateTime?
+  reviewSlaSnapshot Json?
+  id            String                   @id @default(uuid()) @db.Uuid
+  enrollmentId  String                   @db.Uuid
+  kind          GuidanceSubmissionKind
+  challengeId   String?                  @db.Uuid
+  milestoneId   String?                  @db.Uuid
+  /// لتسليمَي المشروع النهائي (التصميم والتنفيذ).
+  projectId     String?                  @db.Uuid
+  attempt       Int
+  /// [{ type, url, commitSha?, note? }]
+  evidence      Json
+  note          String?
+  status        GuidanceSubmissionStatus @default(SUBMITTED)
+  submittedById String                   @db.Uuid
+  submittedAt   DateTime                 @default(now())
+
+  enrollment  GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  challenge   GuidanceChallenge? @relation(fields: [challengeId], references: [id], onDelete: Restrict)
+  milestone   GuidanceMilestone? @relation(fields: [milestoneId], references: [id], onDelete: Restrict)
+  project     GuidanceProject?   @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  submittedBy User               @relation("GuidanceSubmissionAuthor", fields: [submittedById], references: [id], onDelete: Restrict)
+  review      GuidanceReview?
+  skillEvidence GuidanceSkillEvidence[]
+  files         GuidanceEvidenceFile[]
+
+  @@index([enrollmentId, kind, submittedAt])
+  @@index([status, submittedAt])
+  @@map("guidance_submissions")
+}
+
+/// مراجعة واحدة لكل تسليم: درجات المعايير، والقرار، وما يراه الطالب وما لا يراه.
+model GuidanceReview {
+  id            String                 @id @default(uuid()) @db.Uuid
+  submissionId  String                 @unique @db.Uuid
+  reviewerId    String                 @db.Uuid
+  decision      GuidanceReviewDecision
+  /// [{ criterionId, title, weight, isCritical, level, note? }]
+  scores        Json
+  scorePercent  Int?
+  criticalMet   Boolean?
+  /// للتحدي الأساسي: مستوى البداية المعتمد.
+  startLevelKey String?
+  feedback      String
+  internalNotes String?
+  /// الموعد المتفق عليه لإعادة التسليم (طلب تعديل).
+  dueAt         DateTime?
+  createdAt     DateTime               @default(now())
+
+  submission GuidanceSubmission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  reviewer   User               @relation("GuidanceReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  skillEvidence GuidanceSkillEvidence[]
+  appeals       GuidanceReviewAppeal[]
+
+  @@index([reviewerId, createdAt])
+  @@map("guidance_reviews")
+}
+
+/// خطة الطالب: إصدارات متتالية، المعتمد منها واحد. لا تتغيّر بتغيّر المسار المنشور (AC-05).
+model GuidancePlan {
+  id            String             @id @default(uuid()) @db.Uuid
+  enrollmentId  String             @db.Uuid
+  version       Int
+  /// يزيد مع كل حفظ — التزامن المتفائل بين المرشد والطالب.
+  revision      Int                @default(0)
+  status        GuidancePlanStatus @default(DRAFT)
+  startLevelKey String
+  summary       String             @default("")
+  /// سبب الإصدار بعد خطة معتمدة — يراه الطالب.
+  reason        String?
+  /// آخر ما طلب الطالب تغييره.
+  changeRequest String?
+  createdById   String             @db.Uuid
+  proposedAt    DateTime?
+  approvedAt    DateTime?
+  supersededAt  DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  createdBy  User               @relation("GuidancePlanAuthor", fields: [createdById], references: [id], onDelete: Restrict)
+  items      GuidancePlanItem[]
+
+  @@unique([enrollmentId, version])
+  @@map("guidance_plans")
+}
+
+/// بند الخطة: مرحلة من إصدار مسار الطالب، بلقطة عنوانها وساعاتها.
+model GuidancePlanItem {
+  id             String  @id @default(uuid()) @db.Uuid
+  planId         String  @db.Uuid
+  milestoneId    String  @db.Uuid
+  position       Int
+  title          String
+  estimatedHours Int
+  isRequired     Boolean
+  targetWeek     Int?
+  note           String?
+
+  plan      GuidancePlan      @relation(fields: [planId], references: [id], onDelete: Cascade)
+  milestone GuidanceMilestone @relation(fields: [milestoneId], references: [id], onDelete: Restrict)
+
+  @@unique([planId, position])
+  @@unique([planId, milestoneId])
+  @@map("guidance_plan_items")
+}
+
+// ═══════════════════════ «إرشاد إترا» — تقدّم المراحل والأدلة والاعتراض ═══════════════════════
+//
+// مكتوب يدوياً في SQL الهجرة:
+//   guidance_review_appeals_one_open       — اعتراض مفتوح واحد لكل مراجعة
+//   CHECK guidance_milestone_progress_attempts — المستعمل ≤ المسموح، والكل ≥ ٠
+//   CHECK guidance_milestone_progress_passed   — المجتازة بتاريخ اجتيازها
+//   TRIGGER guidance_progress_events_append_only — سجلّ الانتقالات للإضافة فقط
+
+enum GuidanceMilestoneStatus {
+  LOCKED
+  AVAILABLE
+  IN_PROGRESS
+  SUBMITTED
+  UNDER_REVIEW
+  CHANGES_REQUESTED
+  PASSED
+}
+
+enum GuidanceAppealStatus {
+  OPEN
+  UPHELD
+  OVERTURNED
+}
+
+/// حالة مرحلة في اشتراك طالب — مستقلة عن التسليمات ومحاولاتها (§17).
+model GuidanceMilestoneProgress {
+  id              String                  @id @default(uuid()) @db.Uuid
+  enrollmentId    String                  @db.Uuid
+  milestoneId     String                  @db.Uuid
+  /// ترتيبها في الخطة المعتمدة.
+  position        Int
+  /// ضمن الخطة المعتمدة الآن؛ المرحلة التي أُزيلت بتعديل الخطة تبقى بتاريخها.
+  inPlan          Boolean                 @default(true)
+  status          GuidanceMilestoneStatus @default(LOCKED)
+  attemptsAllowed Int                     @default(3)
+  attemptsUsed    Int                     @default(0)
+  startedAt       DateTime?
+  passedAt        DateTime?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  enrollment GuidanceEnrollment      @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  milestone  GuidanceMilestone       @relation(fields: [milestoneId], references: [id], onDelete: Restrict)
+  events     GuidanceProgressEvent[]
+
+  @@unique([enrollmentId, milestoneId])
+  @@index([enrollmentId, position])
+  @@index([status])
+  @@map("guidance_milestone_progress")
+}
+
+/// سجلّ انتقالات المرحلة — للإضافة فقط، لا يعتمد على المتصفح (§17).
+model GuidanceProgressEvent {
+  id         String                   @id @default(uuid()) @db.Uuid
+  progressId String                   @db.Uuid
+  fromStatus GuidanceMilestoneStatus?
+  toStatus   GuidanceMilestoneStatus
+  kind       String
+  actorId    String?                  @db.Uuid
+  note       String?
+  createdAt  DateTime                 @default(now())
+
+  progress GuidanceMilestoneProgress @relation(fields: [progressId], references: [id], onDelete: Restrict)
+  actor    User?                     @relation("GuidanceProgressActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([progressId, createdAt])
+  @@map("guidance_progress_events")
+}
+
+/// دليل مهارة: لا ترتفع مهارة بلا تسليم مُراجَع يسندها (AC-07).
+model GuidanceSkillEvidence {
+  id           String   @id @default(uuid()) @db.Uuid
+  enrollmentId String   @db.Uuid
+  skillId      String   @db.Uuid
+  submissionId String   @db.Uuid
+  reviewId     String   @db.Uuid
+  level        Int
+  createdAt    DateTime @default(now())
+
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  skill      GuidanceSkill      @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  submission GuidanceSubmission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  review     GuidanceReview     @relation(fields: [reviewId], references: [id], onDelete: Restrict)
+
+  @@unique([submissionId, skillId])
+  @@index([enrollmentId, skillId])
+  @@map("guidance_skill_evidence")
+}
+
+/// اعتراض الطالب على مراجعة — يبتّ فيه مالك المسار (الأدمن).
+model GuidanceReviewAppeal {
+  id           String               @id @default(uuid()) @db.Uuid
+  reviewId     String               @db.Uuid
+  enrollmentId String               @db.Uuid
+  reason       String
+  status       GuidanceAppealStatus @default(OPEN)
+  resolution   String?
+  resolvedById String?              @db.Uuid
+  resolvedAt   DateTime?
+  createdAt    DateTime             @default(now())
+
+  review     GuidanceReview     @relation(fields: [reviewId], references: [id], onDelete: Restrict)
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  resolvedBy User?              @relation("GuidanceAppealResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([reviewId])
+  @@map("guidance_review_appeals")
+}
+
+enum GuidanceProjectStatus {
+  ASSIGNED
+  DESIGN_REVIEW
+  DESIGN_CHANGES
+  BUILDING
+  REVIEW
+  CHANGES_REQUESTED
+  DEFENSE
+  PASSED
+}
+
+/// المشروع النهائي للاشتراك (§20): سيناريو يحدّده المرشد وRubric من إصدار مسار الطالب.
+/// تسليماته في guidance_submissions بنوعَي PROJECT_DESIGN وPROJECT.
+model GuidanceProject {
+  id               String                 @id @default(uuid()) @db.Uuid
+  enrollmentId     String                 @unique @db.Uuid
+  title            String
+  brief            String
+  deliverables     String
+  rubricId         String                 @db.Uuid
+  evidenceTypes    GuidanceEvidenceType[]
+  /// لقطة من استحقاق الباقة وقت الإسناد: بوابة تصميم قبل التنفيذ، ودفاع بعده.
+  requiresDesign   Boolean                @default(false)
+  requiresDefense  Boolean                @default(false)
+  status           GuidanceProjectStatus  @default(ASSIGNED)
+  dueAt            DateTime?
+  assignedById     String                 @db.Uuid
+  /// قبول التنفيذ — قبل الدفاع إن وُجد.
+  acceptedAt       DateTime?
+  defenseSessionId String?                @db.Uuid
+  /// دليل الفهم ونتيجة المناقشة — يراه الطالب ويدخل تقريره.
+  defenseNotes     String?
+  defenseAt        DateTime?
+  defenseById      String?                @db.Uuid
+  passedAt         DateTime?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+
+  enrollment     GuidanceEnrollment   @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  rubric         GuidanceRubric       @relation(fields: [rubricId], references: [id], onDelete: Restrict)
+  assignedBy     User                 @relation("GuidanceProjectAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+  defenseBy      User?                @relation("GuidanceProjectDefenseReviewer", fields: [defenseById], references: [id], onDelete: Restrict)
+  defenseSession GuidanceSession?     @relation(fields: [defenseSessionId], references: [id], onDelete: Restrict)
+  submissions    GuidanceSubmission[]
+
+  @@index([status])
+  @@map("guidance_projects")
+}
+
+enum GuidanceCertificateKind {
+  GUIDANCE
+  SPRINT
+}
+
+/// التقييم الختامي (§21): يسجّله المرشد المعيَّن مرة واحدة، وبه تكتمل شروط التخرج.
+model GuidanceFinalAssessment {
+  id                String   @id @default(uuid()) @db.Uuid
+  enrollmentId      String   @unique @db.Uuid
+  assessorId        String   @db.Uuid
+  summary           String
+  developmentPoints String
+  /// أسئلة التحقق من الفهم ونتيجتها — تُغني عنها نتيجة الدفاع.
+  verification      String?
+  /// الاستعداد المهني والتوصية التالية — لباقة Ultimate.
+  readiness         String?
+  recommendation    String?
+  createdAt         DateTime @default(now())
+
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  assessor   User               @relation("GuidanceFinalAssessor", fields: [assessorId], references: [id], onDelete: Restrict)
+
+  @@map("guidance_final_assessments")
+}
+
+/// شهادة الإتمام: رقمها ورمز تحققها لا يُحرَّران ولا يُعاد استعمالهما — الإلغاء وسمٌ لا حذف.
+model GuidanceCertificate {
+  id           String                  @id @default(uuid()) @db.Uuid
+  enrollmentId String                  @unique @db.Uuid
+  /// EG-<السنة>-<تسلسل> من guidance_certificate_number_seq.
+  number       String                  @unique
+  verifyCode   String                  @unique
+  kind         GuidanceCertificateKind
+  /// لقطات وقت الإصدار: تغيير اسم الطالب أو المسار لاحقاً لا يغيّر الشهادة.
+  holderName   String
+  trackTitle   String
+  packageName  String
+  issuedAt     DateTime                @default(now())
+  revokedAt    DateTime?
+  revokedById  String?                 @db.Uuid
+  revokeReason String?
+
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  revokedBy  User?              @relation("GuidanceCertificateRevoker", fields: [revokedById], references: [id], onDelete: Restrict)
+
+  @@index([issuedAt])
+  @@map("guidance_certificates")
+}
+
+enum GuidanceInquiryStatus {
+  WAITING_MENTOR
+  WAITING_STUDENT
+  ANSWERED
+  CLOSED
+}
+
+enum GuidanceInquiryMessageKind {
+  QUESTION
+  REPLY
+  INFO_REQUEST
+  FOLLOW_UP
+}
+
+/// سؤال الطالب لمرشده (§32) بعدّاد مستوى الخدمة: يعمل بساعات العمل ما دام السؤال عند المرشد.
+model GuidanceInquiry {
+  id                   String                @id @default(uuid()) @db.Uuid
+  enrollmentId         String                @db.Uuid
+  /// المرحلة التي يخصّها السؤال — إلزامية ما لم تشمل الباقة المراسلة المباشرة.
+  milestoneId          String?               @db.Uuid
+  subject              String
+  status               GuidanceInquiryStatus @default(WAITING_MENTOR)
+  /// لقطة مهلة الباقة وقت السؤال — تغيير الباقات لاحقاً لا يغيّر مهلة سؤال قائم.
+  slaMinutes           Int
+  businessCalendar     Json?
+  /// متى وصل السؤال إلى المرشد في الدورة الحالية؛ null والعدّاد متوقف.
+  cycleStartedAt       DateTime?
+  /// دقائق العمل المنقضية في الدورة الحالية قبل آخر توقف.
+  cycleElapsedMinutes  Int                   @default(0)
+  firstReplyAt         DateTime?
+  firstResponseMinutes Int?
+  escalatedAt          DateTime?
+  breachedAt           DateTime?
+  closedAt             DateTime?
+  closedById           String?               @db.Uuid
+  createdById          String                @db.Uuid
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+
+  enrollment GuidanceEnrollment       @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  milestone  GuidanceMilestone?       @relation(fields: [milestoneId], references: [id], onDelete: Restrict)
+  createdBy  User                     @relation("GuidanceInquiryAuthor", fields: [createdById], references: [id], onDelete: Restrict)
+  closedBy   User?                    @relation("GuidanceInquiryCloser", fields: [closedById], references: [id], onDelete: Restrict)
+  messages   GuidanceInquiryMessage[]
+
+  @@index([enrollmentId, createdAt])
+  @@index([status, cycleStartedAt])
+  @@map("guidance_inquiries")
+}
+
+/// رسائل السؤال — للإضافة فقط: لا تُعدَّل ولا تُحذف بعد إرسالها.
+model GuidanceInquiryMessage {
+  id        String                     @id @default(uuid()) @db.Uuid
+  inquiryId String                     @db.Uuid
+  authorId  String                     @db.Uuid
+  kind      GuidanceInquiryMessageKind
+  body      String
+  createdAt DateTime                   @default(now())
+
+  inquiry GuidanceInquiry @relation(fields: [inquiryId], references: [id], onDelete: Restrict)
+  author  User            @relation("GuidanceInquiryMessageAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([inquiryId, createdAt])
+  @@map("guidance_inquiry_messages")
+}
+
+enum GuidanceRiskType {
+  INACTIVITY
+  FAILED_ATTEMPTS
+  MISSED_SESSIONS
+  RUSHED_WEAK_EVIDENCE
+  PROJECT_LATE
+}
+
+enum GuidanceRiskSeverity {
+  ATTENTION
+  HIGH
+}
+
+enum GuidanceRiskStatus {
+  OPEN
+  RESOLVED
+}
+
+enum GuidanceRiskIntervention {
+  REMINDER
+  SIMPLER_TASK
+  PREREQUISITE_REVIEW
+  PLAN_ADJUSTMENT
+  SESSION
+  OTHER
+}
+
+/// تنبيه تعثّر (§33): إشارة للفريق لا حكم على الطالب. مالك الإجراء مرشد الاشتراك المعيَّن
+/// (والمشرف إن لم يُعيَّن)، ويُغلق بتوثيق التدخّل.
+model GuidanceRiskFlag {
+  id             String                    @id @default(uuid()) @db.Uuid
+  enrollmentId   String                    @db.Uuid
+  type           GuidanceRiskType
+  severity       GuidanceRiskSeverity
+  status         GuidanceRiskStatus        @default(OPEN)
+  reason         String
+  /// [{ label, value }] — ما بُني عليه التنبيه.
+  evidence       Json
+  /// مفتاح الحدث الذي ولّد التنبيه: لا يُولَّد تنبيه ثانٍ للحدث نفسه ولو أُغلق الأول.
+  dedupeKey      String
+  followUpAt     DateTime
+  followUpNote   String?
+  intervention   GuidanceRiskIntervention?
+  resolutionNote String?
+  resolvedById   String?                   @db.Uuid
+  resolvedAt     DateTime?
+  createdAt      DateTime                  @default(now())
+  updatedAt      DateTime                  @updatedAt
+
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  resolvedBy User?              @relation("GuidanceRiskResolver", fields: [resolvedById], references: [id], onDelete: Restrict)
+
+  @@unique([enrollmentId, dedupeKey])
+  @@index([status, severity])
+  @@index([enrollmentId, status])
+  @@map("guidance_risk_flags")
+}
+
+/// ملف دليل مرفوع (§18): خاصّ بالاشتراك، يُحفظ في القاعدة ولا رابط عاماً له. قبل دخوله
+/// تسليماً يراه صاحبه وحده ويُحذف إن بقي يوماً بلا تسليم؛ وبعده يثبت مع التسليم فلا يُعدَّل
+/// ولا يُحذف (مُشغّل guidance_evidence_files_frozen).
+model GuidanceEvidenceFile {
+  id           String    @id @default(uuid()) @db.Uuid
+  enrollmentId String    @db.Uuid
+  uploadedById String    @db.Uuid
+  fileName     String
+  /// مستنتج من محتوى الملف لا من ادّعاء المتصفح.
+  contentType  String
+  size         Int
+  sha256       String
+  data         Bytes
+  submissionId String?   @db.Uuid
+  attachedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  enrollment GuidanceEnrollment  @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  uploadedBy User                @relation("GuidanceEvidenceUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  submission GuidanceSubmission? @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+
+  @@index([enrollmentId, submissionId])
+  @@index([submissionId])
+  @@index([createdAt])
+  @@map("guidance_evidence_files")
 }
 
 // Student rewards ledger. Existing mentor Wallet remains independent.

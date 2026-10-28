@@ -7,11 +7,14 @@ import { BackendError, backendErrorMessage, backendGet, backendPost } from '../.
 import { loginPath } from '../../lib/guidanceAssessment'
 import {
   entitlementLine,
+  labPolicyConsentKey,
   newCheckoutKey,
   paymentOutcome,
+  planPrice,
+  planRequiresLabPolicy,
   priceLabel,
   seatLabel,
-  weeksLabel,
+  billingLabel,
   type CheckoutResult,
   type PlansView,
 } from '../../lib/guidancePlans'
@@ -30,6 +33,8 @@ const EMPTY_PLANS: PlansView = { packages: [], tracks: [] }
 export function GuidancePlansPage() {
   const plans = useBackendResource<PlansView>({
     path: '/guidance/plans',
+    // Optional identity: backendGet still sends an existing JWT with auth=false.
+    // Anonymous OPEN catalogs work; the server scopes private results to grants.
     auth: false,
     initial: EMPTY_PLANS,
     isEmpty: (v) => v.packages.length === 0,
@@ -42,6 +47,7 @@ export function GuidancePlansPage() {
   const [notice, setNotice] = useState<string | null>(null)
   // مفتاح منع التكرار لكل محاولة شراء — نقرتان على «اشترك» دفعة واحدة.
   const [checkoutKey, setCheckoutKey] = useState(newCheckoutKey)
+  const [acceptedLabPolicy, setAcceptedLabPolicy] = useState<string | null>(null)
 
   const unavailable = plans.status === 'error' && plans.errorStatus === 404
   const view = plans.data
@@ -49,6 +55,13 @@ export function GuidancePlansPage() {
 
   async function subscribe(packageId: string) {
     if (!track) return setError('اختر المسار أولاً')
+    const pkg = view.packages.find((p) => p.id === packageId)
+    if (!pkg) return setError('الباقة غير متاحة؛ حدّث الصفحة')
+    const requiresPolicy = planRequiresLabPolicy(pkg.trackOffers?.[track.id] ?? pkg)
+    const policy = view.labPolicy
+    if (requiresPolicy && (!policy || acceptedLabPolicy !== labPolicyConsentKey(packageId, track.id, policy.version))) {
+      return setError('اقرأ حدود تنفيذ اللابات ووافق عليها قبل بدء الدفع')
+    }
     setBusy(packageId)
     setError(null)
     setNotice(null)
@@ -57,6 +70,7 @@ export function GuidancePlansPage() {
         packageId,
         trackId: track.id,
         checkoutKey,
+        ...(requiresPolicy && policy ? { labPolicyVersion: policy.version } : {}),
       })
       window.location.assign(result.paymentUrl)
     } catch (err) {
@@ -92,7 +106,7 @@ export function GuidancePlansPage() {
               <p className="guidance-index">إرشاد إترا · الباقات</p>
               <h1>اختر الباقة التي تناسب هدفك ووقتك</h1>
               <p>
-                الباقات الثلاث بأساس واحد: تقييم وخطة ومرشد يراجع عملك. تزيد كثافة الإرشاد ونطاق التطبيق والمخرج كلما
+                الباقات المتاحة بأساس واحد: تقييم وخطة ومرشد يراجع عملك. تزيد كثافة الإرشاد ونطاق التطبيق والمخرج كلما
                 صعدت. لا تبدأ مدة باقتك قبل اعتماد خطتك.
               </p>
               <div className="guidance-hero__actions">
@@ -144,6 +158,13 @@ export function GuidancePlansPage() {
                   {view.packages.map((pkg) => {
                     const full = track?.seats === 'FULL'
                     const canAct = session === 'in' && Boolean(track) && busy === null
+                    const chosenOffer = track ? pkg.trackOffers?.[track.id] : undefined
+                    const requiresPolicy = planRequiresLabPolicy(chosenOffer ?? pkg)
+                    const policy = view.labPolicy
+                    const consentKey = policy && track ? labPolicyConsentKey(pkg.id, track.id, policy.version) : ''
+                    const policyAccepted = !requiresPolicy || (Boolean(consentKey) && acceptedLabPolicy === consentKey)
+                    // السعر بحسب مجال المسار المختار؛ وقبل الاختيار «يبدأ من» إن اختلف.
+                    const shown = planPrice(pkg, track?.id)
                     return (
                       <article className={`guidance-plan guidance-plan--${pkg.tier.toLowerCase()}`} key={pkg.id}>
                         <header className="guidance-plan__head">
@@ -154,19 +175,41 @@ export function GuidancePlansPage() {
                           {pkg.description ? <p>{pkg.description}</p> : null}
                         </header>
                         <p className="guidance-plan__price">
-                          <strong>{priceLabel(pkg.price)}</strong> <span>ريال · {weeksLabel(pkg.durationWeeks)}</span>
+                          {shown.from ? <span>يبدأ من</span> : null}
+                          <strong>{priceLabel(shown.amount)}</strong> <span>ريال · {billingLabel(pkg)}</span>
                         </p>
                         <p>{pkg.summary}</p>
+                        {pkg.billingModel === 'MONTHLY' ? <p className="guidance-note">اشتراك شهري بتجديد يدوي. انتهاء الشهر لا يعني إنهاء المسار أو استحقاق الشهادة. التجديد التلقائي غير متاح حالياً.</p> : null}
+                        {pkg.billingModel === 'MONTHLY' ? <p className="guidance-note">{pkg.creditRolloverPolicy === 'CARRY_OVER' ? 'الأرصدة غير المستخدمة تُرحّل عند التجديد.' : pkg.creditRolloverPolicy === 'EXPIRE_UNUSED' ? 'الأرصدة غير المستخدمة تنتهي بنهاية الدورة.' : 'سياسة الأرصدة غير المستخدمة لم تعتمد بعد؛ التجديد مع رصيد متبقٍ يتطلب حسمها.'}</p> : null}
                         <p className="guidance-plan__outcome"><span>المخرج</span>{pkg.outcome}</p>
                         <ul className="guidance-list">
-                          {pkg.entitlements.map((e) => <li key={e.key}>{entitlementLine(e)}</li>)}
+                          {(chosenOffer?.entitlements ?? pkg.entitlements).map((e) => <li key={e.key}>{entitlementLine(e)}</li>)}
                         </ul>
+                        {requiresPolicy && !full ? (
+                          policy ? (
+                            <div className="guidance-note">
+                              <details>
+                                <summary>{policy.title}</summary>
+                                {policy.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+                              </details>
+                              <label className="guidance-choice">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(consentKey) && acceptedLabPolicy === consentKey}
+                                  disabled={!track || session !== 'in' || busy !== null}
+                                  onChange={(event) => setAcceptedLabPolicy(event.target.checked ? consentKey : null)}
+                                />
+                                <span>قرأت حدود تنفيذ اللابات، وأوافق على استخدام البيئات المحلية والخارجية الموضحة لهذه الباقة.</span>
+                              </label>
+                            </div>
+                          ) : <p className="guidance-alert" role="alert">تعذّر تحميل حدود تنفيذ اللابات. حدّث الصفحة قبل الاشتراك.</p>
+                        ) : null}
                         {full ? (
                           <Button variant="secondary" disabled={!canAct} onClick={() => joinWaitlist(pkg.id)}>
                             {busy === pkg.id ? 'جارٍ الإضافة…' : 'انضم لقائمة الانتظار'}
                           </Button>
                         ) : (
-                          <Button variant="primary" disabled={!canAct} onClick={() => subscribe(pkg.id)}>
+                          <Button variant="primary" disabled={!canAct || !policyAccepted} onClick={() => subscribe(pkg.id)}>
                             {busy === pkg.id ? 'جارٍ فتح الدفع…' : `اشترك في ${pkg.name}`}
                           </Button>
                         )}
@@ -247,7 +290,7 @@ function CheckoutResult() {
     return (
       <section className="guidance-section" role="status">
         <h2>تأكّد اشتراكك</h2>
-        <p>نعيّن لك مرشداً الآن، وستجد حالة اشتراكك ورصيد باقتك في صفحة «إرشادي». لا تبدأ مدة باقتك قبل اعتماد خطتك.</p>
+        <p>راجع حالة اشتراكك ورصيد باقتك في صفحة «إرشادي». في الاشتراك الأول تبدأ المدة عند اعتماد خطتك؛ التجديد يحفظ تقدّمك وخطتك الحالية.</p>
         <div className="guidance-hero__actions">
           <Button variant="primary" to="/student/guidance">افتح «إرشادي»</Button>
           <Button variant="ghost" to="/student/invoices">فواتيري</Button>
@@ -259,7 +302,7 @@ function CheckoutResult() {
     return (
       <section className="guidance-section" role="status">
         <h2>لم يكتمل الدفع</h2>
-        <p>لم يُخصم منك شيء لهذا الاشتراك، وعاد المقعد متاحاً. يمكنك المحاولة مجدداً.</p>
+        <p>لم يتأكد تفعيل الاشتراك بهذه الدفعة. راجع حالتها وفواتيرك قبل بدء محاولة أخرى؛ إن ظهر خصم في حسابك تواصل مع الدعم بمرجع الدفع.</p>
         <div className="guidance-hero__actions">
           <Button variant="primary" to="/guidance/plans">العودة للباقات</Button>
         </div>

@@ -48,6 +48,8 @@ export const LIFECYCLE_TEMPLATE_KINDS = [
   'payment_refunded',
   'mentor_digest',
   'admin_alert',
+  'guidance_update',
+  'guidance_nudge',
 ] as const;
 
 export type LifecycleTemplateKind = (typeof LIFECYCLE_TEMPLATE_KINDS)[number];
@@ -75,6 +77,14 @@ type Copy = {
 };
 
 const MAX_TEXT = 300;
+
+/** وجهة بريد الإرشاد: داخل صفحات الإرشاد وحدها — وإلا فبطاقة «إرشادي». */
+function guidancePath(data: Record<string, unknown>): string {
+  const path = typeof data.path === 'string' ? data.path : '';
+  // A lab review opens one owned attempt. No arbitrary query strings or external return URLs.
+  if (/^\/student\/guidance\/labs\?attemptId=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(path)) return path;
+  return /^\/(student\/guidance|guidance)(\/[A-Za-z0-9-]+)*$/.test(path) ? path : '/student/guidance';
+}
 
 function text(data: Record<string, unknown>, key: string, fallback = ''): string {
   const value = data[key];
@@ -382,6 +392,21 @@ function copyFor(kind: LifecycleTemplateKind, data: Record<string, unknown>): Co
         label: 'افتح سجل الرسائل',
         path: '/admin/lifecycle',
       };
+    // العنوان والنص هما إشعار الطالب داخل المنصة كما كُتب — لا صياغة ثانية تخالفه.
+    case 'guidance_update':
+    case 'guidance_nudge': {
+      const title = text(data, 'title', 'تحديث في إرشادك');
+      return {
+        // القالب يذيّل الموضوع باسم المنصة.
+        subject: `إرشادك — ${title}`,
+        title,
+        intro: text(data, 'message', 'افتح «إرشادي» لترى خطوتك التالية.'),
+        facts: [],
+        label: 'افتح إرشادي',
+        path: guidancePath(data),
+        reason: kind === 'guidance_nudge' ? 'تصلك لأنك مشترك في إرشاد إترا وفعّلت رسائل المتابعة.' : undefined,
+      };
+    }
   }
 }
 

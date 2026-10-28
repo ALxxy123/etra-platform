@@ -1,0 +1,46 @@
+.standalone-page {
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 0 35px 45px;
+  font-family: "Segoe UI", Tahoma, sans-serif;
+}
+.standalone-nav {
+  height: 83px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #5234b7;
+  font-size: 24px;
+  font-weight: 800;
+}
+.standalone-nav small {
+  font-size: 12px;
+  font-weight: 400;
+  color: #a497b9;
+  margin-right: 15px;
+}
+.standalone-local {
+  font-size: 11px;
+  font-weight: 400;
+  color: #9f8db8;
+  border: 1px solid #e2d9ee;
+  padding: 5px 12px;
+  border-radius: 7px;
+}
+@media (max-width: 760px) {
+  .standalone-page {
+    padding: 0 10px 25px;
+  }
+  .standalone-nav {
+    height: 60px;
+    font-size: 20px;
+  }
+  .standalone-nav small {
+    font-size: 10px;
+    margin-right: 8px;
+  }
+  .standalone-local {
+    font-size: 9px;
+    padding: 3px 6px;
+  }
+}

@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { configureDevelopmentSwagger } from './config/development-swagger';
 import { BRAND } from '@etra/constants';
 import cookieParser from 'cookie-parser';
 import express from 'express';
@@ -16,6 +16,7 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { createApiEdgeMiddleware } from './config/api-edge.middleware';
 import { configureRequestBodyParsing } from './config/request-body';
+import { labRuntimeAssets } from './config/lab-runtime-assets';
 import {
   CACHE_IMMUTABLE,
   CACHE_NO_STORE,
@@ -101,6 +102,22 @@ async function bootstrap(): Promise<void> {
     },
   );
   app.use(cookieParser());
+  app.use('/labs', labRuntimeAssets);
+  // WASM compilation only in the local SQL Worker, not in the LMS page/JS policy.
+  app.use(
+    '/labs/sql-worker.js',
+    (
+      _req: express.Request,
+      res: express.Response,
+      next: express.NextFunction,
+    ) => {
+      res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'",
+      );
+      next();
+    },
+  );
 
   // بديل `app.enableCors`: قائمة أصول صريحة، وبلا ترويسة Origin لا تُرسل أي
   // ترويسة CORS إطلاقاً. الشرح الكامل في `api-edge.middleware.ts`.
@@ -115,23 +132,14 @@ async function bootstrap(): Promise<void> {
   app.useGlobalFilters(new AllExceptionsFilter());
   app.useGlobalInterceptors(new TransformInterceptor());
 
-  if (process.env.NODE_ENV !== 'production') {
-    const config = new DocumentBuilder()
-      .setTitle('ETRA Platform API')
-      .setDescription('منصة إترا التعليمية — REST API')
-      .setVersion('1.0')
-      .addBearerAuth()
-      .build();
-    const document = SwaggerModule.createDocument(app, config);
-    SwaggerModule.setup('api/docs', app, document);
-  }
+  const swaggerAvailable = configureDevelopmentSwagger(app, process.env.NODE_ENV, logger);
 
   serveWebApp(app, logger);
 
   const port = Number(process.env.PORT ?? 4000);
   await app.listen(port);
   logger.log(`🚀 API running on http://localhost:${port}/api`);
-  if (process.env.NODE_ENV !== 'production') {
+  if (swaggerAvailable) {
     logger.log(`📚 Swagger on http://localhost:${port}/api/docs`);
   }
 }
@@ -153,7 +161,9 @@ function serveWebApp(
     resolve(__dirname, '../../../web/out'),
   ].filter((path): path is string => Boolean(path));
 
-  const webDist = candidates.find((path) => existsSync(join(path, 'index.html')));
+  const webDist = candidates.find((path) =>
+    existsSync(join(path, 'index.html')),
+  );
   if (!webDist) {
     logger.warn(
       'لم يُعثر على واجهة مُصدَّرة (apps/web/out) — سيعمل الـAPI وحده. ' +
@@ -207,7 +217,8 @@ function serveWebApp(
   // تُكتب **بلا امتداد**، و`express.static` يشتقّ نوع المحتوى من الامتداد —
   // فتُقدَّم `application/octet-stream`. وزواحف واتساب وتويتر وفيسبوك ترفض
   // حينها عرض الصورة، فتضيع معاينة الرابط كلها رغم صحّة الوسوم.
-  const METADATA_IMAGE_ROUTES = /^\/(opengraph-image|twitter-image|icon|apple-icon)$/;
+  const METADATA_IMAGE_ROUTES =
+    /^\/(opengraph-image|twitter-image|icon|apple-icon)$/;
 
   server.use(
     express.static(webDist, {
@@ -230,6 +241,8 @@ function serveWebApp(
         }
 
         if (path.endsWith('.html')) {
+          // The opaque runner keeps its dedicated policy from labRuntimeAssets.
+          if (path.endsWith('/labs/runner.html')) return;
           res.setHeader('Content-Security-Policy', htmlCsp);
           res.setHeader('Cache-Control', CACHE_REVALIDATE);
           return;
@@ -252,7 +265,10 @@ function serveWebApp(
     // تحت اسم الملف. السبب الكامل في `spa-fallback.ts`.
     if (isAssetPath(req.path)) {
       res.setHeader('Cache-Control', CACHE_NO_STORE);
-      return res.status(404).type('text/plain; charset=utf-8').send('Not Found');
+      return res
+        .status(404)
+        .type('text/plain; charset=utf-8')
+        .send('Not Found');
     }
 
     const requested = decodeURIComponent(req.path).replace(/^\/+/, '');
@@ -269,10 +285,7 @@ function serveWebApp(
     res.setHeader('Content-Security-Policy', htmlCsp);
     res.setHeader('Cache-Control', CACHE_REVALIDATE);
 
-    for (const candidate of [
-      join(target, 'index.html'),
-      `${target}.html`,
-    ]) {
+    for (const candidate of [join(target, 'index.html'), `${target}.html`]) {
       if (requested && existsSync(candidate) && statSync(candidate).isFile()) {
         // `cacheControl: false` يمنع express من كتابة `public, max-age=0`
         // فوق سياستنا أعلاه.
@@ -323,22 +336,33 @@ function injectMeta(html: string, meta: PageMeta): string {
   ];
   if (meta.image) {
     tags.push(`<meta property="og:image" content="${escapeAttr(meta.image)}">`);
-    tags.push(`<meta name="twitter:image" content="${escapeAttr(meta.image)}">`);
+    tags.push(
+      `<meta name="twitter:image" content="${escapeAttr(meta.image)}">`,
+    );
   }
   if (meta.jsonLd) tags.push(jsonLdScript(meta.jsonLd));
 
   return html
-    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(meta.title)}</title>`)
+    .replace(
+      /<title>[\s\S]*?<\/title>/i,
+      `<title>${escapeHtml(meta.title)}</title>`,
+    )
     .replace(/<meta\s+name="description"[^>]*>/gi, '')
     .replace('</head>', `${tags.join('')}</head>`);
 }
 
 function escapeAttr(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;');
 }
 
 function escapeHtml(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
 }
 
 void bootstrap();

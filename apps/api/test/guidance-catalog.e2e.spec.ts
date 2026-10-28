@@ -156,14 +156,16 @@ describeE2E('كتالوج الإرشاد (e2e)', () => {
   describe('تفعيل المفتاح', () => {
     it('الأدمن يفعّله من الإعدادات فتصبح الإتاحة true', async () => {
       await auth(http().patch('/api/settings/admin'), adminToken)
-        .send({ 'guidance.enabled': true })
+        .send({ 'guidance.service.enabled': true })
         .expect(200);
       const res = await http().get('/api/guidance-availability').expect(200);
-      expect(unwrap(res.body)).toEqual({ available: true });
+      expect(unwrap(res.body)).toEqual({ available: false });
+      const adminAvailability = await auth(http().get('/api/guidance-availability'), adminToken).expect(200);
+      expect(unwrap(adminAvailability.body)).toEqual({ available: true });
     });
 
     it('الطالب لا يبلغ الإدارة (403)، والزائر يحتاج مصادقة (401)', async () => {
-      await auth(http().get('/api/guidance/admin/tracks'), studentToken).expect(403);
+      await auth(http().get('/api/guidance/admin/tracks'), studentToken).expect(404);
       await http().get('/api/guidance/admin/tracks').expect(401);
     });
   });
@@ -233,6 +235,9 @@ describeE2E('كتالوج الإرشاد (e2e)', () => {
       const row = await prisma.guidanceTrackVersion.findUniqueOrThrow({ where: { id: v1 } });
       expect(row.status).toBe('PUBLISHED');
       expect(row.publishedAt).not.toBeNull();
+      await http().get('/api/guidance/tracks').expect(404);
+      await auth(http().put(`/api/guidance/admin/tracks/${row.trackId}/launch`), adminToken)
+        .send({ launchState: 'OPEN', emergencyDisabled: false, reason: 'اختبار إطلاق مستقل عن نشر نسخة المحتوى' }).expect(200);
     });
 
     it('المنشور لا يُحرَّر ⇒ 409 (AC-05)', async () => {
@@ -318,7 +323,7 @@ describeE2E('كتالوج الإرشاد (e2e)', () => {
   describe('إطفاء المفتاح من جديد', () => {
     it('كل مسارات الإرشاد تعود 404 للأدمن فوراً', async () => {
       await auth(http().patch('/api/settings/admin'), adminToken)
-        .send({ 'guidance.enabled': false })
+        .send({ 'guidance.service.enabled': false })
         .expect(200);
       await auth(http().get('/api/guidance/admin/tracks'), adminToken).expect(404);
       await http().get('/api/guidance/tracks/backend').expect(404);

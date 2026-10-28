@@ -18,7 +18,10 @@ import { Permissions } from '../../../common/decorators/permissions.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { GuidanceFeature } from '../core/guidance-feature.decorator';
 import { GuidanceCatalogService } from './catalog.service';
+import { GuidanceDomainsService } from './domains.service';
 import {
+  CreateGuidanceDomainDto,
+  UpdateGuidanceDomainDto,
   CreateGuidanceSkillDto,
   CreateGuidanceTrackDto,
   GuidanceReasonDto,
@@ -39,7 +42,19 @@ import {
 @Permissions(PERMISSIONS.GUIDANCE_MANAGE)
 @Controller('guidance/admin')
 export class GuidanceCatalogAdminController {
-  constructor(private readonly catalog: GuidanceCatalogService) {}
+  constructor(private readonly catalog: GuidanceCatalogService, private readonly domains: GuidanceDomainsService) {}
+
+  @Get('domains')
+  listDomains() { return this.domains.list(); }
+
+  @Post('domains')
+  createDomain(@Body() dto: CreateGuidanceDomainDto, @CurrentUser('id') actorId: string) { return this.domains.create(dto, actorId); }
+
+  @Patch('domains/:id')
+  updateDomain(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateGuidanceDomainDto, @CurrentUser('id') actorId: string) { return this.domains.update(id, dto, actorId); }
+
+  @Post('domains/:id/archive')
+  archiveDomain(@Param('id', ParseUUIDPipe) id: string, @Body() dto: GuidanceReasonDto, @CurrentUser('id') actorId: string) { return this.domains.archive(id, dto.reason, actorId); }
 
   // ─────────────────────────────── المسارات ───────────────────────────────
 

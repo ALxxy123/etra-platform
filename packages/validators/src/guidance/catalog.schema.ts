@@ -92,10 +92,21 @@ const evidenceTypes = z.array(z.enum(GUIDANCE_EVIDENCE_TYPES)).min(1).max(12);
 
 // ─────────────────────────────── المسار والمهارة ───────────────────────────────
 
+export const createGuidanceDomainSchema = z.object({
+  slug,
+  name: title,
+  description: text(1000).optional(),
+});
+export const updateGuidanceDomainSchema = partialPatch(createGuidanceDomainSchema.omit({ slug: true }))
+  .refine((body) => Object.keys(body).length > 0, { message: 'لا توجد حقول للتحديث' });
+export type CreateGuidanceDomainInput = z.infer<typeof createGuidanceDomainSchema>;
+export type UpdateGuidanceDomainInput = z.infer<typeof updateGuidanceDomainSchema>;
+
 export const createGuidanceTrackSchema = z.object({
   slug,
   title,
   family: z.enum(GUIDANCE_TRACK_FAMILIES),
+  domainId: z.string().uuid().nullable().optional(),
   summary: text(600).optional(),
 });
 export type CreateGuidanceTrackInput = z.infer<typeof createGuidanceTrackSchema>;

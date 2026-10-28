@@ -44,6 +44,8 @@ import type { PurchaseContext } from "../coupons/coupon-discount";
 import { finalize, studentCut, type PriceBreakdown } from "./checkout-pricing";
 import { PricingService } from "../settings/pricing.service";
 import { BootcampsService } from "../courses/bootcamps.service";
+import { assertGuidanceRefundAuthorization } from '../guidance/subscription-actions/guidance-refund-authorization';
+import { requestGuidanceProviderRefund } from '../guidance/subscription-actions/guidance-provider-refund';
 import { BadgeDispatcher } from "../badges/badge.dispatcher";
 import {
   REFUND_WINDOW_DAYS,
@@ -87,6 +89,7 @@ import {
 } from "./link-reconciliation";
 import {
   isSafeReturnPath,
+  paymentProductKind,
   PaymentProductRegistry,
   paymentReturnPath,
 } from "./payment-products";
@@ -1317,7 +1320,9 @@ export class PaymentsService {
     };
     if (payment.status !== "PAID") return payment.status === "REFUNDED" ? "FULL" : fail(`status ${payment.status}`);
     const gateway = this.providerFor(payment);
-    const providerPaymentId = typeof metadata.verifiedProviderPaymentId === "string" ? metadata.verifiedProviderPaymentId : null;
+    const guidanceIntent = metadata.guidanceRefundIntent as { state?: string; providerPaymentId?: string } | undefined;
+    const providerPaymentId = typeof metadata.verifiedProviderPaymentId === "string" ? metadata.verifiedProviderPaymentId
+      : typeof guidanceIntent?.providerPaymentId === 'string' ? guidanceIntent.providerPaymentId : null;
     if (!gateway?.inspectPayment || !providerPaymentId) return fail("no verified provider payment id");
     let state: Awaited<ReturnType<NonNullable<IPaymentProvider["inspectPayment"]>>>;
     try { state = await gateway.inspectPayment(providerPaymentId); }
@@ -1336,6 +1341,9 @@ export class PaymentsService {
     const processed = typeof metadata.gatewayRefundedMinor === "string" ? BigInt(metadata.gatewayRefundedMinor) : 0n;
     const { gatewayRefundSyncNeededAt: _cleared, ...rest } = metadata;
     if (state.refundedMinor <= processed) {
+      // A sent guidance refund with no confirmed money movement remains pending.
+      // Keep its durable flag so the next reconciliation observes it without resending.
+      if (guidanceIntent && guidanceIntent.state !== 'CONFIRMED') return 'UNCHANGED';
       // Duplicate or out-of-order event: the cumulative figure we already applied covers it.
       await this.prisma.payment.update({ where: { id: payment.id }, data: { metadata: rest } });
       return "UNCHANGED";
@@ -1345,7 +1353,8 @@ export class PaymentsService {
       cumulativeRefundedMinor: state.refundedMinor, reason: "استرداد جزئي لعملية الشراء الأصلية",
     });
     await this.prisma.payment.update({ where: { id: payment.id }, data: {
-      metadata: { ...rest, gatewayRefundedMinor: state.refundedMinor.toString(), gatewayRefundSyncedAt: new Date().toISOString() },
+      metadata: { ...rest, gatewayRefundedMinor: state.refundedMinor.toString(), gatewayRefundSyncedAt: new Date().toISOString(),
+        ...(guidanceIntent && guidanceIntent.state !== 'CONFIRMED' ? { gatewayRefundSyncNeededAt: metadata.gatewayRefundSyncNeededAt ?? new Date().toISOString() } : {}) },
     } });
     await this.notifications.notifyAdmins({
       type: "PAYMENT", title: "استرداد جزئي من لوحة البوابة",
@@ -1586,6 +1595,20 @@ export class PaymentsService {
       await this.bootcamps.ensureRefundable(payment.courseId);
     }
 
+    if (gateway && paymentProductKind(payment) === 'guidance_package') {
+      const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
+      const outcome = await requestGuidanceProviderRefund({ prisma: this.prisma, payment, gateway, actorId, params: {
+        providerPaymentId: payment.moyasarPaymentId!,
+        verifiedPaymentId: typeof metadata.verifiedProviderPaymentId === 'string' ? metadata.verifiedProviderPaymentId : undefined,
+        providerInvoiceId: typeof metadata.invoiceId === 'string' ? metadata.invoiceId : undefined,
+        amount: Number(payment.amount), reason, note, referenceId: payment.id,
+      } });
+      if (outcome === 'PENDING') return { status: 'REFUND_PENDING' };
+      const confirmed = await this.prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
+      await this.refundPaymentLocked(confirmed);
+      await this.recordRefundAudit(confirmed, { actorId, reason, note, overridden: false, gate });
+      return { status: 'REFUNDED' };
+    }
     if (gateway) {
       const financialMetadata = (payment.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
       const walletAwareRefund = !!walletOrder || !!financialMetadata.cashback;
@@ -1713,6 +1736,8 @@ export class PaymentsService {
 
   /** الضابطان معاً بقراءة واحدة — يقرؤهما التنفيذُ والعرضُ ودفترُ التدقيق. */
   private async refundGate(payment: Payment) {
+    const guidanceGate = await assertGuidanceRefundAuthorization(this.prisma, payment);
+    if (guidanceGate) return guidanceGate;
     const days = daysSincePayment(payment.paidAt);
     const course = payment.courseId
       ? await this.prisma.course.findUnique({
@@ -1823,6 +1848,17 @@ export class PaymentsService {
         return false;
       }
     };
+    if (paymentProductKind(payment) === 'guidance_package') await step('تأكيد طلب استرداد الإرشاد', () =>
+      this.prisma.$transaction(async tx => {
+        const changed = await tx.guidanceSubscriptionRequest.updateMany({
+          where: { paymentId: payment.id, kind: 'REFUND', status: { in: ['APPROVED', 'PROCESSING'] } }, data: { status: 'REFUNDED' },
+        });
+        if (changed.count > 0) {
+          const intent = refundMetadata.guidanceRefundIntent as { actorId?: string } | undefined;
+          await tx.guidanceAudit.create({ data: { actorId: intent?.actorId ?? payment.userId, action: 'subscription.refund.confirmed',
+            entityType: 'payment', entityId: payment.id, metadata: { providerRefundConfirmed: true } } });
+        }
+      }));
     // الوصول الذي بقي لأن مصدراً آخر يموّله (F-03) — من هذه المحاولة أو من
     // محاولة سابقة أكملت الخطوة.
     let retainedBy = (payment.metadata as Record<string, unknown> | null)

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import type { GuidanceBusinessCalendar } from "@etra/validators";
 import { Button } from "../../components/Button/Button";
 import { Card } from "../../components/Card/Card";
 import { Container } from "../../components/Container/Container";
@@ -13,7 +14,7 @@ import { useBackendResource } from "../../lib/useBackendResource";
 import "../admin-tables.css";
 import { AdminEmpty } from "./shared";
 
-type SettingValue = string | number | boolean;
+type SettingValue = string | number | boolean | GuidanceBusinessCalendar | null;
 
 type AdminSetting = {
   key: string;
@@ -37,6 +38,7 @@ const SETTING_GROUP_LABELS: Record<string, string> = {
   video: "المقاطع المرفوعة",
   invoice: "الفوترة",
   ambassadors: "برنامج السفراء",
+  guidance: "إرشاد إترا",
 };
 
 // ترتيب العرض: بوّابات التسجيل أولاً — هي ما يُفتح ويُغلق بتواتر، وبقيّة
@@ -111,6 +113,10 @@ export function AdminPlatformSettings() {
         const setting = settings.find((s) => s.key === key);
         if (!setting) continue;
         const raw = draft[key];
+        if (key === 'guidance.reviews.responseHours') {
+          patch[key] = raw === '' || raw === null ? null : Number(raw);
+          continue;
+        }
         // القيمة المنطقية تُمرَّر كما هي: تحويلها إلى نصّ يجعلها `"true"`
         // ويرفضها `z.boolean()` في الخادم.
         patch[key] =
@@ -191,6 +197,27 @@ export function AdminPlatformSettings() {
                 SETTING_HINTS[setting.key] ??
                 (setting.isPublic ? "يظهر للزوار" : "داخلي");
 
+              if (setting.key === "guidance.sla.calendar" && typeof setting.value === "object") {
+                const calendar = (draft[setting.key] ?? setting.value) as GuidanceBusinessCalendar;
+                const updateCalendar = (patch: Partial<GuidanceBusinessCalendar>) =>
+                  setDraft({ ...draft, [setting.key]: { ...calendar, ...patch } });
+                return (
+                  <fieldset key={setting.key} style={{ gridColumn: "1 / -1", border: 0, padding: 0 }}>
+                    <legend>{setting.label}</legend>
+                    <p className="etra-field__hint">يطبق على الأسئلة الجديدة؛ الأسئلة القائمة تحتفظ بتقويمها وإجازاتها. يتفق الفريق مع المرشد على هذه المواعيد.</p>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBlock: 12 }}>
+                      {["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"].map((day, index) => (
+                        <label key={day}>
+                          <input type="checkbox" checked={calendar.days.includes(index)} onChange={(event) => updateCalendar({ days: event.target.checked ? [...calendar.days, index].sort() : calendar.days.filter((d) => d !== index) })} /> {day}
+                        </label>
+                      ))}
+                    </div>
+                    <InputField id="guidance-workday-start" label="بداية الدوام بتوقيت الرياض (ساعة من ٠ إلى ٢٣)" type="number" min={0} max={23} value={String(calendar.startHour)} onChange={(event) => updateCalendar({ startHour: Number(event.target.value) })} />
+                    <InputField id="guidance-workday-end" label="نهاية الدوام بتوقيت الرياض (ساعة من ١ إلى ٢٤)" type="number" min={1} max={24} value={String(calendar.endHour)} onChange={(event) => updateCalendar({ endHour: Number(event.target.value) })} />
+                  </fieldset>
+                );
+              }
+
               if (typeof setting.value === "boolean") {
                 const checked = (draft[setting.key] ??
                   setting.value) as boolean;
@@ -219,8 +246,8 @@ export function AdminPlatformSettings() {
                   key={setting.key}
                   id={`setting-${setting.key}`}
                   label={setting.label}
-                  type={typeof setting.value === "number" ? "number" : "text"}
-                  value={String(draft[setting.key] ?? setting.value)}
+                  type={setting.key === "guidance.reviews.responseHours" || typeof setting.value === "number" ? "number" : "text"}
+                  value={String(draft[setting.key] ?? setting.value ?? "")}
                   onChange={(e) =>
                     setDraft({ ...draft, [setting.key]: e.target.value })
                   }

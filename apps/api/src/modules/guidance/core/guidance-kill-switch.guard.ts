@@ -26,6 +26,10 @@ export class GuidanceKillSwitchGuard implements CanActivate {
       [context.getHandler(), context.getClass()],
     );
     if (!isGuidance) return true;
+    const request = context.switchToHttp().getRequest<{ originalUrl?: string; url?: string }>();
+    const path = (request.originalUrl ?? request.url ?? '').split('?')[0]!;
+    // Recovery endpoints still pass through JWT, ADMIN role and guidance:manage guards.
+    if (/\/(?:guidance\/admin\/access-grants(?:\/|$)|guidance\/admin\/tracks\/[0-9a-f-]{36}\/launch$)/i.test(path)) return true;
     if (await this.availability.isAvailable()) return true;
     throw new NotFoundException();
   }

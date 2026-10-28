@@ -651,12 +651,16 @@ export class StreamPayProvider implements IPaymentProvider {
       );
     }
 
-    await this.request('POST', `/payments/${encodeURIComponent(paymentId)}/refund`, {
+    const refunded = await this.request<Record<string, unknown>>('POST', `/payments/${encodeURIComponent(paymentId)}/refund`, {
       refund_reason: params.reason,
       ...(params.note ? { refund_note: params.note.slice(0, 512) } : {}),
     });
 
-    return { providerRefundId: paymentId };
+    const confirmed = refunded?.id === paymentId && refunded.current_status === 'REFUNDED'
+      && typeof refunded.currency === 'string' && refunded.currency.toUpperCase() === 'SAR'
+      && (typeof refunded.amount === 'number' || typeof refunded.amount === 'string')
+      && exactMinor(refunded.amount) === exactMinor(params.amount);
+    return { providerRefundId: paymentId, ...(confirmed ? { confirmed: true } : {}) };
   }
 
   /** يحوّل ما نخزّنه إلى معرّف الدفعة لدى StreamPay. */

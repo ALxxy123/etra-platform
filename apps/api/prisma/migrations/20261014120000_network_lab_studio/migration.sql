@@ -1,0 +1,8 @@
+ALTER TABLE "network_lab_attempts" ADD COLUMN "labId" UUID, ADD COLUMN "trackId" UUID, ADD COLUMN "labVersion" INTEGER, ADD COLUMN "preview" BOOLEAN NOT NULL DEFAULT false;
+CREATE TABLE "network_lab_assignments" ("trackId" UUID PRIMARY KEY, "mentorId" UUID NOT NULL, "assignedById" UUID NOT NULL, "assignedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "revokedAt" TIMESTAMP(3));
+CREATE INDEX "network_lab_assignments_mentorId_revokedAt_idx" ON "network_lab_assignments"("mentorId", "revokedAt");
+CREATE TABLE "network_lab_definitions" ("id" UUID PRIMARY KEY, "trackId" UUID NOT NULL, "createdById" UUID NOT NULL, "title" TEXT NOT NULL, "draft" JSONB NOT NULL, "published" JSONB, "revision" INTEGER NOT NULL DEFAULT 0 CHECK ("revision">=0), "version" INTEGER NOT NULL DEFAULT 0 CHECK ("version">=0), "archived" BOOLEAN NOT NULL DEFAULT false, "publishedAt" TIMESTAMP(3), "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL);
+CREATE INDEX "network_lab_definitions_trackId_archived_publishedAt_idx" ON "network_lab_definitions"("trackId", "archived", "publishedAt");
+CREATE TABLE "network_lab_libraries" ("trackId" UUID PRIMARY KEY, "commands" JSONB NOT NULL, "revision" INTEGER NOT NULL DEFAULT 0, "updatedById" UUID NOT NULL, "updatedAt" TIMESTAMP(3) NOT NULL);
+CREATE TABLE "network_lab_audits" ("id" UUID PRIMARY KEY, "trackId" UUID NOT NULL, "actorId" UUID NOT NULL, "action" TEXT NOT NULL, "labId" UUID, "detail" JSONB NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX "network_lab_audits_trackId_createdAt_idx" ON "network_lab_audits"("trackId", "createdAt");

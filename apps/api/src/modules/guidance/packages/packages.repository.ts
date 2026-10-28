@@ -1,5 +1,8 @@
 import type {
   CreateGuidancePackageInput,
+  GuidanceDomainPrice,
+  GuidanceTrackOffer,
+  GuidanceTrackFamily,
   GuidanceEnrollmentStatus,
   GuidancePackageTier,
   GuidancePackageVersionContent,
@@ -16,8 +19,13 @@ export interface PackageVersionRecord {
   version: number;
   status: PackageVersionStatus;
   price: number;
+  domainPrices: GuidanceDomainPrice[];
   currency: string;
   durationWeeks: number;
+  billingModel?: 'LEGACY_FIXED_TERM' | 'MONTHLY';
+  creditRolloverPolicy?: string | null;
+  perTrackPrices?: { trackId: string; price: number }[];
+  perTrackOffers?: GuidanceTrackOffer[];
   summary: string;
   outcome: string;
   entitlements: unknown;
@@ -40,6 +48,7 @@ export interface TrackSeats {
   id: string;
   slug: string;
   title: string;
+  family: GuidanceTrackFamily;
   capacity: number | null;
   /** مدفوعة حيّة + محجوزة للدفع لم تنتهِ مهلتها. */
   used: number;
@@ -59,10 +68,11 @@ export type OpenCheckoutResult =
   | { ok: true; checkout: CheckoutOpened }
   | {
       ok: false;
-      reason: 'PACKAGE_UNAVAILABLE' | 'TRACK_UNAVAILABLE' | 'ALREADY_ENROLLED' | 'TRACK_FULL' | 'DUPLICATE';
+      reason: 'PACKAGE_UNAVAILABLE' | 'TRACK_UNAVAILABLE' | 'ALREADY_ENROLLED' | 'TRACK_FULL' | 'DUPLICATE' | 'LAB_POLICY_REQUIRED';
     };
 
 export interface MyEnrollment {
+  accessOrigin: string;
   id: string;
   status: GuidanceEnrollmentStatus;
   createdAt: Date;
@@ -73,10 +83,17 @@ export interface MyEnrollment {
   cancelReason: string | null;
   track: { id: string; slug: string; title: string };
   package: { id: string; name: string; tier: GuidancePackageTier };
+  /** المستحق لحظة الشراء (سعر المجال)، وللاشتراكات الأقدم سعر إصدارها. */
+  price: number;
   durationWeeks: number;
+  billingModel?: 'LEGACY_FIXED_TERM' | 'MONTHLY';
+  creditRolloverPolicy?: string | null;
+  perTrackPrices?: { trackId: string; price: number }[];
   entitlementSnapshot: unknown;
   balances: { key: string; granted: number; reserved: number; consumed: number }[];
   payment: { paymentId: string; status: 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED' } | null;
+  /** المرشد المعيَّن الآن، إن وُجد. */
+  mentor: { fullName: string } | null;
 }
 
 export interface WaitlistEntry {
@@ -89,6 +106,7 @@ export interface WaitlistEntry {
 }
 
 export interface AdminEnrollmentRow {
+  accessOrigin: string;
   id: string;
   status: GuidanceEnrollmentStatus;
   createdAt: Date;
@@ -122,6 +140,7 @@ export interface GuidancePackagesRepository {
     trackId: string;
     packageId: string;
     checkoutKey: string;
+    labPolicyVersion?: string;
     holdUntil: Date;
     now: Date;
   }): Promise<OpenCheckoutResult>;

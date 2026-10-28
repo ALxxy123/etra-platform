@@ -48,7 +48,7 @@ export type NavIcon = ComponentType<{
  * `feature`: عنصر يتبع ميزة خلف مفتاح إيقاف — يُخفى حين تكون مطفأة
  * (`filterNavByFeatures`). الإخفاء عرضٌ فقط؛ الحارس الحقيقي في الخادم.
  */
-export type NavFeature = "guidance" | "studentWallet" | "adminWallet";
+export type NavFeature = "guidance" | "networkLabs" | "guidanceLabs" | "studentWallet" | "adminWallet";
 
 export type NavItem = { to: string; label: string; icon: NavIcon; feature?: NavFeature };
 
@@ -62,6 +62,9 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
       // «دوراتي» حُذفت مع حذف الدورات — «معسكراتي» هي كل ما اشتراه الطالب،
       // مباشراً كان أو مسجّلاً.
       { to: "/student/bootcamps", label: "معسكراتي", icon: CalendarDays },
+      // اللابات المجانية تتبع إتاحة الإرشاد للحساب (منح أو اشتراك أو مسار مفتوح).
+      { to: "/student/network-labs", label: "مختبر الشبكات", icon: Route, feature: "guidance" },
+      { to: "/student/guidance/labs", label: "مختبراتي", icon: Compass, feature: "guidance" },
       { to: "/student/invoices", label: "فواتيري", icon: ReceiptText },
       { to: "/student/wallet", label: "محفظتي", icon: Wallet, feature: "studentWallet" },
       // «إرشاد إترا» منتج مستقل — يختفي والمفتاح مطفأ.
@@ -117,6 +120,8 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
     title: "التوجيه",
     items: [
       { to: "/mentor", label: "الرئيسية", icon: Home },
+      { to: "/mentor/guidance/network-labs", label: "تعديل اللابات وإضافتها", icon: Route, feature: "networkLabs" },
+      { to: "/mentor/guidance/labs", label: "لابات الإرشاد وتسليماتها", icon: Compass, feature: "guidanceLabs" },
       { to: "/mentor/students", label: "طلابي", icon: Users },
       { to: "/mentor/chat", label: "المحادثات", icon: MessageCircle },
     ],
@@ -125,6 +130,13 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
     // «إرشاد إترا» — يختفي والإرشاد غير متاح.
     title: "إرشاد إترا",
     items: [
+      { to: "/mentor/guidance", label: "لوحة الإرشاد", icon: Gauge, feature: "guidance" },
+      { to: "/mentor/guidance/students", label: "طلابي في الإرشاد", icon: Compass, feature: "guidance" },
+      { to: "/mentor/guidance/content", label: "محتوى مساراتي", icon: ListChecks, feature: "guidance" },
+      { to: "/mentor/guidance/sessions", label: "جلسات الإرشاد", icon: CalendarDays, feature: "guidance" },
+      { to: "/mentor/guidance/reviews", label: "مراجعات الإرشاد", icon: ListChecks, feature: "guidance" },
+      { to: "/mentor/guidance/inquiries", label: "أسئلة الطلاب", icon: MessagesSquare, feature: "guidance" },
+      { to: "/mentor/guidance/risk", label: "طلاب يحتاجون متابعة", icon: LifeBuoy, feature: "guidance" },
       {
         to: "/mentor/guidance/intro",
         label: "الجلسات التعريفية",
@@ -258,12 +270,24 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     // والمفتاح مطفأ.
     title: "إرشاد إترا",
     items: [
+      { to: "/admin/guidance/overview", label: "لوحة الإرشاد", icon: Gauge, feature: "guidance" },
+      { to: "/admin/guidance/mentors", label: "مرشدو الإرشاد", icon: Compass, feature: "guidance" },
+      { to: "/admin/guidance/access", label: "الوصول الخاص وإطلاق المسارات", icon: Compass, feature: "guidance" },
+      { to: "/admin/guidance/subscription-requests", label: "طلبات التجميد والاسترداد", icon: ListChecks, feature: "guidance" },
+      { to: "/admin/guidance/matching", label: "مطابقة المرشدين", icon: ListChecks, feature: "guidance" },
+      { to: "/admin/guidance/sessions", label: "جلسات الإرشاد", icon: CalendarDays, feature: "guidance" },
+      { to: "/admin/guidance/appeals", label: "اعتراضات الإرشاد", icon: LifeBuoy, feature: "guidance" },
+      { to: "/admin/guidance/certificates", label: "شهادات الإرشاد", icon: Medal, feature: "guidance" },
+      { to: "/admin/guidance/inquiries", label: "أسئلة الإرشاد", icon: MessagesSquare, feature: "guidance" },
+      { to: "/admin/guidance/risk", label: "تعثّر الإرشاد", icon: Bell, feature: "guidance" },
       {
         to: "/admin/guidance",
         label: "كتالوج الإرشاد",
         icon: Compass,
         feature: "guidance",
       },
+      { to: "/admin/guidance/network-labs", label: "مختبرات الشبكات والإسناد", icon: Route, feature: "guidance" },
+      { to: "/admin/guidance/labs", label: "استوديو لابات الإرشاد", icon: Compass, feature: "guidance" },
       {
         to: "/admin/guidance/questions",
         label: "بنك أسئلة التقييم",
@@ -303,7 +327,15 @@ export function filterNavByFeatures(
   return groups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => !item.feature || enabled[item.feature] === true),
+      items: group.items.filter((item) => {
+        if (!item.feature) return true;
+        // Authoring access may be cached when the global switch is turned off.
+        // Lab links require both the product switch and their assigned access.
+        if (item.feature === "networkLabs" || item.feature === "guidanceLabs") {
+          return enabled.guidance === true && enabled[item.feature] === true;
+        }
+        return enabled[item.feature] === true;
+      }),
     }))
     .filter((group) => group.items.length > 0);
 }

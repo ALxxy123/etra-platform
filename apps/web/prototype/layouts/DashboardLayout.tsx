@@ -17,6 +17,8 @@ import {
 } from '../lib/cartStorage'
 import { filterNavByFeatures, navGroupsForPath, type NavGroup } from '../nav/config'
 import { useGuidanceAvailability } from '../lib/guidanceAvailability'
+import { useNetworkLabAuthoringAccess } from '../lib/networkLabAccess'
+import { useGuidanceLabAuthoringAccess } from '../lib/guidanceLabAccess'
 import { useStudentWalletCapabilities } from '../lib/studentWalletAvailability'
 import './DashboardLayout.css'
 import { AdminNavigation } from '../nav/AdminNavigation'
@@ -91,15 +93,19 @@ export function DashboardLayout() {
   const navigate = useNavigate()
   const guidanceAvailable = useGuidanceAvailability()
   const walletCapabilities = useStudentWalletCapabilities()
+  const role = readEtraRole()
+  const networkLabs = useNetworkLabAuthoringAccess(role === 'mentor' && guidanceAvailable)
+  const guidanceLabs = useGuidanceLabAuthoringAccess(role === 'mentor' && guidanceAvailable)
   const navGroups = useMemo(
     () => filterNavByFeatures(navGroupsForPath(pathname), {
       guidance: guidanceAvailable,
+      networkLabs,
+      guidanceLabs,
       studentWallet: walletCapabilities.status === 'success' && walletCapabilities.data.visible,
       adminWallet: walletCapabilities.status === 'success' && walletCapabilities.data.canReadAdmin === true,
     }),
-    [pathname, guidanceAvailable, walletCapabilities.status, walletCapabilities.data.visible, walletCapabilities.data.canReadAdmin],
+    [pathname, guidanceAvailable, networkLabs, guidanceLabs, walletCapabilities.status, walletCapabilities.data.visible, walletCapabilities.data.canReadAdmin],
   )
-  const role = readEtraRole()
   const expectedPrefix = `/${role}`
   const [drawerOpen, setDrawerOpen] = useState(false)
   const menuButtonRef = useRef<HTMLButtonElement>(null)

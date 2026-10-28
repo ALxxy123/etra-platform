@@ -1,3 +1,4 @@
+import { GuidanceBillingController, GuidanceBillingService } from '../billing/guidance-billing.service';
 import { Module } from '@nestjs/common';
 import { PaymentsModule } from '../../payments/payments.module';
 import { GuidanceEnrollmentSettlement } from './enrollment-settlement.service';
@@ -18,9 +19,10 @@ import { GuidancePackagesService } from './packages.service';
  */
 @Module({
   imports: [PaymentsModule],
-  controllers: [GuidancePlansController, GuidanceEnrollmentController, GuidancePackagesAdminController],
+  controllers: [GuidanceBillingController, GuidancePlansController, GuidanceEnrollmentController, GuidancePackagesAdminController],
   providers: [
     GuidancePackagesService,
+    GuidanceBillingService,
     GuidanceEnrollmentService,
     GuidanceEntitlementLedger,
     GuidanceEnrollmentSettlement,
