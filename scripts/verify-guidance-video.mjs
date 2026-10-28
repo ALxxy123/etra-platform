@@ -72,7 +72,9 @@ async function upload(page, name, bytes, visibility = 'LEARNER') {
 try {
   // Dependency check fails clearly. FFmpeg is a local QA prerequisite, not a runtime dependency.
   execFileSync('ffmpeg', ['-version'], { stdio: 'pipe' });
-  execFileSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=15', '-t', '4', '-vf', 'drawtext=text=ETRA LOCAL QA VIDEO:fontcolor=white:fontsize=26:x=18:y=18:box=1:boxcolor=black@0.7', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', fixture], { stdio: 'pipe' });
+  // Windows FFmpeg builds ship without a fontconfig file: name the font explicitly there.
+  const font = process.platform === 'win32' ? "fontfile='C\\:/Windows/Fonts/arial.ttf':" : '';
+  execFileSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=15', '-t', '4', '-vf', `drawtext=${font}text=ETRA LOCAL QA VIDEO:fontcolor=white:fontsize=26:x=18:y=18:box=1:boxcolor=black@0.7`, '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', fixture], { stdio: 'pipe' });
   const videoBytes = await readFile(fixture); assert.ok(videoBytes.length < 20 * 1024 * 1024);
   result.fixture = { bytes: videoBytes.length, ffprobe: JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name,width,height,pix_fmt:format=duration', '-of', 'json', fixture], { encoding: 'utf8' })) };
   const c = new Client({ host: '127.0.0.1', port: 55434, user: 'etra', database: 'postgres' }); await c.connect();
@@ -82,7 +84,7 @@ try {
   server = spawn(process.execPath, ['apps/api/dist/main.js'], { cwd: root, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); server.stdout.pipe(log); server.stderr.pipe(log);
   let ready = false; for (let i = 0; i < 90; i++) { if (server.exitCode !== null) throw new Error('QA API exited: see api.log'); try { if ((await fetch(origin + '/api/health')).ok) { ready = true; break; } } catch {} await new Promise(resolve => setTimeout(resolve, 500)); } assert.ok(ready);
   const admin = await user('ADMIN'), mentor = await user('MENTOR'), unassigned = await user('MENTOR'), learner = await user('STUDENT'), outsider = await user('STUDENT'), otherLearner = await user('STUDENT'), expired = await user('STUDENT');
-  await api(admin, 'PATCH', '/settings/admin', { 'guidance.enabled': true });
+  await api(admin, 'PATCH', '/settings/admin', { 'guidance.service.enabled': true });
   const track = await createTrack(admin, 'a'), other = await createTrack(admin, 'b');
   const profile = await prisma.guidanceMentor.create({ data: { userId: mentor.id, createdById: admin.id, families: ['PROGRAMMING'], maxActive: 10, tracks: { create: { trackId: track.id } } } });
   browser = await chromium.launch({ headless: true });
@@ -117,7 +119,9 @@ try {
     return api(admin, 'POST', '/guidance/admin/access-grants', { userId: account.id, trackId: selected.id, packageVersionId: offer.id, startsAt: new Date(Date.now() - DAY).toISOString(), endsAt: new Date(Date.now() + 2 * DAY).toISOString(), reason: 'INTERNAL_TEST local video authorization', requestKey: randomUUID(), ...bounds });
   }
   const granted = await grant(learner, track), otherGrant = await grant(otherLearner, other);
-  const expiredGrant = await grant(expired, track, { startsAt: new Date(Date.now() - 2 * DAY).toISOString(), endsAt: new Date(Date.now() - 1000).toISOString() });
+  // The API rejects a grant that already ended, so this one lapses for real a few seconds later.
+  const expiredGrant = await grant(expired, track, { startsAt: new Date(Date.now() - 2 * DAY).toISOString(), endsAt: new Date(Date.now() + 5000).toISOString() });
+  const expiresAt = Date.now() + 5000;
   // No learning achievements are faked: a minimal in-progress stage fixture permits the content screen.
   const stage = await prisma.guidanceMilestone.findFirstOrThrow({ where: { versionId: track.versionId, key: 'm1' } });
   await prisma.guidanceMentorAssignment.create({ data: { enrollmentId: granted.enrollmentId, mentorId: profile.id, assignedById: admin.id, reason: 'Synthetic video screen fixture' } });
@@ -139,6 +143,7 @@ try {
     await s.page.getByText('المقطع جاهز للمشاهدة', { exact: true }).waitFor(); await s.context.close();
   }
   check('Granted student decoded and played real frames at390/768/1440, and reopened only after fresh authenticated request on reload; STAFF clip absent');
+  await new Promise(resolve => setTimeout(resolve, Math.max(0, expiresAt - Date.now() + 500)));
   for (const [account, url] of [[outsider, videoPath], [otherLearner, `/guidance/content-assets/${video.id}?enrollmentId=${otherGrant.enrollmentId}`], [expired, `/guidance/content-assets/${video.id}?enrollmentId=${expiredGrant.enrollmentId}`], [learner, `/guidance/content-assets/${staff.id}?enrollmentId=${granted.enrollmentId}`], [learner, `/guidance/content-assets/${randomUUID()}?enrollmentId=${granted.enrollmentId}`]]) await api(account, 'GET', url, undefined, 404);
   const anonymous = await fetch(origin + '/api' + videoPath); assert.ok([401, 404].includes(anonymous.status));
   check('Anonymous, ungranted, expired, other-track, STAFF and modified asset IDs denied; no reusable signed or CDN video URL issued');

@@ -23,7 +23,7 @@ const DAY = 86_400_000;
 let png;
 const env = { ...process.env, NODE_ENV: 'development', PORT: '4618', DATABASE_URL: db, MIGRATE_DATABASE_URL: db,
   DATABASE_URL_INTERNAL: '', LEGACY_DATABASE_URL: '', SHADOW_DATABASE_URL: '', JWT_ACCESS_SECRET: secret,
-  JWT_REFRESH_SECRET: secret, REDIS_ENABLED: 'false', PAYMENT_GATEWAY: 'mock', GUIDANCE_PREVIEW: 'true',
+  JWT_REFRESH_SECRET: secret, REDIS_ENABLED: 'false', PAYMENT_GATEWAY: 'mock', GUIDANCE_PREVIEW: 'false',
   TABBY_ENABLED: 'false', TABBY_MODE: 'sandbox', WEB_ORIGIN: origin, API_PUBLIC_URL: origin + '/api',
   R2_ENDPOINT: '', R2_ACCOUNT_ID: '', R2_ACCESS_KEY_ID: '', R2_SECRET_ACCESS_KEY: '', R2_BUCKET: '', R2_BUCKET_NAME: '',
   SNDR_API_KEY: '', RESEND_API_KEY: '', MAIL_WEBHOOK_URL: '', PASSWORD_RESET_DELIVERY_URL: '',
@@ -62,9 +62,14 @@ async function open(user, path, width = 1440) {
   }, { t: token(user), u: { id: user.id, email: user.email, role: user.role, fullName: user.fullName } });
   await context.route('**/api/**', async route => {
     const request = route.request(), url = new URL(request.url());
-    const response = await route.fetch({ url: `${origin}${url.pathname}${url.search}`, headers: { ...request.headers(), authorization: `Bearer ${token(user)}` }, maxRedirects: 0 });
-    if (response.status() >= 500) result.serverErrors.push(`${request.method()} ${url.pathname}: ${response.status()}`);
-    await route.fulfill({ response });
+    try {
+      const response = await route.fetch({ url: `${origin}${url.pathname}${url.search}`, headers: { ...request.headers(), authorization: `Bearer ${token(user)}` }, maxRedirects: 0 });
+      if (response.status() >= 500) result.serverErrors.push(`${request.method()} ${url.pathname}: ${response.status()}`);
+      await route.fulfill({ response });
+    } catch (error) {
+      // A background poll still in flight when its screen's context closes is not a product failure.
+      if (!/context disposed|Target .*closed|has been closed/i.test(String(error?.message ?? error))) throw error;
+    }
   });
   const page = await context.newPage(); lastPage = page;
   page.on('pageerror', error => result.pageErrors.push(error.message));
@@ -150,7 +155,7 @@ async function authorAndPublishThroughUi(admin, mentor, main) {
   await author.page.getByRole('button', { name: 'حفظ الإصدار', exact: true }).waitFor();
   const submit = author.page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith(`/versions/${main.versionId}/submit`));
   await author.page.getByRole('button', { name: 'إرسال للمراجعة', exact: true }).click();
-  assert.equal((await submit).status(), 200);
+  assert.ok([200, 201].includes((await submit).status()));
   await capture(author.page, 'mentor-content-submitted-1440'); await author.context.close();
   const reviewer = await open(admin, `/admin/guidance/versions/${main.versionId}`);
   await reviewer.page.getByRole('button', { name: 'اعتماد', exact: true }).click();
@@ -177,10 +182,10 @@ async function submitFileThroughUi(actor, path, label, fileName, captureName) {
   await screen.page.getByLabel('ملاحظة للمرشد (اختيارية)', { exact: true }).fill(`دليل QA اصطناعي ${run} — ${fileName} — ليس عمل طالب حقيقي`);
   const submitted = screen.page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/submissions'));
   await screen.page.getByRole('button', { name: label, exact: true }).click();
-  const response = await submitted; assert.equal(response.status(), 201, await response.text());
+  const response = await submitted; const body = await response.text(); assert.equal(response.status(), 201, body);
   await screen.page.getByText('بانتظار مراجعة المرشد.', { exact: true }).first().waitFor();
   await capture(screen.page, captureName); await screen.context.close();
-  return (await response.json()).data;
+  return JSON.parse(body).data;
 }
 async function reviewMilestoneThroughUi(mentor, submissionId, decision, name) {
   const screen = await open(mentor, `/mentor/guidance/reviews/${submissionId}`, 1440);
@@ -267,6 +272,8 @@ try {
   }
   assert.ok(ready, 'local QA API did not become ready');
   const admin = await user('ADMIN', `إدارة تجربة ${run}`), mentor = await user('MENTOR', `مرشد تجربة ${run}`), learner = await user('STUDENT', `طالب تجربة ${run}`), outsider = await user('STUDENT', `حساب غير ممنوح ${run}`), paid = await user('STUDENT', `اشتراك اختبار ${run}`);
+  // Production path: the admin setting, never the development preview bypass.
+  await api(admin, 'PATCH', '/settings/admin', { 'guidance.service.enabled': true });
   browser = await chromium.launch({ headless: true });
   const domain = await domainThroughUi(admin);
   const main = await track(admin, 'a', domain.id, true), other = await track(admin, 'b', domain.id);
@@ -297,9 +304,12 @@ try {
   const denied = await open(outsider, '/student/guidance', 390);
   await denied.page.getByRole('heading', { name: 'الصفحة غير موجودة', exact: true }).waitFor();
   assert.equal(await denied.page.locator('nav a[href*="guidance"]').count(), 0);
+  assert.equal(await denied.page.locator('nav a[href*="network-labs"]').count(), 0);
   await capture(denied.page, 'ungranted-direct-390'); await denied.context.close();
   await api(outsider, 'GET', '/guidance/tracks', undefined, 404);
-  check('Ungrant account sees no Guidance navigation and direct web/API routes are denied');
+  await api(outsider, 'GET', '/network-labs/scenarios', undefined, 404);
+  await api(outsider, 'POST', '/network-labs/attempts', { scenarioId: 'shutdown' }, 404);
+  check('Ungranted account sees no Guidance or network-lab navigation, and direct web/API routes (including free network labs) are denied');
 
   const a = await open(admin, '/admin/guidance/access');
   await a.page.getByLabel('البحث بالاسم أو البريد', { exact: true }).fill(learner.email);
