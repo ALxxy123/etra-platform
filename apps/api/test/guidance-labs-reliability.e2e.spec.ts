@@ -1,9 +1,11 @@
 import type { INestApplication } from "@nestjs/common";
-import { afterAll, beforeAll, describe, it, expect } from "vitest";
+import { afterAll, beforeAll, describe, it, expect, vi } from "vitest";
 import { Prisma } from "@prisma/client";
 import { LAB_TEMPLATES } from "@etra/guidance-labs";
 import { GuidanceLabsService } from "../src/modules/guidance-labs/guidance-labs.service";
 import { NetworkLabsService } from "../src/modules/network-labs/network-labs.service";
+import { GuidanceAccessService } from "../src/modules/guidance/core/guidance-access.service";
+import { GuidanceAvailabilityService } from "../src/modules/guidance/core/guidance-availability.service";
 import type { PrismaService } from "../src/database/prisma/prisma.service";
 import {
   applyTestEnv,
@@ -394,6 +396,10 @@ import {
     it("free network simulator permits its first submit then freezes SQL result and source", async () => {
       const u = await learner();
       const networks = app.get(NetworkLabsService);
+      // Free scenarios follow the private Guidance rollout: refused until the account can see Guidance.
+      await expect(networks.create(u.id, { scenarioId: "shutdown" })).rejects.toThrow("اللاب غير متاح");
+      const available = vi.spyOn(app.get(GuidanceAvailabilityService), "isAvailable").mockResolvedValue(true);
+      const visible = vi.spyOn(app.get(GuidanceAccessService), "isVisible").mockResolvedValue(true);
       const a = await networks.create(u.id, { scenarioId: "shutdown" });
       await networks.mutate(u.id, a.id, "submit", { revision: 0 });
       for (const data of [
@@ -408,6 +414,8 @@ import {
       await expect(
         prisma.networkLabAttempt.delete({ where: { id: a.id } }),
       ).rejects.toThrow();
+      visible.mockRestore();
+      available.mockRestore();
     });
     it("submission/review notifications commit once with the authoritative result", async () => {
       const u = await learner(),
