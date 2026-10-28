@@ -91,7 +91,7 @@ export async function seededAccount(
 }
 
 export async function setGuidanceEnabled(http: Http, adminToken: string, enabled: boolean) {
-  await auth(http().patch('/api/settings/admin'), adminToken).send({ 'guidance.enabled': enabled }).expect(200);
+  await auth(http().patch('/api/settings/admin'), adminToken).send({ 'guidance.service.enabled': enabled }).expect(200);
 }
 
 /** مسار منشور بمهارتين ومستوى ومرحلة وتحدٍّ أساسي — أصغر محتوى يجتاز المراجعة. */

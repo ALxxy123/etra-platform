@@ -1,6 +1,6 @@
 // يثبت أن «إرشاد إترا» مخفي بالكامل والمفتاح مطفأ — على API **حقيقي** بلا معاينة.
 //
-//   1) PORT=4615 node apps/api/dist/main.js        (بلا GUIDANCE_PREVIEW، و guidance.enabled=false)
+//   1) PORT=4615 node apps/api/dist/main.js        (بلا GUIDANCE_PREVIEW، و guidance.service.enabled=false)
 //   2) WEB_OUT_PORT=4199 node scripts/serve-web-out.mjs
 //   3) DATABASE_URL=postgresql://postgres@localhost:55432/etra_platform \
 //      GUIDANCE_API=http://127.0.0.1:4615 node scripts/verify-guidance-hidden.mjs

@@ -201,7 +201,7 @@ export const envSchema = z.object({
   MEILI_HOST: z.string().url().optional(),
   MEILI_MASTER_KEY: z.string().optional(),
 
-  // معاينة «إرشاد إترا» الداخلية — تتجاوز مفتاح الإيقاف `guidance.enabled`،
+  // معاينة «إرشاد إترا» الداخلية — تتجاوز مفتاح الإيقاف `guidance.service.enabled`،
   // فلا تُقبل إلا في بيئة معزولة عن كل مورد إنتاجي (`config/guidance-preview.ts`).
   GUIDANCE_PREVIEW: z
     .enum(['true', 'false'])

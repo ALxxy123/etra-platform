@@ -156,7 +156,7 @@ describeE2E('كتالوج الإرشاد (e2e)', () => {
   describe('تفعيل المفتاح', () => {
     it('الأدمن يفعّله من الإعدادات فتصبح الإتاحة true', async () => {
       await auth(http().patch('/api/settings/admin'), adminToken)
-        .send({ 'guidance.enabled': true })
+        .send({ 'guidance.service.enabled': true })
         .expect(200);
       const res = await http().get('/api/guidance-availability').expect(200);
       expect(unwrap(res.body)).toEqual({ available: false });
@@ -323,7 +323,7 @@ describeE2E('كتالوج الإرشاد (e2e)', () => {
   describe('إطفاء المفتاح من جديد', () => {
     it('كل مسارات الإرشاد تعود 404 للأدمن فوراً', async () => {
       await auth(http().patch('/api/settings/admin'), adminToken)
-        .send({ 'guidance.enabled': false })
+        .send({ 'guidance.service.enabled': false })
         .expect(200);
       await auth(http().get('/api/guidance/admin/tracks'), adminToken).expect(404);
       await http().get('/api/guidance/tracks/backend').expect(404);
