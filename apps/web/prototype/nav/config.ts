@@ -266,46 +266,31 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    // «إرشاد إترا» منتج مستقل عن المعسكرات — مجموعته منفصلة، وتختفي كلها
-    // والمفتاح مطفأ.
-    title: "إرشاد إترا",
+    // «إرشاد إترا» منتج مستقل عن المعسكرات — مجموعتاه منفصلتان وتختفيان
+    // والإرشاد غير متاح. التجهيز بترتيب خطوات «ابدأ هنا» في لوحة الإرشاد.
+    title: "إرشاد إترا: التجهيز",
     items: [
-      { to: "/admin/guidance/overview", label: "لوحة الإرشاد", icon: Gauge, feature: "guidance" },
-      { to: "/admin/guidance/mentors", label: "مرشدو الإرشاد", icon: Compass, feature: "guidance" },
-      { to: "/admin/guidance/access", label: "الوصول الخاص وإطلاق المسارات", icon: Compass, feature: "guidance" },
-      { to: "/admin/guidance/subscription-requests", label: "طلبات التجميد والاسترداد", icon: ListChecks, feature: "guidance" },
-      { to: "/admin/guidance/matching", label: "مطابقة المرشدين", icon: ListChecks, feature: "guidance" },
+      { to: "/admin/guidance/overview", label: "ابدأ هنا ولوحة الإرشاد", icon: Gauge, feature: "guidance" },
+      { to: "/admin/guidance", label: "المسارات والمحتوى", icon: Map, feature: "guidance" },
+      { to: "/admin/guidance/packages", label: "الباقات والأسعار", icon: Wallet, feature: "guidance" },
+      { to: "/admin/guidance/mentors", label: "المرشدون", icon: Users, feature: "guidance" },
+      { to: "/admin/guidance/access", label: "الوصول الخاص والإطلاق", icon: BadgeCheck, feature: "guidance" },
+      { to: "/admin/guidance/questions", label: "أسئلة التقييم", icon: ListChecks, feature: "guidance" },
+      { to: "/admin/guidance/labs", label: "استوديو اللابات", icon: Compass, feature: "guidance" },
+      { to: "/admin/guidance/network-labs", label: "مختبرات الشبكات", icon: Route, feature: "guidance" },
+    ],
+  },
+  {
+    title: "إرشاد إترا: التشغيل اليومي",
+    items: [
+      { to: "/admin/guidance/matching", label: "تعيين المرشدين للطلاب", icon: UserPlus, feature: "guidance" },
+      { to: "/admin/guidance/intro", label: "الجلسات التعريفية", icon: UserRound, feature: "guidance" },
       { to: "/admin/guidance/sessions", label: "جلسات الإرشاد", icon: CalendarDays, feature: "guidance" },
-      { to: "/admin/guidance/appeals", label: "اعتراضات الإرشاد", icon: LifeBuoy, feature: "guidance" },
-      { to: "/admin/guidance/certificates", label: "شهادات الإرشاد", icon: Medal, feature: "guidance" },
-      { to: "/admin/guidance/inquiries", label: "أسئلة الإرشاد", icon: MessagesSquare, feature: "guidance" },
-      { to: "/admin/guidance/risk", label: "تعثّر الإرشاد", icon: Bell, feature: "guidance" },
-      {
-        to: "/admin/guidance",
-        label: "كتالوج الإرشاد",
-        icon: Compass,
-        feature: "guidance",
-      },
-      { to: "/admin/guidance/network-labs", label: "مختبرات الشبكات والإسناد", icon: Route, feature: "guidance" },
-      { to: "/admin/guidance/labs", label: "استوديو لابات الإرشاد", icon: Compass, feature: "guidance" },
-      {
-        to: "/admin/guidance/questions",
-        label: "بنك أسئلة التقييم",
-        icon: ListChecks,
-        feature: "guidance",
-      },
-      {
-        to: "/admin/guidance/intro",
-        label: "الجلسات التعريفية",
-        icon: CalendarDays,
-        feature: "guidance",
-      },
-      {
-        to: "/admin/guidance/packages",
-        label: "الباقات والاشتراكات",
-        icon: Wallet,
-        feature: "guidance",
-      },
+      { to: "/admin/guidance/inquiries", label: "أسئلة الطلاب", icon: MessagesSquare, feature: "guidance" },
+      { to: "/admin/guidance/risk", label: "طلاب يحتاجون متابعة", icon: LifeBuoy, feature: "guidance" },
+      { to: "/admin/guidance/subscription-requests", label: "طلبات التجميد والاسترداد", icon: ReceiptText, feature: "guidance" },
+      { to: "/admin/guidance/appeals", label: "اعتراضات التقييم", icon: NotebookPen, feature: "guidance" },
+      { to: "/admin/guidance/certificates", label: "الشهادات", icon: Medal, feature: "guidance" },
     ],
   },
   {

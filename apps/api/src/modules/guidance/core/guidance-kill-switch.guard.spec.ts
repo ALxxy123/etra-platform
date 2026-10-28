@@ -14,11 +14,11 @@ class OtherController {
   handler() {}
 }
 
-function contextFor(cls: new () => { handler(): void }): ExecutionContext {
+function contextFor(cls: new () => { handler(): void }, url = '/guidance/tracks'): ExecutionContext {
   return {
     getClass: () => cls,
     getHandler: () => cls.prototype.handler,
-    switchToHttp: () => ({ getRequest: () => ({ url: '/guidance/tracks' }) }),
+    switchToHttp: () => ({ getRequest: () => ({ url }) }),
   } as unknown as ExecutionContext;
 }
 
@@ -38,6 +38,15 @@ describe('GuidanceKillSwitchGuard', () => {
 
   it('المفتاح مطفأ لا يمسّ بقية المنصة', async () => {
     await expect(guard(false).canActivate(contextFor(OtherController))).resolves.toBe(true);
+  });
+
+  it('المفتاح مطفأ: مسارات استعادة الأدمن وحدها تمرّ لحراس الدور والصلاحية', async () => {
+    for (const url of ['/api/guidance/admin/setup', '/api/guidance/admin/access-grants', '/api/guidance/admin/tracks/00000000-0000-4000-8000-000000000001/launch']) {
+      await expect(guard(false).canActivate(contextFor(GuidanceController, url))).resolves.toBe(true);
+    }
+    for (const url of ['/api/guidance/admin/setup-extra', '/api/guidance/admin/overview', '/api/guidance/admin/tracks']) {
+      await expect(guard(false).canActivate(contextFor(GuidanceController, url))).rejects.toBeInstanceOf(NotFoundException);
+    }
   });
 
   it('المفتاح مفعّل ⇒ يمرّ للحراس التالية', async () => {

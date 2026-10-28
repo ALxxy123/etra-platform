@@ -48,7 +48,18 @@ describe("عناصر الميزات خلف مفتاح إيقاف", () => {
     expect(
       off.flatMap((g) => g.items).some((i) => i.to === "/admin/guidance"),
     ).toBe(false);
-    expect(off.some((g) => g.title === "إرشاد إترا")).toBe(false);
+    expect(off.some((g) => g.title.startsWith("إرشاد إترا"))).toBe(false);
+  });
+
+  it("مجموعة التجهيز تتبع ترتيب خطوات «ابدأ هنا» وكل عنصر بأيقونة مختلفة", () => {
+    const setup = ADMIN_NAV_GROUPS.find((g) => g.title === "إرشاد إترا: التجهيز")!;
+    expect(setup.items.slice(0, 5).map((i) => i.to)).toEqual([
+      "/admin/guidance/overview", "/admin/guidance", "/admin/guidance/packages", "/admin/guidance/mentors", "/admin/guidance/access",
+    ]);
+    const guidance = ADMIN_NAV_GROUPS.filter((g) => g.title.startsWith("إرشاد إترا")).flatMap((g) => g.items);
+    expect(new Set(guidance.map((i) => i.to)).size).toBe(guidance.length);
+    expect(new Set(guidance.map((i) => i.icon)).size).toBe(guidance.length);
+    expect(guidance).toHaveLength(16);
   });
 
   it("ويظهر حين يكون متاحاً", () => {

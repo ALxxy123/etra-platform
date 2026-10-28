@@ -162,7 +162,7 @@ try {
   // المفتاح يُخفي الرابط: عنصر القائمة ظاهر والمعاينة مفعّلة
   const { context, page } = await openContext(1440, 900);
   await page.goto(`${origin}/admin`);
-  await page.getByRole("link", { name: "كتالوج الإرشاد" }).waitFor();
+  await page.getByRole("link", { name: "المسارات والمحتوى" }).waitFor();
   await context.close();
 
   assert.deepEqual(errors, [], `page errors:\n${errors.join("\n")}`);

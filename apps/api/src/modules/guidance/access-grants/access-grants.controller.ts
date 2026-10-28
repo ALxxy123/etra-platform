@@ -12,6 +12,7 @@ import {
   UpdateGuidanceTrackLaunchDto,
 } from './access-grants.dto';
 import { GuidanceAccessGrantsService } from './access-grants.service';
+import { GuidanceSetupService } from './setup.service';
 
 @GuidanceFeature()
 @ApiTags('guidance-admin')
@@ -20,7 +21,11 @@ import { GuidanceAccessGrantsService } from './access-grants.service';
 @Permissions(PERMISSIONS.GUIDANCE_MANAGE)
 @Controller('guidance/admin')
 export class GuidanceAccessGrantsController {
-  constructor(private readonly grants: GuidanceAccessGrantsService) {}
+  constructor(private readonly grants: GuidanceAccessGrantsService, private readonly setupStatus: GuidanceSetupService) {}
+
+  /** The private-trial checklist; read-only and reachable while the switch is off. */
+  @Get('setup')
+  setup() { return this.setupStatus.status(); }
 
   @Get('access-grants')
   list() { return this.grants.list(); }
