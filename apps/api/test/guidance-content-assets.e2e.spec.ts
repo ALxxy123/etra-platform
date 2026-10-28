@@ -51,7 +51,11 @@ describeE2E('protected guidance teaching assets (PostgreSQL + HTTP)', () => {
     sharedId = unwrap<{ id: string }>((await upload(assignedMentor).expect(201)).body).id;
     staffId = unwrap<{ id: string }>((await upload(admin, 'STAFF').expect(201)).body).id;
     stageId = unwrap<{ id: string }>((await upload(admin, 'LEARNER', 'm1').expect(201)).body).id;
-    const video = Buffer.alloc(24); video.writeUInt32BE(24, 0); video.write('ftyp', 4); video.write('mp42', 8);
+    const box = (type: string, size: number) => { const b = Buffer.alloc(size); b.writeUInt32BE(size, 0); b.write(type, 4, 'latin1'); return b; };
+    const ftyp = box('ftyp', 24); ftyp.write('mp42', 8);
+    // A header without movie metadata/media data is not a playable video.
+    await upload(admin, 'LEARNER', undefined, ftyp, 'header-only.mp4').expect(400);
+    const video = Buffer.concat([ftyp, box('moov', 16), box('mdat', 64)]);
     videoId = unwrap<{ id: string }>((await upload(admin, 'LEARNER', undefined, video, 'video.mp4').expect(201)).body).id;
     const publicRead = await http().get(`/api/guidance/content-assets/${sharedId}`); expect([401, 404]).toContain(publicRead.status);
   });

@@ -13,7 +13,35 @@ export function contentAssetType(data: Buffer): ContentAssetType | null {
   const boxSize = data.readUInt32BE(0);
   if (boxSize < 24 || boxSize > data.length || boxSize > 4096 || boxSize % 4 !== 0) return null;
   const brand = data.toString('ascii', 8, 12);
-  return ['isom', 'iso2', 'mp41', 'mp42', 'avc1'].includes(brand) ? 'video/mp4' : null;
+  if (!['isom', 'iso2', 'mp41', 'mp42', 'avc1'].includes(brand)) return null;
+  return mp4Structure(data) ? 'video/mp4' : null;
+}
+
+/**
+ * A valid header alone is not a video: the top-level boxes must tile the whole
+ * file and include the movie metadata (`moov`) and the media data (`mdat`).
+ * Still no decoder — playback itself is proven by scripts/verify-guidance-video.mjs.
+ */
+function mp4Structure(data: Buffer): boolean {
+  const seen = new Set<string>();
+  let offset = 0;
+  for (let boxes = 0; offset < data.length; boxes++) {
+    if (boxes >= 10_000 || data.length - offset < 8) return false;
+    let size = data.readUInt32BE(offset);
+    const type = data.toString('latin1', offset + 4, offset + 8);
+    if (size === 1) {
+      if (data.length - offset < 16) return false;
+      const large = data.readBigUInt64BE(offset + 8);
+      if (large > BigInt(data.length - offset)) return false;
+      size = Number(large);
+      if (size < 16) return false;
+    } else if (size === 0) size = data.length - offset;
+    else if (size < 8) return false;
+    if (size > data.length - offset) return false;
+    seen.add(type);
+    offset += size;
+  }
+  return seen.has('moov') && seen.has('mdat');
 }
 
 export function contentAssetName(name: string, type: ContentAssetType): string {
