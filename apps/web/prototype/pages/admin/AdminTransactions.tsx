@@ -59,6 +59,7 @@ export function AdminTransactions() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refundNotice, setRefundNotice] = useState<string | null>(null);
   const [refundTarget, setRefundTarget] = useState<string | null>(null);
 
   // البحث يُرسَل بعد توقّف الكتابة، لا مع كل حرف.
@@ -118,8 +119,10 @@ export function AdminTransactions() {
   ) {
     setBusyId(paymentId);
     setError(null);
+    setRefundNotice(null);
     try {
-      await backendPost(`/payments/admin/${paymentId}/refund`, input);
+      const result = await backendPost<{ status: string }>(`/payments/admin/${paymentId}/refund`, input);
+      if (result.status === 'REFUND_PENDING') setRefundNotice('أُرسل طلب الاسترداد ولم يتأكد رجوع المال بعد. الخدمة معلّقة، وستُحدّث الحالة بعد تأكيد البوابة. لا ترسل طلباً جديداً من لوحة البوابة.');
       setRefundTarget(null);
       paymentsResource.retry();
     } catch (err) {
@@ -381,6 +384,7 @@ export function AdminTransactions() {
        * خطأ الاسترداد يُعرض داخل النافذة ما دامت مفتوحة — عرضه خلفها في الصفحة
        * يعني رسالة لا يراها من تسبّب فيها.
        */}
+      {refundNotice ? <p className="admin-notice" role="status">{refundNotice}</p> : null}
       {error && !refundTarget ? (
         <p className="admin-error-line" role="alert">
           {error}

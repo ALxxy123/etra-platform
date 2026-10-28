@@ -131,6 +131,7 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/mentor/guidance", label: "لوحة الإرشاد", icon: Gauge, feature: "guidance" },
       { to: "/mentor/guidance/students", label: "طلابي في الإرشاد", icon: Compass, feature: "guidance" },
+      { to: "/mentor/guidance/content", label: "محتوى مساراتي", icon: ListChecks, feature: "guidance" },
       { to: "/mentor/guidance/sessions", label: "جلسات الإرشاد", icon: CalendarDays, feature: "guidance" },
       { to: "/mentor/guidance/reviews", label: "مراجعات الإرشاد", icon: ListChecks, feature: "guidance" },
       { to: "/mentor/guidance/inquiries", label: "أسئلة الطلاب", icon: MessagesSquare, feature: "guidance" },
@@ -270,6 +271,8 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/admin/guidance/overview", label: "لوحة الإرشاد", icon: Gauge, feature: "guidance" },
       { to: "/admin/guidance/mentors", label: "مرشدو الإرشاد", icon: Compass, feature: "guidance" },
+      { to: "/admin/guidance/access", label: "الوصول الخاص وإطلاق المسارات", icon: Compass, feature: "guidance" },
+      { to: "/admin/guidance/subscription-requests", label: "طلبات التجميد والاسترداد", icon: ListChecks, feature: "guidance" },
       { to: "/admin/guidance/matching", label: "مطابقة المرشدين", icon: ListChecks, feature: "guidance" },
       { to: "/admin/guidance/sessions", label: "جلسات الإرشاد", icon: CalendarDays, feature: "guidance" },
       { to: "/admin/guidance/appeals", label: "اعتراضات الإرشاد", icon: LifeBuoy, feature: "guidance" },

@@ -1,9 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../../../database/prisma/prisma.service';
 import { LifecycleService, type LifecycleIntent } from '../../lifecycle/lifecycle.service';
 import { GuidanceAvailabilityService } from '../core/guidance-availability.service';
 import { GUIDANCE_NOTICE_PREFIX, RELAY_WINDOW_MS, toMailIntent } from './guidance-mail.rules';
+import { GuidanceAccessService } from '../core/guidance-access.service';
 
 const BATCH = 500;
 
@@ -24,6 +25,7 @@ export class GuidanceMailRelay {
     private readonly prisma: PrismaService,
     private readonly lifecycle: LifecycleService,
     private readonly availability: GuidanceAvailabilityService,
+    @Optional() private readonly access?: GuidanceAccessService,
   ) {}
 
   @Cron('20 * * * * *', { name: 'guidance-mail-relay' })
@@ -60,7 +62,20 @@ export class GuidanceMailRelay {
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
         select: { id: true, userId: true, title: true, message: true, dedupeKey: true, data: true },
       });
-      const intents = notices.map(toMailIntent).filter((intent): intent is LifecycleIntent => intent !== null);
+      const permitted = [];
+      for (const notice of notices) {
+        if (this.access) {
+          const actor = { id: notice.userId, role: 'STUDENT' };
+          if (!(await this.access.isVisible(actor))) continue;
+          const data = notice.data && typeof notice.data === 'object' ? notice.data as Record<string, unknown> : {};
+          if (typeof data.enrollmentId === 'string') {
+            try { await this.access.assertEnrollment(actor, data.enrollmentId, true, now); }
+            catch (error) { if (error instanceof NotFoundException) continue; throw error; }
+          }
+        }
+        permitted.push(notice);
+      }
+      const intents = permitted.map(toMailIntent).filter((intent): intent is LifecycleIntent => intent !== null);
       queued += await this.lifecycle.enqueueMany(intents);
       if (notices.length < BATCH) break;
       cursor = notices[notices.length - 1]!.id;

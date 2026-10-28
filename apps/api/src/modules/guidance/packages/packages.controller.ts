@@ -20,6 +20,7 @@ import { Permissions } from '../../../common/decorators/permissions.decorator';
 import { Public } from '../../../common/decorators/public.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { GuidanceFeature } from '../core/guidance-feature.decorator';
+import type { GuidanceActor } from '../core/guidance-access.service';
 import { GuidanceReasonDto } from '../catalog/dto/catalog.dto';
 import {
   CreateGuidancePackageDto,
@@ -41,8 +42,8 @@ export class GuidancePlansController {
 
   @Public()
   @Get()
-  plans() {
-    return this.packages.plans();
+  plans(@CurrentUser() actor?: GuidanceActor) {
+    return this.packages.plans(actor);
   }
 }
 

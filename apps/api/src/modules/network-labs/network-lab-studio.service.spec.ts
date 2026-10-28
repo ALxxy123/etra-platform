@@ -72,7 +72,7 @@ function fixture(assigned = true) {
     row,
     tx,
     prisma,
-    service: new NetworkLabStudioService(prisma as unknown as PrismaService),
+    service: new NetworkLabStudioService(prisma as unknown as PrismaService, { assertEnrollment: vi.fn().mockResolvedValue(undefined), assertTrack: vi.fn().mockResolvedValue(undefined) } as unknown as import('../guidance/core/guidance-access.service').GuidanceAccessService),
   };
 }
 describe("Network mentor authoring permissions", () => {

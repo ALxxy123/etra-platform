@@ -23,8 +23,29 @@ export type GuidanceInquiryMessageKind = (typeof GUIDANCE_INQUIRY_MESSAGE_KINDS)
 export const GUIDANCE_RESPONSE_HOURS_KEY = 'mentor.response_business_hours';
 export const GUIDANCE_DIRECT_MESSAGING_KEY = 'mentor.direct_messaging';
 
-/** ساعات العمل المعتمدة لمستوى الخدمة: الأحد–الخميس، ٠٩:٠٠–١٧:٠٠ بتوقيت الرياض. */
+/** Calendar fallback for historical inquiries without a stored calendar. */
 export const GUIDANCE_SLA_WORKDAY = { startHour: 9, endHour: 17, days: [0, 1, 2, 3, 4] } as const;
+
+/** Admin-configurable Riyadh business calendar. Overnight intervals are not supported. */
+const businessCalendarFields = z.object({
+  timeZone: z.literal('Asia/Riyadh').default('Asia/Riyadh'),
+  days: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+  startHour: z.number().int().min(0).max(23),
+  endHour: z.number().int().min(1).max(24),
+}).strict();
+const validateCalendar = (calendar: { days: number[]; startHour: number; endHour: number }, ctx: z.RefinementCtx) => {
+  if (calendar.endHour <= calendar.startHour) ctx.addIssue({ code: 'custom', path: ['endHour'], message: 'نهاية الدوام بعد بدايته' });
+  if (new Set(calendar.days).size !== calendar.days.length) ctx.addIssue({ code: 'custom', path: ['days'], message: 'أيام العمل مكررة' });
+};
+export const guidanceBusinessCalendarSchema = businessCalendarFields.superRefine(validateCalendar);
+export type GuidanceBusinessCalendar = z.infer<typeof guidanceBusinessCalendarSchema>;
+export const DEFAULT_GUIDANCE_BUSINESS_CALENDAR: GuidanceBusinessCalendar = {
+  ...GUIDANCE_SLA_WORKDAY, days: [...GUIDANCE_SLA_WORKDAY.days], timeZone: 'Asia/Riyadh',
+};
+export const guidanceBusinessCalendarSnapshotSchema = businessCalendarFields.extend({
+  holidays: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(366),
+}).superRefine(validateCalendar);
+export type GuidanceBusinessCalendarSnapshot = z.infer<typeof guidanceBusinessCalendarSnapshotSchema>;
 
 const body = z.string().trim().min(10, 'اكتب سؤالك بما يكفي ليُجاب').max(4000);
 

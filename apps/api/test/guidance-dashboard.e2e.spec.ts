@@ -194,7 +194,7 @@ describeE2E('لوحة الطالب وطابور المرشد ونهاية الم
     expect(q.tasks.find((t) => t.enrollmentId === s.enrollmentId)).toMatchObject({ type: 'REVIEW', page: 'journey', student: { fullName: 'طالب journey' } });
     expect(q.workload.pendingReviews).toBeGreaterThanOrEqual(1);
     // مرشد غير معيَّن لا يرى شيئاً من هذا، والأدمن لا طابور له.
-    expect((await queue(other.token)).tasks).toEqual([]);
+    await auth(http().get('/api/guidance/mentor/dashboard'), other.token).expect(404);
     await auth(http().get('/api/guidance/mentor/dashboard'), admin).expect(403);
 
     const baseline = await prisma.guidanceSubmission.findFirstOrThrow({ where: { enrollmentId: s.enrollmentId, kind: 'BASELINE' } });
@@ -211,7 +211,8 @@ describeE2E('لوحة الطالب وطابور المرشد ونهاية الم
 
     d = await dash(s);
     expect(d).toMatchObject({ status: 'ACTIVE', next: { kind: 'ACT', title: 'ابدأ «المرحلة الأولى»', page: 'milestone', milestoneId }, progress: { passed: 0, total: 1 } });
-    expect(d.duration.daysLeft).toBe(28);
+    const activeEnrollment = await prisma.guidanceEnrollment.findUniqueOrThrow({ where: { id: s.enrollmentId } });
+    expect(d.duration.daysLeft).toBe(Math.ceil((activeEnrollment.endsAt!.getTime() - Date.now()) / 86_400_000));
     const base = `/api/guidance/enrollments/${s.enrollmentId}/milestones/${milestoneId}`;
     await auth(http().post(`${base}/start`), s.token).expect(200);
     expect((await dash(s)).next.title).toBe('أكمل «المرحلة الأولى» وسلّمها');
@@ -280,12 +281,12 @@ describeE2E('لوحة الطالب وطابور المرشد ونهاية الم
     await prisma.guidanceEnrollment.update({ where: { id: s.enrollmentId }, data: { endsAt: new Date(Date.now() + 3 * DAY) } });
     expect(await expiry.run(new Date())).toEqual({ expired: 0, reminded: 1 });
     expect(await expiry.run(new Date())).toEqual({ expired: 0, reminded: 0 });
-    expect(await prisma.notification.count({ where: { userId: s.id, dedupeKey: `guidance-enrollment:${s.enrollmentId}:ending-soon` } })).toBe(1);
+    expect(await prisma.notification.count({ where: { userId: s.id, dedupeKey: { startsWith: `guidance-enrollment:${s.enrollmentId}:ending-soon:` } } })).toBe(1);
     expect((await dash(s)).duration.daysLeft).toBe(3);
 
     await prisma.guidanceEnrollment.update({ where: { id: s.enrollmentId }, data: { endsAt: new Date(Date.now() - HOUR) } });
     // الخادم يرفض من لحظة النهاية نفسها — قبل أن تعمل المهمة.
-    await auth(http().post(`/api/guidance/enrollments/${s.enrollmentId}/milestones/${milestoneId}/start`), s.token).expect(409);
+    await auth(http().post(`/api/guidance/enrollments/${s.enrollmentId}/milestones/${milestoneId}/start`), s.token).expect(404);
 
     expect((await expiry.run(new Date())).expired).toBe(1);
     expect((await expiry.run(new Date())).expired).toBe(0);
@@ -295,11 +296,11 @@ describeE2E('لوحة الطالب وطابور المرشد ونهاية الم
     // الجلسة المحجوزة أُلغيت من الفريق وعاد رصيدها — بقيد تحرير واحد.
     expect((await prisma.guidanceSession.findUniqueOrThrow({ where: { id: sessionId } })).status).toBe('CANCELLED_BY_STAFF');
     expect(await prisma.guidanceCreditLedger.count({ where: { enrollmentId: s.enrollmentId, type: 'RELEASE' } })).toBe(1);
-    expect(await prisma.notification.count({ where: { userId: s.id, dedupeKey: `guidance-enrollment:${s.enrollmentId}:expired` } })).toBe(1);
-    expect(await prisma.notification.count({ where: { userId: mentor.id, dedupeKey: `guidance-enrollment:${s.enrollmentId}:expired:${mentor.id}` } })).toBe(1);
+    expect(await prisma.notification.count({ where: { userId: s.id, dedupeKey: { startsWith: `guidance-enrollment:${s.enrollmentId}:expired:` } } })).toBe(1);
+    expect(await prisma.notification.count({ where: { userId: mentor.id, dedupeKey: { startsWith: `guidance-enrollment:${s.enrollmentId}:expired:` } } })).toBe(1);
 
     // بعد النهاية: لا حجز ولا بدء، والتقرير واللوحة مقروءان.
-    await book(s, (await openSlot()).id).expect(409);
+    await book(s, (await openSlot()).id).expect(404);
     const d = await dash(s);
     expect(d).toMatchObject({ status: 'EXPIRED', next: { kind: 'DONE', title: 'انتهت مدة باقتك', page: 'report' }, session: null });
     expect(d.duration.daysLeft).toBe(0);

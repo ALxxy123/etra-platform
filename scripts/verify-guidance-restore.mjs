@@ -10,7 +10,7 @@ const run = randomUUID().slice(0, 8);
 const source = `etra_guidance_restore_src_${run}`, target = `etra_guidance_restore_dst_${run}`;
 const endpoint = { host:'127.0.0.1', port:55434, user:'etra' };
 const url = (name) => `postgresql://etra@127.0.0.1:55434/${name}?sslmode=disable`;
-const out = resolve('output/guidance-launch/restore'); await mkdir(out,{recursive:true});
+const out = resolve('output/guidance-private/restore'); await mkdir(out,{recursive:true});
 const report={ run, environment:'local PostgreSQL18 only; synthetic data', source,target,checks:[],productionRestore:false };
 const query = async(name,sql,values=[])=>{const c=new Client({...endpoint,database:name});await c.connect();try{return await c.query(sql,values)}finally{await c.end()}};
 await query('postgres',`CREATE DATABASE ${source}`);await query('postgres',`CREATE DATABASE ${target}`);
@@ -27,4 +27,8 @@ assert.deepEqual((await query(source,'SELECT migration_name,checksum FROM _prism
 assert.equal((await query(target,'SELECT title FROM guidance_tracks WHERE id=$1',[id])).rows[0].title,'اختبار استعادة الإرشاد');report.checks.push('Synthetic Arabic guidance data restored byte-for-byte');
 const triggers="SELECT tgname FROM pg_trigger WHERE NOT tgisinternal AND tgname IN ('guidance_lab_attempt_frozen','network_lab_attempt_frozen') ORDER BY tgname";
 assert.equal((await query(target,triggers)).rows.length,2);report.checks.push('Immutable lab submission/review triggers restored');
+const allTriggers="SELECT c.relname AS table_name,t.tgname,pg_get_triggerdef(t.oid) AS definition FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE NOT t.tgisinternal AND n.nspname='public' ORDER BY c.relname,t.tgname";
+assert.deepEqual((await query(source,allTriggers)).rows,(await query(target,allTriggers)).rows);report.checks.push('All custom triggers restored, including private grants, content assets, billing and audit immutability');
+const allConstraints="SELECT c.relname AS table_name,k.conname,pg_get_constraintdef(k.oid) AS definition FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' ORDER BY c.relname,k.conname";
+assert.deepEqual((await query(source,allConstraints)).rows,(await query(target,allConstraints)).rows);report.checks.push('All public foreign keys, checks and uniqueness constraints restored');
 report.status='PASS';report.finishedAt=new Date().toISOString();await writeFile(resolve(out,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));

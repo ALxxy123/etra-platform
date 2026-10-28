@@ -60,7 +60,7 @@ export class GuidanceExpiryScheduler {
 
   private async expire(now: Date): Promise<number> {
     const due = await this.prisma.guidanceEnrollment.findMany({
-      where: { status: 'ACTIVE', endsAt: { lte: now } },
+      where: { endsAt: { lte: now }, OR: [{ status: 'ACTIVE' }, { accessOrigin: 'INTERNAL_GRANT', status: { in: ['PENDING_MATCH', 'DIAGNOSIS'] } }] },
       orderBy: { endsAt: 'asc' },
       take: BATCH,
       select: { id: true },
@@ -70,13 +70,15 @@ export class GuidanceExpiryScheduler {
       const notices = await this.prisma.$transaction(async (tx) => {
         const enrollment = await lockEnrollment(tx, id);
         // أُعيد الفحص تحت القفل: ربما أتمّ الطالب (COMPLETED) أو استُرد اشتراكه بين القراءة والقفل.
-        if (!enrollment || enrollment.status !== 'ACTIVE') return null;
+        if (!enrollment) return null;
         const detail = await tx.guidanceEnrollment.findUniqueOrThrow({
           where: { id },
-          select: { endsAt: true, track: { select: { title: true } }, user: { select: { fullName: true } } },
+          select: { endsAt: true, accessOrigin: true, track: { select: { title: true } }, user: { select: { fullName: true } } },
         });
-        if (!detail.endsAt || detail.endsAt > now) return null;
+        if (!detail.endsAt || detail.endsAt > now || (enrollment.status !== 'ACTIVE' && !(detail.accessOrigin === 'INTERNAL_GRANT' && ['PENDING_MATCH', 'DIAGNOSIS'].includes(enrollment.status)))) return null;
         await tx.guidanceEnrollment.update({ where: { id }, data: { status: 'EXPIRED' } });
+        await tx.guidanceSubscription.updateMany({ where: { enrollmentId: id, status: 'ACTIVE', endsAt: { lte: now } }, data: { status: 'EXPIRED' } });
+        await tx.guidanceBillingPeriod.updateMany({ where: { enrollmentId: id, status: 'ACTIVE', endsAt: { lte: now } }, data: { status: 'EXPIRED' } });
         const released = await releaseOpenSessionsInTx(tx, this.ledger, { enrollmentId: id, reason: 'انتهت مدة الباقة' });
         const mentorUserId = await assignedMentorUser(tx, id);
         const list: CreateNotificationParams[] = [
@@ -86,7 +88,7 @@ export class GuidanceExpiryScheduler {
             title: `انتهت مدة باقتك في «${detail.track.title}»`,
             message: `توقّف البدء والتسليم وحجز الجلسات${released > 0 ? '، وأُلغيت جلستك المحجوزة' : ''}. مراحلك وتسليماتك وتقريرك محفوظة لك.`,
             data: { enrollmentId: id },
-            dedupeKey: `guidance-enrollment:${id}:expired`,
+            dedupeKey: `guidance-enrollment:${id}:expired:${detail.endsAt.toISOString()}`,
           },
         ];
         if (mentorUserId) {
@@ -94,9 +96,9 @@ export class GuidanceExpiryScheduler {
             userId: mentorUserId,
             type: 'SYSTEM',
             title: `انتهت مدة باقة ${detail.user.fullName}`,
-            message: 'إن كان استوفى شروط التخرج داخل مدته فسجّل تقييمه الختامي لتصدر شهادته.',
+            message: 'توقفت الخدمات الجديدة بانتهاء المدة. راجع التقدم المحفوظ مع الطالب، ويحتاج استكمال التقييم إلى مدة سارية.',
             data: { enrollmentId: id },
-            dedupeKey: `guidance-enrollment:${id}:expired:${mentorUserId}`,
+            dedupeKey: `guidance-enrollment:${id}:expired:${detail.endsAt.toISOString()}:${mentorUserId}`,
           });
         }
         return writeNotices(tx, list);
@@ -117,21 +119,21 @@ export class GuidanceExpiryScheduler {
       select: { id: true, userId: true, endsAt: true, track: { select: { title: true } } },
     });
     if (soon.length === 0) return 0;
-    const key = (id: string) => `guidance-enrollment:${id}:ending-soon`;
+    const key = (id: string, endsAt: Date | null) => `guidance-enrollment:${id}:ending-soon:${endsAt?.toISOString()}`;
     const sent = new Set(
-      (await this.prisma.notification.findMany({ where: { dedupeKey: { in: soon.map((e) => key(e.id)) } }, select: { dedupeKey: true } })).map(
+      (await this.prisma.notification.findMany({ where: { dedupeKey: { in: soon.map((e) => key(e.id, e.endsAt)) } }, select: { dedupeKey: true } })).map(
         (n) => n.dedupeKey,
       ),
     );
-    const fresh = soon.filter((e) => !sent.has(key(e.id)));
+    const fresh = soon.filter((e) => !sent.has(key(e.id, e.endsAt)));
     await this.broadcast(
       fresh.map((e) => ({
         userId: e.userId,
         type: 'SYSTEM' as const,
         title: `تنتهي مدة باقتك في «${e.track.title}» قريباً`,
         message: `آخر يوم ${riyadhDay.format(e.endsAt!)}. بعده يتوقّف البدء والتسليم وحجز الجلسات — رتّب ما بقي مع مرشدك.`,
-        data: { enrollmentId: e.id },
-        dedupeKey: key(e.id),
+        data: { enrollmentId: e.id, periodEndsAt: e.endsAt?.toISOString() },
+        dedupeKey: key(e.id, e.endsAt),
       })),
     );
     return fresh.length;

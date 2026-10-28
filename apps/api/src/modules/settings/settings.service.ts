@@ -112,7 +112,7 @@ export class SettingsService {
    * تحديث جزئي. المفاتيح مُتحقَّق منها بمخطط zod في الـpipe العام،
    * فما يصل هنا صالح — نكتبه ونُبطل التخزين المؤقت فوراً.
    */
-  async update(input: UpdateSettingsInput): Promise<SettingValues> {
+  async update(input: UpdateSettingsInput, actorId?: string): Promise<SettingValues> {
     // Financial controls must pass the wallet policy version/audit endpoint.
     // The generic settings editor must never bypass its independent permissions.
     if (Object.keys(input).some((key) => key.startsWith('studentWallet.'))) {
@@ -142,7 +142,9 @@ export class SettingsService {
         }
       }
       for (const [key, value] of entries) {
-        await tx.setting.upsert({
+        const before = actorId && key.startsWith('guidance.')
+          ? await tx.setting.findUnique({ where: { key }, select: { value: true } }) : null;
+        const saved = await tx.setting.upsert({
           where: { key },
           create: {
             key,
@@ -151,6 +153,10 @@ export class SettingsService {
           },
           update: { value: value as never },
         });
+        if (actorId && key.startsWith('guidance.')) {
+          await tx.guidanceAudit.create({ data: { actorId, action: 'settings.guidance.update', entityType: 'setting', entityId: saved.id,
+            metadata: { key, previous: before?.value ?? SETTINGS_CATALOG[key].default, next: value } as never } });
+        }
       }
     });
 

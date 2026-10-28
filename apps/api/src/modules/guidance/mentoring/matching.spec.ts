@@ -3,6 +3,8 @@ import { evaluateMentor, rankMentors, type MentorForMatch } from "./matching";
 import {
   guidanceMentorEligibilitySchema,
   assignGuidanceMentorSchema,
+  createGuidanceMentorSchema,
+  updateGuidanceMentorSchema,
 } from "@etra/validators";
 
 const trackId = "11111111-1111-4111-8111-111111111111";
@@ -40,12 +42,11 @@ describe("evaluateMentor — شروط الأهلية", () => {
   it("مؤهَّل بإقرار المستوى واللغة والتوفر والمسار والسعة", () => {
     const m = evaluateMentor(ctx, mentor());
     expect(m.eligible).toBe(true);
-    expect(m.reasons).toContain("يرشد في مجال البرمجة");
+    expect(m.reasons).toContain("مؤهَّل لهذا المسار تحديداً");
   });
 
   it.each([
     [{ status: "PAUSED" as const }, "موقوف عن استقبال طلاب جدد"],
-    [{ families: ["DATA_ANALYTICS" as const] }, "لا يرشد في مجال البرمجة"],
     [{ active: 5 }, "سعته ممتلئة (٥ من ٥)"],
     [{ userId: "student" }, "تعارض مصالح: هو الطالب نفسه"],
     [{ trackIds: [] }, "لم تُوثَّق أهليته لهذا المسار تحديداً"],
@@ -92,6 +93,16 @@ describe("evaluateMentor — شروط الأهلية", () => {
       ).eligible,
     ).toBe(false);
   });
+  it("التصنيف التاريخي لا يمنع مرشداً موثقاً لمسار في مجال جديد", () => {
+    expect(evaluateMentor(ctx, mentor({ families: [] })).eligible).toBe(true);
+  });
+  it("السقف الخاص بالمسار يضاف إلى السقف الإجمالي", () => {
+    const full = { trackId, maxActive: 2, active: 2 };
+    expect(evaluateMentor(ctx, mentor({ trackCapacities: [full] })).eligible).toBe(false);
+    expect(evaluateMentor(ctx, mentor({ trackCapacities: [{ ...full, active: 1 }] })).eligible).toBe(true);
+    expect(evaluateMentor(ctx, mentor({ active: 5, trackCapacities: [{ ...full, active: 1 }] })).eligible).toBe(false);
+    expect(evaluateMentor(ctx, mentor({ trackCapacities: [{ ...full, maxActive: null }] })).eligible).toBe(true);
+  });
   it("التوفر يُعاد فحصه باللحظة دون تغيير التعيينات القائمة", () => {
     expect(
       evaluateMentor(
@@ -132,6 +143,15 @@ describe("rankMentors", () => {
 });
 
 describe("إقرار أهلية قابل للتدقيق", () => {
+  it("السعة لكل مسار اختيارية ومحدودة ولا يكرر الطلب المسار", () => {
+    const body = { userId: trackId, families: [], trackIds: [trackId], maxActive: 5,
+      trackCapacities: [{ trackId, maxActive: 2 }] };
+    expect(createGuidanceMentorSchema.safeParse(body).success).toBe(true);
+    expect(createGuidanceMentorSchema.safeParse({ ...body, trackCapacities: [{ trackId, maxActive: 0 }] }).success).toBe(false);
+    expect(createGuidanceMentorSchema.safeParse({ ...body, trackCapacities: [body.trackCapacities[0], body.trackCapacities[0]] }).success).toBe(false);
+    expect(updateGuidanceMentorSchema.parse({ bio: "تحديث النبذة" })).not.toHaveProperty("trackCapacities");
+    expect(updateGuidanceMentorSchema.parse({ trackCapacities: [{ trackId, maxActive: null }] })).toEqual({ trackCapacities: [{ trackId, maxActive: null }] });
+  });
   it("يرفض التكرار والوقت غير الموثق ومفتاح المستوى الفارغ", () => {
     expect(guidanceMentorEligibilitySchema.safeParse(eligibility).success).toBe(
       true,

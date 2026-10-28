@@ -8,7 +8,7 @@ import { Badge } from '../../components/Badge/Badge'
 import { Button } from '../../components/Button/Button'
 import { SelectField, TextAreaField } from '../../components/InputField/InputField'
 import { BackendError, backendErrorMessage, backendPost } from '../../lib/backendClient'
-import { riyadhDayLabel } from '../../lib/guidanceIntro'
+import { riyadhDayLabel, riyadhTimeLabel } from '../../lib/guidanceIntro'
 import {
   APPEAL_TONE,
   passBlock,
@@ -131,6 +131,7 @@ export function Attempt({
       </strong>
       <EvidenceList submission={submission} />
       {submission.note ? <span className="guidance-admin__muted">ملاحظة الطالب: {submission.note}</span> : null}
+      {!submission.review && submission.reviewDueAt ? <span className="guidance-admin__muted">موعد المراجعة: {riyadhDayLabel(submission.reviewDueAt)}، {riyadhTimeLabel(submission.reviewDueAt)} بتوقيت الرياض.</span> : null}
       {submission.review ? <ReviewResult review={submission.review} passedLabel={passedLabel} /> : <span className="guidance-admin__muted">بانتظار مراجعة المرشد.</span>}
       {submission.review?.appeal ? <AppealLine appeal={submission.review.appeal} /> : null}
       {children}

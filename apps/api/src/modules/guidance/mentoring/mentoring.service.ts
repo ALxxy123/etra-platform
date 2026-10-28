@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import {
   type AssignGuidanceMentorInput,
@@ -14,6 +15,7 @@ import {
   type GuidanceMatchingRequirements,
 } from "@etra/validators";
 import { NotificationsService } from "../../notifications/notifications.service";
+import { GuidanceAccessService } from '../core/guidance-access.service';
 import { assignmentNotifications } from "./mentoring-notifications";
 import { evaluateMentor, rankMentors, UNMEASURED_CRITERIA } from "./matching";
 import {
@@ -50,6 +52,7 @@ export class GuidanceMentoringService {
     @Inject(GUIDANCE_MENTORING_REPOSITORY)
     private readonly repo: GuidanceMentoringRepository,
     private readonly notifications: NotificationsService,
+    @Optional() private readonly access?: GuidanceAccessService,
   ) {}
 
   listMentors() {
@@ -184,7 +187,8 @@ export class GuidanceMentoringService {
     return { ok: true };
   }
 
-  myStudents(mentorUserId: string) {
-    return this.repo.mentorStudents(mentorUserId);
+  async myStudents(mentorUserId: string) {
+    const rows = await this.repo.mentorStudents(mentorUserId);
+    return this.access ? this.access.filterEnrollmentRows({ id: mentorUserId, role: 'MENTOR' }, rows) : rows;
   }
 }

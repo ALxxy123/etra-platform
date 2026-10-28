@@ -3,6 +3,8 @@ import { ApiTags } from '@nestjs/swagger';
 import { Public } from '../../../common/decorators/public.decorator';
 import { GuidanceFeature } from '../core/guidance-feature.decorator';
 import { GuidanceCatalogService } from './catalog.service';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator';
+import { GuidanceAccessService, type GuidanceActor } from '../core/guidance-access.service';
 
 /**
  * المسارات المنشورة كما يراها الزائر: العنوان والمستويات والمهارات وعناوين
@@ -12,17 +14,17 @@ import { GuidanceCatalogService } from './catalog.service';
 @ApiTags('guidance')
 @Controller('guidance/tracks')
 export class GuidanceCatalogPublicController {
-  constructor(private readonly catalog: GuidanceCatalogService) {}
+  constructor(private readonly catalog: GuidanceCatalogService, private readonly access: GuidanceAccessService) {}
 
   @Public()
   @Get()
-  list() {
-    return this.catalog.listPublished();
+  async list(@CurrentUser() actor?: GuidanceActor) {
+    return this.catalog.listPublished(await this.access.visibleTrackIds(actor));
   }
 
   @Public()
   @Get(':slug')
-  get(@Param('slug') slug: string) {
-    return this.catalog.getPublished(slug);
+  async get(@Param('slug') slug: string, @CurrentUser() actor?: GuidanceActor) {
+    return this.catalog.getPublished(slug, await this.access.visibleTrackIds(actor));
   }
 }

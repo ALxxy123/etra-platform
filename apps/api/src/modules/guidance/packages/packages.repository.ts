@@ -1,6 +1,7 @@
 import type {
   CreateGuidancePackageInput,
   GuidanceDomainPrice,
+  GuidanceTrackOffer,
   GuidanceTrackFamily,
   GuidanceEnrollmentStatus,
   GuidancePackageTier,
@@ -21,6 +22,10 @@ export interface PackageVersionRecord {
   domainPrices: GuidanceDomainPrice[];
   currency: string;
   durationWeeks: number;
+  billingModel?: 'LEGACY_FIXED_TERM' | 'MONTHLY';
+  creditRolloverPolicy?: string | null;
+  perTrackPrices?: { trackId: string; price: number }[];
+  perTrackOffers?: GuidanceTrackOffer[];
   summary: string;
   outcome: string;
   entitlements: unknown;
@@ -67,6 +72,7 @@ export type OpenCheckoutResult =
     };
 
 export interface MyEnrollment {
+  accessOrigin: string;
   id: string;
   status: GuidanceEnrollmentStatus;
   createdAt: Date;
@@ -80,6 +86,9 @@ export interface MyEnrollment {
   /** المستحق لحظة الشراء (سعر المجال)، وللاشتراكات الأقدم سعر إصدارها. */
   price: number;
   durationWeeks: number;
+  billingModel?: 'LEGACY_FIXED_TERM' | 'MONTHLY';
+  creditRolloverPolicy?: string | null;
+  perTrackPrices?: { trackId: string; price: number }[];
   entitlementSnapshot: unknown;
   balances: { key: string; granted: number; reserved: number; consumed: number }[];
   payment: { paymentId: string; status: 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED' } | null;
@@ -97,6 +106,7 @@ export interface WaitlistEntry {
 }
 
 export interface AdminEnrollmentRow {
+  accessOrigin: string;
   id: string;
   status: GuidanceEnrollmentStatus;
   createdAt: Date;

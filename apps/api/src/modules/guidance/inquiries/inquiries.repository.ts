@@ -1,5 +1,6 @@
 import type {
   AskGuidanceInquiryInput,
+  GuidanceBusinessCalendarSnapshot,
   GuidanceEnrollmentStatus,
   GuidanceInquiryMessageKind,
   GuidanceMilestoneStatus,
@@ -25,6 +26,8 @@ export interface InquiryRow extends InquiryClock {
 
 export interface InquiryThread extends InquiryRow {
   userId: string;
+  enrollmentStatus: GuidanceEnrollmentStatus;
+  endsAt: Date | null;
   mentorUserId: string | null;
   mentor: { fullName: string } | null;
   messages: { id: string; kind: GuidanceInquiryMessageKind; body: string; createdAt: Date; authorId: string }[];
@@ -62,6 +65,7 @@ export interface GuidanceInquiriesRepository {
     userId: string;
     enrollmentId: string;
     question: AskGuidanceInquiryInput;
+    businessCalendar?: GuidanceBusinessCalendarSnapshot;
     maxOpen: number;
     now: Date;
   }): Promise<{ ok: true; inquiryId: string; notices: Notices } | Fail<AskFail>>;

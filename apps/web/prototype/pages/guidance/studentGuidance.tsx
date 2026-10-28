@@ -12,7 +12,7 @@ import {
   enrollmentStatusNote,
   entitlementLine,
   priceLabel,
-  weeksLabel,
+  billingLabel,
   type MyEnrollment,
   type MyGuidance,
 } from '../../lib/guidancePlans'
@@ -119,8 +119,9 @@ export function StudentGuidancePage() {
                     </div>
                   ) : null}
                   <p className="guidance-admin__muted">
-                    مدة الباقة: {weeksLabel(e.durationWeeks)} · المبلغ: {priceLabel(e.price)} ريال.
+                    {e.accessOrigin === 'INTERNAL_GRANT' ? 'وصول تجريبي ممنوح من الإدارة دون دفع.' : `مدة الباقة: ${billingLabel(e)} · المبلغ: ${priceLabel(e.price)} ريال.`}
                   </p>
+                  {e.accessOrigin !== 'INTERNAL_GRANT' && e.billingModel === 'MONTHLY' ? <Button size="sm" variant="secondary" to={`/student/guidance/${e.id}/subscription`}>إدارة الاشتراك والتجديد</Button> : null}
                   {e.balances.length > 0 ? (
                     <div className="guidance-admin__grid" aria-label="رصيد الباقة">
                       {e.balances.map((b) => (

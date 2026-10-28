@@ -41,6 +41,8 @@ import { BriefSummary } from './BriefSummary'
 import { EvidenceForm, EvidenceList } from './GuidanceEvidence'
 import { MentorProgressPanel } from './guidanceProgress'
 import { Steps } from './GuidanceReviewParts'
+import { StudentSubscriptionActions } from './guidanceSubscriptionActions'
+import { newCheckoutKey, priceLabel, type GuidanceBillingModel, type GuidanceBillingView } from '../../lib/guidancePlans'
 import './admin-guidance.css'
 
 /**
@@ -50,6 +52,11 @@ import './admin-guidance.css'
  */
 
 const ar = (n: number) => n.toLocaleString('ar-SA')
+type BillingAware = { billingModel?: GuidanceBillingModel }
+const monthly = (value: object) => (value as BillingAware).billingModel === 'MONTHLY'
+const educationalLoad = (load: Parameters<typeof loadText>[0], journey: { durationWeeks: number }) => monthly(journey)
+  ? `تقدير عبء الخطة التعليمية: ${ar(load.totalHours)} ساعة. الفوترة شهرية، وإنهاء المسار يعتمد على استيفاء متطلباته.`
+  : loadText(load, journey.durationWeeks)
 /** عنوان التحدي كما كُتب، بلا تكرار «التحدي الأساسي:» إن بدأ بها. */
 const baselineHeading = (title: string) => (title.startsWith('التحدي الأساسي') ? title : `التحدي الأساسي: ${title}`)
 
@@ -96,7 +103,7 @@ function PlanItems({ plan }: { plan: PlanView }) {
 
 export function StudentGuidancePlanPage() {
   const { enrollmentId = '' } = useParams()
-  const journey = useBackendResource<StudentJourney | null>({
+  const journey = useBackendResource<(StudentJourney & BillingAware) | null>({
     path: `/guidance/enrollments/${encodeURIComponent(enrollmentId)}/journey`,
     initial: null,
     isEmpty: (v) => v === null,
@@ -167,10 +174,13 @@ export function StudentGuidancePlanPage() {
                     </p>
                   ) : (
                     <p className="guidance-admin__muted">
-                      لم تبدأ مدة باقتك ({ar(j.durationWeeks)} أسبوع) بعد — تبدأ يوم تعتمد خطتك، فلا يضيع وقت الانتظار منها.
+                      لم تبدأ مدة باقتك {monthly(j) ? 'الشهرية' : `(${ar(j.durationWeeks)} أسبوع)`} بعد — تبدأ يوم تعتمد خطتك، فلا يضيع وقت الانتظار منها.
                     </p>
                   )}
                 </Card>
+
+                {monthly(j) ? <MonthlyBillingPanel enrollmentId={enrollmentId} /> : null}
+                <StudentSubscriptionActions enrollmentId={enrollmentId} onChange={journey.retry} />
 
                 {j.baseline ? (
                   <Card className="guidance-editor__section">
@@ -186,6 +196,7 @@ export function StudentGuidancePlanPage() {
                       <>
                         <EvidenceList submission={latest} />
                         <ReviewSummary submission={latest} levels={j.levels} />
+                        {!latest.review && latest.reviewDueAt ? <p className="guidance-admin__muted">موعد المراجعة المتوقع: {new Date(latest.reviewDueAt).toLocaleString('ar-SA', { timeZone: 'Asia/Riyadh' })} (بتوقيت الرياض)</p> : null}
                       </>
                     ) : canSubmit ? (
                       <EvidenceForm
@@ -224,8 +235,8 @@ export function StudentGuidancePlanPage() {
                     <p>{proposed.summary}</p>
                     <p className="guidance-admin__muted">مستوى البداية: {levelTitle(j.levels, proposed.startLevelKey)}</p>
                     <PlanItems plan={proposed} />
-                    <p className={proposed.load.fits === false ? 'guidance-admin__alert' : 'guidance-admin__muted'}>
-                      {loadText(proposed.load, j.durationWeeks)}
+                    <p className={!monthly(j) && proposed.load.fits === false ? 'guidance-admin__alert' : 'guidance-admin__muted'}>
+                      {educationalLoad(proposed.load, j)}
                     </p>
                     <div className="guidance-admin__actions">
                       <Button
@@ -282,7 +293,7 @@ export function StudentGuidancePlanPage() {
                     </div>
                     <p>{active.summary}</p>
                     <PlanItems plan={active} />
-                    <p className="guidance-admin__muted">{loadText(active.load, j.durationWeeks)}</p>
+                    <p className="guidance-admin__muted">{educationalLoad(active.load, j)}</p>
                     <div>
                       <Button variant="primary" to={`/student/guidance/${encodeURIComponent(enrollmentId)}/milestones`}>افتح مراحلي</Button>
                     </div>
@@ -297,11 +308,74 @@ export function StudentGuidancePlanPage() {
   )
 }
 
+/** السعر والحق في التجديد من الخادم؛ فتح البوابة لا يفعّل فترة جديدة. */
+function MonthlyBillingPanel({ enrollmentId }: { enrollmentId: string }) {
+  const billing = useBackendResource<GuidanceBillingView | null>({
+    path: `/guidance/enrollments/${encodeURIComponent(enrollmentId)}/billing`, initial: null,
+    isEmpty: (value) => value === null, errorMessage: 'تعذّر تحميل تفاصيل الاشتراك الشهري.',
+  })
+  const [acceptedPolicy, setAcceptedPolicy] = useState<string | null>(null)
+  const [checkoutKey, setCheckoutKey] = useState(newCheckoutKey)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const details = billing.data
+  const policy = details?.labPolicy
+  const consentKey = policy ? `${enrollmentId}:${policy.version}` : ''
+  const requiresPolicy = details?.requiresLabPolicyAcceptance === true
+  const accepted = !requiresPolicy || (Boolean(consentKey) && acceptedPolicy === consentKey)
+  const termEnded = Boolean(details?.subscription?.endsAt && new Date(details.subscription.endsAt).getTime() <= Date.now())
+  const canRenew = Boolean(details?.capabilities.manualRenewal && termEnded)
+
+  async function renew() {
+    if (!canRenew || !accepted || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await backendPost<{ payment: { id: string }; paymentUrl: string }>(`/guidance/enrollments/${encodeURIComponent(enrollmentId)}/renewals`, {
+        checkoutKey, ...(requiresPolicy && policy ? { labPolicyVersion: policy.version } : {}),
+      })
+      window.location.assign(result.paymentUrl)
+    } catch (failure) {
+      setError(backendErrorMessage(failure, 'تعذّر فتح دفع التجديد.'))
+      setCheckoutKey(newCheckoutKey())
+      setBusy(false)
+      billing.retry()
+    }
+  }
+
+  if (details?.billingModel === 'TRIAL') return <Card className="guidance-editor__section">
+    <h2>وصول تجريبي ممنوح</h2>
+    <p>منحتك الإدارة وصولاً لهذا المسار وباقته دون دفعة أو اشتراك مدفوع. لا توجد خصومات أو تجديدات مالية لهذا المنح.</p>
+    {details.endsAt ? <p>نهاية الوصول الممنوح: {riyadhDayLabel(details.endsAt)}. تمديد التجربة أو سحبها من الإدارة.</p> : null}
+  </Card>
+  return <Card className="guidance-editor__section">
+    <h2>اشتراكك الشهري</h2>
+    {billing.status === 'loading' ? <p role="status">جارٍ تحميل تفاصيل الاشتراك…</p> : null}
+    {billing.status === 'error' ? <p role="alert">{billing.error} <Button variant="ghost" size="sm" onClick={billing.retry}>إعادة المحاولة</Button></p> : null}
+    {error ? <p className="guidance-admin__alert" role="alert">{error}</p> : null}
+    {details ? <>
+      {details.awaitingActivation ? <p className="guidance-admin__notice">اشتراكك مدفوع، والفترة الشهرية لم تبدأ بعد. نكمل التعيين والتشخيص؛ يبدأ احتساب الشهر عند اعتماد خطتك الأولى.</p> : null}
+      <p>التجديد يدوي. لا توجد خصومات تلقائية. التجديد يحفظ خطتك وتقدّمك وتسليماتك، ولا يمنح الشهادة إلا بعد استيفاء متطلباتها.</p>
+      {details.subscription ? <p>سعر الدورة: <strong>{priceLabel(Number(details.subscription.price))} {details.subscription.currency === 'SAR' ? 'ريال' : details.subscription.currency}</strong>{details.subscription.endsAt ? ` · نهاية الفترة الحالية: ${riyadhDayLabel(details.subscription.endsAt)}` : ' · تبدأ الفترة عند اعتماد خطتك.'}</p> : null}
+      {details.access.state === 'GRACE' ? <p className="guidance-admin__notice">أنت في مهلة الاطلاع لمدة ٣ أيام فقط. الجلسات والمراجعات والمراسلات الجديدة متوقفة.{details.subscription?.graceEndsAt ? ` ينتهي الاطلاع ${riyadhDayLabel(details.subscription.graceEndsAt)}.` : ''}</p> : null}
+      {details.access.state === 'LOCKED' && !details.awaitingActivation ? <p className="guidance-admin__notice">الوصول مغلق. تقدّمك محفوظ لاستكماله بعد التجديد.</p> : null}
+      {details.access.state === 'FROZEN' ? <p className="guidance-admin__notice">الاشتراك مجمّد. المدة المتبقية محفوظة؛ راجع قرار التجميد لمعرفة موعد الاستئناف.</p> : null}
+      {requiresPolicy ? policy ? <div className="guidance-editor__nested">
+        <details><summary>{policy.title}</summary>{policy.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}</details>
+        <label className="guidance-editor__checks"><input type="checkbox" checked={acceptedPolicy === consentKey} disabled={busy || !details.capabilities.manualRenewal} onChange={(event) => setAcceptedPolicy(event.target.checked ? consentKey : null)} />قرأت حدود تنفيذ اللابات وأوافق عليها لهذه الدورة.</label>
+      </div> : <p role="alert">تعذّر تحميل شروط اللابات؛ لا يمكن بدء التجديد قبل إظهارها.</p> : null}
+      {!termEnded ? <p className="guidance-admin__muted">يتاح دفع التجديد بعد نهاية الفترة الحالية. لا يبدأ شهر جديد بمجرد عرض هذه الصفحة.</p> : null}
+      <div><Button variant="primary" disabled={busy || !canRenew || !accepted} onClick={renew}>{busy ? 'جارٍ فتح الدفع…' : 'تجديد شهر بالسعر الموضح'}</Button></div>
+      <p className="guidance-admin__muted">التجديد التلقائي غير قابل للتفعيل حتى اكتمال تكامل التفويض والإلغاء والتحقق من بوابة الدفع. الفترة الجديدة تتفعّل بعد تأكيد الخادم للدفع.</p>
+    </> : null}
+  </Card>
+}
+
 // ─────────────────────────────── المرشد ───────────────────────────────
 
 export function MentorGuidanceJourneyPage() {
   const { enrollmentId = '' } = useParams()
-  const journey = useBackendResource<MentorJourney | null>({
+  const journey = useBackendResource<(MentorJourney & BillingAware) | null>({
     path: `/guidance/mentor/enrollments/${encodeURIComponent(enrollmentId)}/journey`,
     initial: null,
     isEmpty: (v) => v === null,
@@ -361,7 +435,7 @@ export function MentorGuidanceJourneyPage() {
                     ]}
                   />
                   <p className="guidance-admin__muted">
-                    الحالة: {GUIDANCE_ENROLLMENT_STATUS_LABELS[j.status]} · مدة الباقة {ar(j.durationWeeks)} أسبوع
+                    الحالة: {GUIDANCE_ENROLLMENT_STATUS_LABELS[j.status]} · {monthly(j) ? 'اشتراك شهري — تقدّم التعلّم مستمر عبر التجديد' : `مدة الباقة ${ar(j.durationWeeks)} أسبوع`}
                     {j.weeklyHours ? ` · وقت الطالب ${ar(j.weeklyHours)} ساعة أسبوعياً` : ''}
                   </p>
                   <BriefSummary brief={j.brief as BriefView | null} />
@@ -578,7 +652,7 @@ function PlanEditor({ plan, journey: j, busy, act }: { plan: PlanView; journey: 
           setDirty(true)
         }}
       />
-      <p className={load.fits === false ? 'guidance-admin__alert' : 'guidance-admin__muted'}>{loadText(load, j.durationWeeks)}</p>
+      <p className={!monthly(j) && load.fits === false ? 'guidance-admin__alert' : 'guidance-admin__muted'}>{educationalLoad(load, j)}</p>
       <div className="guidance-editor__save">
         <Button
           variant="secondary"
@@ -609,4 +683,14 @@ function PlanEditor({ plan, journey: j, busy, act }: { plan: PlanView; journey: 
       </div>
     </div>
   )
+}
+
+/** Subscription management remains reachable when learning-content access has expired. */
+export function StudentGuidanceSubscriptionPage() {
+  const { enrollmentId = '' } = useParams()
+  return <Container>
+    <PageHeader title="اشتراك الإرشاد" subtitle="إدارة الفترة والتجديد وطلباتك؛ تقدّمك التعليمي محفوظ." />
+    <MonthlyBillingPanel enrollmentId={enrollmentId} />
+    <StudentSubscriptionActions enrollmentId={enrollmentId} />
+  </Container>
 }

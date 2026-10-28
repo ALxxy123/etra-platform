@@ -219,7 +219,7 @@ describeE2E('اكتشاف التعثّر والتدخّل (e2e)', () => {
     expect(queue.workload.openRisks).toBeGreaterThanOrEqual(1);
 
     // العزل: مرشد غير معيَّن لا يراه ولا يغلقه، والطالب لا مسار له، وقائمة المشرف للمشرف.
-    expect((await mentorList(other.token)).some((f) => f.id === flagId)).toBe(false);
+    await auth(http().get('/api/guidance/mentor/risk-flags'), other.token).expect(404);
     await resolve(flagId, other.token).expect(404);
     await followUp(flagId, other.token, { followUpOn: day(later(3)), note: 'أتابع لاحقاً' }).expect(404);
     await auth(http().get('/api/guidance/mentor/risk-flags'), s.token).expect(403);

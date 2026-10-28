@@ -1,10 +1,11 @@
-import { ConflictException, Inject, Injectable, Logger, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger, NotFoundException, Optional, UnprocessableEntityException } from '@nestjs/common';
+import { GuidanceAccessService } from '../core/guidance-access.service';
 import type { AuthUser } from '@etra/types';
 import { ROLES } from '@etra/constants';
-import { parseGuidanceHolidays, type AskGuidanceInquiryInput } from '@etra/validators';
+import { parseGuidanceHolidays, guidanceBusinessCalendarSchema, DEFAULT_GUIDANCE_BUSINESS_CALENDAR, type AskGuidanceInquiryInput, type GuidanceBusinessCalendarSnapshot } from '@etra/validators';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { SettingsService } from '../../settings/settings.service';
-import { clockView, packageInquiries, type InquiryClock } from './inquiry-rules';
+import { clockView, inquiryCalendar, packageInquiries, type InquiryClock } from './inquiry-rules';
 import {
   GUIDANCE_INQUIRIES_REPOSITORY,
   type GuidanceInquiriesRepository,
@@ -44,6 +45,7 @@ export class GuidanceInquiriesService {
     @Inject(GUIDANCE_INQUIRIES_REPOSITORY) private readonly repo: GuidanceInquiriesRepository,
     private readonly settings: SettingsService,
     private readonly notifications: NotificationsService,
+    @Optional() private readonly access?: GuidanceAccessService,
   ) {}
 
   private async broadcast(notices: Notices) {
@@ -54,6 +56,12 @@ export class GuidanceInquiriesService {
 
   async holidays(): Promise<ReadonlySet<string>> {
     return new Set(parseGuidanceHolidays(await this.settings.get('guidance.sla.holidays')));
+  }
+
+  async calendar(): Promise<GuidanceBusinessCalendarSnapshot> {
+    const [raw, holidays] = await Promise.all([this.settings.get('guidance.sla.calendar'), this.holidays()]);
+    const parsed = guidanceBusinessCalendarSchema.safeParse(raw);
+    return { ...(parsed.success ? parsed.data : DEFAULT_GUIDANCE_BUSINESS_CALENDAR), holidays: [...holidays] };
   }
 
   /** السؤال كما يُعرض: حالته وعدّاده الآن (إن كان عند المرشد) وزمن أول ردّ. */
@@ -72,6 +80,7 @@ export class GuidanceInquiriesService {
       updatedAt: row.updatedAt,
       sla: {
         hours: Math.round(row.slaMinutes / 60),
+        calendar: inquiryCalendar(clock, holidays).calendar,
         remainingMinutes: view?.remainingMinutes ?? null,
         dueAt: view?.dueAt ?? null,
         overdue: view?.overdue ?? false,
@@ -87,6 +96,7 @@ export class GuidanceInquiriesService {
     return {
       ...this.summary(t, now, holidays),
       mentor: mentorName,
+      canMessage: t.status !== 'CLOSED' && t.enrollmentStatus === 'ACTIVE' && (!t.endsAt || t.endsAt > now),
       messages: t.messages.map((m) => ({
         id: m.id,
         kind: m.kind,
@@ -106,12 +116,14 @@ export class GuidanceInquiriesService {
     const [holidays, maxOpen] = await Promise.all([this.holidays(), this.settings.get('guidance.inquiries.maxOpen')]);
     const now = new Date();
     const pack = packageInquiries(data.entitlementSnapshot);
+    const businessCalendar = await this.calendar();
     const open = data.inquiries.filter((i) => i.status === 'WAITING_MENTOR' || i.status === 'WAITING_STUDENT').length;
     const live = data.status === 'ACTIVE' && !(data.endsAt && data.endsAt <= now);
     return {
       enrollmentId: data.enrollmentId,
       trackTitle: data.trackTitle,
       package: pack,
+      businessCalendar,
       milestones: data.milestones,
       inquiries: data.inquiries.map((row) => this.summary(row, now, holidays)),
       canAsk: live && pack.included && data.hasMentor && open < maxOpen && (pack.direct || data.milestones.length > 0),
@@ -126,8 +138,8 @@ export class GuidanceInquiriesService {
   }
 
   async ask(userId: string, enrollmentId: string, question: AskGuidanceInquiryInput) {
-    const maxOpen = await this.settings.get('guidance.inquiries.maxOpen');
-    const result = await this.repo.ask({ userId, enrollmentId, question, maxOpen, now: new Date() });
+    const [maxOpen, businessCalendar] = await Promise.all([this.settings.get('guidance.inquiries.maxOpen'), this.calendar()]);
+    const result = await this.repo.ask({ userId, enrollmentId, question, maxOpen, businessCalendar, now: new Date() });
     if (!result.ok) return refuse(result.reason);
     await this.broadcast(result.notices);
     return { inquiryId: result.inquiryId };
@@ -149,7 +161,8 @@ export class GuidanceInquiriesService {
   // ─────────────────────────────── المرشد والأدمن ───────────────────────────────
 
   async mentorList(mentorUserId: string) {
-    const [rows, holidays] = await Promise.all([this.repo.mentorList(mentorUserId), this.holidays()]);
+    const [allRows, holidays] = await Promise.all([this.repo.mentorList(mentorUserId), this.holidays()]);
+    const rows = this.access ? await this.access.filterEnrollmentRows({ id: mentorUserId, role: 'MENTOR' }, allRows) : allRows;
     const now = new Date();
     const list = rows.map((row) => this.summary(row, now, holidays));
     // ما عند المرشد أولاً بأقرب موعد، ثم الباقي بأحدث نشاط.

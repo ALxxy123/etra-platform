@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   GUIDANCE_TRACK_FAMILIES,
+  createGuidanceDomainSchema,
   createGuidanceSkillSchema,
   createGuidanceTrackSchema,
   type GuidanceTrackFamily,
@@ -17,6 +18,8 @@ import { Table } from '../../components/Table/Table'
 import { backendErrorMessage, backendPatch, backendPost } from '../../lib/backendClient'
 import {
   FAMILY_LABEL,
+  trackDomainName,
+  type GuidanceDomainRow,
   STATUS_LABEL,
   STATUS_TONE,
   canCreateNextVersion,
@@ -51,7 +54,7 @@ function Feedback({ error, notice }: { error: string | null; notice: string | nu
 }
 
 export function AdminGuidanceCatalog() {
-  const [tab, setTab] = useState<'tracks' | 'skills'>('tracks')
+  const [tab, setTab] = useState<'tracks' | 'skills' | 'domains'>('tracks')
   return (
     <Container>
       <div className="guidance-admin">
@@ -76,8 +79,9 @@ export function AdminGuidanceCatalog() {
           >
             المهارات
           </Button>
+          <Button role="tab" aria-selected={tab === 'domains'} variant={tab === 'domains' ? 'primary' : 'ghost'} onClick={() => setTab('domains')}>المجالات</Button>
         </div>
-        {tab === 'tracks' ? <TracksPanel /> : <SkillsPanel />}
+        {tab === 'tracks' ? <TracksPanel /> : tab === 'domains' ? <DomainsPanel /> : <SkillsPanel />}
       </div>
     </Container>
   )
@@ -88,7 +92,7 @@ function TracksPanel() {
   const [showForm, setShowForm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [form, setForm] = useState({ title: '', slug: '', family: 'PROGRAMMING' as GuidanceTrackFamily, summary: '' })
+  const [form, setForm] = useState({ title: '', slug: '', family: 'PROGRAMMING' as GuidanceTrackFamily, domainId: '', summary: '' })
   const tracks = useBackendResource<GuidanceTrackRow[]>({
     path: '/guidance/admin/tracks',
     initial: NO_TRACKS,
@@ -96,8 +100,10 @@ function TracksPanel() {
     errorMessage: 'تعذّر تحميل مسارات الإرشاد.',
   })
 
+  const domains = useBackendResource<GuidanceDomainRow[]>({ path: '/guidance/admin/domains', initial: [], isEmpty: () => false, errorMessage: 'تعذّر تحميل المجالات.' })
+
   async function create() {
-    const body = { ...form, summary: form.summary.trim() || undefined }
+    const body = { ...form, domainId: form.domainId || undefined, summary: form.summary.trim() || undefined }
     const problem = firstIssue(createGuidanceTrackSchema.safeParse(body))
     if (problem) {
       setError(problem)
@@ -144,9 +150,13 @@ function TracksPanel() {
               hint="يظهر في الرابط ولا يتغيّر بعد الإنشاء."
               onChange={(e) => setForm((f) => ({ ...f, slug: slugify(e.target.value) || e.target.value }))}
             />
+            <SelectField id="track-domain" label="المجال" value={form.domainId} onChange={(e) => setForm((f) => ({ ...f, domainId: e.target.value }))}>
+              <option value="">اختر مجالاً من الإدارة</option>
+              {domains.data.filter((d) => !d.archivedAt).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </SelectField>
             <SelectField
               id="track-family"
-              label="العائلة"
+              label="تصنيف التوافق القديم"
               value={form.family}
               onChange={(e) => setForm((f) => ({ ...f, family: e.target.value as GuidanceTrackFamily }))}
             >
@@ -191,7 +201,7 @@ function TracksPanel() {
                     </div>
                   ),
                 },
-                { key: 'family', header: 'العائلة', render: (r) => FAMILY_LABEL[r.family] },
+                { key: 'family', header: 'المجال', render: (r) => trackDomainName(r) },
                 {
                   key: 'published',
                   header: 'المنشور',
@@ -372,12 +382,13 @@ function SkillsPanel() {
 
 /** تفاصيل المسار: بياناته وإصداراته، وإنشاء إصدار جديد وأرشفته. */
 export function AdminGuidanceTrack() {
+  const domains = useBackendResource<GuidanceDomainRow[]>({ path: '/guidance/admin/domains', initial: [], isEmpty: () => false, errorMessage: 'تعذّر تحميل المجالات.' })
   const { trackId = '' } = useParams()
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [edit, setEdit] = useState<{ title: string; summary: string } | null>(null)
+  const [edit, setEdit] = useState<{ title: string; summary: string; domainId: string } | null>(null)
   const track = useBackendResource<GuidanceTrackRow | null>({
     path: trackId ? `/guidance/admin/tracks/${trackId}` : null,
     initial: null,
@@ -412,7 +423,7 @@ export function AdminGuidanceTrack() {
               <>
                 <PageHeader
                   title={row.title}
-                  subtitle={`${FAMILY_LABEL[row.family]} — ${row.slug}`}
+                  subtitle={`${trackDomainName(row)} — ${row.slug}`}
                   actions={
                     <Button variant="ghost" to="/admin/guidance">
                       كل المسارات
@@ -425,6 +436,10 @@ export function AdminGuidanceTrack() {
                 <Card className="guidance-admin__form">
                   {edit ? (
                     <>
+                      <SelectField id="edit-track-domain" label="المجال" value={edit.domainId} onChange={(e) => setEdit({ ...edit, domainId: e.target.value })}>
+                        <option value="">بلا مجال مخصص</option>
+                        {domains.data.filter((d) => !d.archivedAt).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                      </SelectField>
                       <InputField
                         id="edit-track-title"
                         label="العنوان"
@@ -445,6 +460,7 @@ export function AdminGuidanceTrack() {
                             run('تعذّر حفظ المسار.', async () => {
                               await backendPatch(`/guidance/admin/tracks/${row.id}`, {
                                 title: edit.title,
+                                domainId: edit.domainId || null,
                                 summary: edit.summary.trim() || undefined,
                               })
                               setEdit(null)
@@ -462,7 +478,7 @@ export function AdminGuidanceTrack() {
                     <>
                       <p className="guidance-admin__muted">{row.summary || 'بلا ملخّص.'}</p>
                       <div className="guidance-admin__actions">
-                        <Button variant="ghost" onClick={() => setEdit({ title: row.title, summary: row.summary ?? '' })}>
+                        <Button variant="ghost" onClick={() => setEdit({ title: row.title, summary: row.summary ?? '', domainId: row.domainId ?? '' })}>
                           تعديل البيانات
                         </Button>
                         <Button
@@ -534,4 +550,75 @@ export function AdminGuidanceTrack() {
       </div>
     </Container>
   )
+}
+
+function DomainsPanel() {
+  const domains = useBackendResource<GuidanceDomainRow[]>({ path: '/guidance/admin/domains', initial: [], isEmpty: (rows) => rows.length === 0, errorMessage: 'تعذّر تحميل المجالات.' })
+  const [form, setForm] = useState({ slug: '', name: '', description: '' })
+  const [editing, setEditing] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  async function save() {
+    const parsed = createGuidanceDomainSchema.safeParse({ ...form, description: form.description.trim() || undefined })
+    if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'تحقق من البيانات'); return }
+    setBusy(true); setError(null)
+    try {
+      if (editing) await backendPatch(`/guidance/admin/domains/${editing}`, { name: parsed.data.name, description: parsed.data.description })
+      else await backendPost('/guidance/admin/domains', parsed.data)
+      setEditing(null); setForm({ slug: '', name: '', description: '' }); domains.retry()
+    } catch (err) { setError(backendErrorMessage(err, 'تعذّر حفظ المجال.')) }
+    finally { setBusy(false) }
+  }
+  return <>
+    <Card className="guidance-admin__form">
+      <h2>{editing ? 'تعديل المجال' : 'مجال جديد'}</h2>
+      <InputField id="domain-name" label="اسم المجال" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+      <InputField id="domain-slug" label="المعرّف الإنجليزي" value={form.slug} disabled={Boolean(editing)} onChange={(e) => setForm({ ...form, slug: e.target.value })} />
+      <TextAreaField id="domain-description" label="الوصف" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+      <Button disabled={busy} onClick={save}>حفظ المجال</Button>
+      {editing && <Button variant="ghost" onClick={() => { setEditing(null); setForm({ slug: '', name: '', description: '' }) }}>إلغاء</Button>}
+    </Card>
+    <Feedback error={error} notice={null} />
+    <DashboardResourceState state={domains} emptyTitle="لا مجالات بعد" emptyDescription="أضف مجالاتك ثم اربط المسارات بها. لا يفتح إنشاء المجال أي اشتراك." onRetry={domains.retry}>
+      {(rows) => <div className="guidance-admin__table-scroll"><Table rows={rows} rowKey={(row) => row.id} columns={[
+        { key: 'name', header: 'المجال', render: (row) => <strong>{row.name}</strong> },
+        { key: 'slug', header: 'المعرّف', render: (row) => <span dir="ltr">{row.slug}</span> },
+        { key: 'status', header: 'الحالة', render: (row) => row.archivedAt ? 'مؤرشف' : 'متاح للإعداد' },
+        { key: 'actions', header: '', render: (row) => <div className="guidance-admin__actions">
+          <Button size="sm" variant="ghost" onClick={() => { setEditing(row.id); setForm({ name: row.name, slug: row.slug, description: row.description ?? '' }) }}>تعديل</Button>
+          {!row.archivedAt && <Button size="sm" variant="danger" disabled={busy} onClick={async () => {
+            const reason = window.prompt('سبب أرشفة المجال؟ تُمنع الأرشفة إذا بقيت مسارات مرتبطة به.')
+            if (!reason?.trim()) return
+            setBusy(true); setError(null)
+            try { await backendPost(`/guidance/admin/domains/${row.id}/archive`, { reason }); domains.retry() }
+            catch (err) { setError(backendErrorMessage(err, 'تعذّرت الأرشفة.')) }
+            finally { setBusy(false) }
+          }}>أرشفة</Button>}
+        </div> },
+      ]} /></div>}
+    </DashboardResourceState>
+  </>
+}
+
+export function MentorGuidanceContent() {
+  const navigate = useNavigate()
+  const tracks = useBackendResource<GuidanceTrackRow[]>({ path: '/guidance/mentor/content/tracks', initial: [], isEmpty: (rows) => !rows.length, errorMessage: 'تعذّر تحميل مساراتك المسندة.' })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  return <Container><div className="guidance-admin">
+    <PageHeader title="إعداد محتوى مساراتي" subtitle="حرّر مسودات المسارات التي أسندتها الإدارة لك، ثم أرسلها للمراجعة. الاعتماد والنشر بقرار الإدارة." />
+    <Feedback error={error} notice={null} />
+    <DashboardResourceState state={tracks} emptyTitle="لا مسارات مسندة لإعداد المحتوى" emptyDescription="تحدد الإدارة المسارات التي يمكنك إعداد محتواها. إسناد الطلاب لا يمنح صلاحية تحرير مسارات أخرى." onRetry={tracks.retry}>
+      {(rows) => <div className="guidance-admin__grid">{rows.map((track) => <Card key={track.id} className="guidance-admin__form">
+        <h2>{track.title}</h2><p>{trackDomainName(track)}</p>
+        {track.versions.map((version) => <Button key={version.id} variant="ghost" to={`/mentor/guidance/content/versions/${version.id}`}>الإصدار {version.version} — {STATUS_LABEL[version.status]}</Button>)}
+        {canCreateNextVersion(track) && <Button disabled={busy} onClick={async () => {
+          setBusy(true); setError(null)
+          try { const version = await backendPost<GuidanceVersionDetail>(`/guidance/mentor/content/tracks/${track.id}/versions`, {}); navigate(`/mentor/guidance/content/versions/${version.id}`) }
+          catch (err) { setError(backendErrorMessage(err, 'تعذّر إنشاء مسودة جديدة.')) }
+          finally { setBusy(false) }
+        }}>إنشاء إصدار جديد</Button>}
+      </Card>)}</div>}
+    </DashboardResourceState>
+  </div></Container>
 }

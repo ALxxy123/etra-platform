@@ -451,6 +451,12 @@ model User {
   guidanceInquiryMessages          GuidanceInquiryMessage[] @relation("GuidanceInquiryMessageAuthor")
   guidanceRiskFlagsResolved        GuidanceRiskFlag[]       @relation("GuidanceRiskResolver")
   guidanceEvidenceFiles            GuidanceEvidenceFile[]   @relation("GuidanceEvidenceUploader")
+  guidancePrivateGrants            GuidanceAccessGrant[] @relation("GuidancePrivateGrantStudent")
+  guidancePrivateGrantsGiven       GuidanceAccessGrant[] @relation("GuidancePrivateGrantGranter")
+  guidancePrivateGrantsRevoked     GuidanceAccessGrant[] @relation("GuidancePrivateGrantRevoker")
+  guidanceContentAssets            GuidanceContentAsset[] @relation("GuidanceContentAssetUploader")
+  guidanceSubscriptionRequests     GuidanceSubscriptionRequest[] @relation("GuidanceSubscriptionRequester")
+  guidanceSubscriptionDecisions    GuidanceSubscriptionRequest[] @relation("GuidanceSubscriptionDecider")
 
   @@index([role])
   @@index([status])
@@ -1271,6 +1277,8 @@ model Payment {
   linkAudits     PaymentLinkAudit[]
   /// علاقة عكسية فقط — لا عمود في `payments`؛ المفتاح في جدول الإرشاد.
   guidanceLink   GuidanceEnrollmentPayment? @relation("GuidancePaymentLink")
+  guidanceSubscriptionRequests GuidanceSubscriptionRequest[]
+  guidanceBillingPeriod GuidanceBillingPeriod?
 
   @@index([userId])
   @@index([status])
@@ -3198,6 +3206,162 @@ enum GuidanceEvidenceType {
 }
 
 /// هويّة المسار الثابتة. المحتوى في `GuidanceTrackVersion`.
+model GuidanceDomain {
+  id String @id @default(uuid()) @db.Uuid
+  slug String @unique
+  name String
+  description String?
+  archivedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tracks GuidanceTrack[]
+  @@map("guidance_domains")
+}
+
+model GuidanceAccessGrant {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  trackId String @db.Uuid
+  packageVersionId String @db.Uuid
+  enrollmentId String @unique @db.Uuid
+  requestKey String @unique
+  startsAt DateTime
+  endsAt DateTime
+  status String @default("ACTIVE")
+  reason String
+  grantedById String @db.Uuid
+  revokedAt DateTime?
+  revokedById String? @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user User @relation("GuidancePrivateGrantStudent", fields: [userId], references: [id], onDelete: Restrict)
+  track GuidanceTrack @relation(fields: [trackId], references: [id], onDelete: Restrict)
+  packageVersion GuidancePackageVersion @relation(fields: [packageVersionId], references: [id], onDelete: Restrict)
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  grantedBy User @relation("GuidancePrivateGrantGranter", fields: [grantedById], references: [id], onDelete: Restrict)
+  revokedBy User? @relation("GuidancePrivateGrantRevoker", fields: [revokedById], references: [id], onDelete: Restrict)
+  @@index([userId, trackId, status])
+  @@map("guidance_access_grants")
+}
+
+model GuidanceContentAsset {
+  id String @id @default(uuid()) @db.Uuid
+  versionId String @db.Uuid
+  /// Stable key within the frozen content version; draft saves replace milestone row IDs.
+  milestoneKey String?
+  fileName String
+  contentType String
+  sizeBytes Int
+  sha256 String
+  data Bytes
+  visibility String @default("LEARNER")
+  uploadedById String @db.Uuid
+  createdAt DateTime @default(now())
+  version GuidanceTrackVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  uploadedBy User @relation("GuidanceContentAssetUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  @@index([versionId, visibility])
+  @@index([versionId, milestoneKey])
+  @@map("guidance_content_assets")
+}
+
+model GuidanceSubscriptionRequest {
+  id String @id @default(uuid()) @db.Uuid
+  enrollmentId String @db.Uuid
+  userId String @db.Uuid
+  kind String
+  status String @default("PENDING")
+  requestKey String @unique
+  reason String
+  decisionReason String?
+  decidedById String? @db.Uuid
+  decidedAt DateTime?
+  frozenAt DateTime?
+  resumedAt DateTime?
+  remainingMilliseconds BigInt?
+  previousEnrollmentStatus String?
+  paymentId String? @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  user User @relation("GuidanceSubscriptionRequester", fields: [userId], references: [id], onDelete: Restrict)
+  decidedBy User? @relation("GuidanceSubscriptionDecider", fields: [decidedById], references: [id], onDelete: Restrict)
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  @@index([enrollmentId, kind, status])
+  @@map("guidance_subscription_requests")
+}
+
+enum GuidanceBillingModel {
+  LEGACY_FIXED_TERM
+  MONTHLY
+}
+
+enum GuidanceSubscriptionStatus {
+  ACTIVE
+  FROZEN
+  EXPIRED
+  CANCELLED
+}
+
+enum GuidanceBillingPeriodStatus {
+  PENDING
+  ACTIVE
+  EXPIRED
+  REFUNDED
+}
+
+model GuidanceSubscription {
+  id String @id @default(uuid()) @db.Uuid
+  enrollmentId String @unique @db.Uuid
+  status GuidanceSubscriptionStatus @default(ACTIVE)
+  renewalMode String @default("MANUAL")
+  creditRolloverPolicy String?
+  startsAt DateTime?
+  endsAt DateTime?
+  graceEndsAt DateTime?
+  billingAnchorDay Int
+  packageVersionId String @db.Uuid
+  entitlementSnapshot Json
+  price Decimal @db.Decimal(10, 2)
+  currency String @default("SAR")
+  currentPeriodId String? @unique @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  packageVersion GuidancePackageVersion @relation(fields: [packageVersionId], references: [id], onDelete: Restrict)
+  periods GuidanceBillingPeriod[]
+  currentPeriod GuidanceBillingPeriod? @relation("GuidanceCurrentPeriod", fields: [currentPeriodId], references: [id], onDelete: Restrict)
+  @@map("guidance_subscriptions")
+}
+
+model GuidanceBillingPeriod {
+  holdExpiresAt DateTime?
+  id String @id @default(uuid()) @db.Uuid
+  enrollmentId String @db.Uuid
+  subscriptionId String @db.Uuid
+  paymentId String? @unique @db.Uuid
+  sequence Int
+  purpose String
+  creditRolloverPolicy String?
+  startsAt DateTime?
+  endsAt DateTime?
+  status GuidanceBillingPeriodStatus @default(PENDING)
+  price Decimal @db.Decimal(10, 2)
+  currency String @default("SAR")
+  entitlementSnapshot Json
+  packageVersionId String @db.Uuid
+  idempotencyKey String @unique
+  createdAt DateTime @default(now())
+  paidAt DateTime?
+  enrollment GuidanceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  subscription GuidanceSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  packageVersion GuidancePackageVersion @relation(fields: [packageVersionId], references: [id], onDelete: Restrict)
+  paymentLink GuidanceEnrollmentPayment?
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  currentFor GuidanceSubscription? @relation("GuidanceCurrentPeriod")
+  @@unique([subscriptionId, sequence])
+  @@map("guidance_billing_periods")
+}
+
 model GuidanceTrack {
   id                 String              @id @default(uuid()) @db.Uuid
   /// فريد بين غير المحذوفة فقط (فهرس جزئي) — يُعاد استعماله بعد الحذف الناعم.
@@ -3205,6 +3369,12 @@ model GuidanceTrack {
   title              String
   family             GuidanceTrackFamily
   summary            String?
+  domainId           String? @db.Uuid
+  domain             GuidanceDomain? @relation(fields: [domainId], references: [id], onDelete: Restrict)
+  /// Commercial availability is independent of published educational versions.
+  launchState        String @default("PREPARATION")
+  emergencyDisabled  Boolean @default(false)
+  emergencyReason    String?
   /// مقاعد الاشتراكات القائمة على المسار (سعة المرشدين)؛ `null` بلا حدّ.
   enrollmentCapacity Int?
 
@@ -3216,6 +3386,7 @@ model GuidanceTrack {
   enrollments GuidanceEnrollment[]
   waitlist    GuidanceWaitlistEntry[]
   mentors     GuidanceMentorTrack[]
+  privateGrants GuidanceAccessGrant[]
 
   @@index([slug])
   @@index([deletedAt])
@@ -3279,6 +3450,8 @@ model GuidanceTrackVersion {
   attempts      GuidanceAssessmentAttempt[]
   results       GuidanceAssessmentResult[]
   enrollments   GuidanceEnrollment[]
+  contentAssets GuidanceContentAsset[]
+  questions GuidanceQuestion[]
 
   @@unique([trackId, version])
   @@index([status])
@@ -3485,6 +3658,7 @@ enum GuidanceAttemptStage {
 /// سؤال في بنك التقييم. **لا يُعدَّل بعد استعماله** — يُؤرشف ويُنشأ بديله، فلا
 /// تتغيّر محاولة قائمة بأثر رجعي (والمحاولة تحمل لقطتها على أي حال).
 model GuidanceQuestion {
+  trackVersionId String? @db.Uuid
   id           String               @id @default(uuid()) @db.Uuid
   kind         GuidanceQuestionKind
   /// null لأسئلة الاستكشاف وحدها (قيد CHECK).
@@ -3502,6 +3676,7 @@ model GuidanceQuestion {
   updatedAt DateTime @updatedAt
 
   skill   GuidanceSkill?             @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  trackVersion GuidanceTrackVersion? @relation(fields: [trackVersionId], references: [id], onDelete: Restrict)
   answers GuidanceAssessmentAnswer[]
 
   @@index([skillId, archivedAt])
@@ -3746,6 +3921,10 @@ model GuidancePackageVersion {
   domainPrices  Json                         @default("[]")
   currency      String                       @default("SAR")
   durationWeeks Int
+  billingModel GuidanceBillingModel @default(LEGACY_FIXED_TERM)
+  perTrackPrices Json @default("[]")
+  perTrackOffers Json @default("[]")
+  creditRolloverPolicy String?
   summary       String
   outcome       String
   /// [{ key, value }] — مفاتيح `GUIDANCE_ENTITLEMENTS`.
@@ -3761,6 +3940,9 @@ model GuidancePackageVersion {
   createdBy   User                 @relation("GuidancePackageVersionAuthor", fields: [createdById], references: [id], onDelete: Restrict)
   publishedBy User?                @relation("GuidancePackageVersionPublisher", fields: [publishedById], references: [id], onDelete: SetNull)
   enrollments GuidanceEnrollment[]
+  subscriptions GuidanceSubscription[]
+  billingPeriods GuidanceBillingPeriod[]
+  privateGrants GuidanceAccessGrant[]
 
   @@unique([packageId, version])
   @@index([status])
@@ -3784,6 +3966,7 @@ model GuidanceEnrollment {
   entitlementSnapshot Json
   /// Versioned lab execution disclosure accepted before purchase.
   labPolicyAcceptance Json?
+  accessOrigin        String @default("PURCHASE")
   /// المقعد محجوز للدفع حتى هذه اللحظة؛ بعدها لا يُحتسب في السعة.
   holdExpiresAt       DateTime?
   /// المبلغ المستحق لحظة الشراء (سعر الإصدار في مجال المسار) — لا يتغيّر بتغيير الأسعار.
@@ -3818,6 +4001,10 @@ model GuidanceEnrollment {
   inquiries        GuidanceInquiry[]
   riskFlags        GuidanceRiskFlag[]
   evidenceFiles    GuidanceEvidenceFile[]
+  subscription     GuidanceSubscription?
+  billingPeriods   GuidanceBillingPeriod[]
+  privateGrant     GuidanceAccessGrant?
+  subscriptionRequests GuidanceSubscriptionRequest[]
 
   @@index([userId, status])
   @@index([trackId, status])
@@ -3833,6 +4020,8 @@ model GuidanceEnrollmentPayment {
   amount         Decimal                         @db.Decimal(10, 2)
   status         GuidanceEnrollmentPaymentStatus @default(PENDING)
   idempotencyKey String                          @unique
+  billingPeriodId String? @unique @db.Uuid
+  billingPeriod GuidanceBillingPeriod? @relation(fields: [billingPeriodId], references: [id], onDelete: Restrict)
   createdAt      DateTime                        @default(now())
   updatedAt      DateTime                        @updatedAt
 
@@ -4089,6 +4278,7 @@ model GuidanceMentor {
 model GuidanceMentorTrack {
   mentorId String @db.Uuid
   trackId  String @db.Uuid
+  maxActive Int?
 
   mentor GuidanceMentor @relation(fields: [mentorId], references: [id], onDelete: Cascade)
   track  GuidanceTrack  @relation(fields: [trackId], references: [id], onDelete: Restrict)
@@ -4243,6 +4433,8 @@ enum GuidancePlanStatus {
 
 /// تسليم دليل — لا يُعدَّل بعد الإرسال؛ الإعادة محاولة جديدة.
 model GuidanceSubmission {
+  reviewDueAt DateTime?
+  reviewSlaSnapshot Json?
   id            String                   @id @default(uuid()) @db.Uuid
   enrollmentId  String                   @db.Uuid
   kind          GuidanceSubmissionKind
@@ -4580,6 +4772,7 @@ model GuidanceInquiry {
   status               GuidanceInquiryStatus @default(WAITING_MENTOR)
   /// لقطة مهلة الباقة وقت السؤال — تغيير الباقات لاحقاً لا يغيّر مهلة سؤال قائم.
   slaMinutes           Int
+  businessCalendar     Json?
   /// متى وصل السؤال إلى المرشد في الدورة الحالية؛ null والعدّاد متوقف.
   cycleStartedAt       DateTime?
   /// دقائق العمل المنقضية في الدورة الحالية قبل آخر توقف.

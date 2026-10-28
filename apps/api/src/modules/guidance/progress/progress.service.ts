@@ -5,8 +5,10 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { GuidanceAccessService } from '../core/guidance-access.service';
 import type { AuthUser } from '@etra/types';
 import { ROLES } from '@etra/constants';
 import type {
@@ -75,6 +77,7 @@ export class GuidanceProgressService {
   constructor(
     @Inject(GUIDANCE_PROGRESS_REPOSITORY) private readonly repo: GuidanceProgressRepository,
     private readonly notifications: NotificationsService,
+    @Optional() private readonly access?: GuidanceAccessService,
   ) {}
 
   private async broadcast(notices: Notices) {
@@ -147,8 +150,9 @@ export class GuidanceProgressService {
 
   // ─────────────────────────────── المرشد ───────────────────────────────
 
-  reviewQueue(mentorUserId: string) {
-    return this.repo.reviewQueue(mentorUserId);
+  async reviewQueue(mentorUserId: string) {
+    const rows = await this.repo.reviewQueue(mentorUserId);
+    return this.access ? this.access.filterEnrollmentRows({ id: mentorUserId, role: 'MENTOR' }, rows) : rows;
   }
 
   private visibleTo(user: AuthUser, row: { mentorUserId: string | null } | null): row is NonNullable<typeof row> {

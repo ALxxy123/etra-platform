@@ -1,4 +1,5 @@
-import { ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException, Optional, UnprocessableEntityException } from '@nestjs/common';
+import { GuidanceAccessService } from '../core/guidance-access.service';
 import {
   GUIDANCE_ENTITLEMENTS,
   type GuidanceCheckoutInput,
@@ -32,6 +33,7 @@ export class GuidanceEnrollmentService {
     @Inject(GUIDANCE_PACKAGES_REPOSITORY) private readonly repo: GuidancePackagesRepository,
     private readonly payments: PaymentsService,
     private readonly settings: SettingsService,
+    @Optional() private readonly access?: GuidanceAccessService,
   ) {}
 
   async checkout(userId: string, input: GuidanceCheckoutInput) {
@@ -68,7 +70,18 @@ export class GuidanceEnrollmentService {
   }
 
   async mine(userId: string) {
-    const [enrollments, waitlist] = await Promise.all([this.repo.listMine(userId), this.repo.myWaitlist(userId)]);
+    const actor = { id: userId, role: 'STUDENT' };
+    const [allEnrollments, allWaitlist, visibleIds, managementIds] = await Promise.all([this.repo.listMine(userId), this.repo.myWaitlist(userId), this.access?.visibleTrackIds(actor), this.access?.managementEnrollmentIds(actor) ?? Promise.resolve([] as string[])]);
+    const candidates = allEnrollments.filter(row => !visibleIds || visibleIds.includes(row.track.id) || managementIds.includes(row.id));
+    const enrollments = [];
+    for (const row of candidates) {
+      if (this.access && row.accessOrigin === 'INTERNAL_GRANT') {
+        try { await this.access.assertEnrollment(actor, row.id, false); }
+        catch (error) { if (error instanceof NotFoundException) continue; throw error; }
+      }
+      enrollments.push(row);
+    }
+    const waitlist = allWaitlist.filter(row => !visibleIds || visibleIds.includes(row.track.id));
     return {
       enrollments: enrollments.map(({ entitlementSnapshot, balances, ...row }) => ({
         ...row,

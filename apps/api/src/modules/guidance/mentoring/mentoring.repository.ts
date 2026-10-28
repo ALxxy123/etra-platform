@@ -21,7 +21,7 @@ export interface MentorRecord {
   email: string;
   status: GuidanceMentorStatus;
   families: GuidanceTrackFamily[];
-  tracks: { id: string; title: string }[];
+  tracks: { id: string; title: string; maxActive?: number | null; active?: number }[];
   maxActive: number;
   active: number;
   bio: string | null;

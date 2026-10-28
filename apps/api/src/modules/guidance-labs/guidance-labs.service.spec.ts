@@ -3,6 +3,7 @@ import type { AuthUser } from "@etra/types";
 import type { PrismaService } from "../../database/prisma/prisma.service";
 import { LAB_TEMPLATES } from "@etra/guidance-labs";
 import { GuidanceLabsService, artifactHash } from "./guidance-labs.service";
+import type { GuidanceAccessService } from "../guidance/core/guidance-access.service";
 const mentor = { id: "mentor", role: "MENTOR" } as AuthUser;
 function fixture(assigned = true) {
   const definition = structuredClone(LAB_TEMPLATES[0]!.definition);
@@ -54,7 +55,7 @@ function fixture(assigned = true) {
     prisma,
     tx,
     row,
-    service: new GuidanceLabsService(prisma as unknown as PrismaService),
+    service: new GuidanceLabsService(prisma as unknown as PrismaService, { assertEnrollment: vi.fn().mockResolvedValue(undefined) } as unknown as GuidanceAccessService),
   };
 }
 describe("Guidance labs server ownership and grade boundaries", () => {
@@ -221,7 +222,7 @@ describe("Guidance labs server ownership and grade boundaries", () => {
       }),
     );
   });
-  it("legacy unbound submissions are admin-only; owners retain history after entitlement expiry", async () => {
+  it("legacy unbound submissions remain stored but cannot bypass the current enrollment scope", async () => {
     const { service, prisma } = fixture(true);
     const a = {
       id: "attempt",
@@ -237,9 +238,7 @@ describe("Guidance labs server ownership and grade boundaries", () => {
     await expect(service.getReview(mentor, "attempt")).rejects.toThrow(
       "غير موجود",
     );
-    expect((await service.getAttempt("student", "attempt")).payload).toEqual(
-      a.payload,
-    );
+    await expect(service.getAttempt("student", "attempt")).rejects.toThrow("غير متاحة");
     expect(prisma.guidanceEnrollment.findMany).not.toHaveBeenCalled();
   });
   it("artifact fingerprints bind learner, version and content, not merely a notebook output", () => {

@@ -101,6 +101,9 @@ const AdminAmbassadorProgram = lazyNamed(() => import('./pages/adminAmbassadors'
 // «إرشاد إترا» — منتج مستقل عن المعسكرات، خلف مفتاح إيقاف في الخادم
 const adminGuidanceCatalog = () => import('./pages/guidance/adminGuidanceCatalog')
 const AdminGuidanceCatalog = lazyNamed(adminGuidanceCatalog, 'AdminGuidanceCatalog')
+const MentorGuidanceContent = lazyNamed(adminGuidanceCatalog, 'MentorGuidanceContent')
+const AdminGuidanceAccessPage = lazyNamed(() => import('./pages/guidance/adminGuidanceAccess'), 'AdminGuidanceAccessPage')
+const AdminGuidanceSubscriptionRequests = lazyNamed(() => import('./pages/guidance/guidanceSubscriptionActions'), 'AdminGuidanceSubscriptionRequests')
 const AdminGuidanceTrack = lazyNamed(adminGuidanceCatalog, 'AdminGuidanceTrack')
 const AdminGuidanceVersionEditor = lazyNamed(() => import('./pages/guidance/adminGuidanceVersionEditor'), 'AdminGuidanceVersionEditor')
 const AdminGuidanceQuestions = lazyNamed(() => import('./pages/guidance/adminGuidanceQuestions'), 'AdminGuidanceQuestions')
@@ -133,6 +136,7 @@ const MentorGuidanceSessionsPage = lazyNamed(guidanceSessions, 'MentorGuidanceSe
 const AdminGuidanceSessionsPage = lazyNamed(guidanceSessions, 'AdminGuidanceSessionsPage')
 const guidanceJourney = () => import('./pages/guidance/guidanceJourney')
 const StudentGuidancePlanPage = lazyNamed(guidanceJourney, 'StudentGuidancePlanPage')
+const StudentGuidanceSubscriptionPage = lazyNamed(guidanceJourney, 'StudentGuidanceSubscriptionPage')
 const MentorGuidanceJourneyPage = lazyNamed(guidanceJourney, 'MentorGuidanceJourneyPage')
 const guidanceProgress = () => import('./pages/guidance/guidanceProgress')
 const StudentGuidanceMilestonesPage = lazyNamed(guidanceProgress, 'StudentGuidanceMilestonesPage')
@@ -371,6 +375,7 @@ export function AppRoutes() {
             <Route path="guidance" element={<StudentGuidancePage />} />
             <Route path="guidance/:enrollmentId" element={<StudentGuidanceSessionsPage />} />
             <Route path="guidance/:enrollmentId/plan" element={<StudentGuidancePlanPage />} />
+            <Route path="guidance/:enrollmentId/subscription" element={<StudentGuidanceSubscriptionPage />} />
             <Route path="guidance/:enrollmentId/milestones" element={<StudentGuidanceMilestonesPage />} />
             <Route path="guidance/:enrollmentId/milestones/:milestoneId" element={<StudentGuidanceMilestonePage />} />
             <Route path="guidance/:enrollmentId/project" element={<StudentGuidanceProjectPage />} />
@@ -402,6 +407,8 @@ export function AppRoutes() {
             <Route path="guidance" element={<MentorGuidanceDashboardPage />} />
             <Route path="guidance/intro" element={<MentorGuidanceIntroPage />} />
             <Route path="guidance/students" element={<MentorGuidanceStudentsPage />} />
+            <Route path="guidance/content" element={<MentorGuidanceContent />} />
+            <Route path="guidance/content/versions/:versionId" element={<AdminGuidanceVersionEditor mentor />} />
             <Route path="guidance/students/:enrollmentId" element={<MentorGuidanceJourneyPage />} />
             <Route path="guidance/students/:enrollmentId/project" element={<MentorGuidanceProjectPage />} />
             <Route path="guidance/students/:enrollmentId/completion" element={<MentorGuidanceCompletionPage />} />
@@ -532,6 +539,8 @@ export function AppRoutes() {
             <Route path="guidance/questions" element={<AdminGuidanceQuestions />} />
             <Route path="guidance/intro" element={<AdminGuidanceIntroPage />} />
             <Route path="guidance/packages" element={<AdminGuidancePackagesPage />} />
+            <Route path="guidance/access" element={<AdminGuidanceAccessPage />} />
+            <Route path="guidance/subscription-requests" element={<AdminGuidanceSubscriptionRequests />} />
             <Route path="guidance/mentors" element={<AdminGuidanceMentorsPage />} />
             <Route path="guidance/matching" element={<AdminGuidanceMatchingPage />} />
             <Route path="guidance/sessions" element={<AdminGuidanceSessionsPage />} />

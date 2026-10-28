@@ -39,6 +39,19 @@ describe('packageInquiries', () => {
 });
 
 describe('العدّاد — §32', () => {
+  it('يحافظ على تقويم السؤال وإجازاته بعد تغيير إعدادات المنصة', () => {
+    const frozen = clock({
+      slaMinutes: 120,
+      cycleStartedAt: riyadh('2026-10-08', '20:00'),
+      businessCalendar: { timeZone: 'Asia/Riyadh', days: [5, 6], startHour: 18, endHour: 22, holidays: ['2026-10-09'] },
+    });
+    const changedHolidays = new Set(['2026-10-10']);
+    const view = clockView(frozen, riyadh('2026-10-10', '19:00'), changedHolidays)!;
+    expect(view.dueAt).toEqual(riyadh('2026-10-10', '20:00'));
+    expect(view.elapsedMinutes).toBe(60);
+    expect(view.remainingMinutes).toBe(60);
+    expect(afterMentorMessage(frozen, 'INFO_REQUEST', riyadh('2026-10-10', '19:00'), changedHolidays)?.cycleElapsedMinutes).toBe(60);
+  });
   it('يحتسب ساعات العمل وحدها، وموعده بعد المهلة', () => {
     const view = clockView(clock(), riyadh('2026-10-04', '12:00'), none)!;
     expect(view).toMatchObject({ elapsedMinutes: 180, remainingMinutes: 300, overdue: false });

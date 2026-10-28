@@ -1,6 +1,5 @@
 import {
   GUIDANCE_MATCH_WEIGHTS,
-  GUIDANCE_TRACK_FAMILY_LABELS,
   GUIDANCE_LANGUAGE_LABELS,
   guidanceMentorEligibilitySchema,
   type GuidanceMatchingRequirements,
@@ -31,6 +30,7 @@ export interface MentorForMatch {
   maxActive: number;
   /** اشتراكات قائمة معه الآن. */
   active: number;
+  trackCapacities?: { trackId: string; maxActive: number | null; active: number }[];
   eligibility?: unknown;
 }
 
@@ -60,13 +60,10 @@ export function evaluateMentor(
 ): MentorMatch {
   const blockers: string[] = [];
   const reasons: string[] = [];
-  const familyLabel = GUIDANCE_TRACK_FAMILY_LABELS[ctx.family];
 
   if (mentor.status !== "ACTIVE") blockers.push("موقوف عن استقبال طلاب جدد");
   if (mentor.userId === ctx.studentUserId)
     blockers.push("تعارض مصالح: هو الطالب نفسه");
-  const inField = mentor.families.includes(ctx.family);
-  if (!inField) blockers.push(`لا يرشد في مجال ${familyLabel}`);
   const exact = mentor.trackIds.includes(ctx.trackId);
   if (!exact) blockers.push("لم تُوثَّق أهليته لهذا المسار تحديداً");
   const eligibility = guidanceMentorEligibilitySchema.safeParse(
@@ -104,18 +101,17 @@ export function evaluateMentor(
     }
   }
   const free = mentor.maxActive - mentor.active;
+  const trackCapacity = mentor.trackCapacities?.find((t) => t.trackId === ctx.trackId);
+  if (trackCapacity?.maxActive !== null && trackCapacity?.maxActive !== undefined && trackCapacity.active >= trackCapacity.maxActive)
+    blockers.push(`سعته في هذا المسار ممتلئة (${ar(trackCapacity.active)} من ${ar(trackCapacity.maxActive)})`);
   if (free <= 0)
     blockers.push(
       `سعته ممتلئة (${ar(mentor.active)} من ${ar(mentor.maxActive)})`,
     );
 
   let score = 0;
-  if (inField) {
-    score += GUIDANCE_MATCH_WEIGHTS.field;
-    reasons.push(`يرشد في مجال ${familyLabel}`);
-  }
   if (exact) {
-    score += GUIDANCE_MATCH_WEIGHTS.specialization;
+    score += GUIDANCE_MATCH_WEIGHTS.field + GUIDANCE_MATCH_WEIGHTS.specialization;
     reasons.push("مؤهَّل لهذا المسار تحديداً");
   }
   if (free > 0) {

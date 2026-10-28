@@ -154,7 +154,7 @@ export class GuidanceCatalogService {
     };
   }
 
-  async saveContent(id: string, input: GuidanceVersionContentInput, actorId: string) {
+  async saveContent(id: string, input: GuidanceVersionContentInput, actorId: string, authoring = false) {
     const version = await this.getVersionRecord(id);
     if (!isVersionEditable(version.status)) {
       throw new ConflictException('الإصدار ليس قابلاً للتحرير في حالته الحالية');
@@ -165,6 +165,7 @@ export class GuidanceCatalogService {
     const saved = await this.repo.replaceVersionContent(id, content, {
       actorId,
       action: 'catalog.version.save',
+      authoring,
       entityType: 'track_version',
       entityId: id,
       metadata: {
@@ -183,7 +184,7 @@ export class GuidanceCatalogService {
    * إصدار جديد لمسار منشور، محتواه نسخة من آخر إصدار. واحد مفتوح فقط لكل مسار
    * (والقاعدة تفرض ذلك أيضاً بفهرس جزئي).
    */
-  async createNextVersion(trackId: string, actorId: string) {
+  async createNextVersion(trackId: string, actorId: string, authoring = false) {
     const track = await this.getTrack(trackId);
     const open = track.versions.find((v) => isVersionOpen(v.status));
     if (open) {
@@ -196,13 +197,14 @@ export class GuidanceCatalogService {
     const versionId = await this.repo.createVersion(trackId, content, actorId, {
       actorId,
       action: 'catalog.version.create',
+      authoring,
       entityType: 'track_version',
       metadata: { trackId, fromVersion: latest?.version ?? null },
     });
     return this.getVersion(versionId);
   }
 
-  async transition(id: string, input: GuidanceVersionTransitionInput, actorId: string) {
+  async transition(id: string, input: GuidanceVersionTransitionInput, actorId: string, authoring = false) {
     const version = await this.getVersionRecord(id);
     const result = transitionVersion(version.status, input.action, input.reason);
     if (!result.ok) {
@@ -236,6 +238,7 @@ export class GuidanceCatalogService {
     const moved = await this.repo.transitionVersion(id, version.status, result.to, patch, {
       actorId,
       action: `catalog.version.${input.action.toLowerCase()}`,
+      authoring,
       entityType: 'track_version',
       entityId: id,
       reason: input.reason?.trim() || undefined,
@@ -249,12 +252,12 @@ export class GuidanceCatalogService {
 
   // ─────────────────────────────── العرض العام والتدقيق ───────────────────────────────
 
-  listPublished() {
-    return this.repo.listPublishedOutlines();
+  listPublished(visibleTrackIds?: string[]) {
+    return this.repo.listPublishedOutlines(visibleTrackIds);
   }
 
-  async getPublished(slug: string) {
-    const outline = await this.repo.findPublishedOutline(slug);
+  async getPublished(slug: string, visibleTrackIds?: string[]) {
+    const outline = await this.repo.findPublishedOutline(slug, visibleTrackIds);
     if (!outline) throw new NotFoundException('المسار غير موجود');
     return outline;
   }

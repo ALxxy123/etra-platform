@@ -1,3 +1,4 @@
+import { reviewSlaInTx } from '../reviews/review-sla';
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
@@ -99,7 +100,7 @@ export class GuidanceProjectPrismaRepository implements GuidanceProjectRepositor
                 evidence: true,
                 note: true,
                 status: true,
-                submittedAt: true,
+                submittedAt: true, reviewDueAt: true,
                 review: {
                   select: {
                     id: true,
@@ -287,8 +288,10 @@ export class GuidanceProjectPrismaRepository implements GuidanceProjectRepositor
           });
         }
 
+        const reviewSla = await reviewSlaInTx(tx, input.now);
         const submission = await tx.guidanceSubmission.create({
           data: {
+            ...reviewSla,
             enrollmentId: input.enrollmentId,
             kind,
             projectId: project.id,

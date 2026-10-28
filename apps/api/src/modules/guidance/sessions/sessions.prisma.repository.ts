@@ -10,6 +10,8 @@ import {
 import { PrismaService } from '../../../database/prisma/prisma.service';
 import { riyadhDateTime } from '../../mail/mail.templates';
 import { GuidanceEntitlementLedger } from '../packages/entitlement-ledger.service';
+import { lockEnrollment } from '../journey/journey.prisma.repository';
+import { hasGuidanceBookingOverlap, lockGuidanceSchedules } from './schedule-locks';
 import {
   BOOKABLE_ENROLLMENT_STATUSES,
   canReschedule,
@@ -37,7 +39,6 @@ const SESSIONS_KEY = 'mentor.sessions.total';
 /** حالات تشغل الموعد (وتطابق الفهرس الجزئي `guidance_sessions_slot_taken`). */
 const TAKING: GuidanceSessionStatus[] = ['BOOKED', 'COMPLETED', 'STUDENT_NO_SHOW', 'MENTOR_NO_SHOW'];
 
-const lock = (tx: Tx, key: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
 const isUnique = (error: unknown) => (error as { code?: string }).code === 'P2002';
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 const when = (d: Date) => riyadhDateTime(d) ?? d.toISOString();
@@ -122,7 +123,7 @@ export class GuidanceSessionsPrismaRepository implements GuidanceSessionsReposit
     const last = Math.max(...input.starts.map((d) => d.getTime())) + span;
     return this.prisma.$transaction(async (tx): Promise<{ ok: true; count: number } | Fail<'OVERLAP'>> => {
       // طلبان متزامنان من المرشد نفسه لا يفتحان موعدين متداخلين.
-      await lock(tx, `guidance-mentor-slots:${input.mentorId}`);
+      await lockGuidanceSchedules(tx, [input.mentorUserId]);
       const window = { lt: new Date(last), gt: new Date(first - 2 * 3_600_000) };
       const [own, intro] = await Promise.all([
         tx.guidanceMentorSlot.findMany({
@@ -328,6 +329,9 @@ export class GuidanceSessionsPrismaRepository implements GuidanceSessionsReposit
   }): Promise<{ ok: true; sessionId: string; notices: Notices } | Fail<BookFail>> {
     try {
       return await this.prisma.$transaction(async (tx) => {
+        const candidate = await tx.guidanceMentorSlot.findUnique({ where: { id: input.slotId }, select: { mentor: { select: { userId: true } } } });
+        if (!candidate) return { ok: false as const, reason: 'SLOT_UNAVAILABLE' as const };
+        await lockGuidanceSchedules(tx, [input.userId, candidate.mentor.userId]);
         // الترتيب: الموعد، ثم الاشتراك، ثم صفّ الرصيد (داخل الدفتر).
         const slot = await lockSlot(tx, input.slotId);
         if (!slot || !isSlotBookable(slot, input.now, input.minLeadHours)) {
@@ -355,6 +359,7 @@ export class GuidanceSessionsPrismaRepository implements GuidanceSessionsReposit
           return { ok: false as const, reason: 'TOO_LONG' as const };
         }
         if ((await slotTaken(tx, slot.id)) > 0) return { ok: false as const, reason: 'SLOT_TAKEN' as const };
+        if (await hasGuidanceBookingOverlap(tx, { userIds: [input.userId, candidate.mentor.userId], startAt: slot.startAt, endAt: slot.endAt })) return { ok: false as const, reason: 'SLOT_UNAVAILABLE' as const };
         const open = await tx.guidanceSession.count({ where: { enrollmentId: enrollment.id, status: 'BOOKED' } });
         if (open > 0) return { ok: false as const, reason: 'OPEN_BOOKING' as const };
         const diagnosisDone =
@@ -452,11 +457,16 @@ export class GuidanceSessionsPrismaRepository implements GuidanceSessionsReposit
       | Fail<'NOT_FOUND' | 'NOT_BOOKED' | 'TOO_LATE' | 'SLOT_UNAVAILABLE' | 'SLOT_TAKEN' | 'TOO_LONG' | 'AFTER_END' | 'CONFLICT'>;
     try {
       return await this.prisma.$transaction(async (tx): Promise<Out> => {
+        const candidate = await tx.guidanceSession.findUnique({ where: { id: input.sessionId }, select: { enrollmentId: true, enrollment: { select: { userId: true } }, mentor: { select: { userId: true } } } });
+        if (!candidate || candidate.enrollment.userId !== input.userId) return { ok: false, reason: 'NOT_FOUND' };
+        await lockGuidanceSchedules(tx, [input.userId, candidate.mentor.userId]);
+        const slot = await lockSlot(tx, input.slotId);
+        const lockedEnrollment = await lockEnrollment(tx, candidate.enrollmentId);
+        if (!lockedEnrollment || lockedEnrollment.status === 'PAUSED' || lockedEnrollment.status === 'CANCELLED') return { ok: false, reason: 'NOT_BOOKED' };
         const session = await lockSession(tx, input.sessionId);
         if (!session || session.userId !== input.userId) return { ok: false, reason: 'NOT_FOUND' };
         if (session.status !== 'BOOKED') return { ok: false, reason: 'NOT_BOOKED' };
         if (!canReschedule(session.startAt, input.now, input.cancelHours)) return { ok: false, reason: 'TOO_LATE' };
-        const slot = await lockSlot(tx, input.slotId);
         if (
           !slot ||
           slot.id === session.slotId ||
@@ -472,6 +482,7 @@ export class GuidanceSessionsPrismaRepository implements GuidanceSessionsReposit
         if (slot.minutes > sessionMinutesLimit(enrollment.entitlementSnapshot)) return { ok: false, reason: 'TOO_LONG' };
         if (enrollment.endsAt && slot.startAt >= enrollment.endsAt) return { ok: false, reason: 'AFTER_END' };
         if ((await slotTaken(tx, slot.id, session.id)) > 0) return { ok: false, reason: 'SLOT_TAKEN' };
+        if (await hasGuidanceBookingOverlap(tx, { userIds: [input.userId, candidate.mentor.userId], startAt: slot.startAt, endAt: slot.endAt, exceptSessionId: session.id })) return { ok: false, reason: 'SLOT_UNAVAILABLE' };
         // الحجز نفسه ينتقل بقيده — لا تحرير ولا حجز جديد.
         await tx.guidanceSession.update({
           where: { id: session.id },
@@ -549,8 +560,15 @@ export class GuidanceSessionsPrismaRepository implements GuidanceSessionsReposit
   }) {
     return this.prisma.$transaction(
       async (tx): Promise<{ ok: true; notices: Notices } | Fail<'NOT_FOUND' | 'NOT_BOOKED' | 'TOO_EARLY'>> => {
+        // Freeze/refund approval takes enrollment -> sessions -> balances. Take the
+        // same order before consuming a paid session so eligibility cannot race use.
+        const subject = await tx.guidanceSession.findUnique({ where: { id: input.sessionId }, select: { enrollmentId: true } });
+        if (!subject) return { ok: false, reason: 'NOT_FOUND' };
+        const enrollment = await lockEnrollment(tx, subject.enrollmentId);
+        if (!enrollment) return { ok: false, reason: 'NOT_FOUND' };
         const session = await lockSession(tx, input.sessionId);
         if (!session || session.mentorUserId !== input.mentorUserId) return { ok: false, reason: 'NOT_FOUND' };
+        if (enrollment.status === 'PAUSED' || enrollment.status === 'CANCELLED') return { ok: false, reason: 'NOT_BOOKED' };
         if (session.status !== 'BOOKED') return { ok: false, reason: 'NOT_BOOKED' };
         const { outcome } = input;
         if (outcomeTooEarly(outcome.outcome, session.startAt, input.now, input.graceMinutes)) {

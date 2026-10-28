@@ -36,6 +36,11 @@ export function publishIssues(content: GuidancePackageVersionContent, tier?: Gui
   if (tier && !isGuidancePackageTierAvailable(tier)) {
     issues.push('عرض Ultimate الكامل مؤجل حتى تفعيل الخدمات المهنية وطلب تغيير المرشد؛ لا يمكن نشره للبيع حالياً');
   }
+  for (const offer of content.perTrackOffers ?? []) {
+    if (offer.entitlements) for (const issue of publishIssues({ ...content, entitlements: offer.entitlements, perTrackOffers: [] }, tier)) {
+      issues.push('عرض المسار ' + offer.trackId + ': ' + issue);
+    }
+  }
   const parsed = guidanceEntitlementListSchema.safeParse(content.entitlements);
   if (!parsed.success) {
     issues.push('الاستحقاقات غير صالحة');

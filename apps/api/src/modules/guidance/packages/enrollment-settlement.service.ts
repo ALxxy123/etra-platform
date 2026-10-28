@@ -1,3 +1,4 @@
+import { createInitialMonthlyInTx, settleRenewalInTx, lockRenewalScopeInTx } from '../billing/guidance-billing.service';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import type { GuidanceEnrollmentStatus } from '@etra/validators';
 import type { Payment } from '@prisma/client';
@@ -12,6 +13,8 @@ interface LinkRow {
   id: string;
   enrollmentId: string;
   status: 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED';
+  purpose: string;
+  billingPeriodId: string | null;
 }
 
 interface EnrollmentRow {
@@ -25,6 +28,7 @@ interface EnrollmentRow {
 type GrantOutcome =
   | { kind: 'already' }
   | { kind: 'conflict'; enrollmentId: string; userId: string }
+  | { kind: 'renewal-review'; enrollmentId: string; paymentId: string }
   | { kind: 'activated'; enrollmentId: string; userId: string; trackTitle: string; packageName: string; oversold: boolean };
 
 /**
@@ -54,10 +58,35 @@ export class GuidanceEnrollmentSettlement implements PaymentProductHandler, OnMo
     const outcome = await this.prisma.$transaction(async (tx): Promise<GrantOutcome> => {
       const link = await this.lockLink(tx, payment.id);
       if (link.status === 'PAID' || link.status === 'REFUNDED') return { kind: 'already' };
+      if (link.purpose === 'RENEWAL') {
+        const period = await tx.guidanceBillingPeriod.findUnique({ where: { paymentId: payment.id } });
+        if (!period) throw new Error('فترة التجديد غير موجودة');
+        if (period.status === 'EXPIRED' || !period.holdExpiresAt || period.holdExpiresAt <= new Date()) {
+          // The financial event is real; expired checkout terms cannot be revived.
+          await tx.$queryRaw`SELECT id FROM guidance_enrollments WHERE id = ${link.enrollmentId}::uuid FOR UPDATE`;
+          await tx.guidanceEnrollmentPayment.update({ where: { id: link.id }, data: { status: 'PAID' } });
+          await tx.guidanceBillingPeriod.update({ where: { id: period.id }, data: { status: 'EXPIRED', paidAt: new Date() } });
+          const student = await tx.guidanceEnrollment.findUniqueOrThrow({ where: { id: link.enrollmentId }, select: { userId: true } });
+          await tx.guidanceAudit.create({ data: { actorId: student.userId, action: 'subscription.renewal.late_payment_review', entityType: 'GuidanceBillingPeriod', entityId: period.id,
+            reason: 'وصل دفع بعد انتهاء حجز التجديد؛ لا تمديد ولا منح رصيد قبل التسوية الإدارية', metadata: { paymentId: payment.id, enrollmentId: link.enrollmentId } } });
+          const admins = await tx.user.findMany({ where: { role: 'ADMIN', status: 'ACTIVE' }, select: { id: true } });
+          for (const admin of admins) await tx.notification.upsert({ where: { dedupeKey: `guidance-payment:${payment.id}:late-renewal:${admin.id}` }, update: {}, create: {
+            userId: admin.id, type: 'PAYMENT', title: 'دفعة تجديد متأخرة تحتاج تسوية',
+            message: 'وصل دفع تجديد بعد انتهاء الحجز. سُجّل المال ولم تمتد الخدمات أو الأرصدة؛ راجع الدفعة دون استرداد تلقائي.',
+            data: { enrollmentId: link.enrollmentId, paymentId: payment.id }, dedupeKey: `guidance-payment:${payment.id}:late-renewal:${admin.id}`,
+          } });
+          return { kind: 'renewal-review', enrollmentId: link.enrollmentId, paymentId: payment.id };
+        }
+        await lockRenewalScopeInTx(tx, link.enrollmentId);
+      }
       const rows = await tx.$queryRaw<EnrollmentRow[]>`
         SELECT id, "userId", "trackId", status::text AS status, "entitlementSnapshot"
         FROM guidance_enrollments WHERE id = ${link.enrollmentId}::uuid FOR UPDATE`;
       const enrollment = rows[0];
+      if (link.purpose === 'RENEWAL') {
+        await settleRenewalInTx(tx, this.ledger, payment.id, new Date());
+        return { kind: 'already' };
+      }
       if (!enrollment) throw new Error(`اشتراك الدفعة ${payment.id} غير موجود`);
 
       const other =
@@ -95,6 +124,7 @@ export class GuidanceEnrollmentSettlement implements PaymentProductHandler, OnMo
           package: { select: { name: true } },
         },
       });
+      await createInitialMonthlyInTx(tx, enrollment.id, payment.id, now);
       // اشترك فعلاً ⇒ خرج من قائمة انتظار المسار، فلا يحجز إشعار مقعد عن غيره.
       await tx.guidanceWaitlistEntry.updateMany({
         where: { userId: enrollment.userId, trackId: enrollment.trackId, status: { in: ['WAITING', 'NOTIFIED'] } },
@@ -164,6 +194,16 @@ export class GuidanceEnrollmentSettlement implements PaymentProductHandler, OnMo
       const link = await this.lockLink(tx, payment.id);
       if (link.status === 'REFUNDED') return;
       await tx.$queryRaw`SELECT id FROM guidance_enrollments WHERE id = ${link.enrollmentId}::uuid FOR UPDATE`;
+      if (link.billingPeriodId) {
+        const subscription = await tx.guidanceSubscription.findUnique({ where: { enrollmentId: link.enrollmentId } });
+        await tx.guidanceBillingPeriod.update({ where: { id: link.billingPeriodId }, data: { status: 'REFUNDED' } });
+        if (subscription?.currentPeriodId !== link.billingPeriodId) {
+          // An older period refund must never revoke a later, independently paid term.
+          await tx.guidanceEnrollmentPayment.update({ where: { id: link.id }, data: { status: 'REFUNDED' } });
+          return;
+        }
+        await tx.guidanceSubscription.update({ where: { id: subscription.id }, data: { status: 'CANCELLED', renewalMode: 'MANUAL' } });
+      }
       // الجلسات المحجوزة تُلغى أولاً ويُحرَّر رصيدها، ثم يُسحب المتاح كله.
       await releaseOpenSessionsInTx(tx, this.ledger, { enrollmentId: link.enrollmentId, reason: 'refunded' });
       const balances = await tx.guidanceEntitlementBalance.findMany({
@@ -196,6 +236,7 @@ export class GuidanceEnrollmentSettlement implements PaymentProductHandler, OnMo
     await this.prisma.$transaction(async (tx) => {
       const link = await this.lockLink(tx, payment.id);
       if (link.status !== 'PENDING') return;
+      if (link.purpose === 'RENEWAL') await tx.guidanceBillingPeriod.updateMany({ where: { paymentId: payment.id, status: 'PENDING' }, data: { status: 'EXPIRED' } });
       await tx.guidanceEnrollmentPayment.update({ where: { id: link.id }, data: { status: 'FAILED' } });
       await tx.guidanceEnrollment.updateMany({
         where: { id: link.enrollmentId, status: 'PENDING_PAYMENT' },
@@ -209,7 +250,7 @@ export class GuidanceEnrollmentSettlement implements PaymentProductHandler, OnMo
     paymentId: string,
   ): Promise<LinkRow> {
     const rows = await tx.$queryRaw<LinkRow[]>`
-      SELECT id, "enrollmentId", status::text AS status FROM guidance_enrollment_payments
+      SELECT id, "enrollmentId", "billingPeriodId", purpose::text AS purpose, status::text AS status FROM guidance_enrollment_payments
       WHERE "paymentId" = ${paymentId}::uuid FOR UPDATE`;
     const link = rows[0];
     // الرمي يُبقي الدفعة «معلّقة التسوية» فتُعاد المحاولة ويُنبَّه الأدمن.

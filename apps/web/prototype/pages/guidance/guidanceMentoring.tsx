@@ -125,7 +125,7 @@ export function AdminGuidanceMentorsPage() {
                   </p>
                   <p>
                     المسارات المؤهّل لها:{" "}
-                    {m.tracks.map((t) => t.title).join("، ") ||
+                    {m.tracks.map((t) => `${t.title} (${t.active ?? 0} / ${t.maxActive ?? "السقف الإجمالي"})`).join("، ") ||
                       "لم تُحدّد مسارات تخصصية"}
                   </p>
                   {m.bio ? <p>{m.bio}</p> : null}
@@ -165,6 +165,9 @@ function MentorEditor({
     mentor?.tracks.map((t) => t.id) ?? [],
   );
   const [capacity, setCapacity] = useState(String(mentor?.maxActive ?? 5));
+  const [trackCapacities, setTrackCapacities] = useState<Record<string, string>>(
+    Object.fromEntries(mentor?.tracks.map((t) => [t.id, t.maxActive == null ? "" : String(t.maxActive)]) ?? []),
+  );
   const [bio, setBio] = useState(mentor?.bio ?? "");
   const [verified, setVerified] = useState(!!mentor?.eligibility);
   const [languages, setLanguages] = useState<("ar" | "en")[]>(
@@ -211,6 +214,7 @@ function MentorEditor({
     const values = {
       families,
       trackIds,
+      trackCapacities: trackIds.map((trackId) => ({ trackId, maxActive: trackCapacities[trackId]?.trim() ? Number(trackCapacities[trackId]) : null })),
       maxActive: Number(capacity),
       bio,
       eligibility: verified
@@ -283,7 +287,7 @@ function MentorEditor({
         </>
       ) : null}
       <fieldset>
-        <legend>مجالات الإرشاد</legend>
+        <legend>التصنيف التاريخي للخبرة — الأهلية بالتعيين الصريح للمسار</legend>
         {GUIDANCE_TRACK_FAMILIES.map((f) => (
           <label key={f} style={{ display: "block" }}>
             <input
@@ -320,6 +324,11 @@ function MentorEditor({
           </label>
         ))}
       </fieldset>
+      {tracks.filter((t) => trackIds.includes(t.id)).map((t) => (
+        <InputField key={`capacity-${t.id}`} id={`mentor-track-capacity-${t.id}`} label={`سعة ${t.title}`} type="number" min={1} max={60}
+          value={trackCapacities[t.id] ?? ""} onChange={(e) => setTrackCapacities((old) => ({ ...old, [t.id]: e.target.value }))}
+          hint="اتركها فارغة لاستخدام السقف الإجمالي فقط. لا يمكن خفض السعة دون عدد الطلاب القائمين." />
+      ))}
       <fieldset>
         <legend>توثيق الأهلية والتوفر</legend>
         <p>

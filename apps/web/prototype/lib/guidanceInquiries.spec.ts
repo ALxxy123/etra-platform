@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { packageNote, remainingText, studentSlaText, workDuration, type InquirySla } from './guidanceInquiries'
+import { packageNote, remainingText, studentSlaText, workDuration, workHoursNote, type InquirySla } from './guidanceInquiries'
 
 const sla = (patch: Partial<InquirySla> = {}): InquirySla => ({
   hours: 48,
@@ -13,6 +13,12 @@ const sla = (patch: Partial<InquirySla> = {}): InquirySla => ({
 })
 
 describe('packageNote', () => {
+  it('يعرض تقويم الخادم الفعلي بدل الوعد بأيام ثابتة', () => {
+    const calendar = { timeZone: 'Asia/Riyadh' as const, days: [5], startHour: 18, endHour: 22 }
+    expect(packageNote({ included: true, slaHours: 2, direct: true }, calendar)).toContain('الجمعة')
+    expect(workHoursNote(calendar)).toContain('١٨')
+    expect(workHoursNote(calendar)).not.toContain('الأحد')
+  })
   it('المهلة بساعات العمل مع ذكر ساعات العمل نفسها — «٤٨ ساعة» ليست يومين', () => {
     const basic = packageNote({ included: true, slaHours: 48, direct: false })
     expect(basic).toContain('أسئلة مرتبطة بمراحل خطتك')

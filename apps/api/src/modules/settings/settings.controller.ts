@@ -6,6 +6,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { SettingsService } from './settings.service';
 import { PricingService } from './pricing.service';
 import { UpdateSettingsDto } from './dto/settings.dto';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 
 @ApiTags('settings')
 @Controller('settings')
@@ -39,7 +40,7 @@ export class SettingsController {
   @ApiBearerAuth()
   @Roles(ROLES.ADMIN)
   @Patch('admin')
-  update(@Body() dto: UpdateSettingsDto) {
-    return this.settings.update(dto);
+  update(@Body() dto: UpdateSettingsDto, @CurrentUser('id') actorId: string) {
+    return this.settings.update(dto, actorId);
   }
 }

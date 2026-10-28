@@ -2,6 +2,8 @@ import { Controller, Get } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Public } from '../../../common/decorators/public.decorator';
 import { GuidanceAvailabilityService } from './guidance-availability.service';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator';
+import { GuidanceAccessService, type GuidanceActor } from './guidance-access.service';
 
 /**
  * المسار الوحيد في الإرشاد خارج مفتاح الإيقاف (بلا `@GuidanceFeature`): منه
@@ -11,11 +13,11 @@ import { GuidanceAvailabilityService } from './guidance-availability.service';
 @ApiTags('guidance')
 @Controller('guidance-availability')
 export class GuidanceAvailabilityController {
-  constructor(private readonly availability: GuidanceAvailabilityService) {}
+  constructor(private readonly availability: GuidanceAvailabilityService, private readonly access: GuidanceAccessService) {}
 
   @Public()
   @Get()
-  async get(): Promise<{ available: boolean }> {
-    return { available: await this.availability.isAvailable() };
+  async get(@CurrentUser() user?: GuidanceActor): Promise<{ available: boolean }> {
+    return { available: user?.role === 'ADMIN' || ((await this.availability.isAvailable()) && (await this.access.isVisible(user))) };
   }
 }

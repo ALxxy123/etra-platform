@@ -117,9 +117,17 @@ export const createGuidanceMentorSchema = z.object({
   userId: z.string().uuid(),
   families: z
     .array(z.enum(GUIDANCE_TRACK_FAMILIES))
-    .min(1, "اختر مجالاً واحداً على الأقل")
+    .min(0)
     .max(GUIDANCE_TRACK_FAMILIES.length),
   trackIds: z.array(z.string().uuid()).max(50).default([]),
+  /** Per-track limits supplement the total cap; null uses only the total cap. */
+  trackCapacities: z.array(z.object({
+    trackId: z.string().uuid(),
+    maxActive: z.number().int().min(1).max(60).nullable(),
+  }).strict()).max(50).optional().superRefine((rows, ctx) => {
+    if (rows && new Set(rows.map((row) => row.trackId)).size !== rows.length)
+      ctx.addIssue({ code: 'custom', message: 'سعة المسار مكررة' });
+  }),
   maxActive: z.number().int().min(1).max(60),
   bio: z.string().trim().max(600).optional(),
   eligibility: guidanceMentorEligibilitySchema.nullable().optional(),

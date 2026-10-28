@@ -18,6 +18,8 @@ export interface GuidanceAuditEntry {
   entityId: string;
   reason?: string;
   metadata?: Record<string, unknown>;
+  /** Internal scope, rechecked inside every author mutation transaction. */
+  authoring?: boolean;
 }
 
 export interface VersionSummary {
@@ -33,6 +35,8 @@ export interface TrackRecord {
   slug: string;
   title: string;
   family: GuidanceTrackFamily;
+  domainId?: string | null;
+  domain?: { id: string; slug: string; name: string } | null;
   summary: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -80,6 +84,8 @@ export interface PublishedTrackOutline {
   slug: string;
   title: string;
   family: GuidanceTrackFamily;
+  domainId?: string | null;
+  domain?: { id: string; slug: string; name: string } | null;
   summary: string | null;
   version: number;
   publishedAt: Date | null;
@@ -151,8 +157,8 @@ export interface GuidanceCatalogRepository {
   ): Promise<boolean>;
 
   // العرض العام والتدقيق
-  listPublishedOutlines(): Promise<PublishedTrackOutline[]>;
-  findPublishedOutline(slug: string): Promise<PublishedTrackOutline | null>;
+  listPublishedOutlines(visibleTrackIds?: string[]): Promise<PublishedTrackOutline[]>;
+  findPublishedOutline(slug: string, visibleTrackIds?: string[]): Promise<PublishedTrackOutline | null>;
   listAudit(entityType: string, entityId: string): Promise<
     {
       id: string;

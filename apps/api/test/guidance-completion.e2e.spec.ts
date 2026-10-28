@@ -252,7 +252,7 @@ describeE2E('التخرج والشهادة والتقرير (e2e)', () => {
     const issued = unwrap<{ certificate: { number: string; verifyCode: string } }>((await assess(s).expect(201)).body).certificate;
     expect(issued.number).toMatch(/^EG-\d{4}-\d{6}$/);
     expect(issued.verifyCode).toMatch(/^[A-HJKMNP-Z2-9]{16}$/);
-    await assess(s).expect(409);
+    await assess(s).expect(404);
 
     r = await report(s);
     expect(r.status).toBe('COMPLETED');
@@ -362,7 +362,7 @@ describeE2E('التخرج والشهادة والتقرير (e2e)', () => {
     expect(r.assessment).toMatchObject({ readiness: expect.stringContaining('جاهز'), recommendation: expect.stringContaining('مفتوح المصدر'), verification: null });
   });
 
-  it('التزامن والحدود: تقييمان متزامنان ⇒ شهادة واحدة، وانتهاء المدة لا يمنح شهادة ولا يحرم من أتمّ', async () => {
+  it('التزامن والحدود: تقييمان متزامنان ⇒ شهادة واحدة، وانتهاء المدة يوقف التقييم الجديد ويحفظ التقدم', async () => {
     const s = await activeStudent('race');
     await passMilestone(s);
     await passProject(s);
@@ -375,25 +375,25 @@ describeE2E('التخرج والشهادة والتقرير (e2e)', () => {
     const unfinished = await activeStudent('expired-unfinished');
     await passMilestone(unfinished);
     await prisma.guidanceEnrollment.update({ where: { id: unfinished.enrollmentId }, data: { status: 'EXPIRED', endsAt: new Date(Date.now() - HOUR) } });
-    await assess(unfinished).expect(422);
+    await assess(unfinished).expect(404);
     const progress = await report(unfinished);
     expect(progress.certificate).toBeNull();
     expect(progress.checks.find((c) => c.key === 'project')).toMatchObject({ met: false, hint: expect.any(String) });
     expect(progress.outputs).toHaveLength(1);
 
-    // أتمّ شروطه داخل مدته وتأخّر التقييم الختامي إلى ما بعدها: لا يُحرم.
+    // التقدم محفوظ، لكن التقييم الختامي خدمة جديدة تحتاج مدة سارية.
     const late = await activeStudent('expired-done');
     await passMilestone(late);
     await passProject(late);
     await prisma.guidanceEnrollment.update({ where: { id: late.enrollmentId }, data: { status: 'EXPIRED', endsAt: new Date(Date.now() - HOUR) } });
-    await assess(late).expect(201);
+    await assess(late).expect(404);
 
     // اشتراك ملغى لا يتخرّج.
     const cancelled = await activeStudent('cancelled');
     await passMilestone(cancelled);
     await passProject(cancelled);
     await prisma.guidanceEnrollment.update({ where: { id: cancelled.enrollmentId }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: 'اختبار' } });
-    await assess(cancelled).expect(409);
+    await assess(cancelled).expect(404);
 
     const code = (await report(s)).certificate!.verifyCode;
     await setGuidanceEnabled(http, admin, false);

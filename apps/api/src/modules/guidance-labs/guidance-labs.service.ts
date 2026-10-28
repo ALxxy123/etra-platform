@@ -25,6 +25,7 @@ import {
   type SubmissionPayload,
 } from "@etra/guidance-labs";
 import { PrismaService } from "../../database/prisma/prisma.service";
+import { GuidanceAccessService } from "../guidance/core/guidance-access.service";
 import { listWindow, pageOf, type LabListQuery } from "./lab-list-query";
 import { assertLabPilot } from "./lab-pilot";
 import {
@@ -38,7 +39,7 @@ const j = (value: unknown) =>
   JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 @Injectable()
 export class GuidanceLabsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly guidanceAccess: GuidanceAccessService) {}
   async access(user: AuthUser) {
     const assignments =
       user.role === "ADMIN"
@@ -336,11 +337,19 @@ export class GuidanceLabsService {
   enrollmentWhere(userId: string, trackId?: string) {
     return labEnrollmentWhere(userId, trackId);
   }
+  private async allowedEnrollmentIds(userId: string, rows: { id: string }[]): Promise<string[]> {
+    const ids = await Promise.all(rows.map(async row => {
+      try { await this.guidanceAccess.assertEnrollment({ id: userId, role: 'STUDENT' }, row.id, false); return row.id; }
+      catch (error) { if (error instanceof NotFoundException) return null; throw error; }
+    }));
+    return ids.filter((id): id is string => id !== null);
+  }
   async studentAccess(
     userId: string,
     trackId: string,
     enrollmentId?: string | null,
     tx?: Prisma.TransactionClient,
+    write = true,
   ) {
     assertLabPilot(userId);
     const db = tx ?? this.prisma;
@@ -361,6 +370,7 @@ export class GuidanceLabsService {
       throw new ForbiddenException(
         "مساحة اللابات غير مشمولة في اشتراك ساري لهذا المسار",
       );
+    await this.guidanceAccess.assertEnrollment({ id: userId, role: 'STUDENT' }, enrollment.id, write);
     if (tx) {
       await tx.$queryRaw`SELECT "id" FROM "guidance_enrollments" WHERE "id" = ${enrollment.id}::uuid FOR UPDATE`;
       const locked = await tx.guidanceEnrollment.findUnique({
@@ -377,6 +387,7 @@ export class GuidanceLabsService {
     user: AuthUser,
     attempt: { enrollmentId: string | null; userId: string; trackId: string },
     tx?: Prisma.TransactionClient,
+    write = false,
   ) {
     if (user.role === "ADMIN") return;
     const db = tx ?? this.prisma;
@@ -393,6 +404,7 @@ export class GuidanceLabsService {
       }))
     )
       throw new NotFoundException("التسليم غير موجود");
+    await this.guidanceAccess.assertEnrollment(user, attempt.enrollmentId!, write);
   }
   async catalog(userId: string, query: LabListQuery = {}) {
     assertLabPilot(userId);
@@ -400,11 +412,12 @@ export class GuidanceLabsService {
       where: this.enrollmentWhere(userId),
       select: LAB_ENROLLMENT_SELECT,
     });
+    const allowed = await this.allowedEnrollmentIds(userId, enrollments);
     const tracks = await this.prisma.guidanceTrack.findMany({
       where: {
         id: {
           in: enrollments
-            .filter((e) => hasWorkspaceAccess(e))
+            .filter((e) => hasWorkspaceAccess(e) && allowed.includes(e.id))
             .map((e) => e.trackId),
         },
         family: { in: [...FAMILIES] },
@@ -542,6 +555,8 @@ export class GuidanceLabsService {
       where: { id, userId },
     });
     if (!a) throw new NotFoundException("المحاولة غير موجودة");
+    if (!a.enrollmentId) throw new NotFoundException("المحاولة غير متاحة");
+    await this.guidanceAccess.assertEnrollment({ id: userId, role: 'STUDENT' }, a.enrollmentId, writable);
     if (writable) await this.studentAccess(userId, a.trackId, a.enrollmentId);
     return a;
   }
@@ -565,10 +580,12 @@ export class GuidanceLabsService {
     return this.studentView(await this.owned(userId, id));
   }
   async history(userId: string, query: LabListQuery = {}) {
+    const enrollments = await this.prisma.guidanceEnrollment.findMany({ where: labEnrollmentWhere(userId), select: LAB_ENROLLMENT_SELECT });
+    const allowed = await this.allowedEnrollmentIds(userId, enrollments);
     const window = listWindow(query, 50),
       where: Prisma.GuidanceLabAttemptWhereInput = {
         userId,
-        ...(query.enrollmentId ? { enrollmentId: query.enrollmentId } : {}),
+        enrollmentId: { in: query.enrollmentId ? allowed.filter(id => id === query.enrollmentId) : allowed },
         ...(query.status && query.status !== "all"
           ? { status: query.status }
           : {}),
@@ -706,14 +723,18 @@ export class GuidanceLabsService {
         : null;
       if (assignment)
         await tx.notification.upsert({
-          where: { dedupeKey: `lab-submitted:${id}` },
+          where: { dedupeKey: `guidance-lab-submitted:${id}` },
           update: {},
           create: {
             userId: assignment.mentor.userId,
-            dedupeKey: `lab-submitted:${id}`,
+            dedupeKey: `guidance-lab-submitted:${id}`,
             title: "تسليم لاب بانتظار مراجعتك",
             message: `وصل تسليم جديد في ${d.title}. افتح لابات الإرشاد وتسليماتها.`,
             data: {
+              enrollmentId: a.enrollmentId,
+              guidanceEnrollmentId: a.enrollmentId,
+              trackId: a.trackId,
+              attemptId: id,
               url: `/mentor/guidance/labs?trackId=${a.trackId}&attemptId=${id}&panel=reviews`,
             },
           },
@@ -816,7 +837,7 @@ export class GuidanceLabsService {
     await this.prisma.$transaction(async (tx) => {
       if (a.enrollmentId)
         await tx.$queryRaw`SELECT "id" FROM "guidance_enrollments" WHERE "id" = ${a.enrollmentId}::uuid FOR UPDATE`;
-      await this.authorizeReview(user, a, tx);
+      await this.authorizeReview(user, a, tx, true);
       const changed = await tx.guidanceLabAttempt.updateMany({
         where: {
           id,

@@ -13,6 +13,7 @@ import {
   INQUIRY_TONE,
   MESSAGE_KIND_LABEL,
   WORK_HOURS_NOTE,
+  workHoursNote,
   packageNote,
   remainingText,
   studentSlaText,
@@ -106,7 +107,7 @@ export function StudentGuidanceInquiriesPage() {
               <>
                 <Card className="guidance-editor__section">
                   <h2 style={{ margin: 0, fontSize: 17 }}>اسأل مرشدك</h2>
-                  <p className="guidance-admin__muted">{packageNote(o.package)}</p>
+                  <p className="guidance-admin__muted">{packageNote(o.package, o.businessCalendar)}</p>
                   {o.canAsk ? (
                     <>
                       <SelectField
@@ -221,11 +222,11 @@ export function StudentGuidanceInquiryPage() {
                     <Badge tone={INQUIRY_TONE[t.status]}>{GUIDANCE_INQUIRY_STATUS_LABELS[t.status]}</Badge>
                   </div>
                   <p className="guidance-admin__muted">
-                    مهلة الردّ في باقتك {ar(t.sla.hours)} ساعة عمل. {WORK_HOURS_NOTE}
+                    مهلة الردّ في باقتك {ar(t.sla.hours)} ساعة عمل. {workHoursNote(t.sla.calendar)}
                   </p>
                   <Messages thread={t} viewer="STUDENT" />
                 </Card>
-                {!closed ? (
+                {!closed && t.canMessage ? (
                   <Card className="guidance-editor__section">
                     <h2 style={{ margin: 0, fontSize: 17 }}>{t.status === 'WAITING_STUDENT' ? 'أجب مرشدك' : 'أضف متابعة'}</h2>
                     {t.status === 'WAITING_STUDENT' ? (
@@ -379,7 +380,7 @@ function StaffInquiryPage({ role }: { role: 'MENTOR' | 'ADMIN' }) {
           {(t) => {
             if (!t) return null
             const waiting = t.status === 'WAITING_MENTOR'
-            const canReply = mentor && (waiting || t.status === 'ANSWERED')
+            const canReply = mentor && t.canMessage && (waiting || t.status === 'ANSWERED')
             return (
               <>
                 <Card className="guidance-editor__section">
@@ -395,7 +396,7 @@ function StaffInquiryPage({ role }: { role: 'MENTOR' | 'ADMIN' }) {
                     {t.sla.dueAt ? ` — الموعد ${when(t.sla.dueAt)}` : ''}
                     {t.sla.firstResponseMinutes !== null ? ` — أول ردّ بعد ${workDuration(t.sla.firstResponseMinutes)}` : ''}
                     {!mentor && t.mentor ? ` — المرشد: ${t.mentor}` : ''}
-                    {t.sla.breached ? ' — تجاوز المهلة' : ''}. {WORK_HOURS_NOTE}
+                    {t.sla.breached ? ' — تجاوز المهلة' : ''}. {workHoursNote(t.sla.calendar)}
                   </p>
                   <Messages thread={t} viewer="STAFF" />
                 </Card>

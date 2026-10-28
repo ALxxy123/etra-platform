@@ -1,3 +1,4 @@
+import { reviewSlaInTx } from '../reviews/review-sla';
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type {
@@ -227,7 +228,7 @@ export class GuidanceProgressPrismaRepository implements GuidanceProgressReposit
       this.prisma.guidanceSubmission.findMany({
         where: { enrollmentId, milestoneId, kind: 'MILESTONE' },
         orderBy: { attempt: 'desc' },
-        select: { id: true, attempt: true, evidence: true, note: true, status: true, submittedAt: true, review: { select: REVIEW_SELECT } },
+        select: { id: true, attempt: true, evidence: true, note: true, status: true, submittedAt: true, reviewDueAt: true, review: { select: REVIEW_SELECT } },
       }),
     ]);
     const { enrollment, milestone } = row;
@@ -316,8 +317,10 @@ export class GuidanceProgressPrismaRepository implements GuidanceProgressReposit
         const prior = await tx.guidanceSubmission.count({
           where: { enrollmentId: input.enrollmentId, milestoneId: input.milestoneId, kind: 'MILESTONE' },
         });
+        const reviewSla = await reviewSlaInTx(tx, input.now);
         const submission = await tx.guidanceSubmission.create({
           data: {
+            ...reviewSla,
             enrollmentId: input.enrollmentId,
             kind: 'MILESTONE',
             milestoneId: input.milestoneId,
@@ -375,7 +378,7 @@ export class GuidanceProgressPrismaRepository implements GuidanceProgressReposit
         enrollmentId: true,
         milestoneId: true,
         attempt: true,
-        submittedAt: true,
+        submittedAt: true, reviewDueAt: true,
         milestone: { select: { title: true } },
         challenge: { select: { title: true } },
         project: { select: { title: true } },
@@ -396,6 +399,7 @@ export class GuidanceProgressPrismaRepository implements GuidanceProgressReposit
       title: r.milestone?.title ?? r.challenge?.title ?? r.project?.title ?? '',
       attempt: r.attempt,
       submittedAt: r.submittedAt,
+      reviewDueAt: r.reviewDueAt,
       underReview: r.milestoneId ? claimed.has(`${r.enrollmentId}:${r.milestoneId}`) : false,
     }));
   }

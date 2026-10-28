@@ -82,6 +82,7 @@ export class GuidanceJourneyService {
       startsAt: ctx.startsAt,
       endsAt: ctx.endsAt,
       durationWeeks: ctx.durationWeeks,
+      billingModel: ctx.billingModel,
       trackTitle: ctx.track.title,
       hasMentor: Boolean(ctx.mentorUserId),
       levels: ctx.levels,

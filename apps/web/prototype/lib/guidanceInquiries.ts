@@ -1,4 +1,4 @@
-import type { GuidanceInquiryMessageKind, GuidanceInquiryStatus, GuidanceMilestoneStatus } from '@etra/validators'
+import { DEFAULT_GUIDANCE_BUSINESS_CALENDAR, type GuidanceBusinessCalendar, type GuidanceInquiryMessageKind, type GuidanceInquiryStatus, type GuidanceMilestoneStatus } from '@etra/validators'
 
 /**
  * أسئلة الطالب لمرشده ومستوى الخدمة في الواجهة (§32) — أنواع ردود الخادم ونصوص العرض.
@@ -7,6 +7,7 @@ import type { GuidanceInquiryMessageKind, GuidanceInquiryStatus, GuidanceMilesto
 
 export type InquirySla = {
   hours: number
+  calendar?: GuidanceBusinessCalendar
   remainingMinutes: number | null
   dueAt: string | null
   overdue: boolean
@@ -31,7 +32,7 @@ export type InquirySummary = {
 
 export type InquiryMessage = { id: string; kind: GuidanceInquiryMessageKind; body: string; createdAt: string; from: 'STUDENT' | 'MENTOR' }
 
-export type InquiryThread = InquirySummary & { mentor: string | null; messages: InquiryMessage[] }
+export type InquiryThread = InquirySummary & { mentor: string | null; canMessage: boolean; messages: InquiryMessage[] }
 
 export type InquiryPackage = { included: boolean; slaHours: number | null; direct: boolean }
 
@@ -39,6 +40,7 @@ export type StudentInquiries = {
   enrollmentId: string
   trackTitle: string
   package: InquiryPackage
+  businessCalendar?: GuidanceBusinessCalendar
   milestones: { milestoneId: string; title: string; status: GuidanceMilestoneStatus }[]
   inquiries: InquirySummary[]
   canAsk: boolean
@@ -55,13 +57,19 @@ export const INQUIRY_TONE: Record<GuidanceInquiryStatus, 'info' | 'warning' | 's
 }
 
 /** ساعات العمل المعلنة — تُذكر مع كل مهلة كي لا تُفهم «٤٨ ساعة» يومين. */
-export const WORK_HOURS_NOTE = 'ساعات العمل: الأحد–الخميس، ٩ ص–٥ م بتوقيت الرياض.'
+export const WORK_HOURS_NOTE = 'يُحسب الموعد وفق تقويم ساعات العمل المثبت مع السؤال.'
+const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']
+export function workHoursNote(calendar: GuidanceBusinessCalendar = DEFAULT_GUIDANCE_BUSINESS_CALENDAR): string {
+  const days = [...calendar.days].sort((a, b) => a - b)
+  const label = days.length > 1 && days.every((day, i) => i === 0 || day === days[i - 1]! + 1) ? `${WEEKDAYS[days[0]!]}–${WEEKDAYS[days[days.length - 1]!]}` : days.map((day) => WEEKDAYS[day]).join('، ')
+  return `ساعات العمل: ${label}، من ${ar(calendar.startHour)} إلى ${ar(calendar.endHour)} بتوقيت الرياض، باستثناء الإجازات المسجّلة.`
+}
 
 /** ما تشمله باقة الطالب من أسئلة — بلا وعد بإرشاد على مدار الساعة. */
-export function packageNote(pack: InquiryPackage): string {
+export function packageNote(pack: InquiryPackage, calendar?: GuidanceBusinessCalendar): string {
   if (!pack.included || !pack.slaHours) return 'باقتك لا تشمل أسئلة للمرشد خارج الجلسات — اطرح أسئلتك في جلستك القادمة.'
   const scope = pack.direct ? 'مراسلة مباشرة مع مرشدك' : 'أسئلة مرتبطة بمراحل خطتك'
-  return `باقتك: ${scope}، ويردّ خلال ${ar(pack.slaHours)} ساعة عمل. ${WORK_HOURS_NOTE}`
+  return `باقتك: ${scope}، ويردّ خلال ${ar(pack.slaHours)} ساعة عمل. ${workHoursNote(calendar)}`
 }
 
 /** مدة بدقائق العمل للعرض: دقائق تحت الساعة، ثم ساعات. ردٌّ خارج الدوام لا يستهلك دقيقة عمل. */

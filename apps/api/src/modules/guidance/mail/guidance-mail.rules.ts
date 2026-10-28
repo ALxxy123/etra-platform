@@ -76,6 +76,7 @@ export function toMailIntent(notice: RelayNotice): LifecycleIntent | null {
       title: notice.title,
       message: notice.message,
       path: mailPath(notice.dedupeKey, notice.data),
+      ...(id(notice.data, 'enrollmentId') ? { guidanceEnrollmentId: id(notice.data, 'enrollmentId') } : {}),
       ...(reminder ? { guidanceSessionReminder: reminder } : {}),
     },
   };

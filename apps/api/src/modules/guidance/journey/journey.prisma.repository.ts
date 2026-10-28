@@ -1,3 +1,5 @@
+import { reviewSlaInTx } from '../reviews/review-sla';
+import { activateInitialMonthlyInTx } from '../billing/guidance-billing.service';
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type {
@@ -146,7 +148,7 @@ export class GuidanceJourneyPrismaRepository implements GuidanceJourneyRepositor
         user: { select: { id: true, fullName: true, email: true } },
         track: { select: { title: true } },
         package: { select: { name: true } },
-        packageVersion: { select: { durationWeeks: true } },
+        packageVersion: { select: { durationWeeks: true, billingModel: true } },
         assessmentResult: { select: { brief: true, attempt: { select: { weeklyHours: true } } } },
         assignments: { where: { status: 'ACTIVE' }, take: 1, select: { mentor: { select: { userId: true } } } },
         sessions: { where: { purpose: 'DIAGNOSIS', status: 'COMPLETED' }, take: 1, select: { id: true } },
@@ -160,7 +162,7 @@ export class GuidanceJourneyPrismaRepository implements GuidanceJourneyRepositor
             evidence: true,
             note: true,
             status: true,
-            submittedAt: true,
+            submittedAt: true, reviewDueAt: true,
             review: {
               select: {
                 decision: true,
@@ -207,6 +209,7 @@ export class GuidanceJourneyPrismaRepository implements GuidanceJourneyRepositor
       startsAt: e.startsAt,
       endsAt: e.endsAt,
       durationWeeks: e.packageVersion.durationWeeks,
+      billingModel: e.packageVersion.billingModel,
       weeklyHours: e.assessmentResult?.attempt.weeklyHours ?? null,
       student: e.user,
       track: e.track,
@@ -257,8 +260,10 @@ export class GuidanceJourneyPrismaRepository implements GuidanceJourneyRepositor
         if (prior.some((p) => p.status === 'REVIEWED')) return { ok: false, reason: 'ASSESSED' };
         const evidence = await resolveEvidenceInTx(tx, { enrollmentId: enrollment.id, userId: input.userId, evidence: input.evidence });
         if (!evidence) return { ok: false, reason: 'BAD_FILE' };
+        const reviewSla = await reviewSlaInTx(tx, new Date());
         const submission = await tx.guidanceSubmission.create({
           data: {
+            ...reviewSla,
             enrollmentId: enrollment.id,
             kind: 'BASELINE',
             challengeId: challenge.id,
@@ -553,15 +558,13 @@ export class GuidanceJourneyPrismaRepository implements GuidanceJourneyRepositor
       if (activated) {
         const version = await tx.guidanceEnrollment.findUniqueOrThrow({
           where: { id: enrollment.id },
-          select: { packageVersion: { select: { durationWeeks: true } } },
+          select: { packageVersion: { select: { durationWeeks: true, billingModel: true } } },
         });
+        const preservesBounds = await activateInitialMonthlyInTx(tx, enrollment.id, input.now);
         await tx.guidanceEnrollment.update({
           where: { id: enrollment.id },
-          data: {
-            status: 'ACTIVE',
-            startsAt: input.now,
-            endsAt: enrollmentEndsAt(input.now, version.packageVersion.durationWeeks),
-          },
+          data: { status: 'ACTIVE', ...(!preservesBounds ? { startsAt: input.now,
+            endsAt: enrollmentEndsAt(input.now, version.packageVersion.durationWeeks) } : {}) },
         });
       }
       // حالات المراحل تتبع الخطة المعتمدة في المعاملة نفسها (§17): الأولى تُفتح.

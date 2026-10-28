@@ -143,6 +143,8 @@ export interface CaptureParams {
 export interface RefundResult {
   /** معرّف عملية الاسترداد لدى البوابة، إن أعادته */
   providerRefundId?: string;
+  /** Explicit full-refund confirmation from the provider, never inferred from HTTP acceptance. */
+  confirmed?: boolean;
 }
 
 /**

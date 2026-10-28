@@ -406,7 +406,7 @@ describeE2E('المشروع النهائي والدفاع (e2e)', () => {
     const dates = await prisma.guidanceEnrollment.findUniqueOrThrow({ where: { id: fresh.enrollmentId } });
     await prisma.guidanceEnrollment.update({ where: { id: fresh.enrollmentId }, data: { endsAt: new Date(Date.now() - HOUR) } });
     try {
-      await submit(fresh).expect(409);
+      await submit(fresh).expect(404);
       expect((await view(fresh)).actions).toMatchObject({ canSubmitBuild: false });
     } finally {
       await prisma.guidanceEnrollment.update({ where: { id: fresh.enrollmentId }, data: { endsAt: dates.endsAt } });

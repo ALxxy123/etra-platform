@@ -23,7 +23,7 @@ describe('بريد انتقالات الإرشاد', () => {
       userId: 'u1',
       kind: 'guidance_update',
       dedupeKey: 'guidance-mail:n1',
-      data: { title: 'أجاب مرشدك عن سؤالك', message: 'خطأ ٤٠٩ عند الحجز المتزامن', path: `/student/guidance/${E}/inquiries/${Q}` },
+      data: { title: 'أجاب مرشدك عن سؤالك', message: 'خطأ ٤٠٩ عند الحجز المتزامن', path: `/student/guidance/${E}/inquiries/${Q}`, guidanceEnrollmentId: E },
     });
     expect(toMailIntent(notice({ dedupeKey: 'support:ticket:1' }))).toBeNull();
     expect(toMailIntent(notice({ dedupeKey: null }))).toBeNull();

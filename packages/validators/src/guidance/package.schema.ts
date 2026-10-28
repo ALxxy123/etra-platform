@@ -173,12 +173,38 @@ export function effectivePackagePrice(
   return domainPrices?.find((d) => d.family === family)?.price ?? basePrice;
 }
 
+export const GUIDANCE_BILLING_MODELS = ['LEGACY_FIXED_TERM', 'MONTHLY'] as const;
+export type GuidanceBillingModel = (typeof GUIDANCE_BILLING_MODELS)[number];
+export const guidanceTrackPriceListSchema = z.array(z.object({ trackId: z.string().uuid(), price: sarPriceSchema })).max(500)
+  .refine((items) => new Set(items.map((p) => p.trackId)).size === items.length, 'المسار مكرّر');
+export type GuidanceTrackPrice = z.infer<typeof guidanceTrackPriceListSchema>[number];
+
+export const guidanceTrackOfferSchema = z.object({
+  trackId: z.string().uuid(), price: sarPriceSchema.optional(), entitlements: guidanceEntitlementListSchema.optional(),
+}).strict();
+export const guidanceTrackOfferListSchema = z.array(guidanceTrackOfferSchema).max(500)
+  .refine((items) => new Set(items.map((p) => p.trackId)).size === items.length, 'المسار مكرّر في العروض');
+export type GuidanceTrackOffer = z.infer<typeof guidanceTrackOfferSchema>;
+
+/** Single source for the advertised and server-frozen per-track commercial offer. */
+export function effectiveGuidanceTrackOffer(version: { price: number; domainPrices?: readonly GuidanceDomainPrice[]; perTrackPrices?: readonly GuidanceTrackPrice[]; perTrackOffers?: readonly GuidanceTrackOffer[]; entitlements: unknown }, trackId: string, family: GuidanceTrackFamily) {
+  const override = version.perTrackOffers?.find((o) => o.trackId === trackId);
+  return {
+    price: override?.price ?? version.perTrackPrices?.find((p) => p.trackId === trackId)?.price ?? effectivePackagePrice(version.price, version.domainPrices, family),
+    entitlements: override?.entitlements ?? guidanceEntitlementListSchema.parse(version.entitlements),
+  };
+}
+
 /** محتوى إصدار الباقة — يُحرَّر مسودةً، ويُجمَّد بالنشر. */
 export const guidancePackageVersionContentSchema = z.object({
   /** السعر الأساسي بالريال — لكل مجال بلا سعر خاص. */
   price: sarPriceSchema,
   domainPrices: guidanceDomainPriceListSchema.default([]),
   durationWeeks: z.number().int().min(1).max(52),
+  billingModel: z.enum(GUIDANCE_BILLING_MODELS).optional(),
+  perTrackPrices: guidanceTrackPriceListSchema.optional(),
+  perTrackOffers: guidanceTrackOfferListSchema.optional(),
+  creditRolloverPolicy: z.enum(['EXPIRE_UNUSED', 'CARRY_OVER']).nullable().optional(),
   summary: z.string().trim().min(10).max(500),
   /** المخرج المتوقع — «Mini Project أو Artifact يعالج فجوة محددة». */
   outcome: z.string().trim().min(5).max(300),

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import type { AskGuidanceInquiryInput, GuidanceInquiryStatus } from '@etra/validators';
+import type { AskGuidanceInquiryInput, GuidanceInquiryStatus, GuidanceBusinessCalendarSnapshot } from '@etra/validators';
 import { PrismaService } from '../../../database/prisma/prisma.service';
 import { assignedMentorUser, lockActiveEnrollment, lockEnrollment, writeNotices } from '../journey/journey.prisma.repository';
 import { afterMentorMessage, afterStudentMessage, escalationDue, packageInquiries, type InquiryClock } from './inquiry-rules';
@@ -23,6 +23,7 @@ const ROW_SELECT = {
   subject: true,
   status: true,
   slaMinutes: true,
+  businessCalendar: true,
   cycleStartedAt: true,
   cycleElapsedMinutes: true,
   firstReplyAt: true,
@@ -54,7 +55,7 @@ interface InquiryLock extends InquiryClock {
 async function lockInquiry(tx: Tx, inquiryId: string): Promise<InquiryLock | undefined> {
   const rows = await tx.$queryRaw<(Omit<InquiryLock, 'status'> & { status: GuidanceInquiryStatus })[]>`
     SELECT id, "enrollmentId", subject, status::text AS status, "slaMinutes", "cycleStartedAt", "cycleElapsedMinutes",
-           "firstReplyAt", "firstResponseMinutes", "escalatedAt", "breachedAt"
+           "firstReplyAt", "firstResponseMinutes", "escalatedAt", "breachedAt", "businessCalendar"
     FROM guidance_inquiries WHERE id = ${inquiryId}::uuid FOR UPDATE`;
   return rows[0];
 }
@@ -104,6 +105,8 @@ export class GuidanceInquiriesPrismaRepository implements GuidanceInquiriesRepos
         enrollment: {
           select: {
             userId: true,
+            status: true,
+            endsAt: true,
             user: { select: { fullName: true } },
             track: { select: { title: true } },
             assignments: { where: { status: 'ACTIVE' }, take: 1, select: { mentor: { select: { userId: true, user: { select: { fullName: true } } } } } },
@@ -121,6 +124,8 @@ export class GuidanceInquiriesPrismaRepository implements GuidanceInquiriesRepos
       student: enrollment.user,
       trackTitle: enrollment.track.title,
       userId: enrollment.userId,
+      enrollmentStatus: enrollment.status,
+      endsAt: enrollment.endsAt,
       mentorUserId: mentor?.userId ?? null,
       mentor: mentor ? mentor.user : null,
       messages,
@@ -129,7 +134,7 @@ export class GuidanceInquiriesPrismaRepository implements GuidanceInquiriesRepos
 
   // ─────────────────────────────── الطالب ───────────────────────────────
 
-  async ask(input: { userId: string; enrollmentId: string; question: AskGuidanceInquiryInput; maxOpen: number; now: Date }) {
+  async ask(input: { userId: string; enrollmentId: string; question: AskGuidanceInquiryInput; businessCalendar?: GuidanceBusinessCalendarSnapshot; maxOpen: number; now: Date }) {
     type Out = { ok: true; inquiryId: string; notices: Notices } | Fail<AskFail>;
     return this.prisma.$transaction(async (tx): Promise<Out> => {
       const guard = await lockActiveEnrollment(tx, input.enrollmentId, input.userId, input.now);
@@ -163,6 +168,7 @@ export class GuidanceInquiriesPrismaRepository implements GuidanceInquiriesRepos
           milestoneId,
           subject: input.question.subject,
           slaMinutes: pack.slaHours * 60,
+          ...(input.businessCalendar ? { businessCalendar: input.businessCalendar as Prisma.InputJsonValue } : {}),
           cycleStartedAt: input.now,
           createdById: input.userId,
           messages: { create: { authorId: input.userId, kind: 'QUESTION', body: input.question.body } },
@@ -259,6 +265,9 @@ export class GuidanceInquiriesPrismaRepository implements GuidanceInquiriesRepos
       if (!found) return { ok: false, reason: 'NOT_FOUND' };
       const enrollment = (await lockEnrollment(tx, found.enrollmentId))!;
       if ((await assignedMentorUser(tx, enrollment.id)) !== input.mentorUserId) return { ok: false, reason: 'NOT_FOUND' };
+      if (enrollment.status !== 'ACTIVE') return { ok: false, reason: 'NOT_ALLOWED' };
+      const term = await tx.guidanceEnrollment.findUniqueOrThrow({ where: { id: enrollment.id }, select: { endsAt: true } });
+      if (term.endsAt && term.endsAt <= input.now) return { ok: false, reason: 'NOT_ALLOWED' };
       const inquiry = (await lockInquiry(tx, input.inquiryId))!;
       const patch = afterMentorMessage(inquiry, input.kind, input.now, input.holidays);
       if (!patch) return { ok: false, reason: 'NOT_ALLOWED' };

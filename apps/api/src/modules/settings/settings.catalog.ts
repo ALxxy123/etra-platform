@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { BRAND } from '@etra/constants';
-import { guidanceHolidaysSchema } from '@etra/validators';
+import { guidanceHolidaysSchema, guidanceBusinessCalendarSchema, DEFAULT_GUIDANCE_BUSINESS_CALENDAR } from '@etra/validators';
 
 /**
  * كتالوج إعدادات المنصة — مصدر الحقيقة الوحيد.
@@ -439,6 +439,20 @@ export const SETTINGS_CATALOG = {
     group: 'guidance',
     publicRead: false,
     label: 'أقصى عدد أسئلة مفتوحة للطالب مع مرشده في الاشتراك الواحد',
+  },
+  'guidance.sla.calendar': {
+    schema: guidanceBusinessCalendarSchema,
+    default: DEFAULT_GUIDANCE_BUSINESS_CALENDAR,
+    group: 'guidance',
+    publicRead: false,
+    label: 'تقويم ساعات عمل الإرشاد بتوقيت الرياض — يثبت مع السؤال الجديد',
+  },
+  'guidance.reviews.responseHours': {
+    schema: z.number().int().min(1).max(120).nullable(),
+    default: null,
+    group: 'guidance',
+    publicRead: false,
+    label: 'مهلة مراجعة التسليمات الجديدة (ساعة عمل) — فارغ حتى الاتفاق مع المرشد',
   },
   'guidance.sla.holidays': {
     schema: guidanceHolidaysSchema,

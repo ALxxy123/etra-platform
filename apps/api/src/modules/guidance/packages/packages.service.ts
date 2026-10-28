@@ -2,11 +2,12 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Optional,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
-  effectivePackagePrice,
+  effectiveGuidanceTrackOffer,
   GUIDANCE_LAB_POLICY,
   hasGuidanceWorkspaceAccess,
   type CreateGuidancePackageInput,
@@ -15,6 +16,7 @@ import {
   type UpdateGuidancePackageInput,
 } from '@etra/validators';
 import { NotificationsService } from '../../notifications/notifications.service';
+import { GuidanceAccessService, type GuidanceActor } from '../core/guidance-access.service';
 import { displayEntitlements, packageSaleAvailable, publishIssues, seatState } from './package-rules';
 import {
   GUIDANCE_PACKAGES_REPOSITORY,
@@ -28,6 +30,10 @@ const FIRST_DRAFT: GuidancePackageVersionContent = {
   price: 349,
   domainPrices: [],
   durationWeeks: 4,
+  billingModel: 'MONTHLY',
+  perTrackPrices: [],
+  perTrackOffers: [],
+  creditRolloverPolicy: null,
   summary: 'اكتب ما تقدّمه الباقة للمتدرب في جملتين.',
   outcome: 'المخرج المتوقع في نهاية الباقة',
   entitlements: [
@@ -40,6 +46,10 @@ const asContent = (v: PackageVersionRecord): GuidancePackageVersionContent => ({
   price: v.price,
   domainPrices: v.domainPrices,
   durationWeeks: v.durationWeeks,
+  billingModel: v.billingModel,
+  perTrackPrices: v.perTrackPrices,
+  perTrackOffers: v.perTrackOffers,
+  creditRolloverPolicy: v.creditRolloverPolicy as GuidancePackageVersionContent['creditRolloverPolicy'],
   summary: v.summary,
   outcome: v.outcome,
   entitlements: v.entitlements as GuidancePackageVersionContent['entitlements'],
@@ -56,6 +66,7 @@ export class GuidancePackagesService {
   constructor(
     @Inject(GUIDANCE_PACKAGES_REPOSITORY) private readonly repo: GuidancePackagesRepository,
     private readonly notifications: NotificationsService,
+    @Optional() private readonly access?: GuidanceAccessService,
   ) {}
 
   async listAdmin() {
@@ -131,13 +142,14 @@ export class GuidancePackagesService {
    * والاستحقاقات المفعّلة وحدها (AC-16). السعر لكل مسار بحسب مجاله
    * (`trackPrices`)، و`priceFrom` أقلّها لعرض «يبدأ من» قبل اختيار المسار.
    */
-  async plans() {
-    const [packages, tracks] = await Promise.all([this.repo.listOnSale(), this.repo.trackSeats(new Date())]);
+  async plans(actor?: GuidanceActor) {
+    const [packages, allTracks, visibleIds, packageIds] = await Promise.all([this.repo.listOnSale(), this.repo.trackSeats(new Date()), this.access?.visibleTrackIds(actor) ?? Promise.resolve([] as string[]), this.access?.visiblePackageIds(actor) ?? Promise.resolve([] as string[])]);
+    const tracks = allTracks.filter(track => visibleIds.includes(track.id));
     return {
       labPolicy: GUIDANCE_LAB_POLICY,
-      packages: packages.filter((pkg) => packageSaleAvailable(pkg.tier, pkg.version.entitlements)).map((pkg) => {
+      packages: packages.filter((pkg) => pkg.version.billingModel === 'MONTHLY' && (packageIds === null || packageIds.includes(pkg.id)) && packageSaleAvailable(pkg.tier, pkg.version.entitlements)).map((pkg) => {
         const trackPrices = Object.fromEntries(
-          tracks.map((t) => [t.id, effectivePackagePrice(pkg.version.price, pkg.version.domainPrices, t.family)]),
+          tracks.map((t) => [t.id, effectiveGuidanceTrackOffer(pkg.version, t.id, t.family).price]),
         );
         const prices = Object.values(trackPrices);
         return {
@@ -149,8 +161,14 @@ export class GuidancePackagesService {
           price: pkg.version.price,
           priceFrom: prices.length > 0 ? Math.min(...prices) : pkg.version.price,
           trackPrices,
+          trackOffers: Object.fromEntries(tracks.map(t => {
+            const offer = effectiveGuidanceTrackOffer(pkg.version, t.id, t.family);
+            return [t.id, { price: offer.price, entitlements: displayEntitlements(offer.entitlements), requiresLabPolicyAcceptance: hasGuidanceWorkspaceAccess(offer.entitlements) }];
+          })),
           currency: pkg.version.currency,
           durationWeeks: pkg.version.durationWeeks,
+          billingModel: pkg.version.billingModel,
+          creditRolloverPolicy: pkg.version.creditRolloverPolicy,
           summary: pkg.version.summary,
           outcome: pkg.version.outcome,
           entitlements: displayEntitlements(pkg.version.entitlements),

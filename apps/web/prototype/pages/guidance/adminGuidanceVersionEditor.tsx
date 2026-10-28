@@ -35,6 +35,8 @@ import {
 } from '../../lib/guidanceCatalogAdmin'
 import { useBackendResource } from '../../lib/useBackendResource'
 import { EvidenceChecks } from './GuidanceEvidence'
+import { AdminGuidanceQuestions } from './adminGuidanceQuestions'
+import { GuidanceContentAssets } from './GuidanceContentAssets'
 import './admin-guidance.css'
 
 type Content = GuidanceVersionContent
@@ -52,16 +54,17 @@ const LEVELS = Array.from(
  * واحدة (`PUT /content`) — الخادم يستبدله في معاملة. خارج DRAFT
  * وCHANGES_REQUESTED يُعرض للقراءة فقط (الحقول معطّلة بـfieldset).
  */
-export function AdminGuidanceVersionEditor() {
+export function AdminGuidanceVersionEditor({ mentor = false }: { mentor?: boolean } = {}) {
+  const base = mentor ? '/guidance/mentor/content' : '/guidance/admin'
   const { versionId = '' } = useParams()
   const version = useBackendResource<GuidanceVersionDetail | null>({
-    path: versionId ? `/guidance/admin/versions/${versionId}` : null,
+    path: versionId ? `${base}/versions/${versionId}` : null,
     initial: null,
     isEmpty: (row) => row === null,
     errorMessage: 'تعذّر تحميل الإصدار.',
   })
   const skills = useBackendResource<GuidanceSkillRow[]>({
-    path: '/guidance/admin/skills',
+    path: `${base}/skills`,
     initial: NO_SKILLS,
     isEmpty: () => false,
     errorMessage: 'تعذّر تحميل المهارات.',
@@ -77,7 +80,7 @@ export function AdminGuidanceVersionEditor() {
       >
         {(detail) =>
           detail ? (
-            <Editor key={`${detail.id}:${detail.updatedAt}:${detail.status}`} detail={detail} skills={skills.data} onReload={version.retry} />
+            <Editor mentor={mentor} key={`${detail.id}:${detail.updatedAt}:${detail.status}`} detail={detail} skills={skills.data} onReload={version.retry} />
           ) : null
         }
       </DashboardResourceState>
@@ -89,11 +92,14 @@ function Editor({
   detail,
   skills,
   onReload,
+  mentor,
 }: {
   detail: GuidanceVersionDetail
   skills: GuidanceSkillRow[]
   onReload: () => void
+  mentor: boolean
 }) {
+  const base = mentor ? '/guidance/mentor/content' : '/guidance/admin'
   const [content, setContent] = useState<Content>(detail.content)
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -142,7 +148,7 @@ function Editor({
     setError(null)
     setIssues([])
     try {
-      await backendPut(`/guidance/admin/versions/${detail.id}/content`, contentPayload(content))
+      await backendPut(`${base}/versions/${detail.id}/content`, contentPayload(content))
       setDirty(false)
       setNotice('حُفظ الإصدار.')
       onReload()
@@ -169,7 +175,7 @@ function Editor({
     setError(null)
     setIssues([])
     try {
-      await backendPost(`/guidance/admin/versions/${detail.id}/transition`, {
+      await backendPost(`${base}/versions/${detail.id}/${mentor ? 'submit' : 'transition'}`, {
         action: view.action,
         reason: reason.trim() || undefined,
       })
@@ -182,7 +188,7 @@ function Editor({
     }
   }
 
-  const actions = versionActions(detail.status)
+  const actions = versionActions(detail.status).filter((action) => !mentor || action.action === 'SUBMIT')
   const shownIssues = issues.length > 0 ? issues : dirty ? [] : detail.reviewIssues
 
   return (
@@ -191,7 +197,7 @@ function Editor({
         title={`الإصدار ${detail.version}`}
         subtitle="حرّر المحتوى كاملاً ثم احفظ. الإرسال للمراجعة والاعتماد والنشر تُطبَّق على المحفوظ."
         actions={
-          <Button variant="ghost" to={`/admin/guidance/tracks/${detail.trackId}`}>
+          <Button variant="ghost" to={mentor ? '/mentor/guidance/content' : `/admin/guidance/tracks/${detail.trackId}`}>
             صفحة المسار
           </Button>
         }
@@ -246,6 +252,11 @@ function Editor({
         ) : null}
       </Card>
 
+      <GuidanceContentAssets versionId={detail.id} audience={mentor ? 'mentor' : 'admin'} editable={editable && !dirty && !busy} milestones={detail.content.milestones} />
+      <Card className="guidance-editor__section">
+        <AdminGuidanceQuestions embedded scope={{ versionId: detail.id, skills: detail.content.skills.map((skill) => ({ id: skill.skillId, name: skillName.get(skill.skillId) ?? skill.skillId })), editable: editable && !dirty && !busy }} />
+      </Card>
+      {dirty ? <p className="guidance-admin__muted">احفظ المحتوى قبل رفع ملف مرتبط بمرحلة.</p> : null}
       <fieldset disabled={!editable || busy}>
         <Card className="guidance-editor__section">
           <TextAreaField

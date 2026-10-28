@@ -57,6 +57,10 @@ import { SeoModule } from './modules/seo/seo.module';
 import { DiscordModule } from './modules/discord/discord.module';
 import { GuidanceCoreModule } from './modules/guidance/core/guidance-core.module';
 import { GuidanceKillSwitchGuard } from './modules/guidance/core/guidance-kill-switch.guard';
+import { GuidanceAccessGuard } from './modules/guidance/core/guidance-access.guard';
+import { GuidanceAccessGrantsModule } from './modules/guidance/access-grants/guidance-access-grants.module';
+import { GuidanceSubscriptionActionsModule } from './modules/guidance/subscription-actions/subscription-actions.module';
+import { GuidanceContentAssetsModule } from './modules/guidance/content-assets/guidance-content-assets.module';
 import { GuidanceCatalogModule } from './modules/guidance/catalog/guidance-catalog.module';
 import { GuidanceAssessmentModule } from './modules/guidance/assessment/guidance-assessment.module';
 import { GuidanceIntroModule } from './modules/guidance/intro/guidance-intro.module';
@@ -140,6 +144,9 @@ import { GuidanceLabsModule } from './modules/guidance-labs/guidance-labs.module
     DiscordModule,
     // «إرشاد إترا» — منتج مستقل عن المعسكرات، خلف مفتاح إيقاف عام
     GuidanceCoreModule,
+    GuidanceAccessGrantsModule,
+    GuidanceSubscriptionActionsModule,
+    GuidanceContentAssetsModule,
     GuidanceCatalogModule,
     GuidanceAssessmentModule,
     GuidanceIntroModule,
@@ -167,6 +174,7 @@ import { GuidanceLabsModule } from './modules/guidance-labs/guidance-labs.module
     // قبل المصادقة: مسار إرشاد مطفأ يردّ 404 للجميع بلا كشف وجوده بـ401/403
     { provide: APP_GUARD, useExisting: GuidanceKillSwitchGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useExisting: GuidanceAccessGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
 })

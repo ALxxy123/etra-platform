@@ -28,6 +28,8 @@ export type GuidanceTrackRow = {
   slug: string
   title: string
   family: GuidanceTrackFamily
+  domainId?: string | null
+  domain?: { id: string; slug: string; name: string } | null
   summary: string | null
   createdAt: string
   updatedAt: string
@@ -275,3 +277,6 @@ export function removeRubricFromContent(content: GuidanceVersionContent, key: st
     })),
   }
 }
+
+export type GuidanceDomainRow = { id: string; slug: string; name: string; description: string | null; archivedAt: string | null }
+export const trackDomainName = (track: Pick<GuidanceTrackRow, 'domain' | 'family'>) => track.domain?.name ?? FAMILY_LABEL[track.family]

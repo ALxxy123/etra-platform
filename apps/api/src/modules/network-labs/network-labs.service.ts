@@ -132,7 +132,13 @@ export class NetworkLabsService {
       orderBy: { createdAt: "desc" },
       take: 30,
     });
-    return rows.map((r) => publicView(r.payload as unknown as Attempt));
+    const allowed = await Promise.all(rows.map(async row => {
+      if (!row.trackId) return row;
+      if (!this.studio || !(await this.guidance?.isAvailable()) || !row.enrollmentId) return null;
+      try { await this.studio.studentAccess(userId, row.trackId, row.enrollmentId, undefined, false); return row; }
+      catch (error) { if (error instanceof ForbiddenException || error instanceof NotFoundException) return null; throw error; }
+    }));
+    return allowed.filter((row): row is NonNullable<typeof row> => row !== null).map(r => publicView(r.payload as unknown as Attempt));
   }
   async get(userId: string, id: string, staff?: AuthUser) {
     return publicView((await this.load(userId, id, staff)).attempt);
@@ -158,8 +164,8 @@ export class NetworkLabsService {
       if (!this.studio || !(await this.guidance?.isAvailable()))
         throw new ForbiddenException("إرشاد الشبكات غير متاح");
       if (staff) await this.studio.authorizeTrack(staff, row.trackId);
-      else if (writable)
-        await this.studio.studentAccess(userId, row.trackId, row.enrollmentId);
+      else
+        await this.studio.studentAccess(userId, row.trackId, row.enrollmentId, undefined, writable);
     }
     return { row, attempt: row.payload as unknown as Attempt };
   }

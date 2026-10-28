@@ -39,7 +39,7 @@ type Overview = {
   canAsk: boolean;
   openLimit: { open: number; max: number };
 };
-type Thread = Summary & { mentor: string | null; messages: { kind: string; from: string; body: string }[] };
+type Thread = Summary & { mentor: string | null; canMessage: boolean; messages: { kind: string; from: string; body: string }[] };
 
 describeE2E('أسئلة الطالب لمرشده ومستوى الخدمة (e2e)', () => {
   let app: INestApplication;
@@ -198,6 +198,35 @@ describeE2E('أسئلة الطالب لمرشده ومستوى الخدمة (e2e
     await ask(waiting).expect(409);
   });
 
+  it('تقويم الإدارة وإجازاته يثبتان مع السؤال ولا تتغير مهلته بتحديث إعدادات المنصة', async () => {
+    const calendar = { timeZone: 'Asia/Riyadh', days: [5, 6], startHour: 18, endHour: 22 };
+    await auth(http().patch('/api/settings/admin'), admin).send({
+      'guidance.sla.calendar': calendar, 'guidance.sla.holidays': '2026-10-09', 'guidance.reviews.responseHours': 2,
+    }).expect(200);
+    const s = await activeStudent('calendar', packages.pro);
+    const baseline = await prisma.guidanceSubmission.findFirstOrThrow({ where: { enrollmentId: s.enrollmentId, kind: 'BASELINE' } });
+    expect(baseline.reviewDueAt).not.toBeNull();
+    expect(baseline.reviewSlaSnapshot).toMatchObject({ configured: true, hours: 2, calendar: { ...calendar, holidays: ['2026-10-09'] } });
+    const id = await asked(s, QUESTION);
+    expect((await row(id)).businessCalendar).toEqual({ ...calendar, holidays: ['2026-10-09'] });
+    await prisma.guidanceInquiry.update({ where: { id }, data: { slaMinutes: 120, cycleStartedAt: new Date('2026-10-08T20:00:00+03:00') } });
+    await auth(http().patch('/api/settings/admin'), admin).send({
+      'guidance.sla.calendar': { timeZone: 'Asia/Riyadh', days: [0, 1, 2, 3, 4], startHour: 8, endHour: 16 },
+      'guidance.sla.holidays': '2026-10-10',
+      'guidance.reviews.responseHours': 120,
+    }).expect(200);
+    expect((await thread(id, s.token)).sla.dueAt).toBe(new Date('2026-10-10T20:00:00+03:00').toISOString());
+    expect((await row(id)).businessCalendar).toEqual({ ...calendar, holidays: ['2026-10-09'] });
+    const stillFrozen = await prisma.guidanceSubmission.findUniqueOrThrow({ where: { id: baseline.id } });
+    expect(stillFrozen.reviewDueAt).toEqual(baseline.reviewDueAt);
+    expect(stillFrozen.reviewSlaSnapshot).toEqual(baseline.reviewSlaSnapshot);
+    await auth(http().patch('/api/settings/admin'), admin).send({
+      'guidance.sla.calendar': { timeZone: 'Asia/Riyadh', days: [0, 1, 2, 3, 4], startHour: 9, endHour: 17 },
+      'guidance.sla.holidays': '',
+      'guidance.reviews.responseHours': null,
+    }).expect(200);
+  });
+
   it('العدّاد: طلب المعلومة يوقفه وردّ الطالب يستأنفه، والردّ المفيد يسجّل زمن أول ردّ — للمرشد المعيَّن وحده', async () => {
     const s = await activeStudent('clock');
     const id = await asked(s);
@@ -210,7 +239,7 @@ describeE2E('أسئلة الطالب لمرشده ومستوى الخدمة (e2e
     // مرشد غير معيَّن: لا يُكشف وجود السؤال. والأدمن يقرأ ولا يجيب.
     await auth(http().get(`/api/guidance/mentor/inquiries/${id}`), other.token).expect(404);
     await mentorAct(id, 'reply', other.token).expect(404);
-    expect(unwrap<unknown[]>((await auth(http().get('/api/guidance/mentor/inquiries'), other.token).expect(200)).body)).toEqual([]);
+    await auth(http().get('/api/guidance/mentor/inquiries'), other.token).expect(404);
     const staff = unwrap<Thread>((await auth(http().get(`/api/guidance/mentor/inquiries/${id}`), admin).expect(200)).body);
     expect(staff.mentor).toBe('خالد مرشد الأسئلة');
     await mentorAct(id, 'reply', admin).expect(403);
@@ -342,12 +371,13 @@ describeE2E('أسئلة الطالب لمرشده ومستوى الخدمة (e2e
     const s = await activeStudent('bounds');
     const id = await asked(s);
     await prisma.guidanceEnrollment.update({ where: { id: s.enrollmentId }, data: { endsAt: new Date(Date.now() - HOUR) } });
-    await ask(s).expect(409);
-    await studentMessage(id, s.token).expect(409);
+    await ask(s).expect(404);
+    await studentMessage(id, s.token).expect(404);
     expect((await thread(id, s.token)).status).toBe('WAITING_MENTOR');
     expect((await overview(s)).canAsk).toBe(false);
-    // المرشد يكمل الإجابة عن سؤال قائم ولو انتهت المدة.
-    await mentorAct(id, 'reply').expect(201);
+    expect((await thread(id, s.token)).canMessage).toBe(false);
+    // مهلة الاطلاع تحفظ التاريخ؛ لا تبدأ أو تستكمل خدمة مراسلة خلالها.
+    await mentorAct(id, 'reply').expect(404);
 
     const pending = await asked(await activeStudent('switch'));
     await prisma.guidanceInquiry.update({ where: { id: pending }, data: { cycleStartedAt: new Date(Date.now() - 30 * DAY) } });

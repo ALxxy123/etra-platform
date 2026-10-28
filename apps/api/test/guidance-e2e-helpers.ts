@@ -146,6 +146,10 @@ export async function publishTrack(
       .send({ action })
       .expect(200);
   }
+  // Public fixtures explicitly open sales; publishing content alone keeps it private.
+  await auth(http().put(`/api/guidance/admin/tracks/${track.id}/launch`), adminToken)
+    .send({ launchState: 'OPEN', emergencyDisabled: false, reason: 'Synthetic public-route fixture in an isolated test database' })
+    .expect(200);
   return { trackId: track.id, versionId, skillIds };
 }
 
@@ -184,6 +188,7 @@ export async function publishPackage(
     .send({
       price,
       durationWeeks: 4,
+      billingModel: 'MONTHLY',
       summary: 'باقة اختبار بمحتوى كافٍ',
       outcome: 'مخرج اختبار',
       entitlements: [{ key: 'mentor.sessions.total', value: sessions }, ...extra],

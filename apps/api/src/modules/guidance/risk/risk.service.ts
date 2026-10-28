@@ -1,4 +1,5 @@
-import { ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException, Optional, UnprocessableEntityException } from '@nestjs/common';
+import { GuidanceAccessService } from '../core/guidance-access.service';
 import type { AuthUser } from '@etra/types';
 import { ROLES } from '@etra/constants';
 import { parseGuidanceHolidays, type FollowUpGuidanceRiskInput, type ResolveGuidanceRiskInput } from '@etra/validators';
@@ -27,6 +28,7 @@ export class GuidanceRiskService {
   constructor(
     @Inject(GUIDANCE_RISK_REPOSITORY) private readonly repo: GuidanceRiskRepository,
     private readonly settings: SettingsService,
+    @Optional() private readonly access?: GuidanceAccessService,
   ) {}
 
   /** أيام لا تُحتسب غياباً على الطالب. */
@@ -49,7 +51,8 @@ export class GuidanceRiskService {
   }
 
   async mentorList(mentorUserId: string) {
-    return this.view(await this.repo.mentorList(mentorUserId), new Date());
+    const rows = await this.repo.mentorList(mentorUserId);
+    return this.view(this.access ? await this.access.filterEnrollmentRows({ id: mentorUserId, role: 'MENTOR' }, rows) : rows, new Date());
   }
 
   async adminList() {

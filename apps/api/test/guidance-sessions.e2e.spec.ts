@@ -148,7 +148,7 @@ describeE2E('جلسات الباقة (e2e)', () => {
     await auth(http().post('/api/guidance/staff/intro/slots'), token).send({ startsAt: [intro.toISOString()], meetingUrl: 'https://meet.test/i' }).expect(201);
     await auth(http().post('/api/guidance/mentor/slots'), token).send({ startsAt: [intro.toISOString()], minutes: 30, meetingUrl: 'https://meet.test/x' }).expect(409);
 
-    await auth(http().get('/api/guidance/mentor/slots'), mentors.outsider!.token).expect(403);
+    await auth(http().get('/api/guidance/mentor/slots'), mentors.outsider!.token).expect(404);
   });
 
   it('قبل التعيين لا حجز، وبعده التشخيص أولاً من رصيد الباقة وفي معاملة واحدة', async () => {

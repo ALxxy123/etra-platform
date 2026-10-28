@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type {
   CreateGuidanceSkillInput,
@@ -9,6 +9,8 @@ import type {
   UpdateGuidanceTrackInput,
 } from '@etra/validators';
 import { PrismaService } from '../../../database/prisma/prisma.service';
+import { cloneContentAssetsInTx } from '../content-assets/content-assets.service';
+import { cloneScopedQuestionsInTx } from '../assessment/question-clone';
 import type {
   GuidanceAuditEntry,
   GuidanceCatalogRepository,
@@ -28,6 +30,8 @@ const TRACK_SELECT = {
   slug: true,
   title: true,
   family: true,
+  domainId: true,
+  domain: { select: { id: true, slug: true, name: true } },
   summary: true,
   createdAt: true,
   updatedAt: true,
@@ -86,11 +90,13 @@ export class GuidanceCatalogPrismaRepository implements GuidanceCatalogRepositor
 
   createTrackWithDraft(input: CreateGuidanceTrackInput, audit: GuidanceAuditEntry) {
     return this.prisma.$transaction(async (tx) => {
+      await assertDomainInTx(tx, input.domainId);
       const created = await tx.guidanceTrack.create({
         data: {
           slug: input.slug,
           title: input.title,
           family: input.family,
+          domainId: input.domainId ?? null,
           summary: input.summary ?? null,
         },
       });
@@ -108,6 +114,7 @@ export class GuidanceCatalogPrismaRepository implements GuidanceCatalogRepositor
 
   updateTrack(id: string, input: UpdateGuidanceTrackInput, audit: GuidanceAuditEntry) {
     return this.prisma.$transaction(async (tx) => {
+      await assertDomainInTx(tx, input.domainId);
       await tx.guidanceTrack.update({ where: { id }, data: input });
       await writeAudit(tx, audit);
       return tx.guidanceTrack.findUniqueOrThrow({ where: { id }, select: TRACK_SELECT });
@@ -301,6 +308,11 @@ export class GuidanceCatalogPrismaRepository implements GuidanceCatalogRepositor
       // (إرسال للمراجعة) ينتظر ثم يرى المحتوى الجديد كاملاً.
       const locked = await tx.$queryRaw<{ status: GuidanceContentStatus }[]>`
         SELECT status FROM guidance_track_versions WHERE id = ${id}::uuid FOR UPDATE`;
+      if (audit.authoring) {
+        const v = await tx.guidanceTrackVersion.findUnique({ where: { id }, select: { trackId: true } });
+        if (!v) return false;
+        await assertAuthorInTx(tx, audit.actorId, v.trackId);
+      }
       const status = locked[0]?.status;
       if (!status || !EDITABLE.includes(status)) return false;
 
@@ -329,6 +341,7 @@ export class GuidanceCatalogPrismaRepository implements GuidanceCatalogRepositor
     return this.prisma.$transaction(async (tx) => {
       // قفل المسار يسلسل إنشاء الإصدارات: الرقم التالي لا يُحسب مرتين.
       await tx.$queryRaw`SELECT id FROM guidance_tracks WHERE id = ${trackId}::uuid FOR UPDATE`;
+      if (audit.authoring) await assertAuthorInTx(tx, audit.actorId, trackId);
       const last = await tx.guidanceTrackVersion.aggregate({
         where: { trackId },
         _max: { version: true },
@@ -343,6 +356,13 @@ export class GuidanceCatalogPrismaRepository implements GuidanceCatalogRepositor
         },
       });
       await this.insertContent(tx, version.id, content);
+      if (last._max.version !== null) {
+        const source = await tx.guidanceTrackVersion.findUnique({ where: { trackId_version: { trackId, version: last._max.version } }, select: { id: true } });
+        if (source) {
+          await cloneContentAssetsInTx(tx, source.id, version.id, createdById);
+          await cloneScopedQuestionsInTx(tx, source.id, version.id);
+        }
+      }
       await writeAudit(tx, { ...audit, entityId: version.id });
       return version.id;
     });
@@ -356,11 +376,14 @@ export class GuidanceCatalogPrismaRepository implements GuidanceCatalogRepositor
     audit: GuidanceAuditEntry,
   ): Promise<boolean> {
     return this.prisma.$transaction(async (tx) => {
+      // Same order as author saves/questions: version row, then mentor scope.
+      await tx.$queryRaw`SELECT id FROM guidance_track_versions WHERE id = ${id}::uuid FOR UPDATE`;
       const current = await tx.guidanceTrackVersion.findUnique({
         where: { id },
         select: { trackId: true },
       });
       if (!current) return false;
+      if (audit.authoring) await assertAuthorInTx(tx, audit.actorId, current.trackId);
 
       if (to === 'PUBLISHED') {
         // المنشور السابق يُوقف أولاً — الفهرس الجزئي لا يقبل منشورَين.
@@ -484,9 +507,9 @@ export class GuidanceCatalogPrismaRepository implements GuidanceCatalogRepositor
 
   // ─────────────────────────────── العرض العام ───────────────────────────────
 
-  async listPublishedOutlines(): Promise<PublishedTrackOutline[]> {
+  async listPublishedOutlines(visibleTrackIds?: string[]): Promise<PublishedTrackOutline[]> {
     const tracks = await this.prisma.guidanceTrack.findMany({
-      where: { deletedAt: null, versions: { some: { status: 'PUBLISHED' } } },
+      where: { deletedAt: null, ...(visibleTrackIds ? { id: { in: visibleTrackIds } } : {}), versions: { some: { status: 'PUBLISHED' } } },
       select: { slug: true },
       orderBy: { createdAt: 'asc' },
     });
@@ -494,13 +517,15 @@ export class GuidanceCatalogPrismaRepository implements GuidanceCatalogRepositor
     return outlines.filter((o): o is PublishedTrackOutline => o !== null);
   }
 
-  async findPublishedOutline(slug: string): Promise<PublishedTrackOutline | null> {
+  async findPublishedOutline(slug: string, visibleTrackIds?: string[]): Promise<PublishedTrackOutline | null> {
     const track = await this.prisma.guidanceTrack.findFirst({
-      where: { slug, deletedAt: null },
+      where: { slug, deletedAt: null, ...(visibleTrackIds ? { id: { in: visibleTrackIds } } : {}) },
       select: {
         slug: true,
         title: true,
         family: true,
+        domainId: true,
+        domain: { select: { id: true, slug: true, name: true } },
         summary: true,
         versions: {
           where: { status: 'PUBLISHED' },
@@ -538,6 +563,8 @@ export class GuidanceCatalogPrismaRepository implements GuidanceCatalogRepositor
       slug: track.slug,
       title: track.title,
       family: track.family,
+      domainId: track.domainId,
+      domain: track.domain,
       summary: track.summary,
       version: version.version,
       publishedAt: version.publishedAt,
@@ -577,3 +604,21 @@ export class GuidanceCatalogPrismaRepository implements GuidanceCatalogRepositor
 }
 
 class StaleVersionError extends Error {}
+
+/** Assignment edits and author writes share the mentor capacity lock. */
+export async function assertAuthorInTx(tx: Tx, userId: string, trackId: string): Promise<void> {
+  const mentor = await tx.guidanceMentor.findUnique({ where: { userId }, select: { id: true } });
+  if (!mentor) throw new NotFoundException('المسار غير موجود');
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'guidance-mentor-capacity:' + mentor.id}))`;
+  const assigned = await tx.guidanceMentorTrack.findFirst({
+    where: { mentorId: mentor.id, trackId, track: { deletedAt: null }, mentor: { status: 'ACTIVE', user: { role: 'MENTOR', status: 'ACTIVE', deletedAt: null } } },
+    select: { trackId: true },
+  });
+  if (!assigned) throw new NotFoundException('المسار غير موجود');
+}
+
+async function assertDomainInTx(tx: Tx, domainId: string | null | undefined) {
+  if (!domainId) return;
+  await tx.$queryRaw`SELECT id FROM guidance_domains WHERE id = ${domainId}::uuid FOR UPDATE`;
+  if (!(await tx.guidanceDomain.count({ where: { id: domainId, archivedAt: null } }))) throw new NotFoundException('المجال غير موجود أو مؤرشف');
+}

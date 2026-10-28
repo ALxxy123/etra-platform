@@ -18,6 +18,7 @@ import {
  */
 
 export type SeatState = 'UNLIMITED' | 'OPEN' | 'FULL'
+export type GuidanceBillingModel = 'MONTHLY' | 'LEGACY_FIXED_TERM'
 
 export type DisplayEntitlement = {
   key: GuidanceEntitlementKey
@@ -37,8 +38,11 @@ export type PlanPackage = {
   price: number
   priceFrom: number
   trackPrices: Record<string, number>
+  trackOffers?: Record<string, { price: number; entitlements: DisplayEntitlement[]; requiresLabPolicyAcceptance: boolean }>
   currency: string
   durationWeeks: number
+  billingModel?: GuidanceBillingModel
+  creditRolloverPolicy?: 'EXPIRE_UNUSED' | 'CARRY_OVER' | null
   summary: string
   outcome: string
   entitlements: DisplayEntitlement[]
@@ -60,6 +64,7 @@ export function labPolicyConsentKey(packageId: string, trackId: string, version:
 }
 
 export type MyEnrollment = {
+  accessOrigin?: string
   mentor?: { fullName: string } | null
   id: string
   status: GuidanceEnrollmentStatus
@@ -73,6 +78,7 @@ export type MyEnrollment = {
   package: { id: string; name: string; tier: GuidancePackageTier }
   price: number
   durationWeeks: number
+  billingModel?: GuidanceBillingModel
   entitlements: DisplayEntitlement[]
   balances: { key: string; label: string; granted: number; reserved: number; consumed: number; available: number }[]
   payment: { paymentId: string; status: 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED' } | null
@@ -96,6 +102,10 @@ export type AdminPackageVersion = {
   status: 'DRAFT' | 'PUBLISHED' | 'RETIRED'
   price: number
   domainPrices: GuidanceDomainPrice[]
+  perTrackPrices?: { trackId: string; price: number }[]
+  perTrackOffers?: { trackId: string; price?: number; entitlements?: { key: GuidanceEntitlementKey; value: number }[] }[]
+  billingModel?: GuidanceBillingModel
+  creditRolloverPolicy?: 'EXPIRE_UNUSED' | 'CARRY_OVER' | null
   currency: string
   durationWeeks: number
   summary: string
@@ -127,6 +137,7 @@ export type CapacityRow = {
 }
 
 export type AdminEnrollmentRow = {
+  accessOrigin?: string
   id: string
   status: GuidanceEnrollmentStatus
   createdAt: string
@@ -145,6 +156,32 @@ export function weeksLabel(weeks: number): string {
   if (weeks === 2) return 'أسبوعان'
   if (weeks >= 3 && weeks <= 10) return `${ar(weeks)} أسابيع`
   return `${ar(weeks)} أسبوعاً`
+}
+
+/** الاشتراك الشهري لا يحدد مدة إنهاء المسار التعليمي. */
+export function billingLabel(value: { billingModel?: GuidanceBillingModel; durationWeeks: number }): string {
+  return value.billingModel === 'MONTHLY' ? 'شهرياً' : weeksLabel(value.durationWeeks)
+}
+
+export type GuidanceBillingView = {
+  billingModel: GuidanceBillingModel | 'TRIAL'
+  accessOrigin?: string
+  startsAt?: string | null
+  endsAt?: string | null
+  awaitingActivation?: boolean
+  subscription: null | {
+    status: 'ACTIVE' | 'FROZEN' | 'EXPIRED' | 'CANCELLED'
+    price: number
+    currency: string
+    endsAt: string | null
+    graceEndsAt: string | null
+    creditRolloverPolicy?: 'EXPIRE_UNUSED' | 'CARRY_OVER' | null
+  }
+  capabilities: { automaticRenewal: false; manualRenewal: boolean }
+  access: { state: 'ACTIVE' | 'GRACE' | 'LOCKED' | 'FROZEN'; content: boolean; services: boolean }
+  labPolicy?: LabPolicy
+  requiresLabPolicyAcceptance?: boolean
+  entitlements?: DisplayEntitlement[]
 }
 
 /** سطر الميزة كما يقرؤه المشتري: «جلسات إرشاد مباشرة: ٤»، «مدة الجلسة: ٣٠ دقيقة». */

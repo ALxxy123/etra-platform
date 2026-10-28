@@ -118,6 +118,8 @@ describeE2E('مراحل الخطة: التسليم والمراجعة والاع
     }
     trackId = body.track.id;
     versionId = body.versionId;
+    await auth(http().put(`/api/guidance/admin/tracks/${trackId}/launch`), admin)
+      .send({ launchState: 'OPEN', emergencyDisabled: false, reason: 'مسار اختبار مراحل متاح صراحة بعد نشر المحتوى' }).expect(200);
     for (const row of await prisma.guidanceMilestone.findMany({ where: { versionId } })) milestone[row.key] = row.id;
     criteria = (await prisma.guidanceRubricCriterion.findMany({ where: { rubric: { versionId } }, orderBy: { position: 'asc' } })).map((c) => c.id);
   }
@@ -272,7 +274,7 @@ describeE2E('مراحل الخطة: التسليم والمراجعة والاع
       (await auth(http().get('/api/guidance/mentor/reviews'), mentor.token).expect(200)).body,
     );
     expect(queue.find((q) => q.submissionId === first)).toMatchObject({ kind: 'MILESTONE', underReview: false });
-    expect(unwrap<unknown[]>((await auth(http().get('/api/guidance/mentor/reviews'), other.token).expect(200)).body)).toEqual([]);
+    await auth(http().get('/api/guidance/mentor/reviews'), other.token).expect(404);
 
     // مرشد غير معيَّن: لا يُكشف وجود التسليم. والأدمن يقرأ ولا يراجع.
     await auth(http().get(`/api/guidance/mentor/submissions/${first}`), other.token).expect(404);
@@ -348,7 +350,7 @@ describeE2E('مراحل الخطة: التسليم والمراجعة والاع
     await submit(s, 'm1').expect(409);
     expect((await detail(s.token, s.enrollmentId, 'm1')).actions).toMatchObject({ canSubmit: false, attemptsLeft: 0 });
 
-    await grant({}, other.token).expect(400);
+    await grant({}, other.token).expect(404);
     await grant(undefined, other.token).expect(404);
     await grant(undefined, admin).expect(403);
     await grant({ reason: 'قصير' }).expect(400);
@@ -469,7 +471,7 @@ describeE2E('مراحل الخطة: التسليم والمراجعة والاع
     const dates = await prisma.guidanceEnrollment.findUniqueOrThrow({ where: { id: s.enrollmentId } });
     await prisma.guidanceEnrollment.update({ where: { id: s.enrollmentId }, data: { endsAt: new Date(Date.now() - HOUR) } });
     try {
-      await start(s, 'm3').expect(409);
+      await start(s, 'm3').expect(404);
       const after = await overview(s.token, s.enrollmentId);
       expect(after.passed).toBe(1);
       expect((await detail(s.token, s.enrollmentId, 'm3')).actions).toMatchObject({ canStart: false, canSubmit: false });

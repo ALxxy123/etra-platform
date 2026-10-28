@@ -372,6 +372,23 @@ describe('StreamPayProvider.refund references', () => {
     reason: 'REQUESTED_BY_CUSTOMER' as const,
   };
 
+  it('confirms an explicitly returned matching full refunded payment', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ id: 'pay_123', current_status: 'REFUNDED', amount: '100.00', currency: 'SAR' }) }));
+    try { expect(await providerWith(config).refund({ ...params, verifiedPaymentId: 'pay_123' })).toEqual({ providerRefundId: 'pay_123', confirmed: true }); }
+    finally { vi.unstubAllGlobals(); }
+  });
+
+  it.each([
+    {}, { status: 'success' }, { id: 'other', current_status: 'REFUNDED', amount: 100, currency: 'SAR' },
+    { id: 'pay_123', current_status: 'PROCESSING', amount: 100, currency: 'SAR' },
+    { id: 'pay_123', current_status: 'REFUNDED', amount: 1, currency: 'SAR' },
+    { id: 'pay_123', current_status: 'REFUNDED', amount: 100, currency: 'USD' },
+  ])('does not infer refund confirmation from accepted or mismatched response %j', async body => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => body }));
+    try { expect(await providerWith(config).refund({ ...params, verifiedPaymentId: 'pay_123' })).toEqual({ providerRefundId: 'pay_123' }); }
+    finally { vi.unstubAllGlobals(); }
+  });
+
   it('refunds an explicitly verified payment without requiring an invoice', async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
     vi.stubGlobal('fetch', fetchMock);

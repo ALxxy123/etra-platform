@@ -80,6 +80,7 @@ export type MilestoneSubmission = {
   note: string | null
   status: 'SUBMITTED' | 'REVIEWED'
   submittedAt: string
+  reviewDueAt?: string | null
   review: MilestoneReview | null
 }
 
@@ -131,6 +132,7 @@ export type QueueItem = {
   title: string
   attempt: number
   submittedAt: string
+  reviewDueAt?: string | null
   underReview: boolean
 }
 

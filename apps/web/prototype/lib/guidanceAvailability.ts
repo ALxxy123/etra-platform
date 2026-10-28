@@ -1,53 +1,48 @@
 import { useEffect, useState } from 'react'
 import { backendGet } from './backendClient'
+import { ETRA_AUTH_CHANGED, readBackendAccessToken } from './cartStorage'
 
-/**
- * إتاحة «إرشاد إترا» كما يحسبها الخادم (`GET /guidance-availability`): مفتاح
- * الإيقاف العام أو معاينة معزولة. الإخفاء في الواجهة عرضٌ فقط — مسارات
- * الإرشاد في الخادم تردّ 404 والمفتاح مطفأ مهما عرضت الواجهة.
- *
- * طلب واحد لكل تحميل صفحة، والافتراضي «مطفأ» حتى يصل الرد وعند أي فشل:
- * ظهور رابط لميزة مطفأة أسوأ من تأخّر ظهوره لحظة.
- */
-let pending: Promise<boolean> | null = null
-
+// Deduplicate concurrent requests for one identity; never cache settled grants.
+let pending: { token: string | null; request: Promise<boolean> } | null = null
 export function fetchGuidanceAvailability(): Promise<boolean> {
-  pending ??= backendGet<{ available?: boolean }>('/guidance-availability', false)
-    .then((body) => body?.available === true)
-    .catch(() => {
-      pending = null
-      return false
-    })
-  return pending
+  const token = readBackendAccessToken()
+  if (pending?.token === token) return pending.request
+  const request = backendGet<{ available?: boolean }>('/guidance-availability', false)
+    .then(body => body?.available === true)
+    .catch(() => false)
+    .finally(() => { if (pending?.request === request) pending = null })
+  pending = { token, request }
+  return request
 }
 
 export type GuidanceAvailabilityState = 'checking' | 'on' | 'off'
-
-/** للحارس: يميّز «لم يصل الرد» عن «مطفأ» فلا تومض صفحة 404 قبل الرد. */
 export function useGuidanceAvailabilityState(): GuidanceAvailabilityState {
   const [state, setState] = useState<GuidanceAvailabilityState>('checking')
   useEffect(() => {
     let alive = true
-    fetchGuidanceAvailability().then((value) => {
-      if (alive) setState(value ? 'on' : 'off')
-    })
+    let generation = 0
+    const refresh = () => {
+      const current = ++generation
+      const identity = readBackendAccessToken()
+      void fetchGuidanceAvailability().then(value => {
+        if (alive && current === generation && identity === readBackendAccessToken()) setState(value ? 'on' : 'off')
+      })
+    }
+    refresh()
+    const changeIdentity = () => { setState('checking'); refresh() }
+    window.addEventListener(ETRA_AUTH_CHANGED, changeIdentity)
+    window.addEventListener('focus', refresh)
+    const interval = window.setInterval(refresh, 60_000)
     return () => {
       alive = false
+      window.removeEventListener(ETRA_AUTH_CHANGED, changeIdentity)
+      window.removeEventListener('focus', refresh)
+      window.clearInterval(interval)
     }
   }, [])
   return state
 }
 
 export function useGuidanceAvailability(): boolean {
-  const [available, setAvailable] = useState(false)
-  useEffect(() => {
-    let alive = true
-    fetchGuidanceAvailability().then((value) => {
-      if (alive) setAvailable(value)
-    })
-    return () => {
-      alive = false
-    }
-  }, [])
-  return available
+  return useGuidanceAvailabilityState() === 'on'
 }

@@ -113,6 +113,8 @@ describeE2E('التحدي الأساسي واعتماد الخطة (e2e)', () =>
     }
     trackId = body.track.id;
     versionId = body.versionId;
+    await auth(http().put(`/api/guidance/admin/tracks/${trackId}/launch`), admin)
+      .send({ launchState: 'OPEN', emergencyDisabled: false, reason: 'مسار رحلة اختبار منشور ومتاح صراحة في قاعدة معزولة' }).expect(200);
     for (const row of await prisma.guidanceMilestone.findMany({ where: { versionId } })) milestone[row.key] = row.id;
   }
 
@@ -299,7 +301,8 @@ describeE2E('التحدي الأساسي واعتماد الخطة (e2e)', () =>
     expect(sj.status).toBe('ACTIVE');
     const starts = new Date(sj.startsAt!).getTime();
     expect(Math.abs(starts - Date.now())).toBeLessThan(60_000);
-    expect(new Date(sj.endsAt!).getTime() - starts).toBe(4 * 7 * 86_400_000);
+    const expectedEnd = new Date(starts); expectedEnd.setUTCMonth(expectedEnd.getUTCMonth() + 1);
+    expect(new Date(sj.endsAt!).getTime()).toBe(expectedEnd.getTime());
     expect(sj.plans[0]).toMatchObject({ status: 'ACTIVE' });
 
     // البنود مجمّدة بعد خروج الخطة من المسودة — في القاعدة نفسها.

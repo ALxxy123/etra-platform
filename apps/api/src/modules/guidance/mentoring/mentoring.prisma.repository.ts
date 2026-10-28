@@ -13,6 +13,7 @@ import { PAID_LIVE_STATUSES } from "../packages/package-rules";
 import { releaseOpenSessionsInTx } from "../sessions/open-sessions";
 import { assignmentNotifications } from "./mentoring-notifications";
 import { evaluateMentor } from "./matching";
+import { occupyingMentorAssignments } from './mentor-capacity';
 import type { MentorForMatch } from "./matching";
 import type {
   AssignResult,
@@ -28,13 +29,7 @@ type Tx = Prisma.TransactionClient;
 const lock = (tx: Tx, key: string) =>
   tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
 
-/** التعيين يشغل السعة ما دام اشتراكه حيّاً مدفوعاً. */
-const OCCUPYING: Prisma.GuidanceMentorAssignmentWhereInput = {
-  status: "ACTIVE",
-  enrollment: { status: { in: [...PAID_LIVE_STATUSES] } },
-};
-
-const MENTOR_SELECT = {
+const mentorSelect = (now = new Date()) => ({
   id: true,
   userId: true,
   status: true,
@@ -43,12 +38,13 @@ const MENTOR_SELECT = {
   bio: true,
   eligibility: true,
   user: { select: { fullName: true, email: true } },
-  tracks: { select: { track: { select: { id: true, title: true } } } },
-  _count: { select: { assignments: { where: OCCUPYING } } },
-} satisfies Prisma.GuidanceMentorSelect;
+  tracks: { select: { maxActive: true, track: { select: { id: true, title: true } } } },
+  assignments: { where: occupyingMentorAssignments(now), select: { enrollment: { select: { trackId: true } } } },
+  _count: { select: { assignments: { where: occupyingMentorAssignments(now) } } },
+} satisfies Prisma.GuidanceMentorSelect);
 
 type MentorRow = Prisma.GuidanceMentorGetPayload<{
-  select: typeof MENTOR_SELECT;
+  select: ReturnType<typeof mentorSelect>;
 }>;
 
 const toMentor = (row: MentorRow): MentorRecord => ({
@@ -58,7 +54,7 @@ const toMentor = (row: MentorRow): MentorRecord => ({
   email: row.user.email,
   status: row.status,
   families: row.families,
-  tracks: row.tracks.map((t) => t.track),
+  tracks: row.tracks.map((t) => ({ ...t.track, maxActive: t.maxActive, active: row.assignments.filter((a) => a.enrollment.trackId === t.track.id).length })),
   maxActive: row.maxActive,
   active: row._count.assignments,
   bio: row.bio,
@@ -128,7 +124,7 @@ export class GuidanceMentoringPrismaRepository implements GuidanceMentoringRepos
 
   async listMentors(): Promise<MentorRecord[]> {
     const rows = await this.prisma.guidanceMentor.findMany({
-      select: MENTOR_SELECT,
+      select: mentorSelect(),
       orderBy: [{ status: "asc" }, { createdAt: "asc" }],
     });
     return rows.map(toMentor);
@@ -137,7 +133,7 @@ export class GuidanceMentoringPrismaRepository implements GuidanceMentoringRepos
   async findMentor(id: string): Promise<MentorRecord | null> {
     const row = await this.prisma.guidanceMentor.findUnique({
       where: { id },
-      select: MENTOR_SELECT,
+      select: mentorSelect(),
     });
     return row ? toMentor(row) : null;
   }
@@ -213,6 +209,7 @@ export class GuidanceMentoringPrismaRepository implements GuidanceMentoringRepos
         if (user.guidanceMentor) return { ok: false, error: "EXISTS" };
         if (
           !(await this.tracksExist(tx, input.trackIds)) ||
+          input.trackCapacities?.some((t) => !input.trackIds.includes(t.trackId)) ||
           !(await this.validEligibility(tx, input.eligibility, input.trackIds))
         )
           return { ok: false, error: "UNKNOWN_TRACK" };
@@ -229,6 +226,7 @@ export class GuidanceMentoringPrismaRepository implements GuidanceMentoringRepos
             tracks: {
               create: [...new Set(input.trackIds)].map((trackId) => ({
                 trackId,
+                maxActive: input.trackCapacities?.find((t) => t.trackId === trackId)?.maxActive ?? null,
               })),
             },
           },
@@ -265,7 +263,7 @@ export class GuidanceMentoringPrismaRepository implements GuidanceMentoringRepos
         select: {
           id: true,
           eligibility: true,
-          tracks: { select: { trackId: true } },
+          tracks: { select: { trackId: true, maxActive: true } },
         },
       });
       if (!exists) return "NOT_FOUND" as const;
@@ -273,12 +271,22 @@ export class GuidanceMentoringPrismaRepository implements GuidanceMentoringRepos
         input.maxActive !== undefined &&
         input.maxActive <
           (await tx.guidanceMentorAssignment.count({
-            where: { mentorId: id, ...OCCUPYING },
+            where: { mentorId: id, ...occupyingMentorAssignments() },
           }))
       )
         return "CAPACITY_OCCUPIED" as const;
       if (input.trackIds && !(await this.tracksExist(tx, input.trackIds)))
         return "UNKNOWN_TRACK" as const;
+      const trackIds = input.trackIds ?? exists.tracks.map((t) => t.trackId);
+      if (input.trackCapacities?.some((t) => !trackIds.includes(t.trackId))) return "UNKNOWN_TRACK" as const;
+      const occupied = await tx.guidanceMentorAssignment.findMany({
+        where: { mentorId: id, ...occupyingMentorAssignments() },
+        select: { enrollment: { select: { trackId: true } } },
+      });
+      for (const cap of input.trackCapacities ?? []) {
+        if (cap.maxActive !== null && occupied.filter((a) => a.enrollment.trackId === cap.trackId).length > cap.maxActive)
+          return "CAPACITY_OCCUPIED" as const;
+      }
       const declaration =
         input.eligibility === undefined
           ? guidanceMentorEligibilitySchema.safeParse(exists.eligibility)
@@ -310,14 +318,16 @@ export class GuidanceMentoringPrismaRepository implements GuidanceMentoringRepos
             : {}),
         },
       });
-      if (input.trackIds) {
-        await tx.guidanceMentorTrack.deleteMany({ where: { mentorId: id } });
-        await tx.guidanceMentorTrack.createMany({
-          data: [...new Set(input.trackIds)].map((trackId) => ({
-            mentorId: id,
-            trackId,
-          })),
-        });
+      if (input.trackIds || input.trackCapacities) {
+        await tx.guidanceMentorTrack.deleteMany({ where: { mentorId: id, trackId: { notIn: trackIds } } });
+        for (const trackId of new Set(trackIds)) {
+          const cap = input.trackCapacities?.find((t) => t.trackId === trackId);
+          await tx.guidanceMentorTrack.upsert({
+            where: { mentorId_trackId: { mentorId: id, trackId } },
+            create: { mentorId: id, trackId, maxActive: cap?.maxActive ?? null },
+            update: cap ? { maxActive: cap.maxActive } : {},
+          });
+        }
       }
       await tx.guidanceAudit.create({
         data: {
@@ -388,8 +398,9 @@ export class GuidanceMentoringPrismaRepository implements GuidanceMentoringRepos
         eligibility: true,
         maxActive: true,
         user: { select: { fullName: true } },
-        tracks: { select: { trackId: true } },
-        _count: { select: { assignments: { where: OCCUPYING } } },
+        tracks: { select: { trackId: true, maxActive: true } },
+        assignments: { where: occupyingMentorAssignments(), select: { enrollment: { select: { trackId: true } } } },
+        _count: { select: { assignments: { where: occupyingMentorAssignments() } } },
       },
     });
     return rows.map((r) => ({
@@ -399,6 +410,7 @@ export class GuidanceMentoringPrismaRepository implements GuidanceMentoringRepos
       status: r.status,
       families: r.families,
       trackIds: r.tracks.map((t) => t.trackId),
+      trackCapacities: r.tracks.map((t) => ({ ...t, active: r.assignments.filter((a) => a.enrollment.trackId === t.trackId).length })),
       maxActive: r.maxActive,
       active: r._count.assignments,
       eligibility: r.eligibility,
@@ -439,7 +451,7 @@ export class GuidanceMentoringPrismaRepository implements GuidanceMentoringRepos
               userId: true,
               families: true,
               eligibility: true,
-              tracks: { select: { trackId: true } },
+              tracks: { select: { trackId: true, maxActive: true } },
               user: { select: { fullName: true } },
             },
           });
@@ -465,10 +477,7 @@ export class GuidanceMentoringPrismaRepository implements GuidanceMentoringRepos
               trackVersion: { select: { levels: { select: { key: true } } } },
             },
           });
-          if (
-            subject.userId === mentor.userId ||
-            !mentor.families.includes(subject.track.family)
-          )
+          if (subject.userId === mentor.userId)
             return { ok: false, reason: "INELIGIBLE" };
           const current = await tx.guidanceMentorAssignment.findFirst({
             where: { enrollmentId: input.enrollmentId, status: "ACTIVE" },
@@ -484,9 +493,16 @@ export class GuidanceMentoringPrismaRepository implements GuidanceMentoringRepos
           if ((current?.mentorId ?? null) !== input.replaceMentorId)
             return { ok: false, reason: "STALE" };
           const active = await tx.guidanceMentorAssignment.count({
-            where: { mentorId: input.mentorId, ...OCCUPYING },
+            where: { mentorId: input.mentorId, ...occupyingMentorAssignments() },
           });
           if (active >= mentor.maxActive) return { ok: false, reason: "FULL" };
+          const trackCap = mentor.tracks.find((t) => t.trackId === subject.track.id)?.maxActive;
+          if (trackCap !== null && trackCap !== undefined) {
+            const trackActive = await tx.guidanceMentorAssignment.count({
+              where: { mentorId: input.mentorId, ...occupyingMentorAssignments(new Date(), subject.track.id) },
+            });
+            if (trackActive >= trackCap) return { ok: false, reason: "FULL" };
+          }
 
           const now = new Date();
           const fit = evaluateMentor(

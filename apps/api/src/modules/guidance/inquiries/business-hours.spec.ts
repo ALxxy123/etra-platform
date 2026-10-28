@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WORKDAY_MINUTES, addBusinessMinutes, businessMinutesBetween } from './business-hours';
+import { guidanceBusinessCalendarSchema } from '@etra/validators';
 
 /** لحظة بتوقيت الرياض (UTC+3). 2026-10-04 أحد، و2026-10-08 خميس، و2026-10-09 جمعة. */
 const riyadh = (date: string, time: string) => new Date(`${date}T${time}:00+03:00`);
@@ -27,6 +28,20 @@ describe('businessMinutesBetween — §32', () => {
 });
 
 describe('addBusinessMinutes', () => {
+  it('يحسب تقويم الإدارة بأيام وساعات مختلفة دون افتراض أسبوع ثابت', () => {
+    const calendar = guidanceBusinessCalendarSchema.parse({ days: [5, 6], startHour: 18, endHour: 22 });
+    const start = riyadh('2026-10-08', '20:00');
+    const due = addBusinessMinutes(start, 300, new Set(), calendar);
+    expect(due).toEqual(riyadh('2026-10-10', '19:00'));
+    expect(businessMinutesBetween(start, due, new Set(), calendar)).toBe(300);
+    expect(guidanceBusinessCalendarSchema.safeParse({ ...calendar, days: [] }).success).toBe(false);
+    expect(guidanceBusinessCalendarSchema.safeParse({ ...calendar, days: [5, 5] }).success).toBe(false);
+    expect(guidanceBusinessCalendarSchema.safeParse({ ...calendar, endHour: 18 }).success).toBe(false);
+    const sparse = guidanceBusinessCalendarSchema.parse({ days: [0], startHour: 9, endHour: 10 });
+    const sparseStart = riyadh('2026-10-04', '09:00');
+    const sparseEnd = addBusinessMinutes(sparseStart, 120 * 60, new Set(), sparse);
+    expect(businessMinutesBetween(sparseStart, sparseEnd, new Set(), sparse)).toBe(120 * 60);
+  });
   it('«٤٨ ساعة عمل» ستة أيام عمل لا يومان', () => {
     // الأحد ٠٩:٠٠ + ٤٨ ساعة عمل = نهاية الأحد التالي (٦ أيام عمل عبر عطلة أسبوع).
     expect(addBusinessMinutes(riyadh('2026-10-04', '09:00'), 48 * 60)).toEqual(riyadh('2026-10-11', '17:00'));

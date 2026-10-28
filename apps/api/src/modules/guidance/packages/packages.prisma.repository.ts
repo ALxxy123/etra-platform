@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
-  effectivePackagePrice,
+  effectiveGuidanceTrackOffer,
+  guidanceTrackOfferListSchema,
   GUIDANCE_LAB_POLICY,
   hasGuidanceWorkspaceAccess,
   guidanceDomainPriceListSchema,
@@ -13,7 +14,8 @@ import {
   type UpdateGuidancePackageInput,
 } from '@etra/validators';
 import { PrismaService } from '../../../database/prisma/prisma.service';
-import { PAID_LIVE_STATUSES, LIVE_ENROLLMENT_STATUSES, packageSaleAvailable } from './package-rules';
+import { LIVE_ENROLLMENT_STATUSES, packageSaleAvailable } from './package-rules';
+import { occupyingTrackEnrollments } from './track-capacity';
 import type {
   AdminEnrollmentRow,
   GuidancePackagesRepository,
@@ -39,6 +41,10 @@ const VERSION_SELECT = {
   domainPrices: true,
   currency: true,
   durationWeeks: true,
+  billingModel: true,
+  creditRolloverPolicy: true,
+  perTrackPrices: true,
+  perTrackOffers: true,
   summary: true,
   outcome: true,
   entitlements: true,
@@ -58,6 +64,8 @@ const toVersion = (row: VersionRow): PackageVersionRecord => ({
   ...row,
   price: Number(row.price),
   domainPrices: domainPricesOf(row.domainPrices),
+  perTrackOffers: guidanceTrackOfferListSchema.parse(row.perTrackOffers),
+  perTrackPrices: Array.isArray(row.perTrackPrices) ? row.perTrackPrices as { trackId: string; price: number }[] : [],
 });
 
 const PACKAGE_SELECT = {
@@ -84,13 +92,7 @@ const WAITLIST_SELECT = {
   track: { select: { id: true, slug: true, title: true } },
 } satisfies Prisma.GuidanceWaitlistEntrySelect;
 
-/** المقعد مشغول: اشتراك مدفوع حيّ، أو محاولة دفع لم تنتهِ مهلتها. */
-const seatTaken = (now: Date): Prisma.GuidanceEnrollmentWhereInput => ({
-  OR: [
-    { status: { in: [...PAID_LIVE_STATUSES] } },
-    { status: 'PENDING_PAYMENT', holdExpiresAt: { gt: now } },
-  ],
-});
+const seatTaken = occupyingTrackEnrollments;
 
 @Injectable()
 export class GuidancePackagesPrismaRepository implements GuidancePackagesRepository {
@@ -168,12 +170,19 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
               price: latest.price,
               domainPrices: latest.domainPrices as Prisma.InputJsonValue,
               durationWeeks: latest.durationWeeks,
+              billingModel: 'MONTHLY' as const,
+              creditRolloverPolicy: latest.creditRolloverPolicy,
+              perTrackPrices: latest.perTrackPrices as Prisma.InputJsonValue,
+              perTrackOffers: latest.perTrackOffers as Prisma.InputJsonValue,
               summary: latest.summary,
               outcome: latest.outcome,
               entitlements: latest.entitlements as Prisma.InputJsonValue,
             }
           : {
               ...initial,
+              billingModel: initial.billingModel ?? 'MONTHLY',
+              perTrackPrices: (initial.perTrackPrices ?? []) as Prisma.InputJsonValue,
+              perTrackOffers: (initial.perTrackOffers ?? []) as Prisma.InputJsonValue,
               domainPrices: initial.domainPrices as Prisma.InputJsonValue,
               entitlements: initial.entitlements as Prisma.InputJsonValue,
             };
@@ -190,10 +199,18 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
   }
 
   async updateDraft(id: string, content: GuidancePackageVersionContent): Promise<'ok' | 'not_draft'> {
+    const trackIds = [...new Set([...(content.perTrackPrices ?? []).map(o => o.trackId), ...(content.perTrackOffers ?? []).map(o => o.trackId)])];
+    if (trackIds.length && await this.prisma.guidanceTrack.count({ where: { id: { in: trackIds }, deletedAt: null } }) !== trackIds.length) {
+      throw new BadRequestException('أحد المسارات المحددة في العرض غير موجود أو محذوف');
+    }
     const updated = await this.prisma.guidancePackageVersion.updateMany({
       where: { id, status: 'DRAFT' },
       data: {
         ...content,
+        billingModel: content.billingModel ?? 'MONTHLY',
+        creditRolloverPolicy: content.creditRolloverPolicy ?? null,
+        perTrackPrices: (content.perTrackPrices ?? []) as Prisma.InputJsonValue,
+        perTrackOffers: (content.perTrackOffers ?? []) as Prisma.InputJsonValue,
         domainPrices: content.domainPrices as Prisma.InputJsonValue,
         entitlements: content.entitlements as Prisma.InputJsonValue,
       },
@@ -304,6 +321,8 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
           WHERE id = ${input.trackId}::uuid AND "deletedAt" IS NULL FOR UPDATE`;
         const track = tracks[0];
         if (!track) return { ok: false, reason: 'TRACK_UNAVAILABLE' };
+        const launch = await tx.guidanceTrack.findUnique({ where: { id: track.id }, select: { launchState: true, emergencyDisabled: true } });
+        if (!launch || launch.launchState !== 'OPEN' || launch.emergencyDisabled) return { ok: false, reason: 'TRACK_UNAVAILABLE' };
         const trackVersion = await tx.guidanceTrackVersion.findFirst({
           where: { trackId: track.id, status: 'PUBLISHED' },
           select: { id: true },
@@ -315,15 +334,19 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
           select: { id: true, name: true, tier: true, versions: { where: { status: 'PUBLISHED' }, select: VERSION_SELECT, take: 1 } },
         });
         const version = pkg?.versions[0];
-        if (!pkg || !version) return { ok: false, reason: 'PACKAGE_UNAVAILABLE' };
-        if (!packageSaleAvailable(pkg.tier, version.entitlements)) return { ok: false, reason: 'PACKAGE_UNAVAILABLE' };
-        const requiresLabPolicy = hasGuidanceWorkspaceAccess(version.entitlements);
+        if (!pkg || !version || version.billingModel !== 'MONTHLY') return { ok: false, reason: 'PACKAGE_UNAVAILABLE' };
+        const chosenOffer = effectiveGuidanceTrackOffer({ ...version, price: Number(version.price), domainPrices: domainPricesOf(version.domainPrices),
+          perTrackPrices: Array.isArray(version.perTrackPrices) ? version.perTrackPrices as { trackId: string; price: number }[] : [],
+          perTrackOffers: guidanceTrackOfferListSchema.parse(version.perTrackOffers ?? []),
+        }, track.id, track.family);
+        if (!packageSaleAvailable(pkg.tier, chosenOffer.entitlements)) return { ok: false, reason: 'PACKAGE_UNAVAILABLE' };
+        const requiresLabPolicy = hasGuidanceWorkspaceAccess(chosenOffer.entitlements);
         if (requiresLabPolicy && input.labPolicyVersion !== GUIDANCE_LAB_POLICY.version) {
           return { ok: false, reason: 'LAB_POLICY_REQUIRED' };
         }
 
         const live = await tx.guidanceEnrollment.findFirst({
-          where: { userId: input.userId, trackId: track.id, status: { in: [...LIVE_ENROLLMENT_STATUSES] } },
+          where: { userId: input.userId, trackId: track.id, status: { in: [...LIVE_ENROLLMENT_STATUSES, 'EXPIRED'] } },
           select: { id: true, status: true },
         });
         if (live && live.status !== 'PENDING_PAYMENT') return { ok: false, reason: 'ALREADY_ENROLLED' };
@@ -341,7 +364,7 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
         }
 
         // السعر المستحق: سعر الإصدار في مجال المسار، يُثبَّت على الاشتراك.
-        const price = effectivePackagePrice(Number(version.price), domainPricesOf(version.domainPrices), track.family);
+        const price = chosenOffer.price;
         const result = await tx.guidanceAssessmentResult.findFirst({
           where: { userId: input.userId, trackVersion: { trackId: track.id } },
           orderBy: { createdAt: 'desc' },
@@ -357,7 +380,7 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
             assessmentResultId: result?.id ?? null,
             checkoutKey: input.checkoutKey,
             price,
-            entitlementSnapshot: version.entitlements as Prisma.InputJsonValue,
+            entitlementSnapshot: chosenOffer.entitlements as Prisma.InputJsonValue,
             ...(requiresLabPolicy ? { labPolicyAcceptance: {
               version: GUIDANCE_LAB_POLICY.version,
               acceptedAt: input.now.toISOString(),
@@ -436,11 +459,12 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
         endsAt: true,
         holdExpiresAt: true,
         cancelReason: true,
+        accessOrigin: true,
         price: true,
         entitlementSnapshot: true,
         track: { select: { id: true, slug: true, title: true } },
         package: { select: { id: true, name: true, tier: true } },
-        packageVersion: { select: { durationWeeks: true, price: true } },
+        packageVersion: { select: { durationWeeks: true, billingModel: true, perTrackPrices: true, price: true } },
         balances: { select: { key: true, granted: true, reserved: true, consumed: true }, orderBy: { key: 'asc' } },
         payments: { select: { paymentId: true, status: true }, orderBy: { createdAt: 'desc' }, take: 1 },
         assignments: {
@@ -452,8 +476,9 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
     });
     return rows.map(({ packageVersion, payments, price, assignments, ...row }) => ({
       ...row,
-      price: Number(price ?? packageVersion.price),
+      price: row.accessOrigin === 'INTERNAL_GRANT' ? 0 : Number(price ?? packageVersion.price),
       durationWeeks: packageVersion.durationWeeks,
+      billingModel: packageVersion.billingModel,
       payment: payments[0] ?? null,
       mentor: assignments[0] ? { fullName: assignments[0].mentor.user.fullName.trim().split(/\s+/)[0] ?? '' } : null,
     }));
@@ -509,7 +534,11 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
           AND NOT EXISTS (
             SELECT 1 FROM guidance_enrollments e
             WHERE e."userId" = w."userId" AND e."trackId" = w."trackId"
-              AND e.status IN ('PENDING_MATCH', 'DIAGNOSIS', 'ACTIVE', 'PAUSED'))
+              AND (e.status IN ('PENDING_MATCH', 'DIAGNOSIS', 'ACTIVE', 'PAUSED')
+                OR (e.status = 'PENDING_PAYMENT' AND e."holdExpiresAt" > NOW())
+                OR (e.status = 'EXPIRED' AND EXISTS (
+                  SELECT 1 FROM guidance_billing_periods p WHERE p."enrollmentId" = e.id
+                    AND p.purpose = 'RENEWAL' AND p.status = 'PENDING' AND p."holdExpiresAt" > NOW()))))
         ORDER BY w."createdAt" ASC LIMIT ${limit} FOR UPDATE OF w SKIP LOCKED`;
       if (waiting.length === 0) return [];
       await tx.guidanceWaitlistEntry.updateMany({
@@ -531,6 +560,7 @@ export class GuidancePackagesPrismaRepository implements GuidancePackagesReposit
         status: true,
         createdAt: true,
         paidAt: true,
+        accessOrigin: true,
         price: true,
         user: { select: { id: true, fullName: true, email: true } },
         track: { select: { title: true } },

@@ -15,6 +15,7 @@ import {
 import { ROLES, type Role } from '@etra/constants';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { SettingsService } from '../../settings/settings.service';
+import { GuidanceAccessService } from '../core/guidance-access.service';
 import {
   GUIDANCE_INTRO_REPOSITORY,
   type GuidanceIntroRepository,
@@ -69,6 +70,7 @@ export class GuidanceIntroService {
     private readonly repo: GuidanceIntroRepository,
     private readonly settings: SettingsService,
     private readonly notifications: NotificationsService,
+    private readonly access: GuidanceAccessService,
   ) {}
 
   private async rules(): Promise<IntroRuleSettings & { dailyCap: number }> {
@@ -85,6 +87,7 @@ export class GuidanceIntroService {
 
   /** المواعيد المتاحة وأهلية الطالب ونصّ النطاق — ما تحتاجه صفحة الحجز كله. */
   async overview(userId: string, now = new Date()) {
+    const hosts = await this.access.introHostIds({ id: userId, role: 'STUDENT' });
     const rules = await this.rules();
     const bookings = await this.repo.bookingsForUser(userId);
     const eligibility = introEligibility(
@@ -102,8 +105,8 @@ export class GuidanceIntroService {
       cancelHours: rules.cancelHours,
       cooldownDays: rules.cooldownDays,
       eligibility,
-      slots: slots.map((s) => this.publicSlot(s)),
-      bookings: bookings.map((b) => this.studentBooking(b, now, rules)),
+      slots: slots.filter(slot => hosts.includes(slot.hostId)).map((s) => this.publicSlot(s)),
+      bookings: bookings.filter(booking => hosts.includes(booking.slot.hostId)).map((b) => this.studentBooking(b, now, rules)),
     };
   }
 
@@ -119,6 +122,8 @@ export class GuidanceIntroService {
 
     const slot = await this.repo.findSlot(input.slotId);
     if (!slot) throw new NotFoundException('الموعد غير موجود');
+    const hosts = await this.access.introHostIds({ id: userId, role: 'STUDENT' });
+    if (!hosts.includes(slot.hostId)) throw new NotFoundException('الموعد غير موجود');
     const { from, to } = riyadhDayRange(riyadhDayKey(slot.startAt));
     const result = await this.repo.book({
       userId,

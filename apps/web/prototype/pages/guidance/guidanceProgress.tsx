@@ -43,6 +43,7 @@ import {
 } from '../../lib/guidanceProgress'
 import { useBackendResource } from '../../lib/useBackendResource'
 import { EvidenceForm, EvidenceList } from './GuidanceEvidence'
+import { GuidanceContentAssets } from './GuidanceContentAssets'
 import { AppealForm, Attempt, RubricScoring, ScoreLines, Section, useAction } from './GuidanceReviewParts'
 import './admin-guidance.css'
 
@@ -231,6 +232,7 @@ export function StudentGuidanceMilestonesPage() {
                   <p className="guidance-admin__muted">يرتفع مستوى المهارة باجتياز مرحلة تثبتها — لا بمشاهدة ولا بحضور.</p>
                   <SkillsTable skills={o.skills} />
                 </Card>
+                <GuidanceContentAssets enrollmentId={enrollmentId} audience="student" />
               </>
             )
           }}
@@ -315,6 +317,7 @@ export function StudentGuidanceMilestonePage() {
                   ) : null}
                 </Card>
 
+                {content ? <GuidanceContentAssets enrollmentId={enrollmentId} audience="student" /> : null}
                 {d.submissions.length > 0 ? (
                   <Card className="guidance-editor__section">
                     <h2 style={{ margin: 0, fontSize: 17 }}>تسليماتي</h2>
@@ -408,6 +411,7 @@ export function MentorGuidanceReviewsPage() {
                     <p className="guidance-admin__muted">
                       {r.kind === 'BASELINE' ? '' : `المحاولة ${ar(r.attempt)} · `}سُلّم {riyadhDayLabel(r.submittedAt)}
                     </p>
+                    {r.reviewDueAt ? <p className="guidance-admin__muted">المراجعة قبل {riyadhDayLabel(r.reviewDueAt)}{new Date(r.reviewDueAt).getTime() < Date.now() ? ' — تجاوز مهلة المراجعة' : ''}</p> : <p className="guidance-admin__muted">لم تُضبط مهلة المراجعة لهذا التسليم.</p>}
                   </div>
                   <div className="guidance-editor__row-actions">
                     {r.underReview ? <Badge tone="info">بدأت مراجعته</Badge> : null}

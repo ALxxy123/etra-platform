@@ -36,6 +36,7 @@ export type SubmissionView = {
   note: string | null
   status: 'SUBMITTED' | 'REVIEWED'
   submittedAt: string
+  reviewDueAt?: string | null
   review: ReviewView | null
 }
 

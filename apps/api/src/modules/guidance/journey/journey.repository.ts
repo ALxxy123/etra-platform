@@ -47,6 +47,7 @@ export interface SubmissionView {
   note: string | null;
   status: string;
   submittedAt: Date;
+  reviewDueAt?: Date | null;
   review: ReviewView | null;
 }
 
@@ -79,6 +80,7 @@ export interface JourneyContext {
   startsAt: Date | null;
   endsAt: Date | null;
   durationWeeks: number;
+  billingModel?: 'MONTHLY' | 'LEGACY_FIXED_TERM';
   weeklyHours: number | null;
   student: { id: string; fullName: string; email: string };
   track: { title: string };

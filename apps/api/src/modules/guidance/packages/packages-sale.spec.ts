@@ -3,11 +3,12 @@ import { GUIDANCE_LAB_POLICY } from '@etra/validators';
 import { GuidancePackagesService } from './packages.service';
 import type { GuidancePackagesRepository } from './packages.repository';
 import type { NotificationsService } from '../../notifications/notifications.service';
+import type { GuidanceAccessService } from '../core/guidance-access.service';
 
 const base = {
   id: 'basic', slug: 'basic', name: 'Basic', tier: 'BASIC', description: null,
   version: {
-    price: 349, domainPrices: [], durationWeeks: 4, currency: 'SAR',
+    billingModel: 'MONTHLY', price: 349, domainPrices: [], durationWeeks: 4, currency: 'SAR',
     summary: 'خطة ومرشد وممارسة', outcome: 'مشروع مصغر',
     entitlements: [{ key: 'mentor.sessions.total', value: 2 }],
   },
@@ -24,7 +25,7 @@ describe('public sale contract', () => {
       ]),
       trackSeats: vi.fn().mockResolvedValue([{ id: 'track', slug: 'backend', title: 'Backend', family: 'PROGRAMMING', capacity: 10, used: 0 }]),
     } as unknown as GuidancePackagesRepository;
-    const service = new GuidancePackagesService(repo, {} as NotificationsService);
+    const service = new GuidancePackagesService(repo, {} as NotificationsService, { visibleTrackIds: async () => ['track'], visiblePackageIds: async () => null } as unknown as GuidanceAccessService);
     const plans = await service.plans();
     expect(plans.packages.map((p) => p.id)).toEqual(['basic', 'workspace']);
     expect(plans.packages.map((p) => p.requiresLabPolicyAcceptance)).toEqual([false, true]);

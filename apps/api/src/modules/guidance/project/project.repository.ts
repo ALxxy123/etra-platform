@@ -30,6 +30,7 @@ export interface ProjectSubmission {
   note: string | null;
   status: string;
   submittedAt: Date;
+  reviewDueAt?: Date | null;
   review: {
     id: string;
     decision: string;

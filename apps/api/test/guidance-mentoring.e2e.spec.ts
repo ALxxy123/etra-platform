@@ -177,7 +177,7 @@ describeE2E('مرشدو الإرشاد والمطابقة (e2e)', () => {
     const data = view.candidates.find((c) => c.mentorId === mentorIds.data)!;
     expect(data).toMatchObject({
       eligible: false,
-      blockers: expect.arrayContaining(['لا يرشد في مجال البرمجة']),
+      blockers: expect.arrayContaining(['لم تُوثَّق أهليته لهذا المسار تحديداً']),
     });
     expect(view.unmeasured).toContain('جودة الأداء');
     expect(JSON.stringify(view)).not.toMatch(/[%٪]|"score"/);
@@ -186,7 +186,7 @@ describeE2E('مرشدو الإرشاد والمطابقة (e2e)', () => {
   it('التعيين: غير المؤهَّل يُرفض بموانعه، والمؤهَّل يُعيَّن بسبب فيبدأ التشخيص ويُبلَّغ الطرفان', async () => {
     const s = await buy('assign');
     const refused = await assign(s.enrollmentId, mentorIds.data!).expect(409);
-    expect(JSON.stringify(refused.body)).toContain('لا يرشد في مجال البرمجة');
+    expect(JSON.stringify(refused.body)).toContain('لم تُوثَّق أهليته لهذا المسار تحديداً');
 
     await assign(s.enrollmentId, mentorIds.exact!).expect(200);
     expect(
@@ -374,7 +374,7 @@ describeE2E('مرشدو الإرشاد والمطابقة (e2e)', () => {
   it('rechecks profile changes committed after service matching preflight', async () => {
     const repo = app.get<GuidanceMentoringRepository>(GUIDANCE_MENTORING_REPOSITORY);
     const realAssign = repo.assign.bind(repo);
-    for (const change of [{ families: ['DATA_ANALYTICS'] }, { status: 'PAUSED' }, { maxActive: 1 },
+    for (const change of [{ status: 'PAUSED' }, { maxActive: 1 },
       { eligibility: { ...verifiedMentorEligibility([backendTrack]), languages: ['en'] } },
       { trackIds: [], eligibility: null }]) {
       const s = await buy('profile-' + Object.keys(change)[0]);
@@ -447,7 +447,7 @@ describeE2E('مرشدو الإرشاد والمطابقة (e2e)', () => {
     let edited: Promise<unknown> | undefined;
     let assigned: ReturnType<typeof repo.assign> | undefined;
     try {
-      edited = repo.updateMentor(mentorIds.exact!, { families: ['DATA_ANALYTICS'] }, actorId);
+      edited = repo.updateMentor(mentorIds.exact!, { trackIds: [], eligibility: null }, actorId);
       await waiting(1);
       assigned = repo.assign({
         enrollmentId: student.enrollmentId,
@@ -467,7 +467,7 @@ describeE2E('مرشدو الإرشاد والمطابقة (e2e)', () => {
       await held;
       await edited;
       await assigned;
-      await repo.updateMentor(mentorIds.exact!, { families: ['PROGRAMMING'] }, actorId);
+      await repo.updateMentor(mentorIds.exact!, { trackIds: [backendTrack], eligibility: verifiedMentorEligibility([backendTrack]) }, actorId);
     }
   });
 
@@ -650,7 +650,8 @@ describeE2E('مرشدو الإرشاد والمطابقة (e2e)', () => {
       expect(rows.filter((r) => r.userId === users[2])).toHaveLength(2);
       expect(new Set(rows.map((r) => r.dedupeKey)).size).toBe(11);
       expect(rows.filter((r) => r.userId === s.id && !r.isRead)).toHaveLength(3);
-      expect(emit).toHaveBeenCalledTimes(11);
+      // Historic rows persist; former mentors receive no new private payloads.
+      expect(emit).toHaveBeenCalledTimes(8);
       for (const [userId, , payload] of emit.mock.calls) {
         expect((payload as { userId: string }).userId).toBe(userId);
       }
@@ -870,16 +871,68 @@ describeE2E('مرشدو الإرشاد والمطابقة (e2e)', () => {
     await auth(http().patch(`/api/guidance/admin/mentors/${mentorIds.exact}`), admin).send({ eligibility: declared }).expect(400);
   });
 
+  it('سعة كل مسار تحت التزامن والسقف الإجمالي يبقيان مستقلين عن التصنيف التاريخي', async () => {
+    const m = await seededAccount(app, prisma, 'gm-track-capacity@ops.test', 'MENTOR', 'مرشد السعة المتعددة');
+    const created = unwrap<{ id: string }>((await auth(http().post('/api/guidance/admin/mentors'), admin)
+      .send({ userId: m.id, families: [], trackIds: [backendTrack, dataTrack], maxActive: 2,
+        eligibility: verifiedMentorEligibility([backendTrack, dataTrack]),
+        trackCapacities: [{ trackId: backendTrack, maxActive: 1 }, { trackId: dataTrack, maxActive: 1 }] }).expect(201)).body);
+    const [a, b, data] = [await buy('track-cap-a'), await buy('track-cap-b'), await buy('track-cap-data', dataTrack)];
+    const results = await Promise.all([assign(a.enrollmentId, created.id), assign(b.enrollmentId, created.id)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    const remaining = results[0]!.status === 200 ? b : a;
+    await assign(data.enrollmentId, created.id).expect(200);
+    await assign(remaining.enrollmentId, created.id).expect(409);
+    await auth(http().patch(`/api/guidance/admin/mentors/${created.id}`), admin)
+      .send({ maxActive: 3, trackCapacities: [{ trackId: backendTrack, maxActive: 2 }] }).expect(200);
+    await assign(remaining.enrollmentId, created.id).expect(200);
+    await auth(http().patch(`/api/guidance/admin/mentors/${created.id}`), admin)
+      .send({ trackCapacities: [{ trackId: backendTrack, maxActive: 1 }] }).expect(409);
+    const stored = await prisma.guidanceMentorTrack.findUniqueOrThrow({ where: { mentorId_trackId: { mentorId: created.id, trackId: backendTrack } } });
+    expect(stored.maxActive).toBe(2);
+    expect(await prisma.guidanceMentorAssignment.count({ where: { mentorId: created.id, status: 'ACTIVE' } })).toBe(3);
+    expect(await prisma.guidanceAudit.count({ where: { entityId: created.id, action: 'mentor.update' } })).toBe(1);
+    await auth(http().patch(`/api/guidance/admin/mentors/${created.id}`), admin)
+      .send({ trackCapacities: [{ trackId: '00000000-0000-4000-8000-000000000000', maxActive: 2 }] }).expect(400);
+  });
+
+  it('يحفظ مقاعد تجديد قيد الدفع للطلاب المنتهين حتى تنتهي مهلة الحجز', async () => {
+    const m = await seededAccount(app, prisma, 'gm-renewal-holds@ops.test', 'MENTOR');
+    const created = unwrap<{ id: string }>((await auth(http().post('/api/guidance/admin/mentors'), admin)
+      .send({ userId: m.id, families: [], trackIds: [backendTrack], maxActive: 3,
+        eligibility: verifiedMentorEligibility([backendTrack]), trackCapacities: [{ trackId: backendTrack, maxActive: 2 }] }).expect(201)).body);
+    const heldStudents = [await buy('held-renewal-one'), await buy('held-renewal-two')];
+    const holdIds: string[] = [];
+    for (const s of heldStudents) {
+      await assign(s.enrollmentId, created.id).expect(200);
+      await prisma.guidanceEnrollment.update({ where: { id: s.enrollmentId }, data: { status: 'EXPIRED', endsAt: new Date(Date.now() - 60_000) } });
+      const subscription = await prisma.guidanceSubscription.findUniqueOrThrow({ where: { enrollmentId: s.enrollmentId } });
+      const hold = await prisma.guidanceBillingPeriod.create({ data: {
+        enrollmentId: s.enrollmentId, subscriptionId: subscription.id, sequence: 2, purpose: 'RENEWAL', status: 'PENDING',
+        holdExpiresAt: new Date(Date.now() + 30 * 60_000), price: subscription.price, currency: subscription.currency,
+        packageVersionId: subscription.packageVersionId, entitlementSnapshot: subscription.entitlementSnapshot as Prisma.InputJsonValue,
+        idempotencyKey: `synthetic-renewal-hold:${s.enrollmentId}`,
+      } });
+      holdIds.push(hold.id);
+    }
+    const repo = app.get<GuidanceMentoringRepository>(GUIDANCE_MENTORING_REPOSITORY);
+    expect((await repo.findMentor(created.id))?.active).toBe(2);
+    await auth(http().patch(`/api/guidance/admin/mentors/${created.id}`), admin).send({ maxActive: 1 }).expect(409);
+    await auth(http().patch(`/api/guidance/admin/mentors/${created.id}`), admin).send({ trackCapacities: [{ trackId: backendTrack, maxActive: 1 }] }).expect(409);
+    const fresh = await buy('after-pending-renewals');
+    await assign(fresh.enrollmentId, created.id).expect(409);
+    // A stale pending period is historical data, not a permanent seat reservation.
+    await prisma.guidanceBillingPeriod.update({ where: { id: holdIds[0]! }, data: { holdExpiresAt: new Date(Date.now() - 1) } });
+    await assign(fresh.enrollmentId, created.id).expect(200);
+    expect((await repo.findMentor(created.id))?.active).toBe(2);
+  });
+
   it('الحدود: الطالب والمرشد لا يصلان للمطابقة، ومرشد بلا ملف إرشاد لا يرى طلاباً، والمفتاح المطفأ 404', async () => {
     const s = await student('bounds');
     await auth(http().get('/api/guidance/admin/matching'), s.token).expect(403);
     await auth(http().get('/api/guidance/admin/mentors'), mentorUsers.exact!.token).expect(403);
     await auth(http().get('/api/guidance/mentor/students'), s.token).expect(403);
-    expect(
-      unwrap<unknown[]>(
-        (await auth(http().get('/api/guidance/mentor/students'), mentorUsers.spare!.token).expect(200)).body,
-      ),
-    ).toEqual([]);
+    await auth(http().get('/api/guidance/mentor/students'), mentorUsers.spare!.token).expect(404);
 
     await setGuidanceEnabled(http, admin, false);
     try {

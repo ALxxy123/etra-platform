@@ -64,6 +64,7 @@ export interface MilestoneSubmission {
   note: string | null;
   status: string;
   submittedAt: Date;
+  reviewDueAt?: Date | null;
   review: {
     id: string;
     decision: string;
@@ -119,6 +120,7 @@ export interface QueueItem {
   title: string;
   attempt: number;
   submittedAt: Date;
+  reviewDueAt?: Date | null;
   underReview: boolean;
 }
 

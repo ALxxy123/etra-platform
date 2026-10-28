@@ -7,6 +7,7 @@ import { MailService } from '../mail/mail.service';
 import { lifecycleEmail } from '../mail/lifecycle.templates';
 import { isActiveEnrollment } from '../enrollments/enrollment-active';
 import { GuidanceAvailabilityService } from '../guidance/core/guidance-availability.service';
+import { GuidanceAccessService } from '../guidance/core/guidance-access.service';
 import { isCurrentSessionReminder, sessionReminderMetadata } from '../guidance/sessions/session-reminder-validity';
 import { lastLearningActivity } from './lifecycle.activity';
 import {
@@ -47,6 +48,7 @@ export class LifecycleDispatcher {
     private readonly mail: MailService,
     private readonly lifecycle: LifecycleService,
     @Optional() private readonly guidance?: GuidanceAvailabilityService,
+    @Optional() private readonly guidanceAccess?: GuidanceAccessService,
   ) {}
 
   @Cron('*/30 * * * * *', { name: 'lifecycle-outbox' })
@@ -270,6 +272,18 @@ export class LifecycleDispatcher {
     if (rule?.enabled === false) return 'القاعدة موقوفة من الإدارة';
     // مفتاح إيقاف الإرشاد عام: رسالة جُدولت قبل إطفائه لا تخرج بعده.
     if (message.kind.startsWith('guidance_') && !(await this.guidance?.isAvailable())) return 'إرشاد إترا غير متاح';
+    if (message.kind.startsWith('guidance_') && this.guidanceAccess) {
+      const actor = { id: message.userId, role: 'STUDENT' };
+      if (!(await this.guidanceAccess.isVisible(actor))) return 'لم يعد وصول الإرشاد متاحاً';
+      const reminder = sessionReminderMetadata(data.guidanceSessionReminder);
+      const enrollmentId = typeof data.guidanceEnrollmentId === 'string' ? data.guidanceEnrollmentId : reminder?.enrollmentId;
+      if (enrollmentId) {
+        try { await this.guidanceAccess.assertEnrollment(actor, enrollmentId, true, now); }
+        catch { return 'لم يعد اشتراك الإرشاد متاحاً'; }
+      } else if (!['/guidance/intro', '/guidance/plans'].includes(String(data.path))) {
+        return 'رسالة إرشاد قديمة بلا سياق وصول قابل للتحقق';
+      }
+    }
     if (message.kind === 'guidance_update' && 'guidanceSessionReminder' in data) {
       const reminder = sessionReminderMetadata(data.guidanceSessionReminder);
       if (!reminder || !(await isCurrentSessionReminder(this.prisma, reminder, message.userId, now))) {

@@ -2,6 +2,8 @@ import {
   GUIDANCE_DIRECT_MESSAGING_KEY,
   GUIDANCE_RESPONSE_HOURS_KEY,
   guidanceEntitlementListSchema,
+  guidanceBusinessCalendarSnapshotSchema,
+  DEFAULT_GUIDANCE_BUSINESS_CALENDAR,
   type GuidanceInquiryStatus,
 } from '@etra/validators';
 import { addBusinessMinutes, businessMinutesBetween } from './business-hours';
@@ -31,6 +33,8 @@ export function packageInquiries(snapshot: unknown): PackageInquiries {
 
 export interface InquiryClock {
   status: GuidanceInquiryStatus;
+  /** Immutable calendar snapshot on new inquiries; absent on historical records. */
+  businessCalendar?: unknown;
   slaMinutes: number;
   cycleStartedAt: Date | null;
   cycleElapsedMinutes: number;
@@ -40,10 +44,17 @@ export interface InquiryClock {
   breachedAt: Date | null;
 }
 
-export type ClockPatch = Partial<Omit<InquiryClock, 'slaMinutes'>>;
+export type ClockPatch = Partial<Omit<InquiryClock, 'slaMinutes' | 'businessCalendar'>>;
 
-const elapsed = (c: InquiryClock, now: Date, holidays: ReadonlySet<string>) =>
-  c.cycleElapsedMinutes + (c.cycleStartedAt ? businessMinutesBetween(c.cycleStartedAt, now, holidays) : 0);
+export function inquiryCalendar(c: InquiryClock, holidays: ReadonlySet<string>) {
+  const parsed = guidanceBusinessCalendarSnapshotSchema.safeParse(c.businessCalendar);
+  return parsed.success ? { calendar: parsed.data, holidays: new Set(parsed.data.holidays) } : { calendar: DEFAULT_GUIDANCE_BUSINESS_CALENDAR, holidays };
+}
+
+const elapsed = (c: InquiryClock, now: Date, holidays: ReadonlySet<string>) => {
+  const frozen = inquiryCalendar(c, holidays);
+  return c.cycleElapsedMinutes + (c.cycleStartedAt ? businessMinutesBetween(c.cycleStartedAt, now, frozen.holidays, frozen.calendar) : 0);
+};
 
 export interface ClockView {
   elapsedMinutes: number;
@@ -62,7 +73,8 @@ export interface ClockView {
 export function clockView(c: InquiryClock, now: Date, holidays: ReadonlySet<string>): ClockView | null {
   if (c.status !== 'WAITING_MENTOR' || !c.cycleStartedAt) return null;
   const elapsedMinutes = elapsed(c, now, holidays);
-  const dueAt = addBusinessMinutes(c.cycleStartedAt, Math.max(0, c.slaMinutes - c.cycleElapsedMinutes), holidays);
+  const frozen = inquiryCalendar(c, holidays);
+  const dueAt = addBusinessMinutes(c.cycleStartedAt, Math.max(0, c.slaMinutes - c.cycleElapsedMinutes), frozen.holidays, frozen.calendar);
   return { elapsedMinutes, remainingMinutes: c.slaMinutes - elapsedMinutes, dueAt, overdue: now.getTime() > dueAt.getTime() };
 }
 

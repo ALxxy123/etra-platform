@@ -16,6 +16,7 @@ import {
   type LabDefinition,
 } from "@etra/network-core";
 import { PrismaService } from "../../database/prisma/prisma.service";
+import { GuidanceAccessService } from "../guidance/core/guidance-access.service";
 import {
   LAB_ENROLLMENT_SELECT,
   hasWorkspaceAccess,
@@ -25,7 +26,7 @@ import { assertLabPilot } from "../guidance-labs/lab-pilot";
 
 @Injectable()
 export class NetworkLabStudioService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly guidanceAccess: GuidanceAccessService) {}
   async access(user: AuthUser) {
     const assignments =
       user.role === "ADMIN"
@@ -38,6 +39,7 @@ export class NetworkLabStudioService {
       where: {
         family: "NETWORKS",
         deletedAt: null,
+        ...(user.role === "ADMIN" ? {} : { emergencyDisabled: false }),
         ...(assignments
           ? { id: { in: assignments.map((a) => a.trackId) } }
           : {}),
@@ -62,6 +64,7 @@ export class NetworkLabStudioService {
       throw new ForbiddenException(
         "إدارة اللابات متاحة للمرشد المسند إليه هذا المسار فقط",
       );
+    await this.guidanceAccess.assertTrack(user, trackId);
     return track;
   }
   async assignmentOptions(user: AuthUser) {
@@ -342,11 +345,15 @@ export class NetworkLabStudioService {
       where: this.enrollmentWhere(userId),
       select: LAB_ENROLLMENT_SELECT,
     });
+    const visible = await Promise.all(enrollments.map(async row => {
+      try { await this.guidanceAccess.assertEnrollment({ id: userId, role: 'STUDENT' }, row.id, false); return row.id; }
+      catch (error) { if (error instanceof NotFoundException) return null; throw error; }
+    }));
     const tracks = await this.prisma.guidanceTrack.findMany({
       where: {
         id: {
           in: enrollments
-            .filter((e) => hasWorkspaceAccess(e))
+            .filter((e) => hasWorkspaceAccess(e) && visible.includes(e.id))
             .map((e) => e.trackId),
         },
         deletedAt: null,
@@ -373,6 +380,7 @@ export class NetworkLabStudioService {
     trackId: string,
     enrollmentId?: string | null,
     tx?: Prisma.TransactionClient,
+    write = true,
   ) {
     assertLabPilot(userId);
     const db = tx ?? this.prisma;
@@ -394,6 +402,7 @@ export class NetworkLabStudioService {
       throw new ForbiddenException(
         "مساحة اللابات غير مشمولة في اشتراك ساري لهذا المسار",
       );
+    await this.guidanceAccess.assertEnrollment({ id: userId, role: 'STUDENT' }, enrollment.id, write);
     if (tx) {
       await tx.$queryRaw`SELECT "id" FROM "guidance_enrollments" WHERE "id" = ${enrollment.id}::uuid FOR UPDATE`;
       const locked = await tx.guidanceEnrollment.findUnique({

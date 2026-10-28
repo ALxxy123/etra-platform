@@ -1,4 +1,5 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { GuidanceAccessService } from '../core/guidance-access.service';
 import { parseGuidanceHolidays } from '@etra/validators';
 import { SettingsService } from '../../settings/settings.service';
 import { clockView, escalationThreshold } from '../inquiries/inquiry-rules';
@@ -26,6 +27,7 @@ export class GuidanceDashboardService {
   constructor(
     @Inject(GUIDANCE_DASHBOARD_REPOSITORY) private readonly repo: GuidanceDashboardRepository,
     private readonly settings: SettingsService,
+    @Optional() private readonly access?: GuidanceAccessService,
   ) {}
 
   async student(userId: string, enrollmentId: string) {
@@ -55,11 +57,14 @@ export class GuidanceDashboardService {
   async mentor(mentorUserId: string) {
     const now = new Date();
     const { from, to } = riyadhDayBounds(now);
-    const [students, sessionsToday, holidayList] = await Promise.all([
+    const [allStudents, allSessionsToday, holidayList] = await Promise.all([
       this.repo.mentorStudents(mentorUserId, now),
       this.repo.mentorSessions(mentorUserId, from, to),
       this.settings.get('guidance.sla.holidays'),
     ]);
+    const actor = { id: mentorUserId, role: 'MENTOR' };
+    const students = this.access ? await this.access.filterEnrollmentRows(actor, allStudents) : allStudents;
+    const sessionsToday = this.access ? await this.access.filterEnrollmentRows(actor, allSessionsToday) : allSessionsToday;
     const holidays = new Set(parseGuidanceHolidays(holidayList));
     /** أسئلة الطالب التي عند المرشد بعدّادها الآن — بساعات العمل والإجازات المسجّلة. */
     const inquiriesOf = (s: (typeof students)[number]) =>

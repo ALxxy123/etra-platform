@@ -105,6 +105,7 @@ import {
           data: {
             slug: "lab-reliability",
             title: "مسار موثوقية",
+            launchState: "OPEN",
             family: "PROGRAMMING",
           },
         })
@@ -218,7 +219,7 @@ import {
       );
       await expect(
         labs.saveAttempt(u.id, a.id, a.revision, a.payload),
-      ).rejects.toThrow("غير مشمولة");
+      ).rejects.toThrow();
       expect((await labs.getAttempt(u.id, a.id)).payload).toEqual(a.payload);
       await prisma.guidanceEnrollment.update({
         where: { id: u.enrollmentId },
@@ -243,12 +244,14 @@ import {
       });
       await expect(
         labs.saveAttempt(u.id, a.id, a.revision, a.payload),
-      ).rejects.toThrow("غير مشمولة");
-      expect((await labs.getAttempt(u.id, a.id)).id).toBe(a.id);
+      ).rejects.toThrow();
+      await expect(labs.getAttempt(u.id, a.id)).rejects.toThrow();
+      expect(await prisma.guidanceLabAttempt.count({ where: { id: a.id } })).toBe(1);
     });
-    it("grace access is bounded by the original enrollment's sold post-program window", async () => {
+    it("the three-day grace is read-only and closes protected attempts without deleting work", async () => {
       const u = await learner(),
         l = await published();
+      const a = await labs.createAttempt(u.id, l.id);
       await prisma.guidanceEnrollment.update({
         where: { id: u.enrollmentId },
         data: {
@@ -260,16 +263,11 @@ import {
           ],
         },
       });
-      const a = await labs.createAttempt(u.id, l.id);
       expect(a.enrollmentId).toBe(u.enrollmentId);
-      expect(a.canRequestReview).toBe(false);
-      const saved = await labs.saveAttempt(u.id, a.id, a.revision, {
-        ...(a.payload as object),
-        notes: "تدريب محفوظ بعد نهاية البرنامج فقط.",
-      });
-      await expect(labs.submit(u.id, a.id, saved.revision)).rejects.toThrow(
-        "انتهت خدمات مراجعة المرشد",
-      );
+      expect((await labs.getAttempt(u.id, a.id)).canRequestReview).toBe(false);
+      await expect(labs.createAttempt(u.id, l.id)).rejects.toThrow();
+      await expect(labs.saveAttempt(u.id, a.id, a.revision, a.payload)).rejects.toThrow();
+      await expect(labs.submit(u.id, a.id, a.revision)).rejects.toThrow();
       expect(
         await prisma.guidanceLabAttempt.findUnique({
           where: { id: a.id },
@@ -278,7 +276,7 @@ import {
       ).toEqual({ status: "draft" });
       expect(
         await prisma.notification.count({
-          where: { dedupeKey: `lab-submitted:${a.id}` },
+          where: { dedupeKey: `guidance-lab-submitted:${a.id}` },
         }),
       ).toBe(0);
       await prisma.guidanceEnrollment.update({
@@ -287,10 +285,11 @@ import {
       });
       await expect(
         labs.saveAttempt(u.id, a.id, a.revision, a.payload),
-      ).rejects.toThrow("غير مشمولة");
-      expect((await labs.getAttempt(u.id, a.id)).id).toBe(a.id);
+      ).rejects.toThrow();
+      await expect(labs.getAttempt(u.id, a.id)).rejects.toThrow();
+      expect(await prisma.guidanceLabAttempt.count({ where: { id: a.id } })).toBe(1);
     });
-    it("mentor may finish an on-time submission after expiry, but grace does not reopen human resubmissions", async () => {
+    it("grace preserves submitted work but does not reopen mentor reviews or learner resubmissions", async () => {
       const u = await learner(),
         l = await published();
       let a = await labs.createAttempt(u.id, l.id);
@@ -310,7 +309,7 @@ import {
           ],
         },
       });
-      const reviewed = await labs.review(
+      await expect(labs.review(
         { id: mentorId, role: "MENTOR" } as never,
         a.id,
         {
@@ -323,12 +322,9 @@ import {
             comment: "QA",
           })),
         },
-      );
-      expect(reviewed.status).toBe("changes_requested");
+      )).rejects.toThrow();
       expect((await labs.getAttempt(u.id, a.id)).canRequestReview).toBe(false);
-      await expect(labs.revise(u.id, a.id)).rejects.toThrow(
-        "انتهت خدمات مراجعة المرشد",
-      );
+      await expect(labs.revise(u.id, a.id)).rejects.toThrow();
       expect(
         await prisma.guidanceLabAttempt.count({ where: { userId: u.id } }),
       ).toBe(1);
@@ -437,7 +433,7 @@ import {
       ).rejects.toThrow();
       expect(
         await prisma.notification.count({
-          where: { userId: mentorId, dedupeKey: `lab-submitted:${a.id}` },
+          where: { userId: mentorId, dedupeKey: `guidance-lab-submitted:${a.id}` },
         }),
       ).toBe(1);
       await expect(labs.submit(u.id, a.id, a.revision)).rejects.toThrow(

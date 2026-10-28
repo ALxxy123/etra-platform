@@ -4,6 +4,7 @@ import {
   HttpStatus,
   Inject,
   Injectable,
+  Optional,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -15,6 +16,7 @@ import type {
   StartGuidanceAssessmentInput,
 } from '@etra/validators';
 import { SettingsService } from '../../settings/settings.service';
+import { GuidanceAccessService } from '../core/guidance-access.service';
 import {
   GUIDANCE_ASSESSMENT_REPOSITORY,
   type AttemptRecord,
@@ -45,6 +47,7 @@ export class GuidanceAssessmentService {
     @Inject(GUIDANCE_ASSESSMENT_REPOSITORY)
     private readonly repo: GuidanceAssessmentRepository,
     private readonly settings: SettingsService,
+    @Optional() private readonly access?: GuidanceAccessService,
   ) {}
 
   // ─────────────────────────────── الطالب ───────────────────────────────
@@ -70,6 +73,7 @@ export class GuidanceAssessmentService {
     if (input.trackSlug) {
       track = await this.repo.publishedTrackContext(input.trackSlug);
       if (!track) throw new UnprocessableEntityException('المسار المختار غير متاح');
+      await this.access?.assertTrack({ id: userId, role: 'STUDENT' }, track.trackId, { write: true });
       questions = await this.skillQuestions(track, seen);
     } else {
       questions = selectExplorationQuestions(await this.repo.activeExplorationQuestions(), seen);
@@ -96,7 +100,7 @@ export class GuidanceAssessmentService {
 
   async current(userId: string) {
     const attempt = await this.repo.findInProgress(userId);
-    return attempt ? this.view(attempt) : null;
+    return attempt && await this.attemptVisible(attempt) ? this.view(attempt) : null;
   }
 
   async get(userId: string, attemptId: string) {
@@ -104,7 +108,9 @@ export class GuidanceAssessmentService {
   }
 
   async history(userId: string) {
-    const attempts = await this.repo.listAttempts(userId);
+    const all = await this.repo.listAttempts(userId);
+    const attempts = [];
+    for (const attempt of all) if (await this.attemptVisible(attempt)) attempts.push(attempt);
     return attempts.map((a) => ({
       id: a.id,
       status: a.status,
@@ -136,8 +142,9 @@ export class GuidanceAssessmentService {
 
     const track = await this.repo.publishedTrackContext(input.trackSlug);
     if (!track) throw new UnprocessableEntityException('المسار المختار غير متاح');
+    await this.access?.assertTrack({ id: userId, role: 'STUDENT' }, track.trackId, { write: true });
 
-    const published = await this.repo.publishedTracks();
+    const published = await this.permittedTracks(userId);
     const ranked = rankTracks(attempt.questions, attempt.answers, published.map((t) => t.slug));
     const recommended = ranked[0] ? published.find((t) => t.slug === ranked[0]!.slug) : undefined;
 
@@ -237,11 +244,28 @@ export class GuidanceAssessmentService {
   private async owned(userId: string, attemptId: string): Promise<AttemptRecord> {
     const attempt = await this.repo.findAttempt(attemptId);
     if (!attempt || attempt.userId !== userId) throw new NotFoundException('التقييم غير موجود');
+    if (!(await this.attemptVisible(attempt))) throw new NotFoundException('التقييم غير موجود');
     return attempt;
   }
 
+  private async attemptVisible(attempt: AttemptRecord): Promise<boolean> {
+    if (!this.access) return true;
+    const track = attempt.trackVersionId ? await this.repo.trackContextByVersion(attempt.trackVersionId) : null;
+    const trackId = track?.trackId ?? attempt.chosenTrackId;
+    if (!trackId) return this.access.isVisible({ id: attempt.userId, role: 'STUDENT' });
+    try { await this.access.assertTrack({ id: attempt.userId, role: 'STUDENT' }, trackId); return true; }
+    catch (error) { if (error instanceof NotFoundException) return false; throw error; }
+  }
+
+  private async permittedTracks(userId: string) {
+    const tracks = await this.repo.publishedTracks();
+    if (!this.access) return tracks;
+    const ids = await this.access.visibleTrackIds({ id: userId, role: 'STUDENT' });
+    return tracks.filter(track => ids.includes(track.id));
+  }
+
   private async skillQuestions(track: TrackContext, seen: string[]) {
-    const bank = await this.repo.activeSkillQuestions(track.skills.map((s) => s.skillId));
+    const bank = await this.repo.activeSkillQuestions(track.skills.map((s) => s.skillId), track.versionId);
     const questions = selectSkillQuestions(bank, track.skills, seen);
     if (questions.length === 0) {
       throw new UnprocessableEntityException('لا أسئلة تقييم لهذا المسار بعد');
@@ -269,7 +293,7 @@ export class GuidanceAssessmentService {
 
     let recommendation: { slug: string; title: string; score: number }[] = [];
     if (attempt.stage === 'EXPLORATION') {
-      const published = await this.repo.publishedTracks();
+      const published = await this.permittedTracks(attempt.userId);
       recommendation = rankTracks(attempt.questions, attempt.answers, published.map((t) => t.slug)).map((r) => ({
         ...r,
         title: published.find((t) => t.slug === r.slug)!.title,
