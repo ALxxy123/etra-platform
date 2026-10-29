@@ -126,6 +126,50 @@ async function publish(admin, versionId) {
   for (const action of ['SUBMIT', 'APPROVE', 'PUBLISH']) await api(admin, 'POST', `/guidance/admin/versions/${versionId}/transition`, { action }, 200);
 }
 async function mentorThroughUi(admin, mentor, main) {
+  // Cold navigation must style the shared picker without ever visiting grants.
+  await prisma.user.update({ where: { id: mentor.id }, data: { avatarUrl: `data:image/png;base64,${png.toString('base64')}` } });
+  for (const width of [390, 768, 1440]) {
+    const cold = await open(admin, '/admin/guidance/mentors', width);
+    await cold.page.getByRole('button', { name: 'ضمّ مرشد', exact: true }).click();
+    const picker = cold.page.locator('.account-picker');
+    await picker.getByRole('searchbox').fill(mentor.email);
+    await cold.page.waitForFunction(() => document.querySelectorAll('.account-picker [role="radio"]').length === 1);
+    const candidate = picker.getByRole('radio').filter({ hasText: mentor.email });
+    await candidate.waitFor();
+    const image = candidate.locator('img');
+    await image.waitFor();
+    const imageBox = await image.boundingBox();
+    assert.ok(imageBox && imageBox.width <= 40 && imageBox.height <= 40, `cold mentor avatar must stay40px at${width}`);
+    assert.equal(await candidate.evaluate(element => getComputedStyle(element).display), 'grid');
+    assert.equal(await picker.locator('.account-picker__list').evaluate(element => getComputedStyle(element).overflowY), 'auto');
+    assert.ok(await cold.page.getByRole('button', { name: 'حفظ الملف', exact: true }).isDisabled());
+    await candidate.focus();
+    await cold.page.keyboard.press('Home');
+    await cold.page.waitForFunction(() => document.querySelector('.account-picker [role="radio"]')?.getAttribute('aria-checked') === 'true');
+    assert.equal(await candidate.getAttribute('aria-checked'), 'true');
+    await picker.getByRole('searchbox').fill(`no-match-${run}`);
+    await picker.getByText('لا حساب يطابق هذا البحث', { exact: true }).waitFor();
+    await picker.getByRole('status').filter({ hasText: mentor.fullName }).waitFor();
+    await picker.getByRole('searchbox').fill(mentor.email);
+    await candidate.waitFor();
+    const trackSearch = cold.page.getByLabel('تصفية المسارات', { exact: true });
+    if (await trackSearch.count()) {
+      await trackSearch.fill(`missing-track-${run}`);
+      await cold.page.getByText('لا يوجد مسار يطابق البحث.', { exact: true }).waitFor();
+      await trackSearch.fill(`مسار تجربة خاصة ${run} a`);
+    }
+    await cold.page.getByLabel(`مسار تجربة خاصة ${run} a`, { exact: true }).check();
+    assert.ok(await cold.page.getByRole('button', { name: 'حفظ الملف', exact: true }).isEnabled());
+    assert.equal(await cold.page.locator('.guidance-mentor-form__tracks').evaluate(element => getComputedStyle(element).overflowY), 'auto');
+    await capture(cold.page, `cold-mentor-picker-${width}`);
+    await cold.page.locator('.guidance-mentor-form').screenshot({ path: `${out}/mentor-form-${width}.png` });
+    result.captures.push(`mentor-form-${width}`);
+    await cold.page.reload({ waitUntil: 'networkidle' });
+    await cold.page.getByRole('button', { name: 'ضمّ مرشد', exact: true }).click();
+    assert.equal(await cold.page.locator('.account-picker').evaluate(element => getComputedStyle(element).display), 'grid');
+    await cold.context.close();
+  }
+  check('Cold mentor navigation/reload stays styled at390/768/1440, large avatars remain40px, keyboard selection and no-result filtering preserve the chosen account');
   const screen = await open(admin, '/admin/guidance/mentors');
   await screen.page.getByRole('button', { name: 'ضمّ مرشد', exact: true }).click();
   // Mentor accounts are listed at once; filtering only narrows the ready list.

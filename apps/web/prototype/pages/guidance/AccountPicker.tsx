@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { Check, Search } from 'lucide-react'
 import { DashboardResourceState } from '../../components/ResourceState/ResourceState'
 import { useBackendResource } from '../../lib/useBackendResource'
+import './account-picker.css'
 
 export interface PickerAccount {
   id: string
@@ -29,6 +30,7 @@ export function AccountPicker<T extends PickerAccount>({ label, hint, path, valu
   const id = useId()
   const [query, setQuery] = useState('')
   const [search, setSearch] = useState('')
+  const [selection, setSelection] = useState<T | null>(null)
   useEffect(() => {
     const timer = setTimeout(() => setSearch(query.trim()), 250)
     return () => clearTimeout(timer)
@@ -39,7 +41,8 @@ export function AccountPicker<T extends PickerAccount>({ label, hint, path, valu
     isEmpty: (rows) => rows.length === 0,
     errorMessage: 'تعذّر تحميل الحسابات.',
   })
-  const selected = accounts.status === 'success' ? accounts.data.find((row) => row.id === value) : undefined
+  const selected = (accounts.status === 'success' ? accounts.data.find((row) => row.id === value) : undefined)
+    ?? (selection?.id === value ? selection : undefined)
 
   return (
     <div className="account-picker">
@@ -62,7 +65,7 @@ export function AccountPicker<T extends PickerAccount>({ label, hint, path, valu
         {(rows) => (
           <>
             <div className="account-picker__list" role="radiogroup" aria-labelledby={`${id}-label`}>
-              {rows.map((row) => {
+              {rows.map((row, index) => {
                 const checked = row.id === value
                 const status = tag?.(row) ?? null
                 return (
@@ -71,12 +74,25 @@ export function AccountPicker<T extends PickerAccount>({ label, hint, path, valu
                     type="button"
                     role="radio"
                     aria-checked={checked}
+                    tabIndex={checked || (!rows.some(account => account.id === value) && index === 0) ? 0 : -1}
                     className={`account-picker__item${checked ? ' is-selected' : ''}`}
-                    onClick={() => onChange(checked ? null : row)}
+                    onClick={() => { setSelection(checked ? null : row); onChange(checked ? null : row) }}
+                    onKeyDown={(event) => {
+                      const direction = event.key === 'ArrowDown' || event.key === 'ArrowLeft' ? 1
+                        : event.key === 'ArrowUp' || event.key === 'ArrowRight' ? -1 : 0
+                      if (!direction && event.key !== 'Home' && event.key !== 'End') return
+                      event.preventDefault()
+                      const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : (index + direction + rows.length) % rows.length
+                      const next = rows[nextIndex]
+                      if (!next) return
+                      setSelection(next); onChange(next)
+                      const group = event.currentTarget.closest('[role="radiogroup"]')
+                      group?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[nextIndex]?.focus()
+                    }}
                     disabled={disabled}
                   >
                     <span className="account-picker__avatar" aria-hidden>
-                      {row.avatarUrl ? <img src={row.avatarUrl} alt="" loading="lazy" /> : (row.fullName.trim()[0] ?? '؟')}
+                      {row.avatarUrl ? <img src={row.avatarUrl} alt="" loading="lazy" width={40} height={40} /> : (row.fullName.trim()[0] ?? '؟')}
                     </span>
                     <span className="account-picker__text">
                       <bdi className="account-picker__name">{row.fullName}</bdi>
