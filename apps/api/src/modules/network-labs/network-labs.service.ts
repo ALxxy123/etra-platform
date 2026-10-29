@@ -180,13 +180,22 @@ export class NetworkLabsService {
       where: { id, userId, preview: !!staff },
     });
     if (!row) throw new NotFoundException("المحاولة غير موجودة");
-    await this.access(userId, row.courseId);
-    if (row.trackId) {
+    // Author previews are owned staff work, not free student attempts. Running
+    // the student visibility gate first prevented an admin/author from issuing
+    // any command on an unpublished track without buying a learner enrollment.
+    if (staff) {
+      if (staff.id !== userId || !row.trackId)
+        throw new NotFoundException("المحاولة غير موجودة");
       if (!this.studio || !(await this.guidance?.isAvailable()))
         throw new ForbiddenException("إرشاد الشبكات غير متاح");
-      if (staff) await this.studio.authorizeTrack(staff, row.trackId);
-      else
+      await this.studio.authorizeTrack(staff, row.trackId);
+    } else {
+      await this.access(userId, row.courseId);
+      if (row.trackId) {
+        if (!this.studio || !(await this.guidance?.isAvailable()))
+          throw new ForbiddenException("إرشاد الشبكات غير متاح");
         await this.studio.studentAccess(userId, row.trackId, row.enrollmentId, undefined, writable);
+      }
     }
     return { row, attempt: row.payload as unknown as Attempt };
   }

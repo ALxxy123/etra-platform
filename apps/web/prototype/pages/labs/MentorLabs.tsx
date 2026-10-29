@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { Button } from "../../components/Button/Button";
+import "./lab-admin-setup.css";
 import { DraftRecovery, useLabDraft } from "./useLabDraft";
 import { Pagination, type LabPage } from "./Pagination";
 import { useLabConfirm } from "./LabConfirm";
@@ -51,90 +53,79 @@ type ReviewCard = {
   labVersion: number;
   trackId?: string;
 };
-function AssignmentPanel({ onSaved }: { onSaved: () => void }) {
-  const [options, setOptions] = useState<{
-      tracks: Track[];
-      mentors: { id: string; fullName: string }[];
-      assignments: { trackId: string; mentorId: string }[];
-    }>({ tracks: [], mentors: [], assignments: [] }),
-    [trackId, setTrackId] = useState(""),
-    [mentorId, setMentorId] = useState(""),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  const load = () =>
-    backendGet<typeof options>("/guidance-labs/studio/assignment-options")
-      .then(setOptions)
-      .catch((e) => setError(backendErrorMessage(e, "تعذر تحميل الإسناد")));
-  useEffect(() => {
-    void load();
+type AssignmentOptions = {
+  tracks: Track[];
+  mentors: { id: string; fullName: string }[];
+  assignments: { trackId: string; mentorId: string }[];
+};
+function AssignmentPanel({ currentTrackId, disabled, onBusyChange, onSaved }: {
+  currentTrackId: string;
+  disabled: boolean;
+  onBusyChange: (busy: boolean) => void;
+  onSaved: (trackId: string) => void;
+}) {
+  const [options, setOptions] = useState<AssignmentOptions>({ tracks: [], mentors: [], assignments: [] });
+  const [trackId, setTrackId] = useState(currentTrackId);
+  const [mentorId, setMentorId] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const request = useRef(0);
+  const saving = useRef(false);
+  const load = useCallback(async () => {
+    const id = ++request.current;
+    setLoading(true);
+    setError("");
+    try {
+      const next = await backendGet<AssignmentOptions>("/guidance-labs/studio/assignment-options");
+      if (id === request.current) setOptions(next);
+    } catch (e) {
+      if (id === request.current) setError(backendErrorMessage(e, "تعذر تحميل خيارات إسناد التأليف."));
+    } finally {
+      if (id === request.current) setLoading(false);
+    }
   }, []);
+  useEffect(() => { void load(); return () => { request.current++; }; }, [load]);
+  useEffect(() => { setTrackId(currentTrackId); }, [currentTrackId]);
   useEffect(() => {
-    setMentorId(
-      options.assignments.find((a) => a.trackId === trackId)?.mentorId ?? "",
-    );
+    setMentorId(options.assignments.find((a) => a.trackId === trackId)?.mentorId ?? "");
   }, [trackId, options]);
+  if (loading) return <section className="gl-card"><p role="status">جارٍ تحميل خيارات إسناد التأليف…</p></section>;
+  if (error && !options.tracks.length) return <section className="gl-card"><p className="gl-error" role="alert">{error}</p><Button variant="secondary" onClick={() => void load()}>أعد تحميل خيارات الإسناد</Button></section>;
+  if (!options.tracks.length) return null;
   return (
     <section className="gl-card">
-      <h2>إسناد تأليف لابات المسار</h2>
-      <p className="gl-note">
-        الإسناد هنا لتأليف محتوى المسار. يراجع تسليم الطالب مرشده المعيّن في
-        اشتراك الإرشاد، وتنتقل المراجعة معه عند تغيير المرشد. الشبكات لها إسناد
-        تأليف مستقل.
-      </p>
-      <div className="gl-grid">
-        <label>
-          المسار
-          <select value={trackId} onChange={(e) => setTrackId(e.target.value)}>
+      <h2>إسناد تأليف اللابات إلى مرشد</h2>
+      <p className="gl-note">يمكنك إعداد اللابات بصفتك أدمن مباشرةً، أو إسناد تأليف محتوى المسار إلى مرشد. مراجعة تسليم الطالب تبقى لمرشده المعيّن في اشتراك الإرشاد. للشبكات إسناد تأليف مستقل.</p>
+      {!options.mentors.length && <p className="gl-note">لا يوجد مرشد متاح للإسناد حاليًا. يمكنك متابعة التأليف بنفسك، أو <Link to="/admin/guidance/mentors">تجهيز حسابات المرشدين</Link>.</p>}
+      {disabled && <p className="gl-note">أكمل العملية الحالية واحفظ أي تعديلات قبل تغيير إسناد التأليف.</p>}
+      <fieldset className="gl-admin-assignment" disabled={disabled || busy}>
+        <legend className="visually-hidden">إسناد تأليف لابات المسار</legend>
+        <div className="gl-grid">
+          <label>المسار<select value={trackId} onChange={(e) => setTrackId(e.target.value)}>
             <option value="">اختر المسار</option>
-            {options.tracks.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.title} · {FAMILY_LABELS[t.family]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          المرشد
-          <select
-            value={mentorId}
-            onChange={(e) => setMentorId(e.target.value)}
-          >
+            {options.tracks.map((t) => <option key={t.id} value={t.id}>{t.title} · {FAMILY_LABELS[t.family]}</option>)}
+          </select></label>
+          <label>المرشد<select value={mentorId} onChange={(e) => setMentorId(e.target.value)}>
             <option value="">دون إسناد / سحب الإسناد</option>
-            {options.mentors.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.fullName}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          className="gl-primary"
-          disabled={!trackId || busy}
-          onClick={async () => {
-            setBusy(true);
-            setError("");
+            {options.mentors.map((m) => <option key={m.id} value={m.id}>{m.fullName}</option>)}
+          </select></label>
+          <Button disabled={!trackId || busy || disabled} onClick={async () => {
+            if (saving.current || !trackId) return;
+            const selected = trackId;
+            const mentor = mentorId || null;
+            saving.current = true;
+            setBusy(true); onBusyChange(true); setError("");
             try {
-              await backendPut(
-                `/guidance-labs/studio/tracks/${trackId}/assignment`,
-                { mentorId: mentorId || null },
-              );
+              await backendPut(`/guidance-labs/studio/tracks/${selected}/assignment`, { mentorId: mentor });
               await load();
-              onSaved();
-            } catch (e) {
-              setError(backendErrorMessage(e, "تعذر الإسناد"));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          حفظ الإسناد
-        </button>
-      </div>
-      {error && (
-        <p className="gl-error" role="alert">
-          {error}
-        </p>
-      )}
+              onSaved(selected);
+            } catch (e) { setError(backendErrorMessage(e, "تعذر حفظ إسناد التأليف.")); }
+            finally { saving.current = false; setBusy(false); onBusyChange(false); }
+          }}>{busy ? "جارٍ حفظ الإسناد…" : "حفظ الإسناد"}</Button>
+        </div>
+      </fieldset>
+      {error && <p className="gl-error" role="alert">{error}</p>}
     </section>
   );
 }
@@ -324,10 +315,13 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
     [audits, setAudits] = useState<
       { id: string; action: string; createdAt: string }[]
     >([]),
-    [busy, setBusy] = useState(false),
+    [operationBusy, setBusy] = useState(false),
+    [assignmentBusy, setAssignmentBusy] = useState(false),
     [loading, setLoading] = useState(true),
+    [accessError, setAccessError] = useState(""),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
+  const busy = operationBusy || assignmentBusy;
   const draft = useLabDraft<LabDefinition>(
     "mentor",
     async (id, revision, value) => {
@@ -393,36 +387,50 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
       })
       .catch((e) => setError(backendErrorMessage(e, "تعذر فتح التسليم")));
   }, [params, tracks, trackId]);
+  const accessRequest = useRef(0);
+  const hadAuthorAccess = useRef(false);
+  const rowsRequest = useRef(0);
+  const currentTrack = useRef(trackId);
+  currentTrack.current = trackId;
   const access = async () => {
-    const a = await backendGet<{ tracks: Track[] }>(
-      "/guidance-labs/studio/access",
-    );
-    setTracks(a.tracks);
-    setTrackId((current) =>
-      (current === "all" && params.get("panel") === "reviews") ||
-      a.tracks.some((t) => t.id === current)
-        ? current
-        : (a.tracks[0]?.id ?? ""),
-    );
-    if (!a.tracks.some((t) => t.canAuthor)) setPanel("reviews");
-    if (a.tracks.some((t) => t.canAuthor))
-      setTemplates(
-        await backendGet<Template[]>("/guidance-labs/studio/templates"),
+    const request = ++accessRequest.current;
+    setLoading(true);
+    setAccessError("");
+    try {
+      const a = await backendGet<{ tracks: Track[] }>("/guidance-labs/studio/access");
+      const nextTemplates = a.tracks.some((t) => t.canAuthor)
+        ? await backendGet<Template[]>("/guidance-labs/studio/templates") : [];
+      if (request !== accessRequest.current) return;
+      setTracks(a.tracks);
+      setTemplates(nextTemplates);
+      setTrackId((current) =>
+        (current === "all" && params.get("panel") === "reviews") || a.tracks.some((t) => t.id === current)
+          ? current : (a.tracks[0]?.id ?? ""),
       );
+      const canAuthor = a.tracks.some((t) => t.canAuthor);
+      if (!canAuthor) setPanel("reviews");
+      else if (!hadAuthorAccess.current && params.get("panel") !== "reviews") setPanel("labs");
+      hadAuthorAccess.current = canAuthor;
+    } catch (e) {
+      if (request === accessRequest.current) setAccessError(backendErrorMessage(e, "تعذر تحميل مساحة اللابات."));
+    } finally {
+      if (request === accessRequest.current) setLoading(false);
+    }
   };
   useEffect(() => {
-    void access()
-      .catch((e) => setError(backendErrorMessage(e, "تعذر تحميل المساحة")))
-      .finally(() => setLoading(false));
+    void access();
+    return () => { accessRequest.current++; rowsRequest.current++; };
   }, []);
   const reload = async () => {
-    if (!trackId || !tracks.some((t) => t.id === trackId && t.canAuthor))
-      return;
-    setRows(
-      await backendGet<LabRow[]>(
-        `/guidance-labs/studio/tracks/${trackId}/labs`,
-      ),
-    );
+    if (!trackId || !tracks.some((t) => t.id === trackId && t.canAuthor)) return;
+    const selected = trackId;
+    const request = ++rowsRequest.current;
+    try {
+      const next = await backendGet<LabRow[]>(`/guidance-labs/studio/tracks/${selected}/labs`);
+      if (request === rowsRequest.current && currentTrack.current === selected) setRows(next);
+    } catch (e) {
+      if (request === rowsRequest.current && currentTrack.current === selected) throw e;
+    }
   };
   const track = tracks.find((t) => t.id === trackId),
     available = templates.filter(
@@ -434,6 +442,10 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
     selectedTemplate =
       available.find((t) => t.id === templateId) ?? available[0];
   useEffect(() => {
+    rowsRequest.current++;
+    reviewRequest.current++;
+    setError("");
+    setRows([]);
     setRow(undefined);
     draft.session.close();
     setReview(undefined);
@@ -535,11 +547,12 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
           </button>
         </div>
       </header>
-      {admin && (
-        <AssignmentPanel
-          onSaved={() => {
+      {admin && !loading && !accessError && tracks.length > 0 && (
+        <AssignmentPanel currentTrackId={trackId} disabled={dirty || busy} onBusyChange={setAssignmentBusy}
+          onSaved={(selected) => {
+            setTrackId(selected);
             void access();
-            setNotice("حُفظ إسناد المسار.");
+            setNotice("حُفظ إسناد المسار. يمكنك متابعة تأليف لاباته أدناه.");
           }}
         />
       )}
@@ -554,14 +567,27 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
         </p>
       )}
       {loading ? (
-        <p role="status">جارٍ التحقق من الإسناد…</p>
+        <p role="status">جارٍ تحميل مسارات اللابات…</p>
+      ) : accessError ? (
+        <section className="gl-card gl-admin-setup">
+          <h2>تعذر فتح مساحة اللابات</h2>
+          <p className="gl-error" role="alert">{accessError}</p>
+          <Button variant="secondary" onClick={() => void access()}>أعد تحميل مساحة اللابات</Button>
+          {admin && <Button variant="ghost" to="/admin/guidance/overview">لوحة تجهيز الإرشاد</Button>}
+        </section>
       ) : !tracks.length ? (
         <section className="gl-empty">
-          <h2>بانتظار إسناد مسار إرشاد</h2>
-          <p>
-            تظهر مراجعات طلابك بعد تعيينك مرشدًا لهم. ويحتاج تأليف لابات المسار
-            إلى إسناد مستقل من الإدارة. الشبكات لها مساحتها المستقلة.
-          </p>
+          <h2>{admin ? "جهّز أول مسار للابات" : "بانتظار إسناد مسار إرشاد"}</h2>
+          {admin ? <>
+            <p>لا توجد مسارات مناسبة لهذه المساحة بعد. أضف مسارًا وحدد نوع تدريبه، ثم ابدأ من قالب لاب. تستطيع التأليف مباشرةً دون إسناد نفسك كمرشد.</p>
+            <ol className="gl-admin-steps"><li>أنشئ مسار إرشاد وحدد نوع التدريب واللابات.</li><li>اختر المسار هنا وأنشئ لابًا من القوالب المتاحة.</li><li>جرّب نسخة الطالب وراجع الجاهزية، ثم انشر اللاب للحسابات المخوّلة.</li></ol>
+            <div className="gl-tools gl-admin-setup-actions">
+              <Button to="/admin/guidance?new=1&family=PROGRAMMING&from=labs">إنشاء مسار للابات</Button>
+              <Button variant="secondary" to="/admin/guidance">إدارة المسارات والمجالات</Button>
+              <Button variant="ghost" onClick={() => void access()}>تحديث المسارات</Button>
+            </div>
+            <p className="gl-note">إنشاء مسار أو نشر لاب لا يفتح بيع الإرشاد أو الوصول العام. لمختبرات الشبكات مساحة مستقلة.</p>
+          </> : <p>تظهر مراجعات طلابك بعد تعيينك مرشدًا لهم. ويحتاج تأليف لابات المسار إلى إسناد مستقل من الإدارة. الشبكات لها مساحتها المستقلة.</p>}
           <Link
             to={
               admin
@@ -583,7 +609,7 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
                 onChange={(e) => setTrackId(e.target.value)}
               >
                 {panel === "reviews" && (
-                  <option value="all">كل المسارات المسندة إليّ</option>
+                  <option value="all">{admin ? "كل المسارات" : "كل المسارات المسندة إليّ"}</option>
                 )}
                 {tracks
                   .filter((t) => panel === "reviews" || t.canAuthor)
@@ -597,6 +623,7 @@ export function GuidanceLabStudio({ admin = false }: { admin?: boolean }) {
             {panel !== "reviews" ? (
               <>
                 <h3>قوالب البداية</h3>
+                {!available.length && <p className="gl-note">لا توجد قوالب متاحة لنوع تدريب هذا المسار حاليًا. راجع نوع التدريب في الكتالوج أو حدّث المسارات للمحاولة مجددًا.</p>}
                 <label>
                   اختر نموذجًا
                   <select
