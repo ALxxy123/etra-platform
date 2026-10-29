@@ -235,11 +235,12 @@ export function enrollmentStatusLabel(status: GuidanceEnrollmentStatus): string 
 }
 
 /** ما يعنيه الوضع للطالب — بلا وعد بموعد لا يعرفه الخادم (AC-03). */
-export function enrollmentStatusNote(e: Pick<MyEnrollment, 'status' | 'cancelReason'>): string {
+export function enrollmentStatusNote(e: Pick<MyEnrollment, 'status' | 'cancelReason' | 'accessOrigin'>): string {
   switch (e.status) {
     case 'PENDING_PAYMENT':
       return 'لم يكتمل الدفع بعد. المقعد محجوز لك مدة قصيرة، ثم يعود متاحاً لغيرك.'
     case 'PENDING_MATCH':
+      if (e.accessOrigin === 'INTERNAL_GRANT') return 'منحتك الإدارة وصولًا تجريبيًا بالمدة المحددة. نعيّن لك مرشدًا؛ لا توجد دفعة مالية لهذا الوصول.'
       return 'دفعتك مؤكدة. نعيّن لك مرشداً الآن، ولا تبدأ مدة باقتك قبل اعتماد خطتك — فلا يضيع من وقتك شيء في الانتظار.'
     case 'DIAGNOSIS':
       return 'مرحلة التشخيص: يراجع مرشدك تقريرك ويحدّد معك التحدي الأساسي قبل اعتماد الخطة.'

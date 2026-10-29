@@ -8,6 +8,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { uploadEvidenceThroughUi } from './guidance-evidence-browser-checks.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const require = createRequire(new URL('../apps/api/package.json', import.meta.url));
@@ -198,6 +199,13 @@ async function mentorThroughUi(admin, mentor, main) {
 async function authorAndPublishThroughUi(admin, mentor, main) {
   const author = await open(mentor, `/mentor/guidance/content/versions/${main.versionId}`);
   await author.page.locator('#requirements').fill(`محتوى أعده المرشد من الواجهة ${run}\nحاسوب وأدوات اختبار محلية`);
+  await author.page.getByRole('link', { name: 'صفحة المسار', exact: true }).click();
+  const unsaved = author.page.getByRole('dialog', { name: 'تعديلات غير محفوظة', exact: true });
+  await unsaved.waitFor();
+  await unsaved.getByRole('button', { name: 'إلغاء والبقاء', exact: true }).click();
+  assert.equal(await author.page.locator('#requirements').inputValue(), `محتوى أعده المرشد من الواجهة ${run}\nحاسوب وأدوات اختبار محلية`);
+  assert.ok(author.page.url().endsWith(`/versions/${main.versionId}`));
+  check('Unsaved curriculum navigation opened the ETRA dialog and cancelling retained the author draft on the same version');
   await author.page.locator('#change-note').fill(`تحرير المرشد التجريبي ${run} — لا منهج تجاري معتمد`);
   await author.page.getByRole('button', { name: 'حفظ الإصدار', exact: true }).click();
   await author.page.getByRole('button', { name: 'حفظ الإصدار', exact: true }).waitFor();
@@ -208,8 +216,8 @@ async function authorAndPublishThroughUi(admin, mentor, main) {
   const reviewer = await open(admin, `/admin/guidance/versions/${main.versionId}`);
   await reviewer.page.getByRole('button', { name: 'اعتماد', exact: true }).click();
   await reviewer.page.getByRole('button', { name: 'نشر', exact: true }).waitFor();
-  reviewer.page.once('dialog', dialog => dialog.accept());
   await reviewer.page.getByRole('button', { name: 'نشر', exact: true }).click();
+  await reviewer.page.getByRole('dialog', { name: 'نشر إصدار المحتوى', exact: true }).getByRole('button', { name: 'انشر الإصدار', exact: true }).click();
   await reviewer.page.getByText('منشور', { exact: true }).first().waitFor();
   await capture(reviewer.page, 'admin-content-published-private-1440'); await reviewer.context.close();
   assert.equal((await prisma.guidanceTrack.findUniqueOrThrow({ where: { id: main.trackId } })).launchState, 'PREPARATION');
@@ -225,8 +233,7 @@ async function planFixture(enrollmentId, versionId, mentor, mentorProfile, admin
 }
 async function submitFileThroughUi(actor, path, label, fileName, captureName) {
   const screen = await open(actor, path, 390);
-  await screen.page.locator('#ev-file-0').setInputFiles({ name: fileName, mimeType: 'image/png', buffer: png });
-  await screen.page.getByText(fileName, { exact: true }).waitFor();
+  await uploadEvidenceThroughUi(screen.page, { fileName, bytes: png });
   await screen.page.getByLabel('ملاحظة للمرشد (اختيارية)', { exact: true }).fill(`دليل QA اصطناعي ${run} — ${fileName} — ليس عمل طالب حقيقي`);
   const submitted = screen.page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/submissions'));
   await screen.page.getByRole('button', { name: label, exact: true }).click();
@@ -389,6 +396,19 @@ try {
 
   await prisma.guidanceEnrollment.update({ where: { id: grant.enrollmentId }, data: { status: 'ACTIVE' } });
   const learning = await planFixture(grant.enrollmentId, main.versionId, mentor, mentorProfile, admin);
+  const dashboard = await open(learner, '/student/guidance', 390);
+  let failNext = true;
+  const dashboardPattern = `**/guidance/enrollments/${grant.enrollmentId}/dashboard`;
+  await dashboard.page.route(dashboardPattern, route => {
+    if (!failNext) return route.fallback();
+    failNext = false;
+    return route.fulfill({ status: 503, json: { message: 'Synthetic temporary dashboard failure' } });
+  });
+  await dashboard.page.reload({ waitUntil: 'networkidle' });
+  await dashboard.page.getByRole('button', { name: 'أعد تحميل الخطوة التالية', exact: true }).click();
+  await dashboard.page.locator('.guidance-dashboard__next').waitFor();
+  await capture(dashboard.page, 'student-next-action-recovered-390'); await dashboard.context.close();
+  check('A temporary next-step failure showed an actionable retry and recovered without losing enrollment navigation');
   await api(learner, 'GET', `/guidance/tracks/qa-private-${run}-b`, undefined, 404);
   for (const width of [390, 768, 1440]) {
     const s = await open(learner, `/student/guidance/${grant.enrollmentId}/milestones/${learning.stage.id}`, width);
@@ -439,6 +459,12 @@ try {
   await requestCard.getByRole('button', { name: 'حفظ القرار', exact: true }).click();
   await requestCard.getByText('الخدمات متوقفة، والمدة المتبقية محفوظة.', { exact: false }).waitFor();
   await capture(review.page, 'admin-freeze-approval-1440');
+  const paused = await open(paid, '/student/guidance', 390);
+  await paused.page.getByText('اشتراكك مجمّد. المدة المتبقية والتقدم محفوظان، ويعود المحتوى والخدمات بعد استئناف الاشتراك من الإدارة.', { exact: true }).waitFor();
+  assert.equal(await paused.page.locator(`a[href="/student/guidance/${paidEnrollment.id}/milestones"]`).count(), 0);
+  assert.equal(await paused.page.locator(`a[href="/student/guidance/${paidEnrollment.id}/plan"]`).count(), 0);
+  assert.equal(await paused.page.locator(`a[href="/student/guidance/${paidEnrollment.id}/subscription"]`).count(), 1);
+  await capture(paused.page, 'paused-student-next-step-390'); await paused.context.close();
   const frozen = await prisma.guidanceEnrollment.findUniqueOrThrow({ where: { id: paidEnrollment.id } }); assert.equal(frozen.status, 'PAUSED');
   assert.equal(await prisma.guidancePlan.count({ where: { id: paidLearning.plan.id } }), 1);
   await requestCard.getByRole('button', { name: 'استئناف المدة المتبقية', exact: true }).click();
@@ -462,7 +488,21 @@ try {
   const active = await open(learner, `/student/guidance/${grant.enrollmentId}/milestones/${learning.stage.id}`, 1440);
   await active.page.getByRole('button', { name: 'عرض المحتوى', exact: true }).first().click();
   await active.page.getByRole('img', { name: `learner-${run}.png`, exact: true }).waitFor();
-  await api(admin, 'POST', `/guidance/admin/access-grants/${grant.id}/revoke`, { reason: 'سحب تجربة متصفح مع حفظ الأعمال' });
+  const revoke = await open(admin, '/admin/guidance/access', 390);
+  const grantRow = revoke.page.locator('section.guidance-access__item').filter({ hasText: learner.email });
+  await grantRow.getByLabel('سبب التمديد أو السحب', { exact: true }).fill('سحب تجربة متصفح مع حفظ الأعمال');
+  await grantRow.getByRole('button', { name: 'سحب الوصول', exact: true }).click();
+  const confirmation = revoke.page.getByRole('dialog', { name: 'سحب الوصول الخاص', exact: true });
+  await confirmation.waitFor();
+  await revoke.page.keyboard.press('Escape');
+  assert.equal((await prisma.guidanceAccessGrant.findUniqueOrThrow({ where: { id: grant.id } })).status, 'ACTIVE');
+  await grantRow.getByRole('button', { name: 'سحب الوصول', exact: true }).click();
+  await capture(revoke.page, 'grant-revoke-confirmation-390');
+  const revoked = revoke.page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith(`/access-grants/${grant.id}/revoke`));
+  await confirmation.getByRole('button', { name: 'نعم، اسحب الوصول', exact: true }).click();
+  assert.equal((await revoked).status(), 201);
+  await revoke.context.close();
+  check('Grant revocation required an ETRA confirmation, Escape kept access active, and explicit confirmation revoked the exact grant');
   await active.page.getByRole('img', { name: `learner-${run}.png`, exact: true }).waitFor({ state: 'detached', timeout: 25_000 });
   const bytes = await fetch(`${origin}/api/guidance/content-assets/${asset.id}?enrollmentId=${grant.enrollmentId}`, { headers: { authorization: `Bearer ${token(learner)}` } }); assert.equal(bytes.status, 404);
   await capture(active.page, 'revoked-live-preview-1440'); await active.context.close();

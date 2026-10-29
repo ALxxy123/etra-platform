@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   GUIDANCE_PACKAGE_TIERS,
   GUIDANCE_PACKAGE_TIER_LABELS,
@@ -31,6 +31,7 @@ import {
 } from '../../lib/guidancePlans'
 import { useBackendResource } from '../../lib/useBackendResource'
 import './admin-guidance.css'
+import { useGuidanceConfirmation, useGuidanceNavigationGuard } from './GuidanceConfirmation'
 
 /**
  * باقات الإرشاد للأدمن: الباقة هويّة، وسعرها واستحقاقاتها في إصدار. المنشور
@@ -45,9 +46,22 @@ const VERSION_LABEL = { DRAFT: 'مسودة', PUBLISHED: 'منشور', RETIRED: '
 
 export function AdminGuidancePackagesPage() {
   const [tab, setTab] = useState<Tab>('packages')
+  const [draftState, setDraftState] = useState({ dirty: false, busy: false })
+  const draftRef = useRef(draftState)
+  const { confirm, dialog } = useGuidanceConfirmation()
+  const changeDraftState = useCallback((state: { dirty: boolean; busy: boolean }) => {
+    draftRef.current = state
+    setDraftState(state)
+  }, [])
+  useGuidanceNavigationGuard(draftState.dirty || draftState.busy, confirm)
+  async function discardDraft() {
+    if (draftRef.current.busy) return false
+    return !draftRef.current.dirty || confirm({ title: 'تعديلات الباقة غير محفوظة', message: 'احفظ تعديلات هذه المسودة قبل المغادرة، أو تجاهلها للمتابعة.', confirmLabel: 'تجاهل التعديلات وتابع', danger: true })
+  }
   return (
     <Container>
       <div className="guidance-admin">
+        {dialog}
         <PageHeader
           title="باقات الإرشاد والاشتراكات"
           subtitle="الأسعار والاستحقاقات بإصدارات، وسعة المسارات وقائمة الانتظار، واشتراكات الطلاب."
@@ -66,13 +80,14 @@ export function AdminGuidancePackagesPage() {
               aria-selected={tab === key}
               variant={tab === key ? 'primary' : 'secondary'}
               size="sm"
-              onClick={() => setTab(key)}
+              disabled={draftState.busy}
+              onClick={async () => { if (key !== tab && await discardDraft()) { changeDraftState({ dirty: false, busy: false }); setTab(key) } }}
             >
               {label}
             </Button>
           ))}
         </div>
-        {tab === 'packages' ? <PackagesTab /> : tab === 'capacity' ? <CapacityTab /> : <EnrollmentsTab />}
+        {tab === 'packages' ? <PackagesTab discardDraft={discardDraft} onDraftState={changeDraftState} /> : tab === 'capacity' ? <CapacityTab /> : <EnrollmentsTab />}
       </div>
     </Container>
   )
@@ -80,7 +95,7 @@ export function AdminGuidancePackagesPage() {
 
 // ─────────────────────────────── الباقات ───────────────────────────────
 
-function PackagesTab() {
+function PackagesTab({ discardDraft, onDraftState }: { discardDraft: () => Promise<boolean>; onDraftState: (state: { dirty: boolean; busy: boolean }) => void }) {
   const packages = useBackendResource<AdminPackage[]>({
     path: '/guidance/admin/packages',
     initial: NO_PACKAGES,
@@ -119,11 +134,13 @@ function PackagesTab() {
       setNotice('أُنشئت الباقة. أنشئ مسودتها الأولى لتحدّد السعر والاستحقاقات.')
     }, 'تعذّر إنشاء الباقة.')
 
-  const newDraft = (pkg: AdminPackage) =>
-    run(async () => {
+  const newDraft = async (pkg: AdminPackage) => {
+    if (!(await discardDraft())) return
+    await run(async () => {
       const draft = await backendPost<AdminPackageVersion>(`/guidance/admin/packages/${pkg.id}/versions`, {})
       setEditing({ ...draft, issues: [] })
     }, 'تعذّر إنشاء المسودة.')
+  }
 
   const archive = (pkg: AdminPackage) => {
     const reason = window.prompt(`سبب أرشفة ${pkg.name}؟ تختفي من البيع، ويبقى ما بيع منها كما هو.`)
@@ -141,8 +158,11 @@ function PackagesTab() {
 
       {editing ? (
         <VersionEditor
+          key={editing.id}
           version={editing}
-          onClose={() => setEditing(null)}
+          onDraftState={onDraftState}
+          onClose={() => { onDraftState({ dirty: false, busy: false }); setEditing(null) }}
+          onRequestClose={async () => { if (await discardDraft()) { onDraftState({ dirty: false, busy: false }); setEditing(null) } }}
           onChanged={(message) => {
             setNotice(message)
             packages.retry()
@@ -206,7 +226,7 @@ function PackagesTab() {
                       </span>
                       <div className="guidance-editor__row-actions">
                         {v.status === 'DRAFT' && !pkg.archivedAt ? (
-                          <Button size="sm" variant="secondary" onClick={() => setEditing(v)}>تحرير المسودة</Button>
+                          <Button size="sm" variant="secondary" disabled={busy} onClick={async () => { if (editing?.id !== v.id && await discardDraft()) setEditing(v) }}>تحرير المسودة</Button>
                         ) : null}
                       </div>
                     </div>
@@ -234,10 +254,14 @@ function PackagesTab() {
 function VersionEditor({
   version,
   onClose,
+  onRequestClose,
+  onDraftState,
   onChanged,
 }: {
   version: AdminPackageVersion
   onClose: () => void
+  onRequestClose: () => void
+  onDraftState: (state: { dirty: boolean; busy: boolean }) => void
   onChanged: (message: string) => void
 }) {
   const [price, setPrice] = useState(String(version.price))
@@ -254,6 +278,8 @@ function VersionEditor({
   const [issues, setIssues] = useState<string[]>(version.issues)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const { confirm, dialog } = useGuidanceConfirmation()
+  const saving = useRef(false)
 
   const setValue = (key: string, value: number) =>
     setRows((current) => current.map((r) => (r.key === key ? { ...r, value: Math.max(0, Math.min(r.max, value || 0)) } : r)))
@@ -270,24 +296,32 @@ function VersionEditor({
     outcome,
     entitlements: entitlementPayload(rows),
   })
+  const fingerprint = JSON.stringify(content())
+  const [savedFingerprint, setSavedFingerprint] = useState(fingerprint)
+  useEffect(() => { onDraftState({ dirty: fingerprint !== savedFingerprint, busy }) }, [fingerprint, savedFingerprint, busy, onDraftState])
 
   async function save(): Promise<boolean> {
+    if (saving.current) return false
+    saving.current = true
     setBusy(true)
     setError(null)
     try {
       await backendPut(`/guidance/admin/package-versions/${version.id}`, content())
+      setSavedFingerprint(fingerprint)
       return true
     } catch (err) {
       setError(backendErrorMessage(err, 'تعذّر الحفظ.'))
       return false
     } finally {
+      saving.current = false
       setBusy(false)
     }
   }
 
   async function publish() {
+    if (saving.current || !(await confirm({ title: 'نشر إصدار الباقة', message: 'نشر الإصدار يُقاعد المنشور السابق. إتاحة الاشتراك تتبع حالة إطلاق كل مسار وصلاحيات الوصول إليه. سيُحفظ هذا الإصدار ثم يُنشر.', confirmLabel: 'احفظ وانشر الإصدار' }))) return
     if (!(await save())) return
-    if (!window.confirm('نشر الإصدار يُقاعد المنشور السابق. إتاحة الاشتراك تتبع حالة إطلاق كل مسار وصلاحيات الوصول إليه. متابعة؟')) return
+    saving.current = true
     setBusy(true)
     try {
       await backendPost(`/guidance/admin/package-versions/${version.id}/publish`, {})
@@ -297,15 +331,17 @@ function VersionEditor({
       if (err instanceof BackendError && err.issues.length > 0) setIssues(err.issues)
       setError(backendErrorMessage(err, 'تعذّر النشر.'))
     } finally {
+      saving.current = false
       setBusy(false)
     }
   }
 
   return (
     <Card className="guidance-editor__section">
+      {dialog}
       <div className="guidance-editor__section-head">
         <h2>تحرير مسودة الإصدار {version.version.toLocaleString('ar-SA')}</h2>
-        <Button size="sm" variant="ghost" onClick={onClose}>إغلاق</Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={onRequestClose}>إغلاق</Button>
       </div>
       {error ? <p className="guidance-admin__alert" role="alert">{error}</p> : null}
       {issues.length > 0 ? (
@@ -314,6 +350,7 @@ function VersionEditor({
           <ul>{issues.map((i) => <li key={i}>{i}</li>)}</ul>
         </div>
       ) : null}
+      <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: 'grid', gap: 16 }}>
       <div className="guidance-admin__grid">
         <InputField id="ver-price" label="السعر الأساسي (ريال)" type="number" min={1} value={price} onChange={(e) => setPrice(e.target.value)} />
         <SelectField id="ver-billing" label="دورة الاشتراك" value={billingModel} onChange={(e) => setBillingModel(e.target.value as GuidanceBillingModel)}>
@@ -430,6 +467,7 @@ function VersionEditor({
         </Button>
         <Button variant="primary" disabled={busy} onClick={publish}>حفظ ونشر</Button>
       </div>
+      </fieldset>
     </Card>
   )
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import {
   GUIDANCE_SKILL_LEVEL_MAX,
@@ -11,6 +11,7 @@ import { Card } from '../../components/Card/Card'
 import { Container } from '../../components/Container/Container'
 import { InputField, SelectField, TextAreaField } from '../../components/InputField/InputField'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
+import { useGuidanceConfirmation, useGuidanceNavigationGuard } from './GuidanceConfirmation'
 import { DashboardResourceState } from '../../components/ResourceState/ResourceState'
 import { BackendError, backendErrorMessage, backendPost, backendPut } from '../../lib/backendClient'
 import {
@@ -108,12 +109,8 @@ function Editor({
   const [notice, setNotice] = useState<string | null>(null)
   const [reason, setReason] = useState('')
 
-  useEffect(() => {
-    if (!dirty) return
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty])
+  const { confirm, dialog } = useGuidanceConfirmation()
+  useGuidanceNavigationGuard(dirty || busy, confirm)
 
   const skillName = useMemo(() => new Map(skills.map((s) => [s.id, s.name])), [skills])
   const versionSkills = content.skills.map((s) => ({ id: s.skillId, name: skillName.get(s.skillId) ?? s.skillId }))
@@ -168,7 +165,7 @@ function Editor({
       setError('اكتب السبب في الحقل أعلاه قبل هذا الإجراء.')
       return
     }
-    if (view.action === 'PUBLISH' && !window.confirm('نشر هذا الإصدار يُوقف الإصدار المنشور الحالي إن وُجد. متابعة؟')) {
+    if (view.action === 'PUBLISH' && !await confirm({ title: 'نشر إصدار المحتوى', message: 'سيحل هذا الإصدار محل الإصدار المنشور الحالي. لا يفتح نشر المحتوى البيع أو الوصول العام تلقائيًا.', confirmLabel: 'انشر الإصدار' })) {
       return
     }
     setBusy(true)
@@ -193,6 +190,7 @@ function Editor({
 
   return (
     <div className="guidance-editor">
+      {dialog}
       <PageHeader
         title={`الإصدار ${detail.version}`}
         subtitle="حرّر المحتوى كاملاً ثم احفظ. الإرسال للمراجعة والاعتماد والنشر تُطبَّق على المحفوظ."

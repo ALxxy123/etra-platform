@@ -18,6 +18,7 @@ import {
 } from '../../lib/guidancePlans'
 import { useBackendResource } from '../../lib/useBackendResource'
 import { EnrollmentNextAction } from './guidanceDashboard'
+import { enrollmentContentAvailable } from '../../lib/guidanceAccessView'
 import './admin-guidance.css'
 
 /**
@@ -63,7 +64,7 @@ export function StudentGuidancePage() {
       <div className="guidance-admin">
         <PageHeader
           title="إرشادي"
-          subtitle="اشتراكاتك في إرشاد إترا ورصيد باقتك. الإرشاد منتج مستقل عن المعسكرات."
+          subtitle="خطوتك التالية، وخطتك، ومواعيدك مع مرشدك في مكان واحد."
           actions={<Button variant="secondary" to="/guidance/plans">الباقات</Button>}
         />
         {error ? <p className="guidance-admin__alert" role="alert">{error}</p> : null}
@@ -84,9 +85,10 @@ export function StudentGuidancePage() {
                     <Badge tone={TONE[e.status]}>{enrollmentStatusLabel(e.status)}</Badge>
                   </div>
                   <p className="guidance-admin__muted">{enrollmentStatusNote(e)}</p>
-                  {['PENDING_MATCH', 'DIAGNOSIS', 'ACTIVE', 'PAUSED', 'COMPLETED', 'EXPIRED'].includes(e.status) ? <EnrollmentNextAction enrollmentId={e.id} /> : null}
+                  {enrollmentContentAvailable(e) ? <EnrollmentNextAction enrollmentId={e.id} /> : null}
+                  {e.status === 'PAUSED' && <p className="guidance-admin__notice" role="status">اشتراكك مجمّد. المدة المتبقية والتقدم محفوظان، ويعود المحتوى والخدمات بعد استئناف الاشتراك من الإدارة.</p>}
                   {e.mentor ? <p>مرشدك: {e.mentor.fullName.trim().split(/\s+/)[0]}</p> : null}
-                  {['PENDING_MATCH', 'DIAGNOSIS', 'ACTIVE', 'PAUSED', 'COMPLETED'].includes(e.status) ? (
+                  {enrollmentContentAvailable(e) ? (
                     <div className="guidance-admin__actions">
                       <Button size="sm" variant="secondary" to={`/student/guidance/${e.id}`}>
                         جلساتي مع المرشد
@@ -96,12 +98,12 @@ export function StudentGuidancePage() {
                           خطتي والتحدي الأساسي
                         </Button>
                       ) : null}
-                      {['ACTIVE', 'PAUSED', 'COMPLETED'].includes(e.status) ? (
+                      {['ACTIVE', 'EXPIRED', 'COMPLETED'].includes(e.status) ? (
                         <Button size="sm" variant="secondary" to={`/student/guidance/${e.id}/milestones`}>
                           مراحلي
                         </Button>
                       ) : null}
-                      {['ACTIVE', 'PAUSED', 'COMPLETED'].includes(e.status) ? (
+                      {['ACTIVE', 'EXPIRED', 'COMPLETED'].includes(e.status) ? (
                         <Button size="sm" variant="secondary" to={`/student/guidance/${e.id}/project`}>
                           مشروعي النهائي
                         </Button>

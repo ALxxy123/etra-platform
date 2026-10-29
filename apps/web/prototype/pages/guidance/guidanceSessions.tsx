@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import {
   GUIDANCE_SESSION_PURPOSE_LABELS,
@@ -12,6 +12,7 @@ import { Card } from '../../components/Card/Card'
 import { Container } from '../../components/Container/Container'
 import { InputField, SelectField, TextAreaField } from '../../components/InputField/InputField'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
+import { Modal } from '../../components/Modal/Modal'
 import { DashboardResourceState } from '../../components/ResourceState/ResourceState'
 import { backendErrorMessage, backendGet, backendPost } from '../../lib/backendClient'
 import type { BriefView } from '../../lib/guidanceAssessment'
@@ -29,6 +30,7 @@ import {
 } from '../../lib/guidanceSessions'
 import { useBackendResource } from '../../lib/useBackendResource'
 import { BriefSummary } from './BriefSummary'
+import { useGuidanceConfirmation, useGuidanceNavigationGuard } from './GuidanceConfirmation'
 import './admin-guidance.css'
 
 /**
@@ -305,8 +307,28 @@ export function MentorGuidanceSessionsPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const { confirm, dialog } = useGuidanceConfirmation()
+  const detailRequest = useRef(0)
+  const panelState = useRef({ dirty: false, saving: false })
+  const [detailDirty, setDetailDirty] = useState(false)
+  const [panelSaving, setPanelSaving] = useState(false)
+  const [loadingDetail, setLoadingDetail] = useState<string | null>(null)
+  const [detailFailure, setDetailFailure] = useState<{ id: string; message: string } | null>(null)
+  const [cancelRequest, setCancelRequest] = useState<{ slotId: string; sessionId?: string; booked: boolean } | null>(null)
+  const [cancelReason, setCancelReason] = useState('')
+  const [cancelError, setCancelError] = useState<string | null>(null)
+  useGuidanceNavigationGuard(detailDirty || panelSaving, confirm)
+  useEffect(() => () => { detailRequest.current++ }, [])
+
+  function changeDirty(dirty: boolean) { panelState.current.dirty = dirty; setDetailDirty(dirty) }
+  function changeSaving(saving: boolean) { panelState.current.saving = saving; setPanelSaving(saving) }
+  function discardDraft() {
+    return !panelState.current.dirty || confirm({ title: 'مسودة نتيجة الجلسة', message: 'كتبت نتيجة لم تُحفظ لهذه الجلسة. ابقَ لحفظها، أو تجاهل المسودة قبل إغلاق الجلسة أو فتح طالب آخر.', confirmLabel: 'تجاهل المسودة وتابع', danger: true })
+  }
 
   async function create() {
+    if (busy) return
+    setNotice(null)
     const parsed = parseSlotTimes(date, times)
     if (!parsed.ok) return setError(parsed.error)
     setBusy(true)
@@ -327,27 +349,60 @@ export function MentorGuidanceSessionsPage() {
     }
   }
 
-  async function cancelSlot(slotId: string, booked: boolean) {
-    const reason = window.prompt(booked ? 'سبب الإلغاء؟ يُبلَّغ الطالب ويعود رصيد الجلسة له.' : 'سبب إلغاء الموعد؟')
-    if (!reason?.trim()) return
+  async function cancelSlot() {
+    if (!cancelRequest || busy || panelState.current.saving) return
+    const selected = cancelRequest
+    const reason = cancelReason.trim()
+    if (reason.length < 3) return
+    setBusy(true)
     setError(null)
+    setNotice(null)
+    setCancelError(null)
     try {
-      await backendPost(`/guidance/mentor/slots/${slotId}/cancel`, { reason })
+      await backendPost(`/guidance/mentor/slots/${selected.slotId}/cancel`, { reason })
       setNotice('أُلغي الموعد.')
-      setDetail(null)
+      if (selected.sessionId && (detail?.id === selected.sessionId || loadingDetail === selected.sessionId)) {
+        detailRequest.current++
+        setDetail(null)
+        setLoadingDetail(null)
+        setDetailFailure(null)
+        changeDirty(false)
+      }
+      setCancelRequest(null)
+      setCancelReason('')
       view.retry()
     } catch (err) {
-      setError(backendErrorMessage(err, 'تعذّر الإلغاء.'))
-    }
+      setCancelError(backendErrorMessage(err, 'تعذّر الإلغاء.'))
+    } finally { setBusy(false) }
   }
 
-  async function openDetail(sessionId: string) {
+  async function openDetail(sessionId: string, afterSave = false) {
+    if (!afterSave && (busy || panelState.current.saving)) return
+    const current = ++detailRequest.current
+    if (!afterSave && !(await discardDraft())) return
+    if (current !== detailRequest.current) return
+    changeDirty(false)
+    setDetail(null)
+    setLoadingDetail(sessionId)
+    setDetailFailure(null)
     setError(null)
+    if (!afterSave) setNotice(null)
     try {
-      setDetail(await backendGet<SessionDetailView>(`/guidance/mentor/sessions/${sessionId}`))
+      const next = await backendGet<SessionDetailView>(`/guidance/mentor/sessions/${sessionId}`)
+      if (current === detailRequest.current) setDetail(next)
     } catch (err) {
-      setError(backendErrorMessage(err, 'تعذّر تحميل الجلسة.'))
-    }
+      if (current === detailRequest.current) setDetailFailure({ id: sessionId, message: backendErrorMessage(err, 'تعذّر تحميل الجلسة.') })
+    } finally { if (current === detailRequest.current) setLoadingDetail(null) }
+  }
+
+  async function closeDetail() {
+    if (panelState.current.saving) return
+    const current = ++detailRequest.current
+    if (!(await discardDraft()) || current !== detailRequest.current) return
+    setDetail(null)
+    setLoadingDetail(null)
+    setDetailFailure(null)
+    changeDirty(false)
   }
 
   return (
@@ -359,20 +414,31 @@ export function MentorGuidanceSessionsPage() {
         />
         {error ? <p className="guidance-admin__alert" role="alert">{error}</p> : null}
         {notice && !error ? <p className="guidance-admin__notice" role="status">{notice}</p> : null}
+        {dialog}
+        <Modal open={cancelRequest !== null} title="إلغاء موعد الإرشاد" onClose={() => { if (!busy) setCancelRequest(null) }} footer={<>
+          <Button variant="secondary" disabled={busy} onClick={() => setCancelRequest(null)}>تراجع</Button>
+          <Button variant="danger" disabled={busy || cancelReason.trim().length < 3} onClick={() => void cancelSlot()}>{busy ? 'جارٍ الإلغاء…' : 'تأكيد إلغاء الموعد'}</Button>
+        </>}>
+          <p>{cancelRequest?.booked ? 'يُلغى حجز الطالب ويُبلَّغ بالإلغاء ويعود رصيد الجلسة له.' : 'يُحذف هذا الموعد من المواعيد المتاحة للحجز.'}</p>
+          {cancelRequest?.sessionId === detail?.id && detailDirty ? <p>ستُغلق مسودة نتيجة هذه الجلسة بعد الإلغاء ولن تُحفظ.</p> : null}
+          <TextAreaField id="mentor-cancel-slot-reason" label="سبب إلغاء الموعد" value={cancelReason} onChange={event => setCancelReason(event.target.value)} minLength={3} maxLength={1000} disabled={busy} />
+          {cancelError ? <p className="guidance-admin__alert" role="alert">{cancelError}</p> : null}
+        </Modal>
 
         <Card className="guidance-admin__form">
           <h2 style={{ margin: 0, fontSize: 17 }}>فتح مواعيد جديدة</h2>
           <div className="guidance-admin__grid">
-            <InputField id="ss-date" label="التاريخ" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            <InputField id="ss-date" label="التاريخ" type="date" value={date} onChange={(e) => setDate(e.target.value)} disabled={busy} />
             <InputField
               id="ss-times"
               label="الأوقات بتوقيت الرياض"
               hint="مفصولة بفاصلة: 18:00، 19:00"
               dir="ltr"
               value={times}
+              disabled={busy}
               onChange={(e) => setTimes(e.target.value)}
             />
-            <SelectField id="ss-minutes" label="المدة" value={minutes} onChange={(e) => setMinutes(e.target.value)}>
+            <SelectField id="ss-minutes" label="المدة" value={minutes} onChange={(e) => setMinutes(e.target.value)} disabled={busy}>
               <option value="30">٣٠ دقيقة</option>
               <option value="45">٤٥ دقيقة</option>
               <option value="60">٦٠ دقيقة</option>
@@ -383,6 +449,7 @@ export function MentorGuidanceSessionsPage() {
               dir="ltr"
               placeholder="https://meet.google.com/…"
               value={meetingUrl}
+              disabled={busy}
               onChange={(e) => setMeetingUrl(e.target.value)}
             />
           </div>
@@ -394,14 +461,19 @@ export function MentorGuidanceSessionsPage() {
           </div>
         </Card>
 
+        {loadingDetail ? <Card><p role="status">جارٍ تحميل تفاصيل الجلسة…</p><Button variant="ghost" onClick={() => void closeDetail()}>إغلاق</Button></Card> : null}
+        {detailFailure ? <Card><p className="guidance-admin__alert" role="alert">{detailFailure.message}</p><Button variant="secondary" onClick={() => void openDetail(detailFailure.id)}>إعادة تحميل الجلسة</Button></Card> : null}
         {detail ? (
           <SessionPanel
+            key={detail.id}
             detail={detail}
-            onClose={() => setDetail(null)}
+            onClose={() => void closeDetail()}
+            onDirtyChange={changeDirty}
+            onSavingChange={changeSaving}
             onSaved={(message) => {
               setNotice(message)
               view.retry()
-              void openDetail(detail.id)
+              void openDetail(detail.id, true)
             }}
           />
         ) : null}
@@ -438,12 +510,12 @@ export function MentorGuidanceSessionsPage() {
                           </span>
                           <div className="guidance-editor__row-actions">
                             {slot.session ? (
-                              <Button size="sm" variant="secondary" onClick={() => openDetail(slot.session!.id)}>
+                              <Button size="sm" variant="secondary" disabled={busy || panelSaving} onClick={() => void openDetail(slot.session!.id)}>
                                 التفاصيل
                               </Button>
                             ) : null}
                             {!slot.cancelledAt && future && (!slot.session || slot.session.status === 'BOOKED') ? (
-                              <Button size="sm" variant="ghost" onClick={() => cancelSlot(slot.id, Boolean(slot.session))}>
+                              <Button size="sm" variant="ghost" disabled={busy || panelSaving} onClick={() => { setCancelRequest({ slotId: slot.id, sessionId: slot.session?.id, booked: Boolean(slot.session) }); setCancelReason(''); setCancelError(null) }}>
                                 إلغاء
                               </Button>
                             ) : null}
@@ -466,10 +538,14 @@ function SessionPanel({
   detail,
   onClose,
   onSaved,
+  onDirtyChange,
+  onSavingChange,
 }: {
   detail: SessionDetailView
   onClose: () => void
   onSaved: (message: string) => void
+  onDirtyChange: (dirty: boolean) => void
+  onSavingChange: (saving: boolean) => void
 }) {
   const [outcome, setOutcome] = useState<'COMPLETED' | 'STUDENT_NO_SHOW'>('COMPLETED')
   const [summary, setSummary] = useState('')
@@ -477,10 +553,21 @@ function SessionPanel({
   const [internalNotes, setInternalNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const open = outcomeOpen(outcome, detail.startAt, detail.graceMinutes)
+  const saving = useRef(false)
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const update = () => setNow(Date.now())
+    const timer = window.setInterval(update, 1000)
+    window.addEventListener('focus', update)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', update) }
+  }, [])
+  const open = outcomeOpen(outcome, detail.startAt, detail.graceMinutes, now)
 
   async function save() {
+    if (saving.current || !open || detail.status !== 'BOOKED') return
+    saving.current = true
     setBusy(true)
+    onSavingChange(true)
     setError(null)
     try {
       await backendPost(
@@ -489,11 +576,14 @@ function SessionPanel({
           ? { outcome, summary, nextSteps, ...(internalNotes.trim() ? { internalNotes } : {}) }
           : { outcome, ...(internalNotes.trim() ? { internalNotes } : {}) },
       )
+      onDirtyChange(false)
       onSaved(outcome === 'COMPLETED' ? 'سُجّل الملخّص ووصل للطالب.' : 'سُجّل غياب الطالب.')
     } catch (err) {
       setError(backendErrorMessage(err, 'تعذّر الحفظ.'))
     } finally {
       setBusy(false)
+      saving.current = false
+      onSavingChange(false)
     }
   }
 
@@ -503,7 +593,7 @@ function SessionPanel({
         <h2>
           {detail.student.fullName} · {GUIDANCE_SESSION_PURPOSE_LABELS[detail.purpose]}
         </h2>
-        <Button size="sm" variant="ghost" onClick={onClose}>إغلاق</Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={onClose}>إغلاق</Button>
       </div>
       {error ? <p className="guidance-admin__alert" role="alert">{error}</p> : null}
       <p className="guidance-admin__muted">
@@ -528,29 +618,29 @@ function SessionPanel({
       ) : null}
 
       {detail.status === 'BOOKED' ? (
-        <fieldset className="guidance-editor__nested">
+        <fieldset className="guidance-editor__nested" disabled={busy}>
           <legend style={{ fontWeight: 800 }}>نتيجة الجلسة</legend>
           <div className="guidance-editor__checks">
             <label>
-              <input type="radio" name="session-outcome" checked={outcome === 'COMPLETED'} onChange={() => setOutcome('COMPLETED')} />
+              <input type="radio" name="session-outcome" checked={outcome === 'COMPLETED'} onChange={() => { setOutcome('COMPLETED'); setNow(Date.now()); onDirtyChange(true) }} />
               اكتملت
             </label>
             <label>
-              <input type="radio" name="session-outcome" checked={outcome === 'STUDENT_NO_SHOW'} onChange={() => setOutcome('STUDENT_NO_SHOW')} />
+              <input type="radio" name="session-outcome" checked={outcome === 'STUDENT_NO_SHOW'} onChange={() => { setOutcome('STUDENT_NO_SHOW'); setNow(Date.now()); onDirtyChange(true) }} />
               لم يحضر الطالب
             </label>
           </div>
           {outcome === 'COMPLETED' ? (
             <>
-              <TextAreaField id="so-summary" label="الملخّص (يراه الطالب)" value={summary} onChange={(e) => setSummary(e.target.value)} />
-              <TextAreaField id="so-next" label="الخطوة التالية (يراها الطالب)" value={nextSteps} onChange={(e) => setNextSteps(e.target.value)} />
+              <TextAreaField id="so-summary" label="الملخّص (يراه الطالب)" value={summary} onChange={(e) => { setSummary(e.target.value); onDirtyChange(true) }} />
+              <TextAreaField id="so-next" label="الخطوة التالية (يراها الطالب)" value={nextSteps} onChange={(e) => { setNextSteps(e.target.value); onDirtyChange(true) }} />
             </>
           ) : null}
           <TextAreaField
             id="so-internal"
             label="ملاحظات داخلية (لا يراها الطالب)"
             value={internalNotes}
-            onChange={(e) => setInternalNotes(e.target.value)}
+            onChange={(e) => { setInternalNotes(e.target.value); onDirtyChange(true) }}
           />
           {!open ? (
             <p className="guidance-admin__muted">

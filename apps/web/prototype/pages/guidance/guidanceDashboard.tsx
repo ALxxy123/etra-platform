@@ -42,6 +42,10 @@ export function EnrollmentNextAction({ enrollmentId }: { enrollmentId: string })
   })
   const d = dashboard.data
   if (dashboard.status === 'loading') return <p className="guidance-admin__muted" role="status">جارٍ تحميل إجرائك التالي…</p>
+  if (dashboard.status === 'error' && dashboard.errorStatus !== 404) return <div className="guidance-admin__alert" role="alert">
+    تعذّر تحميل خطوتك التالية. يمكنك إعادة المحاولة أو استخدام روابط اشتراكك أدناه.
+    <Button size="sm" variant="secondary" onClick={dashboard.retry}>أعد تحميل الخطوة التالية</Button>
+  </div>
   if (!d) return null
   const { next } = d
   return (
