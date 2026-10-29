@@ -155,9 +155,9 @@ export class GuidanceMentoringPrismaRepository implements GuidanceMentoringRepos
             }
           : {}),
       },
-      select: { id: true, fullName: true, email: true },
+      select: { id: true, fullName: true, email: true, avatarUrl: true },
       orderBy: { fullName: "asc" },
-      take: 20,
+      take: 60,
     });
   }
 

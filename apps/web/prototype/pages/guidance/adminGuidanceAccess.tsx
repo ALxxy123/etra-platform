@@ -7,10 +7,11 @@ import { InputField, SelectField, TextAreaField } from '../../components/InputFi
 import { DashboardResourceState } from '../../components/ResourceState/ResourceState'
 import { backendErrorMessage, backendPatch, backendPost, backendPut } from '../../lib/backendClient'
 import { useBackendResource } from '../../lib/useBackendResource'
+import { AccountPicker } from './AccountPicker'
 import './admin-guidance.css'
 import './guidance-access.css'
 
-type Candidate = { id: string; fullName: string; email: string }
+type Candidate = { id: string; fullName: string; email: string; avatarUrl?: string | null; activeGrants?: number }
 type LaunchState = 'PREPARATION' | 'PRIVATE' | 'OPEN' | 'ENROLLMENT_PAUSED'
 type Track = { id: string; title: string; launchState: LaunchState; emergencyDisabled: boolean; emergencyReason: string | null }
 type PackageVersion = { id: string; packageName: string; version: number; billingModel: string; tier: string }
@@ -19,18 +20,21 @@ type Grant = { id: string; userId: string; trackId: string; enrollmentId: string
 const LAUNCH_LABEL: Record<LaunchState, string> = { PREPARATION: 'تجهيز المحتوى', PRIVATE: 'تجربة خاصة', OPEN: 'متاح للاشتراك', ENROLLMENT_PAUSED: 'إيقاف الاشتراكات الجديدة' }
 const NO_OPTIONS: Options = { tracks: [], packageVersions: [] }
 const dateLabel = (value: string) => new Date(value).toLocaleString('ar-SA', { timeZone: 'Asia/Riyadh', dateStyle: 'medium', timeStyle: 'short' })
+/** `datetime-local` value in the admin's own time zone. */
+const localInput = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+const DURATIONS = [{ days: 7, label: 'أسبوع' }, { days: 14, label: 'أسبوعان' }, { days: 30, label: 'شهر' }, { days: 60, label: 'شهران' }]
+const accessWindow = (days: number) => { const start = new Date(); start.setSeconds(0, 0); return { startsAt: localInput(start), endsAt: localInput(new Date(start.getTime() + days * 86_400_000)) } }
 
 export function AdminGuidanceAccessPage() {
-  const [query, setQuery] = useState('')
-  const [search, setSearch] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID())
-  const [form, setForm] = useState({ userId: '', trackId: '', packageVersionId: '', startsAt: '', endsAt: '', reason: 'INTERNAL_TEST' })
+  const [student, setStudent] = useState<Candidate | null>(null)
+  const [form, setForm] = useState(() => ({ userId: '', trackId: '', packageVersionId: '', ...accessWindow(30), reason: 'تجربة داخلية لفريق إترا (INTERNAL_TEST)' }))
   const options = useBackendResource<Options>({ path: '/guidance/admin/access-grants/options', initial: NO_OPTIONS, isEmpty: () => false, errorMessage: 'تعذر تحميل إعدادات الوصول' })
   const grants = useBackendResource<Grant[]>({ path: '/guidance/admin/access-grants', initial: [], isEmpty: rows => rows.length === 0, errorMessage: 'تعذر تحميل المنح' })
-  const candidates = useBackendResource<Candidate[]>({ path: search ? `/guidance/admin/access-grants/candidates?q=${encodeURIComponent(search)}` : null, initial: [], isEmpty: rows => rows.length === 0, errorMessage: 'تعذر البحث عن الحساب' })
+  const [pickerKey, setPickerKey] = useState(0)
   async function perform(action: () => Promise<unknown>, success: string) {
     setBusy(true); setError(null); setNotice(null)
     try { await action(); setNotice(success); options.retry(); grants.retry() }
@@ -42,26 +46,49 @@ export function AdminGuidanceAccessPage() {
     void perform(async () => {
       await backendPost('/guidance/admin/access-grants', { ...form, startsAt: new Date(form.startsAt).toISOString(), endsAt: new Date(form.endsAt).toISOString(), requestKey })
       setRequestKey(crypto.randomUUID())
-    }, 'تم منح الوصول دون إنشاء دفعة أو فاتورة')
+      // Ready for the next account: same track, package and duration; the list reloads with fresh grant counts.
+      setForm(current => ({ ...current, userId: '' }))
+      setStudent(null)
+      setPickerKey(key => key + 1)
+    }, `تم منح ${student?.fullName ?? 'الحساب'} وصولاً تجريبياً دون إنشاء دفعة أو فاتورة`)
   }
   return <Container><div className="guidance-admin">
     <PageHeader title="الوصول الخاص وإطلاق المسارات" subtitle="حساب الطالب يحتفظ بدوره العادي. المنح تجربة مستقلة عن الإيرادات، ونشر المحتوى لا يفتح الاشتراكات تلقائيًا." />
     {error && <p className="guidance-admin__alert" role="alert">{error}</p>}
     {notice && <p className="guidance-admin__notice" role="status">{notice}</p>}
     <DashboardResourceState state={options} onRetry={options.retry} emptyTitle="لا توجد إعدادات">{data => <>
-      <Card><h2>منح حساب موجود</h2>
-        <form onSubmit={event => { event.preventDefault(); setSearch(query.trim()) }} className="guidance-access__search">
-          <InputField label="البحث بالاسم أو البريد" value={query} minLength={2} required onChange={event => setQuery(event.target.value)} />
-          <Button type="submit" variant="secondary">بحث عن الطالب</Button>
-        </form>
-        {search && <DashboardResourceState state={candidates} onRetry={candidates.retry} emptyTitle="لم نعثر على حساب طالب نشط">{rows => <SelectField label="الحساب المستهدف" value={form.userId} onChange={event => setForm({ ...form, userId: event.target.value })}><option value="">اختر حساب الطالب</option>{rows.map(row => <option key={row.id} value={row.id}>{row.fullName} — {row.email}</option>)}</SelectField>}</DashboardResourceState>}
+      <Card><h2>منح وصول تجريبي لطالب</h2>
+        <p>اختر الطالب من القائمة، ثم المسار والباقة والمدة. لا دفعة ولا فاتورة، ويبقى دور الحساب كما هو.</p>
         <form onSubmit={create} className="guidance-access__form">
-          <SelectField label="المسار الممنوح" required value={form.trackId} onChange={event => setForm({ ...form, trackId: event.target.value })}><option value="">اختر المسار</option>{data.tracks.filter(track => ['PRIVATE', 'OPEN'].includes(track.launchState) && !track.emergencyDisabled).map(track => <option key={track.id} value={track.id}>{track.title}</option>)}</SelectField>
-          <SelectField label="إصدار الباقة والاستحقاقات" required value={form.packageVersionId} onChange={event => setForm({ ...form, packageVersionId: event.target.value })}><option value="">اختر إصدار الباقة</option>{data.packageVersions.map(version => <option key={version.id} value={version.id}>{version.packageName} — الإصدار {version.version} — {version.billingModel === 'MONTHLY' ? 'شهري' : 'عقد سابق محدد المدة'}</option>)}</SelectField>
+          <h3 className="guidance-access__step"><b>١</b>الطالب</h3>
+          <AccountPicker<Candidate>
+            key={pickerKey}
+            label="حسابات الطلاب النشطة"
+            hint="تظهر كل الحسابات مباشرة؛ اكتب جزءاً من الاسم أو البريد لتضييق القائمة."
+            path="/guidance/admin/access-grants/candidates"
+            value={form.userId}
+            onChange={account => { setStudent(account); setForm(current => ({ ...current, userId: account?.id ?? '' })) }}
+            emptyTitle="لا حسابات طلاب نشطة بعد"
+            tag={account => (account.activeGrants ?? 0) > 0 ? { text: 'لديه وصول نشط', tone: 'info' } : null}
+            disabled={busy}
+          />
+          <h3 className="guidance-access__step"><b>٢</b>المسار والباقة</h3>
+          {(() => {
+            const grantable = data.tracks.filter(track => ['PRIVATE', 'OPEN'].includes(track.launchState) && !track.emergencyDisabled)
+            return grantable.length === 0
+              ? <p className="guidance-admin__alert" role="note">لا مسار متاح للمنح بعد. غيّر حالة مسار إلى «تجربة خاصة» من «حالة إطلاق كل مسار» أدناه.</p>
+              : <SelectField label="المسار الممنوح" required value={form.trackId} onChange={event => setForm({ ...form, trackId: event.target.value })}><option value="">اختر المسار</option>{grantable.map(track => <option key={track.id} value={track.id}>{track.title}</option>)}</SelectField>
+          })()}
+          <SelectField label="الباقة (تحدد الجلسات والاستحقاقات)" required value={form.packageVersionId} onChange={event => setForm({ ...form, packageVersionId: event.target.value })}><option value="">اختر الباقة</option>{data.packageVersions.map(version => <option key={version.id} value={version.id}>{version.packageName} — الإصدار {version.version} — {version.billingModel === 'MONTHLY' ? 'شهري' : 'عقد سابق محدد المدة'}</option>)}</SelectField>
+          <h3 className="guidance-access__step"><b>٣</b>المدة والسبب</h3>
+          <div className="guidance-access__durations" role="group" aria-label="مدة جاهزة تبدأ الآن">
+            <span>تبدأ الآن لمدة:</span>
+            {DURATIONS.map(option => <Button key={option.days} type="button" size="sm" variant="secondary" disabled={busy} onClick={() => setForm(current => ({ ...current, ...accessWindow(option.days) }))}>{option.label}</Button>)}
+          </div>
           <InputField label="بداية الوصول (بتوقيت جهازك)" type="datetime-local" required value={form.startsAt} onChange={event => setForm({ ...form, startsAt: event.target.value })} />
           <InputField label="نهاية الوصول (بتوقيت جهازك)" type="datetime-local" required min={form.startsAt} value={form.endsAt} onChange={event => setForm({ ...form, endsAt: event.target.value })} />
-          <TextAreaField label="سبب المنح" required minLength={3} maxLength={1000} value={form.reason} onChange={event => setForm({ ...form, reason: event.target.value })} />
-          <Button type="submit" disabled={busy || !form.userId}>منح الوصول التجريبي</Button>
+          <TextAreaField label="سبب المنح (يظهر في السجل)" required minLength={3} maxLength={1000} value={form.reason} onChange={event => setForm({ ...form, reason: event.target.value })} />
+          <Button type="submit" disabled={busy || !form.userId || !form.trackId || !form.packageVersionId}>{student ? `منح ${student.fullName} الوصول` : 'اختر طالباً أولاً'}</Button>
         </form>
       </Card>
       <Card><h2>حالة إطلاق كل مسار</h2><p>إيقاف الاشتراكات الجديدة يحفظ خدمة المشتركين الحاليين. الإيقاف الطارئ يسحب الوصول فورًا ويحتاج سببًا مسجلًا.</p>

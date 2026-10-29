@@ -99,9 +99,9 @@ try {
     await page.goto(`${origin}/admin/guidance/mentors`);
     await page.getByRole('heading', { name: 'مرشدو الإرشاد' }).waitFor();
     await page.getByRole('button', { name: 'ضمّ مرشد', exact: true }).click();
-    await page.getByLabel('ابحث عن حساب مرشد').fill(mentor.email);
-    await page.getByRole('button', { name: 'بحث', exact: true }).click();
-    await page.getByLabel('الحساب', { exact: true }).selectOption(mentor.id);
+    const picker = page.locator('.account-picker');
+    await picker.getByRole('searchbox').fill(mentor.email);
+    await picker.getByRole('radio').filter({ hasText: mentor.email }).click();
     await page.getByLabel('البرمجة').check();
     await page.getByLabel(track.title, { exact: true }).check();
     await page.getByLabel('أقصى عدد طلاب قائمين (١–٦٠)').fill('3');

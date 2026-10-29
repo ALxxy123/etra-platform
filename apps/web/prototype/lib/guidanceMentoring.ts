@@ -25,7 +25,7 @@ export type GuidanceMentor = {
   bio: string | null;
   eligibility: GuidanceMentorEligibility | null;
 };
-export type MentorCandidate = { id: string; fullName: string; email: string };
+export type MentorCandidate = { id: string; fullName: string; email: string; avatarUrl?: string | null };
 export type MatchingEnrollment = {
   enrollmentId: string;
   status: GuidanceEnrollmentStatus;
@@ -101,10 +101,6 @@ export function canAssign(
     }).success
   );
 }
-export const loadMentorCandidates = (query: string) =>
-  backendGet<MentorCandidate[]>(
-    `/guidance/admin/mentor-candidates?q=${encodeURIComponent(query)}`,
-  );
 export const createMentor = (input: CreateGuidanceMentorInput) =>
   backendPost<GuidanceMentor>("/guidance/admin/mentors", input);
 export const updateMentor = (id: string, input: UpdateGuidanceMentorInput) =>

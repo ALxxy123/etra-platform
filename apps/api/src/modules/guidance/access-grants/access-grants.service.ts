@@ -20,16 +20,21 @@ const lock = (tx: Tx, key: string) => tx.$executeRaw`SELECT pg_advisory_xact_loc
 export class GuidanceAccessGrantsService {
   constructor(private readonly prisma: PrismaService, private readonly ledger: GuidanceEntitlementLedger) {}
 
-  async candidates(query: string) {
+  /** Active students for the grant picker: listed without a query, narrowed by name or email. */
+  async candidates(query: string, now = new Date()) {
     const q = query.trim().slice(0, 200);
-    if (q.length < 2) return [];
-    return this.prisma.user.findMany({
+    const rows = await this.prisma.user.findMany({
       where: {
         role: 'STUDENT', status: 'ACTIVE', deletedAt: null,
-        OR: [{ email: { contains: q, mode: 'insensitive' } }, { fullName: { contains: q, mode: 'insensitive' } }],
+        ...(q ? { OR: [{ email: { contains: q, mode: 'insensitive' as const } }, { fullName: { contains: q, mode: 'insensitive' as const } }] } : {}),
       },
-      select: { id: true, fullName: true, email: true }, orderBy: { fullName: 'asc' }, take: 20,
+      select: {
+        id: true, fullName: true, email: true, avatarUrl: true,
+        _count: { select: { guidancePrivateGrants: { where: { status: 'ACTIVE', revokedAt: null, endsAt: { gt: now } } } } },
+      },
+      orderBy: { fullName: 'asc' }, take: 60,
     });
+    return rows.map(({ _count, ...row }) => ({ ...row, activeGrants: _count.guidancePrivateGrants }));
   }
 
   async options() {
