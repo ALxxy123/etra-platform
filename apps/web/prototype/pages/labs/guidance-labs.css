@@ -84,7 +84,7 @@
 .gl-source-editor .cm-tooltip-autocomplete {
   z-index: 30;
 }
-.etra-lab-confirm {
+.etra-guidance-lab-confirm {
   margin: auto;
   position: fixed;
   inset: 0;
@@ -101,16 +101,16 @@
   line-height: 1.8;
   box-shadow: 0 20px 80px #170c3940;
 }
-.etra-lab-confirm::backdrop {
+.etra-guidance-lab-confirm::backdrop {
   background: #17102880;
 }
-.etra-lab-confirm div {
+.etra-guidance-lab-confirm div {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
   margin-top: 20px;
 }
-.etra-lab-confirm button {
+.etra-guidance-lab-confirm button {
   border: 1px solid #bba5d4;
   border-radius: 9px;
   background: #fff;
@@ -119,11 +119,11 @@
   font: inherit;
   cursor: pointer;
 }
-.etra-lab-confirm .etra-confirm-accept {
+.etra-guidance-lab-confirm .etra-confirm-accept {
   background: #5635b7;
   color: #fff;
 }
-.etra-lab-confirm button:focus-visible {
+.etra-guidance-lab-confirm button:focus-visible {
   outline: 3px solid #43258f;
   outline-offset: 3px;
 }

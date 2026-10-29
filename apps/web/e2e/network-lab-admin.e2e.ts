@@ -19,6 +19,7 @@ test('admin without network tracks gets a working setup path, while an unassigne
   })
   await page.goto('/admin/guidance/network-labs')
   await expect(page.getByRole('heading', { name: 'ابدأ بإعداد مسار شبكات', exact: true })).toBeVisible()
+  await expect(page.getByRole('alertdialog', { name: 'تأكيد الإجراء', exact: true })).toBeHidden()
   await expect(page.getByRole('link', { name: 'إنشاء مسار شبكات', exact: true })).toHaveAttribute('href', '/admin/guidance?new=1&family=NETWORKS&from=network-labs')
   await expect(page.getByRole('button', { name: 'حفظ الإسناد', exact: true })).toHaveCount(0)
   expect(calls.some(call => call.path === '/network-labs/studio/assignment-options')).toBe(false)
