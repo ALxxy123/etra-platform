@@ -9,7 +9,6 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { uploadEvidenceThroughUi } from './guidance-evidence-browser-checks.mjs';
-import { verifyNetworkRuntimeThroughUi } from './guidance-network-runtime-browser-checks.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const require = createRequire(new URL('../apps/api/package.json', import.meta.url));
@@ -109,7 +108,6 @@ async function track(admin, suffix, domainId, throughUi = false) {
     await screen.page.getByLabel('عنوان المسار', { exact: true }).fill(`مسار تجربة خاصة ${run} ${suffix}`);
     await screen.page.getByLabel('المعرّف (إنجليزي)', { exact: true }).fill(`qa-private-${run}-${suffix}`);
     await screen.page.getByLabel('المجال', { exact: true }).selectOption(domainId);
-    await screen.page.getByLabel('نوع التدريب واللابات', { exact: true }).selectOption('PROGRAMMING');
     const saved = screen.page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/guidance/admin/tracks');
     await screen.page.getByRole('button', { name: 'إنشاء المسار وفتح مسودته', exact: true }).click();
     const response = await saved; assert.equal(response.status(), 201); created = (await response.json()).data;
@@ -333,25 +331,6 @@ try {
   await api(admin, 'PATCH', '/settings/admin', { 'guidance.service.enabled': true });
   browser = await chromium.launch({ headless: true });
   const domain = await domainThroughUi(admin);
-  const engineering = (await api(admin, 'GET', '/guidance/admin/domains')).find(row => row.slug === 'software-engineering');
-  assert.equal(engineering?.name, 'هندسة البرمجيات');
-  result.networkRuntime = [];
-  for (const width of [390, 1440]) {
-    const network = await open(admin, '/admin/guidance?new=1&family=NETWORKS&from=network-labs', width);
-    assert.equal(await network.page.getByLabel('نوع التدريب واللابات', { exact: true }).inputValue(), 'NETWORKS');
-    await network.page.getByLabel('عنوان المسار', { exact: true }).fill(`مسار شبكات QA ${run} ${width}`);
-    await network.page.getByLabel('المعرّف (إنجليزي)', { exact: true }).fill(`qa-network-${run}-${width}`);
-    await network.page.getByLabel('المجال', { exact: true }).selectOption(domain.id);
-    await network.page.getByRole('button', { name: 'إنشاء المسار وإعداد اللابات', exact: true }).click();
-    await network.page.waitForURL(/\/admin\/guidance\/network-labs\?trackId=/);
-    const runtime = await verifyNetworkRuntimeThroughUi(network.page);
-    result.networkRuntime.push({ width, ...runtime });
-    assert.equal((await prisma.guidanceTrack.findUniqueOrThrow({ where: { id: runtime.trackId } })).launchState, 'PREPARATION');
-    assert.equal((await prisma.networkLabDefinition.findUniqueOrThrow({ where: { id: runtime.labId } })).version, 0);
-    await capture(network.page, `admin-network-runtime-${width}`);
-    await network.context.close();
-  }
-  check('Admin created correctly typed network tracks through catalog, returned directly to authoring and solved actual API-backed network previews at390/1440; no mentor self-assignment or public publication');
   const main = await track(admin, 'a', domain.id, true), other = await track(admin, 'b', domain.id);
   const fixturePage = await browser.newPage();
   png = Buffer.from(await fixturePage.evaluate(() => {

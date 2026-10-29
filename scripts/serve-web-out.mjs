@@ -34,7 +34,6 @@ const TYPES = {
   ".woff": "font/woff",
   ".txt": "text/plain; charset=utf-8",
   ".xml": "application/xml; charset=utf-8",
-  ".wasm": "application/wasm",
 };
 
 const shell = readFileSync(join(root, "index.html"));
@@ -44,13 +43,9 @@ function isFile(path) {
 }
 
 function send(res, path) {
-  // Match the API's public runtime-asset policy. The code runner has an opaque
-  // sandbox origin and fetches these local assets without credentials.
-  const runtime = path.startsWith(join(root, 'labs', 'runtime') + sep);
   res.writeHead(200, {
     "Content-Type": TYPES[extname(path).toLowerCase()] ?? "application/octet-stream",
     "Cache-Control": "no-cache",
-    ...(runtime ? { 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin' } : {}),
   });
   createReadStream(path).pipe(res);
 }

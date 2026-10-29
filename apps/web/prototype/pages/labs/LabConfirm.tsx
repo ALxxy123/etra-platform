@@ -48,7 +48,7 @@ export function LabConfirmProvider({ children }: { children: ReactNode }) {
       {children}
       <dialog
         ref={dialog}
-        className="etra-guidance-lab-confirm"
+        className="etra-lab-confirm"
         role="alertdialog"
         aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-message`}
