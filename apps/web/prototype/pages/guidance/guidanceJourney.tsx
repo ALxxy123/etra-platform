@@ -140,7 +140,7 @@ export function StudentGuidancePlanPage() {
       <div className="guidance-admin">
         <PageHeader
           title="خطتي في الإرشاد"
-          subtitle={journey.data ? `${journey.data.trackTitle} — التحدي الأساسي ثم خطتك. تبدأ مدة باقتك عند اعتمادك الخطة.` : undefined}
+          subtitle={journey.data ? `${journey.data.trackTitle} — التحدي الأساسي ثم خطتك. اعتماد الخطة لا يمدّد فترة وصول محددة مسبقًا.` : undefined}
           actions={
             <div className="guidance-admin__actions">
               <Button variant="secondary" to={`/student/guidance/${encodeURIComponent(enrollmentId)}`}>جلساتي</Button>
@@ -244,10 +244,11 @@ export function StudentGuidancePlanPage() {
                         disabled={busy}
                         onClick={() => {
                           const first = !j.steps.planApproved
-                          if (!window.confirm(first ? 'اعتماد الخطة يبدأ مدة باقتك الآن. متابعة؟' : 'اعتماد الإصدار الجديد يستبدل خطتك الحالية. متابعة؟')) return
+                          const startsTerm = first && !j.startsAt
+                          if (!window.confirm(startsTerm ? 'اعتماد الخطة يبدأ مدة باقتك الآن. متابعة؟' : first ? 'ستعتمد الخطة ضمن فترة وصولك المحددة دون تمديدها. متابعة؟' : 'اعتماد الإصدار الجديد يستبدل خطتك الحالية. متابعة؟')) return
                           void act(async () => {
                             await backendPost(`/guidance/plans/${proposed.id}/approve`, { expectedRevision: proposed.revision })
-                            return first ? 'اعتمدت خطتك وبدأت مدة باقتك. بالتوفيق!' : 'اعتمدت الإصدار الجديد من خطتك.'
+                            return startsTerm ? 'اعتمدت خطتك وبدأت مدة باقتك. بالتوفيق!' : first ? 'اعتمدت خطتك ضمن فترة وصولك المحددة. بالتوفيق!' : 'اعتمدت الإصدار الجديد من خطتك.'
                           })
                         }}
                       >

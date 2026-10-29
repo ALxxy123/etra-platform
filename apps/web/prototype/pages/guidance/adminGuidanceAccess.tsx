@@ -8,6 +8,8 @@ import { DashboardResourceState } from '../../components/ResourceState/ResourceS
 import { backendErrorMessage, backendPatch, backendPost, backendPut } from '../../lib/backendClient'
 import { useBackendResource } from '../../lib/useBackendResource'
 import { AccountPicker } from './AccountPicker'
+import { useGuidanceConfirmation } from './GuidanceConfirmation'
+import { grantWindowLabel } from '../../lib/guidanceAccessView'
 import './admin-guidance.css'
 import './guidance-access.css'
 
@@ -113,16 +115,19 @@ function TrackLaunch({ track, disabled, save }: { track: Track; disabled: boolea
 }
 
 function GrantRow({ grant, disabled, act }: { grant: Grant; disabled: boolean; act: (action: 'extend' | 'revoke', payload: { reason: string; endsAt?: string }) => Promise<void> }) {
+  const { confirm, dialog } = useGuidanceConfirmation()
   const [reason, setReason] = useState('')
   const [endsAt, setEndsAt] = useState('')
   const active = grant.status === 'ACTIVE'
-  return <section className="guidance-access__item"><h3>{grant.student.fullName} — {grant.track.title}</h3><p dir="auto">{grant.student.email}</p>
-    <p>{grant.packageVersion.package.name} — الإصدار {grant.packageVersion.version} · {active ? 'منح قائم' : 'مسحوب'}</p>
+  return <section className="guidance-access__item">{dialog}<h3>{grant.student.fullName} — {grant.track.title}</h3><p dir="auto">{grant.student.email}</p>
+    <p>{grant.packageVersion.package.name} — الإصدار {grant.packageVersion.version} · {grantWindowLabel(grant)}</p>
     <p>من {dateLabel(grant.startsAt)} إلى {dateLabel(grant.endsAt)}</p><p>السبب: {grant.reason}</p>
     {active && <form className="guidance-access__form" onSubmit={event => { event.preventDefault(); void act('extend', { reason, endsAt: new Date(endsAt).toISOString() }) }}>
       <InputField label="نهاية الوصول الجديدة (بتوقيت جهازك)" type="datetime-local" value={endsAt} required onChange={event => setEndsAt(event.target.value)} />
       <TextAreaField label="سبب التمديد أو السحب" value={reason} required minLength={3} maxLength={1000} onChange={event => setReason(event.target.value)} />
-      <div className="guidance-access__search"><Button type="submit" variant="secondary" disabled={disabled}>تمديد المنح</Button><Button variant="danger" disabled={disabled || reason.trim().length < 3} onClick={() => void act('revoke', { reason })}>سحب الوصول</Button></div>
+      <div className="guidance-access__search"><Button type="submit" variant="secondary" disabled={disabled}>تمديد المنح</Button><Button variant="danger" disabled={disabled || reason.trim().length < 3} onClick={async () => {
+        if (await confirm({ title: 'سحب الوصول الخاص', message: `سيتوقف وصول ${grant.student.fullName} إلى «${grant.track.title}» فورًا. تبقى الأعمال والتقييمات محفوظة. السبب المسجل: ${reason}`, confirmLabel: 'نعم، اسحب الوصول', danger: true })) await act('revoke', { reason })
+      }}>سحب الوصول</Button></div>
     </form>}
   </section>
 }

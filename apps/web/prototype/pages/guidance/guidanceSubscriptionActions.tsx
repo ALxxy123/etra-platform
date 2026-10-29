@@ -67,8 +67,8 @@ export function StudentSubscriptionActions({ enrollmentId, onChange }: { enrollm
         return 'وصل طلبك إلى الإدارة. لم يحدث خصم أو استرداد مالي.'
       })
     }}>
-      <SelectField label="نوع الطلب" value={kind} onChange={(event) => { setKind(event.target.value as 'FREEZE' | 'REFUND'); setRequestKey(null) }}><option value="FREEZE">تجميد</option><option value="REFUND">استرداد أولي</option></SelectField>
-      <TextAreaField label="سبب الطلب" required minLength={5} maxLength={2000} value={reason} onChange={(event) => { setReason(event.target.value); setRequestKey(null) }} />
+      <SelectField label="نوع الطلب" disabled={action.busy} value={kind} onChange={(event) => { setKind(event.target.value as 'FREEZE' | 'REFUND'); setRequestKey(null) }}><option value="FREEZE">تجميد</option><option value="REFUND">استرداد أولي</option></SelectField>
+      <TextAreaField label="سبب الطلب" disabled={action.busy} required minLength={5} maxLength={2000} value={reason} onChange={(event) => { setReason(event.target.value); setRequestKey(null) }} />
       <Button type="submit" disabled={action.busy || reason.trim().length < 5}>{action.busy ? 'جارٍ الإرسال…' : 'إرسال الطلب'}</Button>
       <Button variant="ghost" type="button" disabled={action.busy} onClick={() => setEditing(false)}>إلغاء</Button>
     </form> : null}

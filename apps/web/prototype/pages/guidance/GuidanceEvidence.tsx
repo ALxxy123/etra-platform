@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { useLocation } from 'react-router-dom'
 import { GUIDANCE_EVIDENCE_TYPES, type GuidanceEvidenceFileRef, type GuidanceEvidenceType } from '@etra/validators'
 import { Button } from '../../components/Button/Button'
@@ -160,47 +160,78 @@ function EvidenceFileField({
   enrollmentId,
   file,
   onChange,
+  onBusyChange,
 }: {
   index: number
   enrollmentId: string
   file: GuidanceEvidenceFileRef | null
   onChange: (file: GuidanceEvidenceFileRef | null) => void
+  onBusyChange: (busy: boolean) => void
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const operation = useRef(0)
+  const working = useRef(false)
+  const mounted = useRef(true)
+  const busyChanged = useRef(onBusyChange)
+  busyChanged.current = onBusyChange
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      operation.current += 1
+      if (working.current) busyChanged.current(false)
+      working.current = false
+    }
+  }, [enrollmentId])
+  const current = (id: number) => mounted.current && operation.current === id
+  function start() {
+    const id = ++operation.current
+    working.current = true
+    setBusy(true)
+    busyChanged.current(true)
+    setError(null)
+    return id
+  }
+  function finish(id: number) {
+    if (!current(id)) return
+    working.current = false
+    setBusy(false)
+    busyChanged.current(false)
+    if (input.current) input.current.value = ''
+  }
 
   async function upload(picked: File) {
+    if (working.current) return
     const issue = evidenceFileIssue(picked)
     if (issue) {
       setError(issue)
       return
     }
-    setBusy(true)
-    setError(null)
+    const id = start()
     try {
       const body = new FormData()
       body.append('file', picked)
-      onChange(await backendPostForm<GuidanceEvidenceFileRef>(`/guidance/enrollments/${encodeURIComponent(enrollmentId)}/evidence-files`, body, true))
+      const uploaded = await backendPostForm<GuidanceEvidenceFileRef>(`/guidance/enrollments/${encodeURIComponent(enrollmentId)}/evidence-files`, body, true)
+      if (current(id)) onChange(uploaded)
     } catch (err) {
-      setError(backendErrorMessage(err, 'تعذّر رفع الملف.'))
+      if (current(id)) setError(backendErrorMessage(err, 'تعذّر رفع الملف.'))
     } finally {
-      setBusy(false)
-      if (input.current) input.current.value = ''
+      finish(id)
     }
   }
 
   async function remove() {
-    if (!file) return
-    setBusy(true)
-    setError(null)
+    if (!file || working.current) return
+    const id = start()
     try {
       await backendDelete(`/guidance/evidence-files/${file.id}`)
-      onChange(null)
+      if (current(id)) onChange(null)
     } catch (err) {
-      setError(backendErrorMessage(err, 'تعذّرت إزالة الملف.'))
+      if (current(id)) setError(backendErrorMessage(err, 'تعذّرت إزالة الملف.'))
     } finally {
-      setBusy(false)
+      finish(id)
     }
   }
 
@@ -254,7 +285,7 @@ export function EvidenceForm({
 }: {
   enrollmentId: string
   rows: EvidenceRow[]
-  setRows: (rows: EvidenceRow[]) => void
+  setRows: Dispatch<SetStateAction<EvidenceRow[]>>
   allowed: GuidanceEvidenceType[]
   note: string
   setNote: (note: string) => void
@@ -262,17 +293,20 @@ export function EvidenceForm({
   onSubmit: () => void
   submitLabel?: string
 }) {
+  const [fileOperations, setFileOperations] = useState<Record<number, boolean>>({})
+  const uploading = Object.values(fileOperations).some(Boolean)
   // A page can load asynchronously with only LAB_RESULT allowed while its initial
   // row still defaults to GIT_COMMIT. Keep state aligned with the visible option.
   useEffect(() => {
     const firstAllowed = allowed[0]
     if (!firstAllowed || rows.every((row) => allowed.includes(row.type))) return
-    setRows(rows.map((row) => allowed.includes(row.type) ? row : { ...row, type: firstAllowed, guidanceLabAttemptId: undefined }))
+    setRows((currentRows) => currentRows.map((row) => allowed.includes(row.type) ? row : { ...row, type: firstAllowed, guidanceLabAttemptId: undefined }))
   }, [allowed, rows, setRows])
-  const update = (index: number, patch: Partial<EvidenceRow>) => setRows(rows.map((r, i) => (i === index ? { ...r, ...patch } : r)))
+  const update = (index: number, patch: Partial<EvidenceRow>) => setRows((currentRows) => currentRows.map((r, i) => (i === index ? { ...r, ...patch } : r)))
   return (
-    <fieldset className="guidance-editor__nested">
+    <fieldset className="guidance-editor__nested" disabled={busy || uploading}>
       <legend style={{ fontWeight: 800 }}>تسليمك</legend>
+      {uploading ? <p role="status">انتظر اكتمال رفع الملف أو إزالته قبل تعديل الأدلة أو التسليم.</p> : null}
       {rows.map((row, i) => (
         <div className="guidance-editor__row" key={i}>
           <SelectField id={`ev-type-${i}`} label="نوع الدليل" value={row.type} onChange={(e) => update(i, { type: e.target.value as GuidanceEvidenceType, guidanceLabAttemptId: undefined })}>
@@ -283,7 +317,8 @@ export function EvidenceForm({
             <InputField id={`ev-url-${i}`} label="الرابط (https)" dir="ltr" value={row.url} onChange={(e) => update(i, { url: e.target.value })} />
           )}
           {!row.guidanceLabAttemptId && acceptsFile(row.type) ? (
-            <EvidenceFileField index={i} enrollmentId={enrollmentId} file={row.file} onChange={(file) => update(i, { file })} />
+            <EvidenceFileField index={i} enrollmentId={enrollmentId} file={row.file} onChange={(file) => update(i, { file })}
+              onBusyChange={(value) => setFileOperations((operations) => ({ ...operations, [i]: value }))} />
           ) : null}
           {needsCommit(row.type) ? (
             <InputField
@@ -297,20 +332,20 @@ export function EvidenceForm({
           ) : null}
           {rows.length > 1 ? (
             <div className="guidance-editor__row-actions">
-              <Button size="sm" variant="ghost" onClick={() => setRows(rows.filter((_, j) => j !== i))}>إزالة</Button>
+              <Button size="sm" variant="ghost" onClick={() => setRows((currentRows) => currentRows.filter((_, j) => j !== i))}>إزالة</Button>
             </div>
           ) : null}
         </div>
       ))}
       <div>
-        <Button size="sm" variant="secondary" disabled={rows.length >= 10} onClick={() => setRows([...rows, emptyEvidence(allowed[0])])}>
+        <Button size="sm" variant="secondary" disabled={rows.length >= 10} onClick={() => setRows((currentRows) => currentRows.length < 10 ? [...currentRows, emptyEvidence(allowed[0])] : currentRows)}>
           دليل آخر
         </Button>
       </div>
       <TextAreaField id="ev-note" label="ملاحظة للمرشد (اختيارية)" value={note} onChange={(e) => setNote(e.target.value)} />
       <p className="guidance-admin__muted">التسليم لا يُعدَّل بعد إرساله — روابطه وملفاته تثبت كما هي.</p>
       <div>
-        <Button variant="primary" disabled={busy} onClick={onSubmit}>{busy ? 'جارٍ التسليم…' : submitLabel}</Button>
+        <Button variant="primary" disabled={busy || uploading} onClick={() => { if (!busy && !uploading) onSubmit() }}>{busy ? 'جارٍ التسليم…' : submitLabel}</Button>
       </div>
     </fieldset>
   )
