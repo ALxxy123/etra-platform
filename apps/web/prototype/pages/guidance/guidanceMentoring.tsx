@@ -35,7 +35,6 @@ import {
   canAssign,
   createMentor,
   loadMatches,
-  loadMentorCandidates,
   updateMentor,
   type GuidanceMentor,
   type MentorCandidate,
@@ -43,6 +42,7 @@ import {
   type MatchingEnrollment,
   type MatchingDetail,
 } from "../../lib/guidanceMentoring";
+import { AccountPicker } from "./AccountPicker";
 import { BriefSummary } from "./BriefSummary";
 import "./admin-guidance.css";
 
@@ -155,8 +155,6 @@ function MentorEditor({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [query, setQuery] = useState("");
-  const [candidates, setCandidates] = useState<MentorCandidate[]>([]);
   const [userId, setUserId] = useState("");
   const [families, setFamilies] = useState<GuidanceTrackFamily[]>(
     mentor?.families ?? [],
@@ -196,20 +194,7 @@ function MentorEditor({
     mentor?.status ?? "ACTIVE",
   );
   const [busy, setBusy] = useState(false);
-  const [searched, setSearched] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  async function search() {
-    setBusy(true);
-    setError(null);
-    try {
-      setCandidates(await loadMentorCandidates(query));
-      setSearched(true);
-    } catch (err) {
-      setError(backendErrorMessage(err, "تعذّر البحث."));
-    } finally {
-      setBusy(false);
-    }
-  }
   async function save() {
     const values = {
       families,
@@ -256,35 +241,15 @@ function MentorEditor({
         </Button>
       </div>
       {!mentor ? (
-        <>
-          <InputField
-            id="mentor-search"
-            label="ابحث عن حساب مرشد"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <div>
-            <Button onClick={search} disabled={busy}>
-              بحث
-            </Button>
-          </div>
-          <SelectField
-            id="mentor-user"
-            label="الحساب"
-            value={userId}
-            onChange={(e) => setUserId(e.target.value)}
-          >
-            <option value="">اختر حساباً</option>
-            {candidates.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.fullName} — {c.email}
-              </option>
-            ))}
-          </SelectField>
-          {searched && candidates.length === 0 ? (
-            <p>لا حسابات مرشدين متاحة للضمّ بهذه الكلمات.</p>
-          ) : null}
-        </>
+        <AccountPicker<MentorCandidate>
+          label="حسابات المرشدين غير المضافين بعد"
+          hint="تظهر حسابات دور «مرشد» النشطة مباشرة؛ اختر واحداً ثم حدّد مساراته وسعته أدناه."
+          path="/guidance/admin/mentor-candidates"
+          value={userId}
+          onChange={(account) => setUserId(account?.id ?? "")}
+          emptyTitle="كل حسابات المرشدين النشطة مضافة للإرشاد"
+          disabled={busy}
+        />
       ) : null}
       <fieldset>
         <legend>التصنيف التاريخي للخبرة — الأهلية بالتعيين الصريح للمسار</legend>

@@ -32,6 +32,7 @@ export interface MentorCandidate {
   id: string;
   fullName: string;
   email: string;
+  avatarUrl: string | null;
 }
 
 export interface QueueRow {

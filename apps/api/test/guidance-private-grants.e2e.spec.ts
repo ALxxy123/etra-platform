@@ -83,6 +83,23 @@ describeE2E('private Guidance administrative grants (e2e)', () => {
     expect(track.launchState).toBe('PRIVATE');
   });
 
+  it('lists grantable students without a search, narrows by name or email, and counts their active grants', async () => {
+    const granted = await student();
+    const fresh = await student();
+    await create(grantInput(granted.id)).expect(201);
+    const mentor = await seededAccount(app, prisma, `private-picker-mentor-${sequence}@guidance.test`, 'MENTOR', 'مرشد لا يظهر في المنح');
+    type Row = { id: string; fullName: string; email: string; avatarUrl: string | null; activeGrants: number };
+    const all = unwrap<Row[]>((await auth(http().get('/api/guidance/admin/access-grants/candidates'), admin.token).expect(200)).body);
+    expect(all.map((row) => row.id)).toEqual(expect.arrayContaining([granted.id, fresh.id]));
+    expect(all.some((row) => row.id === mentor.id)).toBe(false);
+    expect(all.find((row) => row.id === granted.id)?.activeGrants).toBe(1);
+    expect(all.find((row) => row.id === fresh.id)?.activeGrants).toBe(0);
+    const narrowed = unwrap<Row[]>((await auth(http().get(`/api/guidance/admin/access-grants/candidates?q=${encodeURIComponent(`طالب تجريبي ${sequence}`)}`), admin.token).expect(200)).body);
+    expect(narrowed.map((row) => row.id)).toEqual([fresh.id]);
+    const ordinary = await auth(http().get('/api/guidance/admin/access-grants/candidates'), fresh.token);
+    expect([403, 404]).toContain(ordinary.status);
+  });
+
   it('creates one enrollment and one credit grant for concurrent retries without a payment, invoice or revenue', async () => {
     const account = await student();
     const body = grantInput(account.id);

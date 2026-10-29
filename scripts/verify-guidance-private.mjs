@@ -128,9 +128,13 @@ async function publish(admin, versionId) {
 async function mentorThroughUi(admin, mentor, main) {
   const screen = await open(admin, '/admin/guidance/mentors');
   await screen.page.getByRole('button', { name: 'ضمّ مرشد', exact: true }).click();
-  await screen.page.getByLabel('ابحث عن حساب مرشد', { exact: true }).fill(mentor.email);
-  await screen.page.getByRole('button', { name: 'بحث', exact: true }).click();
-  await screen.page.getByLabel('الحساب', { exact: true }).selectOption(mentor.id);
+  // Mentor accounts are listed at once; filtering only narrows the ready list.
+  const mentorPicker = screen.page.locator('.account-picker');
+  await mentorPicker.getByRole('radio').first().waitFor();
+  await mentorPicker.getByRole('searchbox').fill(mentor.email);
+  await mentorPicker.getByRole('radio').filter({ hasText: mentor.email }).click();
+  await mentorPicker.getByRole('status').filter({ hasText: mentor.fullName }).waitFor();
+  await capture(screen.page, 'admin-mentor-picker-1440');
   await screen.page.getByLabel(`مسار تجربة خاصة ${run} a`, { exact: true }).check();
   await screen.page.getByLabel(`سعة مسار تجربة خاصة ${run} a`, { exact: true }).fill('5');
   await screen.page.getByLabel('أقصى عدد طلاب قائمين (١–٦٠)', { exact: true }).fill('10');
@@ -312,17 +316,20 @@ try {
   check('Ungranted account sees no Guidance or network-lab navigation, and direct web/API routes (including free network labs) are denied');
 
   const a = await open(admin, '/admin/guidance/access');
-  await a.page.getByLabel('البحث بالاسم أو البريد', { exact: true }).fill(learner.email);
-  await a.page.getByRole('button', { name: 'بحث عن الطالب', exact: true }).click();
-  await a.page.getByLabel('الحساب المستهدف', { exact: true }).selectOption(learner.id);
+  // Students are listed at once; the admin picks a card instead of typing an exact email.
+  const studentPicker = a.page.locator('.account-picker');
+  await studentPicker.getByRole('radio').first().waitFor();
+  await studentPicker.getByRole('searchbox').fill(learner.email);
+  await studentPicker.getByRole('radio').filter({ hasText: learner.email }).click();
+  await capture(a.page, 'admin-student-picker-1440');
   await a.page.getByLabel('المسار الممنوح', { exact: true }).selectOption(main.trackId);
-  await a.page.getByLabel('إصدار الباقة والاستحقاقات', { exact: true }).selectOption(version.id);
+  await a.page.getByLabel('الباقة (تحدد الجلسات والاستحقاقات)', { exact: true }).selectOption(version.id);
   await a.page.getByLabel('بداية الوصول (بتوقيت جهازك)', { exact: true }).fill(localDate(Date.now() - 3_600_000));
   await a.page.getByLabel('نهاية الوصول (بتوقيت جهازك)', { exact: true }).fill(localDate(Date.now() + 14 * DAY));
-  await a.page.getByLabel('سبب المنح', { exact: true }).fill(`INTERNAL_TEST متصفح ${run}`);
+  await a.page.getByLabel('سبب المنح (يظهر في السجل)', { exact: true }).fill(`INTERNAL_TEST متصفح ${run}`);
   const paymentCount = await prisma.payment.count(), invoiceCount = await prisma.invoice.count();
-  await a.page.getByRole('button', { name: 'منح الوصول التجريبي', exact: true }).click();
-  await a.page.getByText('تم منح الوصول دون إنشاء دفعة أو فاتورة', { exact: true }).waitFor();
+  await a.page.getByRole('button', { name: `منح ${learner.fullName} الوصول`, exact: true }).click();
+  await a.page.getByText(`تم منح ${learner.fullName} وصولاً تجريبياً دون إنشاء دفعة أو فاتورة`, { exact: true }).waitFor();
   const grant = await prisma.guidanceAccessGrant.findFirstOrThrow({ where: { userId: learner.id, trackId: main.trackId } });
   assert.equal(await prisma.payment.count(), paymentCount); assert.equal(await prisma.invoice.count(), invoiceCount);
   const grantCard = a.page.locator('section.guidance-access__item').filter({ hasText: learner.email });
