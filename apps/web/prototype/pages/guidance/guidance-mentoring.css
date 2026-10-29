@@ -1,0 +1,23 @@
+/* Form styling belongs to the mentor page, independent of grant-page navigation. */
+.guidance-mentor-form { width: 100%; max-width: 1040px; gap: 20px; }
+.guidance-mentor-form > fieldset,
+.guidance-mentor-form__optional { min-width: 0; margin: 0; padding: 16px; border: 1px solid var(--border-color, #e6e1ee); border-radius: 14px; background: var(--bg-surface, #fff); }
+.guidance-mentor-form fieldset { min-width: 0; }
+.guidance-mentor-form legend { padding-inline: 6px; font-size: 15px; font-weight: 700; }
+.guidance-mentor-form fieldset > label,
+.guidance-mentor-form__check { display: flex; gap: 8px; align-items: center; padding-block: 8px; font-size: 14px; line-height: 1.6; cursor: pointer; }
+.guidance-mentor-form__tracks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); align-content: start; gap: 0 16px; max-height: 280px; overflow-y: auto; overscroll-behavior: contain; padding-inline: 3px; }
+.guidance-mentor-form__tracks label { min-height: 44px; overflow-wrap: anywhere; }
+.guidance-mentor-form input[type="checkbox"] { flex: 0 0 auto; width: 18px; height: 18px; accent-color: var(--color-primary, #5234b7); }
+.guidance-mentor-form fieldset > p { margin-block: 4px 12px; line-height: 1.8; }
+.guidance-mentor-form fieldset > .etra-field { margin-block: 14px; }
+.guidance-mentor-form__optional summary { cursor: pointer; font-size: 14px; font-weight: 700; }
+.guidance-mentor-form__optional[open] > p { margin-block: 12px; }
+.guidance-mentor-form__optional fieldset { margin-top: 12px; border: 0; padding: 0; }
+.guidance-mentor-form__save { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--border-color, #e6e1ee); padding-top: 16px; }
+.guidance-mentor-form__save p { max-width: 60ch; }
+@media (max-width: 640px) {
+  .guidance-mentor-form > fieldset,
+  .guidance-mentor-form__optional { padding: 12px; }
+  .guidance-mentor-form__save > button { width: 100%; }
+}

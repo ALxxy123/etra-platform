@@ -45,6 +45,7 @@ import {
 import { AccountPicker } from "./AccountPicker";
 import { BriefSummary } from "./BriefSummary";
 import "./admin-guidance.css";
+import "./guidance-mentoring.css";
 
 const NO_MENTORS: GuidanceMentor[] = [];
 const NO_TRACKS: GuidanceTrackRow[] = [];
@@ -195,6 +196,8 @@ function MentorEditor({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [trackQuery, setTrackQuery] = useState("");
+  const visibleTracks = tracks.filter((track) => track.title.toLocaleLowerCase().includes(trackQuery.trim().toLocaleLowerCase()));
   async function save() {
     const values = {
       families,
@@ -233,7 +236,7 @@ function MentorEditor({
     }
   }
   return (
-    <Card className="guidance-admin__form">
+    <Card className="guidance-admin__form guidance-mentor-form" aria-label="إعداد ملف المرشد">
       <div className="guidance-editor__section-head">
         <h2>{mentor ? `تعديل ${mentor.fullName}` : "ضمّ مرشد للإرشاد"}</h2>
         <Button variant="ghost" onClick={onClose} disabled={busy}>
@@ -251,10 +254,13 @@ function MentorEditor({
           disabled={busy}
         />
       ) : null}
+      <details className="guidance-mentor-form__optional">
+        <summary>تصنيفات الخبرة الإضافية (اختياري)</summary>
+        <p className="guidance-admin__muted">للتعريف بخبرة المرشد فقط؛ اختر مساراته الفعلية في الخطوة التالية.</p>
       <fieldset>
-        <legend>التصنيف التاريخي للخبرة — الأهلية بالتعيين الصريح للمسار</legend>
+        <legend>مجالات الخبرة</legend>
         {GUIDANCE_TRACK_FAMILIES.map((f) => (
-          <label key={f} style={{ display: "block" }}>
+          <label key={f} className="guidance-mentor-form__check">
             <input
               type="checkbox"
               checked={families.includes(f)}
@@ -270,10 +276,15 @@ function MentorEditor({
           </label>
         ))}
       </fieldset>
+      </details>
       <fieldset>
-        <legend>المسارات المؤهّل لها تحديداً — مطلوبة للتعيين</legend>
-        {tracks.map((t) => (
-          <label key={t.id} style={{ display: "block" }}>
+        <legend>المسارات التي يشرف عليها المرشد</legend>
+        <p className="guidance-admin__muted">اختر مسارًا واحدًا على الأقل. سيجهّز المرشد محتواه ويتابع الطلاب المسندين إليه فقط.</p>
+        {!tracks.length && <p role="status">لا توجد مسارات بعد. أضف مسارًا من «المسارات والمحتوى»، ثم عُد لربط المرشد.</p>}
+        {tracks.length > 8 && <InputField id="mentor-track-search" label="تصفية المسارات" type="search" value={trackQuery} onChange={(event) => setTrackQuery(event.target.value)} />}
+        <div className="guidance-mentor-form__tracks">
+        {visibleTracks.map((t) => (
+          <label key={t.id} className="guidance-mentor-form__check">
             <input
               type="checkbox"
               checked={trackIds.includes(t.id)}
@@ -288,6 +299,9 @@ function MentorEditor({
             {t.title}
           </label>
         ))}
+        </div>
+        {!!tracks.length && !visibleTracks.length && <p role="status">لا يوجد مسار يطابق البحث.</p>}
+        <p className="guidance-admin__muted">المسارات المختارة: {trackIds.length.toLocaleString("ar-SA")}</p>
       </fieldset>
       {tracks.filter((t) => trackIds.includes(t.id)).map((t) => (
         <InputField key={`capacity-${t.id}`} id={`mentor-track-capacity-${t.id}`} label={`سعة ${t.title}`} type="number" min={1} max={60}
@@ -295,7 +309,7 @@ function MentorEditor({
           hint="اتركها فارغة لاستخدام السقف الإجمالي فقط. لا يمكن خفض السعة دون عدد الطلاب القائمين." />
       ))}
       <fieldset>
-        <legend>توثيق الأهلية والتوفر</legend>
+        <legend>التخصص واللغة والتوفر</legend>
         <p>
           راجع تخصص المرشد ومستواه ولغاته والوقت المتاح معه. الإقرار يُحفظ في
           سجل التدقيق ولا يغيّر تعييناته القائمة.
@@ -313,7 +327,7 @@ function MentorEditor({
             <fieldset>
               <legend>لغات الإرشاد المؤكدة</legend>
               {GUIDANCE_LANGUAGES.map((language) => (
-                <label key={language} style={{ display: "block" }}>
+                <label key={language} className="guidance-mentor-form__check">
                   <input
                     type="checkbox"
                     checked={languages.includes(language)}
@@ -406,8 +420,9 @@ function MentorEditor({
           {error}
         </p>
       ) : null}
-      <div>
-        <Button variant="primary" disabled={busy} onClick={save}>
+      <div className="guidance-mentor-form__save">
+        <p className="guidance-admin__muted">يمكن حفظ الملف الآن؛ يلزم توثيق الأهلية والتوفر قبل إسناد الطلاب.</p>
+        <Button variant="primary" disabled={busy || (!mentor && !userId) || trackIds.length === 0} onClick={save}>
           {busy ? "جارٍ الحفظ…" : "حفظ الملف"}
         </Button>
       </div>
@@ -444,7 +459,7 @@ function MentorTrackLevels({
           value ? (
             <>
               {value.content.levels.map((level) => (
-                <label key={level.key} style={{ display: "block" }}>
+                <label key={level.key} className="guidance-mentor-form__check">
                   <input
                     type="checkbox"
                     checked={selected.includes(level.key)}
@@ -465,7 +480,7 @@ function MentorTrackLevels({
                     !value.content.levels.some((level) => level.key === key),
                 )
                 .map((key) => (
-                  <label key={key} style={{ display: "block" }}>
+                  <label key={key} className="guidance-mentor-form__check">
                     <input
                       type="checkbox"
                       checked
