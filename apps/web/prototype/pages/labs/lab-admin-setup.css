@@ -1,0 +1,36 @@
+.guidance-labs .gl-admin-assignment {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.guidance-labs .gl-admin-assignment .gl-grid {
+  align-items: end;
+}
+
+.guidance-labs .gl-admin-setup {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.guidance-labs .gl-admin-steps {
+  width: min(100%, 680px);
+  margin: 20px auto;
+  padding-inline-start: 24px;
+  text-align: start;
+  line-height: 2;
+}
+
+.guidance-labs .gl-admin-setup-actions {
+  justify-content: center;
+  margin-block: 20px;
+}
+
+@media (max-width: 600px) {
+  .guidance-labs .gl-admin-setup-actions > a,
+  .guidance-labs .gl-admin-setup-actions > button {
+    width: 100%;
+  }
+}
