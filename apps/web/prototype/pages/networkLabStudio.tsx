@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { LabEditor, NetworkSimulator } from "@etra/network-ui";
 import {
@@ -20,6 +20,10 @@ import {
   backendPut,
   backendErrorMessage,
 } from "../lib/backendClient";
+
+import { Button } from "../components/Button/Button";
+import { useGuidanceConfirmation, useGuidanceNavigationGuard } from "./guidance/GuidanceConfirmation";
+import "./network-lab-admin.css";
 
 type Track = { id: string; title: string; slug: string };
 type LabRow = {
@@ -48,91 +52,70 @@ type TestResult = {
     ok: boolean;
   }[];
 };
-function AssignmentPanel({ onAssigned }: { onAssigned: () => void }) {
+function AssignmentPanel({ trackId, onSelectTrack, onAssigned, disabled, onWorkingChange }: {
+  trackId: string;
+  onSelectTrack: (id: string) => void;
+  onAssigned: () => void;
+  disabled: boolean;
+  onWorkingChange: (busy: boolean) => void;
+}) {
   const [options, setOptions] = useState<{
     tracks: Track[];
     mentors: { id: string; fullName: string; email: string }[];
     assignments: { trackId: string; mentorId: string }[];
   }>({ tracks: [], mentors: [], assignments: [] });
-  const [trackId, setTrackId] = useState(""),
-    [mentorId, setMentorId] = useState(""),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  const load = () =>
-    backendGet<typeof options>("/network-labs/studio/assignment-options")
-      .then(setOptions)
-      .catch((e) => setError(backendErrorMessage(e, "تعذر تحميل الإسناد")));
-  useEffect(() => {
-    void load();
+  const [mentorId, setMentorId] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const operation = useRef(false);
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try { setOptions(await backendGet<typeof options>("/network-labs/studio/assignment-options")); }
+    catch (error) { setError(backendErrorMessage(error, "تعذّر تحميل خيارات الإسناد.")); }
+    finally { setLoading(false); }
   }, []);
+  useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    setMentorId(
-      options.assignments.find((a) => a.trackId === trackId)?.mentorId ?? "",
-    );
+    setMentorId(options.assignments.find((assignment) => assignment.trackId === trackId)?.mentorId ?? "");
   }, [trackId, options]);
-  return (
-    <section className="network-studio-card">
-      <h3>إسناد مسؤولية مختبرات الشبكات</h3>
-      <p className="network-studio-legend">
-        لكل مسار شبكات مرشد مسؤول. استبداله أو سحب الإسناد يغيّر صلاحية التحرير
-        والمعاينة فور الطلب التالي.
-      </p>
-      <div className="network-studio-assignment">
-        <label>
-          مسار إرشاد الشبكات
-          <select value={trackId} onChange={(e) => setTrackId(e.target.value)}>
-            <option value="">اختر المسار</option>
-            {options.tracks.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          المرشد المسؤول
-          <select
-            value={mentorId}
-            onChange={(e) => setMentorId(e.target.value)}
-          >
-            <option value="">دون إسناد / سحب الإسناد</option>
-            {options.mentors.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.fullName} · {m.email}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          className="network-studio-primary"
-          disabled={!trackId || busy}
-          onClick={async () => {
-            setBusy(true);
-            setError("");
-            try {
-              await backendPut(
-                `/network-labs/studio/tracks/${trackId}/assignment`,
-                { mentorId: mentorId || null },
-              );
-              await load();
-              onAssigned();
-            } catch (e) {
-              setError(backendErrorMessage(e, "تعذر الإسناد"));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          حفظ الإسناد
-        </button>
-      </div>
-      {error && (
-        <p role="alert" className="network-studio-error">
-          {error}
-        </p>
-      )}
-    </section>
-  );
+  async function save() {
+    if (!trackId || operation.current || disabled) return;
+    operation.current = true;
+    const selectedTrack = trackId;
+    const selectedMentor = mentorId || null;
+    setBusy(true); onWorkingChange(true); setError("");
+    try {
+      await backendPut(`/network-labs/studio/tracks/${selectedTrack}/assignment`, { mentorId: selectedMentor });
+      // Update this exact assignment without a reload that could erase another selection.
+      setOptions(current => ({ ...current, assignments: [
+        ...current.assignments.filter(assignment => assignment.trackId !== selectedTrack),
+        ...(selectedMentor ? [{ trackId: selectedTrack, mentorId: selectedMentor }] : []),
+      ] }));
+      onAssigned();
+    } catch (error) { setError(backendErrorMessage(error, "تعذّر حفظ الإسناد. تبقى اختياراتك محفوظة للمحاولة مجددًا.")); }
+    finally { operation.current = false; setBusy(false); onWorkingChange(false); }
+  }
+  return <section className="network-studio-card">
+    <h2>مسؤول مختبرات المسار</h2>
+    <p className="network-studio-legend">يمكنك إنشاء اللابات وإدارتها بصفتك أدمن مباشرة. إسناد مرشد يتيح له إعداد مختبرات هذا المسار؛ مراجعة تسليم الطالب تبقى لمرشد اشتراكه المعيّن.</p>
+    {loading ? <p role="status">جارٍ تحميل خيارات الإسناد…</p> : error && !options.tracks.length ? <div role="alert" className="network-studio-error">{error} <Button size="sm" variant="secondary" onClick={() => void load()}>أعد تحميل خيارات الإسناد</Button></div> : !options.tracks.length ? <p className="network-studio-legend">أنشئ مسار شبكات أولًا ليظهر هنا.</p> : <>
+      {!options.mentors.length ? <p className="network-studio-notice">لا يوجد حساب مرشد نشط للإسناد حاليًا. يمكنك تأليف اللابات مباشرة أو <Button size="sm" variant="ghost" to="/admin/guidance/mentors">إدارة المرشدين</Button>.</p> : null}
+      <fieldset className="network-admin-fieldset network-studio-assignment" disabled={busy || disabled}>
+        <label>مسار إرشاد الشبكات<select value={trackId} onChange={event => onSelectTrack(event.target.value)}>
+          <option value="">اختر المسار</option>
+          {options.tracks.map(track => <option key={track.id} value={track.id}>{track.title}</option>)}
+        </select></label>
+        <label>المرشد المسؤول<select value={mentorId} onChange={event => setMentorId(event.target.value)}>
+          <option value="">دون إسناد / سحب الإسناد</option>
+          {options.mentors.map(mentor => <option key={mentor.id} value={mentor.id}>{mentor.fullName} · {mentor.email}</option>)}
+        </select></label>
+        <button className="network-studio-primary" disabled={!trackId || busy || disabled} onClick={() => void save()}>{busy ? "جارٍ حفظ الإسناد…" : "حفظ الإسناد"}</button>
+      </fieldset>
+      {error ? <p role="alert" className="network-studio-error">{error}</p> : null}
+    </>}
+  </section>;
 }
 const exampleCommand = (): ReferenceCommand => ({
   id: "assignvlan",
@@ -372,6 +355,15 @@ function Preview({ row }: { row: LabRow & { draft: LabDefinition } }) {
 }
 export function NetworkLabStudio({ admin = false }: { admin?: boolean }) {
   const [params] = useSearchParams();
+  const { confirm, dialog } = useGuidanceConfirmation();
+  const accessRequest = useRef(0);
+  const loadRequest = useRef(0);
+  const detailRequest = useRef(0);
+  const running = useRef(false);
+  const [assignmentBusy, setAssignmentBusy] = useState(false);
+  const [accessFailure, setAccessFailure] = useState("");
+  const [trackLoading, setTrackLoading] = useState(false);
+  const [trackFailure, setTrackFailure] = useState("");
   const [tracks, setTracks] = useState<Track[]>([]),
     [trackId, setTrackId] = useState(params.get("trackId") ?? "");
   const [template, setTemplate] = useState<"vlan" | "trunk" | "shutdown">(
@@ -396,65 +388,67 @@ export function NetworkLabStudio({ admin = false }: { admin?: boolean }) {
     [loading, setLoading] = useState(true),
     [test, setTest] = useState<TestResult>(),
     [preview, setPreview] = useState(false);
-  const access = () =>
-    backendGet<{ tracks: Track[] }>("/network-labs/studio/access")
-      .then((a) => {
-        setTracks(a.tracks);
-        setTrackId((current) =>
-          a.tracks.some((t) => t.id === current)
-            ? current
-            : (a.tracks[0]?.id ?? ""),
-        );
-      })
-      .catch((e) =>
-        setError(backendErrorMessage(e, "تعذر تحميل صلاحيات اللابات")),
-      )
-      .finally(() => setLoading(false));
+  const selectedTrack = useRef(trackId);
+  selectedTrack.current = trackId;
+  useGuidanceNavigationGuard(dirty || busy, confirm);
+  const access = useCallback(async () => {
+    const request = ++accessRequest.current;
+    setLoading(true); setAccessFailure("");
+    try {
+      const access = await backendGet<{ tracks: Track[] }>("/network-labs/studio/access");
+      if (request !== accessRequest.current) return;
+      setTracks(access.tracks);
+      setTrackId(current => access.tracks.some(track => track.id === current) ? current : (access.tracks[0]?.id ?? ""));
+    } catch (error) {
+      if (request === accessRequest.current) setAccessFailure(backendErrorMessage(error, "تعذّر تحميل مسارات مختبرات الشبكات."));
+    } finally { if (request === accessRequest.current) setLoading(false); }
+  }, []);
   useEffect(() => {
     void access();
-  }, []);
-  const reload = async () => {
+    return () => { accessRequest.current++; loadRequest.current++; detailRequest.current++; };
+  }, [access]);
+  const reload = useCallback(async () => {
     if (!trackId) return;
-    const [labs, library] = await Promise.all([
-      backendGet<LabRow[]>(`/network-labs/studio/tracks/${trackId}/labs`),
-      backendGet<Library>(`/network-labs/studio/tracks/${trackId}/library`),
-    ]);
-    setLabs(labs);
-    setLibrary(library);
-  };
-  useEffect(() => {
-    setRow(undefined);
-    setDefinition(undefined);
-    setPreview(false);
-    setDirty(false);
-    if (trackId)
-      void reload().catch((e) =>
-        setError(backendErrorMessage(e, "تعذر تحميل اللابات")),
-      );
-  }, [trackId]);
-  const run = async (fn: () => Promise<void>) => {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
+    const request = ++loadRequest.current;
+    const expectedTrack = trackId;
+    setTrackLoading(true); setTrackFailure("");
     try {
-      await fn();
-    } catch (e) {
-      setError(backendErrorMessage(e, "تعذر إتمام العملية"));
-    } finally {
-      setBusy(false);
-    }
+      const [nextLabs, nextLibrary] = await Promise.all([
+        backendGet<LabRow[]>(`/network-labs/studio/tracks/${expectedTrack}/labs`),
+        backendGet<Library>(`/network-labs/studio/tracks/${expectedTrack}/library`),
+      ]);
+      if (request !== loadRequest.current || selectedTrack.current !== expectedTrack) return;
+      setLabs(nextLabs); setLibrary(nextLibrary);
+    } catch (error) {
+      if (request === loadRequest.current && selectedTrack.current === expectedTrack) setTrackFailure(backendErrorMessage(error, "تعذّر تحميل لابات المسار. أعد المحاولة."));
+      throw error;
+    } finally { if (request === loadRequest.current && selectedTrack.current === expectedTrack) setTrackLoading(false); }
+  }, [trackId]);
+  useEffect(() => {
+    detailRequest.current++;
+    setRow(undefined); setDefinition(undefined); setPreview(false); setDirty(false); setTest(undefined);
+    setLabs([]); setLibrary({ trackId, revision: 0, commands: [] }); setAudits([]); setError(""); setNotice("");
+    if (trackId) void reload().catch(() => undefined);
+  }, [trackId, reload]);
+  async function selectTrack(id: string) {
+    if (running.current || assignmentBusy || id === trackId || !tracks.some(track => track.id === id)) return;
+    if (dirty && !(await confirm({ title: "تعديلات اللاب غير محفوظة", message: "احفظ مسودة اللاب قبل تغيير المسار، أو تجاهل تعديلاتك للمتابعة.", confirmLabel: "تجاهل التعديلات وانتقل", danger: true }))) return;
+    setTrackId(id);
+  }
+  const run = async (fn: () => Promise<void>) => {
+    if (running.current || assignmentBusy) return;
+    running.current = true; setBusy(true); setError(""); setNotice("");
+    try { await fn(); }
+    catch (error) { setError(backendErrorMessage(error, "تعذّر إتمام العملية. تبقى مسودتك محفوظة في الصفحة.")); }
+    finally { running.current = false; setBusy(false); }
   };
   const open = async (id: string) => {
-    const next = await backendGet<LabRow & { draft: LabDefinition }>(
-      `/network-labs/studio/labs/${id}`,
-    );
-    setRow(next);
-    setDefinition(next.draft);
-    setDirty(false);
-    setTest(undefined);
-    setPreview(false);
-    setPanel("labs");
+    const request = ++detailRequest.current;
+    const expectedTrack = selectedTrack.current;
+    const next = await backendGet<LabRow & { draft: LabDefinition }>(`/network-labs/studio/labs/${id}`);
+    if (request !== detailRequest.current || selectedTrack.current !== expectedTrack) return;
+    if (next.trackId !== expectedTrack) throw new Error("اللاب لا ينتمي إلى المسار المختار.");
+    setRow(next); setDefinition(next.draft); setDirty(false); setTest(undefined); setPreview(false); setPanel("labs");
   };
   const save = async () => {
     if (!row || !definition) return;
@@ -480,6 +474,7 @@ export function NetworkLabStudio({ admin = false }: { admin?: boolean }) {
   };
   return (
     <main className="network-studio" dir="rtl">
+      {dialog}
       <header className="network-studio-head">
         <div>
           <small>إترا / مساحة {admin ? "الإدارة" : "مرشد الشبكات"}</small>
@@ -487,6 +482,7 @@ export function NetworkLabStudio({ admin = false }: { admin?: boolean }) {
           <p>صمّم تجربة تعلّم كاملة: سيناريو، توبولوجي، أوامر، وشروط نجاح.</p>
         </div>
         <div>
+          {admin ? <Button size="sm" variant="secondary" to="/admin/guidance/overview">لوحة الإرشاد</Button> : null}
           <button
             aria-pressed={panel === "labs"}
             onClick={() => setPanel("labs")}
@@ -517,10 +513,13 @@ export function NetworkLabStudio({ admin = false }: { admin?: boolean }) {
           </button>
         </div>
       </header>
-      {admin && (
+      {admin && !loading && !accessFailure && tracks.length > 0 && (
         <AssignmentPanel
+          trackId={trackId}
+          onSelectTrack={id => void selectTrack(id)}
+          disabled={busy}
+          onWorkingChange={setAssignmentBusy}
           onAssigned={() => {
-            void access();
             setNotice("حُفظ إسناد المسار.");
           }}
         />
@@ -536,14 +535,22 @@ export function NetworkLabStudio({ admin = false }: { admin?: boolean }) {
         </p>
       )}
       {loading ? (
-        <p role="status">جارٍ التحقق من إسناد إرشاد الشبكات…</p>
-      ) : !tracks.length ? (
+        <p role="status">جارٍ تحميل مسارات مختبرات الشبكات…</p>
+      ) : accessFailure ? (
         <section className="network-studio-card network-studio-empty">
-          <h2>لم يُسند إليك مسار شبكات</h2>
-          <p>
-            تظهر إدارة اللابات بعد أن تسند الإدارة إليك مسارًا من عائلة
-            NETWORKS.
-          </p>
+          <h2>تعذّر تحميل مختبرات الشبكات</h2>
+          <p role="alert" className="network-studio-error">{accessFailure}</p>
+          <Button variant="secondary" onClick={() => void access()}>أعد تحميل المسارات</Button>
+        </section>
+      ) : !tracks.length ? (
+        <section className="network-studio-card network-studio-empty network-admin-setup">
+          <h2>{admin ? "ابدأ بإعداد مسار شبكات" : "لا توجد مسارات شبكات مسندة إليك"}</h2>
+          <p>{admin ? "لا يوجد مسار مهيأ لمختبرات الشبكات بعد. أنشئ المسار، ثم جهّز لابًا من نموذج جاهز واختبره قبل النشر. يمكنك التأليف كأدمن مباشرة، وإسناد مرشد لاحقًا." : "تحدد الإدارة مسارات الشبكات التي يمكنك إعداد لاباتها. اطلب إسناد المسار من مسؤول الإرشاد."}</p>
+          {admin ? <>
+            <ol className="network-admin-steps"><li>أنشئ مسارًا بنوع تدريب «مختبرات الشبكات».</li><li>اختر نموذج لاب وعدّل السيناريو والأجهزة والأوامر.</li><li>اختبر الحل وعاين تجربة الطالب، ثم انشر عند الجاهزية.</li></ol>
+            <div className="network-studio-toolbar"><Button variant="primary" to="/admin/guidance?new=1&family=NETWORKS&from=network-labs">إنشاء مسار شبكات</Button><Button variant="secondary" to="/admin/guidance">إدارة المسارات</Button><Button variant="ghost" to="/admin/guidance/labs">لابات الإرشاد الأخرى</Button></div>
+          </> : null}
+          <p className="network-studio-legend">مختبرات الشبكات محاكاة تدريبية داخل المنصة؛ لا تُنشئ أجهزة أو شبكات فعلية.</p>
         </section>
       ) : (
         <div className="network-studio-shell">
@@ -552,8 +559,8 @@ export function NetworkLabStudio({ admin = false }: { admin?: boolean }) {
               مسار إرشاد الشبكات
               <select
                 value={trackId}
-                disabled={dirty || busy}
-                onChange={(e) => setTrackId(e.target.value)}
+                disabled={busy || assignmentBusy}
+                onChange={(e) => void selectTrack(e.target.value)}
               >
                 {tracks.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -567,7 +574,7 @@ export function NetworkLabStudio({ admin = false }: { admin?: boolean }) {
               نموذج البداية
               <select
                 value={template}
-                disabled={busy || dirty}
+                disabled={busy || dirty || trackLoading || Boolean(trackFailure)}
                 onChange={(e) => setTemplate(e.target.value as typeof template)}
               >
                 <option value="shutdown">استعادة منفذ · Shutdown</option>
@@ -577,7 +584,7 @@ export function NetworkLabStudio({ admin = false }: { admin?: boolean }) {
             </label>
             <button
               className="network-studio-primary"
-              disabled={busy || dirty}
+              disabled={busy || dirty || trackLoading || Boolean(trackFailure)}
               onClick={() =>
                 run(async () => {
                   const draft = labTemplate(template);
@@ -598,7 +605,7 @@ export function NetworkLabStudio({ admin = false }: { admin?: boolean }) {
               {labs.map((l) => (
                 <button
                   className={l.id === row?.id ? "active" : ""}
-                  disabled={busy || dirty}
+                  disabled={busy || dirty || trackLoading || Boolean(trackFailure)}
                   key={l.id}
                   onClick={() => run(() => open(l.id))}
                 >
@@ -616,7 +623,7 @@ export function NetworkLabStudio({ admin = false }: { admin?: boolean }) {
             </p>
           </aside>
           <section className="network-studio-main">
-            {panel === "library" ? (
+            {trackLoading ? <p role="status">جارٍ تحميل لابات المسار…</p> : trackFailure ? <div role="alert" className="network-studio-error">{trackFailure} <Button variant="secondary" onClick={() => void reload().catch(() => undefined)}>أعد تحميل لابات المسار</Button></div> : panel === "library" ? (
               <LibraryEditor
                 library={library}
                 busy={busy}
@@ -664,7 +671,7 @@ export function NetworkLabStudio({ admin = false }: { admin?: boolean }) {
                     حفظ المسودة
                   </button>
                   <button
-                    disabled={busy || dirty}
+                    disabled={busy || dirty || trackLoading || Boolean(trackFailure)}
                     onClick={() =>
                       run(async () => {
                         setTest(
@@ -679,13 +686,13 @@ export function NetworkLabStudio({ admin = false }: { admin?: boolean }) {
                     اختبار الحل المرجعي
                   </button>
                   <button
-                    disabled={busy || dirty}
+                    disabled={busy || dirty || trackLoading || Boolean(trackFailure)}
                     onClick={() => setPreview((p) => !p)}
                   >
                     معاينة الطالب
                   </button>
                   <button
-                    disabled={busy || dirty}
+                    disabled={busy || dirty || trackLoading || Boolean(trackFailure)}
                     onClick={() =>
                       run(async () => {
                         const published = await backendPost<
@@ -707,7 +714,7 @@ export function NetworkLabStudio({ admin = false }: { admin?: boolean }) {
                   </button>
                   {row.publishedAt && (
                     <button
-                      disabled={busy || dirty}
+                      disabled={busy || dirty || trackLoading || Boolean(trackFailure)}
                       onClick={() =>
                         run(async () => {
                           setRow(
@@ -726,12 +733,14 @@ export function NetworkLabStudio({ admin = false }: { admin?: boolean }) {
                   )}
                   <button
                     disabled={busy}
-                    onClick={() => run(() => open(row.id))}
+                    onClick={async () => {
+                      if (!dirty || await confirm({ title: "إعادة فتح المسودة المحفوظة", message: "ستُستبدل التعديلات غير المحفوظة بالمسودة المحفوظة لهذا اللاب.", confirmLabel: "أعد فتح المحفوظ", danger: true })) await run(() => open(row.id));
+                    }}
                   >
                     إعادة فتح المحفوظ
                   </button>
                   <button
-                    disabled={busy || dirty}
+                    disabled={busy || dirty || trackLoading || Boolean(trackFailure)}
                     onClick={() =>
                       run(async () => {
                         const next = await backendPost<LabRow>(
@@ -749,6 +758,7 @@ export function NetworkLabStudio({ admin = false }: { admin?: boolean }) {
                     نسخ اللاب
                   </button>
                 </div>
+                <fieldset disabled={busy} className="network-admin-fieldset">
                 <LabEditor
                   key={row.id}
                   definition={definition}
@@ -760,6 +770,7 @@ export function NetworkLabStudio({ admin = false }: { admin?: boolean }) {
                     setPreview(false);
                   }}
                 />
+                </fieldset>
                 {test && (
                   <div className="network-studio-test" role="status">
                     <h3>
