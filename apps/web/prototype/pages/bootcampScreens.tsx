@@ -37,7 +37,7 @@ import {
   backendPost,
 } from "../lib/backendClient";
 import { useCouponFlow } from "../lib/couponFlow";
-import { useStudentWalletCapabilities } from "../lib/studentWalletAvailability";
+import { useStudentWalletCapabilities, walletCheckoutError } from "../lib/studentWalletAvailability";
 import type { CheckoutQuote } from "../lib/checkoutQuote";
 import type { CheckoutResponse, CheckoutSession } from "./publicScreens";
 import {
@@ -505,7 +505,7 @@ export function BootcampDetailPage() {
     backendPost<CheckoutQuote>('/payments/quote', {
       courseId: viewedCourseId, ...(appliedCoupon ? { couponCode: appliedCoupon } : {}), useWallet: true,
     }).then(quote => { if (!cancelled) setWalletPreview({ key: walletQuoteKey, quote }); })
-      .catch(failure => { if (!cancelled) setWalletQuoteError(backendErrorMessage(failure, 'تعذّر حساب تمويل المحفظة. أعد اختيارها للمحاولة.')); });
+      .catch(failure => { if (!cancelled) setWalletQuoteError(walletCheckoutError(failure, 'تعذّر حساب تمويل المحفظة. أعد اختيارها للمحاولة.')); });
     return () => { cancelled = true; };
   }, [useWallet, walletEnabled, viewedCourseId, appliedCoupon, method, walletQuoteKey]);
   useEffect(() => {
@@ -690,7 +690,7 @@ export function BootcampDetailPage() {
         setBusy(false);
         return;
       }
-      setError(backendErrorMessage(err, "تعذّر بدء الشراء. حاول مجدداً."));
+      setError(walletCheckoutError(err, "تعذّر بدء الشراء. حاول مجدداً."));
       setBusy(false);
     }
   }

@@ -417,3 +417,23 @@ test('wallet policy manager saves immediately and effective state survives reloa
   }
   expect(changes).toHaveLength(2)
 })
+
+test('the cashback panel says plainly when no purchase can earn cashback', async ({ page, context }) => {
+  await signIn(context, 'ADMIN')
+  const errors = collectPageErrors(page)
+  let rules: Record<string, unknown> = { enabled: false, rateBps: 500, capMinor: '5000', delayDays: 7, excludedCourseIds: [], overrides: [], courses: [] }
+  await adminApi(context, { handler: ({ path }) => path === '/student-wallet/admin/cashback-rules' ? rules : undefined })
+  await page.goto('/admin/wallet')
+  await page.getByRole('tab', { name: 'السياسات', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'الكاش باك متوقف الآن' })).toBeVisible()
+  await mkdir('output/playwright', { recursive: true })
+  await page.screenshot({ path: `output/playwright/wallet-cashback-stopped-${test.info().project.name}.png`, fullPage: true })
+  // Switches on but the default zero cap: still nothing is paid, and the panel says why.
+  rules = { ...rules, enabled: true, capMinor: '0' }
+  await page.reload()
+  await page.getByRole('tab', { name: 'السياسات', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'السقف العام صفر' })).toBeVisible()
+  await expect(page.getByText('الكاش باك متوقف الآن')).toHaveCount(0)
+  await expectNoHorizontalOverflow(page)
+  expect(errors).toEqual([])
+})

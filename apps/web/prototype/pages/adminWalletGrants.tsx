@@ -44,6 +44,18 @@ const WALLET_ERRORS: Record<string, string> = {
   POLICY_STALE: 'تغيّر هذا الإعداد بعد إنشاء الطلب (مثل إيقاف طارئ). أنشئ طلبًا جديدًا بالقيمة الحالية.',
   POLICY_EXPIRED: 'انتهت صلاحية طلب السياسة؛ أنشئ طلبًا جديدًا.',
   PROVIDER_AND_COMPLIANCE_RELEASE_REVIEW_REQUIRED: 'هذا الإعداد مغلق حتى اكتمال تحقق مزود الدفع والمراجعة النظامية.',
+  PROVIDER_FINALITY_EVIDENCE_REQUIRED: 'يلزم مرجع دليل التحقق من مزود الدفع قبل هذا الإعداد.',
+  POLICY_REASON_REQUIRED: 'اكتب سببًا واضحًا للتغيير من 5 إلى 500 حرف.',
+  INVALID_WALLET_POLICY: 'قيمة الإعداد غير صالحة. راجع الحدود المسموحة.',
+  ADJUSTMENT_EXPIRED: 'انتهت صلاحية طلب التسوية (24 ساعة) أو لم يعد بانتظار الموافقة؛ أنشئ طلبًا جديدًا.',
+  ADJUSTMENT_NOT_FOUND: 'لم يُعثر على طلب التسوية. حدّث القائمة.',
+  INVALID_ADJUSTMENT_KIND: 'نوع التسوية لا يناسب الفئة أو الاتجاه المختار.',
+  EXTERNAL_REFUND_TO_WALLET_DISABLED: 'لا يمكن إضافة رصيد من فئة الاسترجاع يدويًا.',
+  INSUFFICIENT_AVAILABLE_BALANCE: 'رصيد الطالب المتاح لا يكفي لهذا الخصم.',
+  WALLET_PERMISSION_REQUIRED: 'لا تملك صلاحية هذا الاتجاه (إضافة أو خصم).',
+  IDEMPOTENCY_KEY_REQUIRED: 'تعذّر إرسال الطلب. حدّث الصفحة ثم أعد المحاولة.',
+  WALLET_RECONCILIATION_FAILED: 'لا يمكن إلغاء التجميد: مطابقة دفتر المحفظة كشفت اختلافًا يحتاج مراجعة.',
+  WALLET_NOT_FOUND: 'لا توجد محفظة لهذا الحساب.',
 }
 export function walletAdminError(failure: unknown, fallback: string) {
   const message = backendErrorMessage(failure, fallback)

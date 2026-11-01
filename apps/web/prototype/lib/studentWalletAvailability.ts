@@ -1,5 +1,29 @@
-import { useBackendUser } from './backendClient'
+import { backendErrorMessage, useBackendUser } from './backendClient'
 import { useBackendResource } from './useBackendResource'
+
+/** Wallet checkout failures arrive as stable server codes; the student reads their Arabic meaning. */
+const WALLET_CHECKOUT_ERRORS: Record<string, string> = {
+  CHECKOUT_ALREADY_EXISTS: 'لديك عملية دفع سابقة لهذا المعسكر لم تُغلق بعد، أو أنك مسجّل فيه. أكمل العملية السابقة أو انتظر انتهاء صلاحيتها ثم أعد المحاولة.',
+  CHECKOUT_CHANGED: 'تغيّر سعر المعسكر أو قيمة الطلب. حدّث الصفحة وراجع المبلغ ثم أعد المحاولة.',
+  CHECKOUT_QUOTE_REQUIRED: 'تعذّر تأكيد المبلغ. أعد اختيار المحفظة ثم حاول مجددًا.',
+  INSUFFICIENT_AVAILABLE_BALANCE: 'رصيد محفظتك المتاح لا يكفي لهذا الطلب.',
+  MIXED_WALLET_DISABLED: 'رصيد المحفظة لا يغطي كامل المبلغ، والدفع المختلط غير متاح حاليًا. ألغِ اختيار المحفظة للدفع بالبطاقة.',
+  WALLET_SPEND_DISABLED: 'الدفع من المحفظة غير متاح حاليًا. ألغِ اختيار المحفظة للدفع بالبطاقة.',
+  WALLET_SPENDENABLED_DISABLED: 'الدفع من المحفظة غير متاح حاليًا. ألغِ اختيار المحفظة للدفع بالبطاقة.',
+  WALLET_TABBY_UNAVAILABLE: 'لا يمكن الجمع بين المحفظة والتقسيط مع تابي.',
+  WALLET_FROZEN: 'محفظتك مجمّدة مؤقتًا. تواصل مع الدعم.',
+  WALLET_OWNER_INACTIVE: 'حسابك غير نشط حاليًا. تواصل مع الدعم.',
+  WALLET_BUSY: 'المحفظة مشغولة بعملية أخرى. انتظر لحظات ثم أعد المحاولة.',
+  WALLET_EXTERNAL_BELOW_GATEWAY_MINIMUM: 'المبلغ المتبقي بعد الرصيد أقل من الحد الأدنى للدفع بالبطاقة.',
+  IDEMPOTENCY_KEY_REQUIRED: 'تعذّر إرسال الطلب. حدّث الصفحة ثم أعد المحاولة.',
+  IDEMPOTENCY_CONFLICT: 'أُرسل طلب سابق ببيانات مختلفة. حدّث الصفحة ثم أعد المحاولة.',
+  PAYMENT_UNDER_REVIEW: 'طلبك السابق قيد المراجعة. راجع مدفوعاتك قبل المحاولة مرة أخرى.',
+  WALLET_FUNDING_MISMATCH: 'تعذّر مطابقة تمويل الطلب. تواصل مع الدعم.',
+}
+export function walletCheckoutError(failure: unknown, fallback: string): string {
+  const message = backendErrorMessage(failure, fallback)
+  return WALLET_CHECKOUT_ERRORS[message] ?? message
+}
 
 export type StudentWalletCapabilities = {
   visible: boolean; creditsEnabled: boolean; spendEnabled: boolean

@@ -86,15 +86,18 @@ export class StudentWalletPolicyService {
     const keys = ['studentWallet.cashbackRateBps', 'studentWallet.cashbackCapMinor', 'studentWallet.cashbackDelayDays',
       'studentWallet.cashbackExcludedCourseIds', 'studentWallet.cashbackCourseOverrides'] as const;
     const [rows, courses] = await Promise.all([
-      this.prisma.setting.findMany({ where: { key: { in: [...keys] } } }),
+      this.prisma.setting.findMany({ where: { key: { in: [...keys, 'studentWallet.cashbackEnabled', 'studentWallet.creditsEnabled'] } } }),
       this.prisma.course.findMany({ select: { id: true, title: true, status: true }, orderBy: { title: 'asc' }, take: 500 }),
     ]);
     const stored = new Map(rows.map(row => [row.key, row.value]));
+    // Purchases snapshot cashback only while both switches are on (PaymentsService.resolveCashback).
+    const enabled = stored.get('studentWallet.cashbackEnabled') === true && stored.get('studentWallet.creditsEnabled') === true;
     const value = <K extends typeof keys[number]>(key: K) => {
       const parsed = SETTINGS_CATALOG[key].schema.safeParse(stored.get(key));
       return (parsed.success ? parsed.data : SETTINGS_CATALOG[key].default) as never;
     };
     return {
+      enabled,
       rateBps: value('studentWallet.cashbackRateBps') as number,
       capMinor: value('studentWallet.cashbackCapMinor') as string,
       delayDays: value('studentWallet.cashbackDelayDays') as number,

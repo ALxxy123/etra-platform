@@ -330,7 +330,9 @@ suite('admin wallet grant snapshots, independent approval and resumable ledger (
     expect(result.sampleRecipients.map(row => row.id)).not.toContain(failed.userId);
     const api = () => request(app.getHttpServer());
     const path = `/api/student-wallet/admin/grants/${campaign.id}/recipients`;
-    await api().get(path).set('Authorization', `Bearer ${token(students[0]!.id)}`).expect(403);
+    // An active student (the suspended one is rejected earlier, with 401).
+    const bystander = students.find(row => row.id !== failed.userId)!;
+    await api().get(path).set('Authorization', `Bearer ${token(bystander.id)}`).expect(403);
     const response = await api().get(`${path}?status=REVIEW&limit=1`).set('Authorization', `Bearer ${token(approver.id)}`).expect(200);
     expect(unwrap<{ items: Array<{ userId: string; status: string; lastError: string }>; nextCursor: string | null }>(response.body)).toMatchObject({
       items: [{ userId: failed.userId, status: 'REVIEW', lastError: 'GRANT_INELIGIBLE_RECIPIENT' }], nextCursor: null,

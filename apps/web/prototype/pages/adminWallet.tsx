@@ -6,7 +6,7 @@ import { Card } from '../components/Card/Card'
 import { Button } from '../components/Button/Button'
 import { Modal } from '../components/Modal/Modal'
 import { DashboardResourceState } from '../components/ResourceState/ResourceState'
-import { backendErrorMessage, backendPost, useBackendUser } from '../lib/backendClient'
+import { backendPost, useBackendUser } from '../lib/backendClient'
 import { useBackendResource } from '../lib/useBackendResource'
 import { useStudentWalletCapabilities } from '../lib/studentWalletAvailability'
 import { WalletMoney, WalletTransactions, walletDate, formatWalletMinor, type StudentWalletSummary, type WalletPage } from './studentWallet'
@@ -26,7 +26,7 @@ const POLICY_FIELDS: Record<string, { label: string; kind: 'boolean' | 'percent'
   'studentWallet.spendEnabled': { label: 'السماح بالشراء من المحفظة', kind: 'boolean' },
   'studentWallet.cashbackEnabled': { label: 'تفعيل الكاش باك', kind: 'boolean' },
   'studentWallet.cashbackRateBps': { label: 'نسبة الكاش باك (%)', kind: 'percent' },
-  'studentWallet.cashbackCapMinor': { label: 'سقف المكافأة للعملية (ر.س)', kind: 'money' },
+  'studentWallet.cashbackCapMinor': { label: 'سقف المكافأة للعملية (ر.س، الصفر يوقف الكاش باك العام)', kind: 'money' },
   'studentWallet.cashbackDelayDays': { label: 'فترة تعليق المكافأة (أيام)', kind: 'days' },
 }
 /** Mirrors ADJUSTMENT_LABELS on the server; the server re-validates kind and category. */
@@ -120,7 +120,7 @@ function WalletStatusControls({ userId, status, onChanged }: { userId: string; s
     if (lock.current || reason.trim().length < 5) return
     lock.current = true; setBusy(true); setError(null)
     try { await backendPost(`/student-wallet/admin/wallets/${encodeURIComponent(userId)}/status`, { status: status === 'FROZEN' ? 'ACTIVE' : 'FROZEN', reason: reason.trim() }); setReason(''); onChanged() }
-    catch (failure) { setError(backendErrorMessage(failure, 'تعذّر تغيير حالة المحفظة. حدّث التفاصيل ثم أعد المحاولة.')) }
+    catch (failure) { setError(walletAdminError(failure, 'تعذّر تغيير حالة المحفظة. حدّث التفاصيل ثم أعد المحاولة.')) }
     finally { lock.current = false; setBusy(false) }
   }
   return <section className="etra-wallet-status-controls"><h3>حماية المحفظة</h3><p className="etra-wallet-caption">التجميد يمنع المنح والإنفاق الجديد، مع حفظ السجل والالتزامات السابقة.</p>{error && <p className="etra-admin-wallet-error" role="alert">{error}</p>}<form className="etra-admin-wallet-form" onSubmit={update}><label>سبب تغيير حالة المحفظة<input value={reason} onChange={event => setReason(event.target.value)} minLength={5} maxLength={500} required disabled={busy} placeholder="سبب موثق في سجل التدقيق" /></label><Button type="submit" variant={status === 'FROZEN' ? 'secondary' : 'danger'} disabled={busy || reason.trim().length < 5}>{busy ? 'جارٍ الحفظ…' : status === 'FROZEN' ? 'إلغاء تجميد المحفظة' : 'تجميد المحفظة'}</Button></form></section>
@@ -166,7 +166,7 @@ function WalletAdminDetail({ user, onChanged }: { user: AdminWalletRow['user']; 
       await backendPost('/student-wallet/admin/adjustments', body, true, { idempotencyKey: attempt.current.key })
       setMessage('أُرسل طلب التسوية للمراجعة. لا يتغير الرصيد قبل موافقة موظف آخر.')
       attempt.current = null; form.reset(); setDraftMinor(null); refresh()
-    } catch (failure) { setError(backendErrorMessage(failure, 'تعذّر إرسال الطلب. أعد المحاولة بالبيانات نفسها للتحقق دون تكرار.')) }
+    } catch (failure) { setError(walletAdminError(failure, 'تعذّر إرسال الطلب. أعد المحاولة بالبيانات نفسها للتحقق دون تكرار.')) }
     finally { lock.current = false; setBusy(false) }
   }
   async function approve(id: string) {
@@ -177,7 +177,7 @@ function WalletAdminDetail({ user, onChanged }: { user: AdminWalletRow['user']; 
     try {
       await backendPost(`/student-wallet/admin/adjustments/${encodeURIComponent(id)}/approve`, {}, true, { idempotencyKey: key })
       setMessage('تمت الموافقة على طلب التسوية.'); refresh()
-    } catch (failure) { setError(backendErrorMessage(failure, 'تعذّر اعتماد الطلب. تحقق من حالته ثم أعد المحاولة.')) }
+    } catch (failure) { setError(walletAdminError(failure, 'تعذّر اعتماد الطلب. تحقق من حالته ثم أعد المحاولة.')) }
     finally { lock.current = false; setBusy(false) }
   }
   return <div className="etra-admin-wallet-detail">
@@ -221,7 +221,7 @@ function WalletAdjustmentRequests({ onChanged }: { onChanged: () => void }) {
     if (lock.current) return
     lock.current = true; setBusy(true); setError(null)
     try { await backendPost(`/student-wallet/admin/adjustments/${encodeURIComponent(id)}/approve`, {}); requests.retry(); onChanged() }
-    catch (failure) { setError(backendErrorMessage(failure, 'تعذّر اعتماد التسوية. حدّث القائمة للتحقق من حالتها.')); requests.retry() }
+    catch (failure) { setError(walletAdminError(failure, 'تعذّر اعتماد التسوية. حدّث القائمة للتحقق من حالتها.')); requests.retry() }
     finally { lock.current = false; setBusy(false) }
   }
   return <section aria-labelledby="adjustment-queue-title"><div className="etra-admin-wallet-section-head"><div><h2 id="adjustment-queue-title">طلبات التسوية الفردية</h2><p>آخر الطلبات لجميع الطلاب، مع فصل الإنشاء عن الاعتماد.</p></div><Button variant="ghost" size="sm" onClick={requests.retry}>تحديث التسويات</Button></div>
@@ -370,7 +370,7 @@ export function AdminWallet() {
       {tab === 'approvals' && canSeeGrantRequests && <div className="etra-wallet-admin-panel-stack">{capabilities.data.canReadDetails && <Card className="etra-wallet-admin-panel"><WalletGrantRequests key={refreshKey} capabilities={capabilities.data} onChanged={() => { wallets.retry(); reports.retry() }} /></Card>}<Card className="etra-wallet-admin-panel"><WalletAdjustmentRequests onChanged={refresh} /></Card><div className="etra-wallet-admin-note"><ListChecks size={20} aria-hidden /><p>إنشاء الطلب لا ينقل أي رصيد. الاعتماد ينفذه موظف آخر، وتبقى كل حركة محفوظة في دفتر المحفظة.</p></div></div>}
       {tab === 'reports' && capabilities.data.canReadReports && <WalletReportsPanel />}
       {tab === 'reviews' && capabilities.data.canReadDetails && <div className="etra-wallet-admin-panel-stack"><WalletHoldsPanel capabilities={capabilities.data} /><LatePaymentsPanel capabilities={capabilities.data} /></div>}
-      {tab === 'policies' && capabilities.data.canManagePolicies && <div className="etra-wallet-admin-panel-stack"><WalletCashbackCourses onSubmitted={() => setPolicyEpoch(value => value + 1)} /><WalletPolicies key={policyEpoch} onChanged={refresh} /><Card className="etra-wallet-admin-panel"><WalletEmergencyStop onChanged={refresh} /></Card></div>}
+      {tab === 'policies' && capabilities.data.canManagePolicies && <div className="etra-wallet-admin-panel-stack"><WalletCashbackCourses key={refreshKey} onSubmitted={() => setPolicyEpoch(value => value + 1)} /><WalletPolicies key={policyEpoch} onChanged={refresh} /><Card className="etra-wallet-admin-panel"><WalletEmergencyStop onChanged={refresh} /></Card></div>}
     </div>
     <Modal open={selected !== null} title="تفاصيل محفظة الطالب" size="lg" onClose={() => setSelected(null)}>{selected && <WalletAdminDetail key={selected.id} user={selected} onChanged={refresh} />}</Modal>
   </div></Container>

@@ -49,3 +49,17 @@ describe('single manager policy save', () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 });
+
+describe('cashback rules readiness', () => {
+  const rules = (rows: { key: string; value: unknown }[]) => new StudentWalletPolicyService({
+    setting: { findMany: async () => rows }, course: { findMany: async () => [] },
+  } as never, {} as never, {} as never).cashbackRules();
+
+  it('reports cashback as stopped unless both the cashback and credit switches are on', async () => {
+    expect((await rules([])).enabled).toBe(false);
+    expect((await rules([{ key: 'studentWallet.cashbackEnabled', value: true }])).enabled).toBe(false);
+    const live = await rules([{ key: 'studentWallet.cashbackEnabled', value: true }, { key: 'studentWallet.creditsEnabled', value: true },
+      { key: 'studentWallet.cashbackRateBps', value: 500 }]);
+    expect(live).toMatchObject({ enabled: true, rateBps: 500, capMinor: '0' });
+  });
+});

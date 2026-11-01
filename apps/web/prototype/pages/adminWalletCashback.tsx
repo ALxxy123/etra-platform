@@ -10,6 +10,8 @@ import './adminWallet.css'
 
 type CourseOverride = { courseId: string; rateBps: number; capMinor: string; startsAt?: string; endsAt?: string }
 type CashbackRules = {
+  /** Both «تفعيل الكاش باك» and «السماح بمنح الأرصدة» are on; absent from older APIs. */
+  enabled?: boolean
   rateBps: number
   capMinor: string
   delayDays: number
@@ -119,6 +121,22 @@ export function WalletCashbackCourses({ onSubmitted }: { onSubmitted: () => void
       <DashboardResourceState state={rules} onRetry={rules.retry} emptyTitle="لا قواعد">
         {data => (
           <>
+            {data.enabled === false && (
+              <p className="etra-wallet-admin-notice" role="status">
+                الكاش باك متوقف الآن: لا يظهر للطلاب ولا يُمنح على أي شراء حتى تفعيل «تفعيل الكاش باك» و«السماح بمنح الأرصدة» من سياسات المحفظة أدناه.
+              </p>
+            )}
+            {data.enabled !== false && data.capMinor === '0' && !data.overrides.length && (
+              <p className="etra-wallet-admin-notice" role="status">
+                السقف العام صفر، فلا كاش باك على أي معسكر. اضبط «سقف المكافأة للعملية» بقيمة أعلى من صفر، أو أضف قاعدة خاصة لمعسكر.
+              </p>
+            )}
+            {data.enabled !== false && data.capMinor === '0' && data.overrides.length > 0 && (
+              <p className="etra-wallet-caption">السقف العام صفر: الكاش باك يُمنح فقط على المعسكرات ذات القاعدة الخاصة أدناه.</p>
+            )}
+            {data.enabled !== false && data.rateBps === 0 && data.capMinor !== '0' && !data.overrides.length && (
+              <p className="etra-wallet-admin-notice" role="status">النسبة العامة صفر، فلا كاش باك على أي معسكر حتى تُضبط النسبة أو تُضاف قاعدة لمعسكر.</p>
+            )}
             <p className="etra-wallet-caption">
               النسبة العامة {percentLabel(data.rateBps)} بسقف {formatWalletMinor(data.capMinor)} ر.س، وتُعلَّق المكافأة {data.delayDays} أيام.
               {data.excludedCourseIds.length ? ` مستثنى من الكاش باك: ${data.excludedCourseIds.length} معسكر.` : ''}
