@@ -1,6 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Lesson, LessonResource, Module } from '@prisma/client';
 import type { AuthUser } from '@etra/types';
+import { lessonVideoSource } from '@etra/validators';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { CourseAccessService } from '../courses/course-access.service';
 import { LessonVideosService } from '../lesson-videos/lesson-videos.service';
@@ -11,6 +16,7 @@ import type {
   UpdateLessonDto,
   UpdateModuleDto,
 } from './dto/content.dto';
+import { youtubeEmbedProblem } from './youtube-embed.check';
 
 @Injectable()
 export class ContentService {
@@ -49,6 +55,7 @@ export class ContentService {
   async createLesson(dto: CreateLessonDto, user: AuthUser): Promise<Lesson> {
     const module = await this.ensureModule(dto.moduleId);
     await this.access.ensureCanManageCourse(user, module.courseId);
+    await this.ensurePlayableVideo(dto.videoUrl);
     return this.prisma.lesson.create({ data: dto });
   }
 
@@ -59,7 +66,22 @@ export class ContentService {
   ): Promise<Lesson> {
     const lesson = await this.ensureLesson(id);
     await this.access.ensureCanManageCourse(user, lesson.module.courseId);
+    // الرابط المحفوظ سابقاً لا يُعاد فحصه: تعديل عنوان درسٍ لا يتوقّف على YouTube.
+    if (dto.videoUrl !== lesson.videoUrl) {
+      await this.ensurePlayableVideo(dto.videoUrl);
+    }
     return this.prisma.lesson.update({ where: { id }, data: dto });
+  }
+
+  /**
+   * شكل الرابط يحكم عليه مخطّط الـDTO؛ وهنا ما لا يظهر في الشكل: فيديو YouTube
+   * خاص أو ممنوع التضمين يبدو رابطاً سليماً ولا يعمل عند الطالب.
+   */
+  private async ensurePlayableVideo(videoUrl?: string | null): Promise<void> {
+    const source = lessonVideoSource(videoUrl);
+    if (source?.kind !== 'youtube') return;
+    const problem = await youtubeEmbedProblem(source.videoId);
+    if (problem) throw new BadRequestException(problem);
   }
 
   async deleteLesson(id: string, user: AuthUser): Promise<Lesson> {

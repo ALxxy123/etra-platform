@@ -77,7 +77,7 @@ describe('مشغّل درس YouTube — لا رابط يخرج بالطالب', 
   it('يفشل صراحةً برسالة مفهومة حين يُحجب المشغّل', () => {
     expect(player).toContain('youtube_api_timeout')
     expect(player).toContain('youtube_api_blocked')
-    expect(component).toContain('تعذّر تشغيل فيديو هذا الدرس')
+    expect(component).toContain('تعذّر تحميل مشغّل الفيديو')
   })
 
   it('لا يبني رابط تضمين بنفسه — الواجهة البرمجية تبنيه بوسائطنا', () => {
@@ -109,5 +109,32 @@ describe('عرض الوقت', () => {
   it('لا يطبع قيمة مشوّهة قبل معرفة المدّة', () => {
     expect(formatPlayerTime(Number.NaN)).toBe('0:00')
     expect(formatPlayerTime(-5)).toBe('0:00')
+  })
+})
+
+/**
+ * كل فشلٍ كان يُعرض برسالة «مانع الإعلانات»، حتى فيديو منع صاحبه التضمين
+ * (`Y1EHRVPcg4U`، 2026-11-01) — فيعطّل الطالب إضافاته بلا فائدة. الرسالة
+ * تتبع سبب الفشل لأن الحلّ عند طرفٍ مختلف.
+ */
+describe('رسالة الفشل تتبع سببه', async () => {
+  const React = await import('react')
+  ;(globalThis as typeof globalThis & { React: typeof React }).React = React
+  const { youtubeFailure } = await import('./YouTubeVideo')
+
+  it('100 و101 و150 = الفيديو نفسه غير متاح، لا جهاز الطالب', () => {
+    expect(youtubeFailure(100)).toBe('unavailable')
+    expect(youtubeFailure(101)).toBe('unavailable')
+    expect(youtubeFailure(150)).toBe('unavailable')
+  })
+
+  it('غيرها خطأ تشغيل عابر', () => {
+    expect(youtubeFailure(2)).toBe('playback')
+    expect(youtubeFailure(5)).toBe('playback')
+  })
+
+  it('رسالة مانع الإعلانات محصورة في فشل تحميل السكربت', () => {
+    expect(component).toContain("setFailure('blocked')")
+    expect(component).toContain('setFailure(youtubeFailure(event.data))')
   })
 })

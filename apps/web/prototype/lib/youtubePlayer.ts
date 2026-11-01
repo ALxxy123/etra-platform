@@ -148,39 +148,10 @@ export function loadYouTubeApi(timeoutMs = 12_000): Promise<YouTubeApi> {
 }
 
 /**
- * يستخرج معرّف الفيديو من رابط صفحة YouTube، أو `null` لغير ذلك.
- *
- * لا نقبل إلا نطاقات YouTube الدقيقة ومعرّفاً آمناً: `youtube.com.evil.example`
- * يُرفض، وروابط الملفات المباشرة (MP4 وغيرها) تعود بـ`null` لتمضي إلى المشغّل
- * الأصلي. المعرّف يُركَّب بعدها في `src` إطارٍ، فترشيحه حاجزُ حقنٍ لا تجميل.
+ * المعرّف يُستخرج بالدالة المشتركة مع الخادم — هي نفسها التي تحكم بقبول
+ * الرابط عند الحفظ، فلا يقبل الخادم رابطاً يعجز عنه المشغّل.
  */
-export function youtubeVideoId(value?: string | null): string | null {
-  if (!value) return null;
-
-  try {
-    const url = new URL(value);
-    const host = url.hostname.toLowerCase().replace(/^www\./, '');
-    let videoId: string | null = null;
-
-    if (host === 'youtu.be') {
-      videoId = url.pathname.split('/').filter(Boolean)[0] ?? null;
-    } else if (host === 'youtube.com' || host === 'm.youtube.com') {
-      if (url.pathname === '/watch') {
-        videoId = url.searchParams.get('v');
-      } else {
-        const [kind, id] = url.pathname.split('/').filter(Boolean);
-        if (kind === 'embed' || kind === 'shorts' || kind === 'live') {
-          videoId = id ?? null;
-        }
-      }
-    }
-
-    if (!videoId || !/^[A-Za-z0-9_-]{6,64}$/.test(videoId)) return null;
-    return videoId;
-  } catch {
-    return null;
-  }
-}
+export { youtubeVideoId } from '@etra/validators';
 
 /** `01:04:09` أو `04:09` — لا نطبع ساعةً صفريةً لفيديو دقائق. */
 export function formatPlayerTime(seconds: number): string {

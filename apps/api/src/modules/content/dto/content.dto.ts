@@ -1,6 +1,6 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
-import { partialPatch } from '@etra/validators';
+import { lessonVideoUrlProblem, partialPatch } from '@etra/validators';
 
 export const createModuleSchema = z.object({
   courseId: z.string().uuid(),
@@ -21,7 +21,18 @@ export const createLessonSchema = z.object({
   // `bunnyVideoId` **ليس هنا عمداً**: يُكتب من
   // `POST /lesson-videos/admin/:id/approve` وحده. قبولُه هنا يجعل موافقة
   // الأدمن على المقاطع المرفوعة عبر المنصة قابلة للتجاوز بطلب واحد.
-  videoUrl: z.string().url().optional(),
+  // ما لا يشغّله مشغّل الطالب لا يُحفظ: رابط Google Drive كان يُقبل ويُعرض
+  // شاشةً سوداء. `null` يُفرّغ الحقل حين ينتقل المرشد إلى الرفع عبر المنصة.
+  videoUrl: z
+    .string()
+    .trim()
+    .url('رابط الفيديو غير صالح')
+    .superRefine((value, ctx) => {
+      const problem = lessonVideoUrlProblem(value);
+      if (problem) ctx.addIssue({ code: 'custom', message: problem });
+    })
+    .nullable()
+    .optional(),
   durationSeconds: z.number().int().nonnegative().default(0),
   content: z.string().optional(),
 });

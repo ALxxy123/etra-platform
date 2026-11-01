@@ -95,9 +95,19 @@ describe('شاشات المعاينة', () => {
    * 0:00 بلا خطأ ظاهر. فيُفحص أولاً، ولا يبلغ المشغّل الأصلي إلا ملف مباشر.
    */
   it('يعرض درس YouTube بمشغّل إترا لا بإطار YouTube مكشوفاً', () => {
-    expect(code).toContain('youtubeVideoId(lesson.videoUrl)')
+    expect(code).toContain('lessonVideoSource(lesson.videoUrl)')
     expect(code).toContain('<YouTubeVideo')
     expect(code).not.toContain('youtube-nocookie.com/embed')
+  })
+
+  /*
+   * رابط مشاركة Google Drive بلغ `<video>` فرأى الطلاب مشغّلاً أسود على 0:00.
+   * لا يبلغ المشغّل الأصلي إلا ما صنّفته الدالة المشتركة ملفاً، وفشله يُقال.
+   */
+  it('لا يمرّر إلى `<video>` إلا ملفاً مباشراً، ويقول فشله بكلمات', () => {
+    expect(code).toContain("source?.kind === 'file' && lesson.videoUrl")
+    expect(code).toContain("if (source?.kind === 'unsupported') return <VideoLinkProblem />")
+    expect(code).toContain('onError={() => setFileFailed(true)}')
   })
 
   it('تعيد استعمال شاشتي الطالب لا نسخةً ثانية تفترق عنهما', () => {

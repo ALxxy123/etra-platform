@@ -7,7 +7,7 @@ import {
   YouTubeVideo,
   type PlaybackClock,
 } from '../components/YouTubeVideo/YouTubeVideo'
-import { youtubeVideoId } from '../lib/youtubePlayer'
+import { lessonVideoSource } from '@etra/validators'
 import { BunnyVideo } from '../components/BunnyVideo'
 import { createProgressSaver, watchDelta } from '../lib/lessonWatch'
 import {
@@ -496,7 +496,8 @@ function LessonMedia({
         : Promise.resolve(null),
     [lesson.bunnyVideoId],
   )
-  const youtubeId = youtubeVideoId(lesson.videoUrl)
+  const source = lessonVideoSource(lesson.videoUrl)
+  const [fileFailed, setFileFailed] = useState(false)
 
   if (lesson.type === 'TEXT') {
     return lesson.content ? (
@@ -547,13 +548,18 @@ function LessonMedia({
    * رابط الدرس المدفوع لكل من يفتحه — كما أن ملء الشاشة فيه يخرج بالطالب من
    * الموقع. `YouTubeVideo` يخفي ذلك كلّه ويملأ الشاشة داخل إترا.
    */
-  if (youtubeId) {
+  if (source?.kind === 'youtube') {
     return (
-      <YouTubeVideo videoId={youtubeId} title={lesson.title} clockRef={clockRef} />
+      <YouTubeVideo videoId={source.videoId} title={lesson.title} clockRef={clockRef} />
     )
   }
 
-  if (lesson.videoUrl) {
+  if (source?.kind === 'file' && lesson.videoUrl) {
+    /*
+     * عنصر `<video>` لا يُظهر شيئاً حين يفشل الملف: يبقى أسود على 0:00 فيظنّ
+     * الطالب العيب في جهازه. فشلُه يُقال بكلمات.
+     */
+    if (fileFailed) return <VideoLinkProblem />
     return (
       <div className="learn-video-wrapper">
         <video
@@ -563,6 +569,7 @@ function LessonMedia({
           controls
           controlsList="nodownload"
           playsInline
+          onError={() => setFileFailed(true)}
         />
       </div>
     )
@@ -571,12 +578,28 @@ function LessonMedia({
   /*
    * لا مقطع معتمد. رفعةٌ تنتظر الإدارة تعني أن الدرس ليس ناقصاً بل في الطابور —
    * والفرق بين الرسالتين هو الفرق بين «المرشد تكاسل» و«الطابور يتحرّك».
+   * وتسبق رسالة الرابط المعطوب: مرشدٌ استبدل رابط Drive برفعةٍ تُراجَع أصلح ما عليه.
    */
   if ((lesson._count?.videoUploads ?? 0) > 0) {
     return <p className="student-empty-line">الفيديو قيد مراجعة الإدارة.</p>
   }
 
+  /*
+   * رابط محفوظ لا يشغّله المشغّل (مشاركة Google Drive مثلاً). كان يبلغ `<video>`
+   * فيبقى أسود على 0:00. الخادم صار يرفضه عند الحفظ، وهذا لما حُفظ قبل ذلك.
+   */
+  if (source?.kind === 'unsupported') return <VideoLinkProblem />
+
   return <p className="student-empty-line">لم يُرفَع فيديو هذا الدرس بعد.</p>
+}
+
+function VideoLinkProblem() {
+  return (
+    <p className="student-empty-line student-empty-line--error" role="alert">
+      تعذّر تشغيل فيديو هذا الدرس: رابطه لا يعمل داخل المنصة. المشكلة ليست في
+      جهازك، وتُصلَح من جهة المرشد — وإن طال الأمر فراسل الدعم.
+    </p>
+  )
 }
 
 export function StudentLessonPage(props: LearnViewProps = {}) {

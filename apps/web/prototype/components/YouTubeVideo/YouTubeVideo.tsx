@@ -45,6 +45,30 @@ export type YouTubeVideoProps = {
   clockRef?: React.MutableRefObject<PlaybackClock | null>
 }
 
+/**
+ * لماذا تعذّر التشغيل — لكلٍّ رسالته، لأن الحلّ عند طرفٍ مختلف:
+ * - `blocked`: سكربت YouTube لم يُحمَّل (مانع إعلانات غالباً) ← عند الطالب.
+ * - `unavailable`: الفيديو خاص أو محذوف أو ممنوع التضمين ← عند المرشد.
+ *   كانت تُعرض رسالة مانع الإعلانات هنا أيضاً، فيعطّل الطالب إضافاته بلا
+ *   فائدة والعيب في إعدادات الفيديو (`Y1EHRVPcg4U`، 2026-11-01).
+ * - `playback`: خطأ تشغيل عابر ← إعادة المحاولة.
+ */
+export type YouTubeFailure = 'blocked' | 'unavailable' | 'playback'
+
+/** رموز `onError` في YouTube IFrame API: 100 غير موجود/خاص، 101 و150 ممنوع التضمين. */
+export function youtubeFailure(code: number): YouTubeFailure {
+  return code === 100 || code === 101 || code === 150 ? 'unavailable' : 'playback'
+}
+
+const FAILURE_MESSAGES: Record<YouTubeFailure, string> = {
+  blocked:
+    'تعذّر تحميل مشغّل الفيديو. قد يكون مانع إعلانات أو إضافة في متصفّحك تحجبه — عطّلها لهذا الموقع ثم أعد تحميل الصفحة.',
+  unavailable:
+    'هذا الفيديو غير متاح للتشغيل داخل المنصة بسبب إعدادات الفيديو نفسه، لا بسبب جهازك. يُصلَح من جهة المرشد — وإن طال الأمر فراسل الدعم.',
+  playback:
+    'تعذّر تشغيل الفيديو الآن. أعد تحميل الصفحة، وإن تكرّر فراسل الدعم.',
+}
+
 const SEEK_STEP_SECONDS = 5
 /**
  * كم يبقى ساتر الأعلى بعد بدء التشغيل.
@@ -80,6 +104,7 @@ export function YouTubeVideo({ videoId, title, clockRef }: YouTubeVideoProps) {
   const idleTimerRef = useRef<number | undefined>(undefined)
 
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [failure, setFailure] = useState<YouTubeFailure>('playback')
   const [started, setStarted] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [ended, setEnded] = useState(false)
@@ -137,14 +162,18 @@ export function YouTubeVideo({ videoId, title, clockRef }: YouTubeVideoProps) {
               }
               if (state === YT_STATE.ENDED) setEnded(true)
             },
-            onError: () => {
-              if (!cancelled) setPhase('error')
+            onError: (event) => {
+              if (cancelled) return
+              setFailure(youtubeFailure(event.data))
+              setPhase('error')
             },
           },
         })
       })
       .catch(() => {
-        if (!cancelled) setPhase('error')
+        if (cancelled) return
+        setFailure('blocked')
+        setPhase('error')
       })
 
     return () => {
@@ -352,11 +381,8 @@ export function YouTubeVideo({ videoId, title, clockRef }: YouTubeVideoProps) {
 
   if (phase === 'error') {
     return (
-      <div className="yt-video yt-video--message" role="alert">
-        <p>
-          تعذّر تشغيل فيديو هذا الدرس. قد يكون مانع إعلانات أو إضافة في متصفّحك
-          تحجب المشغّل — عطّلها لهذا الموقع ثم أعد تحميل الصفحة.
-        </p>
+      <div className="yt-video yt-video--message" role="alert" data-failure={failure}>
+        <p>{FAILURE_MESSAGES[failure]}</p>
       </div>
     )
   }

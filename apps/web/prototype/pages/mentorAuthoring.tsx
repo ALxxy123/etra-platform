@@ -18,6 +18,7 @@ import {
   backendPatch,
   backendPost,
 } from "../lib/backendClient";
+import { lessonVideoUrlProblem } from "@etra/validators";
 import { uploadFileToStorage } from "../lib/storageUpload";
 import { formatArNumber, formatArPercent } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
@@ -124,6 +125,9 @@ function draftFromLesson(lesson: CourseLesson): LessonDraft {
 /**
  * الحقول الاختيارية تُرسَل فقط حين تحمل قيمة: مخطط الباكند يرفض `videoUrl: ''`
  * لأنه يشترط رابطاً صالحاً، ويرفض `undefined` بلا مشكلة.
+ *
+ * عدا الرابط: يُرسَل `null` حين يُفرَّغ، وإلا بقي القديم محفوظاً — فمرشدٌ يمسح
+ * رابط Drive معطوباً لينتقل إلى الرفع عبر المنصة يظنّه زال وهو باقٍ.
  */
 function lessonPayload(draft: LessonDraft) {
   return {
@@ -135,7 +139,7 @@ function lessonPayload(draft: LessonDraft) {
     ...(draft.description.trim()
       ? { description: draft.description.trim() }
       : {}),
-    ...(draft.videoUrl.trim() ? { videoUrl: draft.videoUrl.trim() } : {}),
+    videoUrl: draft.videoUrl.trim() || null,
     ...(draft.content.trim() ? { content: draft.content.trim() } : {}),
   };
 }
@@ -262,6 +266,12 @@ export function MentorContentEditor() {
     const { moduleId, lessonId, draft } = editingLesson;
     if (draft.title.trim().length < 2) {
       setNotice({ tone: "error", text: "عنوان الدرس يحتاج حرفين على الأقل" });
+      return;
+    }
+    // الخادم يرفضه أيضاً؛ التوقّف هنا يوفّر رحلة ذهاب وإياب برسالة أوضح.
+    const videoProblem = lessonVideoUrlProblem(draft.videoUrl);
+    if (draft.type === "VIDEO" && videoProblem) {
+      setNotice({ tone: "error", text: videoProblem });
       return;
     }
     /*
@@ -471,6 +481,15 @@ export function MentorContentEditor() {
                               {lesson.quizzes.length
                                 ? ` · ${formatArNumber(lesson.quizzes.length)} اختبار`
                                 : ""}
+                              {/* رابط حُفظ قبل منع الروابط المعطوبة — الطالب يراه معطّلاً الآن. */}
+                              {lesson.type === "VIDEO" &&
+                              !lesson.bunnyVideoId &&
+                              lessonVideoUrlProblem(lesson.videoUrl) ? (
+                                <span className="mentor-lesson-warning">
+                                  {" "}
+                                  · ⚠ رابط الفيديو لا يعمل للطلاب
+                                </span>
+                              ) : null}
                             </small>
                           </button>
                           <button
@@ -837,7 +856,8 @@ function LessonForm({
           <InputField
             label="رابط الفيديو (YouTube أو مباشر)"
             placeholder="https://youtube.com/watch?v=... أو https://.../video.mp4"
-            hint="الطريقة المعتمَدة في إترا."
+            hint="الطريقة المعتمَدة في إترا. فيديو YouTube يجب أن يكون «عاماً» أو «غير مدرج» ومسموحاً بتضمينه. روابط Google Drive لا تعمل."
+            error={lessonVideoUrlProblem(draft.videoUrl) ?? undefined}
             value={draft.videoUrl}
             onChange={(e) => set("videoUrl", e.target.value)}
           />

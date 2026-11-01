@@ -156,6 +156,11 @@
   margin-top: 2px;
 }
 
+.mentor-lesson-warning {
+  color: var(--color-error);
+  font-weight: 600;
+}
+
 .mentor-authoring-module ul li > .is-danger {
   flex: none;
   width: 30px;
