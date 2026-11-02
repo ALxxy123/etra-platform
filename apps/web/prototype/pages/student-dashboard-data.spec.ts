@@ -95,9 +95,10 @@ describe('student dashboard data truth', () => {
     expect(source).not.toContain('<p className="is-active">المعلومات الشخصية</p>')
   })
 
-  it('implements assignment filtering as an accessible control', () => {
-    expect(source).toContain('setAssignmentTab')
-    expect(source).toContain('filteredAssignments')
-    expect(source).toContain('aria-pressed={assignmentTab === tab}')
+  it('implements work-hub tabs as accessible controls', () => {
+    const hub = readFileSync(new URL('./studentWorkHub.tsx', import.meta.url), 'utf8')
+    expect(hub).toContain('role="tablist"')
+    expect(hub).toContain("aria-selected={tab === 'assignments'}")
+    expect(hub).toContain("aria-selected={tab === 'quizzes'}")
   })
 })

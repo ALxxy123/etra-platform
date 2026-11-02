@@ -400,3 +400,7 @@
 .student-bootcamp__partnership {
   margin-block-start: 10px;
 }
+
+/* الاختبارات بعد الواجبات — المسافة نفسها بين أقسام الصفحة. */
+.student-bootcamp__quizzes { margin-top: 8px; }
+.student-bootcamp__quizzes .quiz-card-grid { margin-top: 14px; }

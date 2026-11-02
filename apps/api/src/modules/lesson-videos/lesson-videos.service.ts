@@ -104,7 +104,7 @@ export class LessonVideosService {
     const intent = await this.prisma.videoUploadIntent.create({
       data: { cleanupAfter: new Date(Date.now() + 60 * 60_000) },
     });
-    const ticket = await this.video.createTusUpload(`etra-upload:${intent.id}`);
+    const ticket = await this.openTusUpload(`etra-upload:${intent.id}`);
 
     let upload: { id: string };
     try {
@@ -662,6 +662,23 @@ export class LessonVideosService {
       );
       throw new ServiceUnavailableException(
         'تعذّر التحقّق من المقطع لدى مزوّد البثّ. أعد المحاولة بعد قليل.',
+      );
+    }
+  }
+
+  /**
+   * تذكرة الرفع من المزوّد. رفضُه (مفتاح API مرفوض، عطل شبكة) ليس خطأً في طلب
+   * المرشد — و«Internal server error» تتركه يعيد المحاولة بلا جدوى. 503 تقول له
+   * إن الرفع متوقّف من جهتنا وإن يوتيوب متاح. طلب الرفع `intent` يبقى عمداً:
+   * المزوّد ربما أنشأ الكائن قبل أن يفشل الردّ، والتنظيف الدوري يبحث عنه.
+   */
+  private async openTusUpload(title: string) {
+    try {
+      return await this.video.createTusUpload(title);
+    } catch (error) {
+      this.logger.error(`تعذّر فتح رفعٍ لدى المزوّد (${title})`, error as Error);
+      throw new ServiceUnavailableException(
+        'تعذّر الاتصال بمزوّد البثّ، فالرفع عبر المنصة متوقّف مؤقتاً. استعمل رابط يوتيوب أو أعد المحاولة لاحقاً.',
       );
     }
   }

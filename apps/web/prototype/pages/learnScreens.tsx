@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { CirclePlay, FileText, FolderOpen, Paperclip } from 'lucide-react'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
@@ -9,6 +9,12 @@ import {
 } from '../components/YouTubeVideo/YouTubeVideo'
 import { lessonVideoSource } from '@etra/validators'
 import { BunnyVideo } from '../components/BunnyVideo'
+import { QuizAttemptReview } from '../components/QuizAttemptReview/QuizAttemptReview'
+import {
+  BootcampContentAudit,
+  type AuditRole,
+} from '../components/BootcampContentAudit/BootcampContentAudit'
+import type { AttemptReview } from '../lib/studentWork'
 import { createProgressSaver, watchDelta } from '../lib/lessonWatch'
 import {
   backendErrorMessage,
@@ -200,6 +206,8 @@ export type LearnViewProps = {
   basePath?: string
   /** وجهة زرّ الرجوع عند تعذّر التحميل أو الخروج من المعاينة. */
   backTo?: string
+  /** دور المعاين — يُظهر «ما أرفقه المرشد» بحلول الاختبارات. للمعاينة وحدها. */
+  auditRole?: AuditRole
 }
 
 const STUDENT_BASE_PATH = '/student/courses'
@@ -281,6 +289,7 @@ export function StudentCoursePage({
   preview = false,
   basePath = STUDENT_BASE_PATH,
   backTo = STUDENT_BACK_TO,
+  auditRole,
 }: LearnViewProps = {}) {
   const { courseId } = useParams<{ courseId: string }>()
   const { structure, progress } = useCourseLearning(courseId, preview)
@@ -428,6 +437,15 @@ export function StudentCoursePage({
           </p>
         </article>
       )}
+
+      {preview && auditRole ? (
+        <BootcampContentAudit
+          courseId={course.id}
+          modules={course.modules}
+          role={auditRole}
+          lessonHref={(lessonId) => `${basePath}/${course.id}/lessons/${lessonId}`}
+        />
+      ) : null}
     </section>
   )
 }
@@ -967,7 +985,7 @@ const PREVIEW_ROLE_PATHS = {
 export type PreviewRole = keyof typeof PREVIEW_ROLE_PATHS
 
 export function CoursePreviewPage({ role }: { role: PreviewRole }) {
-  return <StudentCoursePage preview {...PREVIEW_ROLE_PATHS[role]} />
+  return <StudentCoursePage preview auditRole={role} {...PREVIEW_ROLE_PATHS[role]} />
 }
 
 export function LessonPreviewPage({ role }: { role: PreviewRole }) {
@@ -1016,6 +1034,8 @@ function formatClock(totalSeconds: number): string {
 
 export function StudentQuizPage() {
   const { quizId } = useParams<{ quizId: string }>()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const reviewId = searchParams.get('review')
   const quiz = useAsync(
     () =>
       quizId
@@ -1030,13 +1050,34 @@ export function StudentQuizPage() {
         : Promise.reject(new Error('missing_quiz')),
     [quizId],
   )
+  /*
+   * المراجعة تُقرأ من الرابط (`?review=<محاولة>`): بطاقة الاختبار في «الواجبات
+   * والاختبارات» تفتحها مباشرة، وزرّ الرجوع في المتصفّح يعيد الطالب إلى ما كان فيه.
+   */
+  const review = useAsync(
+    () =>
+      reviewId
+        ? backendGet<AttemptReview>(`/quizzes/attempts/${reviewId}/review`)
+        : Promise.resolve(null),
+    [reviewId],
+  )
+  const openReview = useCallback(
+    (attemptId: string | null) => {
+      const next = new URLSearchParams(searchParams)
+      if (attemptId) next.set('review', attemptId)
+      else next.delete('review')
+      setSearchParams(next)
+    },
+    [searchParams, setSearchParams],
+  )
 
   const [attemptId, setAttemptId] = useState<string | null>(null)
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [current, setCurrent] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [result, setResult] = useState<{ score: number; passed: boolean } | null>(null)
+  /** تأكيد الإنهاء حين تبقى أسئلة بلا إجابة — نقرة واحدة كانت تُسلّم نصف اختبار. */
+  const [confirmFinish, setConfirmFinish] = useState(false)
   /** لحظة انتهاء الاختبار (epoch ms). الوقت المتبقي يُشتقّ منها، فلا ينزاح
    *  العدّاد مع كل إعادة رسم كما يحدث لو خزّنّا الثواني وأنقصناها. */
   const [deadline, setDeadline] = useState<number | null>(null)
@@ -1048,12 +1089,20 @@ export function StudentQuizPage() {
    *  يرفض المحاولة الثانية بخطأ يطمس النتيجة الصحيحة. */
   const submittingRef = useRef(false)
 
+  // `attempts` كائن جديد كل رسم؛ الإشارة تمنع إعادة إنشاء `submit` وبالتالي
+  // إعادة تشغيل المؤقّت مع كل تغيّر حالة.
+  const attemptsRef = useRef(attempts.reload)
+  attemptsRef.current = attempts.reload
+  const openReviewRef = useRef(openReview)
+  openReviewRef.current = openReview
+
   const submit = useCallback(
     async (auto = false) => {
       if (!attemptId || submittingRef.current) return
       submittingRef.current = true
       setBusy(true)
       setError('')
+      setConfirmFinish(false)
       try {
         const payload = questions
           .map((question) => ({
@@ -1066,15 +1115,17 @@ export function StudentQuizPage() {
           // تُحتسب المحاولة صفراً بدل أن تبقى معلّقة إلى الأبد عند انتهاء الوقت.
           payload.push({ questionId: questions[0].id, selectedOptionId: undefined })
         }
-        const outcome = await backendPost<{ score: number; passed: boolean }>(
+        await backendPost<{ score: number; passed: boolean }>(
           `/quizzes/attempts/${attemptId}/submit`,
           { answers: payload },
         )
-        setResult(outcome)
+        const submitted = attemptId
         setAttemptId(null)
         setDeadline(null)
         setRemaining(null)
         attemptsRef.current()
+        // النتيجة تُعرض من مراجعة الخادم: الدرجة والصحيح والخاطئ من مصدر واحد.
+        openReviewRef.current(submitted)
       } catch (err) {
         setError(
           backendErrorMessage(
@@ -1089,11 +1140,6 @@ export function StudentQuizPage() {
     },
     [attemptId, answers, questions],
   )
-
-  // `attempts` كائن جديد كل رسم؛ الإشارة تمنع إعادة إنشاء `submit` وبالتالي
-  // إعادة تشغيل المؤقّت مع كل تغيّر حالة.
-  const attemptsRef = useRef(attempts.reload)
-  attemptsRef.current = attempts.reload
 
   const submitRef = useRef(submit)
   submitRef.current = submit
@@ -1114,18 +1160,31 @@ export function StudentQuizPage() {
     return () => window.clearInterval(timer)
   }, [deadline])
 
+  // مغادرة الصفحة أثناء محاولة جارية تُضيّعها وتُحتسب من المحاولات المسموحة.
+  useEffect(() => {
+    if (!attemptId) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [attemptId])
+
   async function start() {
     if (!quizId) return
     setBusy(true)
     setError('')
-    setResult(null)
     try {
       const attempt = await backendPost<QuizAttemptRow>(`/quizzes/${quizId}/attempts`, {})
+      openReview(null)
       setAttemptId(attempt.id)
       setAnswers({})
       setCurrent(0)
+      setConfirmFinish(false)
       const limit = quiz.state === 'ready' ? quiz.data.timeLimitMin : null
       setDeadline(limit ? Date.now() + limit * 60_000 : null)
+      attempts.reload()
     } catch (err) {
       setError(backendErrorMessage(err, 'تعذّر بدء المحاولة'))
     } finally {
@@ -1146,8 +1205,8 @@ export function StudentQuizPage() {
             <Button onClick={quiz.reload} variant="primary">
               أعد المحاولة
             </Button>
-            <Button to="/student/bootcamps" variant="secondary">
-              العودة لمعسكراتي
+            <Button to="/student/assignments?tab=quizzes" variant="secondary">
+              العودة للاختبارات
             </Button>
           </>
         }
@@ -1159,12 +1218,27 @@ export function StudentQuizPage() {
   const priorAttempts = attempts.state === 'ready' ? attempts.data : []
   const used = priorAttempts.length
   const exhausted = data.maxAttempts > 0 && used >= data.maxAttempts
-  const best = priorAttempts.reduce(
-    (top, row) => (row.score !== null && row.score !== undefined && row.score > top ? row.score : top),
-    0,
+  const graded = priorAttempts.filter((row) => row.status === 'GRADED')
+  const best = graded.reduce<number | null>(
+    (top, row) =>
+      row.score !== null && row.score !== undefined && (top === null || row.score > top)
+        ? row.score
+        : top,
+    null,
   )
   const question = questions[current]
   const answeredCount = Object.keys(answers).length
+  const unanswered = questions.length - answeredCount
+  const backLinks = (
+    <>
+      <Button to="/student/assignments?tab=quizzes" variant="ghost">
+        كل الاختبارات
+      </Button>
+      <Button to={`/student/bootcamps/${data.courseId}`} variant="ghost">
+        صفحة المعسكر
+      </Button>
+    </>
+  )
 
   return (
     <section className="student-page">
@@ -1193,65 +1267,7 @@ export function StudentQuizPage() {
             لم تُضَف أسئلة لهذا الاختبار بعد. تواصل مع مرشد المعسكر.
           </p>
         </article>
-      ) : result ? (
-        <article className="student-panel learn-quiz-result">
-          <Badge tone={result.passed ? 'success' : 'error'}>
-            {result.passed ? 'ناجح' : 'راسب'}
-          </Badge>
-          <strong>{formatArPercent(result.score)}</strong>
-          <p>
-            {result.passed
-              ? 'تجاوزت درجة النجاح المطلوبة.'
-              : `تحتاج ${formatArPercent(data.passingScore)} للنجاح.`}
-          </p>
-          <div className="student-actions-row">
-            {data.maxAttempts === 0 || used < data.maxAttempts ? (
-              <Button variant="secondary" onClick={start} disabled={busy}>
-                محاولة جديدة
-              </Button>
-            ) : null}
-            <Button to={`/student/courses/${data.courseId}`} variant="ghost">
-              العودة للمعسكر
-            </Button>
-          </div>
-        </article>
-      ) : !attemptId ? (
-        <article className="student-panel learn-quiz-intro">
-          {data.description ? <p>{data.description}</p> : null}
-          <ul>
-            <li>عدد الأسئلة: {formatArNumber(questions.length)}</li>
-            <li>
-              مدة الاختبار:{' '}
-              {data.timeLimitMin ? `${formatArNumber(data.timeLimitMin)} دقيقة` : 'بدون حد زمني'}
-            </li>
-            {used ? <li>أفضل نتيجة سابقة: {formatArPercent(best)}</li> : null}
-          </ul>
-          {error ? <p className="student-empty-line">{error}</p> : null}
-          {exhausted ? (
-            <p className="student-empty-line">استنفدت عدد المحاولات المسموح بها.</p>
-          ) : (
-            <Button variant="primary" onClick={start} disabled={busy}>
-              {busy ? 'جارٍ البدء...' : used ? 'محاولة جديدة' : 'ابدأ الاختبار'}
-            </Button>
-          )}
-
-          {priorAttempts.length ? (
-            <div className="learn-attempts">
-              <h3>محاولاتك السابقة</h3>
-              <ul>
-                {priorAttempts.map((attempt) => (
-                  <li key={attempt.id}>
-                    المحاولة {formatArNumber(attempt.attemptNo)} —{' '}
-                    {attempt.status === 'GRADED'
-                      ? `${formatArPercent(attempt.score ?? 0)} (${attempt.passed ? 'ناجح' : 'راسب'})`
-                      : 'غير مكتملة'}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </article>
-      ) : (
+      ) : attemptId ? (
         <article className="student-panel">
           <div className="student-quiz-head">
             <Badge tone="info">
@@ -1262,16 +1278,40 @@ export function StudentQuizPage() {
             </div>
           </div>
 
+          {/* الانتقال إلى أي سؤال، وما أُجيب منه ظاهر — بدل «التالي» وحده. */}
+          <nav className="learn-quiz-nav" aria-label="أسئلة الاختبار">
+            {questions.map((row, index) => (
+              <button
+                key={row.id}
+                type="button"
+                className={[
+                  index === current ? 'is-current' : '',
+                  answers[row.id] ? 'is-answered' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                aria-current={index === current ? 'step' : undefined}
+                aria-label={`السؤال ${formatArNumber(index + 1)}${answers[row.id] ? ' (مُجاب)' : ''}`}
+                onClick={() => setCurrent(index)}
+              >
+                {formatArNumber(index + 1)}
+              </button>
+            ))}
+          </nav>
+
           <h2 className="student-question">{question?.text}</h2>
-          <div className="student-options">
+          <div className="student-options" role="radiogroup" aria-label="الخيارات">
             {question?.options.map((option) => (
               <button
                 key={option.id}
                 type="button"
+                role="radio"
+                aria-checked={answers[question.id] === option.id}
                 className={answers[question.id] === option.id ? 'is-selected' : ''}
-                onClick={() =>
+                onClick={() => {
                   setAnswers((prev) => ({ ...prev, [question.id]: option.id }))
-                }
+                  setConfirmFinish(false)
+                }}
               >
                 {option.text}
               </button>
@@ -1280,27 +1320,140 @@ export function StudentQuizPage() {
 
           {error ? <p className="student-empty-line">{error}</p> : null}
 
+          {confirmFinish ? (
+            <div className="learn-quiz-confirm" role="alert">
+              <p>
+                بقي {formatArNumber(unanswered)} من الأسئلة بلا إجابة، وتُحتسب خاطئة. أتريد
+                الإنهاء الآن؟
+              </p>
+              <div className="student-actions-row">
+                <Button variant="primary" onClick={() => submit()} disabled={busy}>
+                  {busy ? 'جارٍ التسليم...' : 'نعم، أنهِ الاختبار'}
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setConfirmFinish(false)
+                    const first = questions.findIndex((row) => !answers[row.id])
+                    if (first >= 0) setCurrent(first)
+                  }}
+                >
+                  ارجع للأسئلة المتبقية
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="student-actions-row">
+              <Button
+                variant="ghost"
+                disabled={current === 0}
+                onClick={() => setCurrent((c) => Math.max(0, c - 1))}
+              >
+                السابق
+              </Button>
+              <Button
+                variant="primary"
+                disabled={current >= questions.length - 1}
+                onClick={() => setCurrent((c) => Math.min(questions.length - 1, c + 1))}
+              >
+                التالي
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => (unanswered > 0 ? setConfirmFinish(true) : submit())}
+                disabled={busy}
+              >
+                {busy
+                  ? 'جارٍ التسليم...'
+                  : `إنهاء الاختبار (${formatArNumber(answeredCount)}/${formatArNumber(questions.length)})`}
+              </Button>
+            </div>
+          )}
+        </article>
+      ) : reviewId ? (
+        <article className="student-panel">
+          {review.state === 'loading' ? (
+            <p className="student-empty-line" role="status">جارٍ تحميل المراجعة...</p>
+          ) : review.state === 'error' ? (
+            <>
+              <p className="student-empty-line">{review.message}</p>
+              <div className="student-actions-row">
+                <Button variant="secondary" onClick={review.reload}>
+                  أعد المحاولة
+                </Button>
+                <Button variant="ghost" onClick={() => openReview(null)}>
+                  العودة للاختبار
+                </Button>
+              </div>
+            </>
+          ) : review.data ? (
+            <>
+              <QuizAttemptReview review={review.data} />
+              {error ? <p className="student-empty-line">{error}</p> : null}
+              <div className="student-actions-row learn-quiz-review-actions">
+                {!review.data.attempt.passed && !exhausted ? (
+                  <Button variant="primary" onClick={start} disabled={busy}>
+                    {busy ? 'جارٍ البدء...' : 'محاولة جديدة'}
+                  </Button>
+                ) : null}
+                <Button variant="secondary" onClick={() => openReview(null)}>
+                  تفاصيل الاختبار ومحاولاتك
+                </Button>
+                {backLinks}
+              </div>
+            </>
+          ) : null}
+        </article>
+      ) : (
+        <article className="student-panel learn-quiz-intro">
+          {data.description ? <p>{data.description}</p> : null}
+          <ul>
+            <li>عدد الأسئلة: {formatArNumber(questions.length)}</li>
+            <li>
+              مدة الاختبار:{' '}
+              {data.timeLimitMin ? `${formatArNumber(data.timeLimitMin)} دقيقة` : 'بدون حد زمني'}
+            </li>
+            {best !== null ? <li>أفضل نتيجة سابقة: {formatArPercent(best)}</li> : null}
+          </ul>
+          {data.timeLimitMin ? (
+            <p className="learn-quiz-note">
+              يبدأ العدّ عند الضغط على «ابدأ»، ويُسلَّم الاختبار تلقائياً عند انتهاء الوقت.
+            </p>
+          ) : null}
+          {error ? <p className="student-empty-line">{error}</p> : null}
           <div className="student-actions-row">
-            <Button
-              variant="ghost"
-              disabled={current === 0}
-              onClick={() => setCurrent((c) => Math.max(0, c - 1))}
-            >
-              السابق
-            </Button>
-            <Button
-              variant="primary"
-              disabled={current >= questions.length - 1}
-              onClick={() => setCurrent((c) => Math.min(questions.length - 1, c + 1))}
-            >
-              التالي
-            </Button>
-            <Button variant="secondary" onClick={() => submit()} disabled={busy}>
-              {busy
-                ? 'جارٍ التسليم...'
-                : `إنهاء الاختبار (${formatArNumber(answeredCount)}/${formatArNumber(questions.length)})`}
-            </Button>
+            {exhausted ? (
+              <p className="student-empty-line">استنفدت عدد المحاولات المسموح بها.</p>
+            ) : (
+              <Button variant="primary" onClick={start} disabled={busy}>
+                {busy ? 'جارٍ البدء...' : used ? 'محاولة جديدة' : 'ابدأ الاختبار'}
+              </Button>
+            )}
+            {backLinks}
           </div>
+
+          {priorAttempts.length ? (
+            <div className="learn-attempts">
+              <h3>محاولاتك السابقة</h3>
+              <ul>
+                {priorAttempts.map((attempt) => (
+                  <li key={attempt.id} className="learn-attempts__row">
+                    <span>
+                      المحاولة {formatArNumber(attempt.attemptNo)} —{' '}
+                      {attempt.status === 'GRADED'
+                        ? `${formatArPercent(attempt.score ?? 0)} (${attempt.passed ? 'ناجح' : 'لم يجتز'})`
+                        : 'لم تُسلَّم'}
+                    </span>
+                    {attempt.status === 'GRADED' ? (
+                      <Button size="sm" variant="ghost" onClick={() => openReview(attempt.id)}>
+                        راجع إجاباتك
+                      </Button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </article>
       )}
     </section>

@@ -187,6 +187,7 @@ const MentorBlogList = lazyNamed(mentorBlog, 'MentorBlogList')
 const MentorBlogEditor = lazyNamed(mentorBlog, 'MentorBlogEditor')
 const MentorContentEditor = lazyNamed(mentorAuthoring, 'MentorContentEditor')
 const MentorQuizBuilder = lazyNamed(mentorAuthoring, 'MentorQuizBuilder')
+const MentorQuizResults = lazyNamed(() => import('./pages/mentorQuizResults'), 'MentorQuizResults')
 const mentorSessions = () => import('./pages/mentorSessions')
 const MentorSessionNotes = lazyNamed(mentorSessions, 'MentorSessionNotes')
 const MentorSessions = lazyNamed(mentorSessions, 'MentorSessions')
@@ -197,7 +198,7 @@ const MentorWallet = lazyNamed(() => import('./pages/mentorWallet'), 'MentorWall
 const studentScreens = () => import('./pages/studentScreens')
 const StudentAchievements = lazyNamed(studentScreens, 'StudentAchievements')
 const StudentAssignmentDetail = lazyNamed(studentScreens, 'StudentAssignmentDetail')
-const StudentAssignments = lazyNamed(studentScreens, 'StudentAssignments')
+const StudentWorkHub = lazyNamed(() => import('./pages/studentWorkHub'), 'StudentWorkHub')
 const StudentCertificates = lazyNamed(studentScreens, 'StudentCertificates')
 const StudentHome = lazyNamed(studentScreens, 'StudentHome')
 const StudentNetworkLabs = lazyNamed(() => import('./pages/networkLabs'), 'StudentNetworkLabs')
@@ -360,7 +361,7 @@ export function AppRoutes() {
           <Route path="quiz/:quizId" element={<StudentQuizPage />} />
           <Route path="live-sessions" element={<StudentLiveSessions />} />
           <Route path="progress-map" element={<StudentProgressMap />} />
-          <Route path="assignments" element={<StudentAssignments />} />
+          <Route path="assignments" element={<StudentWorkHub />} />
           <Route path="assignments/:id" element={<StudentAssignmentDetail />} />
           <Route path="sessions-calendar" element={<StudentSessionsCalendar />} />
           <Route path="sessions/:id" element={<StudentSessionDetail />} />
@@ -440,6 +441,7 @@ export function AppRoutes() {
             element={<LessonPreviewPage role="mentor" />}
           />
           <Route path="quizzes" element={<MentorQuizBuilder />} />
+          <Route path="quizzes/:quizId/results" element={<MentorQuizResults />} />
           <Route path="bootcamps" element={<MentorBootcampSchedule />} />
           <Route path="sessions" element={<MentorSessions />} />
           <Route path="session-notes" element={<MentorSessionNotes />} />
@@ -509,6 +511,7 @@ export function AppRoutes() {
             path="preview/courses/:courseId/lessons/:lessonId"
             element={<LessonPreviewPage role="admin" />}
           />
+          <Route path="quizzes/:quizId/results" element={<MentorQuizResults role="admin" />} />
           <Route path="categories" element={<AdminCategories />} />
           <Route path="badges" element={<AdminBadges />} />
           <Route path="lesson-videos" element={<AdminLessonVideos />} />

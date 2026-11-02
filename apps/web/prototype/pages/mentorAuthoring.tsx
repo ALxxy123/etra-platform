@@ -1004,7 +1004,14 @@ export function MentorQuizBuilder() {
     null,
   );
 
-  const [newQuiz, setNewQuiz] = useState({ title: "", passingScore: 60 });
+  // المدة والمحاولات «فارغة» = بلا حدّ، كما يفهمها الخادم (`timeLimitMin`
+  // غائب، و`maxAttempts = 0`).
+  const [newQuiz, setNewQuiz] = useState({
+    title: "",
+    passingScore: 60,
+    timeLimitMin: "",
+    maxAttempts: "",
+  });
 
   const loadQuizzes = useCallback(async () => {
     if (!courseId) {
@@ -1080,13 +1087,17 @@ export function MentorQuizBuilder() {
       });
       return;
     }
+    const timeLimitMin = Math.floor(Number(newQuiz.timeLimitMin));
+    const maxAttempts = Math.floor(Number(newQuiz.maxAttempts));
     void run(async () => {
       const created = await backendPost<{ id: string }>("/quizzes", {
         courseId,
         title,
         passingScore: newQuiz.passingScore,
+        ...(timeLimitMin > 0 ? { timeLimitMin } : {}),
+        maxAttempts: maxAttempts > 0 ? maxAttempts : 0,
       });
-      setNewQuiz({ title: "", passingScore: 60 });
+      setNewQuiz({ title: "", passingScore: 60, timeLimitMin: "", maxAttempts: "" });
       setQuizId(created.id);
     }, "أُنشئ الاختبار");
   }
@@ -1228,17 +1239,27 @@ export function MentorQuizBuilder() {
           <div className="mentor-card__head">
             <h3>أسئلة الاختبار</h3>
             {quizId ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy || locked}
-                onClick={() => {
-                  setEditingQuestionId(null);
-                  setDraft(emptyQuestionDraft());
-                }}
-              >
-                + سؤال
-              </Button>
+              <div className="mentor-authoring-module__tools">
+                {/* النتائج متاحة من أول محاولة: من أجاب صحيحاً وخطأً، وأيّ الأسئلة أصعب. */}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  to={`/mentor/quizzes/${quizId}/results`}
+                >
+                  النتائج ({formatArNumber(selected?._count.attempts ?? 0)} محاولة)
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy || locked}
+                  onClick={() => {
+                    setEditingQuestionId(null);
+                    setDraft(emptyQuestionDraft());
+                  }}
+                >
+                  + سؤال
+                </Button>
+              </div>
             ) : null}
           </div>
 
@@ -1321,6 +1342,26 @@ export function MentorQuizBuilder() {
                       Math.max(0, Number(e.target.value) || 0),
                     ),
                   })
+                }
+              />
+              <InputField
+                label="المدة بالدقائق"
+                type="number"
+                min={1}
+                value={newQuiz.timeLimitMin}
+                placeholder="بلا حد زمني"
+                onChange={(e) =>
+                  setNewQuiz({ ...newQuiz, timeLimitMin: e.target.value })
+                }
+              />
+              <InputField
+                label="عدد المحاولات"
+                type="number"
+                min={1}
+                value={newQuiz.maxAttempts}
+                placeholder="غير محدود"
+                onChange={(e) =>
+                  setNewQuiz({ ...newQuiz, maxAttempts: e.target.value })
                 }
               />
             </div>

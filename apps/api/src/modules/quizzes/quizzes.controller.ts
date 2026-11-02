@@ -60,6 +60,40 @@ export class QuizzesController {
     return this.quizzes.listForCourse(courseId, user);
   }
 
+  /** اختبارات المعسكر بأسئلتها وحلولها — لمعاينة الأدمن والمرشد. */
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
+  @Get('course/:courseId/full')
+  listFullForCourse(
+    @Param('courseId', ParseUUIDPipe) courseId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.quizzes.listForCourseWithQuestions(courseId, user);
+  }
+
+  /** اختبارات كل معسكرات الطالب بحاله فيها — قبل `:id` كي لا تُقرأ «mine» معرّفاً. */
+  @Roles(ROLES.STUDENT)
+  @Get('mine')
+  mine(@CurrentUser('id') userId: string) {
+    return this.quizzes.listMine(userId);
+  }
+
+  /** مراجعة محاولة مسلَّمة: الطالب لمحاولاته، والمرشد المالك والأدمن لأيّ محاولة. */
+  @Roles(ROLES.ADMIN, ROLES.MENTOR, ROLES.STUDENT)
+  @Get('attempts/:attemptId/review')
+  review(
+    @Param('attemptId', ParseUUIDPipe) attemptId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.quizzes.reviewAttempt(attemptId, user);
+  }
+
+  /** نتائج الطلاب وتحليل الأسئلة — للمرشد المالك والأدمن. */
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
+  @Get(':id/results')
+  results(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.quizzes.resultsForManager(id, user);
+  }
+
   /** نسخة المرشد: تكشف الإجابات الصحيحة، بخلاف `GET :id` الموجّهة للطالب */
   @Roles(ROLES.ADMIN, ROLES.MENTOR)
   @Get(':id/manage')

@@ -13,7 +13,10 @@ import {
   type PaginatedResult,
 } from '../../common/interfaces/paginated-result.interface';
 import { PrismaService } from '../../database/prisma/prisma.service';
-import { CourseAccessService } from '../courses/course-access.service';
+import {
+  CourseAccessService,
+  studentCourseEntitlementWhere,
+} from '../courses/course-access.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { BadgeDispatcher } from '../badges/badge.dispatcher';
@@ -387,6 +390,47 @@ export class AssignmentsService {
     }
 
     return submission;
+  }
+
+  /**
+   * مهام كل معسكرات الطالب السارية، كلٌّ بتسليمه إن وُجد — لصفحة «الواجبات
+   * والاختبارات». `/assignments/mine` يقرأ التسليمات وحدها، فمهمة لم يبدأها
+   * الطالب لا تظهر فيه أبداً، وهي أحقّ ما يُعرض.
+   */
+  async listEnrolledWork(studentId: string) {
+    const enrollments = await this.prisma.enrollment.findMany({
+      where: { studentId, ...studentCourseEntitlementWhere() },
+      select: { courseId: true },
+    });
+    const courseIds = [...new Set(enrollments.map((row) => row.courseId))];
+    if (!courseIds.length) return [];
+    const rows = await this.prisma.assignment.findMany({
+      where: { courseId: { in: courseIds }, deletedAt: null },
+      // الأقرب موعداً أولاً، وبلا موعد في الآخر (PostgreSQL يضع NULL آخراً تصاعدياً).
+      orderBy: [{ dueAt: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      include: {
+        course: { select: { id: true, title: true } },
+        submissions: {
+          where: { studentId },
+          take: 1,
+          select: {
+            id: true,
+            assignmentId: true,
+            status: true,
+            content: true,
+            fileUrl: true,
+            score: true,
+            feedback: true,
+            submittedAt: true,
+            reviewedAt: true,
+          },
+        },
+      },
+    });
+    return rows.map(({ submissions, ...assignment }) => ({
+      ...assignment,
+      submission: submissions[0] ?? null,
+    }));
   }
 
   listMySubmissions(studentId: string): Promise<AssignmentSubmission[]> {

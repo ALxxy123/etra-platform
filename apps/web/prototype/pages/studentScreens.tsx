@@ -66,8 +66,6 @@ import {
 } from './studentHomeModel'
 import './student-dashboard.css'
 
-type Tone = 'brand' | 'success' | 'warning' | 'error' | 'info' | 'gray'
-
 type StudentEnrollment = {
   id: string
   courseId: string
@@ -280,40 +278,6 @@ function levelLabel(level?: string | null) {
   if (level === 'ADVANCED') return 'متقدم'
   return 'تعليم'
 }
-
-function assignmentView(assignment: StudentAssignment) {
-  const submitted = assignment.status === 'SUBMITTED'
-  const graded = assignment.status === 'GRADED'
-  const returned = assignment.status === 'RETURNED'
-  return {
-    id: assignment.id,
-    title: assignment.assignment?.title ?? 'مهمة بدون عنوان',
-    timing: assignment.submittedAt
-      ? `تاريخ التسليم: ${new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(assignment.submittedAt))}`
-      : 'لم يُرسل بعد',
-    status: graded
-      ? 'مُقيَّم'
-      : returned
-        ? 'مُعاد'
-        : submitted
-          ? 'مُقدَّم'
-          : 'معلق',
-    tone: graded
-      ? ('success' as Tone)
-      : returned
-        ? ('error' as Tone)
-        : submitted
-          ? ('info' as Tone)
-          : ('warning' as Tone),
-    grade:
-      assignment.score === null || assignment.score === undefined
-        ? 'بانتظار التقييم'
-        : formatArNumber(assignment.score),
-  }
-}
-
-const ASSIGNMENT_TABS = ['الكل', 'معلق', 'مُقدَّم', 'مُقيَّم', 'مُعاد'] as const
-type AssignmentTab = (typeof ASSIGNMENT_TABS)[number]
 
 function EmptyLine({ text }: { text: string }) {
   return <p className="student-empty-line">{text}</p>
@@ -966,70 +930,6 @@ export function StudentProgressMap() {
               </>
             )}
           </DashboardResourceState>
-        )}
-      </DashboardResourceState>
-    </StudentPage>
-  )
-}
-
-export function StudentAssignments() {
-  const { assignments } = useStudentData()
-  const [assignmentTab, setAssignmentTab] = useState<AssignmentTab>('الكل')
-  const rows = assignments.data.map(assignmentView)
-  const filteredAssignments =
-    assignmentTab === 'الكل'
-      ? rows
-      : rows.filter((assignment) => assignment.status === assignmentTab)
-
-  return (
-    <StudentPage title="الواجبات" eyebrow="مرتبة حسب أقرب موعد تسليم">
-      <DashboardResourceState
-        state={assignments}
-        emptyTitle="لا توجد واجبات مرتبطة بحسابك"
-        onRetry={assignments.retry}
-      >
-        {() => (
-          <>
-            <div className="student-tabs">
-              {ASSIGNMENT_TABS.map((tab) => (
-                <button
-                  type="button"
-                  className={assignmentTab === tab ? 'is-active' : ''}
-                  key={tab}
-                  aria-pressed={assignmentTab === tab}
-                  onClick={() => setAssignmentTab(tab)}
-                >
-                  {tab}
-                </button>
-              ))}
-            </div>
-            <div className="student-card-list">
-              {filteredAssignments.length ? (
-                filteredAssignments.map((assignment) => (
-                  <Panel
-                    key={assignment.id}
-                    className="student-assignment-card"
-                  >
-                    <div>
-                      <Badge tone={assignment.tone}>{assignment.status}</Badge>
-                      <h3>{assignment.title}</h3>
-                      <p>
-                        {assignment.timing} · الدرجة: {assignment.grade}
-                      </p>
-                    </div>
-                    <Button
-                      to={`/student/assignments/${assignment.id}`}
-                      variant="secondary"
-                    >
-                      عرض التفاصيل
-                    </Button>
-                  </Panel>
-                ))
-              ) : (
-                <EmptyLine text="لا توجد واجبات ضمن هذا التصنيف." />
-              )}
-            </div>
-          </>
         )}
       </DashboardResourceState>
     </StudentPage>

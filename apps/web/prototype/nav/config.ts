@@ -69,10 +69,10 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
       { to: "/student/wallet", label: "محفظتي", icon: Wallet, feature: "studentWallet" },
       // «إرشاد إترا» منتج مستقل — يختفي والمفتاح مطفأ.
       { to: "/student/guidance", label: "إرشادي", icon: Compass, feature: "guidance" },
-      // أُخفي «الواجبات»: `POST /assignments` بلا مستهلك في المنتج كلّه، فلا
-      // مرشد يستطيع إنشاء واجب — لا في لوحته ولا في محرّر المحتوى. والشاشة
-      // تقرأ التسليمات لا الواجبات، فلا تمتلئ مهما كانت البيانات.
-      // **شرط الإعادة:** واجهة إنشاء الواجب للمرشد. المسار والشيفرة باقيان.
+      // عاد بعد أن صار للمرشد منشئ واجبات (`/mentor/assignments`) واختبارات،
+      // وصارت الشاشة تقرأ مهام المعسكرات نفسها (`/assignments/my-work`) لا
+      // التسليمات وحدها — فتمتلئ بما لم يبدأه الطالب بعد.
+      { to: "/student/assignments", label: "الواجبات والاختبارات", icon: NotebookPen },
       { to: "/student/progress-map", label: "خريطة التقدم", icon: Route },
     ],
   },

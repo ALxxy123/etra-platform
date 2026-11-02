@@ -166,6 +166,7 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
       "/enrollments/:courseId/progress",
       "/assignments",
       "/assignments/mine",
+      "/quizzes/mine",
     ],
     writes: ["/assignments/:id/submit", "/sessions/:id/attendance"],
   },
@@ -191,8 +192,12 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/student/quiz/:quizId",
     role: "STUDENT",
     source: "apps/web/prototype/pages/learnScreens.tsx",
-    reads: ["/quizzes/:quizId"],
-    writes: ["/quizzes/:quizId/attempts"],
+    reads: [
+      "/quizzes/:quizId",
+      "/quizzes/:quizId/attempts",
+      "/quizzes/attempts/:attemptId/review",
+    ],
+    writes: ["/quizzes/:quizId/attempts", "/quizzes/attempts/:attemptId/submit"],
   },
   {
     route: "/student/live-sessions",
@@ -211,8 +216,8 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
   {
     route: "/student/assignments",
     role: "STUDENT",
-    source: "apps/web/prototype/pages/studentScreens.tsx",
-    reads: ["/assignments/mine"],
+    source: "apps/web/prototype/pages/studentWorkHub.tsx",
+    reads: ["/assignments/my-work", "/quizzes/mine"],
     writes: [],
   },
   {
@@ -439,7 +444,11 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/mentor/preview/courses/:courseId",
     role: "MENTOR",
     source: "apps/web/prototype/pages/learnScreens.tsx",
-    reads: ["/courses/:courseId/structure"],
+    reads: [
+      "/courses/:courseId/structure",
+      "/assignments?courseId=:courseId",
+      "/quizzes/course/:courseId/full",
+    ],
     writes: [],
   },
   {
@@ -463,6 +472,13 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
       "/quizzes/:id/questions",
       "/quizzes/questions/:questionId",
     ],
+  },
+  {
+    route: "/mentor/quizzes/:quizId/results",
+    role: "MENTOR",
+    source: "apps/web/prototype/pages/mentorQuizResults.tsx",
+    reads: ["/quizzes/:id/results", "/quizzes/attempts/:attemptId/review"],
+    writes: [],
   },
   {
     route: "/mentor/bootcamps",
@@ -825,12 +841,23 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     reads: [],
     writes: [],
   },
+  {
+    route: "/admin/quizzes/:quizId/results",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/mentorQuizResults.tsx",
+    reads: ["/quizzes/:id/results", "/quizzes/attempts/:attemptId/review"],
+    writes: [],
+  },
   /* المعاينة نفسها للأدمن — يفحص بها المسودّة قبل أن ينشرها. */
   {
     route: "/admin/preview/courses/:courseId",
     role: "ADMIN",
     source: "apps/web/prototype/pages/learnScreens.tsx",
-    reads: ["/courses/:courseId/structure"],
+    reads: [
+      "/courses/:courseId/structure",
+      "/assignments?courseId=:courseId",
+      "/quizzes/course/:courseId/full",
+    ],
     writes: [],
   },
   {

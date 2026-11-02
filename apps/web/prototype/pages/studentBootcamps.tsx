@@ -11,6 +11,8 @@ import {
 import { BootcampNextStep } from "../components/BootcampNextStep/BootcampNextStep";
 import { BootcampRoadmap } from "../components/BootcampRoadmap/BootcampRoadmap";
 import { DiscordLiveAccess } from "../components/DiscordLiveAccess/DiscordLiveAccess";
+import { QuizWorkCard } from "../components/StudentWorkCards/StudentWorkCards";
+import type { MyQuiz } from "../lib/studentWork";
 import { backendGet } from "../lib/backendClient";
 import { bootcampCover } from "../lib/bootcampMedia";
 import {
@@ -479,6 +481,7 @@ function EnrolledBootcampView({
   const now = useNow(nextBoundary(sessions));
   const recorded = isRecordedBootcamp(bootcamp);
   const work = useBootcampCourseWork(courseId);
+  const quizzes = useBootcampQuizzes(courseId);
   const learning = useLearningProgress(courseId);
   // مجتمع Discord والبث: قراءة واحدة تُمرَّر للبطاقة ولأزرار الدخول.
   const discord = useDiscordLive(courseId);
@@ -545,6 +548,7 @@ function EnrolledBootcampView({
           <a href="#homework">الواجبات</a>
         ) : null}
         {hasProjects ? <a href="#projects">المشاريع</a> : null}
+        {quizzes.length ? <a href="#quizzes">الاختبارات</a> : null}
       </nav>
 
       {/*
@@ -610,8 +614,36 @@ function EnrolledBootcampView({
       ) : null}
 
       <BootcampCourseWork work={work} />
+
+      {quizzes.length ? (
+        <section className="student-bootcamp__quizzes" id="quizzes">
+          <h2 className="student-bootcamp__section">الاختبارات</h2>
+          <div className="quiz-card-grid">
+            {quizzes.map((quiz) => (
+              <QuizWorkCard key={quiz.id} quiz={quiz} showCourse={false} />
+            ))}
+          </div>
+        </section>
+      ) : null}
     </>
   );
+}
+
+const EMPTY_QUIZZES: MyQuiz[] = [];
+
+/**
+ * اختبارات هذا المعسكر بحال الطالب فيها. اختبار المعسكر غير المربوط بدرس لم
+ * يكن له مدخل قبلها — رابطه في مشغّل الدرس وحده. فشل الجلب لا يُسقط الصفحة:
+ * القسم يغيب، و«الواجبات والاختبارات» تعرض الخطأ بإعادة المحاولة.
+ */
+function useBootcampQuizzes(courseId: string): MyQuiz[] {
+  const quizzes = useBackendResource<MyQuiz[]>({
+    path: "/quizzes/mine",
+    initial: EMPTY_QUIZZES,
+    isEmpty: (rows) => rows.length === 0,
+    errorMessage: "تعذّر تحميل الاختبارات.",
+  });
+  return quizzes.data.filter((quiz) => quiz.courseId === courseId);
 }
 
 /**

@@ -419,3 +419,14 @@
     justify-content: stretch;
   }
 }
+
+/* ---- تنقّل الأسئلة، وتأكيد الإنهاء، ومراجعة المحاولة ---- */
+.learn-quiz-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 4px; }
+.learn-quiz-nav button { min-width: 36px; height: 36px; padding: 0 8px; border: 1px solid var(--border-default, #e7e3f0); border-radius: 8px; background: var(--bg-card, #fff); color: var(--text-secondary, #2a2536); font: inherit; font-size: 13.5px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.learn-quiz-nav button.is-answered { border-color: rgba(82, 52, 183, 0.35); background: var(--bg-tag-purple, #ede9fe); color: var(--text-brand, #5234b7); }
+.learn-quiz-nav button.is-current { border-color: var(--color-primary, #5234b7); box-shadow: 0 0 0 2px rgba(82, 52, 183, 0.25); font-weight: 700; }
+.learn-quiz-confirm { margin-top: 18px; padding: 14px 16px; border: 1px solid rgba(217, 119, 6, 0.35); border-radius: 12px; background: var(--bg-tag-amber, #fef3c7); }
+.learn-quiz-confirm p { margin: 0 0 12px; color: var(--text-secondary, #2a2536); line-height: 1.7; }
+.learn-quiz-note { margin: -8px 0 16px; color: #6b7280; font-size: 13.5px; }
+.learn-quiz-review-actions { margin-top: 20px; }
+.learn-attempts__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }

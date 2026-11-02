@@ -256,6 +256,16 @@ describe('LessonVideosService.requestUpload', () => {
     expect(video.deleteVideo).toHaveBeenCalledWith('video-1');
   });
 
+  it('رفض المزوّد (مفتاح مرفوض) يصل 503 مفهومة لا خطأ خادم', async () => {
+    const { service, video, prisma } = makeService();
+    video.createTusUpload.mockRejectedValue(new Error('فشل تهيئة رفع الفيديو'));
+
+    await expect(service.requestUpload(MENTOR, DTO)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(prisma.lessonVideoUpload.create).not.toHaveBeenCalled();
+  });
+
   it('يرفض من لا يملك إدارة الدورة قبل أي نداء لـBunny', async () => {
     const { service, access, video } = makeService();
     access.ensureCanManageCourse.mockRejectedValue(new ForbiddenException());

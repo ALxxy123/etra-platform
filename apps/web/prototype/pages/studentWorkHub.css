@@ -1,0 +1,25 @@
+.work-hub__stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px; margin-bottom: 20px; }
+.work-hub__toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.work-hub__tabs { margin: 0; }
+.work-hub__filter { display: grid; gap: 4px; min-width: min(100%, 240px); color: var(--text-muted, #5d5a6b); font-size: 13px; }
+.work-hub__filter select { min-height: 40px; padding: 6px 10px; border: 1px solid var(--border-default, #e7e3f0); border-radius: 8px; background: var(--bg-input, #fff); color: var(--text-primary, #17141f); font: inherit; font-size: 14px; }
+.work-hub__groups { display: grid; gap: 26px; }
+.work-hub__group-title { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 17px; }
+.work-hub__group-title span { min-width: 24px; padding: 1px 8px; border-radius: 999px; background: var(--bg-tag-purple, #ede9fe); color: var(--text-brand, #5234b7); font-size: 13px; text-align: center; }
+.work-hub__list { display: grid; gap: 10px; }
+.work-hub__empty, .work-hub__done { margin: 0; padding: 18px; border: 1px dashed var(--border-strong, #cfc9dd); border-radius: 12px; color: var(--text-muted, #5d5a6b); text-align: center; }
+.work-hub__done { border-style: solid; border-color: rgba(22,163,74,.35); background: var(--bg-tag-green, #dcfce7); color: #116b33; }
+@media (max-width: 560px) {
+  .work-hub__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .work-hub__toolbar { align-items: stretch; }
+  .work-hub__filter { width: 100%; }
+}
+
+/* الأيقونة مطلقة الموضع: يُحجز لها مكان فيلتفّ العنوان بدل أن يختفي تحتها على الجوال. */
+.work-hub__stats .etra-stat-card__label { padding-inline-end: 48px; line-height: 1.5; }
+@media (max-width: 560px) {
+  .work-hub__stats .etra-stat-card { padding: 14px; }
+  .work-hub__stats .etra-stat-card__icon { top: 12px; inset-inline-end: 12px; width: 32px; height: 32px; }
+  .work-hub__stats .etra-stat-card__label { padding-inline-end: 38px; }
+  .work-hub__stats .etra-stat-card__value { font-size: 24px; }
+}

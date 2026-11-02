@@ -66,6 +66,13 @@ export class AssignmentsController {
     return this.assignments.listMySubmissions(userId);
   }
 
+  /** مهام كل معسكرات الطالب بتسليماته — يشمل ما لم يبدأه بعد. */
+  @Roles(ROLES.STUDENT)
+  @Get('my-work')
+  myWork(@CurrentUser('id') userId: string) {
+    return this.assignments.listEnrolledWork(userId);
+  }
+
   @Roles(ROLES.STUDENT)
   @Post(':id/submit')
   submit(

@@ -5,9 +5,19 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma, QuizAttempt } from '@prisma/client';
+import { ROLES } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
 import { PrismaService } from '../../database/prisma/prisma.service';
-import { CourseAccessService } from '../courses/course-access.service';
+import {
+  CourseAccessService,
+  studentCourseEntitlementWhere,
+} from '../courses/course-access.service';
+import { activeEnrollmentWhere } from '../enrollments/enrollment-active';
+import {
+  attemptBreakdown,
+  questionStats,
+  reviewAttempt as reviewAttemptQuestions,
+} from './quiz-insights';
 import type {
   CreateQuestionDto,
   CreateQuizDto,
@@ -265,6 +275,26 @@ export class QuizzesService {
     });
   }
 
+  /**
+   * اختبارات المعسكر كاملةً بأسئلتها وحلولها — لمعاينة الأدمن والمرشد قبل
+   * النشر وبعده. نداء واحد بدل `/:id/manage` لكل اختبار.
+   */
+  async listForCourseWithQuestions(courseId: string, user: AuthUser) {
+    await this.access.ensureCanManageCourse(user, courseId);
+    return this.prisma.quiz.findMany({
+      where: { courseId, deletedAt: null },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      include: {
+        lesson: { select: { id: true, title: true } },
+        _count: { select: { attempts: true } },
+        questions: {
+          orderBy: { order: 'asc' },
+          include: { options: { orderBy: { order: 'asc' } } },
+        },
+      },
+    });
+  }
+
   async createQuestion(quizId: string, dto: CreateQuestionDto, user: AuthUser) {
     const quiz = await this.ensureQuiz(quizId);
     await this.access.ensureCanManageCourse(user, quiz.courseId);
@@ -371,6 +401,317 @@ export class QuizzesService {
       where: { studentId, quizId },
       orderBy: { attemptNo: 'desc' },
     });
+  }
+
+  /**
+   * اختبارات كل معسكرات الطالب السارية مع حاله في كلٍّ منها — لصفحة «الواجبات
+   * والاختبارات». الاختبار بلا أسئلة لا يظهر: المرشد يُخبَر في منشئه أنه لن
+   * يظهر قبلها، وزرٌّ يقود إلى «لا أسئلة» لا يعني الطالب.
+   */
+  async listMine(studentId: string) {
+    const enrollments = await this.prisma.enrollment.findMany({
+      where: { studentId, ...studentCourseEntitlementWhere() },
+      select: { courseId: true },
+    });
+    const courseIds = [...new Set(enrollments.map((row) => row.courseId))];
+    if (!courseIds.length) return [];
+
+    const quizzes = await this.prisma.quiz.findMany({
+      where: {
+        courseId: { in: courseIds },
+        deletedAt: null,
+        questions: { some: {} },
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        courseId: true,
+        title: true,
+        description: true,
+        passingScore: true,
+        timeLimitMin: true,
+        maxAttempts: true,
+        course: { select: { id: true, title: true } },
+        lesson: { select: { id: true, title: true } },
+        _count: { select: { questions: true } },
+      },
+    });
+    if (!quizzes.length) return [];
+
+    const attempts = await this.prisma.quizAttempt.findMany({
+      where: { studentId, quizId: { in: quizzes.map((quiz) => quiz.id) } },
+      orderBy: { attemptNo: 'desc' },
+      select: {
+        id: true,
+        quizId: true,
+        attemptNo: true,
+        score: true,
+        passed: true,
+        status: true,
+        submittedAt: true,
+      },
+    });
+    const latestGraded = new Map<string, (typeof attempts)[number]>();
+    for (const attempt of attempts) {
+      if (attempt.status === 'GRADED' && !latestGraded.has(attempt.quizId)) {
+        latestGraded.set(attempt.quizId, attempt);
+      }
+    }
+    const answers = latestGraded.size
+      ? await this.prisma.quizAnswer.findMany({
+          where: {
+            attemptId: { in: [...latestGraded.values()].map((row) => row.id) },
+          },
+          select: {
+            attemptId: true,
+            questionId: true,
+            selectedOptionId: true,
+            isCorrect: true,
+          },
+        })
+      : [];
+
+    return quizzes.map(({ _count, ...quiz }) => {
+      const mine = attempts.filter((row) => row.quizId === quiz.id);
+      const graded = mine.filter((row) => row.status === 'GRADED');
+      const last = latestGraded.get(quiz.id) ?? null;
+      const best = graded.reduce<number | null>(
+        (top, row) =>
+          row.score !== null && (top === null || row.score > top) ? row.score : top,
+        null,
+      );
+      return {
+        ...quiz,
+        questionCount: _count.questions,
+        attemptsUsed: mine.length,
+        bestScore: best,
+        passed: graded.some((row) => row.passed),
+        canAttempt: quiz.maxAttempts === 0 || mine.length < quiz.maxAttempts,
+        lastAttempt: last
+          ? {
+              id: last.id,
+              attemptNo: last.attemptNo,
+              score: last.score,
+              passed: last.passed,
+              submittedAt: last.submittedAt,
+              ...attemptBreakdown(
+                answers.filter((row) => row.attemptId === last.id),
+                _count.questions,
+              ),
+            }
+          : null,
+      };
+    });
+  }
+
+  /**
+   * مراجعة محاولة مسلَّمة سؤالاً سؤالاً. الطالب يراجع محاولاته وحده، والمرشد
+   * المالك والأدمن يراجعان أيّ محاولة على اختبارات معسكرهم — بالحلّ دائماً.
+   */
+  async reviewAttempt(attemptId: string, user: AuthUser) {
+    const attempt = await this.prisma.quizAttempt.findUnique({
+      where: { id: attemptId },
+      include: {
+        quiz: true,
+        student: { select: { id: true, fullName: true } },
+      },
+    });
+    // محاولة غيرك «غير موجودة» لا «ممنوعة»: لا نؤكّد وجود معرّف لا يخصّك.
+    if (
+      !attempt ||
+      attempt.quiz.deletedAt ||
+      (user.role === ROLES.STUDENT && attempt.studentId !== user.id)
+    ) {
+      throw new NotFoundException('المحاولة غير موجودة');
+    }
+    const manager = user.role !== ROLES.STUDENT;
+    if (manager) {
+      await this.access.ensureCanManageCourse(user, attempt.quiz.courseId);
+    } else {
+      await this.access.ensureStudentCourseEnrollment(user.id, attempt.quiz.courseId);
+    }
+    if (attempt.status !== 'GRADED') {
+      throw new BadRequestException('لم تُسلَّم هذه المحاولة بعد');
+    }
+
+    const [questions, answers] = await Promise.all([
+      this.prisma.quizQuestion.findMany({
+        where: { quizId: attempt.quizId },
+        include: { options: true },
+      }),
+      this.prisma.quizAnswer.findMany({
+        where: { attemptId },
+        select: {
+          questionId: true,
+          selectedOptionId: true,
+          isCorrect: true,
+          pointsAwarded: true,
+        },
+      }),
+    ]);
+
+    return {
+      attempt: {
+        id: attempt.id,
+        attemptNo: attempt.attemptNo,
+        score: attempt.score,
+        passed: attempt.passed,
+        startedAt: attempt.startedAt,
+        submittedAt: attempt.submittedAt,
+      },
+      quiz: {
+        id: attempt.quiz.id,
+        courseId: attempt.quiz.courseId,
+        title: attempt.quiz.title,
+        passingScore: attempt.quiz.passingScore,
+        maxAttempts: attempt.quiz.maxAttempts,
+      },
+      student: manager ? attempt.student : null,
+      breakdown: attemptBreakdown(answers, questions.length),
+      questions: reviewAttemptQuestions(questions, answers),
+    };
+  }
+
+  /**
+   * نتائج اختبار للمرشد: كل طالب بمحاولاته وكم أصاب وكم أخطأ في كلٍّ منها،
+   * ومن لم يبدأ من المشتركين، وتحليل الأسئلة.
+   *
+   * تحليل الأسئلة يقرأ **المحاولة الأولى** لكل طالب: المحاولات اللاحقة تقيس
+   * ما تعلّمه من محاولته السابقة، فخلطها يُظهر السؤال الصعب سهلاً.
+   */
+  async resultsForManager(quizId: string, user: AuthUser) {
+    const quiz = await this.ensureQuiz(quizId);
+    await this.access.ensureCanManageCourse(user, quiz.courseId);
+
+    const [course, questions, attempts, enrollments] = await Promise.all([
+      this.prisma.course.findUnique({
+        where: { id: quiz.courseId },
+        select: { id: true, title: true },
+      }),
+      this.prisma.quizQuestion.findMany({
+        where: { quizId },
+        include: { options: true },
+      }),
+      this.prisma.quizAttempt.findMany({
+        where: { quizId },
+        orderBy: [{ attemptNo: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          studentId: true,
+          attemptNo: true,
+          score: true,
+          passed: true,
+          status: true,
+          startedAt: true,
+          submittedAt: true,
+          student: { select: { id: true, fullName: true } },
+        },
+      }),
+      this.prisma.enrollment.findMany({
+        where: { courseId: quiz.courseId, ...activeEnrollmentWhere() },
+        select: { student: { select: { id: true, fullName: true } } },
+      }),
+    ]);
+    const answers = await this.prisma.quizAnswer.findMany({
+      where: { attempt: { quizId } },
+      select: {
+        attemptId: true,
+        questionId: true,
+        selectedOptionId: true,
+        isCorrect: true,
+        pointsAwarded: true,
+      },
+    });
+    const answersByAttempt = new Map<string, typeof answers>();
+    for (const answer of answers) {
+      const rows = answersByAttempt.get(answer.attemptId) ?? [];
+      rows.push(answer);
+      answersByAttempt.set(answer.attemptId, rows);
+    }
+
+    const byStudent = new Map<
+      string,
+      { student: (typeof attempts)[number]['student']; rows: typeof attempts }
+    >();
+    for (const attempt of attempts) {
+      const group = byStudent.get(attempt.studentId) ?? {
+        student: attempt.student,
+        rows: [],
+      };
+      group.rows.push(attempt);
+      byStudent.set(attempt.studentId, group);
+    }
+
+    const firstAttemptAnswers: typeof answers = [];
+    const students = [...byStudent.values()].map(({ student, rows }) => {
+      const detailed = rows.map((row) => ({
+        id: row.id,
+        attemptNo: row.attemptNo,
+        status: row.status,
+        score: row.score,
+        passed: row.passed,
+        startedAt: row.startedAt,
+        submittedAt: row.submittedAt,
+        ...attemptBreakdown(answersByAttempt.get(row.id) ?? [], questions.length),
+      }));
+      const graded = detailed.filter((row) => row.status === 'GRADED');
+      if (graded[0]) firstAttemptAnswers.push(...(answersByAttempt.get(graded[0].id) ?? []));
+      // الأفضل بالدرجة، والأحدث عند التعادل — هو ما يبني عليه المرشد قراره.
+      const best = graded.reduce<(typeof graded)[number] | null>(
+        (top, row) => (!top || (row.score ?? 0) >= (top.score ?? 0) ? row : top),
+        null,
+      );
+      return {
+        student,
+        attemptsUsed: rows.length,
+        passed: graded.some((row) => row.passed),
+        best,
+        latest: graded.at(-1) ?? null,
+        attempts: detailed,
+      };
+    });
+    students.sort(
+      (a, b) =>
+        (b.best?.score ?? -1) - (a.best?.score ?? -1) ||
+        a.student.fullName.localeCompare(b.student.fullName, 'ar'),
+    );
+
+    const attempted = new Set(byStudent.keys());
+    const notStarted = [
+      ...new Map(
+        enrollments
+          .map((row) => row.student)
+          .filter((student) => !attempted.has(student.id))
+          .map((student) => [student.id, student]),
+      ).values(),
+    ].sort((a, b) => a.fullName.localeCompare(b.fullName, 'ar'));
+    const bests = students
+      .map((row) => row.best?.score)
+      .filter((score): score is number => typeof score === 'number');
+
+    return {
+      quiz: {
+        id: quiz.id,
+        title: quiz.title,
+        passingScore: quiz.passingScore,
+        maxAttempts: quiz.maxAttempts,
+        timeLimitMin: quiz.timeLimitMin,
+        questionCount: questions.length,
+      },
+      course,
+      summary: {
+        enrolled: attempted.size + notStarted.length,
+        attempted: students.filter((row) => row.best).length,
+        passed: students.filter((row) => row.passed).length,
+        notStarted: notStarted.length,
+        averageBestScore: bests.length
+          ? Math.round(bests.reduce((sum, score) => sum + score, 0) / bests.length)
+          : null,
+      },
+      students,
+      notStarted,
+      questions: questionStats(questions, firstAttemptAnswers),
+    };
   }
 
   private async ensureQuiz(quizId: string) {
