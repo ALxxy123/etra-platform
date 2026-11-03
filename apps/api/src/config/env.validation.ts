@@ -166,6 +166,49 @@ export const envSchema = z.object({
    */
   BUNNY_STREAM_TOKEN_KEY: z.string().optional(),
 
+  /*
+   * مقاطع الدروس على CranL Storage (S3) — حاوية خاصة منفصلة عن R2 المرفقات.
+   *
+   * `VIDEO_STORAGE_PROVIDER` يختار مزوّد **الرفعات الجديدة** وحدها؛ كل مقطع
+   * يحمل مزوّده في سجلّه، فمقاطع Bunny القديمة تعمل كما هي أيّاً كانت القيمة.
+   * الافتراضي `bunny` = سلوك اليوم بلا تغيير حتى تُضبط المفاتيح عمداً.
+   * ونقص المفاتيح مع `cranl_s3` لا يُسقط الإقلاع: الرفع يعلن نفسه «غير مفعَّل».
+   */
+  VIDEO_STORAGE_PROVIDER: z.enum(['bunny', 'cranl_s3']).default('bunny'),
+  VIDEO_S3_ENDPOINT: z.string().url().optional(),
+  VIDEO_S3_BUCKET: z.string().optional(),
+  VIDEO_S3_REGION: z.string().default('auto'),
+  VIDEO_S3_ACCESS_KEY_ID: z.string().optional(),
+  VIDEO_S3_SECRET_ACCESS_KEY: z.string().optional(),
+  // R2/CranL يقبلان الشكلين؛ path-style يُبقي أصل CSP واحداً لكل حاوية.
+  VIDEO_S3_FORCE_PATH_STYLE: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
+  /*
+   * `hls`: يمرّ المقطع بعامل الترميز (`video-worker`) قبل أن يُراجَع.
+   * `direct`: بلا عامل — يُشغَّل الأصل نفسه (MP4/WebM فقط) برابط خاص مؤقت.
+   */
+  VIDEO_PROCESSING_MODE: z.enum(['hls', 'direct']).default('hls'),
+  // مفتاح توقيع جلسات المشاهدة. بدونه يُشتقّ من JWT_ACCESS_SECRET بـHKDF.
+  VIDEO_PLAYBACK_SECRET: z.string().min(32).optional(),
+  // عامل الترميز — تُقرأ في عملية `video-worker` وحدها.
+  VIDEO_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
+  VIDEO_WORKER_TMP_DIR: z.string().optional(),
+  VIDEO_WORKER_JOB_TIMEOUT_MINUTES: z.coerce
+    .number()
+    .int()
+    .min(5)
+    .max(360)
+    .default(120),
+  VIDEO_WORKER_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
+  VIDEO_FFMPEG_PATH: z.string().optional(),
+  VIDEO_FFPROBE_PATH: z.string().optional(),
+  VIDEO_FFMPEG_THREADS: z.coerce.number().int().min(0).max(32).default(0),
+  VIDEO_FFMPEG_PRESET: z
+    .enum(['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium'])
+    .default('veryfast'),
+
   // Cloudflare R2 — عنوان S3 للتوقيع والرفع، ونطاق مخصّص لعرض الملفات.
   // خلطهما عطل شائع: الروابط الموقّعة لا تعمل عبر النطاق المخصّص.
   R2_ENDPOINT: z.string().url().optional(),

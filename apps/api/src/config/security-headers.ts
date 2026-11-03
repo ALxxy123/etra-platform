@@ -133,6 +133,24 @@ export function r2UploadOrigins(env: NodeJS.ProcessEnv): string[] {
   ]);
 }
 
+/**
+ * أصول حاوية المقاطع (CranL Storage) — المتصفّح يكلّمها مباشرةً.
+ *
+ * المرشد يرفع الأجزاء إليها (`connect-src`)، والمشغّل يجلب منها أجزاء HLS
+ * (`connect-src` لأن hls.js يجلبها بـXHR) والملف المباشر في وضع `direct`
+ * (`media-src`) والصورة المصغّرة (`img-src`). كلها روابط موقّعة على واجهة S3
+ * نفسها، فالأصل واحد: عنوان `VIDEO_S3_ENDPOINT` بشكليه.
+ */
+export function videoStorageOrigins(env: NodeJS.ProcessEnv): string[] {
+  const endpoint = originOf(env.VIDEO_S3_ENDPOINT);
+  if (!endpoint) return [];
+  const bucket = env.VIDEO_S3_BUCKET?.trim();
+  return unique([
+    endpoint,
+    bucket ? endpoint.replace('https://', `https://${bucket}.`) : null,
+  ]);
+}
+
 export type CspHosts = {
   readonly img: string[];
   readonly connect: string[];
@@ -167,6 +185,8 @@ export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
     // صورة حساب Discord المربوط في صفحة الملف الشخصي.
     'https://cdn.discordapp.com',
     ...splitHosts(env.CSP_IMG_HOSTS),
+    // الصورة المصغّرة والملف المباشر لمقاطع CranL (`media-src` يرث هذه القائمة).
+    ...videoStorageOrigins(env),
   ]);
 
   const posthog =
@@ -198,6 +218,8 @@ export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
      * والاعتماد على متغيّر يعني رفعاً معطَّلاً في كل نشرٍ يُنسى فيه.
      */
     'https://video.bunnycdn.com',
+    // أجزاء رفع CranL وأجزاء HLS الموقّعة (انظر `videoStorageOrigins`).
+    ...videoStorageOrigins(env),
     ...splitHosts(env.CSP_CONNECT_HOSTS),
   ]);
 
