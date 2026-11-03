@@ -1,0 +1,80 @@
+name: Video pipeline
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  media:
+    name: Real HLS, video queue and browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: video_test
+          POSTGRES_PASSWORD: video_test
+          POSTGRES_DB: etra_video_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U video_test -d etra_video_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://video_test:video_test@127.0.0.1:5432/etra_video_test?sslmode=disable
+      MIGRATE_DATABASE_URL: postgresql://video_test:video_test@127.0.0.1:5432/etra_video_test?sslmode=disable
+      VIDEO_DB_TEST_URL: postgresql://video_test:video_test@127.0.0.1:5432/etra_video_test?sslmode=disable
+      REQUIRE_VIDEO_FFMPEG: '1'
+      VIDEO_TEST_CHANNEL: chrome
+      VIDEO_TEST_URL: http://127.0.0.1:4199
+      WEB_OUT_PORT: '4199'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install actual media tools and browser
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          pnpm exec playwright install --with-deps chrome
+      - name: Build shared packages and client
+        run: |
+          pnpm -r --filter './packages/*' build
+          pnpm --filter @etra/api db:generate
+      - name: Apply all migrations to the disposable database
+        run: pnpm --filter @etra/api db:deploy
+      - name: Test processing, ownership, recovery and queue concurrency
+        run: pnpm exec vitest run apps/api/src/modules/lesson-videos apps/web/prototype/lib/multipartUpload.spec.ts
+      - name: Verify the deployable worker image
+        run: |
+          docker build -f apps/api/Dockerfile.video-worker -t etra-video-worker:ci .
+          docker run --rm --entrypoint ffmpeg etra-video-worker:ci -version
+          docker run --rm --entrypoint ffprobe etra-video-worker:ci -version
+      - name: Build the actual web export
+        run: pnpm build:web
+      - name: Test real playback, mentor upload and admin review
+        run: |
+          node scripts/serve-web-out.mjs > /tmp/etra-video-web.log 2>&1 &
+          node --input-type=module -e 'for(let i=0;i<60;i++){try{if((await fetch(process.env.VIDEO_TEST_URL)).ok)process.exit(0)}catch{}await new Promise(r=>setTimeout(r,1000))}process.exit(1)'
+          node scripts/verify-video-player.mjs
+      - name: Keep media validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-pipeline-evidence
+          path: output/video-player
+          if-no-files-found: ignore
+          retention-days: 14

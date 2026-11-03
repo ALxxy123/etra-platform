@@ -801,8 +801,11 @@ model Lesson {
   type            LessonType @default(VIDEO)
   order           Int        @default(0)
   isPreview       Boolean    @default(false)
-  // Video (Bunny.net)
+  // Video (Bunny.net) — مقاطع ما قبل CranL، تبقى تعمل بمزوّدها
   bunnyVideoId    String?
+  /// المقطع المعتمد على CranL Storage. يُكتب من `approve` وحده، ويسبق
+  /// `bunnyVideoId` و`videoUrl` في التشغيل.
+  videoUploadId   String?    @unique @db.Uuid
   videoUrl        String?
   durationSeconds Int        @default(0)
   // Text content
@@ -818,6 +821,7 @@ model Lesson {
   assignments  Assignment[]
   quizzes      Quiz[]
   videoUploads LessonVideoUpload[]
+  activeVideo  LessonVideoUpload?  @relation("LessonActiveVideo", fields: [videoUploadId], references: [id], onDelete: SetNull)
 
   @@index([moduleId])
   @@index([type])
@@ -849,6 +853,23 @@ enum LessonVideoStatus {
   REPLACED
 }
 
+/// مزوّد ملف المقطع. يُحفظ مع كل رفعة: تغيير المزوّد الافتراضي لا يمسّ القديم.
+enum VideoStorageProvider {
+  BUNNY
+  CRANL
+}
+
+/// حالة معالجة رفعة CranL — منفصلة عن قرار الأدمن (`LessonVideoStatus`).
+/// رفعات Bunny تتركها فارغة: الترميز هناك شأن المزوّد.
+enum VideoProcessingStatus {
+  UPLOADING
+  UPLOADED
+  QUEUED
+  PROCESSING
+  READY
+  FAILED
+}
+
 /// طلب رفع مقطع درس عبر المنصة — يبتّ فيه الأدمن.
 ///
 /// سجلّ مستقل لكل رفعة، لا حقل حالة على `Lesson`: لو كانت الحالة على الدرس
@@ -862,9 +883,46 @@ model LessonVideoUpload {
   lessonId     String @db.Uuid
   uploadedById String @db.Uuid
 
-  /// معرّف Bunny — يبقى محفوظاً بعد حذف الملف نفسه؛ أثر التدقيق لا يكتمل بدونه
-  bunnyVideoId String @unique
+  provider VideoStorageProvider @default(BUNNY)
+
+  /// معرّف Bunny — يبقى محفوظاً بعد حذف الملف نفسه؛ أثر التدقيق لا يكتمل بدونه.
+  /// فارغ لرفعات CranL.
+  bunnyVideoId String? @unique
   fileName     String
+
+  /// يرسله المتصفّح لكل ملف يختاره: إعادة إرسال الطلب نفسه تعيد الرفعة نفسها.
+  clientRequestId String? @unique @db.Uuid
+
+  // ── CranL Storage ──
+  /// كل ملفات المقطع تحت `videos/<id>/`؛ الاسم الأصلي لا يدخل أي مفتاح.
+  originalKey           String?
+  multipartUploadId     String?
+  partSizeBytes         Int?
+  partCount             Int?
+  /// حجم الجزء الأخير بالبايت. الحجم المعلَن = (partCount-1)×partSizeBytes + هذا —
+  /// البايت الكلّي يتجاوز Int32 فوق ٢ غيغا، و`BigInt` ممنوع في الاستجابات.
+  lastPartBytes         Int?
+  processingStatus      VideoProcessingStatus?
+  processingProgress    Int?
+  processingAttempts    Int                    @default(0)
+  processingErrorCode   String?
+  processingError       String?
+  nextAttemptAt         DateTime?
+  leaseOwner            String?
+  leaseExpiresAt        DateTime?
+  processingStartedAt   DateTime?
+  processingCompletedAt DateTime?
+  /// `hls` أو `mp4` (وضع `direct`). فراغه = لم يجهز للتشغيل.
+  playbackFormat        String?
+  manifestKey           String?
+  thumbnailKey          String?
+  /// [{ name, width, height, bandwidth }] — ما أُنتج فعلاً لا ما استُهدف.
+  renditions            Json?
+  /// ما قرأه ffprobe من الأصل: الأبعاد والإطارات والترميز والصوت.
+  sourceMeta            Json?
+  outputSizeMb          Int?
+  /// متى أُبلغ الأدمن/المرشد بنتيجة المعالجة — العامل لا يرسل إشعارات بنفسه.
+  processingNotifiedAt  DateTime?
 
   /// من Bunny بعد اكتمال الرفع، لا من العميل. فراغه = رفعة لم تكتمل.
   /// بالميغابايت لا بالبايت: `BigInt` غير مستعمل في المشروع كلّه و`JSON.stringify`
@@ -888,11 +946,63 @@ model LessonVideoUpload {
   lesson     Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
   uploadedBy User   @relation("LessonVideoUploader", fields: [uploadedById], references: [id], onDelete: Cascade)
   reviewedBy User?  @relation("LessonVideoReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  activeIn   Lesson? @relation("LessonActiveVideo")
+  attempts   VideoProcessingAttempt[]
+  subtitles  LessonVideoSubtitle[]
 
   @@index([status, createdAt])
   @@index([uploadedById, status])
   @@index([lessonId])
+  @@index([provider, processingStatus, nextAttemptAt])
   @@map("lesson_video_uploads")
+}
+
+/// كل محاولة ترميز — سجلّ الأعطال وإحصاءات المدة ومعدّل الفشل.
+model VideoProcessingAttempt {
+  id           String    @id @default(uuid()) @db.Uuid
+  uploadId     String    @db.Uuid
+  attempt      Int
+  workerId     String
+  /// RUNNING ثم SUCCEEDED أو FAILED أو ABANDONED (إيقاف العامل أو انتهاء المهلة).
+  outcome      String    @default("RUNNING")
+  errorCode    String?
+  errorMessage String?
+  startedAt    DateTime  @default(now())
+  finishedAt   DateTime?
+  durationMs   Int?
+
+  upload LessonVideoUpload @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+
+  @@index([uploadId])
+  @@index([startedAt])
+  @@map("video_processing_attempts")
+}
+
+/// نبض عامل الترميز — به تعرف لوحة الأدمن أن عاملاً حيّاً يسحب الطابور.
+model VideoWorkerHeartbeat {
+  workerId      String   @id
+  startedAt     DateTime @default(now())
+  lastSeenAt    DateTime @default(now())
+  version       String
+  ffmpegVersion String?
+  activeJobs    Int      @default(0)
+
+  @@map("video_worker_heartbeats")
+}
+
+/// ترجمة WebVTT لمقطع CranL — ملف خاص يُسلَّم برابط مؤقت كالمقطع نفسه.
+model LessonVideoSubtitle {
+  id        String   @id @default(uuid()) @db.Uuid
+  uploadId  String   @db.Uuid
+  language  String
+  label     String
+  key       String
+  createdAt DateTime @default(now())
+
+  upload LessonVideoUpload @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+
+  @@unique([uploadId, language])
+  @@map("lesson_video_subtitles")
 }
 
 /// Durable intent written before creating a remote object, including ambiguous timeouts.
