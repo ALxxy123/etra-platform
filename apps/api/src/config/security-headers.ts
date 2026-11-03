@@ -184,6 +184,17 @@ export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
     originOf(env.R2_PUBLIC_BASE_URL),
     // صورة حساب Discord المربوط في صفحة الملف الشخصي.
     'https://cdn.discordapp.com',
+    /*
+     * صورة حساب قوقل (`picture` في رمز الدخول) تُحفظ رابطاً كما هي.
+     *
+     * مثبَّتة لا عبر `CSP_IMG_HOSTS`: كانت معلَّقة بالمتغيّر وحده، فلمّا غاب
+     * من بيئة الإنتاج اختفت صور كل من دخل بقوقل (1.56.1). والحسابات القديمة
+     * تحمل روابط lh4–lh6 بالصيغة السابقة.
+     */
+    'https://lh3.googleusercontent.com',
+    'https://lh4.googleusercontent.com',
+    'https://lh5.googleusercontent.com',
+    'https://lh6.googleusercontent.com',
     ...splitHosts(env.CSP_IMG_HOSTS),
     // الصورة المصغّرة والملف المباشر لمقاطع CranL (`media-src` يرث هذه القائمة).
     ...videoStorageOrigins(env),
