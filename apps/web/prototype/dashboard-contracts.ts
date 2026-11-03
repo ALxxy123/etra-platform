@@ -186,7 +186,8 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
       "/enrollments/:courseId/progress",
       "/storage/video/:id/playback",
     ],
-    writes: ["/enrollments/progress"],
+    // جلسة مشاهدة مقطع CranL (POST لأنها تصدر رمزاً — لا تكتب في القاعدة).
+    writes: ["/enrollments/progress", "/lesson-videos/playback-session"],
   },
   {
     route: "/student/quiz/:quizId",
@@ -421,6 +422,9 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
       // رفع المقاطع عبر المنصة — بديل يوتيوب حين يتعذّر، بموافقة الأدمن.
       "/lesson-videos/mine",
       "/lesson-videos/availability",
+      // CranL (1.57.0): الأجزاء الواصلة للاستكمال، ومعاينة المرشد بعد المعالجة.
+      "/lesson-videos/:id/parts",
+      "/lesson-videos/:id/preview",
     ],
     writes: [
       "/courses",
@@ -429,7 +433,12 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
       "/content/lessons",
       "/content/resources",
       "/lesson-videos/upload",
+      "/lesson-videos/:id/parts",
       "/lesson-videos/:id/complete",
+      "/lesson-videos/:id/retry-processing",
+      "/lesson-videos/:id/subtitles/upload",
+      "/lesson-videos/:id/subtitles/finalize",
+      "/lesson-videos/:id/subtitles/:language",
       "/lesson-videos/:id",
     ],
   },
@@ -456,7 +465,7 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     role: "MENTOR",
     source: "apps/web/prototype/pages/learnScreens.tsx",
     reads: ["/courses/:courseId/structure", "/storage/video/:id/playback"],
-    writes: [],
+    writes: ["/lesson-videos/playback-session"],
   },
   {
     route: "/mentor/quizzes",
@@ -865,7 +874,7 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     role: "ADMIN",
     source: "apps/web/prototype/pages/learnScreens.tsx",
     reads: ["/courses/:courseId/structure", "/storage/video/:id/playback"],
-    writes: [],
+    writes: ["/lesson-videos/playback-session"],
   },
   {
     route: "/admin/categories",
@@ -1005,10 +1014,17 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/admin/lesson-videos",
     role: "ADMIN",
     source: "apps/web/prototype/pages/adminLessonVideos.tsx",
-    reads: ["/lesson-videos/admin/pending", "/lesson-videos/admin/:id/preview"],
+    reads: [
+      "/lesson-videos/admin/pending",
+      "/lesson-videos/admin/videos",
+      "/lesson-videos/admin/stats",
+      "/lesson-videos/admin/health",
+      "/lesson-videos/admin/:id/preview",
+    ],
     writes: [
       "/lesson-videos/admin/:id/approve",
       "/lesson-videos/admin/:id/reject",
+      "/lesson-videos/admin/:id/retry-processing",
     ],
   },
   {
