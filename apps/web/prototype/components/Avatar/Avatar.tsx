@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { PhotoViewer } from './PhotoViewer'
 import { photoUrlAt } from './photoUrl'
 import './Avatar.css'
@@ -29,16 +29,20 @@ export function Avatar({ name, src, size = 'md', className = '', viewable = fals
    *
    * `<img>` بمصدر ساقط ترسم أيقونة الصورة المكسورة في المتصفّح — وهي أسوأ
    * من الحرف بكثير. والصور هنا مستضافة عندنا، لكنها تُحذف أو يُبدَّل النطاق.
+   *
+   * الفشل يُربط بالرابط نفسه لا بعَلَم يُصفَّر في `useEffect`: الصورة التي
+   * تحجبها CSP تفشل فوراً — قبل أن يجري تأثير التركيب — فكان التصفير يأتي
+   * بعد الخطأ ويُبقي `<img>` المكسورة على الشاشة (1.56.1).
    */
-  const [failed, setFailed] = useState(false)
-  useEffect(() => setFailed(false), [src])
+  const [failedSrc, setFailedSrc] = useState<string>()
 
   const [viewing, setViewing] = useState(false)
 
   const px = SIZE_PX[size]
-  const showImage = Boolean(src) && !failed
   // ضعف المقاس لشاشات 2x — صورة قوقل الافتراضية ٩٦ تتحبّب في دائرة ٦٤ أو ٩٦.
   const imageSrc = src ? photoUrlAt(src, px * 2) : src
+  const showImage = Boolean(imageSrc) && failedSrc !== imageSrc
+  const onImageError = () => setFailedSrc(imageSrc)
 
   // حساب بلا صورة لا يُفتح: الحرف المكبّر لا يضيف شيئاً.
   if (viewable && showImage) {
@@ -54,7 +58,7 @@ export function Avatar({ name, src, size = 'md', className = '', viewable = fals
             setViewing(true)
           }}
         >
-          <img src={imageSrc} alt="" width={px} height={px} loading="lazy" decoding="async" onError={() => setFailed(true)} />
+          <img src={imageSrc} alt="" width={px} height={px} loading="lazy" decoding="async" onError={onImageError} />
         </button>
         {viewing ? (
           <PhotoViewer src={src!} name={name} caption={caption} onClose={() => setViewing(false)} />
@@ -91,7 +95,7 @@ export function Avatar({ name, src, size = 'md', className = '', viewable = fals
           height={px}
           loading="lazy"
           decoding="async"
-          onError={() => setFailed(true)}
+          onError={onImageError}
         />
       ) : (
         initial

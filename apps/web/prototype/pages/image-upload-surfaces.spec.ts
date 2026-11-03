@@ -111,7 +111,13 @@ describe('عرض الصورة الرمزية', () => {
   })
 
   it('صورة مكسورة ترجع للحرف لا لأيقونة المتصفّح', () => {
-    expect(avatar).toContain('onError={() => setFailed(true)}')
+    expect(avatar).toContain('onError={onImageError}')
+    /*
+     * الفشل مربوط بالرابط لا بعَلَم يُصفَّر في `useEffect`: صورة تحجبها CSP
+     * تفشل قبل تأثير التركيب، فكان التصفير يُبقي الأيقونة المكسورة (1.56.1).
+     */
+    expect(avatar).toContain('failedSrc !== imageSrc')
+    expect(avatar).not.toMatch(/useEffect\(\(\) => setFailed/)
   })
 
   it('أبعاد محجوزة وتحميل كسول — أداءٌ لا يُدفع ثمنه في كل قائمة', () => {
