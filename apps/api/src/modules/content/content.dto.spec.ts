@@ -19,19 +19,6 @@ describe('مخطّط الدرس لا يقبل معرّف فيديو المنصة
     const parsed = updateLessonSchema.parse({ bunnyVideoId: 'مهرَّب' } as never);
     expect(parsed).not.toHaveProperty('bunnyVideoId');
   });
-
-  // مقطع CranL المعتمد (1.57.0) بالحارس نفسه: يُكتب من `approve` وحده.
-  it('يُسقط videoUploadId من الإنشاء والتعديل', () => {
-    const smuggled = { videoUploadId: '22222222-2222-4222-8222-222222222222' };
-    expect(
-      createLessonSchema.parse({
-        moduleId: '11111111-1111-4111-8111-111111111111',
-        title: 'درس',
-        ...smuggled,
-      } as never),
-    ).not.toHaveProperty('videoUploadId');
-    expect(updateLessonSchema.parse(smuggled as never)).not.toHaveProperty('videoUploadId');
-  });
 });
 
 /**

@@ -112,12 +112,6 @@ describe('السياسة الأساسية', () => {
     expect(directives['connect-src']).toContain('wss://etra.sa');
   });
 
-  // كانت معلّقة بمتغيّر بيئة غاب من الإنتاج فاختفت صور حسابات قوقل كلها.
-  it('تسمح بصور حسابات قوقل دون الاعتماد على متغيّر بيئة', () => {
-    expect(directives['img-src']).toContain('https://lh3.googleusercontent.com');
-    expect(directives['img-src']).not.toContain('https://*.googleusercontent.com');
-  });
-
   /*
    * سكربت SDK يأتي من stream-embed، لكنّ الإطار الذي يركّبه يمرّ بثلاث قفزات
    * (رابط مختصر ← خدمة التوجيه ← صفحة الدفع). وCSP يفحص **كل قفزة**، فنقص

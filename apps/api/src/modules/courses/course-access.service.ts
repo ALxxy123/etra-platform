@@ -110,35 +110,6 @@ export class CourseAccessService {
     return { ...lesson, accessExpiresAt: 'expiresAt' in access ? access.expiresAt : null };
   }
 
-  /**
-   * صلاحية مشاهدة مقطع CranL في درسٍ بعينه — القواعد نفسها لـ`ensureCanAccessVideo`.
-   *
-   * هناك يُبحث عن الدرس بمعرّف Bunny؛ هنا بالدرس نفسه، ثم يُشترط أن مقطعه
-   * المعتمد هو المطلوب. ويعيد `accessExpiresAt` لتُقصّ مهلة الجلسة عليه:
-   * اشتراكٌ ينتهي بعد ساعة لا يُعطى رابطاً يعيش ساعتين.
-   */
-  async ensureCanAccessLessonVideo(user: AuthUser, lessonId: string) {
-    const lesson = await this.prisma.lesson.findFirst({
-      where: { id: lessonId, deletedAt: null },
-      include: { module: { include: { course: true } } },
-    });
-    if (!lesson || lesson.module.deletedAt || lesson.module.course.deletedAt) {
-      throw new NotFoundException('الدرس غير موجود');
-    }
-    if (
-      lesson.isPreview &&
-      lesson.module.course.status === 'PUBLISHED' &&
-      user.role !== ROLES.AMBASSADOR
-    ) {
-      return { lesson, accessExpiresAt: null as Date | null };
-    }
-    const access = await this.ensureCanAccessCourse(user, lesson.module.courseId);
-    return {
-      lesson,
-      accessExpiresAt: ('expiresAt' in access ? access.expiresAt : null) as Date | null,
-    };
-  }
-
   async ensureCanReviewSubmission(user: AuthUser, submissionId: string) {
     if (user.role === ROLES.ADMIN) return;
     if (user.role !== ROLES.MENTOR) {

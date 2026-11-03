@@ -1,6 +1,6 @@
 {
   "name": "@etra/web",
-  "version": "1.57.0",
+  "version": "1.56.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -33,11 +33,9 @@
     "@tanstack/react-query": "^5.104.5",
     "axios": "^1.20.0",
     "exceljs": "4.4.0",
-    "hls.js": "1.7.3",
     "lucide-react": "^1.61.0",
     "next": "~16.4.2",
     "posthog-js": "^1.438.15",
-    "pyodide": "0.29.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.90.0",
@@ -45,10 +43,11 @@
     "read-excel-file": "^9.3.12",
     "recharts": "^3.10.1",
     "socket.io-client": "^4.8.4",
-    "sql.js": "1.13.0",
     "tus-js-client": "^4.3.1",
     "zod": "^4.6.7",
-    "zustand": "^5.0.16"
+    "zustand": "^5.0.16",
+    "pyodide": "0.29.3",
+    "sql.js": "1.13.0"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.7",

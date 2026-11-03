@@ -27,7 +27,6 @@ export type AuditLesson = {
   title: string
   type: string
   bunnyVideoId?: string | null
-  videoUploadId?: string | null
   videoUrl?: string | null
   _count?: { videoUploads: number }
 }
@@ -76,7 +75,7 @@ export function auditBootcamp(input: {
     }
     for (const lesson of module.lessons) {
       const lessonWhere = `${where} · ${lesson.title}`
-      if (lesson.type === 'VIDEO' && blank(lesson.bunnyVideoId) && blank(lesson.videoUploadId) && blank(lesson.videoUrl)) {
+      if (lesson.type === 'VIDEO' && blank(lesson.bunnyVideoId) && blank(lesson.videoUrl)) {
         issues.push({
           severity: 'error',
           where: lessonWhere,

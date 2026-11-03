@@ -9,7 +9,6 @@ import {
 } from '../components/YouTubeVideo/YouTubeVideo'
 import { lessonVideoSource } from '@etra/validators'
 import { BunnyVideo } from '../components/BunnyVideo'
-import { EtraVideoPlayer, type PlaybackSession } from '../components/EtraVideoPlayer/EtraVideoPlayer'
 import { QuizAttemptReview } from '../components/QuizAttemptReview/QuizAttemptReview'
 import {
   BootcampContentAudit,
@@ -56,8 +55,6 @@ export type CourseLesson = {
   order: number
   isPreview: boolean
   bunnyVideoId?: string | null
-  /** مقطع CranL المعتمد — يسبق Bunny والرابط في التشغيل. */
-  videoUploadId?: string | null
   videoUrl?: string | null
   durationSeconds: number
   content?: string | null
@@ -547,25 +544,6 @@ function LessonMedia({
   }
 
   // VIDEO
-  /*
-   * مقطع CranL: جلسة مشاهدة مؤقتة يصدرها الخادم بعد فحص الصلاحية، ومشغّل HLS
-   * يختار الجودة بحسب الاتصال. المفتاح معرّف الدرس فيُستكمل من آخر موضع.
-   */
-  if (lesson.videoUploadId) {
-    return (
-      <div className="learn-video-wrapper">
-        <EtraVideoPlayer
-          loadSession={() =>
-            backendPost<PlaybackSession>('/lesson-videos/playback-session', { lessonId: lesson.id })
-          }
-          title={lesson.title}
-          clockRef={clockRef}
-          resumeKey={lesson.id}
-        />
-      </div>
-    )
-  }
-
   if (lesson.bunnyVideoId) {
     if (playback.state === 'loading') {
       return <div className="learn-video-frame learn-video-frame--placeholder">جارٍ تجهيز الفيديو...</div>
