@@ -24,7 +24,7 @@
 - `.../lesson-videos.service.ts`: legacy Bunny plus per-upload-provider dispatch/moderation.
 - `apps/api/src/modules/courses/course-access.service.ts`: lesson enrollment/access checks.
 - `apps/api/src/config/security-headers.ts`, `env.validation.ts`: CSP and config.
-- `apps/api/src/video-worker.ts`, `apps/api/Dockerfile.video-worker`: separate worker entry/build.
+- `apps/api/src/video-worker.ts`, `Dockerfile.video-worker` (repo root): separate worker entry/build; build context must be the repo root.
 - `apps/api/prisma/schema.prisma`, migration `20261103000000_lesson_video_pipeline`.
 - `apps/web/prototype/components/EtraVideoPlayer/`: new protected HLS/MP4 player.
 - `.../components/LessonVideoUploader/`: legacy TUS + CranL uploader, subtitles/review preview.

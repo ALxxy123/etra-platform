@@ -3,7 +3,7 @@
  *
  * عملية مستقلة عن `main.js`: لا تفتح منفذاً ولا تخدم طلبات، تسحب الرفعات
  * من طابور PostgreSQL وترمّزها بـFFmpeg ثم ترفع HLS إلى CranL Storage.
- * تُنشر تطبيقاً منفصلاً (CranL worker) بـ`apps/api/Dockerfile.video-worker`.
+ * تُنشر تطبيقاً منفصلاً (CranL worker) بـ`Dockerfile.video-worker` في جذر المستودع.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

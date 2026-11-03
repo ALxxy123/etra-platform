@@ -1,0 +1,53 @@
+# عامل ترميز مقاطع الدروس — تطبيق CranL منفصل (kind: worker) بلا منفذ عام.
+#
+# يجب أن يكون Docker Build Context هو **جذر المستودع** (وليس apps/api):
+#   docker build -f Dockerfile.video-worker -t etra-video-worker .
+#
+# CranL يستخدم مجلد Dockerfile كسياق بناء، لذلك مكان هذا الملف في الجذر هو ما
+# يجعل COPY التالي يرى apps/api وpackages وturbo.json. نسخة apps/api القديمة
+# كانت تفترض سياق الجذر ففشلت عندما بنى CranL بسياق apps/api.
+#
+# نفس شيفرة الـAPI، ونقطة دخول مختلفة (dist/video-worker.js). FFmpeg من حزم
+# Alpine الرسمية: يحوي libx264 وAAC وffprobe، ولا تنزيل ثنائيات من الشبكة وقت التشغيل.
+FROM node:22-alpine AS builder
+RUN corepack enable
+WORKDIR /app
+
+# نسخ manifests الـmonorepo أولاً للاستفادة من طبقات الكاش.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
+COPY packages ./packages
+COPY apps/api/package.json ./apps/api/package.json
+
+# تثبيت اعتماديات الـAPI وحزم workspace التي يحتاجها البناء فقط.
+RUN pnpm install --frozen-lockfile --filter @etra/api...
+
+# شيفرة الـAPI بعد التثبيت حتى لا يُبطل أي تعديل على src طبقة الاعتماديات.
+COPY apps/api ./apps/api
+
+RUN pnpm --filter '@etra/api^...' build \
+ && pnpm --filter @etra/api db:generate \
+ && pnpm --filter @etra/api build \
+ && test -f apps/api/dist/video-worker.js
+
+FROM node:22-alpine AS runner
+RUN apk add --no-cache ffmpeg tini \
+ && corepack enable \
+ && mkdir -p /tmp/etra-video && chown node:node /tmp/etra-video
+WORKDIR /app
+# أقل اتصالات للعامل: مهمة واحدة لا تحتاج مجمّع الـAPI.
+ENV NODE_ENV=production \
+    VIDEO_WORKER_TMP_DIR=/tmp/etra-video \
+    DB_POOL_MAX=3
+
+COPY --from=builder --chown=node:node /app ./
+
+# فحص وجود نقطة الدخول في الصورة نفسها قبل النشر.
+RUN test -f apps/api/dist/video-worker.js \
+ && ffmpeg -version >/dev/null \
+ && ffprobe -version >/dev/null
+
+USER node
+
+# tini يمرّر SIGTERM فيُعيد العامل مهمته الجارية إلى الطابور قبل الخروج.
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["node", "apps/api/dist/video-worker.js"]

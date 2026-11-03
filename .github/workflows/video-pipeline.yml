@@ -60,7 +60,7 @@ jobs:
         run: pnpm exec vitest run apps/api/src/modules/lesson-videos apps/web/prototype/lib/multipartUpload.spec.ts
       - name: Verify the deployable worker image
         run: |
-          docker build -f apps/api/Dockerfile.video-worker -t etra-video-worker:ci .
+          docker build -f Dockerfile.video-worker -t etra-video-worker:ci .
           docker run --rm --entrypoint ffmpeg etra-video-worker:ci -version
           docker run --rm --entrypoint ffprobe etra-video-worker:ci -version
       - name: Build the actual web export
