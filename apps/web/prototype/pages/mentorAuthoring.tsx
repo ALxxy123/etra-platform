@@ -484,6 +484,7 @@ export function MentorContentEditor() {
                               {/* رابط حُفظ قبل منع الروابط المعطوبة — الطالب يراه معطّلاً الآن. */}
                               {lesson.type === "VIDEO" &&
                               !lesson.bunnyVideoId &&
+                              !lesson.videoUploadId &&
                               lessonVideoUrlProblem(lesson.videoUrl) ? (
                                 <span className="mentor-lesson-warning">
                                   {" "}
