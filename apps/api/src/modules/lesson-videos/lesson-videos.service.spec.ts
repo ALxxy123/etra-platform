@@ -113,14 +113,23 @@ function makeService(overrides: Record<string, unknown> = {}) {
     create: vi.fn().mockResolvedValue({}),
     notifyAdmins: vi.fn().mockResolvedValue(undefined),
   };
+  // رفعات CranL لها اختباراتها (`cranl-uploads.service.spec.ts`)؛ هنا مسار Bunny.
+  const cranl = {
+    isConfigured: false,
+    purge: vi.fn().mockResolvedValue(true),
+    cleanup: vi.fn().mockResolvedValue(undefined),
+  };
+  const playback = { reviewSession: vi.fn() };
   const service = new LessonVideosService(
     prisma as never,
     video as never,
     settings as never,
     access as never,
     notifications as never,
+    cranl as never,
+    playback as never,
   );
-  return { service, prisma, video, settings, access, notifications };
+  return { service, prisma, video, settings, access, notifications, cranl, playback };
 }
 
 describe('LessonVideosService.availability', () => {
@@ -132,8 +141,12 @@ describe('LessonVideosService.availability', () => {
       },
     });
 
+    // بلا VIDEO_STORAGE_PROVIDER يبقى المزوّد Bunny — سلوك ما قبل 1.57.0 كما هو.
     await expect(service.availability(MENTOR)).resolves.toEqual({
       enabled: true,
+      provider: 'BUNNY',
+      processingMode: null,
+      maxOpenUploads: null,
       maxUploadMb: 2048,
       quota: 10,
       used: 3,
