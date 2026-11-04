@@ -49,6 +49,7 @@ import { AiSupportModule } from './modules/ai-support/ai-support.module';
 import { KnowledgeModule } from './modules/knowledge/knowledge.module';
 import { SuggestionsModule } from './modules/suggestions/suggestions.module';
 import { AnnouncementsModule } from './modules/announcements/announcements.module';
+import { MentorMessagesModule } from './modules/mentor-messages/mentor-messages.module';
 import { MaintenanceModule } from './modules/maintenance/maintenance.module';
 import { SessionsModule } from './modules/sessions/sessions.module';
 import { CommunityModule } from './modules/community/community.module';
@@ -137,6 +138,7 @@ import { GuidanceLabsModule } from './modules/guidance-labs/guidance-labs.module
     KnowledgeModule,
     SuggestionsModule,
     AnnouncementsModule,
+    MentorMessagesModule,
     SessionsModule,
     CommunityModule,
     ChatModule,

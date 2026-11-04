@@ -193,6 +193,7 @@ const MentorSessionNotes = lazyNamed(mentorSessions, 'MentorSessionNotes')
 const MentorSessions = lazyNamed(mentorSessions, 'MentorSessions')
 const MentorBootcampSchedule = lazyNamed(() => import('./pages/mentorBootcampSchedule'), 'MentorBootcampSchedule')
 const MentorWallet = lazyNamed(() => import('./pages/mentorWallet'), 'MentorWallet')
+const MentorBootcampMessages = lazyNamed(() => import('./pages/mentorBootcampMessages'), 'MentorBootcampMessages')
 
 // ── الطالب ──
 const studentScreens = () => import('./pages/studentScreens')
@@ -443,6 +444,7 @@ export function AppRoutes() {
           <Route path="quizzes" element={<MentorQuizBuilder />} />
           <Route path="quizzes/:quizId/results" element={<MentorQuizResults />} />
           <Route path="bootcamps" element={<MentorBootcampSchedule />} />
+          <Route path="messages" element={<MentorBootcampMessages />} />
           <Route path="sessions" element={<MentorSessions />} />
           <Route path="session-notes" element={<MentorSessionNotes />} />
           <Route path="wallet" element={<MentorWallet />} />
