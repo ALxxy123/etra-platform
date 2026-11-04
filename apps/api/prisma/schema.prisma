@@ -411,6 +411,9 @@ model User {
   bootcampActionsOn      BootcampAdminAudit[]       @relation("BootcampAuditStudent")
   bootcampMessagesSent   MentorBootcampMessage[]    @relation("MentorBootcampMessageSender")
   bootcampMessagesReceived MentorBootcampMessageDelivery[] @relation("MentorBootcampMessageRecipient")
+  liveMeetingsHosted     LiveMeeting[]              @relation("LiveMeetingHost")
+  liveMeetingsCreated    LiveMeeting[]              @relation("LiveMeetingCreator")
+  liveMeetingSeats       LiveMeetingParticipant[]   @relation("LiveMeetingParticipantUser")
 
   // تكامل Discord — الربط وسجلّ الأدوار التي تديرها إترا
   discordAccount     DiscordAccount?
@@ -2420,6 +2423,7 @@ model LiveSession {
   schedule     MentorSchedule?      @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
   participants SessionParticipant[]
   actionItems  SessionActionItem[]
+  classroom    LiveClassroom?
 
   @@index([mentorId, startAt])
   @@index([status])
@@ -2427,6 +2431,193 @@ model LiveSession {
   /// كل استعلامات المعسكر ترشّح على `courseId` — جلسات الدفعة وسجلّ مشاركيها.
   @@index([courseId])
   @@map("live_sessions")
+}
+
+/// Private LiveKit transport state; scheduling and entitlement remain on LiveSession.
+model LiveClassroom {
+  sessionId      String   @id @db.Uuid
+  roomName       String   @unique
+  state          String   @default("RUNNING")
+  blockedUserIds String[] @default([]) @db.Uuid
+  retiredRoomNames String[] @default([])
+  startedAt      DateTime @default(now())
+  endedAt        DateTime?
+  /// HOST | ADMIN | SCHEDULE | SESSION_CHANGED | SYSTEM — why the room closed.
+  endReason      String?  @db.VarChar(24)
+  chatEnabled    Boolean  @default(true)
+  session        LiveSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  admissions     LiveClassroomAdmission[]
+
+  @@map("live_classrooms")
+}
+
+/// Serialised per-user rate limit and identity ledger, shared by all API workers.
+model LiveClassroomAdmission {
+  sessionId    String   @db.Uuid
+  userId       String   @db.Uuid
+  lastIssuedAt DateTime
+  classroom    LiveClassroom @relation(fields: [sessionId], references: [sessionId], onDelete: Cascade)
+
+  @@id([sessionId, userId])
+  @@map("live_classroom_admissions")
+}
+
+/// Admin-created meeting room, independent of bootcamps/enrollments/sessions.
+model LiveMeeting {
+  id                   String                   @id @default(uuid()) @db.Uuid
+  title                String                   @db.VarChar(120)
+  description          String?                  @db.VarChar(1000)
+  hostId               String                   @db.Uuid
+  createdById          String                   @db.Uuid
+  /// SCHEDULED | RUNNING | ENDED | CANCELLED
+  status               String                   @default("SCHEDULED") @db.VarChar(16)
+  startsAt             DateTime
+  endsAt               DateTime?
+  roomName             String?                  @unique
+  retiredRoomNames     String[]                 @default([])
+  /// Guests (no ETRA account) may request entry through a guest-enabled link.
+  allowGuests          Boolean                  @default(false)
+  /// Link holders who were not invited wait for host approval.
+  lobbyEnabled         Boolean                  @default(true)
+  chatEnabled          Boolean                  @default(true)
+  participantsCanShare Boolean                  @default(false)
+  maxParticipants      Int                      @default(12)
+  startedAt            DateTime?
+  endedAt              DateTime?
+  endReason            String?                  @db.VarChar(24)
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+  host                 User                     @relation("LiveMeetingHost", fields: [hostId], references: [id], onDelete: Restrict)
+  createdBy            User                     @relation("LiveMeetingCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  participants         LiveMeetingParticipant[]
+  invites              LiveMeetingInvite[]
+
+  @@index([status, startsAt])
+  @@index([hostId])
+  @@map("live_meetings")
+}
+
+/// One seat per invited user, link-holder or guest. Guests have no userId.
+model LiveMeetingParticipant {
+  id           String             @id @default(uuid()) @db.Uuid
+  meetingId    String             @db.Uuid
+  userId       String?            @db.Uuid
+  guestName    String?            @db.VarChar(60)
+  /// sha256 of the one-time guest key; the key itself is never stored.
+  guestKeyHash String?            @unique @db.Char(64)
+  /// COHOST | PARTICIPANT | GUEST
+  role         String             @default("PARTICIPANT") @db.VarChar(16)
+  /// INVITED | PENDING | ADMITTED | REJECTED | BLOCKED
+  status       String             @default("INVITED") @db.VarChar(16)
+  inviteId     String?            @db.Uuid
+  lastIssuedAt DateTime?
+  decidedAt    DateTime?
+  decidedById  String?            @db.Uuid
+  createdAt    DateTime           @default(now())
+  meeting      LiveMeeting        @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  user         User?              @relation("LiveMeetingParticipantUser", fields: [userId], references: [id], onDelete: Cascade)
+  invite       LiveMeetingInvite? @relation(fields: [inviteId], references: [id], onDelete: SetNull)
+
+  @@unique([meetingId, userId])
+  @@index([meetingId, status])
+  @@map("live_meeting_participants")
+}
+
+/// Shareable link. Only the sha256 of its high-entropy secret is stored.
+model LiveMeetingInvite {
+  id          String                   @id @default(uuid()) @db.Uuid
+  meetingId   String                   @db.Uuid
+  tokenHash   String                   @unique @db.Char(64)
+  label       String?                  @db.VarChar(80)
+  allowGuests Boolean                  @default(false)
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  maxUses     Int?
+  useCount    Int                      @default(0)
+  createdById String                   @db.Uuid
+  createdAt   DateTime                 @default(now())
+  meeting     LiveMeeting              @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  seats       LiveMeetingParticipant[]
+
+  @@index([meetingId])
+  @@map("live_meeting_invites")
+}
+
+/// Moderated room chat, questions and announcements (classrooms and meetings).
+model LiveRoomMessage {
+  id         String    @id @default(uuid()) @db.Uuid
+  /// CLASSROOM | MEETING
+  roomKind   String    @db.VarChar(16)
+  roomRef    String    @db.Uuid
+  authorKey  String    @db.VarChar(80)
+  authorName String    @db.VarChar(80)
+  authorRole String    @db.VarChar(16)
+  /// MESSAGE | QUESTION | ANNOUNCEMENT
+  kind       String    @default("MESSAGE") @db.VarChar(16)
+  body       String    @db.VarChar(1000)
+  answeredAt DateTime?
+  deletedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([roomKind, roomRef, createdAt])
+  @@index([createdAt])
+  @@map("live_room_messages")
+}
+
+/// Raised hands; cleared when the room ends.
+model LiveRoomHand {
+  roomKind String   @db.VarChar(16)
+  roomRef  String   @db.Uuid
+  identity String   @db.VarChar(80)
+  name     String   @db.VarChar(80)
+  raisedAt DateTime @default(now())
+
+  @@id([roomKind, roomRef, identity])
+  @@map("live_room_hands")
+}
+
+/// SFU-observed participant sessions plus the latest client-reported quality sample.
+model LiveRoomPresence {
+  id               String    @id @default(uuid()) @db.Uuid
+  roomKind         String    @db.VarChar(16)
+  roomRef          String    @db.Uuid
+  roomName         String
+  identity         String    @db.VarChar(80)
+  participantSid   String    @db.VarChar(64)
+  displayName      String    @db.VarChar(80)
+  role             String    @db.VarChar(16)
+  joinedAt         DateTime
+  leftAt           DateTime?
+  lastSeenAt       DateTime
+  /// Client-reported (browser) — never SFU or server metrics.
+  quality          String?   @db.VarChar(12)
+  packetLossPct    Float?    @db.Real
+  jitterMs         Float?    @db.Real
+  rttMs            Float?    @db.Real
+  clientReconnects Int       @default(0)
+  sampledAt        DateTime?
+
+  @@unique([roomName, participantSid])
+  @@index([roomKind, roomRef, joinedAt])
+  @@index([leftAt])
+  @@map("live_room_presence")
+}
+
+/// Consequential moderation/lifecycle actions. Never stores tokens or links.
+model LiveRoomAudit {
+  id             String   @id @default(uuid()) @db.Uuid
+  roomKind       String   @db.VarChar(16)
+  roomRef        String   @db.Uuid
+  actorId        String?  @db.Uuid
+  actorRole      String?  @db.VarChar(16)
+  action         String   @db.VarChar(40)
+  targetIdentity String?  @db.VarChar(80)
+  detail         String?  @db.VarChar(300)
+  createdAt      DateTime @default(now())
+
+  @@index([roomKind, roomRef, createdAt])
+  @@index([createdAt])
+  @@map("live_room_audits")
 }
 
 model SessionParticipant {

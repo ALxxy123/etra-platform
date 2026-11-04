@@ -232,6 +232,10 @@ export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
     // أجزاء رفع CranL وأجزاء HLS الموقّعة (انظر `videoStorageOrigins`).
     ...videoStorageOrigins(env),
     ...splitHosts(env.CSP_CONNECT_HOSTS),
+    ...(env.LIVE_CLASSROOM_ENABLED === 'true' ? [
+      originOf(env.LIVEKIT_URL),
+      originOf(env.LIVEKIT_URL?.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:')),
+    ] : []),
   ]);
 
   /*
@@ -470,6 +474,15 @@ export const PERMISSIONS_POLICY = [
   'payment=(self "https://billing.streampay.sa")',
   'usb=()',
 ].join(', ');
+
+/** SPA navigation shares one document policy; only same-origin capture is delegated. */
+export function permissionsPolicy(env: NodeJS.ProcessEnv): string {
+  return env.LIVE_CLASSROOM_ENABLED === 'true'
+    ? PERMISSIONS_POLICY.replace('camera=()', 'camera=(self)')
+      .replace('microphone=()', 'microphone=(self)')
+      .replace('display-capture=()', 'display-capture=(self)')
+    : PERMISSIONS_POLICY;
+}
 
 /**
  * HSTS صريحة — لا نترك القرار لافتراضيات helmet.

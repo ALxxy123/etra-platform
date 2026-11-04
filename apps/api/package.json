@@ -1,6 +1,6 @@
 {
   "name": "@etra/api",
-  "version": "1.59.0",
+  "version": "1.60.0",
   "private": true,
   "scripts": {
     "build": "nest build && node scripts/write-build-info.mjs",
@@ -47,6 +47,7 @@
     "express": "^5.3.0",
     "helmet": "^8.3.0",
     "ioredis": "^5.4.2",
+    "livekit-server-sdk": "^2.19.2",
     "nestjs-zod": "^5.5.0",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { AdminClassroomSessions } from "../components/LiveClassroomEntry/LiveClassroomEntry";
 import { Link, useParams } from "react-router-dom";
 import {
   Award,
@@ -262,6 +263,7 @@ export function AdminBootcampDetail() {
 
   return (
     <Container>
+      <AdminClassroomSessions courseId={courseId} />
       <DashboardResourceState
         state={overview}
         onRetry={overview.retry}

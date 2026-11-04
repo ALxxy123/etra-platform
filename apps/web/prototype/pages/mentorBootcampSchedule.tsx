@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { LiveClassroomEntry } from '../components/LiveClassroomEntry/LiveClassroomEntry'
 import { CalendarRange, Link2, Trash2 } from 'lucide-react'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
@@ -448,6 +449,7 @@ function PublishedSession({
         </p>
       </div>
       <div className="bcs__session-actions">
+        {!cancelled && !ended ? <LiveClassroomEntry sessionId={session.id} role="mentor" /> : null}
         {editable ? (
           <Button size="sm" variant="secondary" onClick={() => setEditing((open) => !open)} disabled={busy}>
             {editing ? 'إغلاق' : 'تعديل'}

@@ -45,12 +45,12 @@ export function initErrorMonitoring(): void {
         userInfo: false,
         cookies: false,
         httpHeaders: {
-          request: { deny: ['forwarded', '-ip', 'remote-', 'via', '-user'] },
-          response: { deny: ['forwarded', '-ip', 'remote-', 'via', '-user'] },
+          request: { deny: ['forwarded', '-ip', 'remote-', 'via', '-user', 'authorization', 'cookie', 'x-api-key'] },
+          response: { deny: ['forwarded', '-ip', 'remote-', 'via', '-user', 'authorization', 'set-cookie', 'x-api-key'] },
         },
         httpBodies: [],
         urlQueryParams: {
-          deny: ['forwarded', '-ip', 'remote-', 'via', '-user'],
+          deny: ['forwarded', '-ip', 'remote-', 'via', '-user', 'token', 'jwt', 'api_key', 'apikey'],
         },
         genAI: { inputs: false, outputs: false },
         databaseQueryData: false,

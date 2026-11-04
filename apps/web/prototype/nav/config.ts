@@ -1,5 +1,7 @@
 import type { ComponentType } from "react";
 import {
+  Radio,
+  Video,
   Award,
   BadgeCheck,
   Bell,
@@ -49,7 +51,7 @@ export type NavIcon = ComponentType<{
  * `feature`: عنصر يتبع ميزة خلف مفتاح إيقاف — يُخفى حين تكون مطفأة
  * (`filterNavByFeatures`). الإخفاء عرضٌ فقط؛ الحارس الحقيقي في الخادم.
  */
-export type NavFeature = "guidance" | "networkLabs" | "guidanceLabs" | "studentWallet" | "adminWallet";
+export type NavFeature = "guidance" | "networkLabs" | "guidanceLabs" | "studentWallet" | "adminWallet" | "liveRooms";
 
 export type NavItem = { to: string; label: string; icon: NavIcon; feature?: NavFeature };
 
@@ -244,6 +246,13 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
       { to: "/admin/chat", label: "مراقبة المحادثات", icon: MessageCircle },
       { to: "/admin/support", label: "تذاكر الدعم", icon: LifeBuoy },
       { to: "/admin/suggestions", label: "اقتراحات الزوّار", icon: Lightbulb },
+    ],
+  },
+  {
+    title: "البث المباشر",
+    items: [
+      { to: "/admin/live", label: "إدارة البث والاجتماعات", icon: Radio, feature: "liveRooms" },
+      { to: "/admin/meetings", label: "الاجتماعات والغرف", icon: Video, feature: "liveRooms" },
     ],
   },
   {

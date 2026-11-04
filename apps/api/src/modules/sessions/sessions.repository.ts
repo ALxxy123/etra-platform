@@ -15,7 +15,7 @@ export const SESSIONS_REPOSITORY = Symbol('SESSIONS_REPOSITORY');
  */
 export interface ISessionsRepository {
   // ---- الجلسات ----
-  findById(id: string): Promise<SessionWithRelations | null>;
+  findById(id: string, tx?: Prisma.TransactionClient): Promise<SessionWithRelations | null>;
   create(data: Prisma.LiveSessionCreateInput): Promise<LiveSession>;
   /** جدول معسكر كامل في معاملة واحدة: يُنشأ كلّه أو لا شيء. */
   createMany(rows: Prisma.LiveSessionCreateInput[]): Promise<LiveSession[]>;
@@ -60,6 +60,7 @@ export interface ISessionsRepository {
     courseId: string,
     studentIds: string[],
     now: Date,
+    tx?: Prisma.TransactionClient,
   ): Promise<string[]>;
   /**
    * أقرب انتهاء وصول لمشترك حالي بمدة محددة في الدورة — جلسة معسكر لا تُحدَّد

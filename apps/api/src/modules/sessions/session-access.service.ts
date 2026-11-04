@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ROLES } from '@etra/constants';
 import type { AuthUser } from '@etra/types';
+import type { Prisma } from '@prisma/client';
 import {
   SESSIONS_REPOSITORY,
   type ISessionsRepository,
@@ -24,8 +25,8 @@ export class SessionAccessService {
     private readonly repository: ISessionsRepository,
   ) {}
 
-  async getSessionOrThrow(id: string): Promise<SessionWithRelations> {
-    const session = await this.repository.findById(id);
+  async getSessionOrThrow(id: string, tx?: Prisma.TransactionClient): Promise<SessionWithRelations> {
+    const session = await (tx ? this.repository.findById(id, tx) : this.repository.findById(id));
     if (!session) throw new NotFoundException('الجلسة غير موجودة');
     return session;
   }
@@ -34,8 +35,9 @@ export class SessionAccessService {
   async ensureCanManage(
     user: AuthUser,
     sessionId: string,
+    tx?: Prisma.TransactionClient,
   ): Promise<SessionWithRelations> {
-    const session = await this.getSessionOrThrow(sessionId);
+    const session = await this.getSessionOrThrow(sessionId, tx);
     if (user.role === ROLES.ADMIN) return session;
     if (user.role === ROLES.MENTOR && session.mentorId === user.id) {
       return session;
@@ -51,12 +53,13 @@ export class SessionAccessService {
     user: AuthUser,
     sessionId: string,
     now: Date = new Date(),
+    tx?: Prisma.TransactionClient,
   ): Promise<SessionWithRelations> {
-    const session = await this.getSessionOrThrow(sessionId);
+    const session = await this.getSessionOrThrow(sessionId, tx);
     if (user.role === ROLES.ADMIN) return session;
     if (session.mentorId === user.id) return session;
     if (session.participants.some((p) => p.studentId === user.id)) {
-      await this.ensureCurrentAccess(user.id, session, now);
+      await this.ensureCurrentAccess(user.id, session, now, tx);
       return session;
     }
     throw new ForbiddenException('لست مشاركاً في هذه الجلسة');
@@ -74,13 +77,12 @@ export class SessionAccessService {
     studentId: string,
     session: { courseId: string | null },
     now: Date = new Date(),
+    tx?: Prisma.TransactionClient,
   ): Promise<void> {
     if (session.courseId == null) return;
-    const active = await this.repository.filterActiveCourseStudents(
-      session.courseId,
-      [studentId],
-      now,
-    );
+    const active = tx
+      ? await this.repository.filterActiveCourseStudents(session.courseId, [studentId], now, tx)
+      : await this.repository.filterActiveCourseStudents(session.courseId, [studentId], now);
     if (active.length === 0) {
       throw new ForbiddenException('انتهى وصولك إلى هذا المعسكر');
     }

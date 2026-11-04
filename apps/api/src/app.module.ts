@@ -52,6 +52,7 @@ import { AnnouncementsModule } from './modules/announcements/announcements.modul
 import { MentorMessagesModule } from './modules/mentor-messages/mentor-messages.module';
 import { MaintenanceModule } from './modules/maintenance/maintenance.module';
 import { SessionsModule } from './modules/sessions/sessions.module';
+import { LiveClassroomModule } from './modules/live-classroom/live-classroom.module';
 import { CommunityModule } from './modules/community/community.module';
 import { ChatModule } from './modules/chat/chat.module';
 import { SeoModule } from './modules/seo/seo.module';
@@ -140,6 +141,7 @@ import { GuidanceLabsModule } from './modules/guidance-labs/guidance-labs.module
     AnnouncementsModule,
     MentorMessagesModule,
     SessionsModule,
+    LiveClassroomModule,
     CommunityModule,
     ChatModule,
     // عالمية: تُبلغها التسجيلات والمنح بتغيّر الصلاحية (انظر discord.module.ts)
