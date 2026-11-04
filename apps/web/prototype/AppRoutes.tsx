@@ -2,7 +2,8 @@ import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { DashboardLayout } from './layouts/DashboardLayout'
 import { PublicLayout } from './layouts/PublicLayout'
-import { lazyNamed } from './lib/lazyRoute'
+import { lazyNamed, RouteFallback } from './lib/lazyRoute'
+import { RoomLayout } from './layouts/RoomLayout'
 // في الحزمة الأولى عمداً: الإطاران، والرئيسية (أول ما يراه الزائر — تحميلها
 // كسولاً يضيف رحلة شبكة قبل أول رسم لأهمّ صفحة)، وصفحات الخطأ الصغيرة.
 import { LandingPage } from './pages/editorial/LandingPage'
@@ -10,6 +11,13 @@ import { Error500Page, MaintenancePage, NotFoundPage } from './pages/sharedScree
 // حارس الإرشاد صغير وفي الحزمة الأولى: يقرّر قبل جلب أي حزمة من حزم الإرشاد.
 import { GuidanceGate } from './pages/guidance/GuidanceGate'
 import { useStudentWalletCapabilities } from './lib/studentWalletAvailability'
+const LiveClassroomPage = lazyNamed(() => import('./pages/live-classroom/LiveClassroomPage'), 'LiveClassroomPage')
+const LiveMeetingPage = lazyNamed(() => import('./pages/live-meeting/LiveMeetingPage'), 'LiveMeetingPage')
+const MeetingJoinPage = lazyNamed(() => import('./pages/live-meeting/LiveMeetingPage'), 'MeetingJoinPage')
+const AdminLiveCenter = lazyNamed(() => import('./pages/admin/live/AdminLiveCenter'), 'AdminLiveCenter')
+const AdminLiveRoom = lazyNamed(() => import('./pages/admin/live/AdminLiveRoom'), 'AdminLiveRoom')
+const AdminMeetings = lazyNamed(() => import('./pages/admin/live/AdminMeetings'), 'AdminMeetings')
+const AdminMeetingDetail = lazyNamed(() => import('./pages/admin/live/AdminMeetingDetail'), 'AdminMeetingDetail')
 
 /*
  * كل ما عداها يُجلب عند فتح مساره (`lazyNamed`): ملف الشاشات قطعةٌ مستقلّة،
@@ -262,6 +270,19 @@ function StudentWalletGate({ children, admin = false }: { children: ReactNode; a
 export function AppRoutes() {
   return (
     <Routes>
+      {/*
+        الغرف المباشرة صفحات كاملة خارج إطار اللوحة: منتج اتصال مستقل بلا
+        شريط جانبي، وبحارس الجلسة والدور نفسه (`RoomLayout`).
+      */}
+      {(['student', 'mentor', 'admin'] as const).map((role) => (
+        <Route
+          key={role}
+          path={`${role}/classroom/:id`}
+          element={<RoomLayout role={role}><Suspense fallback={<RouteFallback />}><LiveClassroomPage /></Suspense></RoomLayout>}
+        />
+      ))}
+      <Route path="meet/join/:token" element={<Suspense fallback={<RouteFallback />}><MeetingJoinPage /></Suspense>} />
+      <Route path="meet/:id" element={<RoomLayout><Suspense fallback={<RouteFallback />}><LiveMeetingPage /></Suspense></RoomLayout>} />
       <Route element={<PublicLayout />}>
         <Route index element={<LandingPage />} />
         <Route path="about" element={<AboutPage />} />
@@ -490,6 +511,10 @@ export function AppRoutes() {
           <Route path="settings" element={<AdminPlatformSettings />} />
           <Route path="tracks" element={<AdminTracks />} />
           <Route path="bootcamps" element={<AdminBootcamps />} />
+          <Route path="live" element={<AdminLiveCenter />} />
+          <Route path="live/:kind/:id" element={<AdminLiveRoom />} />
+          <Route path="meetings" element={<AdminMeetings />} />
+          <Route path="meetings/:id" element={<AdminMeetingDetail />} />
           <Route path="partners" element={<Navigate to="/admin/bootcamps" replace />} />
           {/*
             المسار الحرفي قبل `:courseId` — بعده يقرأ المُوجِّه «performance»

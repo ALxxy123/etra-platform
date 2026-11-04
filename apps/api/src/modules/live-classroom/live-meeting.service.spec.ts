@@ -1,0 +1,298 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { TokenVerifier } from "livekit-server-sdk";
+import type { AuthUser } from "@etra/types";
+import { LivekitService } from "./livekit.service";
+import { LiveHealthService } from "./live-health.service";
+import { LiveRoomActivityService } from "./live-room-activity.service";
+import { LiveClassroomService } from "./live-classroom.service";
+import { LiveMeetingService, sha256 } from "./live-meeting.service";
+
+const user = (id: string, role: string, fullName: string) => ({ id, role, fullName }) as AuthUser;
+const ADMIN = user("33333333-3333-4333-8333-333333333333", "ADMIN", "Admin");
+const HOST = user("22222222-2222-4222-8222-222222222222", "MENTOR", "Host");
+const INVITEE = user("11111111-1111-4111-8111-111111111111", "STUDENT", "Invitee");
+const STRANGER = user("44444444-4444-4444-8444-444444444444", "STUDENT", "Stranger");
+const KEY = "local-test-key";
+const SECRET = "local-test-secret-at-least-thirty-two-characters";
+
+type Row = Record<string, unknown> & { id: string };
+
+/** Small in-memory stand-in for the Prisma models the meeting service touches. */
+function table() {
+  const rows = new Map<string, Row>();
+  const matches = (row: Row, where: Record<string, unknown> = {}) =>
+    Object.entries(where).every(([key, value]) => {
+      if (key === "meetingId_userId") {
+        const v = value as { meetingId: string; userId: string };
+        return row.meetingId === v.meetingId && row.userId === v.userId;
+      }
+      if (value && typeof value === "object" && !(value instanceof Date)) {
+        const op = value as { lt?: number; gt?: Date; in?: unknown[] };
+        if ("lt" in op) return (row[key] as number) < (op.lt as number);
+        if ("gt" in op) return (row[key] as Date) > (op.gt as Date);
+        if ("in" in op) return op.in!.includes(row[key]);
+        return true;
+      }
+      return row[key] === value;
+    });
+  const api = {
+    rows,
+    findUnique: vi.fn(async ({ where }: { where: Record<string, unknown> }) => [...rows.values()].find((r) => matches(r, where)) ?? null),
+    findFirst: vi.fn(async ({ where }: { where: Record<string, unknown> }) => [...rows.values()].find((r) => matches(r, where)) ?? null),
+    findMany: vi.fn(async ({ where }: { where?: Record<string, unknown> } = {}) => [...rows.values()].filter((r) => matches(r, where))),
+    count: vi.fn(async ({ where }: { where?: Record<string, unknown> } = {}) => [...rows.values()].filter((r) => matches(r, where)).length),
+    create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+      const row = { id: crypto.randomUUID(), createdAt: new Date(), useCount: 0, revokedAt: null, lastIssuedAt: null, retiredRoomNames: [], status: "INVITED", role: "PARTICIPANT", maxUses: null, ...data } as Row;
+      rows.set(row.id, row);
+      return row;
+    }),
+    createMany: vi.fn(async ({ data }: { data: Record<string, unknown>[] }) => {
+      for (const d of data) await api.create({ data: d });
+      return { count: data.length };
+    }),
+    update: vi.fn(async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+      const row = [...rows.values()].find((r) => matches(r, where))!;
+      for (const [k, v] of Object.entries(data)) {
+        if (v && typeof v === "object" && "push" in (v as object)) (row[k] as unknown[]).push((v as { push: unknown }).push);
+        else row[k] = v;
+      }
+      return row;
+    }),
+    updateMany: vi.fn(async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+      const hits = [...rows.values()].filter((r) => matches(r, where));
+      for (const row of hits)
+        for (const [k, v] of Object.entries(data)) {
+          if (v && typeof v === "object" && "increment" in (v as object)) row[k] = (row[k] as number) + (v as { increment: number }).increment;
+          else row[k] = v;
+        }
+      return { count: hits.length };
+    }),
+    upsert: vi.fn(async ({ where, create, update }: { where: Record<string, unknown>; create: Record<string, unknown>; update: Record<string, unknown> }) => {
+      const row = [...rows.values()].find((r) => matches(r, where));
+      if (row) return Object.assign(row, update);
+      return api.create({ data: create });
+    }),
+    deleteMany: vi.fn(async () => ({ count: 0 })),
+  };
+  return api;
+}
+
+function build(overrides: Record<string, string> = {}) {
+  const values: Record<string, string> = {
+    LIVE_CLASSROOM_ENABLED: "true",
+    SCHEDULER_ENABLED: "true",
+    LIVE_CLASSROOM_TEST_USER_IDS: [ADMIN, HOST, INVITEE, STRANGER].map((u) => u.id).join(","),
+    LIVEKIT_URL: "wss://live.example.test",
+    LIVEKIT_API_KEY: KEY,
+    LIVEKIT_API_SECRET: SECRET,
+    LIVE_MEETING_GUESTS_ENABLED: "true",
+    ...overrides,
+  };
+  const config = { get: (k: string) => values[k], set: (k: string, v: string) => (values[k] = v) } as unknown as ConfigService & { set(k: string, v: string): void };
+  const users = new Map([ADMIN, HOST, INVITEE, STRANGER].map((u) => [u.id, { ...u, status: "ACTIVE", deletedAt: null }]));
+  const meetings = table();
+  const seats = table();
+  const invites = table();
+  const tx = {
+    $executeRaw: vi.fn(async () => 1),
+    liveMeeting: {
+      ...meetings,
+      create: vi.fn(async ({ data }: { data: Record<string, unknown> }) =>
+        meetings.create({ data: { status: "SCHEDULED", roomName: null, startedAt: null, endsAt: null, endReason: null, chatEnabled: true, maxParticipants: 12, ...data } }),
+      ),
+      findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
+        const row = meetings.rows.get(where.id);
+        return row ? { ...row, host: { id: row.hostId, fullName: "Host" } } : null;
+      }),
+    },
+    liveMeetingParticipant: {
+      ...seats,
+      findMany: vi.fn(async ({ where }: { where: { meetingId: string } }) =>
+        [...seats.rows.values()].filter((s) => s.meetingId === where.meetingId).map((s) => ({ ...s, user: s.userId ? users.get(s.userId as string) : null })),
+      ),
+    },
+    liveMeetingInvite: invites,
+    liveClassroom: { count: vi.fn(async () => 0) },
+    liveRoomAudit: { create: vi.fn(async () => ({})) },
+    liveRoomHand: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+    liveRoomPresence: { updateMany: vi.fn(async () => ({ count: 0 })), findMany: vi.fn(async () => []) },
+    user: {
+      findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) =>
+        where.id.in.filter((id) => users.get(id)?.status === "ACTIVE").map((id) => ({ id })),
+      ),
+    },
+  };
+  const prisma = { ...tx, $transaction: vi.fn(async (cb: (t: typeof tx) => unknown) => cb(tx)) };
+  const livekit = new LivekitService(config);
+  vi.spyOn(livekit, "create").mockResolvedValue({} as never);
+  vi.spyOn(livekit, "close").mockResolvedValue();
+  vi.spyOn(livekit, "participants").mockResolvedValue([]);
+  vi.spyOn(livekit, "broadcast").mockResolvedValue();
+  const health = new LiveHealthService();
+  health.success(5, 0);
+  const activity = new LiveRoomActivityService(prisma as never, livekit);
+  const classrooms = new LiveClassroomService(prisma as never, {} as never, livekit, config, health, activity);
+  const service = new LiveMeetingService(prisma as never, livekit, config, health, activity, classrooms);
+  return { service, config, users, meetings, seats, invites, livekit, prisma };
+}
+
+describe("Independent meetings: lifecycle, invitations and guests", () => {
+  let env: ReturnType<typeof build>;
+  let id: string;
+  beforeEach(async () => {
+    env = build();
+    const created = await env.service.create(ADMIN, {
+      title: "مراجعة تقنية",
+      hostId: HOST.id,
+      inviteeIds: [INVITEE.id],
+      allowGuests: true,
+      lobbyEnabled: true,
+      participantsCanShare: false,
+    });
+    id = created.id;
+  });
+  const claims = async (token: string) => new TokenVerifier(KEY, SECRET).verify(token);
+
+  it("only administrators create meetings, and never with inactive or out-of-pilot accounts", async () => {
+    await expect(env.service.create(HOST, { title: "x x x", hostId: HOST.id, inviteeIds: [], allowGuests: false, lobbyEnabled: true, participantsCanShare: false })).rejects.toBeInstanceOf(ForbiddenException);
+    env.users.get(STRANGER.id)!.status = "SUSPENDED";
+    await expect(env.service.create(ADMIN, { title: "meeting", hostId: HOST.id, inviteeIds: [STRANGER.id], allowGuests: false, lobbyEnabled: true, participantsCanShare: false })).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it("hides a meeting from users without a seat (no IDOR by guessing the id)", async () => {
+    await expect(env.service.status({ type: "user", user: STRANGER }, id)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(env.service.status({ type: "user", user: INVITEE }, id)).resolves.toMatchObject({ myStatus: "INVITED", canManage: false });
+  });
+
+  it("stores only a hash of the invite secret and returns the secret once", async () => {
+    const link = await env.service.createLink(HOST, id, { expiresInHours: 1, allowGuests: false });
+    expect(link.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const stored = [...env.invites.rows.values()][0]!;
+    expect(stored.tokenHash).toBe(sha256(link.token));
+    expect(JSON.stringify([...env.invites.rows.values()])).not.toContain(link.token);
+    const status = await env.service.status({ type: "user", user: HOST }, id);
+    expect(JSON.stringify(status)).not.toContain(link.token);
+  });
+
+  it("a forwarded link grants at most a lobby request, never host or admin rights", async () => {
+    const link = await env.service.createLink(ADMIN, id, { expiresInHours: 1, allowGuests: false });
+    await expect(env.service.redeem(STRANGER, link.token)).resolves.toMatchObject({ status: "PENDING" });
+    const status = await env.service.status({ type: "user", user: STRANGER }, id);
+    expect(status).toMatchObject({ canManage: false, myRole: "participant", myStatus: "PENDING" });
+    await env.service.start(HOST, id);
+    await expect(env.service.token({ type: "user", user: STRANGER }, id)).rejects.toBeInstanceOf(ForbiddenException);
+    const seat = [...env.seats.rows.values()].find((s) => s.userId === STRANGER.id)!;
+    await env.service.decide(HOST, id, seat.id, "ADMIT");
+    const jwt = await claims((await env.service.token({ type: "user", user: STRANGER }, id)).token);
+    expect(jwt.attributes?.role).toBe("participant");
+    expect(jwt.video).toMatchObject({ canPublishSources: ["microphone", "camera"], canPublishData: false });
+    expect(jwt.video?.roomAdmin).toBeUndefined();
+  });
+
+  it("rejects expired, revoked and exhausted links with one generic error", async () => {
+    const expired = await env.service.createLink(HOST, id, { expiresInHours: 1, allowGuests: false });
+    [...env.invites.rows.values()][0]!.expiresAt = new Date(Date.now() - 1);
+    await expect(env.service.redeem(STRANGER, expired.token)).rejects.toBeInstanceOf(NotFoundException);
+
+    const revoked = await env.service.createLink(HOST, id, { expiresInHours: 1, allowGuests: false });
+    const revokedRow = [...env.invites.rows.values()].find((r) => r.tokenHash === sha256(revoked.token))!;
+    await env.service.revokeLink(HOST, id, revokedRow.id);
+    await expect(env.service.redeem(STRANGER, revoked.token)).rejects.toBeInstanceOf(NotFoundException);
+
+    const once = await env.service.createLink(HOST, id, { expiresInHours: 1, maxUses: 1, allowGuests: false });
+    await env.service.redeem(STRANGER, once.token);
+    await expect(env.service.guestJoin(once.token, "Guest")).rejects.toBeInstanceOf(NotFoundException);
+    await expect(env.service.redeem(STRANGER, sha256("forged").slice(0, 43))).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it("never lets the use counter pass maxUses", async () => {
+    const link = await env.service.createLink(HOST, id, { expiresInHours: 1, maxUses: 1, allowGuests: true });
+    const results = await Promise.allSettled([
+      env.service.guestJoin(link.token, "Guest A"),
+      env.service.guestJoin(link.token, "Guest B"),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect([...env.invites.rows.values()][0]!.useCount).toBe(1);
+  });
+
+  it("isolates guests: lobby first, voice-only grants, no management and a hashed key", async () => {
+    const link = await env.service.createLink(HOST, id, { expiresInHours: 1, allowGuests: true });
+    const joined = await env.service.guestJoin(link.token, "Visitor");
+    expect(joined.status).toBe("PENDING");
+    const seat = [...env.seats.rows.values()].find((s) => s.role === "GUEST")!;
+    expect(seat.guestKeyHash).toBe(sha256(joined.guestKey));
+    const principal = { type: "guest" as const, key: joined.guestKey };
+    await env.service.start(HOST, id);
+    await expect(env.service.token(principal, id)).rejects.toBeInstanceOf(ForbiddenException);
+    await env.service.decide(HOST, id, seat.id, "ADMIT");
+    const result = await env.service.token(principal, id);
+    const jwt = await claims(result.token);
+    expect(jwt.sub).toBe(`guest-${seat.id}`);
+    expect(jwt.attributes?.role).toBe("guest");
+    expect(jwt.video?.canPublishSources).toEqual(["microphone", "camera"]);
+    await expect(env.service.status({ type: "guest", key: "x".repeat(43) }, id)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it("refuses guest links when guests are disabled platform-wide", async () => {
+    env.config.set("LIVE_MEETING_GUESTS_ENABLED", "false");
+    await expect(env.service.createLink(HOST, id, { expiresInHours: 1, allowGuests: true })).rejects.toBeInstanceOf(BadRequestException);
+    const link = await env.service.createLink(HOST, id, { expiresInHours: 1, allowGuests: false });
+    await expect(env.service.guestJoin(link.token, "Visitor")).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it("blocks a participant who already received a token by retiring the room", async () => {
+    await env.service.start(HOST, id);
+    await env.service.token({ type: "user", user: INVITEE }, id);
+    const before = env.meetings.rows.get(id)!.roomName;
+    const seat = [...env.seats.rows.values()].find((s) => s.userId === INVITEE.id)!;
+    await env.service.block(HOST, id, seat.id, true);
+    expect(env.meetings.rows.get(id)!.roomName).not.toBe(before);
+    expect(env.livekit.close).toHaveBeenCalledWith(before);
+    await expect(env.service.token({ type: "user", user: INVITEE }, id)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it("separates ending from leaving: ending revokes links, cancelling a scheduled meeting needs no room", async () => {
+    await env.service.createLink(HOST, id, { expiresInHours: 1, allowGuests: false });
+    await env.service.start(HOST, id);
+    await expect(env.service.end(INVITEE, id)).rejects.toBeInstanceOf(ForbiddenException);
+    await env.service.end(HOST, id);
+    expect(env.meetings.rows.get(id)).toMatchObject({ status: "ENDED", endReason: "HOST" });
+    expect([...env.invites.rows.values()].every((i) => i.revokedAt)).toBe(true);
+    await expect(env.service.start(HOST, id)).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it("does not allow starting long before the scheduled time", async () => {
+    const later = await env.service.create(ADMIN, {
+      title: "later meeting",
+      hostId: HOST.id,
+      startsAt: new Date(Date.now() + 3 * 3_600_000),
+      inviteeIds: [],
+      allowGuests: false,
+      lobbyEnabled: true,
+      participantsCanShare: false,
+    });
+    await expect(env.service.start(HOST, later.id)).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
+describe("Meeting status disclosure", () => {
+  it("does not reveal the live room name to a lobby user", async () => {
+    const env = build();
+    const created = await env.service.create(ADMIN, { title: "lobby test", hostId: HOST.id, inviteeIds: [], allowGuests: false, lobbyEnabled: true, participantsCanShare: false });
+    const link = await env.service.createLink(HOST, created.id!, { expiresInHours: 1, allowGuests: false });
+    await env.service.redeem(STRANGER, link.token);
+    await env.service.start(HOST, created.id!);
+    const pending = await env.service.status({ type: "user", user: STRANGER }, created.id!);
+    expect(pending).toMatchObject({ myStatus: "PENDING", roomName: null });
+    expect(pending).not.toHaveProperty("seats");
+    const host = await env.service.status({ type: "user", user: HOST }, created.id!);
+    expect(host.roomName).toMatch(/^etra-meeting-v1-/);
+  });
+});

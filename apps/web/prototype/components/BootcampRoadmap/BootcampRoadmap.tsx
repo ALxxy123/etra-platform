@@ -19,6 +19,7 @@ import { buildIcs, downloadIcs, type CalendarEvent } from '../../lib/icsCalendar
 import { isDiscordLink } from '../../lib/discordIntegration'
 import type { DiscordLive } from '../../lib/useDiscordLive'
 import './BootcampRoadmap.css'
+import { LiveClassroomEntry } from '../LiveClassroomEntry/LiveClassroomEntry'
 
 /**
  * خريطة المعسكر للمشترك: الجلسات مساراً عمودياً مجمّعاً بالأسابيع.
@@ -318,7 +319,16 @@ function RoadmapNode({
  * يتحقق من الاشتراك ويمنح الدور قبل أن يعيد رابط القناة. رابط جلسة خارجي
  * آخر (Zoom مثلاً) يبقى كما هو.
  */
-export function JoinButton({
+export function JoinButton(props: {
+  session: BootcampSession
+  live: boolean
+  fallbackUrl: string | null
+  discord?: DiscordLive
+}) {
+  return <><LiveClassroomEntry sessionId={props.session.id} /><ExternalJoinButton {...props} /></>
+}
+
+function ExternalJoinButton({
   session,
   live,
   fallbackUrl,

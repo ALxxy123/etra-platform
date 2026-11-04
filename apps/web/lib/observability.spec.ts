@@ -55,6 +55,9 @@ describe('error monitoring with a DSN', () => {
       dataCollection: expect.objectContaining({ userInfo: false, cookies: false, httpBodies: [] }),
       dsn: 'https://public@o0.ingest.example/1',
     }))
+    expect(sentry.init).toHaveBeenCalledWith(expect.objectContaining({
+      dataCollection: expect.objectContaining({ urlQueryParams: { deny: expect.arrayContaining(['token', 'jwt', 'api_key', 'apikey']) } }),
+    }))
     // المعرّف فقط — لا بريد ولا اسم.
     expect(sentry.setUser).toHaveBeenCalledWith({ id: 'u-1' })
     expect(sentry.setTag).toHaveBeenCalledWith('role', 'ADMIN')

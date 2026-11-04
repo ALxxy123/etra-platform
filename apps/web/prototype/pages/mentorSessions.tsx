@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { LiveClassroomEntry } from '../components/LiveClassroomEntry/LiveClassroomEntry'
 import { useSearchParams } from 'react-router-dom'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
@@ -389,6 +390,7 @@ export function MentorSessions() {
                 </div>
                 <div className="mentor-authoring-module__tools">
                   <Badge tone="success">{SESSION_STATUS_LABEL[session.status]}</Badge>
+                  {session.course ? <LiveClassroomEntry sessionId={session.id} role="mentor" /> : null}
                   <Button
                     to={`/mentor/session-notes?sessionId=${session.id}`}
                     size="sm"

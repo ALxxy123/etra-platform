@@ -20,6 +20,7 @@ import { useGuidanceAvailability } from '../lib/guidanceAvailability'
 import { useNetworkLabAuthoringAccess } from '../lib/networkLabAccess'
 import { useGuidanceLabAuthoringAccess } from '../lib/guidanceLabAccess'
 import { useStudentWalletCapabilities } from '../lib/studentWalletAvailability'
+import { useLiveAvailability } from '../lib/liveClassroom'
 import './DashboardLayout.css'
 import { AdminNavigation } from '../nav/AdminNavigation'
 import { AmbassadorTabBar, StudentTabBar } from '../nav/StudentTabBar'
@@ -94,6 +95,8 @@ export function DashboardLayout() {
   const guidanceAvailable = useGuidanceAvailability()
   const walletCapabilities = useStudentWalletCapabilities()
   const role = readEtraRole()
+  // Server returns admin=false unless the private live switch and allowlist include this admin.
+  const live = useLiveAvailability()
   const networkLabs = useNetworkLabAuthoringAccess(role === 'mentor' && guidanceAvailable)
   const guidanceLabs = useGuidanceLabAuthoringAccess(role === 'mentor' && guidanceAvailable)
   const navGroups = useMemo(
@@ -103,8 +106,9 @@ export function DashboardLayout() {
       guidanceLabs,
       studentWallet: walletCapabilities.status === 'success' && walletCapabilities.data.visible,
       adminWallet: walletCapabilities.status === 'success' && walletCapabilities.data.canReadAdmin === true,
+      liveRooms: live.admin,
     }),
-    [pathname, guidanceAvailable, networkLabs, guidanceLabs, walletCapabilities.status, walletCapabilities.data.visible, walletCapabilities.data.canReadAdmin],
+    [pathname, guidanceAvailable, networkLabs, guidanceLabs, walletCapabilities.status, walletCapabilities.data.visible, walletCapabilities.data.canReadAdmin, live.admin],
   )
   const expectedPrefix = `/${role}`
   const [drawerOpen, setDrawerOpen] = useState(false)

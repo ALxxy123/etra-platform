@@ -23,7 +23,7 @@ import {
   CACHE_PUBLIC_HOUR,
   CACHE_REVALIDATE,
   CACHE_STATIC_MEDIA,
-  PERMISSIONS_POLICY,
+  permissionsPolicy,
   REFERRER_POLICY,
   buildBaseDirectives,
   buildHtmlDirectives,
@@ -97,7 +97,7 @@ async function bootstrap(): Promise<void> {
       res: express.Response,
       next: express.NextFunction,
     ) => {
-      res.setHeader('Permissions-Policy', PERMISSIONS_POLICY);
+      res.setHeader('Permissions-Policy', permissionsPolicy(process.env));
       next();
     },
   );
@@ -137,7 +137,7 @@ async function bootstrap(): Promise<void> {
   serveWebApp(app, logger);
 
   const port = Number(process.env.PORT ?? 4000);
-  await app.listen(port);
+  await app.listen(port, process.env.API_BIND_HOST?.trim() || '0.0.0.0');
   logger.log(`🚀 API running on http://localhost:${port}/api`);
   if (swaggerAvailable) {
     logger.log(`📚 Swagger on http://localhost:${port}/api/docs`);

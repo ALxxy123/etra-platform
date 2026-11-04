@@ -126,7 +126,7 @@ const STATIC_PAGES: Record<string, { title: string; description: string; priorit
  * مسارات لا يجوز فهرستها: خاصة بالمستخدم، أو بلا محتوى مستقل، أو تُنتج
  * صفحات مكرّرة بلا قيمة في نتائج البحث.
  */
-const DISALLOWED = ['/student/', '/mentor/', '/admin/', '/ambassador/', '/cart', '/login', '/register', '/reset-password', '/payment/', '/dev/'];
+const DISALLOWED = ['/student/', '/mentor/', '/admin/', '/ambassador/', '/meet/', '/cart', '/login', '/register', '/reset-password', '/payment/', '/dev/'];
 
 @Injectable()
 export class SeoService {

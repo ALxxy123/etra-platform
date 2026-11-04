@@ -18,6 +18,6 @@ import { PrismaSessionsRepository } from './sessions.prisma.repository';
     SessionAccessService,
     { provide: SESSIONS_REPOSITORY, useClass: PrismaSessionsRepository },
   ],
-  exports: [SessionsService, SESSIONS_REPOSITORY],
+  exports: [SessionsService, SessionAccessService, SESSIONS_REPOSITORY],
 })
 export class SessionsModule {}

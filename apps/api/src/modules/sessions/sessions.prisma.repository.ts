@@ -66,8 +66,8 @@ export class PrismaSessionsRepository implements ISessionsRepository {
     return {};
   }
 
-  findById(id: string): Promise<SessionWithRelations | null> {
-    return this.prisma.liveSession.findFirst({
+  findById(id: string, tx?: Prisma.TransactionClient): Promise<SessionWithRelations | null> {
+    return (tx ?? this.prisma).liveSession.findFirst({
       where: { id, deletedAt: null },
       include: SESSION_INCLUDE,
     }) as Promise<SessionWithRelations | null>;
@@ -198,9 +198,10 @@ export class PrismaSessionsRepository implements ISessionsRepository {
     courseId: string,
     studentIds: string[],
     now: Date,
+    tx?: Prisma.TransactionClient,
   ): Promise<string[]> {
     if (studentIds.length === 0) return [];
-    const rows = await this.prisma.enrollment.findMany({
+    const rows = await (tx ?? this.prisma).enrollment.findMany({
       where: {
         courseId,
         studentId: { in: studentIds },

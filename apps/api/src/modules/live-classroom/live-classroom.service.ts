@@ -1,0 +1,478 @@
+import { randomUUID } from "node:crypto";
+import {
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import type { AuthUser } from "@etra/types";
+import type { LiveClassroom, Prisma } from "@prisma/client";
+import { PrismaService } from "../../database/prisma/prisma.service";
+import { SessionAccessService } from "../sessions/session-access.service";
+import { isSessionJoinable } from "../courses/bootcamp-status";
+import { CLASSROOM_TOKEN_TTL, LivekitService, type PublishScope } from "./livekit.service";
+import { LiveHealthService } from "./live-health.service";
+import { LiveRoomActivityService, type RoomActor } from "./live-room-activity.service";
+import {
+  CLASSROOM_ROOM_PREFIX,
+  liveLimits,
+  userIdentity,
+  type RoomRole,
+} from "./live-room.config";
+
+export { CLASSROOM_ROOM_PREFIX } from "./live-room.config";
+export const CLASSROOM_RECONCILE_MS = 5_000;
+export const CLASSROOM_ISSUE_INTERVAL_MS = 10_000;
+
+type Tx = Prisma.TransactionClient;
+
+/** Serialize all lifecycle/token/moderation work on one room across API workers. */
+export function lockedRoom<T>(
+  prisma: PrismaService,
+  key: string,
+  action: (tx: Tx) => Promise<T>,
+) {
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+      return action(tx);
+    },
+    { timeout: 20_000, maxWait: 5_000 },
+  );
+}
+
+/** Count of running rooms of both kinds, under a global capacity lock. */
+export async function assertRoomCapacity(tx: Tx, limit: number) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"live:capacity"}))`;
+  // Sequential: one interactive transaction is one connection (no concurrent queries).
+  const classrooms = await tx.liveClassroom.count({ where: { state: "RUNNING" } });
+  const meetings = await tx.liveMeeting.count({ where: { status: "RUNNING" } });
+  if (classrooms + meetings >= limit)
+    throw new ConflictException(
+      "بلغت المنصة الحد الأقصى للغرف المباشرة المتزامنة. أعد المحاولة بعد انتهاء غرفة أخرى.",
+    );
+}
+
+@Injectable()
+export class LiveClassroomService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: SessionAccessService,
+    private readonly livekit: LivekitService,
+    private readonly config: ConfigService,
+    private readonly health: LiveHealthService,
+    private readonly activity: LiveRoomActivityService,
+  ) {}
+
+  enabled() {
+    return (
+      this.config.get("LIVE_CLASSROOM_ENABLED") === "true" &&
+      this.config.get("SCHEDULER_ENABLED") !== "false"
+    );
+  }
+
+  allowed(userId: string) {
+    return (this.config.get<string>("LIVE_CLASSROOM_TEST_USER_IDS") ?? "")
+      .split(",")
+      .map((id) => id.trim())
+      .filter(Boolean)
+      .includes(userId);
+  }
+
+  availability(user: AuthUser) {
+    const enabled = this.enabled() && this.allowed(user.id);
+    return { enabled, meetings: enabled, admin: enabled && user.role === "ADMIN" };
+  }
+
+  requireEnabled(user: AuthUser) {
+    if (!this.availability(user).enabled)
+      throw new NotFoundException("الفصل المباشر غير متاح");
+    this.livekit.settings();
+  }
+
+  private canManage(user: AuthUser, mentorId: string) {
+    return user.role === "ADMIN" || (user.role === "MENTOR" && user.id === mentorId);
+  }
+
+  private role(user: AuthUser, mentorId: string): RoomRole {
+    if (user.id === mentorId) return "host";
+    if (user.role === "ADMIN") return "moderator";
+    return "student";
+  }
+
+  private scope(role: RoomRole): PublishScope {
+    // Students are subscribe-only. Changing this needs an explicit classroom policy.
+    return role === "student" ? "none" : "presenter";
+  }
+
+  private async session(user: AuthUser, id: string, manage = false, tx?: Tx) {
+    this.requireEnabled(user);
+    const session = manage
+      ? await this.access.ensureCanManage(user, id, tx)
+      : await this.access.ensureCanView(user, id, new Date(), tx);
+    if (!session.courseId)
+      throw new ForbiddenException("التجربة الخاصة متاحة لجلسات المعسكرات فقط");
+    return session;
+  }
+
+  private open(session: { status: string; startAt: Date; endAt: Date }) {
+    if (session.status !== "SCHEDULED" || !isSessionJoinable(session)) {
+      throw new ConflictException("الفصل متاح من ربع ساعة قبل الموعد وحتى نهاية الجلسة");
+    }
+  }
+
+  private locked<T>(id: string, action: (tx: Tx) => Promise<T>) {
+    return lockedRoom(this.prisma, `classroom:${id}`, action);
+  }
+
+  private publicState(
+    session: { status: string; endAt: Date },
+    classroom: LiveClassroom | null,
+  ) {
+    if (session.status === "CANCELLED") return "CANCELLED" as const;
+    if (classroom?.state === "ENDED") return "ENDED" as const;
+    if (session.status !== "SCHEDULED" || session.endAt <= new Date()) return "ENDED" as const;
+    return (classroom?.state as "RUNNING" | undefined) ?? ("WAITING" as const);
+  }
+
+  async status(user: AuthUser, id: string) {
+    const session = await this.session(user, id);
+    const classroom = await this.prisma.liveClassroom.findUnique({ where: { sessionId: id } });
+    const canManage = this.canManage(user, session.mentorId);
+    if (classroom?.blockedUserIds.includes(user.id))
+      throw new ForbiddenException("تم إيقاف وصولك لهذا الفصل");
+    const role = this.role(user, session.mentorId);
+    return {
+      kind: "CLASSROOM" as const,
+      title: session.title,
+      courseId: session.courseId,
+      bootcampTitle: session.course?.title ?? null,
+      hostName: session.mentor?.fullName ?? null,
+      startAt: session.startAt.toISOString(),
+      endAt: session.endAt.toISOString(),
+      canManage,
+      canPublish: this.scope(role) !== "none",
+      myRole: role,
+      myIdentity: userIdentity(user.id),
+      state: this.publicState(session, classroom),
+      endReason: classroom?.endReason ?? null,
+      chatEnabled: classroom?.chatEnabled ?? true,
+      roomName: classroom?.state === "RUNNING" ? classroom.roomName : null,
+      maxParticipants: liveLimits(this.config).classroomParticipants,
+      ...(canManage
+        ? {
+            blockedUserIds: classroom?.blockedUserIds ?? [],
+            participants: session.participants.map((p) => ({
+              userId: p.studentId,
+              identity: userIdentity(p.studentId),
+              fullName: p.student.fullName,
+            })),
+          }
+        : {}),
+    };
+  }
+
+  async start(user: AuthUser, id: string) {
+    await this.session(user, id, true);
+    await this.locked(id, async (tx) => {
+      const session = await this.session(user, id, true, tx);
+      this.open(session);
+      const existing = await tx.liveClassroom.findUnique({ where: { sessionId: id } });
+      if (existing?.state === "ENDED")
+        throw new ConflictException("انتهى الفصل ولا يمكن إعادة فتحه");
+      if (existing) return;
+      const limits = liveLimits(this.config);
+      await assertRoomCapacity(tx, limits.concurrentRooms);
+      const roomName = CLASSROOM_ROOM_PREFIX + randomUUID();
+      await this.livekit.create(roomName, limits.classroomParticipants);
+      await tx.liveClassroom.create({ data: { sessionId: id, roomName, blockedUserIds: [] } });
+      await this.activity.audit(tx, {
+        kind: "CLASSROOM",
+        ref: id,
+        actorId: user.id,
+        actorRole: user.role,
+        action: "ROOM_STARTED",
+      });
+    });
+    return this.status(user, id);
+  }
+
+  private requireHealthy() {
+    // A stopped/unhealthy reconciler must not silently leave live access unmonitored.
+    if (!this.health.healthy()) {
+      throw new ServiceUnavailableException("جارٍ التحقق من خدمة الفصل، أعد المحاولة بعد لحظات");
+    }
+  }
+
+  async token(user: AuthUser, id: string) {
+    await this.session(user, id);
+    this.requireHealthy();
+    return this.locked(id, async (tx) => {
+      this.requireHealthy();
+      const session = await this.session(user, id, false, tx);
+      this.open(session);
+      const classroom = await tx.liveClassroom.findUnique({ where: { sessionId: id } });
+      if (!classroom || classroom.state !== "RUNNING")
+        throw new ConflictException("لم يبدأ الفصل أو انتهى");
+      if (classroom.blockedUserIds.includes(user.id))
+        throw new ForbiddenException("تم إيقاف وصولك لهذا الفصل");
+      const admission = await tx.liveClassroomAdmission.findUnique({
+        where: { sessionId_userId: { sessionId: id, userId: user.id } },
+      });
+      if (admission && Date.now() - admission.lastIssuedAt.getTime() < CLASSROOM_ISSUE_INTERVAL_MS) {
+        throw new HttpException("انتظر عشر ثوانٍ قبل إعادة الدخول", 429);
+      }
+      const role = this.role(user, session.mentorId);
+      const scope = this.scope(role);
+      const ttl = Math.min(
+        CLASSROOM_TOKEN_TTL,
+        Math.floor((session.endAt.getTime() - Date.now()) / 1000),
+      );
+      if (ttl < 1) throw new ConflictException("انتهى وقت الدخول للفصل");
+      const result = await this.livekit.token({
+        room: classroom.roomName,
+        identity: userIdentity(user.id),
+        name: user.fullName,
+        scope,
+        attributes: { role, kind: "classroom" },
+        maxParticipants: liveLimits(this.config).classroomParticipants,
+        ttl,
+      });
+      await tx.liveClassroomAdmission.upsert({
+        where: { sessionId_userId: { sessionId: id, userId: user.id } },
+        create: { sessionId: id, userId: user.id, lastIssuedAt: new Date() },
+        update: { lastIssuedAt: new Date() },
+      });
+      if (role === "moderator") {
+        // Admin presence is never silent: audited and announced to the room.
+        await this.activity.audit(tx, {
+          kind: "CLASSROOM",
+          ref: id,
+          actorId: user.id,
+          actorRole: user.role,
+          action: "ADMIN_JOINED",
+        });
+        await this.activity.notice(classroom.roomName, `انضم ${user.fullName} من إدارة إترا إلى الفصل.`);
+      }
+      return { ...result, roomName: classroom.roomName, canPublish: scope !== "none", role };
+    });
+  }
+
+  async end(user: AuthUser, id: string) {
+    await this.session(user, id, true);
+    await this.locked(id, async (tx) => {
+      const session = await this.session(user, id, true, tx);
+      const classroom = await tx.liveClassroom.findUnique({ where: { sessionId: id } });
+      if (!classroom) throw new ConflictException("لم يبدأ الفصل");
+      if (classroom.state === "ENDED") return;
+      await this.finish(tx, classroom, user.id === session.mentorId ? "HOST" : "ADMIN");
+      await this.activity.audit(tx, {
+        kind: "CLASSROOM",
+        ref: id,
+        actorId: user.id,
+        actorRole: user.role,
+        action: "ROOM_ENDED",
+      });
+    });
+    return this.status(user, id);
+  }
+
+  private async finish(tx: Tx, classroom: LiveClassroom, reason: string) {
+    await this.livekit.close(classroom.roomName);
+    await tx.liveClassroom.update({
+      where: { sessionId: classroom.sessionId },
+      data: { state: "ENDED", endedAt: new Date(), endReason: reason },
+    });
+    await this.activity.closeRoom(tx, "CLASSROOM", classroom.sessionId);
+  }
+
+  private async managed(user: AuthUser, id: string, tx: Tx) {
+    const session = await this.session(user, id, true, tx);
+    const classroom = await tx.liveClassroom.findUnique({ where: { sessionId: id } });
+    if (!classroom || classroom.state !== "RUNNING") throw new ConflictException("الفصل غير جارٍ");
+    return { session, classroom };
+  }
+
+  async block(user: AuthUser, id: string, userId: string, blocked: boolean) {
+    const session = await this.session(user, id, true);
+    if (
+      !session.participants.some((p) => p.studentId === userId) ||
+      userId === session.mentorId ||
+      userId === user.id
+    ) {
+      throw new ForbiddenException("يمكن إدارة وصول المشاركين في الجلسة فقط");
+    }
+    await this.locked(id, async (tx) => {
+      const { classroom } = await this.managed(user, id, tx);
+      const ids = new Set(classroom.blockedUserIds);
+      if (blocked) ids.add(userId);
+      else ids.delete(userId);
+      if (blocked && !classroom.blockedUserIds.includes(userId)) {
+        await this.rotate(tx, classroom, [...ids]);
+      } else {
+        await tx.liveClassroom.update({ where: { sessionId: id }, data: { blockedUserIds: [...ids] } });
+      }
+      await this.activity.audit(tx, {
+        kind: "CLASSROOM",
+        ref: id,
+        actorId: user.id,
+        actorRole: user.role,
+        action: blocked ? "PARTICIPANT_BLOCKED" : "PARTICIPANT_UNBLOCKED",
+        targetIdentity: userIdentity(userId),
+      });
+    });
+    return this.status(user, id);
+  }
+
+  /** Disconnect without blocking: the participant may re-enter with a fresh token. */
+  async remove(user: AuthUser, id: string, identity: string) {
+    await this.locked(id, async (tx) => {
+      const { session, classroom } = await this.managed(user, id, tx);
+      if (identity === userIdentity(session.mentorId) || identity === userIdentity(user.id))
+        throw new ForbiddenException("لا يمكن إخراج المضيف أو نفسك");
+      await this.livekit.remove(classroom.roomName, identity);
+      await this.activity.audit(tx, {
+        kind: "CLASSROOM",
+        ref: id,
+        actorId: user.id,
+        actorRole: user.role,
+        action: "PARTICIPANT_REMOVED",
+        targetIdentity: identity,
+      });
+    });
+    return { removed: identity };
+  }
+
+  async mute(user: AuthUser, id: string, identity: string, trackSid: string) {
+    await this.locked(id, async (tx) => {
+      const { classroom } = await this.managed(user, id, tx);
+      await this.livekit.mute(classroom.roomName, identity, trackSid);
+      await this.activity.audit(tx, {
+        kind: "CLASSROOM",
+        ref: id,
+        actorId: user.id,
+        actorRole: user.role,
+        action: "TRACK_MUTED",
+        targetIdentity: identity,
+      });
+    });
+    return { muted: trackSid };
+  }
+
+  async setChat(user: AuthUser, id: string, enabled: boolean) {
+    const roomName = await this.locked(id, async (tx) => {
+      const { classroom } = await this.managed(user, id, tx);
+      await tx.liveClassroom.update({ where: { sessionId: id }, data: { chatEnabled: enabled } });
+      await this.activity.audit(tx, {
+        kind: "CLASSROOM",
+        ref: id,
+        actorId: user.id,
+        actorRole: user.role,
+        action: enabled ? "CHAT_OPENED" : "CHAT_CLOSED",
+      });
+      return classroom.roomName;
+    });
+    await this.activity.notice(roomName, enabled ? "فتح المضيف المحادثة." : "أغلق المضيف المحادثة.");
+    return { chatEnabled: enabled };
+  }
+
+  /** Current, fully re-verified actor for chat/hand/telemetry. */
+  async actor(user: AuthUser, id: string): Promise<RoomActor> {
+    const session = await this.session(user, id);
+    const classroom = await this.prisma.liveClassroom.findUnique({ where: { sessionId: id } });
+    if (!classroom || classroom.state !== "RUNNING") throw new ConflictException("الفصل غير جارٍ");
+    if (classroom.blockedUserIds.includes(user.id))
+      throw new ForbiddenException("تم إيقاف وصولك لهذا الفصل");
+    return {
+      kind: "CLASSROOM",
+      ref: id,
+      roomName: classroom.roomName,
+      identity: userIdentity(user.id),
+      name: user.fullName,
+      role: this.role(user, session.mentorId),
+      userId: user.id,
+      canManage: this.canManage(user, session.mentorId),
+      chatEnabled: classroom.chatEnabled,
+    };
+  }
+
+  private async rotate(tx: Tx, classroom: LiveClassroom, blockedUserIds = classroom.blockedUserIds) {
+    // Never reuse an old room: a cached self-hosted JWT can recreate it, but cannot
+    // subscribe to the replacement room. Re-authorized clients join the new room.
+    const roomName = CLASSROOM_ROOM_PREFIX + randomUUID();
+    await this.livekit.close(classroom.roomName);
+    await this.livekit.create(roomName, liveLimits(this.config).classroomParticipants);
+    await tx.liveClassroom.update({
+      where: { sessionId: classroom.sessionId },
+      data: { roomName, blockedUserIds, retiredRoomNames: { push: classroom.roomName } },
+    });
+    await tx.liveClassroomAdmission.deleteMany({ where: { sessionId: classroom.sessionId } });
+    await this.activity.closeRoom(tx, "CLASSROOM", classroom.sessionId, classroom.roomName);
+  }
+
+  /** Re-verifies every issued identity and the SFU's view of each running classroom. */
+  async reconcileRooms() {
+    const classrooms = await this.prisma.liveClassroom.findMany({ where: { state: "RUNNING" } });
+    for (const row of classrooms) {
+      await this.locked(row.sessionId, async (tx) => {
+        const classroom = await tx.liveClassroom.findUnique({ where: { sessionId: row.sessionId } });
+        if (!classroom || classroom.state !== "RUNNING") return;
+        const session = await tx.liveSession.findUnique({ where: { id: row.sessionId } });
+        if (
+          !session ||
+          !session.courseId ||
+          session.deletedAt ||
+          session.status !== "SCHEDULED" ||
+          !isSessionJoinable(session)
+        ) {
+          const reason = !session || session.deletedAt || session.status !== "SCHEDULED" ? "SESSION_CHANGED" : "SCHEDULE";
+          await this.finish(tx, classroom, reason);
+          await this.activity.audit(tx, { kind: "CLASSROOM", ref: row.sessionId, action: "ROOM_ENDED_BY_SYSTEM", detail: reason });
+          return;
+        }
+        const admissions = await tx.liveClassroomAdmission.findMany({ where: { sessionId: row.sessionId } });
+        // Check issued identities even when offline: revocation rotates before replay.
+        const permissions = new Map<string, boolean>();
+        const roles = new Map<string, RoomRole>();
+        let revoked = false;
+        for (const admission of admissions) {
+          const user = await tx.user.findFirst({
+            where: { id: admission.userId, status: "ACTIVE", deletedAt: null },
+          });
+          if (!user || !this.allowed(user.id) || classroom.blockedUserIds.includes(user.id)) {
+            revoked = true;
+            break;
+          }
+          try {
+            await this.access.ensureCanView(user as AuthUser, row.sessionId, new Date(), tx);
+            const role = this.role(user as AuthUser, session.mentorId);
+            permissions.set(userIdentity(user.id), this.scope(role) !== "none");
+            roles.set(userIdentity(user.id), role);
+          } catch (error) {
+            if (error instanceof ForbiddenException || error instanceof NotFoundException) {
+              revoked = true;
+              break;
+            }
+            throw error;
+          }
+        }
+        const participants = await this.livekit.participants(classroom.roomName);
+        this.health.observe(classroom.roomName, participants);
+        if (
+          revoked ||
+          participants.some(
+            (p) => !permissions.has(p.identity) || p.permission?.canPublish !== permissions.get(p.identity),
+          )
+        ) {
+          await this.rotate(tx, classroom);
+          await this.activity.audit(tx, { kind: "CLASSROOM", ref: row.sessionId, action: "ROOM_ROTATED_BY_SYSTEM" });
+          return;
+        }
+        await this.activity.syncPresence(tx, "CLASSROOM", row.sessionId, classroom.roomName, participants, roles);
+      });
+    }
+  }
+}
