@@ -105,16 +105,18 @@ test("ended and cancelled sessions are distinguished", async ({ page, context })
   await expect(page.getByRole("heading", { name: "أُلغيت هذه الجلسة" })).toBeVisible();
 });
 
-test("enrolled bootcamp still offers the internal classroom link alongside existing session entry", async ({ page, context }) => {
+test("students see one entry per session: the built-in classroom or the external link", async ({ page, context }) => {
   await signIn(context, "STUDENT");
   const bootcamp = bootcampFixture({ state: "RUNNING", enrollmentOpen: false });
+  const EXTERNAL_ID = "99999999-9999-4999-8999-999999999999";
   await mockApi(context, ({ path }) => {
     if (path === "/live-classroom/availability") return { enabled: true, meetings: true, admin: false };
     if (path === `/courses/bootcamps/${COURSE_ID}/enrolled`)
       return {
         ...bootcamp,
         sessions: [
-          { id: ID, title: status.title, status: "SCHEDULED", startAt: new Date(Date.now() - 60_000).toISOString(), endAt: new Date(Date.now() + 3_600_000).toISOString(), meetingUrl: "https://example.test/existing-meeting" },
+          { id: ID, title: status.title, status: "SCHEDULED", delivery: "ETRA_LIVE", startAt: new Date(Date.now() - 60_000).toISOString(), endAt: new Date(Date.now() + 3_600_000).toISOString(), meetingUrl: null },
+          { id: EXTERNAL_ID, title: "جلسة زووم", status: "SCHEDULED", delivery: "EXTERNAL", startAt: new Date(Date.now() + 5 * 60_000).toISOString(), endAt: new Date(Date.now() + 3_700_000).toISOString(), meetingUrl: "https://example.test/existing-meeting" },
         ],
       };
     if (path === `/enrollments/${COURSE_ID}/progress`) return { progressPercent: 0, lessonProgress: [] };
@@ -122,9 +124,10 @@ test("enrolled bootcamp still offers the internal classroom link alongside exist
     return undefined;
   });
   await page.goto(`/student/bootcamps/${COURSE_ID}`);
-  const entry = page.getByRole("link", { name: "الفصل المباشر", exact: true }).first();
-  await expect(entry).toHaveAttribute("href", `/student/classroom/${ID}`);
+  await expect(page.getByRole("link", { name: /ادخل الفصل المباشر/ }).first()).toHaveAttribute("href", `/student/classroom/${ID}`);
   await expect(page.locator('a[href="https://example.test/existing-meeting"]').first()).toBeVisible();
+  // No duplicate classroom button next to an external session.
+  await expect(page.locator(`a[href="/student/classroom/${EXTERNAL_ID}"]`)).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 });
 

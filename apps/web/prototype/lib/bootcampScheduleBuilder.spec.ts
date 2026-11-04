@@ -16,6 +16,7 @@ const draft = (over: Partial<ScheduleDraft> = {}): ScheduleDraft => ({
   count: 6,
   titlePattern: "الجلسة {n}",
   meetingUrl: " https://discord.gg/camp ",
+  delivery: "EXTERNAL",
   ...over,
 });
 

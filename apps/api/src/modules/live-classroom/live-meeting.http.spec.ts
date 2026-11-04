@@ -95,8 +95,8 @@ describe("Meeting HTTP boundaries: guest surface vs authenticated management", (
     await request(app.getHttpServer()).get(`/live-meetings/${id}`).expect(401);
   });
 
-  it("restricts meeting creation and listing to administrators", async () => {
-    await request(app.getHttpServer()).post("/live-meetings").set("Authorization", bearer("MENTOR")).send({ title: "abc", hostId: id }).expect(403);
+  it("allows mentors through the creation role guard while keeping listing administrative", async () => {
+    await request(app.getHttpServer()).post("/live-meetings").set("Authorization", bearer("MENTOR")).send({ title: "abc", hostId: id }).expect(201);
     await request(app.getHttpServer()).get("/live-meetings").set("Authorization", bearer("STUDENT")).expect(403);
     await request(app.getHttpServer()).get("/live-meetings").set("Authorization", bearer("ADMIN")).expect(200);
   });

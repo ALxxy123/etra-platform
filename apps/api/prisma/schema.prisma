@@ -2405,6 +2405,8 @@ model LiveSession {
   startAt               DateTime
   endAt                 DateTime
   meetingUrl            String?
+  /// EXTERNAL (meetingUrl/Discord) | ETRA_LIVE (built-in private classroom keyed by this session).
+  delivery              String        @default("EXTERNAL") @db.VarChar(16)
   /// الحد الأقصى للمشاركين — واحد للجلسة الفردية
   capacity              Int           @default(1)
   /// ملخص يكتبه المرشد عند إنهاء الجلسة ويُرسل للمشاركين

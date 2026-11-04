@@ -27,6 +27,8 @@ export type BootcampSession = {
   attended?: boolean | null;
   /** رابط الجلسة موجود لكن الخادم يحجبه حتى نافذة الدخول. */
   hasMeetingLink?: boolean;
+  /** EXTERNAL (رابط/ديسكورد) أو ETRA_LIVE (فصل إترا المباشر المدمج). */
+  delivery?: "EXTERNAL" | "ETRA_LIVE";
 };
 
 export type SessionState =

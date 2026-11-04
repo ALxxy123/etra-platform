@@ -1,3 +1,4 @@
+import { liveClassroomAvailableFor } from '../../config/live-classroom-availability';
 import {
   BadRequestException,
   ConflictException,
@@ -212,6 +213,14 @@ export class SessionsService {
    * يُرفض هنا لا في الواجهة وحدها: جلستان في وقت واحد لطالب واحد خطأ لا يُصلحه
    * إلا إلغاء إحداهما وإشعار الجميع مرّتين.
    */
+  /** Do not let a mentor schedule a delivery mode they (and their students) cannot open. */
+  private ensureLiveClassroom(mentorId: string) {
+    // Course mentors are MENTOR accounts; admins scheduling for them pass the mentor id.
+    if (!liveClassroomAvailableFor((key) => process.env[key], { id: mentorId, role: 'MENTOR' })) {
+      throw new BadRequestException('فصل إترا المباشر غير مفعّل لحسابك بعد — اختر رابطاً خارجياً');
+    }
+  }
+
   async createBatch(
     user: AuthUser,
     courseId: string,
@@ -219,6 +228,7 @@ export class SessionsService {
   ): Promise<LiveSession[]> {
     const course = await this.courseAccess.ensureCanManageCourse(user, courseId);
     const mentorId = this.courseSessionMentorId(user, course);
+    if (dto.sessions.some((row) => row.delivery === 'ETRA_LIVE')) this.ensureLiveClassroom(mentorId);
     for (const row of dto.sessions) {
       this.ensureFuture(row.startAt, `موعد «${row.title}» مضى — اختر وقتاً قادماً`);
     }
@@ -253,7 +263,9 @@ export class SessionsService {
         capacity: 200,
         startAt: row.startAt,
         endAt: row.endAt,
-        meetingUrl: row.meetingUrl,
+        // الفصل المدمج لا يحتاج رابطاً: غرفته مربوطة بمعرّف الجلسة نفسها.
+        meetingUrl: row.delivery === 'ETRA_LIVE' ? null : row.meetingUrl,
+        delivery: row.delivery,
         mentor: { connect: { id: mentorId } },
         course: { connect: { id: courseId } },
       })),
@@ -298,10 +310,16 @@ export class SessionsService {
       await this.ensureWithinCourseAccess(session.courseId, dto.endAt);
     }
 
+    if (dto.delivery === 'ETRA_LIVE' && session.delivery !== 'ETRA_LIVE') {
+      if (!session.courseId) throw new BadRequestException('الفصل المباشر متاح لجلسات المعسكرات فقط');
+      this.ensureLiveClassroom(session.mentorId);
+    }
+    const toLive = dto.delivery === 'ETRA_LIVE';
     const updated = await this.repository.update(id, {
       ...(dto.title === undefined ? {} : { title: dto.title }),
       ...(dto.description === undefined ? {} : { description: dto.description }),
-      ...(dto.meetingUrl === undefined ? {} : { meetingUrl: dto.meetingUrl }),
+      ...(dto.delivery === undefined ? {} : { delivery: dto.delivery }),
+      ...(toLive ? { meetingUrl: null } : dto.meetingUrl === undefined ? {} : { meetingUrl: dto.meetingUrl }),
       ...(dto.capacity === undefined ? {} : { capacity: dto.capacity }),
       ...(dto.startAt && dto.endAt
         ? { startAt: dto.startAt, endAt: dto.endAt }
@@ -309,7 +327,7 @@ export class SessionsService {
     });
 
     // تغيير الموعد أو الرابط يعني شيئاً للمشارك — نُعلمه بدل أن يكتشفه بنفسه
-    if (dto.startAt || dto.meetingUrl) {
+    if (dto.startAt || dto.meetingUrl || (dto.delivery && dto.delivery !== session.delivery)) {
       const recipients = await this.notifyParticipants(
         session,
         'تحديث على جلستك',

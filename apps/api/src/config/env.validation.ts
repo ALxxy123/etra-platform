@@ -11,6 +11,7 @@ export const envSchema = z.object({
     .default('development'),
   PORT: z.coerce.number().default(4000),
   LIVE_CLASSROOM_ENABLED: z.enum(['true', 'false']).default('false'),
+  LIVE_CLASSROOM_ACCESS_MODE: z.enum(['allowlist', 'staff']).default('allowlist'),
   LIVE_CLASSROOM_TEST_USER_IDS: z.string().default(''),
   LIVEKIT_URL: z.string().optional(),
   LIVEKIT_API_KEY: z.string().optional(),
@@ -18,10 +19,10 @@ export const envSchema = z.object({
   // Independent meetings reuse the classroom switch; guests need their own opt-in.
   LIVE_MEETING_GUESTS_ENABLED: z.enum(['true', 'false']).default('false'),
   // Conservative ceilings for the unmeasured SFU (see docs/live-classroom-phase2.md).
-  LIVE_CLASSROOM_MAX_PARTICIPANTS: z.string().regex(/^d+$/).optional(),
-  LIVE_MEETING_MAX_PARTICIPANTS: z.string().regex(/^d+$/).optional(),
-  LIVE_MAX_CONCURRENT_ROOMS: z.string().regex(/^d+$/).optional(),
-  LIVE_ROOM_RETENTION_DAYS: z.string().regex(/^d+$/).optional(),
+  LIVE_CLASSROOM_MAX_PARTICIPANTS: z.string().regex(/^\d+$/).optional(),
+  LIVE_MEETING_MAX_PARTICIPANTS: z.string().regex(/^\d+$/).optional(),
+  LIVE_MAX_CONCURRENT_ROOMS: z.string().regex(/^\d+$/).optional(),
+  LIVE_ROOM_RETENTION_DAYS: z.string().regex(/^\d+$/).optional(),
   DATABASE_URL: z.string().url(),
   // شهادة CA لخادم القاعدة (PEM أو base64 منه) — تفعّل التحقق من الخادم بدل
   // `sslmode=no-verify`. انظر `database/database-tls.ts`.
@@ -373,7 +374,7 @@ export function validateEnv(config: Record<string, unknown>): Env {
 
   if (parsed.data.LIVE_CLASSROOM_ENABLED === 'true') {
     const ids = parsed.data.LIVE_CLASSROOM_TEST_USER_IDS.split(',').map((id) => id.trim()).filter(Boolean);
-    if (ids.length === 0 || ids.some((id) => !z.uuid().safeParse(id).success)) {
+    if ((parsed.data.LIVE_CLASSROOM_ACCESS_MODE === 'allowlist' && ids.length === 0) || ids.some((id) => !z.uuid().safeParse(id).success)) {
       throw new Error('LIVE_CLASSROOM_TEST_USER_IDS must explicitly list private-test user UUIDs');
     }
     for (const key of ['LIVEKIT_URL', 'LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET'] as const) {

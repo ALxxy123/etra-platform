@@ -13,6 +13,8 @@ import { LiveHealthService } from "./live-health.service";
 import { LiveRoomActivityService } from "./live-room-activity.service";
 import { LiveClassroomService } from "./live-classroom.service";
 import { LiveMeetingService, sha256 } from "./live-meeting.service";
+import request from "supertest";
+import { staffHttpApp } from "./staff-access.http-fixture";
 
 const user = (id: string, role: string, fullName: string) => ({ id, role, fullName }) as AuthUser;
 const ADMIN = user("33333333-3333-4333-8333-333333333333", "ADMIN", "Admin");
@@ -125,7 +127,7 @@ function build(overrides: Record<string, string> = {}) {
     liveRoomPresence: { updateMany: vi.fn(async () => ({ count: 0 })), findMany: vi.fn(async () => []) },
     user: {
       findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) =>
-        where.id.in.filter((id) => users.get(id)?.status === "ACTIVE").map((id) => ({ id })),
+        where.id.in.filter((id) => users.get(id)?.status === "ACTIVE").map((id) => users.get(id)!),
       ),
     },
   };
@@ -159,6 +161,52 @@ describe("Independent meetings: lifecycle, invitations and guests", () => {
     id = created.id;
   });
   const claims = async (token: string) => new TokenVerifier(KEY, SECRET).verify(token);
+
+  it("staff mode verifies real HTTP authorization without staff UUIDs and scopes every meeting", async () => {
+    env = build({ LIVE_CLASSROOM_ACCESS_MODE: "staff", LIVE_CLASSROOM_TEST_USER_IDS: "", LIVE_MEETING_GUESTS_ENABLED: "false" });
+    const other = user(STRANGER.id, "MENTOR", "Other mentor");
+    env.users.set(other.id, { ...other, status: "ACTIVE", deletedAt: null });
+    const { app, bearer } = await staffHttpApp(env.service, env.prisma, env.users);
+    const http = () => request(app.getHttpServer());
+    const dto = { title: "Staff meeting", hostId: HOST.id, inviteeIds: [other.id], allowGuests: false, lobbyEnabled: true, participantsCanShare: false };
+    try {
+      await http().post("/live-meetings").send(dto).expect(401);
+      env.users.get(HOST.id)!.status = "SUSPENDED";
+      await http().post("/live-meetings").set("Authorization", bearer(HOST.id)).send(dto).expect(401);
+      env.users.get(HOST.id)!.status = "ACTIVE";
+      await http().post("/live-meetings").set("Authorization", bearer(INVITEE.id)).send(dto).expect(403);
+      await http().post("/live-meetings").set("Authorization", bearer(HOST.id)).send({ ...dto, hostId: other.id }).expect(403);
+      await http().get("/live-meetings").set("Authorization", bearer(HOST.id)).expect(403);
+      await http().get("/live-meetings/candidates").set("Authorization", bearer(HOST.id)).expect(403);
+      await http().post("/live-meetings").set("Authorization", bearer(HOST.id)).send({ ...dto, inviteeIds: [INVITEE.id] }).expect(400);
+      const created = await http().post("/live-meetings").set("Authorization", bearer(HOST.id)).send(dto).expect(201);
+      id = created.body.id;
+      await http().post(`/live-meetings/${id}/start`).set("Authorization", bearer(HOST.id)).expect(200);
+      for (const staff of [HOST, ADMIN, other]) {
+        const token = await http().post(`/live-meetings/${id}/token`).set("Authorization", bearer(staff.id)).expect(201);
+        const jwt = await claims(token.body.token);
+        expect(jwt.video?.room).toBe(env.meetings.rows.get(id)!.roomName);
+        expect(jwt.attributes?.role).toBe(staff === HOST ? "host" : staff === ADMIN ? "moderator" : "participant");
+      }
+      await http().post(`/live-meetings/${id}/end`).set("Authorization", bearer(other.id)).expect(403);
+      const second = await http().post("/live-meetings").set("Authorization", bearer(other.id)).send({ ...dto, hostId: other.id, inviteeIds: [] }).expect(201);
+      for (const action of ["token", "start", "end"]) {
+        await http().post(`/live-meetings/${second.body.id}/${action}`).set("Authorization", bearer(HOST.id)).expect(404);
+      }
+      await http().get("/live-meetings/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa").set("Authorization", bearer(HOST.id)).expect(404);
+      await http().post(`/live-meetings/${id}/token`).set("Authorization", bearer(INVITEE.id)).expect(404);
+      await http().post("/live-meetings/guest/join").send({ invite: "A".repeat(43), displayName: "Guest" }).expect(404);
+      // Explicit room-scoped delegation grants management, never platform admin powers.
+      await env.service.inviteUsers(HOST, id, { userIds: [other.id], role: "COHOST" });
+      expect(await env.service.status({ type: "user", user: other }, id)).toMatchObject({ canManage: true, myRole: "cohost" });
+      const room = env.meetings.rows.get(id)!.roomName;
+      await env.service.reconcileRooms();
+      expect(env.meetings.rows.get(id)!.roomName).toBe(room);
+      env.users.get(HOST.id)!.status = "SUSPENDED";
+      await env.service.reconcileRooms();
+      expect(env.meetings.rows.get(id)!.roomName).not.toBe(room);
+    } finally { await app.close(); }
+  });
 
   it("only administrators create meetings, and never with inactive or out-of-pilot accounts", async () => {
     await expect(env.service.create(HOST, { title: "x x x", hostId: HOST.id, inviteeIds: [], allowGuests: false, lobbyEnabled: true, participantsCanShare: false })).rejects.toBeInstanceOf(ForbiddenException);

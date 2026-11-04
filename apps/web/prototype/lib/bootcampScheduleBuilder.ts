@@ -35,7 +35,11 @@ export type ScheduleDraft = {
   /** `{n}` يُستبدل برقم الجلسة */
   titlePattern: string;
   meetingUrl: string;
+  /** Built-in ETRA classroom (no link needed) or an external link. */
+  delivery: SessionDelivery;
 };
+
+export type SessionDelivery = "ETRA_LIVE" | "EXTERNAL";
 
 export type DraftSession = {
   key: string;
@@ -43,6 +47,7 @@ export type DraftSession = {
   startAt: string;
   endAt: string;
   meetingUrl: string;
+  delivery: SessionDelivery;
 };
 
 /** «2026-09-12» + «20:00» ⇒ لحظة ISO لتلك الساعة في الرياض. */
@@ -115,7 +120,8 @@ export function generateSessions(draft: ScheduleDraft): DraftSession[] {
       title: applyTitlePattern(draft.titlePattern, n),
       startAt,
       endAt: new Date(new Date(startAt).getTime() + draft.durationMinutes * 60_000).toISOString(),
-      meetingUrl: draft.meetingUrl.trim(),
+      meetingUrl: draft.delivery === "ETRA_LIVE" ? "" : draft.meetingUrl.trim(),
+      delivery: draft.delivery,
     });
   }
   return rows;

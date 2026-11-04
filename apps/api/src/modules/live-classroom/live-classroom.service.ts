@@ -74,16 +74,20 @@ export class LiveClassroomService {
     );
   }
 
-  allowed(userId: string) {
+  allowed(user: Pick<AuthUser, "id" | "role">) {
+    if (
+      this.config.get("LIVE_CLASSROOM_ACCESS_MODE") === "staff" &&
+      (user.role === "ADMIN" || user.role === "MENTOR")
+    ) return true;
     return (this.config.get<string>("LIVE_CLASSROOM_TEST_USER_IDS") ?? "")
       .split(",")
       .map((id) => id.trim())
       .filter(Boolean)
-      .includes(userId);
+      .includes(user.id);
   }
 
   availability(user: AuthUser) {
-    const enabled = this.enabled() && this.allowed(user.id);
+    const enabled = this.enabled() && this.allowed(user);
     return { enabled, meetings: enabled, admin: enabled && user.role === "ADMIN" };
   }
 
@@ -442,7 +446,7 @@ export class LiveClassroomService {
           const user = await tx.user.findFirst({
             where: { id: admission.userId, status: "ACTIVE", deletedAt: null },
           });
-          if (!user || !this.allowed(user.id) || classroom.blockedUserIds.includes(user.id)) {
+          if (!user || !this.allowed(user) || classroom.blockedUserIds.includes(user.id)) {
             revoked = true;
             break;
           }

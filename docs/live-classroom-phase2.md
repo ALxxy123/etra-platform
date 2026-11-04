@@ -131,10 +131,13 @@ default device; remote mute is announced to the muted person.
 
 ## 6. Limits and configuration
 
+For the staff access update and exact configuration, see [Staff access (1.61.0)](live-classroom-staff-access.md). Default behavior remains allowlist-based. Staff mode permits mentors to create meetings only with themselves as host; administrative lists, account search and monitoring remain ADMIN-only.
+
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `LIVE_CLASSROOM_ENABLED` | `false` | Master switch (classrooms + meetings). Requires `SCHEDULER_ENABLED`. |
-| `LIVE_CLASSROOM_TEST_USER_IDS` | — | Required private-test allowlist (UUIDs). Applies to meetings too. |
+| `LIVE_CLASSROOM_ACCESS_MODE` | `allowlist` | `staff` bypasses the UUID gate only for authenticated ACTIVE ADMIN/MENTOR users. |
+| `LIVE_CLASSROOM_TEST_USER_IDS` | empty | Required in allowlist mode; optional in staff mode. Students always require explicit UUID membership and current classroom enrollment. Applies to meetings too. |
 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | — | Server-only. Never `NEXT_PUBLIC_`. |
 | `LIVE_MEETING_GUESTS_ENABLED` | `false` | Platform opt-in for guest links. |
 | `LIVE_CLASSROOM_MAX_PARTICIPANTS` | 20 | Per classroom (SFU `maxParticipants`). |

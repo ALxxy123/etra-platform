@@ -6,6 +6,19 @@ const base = {
   JWT_ACCESS_SECRET: 'a-production-grade-secret',
 };
 
+describe('live numeric environment regression', () => {
+  const keys = ['LIVE_CLASSROOM_MAX_PARTICIPANTS', 'LIVE_MEETING_MAX_PARTICIPANTS', 'LIVE_MAX_CONCURRENT_ROOMS', 'LIVE_ROOM_RETENTION_DAYS'] as const;
+  it.each(keys)('accepts decimal digit strings for %s', (key) => {
+    expect(validateEnv({ ...base, [key]: '20' })[key]).toBe('20');
+    expect(validateEnv({ ...base, [key]: '' })[key]).toBeUndefined();
+  });
+  it.each(keys)('rejects letters and non-integer strings for %s', (key) => {
+    for (const value of ['d', 'ddd', '2d', '-1', '1.5', '1e2', 'NaN', 'Infinity', ' 20 ', '20\n']) {
+      expect(() => validateEnv({ ...base, [key]: value })).toThrow(key);
+    }
+  });
+});
+
 describe('validateEnv production payment safety', () => {
   it.each([undefined, 'mock', 'moyasar']) (
     'rejects an unsigned payment gateway in production (%s)',

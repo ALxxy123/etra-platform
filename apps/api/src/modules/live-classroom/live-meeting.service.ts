@@ -66,7 +66,7 @@ export class LiveMeetingService {
   ) {}
 
   private requireUser(user: AuthUser) {
-    // Same switch, allowlist and SFU configuration as the classroom private test.
+    // Same switch, staff/allowlist gate and SFU configuration as classrooms.
     this.classrooms.requireEnabled(user);
   }
 
@@ -214,17 +214,21 @@ export class LiveMeetingService {
     const unique = [...new Set(ids)];
     const users = await db.user.findMany({
       where: { id: { in: unique }, status: "ACTIVE", deletedAt: null },
-      select: { id: true },
+      select: { id: true, role: true },
     });
     if (users.length !== unique.length) throw new BadRequestException("بعض الحسابات غير موجودة أو غير نشطة");
-    if (unique.some((id) => !this.classrooms.allowed(id)))
+    if (users.some((user) => !this.classrooms.allowed(user)))
       throw new BadRequestException("بعض الحسابات خارج قائمة التجربة الخاصة");
     return unique;
   }
 
   async create(admin: AuthUser, dto: CreateMeetingDto) {
     this.requireUser(admin);
-    if (admin.role !== "ADMIN") throw new ForbiddenException("إنشاء الاجتماعات للإدارة فقط");
+    if (
+      admin.role !== "ADMIN" &&
+      !(this.config.get("LIVE_CLASSROOM_ACCESS_MODE") === "staff" &&
+        admin.role === "MENTOR" && dto.hostId === admin.id)
+    ) throw new ForbiddenException("إنشاء الاجتماعات للإدارة أو المرشد المضيف فقط");
     const startsAt = dto.startsAt ?? new Date();
     if (startsAt.getTime() < Date.now() - 5 * 60_000) throw new BadRequestException("موعد البدء في الماضي");
     if (dto.endsAt && (dto.endsAt <= startsAt || dto.endsAt.getTime() - startsAt.getTime() > MAX_DURATION_MS))
@@ -310,9 +314,11 @@ export class LiveMeetingService {
       where: {
         status: "ACTIVE",
         deletedAt: null,
-        id: { in: ids },
+        ...(this.config.get("LIVE_CLASSROOM_ACCESS_MODE") === "staff"
+          ? { OR: [{ role: { in: ["ADMIN", "MENTOR"] } }, { id: { in: ids } }] }
+          : { id: { in: ids } }),
         ...(term
-          ? { OR: [{ fullName: { contains: term, mode: "insensitive" } }, { email: { contains: term, mode: "insensitive" } }] }
+          ? { AND: [{ OR: [{ fullName: { contains: term, mode: "insensitive" } }, { email: { contains: term, mode: "insensitive" } }] }] }
           : {}),
       },
       select: { id: true, fullName: true, email: true, role: true },
@@ -703,7 +709,7 @@ export class LiveMeetingService {
         for (const seat of seats) {
           const identity = seat.userId ? userIdentity(seat.userId) : guestIdentity(seat.id);
           const user = seat.user;
-          const userOk = !seat.userId || (user?.status === "ACTIVE" && !user.deletedAt && this.classrooms.allowed(user.id));
+          const userOk = !seat.userId || (user?.status === "ACTIVE" && !user.deletedAt && this.classrooms.allowed(user));
           const roleOk =
             seat.role !== "MODERATOR" || user?.role === "ADMIN";
           const hostOk = seat.role !== "HOST" || seat.userId === meeting.hostId;

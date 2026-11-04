@@ -21,6 +21,13 @@ const enabled = {
 };
 
 describe("Classroom private-test configuration and document policy", () => {
+  it("defaults to allowlist and permits staff mode without UUID maintenance", () => {
+    expect(validateEnv(base).LIVE_CLASSROOM_ACCESS_MODE).toBe("allowlist");
+    expect(validateEnv(base).LIVE_MEETING_GUESTS_ENABLED).toBe("false");
+    expect(validateEnv({ ...enabled, LIVE_CLASSROOM_ACCESS_MODE: "staff", LIVE_CLASSROOM_TEST_USER_IDS: "" }).LIVE_CLASSROOM_TEST_USER_IDS).toBe("");
+    expect(() => validateEnv({ ...enabled, LIVE_CLASSROOM_ACCESS_MODE: "public" })).toThrow("LIVE_CLASSROOM_ACCESS_MODE");
+    expect(() => validateEnv({ ...enabled, LIVE_CLASSROOM_ACCESS_MODE: "staff", LIVE_CLASSROOM_TEST_USER_IDS: "*" })).toThrow("LIVE_CLASSROOM_TEST_USER_IDS");
+  });
   it("permits a real local server only in explicitly declared development/test", () => {
     expect(livekitEndpoint("ws://127.0.0.1:17880", "development").host).toBe(
       "127.0.0.1:17880",

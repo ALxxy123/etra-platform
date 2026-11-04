@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SessionsService } from './sessions.service';
 import {
   createSessionSchema,
@@ -532,6 +532,7 @@ describe('SessionsService.createBatch — جدول المعسكر', () => {
     startAt: new Date(FUTURE.getTime() + offsetDays * day),
     endAt: new Date(FUTURE.getTime() + offsetDays * day + hours * 3600_000),
     meetingUrl: 'https://discord.gg/camp',
+    delivery: 'EXTERNAL' as 'EXTERNAL' | 'ETRA_LIVE',
   });
   const build2 = (existing: unknown[] = []) => {
     const createMany = vi.fn(async (rows: Array<{ title: string }>) =>
@@ -550,6 +551,45 @@ describe('SessionsService.createBatch — جدول المعسكر', () => {
     });
     return { ...built, createMany, findById };
   };
+
+  describe('طريقة البث (فصل إترا المباشر)', () => {
+    const live = (title: string, offsetDays: number) => ({ ...slot(title, offsetDays), delivery: 'ETRA_LIVE' as const });
+    const env = { ...process.env };
+    afterEach(() => {
+      process.env = { ...env };
+    });
+
+    it('يرفض فصل إترا ما لم يكن مفعّلاً للمرشد، ولا يُنشئ شيئاً', async () => {
+      process.env.LIVE_CLASSROOM_ENABLED = 'false';
+      const { service, createMany } = build2();
+      await expect(service.createBatch(MENTOR, 'course-1', { sessions: [live('ج', 0)] })).rejects.toThrow('غير مفعّل');
+      expect(createMany).not.toHaveBeenCalled();
+    });
+
+    it('يخزّن ETRA_LIVE بلا رابط خارجي حين يكون المرشد ضمن التجربة', async () => {
+      process.env.LIVE_CLASSROOM_ENABLED = 'true';
+      process.env.SCHEDULER_ENABLED = 'true';
+      process.env.LIVE_CLASSROOM_ACCESS_MODE = 'allowlist';
+      process.env.LIVE_CLASSROOM_TEST_USER_IDS = 'mentor-1';
+      const { service, createMany } = build2();
+      await service.createBatch(MENTOR, 'course-1', { sessions: [live('ج ١', 0), slot('ج ٢', 2)] });
+      const rows = createMany.mock.calls[0]![0] as unknown as Array<{ delivery: string; meetingUrl: string | null }>;
+      expect(rows.map((row) => [row.delivery, row.meetingUrl])).toEqual([
+        ['ETRA_LIVE', null],
+        ['EXTERNAL', 'https://discord.gg/camp'],
+      ]);
+    });
+
+    it('يقبل وضع staff للمرشدين بلا قائمة', async () => {
+      process.env.LIVE_CLASSROOM_ENABLED = 'true';
+      process.env.SCHEDULER_ENABLED = 'true';
+      process.env.LIVE_CLASSROOM_ACCESS_MODE = 'staff';
+      process.env.LIVE_CLASSROOM_TEST_USER_IDS = '';
+      const { service, createMany } = build2();
+      await service.createBatch(MENTOR, 'course-1', { sessions: [live('ج', 0)] });
+      expect(createMany).toHaveBeenCalled();
+    });
+  });
 
   it('ينشئ الجدول كلّه في معاملة ويربط المسجّلين ويُشعرهم مرّة واحدة', async () => {
     const { service, createMany, courseAccess, roster, notifications } = build2();

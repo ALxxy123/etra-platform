@@ -390,7 +390,7 @@ export function MentorSessions() {
                 </div>
                 <div className="mentor-authoring-module__tools">
                   <Badge tone="success">{SESSION_STATUS_LABEL[session.status]}</Badge>
-                  {session.course ? <LiveClassroomEntry sessionId={session.id} role="mentor" /> : null}
+                  {session.course && session.delivery === 'ETRA_LIVE' ? <LiveClassroomEntry sessionId={session.id} role="mentor" /> : null}
                   <Button
                     to={`/mentor/session-notes?sessionId=${session.id}`}
                     size="sm"

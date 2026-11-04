@@ -503,6 +503,7 @@ export class BootcampsService {
         summary: true,
         recordingUrl: true,
         meetingUrl: true,
+        delivery: true,
         // حضور الطالب نفسه وحده — تُبنى عليه «جلسات لم يُسجَّل حضورك فيها»
         // فيجد من فاته يومٌ تسجيلَه أولاً.
         participants: {

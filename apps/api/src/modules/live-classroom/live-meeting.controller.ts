@@ -72,7 +72,7 @@ export class LiveMeetingController {
   }
 
   @Post()
-  @Roles("ADMIN")
+  @Roles("ADMIN", "MENTOR")
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateMeetingDto) {
     return this.meetings.create(user, dto);

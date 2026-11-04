@@ -18,6 +18,9 @@ import { LiveHealthService } from "./live-health.service";
 import { LiveRoomActivityService } from "./live-room-activity.service";
 import { LiveMeetingService } from "./live-meeting.service";
 import { LiveReconcilerService } from "./live-reconciler.service";
+import request from "supertest";
+import { staffHttpApp } from "./staff-access.http-fixture";
+import { LiveAdminService } from "./live-admin.service";
 
 const STUDENT = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -53,7 +56,7 @@ function build() {
   let classroom: LiveClassroom | null = null;
   const admissions = new Map<string, LiveClassroomAdmission>();
   const repository = {
-    findById: vi.fn(async () => session),
+    findById: vi.fn(async (id = session.id) => id === session.id ? session : null),
     filterActiveCourseStudents: vi.fn(
       async (_course: string, ids: string[]) => ids,
     ),
@@ -217,6 +220,60 @@ describe("Live classroom access and lifecycle", () => {
     await env.service.start(MENTOR, "session");
     await env.reconciler.tick();
   }
+
+  it("staff mode grants no administrative monitoring or implicit access to other roles", async () => {
+    env.config.set("LIVE_CLASSROOM_ACCESS_MODE", "staff");
+    env.config.set("LIVE_CLASSROOM_TEST_USER_IDS", "");
+    const admin = new LiveAdminService(env.prisma as never, env.health, env.service, env.config);
+    await expect(admin.room(MENTOR, "CLASSROOM", "session")).rejects.toBeInstanceOf(ForbiddenException);
+    for (const role of ["STUDENT", "FINANCE", "AMBASSADOR"] as const) {
+      expect(env.service.availability({ ...STUDENT, role })).toMatchObject({ enabled: false, meetings: false, admin: false });
+    }
+    env.config.set("LIVE_CLASSROOM_ENABLED", "false");
+    expect(env.service.availability(ADMIN).enabled).toBe(false);
+  });
+
+  it("staff mode enforces real HTTP authentication, classroom ownership and student enrollment", async () => {
+    env.config.set("LIVE_CLASSROOM_ACCESS_MODE", "staff");
+    env.config.set("LIVE_CLASSROOM_TEST_USER_IDS", "");
+    const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    env.session.id = id;
+    const { app, bearer } = await staffHttpApp(env.service, env.prisma, env.users);
+    const http = () => request(app.getHttpServer());
+    try {
+      await http().post(`/live-classroom/${id}/token`).expect(401);
+      env.users.get(ADMIN.id)!.status = "SUSPENDED";
+      await http().get(`/live-classroom/${id}`).set("Authorization", bearer(ADMIN.id)).expect(401);
+      env.users.get(ADMIN.id)!.status = "ACTIVE";
+      for (const staff of [ADMIN, MENTOR]) {
+        const available = await http().get("/live-classroom/availability").set("Authorization", bearer(staff.id)).expect(200);
+        expect(available.body).toMatchObject({ enabled: true, admin: staff.role === "ADMIN" });
+      }
+      await http().post(`/live-classroom/${id}/start`).set("Authorization", bearer(MENTOR.id)).expect(201);
+      env.health.success(5, 0);
+      const token = await http().post(`/live-classroom/${id}/token`).set("Authorization", bearer(MENTOR.id)).expect(201);
+      expect((await claims(token.body.token)).video?.room).toBe(env.classroom.roomName);
+      await http().get(`/live-classroom/${id}`).set("Authorization", bearer(ADMIN.id)).expect(200);
+      for (const action of ["token", "start", "end"]) {
+        await http().post(`/live-classroom/${id}/${action}`).set("Authorization", bearer(OTHER.id)).expect(403);
+      }
+      await http().get("/live-classroom/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb").set("Authorization", bearer(MENTOR.id)).expect(404);
+      await http().post(`/live-classroom/${id}/token`).set("Authorization", bearer(STUDENT.id)).expect(404);
+      env.config.set("LIVE_CLASSROOM_TEST_USER_IDS", STUDENT.id);
+      env.repository.filterActiveCourseStudents.mockResolvedValue([]);
+      await http().post(`/live-classroom/${id}/token`).set("Authorization", bearer(STUDENT.id)).expect(403);
+      env.repository.filterActiveCourseStudents.mockResolvedValue([STUDENT.id]);
+      const student = await http().post(`/live-classroom/${id}/token`).set("Authorization", bearer(STUDENT.id)).expect(201);
+      expect((await claims(student.body.token)).video?.canPublish).toBe(false);
+      await http().post(`/live-classroom/${id}/end`).set("Authorization", bearer(STUDENT.id)).expect(403);
+      const room = env.classroom.roomName;
+      await env.service.reconcileRooms();
+      expect(env.classroom.roomName).toBe(room);
+      env.users.get(MENTOR.id)!.status = "SUSPENDED";
+      await env.service.reconcileRooms();
+      expect(env.classroom.roomName).not.toBe(room);
+    } finally { await app.close(); }
+  });
 
   it("defaults off and rejects users outside the private allowlist, including admins", async () => {
     env.config.set("LIVE_CLASSROOM_ENABLED", "false");

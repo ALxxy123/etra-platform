@@ -38,6 +38,7 @@ export type LiveSession = {
   startAt: string
   endAt: string
   meetingUrl?: string | null
+  delivery?: "EXTERNAL" | "ETRA_LIVE"
   /** للطالب: رابط جلسة معسكر موجود ومقفل حتى ربع ساعة قبل الموعد. */
   hasMeetingLink?: boolean
   capacity: number

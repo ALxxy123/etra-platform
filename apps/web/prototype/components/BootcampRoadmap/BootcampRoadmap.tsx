@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { Link } from 'react-router-dom'
 import { CalendarPlus, CheckCircle2, Lock, PlayCircle, Radio, Sun, XCircle } from 'lucide-react'
 import { Badge } from '../Badge/Badge'
 import { PlainProse } from '../PlainProse/PlainProse'
@@ -19,7 +20,6 @@ import { buildIcs, downloadIcs, type CalendarEvent } from '../../lib/icsCalendar
 import { isDiscordLink } from '../../lib/discordIntegration'
 import type { DiscordLive } from '../../lib/useDiscordLive'
 import './BootcampRoadmap.css'
-import { LiveClassroomEntry } from '../LiveClassroomEntry/LiveClassroomEntry'
 
 /**
  * خريطة المعسكر للمشترك: الجلسات مساراً عمودياً مجمّعاً بالأسابيع.
@@ -325,7 +325,22 @@ export function JoinButton(props: {
   fallbackUrl: string | null
   discord?: DiscordLive
 }) {
-  return <><LiveClassroomEntry sessionId={props.session.id} /><ExternalJoinButton {...props} /></>
+  // The mentor's per-session choice decides the one entry point students see.
+  if (props.session.delivery === 'ETRA_LIVE') return <LiveRoomJoinButton session={props.session} live={props.live} />
+  return <ExternalJoinButton {...props} />
+}
+
+/** Built-in ETRA classroom: no link to reveal or leak; the room enforces enrollment itself. */
+function LiveRoomJoinButton({ session, live }: { session: BootcampSession; live: boolean }) {
+  return (
+    <Link
+      className={`etra-btn etra-btn--sm etra-btn--primary${live ? ' roadmap-node__join--live' : ''}`}
+      to={`/student/classroom/${session.id}`}
+      onClick={() => track(AnalyticsEvent.SESSION_JOINED, { sessionId: session.id, live, delivery: 'ETRA_LIVE' })}
+    >
+      {live ? 'ادخل الفصل المباشر الآن' : 'ادخل الفصل المباشر'}
+    </Link>
+  )
 }
 
 function ExternalJoinButton({

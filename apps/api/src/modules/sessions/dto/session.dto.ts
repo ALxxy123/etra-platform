@@ -50,6 +50,9 @@ const httpUrl = z
     message: 'الرابط يجب أن يبدأ بـ http أو https',
   });
 
+/** طريقة البث: رابط خارجي (ديسكورد/زووم) أو فصل إترا المباشر المدمج. */
+export const sessionDelivery = z.enum(['EXTERNAL', 'ETRA_LIVE']);
+
 /**
  * جدول معسكر كامل دفعةً واحدة — ما يولّده «منشئ الجدول» عند المرشد.
  * السقف ٦٠: معسكر ثلاثة أشهر بخمس جلسات أسبوعياً، وما فوقه خطأ إدخال.
@@ -64,6 +67,7 @@ export const batchSessionsSchema = z.object({
           startAt: dateInput,
           endAt: dateInput,
           meetingUrl: httpUrl.optional(),
+          delivery: sessionDelivery.default('EXTERNAL'),
         })
         .superRefine(refineWindow),
     )
@@ -76,6 +80,7 @@ export const updateSessionSchema = z
     title: z.string().min(2).max(200).optional(),
     description: z.string().max(5_000).optional(),
     meetingUrl: z.string().url().max(500).optional(),
+    delivery: sessionDelivery.optional(),
     startAt: dateInput.optional(),
     endAt: dateInput.optional(),
     capacity: z.number().int().min(1).max(200).optional(),
