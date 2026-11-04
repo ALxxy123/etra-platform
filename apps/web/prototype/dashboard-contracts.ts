@@ -497,6 +497,13 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: ["/sessions/course/:courseId/batch", "/sessions/:id"],
   },
   {
+    route: "/mentor/messages",
+    role: "MENTOR",
+    source: "apps/web/prototype/pages/mentorBootcampMessages.tsx",
+    reads: ["/mentor/messages/bootcamps", "/mentor/messages"],
+    writes: ["/mentor/messages/bootcamps/:courseId", "/mentor/messages/bootcamps/:courseId/test"],
+  },
+  {
     route: "/mentor/sessions",
     role: "MENTOR",
     source: "apps/web/prototype/pages/mentorSessions.tsx",

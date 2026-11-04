@@ -409,6 +409,8 @@ model User {
   accessGrantsRevoked    AccessGrant[]              @relation("AccessGrantRevoker")
   bootcampActions        BootcampAdminAudit[]       @relation("BootcampAuditActor")
   bootcampActionsOn      BootcampAdminAudit[]       @relation("BootcampAuditStudent")
+  bootcampMessagesSent   MentorBootcampMessage[]    @relation("MentorBootcampMessageSender")
+  bootcampMessagesReceived MentorBootcampMessageDelivery[] @relation("MentorBootcampMessageRecipient")
 
   // تكامل Discord — الربط وسجلّ الأدوار التي تديرها إترا
   discordAccount     DiscordAccount?
@@ -711,6 +713,8 @@ model Course {
   discordRoleGrants       DiscordRoleGrant[]
   /// إعلانات تروّج لهذا المعسكر — بطاقته تُبنى في البريد لحظة الإرسال.
   featuredInAnnouncements Announcement[]         @relation("AnnouncementFeaturedCourse")
+  /// رسائل المرشد البريدية لمشتركي هذا المعسكر.
+  mentorMessages          MentorBootcampMessage[]
 
   @@index([slug])
   @@index([status])
@@ -2306,6 +2310,56 @@ model AnnouncementDelivery {
   @@unique([announcementId, recipientEmail])
   @@index([status, nextAttemptAt])
   @@map("announcement_deliveries")
+}
+
+/// رسالة بريدية يكتبها مرشد المعسكر لمشتركيه من داخل المنصة.
+///
+/// الإرسال لا يجري داخل الطلب: صف لكل مستلم في `MentorBootcampMessageDelivery`
+/// يحمله مُرسِل دوري، فإعادة نشر الخادم في المنتصف لا تترك نصف المعسكر بلا
+/// رسالة ولا تكرّرها لمن وصلته. والعدّادات هنا لقائمة «الرسائل المرسلة».
+model MentorBootcampMessage {
+  id             String   @id @default(uuid()) @db.Uuid
+  mentorId       String   @db.Uuid
+  courseId       String   @db.Uuid
+  subject        String
+  body           String   @db.Text
+  recipientCount Int      @default(0)
+  sentCount      Int      @default(0)
+  failedCount    Int      @default(0)
+  skippedCount   Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  mentor     User                            @relation("MentorBootcampMessageSender", fields: [mentorId], references: [id], onDelete: Cascade)
+  course     Course                          @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  deliveries MentorBootcampMessageDelivery[]
+
+  @@index([mentorId, createdAt])
+  @@index([courseId, createdAt])
+  @@map("mentor_bootcamp_messages")
+}
+
+/// صندوق صادر لرسائل المرشد — صف لكل طالب، فريد لكل (رسالة، طالب).
+model MentorBootcampMessageDelivery {
+  id            String                     @id @default(uuid()) @db.Uuid
+  messageId     String                     @db.Uuid
+  userId        String                     @db.Uuid
+  status        AnnouncementDeliveryStatus @default(PENDING)
+  attempts      Int                        @default(0)
+  /// موعد المحاولة التالية بعد رفض — وانتهاء عقد الحجز أثناء الإرسال.
+  nextAttemptAt DateTime                   @default(now())
+  lastError     String?
+  sentAt        DateTime?
+  createdAt     DateTime                   @default(now())
+  updatedAt     DateTime                   @updatedAt
+
+  message MentorBootcampMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User                  @relation("MentorBootcampMessageRecipient", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId])
+  @@index([status, nextAttemptAt])
+  @@index([userId])
+  @@map("mentor_bootcamp_message_deliveries")
 }
 
 /// إيقاف دائم لبريد الجمهور الخارجي، لا يُلغيه إعادة استيراد الملف.
