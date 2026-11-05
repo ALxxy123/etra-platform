@@ -118,7 +118,7 @@ test("mentor workspace shares the admin identity and surfaces the work queue", a
   await nav.getByRole("searchbox", { name: "ابحث في أقسام المرشد" }).fill("محفظ");
   await expect(nav.getByRole("link")).toHaveCount(1);
   await nav.getByRole("button", { name: "مسح البحث" }).click();
-  await nav.getByRole("link", { name: "طلابي" }).click();
+  await nav.getByRole("link", { name: "طلابي", exact: true }).click();
 
   await expect(page).toHaveURL(/\/mentor\/students$/);
   const trail = page.getByRole("navigation", { name: "مسار الصفحة" });
