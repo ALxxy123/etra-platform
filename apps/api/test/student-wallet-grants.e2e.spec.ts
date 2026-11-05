@@ -113,6 +113,32 @@ suite('admin wallet grant snapshots, independent approval and resumable ledger (
     await expect(grants.resume(admin.id, first.id)).rejects.toThrow('INDEPENDENT_APPROVAL_REQUIRED');
   });
 
+  it('WALLET_ALLOW_SELF_APPROVAL lets the requester approve and deliver, never a beneficiary', async () => {
+    const previous = process.env.WALLET_ALLOW_SELF_APPROVAL;
+    process.env.WALLET_ALLOW_SELF_APPROVAL = 'true';
+    try {
+      const [admin, student, other] = await Promise.all([user('ADMIN'), user(), user()]);
+      const api = () => request(app.getHttpServer());
+      const caps = await api().get('/api/student-wallet/capabilities').set('Authorization', `Bearer ${token(admin.id)}`).expect(200);
+      expect(unwrap(caps.body)).toMatchObject({ selfApprovalAllowed: true });
+      const campaign = await pending(admin.id, [student.id]);
+      await db.user.update({ where: { id: student.id }, data: { role: 'ADMIN' } });
+      await expect(grants.approve(student.id, campaign.id)).rejects.toThrow('INDEPENDENT_APPROVAL_REQUIRED');
+      await db.user.update({ where: { id: student.id }, data: { role: 'STUDENT' } });
+      await grants.approve(admin.id, campaign.id);
+      expect(await grants.get(campaign.id)).toMatchObject({ status: 'COMPLETED', approvedById: admin.id, completedCount: 1 });
+      expect((await wallet.getSummary(student.id, true)).availableMinor).toBe('1000');
+      const audit = await db.studentWalletAudit.findFirst({ where: { action: 'GRANT_APPROVED', actorId: admin.id }, orderBy: { createdAt: 'desc' } });
+      expect(audit?.data).toMatchObject({ grantId: campaign.id, selfApproved: true });
+      const adjustment = await wallet.requestAdjustment(admin.id, randomUUID(), { userId: other.id, amountMinor: '500', direction: 'CREDIT',
+        category: 'PROMOTIONAL', kind: 'GIFT', reason: 'Self approved gift', reference: randomUUID() });
+      await wallet.approveAdjustment(admin.id, adjustment.id);
+      expect((await wallet.getSummary(other.id, true)).availableMinor).toBe('500');
+    } finally {
+      if (previous === undefined) delete process.env.WALLET_ALLOW_SELF_APPROVAL; else process.env.WALLET_ALLOW_SELF_APPROVAL = previous;
+    }
+  });
+
   it('serializes concurrent approvals and repeated resume without duplicate ledger entries', async () => {
     const [admin, approver, first, second] = await Promise.all([user('ADMIN'), user('ADMIN'), user(), user()]);
     const campaign = await pending(admin.id, [first.id, second.id], '1251');

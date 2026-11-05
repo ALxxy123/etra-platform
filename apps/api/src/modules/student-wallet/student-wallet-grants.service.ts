@@ -5,7 +5,7 @@ import { PERMISSIONS, ROLE_PERMISSIONS } from '@etra/constants';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { StudentWalletService } from './student-wallet.service';
 import { minor, type WalletTx } from './student-wallet.types';
-import { adjustmentBudgetUsed, DAILY_ADJUSTMENT_LIMIT_MINOR, MAX_ADJUSTMENT_MINOR, riyadhDayStart } from './student-wallet-grant-budget';
+import { adjustmentBudgetUsed, DAILY_ADJUSTMENT_LIMIT_MINOR, MAX_ADJUSTMENT_MINOR, riyadhDayStart, selfApprovalAllowed } from './student-wallet-grant-budget';
 
 type GrantInput = {
   audience: 'SELECTED' | 'ALL'; userIds?: string[]; amountMinor: string;
@@ -178,14 +178,14 @@ export class StudentWalletGrantsService {
       if (policy?.value !== true) throw new ForbiddenException('WALLET_CREDITSENABLED_DISABLED');
       await tx.studentWalletGrant.update({ where: { id }, data: { approvedById: actorId, approvedAt: new Date(), status: 'APPROVED' } });
       await tx.studentWalletAudit.create({ data: { actorId, action: 'GRANT_APPROVED', reason: record.reason,
-        data: { grantId: id, recipientCount: record.recipientCount, totalMinor: record.totalMinor.toString() } } });
+        data: { grantId: id, recipientCount: record.recipientCount, totalMinor: record.totalMinor.toString(), selfApproved: record.requestedById === actorId } } });
     });
     return this.process(id, actorId);
   }
 
   private async assertIndependent(tx: WalletTx, record: StudentWalletGrant, actorId: string) {
     await this.actor(tx, actorId, true);
-    if (record.requestedById === actorId || await tx.studentWalletGrantRecipient.count({ where: { grantId: record.id, userId: actorId } }))
+    if ((record.requestedById === actorId && !selfApprovalAllowed()) || await tx.studentWalletGrantRecipient.count({ where: { grantId: record.id, userId: actorId } }))
       throw new ForbiddenException('INDEPENDENT_APPROVAL_REQUIRED');
   }
 
