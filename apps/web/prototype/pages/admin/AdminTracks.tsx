@@ -279,6 +279,8 @@ export function AdminTracks() {
               id="course-price"
               label="السعر"
               type="number"
+              min={0}
+              step="0.01"
               value={form.price}
               onChange={(e) => set({ price: e.target.value })}
             />
@@ -286,6 +288,8 @@ export function AdminTracks() {
               id="course-compare"
               label="سعر الشطب (اختياري)"
               type="number"
+              min={0}
+              step="0.01"
               value={form.compareAtPrice}
               onChange={(e) => set({ compareAtPrice: e.target.value })}
             />

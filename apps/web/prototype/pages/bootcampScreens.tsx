@@ -29,12 +29,14 @@ import {
 import { TabbyPromo } from "../components/TabbyPromo/TabbyPromo";
 import { CashbackNote } from "../components/CashbackNote/CashbackNote";
 import { useCashbackOffer } from "../lib/cashbackOffer";
+import { useCashbackCatalog } from "../lib/cashbackCatalog";
 import { SaudiRiyalAmount } from "../components/SaudiRiyalAmount/SaudiRiyalAmount";
 import { StudentDiscountNotice } from "../components/StudentDiscountNotice/StudentDiscountNotice";
 import {
   BackendError,
   backendErrorMessage,
   backendPost,
+  useBackendUser,
 } from "../lib/backendClient";
 import { useCouponFlow } from "../lib/couponFlow";
 import { useStudentWalletCapabilities, walletCheckoutError } from "../lib/studentWalletAvailability";
@@ -195,6 +197,8 @@ export function BootcampCatalogue({
   );
   const railRef = useRef<HTMLDivElement>(null);
   const [railIndex, setRailIndex] = useState(0);
+  // نداء واحد للقائمة كلها، لا نداء لكل بطاقة.
+  const cashback = useCashbackCatalog();
   const { autoScrollId } = catalogue;
 
   useEffect(() => {
@@ -356,6 +360,7 @@ export function BootcampCatalogue({
             key={bootcamp.course.id}
             bootcamp={bootcamp}
             isNew={bootcamp.course.id === newestId}
+            cashback={cashback.offers[bootcamp.course.id] ?? null}
             {...catalogue.cardProps(bootcamp.course.id)}
           />
         ))}
@@ -497,6 +502,14 @@ export function BootcampDetailPage() {
     couponCode: appliedCoupon,
     useWallet: useWallet && walletEnabled && method === 'card',
   });
+  // الزائر لا عرض سعر له: يرى عرض القائمة نفسه «حتى». المسجَّل يرى الدقيق
+  // وحده — عرض القائمة قد يعد بما ألغاه كوبونه.
+  const backendUser = useBackendUser();
+  const cashbackCatalog = useCashbackCatalog();
+  const catalogOffer = viewedCourseId ? cashbackCatalog.offers[viewedCourseId] ?? null : null;
+  const cashbackEstimate = !backendUser && catalogOffer && cashbackCatalog.delayDays !== null
+    ? { ...catalogOffer, delayDays: cashbackCatalog.delayDays }
+    : null;
   useEffect(() => {
     let cancelled = false;
     setWalletPreview(null);
@@ -927,7 +940,7 @@ export function BootcampDetailPage() {
               <TabbyPromo amount={checkoutAmount} source="product" />
             ) : null}
             {pricing.kind === "paid" ? (
-              <CashbackNote offer={cashbackOffer} />
+              <CashbackNote offer={cashbackOffer} estimate={cashbackEstimate} />
             ) : null}
 
             {bootcamp.state === "ENDED" ? (

@@ -271,6 +271,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
         icon: Clapperboard,
       },
       { to: "/admin/certificates", label: "الشهادات", icon: Award },
+      { to: "/admin/bootcamp-feedback", label: "آراء المعسكرات", icon: MessagesSquare },
       { to: "/admin/badges", label: "الأوسمة", icon: Medal },
       // البرنامج كاملاً؛ إحالات الاشتراكات القديمة رابطٌ من داخله.
       { to: "/admin/ambassadors", label: "برنامج السفراء", icon: Share2 },

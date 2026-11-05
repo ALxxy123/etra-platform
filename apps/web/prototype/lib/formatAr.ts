@@ -28,17 +28,33 @@ export function formatArPercent(value: number): string {
   return `${value.toLocaleString('ar-SA', { maximumFractionDigits: 0 })}٪`
 }
 
+/**
+ * منازل المبلغ المعروضة: المطلوبة ما لم يكن في المبلغ هللات.
+ *
+ * طلب صفر منازل معناه «لا تُظهر ‎.00‎ زائدة» لا «قرّب السعر». وكان
+ * `maximumFractionDigits: 0` يقرّب ٢٩٩٫٥٠ إلى ٣٠٠ في البطاقة بينما يُحصَّل
+ * ٢٩٩٫٥٠ عند الدفع — فيبدو أن المنصة رفعت السعر من نفسها. فالمبلغ ذو الهللات
+ * يُعرض بمنزلتين دائماً، والصحيح يبقى بلا كسور.
+ */
+export function moneyFractionDigits(value: number, requested: number): number {
+  if (requested >= 2) return requested
+  const halalas = Math.round(Math.abs(value) * 100) % 100
+  return halalas === 0 ? requested : 2
+}
+
 export function formatArCurrency(value: number): string {
-  return `${value.toLocaleString('ar-SA', { maximumFractionDigits: 0 })} ريال`
+  const digits = moneyFractionDigits(value, 0)
+  return `${value.toLocaleString('ar-SA', { minimumFractionDigits: digits, maximumFractionDigits: digits })} ريال`
 }
 
 export function formatArCurrencyText(
   value: number,
   fractionDigits = 0,
 ): string {
+  const digits = moneyFractionDigits(value, fractionDigits)
   const amount = value.toLocaleString('ar-SA', {
-    minimumFractionDigits: fractionDigits,
-    maximumFractionDigits: fractionDigits,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
   })
   return `${amount} ريال سعودي`
 }
