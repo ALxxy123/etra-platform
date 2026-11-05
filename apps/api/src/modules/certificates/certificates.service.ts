@@ -25,6 +25,8 @@ import {
   type CertificateDocumentData,
 } from './certificate-document';
 import { renderCertificatePdf } from './certificate-pdf';
+import { bootcampFeedbackSchema } from '@etra/validators';
+import { summarizeBootcampFeedback } from './bootcamp-feedback';
 import {
   CertificateDisabledError,
   RequiredWorkOutstandingError,
@@ -784,6 +786,7 @@ export class CertificatesService {
     if (existing?.status === 'REVOKED')
       throw new CertificateEligibilityError('الشهادة مسحوبة');
     if (existing) return this.publicCertificate(existing);
+    await this.assertFeedbackSubmitted(enrollment.id, enrollment.courseId);
     const certificate = await this.generate(
       { enrollmentId: enrollment.id, studentId, courseId: enrollment.courseId },
       { claim: { studentName: input.studentName, confirmed: true } },
@@ -797,8 +800,9 @@ export class CertificatesService {
     const enrollments = await this.prisma.enrollment.findMany({
       where: { studentId, deletedAt: null },
       include: {
-        course: { select: { title: true } },
+        course: { select: { title: true, kind: true } },
         certificate: { select: { id: true, status: true } },
+        bootcampFeedback: { select: { id: true } },
       },
     });
     return Promise.all(
@@ -809,6 +813,9 @@ export class CertificatesService {
           courseTitle: row.course.title,
           confirmedName: row.certificateConfirmedName,
           certificateId: row.certificate?.id,
+          // الاستبيان شرطٌ لاستلام شهادة معسكر لم تصدر بعد — لا لما صدر قبله.
+          feedbackRequired: row.course.kind === 'BOOTCAMP' && !row.certificate,
+          feedbackSubmitted: row.bootcampFeedback !== null,
         };
         if (row.certificate)
           return {
@@ -1016,6 +1023,108 @@ export class CertificatesService {
       orderBy: { issuedAt: 'desc' },
       include: { course: { select: { title: true } } },
     });
+  }
+
+  /**
+   * استبيان ختام المعسكر: مرة واحدة لكل تسجيل، ولا يُقبل قبل الإتمام.
+   *
+   * الإرسال المكرّر (نقرتان، أو إعادة بعد انقطاع) يعيد الحالة نفسها ولا
+   * يكتب فوق الأول: الفريد على `enrollmentId` هو الحكم لا فحصٌ مسبق يسبقه
+   * سباق. وشرط الإتمام نفس شرط الشهادة، فلا يُستطلع رأي من لم يُنهِ المعسكر.
+   */
+  async submitFeedback(studentId: string, raw: unknown) {
+    const input = bootcampFeedbackSchema.parse(raw);
+    const enrollment = await this.prisma.enrollment.findFirst({
+      where: { id: input.enrollmentId, studentId, deletedAt: null },
+      select: {
+        id: true,
+        courseId: true,
+        course: { select: { kind: true } },
+        certificate: { select: { id: true } },
+        bootcampFeedback: { select: { createdAt: true } },
+      },
+    });
+    if (!enrollment) throw new NotFoundException('التسجيل غير موجود');
+    if (enrollment.course.kind !== 'BOOTCAMP')
+      throw new BadRequestException('الاستبيان خاص بالمعسكرات');
+    if (enrollment.bootcampFeedback)
+      return { submitted: true, submittedAt: enrollment.bootcampFeedback.createdAt };
+    if (!enrollment.certificate) {
+      const current = await this.validateEnrollment(enrollment.id, {
+        studentId,
+        courseId: enrollment.courseId,
+      });
+      if (!current.certificateManualPending)
+        await this.assertAutomaticCompletion(current);
+      await this.assertRequiredWorkCompleted(studentId, enrollment.courseId);
+    }
+    try {
+      const created = await this.prisma.bootcampFeedback.create({
+        data: {
+          enrollmentId: enrollment.id,
+          studentId,
+          courseId: enrollment.courseId,
+          overallRating: input.overallRating,
+          hadIssues: input.hadIssues,
+          issuesDetails: input.issuesDetails,
+          improvementSuggestions: input.improvementSuggestions,
+          skillsImpact: input.skillsImpact,
+          etraSuggestions: input.etraSuggestions,
+        },
+        select: { createdAt: true },
+      });
+      return { submitted: true, submittedAt: created.createdAt };
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const prior = await this.prisma.bootcampFeedback.findUnique({
+          where: { enrollmentId: enrollment.id },
+          select: { createdAt: true },
+        });
+        if (prior) return { submitted: true, submittedAt: prior.createdAt };
+      }
+      throw error;
+    }
+  }
+
+  /** حارس الاستلام: شهادة المعسكر لا تُستلم قبل استبيان الختام. */
+  private async assertFeedbackSubmitted(enrollmentId: string, courseId: string) {
+    const course = await this.prisma.course.findUnique({
+      where: { id: courseId },
+      select: { kind: true },
+    });
+    if (course?.kind !== 'BOOTCAMP') return;
+    const feedback = await this.prisma.bootcampFeedback.findUnique({
+      where: { enrollmentId },
+      select: { id: true },
+    });
+    if (!feedback)
+      throw new CertificateEligibilityError(
+        'أكمل استبيان ختام المعسكر قبل استلام الشهادة',
+      );
+  }
+
+  /** ردود الاستبيان للأدمن: أحدث ٢٠٠ مع ملخّص محسوب على كل ردود النطاق. */
+  async listFeedbackForAdmin(courseId?: string) {
+    const where = courseId ? { courseId } : {};
+    const [responses, all] = await Promise.all([
+      this.prisma.bootcampFeedback.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+        include: {
+          course: { select: { id: true, title: true } },
+          student: { select: { fullName: true, email: true } },
+        },
+      }),
+      this.prisma.bootcampFeedback.findMany({
+        where,
+        select: { overallRating: true, hadIssues: true, skillsImpact: true },
+      }),
+    ]);
+    return { summary: summarizeBootcampFeedback(all), responses };
   }
 
   listAllForAdmin() {

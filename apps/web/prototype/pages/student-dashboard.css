@@ -1597,3 +1597,5 @@
     grid-column: 1 / -1;
   }
 }
+
+.student-certificate-claim__thanks { margin: 0; padding: 10px 14px; border-radius: 10px; color: #1f6b3a; background: #e9f7ee; border: 1px solid #bfe3cb; }

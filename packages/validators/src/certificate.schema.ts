@@ -89,3 +89,40 @@ export const certificateClaimSchema = z.object({
   studentName: certificateStudentNameSchema,
   confirmed: z.literal(true),
 });
+
+/**
+ * استبيان ختام المعسكر — يُرسل مرة واحدة قبل استلام الشهادة.
+ *
+ * النصوص الحرّة تُقصّ وتُطوى مسافاتها، والفارغ منها يصير `null` لا `''`:
+ * فلا يُحسب «اقتراحٌ» من مسافات. وتفاصيل المشكلة شرطها نفسُ الجواب: إلزامية
+ * مع «نعم» ومحذوفة مع «لا»، فلا يبقى وصفُ مشكلةٍ لطالبٍ قال إنه لم يواجه شيئاً.
+ */
+const feedbackText = (max: number) =>
+  z
+    .string()
+    .max(max * 2)
+    .transform((value) => value.normalize('NFC').replace(/[\t ]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim())
+    .pipe(z.string().max(max, `النص أطول من ${max} حرف`))
+    .nullish()
+    .transform((value) => (value ? value : null));
+
+export const BOOTCAMP_SKILLS_IMPACT = ['FULLY', 'PARTIALLY', 'NOT_REALLY'] as const;
+
+export const bootcampFeedbackSchema = z
+  .object({
+    enrollmentId: z.string().uuid(),
+    overallRating: z.number().int().min(1, 'اختر تقييماً من ١ إلى ٥').max(5, 'اختر تقييماً من ١ إلى ٥'),
+    hadIssues: z.boolean({ error: 'أجب عن سؤال الصعوبات' }),
+    issuesDetails: feedbackText(1000),
+    improvementSuggestions: feedbackText(2000),
+    skillsImpact: z.enum(BOOTCAMP_SKILLS_IMPACT, { error: 'اختر مدى إسهام المعسكر في مهاراتك' }),
+    etraSuggestions: feedbackText(2000),
+  })
+  .superRefine((value, ctx) => {
+    if (value.hadIssues && !value.issuesDetails)
+      ctx.addIssue({ code: 'custom', path: ['issuesDetails'], message: 'وضّح الصعوبات التي واجهتك باختصار' });
+  })
+  .transform((value) => ({ ...value, issuesDetails: value.hadIssues ? value.issuesDetails : null }));
+
+export type BootcampFeedbackInput = z.input<typeof bootcampFeedbackSchema>;
+export type BootcampFeedback = z.output<typeof bootcampFeedbackSchema>;

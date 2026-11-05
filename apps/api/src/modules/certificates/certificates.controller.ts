@@ -20,6 +20,7 @@ import { ROLES, BRAND } from '@etra/constants';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { MAX_CERTIFICATE_PDF_BYTES } from './certificate-attachment';
 import {
+  bootcampFeedbackSchema,
   certificateClaimSchema,
   issueCertificateSchema,
 } from '@etra/validators';
@@ -33,6 +34,7 @@ import { certificateDocumentCsp } from './certificate-document';
 import { CertificatesService } from './certificates.service';
 
 class ClaimCertificateDto extends createZodDto(certificateClaimSchema) {}
+class BootcampFeedbackDto extends createZodDto(bootcampFeedbackSchema) {}
 class IssueCertificateDto extends createZodDto(issueCertificateSchema) {}
 class CertificateTemplateDto extends createZodDto(
   upsertCertificateTemplateSchema,
@@ -62,6 +64,22 @@ export class CertificatesController {
   @Post('claim')
   claim(@CurrentUser('id') userId: string, @Body() dto: ClaimCertificateDto) {
     return this.certificates.claim(userId, dto);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.STUDENT)
+  @Post('feedback')
+  feedback(@CurrentUser('id') userId: string, @Body() dto: BootcampFeedbackDto) {
+    return this.certificates.submitFeedback(userId, dto);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get('admin/feedback')
+  adminFeedback(
+    @Query('courseId', new ParseUUIDPipe({ optional: true })) courseId?: string,
+  ) {
+    return this.certificates.listFeedbackForAdmin(courseId);
   }
 
   @ApiBearerAuth()
