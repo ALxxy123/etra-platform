@@ -11,6 +11,8 @@ import { StudentWalletPolicyService } from './student-wallet-policy.service';
 import { StudentWalletReportsService } from './student-wallet-reports.service';
 import { ADJUSTMENT_KINDS } from './student-wallet.types';
 import { StudentWalletGrantsService } from './student-wallet-grants.service';
+import { CashbackCatalogService } from './cashback-catalog.service';
+import { Public } from '../../common/decorators/public.decorator';
 
 const historySchema = z.object({ cursor: z.string().max(100).optional(), limit: z.coerce.number().int().min(1).max(50).optional(), type: z.string().max(50).optional(), from: z.iso.datetime().optional(), to: z.iso.datetime().optional(), q: z.string().trim().max(100).optional() }).strict();
 const adjustmentSchema = z.object({ userId: z.uuid(), amountMinor: z.string().regex(/^[1-9]\d{0,11}$/), direction: z.enum(['CREDIT', 'DEBIT']), category: z.enum(['PROMOTIONAL', 'COMPENSATION', 'REFUND']), kind: z.enum(ADJUSTMENT_KINDS), reason: z.string().trim().min(5).max(500), reference: z.string().trim().min(1).max(180) }).strict();
@@ -29,7 +31,18 @@ const uuid = (value: string) => parse(z.uuid(), value);
 @Controller('student-wallet')
 export class StudentWalletController {
   constructor(private readonly wallet: StudentWalletService, private readonly policies: StudentWalletPolicyService,
-    private readonly reportsCentre: StudentWalletReportsService, private readonly grants: StudentWalletGrantsService) {}
+    private readonly reportsCentre: StudentWalletReportsService, private readonly grants: StudentWalletGrantsService,
+    private readonly cashback: CashbackCatalogService) {}
+
+  /** عروض الكاش باك لقائمة المعسكرات كما يراها زائر بلا حساب. */
+  @Public()
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Get('cashback/catalog')
+  cashbackCatalog() { return this.cashback.catalog(null); }
+
+  /** العروض نفسها لصاحب الحساب: تشمله أثناء الإطلاق التدريجي إن كان في قائمة الاختبار. */
+  @Get('cashback/catalog/me')
+  cashbackCatalogMine(@CurrentUser('id') userId: string) { return this.cashback.catalog(userId); }
 
   @Get('admin/reports/liabilities')
   @Permissions(PERMISSIONS.WALLET_REPORTS)

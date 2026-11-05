@@ -6,6 +6,7 @@ import { bootcampCover } from '../../lib/bootcampMedia'
 import { bootcampPricing } from '../../lib/bootcampPricing'
 import { bootcampBadge, type Bootcamp } from '../../lib/bootcamps'
 import { formatArNumber } from '../../lib/formatAr'
+import { formatCashbackRate, type CashbackCatalogOffer } from '../../lib/cashbackCatalog'
 import './CampCard.css'
 
 export type CampCardProps = {
@@ -25,6 +26,8 @@ export type CampCardProps = {
   onFocus?: () => void
   onBlur?: FocusEventHandler<HTMLElement>
   onCardClick?: MouseEventHandler<HTMLElement>
+  /** عرض الكاش باك من الخادم لهذا المعسكر، أو `null` حين لا عرض. */
+  cashback?: CashbackCatalogOffer | null
 }
 
 /**
@@ -52,6 +55,7 @@ export function CampCard({
   onFocus,
   onBlur,
   onCardClick,
+  cashback = null,
 }: CampCardProps) {
   const { course } = bootcamp
   const cover = bootcampCover(bootcamp)
@@ -101,6 +105,25 @@ export function CampCard({
         {bootcamp.seatsLeft !== null && bootcamp.seatsLeft <= 5 ? (
           <p className="camp-card__scarcity">
             باقي {formatArNumber(bootcamp.seatsLeft)} مقاعد
+          </p>
+        ) : null}
+
+        {/*
+          الكاش باك للمدفوع وحده، وبصيغة «حتى»: المبلغ على سعر القائمة، والكوبون
+          أو خصم الطالب ينقصانه. المبلغ الدقيق في صفحة المعسكر قبل الدفع.
+        */}
+        {cashback && pricing.kind === 'paid' ? (
+          <p className="camp-card__cashback">
+            <span className="camp-card__cashback-rate">
+              <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                <path d="M4 10a6 6 0 1 0 1.76-4.24M4 3.5v3h3" />
+              </svg>
+              كاش باك {formatCashbackRate(cashback.rateBps)}
+            </span>
+            <span className="camp-card__cashback-amount">
+              يرجع لمحفظتك حتى{' '}
+              <SaudiRiyalAmount amount={Number(cashback.maxAwardMinor) / 100} fractionDigits={0} />
+            </span>
           </p>
         ) : null}
 

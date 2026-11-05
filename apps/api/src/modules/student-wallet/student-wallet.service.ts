@@ -63,6 +63,14 @@ export class StudentWalletService {
     return this.capabilitiesFromValues(userId, values);
   }
 
+  /**
+   * What a visitor without an account would get: the stored switches while the launch is
+   * general, and nothing while an allowlist restricts the rollout (no visitor is on it).
+   */
+  async anonymousCapabilities(tx: WalletTx = this.prisma) {
+    return this.capabilities('', tx);
+  }
+
   /** Students who can currently see their wallet; one settings read for the whole batch. */
   async visibleUserIds(userIds: string[]) {
     const rows = await this.prisma.setting.findMany({ where: { key: { startsWith: 'studentWallet.' } } });
