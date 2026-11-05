@@ -466,6 +466,10 @@ describeE2E('مسار التعلّم (e2e)', () => {
       where: { courseId },
     });
     expect(await prisma.certificate.count({ where: { courseId } })).toBe(0);
+    // شهادة المعسكر تُستلم بعد استبيان الختام (1.63.0)، كما يفعل الطالب.
+    await asStudent(http().post('/api/certificates/feedback'))
+      .send({ enrollmentId: enrollment.id, overallRating: 4, hadIssues: false, skillsImpact: 'PARTIALLY' })
+      .expect(201);
     await asStudent(http().post('/api/certificates/claim'))
       .send({
         enrollmentId: enrollment.id,

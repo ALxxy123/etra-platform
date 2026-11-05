@@ -126,6 +126,14 @@ suite("certificate lifecycle through HTTP and PostgreSQL", () => {
       studentName,
       confirmed: true,
     });
+  /** استبيان ختام المعسكر — شرط استلام شهادة المعسكر كما يفعل الطالب الحقيقي. */
+  const feedback = (enrollmentId: string, token = studentToken) =>
+    authorized(http().post("/api/certificates/feedback"), token).send({
+      enrollmentId,
+      overallRating: 5,
+      hadIssues: false,
+      skillsImpact: "FULLY",
+    });
   const project = (courseId: string) =>
     db.assignment.create({
       data: {
@@ -201,7 +209,14 @@ suite("certificate lifecycle through HTTP and PostgreSQL", () => {
     ).toBeNull();
     await claim(f.enrollment.id).expect(400);
     await review(id, true).expect(200);
+    // معسكرٌ مكتمل لا تُستلم شهادته قبل استبيان الختام (1.63.0).
+    const gated = await claim(f.enrollment.id).expect(400);
+    expect(JSON.stringify(gated.body)).toContain("استبيان ختام المعسكر");
+    expect(await certificateFor(f.enrollment.id)).toBeNull();
+    await feedback(f.enrollment.id).expect(201);
     await claim(f.enrollment.id).expect(201);
+    const stored = await db.bootcampFeedback.findUniqueOrThrow({ where: { enrollmentId: f.enrollment.id } });
+    expect(stored).toMatchObject({ overallRating: 5, hadIssues: false, issuesDetails: null, skillsImpact: "FULLY" });
   });
 
   it("validates confirmation, claims exactly once concurrently and freezes certificate identity", async () => {
@@ -216,6 +231,7 @@ suite("certificate lifecycle through HTTP and PostgreSQL", () => {
       })
       .expect(400);
     expect(await certificateFor(f.enrollment.id)).toBeNull();
+    await feedback(f.enrollment.id).expect(201);
     const responses = await Promise.all(
       Array.from({ length: 4 }, () =>
         claim(f.enrollment.id, "  أحمد   محمد  "),
@@ -361,6 +377,7 @@ suite("certificate lifecycle through HTTP and PostgreSQL", () => {
     const id = await submit(assignment.id);
     await review(id, true, outsiderToken).expect(403);
     await review(id, true).expect(200);
+    await feedback(f.enrollment.id).expect(201);
     await claim(f.enrollment.id).expect(201);
   });
 
@@ -410,6 +427,7 @@ suite("certificate lifecycle through HTTP and PostgreSQL", () => {
     expect(JSON.stringify(publicEnrollments)).not.toContain(
       "certificatePendingUploadedById",
     );
+    await feedback(f.enrollment.id).expect(201);
     await claim(f.enrollment.id).expect(201);
     const cert = (await certificateFor(f.enrollment.id))!;
     expect(cert.source).toBe("ATTACHED");
@@ -468,6 +486,7 @@ suite("certificate lifecycle through HTTP and PostgreSQL", () => {
         .expect(201);
     expect((await eligibility(enrollment.id))?.status).toBe("READY");
     expect(await certificateFor(enrollment.id)).toBeNull();
+    await feedback(enrollment.id).expect(201);
     await claim(enrollment.id, "Recorded Graduate").expect(201);
     expect(
       (await db.enrollment.findUniqueOrThrow({ where: { id: enrollment.id } }))
