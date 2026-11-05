@@ -446,6 +446,7 @@ export function AdminBootcamps() {
                     label="السعر (ريال)"
                     type="number"
                     min={0}
+                    step="0.01"
                     value={form.price}
                     onChange={(e) => set({ price: e.target.value })}
                     hint="صفر = معسكر مجاني"
@@ -455,6 +456,7 @@ export function AdminBootcamps() {
                     label="السعر قبل الخصم"
                     type="number"
                     min={0}
+                    step="0.01"
                     value={form.compareAtPrice}
                     onChange={(e) => set({ compareAtPrice: e.target.value })}
                     hint="اختياري — يظهر مشطوباً"

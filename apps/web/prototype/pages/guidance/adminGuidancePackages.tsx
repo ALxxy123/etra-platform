@@ -352,7 +352,7 @@ function VersionEditor({
       ) : null}
       <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: 'grid', gap: 16 }}>
       <div className="guidance-admin__grid">
-        <InputField id="ver-price" label="السعر الأساسي (ريال)" type="number" min={1} value={price} onChange={(e) => setPrice(e.target.value)} />
+        <InputField id="ver-price" label="السعر الأساسي (ريال)" type="number" min={1} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
         <SelectField id="ver-billing" label="دورة الاشتراك" value={billingModel} onChange={(e) => setBillingModel(e.target.value as GuidanceBillingModel)}>
           <option value="MONTHLY">شهري</option>
           <option value="LEGACY_FIXED_TERM">مدة ثابتة — عقد سابق</option>

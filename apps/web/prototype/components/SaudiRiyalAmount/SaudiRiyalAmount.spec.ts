@@ -100,3 +100,12 @@ it("أسعار المنتجات وحدها تطلب «مجاناً» — لا أ
     expect(source, path).not.toContain("freeLabel");
   }
 });
+
+it("shows halalas on a whole-riyal price slot instead of rounding the price up", () => {
+  const markup = renderToStaticMarkup(createElement(SaudiRiyalAmount, { amount: 299.5, fractionDigits: 0 }));
+  expect(markup).toContain("٢٩٩٫٥٠");
+  expect(markup).not.toContain("٣٠٠");
+  const whole = renderToStaticMarkup(createElement(SaudiRiyalAmount, { amount: 300, fractionDigits: 0 }));
+  expect(whole).toContain("٣٠٠<");
+  expect(whole).not.toContain("٣٠٠٫٠٠");
+});
