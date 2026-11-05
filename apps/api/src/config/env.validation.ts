@@ -307,6 +307,21 @@ export function validateEnv(config: Record<string, unknown>): Env {
    * `test` إلا مع `NODE_ENV=development` أو `test` صريحاً، فيسقط الغياب والفراغ
    * والإنتاج بلا متغيّر استثناء. التفعيل المراقَب مرحلة لاحقة منفصلة.
    */
+  /*
+   * البوابة الوهمية تؤكّد الدفع بلا تحصيل، والمخطط يملأ الغائب بـ`development`
+   * و`mock` معاً — فبيئةٌ نُشرت وضاع منها المتغيّران كانت ستُقلع وتبيع
+   * المعسكرات مجاناً بلا أي إنذار. القاعدة كوضع تجربة المساعد أدناه: لا تُقبل
+   * الوهمية إلا مع `NODE_ENV` معلنٍ صراحةً للتطوير أو الاختبار.
+   */
+  if (parsed.data.PAYMENT_GATEWAY === 'mock') {
+    const declared = config.NODE_ENV;
+    if (declared !== 'development' && declared !== 'test') {
+      throw new Error(
+        '❌ Invalid environment variables:\nPAYMENT_GATEWAY=mock requires NODE_ENV to be explicitly "development" or "test"',
+      );
+    }
+  }
+
   if (parsed.data.AI_SUPPORT_MODE === 'test') {
     const declared = config.NODE_ENV;
     if (declared !== 'development' && declared !== 'test') {

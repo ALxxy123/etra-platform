@@ -26,8 +26,11 @@ test('admin attaches one PDF to selected enrollment and deletion does not restor
   })
   await page.goto(`/admin/bootcamps/${COURSE_ID}/certificate-template`)
   await expect(page.getByRole('button', { name: 'حفظ القالب', exact: true })).toBeVisible()
-  page.once('dialog', dialog => dialog.accept())
   await page.getByRole('button', { name: 'حذف القالب', exact: true }).click()
+  // التأكيد نافذة المنصة لا نافذة المتصفح: تُقرأ رسالتها ويُضغط زرّها.
+  const confirm = page.getByRole('alertdialog', { name: 'تأكيد الإجراء' })
+  await expect(confirm).toContainText('حذف قالب هذا المعسكر؟')
+  await confirm.getByRole('button', { name: 'نعم، متابعة' }).click()
   await expect(page.getByText('قالب إترا الافتراضي فعّال لهذا المعسكر.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'حفظ القالب', exact: true })).toHaveCount(0)
   await page.getByRole('combobox', { name: 'الطالب', exact: true }).selectOption('enrollment-1')

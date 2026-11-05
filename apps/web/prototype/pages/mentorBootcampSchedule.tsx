@@ -31,6 +31,7 @@ import { formatArNumber } from '../lib/formatAr'
 import { useLiveAvailability } from '../lib/liveClassroom'
 import { useBackendResource } from '../lib/useBackendResource'
 import './mentor-bootcamp-schedule.css'
+import { confirmDialog } from '../components/ConfirmDialog/ConfirmDialog'
 
 /**
  * «جداول معسكراتي» — المرشد يرسم جدول معسكر البث كاملاً في ثلاث خطوات:
@@ -543,7 +544,7 @@ function PublishedSession({
   }
 
   async function cancel() {
-    if (!window.confirm(`إلغاء «${session.title}» وإشعار المشتركين؟`)) return
+    if (!(await confirmDialog(`إلغاء «${session.title}» وإشعار المشتركين؟`))) return
     setBusy(true)
     try {
       await backendDelete(`/sessions/${session.id}`)

@@ -1,0 +1,33 @@
+.etra-confirm {
+  width: min(92vw, 440px);
+  padding: 0;
+  border: 1px solid var(--border-default, #e6e0f0);
+  border-radius: 16px;
+  background: var(--bg-card, #fff);
+  color: var(--text-primary, #1d1630);
+  box-shadow: 0 24px 64px rgba(20, 12, 40, 0.22);
+}
+.etra-confirm::backdrop { background: rgba(20, 14, 32, 0.45); }
+.etra-confirm__body { display: grid; gap: 14px; padding: 22px; }
+.etra-confirm__title { margin: 0; font-size: 18px; font-weight: 700; }
+.etra-confirm__message { margin: 0; line-height: 1.8; color: var(--text-secondary, #4a4458); white-space: pre-line; overflow-wrap: anywhere; }
+.etra-confirm__field { display: grid; gap: 6px; }
+.etra-confirm__field textarea {
+  width: 100%;
+  padding: 10px 12px;
+  font: inherit;
+  line-height: 1.7;
+  resize: vertical;
+  border: 1px solid var(--border-strong, #c9bedc);
+  border-radius: 10px;
+  background: var(--bg-input, #fff);
+  color: inherit;
+}
+.etra-confirm__field textarea:focus { outline: none; border-color: var(--border-focus, var(--color-primary, #5b2bb5)); }
+.etra-confirm__field textarea[aria-invalid='true'] { border-color: var(--color-error, #c62828); }
+.etra-confirm__error { margin: 0; font-size: 14px; color: var(--color-error, #c62828); }
+.etra-confirm__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+@media (max-width: 420px) {
+  .etra-confirm__actions { flex-direction: column-reverse; }
+  .etra-confirm__actions .etra-btn { width: 100%; }
+}

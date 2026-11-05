@@ -21,6 +21,7 @@ import {
 } from '../../lib/guidanceQuestionsAdmin'
 import { useBackendResource } from '../../lib/useBackendResource'
 import './admin-guidance.css'
+import { promptDialog } from '../../components/ConfirmDialog/ConfirmDialog'
 
 /**
  * بنك أسئلة التقييم. السؤال الذي عُرض في محاولة لا يُعدَّل — يُؤرشف ويُنشأ
@@ -95,7 +96,7 @@ export function AdminGuidanceQuestions({ scope, embedded = false }: { scope?: { 
   }
 
   async function archive(row: AdminQuestion) {
-    const reason = window.prompt('سبب الأرشفة؟ (المحاولات القائمة تحتفظ بنسختها)')
+    const reason = (await promptDialog('سبب الأرشفة؟ (المحاولات القائمة تحتفظ بنسختها)'))
     if (!reason?.trim()) return
     setBusy(true)
     setError(null)

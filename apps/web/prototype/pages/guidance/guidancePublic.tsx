@@ -39,6 +39,7 @@ import {
 } from '../../lib/guidanceIntro'
 import { useBackendResource } from '../../lib/useBackendResource'
 import './guidance-public.css'
+import { confirmDialog } from '../../components/ConfirmDialog/ConfirmDialog'
 
 /**
  * رحلة «إرشاد إترا» قبل الشراء (§05، §06): التعريف ← البداية ← التقييم ← التقرير
@@ -647,7 +648,7 @@ function IntroBooking() {
   }
 
   async function cancel(id: string) {
-    if (!window.confirm('إلغاء الجلسة؟')) return
+    if (!(await confirmDialog('إلغاء الجلسة؟'))) return
     setBusy(true)
     setError(null)
     try {

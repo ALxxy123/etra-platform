@@ -16,6 +16,7 @@ import {
 } from "../lib/backendClient";
 import { formatArNumber } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
+import { confirmDialog } from '../components/ConfirmDialog/ConfirmDialog';
 
 type AdminCoupon = {
   id: string;
@@ -162,12 +163,12 @@ export function AdminCoupons() {
     );
   }
 
-  function removeCoupon(coupon: AdminCoupon) {
+  async function removeCoupon(coupon: AdminCoupon) {
     const used = coupon.redemptionCount > 0;
     const question = used
       ? `الكوبون «${coupon.code}» استُخدم ${coupon.redemptionCount} مرة، فسيُعطَّل بدل حذفه حفاظاً على السجل المالي. متابعة؟`
       : `حذف الكوبون «${coupon.code}»؟`;
-    if (!window.confirm(question)) return;
+    if (!(await confirmDialog(question))) return;
     void run(coupon.id, async () => {
       const result = await backendDelete<{
         deleted: boolean;

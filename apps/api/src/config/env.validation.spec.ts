@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { validateEnv } from './env.validation';
 
 const base = {
+  // بيئة تطوير محلية كما في `.env.example`: البوابة الوهمية تتطلب إعلانها صراحة.
+  NODE_ENV: 'development',
   DATABASE_URL: 'postgresql://app:secret@localhost:5432/etra',
   JWT_ACCESS_SECRET: 'a-production-grade-secret',
 };
@@ -184,5 +186,23 @@ describe('validateEnv — عزل معاينة الإرشاد', () => {
         GUIDANCE_PREVIEW: 'true',
       }),
     ).toThrow(/DATABASE_URL host/);
+  });
+});
+
+describe('validateEnv — البوابة الوهمية لا تُقلع بلا بيئة تطوير معلنة', () => {
+  const { NODE_ENV: _omit, ...undeclared } = base;
+
+  it('يرفض الوهمية حين يغيب NODE_ENV (الافتراضي development لا يكفي)', () => {
+    expect(() => validateEnv(undeclared)).toThrow(/PAYMENT_GATEWAY=mock requires NODE_ENV/);
+    expect(() => validateEnv({ ...undeclared, PAYMENT_GATEWAY: 'mock' })).toThrow(/PAYMENT_GATEWAY=mock requires NODE_ENV/);
+    expect(() => validateEnv({ ...undeclared, NODE_ENV: '' })).toThrow();
+  });
+
+  it.each(['development', 'test'])('يقبل الوهمية مع NODE_ENV=%s صريحاً', (NODE_ENV) => {
+    expect(validateEnv({ ...undeclared, NODE_ENV }).PAYMENT_GATEWAY).toBe('mock');
+  });
+
+  it('لا يمسّ بوابة حقيقية بلا NODE_ENV', () => {
+    expect(validateEnv({ ...undeclared, PAYMENT_GATEWAY: 'moyasar' }).PAYMENT_GATEWAY).toBe('moyasar');
   });
 });

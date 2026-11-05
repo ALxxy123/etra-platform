@@ -910,6 +910,7 @@ export class CertificatesService {
 
   async reconcile(studentId?: string, courseId?: string) {
     let cursor: string | undefined;
+    const now = new Date();
     // Keyset batches ensure an ineligible enrollment never starves later students.
     do {
       const candidates = await this.prisma.enrollment.findMany({
@@ -920,6 +921,7 @@ export class CertificatesService {
           status: { in: ['ACTIVE', 'COMPLETED'] },
           certificate: null,
           course: { deletedAt: null, hasCertificate: true },
+          ...reconcilableWhere(now),
         },
         orderBy: { id: 'asc' },
         take: 100,
@@ -1106,10 +1108,15 @@ export class CertificatesService {
       );
   }
 
-  /** ردود الاستبيان للأدمن: أحدث ٢٠٠ مع ملخّص محسوب على كل ردود النطاق. */
+  /**
+   * ردود الاستبيان للأدمن: أحدث ٢٠٠ مع ملخّص محسوب على كل ردود النطاق.
+   *
+   * `courses` كل معسكر له ردٌّ واحد على الأقل، بلا ترشيح: قائمة الاختيار تُبنى
+   * منها لا من الردود المعروضة، وإلا غاب عنها معسكرٌ ردوده أقدم من آخر ٢٠٠.
+   */
   async listFeedbackForAdmin(courseId?: string) {
     const where = courseId ? { courseId } : {};
-    const [responses, all] = await Promise.all([
+    const [responses, all, courses] = await Promise.all([
       this.prisma.bootcampFeedback.findMany({
         where,
         orderBy: { createdAt: 'desc' },
@@ -1123,8 +1130,13 @@ export class CertificatesService {
         where,
         select: { overallRating: true, hadIssues: true, skillsImpact: true },
       }),
+      this.prisma.course.findMany({
+        where: { bootcampFeedback: { some: {} } },
+        select: { id: true, title: true },
+        orderBy: { title: 'asc' },
+      }),
     ]);
-    return { summary: summarizeBootcampFeedback(all), responses };
+    return { summary: summarizeBootcampFeedback(all), responses, courses };
   }
 
   listAllForAdmin() {
@@ -1399,4 +1411,38 @@ export class CertificatesService {
     }
     return `ETRA-${year}-${Date.now().toString(36).toUpperCase()}`;
   }
+}
+
+/**
+ * ما لا يمكن أن يتقدّم في هذه الجولة يُستبعد في الاستعلام نفسه.
+ *
+ * كانت الجولة (كل دقيقة) تمرّ على **كل** تسجيل نشط بلا شهادة وتنفّذ لكل واحد
+ * ٣–٥ استعلامات لتكتشف أن معظمها لم يكتمل. شرطان يستبعدان أكثرها بلا أن يفوت
+ * مؤهّلاً — وكلاهما مرآة لما ترفضه `generate` نفسها:
+ *
+ * 1. معسكر مباشر أو هجين لم يحِن موعد نهايته: `assertAutomaticCompletion`
+ *    ترفضه قبل أي شيء آخر. الإصدار اليدوي المعلّق مستثنى لأنه لا يمرّ بها.
+ * 2. تسجيلٌ أُبلغ صاحبه بالجاهزية ولم يؤكد اسمه: لا تصدر شهادة بلا الاسم، و
+ *    `notifyReady` لا تُعيد الإبلاغ — فالجولة لا تملك ما تفعله له حتى يعود هو.
+ */
+export function reconcilableWhere(now: Date): Prisma.EnrollmentWhereInput {
+  return {
+    AND: [
+      {
+        OR: [
+          { certificateManualPending: true },
+          { course: { kind: { not: 'BOOTCAMP' } } },
+          { course: { deliveryMode: 'RECORDED' } },
+          { course: { endsAt: { lte: now } } },
+        ],
+      },
+      {
+        OR: [
+          { certificateReadyNotifiedAt: null },
+          { certificateConfirmedName: { not: null } },
+          { certificateManualPending: true },
+        ],
+      },
+    ],
+  };
 }

@@ -39,6 +39,7 @@ import { EvidenceChecks } from './GuidanceEvidence'
 import { AdminGuidanceQuestions } from './adminGuidanceQuestions'
 import { GuidanceContentAssets } from './GuidanceContentAssets'
 import './admin-guidance.css'
+import { confirmDialog } from '../../components/ConfirmDialog/ConfirmDialog'
 
 type Content = GuidanceVersionContent
 type Milestone = Content['milestones'][number]
@@ -617,8 +618,8 @@ function Editor({
                 <Button
                   size="sm"
                   variant="danger"
-                  onClick={() => {
-                    if (window.confirm(`حذف المرحلة «${m.title || m.key}» وتحدياتها؟`)) {
+                  onClick={async () => {
+                    if ((await confirmDialog(`حذف المرحلة «${m.title || m.key}» وتحدياتها؟`))) {
                       update((c) => ({ ...c, milestones: c.milestones.filter((_, i) => i !== index) }))
                     }
                   }}

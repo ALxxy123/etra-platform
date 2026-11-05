@@ -31,6 +31,7 @@ import { useBackendResource } from '../../lib/useBackendResource'
 import { EvidenceChecks, EvidenceForm } from './GuidanceEvidence'
 import { AppealForm, Attempt, RubricScoring, Section, Steps, useAction } from './GuidanceReviewParts'
 import './admin-guidance.css'
+import { confirmDialog } from '../../components/ConfirmDialog/ConfirmDialog'
 
 /**
  * المشروع النهائي والدفاع (§20). المرشد يسند سيناريو المشروع ويراجعه بالـRubric، والطالب
@@ -194,8 +195,8 @@ export function StudentGuidanceProjectPage() {
                       setNote={setNote}
                       busy={busy}
                       submitLabel={stage === 'design' ? 'سلّم التصميم' : 'سلّم المشروع'}
-                      onSubmit={() => {
-                        if (stage === 'build' && actions.nextUsesCycle && !window.confirm('إعادة التسليم تستهلك دورة من باقتك ولا تُستردّ. متابعة؟')) return
+                      onSubmit={async () => {
+                        if (stage === 'build' && actions.nextUsesCycle && !(await confirmDialog('إعادة التسليم تستهلك دورة من باقتك ولا تُستردّ. متابعة؟'))) return
                         void act(async () => {
                           await backendPost(`${api}/${stage === 'design' ? 'design' : 'submissions'}`, {
                             evidence: evidencePayload(rows),
@@ -479,8 +480,8 @@ function StaffProjectPage({ role }: { role: 'MENTOR' | 'ADMIN' }) {
                           <Button
                             variant="secondary"
                             disabled={busy}
-                            onClick={() => {
-                              if (!window.confirm('تُضاف دورة إعادة تسليم إلى رصيد الطالب. متابعة؟')) return
+                            onClick={async () => {
+                              if (!(await confirmDialog('تُضاف دورة إعادة تسليم إلى رصيد الطالب. متابعة؟'))) return
                               void act(async () => {
                                 await backendPost(`/guidance/admin/projects/${project.id}/grant-cycle`, { reason: grantReason })
                                 setGrantReason('')

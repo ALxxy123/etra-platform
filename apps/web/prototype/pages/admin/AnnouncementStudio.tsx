@@ -58,6 +58,7 @@ import {
   type AnnouncementDraft,
 } from "./announcementStudioModel";
 import "./announcement-studio.css";
+import { confirmDialog } from '../../components/ConfirmDialog/ConfirmDialog';
 
 /**
  * استوديو الإعلانات والحملات البريدية.
@@ -369,12 +370,12 @@ function AnnouncementList({
                     "تعذّر إلغاء الجدولة.",
                   )
                 }
-                onRemove={() => {
+                onRemove={async () => {
                   const warning =
                     stateOf(row) === "SENDING"
                       ? "الحملة تُرسَل الآن — الحذف يوقف ما لم يُرسل بعد. متابعة؟"
                       : "حذف هذا الإعلان نهائياً؟";
-                  if (!window.confirm(warning)) return;
+                  if (!(await confirmDialog(warning))) return;
                   void act(
                     row.id,
                     () => backendDelete(`/announcements/admin/${row.id}`),
@@ -643,7 +644,7 @@ function AnnouncementEditor({
   async function back() {
     if (!readOnly && (dirtyRef.current || savingRef.current)) {
       if (!contentReady(draftRef.current)) {
-        if (!window.confirm("التعديلات غير محفوظة (العنوان والمحتوى مطلوبان). الخروج دون حفظها؟")) return;
+        if (!(await confirmDialog("التعديلات غير محفوظة (العنوان والمحتوى مطلوبان). الخروج دون حفظها؟"))) return;
       } else {
         const saved = await flush();
         // لا نفقد المسودة عند خطأ شبكة، أو تعديلات وصلت أثناء انتظار الحفظ.

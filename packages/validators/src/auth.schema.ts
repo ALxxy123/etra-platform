@@ -2,9 +2,16 @@ import { z } from 'zod';
 import { ROLES } from '@etra/constants';
 
 /** كلمة مرور قوية: 8+ أحرف، حرف كبير وصغير ورقم */
+/**
+ * سقف الطول: كلمة مرور بميغابايت تُجزَّأ بـargon2 عند كل محاولة، فتستهلك
+ * المعالج بلا حدّ. ١٢٨ حرفاً تتّسع لأطول عبارة مرور ولأي مدير كلمات مرور.
+ */
+export const PASSWORD_MAX_LENGTH = 128;
+
 const passwordSchema = z
   .string()
   .min(8, 'كلمة المرور يجب أن تكون 8 أحرف على الأقل')
+  .max(PASSWORD_MAX_LENGTH, `كلمة المرور يجب ألا تتجاوز ${PASSWORD_MAX_LENGTH} حرفاً`)
   .regex(/[A-Z]/, 'يجب أن تحتوي على حرف كبير')
   .regex(/[a-z]/, 'يجب أن تحتوي على حرف صغير')
   .regex(/[0-9]/, 'يجب أن تحتوي على رقم');
@@ -56,7 +63,7 @@ export type ResendOtpInput = z.infer<typeof resendOtpSchema>;
 
 export const loginSchema = z.object({
   email: z.string().email('بريد إلكتروني غير صالح'),
-  password: z.string().min(1, 'كلمة المرور مطلوبة'),
+  password: z.string().min(1, 'كلمة المرور مطلوبة').max(1024, 'بيانات الدخول غير صحيحة'),
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 

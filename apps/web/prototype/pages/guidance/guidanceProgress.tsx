@@ -46,6 +46,7 @@ import { EvidenceForm, EvidenceList } from './GuidanceEvidence'
 import { GuidanceContentAssets } from './GuidanceContentAssets'
 import { AppealForm, Attempt, RubricScoring, ScoreLines, Section, useAction } from './GuidanceReviewParts'
 import './admin-guidance.css'
+import { confirmDialog } from '../../components/ConfirmDialog/ConfirmDialog'
 
 /**
  * مراحل الخطة (§17–§19): الطالب يبدأ المرحلة ويسلّم دليلها ويرى مراجعتها، والمرشد
@@ -731,8 +732,8 @@ export function AdminGuidanceAppealsPage() {
                           <Button
                             variant="primary"
                             disabled={busy || d.decision === ''}
-                            onClick={() => {
-                              if (d.decision === 'OVERTURNED' && !window.confirm('قبول الاعتراض يُجيز المرحلة ويفتح التالية ويسجّل أدلة مهاراتها. متابعة؟')) return
+                            onClick={async () => {
+                              if (d.decision === 'OVERTURNED' && !(await confirmDialog('قبول الاعتراض يُجيز المرحلة ويفتح التالية ويسجّل أدلة مهاراتها. متابعة؟'))) return
                               void act(async () => {
                                 await backendPost(`/guidance/admin/appeals/${a.id}/resolve`, { decision: d.decision, resolution: d.resolution })
                                 return d.decision === 'OVERTURNED' ? 'قُبل الاعتراض واجتاز الطالب المرحلة.' : 'أُبقي التقييم وأُبلغ الطالب.'

@@ -146,3 +146,5 @@
   .bootcamp-feedback__choice { transition: none; }
   .bootcamp-feedback__star:hover svg { transform: none; }
 }
+
+.bootcamp-feedback__restored { font-size: 13px; color: var(--color-success, #1f6b3a); }

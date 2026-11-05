@@ -119,9 +119,11 @@ test('من أرسل الاستبيان سابقاً يذهب مباشرة لتأ
 test('الأدمن يرى ملخّص الآراء وكل رد', async ({ context, page }) => {
   const errors = collectPageErrors(page)
   await signIn(context, 'ADMIN')
-  await mockApi(context, (call) =>
+  const calls = await mockApi(context, (call) =>
     call.path === '/certificates/admin/feedback'
       ? {
+          // «معسكر قديم» ردوده أقدم من المعروضة: القائمة من الخادم تشمله.
+          courses: [{ id: 'c0', title: 'معسكر قديم' }, { id: 'c1', title: 'معسكر تحليل البيانات' }],
           summary: { count: 2, averageRating: 4.5, ratingDistribution: [0, 0, 0, 1, 1], issuesCount: 1, skillsImpact: { FULLY: 1, PARTIALLY: 1, NOT_REALLY: 0 } },
           responses: [
             { id: 'f1', overallRating: 5, hadIssues: false, issuesDetails: null, improvementSuggestions: 'مشاريع أكثر', skillsImpact: 'FULLY', etraSuggestions: null, createdAt: '2026-11-05T10:00:00.000Z', course: { id: 'c1', title: 'معسكر تحليل البيانات' }, student: { fullName: 'سارة أحمد', email: 's@example.test' } },
@@ -135,10 +137,37 @@ test('الأدمن يرى ملخّص الآراء وكل رد', async ({ context
   await expect(page.getByText('٤٫٥ / ٥')).toBeVisible()
   await expect(page.getByText('انقطع البث')).toBeVisible()
   await expect(page.getByRole('option', { name: 'معسكر تحليل البيانات' })).toBeAttached()
+  await expect(page.getByRole('option', { name: 'معسكر قديم' })).toBeAttached()
+  // الترشيح يرسل المعسكر للخادم، والخيارات لا تختفي أثناءه.
+  await page.getByLabel('المعسكر').selectOption('c0')
+  await expect.poll(() => calls.some((call) => call.path === '/certificates/admin/feedback' && call.request.url().includes('courseId=c0'))).toBe(true)
+  await expect(page.getByRole('option', { name: 'معسكر تحليل البيانات' })).toBeAttached()
+  await page.getByLabel('المعسكر').selectOption('')
   await page.getByLabel('من أبلغوا عن صعوبات فقط').check()
   await expect(page.getByText('سارة أحمد')).toHaveCount(0)
   await expect(page.getByText('محمد علي')).toBeVisible()
   await expectNoHorizontalOverflow(page)
   await shot(page, 'feedback-admin')
   expect(errors).toEqual([])
+})
+
+test('إجابات الاستبيان تعود بعد إغلاق النافذة خطأً', async ({ context, page }) => {
+  await signIn(context, 'STUDENT')
+  await mockApi(context, (call) => (call.path === '/certificates/eligibility' ? [readyRow(false)] : undefined))
+  await page.goto('/student/certificates')
+  await page.getByRole('button', { name: 'استلام الشهادة' }).click()
+  const dialog = page.getByRole('dialog', { name: 'استبيان ختام المعسكر' })
+  await dialog.locator('.bootcamp-feedback__star').nth(4).click()
+  const issues = dialog.locator('.bootcamp-feedback__question').nth(1)
+  await issues.locator('.bootcamp-feedback__choice', { hasText: /^لا$/ }).click()
+  await dialog.getByLabel(/هل عندك أي اقتراحات لإترا/).fill('مسودة لا تضيع')
+  // إغلاقٌ غير مقصود (Esc أو نقرة خارج النافذة).
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+
+  await page.getByRole('button', { name: 'استلام الشهادة' }).click()
+  await expect(dialog.getByText('أعدنا إجاباتك السابقة')).toBeVisible()
+  await expect(dialog.getByRole('radio', { name: /٥ من ٥/ })).toBeChecked()
+  await expect(issues.getByRole('radio', { name: 'لا' })).toBeChecked()
+  await expect(dialog.getByLabel(/هل عندك أي اقتراحات لإترا/)).toHaveValue('مسودة لا تضيع')
 })

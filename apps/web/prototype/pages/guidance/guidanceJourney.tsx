@@ -44,6 +44,7 @@ import { Steps } from './GuidanceReviewParts'
 import { StudentSubscriptionActions } from './guidanceSubscriptionActions'
 import { newCheckoutKey, priceLabel, type GuidanceBillingModel, type GuidanceBillingView } from '../../lib/guidancePlans'
 import './admin-guidance.css'
+import { confirmDialog } from '../../components/ConfirmDialog/ConfirmDialog'
 
 /**
  * التحدي الأساسي والخطة (§15–§18). الطالب يسلّم دليله ويرى تقييمه وخطته قبل
@@ -242,10 +243,10 @@ export function StudentGuidancePlanPage() {
                       <Button
                         variant="primary"
                         disabled={busy}
-                        onClick={() => {
+                        onClick={async () => {
                           const first = !j.steps.planApproved
                           const startsTerm = first && !j.startsAt
-                          if (!window.confirm(startsTerm ? 'اعتماد الخطة يبدأ مدة باقتك الآن. متابعة؟' : first ? 'ستعتمد الخطة ضمن فترة وصولك المحددة دون تمديدها. متابعة؟' : 'اعتماد الإصدار الجديد يستبدل خطتك الحالية. متابعة؟')) return
+                          if (!(await confirmDialog(startsTerm ? 'اعتماد الخطة يبدأ مدة باقتك الآن. متابعة؟' : first ? 'ستعتمد الخطة ضمن فترة وصولك المحددة دون تمديدها. متابعة؟' : 'اعتماد الإصدار الجديد يستبدل خطتك الحالية. متابعة؟'))) return
                           void act(async () => {
                             await backendPost(`/guidance/plans/${proposed.id}/approve`, { expectedRevision: proposed.revision })
                             return startsTerm ? 'اعتمدت خطتك وبدأت مدة باقتك. بالتوفيق!' : first ? 'اعتمدت خطتك ضمن فترة وصولك المحددة. بالتوفيق!' : 'اعتمدت الإصدار الجديد من خطتك.'

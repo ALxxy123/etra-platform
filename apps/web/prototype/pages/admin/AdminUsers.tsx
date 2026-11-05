@@ -14,6 +14,7 @@ import { useBackendResource } from "../../lib/useBackendResource";
 import "../admin-tables.css";
 import { AdminEmpty, roleLabel, statusLabel } from "./shared";
 import type { AdminPaginated, AdminUser } from "./shared";
+import { confirmDialog } from '../../components/ConfirmDialog/ConfirmDialog';
 
 const EMPTY_USERS: AdminPaginated<AdminUser> = { items: [], total: 0 };
 
@@ -121,14 +122,14 @@ export function AdminUsers() {
    * عليه صراحةً — على نمط تأكيد الحذف أدناه. والسحب لا يُستأذن: العودة إلى
    * الوضع الأكثر تشدّداً لا تحتاج حارساً.
    */
-  function toggleLoginOtpExempt(user: AdminUser) {
+  async function toggleLoginOtpExempt(user: AdminUser) {
     const exempt = !user.loginOtpExemptAt;
     if (
       exempt &&
-      !window.confirm(
+      !(await confirmDialog(
         `إعفاء «${user.fullName}» من رمز الدخول؟ سيدخل بكلمة مروره وحدها، ` +
           `فمن يعرفها يدخل الحساب. التسجيل الأول يبقى بحاجة إلى رمز.`,
-      )
+      ))
     )
       return;
 
@@ -137,11 +138,11 @@ export function AdminUsers() {
     );
   }
 
-  function removeUser(user: AdminUser) {
+  async function removeUser(user: AdminUser) {
     if (
-      !window.confirm(
+      !(await confirmDialog(
         `حذف المستخدم «${user.fullName}»؟ لا يمكن التراجع بسهولة.`,
-      )
+      ))
     )
       return;
     void run(user.id, () => backendDelete(`/users/${user.id}`));

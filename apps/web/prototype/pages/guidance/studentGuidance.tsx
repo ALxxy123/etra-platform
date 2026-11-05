@@ -20,6 +20,7 @@ import { useBackendResource } from '../../lib/useBackendResource'
 import { EnrollmentNextAction } from './guidanceDashboard'
 import { enrollmentContentAvailable } from '../../lib/guidanceAccessView'
 import './admin-guidance.css'
+import { confirmDialog } from '../../components/ConfirmDialog/ConfirmDialog'
 
 /**
  * «إرشادي» — اشتراكات الطالب في الإرشاد وأرصدة باقته وقائمة انتظاره.
@@ -49,7 +50,7 @@ export function StudentGuidancePage() {
   const [error, setError] = useState<string | null>(null)
 
   async function leaveWaitlist(id: string) {
-    if (!window.confirm('الخروج من قائمة الانتظار؟')) return
+    if (!(await confirmDialog('الخروج من قائمة الانتظار؟'))) return
     setError(null)
     try {
       await backendPost(`/guidance/waitlist/${id}/cancel`, {})

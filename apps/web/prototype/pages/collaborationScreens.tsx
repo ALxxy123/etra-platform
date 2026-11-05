@@ -31,6 +31,7 @@ import {
 import { formatArNumber } from '../lib/formatAr'
 import './student-dashboard.css'
 import './collaboration.css'
+import { confirmDialog } from '../components/ConfirmDialog/ConfirmDialog'
 
 const NO_SESSIONS: LiveSession[] = []
 const NO_SLOTS: ScheduleSlot[] = []
@@ -412,7 +413,7 @@ export function StudentSessionDetail() {
   const data = session.data
 
   async function leave() {
-    if (!id || !window.confirm('هل تريد الانسحاب من هذه الجلسة؟')) return
+    if (!id || !(await confirmDialog('هل تريد الانسحاب من هذه الجلسة؟'))) return
     setBusy(true)
     try {
       await backendDelete(`/sessions/${id}/leave`)

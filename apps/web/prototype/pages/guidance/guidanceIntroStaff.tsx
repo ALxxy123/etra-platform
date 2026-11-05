@@ -27,6 +27,7 @@ import type { BriefView } from '../../lib/guidanceAssessment'
 import { useBackendResource } from '../../lib/useBackendResource'
 import { BriefSummary } from './BriefSummary'
 import './admin-guidance.css'
+import { promptDialog } from '../../components/ConfirmDialog/ConfirmDialog'
 
 /**
  * مواعيد الجلسة التعريفية المجانية للمضيف. المرشد يرى مواعيده وحده، والأدمن
@@ -79,7 +80,7 @@ export function GuidanceIntroStaffPage({ role }: { role: 'mentor' | 'admin' }) {
   }
 
   async function cancelSlot(slot: StaffSlot) {
-    const reason = window.prompt('سبب إلغاء الموعد؟ (حجز الطالب يُلغى بلا أثر عليه)')
+    const reason = (await promptDialog('سبب إلغاء الموعد؟ (حجز الطالب يُلغى بلا أثر عليه)'))
     if (!reason?.trim()) return
     setBusy(true)
     setError(null)

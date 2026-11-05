@@ -26,6 +26,7 @@ import { riyadhDayLabel, riyadhTimeLabel } from '../../lib/guidanceIntro'
 import { useBackendResource } from '../../lib/useBackendResource'
 import { useAction } from './GuidanceReviewParts'
 import './admin-guidance.css'
+import { confirmDialog } from '../../components/ConfirmDialog/ConfirmDialog'
 
 /**
  * أسئلة الطالب لمرشده بمستوى خدمة معلن (§32). الباقة تحدّد عمّ يسأل الطالب ومتى يُجاب،
@@ -250,8 +251,8 @@ export function StudentGuidanceInquiryPage() {
                       <Button
                         variant="ghost"
                         disabled={busy}
-                        onClick={() => {
-                          if (!window.confirm('إغلاق السؤال؟ لا تُضاف إليه رسائل بعدها.')) return
+                        onClick={async () => {
+                          if (!(await confirmDialog('إغلاق السؤال؟ لا تُضاف إليه رسائل بعدها.'))) return
                           void act(async () => {
                             await backendPost(`${api}/close`, {})
                             return 'أُغلق السؤال.'

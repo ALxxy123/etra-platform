@@ -41,6 +41,7 @@ import {
   type EditorPost,
 } from "../mentorBlog";
 import "../blog-workspace.css";
+import { confirmDialog } from '../../components/ConfirmDialog/ConfirmDialog';
 
 /**
  * إدارة المدوّنة: مراجعة مقالات المرشدين، والمقالات كلها، والتصنيفات.
@@ -276,8 +277,8 @@ function AllPosts({ rows, onChanged }: { rows: AdminPost[]; onChanged: () => voi
                       size="sm"
                       variant="ghost"
                       disabled={busy === post.id}
-                      onClick={() => {
-                        if (window.confirm(`إلغاء نشر «${post.title}»؟ يعود مسودة ويختفي من المدونة.`))
+                      onClick={async () => {
+                        if ((await confirmDialog(`إلغاء نشر «${post.title}»؟ يعود مسودة ويختفي من المدونة.`)))
                           void run(post.id, () => backendPatch(`/blog/posts/${post.id}`, { status: "DRAFT" }));
                       }}
                     >
@@ -290,8 +291,8 @@ function AllPosts({ rows, onChanged }: { rows: AdminPost[]; onChanged: () => voi
                   variant="ghost"
                   disabled={busy === post.id}
                   aria-label={`حذف ${post.title}`}
-                  onClick={() => {
-                    if (window.confirm(`حذف المقال «${post.title}»؟`)) void run(post.id, () => backendDelete(`/blog/posts/${post.id}`));
+                  onClick={async () => {
+                    if ((await confirmDialog(`حذف المقال «${post.title}»؟`))) void run(post.id, () => backendDelete(`/blog/posts/${post.id}`));
                   }}
                 >
                   <Trash2 size={14} aria-hidden />
@@ -382,8 +383,8 @@ function Categories() {
                       size="sm"
                       variant="ghost"
                       aria-label={`حذف ${category.name}`}
-                      onClick={() => {
-                        if (window.confirm(`حذف تصنيف «${category.name}»؟ تبقى مقالاته بلا تصنيف.`))
+                      onClick={async () => {
+                        if ((await confirmDialog(`حذف تصنيف «${category.name}»؟ تبقى مقالاته بلا تصنيف.`)))
                           void run(() => backendDelete(`/blog/admin/categories/${category.id}`));
                       }}
                     >

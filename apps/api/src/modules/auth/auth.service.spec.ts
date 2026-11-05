@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { ACADEMIC_EMAIL_MESSAGE } from '@etra/validators';
-import { AcademicEmailNotAllowedException, AuthService } from './auth.service';
+import { AcademicEmailNotAllowedException, AuthService, sameSecret } from './auth.service';
 
 /** بدائل التبعيات الجديدة — هذه الاختبارات لا تفحص مسار الرمز نفسه. */
 const otpStub = () =>
@@ -603,5 +603,55 @@ describe('AuthService.requestPasswordReset', () => {
     await expect(service.requestPasswordReset('u@e.com')).rejects.toBeInstanceOf(
       ServiceUnavailableException,
     );
+  });
+});
+
+describe('AuthService.login — حدّ الفشل لكل حساب', () => {
+  async function serviceWithUser() {
+    const argon2 = await import('argon2');
+    const passwordHash = await argon2.hash('Correct1pass');
+    const user = { id: 'u1', email: 'victim@etra.sa', passwordHash, status: 'ACTIVE', role: 'STUDENT', loginOtpExemptAt: null, sessionVersion: 0, fullName: 'ضحية' };
+    const prisma = {
+      user: {
+        findFirst: vi.fn(async ({ where }: { where: { email: string } }) => (where.email === user.email ? user : null)),
+        update: vi.fn().mockResolvedValue(user),
+      },
+    };
+    const tokens = { signAccessToken: vi.fn().mockReturnValue('access'), issueRefreshToken: vi.fn().mockResolvedValue('refresh') };
+    const service = new AuthService(prisma as never, tokens as never, { get: vi.fn() } as never,
+      { isConfigured: true, send: vi.fn() } as never, otpStub(), settingsStub(), badgesStub());
+    return { service, prisma };
+  }
+
+  it('locks password login for the account after ten failures, even with the right password', async () => {
+    const { service } = await serviceWithUser();
+    for (let i = 0; i < 10; i += 1) {
+      await expect(service.login({ email: 'victim@etra.sa', password: `wrong${i}` })).rejects.toBeInstanceOf(UnauthorizedException);
+    }
+    const locked = service.login({ email: 'VICTIM@etra.sa', password: 'Correct1pass' });
+    await expect(locked).rejects.toBeInstanceOf(HttpException);
+    await expect(locked).rejects.toMatchObject({ status: HttpStatus.TOO_MANY_REQUESTS });
+    await expect(locked).rejects.toThrow(/نسيت كلمة المرور/);
+  }, 30_000);
+
+  it('counts unknown emails too, so lockout timing does not reveal registered accounts', async () => {
+    const { service, prisma } = await serviceWithUser();
+    for (let i = 0; i < 10; i += 1) {
+      await expect(service.login({ email: 'ghost@etra.sa', password: 'x' })).rejects.toBeInstanceOf(UnauthorizedException);
+    }
+    await expect(service.login({ email: 'ghost@etra.sa', password: 'x' })).rejects.toMatchObject({ status: HttpStatus.TOO_MANY_REQUESTS });
+    // القفل لا يمسّ حساباً آخر.
+    prisma.user.update.mockClear();
+    await expect(service.login({ email: 'victim@etra.sa', password: 'wrong' })).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+});
+
+describe('sameSecret', () => {
+  it('matches only the identical secret, including missing or empty input', () => {
+    expect(sameSecret('bootstrap-token', 'bootstrap-token')).toBe(true);
+    expect(sameSecret('bootstrap-tokeN', 'bootstrap-token')).toBe(false);
+    expect(sameSecret('bootstrap', 'bootstrap-token')).toBe(false);
+    expect(sameSecret(undefined, 'bootstrap-token')).toBe(false);
+    expect(sameSecret('', 'bootstrap-token')).toBe(false);
   });
 });

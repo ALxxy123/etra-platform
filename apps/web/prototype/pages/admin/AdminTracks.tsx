@@ -17,6 +17,7 @@ import { useBackendResource } from "../../lib/useBackendResource";
 import "../admin-tables.css";
 import { AdminEmpty } from "./shared";
 import type { AdminPaginated } from "./shared";
+import { confirmDialog } from '../../components/ConfirmDialog/ConfirmDialog';
 
 type AdminCourse = AdminCourseRow;
 
@@ -140,8 +141,8 @@ export function AdminTracks() {
     );
   }
 
-  function removeCourse(course: AdminCourse) {
-    if (!window.confirm(`حذف المسار «${course.title}»؟`)) return;
+  async function removeCourse(course: AdminCourse) {
+    if (!(await confirmDialog(`حذف المسار «${course.title}»؟`))) return;
     void run(
       course.id,
       () => backendDelete(`/courses/${course.id}`),

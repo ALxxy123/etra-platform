@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { CertificatesService } from './certificates.service';
+import { CertificatesService, reconcilableWhere } from './certificates.service';
 import { Prisma } from '@prisma/client';
 
 function setup(overrides: Record<string, unknown> = {}) {
@@ -507,5 +507,33 @@ describe('certificate reconciliation', () => {
         where: expect.objectContaining({ studentId: 's' }),
       }),
     );
+  });
+});
+
+describe('reconcilableWhere', () => {
+  it('skips live bootcamps before their end and already-notified enrollments awaiting a name', async () => {
+    const now = new Date('2026-11-05T12:00:00Z');
+    expect(reconcilableWhere(now)).toEqual({
+      AND: [
+        { OR: [
+          { certificateManualPending: true },
+          { course: { kind: { not: 'BOOTCAMP' } } },
+          { course: { deliveryMode: 'RECORDED' } },
+          { course: { endsAt: { lte: now } } },
+        ] },
+        { OR: [
+          { certificateReadyNotifiedAt: null },
+          { certificateConfirmedName: { not: null } },
+          { certificateManualPending: true },
+        ] },
+      ],
+    });
+  });
+
+  it('applies the filter to every reconciliation batch', async () => {
+    const { service, prisma } = setup();
+    prisma.enrollment.findMany.mockResolvedValueOnce([] as never);
+    await service.reconcile();
+    expect(prisma.enrollment.findMany.mock.calls[0]?.[0]).toMatchObject({ where: { AND: expect.any(Array) } });
   });
 });

@@ -15,6 +15,7 @@ import {
 } from "../lib/backendClient";
 import { formatArNumber } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
+import { confirmDialog } from '../components/ConfirmDialog/ConfirmDialog';
 
 /** تصنيف كما يعيده `GET /categories` مع عدد الدورات الحيّة المرتبطة. */
 export type CourseCategory = {
@@ -142,7 +143,7 @@ export function AdminCategories() {
   }
 
   async function remove(row: CourseCategory) {
-    if (!window.confirm(`حذف التصنيف «${row.name}»؟`)) return;
+    if (!(await confirmDialog(`حذف التصنيف «${row.name}»؟`))) return;
     setBusyId(row.id);
     setError(null);
     try {

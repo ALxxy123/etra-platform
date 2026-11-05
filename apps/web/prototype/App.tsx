@@ -9,6 +9,7 @@ import { AppRoutes } from "./AppRoutes";
 import { trackPageview } from "../lib/analytics";
 import { captureReferral } from "./lib/referral";
 import { LabConfirmProvider } from "./pages/labs/LabConfirm";
+import { ConfirmDialogHost } from "./components/ConfirmDialog/ConfirmDialog";
 
 export default function App() {
   // A data router enables real navigation blocking (including browser Back).
@@ -26,6 +27,7 @@ function AppFrame() {
       <ReferralCapture />
       <HashScroller />
       <AppRoutes />
+      <ConfirmDialogHost />
     </LabConfirmProvider>
   );
 }

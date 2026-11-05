@@ -33,6 +33,7 @@ import { ImageUploader } from '../ImageUploader/ImageUploader'
 import { parsePlainProse } from '../../lib/plainProse'
 import { formatArNumber } from '../../lib/formatAr'
 import './BlogEditor.css'
+import { confirmDialog } from '../ConfirmDialog/ConfirmDialog'
 
 /**
  * محرّر المقال — المرشد والأدمن يكتبان به.
@@ -197,13 +198,13 @@ export function BlogEditor({
     setBlocks(blocks)
   }
 
-  function remove(index: number) {
+  async function remove(index: number) {
     const block = value.blocks[index]!
     const hasContent =
       blogBlocksToPlainText([block]).trim() !== '' ||
       (block.type === 'image' && block.url !== '') ||
       (block.type === 'gallery' && block.images.some((img) => img.url))
-    if (hasContent && !window.confirm(`حذف ${LABEL[block.type]}؟`)) return
+    if (hasContent && !(await confirmDialog(`حذف ${LABEL[block.type]}؟`))) return
     reportBusy(block.id, false)
     setBlocks(value.blocks.filter((_, i) => i !== index))
   }

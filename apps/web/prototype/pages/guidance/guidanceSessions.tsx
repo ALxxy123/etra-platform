@@ -32,6 +32,7 @@ import { useBackendResource } from '../../lib/useBackendResource'
 import { BriefSummary } from './BriefSummary'
 import { useGuidanceConfirmation, useGuidanceNavigationGuard } from './GuidanceConfirmation'
 import './admin-guidance.css'
+import { confirmDialog, promptDialog } from '../../components/ConfirmDialog/ConfirmDialog'
 
 /**
  * جلسات الباقة (§30–§31): الطالب يحجز من رصيد باقته مع مرشده المعيَّن، والمرشد
@@ -155,9 +156,9 @@ export function StudentGuidanceSessionsPage() {
                         size="sm"
                         variant="ghost"
                         disabled={busy}
-                        onClick={() => {
+                        onClick={async () => {
                           const late = !freeCancellation(open.startAt, v.cancelHours)
-                          if (!window.confirm(late ? 'الإلغاء الآن يُحتسب من رصيدك. متابعة؟' : 'إلغاء الجلسة؟ يعود رصيدها لباقتك.')) return
+                          if (!(await confirmDialog(late ? 'الإلغاء الآن يُحتسب من رصيدك. متابعة؟' : 'إلغاء الجلسة؟ يعود رصيدها لباقتك.'))) return
                           void act(async () => {
                             const r = await backendPost<{ late: boolean }>(`/guidance/sessions/${open.id}/cancel`, {})
                             return r.late ? 'أُلغيت الجلسة إلغاءً متأخراً واحتُسبت من رصيدك.' : 'أُلغيت الجلسة وعاد رصيدها.'
@@ -679,7 +680,7 @@ export function AdminGuidanceSessionsPage() {
   const [notice, setNotice] = useState<string | null>(null)
 
   async function mentorNoShow(id: string) {
-    const reason = window.prompt('سبب تسجيل غياب المرشد؟ يعود رصيد الجلسة للطالب ويُبلَّغ الطرفان.')
+    const reason = (await promptDialog('سبب تسجيل غياب المرشد؟ يعود رصيد الجلسة للطالب ويُبلَّغ الطرفان.'))
     if (!reason?.trim()) return
     setError(null)
     try {

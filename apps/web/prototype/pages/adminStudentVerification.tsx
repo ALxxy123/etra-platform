@@ -29,6 +29,7 @@ import {
   type ProofRequest,
   type UniversityForm,
 } from '../lib/adminStudentVerificationForm'
+import { confirmDialog } from '../components/ConfirmDialog/ConfirmDialog'
 
 /**
  * مراجعة طلبات التوثيق الطلابي وإدارة الجامعات.
@@ -98,11 +99,11 @@ export function AdminStudentVerification() {
   async function review(row: ProofRequest, approve: boolean) {
     const label = approve ? 'قبول' : 'رفض'
     if (
-      !window.confirm(
+      !(await confirmDialog(
         `${label} طلب «${row.user.fullName}»؟${
           approve ? ' سيُفعَّل خصم الطالب على حسابه فوراً.' : ''
         }`,
-      )
+      ))
     ) {
       return
     }
@@ -156,9 +157,9 @@ export function AdminStudentVerification() {
 
   async function removeUniversity(row: AdminUniversity) {
     if (
-      !window.confirm(
+      !(await confirmDialog(
         `حذف «${row.name}»؟ من وُثّق بها يحتفظ بتوثيقه، لكن لن يتوثّق بها أحد بعد الآن.`,
-      )
+      ))
     ) {
       return
     }

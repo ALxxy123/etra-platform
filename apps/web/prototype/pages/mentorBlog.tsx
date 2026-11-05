@@ -36,6 +36,7 @@ import { BLOG_STATUS, formatPostDate, type BlogCategory, type BlogPostStatus } f
 import { formatArNumber } from '../lib/formatAr'
 import { useBackendResource } from '../lib/useBackendResource'
 import './blog-workspace.css'
+import { confirmDialog } from '../components/ConfirmDialog/ConfirmDialog'
 
 /**
  * مدوّنة المرشد — يكتب مقاله بالكتل، ويرسله للمراجعة، ولا يُنشر إلا بعد موافقة
@@ -118,7 +119,7 @@ export function MentorBlogList() {
   }, [posts.data])
 
   async function remove(post: MinePost) {
-    if (!window.confirm(`حذف «${post.title}» نهائياً؟`)) return
+    if (!(await confirmDialog(`حذف «${post.title}» نهائياً؟`))) return
     setBusy(post.id)
     setError('')
     try {

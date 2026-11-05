@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { bootcampFeedbackSchema } from '@etra/validators'
 import { backendErrorMessage, backendPost } from '../../lib/backendClient'
 import { formatArNumber } from '../../lib/formatAr'
@@ -16,6 +16,54 @@ export const SKILLS_OPTIONS: { value: SkillsImpact; label: string }[] = [
 ]
 
 const LIMITS = { issuesDetails: 1000, improvementSuggestions: 2000, etraSuggestions: 2000 } as const
+
+type Draft = {
+  rating: number
+  hadIssues: boolean | null
+  issuesDetails: string
+  improvementSuggestions: string
+  skillsImpact: SkillsImpact | null
+  etraSuggestions: string
+}
+
+const EMPTY_DRAFT: Draft = { rating: 0, hadIssues: null, issuesDetails: '', improvementSuggestions: '', skillsImpact: null, etraSuggestions: '' }
+
+/**
+ * مسودّة الإجابات في `sessionStorage` لكل تسجيل.
+ *
+ * النافذة تُغلق بالنقر خارجها أو بـEsc، وخمس إجابات مكتوبة تضيع بنقرة طائشة.
+ * المسودّة تعيدها عند الفتح من جديد، وتُمسح بعد الإرسال. والتخزين قد يكون
+ * محجوباً (تصفّح خاص) فكل قراءة وكتابة في `try` — المسودّة راحةٌ لا شرط.
+ */
+export const draftKey = (enrollmentId: string) => `etra-bootcamp-feedback:${enrollmentId}`
+
+export function readDraft(enrollmentId: string): Draft {
+  try {
+    const raw = sessionStorage.getItem(draftKey(enrollmentId))
+    if (!raw) return EMPTY_DRAFT
+    const value = JSON.parse(raw) as Partial<Draft>
+    return {
+      rating: typeof value.rating === 'number' && value.rating >= 1 && value.rating <= 5 ? Math.round(value.rating) : 0,
+      hadIssues: typeof value.hadIssues === 'boolean' ? value.hadIssues : null,
+      issuesDetails: typeof value.issuesDetails === 'string' ? value.issuesDetails : '',
+      improvementSuggestions: typeof value.improvementSuggestions === 'string' ? value.improvementSuggestions : '',
+      skillsImpact: SKILLS_OPTIONS.some((option) => option.value === value.skillsImpact) ? (value.skillsImpact as SkillsImpact) : null,
+      etraSuggestions: typeof value.etraSuggestions === 'string' ? value.etraSuggestions : '',
+    }
+  } catch {
+    return EMPTY_DRAFT
+  }
+}
+
+function writeDraft(enrollmentId: string, draft: Draft) {
+  try {
+    const empty = !draft.rating && draft.hadIssues === null && !draft.skillsImpact && !draft.issuesDetails && !draft.improvementSuggestions && !draft.etraSuggestions
+    if (empty) sessionStorage.removeItem(draftKey(enrollmentId))
+    else sessionStorage.setItem(draftKey(enrollmentId), JSON.stringify(draft))
+  } catch {
+    // التخزين محجوب: النموذج يعمل بلا مسودّة.
+  }
+}
 
 type Errors = Partial<Record<'overallRating' | 'hadIssues' | 'issuesDetails' | 'skillsImpact' | 'improvementSuggestions' | 'etraSuggestions' | 'form', string>>
 
@@ -37,13 +85,21 @@ export type BootcampFeedbackFormProps = {
  */
 export function BootcampFeedbackForm({ enrollmentId, courseTitle, onSubmitted, onBusyChange }: BootcampFeedbackFormProps) {
   const id = useId()
-  const [rating, setRating] = useState(0)
+  const [initial] = useState(() => readDraft(enrollmentId))
+  const [rating, setRating] = useState(initial.rating)
   const [hovered, setHovered] = useState(0)
-  const [hadIssues, setHadIssues] = useState<boolean | null>(null)
-  const [issuesDetails, setIssuesDetails] = useState('')
-  const [improvementSuggestions, setImprovementSuggestions] = useState('')
-  const [skillsImpact, setSkillsImpact] = useState<SkillsImpact | null>(null)
-  const [etraSuggestions, setEtraSuggestions] = useState('')
+  const [hadIssues, setHadIssues] = useState<boolean | null>(initial.hadIssues)
+  const [issuesDetails, setIssuesDetails] = useState(initial.issuesDetails)
+  const [improvementSuggestions, setImprovementSuggestions] = useState(initial.improvementSuggestions)
+  const [skillsImpact, setSkillsImpact] = useState<SkillsImpact | null>(initial.skillsImpact)
+  const [etraSuggestions, setEtraSuggestions] = useState(initial.etraSuggestions)
+  const restored = initial !== EMPTY_DRAFT
+  const submitted = useRef(false)
+
+  useEffect(() => {
+    if (submitted.current) return
+    writeDraft(enrollmentId, { rating, hadIssues, issuesDetails, improvementSuggestions, skillsImpact, etraSuggestions })
+  }, [enrollmentId, rating, hadIssues, issuesDetails, improvementSuggestions, skillsImpact, etraSuggestions])
   const [errors, setErrors] = useState<Errors>({})
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
@@ -83,6 +139,8 @@ export function BootcampFeedbackForm({ enrollmentId, courseTitle, onSubmitted, o
     setErrors({})
     try {
       await backendPost('/certificates/feedback', parsed.data)
+      submitted.current = true
+      try { sessionStorage.removeItem(draftKey(enrollmentId)) } catch { /* التخزين محجوب */ }
       onSubmitted()
     } catch (error) {
       setErrors({ form: backendErrorMessage(error, 'تعذّر إرسال الاستبيان. تحقق من اتصالك وحاول مرة أخرى.') })
@@ -104,6 +162,7 @@ export function BootcampFeedbackForm({ enrollmentId, courseTitle, onSubmitted, o
     <form ref={formRef} className="bootcamp-feedback" onSubmit={submit} noValidate aria-busy={busy}>
       <header className="bootcamp-feedback__intro">
         <span className="bootcamp-feedback__step">الخطوة ١ من ٢</span>
+        {restored ? <span className="bootcamp-feedback__restored" role="status">أعدنا إجاباتك السابقة — أكمل من حيث توقفت.</span> : null}
         <p>
           مبروك إتمام <strong>{courseTitle}</strong>! رأيك يساعدنا نطوّر المعسكر للدفعات القادمة — دقيقة واحدة وتنتقل لاستلام شهادتك.
         </p>

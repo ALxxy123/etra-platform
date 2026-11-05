@@ -17,6 +17,7 @@ import {
 import { formatArNumber } from '../lib/formatAr'
 import { formatRelative, type ForumCategory, type ForumThreadSummary } from '../lib/collaborationApi'
 import './admin-community.css'
+import { confirmDialog } from '../components/ConfirmDialog/ConfirmDialog'
 
 type Notice = { tone: 'ok' | 'error'; text: string } | null
 
@@ -245,7 +246,7 @@ function CategoriesTab({
     )
   }
 
-  function remove(category: ForumCategory) {
+  async function remove(category: ForumCategory) {
     /*
      * التحذير يفرّق بين الحالتين لأن أثرهما مختلف تماماً: حذف مساحة معسكر
      * يقطع مشتركين دافعين عن نقاشهم، وحذف فئة قديمة لا يمسّ أحداً.
@@ -258,7 +259,7 @@ function CategoriesTab({
       : `حذف الفئة «${category.name}»؟\n\n` +
         'فئة قديمة بلا معسكر — لا يراها أي طالب أو مرشد أصلاً. ' +
         'المواضيع المنشورة فيها تبقى ولا تُحذف.'
-    if (!window.confirm(message)) return
+    if (!(await confirmDialog(message))) return
     void run(
       () => backendDelete(`/community/categories/${category.id}`),
       'حُذفت الفئة.',
@@ -534,7 +535,7 @@ function ThreadsTab({
   }
 
   async function remove(thread: ForumThreadSummary) {
-    if (!window.confirm(`حذف الموضوع «${thread.title}» نهائياً من القائمة؟`)) return
+    if (!(await confirmDialog(`حذف الموضوع «${thread.title}» نهائياً من القائمة؟`))) return
     setBusy(true)
     setNotice(null)
     try {

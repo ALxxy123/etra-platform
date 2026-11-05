@@ -46,6 +46,8 @@ export class AuthController {
   ) {}
 
   @Public()
+  // يُستعمل مرة في عمر المنصة؛ حدٌّ ضيّق يجعل تخمين رمز التهيئة غير عملي.
+  @Throttle({ default: { ttl: 900_000, limit: 5 } })
   @Post('bootstrap-admin')
   async bootstrapAdmin(
     @Body() dto: BootstrapAdminDto,

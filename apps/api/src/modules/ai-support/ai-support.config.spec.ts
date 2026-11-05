@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { envSchema, validateEnv } from '../../config/env.validation';
 
 const base = {
+  // بوابة حقيقية لا وهمية: هذه الاختبارات تفحص قاعدة المساعد وحدها مع NODE_ENV
+  // غائب، والوهمية بلا NODE_ENV معلن مرفوضة بقاعدتها المستقلّة.
+  PAYMENT_GATEWAY: 'moyasar',
   DATABASE_URL:
     'postgresql://local:local@127.0.0.1:55432/etra_ai_support_sandbox',
   JWT_ACCESS_SECRET: 'only-a-synthetic-test-secret',

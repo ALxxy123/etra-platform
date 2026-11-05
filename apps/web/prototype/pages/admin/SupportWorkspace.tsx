@@ -29,6 +29,7 @@ import {
   type TicketDetail,
 } from "./supportProfileModel";
 import "./support-workspace.css";
+import { confirmDialog } from '../../components/ConfirmDialog/ConfirmDialog';
 
 const EMPTY_TICKETS = {
   items: [] as AdminTicket[],
@@ -95,7 +96,7 @@ export function AdminSupportTickets() {
     if (
       id !== open?.id &&
       reply.trim() &&
-      !window.confirm("لديك رد غير مرسل. الانتقال إلى تذكرة أخرى؟")
+      !(await confirmDialog("لديك رد غير مرسل. الانتقال إلى تذكرة أخرى؟"))
     )
       return;
     const currentRequest = ++requestId.current;
@@ -157,10 +158,10 @@ export function AdminSupportTickets() {
       setBusy(false);
     }
   }
-  function closeDetail() {
+  async function closeDetail() {
     if (
       reply.trim() &&
-      !window.confirm("لديك رد غير مرسل. إخفاء التفاصيل دون إرساله؟")
+      !(await confirmDialog("لديك رد غير مرسل. إخفاء التفاصيل دون إرساله؟"))
     )
       return;
     ++requestId.current;

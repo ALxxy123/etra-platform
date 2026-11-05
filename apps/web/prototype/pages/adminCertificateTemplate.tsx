@@ -10,6 +10,7 @@ import { certificateUploadError } from '../lib/certificateUpload';
 import { uploadImage } from '../lib/storageUpload';
 import { useBackendResource } from '../lib/useBackendResource';
 import './adminCertificateTemplate.css';
+import { confirmDialog } from '../components/ConfirmDialog/ConfirmDialog';
 
 type Key = 'studentName' | 'courseTitle' | 'certificateNumber' | 'issuedAt' | 'verificationCode' | 'verifyUrl' | 'mentorName';
 type Field = { key: Key; x: number; y: number; width: number; fontSize: number; color: string; align: 'left' | 'center' | 'right' };
@@ -92,7 +93,7 @@ function CertificateTemplateEditor({ courseId }: { courseId: string }) {
     setBusy(true); try { const blob = await backendPostBlob(`/certificates/admin/templates/${courseId}/${draft ? 'preview' : 'default-preview'}`, draft ?? {}); setPreviewUrl(URL.createObjectURL(blob)); } catch (error) { setNotice(backendErrorMessage(error, 'تعذّرت معاينة PDF.')); } finally { setBusy(false); }
   }
   async function remove() {
-    if (!window.confirm('حذف قالب هذا المعسكر؟ الشهادات الصادرة ستحتفظ بنسختها.')) return;
+    if (!(await confirmDialog('حذف قالب هذا المعسكر؟ الشهادات الصادرة ستحتفظ بنسختها.'))) return;
     setBusy(true); setNotice('');
     try { await backendDelete(`/certificates/admin/templates/${courseId}`); setDraft(null); setPreviewUrl(null); setNotice('حُذف القالب. ستستخدم الشهادات الجديدة قالب إترا الافتراضي.'); resource.retry(); }
     catch (error) { setNotice(backendErrorMessage(error, 'تعذّر حذف القالب.')); } finally { setBusy(false); }

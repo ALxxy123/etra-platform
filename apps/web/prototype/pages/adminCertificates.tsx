@@ -10,6 +10,7 @@ import { normalizeArabic } from "../lib/bootcampFilters";
 import { formatArNumber } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
 import "./admin-tables.css";
+import { confirmDialog } from '../components/ConfirmDialog/ConfirmDialog';
 
 /**
  * إدارة الشهادات.
@@ -68,10 +69,10 @@ export function AdminCertificates() {
      * تأكيد يذكر الاسم والرقم: السحب لا رجعة له في الواجهة، والصفوف متشابهة
      * في نظرة سريعة — فتأكيد مبهم يسحب شهادة الطالب الخطأ.
      */
-    const confirmed = window.confirm(
+    const confirmed = (await confirmDialog(
       `سحب شهادة ${row.student?.fullName ?? "—"} رقم ${row.certificateNumber}؟\n` +
         "ستصير غير صالحة لكل من يتحقّق منها.",
-    );
+    ));
     if (!confirmed) return;
 
     setBusyId(row.id);

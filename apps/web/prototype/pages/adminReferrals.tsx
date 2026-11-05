@@ -9,6 +9,7 @@ import { backendErrorMessage, backendPatch } from "../lib/backendClient";
 import { formatArNumber } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
 import "./admin-tables.css";
+import { confirmDialog } from '../components/ConfirmDialog/ConfirmDialog';
 
 /**
  * اعتماد إحالات السفراء.
@@ -81,10 +82,10 @@ export function AdminReferrals() {
   async function decide(row: AdminReferral, action: "approve" | "cancel") {
     if (action === "cancel") {
       // الإلغاء يمنع عمولة سفير: يستحقّ تأكيداً يذكر اسمه.
-      const ok = window.confirm(
+      const ok = (await confirmDialog(
         `إلغاء إحالة ${row.ambassador?.user?.fullName ?? row.ambassador?.code ?? "—"}؟\n` +
           "لن تُحتسب عمولتها.",
-      );
+      ));
       if (!ok) return;
     }
 

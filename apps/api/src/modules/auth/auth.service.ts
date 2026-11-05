@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -24,6 +24,7 @@ import type {
 } from '@etra/validators';
 import { ACADEMIC_EMAIL_MESSAGE, isAcademicEmail } from '@etra/validators';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { LoginAttempts } from './login-attempts';
 import { MailService } from '../mail/mail.service';
 import { passwordResetEmail } from '../mail/mail.templates';
 import { SettingsService } from '../settings/settings.service';
@@ -71,6 +72,8 @@ const RESET_TTL_MS = 60 * 60 * 1000; // ساعة واحدة
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
+  /** حدّ الفشل لكل حساب — المزوّد مفرد في التطبيق، فالعدّاد واحد لكل الطلبات. */
+  private readonly loginAttempts = new LoginAttempts();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -269,15 +272,9 @@ export class AuthService {
     input: BootstrapAdminInput,
     meta?: { userAgent?: string; ipAddress?: string },
   ): Promise<AuthResult> {
-    const existingAdmin = await this.prisma.user.count({
-      where: { role: 'ADMIN', deletedAt: null },
-    });
-    if (existingAdmin > 0) {
-      throw new ConflictException('تم إنشاء حساب مدير مسبقاً');
-    }
-
     const expectedToken = this.config.get<string>('ADMIN_BOOTSTRAP_TOKEN');
-    if (expectedToken && input.token !== expectedToken) {
+    // مقارنة ثابتة الزمن: زمن الرفض لا يكشف كم حرفاً من الرمز صحيح.
+    if (expectedToken && !sameSecret(input.token, expectedToken)) {
       throw new UnauthorizedException('رمز تهيئة المدير غير صحيح');
     }
     if (
@@ -288,20 +285,33 @@ export class AuthService {
     }
 
     const email = input.email.toLowerCase();
-    const existing = await this.prisma.user.findUnique({ where: { email } });
-    if (existing)
-      throw new ConflictException('البريد الإلكتروني مستخدم مسبقاً');
-
-    const user = await this.prisma.user.create({
-      data: {
-        email,
-        passwordHash: await argon2.hash(input.password),
-        fullName: input.fullName,
-        phone: input.phone,
-        role: 'ADMIN',
-        status: 'ACTIVE',
-        wallet: { create: {} },
-      },
+    const passwordHash = await argon2.hash(input.password);
+    /*
+     * فحص «لا مدير بعد» والإنشاء في معاملة واحدة تحت قفل: طلبان متزامنان قبل
+     * وجود أي مدير كانا يمرّان من الفحص معاً فيُنشئان مديرَين.
+     */
+    const user = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('etra:bootstrap-admin', 0))`;
+      const existingAdmin = await tx.user.count({
+        where: { role: 'ADMIN', deletedAt: null },
+      });
+      if (existingAdmin > 0) {
+        throw new ConflictException('تم إنشاء حساب مدير مسبقاً');
+      }
+      const existing = await tx.user.findUnique({ where: { email } });
+      if (existing)
+        throw new ConflictException('البريد الإلكتروني مستخدم مسبقاً');
+      return tx.user.create({
+        data: {
+          email,
+          passwordHash,
+          fullName: input.fullName,
+          phone: input.phone,
+          role: 'ADMIN',
+          status: 'ACTIVE',
+          wallet: { create: {} },
+        },
+      });
     });
 
     this.logger.log(`Bootstrap admin created: ${user.id}`);
@@ -331,10 +341,20 @@ export class AuthService {
     input: LoginInput,
     meta?: { userAgent?: string; ipAddress?: string },
   ): Promise<AuthResult | OtpChallenge> {
+    const lockedMinutes = this.loginAttempts.lockedMinutes(input.email);
+    if (lockedMinutes > 0) {
+      throw new HttpException(
+        `محاولات دخول خاطئة كثيرة لهذا الحساب. حاول بعد ${lockedMinutes.toLocaleString('ar-SA')} دقيقة، أو ادخل بقوقل، أو استخدم «نسيت كلمة المرور».`,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
     const user = await this.prisma.user.findFirst({
       where: { email: input.email.toLowerCase(), deletedAt: null },
     });
-    if (!user) throw new UnauthorizedException('بيانات الدخول غير صحيحة');
+    if (!user) {
+      this.loginAttempts.recordFailure(input.email);
+      throw new UnauthorizedException('بيانات الدخول غير صحيحة');
+    }
 
     // حساب أُنشئ عبر قوقل لا كلمة مرور له — نوجّهه بدل «بيانات غير صحيحة»
     // التي تجعله يجرّب كلمات مرور لا وجود لها
@@ -345,7 +365,11 @@ export class AuthService {
     }
 
     const valid = await argon2.verify(user.passwordHash, input.password);
-    if (!valid) throw new UnauthorizedException('بيانات الدخول غير صحيحة');
+    if (!valid) {
+      this.loginAttempts.recordFailure(input.email);
+      throw new UnauthorizedException('بيانات الدخول غير صحيحة');
+    }
+    this.loginAttempts.recordSuccess(input.email);
 
     if (user.status === 'SUSPENDED') {
       throw new UnauthorizedException('الحساب موقوف، تواصل مع الدعم');
@@ -679,4 +703,11 @@ export class AuthService {
       );
     }
   }
+}
+
+/** مقارنة سرّين بزمنٍ لا يتعلّق بموضع أول اختلاف. */
+export function sameSecret(given: string | undefined, expected: string): boolean {
+  const a = createHash('sha256').update(given ?? '').digest();
+  const b = createHash('sha256').update(expected).digest();
+  return timingSafeEqual(a, b);
 }

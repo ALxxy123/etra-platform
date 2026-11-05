@@ -15,6 +15,7 @@ import {
 } from "../lib/backendClient";
 import { formatArCurrency, formatArNumber } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
+import { confirmDialog } from '../components/ConfirmDialog/ConfirmDialog';
 
 type AccessGrant = {
   id: string;
@@ -118,9 +119,9 @@ export function AdminAccessGrantsPage({
 
   async function revoke(id: string): Promise<void> {
     if (
-      !window.confirm(
+      !(await confirmDialog(
         "سحب المنحة يغلق الوصول الممنوح فقط ويحفظ أي شراء لاحق. متأكّد؟",
-      )
+      ))
     )
       return;
     setError(null);

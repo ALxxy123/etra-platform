@@ -8,6 +8,8 @@ import {
 } from "../../config/security-headers";
 
 const base = {
+  // تطوير محلي كما في `.env.example`: البوابة الوهمية تتطلب إعلانه صراحة.
+  NODE_ENV: "development",
   DATABASE_URL: "postgresql://local:local@localhost:5432/etra_test",
   JWT_ACCESS_SECRET: "local-test-secret-32-characters-min",
 };

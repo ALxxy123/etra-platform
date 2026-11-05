@@ -27,6 +27,7 @@ import { PROJECT_TONE } from '../../lib/guidanceProject'
 import { useBackendResource } from '../../lib/useBackendResource'
 import { ScoreLines, Section, useAction } from './GuidanceReviewParts'
 import './admin-guidance.css'
+import { confirmDialog, promptDialog } from '../../components/ConfirmDialog/ConfirmDialog'
 
 /**
  * التخرج والشهادة والتقرير (§21). التقرير للطالب في كل حال: من لم يستوفِ الشروط يرى
@@ -370,8 +371,8 @@ function StaffCompletionPage({ role }: { role: 'MENTOR' | 'ADMIN' }) {
                       <Button
                         variant="primary"
                         disabled={busy || !ready}
-                        onClick={() => {
-                          if (!window.confirm('حفظ التقييم الختامي يصدر شهادة الطالب ولا يُعدَّل بعده. متابعة؟')) return
+                        onClick={async () => {
+                          if (!(await confirmDialog('حفظ التقييم الختامي يصدر شهادة الطالب ولا يُعدَّل بعده. متابعة؟'))) return
                           void act(async () => {
                             const res = await backendPost<{ certificate: { number: string } }>(`${base}/final-assessment`, {
                               summary,
@@ -459,8 +460,8 @@ export function AdminGuidanceCertificatesPage() {
   })
   const { busy, act, messages } = useAction(certificates.retry)
 
-  function revoke(certificate: CertificateView) {
-    const reason = window.prompt(`سبب إلغاء الشهادة ${certificate.number}؟ تبقى برقمها ورمزها وتظهر ملغاة لمن يتحقق منها.`)
+  async function revoke(certificate: CertificateView) {
+    const reason = (await promptDialog(`سبب إلغاء الشهادة ${certificate.number}؟ تبقى برقمها ورمزها وتظهر ملغاة لمن يتحقق منها.`))
     if (!reason?.trim()) return
     void act(async () => {
       await backendPost(`/guidance/admin/certificates/${certificate.id}/revoke`, { reason })

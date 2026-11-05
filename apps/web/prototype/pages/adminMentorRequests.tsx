@@ -19,6 +19,7 @@ import {
 } from '../lib/backendClient'
 import { useBackendResource } from '../lib/useBackendResource'
 import './mentor-applications.css'
+import { confirmDialog } from '../components/ConfirmDialog/ConfirmDialog'
 
 export type MentorApplication = {
   id: string
@@ -376,11 +377,11 @@ function MentorReview({
   }
   async function review(status: 'APPROVED' | 'REJECTED') {
     if (
-      !window.confirm(
+      !(await confirmDialog(
         status === 'APPROVED'
           ? `قبول ${row.fullName}؟ سيُنشأ أو يُفعّل له حساب مرشد وتُرسل تعليمات الدخول.`
           : `رفض طلب ${row.fullName} وإرسال نتيجة المراجعة؟`,
-      )
+      ))
     )
       return
     setBusy(true)

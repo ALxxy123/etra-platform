@@ -61,6 +61,7 @@ import { BootcampFaqField } from "./adminBootcampFaqField";
 import { BootcampPartnersField } from "./adminBootcampPartners";
 import { BootcampDiscordSettings } from "./adminBootcampDiscord";
 import "./adminBootcamps.css";
+import { confirmDialog } from '../components/ConfirmDialog/ConfirmDialog';
 
 type MentorOption = {
   id: string;
@@ -298,13 +299,13 @@ export function AdminBootcamps() {
     );
   }
 
-  function remove(bootcamp: Bootcamp) {
+  async function remove(bootcamp: Bootcamp) {
     // المقاعد المحجوزة مدفوعة: الحذف يخفي المعسكر عن مشترين دفعوا فعلاً.
     const paid = bootcamp.seatsTaken;
     const warning = paid
       ? `«${bootcamp.course.title}» فيه ${formatArNumber(paid)} مشترك دفعوا. حذفه يحجب المعسكر عنهم. متأكد؟`
       : `حذف المعسكر «${bootcamp.course.title}»؟`;
-    if (!window.confirm(warning)) return;
+    if (!(await confirmDialog(warning))) return;
     void run(
       bootcamp.course.id,
       () => backendDelete(`/courses/${bootcamp.course.id}`),

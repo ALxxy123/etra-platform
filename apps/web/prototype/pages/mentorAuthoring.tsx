@@ -30,6 +30,7 @@ import type {
 } from "./learnScreens";
 import "./mentor-dashboard.css";
 import "./mentor-authoring.css";
+import { confirmDialog, promptDialog } from '../components/ConfirmDialog/ConfirmDialog';
 
 type MentorCourse = { id: string; title: string; status?: string };
 type MentorCoursePage = { items: MentorCourse[]; total: number };
@@ -241,8 +242,8 @@ export function MentorContentEditor() {
     }, "أُضيفت الوحدة");
   }
 
-  function renameModule(module: CourseModule) {
-    const title = window.prompt("عنوان الوحدة", module.title)?.trim();
+  async function renameModule(module: CourseModule) {
+    const title = (await promptDialog({ title: "تعديل عنوان الوحدة", message: "عنوان الوحدة", defaultValue: module.title, confirmLabel: "حفظ" }))?.trim();
     if (!title || title === module.title) return;
     void run(
       () => backendPatch(`/content/modules/${module.id}`, { title }),
@@ -250,11 +251,11 @@ export function MentorContentEditor() {
     );
   }
 
-  function removeModule(module: CourseModule) {
+  async function removeModule(module: CourseModule) {
     const warning = module.lessons.length
       ? `سيُحذف ${formatArNumber(module.lessons.length)} درساً داخل «${module.title}». متابعة؟`
       : `حذف الوحدة «${module.title}»؟`;
-    if (!window.confirm(warning)) return;
+    if (!(await confirmDialog(warning))) return;
     void run(
       () => backendDelete(`/content/modules/${module.id}`),
       "حُذفت الوحدة",
@@ -304,8 +305,8 @@ export function MentorContentEditor() {
     );
   }
 
-  function removeLesson(lesson: CourseLesson) {
-    if (!window.confirm(`حذف الدرس «${lesson.title}»؟`)) return;
+  async function removeLesson(lesson: CourseLesson) {
+    if (!(await confirmDialog(`حذف الدرس «${lesson.title}»؟`))) return;
     void run(
       () => backendDelete(`/content/lessons/${lesson.id}`),
       "حُذف الدرس",
@@ -536,12 +537,12 @@ export function MentorContentEditor() {
                 <button
                   type="button"
                   className="mentor-link-btn"
-                  onClick={() => {
+                  onClick={async () => {
                     if (
                       pendingResource &&
-                      !window.confirm(
+                      !(await confirmDialog(
                         "رفعتَ ملفاً ولم تُضِفه مرفقاً. الإلغاء يُهمله — أتريد المتابعة؟",
-                      )
+                      ))
                     )
                       return;
                     setPendingResource(false);
@@ -702,8 +703,8 @@ function LessonResources({
                 className="is-danger"
                 disabled={busy}
                 aria-label={`حذف ${resource.title}`}
-                onClick={() => {
-                  if (!window.confirm(`حذف المرفق «${resource.title}»؟`))
+                onClick={async () => {
+                  if (!(await confirmDialog(`حذف المرفق «${resource.title}»؟`)))
                     return;
                   void run(
                     () => backendDelete(`/content/resources/${resource.id}`),
@@ -1150,8 +1151,8 @@ export function MentorQuizBuilder() {
     );
   }
 
-  function removeQuestion(question: ManagedQuestion) {
-    if (!window.confirm("حذف هذا السؤال؟")) return;
+  async function removeQuestion(question: ManagedQuestion) {
+    if (!(await confirmDialog("حذف هذا السؤال؟"))) return;
     void run(
       () => backendDelete(`/quizzes/questions/${question.id}`),
       "حُذف السؤال",

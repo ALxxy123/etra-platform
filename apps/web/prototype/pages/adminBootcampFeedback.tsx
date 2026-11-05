@@ -41,11 +41,14 @@ type FeedbackReport = {
     skillsImpact: Record<SkillsImpact, number>;
   };
   responses: FeedbackResponse[];
+  /** كل معسكر له ردود، بلا ترشيح — لقائمة الاختيار. */
+  courses: { id: string; title: string }[];
 };
 
 const EMPTY: FeedbackReport = {
   summary: { count: 0, averageRating: null, ratingDistribution: [0, 0, 0, 0, 0], issuesCount: 0, skillsImpact: { FULLY: 0, PARTIALLY: 0, NOT_REALLY: 0 } },
   responses: [],
+  courses: [],
 };
 
 const SKILL_LABEL = Object.fromEntries(SKILLS_OPTIONS.map((option) => [option.value, option.label])) as Record<SkillsImpact, string>;
@@ -69,8 +72,6 @@ function Stars({ value }: { value: number }) {
 export function AdminBootcampFeedback() {
   const [courseId, setCourseId] = useState("");
   const [onlyIssues, setOnlyIssues] = useState(false);
-  // قائمة المعسكرات من التحميل غير المرشّح: الترشيح يضيّق الردود لا الخيارات.
-  const [courses, setCourses] = useState<{ id: string; title: string }[]>([]);
   const report = useBackendResource<FeedbackReport>({
     path: courseId ? `/certificates/admin/feedback?courseId=${encodeURIComponent(courseId)}` : "/certificates/admin/feedback",
     initial: EMPTY,
@@ -78,12 +79,12 @@ export function AdminBootcampFeedback() {
     errorMessage: "تعذّر تحميل آراء المعسكرات.",
   });
 
+  // القائمة من الخادم، فلا تضيق بالترشيح ولا تنقص بحدّ الردود المعروضة.
+  // وتبقى آخر قائمة معروفة أثناء التحميل، فلا تختفي الخيارات عند تغيير الترشيح.
+  const [courses, setCourses] = useState<{ id: string; title: string }[]>([]);
   useEffect(() => {
-    if (courseId || report.status !== "success") return;
-    const map = new Map<string, string>();
-    for (const row of report.data.responses) if (row.course) map.set(row.course.id, row.course.title);
-    setCourses([...map].map(([id, title]) => ({ id, title })).sort((a, b) => a.title.localeCompare(b.title, "ar")));
-  }, [courseId, report.status, report.data.responses]);
+    if (report.status === "success" || report.status === "empty") setCourses(report.data.courses ?? []);
+  }, [report.status, report.data.courses]);
 
   const { summary } = report.data;
   const rows = onlyIssues ? report.data.responses.filter((row) => row.hadIssues) : report.data.responses;

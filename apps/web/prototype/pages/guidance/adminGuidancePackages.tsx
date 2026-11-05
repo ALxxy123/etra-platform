@@ -32,6 +32,7 @@ import {
 import { useBackendResource } from '../../lib/useBackendResource'
 import './admin-guidance.css'
 import { useGuidanceConfirmation, useGuidanceNavigationGuard } from './GuidanceConfirmation'
+import { promptDialog } from '../../components/ConfirmDialog/ConfirmDialog'
 
 /**
  * باقات الإرشاد للأدمن: الباقة هويّة، وسعرها واستحقاقاتها في إصدار. المنشور
@@ -142,8 +143,8 @@ function PackagesTab({ discardDraft, onDraftState }: { discardDraft: () => Promi
     }, 'تعذّر إنشاء المسودة.')
   }
 
-  const archive = (pkg: AdminPackage) => {
-    const reason = window.prompt(`سبب أرشفة ${pkg.name}؟ تختفي من البيع، ويبقى ما بيع منها كما هو.`)
+  const archive = async (pkg: AdminPackage) => {
+    const reason = (await promptDialog(`سبب أرشفة ${pkg.name}؟ تختفي من البيع، ويبقى ما بيع منها كما هو.`))
     if (!reason?.trim()) return
     void run(async () => {
       await backendPost(`/guidance/admin/packages/${pkg.id}/archive`, { reason })

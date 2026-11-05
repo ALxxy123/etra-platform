@@ -33,6 +33,7 @@ import type { Bootcamp } from '../lib/bootcamps'
 import './mentor-dashboard.css'
 import './mentor-authoring.css'
 import './collaboration.css'
+import { confirmDialog } from '../components/ConfirmDialog/ConfirmDialog'
 
 const NO_SLOTS: ScheduleSlot[] = []
 const NO_SESSIONS: LiveSession[] = []
@@ -402,8 +403,8 @@ export function MentorSessions() {
                     type="button"
                     className="is-danger"
                     disabled={busy}
-                    onClick={() => {
-                      if (!window.confirm('إلغاء هذه الجلسة وإشعار المشاركين؟')) return
+                    onClick={async () => {
+                      if (!(await confirmDialog('إلغاء هذه الجلسة وإشعار المشاركين؟'))) return
                       void run(
                         () => backendDelete(`/sessions/${session.id}`),
                         'أُلغيت الجلسة وأُشعِر المشاركون.',

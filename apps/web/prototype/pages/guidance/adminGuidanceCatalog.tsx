@@ -32,6 +32,7 @@ import {
 } from '../../lib/guidanceCatalogAdmin'
 import { useBackendResource } from '../../lib/useBackendResource'
 import './admin-guidance.css'
+import { promptDialog } from '../../components/ConfirmDialog/ConfirmDialog'
 
 /**
  * كتالوج «إرشاد إترا» — المسارات والمهارات.
@@ -297,7 +298,7 @@ function SkillsPanel() {
   }
 
   async function archive(row: GuidanceSkillRow) {
-    const reason = window.prompt(`سبب أرشفة «${row.name}»؟ (المستعملة في إصدار لا تُؤرشف)`)
+    const reason = (await promptDialog(`سبب أرشفة «${row.name}»؟ (المستعملة في إصدار لا تُؤرشف)`))
     if (!reason?.trim()) return
     setBusy(true)
     setError(null)
@@ -515,8 +516,8 @@ export function AdminGuidanceTrack() {
                         <Button
                           variant="danger"
                           disabled={busy}
-                          onClick={() => {
-                            const reason = window.prompt('سبب أرشفة المسار؟ (ذو الإصدار المنشور يُوقف أولاً)')
+                          onClick={async () => {
+                            const reason = (await promptDialog('سبب أرشفة المسار؟ (ذو الإصدار المنشور يُوقف أولاً)'))
                             if (!reason?.trim()) return
                             void run('تعذّرت الأرشفة.', async () => {
                               await backendPost(`/guidance/admin/tracks/${row.id}/archive`, { reason })
@@ -607,7 +608,7 @@ function DomainsPanel() {
         { key: 'actions', header: '', render: (row) => <div className="guidance-admin__actions">
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setEditing(row.id); setNotice(null); setForm({ name: row.name, slug: row.slug, description: row.description ?? '' }) }}>تعديل</Button>
           {!row.archivedAt && <Button size="sm" variant="danger" disabled={busy} onClick={async () => {
-            const reason = window.prompt('سبب أرشفة المجال؟ تُمنع الأرشفة إذا بقيت مسارات مرتبطة به.')
+            const reason = (await promptDialog('سبب أرشفة المجال؟ تُمنع الأرشفة إذا بقيت مسارات مرتبطة به.'))
             if (!reason?.trim()) return
             setBusy(true); setError(null)
             try { await backendPost(`/guidance/admin/domains/${row.id}/archive`, { reason }); domains.retry() }

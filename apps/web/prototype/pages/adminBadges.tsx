@@ -43,6 +43,7 @@ import {
   badgePayload,
   slugify,
 } from '../lib/adminBadgesForm'
+import { confirmDialog } from '../components/ConfirmDialog/ConfirmDialog'
 
 /**
  * إدارة الأوسمة وقواعدها.
@@ -171,9 +172,9 @@ export function AdminBadges() {
 
   async function removeBadge(row: AdminBadge) {
     if (
-      !window.confirm(
+      !(await confirmDialog(
         `حذف الوسام «${row.name}»؟ من ناله يحتفظ به، لكنه لن يُمنح لأحد بعد الآن.`,
-      )
+      ))
     ) {
       return
     }
@@ -222,7 +223,7 @@ export function AdminBadges() {
   }
 
   async function removeRule(rule: AdminBadgeRule) {
-    if (!window.confirm('حذف هذه القاعدة؟')) return
+    if (!(await confirmDialog('حذف هذه القاعدة؟'))) return
     setBusyId(rule.id)
     try {
       await backendDelete(`/badges/admin/rules/${rule.id}`)
