@@ -1,6 +1,16 @@
 import type { WalletTx } from './student-wallet.types';
 
-export const DAILY_ADJUSTMENT_LIMIT_MINOR = 50_000n;
+/** Requester daily limit in SAR (e.g. "30000" or "25350.50"). Defaults to 500 SAR. */
+export function parseDailyLimitMinor(raw = process.env.WALLET_DAILY_ADJUSTMENT_LIMIT_SAR) {
+  if (raw === undefined || raw.trim() === '') return 50_000n;
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(raw.trim());
+  if (!match) throw new Error(`WALLET_DAILY_ADJUSTMENT_LIMIT_SAR must be a positive SAR amount, got "${raw}"`);
+  const minor = BigInt(match[1]) * 100n + BigInt((match[2] ?? '').padEnd(2, '0'));
+  if (minor <= 0n) throw new Error('WALLET_DAILY_ADJUSTMENT_LIMIT_SAR must be greater than zero');
+  return minor;
+}
+
+export const DAILY_ADJUSTMENT_LIMIT_MINOR = parseDailyLimitMinor();
 export const MAX_ADJUSTMENT_MINOR = 100_000n;
 
 export function riyadhDayStart(now = Date.now()) {
