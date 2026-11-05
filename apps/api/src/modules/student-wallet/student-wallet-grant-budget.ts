@@ -5,7 +5,8 @@ export function parseDailyLimitMinor(raw = process.env.WALLET_DAILY_ADJUSTMENT_L
   if (raw === undefined || raw.trim() === '') return 50_000n;
   const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(raw.trim());
   if (!match) throw new Error(`WALLET_DAILY_ADJUSTMENT_LIMIT_SAR must be a positive SAR amount, got "${raw}"`);
-  const minor = BigInt(match[1]) * 100n + BigInt((match[2] ?? '').padEnd(2, '0'));
+  const [, riyals = '0', halalas = ''] = match;
+  const minor = BigInt(riyals) * 100n + BigInt(halalas.padEnd(2, '0'));
   if (minor <= 0n) throw new Error('WALLET_DAILY_ADJUSTMENT_LIMIT_SAR must be greater than zero');
   return minor;
 }
