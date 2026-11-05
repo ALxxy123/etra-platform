@@ -14,6 +14,14 @@ export function parseDailyLimitMinor(raw = process.env.WALLET_DAILY_ADJUSTMENT_L
 export const DAILY_ADJUSTMENT_LIMIT_MINOR = parseDailyLimitMinor();
 export const MAX_ADJUSTMENT_MINOR = 100_000n;
 
+/** Opt-in (WALLET_ALLOW_SELF_APPROVAL=true): an admin may approve credits they requested.
+ * Off by default, so an independent second approver stays required. Beneficiaries can
+ * never approve money paid to themselves, whatever this switch says.
+ */
+export function selfApprovalAllowed() {
+  return process.env.WALLET_ALLOW_SELF_APPROVAL?.trim().toLowerCase() === 'true';
+}
+
 export function riyadhDayStart(now = Date.now()) {
   const day = new Date(now + 3 * 3_600_000);
   day.setUTCHours(0, 0, 0, 0);

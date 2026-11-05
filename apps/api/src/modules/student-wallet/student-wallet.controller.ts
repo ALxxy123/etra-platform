@@ -13,6 +13,7 @@ import { ADJUSTMENT_KINDS } from './student-wallet.types';
 import { StudentWalletGrantsService } from './student-wallet-grants.service';
 import { CashbackCatalogService } from './cashback-catalog.service';
 import { Public } from '../../common/decorators/public.decorator';
+import { selfApprovalAllowed } from './student-wallet-grant-budget';
 
 const historySchema = z.object({ cursor: z.string().max(100).optional(), limit: z.coerce.number().int().min(1).max(50).optional(), type: z.string().max(50).optional(), from: z.iso.datetime().optional(), to: z.iso.datetime().optional(), q: z.string().trim().max(100).optional() }).strict();
 const adjustmentSchema = z.object({ userId: z.uuid(), amountMinor: z.string().regex(/^[1-9]\d{0,11}$/), direction: z.enum(['CREDIT', 'DEBIT']), category: z.enum(['PROMOTIONAL', 'COMPENSATION', 'REFUND']), kind: z.enum(ADJUSTMENT_KINDS), reason: z.string().trim().min(5).max(500), reference: z.string().trim().min(1).max(180) }).strict();
@@ -61,7 +62,7 @@ export class StudentWalletController {
     return { ...await this.wallet.capabilities(user.id), canReadAdmin: has(user, PERMISSIONS.WALLET_READ), canCreateAdjustment: has(user, PERMISSIONS.WALLET_CREDIT) || has(user, PERMISSIONS.WALLET_DEBIT), canApproveAdjustment: has(user, PERMISSIONS.WALLET_ADJUSTMENT_APPROVE), canManagePolicies: has(user, PERMISSIONS.WALLET_POLICY_MANAGE),
       canReadReports: has(user, PERMISSIONS.WALLET_REPORTS), canReadAudit: has(user, PERMISSIONS.WALLET_AUDIT_READ), canReadDetails: has(user, PERMISSIONS.WALLET_DETAILS),
       canRequestReview: has(user, PERMISSIONS.WALLET_REVIEW_REQUEST), canApproveReview: has(user, PERMISSIONS.WALLET_REVIEW_APPROVE), canRefund: has(user, PERMISSIONS.FINANCE_REFUND),
-      canCreateCredit: has(user, PERMISSIONS.WALLET_CREDIT),
+      canCreateCredit: has(user, PERMISSIONS.WALLET_CREDIT), selfApprovalAllowed: selfApprovalAllowed(),
       adminCreditsEnabled: has(user, PERMISSIONS.WALLET_CREDIT) && await this.grants.creditsEnabled() };
   }
 
