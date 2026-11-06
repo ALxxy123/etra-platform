@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>إعلان إترا — النسخة السينمائية</title>
+<style>
+@font-face{font-family:Thmanyah;src:url(thmanyah-sans-medium.woff2) format("woff2");font-weight:500}
+@font-face{font-family:Thmanyah;src:url(thmanyah-sans-bold.woff2) format("woff2");font-weight:700}
+@font-face{font-family:Thmanyah;src:url(thmanyah-sans-black.woff2) format("woff2");font-weight:800}
+@property --num{syntax:'<integer>';inherits:true;initial-value:0}
+
+:root{
+  --void:#06031a;--ink:#0b0628;--indigo:#4b2fb6;--violet:#7b4fe0;--orchid:#a35bcc;--lav:#c9b8ff;
+  --mint:#46f0b0;--amber:#ffc94d;--rose:#ff5f87;--sky:#64ccff;--text:#f7f4ff;--muted:#a79cd0;--dim:#6f6699;
+  --ease:cubic-bezier(.22,1,.36,1);--spring:cubic-bezier(.34,1.45,.64,1);--io:cubic-bezier(.76,0,.24,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#000}
+body{font-family:Thmanyah,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased}
+svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.stage{position:relative;width:1080px;height:1920px;overflow:hidden;background:var(--void);isolation:isolate}
+
+/* ================= global atmosphere ================= */
+.aurora{position:absolute;inset:-200px;z-index:0;pointer-events:none}
+.aurora i{position:absolute;border-radius:50%;filter:blur(140px)}
+.au1{width:1000px;height:1000px;background:#4b2fb6;opacity:.55;top:-100px;right:-200px;animation:au1 48s linear both}
+.au2{width:900px;height:900px;background:#a35bcc;opacity:.28;bottom:0;left:-200px;animation:au2 48s linear both}
+.au3{width:700px;height:700px;background:#2a59ff;opacity:.18;top:900px;right:100px;animation:au3 48s linear both}
+@keyframes au1{50%{transform:translate(-300px,500px) scale(1.2)}100%{transform:translate(100px,900px)}}
+@keyframes au2{50%{transform:translate(400px,-600px)}100%{transform:translate(100px,-200px) scale(1.3)}}
+@keyframes au3{to{transform:translate(-500px,-400px)}}
+.grain{position:absolute;inset:0;z-index:50;pointer-events:none;background:url(grain.png);opacity:.07;mix-blend-mode:overlay;animation:grain .5s steps(6) infinite}
+@keyframes grain{0%{background-position:0 0}17%{background-position:-120px 80px}33%{background-position:90px -140px}50%{background-position:-60px -60px}67%{background-position:150px 40px}83%{background-position:-30px 170px}100%{background-position:0 0}}
+.vignette{position:absolute;inset:0;z-index:49;pointer-events:none;background:radial-gradient(ellipse 85% 70% at 50% 50%,transparent 50%,rgba(0,0,0,.75))}
+.flash{position:absolute;inset:0;z-index:48;pointer-events:none;background:radial-gradient(circle at 50% 45%,rgba(220,205,255,.85),rgba(160,120,255,.25) 40%,transparent 70%);opacity:0;animation:flash .6s ease-out var(--d) both}
+@keyframes flash{0%{opacity:0}15%{opacity:1}100%{opacity:0}}
+.mark{position:absolute;z-index:47;width:130px;height:32px;top:120px;left:80px;background:url(logo-white.png) no-repeat center/contain;opacity:0;animation:fadeIn .6s ease 3.9s forwards,fadeOut .4s ease 40.8s forwards}
+
+/* ================= scene system ================= */
+.scene{position:absolute;inset:0;z-index:5;perspective:1800px;opacity:0;
+  animation:zin .7s var(--ease) var(--s) both,zout .45s var(--io) var(--e) forwards}
+@keyframes zin{0%{opacity:0;transform:scale(.9);filter:blur(18px)}100%{opacity:1;transform:none;filter:none}}
+@keyframes zout{0%{opacity:1;transform:none;filter:none}100%{opacity:0;transform:scale(1.18);filter:blur(22px)}}
+.cam{position:absolute;inset:0;transform-style:preserve-3d;animation:dolly var(--len) linear var(--s) both}
+@keyframes dolly{from{transform:scale(1)}to{transform:scale(1.07)}}
+.cam > *{position:absolute}
+
+/* ================= motion vocabulary ================= */
+.w{display:inline-block;animation:word .8s var(--ease) var(--d) both}
+@keyframes word{0%{opacity:0;transform:translateY(55%) scale(.96);filter:blur(16px)}100%{opacity:1;transform:none;filter:none}}
+.rise{animation:rise .9s var(--ease) var(--d) both}
+@keyframes rise{0%{opacity:0;transform:translateY(90px);filter:blur(14px)}100%{opacity:1;transform:none;filter:none}}
+.pop{animation:pop .75s var(--spring) var(--d) both}
+@keyframes pop{0%{opacity:0;transform:scale(.6)}100%{opacity:1;transform:none}}
+.slam{animation:slam .55s cubic-bezier(.16,1.3,.3,1) var(--d) both}
+@keyframes slam{0%{opacity:0;transform:scale(2.4);filter:blur(20px)}100%{opacity:1;transform:none;filter:none}}
+.fade{animation:fadeIn .8s ease var(--d) both}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes fadeOut{to{opacity:0}}
+.mask{display:block;overflow:hidden;padding:0 16px 10px}
+.mask > span{display:block;animation:up .95s var(--ease) var(--d) both}
+@keyframes up{from{transform:translateY(115%)}to{transform:none}}
+
+.h{font-weight:800;letter-spacing:-1.5px;line-height:1.12}
+.grad{background:linear-gradient(100deg,#fff 0%,#e3d8ff 25%,#a98bff 50%,#e889e6 75%,#fff 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 4s linear infinite}
+.w.grad{animation:word .8s var(--ease) var(--d) both,shine 4s linear infinite}
+@keyframes shine{from{background-position:110% 0}to{background-position:-110% 0}}
+.muted{color:var(--muted)}
+.center{left:0;right:0;display:flex;justify-content:center;text-align:center}
+.glass{background:linear-gradient(165deg,rgba(255,255,255,.11),rgba(255,255,255,.03));border:1.5px solid rgba(255,255,255,.14);border-radius:40px;box-shadow:0 40px 120px -40px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.14);backdrop-filter:blur(16px)}
+.eyebrow{font-size:30px;font-weight:700;color:var(--lav);letter-spacing:.5px;display:inline-flex;align-items:center;gap:14px}
+.eyebrow::before{content:"";width:40px;height:2px;background:linear-gradient(90deg,transparent,var(--lav))}
+.latin{direction:ltr;font-family:Thmanyah,sans-serif;letter-spacing:6px;font-weight:700;font-size:26px;color:var(--dim)}
+.glint{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none}
+.glint::after{content:"";position:absolute;top:-50%;bottom:-50%;width:30%;left:-40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);transform:skewX(-20deg);animation:glint 1.4s var(--io) var(--g) both}
+@keyframes glint{from{left:-40%}to{left:130%}}
+
+/* ================= S1: everyday use ================= */
+.s1{--s:0s;--e:3.95s;--len:4.4s;animation:zout .45s var(--io) var(--e) forwards;opacity:1}
+.phone3d{left:270px;top:690px;width:540px;height:1060px;transform-style:preserve-3d;animation:phoneIn 1.2s var(--ease) .2s both,phoneDrift 6s ease-in-out .2s both}
+@keyframes phoneIn{from{opacity:0;transform:translateY(240px) rotateX(30deg)}to{opacity:1}}
+@keyframes phoneDrift{0%{transform:rotateX(14deg) rotateY(-16deg) rotateZ(2deg)}100%{transform:rotateX(8deg) rotateY(12deg) rotateZ(-1deg)}}
+.phone{position:absolute;inset:0;border-radius:84px;background:linear-gradient(160deg,#2a2150,#0e0a26);padding:22px;box-shadow:0 80px 160px -40px rgba(0,0,0,.95),0 0 0 2px rgba(255,255,255,.12),inset 0 0 0 2px rgba(255,255,255,.06)}
+.screen{position:relative;height:100%;border-radius:64px;overflow:hidden;background:linear-gradient(180deg,#120c35,#090620);padding:110px 30px 30px}
+.screen .island{position:absolute;top:26px;left:50%;width:150px;height:40px;margin-left:-75px;border-radius:40px;background:#000}
+.apphead{display:flex;align-items:center;gap:14px;font-size:28px;font-weight:800;margin-bottom:26px}
+.apphead i{width:44px;height:44px;border-radius:14px;background:linear-gradient(150deg,#7b4fe0,#e889e6);display:grid;place-items:center;font-style:normal}
+.msg{max-width:84%;padding:18px 22px;border-radius:26px;font-size:25px;font-weight:700;margin-bottom:16px;animation:msg .5s var(--spring) var(--d) both}
+@keyframes msg{from{opacity:0;transform:translateY(30px) scale(.9)}to{opacity:1;transform:none}}
+.me{margin-right:auto;margin-left:0;background:linear-gradient(150deg,#7b4fe0,#5a37d1);border-bottom-left-radius:8px}
+.bot{margin-left:auto;background:rgba(255,255,255,.08);border-bottom-right-radius:8px;width:76%}
+.bot b{display:block;height:13px;border-radius:7px;background:rgba(255,255,255,.22);margin:8px 0}
+.inputbar{position:absolute;left:30px;right:30px;bottom:34px;height:84px;border-radius:42px;background:rgba(255,255,255,.07);border:1.5px solid rgba(255,255,255,.12);display:flex;align-items:center;padding:0 30px;font-size:26px;color:var(--muted)}
+.caret{width:3px;height:36px;background:var(--lav);margin-right:6px;animation:caret 1s steps(1) infinite}
+@keyframes caret{50%{opacity:0}}
+.chipz{font-size:30px;font-weight:700;padding:16px 26px;border-radius:30px;white-space:nowrap;color:#e9e2ff;background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.12);animation:drift 4s var(--ease) var(--d) both}
+@keyframes drift{0%{opacity:0;transform:translate3d(0,80px,-600px) scale(.6)}30%{opacity:.85}100%{opacity:0;transform:translate3d(var(--x),-260px,300px) scale(1.15)}}
+.s1 .phone3d.away{animation:phoneIn 1.2s var(--ease) .2s both,phoneDrift 6s ease-in-out .2s both,dimPhone .8s var(--ease) 2.7s forwards}
+@keyframes dimPhone{to{filter:brightness(.35) blur(4px);opacity:.7}}
+.q1{animation:word .8s var(--ease) var(--d) both,fadeOut .4s ease 2.55s forwards}
+
+/* ================= S2: use vs build ================= */
+.s2{--s:3.85s;--e:7.85s;--len:4.5s}
+.outline{color:transparent;-webkit-text-stroke:3px rgba(201,184,255,.55)}
+.gl{position:relative;display:inline-block}
+.gl span{display:block}
+.gl .sl{position:absolute;inset:0;color:transparent;-webkit-text-stroke:3px rgba(201,184,255,.55);animation:slice .5s steps(5) var(--d) forwards}
+.gl .a{clip-path:inset(0 0 66% 0);--dx:-60px}.gl .b{clip-path:inset(34% 0 33% 0);--dx:80px}.gl .c{clip-path:inset(67% 0 0 0);--dx:-30px}
+@keyframes slice{0%{transform:none;opacity:1}40%{transform:translateX(var(--dx));opacity:1;-webkit-text-stroke-color:#ff5f87}100%{transform:translateX(calc(var(--dx)*4)) translateY(80px);opacity:0}}
+.gl .base{animation:baseOut .1s linear var(--d) forwards}
+@keyframes baseOut{to{opacity:0}}
+.iso{filter:drop-shadow(0 30px 40px rgba(0,0,0,.6));animation:isoIn .75s var(--spring) var(--d) both}
+@keyframes isoIn{from{opacity:0;transform:translateY(-520px) rotate(8deg)}to{opacity:1;transform:none}}
+.cube{position:absolute;width:150px;height:150px;transform-style:preserve-3d;animation:cubeIn .8s var(--spring) var(--d) both}
+@keyframes cubeIn{from{opacity:0;transform:translateY(-700px) rotateX(-60deg) rotateY(45deg)}to{opacity:1;transform:rotateX(-28deg) rotateY(45deg)}}
+.cube i{position:absolute;inset:0;border:1.5px solid rgba(255,255,255,.25)}
+.cube .f1{transform:translateZ(75px);background:linear-gradient(150deg,var(--c1),var(--c2))}
+.cube .f2{transform:rotateY(90deg) translateZ(75px);background:var(--c2);filter:brightness(.7)}
+.cube .f3{transform:rotateX(90deg) translateZ(75px);background:var(--c1);filter:brightness(1.25)}
+.dial{width:260px;height:260px}
+.dial circle{fill:none;stroke-width:16;stroke-linecap:round}
+.dial .arc{stroke:url(#dg);stroke-dasharray:1;stroke-dashoffset:1;animation:arc 1s var(--ease) var(--d) forwards}
+@keyframes arc{to{stroke-dashoffset:.18}}
+.tog{width:150px;height:76px;border-radius:40px;background:rgba(255,255,255,.12);position:relative;animation:togOn .35s var(--ease) var(--d) forwards}
+.tog::after{content:"";position:absolute;top:8px;right:8px;width:60px;height:60px;border-radius:50%;background:#fff;animation:knob .35s var(--ease) var(--d) forwards}
+@keyframes togOn{to{background:linear-gradient(120deg,#46f0b0,#2bb987)}}
+@keyframes knob{to{right:82px}}
+
+/* ================= S3: title ================= */
+.s3{--s:7.75s;--e:12.25s;--len:4.9s}
+.line{height:2px;background:linear-gradient(90deg,transparent,#c9b8ff,transparent);animation:lineX 1.1s var(--ease) var(--d) both}
+@keyframes lineX{from{transform:scaleX(0);opacity:0}to{transform:scaleX(1);opacity:1}}
+.logoBig{width:420px;height:104px;position:relative;background:url(logo-white.png) no-repeat center/contain;filter:drop-shadow(0 0 40px rgba(169,139,255,.6))}
+
+/* ================= S4: product build ================= */
+.s4{--s:12.15s;--e:18.95s;--len:7.3s}
+.win3d{left:60px;top:470px;width:960px;height:760px;transform-style:preserve-3d;animation:winIn 1.1s var(--ease) 12.25s both,winDrift 7s ease-in-out 12.25s both}
+@keyframes winIn{from{opacity:0;transform:translateY(200px) rotateX(35deg) scale(.9)}to{opacity:1}}
+@keyframes winDrift{0%{transform:rotateX(16deg) rotateY(14deg)}100%{transform:rotateX(6deg) rotateY(-8deg)}}
+.win{position:absolute;inset:0;border-radius:36px;overflow:hidden;background:#0f0a2c;box-shadow:0 90px 180px -50px rgba(0,0,0,.95),0 0 0 1.5px rgba(255,255,255,.14),0 0 120px -20px rgba(123,79,224,.55)}
+.win .tb{height:64px;display:flex;align-items:center;gap:12px;padding:0 26px;background:rgba(255,255,255,.05);direction:ltr}
+.win .tb i{width:16px;height:16px;border-radius:50%;display:block}
+.win .tb span{margin-left:20px;font-size:22px;color:var(--dim);letter-spacing:1px}
+.canvas{position:absolute;top:64px;left:0;right:0;bottom:0}
+.idea{left:50%;top:50%;width:26px;height:26px;margin:-13px;border-radius:50%;background:#ffc94d;box-shadow:0 0 0 14px rgba(255,201,77,.15),0 0 60px #ffc94d;animation:ideaIn .6s var(--spring) var(--d) both,ideaOut .5s var(--ease) 15.1s forwards}
+@keyframes ideaIn{from{transform:scale(0)}to{transform:scale(1)}}
+@keyframes ideaOut{to{transform:scale(3);opacity:0}}
+.note{left:50%;top:50%;transform:translate(-50%,40px);font-size:28px;font-weight:700;color:#3b2a00;background:#ffd76b;padding:16px 24px;border-radius:14px;white-space:nowrap;animation:noteIn .5s var(--spring) var(--d) both,noteOut .4s ease 15.0s forwards}
+@keyframes noteIn{from{opacity:0;transform:translate(-50%,80px) rotate(-6deg)}to{opacity:1;transform:translate(-50%,40px) rotate(-2deg)}}
+@keyframes noteOut{to{opacity:0;transform:translate(-50%,0) scale(.8)}}
+.wf{fill:none;stroke:rgba(201,184,255,.45);stroke-width:2.5;stroke-dasharray:1;stroke-dashoffset:1;animation:draw .9s var(--ease) var(--d) forwards,wfOut .5s ease 15.4s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes wfOut{to{opacity:0}}
+.ui{position:absolute;inset:0;display:flex;opacity:0;animation:fadeIn .5s ease var(--d) forwards}
+.side{width:230px;background:rgba(255,255,255,.04);padding:30px 22px;border-left:1px solid rgba(255,255,255,.06)}
+.side b{display:block;height:16px;border-radius:8px;background:rgba(255,255,255,.12);margin:22px 0}
+.side b.on{background:linear-gradient(90deg,#7b4fe0,#a35bcc)}
+.main{flex:1;padding:30px 34px}
+.mhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
+.mhead h4{font-size:36px;font-weight:800;direction:ltr}
+.mhead h4 em{font-style:normal;color:var(--lav)}
+.aibtn{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:800;padding:12px 20px;border-radius:99px;background:linear-gradient(120deg,#7b4fe0,#e889e6);position:relative;overflow:hidden}
+.task{display:flex;align-items:center;justify-content:space-between;padding:20px 22px;border-radius:20px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);margin-bottom:14px;font-size:27px;font-weight:700;animation:taskIn .55s var(--ease) var(--d) both}
+@keyframes taskIn{from{opacity:0;transform:translateX(-80px)}to{opacity:1;transform:none}}
+.task .l{display:flex;align-items:center;gap:16px}
+.box{width:32px;height:32px;border-radius:10px;border:2.5px solid rgba(201,184,255,.4);position:relative}
+.box.done{background:#46f0b0;border-color:#46f0b0;animation:checkIn .3s var(--spring) var(--d2) both}
+@keyframes checkIn{from{transform:scale(0)}to{transform:scale(1)}}
+.prio{font-size:21px;font-weight:800;padding:8px 16px;border-radius:99px;display:flex;gap:6px;align-items:center}
+.ready{position:absolute;bottom:30px;left:34px;display:flex;align-items:center;gap:12px;font-size:24px;font-weight:800;color:#46f0b0;padding:12px 22px;border-radius:99px;background:rgba(70,240,176,.12);border:1.5px solid rgba(70,240,176,.4)}
+.timeline{left:90px;right:90px;top:1400px}
+.track{position:relative;height:4px;border-radius:4px;background:rgba(255,255,255,.1);margin:0 50px}
+.track b{position:absolute;right:0;top:0;bottom:0;width:0;border-radius:4px;background:linear-gradient(270deg,#7b4fe0,#e889e6);animation:fill 1.3s var(--ease) 17.4s forwards}
+@keyframes fill{to{width:100%}}
+.daysRow{display:flex;justify-content:space-between;margin-top:-30px}
+.day{display:flex;flex-direction:column;align-items:center;gap:14px;width:150px;text-align:center}
+.day i{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:26px;background:#140d38;border:2px solid rgba(255,255,255,.15);animation:dayOn .4s var(--spring) var(--d) both}
+@keyframes dayOn{0%{transform:scale(.7)}100%{transform:scale(1);background:linear-gradient(150deg,#7b4fe0,#a35bcc);border-color:transparent;box-shadow:0 0 30px rgba(163,91,204,.8)}}
+.day span{font-size:23px;font-weight:700;color:var(--muted);line-height:1.25}
+
+/* ================= S5: bento ================= */
+.s5{--s:18.85s;--e:29.4s;--len:11s}
+.bento{left:60px;right:60px;top:410px;display:grid;grid-template-columns:1fr 1fr;gap:26px}
+.tile{position:relative;height:500px;padding:34px;overflow:hidden;animation:tileIn .8s var(--ease) var(--d) both,focus 1.6s var(--ease) var(--d) both}
+@keyframes tileIn{from{opacity:0;transform:translateY(120px) scale(.92);filter:blur(12px)}to{opacity:1;transform:none;filter:none}}
+@keyframes focus{0%{box-shadow:0 0 0 0 rgba(169,139,255,0)}30%{box-shadow:0 0 0 2px rgba(201,184,255,.8),0 0 90px -10px rgba(140,100,255,.9)}100%{box-shadow:0 0 0 1px rgba(201,184,255,.2),0 40px 120px -40px rgba(0,0,0,.9)}}
+.tile h3{font-size:42px;font-weight:800;line-height:1.15}
+.tile small{display:block;direction:ltr;text-align:right;font-size:22px;font-weight:700;color:var(--dim);letter-spacing:2px;margin-top:8px}
+.tile .viz{position:absolute;left:34px;right:34px;bottom:34px;height:270px}
+.pbox{border-radius:22px;background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.1);padding:20px;font-size:22px;font-weight:700;color:#e4dcff}
+.typed{display:block;overflow:hidden;white-space:nowrap;width:0;animation:typeW 1.2s steps(24,end) var(--d) forwards}
+@keyframes typeW{to{width:100%}}
+.reply b{display:block;height:12px;border-radius:7px;background:linear-gradient(90deg,#a98bff,rgba(169,139,255,.2));margin:14px 0 0;transform-origin:right;animation:barIn .5s var(--ease) var(--d) both}
+@keyframes barIn{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.uiblk{position:absolute;border-radius:16px;animation:snap .6s var(--spring) var(--d) both}
+@keyframes snap{from{opacity:0;transform:translate(var(--fx),var(--fy)) rotate(-12deg) scale(.7)}to{opacity:1;transform:none}}
+.code{direction:ltr;font-family:ui-monospace,Menlo,monospace;font-size:21px;line-height:1.7;color:#cfc4f5}
+.code .ln{display:block;opacity:0;animation:fadeIn .25s ease var(--d) forwards}
+.k{color:#ff8fd0}.s{color:#7ef0c0}.f{color:#8fd4ff}.ok{color:#46f0b0}
+.orb{position:absolute;left:50%;top:50%;width:150px;height:150px;margin:-75px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c9b8ff 20%,#7b4fe0 55%,#2a168a);box-shadow:0 0 80px rgba(150,110,255,.9);animation:orbP 1.8s ease-in-out infinite}
+@keyframes orbP{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+.ring{position:absolute;left:50%;top:50%;width:150px;height:150px;margin:-75px;border-radius:50%;border:2px solid rgba(201,184,255,.6);animation:ring 2.2s var(--ease) var(--d) infinite}
+@keyframes ring{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(2.4)}}
+.wide{grid-column:1/3;height:250px;display:flex;align-items:center;justify-content:space-between;gap:30px}
+.okpill{display:flex;align-items:center;gap:14px;font-size:36px;font-weight:800;padding:20px 32px;border-radius:99px;color:#032a1b;background:linear-gradient(120deg,#46f0b0,#2bb987);box-shadow:0 20px 60px -14px rgba(70,240,176,.7);white-space:nowrap}
+
+/* ================= S6: urgency ================= */
+.s6{--s:29.35s;--e:32.3s;--len:3.4s}
+.shake{animation:shake .5s linear var(--d) both}
+@keyframes shake{0%,100%{transform:none}20%{transform:translate(-10px,6px)}40%{transform:translate(8px,-8px)}60%{transform:translate(-6px,4px)}80%{transform:translate(4px,-2px)}}
+.streak{height:3px;width:600px;border-radius:3px;background:linear-gradient(270deg,transparent,rgba(201,184,255,.9));opacity:0;animation:streak .7s linear var(--d) infinite}
+@keyframes streak{0%{opacity:0;transform:translateX(-700px)}30%{opacity:1}100%{opacity:0;transform:translateX(1300px)}}
+.race{width:900px}
+.race div{position:relative;height:70px;border-radius:70px;background:rgba(255,255,255,.06);margin-bottom:18px;overflow:hidden}
+.race b{position:absolute;right:0;top:0;bottom:0;width:0;border-radius:70px;animation:runW 1.6s var(--ease) var(--d) forwards}
+@keyframes runW{to{width:var(--w)}}
+.race span{position:absolute;inset:0;display:flex;align-items:center;padding:0 30px;font-size:30px;font-weight:800}
+
+/* ================= S7: details ================= */
+.s7{--s:32.25s;--e:40.95s;--len:9.2s}
+.date{display:flex;align-items:baseline;gap:30px;font-weight:800}
+.date .n{font-size:220px;line-height:.9;letter-spacing:-6px}
+.date .dash{font-size:120px;color:var(--dim)}
+.month{font-size:80px;font-weight:800}
+.dayStrip{display:flex;gap:16px}
+.dayStrip i{width:110px;height:120px;border-radius:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-style:normal;font-size:44px;font-weight:800;background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.1);animation:dayOn2 .4s var(--spring) var(--d) both}
+.dayStrip i small{font-size:18px;font-weight:700;color:var(--muted)}
+@keyframes dayOn2{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none;background:linear-gradient(160deg,rgba(123,79,224,.55),rgba(163,91,204,.35));border-color:rgba(201,184,255,.5)}}
+.timecard{display:flex;align-items:center;gap:34px;padding:36px 44px;width:900px}
+.night{width:150px;height:150px;border-radius:40px;position:relative;overflow:hidden;background:linear-gradient(180deg,#ffb36b,#c45bd6);animation:dusk 1.4s ease var(--d) forwards}
+@keyframes dusk{to{background:linear-gradient(180deg,#120a40,#3b1fb0)}}
+.night i{position:absolute;width:56px;height:56px;border-radius:50%;left:46px;top:110px;background:#fff3c8;box-shadow:0 0 30px #fff3c8;animation:moonUp 1.4s var(--ease) var(--d) forwards}
+.night i::after{content:"";position:absolute;width:56px;height:56px;border-radius:50%;left:16px;top:-10px;background:inherit;filter:brightness(0);opacity:0;animation:fadeIn .6s ease var(--d2) forwards}
+@keyframes moonUp{to{top:40px;background:#f1eaff;box-shadow:0 0 40px #d9ccff}}
+.timecard b{display:block;font-size:30px;font-weight:700;color:var(--muted)}
+.timecard .tv{display:block;font-size:74px;font-weight:800;line-height:1.1;white-space:nowrap}
+.timecard > div:last-child{flex:1}
+.meta{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;width:940px}
+.meta span{display:flex;align-items:center;gap:10px;font-size:27px;font-weight:700;padding:14px 24px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#e9e2ff}
+.meta svg{color:var(--lav);font-size:30px}
+.hall{width:900px;height:330px;perspective:900px}
+.seatgrid{display:grid;grid-template-columns:repeat(10,1fr);gap:14px;transform:rotateX(52deg);transform-origin:50% 100%}
+.seat{height:56px;border-radius:14px 14px 8px 8px;background:rgba(255,255,255,.1);animation:take .25s ease var(--d) forwards}
+@keyframes take{to{background:linear-gradient(160deg,#7b4fe0,#a35bcc);box-shadow:0 0 18px rgba(163,91,204,.7)}}
+.seat.free{animation:none;background:rgba(70,240,176,.18);border:2px solid #46f0b0;box-shadow:0 0 20px rgba(70,240,176,.5)}
+.limited{display:flex;align-items:center;gap:16px;font-size:58px;font-weight:800}
+.limited i{width:20px;height:20px;border-radius:50%;background:var(--rose);box-shadow:0 0 0 8px rgba(255,95,135,.2),0 0 24px var(--rose);animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:.25}}
+
+/* ================= S8: end card ================= */
+.s8{--s:40.9s;--e:999s;--len:7s}
+.rays{left:50%;top:560px;width:1600px;height:1600px;margin:-800px;background:conic-gradient(from 0deg,transparent 0 8deg,rgba(169,139,255,.14) 10deg,transparent 14deg 40deg,rgba(169,139,255,.1) 44deg,transparent 48deg 80deg,rgba(232,137,230,.1) 84deg,transparent 88deg 120deg,rgba(169,139,255,.14) 124deg,transparent 128deg 170deg,rgba(169,139,255,.1) 174deg,transparent 178deg 220deg,rgba(232,137,230,.1) 224deg,transparent 228deg 270deg,rgba(169,139,255,.12) 274deg,transparent 278deg 320deg,rgba(169,139,255,.1) 324deg,transparent 328deg);-webkit-mask-image:radial-gradient(circle,#000 10%,transparent 60%);animation:fadeIn 1s ease 41s both,spin 30s linear 41s infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.cta{position:relative;display:flex;align-items:center;gap:22px;font-size:66px;font-weight:800;color:#0b0628;background:#fff;border-radius:999px;padding:30px 70px;box-shadow:0 30px 100px -20px rgba(201,184,255,.9);overflow:hidden}
+.cta svg{font-size:60px;stroke-width:2.6;color:var(--indigo)}
+.ctaw{animation:pop .75s var(--spring) 41.3s both,press .3s ease-in-out 42.0s,breathe 1.6s ease-in-out 42.6s infinite}
+@keyframes press{50%{transform:scale(.92)}}
+@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
+.halo{position:absolute;inset:-4px;border-radius:999px;border:3px solid rgba(255,255,255,.9);opacity:0;animation:halo 1.6s var(--ease) 42.05s infinite}
+@keyframes halo{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(1.25,1.7)}}
+.cursor{width:96px;height:112px;animation:point .7s var(--ease) 41.45s both,tap .3s ease-in-out 42.0s}
+@keyframes point{from{opacity:0;transform:translate(220px,260px)}to{opacity:1;transform:none}}
+@keyframes tap{50%{transform:scale(.82)}}
+.url{font-size:104px;font-weight:800;direction:ltr;letter-spacing:1px}
+.priceRow{display:flex;align-items:center;gap:26px;padding:28px 44px}
+.priceRow .n{font-size:96px;font-weight:800;line-height:1}
+.priceRow .c{font-size:38px;font-weight:800;color:var(--muted)}
+.priceRow del{font-size:44px;font-weight:700;color:var(--dim);text-decoration-color:var(--rose);text-decoration-thickness:4px}
+.off{font-size:30px;font-weight:800;padding:10px 20px;border-radius:14px;background:linear-gradient(120deg,#ff5f87,#a35bcc)}
+.foot{display:flex;gap:16px}
+.foot span{font-size:28px;font-weight:700;padding:12px 24px;border-radius:99px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs><linearGradient id="dg" x1="0" x2="1"><stop offset="0" stop-color="#7b4fe0"/><stop offset="1" stop-color="#e889e6"/></linearGradient></defs>
+  <symbol id="spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="signal" viewBox="0 0 24 24"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></symbol>
+  <symbol id="award" viewBox="0 0 24 24"><circle cx="12" cy="8" r="6"/><path d="M15.5 13 17 22l-5-3-5 3 1.5-9"/></symbol>
+  <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></symbol>
+  <symbol id="live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.5M7.8 16.2a6 6 0 0 1 0-8.5M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></symbol>
+</svg>
+
+<div class="stage">
+  <div class="aurora"><i class="au1"></i><i class="au2"></i><i class="au3"></i></div>
+  <div class="mark"></div>
+
+  <!-- ============ S1: everyday AI ============ -->
+  <section class="scene s1"><div class="cam">
+    <div class="chipz" style="--d:.4s;--x:-260px;left:120px;top:900px">اكتب لي إيميل</div>
+    <div class="chipz" style="--d:.9s;--x:240px;right:100px;top:1100px">لخّص هذا المقال</div>
+    <div class="chipz" style="--d:1.4s;--x:-200px;left:90px;top:1350px">ترجم النص</div>
+    <div class="chipz" style="--d:1.9s;--x:260px;right:120px;top:800px">صمّم لي شعار</div>
+    <div class="phone3d away"><div class="phone"><div class="screen">
+      <div class="island"></div>
+      <div class="apphead"><i>✦</i>مساعدك الذكي</div>
+      <div class="msg me" style="--d:.65s">اكتب لي إيميل اعتذار</div>
+      <div class="msg bot" style="--d:.95s"><b></b><b style="width:70%"></b></div>
+      <div class="msg me" style="--d:1.35s">لخّص هذا المقال</div>
+      <div class="msg bot" style="--d:1.65s"><b></b><b style="width:55%"></b></div>
+      <div class="msg me" style="--d:2.05s">صمّم لي شعار…</div>
+      <div class="inputbar"><span class="caret"></span>اكتب سؤالك…</div>
+    </div></div></div>
+    <h1 class="h center q1" style="--d:0s;top:280px;font-size:88px;flex-direction:column;align-items:center">
+      <span data-words data-d=".35" data-step=".22">تستخدم الذكاء الاصطناعي</span>
+      <span class="grad" data-words data-d="1.85" data-step=".2">كل يوم..</span>
+    </h1>
+    <div class="center" style="top:300px;flex-direction:column;align-items:center">
+      <div class="h" style="font-size:62px" data-words data-d="2.7" data-step=".12">بس عمرك سألت نفسك:</div>
+      <div class="h grad" style="font-size:96px;margin-top:14px" data-words data-d="3.15" data-step=".13">كيف تبني نظامك الخاص؟</div>
+    </div>
+  </div></section>
+
+  <!-- ============ S2: use → build ============ -->
+  <section class="scene s2"><div class="cam">
+    <div class="center" style="top:330px"><div class="h muted" style="font-size:58px" data-words data-d="4.0" data-step=".1">اللعبة الحقيقية مو في</div></div>
+    <div class="center" style="top:430px"><div class="h gl" style="font-size:150px">
+      <span class="base outline rise" style="--d:4.15s;animation:rise .7s var(--ease) 4.15s both,baseOut .1s linear 4.72s forwards">الاستخدام</span>
+      <span class="sl a" style="--d:4.72s">الاستخدام</span><span class="sl b" style="--d:4.72s">الاستخدام</span><span class="sl c" style="--d:4.72s">الاستخدام</span>
+    </div></div>
+    <div class="center" style="top:720px"><div class="h muted" style="font-size:58px" data-words data-d="5.05" data-step=".12">اللعبة الحقيقية في</div></div>
+    <div class="center" style="top:810px;flex-direction:column;align-items:center">
+      <div class="mask"><span class="h grad" style="--d:6.33s;font-size:210px;line-height:1.1">البناء</span></div>
+      <div class="mask"><span class="h" style="--d:6.92s;font-size:150px;line-height:1.1;color:#46f0b0">والتحكّم</span></div>
+    </div>
+    <svg class="iso" style="--d:6.3s;left:300px;top:1560px" width="180" height="200" viewBox="0 0 180 200"><polygon points="90,10 170,55 90,100 10,55" fill="#9a7bff"/><polygon points="10,55 90,100 90,190 10,145" fill="#5a37d1"/><polygon points="170,55 90,100 90,190 170,145" fill="#3b1fb0"/><polyline points="10,55 90,100 170,55" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="2"/></svg><svg class="iso" style="--d:6.4s;left:460px;top:1560px" width="180" height="200" viewBox="0 0 180 200"><polygon points="90,10 170,55 90,100 10,55" fill="#c58bea"/><polygon points="10,55 90,100 90,190 10,145" fill="#8d4fc0"/><polygon points="170,55 90,100 90,190 170,145" fill="#6a35a0"/><polyline points="10,55 90,100 170,55" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="2"/></svg><svg class="iso" style="--d:6.5s;left:620px;top:1560px" width="180" height="200" viewBox="0 0 180 200"><polygon points="90,10 170,55 90,100 10,55" fill="#8fdcff"/><polygon points="10,55 90,100 90,190 10,145" fill="#3f8fe0"/><polygon points="170,55 90,100 90,190 170,145" fill="#2a62c0"/><polyline points="10,55 90,100 170,55" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="2"/></svg><svg class="iso" style="--d:6.62s;left:380px;top:1470px" width="180" height="200" viewBox="0 0 180 200"><polygon points="90,10 170,55 90,100 10,55" fill="#6ff7c4"/><polygon points="10,55 90,100 90,190 10,145" fill="#26b383"/><polygon points="170,55 90,100 90,190 170,145" fill="#178a63"/><polyline points="10,55 90,100 170,55" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="2"/></svg><svg class="iso" style="--d:6.72s;left:540px;top:1470px" width="180" height="200" viewBox="0 0 180 200"><polygon points="90,10 170,55 90,100 10,55" fill="#9a7bff"/><polygon points="10,55 90,100 90,190 10,145" fill="#5a37d1"/><polygon points="170,55 90,100 90,190 170,145" fill="#3b1fb0"/><polyline points="10,55 90,100 170,55" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="2"/></svg><svg class="iso" style="--d:6.84s;left:460px;top:1380px" width="180" height="200" viewBox="0 0 180 200"><polygon points="90,10 170,55 90,100 10,55" fill="#ffffff"/><polygon points="10,55 90,100 90,190 10,145" fill="#c9b8ff"/><polygon points="170,55 90,100 90,190 170,145" fill="#9a7bff"/><polyline points="10,55 90,100 170,55" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="2"/></svg>
+    <svg class="dial fade" style="--d:6.95s;left:60px;top:1200px" viewBox="0 0 260 260"><circle cx="130" cy="130" r="100" stroke="rgba(255,255,255,.1)"/><circle class="arc" pathLength="1" style="--d:7.0s" cx="130" cy="130" r="100" transform="rotate(-90 130 130)"/></svg>
+    <div class="tog pop" style="--d:6.98s;right:100px;top:1290px"></div>
+  </div></section>
+  <div class="flash" style="--d:6.3s"></div>
+
+  <!-- ============ S3: title ============ -->
+  <section class="scene s3"><div class="cam">
+    <div class="center" style="top:420px"><span class="eyebrow fade" style="--d:7.95s">معسكر مباشر — ٥ أيام</span></div>
+    <div class="center" style="top:500px"><div class="line" style="--d:7.9s;width:760px"></div></div>
+    <h1 class="h center" style="top:560px;flex-direction:column;align-items:center;font-size:124px;line-height:1.18">
+      <span class="mask"><span style="--d:8.1s">معسكر تطوير</span></span>
+      <span class="mask"><span style="--d:8.8s">البرمجيات</span></span>
+      <span class="mask"><span class="muted" style="--d:9.6s;font-size:84px">باستخدام</span></span>
+      <span class="mask"><span class="grad" style="--d:10.1s">الذكاء الاصطناعي</span></span>
+    </h1>
+    <div class="center" style="top:1300px"><div class="line" style="--d:10.5s;width:760px"></div></div>
+    <div class="center" style="top:1360px"><div class="latin fade" style="--d:10.6s">AI-POWERED SOFTWARE DEVELOPMENT</div></div>
+    <div class="center" style="top:1470px;align-items:center;gap:26px"><span class="h muted fade" style="--d:11.35s;font-size:44px">من</span><div class="logoBig pop" style="--d:11.4s;--g:11.7s"><span class="glint" style="--g:11.75s"></span></div></div>
+  </div></section>
+  <div class="flash" style="--d:11.4s"></div>
+
+  <!-- ============ S4: idea → product ============ -->
+  <section class="scene s4"><div class="cam">
+    <div class="center" style="top:250px;flex-direction:column;align-items:center">
+      <span class="eyebrow fade" style="--d:12.3s">من الفكرة إلى المنتج</span>
+      <div class="h" style="font-size:96px;margin-top:14px"><span data-words data-d="12.5" data-step=".18">خطوة</span> <span class="grad" data-words data-d="12.7" data-step=".1">بخطوة</span></div>
+    </div>
+    <div class="win3d"><div class="win">
+      <div class="tb"><i style="background:#ff5f87"></i><i style="background:#ffc94d"></i><i style="background:#46f0b0"></i><span>smartflow-lite.app</span></div>
+      <div class="canvas">
+        <div class="idea" style="position:absolute;--d:13.65s"></div>
+        <div class="note" style="position:absolute;--d:13.85s">فكرة: نظام ذكي لترتيب المهام</div>
+        <svg style="position:absolute;inset:0" width="960" height="696" viewBox="0 0 960 696">
+          <rect class="wf" pathLength="1" style="--d:14.3s" x="730" y="0" width="230" height="696"/>
+          <rect class="wf" pathLength="1" style="--d:14.4s" x="34" y="30" width="660" height="56" rx="12"/>
+          <rect class="wf" pathLength="1" style="--d:14.5s" x="34" y="112" width="660" height="88" rx="18"/>
+          <rect class="wf" pathLength="1" style="--d:14.6s" x="34" y="214" width="660" height="88" rx="18"/>
+          <rect class="wf" pathLength="1" style="--d:14.7s" x="34" y="316" width="660" height="88" rx="18"/>
+        </svg>
+        <div class="ui" style="--d:15.1s">
+          <div class="side"><b class="on"></b><b></b><b style="width:70%"></b><b style="width:80%"></b></div>
+          <div class="main">
+            <div class="mhead"><h4>SmartFlow <em>Lite</em></h4><span class="aibtn"><svg class="i"><use href="#spark"/></svg>رتّب بالـ AI<span class="glint" style="--g:16.0s"></span></span></div>
+            <div class="task" style="--d:15.35s"><span class="l"><span class="box done" style="--d2:16.45s"></span>تجهيز العرض النهائي</span><span class="prio" style="background:rgba(255,95,135,.18);color:#ff8fab"><svg class="i"><use href="#spark"/></svg>عالية</span></div>
+            <div class="task" style="--d:15.5s"><span class="l"><span class="box done" style="--d2:16.6s"></span>ربط واجهة الـ API</span><span class="prio" style="background:rgba(255,201,77,.16);color:#ffd57a"><svg class="i"><use href="#spark"/></svg>متوسطة</span></div>
+            <div class="task" style="--d:15.65s"><span class="l"><span class="box done" style="--d2:16.75s"></span>اختبار الوظائف</span><span class="prio" style="background:rgba(100,204,255,.16);color:#8fdcff"><svg class="i"><use href="#spark"/></svg>متوسطة</span></div>
+            <div class="task" style="--d:15.8s"><span class="l"><span class="box"></span>كتابة ملف README</span><span class="prio" style="background:rgba(70,240,176,.14);color:#7ff5c6"><svg class="i"><use href="#spark"/></svg>منخفضة</span></div>
+            <div class="ready pop" style="--d:16.5s"><svg class="i"><use href="#check"/></svg>مشروع متكامل · جاهز للعرض</div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+    <div class="center" style="top:1280px"><div class="h" style="font-size:72px"><span data-words data-d="17.3" data-step=".14">خلال</span> <span class="grad" data-words data-d="17.6" data-step=".14">٥ أيام</span> <span data-words data-d="18.05" data-step=".1">بس!</span></div></div>
+    <div class="timeline">
+      <div class="track"><b></b></div>
+      <div class="daysRow">
+        <div class="day"><i style="--d:17.45s">١</i><span>التخطيط<br>بالـ AI</span></div>
+        <div class="day"><i style="--d:17.7s">٢</i><span>الواجهة<br>التفاعلية</span></div>
+        <div class="day"><i style="--d:17.95s">٣</i><span>ربط<br>الخدمات</span></div>
+        <div class="day"><i style="--d:18.2s">٤</i><span>دمج<br>الذكاء</span></div>
+        <div class="day"><i style="--d:18.45s">٥</i><span>الاختبار<br>والعرض</span></div>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- ============ S5: bento skills ============ -->
+  <section class="scene s5"><div class="cam">
+    <div class="center" style="top:230px;flex-direction:column;align-items:center">
+      <span class="eyebrow fade" style="--d:19.1s">ماذا ستتعلّم</span>
+      <div class="h" style="font-size:92px;margin-top:10px"><span data-words data-d="19.25" data-step=".12">راح</span> <span class="grad" data-words data-d="19.4" data-step=".1">تتعلّم</span></div>
+    </div>
+    <div class="bento">
+      <div class="tile glass" style="--d:20.1s">
+        <h3>الأوامر الذكية</h3><small>PROMPT ENGINEERING</small>
+        <div class="viz"><div class="pbox"><span class="typed" style="--d:20.5s">حلّل متطلبات المشروع…</span>
+          <div class="reply"><b style="--d:21.6s"></b><b style="--d:21.75s;width:80%"></b><b style="--d:21.9s;width:62%"></b></div></div></div>
+      </div>
+      <div class="tile glass" style="--d:21.35s">
+        <h3>واجهات تفاعلية</h3><small>HTML · CSS · JS</small>
+        <div class="viz">
+          <div class="uiblk" style="--d:21.8s;--fx:-60px;--fy:-80px;right:0;top:0;width:100%;height:70px;background:rgba(255,255,255,.08)"></div>
+          <div class="uiblk" style="--d:21.95s;--fx:80px;--fy:40px;right:0;top:90px;width:58%;height:170px;background:linear-gradient(150deg,rgba(123,79,224,.6),rgba(163,91,204,.4))"></div>
+          <div class="uiblk" style="--d:22.1s;--fx:-40px;--fy:90px;left:0;top:90px;width:38%;height:76px;background:#fff"></div>
+          <div class="uiblk" style="--d:22.25s;--fx:60px;--fy:60px;left:0;top:184px;width:38%;height:76px;background:rgba(70,240,176,.35)"></div>
+        </div>
+      </div>
+      <div class="tile glass" style="--d:22.95s">
+        <h3>ربط الـ APIs</h3><small>REST · JSON · GET / POST</small>
+        <div class="viz code">
+          <span class="ln" style="--d:23.4s"><span class="k">GET</span> /api/tasks</span>
+          <span class="ln ok" style="--d:23.8s">← 200 OK</span>
+          <span class="ln" style="--d:24.0s">{ <span class="s">"task"</span>: <span class="s">"Demo"</span>,</span>
+          <span class="ln" style="--d:24.15s">&nbsp;&nbsp;<span class="s">"priority"</span>: <span class="f">1</span> }</span>
+        </div>
+      </div>
+      <div class="tile glass" style="--d:24.3s">
+        <h3>ميزات الـ AI</h3><small>AI API · PROMPT DESIGN</small>
+        <div class="viz"><div class="ring" style="--d:24.6s"></div><div class="ring" style="--d:25.3s"></div><div class="orb"></div></div>
+      </div>
+      <div class="tile glass wide" style="--d:26.95s">
+        <div><div class="h muted" style="font-size:30px">حتى لو كانت بدايتك</div><div class="h" style="font-size:52px;margin-top:6px">بسيطة في البرمجة</div></div>
+        <div class="okpill pop" style="--d:27.8s"><svg class="i" style="stroke-width:3"><use href="#check"/></svg>مصمّم للمبتدئين</div>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- ============ S6: urgency ============ -->
+  <section class="scene s6"><div class="cam shake" style="--d:29.6s">
+    <div class="streak" style="--d:29.5s;top:520px"></div><div class="streak" style="--d:29.75s;top:1240px"></div><div class="streak" style="--d:30.0s;top:880px"></div>
+    <div class="center" style="top:430px;flex-direction:column;align-items:center">
+      <div class="h slam" style="--d:29.62s;font-size:190px">لا تفوّت</div>
+      <div class="h slam grad" style="--d:30.18s;font-size:190px">الفرصة</div>
+    </div>
+    <div class="center" style="top:960px"><div class="h muted" style="font-size:64px" data-words data-d="30.8" data-step=".12">وتخلّي غيرك يسبقك</div></div>
+    <div class="center" style="top:1150px"><div class="race rise" style="--d:30.9s">
+      <div><b style="--d:31.0s;--w:94%;background:linear-gradient(270deg,#4b2fb6,#a35bcc)"></b><span>غيرك</span></div>
+      <div><b style="--d:31.1s;--w:36%;background:rgba(201,184,255,.3)"></b><span>أنت؟</span></div>
+    </div></div>
+  </div></section>
+  <div class="flash" style="--d:32.3s"></div>
+
+  <!-- ============ S7: details ============ -->
+  <section class="scene s7"><div class="cam">
+    <div class="center" style="top:230px;flex-direction:column;align-items:center">
+      <span class="eyebrow fade" style="--d:32.45s">موعد الانطلاق</span>
+      <div class="h" style="font-size:84px;margin-top:10px"><span data-words data-d="32.5" data-step=".12">انضم</span> <span class="grad" data-words data-d="32.65" data-step=".1">إلينا</span></div>
+    </div>
+    <div class="center" style="top:430px"><div class="date">
+      <span class="n slam" style="--d:33.5s">١٥</span><span class="dash fade" style="--d:34.2s">—</span><span class="n slam grad" style="--d:34.45s">١٩</span>
+    </div></div>
+    <div class="center" style="top:660px"><div class="month rise" style="--d:35.0s">نوفمبر</div></div>
+    <div class="center" style="top:800px"><div class="dayStrip">
+      <i style="--d:34.6s">١٥<small>الأحد</small></i><i style="--d:34.7s">١٦<small>الاثنين</small></i><i style="--d:34.8s">١٧<small>الثلاثاء</small></i><i style="--d:34.9s">١٨<small>الأربعاء</small></i><i style="--d:35.0s">١٩<small>الخميس</small></i>
+    </div></div>
+    <div class="center" style="top:980px"><div class="timecard glass rise" style="--d:35.6s">
+      <div class="night" style="--d:35.9s"><i style="--d:35.9s"></i></div>
+      <div><b>الفترة المسائية</b><span class="tv" data-words data-d="37.95" data-step=".3">٨:٠٠ — ١٠:٠٠ م</span></div>
+    </div></div>
+    <div class="center" style="top:1290px"><div class="meta">
+      <span class="pop" style="--d:36.4s"><svg class="i"><use href="#clock"/></svg>١٧ ساعة محتوى</span>
+      <span class="pop" style="--d:36.55s"><svg class="i"><use href="#signal"/></svg>مستوى مبتدئ</span>
+      <span class="pop" style="--d:36.7s"><svg class="i"><use href="#award"/></svg>شهادة إتمام</span>
+      <span class="pop" style="--d:36.85s"><svg class="i"><use href="#user"/></svg>المرشد: Remas Faisal Alenazi</span>
+    </div></div>
+    <div class="center" style="top:1470px"><div class="hall"><div class="seatgrid" id="seats"></div></div></div>
+    <div class="center" style="top:1690px"><div class="limited slam" style="--d:39.7s"><i></i>المقاعد محدودة</div></div>
+  </div></section>
+
+  <!-- ============ S8: end card ============ -->
+  <section class="scene s8"><div class="cam">
+    <div class="rays"></div>
+    <div class="center" style="top:330px"><div class="logoBig pop" style="--d:41.1s;width:520px;height:129px"><span class="glint" style="--g:41.5s"></span></div></div>
+    <div class="center" style="top:520px;flex-direction:column;align-items:center"><div class="h" style="font-size:48px;line-height:1.35"><span class="muted" data-words data-d="41.25" data-step=".08">معسكر تطوير البرمجيات</span><br><span class="grad" data-words data-d="41.45" data-step=".08">باستخدام الذكاء الاصطناعي</span></div></div>
+    <div class="center" style="top:770px"><div class="ctaw"><div class="cta"><span class="halo"></span>احجز مكانك الآن<svg class="i"><use href="#arrow"/></svg><span class="glint" style="--g:42.2s"></span></div></div></div>
+    <svg class="cursor" style="left:800px;top:850px" viewBox="0 0 60 70"><path d="M8 4 L8 52 L20 41 L29 62 L38 58 L29 38 L46 38 Z" fill="#fff" stroke="#0b0628" stroke-width="4" stroke-linejoin="round"/></svg>
+    <div class="center" style="top:990px"><div class="url slam" style="--d:42.95s">etra.sa</div></div>
+    <div class="center" style="top:1150px"><div class="h" style="font-size:64px"><span data-words data-d="44.1" data-step=".14">واصنع</span> <span class="grad" data-words data-d="44.4" data-step=".14">مستقبلك الذكي</span></div></div>
+    <div class="center" style="top:1330px"><div class="priceRow glass rise" style="--d:44.9s"><span class="n">٨٥٫٩٩</span><span class="c">ر.س</span><del>٢٠٠</del><span class="off">خصم ٥٧٪</span></div></div>
+    <div class="center" style="top:1560px"><div class="foot rise" style="--d:45.2s"><span>١٥ – ١٩ نوفمبر</span><span>٨ – ١٠ مساءً</span><span>مباشر</span></div></div>
+  </div></section>
+  <div class="flash" style="--d:40.9s"></div>
+
+  <div class="vignette"></div>
+  <div class="grain"></div>
+</div>
+
+<script>
+// split [data-words] into staggered word spans (keeps gradient per word)
+document.querySelectorAll('[data-words]').forEach(el => {
+  const d0 = parseFloat(el.dataset.d), step = parseFloat(el.dataset.step || .1);
+  const g = el.classList.contains('grad'); if (g) el.classList.remove('grad');
+  el.innerHTML = el.textContent.trim().split(/\s+/).map((w, i) =>
+    `<span class="w${g ? ' grad' : ''}" style="--d:${(d0 + i * step).toFixed(2)}s">${w}</span>`).join(' ');
+});
+// seats fill up, three stay free
+const seats = document.getElementById('seats'), free = new Set([7, 16, 23]);
+for (let i = 0; i < 30; i++) {
+  const s = document.createElement('i'); s.className = 'seat' + (free.has(i) ? ' free' : '');
+  s.style.setProperty('--d', (39.0 + i * 0.035).toFixed(3) + 's'); seats.appendChild(s);
+}
+window.seek = t => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = t * 1000; } };
+document.fonts.ready.then(() => { window.seek(+(new URLSearchParams(location.search).get('t') || 0)); window.__ready = true; });
+</script>
+</body>
+</html>
