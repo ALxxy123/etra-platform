@@ -19,20 +19,21 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2.2;stroke
 .stage{position:relative;width:1080px;height:1920px;overflow:hidden;background:var(--night);isolation:isolate}
 
 /* ---------- scene system ---------- */
-.scene{position:absolute;inset:0;overflow:hidden;animation:sin .7s var(--io) var(--s) both,hide .01s linear var(--e) forwards}
-.scene:first-of-type{animation:hide .01s linear var(--e) forwards}
+.scene{position:absolute;inset:0;overflow:hidden;transform-origin:50% 55%;animation:sin .7s var(--io) var(--s) both,hide .01s linear var(--e) forwards,dolly var(--len,8s) linear var(--s) both}
+@keyframes dolly{from{transform:scale(1)}to{transform:scale(1.045)}}
+.scene:first-of-type{animation:hide .01s linear var(--e) forwards,dolly var(--len,5s) linear 0s both}
 @keyframes sin{from{clip-path:circle(0 at var(--cx,50%) var(--cy,60%))}to{clip-path:circle(2400px at var(--cx,50%) var(--cy,60%))}}
 @keyframes hide{to{visibility:hidden}}
 .scene > *{position:absolute}
 .sky{inset:0}
 
 /* ---------- motion vocabulary ---------- */
-.pop{animation:pop .7s var(--spring) var(--d) both}
-@keyframes pop{0%{opacity:0;transform:scale(.2) rotate(var(--r0,-10deg))}100%{opacity:1;transform:scale(1) rotate(var(--rot,0deg))}}
-.drop{animation:drop .8s var(--spring) var(--d) both}
-@keyframes drop{0%{opacity:0;transform:translateY(-280px) rotate(var(--rot,0deg))}100%{opacity:1;transform:rotate(var(--rot,0deg))}}
-.rise{animation:rise .8s var(--ease) var(--d) both}
-@keyframes rise{0%{opacity:0;transform:translateY(90px) scale(.9)}100%{opacity:1;transform:none}}
+.pop{animation:pop .85s cubic-bezier(.2,.7,.3,1) var(--d) both}
+@keyframes pop{0%{opacity:0;transform:scale(.2) rotate(var(--r0,-10deg))}45%{opacity:1;transform:scale(1.14) rotate(calc(var(--rot,0deg) + 3deg))}70%{transform:scale(.95) rotate(calc(var(--rot,0deg) - 1.5deg))}88%{transform:scale(1.02) rotate(var(--rot,0deg))}100%{opacity:1;transform:scale(1) rotate(var(--rot,0deg))}}
+.drop{animation:drop .9s cubic-bezier(.3,.7,.3,1) var(--d) both}
+@keyframes drop{0%{opacity:0;transform:translateY(-300px) rotate(var(--rot,0deg))}60%{opacity:1;transform:translateY(10px) scale(1.04,.92) rotate(var(--rot,0deg))}80%{transform:translateY(-6px) scale(.98,1.03) rotate(var(--rot,0deg))}100%{opacity:1;transform:rotate(var(--rot,0deg))}}
+.rise{animation:rise .9s cubic-bezier(.25,.8,.3,1) var(--d) both}
+@keyframes rise{0%{opacity:0;transform:translateY(110px) scale(.92,.82)}55%{opacity:1;transform:translateY(-14px) scale(.98,1.05)}78%{transform:translateY(4px) scale(1.02,.97)}100%{opacity:1;transform:none}}
 .slam{animation:slam .5s cubic-bezier(.16,1.4,.3,1) var(--d) both}
 @keyframes slam{0%{opacity:0;transform:scale(2.6) rotate(-8deg)}100%{opacity:1;transform:rotate(var(--rot,0deg))}}
 .fade{animation:fade .6s ease var(--d) both}
@@ -41,8 +42,8 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2.2;stroke
 @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-22px)}}
 .spin{animation:spin 9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-.w{display:inline-block;animation:word .55s var(--spring) var(--d) both}
-@keyframes word{0%{opacity:0;transform:translateY(60%) scale(.7)}100%{opacity:1;transform:none}}
+.w{display:inline-block;animation:word .65s cubic-bezier(.25,.8,.3,1) var(--d) both}
+@keyframes word{0%{opacity:0;transform:translateY(70%) scale(.6) rotate(-6deg)}55%{opacity:1;transform:translateY(-10%) scale(1.08) rotate(2deg)}80%{transform:translateY(3%) scale(.98)}100%{opacity:1;transform:none}}
 
 /* ---------- typography ---------- */
 .t{font-weight:800;line-height:1.12;text-shadow:0 8px 0 rgba(29,17,64,.45),0 20px 40px rgba(10,0,40,.4)}
@@ -85,7 +86,7 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2.2;stroke
 .stoneW{animation:rise .7s var(--spring) 4.15s both,crack .1s linear 4.72s forwards}
 @keyframes crack{to{opacity:0}}
 .blk{width:150px;height:150px;border-radius:30px;display:grid;place-items:center;font-size:60px;font-weight:800;color:#fff;box-shadow:inset 0 -14px 0 rgba(0,0,0,.18),0 12px 0 rgba(29,17,64,.3);animation:blk .7s var(--spring) var(--d) both}
-@keyframes blk{0%{opacity:0;transform:translate(var(--bx),-900px) rotate(40deg)}100%{opacity:1;transform:rotate(var(--rot,0deg))}}
+@keyframes blk{0%{opacity:0;transform:translate(var(--bx),-900px) rotate(40deg)}62%{opacity:1;transform:translateY(8px) scale(1.12,.84) rotate(var(--rot,0deg))}80%{transform:translateY(-10px) scale(.95,1.06) rotate(var(--rot,0deg))}100%{opacity:1;transform:rotate(var(--rot,0deg))}}
 .dial{width:230px;height:230px;border-radius:50%;background:#fff;box-shadow:0 12px 0 rgba(29,17,64,.3);display:grid;place-items:center}
 .dial i{width:150px;height:150px;border-radius:50%;background:conic-gradient(var(--mint) 0 var(--p),#e5defa 0);display:block;animation:dialP 1s var(--ease) var(--d) both}
 @property --p{syntax:'<percentage>';inherits:false;initial-value:0%}
@@ -191,7 +192,7 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2.2;stroke
 /* ---------- character layer ---------- */
 #char{position:absolute;left:0;top:0;width:440px;height:780px;z-index:20;transform-origin:50% 100%;will-change:transform}
 #char svg{width:100%;height:100%;overflow:visible}
-.mshape{display:none}.mshape.on{display:inline}
+
 </style>
 </head>
 <body>
@@ -261,7 +262,7 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2.2;stroke
   <div class="burst spin" style="left:190px;top:40px"></div>
   <div class="cloud float" style="left:60px;top:1200px;width:260px;height:70px;--fd:-1s"></div>
   <div class="center" style="top:250px"><div class="ribbon pop" style="--d:7.95s">معسكر مباشر — ٥ أيام</div></div>
-  <div class="center" style="top:360px"><div class="board pop" style="--d:8.05s">
+  <div class="center" style="top:360px"><div class="board pop" style="--d:8.05s;animation:pop .85s cubic-bezier(.2,.7,.3,1) 8.05s both,float 4s ease-in-out 9.0s infinite">
     <div class="big" data-words data-d="8.1" data-step=".35">معسكر تطوير البرمجيات</div>
     <div style="font-size:60px;font-weight:800;color:#6b5f99;margin-top:14px" data-words data-d="9.6" data-step=".1">باستخدام</div>
     <div class="big"><span class="v" data-words data-d="10.1" data-step=".25">الذكاء الاصطناعي</span></div>
@@ -274,7 +275,7 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2.2;stroke
   <div class="sky" style="background:linear-gradient(180deg,#2a168a,#4b2fb6 60%,#7b4fe0)"></div>
   <div class="cloud" style="left:700px;top:150px;width:260px;height:70px"></div>
   <div class="center" style="top:170px"><div class="t" style="font-size:86px"><span data-words data-d="12.5" data-step=".18">خطوة</span> <span class="hl" data-words data-d="12.7" data-step=".1">بخطوة</span></div></div>
-  <div class="center" style="top:320px"><div class="screen rise" style="--d:12.3s;position:relative">
+  <div class="center" style="top:320px"><div class="screen rise" style="--d:12.3s;position:relative;animation:rise .9s cubic-bezier(.25,.8,.3,1) 12.3s both,float 4s ease-in-out 13.3s infinite">
     <div class="bar"><i style="background:#ff7a8a"></i><i style="background:#ffcf4a"></i><i style="background:#3fe3a4"></i><b>SmartFlow Lite</b></div>
     <div class="bulb" style="position:absolute;--d:13.65s"><svg class="i" style="stroke-width:2.6"><use href="#spark"/></svg></div>
     <div class="wireb" style="--d:14.3s;left:34px;right:34px;top:96px;height:60px"></div>
@@ -412,7 +413,7 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2.2;stroke
     <!-- head -->
     <g id="head" transform="translate(220 300)">
       <path d="M-150 30 C-160 -140 -60 -205 0 -205 C60 -205 160 -140 150 30 C150 130 110 190 0 190 C-110 190 -150 130 -150 30Z" fill="url(#hij)"/>
-      <path d="M-120 150 C-80 210 80 210 120 150 L150 230 C60 270 -60 270 -150 230Z" fill="#a991f5"/>
+      <path id="drape" d="M-120 150 C-80 210 80 210 120 150 L150 230 C60 270 -60 270 -150 230Z" fill="#a991f5"/>
       <ellipse cx="0" cy="10" rx="108" ry="122" fill="url(#skin)"/>
       <path d="M-112 -30 C-100 -120 100 -120 112 -30 C80 -75 -80 -75 -112 -30Z" fill="#c4b2ff"/>
       <ellipse cx="-62" cy="60" rx="22" ry="13" fill="#ff9aa8" opacity=".45"/>
@@ -424,11 +425,10 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2.2;stroke
       <path id="browL" d="M-70 -40 Q-46 -56 -22 -44" fill="none" stroke="#3a2558" stroke-width="9" stroke-linecap="round"/>
       <path id="browR" d="M22 -44 Q46 -56 70 -40" fill="none" stroke="#3a2558" stroke-width="9" stroke-linecap="round"/>
       <path d="M-6 44 Q0 52 6 44" fill="none" stroke="#d99a78" stroke-width="5" stroke-linecap="round"/>
-      <g transform="translate(0 86)">
-        <path class="mshape" data-m="0" d="M-26 -4 Q0 16 26 -4" fill="none" stroke="#8a3b4a" stroke-width="7" stroke-linecap="round"/>
-        <g class="mshape" data-m="1"><ellipse rx="18" ry="10" fill="#5a1f33"/><ellipse cy="5" rx="10" ry="4" fill="#ff7a8a"/></g>
-        <g class="mshape" data-m="2"><ellipse rx="22" ry="17" fill="#5a1f33"/><rect x="-16" y="-17" width="32" height="7" rx="3" fill="#fff"/><ellipse cy="8" rx="13" ry="6" fill="#ff7a8a"/></g>
-        <g class="mshape" data-m="3"><path d="M-32 -8 Q0 -14 32 -8 Q26 30 0 30 Q-26 30 -32 -8Z" fill="#5a1f33"/><rect x="-22" y="-12" width="44" height="9" rx="4" fill="#fff"/><ellipse cy="18" rx="15" ry="7" fill="#ff7a8a"/></g>
+      <g id="mouth" transform="translate(0 86)">
+        <path id="mSmile" d="M-26 -4 Q0 16 26 -4" fill="none" stroke="#8a3b4a" stroke-width="7" stroke-linecap="round"/>
+        <g id="mOpen"><clipPath id="mClip"><path id="mCavC"/></clipPath><path id="mCav" fill="#5a1f33"/>
+          <g clip-path="url(#mClip)"><rect id="mTeeth" x="-30" y="-14" width="60" height="11" rx="4" fill="#fff"/><ellipse id="mTongue" cx="0" cy="22" rx="16" ry="9" fill="#ff7a8a"/></g></g>
       </g>
     </g>
   </g>
@@ -472,33 +472,74 @@ const K = {
 // props visible windows
 const PROPS = { pPhone:[[0,3.9]], pWand:[[4.3,7.8]], pThumb:[[27.6,29.4]], pBoard:[[29.35,32.3]] };
 const ease = p => p<.5 ? 4*p*p*p : 1-Math.pow(-2*p+2,3)/2;
-function val(ch,t){ const k=K[ch]; if(t<=k[0][0]) return k[0][1];
-  for(let i=1;i<k.length;i++){ if(t<=k[i][0]){ const [t0,v0]=k[i-1],[t1,v1]=k[i]; return v0+(v1-v0)*ease((t-t0)/(t1-t0)); } }
+// back-in-out: tiny wind-up, then overshoot and settle (anticipation + follow-through)
+const easeBack = p => { const c=1.15*1.525; return p<.5 ? (Math.pow(2*p,2)*((c+1)*2*p-c))/2 : (Math.pow(2*p-2,2)*((c+1)*(p*2-2)+c)+2)/2; };
+const ARMS = new Set(['aLu','aLf','aRu','aRf','headTilt']);
+function val(ch,t){ const k=K[ch], e=ARMS.has(ch)?easeBack:ease; if(t<=k[0][0]) return k[0][1];
+  for(let i=1;i<k.length;i++){ if(t<=k[i][0]){ const [t0,v0]=k[i-1],[t1,v1]=k[i]; return v0+(v1-v0)*e((t-t0)/(t1-t0)); } }
   return k[k.length-1][1]; }
 const $=id=>document.getElementById(id);
-const C=$('char'), lids=[...document.querySelectorAll('.lid')], pups=[...document.querySelectorAll('.pup')], mouths=[...document.querySelectorAll('.mshape')];
+const C=$('char'), lids=[...document.querySelectorAll('.lid')], pups=[...document.querySelectorAll('.pup')];
+const lip = t => { const f=t*30, i=Math.floor(f), a=LIP[Math.max(0,Math.min(LIP.length-1,i))]||0, b=LIP[Math.max(0,Math.min(LIP.length-1,i+1))]||0; return a+(b-a)*(f-i); };
+const talk = t => { let s=0; for(let k=-6;k<=6;k++) s+=lip(t+k/30); return s/13; };
+const hash = n => { const x=Math.sin(n*127.1+311.7)*43758.5453; return x-Math.floor(x); };
+// moves = segments where the character changes place → hop with crouch, arc and landing squash
+const MOVES=[]; { const k=K.x; for(let i=1;i<k.length;i++) if(Math.abs(k[i][1]-k[i-1][1])>40) MOVES.push([k[i-1][0],k[i][0]]); }
+const FLY=[29.4,31.95];
+function hop(t){
+  let y=0, sy=1;
+  for(const [t0,t1] of MOVES){
+    const fly = t0>=FLY[0]-.1 && t1<=FLY[1]+.1;
+    if(t>=t0-.22 && t<t0){ const q=(t-(t0-.22))/.22; sy=1-.09*Math.sin(q*Math.PI/2); }           // crouch
+    else if(t>=t0 && t<=t1){ const p=(t-t0)/(t1-t0); if(!fly) y=-Math.sin(p*Math.PI)*150; sy= p<.3 ? 1+.08*Math.sin(p/.3*Math.PI/2) : 1+.08*(1-(p-.3)/.7); }
+    else if(t>t1 && t<t1+.3){ const q=(t-t1)/.3; sy=1-.12*Math.sin(q*Math.PI)*(1-q*.5); }       // landing squash
+  }
+  return {y, sy};
+}
 function rig(t){
-  const x=val('x',t), y=val('y',t), s=val('s',t), bob=Math.sin(t*2.6)*6, breathe=1+Math.sin(t*2.6)*.008;
-  C.style.transform=`translate(${x-220}px,${y-780+bob}px) scale(${s*breathe}) rotate(${val('tilt',t)}deg)`;
-  const wv=val('wave',t)*Math.sin(t*14)*22;
-  $('aLu').setAttribute('transform',`translate(132 500) rotate(${val('aLu',t)})`);
-  $('aLf').setAttribute('transform',`translate(0 130) rotate(${val('aLf',t)})`);
-  $('aRu').setAttribute('transform',`translate(308 500) rotate(${val('aRu',t)})`);
-  $('aRf').setAttribute('transform',`translate(0 130) rotate(${val('aRf',t)+wv})`);
-  $('head').setAttribute('transform',`translate(220 300) rotate(${val('headTilt',t)+Math.sin(t*1.7)*2})`);
-  const bu=val('browUp',t), wo=val('worry',t);
+  const x=val('x',t), y=val('y',t), s=val('s',t);
+  const vel=(val('x',t+.03)-val('x',t-.03))/.06;                    // px/s, for lean + cloth drag
+  const tk=talk(t), v=lip(t);
+  const h=hop(t), breathe=Math.sin(t*2.4);
+  const sy=h.sy*(1+breathe*.01), sx=1+(1-sy)*.7;
+  const lean=Math.max(-12,Math.min(12,-vel*.006))+val('tilt',t)+Math.sin(t*1.1)*1.2;
+  C.style.transform=`translate(${x-220}px,${y-780+h.y+breathe*4}px) rotate(${lean}deg) scale(${s*sx},${s*sy})`;
+  // arms: keyed pose + follow-through lag on the forearm + talking gestures + lift while airborne
+  const air = h.y<-20 ? Math.min(1,-h.y/150) : 0;
+  const gL=Math.sin(t*5.3)*5*tk, gR=Math.sin(t*4.7+1)*6*tk;
+  const Lu=val('aLu',t)+gL+air*25, Ru=val('aRu',t)+gR-air*25;
+  const lagL=(val('aLu',t)-val('aLu',t-.1))*.5, lagR=(val('aRu',t)-val('aRu',t-.1))*.5;
+  const wv=val('wave',t)*Math.sin(t*13)*24;
+  $('aLu').setAttribute('transform',`translate(132 500) rotate(${Lu})`);
+  $('aLf').setAttribute('transform',`translate(0 130) rotate(${val('aLf',t)-lagL+Math.sin(t*6.1)*6*tk})`);
+  $('aRu').setAttribute('transform',`translate(308 500) rotate(${Ru})`);
+  $('aRf').setAttribute('transform',`translate(0 130) rotate(${val('aRf',t)-lagR+wv+Math.sin(t*5.7+2)*6*tk})`);
+  // head: keyed tilt + speech nods + idle drift; cloth drape drags behind motion
+  const nod=Math.sin(t*7.3)*2.6*tk, emph=Math.max(0,v-tk-.12)*30;
+  $('head').setAttribute('transform',`translate(220 ${300+emph*.25}) rotate(${val('headTilt',t)+nod+Math.sin(t*1.7)*1.6})`);
+  $('drape').setAttribute('transform',`rotate(${Math.max(-9,Math.min(9,vel*.008))+Math.sin(t*2.4)*1.2} 0 150)`);
+  // brows: keyed + lift on emphasised syllables
+  const bu=val('browUp',t)+Math.min(8,emph*.6), wo=val('worry',t);
   $('browL').setAttribute('transform',`translate(0 ${-bu}) rotate(${wo*-10} -46 -48)`);
   $('browR').setAttribute('transform',`translate(0 ${-bu-wo*6}) rotate(${wo*14} 46 -48)`);
-  const lk=val('look',t)*7; pups.forEach(p=>p.setAttribute('transform',`translate(${lk} ${Math.sin(t*.9)*1.5})`));
-  // blink every ~3.3s
-  const ph=(t+.7)%3.3, bl=ph<.14?Math.sin(ph/.14*Math.PI):0;
-  lids.forEach(l=>l.setAttribute('transform',`scale(1 ${bl})`));
-  // lip-sync from voice energy
-  const v=LIP[Math.min(LIP.length-1,Math.max(0,Math.round(t*30)))]||0;
-  const m=v<.18?0:v<.42?1:v<.68?2:3;
-  mouths.forEach(el=>el.classList.toggle('on',+el.dataset.m===m));
+  // eyes: keyed look + quick saccades every ~1.3s
+  const seg=Math.floor(t/1.3), sp=Math.min(1,(t-seg*1.3)/.08), prev=(hash(seg-1)-.5), cur=(hash(seg)-.5);
+  const sacc=(prev+(cur-prev)*sp)*.6, lk=(val('look',t)+sacc)*7;
+  pups.forEach(p=>p.setAttribute('transform',`translate(${lk} ${(hash(seg+9)-.5)*3})`));
+  // blink every 3.3s, double blink every 4th
+  const cyc=Math.floor((t+.7)/3.3), ph=(t+.7)%3.3;
+  const bl1=ph<.15?Math.sin(ph/.15*Math.PI):0, bl2=(cyc%4===2&&ph>.25&&ph<.4)?Math.sin((ph-.25)/.15*Math.PI):0;
+  const bl=Math.max(bl1,bl2); lids.forEach(l=>l.setAttribute('transform',`scale(1 ${bl})`));
+  // continuous mouth driven by voice energy
+  const o=Math.max(0,Math.min(1,(v-.12)/.75));
+  const open=o>.04; $('mSmile').style.display=open?'none':'inline'; $('mOpen').style.display=open?'inline':'none';
+  if(open){ const w=20+12*o, hh=6+26*o, d=`M${-w} -2 Q0 ${-6-2*o} ${w} -2 Q${w*.85} ${hh} 0 ${hh} Q${-w*.85} ${hh} ${-w} -2Z`;
+    $('mCav').setAttribute('d',d); $('mCavC').setAttribute('d',d);
+    $('mTeeth').setAttribute('opacity',o>.3?1:0); $('mTongue').setAttribute('cy',hh-6); }
   for(const id in PROPS){ $(id).style.display=PROPS[id].some(([a,b])=>t>=a&&t<b)?'inline':'none'; }
 }
+// camera push-in length per scene
+document.querySelectorAll('.scene').forEach(sc=>{ const cs=getComputedStyle(sc); const a=parseFloat(cs.getPropertyValue('--s'))||0, b=parseFloat(cs.getPropertyValue('--e'))||47.5; sc.style.setProperty('--len',(Math.min(b,47.5)-a+.6).toFixed(2)+'s'); });
 window.seek = t => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = t*1000; } rig(t); };
 document.fonts.ready.then(()=>{ window.seek(+(new URLSearchParams(location.search).get('t')||0)); window.__ready=true; });
 </script>
