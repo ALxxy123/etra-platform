@@ -344,6 +344,23 @@ describe("Independent meetings: lifecycle, invitations and guests", () => {
     await expect(env.service.preview(members.token)).resolves.toMatchObject({ guestsAllowed: false });
   });
 
+  it("the first meeting link opens guest entry so anyone can join without an account, and respects a later opt-out", async () => {
+    const closed = await env.service.create(ADMIN, { title: "اجتماع قديم", inviteeIds: [], allowGuests: false, lobbyEnabled: true, participantsCanShare: false });
+    const link = await env.service.shareLink(ADMIN, closed.id);
+    expect(link.allowGuests).toBe(true);
+    expect(env.meetings.rows.get(closed.id)!.allowGuests).toBe(true);
+    await expect(env.service.preview(link.path.replace("/meet/join/", ""))).resolves.toMatchObject({ guestsAllowed: true });
+    await expect(env.service.guestJoin(link.path.replace("/meet/join/", ""), "زائر بلا حساب")).resolves.toMatchObject({ status: "PENDING" });
+    // The admin turns guests off on purpose: a fresh link keeps that choice.
+    await env.service.updateAccess(ADMIN, closed.id, { allowGuests: false });
+    const fresh = await env.service.shareLink(ADMIN, closed.id, { reset: true });
+    expect(fresh.allowGuests).toBe(false);
+    // Never when the platform forbids guests.
+    env.config.set("LIVE_MEETING_GUESTS_ENABLED", "false");
+    const other = await env.service.create(ADMIN, { title: "اجتماع آخر", inviteeIds: [], lobbyEnabled: true, participantsCanShare: false });
+    expect((await env.service.shareLink(ADMIN, other.id)).allowGuests).toBe(false);
+  });
+
   it("new meetings accept guests by default when the platform allows them, and never otherwise", async () => {
     const open = await env.service.create(ADMIN, { title: "اجتماع فوري", inviteeIds: [], lobbyEnabled: true, participantsCanShare: false });
     expect(env.meetings.rows.get(open.id)!.allowGuests).toBe(true);

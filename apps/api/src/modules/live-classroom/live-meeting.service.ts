@@ -262,6 +262,23 @@ export class LiveMeetingService {
       const { meeting } = await this.resolve({ type: "user", user }, id, tx);
       if (meeting.status === "ENDED" || meeting.status === "CANCELLED") throw new ConflictException("انتهى الاجتماع");
       const expiresAt = new Date(meetingDeadline(meeting) + END_GRACE_MS);
+      /*
+       * The meeting link exists to be sent to anyone — including people with
+       * no ETRA account. So the first time it is made for a meeting, guest
+       * entry is switched on (when the platform allows guests). Guests still
+       * always wait in the lobby for approval. Only the *first* creation does
+       * this: once a link has existed, an admin who later turned guests off in
+       * the card keeps that choice, even across "new link".
+       */
+      const everShared = (await tx.liveMeetingInvite.findMany({ where: { meetingId: id } })).some((invite) => isShareInvite(key, id, invite));
+      if (!everShared && !meeting.allowGuests && guestsEnabled(this.config)) {
+        await tx.liveMeeting.update({ where: { id }, data: { allowGuests: true } });
+        meeting.allowGuests = true;
+        await this.activity.audit(tx, {
+          kind: "MEETING", ref: id, actorId: user.id, actorRole: user.role,
+          action: "MEETING_ACCESS_CHANGED", detail: JSON.stringify({ allowGuests: true, reason: "meeting-link" }),
+        });
+      }
       const allowGuests = meeting.allowGuests && guestsEnabled(this.config);
       const open = await tx.liveMeetingInvite.findMany({ where: { meetingId: id, revokedAt: null }, orderBy: { createdAt: "desc" } });
       let current = open.find((invite) => isShareInvite(key, id, invite));
