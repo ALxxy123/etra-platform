@@ -359,10 +359,10 @@ test("the meeting link asks a guest for their name and sends a join request", as
   await expect(page.getByRole("heading", { name: "ما اسمك؟" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await shot(page, info, "meeting-join");
-  await page.getByLabel("اسمك كما سيظهر للمشاركين").fill("أحمد مباركي");
+  await page.getByLabel("اسمك كما سيظهر للمشاركين").fill("أحمد محمد");
   await page.getByRole("button", { name: "طلب الانضمام" }).click();
   const call = await waitForCall(calls, "POST", "/live-meetings/guest/join");
-  expect(call.body).toEqual({ invite: "B".repeat(43), displayName: "أحمد مباركي" });
+  expect(call.body).toEqual({ invite: "B".repeat(43), displayName: "أحمد محمد" });
   await expect(page).toHaveURL(new RegExp(`/meet/${MEETING}\\?guest=1$`));
 });
 

@@ -166,7 +166,7 @@ export function MeetingJoinPage() {
                   >
                     <label className="room-field">
                       <span>اسمك كما سيظهر للمشاركين</span>
-                      <input value={name} onChange={(e) => setName(e.target.value)} minLength={2} maxLength={40} required autoComplete="name" placeholder="مثال: أحمد مباركي" autoFocus />
+                      <input value={name} onChange={(e) => setName(e.target.value)} minLength={2} maxLength={40} required autoComplete="name" placeholder="مثال: أحمد محمد" autoFocus />
                     </label>
                     <button type="submit" className="room-btn room-btn--primary" disabled={busy || name.trim().length < 2}>
                       <DoorOpen size={16} aria-hidden /> {busy ? "جارٍ الإرسال…" : "طلب الانضمام"}
