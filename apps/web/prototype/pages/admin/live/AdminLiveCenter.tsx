@@ -13,13 +13,14 @@ import {
   Search,
   ServerCrash,
   Users,
+  Video,
 } from "lucide-react";
 import { Container } from "../../../components/Container/Container";
 import { PageHeader } from "../../../components/PageHeader/PageHeader";
 import { Badge } from "../../../components/Badge/Badge";
 import { Modal } from "../../../components/Modal/Modal";
 import { backendErrorMessage, backendPost } from "../../../lib/backendClient";
-import { END_REASONS, duration, fmt, roomHref, usePolling, type RoomKind } from "./liveAdminShared";
+import { END_REASONS, duration, fmt, roomHref, useInstantMeeting, usePolling, type RoomKind } from "./liveAdminShared";
 import "./admin-live.css";
 
 type Alert = { level: "critical" | "warning" | "info"; code: string; message: string };
@@ -93,6 +94,7 @@ export function AdminLiveCenter() {
   const [onlyIssues, setOnlyIssues] = useState(false);
   const [ending, setEnding] = useState<LiveRoom | null>(null);
   const [actionError, setActionError] = useState("");
+  const instant = useInstantMeeting();
 
   const live = useMemo(() => (data?.live ?? []).filter((r) => matches(r, q, kind) && (!onlyIssues || r.alerts.length > 0)), [data, q, kind, onlyIssues]);
   const upcoming = useMemo(() => (data?.upcoming ?? []).filter((r) => matches(r, q, kind)), [data, q, kind]);
@@ -119,10 +121,14 @@ export function AdminLiveCenter() {
           actions={
             <div className="live-actions">
               <button type="button" className="live-btn live-btn--ghost" onClick={refresh}><RefreshCw size={16} aria-hidden /> تحديث</button>
-              <Link className="live-btn live-btn--primary" to="/admin/meetings?new=1"><Plus size={16} aria-hidden /> اجتماع جديد</Link>
+              <Link className="live-btn live-btn--ghost" to="/admin/meetings?new=1"><Plus size={16} aria-hidden /> جدولة اجتماع</Link>
+              <button type="button" className="live-btn live-btn--primary" disabled={instant.busy} onClick={() => void instant.startNow()}>
+                <Video size={16} aria-hidden /> {instant.busy ? "جارٍ فتح الغرفة…" : "ابدأ اجتماعاً الآن"}
+              </button>
             </div>
           }
         />
+        {instant.error ? <p className="live-error" role="alert">{instant.error}</p> : null}
 
         {error ? <p className="live-error" role="alert">{error}</p> : null}
         {loading && !data ? <p className="live-muted" role="status">جارٍ تحميل حالة البث…</p> : null}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowRight, Check, Copy, Link2, Play, ShieldBan, ShieldCheck, Trash2, UserPlus, Video, X } from "lucide-react";
 import { Container } from "../../../components/Container/Container";
 import { PageHeader } from "../../../components/PageHeader/PageHeader";
@@ -7,7 +7,7 @@ import { Badge } from "../../../components/Badge/Badge";
 import { Modal } from "../../../components/Modal/Modal";
 import { backendDelete, backendErrorMessage, backendPost } from "../../../lib/backendClient";
 import type { RoomStatus } from "../../../lib/liveClassroom";
-import { END_REASONS, UserPicker, fmt, usePolling, type Candidate } from "./liveAdminShared";
+import { END_REASONS, UserPicker, copyText, duration, fmt, meetingRoomUrl, usePolling, type Candidate } from "./liveAdminShared";
 import "./admin-live.css";
 
 const SEAT_STATUS: Record<string, { label: string; tone: "success" | "info" | "gray" | "warning" | "error" }> = {
@@ -21,9 +21,28 @@ const SEAT_ROLE: Record<string, string> = { HOST: "مضيف", COHOST: "مضيف 
 
 export function AdminMeetingDetail() {
   const { id = "" } = useParams();
+  const navigate = useNavigate();
+  const [search] = useSearchParams();
   const base = `/live-meetings/${id}`;
   const { data, error, refresh, setData } = usePolling<RoomStatus>(base, 8_000);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(
+    search.get("startFailed") === "1" ? "أُنشئ الاجتماع لكن تعذّر فتح الغرفة الآن (قد يكون حدّ الغرف المتزامنة ممتلئاً). جرّب «بدء والدخول» بعد قليل." : "",
+  );
+  const [roomCopied, setRoomCopied] = useState(false);
+  const [starting, setStarting] = useState(false);
+
+  async function startAndEnter() {
+    setMessage("");
+    setStarting(true);
+    try {
+      await backendPost(`${base}/start`, {});
+      navigate(`/meet/${id}`);
+    } catch (failure) {
+      setMessage(backendErrorMessage(failure, "تعذّر بدء الاجتماع"));
+    } finally {
+      setStarting(false);
+    }
+  }
   const [link, setLink] = useState<{ url: string; copied: boolean } | null>(null);
   const [linkForm, setLinkForm] = useState({ label: "", hours: 24, maxUses: "", guests: false });
   const [invitees, setInvitees] = useState<Candidate[]>([]);
@@ -82,11 +101,28 @@ export function AdminMeetingDetail() {
               actions={
                 <div className="live-actions">
                   {data.state === "WAITING" ? (
-                    <button type="button" className="live-btn live-btn--primary" onClick={() => void run(() => backendPost(`${base}/start`, {}), "بدأ الاجتماع")}>
-                      <Play size={16} aria-hidden /> بدء الآن
+                    <button type="button" className="live-btn live-btn--primary" disabled={starting} onClick={() => void startAndEnter()}>
+                      <Play size={16} aria-hidden /> {starting ? "جارٍ الفتح…" : "بدء والدخول"}
                     </button>
                   ) : null}
-                  {!ended ? <Link className="live-btn live-btn--ghost" to={`/meet/${id}`}><Video size={16} aria-hidden /> {data.state === "RUNNING" ? "انضمام" : "فتح الغرفة"}</Link> : null}
+                  {data.state === "RUNNING" ? <Link className="live-btn live-btn--primary" to={`/meet/${id}`}><Video size={16} aria-hidden /> انضمام</Link> : null}
+                  {data.state === "WAITING" ? <Link className="live-btn live-btn--ghost" to={`/meet/${id}`}><Video size={16} aria-hidden /> فتح الغرفة</Link> : null}
+                  {!ended ? (
+                    <button
+                      type="button"
+                      className="live-btn live-btn--ghost"
+                      title="لحسابات إترا المدعوّة. لغيرهم أنشئ رابط دعوة أدناه."
+                      onClick={() =>
+                        void copyText(meetingRoomUrl(id)).then((ok) => {
+                          if (!ok) return setMessage("تعذّر النسخ تلقائياً؛ انسخ الرابط من شريط العنوان في الغرفة.");
+                          setRoomCopied(true);
+                          setTimeout(() => setRoomCopied(false), 1800);
+                        })
+                      }
+                    >
+                      {roomCopied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />} {roomCopied ? "نُسخ" : "نسخ رابط الغرفة"}
+                    </button>
+                  ) : null}
                   {!ended ? (
                     <button
                       type="button"
@@ -107,6 +143,15 @@ export function AdminMeetingDetail() {
             />
             {data.description ? <p className="live-muted">{data.description}</p> : null}
             {message ? <p className="live-note" role="status">{message}</p> : null}
+
+            <dl className="live-facts live-facts--wide live-facts--meeting" aria-label="ملخص الاجتماع">
+              <div><dt>المضيف</dt><dd>{data.hostName ?? "—"}</dd></div>
+              <div><dt>الموعد</dt><dd>{fmt(data.startAt)}</dd></div>
+              <div><dt>المدة المحددة</dt><dd>{data.endAt ? duration(data.startAt, data.endAt) : "مفتوحة"}</dd></div>
+              <div><dt>المقاعد</dt><dd>{(data.seats?.length ?? 0).toLocaleString("ar-SA")}{data.maxParticipants ? ` من ${data.maxParticipants.toLocaleString("ar-SA")}` : ""}</dd></div>
+              <div><dt>بالانتظار</dt><dd>{(data.seats ?? []).filter((s) => s.status === "PENDING").length.toLocaleString("ar-SA")}</dd></div>
+              <div><dt>روابط فعّالة</dt><dd>{(data.invites ?? []).filter((i) => i.active).length.toLocaleString("ar-SA")}</dd></div>
+            </dl>
 
             <div className="live-two">
               <section className="live-section" aria-labelledby="links-title">

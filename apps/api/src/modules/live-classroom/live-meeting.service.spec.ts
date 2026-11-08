@@ -208,6 +208,14 @@ describe("Independent meetings: lifecycle, invitations and guests", () => {
     } finally { await app.close(); }
   });
 
+  it("without a host the creator hosts the meeting and can start it immediately", async () => {
+    const created = await env.service.create(ADMIN, { title: "اجتماع فوري", inviteeIds: [INVITEE.id], allowGuests: false, lobbyEnabled: true, participantsCanShare: false });
+    expect(env.meetings.rows.get(created.id)!.hostId).toBe(ADMIN.id);
+    expect(created).toMatchObject({ canManage: true, myRole: "host" });
+    const started = await env.service.start(ADMIN, created.id);
+    expect(started.state).toBe("RUNNING");
+  });
+
   it("only administrators create meetings, and never with inactive or out-of-pilot accounts", async () => {
     await expect(env.service.create(HOST, { title: "x x x", hostId: HOST.id, inviteeIds: [], allowGuests: false, lobbyEnabled: true, participantsCanShare: false })).rejects.toBeInstanceOf(ForbiddenException);
     env.users.get(STRANGER.id)!.status = "SUSPENDED";

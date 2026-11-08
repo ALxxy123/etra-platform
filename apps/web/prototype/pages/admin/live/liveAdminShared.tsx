@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Search, UserPlus, X } from "lucide-react";
-import { backendErrorMessage, backendGet } from "../../../lib/backendClient";
+import { useNavigate } from "react-router-dom";
+import { Check, Search, UserPlus, X } from "lucide-react";
+import { backendErrorMessage, backendGet, backendPost } from "../../../lib/backendClient";
+import type { RoomStatus } from "../../../lib/liveClassroom";
+import "./admin-live.css";
+import "./admin-meetings.css";
 
 export type RoomKind = "CLASSROOM" | "MEETING";
 
@@ -97,14 +101,83 @@ export function usePolling<T>(path: string | null, intervalMs: number) {
 
 export type Candidate = { id: string; fullName: string; email: string; role: string };
 
+const ROLE_LABEL: Record<string, string> = { ADMIN: "إدارة", MENTOR: "مرشد", STUDENT: "طالب", AMBASSADOR: "سفير", FINANCE: "المالية" };
+
+/** One letter from the first real word — skips titles like «أ.» or «د.». */
+export function initials(name: string) {
+  const word = name.trim().split(/\s+/).find((part) => part.replace(/[.ـ]/g, "").length > 1);
+  return (word ?? name.trim())[0]?.toLocaleUpperCase("ar") ?? "؟";
+}
+
+/** Copies text and reports success; the caller shows feedback. */
+export async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function meetingRoomUrl(id: string) {
+  return `${window.location.origin}/meet/${id}`;
+}
+
+export function instantTitle(now = new Date()) {
+  return `اجتماع فوري · ${now.toLocaleTimeString("ar-SA", { hour: "numeric", minute: "2-digit" })}`;
+}
+
+/**
+ * One click from anywhere in the admin: create a meeting hosted by the current
+ * admin, start it, and open the room. No host to pick, no form to fill.
+ */
+export function useInstantMeeting() {
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const startNow = useCallback(
+    async (options: { title?: string; inviteeIds?: string[]; endsAt?: string; lobbyEnabled?: boolean; participantsCanShare?: boolean; allowGuests?: boolean; description?: string } = {}) => {
+      setBusy(true);
+      setError("");
+      let createdId: string | null = null;
+      try {
+        const created = await backendPost<RoomStatus>("/live-meetings", {
+          title: options.title?.trim() || instantTitle(),
+          ...(options.description?.trim() ? { description: options.description.trim() } : {}),
+          ...(options.endsAt ? { endsAt: options.endsAt } : {}),
+          inviteeIds: options.inviteeIds ?? [],
+          allowGuests: options.allowGuests ?? false,
+          lobbyEnabled: options.lobbyEnabled ?? true,
+          participantsCanShare: options.participantsCanShare ?? false,
+        });
+        createdId = created.id ?? null;
+        if (!createdId) throw new Error("missing id");
+        await backendPost(`/live-meetings/${createdId}/start`, {});
+        navigate(`/meet/${createdId}`);
+      } catch (failure) {
+        // Created but could not start (e.g. room capacity): land on its page
+        // so the admin can retry instead of creating a duplicate.
+        if (createdId) navigate(`/admin/meetings/${createdId}?startFailed=1`);
+        else setError(backendErrorMessage(failure, "تعذّر بدء الاجتماع"));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [navigate],
+  );
+  return { startNow, busy, error };
+}
+
 export function UserPicker({
   label,
+  hint,
   selected,
   onChange,
   single = false,
   exclude = [],
 }: {
   label: string;
+  hint?: string;
   selected: Candidate[];
   onChange: (users: Candidate[]) => void;
   single?: boolean;
@@ -112,10 +185,13 @@ export function UserPicker({
   exclude?: string[];
 }) {
   const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
   const [results, setResults] = useState<Candidate[]>([]);
   const [error, setError] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (!open) return;
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       backendGet<Candidate[]>(`/live-meetings/candidates?q=${encodeURIComponent(query.trim())}`)
@@ -126,15 +202,32 @@ export function UserPicker({
         .catch((failure) => setError(backendErrorMessage(failure, "تعذّر البحث")));
     }, 250);
     return () => clearTimeout(timer.current);
-  }, [query]);
+  }, [query, open]);
+  // Results are a dropdown, not a wall of every account on the platform.
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (box.current && !box.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
   const chosen = new Set([...selected.map((u) => u.id), ...exclude]);
+  const visible = results.filter((u) => !chosen.has(u.id)).slice(0, 8);
+  function pick(user: Candidate) {
+    onChange(single ? [user] : [...selected, user]);
+    setQuery("");
+    setOpen(false);
+  }
   return (
-    <div className="live-picker">
+    <div className="live-picker" ref={box}>
       <span className="live-picker__label">{label}</span>
+      {hint ? <span className="live-muted">{hint}</span> : null}
       {selected.length ? (
         <ul className="live-picker__chosen">
           {selected.map((user) => (
             <li key={user.id}>
+              <span className="live-avatar live-avatar--sm" aria-hidden>{initials(user.fullName)}</span>
               {user.fullName}
               <button type="button" aria-label={`إزالة ${user.fullName}`} onClick={() => onChange(selected.filter((u) => u.id !== user.id))}>
                 <X size={14} aria-hidden />
@@ -143,24 +236,55 @@ export function UserPicker({
           ))}
         </ul>
       ) : null}
-      <label className="live-picker__search">
-        <Search size={16} aria-hidden />
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="ابحث بالاسم أو البريد" aria-label={`${label}: بحث`} />
-      </label>
-      {error ? <p className="live-error" role="alert">{error}</p> : null}
-      <ul className="live-picker__results">
-        {results.filter((u) => !chosen.has(u.id)).slice(0, 8).map((user) => (
-          <li key={user.id}>
-            <span>
-              <strong>{user.fullName}</strong> <span className="live-muted" dir="ltr">{user.email}</span>
-            </span>
-            <button type="button" className="live-chip" onClick={() => onChange(single ? [user] : [...selected, user])}>
-              <UserPlus size={14} aria-hidden /> {single ? "اختيار" : "إضافة"}
-            </button>
-          </li>
-        ))}
-        {!results.length && !error ? <li className="live-muted">لا نتائج. في التجربة الخاصة تظهر الحسابات المدرجة في قائمة التجربة فقط.</li> : null}
-      </ul>
+      {single && selected.length ? null : (
+        <div className="live-picker__combo">
+          <label className="live-picker__search">
+            <Search size={16} aria-hidden />
+            <input
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setOpen(true);
+              }}
+              onFocus={() => setOpen(true)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setOpen(false);
+                if (e.key === "Enter" && visible[0]) {
+                  e.preventDefault();
+                  pick(visible[0]);
+                }
+              }}
+              placeholder="ابحث بالاسم أو البريد"
+              aria-label={`${label}: بحث`}
+              aria-expanded={open}
+              autoComplete="off"
+            />
+          </label>
+          {open ? (
+            <ul className="live-picker__results" role="listbox" aria-label={`نتائج ${label}`}>
+              {error ? <li className="live-error" role="alert">{error}</li> : null}
+              {visible.map((user) => (
+                <li key={user.id}>
+                  <button type="button" role="option" aria-selected={false} className="live-picker__option" onClick={() => pick(user)}>
+                    <span className="live-avatar" aria-hidden>{initials(user.fullName)}</span>
+                    <span className="live-picker__who">
+                      <strong>{user.fullName}</strong>
+                      <span className="live-muted" dir="ltr">{user.email}</span>
+                    </span>
+                    <span className="live-picker__role">{ROLE_LABEL[user.role] ?? user.role}</span>
+                    {single ? <Check size={16} aria-hidden /> : <UserPlus size={16} aria-hidden />}
+                  </button>
+                </li>
+              ))}
+              {!visible.length && !error ? (
+                <li className="live-muted live-picker__empty">
+                  {query.trim() ? "لا نتائج مطابقة." : "اكتب للبحث."} في التجربة الخاصة تظهر الحسابات المدرجة في قائمة التجربة فقط.
+                </li>
+              ) : null}
+            </ul>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }

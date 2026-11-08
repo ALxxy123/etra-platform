@@ -180,34 +180,76 @@ test("admin live center shows sourced health, alerts and explicit actions", asyn
   await expect(page.locator(".live-table").getByText("متعثر")).toBeVisible();
 });
 
-test("admin creates an instant meeting with a host and invitees", async ({ page, context }, info) => {
-  await signIn(context, "ADMIN");
-  const people = [
-    { id: "66666666-6666-4666-8666-666666666666", fullName: "أ. خالد المضيف", email: "host@example.test", role: "MENTOR" },
-    { id: "77777777-7777-4777-8777-777777777777", fullName: "ريم المدعوة", email: "reem@example.test", role: "STUDENT" },
-  ];
-  const calls = await mockApi(context, ({ path, method }) => {
+const MEETING_PEOPLE = [
+  { id: "66666666-6666-4666-8666-666666666666", fullName: "أ. خالد المضيف", email: "host@example.test", role: "MENTOR" },
+  { id: "77777777-7777-4777-8777-777777777777", fullName: "ريم المدعوة", email: "reem@example.test", role: "STUDENT" },
+];
+
+function meetingRoutes() {
+  return ({ path, method }: { path: string; method: string }) => {
     if (path === "/live-classroom/availability") return { enabled: true, meetings: true, admin: true };
     if (path === "/live-admin/overview") return overview();
-    if (path === "/live-meetings/candidates") return people;
+    if (path === "/live-meetings/candidates") return MEETING_PEOPLE;
     if (path === "/live-meetings" && method === "POST") return { kind: "MEETING", id: MEETING, title: "x", state: "WAITING", roomName: null, canManage: true, canPublish: true, seats: [], invites: [] };
+    if (path === `/live-meetings/${MEETING}/start` && method === "POST") return { kind: "MEETING", id: MEETING, title: "x", state: "RUNNING", roomName: "m-1", canManage: true, canPublish: true };
     if (path === "/live-meetings" && method === "GET") return [];
     if (path === `/live-meetings/${MEETING}`) return { kind: "MEETING", id: MEETING, title: "اجتماع الفريق", state: "WAITING", roomName: null, canManage: true, canPublish: true, hostName: "أ. خالد المضيف", startAt: new Date().toISOString(), endAt: null, seats: [], invites: [], allowGuests: false, lobbyEnabled: true };
     return undefined;
-  });
+  };
+}
+
+test("admin starts an instant meeting in one click and hosts it without picking a host", async ({ page, context }, info) => {
+  await signIn(context, "ADMIN");
+  const calls = await mockApi(context, meetingRoutes());
+  await page.goto("/admin/meetings");
+  await expect(page.getByRole("heading", { name: "ابدأ اجتماعاً الآن" })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await shot(page, info, "admin-meeting-quick");
+  await page.getByLabel("العنوان (اختياري)").fill("متابعة سريعة");
+  await page.getByRole("button", { name: "ابدأ الآن" }).click();
+  const create = await waitForCall(calls, "POST", "/live-meetings");
+  expect(create.body).toMatchObject({ title: "متابعة سريعة", inviteeIds: [], lobbyEnabled: true });
+  expect(create.body).not.toHaveProperty("hostId");
+  expect(create.body).not.toHaveProperty("startsAt");
+  await waitForCall(calls, "POST", `/live-meetings/${MEETING}/start`);
+  await expect(page).toHaveURL(new RegExp(`/meet/${MEETING}$`));
+});
+
+test("admin schedules a meeting for another host with invitees and a preset duration", async ({ page, context }, info) => {
+  await signIn(context, "ADMIN");
+  const calls = await mockApi(context, meetingRoutes());
   await page.goto("/admin/meetings?new=1");
-  await page.getByLabel("العنوان").fill("اجتماع الفريق الأسبوعي");
+  await page.getByLabel("العنوان", { exact: true }).fill("اجتماع الفريق الأسبوعي");
+  await page.getByRole("radio", { name: "ساعة ونصف" }).click();
+  await page.getByRole("radio", { name: "مضيف آخر" }).click();
   await page.getByLabel("المضيف: بحث").fill("خالد");
-  await page.getByRole("button", { name: "اختيار" }).first().click();
-  await page.getByLabel(/المدعوون/).fill("ريم");
-  await page.getByRole("button", { name: "إضافة" }).first().click();
+  await page.getByRole("option", { name: /خالد/ }).click();
+  await page.getByLabel("المدعوون (اختياري): بحث").fill("ريم");
+  await page.getByRole("option", { name: /ريم/ }).click();
   await expectNoHorizontalOverflow(page);
   await shot(page, info, "admin-meeting-create");
-  await page.getByRole("button", { name: "إنشاء الاجتماع" }).click();
+  await page.getByRole("button", { name: "جدولة الاجتماع" }).click();
   const call = await waitForCall(calls, "POST", "/live-meetings");
-  expect(call.body).toMatchObject({ title: "اجتماع الفريق الأسبوعي", hostId: people[0]!.id, inviteeIds: [people[1]!.id], lobbyEnabled: true, allowGuests: false });
-  expect(call.body).not.toHaveProperty("startsAt");
+  expect(call.body).toMatchObject({ title: "اجتماع الفريق الأسبوعي", hostId: MEETING_PEOPLE[0]!.id, inviteeIds: [MEETING_PEOPLE[1]!.id], lobbyEnabled: true, allowGuests: false });
+  const body = call.body as { startsAt: string; endsAt: string };
+  expect(new Date(body.endsAt).getTime() - new Date(body.startsAt).getTime()).toBe(90 * 60_000);
   await expect(page).toHaveURL(new RegExp(`/admin/meetings/${MEETING}$`));
+});
+
+test("an instant meeting from the full form is hosted by the admin and opens the room", async ({ page, context }) => {
+  await signIn(context, "ADMIN");
+  const calls = await mockApi(context, meetingRoutes());
+  await page.goto("/admin/meetings?new=1");
+  await page.getByLabel("العنوان", { exact: true }).fill("مقابلة شريك");
+  await page.getByRole("radio", { name: "الآن" }).click();
+  await page.getByLabel("المدعوون (اختياري): بحث").fill("ريم");
+  await page.getByRole("option", { name: /ريم/ }).click();
+  await page.getByRole("button", { name: "إنشاء والدخول الآن" }).click();
+  const call = await waitForCall(calls, "POST", "/live-meetings");
+  expect(call.body).toMatchObject({ title: "مقابلة شريك", inviteeIds: [MEETING_PEOPLE[1]!.id] });
+  expect(call.body).not.toHaveProperty("hostId");
+  await waitForCall(calls, "POST", `/live-meetings/${MEETING}/start`);
+  await expect(page).toHaveURL(new RegExp(`/meet/${MEETING}$`));
 });
 
 test("meeting invite links are shown once, copyable and revocable", async ({ page, context }, info) => {

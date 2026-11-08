@@ -224,10 +224,13 @@ export class LiveMeetingService {
 
   async create(admin: AuthUser, dto: CreateMeetingDto) {
     this.requireUser(admin);
+    // Without an explicit host the creator hosts it: the usual case is an
+    // admin who just wants to open a room now, not to delegate it.
+    const hostId = dto.hostId ?? admin.id;
     if (
       admin.role !== "ADMIN" &&
       !(this.config.get("LIVE_CLASSROOM_ACCESS_MODE") === "staff" &&
-        admin.role === "MENTOR" && dto.hostId === admin.id)
+        admin.role === "MENTOR" && hostId === admin.id)
     ) throw new ForbiddenException("إنشاء الاجتماعات للإدارة أو المرشد المضيف فقط");
     const startsAt = dto.startsAt ?? new Date();
     if (startsAt.getTime() < Date.now() - 5 * 60_000) throw new BadRequestException("موعد البدء في الماضي");
@@ -235,14 +238,14 @@ export class LiveMeetingService {
       throw new BadRequestException("موعد الانتهاء يجب أن يكون بعد البدء وبحد أقصى ١٢ ساعة");
     if (dto.allowGuests && !guestsEnabled(this.config))
       throw new BadRequestException("دخول الضيوف معطّل على مستوى المنصة");
-    await this.activeUsers([dto.hostId, ...dto.inviteeIds], this.prisma);
+    await this.activeUsers([hostId, ...dto.inviteeIds], this.prisma);
     const limits = liveLimits(this.config);
     const meeting = await this.prisma.$transaction(async (tx) => {
       const created = await tx.liveMeeting.create({
         data: {
           title: dto.title,
           description: dto.description || null,
-          hostId: dto.hostId,
+          hostId,
           createdById: admin.id,
           startsAt,
           endsAt: dto.endsAt ?? null,
@@ -252,7 +255,7 @@ export class LiveMeetingService {
           maxParticipants: limits.meetingParticipants,
         },
       });
-      const invitees = [...new Set(dto.inviteeIds)].filter((id) => id !== dto.hostId);
+      const invitees = [...new Set(dto.inviteeIds)].filter((id) => id !== hostId);
       if (invitees.length)
         await tx.liveMeetingParticipant.createMany({
           data: invitees.map((userId) => ({ meetingId: created.id, userId, role: "PARTICIPANT", status: "INVITED" })),

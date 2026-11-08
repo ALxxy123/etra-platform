@@ -68,7 +68,8 @@ export const createMeetingSchema = z
   .object({
     title: text(3, 120),
     description: text(0, 1000).optional(),
-    hostId: z.uuid(),
+    /** Omitted = the creator hosts the meeting themselves. */
+    hostId: z.uuid().optional(),
     /** Omitted = instant meeting starting now. */
     startsAt: optionalDate,
     endsAt: optionalDate,
