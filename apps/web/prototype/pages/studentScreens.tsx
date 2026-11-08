@@ -52,6 +52,7 @@ import {
 import type { ResourceState } from '../lib/backendResource'
 import { ETRA_AUTH_CHANGED, readBackendAccessToken, updateBackendUser } from '../lib/cartStorage'
 import { subscribeToCertificateReady } from '../lib/certificateSocket'
+import { BootcampFeedbackForm } from '../components/BootcampFeedbackForm/BootcampFeedbackForm'
 import { copyText } from '../lib/clipboard'
 import { formatArNumber, formatArPercent } from '../lib/formatAr'
 import { accessSummary } from '../lib/lifecycleUi'
@@ -1070,7 +1071,12 @@ type CertificateEligibility = {
   status: 'BLOCKED' | 'READY' | 'ISSUED' | 'REVOKED'
   reasons: { code: string; message: string }[]
   confirmedName: string | null
+  /** شهادة معسكر لم تصدر: تُستلم بعد استبيان الختام. */
+  feedbackRequired?: boolean
+  feedbackSubmitted?: boolean
 }
+
+const needsFeedback = (row: CertificateEligibility) => Boolean(row.feedbackRequired && !row.feedbackSubmitted)
 
 export function StudentCertificates() {
   const user = useBackendUser()
@@ -1082,6 +1088,22 @@ export function StudentCertificates() {
   const [claimBusy, setClaimBusy] = useState(false)
   const claimLock = useRef(false)
   const [claimError, setClaimError] = useState('')
+  const [claimStep, setClaimStep] = useState<'feedback' | 'name'>('name')
+  const [withFeedback, setWithFeedback] = useState(false)
+  const [feedbackBusy, setFeedbackBusy] = useState(false)
+  function openClaim(row: CertificateEligibility) {
+    setClaim(row)
+    setStudentName(row.confirmedName ?? user?.fullName ?? '')
+    setConfirmed(false)
+    setClaimError('')
+    setWithFeedback(needsFeedback(row))
+    setClaimStep(needsFeedback(row) ? 'feedback' : 'name')
+  }
+  function feedbackDone() {
+    setClaim((current) => (current ? { ...current, feedbackSubmitted: true } : current))
+    setRefreshedEligibility((rows) => rows?.map((row) => (row.enrollmentId === claim?.enrollmentId ? { ...row, feedbackSubmitted: true } : row)) ?? rows)
+    setClaimStep('name')
+  }
   async function issueClaim(event: React.FormEvent) {
     event.preventDefault()
     if (!claim || claimLock.current) return
@@ -1103,7 +1125,10 @@ export function StudentCertificates() {
       setRefreshedCertificates(rows)
       setRefreshedEligibility(statuses)
     } catch (error) {
-      setClaimError(backendErrorMessage(error, 'تعذّر إصدار الشهادة. حاول مرة أخرى.'))
+      const message = backendErrorMessage(error, 'تعذّر إصدار الشهادة. حاول مرة أخرى.')
+      // حالة قديمة في المتصفح (استبيان لم يُحفظ): الخادم هو الحكم، فنعيد الطالب إليه.
+      if (message.includes('استبيان')) { setWithFeedback(true); setClaimStep('feedback') }
+      setClaimError(message)
       setRefreshedEligibility(null)
       eligibility.retry()
     }
@@ -1168,12 +1193,14 @@ export function StudentCertificates() {
         {() => <div className="student-certificate-grid">{(refreshedEligibility ?? eligibility.data).filter(row => row.status === 'READY' || row.status === 'BLOCKED').map(row => <Panel key={row.enrollmentId} className="student-certificate">
           <h2 className="student-certificate__title">{row.courseTitle}</h2>
           <Badge tone={row.status === 'READY' ? 'success' : 'warning'}>{row.status === 'READY' ? 'جاهزة للإصدار' : 'قيد الإنجاز'}</Badge>
-          {row.reasons.length ? <ul>{row.reasons.map(reason => <li key={reason.code}>{reason.message}</li>)}</ul> : <p>اكتملت المتطلبات. أكد اسمك لإصدار الشهادة.</p>}
-          {row.status === 'READY' ? <Button variant="primary" onClick={() => { setClaim(row); setStudentName(row.confirmedName ?? user?.fullName ?? ''); setConfirmed(false); setClaimError('') }}>إصدار الشهادة</Button> : null}
+          {row.reasons.length ? <ul>{row.reasons.map(reason => <li key={reason.code}>{reason.message}</li>)}</ul> : <p>{needsFeedback(row) ? 'اكتملت المتطلبات. أجب عن استبيان قصير لختام المعسكر ثم أكد اسمك لاستلام الشهادة.' : 'اكتملت المتطلبات. أكد اسمك لإصدار الشهادة.'}</p>}
+          {row.status === 'READY' ? <Button variant="primary" onClick={() => openClaim(row)}>{needsFeedback(row) ? 'استلام الشهادة' : 'إصدار الشهادة'}</Button> : null}
         </Panel>)}</div>}
       </DashboardResourceState>
-      <Modal open={claim !== null} title="تأكيد الاسم على الشهادة" onClose={() => { if (!claimLock.current) setClaim(null) }}>
-        <form onSubmit={issueClaim} className="student-certificate-claim">
+      <Modal open={claim !== null} title={claimStep === 'feedback' ? 'استبيان ختام المعسكر' : 'تأكيد الاسم على الشهادة'} onClose={() => { if (!claimLock.current && !feedbackBusy) setClaim(null) }}>
+        {claim && claimStep === 'feedback' ? <BootcampFeedbackForm key={claim.enrollmentId} enrollmentId={claim.enrollmentId} courseTitle={claim.courseTitle} onSubmitted={feedbackDone} onBusyChange={setFeedbackBusy} /> : null}
+        {claimStep === 'name' ? <form onSubmit={issueClaim} className="student-certificate-claim">
+          {withFeedback ? <p className="student-certificate-claim__thanks" role="status">شكراً لمشاركتك رأيك! الخطوة ٢ من ٢: أكد اسمك لإصدار الشهادة.</p> : null}
           <p>{claim?.courseTitle}</p>
           <label htmlFor="certificate-student-name">الاسم كما سيظهر على الشهادة</label>
           <input id="certificate-student-name" value={studentName} autoComplete="name" maxLength={120} required disabled={claimBusy} onChange={event => { setStudentName(event.target.value); setConfirmed(false); setClaimError('') }} />
@@ -1182,7 +1209,7 @@ export function StudentCertificates() {
           <p>هذا الاسم للشهادة فقط، ولن يغيّر اسم حسابك.</p>
           {claimError ? <p role="alert">{claimError}</p> : null}
           <Button type="submit" variant="primary" disabled={claimBusy || !confirmed}>{claimBusy ? 'جارٍ إصدار الشهادة…' : 'تأكيد الاسم وإصدار الشهادة'}</Button>
-        </form>
+        </form> : null}
       </Modal>
       <DashboardResourceState
         state={certificateState}

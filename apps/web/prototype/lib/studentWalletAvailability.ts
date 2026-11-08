@@ -32,6 +32,8 @@ export type StudentWalletCapabilities = {
   /** Global grant switch for operators; recipient rollout is checked by the API. */
   adminCreditsEnabled?: boolean
   canCreateCredit?: boolean
+  /** Server switch: an admin may approve credits they requested themselves. */
+  selfApprovalAllowed?: boolean
   canManagePolicies?: boolean
   canReadReports?: boolean; canReadAudit?: boolean; canReadDetails?: boolean
   canRequestReview?: boolean; canApproveReview?: boolean; canRefund?: boolean

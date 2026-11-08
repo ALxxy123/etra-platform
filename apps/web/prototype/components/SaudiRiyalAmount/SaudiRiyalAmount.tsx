@@ -1,4 +1,4 @@
-import { formatArCurrencyText, formatArNumber } from "../../lib/formatAr";
+import { formatArCurrencyText, formatArNumber, moneyFractionDigits } from "../../lib/formatAr";
 import { formatWalletMinor } from "../../lib/checkoutQuote";
 import "./SaudiRiyalAmount.css";
 
@@ -53,9 +53,11 @@ export function SaudiRiyalAmount({
     return <span className={className}>مجاناً</span>;
   }
 
+  // صفر منازل يُسقط ‎.00‎ فقط؛ مبلغ فيه هللات لا يُقرَّب أبداً إلى عدد صحيح.
+  const digits = moneyFractionDigits(amount, fractionDigits);
   const numberOptions = {
-    minimumFractionDigits: fractionDigits,
-    maximumFractionDigits: fractionDigits,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
   };
   const visualAmount = struck
     ? amount.toLocaleString("en-US", numberOptions)

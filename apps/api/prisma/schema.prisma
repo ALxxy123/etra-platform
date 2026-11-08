@@ -462,6 +462,7 @@ model User {
   guidanceContentAssets            GuidanceContentAsset[] @relation("GuidanceContentAssetUploader")
   guidanceSubscriptionRequests     GuidanceSubscriptionRequest[] @relation("GuidanceSubscriptionRequester")
   guidanceSubscriptionDecisions    GuidanceSubscriptionRequest[] @relation("GuidanceSubscriptionDecider")
+  bootcampFeedback          BootcampFeedback[]
 
   @@index([role])
   @@index([status])
@@ -718,6 +719,7 @@ model Course {
   featuredInAnnouncements Announcement[]         @relation("AnnouncementFeaturedCourse")
   /// رسائل المرشد البريدية لمشتركي هذا المعسكر.
   mentorMessages          MentorBootcampMessage[]
+  bootcampFeedback        BootcampFeedback[]
 
   @@index([slug])
   @@index([status])
@@ -1223,6 +1225,7 @@ model Enrollment {
   mentor         User?            @relation("EnrollmentMentor", fields: [mentorId], references: [id])
   lessonProgress LessonProgress[]
   certificate    Certificate?
+  bootcampFeedback BootcampFeedback?
 
   @@unique([studentId, courseId])
   @@index([studentId])
@@ -5538,4 +5541,36 @@ model StudentWalletReview {
   @@index([kind, status, createdAt])
   @@index([targetId])
   @@map("student_wallet_reviews")
+}
+
+enum BootcampSkillsImpact {
+  FULLY
+  PARTIALLY
+  NOT_REALLY
+}
+
+/// استبيان ختام المعسكر: يُعبّأ مرة واحدة لكل تسجيل قبل استلام الشهادة.
+/// لا يُعدَّل بعد الإرسال — هو رأي الطالب لحظة الختام لا سجلٌ متحرّك.
+model BootcampFeedback {
+  id                     String               @id @default(uuid()) @db.Uuid
+  enrollmentId           String               @unique @db.Uuid
+  studentId              String               @db.Uuid
+  courseId               String               @db.Uuid
+  /// ١–٥ نجوم: التجربة التعليمية والعملية عموماً.
+  overallRating          Int                  @db.SmallInt
+  hadIssues              Boolean
+  /// إلزامي حين `hadIssues`، و`null` حين لا.
+  issuesDetails          String?              @db.VarChar(1000)
+  improvementSuggestions String?              @db.VarChar(2000)
+  skillsImpact           BootcampSkillsImpact
+  etraSuggestions        String?              @db.VarChar(2000)
+  createdAt              DateTime             @default(now())
+
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  student    User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course     Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([courseId, createdAt])
+  @@index([studentId])
+  @@map("bootcamp_feedback")
 }

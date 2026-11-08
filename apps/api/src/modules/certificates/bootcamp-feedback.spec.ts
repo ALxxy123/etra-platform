@@ -1,0 +1,154 @@
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { describe, expect, it, vi } from 'vitest';
+import { summarizeBootcampFeedback } from './bootcamp-feedback';
+import { CertificateEligibilityError } from './certificate-eligibility.error';
+import { CertificatesService } from './certificates.service';
+
+const ENROLLMENT = '00000000-0000-4000-8000-000000000001';
+const answers = { enrollmentId: ENROLLMENT, overallRating: 4, hadIssues: true, issuesDetails: ' انقطع  البث ', skillsImpact: 'PARTIALLY' };
+
+function serviceWith(prisma: unknown) {
+  const service = new CertificatesService(
+    prisma as never,
+    { create: vi.fn() } as never,
+    { emitToUser: vi.fn() } as never,
+    { get: vi.fn() } as never,
+    { dispatch: vi.fn() } as never,
+    { send: vi.fn() } as never,
+  );
+  const internals = service as unknown as Record<string, (...args: unknown[]) => unknown>;
+  return {
+    service,
+    validate: vi.spyOn(internals, 'validateEnrollment' as never).mockResolvedValue({ certificateManualPending: false } as never),
+    completion: vi.spyOn(internals, 'assertAutomaticCompletion' as never).mockResolvedValue(undefined as never),
+    requiredWork: vi.spyOn(internals, 'assertRequiredWorkCompleted' as never).mockResolvedValue(undefined as never),
+  };
+}
+
+function prismaFor(options: { kind?: string; feedback?: { createdAt: Date } | null; certificate?: { id: string } | null } = {}) {
+  return {
+    enrollment: {
+      findFirst: vi.fn().mockResolvedValue({
+        id: ENROLLMENT,
+        courseId: 'course-1',
+        course: { kind: options.kind ?? 'BOOTCAMP' },
+        certificate: options.certificate ?? null,
+        bootcampFeedback: options.feedback ?? null,
+      }),
+    },
+    bootcampFeedback: {
+      create: vi.fn(async () => ({ createdAt: new Date('2026-11-05T10:00:00Z') })),
+      findUnique: vi.fn().mockResolvedValue(null),
+    },
+    course: { findUnique: vi.fn().mockResolvedValue({ kind: options.kind ?? 'BOOTCAMP' }) },
+    certificate: { findUnique: vi.fn().mockResolvedValue(null) },
+  };
+}
+
+describe('bootcamp feedback submission', () => {
+  it('stores normalized answers once the bootcamp is complete', async () => {
+    const prisma = prismaFor();
+    const { service, completion, requiredWork } = serviceWith(prisma);
+    await expect(service.submitFeedback('student-1', answers)).resolves.toMatchObject({ submitted: true });
+    expect(completion).toHaveBeenCalled();
+    expect(requiredWork).toHaveBeenCalledWith('student-1', 'course-1');
+    expect(prisma.bootcampFeedback.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        enrollmentId: ENROLLMENT, studentId: 'student-1', courseId: 'course-1',
+        overallRating: 4, hadIssues: true, issuesDetails: 'انقطع البث',
+        improvementSuggestions: null, etraSuggestions: null, skillsImpact: 'PARTIALLY',
+      }),
+    }));
+  });
+
+  it('only looks up the enrollment owned by the caller', async () => {
+    const prisma = prismaFor();
+    prisma.enrollment.findFirst.mockResolvedValue(null);
+    await expect(serviceWith(prisma).service.submitFeedback('intruder', answers)).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.enrollment.findFirst.mock.calls[0]?.[0].where).toMatchObject({ studentId: 'intruder', deletedAt: null });
+    expect(prisma.bootcampFeedback.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses feedback before the bootcamp is complete', async () => {
+    const prisma = prismaFor();
+    const { service, completion } = serviceWith(prisma);
+    completion.mockRejectedValue(new CertificateEligibilityError('لم ينتهِ المعسكر'));
+    await expect(service.submitFeedback('student-1', answers)).rejects.toBeInstanceOf(CertificateEligibilityError);
+    expect(prisma.bootcampFeedback.create).not.toHaveBeenCalled();
+  });
+
+  it('is idempotent: a second submission does not overwrite the first', async () => {
+    const createdAt = new Date('2026-11-01T08:00:00Z');
+    const prisma = prismaFor({ feedback: { createdAt } });
+    await expect(serviceWith(prisma).service.submitFeedback('student-1', answers)).resolves.toEqual({ submitted: true, submittedAt: createdAt });
+    expect(prisma.bootcampFeedback.create).not.toHaveBeenCalled();
+  });
+
+  it('resolves a concurrent double submit to the stored response', async () => {
+    const prisma = prismaFor();
+    const createdAt = new Date('2026-11-05T09:59:59Z');
+    prisma.bootcampFeedback.create.mockRejectedValue(new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'test' }));
+    prisma.bootcampFeedback.findUnique.mockResolvedValue({ createdAt });
+    await expect(serviceWith(prisma).service.submitFeedback('student-1', answers)).resolves.toEqual({ submitted: true, submittedAt: createdAt });
+  });
+
+  it('rejects feedback for a non-bootcamp course', async () => {
+    const prisma = prismaFor({ kind: 'COURSE' });
+    await expect(serviceWith(prisma).service.submitFeedback('student-1', answers)).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('certificate claim gate', () => {
+  const claim = { enrollmentId: ENROLLMENT, studentName: 'محمد علي', confirmed: true };
+  function claimPrisma(kind: string, feedback: { id: string } | null) {
+    return {
+      enrollment: { findFirst: vi.fn().mockResolvedValue({ id: ENROLLMENT, courseId: 'course-1', studentId: 'student-1' }) },
+      certificate: { findUnique: vi.fn().mockResolvedValue(null) },
+      course: { findUnique: vi.fn().mockResolvedValue({ kind }) },
+      bootcampFeedback: { findUnique: vi.fn().mockResolvedValue(feedback) },
+    };
+  }
+
+  it('blocks a bootcamp certificate until the feedback is submitted', async () => {
+    const { service } = serviceWith(claimPrisma('BOOTCAMP', null));
+    const generate = vi.spyOn(service, 'generate');
+    await expect(service.claim('student-1', claim)).rejects.toThrow('استبيان ختام المعسكر');
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it('issues once the feedback exists', async () => {
+    const { service } = serviceWith(claimPrisma('BOOTCAMP', { id: 'fb' }));
+    const generate = vi.spyOn(service, 'generate').mockResolvedValue({ status: 'ISSUED' } as never);
+    vi.spyOn(service as unknown as { publicCertificate: () => unknown }, 'publicCertificate').mockReturnValue({ ok: true });
+    await expect(service.claim('student-1', claim)).resolves.toEqual({ ok: true });
+    expect(generate).toHaveBeenCalled();
+  });
+
+  it('does not ask courses for bootcamp feedback', async () => {
+    const prisma = claimPrisma('COURSE', null);
+    const { service } = serviceWith(prisma);
+    vi.spyOn(service, 'generate').mockResolvedValue({ status: 'ISSUED' } as never);
+    vi.spyOn(service as unknown as { publicCertificate: () => unknown }, 'publicCertificate').mockReturnValue({ ok: true });
+    await expect(service.claim('student-1', claim)).resolves.toEqual({ ok: true });
+    expect(prisma.bootcampFeedback.findUnique).not.toHaveBeenCalled();
+  });
+});
+
+describe('summarizeBootcampFeedback', () => {
+  it('reports null average with no responses', () => {
+    expect(summarizeBootcampFeedback([])).toMatchObject({ count: 0, averageRating: null, ratingDistribution: [0, 0, 0, 0, 0] });
+  });
+
+  it('aggregates ratings, issues and skills impact', () => {
+    const summary = summarizeBootcampFeedback([
+      { overallRating: 5, hadIssues: false, skillsImpact: 'FULLY' },
+      { overallRating: 4, hadIssues: true, skillsImpact: 'PARTIALLY' },
+      { overallRating: 4, hadIssues: false, skillsImpact: 'FULLY' },
+    ]);
+    expect(summary).toEqual({
+      count: 3, averageRating: 4.3, ratingDistribution: [0, 0, 0, 2, 1], issuesCount: 1,
+      skillsImpact: { FULLY: 2, PARTIALLY: 1, NOT_REALLY: 0 },
+    });
+  });
+});

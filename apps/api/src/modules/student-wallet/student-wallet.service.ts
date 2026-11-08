@@ -6,7 +6,7 @@ import { PrismaService } from '../../database/prisma/prisma.service';
 import { cumulativeCashbackReversal } from '../payments/wallet-funding';
 import { evaluateBootcamp } from '../courses/bootcamp-status';
 import { KeyedQueue } from './keyed-queue';
-import { adjustmentBudgetUsed, DAILY_ADJUSTMENT_LIMIT_MINOR } from './student-wallet-grant-budget';
+import { adjustmentBudgetUsed, DAILY_ADJUSTMENT_LIMIT_MINOR, selfApprovalAllowed } from './student-wallet-grant-budget';
 import { ADJUSTMENT_LABELS, JOURNAL_LABELS, adjustmentCategoryAllowed, minor, cashbackMinor, type AdjustmentKind, type AmountCommand, type HoldCommand, type WalletCategory, type WalletCommand, type WalletHistoryQuery, type WalletResult, type WalletTx } from './student-wallet.types';
 
 type Category = WalletCategory | 'PLATFORM';
@@ -61,6 +61,14 @@ export class StudentWalletService {
     const rows = await tx.setting.findMany({ where: { key: { startsWith: 'studentWallet.' } } });
     const values = new Map(rows.map(row => [row.key.slice(14), row.value]));
     return this.capabilitiesFromValues(userId, values);
+  }
+
+  /**
+   * What a visitor without an account would get: the stored switches while the launch is
+   * general, and nothing while an allowlist restricts the rollout (no visitor is on it).
+   */
+  async anonymousCapabilities(tx: WalletTx = this.prisma) {
+    return this.capabilities('', tx);
   }
 
   /** Students who can currently see their wallet; one settings read for the whole batch. */
@@ -542,10 +550,10 @@ export class StudentWalletService {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`student-wallet-requester:${initial.requestedById}`}, 0))`;
       // Re-read under the locks: a concurrent approval may have finished while we waited.
       const request = await tx.studentWalletAdjustment.findUniqueOrThrow({ where: { id } });
-      if (request.requestedById === actorId || request.userId === actorId) throw new ForbiddenException('INDEPENDENT_APPROVAL_REQUIRED');
+      if ((request.requestedById === actorId && !selfApprovalAllowed()) || request.userId === actorId) throw new ForbiddenException('INDEPENDENT_APPROVAL_REQUIRED');
       if (request.status === 'APPROVED') return this.adjustmentDto(request);
       if (request.status !== 'PENDING' || request.expiresAt < new Date()) throw new ConflictException('ADJUSTMENT_EXPIRED');
-      // All manual changes require an independent approver. Above 1000 SAR is deferred until step-up exists.
+      // Manual changes need an independent approver unless self-approval is switched on. Above 1000 SAR is deferred until step-up exists.
       if (request.amountMinor > 100_000n) throw new ForbiddenException('SENIOR_STEP_UP_REQUIRED');
       await this.assertAdjustmentTarget(request.userId, request.direction, tx);
       await this.assertActiveRequester(request.requestedById, request.direction, tx);
@@ -557,7 +565,7 @@ export class StudentWalletService {
         ? await this.credit(command, request.category as WalletCategory, 'ADJUSTMENT_CREDIT', new Date(0), actorId, tx)
         : await this.debit(command, 'ADJUSTMENT_DEBIT', request.category as WalletCategory, actorId, tx);
       const approved = await tx.studentWalletAdjustment.update({ where: { id }, data: { status: 'APPROVED', approvedById: actorId, approvedAt: new Date(), journalId: result.journalId } });
-      await tx.studentWalletAudit.create({ data: { actorId, userId: request.userId, action: 'ADJUSTMENT_APPROVED', reason: request.reason, data: { adjustmentId: id, journalId: result.journalId } } });
+      await tx.studentWalletAudit.create({ data: { actorId, userId: request.userId, action: 'ADJUSTMENT_APPROVED', reason: request.reason, data: { adjustmentId: id, journalId: result.journalId, selfApproved: request.requestedById === actorId } } });
       return this.adjustmentDto(approved);
     }, undefined, owner.userId);
   }
@@ -570,7 +578,7 @@ export class StudentWalletService {
   async creditApprovedGrant(grantId: string, userId: string, tx: WalletTx) {
     const grant = await tx.studentWalletGrant.findUniqueOrThrow({ where: { id: grantId } });
     const recipient = await tx.studentWalletGrantRecipient.findUnique({ where: { grantId_userId: { grantId, userId } } });
-    if (!grant.approvedAt || !grant.approvedById || !recipient || grant.requestedById === userId || grant.approvedById === userId || grant.approvedById === grant.requestedById)
+    if (!grant.approvedAt || !grant.approvedById || !recipient || grant.requestedById === userId || grant.approvedById === userId || (grant.approvedById === grant.requestedById && !selfApprovalAllowed()))
       throw new ForbiddenException('INDEPENDENT_APPROVAL_REQUIRED');
     await this.lock(userId, tx);
     // Profile writers do not take the wallet advisory lock. Hold the user row until

@@ -25,3 +25,9 @@ describe('formatLessonsCount', () => {
     expect(formatLessonsCount(25)).toBe('٢٥ درسًا')
   })
 })
+
+it('never rounds a price with halalas to a whole riyal', () => {
+  expect(formatArCurrencyText(299.5, 0)).toBe('٢٩٩٫٥٠ ريال سعودي')
+  expect(formatArCurrencyText(199.99, 0)).toBe('١٩٩٫٩٩ ريال سعودي')
+  expect(formatArCurrencyText(300, 0)).toBe('٣٠٠ ريال سعودي')
+})

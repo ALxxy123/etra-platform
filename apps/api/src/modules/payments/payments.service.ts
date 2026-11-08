@@ -34,6 +34,7 @@ import { InvoicesService } from "../invoices/invoices.service";
 import { WalletService } from "../wallet/wallet.service";
 import { StudentWalletService } from "../student-wallet/student-wallet.service";
 import { decimalSarToMinor, minorToDecimalSar, splitFunding, snapshotCashback } from './wallet-funding';
+import { CASHBACK_RULE_KEYS, cashbackPolicyFor, readCashbackRuleValues } from './cashback-rule';
 import { assessFinality, type FinalityAssessment, type FinalityState } from './wallet-finality';
 import { SETTINGS_CATALOG } from '../settings/settings.catalog';
 import { isStudentActive } from '../student-verification/student-status';
@@ -734,25 +735,10 @@ export class PaymentsService {
     if (!this.studentWallet) return null;
     const flags = await this.studentWallet.capabilities(userId, client);
     if (!flags.cashbackEnabled || !flags.creditsEnabled || externalMinor === 0n) return null;
-    const keys = ['studentWallet.cashbackRateBps', 'studentWallet.cashbackCapMinor', 'studentWallet.cashbackDelayDays', 'studentWallet.cashbackExcludedCourseIds', 'studentWallet.cashbackCourseOverrides'] as const;
-    const rows = await client.setting.findMany({ where: { key: { in: [...keys] } } });
-    const stored = new Map(rows.map(row => [row.key, row.value]));
-    const values = Object.fromEntries(keys.map(key => {
-      const result = SETTINGS_CATALOG[key].schema.safeParse(stored.get(key));
-      return [key, result.success ? result.data : SETTINGS_CATALOG[key].default];
-    }));
-    const at = new Date();
-    const overrides = values['studentWallet.cashbackCourseOverrides'] as { courseId: string; rateBps: number; capMinor: string; startsAt?: string; endsAt?: string }[];
-    const override = overrides.find(row => row.courseId === courseId && (!row.startsAt || Date.parse(row.startsAt) <= at.getTime()) && (!row.endsAt || at.getTime() < Date.parse(row.endsAt)));
-    const excluded = (values['studentWallet.cashbackExcludedCourseIds'] as string[]).includes(courseId);
-    const version = createHash('sha256').update(JSON.stringify(values)).digest('hex');
-    const snapshot = snapshotCashback({ id: override ? `course:${courseId}` : 'general', version,
-      scope: excluded ? 'EXCLUSION' : override ? 'PRODUCT' : 'GENERAL', active: true, priority: 0,
-      productIds: override || excluded ? [courseId] : [], startsAt: null, endsAt: null,
-      rateBps: override?.rateBps ?? values['studentWallet.cashbackRateBps'] as number,
-      capMinor: BigInt(override?.capMinor ?? values['studentWallet.cashbackCapMinor'] as string),
-    }, externalMinor);
-    return { snapshot, delayDays: values['studentWallet.cashbackDelayDays'] as number };
+    const rows = await client.setting.findMany({ where: { key: { in: [...CASHBACK_RULE_KEYS] } } });
+    const values = readCashbackRuleValues(rows);
+    const snapshot = snapshotCashback(cashbackPolicyFor(values, courseId, new Date()), externalMinor);
+    return { snapshot, delayDays: values['studentWallet.cashbackDelayDays'] };
   }
 
   /** Settings values and their hash are frozen with the purchase, never with the webhook. */

@@ -298,3 +298,53 @@
     transform: none;
   }
 }
+
+/*
+ * الكاش باك: سطرٌ هادئ فوق السعر لا شارةٌ صاخبة على الصورة — مكافأةٌ تُقرأ مع
+ * السعر لأنها جزءٌ من قيمته. الأخضر نفسه الذي يحمل «وفّرت»، فيقرأهما البصر
+ * عائلةً واحدة: ما يبقى في جيبك.
+ */
+.camp-card__cashback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(15, 122, 74, 0.18);
+  border-radius: 10px;
+  background: rgba(15, 122, 74, 0.06);
+  color: #0b5c38;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.camp-card__cashback-rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #0f7a4a;
+  color: #fff;
+  font-weight: var(--fw-semibold, 600);
+  white-space: nowrap;
+}
+
+.camp-card__cashback-rate svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.camp-card__cashback-amount {
+  font-weight: var(--fw-medium, 500);
+}
+
+/* يلتصق بالسعر أسفل البطاقة: الفراغ الحرّ يقع فوقه لا بينه وبين التذييل. */
+.camp-card__cashback { margin-block-start: auto; }
+.camp-card__cashback + .camp-card__footer { margin-block-start: 12px; }
