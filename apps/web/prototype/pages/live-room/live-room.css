@@ -1379,3 +1379,207 @@
     display: none;
   }
 }
+
+/* media quality controls (1.66.0) */
+.room-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+/* Self-view as a mirror; others receive the unmirrored picture. */
+.room-mirror {
+  transform: scaleX(-1);
+}
+.room-popover--wide,
+.room-settings {
+  width: min(380px, calc(100vw - 32px));
+}
+.room-settings {
+  max-height: min(72vh, 620px);
+}
+.room-settings__tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-block-end: 4px;
+  border-block-end: 1px solid var(--room-line);
+}
+.room-settings__tabs [role="tab"] {
+  flex: 1 0 auto;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--room-muted);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.room-settings__tabs [role="tab"][aria-selected="true"] {
+  background: var(--room-surface-2);
+  color: var(--room-text);
+}
+.room-settings__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-block: 4px;
+}
+.room-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.room-choice:disabled {
+  opacity: 0.6;
+}
+.room-choice__item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--room-line);
+  background: var(--room-surface);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.room-choice__item:hover {
+  border-color: rgba(143, 124, 242, 0.45);
+}
+.room-choice__item--on {
+  border-color: var(--room-brand);
+  background: rgba(143, 124, 242, 0.12);
+}
+.room-choice__item input {
+  margin-block-start: 3px;
+  accent-color: var(--room-brand);
+  flex: none;
+}
+.room-choice__item span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.room-choice__item strong {
+  font-size: 0.88rem;
+}
+.room-choice__item small {
+  color: var(--room-muted);
+  font-size: 0.78rem;
+  line-height: 1.55;
+}
+.room-stats dl,
+.room-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+.room-stat,
+.room-keys > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--room-surface);
+}
+.room-stat dt,
+.room-keys dt {
+  font-size: 0.78rem;
+  color: var(--room-muted);
+}
+.room-stat dd,
+.room-keys dd {
+  margin: 0;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+}
+.room-stat dd small {
+  color: var(--room-muted);
+  font-size: 0.76rem;
+}
+.room-stat dd small.room-stat__warn {
+  color: var(--room-warn);
+}
+.room-root kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--room-line);
+  border-block-end-width: 2px;
+  background: var(--room-surface-2);
+  color: var(--room-text);
+  font: inherit;
+  font-size: 0.78rem;
+  text-align: center;
+}
+.room-ptt {
+  position: absolute;
+  z-index: 30;
+  inset-block-end: 16px;
+  inset-inline-start: 50%;
+  transform: translateX(50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.18);
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  color: #d1fae5;
+  font-size: 0.86rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+.room-main {
+  position: relative;
+}
+.room-screen__off {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 420px;
+  padding: 24px;
+  text-align: center;
+  color: var(--room-muted);
+  line-height: 1.7;
+}
+@media (max-width: 720px) {
+  /* Settings and share options become a bottom sheet on phones. */
+  .room-popover--anchor:has(.room-settings),
+  .room-popover--wide {
+    position: fixed;
+    inset-inline: 12px;
+    inset-block-end: calc(84px + var(--room-safe-bottom));
+    width: auto;
+  }
+  .room-popover--anchor .room-settings {
+    width: 100%;
+    max-height: 64vh;
+  }
+}

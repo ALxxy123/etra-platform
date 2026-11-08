@@ -11,7 +11,7 @@ import {
 } from "livekit-client";
 import { useTrackVolume } from "@livekit/components-react";
 import { Mic, MicOff, Video, VideoOff, Volume2, LogIn, ShieldCheck, Headphones } from "lucide-react";
-import { mediaSupport } from "./roomMedia";
+import { AUDIO_PROFILES, CAMERA_QUALITIES, mediaSupport, type AudioProfile, type CameraQuality } from "./roomMedia";
 import { ROLE_LABELS, type RoomStatus } from "../../lib/liveClassroom";
 
 export type JoinChoices = {
@@ -20,6 +20,8 @@ export type JoinChoices = {
   audioDeviceId?: string;
   videoDeviceId?: string;
   outputDeviceId?: string;
+  audioProfile: AudioProfile;
+  cameraQuality: CameraQuality;
 };
 
 /** Precise, actionable Arabic explanation for a capture failure. */
@@ -37,7 +39,7 @@ export function deviceFailureMessage(error: unknown, kind: "audio" | "video") {
   }
 }
 
-function MicMeter({ track }: { track: LocalAudioTrack | null }) {
+export function MicMeter({ track }: { track: LocalAudioTrack | null }) {
   const volume = useTrackVolume(track ?? undefined);
   const level = Math.min(1, volume * 4);
   const bars = 12;
@@ -122,14 +124,16 @@ export function PreJoin({
   status,
   busy,
   onJoin,
+  initial,
 }: {
   status: RoomStatus;
   busy: boolean;
   onJoin: (choices: JoinChoices) => void;
+  initial: JoinChoices;
 }) {
   const support = mediaSupport();
   const publisher = status.canPublish && support.capture;
-  const [choices, setChoices] = useState<JoinChoices>({ audioEnabled: publisher, videoEnabled: false });
+  const [choices, setChoices] = useState<JoinChoices>({ ...initial, audioEnabled: publisher, videoEnabled: false });
   const [audioTrack, setAudioTrack] = useState<LocalAudioTrack | null>(null);
   const [videoTrack, setVideoTrack] = useState<LocalVideoTrack | null>(null);
   const [audioError, setAudioError] = useState("");
@@ -144,12 +148,8 @@ export function PreJoin({
     let track: LocalAudioTrack | null = null;
     let cancelled = false;
     setAudioError("");
-    createLocalAudioTrack({
-      deviceId: choices.audioDeviceId,
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-    })
+    // Preview with the chosen profile so the meter reflects what others will hear.
+    createLocalAudioTrack({ ...AUDIO_PROFILES[choices.audioProfile].capture, deviceId: choices.audioDeviceId })
       .then((created) => {
         if (cancelled) return created.stop();
         track = created;
@@ -167,14 +167,14 @@ export function PreJoin({
       track?.stop();
       setAudioTrack(null);
     };
-  }, [publisher, choices.audioEnabled, choices.audioDeviceId]);
+  }, [publisher, choices.audioEnabled, choices.audioDeviceId, choices.audioProfile]);
 
   useEffect(() => {
     if (!publisher || !choices.videoEnabled) return;
     let track: LocalVideoTrack | null = null;
     let cancelled = false;
     setVideoError("");
-    createLocalVideoTrack({ deviceId: choices.videoDeviceId, resolution: { width: 1280, height: 720 } })
+    createLocalVideoTrack({ ...CAMERA_QUALITIES[choices.cameraQuality].capture, deviceId: choices.videoDeviceId })
       .then((created) => {
         if (cancelled) return created.stop();
         track = created;
@@ -192,7 +192,7 @@ export function PreJoin({
       track?.stop();
       setVideoTrack(null);
     };
-  }, [publisher, choices.videoEnabled, choices.videoDeviceId]);
+  }, [publisher, choices.videoEnabled, choices.videoDeviceId, choices.cameraQuality]);
 
   useEffect(() => {
     const element = videoRef.current;
@@ -211,7 +211,7 @@ export function PreJoin({
         {publisher ? (
           <div className="room-prejoin__video">
             {videoTrack ? (
-              <video ref={videoRef} muted playsInline aria-label="معاينة الكاميرا" />
+              <video ref={videoRef} className="room-mirror" muted playsInline aria-label="معاينة الكاميرا" />
             ) : (
               <div className="room-prejoin__placeholder">
                 <VideoOff size={36} aria-hidden />
@@ -271,6 +271,15 @@ export function PreJoin({
             />
             {choices.audioEnabled ? <MicMeter track={audioTrack} /> : null}
             {audioError ? <p className="room-error" role="alert">{audioError}</p> : null}
+            <label className="room-field">
+              <span>جودة الصوت</span>
+              <select value={choices.audioProfile} onChange={(e) => setChoices((c) => ({ ...c, audioProfile: e.target.value as AudioProfile }))}>
+                {(Object.keys(AUDIO_PROFILES) as AudioProfile[]).map((key) => (
+                  <option key={key} value={key}>{AUDIO_PROFILES[key].label}</option>
+                ))}
+              </select>
+            </label>
+            <p className="room-hint">{AUDIO_PROFILES[choices.audioProfile].hint}</p>
             <DeviceSelect
               kind="videoinput"
               label="الكاميرا"
@@ -279,9 +288,15 @@ export function PreJoin({
               refreshKey={refreshKey}
             />
             {videoError ? <p className="room-error" role="alert">{videoError}</p> : null}
-            <p className="room-hint">
-              إلغاء الصدى وكتم الضوضاء وضبط مستوى الصوت تلقائياً مفعّلة من المتصفح حيث يدعمها. استخدم سماعة رأس في الحصص الطويلة لتجنّب الصدى.
-            </p>
+            <label className="room-field">
+              <span>دقة الكاميرا</span>
+              <select value={choices.cameraQuality} onChange={(e) => setChoices((c) => ({ ...c, cameraQuality: e.target.value as CameraQuality }))}>
+                {(Object.keys(CAMERA_QUALITIES) as CameraQuality[]).map((key) => (
+                  <option key={key} value={key}>{CAMERA_QUALITIES[key].label}</option>
+                ))}
+              </select>
+            </label>
+            <p className="room-hint">{CAMERA_QUALITIES[choices.cameraQuality].hint}</p>
           </>
         ) : null}
 

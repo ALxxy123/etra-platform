@@ -129,6 +129,11 @@ simulcast layer (a 720p@5 fps layer was tried and removed after the real run sho
 5 fps on a normal stage); screen-share audio only when chosen (Chrome/Edge); device unplug falls back to the
 default device; remote mute is announced to the muted person.
 
+> **Superseded in 1.66.0** by [live-classroom-media-quality.md](live-classroom-media-quality.md). The
+> 960×540 screen-share figure below came from a hidden half-resolution layer the SDK adds by default.
+> Text mode now publishes a single full layer. There are also audio profiles, camera ladders, share
+> modes and viewer receive modes.
+
 ## 6. Limits and configuration
 
 For the staff access update and exact configuration, see [Staff access (1.61.0)](live-classroom-staff-access.md). Default behavior remains allowlist-based. Staff mode permits mentors to create meetings only with themselves as host; administrative lists, account search and monitoring remain ADMIN-only.

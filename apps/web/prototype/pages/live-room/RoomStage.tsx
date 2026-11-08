@@ -9,10 +9,10 @@ import {
   useIsMuted,
   type TrackReferenceOrPlaceholder,
 } from "@livekit/components-react";
-import { ConnectionQuality, Track, type Participant } from "livekit-client";
-import { Hand, MicOff, Minus, Plus, Maximize, Monitor, PanelBottomClose, PanelBottomOpen, PictureInPicture2 } from "lucide-react";
+import { ConnectionQuality, Track, facingModeFromLocalTrack, type LocalVideoTrack, type Participant } from "livekit-client";
+import { Hand, Headphones, MicOff, Minus, Plus, Maximize, Monitor, PanelBottomClose, PanelBottomOpen, PictureInPicture, PictureInPicture2 } from "lucide-react";
 import { ROLE_LABELS } from "../../lib/liveClassroom";
-import { galleryGrid, type LayoutMode } from "./roomMedia";
+import { galleryGrid, mediaSupport, type LayoutMode } from "./roomMedia";
 
 function initials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("") || "؟";
@@ -46,10 +46,16 @@ function Tile({
   const hasVideo = isTrackReference(trackRef) && !trackRef.publication.isMuted && !!trackRef.publication.track;
   const role = participant.attributes?.role;
   const name = participant.name || "مشارك";
+  // Self-view behaves like a mirror (what every call app does); others see it unmirrored.
+  const mirror =
+    hasVideo &&
+    participant.isLocal &&
+    trackRef.source === Track.Source.Camera &&
+    facingModeFromLocalTrack(trackRef.publication.track as LocalVideoTrack).facingMode !== "environment";
   return (
     <figure className={`room-tile ${speaking ? "room-tile--speaking" : ""} ${compact ? "room-tile--compact" : ""}`}>
       {hasVideo ? (
-        <VideoTrack trackRef={trackRef} className="room-tile__video" />
+        <VideoTrack trackRef={trackRef} className={`room-tile__video ${mirror ? "room-mirror" : ""}`} />
       ) : (
         <div className="room-tile__avatar" aria-hidden>
           <span>{initials(name)}</span>
@@ -69,8 +75,9 @@ function Tile({
 type Zoom = "fit" | 1 | 1.5 | 2;
 const ZOOMS: Zoom[] = ["fit", 1, 1.5, 2];
 
-function ScreenView({ trackRef }: { trackRef: TrackReferenceOrPlaceholder }) {
+function ScreenView({ trackRef, audioOnly = false }: { trackRef: TrackReferenceOrPlaceholder; audioOnly?: boolean }) {
   const [zoom, setZoom] = useState<Zoom>("fit");
+  const [floating, setFloating] = useState(false);
   const [natural, setNatural] = useState({ width: 1920, height: 1080 });
   const scroller = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
@@ -88,6 +95,32 @@ function ScreenView({ trackRef }: { trackRef: TrackReferenceOrPlaceholder }) {
     update();
     return () => clearInterval(timer);
   }, [publication?.track]);
+
+  // Floating window: follow the shared screen while working in your own editor.
+  // The SDK keeps an element in picture-in-picture "visible" for adaptive stream.
+  const pipSupported = mediaSupport().pictureInPicture;
+  const videoElement = () => publication?.track?.attachedElements[0] as (HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> }) | undefined;
+  useEffect(() => {
+    const element = videoElement();
+    if (!element) return;
+    const enter = () => setFloating(true);
+    const leave = () => setFloating(false);
+    element.addEventListener("enterpictureinpicture", enter);
+    element.addEventListener("leavepictureinpicture", leave);
+    return () => {
+      element.removeEventListener("enterpictureinpicture", enter);
+      element.removeEventListener("leavepictureinpicture", leave);
+    };
+  });
+  const toggleFloating = async () => {
+    const doc = document as Document & { pictureInPictureElement?: Element | null; exitPictureInPicture?: () => Promise<void> };
+    try {
+      if (doc.pictureInPictureElement) await doc.exitPictureInPicture?.();
+      else await videoElement()?.requestPictureInPicture?.();
+    } catch {
+      // Refused (no user gesture, or disabled by the browser): nothing to undo.
+    }
+  };
 
   const index = ZOOMS.indexOf(zoom);
   const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
@@ -113,8 +146,14 @@ function ScreenView({ trackRef }: { trackRef: TrackReferenceOrPlaceholder }) {
         onPointerUp={() => (drag.current = null)}
         onPointerCancel={() => (drag.current = null)}
       >
-        {isTrackReference(trackRef) ? (
+        {isTrackReference(trackRef) && !audioOnly ? (
           <VideoTrack trackRef={trackRef} className="room-screen__video" style={scaled} />
+        ) : null}
+        {audioOnly ? (
+          <div className="room-screen__off">
+            <Headphones size={28} aria-hidden />
+            <p>{owner} يشارك شاشته. استلام الفيديو متوقف («صوت فقط»)؛ غيّره من الإعدادات ← الاستقبال.</p>
+          </div>
         ) : null}
       </div>
       <div className="room-screen__bar" role="group" aria-label="تكبير الشاشة المشتركة">
@@ -131,6 +170,18 @@ function ScreenView({ trackRef }: { trackRef: TrackReferenceOrPlaceholder }) {
         <button type="button" className="room-chip" onClick={() => setZoom("fit")} disabled={zoom === "fit"} aria-label="ملاءمة للشاشة">
           <Maximize size={14} aria-hidden />
         </button>
+        {pipSupported && !audioOnly && publication?.track ? (
+          <button
+            type="button"
+            className="room-chip"
+            onClick={() => void toggleFloating()}
+            aria-pressed={floating}
+            aria-label={floating ? "إرجاع العرض إلى الصفحة" : "نافذة عائمة فوق برامجك"}
+            title="تابع الشرح في نافذة صغيرة فوق محرّرك"
+          >
+            <PictureInPicture size={14} aria-hidden />
+          </button>
+        ) : null}
       </div>
     </div>
   );
@@ -160,6 +211,7 @@ export function RoomStage({
   mode,
   hands,
   waitingLabel,
+  audioOnly = false,
 }: {
   cameras: TrackReferenceOrPlaceholder[];
   screens: TrackReferenceOrPlaceholder[];
@@ -167,6 +219,7 @@ export function RoomStage({
   mode: LayoutMode;
   hands: Set<string>;
   waitingLabel: string;
+  audioOnly?: boolean;
 }) {
   const [stageRef, size] = useSize<HTMLDivElement>();
   const [strip, setStrip] = useState(true);
@@ -200,7 +253,7 @@ export function RoomStage({
     return (
       <div className={`room-stage room-stage--screen ${strip && others.length ? "" : "room-stage--strip-hidden"}`} ref={stageRef}>
         <div className="room-stage__main">
-          <ScreenView trackRef={screen} />
+          <ScreenView trackRef={screen} audioOnly={audioOnly} />
           {presenterCamera && pip ? (
             <div className="room-pip">
               <Tile trackRef={presenterCamera} hand={hands.has(presenterCamera.participant.identity)} compact />
@@ -254,7 +307,7 @@ export function RoomStage({
       <div className="room-grid" style={{ gridTemplateColumns: `repeat(${grid.columns}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${grid.rows}, minmax(0, 1fr))` }}>
         {tiles.map((ref) =>
           ref.source === Track.Source.ScreenShare ? (
-            <div key="screen" className="room-grid__screen"><ScreenView trackRef={ref} /></div>
+            <div key="screen" className="room-grid__screen"><ScreenView trackRef={ref} audioOnly={audioOnly} /></div>
           ) : (
             <Tile key={`${ref.participant.identity}-${ref.source}`} trackRef={ref} hand={hands.has(ref.participant.identity)} />
           ),

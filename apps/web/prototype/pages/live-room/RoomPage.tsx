@@ -10,7 +10,7 @@ import { classroomFailure } from "../live-classroom/classroomFailure";
 import type { RoomApi } from "./roomApi";
 import { PreJoin, type JoinChoices } from "./PreJoin";
 import { RoomExperience } from "./RoomExperience";
-import { ROOM_OPTIONS, RejoinBudget, mediaSupport } from "./roomMedia";
+import { RejoinBudget, loadPrefs, mediaSupport, roomOptionsFor, savePrefs, type MediaPrefs } from "./roomMedia";
 import "./live-room.css";
 
 // Keep SDK diagnostics (which may include signalling URLs) out of browser logs.
@@ -115,7 +115,27 @@ export function RoomPage({
   const [status, setStatus] = useState<RoomStatus | null>(null);
   const [error, setError] = useState<BackendError | null>(null);
   const [credentials, setCredentials] = useState<RoomCredentials | null>(null);
-  const [choices, setChoices] = useState<JoinChoices>({ audioEnabled: false, videoEnabled: false });
+  // Remembered per browser: profiles and devices (a stale device id is only an "ideal" constraint).
+  const [choices, setChoices] = useState<JoinChoices>(() => {
+    const prefs = loadPrefs();
+    return {
+      audioEnabled: false,
+      videoEnabled: false,
+      audioProfile: prefs.audioProfile,
+      cameraQuality: prefs.cameraQuality,
+      audioDeviceId: prefs.audioDeviceId,
+      videoDeviceId: prefs.videoDeviceId,
+      outputDeviceId: prefs.outputDeviceId,
+    };
+  });
+  const updatePrefs = useCallback((patch: Partial<MediaPrefs>) => {
+    savePrefs(patch);
+    setChoices((current) => ({
+      ...current,
+      ...(patch.audioProfile ? { audioProfile: patch.audioProfile } : {}),
+      ...(patch.cameraQuality ? { cameraQuality: patch.cameraQuality } : {}),
+    }));
+  }, []);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [offline, setOffline] = useState(typeof navigator !== "undefined" && navigator.onLine === false);
@@ -140,6 +160,15 @@ export function RoomPage({
       setBusy(true);
       setNotice(automatic ? "جارٍ إعادة الاتصال بالغرفة…" : "");
       setChoices(next);
+      if (!automatic) {
+        savePrefs({
+          audioProfile: next.audioProfile,
+          cameraQuality: next.cameraQuality,
+          audioDeviceId: next.audioDeviceId,
+          videoDeviceId: next.videoDeviceId,
+          outputDeviceId: next.outputDeviceId,
+        });
+      }
       try {
         const result = await api.token();
         if (!mounted.current) return;
@@ -290,6 +319,13 @@ export function RoomPage({
     }
   };
 
+  // Fixed per connection: in-room profile switches republish tracks explicitly, so a
+  // settings change must never hand <LiveKitRoom> a new options object.
+  const roomOptions = useMemo(
+    () => ({ ...roomOptionsFor(choices), ...(choices.outputDeviceId ? { audioOutput: { deviceId: choices.outputDeviceId } } : {}) }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [credentials?.roomName],
+  );
   const blocker = credentials ? null : blockerFor(status, error, offline);
   const back = () => leave();
 
@@ -303,7 +339,7 @@ export function RoomPage({
           connect
           audio={credentials.canPublish && choices.audioEnabled ? { deviceId: choices.audioDeviceId } : false}
           video={credentials.canPublish && choices.videoEnabled ? { deviceId: choices.videoDeviceId } : false}
-          options={{ ...ROOM_OPTIONS, ...(choices.outputDeviceId ? { audioOutput: { deviceId: choices.outputDeviceId } } : {}) }}
+          options={roomOptions}
           onError={(failure) => setNotice(classroomFailure(failure))}
           onConnected={() => {
             setNotice("");
@@ -320,6 +356,7 @@ export function RoomPage({
             onLeave={leave}
             onEndForAll={() => setConfirmEnd(true)}
             backLabel={backLabel}
+            onPrefs={updatePrefs}
           />
         </LiveKitRoom>
         {notice ? <p className="room-banner" role="status">{notice}</p> : null}
@@ -375,7 +412,7 @@ export function RoomPage({
             ) : null}
           </>
         ) : status && status.state === "RUNNING" ? (
-          <PreJoin status={status} busy={busy} onJoin={(next) => void join(next)} />
+          <PreJoin status={status} busy={busy} initial={choices} onJoin={(next) => void join(next)} />
         ) : null}
       </div>
     </div>

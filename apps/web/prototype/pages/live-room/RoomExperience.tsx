@@ -14,10 +14,12 @@ import {
   useTracks,
 } from "@livekit/components-react";
 import {
+  ConnectionQuality,
   MediaDeviceFailure,
   Room,
   RoomEvent,
   Track,
+  type LocalAudioTrack,
   type LocalTrackPublication,
   type Participant,
   type RemoteTrackPublication,
@@ -56,13 +58,27 @@ import type { RoomApi } from "./roomApi";
 import { RoomStage } from "./RoomStage";
 import { ChatPanel, ParticipantsPanel } from "./RoomPanels";
 import { deviceFailureMessage } from "./PreJoin";
+import { Choice, RoomSettings } from "./RoomSettings";
 import {
-  SCREEN_SHARE_PUBLISH,
+  applyAudioProfile,
+  applyCameraQuality,
+  enableCamera,
+  enableMicrophone,
+  startScreenShare,
+  useMutedSpeechHint,
+  useReceiveMode,
+} from "./roomControls";
+import {
+  SHARE_MODES,
   connectionView,
+  loadPrefs,
   mediaSupport,
   qualityName,
-  screenShareCapture,
+  savePrefs,
+  type AudioProfile,
+  type CameraQuality,
   type LayoutMode,
+  type MediaPrefs,
 } from "./roomMedia";
 
 type Toast = { id: number; text: string; tone: "info" | "warn" };
@@ -165,7 +181,12 @@ function ToolButton({
     <button
       type="button"
       className={`room-tool ${active ? "room-tool--active" : ""} ${danger ? "room-tool--danger" : ""} ${off ? "room-tool--off" : ""}`}
-      onClick={onClick}
+      onClick={(event) => {
+        // A mouse/touch click should not leave focus on the button (Space would then
+        // press it instead of push-to-talk); keyboard activation keeps focus.
+        if (event.detail > 0) event.currentTarget.blur();
+        onClick();
+      }}
       aria-label={label}
       title={label}
       aria-pressed={pressed}
@@ -178,45 +199,11 @@ function ToolButton({
   );
 }
 
-function DeviceMenu({ onClose }: { onClose: () => void }) {
-  const room = useRoomContext();
-  const [devices, setDevices] = useState<Record<string, MediaDeviceInfo[]>>({});
-  const support = mediaSupport();
-  useEffect(() => {
-    const load = async () => {
-      const kinds: MediaDeviceKind[] = ["audioinput", "videoinput", ...(support.outputSelection ? (["audiooutput"] as const) : [])];
-      const entries = await Promise.all(
-        kinds.map(async (kind) => [kind, await Room.getLocalDevices(kind, false).catch(() => [])] as const),
-      );
-      setDevices(Object.fromEntries(entries.map(([kind, list]) => [kind, list.filter((d) => d.deviceId)])));
-    };
-    void load();
-  }, [room, support.outputSelection]);
-  const labels: Record<string, string> = { audioinput: "الميكروفون", videoinput: "الكاميرا", audiooutput: "السماعة" };
-  return (
-    <div className="room-popover" role="dialog" aria-label="إعدادات الأجهزة">
-      <div className="room-popover__head">
-        <strong>الأجهزة</strong>
-        <button type="button" className="room-chip" onClick={onClose} aria-label="إغلاق"><X size={14} aria-hidden /></button>
-      </div>
-      {Object.entries(devices).map(([kind, list]) =>
-        list.length ? (
-          <label key={kind} className="room-field">
-            <span>{labels[kind]}</span>
-            <select
-              defaultValue={room.getActiveDevice(kind as MediaDeviceKind)}
-              onChange={(e) => void room.switchActiveDevice(kind as MediaDeviceKind, e.target.value).catch(() => undefined)}
-            >
-              {list.map((d, i) => (
-                <option key={d.deviceId} value={d.deviceId}>{d.label || `${labels[kind]} ${i + 1}`}</option>
-              ))}
-            </select>
-          </label>
-        ) : null,
-      )}
-      <p className="room-hint">التبديل فوري ولا يقطع الاتصال.</p>
-    </div>
-  );
+function isInteractive(target: HTMLElement | null) {
+  if (!target || target === document.body) return false;
+  if (target.isContentEditable) return true;
+  if (["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A", "SUMMARY"].includes(target.tagName)) return true;
+  return !!target.closest?.('[role="tab"],[role="radio"],[role="menuitem"],[role="menuitemradio"],[role="dialog"]');
 }
 
 export function RoomExperience({
@@ -227,6 +214,7 @@ export function RoomExperience({
   onLeave,
   onEndForAll,
   backLabel,
+  onPrefs,
 }: {
   api: RoomApi;
   status: RoomStatus;
@@ -235,12 +223,13 @@ export function RoomExperience({
   onLeave: () => void;
   onEndForAll: () => void;
   backLabel: string;
+  onPrefs?: (patch: Partial<MediaPrefs>) => void;
 }) {
   const room = useRoomContext();
   const state = useConnectionState();
   const participants = useParticipants();
   const speakers = useSpeakingParticipants();
-  const { localParticipant, isMicrophoneEnabled, isCameraEnabled, isScreenShareEnabled } = useLocalParticipant();
+  const { localParticipant, isMicrophoneEnabled, isCameraEnabled, isScreenShareEnabled, microphoneTrack } = useLocalParticipant();
   const { quality } = useConnectionQualityIndicator({ participant: localParticipant });
   const { mergedProps: startAudioProps, canPlayAudio } = useStartAudio({ room, props: {} });
   const tracks = useTracks(
@@ -261,8 +250,16 @@ export function RoomExperience({
   const [mode, setMode] = useState<LayoutMode>("auto");
   const [focus, setFocus] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [menu, setMenu] = useState<"layout" | "devices" | "leave" | "share" | null>(null);
+  const [menu, setMenu] = useState<"layout" | "settings" | "leave" | "share" | null>(null);
   const [shareAudio, setShareAudio] = useState(false);
+  const [prefs, setPrefs] = useState<MediaPrefs>(() => loadPrefs());
+  const [switching, setSwitching] = useState(false);
+  const [talking, setTalking] = useState(false); // push-to-talk held
+  const pushToTalk = useRef(false);
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
+  const micOnRef = useRef(isMicrophoneEnabled);
+  micOnRef.current = isMicrophoneEnabled;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [hands, setHands] = useState<Map<string, RaisedHand>>(new Map());
   const [chatEnabled, setChatEnabled] = useState(status.chatEnabled ?? true);
@@ -271,6 +268,63 @@ export function RoomExperience({
   panelRef.current = panel;
 
   useTelemetry(api, reconnects);
+  useReceiveMode(room, prefs.receiveMode);
+
+  const updatePrefs = useCallback(
+    (patch: Partial<MediaPrefs>) => {
+      setPrefs((current) => ({ ...current, ...patch }));
+      if (onPrefs) onPrefs(patch);
+      else savePrefs(patch);
+    },
+    [onPrefs],
+  );
+
+  useMutedSpeechHint(
+    status.canPublish ? (microphoneTrack?.track as LocalAudioTrack | undefined) : undefined,
+    !isMicrophoneEnabled,
+    () => notify("يبدو أنك تتحدث والميكروفون مكتوم. اضغط زر الميكروفون أو Ctrl+D، أو اضغط مطولاً على المسافة للتحدث.", "warn"),
+  );
+
+  // A link that stays poor gets one concrete suggestion per session.
+  const suggested = useRef(false);
+  useEffect(() => {
+    if (quality !== ConnectionQuality.Poor || suggested.current || prefs.receiveMode !== "auto") return;
+    const timer = setTimeout(() => {
+      suggested.current = true;
+      notify(
+        status.canPublish
+          ? "الاتصال ضعيف منذ مدة. من «الإعدادات» اختر دقة كاميرا «موفّرة» أو «توفير البيانات» في الاستقبال."
+          : "الاتصال ضعيف منذ مدة. من «الإعدادات ← الاستقبال» اختر «توفير البيانات» أو «صوت فقط».",
+        "warn",
+      );
+    }, 15_000);
+    return () => clearTimeout(timer);
+  }, [quality, prefs.receiveMode, status.canPublish, notify]);
+
+  async function switchAudioProfile(profile: AudioProfile) {
+    updatePrefs({ audioProfile: profile });
+    setSwitching(true);
+    try {
+      await applyAudioProfile(room, profile);
+      notify(profile === "studio" ? "فُعّل الصوت الأصلي. استخدم سماعة رأس لتجنّب الصدى." : "فُعّل الصوت الواضح مع كتم الضوضاء.");
+    } catch (error) {
+      notify(deviceFailureMessage(error, "audio"), "warn");
+    } finally {
+      setSwitching(false);
+    }
+  }
+
+  async function switchCameraQuality(quality: CameraQuality) {
+    updatePrefs({ cameraQuality: quality });
+    setSwitching(true);
+    try {
+      await applyCameraQuality(room, quality);
+    } catch (error) {
+      notify(deviceFailureMessage(error, "video"), "warn");
+    } finally {
+      setSwitching(false);
+    }
+  }
 
   // Chat/hand history once per connection (and again after a reconnect).
   useEffect(() => {
@@ -405,19 +459,59 @@ export function RoomExperience({
     };
   }, []);
 
-  // Keyboard shortcuts that never conflict with typing.
+  // Keyboard: Ctrl/⌘+D microphone, Ctrl/⌘+E camera (by physical key, so an Arabic
+  // layout works), hold Space to talk while muted, Escape closes. Plain keys never
+  // fire while typing or while a control has keyboard focus.
+  const toggleRef = useRef(toggle);
+  toggleRef.current = toggle;
   useEffect(() => {
+    const release = () => {
+      if (!pushToTalk.current) return;
+      pushToTalk.current = false;
+      setTalking(false);
+      selfMute.current = true;
+      void room.localParticipant.setMicrophoneEnabled(false).catch(() => undefined);
+    };
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
+      if (status.canPublish && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+        if (event.code === "KeyD" || event.code === "KeyE") {
+          event.preventDefault();
+          if (!event.repeat) void toggleRef.current(event.code === "KeyD" ? "mic" : "cam");
+          return;
+        }
+      }
+      const typing = !!target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
+      if (typing) return;
       if (event.key === "Escape") {
         if (menu) setMenu(null);
         else if (focus && !fullscreen) setFocus(false);
+        return;
+      }
+      if (event.code === "Space" && status.canPublish && !isInteractive(target)) {
+        event.preventDefault();
+        if (event.repeat || pushToTalk.current || micOnRef.current) return;
+        pushToTalk.current = true;
+        setTalking(true);
+        void enableMicrophone(room, prefsRef.current.audioProfile).catch((error) => {
+          pushToTalk.current = false;
+          setTalking(false);
+          notify(deviceFailureMessage(error, "audio"), "warn");
+        });
       }
     };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code === "Space") release();
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [menu, focus, fullscreen]);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", release);
+    };
+  }, [menu, focus, fullscreen, room, status.canPublish, notify]);
 
   const cameras = useMemo(
     () =>
@@ -449,11 +543,19 @@ export function RoomExperience({
   async function toggle(kind: "mic" | "cam" | "screen") {
     try {
       if (kind === "mic") {
+        pushToTalk.current = false;
+        setTalking(false);
         selfMute.current = isMicrophoneEnabled;
-        await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled);
-      } else if (kind === "cam") await localParticipant.setCameraEnabled(!isCameraEnabled);
-      else if (isScreenShareEnabled) await localParticipant.setScreenShareEnabled(false);
-      else await localParticipant.setScreenShareEnabled(true, screenShareCapture(shareAudio), SCREEN_SHARE_PUBLISH);
+        if (isMicrophoneEnabled) await localParticipant.setMicrophoneEnabled(false);
+        else await enableMicrophone(room, prefs.audioProfile);
+      } else if (kind === "cam") {
+        if (isCameraEnabled) await localParticipant.setCameraEnabled(false);
+        else await enableCamera(room, prefs.cameraQuality);
+      } else if (isScreenShareEnabled) await localParticipant.setScreenShareEnabled(false);
+      else {
+        setMenu(null);
+        await startScreenShare(localParticipant, prefs.shareMode, shareAudio);
+      }
     } catch (error) {
       if ((error as Error)?.name === "NotAllowedError" && kind === "screen") notify("أُلغيت مشاركة الشاشة أو رُفض الإذن.", "warn");
       else notify(deviceFailureMessage(error, kind === "cam" ? "video" : "audio"), "warn");
@@ -518,7 +620,12 @@ export function RoomExperience({
 
       <div className="room-body">
         <main className="room-main" aria-label="منصة البث">
-          <RoomStage cameras={cameras} screens={screens} speakers={speakers} mode={mode} hands={new Set(hands.keys())} waitingLabel={waitingLabel} />
+          <RoomStage cameras={cameras} screens={screens} speakers={speakers} mode={mode} hands={new Set(hands.keys())} waitingLabel={waitingLabel} audioOnly={prefs.receiveMode === "audio"} />
+          {talking ? (
+            <p className="room-ptt" role="status">
+              <Mic size={16} aria-hidden /> تتحدث الآن — اترك المسافة للكتم
+            </p>
+          ) : null}
         </main>
         {panel && !immersive ? (
           <aside className="room-panel" aria-label={panel === "people" ? "المشاركون" : "المحادثة"}>
@@ -571,12 +678,13 @@ export function RoomExperience({
                 </button>
               ) : null}
               {menu === "share" ? (
-                <div className="room-popover room-popover--up" role="dialog" aria-label="خيارات مشاركة الشاشة">
+                <div className="room-popover room-popover--up room-popover--wide" role="dialog" aria-label="خيارات مشاركة الشاشة">
+                  <Choice name="نوع المحتوى المشترك" value={prefs.shareMode} options={SHARE_MODES} onChange={(shareMode) => updatePrefs({ shareMode })} />
                   <label className="room-check">
                     <input type="checkbox" checked={shareAudio} onChange={(e) => setShareAudio(e.target.checked)} />
-                    مشاركة صوت التبويب/النظام (Chrome وEdge فقط)
+                    مشاركة صوت التبويب/النظام بجودة ستيريو (Chrome وEdge فقط)
                   </label>
-                  <p className="room-hint">تُرسل الشاشة بدقة 1080p وأولوية لوضوح النص، وتنخفض سرعة الإطارات أولاً عند ضعف الشبكة.</p>
+                  <p className="room-hint">لتجنّب الصدى شارك تبويباً أو نافذة لا تشغّل صوت هذه الغرفة.</p>
                 </div>
               ) : null}
             </span>
@@ -620,10 +728,23 @@ export function RoomExperience({
             {fullscreen ? <Minimize size={20} aria-hidden /> : <Expand size={20} aria-hidden />}
           </ToolButton>
           <span className="room-toolbar__split">
-            <ToolButton label="الأجهزة" active={menu === "devices"} onClick={() => setMenu(menu === "devices" ? null : "devices")}>
+            <ToolButton label="الإعدادات" active={menu === "settings"} onClick={() => setMenu(menu === "settings" ? null : "settings")}>
               <Settings2 size={20} aria-hidden />
             </ToolButton>
-            {menu === "devices" ? <div className="room-popover--anchor"><DeviceMenu onClose={() => setMenu(null)} /></div> : null}
+            {menu === "settings" ? (
+              <div className="room-popover--anchor">
+                <RoomSettings
+                  canPublish={status.canPublish}
+                  prefs={prefs}
+                  busy={switching}
+                  onAudioProfile={(profile) => void switchAudioProfile(profile)}
+                  onCameraQuality={(quality) => void switchCameraQuality(quality)}
+                  onReceiveMode={(receiveMode) => updatePrefs({ receiveMode })}
+                  onDevice={updatePrefs}
+                  onClose={() => setMenu(null)}
+                />
+              </div>
+            ) : null}
           </span>
         </div>
 
