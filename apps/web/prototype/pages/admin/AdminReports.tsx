@@ -319,7 +319,7 @@ export function AdminReports() {
         />
         <StatCard
           icon={<ReceiptText size={18} strokeWidth={1.8} aria-hidden />}
-          label="عدد العمليات"
+          label="عمليات مدفوعة"
           value={formatArNumber(overview.orders)}
           trend={changeTrend(overview.ordersChangePct)}
         />
@@ -350,30 +350,37 @@ export function AdminReports() {
         />
         <StatCard
           icon={<Undo2 size={18} strokeWidth={1.8} aria-hidden />}
-          label="مبالغ مستردّة"
+          label="مبالغ مستردّة (غير محسوبة في الإيراد)"
           value={<SaudiRiyalAmount amount={overview.refundedAmount} />}
         />
         <StatCard
           icon={<UserPlus size={18} strokeWidth={1.8} aria-hidden />}
-          label="عملاء جدد"
+          // الخادم يعدّ **كل حساب سُجّل** في الفترة لا من دفع: «عملاء جدد ٧٠»
+          // بجوار «٣٠ عملية مدفوعة» كان تناقضاً ظاهراً.
+          label="حسابات جديدة"
           value={formatArNumber(overview.newCustomers)}
         />
         <StatCard
           icon={<Hourglass size={18} strokeWidth={1.8} aria-hidden />}
-          label="مدفوعات معلّقة"
+          label="دفعات معلّقة بدأت في الفترة"
           value={formatArNumber(overview.paymentStatusCounts.pending)}
         />
       </div>
 
       <Card style={{ marginTop: 24 }}>
         <h2 className="etra-h4">منحنى الإيراد</h2>
-        <div style={{ height: 260, marginTop: 12 }}>
+        {/* ‏SVG داخل سياق RTL يقلب ارتساء نصوص المحور فتركب أرقامُه خطَّه. */}
+        <div style={{ height: 260, marginTop: 12 }} dir="ltr">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chartData}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis dataKey="label" />
-              <YAxis />
+              <YAxis
+                tickFormatter={(value: number) => formatArNumber(Number(value))}
+                width={48}
+              />
               <Tooltip
+                contentStyle={{ direction: "rtl" }}
                 formatter={(value) => formatArCurrencyText(Number(value ?? 0))}
               />
               <Area

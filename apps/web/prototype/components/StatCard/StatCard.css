@@ -34,9 +34,36 @@
   margin-top: 8px;
 }
 
+/* الأيقونة مطلقة على سطر العنوان: ٢٠ + ٤٠ من الحافة، والحشوة ٢٤ — فيُحجز
+   الباقي مع فجوة، وإلا غطّت الأيقونةُ آخر العنوان الطويل على الجوال. */
 .etra-stat-card__label {
   font-size: var(--fs-small);
   color: var(--text-muted);
+  padding-inline-end: 44px;
+  min-height: 40px;
+}
+
+@media (max-width: 480px) {
+  .etra-stat-card {
+    padding: 20px 16px;
+  }
+
+  .etra-stat-card__icon {
+    inset-inline-end: 12px;
+    top: 16px;
+    width: 32px;
+    height: 32px;
+  }
+
+  .etra-stat-card__label {
+    padding-inline-end: 32px;
+    min-height: 32px;
+  }
+
+  .etra-stat-card__value {
+    font-size: 24px;
+    overflow-wrap: anywhere;
+  }
 }
 
 .etra-stat-card__trend {

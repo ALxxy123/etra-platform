@@ -56,8 +56,15 @@ export class ReportsService {
     const counts = Object.fromEntries(
       statusCounts.map((row) => [row.status, row._count._all]),
     ) as Record<string, number>;
+    /*
+     * التعريف نفسه في صفحة المعاملات (`completionRate` في transactionsModel):
+     * المستردّة **اكتمل دفعها** ثم رُدّت، فهي في البسط والمقام معاً. كان هذا
+     * التقرير يُسقطها من الاثنين فتختلف «نسبة إتمام الدفع» بين الصفحتين للمدى
+     * نفسه.
+     */
+    const completed = (counts.PAID ?? 0) + (counts.REFUNDED ?? 0);
     const attempted =
-      (counts.PAID ?? 0) + (counts.PENDING ?? 0) + (counts.FAILED ?? 0);
+      completed + (counts.PENDING ?? 0) + (counts.FAILED ?? 0);
 
     return {
       range: { from, to },
@@ -75,7 +82,7 @@ export class ReportsService {
       ordersChangePct: pctChange(previous.orders, current.orders),
       /** نسبة العمليات التي وصلت للدفع من كل ما بُدئ في الفترة */
       conversionRatePct: attempted
-        ? round2(((counts.PAID ?? 0) / attempted) * 100)
+        ? round2((completed / attempted) * 100)
         : 0,
       paymentStatusCounts: {
         paid: counts.PAID ?? 0,

@@ -76,6 +76,7 @@ export class UsersService {
       mentors,
       ambassadors,
       admins,
+      finance,
     ] = await this.prisma.$transaction([
       this.prisma.user.count({ where: { deletedAt: null } }),
       this.prisma.user.count({ where: { deletedAt: null, status: "ACTIVE" } }),
@@ -89,6 +90,8 @@ export class UsersService {
         where: { deletedAt: null, role: "AMBASSADOR" },
       }),
       this.prisma.user.count({ where: { deletedAt: null, role: "ADMIN" } }),
+      // بدونه لا يساوي مجموع أدوار الرسم «إجمالي المستخدمين» بجواره.
+      this.prisma.user.count({ where: { deletedAt: null, role: "FINANCE" } }),
     ]);
 
     return {
@@ -96,7 +99,7 @@ export class UsersService {
       activeUsers,
       pendingUsers,
       suspendedUsers,
-      byRole: { students, mentors, ambassadors, admins },
+      byRole: { students, mentors, ambassadors, admins, finance },
     };
   }
 

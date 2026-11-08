@@ -28,7 +28,7 @@ export type SaudiRiyalAmountProps = ({ amount: number; amountMinor?: never } | {
 };
 
 export function SaudiRiyalAmount({
-  amount = 0,
+  amount: rawAmount = 0,
   amountMinor,
   fractionDigits = 2,
   className = "",
@@ -42,6 +42,13 @@ export function SaudiRiyalAmount({
       <span className="saudi-riyal-amount__visual" aria-hidden="true"><bdi dir="ltr">{exactAmount}</bdi><span className="saudi-riyal-amount__symbol" style={{ maskImage: `url(${SAUDI_RIYAL_SYMBOL_URL})`, WebkitMaskImage: `url(${SAUDI_RIYAL_SYMBOL_URL})` }} /></span>
     </span>;
   }
+  /*
+   * مبالغ `Decimal` من Prisma تصل نصّاً (`"2996.28"`) رغم النوع المعلن. و
+   * `toLocaleString` على نصّ يعيده كما هو، فكان المبلغ يظهر بأرقام لاتينية بلا
+   * فواصل بجوار مبالغ عربية منسّقة في الصفحة نفسها، و`=== 0` لا يطابق `"0"`.
+   */
+  const parsed = Number(rawAmount);
+  const amount = Number.isFinite(parsed) ? parsed : 0;
   if (amount === 0 && freeLabel) {
     return <span className={className}>مجاناً</span>;
   }

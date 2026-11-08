@@ -26,18 +26,22 @@ type AdminUserSummary = {
     mentors: number;
     ambassadors: number;
     admins: number;
+    finance?: number;
   };
 };
 
-const PIE_COLORS = ["#5234B7", "#9E59CD", "#C4B5FD"];
+const PIE_COLORS = ["#5234B7", "#9E59CD", "#C4B5FD", "#7C5CE0", "#E0D4FB"];
 
 const EMPTY_USER_SUMMARY: AdminUserSummary = {
   totalUsers: 0,
   activeUsers: 0,
   pendingUsers: 0,
   suspendedUsers: 0,
-  byRole: { students: 0, mentors: 0, ambassadors: 0, admins: 0 },
+  byRole: { students: 0, mentors: 0, ambassadors: 0, admins: 0, finance: 0 },
 };
+
+/** أرقام المحاور بالخطّ نفسه الذي تُكتب به البطاقات فوقها. */
+const axisNumber = (value: number) => formatArNumber(Number(value));
 
 export function AdminHome() {
   const query = useMemo(() => {
@@ -131,7 +135,13 @@ function AdminHomeContent({
     { name: "مرشدون", value: userSummary.byRole.mentors },
     { name: "سفراء", value: userSummary.byRole.ambassadors },
     { name: "إدارة", value: userSummary.byRole.admins },
+    { name: "المالية", value: userSummary.byRole.finance ?? 0 },
   ].filter((item) => item.value > 0);
+  // الخادم القديم لا يرسل التقسيم؛ نشتقّه حتى لا يُعرض رقم «معلّقة» بلا تفسير.
+  const pendingInProgress = paymentSummary.pendingInProgressCount ?? 0;
+  const pendingAbandoned =
+    paymentSummary.pendingAbandonedCount ??
+    Math.max(0, paymentSummary.pendingCount - pendingInProgress);
   const chartData = series.map((point) => ({
     m: bucketLabel(point.bucket, "day"),
     v: point.revenue,
@@ -142,10 +152,12 @@ function AdminHomeContent({
       datedFileName("etra-admin-summary"),
       ["المؤشر", "القيمة"],
       [
-        ["إيرادات اليوم", paymentSummary.todayRevenue],
-        ["إيرادات الشهر", paymentSummary.monthRevenue],
-        ["إيرادات السنة", paymentSummary.yearRevenue],
-        ["العمليات المدفوعة", paymentSummary.paidCount],
+        ["إيرادات اليوم (بتوقيت الرياض)", paymentSummary.todayRevenue],
+        ["إيرادات هذا الشهر", paymentSummary.monthRevenue],
+        ["إيرادات هذه السنة", paymentSummary.yearRevenue],
+        ["عمليات مدفوعة هذه السنة", paymentSummary.yearPaidCount],
+        ["عمليات مدفوعة منذ البداية", paymentSummary.paidCount],
+        ["دفعات معلّقة منذ البداية", paymentSummary.pendingCount],
         ["إجمالي المستخدمين", userSummary.totalUsers],
       ],
     );
@@ -155,7 +167,7 @@ function AdminHomeContent({
     <>
       <section className="admin-work-queue" aria-label="متابعة العمل">
         <strong>متابعة العمل</strong>
-        <Button to="/admin/transactions" variant="secondary">المعاملات · {formatArNumber(paymentSummary.pendingCount)} معلقة</Button>
+        <Button to="/admin/transactions" variant="secondary">المعاملات · {formatArNumber(paymentSummary.pendingCount)} معلّقة منذ البداية</Button>
         <Button to="/admin/users" variant="ghost">المستخدمون · {formatArNumber(userSummary.pendingUsers)} بانتظار التفعيل</Button>
         <Button to="/admin/bootcamps" variant="ghost">إدارة المعسكرات</Button>
       </section>
@@ -185,18 +197,20 @@ function AdminHomeContent({
         />
         <StatCard
           icon={<CalendarDays size={18} strokeWidth={1.8} aria-hidden />}
-          label="إيرادات الشهر"
+          label="إيرادات هذا الشهر"
           value={<SaudiRiyalAmount amount={paymentSummary.monthRevenue} />}
         />
         <StatCard
           icon={<CalendarRange size={18} strokeWidth={1.8} aria-hidden />}
-          label="إيرادات السنة"
+          label="إيرادات هذه السنة"
           value={<SaudiRiyalAmount amount={paymentSummary.yearRevenue} />}
         />
+        {/* العدد بنطاق الإيراد المجاور له: كان «عمليات مدفوعة» عدّاً منذ البداية
+            بجوار إيراد السنة، فلا يُقرأ الرقمان معاً. */}
         <StatCard
           icon={<TrendingUp size={18} strokeWidth={1.8} aria-hidden />}
-          label="عمليات مدفوعة"
-          value={formatArNumber(paymentSummary.paidCount)}
+          label="عمليات مدفوعة هذه السنة"
+          value={formatArNumber(paymentSummary.yearPaidCount)}
         />
       </div>
       <div
@@ -241,7 +255,8 @@ function AdminHomeContent({
         <Card style={{ minHeight: 300 }}>
           <h2 className="etra-h4">اتجاه الإيرادات خلال ٣٠ يوماً</h2>
           {chartData.some((point) => point.v > 0) ? (
-            <div style={{ height: 240 }}>
+            // ‏SVG داخل سياق RTL يقلب ارتساء نصوص المحور فتركب أرقامُه خطَّه.
+            <div style={{ height: 240 }} dir="ltr">
               <ResponsiveContainer>
                 <AreaChart data={chartData}>
                   <CartesianGrid
@@ -249,8 +264,9 @@ function AdminHomeContent({
                     stroke="var(--border-default)"
                   />
                   <XAxis dataKey="m" tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} />
+                  <YAxis tick={{ fontSize: 11 }} tickFormatter={axisNumber} width={48} />
                   <Tooltip
+                    contentStyle={{ direction: "rtl" }}
                     formatter={(value) => formatArCurrencyText(Number(value ?? 0))}
                   />
                   <Area
@@ -334,7 +350,11 @@ function AdminHomeContent({
           <h2 className="etra-h4">إجراءات معلقة</h2>
           <p className="etra-small">
             {formatArNumber(userSummary.pendingUsers)} مستخدمين بانتظار التفعيل
-            · {formatArNumber(paymentSummary.pendingCount)} مدفوعات معلقة
+          </p>
+          <p className="etra-small">
+            {formatArNumber(pendingAbandoned)} دفعة لم تكتمل
+            · {formatArNumber(pendingInProgress)} قيد الدفع الآن
+            (منذ البداية — صفحة التقارير تعدّ ما بدأ في الفترة المختارة فقط)
           </p>
           <Button to="/admin/users" variant="ghost" style={{ marginTop: 12 }}>
             عرض المستخدمين

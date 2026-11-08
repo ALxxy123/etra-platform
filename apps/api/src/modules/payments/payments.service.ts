@@ -95,9 +95,11 @@ import {
 } from "./payment-products";
 import {
   buildAdminPaymentWhere,
+  CHECKOUT_IN_PROGRESS_MS,
   diagnosePayment,
   type AdminPaymentFilters,
 } from "./admin-payment-insights";
+import { riyadhPeriodStarts } from "./admin-summary-bounds";
 
 /** أهلية تابي كما تُعرض في صفحة الدفع. */
 export type TabbyEligibility =
@@ -2487,17 +2489,21 @@ export class PaymentsService {
     };
   }
 
+  /**
+   * ملخّص اللوحة الرئيسية.
+   *
+   * - الحدود بتوقيت الرياض، كمنحنى الإيراد وصفحة التقارير (`riyadhPeriodStarts`).
+   * - المبالغ أرقام لا `Decimal`: مجموع Prisma يُسلسَل نصّاً (`"2996.28"`)، فكان
+   *   المكوّن يعرضه كما هو بأرقام لاتينية بلا فواصل بجوار أرقام التقارير العربية.
+   * - «معلّقة» تُقسَم بالعمر كما في صفحة المعاملات: «قيد الدفع» (أقل من
+   *   `CHECKOUT_IN_PROGRESS_MS`) و«لم تكتمل» (تُركت). العدّ الكلّي يبقى للتوافق.
+   */
   async adminSummary() {
     const now = new Date();
-    const startOfToday = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-    );
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const startOfYear = new Date(now.getFullYear(), 0, 1);
+    const { startOfToday, startOfMonth, startOfYear } = riyadhPeriodStarts(now);
+    const inProgressSince = new Date(now.getTime() - CHECKOUT_IN_PROGRESS_MS);
 
-    const [today, month, year, total, pending, failed] =
+    const [today, month, year, total, pending, pendingInProgress, failed] =
       await this.prisma.$transaction([
         this.prisma.payment.aggregate({
           where: { status: "PAID", paidAt: { gte: startOfToday } },
@@ -2520,19 +2526,24 @@ export class PaymentsService {
           _count: true,
         }),
         this.prisma.payment.count({ where: { status: "PENDING" } }),
+        this.prisma.payment.count({
+          where: { status: "PENDING", createdAt: { gte: inProgressSince } },
+        }),
         this.prisma.payment.count({ where: { status: "FAILED" } }),
       ]);
 
     return {
-      todayRevenue: today._sum.amount ?? 0,
-      monthRevenue: month._sum.amount ?? 0,
-      yearRevenue: year._sum.amount ?? 0,
-      totalRevenue: total._sum.amount ?? 0,
+      todayRevenue: Number(today._sum.amount ?? 0),
+      monthRevenue: Number(month._sum.amount ?? 0),
+      yearRevenue: Number(year._sum.amount ?? 0),
+      totalRevenue: Number(total._sum.amount ?? 0),
       paidCount: total._count,
       todayPaidCount: today._count,
       monthPaidCount: month._count,
       yearPaidCount: year._count,
       pendingCount: pending,
+      pendingInProgressCount: pendingInProgress,
+      pendingAbandonedCount: pending - pendingInProgress,
       failedCount: failed,
     };
   }

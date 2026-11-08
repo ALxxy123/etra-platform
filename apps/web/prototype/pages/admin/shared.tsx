@@ -9,7 +9,12 @@ export type AdminPaymentSummary = {
   todayPaidCount: number;
   monthPaidCount: number;
   yearPaidCount: number;
+  /** كل الدفعات المعلّقة منذ بدء المنصة — لا مدى زمني. */
   pendingCount: number;
+  /** معلّقة بدأت قبل أقل من ٣٠ دقيقة: العميل غالباً ما زال في صفحة الدفع. */
+  pendingInProgressCount?: number;
+  /** معلّقة أقدم من ذلك: «لم تكتمل» في صفحة المعاملات. */
+  pendingAbandonedCount?: number;
   failedCount: number;
 };
 
