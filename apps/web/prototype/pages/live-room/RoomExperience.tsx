@@ -58,6 +58,8 @@ import type { RoomApi } from "./roomApi";
 import { RoomStage } from "./RoomStage";
 import { ChatPanel, ParticipantsPanel } from "./RoomPanels";
 import { deviceFailureMessage } from "./PreJoin";
+import { ParticipantAvatar, avatarOf } from "./ParticipantAvatar";
+import { RoomInvite, canShareMeeting } from "./RoomInvite";
 import { Choice, RoomSettings } from "./RoomSettings";
 import {
   applyAudioProfile,
@@ -81,7 +83,8 @@ import {
   type MediaPrefs,
 } from "./roomMedia";
 
-type Toast = { id: number; text: string; tone: "info" | "warn" };
+type ToastPerson = { name: string; avatar: string | null; key: string };
+type Toast = { id: number; text: string; tone: "info" | "warn"; person?: ToastPerson };
 type RoomEventPayload =
   | { type: "chat"; message: ChatMessage }
   | { type: "chat-update"; message: ChatMessage }
@@ -94,9 +97,9 @@ const decoder = new TextDecoder();
 function useToasts() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const seq = useRef(0);
-  const notify = useCallback((text: string, tone: "info" | "warn" = "info") => {
+  const notify = useCallback((text: string, tone: "info" | "warn" = "info", person?: ToastPerson) => {
     const id = ++seq.current;
-    setToasts((list) => [...list.slice(-3), { id, text, tone }]);
+    setToasts((list) => [...list.slice(-3), { id, text, tone, ...(person ? { person } : {}) }]);
     setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), tone === "warn" ? 7_000 : 4_500);
   }, []);
   return { toasts, notify, dismiss: (id: number) => setToasts((list) => list.filter((t) => t.id !== id)) };
@@ -228,6 +231,28 @@ export function RoomExperience({
   const room = useRoomContext();
   const state = useConnectionState();
   const participants = useParticipants();
+  // "Your meeting's ready": an admin who opens a meeting alone gets the link at
+  // once. Dismissed for good (this tab) by closing it or when someone joins.
+  const readyKey = `etra-meet-ready-${status.id ?? ""}`;
+  const [readyDismissed, setReadyDismissed] = useState(() => {
+    try {
+      return sessionStorage.getItem(readyKey) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const dismissReady = useCallback(() => {
+    setReadyDismissed(true);
+    try {
+      sessionStorage.setItem(readyKey, "1");
+    } catch {
+      // Storage unavailable (private mode): the card simply returns next visit.
+    }
+  }, [readyKey]);
+  const showReady = canShareMeeting(status, api.kind) && !readyDismissed && participants.length <= 1;
+  useEffect(() => {
+    if (participants.length > 1 && !readyDismissed) dismissReady();
+  }, [participants.length, readyDismissed, dismissReady]);
   const speakers = useSpeakingParticipants();
   const { localParticipant, isMicrophoneEnabled, isCameraEnabled, isScreenShareEnabled, microphoneTrack } = useLocalParticipant();
   const { quality } = useConnectionQualityIndicator({ participant: localParticipant });
@@ -384,11 +409,12 @@ export function RoomExperience({
 
   // Room-level events: joins/leaves, reconnects, remote mute, device loss, share end.
   useEffect(() => {
+    const person = (p: Participant): ToastPerson => ({ name: p.name || "مشارك", avatar: avatarOf(p), key: p.identity });
     const onJoin = (p: Participant) => {
-      if (status.canManage || api.kind === "MEETING") notify(`انضم ${p.name || "مشارك"}`);
+      if (status.canManage || api.kind === "MEETING") notify(`انضم ${p.name || "مشارك"}`, "info", person(p));
     };
     const onLeft = (p: Participant) => {
-      if (status.canManage || api.kind === "MEETING") notify(`غادر ${p.name || "مشارك"}`);
+      if (status.canManage || api.kind === "MEETING") notify(`غادر ${p.name || "مشارك"}`, "info", person(p));
     };
     const onReconnecting = () => {
       reconnects.current += 1;
@@ -769,10 +795,17 @@ export function RoomExperience({
 
       <RoomAudioRenderer />
 
+      {showReady ? (
+        <div className="room-ready">
+          <RoomInvite status={status} onClose={dismissReady} />
+        </div>
+      ) : null}
+
       <div className="room-toasts" aria-live="polite">
         {toasts.map((toast) => (
-          <p key={toast.id} className={`room-toast room-toast--${toast.tone}`} onClick={() => dismiss(toast.id)}>
-            {toast.text}
+          <p key={toast.id} className={`room-toast room-toast--${toast.tone} ${toast.person ? "room-toast--person" : ""}`} onClick={() => dismiss(toast.id)}>
+            {toast.person ? <ParticipantAvatar name={toast.person.name} src={toast.person.avatar} colorKey={toast.person.key} size={28} /> : null}
+            <span>{toast.text}</span>
           </p>
         ))}
       </div>

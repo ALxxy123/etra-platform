@@ -16,6 +16,8 @@ import { CLASSROOM_TOKEN_TTL, LivekitService, type PublishScope } from "./liveki
 import { LiveHealthService } from "./live-health.service";
 import { LiveRoomActivityService, type RoomActor } from "./live-room-activity.service";
 import { LiveClassroomService, assertRoomCapacity, lockedRoom } from "./live-classroom.service";
+import { PROFILE_SELECT, currentProfile, profileAttributes } from "./participant-profile";
+import { SHARE_LINK_LABEL, isShareInvite, shareToken } from "./meeting-share-link";
 import {
   MEETING_ROOM_PREFIX,
   guestIdentity,
@@ -140,6 +142,15 @@ export class LiveMeetingService {
     if (!manager) throw new ForbiddenException("إدارة الاجتماع للمضيف والإدارة فقط");
   }
 
+  /** Current platform name and photo (see participant-profile.ts). */
+  private profile(user: AuthUser, db: PrismaService | Tx = this.prisma) {
+    return currentProfile(
+      (userId) => db.user.findFirst({ where: { id: userId, deletedAt: null }, select: PROFILE_SELECT }),
+      user.id,
+      user.fullName,
+    );
+  }
+
   private state(meeting: LiveMeeting) {
     if (meeting.status === "SCHEDULED") return "WAITING" as const;
     return meeting.status as "RUNNING" | "ENDED" | "CANCELLED";
@@ -151,8 +162,13 @@ export class LiveMeetingService {
 
   async status(principal: MeetingPrincipal, id: string) {
     const { meeting, seat, manager, role } = await this.resolve(principal, id);
+    const me =
+      principal.type === "user"
+        ? await this.profile(principal.user)
+        : { name: seat?.guestName ?? "ضيف", avatarUrl: null };
     const base = {
       kind: "MEETING" as const,
+      me,
       id: meeting.id,
       title: meeting.title,
       description: meeting.description,
@@ -183,6 +199,7 @@ export class LiveMeetingService {
       }),
       this.prisma.liveMeetingInvite.findMany({ where: { meetingId: id }, orderBy: { createdAt: "desc" } }),
     ]);
+    const key = this.shareKeyOrNull();
     return {
       ...base,
       seats: seats.map((s) => ({
@@ -206,8 +223,118 @@ export class LiveMeetingService {
         useCount: invite.useCount,
         createdAt: invite.createdAt.toISOString(),
         active: !invite.revokedAt && invite.expiresAt > new Date() && (invite.maxUses == null || invite.useCount < invite.maxUses),
+        // The permanent share link is listed apart; its secret is never in status.
+        share: key ? isShareInvite(key, meeting.id, invite) : false,
       })),
     };
+  }
+
+  /**
+   * Key for share links. A dedicated `LIVE_MEETING_LINK_SECRET` wins; otherwise
+   * the LiveKit secret (always present when meetings work). The derivation in
+   * meeting-share-link.ts separates it from LiveKit's own use. Rotating the key
+   * invalidates every share link — the admin copies a fresh one.
+   */
+  private shareKeyOrNull() {
+    return (
+      this.config.get<string>("LIVE_MEETING_LINK_SECRET")?.trim() ||
+      this.config.get<string>("LIVEKIT_API_SECRET")?.trim() ||
+      null
+    );
+  }
+
+  private requirePlatformAdmin(user: AuthUser) {
+    if (user.role !== "ADMIN") throw new ForbiddenException("رابط الاجتماع العام متاح للإدارة فقط");
+  }
+
+  /**
+   * Google-Meet-style link: one permanent link per meeting, copyable any time by
+   * an administrator, valid until the meeting ends. Whoever opens it gets what
+   * any invite link gives — a participant seat or a waiting-room request (and
+   * a guest request when guests are allowed) — never host or admin rights.
+   */
+  async shareLink(user: AuthUser, id: string, options: { reset?: boolean } = {}) {
+    this.requirePlatformAdmin(user);
+    const key = this.shareKeyOrNull();
+    if (!key) throw new ServiceUnavailableException("الاجتماعات غير مهيأة حالياً");
+    return this.locked(id, async (tx) => {
+      const { meeting } = await this.resolve({ type: "user", user }, id, tx);
+      if (meeting.status === "ENDED" || meeting.status === "CANCELLED") throw new ConflictException("انتهى الاجتماع");
+      const expiresAt = new Date(meetingDeadline(meeting) + END_GRACE_MS);
+      const allowGuests = meeting.allowGuests && guestsEnabled(this.config);
+      const open = await tx.liveMeetingInvite.findMany({ where: { meetingId: id, revokedAt: null }, orderBy: { createdAt: "desc" } });
+      let current = open.find((invite) => isShareInvite(key, id, invite));
+      if (current && options.reset) {
+        await tx.liveMeetingInvite.update({ where: { id: current.id }, data: { revokedAt: new Date() } });
+        await this.activity.audit(tx, {
+          kind: "MEETING", ref: id, actorId: user.id, actorRole: user.role,
+          action: "INVITE_LINK_REVOKED", detail: `invite=${current.id} share=reset`,
+        });
+        current = undefined;
+      }
+      if (!current) {
+        const inviteId = randomUUID();
+        current = await tx.liveMeetingInvite.create({
+          data: {
+            id: inviteId,
+            meetingId: id,
+            tokenHash: sha256(shareToken(key, id, inviteId)),
+            label: SHARE_LINK_LABEL,
+            allowGuests,
+            expiresAt,
+            maxUses: null,
+            createdById: user.id,
+          },
+        });
+        await this.activity.audit(tx, {
+          kind: "MEETING", ref: id, actorId: user.id, actorRole: user.role,
+          action: "INVITE_LINK_CREATED", detail: `invite=${inviteId} share=true guests=${allowGuests}`,
+        });
+      } else if (current.expiresAt.getTime() !== expiresAt.getTime() || current.allowGuests !== allowGuests) {
+        // Follows the meeting: a late start moves the deadline, a policy change
+        // moves guest access. The link text itself never changes.
+        current = await tx.liveMeetingInvite.update({ where: { id: current.id }, data: { expiresAt, allowGuests } });
+      }
+      return {
+        inviteId: current.id,
+        path: `/meet/join/${shareToken(key, id, current.id)}`,
+        allowGuests,
+        guestsAvailable: guestsEnabled(this.config),
+        lobbyEnabled: meeting.lobbyEnabled,
+        expiresAt: expiresAt.toISOString(),
+        useCount: current.useCount,
+      };
+    });
+  }
+
+  /** Who may walk in through links, adjustable after creation (admin only). */
+  async updateAccess(user: AuthUser, id: string, dto: { allowGuests?: boolean; lobbyEnabled?: boolean }) {
+    this.requirePlatformAdmin(user);
+    await this.locked(id, async (tx) => {
+      const { meeting } = await this.resolve({ type: "user", user }, id, tx);
+      if (meeting.status === "ENDED" || meeting.status === "CANCELLED") throw new ConflictException("انتهى الاجتماع");
+      if (dto.allowGuests && !guestsEnabled(this.config)) throw new BadRequestException("دخول الضيوف معطّل على مستوى المنصة");
+      const data = {
+        ...(dto.allowGuests !== undefined ? { allowGuests: dto.allowGuests } : {}),
+        ...(dto.lobbyEnabled !== undefined ? { lobbyEnabled: dto.lobbyEnabled } : {}),
+      };
+      if (!Object.keys(data).length) return;
+      await tx.liveMeeting.update({ where: { id }, data });
+      // The share link follows the meeting's guest policy immediately.
+      const key = this.shareKeyOrNull();
+      if (key && dto.allowGuests !== undefined) {
+        const open = await tx.liveMeetingInvite.findMany({ where: { meetingId: id, revokedAt: null } });
+        const share = open.filter((invite) => isShareInvite(key, id, invite)).map((invite) => invite.id);
+        if (share.length) await tx.liveMeetingInvite.updateMany({ where: { id: { in: share } }, data: { allowGuests: dto.allowGuests } });
+        // Turning guests off also closes guest access on every other link.
+        if (!dto.allowGuests) await tx.liveMeetingInvite.updateMany({ where: { meetingId: id, revokedAt: null }, data: { allowGuests: false } });
+      }
+      await this.activity.audit(tx, {
+        kind: "MEETING", ref: id, actorId: user.id, actorRole: user.role,
+        action: "MEETING_ACCESS_CHANGED", detail: JSON.stringify(data),
+      });
+    });
+    return this.status({ type: "user", user }, id);
   }
 
   private async activeUsers(ids: string[], db: PrismaService | Tx) {
@@ -651,13 +778,18 @@ export class LiveMeetingService {
       if (ttl < 1) throw new ConflictException("انتهى وقت الاجتماع");
       const scope = this.scope(meeting, role);
       const identity = principal.type === "user" ? userIdentity(principal.user.id) : guestIdentity(seat!.id);
-      const name = principal.type === "user" ? principal.user.fullName : seat!.guestName ?? "ضيف";
+      // Guests have no ETRA account: their typed name, and never a photo.
+      const profile =
+        principal.type === "user"
+          ? await this.profile(principal.user, tx)
+          : { name: seat!.guestName ?? "ضيف", avatarUrl: null };
+      const name = profile.name;
       const result = await this.livekit.token({
         room: meeting.roomName,
         identity,
         name,
         scope,
-        attributes: { role, kind: "meeting" },
+        attributes: { role, kind: "meeting", ...profileAttributes(profile) },
         maxParticipants: meeting.maxParticipants,
         ttl,
       });

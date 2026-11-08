@@ -1,0 +1,97 @@
+/* In-room "add people" (1.69.0): permanent meeting link for admins. */
+.room-invite {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--room-surface-2, #1f1b2b);
+  border: 1px solid var(--room-line, rgba(255, 255, 255, 0.08));
+}
+.room-invite--compact {
+  margin-bottom: 12px;
+  padding: 12px;
+}
+.room-invite__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--room-brand, #8f7cf2);
+}
+.room-invite__head strong {
+  color: var(--room-text, #f4f2fb);
+  flex: 1;
+}
+.room-invite__close {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--room-muted, #a39cbc);
+  cursor: pointer;
+}
+.room-invite__close:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.room-invite__link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.room-invite__link code {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.35);
+  font-size: 0.78rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.room-invite__copy {
+  flex-shrink: 0;
+}
+.room-invite__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.room-invite__actions a {
+  text-decoration: none;
+}
+
+/* "Your meeting's ready" card: top-start, clear of tile name labels and controls. */
+.room-ready {
+  position: fixed;
+  z-index: 60;
+  inset-inline-start: 16px;
+  top: 92px;
+  width: min(380px, calc(100% - 32px));
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+  border-radius: 16px;
+  animation: room-ready-in 0.25s ease-out;
+}
+.room-ready .room-invite {
+  background: var(--room-surface, #16131f);
+}
+@keyframes room-ready-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-ready {
+    animation: none;
+  }
+}
+@media (max-width: 560px) {
+  .room-ready {
+    inset-inline: 12px;
+    width: auto;
+    top: auto;
+    bottom: 88px;
+  }
+}

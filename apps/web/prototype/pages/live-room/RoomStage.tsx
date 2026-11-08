@@ -13,10 +13,9 @@ import { ConnectionQuality, Track, facingModeFromLocalTrack, type LocalVideoTrac
 import { Hand, Headphones, MicOff, Minus, Plus, Maximize, Monitor, PanelBottomClose, PanelBottomOpen, PictureInPicture, PictureInPicture2 } from "lucide-react";
 import { ROLE_LABELS } from "../../lib/liveClassroom";
 import { galleryGrid, mediaSupport, type LayoutMode } from "./roomMedia";
+import { ParticipantAvatar, avatarOf } from "./ParticipantAvatar";
+import { photoUrlAt } from "../../components/Avatar/photoUrl";
 
-function initials(name: string) {
-  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("") || "؟";
-}
 
 export function QualityBars({ participant }: { participant: Participant }) {
   const { quality } = useConnectionQualityIndicator({ participant });
@@ -46,6 +45,7 @@ function Tile({
   const hasVideo = isTrackReference(trackRef) && !trackRef.publication.isMuted && !!trackRef.publication.track;
   const role = participant.attributes?.role;
   const name = participant.name || "مشارك";
+  const photo = avatarOf(participant);
   // Self-view behaves like a mirror (what every call app does); others see it unmirrored.
   const mirror =
     hasVideo &&
@@ -58,7 +58,17 @@ function Tile({
         <VideoTrack trackRef={trackRef} className={`room-tile__video ${mirror ? "room-mirror" : ""}`} />
       ) : (
         <div className="room-tile__avatar" aria-hidden>
-          <span>{initials(name)}</span>
+          {/* The account photo, softly blurred behind, fills the tile like a cover. */}
+          {photo ? <span className="room-tile__backdrop" style={{ backgroundImage: `url("${photoUrlAt(photo, 160).replace(/"/g, "%22")}")` }} /> : null}
+          <ParticipantAvatar
+            name={name}
+            src={photo}
+            colorKey={participant.identity}
+            size={compact ? 64 : 160}
+            fluid
+            speaking={speaking}
+            className="room-tile__face"
+          />
         </div>
       )}
       <figcaption className="room-tile__label">

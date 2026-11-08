@@ -129,6 +129,10 @@ function build(overrides: Record<string, string> = {}) {
       findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) =>
         where.id.in.filter((id) => users.get(id)?.status === "ACTIVE").map((id) => users.get(id)!),
       ),
+      findFirst: vi.fn(async ({ where }: { where: { id: string } }) => {
+        const row = users.get(where.id) as ({ fullName: string; avatarUrl?: string | null } & object) | undefined;
+        return row ? { fullName: row.fullName, avatarUrl: row.avatarUrl ?? null } : null;
+      }),
     },
   };
   const prisma = { ...tx, $transaction: vi.fn(async (cb: (t: typeof tx) => unknown) => cb(tx)) };
@@ -220,6 +224,56 @@ describe("Independent meetings: lifecycle, invitations and guests", () => {
     await expect(env.service.create(HOST, { title: "x x x", hostId: HOST.id, inviteeIds: [], allowGuests: false, lobbyEnabled: true, participantsCanShare: false })).rejects.toBeInstanceOf(ForbiddenException);
     env.users.get(STRANGER.id)!.status = "SUSPENDED";
     await expect(env.service.create(ADMIN, { title: "meeting", hostId: HOST.id, inviteeIds: [STRANGER.id], allowGuests: false, lobbyEnabled: true, participantsCanShare: false })).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it("gives admins one permanent, re-copyable meeting link that works like any invite", async () => {
+    const tokenOf = (path: string) => path.replace("/meet/join/", "");
+    const first = await env.service.shareLink(ADMIN, id);
+    expect(first.path).toMatch(/^\/meet\/join\/[A-Za-z0-9_-]{43}$/);
+    // Copyable again: same link, no new row, and the database holds only a hash.
+    const again = await env.service.shareLink(ADMIN, id);
+    expect(again.path).toBe(first.path);
+    expect([...env.invites.rows.values()].filter((i) => i.label === "رابط الاجتماع")).toHaveLength(1);
+    expect(JSON.stringify([...env.invites.rows.values()])).not.toContain(tokenOf(first.path));
+    // The status marks it as the share link but never contains its secret.
+    const status = await env.service.status({ type: "user", user: ADMIN }, id);
+    const invites = "invites" in status ? status.invites : [];
+    expect(invites.find((i) => i.id === first.inviteId)?.share).toBe(true);
+    expect(JSON.stringify(status)).not.toContain(tokenOf(first.path));
+    // Anyone holding it gets a waiting-room request, never more.
+    await expect(env.service.redeem(STRANGER, tokenOf(first.path))).resolves.toMatchObject({ status: "PENDING" });
+    // Guests can ask to join through it because this meeting allows guests.
+    await expect(env.service.guestJoin(tokenOf(first.path), "ضيف الشراكة")).resolves.toMatchObject({ status: "PENDING" });
+  });
+
+  it("keeps the meeting link admin-only and lets an admin reset it and change who may enter", async () => {
+    await expect(env.service.shareLink(HOST, id)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(env.service.updateAccess(HOST, id, { lobbyEnabled: false })).rejects.toBeInstanceOf(ForbiddenException);
+    const old = await env.service.shareLink(ADMIN, id);
+    const fresh = await env.service.shareLink(ADMIN, id, { reset: true });
+    expect(fresh.path).not.toBe(old.path);
+    await expect(env.service.redeem(STRANGER, old.path.replace("/meet/join/", ""))).rejects.toBeInstanceOf(NotFoundException);
+    // Guests off: the meeting link stops accepting guests at once.
+    await env.service.updateAccess(ADMIN, id, { allowGuests: false });
+    await expect(env.service.guestJoin(fresh.path.replace("/meet/join/", ""), "ضيف")).rejects.toBeInstanceOf(ForbiddenException);
+    expect((await env.service.shareLink(ADMIN, id)).allowGuests).toBe(false);
+    // Open access: account holders with the link walk straight in.
+    await env.service.updateAccess(ADMIN, id, { lobbyEnabled: false });
+    await expect(env.service.redeem(STRANGER, fresh.path.replace("/meet/join/", ""))).resolves.toMatchObject({ status: "ADMITTED" });
+  });
+
+  it("signs the current platform name and a safe photo into the token, never a forged one", async () => {
+    Object.assign(env.users.get(INVITEE.id)!, { fullName: "ريم بعد التعديل", avatarUrl: "/uploads/avatars/reem.webp" });
+    Object.assign(env.users.get(HOST.id)!, { avatarUrl: "javascript:alert(1)" });
+    await env.service.start(HOST, id);
+    const invitee = await claims((await env.service.token({ type: "user", user: INVITEE }, id)).token);
+    expect(invitee.name).toBe("ريم بعد التعديل");
+    expect(invitee.attributes).toMatchObject({ role: "participant", avatar: "/uploads/avatars/reem.webp" });
+    const host = await claims((await env.service.token({ type: "user", user: HOST }, id)).token);
+    expect(host.attributes?.avatar).toBeUndefined();
+    await expect(env.service.status({ type: "user", user: INVITEE }, id)).resolves.toMatchObject({
+      me: { name: "ريم بعد التعديل", avatarUrl: "/uploads/avatars/reem.webp" },
+    });
   });
 
   it("hides a meeting from users without a seat (no IDOR by guessing the id)", async () => {

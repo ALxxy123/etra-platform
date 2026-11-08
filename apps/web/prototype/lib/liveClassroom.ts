@@ -8,6 +8,8 @@ export type RoomRole = "host" | "cohost" | "moderator" | "student" | "participan
 /** Common status for bootcamp classrooms and independent meetings. */
 export type RoomStatus = {
   kind: "CLASSROOM" | "MEETING";
+  /** How you will appear in the room: your current platform name and photo. */
+  me?: { name: string; avatarUrl: string | null };
   id?: string;
   title: string;
   description?: string | null;
@@ -62,6 +64,8 @@ export type MeetingInvite = {
   useCount: number;
   createdAt: string;
   active: boolean;
+  /** The meeting's permanent share link (shown in its own card, not the list). */
+  share?: boolean;
 };
 
 export type RoomCredentials = {

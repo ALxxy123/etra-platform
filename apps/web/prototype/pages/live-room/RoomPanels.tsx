@@ -23,6 +23,8 @@ import { ROLE_LABELS, type ChatMessage, type RaisedHand, type RoomStatus } from 
 import { backendDelete, backendErrorMessage, backendPost } from "../../lib/backendClient";
 import type { RoomApi } from "./roomApi";
 import { QualityBars } from "./RoomStage";
+import { ParticipantAvatar, avatarOf } from "./ParticipantAvatar";
+import { RoomInvite, canShareMeeting } from "./RoomInvite";
 
 type Notify = (text: string, tone?: "info" | "warn") => void;
 
@@ -71,6 +73,7 @@ function ParticipantRow({
   const micLive = !!mic && !mic.isMuted;
   return (
     <li className="room-person">
+      <ParticipantAvatar name={participant.name || "مشارك"} src={avatarOf(participant)} colorKey={participant.identity} size={36} speaking={participant.isSpeaking} />
       <div className="room-person__main">
         <span className="room-person__name">
           {participant.name || "مشارك"}
@@ -208,6 +211,7 @@ export function ParticipantsPanel({
         </section>
       ) : null}
 
+      {canShareMeeting(status, api.kind) ? <RoomInvite status={status} compact /> : null}
       <h3 className="room-panel__subtitle">في الغرفة الآن ({participants.length}{status.maxParticipants ? ` / ${status.maxParticipants}` : ""})</h3>
       <ul className="room-people">
         {sorted.map((participant) => (
@@ -294,6 +298,9 @@ export function ChatPanel({
   const [questionsOnly, setQuestionsOnly] = useState(false);
   const [sending, setSending] = useState(false);
   const list = useRef<HTMLOListElement>(null);
+  // Chat authors are keyed by room identity; photos come from whoever is connected.
+  const people = useParticipants();
+  const photos = useMemo(() => new Map(people.map((p) => [p.identity, avatarOf(p)])), [people]);
   const visible = messages.filter((m) => !questionsOnly || m.kind === "QUESTION");
   const announcements = messages.filter((m) => m.kind === "ANNOUNCEMENT").slice(-1);
   const canWrite = chatEnabled || status.canManage;
@@ -350,6 +357,7 @@ export function ChatPanel({
         {visible.map((m) => (
           <li key={m.id} className={`room-message room-message--${m.kind.toLowerCase()} ${m.authorKey === myIdentity ? "room-message--mine" : ""}`}>
             <div className="room-message__head">
+              <ParticipantAvatar name={m.authorName} src={photos.get(m.authorKey)} colorKey={m.authorKey} size={24} />
               <strong>{m.authorName}</strong>
               {m.authorRole !== "participant" && m.authorRole !== "student" ? <span className="room-badge">{ROLE_LABELS[m.authorRole] ?? m.authorRole}</span> : null}
               {m.kind === "QUESTION" ? <span className={`room-badge ${m.answeredAt ? "room-badge--ok" : "room-badge--q"}`}>{m.answeredAt ? "تمت الإجابة" : "سؤال"}</span> : null}

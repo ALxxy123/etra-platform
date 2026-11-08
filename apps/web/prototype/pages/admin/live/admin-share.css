@@ -1,0 +1,89 @@
+/* Meeting share link card (1.69.0). */
+.live-share {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border-radius: var(--radius-card, 18px);
+  border: 1px solid #e2d9fb;
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(124, 92, 224, 0.1), transparent 60%),
+    var(--bg-card, #fff);
+}
+.live-share__head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.live-share__head h2 {
+  margin: 0 0 4px;
+  font-size: 1.1rem;
+}
+.live-share__head p {
+  margin: 0;
+  line-height: 1.6;
+}
+.live-share__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--color-primary, #5234b7);
+  color: #fff;
+  flex-shrink: 0;
+}
+.live-share__link {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+.live-share__link code {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px dashed var(--border-strong, #cfc7e6);
+  background: var(--bg-section-alt, #f8f6fc);
+  font-size: 0.86rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+.live-share__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.live-share__actions a {
+  text-decoration: none;
+}
+.live-share__meta {
+  margin: 0;
+}
+.live-share__policy {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-default, #eee9f6);
+}
+.live-share__policy h3 {
+  margin: 0;
+  font-size: 0.92rem;
+}
+.live-share__policy p {
+  margin: 0;
+  line-height: 1.6;
+}
+@media (max-width: 560px) {
+  .live-share {
+    padding: 16px;
+  }
+  .live-share__link {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

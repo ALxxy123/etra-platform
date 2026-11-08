@@ -36,6 +36,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   USERS_INVITED: "دعوة مستخدمين",
   INVITE_LINK_CREATED: "إنشاء رابط دعوة",
   INVITE_LINK_REVOKED: "إلغاء رابط دعوة",
+  MEETING_ACCESS_CHANGED: "تغيير إعدادات الدخول",
   INVITE_LINK_USED: "استخدام رابط دعوة",
   GUEST_REQUESTED: "طلب ضيف",
   JOIN_REQUEST_ADMITTED: "قبول طلب دخول",

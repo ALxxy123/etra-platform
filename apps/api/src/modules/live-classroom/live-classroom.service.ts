@@ -16,6 +16,7 @@ import { isSessionJoinable } from "../courses/bootcamp-status";
 import { CLASSROOM_TOKEN_TTL, LivekitService, type PublishScope } from "./livekit.service";
 import { LiveHealthService } from "./live-health.service";
 import { LiveRoomActivityService, type RoomActor } from "./live-room-activity.service";
+import { PROFILE_SELECT, currentProfile, profileAttributes } from "./participant-profile";
 import {
   CLASSROOM_ROOM_PREFIX,
   liveLimits,
@@ -149,8 +150,14 @@ export class LiveClassroomService {
     if (classroom?.blockedUserIds.includes(user.id))
       throw new ForbiddenException("تم إيقاف وصولك لهذا الفصل");
     const role = this.role(user, session.mentorId);
+    const me = await currentProfile(
+      (userId) => this.prisma.user.findFirst({ where: { id: userId, deletedAt: null }, select: PROFILE_SELECT }),
+      user.id,
+      user.fullName,
+    );
     return {
       kind: "CLASSROOM" as const,
+      me,
       title: session.title,
       courseId: session.courseId,
       bootcampTitle: session.course?.title ?? null,
@@ -236,12 +243,17 @@ export class LiveClassroomService {
         Math.floor((session.endAt.getTime() - Date.now()) / 1000),
       );
       if (ttl < 1) throw new ConflictException("انتهى وقت الدخول للفصل");
+      const profile = await currentProfile(
+        (userId) => tx.user.findFirst({ where: { id: userId, deletedAt: null }, select: PROFILE_SELECT }),
+        user.id,
+        user.fullName,
+      );
       const result = await this.livekit.token({
         room: classroom.roomName,
         identity: userIdentity(user.id),
-        name: user.fullName,
+        name: profile.name,
         scope,
-        attributes: { role, kind: "classroom" },
+        attributes: { role, kind: "classroom", ...profileAttributes(profile) },
         maxParticipants: liveLimits(this.config).classroomParticipants,
         ttl,
       });

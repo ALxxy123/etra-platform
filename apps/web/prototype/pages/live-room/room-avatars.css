@@ -1,0 +1,123 @@
+/* Platform photos in the live room (1.68.0): tiles, lists, chat, toasts, pre-join. */
+.room-avatar {
+  --avatar-hue: 262;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: linear-gradient(135deg, hsl(var(--avatar-hue) 62% 58%), hsl(calc(var(--avatar-hue) + 24) 52% 34%));
+  color: #fff;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition: box-shadow 0.2s ease;
+}
+.room-avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  display: block;
+}
+.room-avatar--speaking {
+  box-shadow:
+    0 0 0 2px var(--room-surface, #16131f),
+    0 0 0 4px var(--room-ok, #34d399);
+}
+
+/* Camera-off tile: blurred photo as a backdrop, the face centred on top. */
+.room-tile__backdrop {
+  position: absolute;
+  inset: -12%;
+  background-size: cover;
+  background-position: center;
+  filter: blur(28px) saturate(1.15) brightness(0.55);
+  transform: scale(1.1);
+}
+.room-tile__face {
+  width: clamp(48px, 26%, 148px);
+  height: auto;
+  aspect-ratio: 1;
+  font-size: clamp(1.1rem, 3.4vw, 2.6rem);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.room-tile--compact .room-tile__face {
+  width: clamp(32px, 38%, 72px);
+  font-size: clamp(0.85rem, 2vw, 1.4rem);
+}
+.room-tile__face.room-avatar--speaking {
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.45),
+    0 0 0 3px var(--room-surface, #16131f),
+    0 0 0 6px var(--room-ok, #34d399);
+  animation: room-avatar-pulse 1.4s ease-in-out infinite;
+}
+@keyframes room-avatar-pulse {
+  50% {
+    box-shadow:
+      0 12px 32px rgba(0, 0, 0, 0.45),
+      0 0 0 3px var(--room-surface, #16131f),
+      0 0 0 9px rgba(52, 211, 153, 0.35);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-tile__face.room-avatar--speaking {
+    animation: none;
+  }
+}
+
+/* Participant list */
+.room-person > .room-avatar {
+  align-self: center;
+}
+
+/* Chat */
+.room-message__head .room-avatar {
+  font-size: 0.68rem;
+}
+
+/* Join / leave toasts */
+.room-toast--person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-inline-start: 8px;
+}
+
+/* Pre-join: who you will appear as */
+.room-prejoin__placeholder .room-avatar {
+  font-size: 2.6rem;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+}
+.room-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--room-surface-2, #1f1b2b);
+  border: 1px solid var(--room-line, rgba(255, 255, 255, 0.08));
+}
+.room-identity__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.room-identity__text strong {
+  overflow-wrap: anywhere;
+}
+.room-identity__hint {
+  font-size: 0.8rem;
+  color: var(--room-brand, #8f7cf2);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.room-identity__hint:hover {
+  text-decoration: underline;
+}

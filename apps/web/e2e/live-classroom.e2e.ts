@@ -22,6 +22,8 @@ const status = {
   canManage: false,
   canPublish: false,
   myRole: "student",
+  myIdentity: "etra-11111111-1111-4111-8111-111111111111",
+  me: { name: "ريم العتيبي", avatarUrl: "/mentors/hadeel-alhazmi.webp" },
   startAt: new Date(Date.now() - 60_000).toISOString(),
   endAt: new Date(Date.now() + 3_600_000).toISOString(),
 };
@@ -47,6 +49,9 @@ test("student pre-join requests no capture, explains token errors and leaves to 
   await expect(page.getByRole("heading", { name: "جاهز للدخول؟" })).toBeVisible();
   // Dedicated room: the dashboard sidebar is not rendered at all.
   await expect(page.locator(".dash-sidebar")).toHaveCount(0);
+  // You see how you will appear: platform name and photo before entering.
+  await expect(page.getByLabel("هويتك في الغرفة")).toContainText("ريم العتيبي");
+  await expect(page.locator('.room-identity img[src*="hadeel-alhazmi"]')).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await shot(page, info, "student-prejoin");
   await page.getByRole("button", { name: "اختبار السماعة" }).click();
@@ -250,6 +255,52 @@ test("an instant meeting from the full form is hosted by the admin and opens the
   expect(call.body).not.toHaveProperty("hostId");
   await waitForCall(calls, "POST", `/live-meetings/${MEETING}/start`);
   await expect(page).toHaveURL(new RegExp(`/meet/${MEETING}$`));
+});
+
+test("admins copy a permanent meeting link any time, reset it and choose who may enter", async ({ page, context }, info) => {
+  await signIn(context, "ADMIN");
+  let token = "B".repeat(43);
+  let lobby = true;
+  const meeting = () => ({
+    kind: "MEETING", id: MEETING, title: "اجتماع الشراكة", state: "RUNNING", roomName: "r", canManage: true, canPublish: true, hostName: "أ. خالد",
+    startAt: new Date().toISOString(), endAt: null, allowGuests: false, lobbyEnabled: lobby, seats: [], invites: [],
+  });
+  const link = () => ({ inviteId: "share-1", path: `/meet/join/${token}`, allowGuests: false, guestsAvailable: false, lobbyEnabled: lobby, expiresAt: new Date(Date.now() + 3_600_000).toISOString(), useCount: 3 });
+  const calls = await mockApi(context, ({ path, method, body }) => {
+    if (path === "/live-classroom/availability") return { enabled: true, meetings: true, admin: true };
+    if (path === `/live-meetings/${MEETING}/share-link` && method === "GET") return link();
+    if (path === `/live-meetings/${MEETING}/share-link/reset` && method === "POST") {
+      token = "C".repeat(43);
+      return link();
+    }
+    if (path === `/live-meetings/${MEETING}/access` && method === "POST") {
+      lobby = (body as { lobbyEnabled?: boolean }).lobbyEnabled ?? lobby;
+      return meeting();
+    }
+    if (path === `/live-meetings/${MEETING}`) return meeting();
+    return undefined;
+  });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => undefined);
+  await page.goto(`/admin/meetings/${MEETING}`);
+  const card = page.getByRole("region", { name: "رابط الاجتماع" });
+  await expect(card.locator("code")).toContainText(`/meet/join/${"B".repeat(43)}`);
+  await expect(card).toContainText("استُخدم ٣ مرة");
+  // Guests are off platform-wide: say so, and keep the switch disabled.
+  await expect(card).toContainText("معطّل على مستوى المنصة");
+  await expect(card.getByRole("checkbox")).toBeDisabled();
+  await card.getByRole("button", { name: "نسخ الرابط" }).click();
+  await expect(card.getByRole("button", { name: "نُسخ" })).toBeVisible();
+  await expect(card.getByRole("link", { name: "واتساب" })).toHaveAttribute("href", /^https:\/\/wa\.me\/\?text=/);
+  await expectNoHorizontalOverflow(page);
+  await shot(page, info, "admin-meeting-share");
+  // Open access, then a fresh link after confirming.
+  await card.getByRole("radio", { name: "دخول مباشر" }).click();
+  const access = await waitForCall(calls, "POST", `/live-meetings/${MEETING}/access`);
+  expect(access.body).toEqual({ lobbyEnabled: false });
+  await card.getByRole("button", { name: "رابط جديد" }).click();
+  await page.getByRole("button", { name: "نعم، رابط جديد" }).click();
+  await waitForCall(calls, "POST", `/live-meetings/${MEETING}/share-link/reset`);
+  await expect(card.locator("code")).toContainText(`/meet/join/${"C".repeat(43)}`);
 });
 
 test("meeting invite links are shown once, copyable and revocable", async ({ page, context }, info) => {

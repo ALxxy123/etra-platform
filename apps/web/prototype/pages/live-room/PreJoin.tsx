@@ -13,6 +13,14 @@ import { useTrackVolume } from "@livekit/components-react";
 import { Mic, MicOff, Video, VideoOff, Volume2, LogIn, ShieldCheck, Headphones } from "lucide-react";
 import { AUDIO_PROFILES, CAMERA_QUALITIES, mediaSupport, type AudioProfile, type CameraQuality } from "./roomMedia";
 import { ROLE_LABELS, type RoomStatus } from "../../lib/liveClassroom";
+import { dashboardPathForRole, readEtraRole } from "../../lib/cartStorage";
+import { ParticipantAvatar } from "./ParticipantAvatar";
+
+/** Where this account can add a photo, or null (staff accounts have no profile page). */
+function profilePath() {
+  const role = readEtraRole();
+  return role === "student" || role === "mentor" || role === "ambassador" ? `${dashboardPathForRole(role)}/profile` : null;
+}
 
 export type JoinChoices = {
   audioEnabled: boolean;
@@ -214,8 +222,12 @@ export function PreJoin({
               <video ref={videoRef} className="room-mirror" muted playsInline aria-label="معاينة الكاميرا" />
             ) : (
               <div className="room-prejoin__placeholder">
-                <VideoOff size={36} aria-hidden />
-                <span>الكاميرا متوقفة</span>
+                {status.me ? (
+                  <ParticipantAvatar name={status.me.name} src={status.me.avatarUrl} colorKey={status.myIdentity} size={112} />
+                ) : (
+                  <VideoOff size={36} aria-hidden />
+                )}
+                <span>{status.me ? "هكذا سيراك الآخرون والكاميرا متوقفة" : "الكاميرا متوقفة"}</span>
               </div>
             )}
             <div className="room-prejoin__toggles">
@@ -254,6 +266,18 @@ export function PreJoin({
           {status.title}
           {role ? ` · تدخل بصفة ${role}` : ""}
         </p>
+        {status.me ? (
+          <div className="room-identity" aria-label="هويتك في الغرفة">
+            <ParticipantAvatar name={status.me.name} src={status.me.avatarUrl} colorKey={status.myIdentity} size={44} />
+            <span className="room-identity__text">
+              <span className="room-muted">ستدخل باسم</span>
+              <strong>{status.me.name}</strong>
+            </span>
+            {!status.me.avatarUrl && !status.myIdentity?.startsWith("guest") && profilePath() ? (
+              <a className="room-identity__hint" href={profilePath()!} target="_blank" rel="noopener">أضف صورة لحسابك</a>
+            ) : null}
+          </div>
+        ) : null}
         {status.myRole === "moderator" ? (
           <p className="room-callout" role="note">
             <ShieldCheck size={16} aria-hidden /> دخولك ظاهر لجميع المشاركين باسمك وصفة «إدارة إترا»، ويُسجَّل في سجل الغرفة.

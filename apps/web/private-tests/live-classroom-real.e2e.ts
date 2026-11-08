@@ -147,7 +147,8 @@ test("real ETRA classroom + meeting: auth, PostgreSQL, LiveKit media, moderation
       const roomName = (await state.json()).data.roomName;
       const peers: { identity: string; attributes?: Record<string, string>; permission?: { canPublish: boolean; canSubscribe: boolean; canPublishData: boolean } }[] = await sfu.listParticipants(roomName);
       expect(peers.find((p) => p.identity === `etra-${run.accounts.STUDENT.id}`)).toMatchObject({
-        attributes: { role: "student" },
+        // The platform photo travels as a server-signed attribute, not from the browser.
+        attributes: { role: "student", avatar: "/mentors/hadeel-alhazmi.webp" },
         permission: { canPublish: false, canSubscribe: true, canPublishData: false },
       });
       expect(peers.find((p) => p.identity === `etra-${run.accounts.MENTOR.id}`)?.attributes?.role).toBe("host");
@@ -173,6 +174,10 @@ test("real ETRA classroom + meeting: auth, PostgreSQL, LiveKit media, moderation
       await student.page.getByRole("button", { name: "رفع اليد" }).click();
       await instructor.page.getByRole("button", { name: "المشاركون" }).click();
       await expect(instructor.page.getByRole("button", { name: `خفض يد ${run.accounts.STUDENT.fullName}` })).toBeVisible({ timeout: 15_000 });
+      // The student's platform photo is shown in the list; the mentor (no photo) gets an initial.
+      await expect(instructor.page.locator('.room-person .room-avatar img[src*="hadeel-alhazmi"]')).toBeVisible();
+      await expect(instructor.page.locator(".room-person .room-avatar span").first()).toBeVisible();
+      await instructor.page.screenshot({ path: out("instructor-participants-photos.png") });
       await instructor.page.getByRole("button", { name: `خفض يد ${run.accounts.STUDENT.fullName}` }).click();
       await expect(student.page.getByRole("button", { name: "رفع اليد" })).toHaveAttribute("aria-pressed", "false", { timeout: 15_000 });
     });
@@ -361,6 +366,44 @@ test("real ETRA classroom + meeting: auth, PostgreSQL, LiveKit media, moderation
       await expect(admin.page.locator(".live-table")).toContainText("اجتماع مراجعة تقنية");
       await admin.page.goto(`/admin/meetings/${meetingId}`);
       await admin.page.screenshot({ path: out("admin-meeting-detail.png"), fullPage: true });
+    });
+
+    await test.step("Google-Meet-style: an admin starts a meeting in one click and anyone with the link asks to join", async () => {
+      await admin.page.goto("/admin/meetings");
+      await admin.page.getByLabel("العنوان (اختياري)").fill("اجتماع فوري برابط");
+      await admin.page.getByRole("button", { name: "ابدأ الآن" }).click();
+      await expect(admin.page).toHaveURL(/\/meet\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+      const quickId = admin.page.url().split("/").pop()!;
+      await admin.page.getByRole("button", { name: "دخول الاجتماع", exact: true }).click();
+      await connected(admin.page);
+      // Alone in a fresh meeting: the link is offered at once.
+      const ready = admin.page.locator(".room-ready");
+      await expect(ready.locator("code")).toContainText("/meet/join/", { timeout: 15_000 });
+      await admin.page.screenshot({ path: out("meeting-admin-ready.png") });
+      const shareUrl = (await ready.locator("code").textContent())!.trim();
+      // Copying again gives the same link (it is derived, not shown-once).
+      const again = await api(admin, "GET", `/live-meetings/${quickId}/share-link`);
+      expect(new URL(shareUrl).pathname).toBe((await again.json()).data.path);
+      // Only admins can obtain it: the host role alone is not enough.
+      expect((await api(instructor, "GET", `/live-meetings/${quickId}/share-link`)).status()).toBe(403);
+
+      await student.page.goto(new URL(shareUrl).pathname);
+      await expect(student.page).toHaveURL(new RegExp(`/meet/${quickId}$`), { timeout: 20_000 });
+      await expect(student.page.getByRole("heading", { name: "أنت في غرفة الانتظار" })).toBeVisible({ timeout: 20_000 });
+      const seats = (await (await api(admin, "GET", `/live-meetings/${quickId}`)).json()).data.seats as { id: string; userId: string | null; status: string }[];
+      const waiting = seats.find((s) => s.userId === run.accounts.STUDENT.id && s.status === "PENDING")!;
+      expect(waiting).toBeTruthy();
+      expect((await api(admin, "POST", `/live-meetings/${quickId}/seats/${waiting.id}/decision`, { decision: "ADMIT" })).ok()).toBe(true);
+      await student.page.getByRole("button", { name: "دخول الاجتماع", exact: true }).click({ timeout: 30_000 });
+      await connected(student.page);
+      // Someone joined: the "ready" card steps aside; the link stays in the participants panel.
+      await expect(ready).toHaveCount(0, { timeout: 15_000 });
+      // The people panel opens by default at desktop width; open it only if closed.
+      const invite = admin.page.getByLabel("دعوة أشخاص");
+      if (!(await invite.isVisible())) await admin.page.getByRole("button", { name: "المشاركون" }).click();
+      await expect(invite.locator("code")).toContainText("/meet/join/");
+      await admin.page.screenshot({ path: out("meeting-admin-invite-panel.png") });
+      await api(admin, "POST", `/live-meetings/${quickId}/end`, {});
     });
   } finally {
     writeFileSync(out("measurements.json"), JSON.stringify(measurements, null, 2));

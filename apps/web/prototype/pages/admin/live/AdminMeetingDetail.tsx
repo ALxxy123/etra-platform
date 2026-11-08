@@ -7,7 +7,9 @@ import { Badge } from "../../../components/Badge/Badge";
 import { Modal } from "../../../components/Modal/Modal";
 import { backendDelete, backendErrorMessage, backendPost } from "../../../lib/backendClient";
 import type { RoomStatus } from "../../../lib/liveClassroom";
-import { END_REASONS, UserPicker, copyText, duration, fmt, meetingRoomUrl, usePolling, type Candidate } from "./liveAdminShared";
+import { END_REASONS, UserPicker, duration, fmt, usePolling, type Candidate } from "./liveAdminShared";
+import { MeetingShareCard } from "./MeetingShareCard";
+import { readEtraRole } from "../../../lib/cartStorage";
 import "./admin-live.css";
 
 const SEAT_STATUS: Record<string, { label: string; tone: "success" | "info" | "gray" | "warning" | "error" }> = {
@@ -28,7 +30,6 @@ export function AdminMeetingDetail() {
   const [message, setMessage] = useState(
     search.get("startFailed") === "1" ? "أُنشئ الاجتماع لكن تعذّر فتح الغرفة الآن (قد يكون حدّ الغرف المتزامنة ممتلئاً). جرّب «بدء والدخول» بعد قليل." : "",
   );
-  const [roomCopied, setRoomCopied] = useState(false);
   const [starting, setStarting] = useState(false);
 
   async function startAndEnter() {
@@ -78,6 +79,8 @@ export function AdminMeetingDetail() {
   }
 
   const ended = data?.state === "ENDED" || data?.state === "CANCELLED";
+  // The permanent link is an admin tool (the server enforces it too).
+  const isAdmin = readEtraRole() === "admin";
   return (
     <Container>
       <div className="live-admin" dir="rtl">
@@ -110,22 +113,6 @@ export function AdminMeetingDetail() {
                   {!ended ? (
                     <button
                       type="button"
-                      className="live-btn live-btn--ghost"
-                      title="لحسابات إترا المدعوّة. لغيرهم أنشئ رابط دعوة أدناه."
-                      onClick={() =>
-                        void copyText(meetingRoomUrl(id)).then((ok) => {
-                          if (!ok) return setMessage("تعذّر النسخ تلقائياً؛ انسخ الرابط من شريط العنوان في الغرفة.");
-                          setRoomCopied(true);
-                          setTimeout(() => setRoomCopied(false), 1800);
-                        })
-                      }
-                    >
-                      {roomCopied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />} {roomCopied ? "نُسخ" : "نسخ رابط الغرفة"}
-                    </button>
-                  ) : null}
-                  {!ended ? (
-                    <button
-                      type="button"
                       className="live-btn live-btn--danger"
                       onClick={() =>
                         setConfirm({
@@ -144,6 +131,9 @@ export function AdminMeetingDetail() {
             {data.description ? <p className="live-muted">{data.description}</p> : null}
             {message ? <p className="live-note" role="status">{message}</p> : null}
 
+            {/* First thing on the page: copying the link is why admins come here. */}
+            {!ended && isAdmin ? <MeetingShareCard meeting={data} onStatus={setData} /> : null}
+
             <dl className="live-facts live-facts--wide live-facts--meeting" aria-label="ملخص الاجتماع">
               <div><dt>المضيف</dt><dd>{data.hostName ?? "—"}</dd></div>
               <div><dt>الموعد</dt><dd>{fmt(data.startAt)}</dd></div>
@@ -155,8 +145,8 @@ export function AdminMeetingDetail() {
 
             <div className="live-two">
               <section className="live-section" aria-labelledby="links-title">
-                <h2 id="links-title"><Link2 size={18} aria-hidden /> روابط الدعوة</h2>
-                <p className="live-muted">الرابط يمنح مقعد مشارك أو طلب انتظار فقط — لا يمنح صلاحية مضيف أو إدارة مهما أُعيد إرساله. يُخزَّن بصمةً مشفّرة ويظهر نصه مرة واحدة.</p>
+                <h2 id="links-title"><Link2 size={18} aria-hidden /> روابط خاصة محدودة</h2>
+                <p className="live-muted">لحالات خاصة: رابط بعدد استخدام أو مدة محددة لجهة معيّنة. يظهر نصه مرة واحدة فقط. ولا يمنح أي رابط صلاحية مضيف أو إدارة مهما أُعيد إرساله.</p>
                 {!ended ? (
                   <form className="live-inline-form" onSubmit={(e) => { e.preventDefault(); void createLink(); }}>
                     <label className="live-field"><span>وصف (اختياري)</span><input value={linkForm.label} maxLength={80} onChange={(e) => setLinkForm({ ...linkForm, label: e.target.value })} placeholder="مثال: فريق الشريك" /></label>
@@ -192,7 +182,7 @@ export function AdminMeetingDetail() {
                   </div>
                 ) : null}
                 <ul className="live-list">
-                  {(data.invites ?? []).map((invite) => (
+                  {(data.invites ?? []).filter((invite) => !invite.share).map((invite) => (
                     <li key={invite.id} className={invite.active ? "" : "live-list--inactive"}>
                       <span>
                         <strong>{invite.label || "رابط دعوة"}</strong>
@@ -206,7 +196,7 @@ export function AdminMeetingDetail() {
                       ) : null}
                     </li>
                   ))}
-                  {!data.invites?.length ? <li className="live-muted">لا روابط بعد.</li> : null}
+                  {!(data.invites ?? []).some((invite) => !invite.share) ? <li className="live-muted">لا روابط خاصة. رابط الاجتماع أعلاه يكفي غالباً.</li> : null}
                 </ul>
               </section>
 

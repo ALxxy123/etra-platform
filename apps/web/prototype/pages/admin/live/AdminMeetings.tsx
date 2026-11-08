@@ -28,12 +28,12 @@ import {
   UserPicker,
   copyText,
   fmt,
-  meetingRoomUrl,
   useInstantMeeting,
   usePolling,
   type Candidate,
 } from "./liveAdminShared";
 import type { Overview } from "./AdminLiveCenter";
+import { absoluteLink, fetchShareLink } from "../../../lib/meetingShare";
 import "./admin-live.css";
 
 type MeetingRow = {
@@ -322,22 +322,31 @@ function CreateMeeting({ guestsEnabled, onClose }: { guestsEnabled: boolean; onC
   );
 }
 
+/** Copies the meeting's permanent link (created on first use) — send it to anyone. */
 function CopyRoomLink({ id }: { id: string }) {
-  const [copied, setCopied] = useState(false);
+  const [state, setState] = useState<"idle" | "busy" | "copied" | "failed">("idle");
   return (
     <button
       type="button"
       className="live-chip"
-      title="رابط الغرفة لحسابات إترا المدعوّة. لغير المدعوين أنشئ رابط دعوة من صفحة الاجتماع."
-      onClick={() =>
-        void copyText(meetingRoomUrl(id)).then((ok) => {
-          if (!ok) return;
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1800);
-        })
-      }
+      title="رابط الاجتماع: أرسله لأي شخص. يبقى صالحاً حتى ينتهي الاجتماع."
+      disabled={state === "busy"}
+      onClick={() => {
+        setState("busy");
+        void fetchShareLink(id)
+          .then((link) => copyText(absoluteLink(link.path)))
+          .then((ok) => {
+            setState(ok ? "copied" : "failed");
+            setTimeout(() => setState("idle"), 2000);
+          })
+          .catch(() => {
+            setState("failed");
+            setTimeout(() => setState("idle"), 2500);
+          });
+      }}
     >
-      {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />} {copied ? "نُسخ" : "نسخ الرابط"}
+      {state === "copied" ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}{" "}
+      {state === "copied" ? "نُسخ" : state === "failed" ? "تعذّر النسخ" : "نسخ رابط الاجتماع"}
     </button>
   );
 }

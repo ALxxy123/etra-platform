@@ -23,6 +23,7 @@ import {
   ChatMessageDto,
   ChatPolicyDto,
   CreateInviteLinkDto,
+  MeetingAccessDto,
   CreateMeetingDto,
   DecisionDto,
   GuestJoinDto,
@@ -124,6 +125,28 @@ export class LiveMeetingController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   createLink(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body() dto: CreateInviteLinkDto) {
     return this.meetings.createLink(user, id, dto);
+  }
+
+  /** Permanent, copyable meeting link (admins only — enforced in the service too). */
+  @Get(":id/share-link")
+  @Roles("ADMIN")
+  @Header("Cache-Control", "no-store")
+  shareLink(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string) {
+    return this.meetings.shareLink(user, id);
+  }
+
+  @Post(":id/share-link/reset")
+  @Roles("ADMIN")
+  @Header("Cache-Control", "no-store")
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  resetShareLink(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string) {
+    return this.meetings.shareLink(user, id, { reset: true });
+  }
+
+  @Post(":id/access")
+  @Roles("ADMIN")
+  updateAccess(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body() dto: MeetingAccessDto) {
+    return this.meetings.updateAccess(user, id, dto);
   }
 
   @Delete(":id/links/:inviteId")

@@ -99,6 +99,14 @@ export const createInviteLinkSchema = z
   .strict();
 export class CreateInviteLinkDto extends createZodDto(createInviteLinkSchema) {}
 
+export const meetingAccessSchema = z
+  .object({
+    allowGuests: z.boolean().optional(),
+    lobbyEnabled: z.boolean().optional(),
+  })
+  .strict();
+export class MeetingAccessDto extends createZodDto(meetingAccessSchema) {}
+
 /** Invite secrets are 32 random bytes in base64url (43 chars). */
 export const inviteSecret = z.string().regex(/^[A-Za-z0-9_-]{43}$/, "رابط الدعوة غير صالح");
 
