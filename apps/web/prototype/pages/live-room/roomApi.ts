@@ -130,6 +130,37 @@ export function guestMeetingApi(meetingId: string, key: string): RoomApi {
   };
 }
 
+export type InvitePreview = {
+  title: string;
+  state: "WAITING" | "RUNNING" | "ENDED" | "CANCELLED";
+  startAt: string;
+  /** A person without an ETRA account may ask to join with their name. */
+  guestsAllowed: boolean;
+  lobby: boolean;
+};
+
+/** Public: what a link holder may see before choosing how to join. Consumes nothing. */
+export async function invitePreview(invite: string) {
+  const res = await fetch(`${API_URL}/live-meetings/guest/preview`, {
+    method: "POST",
+    credentials: "omit",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ invite }),
+  });
+  if (!res.ok) {
+    let message = "";
+    try {
+      const payload = (await res.json()) as { error?: string | { message?: string | string[] } };
+      const error = payload.error;
+      message = typeof error === "string" ? error : Array.isArray(error?.message) ? error.message.join("، ") : (error?.message ?? "");
+    } catch {
+      /* ignore */
+    }
+    throw new BackendError(message || "تعذّر قراءة رابط الدعوة", res.status);
+  }
+  return ((await res.json()) as { data: InvitePreview }).data;
+}
+
 export async function guestJoin(invite: string, displayName: string) {
   const res = await fetch(`${API_URL}/live-meetings/guest/join`, {
     method: "POST",

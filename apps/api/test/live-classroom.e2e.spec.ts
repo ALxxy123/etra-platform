@@ -224,7 +224,8 @@ describeDatabase(
       await meetings.revokeLink(mentor, created.id!, invite.id);
       const restarted = makeService();
       await restarted.reconcile();
-      await expect(restarted.meetings.redeem(admin, link.token)).rejects.toMatchObject({ status: 404 });
+      // A revoked link stays dead across restarts; its real holder is told why (410).
+      await expect(restarted.meetings.redeem(admin, link.token)).rejects.toMatchObject({ status: 410 });
       await restarted.meetings.start(mentor, created.id!);
       await restarted.reconcile();
       await restarted.meetings.token({ type: "user", user: student }, created.id!);

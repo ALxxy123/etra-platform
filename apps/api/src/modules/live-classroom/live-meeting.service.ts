@@ -3,6 +3,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  GoneException,
   HttpException,
   Injectable,
   NotFoundException,
@@ -365,6 +366,10 @@ export class LiveMeetingService {
       throw new BadRequestException("موعد الانتهاء يجب أن يكون بعد البدء وبحد أقصى ١٢ ساعة");
     if (dto.allowGuests && !guestsEnabled(this.config))
       throw new BadRequestException("دخول الضيوف معطّل على مستوى المنصة");
+    // Unspecified = whatever the platform allows. A link meant for "anyone"
+    // must accept someone without an ETRA account; they still always wait in
+    // the lobby for the host's approval.
+    const allowGuests = dto.allowGuests ?? guestsEnabled(this.config);
     await this.activeUsers([hostId, ...dto.inviteeIds], this.prisma);
     const limits = liveLimits(this.config);
     const meeting = await this.prisma.$transaction(async (tx) => {
@@ -376,7 +381,7 @@ export class LiveMeetingService {
           createdById: admin.id,
           startsAt,
           endsAt: dto.endsAt ?? null,
-          allowGuests: dto.allowGuests,
+          allowGuests,
           lobbyEnabled: dto.lobbyEnabled,
           participantsCanShare: dto.participantsCanShare,
           maxParticipants: limits.meetingParticipants,
@@ -528,15 +533,47 @@ export class LiveMeetingService {
     return this.status({ type: "user", user }, id);
   }
 
-  private async validInvite(tx: Tx, token: string) {
+  /**
+   * Resolves a link holder's secret to its invite and meeting.
+   *
+   * An unknown secret gets the one generic message — nothing about whether
+   * such a link ever existed. But a secret that *matches* proves the caller
+   * holds the real link (256 bits), so they are told the actual reason: the
+   * meeting ended, the link was replaced, it expired or it is used up. The
+   * generic "invalid or expired" for everything left people who were sent a
+   * link — of a meeting the host had since ended — with no idea what to do.
+   */
+  private async validInvite(tx: Tx | PrismaService, token: string) {
     const invite = await tx.liveMeetingInvite.findUnique({ where: { tokenHash: sha256(token) } });
-    // One generic message: never reveal whether a link existed, expired or was revoked.
-    const invalid = new NotFoundException("رابط الدعوة غير صالح أو منتهي الصلاحية");
-    if (!invite || invite.revokedAt || invite.expiresAt <= new Date()) throw invalid;
-    if (invite.maxUses != null && invite.useCount >= invite.maxUses) throw invalid;
+    if (!invite) throw new NotFoundException("رابط الدعوة غير صالح. تأكد من نسخ الرابط كاملاً.");
     const meeting = await tx.liveMeeting.findUnique({ where: { id: invite.meetingId } });
-    if (!meeting || meeting.status === "ENDED" || meeting.status === "CANCELLED") throw invalid;
+    if (!meeting) throw new NotFoundException("رابط الدعوة غير صالح. تأكد من نسخ الرابط كاملاً.");
+    if (meeting.status === "ENDED")
+      throw new GoneException("انتهى هذا الاجتماع. اطلب من المنظّم رابط الاجتماع الجديد.");
+    if (meeting.status === "CANCELLED")
+      throw new GoneException("أُلغي هذا الاجتماع. اطلب من المنظّم رابطاً جديداً.");
+    if (invite.revokedAt)
+      throw new GoneException("أُوقف هذا الرابط واستُبدل برابط جديد. اطلب الرابط الجديد من المنظّم.");
+    if (invite.expiresAt <= new Date()) throw new GoneException("انتهت صلاحية هذا الرابط. اطلب رابطاً جديداً من المنظّم.");
+    if (invite.maxUses != null && invite.useCount >= invite.maxUses)
+      throw new GoneException("استُخدم هذا الرابط بالعدد المسموح. اطلب رابطاً جديداً من المنظّم.");
     return { invite, meeting };
+  }
+
+  /**
+   * What a link holder may know before choosing how to join: the meeting's
+   * title and state, and whether a guest (no ETRA account) may ask to enter.
+   * Nothing about other participants. Consumes nothing.
+   */
+  async preview(token: string) {
+    const { invite, meeting } = await this.validInvite(this.prisma, token);
+    return {
+      title: meeting.title,
+      state: this.state(meeting),
+      startAt: meeting.startsAt.toISOString(),
+      guestsAllowed: invite.allowGuests && meeting.allowGuests && guestsEnabled(this.config) && this.classrooms.enabled(),
+      lobby: meeting.lobbyEnabled,
+    };
   }
 
   private async consume(tx: Tx, invite: { id: string; maxUses: number | null }) {
@@ -552,7 +589,7 @@ export class LiveMeetingService {
   async redeem(user: AuthUser, token: string) {
     this.requireUser(user);
     const lookup = await this.prisma.liveMeetingInvite.findUnique({ where: { tokenHash: sha256(token) }, select: { meetingId: true } });
-    if (!lookup) throw new NotFoundException("رابط الدعوة غير صالح أو منتهي الصلاحية");
+    if (!lookup) throw new NotFoundException("رابط الدعوة غير صالح. تأكد من نسخ الرابط كاملاً.");
     return this.locked(lookup.meetingId, async (tx) => {
       const { invite, meeting } = await this.validInvite(tx, token);
       if (user.role === "ADMIN" || user.id === meeting.hostId) return { meetingId: meeting.id, status: "ADMITTED" };
@@ -581,7 +618,7 @@ export class LiveMeetingService {
   async guestJoin(token: string, displayName: string) {
     this.requireGuests();
     const lookup = await this.prisma.liveMeetingInvite.findUnique({ where: { tokenHash: sha256(token) }, select: { meetingId: true } });
-    if (!lookup) throw new NotFoundException("رابط الدعوة غير صالح أو منتهي الصلاحية");
+    if (!lookup) throw new NotFoundException("رابط الدعوة غير صالح. تأكد من نسخ الرابط كاملاً.");
     const key = secret();
     const result = await this.locked(lookup.meetingId, async (tx) => {
       const { invite, meeting } = await this.validInvite(tx, token);

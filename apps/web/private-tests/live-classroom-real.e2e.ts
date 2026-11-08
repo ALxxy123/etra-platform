@@ -310,8 +310,9 @@ test("real ETRA classroom + meeting: auth, PostgreSQL, LiveKit media, moderation
 
       const guest = await open();
       await guest.page.goto(link.path);
-      await guest.page.getByLabel("أو انضم كضيف باسمك").fill("ضيف الشريك");
-      await guest.page.getByRole("button", { name: "طلب الدخول كضيف" }).click();
+      await expect(guest.page.getByRole("heading", { name: "ما اسمك؟" })).toBeVisible({ timeout: 15_000 });
+      await guest.page.getByLabel("اسمك كما سيظهر للمشاركين").fill("ضيف الشريك");
+      await guest.page.getByRole("button", { name: "طلب الانضمام" }).click();
       await expect(guest.page.getByRole("heading", { name: "أنت في غرفة الانتظار" })).toBeVisible({ timeout: 20_000 });
       await guest.page.screenshot({ path: out("meeting-guest-lobby.png") });
       // The people panel is open by default at desktop width (≥ 1100 px).
@@ -347,7 +348,8 @@ test("real ETRA classroom + meeting: auth, PostgreSQL, LiveKit media, moderation
       await instructor.page.getByRole("button", { name: "نعم، إنهاء للجميع" }).click();
       await expect(guest.page.getByRole("heading", { name: "انتهى الاجتماع" })).toBeVisible({ timeout: 30_000 });
       const reuse = await guest.context.request.post("/api/live-meetings/guest/join", { headers: { Origin: run.baseURL }, data: { invite: link.path.split("/").pop(), displayName: "بعد النهاية" } });
-      expect(reuse.status()).toBe(404);
+      // The real link holder is told why: the meeting ended (410), not a bare 404.
+      expect(reuse.status()).toBe(410);
     });
 
     await test.step("admin control center lists live and ended rooms; ending the classroom reaches every participant", async () => {
@@ -386,6 +388,16 @@ test("real ETRA classroom + meeting: auth, PostgreSQL, LiveKit media, moderation
       expect(new URL(shareUrl).pathname).toBe((await again.json()).data.path);
       // Only admins can obtain it: the host role alone is not enough.
       expect((await api(instructor, "GET", `/live-meetings/${quickId}/share-link`)).status()).toBe(403);
+
+      // Someone with no ETRA account at all: a "start now" meeting accepts guests
+      // by default, so the same link asks for a name and puts them in the lobby.
+      const outsider = await open();
+      await outsider.page.goto(new URL(shareUrl).pathname);
+      await expect(outsider.page.getByRole("heading", { name: "ما اسمك؟" })).toBeVisible({ timeout: 15_000 });
+      await outsider.page.getByLabel("اسمك كما سيظهر للمشاركين").fill("زائر بلا حساب");
+      await outsider.page.getByRole("button", { name: "طلب الانضمام" }).click();
+      await expect(outsider.page.getByRole("heading", { name: "أنت في غرفة الانتظار" })).toBeVisible({ timeout: 20_000 });
+      await outsider.page.screenshot({ path: out("meeting-outsider-lobby.png") });
 
       await student.page.goto(new URL(shareUrl).pathname);
       await expect(student.page).toHaveURL(new RegExp(`/meet/${quickId}$`), { timeout: 20_000 });

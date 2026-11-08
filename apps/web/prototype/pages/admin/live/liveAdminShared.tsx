@@ -147,7 +147,8 @@ export function useInstantMeeting() {
           ...(options.description?.trim() ? { description: options.description.trim() } : {}),
           ...(options.endsAt ? { endsAt: options.endsAt } : {}),
           inviteeIds: options.inviteeIds ?? [],
-          allowGuests: options.allowGuests ?? false,
+          // Omitted: the server allows guests when the platform does (they still wait in the lobby).
+          ...(options.allowGuests !== undefined ? { allowGuests: options.allowGuests } : {}),
           lobbyEnabled: options.lobbyEnabled ?? true,
           participantsCanShare: options.participantsCanShare ?? false,
         });

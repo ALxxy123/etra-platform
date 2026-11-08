@@ -74,7 +74,8 @@ export const createMeetingSchema = z
     startsAt: optionalDate,
     endsAt: optionalDate,
     inviteeIds: z.array(z.uuid()).max(100).default([]),
-    allowGuests: z.boolean().default(false),
+    /** Omitted = allowed when guests are enabled platform-wide (lobby still applies). */
+    allowGuests: z.boolean().optional(),
     lobbyEnabled: z.boolean().default(true),
     participantsCanShare: z.boolean().default(false),
   })

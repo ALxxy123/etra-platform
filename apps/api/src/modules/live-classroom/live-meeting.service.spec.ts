@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  GoneException,
   NotFoundException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -252,7 +253,7 @@ describe("Independent meetings: lifecycle, invitations and guests", () => {
     const old = await env.service.shareLink(ADMIN, id);
     const fresh = await env.service.shareLink(ADMIN, id, { reset: true });
     expect(fresh.path).not.toBe(old.path);
-    await expect(env.service.redeem(STRANGER, old.path.replace("/meet/join/", ""))).rejects.toBeInstanceOf(NotFoundException);
+    await expect(env.service.redeem(STRANGER, old.path.replace("/meet/join/", ""))).rejects.toThrow(/استُبدل برابط جديد/);
     // Guests off: the meeting link stops accepting guests at once.
     await env.service.updateAccess(ADMIN, id, { allowGuests: false });
     await expect(env.service.guestJoin(fresh.path.replace("/meet/join/", ""), "ضيف")).rejects.toBeInstanceOf(ForbiddenException);
@@ -306,20 +307,49 @@ describe("Independent meetings: lifecycle, invitations and guests", () => {
     expect(jwt.video?.roomAdmin).toBeUndefined();
   });
 
-  it("rejects expired, revoked and exhausted links with one generic error", async () => {
+  it("tells a real link holder why the link is dead, but reveals nothing for an unknown link", async () => {
+    // Only someone holding the real 256-bit secret learns the reason (410).
     const expired = await env.service.createLink(HOST, id, { expiresInHours: 1, allowGuests: false });
     [...env.invites.rows.values()][0]!.expiresAt = new Date(Date.now() - 1);
-    await expect(env.service.redeem(STRANGER, expired.token)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(env.service.redeem(STRANGER, expired.token)).rejects.toThrow(/انتهت صلاحية/);
+    await expect(env.service.redeem(STRANGER, expired.token)).rejects.toBeInstanceOf(GoneException);
 
     const revoked = await env.service.createLink(HOST, id, { expiresInHours: 1, allowGuests: false });
     const revokedRow = [...env.invites.rows.values()].find((r) => r.tokenHash === sha256(revoked.token))!;
     await env.service.revokeLink(HOST, id, revokedRow.id);
-    await expect(env.service.redeem(STRANGER, revoked.token)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(env.service.redeem(STRANGER, revoked.token)).rejects.toThrow(/أُوقف هذا الرابط/);
 
     const once = await env.service.createLink(HOST, id, { expiresInHours: 1, maxUses: 1, allowGuests: false });
     await env.service.redeem(STRANGER, once.token);
-    await expect(env.service.guestJoin(once.token, "Guest")).rejects.toBeInstanceOf(NotFoundException);
+    await expect(env.service.guestJoin(once.token, "Guest")).rejects.toThrow(/بالعدد المسموح/);
+
+    // An unknown secret: the same generic 404 as before, no hint it ever existed.
     await expect(env.service.redeem(STRANGER, sha256("forged").slice(0, 43))).rejects.toBeInstanceOf(NotFoundException);
+    await expect(env.service.preview(sha256("forged").slice(0, 43))).rejects.toBeInstanceOf(NotFoundException);
+
+    // The commonest case in practice: the host ended the meeting the link was for.
+    const live = await env.service.createLink(HOST, id, { expiresInHours: 1, allowGuests: true });
+    await env.service.start(HOST, id);
+    await env.service.end(HOST, id);
+    await expect(env.service.preview(live.token)).rejects.toThrow(/انتهى هذا الاجتماع/);
+    await expect(env.service.guestJoin(live.token, "Guest")).rejects.toThrow(/انتهى هذا الاجتماع/);
+  });
+
+  it("previews a live link for the join page without consuming it", async () => {
+    const link = await env.service.createLink(HOST, id, { expiresInHours: 1, maxUses: 1, allowGuests: true });
+    await expect(env.service.preview(link.token)).resolves.toMatchObject({ title: "مراجعة تقنية", state: "WAITING", guestsAllowed: true, lobby: true });
+    await expect(env.service.preview(link.token)).resolves.toMatchObject({ guestsAllowed: true });
+    expect([...env.invites.rows.values()].find((r) => r.tokenHash === sha256(link.token))!.useCount).toBe(0);
+    const members = await env.service.createLink(HOST, id, { expiresInHours: 1, allowGuests: false });
+    await expect(env.service.preview(members.token)).resolves.toMatchObject({ guestsAllowed: false });
+  });
+
+  it("new meetings accept guests by default when the platform allows them, and never otherwise", async () => {
+    const open = await env.service.create(ADMIN, { title: "اجتماع فوري", inviteeIds: [], lobbyEnabled: true, participantsCanShare: false });
+    expect(env.meetings.rows.get(open.id)!.allowGuests).toBe(true);
+    env.config.set("LIVE_MEETING_GUESTS_ENABLED", "false");
+    const closed = await env.service.create(ADMIN, { title: "اجتماع مغلق", inviteeIds: [], lobbyEnabled: true, participantsCanShare: false });
+    expect(env.meetings.rows.get(closed.id)!.allowGuests).toBe(false);
   });
 
   it("never lets the use counter pass maxUses", async () => {

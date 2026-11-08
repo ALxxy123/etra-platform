@@ -235,7 +235,8 @@ test("admin schedules a meeting for another host with invitees and a preset dura
   await shot(page, info, "admin-meeting-create");
   await page.getByRole("button", { name: "جدولة الاجتماع" }).click();
   const call = await waitForCall(calls, "POST", "/live-meetings");
-  expect(call.body).toMatchObject({ title: "اجتماع الفريق الأسبوعي", hostId: MEETING_PEOPLE[0]!.id, inviteeIds: [MEETING_PEOPLE[1]!.id], lobbyEnabled: true, allowGuests: false });
+  expect(call.body).toMatchObject({ title: "اجتماع الفريق الأسبوعي", hostId: MEETING_PEOPLE[0]!.id, inviteeIds: [MEETING_PEOPLE[1]!.id], lobbyEnabled: true, allowGuests: true });
+  // Guests default to on when the platform allows them (the overview fixture does); they still wait in the lobby.
   const body = call.body as { startsAt: string; endsAt: string };
   expect(new Date(body.endsAt).getTime() - new Date(body.startsAt).getTime()).toBe(90 * 60_000);
   await expect(page).toHaveURL(new RegExp(`/admin/meetings/${MEETING}$`));
@@ -344,15 +345,52 @@ test("meeting invite links are shown once, copyable and revocable", async ({ pag
   await expect(page.getByText("ملغى").first()).toBeVisible();
 });
 
-test("meeting invitation page validates the link and offers an isolated guest request", async ({ page, context }, info) => {
-  await mockApi(context, () => undefined);
+test("the meeting link asks a guest for their name and sends a join request", async ({ page, context }, info) => {
+  const calls = await mockApi(context, ({ path }) => {
+    if (path === "/live-meetings/guest/preview") return { title: "اجتماع الشراكة", state: "RUNNING", startAt: new Date().toISOString(), guestsAllowed: true, lobby: true };
+    if (path === "/live-meetings/guest/join") return { meetingId: MEETING, guestKey: "k".repeat(43), status: "PENDING" };
+    return undefined;
+  });
   await page.goto("/meet/join/not-a-valid-link");
   await expect(page.getByRole("heading", { name: "رابط الدعوة غير صالح" })).toBeVisible();
   await page.goto(`/meet/join/${"B".repeat(43)}`);
-  await expect(page.getByRole("heading", { name: "سجّل الدخول للانضمام" })).toBeVisible();
-  await expect(page.getByLabel("أو انضم كضيف باسمك")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "اجتماع الشراكة" })).toBeVisible();
+  await expect(page.getByText("الاجتماع جارٍ الآن")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "ما اسمك؟" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await shot(page, info, "meeting-join");
+  await page.getByLabel("اسمك كما سيظهر للمشاركين").fill("أحمد مباركي");
+  await page.getByRole("button", { name: "طلب الانضمام" }).click();
+  const call = await waitForCall(calls, "POST", "/live-meetings/guest/join");
+  expect(call.body).toEqual({ invite: "B".repeat(43), displayName: "أحمد مباركي" });
+  await expect(page).toHaveURL(new RegExp(`/meet/${MEETING}\\?guest=1$`));
+});
+
+test("a members-only meeting link offers sign-in, not a guest form that would be refused", async ({ page, context }) => {
+  await mockApi(context, ({ path }) => {
+    if (path === "/live-meetings/guest/preview") return { title: "اجتماع داخلي", state: "WAITING", startAt: new Date(Date.now() + 3_600_000).toISOString(), guestsAllowed: false, lobby: true };
+    return undefined;
+  });
+  await page.goto(`/meet/join/${"B".repeat(43)}`);
+  await expect(page.getByRole("heading", { name: "سجّل الدخول للانضمام" })).toBeVisible();
+  await expect(page.getByText(/يبدأ /)).toBeVisible();
+  await expect(page.getByRole("link", { name: "إنشاء حساب مجاني" })).toHaveAttribute("href", `/register?next=${encodeURIComponent(`/meet/join/${"B".repeat(43)}`)}`);
+  await expect(page.getByLabel("اسمك كما سيظهر للمشاركين")).toHaveCount(0);
+});
+
+test("a link to a meeting that ended says so plainly", async ({ page, context }, info) => {
+  await mockApi(context, () => undefined);
+  // Registered after mockApi, so it wins for this path: the real 410 shape.
+  await context.route("**/api/live-meetings/guest/preview", (route) =>
+    route.fulfill({
+      status: 410,
+      json: { success: false, statusCode: 410, error: { message: "انتهى هذا الاجتماع. اطلب من المنظّم رابط الاجتماع الجديد.", error: "Gone", statusCode: 410 } },
+    }),
+  );
+  await page.goto(`/meet/join/${"B".repeat(43)}`);
+  await expect(page.getByRole("heading", { name: "انتهى هذا الاجتماع" })).toBeVisible();
+  await expect(page.getByText("اطلب من المنظّم رابط الاجتماع الجديد")).toBeVisible();
+  await shot(page, info, "meeting-join-ended");
 });
 
 test("a pending meeting participant sees the waiting room, not media", async ({ page, context }, info) => {

@@ -275,6 +275,16 @@ export class LiveMeetingGuestController {
     private readonly activity: LiveRoomActivityService,
   ) {}
 
+  /** What a link holder may see before choosing to sign in or join as a guest. */
+  @Public()
+  @Post("preview")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  preview(@Body() dto: RedeemInviteDto) {
+    return this.meetings.preview(dto.invite);
+  }
+
   @Public()
   @Post("join")
   @HttpCode(200)

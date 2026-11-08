@@ -1576,3 +1576,33 @@
     max-height: 64vh;
   }
 }
+
+/* Join page (1.69.1): state pill, guest-first form, "or" divider. */
+.room-join__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.room-join__guest {
+  width: 100%;
+}
+.room-join__guest .room-btn {
+  width: 100%;
+  justify-content: center;
+}
+.room-join__divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  color: var(--room-muted);
+  font-size: 0.8rem;
+}
+.room-join__divider::before,
+.room-join__divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--room-line);
+}

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   CalendarClock,
@@ -148,7 +148,12 @@ function CreateMeeting({ guestsEnabled, onClose }: { guestsEnabled: boolean; onC
   const [hostMode, setHostMode] = useState<"me" | "other">("me");
   const [host, setHost] = useState<Candidate[]>([]);
   const [invitees, setInvitees] = useState<Candidate[]>([]);
-  const [allowGuests, setAllowGuests] = useState(false);
+  // "Anyone with the link" by default when the platform allows guests; they still wait in the lobby.
+  const [allowGuests, setAllowGuests] = useState(guestsEnabled);
+  const guestsTouched = useRef(false);
+  useEffect(() => {
+    if (!guestsTouched.current) setAllowGuests(guestsEnabled);
+  }, [guestsEnabled]);
   const [lobby, setLobby] = useState(true);
   const [share, setShare] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -286,7 +291,10 @@ function CreateMeeting({ guestsEnabled, onClose }: { guestsEnabled: boolean; onC
               <Toggle checked={share} onChange={setShare} icon={<MonitorUp size={18} />} title="مشاركة الشاشة للمشاركين" body="بدونه تبقى المشاركة للمضيف ومن يديرون الاجتماع." />
               <Toggle
                 checked={allowGuests}
-                onChange={setAllowGuests}
+                onChange={(next) => {
+                  guestsTouched.current = true;
+                  setAllowGuests(next);
+                }}
                 disabled={!guestsEnabled}
                 icon={<Link2 size={18} />}
                 title="ضيوف بلا حساب إترا"
