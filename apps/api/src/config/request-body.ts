@@ -7,6 +7,9 @@ export function configureRequestBodyParsing(app: NestExpressApplication): void {
   // 100kb parser rejects a later scope before it gets its own allowance.
   app.use('/api/announcements/admin', express.json({ limit: '2mb' }));
   app.use('/api/guidance-labs', express.json({ limit: '2mb' }));
+  // A 30k-character UTF-8 letter plus 100 addresses can exceed the default 100KB.
+  // The DTO still bounds each field and recipient count; do not enlarge other APIs.
+  app.use('/api/mail-workspace', express.json({ limit: '256kb' }));
   // Nest checks parser names without their mount paths. The scoped jsonParser
   // above suppresses its automatic global parser, leaving other bodies undefined.
   // Register through Nest explicitly so ordinary requests retain the 100kb limit

@@ -1,0 +1,711 @@
+.etra-mail {
+  --mail-purple: #5234b7;
+  --mail-ink: #2c2046;
+  --mail-muted: #736880;
+  --mail-border: #e8e4ee;
+  --mail-soft: #f7f5fb;
+  color: var(--mail-ink);
+}
+.etra-mail-shell {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  border: 1px solid var(--mail-border);
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+  min-height: 620px;
+  margin-bottom: 36px;
+}
+.etra-mail-sidebar {
+  padding: 28px 14px;
+  background: #fbfafd;
+  border-inline-end: 1px solid var(--mail-border);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.etra-mail-brand {
+  padding: 0 12px;
+  display: grid;
+  gap: 4px;
+}
+.etra-mail-brand > span {
+  font-family: Arial, sans-serif;
+  letter-spacing: 5px;
+  color: var(--mail-purple);
+  font-size: 23px;
+  font-weight: 700;
+}
+.etra-mail-brand small,
+.etra-mail-muted {
+  color: var(--mail-muted);
+  font-size: 12px;
+  line-height: 1.9;
+}
+.etra-mail-sidebar nav {
+  display: grid;
+  gap: 6px;
+}
+.etra-mail-sidebar nav button {
+  border: 0;
+  background: transparent;
+  text-align: start;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border-radius: 6px;
+  padding: 12px;
+  font: inherit;
+  color: #655a74;
+  cursor: pointer;
+  font-size: 13px;
+}
+.etra-mail-sidebar nav button span {
+  font-size: 20px;
+  min-width: 22px;
+  text-align: center;
+}
+.etra-mail-sidebar nav button:hover,
+.etra-mail-sidebar nav button[aria-current] {
+  background: #eee9f9;
+  color: var(--mail-purple);
+  font-weight: 700;
+}
+.etra-mail-sidebar__note {
+  margin-top: auto;
+  padding: 12px;
+  font-size: 11px;
+  line-height: 1.9;
+  color: var(--mail-muted);
+}
+.etra-mail-sidebar__note strong {
+  font-size: 12px;
+  color: var(--mail-ink);
+}
+.etra-mail-connection {
+  display: block;
+  margin-top: 16px;
+}
+.etra-mail-connection:before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #a18b5b;
+  margin-inline-end: 7px;
+}
+.etra-mail-connection.is-ready:before {
+  background: #2e855f;
+}
+.etra-mail-main {
+  min-width: 0;
+}
+.etra-mail-list-toolbar {
+  padding: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--mail-border);
+}
+.etra-mail-list-toolbar h2 {
+  font-size: 17px;
+  margin: 0;
+  white-space: nowrap;
+}
+.etra-mail-list-toolbar h2 small {
+  display: block;
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--mail-muted);
+}
+.etra-mail-list-toolbar > div {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.etra-mail-list-toolbar input {
+  border: 1px solid var(--mail-border);
+  border-radius: 6px;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 12px;
+  width: 230px;
+  min-width: 0;
+  background: #fbfafd;
+}
+.etra-mail-row {
+  display: flex;
+  align-items: center;
+  text-align: start;
+  gap: 14px;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid #f0edf4;
+  background: #fff;
+  padding: 20px 24px;
+  color: var(--mail-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.etra-mail-row:hover {
+  background: #fcfbfe;
+}
+.etra-mail-row__icon {
+  display: grid;
+  place-items: center;
+  background: var(--mail-soft);
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  font-size: 21px;
+  color: var(--mail-purple);
+}
+.etra-mail-row__content {
+  display: grid;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+.etra-mail-row__content strong {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.etra-mail-row__content > span {
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+  color: var(--mail-muted);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.etra-mail-row time {
+  font-size: 10px;
+  color: var(--mail-muted);
+}
+.etra-mail-status {
+  display: inline-block;
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: #f1edf7;
+  color: #756584;
+  font-size: 10px;
+  line-height: 1.8;
+}
+.etra-mail-status.is-sent {
+  background: #edf7f1;
+  color: #2c7252;
+}
+.etra-mail-status.is-failed,
+.etra-mail-status.is-uncertain {
+  background: #fff2e8;
+  color: #945b25;
+}
+.etra-mail-status.is-sending,
+.etra-mail-status.is-pending {
+  background: #eeebfa;
+  color: var(--mail-purple);
+}
+.etra-mail-empty {
+  min-height: 440px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 40px 24px;
+  gap: 12px;
+}
+.etra-mail-empty__icon {
+  font-size: 38px;
+  color: var(--mail-purple);
+  background: var(--mail-soft);
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 16px;
+  margin-bottom: 8px;
+}
+.etra-mail-empty h3 {
+  font-size: 20px;
+  margin: 0;
+}
+.etra-mail-empty p {
+  font-size: 13px;
+  color: var(--mail-muted);
+  max-width: 370px;
+  line-height: 2;
+  margin: 0 0 10px;
+}
+.etra-mail-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 24px;
+  font-size: 11px;
+  color: var(--mail-muted);
+}
+.etra-mail-compose__top,
+.etra-mail-detail__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px;
+  border-bottom: 1px solid var(--mail-border);
+}
+.etra-mail-compose h2,
+.etra-mail-detail h2 {
+  font-size: 21px;
+  margin: 6px 0;
+}
+.etra-mail-eyebrow {
+  font-size: 10px;
+  color: var(--mail-purple);
+}
+.etra-mail-compose__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+}
+.etra-mail-editor {
+  padding: 24px;
+  min-width: 0;
+}
+.etra-mail-sender {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 20px;
+  font-size: 12px;
+}
+.etra-mail-sender > span {
+  color: var(--mail-muted);
+}
+.etra-mail-sender strong {
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.etra-mail-sender small {
+  font-size: 9px;
+  color: var(--mail-muted);
+}
+.etra-mail-fields {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.etra-mail-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.etra-mail-recipient-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+}
+.etra-mail-recipient-head small {
+  font-size: 10px;
+  color: var(--mail-muted);
+}
+.etra-mail-recipients {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  border: 1px solid var(--mail-border);
+  border-radius: 6px;
+  padding: 8px;
+  margin-top: -10px;
+  max-height: 200px;
+  overflow: auto;
+}
+.etra-mail-recipients input {
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+  flex: 1;
+  min-width: 140px;
+  min-height: 34px;
+}
+.etra-mail-recipients:focus-within {
+  outline: 2px solid #b9a7e9;
+  outline-offset: 2px;
+}
+.etra-mail-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--mail-soft);
+  border: 1px solid var(--mail-border);
+  padding: 3px 8px;
+  border-radius: 4px;
+  max-width: 100%;
+  font-family: Arial, sans-serif;
+  font-size: 11px;
+}
+.etra-mail-chip > span {
+  overflow-wrap: anywhere;
+}
+.etra-mail-chip button {
+  border: 0;
+  background: transparent;
+  color: var(--mail-purple);
+  cursor: pointer;
+  font-size: 18px;
+  padding: 0 3px;
+}
+.etra-mail-recipients + .etra-mail-muted {
+  margin-top: -12px;
+  font-size: 10px;
+}
+.etra-mail-presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--mail-border);
+  border-bottom: 1px solid var(--mail-border);
+}
+.etra-mail-presets > span {
+  color: var(--mail-muted);
+  margin-inline-end: 5px;
+}
+.etra-mail-presets button {
+  border: 1px solid var(--mail-border);
+  background: #fff;
+  font: inherit;
+  font-size: 10px;
+  border-radius: 4px;
+  padding: 5px 8px;
+  color: var(--mail-purple);
+  cursor: pointer;
+}
+.etra-mail-presets button:hover {
+  background: var(--mail-soft);
+}
+.etra-mail-options {
+  border: 1px solid var(--mail-border);
+  border-radius: 6px;
+  padding: 14px;
+}
+.etra-mail-options summary {
+  font-size: 12px;
+  cursor: pointer;
+}
+.etra-mail-options summary span {
+  color: var(--mail-muted);
+  font-size: 10px;
+  margin-inline-start: 6px;
+}
+.etra-mail-options > div {
+  display: grid;
+  gap: 16px;
+  margin-top: 18px;
+}
+.etra-mail-editor__footer {
+  border-top: 1px solid var(--mail-border);
+  padding-top: 20px;
+  margin-top: 22px;
+  display: grid;
+  gap: 12px;
+}
+.etra-mail-editor__footer > small {
+  font-size: 10px;
+  color: var(--mail-muted);
+}
+.etra-mail-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.etra-mail-actions .etra-btn {
+  font-size: 11px;
+}
+.etra-mail-preview {
+  min-width: 0;
+  background: #faf9fc;
+  border-inline-start: 1px solid var(--mail-border);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.etra-mail-preview__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.etra-mail-preview__toolbar strong {
+  font-size: 11px;
+}
+.etra-mail-preview__toolbar > div {
+  display: flex;
+  gap: 2px;
+}
+.etra-mail-preview__toolbar .etra-btn {
+  font-size: 10px;
+  padding: 6px 8px;
+}
+.etra-mail-preview__canvas {
+  background: #f0eef5;
+  border: 1px solid var(--mail-border);
+  padding: 8px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 420px;
+}
+.etra-mail-preview__viewport {
+  position: relative;
+  flex: none;
+}
+.etra-mail-preview__canvas iframe {
+  position: absolute;
+  top: 0;
+  right: 0;
+  border: 0;
+  background: #fff;
+  max-width: none;
+  min-width: 0;
+  transform-origin: top right;
+}
+.etra-mail-preview__canvas > p {
+  font-size: 12px;
+  padding: 24px;
+  color: var(--mail-muted);
+}
+.etra-mail-preview > p {
+  font-size: 10px;
+  margin: 0;
+}
+.etra-mail-error,
+.etra-mail-warning,
+.etra-mail-notice {
+  padding: 14px 18px;
+  border-radius: 6px;
+  line-height: 1.9;
+  font-size: 12px;
+  margin: 12px;
+}
+.etra-mail-error {
+  background: #fdf0f0;
+  color: #9a3434;
+}
+.etra-mail-warning {
+  background: #fff7e9;
+  color: #805c29;
+  margin: 0 0 18px;
+}
+.etra-mail-notice {
+  background: #edf7f1;
+  color: #2c7252;
+}
+.etra-mail-confirm-recipients {
+  max-height: 160px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--mail-soft);
+  padding: 12px;
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+}
+.etra-mail-detail > .etra-mail-actions,
+.etra-mail-detail > .etra-mail-muted {
+  margin: 20px 24px;
+}
+.etra-mail-detail__grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.8fr) minmax(0, 1.2fr);
+  border-top: 1px solid var(--mail-border);
+}
+.etra-mail-detail__grid > section:first-child {
+  padding: 24px;
+  min-width: 0;
+}
+.etra-mail-detail h3 {
+  font-size: 14px;
+}
+.etra-mail-detail h3 span {
+  font-weight: 400;
+  color: var(--mail-muted);
+}
+.etra-mail-deliveries {
+  display: grid;
+  gap: 12px;
+  max-height: 750px;
+  overflow: auto;
+}
+.etra-mail-deliveries > div {
+  border: 1px solid var(--mail-border);
+  padding: 14px;
+  border-radius: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.etra-mail-deliveries strong {
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  width: 100%;
+}
+.etra-mail-deliveries p,
+.etra-mail-deliveries small {
+  font-size: 10px;
+  color: var(--mail-muted);
+  line-height: 1.8;
+}
+.etra-mail-draft-tools {
+  text-align: left;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--mail-border);
+}
+.etra-mail button:focus-visible,
+.etra-mail input:focus-visible {
+  outline: 2px solid #9e59cd;
+  outline-offset: 3px;
+}
+.etra-mail button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+@media (min-width: 1500px) {
+  .etra-mail-compose__grid {
+    grid-template-columns: minmax(400px, 1fr) minmax(360px, 1fr);
+  }
+}
+@media (max-width: 1150px) {
+  .etra-mail-shell {
+    grid-template-columns: 155px minmax(0, 1fr);
+  }
+  .etra-mail-compose__grid,
+  .etra-mail-detail__grid {
+    grid-template-columns: 1fr;
+  }
+  .etra-mail-preview {
+    border-inline-start: 0;
+    border-top: 1px solid var(--mail-border);
+  }
+  .etra-mail-row time {
+    display: none;
+  }
+  .etra-mail-list-toolbar input {
+    width: 180px;
+  }
+}
+@media (max-width: 640px) {
+  .etra-mail-shell {
+    grid-template-columns: 1fr;
+    min-height: 500px;
+  }
+  .etra-mail-sidebar {
+    padding: 12px;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--mail-border);
+  }
+  .etra-mail-brand,
+  .etra-mail-sidebar__note {
+    display: none;
+  }
+  .etra-mail-sidebar nav {
+    display: flex;
+    gap: 4px;
+    overflow: auto;
+  }
+  .etra-mail-sidebar nav button {
+    padding: 8px;
+    font-size: 11px;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .etra-mail-sidebar nav button span {
+    font-size: 15px;
+    min-width: 15px;
+  }
+  .etra-mail-list-toolbar {
+    padding: 16px;
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .etra-mail-list-toolbar > div {
+    width: 100%;
+  }
+  .etra-mail-list-toolbar input {
+    width: 100%;
+    flex: 1;
+  }
+  .etra-mail-row {
+    padding: 16px 12px;
+    gap: 8px;
+  }
+  .etra-mail-row__icon {
+    width: 28px;
+    height: 32px;
+    font-size: 17px;
+  }
+  .etra-mail-row__content strong {
+    font-size: 12px;
+  }
+  .etra-mail-status {
+    font-size: 9px;
+    padding: 3px 5px;
+  }
+  .etra-mail-editor,
+  .etra-mail-compose__top,
+  .etra-mail-detail__header {
+    padding: 16px;
+  }
+  .etra-mail-compose__top,
+  .etra-mail-detail__header {
+    align-items: start;
+  }
+  .etra-mail-compose__top .etra-btn {
+    font-size: 10px;
+    padding: 7px;
+  }
+  .etra-mail-preview {
+    padding: 10px;
+  }
+  .etra-mail-preview__canvas {
+    padding: 0;
+    min-height: 500px;
+  }
+  .etra-mail-empty {
+    min-height: 340px;
+  }
+  .etra-mail-empty h3 {
+    font-size: 18px;
+  }
+  .etra-mail-pagination {
+    padding: 12px;
+  }
+  .etra-mail-sender {
+    gap: 6px;
+  }
+  .etra-mail-sender small {
+    width: 100%;
+  }
+}

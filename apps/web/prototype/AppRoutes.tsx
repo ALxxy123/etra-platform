@@ -84,6 +84,7 @@ const AdminBlog = lazyNamed(() => import('./pages/admin/AdminBlog'), 'AdminBlog'
 const AdminBlogEditor = lazyNamed(() => import('./pages/admin/AdminBlog'), 'AdminBlogEditor')
 const adminOperations = () => import('./pages/adminOperations')
 const AdminAnnouncements = lazyNamed(adminOperations, 'AdminAnnouncements')
+const MailWorkspace = lazyNamed(() => import('./pages/admin/mail/MailWorkspace'), 'MailWorkspace')
 const AdminEmailBroadcast = lazyNamed(adminOperations, 'AdminEmailBroadcast')
 const AdminSupportTickets = lazyNamed(adminOperations, 'AdminSupportTickets')
 const AdminWordFilters = lazyNamed(adminOperations, 'AdminWordFilters')
@@ -508,6 +509,7 @@ export function AppRoutes() {
           <Route path="email" element={<AdminEmailBroadcast />} />
           <Route path="lifecycle" element={<AdminLifecyclePage />} />
           <Route path="announcements" element={<AdminAnnouncements />} />
+          <Route path="mail" element={<MailWorkspace />} />
           <Route path="support" element={<AdminSupportTickets />} />
           <Route path="settings" element={<AdminPlatformSettings />} />
           <Route path="tracks" element={<AdminTracks />} />

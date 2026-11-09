@@ -17,6 +17,7 @@ import { QueuesModule } from './modules/queues/queues.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { MailModule } from './modules/mail/mail.module';
+import { MailWorkspaceModule } from './modules/mail-workspace/mail-workspace.module';
 import { LifecycleModule } from './modules/lifecycle/lifecycle.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { ModerationModule } from './modules/moderation/moderation.module';
@@ -101,6 +102,7 @@ import { GuidanceLabsModule } from './modules/guidance-labs/guidance-labs.module
     RealtimeModule,
     NotificationsModule,
     MailModule,
+    MailWorkspaceModule,
     LifecycleModule,
     SettingsModule,
     ModerationModule,
