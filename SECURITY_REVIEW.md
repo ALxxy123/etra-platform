@@ -1,3 +1,11 @@
+# Mail workspace prelaunch review — 9 November 2026
+
+Release **1.71.1** repairs four confirmed mail reliability defects: stale draft overwrites/deletions, workspace transitions during pending writes, valid mail bodies exceeding the global JSON limit, and blank sender settings suppressing fallback. **129 tests passed**, including real HTTP security boundaries and a disposable PostgreSQL concurrency suite with a restricted runtime role. Web/API builds and targeted API lint passed.
+
+No exploitable mail-route authorization bypass, stored XSS, SQL injection or recipient disclosure was established in this scoped review. **One low-severity deepmerge upstream dependency advisory remains without a published fixed version.** A mail-route exploit path was not established; this is not a claim of zero vulnerabilities or a reassessment of unrelated historical findings.
+
+See [the mail audit, evidence and remaining activation checks](docs/audits/2026-11-09-mail-prelaunch.md). No platform database migration, production access, push, deployment or real email delivery was performed. The mail migration was exercised only on a synthetic loopback database. Historical findings below retain their own status.
+
 # Wallet security and financial review — 25 October 2026
 
 Release **1.46.3** reviews wallet implementation at `8837a85` and fixes confirmed source-recovery, deleted-owner settlement, ambiguous refund retry, review-finalization, mentor snapshot and wallet read/visual defects. New PostgreSQL regressions reproduced the defects before repair. See [the wallet audit, evidence and remaining acceptance gaps](docs/wallet/audit-1.46.3.md).

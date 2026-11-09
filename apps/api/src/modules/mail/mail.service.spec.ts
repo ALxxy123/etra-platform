@@ -13,6 +13,9 @@ function serviceWith(env: Record<string, string | undefined>) {
 }
 
 describe('MailService — SNDR', () => {
+  it('falls back from an empty sender setting instead of submitting an invalid blank address', () => {
+    expect(serviceWith({ SNDR_API_KEY: 'fixture', MAIL_FROM: '  ', PASSWORD_RESET_FROM: 'إترا <mail@etra.test>' }).senderIdentity).toBe('mail@etra.test');
+  });
   it('keeps a definite provider rejection retryable and bounds the request duration', async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 429, text: async () => 'rate limited' });
     vi.stubGlobal('fetch', fetchMock);

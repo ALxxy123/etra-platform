@@ -45,12 +45,13 @@ export class MailService {
   constructor(private readonly config: ConfigService) {}
 
   get isConfigured(): boolean {
-    return Boolean(
-      this.config.get<string>('SNDR_API_KEY') ??
-        this.config.get<string>('RESEND_API_KEY') ??
-        this.config.get<string>('MAIL_WEBHOOK_URL') ??
-        this.config.get<string>('PASSWORD_RESET_DELIVERY_URL'),
-    );
+    return ['SNDR_API_KEY', 'RESEND_API_KEY', 'MAIL_WEBHOOK_URL', 'PASSWORD_RESET_DELIVERY_URL']
+      .some((key) => Boolean(this.config.get<string>(key)?.trim()));
+  }
+
+  /** Non-secret identity used by the admin correspondence preview and ledger. */
+  get senderIdentity(): string {
+    return this.config.get<string>('SNDR_API_KEY')?.trim() ? bareEmail(this.from()) : this.from();
   }
 
   /**
@@ -62,8 +63,8 @@ export class MailService {
    */
   private from(): string {
     return (
-      this.config.get<string>('MAIL_FROM') ??
-      this.config.get<string>('PASSWORD_RESET_FROM') ??
+      this.config.get<string>('MAIL_FROM')?.trim() ||
+      this.config.get<string>('PASSWORD_RESET_FROM')?.trim() ||
       `${BRAND.nameAr} <no-reply@${BRAND.origin.replace(/^https?:\/\//, '')}>`
     );
   }
@@ -83,12 +84,12 @@ export class MailService {
     const sndrKey = this.config.get<string>('SNDR_API_KEY')?.trim();
     if (sndrKey) return this.sendViaSndr(sndrKey, message, options.throwOnUncertain);
 
-    const resendKey = this.config.get<string>('RESEND_API_KEY');
+    const resendKey = this.config.get<string>('RESEND_API_KEY')?.trim();
     if (resendKey) return this.sendViaResend(resendKey, message, options.throwOnUncertain);
 
     const webhook =
-      this.config.get<string>('MAIL_WEBHOOK_URL') ??
-      this.config.get<string>('PASSWORD_RESET_DELIVERY_URL');
+      this.config.get<string>('MAIL_WEBHOOK_URL')?.trim() ||
+      this.config.get<string>('PASSWORD_RESET_DELIVERY_URL')?.trim();
     if (webhook) return this.sendViaWebhook(webhook, message, options.throwOnUncertain);
 
     this.logger.warn(

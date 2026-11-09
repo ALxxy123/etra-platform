@@ -2218,6 +2218,43 @@ enum AnnouncementAudience {
   AMBASSADORS
 }
 
+/// Official admin correspondence, isolated from published announcements.
+model MailWorkspaceMessage {
+  id          String   @id @default(uuid()) @db.Uuid
+  createdById String   @db.Uuid
+  subject     String   @default("")
+  content     Json
+  recipients  String[] @default([])
+  state       String   @default("DRAFT")
+  revision    Int      @default(0)
+  sender      String?
+  html        String?  @db.Text
+  text        String?  @db.Text
+  queuedAt    DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deliveries  MailWorkspaceDelivery[]
+
+  @@index([state, createdAt])
+  @@map("mail_workspace_messages")
+}
+
+model MailWorkspaceDelivery {
+  id        String   @id @default(uuid()) @db.Uuid
+  messageId String   @db.Uuid
+  email     String
+  status    String   @default("PENDING")
+  claimedAt DateTime?
+  sentAt    DateTime?
+  lastError String?
+  createdAt DateTime @default(now())
+  message   MailWorkspaceMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, email])
+  @@index([status, claimedAt])
+  @@map("mail_workspace_deliveries")
+}
+
 model Announcement {
   id            String               @id @default(uuid()) @db.Uuid
   title         String

@@ -225,6 +225,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     title: "المستخدمون والدعم",
     items: [
       { to: "/admin/users", label: "المستخدمون", icon: Users },
+      { to: "/admin/mail", label: "بريد اترا", icon: Mail },
       {
         to: "/admin/mentor-requests",
         label: "طلبات انضمام إرشاد",
