@@ -137,6 +137,12 @@ function build() {
     },
     liveRoomAudit: { create: vi.fn(async () => ({})), deleteMany: vi.fn(async () => ({ count: 0 })) },
     liveRoomHand: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+    liveRoomGrant: {
+      findMany: vi.fn(async () => []),
+      findUnique: vi.fn(async () => null),
+      deleteMany: vi.fn(async () => ({ count: 0 })),
+    },
+    liveRoomPoll: { updateMany: vi.fn(async () => ({ count: 0 })), deleteMany: vi.fn(async () => ({ count: 0 })) },
     liveRoomPresence: {
       deleteMany: vi.fn(async () => ({ count: 0 })),
       findMany: vi.fn(async () => []),

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   HttpException,
@@ -13,7 +14,7 @@ import type { LiveClassroom, Prisma } from "@prisma/client";
 import { PrismaService } from "../../database/prisma/prisma.service";
 import { SessionAccessService } from "../sessions/session-access.service";
 import { isSessionJoinable } from "../courses/bootcamp-status";
-import { CLASSROOM_TOKEN_TTL, LivekitService, type PublishScope } from "./livekit.service";
+import { CLASSROOM_TOKEN_TTL, LivekitService, effectiveSources, type PublishScope } from "./livekit.service";
 import { LiveHealthService } from "./live-health.service";
 import { LiveRoomActivityService, type RoomActor } from "./live-room-activity.service";
 import { PROFILE_SELECT, currentProfile, profileAttributes } from "./participant-profile";
@@ -155,9 +156,11 @@ export class LiveClassroomService {
       user.id,
       user.fullName,
     );
+    const myGrant = role === "student" ? await this.activity.grantFor(this.prisma, "CLASSROOM", id, userIdentity(user.id)) : null;
     return {
       kind: "CLASSROOM" as const,
       me,
+      myGrant: myGrant ?? { speak: false, share: false },
       title: session.title,
       courseId: session.courseId,
       bootcampTitle: session.course?.title ?? null,
@@ -165,7 +168,7 @@ export class LiveClassroomService {
       startAt: session.startAt.toISOString(),
       endAt: session.endAt.toISOString(),
       canManage,
-      canPublish: this.scope(role) !== "none",
+      canPublish: effectiveSources(this.scope(role), myGrant).length > 0,
       myRole: role,
       myIdentity: userIdentity(user.id),
       state: this.publicState(session, classroom),
@@ -238,6 +241,8 @@ export class LiveClassroomService {
       }
       const role = this.role(user, session.mentorId);
       const scope = this.scope(role);
+      // A student's live grant (speak / share) is part of their next token too.
+      const grant = role === "student" ? await this.activity.grantFor(tx, "CLASSROOM", id, userIdentity(user.id)) : null;
       const ttl = Math.min(
         CLASSROOM_TOKEN_TTL,
         Math.floor((session.endAt.getTime() - Date.now()) / 1000),
@@ -253,6 +258,7 @@ export class LiveClassroomService {
         identity: userIdentity(user.id),
         name: profile.name,
         scope,
+        grant,
         attributes: { role, kind: "classroom", ...profileAttributes(profile) },
         maxParticipants: liveLimits(this.config).classroomParticipants,
         ttl,
@@ -273,7 +279,7 @@ export class LiveClassroomService {
         });
         await this.activity.notice(classroom.roomName, `انضم ${user.fullName} من إدارة إترا إلى الفصل.`);
       }
-      return { ...result, roomName: classroom.roomName, canPublish: scope !== "none", role };
+      return { ...result, roomName: classroom.roomName, canPublish: result.sources.length > 0, role };
     });
   }
 
@@ -395,6 +401,45 @@ export class LiveClassroomService {
     return { chatEnabled: enabled };
   }
 
+  /**
+   * Host grants a student the right to speak (mic + camera) and/or share
+   * the screen, live. Students are subscribe-only by default; the grant is
+   * the explicit classroom policy that widens it, per student and revocable.
+   */
+  async grant(user: AuthUser, id: string, dto: { identity: string; speak?: boolean; share?: boolean }) {
+    return this.locked(id, async (tx) => {
+      const { session, classroom } = await this.managed(user, id, tx);
+      const match = /^etra-([0-9a-f-]{36})$/i.exec(dto.identity);
+      if (!match) throw new BadRequestException("الصلاحيات تُمنح لطلاب المعسكر فقط");
+      const targetId = match[1]!;
+      if (targetId === session.mentorId) throw new BadRequestException("المضيف يملك كل الصلاحيات أصلاً");
+      if (classroom.blockedUserIds.includes(targetId)) throw new ForbiddenException("هذا الطالب موقوف في الفصل");
+      const target = await tx.user.findFirst({ where: { id: targetId, status: "ACTIVE", deletedAt: null } });
+      if (!target) throw new NotFoundException("المشارك غير موجود");
+      const role = this.role(target as AuthUser, session.mentorId);
+      if (role !== "student") throw new BadRequestException("المضيف والإدارة يملكون الصلاحيات أصلاً");
+      const admitted = await tx.liveClassroomAdmission.findUnique({ where: { sessionId_userId: { sessionId: id, userId: targetId } } });
+      if (!admitted) throw new ConflictException("الطالب ليس في الفصل الآن");
+      const actor: RoomActor = {
+        kind: "CLASSROOM",
+        ref: id,
+        roomName: classroom.roomName,
+        identity: userIdentity(user.id),
+        name: user.fullName,
+        role: this.role(user, session.mentorId),
+        userId: user.id,
+        canManage: true,
+        chatEnabled: classroom.chatEnabled,
+      };
+      return this.activity.setGrant(
+        tx,
+        actor,
+        { identity: dto.identity, name: target.fullName, scope: this.scope(role) },
+        { ...(dto.speak !== undefined ? { speak: dto.speak } : {}), ...(dto.share !== undefined ? { share: dto.share } : {}) },
+      );
+    });
+  }
+
   /** Current, fully re-verified actor for chat/hand/telemetry. */
   async actor(user: AuthUser, id: string): Promise<RoomActor> {
     const session = await this.session(user, id);
@@ -450,6 +495,7 @@ export class LiveClassroomService {
           return;
         }
         const admissions = await tx.liveClassroomAdmission.findMany({ where: { sessionId: row.sessionId } });
+        const grants = await this.activity.grants(tx, "CLASSROOM", row.sessionId);
         // Check issued identities even when offline: revocation rotates before replay.
         const permissions = new Map<string, boolean>();
         const roles = new Map<string, RoomRole>();
@@ -465,7 +511,8 @@ export class LiveClassroomService {
           try {
             await this.access.ensureCanView(user as AuthUser, row.sessionId, new Date(), tx);
             const role = this.role(user as AuthUser, session.mentorId);
-            permissions.set(userIdentity(user.id), this.scope(role) !== "none");
+            // Role default widened by any live grant: what the SFU must show.
+            permissions.set(userIdentity(user.id), effectiveSources(this.scope(role), grants.get(userIdentity(user.id))).length > 0);
             roles.set(userIdentity(user.id), role);
           } catch (error) {
             if (error instanceof ForbiddenException || error instanceof NotFoundException) {

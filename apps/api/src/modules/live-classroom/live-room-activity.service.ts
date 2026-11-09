@@ -7,9 +7,39 @@ import {
 } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../database/prisma/prisma.service";
-import { LivekitService } from "./livekit.service";
+import { LivekitService, effectiveSources, type PublishGrant, type PublishScope } from "./livekit.service";
 import { ROOM_EVENT_TOPIC, type RoomKind, type RoomRole } from "./live-room.config";
-import type { ChatMessageDto, TelemetryDto } from "./dto/live-room.dto";
+import type { ChatMessageDto, CreatePollDto, TelemetryDto } from "./dto/live-room.dto";
+
+const POLL_HISTORY = 20;
+
+type PollRow = {
+  id: string;
+  question: string;
+  options: string[];
+  status: string;
+  createdByName: string;
+  createdAt: Date;
+  closedAt: Date | null;
+};
+
+/** Counts only: who voted for what is never sent to anyone. */
+function pollView(row: PollRow, votes: { voterKey: string; option: number }[], viewer?: string) {
+  const counts = row.options.map((_, index) => votes.filter((v) => v.option === index).length);
+  const mine = viewer ? votes.find((v) => v.voterKey === viewer) : undefined;
+  return {
+    id: row.id,
+    question: row.question,
+    options: row.options,
+    status: row.status as "OPEN" | "CLOSED",
+    createdByName: row.createdByName,
+    createdAt: row.createdAt.toISOString(),
+    closedAt: row.closedAt?.toISOString() ?? null,
+    counts,
+    total: votes.length,
+    ...(viewer !== undefined ? { myVote: mine ? mine.option : null } : {}),
+  };
+}
 
 /** Who is acting in which room, as decided by the owning (classroom/meeting) policy. */
 export type RoomActor = {
@@ -144,7 +174,160 @@ export class LiveRoomActivityService {
       where: { roomKind: kind, roomRef: ref, leftAt: null, ...(roomName ? { roomName } : {}) },
       data: { leftAt: now },
     });
-    if (!roomName) await db.liveRoomHand.deleteMany({ where: { roomKind: kind, roomRef: ref } });
+    if (!roomName) {
+      // The room ended: hands and grants go; open polls are closed for the record.
+      await db.liveRoomHand.deleteMany({ where: { roomKind: kind, roomRef: ref } });
+      await db.liveRoomGrant.deleteMany({ where: { roomKind: kind, roomRef: ref } });
+      await db.liveRoomPoll.updateMany({ where: { roomKind: kind, roomRef: ref, status: "OPEN" }, data: { status: "CLOSED", closedAt: now } });
+    }
+  }
+
+  // ── Host grants (speak / share screen beyond the role) ──────────────────────
+
+  async grants(db: Db, kind: RoomKind, ref: string) {
+    const rows = await db.liveRoomGrant.findMany({ where: { roomKind: kind, roomRef: ref } });
+    return new Map(rows.map((row) => [row.identity, { speak: row.speak, share: row.share } satisfies PublishGrant]));
+  }
+
+  async grantFor(db: Db, kind: RoomKind, ref: string, identity: string): Promise<PublishGrant | null> {
+    const row = await db.liveRoomGrant.findUnique({ where: { roomKind_roomRef_identity: { roomKind: kind, roomRef: ref, identity } } });
+    return row ? { speak: row.speak, share: row.share } : null;
+  }
+
+  /**
+   * Grants or withdraws publishing for one participant, live. The caller (the
+   * room's own policy) has already checked who may grant and who may receive,
+   * and passes the target's role scope. Must run inside the room lock: the
+   * reconciler compares SFU permissions with exactly this state, and a grant
+   * seen half-applied would look like tampering and rotate the room.
+   */
+  async setGrant(
+    db: Db,
+    actor: RoomActor,
+    target: { identity: string; name: string; scope: PublishScope },
+    patch: Partial<PublishGrant>,
+  ) {
+    if (!actor.canManage) throw new ForbiddenException("منح الصلاحيات للمضيف فقط");
+    const key = { roomKind: actor.kind, roomRef: actor.ref, identity: target.identity };
+    const current = (await this.grantFor(db, actor.kind, actor.ref, target.identity)) ?? { speak: false, share: false };
+    const next: PublishGrant = { speak: patch.speak ?? current.speak, share: patch.share ?? current.share };
+    // Withdrawing "speak" from someone who may share would leave share
+    // without a microphone; sharing implies being heard.
+    if (patch.speak === false && next.share && patch.share === undefined) next.share = false;
+    if (next.speak || next.share) {
+      await db.liveRoomGrant.upsert({
+        where: { roomKind_roomRef_identity: key },
+        create: { ...key, ...next, grantedById: actor.userId },
+        update: { ...next, grantedById: actor.userId },
+      });
+    } else {
+      await db.liveRoomGrant.deleteMany({ where: key });
+    }
+    const sources = effectiveSources(target.scope, next);
+    await this.livekit.updatePublishing(actor.roomName, target.identity, sources);
+    await this.audit(db, {
+      kind: actor.kind,
+      ref: actor.ref,
+      actorId: actor.userId,
+      actorRole: actor.role,
+      action: "PARTICIPANT_GRANT",
+      targetIdentity: target.identity,
+      detail: JSON.stringify(next),
+    });
+    await this.livekit.broadcast(actor.roomName, ROOM_EVENT_TOPIC, {
+      type: "grant",
+      identity: target.identity,
+      name: target.name,
+      speak: next.speak,
+      share: next.share,
+      by: actor.name,
+    });
+    return { identity: target.identity, ...next };
+  }
+
+  // ── Polls ───────────────────────────────────────────────────────────────────
+
+  private async pollWithVotes(id: string, actor: RoomActor) {
+    const poll = await this.prisma.liveRoomPoll.findFirst({
+      where: { id, roomKind: actor.kind, roomRef: actor.ref },
+      include: { votes: { select: { voterKey: true, option: true } } },
+    });
+    if (!poll) throw new NotFoundException("التصويت غير موجود");
+    return poll;
+  }
+
+  async polls(actor: RoomActor) {
+    const rows = await this.prisma.liveRoomPoll.findMany({
+      where: { roomKind: actor.kind, roomRef: actor.ref },
+      orderBy: { createdAt: "desc" },
+      take: POLL_HISTORY,
+      include: { votes: { select: { voterKey: true, option: true } } },
+    });
+    return rows.reverse().map((row) => pollView(row, row.votes, actor.identity));
+  }
+
+  /** One open poll at a time: a new one closes the previous. */
+  async createPoll(actor: RoomActor, dto: CreatePollDto) {
+    if (!actor.canManage) throw new ForbiddenException("إنشاء التصويت للمضيف فقط");
+    const now = new Date();
+    const previous = await this.prisma.liveRoomPoll.findMany({
+      where: { roomKind: actor.kind, roomRef: actor.ref, status: "OPEN" },
+      select: { id: true },
+    });
+    if (previous.length)
+      await this.prisma.liveRoomPoll.updateMany({ where: { id: { in: previous.map((p) => p.id) } }, data: { status: "CLOSED", closedAt: now } });
+    const row = await this.prisma.liveRoomPoll.create({
+      data: {
+        roomKind: actor.kind,
+        roomRef: actor.ref,
+        question: dto.question,
+        options: dto.options,
+        createdByKey: actor.identity,
+        createdByName: actor.name.slice(0, 80),
+      },
+    });
+    await this.audit(this.prisma, {
+      kind: actor.kind, ref: actor.ref, actorId: actor.userId, actorRole: actor.role,
+      action: "POLL_CREATED", detail: row.id,
+    });
+    for (const closed of previous) await this.broadcastPoll(actor, closed.id);
+    const poll = pollView(row, []);
+    await this.livekit.broadcast(actor.roomName, ROOM_EVENT_TOPIC, { type: "poll", poll });
+    return pollView(row, [], actor.identity);
+  }
+
+  private async broadcastPoll(actor: RoomActor, id: string) {
+    const poll = await this.pollWithVotes(id, actor);
+    await this.livekit.broadcast(actor.roomName, ROOM_EVENT_TOPIC, { type: "poll", poll: pollView(poll, poll.votes) });
+  }
+
+  /** Anyone in the room may vote once; changing the answer is allowed while open. */
+  async vote(actor: RoomActor, id: string, option: number) {
+    const poll = await this.pollWithVotes(id, actor);
+    if (poll.status !== "OPEN") throw new ConflictException("انتهى هذا التصويت");
+    if (option < 0 || option >= poll.options.length) throw new ConflictException("خيار غير موجود");
+    await this.prisma.liveRoomPollVote.upsert({
+      where: { pollId_voterKey: { pollId: id, voterKey: actor.identity } },
+      create: { pollId: id, voterKey: actor.identity, option },
+      update: { option },
+    });
+    const fresh = await this.pollWithVotes(id, actor);
+    await this.livekit.broadcast(actor.roomName, ROOM_EVENT_TOPIC, { type: "poll", poll: pollView(fresh, fresh.votes) });
+    return pollView(fresh, fresh.votes, actor.identity);
+  }
+
+  async closePoll(actor: RoomActor, id: string) {
+    if (!actor.canManage) throw new ForbiddenException("إنهاء التصويت للمضيف فقط");
+    const poll = await this.pollWithVotes(id, actor);
+    if (poll.status === "OPEN")
+      await this.prisma.liveRoomPoll.update({ where: { id }, data: { status: "CLOSED", closedAt: new Date() } });
+    await this.audit(this.prisma, {
+      kind: actor.kind, ref: actor.ref, actorId: actor.userId, actorRole: actor.role,
+      action: "POLL_CLOSED", detail: id,
+    });
+    const fresh = await this.pollWithVotes(id, actor);
+    await this.livekit.broadcast(actor.roomName, ROOM_EVENT_TOPIC, { type: "poll", poll: pollView(fresh, fresh.votes) });
+    return pollView(fresh, fresh.votes, actor.identity);
   }
 
   async history(actor: RoomActor) {
@@ -295,6 +478,10 @@ export class LiveRoomActivityService {
     const day = 86_400_000;
     const now = Date.now();
     await this.prisma.liveRoomMessage.deleteMany({
+      where: { createdAt: { lt: new Date(now - retentionDays * day) } },
+    });
+    // Polls follow chat retention; their votes cascade.
+    await this.prisma.liveRoomPoll.deleteMany({
       where: { createdAt: { lt: new Date(now - retentionDays * day) } },
     });
     await this.prisma.liveRoomPresence.deleteMany({

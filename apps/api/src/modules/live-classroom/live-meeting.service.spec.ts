@@ -7,13 +7,14 @@ import {
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { TokenVerifier } from "livekit-server-sdk";
+import { TokenVerifier, TrackSource } from "livekit-server-sdk";
 import type { AuthUser } from "@etra/types";
 import { LivekitService } from "./livekit.service";
 import { LiveHealthService } from "./live-health.service";
 import { LiveRoomActivityService } from "./live-room-activity.service";
 import { LiveClassroomService } from "./live-classroom.service";
 import { LiveMeetingService, sha256 } from "./live-meeting.service";
+import { userIdentity } from "./live-room.config";
 import request from "supertest";
 import { staffHttpApp } from "./staff-access.http-fixture";
 
@@ -87,6 +88,77 @@ function table() {
   return api;
 }
 
+/** In-memory grants, polls and votes (composite keys, `include: { votes }`). */
+function roomStores() {
+  type Grant = { roomKind: string; roomRef: string; identity: string; speak: boolean; share: boolean };
+  type Poll = Row & { roomKind: string; roomRef: string; status: string; createdAt: Date };
+  type Vote = { pollId: string; voterKey: string; option: number };
+  const grants = new Map<string, Grant>();
+  const key = (w: { roomKind: string; roomRef: string; identity: string }) => `${w.roomKind}|${w.roomRef}|${w.identity}`;
+  const liveRoomGrant = {
+    rows: grants,
+    findMany: vi.fn(async ({ where }: { where: { roomKind: string; roomRef: string } }) =>
+      [...grants.values()].filter((g) => g.roomKind === where.roomKind && g.roomRef === where.roomRef)),
+    findUnique: vi.fn(async ({ where }: { where: { roomKind_roomRef_identity: Parameters<typeof key>[0] } }) => grants.get(key(where.roomKind_roomRef_identity)) ?? null),
+    upsert: vi.fn(async ({ where, create, update }: { where: { roomKind_roomRef_identity: Parameters<typeof key>[0] }; create: Grant; update: Partial<Grant> }) => {
+      const k = key(where.roomKind_roomRef_identity);
+      const next = { ...(grants.get(k) ?? create), ...update } as Grant;
+      grants.set(k, next);
+      return next;
+    }),
+    deleteMany: vi.fn(async ({ where }: { where: { roomKind: string; roomRef: string; identity?: string } }) => {
+      let count = 0;
+      for (const [k, g] of grants)
+        if (g.roomKind === where.roomKind && g.roomRef === where.roomRef && (where.identity === undefined || g.identity === where.identity)) {
+          grants.delete(k);
+          count++;
+        }
+      return { count };
+    }),
+  };
+  const polls = new Map<string, Poll>();
+  const votes = new Map<string, Vote>();
+  let clock = Date.now();
+  const withVotes = (p: Poll) => ({ ...p, votes: [...votes.values()].filter((v) => v.pollId === p.id) });
+  const match = (p: Poll, where: Record<string, unknown> = {}) =>
+    Object.entries(where).every(([k, v]) => (v && typeof v === "object" && "in" in (v as object) ? (v as { in: unknown[] }).in.includes(p[k]) : p[k] === v));
+  const liveRoomPoll = {
+    rows: polls,
+    findFirst: vi.fn(async ({ where }: { where: Record<string, unknown> }) => {
+      const p = [...polls.values()].find((row) => match(row, where));
+      return p ? withVotes(p) : null;
+    }),
+    findMany: vi.fn(async ({ where, take }: { where: Record<string, unknown>; take?: number }) =>
+      [...polls.values()].filter((row) => match(row, where)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, take ?? 100).map(withVotes)),
+    create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+      const row = { id: crypto.randomUUID(), status: "OPEN", createdAt: new Date((clock += 1000)), closedAt: null, ...data } as unknown as Poll;
+      polls.set(row.id, row);
+      return row;
+    }),
+    update: vi.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => Object.assign(polls.get(where.id)!, data)),
+    updateMany: vi.fn(async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+      let count = 0;
+      for (const p of polls.values())
+        if (match(p, where)) {
+          Object.assign(p, data);
+          count++;
+        }
+      return { count };
+    }),
+    deleteMany: vi.fn(async () => ({ count: 0 })),
+  };
+  const liveRoomPollVote = {
+    rows: votes,
+    upsert: vi.fn(async ({ where, create, update }: { where: { pollId_voterKey: { pollId: string; voterKey: string } }; create: Vote; update: Partial<Vote> }) => {
+      const k = `${where.pollId_voterKey.pollId}|${where.pollId_voterKey.voterKey}`;
+      const next = { ...(votes.get(k) ?? create), ...update } as Vote;
+      votes.set(k, next);
+      return next;
+    }),
+  };
+  return { liveRoomGrant, liveRoomPoll, liveRoomPollVote };
+}
+
 function build(overrides: Record<string, string> = {}) {
   const values: Record<string, string> = {
     LIVE_CLASSROOM_ENABLED: "true",
@@ -103,6 +175,7 @@ function build(overrides: Record<string, string> = {}) {
   const meetings = table();
   const seats = table();
   const invites = table();
+  const stores = roomStores();
   const tx = {
     $executeRaw: vi.fn(async () => 1),
     liveMeeting: {
@@ -125,6 +198,7 @@ function build(overrides: Record<string, string> = {}) {
     liveClassroom: { count: vi.fn(async () => 0) },
     liveRoomAudit: { create: vi.fn(async () => ({})) },
     liveRoomHand: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+    ...stores,
     liveRoomPresence: { updateMany: vi.fn(async () => ({ count: 0 })), findMany: vi.fn(async () => []) },
     user: {
       findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) =>
@@ -142,12 +216,13 @@ function build(overrides: Record<string, string> = {}) {
   vi.spyOn(livekit, "close").mockResolvedValue();
   vi.spyOn(livekit, "participants").mockResolvedValue([]);
   vi.spyOn(livekit, "broadcast").mockResolvedValue();
+  vi.spyOn(livekit, "updatePublishing").mockResolvedValue();
   const health = new LiveHealthService();
   health.success(5, 0);
   const activity = new LiveRoomActivityService(prisma as never, livekit);
   const classrooms = new LiveClassroomService(prisma as never, {} as never, livekit, config, health, activity);
   const service = new LiveMeetingService(prisma as never, livekit, config, health, activity, classrooms);
-  return { service, config, users, meetings, seats, invites, livekit, prisma };
+  return { service, config, users, meetings, seats, invites, livekit, prisma, stores, activity };
 }
 
 describe("Independent meetings: lifecycle, invitations and guests", () => {
@@ -261,6 +336,62 @@ describe("Independent meetings: lifecycle, invitations and guests", () => {
     // Open access: account holders with the link walk straight in.
     await env.service.updateAccess(ADMIN, id, { lobbyEnabled: false });
     await expect(env.service.redeem(STRANGER, fresh.path.replace("/meet/join/", ""))).resolves.toMatchObject({ status: "ADMITTED" });
+  });
+
+  it("lets the host grant screen sharing live, carries it into the next token, and withdraws it", async () => {
+    await env.service.start(HOST, id);
+    const target = userIdentity(INVITEE.id);
+    const before = await claims((await env.service.token({ type: "user", user: INVITEE }, id)).token);
+    expect(before.video?.canPublishSources).toEqual(["microphone", "camera"]);
+    // Only someone who manages the meeting may grant, and never to the host.
+    await expect(env.service.grant(INVITEE, id, { identity: target, share: true })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(env.service.grant(HOST, id, { identity: userIdentity(HOST.id), share: true })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(env.service.grant(HOST, id, { identity: target, share: true })).resolves.toMatchObject({ speak: false, share: true });
+    expect(env.livekit.updatePublishing).toHaveBeenLastCalledWith(expect.any(String), target, [TrackSource.MICROPHONE, TrackSource.CAMERA, TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO]);
+    await expect(env.service.status({ type: "user", user: INVITEE }, id)).resolves.toMatchObject({ myGrant: { share: true }, canPublish: true });
+    // Reconnecting keeps the grant (the token reads it), past the 10 s re-issue guard.
+    [...env.seats.rows.values()].find((s) => s.userId === INVITEE.id)!.lastIssuedAt = new Date(Date.now() - 60_000);
+    const after = await claims((await env.service.token({ type: "user", user: INVITEE }, id)).token);
+    expect(after.video?.canPublishSources).toEqual(["microphone", "camera", "screen_share", "screen_share_audio"]);
+    // Withdrawn: back to the meeting policy, and the grant row is gone.
+    await env.service.grant(HOST, id, { identity: target, share: false });
+    expect(env.livekit.updatePublishing).toHaveBeenLastCalledWith(expect.any(String), target, [TrackSource.MICROPHONE, TrackSource.CAMERA]);
+    expect(env.stores.liveRoomGrant.rows.size).toBe(0);
+  });
+
+  it("clears grants when the meeting ends", async () => {
+    await env.service.start(HOST, id);
+    await env.service.token({ type: "user", user: INVITEE }, id);
+    await env.service.grant(HOST, id, { identity: userIdentity(INVITEE.id), share: true });
+    expect(env.stores.liveRoomGrant.rows.size).toBe(1);
+    await env.service.end(HOST, id);
+    expect(env.stores.liveRoomGrant.rows.size).toBe(0);
+  });
+
+  it("runs polls: the host asks, everyone votes once (changeable), only counts are ever shown", async () => {
+    await env.service.start(HOST, id);
+    await env.service.token({ type: "user", user: INVITEE }, id);
+    const host = await env.service.actor({ type: "user", user: HOST }, id);
+    const invitee = await env.service.actor({ type: "user", user: INVITEE }, id);
+    await expect(env.activity.createPoll(invitee, { question: "أيهما أوضح؟", options: ["أ", "ب"] })).rejects.toBeInstanceOf(ForbiddenException);
+    const poll = await env.activity.createPoll(host, { question: "هل الشرح واضح؟", options: ["نعم", "إلى حد ما", "لا"] });
+    expect(poll).toMatchObject({ status: "OPEN", counts: [0, 0, 0], total: 0, myVote: null });
+    await expect(env.activity.vote(invitee, poll.id, 1)).resolves.toMatchObject({ counts: [0, 1, 0], total: 1, myVote: 1 });
+    // Changing one's answer moves the vote; it never counts twice.
+    await expect(env.activity.vote(invitee, poll.id, 0)).resolves.toMatchObject({ counts: [1, 0, 0], total: 1, myVote: 0 });
+    await expect(env.activity.vote(host, poll.id, 0)).resolves.toMatchObject({ counts: [2, 0, 0], total: 2 });
+    await expect(env.activity.vote(invitee, poll.id, 7)).rejects.toBeInstanceOf(ConflictException);
+    // Nobody learns who voted for what — not in the list, not in the broadcast.
+    const listed = await env.activity.polls(invitee);
+    expect(JSON.stringify(listed)).not.toContain(userIdentity(HOST.id));
+    expect(JSON.stringify(vi.mocked(env.livekit.broadcast).mock.calls)).not.toContain("voterKey");
+    // A new poll closes the previous one; a closed poll takes no more votes.
+    const second = await env.activity.createPoll(host, { question: "التالي؟", options: ["مثال", "تمرين"] });
+    const all = await env.activity.polls(host);
+    expect(all.map((p) => p.status)).toEqual(["CLOSED", "OPEN"]);
+    await expect(env.activity.vote(invitee, poll.id, 1)).rejects.toBeInstanceOf(ConflictException);
+    await expect(env.activity.closePoll(invitee, second.id)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(env.activity.closePoll(host, second.id)).resolves.toMatchObject({ status: "CLOSED" });
   });
 
   it("signs the current platform name and a safe photo into the token, never a forged one", async () => {

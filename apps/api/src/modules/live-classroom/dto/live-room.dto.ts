@@ -36,6 +36,34 @@ export const participantActionSchema = z
   .strict();
 export class ParticipantActionDto extends createZodDto(participantActionSchema) {}
 
+/** Host grants: at least one of speak/share must be given. */
+export const grantSchema = z
+  .object({
+    identity: participantActionSchema.shape.identity,
+    speak: z.boolean().optional(),
+    share: z.boolean().optional(),
+  })
+  .strict()
+  .refine((value) => value.speak !== undefined || value.share !== undefined, "حدّد الصلاحية المطلوبة");
+export class GrantDto extends createZodDto(grantSchema) {}
+
+export const POLL_MAX_OPTIONS = 6;
+
+export const createPollSchema = z
+  .object({
+    question: text(3, 200),
+    options: z
+      .array(text(1, 80))
+      .min(2, "أضف خيارين على الأقل")
+      .max(POLL_MAX_OPTIONS, `الحد الأقصى ${POLL_MAX_OPTIONS} خيارات`)
+      .refine((options) => new Set(options.map((o) => o.toLocaleLowerCase("ar"))).size === options.length, "الخيارات مكرّرة"),
+  })
+  .strict();
+export class CreatePollDto extends createZodDto(createPollSchema) {}
+
+export const votePollSchema = z.object({ option: z.number().int().min(0).max(POLL_MAX_OPTIONS - 1) }).strict();
+export class VotePollDto extends createZodDto(votePollSchema) {}
+
 /** Path-parameter variant of the identity rule; a malformed value is a 400, not a 500. */
 export function parseIdentity(identity: string) {
   const parsed = participantActionSchema.safeParse({ identity });

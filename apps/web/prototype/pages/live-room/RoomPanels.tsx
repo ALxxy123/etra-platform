@@ -1,9 +1,10 @@
 // Explicit React binding: the repository test transform (SWC) uses the classic JSX runtime.
 import * as React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useParticipants } from "@livekit/components-react";
+import { useParticipantPermissions, useParticipants } from "@livekit/components-react";
 import { Track, type Participant } from "livekit-client";
 import {
+  BarChart3,
   Check,
   CircleHelp,
   Hand,
@@ -11,6 +12,7 @@ import {
   Mic,
   MicOff,
   Monitor,
+  MonitorUp,
   Send,
   ShieldBan,
   ShieldCheck,
@@ -19,14 +21,30 @@ import {
   Video,
   X,
 } from "lucide-react";
-import { ROLE_LABELS, type ChatMessage, type RaisedHand, type RoomStatus } from "../../lib/liveClassroom";
+import { ROLE_LABELS, type ChatMessage, type RaisedHand, type RoomPoll, type RoomStatus } from "../../lib/liveClassroom";
 import { backendDelete, backendErrorMessage, backendPost } from "../../lib/backendClient";
 import type { RoomApi } from "./roomApi";
 import { QualityBars } from "./RoomStage";
 import { ParticipantAvatar, avatarOf } from "./ParticipantAvatar";
 import { RoomInvite, canShareMeeting } from "./RoomInvite";
+import { PollCard, PollComposer } from "./RoomPolls";
 
 type Notify = (text: string, tone?: "info" | "warn") => void;
+
+/** LiveKit protocol TrackSource values in `permissions.canPublishSources`. */
+export const SOURCE_MICROPHONE = 2;
+export const SOURCE_SCREEN_SHARE = 3;
+
+/**
+ * What a host may grant this person, by role and room policy. Grants only add
+ * rights: a meeting participant already speaks, so only sharing is offered;
+ * a classroom student is a listener, so both are.
+ */
+export function grantableFor(role: string | undefined, kind: "CLASSROOM" | "MEETING", participantsCanShare?: boolean) {
+  if (role === "student") return { speak: true, share: true };
+  if (kind === "MEETING" && (role === "participant" || role === "guest")) return { speak: false, share: !participantsCanShare };
+  return null;
+}
 
 function time(iso: string | Date | undefined) {
   if (!iso) return "";
@@ -57,6 +75,8 @@ function ParticipantRow({
   onRemove,
   onBlock,
   onLowerHand,
+  grants,
+  onGrant,
 }: {
   participant: Participant;
   canModerate: boolean;
@@ -65,8 +85,16 @@ function ParticipantRow({
   onRemove: () => void;
   onBlock?: () => void;
   onLowerHand: () => void;
+  /** Which grants the host may toggle for this person (role- and policy-dependent). */
+  grants?: { speak: boolean; share: boolean };
+  onGrant?: (change: { speak?: boolean; share?: boolean }) => void;
 }) {
   const role = participant.attributes?.role ?? "participant";
+  // Live SFU permissions: they change the moment a host grants or withdraws.
+  const permissions = useParticipantPermissions({ participant });
+  const sources = permissions?.canPublishSources ?? [];
+  const canSpeak = sources.includes(SOURCE_MICROPHONE);
+  const canShare = sources.includes(SOURCE_SCREEN_SHARE);
   const mic = participant.getTrackPublication(Track.Source.Microphone);
   const cam = participant.getTrackPublication(Track.Source.Camera);
   const screen = participant.getTrackPublication(Track.Source.ScreenShare);
@@ -93,9 +121,39 @@ function ParticipantRow({
       </span>
       {canModerate && !participant.isLocal && role !== "host" ? (
         <span className="room-person__actions">
+          {/* A raised hand from someone who cannot speak: one click lets them in. */}
+          {hand && grants?.speak && !canSpeak && onGrant ? (
+            <button type="button" className="room-chip room-chip--ok" onClick={() => { onGrant({ speak: true }); onLowerHand(); }} aria-label={`السماح لـ${participant.name} بالتحدث`}>
+              <Mic size={14} aria-hidden /> اسمح بالتحدث
+            </button>
+          ) : null}
           {hand ? (
             <button type="button" className="room-chip" onClick={onLowerHand} aria-label={`خفض يد ${participant.name}`}>
               <Hand size={14} aria-hidden /> خفض
+            </button>
+          ) : null}
+          {grants?.speak && onGrant && !(hand && !canSpeak) ? (
+            <button
+              type="button"
+              className={`room-chip ${canSpeak ? "room-chip--on" : ""}`}
+              aria-pressed={canSpeak}
+              onClick={() => onGrant({ speak: !canSpeak })}
+              aria-label={canSpeak ? `إيقاف تحدّث ${participant.name}` : `السماح لـ${participant.name} بالتحدث`}
+              title={canSpeak ? "يُطفأ ميكروفونه وكاميرته ويعود مستمعاً" : "يستطيع تشغيل الميكروفون والكاميرا"}
+            >
+              {canSpeak ? <MicOff size={14} aria-hidden /> : <Mic size={14} aria-hidden />} {canSpeak ? "إيقاف التحدث" : "اسمح بالتحدث"}
+            </button>
+          ) : null}
+          {grants?.share && onGrant ? (
+            <button
+              type="button"
+              className={`room-chip ${canShare ? "room-chip--on" : ""}`}
+              aria-pressed={canShare}
+              onClick={() => onGrant({ share: !canShare })}
+              aria-label={canShare ? `إيقاف مشاركة ${participant.name} للشاشة` : `السماح لـ${participant.name} بمشاركة الشاشة`}
+              title={canShare ? "تتوقف مشاركته فوراً إن كانت جارية" : "يظهر له زر مشاركة الشاشة"}
+            >
+              <MonitorUp size={14} aria-hidden /> {canShare ? "إيقاف المشاركة" : "اسمح بالمشاركة"}
             </button>
           ) : null}
           {micLive && mic?.trackSid ? (
@@ -228,6 +286,18 @@ export function ParticipantsPanel({
               )
             }
             onBlock={blockFor(participant.identity)}
+            grants={status.canManage ? grantableFor(participant.attributes?.role, api.kind, status.participantsCanShare) ?? undefined : undefined}
+            onGrant={(change) =>
+              void run(
+                () => api.grant(participant.identity, change),
+                change.share === true
+                  ? `يستطيع ${participant.name} مشاركة الشاشة الآن`
+                  : change.speak === true
+                    ? `يستطيع ${participant.name} التحدث الآن`
+                    : `أُوقفت صلاحية ${participant.name}`,
+                "تعذّر تحديث الصلاحية",
+              )
+            }
           />
         ))}
       </ul>
@@ -284,6 +354,8 @@ export function ChatPanel({
   notify,
   onChatEnabled,
   myIdentity,
+  polls = [],
+  onPoll = () => undefined,
 }: {
   api: RoomApi;
   status: RoomStatus;
@@ -292,8 +364,16 @@ export function ChatPanel({
   notify: Notify;
   onChatEnabled: (enabled: boolean) => void;
   myIdentity?: string;
+  polls?: RoomPoll[];
+  onPoll?: (poll: RoomPoll) => void;
 }) {
   const [draft, setDraft] = useState("");
+  const [composing, setComposing] = useState(false);
+  const openPoll = [...polls].reverse().find((p) => p.status === "OPEN");
+  // The latest poll stays on top after it closes, so everyone sees the final
+  // result; only older ones fold into the history.
+  const currentPoll = openPoll ?? polls[polls.length - 1];
+  const pastPolls = polls.filter((p) => p !== currentPoll).reverse();
   const [kind, setKind] = useState<ChatMessage["kind"]>("MESSAGE");
   const [questionsOnly, setQuestionsOnly] = useState(false);
   const [sending, setSending] = useState(false);
@@ -332,6 +412,23 @@ export function ChatPanel({
           <Megaphone size={16} aria-hidden /> <span>{m.body}</span>
         </p>
       ))}
+      <div className="room-polls" aria-label="التصويتات">
+        {status.canManage && !composing ? (
+          <button type="button" className="room-chip room-polls__new" onClick={() => setComposing(true)}>
+            <BarChart3 size={14} aria-hidden /> {openPoll ? "تصويت جديد (يُغلق الحالي)" : "إنشاء تصويت"}
+          </button>
+        ) : null}
+        {composing ? <PollComposer api={api} notify={notify} onPoll={onPoll} onClose={() => setComposing(false)} /> : null}
+        {currentPoll ? <PollCard poll={currentPoll} api={api} canManage={status.canManage} notify={notify} onPoll={onPoll} /> : null}
+        {pastPolls.length ? (
+          <details className="room-polls__past">
+            <summary>تصويتات سابقة ({pastPolls.length.toLocaleString("ar-SA")})</summary>
+            {pastPolls.map((poll) => (
+              <PollCard key={poll.id} poll={poll} api={api} canManage={status.canManage} notify={notify} onPoll={onPoll} />
+            ))}
+          </details>
+        ) : null}
+      </div>
       <div className="room-chat__tools">
         <button type="button" className="room-chip" aria-pressed={questionsOnly} onClick={() => setQuestionsOnly((v) => !v)}>
           <CircleHelp size={14} aria-hidden /> الأسئلة فقط

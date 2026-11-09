@@ -18,6 +18,9 @@ vi.mock("@livekit/components-react", () => {
     useConnectionState: () => fixture.state,
     useDataChannel: () => ({}),
     useLocalParticipant: () => ({ localParticipant: { identity: "etra-me", isLocal: true }, isMicrophoneEnabled: false, isCameraEnabled: false, isScreenShareEnabled: false }),
+    // No live permissions yet: the room falls back to the server status, as on first render.
+    useLocalParticipantPermissions: () => undefined,
+    useParticipantPermissions: () => undefined,
     useParticipants: () => fixture.participants,
     useRoomContext: () => room,
     useSpeakingParticipants: () => [],
@@ -32,7 +35,7 @@ vi.mock("@livekit/components-react", () => {
 
 const { RoomExperience } = await import("./RoomExperience");
 
-const api = { kind: "CLASSROOM", guest: false } as unknown as RoomApi;
+const api = { kind: "CLASSROOM", guest: false, chat: () => new Promise(() => undefined), polls: () => new Promise(() => undefined) } as unknown as RoomApi;
 const status = (overrides: Partial<RoomStatus>): RoomStatus => ({
   kind: "CLASSROOM",
   title: "مقدمة في الشبكات",

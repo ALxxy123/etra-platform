@@ -2,13 +2,13 @@ import {
   AudioPresets,
   ConnectionQuality,
   ScreenSharePresets,
+  VideoPreset,
   VideoPresets,
   type AudioCaptureOptions,
   type RoomOptions,
   type ScreenShareCaptureOptions,
   type TrackPublishOptions,
   type VideoCaptureOptions,
-  type VideoPreset,
 } from "livekit-client";
 
 /**
@@ -88,6 +88,34 @@ export const CAMERA_QUALITIES: Record<
 export type ShareMode = "detail" | "motion";
 
 /**
+ * Text/code share (1.70.0) — the default, and where "the share is blurry" came from:
+ *
+ * 1. **Resolution**: capture asked for 1080p, so a 2560×1440 or Retina laptop
+ *    screen was downscaled by a third before encoding; small editor text lost
+ *    detail no bitrate could restore. Capture now asks for up to 1440p; a
+ *    smaller screen is sent at its own size (the constraint is a ceiling).
+ * 2. **Codec**: VP8 spends its bits poorly on sharp glyph edges. VP9 has screen
+ *    content tools and reaches the same sharpness at a fraction of the bitrate.
+ *    `backupCodec: vp8` keeps every viewer covered: the SFU asks the presenter
+ *    for a VP8 copy only if someone cannot decode VP9.
+ * 3. **One spatial layer, three temporal** (`L1T3`, simulcast off): every viewer
+ *    gets the full resolution; a congested one loses frames, never sharpness —
+ *    the same rule as before (see the 960×540 note below), now with VP9.
+ * 4. `contentHint: "text"` tells the browser encoder this is text, which
+ *    prefers resolution over motion smoothness.
+ */
+export const SHARE_TEXT_PRESET = new VideoPreset(2560, 1440, 4_000_000, 15, "high");
+
+export const SHARE_TEXT_PUBLISH: TrackPublishOptions = {
+  videoCodec: "vp9",
+  scalabilityMode: "L1T3",
+  backupCodec: { codec: "vp8", encoding: { maxBitrate: 3_000_000, maxFramerate: 15 } },
+  screenShareEncoding: SHARE_TEXT_PRESET.encoding,
+  simulcast: false,
+  degradationPreference: "maintain-resolution",
+};
+
+/**
  * - detail (default): 1080p @ 15 fps, ~2.5 Mbps cap, contentHint "detail",
  *   maintain-resolution, and **one** layer. With simulcast on and no explicit
  *   layers, livekit-client silently adds a half-resolution layer (960×540 for a
@@ -101,18 +129,14 @@ export type ShareMode = "detail" | "motion";
  */
 export const SHARE_MODES: Record<
   ShareMode,
-  { label: string; hint: string; contentHint: "detail" | "motion"; preset: VideoPreset; publish: TrackPublishOptions }
+  { label: string; hint: string; contentHint: "text" | "detail" | "motion"; preset: VideoPreset; publish: TrackPublishOptions }
 > = {
   detail: {
     label: "نص وكود — أعلى وضوح",
-    hint: "1080p بأولوية لحدّة النص؛ تنخفض سرعة الإطارات أولاً عند ضعف الشبكة ولا تتشوّش الكتابة.",
-    contentHint: "detail",
-    preset: ScreenSharePresets.h1080fps15,
-    publish: {
-      screenShareEncoding: ScreenSharePresets.h1080fps15.encoding,
-      simulcast: false,
-      degradationPreference: "maintain-resolution",
-    },
+    hint: "حتى 1440p بدقة شاشتك وترميز VP9؛ تنخفض سرعة الإطارات أولاً عند ضعف الشبكة ولا تتشوّش الكتابة.",
+    contentHint: "text",
+    preset: SHARE_TEXT_PRESET,
+    publish: SHARE_TEXT_PUBLISH,
   },
   motion: {
     label: "فيديو وحركة — أعلى سلاسة",

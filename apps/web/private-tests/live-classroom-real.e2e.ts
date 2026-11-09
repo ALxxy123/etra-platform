@@ -21,12 +21,16 @@ async function inboundVideo(page: Page, windowMs = 6_000) {
   return page.evaluate(async (windowMs) => {
     const pcs = (window as unknown as { __etraPcs?: RTCPeerConnection[] }).__etraPcs ?? [];
     const read = async () => {
-      const rows: { id: string; bytes: number; frames: number; width?: number; height?: number; fps?: number; lost: number; jitter?: number }[] = [];
+      const rows: { id: string; bytes: number; frames: number; width?: number; height?: number; fps?: number; lost: number; jitter?: number; codec?: string }[] = [];
       for (const pc of pcs) {
         const report = await pc.getStats();
         report.forEach((s) => {
           if (s.type === "inbound-rtp" && s.kind === "video")
-            rows.push({ id: s.id, bytes: s.bytesReceived ?? 0, frames: s.framesDecoded ?? 0, width: s.frameWidth, height: s.frameHeight, fps: s.framesPerSecond, lost: s.packetsLost ?? 0, jitter: s.jitter });
+            rows.push({
+              id: s.id, bytes: s.bytesReceived ?? 0, frames: s.framesDecoded ?? 0, width: s.frameWidth, height: s.frameHeight, fps: s.framesPerSecond,
+              lost: s.packetsLost ?? 0, jitter: s.jitter,
+              codec: s.codecId ? (report.get(s.codecId) as { mimeType?: string } | undefined)?.mimeType : undefined,
+            });
         });
       }
       return rows;
@@ -46,6 +50,7 @@ async function inboundVideo(page: Page, windowMs = 6_000) {
           framesInWindow: row.frames - prev.frames,
           packetsLostInWindow: row.lost - prev.lost,
           jitterMs: row.jitter != null ? Math.round(row.jitter * 1000) : undefined,
+          codec: row.codec,
         };
       })
       .filter((row) => row && row.framesInWindow > 0);
@@ -180,6 +185,67 @@ test("real ETRA classroom + meeting: auth, PostgreSQL, LiveKit media, moderation
       await instructor.page.screenshot({ path: out("instructor-participants-photos.png") });
       await instructor.page.getByRole("button", { name: `خفض يد ${run.accounts.STUDENT.fullName}` }).click();
       await expect(student.page.getByRole("button", { name: "رفع اليد" })).toHaveAttribute("aria-pressed", "false", { timeout: 15_000 });
+    });
+
+    await test.step("the host grants a student screen sharing live, the room is not rotated, and withdrawing stops it", async () => {
+      const name = run.accounts.STUDENT.fullName;
+      const studentIdentity = `etra-${run.accounts.STUDENT.id}`;
+      const roomBefore = (await (await api(instructor, "GET", classroom)).json()).data.roomName;
+      await expect(student.page.getByRole("button", { name: "مشاركة الشاشة" })).toHaveCount(0);
+      await instructor.page.getByRole("button", { name: `السماح لـ${name} بمشاركة الشاشة` }).click();
+      // The student's toolbar gains the controls without reconnecting.
+      await expect(student.page.getByRole("button", { name: "مشاركة الشاشة" })).toBeVisible({ timeout: 15_000 });
+      await expect(student.page.getByRole("button", { name: "تشغيل الميكروفون" })).toBeVisible();
+      const granted = (await sfu.listParticipants(roomBefore)).find((p: { identity: string }) => p.identity === studentIdentity) as { permission?: { canPublish: boolean; canPublishSources: number[] } } | undefined;
+      expect(granted?.permission?.canPublish).toBe(true);
+      expect(granted?.permission?.canPublishSources).toEqual(expect.arrayContaining([3]));
+      // The reconciler runs every few seconds and rotates a room on any permission
+      // it does not expect. A grant must be one it expects.
+      await new Promise((r) => setTimeout(r, 12_000));
+      expect((await (await api(instructor, "GET", classroom)).json()).data.roomName).toBe(roomBefore);
+      await expect(student.page.locator(".room-conn").filter({ hasText: /^\s*متصل\s*$/ }).first()).toBeVisible();
+
+      await student.page.evaluate(() => {
+        document.title = "ETRA private classroom capture";
+      });
+      await student.page.getByRole("button", { name: "مشاركة الشاشة" }).click();
+      await expect(student.page.getByRole("button", { name: "إيقاف المشاركة" })).toBeVisible({ timeout: 20_000 });
+      const shared = instructor.page.locator(".room-screen video");
+      await expect(shared).toHaveCount(1, { timeout: 20_000 });
+      await expect.poll(() => shared.evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 20_000 }).toBeGreaterThan(0);
+      await instructor.page.screenshot({ path: out("instructor-sees-student-share.png") });
+
+      await instructor.page.getByRole("button", { name: `إيقاف مشاركة ${name} للشاشة` }).click();
+      await expect(shared).toHaveCount(0, { timeout: 20_000 });
+      await expect(student.page.getByRole("button", { name: "مشاركة الشاشة" })).toHaveCount(0, { timeout: 15_000 });
+      await expect(student.page.getByRole("button", { name: "تشغيل الميكروفون" })).toHaveCount(0);
+    });
+
+    await test.step("polls: the host publishes, a student votes, counts arrive live and nobody sees who voted", async () => {
+      await instructor.page.getByRole("button", { name: "المحادثة" }).click();
+      await instructor.page.getByRole("button", { name: "إنشاء تصويت" }).click();
+      await instructor.page.getByLabel("السؤال").fill("هل الشرح واضح حتى الآن؟");
+      await instructor.page.getByRole("button", { name: "مدى الوضوح" }).click();
+      await instructor.page.getByRole("button", { name: "نشر التصويت للجميع" }).click();
+      const studentPoll = student.page.getByRole("region", { name: "تصويت: هل الشرح واضح حتى الآن؟" });
+      await expect(studentPoll).toBeVisible({ timeout: 15_000 });
+      // Results stay hidden until the student votes.
+      await expect(studentPoll.locator(".room-poll__share")).toHaveCount(0);
+      await studentPoll.getByRole("button", { name: "واضح", exact: true }).click();
+      await expect(studentPoll.getByRole("button", { name: /واضح.*١٠٠٪/ })).toBeVisible({ timeout: 15_000 });
+      const hostPoll = instructor.page.getByRole("region", { name: "تصويت: هل الشرح واضح حتى الآن؟" });
+      await expect(hostPoll).toContainText("١ صوت", { timeout: 15_000 });
+      await instructor.page.screenshot({ path: out("instructor-poll.png") });
+      await student.page.screenshot({ path: out("student-poll.png") });
+      // The API returns counts only — never voter identities.
+      const listed = JSON.stringify((await (await api(instructor, "GET", `${classroom}/polls`)).json()).data);
+      expect(listed).not.toContain(run.accounts.STUDENT.id);
+      await hostPoll.getByRole("button", { name: "إنهاء التصويت" }).click();
+      // The latest poll stays on screen with its final result after closing.
+      await expect(studentPoll).toContainText("انتهى التصويت", { timeout: 15_000 });
+      await expect(studentPoll).toContainText("النتائج النهائية");
+      // Leave the host where later steps expect them: the people panel.
+      await instructor.page.getByRole("button", { name: "المشاركون" }).click();
     });
 
     await test.step("screen share takes the stage with readable scaling, zoom, focus and fullscreen", async () => {

@@ -19,6 +19,8 @@ export type RoomTokenRequest = {
   identity: string;
   name: string;
   scope: PublishScope;
+  /** Host grant on top of the scope (speak / share screen). */
+  grant?: PublishGrant | null;
   /** Server-set and immutable for the participant (canUpdateOwnMetadata=false). */
   attributes: Record<string, string>;
   maxParticipants: number;
@@ -35,6 +37,26 @@ const SOURCES: Record<PublishScope, TrackSource[]> = {
     TrackSource.SCREEN_SHARE_AUDIO,
   ],
 };
+
+/** What a host granted on top of a participant's role default. */
+export type PublishGrant = { speak: boolean; share: boolean };
+
+/**
+ * The publishing sources a participant actually has: their role's scope,
+ * widened by any grant. A grant can only add; it never narrows a role.
+ */
+export function effectiveSources(scope: PublishScope, grant?: PublishGrant | null): TrackSource[] {
+  const sources = new Set(SOURCES[scope]);
+  if (grant?.speak || grant?.share) {
+    sources.add(TrackSource.MICROPHONE);
+    sources.add(TrackSource.CAMERA);
+  }
+  if (grant?.share) {
+    sources.add(TrackSource.SCREEN_SHARE);
+    sources.add(TrackSource.SCREEN_SHARE_AUDIO);
+  }
+  return SOURCES.presenter.filter((source) => sources.has(source));
+}
 
 function notFound(error: unknown) {
   return (
@@ -91,7 +113,8 @@ export class LivekitService {
       emptyTimeout: 60,
       departureTimeout: 30,
     });
-    const canPublish = request.scope !== "none";
+    const sources = effectiveSources(request.scope, request.grant);
+    const canPublish = sources.length > 0;
     token.addGrant({
       roomJoin: true,
       room: request.room,
@@ -102,9 +125,32 @@ export class LivekitService {
       canPublishData: false,
       canUpdateOwnMetadata: false,
       hidden: false,
-      ...(canPublish ? { canPublishSources: SOURCES[request.scope] } : {}),
+      ...(canPublish ? { canPublishSources: sources } : {}),
     });
-    return { token: await token.toJwt(), serverUrl: url, expiresIn: ttl };
+    return { token: await token.toJwt(), serverUrl: url, expiresIn: ttl, sources };
+  }
+
+  /**
+   * Changes a connected participant's publishing live. The SDK fires
+   * ParticipantPermissionsChanged on their side, and revoked sources are
+   * unpublished by the SFU. Not connected (404) is fine: the next token reads
+   * the stored grant.
+   */
+  async updatePublishing(room: string, identity: string, sources: TrackSource[]) {
+    try {
+      await this.client().updateParticipant(room, identity, {
+        permission: {
+          canSubscribe: true,
+          canPublish: sources.length > 0,
+          canPublishData: false,
+          canUpdateMetadata: false,
+          hidden: false,
+          canPublishSources: sources,
+        },
+      });
+    } catch (error) {
+      if (!notFound(error)) throw new ServiceUnavailableException("تعذّر تحديث صلاحيات المشارك");
+    }
   }
 
   async create(room: string, maxParticipants: number) {

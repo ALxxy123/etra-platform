@@ -48,7 +48,7 @@ describe("Screen share publishing", () => {
     const created = tracks();
     const participant = { createScreenTracks: vi.fn().mockResolvedValue(created), publishTrack: vi.fn().mockResolvedValue({}), unpublishTrack: vi.fn() };
     await startScreenShare(participant as never, "detail", true);
-    expect(participant.createScreenTracks).toHaveBeenCalledWith(expect.objectContaining({ audio: true, contentHint: "detail" }));
+    expect(participant.createScreenTracks).toHaveBeenCalledWith(expect.objectContaining({ audio: true, contentHint: "text" }));
     expect(participant.publishTrack).toHaveBeenNthCalledWith(1, created[0], expect.objectContaining({ source: Track.Source.ScreenShare, simulcast: false }));
     expect(participant.publishTrack).toHaveBeenNthCalledWith(2, created[1], expect.objectContaining({ source: Track.Source.ScreenShareAudio, dtx: false }));
   });

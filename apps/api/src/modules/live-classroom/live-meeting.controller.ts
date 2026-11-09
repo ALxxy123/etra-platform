@@ -22,6 +22,9 @@ import { LiveRoomActivityService } from "./live-room-activity.service";
 import {
   ChatMessageDto,
   ChatPolicyDto,
+  CreatePollDto,
+  GrantDto,
+  VotePollDto,
   CreateInviteLinkDto,
   MeetingAccessDto,
   CreateMeetingDto,
@@ -239,6 +242,44 @@ export class LiveMeetingController {
     return this.activity.markAnswered(await this.meetings.actor(this.user(user), id), messageId);
   }
 
+  /** Host/co-host grants a participant speaking and/or screen sharing, live. */
+  @Post(":id/participants/permissions")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  grant(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body() dto: GrantDto) {
+    return this.meetings.grant(user, id, dto);
+  }
+
+  @Get(":id/polls")
+  @Header("Cache-Control", "no-store")
+  async polls(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string) {
+    return this.activity.polls(await this.meetings.actor(this.user(user), id));
+  }
+
+  @Post(":id/polls")
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async createPoll(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body() dto: CreatePollDto) {
+    return this.activity.createPoll(await this.meetings.actor(this.user(user), id), dto);
+  }
+
+  @Post(":id/polls/:pollId/vote")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async vote(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("pollId", ParseUUIDPipe) pollId: string,
+    @Body() dto: VotePollDto,
+  ) {
+    return this.activity.vote(await this.meetings.actor(this.user(user), id), pollId, dto.option);
+  }
+
+  @Post(":id/polls/:pollId/close")
+  @HttpCode(200)
+  async closePoll(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Param("pollId", ParseUUIDPipe) pollId: string) {
+    return this.activity.closePoll(await this.meetings.actor(this.user(user), id), pollId);
+  }
+
   @Post(":id/hand")
   @HttpCode(200)
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
@@ -323,6 +364,28 @@ export class LiveMeetingGuestController {
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   async guestPost(@Param("id", ParseUUIDPipe) id: string, @Body() dto: ChatMessageDto, @Headers(GUEST_HEADER) key?: string) {
     return this.activity.post(await this.meetings.actor(guest(key), id), dto);
+  }
+
+  @Public()
+  @Get(":id/polls")
+  @Header("Cache-Control", "no-store")
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async guestPolls(@Param("id", ParseUUIDPipe) id: string, @Headers(GUEST_HEADER) key?: string) {
+    return this.activity.polls(await this.meetings.actor(guest(key), id));
+  }
+
+  /** Guests vote like anyone else; they can never create or close a poll. */
+  @Public()
+  @Post(":id/polls/:pollId/vote")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async guestVote(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("pollId", ParseUUIDPipe) pollId: string,
+    @Body() dto: VotePollDto,
+    @Headers(GUEST_HEADER) key?: string,
+  ) {
+    return this.activity.vote(await this.meetings.actor(guest(key), id), pollId, dto.option);
   }
 
   @Public()

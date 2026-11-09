@@ -9,6 +9,8 @@ import type {
   ChatMessage,
   ChatState,
   RoomCredentials,
+  RoomGrant,
+  RoomPoll,
   RoomStatus,
 } from "../../lib/liveClassroom";
 
@@ -38,6 +40,11 @@ export type RoomApi = {
   remove(identity: string): Promise<unknown>;
   mute(identity: string, trackSid: string): Promise<unknown>;
   telemetry(sample: TelemetrySample): Promise<unknown>;
+  polls(): Promise<RoomPoll[]>;
+  createPoll(question: string, options: string[]): Promise<RoomPoll>;
+  vote(pollId: string, option: number): Promise<RoomPoll>;
+  closePoll(pollId: string): Promise<RoomPoll>;
+  grant(identity: string, change: Partial<RoomGrant>): Promise<RoomGrant & { identity: string }>;
 };
 
 function authed(base: string): Omit<RoomApi, "kind" | "guest" | "start" | "end"> & Pick<RoomApi, "start" | "end"> {
@@ -56,6 +63,11 @@ function authed(base: string): Omit<RoomApi, "kind" | "guest" | "start" | "end">
     remove: (identity) => backendPost(`${base}/participants/remove`, { identity }),
     mute: (identity, trackSid) => backendPost(`${base}/participants/mute`, { identity, trackSid }),
     telemetry: (sample) => backendPost(`${base}/telemetry`, sample),
+    polls: () => backendGet<RoomPoll[]>(`${base}/polls`),
+    createPoll: (question, options) => backendPost<RoomPoll>(`${base}/polls`, { question, options }),
+    vote: (pollId, option) => backendPost<RoomPoll>(`${base}/polls/${pollId}/vote`, { option }),
+    closePoll: (pollId) => backendPost<RoomPoll>(`${base}/polls/${pollId}/close`, {}),
+    grant: (identity, change) => backendPost<RoomGrant & { identity: string }>(`${base}/participants/permissions`, { identity, ...change }),
   };
 }
 
@@ -127,6 +139,11 @@ export function guestMeetingApi(meetingId: string, key: string): RoomApi {
     remove: denied,
     mute: denied,
     telemetry: (sample) => guestCall(`${base}/telemetry`, key, "POST", sample),
+    polls: () => guestCall<RoomPoll[]>(`${base}/polls`, key, "GET"),
+    createPoll: denied,
+    vote: (pollId, option) => guestCall<RoomPoll>(`${base}/polls/${pollId}/vote`, key, "POST", { option }),
+    closePoll: denied,
+    grant: denied,
   };
 }
 

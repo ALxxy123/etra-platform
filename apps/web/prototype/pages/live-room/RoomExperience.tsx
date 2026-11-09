@@ -7,6 +7,7 @@ import {
   useConnectionState,
   useDataChannel,
   useLocalParticipant,
+  useLocalParticipantPermissions,
   useParticipants,
   useRoomContext,
   useSpeakingParticipants,
@@ -46,7 +47,9 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import type { ChatMessage, RaisedHand, RoomStatus } from "../../lib/liveClassroom";
+import type { ChatMessage, RaisedHand, RoomGrant, RoomPoll, RoomStatus } from "../../lib/liveClassroom";
+import { mergePoll } from "./RoomPolls";
+import { SOURCE_SCREEN_SHARE } from "./RoomPanels";
 import { backendErrorMessage } from "../../lib/backendClient";
 import {
   enterNativeFullscreen,
@@ -90,7 +93,9 @@ type RoomEventPayload =
   | { type: "chat-update"; message: ChatMessage }
   | { type: "chat-delete"; id: string }
   | { type: "hand"; identity: string; name: string | null; raised: boolean }
-  | { type: "notice"; text: string };
+  | { type: "notice"; text: string }
+  | { type: "poll"; poll: RoomPoll }
+  | { type: "grant"; identity: string; name: string; speak: boolean; share: boolean; by: string };
 
 const decoder = new TextDecoder();
 
@@ -255,6 +260,11 @@ export function RoomExperience({
   }, [participants.length, readyDismissed, dismissReady]);
   const speakers = useSpeakingParticipants();
   const { localParticipant, isMicrophoneEnabled, isCameraEnabled, isScreenShareEnabled, microphoneTrack } = useLocalParticipant();
+  // Live SFU permissions: a host granting or withdrawing a right applies at once,
+  // without a reconnect. Before the first update, the server status decides.
+  const livePermissions = useLocalParticipantPermissions();
+  const canPublishNow = livePermissions ? livePermissions.canPublish : status.canPublish;
+  const liveSources = livePermissions?.canPublishSources ?? [];
   const { quality } = useConnectionQualityIndicator({ participant: localParticipant });
   const { mergedProps: startAudioProps, canPlayAudio } = useStartAudio({ room, props: {} });
   const tracks = useTracks(
@@ -286,6 +296,12 @@ export function RoomExperience({
   const micOnRef = useRef(isMicrophoneEnabled);
   micOnRef.current = isMicrophoneEnabled;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [polls, setPolls] = useState<RoomPoll[]>([]);
+  const onPoll = useCallback((poll: RoomPoll) => setPolls((list) => mergePoll(list, poll)), []);
+  const pollsRef = useRef(polls);
+  pollsRef.current = polls;
+  // My last known grant, to tell "granted" from "withdrawn" in the toast.
+  const myGrant = useRef<RoomGrant>(status.myGrant ?? { speak: false, share: false });
   const [hands, setHands] = useState<Map<string, RaisedHand>>(new Map());
   const [chatEnabled, setChatEnabled] = useState(status.chatEnabled ?? true);
   const [unread, setUnread] = useState(0);
@@ -305,7 +321,7 @@ export function RoomExperience({
   );
 
   useMutedSpeechHint(
-    status.canPublish ? (microphoneTrack?.track as LocalAudioTrack | undefined) : undefined,
+    canPublishNow ? (microphoneTrack?.track as LocalAudioTrack | undefined) : undefined,
     !isMicrophoneEnabled,
     () => notify("يبدو أنك تتحدث والميكروفون مكتوم. اضغط زر الميكروفون أو Ctrl+D، أو اضغط مطولاً على المسافة للتحدث.", "warn"),
   );
@@ -317,14 +333,14 @@ export function RoomExperience({
     const timer = setTimeout(() => {
       suggested.current = true;
       notify(
-        status.canPublish
+        canPublishNow
           ? "الاتصال ضعيف منذ مدة. من «الإعدادات» اختر دقة كاميرا «موفّرة» أو «توفير البيانات» في الاستقبال."
           : "الاتصال ضعيف منذ مدة. من «الإعدادات ← الاستقبال» اختر «توفير البيانات» أو «صوت فقط».",
         "warn",
       );
     }, 15_000);
     return () => clearTimeout(timer);
-  }, [quality, prefs.receiveMode, status.canPublish, notify]);
+  }, [quality, prefs.receiveMode, canPublishNow, notify]);
 
   async function switchAudioProfile(profile: AudioProfile) {
     updatePrefs({ audioProfile: profile });
@@ -369,6 +385,19 @@ export function RoomExperience({
     };
   }, [api, state]);
 
+  // Polls once per connection (and after a reconnect), like the chat history.
+  useEffect(() => {
+    if (state !== "connected") return;
+    let active = true;
+    api
+      .polls()
+      .then((list) => active && setPolls(list))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [api, state]);
+
   // Server-originated events (the server authorized and persisted them first).
   useDataChannel("etra.room", (packet) => {
     if (packet.from && packet.from.identity) return; // only the server may emit these
@@ -403,6 +432,25 @@ export function RoomExperience({
       case "notice":
         notify(event.text);
         if (status.canManage && api.kind === "MEETING") void api.status().then(onStatus).catch(() => undefined);
+        break;
+      case "poll": {
+        const known = pollsRef.current.some((p) => p.id === event.poll.id);
+        onPoll(event.poll);
+        if (!known && event.poll.status === "OPEN" && !status.canManage) {
+          notify(`تصويت جديد: ${event.poll.question} — صوّت من المحادثة`);
+          if (panelRef.current !== "chat") setUnread((n) => n + 1);
+        }
+        break;
+      }
+      case "grant":
+        if (event.identity === localParticipant.identity) {
+          const before = myGrant.current;
+          myGrant.current = { speak: event.speak, share: event.share };
+          if (event.share && !before.share) notify("سمح لك المضيف بمشاركة الشاشة. زر المشاركة في شريط الأدوات.");
+          else if (event.speak && !before.speak) notify("سمح لك المضيف بالتحدث. شغّل الميكروفون أو الكاميرا من شريط الأدوات.");
+          else if (!event.share && before.share && event.speak) notify("أوقف المضيف مشاركة الشاشة لك.", "warn");
+          else if (!event.speak && !event.share) notify("أعادك المضيف مستمعاً. توقف الميكروفون والكاميرا والمشاركة.", "warn");
+        }
         break;
     }
   });
@@ -500,7 +548,7 @@ export function RoomExperience({
     };
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (status.canPublish && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+      if (canPublishNow && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
         if (event.code === "KeyD" || event.code === "KeyE") {
           event.preventDefault();
           if (!event.repeat) void toggleRef.current(event.code === "KeyD" ? "mic" : "cam");
@@ -514,7 +562,7 @@ export function RoomExperience({
         else if (focus && !fullscreen) setFocus(false);
         return;
       }
-      if (event.code === "Space" && status.canPublish && !isInteractive(target)) {
+      if (event.code === "Space" && canPublishNow && !isInteractive(target)) {
         event.preventDefault();
         if (event.repeat || pushToTalk.current || micOnRef.current) return;
         pushToTalk.current = true;
@@ -537,7 +585,7 @@ export function RoomExperience({
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", release);
     };
-  }, [menu, focus, fullscreen, room, status.canPublish, notify]);
+  }, [menu, focus, fullscreen, room, canPublishNow, notify]);
 
   const cameras = useMemo(
     () =>
@@ -545,9 +593,9 @@ export function RoomExperience({
         (ref) =>
           ref.source === Track.Source.Camera &&
           // Subscribe-only viewers (students) never get placeholder tiles.
-          (ref.participant.isLocal ? status.canPublish : ref.participant.permissions?.canPublish === true || !!ref.publication),
+          (ref.participant.isLocal ? canPublishNow : ref.participant.permissions?.canPublish === true || !!ref.publication),
       ),
-    [tracks, status.canPublish],
+    [tracks, canPublishNow],
   );
   const screens = useMemo(() => tracks.filter((ref) => ref.source === Track.Source.ScreenShare && ref.publication), [tracks]);
 
@@ -560,10 +608,15 @@ export function RoomExperience({
         return remote.isSubscribed && remote.track && !remote.isMuted && remote.track.streamState !== Track.StreamState.Paused;
       }),
   );
-  const view = connectionView({ state, quality, expectingMedia: !status.canPublish && remotePublishing, mediaArriving });
+  const view = connectionView({ state, quality, expectingMedia: !canPublishNow && remotePublishing, mediaArriving });
   const raised = hands.has(localParticipant.identity);
   const support = mediaSupport();
-  const canShare = status.canPublish && support.screenShare && (status.myRole !== "guest") && (status.kind === "CLASSROOM" || status.myRole !== "participant" || status.participantsCanShare);
+  // The server lists sources explicitly, so "may share" is simply whether it is listed.
+  const mayShare = livePermissions
+    ? liveSources.length === 0 || liveSources.includes(SOURCE_SCREEN_SHARE)
+    : !!status.myGrant?.share ||
+      (status.myRole !== "guest" && status.myRole !== "student" && (status.kind === "CLASSROOM" || status.myRole !== "participant" || !!status.participantsCanShare));
+  const canShare = canPublishNow && support.screenShare && mayShare;
   const host = participants.find((p) => p.attributes?.role === "host");
 
   async function toggle(kind: "mic" | "cam" | "screen") {
@@ -675,7 +728,7 @@ export function RoomExperience({
             {panel === "people" ? (
               <ParticipantsPanel api={api} status={status} hands={hands} notify={notify} onStatus={onStatus} roomPath={roomPath} />
             ) : (
-              <ChatPanel api={api} status={status} messages={messages} chatEnabled={chatEnabled} notify={notify} onChatEnabled={setChatEnabled} myIdentity={status.myIdentity} />
+              <ChatPanel api={api} status={status} messages={messages} chatEnabled={chatEnabled} notify={notify} onChatEnabled={setChatEnabled} myIdentity={status.myIdentity} polls={polls} onPoll={onPoll} />
             )}
           </aside>
         ) : null}
@@ -683,7 +736,7 @@ export function RoomExperience({
 
       <nav className="room-toolbar" aria-label="أدوات الغرفة">
         <div className="room-toolbar__group">
-          {status.canPublish ? (
+          {canPublishNow ? (
             <>
               <ToolButton label={isMicrophoneEnabled ? "كتم الميكروفون" : "تشغيل الميكروفون"} off={!isMicrophoneEnabled} pressed={isMicrophoneEnabled} onClick={() => void toggle("mic")}>
                 {isMicrophoneEnabled ? <Mic size={20} aria-hidden /> : <MicOff size={20} aria-hidden />}
@@ -760,7 +813,7 @@ export function RoomExperience({
             {menu === "settings" ? (
               <div className="room-popover--anchor">
                 <RoomSettings
-                  canPublish={status.canPublish}
+                  canPublish={canPublishNow}
                   prefs={prefs}
                   busy={switching}
                   onAudioProfile={(profile) => void switchAudioProfile(profile)}

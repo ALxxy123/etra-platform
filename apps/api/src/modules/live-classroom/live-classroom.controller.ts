@@ -18,6 +18,9 @@ import { LiveRoomActivityService } from "./live-room-activity.service";
 import {
   ChatMessageDto,
   ChatPolicyDto,
+  CreatePollDto,
+  GrantDto,
+  VotePollDto,
   HandDto,
   MuteDto,
   ParticipantActionDto,
@@ -139,6 +142,47 @@ export class LiveClassroomController {
     @Param("messageId", ParseUUIDPipe) messageId: string,
   ) {
     return this.activity.markAnswered(await this.classrooms.actor(user, id), messageId);
+  }
+
+  /** Host grants a student speaking and/or screen sharing, live. */
+  @Post(":id/participants/permissions")
+  @Roles("ADMIN", "MENTOR")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  grant(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body() dto: GrantDto) {
+    return this.classrooms.grant(user, id, dto);
+  }
+
+  @Get(":id/polls")
+  @Header("Cache-Control", "no-store")
+  async polls(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string) {
+    return this.activity.polls(await this.classrooms.actor(user, id));
+  }
+
+  @Post(":id/polls")
+  @Roles("ADMIN", "MENTOR")
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async createPoll(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body() dto: CreatePollDto) {
+    return this.activity.createPoll(await this.classrooms.actor(user, id), dto);
+  }
+
+  @Post(":id/polls/:pollId/vote")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async vote(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("pollId", ParseUUIDPipe) pollId: string,
+    @Body() dto: VotePollDto,
+  ) {
+    return this.activity.vote(await this.classrooms.actor(user, id), pollId, dto.option);
+  }
+
+  @Post(":id/polls/:pollId/close")
+  @Roles("ADMIN", "MENTOR")
+  @HttpCode(200)
+  async closePoll(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Param("pollId", ParseUUIDPipe) pollId: string) {
+    return this.activity.closePoll(await this.classrooms.actor(user, id), pollId);
   }
 
   @Post(":id/hand")

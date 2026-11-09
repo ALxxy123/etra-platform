@@ -10,6 +10,8 @@ export type RoomStatus = {
   kind: "CLASSROOM" | "MEETING";
   /** How you will appear in the room: your current platform name and photo. */
   me?: { name: string; avatarUrl: string | null };
+  /** What the host granted you beyond your role (speak / share screen). */
+  myGrant?: RoomGrant;
   id?: string;
   title: string;
   description?: string | null;
@@ -90,6 +92,23 @@ export type ChatMessage = {
 };
 
 export type RaisedHand = { identity: string; name: string; raisedAt: string };
+
+export type RoomGrant = { speak: boolean; share: boolean };
+
+/** A host-run poll. Only aggregate counts exist on the client — never who voted for what. */
+export type RoomPoll = {
+  id: string;
+  question: string;
+  options: string[];
+  status: "OPEN" | "CLOSED";
+  createdByName: string;
+  createdAt: string;
+  closedAt: string | null;
+  counts: number[];
+  total: number;
+  /** Present on responses for the current viewer; absent on room broadcasts. */
+  myVote?: number | null;
+};
 export type ChatState = { chatEnabled: boolean; messages: ChatMessage[]; hands: RaisedHand[] };
 
 export type Availability = { enabled: boolean; meetings: boolean; admin: boolean };

@@ -72,23 +72,30 @@ describe("Media policy", () => {
       audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       publishDefaults: { simulcast: true, dtx: true, red: true },
     });
-    expect(ROOM_OPTIONS.publishDefaults?.screenShareEncoding?.maxBitrate).toBe(2_500_000);
+    expect(ROOM_OPTIONS.publishDefaults?.screenShareEncoding?.maxBitrate).toBe(4_000_000);
     // A low screen-share layer made adaptive stream serve 5 fps to normal stages (measured).
     expect(ROOM_OPTIONS.publishDefaults?.screenShareSimulcastLayers).toBeUndefined();
   });
   it("prioritizes readable text for screen sharing and only shares audio when chosen", () => {
-    expect(screenShareCapture(false)).toMatchObject({ audio: false, contentHint: "detail", systemAudio: "exclude", selfBrowserSurface: "exclude" });
+    expect(screenShareCapture(false)).toMatchObject({ audio: false, contentHint: "text", systemAudio: "exclude", selfBrowserSurface: "exclude" });
     expect(screenShareCapture(true)).toMatchObject({ audio: true, systemAudio: "include" });
     expect(SCREEN_SHARE_PUBLISH.degradationPreference).toBe("maintain-resolution");
   });
 });
 
 describe("Screen share modes", () => {
-  it("text mode sends one full 1080p layer (no hidden 960×540 layer for normal stages)", () => {
-    expect(screenShareCapture(false, "detail")).toMatchObject({ contentHint: "detail", resolution: { width: 1920, height: 1080, frameRate: 15 } });
+  it("text mode captures up to 1440p and sends one full layer (no hidden 960×540 layer for normal stages)", () => {
+    expect(screenShareCapture(false, "detail")).toMatchObject({ contentHint: "text", resolution: { width: 2560, height: 1440, frameRate: 15 } });
     expect(screenSharePublish("detail")).toMatchObject({ simulcast: false, degradationPreference: "maintain-resolution" });
-    expect(screenSharePublish("detail").screenShareEncoding?.maxBitrate).toBe(2_500_000);
+    expect(screenSharePublish("detail").screenShareEncoding?.maxBitrate).toBe(4_000_000);
     expect(screenSharePublish("detail").screenShareSimulcastLayers).toBeUndefined();
+  });
+  it("text mode encodes VP9 with a single spatial layer and a VP8 backup for any viewer that needs it", () => {
+    const publish = screenSharePublish("detail");
+    expect(publish.videoCodec).toBe("vp9");
+    // L1T3: one full-resolution layer; a weak viewer drops frames, never sharpness.
+    expect(publish.scalabilityMode).toBe("L1T3");
+    expect(publish.backupCodec).toMatchObject({ codec: "vp8" });
   });
   it("motion mode favours smoothness for videos and keeps a fallback layer", () => {
     expect(screenShareCapture(true, "motion")).toMatchObject({ contentHint: "motion", resolution: { width: 1280, height: 720, frameRate: 30 } });

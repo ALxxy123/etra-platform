@@ -2581,6 +2581,54 @@ model LiveRoomHand {
   @@map("live_room_hands")
 }
 
+/// Host-run polls in a live room. Voters are never exposed: only counts.
+model LiveRoomPoll {
+  id            String             @id @default(uuid()) @db.Uuid
+  /// CLASSROOM | MEETING
+  roomKind      String             @db.VarChar(16)
+  roomRef       String             @db.Uuid
+  question      String             @db.VarChar(200)
+  options       String[]
+  createdByKey  String             @db.VarChar(80)
+  createdByName String             @db.VarChar(80)
+  /// OPEN | CLOSED
+  status        String             @default("OPEN") @db.VarChar(8)
+  createdAt     DateTime           @default(now())
+  closedAt      DateTime?
+  votes         LiveRoomPollVote[]
+
+  @@index([roomKind, roomRef, createdAt])
+  @@map("live_room_polls")
+}
+
+/// One vote per participant per poll; changeable while the poll is open.
+model LiveRoomPollVote {
+  pollId    String       @db.Uuid
+  voterKey  String       @db.VarChar(80)
+  option    Int
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  poll      LiveRoomPoll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+
+  @@id([pollId, voterKey])
+  @@map("live_room_poll_votes")
+}
+
+/// Publishing a host granted beyond a participant's role (speak, share screen).
+/// Survives room rotation; cleared when the room ends.
+model LiveRoomGrant {
+  roomKind    String   @db.VarChar(16)
+  roomRef     String   @db.Uuid
+  identity    String   @db.VarChar(80)
+  speak       Boolean  @default(false)
+  share       Boolean  @default(false)
+  grantedById String?  @db.Uuid
+  updatedAt   DateTime @updatedAt
+
+  @@id([roomKind, roomRef, identity])
+  @@map("live_room_grants")
+}
+
 /// SFU-observed participant sessions plus the latest client-reported quality sample.
 model LiveRoomPresence {
   id               String    @id @default(uuid()) @db.Uuid

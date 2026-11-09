@@ -13,7 +13,7 @@ import { ConfigService } from "@nestjs/config";
 import type { AuthUser } from "@etra/types";
 import type { LiveMeeting, LiveMeetingParticipant, Prisma } from "@prisma/client";
 import { PrismaService } from "../../database/prisma/prisma.service";
-import { CLASSROOM_TOKEN_TTL, LivekitService, type PublishScope } from "./livekit.service";
+import { CLASSROOM_TOKEN_TTL, LivekitService, effectiveSources, type PublishScope } from "./livekit.service";
 import { LiveHealthService } from "./live-health.service";
 import { LiveRoomActivityService, type RoomActor } from "./live-room-activity.service";
 import { LiveClassroomService, assertRoomCapacity, lockedRoom } from "./live-classroom.service";
@@ -167,9 +167,11 @@ export class LiveMeetingService {
       principal.type === "user"
         ? await this.profile(principal.user)
         : { name: seat?.guestName ?? "ضيف", avatarUrl: null };
+    const myGrant = await this.activity.grantFor(this.prisma, "MEETING", id, this.identity(principal, seat));
     const base = {
       kind: "MEETING" as const,
       me,
+      myGrant: myGrant ?? { speak: false, share: false },
       id: meeting.id,
       title: meeting.title,
       description: meeting.description,
@@ -179,7 +181,7 @@ export class LiveMeetingService {
       state: this.state(meeting),
       endReason: meeting.endReason,
       canManage: manager,
-      canPublish: this.scope(meeting, role) !== "none",
+      canPublish: effectiveSources(this.scope(meeting, role), myGrant).length > 0,
       myRole: role,
       myIdentity: this.identity(principal, seat),
       myStatus: manager ? "ADMITTED" : (seat?.status ?? "INVITED"),
@@ -788,6 +790,47 @@ export class LiveMeetingService {
     return { removed: identity };
   }
 
+  /**
+   * Host/co-host grants a participant or guest the right to speak and/or share
+   * the screen, live — beyond what the meeting's policy gives everyone.
+   */
+  async grant(user: AuthUser, id: string, dto: { identity: string; speak?: boolean; share?: boolean }) {
+    return this.locked(id, async (tx) => {
+      const { meeting, role: myRole } = await this.resolve({ type: "user", user }, id, tx);
+      const running = await this.running(user, id, tx);
+      const user_ = /^etra-([0-9a-f-]{36})$/i.exec(dto.identity)?.[1];
+      const guest = /^guest-([0-9a-f-]{36})$/i.exec(dto.identity)?.[1];
+      if (user_ && user_ === meeting.hostId) throw new BadRequestException("المضيف يملك كل الصلاحيات أصلاً");
+      const seat = user_
+        ? await tx.liveMeetingParticipant.findUnique({ where: { meetingId_userId: { meetingId: id, userId: user_ } }, include: { user: { select: { fullName: true } } } })
+        : guest
+          ? await tx.liveMeetingParticipant.findFirst({ where: { id: guest, meetingId: id }, include: { user: { select: { fullName: true } } } })
+          : null;
+      if (!seat) throw new NotFoundException("المشارك غير موجود في هذا الاجتماع");
+      if (!ENTERABLE.has(seat.status)) throw new ConflictException("المشارك لم يُقبل في الاجتماع بعد");
+      if (seat.role === "HOST" || seat.role === "COHOST" || seat.role === "MODERATOR" || seat.userId === meeting.hostId)
+        throw new BadRequestException("المضيف ومن يدير الاجتماع يملكون الصلاحيات أصلاً");
+      const targetRole: RoomRole = seat.role === "GUEST" ? "guest" : "participant";
+      const actor: RoomActor = {
+        kind: "MEETING",
+        ref: id,
+        roomName: running.roomName,
+        identity: userIdentity(user.id),
+        name: user.fullName,
+        role: myRole,
+        userId: user.id,
+        canManage: true,
+        chatEnabled: meeting.chatEnabled,
+      };
+      return this.activity.setGrant(
+        tx,
+        actor,
+        { identity: dto.identity, name: seat.user?.fullName ?? seat.guestName ?? "ضيف", scope: this.scope(meeting, targetRole) },
+        { ...(dto.speak !== undefined ? { speak: dto.speak } : {}), ...(dto.share !== undefined ? { share: dto.share } : {}) },
+      );
+    });
+  }
+
   async mute(user: AuthUser, id: string, identity: string, trackSid: string) {
     await this.locked(id, async (tx) => {
       const meeting = await this.running(user, id, tx);
@@ -832,6 +875,7 @@ export class LiveMeetingService {
       if (ttl < 1) throw new ConflictException("انتهى وقت الاجتماع");
       const scope = this.scope(meeting, role);
       const identity = principal.type === "user" ? userIdentity(principal.user.id) : guestIdentity(seat!.id);
+      const grant = await this.activity.grantFor(tx, "MEETING", id, identity);
       // Guests have no ETRA account: their typed name, and never a photo.
       const profile =
         principal.type === "user"
@@ -843,6 +887,7 @@ export class LiveMeetingService {
         identity,
         name,
         scope,
+        grant,
         attributes: { role, kind: "meeting", ...profileAttributes(profile) },
         maxParticipants: meeting.maxParticipants,
         ttl,
@@ -855,7 +900,7 @@ export class LiveMeetingService {
         await this.activity.audit(tx, { kind: "MEETING", ref: id, actorId: seat!.userId, actorRole: "ADMIN", action: "ADMIN_JOINED" });
         await this.activity.notice(meeting.roomName, `انضم ${name} من إدارة إترا إلى الاجتماع.`);
       }
-      return { ...result, roomName: meeting.roomName, canPublish: scope !== "none", role };
+      return { ...result, roomName: meeting.roomName, canPublish: result.sources.length > 0, role };
     });
   }
 
@@ -888,6 +933,7 @@ export class LiveMeetingService {
           await this.activity.audit(tx, { kind: "MEETING", ref: meeting.id, action: "ROOM_ENDED_BY_SYSTEM", detail: "SCHEDULE" });
           return;
         }
+        const grants = await this.activity.grants(tx, "MEETING", meeting.id);
         const seats = await tx.liveMeetingParticipant.findMany({
           where: { meetingId: meeting.id },
           include: { user: { select: { id: true, role: true, status: true, deletedAt: true } } },
@@ -910,7 +956,8 @@ export class LiveMeetingService {
           }
           const role: RoomRole =
             seat.role === "HOST" ? "host" : seat.role === "COHOST" ? "cohost" : seat.role === "MODERATOR" ? "moderator" : seat.role === "GUEST" ? "guest" : "participant";
-          permissions.set(identity, this.scope(meeting, role) !== "none");
+          // Policy default widened by any live grant: what the SFU must show.
+          permissions.set(identity, effectiveSources(this.scope(meeting, role), grants.get(identity)).length > 0);
           roles.set(identity, role);
         }
         const participants = await this.livekit.participants(meeting.roomName);

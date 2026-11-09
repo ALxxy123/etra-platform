@@ -1,0 +1,182 @@
+/* Live room polls (1.70.0). Dark room palette. */
+.room-polls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.room-polls__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.room-polls__past summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  color: var(--room-muted, #a9a3bd);
+}
+.room-polls__past[open] summary {
+  margin-bottom: 8px;
+}
+.room-poll {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--room-surface-2, #1f1b2b);
+  border: 1px solid var(--room-line, rgba(255, 255, 255, 0.08));
+}
+.room-poll--open {
+  border-color: rgba(143, 124, 242, 0.45);
+  box-shadow: 0 0 0 1px rgba(143, 124, 242, 0.15) inset;
+}
+.room-poll__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.room-poll__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(143, 124, 242, 0.16);
+  color: var(--room-brand, #8f7cf2);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+.room-poll--closed .room-poll__badge {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--room-muted, #a9a3bd);
+}
+.room-poll__question {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.room-poll__options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.room-poll__option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--room-line, rgba(255, 255, 255, 0.1));
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--room-text, #f3f1fa);
+  font: inherit;
+  font-size: 0.86rem;
+  text-align: start;
+  cursor: pointer;
+  overflow: hidden;
+}
+.room-poll__option:hover:not(:disabled) {
+  border-color: rgba(143, 124, 242, 0.5);
+}
+.room-poll__option:disabled {
+  cursor: default;
+}
+.room-poll__option:focus-visible {
+  outline: 2px solid var(--room-brand, #8f7cf2);
+  outline-offset: 2px;
+}
+.room-poll__option--mine {
+  border-color: var(--room-brand, #8f7cf2);
+}
+.room-poll__option--winner {
+  border-color: rgba(52, 211, 153, 0.6);
+}
+.room-poll__bar {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  background: rgba(143, 124, 242, 0.22);
+  transition: width 0.35s ease;
+}
+.room-poll__option--winner .room-poll__bar {
+  background: rgba(52, 211, 153, 0.2);
+}
+.room-poll__label,
+.room-poll__share {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.room-poll__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.room-poll__share {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.room-poll__dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--room-muted, #a9a3bd);
+  flex-shrink: 0;
+}
+.room-poll__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.76rem;
+}
+.room-poll-composer .room-field input,
+.room-poll-composer__row input {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--room-line, rgba(255, 255, 255, 0.12));
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--room-text, #f3f1fa);
+  font: inherit;
+}
+.room-poll-composer__options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.room-poll-composer__row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.room-poll-composer__quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-poll__bar {
+    transition: none;
+  }
+}
+
+/* Grant toggles in the participants panel: "on" = the right is active. */
+.room-chip--on {
+  border-color: rgba(52, 211, 153, 0.55);
+  color: #6ee7b7;
+}
