@@ -13,6 +13,7 @@ import { pendingForMentorWhere } from "../assignments/mentor-review-scope";
 import { activeEnrollmentWhere } from "../enrollments/enrollment-active";
 import { USERS_REPOSITORY, type IUsersRepository } from "./users.repository";
 import { DiscordAccessService } from "../discord/discord-access.service";
+import { isMissingTotpTable } from "../auth/totp.service";
 
 /** يحذف الحقول الحساسة قبل إرجاع المستخدم للعميل */
 export type SafeUser = Omit<User, "passwordHash">;
@@ -55,16 +56,22 @@ export class UsersService {
     const staffIds = items
       .filter((user) => user.role === "ADMIN" || user.role === "FINANCE")
       .map((user) => user.id);
-    const withTotp = staffIds.length
-      ? new Set(
-          (
-            await this.prisma.userTotp.findMany({
-              where: { userId: { in: staffIds }, enabledAt: { not: null } },
-              select: { userId: true },
-            })
-          ).map((row) => row.userId),
-        )
-      : new Set<string>();
+    // الهجرة يدوية وقد تتأخر عن النشر: بلا جدول لا أحد مفعّل، والقائمة تبقى تعمل.
+    const withTotp = new Set<string>(
+      staffIds.length
+        ? (
+            await this.prisma.userTotp
+              .findMany({
+                where: { userId: { in: staffIds }, enabledAt: { not: null } },
+                select: { userId: true },
+              })
+              .catch((error: unknown) => {
+                if (isMissingTotpTable(error)) return [];
+                throw error;
+              })
+          ).map((row) => row.userId)
+        : [],
+    );
     return {
       items: items.map((user) => ({
         ...toSafeUser(user),

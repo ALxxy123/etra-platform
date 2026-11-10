@@ -10,7 +10,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { UserTotp } from '@prisma/client';
+import { Prisma, type UserTotp } from '@prisma/client';
 import * as QRCode from 'qrcode';
 import { BRAND } from '@etra/constants';
 import { PrismaService } from '../../database/prisma/prisma.service';
@@ -45,6 +45,21 @@ export interface TotpSetup {
 const INVALID_CODE = 'الرمز غير صحيح';
 
 /**
+ * جدول `user_totp` غير موجود بعد (P2021): الكود نُشر قبل تشغيل هجرته.
+ *
+ * هجرة الإنتاج خطوة يدوية منفصلة عن النشر، وهذا السؤال يُطرح عند **كل**
+ * تسجيل دخول؛ فرميُ الخطأ هنا يُسقط دخول المنصة كلها بسبب ميزة لم يفعّلها
+ * أحد. والجواب «لا» صحيحٌ لا متساهل: بلا جدول لا يوجد حساب مفعّل أصلاً.
+ * أي خطأ آخر (انقطاع القاعدة مثلاً) يُرمى كما هو — لا يُفتح الباب بالشك.
+ */
+export function isMissingTotpTable(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2021'
+  );
+}
+
+/**
  * التحقق بخطوتين بتطبيق مصادقة.
  *
  * مستقلّ عن البريد عمداً: رمز البريد يقفل الحساب متى تعطّل المزوّد (ولهذا
@@ -62,11 +77,19 @@ export class TotpService {
 
   /** هل يلزم هذا الحسابَ رمزُ التطبيق عند الدخول؟ */
   async isEnabled(userId: string): Promise<boolean> {
-    const row = await this.prisma.userTotp.findUnique({
-      where: { userId },
-      select: { enabledAt: true },
-    });
-    return Boolean(row?.enabledAt);
+    try {
+      const row = await this.prisma.userTotp.findUnique({
+        where: { userId },
+        select: { enabledAt: true },
+      });
+      return Boolean(row?.enabledAt);
+    } catch (error) {
+      if (!isMissingTotpTable(error)) throw error;
+      this.logger.error(
+        'جدول user_totp غير موجود — شغّل هجرة 20261110000100_user_totp. التحقق بخطوتين معطّل حتى ذلك.',
+      );
+      return false;
+    }
   }
 
   async status(userId: string): Promise<TotpStatus> {

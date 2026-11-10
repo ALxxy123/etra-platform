@@ -355,3 +355,28 @@ describe('TotpService', () => {
     ).resolves.toBeUndefined();
   });
 });
+
+describe('TotpService قبل تشغيل الهجرة', () => {
+  const config = { get: () => undefined, getOrThrow: () => 'unit-test-access-secret-0123456789' };
+
+  it('جدول غير موجود (P2021) = لا أحد مفعّل، فلا يسقط تسجيل الدخول', async () => {
+    const { Prisma } = await import('@prisma/client');
+    const missing = new Prisma.PrismaClientKnownRequestError(
+      'The table `public.user_totp` does not exist in the current database.',
+      { code: 'P2021', clientVersion: 'test' },
+    );
+    const prisma = { userTotp: { findUnique: vi.fn().mockRejectedValue(missing) } };
+    const service = new TotpService(prisma as never, config as never);
+
+    await expect(service.isEnabled(USER.id)).resolves.toBe(false);
+  });
+
+  it('أي خطأ آخر في القاعدة يُرمى — لا يُفتح الباب بالشك', async () => {
+    const prisma = {
+      userTotp: { findUnique: vi.fn().mockRejectedValue(new Error('connection lost')) },
+    };
+    const service = new TotpService(prisma as never, config as never);
+
+    await expect(service.isEnabled(USER.id)).rejects.toThrow('connection lost');
+  });
+});
