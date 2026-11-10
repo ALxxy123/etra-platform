@@ -267,6 +267,28 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
     expect((await wallet.reconcile(buyer.id)).passed).toBe(true);
   });
 
+  it('sends only SAR 60.99 to the gateway for a SAR 85.99 checkout with SAR 25 wallet credit', async () => {
+    await flags({ mixedSpendEnabled: true, providerFinalityVerified: true });
+    const [buyer, camp] = await Promise.all([user(), course()]);
+    await prisma.course.update({ where: { id: camp.id }, data: { price: '85.99' } });
+    await grant(buyer.id, '2500');
+
+    const { funding } = await payments.quote(buyer.id, { courseId: camp.id, useWallet: true });
+    expect(funding).toMatchObject({ eligible: true, totalMinor: '8599', walletMinor: '2500', externalMinor: '6099' });
+
+    const { payment } = await payments.createCoursePayment(buyer.id, {
+      courseId: camp.id,
+      useWallet: true,
+      expectedTotalMinor: '8599',
+      expectedWalletMinor: '2500',
+    }, null, `wallet-${randomUUID()}`);
+
+    expect(createAtGateway).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ amount: 60.99 }));
+    expect(await balance(buyer.id)).toMatchObject({ availableMinor: '0', reservedMinor: '2500' });
+    await paidWebhook(payment);
+    expect(await balance(buyer.id)).toMatchObject({ reservedMinor: '0', totalSpentMinor: '2500' });
+  });
+
   it('uses as much wallet balance as the card minimum allows and rejects an outdated split', async () => {
     await flags({ mixedSpendEnabled: true, providerFinalityVerified: true });
     const [buyer, camp] = await Promise.all([user(), course()]);
