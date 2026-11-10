@@ -46,6 +46,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
       const user = readBackendUser();
       // الزائر المجهول لا يُعاد ضبطه عند كل تحميل، وإلا انقطع قمعه
       if ((user?.id ?? null) === identified) return;
+      // تبديل الحساب من دون تسجيل خروج وسيط يحتاج هوية مجهولة جديدة؛ وإلا
+      // قد تُنسب الأحداث اللاحقة إلى الشخص السابق قبل أن يدمجها PostHog.
+      if (identified && user?.id) {
+        identifyForMonitoring(null);
+        identifyUser(null);
+      }
       identified = user?.id ?? null;
       identifyForMonitoring(user);
       identifyUser(user);
