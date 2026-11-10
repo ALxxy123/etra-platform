@@ -1,19 +1,28 @@
 /**
  * قياس التحويل: زيارة ← تسجيل ← بدء دفع ← شراء.
  *
- * بلا `NEXT_PUBLIC_POSTHOG_KEY` لا يُرسل شيء — الواجهة تعمل كما هي.
- * المفتاح يُقرأ **وقت البناء** (التصدير ثابت)، فاضبطه في بيئة
+ * بلا `NEXT_PUBLIC_POSTHOG_KEY` لا تُحمَّل المكتبة ولا يُرسل شيء — الواجهة
+ * تعمل كما هي. المفتاح يُقرأ **وقت البناء** (التصدير ثابت)، فاضبطه في بيئة
  * البناء على CranL لا في وقت التشغيل.
  */
 import { sanitizeAnalyticsEvent, sanitizeAnalyticsProperties, sanitizeAnalyticsUrl } from './analyticsPrivacy';
 
 const key = process.env.NEXT_PUBLIC_POSTHOG_KEY?.trim();
-const host = process.env.NEXT_PUBLIC_POSTHOG_HOST?.trim();
+const host = process.env.NEXT_PUBLIC_POSTHOG_HOST?.trim() || 'https://eu.i.posthog.com';
 
-export const analyticsEnabled = Boolean(key && host);
+export const analyticsEnabled = Boolean(key);
 
 type PostHogClient = typeof import('posthog-js').default;
 
+/*
+ * المكتبة (~٦٥KB مضغوطة) لا تدخل الحزمة الأولى: تُجلب بـ`import()` عند أول
+ * تهيئة فقط، ولا تُجلب أبداً بلا مفتاح. كانت مستورَدة استيراداً ثابتاً فتُحمَّل
+ * وتُحلَّل في كل زيارة حتى والتحليلات معطّلة (لا مفتاح في بناء الإنتاج) — وهي
+ * من أكبر مكوّنات «JavaScript غير مستخدَم» في تقرير الأداء.
+ *
+ * كل نداء لاحق يمرّ عبر `ready` نفسها، فيبقى ترتيب الأحداث كما كُتب: التهيئة
+ * أولاً ثم ما بعدها، بلا قائمة انتظار يدوية.
+ */
 let ready: Promise<PostHogClient> | null = null;
 
 /** التحليلات لا يجوز أن تُسقط الواجهة: فشل جلب الحزمة يُبتلع. */
@@ -22,9 +31,25 @@ function withClient(use: (posthog: PostHogClient) => void): void {
 }
 
 export function initAnalytics(): void {
-  if (!analyticsEnabled || ready || typeof window === 'undefined') return;
+  if (!key || ready || typeof window === 'undefined') return;
 
-  ready = import('posthog-js').then(({ default: posthog }) => posthog);
+  ready = import('posthog-js').then(({ default: posthog }) => {
+    posthog.init(key, {
+      api_host: host,
+      // الموجّه في المتصفح لا يُعيد تحميل الصفحة، فالالتقاط التلقائي يسجّل
+      // زيارة واحدة للجلسة كلها. نرسلها يدوياً عند كل تغيّر مسار.
+      capture_pageview: false,
+      capture_pageleave: true,
+      persistence: 'localStorage+cookie',
+      // لا نلتقط قيم الحقول: نماذجنا فيها بريد وكلمات مرور.
+      mask_all_text: true,
+      mask_all_element_attributes: true,
+      disable_session_recording: true,
+      before_send: sanitizeAnalyticsEvent,
+      autocapture: { dom_event_allowlist: ['click'] },
+    });
+    return posthog;
+  });
   // الرفض يُعالَج عند كل استعمال (`withClient`)؛ هنا يمنع تحذير «unhandled».
   ready.catch(() => undefined);
 }
