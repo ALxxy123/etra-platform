@@ -35,7 +35,13 @@ export function initErrorMonitoring(): void {
     Sentry.init({
       dsn,
       environment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT ?? 'production',
-      release: process.env.NEXT_PUBLIC_SENTRY_RELEASE,
+      // بلا ضبط صريح يُشتقّ من رقم الإصدار المحقون وقت البناء، فيُعرف أيّ
+      // إصدار أدخل الخطأ دون متغيّر يُنسى تحديثه مع كل نشر.
+      release:
+        process.env.NEXT_PUBLIC_SENTRY_RELEASE?.trim() ||
+        (process.env.NEXT_PUBLIC_APP_VERSION
+          ? `etra-web@${process.env.NEXT_PUBLIC_APP_VERSION}`
+          : undefined),
       integrations: [Sentry.browserTracingIntegration()],
       tracesSampleRate: Number(
         process.env.NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE ?? '0.1',

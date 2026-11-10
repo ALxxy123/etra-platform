@@ -10,6 +10,8 @@
  */
 import 'dotenv/config';
 import * as Sentry from '@sentry/nestjs';
+import { join } from 'node:path';
+import { readBuildInfo } from './common/build-info';
 import { scrubSentryEvent } from './sentry-scrub';
 
 const dsn = process.env.SENTRY_DSN?.trim();
@@ -17,12 +19,19 @@ const dsn = process.env.SENTRY_DSN?.trim();
 /** هل المراقبة فعّالة فعلاً؟ يستعملها المعالج العام لتفادي عمل بلا فائدة. */
 export const sentryEnabled = Boolean(dsn);
 
+function defaultRelease(): string | undefined {
+  const { version } = readBuildInfo(join(__dirname, 'build-info.json'));
+  return version ? `etra-api@${version}` : undefined;
+}
+
 if (dsn) {
   Sentry.init({
     dsn,
     environment:
       process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV ?? 'development',
-    release: process.env.SENTRY_RELEASE,
+    // بلا ضبط صريح يُشتقّ من بصمة البناء (`dist/build-info.json`)، فيُعرف
+    // أيّ إصدار أدخل الخطأ دون متغيّر يُنسى تحديثه مع كل نشر.
+    release: process.env.SENTRY_RELEASE?.trim() || defaultRelease(),
     // ١٠٪ افتراضاً: يكفي لرصد التدهور بلا استهلاك الحصّة المجانية.
     tracesSampleRate: Number(process.env.SENTRY_TRACES_SAMPLE_RATE ?? '0.1'),
     // لا نرسل بيانات المستخدم تلقائياً؛ المعالج العام يُلحق المعرّف فقط.
