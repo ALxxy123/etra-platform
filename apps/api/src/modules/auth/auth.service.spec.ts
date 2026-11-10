@@ -14,6 +14,9 @@ const otpStub = () =>
 /** الافتراضي هنا: لا رمز عند الدخول، حتى تبقى اختبارات كلمة المرور مباشرة. */
 const settingsStub = () => ({ get: vi.fn().mockResolvedValue(false) }) as never;
 /** مُرسِل الأوسمة — يُبثّ إليه عند تفعيل الحساب، ولا يعني هذه الاختبارات. */
+const totpStub = () =>
+  ({ isEnabled: vi.fn().mockResolvedValue(false) }) as never;
+
 const badgesStub = () =>
   ({ dispatch: vi.fn().mockResolvedValue(undefined) }) as never;
 
@@ -49,6 +52,7 @@ describe('AuthService.register', () => {
       otpStub(),
       settingsStub(),
       badgesStub(),
+      totpStub(),
     );
 
     const result = await service.register({
@@ -94,6 +98,7 @@ describe('AuthService — البريد الجامعي لا يصلح بريد ح�
       otpStub(),
       settingsStub(),
       badgesStub(),
+      totpStub(),
     );
     return { service, create };
   };
@@ -166,6 +171,7 @@ describe('AuthService — البريد الجامعي لا يصلح بريد ح�
       otpStub(),
       settingsStub(),
       badgesStub(),
+      totpStub(),
     );
 
     await expect(
@@ -213,6 +219,7 @@ describe('AuthService — البريد الجامعي لا يصلح بريد ح�
       otpStub(),
       settingsStub(),
       badgesStub(),
+      totpStub(),
     );
 
     await expect(
@@ -251,6 +258,7 @@ describe('AuthService.verifyOtp', () => {
         { issue: vi.fn(), verify } as never,
         settingsStub(),
         badgesStub(),
+        totpStub(),
       );
 
       await expect(
@@ -314,6 +322,7 @@ describe('AuthService.loginWithGoogle', () => {
       { issue, verify: vi.fn() } as never,
       { get: vi.fn().mockResolvedValue(requireLoginOtp) } as never,
       badgesStub(),
+      totpStub(),
     );
     return { service, prisma, tokens };
   };
@@ -466,7 +475,7 @@ describe('AuthService.requestPasswordReset', () => {
   it('keeps a programme destination in reset emails but never an external destination', () => {
     const service = new AuthService({} as never, {} as never,
       { get: (key: string) => key === 'WEB_ORIGIN' ? 'https://etra.sa' : undefined } as never,
-      {} as never, otpStub(), settingsStub(), badgesStub());
+      {} as never, otpStub(), settingsStub(), badgesStub(), totpStub());
     expect(new URL(service.passwordResetUrl('token', '/bootcamps/network')).searchParams.get('next')).toBe('/bootcamps/network');
     for (const next of ['//evil.test', '/\\evil.test', 'https://evil.test', '/bootcamps/a?redirect=evil']) {
       expect(new URL(service.passwordResetUrl('token', next)).searchParams.has('next')).toBe(false);
@@ -485,6 +494,7 @@ describe('AuthService.requestPasswordReset', () => {
       otpStub(),
       settingsStub(),
       badgesStub(),
+      totpStub(),
     );
 
     await expect(service.requestPasswordReset('user@etra.sa')).rejects.toBeInstanceOf(
@@ -524,6 +534,7 @@ describe('AuthService.requestPasswordReset', () => {
       otpStub(),
       settingsStub(),
       badgesStub(),
+      totpStub(),
     );
 
     const result = await service.requestPasswordReset('user@example.com');
@@ -566,6 +577,7 @@ describe('AuthService.requestPasswordReset', () => {
       otpStub(),
       settingsStub(),
       badgesStub(),
+      totpStub(),
     );
 
     await service.requestPasswordReset('u@e.com');
@@ -598,6 +610,7 @@ describe('AuthService.requestPasswordReset', () => {
       otpStub(),
       settingsStub(),
       badgesStub(),
+      totpStub(),
     );
 
     await expect(service.requestPasswordReset('u@e.com')).rejects.toBeInstanceOf(

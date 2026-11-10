@@ -56,6 +56,7 @@ import {
 } from '../lib/cartStorage'
 import {
   isOtpChallenge,
+  isTotpChallenge,
   loginToBackend,
   refreshSessionFromCookie,
   registerInBackend,
@@ -63,9 +64,11 @@ import {
   resetPasswordInBackend,
   startGoogleLogin,
   type BackendSession,
+  type LoginOutcome,
   type OtpChallenge,
 } from '../lib/backendData'
 import { OtpForm } from '../components/OtpForm/OtpForm'
+import { TotpForm } from '../components/TotpForm/TotpForm'
 import { EnrollmentContext } from '../components/EnrollmentContext/EnrollmentContext'
 import { authPath, bootcampSlugFromReturnPath, clearAuthIntent, readAuthIntent, safeReturnPath, saveAuthIntent } from '../lib/enrollmentIntent'
 import { BackendError, backendErrorMessage, backendPost } from '../lib/backendClient'
@@ -1281,6 +1284,15 @@ export function RegisterPage() {
             purpose={otpChallenge.purpose}
             emailSent={otpChallenge.emailSent}
             onVerified={(session) => {
+              if (isTotpChallenge(session)) {
+                // حساب جديد لا تطبيق مصادقة عليه عادةً؛ إن وُجد فشاشة الدخول
+                // هي من تعرض الخطوة الثانية (الإثبات في كوكي الخادم).
+                const next = safeReturnPath(nextPath)
+                navigate(
+                  `/login?google=totp${next ? `&next=${encodeURIComponent(next)}` : ''}`,
+                )
+                return
+              }
               saveBackendSession(session)
               clearAuthIntent()
               if (
@@ -1444,6 +1456,8 @@ export function LoginPage() {
   const [formError, setFormError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [otpChallenge, setOtpChallenge] = useState<OtpChallenge | null>(null)
+  /** الخطوة الأولى اجتيزت والحساب عليه تطبيق مصادقة — ننتظر رمزه. */
+  const [totpPending, setTotpPending] = useState(false)
 
   /**
    * العودة من قوقل: الخادم وضع كوكي التجديد فقط، فنستبدله برمز وصول ونحفظ
@@ -1479,6 +1493,12 @@ export function LoginPage() {
       })
       return
     }
+    // قوقل أثبت الهوية والحساب عليه تطبيق مصادقة: الإثبات في كوكي الخادم،
+    // والعنوان لا يحمل إلا هذه الإشارة.
+    if (googleResult === 'totp') {
+      setTotpPending(true)
+      return
+    }
     if (googleResult !== 'ok') return
 
     let cancelled = false
@@ -1504,6 +1524,18 @@ export function LoginPage() {
       cancelled = true
     }
   }, [googleResult, navigate, searchParams, nextPath])
+
+  /** يوزّع نتيجة أي خطوة: تحدٍّ تالٍ، أو جلسة تُنهي الدخول. */
+  const advanceLogin = (result: LoginOutcome) => {
+    if (isOtpChallenge(result)) {
+      setOtpChallenge(result)
+    } else if (isTotpChallenge(result)) {
+      setOtpChallenge(null)
+      setTotpPending(true)
+    } else {
+      completeLogin(result)
+    }
+  }
 
   /** ينهي الدخول: يحفظ الجلسة ويوجّه حسب الدور أو المسار المطلوب. */
   const completeLogin = (session: BackendSession) => {
@@ -1531,13 +1563,8 @@ export function LoginPage() {
     setFormError('')
     setIsSubmitting(true)
     try {
-      const result = await loginToBackend({ email, password })
       // الدخول بخطوتين مفعّل، أو الحساب لم يُفعَّل بعد ⇒ شاشة الرمز
-      if (isOtpChallenge(result)) {
-        setOtpChallenge(result)
-      } else {
-        completeLogin(result)
-      }
+      advanceLogin(await loginToBackend({ email, password }))
     } catch (error) {
       setFormError(
         error instanceof Error
@@ -1554,6 +1581,29 @@ export function LoginPage() {
     : asMentor
       ? 'تسجيل الدخول كمرشد'
       : 'تسجيل الدخول كمتعلم'
+
+  if (totpPending) {
+    return (
+      <div
+        className={`login-page${asMentor ? ' login-page--mentor' : ''}`.trim()}
+      >
+        <div className="login-page__card login-page__card--solo">
+          <div className="login-page__form-col">
+            <h1 className="login-page__title">التحقق بخطوتين</h1>
+            <TotpForm
+              onVerified={completeLogin}
+              onBack={() => {
+                setTotpPending(false)
+                setFormError('')
+                // نُسقط `?google=totp` وإلا أعاد التأثير فتح الشاشة نفسها.
+                navigate(authPath('/login', nextPath), { replace: true })
+              }}
+            />
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   if (otpChallenge) {
     return (
@@ -1572,7 +1622,7 @@ export function LoginPage() {
               email={otpChallenge.email}
               purpose={otpChallenge.purpose}
               emailSent={otpChallenge.emailSent}
-              onVerified={completeLogin}
+              onVerified={advanceLogin}
               onBack={() => setOtpChallenge(null)}
             />
           </div>

@@ -30,6 +30,7 @@ import {
   Send,
   Settings,
   Share2,
+  ShieldCheck,
   Tags,
   TrendingUp,
   Trophy,
@@ -313,6 +314,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
       { to: "/admin/lifecycle", label: "رسائل رحلة المتعلّم", icon: Bell },
       { to: "/admin/announcements", label: "الإعلانات", icon: Megaphone },
       { to: "/admin/settings", label: "إعدادات المنصة", icon: Settings },
+      { to: "/admin/security", label: "أمان الحساب", icon: ShieldCheck },
     ],
   },
 ];
@@ -360,6 +362,7 @@ export const FINANCE_NAV_GROUPS: NavGroup[] = [
         label: "تسجيل تحويل بنكي",
         icon: ReceiptText,
       },
+      { to: "/finance/security", label: "أمان الحساب", icon: ShieldCheck },
     ],
   },
 ];

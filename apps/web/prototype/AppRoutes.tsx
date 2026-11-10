@@ -79,6 +79,7 @@ const AdminStudentDetail = lazyNamed(adminUserDetail, 'AdminStudentDetail')
 const AdminMentorDetail = lazyNamed(adminUserDetail, 'AdminMentorDetail')
 const AdminAmbassadorDetail = lazyNamed(adminUserDetail, 'AdminAmbassadorDetail')
 const AdminPlatformSettings = lazyNamed(() => import('./pages/admin/AdminPlatformSettings'), 'AdminPlatformSettings')
+const AccountSecurityPage = lazyNamed(() => import('./pages/accountSecurity'), 'AccountSecurityPage')
 const AdminTracks = lazyNamed(() => import('./pages/admin/AdminTracks'), 'AdminTracks')
 const AdminBlog = lazyNamed(() => import('./pages/admin/AdminBlog'), 'AdminBlog')
 const AdminBlogEditor = lazyNamed(() => import('./pages/admin/AdminBlog'), 'AdminBlogEditor')
@@ -512,6 +513,7 @@ export function AppRoutes() {
           <Route path="mail" element={<MailWorkspace />} />
           <Route path="support" element={<AdminSupportTickets />} />
           <Route path="settings" element={<AdminPlatformSettings />} />
+          <Route path="security" element={<AccountSecurityPage />} />
           <Route path="tracks" element={<AdminTracks />} />
           <Route path="bootcamps" element={<AdminBootcamps />} />
           <Route path="live" element={<AdminLiveCenter />} />
@@ -605,6 +607,7 @@ export function AppRoutes() {
           <Route path="mentors" element={<MentorPayouts />} />
           <Route path="mentors/:mentorId" element={<MentorPayoutDetail />} />
           <Route path="manual-payment" element={<FinanceManualPaymentPage />} />
+          <Route path="security" element={<AccountSecurityPage />} />
         </Route>
       </Route>
 

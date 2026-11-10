@@ -15,6 +15,8 @@ export interface AccessTokenPayload {
 }
 
 const REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 أيام
+/** مهلة إدخال رمز التطبيق بعد اجتياز الخطوة الأولى. */
+export const TOTP_CHALLENGE_TTL_SECONDS = 5 * 60;
 
 @Injectable()
 export class TokensService {
@@ -30,6 +32,40 @@ export class TokensService {
       secret: this.config.getOrThrow<string>('JWT_ACCESS_SECRET'),
       expiresIn: AUTH.ACCESS_TOKEN_TTL,
     });
+  }
+
+  /**
+   * إثبات «اجتاز الخطوة الأولى وينتظر رمز التطبيق» — قصير العمر.
+   *
+   * بسرّ **مختلف** عن رمز الوصول (لاحقة ثابتة): لو وُقّع بالسرّ نفسه لقبِله
+   * `JwtStrategy` رمزَ وصول كاملاً، فتسقط الخطوة الثانية كلها.
+   */
+  signTotpChallenge(userId: string, sessionVersion: number): string {
+    return this.jwt.sign(
+      { sub: userId, sessionVersion },
+      {
+        secret: this.totpChallengeSecret(),
+        expiresIn: TOTP_CHALLENGE_TTL_SECONDS,
+      },
+    );
+  }
+
+  verifyTotpChallenge(
+    token: string,
+  ): { userId: string; sessionVersion: number } | null {
+    try {
+      const claim = this.jwt.verify<{ sub: string; sessionVersion: number }>(
+        token,
+        { secret: this.totpChallengeSecret() },
+      );
+      return { userId: claim.sub, sessionVersion: claim.sessionVersion };
+    } catch {
+      return null;
+    }
+  }
+
+  private totpChallengeSecret(): string {
+    return `${this.config.getOrThrow<string>('JWT_ACCESS_SECRET')}:totp-challenge`;
   }
 
   /** ننشئ refresh token عشوائياً ونخزّن sha256 منه فقط (للبحث الحتمي) */

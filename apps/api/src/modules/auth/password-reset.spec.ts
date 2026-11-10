@@ -24,7 +24,7 @@ function setup() {
     passwordResetToken: { findUnique: vi.fn(async () => ({ ...record })) },
     $transaction: vi.fn(async (run: (value: typeof tx) => Promise<void>) => run(tx)),
   };
-  const service = new AuthService(prisma as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
+  const service = new AuthService(prisma as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
   return { service, prisma, tx, record };
 }
 

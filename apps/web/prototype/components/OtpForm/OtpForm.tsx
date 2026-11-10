@@ -3,6 +3,7 @@ import {
   resendOtpInBackend,
   verifyOtpInBackend,
   type BackendSession,
+  type TotpChallenge,
 } from '../../lib/backendData'
 
 /**
@@ -24,7 +25,8 @@ export type OtpFormProps = {
   purpose: 'REGISTER' | 'LOGIN'
   /** هل قبِل مزوّد البريد الرسالة؟ نصارح المستخدم إن لم تُرسل أصلاً. */
   emailSent: boolean
-  onVerified: (session: BackendSession) => void
+  /** جلسة، أو تحدّي تطبيق المصادقة إن كان مفعّلاً على الحساب. */
+  onVerified: (result: BackendSession | TotpChallenge) => void
   onBack?: () => void
 }
 

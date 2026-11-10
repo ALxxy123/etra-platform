@@ -54,6 +54,19 @@ export const resendOtpSchema = z.object({
 });
 export type ResendOtpInput = z.infer<typeof resendOtpSchema>;
 
+/** رمز تطبيق المصادقة (٦ أرقام) — لتفعيل التحقق بخطوتين وتجديد رموز الاسترداد. */
+export const totpCodeSchema = z.object({ code: otpCodeSchema });
+export type TotpCodeInput = z.infer<typeof totpCodeSchema>;
+
+/**
+ * الخطوة الثانية عند الدخول أو عند الإيقاف: رمز التطبيق **أو** رمز استرداد
+ * (`XXXXX-XXXXX`)، فالشكل هنا أوسع والحكم للخادم.
+ */
+export const totpLoginSchema = z.object({
+  code: z.string().trim().min(6, 'أدخل الرمز').max(24),
+});
+export type TotpLoginInput = z.infer<typeof totpLoginSchema>;
+
 export const loginSchema = z.object({
   email: z.string().email('بريد إلكتروني غير صالح'),
   password: z.string().min(1, 'كلمة المرور مطلوبة'),

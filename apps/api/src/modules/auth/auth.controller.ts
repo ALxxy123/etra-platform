@@ -20,8 +20,11 @@ import {
   AcademicEmailNotAllowedException,
   AuthService,
   isOtpChallenge,
+  isTotpChallenge,
   type AuthResult,
+  type TotpChallenge,
 } from './auth.service';
+import { TOTP_CHALLENGE_TTL_SECONDS } from './tokens.service';
 import { GoogleService } from './google.service';
 import {
   BootstrapAdminDto,
@@ -30,12 +33,19 @@ import {
   RequestResetDto,
   ResendOtpDto,
   ResetPasswordDto,
+  TotpLoginDto,
   VerifyOtpDto,
 } from './dto/auth.dto';
 
 const REFRESH_COOKIE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 const GOOGLE_STATE_COOKIE = 'etra_oauth_state';
 const GOOGLE_STATE_MAX_AGE = 10 * 60 * 1000;
+/**
+ * إثبات «اجتاز الخطوة الأولى» بانتظار رمز تطبيق المصادقة. كوكي `httpOnly` لا
+ * حقل في الردّ: السكربت لا يراه، ومسار قوقل (إعادة توجيه) يحمله بلا شيء في
+ * العنوان — المسار نفسه لكلمة المرور وقوقل.
+ */
+const TOTP_CHALLENGE_COOKIE = 'etra_totp';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -75,6 +85,32 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.authService.verifyOtp(dto, this.meta(req));
+    if (isTotpChallenge(result)) return this.respondWithTotpChallenge(res, result);
+    return this.respondWithSession(res, result);
+  }
+
+  /**
+   * الخطوة الثانية: رمز تطبيق المصادقة أو رمز استرداد. الحدّ هنا انضباط؛
+   * الدفاع الفعلي ضد التخمين قفلُ الحساب بعد محاولات خاطئة (`TotpService`).
+   */
+  @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  @HttpCode(HttpStatus.OK)
+  @Post('verify-totp')
+  async verifyTotp(
+    @Body() dto: TotpLoginDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const challenge = req.cookies?.[TOTP_CHALLENGE_COOKIE] as
+      | string
+      | undefined;
+    const result = await this.authService.verifyTotp(
+      challenge,
+      dto.code,
+      this.meta(req),
+    );
+    res.clearCookie(TOTP_CHALLENGE_COOKIE, this.cookieOptions());
     return this.respondWithSession(res, result);
   }
 
@@ -100,6 +136,7 @@ export class AuthController {
     const result = await this.authService.login(dto, this.meta(req));
     // تحدّي رمز: لا كوكي ولا رمز وصول حتى يُتحقَّق منه
     if (isOtpChallenge(result)) return result;
+    if (isTotpChallenge(result)) return this.respondWithTotpChallenge(res, result);
     return this.respondWithSession(res, result);
   }
 
@@ -195,6 +232,13 @@ export class AuthController {
         return res.redirect(`${web}/login?${params.toString()}`);
       }
 
+      // تطبيق المصادقة مفعّل ⇒ لا جلسة بعد. الإثبات في كوكي، والعنوان لا
+      // يحمل إلا إشارة فتح شاشة الرمز.
+      if (isTotpChallenge(result)) {
+        this.respondWithTotpChallenge(res, result);
+        return res.redirect(`${web}/login?google=totp`);
+      }
+
       res.cookie(
         AUTH.REFRESH_COOKIE_NAME,
         result.refreshToken,
@@ -254,6 +298,18 @@ export class AuthController {
       this.cookieOptions(REFRESH_COOKIE_MAX_AGE),
     );
     return { user: result.user, accessToken: result.accessToken };
+  }
+
+  private respondWithTotpChallenge(
+    res: Response,
+    result: TotpChallenge,
+  ): { requiresTotp: true } {
+    res.cookie(
+      TOTP_CHALLENGE_COOKIE,
+      result.challengeToken,
+      this.cookieOptions(TOTP_CHALLENGE_TTL_SECONDS * 1000),
+    );
+    return { requiresTotp: true };
   }
 
   private cookieOptions(maxAge?: number) {

@@ -706,7 +706,7 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     role: "ADMIN",
     source: "apps/web/prototype/pages/admin/AdminUsers.tsx",
     reads: ["/users"],
-    writes: ["/users/:id/role", "/users/:id/status", "/users/:id"],
+    writes: ["/users/:id/role", "/users/:id/status", "/users/:id", "/auth/totp/users/:userId"],
   },
   {
     route: "/admin/users/students/:id",
@@ -826,6 +826,18 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     source: "apps/web/prototype/pages/adminSuggestions.tsx",
     reads: ["/suggestions/admin"],
     writes: ["/suggestions/admin/:id"],
+  },
+  {
+    route: "/admin/security",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/accountSecurity.tsx",
+    reads: ["/auth/totp"],
+    writes: [
+      "/auth/totp/setup",
+      "/auth/totp/enable",
+      "/auth/totp/disable",
+      "/auth/totp/recovery-codes",
+    ],
   },
   {
     route: "/admin/settings",
@@ -1113,6 +1125,18 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     source: "apps/web/prototype/pages/admin/MentorPayouts.tsx",
     reads: ["/reports/admin/mentors/payouts"],
     writes: [],
+  },
+  {
+    route: "/finance/security",
+    role: "FINANCE",
+    source: "apps/web/prototype/pages/accountSecurity.tsx",
+    reads: ["/auth/totp"],
+    writes: [
+      "/auth/totp/setup",
+      "/auth/totp/enable",
+      "/auth/totp/disable",
+      "/auth/totp/recovery-codes",
+    ],
   },
   {
     route: "/finance/manual-payment",

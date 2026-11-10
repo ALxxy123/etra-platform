@@ -348,6 +348,8 @@ model User {
   notifications        Notification[]
   passwordResetTokens  PasswordResetToken[]
   refreshTokens        RefreshToken[]
+  /// التحقق بخطوتين بتطبيق مصادقة (TOTP) — صفّ واحد على الأكثر لكل حساب.
+  totp                 UserTotp?
 
   // Mentor supervising enrollments + direct mentor↔student assignments
   mentoredEnrollments Enrollment[]     @relation("EnrollmentMentor")
@@ -2078,6 +2080,32 @@ model Setting {
 enum OtpPurpose {
   REGISTER
   LOGIN
+}
+
+/// التحقق بخطوتين بتطبيق مصادقة (TOTP، RFC 6238).
+///
+/// جدول مستقل لا أعمدة على `User`: صفّ المستخدم يُحمَّل ويُمرَّر في كل مكان،
+/// والسرّ لا يجوز أن يسافر معه إلى ردّ أو سجلّ بالخطأ.
+model UserTotp {
+  userId         String    @id @db.Uuid
+  /// السرّ مشفَّراً (AES-256-GCM) — لا يُخزَّن نصاً ولا يُعاد عرضه بعد التفعيل.
+  secretEnc      String
+  /// العدمية = إعداد بدأ ولم يُؤكَّد برمز بعد؛ الدخول لا يطلب رمزاً قبله.
+  enabledAt      DateTime?
+  /// آخر نافذة زمنية (٣٠ ثانية) قُبل رمزها — يمنع إعادة استعمال الرمز نفسه.
+  lastUsedStep   Int?
+  /// محاولات خاطئة متتالية؛ تُصفَّر عند النجاح.
+  failedAttempts Int       @default(0)
+  lockedUntil    DateTime?
+  /// بصمات (sha256) رموز الاسترداد غير المستعملة — يُحذف الرمز عند استعماله.
+  recoveryCodes  String[]  @default([])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_totp")
 }
 
 /// رمز تحقق لمرة واحدة يُرسل بالبريد. الرمز **لا يُخزَّن نصاً** — نحفظ بصمته

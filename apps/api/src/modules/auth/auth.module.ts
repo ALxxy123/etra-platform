@@ -6,6 +6,8 @@ import { AuthService } from './auth.service';
 import { GoogleService } from './google.service';
 import { OtpService } from './otp.service';
 import { TokensService } from './tokens.service';
+import { TotpController } from './totp.controller';
+import { TotpService } from './totp.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { UsersModule } from '../users/users.module';
 
@@ -15,8 +17,15 @@ import { UsersModule } from '../users/users.module';
     JwtModule.register({}), // الأسرار تُمرَّر عند التوقيع من TokensService
     UsersModule,
   ],
-  controllers: [AuthController],
-  providers: [AuthService, TokensService, GoogleService, OtpService, JwtStrategy],
+  controllers: [AuthController, TotpController],
+  providers: [
+    AuthService,
+    TokensService,
+    GoogleService,
+    OtpService,
+    TotpService,
+    JwtStrategy,
+  ],
   exports: [AuthService, TokensService, OtpService],
 })
 export class AuthModule {}

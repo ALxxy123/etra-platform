@@ -30,6 +30,7 @@ import { SettingsService } from '../settings/settings.service';
 import { BadgeDispatcher } from '../badges/badge.dispatcher';
 import { TokensService } from './tokens.service';
 import { OtpService } from './otp.service';
+import { TotpService } from './totp.service';
 import type { GoogleProfile } from './google.service';
 
 export interface AuthResult {
@@ -47,10 +48,24 @@ export interface OtpChallenge {
   emailSent: boolean;
 }
 
-export function isOtpChallenge(
-  result: AuthResult | OtpChallenge,
-): result is OtpChallenge {
+/**
+ * الخطوة الأولى اجتيزت والحساب مفعّلٌ عليه تطبيق المصادقة: لا جلسة بعد.
+ * `challengeToken` لا يغادر الخادم إلى السكربت — الكونترولر يضعه كوكي
+ * `httpOnly` قصيرة العمر، و`verify-totp` يقرؤها.
+ */
+export interface TotpChallenge {
+  requiresTotp: true;
+  challengeToken: string;
+}
+
+export type LoginOutcome = AuthResult | OtpChallenge | TotpChallenge;
+
+export function isOtpChallenge(result: LoginOutcome): result is OtpChallenge {
   return 'requiresOtp' in result;
+}
+
+export function isTotpChallenge(result: LoginOutcome): result is TotpChallenge {
+  return 'requiresTotp' in result;
 }
 
 /**
@@ -80,6 +95,7 @@ export class AuthService {
     private readonly otp: OtpService,
     private readonly settings: SettingsService,
     private readonly badges: BadgeDispatcher,
+    private readonly totp: TotpService,
   ) {}
 
   /**
@@ -129,7 +145,7 @@ export class AuthService {
   async verifyOtp(
     input: VerifyOtpInput,
     meta?: { userAgent?: string; ipAddress?: string },
-  ): Promise<AuthResult> {
+  ): Promise<AuthResult | TotpChallenge> {
     const user = await this.prisma.user.findFirst({
       where: { email: input.email.toLowerCase(), deletedAt: null },
     });
@@ -184,7 +200,12 @@ export class AuthService {
     }
 
     this.logger.log(`OTP verified (${input.purpose}): ${activated.id}`);
-    return this.issueSession(activated, meta);
+    // رمز البريد لا يُغني عن تطبيق المصادقة: حسابٌ فعّله بعد صدور هذا الرمز
+    // يمرّ بالخطوة الثانية كغيره.
+    return (
+      (await this.totpChallengeFor(activated)) ??
+      this.issueSession(activated, meta)
+    );
   }
 
   /**
@@ -323,6 +344,9 @@ export class AuthService {
    */
   private async requiresLoginOtp(user: User): Promise<boolean> {
     if (user.role === ROLES.ADMIN) return false;
+    // تطبيق المصادقة عاملٌ ثانٍ أقوى من البريد؛ طلب الاثنين معاً إزعاج بلا
+    // أمان مضاف، ويُعيد اعتماد الدخول على مزوّد البريد.
+    if (await this.totp.isEnabled(user.id)) return false;
     if (user.loginOtpExemptAt) return false;
     return this.settings.get('auth.requireLoginOtp');
   }
@@ -330,7 +354,7 @@ export class AuthService {
   async login(
     input: LoginInput,
     meta?: { userAgent?: string; ipAddress?: string },
-  ): Promise<AuthResult | OtpChallenge> {
+  ): Promise<LoginOutcome> {
     const user = await this.prisma.user.findFirst({
       where: { email: input.email.toLowerCase(), deletedAt: null },
     });
@@ -374,6 +398,9 @@ export class AuthService {
       };
     }
 
+    const totpChallenge = await this.totpChallengeFor(user);
+    if (totpChallenge) return totpChallenge;
+
     await this.prisma.user.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date() },
@@ -400,7 +427,7 @@ export class AuthService {
   async loginWithGoogle(
     profile: GoogleProfile,
     meta?: { userAgent?: string; ipAddress?: string },
-  ): Promise<AuthResult | OtpChallenge> {
+  ): Promise<LoginOutcome> {
     if (!profile.emailVerified) {
       throw new UnauthorizedException(
         'بريد حساب قوقل غير موثّق — فعّله لدى قوقل أو سجّل ببريدك وكلمة مرور',
@@ -500,12 +527,68 @@ export class AuthService {
       };
     }
 
+    // قوقل أثبت الهوية، لكن تطبيق المصادقة بوّابة المنصّة نفسها: حساب قوقل
+    // مخترَق (أو جلسة قوقل مفتوحة على جهاز مشترك) لا يكفي لدخول اللوحة.
+    const totpChallenge = await this.totpChallengeFor(user);
+    if (totpChallenge) return totpChallenge;
+
     await this.prisma.user.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date() },
     });
 
     return this.issueSession(user, meta);
+  }
+
+  /**
+   * الخطوة الثانية: رمز التطبيق (أو رمز استرداد) مقابل إثبات الخطوة الأولى.
+   *
+   * الحساب يُعاد فحصه هنا لا عند إصدار الإثبات وحده: خمس دقائق تكفي ليوقفه
+   * أدمن أو لتُبطَل جلساته (`sessionVersion`)، والإثبات القديم لا يتجاوز ذلك.
+   */
+  async verifyTotp(
+    challengeToken: string | undefined,
+    code: string,
+    meta?: { userAgent?: string; ipAddress?: string },
+  ): Promise<AuthResult> {
+    const expired = new UnauthorizedException(
+      'انتهت مهلة التحقق — سجّل الدخول من جديد',
+    );
+    const claim = challengeToken
+      ? this.tokens.verifyTotpChallenge(challengeToken)
+      : null;
+    if (!claim) throw expired;
+
+    const user = await this.prisma.user.findFirst({
+      where: { id: claim.userId, deletedAt: null },
+    });
+    if (
+      !user ||
+      user.status !== 'ACTIVE' ||
+      user.sessionVersion !== claim.sessionVersion
+    ) {
+      throw expired;
+    }
+
+    await this.totp.verifyLogin(user.id, code);
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date() },
+    });
+    this.logger.log(`TOTP verified: ${user.id}`);
+    return this.issueSession(user, meta);
+  }
+
+  private async totpChallengeFor(user: User): Promise<TotpChallenge | null> {
+    if (!(await this.totp.isEnabled(user.id))) return null;
+    return {
+      requiresTotp: true,
+      challengeToken: this.tokens.signTotpChallenge(
+        user.id,
+        user.sessionVersion,
+      ),
+    };
   }
 
   async refresh(rawToken: string): Promise<AuthResult> {

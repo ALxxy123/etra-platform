@@ -31,6 +31,8 @@ export type AdminUser = {
   createdAt?: string | null;
   /** إعفاء هذا الحساب من رمز الدخول — طابع زمني أو عدم */
   loginOtpExemptAt?: string | null;
+  /** التحقق بخطوتين بتطبيق مصادقة مفعّل — يُعاد لحسابات الطاقم فقط. */
+  totpEnabled?: boolean;
 };
 
 export type AdminPaginated<T> = {

@@ -137,6 +137,22 @@ export function AdminUsers() {
     );
   }
 
+  /**
+   * إعادة ضبط التحقق بخطوتين لزميلٍ فقد جواله ورموز استرداده. تُخفّف بوّابة
+   * دخول فيُستأذن عليها، والخادم يرفضها على حساب المنفِّذ نفسه ويُبطل جلسات
+   * الحساب المُعاد ضبطه.
+   */
+  function resetTotp(user: AdminUser) {
+    if (
+      !window.confirm(
+        `إعادة ضبط التحقق بخطوتين لحساب «${user.fullName}»؟ سيدخل بعدها بلا رمز ` +
+          `التطبيق حتى يفعّله من جديد، وتُنهى جلساته الحالية. تأكد من هويته أولاً.`,
+      )
+    )
+      return;
+    void run(user.id, () => backendDelete(`/auth/totp/users/${user.id}`));
+  }
+
   function removeUser(user: AdminUser) {
     if (
       !window.confirm(
@@ -313,6 +329,16 @@ export function AdminUsers() {
                       >
                         {r.status === "ACTIVE" ? "تعليق" : "تفعيل"}
                       </Button>
+                      {r.totpEnabled ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={busyId === r.id}
+                          onClick={() => resetTotp(r)}
+                        >
+                          إعادة ضبط التحقق بخطوتين
+                        </Button>
+                      ) : null}
                       <Button
                         size="sm"
                         variant="danger"

@@ -1,0 +1,116 @@
+.account-security__card {
+  display: grid;
+  gap: 14px;
+  max-width: 720px;
+  margin-block-end: 20px;
+}
+
+.account-security__card--notice {
+  border-color: var(--border-focus);
+  background: var(--bg-section-alt);
+}
+
+.account-security__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.account-security__head h2 {
+  margin: 0;
+}
+
+.account-security__card p {
+  margin: 0;
+}
+
+.account-security__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.account-security__form {
+  display: grid;
+  gap: 12px;
+}
+
+.account-security__steps {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding-inline-start: 22px;
+  list-style: decimal;
+  color: var(--text-secondary);
+  line-height: 1.8;
+}
+
+.account-security__qr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-block-start: 10px;
+}
+
+/* الرمز يبقى على خلفية بيضاء في أي سمة: الماسح يحتاج تبايناً ثابتاً. */
+.account-security__qr img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  padding: 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-input);
+  background: #fff;
+}
+
+.account-security__secret {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-input);
+  background: var(--bg-section-gray);
+  color: var(--text-primary);
+  font-size: 15px;
+  letter-spacing: 1px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.account-security__code {
+  max-width: 280px;
+  direction: ltr;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 4px;
+}
+
+.account-security__codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-security__codes li {
+  padding: 8px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-input);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 15px;
+  text-align: center;
+  user-select: all;
+}
+
+.account-security__error {
+  color: #b91c1c;
+  font-size: 14px;
+}

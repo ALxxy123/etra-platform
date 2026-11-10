@@ -42,7 +42,7 @@ export class UsersService {
     page: number;
     pageSize: number;
     where?: Prisma.UserWhereInput;
-  }): Promise<PaginatedResult<SafeUser>> {
+  }): Promise<PaginatedResult<SafeUser & { totpEnabled: boolean }>> {
     const page = Math.max(1, params.page);
     const pageSize = Math.min(100, Math.max(1, params.pageSize));
     const [items, total] = await this.users.list({
@@ -50,8 +50,26 @@ export class UsersService {
       take: pageSize,
       where: params.where,
     });
+    // حالة التحقق بخطوتين لحسابات الطاقم فقط — هي وحدها من يملكه، فلا يُسأل
+    // الجدول عن صفحة كلها طلاب. الحالة لا السرّ: `UserTotp` لا يغادر خدمته.
+    const staffIds = items
+      .filter((user) => user.role === "ADMIN" || user.role === "FINANCE")
+      .map((user) => user.id);
+    const withTotp = staffIds.length
+      ? new Set(
+          (
+            await this.prisma.userTotp.findMany({
+              where: { userId: { in: staffIds }, enabledAt: { not: null } },
+              select: { userId: true },
+            })
+          ).map((row) => row.userId),
+        )
+      : new Set<string>();
     return {
-      items: items.map(toSafeUser),
+      items: items.map((user) => ({
+        ...toSafeUser(user),
+        totpEnabled: withTotp.has(user.id),
+      })),
       total,
       page,
       pageSize,

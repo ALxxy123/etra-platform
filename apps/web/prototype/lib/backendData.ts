@@ -116,11 +116,14 @@ export async function fetchStoreCatalogue(params: {
  * وتُجلب بـ`fetchBootcampBySlug`.
  */
 
-/** @returns جلسة جاهزة، أو تحدّي رمز تحقق حين يكون الدخول بخطوتين مفعّلاً. */
+/**
+ * @returns جلسة جاهزة، أو تحدّي رمز البريد، أو تحدّي تطبيق المصادقة حين يكون
+ * مفعّلاً على الحساب.
+ */
 export async function loginToBackend(input: {
   email: string
   password: string
-}): Promise<BackendSession | OtpChallenge> {
+}): Promise<LoginOutcome> {
   const res = await fetch(`${API_URL}/auth/login`, {
     method: 'POST',
     credentials: 'include',
@@ -128,14 +131,14 @@ export async function loginToBackend(input: {
     body: JSON.stringify(input),
   })
   const payload = (await res.json()) as
-    | Wrapped<BackendSession | OtpChallenge>
+    | Wrapped<LoginOutcome>
     | { error?: string | { message?: string } }
   if (!res.ok) {
     throw new Error(
       readApiError(payload, 'تعذر تسجيل الدخول. تحقق من البريد وكلمة المرور.'),
     )
   }
-  return (payload as Wrapped<BackendSession | OtpChallenge>).data
+  return (payload as Wrapped<LoginOutcome>).data
 }
 
 /**
@@ -170,18 +173,45 @@ export type BackendSession = {
   user: { id: string; email: string; fullName: string; role: string }
 }
 
-export function isOtpChallenge(
-  result: BackendSession | OtpChallenge,
-): result is OtpChallenge {
+/**
+ * الخطوة الأولى اجتيزت والحساب عليه تطبيق مصادقة. لا يحمل شيئاً غير الإشارة:
+ * إثبات الخطوة الأولى في كوكي `httpOnly` لا يراها السكربت.
+ */
+export type TotpChallenge = { requiresTotp: true }
+
+export type LoginOutcome = BackendSession | OtpChallenge | TotpChallenge
+
+export function isOtpChallenge(result: LoginOutcome): result is OtpChallenge {
   return 'requiresOtp' in result
 }
 
-/** يتحقق من رمز البريد ويعيد الجلسة — نقطة إصدار الجلسة للتسجيل والدخول معاً. */
+export function isTotpChallenge(result: LoginOutcome): result is TotpChallenge {
+  return 'requiresTotp' in result
+}
+
+/** الخطوة الثانية: رمز تطبيق المصادقة أو رمز استرداد ⇒ الجلسة. */
+export async function verifyTotpInBackend(code: string): Promise<BackendSession> {
+  const res = await fetch(`${API_URL}/auth/verify-totp`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }),
+  })
+  const payload = (await res.json()) as
+    Wrapped<BackendSession> | { error?: string | { message?: string } }
+  if (!res.ok) throw new Error(readApiError(payload, 'تعذّر التحقق من الرمز'))
+  return (payload as Wrapped<BackendSession>).data
+}
+
+/**
+ * يتحقق من رمز البريد ويعيد الجلسة — نقطة إصدار الجلسة للتسجيل والدخول معاً.
+ * حسابٌ عليه تطبيق مصادقة يعود بتحدّيه بدل الجلسة.
+ */
 export async function verifyOtpInBackend(input: {
   email: string
   code: string
   purpose: 'REGISTER' | 'LOGIN'
-}): Promise<BackendSession> {
+}): Promise<BackendSession | TotpChallenge> {
   const res = await fetch(`${API_URL}/auth/verify-otp`, {
     method: 'POST',
     credentials: 'include',
@@ -189,9 +219,10 @@ export async function verifyOtpInBackend(input: {
     body: JSON.stringify(input),
   })
   const payload = (await res.json()) as
-    Wrapped<BackendSession> | { error?: string | { message?: string } }
+    | Wrapped<BackendSession | TotpChallenge>
+    | { error?: string | { message?: string } }
   if (!res.ok) throw new Error(readApiError(payload, 'تعذّر التحقق من الرمز'))
-  return (payload as Wrapped<BackendSession>).data
+  return (payload as Wrapped<BackendSession | TotpChallenge>).data
 }
 
 export async function resendOtpInBackend(input: {

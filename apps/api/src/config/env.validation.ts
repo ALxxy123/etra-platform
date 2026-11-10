@@ -206,6 +206,10 @@ export const envSchema = z.object({
   VIDEO_PROCESSING_MODE: z.enum(['hls', 'direct']).default('hls'),
   // مفتاح توقيع جلسات المشاهدة. بدونه يُشتقّ من JWT_ACCESS_SECRET بـHKDF.
   VIDEO_PLAYBACK_SECRET: z.string().min(32).optional(),
+  // مفتاح تشفير أسرار التحقق بخطوتين (TOTP) في القاعدة. بدونه يُشتقّ من
+  // JWT_ACCESS_SECRET بـHKDF — فاضبطه **قبل** تدوير JWT_ACCESS_SECRET، وإلا
+  // تعذّر فكّ الأسرار المخزَّنة ولزم أصحابَها رموزُ الاسترداد.
+  TOTP_ENCRYPTION_KEY: z.string().min(32).optional(),
   // عامل الترميز — تُقرأ في عملية `video-worker` وحدها.
   VIDEO_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
   VIDEO_WORKER_TMP_DIR: z.string().optional(),
