@@ -24,6 +24,7 @@ import {
 } from '../lib/backendClient'
 import { formatArNumber, formatArPercent, formatLessonsCount } from '../lib/formatAr'
 import { AnalyticsEvent, track } from '../../lib/analytics'
+import posthog from 'posthog-js'
 import './student-dashboard.css'
 import './learn.css'
 
@@ -740,7 +741,7 @@ function StudentLessonContent({
         { lessonId: lesson.id, watchedSeconds: Math.floor(seconds), completed: true },
       )
       progress.reload()
-      track(AnalyticsEvent.LESSON_COMPLETED, {
+      posthog.capture('lesson_completed', {
         courseId,
         lessonId: lesson.id,
         watchedSeconds: seconds,

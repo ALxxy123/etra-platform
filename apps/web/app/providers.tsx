@@ -1,10 +1,10 @@
 'use client';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import posthog from 'posthog-js';
 import { useEffect, useState } from 'react';
 import { config as zodConfig } from 'zod';
 import { AppErrorBoundary } from '../components/AppErrorBoundary';
-import { identifyUser, initAnalytics } from '../lib/analytics';
 import { identifyForMonitoring, initErrorMonitoring } from '../lib/observability';
 import {
   ETRA_AUTH_CHANGED,
@@ -20,7 +20,6 @@ zodConfig({ jitless: true });
 // خارج المكوّن عمداً: يبدأ الرصد لحظة تحميل الحزمة، فيلتقط حتى أخطاء أول رسم
 // (وهي تحديداً الأخطاء التي تُفرِغ الشاشة قبل أن يعمل أي useEffect).
 initErrorMonitoring();
-initAnalytics();
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(
@@ -44,11 +43,25 @@ export function Providers({ children }: { children: React.ReactNode }) {
     let identified: string | null = null;
     const sync = () => {
       const user = readBackendUser();
-      // الزائر المجهول لا يُعاد ضبطه عند كل تحميل، وإلا انقطع قمعه
-      if ((user?.id ?? null) === identified) return;
-      identified = user?.id ?? null;
+      const nextId = user?.id ?? null;
+      // الزائر المجهول لا يُعاد ضبطه عند كل تحميل، وإلا انقطع قمعه.
+      if (nextId === identified) return;
+
       identifyForMonitoring(user);
-      identifyUser(user);
+      if (!nextId) {
+        if (identified) posthog.reset();
+        identified = null;
+        return;
+      }
+
+      // تبديل الحساب يمسح هوية الحساب السابق قبل ربط الجلسة الجديدة.
+      if (identified) posthog.reset();
+      posthog.identify(nextId, {
+        email: user.email,
+        name: user.fullName,
+        role: user.role,
+      });
+      identified = nextId;
     };
     sync();
     window.addEventListener(ETRA_AUTH_CHANGED, sync);

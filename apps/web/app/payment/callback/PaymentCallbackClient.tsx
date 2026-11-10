@@ -14,7 +14,8 @@ import {
   TABBY_CANCEL_MESSAGE,
   TABBY_FAILURE_MESSAGE,
 } from '../../../prototype/lib/tabby';
-import { AnalyticsEvent, track } from '../../../lib/analytics';
+import posthog from 'posthog-js';
+import { posthogLogs } from '../../../lib/posthogLogs';
 import { readPaymentId } from './paymentId';
 
 /** ما يعيده `GET /payments/mine/:id` — حالة صفٍّ واحد لا صفّ الدفعة كاملاً. */
@@ -92,6 +93,7 @@ function usePaymentStatus(paymentId: string | null) {
       const settled = await check();
       if (cancelled || settled) return;
       if (Date.now() - startedAt >= POLL_TIMEOUT_MS) {
+        posthogLogs.paymentVerificationTimedOut();
         setResult((previous) => ({
           key: requestKey,
           status: 'timeout',
@@ -127,7 +129,8 @@ function usePurchaseTracking(paid: boolean, paymentId: string | null): void {
   useEffect(() => {
     if (!paid || !paymentId || reported.current) return;
     reported.current = true;
-    track(AnalyticsEvent.PURCHASE, { paymentId });
+    posthog.capture('purchase_completed', { paymentId });
+    posthogLogs.paymentConfirmed();
   }, [paid, paymentId]);
 }
 

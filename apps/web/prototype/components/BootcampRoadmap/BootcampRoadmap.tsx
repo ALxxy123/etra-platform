@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { CalendarPlus, CheckCircle2, Lock, PlayCircle, Radio, Sun, XCircle } from 'lucide-react'
 import { Badge } from '../Badge/Badge'
 import { PlainProse } from '../PlainProse/PlainProse'
-import { AnalyticsEvent, track } from '../../../lib/analytics'
+import posthog from 'posthog-js'
 import { backendPost } from '../../lib/backendClient'
 import { safeExternalUrl, isMissedSession } from '../../lib/bootcampLearning'
 import {
@@ -336,7 +336,7 @@ function LiveRoomJoinButton({ session, live }: { session: BootcampSession; live:
     <Link
       className={`etra-btn etra-btn--sm etra-btn--primary${live ? ' roadmap-node__join--live' : ''}`}
       to={`/student/classroom/${session.id}`}
-      onClick={() => track(AnalyticsEvent.SESSION_JOINED, { sessionId: session.id, live, delivery: 'ETRA_LIVE' })}
+      onClick={() => posthog.capture('live_session_joined', { sessionId: session.id, live, delivery: 'ETRA_LIVE' })}
     >
       {live ? 'ادخل الفصل المباشر الآن' : 'ادخل الفصل المباشر'}
     </Link>
@@ -366,7 +366,7 @@ function ExternalJoinButton({
         aria-busy={discord.busy}
         onClick={() => {
           void backendPost(`/sessions/${session.id}/attendance`, {}).catch(() => undefined)
-          track(AnalyticsEvent.SESSION_JOINED, { sessionId: session.id, live })
+          posthog.capture('live_session_joined', { sessionId: session.id, live })
           void discord.enter()
         }}
       >
@@ -388,7 +388,7 @@ function ExternalJoinButton({
         void backendPost(`/sessions/${session.id}/attendance`, {}).catch(() => undefined)
         // يُرسل مع الضغطة لا بعد ردّ الخادم: تسجيل الحضور قد يُرفض خارج
         // نافذة الجلسة، ومحاولةُ الدخول المرفوضة حدثٌ نريد رؤيته بذاته.
-        track(AnalyticsEvent.SESSION_JOINED, { sessionId: session.id, live })
+        posthog.capture('live_session_joined', { sessionId: session.id, live })
       }}
     >
       {live ? 'ادخل البث الآن' : 'ادخل الجلسة'}

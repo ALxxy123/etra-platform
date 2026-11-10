@@ -56,6 +56,7 @@ import { isEtraSessionAuthed } from "../lib/cartStorage";
 import { formatArNumber, formatLessonsCount } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
 import { AnalyticsEvent, track } from "../../lib/analytics";
+import posthog from "posthog-js";
 import { BootcampFaq } from "../components/BootcampFaq/BootcampFaq";
 import { CampCard } from "../components/CampCard/CampCard";
 import { PlainProse } from "../components/PlainProse/PlainProse";
@@ -629,7 +630,7 @@ export function BootcampDetailPage() {
          */
         if (!(err instanceof BackendError && err.status === 409)) throw err;
       }
-      track(AnalyticsEvent.ENROLL_FREE, { courseId: course.id });
+      posthog.capture('free_enrollment', { courseId: course.id });
       navigate(`/student/bootcamps/${course.id}`);
     } catch (err) {
       setError(backendErrorMessage(err, "تعذّر التسجيل. حاول مجدداً."));
@@ -658,7 +659,7 @@ export function BootcampDetailPage() {
     setBusy(true);
     setError(null);
     try {
-      track(AnalyticsEvent.CHECKOUT_STARTED, {
+      posthog.capture('checkout_started', {
         kind: "bootcamp",
         slug: course.slug,
       });

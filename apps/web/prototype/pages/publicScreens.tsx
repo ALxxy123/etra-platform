@@ -43,7 +43,7 @@ import {
   REGISTRATION_GATES,
   useRegistrationGate,
 } from '../lib/publicSettings'
-import { AnalyticsEvent, track } from '../../lib/analytics'
+import posthog from 'posthog-js'
 import {
   dashboardPathForRole,
   isEtraSessionAuthed,
@@ -760,7 +760,7 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
     setCheckoutError(null)
     try {
       const code = couponOn ? couponCode.trim() : ''
-      track(AnalyticsEvent.CHECKOUT_STARTED, {
+      posthog.capture('checkout_started', {
         kind: 'course',
         courseId: current.id,
       })
@@ -1258,7 +1258,7 @@ export function RegisterPage() {
       )
       // يُسجَّل عند إنشاء الحساب لا عند تأكيد الرمز: القمع يقيس نيّة التسجيل،
       // وتأكيد البريد خطوة تالية لها معدّل تسرّب مستقل يُقاس وحده.
-      track(AnalyticsEvent.SIGNUP, { role })
+      posthog.capture('signup_completed', { role })
     } catch (error) {
       setFormError(
         error instanceof Error
