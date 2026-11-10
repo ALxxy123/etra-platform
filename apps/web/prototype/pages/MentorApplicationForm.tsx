@@ -8,6 +8,7 @@ import {
   TextAreaField,
 } from '../components/InputField/InputField'
 import { backendPostForm, backendErrorMessage } from '../lib/backendClient'
+import { AnalyticsEvent, track } from '../../lib/analytics'
 import './mentor-applications.css'
 
 export function MentorApplicationForm() {
@@ -47,6 +48,7 @@ export function MentorApplicationForm() {
         payload,
       )
       setReceipt(result.id)
+      track(AnalyticsEvent.MENTOR_APPLICATION_SUBMITTED)
     } catch (err) {
       setError(
         backendErrorMessage(

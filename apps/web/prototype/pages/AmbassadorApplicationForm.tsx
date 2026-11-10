@@ -17,6 +17,7 @@ import {
 import { Button } from '../components/Button/Button'
 import { InputField, SelectField, TextAreaField } from '../components/InputField/InputField'
 import { backendErrorMessage, backendPost } from '../lib/backendClient'
+import { AnalyticsEvent, track } from '../../lib/analytics'
 import './ambassador-application.css'
 
 /**
@@ -244,6 +245,7 @@ export function AmbassadorApplicationForm({
         /* لا شيء */
       }
       setReceipt(result.id)
+      track(AnalyticsEvent.AMBASSADOR_APPLICATION_SUBMITTED, { mode })
       onSubmitted?.(result.id)
     } catch (err) {
       setError(backendErrorMessage(err, 'تعذّر إرسال الطلب. بقيت إجاباتك محفوظة؛ حاول مجدداً.'))
