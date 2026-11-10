@@ -37,6 +37,7 @@ function service() {
       groupBy: vi.fn().mockResolvedValue([]),
       findFirst: vi.fn().mockResolvedValue(null),
     },
+    bootcampFeedback: { findMany: vi.fn().mockResolvedValue([]) },
   };
   // إشعار المديرين لا يخصّ هذه الاختبارات (خصوصية الحقول العامة)، لكن الخدمة
   // تعتمده لتنبيه تجاوز السعة عند التسوية.
@@ -545,6 +546,44 @@ describe('BootcampsService.listRemovedForStudent', () => {
       deletedAt: null,
       status: { in: ['ACTIVE', 'COMPLETED'] },
       course: { kind: 'BOOTCAMP', deletedAt: { not: null } },
+    });
+  });
+});
+
+describe('BootcampsService.getBySlug — تقييم الخرّيجين العام', () => {
+  const feedback = (count: number) =>
+    Array.from({ length: count }, () => ({
+      overallRating: 5,
+      hadIssues: false,
+      skillsImpact: 'FULLY',
+    }));
+
+  it('يقرأ الأعمدة المجمَّعة وحدها — لا نصوص الاستبيان ولا هوية أصحابها', async () => {
+    const { prisma, bootcamps } = service();
+
+    await bootcamps.getBySlug('product-bootcamp');
+
+    expect(prisma.bootcampFeedback.findMany).toHaveBeenCalledWith({
+      where: { courseId: expect.any(String) },
+      select: { overallRating: true, hadIssues: true, skillsImpact: true },
+    });
+  });
+
+  it('لا يعرض تقييماً قبل بلوغ حدّ الردود', async () => {
+    const { prisma, bootcamps } = service();
+    prisma.bootcampFeedback.findMany.mockResolvedValue(feedback(4));
+
+    expect((await bootcamps.getBySlug('product-bootcamp')).rating).toBeNull();
+  });
+
+  it('يعرض المتوسط والعدد عند بلوغ الحدّ', async () => {
+    const { prisma, bootcamps } = service();
+    prisma.bootcampFeedback.findMany.mockResolvedValue(feedback(5));
+
+    expect((await bootcamps.getBySlug('product-bootcamp')).rating).toEqual({
+      average: 5,
+      count: 5,
+      skillsFullyPercent: 100,
     });
   });
 });

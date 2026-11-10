@@ -1,7 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
-import { summarizeBootcampFeedback } from './bootcamp-feedback';
+import { PUBLIC_RATING_MIN_RESPONSES, publicBootcampRating, summarizeBootcampFeedback } from './bootcamp-feedback';
 import { CertificateEligibilityError } from './certificate-eligibility.error';
 import { CertificatesService } from './certificates.service';
 
@@ -150,5 +150,44 @@ describe('summarizeBootcampFeedback', () => {
       count: 3, averageRating: 4.3, ratingDistribution: [0, 0, 0, 2, 1], issuesCount: 1,
       skillsImpact: { FULLY: 2, PARTIALLY: 1, NOT_REALLY: 0 },
     });
+  });
+});
+
+describe('publicBootcampRating', () => {
+  const row = (
+    overallRating: number,
+    skillsImpact: 'FULLY' | 'PARTIALLY' | 'NOT_REALLY' = 'FULLY',
+  ) => ({ overallRating, hadIssues: false, skillsImpact });
+
+  it('لا ينشر شيئاً تحت حدّ الردود — ولا عند انعدامها', () => {
+    expect(publicBootcampRating([])).toBeNull();
+    expect(
+      publicBootcampRating(
+        Array.from({ length: PUBLIC_RATING_MIN_RESPONSES - 1 }, () => row(5)),
+      ),
+    ).toBeNull();
+  });
+
+  it('ينشر المتوسط والعدد ونسبة «تماماً» عند بلوغ الحدّ', () => {
+    const rating = publicBootcampRating([
+      row(5),
+      row(5),
+      row(4),
+      row(4, 'PARTIALLY'),
+      row(3, 'NOT_REALLY'),
+    ]);
+    expect(rating).toEqual({ average: 4.2, count: 5, skillsFullyPercent: 60 });
+  });
+
+  it('لا يجمّل تقييماً منخفضاً ولا يحمل غير الأرقام المجمّعة', () => {
+    const rating = publicBootcampRating(
+      Array.from({ length: 6 }, () => row(2, 'NOT_REALLY')),
+    );
+    expect(rating).toEqual({ average: 2, count: 6, skillsFullyPercent: 0 });
+    expect(Object.keys(rating!).sort()).toEqual([
+      'average',
+      'count',
+      'skillsFullyPercent',
+    ]);
   });
 });

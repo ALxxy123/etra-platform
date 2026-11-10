@@ -228,7 +228,7 @@ export function BootcampFeedbackForm({ enrollmentId, courseTitle, onSubmitted, o
       {errors.form ? <p className="bootcamp-feedback__error bootcamp-feedback__error--form" role="alert">{errors.form}</p> : null}
       <div className="bootcamp-feedback__actions">
         <Button type="submit" variant="primary" disabled={busy}>{busy ? 'جارٍ الإرسال…' : 'إرسال والمتابعة لاستلام الشهادة'}</Button>
-        <p className="bootcamp-feedback__privacy">إجاباتك تصل لفريق إترا لتحسين المعسكرات، ولا تؤثر على شهادتك.</p>
+        <p className="bootcamp-feedback__privacy">إجاباتك المكتوبة تصل لفريق إترا وحده لتحسين المعسكرات، ولا تؤثر على شهادتك. متوسط التقييم يظهر في صفحة المعسكر رقماً مجمّعاً بلا أسماء.</p>
       </div>
     </form>
   )

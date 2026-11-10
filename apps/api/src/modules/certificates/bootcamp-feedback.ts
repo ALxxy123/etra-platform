@@ -36,3 +36,40 @@ export function summarizeBootcampFeedback(rows: readonly FeedbackRow[]): Feedbac
     skillsImpact,
   };
 }
+
+/**
+ * أقل عدد ردود يُنشر معه تقييم المعسكر للعموم.
+ *
+ * سببان: متوسطٌ من ردّين لا يمثّل المعسكر (نجمة واحدة تقلبه)، وعددٌ صغير
+ * يكشف رأي أفراد بأعينهم لمن يعرف من حضر — والطالب وُعد أن إجاباته تصل
+ * الفريق لا العموم. المجموع فوق هذا الحدّ رقمٌ لا يدلّ على أحد.
+ */
+export const PUBLIC_RATING_MIN_RESPONSES = 5;
+
+export type PublicBootcampRating = {
+  /** متوسط النجوم بمنزلة عشرية واحدة. */
+  average: number;
+  count: number;
+  /** نسبة من قالوا إن المعسكر بنى مهاراتهم «تماماً» — عدد صحيح من ١٠٠. */
+  skillsFullyPercent: number;
+};
+
+/**
+ * ما يُعرض في صفحة المعسكر العامة: أرقام مجمّعة فقط، بلا نصّ ولا اسم.
+ * `null` تحت الحدّ — الواجهة لا تعرض شيئاً، ولا تختلق تقييماً.
+ */
+export function publicBootcampRating(
+  rows: readonly FeedbackRow[],
+): PublicBootcampRating | null {
+  const summary = summarizeBootcampFeedback(rows);
+  if (summary.count < PUBLIC_RATING_MIN_RESPONSES || summary.averageRating === null) {
+    return null;
+  }
+  return {
+    average: summary.averageRating,
+    count: summary.count,
+    skillsFullyPercent: Math.round(
+      (summary.skillsImpact.FULLY / summary.count) * 100,
+    ),
+  };
+}

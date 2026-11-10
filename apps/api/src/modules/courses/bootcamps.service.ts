@@ -14,6 +14,10 @@ import type { Course, PartnershipType } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
+  publicBootcampRating,
+  type PublicBootcampRating,
+} from '../certificates/bootcamp-feedback';
+import {
   averageAttendance,
   mentorDiscipline,
   occupancyRate,
@@ -66,6 +70,11 @@ export interface BootcampView extends BootcampAvailability {
   curriculum?: PublicCurriculumModule[];
   /** لا يُكشف إلا لمن اشترى — انظر `revealJoinLink`. */
   discordUrl?: string | null;
+  /**
+   * تقييم خرّيجي المعسكر من استبيان الختام — في صفحة التفاصيل العامة فقط،
+   * و`null` ما لم يبلغ عدد الردود حدّ النشر. أرقام مجمّعة بلا نصّ ولا اسم.
+   */
+  rating?: PublicBootcampRating | null;
 }
 
 export interface PublicCurriculumModule {
@@ -224,17 +233,23 @@ export class BootcampsService {
     });
     if (!bootcamp) throw new NotFoundException('المعسكر غير موجود');
 
-    const [counts, enrolled] = await Promise.all([
+    const [counts, enrolled, feedback] = await Promise.all([
       this.seatsTakenFor([bootcamp.id]),
       viewerId
         ? this.isEnrolled(viewerId, bootcamp.id)
         : Promise.resolve(false),
+      // الأعمدة الثلاثة المجمَّعة وحدها: نصوص الاستبيان لا تُقرأ في مسار عام.
+      this.prisma.bootcampFeedback.findMany({
+        where: { courseId: bootcamp.id },
+        select: { overallRating: true, hadIssues: true, skillsImpact: true },
+      }),
     ]);
 
     const { modules, ...course } = bootcamp;
     return {
       ...this.toView(course, counts.get(bootcamp.id) ?? 0, enrolled),
       curriculum: modules,
+      rating: publicBootcampRating(feedback),
     };
   }
 

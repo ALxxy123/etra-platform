@@ -50,6 +50,11 @@ export type Bootcamp = {
     title: string
     lessons: Array<{ id: string; title: string; durationSeconds: number }>
   }>
+  /**
+   * تقييم الخرّيجين من استبيان الختام — يحسبه الخادم ولا يرسله إلا إذا بلغت
+   * الردود حدّ النشر. غيابه أو `null` = لا يُعرض شيء.
+   */
+  rating?: { average: number; count: number; skillsFullyPercent: number } | null
   /** لا يصل إلا لمن اشترى */
   discordUrl: string | null
   course: {

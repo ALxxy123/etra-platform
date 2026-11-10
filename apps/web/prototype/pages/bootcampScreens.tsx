@@ -13,6 +13,7 @@ import {
   KeyRound,
   Radio,
   Signal,
+  Star,
   Users,
 } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -799,6 +800,32 @@ export function BootcampDetailPage() {
               التي يكتبها تظهر أسطراً متساوية بلا تمييز — جداراً من النصّ.
             */}
             <PlainProse className="bp-hero__summary" source={shortDescription} />
+
+            {/*
+              تقييم الخرّيجين من استبيان الختام. الخادم لا يرسله إلا إذا بلغت
+              الردود حدّ النشر؛ دون ذلك لا يُعرض شيء — لا نجوم فارغة ولا «جديد».
+            */}
+            {bootcamp.rating ? (
+              <p className="bp-hero__rating">
+                <Star aria-hidden size={18} strokeWidth={1.8} />
+                <strong>
+                  {formatArNumber(bootcamp.rating.average, {
+                    minimumFractionDigits: 1,
+                    maximumFractionDigits: 1,
+                  })}{" "}
+                  من ٥
+                </strong>
+                <span>
+                  تقييم {formatArNumber(bootcamp.rating.count)} من خرّيجي المعسكر
+                </span>
+                {bootcamp.rating.skillsFullyPercent >= 50 ? (
+                  <span>
+                    {formatArNumber(bootcamp.rating.skillsFullyPercent)}٪ قالوا
+                    إنه بنى مهاراتهم العملية تماماً
+                  </span>
+                ) : null}
+              </p>
+            ) : null}
 
             {/* كل حقيقة هنا مشتقّة من الخادم؛ ما لم يضبطه الأدمن لا يُصيَّر. */}
             <ul className="bp-hero__meta">

@@ -130,6 +130,34 @@
   line-height: 1.95;
 }
 
+.bp-hero__rating {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 20px 0 0;
+  color: #ebe6f6;
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.bp-hero__rating svg {
+  flex: none;
+  color: #f5c451;
+  fill: #f5c451;
+}
+
+.bp-hero__rating strong {
+  color: #fff;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.bp-hero__rating span + span {
+  padding-inline-start: 14px;
+  border-inline-start: 1px solid rgb(255 255 255 / 25%);
+}
+
 .bp-hero__meta {
   display: flex;
   flex-wrap: wrap;
