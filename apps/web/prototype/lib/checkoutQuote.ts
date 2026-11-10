@@ -24,7 +24,8 @@ export type CheckoutQuote = {
   couponDiscount: number
   /** ما يُحاسَب به العميل فعلاً */
   total: number
-  funding?: { totalMinor: string; walletMinor: string; externalMinor: string; eligible: boolean; reason?: string }
+  /** `availableMinor` يحضر حين يكون الرصيد نفسه سبب عدم الأهلية. */
+  funding?: { totalMinor: string; walletMinor: string; externalMinor: string; eligible: boolean; reason?: string; availableMinor?: string }
   /** حاضر فقط حين يَعِد الخادم هذا الحساب بمكافأة على هذه العملية. */
   cashback?: { rateBps: number; awardMinor: string; capMinor: string | null; delayDays: number }
 }

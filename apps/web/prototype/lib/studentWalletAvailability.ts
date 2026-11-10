@@ -5,6 +5,7 @@ import { useBackendResource } from './useBackendResource'
 const WALLET_CHECKOUT_ERRORS: Record<string, string> = {
   CHECKOUT_ALREADY_EXISTS: 'لديك عملية دفع سابقة لهذا المعسكر لم تُغلق بعد، أو أنك مسجّل فيه. أكمل العملية السابقة أو انتظر انتهاء صلاحيتها ثم أعد المحاولة.',
   CHECKOUT_CHANGED: 'تغيّر سعر المعسكر أو قيمة الطلب. حدّث الصفحة وراجع المبلغ ثم أعد المحاولة.',
+  WALLET_FUNDING_CHANGED: 'تغيّر رصيد المحفظة. راجع المبلغ المحدّث قبل المتابعة.',
   CHECKOUT_QUOTE_REQUIRED: 'تعذّر تأكيد المبلغ. أعد اختيار المحفظة ثم حاول مجددًا.',
   INSUFFICIENT_AVAILABLE_BALANCE: 'رصيد محفظتك المتاح لا يكفي لهذا الطلب.',
   MIXED_WALLET_DISABLED: 'رصيد المحفظة لا يغطي كامل المبلغ، والدفع المختلط غير متاح حاليًا. ألغِ اختيار المحفظة للدفع بالبطاقة.',
@@ -23,6 +24,20 @@ const WALLET_CHECKOUT_ERRORS: Record<string, string> = {
 export function walletCheckoutError(failure: unknown, fallback: string): string {
   const message = backendErrorMessage(failure, fallback)
   return WALLET_CHECKOUT_ERRORS[message] ?? message
+}
+
+/**
+ * لماذا لن تموّل المحفظة هذا الطلب. رصيد لا يغطي المبلغ كاملاً ليس عطلاً:
+ * الشراء يُكمَل بوسيلة الدفع المختارة والرصيد لا يُمسّ.
+ */
+export type WalletFallback = 'EMPTY' | 'PARTIAL' | 'FROZEN' | 'UNAVAILABLE'
+export function walletFallback(funding: { eligible: boolean; reason?: string; availableMinor?: string }): WalletFallback | null {
+  if (funding.eligible) return null
+  if (funding.reason === 'INSUFFICIENT_AVAILABLE_BALANCE') return 'EMPTY'
+  // بلا رقم الرصيد (خادم أقدم) لا يُعرض مبلغ مختلَق.
+  if (funding.reason === 'MIXED_WALLET_DISABLED' && funding.availableMinor) return 'PARTIAL'
+  if (funding.reason === 'WALLET_FROZEN') return 'FROZEN'
+  return 'UNAVAILABLE'
 }
 
 export type StudentWalletCapabilities = {

@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { BackendError } from './backendClient'
-import { walletCheckoutError } from './studentWalletAvailability'
+import { walletCheckoutError, walletFallback } from './studentWalletAvailability'
+
+describe('wallet funding fallback', () => {
+  it('tells apart an empty wallet, a partial balance and a frozen wallet', () => {
+    expect(walletFallback({ eligible: true })).toBeNull()
+    expect(walletFallback({ eligible: false, reason: 'INSUFFICIENT_AVAILABLE_BALANCE', availableMinor: '0' })).toBe('EMPTY')
+    expect(walletFallback({ eligible: false, reason: 'MIXED_WALLET_DISABLED', availableMinor: '2000' })).toBe('PARTIAL')
+    expect(walletFallback({ eligible: false, reason: 'WALLET_FROZEN' })).toBe('FROZEN')
+    expect(walletFallback({ eligible: false, reason: 'WALLET_SPEND_DISABLED' })).toBe('UNAVAILABLE')
+  })
+
+  it('never shows a balance the server did not send', () => {
+    expect(walletFallback({ eligible: false, reason: 'MIXED_WALLET_DISABLED' })).toBe('UNAVAILABLE')
+  })
+})
 
 describe('wallet checkout errors', () => {
   it('shows the student Arabic text instead of a server code', () => {

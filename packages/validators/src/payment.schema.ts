@@ -10,6 +10,8 @@ export const createCoursePaymentSchema = z.object({
   useWallet: z.boolean().optional(),
   /** Quote total bound to this purchase; all amounts are still recomputed by the server. */
   expectedTotalMinor: z.string().regex(/^(0|[1-9]\d{0,18})$/).optional(),
+  /** Wallet share shown to the buyer. Older clients send only the total. */
+  expectedWalletMinor: z.string().regex(/^(0|[1-9]\d{0,18})$/).optional(),
   /** طريقة الدفع — غيابها يعني البطاقة كما كان */
   method: z.enum(['card', 'tabby']).optional(),
   /** جوال المشتري لتابي حين لا يكون في حسابه (تُرسل إليه رموز التحقق) */

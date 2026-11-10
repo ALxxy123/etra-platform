@@ -133,7 +133,8 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
 
     const key = `wallet-${randomUUID()}`;
     const send = (body: Record<string, unknown>) => http().post('/api/payments/course').set('Authorization', `Bearer ${ownerToken}`)
-      .set('Idempotency-Key', key).send({ courseId: camp.id, useWallet: true, expectedTotalMinor: PRICE_MINOR, ...body });
+      .set('Idempotency-Key', key).send({ courseId: camp.id, useWallet: true, expectedTotalMinor: PRICE_MINOR, expectedWalletMinor: PRICE_MINOR, ...body });
+    await send({ expectedWalletMinor: '39999' }).expect(409);
     const first = unwrap<{ payment: Payment }>((await send({}).expect(201)).body).payment;
     expect(first).toMatchObject({ status: 'PAID', provider: 'WALLET' });
     expect(Number(first.amount)).toBe(0);
@@ -211,9 +212,13 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
   it('keeps mixed funding closed while provider finality is unverified', async () => {
     const [buyer, camp] = await Promise.all([user(), course()]);
     await grant(buyer.id, '30000');
-    expect((await payments.quote(buyer.id, { courseId: camp.id, useWallet: true })).funding).toMatchObject({ eligible: false, reason: 'MIXED_WALLET_DISABLED' });
+    expect((await payments.quote(buyer.id, { courseId: camp.id, useWallet: true })).funding).toMatchObject({ eligible: false, reason: 'MIXED_WALLET_DISABLED', availableMinor: '30000' });
     await expect(buy(buyer.id, camp.id)).rejects.toThrow('MIXED_WALLET_DISABLED');
     expect(await prisma.payment.count({ where: { userId: buyer.id } })).toBe(0);
+    const { payment } = await payments.createCoursePayment(buyer.id, { courseId: camp.id } as never, null);
+    expect(payment).toMatchObject({ status: 'PENDING', provider: 'STREAMPAY' });
+    expect(Number(payment.amount)).toBe(400);
+    expect(payment.metadata).not.toHaveProperty('studentWalletOrderId');
     expect(await balance(buyer.id)).toMatchObject({ availableMinor: '30000', reservedMinor: '0' });
   });
 
@@ -260,6 +265,28 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
     expect((await prisma.studentWalletCashbackAward.findFirstOrThrow({ where: { sourceId: `payment:${payment.id}:cashback` } })).status).toBe('REVERSED');
     expect((await enrollment(buyer.id, camp.id))?.status).toBe('CANCELLED');
     expect((await wallet.reconcile(buyer.id)).passed).toBe(true);
+  });
+
+  it('uses as much wallet balance as the card minimum allows and rejects an outdated split', async () => {
+    await flags({ mixedSpendEnabled: true, providerFinalityVerified: true });
+    const [buyer, camp] = await Promise.all([user(), course()]);
+    await grant(buyer.id, '39950');
+    const { funding } = await payments.quote(buyer.id, { courseId: camp.id, useWallet: true });
+    expect(funding).toMatchObject({ eligible: true, totalMinor: '40000', walletMinor: '39900', externalMinor: '100' });
+
+    const key = `wallet-${randomUUID()}`;
+    const input = { courseId: camp.id, useWallet: true, expectedTotalMinor: PRICE_MINOR };
+    await expect(payments.createCoursePayment(buyer.id, { ...input, expectedWalletMinor: '39000' }, null, key))
+      .rejects.toThrow('WALLET_FUNDING_CHANGED');
+    expect(createAtGateway).not.toHaveBeenCalled();
+    expect(await balance(buyer.id)).toMatchObject({ availableMinor: '39950', reservedMinor: '0' });
+
+    const { payment } = await payments.createCoursePayment(buyer.id, { ...input, expectedWalletMinor: '39900' }, null, key);
+    expect(createAtGateway).toHaveBeenCalledWith(expect.objectContaining({ amount: 1 }));
+    expect(await balance(buyer.id)).toMatchObject({ availableMinor: '50', reservedMinor: '39900' });
+    await paidWebhook(payment);
+    expect(await balance(buyer.id)).toMatchObject({ availableMinor: '50', reservedMinor: '0', totalSpentMinor: '39900' });
+    expect((await enrollment(buyer.id, camp.id))?.status).toBe('ACTIVE');
   });
 
   it('quote advertises the cashback the purchase will earn, honouring per-course rules and the wallet portion', async () => {

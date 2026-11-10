@@ -19,6 +19,15 @@ import {
 
 const PAYMENT = { id: 'aa8752c8-12e0-4b28-9f62-82667ff1cc02', status: 'PENDING' }
 const PAYMENT_URL = 'https://pay.streampay.test/link/fixture-1'
+const WALLET_CAPABILITIES = { visible: true, spendEnabled: true, cashbackEnabled: false }
+const WALLET_QUOTE = {
+  listPrice: 330,
+  studentDiscountPct: 0,
+  studentDiscount: 0,
+  afterStudent: 330,
+  couponDiscount: 0,
+  total: 330,
+}
 
 async function openBootcamp(page: import('@playwright/test').Page) {
   await page.goto('/bootcamps/web-bootcamp')
@@ -133,4 +142,93 @@ test('الزائر بلا حساب يُنقل إلى الدخول ويعود إ�
   await openBootcamp(page)
   await page.getByRole('button', { name: 'سجّل الآن' }).first().click()
   await page.waitForURL(/\/login\?next=%2Fbootcamps%2Fweb-bootcamp/)
+})
+
+test('الرصيد الجزئي ينتظر التسعير ثم يتيح الدفع بالبطاقة دون خصم المحفظة', async ({ page, context }) => {
+  let releaseQuote = () => {}
+  const quoteReady = new Promise<void>(resolve => { releaseQuote = resolve })
+  await signIn(context, 'STUDENT')
+  const calls = await mockApi(context, async ({ path, method }) => {
+    if (path === '/courses/bootcamps/web-bootcamp') return bootcampFixture()
+    if (path === '/student-wallet/capabilities') return WALLET_CAPABILITIES
+    if (path === '/payments/quote' && method === 'POST') {
+      await quoteReady
+      return {
+        ...WALLET_QUOTE,
+        funding: { totalMinor: '33000', walletMinor: '0', externalMinor: '33000', eligible: false, reason: 'MIXED_WALLET_DISABLED', availableMinor: '20000' },
+      }
+    }
+    if (path === '/payments/course' && method === 'POST') return { payment: PAYMENT, paymentUrl: PAYMENT_URL }
+  })
+
+  await openBootcamp(page)
+  await page.getByRole('button', { name: 'سجّل الآن' }).first().click()
+  await page.getByRole('checkbox', { name: 'استخدم رصيد محفظة إترا' }).check()
+  try {
+    await expect(page.getByText('جارٍ حساب تمويل المحفظة…')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'لا، الدفع مباشرة' })).toBeDisabled()
+    expect(calls.some(call => call.path === '/payments/course')).toBe(false)
+  } finally {
+    releaseQuote()
+  }
+  await expect(page.getByText(/رصيدك المتاح.*لا يغطي كامل المبلغ.*يبقى رصيدك كما هو/)).toBeVisible()
+  await page.getByRole('button', { name: 'لا، الدفع بالبطاقة' }).click()
+
+  const created = await waitForCall(calls, 'POST', '/payments/course')
+  expect(created.body).toEqual({ courseId: COURSE_ID })
+  await expect(page.getByRole('dialog', { name: 'إتمام الدفع' })).toBeVisible()
+})
+
+test('يمكن إعادة طلب تسعير المحفظة ثم الدفع منها حين تغطي المبلغ', async ({ page, context }) => {
+  let quoteAttempts = 0
+  await signIn(context, 'STUDENT')
+  const calls = await mockApi(context, ({ path, method }) => {
+    if (path === '/courses/bootcamps/web-bootcamp') return bootcampFixture()
+    if (path === '/student-wallet/capabilities') return WALLET_CAPABILITIES
+    if (path === '/payments/quote' && method === 'POST') {
+      if (++quoteAttempts === 1) return WALLET_QUOTE
+      return {
+        ...WALLET_QUOTE,
+        funding: { totalMinor: '33000', walletMinor: '33000', externalMinor: '0', eligible: true },
+      }
+    }
+    if (path === '/payments/course' && method === 'POST') return { payment: PAYMENT, paymentUrl: PAYMENT_URL }
+  })
+
+  await openBootcamp(page)
+  await page.getByRole('button', { name: 'سجّل الآن' }).first().click()
+  await page.getByRole('checkbox', { name: 'استخدم رصيد محفظة إترا' }).check()
+  await expect(page.getByRole('button', { name: 'لا، الدفع مباشرة' })).toBeDisabled()
+  await page.getByRole('button', { name: 'إعادة حساب تمويل المحفظة' }).click()
+  await expect(page.getByText('من المحفظة:', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'لا، الدفع مباشرة' }).click()
+
+  const created = await waitForCall(calls, 'POST', '/payments/course')
+  expect(created.body).toEqual({ courseId: COURSE_ID, useWallet: true, expectedTotalMinor: '33000', expectedWalletMinor: '33000' })
+  expect(await created.request.headerValue('idempotency-key')).toBeTruthy()
+})
+
+test('الطالب يستخدم رصيد المحفظة ويفتح بوابة البطاقة لدفع المتبقي', async ({ page, context }) => {
+  await signIn(context, 'STUDENT')
+  const calls = await mockApi(context, ({ path, method }) => {
+    if (path === '/courses/bootcamps/web-bootcamp') return bootcampFixture()
+    if (path === '/student-wallet/capabilities') return WALLET_CAPABILITIES
+    if (path === '/payments/quote' && method === 'POST') {
+      return {
+        ...WALLET_QUOTE,
+        funding: { totalMinor: '33000', walletMinor: '20000', externalMinor: '13000', eligible: true },
+      }
+    }
+    if (path === '/payments/course' && method === 'POST') return { payment: PAYMENT, paymentUrl: PAYMENT_URL }
+  })
+
+  await openBootcamp(page)
+  await page.getByRole('button', { name: 'سجّل الآن' }).first().click()
+  await page.getByRole('checkbox', { name: 'استخدم رصيد محفظة إترا' }).check()
+  await expect(page.getByText(/من المحفظة:.*المتبقي بالبطاقة:/)).toBeVisible()
+  await page.getByRole('button', { name: 'لا، الدفع مباشرة' }).click()
+
+  const created = await waitForCall(calls, 'POST', '/payments/course')
+  expect(created.body).toEqual({ courseId: COURSE_ID, useWallet: true, expectedTotalMinor: '33000', expectedWalletMinor: '20000' })
+  await expect(page.getByRole('dialog', { name: 'إتمام الدفع' })).toBeVisible()
 })

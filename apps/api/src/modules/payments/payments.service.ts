@@ -338,7 +338,7 @@ export class PaymentsService {
       useWallet?: boolean;
     },
   ): Promise<PriceBreakdown & {
-    funding?: { totalMinor: string; walletMinor: string; externalMinor: string; eligible: boolean; reason?: string };
+    funding?: { totalMinor: string; walletMinor: string; externalMinor: string; eligible: boolean; reason?: string; availableMinor?: string };
     cashback?: { rateBps: number; awardMinor: string; capMinor: string | null; delayDays: number };
   }> {
     const listPrice = input.courseId
@@ -594,17 +594,24 @@ export class PaymentsService {
   }
 
   private async walletQuoteFunding(userId: string, totalMinor: bigint) {
-    const unavailable = (reason: string) => ({ totalMinor: totalMinor.toString(), walletMinor: '0', externalMinor: totalMinor.toString(), eligible: false, reason });
+    // `availableMinor` يُرفق حين يكون الرصيد هو السبب: الواجهة تشرح للطالب كم معه وكم ينقصه.
+    const unavailable = (reason: string, availableMinor?: string) => ({ totalMinor: totalMinor.toString(), walletMinor: '0', externalMinor: totalMinor.toString(), eligible: false, reason, ...(availableMinor === undefined ? {} : { availableMinor }) });
     if (!this.studentWallet) return unavailable('WALLET_SPEND_DISABLED');
     const flags = await this.studentWallet.capabilities(userId);
     if (!flags.visible || !flags.spendEnabled) return unavailable('WALLET_SPEND_DISABLED');
     const summary = await this.studentWallet.getSummary(userId);
     if (summary.status !== 'ACTIVE') return unavailable('WALLET_FROZEN');
-    const split = splitFunding(totalMinor, BigInt(summary.availableMinor), true);
-    if (!split.walletMinor) return unavailable('INSUFFICIENT_AVAILABLE_BALANCE');
-    if (split.externalMinor && (!flags.mixedSpendEnabled || !flags.providerFinalityVerified || this.provider.name !== 'STREAMPAY'))
-      return unavailable('MIXED_WALLET_DISABLED');
+    const availableMinor = BigInt(summary.availableMinor);
+    if (!totalMinor || !availableMinor) return unavailable('INSUFFICIENT_AVAILABLE_BALANCE', summary.availableMinor);
+    if (availableMinor < totalMinor && !this.canSplitWalletPayment(flags))
+      return unavailable('MIXED_WALLET_DISABLED', summary.availableMinor);
+    const split = splitFunding(totalMinor, availableMinor, true, decimalSarToMinor(String(this.provider.minAmount)));
+    if (!split.walletMinor) return unavailable('WALLET_EXTERNAL_BELOW_GATEWAY_MINIMUM');
     return { totalMinor: totalMinor.toString(), walletMinor: split.walletMinor.toString(), externalMinor: split.externalMinor.toString(), eligible: true };
+  }
+
+  private canSplitWalletPayment(flags: { mixedSpendEnabled: boolean; providerFinalityVerified: boolean }): boolean {
+    return flags.mixedSpendEnabled && flags.providerFinalityVerified && this.provider.name === 'STREAMPAY';
   }
 
   /** Durable request binding survives lost HTTP responses and later price changes. */
@@ -618,6 +625,7 @@ export class PaymentsService {
       userId, courseId: input.courseId, couponCode: input.couponCode ?? null,
       ambassadorCode: input.ambassadorCode ?? null, method: input.method ?? 'card',
       expectedTotalMinor: input.expectedTotalMinor,
+      expectedWalletMinor: input.expectedWalletMinor,
     })).digest('hex');
     const previous = await this.prisma.studentWalletOrder.findUnique({ where: { idempotencyKey } });
     if (previous) return this.walletCheckoutReplay(previous, fingerprint);
@@ -660,11 +668,15 @@ export class PaymentsService {
       const totalMinor = decimalSarToMinor(String(breakdown.total));
       if (!totalMinor || totalMinor.toString() !== input.expectedTotalMinor) throw new ConflictException('CHECKOUT_CHANGED');
       const available = await tx.studentWalletAccount.aggregate({ where: { wallet: { userId }, bucket: 'AVAILABLE' }, _sum: { balanceMinor: true } });
-      const split = splitFunding(totalMinor, available._sum.balanceMinor ?? 0n, true);
-      if (!split.walletMinor) throw new ConflictException('INSUFFICIENT_AVAILABLE_BALANCE');
-      if (split.externalMinor && (!flags.mixedSpendEnabled || !flags.providerFinalityVerified || this.provider.name !== 'STREAMPAY')) throw new ForbiddenException('MIXED_WALLET_DISABLED');
+      const availableMinor = available._sum.balanceMinor ?? 0n;
+      if (!availableMinor) throw new ConflictException('INSUFFICIENT_AVAILABLE_BALANCE');
+      if (availableMinor < totalMinor && !this.canSplitWalletPayment(flags)) throw new ForbiddenException('MIXED_WALLET_DISABLED');
+      const split = splitFunding(totalMinor, availableMinor, true, decimalSarToMinor(String(this.provider.minAmount)));
+      if (!split.walletMinor) throw new ConflictException('WALLET_EXTERNAL_BELOW_GATEWAY_MINIMUM');
+      if (input.expectedWalletMinor !== undefined && input.expectedWalletMinor !== split.walletMinor.toString()) {
+        throw new ConflictException('WALLET_FUNDING_CHANGED');
+      }
       const externalAmount = Number(minorToDecimalSar(split.externalMinor));
-      if (split.externalMinor && this.belowGatewayFloor(externalAmount, this.provider)) throw new ConflictException('WALLET_EXTERNAL_BELOW_GATEWAY_MINIMUM');
       const orderId = randomUUID();
       const payment = await tx.payment.create({ data: {
         userId, courseId: course.id, type: 'ONE_TIME', status: 'PENDING',

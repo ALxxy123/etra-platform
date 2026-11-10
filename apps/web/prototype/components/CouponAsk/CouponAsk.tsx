@@ -16,6 +16,8 @@ export function CouponAsk({
   flow,
   onProceed,
   onSkip,
+  paymentDisabled = false,
+  cardFallback = false,
 }: {
   flow: CouponFlow
   /** يُنشئ الدفع بالكوبون المطبَّق — المكوّن لا ينشئ دفعات بنفسه. */
@@ -26,6 +28,8 @@ export function CouponAsk({
    * لا كوبون معه لم يكن يصل إلى الدفع من صفحة المعسكر إطلاقاً.
    */
   onSkip: () => void
+  paymentDisabled?: boolean
+  cardFallback?: boolean
 }) {
   if (flow.stage === 'ask') {
     return (
@@ -35,8 +39,8 @@ export function CouponAsk({
           <Button variant="secondary" block onClick={flow.edit}>
             نعم، عندي كوبون
           </Button>
-          <Button variant="ghost" block onClick={onSkip}>
-            لا، الدفع مباشرة
+          <Button variant="ghost" block onClick={onSkip} disabled={paymentDisabled}>
+            {cardFallback ? 'لا، الدفع بالبطاقة' : 'لا، الدفع مباشرة'}
           </Button>
         </div>
       </div>
@@ -80,9 +84,9 @@ export function CouponAsk({
           type="button"
           className="coupon-ask__skip"
           onClick={onSkip}
-          disabled={flow.busy}
+          disabled={flow.busy || paymentDisabled}
         >
-          تخطّي والمتابعة بلا كوبون
+          {cardFallback ? 'تخطّي والدفع بالبطاقة' : 'تخطّي والمتابعة بلا كوبون'}
         </button>
       </div>
     )
@@ -96,8 +100,8 @@ export function CouponAsk({
         </p>
         <CouponSummary quote={flow.quote} />
         <div className="coupon-ask__choices">
-          <Button variant="primary" block onClick={() => onProceed(flow.code)}>
-            متابعة إلى الدفع
+          <Button variant="primary" block onClick={() => onProceed(flow.code)} disabled={paymentDisabled}>
+            {cardFallback ? 'متابعة إلى الدفع بالبطاقة' : 'متابعة إلى الدفع'}
           </Button>
           <Button variant="ghost" block onClick={flow.clear}>
             إزالة الكوبون

@@ -40,7 +40,7 @@ import {
   useBackendUser,
 } from "../lib/backendClient";
 import { useCouponFlow } from "../lib/couponFlow";
-import { useStudentWalletCapabilities, walletCheckoutError } from "../lib/studentWalletAvailability";
+import { useStudentWalletCapabilities, walletCheckoutError, walletFallback } from "../lib/studentWalletAvailability";
 import type { CheckoutQuote } from "../lib/checkoutQuote";
 import type { CheckoutResponse, CheckoutSession } from "./publicScreens";
 import {
@@ -453,6 +453,35 @@ function BootcampFilterBar({
   );
 }
 
+/**
+ * ما ستموّله المحفظة من هذا الطلب. حين لا تغطيه كاملاً يُقال السبب ورقم
+ * الرصيد، ويُكمَل الشراء بالبطاقة — لا يُترك المشتري أمام رفضٍ بلا مخرج.
+ */
+function WalletFundingNote({ funding }: { funding: NonNullable<CheckoutQuote["funding"]> }) {
+  if (funding.totalMinor === "0")
+    return <p>لا يوجد مبلغ مستحق بعد الخصم، ولن يُخصم شيء من محفظتك.</p>;
+  const fallback = walletFallback(funding);
+  if (fallback === null) {
+    return (
+      <p>
+        من المحفظة: <SaudiRiyalAmount amountMinor={funding.walletMinor} />
+        {funding.externalMinor !== "0" && (
+          <> · المتبقي بالبطاقة: <SaudiRiyalAmount amountMinor={funding.externalMinor} /></>
+        )}
+      </p>
+    );
+  }
+  if (fallback === "PARTIAL" && funding.availableMinor)
+    return <p>رصيدك المتاح <SaudiRiyalAmount amountMinor={funding.availableMinor} /> لا يغطي كامل المبلغ (<SaudiRiyalAmount amountMinor={funding.totalMinor} />). عند المتابعة ستدفع المبلغ بالبطاقة ويبقى رصيدك كما هو.</p>;
+  if (fallback === "EMPTY")
+    return <p>لا يوجد رصيد متاح في محفظتك حاليًا. سيُدفع المبلغ كاملًا بالبطاقة.</p>;
+  if (fallback === "FROZEN")
+    return <p>محفظتك مجمّدة مؤقتًا — تواصل مع الدعم. سيُدفع المبلغ بالبطاقة.</p>;
+  if (funding.reason === "WALLET_EXTERNAL_BELOW_GATEWAY_MINIMUM")
+    return <p>المبلغ أقل من الحد الأدنى للدفعة المختلطة. يمكنك المتابعة دون استخدام الرصيد.</p>;
+  return <p>الدفع من المحفظة غير متاح لهذا الطلب حاليًا. سيُدفع المبلغ بالبطاقة.</p>;
+}
+
 export function BootcampDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const resource = useBackendResource<Bootcamp | null>({
@@ -472,6 +501,7 @@ export function BootcampDetailPage() {
   const [useWallet, setUseWallet] = useState(false);
   const [walletPreview, setWalletPreview] = useState<{ key: string; quote: CheckoutQuote } | null>(null);
   const [walletQuoteError, setWalletQuoteError] = useState<string | null>(null);
+  const [walletQuoteRetry, setWalletQuoteRetry] = useState(0);
   const walletAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
   // طريقة الدفع — البطاقة افتراضاً، وتابي حين يُفعَّل ويختاره المشتري.
   const [method, setMethod] = useState<CheckoutMethod>("card");
@@ -495,13 +525,16 @@ export function BootcampDetailPage() {
   const viewedCourseId = resource.data?.course.id ?? null;
   const walletEnabled = walletCapabilities.status === 'success' && walletCapabilities.data.visible && walletCapabilities.data.spendEnabled;
   const appliedCoupon = couponFlow.stage === 'applied' ? couponFlow.code.trim() : '';
-  const walletQuoteKey = `${viewedCourseId ?? ''}|${appliedCoupon}|${method}`;
-  const walletQuote = walletPreview?.key === walletQuoteKey ? walletPreview.quote : null;
+  const walletChosen = useWallet && walletEnabled && method === "card";
+  const walletQuoteKey = `${viewedCourseId ?? ''}|${appliedCoupon}|${walletQuoteRetry}`;
+  const walletFunding = walletChosen && walletPreview?.key === walletQuoteKey ? walletPreview.quote.funding : undefined;
+  const cardFallback = Boolean(walletFunding && !walletFunding.eligible && walletFunding.totalMinor !== "0");
+  const paymentDisabled = busy || (walletChosen && !walletFunding);
   // الكاش باك على النقد الفعلي: يتبع الكوبون المطبَّق واستخدام المحفظة.
   const cashbackOffer = useCashbackOffer({
     courseId: viewedCourseId,
     couponCode: appliedCoupon,
-    useWallet: useWallet && walletEnabled && method === 'card',
+    useWallet: walletChosen,
   });
   // الزائر لا عرض سعر له: يرى عرض القائمة نفسه «حتى». المسجَّل يرى الدقيق
   // وحده — عرض القائمة قد يعد بما ألغاه كوبونه.
@@ -515,13 +548,18 @@ export function BootcampDetailPage() {
     let cancelled = false;
     setWalletPreview(null);
     setWalletQuoteError(null);
-    if (!useWallet || !walletEnabled || !viewedCourseId || method !== 'card') return;
+    if (!walletChosen || !viewedCourseId) return;
     backendPost<CheckoutQuote>('/payments/quote', {
       courseId: viewedCourseId, ...(appliedCoupon ? { couponCode: appliedCoupon } : {}), useWallet: true,
-    }).then(quote => { if (!cancelled) setWalletPreview({ key: walletQuoteKey, quote }); })
-      .catch(failure => { if (!cancelled) setWalletQuoteError(walletCheckoutError(failure, 'تعذّر حساب تمويل المحفظة. أعد اختيارها للمحاولة.')); });
+    }).then(quote => {
+      if (cancelled) return;
+      if (quote.funding) setWalletPreview({ key: walletQuoteKey, quote });
+      else setWalletQuoteError('تعذّر حساب تمويل المحفظة.');
+    }).catch(failure => {
+      if (!cancelled) setWalletQuoteError(walletCheckoutError(failure, 'تعذّر حساب تمويل المحفظة.'));
+    });
     return () => { cancelled = true; };
-  }, [useWallet, walletEnabled, viewedCourseId, appliedCoupon, method, walletQuoteKey]);
+  }, [walletChosen, viewedCourseId, appliedCoupon, walletQuoteKey]);
   useEffect(() => {
     if (!viewedCourseId) return;
     track(AnalyticsEvent.COURSE_VIEWED, { courseId: viewedCourseId, slug });
@@ -643,12 +681,10 @@ export function BootcampDetailPage() {
    * يُستدعى من خطّ الكوبون بعد قرار المشتري، لا من زرّ الشراء مباشرة.
    */
   async function proceedToPayment(couponCode?: string) {
+    if (paymentDisabled) return;
     const tabby = method === "tabby";
-    const walletSelected = useWallet && walletEnabled;
-    if (walletSelected && (tabby || !walletQuote?.funding?.eligible || (couponCode?.trim() ?? '') !== appliedCoupon)) {
-      setError('تعذّر استخدام المحفظة لهذا الطلب. راجع التسعيرة أو ألغِ اختيار المحفظة للمتابعة بوسيلة الدفع المعتادة.');
-      return;
-    }
+    if (walletChosen && (couponCode?.trim() ?? '') !== appliedCoupon) return;
+    const confirmedFunding = walletFunding?.eligible ? walletFunding : null;
     if (tabby && !tabbyReady) {
       setError("أكمل بيانات التقسيط مع تابي أو اختر الدفع بالبطاقة.");
       document
@@ -672,12 +708,16 @@ export function BootcampDetailPage() {
         ...(tabby
           ? { method, ...(phone.trim() ? { phone: phone.trim() } : {}) }
           : {}),
-        ...(walletSelected ? { useWallet: true, expectedTotalMinor: walletQuote!.funding!.totalMinor } : {}),
+        ...(confirmedFunding ? {
+          useWallet: true,
+          expectedTotalMinor: confirmedFunding.totalMinor,
+          expectedWalletMinor: confirmedFunding.walletMinor,
+        } : {}),
       };
       const fingerprint = JSON.stringify(checkoutBody);
-      if (walletSelected && walletAttempt.current?.fingerprint !== fingerprint) walletAttempt.current = { fingerprint, key: crypto.randomUUID() };
+      if (confirmedFunding && walletAttempt.current?.fingerprint !== fingerprint) walletAttempt.current = { fingerprint, key: crypto.randomUUID() };
       const checkout = await backendPost<CheckoutResponse>("/payments/course", checkoutBody, true,
-        walletSelected ? { idempotencyKey: walletAttempt.current!.key } : {});
+        confirmedFunding ? { idempotencyKey: walletAttempt.current?.key } : {});
 
       // كوبون غطّى المبلغ كاملاً: سُوّي في الخادم ويعيد صفحة النتيجة.
       if (checkout.payment.status === "PAID") {
@@ -703,6 +743,9 @@ export function BootcampDetailPage() {
         setTabbyDeclined({ key: declineKey, message: err.message });
         setBusy(false);
         return;
+      }
+      if (confirmedFunding && err instanceof BackendError && err.message === "WALLET_FUNDING_CHANGED") {
+        setWalletQuoteRetry(attempt => attempt + 1);
       }
       setError(walletCheckoutError(err, "تعذّر بدء الشراء. حاول مجدداً."));
       setBusy(false);
@@ -988,10 +1031,16 @@ export function BootcampDetailPage() {
             couponFlow.stage !== "idle" ? (
               <>
               {walletEnabled && <div className="bootcamp-detail__note">
-                <label><input type="checkbox" checked={useWallet} disabled={busy || method === 'tabby'} onChange={event => setUseWallet(event.target.checked)} /> استخدم رصيد محفظة إترا</label>
+                <label><input type="checkbox" checked={useWallet} disabled={busy || method === 'tabby'} onChange={event => {
+                  setUseWallet(event.target.checked);
+                  setError(null);
+                }} /> استخدم رصيد محفظة إترا</label>
                 {method === 'tabby' && <p>المحفظة غير متاحة مع تابي.</p>}
                 {useWallet && method !== 'tabby' && <div aria-live="polite">
-                  {walletQuoteError ? <p role="alert">{walletQuoteError}</p> : !walletQuote ? <p>جارٍ حساب تمويل المحفظة…</p> : walletQuote.funding?.eligible ? <p>من المحفظة: <SaudiRiyalAmount amountMinor={walletQuote.funding.walletMinor} /> · دفع خارجي: <SaudiRiyalAmount amountMinor={walletQuote.funding.externalMinor} /></p> : <p>رصيد المحفظة لا يغطي هذا الطلب أو أن الطلب غير مؤهل. الدفع المختلط غير متاح حاليًا؛ ألغِ اختيار المحفظة للمتابعة.</p>}
+                  {walletQuoteError ? <>
+                    <p role="alert">{walletQuoteError} ألغِ اختيار المحفظة للمتابعة بالبطاقة.</p>
+                    <Button variant="ghost" onClick={() => setWalletQuoteRetry(attempt => attempt + 1)}>إعادة حساب تمويل المحفظة</Button>
+                  </> : walletFunding ? <WalletFundingNote funding={walletFunding} /> : <p>جارٍ حساب تمويل المحفظة…</p>}
                 </div>}
               </div>}
               <PaymentMethodPicker
@@ -1023,16 +1072,14 @@ export function BootcampDetailPage() {
             couponFlow.stage !== "idle" ? (
               <CouponAsk
                 flow={couponFlow}
+                paymentDisabled={paymentDisabled}
+                cardFallback={cardFallback}
                 onProceed={(code) => void proceedToPayment(code)}
                 onSkip={() => {
                   // تابي: يبقى الخطّ مفتوحاً — لإكمال الجوال، أو لعرض رسالة
                   // رفضٍ (٤٢٢) مكانها. والنجاح يغادر الصفحة على أي حال.
-                  if (method === "tabby") {
-                    void proceedToPayment();
-                    return;
-                  }
-                  // يعود الزرّ بحالة «جارٍ التحويل للدفع…» أثناء إنشاء الدفعة.
-                  couponFlow.cancel();
+                  if (paymentDisabled) return;
+                  if (method !== "tabby" && !walletChosen) couponFlow.cancel();
                   void proceedToPayment();
                 }}
               />
@@ -1366,14 +1413,14 @@ export function BootcampDetailPage() {
               }
               void buyNow();
             }}
-            disabled={busy}
+            disabled={busy || (couponFlow.stage === "applied" && paymentDisabled)}
           >
             {busy
               ? "جارٍ…"
               : pricing.kind === "free"
                 ? "سجّل مجاناً"
                 : couponFlow.stage === "applied"
-                  ? "متابعة إلى الدفع"
+                  ? cardFallback ? "متابعة إلى الدفع بالبطاقة" : "متابعة إلى الدفع"
                   : "سجّل الآن"}
           </Button>
         ) : (

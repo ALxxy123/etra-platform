@@ -45,12 +45,17 @@ export interface FundingSplit {
   externalMinor: bigint;
 }
 
-export function splitFunding(totalMinor: bigint, availableMinor: bigint, useWallet: boolean): FundingSplit {
+export function splitFunding(totalMinor: bigint, availableMinor: bigint, useWallet: boolean, minimumExternalMinor = 0n): FundingSplit {
   assertMinor(totalMinor, 'totalMinor');
   assertMinor(availableMinor, 'availableMinor');
+  assertMinor(minimumExternalMinor, 'minimumExternalMinor');
   if (typeof useWallet !== 'boolean') throw new TypeError('useWallet must be boolean');
-  const walletMinor = useWallet ? (availableMinor < totalMinor ? availableMinor : totalMinor) : 0n;
-  return { walletMinor, externalMinor: totalMinor - walletMinor };
+  if (!useWallet) return { walletMinor: 0n, externalMinor: totalMinor };
+  if (availableMinor >= totalMinor) return { walletMinor: totalMinor, externalMinor: 0n };
+  const externalMinor = totalMinor - availableMinor;
+  if (externalMinor >= minimumExternalMinor) return { walletMinor: availableMinor, externalMinor };
+  if (minimumExternalMinor >= totalMinor) return { walletMinor: 0n, externalMinor: totalMinor };
+  return { walletMinor: totalMinor - minimumExternalMinor, externalMinor: minimumExternalMinor };
 }
 
 export function cashbackAmount(eligibleExternalMinor: bigint, bps: number, capMinor?: bigint): bigint {
