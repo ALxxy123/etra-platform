@@ -1,0 +1,883 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>ETRA Ambassadors — Motion</title>
+<style>
+  @font-face { font-family: 'Thmanyah'; src: url('assets/thmanyah-sans-regular.woff2') format('woff2'); font-weight: 400; }
+  @font-face { font-family: 'Thmanyah'; src: url('assets/thmanyah-sans-medium.woff2') format('woff2'); font-weight: 500; }
+  @font-face { font-family: 'Thmanyah'; src: url('assets/thmanyah-sans-bold.woff2') format('woff2'); font-weight: 700; }
+  @font-face { font-family: 'Thmanyah'; src: url('assets/thmanyah-sans-black.woff2') format('woff2'); font-weight: 900; }
+
+  :root {
+    --primary: #5234B7;
+    --secondary: #9E59CD;
+    --tint: #B682D9;          /* 25% white tint of --secondary, for emphasis on dark */
+    --dark: #0C0914;
+    --dark-2: #120C21;
+    --dark-3: #191126;
+    --paper: #FFFFFF;
+    --surface: #F8F7FB;
+    --soft: #F1EEF8;
+    --ink: #17141F;
+  }
+  html, body { margin: 0; padding: 0; background: #000; }
+  #stage { position: relative; overflow: hidden; background: var(--dark); font-family: 'Thmanyah', sans-serif; color: #fff; }
+  #stage canvas { position: absolute; inset: 0; }
+  #dom { position: absolute; inset: 0; }
+  #grain { mix-blend-mode: overlay; opacity: .06; pointer-events: none; }
+  .layer { position: absolute; inset: 0; display: none; }
+  .abs { position: absolute; }
+
+  /* kinetic headline: each word sits in its own mask so it can rise into place
+     without ever splitting Arabic letters */
+  .hl { position: absolute; direction: rtl; white-space: nowrap; line-height: 1.12; }
+  .hl .line { display: block; }
+  .wm { display: inline-block; overflow: hidden; vertical-align: top; padding: .2em .08em .34em; margin: -.2em 0 -.34em; }
+  .wi { display: inline-block; will-change: transform; padding: .14em .04em .26em; margin: -.14em -.04em -.26em; }
+  .em-dark { background: linear-gradient(180deg, #fff 0%, var(--tint) 55%, var(--secondary) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .em-light { background: linear-gradient(180deg, var(--primary) 0%, var(--secondary) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+  .card2 { position: absolute; display: flex; align-items: center; gap: 22px; padding: 0 30px; box-sizing: border-box;
+           background: linear-gradient(160deg, rgba(43,30,80,.92), rgba(25,17,38,.92)); border: 1.5px solid rgba(182,130,217,.38);
+           overflow: hidden; direction: rtl; }
+  .card2 .ico { flex: none; display: grid; place-items: center; border-radius: 20px; background: linear-gradient(160deg, var(--primary), var(--secondary)); }
+  .card2 .lbl { font-weight: 700; color: #fff; white-space: nowrap; }
+  .card2 .cut { position: absolute; top: -2px; left: -2px; width: 46px; height: 46px; background: linear-gradient(135deg, var(--secondary) 0 50%, transparent 50%); opacity: .9; }
+
+  .vcard { position: absolute; box-sizing: border-box; background: #fff; border: 1.5px solid #E6E0F3; overflow: hidden; direction: rtl;
+           box-shadow: 0 24px 60px -28px rgba(82,52,183,.35), 0 2px 0 rgba(23,20,31,.02); }
+  .vcard .cut { position: absolute; top: 0; left: 0; width: 64px; height: 64px; background: linear-gradient(135deg, var(--soft) 0 50%, transparent 50%); }
+  .vcard .ico { position: absolute; display: grid; place-items: center; border-radius: 26px; background: linear-gradient(160deg, var(--primary), var(--secondary)); }
+  .vcard .num { position: absolute; font-weight: 700; color: var(--secondary); }
+  .vcard .ttl { position: absolute; font-weight: 900; color: var(--ink); white-space: nowrap; }
+  .vcard .dsc { position: absolute; font-weight: 500; color: rgba(23,20,31,.68); line-height: 1.42; }
+  .vcard .viz { position: absolute; }
+
+  .pill { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-weight: 700; border-radius: 999px; }
+  .logo { position: absolute; transform-origin: 50% 50%; }
+  .logo img { display: block; width: 100%; height: auto; }
+  .logo .sheen { position: absolute; inset: 0; -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
+                 background: linear-gradient(105deg, transparent 0 38%, rgba(255,255,255,.95) 50%, transparent 62%); background-size: 300% 100%; }
+  .btn { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; justify-content: center; gap: 22px;
+         background: #fff; color: var(--primary); font-weight: 900; border-radius: 999px; overflow: hidden; direction: rtl;
+         box-shadow: 0 30px 70px -30px rgba(12,9,20,.7); }
+  .btn .shine { position: absolute; top: 0; bottom: 0; width: 40%; background: linear-gradient(105deg, transparent, rgba(158,89,205,.22), transparent); }
+  .url { position: absolute; transform: translate(-50%, -50%); direction: ltr; white-space: nowrap; font-weight: 700; letter-spacing: .01em; color: #fff; }
+  .url .caret { display: inline-block; width: .08em; height: .95em; background: #fff; vertical-align: -.1em; margin-left: .06em; }
+  .qr { position: absolute; transform: translate(-50%, -50%); background: #fff; border-radius: 30px; display: grid; place-items: center; box-shadow: 0 30px 70px -30px rgba(12,9,20,.7); }
+  .qr img { display: block; }
+  .cap { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-weight: 500; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="bg"></canvas>
+  <canvas id="fx"></canvas>
+  <div id="dom"></div>
+  <canvas id="grain"></canvas>
+</div>
+<script src="timeline.js"></script>
+<script>
+'use strict'
+/* ================================================================
+   Setup
+   ================================================================ */
+const Q = new URLSearchParams(location.search)
+const FORMAT = Q.get('format') === 'h' ? 'h' : 'v'
+const CUT = Q.get('cut') === '15' ? '15' : '45'
+const V = FORMAT === 'v'
+const W = V ? 1080 : 1920, H = V ? 1920 : 1080
+const CX = W / 2, CY = H / 2
+const DIAG = Math.hypot(W, H)
+const TL = window.ETRA_TIMELINE.TIMELINES[CUT]
+
+const stage = document.getElementById('stage')
+stage.style.width = W + 'px'; stage.style.height = H + 'px'
+const cvs = {}
+for (const id of ['bg', 'fx', 'grain']) {
+  const c = document.getElementById(id); c.width = W; c.height = H; cvs[id] = c.getContext('2d')
+}
+const DOM = document.getElementById('dom')
+
+const C = { primary: '#5234B7', secondary: '#9E59CD', tint: '#B682D9', dark: '#0C0914', dark2: '#120C21', dark3: '#191126', surface: '#F8F7FB', soft: '#F1EEF8', ink: '#17141F' }
+
+/* ================================================================
+   Math & easing — every curve is hand-picked, nothing linear on screen
+   ================================================================ */
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
+const lerp = (a, b, t) => a + (b - a) * t
+const seg = (t, a, b) => clamp((t - a) / (b - a))
+function bezier(x1, y1, x2, y2) {
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx
+  const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by
+  const sx = t => ((ax * t + bx) * t + cx) * t
+  const sy = t => ((ay * t + by) * t + cy) * t
+  const dx = t => (3 * ax * t + 2 * bx) * t + cx
+  return x => {
+    if (x <= 0) return 0; if (x >= 1) return 1
+    let t = x
+    for (let i = 0; i < 8; i++) { const e = sx(t) - x; const d = dx(t); if (Math.abs(e) < 1e-6) break; if (Math.abs(d) < 1e-6) break; t -= e / d }
+    return sy(clamp(t))
+  }
+}
+const E = {
+  brand: bezier(0.22, 1, 0.36, 1),      // DESIGN.md house curve
+  inOut: bezier(0.65, 0, 0.35, 1),
+  out: bezier(0.16, 1, 0.3, 1),
+  in: bezier(0.55, 0, 0.9, 0.3),
+  inExpo: bezier(0.7, 0, 0.84, 0),
+  outBack: t => { const s = 1.35; t = clamp(t) - 1; return t * t * ((s + 1) * t + s) + 1 }, // controlled overshoot
+  soft: bezier(0.33, 0, 0.2, 1),
+}
+const ease = (t, a, b, f = E.brand) => f(seg(t, a, b))
+// deterministic pseudo-random
+function rnd(i) { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x) }
+
+function warpTime(lt, warp) {
+  if (!warp) return lt
+  for (let i = 1; i < warp.length; i++) {
+    const [a0, b0] = warp[i - 1], [a1, b1] = warp[i]
+    if (lt <= a1) return lerp(b0, b1, (lt - a0) / (a1 - a0))
+  }
+  const [a, b] = warp[warp.length - 1]; return b + (lt - a)
+}
+
+/* ================================================================
+   DOM helpers
+   ================================================================ */
+function el(tag, cls, parent, html) {
+  const e = document.createElement(tag); if (cls) e.className = cls
+  if (html != null) e.innerHTML = html
+  ;(parent || DOM).appendChild(e); return e
+}
+function css(e, o) { for (const k in o) e.style[k] = o[k] }
+const px = v => v.toFixed(2) + 'px'
+
+/** Kinetic headline. lines: [[word|{t,em}], ...] */
+function headline(parent, lines, o) {
+  const box = el('div', 'hl', parent)
+  css(box, { fontSize: o.size + 'px', fontWeight: o.weight || 900, color: o.color || '#fff', textAlign: o.align || 'center', letterSpacing: (o.ls || 0) + 'em' })
+  const words = []
+  lines.forEach((ln, li) => {
+    const line = el('div', 'line', box)
+    if (o.lineSizes && o.lineSizes[li]) line.style.fontSize = o.lineSizes[li] + 'px'
+    ln.forEach((w, wi) => {
+      const word = typeof w === 'string' ? { t: w } : w
+      const m = el('span', 'wm', line); const i = el('span', 'wi' + (word.em ? ' ' + word.em : ''), m, word.t)
+      if (wi < ln.length - 1) m.style.marginLeft = '.24em'
+      words.push(i)
+    })
+  })
+  return { box, words, place(x, y, anchor = 'center') {
+    const tx = anchor === 'right' ? '-100%' : anchor === 'left' ? '0' : '-50%'
+    box.style.left = px(x); box.style.top = px(y); box.style.transform = `translate(${tx}, -50%)`
+  } }
+}
+/** word state: p = in (0..1), q = out (0..1) */
+function wordState(w, p, q = 0) {
+  const y = (1 - p) * 108 - q * 108
+  const blur = (1 - p) * 10 + q * 6
+  w.style.transform = `translateY(${y.toFixed(2)}%)`
+  w.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : 'none'
+  w.style.opacity = clamp(p * 1.6) * (1 - q)
+}
+
+const ICONS = {
+  cap: '<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/><path d="M22 10v6"/>',
+  wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  compass: '<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12z"/>',
+  zap: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+  award: '<circle cx="12" cy="8" r="6"/><path d="M15.48 12.89 17 22l-5-3-5 3 1.52-9.11"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  link: '<path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><path d="M8 12h8"/>',
+  chart: '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+  trend: '<path d="M22 7 13.5 15.5 8.5 10.5 2 17"/><path d="M16 7h6v6"/>',
+  arrow: '<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+}
+function icon(name, size, color = '#fff', sw = 2) {
+  const paths = ICONS[name].replace(/<(path|circle)/g, '<$1 pathLength="1"')
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`
+}
+function drawIcon(svgParent, p) {
+  svgParent.querySelectorAll('path,circle').forEach((n, i, all) => {
+    const k = clamp(p * (all.length + 1) - i * 0.9)
+    n.style.strokeDasharray = '1 1'; n.style.strokeDashoffset = (1 - E.out(k)).toFixed(4)
+  })
+}
+
+/* ================================================================
+   Canvas helpers
+   ================================================================ */
+function glowDot(ctx, x, y, r, a, color = '255,255,255', halo = 6) {
+  if (a <= 0.001 || r <= 0) return
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r * halo)
+  g.addColorStop(0, `rgba(${color},${0.55 * a})`); g.addColorStop(0.25, `rgba(182,130,217,${0.22 * a})`); g.addColorStop(1, 'rgba(82,52,183,0)')
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * halo, 0, Math.PI * 2); ctx.fill()
+  ctx.fillStyle = `rgba(${color},${a})`; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill()
+}
+function line(ctx, x1, y1, x2, y2, p, a, w = 1.6, color = '182,130,217') {
+  if (p <= 0 || a <= 0) return
+  const gx = lerp(x1, x2, p), gy = lerp(y1, y2, p)
+  const g = ctx.createLinearGradient(x1, y1, gx, gy)
+  g.addColorStop(0, `rgba(${color},${0.25 * a})`); g.addColorStop(1, `rgba(${color},${a})`)
+  ctx.strokeStyle = g; ctx.lineWidth = w; ctx.lineCap = 'round'
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(gx, gy); ctx.stroke()
+}
+function ring(ctx, x, y, r, a, w = 1.5, color = '182,130,217') {
+  if (a <= 0 || r <= 0) return
+  ctx.strokeStyle = `rgba(${color},${a})`; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke()
+}
+
+/* ---------- Backgrounds ---------- */
+const bgState = { mode: 'dark', iris: null, irisMode: null, glow: 1, gridA: 1 }
+function drawDarkBG(ctx, t, glow = 1) {
+  ctx.fillStyle = C.dark; ctx.fillRect(0, 0, W, H)
+  const blobs = [
+    { x: CX + Math.sin(t * 0.17) * W * 0.18, y: H * 0.28 + Math.cos(t * 0.13) * H * 0.05, r: DIAG * 0.42, c: '82,52,183', a: 0.42 },
+    { x: CX - Math.cos(t * 0.11) * W * 0.22, y: H * 0.78 + Math.sin(t * 0.15) * H * 0.04, r: DIAG * 0.36, c: '158,89,205', a: 0.22 },
+  ]
+  for (const b of blobs) {
+    const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r)
+    g.addColorStop(0, `rgba(${b.c},${b.a * glow})`); g.addColorStop(1, `rgba(${b.c},0)`)
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
+  }
+  dotGrid(ctx, '255,255,255', 0.075 * bgState.gridA)
+  // thin contour rings — echo of the identity's circular systems
+  for (let i = 1; i <= 4; i++) ring(ctx, CX, CY, (V ? 260 : 220) * i + Math.sin(t * 0.3 + i) * 6, 0.035, 1, '182,130,217')
+}
+function drawPaperBG(ctx, t) {
+  ctx.fillStyle = C.surface; ctx.fillRect(0, 0, W, H)
+  const g = ctx.createRadialGradient(CX, H * 0.15, 0, CX, H * 0.15, DIAG * 0.6)
+  g.addColorStop(0, 'rgba(241,238,248,1)'); g.addColorStop(1, 'rgba(241,238,248,0)')
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
+  dotGrid(ctx, '82,52,183', 0.085)
+  for (let i = 1; i <= 4; i++) ring(ctx, CX, CY, (V ? 260 : 220) * i, 0.06, 1, '82,52,183')
+}
+function drawBrandBG(ctx, t) {
+  const g = ctx.createLinearGradient(0, 0, W * 0.35, H)
+  g.addColorStop(0, C.primary); g.addColorStop(1, C.secondary)
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
+  const v = ctx.createRadialGradient(CX, CY, DIAG * 0.2, CX, CY, DIAG * 0.62)
+  v.addColorStop(0, 'rgba(18,12,33,0)'); v.addColorStop(1, 'rgba(18,12,33,.55)')
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H)
+  dotGrid(ctx, '255,255,255', 0.09)
+  for (let i = 1; i <= 4; i++) ring(ctx, CX, CY, (V ? 260 : 220) * i + Math.sin(t * 0.4 + i) * 5, 0.07, 1.2, '255,255,255')
+}
+let dotTile = null
+function dotGrid(ctx, rgb, a) {
+  const step = 54
+  ctx.fillStyle = `rgba(${rgb},${a})`
+  for (let y = step / 2; y < H; y += step) for (let x = step / 2; x < W; x += step) {
+    const d = Math.hypot(x - CX, y - CY) / (DIAG * 0.5)
+    const k = clamp(1.25 - d)
+    if (k <= 0) continue
+    ctx.globalAlpha = k; ctx.fillRect(x - 1.2, y - 1.2, 2.4, 2.4)
+  }
+  ctx.globalAlpha = 1
+}
+const BG = { dark: drawDarkBG, paper: drawPaperBG, brand: drawBrandBG }
+/** base background, optionally with an iris (circle) of another background */
+function drawBackground(t, base, iris) {
+  const ctx = cvs.bg
+  BG[base](ctx, t)
+  if (iris && iris.r > 0) {
+    ctx.save(); ctx.beginPath(); ctx.arc(iris.x, iris.y, iris.r, 0, Math.PI * 2); ctx.clip()
+    BG[iris.bg](ctx, t); ctx.restore()
+    if (iris.ring) ring(ctx, iris.x, iris.y, iris.r + 18, iris.ring, 2, iris.ringColor || '182,130,217')
+  }
+}
+
+/* ---------- grain (dither against banding in H.264) ---------- */
+const noise = document.createElement('canvas'); noise.width = noise.height = 256
+{
+  const n = noise.getContext('2d'); const img = n.createImageData(256, 256)
+  for (let i = 0; i < img.data.length; i += 4) { const v = (rnd(i * 0.37) * 255) | 0; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255 }
+  n.putImageData(img, 0, 0)
+}
+function drawGrain(frame) {
+  const ctx = cvs.grain; ctx.clearRect(0, 0, W, H)
+  const ox = (rnd(frame) * 256) | 0, oy = (rnd(frame + 99) * 256) | 0
+  ctx.save(); ctx.translate(-ox, -oy)
+  ctx.fillStyle = ctx.createPattern(noise, 'repeat'); ctx.fillRect(0, 0, W + 256, H + 256); ctx.restore()
+}
+
+/* ================================================================
+   Layout — recomposed per aspect, never cropped
+   ================================================================ */
+const LAYOUT = V ? {
+  hook: { net: [540, 720], r1: 210, r2: 380, text: [540, 1360], sizes: [128, 210] },
+  opp: {
+    cards: [ [330, 430, 1], [790, 560, .55], [300, 740, .35], [770, 880, 1], [330, 1070, .6], [790, 1190, .35] ],
+    cardW: 400, cardH: 132, text: [540, 1440], size: 112,
+  },
+  reveal: { logo: [540, 660, 640], title: [540, 950, 176], sub: [540, 1120, 56], pill: [540, 1250, 36] },
+  dock: [540, 196, 230],
+  value: { kicker: [540, 370], cards: [[540, 610], [540, 925], [540, 1240]], w: 960, h: 284, foot: [540, 1460] },
+  peak: { net: [540, 760], step: 100, rings: 9, text1: [540, 1340, 80], text2: [540, 1480, 156] },
+  cta: { logo: [540, 360, 470], hl: [540, 650, 128], btn: [540, 900, 560, 136, 62], url: [540, 1030, 46], qr: [540, 1255, 250], cap: [540, 1418, 32] },
+} : {
+  hook: { net: [600, 540], r1: 190, r2: 340, text: [1370, 540], sizes: [128, 210] },
+  opp: {
+    cards: [ [270, 230, 1], [700, 320, .55], [440, 540, .35], [760, 650, 1], [270, 820, .6], [690, 890, .35] ],
+    cardW: 380, cardH: 128, text: [1420, 540], size: 112,
+  },
+  reveal: { logo: [960, 330, 600], title: [960, 600, 168], sub: [960, 745, 54], pill: [960, 850, 34] },
+  dock: [960, 110, 210],
+  value: { kicker: [960, 240], cards: [[1460, 570], [960, 570], [460, 570]], w: 450, h: 470, foot: [960, 900] },
+  peak: { net: [640, 540], step: 96, rings: 10, text1: [1400, 470, 80], text2: [1400, 610, 150] },
+  cta: { logo: [1330, 230, 400], hl: [1330, 430, 120], btn: [1330, 625, 520, 128, 58], url: [1330, 745, 44], qr: [520, 500, 330], cap: [520, 715, 32] },
+}
+
+/* ================================================================
+   Scenes
+   ================================================================ */
+const SCENES = {}
+
+/* ---------------- 1. HOOK ---------------- */
+SCENES.hook = (() => {
+  const L = LAYOUT.hook
+  const layer = el('div', 'layer')
+  const hl = headline(layer, [['الفرصة', 'تبدأ'], [{ t: 'بشخص', em: 'em-dark' }]], { size: L.sizes[0], lineSizes: [L.sizes[0], L.sizes[1]], align: V ? 'center' : 'right' })
+  hl.place(L.text[0] + (V ? 0 : 330), L.text[1], V ? 'center' : 'right')
+  const [cx, cy] = L.net
+  // geometry: 6 primary at 60°, 12 secondary
+  const prim = [], sec = []
+  for (let i = 0; i < 6; i++) { const a = (-90 + 30 + i * 60) * Math.PI / 180; prim.push({ a, x: cx + Math.cos(a) * L.r1, y: cy + Math.sin(a) * L.r1 }) }
+  for (let i = 0; i < 12; i++) { const a = (-90 + 15 + i * 30) * Math.PI / 180 + (rnd(i) - .5) * .12; const r = L.r2 * (0.9 + rnd(i + 7) * .2); sec.push({ a, x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, p: Math.floor(i / 2) }) }
+  const start = V ? [cx + 330, cy + 520] : [cx + 520, cy + 300]
+
+  function render(t, sg) {
+    const ctx = cvs.fx
+    drawBackground(t, 'dark')
+    const exit = sg.exit
+    // rotation that "pauses" when the headline lands
+    const rot = (t < 3.4 ? t * 0.035 : 3.4 * 0.035 + (t - 3.4) * 0.008)
+    const R = (x, y) => { const dx = x - cx, dy = y - cy, c = Math.cos(rot), s = Math.sin(rot); return [cx + dx * c - dy * s, cy + dx * s + dy * c] }
+    const cOut = exit === 'converge' ? ease(t, 4.3, 4.95, E.inExpo) : 0
+    const toC = (x, y) => [lerp(x, cx, cOut), lerp(y, cy, cOut)]
+    const fadeNet = exit === 'cards' ? 1 - ease(t, 4.3, 4.8, E.soft) : 1
+
+    // point of light travelling in
+    const pIn = ease(t, 0.3, 1.3, E.inOut)
+    const px0 = lerp(start[0], cx, pIn), py0 = lerp(start[1], cy, pIn) - Math.sin(pIn * Math.PI) * 90
+    if (t > 0.25 && t < 1.6) {
+      // trail
+      for (let k = 1; k <= 14; k++) {
+        const pp = ease(t - k * 0.018, 0.3, 1.3, E.inOut)
+        const tx = lerp(start[0], cx, pp), ty = lerp(start[1], cy, pp) - Math.sin(pp * Math.PI) * 90
+        glowDot(ctx, tx, ty, 3.2 * (1 - k / 15), 0.5 * (1 - k / 15) * (1 - seg01(t, 1.3, 1.6)), '255,255,255', 3)
+      }
+    }
+    const pop = E.outBack(seg(t, 0.25, 0.55))
+    // arrival pulse rings
+    for (let k = 0; k < 2; k++) {
+      const pr = seg(t, 1.3 + k * 0.18, 2.3 + k * 0.18)
+      if (pr > 0 && pr < 1) ring(ctx, cx, cy, 14 + E.out(pr) * 160, 0.5 * (1 - pr), 1.5)
+    }
+    // primary lines + nodes
+    prim.forEach((n, i) => {
+      const t0 = 1.35 + i * 0.07
+      const p = ease(t, t0, t0 + 0.55, E.out)
+      let [x, y] = R(n.x, n.y); [x, y] = toC(x, y)
+      const [ox, oy] = toC(cx, cy)
+      line(ctx, ox, oy, x, y, p, 0.7 * fadeNet * (1 - cOut), 1.8)
+      if (exit !== 'cards' || t < 4.3) glowDot(ctx, x, y, 7 * E.outBack(seg(t, t0 + 0.4, t0 + 0.75)), 1 * (1 - cOut * 0.5), '255,255,255', 4)
+    })
+    sec.forEach((n, i) => {
+      const t0 = 1.9 + i * 0.05
+      const p = ease(t, t0, t0 + 0.5, E.out)
+      const [pxp, pyp] = toC(...R(prim[n.p].x, prim[n.p].y))
+      const [x, y] = toC(...R(n.x, n.y))
+      line(ctx, pxp, pyp, x, y, p, 0.45 * fadeNet, 1.3)
+      glowDot(ctx, x, y, 4.5 * E.outBack(seg(t, t0 + 0.35, t0 + 0.7)), 0.85 * fadeNet, '255,255,255', 3.5)
+      // cross links
+      const m = sec[(i + 1) % 12]; const [mx, my] = toC(...R(m.x, m.y))
+      line(ctx, x, y, mx, my, ease(t, 2.5 + i * 0.04, 3.1 + i * 0.04, E.out), 0.16 * fadeNet, 1)
+    })
+    // the person — central point
+    const [ccx, ccy] = t < 1.3 ? [px0, py0] : [cx, cy]
+    const breathe = 1 + Math.sin(t * 3) * 0.06
+    glowDot(ctx, ccx, ccy, 9 * pop * breathe * (t > 1.3 ? 1.15 : 1), 1, '255,255,255', 6)
+
+    // exit to cards: primary nodes travel to their card seats
+    if (exit === 'cards' && t >= 4.3) {
+      const cards = LAYOUT.opp.cards
+      prim.forEach((n, i) => {
+        const p = ease(t, 4.3 + i * 0.03, 4.95, E.inOut)
+        const [x0, y0] = R(n.x, n.y)
+        const [x1, y1] = cards[i]
+        glowDot(ctx, lerp(x0, x1, p), lerp(y0, y1, p), lerp(7, 11, p), 1, '255,255,255', 4)
+      })
+    }
+    // headline
+    const out = exit === 'converge' ? ease(t, 4.2, 4.6, E.in) : ease(t, 4.25, 4.7, E.in)
+    const times = [1.0, 1.55, 3.42]
+    hl.words.forEach((w, i) => wordState(w, ease(t, times[i], times[i] + (i === 2 ? 0.5 : 0.6), E.out), clamp(out * 1.3 - i * 0.15)))
+    hl.words[2].parentNode.style.transform = `scale(${lerp(1.18, 1, E.out(seg(t, 3.42, 4.1)))})`
+    if (exit === 'converge') {
+      const f = ease(t, 4.7, 5.0, E.out)
+      glowDot(ctx, cx, cy, 10 + f * 6, 1, '255,255,255', 7)
+    }
+    return 'dark'
+  }
+  return { layer, render }
+})()
+function seg01(t, a, b) { return seg(t, a, b) }
+
+/* ---------------- 2. OPPORTUNITY ---------------- */
+SCENES.opportunity = (() => {
+  const L = LAYOUT.opp
+  const layer = el('div', 'layer')
+  const items = [['cap', 'معسكرات'], ['wrench', 'ورش عملية'], ['compass', 'إرشاد'], ['zap', 'إترا Bit'], ['award', 'شهادات'], ['users', 'مجتمع تقني']]
+  const cards = L.cards.map(([x, y, z], i) => {
+    const c = el('div', 'card2', layer)
+    el('div', 'cut', c)
+    const ic = el('div', 'ico', c, icon(items[i][0], 40))
+    const lb = el('div', 'lbl', c, items[i][1])
+    const s = 0.72 + 0.28 * z
+    return { c, ic, lb, x, y, z, s }
+  })
+  const hl = headline(layer, [['كن', 'سببًا', 'في'], ['وصول', { t: 'المعرفة', em: 'em-dark' }]], { size: L.size, align: V ? 'center' : 'right' })
+  hl.place(L.text[0] + (V ? 0 : 330), L.text[1], V ? 'center' : 'right')
+  // dark scrim behind the text for legibility over cards
+  const scrim = el('div', 'abs', layer)
+  css(scrim, V ? { left: 0, right: 0, top: '1180px', height: '740px', background: 'linear-gradient(180deg, rgba(12,9,20,0), rgba(12,9,20,.86) 30%)' }
+              : { top: 0, bottom: 0, right: 0, width: '900px', background: 'linear-gradient(270deg, rgba(12,9,20,.86) 55%, rgba(12,9,20,0))' })
+  layer.insertBefore(scrim, hl.box)
+
+  function render(t) {
+    const ctx = cvs.fx
+    drawBackground(t + 5, 'dark')
+    const D = 7.5
+    const cam = 1 + 0.075 * E.soft(seg(t, 0, D))
+    const conv = (i) => ease(t, 6.85 + i * 0.05, 7.42, E.inExpo)
+    cards.forEach((k, i) => {
+      const morph = ease(t, 0.02 + i * 0.05, 0.75 + i * 0.05, E.out)
+      const cv = conv(i)
+      // parallax: near layers drift more
+      const drift = (t / D - 0.5) * 2
+      let x = k.x + (V ? 0 : 0) + (k.z - 0.5) * 70 * drift + Math.sin(t * 0.8 + i) * 6 * k.z
+      let y = k.y + Math.cos(t * 0.7 + i * 1.7) * 8 * k.z - (k.z - .5) * 30 * drift
+      // camera push about stage centre
+      x = CX + (x - CX) * cam * (1 + (k.z - 0.5) * 0.05 * t / D); y = CY + (y - CY) * cam
+      x = lerp(x, CX, cv); y = lerp(y, CY, cv)
+      const w0 = 22, h0 = 22
+      const cw = L.cardW * k.s, ch = L.cardH * k.s
+      const shrink = cv
+      const w = lerp(lerp(w0, cw, E.out(clamp(morph * 1.25))), 14, E.out(clamp(shrink * 1.6)))
+      const h = lerp(lerp(h0, ch, E.out(clamp(morph * 1.25 - 0.2))), 14, E.out(clamp(shrink * 1.6)))
+      const rad = lerp(lerp(11, 30 * k.s, morph), 7, clamp(shrink * 1.6))
+      const fillA = 1 - clamp(morph * 1.6)
+      css(k.c, {
+        left: px(x - w / 2), top: px(y - h / 2), width: px(w), height: px(h), borderRadius: px(rad),
+        opacity: (0.45 + 0.55 * k.z) * (1 - clamp((cv - 0.85) / 0.15)),
+        filter: k.z < 0.5 ? `blur(${(1.8 * (1 - k.z)).toFixed(2)}px)` : 'none',
+        boxShadow: `inset 0 0 0 999px rgba(182,130,217,${(fillA * 0.95 + shrink * 0.9).toFixed(3)})`,
+        padding: `0 ${px(30 * k.s)}`, gap: px(22 * k.s),
+      })
+      const ci = ease(t, 0.45 + i * 0.05, 1.0 + i * 0.05, E.out) * (1 - clamp(shrink * 3))
+      css(k.ic, { width: px(72 * k.s), height: px(72 * k.s), opacity: ci, transform: `scale(${lerp(0.6, 1, ci)})` })
+      k.ic.querySelector('svg').setAttribute('width', 40 * k.s); k.ic.querySelector('svg').setAttribute('height', 40 * k.s)
+      drawIcon(k.ic, ease(t, 0.6 + i * 0.05, 1.5 + i * 0.05, E.soft))
+      css(k.lb, { fontSize: px(46 * k.s), opacity: ci, transform: `translateX(${(1 - ci) * -24}px)` })
+    })
+    // headline (VO line 2 starts 6.4s global = 1.4 local)
+    const out = ease(t, 6.55, 7.0, E.in)
+    const times = [0.75, 0.95, 1.15, 1.6, 2.05]
+    hl.words.forEach((w, i) => wordState(w, ease(t, times[i], times[i] + 0.6, E.out), clamp(out * 1.4 - i * 0.1)))
+    hl.box.style.transform = (V ? 'translate(-50%,-50%)' : 'translate(-100%,-50%)') + ` scale(${lerp(1, 1.04, seg(t, 0, D))})`
+    // converged point
+    const f = ease(t, 7.25, 7.5, E.out)
+    if (f > 0) glowDot(ctx, CX, CY, 9 + f * 7, f, '255,255,255', 7)
+    return 'dark'
+  }
+  return { layer, render }
+})()
+
+/* ---------------- 3. REVEAL ---------------- */
+function logoBlock(parent, src) {
+  const box = el('div', 'logo', parent)
+  const img = el('img', '', box); img.src = src
+  const sheen = el('div', 'sheen', box)
+  sheen.style.webkitMaskImage = sheen.style.maskImage = `url(${src})`
+  return { box, img, sheen }
+}
+function diagReveal(boxEl, p) {
+  // 45° sweep, echoing the slanted cuts inside the ETRA letterforms
+  const x = lerp(-35, 135, p)
+  boxEl.style.clipPath = `polygon(-10% -20%, ${x + 18}% -20%, ${x - 18}% 120%, -10% 120%)`
+}
+SCENES.reveal = (() => {
+  const L = LAYOUT.reveal
+  const layer = el('div', 'layer')
+  const lg = logoBlock(layer, 'assets/etra-logo.png')
+  const cut = el('div', 'abs', layer)  // light bar riding the reveal edge
+  css(cut, { width: '18px', background: 'linear-gradient(180deg, rgba(158,89,205,0), #9E59CD 30%, #5234B7 70%, rgba(82,52,183,0))', transformOrigin: '50% 50%' })
+  const title = headline(layer, [['سفراء', { t: 'إترا', em: 'em-light' }]], { size: L.title[2], color: C.ink })
+  title.place(L.title[0], L.title[1])
+  const sub = headline(layer, [['شارك', 'المعرفة.', 'واصنع', 'الأثر.']], { size: L.sub[2], weight: 500, color: 'rgba(23,20,31,.72)' })
+  sub.place(L.sub[0], L.sub[1])
+  const pill = el('div', 'pill', layer, 'الموسم الثاني')
+  css(pill, { left: px(L.pill[0]), top: px(L.pill[1]), fontSize: px(L.pill[2]), padding: '.42em 1.1em', color: C.primary, background: '#fff', border: '1.5px solid #E2D9F3' })
+
+  function render(t, sg) {
+    const ctx = cvs.fx
+    const exit = sg.exit
+    const [lx, ly, lw] = L.logo
+    // iris of paper out of the converged point
+    const ir = ease(t, 0.05, 1.05, E.inOut) * DIAG * 0.62
+    let base = 'dark', iris = { x: CX, y: CY, r: ir, bg: 'paper', ring: 0.5 * (1 - seg(t, 0.6, 1.05)) }
+    if (ir >= DIAG * 0.6) { base = 'paper'; iris = null }
+    // converge exit (15s): paper collapses back to a point
+    let conv = 0
+    if (exit === 'converge') {
+      conv = ease(t, 6.75, 7.4, E.inExpo)
+      if (conv > 0) { base = 'dark'; iris = { x: CX, y: CY, r: (1 - conv) * DIAG * 0.62, bg: 'paper' } }
+    }
+    drawBackground(t + 12.5, base, iris)
+    const flare = 1 - seg(t, 0, 0.35)
+    if (flare > 0) glowDot(ctx, CX, CY, 16 * (1 + (1 - flare)), flare, '255,255,255', 9)
+
+    // logo
+    const rv = ease(t, 1.55, 2.5, E.inOut)
+    const dockP = exit === 'dock' ? ease(t, 6.7, 7.45, E.inOut) : 0
+    const [dx, dy, dw] = LAYOUT.dock
+    const w = lerp(lw * lerp(1.06, 1, E.out(seg(t, 1.55, 3.2))), dw, dockP) * (1 - conv)
+    const x = lerp(lx, dx, dockP), y = lerp(ly + (1 - E.out(seg(t, 1.55, 3.0))) * 24, dy, dockP)
+    const h = w * 232 / 933
+    css(lg.box, { width: px(w), left: px(x - w / 2), top: px(y - h / 2), opacity: 1 - clamp(conv * 1.5) })
+    diagReveal(lg.box, rv)
+    lg.sheen.style.backgroundPosition = `${lerp(130, -30, ease(t, 2.6, 3.6, E.inOut))}% 0`
+    lg.sheen.style.opacity = seg(t, 2.5, 2.7) * (1 - seg(t, 3.5, 3.7))
+    // light bar riding the edge
+    const ce = rv > 0 && rv < 1
+    css(cut, { display: ce ? 'block' : 'none', height: px(h * 1.7), left: px(x - w / 2 + w * lerp(-0.35, 1.35, rv)), top: px(y - h * 0.85), transform: 'rotate(20deg)', opacity: Math.sin(rv * Math.PI) })
+    // construction lines converging to the logo box
+    if (t > 0.8 && t < 2.6) {
+      const p = ease(t, 0.85, 1.6, E.out), q = seg(t, 1.9, 2.5)
+      const k = lw * 0.62
+      const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
+      pts.forEach(([sx, sy], i) => {
+        const x0 = lx + sx * k * 1.6, y0 = ly + sy * k * 0.8
+        const x1 = lx + sx * lw * 0.52, y1 = ly + sy * h * 0.62
+        line(ctx, x0, y0, lerp(x0, x1, p), lerp(y0, y1, p), 1, 0.55 * (1 - q), 2, '82,52,183')
+        glowDot(ctx, lerp(x0, x1, p), lerp(y0, y1, p), 4, (1 - q), '158,89,205', 2.5)
+      })
+    }
+    // title / subtitle / pill
+    const out = exit === 'dock' ? ease(t, 6.55, 7.0, E.in) : ease(t, 6.5, 6.9, E.in)
+    title.words.forEach((wd, i) => wordState(wd, ease(t, [3.0, 3.62][i], [3.0, 3.62][i] + 0.65, E.out), clamp(out * 1.3 - i * 0.12)))
+    title.words[1].parentNode.style.transform = `scale(${lerp(1.12, 1, E.out(seg(t, 3.62, 4.4)))})`
+    sub.words.forEach((wd, i) => wordState(wd, ease(t, 4.4 + i * 0.12 + (i > 1 ? 0.25 : 0), 5.0 + i * 0.12 + (i > 1 ? 0.25 : 0), E.out), clamp(out * 1.3 - i * 0.08)))
+    const pp = E.outBack(seg(t, 5.25, 5.75)) * (1 - out)
+    css(pill, { opacity: clamp(seg(t, 5.25, 5.5)) * (1 - out), transform: `translate(-50%,-50%) scale(${(0.6 + 0.4 * pp).toFixed(3)})` })
+    if (exit === 'converge') {
+      const f = ease(t, 7.2, 7.5, E.out); if (f > 0) glowDot(ctx, CX, CY, 9 + f * 7, f, '255,255,255', 7)
+    }
+    return base
+  }
+  return { layer, render }
+})()
+
+/* ---------------- 4. VALUE ---------------- */
+SCENES.value = (() => {
+  const L = LAYOUT.value
+  const layer = el('div', 'layer')
+  const lg = logoBlock(layer, 'assets/etra-logo.png')
+  const kicker = el('div', 'pill', layer, 'وش يعطيك البرنامج؟')
+  css(kicker, { left: px(L.kicker[0]), top: px(L.kicker[1]), fontSize: px(V ? 38 : 34), padding: '.45em 1.15em', color: C.primary, background: '#EDE7F8' })
+  const data = [
+    { icon: 'link', ttl: 'رابطك الخاص', dsc: 'رابط عام أو لمعسكر بعينه،<br>تشاركه بنقرة.', viz: 'link' },
+    { icon: 'chart', ttl: 'لوحة شفافة', dsc: V ? 'تتابع فيها كل عملية<br>وتقدّمك لحظيًا.' : 'تتابع فيها كل عملية<br>وتقدّمك لحظيًا.', viz: 'bars' },
+    { icon: 'trend', ttl: 'عمولة تكبر معك', dsc: V ? 'شرائح شهرية ترتفع كلما<br>زادت العمليات عبر رابطك.' : 'شرائح شهرية ترتفع كلما<br>زادت العمليات عبر رابطك.', viz: 'ladder' },
+  ]
+  const nums = ['١', '٢', '٣']
+  const cards = data.map((d, i) => {
+    const c = el('div', 'vcard', layer)
+    el('div', 'cut', c)
+    const ic = el('div', 'ico', c, icon(d.icon, V ? 54 : 52, '#fff', 2))
+    const num = el('div', 'num', c, nums[i])
+    const ttl = el('div', 'ttl', c, d.ttl)
+    const dsc = el('div', 'dsc', c, d.dsc)
+    const viz = el('div', 'viz', c)
+    let bars = []
+    if (d.viz === 'bars') for (let b = 0; b < 5; b++) bars.push(el('div', 'abs', viz))
+    if (d.viz === 'ladder') for (let b = 0; b < 4; b++) bars.push(el('div', 'abs', viz))
+    if (d.viz === 'link') { viz.innerHTML = icon('link', V ? 120 : 130, '#B9A6E6', 1.4) }
+    return { c, ic, num, ttl, dsc, viz, bars, d }
+  })
+  const foot = el('div', 'pill', layer, `<span style="display:inline-flex;vertical-align:-.18em;margin-left:.45em">${icon('shield', V ? 38 : 34, C.primary, 2)}</span>ومن تدعوه يدفع السعر نفسه — بلا رسوم إضافية`)
+  css(foot, { left: px(L.foot[0]), top: px(L.foot[1]), fontSize: px(V ? 36 : 32), fontWeight: 500, color: C.ink, padding: '.55em 1.2em', background: '#fff', border: '1.5px solid #E6E0F3' })
+
+  const enter = [0.85, 3.2, 5.7]
+  function render(t) {
+    const ctx = cvs.fx
+    const collapse = ease(t, 9.15, 9.75, E.inExpo)
+    const irisR = (1 - ease(t, 9.45, 10.0, E.inOut)) * DIAG * 0.62
+    const base = t >= 9.45 ? 'dark' : 'paper'
+    drawBackground(t + 20, base, t >= 9.45 ? { x: CX, y: CY, r: irisR, bg: 'paper', ring: 0.4 } : null)
+    // docked logo
+    const [dx, dy, dw] = LAYOUT.dock
+    const dh = dw * 232 / 933
+    css(lg.box, { width: px(dw), left: px(dx - dw / 2), top: px(dy - dh / 2), opacity: 1 - ease(t, 9.0, 9.4) })
+    lg.box.style.clipPath = 'none'; lg.sheen.style.opacity = 0
+    const kp = E.outBack(seg(t, 0.1, 0.6))
+    css(kicker, { opacity: seg(t, 0.1, 0.35) * (1 - ease(t, 9.0, 9.3)), transform: `translate(-50%,-50%) scale(${(0.7 + 0.3 * kp).toFixed(3)})` })
+
+    cards.forEach((k, i) => {
+      const [cx, cy] = L.cards[i]
+      const t0 = enter[i]
+      const m1 = ease(t, t0, t0 + 0.35, E.out)        // dot → pill (width)
+      const m2 = ease(t, t0 + 0.18, t0 + 0.75, E.out) // pill → card (height)
+      const col = collapse
+      let w = lerp(26, L.w, m1), h = lerp(26, L.h, m2)
+      w = lerp(w, 22, E.out(clamp(col * 1.4))); h = lerp(h, 22, E.out(clamp(col * 1.4)))
+      const x = lerp(cx, CX, clamp((col - 0.3) / 0.7)), y = lerp(cy, CY, clamp((col - 0.3) / 0.7))
+      const rad = lerp(13, 34, m2)
+      const active = t >= t0 && (i === 2 || t < enter[i + 1]) && t < 7.6
+      const dim = t > t0 + 0.8 && !active ? 0.6 : 1
+      const fillA = 1 - m2
+      css(k.c, {
+        display: t < t0 ? 'none' : 'block',
+        left: px(x - w / 2), top: px(y - h / 2), width: px(w), height: px(h), borderRadius: px(lerp(rad, 11, clamp(col * 1.5))),
+        borderColor: active ? 'rgba(158,89,205,.55)' : '#E6E0F3',
+        boxShadow: `inset 0 0 0 999px rgba(82,52,183,${clamp(fillA * 1.2 + col).toFixed(3)}), 0 24px 60px -28px rgba(82,52,183,${active ? .5 : .25})`,
+        opacity: 1 - clamp((col - 0.85) / 0.15),
+      })
+      const gone = 1 - ease(t, 8.95, 9.2, E.soft)
+      const cin = ease(t, t0 + 0.45, t0 + 1.0, E.out) * gone
+      const icS = V ? 112 : 104
+      if (V) {
+        css(k.ic, { width: px(icS), height: px(icS), right: '44px', top: px((L.h - icS) / 2) })
+        css(k.num, { fontSize: '30px', right: px(44 + icS + 34), top: '44px' })
+        css(k.ttl, { fontSize: '62px', right: px(44 + icS + 34), top: '76px' })
+        css(k.dsc, { fontSize: '35px', right: px(44 + icS + 34), top: '156px', width: '500px' })
+        css(k.viz, { left: '44px', top: px((L.h - 140) / 2), width: '200px', height: '140px' })
+      } else {
+        css(k.ic, { width: px(icS), height: px(icS), right: '40px', top: '44px' })
+        css(k.num, { fontSize: '30px', left: '44px', top: '50px' })
+        css(k.ttl, { fontSize: '50px', right: '40px', top: '178px' })
+        css(k.dsc, { fontSize: '29px', right: '40px', top: '250px', width: '380px' })
+        css(k.viz, { left: '40px', top: '346px', width: px(L.w - 80), height: '92px' })
+      }
+      k.ic.style.opacity = cin; k.ic.style.transform = `scale(${lerp(0.5, 1, E.outBack(seg(t, t0 + 0.45, t0 + 0.9)))})`
+      drawIcon(k.ic, ease(t, t0 + 0.6, t0 + 1.5, E.soft))
+      for (const n of [k.num, k.ttl, k.dsc]) n.style.opacity = cin
+      k.ttl.style.transform = `translateY(${(1 - cin) * 26}px)`
+      k.dsc.style.transform = `translateY(${(1 - ease(t, t0 + 0.6, t0 + 1.15, E.out)) * 26}px)`
+      k.dsc.style.opacity = ease(t, t0 + 0.6, t0 + 1.15) * gone
+      k.viz.style.opacity = ease(t, t0 + 0.8, t0 + 1.2) * gone
+      // little visual stories
+      if (k.d.viz === 'link') drawIcon(k.viz, ease(t, t0 + 0.9, t0 + 1.9, E.soft))
+      if (k.d.viz === 'bars') {
+        const n = k.bars.length, vw = V ? 200 : L.w - 80, vh = V ? 140 : 92, bw = V ? 26 : 34, gap = (vw - n * bw) / (n - 1)
+        const hs = [0.35, 0.55, 0.45, 0.75, 1]
+        k.bars.forEach((b, j) => {
+          const p = E.outBack(seg(t, t0 + 0.9 + j * 0.09, t0 + 1.5 + j * 0.09))
+          const bh = vh * hs[j] * p
+          css(b, { left: px(j * (bw + gap)), width: px(bw), height: px(Math.max(0, bh)), top: px(vh - bh), borderRadius: '8px 8px 3px 3px',
+                   background: j === n - 1 ? 'linear-gradient(180deg,#9E59CD,#5234B7)' : '#E3DAF4' })
+        })
+      }
+      if (k.d.viz === 'ladder') {
+        const n = 4, vw = V ? 200 : L.w - 80, vh = V ? 140 : 92, bw = (vw - (n - 1) * 10) / n
+        const lit = Math.floor(clamp(seg(t, t0 + 1.3, t0 + 3.0)) * 4.0 + 0.0001)
+        k.bars.forEach((b, j) => {
+          const p = E.out(seg(t, t0 + 0.85 + j * 0.1, t0 + 1.35 + j * 0.1))
+          const bh = vh * (0.3 + 0.7 * (j + 1) / n) * p
+          // RTL: steps climb from right to left
+          css(b, { left: px((n - 1 - j) * (bw + 10)), width: px(bw), height: px(Math.max(0, bh)), top: px(vh - bh), borderRadius: '10px 10px 3px 3px',
+                   background: j < lit ? 'linear-gradient(180deg,#9E59CD,#5234B7)' : '#E3DAF4' })
+        })
+      }
+    })
+    const fp = E.outBack(seg(t, 7.6, 8.1))
+    css(foot, { opacity: seg(t, 7.6, 7.85) * (1 - ease(t, 9.0, 9.3)), transform: `translate(-50%,-50%) scale(${(0.75 + 0.25 * fp).toFixed(3)})` })
+    // merged point
+    const f = ease(t, 9.6, 10.0, E.out)
+    if (t > 9.45) glowDot(ctx, CX, CY, 6 + f * 5, 1, '255,255,255', 6)
+    return base
+  }
+  return { layer, render }
+})()
+
+/* ---------------- 5. PEAK ---------------- */
+SCENES.peak = (() => {
+  const L = LAYOUT.peak
+  const layer = el('div', 'layer')
+  const scrim = el('div', 'abs', layer)
+  css(scrim, V ? { left: 0, right: 0, top: '1100px', height: '820px', background: 'linear-gradient(180deg, rgba(12,9,20,0), rgba(12,9,20,.82) 35%)' }
+              : { top: 0, bottom: 0, right: 0, width: '960px', background: 'linear-gradient(270deg, rgba(12,9,20,.85) 50%, rgba(12,9,20,0))' })
+  const t1 = headline(layer, [['مو', 'مجرد', 'مشاركة…']], { size: L.text1[2], weight: 700, color: 'rgba(255,255,255,.82)', align: V ? 'center' : 'right' })
+  const t2 = headline(layer, [['أثر', { t: 'يمتد.', em: 'em-dark' }]], { size: L.text2[2], align: V ? 'center' : 'right' })
+  t1.place(L.text1[0] + (V ? 0 : 300), L.text1[1], V ? 'center' : 'right')
+  t2.place(L.text2[0] + (V ? 0 : 300), L.text2[1], V ? 'center' : 'right')
+  const you = el('div', 'pill', layer, 'أنت')
+  css(you, { fontSize: '30px', padding: '.3em .9em', color: '#fff', background: 'rgba(82,52,183,.85)', border: '1px solid rgba(182,130,217,.6)' })
+
+  // radial network: ring k has 6k nodes; each child links to nearest parent on ring k-1
+  const nodes = [{ k: 0, x: 0, y: 0, parent: -1, at: 0.25 }]
+  for (let k = 1; k <= L.rings; k++) {
+    const n = 6 * k
+    for (let j = 0; j < n; j++) {
+      const id = nodes.length
+      const a = (j / n) * Math.PI * 2 + k * 0.21 + (rnd(id) - 0.5) * (0.5 / k)
+      const r = L.step * k * (1 + (rnd(id * 3) - 0.5) * 0.18)
+      const x = Math.cos(a) * r, y = Math.sin(a) * r
+      let best = 0, bd = 1e9
+      nodes.forEach((m, mi) => { if (m.k === k - 1) { const d = Math.hypot(m.x - x, m.y - y); if (d < bd) { bd = d; best = mi } } })
+      const at = nodes[best].at + 0.32 + rnd(id * 5) * 0.22 + (k > 3 ? 0.05 : 0.18)
+      nodes.push({ k, x, y, parent: best, at })
+    }
+  }
+  function render(t) {
+    const ctx = cvs.fx
+    drawBackground(t + 30, 'dark')
+    const [ncx, ncy] = L.net
+    const zoom = lerp(1.6, 0.86, E.inOut(seg(t, 0, 6.9)))
+    const imp = ease(t, 6.75, 7.4, E.inExpo)
+    // centre drifts from stage centre (where the previous scene left the point) to the net seat
+    const enter = E.inOut(seg(t, 0, 1.4))
+    const ox = lerp(CX, ncx, enter), oy = lerp(CY, ncy, enter)
+    const P = n => [ox + n.x * zoom * (1 - imp), oy + n.y * zoom * (1 - imp)]
+    const rot = t * 0.02
+    ctx.save(); ctx.translate(ox, oy); ctx.rotate(rot); ctx.translate(-ox, -oy)
+    for (let i = 1; i < nodes.length; i++) {
+      const n = nodes[i], p = nodes[n.parent]
+      const lp = ease(t, n.at - 0.38, n.at, E.out)
+      if (lp <= 0) continue
+      const [x1, y1] = P(p), [x2, y2] = P(n)
+      line(ctx, x1, y1, x2, y2, lp, 0.5 * (1 - n.k / (L.rings + 3)), 1.4)
+      // travelling pulse of influence
+      const tp = ((t - n.at) * 0.7) % 1
+      if (t > n.at && n.k < L.rings) {
+        const kids = 0
+      }
+    }
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i]
+      const pp = E.outBack(seg(t, n.at - 0.05, n.at + 0.3))
+      if (pp <= 0) continue
+      const flash = 1 - seg(t, n.at, n.at + 0.6)
+      const [x, y] = P(n)
+      const r = (i === 0 ? 11 : 5.2 - n.k * 0.25) * pp * (i === 0 ? 1 + Math.sin(t * 3) * 0.06 : 1)
+      glowDot(ctx, x, y, r, 0.75 + 0.25 * flash, '255,255,255', i === 0 ? 6 : 3 + flash * 3)
+    }
+    // pulses outward along edges, after the wave passes
+    for (let i = 1; i < nodes.length; i += 2) {
+      const n = nodes[i], p = nodes[n.parent]
+      const ph = (t * 0.55 + rnd(i) ) % 1
+      if (t < n.at + 0.2) continue
+      const [x1, y1] = P(p), [x2, y2] = P(n)
+      glowDot(ctx, lerp(x1, x2, ph), lerp(y1, y2, ph), 2.2, 0.55 * Math.sin(ph * Math.PI) * (1 - imp), '255,255,255', 3)
+    }
+    ctx.restore()
+    if (imp > 0.6) glowDot(ctx, CX, CY, 10 + (imp - 0.6) * 20, 1, '255,255,255', 8)
+    // "you" label on the first node
+    const yp = ease(t, 0.5, 0.95, E.out) * (1 - ease(t, 2.0, 2.4))
+    const [yx, yy] = P(nodes[0])
+    css(you, { left: px(yx), top: px(yy - 62 * zoom), opacity: yp, transform: `translate(-50%,-50%) scale(${(0.7 + 0.3 * yp).toFixed(3)})` })
+    const out = ease(t, 6.55, 7.0, E.in)
+    t1.words.forEach((w, i) => wordState(w, ease(t, 0.8 + i * 0.16, 1.4 + i * 0.16, E.out), clamp(out * 1.3 - i * 0.1)))
+    t2.words.forEach((w, i) => wordState(w, ease(t, 2.55 + i * 0.32, 3.25 + i * 0.32, E.out), clamp(out * 1.3 - i * 0.1)))
+    t2.words[1].parentNode.style.transform = `scale(${lerp(1.15, 1, E.out(seg(t, 2.87, 3.8)))})`
+    return 'dark'
+  }
+  return { layer, render }
+})()
+
+/* ---------------- 6. CTA ---------------- */
+SCENES.cta = (() => {
+  const L = LAYOUT.cta
+  const layer = el('div', 'layer')
+  const lg = logoBlock(layer, 'assets/etra-logo-white.png')
+  const hlLines = V ? [['كن', 'أحد'], ['سفراء', { t: 'إترا', em: 'em-cta' }]] : [['كن', 'أحد', 'سفراء', { t: 'إترا', em: 'em-cta' }]]
+  const hl = headline(layer, hlLines, { size: L.hl[2], align: 'center' })
+  hl.place(L.hl[0], L.hl[1])
+  const btn = el('div', 'btn', layer, `<span>سجّل الآن</span><span class="arr">${icon('arrow', 50, C.primary, 2.6)}</span><div class="shine"></div>`)
+  css(btn, { left: px(L.btn[0]), top: px(L.btn[1]), width: px(L.btn[2]), height: px(L.btn[3]), fontSize: px(L.btn[4]) })
+  const URL_TXT = 'etra.sa/ambassador-join'
+  const url = el('div', 'url', layer)
+  css(url, { left: px(L.url[0]), top: px(L.url[1]), fontSize: px(L.url[2]) })
+  const qr = el('div', 'qr', layer, `<img src="assets/qr.svg">`)
+  css(qr, { left: px(L.qr[0]), top: px(L.qr[1]), width: px(L.qr[2]), height: px(L.qr[2]) })
+  qr.querySelector('img').style.width = qr.querySelector('img').style.height = px(L.qr[2] * 0.8)
+  const cap = el('div', 'cap', layer, 'امسح الرمز للتسجيل')
+  css(cap, { left: px(L.cap[0]), top: px(L.cap[1]), fontSize: px(L.cap[2]), color: 'rgba(255,255,255,.85)' })
+
+  function render(t) {
+    const ctx = cvs.fx
+    const ir = ease(t, 0.0, 0.95, E.inOut) * DIAG * 0.62
+    const done = ir >= DIAG * 0.6
+    drawBackground(t + 37.5, done ? 'brand' : 'dark', done ? null : { x: CX, y: CY, r: ir, bg: 'brand', ring: 0.6 * (1 - seg(t, 0.5, 0.95)), ringColor: '255,255,255' })
+    const flare = 1 - seg(t, 0, 0.3)
+    if (flare > 0) glowDot(ctx, CX, CY, 16, flare, '255,255,255', 9)
+    // logo — reveals, then locks with a sheen on the final beat (5.0)
+    const [lx, ly, lw] = L.logo
+    const lh = lw * 232 / 933
+    const rv = ease(t, 0.55, 1.45, E.inOut)
+    const lock = E.out(seg(t, 5.0, 5.9))
+    const sc = lerp(1.06, 1, E.out(seg(t, 0.55, 2.2))) * (1 + 0.025 * Math.sin(lock * Math.PI))
+    css(lg.box, { width: px(lw), left: px(lx - lw / 2), top: px(ly - lh / 2 + (1 - E.out(seg(t, 0.55, 1.8))) * 20), transform: `scale(${sc.toFixed(4)})` })
+    diagReveal(lg.box, rv)
+    lg.sheen.style.backgroundPosition = `${lerp(130, -30, ease(t, 4.9, 5.8, E.inOut))}% 0`
+    lg.sheen.style.opacity = seg(t, 4.85, 5.0) * (1 - seg(t, 5.7, 5.9))
+    // headline (VO line 6 at +0.9s)
+    const times = V ? [0.9, 1.08, 1.45, 1.8] : [0.9, 1.08, 1.45, 1.8]
+    hl.words.forEach((w, i) => wordState(w, ease(t, times[i], times[i] + 0.6, E.out), 0))
+    // button
+    const bp = E.outBack(seg(t, 2.35, 2.9))
+    const press = 1 - 0.04 * Math.sin(clamp(seg(t, 3.15, 3.45)) * Math.PI)
+    btn.style.opacity = seg(t, 2.35, 2.55)
+    btn.style.transform = `translate(-50%,-50%) scale(${((0.55 + 0.45 * bp) * press).toFixed(4)})`
+    btn.querySelector('.shine').style.left = `${lerp(-45, 120, ease(t, 3.3, 4.2, E.inOut))}%`
+    btn.querySelector('.arr').style.transform = `translateX(${(-Math.sin(clamp(seg(t, 3.15, 3.7)) * Math.PI) * 10).toFixed(2)}px)`
+    // url types in (left-to-right, it is a Latin address)
+    const n = Math.round(clamp(seg(t, 2.9, 3.8)) * URL_TXT.length)
+    const caretOn = t < 4.4 && (Math.floor(t * 2.4) % 2 === 0 || n < URL_TXT.length)
+    url.innerHTML = URL_TXT.slice(0, n) + (t > 2.85 && caretOn ? '<span class="caret"></span>' : '')
+    url.style.opacity = seg(t, 2.85, 3.0)
+    // qr
+    const qp = E.outBack(seg(t, 3.4, 3.95))
+    qr.style.opacity = seg(t, 3.4, 3.6); qr.style.transform = `translate(-50%,-50%) scale(${(0.7 + 0.3 * qp).toFixed(4)}) rotate(${((1 - qp) * -6).toFixed(2)}deg)`
+    cap.style.opacity = ease(t, 3.8, 4.2)
+    return 'brand'
+  }
+  return { layer, render }
+})()
+
+// emphasis on the brand-gradient CTA: plain white reads best on purple
+document.head.insertAdjacentHTML('beforeend', '<style>.em-cta{color:#fff}</style>')
+
+/* ================================================================
+   Master
+   ================================================================ */
+const FPS = Number(Q.get('fps') || 30)
+let lastScene = null
+window.renderAt = function (t) {
+  t = clamp(t, 0, TL.duration - 1e-6)
+  let sg = TL.segments.find(s => t >= s.start && t < s.end) || TL.segments[TL.segments.length - 1]
+  const lt = warpTime(t - sg.start, sg.warp)
+  const scene = SCENES[sg.scene]
+  if (lastScene !== scene) { for (const k in SCENES) SCENES[k].layer.style.display = 'none'; scene.layer.style.display = 'block'; lastScene = scene }
+  cvs.fx.clearRect(0, 0, W, H)
+  scene.render(lt, sg)
+  drawGrain(Math.round(t * 60))
+  // very first frames rise out of black (no dead black frame: starts at 35%)
+  const fadeIn = 0.35 + 0.65 * E.out(seg(t, 0, 0.45))
+  stage.style.filter = fadeIn < 0.999 ? `brightness(${fadeIn.toFixed(3)})` : 'none'
+}
+window.META = { W, H, duration: TL.duration, cut: CUT, format: FORMAT }
+// Load every weight up front: fonts used only inside hidden scene layers would
+// otherwise be fetched on that layer's first frame, too late for a still.
+window.READY = Promise.all([400, 500, 700, 900].map(w => document.fonts.load(`${w} 40px Thmanyah`, 'إترا ETRA')))
+  .then(() => document.fonts.ready).then(() => Promise.all([...document.images].map(i => i.complete ? 1 : new Promise(r => { i.onload = i.onerror = r }))))
+  .then(() => { renderAt(0); return true })
+if (Q.get('preview')) {
+  const t0 = performance.now(); const loop = () => { renderAt(((performance.now() - t0) / 1000) % TL.duration); requestAnimationFrame(loop) }; window.READY.then(loop)
+}
+</script>
+</body>
+</html>
