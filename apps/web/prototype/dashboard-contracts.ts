@@ -10,6 +10,7 @@ export type DashboardContract = {
 };
 
 export const DASHBOARD_CONTRACTS: DashboardContract[] = [
+  { route: "/admin/mail", role: "ADMIN", source: "apps/web/prototype/pages/admin/mail/MailWorkspace.tsx", reads: ["/mail-workspace", "/mail-workspace/settings", "/mail-workspace/:id"], writes: ["/mail-workspace", "/mail-workspace/:id", "/mail-workspace/:id/send", "/mail-workspace/preview", "/mail-workspace/test"] },
   { route: "/admin/live", role: "ADMIN", source: "apps/web/prototype/pages/admin/live/AdminLiveCenter.tsx", reads: ["/live-admin/overview"], writes: ["/live-classroom/:id/end", "/live-meetings/:id/end"] },
   { route: "/admin/live/:kind/:id", role: "ADMIN", source: "apps/web/prototype/pages/admin/live/AdminLiveRoom.tsx", reads: ["/live-admin/rooms/classroom/:id", "/live-admin/rooms/meeting/:id", "/live-meetings/:id"], writes: ["/live-classroom/:id/end", "/live-classroom/:id/participants/remove", "/live-classroom/:id/participants/mute", "/live-classroom/:id/blocks/:userId", "/live-meetings/:id/end", "/live-meetings/:id/participants/remove", "/live-meetings/:id/participants/mute", "/live-meetings/:id/seats/:seatId/block"] },
   { route: "/admin/meetings", role: "ADMIN", source: "apps/web/prototype/pages/admin/live/AdminMeetings.tsx", reads: ["/live-meetings", "/live-meetings/candidates", "/live-admin/overview"], writes: ["/live-meetings"] },

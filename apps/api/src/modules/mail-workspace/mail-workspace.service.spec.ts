@@ -1,3 +1,4 @@
+import { CONTACT } from "@etra/constants";
 import { describe, expect, it, vi } from "vitest";
 import { MailWorkspaceService } from "./mail-workspace.service";
 import { MailWorkspaceDispatcher } from "./mail-workspace.dispatcher";
@@ -42,7 +43,7 @@ function fixture() {
   db.$transaction.mockImplementation(async (fn) => fn(db));
   const mail = {
     isConfigured: true,
-    senderIdentity: "info@etra.sa",
+    senderIdentity: CONTACT.email,
     send: vi.fn(async () => true),
   };
   return {
@@ -68,7 +69,7 @@ describe("mail workspace safety", () => {
         where: { id: "message", state: "DRAFT", revision: f.row.revision },
         data: expect.objectContaining({
           state: "QUEUED",
-          sender: "info@etra.sa",
+          sender: CONTACT.email,
           html: expect.stringContaining("OFFICIAL CORRESPONDENCE"),
         }),
       }),
@@ -132,7 +133,7 @@ describe("mail workspace safety", () => {
       f.table.findUnique.mockResolvedValue({
         ...f.row,
         state: "QUEUED",
-        sender: "info@etra.sa",
+        sender: CONTACT.email,
         html: "<p>safe</p>",
         text: "safe",
         subject: "موضوع",
