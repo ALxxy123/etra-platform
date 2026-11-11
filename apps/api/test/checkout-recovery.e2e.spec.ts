@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Prisma } from '@prisma/client';
+import type { Payment, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,7 @@ import type { PrismaService } from '../src/database/prisma/prisma.service';
 import { MailService } from '../src/modules/mail/mail.service';
 import { MessagingService } from '../src/modules/notifications/messaging.service';
 import { AbandonedCheckoutService } from '../src/modules/payments/abandoned-checkout.service';
+import { PaymentsService } from '../src/modules/payments/payments.service';
 import { PAYMENT_PROVIDER, type IPaymentProvider } from '../src/modules/payments/providers/payment-provider.interface';
 import { applyTestEnv, captureOtpCodes, createTestApp, hasTestDatabase, registerAndVerify, resetTestSchema, unwrap } from './e2e-setup';
 
@@ -23,6 +24,7 @@ describeE2E('checkout recovery', () => {
   let ownerId: string;
   let token: string;
   let otherToken: string;
+  let provider: Required<IPaymentProvider>;
   const http = () => request(app.getHttpServer());
   const user = () => prisma.user.create({ data: { email: `${randomUUID()}@recovery.test`, fullName: 'Test buyer', status: 'ACTIVE', phone: '0512345678' } });
   const bootcamp = () => prisma.course.create({ data: {
@@ -51,7 +53,10 @@ describeE2E('checkout recovery', () => {
     vi.spyOn(config, 'get').mockImplementation((key: string) => key === 'WHATSAPP_TEMPLATE_CHECKOUT_FOLLOWUP' ? 'checkout_followup' : get(key));
     vi.spyOn(messaging, 'isEnabled', 'get').mockReturnValue(true);
     vi.spyOn(messaging, 'sendToUser').mockResolvedValue(true);
-    vi.spyOn(app.get<IPaymentProvider>(PAYMENT_PROVIDER), 'createPayment').mockImplementation(async () => ({
+    provider = app.get(PAYMENT_PROVIDER);
+    vi.spyOn(provider, 'inspectPaymentLink').mockResolvedValue({ status: 'ACTIVE', validUntil: null, amountCollected: 0 });
+    vi.spyOn(provider, 'listLinkPayments').mockResolvedValue([]);
+    vi.spyOn(provider, 'createPayment').mockImplementation(async () => ({
       providerPaymentId: randomUUID(), paymentUrl: `https://pay.test/${randomUUID()}`,
     }));
     const codes = await captureOtpCodes(app);
@@ -91,6 +96,7 @@ describeE2E('checkout recovery', () => {
     expect(unwrap(open.body)).toMatchObject({ state: 'payable', paymentUrl: payment.checkoutUrl });
 
     await prisma.payment.update({ where: { id: payment.id }, data: { checkoutExpiresAt: new Date(0) } });
+    vi.mocked(provider.inspectPaymentLink).mockResolvedValueOnce({ status: 'COMPLETED', validUntil: new Date(0), amountCollected: 0 });
     const expired = unwrap((await own().expect(200)).body);
     expect(expired).toMatchObject({ state: 'review', resultPath: `/payment/callback?paymentId=${payment.id}` });
     expect(expired).not.toHaveProperty('paymentUrl');
@@ -100,6 +106,73 @@ describeE2E('checkout recovery', () => {
     expect(unwrap((await own().expect(200)).body)).toMatchObject({ state: 'review' });
     await prisma.payment.update({ where: { id: payment.id }, data: { status: 'PAID', settlementPending: false } });
     expect(unwrap((await own().expect(200)).body)).toMatchObject({ state: 'finished', resultPath: `/payment/callback?paymentId=${payment.id}` });
+  });
+
+  it('recovers a legacy link from StreamPay without issuing a replacement', async () => {
+    const payment = await checkout(12, { userId: ownerId, checkoutKey: null, checkoutExpiresAt: null, checkoutUrl: null });
+    const originalUrl = 'https://pay.test/original';
+    vi.mocked(provider.inspectPaymentLink).mockResolvedValueOnce({
+      status: 'ACTIVE', validUntil: null, amountCollected: 0, paymentUrl: originalUrl,
+    });
+    const own = () => http().get(`/api/payments/mine/${payment.id}/resume`).set('Authorization', `Bearer ${token}`);
+    expect(unwrap((await own().expect(200)).body)).toMatchObject({ state: 'payable', paymentUrl: originalUrl });
+    expect(await prisma.payment.count({ where: { userId: ownerId, courseId: payment.courseId } })).toBe(1);
+  });
+
+  it('settles a payment already collected by StreamPay when the owner refreshes', async () => {
+    const payment = await checkout(3, { userId: ownerId });
+    const route = `/api/payments/mine/${payment.id}/resume`;
+    await http().post(route).set('Authorization', `Bearer ${otherToken}`).expect(404);
+    vi.mocked(provider.inspectPaymentLink).mockResolvedValueOnce({
+      status: 'COMPLETED', validUntil: payment.checkoutExpiresAt, amountCollected: 499,
+    });
+    vi.mocked(provider.listLinkPayments).mockResolvedValueOnce([{ id: 'collected', status: 'SUCCEEDED', amountMinor: 49900n }]);
+    const fetchPayment = vi.spyOn(provider, 'fetchLinkPayment').mockResolvedValueOnce({
+      providerPaymentId: 'collected', verifiedPaymentId: 'collected', status: 'paid',
+      amount: 499, currency: 'SAR', metadata: {}, providerLinkId: payment.moyasarPaymentId!,
+    });
+    try {
+      expect(unwrap((await http().post(route).set('Authorization', `Bearer ${token}`).expect(200)).body))
+        .toMatchObject({ state: 'finished', resultPath: `/payment/callback?paymentId=${payment.id}` });
+      expect(await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).toMatchObject({ status: 'PAID' });
+    } finally { fetchPayment.mockRestore(); }
+  });
+
+  it('allows a fresh checkout after closing an uncharged mixed order, and sends a late success to review', async () => {
+    const camp = await bootcamp();
+    const orderId = randomUUID();
+    const payment = await checkout(80, {
+      userId: ownerId, courseId: camp.id, linkDeactivationError: 'wallet_finality_review',
+      metadata: { studentWalletOrderId: orderId },
+    });
+    await prisma.studentWalletOrder.create({ data: {
+      id: orderId, paymentId: payment.id, userId: ownerId, courseId: camp.id,
+      totalMinor: 52400n, walletMinor: 2500n, externalMinor: 49900n,
+      idempotencyKey: randomUUID(), snapshot: {},
+    } });
+    const refresh = () => http().post(`/api/payments/mine/${payment.id}/resume`).set('Authorization', `Bearer ${token}`);
+    const expired = { status: 'COMPLETED' as const, validUntil: payment.checkoutExpiresAt, amountCollected: 0 };
+    vi.mocked(provider.inspectPaymentLink).mockResolvedValueOnce(expired);
+    vi.mocked(provider.listLinkPayments).mockResolvedValueOnce([{ id: 'attempt', status: 'PROCESSING', amountMinor: 49900n }]);
+    expect(unwrap((await refresh().expect(200)).body)).toMatchObject({ state: 'review' });
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).checkoutClosedAt).toBeNull();
+
+    vi.mocked(provider.inspectPaymentLink).mockResolvedValueOnce(expired);
+    expect(unwrap((await refresh().expect(200)).body)).toMatchObject({ state: 'restart' });
+    expect(await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).toMatchObject({
+      status: 'FAILED', checkoutKey: null, checkoutClosedAt: expect.any(Date),
+    });
+    expect(await prisma.studentWalletOrder.findUniqueOrThrow({ where: { id: orderId } })).toMatchObject({ status: 'CANCELLED' });
+
+    const created = unwrap<{ payment: Payment }>((await http().post('/api/payments/course')
+      .set('Authorization', `Bearer ${token}`).send({ courseId: camp.id }).expect(201)).body);
+    expect(created.payment.id).not.toBe(payment.id);
+
+    await app.get(PaymentsService).settlePayment(payment, true);
+    expect(await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).toMatchObject({
+      status: 'FAILED', metadata: { walletSettlementReviewAt: expect.any(String) },
+    });
+    expect(await prisma.enrollment.count({ where: { studentId: ownerId, courseId: camp.id } })).toBe(0);
   });
 
   it('emails at one hour at most once, skipping new, paid, replaced, opted-out and settling checkouts', async () => {

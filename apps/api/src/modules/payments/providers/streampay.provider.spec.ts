@@ -810,5 +810,7 @@ describe('StreamPayProvider.listLinkPayments', () => {
 
   it('an unexpected envelope is an error, never an empty (= no payment) list', async () => {
     await expect(list({ items: [] })).rejects.toThrow('without data[]');
+    await expect(list({ data: [], pagination: { has_next_page: true } })).rejects.toThrow('incomplete');
+    await expect(list({ data: [{ id: 'inv_1', payment_link_id: LINK }] })).rejects.toThrow('missing payment attempts');
   });
 });

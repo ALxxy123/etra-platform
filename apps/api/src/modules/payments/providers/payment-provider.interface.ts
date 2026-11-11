@@ -254,4 +254,5 @@ export interface PaymentLinkState {
   validUntil: Date | null;
   /** المحصَّل فعلاً على الرابط بالريال (`/insights`) */
   amountCollected: number | null;
+  paymentUrl?: string;
 }

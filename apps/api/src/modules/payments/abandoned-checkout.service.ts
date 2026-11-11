@@ -12,9 +12,10 @@ import { MailService } from '../mail/mail.service';
 import { abandonedCheckoutEmail } from '../mail/mail.templates';
 import { MessagingService, toInternational } from '../notifications/messaging.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { REUSE_MIN_REMAINING_MS } from './checkout-sessions.service';
+import { checkoutNeedsReview, REUSE_MIN_REMAINING_MS } from './checkout-sessions.service';
 import { PaymentLockService } from './payment-lock.service';
 import { paymentProductKind } from './payment-products';
+import { PaymentsService } from './payments.service';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -41,6 +42,7 @@ export class AbandonedCheckoutService {
     private readonly lock: PaymentLockService,
     private readonly lifecycle: LifecycleService,
     private readonly bootcamps: BootcampsService,
+    private readonly payments: PaymentsService,
   ) {}
 
   private whatsappTemplate() {
@@ -164,12 +166,13 @@ export class AbandonedCheckoutService {
     return claimed && canSend ? { payment, phone } : null;
   }
 
-  async resume(userId: string, id: string) {
-    const payment = await this.prisma.payment.findFirst({ where: { id, userId, type: 'ONE_TIME' }, include: {
+  async resume(userId: string, id: string, refresh = false) {
+    const entry = await this.prisma.payment.findFirst({ where: { id, userId, type: 'ONE_TIME' }, include: {
       course: { select: { id: true, title: true, slug: true, kind: true, status: true, deletedAt: true, isFree: true } },
     } });
-    const course = payment?.course;
-    if (!payment || !course || course.kind !== 'BOOTCAMP' || paymentProductKind(payment)) throw new NotFoundException('عملية الدفع غير موجودة');
+    const course = entry?.course;
+    if (!entry || !course || course.kind !== 'BOOTCAMP' || paymentProductKind(entry)) throw new NotFoundException('عملية الدفع غير موجودة');
+    let payment: Payment = entry;
     const details = { title: course.title, coursePath: `/bootcamps/${encodeURIComponent(course.slug)}` };
     if (payment.status === 'PAID' || payment.status === 'REFUNDED') {
       return { ...details, state: 'finished' as const, resultPath: `/payment/callback?paymentId=${id}` };
@@ -183,14 +186,23 @@ export class AbandonedCheckoutService {
     if (course.status !== 'PUBLISHED' || course.deletedAt || hasAccessExpired(enrollment) || !await this.available(course.id)) {
       return { ...details, state: 'unavailable' as const };
     }
-    const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
-    const needsReview = payment.settlementPending || payment.linkDeactivationError ||
-      metadata.walletSettlementReviewAt || metadata.verifiedProviderPaymentId;
-    const paymentUrl = !course.isFree && !needsReview && this.payableUrl(payment);
+    let paymentUrl: string | null = null;
+    if (!course.isFree && !payment.checkoutClosedAt && payment.provider === 'STREAMPAY') {
+      ({ payment, paymentUrl } = await this.payments.recoverStreamPayCheckout(payment, refresh));
+    } else if (!course.isFree) {
+      if (refresh && !payment.checkoutClosedAt) {
+        await this.payments.syncMine(userId, id);
+        payment = await this.prisma.payment.findUniqueOrThrow({ where: { id } });
+      }
+      if (!checkoutNeedsReview(payment)) paymentUrl = this.payableUrl(payment);
+    }
+    if (payment.status === 'PAID' || payment.status === 'REFUNDED') {
+      return { ...details, state: 'finished' as const, resultPath: `/payment/callback?paymentId=${id}` };
+    }
     if (paymentUrl) return { ...details, state: 'payable' as const, paymentUrl };
     const stillOpen = !course.isFree && !payment.checkoutClosedAt &&
       (payment.status === 'PENDING' || payment.status === 'FAILED');
-    if (needsReview || stillOpen) {
+    if (checkoutNeedsReview(payment) || stillOpen) {
       return { ...details, state: 'review' as const, resultPath: `/payment/callback?paymentId=${id}` };
     }
     return { ...details, state: 'restart' as const };

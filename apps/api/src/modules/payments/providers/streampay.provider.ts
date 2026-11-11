@@ -41,6 +41,7 @@ interface StreamPayPaymentLink {
 /** The fields of StreamPay's PaymentLink object this integration reads. */
 interface StreamPayLinkDetails {
   id?: string;
+  url?: string;
   status?: string | null;
   valid_until?: string | null;
 }
@@ -312,10 +313,15 @@ export class StreamPayProvider implements IPaymentProvider {
         `/payment_links/${id}/insights`,
       ),
     ]);
+    if (typeof link?.id === 'string' && link.id !== providerPaymentId) {
+      throw new Error('StreamPay response for another payment link');
+    }
     return {
       status: linkStatus(link),
       validUntil: linkValidUntil(link),
       amountCollected: collectedAmount(insights),
+      ...(link?.id === providerPaymentId && typeof link.url === 'string' && link.url.startsWith('https://')
+        ? { paymentUrl: link.url } : {}),
     };
   }
 
@@ -367,22 +373,30 @@ export class StreamPayProvider implements IPaymentProvider {
    * the endpoint `fetchLinkPayment` already relies on). An invoice for another link is ignored.
    */
   async listLinkPayments(providerLinkId: string): Promise<LinkPaymentObservation[]> {
-    const page = await this.request<{ data?: unknown }>(
+    const limit = 100;
+    const page = await this.request<{ data?: unknown; pagination?: { has_next_page?: boolean } }>(
       'GET',
-      `/invoices?payment_link_id=${encodeURIComponent(providerLinkId)}&include_payments=true&limit=100`,
+      `/invoices?payment_link_id=${encodeURIComponent(providerLinkId)}&include_payments=true&limit=${limit}`,
     );
     if (!Array.isArray(page?.data)) throw new Error('StreamPay invoices response without data[]');
+    if (page.pagination?.has_next_page || page.data.length >= limit) {
+      throw new Error('StreamPay invoice results may be incomplete');
+    }
     const observations: LinkPaymentObservation[] = [];
     for (const invoice of page.data as Array<StreamPayInvoiceListItem | null>) {
-      if (!invoice?.id || invoice.payment_link_id !== providerLinkId) continue;
-      for (const payment of invoice.payments ?? []) {
-        if (typeof payment?.id !== 'string') continue;
+      if (invoice?.payment_link_id !== providerLinkId) continue;
+      if (!invoice.id || !Array.isArray(invoice.payments)) throw new Error('StreamPay invoice missing payment attempts');
+      for (const payment of invoice.payments) {
+        if (typeof payment?.id !== 'string') throw new Error('StreamPay payment attempt missing id');
         observations.push({
           id: payment.id,
           status: typeof payment.current_status === 'string' ? payment.current_status : 'UNKNOWN',
           amountMinor: exactMinor(payment.amount),
         });
       }
+    }
+    if (!observations.length && page.data.some(invoice => invoice?.payment_link_id !== providerLinkId)) {
+      throw new Error('StreamPay returned invoices for another link');
     }
     return observations;
   }

@@ -46,6 +46,12 @@ export function courseCheckoutKey(userId: string, courseId: string): string {
   return `course:${userId}:${courseId}`;
 }
 
+export function checkoutNeedsReview(payment: Payment): boolean {
+  const metadata = payment.metadata as Record<string, unknown> | null;
+  return Boolean(payment.settlementPending || payment.linkDeactivationError ||
+    metadata?.walletSettlementReviewAt || metadata?.verifiedProviderPaymentId);
+}
+
 /** See `lockCourseAccess`: checkout shares the course-access lock. */
 export const lockCourseCheckout = lockCourseAccess;
 

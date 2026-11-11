@@ -127,9 +127,19 @@ export class PaymentsController {
 
   @ApiBearerAuth()
   @Header('Cache-Control', 'private, no-store')
+  @Throttle({ default: { ttl: 60_000, limit: 20 } })
   @Get('mine/:id/resume')
   resumeCheckout(@CurrentUser('id') userId: string, @Param('id', ParseUUIDPipe) id: string) {
     return this.recovery.resume(userId, id);
+  }
+
+  @ApiBearerAuth()
+  @Header('Cache-Control', 'private, no-store')
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  @Post('mine/:id/resume')
+  @HttpCode(HttpStatus.OK)
+  refreshCheckout(@CurrentUser('id') userId: string, @Param('id', ParseUUIDPipe) id: string) {
+    return this.recovery.resume(userId, id, true);
   }
 
   /**

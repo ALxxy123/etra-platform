@@ -77,6 +77,8 @@ import { PaymentGatewayRegistry } from "./payment-gateway.registry";
 import { TabbyCheckoutService } from "./tabby-checkout.service";
 import {
   CheckoutSessionsService,
+  checkoutNeedsReview,
+  courseCheckoutKey,
   lockCourseCheckout,
   TABBY_SESSION_MS,
   type LinkAuditEntry,
@@ -2285,6 +2287,69 @@ export class PaymentsService {
     });
   }
 
+  /** Reopen the same StreamPay link only if the gateway still accepts payment on it. */
+  async recoverStreamPayCheckout(payment: Payment, refresh: boolean) {
+    const linkId = payment.moyasarPaymentId;
+    const gateway = this.providerFor(payment);
+    const result = { payment, paymentUrl: null as string | null };
+    if (!linkId || !gateway?.inspectPaymentLink || !gateway.listLinkPayments) return result;
+
+    try {
+      const [link, attempts] = await Promise.all([
+        gateway.inspectPaymentLink(linkId), gateway.listLinkPayments(linkId),
+      ]);
+      const now = new Date();
+      const assessment = assessFinality({
+        link, payments: attempts, expectedMinor: decimalSarToMinor(String(payment.amount)), now,
+        firstClosedAt: link.status === 'INACTIVE' ? payment.linkDeactivatedAt : null,
+      });
+      if (refresh && (assessment.state === 'COLLECTED' || (link.amountCollected ?? 0) > 0)) {
+        await this.reconcileFromGateway(payment);
+      } else if (refresh && assessment.state === 'RELEASE_CANDIDATE' && !attempts.length &&
+                 !checkoutNeedsReview({
+                   ...payment,
+                   linkDeactivationError: payment.linkDeactivationError === 'wallet_finality_review'
+                     ? null : payment.linkDeactivationError,
+                 })) {
+        const policy = await this.checkouts.policy();
+        if (policy.mode !== 'off' && assessment.closedAt && now.getTime() - Date.parse(assessment.closedAt) >= policy.graceMs) {
+          const closed = await this.closeCheckout(payment.id, payment.updatedAt);
+          if (closed) await this.checkouts.audit({
+            ...linkAuditBase(payment, policy.mode, 'release'),
+            providerStatus: link.status, amountCollected: 0, outcome: 'released',
+          });
+        }
+      }
+
+      const current = await this.prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
+      const url = link.paymentUrl ?? current.checkoutUrl;
+      if (assessment.state === 'OPEN' && current.moyasarPaymentId === linkId &&
+          (current.status === 'PENDING' || current.status === 'FAILED') &&
+          !current.checkoutClosedAt && !current.checkoutSupersededAt && !current.linkDeactivatedAt &&
+          !checkoutNeedsReview(current) &&
+          url?.startsWith('https://') && (!link.validUntil || link.validUntil.getTime() > Date.now())) {
+        if (!current.checkoutKey && current.courseId && await this.prisma.payment.findFirst({
+          where: {
+            userId: current.userId, courseId: current.courseId, type: 'ONE_TIME',
+            status: { in: ['PENDING', 'FAILED'] }, checkoutClosedAt: null, checkoutSupersededAt: null,
+            OR: [
+              { checkoutKey: courseCheckoutKey(current.userId, current.courseId) },
+              { createdAt: { gt: current.createdAt } },
+              { createdAt: current.createdAt, id: { gt: current.id } },
+            ],
+            id: { not: current.id },
+          },
+          select: { id: true },
+        })) return { ...result, payment: current };
+        return { payment: current, paymentUrl: url };
+      }
+      return { ...result, payment: current };
+    } catch (error) {
+      this.logger.warn(`تعذّر التحقق من رابط الدفعة ${payment.id}: ${String(error)}`);
+      return result;
+    }
+  }
+
   /**
    * شبكة أمان StreamPay: الـwebhook كان **المسار الوحيد** لتسوية دفعاتها.
    * حين انقطع (2026-10-20: الإشعارات مسجّلة على حاوية قديمة) دفع المشترون
@@ -2629,7 +2694,7 @@ export class PaymentsService {
         !payment.linkDeactivatedAt &&
         !payment.checkoutClosedAt;
       const failedPayment = await this.prisma.payment.update({
-        where: { id: payment.id },
+          where: { id: payment.id },
         data: {
           status: "FAILED",
           ...(linkStillPayable ? {} : { checkoutKey: null }),
@@ -3678,7 +3743,7 @@ export class PaymentsService {
   }
 
   /** يحرّر حجز عملية انقضت مهلتها. المعلّقة تمرّ بمسار الفشل نفسه أولاً. */
-  private closeCheckout(paymentId: string): Promise<boolean> {
+  private closeCheckout(paymentId: string, expectedUpdatedAt?: Date): Promise<boolean> {
     return this.paymentLock.run(paymentId, async () => {
       const current = await this.prisma.payment.findUnique({
         where: { id: paymentId },
@@ -3686,11 +3751,41 @@ export class PaymentsService {
       if (
         !current ||
         current.checkoutClosedAt ||
+        (expectedUpdatedAt && (current.settlementPending || current.updatedAt.getTime() !== expectedUpdatedAt.getTime())) ||
         (current.status !== "PENDING" && current.status !== "FAILED")
       ) {
         return false;
       }
-      if ((current.metadata as Record<string, unknown> | null)?.studentWalletOrderId) {
+      const walletOrderId = (current.metadata as Record<string, unknown> | null)?.studentWalletOrderId;
+      if (typeof walletOrderId === 'string') {
+        if (expectedUpdatedAt) {
+          const courseId = current.courseId;
+          const externalMinor = decimalSarToMinor(String(current.amount));
+          if (!courseId || externalMinor <= 0n) return false;
+          // Only a fresh closed/zero/no-attempts result can cancel an order with no hold.
+          // A later success sees the cancelled order and goes to wallet settlement review.
+          return this.prisma.$transaction(async (tx) => {
+            const cancelled = await tx.studentWalletOrder.updateMany({
+              where: {
+                id: walletOrderId, paymentId, userId: current.userId, courseId,
+                status: 'PENDING', holdId: null, externalMinor,
+              },
+              data: { status: 'CANCELLED' },
+            });
+            if (!cancelled.count) return false;
+            await tx.payment.update({
+              where: { id: paymentId },
+              data: {
+                status: 'FAILED', checkoutClosedAt: new Date(), checkoutKey: null, linkDeactivationError: null,
+                metadata: {
+                  ...(current.metadata as Record<string, Prisma.InputJsonValue>),
+                  checkoutClosedReason: 'expired',
+                },
+              },
+            });
+            return true;
+          });
+        }
         // Provider closure plus elapsed grace has no contractual finality proof here.
         // Keep both the wallet reserve and unique checkout key until reviewed.
         await this.prisma.payment.update({ where: { id: current.id }, data: { linkDeactivationError: 'wallet_finality_review' } });

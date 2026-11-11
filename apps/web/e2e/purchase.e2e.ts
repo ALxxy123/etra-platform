@@ -270,3 +270,22 @@ test('من تعارض الدفع بالمحفظة يراجع العميل عمل
   await expect(page.getByRole('heading', { name: 'صفحة الدفع الأصلية' })).toBeVisible()
   expect(checkoutRequests).toBe(1)
 })
+
+test('التحقق من عملية سابقة مغلقة يرجع العميل لبدء الدفع من المعسكر', async ({ page, context }) => {
+  await signIn(context, 'STUDENT')
+  const resume = `/payments/mine/${PAYMENT.id}/resume`
+  const details = { title: 'معسكر تطوير الويب', coursePath: '/bootcamps/web-bootcamp' }
+  const calls = await mockApi(context, ({ method, path }) => {
+    if (path === resume) return method === 'POST'
+      ? { ...details, state: 'restart' }
+      : { ...details, state: 'review', resultPath: `/payment/callback?paymentId=${PAYMENT.id}` }
+    if (path === '/courses/bootcamps/web-bootcamp') return bootcampFixture()
+  })
+
+  await page.goto(`/payment/resume?paymentId=${PAYMENT.id}`)
+  await page.getByRole('button', { name: 'التحقّق لدى بوابة الدفع' }).click()
+  await waitForCall(calls, 'POST', resume)
+  await page.getByRole('link', { name: 'العودة للدفع' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: details.title })).toBeVisible()
+  expect(calls.some(call => call.method === 'POST' && call.path === '/payments/course')).toBe(false)
+})
