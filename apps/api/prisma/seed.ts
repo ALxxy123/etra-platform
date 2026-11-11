@@ -108,7 +108,7 @@ async function main() {
         order: 1,
         lessons: {
           create: [
-            { title: 'ما هو تطوير الويب؟', type: 'VIDEO', order: 1, durationSeconds: 600, isPreview: true },
+            { title: 'ما هو تطوير الويب؟', type: 'VIDEO', order: 1, durationSeconds: 600, isPreview: true, previewApprovedAt: new Date() },
             { title: 'أول صفحة HTML', type: 'VIDEO', order: 2, durationSeconds: 900 },
             { title: 'تنسيق بـ CSS', type: 'VIDEO', order: 3, durationSeconds: 1200 },
           ],

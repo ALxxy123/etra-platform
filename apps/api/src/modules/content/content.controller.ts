@@ -2,6 +2,9 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -59,6 +62,27 @@ export class ContentController {
     @CurrentUser() user: AuthUser,
   ) {
     return this.content.updateLesson(id, dto, user);
+  }
+
+  // قرار فتح محتوى مدفوع مجاناً للأدمن وحده.
+  @Roles(ROLES.ADMIN)
+  @Get('admin/preview-requests')
+  previewRequests() {
+    return this.content.listPreviewRequests();
+  }
+
+  @Roles(ROLES.ADMIN)
+  @Post('admin/lessons/:id/preview/approve')
+  @HttpCode(HttpStatus.OK)
+  approvePreview(@Param('id', ParseUUIDPipe) id: string) {
+    return this.content.approvePreview(id);
+  }
+
+  @Roles(ROLES.ADMIN)
+  @Post('admin/lessons/:id/preview/reject')
+  @HttpCode(HttpStatus.OK)
+  rejectPreview(@Param('id', ParseUUIDPipe) id: string) {
+    return this.content.rejectPreview(id);
   }
 
   @Delete('lessons/:id')

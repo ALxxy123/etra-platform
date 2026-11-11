@@ -55,6 +55,8 @@ export type CourseLesson = {
   type: 'VIDEO' | 'PDF' | 'FILE' | 'TEXT'
   order: number
   isPreview: boolean
+  /** موافقة الأدمن على علامة المعاينة؛ فارغ مع `isPreview` = طلب معلَّق. */
+  previewApprovedAt?: string | null
   bunnyVideoId?: string | null
   /** مقطع CranL المعتمد — يسبق Bunny والرابط في التشغيل. */
   videoUploadId?: string | null

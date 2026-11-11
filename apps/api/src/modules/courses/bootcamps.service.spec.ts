@@ -21,7 +21,23 @@ const course = {
       id: 'module-1',
       title: 'الأساسيات',
       lessons: [
-        { id: 'lesson-1', title: 'المدخل', durationSeconds: 900 },
+        {
+          id: 'lesson-1', title: 'المدخل', durationSeconds: 900, isPreview: false, previewApprovedAt: null,
+          type: 'VIDEO', videoUploadId: null, bunnyVideoId: null, videoUrl: 'https://youtu.be/private-1',
+        },
+        {
+          id: 'lesson-2', title: 'التطبيق', durationSeconds: 600, isPreview: false, previewApprovedAt: null,
+          type: 'VIDEO', videoUploadId: null, bunnyVideoId: 'bunny-2', videoUrl: null,
+        },
+        {
+          id: 'lesson-3', title: 'طلب معلَّق', durationSeconds: 300, isPreview: true, previewApprovedAt: null,
+          type: 'VIDEO', videoUploadId: null, bunnyVideoId: 'bunny-3', videoUrl: null,
+        },
+        {
+          id: 'lesson-4', title: 'وافق الأدمن', durationSeconds: 300, isPreview: true,
+          previewApprovedAt: new Date('2026-11-11T10:00:00.000Z'),
+          type: 'VIDEO', videoUploadId: null, bunnyVideoId: 'bunny-4', videoUrl: null,
+        },
       ],
     },
   ],
@@ -149,7 +165,12 @@ describe('BootcampsService public privacy', () => {
         id: 'module-1',
         title: 'الأساسيات',
         lessons: [
-          { id: 'lesson-1', title: 'المدخل', durationSeconds: 900 },
+          // أول درس قابل للمشاهدة معاينة مجانية تلقائياً، ولا يخرج مصدر الفيديو.
+          { id: 'lesson-1', title: 'المدخل', durationSeconds: 900, isPreview: true },
+          { id: 'lesson-2', title: 'التطبيق', durationSeconds: 600, isPreview: false },
+          // علامة المرشد بلا موافقة الأدمن لا تُظهر زراً.
+          { id: 'lesson-3', title: 'طلب معلَّق', durationSeconds: 300, isPreview: false },
+          { id: 'lesson-4', title: 'وافق الأدمن', durationSeconds: 300, isPreview: true },
         ],
       },
     ]);
@@ -159,18 +180,23 @@ describe('BootcampsService public privacy', () => {
         include: expect.objectContaining({
           modules: {
             where: { deletedAt: null },
-            orderBy: { order: 'asc' },
+            orderBy: [{ order: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
             select: {
               id: true,
               title: true,
               lessons: {
                 where: { deletedAt: null },
-                orderBy: { order: 'asc' },
+                orderBy: [{ order: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
                 select: {
                   id: true,
                   title: true,
                   durationSeconds: true,
                   isPreview: true,
+                  previewApprovedAt: true,
+                  type: true,
+                  videoUploadId: true,
+                  bunnyVideoId: true,
+                  videoUrl: true,
                 },
               },
             },

@@ -21,6 +21,7 @@ import {
 import { formatArNumber, formatArPercent } from "../lib/formatAr";
 import { formatPlayerTime } from "../lib/youtubePlayer";
 import { useBackendResource } from "../lib/useBackendResource";
+import { AdminPreviewRequests } from "./adminPreviewRequests";
 import "./admin-tables.css";
 
 type Provider = "BUNNY" | "CRANL";
@@ -291,6 +292,8 @@ export function AdminLessonVideos() {
         title="مقاطع الدروس"
         subtitle="مقاطع رفعها المرشدون عبر المنصة بدل يوتيوب. لا تظهر لأي طالب قبل اعتمادك."
       />
+
+      <AdminPreviewRequests />
 
       {h ? (
         <div className="admin-flag-row" style={{ marginBottom: 12 }} aria-label="جاهزية منظومة المقاطع">

@@ -14,6 +14,13 @@ import type { Course, PartnershipType } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
+  CURRICULUM_ORDER,
+  PREVIEW_CANDIDATE_SELECT,
+  autoPreviewLessonId,
+  isApprovedPreview,
+  type PreviewCandidate,
+} from './preview-lesson';
+import {
   publicBootcampRating,
   type PublicBootcampRating,
 } from '../certificates/bootcamp-feedback';
@@ -175,19 +182,60 @@ const PUBLIC_DETAIL_INCLUDE = {
   ...BOOTCAMP_INCLUDE,
   modules: {
     where: { deletedAt: null },
-    orderBy: { order: 'asc' },
+    orderBy: CURRICULUM_ORDER,
     select: {
       id: true,
       title: true,
       lessons: {
         where: { deletedAt: null },
-        orderBy: { order: 'asc' },
-        // `isPreview` علامة عرض فقط: تُظهر زر «معاينة مجانية» بجانب الدرس.
-        select: { id: true, title: true, durationSeconds: true, isPreview: true },
+        orderBy: CURRICULUM_ORDER,
+        // حقول الحكم على المعاينة تُقرأ هنا وتُسقَط في `toPublicCurriculum`:
+        // لا رابط فيديو ولا معرّف مقطع يخرج في الاستجابة العامة.
+        select: {
+          title: true,
+          durationSeconds: true,
+          isPreview: true,
+          previewApprovedAt: true,
+          ...PREVIEW_CANDIDATE_SELECT,
+        },
       },
     },
   },
 } as const;
+
+/**
+ * المنهج كما يراه الزائر: عنوان ومدة وعلامة «معاينة مجانية» فقط.
+ *
+ * العلامة = أول درس قابل للمشاهدة تلقائياً + ما علّمه المرشد ووافق عليه
+ * الأدمن (طلب معلَّق لا يُظهر زراً)، بالقاعدة نفسها
+ * التي يفتح بها `CourseAccessService` الدرس.
+ */
+function toPublicCurriculum(
+  modules: ReadonlyArray<{
+    id: string;
+    title: string;
+    lessons: ReadonlyArray<
+      PreviewCandidate & {
+        title: string;
+        durationSeconds: number;
+        isPreview: boolean;
+        previewApprovedAt: Date | null;
+      }
+    >;
+  }>,
+): PublicCurriculumModule[] {
+  const autoId = autoPreviewLessonId(modules);
+  return modules.map((module) => ({
+    id: module.id,
+    title: module.title,
+    lessons: module.lessons.map((lesson) => ({
+      id: lesson.id,
+      title: lesson.title,
+      durationSeconds: lesson.durationSeconds,
+      isPreview: isApprovedPreview(lesson) || lesson.id === autoId,
+    })),
+  }));
+}
 
 function toMentorView(mentor: MentorRow | null): BootcampView['mentor'] {
   if (!mentor) return null;
@@ -255,7 +303,7 @@ export class BootcampsService {
     const { modules, ...course } = bootcamp;
     return {
       ...this.toView(course, counts.get(bootcamp.id) ?? 0, enrolled),
-      curriculum: modules,
+      curriculum: toPublicCurriculum(modules),
       rating: publicBootcampRating(feedback),
     };
   }

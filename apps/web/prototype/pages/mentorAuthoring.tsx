@@ -91,6 +91,8 @@ type LessonDraft = {
   type: CourseLesson["type"];
   order: number;
   isPreview: boolean;
+  /** عرض فقط (لا يُرسَل): الدرس معلَّم مجانياً ولم يوافق الأدمن بعد. */
+  previewPending: boolean;
   videoUrl: string;
   durationSeconds: number;
   content: string;
@@ -103,6 +105,7 @@ function emptyLessonDraft(order: number): LessonDraft {
     type: "VIDEO",
     order,
     isPreview: false,
+    previewPending: false,
     videoUrl: "",
     durationSeconds: 0,
     content: "",
@@ -116,6 +119,7 @@ function draftFromLesson(lesson: CourseLesson): LessonDraft {
     type: lesson.type,
     order: lesson.order,
     isPreview: lesson.isPreview,
+    previewPending: lesson.isPreview && !lesson.previewApprovedAt,
     videoUrl: lesson.videoUrl ?? "",
     durationSeconds: lesson.durationSeconds,
     content: lesson.content ?? "",
@@ -914,6 +918,17 @@ function LessonForm({
         />
         درس تجريبي مجاني (يظهر لغير المسجَّلين)
       </label>
+      {draft.isPreview && draft.previewPending ? (
+        <p className="mentor-hint-box" role="status">
+          <strong>بانتظار موافقة الأدمن</strong> — لن يُفتح هذا الدرس للزوار
+          قبلها.
+        </p>
+      ) : (
+        <p className="mentor-hint-box">
+          أول درس فيديو أو نص في المعسكر يُفتح معاينةً مجانية تلقائياً. فتح
+          درس إضافي من هنا يحتاج موافقة الأدمن قبل أن يظهر للزوار.
+        </p>
+      )}
 
       <Button
         variant="primary"

@@ -812,6 +812,9 @@ model Lesson {
   type            LessonType @default(VIDEO)
   order           Int        @default(0)
   isPreview       Boolean    @default(false)
+  /// موافقة الأدمن على علامة `isPreview`. فارغ = طلب معلَّق لا يفتح الدرس.
+  /// المعاينة التلقائية لأول درس لا تمرّ من هنا (انظر preview-lesson.ts).
+  previewApprovedAt DateTime?
   // Video (Bunny.net) — مقاطع ما قبل CranL، تبقى تعمل بمزوّدها
   bunnyVideoId    String?
   /// المقطع المعتمد على CranL Storage. يُكتب من `approve` وحده، ويسبق

@@ -8,6 +8,12 @@ import type { AuthUser } from '@etra/types';
 import { PrismaService } from '../../database/prisma/prisma.service';
 
 import { activeEnrollmentWhere } from '../enrollments/enrollment-active';
+import {
+  CURRICULUM_ORDER,
+  PREVIEW_CANDIDATE_SELECT,
+  autoPreviewLessonId,
+  isApprovedPreview,
+} from './preview-lesson';
 
 /**
  * شرط «يملك الطالب وصولاً سارياً لهذا المعسكر» — **مصدر واحد** يقرؤه حارس
@@ -75,24 +81,51 @@ export class CourseAccessService {
   /**
    * درس المعاينة المجانية كما يراه **زائر بلا حساب**.
    *
-   * الشرطان معاً ولا ثالث لهما: المرشد علّم الدرس `isPreview`، والمعسكر منشور.
-   * أي درس آخر يردّ ٤٠٤ نفسها لدرسٍ لا وجود له — المسار العام لا يدلّ على
-   * وجود درس مدفوع ولا على عنوانه.
+   * الشرطان معاً ولا ثالث لهما: الدرس معاينة (`isFreePreview`)، والمعسكر
+   * منشور. أي درس آخر يردّ ٤٠٤ نفسها لدرسٍ لا وجود له — المسار العام لا يدلّ
+   * على وجود درس مدفوع ولا على عنوانه.
    */
   async findPublicPreviewLesson(lessonId: string) {
     const lesson = await this.prisma.lesson.findFirst({
-      where: { id: lessonId, deletedAt: null, isPreview: true },
+      where: { id: lessonId, deletedAt: null },
       include: { module: { include: { course: true } } },
     });
     if (
       !lesson ||
       lesson.module.deletedAt ||
       lesson.module.course.deletedAt ||
-      lesson.module.course.status !== 'PUBLISHED'
+      lesson.module.course.status !== 'PUBLISHED' ||
+      !(await this.isFreePreview(lesson))
     ) {
       throw new NotFoundException('الدرس غير متاح للمعاينة');
     }
     return lesson;
+  }
+
+  /**
+   * هل الدرس معاينة مجانية؟ علّمه المرشد ووافق الأدمن، أو هو أول درس قابل
+   * للمشاهدة في المنهج (تلقائياً — انظر `preview-lesson.ts`). المنهج لا
+   * يُقرأ إلا لدرسٍ بلا موافقة.
+   */
+  private async isFreePreview(lesson: {
+    id: string;
+    isPreview: boolean;
+    previewApprovedAt: Date | null;
+    module: { courseId: string };
+  }): Promise<boolean> {
+    if (isApprovedPreview(lesson)) return true;
+    const modules = await this.prisma.module.findMany({
+      where: { courseId: lesson.module.courseId, deletedAt: null },
+      orderBy: CURRICULUM_ORDER,
+      select: {
+        lessons: {
+          where: { deletedAt: null },
+          orderBy: CURRICULUM_ORDER,
+          select: PREVIEW_CANDIDATE_SELECT,
+        },
+      },
+    });
+    return autoPreviewLessonId(modules) === lesson.id;
   }
 
   async ensureCanAccessLesson(user: AuthUser, lessonId: string) {
@@ -104,9 +137,9 @@ export class CourseAccessService {
       throw new NotFoundException('الدرس غير موجود');
     }
     if (
-      lesson.isPreview &&
       lesson.module.course.status === 'PUBLISHED' &&
-      user.role !== ROLES.AMBASSADOR
+      user.role !== ROLES.AMBASSADOR &&
+      (await this.isFreePreview(lesson))
     ) {
       return lesson;
     }
@@ -123,9 +156,9 @@ export class CourseAccessService {
       throw new NotFoundException('الفيديو غير موجود');
     }
     if (
-      lesson.isPreview &&
       lesson.module.course.status === 'PUBLISHED' &&
-      user.role !== ROLES.AMBASSADOR
+      user.role !== ROLES.AMBASSADOR &&
+      (await this.isFreePreview(lesson))
     ) {
       return { ...lesson, accessExpiresAt: null };
     }
@@ -149,9 +182,9 @@ export class CourseAccessService {
       throw new NotFoundException('الدرس غير موجود');
     }
     if (
-      lesson.isPreview &&
       lesson.module.course.status === 'PUBLISHED' &&
-      user.role !== ROLES.AMBASSADOR
+      user.role !== ROLES.AMBASSADOR &&
+      (await this.isFreePreview(lesson))
     ) {
       return { lesson, accessExpiresAt: null as Date | null };
     }
