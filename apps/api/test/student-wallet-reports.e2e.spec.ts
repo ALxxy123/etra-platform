@@ -60,7 +60,11 @@ describeE2E('wallet reports foundation (database)', () => {
     await wallet.spend({ userId: a.id, amountMinor: '4000', sourceId: randomUUID(), businessKey: randomUUID() });
     await wallet.awardCashback({ userId: b.id, sourceId: randomUUID(), businessKey: randomUUID(), eligibleExternalMinor: '1000', rateBps: 10_000, availableAt: new Date(Date.now() + 86_400_000) });
     const camp = await prisma.course.create({ data: { title: 'Reports camp', slug: `reports-${randomUUID()}`, price: 400, isFree: false, status: 'PUBLISHED', deliveryMode: 'RECORDED' } });
-    await app.get(PaymentsService).createCoursePayment(c.id, { courseId: camp.id, useWallet: true, expectedTotalMinor: '40000' } as never, null, `reports-${randomUUID()}`);
+    const { payment } = await app.get(PaymentsService).createCoursePayment(c.id, { courseId: camp.id, useWallet: true, expectedTotalMinor: '40000' } as never, null, `reports-${randomUUID()}`);
+    const order = await prisma.studentWalletOrder.findUniqueOrThrow({ where: { paymentId: payment.id } });
+    const hold = await wallet.reserve({ userId: c.id, amountMinor: order.walletMinor,
+      sourceId: order.id, businessKey: `order:${order.id}:reserve` });
+    await prisma.studentWalletOrder.update({ where: { id: order.id }, data: { holdId: hold.holdId, status: 'RESERVED' } });
   }, 180_000);
 
   afterAll(async () => { vi.restoreAllMocks(); await app?.close(); });

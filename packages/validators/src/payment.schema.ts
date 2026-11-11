@@ -7,6 +7,7 @@ export const createCoursePaymentSchema = z.object({
   courseId: z.string().uuid(),
   ambassadorCode: z.string().trim().min(3).max(32).optional(),
   couponCode: couponCodeSchema.optional(),
+  checkoutWhatsAppReminder: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   useWallet: z.boolean().optional(),
   /** Quote total bound to this purchase; all amounts are still recomputed by the server. */
   expectedTotalMinor: z.string().regex(/^(0|[1-9]\d{0,18})$/).optional(),

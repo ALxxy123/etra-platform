@@ -56,9 +56,9 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
   const balance = (userId: string) => wallet.getSummary(userId, true);
   const buy = (userId: string, courseId: string, key = `wallet-${randomUUID()}`, expectedTotalMinor = PRICE_MINOR) =>
     payments.createCoursePayment(userId, { courseId, useWallet: true, expectedTotalMinor } as never, null, key);
-  const paidWebhook = async (payment: Payment) => {
+  const paidWebhook = async (payment: Payment, providerPaymentId = randomUUID()) => {
     vi.mocked(provider.verifyWebhook).mockResolvedValueOnce({
-      providerPaymentId: randomUUID(), providerLinkId: payment.moyasarPaymentId ?? undefined,
+      providerPaymentId, verifiedPaymentId: providerPaymentId, providerLinkId: payment.moyasarPaymentId ?? undefined,
       metadata: { paymentId: payment.id }, amount: Number(payment.amount), currency: 'SAR', status: 'paid',
     } as VerifiedWebhook);
     await payments.handleWebhook('e2e');
@@ -233,7 +233,7 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
     expect(await balance(buyer.id)).toMatchObject({ availableMinor: '60000' });
   });
 
-  it('mixed funding (gated): reserves wallet, charges only the remainder, captures once and awards cashback on cash only', async () => {
+  it('keeps the wallet available until card success, debits once and awards cashback on cash only', async () => {
     await flags({ mixedSpendEnabled: true, providerFinalityVerified: true, cashbackEnabled: true });
     await setting('studentWallet.cashbackRateBps', 500);
     await setting('studentWallet.cashbackCapMinor', '100000');
@@ -244,13 +244,18 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
     expect(payment).toMatchObject({ status: 'PENDING', provider: 'STREAMPAY' });
     expect(Number(payment.amount)).toBe(100);
     expect(createAtGateway).toHaveBeenCalledWith(expect.objectContaining({ amount: 100 }));
-    expect(await balance(buyer.id)).toMatchObject({ availableMinor: '0', reservedMinor: '30000' });
+    expect(await balance(buyer.id)).toMatchObject({ availableMinor: '30000', reservedMinor: '0' });
+    expect(await journals(buyer.id, 'HOLD')).toBe(0);
+    expect(await enrollment(buyer.id, camp.id)).toBeNull();
+
+    await gatewayEvent(payment, 'failed', 'PAYMENT_FAILED');
+    expect(await balance(buyer.id)).toMatchObject({ availableMinor: '30000', reservedMinor: '0', totalSpentMinor: '0' });
     expect(await enrollment(buyer.id, camp.id)).toBeNull();
 
     await paidWebhook(payment);
     await paidWebhook(payment);
     expect((await enrollment(buyer.id, camp.id))?.status).toBe('ACTIVE');
-    expect(await journals(buyer.id, 'CAPTURE')).toBe(1);
+    expect(await journals(buyer.id, 'PURCHASE')).toBe(1);
     // 5% of the 100 SAR paid by card, never of the 300 SAR paid from rewards.
     expect(await balance(buyer.id)).toMatchObject({ availableMinor: '0', reservedMinor: '0', pendingMinor: '500' });
     expect(await journals(buyer.id, 'CASHBACK')).toBe(1);
@@ -284,7 +289,7 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
     }, null, `wallet-${randomUUID()}`);
 
     expect(createAtGateway).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ amount: 60.99 }));
-    expect(await balance(buyer.id)).toMatchObject({ availableMinor: '0', reservedMinor: '2500' });
+    expect(await balance(buyer.id)).toMatchObject({ availableMinor: '2500', reservedMinor: '0' });
     await paidWebhook(payment);
     expect(await balance(buyer.id)).toMatchObject({ reservedMinor: '0', totalSpentMinor: '2500' });
   });
@@ -305,7 +310,7 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
 
     const { payment } = await payments.createCoursePayment(buyer.id, { ...input, expectedWalletMinor: '39900' }, null, key);
     expect(createAtGateway).toHaveBeenCalledWith(expect.objectContaining({ amount: 1 }));
-    expect(await balance(buyer.id)).toMatchObject({ availableMinor: '50', reservedMinor: '39900' });
+    expect(await balance(buyer.id)).toMatchObject({ availableMinor: '39950', reservedMinor: '0' });
     await paidWebhook(payment);
     expect(await balance(buyer.id)).toMatchObject({ availableMinor: '50', reservedMinor: '0', totalSpentMinor: '39900' });
     expect((await enrollment(buyer.id, camp.id))?.status).toBe('ACTIVE');
@@ -360,19 +365,19 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
 
   // ─────────────── 1.46.1: provider finality and out-of-order events ───────────────
 
-  it('a refund that overtakes the success event never grants access later, and keeps the wallet hold for review', async () => {
+  it('a refund that overtakes success leaves the wallet untouched and never grants access', async () => {
     const { buyer, camp, payment } = await mixedOrder();
     await gatewayEvent(payment, 'refunded', 'PAYMENT_REFUNDED');
     const refunded = await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
     expect(refunded).toMatchObject({ status: 'REFUNDED', settlementPending: false, checkoutKey: null });
     expect((refunded.metadata as Record<string, unknown>).refundedBeforeSettlementAt).toBeTruthy();
-    expect((await prisma.studentWalletOrder.findUniqueOrThrow({ where: { paymentId: payment.id } })).status).toBe('REFUND_REVIEW');
+    expect(await prisma.studentWalletOrder.findUniqueOrThrow({ where: { paymentId: payment.id } })).toMatchObject({ status: 'LATE_PAYMENT_REFUNDED', holdId: null });
 
     await paidWebhook(payment);
+    await gatewayEvent(payment, 'refunded', 'PAYMENT_REFUNDED');
     expect(await enrollment(buyer.id, camp.id)).toBeNull();
-    expect((await holdOf(payment.id)).status).toBe('RESERVED');
-    expect(await journals(buyer.id, 'CAPTURE')).toBe(0);
-    expect(await balance(buyer.id)).toMatchObject({ reservedMinor: '30000', availableMinor: '0' });
+    expect(await journals(buyer.id, 'PURCHASE')).toBe(0);
+    expect(await balance(buyer.id)).toMatchObject({ reservedMinor: '0', availableMinor: '30000' });
     expect(await prisma.notification.count({ where: { dedupeKey: { startsWith: `payment:${payment.id}:refunded-before-settlement:` } } })).toBeGreaterThan(0);
   });
 
@@ -396,6 +401,55 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
     expect(after.status).toBe('PENDING');
     expect((after.metadata as Record<string, unknown>).walletSettlementReviewAt).toBeTruthy();
     expect(await journals(buyer.id, 'CAPTURE')).toBe(0);
+  });
+
+  it('refunds only the card charge when two mixed checkouts compete for the same balance', async () => {
+    const { buyer, payment, camp } = await mixedOrder();
+    const otherCamp = await course();
+    const other = await buy(buyer.id, otherCamp.id);
+    const inspect = vi.spyOn(provider as Required<IPaymentProvider>, 'inspectPayment').mockResolvedValueOnce({
+      id: 'second-attempt', status: 'SUCCEEDED', amountMinor: 10_000n, refundedMinor: 0n,
+    });
+    refundAtGateway.mockResolvedValueOnce({ confirmed: true });
+
+    await paidWebhook(payment);
+    await paidWebhook(other.payment, 'second-attempt');
+    await paidWebhook(other.payment, 'second-attempt');
+    await gatewayEvent(other.payment, 'refunded', 'PAYMENT_REFUNDED');
+
+    expect(inspect).toHaveBeenCalledWith('second-attempt');
+    expect(refundAtGateway).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ amount: 100, verifiedPaymentId: 'second-attempt' }));
+    expect(await prisma.payment.findUniqueOrThrow({ where: { id: other.payment.id } })).toMatchObject({ status: 'REFUNDED', settlementPending: false, checkoutKey: null });
+    expect(await prisma.invoice.count({ where: { paymentId: other.payment.id } })).toBe(0);
+    expect(await enrollment(buyer.id, otherCamp.id)).toBeNull();
+    expect((await enrollment(buyer.id, camp.id))?.status).toBe('ACTIVE');
+    expect(await journals(buyer.id, 'PURCHASE')).toBe(1);
+    expect(await journals(buyer.id, 'REFUND')).toBe(0);
+    expect(await balance(buyer.id)).toMatchObject({ availableMinor: '0', reservedMinor: '0', totalSpentMinor: '30000' });
+    expect((await wallet.reconcile(buyer.id)).passed).toBe(true);
+  });
+
+  it('reconciles an ambiguous card refund without sending it twice or later debiting the wallet', async () => {
+    const { buyer, camp, payment } = await mixedOrder();
+    await wallet.spend({ userId: buyer.id, amountMinor: '5000', sourceId: randomUUID(), businessKey: randomUUID() });
+    const inspect = vi.spyOn(provider as Required<IPaymentProvider>, 'inspectPayment');
+    const paid = { id: 'refund-attempt', status: 'SUCCEEDED', amountMinor: 10_000n, refundedMinor: 0n };
+    inspect.mockResolvedValueOnce(paid).mockResolvedValueOnce(paid)
+      .mockResolvedValueOnce({ ...paid, status: 'REFUNDED', refundedMinor: 10_000n });
+    refundAtGateway.mockRejectedValueOnce(new Error('lost refund response'));
+
+    await paidWebhook(payment, 'refund-attempt');
+    expect(await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).toMatchObject({ status: 'PENDING', settlementPending: true });
+    await grant(buyer.id, '5000');
+    await paidWebhook(payment, 'refund-attempt');
+    expect(await enrollment(buyer.id, camp.id)).toBeNull();
+    await prisma.payment.update({ where: { id: payment.id }, data: { settlementRetryAt: new Date(0) } });
+    await payments.retryPendingSettlements();
+
+    expect(refundAtGateway).toHaveBeenCalledTimes(1);
+    expect(await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).toMatchObject({ status: 'REFUNDED', settlementPending: false });
+    expect(await balance(buyer.id)).toMatchObject({ availableMinor: '30000', reservedMinor: '0', totalSpentMinor: '5000' });
+    expect(await enrollment(buyer.id, camp.id)).toBeNull();
   });
 
   describe('gateway partial refunds (cumulative, provider is the source of truth)', () => {
@@ -526,7 +580,15 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
     expect(await balance(buyer.id)).toMatchObject({ pendingMinor: '0', availableMinor: '500' });
   });
 
-  describe('hold finality review', () => {
+  describe('legacy hold finality review', () => {
+    const legacyMixedOrder = async () => {
+      const checkout = await mixedOrder();
+      const order = await prisma.studentWalletOrder.findUniqueOrThrow({ where: { paymentId: checkout.payment.id } });
+      const hold = await wallet.reserve({ userId: checkout.buyer.id, amountMinor: order.walletMinor,
+        sourceId: order.id, businessKey: `order:${order.id}:reserve` });
+      await prisma.studentWalletOrder.update({ where: { id: order.id }, data: { holdId: hold.holdId, status: 'RESERVED' } });
+      return checkout;
+    };
     const inspect = () => vi.spyOn(provider as Required<IPaymentProvider>, 'inspectPaymentLink');
     const list = () => vi.spyOn(provider as Required<IPaymentProvider>, 'listLinkPayments');
     const dayLater = () => new Date(Date.now() + 25 * 3_600_000);
@@ -536,7 +598,7 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
     beforeEach(() => prisma.studentWalletHold.updateMany({ where: { status: 'RESERVED' }, data: { nextReviewAt: new Date('2099-01-01') } }));
 
     it('an attempt still processing keeps the hold and reschedules a short review', async () => {
-      const { payment } = await mixedOrder();
+      const { payment } = await legacyMixedOrder();
       inspect().mockResolvedValueOnce({ status: 'INACTIVE', validUntil: null, amountCollected: 0 });
       list().mockResolvedValueOnce([{ id: 'a', status: 'PROCESSING', amountMinor: 10_000n }]);
       const now = dayLater();
@@ -548,7 +610,7 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
     });
 
     it('a quiet closed link becomes only a release candidate: escalated, never released', async () => {
-      const { buyer, payment } = await mixedOrder();
+      const { buyer, payment } = await legacyMixedOrder();
       const closedAt = new Date(Date.now() - 30 * 3_600_000);
       await prisma.payment.update({ where: { id: payment.id }, data: { linkDeactivatedAt: closedAt } });
       inspect().mockResolvedValueOnce({ status: 'INACTIVE', validUntil: null, amountCollected: 0 });
@@ -562,7 +624,7 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
     });
 
     it('a provider read failure is UNKNOWN and escalated, never treated as failure', async () => {
-      const { payment } = await mixedOrder();
+      const { payment } = await legacyMixedOrder();
       inspect().mockRejectedValueOnce(new Error('timeout'));
       list().mockResolvedValueOnce([]);
       await payments.reviewWalletHolds(dayLater());
@@ -571,7 +633,7 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
     });
 
     it('a collected payment found during review settles once through the normal path', async () => {
-      const { buyer, camp, payment } = await mixedOrder();
+      const { buyer, camp, payment } = await legacyMixedOrder();
       inspect().mockResolvedValueOnce({ status: 'COMPLETED', validUntil: null, amountCollected: 100 });
       list().mockResolvedValueOnce([{ id: 'paid-attempt', status: 'SUCCEEDED', amountMinor: 10_000n }]);
       vi.spyOn(provider as Required<IPaymentProvider>, 'fetchLinkPayment').mockResolvedValueOnce({

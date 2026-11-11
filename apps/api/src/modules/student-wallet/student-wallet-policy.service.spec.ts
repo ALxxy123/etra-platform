@@ -18,7 +18,8 @@ describe('wallet policy operator state', () => {
     expect(result.currentValues['studentWallet.creditsEnabled']).toBe(false);
     expect(result.currentValues['studentWallet.cashbackRateBps']).toBe(250);
     expect(result.currentValues).not.toHaveProperty('unrelated.secret');
-    expect(Object.keys(result.currentValues)).toHaveLength(6);
+    expect(Object.keys(result.currentValues)).toHaveLength(10);
+    expect(result.currentValues['studentWallet.mixedSpendEnabled']).toBe(false);
   });
 });
 import { vi } from 'vitest';
@@ -47,6 +48,16 @@ describe('single manager policy save', () => {
     await expect(service.request('manager', { values: { 'studentWallet.creditsEnabled': 'true' }, reason: 'Invalid setting value' })).rejects.toThrow('INVALID_WALLET_POLICY');
     await expect(service.request('manager', { values: { 'studentWallet.refundToWalletEnabled': true }, reason: 'Blocked provider activation' })).rejects.toThrow('PROVIDER_AND_COMPLIANCE_RELEASE_REVIEW_REQUIRED');
     expect(transaction).not.toHaveBeenCalled();
+  });
+  it('enables mixed payment only with a recorded decision reference', () => {
+    const service = new StudentWalletPolicyService({} as never, {} as never, {} as never);
+    const values = { 'studentWallet.mixedSpendEnabled': true, 'studentWallet.providerFinalityVerified': true };
+    expect(() => service.preview({ values, reason: 'Owner enables mixed payment' })).toThrow('PROVIDER_FINALITY_EVIDENCE_REQUIRED');
+    expect(() => service.preview({ values: { 'studentWallet.mixedSpendEnabled': true }, reason: 'Owner enables mixed payment', evidenceReference: '  ' })).toThrow('PROVIDER_FINALITY_EVIDENCE_REQUIRED');
+    expect(service.preview({ values, reason: 'Owner enables mixed payment', evidenceReference: 'owner decision 2026-11-11' }))
+      .toMatchObject({ values, evidenceReference: 'owner decision 2026-11-11' });
+    // Turning it off never needs evidence.
+    expect(service.preview({ values: { 'studentWallet.mixedSpendEnabled': false }, reason: 'Pause mixed payment' }).values).toEqual({ 'studentWallet.mixedSpendEnabled': false });
   });
 });
 

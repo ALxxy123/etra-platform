@@ -21,7 +21,18 @@ type Adjustment = {
   reason: string; reference: string; status: string; requestedById: string; createdAt: string; expiresAt: string
 }
 
-const POLICY_FIELDS: Record<string, { label: string; kind: 'boolean' | 'percent' | 'money' | 'days' }> = {
+/**
+ * `enableWith`: مفاتيح تُفعَّل مع الإعداد في الطلب نفسه (الخادم يشترط الاثنين
+ * للدفع المختلط). `evidence`: التفعيل يتطلب مرجع قرار يُحفظ في سجل التدقيق.
+ */
+const POLICY_FIELDS: Record<string, { label: string; kind: 'boolean' | 'percent' | 'money' | 'days'; enableWith?: string[]; evidence?: boolean; note?: string }> = {
+  'studentWallet.mixedSpendEnabled': {
+    label: 'الدفع المختلط (محفظة + بطاقة)', kind: 'boolean', evidence: true,
+    enableWith: ['studentWallet.providerFinalityVerified'],
+    note: 'يبقى الرصيد متاحًا للطالب حتى تؤكد البوابة دفع البطاقة. إذا تعذّر خصم حصة المحفظة عند التأكيد، يُسترد مبلغ البطاقة إلى وسيلة الدفع الأصلية.',
+  },
+  'studentWallet.holdReleaseEnabled': { label: 'أداة تحرير حجوزات الدفع المختلط القديمة (بموافقة ثانية)', kind: 'boolean' },
+  'studentWallet.latePaymentRefundEnabled': { label: 'استرداد الدفع الخارجي المتأخر (بموافقة ثانية)', kind: 'boolean' },
   'studentWallet.creditsEnabled': { label: 'السماح بمنح الأرصدة', kind: 'boolean' },
   'studentWallet.spendEnabled': { label: 'السماح بالشراء من المحفظة', kind: 'boolean' },
   'studentWallet.cashbackEnabled': { label: 'تفعيل الكاش باك', kind: 'boolean' },
@@ -40,9 +51,13 @@ const ADJUSTMENT_KINDS = {
 type AdjustmentKind = keyof typeof ADJUSTMENT_KINDS
 type PolicyInput = { values: Record<string, unknown>; reason: string; evidenceReference?: string }
 type PolicyChange = PolicyInput & { id: string; requestedById: string; status: string; createdAt: string; expiresAt: string }
+const POLICY_EXTRA_LABELS: Record<string, string> = {
+  'studentWallet.providerFinalityVerified': 'إقرار نهائية الدفع الخارجي (شرط الدفع المختلط)',
+}
+const policyLabel = (key: string) => POLICY_FIELDS[key]?.label || POLICY_EXTRA_LABELS[key] || key
 function policyValueLabel(key: string, value: unknown) {
   const kind = POLICY_FIELDS[key]?.kind
-  if (kind === 'boolean') return value === true ? 'مفعّل' : 'معطّل'
+  if (kind === 'boolean' || typeof value === 'boolean') return value === true ? 'مفعّل' : 'معطّل'
   if (kind === 'percent' && typeof value === 'number') return `${value / 100}٪`
   if (kind === 'money' && typeof value === 'string') return `${formatWalletMinor(value)} ر.س`
   return typeof value === 'object' ? JSON.stringify(value) : String(value)
@@ -81,7 +96,14 @@ function WalletPolicies({ onChanged }: { onChanged: () => void }) {
     }
     const reason = String(form.get('reason') ?? '').trim()
     if (reason.length < 5 || reason.length > 500) { setError('اكتب سببًا واضحًا للتغيير من 5 إلى 500 حرف.'); return }
-    const input: PolicyInput = { values: { [field]: value }, reason }
+    const definition = POLICY_FIELDS[field]!
+    const evidence = String(form.get('evidence') ?? '').trim()
+    const needsEvidence = Boolean(definition.evidence) && value === true
+    if (needsEvidence && evidence.length < 5) { setError('اكتب مرجع القرار (من اعتمده ومتى) قبل تفعيل هذا الإعداد.'); return }
+    const input: PolicyInput = {
+      values: { [field]: value, ...(value === true ? Object.fromEntries((definition.enableWith ?? []).map(key => [key, true])) : {}) },
+      reason, ...(needsEvidence ? { evidenceReference: evidence } : {}),
+    }
     void run(async () => {
       const result = await backendPost<PolicyInput>('/student-wallet/admin/policies/preview', input)
       // Preview includes read-only metadata; the strict request endpoint accepts only input fields.
@@ -95,10 +117,12 @@ function WalletPolicies({ onChanged }: { onChanged: () => void }) {
       <label>الإعداد<select value={field} onChange={event => setField(event.target.value)} disabled={busy}>{Object.entries(POLICY_FIELDS).map(([key, definition]) => <option key={key} value={key}>{definition.label}</option>)}</select></label>
       <label>القيمة المقترحة{POLICY_FIELDS[field]!.kind === 'boolean' ? <select key={field} name="value" disabled={busy}><option value="false">معطّل</option><option value="true">مفعّل</option></select> : <input key={field} name="value" inputMode="decimal" maxLength={16} required disabled={busy} />}</label>
       <label className="etra-admin-wallet-form__wide">سبب التغيير<textarea name="reason" aria-label="سبب التغيير" minLength={5} maxLength={500} rows={2} required disabled={busy} aria-describedby="wallet-policy-reason-help" /><small id="wallet-policy-reason-help">سبب موثق من 5 إلى 500 حرف.</small></label>
+      {POLICY_FIELDS[field]!.evidence && <label className="etra-admin-wallet-form__wide">مرجع القرار (مطلوب عند التفعيل)<input key={field} name="evidence" maxLength={500} disabled={busy} placeholder="مثال: قرار المالك بتاريخ 2026-11-11" /></label>}
+      {POLICY_FIELDS[field]!.note && <p className="etra-wallet-caption etra-admin-wallet-form__wide">{POLICY_FIELDS[field]!.note}</p>}
       <Button type="submit" variant="secondary" disabled={busy}>معاينة التعديل</Button>
     </form>
-    {preview && <div className="etra-wallet-notice"><h3>التعديل المقترح</h3>{Object.entries(preview.values).map(([key, value]) => <p key={key}>{POLICY_FIELDS[key]?.label || key}: {policyValueLabel(key, value)}</p>)}<p>{preview.reason}</p><p>يُطبّق عند الحفظ على العمليات الجديدة، ولا يعدّل العمليات السابقة.</p><Button disabled={busy} onClick={() => void run(async () => { await backendPost('/student-wallet/admin/policies', preview); setPreview(null); setMessage('تم حفظ السياسة وتطبيق التغيير بنجاح.'); requests.retry(); onChanged() })}>حفظ وتطبيق التغيير</Button></div>}
-    <h3>إصدارات السياسات</h3><DashboardResourceState state={requests} onRetry={requests.retry} emptyTitle="لا إصدارات سياسات بعد">{data => <ul className="etra-admin-wallet-requests">{data.items.map(request => <li key={request.id}><div><strong>{request.reason}</strong>{Object.entries(request.values).map(([key, value]) => <p key={key}>{POLICY_FIELDS[key]?.label || key}: {policyValueLabel(key, value)}</p>)}<small>{walletDate(request.createdAt)} · {request.status === 'APPROVED' ? 'تم اعتماد هذا الإصدار' : request.status !== 'PENDING' ? 'مغلق' : new Date(request.expiresAt).getTime() <= Date.now() ? 'انتهت صلاحية الطلب' : 'طلب سابق لم يُطبّق'}</small></div>{request.status === 'PENDING' && <Button disabled={busy || new Date(request.expiresAt).getTime() <= Date.now()} onClick={() => void run(async () => { await backendPost(`/student-wallet/admin/policies/${encodeURIComponent(request.id)}/approve`, {}); setMessage('تم تطبيق السياسة وتحديث الإعداد الفعّال.'); requests.retry(); onChanged() })}>تطبيق الطلب السابق</Button>}</li>)}</ul>}</DashboardResourceState>
+    {preview && <div className="etra-wallet-notice"><h3>التعديل المقترح</h3>{Object.entries(preview.values).map(([key, value]) => <p key={key}>{policyLabel(key)}: {policyValueLabel(key, value)}</p>)}<p>{preview.reason}</p>{preview.evidenceReference && <p>مرجع القرار: {preview.evidenceReference}</p>}<p>يُطبّق عند الحفظ على العمليات الجديدة، ولا يعدّل العمليات السابقة.</p><Button disabled={busy} onClick={() => void run(async () => { await backendPost('/student-wallet/admin/policies', preview); setPreview(null); setMessage('تم حفظ السياسة وتطبيق التغيير بنجاح.'); requests.retry(); onChanged() })}>حفظ وتطبيق التغيير</Button></div>}
+    <h3>إصدارات السياسات</h3><DashboardResourceState state={requests} onRetry={requests.retry} emptyTitle="لا إصدارات سياسات بعد">{data => <ul className="etra-admin-wallet-requests">{data.items.map(request => <li key={request.id}><div><strong>{request.reason}</strong>{Object.entries(request.values).map(([key, value]) => <p key={key}>{policyLabel(key)}: {policyValueLabel(key, value)}</p>)}<small>{walletDate(request.createdAt)} · {request.status === 'APPROVED' ? 'تم اعتماد هذا الإصدار' : request.status !== 'PENDING' ? 'مغلق' : new Date(request.expiresAt).getTime() <= Date.now() ? 'انتهت صلاحية الطلب' : 'طلب سابق لم يُطبّق'}</small></div>{request.status === 'PENDING' && <Button disabled={busy || new Date(request.expiresAt).getTime() <= Date.now()} onClick={() => void run(async () => { await backendPost(`/student-wallet/admin/policies/${encodeURIComponent(request.id)}/approve`, {}); setMessage('تم تطبيق السياسة وتحديث الإعداد الفعّال.'); requests.retry(); onChanged() })}>تطبيق الطلب السابق</Button>}</li>)}</ul>}</DashboardResourceState>
   </Card>
 }
 

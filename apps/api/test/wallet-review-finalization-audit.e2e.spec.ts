@@ -43,8 +43,11 @@ describeE2E('wallet review finalization recovery after financial commit (databas
       courseId: course.id, useWallet: true, expectedTotalMinor: '40000',
     }, undefined, `audit-${randomUUID()}`);
     const saved = await prisma.studentWalletOrder.findUniqueOrThrow({ where: { paymentId: payment.id } });
+    const hold = await wallet.reserve({ userId: student.id, amountMinor: saved.walletMinor,
+      sourceId: saved.id, businessKey: `order:${saved.id}:reserve` });
+    await prisma.studentWalletOrder.update({ where: { id: saved.id }, data: { holdId: hold.holdId, status: 'RESERVED' } });
     await prisma.payment.update({ where: { id: payment.id }, data: { linkDeactivatedAt: new Date(Date.now() - 30 * 3_600_000) } });
-    return { student, course, payment, holdId: saved.holdId!, orderId: saved.id };
+    return { student, course, payment, holdId: hold.holdId!, orderId: saved.id };
   };
 
   const failApprovalAudit = async () => {

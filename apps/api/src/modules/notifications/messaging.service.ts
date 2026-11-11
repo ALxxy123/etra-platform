@@ -32,6 +32,7 @@ export class MessagingService {
   async sendToUser(
     userId: string,
     message: { text: string; templateKey?: string; variables?: string[] },
+    expectedPhone?: string,
   ): Promise<boolean> {
     if (!this.channel.isConfigured) return false;
 
@@ -40,7 +41,7 @@ export class MessagingService {
       select: { phone: true },
     });
     const to = user?.phone ? toInternational(user.phone) : null;
-    if (!to) return false;
+    if (!to || (expectedPhone !== undefined && to !== expectedPhone)) return false;
 
     const sent = await this.channel.send({ to, ...message });
     if (sent) {

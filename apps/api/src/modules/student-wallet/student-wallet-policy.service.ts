@@ -24,9 +24,12 @@ export class StudentWalletPolicyService {
       if (!parsed.success) throw new BadRequestException('INVALID_WALLET_POLICY');
       values[key] = parsed.data as Prisma.InputJsonValue;
     }
-    if (values['studentWallet.providerFinalityVerified'] === true && !input.evidenceReference?.trim()) throw new BadRequestException('PROVIDER_FINALITY_EVIDENCE_REQUIRED');
-    // Provider sandbox verification is a release gate, not a policy toggle.
-    if (values['studentWallet.mixedSpendEnabled'] === true || values['studentWallet.refundToWalletEnabled'] === true)
+    // الدفع المختلط قرار مالك موثّق (1.74.1): يُفعَّل بمرجع قرار يُحفظ في سجل التدقيق.
+    // StreamPay لا تضمن نهائية الدفع كتابةً؛ الأمان من أن الحجز لا يُحرَّر آلياً أبداً.
+    if ((values['studentWallet.providerFinalityVerified'] === true || values['studentWallet.mixedSpendEnabled'] === true) && !input.evidenceReference?.trim())
+      throw new BadRequestException('PROVIDER_FINALITY_EVIDENCE_REQUIRED');
+    // Refunding external money into wallet credit remains a release gate, not a policy toggle.
+    if (values['studentWallet.refundToWalletEnabled'] === true)
       throw new ForbiddenException('PROVIDER_AND_COMPLIANCE_RELEASE_REVIEW_REQUIRED');
     return { values, reason: input.reason.trim(), evidenceReference: input.evidenceReference?.slice(0, 500), requiresIndependentApproval: false };
   }
@@ -109,7 +112,9 @@ export class StudentWalletPolicyService {
 
   async list() {
     const keys = ['studentWallet.creditsEnabled', 'studentWallet.spendEnabled', 'studentWallet.cashbackEnabled',
-      'studentWallet.cashbackRateBps', 'studentWallet.cashbackCapMinor', 'studentWallet.cashbackDelayDays'] as const;
+      'studentWallet.cashbackRateBps', 'studentWallet.cashbackCapMinor', 'studentWallet.cashbackDelayDays',
+      'studentWallet.mixedSpendEnabled', 'studentWallet.providerFinalityVerified',
+      'studentWallet.holdReleaseEnabled', 'studentWallet.latePaymentRefundEnabled'] as const;
     const [items, rows] = await Promise.all([
       this.prisma.studentWalletPolicyChange.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }),
       this.prisma.setting.findMany({ where: { key: { in: [...keys] } } }),

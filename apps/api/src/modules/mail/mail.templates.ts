@@ -457,51 +457,30 @@ export function riyadhTime(date: Date): string {
   }).format(date);
 }
 
-/**
- * تذكير بعملية دفع ما زالت **قابلة للإكمال**: يُرسل قبل انتهاء رابطها، ويذكر
- * موعد انتهائه بدقّة. رابط «إكمال الشراء» يقود لصفحة المعسكر، ومنها يُعاد
- * رابط الدفع نفسه ما دام صالحاً — لا رابط منتهٍ يُرسل في رسالة.
- */
+/** The account page checks the payment and its link again when the buyer returns. */
 export function abandonedCheckoutEmail(params: {
   to: string;
   fullName: string;
   description: string;
-  amount: number;
-  currency: string;
   resumeUrl: string;
-  /** آخر لحظة يقبل فيها رابط الدفع دفعاً (`valid_until`) */
-  expiresAt: Date;
+  unsubscribeUrl: string;
 }): MailMessage {
   const title = 'أكمل عمليتك في إترا';
-  const amount = `${params.amount.toFixed(2)} ${params.currency}`;
-  const until = riyadhTime(params.expiresAt);
   return {
     to: params.to,
     subject: `${title} — ${params.description}`,
     html: layout(
       title,
-      `<p style="margin:0 0 6px">أهلاً ${escapeHtml(params.fullName)}، بدأت عملية شراء ولم تكتمل.</p>
-       <p style="margin:0;color:${MUTED}">صفحة الدفع محفوظة لك حتى الساعة <strong>${escapeHtml(until)}</strong> بتوقيت الرياض:</p>
-
-       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 0;border-collapse:collapse">
-         ${row('المطلوب', params.description)}
-         ${row('المبلغ', amount, true)}
-         ${row('صالحة حتى', `${until} (بتوقيت الرياض)`)}
-       </table>
-
-       ${button(params.resumeUrl, 'إكمال الشراء')}
-       <p style="margin:0;color:${MUTED}">
-         بعد هذا الموعد تنتهي صفحة الدفع، ويمكنك بدء عملية جديدة من صفحة المعسكر.
-         إن كنت قد عدلت عن الشراء فتجاهل هذه الرسالة — لن نذكّرك بها مجدداً.
-       </p>`,
-      `${amount} · ${params.description} · حتى ${until}`,
+      `<p style="margin:0 0 12px">أهلاً ${escapeHtml(params.fullName)}، يمكنك مراجعة عملية شراء «${escapeHtml(params.description)}» في حسابك على إترا.</p>
+       <p style="margin:0;color:${MUTED}">ستجد حالة العملية وخيارات الدفع المتاحة وقت فتح الصفحة.</p>
+       ${button(params.resumeUrl, 'مراجعة عملية الشراء')}
+       <p style="margin:0;font-size:13px"><a href="${escapeHtml(params.unsubscribeUrl)}">إيقاف التذكيرات</a></p>`,
+      `راجع عملية شراء ${params.description} في حسابك`,
     ),
     text: [
-      `أهلاً ${params.fullName}، بدأت عملية شراء في إترا ولم تكتمل.`,
-      `المطلوب: ${params.description}`,
-      `المبلغ: ${amount}`,
-      `صفحة الدفع صالحة حتى ${until} بتوقيت الرياض.`,
-      `لإكمالها: ${params.resumeUrl}`,
+      `أهلاً ${params.fullName}، يمكنك مراجعة عملية شراء «${params.description}» في حسابك على إترا.`,
+      `مراجعة عملية الشراء: ${params.resumeUrl}`,
+      `إيقاف التذكيرات: ${params.unsubscribeUrl}`,
     ].join('\n'),
   };
 }

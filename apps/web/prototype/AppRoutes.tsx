@@ -30,6 +30,7 @@ const publicScreens = () => import('./pages/publicScreens')
 const AboutPage = lazyNamed(publicScreens, 'AboutPage')
 const AmbassadorJoinPage = lazyNamed(() => import('./pages/ambassadorJoin'), 'AmbassadorJoinPage')
 const CartPage = lazyNamed(publicScreens, 'CartPage')
+const CheckoutRecoveryPage = lazyNamed(() => import('./pages/checkoutRecovery'), 'CheckoutRecoveryPage')
 const LoginPage = lazyNamed(publicScreens, 'LoginPage')
 const MentorJoinPage = lazyNamed(publicScreens, 'MentorJoinPage')
 const RegisterPage = lazyNamed(publicScreens, 'RegisterPage')
@@ -346,6 +347,7 @@ export function AppRoutes() {
         */}
         <Route path="courses/:slug" element={<LegacyCourseRedirect />} />
         <Route path="cart" element={<CartPage />} />
+        <Route path="payment/resume" element={<CheckoutRecoveryPage />} />
         <Route path="blog" element={<BlogListPage />} />
         <Route path="blog/:slug" element={<BlogDetailPage />} />
         <Route path="register" element={<RegisterPage />} />

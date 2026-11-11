@@ -466,7 +466,7 @@ function WalletFundingNote({ funding }: { funding: NonNullable<CheckoutQuote["fu
       <p>
         من المحفظة: <SaudiRiyalAmount amountMinor={funding.walletMinor} />
         {funding.externalMinor !== "0" && (
-          <> · المتبقي بالبطاقة: <SaudiRiyalAmount amountMinor={funding.externalMinor} /></>
+          <> · المتبقي بالبطاقة: <SaudiRiyalAmount amountMinor={funding.externalMinor} />. يُخصم رصيد المحفظة بعد تأكيد دفع البطاقة.</>
         )}
       </p>
     );
@@ -497,6 +497,13 @@ export function BootcampDetailPage() {
   const [error, setError] = useState<string | null>(null);
   // خطّ الكوبون يُفتح بمجرّد الضغط على «سجّل الآن» — قبل أي تحويل للدفع.
   const couponFlow = useCouponFlow(resource.data?.course.id ?? null);
+  const reminderOption = useBackendResource<{ phoneLastFour: string; consentKey: string } | null>({
+    path: couponFlow.stage !== "idle" ? "/payments/checkout-reminder" : null,
+    initial: null,
+    isEmpty: (value) => value === null,
+    errorMessage: "تعذّر تحميل خيار تذكير واتساب.",
+  });
+  const [whatsappConsent, setWhatsappConsent] = useState<{ courseId: string; key: string } | null>(null);
   const walletCapabilities = useStudentWalletCapabilities();
   const [useWallet, setUseWallet] = useState(false);
   const [walletPreview, setWalletPreview] = useState<{ key: string; quote: CheckoutQuote } | null>(null);
@@ -617,6 +624,8 @@ export function BootcampDetailPage() {
 
   const bootcamp = resource.data;
   const { course } = bootcamp;
+  const whatsappOption = reminderOption.data;
+  const whatsappSelected = !!whatsappOption && whatsappConsent?.courseId === course.id && whatsappConsent.key === whatsappOption.consentKey;
   const badge = bootcampBadge(bootcamp);
   const cover = bootcampCover(bootcamp);
   const pricing = bootcampPricing(bootcamp);
@@ -716,7 +725,10 @@ export function BootcampDetailPage() {
       };
       const fingerprint = JSON.stringify(checkoutBody);
       if (confirmedFunding && walletAttempt.current?.fingerprint !== fingerprint) walletAttempt.current = { fingerprint, key: crypto.randomUUID() };
-      const checkout = await backendPost<CheckoutResponse>("/payments/course", checkoutBody, true,
+      const checkout = await backendPost<CheckoutResponse>("/payments/course", {
+        ...checkoutBody,
+        ...(whatsappSelected ? { checkoutWhatsAppReminder: whatsappOption.consentKey } : {}),
+      }, true,
         confirmedFunding ? { idempotencyKey: walletAttempt.current?.key } : {});
 
       // كوبون غطّى المبلغ كاملاً: سُوّي في الخادم ويعيد صفحة النتيجة.
@@ -1077,6 +1089,12 @@ export function BootcampDetailPage() {
                     : null
                 }
               />
+              {whatsappOption && <div className="bootcamp-detail__note">
+                <label><input type="checkbox" checked={whatsappSelected} disabled={busy} onChange={event => {
+                  setWhatsappConsent(event.target.checked ? { courseId: course.id, key: whatsappOption.consentKey } : null);
+                }} /> أوافق على تذكير من إترا عبر واتساب إذا لم أكمل الدفع</label>
+                <p>تذكير واحد إلى رقم حسابك المنتهي بـ <bdi>{whatsappOption.phoneLastFour}</bdi>.</p>
+              </div>}
               </>
             ) : null}
 

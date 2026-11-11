@@ -3,6 +3,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Header,
   Headers,
   HttpCode,
   HttpStatus,
@@ -26,6 +27,7 @@ import { Public } from '../../common/decorators/public.decorator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import { PaymentsService } from './payments.service';
 import { ManualPaymentsService } from './manual-payments.service';
+import { AbandonedCheckoutService } from './abandoned-checkout.service';
 import {
   AdminPaymentsQueryDto,
   CreateCoursePaymentDto,
@@ -42,6 +44,7 @@ export class PaymentsController {
   constructor(
     private readonly payments: PaymentsService,
     private readonly manualPayments: ManualPaymentsService,
+    private readonly recovery: AbandonedCheckoutService,
   ) {}
 
   /**
@@ -102,13 +105,31 @@ export class PaymentsController {
   /** البريد من الجلسة لا من الجسم: يحصر تابي التجريبي في حسابات الفحص. */
   @ApiBearerAuth()
   @Post('course')
-  payCourse(
+  async payCourse(
     @CurrentUser('id') userId: string,
     @Body() dto: CreateCoursePaymentDto,
     @CurrentUser('email') email?: string,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.payments.createCoursePayment(userId, dto, email, idempotencyKey);
+    const result = await this.payments.createCoursePayment(userId, dto, email, idempotencyKey);
+    if (dto.checkoutWhatsAppReminder && result.payment.status === 'PENDING') {
+      await this.recovery.recordWhatsAppConsent(userId, result.payment.id, dto.checkoutWhatsAppReminder);
+    }
+    return result;
+  }
+
+  @ApiBearerAuth()
+  @Header('Cache-Control', 'private, no-store')
+  @Get('checkout-reminder')
+  checkoutReminder(@CurrentUser('id') userId: string) {
+    return this.recovery.whatsappOption(userId);
+  }
+
+  @ApiBearerAuth()
+  @Header('Cache-Control', 'private, no-store')
+  @Get('mine/:id/resume')
+  resumeCheckout(@CurrentUser('id') userId: string, @Param('id', ParseUUIDPipe) id: string) {
+    return this.recovery.resume(userId, id);
   }
 
   /**

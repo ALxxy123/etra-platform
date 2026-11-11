@@ -41,14 +41,17 @@ describeE2E('wallet hold release and late-payment refund reviews (database)', ()
     });
     await wallet.approveAdjustment(approver.id, request.id);
   };
-  /** 300 SAR wallet + 100 SAR card, the external leg still unpaid. */
+  /** Legacy mixed order created before wallet debit moved to card settlement. */
   const mixedOrder = async () => {
     const [student, camp] = await Promise.all([user(), prisma.course.create({ data: {
       title: 'Review camp', slug: `review-${randomUUID()}`, price: 400, isFree: false, status: 'PUBLISHED', deliveryMode: 'RECORDED',
     } })]);
     await grant(student.id, '30000');
     const { payment } = await payments.createCoursePayment(student.id, { courseId: camp.id, useWallet: true, expectedTotalMinor: '40000' } as never, null, `review-${randomUUID()}`);
-    const order = await prisma.studentWalletOrder.findUniqueOrThrow({ where: { paymentId: payment.id } });
+    const pending = await prisma.studentWalletOrder.findUniqueOrThrow({ where: { paymentId: payment.id } });
+    const hold = await wallet.reserve({ userId: student.id, amountMinor: pending.walletMinor,
+      sourceId: pending.id, businessKey: `order:${pending.id}:reserve` });
+    const order = await prisma.studentWalletOrder.update({ where: { id: pending.id }, data: { holdId: hold.holdId, status: 'RESERVED' } });
     return { student, camp, payment, order, holdId: order.holdId! };
   };
   const closedQuietly = () => {

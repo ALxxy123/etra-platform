@@ -74,14 +74,14 @@ test('الإيقاف من رابط البريد: فتح الرابط لا يغي
   })
 
   await page.goto('/email/unsubscribe?token=signed-token')
-  await expect(page.getByRole('heading', { name: 'إيقاف «تذكيرات المهام والجلسات»' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'إيقاف «تذكيرات التعلّم والشراء»' })).toBeVisible()
   expect(calls.some((call) => call.method === 'POST')).toBe(false)
   await shots(page, 'unsubscribe-confirm')
 
   await page.getByRole('button', { name: 'تأكيد الإيقاف' }).click()
   const post = await waitForCall(calls, 'POST', '/lifecycle/unsubscribe')
   expect(post.body).toEqual({ token: 'signed-token' })
-  await expect(page.getByRole('heading', { name: 'أُوقفت «تذكيرات المهام والجلسات»' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'أُوقفت «تذكيرات التعلّم والشراء»' })).toBeVisible()
   await shots(page, 'unsubscribe-done')
   expect(errors).toEqual([])
 })

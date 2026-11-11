@@ -1,36 +1,33 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
+import { Prisma, type Payment } from '@prisma/client';
+import { createHmac } from 'node:crypto';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { BootcampsService } from '../courses/bootcamps.service';
+import { isActiveEnrollment } from '../enrollments/enrollment-active';
+import { hasAccessExpired } from '../enrollments/enrollment-access-policy';
+import { LifecycleService } from '../lifecycle/lifecycle.service';
 import { MailService } from '../mail/mail.service';
-import { abandonedCheckoutEmail, riyadhTime } from '../mail/mail.templates';
-import { MessagingService } from '../notifications/messaging.service';
+import { abandonedCheckoutEmail } from '../mail/mail.templates';
+import { MessagingService, toInternational } from '../notifications/messaging.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { REUSE_MIN_REMAINING_MS } from './checkout-sessions.service';
+import { PaymentLockService } from './payment-lock.service';
 import { paymentProductKind } from './payment-products';
 
-/**
- * توقيت التذكير مربوط بعمر رابط الدفع لا بساعات ثابتة (1.40.0).
- *
- * كان التذكير يصل بعد ساعتين، والرابط ينتهي بعد ساعة، وحجز الكوبون يبقى
- * يوماً بعدها: فيعود العميل إلى رابطٍ منتهٍ، أو إلى شراءٍ جديد يرفض كوبونه
- * لأن عمليته القديمة ما زالت محجوزة. الآن يُرسل التذكير **ما دامت العملية
- * قابلة للإكمال**: بعد ربع ساعة من بدئها (قد يكون العميل ما زال في الصفحة)،
- * وقبل انتهاء رابطها بعشرين دقيقة على الأقل — أكثر من هامش إعادة الرابط نفسه
- * (`REUSE_MIN_REMAINING_MS`)، فمن يضغط «إكمال» يصل الرابط نفسه لا رابطاً جديداً.
- */
-const MIN_AGE_MS = 15 * 60 * 1000;
-const MIN_REMAINING_MS = 20 * 60 * 1000;
-/** حدّ لكل دورة تشغيل — يمنع دفعة ضخمة تُغرق مزوّد البريد دفعة واحدة. */
-const BATCH_SIZE = 50;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const BATCH_SIZE = 25;
+const EMAIL = 'abandonedReminderAt';
+const WHATSAPP = 'checkoutWhatsAppReminderAt';
+type Reminder = typeof EMAIL | typeof WHATSAPP;
 
-/**
- * استرجاع العمليات غير المكتملة.
- *
- * «السلة المتروكة» في إترا ليست جدولاً جديداً: كل ضغطة على «ادفع» تُنشئ
- * `Payment` بحالة `PENDING`، ودفعة بقيت معلّقة ساعتين تعني بالضبط أن العميل
- * بدأ الشراء ولم يكمله. البناء على ما هو مسجَّل أصلاً أدقّ من تتبّع سلة في
- * المتصفح — التي تضيع بمسح الكاش ولا تعرف عنها المنصّة شيئاً.
- */
+const recipient = {
+  user: { select: { email: true, fullName: true, phone: true } },
+  course: { select: { title: true } },
+} satisfies Prisma.PaymentInclude;
+
 @Injectable()
 export class AbandonedCheckoutService {
   private readonly logger = new Logger(AbandonedCheckoutService.name);
@@ -41,103 +38,184 @@ export class AbandonedCheckoutService {
     private readonly messaging: MessagingService,
     private readonly notifications: NotificationsService,
     private readonly config: ConfigService,
+    private readonly lock: PaymentLockService,
+    private readonly lifecycle: LifecycleService,
+    private readonly bootcamps: BootcampsService,
   ) {}
+
+  private whatsappTemplate() {
+    return this.messaging.isEnabled ? this.config.get<string>('WHATSAPP_TEMPLATE_CHECKOUT_FOLLOWUP')?.trim() : undefined;
+  }
+
+  private async phoneFor(userId: string) {
+    if (!this.whatsappTemplate()) return null;
+    const [user, preferences] = await Promise.all([
+      this.prisma.user.findFirst({ where: { id: userId, deletedAt: null, status: 'ACTIVE' }, select: { phone: true } }),
+      this.lifecycle.preferences(userId),
+    ]);
+    return preferences.reminders ? toInternational(user?.phone ?? '') : null;
+  }
+
+  async whatsappOption(userId: string) {
+    const phone = await this.phoneFor(userId);
+    return phone ? { phoneLastFour: phone.slice(-4), consentKey: this.phoneFingerprint(userId, phone) } : null;
+  }
+
+  async recordWhatsAppConsent(userId: string, paymentId: string, consentKey: string) {
+    try {
+      const phone = await this.phoneFor(userId);
+      if (!phone || consentKey !== this.phoneFingerprint(userId, phone)) return;
+      await this.prisma.$executeRaw`
+        UPDATE payments SET metadata = (CASE WHEN jsonb_typeof(metadata) = 'object' THEN metadata ELSE '{}'::jsonb END) ||
+          jsonb_build_object('checkoutWhatsAppConsent', ${consentKey}::text,
+            'checkoutWhatsAppConsentAt', ${new Date().toISOString()}::text)
+        WHERE id = ${paymentId}::uuid AND "userId" = ${userId}::uuid AND status = 'PENDING'
+          AND "checkoutUrl" IS NOT NULL AND "checkoutExpiresAt" IS NOT NULL`;
+    } catch (error) {
+      this.logger.warn(`Checkout WhatsApp consent ${paymentId}: ${String(error)}`);
+    }
+  }
 
   @Cron('11 */5 * * * *', { name: 'abandoned-checkout-reminders' })
   async remindAll(): Promise<number> {
-    const now = Date.now();
-    const candidates = await this.prisma.payment.findMany({
-      where: {
-        status: 'PENDING',
-        createdAt: { lte: new Date(now - MIN_AGE_MS) },
-        // The buyer's current open checkout, with a link that still accepts
-        // payment long enough to be resumed. Superseded, stopped, closed or
-        // flagged checkouts — and pre-1.40.0 links with no known expiry — are
-        // never sent back to the customer.
-        checkoutKey: { not: null },
-        checkoutUrl: { not: null },
-        checkoutExpiresAt: { gte: new Date(now + MIN_REMAINING_MS) },
-        checkoutSupersededAt: null,
-        linkDeactivatedAt: null,
-        linkDeactivationError: null,
-        checkoutClosedAt: null,
-      },
-      include: {
-        user: { select: { id: true, email: true, fullName: true } },
-        course: { select: { title: true, slug: true } },
-      },
-      orderBy: { createdAt: 'asc' },
-      take: BATCH_SIZE,
+    const result = await this.lock.runSingleton('abandoned-checkout-reminders', async () => {
+      const template = this.whatsappTemplate();
+      const stages: Reminder[] = template ? [EMAIL, WHATSAPP] : [EMAIL];
+      let sent = 0;
+      for (const stage of stages) {
+        for (const { id } of await this.candidates(stage, new Date())) {
+          try {
+            const claim = await this.lock.run(id, () => this.claim(id, stage));
+            if (!claim?.payment.course) continue;
+            const { payment, phone } = claim;
+            const description = claim.payment.course.title;
+            const resumeUrl = this.resumeUrl(id);
+            if (stage === WHATSAPP) {
+              if (phone && template && await this.messaging.sendToUser(payment.userId, {
+                templateKey: template, text: '', variables: [description, resumeUrl],
+              }, phone)) sent += 1;
+              continue;
+            }
+            if (await this.mail.send(abandonedCheckoutEmail({
+              to: payment.user.email, fullName: payment.user.fullName, description, resumeUrl,
+              unsubscribeUrl: this.lifecycle.unsubscribeUrl(payment.userId, 'reminders'),
+            }))) sent += 1;
+            await this.notifications.create({
+              userId: payment.userId, type: 'PAYMENT', title: 'عمليتك لم تكتمل',
+              message: `يمكنك مراجعة عملية شراء «${description}» من صفحة الدفع.`,
+              data: { paymentId: id, url: `/payment/resume?paymentId=${id}` },
+              dedupeKey: `payment:${id}:checkout-reminder`,
+            });
+          } catch (error) {
+            this.logger.warn(`Checkout reminder ${id}: ${String(error)}`);
+          }
+        }
+      }
+      return sent;
     });
-
-    let sent = 0;
-    for (const payment of candidates) {
-      const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
-      // مرة واحدة لكل عملية: التذكير المتكرّر يُقرأ إلحاحاً، ويكلّف اشتراك
-      // البريد سمعته لدى مزوّدي البريد.
-      if (metadata.abandonedReminderAt) continue;
-      // منتجات المعالجات (الإرشاد) لها مسارها ومقعد محجوز بمهلة — رابط
-      // «أكمل الشراء» هنا يقود للمعسكرات، فلا تذكير عام لها.
-      if (paymentProductKind(payment)) continue;
-      if (!payment.user?.email) continue;
-
-      const description =
-        payment.course?.title ??
-        payment.description ??
-        (payment.type === 'SUBSCRIPTION' ? 'اشتراك إترا' : 'عملية شراء');
-
-      // Re-checked per payment: the batch may take time to send.
-      const expiresAt = payment.checkoutExpiresAt;
-      if (!expiresAt || expiresAt.getTime() - Date.now() < MIN_REMAINING_MS) continue;
-
-      const ok = await this.mail.send(
-        abandonedCheckoutEmail({
-          to: payment.user.email,
-          fullName: payment.user.fullName,
-          description,
-          amount: Number(payment.amount),
-          currency: payment.currency,
-          resumeUrl: this.resumeUrl(payment.course?.slug),
-          expiresAt,
-        }),
-      );
-
-      // القناة الخارجية إضافة لا بديل: متى كانت معطّلة يبقى البريد كافياً.
-      await this.messaging.sendToUser(payment.userId, {
-        text: `أهلاً ${payment.user.fullName}، عمليتك في إترا (${description}) لم تكتمل بعد — صفحة الدفع صالحة حتى ${riyadhTime(expiresAt)} بتوقيت الرياض.`,
-        templateKey: this.config.get<string>('WHATSAPP_TEMPLATE_ABANDONED'),
-        variables: [payment.user.fullName, description],
-      });
-
-      await this.notifications.create({
-        userId: payment.userId,
-        type: 'PAYMENT',
-        title: 'عمليتك لم تكتمل',
-        message: `ما زال بإمكانك إكمال شراء «${description}» حتى ${riyadhTime(expiresAt)} بتوقيت الرياض.`,
-        data: { paymentId: payment.id },
-      });
-
-      // تُختم دائماً حتى لو فشل الإرسال: إعادة المحاولة كل ساعة على بريد
-      // مرفوض تُحوّل عطلاً مؤقتاً إلى إزعاج دائم.
-      await this.prisma.payment.update({
-        where: { id: payment.id },
-        data: {
-          metadata: { ...metadata, abandonedReminderAt: new Date().toISOString() },
-        },
-      });
-      if (ok) sent += 1;
-    }
-
-    if (sent) this.logger.log(`ذُكِّر ${sent} عميلاً بعملية غير مكتملة`);
-    return sent;
+    if (result.skipped) return 0;
+    if (result.result) this.logger.log(`أُرسل ${result.result} من تذكيرات الدفع`);
+    return result.result;
   }
 
-  private resumeUrl(courseSlug?: string | null): string {
-    const origin = (
-      this.config.get<string>('WEB_ORIGIN') ?? 'https://etra.sa'
-    )
-      .split(',')[0]!
-      .replace(/\/+$/, '');
-    return courseSlug ? `${origin}/courses/${courseSlug}` : `${origin}/pricing`;
+  private candidates(stage: Reminder, now: Date, paymentId?: string) {
+    const email = stage === EMAIL;
+    const oldest = new Date(now.getTime() - (email ? DAY : 2 * DAY));
+    const newest = new Date(now.getTime() - (email ? HOUR : DAY));
+    return this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+      SELECT p.id FROM payments p
+      JOIN users u ON u.id = p."userId"
+      JOIN courses c ON c.id = p."courseId"
+      LEFT JOIN lifecycle_preferences prefs ON prefs."userId" = u.id
+      WHERE p.type = 'ONE_TIME' AND p.status IN ('PENDING', 'FAILED')
+        AND p."createdAt" > ${oldest} AND p."createdAt" <= ${newest}
+        AND p."moyasarPaymentId" IS NOT NULL AND p."checkoutUrl" IS NOT NULL AND p."checkoutExpiresAt" IS NOT NULL
+        AND (p."checkoutKey" IS NOT NULL OR p."checkoutClosedAt" IS NOT NULL)
+        AND p."checkoutSupersededAt" IS NULL AND p."linkDeactivationError" IS NULL AND NOT p."settlementPending"
+        AND p.metadata->>'product' IS NULL AND p.metadata->>'verifiedProviderPaymentId' IS NULL
+        AND p.metadata->>'walletSettlementReviewAt' IS NULL AND p.metadata->>(${stage}::text) IS NULL
+        AND p.metadata->>(${`${stage}Skipped`}::text) IS NULL
+        AND u.status = 'ACTIVE' AND u."deletedAt" IS NULL AND COALESCE(prefs.reminders, true)
+        AND c.kind = 'BOOTCAMP' AND c.status = 'PUBLISHED' AND c."deletedAt" IS NULL AND NOT c."isFree" AND NOT c."comingSoon"
+        AND (c."enrollmentClosesAt" IS NULL OR c."enrollmentClosesAt" > ${now})
+        AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e."studentId" = u.id AND e."courseId" = c.id
+          AND e."deletedAt" IS NULL AND e.status IN ('ACTIVE', 'COMPLETED'))
+        AND NOT EXISTS (SELECT 1 FROM payments newer WHERE newer."userId" = u.id AND newer."courseId" = c.id
+          AND newer.type = 'ONE_TIME' AND (newer.status = 'PAID' OR
+            (newer.status IN ('PENDING', 'FAILED', 'REFUNDED') AND (newer."createdAt", newer.id) > (p."createdAt", p.id))))
+        ${email ? Prisma.empty : Prisma.sql`AND u.phone IS NOT NULL AND p.metadata->>'checkoutWhatsAppConsent' IS NOT NULL AND p.metadata->>(${EMAIL}::text) IS NOT NULL`}
+        ${paymentId ? Prisma.sql`AND p.id = ${paymentId}::uuid` : Prisma.empty}
+      ORDER BY p."createdAt", p.id LIMIT ${paymentId ? 1 : BATCH_SIZE}`);
+  }
+
+  /** Persist the attempt before sending. A lost provider response cannot cause a duplicate. */
+  private async claim(id: string, stage: Reminder) {
+    if (!(await this.candidates(stage, new Date(), id)).length) return null;
+    const payment = await this.prisma.payment.findUniqueOrThrow({ where: { id }, include: recipient });
+    const phone = stage === WHATSAPP ? toInternational(payment.user.phone ?? '') : null;
+    const consent = (payment.metadata as Record<string, unknown> | null)?.checkoutWhatsAppConsent;
+    const canSend = (stage === EMAIL || (!!phone && consent === this.phoneFingerprint(payment.userId, phone))) &&
+      !!payment.courseId && await this.available(payment.courseId);
+    const key = canSend ? stage : `${stage}Skipped`;
+    const claimed = await this.prisma.$executeRaw`
+      UPDATE payments SET metadata = (CASE WHEN jsonb_typeof(metadata) = 'object' THEN metadata ELSE '{}'::jsonb END) ||
+        jsonb_build_object(${key}::text, ${new Date().toISOString()}::text)
+      WHERE id = ${id}::uuid AND status IN ('PENDING', 'FAILED') AND NOT "settlementPending" AND metadata->>(${stage}::text) IS NULL`;
+    return claimed && canSend ? { payment, phone } : null;
+  }
+
+  async resume(userId: string, id: string) {
+    const payment = await this.prisma.payment.findFirst({ where: { id, userId, type: 'ONE_TIME' }, include: {
+      course: { select: { id: true, title: true, slug: true, kind: true, status: true, deletedAt: true, isFree: true } },
+    } });
+    const course = payment?.course;
+    if (!payment || !course || course.kind !== 'BOOTCAMP' || paymentProductKind(payment)) throw new NotFoundException('عملية الدفع غير موجودة');
+    const details = { title: course.title, coursePath: `/bootcamps/${encodeURIComponent(course.slug)}` };
+    if (payment.status === 'PAID' || payment.status === 'REFUNDED') {
+      return { ...details, state: 'finished' as const, resultPath: `/payment/callback?paymentId=${id}` };
+    }
+    const [enrollment, paid] = await Promise.all([
+      this.prisma.enrollment.findUnique({ where: { studentId_courseId: { studentId: userId, courseId: course.id } } }),
+      this.prisma.payment.findFirst({ where: { userId, courseId: course.id, type: 'ONE_TIME', status: 'PAID' }, select: { id: true } }),
+    ]);
+    if (paid) return { ...details, state: 'finished' as const, resultPath: `/payment/callback?paymentId=${paid.id}` };
+    if (isActiveEnrollment(enrollment)) return { ...details, state: 'finished' as const, resultPath: `/student/bootcamps/${course.id}` };
+    if (course.status !== 'PUBLISHED' || course.deletedAt || hasAccessExpired(enrollment) || !await this.available(course.id)) {
+      return { ...details, state: 'unavailable' as const };
+    }
+    const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
+    if (payment.settlementPending || payment.linkDeactivationError || metadata.walletSettlementReviewAt || metadata.verifiedProviderPaymentId) {
+      return { ...details, state: 'review' as const, resultPath: `/payment/callback?paymentId=${id}` };
+    }
+    const paymentUrl = !course.isFree && this.payableUrl(payment);
+    if (paymentUrl) return { ...details, state: 'payable' as const, paymentUrl };
+    return { ...details, state: 'restart' as const };
+  }
+
+  private payableUrl(payment: Payment) {
+    if (payment.status !== 'PENDING' && payment.status !== 'FAILED') return null;
+    if (!payment.checkoutKey || !payment.moyasarPaymentId || payment.checkoutClosedAt || payment.checkoutSupersededAt || payment.linkDeactivatedAt) return null;
+    if (!payment.checkoutExpiresAt || payment.checkoutExpiresAt.getTime() - Date.now() < REUSE_MIN_REMAINING_MS) return null;
+    return payment.checkoutUrl?.startsWith('https://') ? payment.checkoutUrl : null;
+  }
+
+  private async available(courseId: string) {
+    try {
+      await this.bootcamps.ensurePurchasable(courseId);
+      return true;
+    } catch (error) {
+      if (error instanceof BadRequestException || error instanceof NotFoundException) return false;
+      throw error;
+    }
+  }
+
+  private phoneFingerprint(userId: string, phone: string) {
+    return createHmac('sha256', this.config.getOrThrow<string>('JWT_ACCESS_SECRET'))
+      .update(`checkout-whatsapp:${userId}:${phone}`).digest('hex');
+  }
+
+  private resumeUrl(paymentId: string) {
+    const origin = (this.config.get<string>('WEB_ORIGIN') ?? 'https://etra.sa').split(',')[0]!.trim();
+    return new URL(`/payment/resume?paymentId=${paymentId}`, origin).href;
   }
 }

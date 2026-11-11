@@ -44,7 +44,7 @@ const WALLET_ERRORS: Record<string, string> = {
   POLICY_STALE: 'تغيّر هذا الإعداد بعد إنشاء الطلب (مثل إيقاف طارئ). أنشئ طلبًا جديدًا بالقيمة الحالية.',
   POLICY_EXPIRED: 'انتهت صلاحية طلب السياسة؛ أنشئ طلبًا جديدًا.',
   PROVIDER_AND_COMPLIANCE_RELEASE_REVIEW_REQUIRED: 'هذا الإعداد مغلق حتى اكتمال تحقق مزود الدفع والمراجعة النظامية.',
-  PROVIDER_FINALITY_EVIDENCE_REQUIRED: 'يلزم مرجع دليل التحقق من مزود الدفع قبل هذا الإعداد.',
+  PROVIDER_FINALITY_EVIDENCE_REQUIRED: 'يلزم مرجع القرار أو الدليل قبل تفعيل هذا الإعداد.',
   POLICY_REASON_REQUIRED: 'اكتب سببًا واضحًا للتغيير من 5 إلى 500 حرف.',
   INVALID_WALLET_POLICY: 'قيمة الإعداد غير صالحة. راجع الحدود المسموحة.',
   ADJUSTMENT_EXPIRED: 'انتهت صلاحية طلب التسوية (24 ساعة) أو لم يعد بانتظار الموافقة؛ أنشئ طلبًا جديدًا.',

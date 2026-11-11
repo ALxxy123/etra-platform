@@ -143,8 +143,8 @@ export type PreferenceKey = 'reminders' | 'motivation' | 'news'
 export const PREFERENCE_COPY: Array<{ key: PreferenceKey; title: string; description: string }> = [
   {
     key: 'reminders',
-    title: 'تذكيرات المهام والجلسات',
-    description: 'قبل موعد تسليم مهمة، وقبل جلساتك بيوم، وحين يُنشر تسجيل جلسة لم يُسجَّل حضورك فيها.',
+    title: 'تذكيرات التعلّم والشراء',
+    description: 'تشمل المهام والجلسات والتسجيلات وعمليات الشراء غير المكتملة. ينطبق هذا الاختيار أيضًا على تذكير واتساب الذي توافق عليه عند الدفع.',
   },
   {
     key: 'motivation',

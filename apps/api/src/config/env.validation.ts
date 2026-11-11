@@ -250,7 +250,7 @@ export const envSchema = z.object({
   WHATSAPP_TOKEN: z.string().optional(),
   WHATSAPP_PHONE_ID: z.string().optional(),
   WHATSAPP_TEMPLATE_LANG: z.string().optional(),
-  WHATSAPP_TEMPLATE_ABANDONED: z.string().optional(),
+  WHATSAPP_TEMPLATE_CHECKOUT_FOLLOWUP: z.string().optional(),
 
   // مراقبة الأخطاء — بلا DSN تُعطَّل المراقبة كلياً بلا أي أثر على التشغيل
   SENTRY_DSN: z.string().url().optional(),

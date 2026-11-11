@@ -200,7 +200,7 @@ function expireSession(): never {
   logoutEtraSession({ preserveLabDrafts: true })
   const here = `${window.location.pathname}${window.location.search}`
   const inDashboard = /^\/(student|mentor|admin|ambassador)(\/|$)/.test(here)
-  const target = inDashboard
+  const target = inDashboard || window.location.pathname === '/payment/resume'
     ? `/login?next=${encodeURIComponent(here)}`
     : '/login'
   window.location.assign(target)

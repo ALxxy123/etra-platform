@@ -19,6 +19,7 @@ describe('PaymentsController — بيع الاشتراك موقوف', () => {
       controller: new PaymentsController(
         payments as never,
         manualPayments as never,
+        {} as never,
       ),
       payments,
       manualPayments,
@@ -67,7 +68,7 @@ describe('PaymentsController — تابي', () => {
       handleWebhook: vi.fn().mockResolvedValue(undefined),
     };
     return {
-      controller: new PaymentsController(payments as never, {} as never),
+      controller: new PaymentsController(payments as never, {} as never, {} as never),
       payments,
     };
   }
@@ -100,7 +101,7 @@ describe('PaymentsController — تابي', () => {
     );
 
     const course = { createCoursePayment: vi.fn().mockResolvedValue({}) };
-    const withCourse = new PaymentsController(course as never, {} as never);
+    const withCourse = new PaymentsController(course as never, {} as never, {} as never);
     await withCourse.payCourse('user-1', { courseId: 'c', method: 'tabby' } as never, 'qa@example.test', 'wallet-key-0000000001');
     expect(course.createCoursePayment).toHaveBeenCalledWith(
       'user-1',

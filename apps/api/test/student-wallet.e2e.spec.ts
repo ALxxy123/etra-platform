@@ -266,7 +266,7 @@ describeE2E('student wallet financial invariants and authorization (database)', 
     expect(policy.approvedById).toBe(requester.id);
     expect((await wallet.capabilities(student.id)).creditsEnabled).toBe(false);
     expect(await cashback(student.id, '100')).toBeNull();
-    expect(() => policies.preview({ values: { 'studentWallet.mixedSpendEnabled': true }, reason: 'Attempt activation before provider review' })).toThrow('PROVIDER_AND_COMPLIANCE_RELEASE_REVIEW_REQUIRED');
+    expect(() => policies.preview({ values: { 'studentWallet.mixedSpendEnabled': true }, reason: 'Attempt activation without a decision reference' })).toThrow('PROVIDER_FINALITY_EVIDENCE_REQUIRED');
     expect(() => policies.preview({ values: { 'studentWallet.refundToWalletEnabled': true }, reason: 'Attempt activation before compliance review' })).toThrow('PROVIDER_AND_COMPLIANCE_RELEASE_REVIEW_REQUIRED');
     expect(await prisma.studentWalletAudit.count({ where: { action: 'POLICY_APPROVED', actorId: requester.id } })).toBe(1);
   });

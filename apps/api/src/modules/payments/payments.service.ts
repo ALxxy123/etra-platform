@@ -654,7 +654,10 @@ export class PaymentsService {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`student-wallet:${userId}`}, 0))`;
       const flags = await this.studentWallet!.capabilities(userId, tx);
       if (!flags.visible || !flags.spendEnabled) throw new ForbiddenException('WALLET_SPEND_DISABLED');
-      const buyer = await tx.user.findFirst({ where: { id: userId, deletedAt: null }, select: { studentVerifiedAt: true, studentVerifiedUntil: true } });
+      const buyer = await tx.user.findFirst({ where: { id: userId, deletedAt: null }, select: { status: true, studentVerifiedAt: true, studentVerifiedUntil: true } });
+      if (buyer?.status !== 'ACTIVE') throw new ForbiddenException('WALLET_OWNER_INACTIVE');
+      const wallet = await tx.studentWallet.findUnique({ where: { userId }, select: { id: true, status: true } });
+      if (wallet && wallet.status !== 'ACTIVE') throw new ConflictException('WALLET_FROZEN');
       const settingRows = await tx.setting.findMany({ where: { key: { in: ['finance.studentDiscountPct', 'finance.mentorSharePct'] } } });
       const pricingSettings = new Map(settingRows.map(row => [row.key, row.value]));
       const discountResult = SETTINGS_CATALOG['finance.studentDiscountPct'].schema.safeParse(pricingSettings.get('finance.studentDiscountPct'));
@@ -667,8 +670,11 @@ export class PaymentsService {
       const breakdown = finalize(cut, applied?.discount ?? 0);
       const totalMinor = decimalSarToMinor(String(breakdown.total));
       if (!totalMinor || totalMinor.toString() !== input.expectedTotalMinor) throw new ConflictException('CHECKOUT_CHANGED');
-      const available = await tx.studentWalletAccount.aggregate({ where: { wallet: { userId }, bucket: 'AVAILABLE' }, _sum: { balanceMinor: true } });
-      const availableMinor = available._sum.balanceMinor ?? 0n;
+      const now = new Date();
+      const available = wallet ? await tx.studentWalletLot.aggregate({ where: { walletId: wallet.id,
+        availableMinor: { gt: 0n }, availableAt: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      }, _sum: { availableMinor: true } }) : null;
+      const availableMinor = available?._sum.availableMinor ?? 0n;
       if (!availableMinor) throw new ConflictException('INSUFFICIENT_AVAILABLE_BALANCE');
       if (availableMinor < totalMinor && !this.canSplitWalletPayment(flags)) throw new ForbiddenException('MIXED_WALLET_DISABLED');
       const split = splitFunding(totalMinor, availableMinor, true, decimalSarToMinor(String(this.provider.minAmount)));
@@ -692,11 +698,7 @@ export class PaymentsService {
         id: orderId, userId, courseId: course.id, paymentId: payment.id, totalMinor, ...split,
         idempotencyKey, snapshot: { requestFingerprint: fingerprint, title: course.title, pricing: breakdown },
       } });
-      if (split.externalMinor) {
-        const hold = await this.studentWallet!.reserve({ userId, amountMinor: split.walletMinor, businessKey: `order:${order.id}:reserve`, sourceId: order.id, reason: `حجز رصيد لشراء معسكر: ${course.title}` }, tx);
-        await tx.studentWalletOrder.update({ where: { id: order.id }, data: { holdId: hold.holdId, status: 'RESERVED' } });
-        return { payment, order, externalAmount };
-      }
+      if (split.externalMinor) return { payment, order, externalAmount };
       await this.studentWallet!.spend({ userId, amountMinor: split.walletMinor, businessKey: `order:${order.id}:spend`, sourceId: order.id, reason: `شراء معسكر: ${course.title}` }, tx);
       await tx.studentWalletOrder.update({ where: { id: order.id }, data: { status: 'FUNDED' } });
       const funded = await tx.payment.update({ where: { id: payment.id }, data: { status: 'PAID', paidAt: new Date(), checkoutKey: null, settlementPending: true, settlementRetryAt: new Date() } });
@@ -709,7 +711,7 @@ export class PaymentsService {
       const settled = await this.settlePayment(payment, true);
       return { payment: settled, paymentUrl: this.resultUrl(settled) };
     }
-    // Network uncertainty never releases the hold or creates a second provider link.
+    // Keep the same order if the provider's response is lost.
     const result = await this.openGateway(payment, { amount: externalAmount, currency: DEFAULT_CURRENCY,
       description: payment.description!, callbackUrl: this.callbackUrl(payment.id), metadata: { paymentId: payment.id },
       productRef: { kind: 'course', id: course.id, name: course.title }, expiresAt: expiresAt ?? undefined }, this.provider);
@@ -721,7 +723,8 @@ export class PaymentsService {
     if ((order.snapshot as Record<string, unknown>).requestFingerprint !== fingerprint) throw new ConflictException('IDEMPOTENCY_CONFLICT');
     const payment = order.paymentId ? await this.prisma.payment.findUnique({ where: { id: order.paymentId } }) : null;
     if (!payment) throw new ConflictException('PAYMENT_UNDER_REVIEW');
-    if (payment.status === 'PAID' || payment.status === 'REFUNDED') {
+    if (payment.status === 'PAID' || payment.status === 'REFUNDED' ||
+        (payment.metadata as Record<string, unknown> | null)?.walletFundingRefundAt) {
       const settled = payment.status === 'PAID' && payment.settlementPending ? await this.settlePayment(payment, true) : payment;
       return { payment: settled, paymentUrl: this.resultUrl(settled) };
     }
@@ -1128,6 +1131,9 @@ export class PaymentsService {
     gateway: IPaymentProvider = this.provider,
   ): Promise<void> {
     if (payment.status === "REFUNDED" && verified.status !== "refunded") return;
+    const paymentMetadata = (payment.metadata ?? {}) as Record<string, unknown>;
+    if (payment.status === "REFUNDED" &&
+        (paymentMetadata.refundedBeforeSettlementAt || (paymentMetadata.lateRefund as { state?: string } | undefined)?.state === "CONFIRMED")) return;
     /*
      * البوابات التي نقرأ منها الحالة بمعرّف دفعتها (تابي): الحدث يجب أن يخصّ
      * **المعرّف المحفوظ** على دفعتنا — لا مرجعاً يشير إليها فحسب. وإلا
@@ -1141,6 +1147,10 @@ export class PaymentsService {
     }
 
     if (verified.status === "refunded") {
+      if (paymentMetadata.walletFundingRefundAt) {
+        await this.retryWalletFundingRefund(payment);
+        return;
+      }
       // A refund can overtake the success event: StreamPay retries a failed success
       // delivery for hours, while a dashboard refund notifies at once.
       if (payment.status !== "PAID" && payment.status !== "REFUNDED") {
@@ -1204,7 +1214,8 @@ export class PaymentsService {
       return;
     }
 
-    if (verified.status === "paid" && payment.type === "ONE_TIME") {
+    if (verified.status === "paid" && payment.type === "ONE_TIME" &&
+        (!paymentMetadata.walletFundingRefundAt || !paymentMetadata.verifiedProviderPaymentId)) {
       const metadata = (payment.metadata ?? {}) as Record<
         string,
         Prisma.InputJsonValue
@@ -1246,22 +1257,26 @@ export class PaymentsService {
   private async refundedBeforeSettlement(payment: Payment, verified: VerifiedWebhook): Promise<void> {
     const metadata = (payment.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
     const walletOrderId = typeof metadata.studentWalletOrderId === "string" ? metadata.studentWalletOrderId : null;
-    await this.prisma.$transaction(async (tx) => {
+    const held = await this.prisma.$transaction(async (tx) => {
       await tx.payment.update({ where: { id: payment.id }, data: {
         status: "REFUNDED", refundedAt: payment.refundedAt ?? new Date(), settlementPending: false,
         checkoutKey: null, checkoutClosedAt: payment.checkoutClosedAt ?? new Date(),
         metadata: { ...metadata, refundedBeforeSettlementAt: new Date().toISOString(),
           ...(verified.providerPaymentId ? { providerPaymentId: verified.providerPaymentId } : {}) },
       } });
-      if (walletOrderId) await tx.studentWalletOrder.updateMany({
-        where: { id: walletOrderId, status: { in: ["PENDING", "RESERVED"] } }, data: { status: "REFUND_REVIEW" },
-      });
+      if (!walletOrderId) return false;
+      const order = await tx.studentWalletOrder.findUnique({ where: { paymentId: payment.id } });
+      if (!order || (order.status !== "PENDING" && order.status !== "RESERVED")) return false;
+      await tx.studentWalletOrder.update({ where: { id: order.id }, data: {
+        status: order.holdId ? "REFUND_REVIEW" : "LATE_PAYMENT_REFUNDED",
+      } });
+      return !!order.holdId;
     });
     this.logger.error(`⚠️ refund event before settlement for payment ${payment.id}`);
     await this.notifications.notifyAdmins({
       type: "PAYMENT", title: "استرداد وصل قبل تأكيد الدفع",
       message: `أعلنت البوابة استرداد الدفعة ${payment.id} قبل أن يصلنا نجاحها. لم يُمنح وصول ولن يُمنح.` +
-        (walletOrderId ? " حجز رصيد المحفظة باقٍ حتى المراجعة." : ""),
+        (held ? " حجز رصيد المحفظة باقٍ حتى المراجعة." : ""),
       dedupeKey: `payment:${payment.id}:refunded-before-settlement`, data: { paymentId: payment.id },
     }).catch(() => undefined);
   }
@@ -1383,7 +1398,7 @@ export class PaymentsService {
 
   /**
    * يُبلغ الأدمن ويعيد `true` إن لم يطابق المبلغ **أو العملة** الدفعة.
-   * العملة تُقارَن حين تعلنها البوابة: ٣٤٠ درهماً ليست ٣٤٠ ريالاً.
+   * العملة تُقارَن حين تعلنها البوابة، والمبلغ يجب أن يطابق حصة البطاقة بدقة في طلب المحفظة.
    */
   private async amountMismatch(
     payment: Payment,
@@ -1393,7 +1408,9 @@ export class PaymentsService {
     const currencyOk =
       !verified.currency ||
       verified.currency.toUpperCase() === payment.currency.toUpperCase();
-    if (currencyOk && Math.abs(verified.amount - expected) <= 0.01) return false;
+    const walletOrder = (payment.metadata as Record<string, unknown> | null)?.studentWalletOrderId;
+    const amountOk = walletOrder ? verified.amount === expected : Math.abs(verified.amount - expected) <= 0.01;
+    if (currencyOk && amountOk) return false;
     const got = `${verified.amount} ${verified.currency ?? payment.currency}`;
     const want = `${expected} ${payment.currency}`;
     this.logger.error(
@@ -2585,6 +2602,8 @@ export class PaymentsService {
     paid: boolean,
   ): Promise<Payment> {
     if (payment.status === "REFUNDED") return payment;
+    const metadata = (payment.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
+    if (metadata.walletFundingRefundAt) return paid ? this.retryWalletFundingRefund(payment) : payment;
     if (!paid) {
       if (payment.status === "PAID" || payment.status === "FAILED")
         return payment;
@@ -2617,7 +2636,6 @@ export class PaymentsService {
      * (2026-10-18): المال وصل ⇒ يُمنح الوصول كما في تجاوز المقاعد، وتُعلَّم
      * الدفعة ويُبلَّغ الأدمن — لا استرداد آلي، ولا تجاوز صامت للحصة.
      */
-    const metadata = (payment.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
     const lateSettlement = !!payment.checkoutClosedAt;
     const paidData: Prisma.PaymentUpdateInput = {
         status: "PAID",
@@ -2636,11 +2654,24 @@ export class PaymentsService {
           if (!order || order.userId !== payment.userId || order.courseId !== payment.courseId ||
               decimalSarToMinor(payment.amount.toString()) !== order.externalMinor) throw new ConflictException('WALLET_FUNDING_MISMATCH');
           if (order.status !== 'FUNDED') {
-            const hold = order.holdId ? await tx.studentWalletHold.findUnique({ where: { id: order.holdId } }) : null;
-            // Cash arrived but the wallet share is no longer held: never grant on half the money.
-            if (!hold || order.status !== 'RESERVED' || hold.status !== 'RESERVED') return null;
-            await this.studentWallet.capture({ userId: payment.userId, holdId: hold.id,
-              businessKey: `order:${order.id}:capture`, sourceId: order.id, reason: `استخدام الرصيد في شراء معسكر: ${walletOrderTitle(order)}` }, tx);
+            const command = { userId: payment.userId, sourceId: order.id, reason: `استخدام الرصيد في شراء معسكر: ${walletOrderTitle(order)}` };
+            if (order.status === 'PENDING' && !order.holdId && order.externalMinor > 0n) {
+              try {
+                await this.studentWallet.spend({ ...command, amountMinor: order.walletMinor, businessKey: `order:${order.id}:spend` }, tx);
+              } catch (error) {
+                // These eligibility checks happen before any wallet postings. Unexpected errors roll back and retry settlement.
+                if (!(error instanceof ConflictException || error instanceof ForbiddenException || error instanceof NotFoundException) ||
+                    !['INSUFFICIENT_AVAILABLE_BALANCE', 'WALLET_FROZEN', 'WALLET_OWNER_INACTIVE', 'WALLET_OWNER_NOT_FOUND', 'WALLET_SPENDENABLED_DISABLED'].includes(error.message)) throw error;
+                return tx.payment.update({ where: { id: payment.id }, data: {
+                  status: 'PENDING', settlementPending: true, settlementRetryAt: new Date(),
+                  metadata: { ...metadata, walletFundingRefundAt: new Date().toISOString(), walletFundingFailure: error.message },
+                } });
+              }
+            } else {
+              const hold = order.holdId ? await tx.studentWalletHold.findUnique({ where: { id: order.holdId } }) : null;
+              if (!hold || order.status !== 'RESERVED' || hold.status !== 'RESERVED') return null;
+              await this.studentWallet.capture({ ...command, holdId: hold.id, businessKey: `order:${order.id}:capture` }, tx);
+            }
             await tx.studentWalletOrder.update({ where: { id: order.id }, data: { status: 'FUNDED' } });
           }
           return tx.payment.update({ where: { id: payment.id }, data: paidData });
@@ -2649,6 +2680,9 @@ export class PaymentsService {
     if (!updated) {
       await this.walletSettlementReview(payment);
       return payment;
+    }
+    if ((updated.metadata as Record<string, unknown> | null)?.walletFundingRefundAt) {
+      return this.retryWalletFundingRefund(updated);
     }
     const saleAmount = await this.saleAmount(updated);
     let failed = false;
@@ -2860,7 +2894,7 @@ export class PaymentsService {
           { settlementRetryAt: null },
           { settlementRetryAt: { lte: new Date() } },
         ],
-        status: { in: ["PAID", "REFUNDED"] },
+        status: { in: ["PAID", "REFUNDED", "PENDING", "FAILED"] },
       },
       orderBy: [{ settlementRetryAt: "asc" }, { id: "asc" }],
       take: 50,
@@ -2872,7 +2906,9 @@ export class PaymentsService {
             where: { id: candidate.id },
           });
           if (!current?.settlementPending) return;
-          if (current.status === "REFUNDED")
+          if ((current.metadata as Record<string, unknown> | null)?.walletFundingRefundAt)
+            await this.retryWalletFundingRefund(current);
+          else if (current.status === "REFUNDED")
             await this.refundPaymentLocked(current);
           else if (current.status === "PAID")
             await this.settlePaymentLocked(current, true);
@@ -3026,50 +3062,81 @@ export class PaymentsService {
    */
   async executeLatePaymentRefund(paymentId: string, reviewId: string, note: string): Promise<{ alreadyRefunded: boolean }> {
     return this.paymentLock.run(paymentId, async () => {
-      const { payment, state, error } = await this.latePaymentEvidence(paymentId);
-      const metadata = (payment.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
-      if (!metadata.walletSettlementReviewAt || payment.status === "PAID" || payment.status === "REFUNDED")
-        throw new ConflictException("NOT_A_LATE_PAYMENT_CASE");
-      const external = decimalSarToMinor(payment.amount.toString());
-      if (!state || state.amountMinor !== external || state.refundedMinor === null)
-        throw new ConflictException(`PROVIDER_EVIDENCE_UNAVAILABLE${error ? `: ${error}` : ""}`);
-      const close = async (alreadyRefunded: boolean) => {
-        await this.prisma.$transaction(async (tx) => {
-          await tx.payment.update({ where: { id: payment.id }, data: {
-            status: "REFUNDED", refundedAt: payment.refundedAt ?? new Date(), settlementPending: false,
-            metadata: { ...metadata, lateRefund: { state: "CONFIRMED", reviewId, alreadyRefunded, confirmedAt: new Date().toISOString() } },
-          } });
-          await tx.studentWalletOrder.updateMany({ where: { paymentId: payment.id }, data: { status: "LATE_PAYMENT_REFUNDED" } });
-        });
-        return { alreadyRefunded };
-      };
-      if (state.refundedMinor >= external) return close(true);
-      if (!["SUCCEEDED", "SETTLED"].includes(state.status)) throw new ConflictException(`PROVIDER_STATUS_${state.status}`);
-      if (state.refundedMinor > 0n) throw new ConflictException("PARTIALLY_REFUNDED_AT_PROVIDER");
-      const prior = metadata.lateRefund as { state?: string; requestedAt?: string } | undefined;
-      if (prior?.state === "REQUESTED")
-        throw new ConflictException("REFUND_OUTCOME_PENDING");
-      const gateway = this.providerFor(payment);
-      if (!gateway || !payment.moyasarPaymentId) throw new ConflictException("GATEWAY_UNAVAILABLE");
-      await this.prisma.payment.update({ where: { id: payment.id }, data: {
-        metadata: { ...metadata, lateRefund: { state: "REQUESTED", reviewId, requestedAt: new Date().toISOString() } },
-      } });
-      try {
-        await gateway.refund({ providerPaymentId: payment.moyasarPaymentId, verifiedPaymentId: state.id, amount: Number(payment.amount),
-          reason: "OTHER", note: note.slice(0, 400), referenceId: `late-refund-${payment.id}` });
-      } catch (failure) {
-        this.logger.error(`⚠️ late-payment refund outcome unknown for ${payment.id}: ${String(failure)}`);
-        await this.notifications.notifyAdmins({
-          type: "PAYMENT", title: "نتيجة استرداد غير معروفة",
-          message: `تعذّر تأكيد استرداد الدفعة المتأخرة ${payment.id}. لا تُعِد المحاولة قبل التحقق من لوحة البوابة.`,
-          dedupeKey: `payment:${payment.id}:late-refund-unknown`, data: { paymentId: payment.id },
-        }).catch(() => undefined);
-        throw new ConflictException("REFUND_OUTCOME_UNKNOWN");
-      }
-      const refreshed = (await this.prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).metadata as Record<string, Prisma.InputJsonValue>;
-      Object.assign(metadata, refreshed);
-      return close(false);
+      const result = await this.refundUnfundedWalletPayment(paymentId, note, reviewId);
+      if (!result) throw new ConflictException("REFUND_OUTCOME_PENDING");
+      return { alreadyRefunded: result.alreadyRefunded };
     });
+  }
+
+  private async retryWalletFundingRefund(payment: Payment): Promise<Payment> {
+    try {
+      const result = await this.refundUnfundedWalletPayment(payment.id, "تعذّر خصم حصة المحفظة بعد نجاح دفع البطاقة");
+      if (result) {
+        await this.notifications.create({
+          userId: payment.userId, type: "PAYMENT", title: "تم استرداد دفعة البطاقة",
+          message: "تعذّر إكمال الشراء برصيد المحفظة، فأُعيد مبلغ البطاقة إلى وسيلة الدفع الأصلية.",
+          data: { paymentId: payment.id }, dedupeKey: `payment:${payment.id}:wallet-funding-refund`,
+        }).catch((error: unknown) => this.logger.warn(`Refund notification ${payment.id}: ${String(error)}`));
+        return result.payment;
+      }
+    } catch (error) {
+      this.logger.warn(`Wallet funding refund ${payment.id}: ${String(error)}`);
+    }
+    return this.prisma.payment.update({ where: { id: payment.id }, data: {
+      settlementRetryAt: new Date(Date.now() + 60_000),
+    } });
+  }
+
+  /** Called under the payment lock by the automatic refund and legacy review paths. */
+  private async refundUnfundedWalletPayment(paymentId: string, note: string, reviewId?: string) {
+    const { payment, state, error } = await this.latePaymentEvidence(paymentId);
+    const metadata = (payment.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
+    const eligible = reviewId
+      ? metadata.walletSettlementReviewAt && !metadata.walletFundingRefundAt
+      : metadata.walletFundingRefundAt;
+    if (!eligible || payment.status === "PAID" || payment.status === "REFUNDED")
+      throw new ConflictException("NOT_A_LATE_PAYMENT_CASE");
+    const external = decimalSarToMinor(payment.amount.toString());
+    if (!state || state.amountMinor !== external || state.refundedMinor === null)
+      throw new ConflictException(`PROVIDER_EVIDENCE_UNAVAILABLE${error ? `: ${error}` : ""}`);
+    const review = reviewId ? { reviewId } : {};
+    const close = async (alreadyRefunded: boolean) => {
+      const closed = await this.prisma.$transaction(async (tx) => {
+        await tx.studentWalletOrder.updateMany({ where: { paymentId: payment.id }, data: { status: "LATE_PAYMENT_REFUNDED" } });
+        return tx.payment.update({ where: { id: payment.id }, data: {
+          status: "REFUNDED", refundedAt: payment.refundedAt ?? new Date(), settlementPending: false,
+          checkoutKey: null, checkoutClosedAt: payment.checkoutClosedAt ?? new Date(), settlementRetryAt: null,
+          metadata: { ...metadata, lateRefund: { state: "CONFIRMED", ...review, alreadyRefunded, confirmedAt: new Date().toISOString() } },
+        } });
+      });
+      return { alreadyRefunded, payment: closed };
+    };
+    if (state.refundedMinor >= external) return close(true);
+    const prior = metadata.lateRefund as { state?: string } | undefined;
+    if (prior?.state === "REQUESTED") return null;
+    if (!["SUCCEEDED", "SETTLED"].includes(state.status)) throw new ConflictException(`PROVIDER_STATUS_${state.status}`);
+    if (state.refundedMinor > 0n) throw new ConflictException("PARTIALLY_REFUNDED_AT_PROVIDER");
+    const gateway = this.providerFor(payment);
+    if (!gateway || !payment.moyasarPaymentId) throw new ConflictException("GATEWAY_UNAVAILABLE");
+    await this.prisma.payment.update({ where: { id: payment.id }, data: {
+      metadata: { ...metadata, lateRefund: { state: "REQUESTED", ...review, requestedAt: new Date().toISOString() } },
+    } });
+    try {
+      const result = await gateway.refund({ providerPaymentId: payment.moyasarPaymentId, verifiedPaymentId: state.id, amount: Number(payment.amount),
+        reason: "OTHER", note: note.slice(0, 400), referenceId: `late-refund-${payment.id}` });
+      if (!reviewId && !result.confirmed) return null;
+    } catch (failure) {
+      this.logger.error(`⚠️ late-payment refund outcome unknown for ${payment.id}: ${String(failure)}`);
+      await this.notifications.notifyAdmins({
+        type: "PAYMENT", title: "نتيجة استرداد غير معروفة",
+        message: `تعذّر تأكيد استرداد الدفعة المتأخرة ${payment.id}. لا تُعِد المحاولة قبل التحقق من لوحة البوابة.`,
+        dedupeKey: `payment:${payment.id}:late-refund-unknown`, data: { paymentId: payment.id },
+      }).catch(() => undefined);
+      throw new ConflictException("REFUND_OUTCOME_UNKNOWN");
+    }
+    const refreshed = (await this.prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).metadata as Record<string, Prisma.InputJsonValue>;
+    Object.assign(metadata, refreshed);
+    return close(false);
   }
 
   private async escalateWalletHold(paymentId: string, holdId: string, state: FinalityState, detail: string): Promise<void> {
