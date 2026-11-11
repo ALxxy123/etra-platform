@@ -232,3 +232,41 @@ test('الطالب يستخدم رصيد المحفظة ويفتح بوابة ا
   expect(created.body).toEqual({ courseId: COURSE_ID, useWallet: true, expectedTotalMinor: '33000', expectedWalletMinor: '20000' })
   await expect(page.getByRole('dialog', { name: 'إتمام الدفع' })).toBeVisible()
 })
+
+test('من تعارض الدفع بالمحفظة يراجع العميل عمليته السابقة ويفتح رابطها الأصلي', async ({ page, context }) => {
+  await signIn(context, 'STUDENT')
+  let checkoutRequests = 0
+  await mockApi(context, ({ path }) => {
+    if (path === '/courses/bootcamps/web-bootcamp') return bootcampFixture()
+    if (path === '/student-wallet/capabilities') return WALLET_CAPABILITIES
+    if (path === '/payments/quote') return {
+      ...WALLET_QUOTE,
+      funding: { totalMinor: '33000', walletMinor: '20000', externalMinor: '13000', eligible: true },
+    }
+    if (path === `/payments/mine/${PAYMENT.id}/resume`) return {
+      state: 'payable', paymentUrl: PAYMENT_URL, title: 'معسكر تطوير الويب', coursePath: '/bootcamps/web-bootcamp',
+    }
+  })
+  await context.route('**/api/payments/course', async (route) => {
+    checkoutRequests += 1
+    expect(route.request().postDataJSON()).toMatchObject({ courseId: COURSE_ID, useWallet: true })
+    await route.fulfill({ status: 409, json: {
+      success: false, error: { message: 'CHECKOUT_ALREADY_EXISTS', paymentId: PAYMENT.id },
+    } })
+  })
+  await context.route(PAYMENT_URL, route => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: '<h1>صفحة الدفع الأصلية</h1>',
+  }))
+
+  await openBootcamp(page)
+  await page.getByRole('button', { name: 'سجّل الآن' }).first().click()
+  await page.getByRole('checkbox', { name: 'استخدم رصيد محفظة إترا' }).check()
+  await page.getByRole('button', { name: 'لا، الدفع مباشرة' }).click()
+  await page.getByRole('link', { name: 'مراجعة عملية الدفع السابقة' }).click()
+  await expect(page.getByRole('heading', { name: 'مراجعة عملية الشراء' })).toBeVisible()
+  await page.getByRole('link', { name: 'متابعة الدفع' }).click()
+  await expect(page).toHaveURL(PAYMENT_URL)
+  await expect(page.getByRole('heading', { name: 'صفحة الدفع الأصلية' })).toBeVisible()
+  expect(checkoutRequests).toBe(1)
+})

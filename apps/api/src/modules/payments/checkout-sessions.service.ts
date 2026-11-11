@@ -183,7 +183,7 @@ export class CheckoutSessionsService {
 
         if (open) {
           if ((open.metadata as Record<string, unknown> | null)?.studentWalletOrderId) {
-            throw new ConflictException('PAYMENT_UNDER_REVIEW');
+            throw new ConflictException({ message: 'PAYMENT_UNDER_REVIEW', paymentId: open.id });
           }
           if (
             open.status === 'PENDING' &&
@@ -191,7 +191,7 @@ export class CheckoutSessionsService {
             !open.moyasarPaymentId &&
             input.now.getTime() - open.createdAt.getTime() < IN_FLIGHT_MS
           ) {
-            throw new ConflictException(CHECKOUT_IN_PROGRESS_MESSAGE);
+            throw new ConflictException({ message: CHECKOUT_IN_PROGRESS_MESSAGE, paymentId: open.id });
           }
           if (await this.canReuse(tx, open, input)) {
             return {

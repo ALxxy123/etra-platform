@@ -184,11 +184,15 @@ export class AbandonedCheckoutService {
       return { ...details, state: 'unavailable' as const };
     }
     const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
-    if (payment.settlementPending || payment.linkDeactivationError || metadata.walletSettlementReviewAt || metadata.verifiedProviderPaymentId) {
+    const needsReview = payment.settlementPending || payment.linkDeactivationError ||
+      metadata.walletSettlementReviewAt || metadata.verifiedProviderPaymentId;
+    const paymentUrl = !course.isFree && !needsReview && this.payableUrl(payment);
+    if (paymentUrl) return { ...details, state: 'payable' as const, paymentUrl };
+    const stillOpen = !course.isFree && !payment.checkoutClosedAt &&
+      (payment.status === 'PENDING' || payment.status === 'FAILED');
+    if (needsReview || stillOpen) {
       return { ...details, state: 'review' as const, resultPath: `/payment/callback?paymentId=${id}` };
     }
-    const paymentUrl = !course.isFree && this.payableUrl(payment);
-    if (paymentUrl) return { ...details, state: 'payable' as const, paymentUrl };
     return { ...details, state: 'restart' as const };
   }
 

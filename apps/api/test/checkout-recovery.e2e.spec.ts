@@ -64,6 +64,23 @@ describeE2E('checkout recovery', () => {
 
   afterAll(async () => { vi.restoreAllMocks(); await app?.close(); });
 
+  it('points a wallet checkout conflict to the current payment without opening another', async () => {
+    const camp = await bootcamp();
+    const current = await checkout(0.1, { userId: ownerId, courseId: camp.id });
+    await checkout(0, { userId: ownerId, courseId: camp.id, checkoutKey: null, checkoutSupersededAt: new Date() });
+
+    const result = await http().post('/api/payments/course')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', randomUUID())
+      .send({ courseId: camp.id, useWallet: true, expectedTotalMinor: '49900' })
+      .expect(409);
+    expect(result.body.error).toMatchObject({ message: 'CHECKOUT_ALREADY_EXISTS', paymentId: current.id });
+    expect(await prisma.payment.count({ where: { userId: ownerId, courseId: camp.id } })).toBe(2);
+    const resumed = await http().get(`/api/payments/mine/${current.id}/resume`)
+      .set('Authorization', `Bearer ${token}`).expect(200);
+    expect(unwrap(resumed.body)).toMatchObject({ state: 'payable', paymentUrl: current.checkoutUrl });
+  });
+
   it('only exposes the existing payable link to its owner, then falls back after expiry', async () => {
     const payment = await checkout(0.1, { userId: ownerId });
     const route = `/api/payments/mine/${payment.id}/resume`;
@@ -75,8 +92,10 @@ describeE2E('checkout recovery', () => {
 
     await prisma.payment.update({ where: { id: payment.id }, data: { checkoutExpiresAt: new Date(0) } });
     const expired = unwrap((await own().expect(200)).body);
-    expect(expired).toMatchObject({ state: 'restart', coursePath: expect.stringMatching(/^\/bootcamps\//) });
+    expect(expired).toMatchObject({ state: 'review', resultPath: `/payment/callback?paymentId=${payment.id}` });
     expect(expired).not.toHaveProperty('paymentUrl');
+    await prisma.payment.update({ where: { id: payment.id }, data: { checkoutClosedAt: new Date() } });
+    expect(unwrap((await own().expect(200)).body)).toMatchObject({ state: 'restart', coursePath: expect.stringMatching(/^\/bootcamps\//) });
     await prisma.payment.update({ where: { id: payment.id }, data: { settlementPending: true } });
     expect(unwrap((await own().expect(200)).body)).toMatchObject({ state: 'review' });
     await prisma.payment.update({ where: { id: payment.id }, data: { status: 'PAID', settlementPending: false } });

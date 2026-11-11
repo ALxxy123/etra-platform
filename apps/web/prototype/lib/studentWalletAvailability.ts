@@ -3,7 +3,8 @@ import { useBackendResource } from './useBackendResource'
 
 /** Wallet checkout failures arrive as stable server codes; the student reads their Arabic meaning. */
 const WALLET_CHECKOUT_ERRORS: Record<string, string> = {
-  CHECKOUT_ALREADY_EXISTS: 'لديك عملية دفع سابقة لهذا المعسكر لم تُغلق بعد، أو أنك مسجّل فيه. أكمل العملية السابقة أو انتظر انتهاء صلاحيتها ثم أعد المحاولة.',
+  CHECKOUT_ALREADY_EXISTS: 'لديك عملية دفع أو تسجيل سابق لهذا المعسكر.',
+  CHECKOUT_ALREADY_ENROLLED: 'أنت مسجّل في هذا المعسكر بالفعل.',
   CHECKOUT_CHANGED: 'تغيّر سعر المعسكر أو قيمة الطلب. حدّث الصفحة وراجع المبلغ ثم أعد المحاولة.',
   WALLET_FUNDING_CHANGED: 'تغيّر رصيد المحفظة. راجع المبلغ المحدّث قبل المتابعة.',
   CHECKOUT_QUOTE_REQUIRED: 'تعذّر تأكيد المبلغ. أعد اختيار المحفظة ثم حاول مجددًا.',

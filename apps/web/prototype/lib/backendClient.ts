@@ -24,6 +24,7 @@ export class BackendError extends Error {
     readonly status: number,
     /** تفاصيل التحقق حين يعيدها الخادم (`error.issues`) — مثل نواقص إصدار مسار. */
     readonly issues: string[] = [],
+    readonly paymentId?: string,
   ) {
     super(message)
     this.name = 'BackendError'
@@ -50,9 +51,10 @@ function validationMessages(errors: unknown): string[] {
 async function toBackendError(res: Response): Promise<BackendError> {
   let message = ''
   let issues: string[] = []
+  let paymentId: string | undefined
   try {
     const body = (await res.json()) as {
-      error?: string | { message?: string | string[]; issues?: unknown; errors?: unknown }
+      error?: string | { message?: string | string[]; issues?: unknown; errors?: unknown; paymentId?: unknown }
     }
     const error = body.error
     if (typeof error === 'string') {
@@ -64,6 +66,7 @@ async function toBackendError(res: Response): Promise<BackendError> {
       if (Array.isArray(error.issues)) {
         issues = error.issues.filter((item): item is string => typeof item === 'string')
       }
+      if (typeof error.paymentId === 'string') paymentId = error.paymentId
       // فشل تحقق zod: الخادم يرسل «Validation failed» ورسائل الحقول العربية في `errors`.
       // تُعرض هي — المستخدم يحتاج أن يعرف أي حقل يصحّح.
       const fields = validationMessages(error.errors)
@@ -74,7 +77,7 @@ async function toBackendError(res: Response): Promise<BackendError> {
   }
   const fallback =
     STATUS_FALLBACK[res.status] ?? 'تعذّر إتمام الطلب — حاول مجدداً'
-  return new BackendError(message || fallback, res.status, issues)
+  return new BackendError(message || fallback, res.status, issues, paymentId)
 }
 
 /**

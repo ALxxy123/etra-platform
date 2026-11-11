@@ -69,8 +69,12 @@ function CheckoutRecoveryDetails({ id }: { id: string }) {
       <Button to={checkout.coursePath}>عرض المعسكر</Button>
     </>}
     {(checkout.state === 'finished' || checkout.state === 'review') && <>
-      <p>{checkout.state === 'review' ? 'العملية قيد التحقق. تابع حالتها قبل محاولة الدفع مجددًا.' : 'يمكنك الاطّلاع على نتيجة العملية من حسابك.'}</p>
+      <p>{checkout.state === 'review' ? 'لا يمكن متابعة الدفع بهذا الرابط حاليًا. تابع حالة العملية قبل الدفع مجددًا.' : 'يمكنك الاطّلاع على نتيجة العملية من حسابك.'}</p>
       <a className="etra-btn etra-btn--primary etra-btn--md" href={checkout.resultPath}>عرض الحالة</a>
+      {checkout.state === 'review' && <>
+        <Button variant="secondary" onClick={resource.retry}>تحديث حالة العملية</Button>
+        <Button variant="ghost" to="/student/support">تواصل مع الدعم</Button>
+      </>}
     </>}
     {checkout.state === 'unavailable' && <>
       <p>الشراء غير متاح حاليًا لهذا المعسكر.</p><Button to="/bootcamps">تصفّح المعسكرات</Button>

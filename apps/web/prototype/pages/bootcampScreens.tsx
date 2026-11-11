@@ -17,6 +17,7 @@ import {
   Users,
 } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { readPaymentId } from "../../app/payment/callback/paymentId";
 import { Badge } from "../components/Badge/Badge";
 import { Button } from "../components/Button/Button";
 import { Container } from "../components/Container/Container";
@@ -494,7 +495,12 @@ export function BootcampDetailPage() {
   const [busy, setBusy] = useState(false);
   const [checkoutSession, setCheckoutSession] =
     useState<CheckoutSession | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{
+    courseId: string;
+    userId: string | undefined;
+    message: string;
+    action?: { path: string; label: string };
+  } | null>(null);
   // خطّ الكوبون يُفتح بمجرّد الضغط على «سجّل الآن» — قبل أي تحويل للدفع.
   const couponFlow = useCouponFlow(resource.data?.course.id ?? null);
   const reminderOption = useBackendResource<{ phoneLastFour: string; consentKey: string } | null>({
@@ -624,6 +630,7 @@ export function BootcampDetailPage() {
 
   const bootcamp = resource.data;
   const { course } = bootcamp;
+  const currentError = error?.courseId === course.id && error.userId === backendUser?.id ? error : null;
   const whatsappOption = reminderOption.data;
   const whatsappSelected = !!whatsappOption && whatsappConsent?.courseId === course.id && whatsappConsent.key === whatsappOption.consentKey;
   const badge = bootcampBadge(bootcamp);
@@ -643,6 +650,10 @@ export function BootcampDetailPage() {
   const fullDescription = cleanBootcampDescription(course.description);
   const showFullDescription =
     fullDescription.length > 0 && fullDescription !== shortDescription;
+  function showError(message: string, action?: { path: string; label: string }) {
+    setError({ courseId: course.id, userId: backendUser?.id, message, action });
+  }
+
   async function buyNow() {
     if (!isEtraSessionAuthed()) {
       navigate(
@@ -680,7 +691,7 @@ export function BootcampDetailPage() {
       track(AnalyticsEvent.ENROLL_FREE, { courseId: course.id });
       navigate(`/student/bootcamps/${course.id}`);
     } catch (err) {
-      setError(backendErrorMessage(err, "تعذّر التسجيل. حاول مجدداً."));
+      showError(backendErrorMessage(err, "تعذّر التسجيل. حاول مجدداً."));
       setBusy(false);
     }
   }
@@ -695,7 +706,7 @@ export function BootcampDetailPage() {
     if (walletChosen && (couponCode?.trim() ?? '') !== appliedCoupon) return;
     const confirmedFunding = walletFunding?.eligible ? walletFunding : null;
     if (tabby && !tabbyReady) {
-      setError("أكمل بيانات التقسيط مع تابي أو اختر الدفع بالبطاقة.");
+      showError("أكمل بيانات التقسيط مع تابي أو اختر الدفع بالبطاقة.");
       document
         .querySelector(".bootcamp-detail__side")
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -759,7 +770,18 @@ export function BootcampDetailPage() {
       if (confirmedFunding && err instanceof BackendError && err.message === "WALLET_FUNDING_CHANGED") {
         setWalletQuoteRetry(attempt => attempt + 1);
       }
-      setError(walletCheckoutError(err, "تعذّر بدء الشراء. حاول مجدداً."));
+      const message = walletCheckoutError(err, "تعذّر بدء الشراء. حاول مجدداً.");
+      const paymentId = err instanceof BackendError && err.status === 409
+        ? readPaymentId(err.paymentId ?? null) : null;
+      if (paymentId) {
+        showError("لديك عملية دفع سابقة لهذا المعسكر. يمكنك مراجعتها ومتابعة الدفع إذا كان الرابط متاحًا.", {
+          path: `/payment/resume?paymentId=${paymentId}`, label: "مراجعة عملية الدفع السابقة",
+        });
+      } else if (err instanceof BackendError && err.message === "CHECKOUT_ALREADY_ENROLLED") {
+        showError(message, { path: `/student/bootcamps/${course.id}`, label: "فتح المعسكر" });
+      } else {
+        showError(message);
+      }
       setBusy(false);
     }
   }
@@ -1147,10 +1169,15 @@ export function BootcampDetailPage() {
               </Button>
             ) : null}
 
-            {error ? (
-              <p className="bootcamps-error" role="alert">
-                {error}
-              </p>
+            {currentError ? (
+              <>
+                <p className="bootcamps-error" role="alert">{currentError.message}</p>
+                {currentError.action && (
+                  <Button className="bootcamp-detail__action" to={currentError.action.path} block>
+                    {currentError.action.label}
+                  </Button>
+                )}
+              </>
             ) : null}
 
             {/*

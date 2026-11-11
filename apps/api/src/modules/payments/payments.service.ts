@@ -28,6 +28,7 @@ import type {
 import { PrismaService } from "../../database/prisma/prisma.service";
 import { AmbassadorsService } from "../ambassadors/ambassadors.service";
 import { EnrollmentsService } from "../enrollments/enrollments.service";
+import { isActiveEnrollment } from "../enrollments/enrollment-active";
 import { NotificationsService } from "../notifications/notifications.service";
 import { SubscriptionsService } from "../subscriptions/subscriptions.service";
 import { InvoicesService } from "../invoices/invoices.service";
@@ -646,10 +647,19 @@ export class PaymentsService {
       if (!currentCourse || currentCourse.deletedAt || String(currentCourse.price) !== String(course.price)) throw new ConflictException('CHECKOUT_CHANGED');
       const [enrollment, outstanding] = await Promise.all([
         tx.enrollment.findUnique({ where: { studentId_courseId: { studentId: userId, courseId: course.id } } }),
-        tx.payment.findFirst({ where: { userId, courseId: course.id, type: 'ONE_TIME', OR: [ { status: 'PAID' }, { checkoutClosedAt: null, status: { in: ['PENDING', 'FAILED'] } } ] } }),
+        tx.payment.findFirst({
+          where: { userId, courseId: course.id, type: 'ONE_TIME', OR: [
+            { status: 'PAID' },
+            { checkoutClosedAt: null, status: { in: ['PENDING', 'FAILED'] } },
+          ] },
+          orderBy: [{ checkoutKey: { sort: 'asc', nulls: 'last' } }, { createdAt: 'desc' }, { id: 'desc' }],
+          select: { id: true },
+        }),
       ]);
       // Never replace an unresolved external link with wallet funding: it may still settle.
-      if (enrollment || outstanding) throw new ConflictException('CHECKOUT_ALREADY_EXISTS');
+      if (outstanding) throw new ConflictException({ message: 'CHECKOUT_ALREADY_EXISTS', paymentId: outstanding.id });
+      if (isActiveEnrollment(enrollment)) throw new ConflictException('CHECKOUT_ALREADY_ENROLLED');
+      if (enrollment) throw new ConflictException('CHECKOUT_ALREADY_EXISTS');
       await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(1293, 1)`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`student-wallet:${userId}`}, 0))`;
       const flags = await this.studentWallet!.capabilities(userId, tx);
@@ -728,8 +738,12 @@ export class PaymentsService {
       const settled = payment.status === 'PAID' && payment.settlementPending ? await this.settlePayment(payment, true) : payment;
       return { payment: settled, paymentUrl: this.resultUrl(settled) };
     }
-    if (payment.checkoutUrl) return { payment, paymentUrl: payment.checkoutUrl };
-    throw new ConflictException('PAYMENT_UNDER_REVIEW');
+    if (payment.checkoutUrl && !payment.checkoutClosedAt && !payment.checkoutSupersededAt &&
+        !payment.linkDeactivatedAt && !payment.linkDeactivationError && !payment.settlementPending &&
+        (!payment.checkoutExpiresAt || payment.checkoutExpiresAt.getTime() > Date.now())) {
+      return { payment, paymentUrl: payment.checkoutUrl };
+    }
+    throw new ConflictException({ message: 'PAYMENT_UNDER_REVIEW', paymentId: payment.id });
   }
 
   /** Sale value includes wallet funding; Payment.amount always remains external cash. */
