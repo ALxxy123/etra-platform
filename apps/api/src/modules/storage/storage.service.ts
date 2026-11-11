@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  NotFoundException,
 } from "@nestjs/common";
 import { ROLES } from "@etra/constants";
 import type { AuthUser } from "@etra/types";
@@ -119,6 +120,24 @@ export class StorageService {
     const access = await this.access.ensureCanAccessVideo(user, videoId);
     return {
       url: this.video.getPlaybackUrl(videoId, access?.accessExpiresAt),
+      provider: this.video.name,
+    };
+  }
+
+  /**
+   * رابط تشغيل Bunny لدرس معاينة مجانية — لزائر بلا حساب.
+   * يأخذ **الدرس** لا معرّف الفيديو: الصلاحية تُشتقّ من علامة المعاينة على
+   * الدرس، ومعرّف فيديو يمرَّر مباشرةً كان سيفتح أي مقطع لمن يعرف معرّفه.
+   */
+  async getPreviewVideoPlaybackUrl(
+    lessonId: string,
+  ): Promise<{ url: string; provider: string }> {
+    const lesson = await this.access.findPublicPreviewLesson(lessonId);
+    if (!lesson.bunnyVideoId) {
+      throw new NotFoundException('لا مقطع لهذا الدرس');
+    }
+    return {
+      url: this.video.getPlaybackUrl(lesson.bunnyVideoId, null),
       provider: this.video.name,
     };
   }

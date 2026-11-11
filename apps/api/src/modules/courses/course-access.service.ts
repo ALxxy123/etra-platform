@@ -72,6 +72,29 @@ export class CourseAccessService {
     return enrollment;
   }
 
+  /**
+   * درس المعاينة المجانية كما يراه **زائر بلا حساب**.
+   *
+   * الشرطان معاً ولا ثالث لهما: المرشد علّم الدرس `isPreview`، والمعسكر منشور.
+   * أي درس آخر يردّ ٤٠٤ نفسها لدرسٍ لا وجود له — المسار العام لا يدلّ على
+   * وجود درس مدفوع ولا على عنوانه.
+   */
+  async findPublicPreviewLesson(lessonId: string) {
+    const lesson = await this.prisma.lesson.findFirst({
+      where: { id: lessonId, deletedAt: null, isPreview: true },
+      include: { module: { include: { course: true } } },
+    });
+    if (
+      !lesson ||
+      lesson.module.deletedAt ||
+      lesson.module.course.deletedAt ||
+      lesson.module.course.status !== 'PUBLISHED'
+    ) {
+      throw new NotFoundException('الدرس غير متاح للمعاينة');
+    }
+    return lesson;
+  }
+
   async ensureCanAccessLesson(user: AuthUser, lessonId: string) {
     const lesson = await this.prisma.lesson.findFirst({
       where: { id: lessonId, deletedAt: null },

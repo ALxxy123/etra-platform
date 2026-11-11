@@ -80,7 +80,13 @@ export interface BootcampView extends BootcampAvailability {
 export interface PublicCurriculumModule {
   id: string;
   title: string;
-  lessons: Array<{ id: string; title: string; durationSeconds: number }>;
+  lessons: Array<{
+    id: string;
+    title: string;
+    durationSeconds: number;
+    /** درس معاينة مجانية يُفتح للزائر بلا حساب. */
+    isPreview: boolean;
+  }>;
 }
 
 export interface BootcampPartnerView {
@@ -176,7 +182,8 @@ const PUBLIC_DETAIL_INCLUDE = {
       lessons: {
         where: { deletedAt: null },
         orderBy: { order: 'asc' },
-        select: { id: true, title: true, durationSeconds: true },
+        // `isPreview` علامة عرض فقط: تُظهر زر «معاينة مجانية» بجانب الدرس.
+        select: { id: true, title: true, durationSeconds: true, isPreview: true },
       },
     },
   },

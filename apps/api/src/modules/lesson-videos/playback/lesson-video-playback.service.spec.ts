@@ -70,3 +70,54 @@ it('S3 signing preserves an expiry shorter than a minute', async () => {
   const url = await store.presignGet('videos/test/segment.m4s', 10);
   expect(new URL(url).searchParams.get('X-Amz-Expires')).toBe('10');
 });
+
+describe('public preview playback (no account)', () => {
+  const previewToken = (now: number) =>
+    signPlaybackToken({ u: 'upload', s: 'guest', e: now + 10, k: 'preview' }, Buffer.from(secret));
+
+  function previewFixture() {
+    const base = fixture();
+    const findPublicPreviewLesson = vi.fn(async () => ({ id: 'lesson', videoUploadId: 'upload' }));
+    Object.assign(base.access, { findPublicPreviewLesson });
+    return { ...base, findPublicPreviewLesson };
+  }
+
+  it('serves a preview playlist without looking up any user or enrollment', async () => {
+    const { service, prisma, access, store, now, findPublicPreviewLesson } = previewFixture();
+    await service.playlist(previewToken(now), '360p');
+    expect(findPublicPreviewLesson).toHaveBeenCalledWith('lesson');
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
+    expect(access.ensureCanAccessLessonVideo).not.toHaveBeenCalled();
+    expect(store.presignGet).toHaveBeenCalled();
+  });
+
+  it('kills open preview sessions once the lesson stops being a public preview', async () => {
+    const { service, store, now, findPublicPreviewLesson } = previewFixture();
+    findPublicPreviewLesson.mockRejectedValueOnce(new Error('not a preview'));
+    await expect(service.playlist(previewToken(now), '360p')).rejects.toThrow('not a preview');
+    expect(store.readText).not.toHaveBeenCalled();
+    expect(store.presignGet).not.toHaveBeenCalled();
+  });
+
+  it('refuses a preview token for a video that is no longer the lesson video', async () => {
+    const { service, store, now, findPublicPreviewLesson } = previewFixture();
+    findPublicPreviewLesson.mockResolvedValueOnce({ id: 'lesson', videoUploadId: 'another-upload' });
+    await expect(service.playlist(previewToken(now), '360p')).rejects.toThrow(/لم يعد متاحاً/);
+    expect(store.presignGet).not.toHaveBeenCalled();
+  });
+
+  it('never treats a preview token as a review of an unapproved upload', async () => {
+    const { service, upload, store, now } = previewFixture();
+    upload.status = 'PENDING';
+    await expect(service.playlist(previewToken(now), '360p')).rejects.toThrow(/لم يعد متاحاً/);
+    expect(store.presignGet).not.toHaveBeenCalled();
+  });
+
+  it('issues a preview session only through the public-preview lesson check', async () => {
+    const { service, prisma, findPublicPreviewLesson } = previewFixture();
+    findPublicPreviewLesson.mockRejectedValueOnce(new Error('paid lesson'));
+    Object.assign(prisma.lessonVideoUpload, { findFirst: vi.fn() });
+    await expect(service.previewSession('paid')).rejects.toThrow('paid lesson');
+    expect((prisma.lessonVideoUpload as unknown as { findFirst: ReturnType<typeof vi.fn> }).findFirst).not.toHaveBeenCalled();
+  });
+});

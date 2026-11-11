@@ -651,6 +651,24 @@
   color: #8a76c9;
 }
 
+.bp-lessons__preview {
+  flex: none;
+  padding: 3px 12px;
+  border: 1px solid #cdbdf3;
+  border-radius: 999px;
+  background: #f6f1ff;
+  color: #4a2fa8;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.bp-lessons__preview:hover,
+.bp-lessons__preview:focus-visible {
+  background: #ebe1ff;
+}
+
 .bp-lessons small {
   margin-inline-start: auto;
   color: var(--bp-muted);
@@ -827,5 +845,21 @@
 
   .bp-lessons {
     padding-inline: 16px;
+  }
+
+  /* العنوان يأخذ السطر، والشارة والمدة تنزلان تحته: ثلاثتها في سطر واحد
+     كانت تعصر العنوان إلى كلمة في السطر. */
+  .bp-lessons li {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .bp-lessons li > span {
+    flex: 1 1 calc(100% - 30px);
+    min-width: 0;
+  }
+
+  .bp-lessons__preview {
+    margin-inline-start: 30px;
   }
 }

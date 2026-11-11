@@ -166,7 +166,12 @@ describe('BootcampsService public privacy', () => {
               lessons: {
                 where: { deletedAt: null },
                 orderBy: { order: 'asc' },
-                select: { id: true, title: true, durationSeconds: true },
+                select: {
+                  id: true,
+                  title: true,
+                  durationSeconds: true,
+                  isPreview: true,
+                },
               },
             },
           },

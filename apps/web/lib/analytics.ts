@@ -95,6 +95,8 @@ export const AnalyticsEvent = {
   COURSE_VIEWED: 'course_viewed',
   LESSON_STARTED: 'lesson_started',
   LESSON_COMPLETED: 'lesson_completed',
+  /** زائر بلا حساب فتح درس المعاينة المجانية من صفحة المعسكر. */
+  LESSON_PREVIEW_VIEWED: 'lesson_preview_viewed',
   SESSION_JOINED: 'live_session_joined',
   ASSIGNMENT_SUBMITTED: 'assignment_submitted',
   AMBASSADOR_APPLICATION_SUBMITTED: 'ambassador_application_submitted',

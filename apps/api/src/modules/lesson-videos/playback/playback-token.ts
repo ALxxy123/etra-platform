@@ -10,7 +10,11 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
  * الصلاحية تُفحص كاملةً عند إصدار الرمز (`ensureCanAccessLesson`)، والرمز
  * يُبقيها حيّة لمهلته فقط. سحب الاشتراك أثناء جلسة مفتوحة يسري عند انتهائها.
  */
-export type PlaybackScope = 'watch' | 'review';
+/**
+ * `preview`: زائر بلا حساب يشاهد درس معاينة مجانية. لا مستخدم خلفه، فحقل
+ * `s` فيه ثابتٌ (`guest`) والصلاحية تُشتقّ من الدرس نفسه عند كل طلب قائمة.
+ */
+export type PlaybackScope = 'watch' | 'review' | 'preview';
 
 export interface PlaybackClaims {
   /** معرّف الرفعة */
@@ -59,7 +63,7 @@ export function verifyPlaybackToken(
     typeof claims?.u !== 'string' ||
     typeof claims.s !== 'string' ||
     typeof claims.e !== 'number' ||
-    (claims.k !== 'watch' && claims.k !== 'review')
+    (claims.k !== 'watch' && claims.k !== 'review' && claims.k !== 'preview')
   ) {
     return { problem: 'malformed' };
   }

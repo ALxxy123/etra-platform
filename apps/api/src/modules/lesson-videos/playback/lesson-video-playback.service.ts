@@ -18,6 +18,7 @@ import { checkMasterPlaylist, RENDITION_NAME, signVariantPlaylist } from './hls-
 import {
   signPlaybackToken,
   verifyPlaybackToken,
+  type PlaybackClaims,
   type PlaybackScope,
 } from './playback-token';
 
@@ -30,6 +31,8 @@ import {
 export const WATCH_TTL_SECONDS = 2 * 60 * 60;
 const REVIEW_TTL_SECONDS = 60 * 60;
 const MIN_TTL_SECONDS = 60;
+/** حقل `s` في رمز جلسة المعاينة: لا مستخدم خلفها. */
+const PREVIEW_SUBJECT = 'guest';
 /** القوائم ثابتة بعد الترميز؛ تُخزَّن قليلاً كي لا يطلب كل طالب نصّها من الحاوية. */
 const PLAYLIST_CACHE_MS = 5 * 60_000;
 const PLAYLIST_CACHE_MAX = 500;
@@ -105,7 +108,33 @@ export class LessonVideoPlaybackService {
       throw new PlaybackDenied('انتهت صلاحية وصولك إلى هذا المعسكر.');
     }
     videoEvent(this.logger, 'playback.session', { uploadId: upload.id, scope: 'watch' });
-    return this.session(upload, user, expires, 'watch');
+    return this.session(upload, user.id, expires, 'watch');
+  }
+
+  /**
+   * جلسة مشاهدة لزائر بلا حساب — لدرس معاينة مجانية في معسكر منشور وحده.
+   *
+   * لا مستخدم يُفحص، فالحارس هو الدرس: `findPublicPreviewLesson` يرفض كل ما
+   * ليس معاينة، و`playlist` يعيد الفحص عند كل طلب — إلغاء علامة المعاينة أو
+   * سحب نشر المعسكر يُميت الجلسات المفتوحة فوراً.
+   */
+  async previewSession(lessonId: string): Promise<PlaybackSession> {
+    const lesson = await this.access.findPublicPreviewLesson(lessonId);
+    if (!lesson.videoUploadId) throw new NotFoundException('لا مقطع منصة لهذا الدرس');
+    const upload = await this.prisma.lessonVideoUpload.findFirst({
+      where: {
+        id: lesson.videoUploadId,
+        lessonId: lesson.id,
+        provider: 'CRANL',
+        status: 'APPROVED',
+        processingStatus: 'READY',
+      },
+      include: { subtitles: true },
+    });
+    if (!upload) throw new NotFoundException('مقطع الدرس غير متاح للتشغيل بعد');
+    const expires = Math.floor(Date.now() / 1000) + WATCH_TTL_SECONDS;
+    videoEvent(this.logger, 'playback.session', { uploadId: upload.id, scope: 'preview' });
+    return this.session(upload, PREVIEW_SUBJECT, expires, 'preview');
   }
 
   /** معاينة مقطعٍ قبل اعتماده: الأدمن لكل رفعة، والمرشد لرفعته وحدها. */
@@ -121,12 +150,12 @@ export class LessonVideoPlaybackService {
       throw new NotFoundException('المقطع لم يجهز للمعاينة بعد');
     }
     const expires = Math.floor(Date.now() / 1000) + REVIEW_TTL_SECONDS;
-    return this.session(upload, user, expires, 'review');
+    return this.session(upload, user.id, expires, 'review');
   }
 
   private async session(
     upload: LessonVideoUpload & { subtitles: { language: string; label: string; key: string }[] },
-    user: AuthUser,
+    subject: string,
     expires: number,
     scope: PlaybackScope,
   ): Promise<PlaybackSession> {
@@ -139,7 +168,7 @@ export class LessonVideoPlaybackService {
     const meta = (upload.sourceMeta ?? {}) as { width?: number; height?: number };
     let src: string;
     if (upload.playbackFormat === 'hls' && upload.manifestKey) {
-      const token = signPlaybackToken({ u: upload.id, s: user.id, e: expires, k: scope }, this.secret);
+      const token = signPlaybackToken({ u: upload.id, s: subject, e: expires, k: scope }, this.secret);
       src = `/lesson-videos/stream/${token}/master.m3u8`;
     } else if (upload.playbackFormat === 'mp4' && upload.originalKey) {
       const webm = /\.webm$/i.test(upload.fileName);
@@ -201,12 +230,18 @@ export class LessonVideoPlaybackService {
       upload.processingStatus === 'READY' &&
       upload.playbackFormat === 'hls' &&
       upload.manifestKey &&
-      (claims.k === 'watch'
-        ? upload.status === 'APPROVED' && upload.activeIn && !upload.activeIn.deletedAt
-        : upload.status === 'PENDING' || upload.status === 'APPROVED');
+      (claims.k === 'review'
+        ? upload.status === 'PENDING' || upload.status === 'APPROVED'
+        : upload.status === 'APPROVED' && upload.activeIn && !upload.activeIn.deletedAt);
     if (!live) {
       videoEvent(this.logger, 'playback.denied', { uploadId: claims.u, reason: 'unavailable' });
       throw new NotFoundException('المقطع لم يعد متاحاً');
+    }
+    if (claims.k === 'preview') {
+      // لا مستخدم خلف الجلسة: الدرس نفسه هو الصلاحية، ويُعاد فحصه هنا.
+      const lesson = await this.access.findPublicPreviewLesson(upload.activeIn!.id);
+      if (lesson.videoUploadId !== upload.id) throw new NotFoundException('المقطع لم يعد متاحاً');
+      return this.renderPlaylist(upload, claims, rendition);
     }
     // A signed bearer URL is required for Safari, but it must not preserve a
     // revoked entitlement or a disabled account for the full session lifetime.
@@ -221,6 +256,15 @@ export class LessonVideoPlaybackService {
     } else if (user.role !== ROLES.ADMIN && (user.role !== ROLES.MENTOR || upload.uploadedById !== user.id)) {
       throw new PlaybackDenied('لم تعد لديك صلاحية معاينة هذا المقطع.');
     }
+    return this.renderPlaylist(upload, claims, rendition);
+  }
+
+  /** نصّ القائمة بعد أن حُسمت الصلاحية — مشتركٌ بين الطالب والمراجِع والزائر. */
+  private async renderPlaylist(
+    upload: LessonVideoUpload,
+    claims: PlaybackClaims,
+    rendition: string | null,
+  ): Promise<string> {
     const names = new Set(renditionsOf(upload).map((r) => r.name));
     const base = upload.manifestKey!.slice(0, upload.manifestKey!.lastIndexOf('/') + 1);
     if (!base.startsWith(videoPrefix(upload.id))) throw new NotFoundException('المقطع لم يعد متاحاً');

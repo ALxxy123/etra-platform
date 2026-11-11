@@ -8,6 +8,7 @@ import { LessonVideosController } from './lesson-videos.controller';
 import { LessonVideosService } from './lesson-videos.service';
 import { LessonVideoPlaybackService } from './playback/lesson-video-playback.service';
 import { LessonVideoStreamController } from './playback/lesson-video-stream.controller';
+import { LessonPreviewController } from './playback/lesson-preview.controller';
 import { CranlS3VideoStore } from './storage/cranl-s3.store';
 import { VIDEO_OBJECT_STORE } from './storage/video-object-store';
 import { CranlUploadsService } from './upload/cranl-uploads.service';
@@ -15,7 +16,11 @@ import { LessonVideoThumbnailService } from './upload/thumbnail.service';
 
 @Module({
   imports: [CoursesModule, StorageModule, SettingsModule, NotificationsModule],
-  controllers: [LessonVideosController, LessonVideoStreamController],
+  controllers: [
+    LessonVideosController,
+    LessonVideoStreamController,
+    LessonPreviewController,
+  ],
   providers: [
     LessonVideosService,
     CranlUploadsService,

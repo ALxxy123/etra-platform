@@ -232,6 +232,7 @@ const StudentLiveSessions = lazyNamed(collaborationScreens, 'StudentLiveSessions
 const StudentSessionDetail = lazyNamed(collaborationScreens, 'StudentSessionDetail')
 const StudentSessionsCalendar = lazyNamed(collaborationScreens, 'StudentSessionsCalendar')
 const StudentThreadDetail = lazyNamed(collaborationScreens, 'StudentThreadDetail')
+const LessonPreviewPublicPage = lazyNamed(() => import('./pages/lessonPreview'), 'LessonPreviewPublicPage')
 const learnScreens = () => import('./pages/learnScreens')
 const CoursePreviewPage = lazyNamed(learnScreens, 'CoursePreviewPage')
 const LessonPreviewPage = lazyNamed(learnScreens, 'LessonPreviewPage')
@@ -328,6 +329,7 @@ export function AppRoutes() {
           <Route path="guidance/checkout/result" element={<GuidanceCheckoutResultPage />} />
         </Route>
         <Route path="bootcamps/:slug" element={<BootcampDetailPage />} />
+        <Route path="bootcamps/:slug/preview/:lessonId" element={<LessonPreviewPublicPage />} />
         {/* صفحة الجهة الشريكة ومعسكراتها — يشاركها الشريك مع جمهوره. */}
         <Route path="partners" element={<PartnersPage />} />
         <Route path="partners/:slug" element={<PartnerPage />} />

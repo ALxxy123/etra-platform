@@ -799,9 +799,22 @@ export function BootcampDetailPage() {
                     <li key={lesson.id}>
                       <CirclePlay aria-hidden size={18} strokeWidth={1.8} />
                       <span>{lesson.title}</span>
+                      {/* العلامة من الخادم: المرشد علّم الدرس معاينةً مجانية،
+                          والرابط يفتحه للزائر بلا حساب. */}
+                      {lesson.isPreview ? (
+                        <Link
+                          className="bp-lessons__preview"
+                          to={`/bootcamps/${course.slug}/preview/${lesson.id}`}
+                        >
+                          معاينة مجانية
+                        </Link>
+                      ) : null}
                       {lesson.durationSeconds > 0 ? (
                         <small>
-                          {formatContentDuration(lesson.durationSeconds / 60)}
+                          {/* دقائق صحيحة: ٢١٢ ثانية كانت تُعرض «٣٫٥٣٣ دقيقة». */}
+                          {formatContentDuration(
+                            Math.max(1, Math.round(lesson.durationSeconds / 60)),
+                          )}
                         </small>
                       ) : null}
                     </li>

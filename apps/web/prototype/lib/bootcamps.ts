@@ -48,7 +48,13 @@ export type Bootcamp = {
   curriculum?: Array<{
     id: string
     title: string
-    lessons: Array<{ id: string; title: string; durationSeconds: number }>
+    lessons: Array<{
+      id: string
+      title: string
+      durationSeconds: number
+      /** درس معاينة مجانية يُفتح بلا حساب؛ غيابه (استجابة أقدم) = ليس معاينة. */
+      isPreview?: boolean
+    }>
   }>
   /**
    * تقييم الخرّيجين من استبيان الختام — يحسبه الخادم ولا يرسله إلا إذا بلغت
