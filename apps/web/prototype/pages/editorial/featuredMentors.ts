@@ -57,12 +57,6 @@ export const FEATURED_MENTORS: FeaturedMentor[] = [
     avatarUrl: "/mentors/ahmed-alharbi.webp",
   },
   {
-    id: "featured-hadeel-alhazmi",
-    fullName: "هديل الحازمي",
-    bio: "مهندسة ذكاء اصطناعي | AI Agents، RAG، Python، FastAPI، n8n، Supabase.",
-    avatarUrl: "/mentors/hadeel-alhazmi.webp",
-  },
-  {
     id: "featured-najat-alshehri",
     fullName: "نجاة الشهري",
     bio: "متخصصة في التقنية والتعليم | الروبوتات، الذكاء الاصطناعي، تطوير الويب.",

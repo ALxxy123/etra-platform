@@ -17,6 +17,6 @@ describe('photoUrlAt', () => {
   it('leaves our own uploads untouched', () => {
     const own = 'https://cdn.etra.sa/avatars/u1.webp'
     expect(photoUrlAt(own, 800)).toBe(own)
-    expect(photoUrlAt('/mentors/hadeel-alhazmi.webp', 800)).toBe('/mentors/hadeel-alhazmi.webp')
+    expect(photoUrlAt('/mentors/ahmed-mubaraki.webp', 800)).toBe('/mentors/ahmed-mubaraki.webp')
   })
 })

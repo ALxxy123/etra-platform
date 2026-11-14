@@ -9,7 +9,7 @@ import { studentResponse } from "./studentFixtures";
  */
 
 const STUDENT = { id: "student-fixture", fullName: "طالبة التجربة", role: "STUDENT", avatarUrl: null };
-const PHOTO = "/mentors/hadeel-alhazmi.webp";
+const PHOTO = "/mentors/ahmed-mubaraki.webp";
 const MENTOR = { id: "mentor-1", fullName: "معاذ الشنقيطي", role: "MENTOR", avatarUrl: PHOTO };
 const OTHER = { id: "student-2", fullName: "هديل سعود", role: "STUDENT", avatarUrl: null };
 

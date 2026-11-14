@@ -153,7 +153,7 @@ test("real ETRA classroom + meeting: auth, PostgreSQL, LiveKit media, moderation
       const peers: { identity: string; attributes?: Record<string, string>; permission?: { canPublish: boolean; canSubscribe: boolean; canPublishData: boolean } }[] = await sfu.listParticipants(roomName);
       expect(peers.find((p) => p.identity === `etra-${run.accounts.STUDENT.id}`)).toMatchObject({
         // The platform photo travels as a server-signed attribute, not from the browser.
-        attributes: { role: "student", avatar: "/mentors/hadeel-alhazmi.webp" },
+        attributes: { role: "student", avatar: "/mentors/ahmed-mubaraki.webp" },
         permission: { canPublish: false, canSubscribe: true, canPublishData: false },
       });
       expect(peers.find((p) => p.identity === `etra-${run.accounts.MENTOR.id}`)?.attributes?.role).toBe("host");
@@ -180,7 +180,7 @@ test("real ETRA classroom + meeting: auth, PostgreSQL, LiveKit media, moderation
       await instructor.page.getByRole("button", { name: "المشاركون" }).click();
       await expect(instructor.page.getByRole("button", { name: `خفض يد ${run.accounts.STUDENT.fullName}` })).toBeVisible({ timeout: 15_000 });
       // The student's platform photo is shown in the list; the mentor (no photo) gets an initial.
-      await expect(instructor.page.locator('.room-person .room-avatar img[src*="hadeel-alhazmi"]')).toBeVisible();
+      await expect(instructor.page.locator('.room-person .room-avatar img[src*="ahmed-mubaraki"]')).toBeVisible();
       await expect(instructor.page.locator(".room-person .room-avatar span").first()).toBeVisible();
       await instructor.page.screenshot({ path: out("instructor-participants-photos.png") });
       await instructor.page.getByRole("button", { name: `خفض يد ${run.accounts.STUDENT.fullName}` }).click();

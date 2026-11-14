@@ -23,7 +23,7 @@ const status = {
   canPublish: false,
   myRole: "student",
   myIdentity: "etra-11111111-1111-4111-8111-111111111111",
-  me: { name: "ريم العتيبي", avatarUrl: "/mentors/hadeel-alhazmi.webp" },
+  me: { name: "ريم العتيبي", avatarUrl: "/mentors/ahmed-mubaraki.webp" },
   startAt: new Date(Date.now() - 60_000).toISOString(),
   endAt: new Date(Date.now() + 3_600_000).toISOString(),
 };
@@ -51,7 +51,7 @@ test("student pre-join requests no capture, explains token errors and leaves to 
   await expect(page.locator(".dash-sidebar")).toHaveCount(0);
   // You see how you will appear: platform name and photo before entering.
   await expect(page.getByLabel("هويتك في الغرفة")).toContainText("ريم العتيبي");
-  await expect(page.locator('.room-identity img[src*="hadeel-alhazmi"]')).toBeVisible();
+  await expect(page.locator('.room-identity img[src*="ahmed-mubaraki"]')).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await shot(page, info, "student-prejoin");
   await page.getByRole("button", { name: "اختبار السماعة" }).click();

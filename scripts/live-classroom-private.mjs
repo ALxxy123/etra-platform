@@ -366,7 +366,7 @@ try {
           status: "ACTIVE",
           // One account with a platform photo, one without: the room must show
           // the photo for the first and a coloured initial for the others.
-          ...(role === "STUDENT" ? { avatarUrl: "/mentors/hadeel-alhazmi.webp" } : {}),
+          ...(role === "STUDENT" ? { avatarUrl: "/mentors/ahmed-mubaraki.webp" } : {}),
           passwordHash,
           emailVerifiedAt: new Date(),
           loginOtpExemptAt: new Date(),
