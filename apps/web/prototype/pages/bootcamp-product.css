@@ -574,6 +574,82 @@
   font-size: 14.5px;
 }
 
+.bp-preview-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  margin-block-end: 16px;
+  padding: 20px;
+  background: #f3edff;
+  border: 1px solid #d7c8f5;
+  border-radius: 14px;
+}
+
+.bp-preview-card__copy {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bp-preview-card__label {
+  display: inline-block;
+  margin-block-end: 4px;
+  color: var(--bp-violet);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.bp-preview-card__copy h3 {
+  margin: 0;
+  color: var(--bp-ink);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.bp-preview-card__copy p {
+  margin: 4px 0 0;
+  color: var(--bp-body);
+  font-size: 14px;
+}
+
+.bp-preview-action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-block-size: 44px;
+  padding: 6px 12px;
+  border: 1px solid #d7c8f5;
+  border-radius: 8px;
+  background: #f7f3ff;
+  color: var(--bp-violet);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.bp-preview-action:hover {
+  background: var(--bp-violet-soft);
+}
+
+.bp-preview-action--featured {
+  padding-inline: 16px;
+  border-color: transparent;
+  background: var(--bp-violet);
+  color: #fff;
+  font-size: 15px;
+}
+
+.bp-preview-action--featured:hover {
+  background: #422797;
+}
+
 .bp-modules {
   overflow: hidden;
   background: #fff;
@@ -646,31 +722,18 @@
   line-height: 1.7;
 }
 
-.bp-lessons svg {
+.bp-lessons li > svg {
   flex: none;
   color: #8a76c9;
 }
 
-.bp-lessons__preview {
-  flex: none;
-  padding: 3px 12px;
-  border: 1px solid #cdbdf3;
-  border-radius: 999px;
-  background: #f6f1ff;
-  color: #4a2fa8;
-  font-size: 13px;
-  font-weight: 700;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.bp-lessons__preview:hover,
-.bp-lessons__preview:focus-visible {
-  background: #ebe1ff;
+.bp-lessons li > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .bp-lessons small {
-  margin-inline-start: auto;
   color: var(--bp-muted);
   font-size: 13px;
   white-space: nowrap;
@@ -839,6 +902,14 @@
     gap: 18px;
   }
 
+  .bp-preview-card {
+    padding: 16px;
+  }
+
+  .bp-preview-action--featured {
+    inline-size: 100%;
+  }
+
   .bp-module summary {
     padding: 16px;
   }
@@ -847,7 +918,7 @@
     padding-inline: 16px;
   }
 
-  /* العنوان يأخذ السطر، والشارة والمدة تنزلان تحته: ثلاثتها في سطر واحد
+  /* العنوان يأخذ السطر، والرابط والمدة ينزلان تحته: ثلاثتها في سطر واحد
      كانت تعصر العنوان إلى كلمة في السطر. */
   .bp-lessons li {
     flex-wrap: wrap;
@@ -861,5 +932,9 @@
 
   .bp-lessons__preview {
     margin-inline-start: 30px;
+  }
+
+  .bp-lessons small {
+    margin-inline-start: auto;
   }
 }

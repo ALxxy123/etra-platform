@@ -30,6 +30,9 @@ import {
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SettingsService } from '../settings/settings.service';
+import { AMBASSADOR_AUDIT, AmbassadorAuditService } from './ambassador-audit.service';
+import { AmbassadorDiscountService } from './ambassador-discount.service';
+import { ACTIVE_MEMBERSHIP, ADMITTED_PROFILE, membershipState } from './ambassador-membership';
 import {
   availableBalance,
   isPeriodSettled,
@@ -86,18 +89,6 @@ const money = (value: unknown) => Math.round(Number(value ?? 0) * 100) / 100;
 /** الأدوار التي يُقبل أصحابها سفراء — حسابات الإدارة والمالية خارجها. */
 const AMBASSADOR_ELIGIBLE_ROLES: readonly string[] = ['STUDENT', 'MENTOR', 'AMBASSADOR'];
 
-const ADMITTED_PROFILE: Prisma.AmbassadorProfileWhereInput = {
-  user: {
-    OR: [
-      { role: 'AMBASSADOR' },
-      {
-        role: { in: ['STUDENT', 'MENTOR'] },
-        ambassadorApplications: { some: { status: 'APPROVED' } },
-      },
-    ],
-  },
-};
-
 /** «سارة م.» — يكفي السفير ليعرف أن العملية حقيقية، ولا يكشف هوية المشتري. */
 export function maskBuyerName(fullName: string | null | undefined): string {
   const parts = (fullName ?? '').trim().split(/\s+/).filter(Boolean);
@@ -124,6 +115,8 @@ export class AmbassadorsService {
     @Optional() private readonly settings?: SettingsService,
     @Optional() private readonly auth?: AuthService,
     @Optional() private readonly mail?: MailService,
+    @Optional() private readonly discounts?: AmbassadorDiscountService,
+    @Optional() private readonly audit?: AmbassadorAuditService,
   ) {}
 
   // ───────────────────────────── الإعداد ─────────────────────────────
@@ -174,12 +167,27 @@ export class AmbassadorsService {
     rawCode: unknown,
     buyerId: string,
     course: { ambassadorEligible?: boolean | null },
+    couponCode?: string | null,
   ): Promise<string | null> {
     const code = normalizeAmbassadorCode(rawCode);
     if (!code || course.ambassadorEligible === false) return null;
     const profile = await this.findByCode(code);
     if (!profile || profile.userId === buyerId) return null;
+    // شراء بكود السفير الشخصي (هدية الخصم) لا يُنسب لأي سفير: لا إحالة ذاتية
+    // ولا تبادل إحالات بين سفيرين لرفع الشرائح بمشتريات مخفّضة.
+    if (await this.isPersonalDiscountCode(couponCode)) return null;
     return profile.code;
+  }
+
+  /** هل الكوبون كود سفير شخصي؟ يُسأل عن نوعه فقط، لا عن أهليته. */
+  async isPersonalDiscountCode(couponCode?: string | null): Promise<boolean> {
+    const code = couponCode?.trim().toUpperCase();
+    if (!code) return false;
+    const coupon = await this.prisma.coupon.findUnique({
+      where: { code },
+      select: { kind: true },
+    });
+    return coupon?.kind === 'AMBASSADOR_PERSONAL';
   }
 
   /**
@@ -195,6 +203,15 @@ export class AmbassadorsService {
       where: { code: payment.ambassadorCode, deletedAt: null },
     });
     if (!profile || profile.userId === payment.userId) return;
+    // دفاع ثانٍ عند التسوية: دفعة خُصمت بكود سفير شخصي لا تصير عملية إحالة
+    // مهما كان مصدر `ambassadorCode` المحفوظ عليها.
+    if (payment.couponId) {
+      const coupon = await this.prisma.coupon.findUnique({
+        where: { id: payment.couponId },
+        select: { kind: true },
+      });
+      if (coupon?.kind === 'AMBASSADOR_PERSONAL') return;
+    }
     if (payment.courseId) {
       const course = await this.prisma.course.findUnique({
         where: { id: payment.courseId },
@@ -352,7 +369,7 @@ export class AmbassadorsService {
   async myStatus(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { email: true },
+      select: { email: true, status: true, deletedAt: true },
     });
     const [profile, application, config] = await Promise.all([
       this.prisma.ambassadorProfile.findFirst({
@@ -366,11 +383,11 @@ export class AmbassadorsService {
       }),
       this.programConfig(),
     ]);
+    const membership = membershipState(profile && user ? { ...profile, user } : null);
     return {
-      isAmbassador: Boolean(profile && profile.isActive && !profile.deletedAt),
-      suspended: Boolean(profile && (!profile.isActive || profile.deletedAt)),
-      code:
-        profile && profile.isActive && !profile.deletedAt ? profile.code : null,
+      isAmbassador: membership === 'ACTIVE',
+      suspended: membership === 'SUSPENDED',
+      code: membership === 'ACTIVE' ? profile?.code ?? null : null,
       application,
       programOpen: config.open,
     };
@@ -642,16 +659,17 @@ export class AmbassadorsService {
         'رقم الآيبان السعودي غير صحيح — تحقق من الرقم ورقم التحقق البنكي',
       );
     }
-    await this.withAmbassadorLock(profile.id, (tx) =>
-      tx.ambassadorProfile.update({
-        where: { id: profile.id },
+    await this.withAmbassadorLock(profile.id, async (tx) => {
+      const updated = await tx.ambassadorProfile.updateMany({
+        where: { ...ACTIVE_MEMBERSHIP, id: profile.id },
         data: {
           payoutAccountName: input.accountName.trim(),
           payoutBankName: input.bankName.trim(),
           payoutIban: iban,
         },
-      }),
-    );
+      });
+      if (!updated.count) throw new ForbiddenException('حساب السفير موقوف أو غير معتمد');
+    });
     return { saved: true, iban: maskIban(iban) };
   }
 
@@ -790,6 +808,11 @@ export class AmbassadorsService {
       throw new BadRequestException('اكتب سبب الاعتذار ليصل إلى المتقدّم');
     }
     const code = decision === 'APPROVED' ? await this.generateCode() : null;
+    // كود الخصم الشخصي وسياسته يُجهَّزان قبل المعاملة: تصادم فريد داخلها يُسقطها.
+    const perk =
+      decision === 'APPROVED' && this.discounts
+        ? { code: await this.discounts.freshCode(), policy: await this.discounts.policy() }
+        : null;
     const result = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "ambassador_applications" WHERE "id" = ${id}::uuid FOR UPDATE`;
       const application = await tx.ambassadorApplication.findUnique({ where: { id } });
@@ -840,6 +863,16 @@ export class AmbassadorsService {
           update: { isActive: true, deletedAt: null },
           create: { userId, code },
         });
+        // هدية السفير: كوده الشخصي يصدر مع العضوية في المعاملة نفسها — إما
+        // سفير بكوده أو لا شيء. من أُعيد قبوله يحتفظ بكوده السابق.
+        if (perk && this.discounts) {
+          await this.discounts.issueInTransaction(tx, {
+            userId,
+            code: perk.code,
+            policy: perk.policy,
+            actorId: adminId,
+          });
+        }
       }
       const reviewed = await tx.ambassadorApplication.update({
         where: { id },
@@ -865,7 +898,7 @@ export class AmbassadorsService {
             : 'بخصوص طلب الانضمام لبرنامج السفراء',
         message:
           decision === 'APPROVED'
-            ? 'قُبل طلبك. رابطك الخاص جاهز في لوحة السفير — شاركه وابدأ رحلتك.'
+            ? 'قُبل طلبك. رابطك الخاص وهديتك (كود خصمك الشخصي) جاهزان في لوحة السفير، ومجتمع السفراء بانتظارك.'
             : `نعتذر عن قبول الطلب حالياً: ${note!.trim()}`,
         data: { applicationId: id },
         dedupeKey: `ambassador-application:${id}:${decision}`,
@@ -1006,18 +1039,70 @@ export class AmbassadorsService {
     });
   }
 
-  async setProfileActive(id: string, isActive: boolean) {
-    const profile = await this.prisma.ambassadorProfile.findUnique({
-      where: { id },
-    });
-    if (!profile) throw new NotFoundException('السفير غير موجود');
-    return this.withAmbassadorLock(id, (tx) =>
-      tx.ambassadorProfile.update({
+  /**
+   * إيقاف العضوية أو إعادتها. الإيقاف يأخذ أثره فوراً بلا خطوات أخرى، لأن كل
+   * ميزة تقرأ حالة العضوية عند الطلب: روابط الإحالة تتوقف عن النسبة، والمجموعة
+   * تُغلق قراءةً وكتابةً، وكود الخصم الشخصي يُرفض عند الدفع. يبقى للموقوف سجله
+   * المالي والتواصل الخاص مع الإدارة. والسجلات التاريخية لا تُمسّ.
+   */
+  async setProfileActive(
+    id: string,
+    isActive: boolean,
+    actorId?: string,
+    reason?: string,
+  ) {
+    const { row, changed, userId } = await this.withAmbassadorLock(id, async (tx) => {
+      const profile = await tx.ambassadorProfile.findUnique({
+        where: { id, deletedAt: null },
+        select: { id: true, userId: true, isActive: true },
+      });
+      if (!profile) throw new NotFoundException('السفير غير موجود');
+      const changed = profile.isActive !== isActive;
+      if (!changed) return { row: { id, isActive }, changed, userId: profile.userId };
+      const row = await tx.ambassadorProfile.update({
         where: { id },
         data: { isActive },
         select: { id: true, isActive: true },
-      }),
-    );
+      });
+      if (this.audit) {
+        await this.audit.record(
+          {
+            action: isActive
+              ? AMBASSADOR_AUDIT.MEMBERSHIP_REACTIVATED
+              : AMBASSADOR_AUDIT.MEMBERSHIP_SUSPENDED,
+            actorId: actorId ?? null,
+            targetUserId: profile.userId,
+            entityType: 'profile',
+            entityId: id,
+            metadata: reason?.trim() ? { reason: reason.trim() } : undefined,
+          },
+          tx,
+        );
+      }
+      return { row, changed, userId: profile.userId };
+    });
+    if (changed) {
+      await this.notifications.create({
+        userId,
+        type: 'SYSTEM',
+        title: isActive
+          ? 'أُعيد تفعيل عضويتك في برنامج السفراء'
+          : 'أُوقفت عضويتك في برنامج السفراء مؤقتاً',
+        message: isActive
+          ? 'عادت مزايا السفير كاملة: رابطك، مجتمع السفراء، وخصمك الشخصي.'
+          : 'توقّف احتساب المشتريات الجديدة عبر رابطك ومجتمع السفراء وخصمك الشخصي. يبقى سجلّك المالي، وتستطيع مراسلة الإدارة من لوحة السفير.',
+        data: { profileId: id },
+      });
+      // مع إعادة التفعيل يُضمن كود الخصم لمن انضم قبل هذه الميزة.
+      if (isActive && this.discounts) {
+        await this.discounts
+          .ensureForActiveMember(userId, actorId ?? null)
+          .catch((error: unknown) =>
+            this.logger.error(`كود خصم السفير عند إعادة التفعيل: ${String(error)}`),
+          );
+      }
+    }
+    return row;
   }
 
   async listSalesForAdmin() {

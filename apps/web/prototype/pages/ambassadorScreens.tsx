@@ -25,6 +25,18 @@ export function AmbassadorProfile() {
   return <AmbassadorCenter section="settings" />
 }
 
+export function AmbassadorDiscount() {
+  return <AmbassadorCenter section="discount" />
+}
+
+export function AmbassadorCommunityPage() {
+  return <AmbassadorCenter section="community" />
+}
+
+export function AmbassadorContactPage() {
+  return <AmbassadorCenter section="contact" />
+}
+
 /** الطالب والمرشد: كل الأقسام في صفحة واحدة بتبويبات، أو طلب الانضمام. */
 export function MemberAmbassador() {
   return <AmbassadorCenter tabs />

@@ -4,6 +4,7 @@ import { Cron } from '@nestjs/schedule';
 import { Prisma, type Payment } from '@prisma/client';
 import { createHmac } from 'node:crypto';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { CouponsService } from '../coupons/coupons.service';
 import { BootcampsService } from '../courses/bootcamps.service';
 import { isActiveEnrollment } from '../enrollments/enrollment-active';
 import { hasAccessExpired } from '../enrollments/enrollment-access-policy';
@@ -43,6 +44,7 @@ export class AbandonedCheckoutService {
     private readonly lifecycle: LifecycleService,
     private readonly bootcamps: BootcampsService,
     private readonly payments: PaymentsService,
+    private readonly coupons: CouponsService,
   ) {}
 
   private whatsappTemplate() {
@@ -157,7 +159,7 @@ export class AbandonedCheckoutService {
     const phone = stage === WHATSAPP ? toInternational(payment.user.phone ?? '') : null;
     const consent = (payment.metadata as Record<string, unknown> | null)?.checkoutWhatsAppConsent;
     const canSend = (stage === EMAIL || (!!phone && consent === this.phoneFingerprint(payment.userId, phone))) &&
-      !!payment.courseId && await this.available(payment.courseId);
+      !!payment.courseId && await this.available(payment.courseId) && await this.coupons.canResumePersonalDiscount(payment);
     const key = canSend ? stage : `${stage}Skipped`;
     const claimed = await this.prisma.$executeRaw`
       UPDATE payments SET metadata = (CASE WHEN jsonb_typeof(metadata) = 'object' THEN metadata ELSE '{}'::jsonb END) ||
@@ -199,7 +201,10 @@ export class AbandonedCheckoutService {
     if (payment.status === 'PAID' || payment.status === 'REFUNDED') {
       return { ...details, state: 'finished' as const, resultPath: `/payment/callback?paymentId=${id}` };
     }
-    if (paymentUrl) return { ...details, state: 'payable' as const, paymentUrl };
+    if (paymentUrl) {
+      if (!await this.coupons.canResumePersonalDiscount(payment)) return { ...details, state: 'unavailable' as const };
+      return { ...details, state: 'payable' as const, paymentUrl };
+    }
     const stillOpen = !course.isFree && !payment.checkoutClosedAt &&
       (payment.status === 'PENDING' || payment.status === 'FAILED');
     if (checkoutNeedsReview(payment) || stillOpen) {

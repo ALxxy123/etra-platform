@@ -1,0 +1,54 @@
+.seat-orders__product-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-block-size: 44px;
+  margin-block: 10px 4px;
+  padding: 7px 12px;
+  border: 1px solid #ded1f3;
+  border-radius: 9px;
+  background: #faf6ff;
+  color: #492aa1;
+  font-weight: 700;
+  text-decoration: none;
+}
+.seat-orders__product-link:hover { background: #f0e6ff; }
+.seat-orders__hero {
+  padding: clamp(16px, 4vw, 36px);
+  margin-block-end: 18px;
+  border: 1px solid #ded2f3;
+  border-radius: 16px;
+  background: #f5eeff;
+  color: #281c43;
+}
+.seat-orders__hero h1 { margin: 6px 0; font-size: clamp(1.55rem, 3vw, 2.3rem); }
+.seat-orders__hero p { margin: 0 0 12px; }
+.seat-orders__hero > p:first-child { display: flex; align-items: center; gap: 8px; color: #492aa1; font-weight: 700; }
+.seat-orders__card {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: clamp(14px, 3vw, 24px);
+  border: 1px solid #e5dfef;
+  border-radius: 14px;
+  background: #fff;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.seat-orders__card[data-featured="true"] { border-color: #8c70cb; }
+.seat-orders__card h2, .seat-orders__card p { margin: 0; }
+.seat-orders__card h2 { font-size: 1.1rem; }
+.seat-orders__list { display: grid; gap: 14px; }
+.seat-orders__row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 8px; inline-size: 100%; }
+.seat-orders__form { display: grid; align-items: start; gap: 10px; max-inline-size: 680px; }
+.seat-orders label { display: grid; gap: 6px; font-weight: 600; inline-size: 100%; }
+.seat-orders :is(input, select) { inline-size: 100%; min-inline-size: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid #beb0cf; background: #fff; font: inherit; }
+.seat-orders__totals { display: flex; flex-wrap: wrap; gap: 12px 28px; margin: 0; padding: 10px 12px; border-radius: 9px; background: #f8f5fc; inline-size: 100%; }
+.seat-orders__totals dt { color: #59506c; font-size: .85rem; }
+.seat-orders__totals dd { margin: 0; font-weight: 800; }
+.seat-orders__invite-result { display: grid; gap: 8px; padding: 12px; background: #f5efff; border-radius: 8px; min-inline-size: 0; max-inline-size: 100%; }
+.seat-orders__invites { display: grid; gap: 8px; inline-size: 100%; margin: 0; padding: 0; list-style: none; }
+.seat-orders__invites li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; padding: 8px 0; border-block-start: 1px solid #eee7f5; }
+.seat-orders__invites small { display: block; color: #5b5169; }
+.seat-orders--redeem { padding-block: clamp(28px, 7vw, 90px); max-inline-size: 840px; }

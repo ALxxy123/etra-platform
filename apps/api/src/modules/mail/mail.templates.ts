@@ -557,6 +557,36 @@ export function ambassadorApplicationApprovedEmail(params: {
   };
 }
 
+/**
+ * رد من إدارة إترا على سفير في «تواصل مع الإدارة». بلا نصّ الرسالة: المحادثة
+ * خاصة، والبريد يدعو لفتحها فقط.
+ */
+export function ambassadorAdminReplyEmail(params: {
+  to: string;
+  fullName: string;
+  url: string;
+}): MailMessage {
+  const title = 'رد جديد من إدارة إترا';
+  return {
+    to: params.to,
+    subject: title,
+    html: layout(
+      title,
+      `<p style="margin:0 0 6px">أهلاً ${escapeHtml(params.fullName)}،</p>
+       <p style="margin:0;color:${MUTED}">
+         وصلك رد من إدارة إترا في «تواصل مع الإدارة» داخل لوحة السفير.
+       </p>
+       ${button(params.url, 'افتح المحادثة')}`,
+      'رد جديد على رسالتك',
+    ),
+    text: [
+      `أهلاً ${params.fullName}،`,
+      'وصلك رد من إدارة إترا في «تواصل مع الإدارة» داخل لوحة السفير.',
+      `افتح المحادثة: ${params.url}`,
+    ].join('\n\n'),
+  };
+}
+
 export function ambassadorApplicationRejectedEmail(params: {
   to: string;
   fullName: string;

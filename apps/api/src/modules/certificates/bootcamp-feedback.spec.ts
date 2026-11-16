@@ -1,7 +1,7 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
-import { PUBLIC_RATING_MIN_RESPONSES, publicBootcampRating, summarizeBootcampFeedback } from './bootcamp-feedback';
+import { PUBLIC_RATING_MIN_RESPONSES, publicBootcampRating, publicReviewerName, summarizeBootcampFeedback, toPublicReview } from './bootcamp-feedback';
 import { CertificateEligibilityError } from './certificate-eligibility.error';
 import { CertificatesService } from './certificates.service';
 
@@ -96,6 +96,139 @@ describe('bootcamp feedback submission', () => {
   it('rejects feedback for a non-bootcamp course', async () => {
     const prisma = prismaFor({ kind: 'COURSE' });
     await expect(serviceWith(prisma).service.submitFeedback('student-1', answers)).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('bootcamp public review', () => {
+  const REVIEW = 'تعلّمت بناء مشروع كامل من الصفر مع مرشد متابع.';
+  const FEEDBACK = '00000000-0000-4000-8000-0000000000fb';
+
+  function reviewPrisma(existing: { publicReview: string | null; publicReviewStatus: string | null } | null) {
+    return {
+      bootcampFeedback: {
+        findFirst: vi.fn().mockResolvedValue(existing ? { id: FEEDBACK, ...existing } : null),
+        update: vi.fn(async ({ data }: { data: { publicReview: string; publicReviewStatus: string } }) => ({ publicReview: data.publicReview, publicReviewStatus: data.publicReviewStatus })),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findUnique: vi.fn().mockResolvedValue({ studentId: 'student-1', course: { title: 'معسكر البيانات', slug: 'data' } }),
+      },
+    };
+  }
+
+  function serviceAndNotifications(prisma: unknown) {
+    const notifications = { create: vi.fn() };
+    const service = new CertificatesService(
+      prisma as never,
+      notifications as never,
+      { emitToUser: vi.fn() } as never,
+      { get: vi.fn() } as never,
+      { dispatch: vi.fn() } as never,
+      { send: vi.fn() } as never,
+    );
+    return { service, notifications };
+  }
+
+  it('stores the survey review as pending only with consent', async () => {
+    const prisma = prismaFor();
+    await serviceWith(prisma).service.submitFeedback('student-1', { ...answers, publicReview: REVIEW, publishConsent: true });
+    expect(prisma.bootcampFeedback.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ publicReview: REVIEW, publicReviewStatus: 'PENDING', publicReviewConsentAt: expect.any(Date) }),
+    }));
+
+    const silent = prismaFor();
+    await serviceWith(silent).service.submitFeedback('student-1', answers);
+    const data = (silent.bootcampFeedback.create.mock.calls[0] as unknown as [{ data: Record<string, unknown> }])[0].data;
+    expect(data).not.toHaveProperty('publicReview');
+    expect(data).not.toHaveProperty('publicReviewStatus');
+  });
+
+  it('sends every edit back to moderation and clears the old decision', async () => {
+    const prisma = reviewPrisma({ publicReview: 'نص قديم معتمد من قبل للنشر', publicReviewStatus: 'APPROVED' });
+    const { service } = serviceAndNotifications(prisma);
+    await expect(service.saveMyReview('student-1', ENROLLMENT, { text: REVIEW, consent: true })).resolves.toEqual({ text: REVIEW, status: 'PENDING' });
+    expect(prisma.bootcampFeedback.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { enrollmentId: ENROLLMENT, studentId: 'student-1', enrollment: { deletedAt: null } },
+    }));
+    expect(prisma.bootcampFeedback.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ publicReviewStatus: 'PENDING', publicReviewDecidedAt: null, publicReviewDecidedById: null }),
+    }));
+  });
+
+  it('keeps an approved review published when the same text is resubmitted', async () => {
+    const prisma = reviewPrisma({ publicReview: REVIEW, publicReviewStatus: 'APPROVED' });
+    const { service } = serviceAndNotifications(prisma);
+    await expect(service.saveMyReview('student-1', ENROLLMENT, { text: ` ${REVIEW} `, consent: true })).resolves.toEqual({ text: REVIEW, status: 'APPROVED' });
+    expect(prisma.bootcampFeedback.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses a review from someone who never answered the survey, and without consent', async () => {
+    const { service } = serviceAndNotifications(reviewPrisma(null));
+    await expect(service.saveMyReview('intruder', ENROLLMENT, { text: REVIEW, consent: true })).rejects.toBeInstanceOf(NotFoundException);
+    const owned = reviewPrisma({ publicReview: null, publicReviewStatus: null });
+    await expect(serviceAndNotifications(owned).service.saveMyReview('student-1', ENROLLMENT, { text: REVIEW })).rejects.toThrow();
+    expect(owned.bootcampFeedback.update).not.toHaveBeenCalled();
+  });
+
+  it('withdrawal erases the text itself, scoped to its owner', async () => {
+    const prisma = reviewPrisma({ publicReview: REVIEW, publicReviewStatus: 'APPROVED' });
+    const { service } = serviceAndNotifications(prisma);
+    await expect(service.withdrawMyReview('student-1', ENROLLMENT)).resolves.toEqual({ text: null, status: null });
+    expect(prisma.bootcampFeedback.updateMany).toHaveBeenCalledWith({
+      where: { enrollmentId: ENROLLMENT, studentId: 'student-1' },
+      data: { publicReview: null, publicReviewStatus: null, publicReviewConsentAt: null, publicReviewDecidedAt: null, publicReviewDecidedById: null },
+    });
+    prisma.bootcampFeedback.updateMany.mockResolvedValue({ count: 0 });
+    await expect(service.withdrawMyReview('intruder', ENROLLMENT)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('approves exactly the text the admin read, records who decided, and tells the student', async () => {
+    const prisma = reviewPrisma({ publicReview: REVIEW, publicReviewStatus: 'PENDING' });
+    const { service, notifications } = serviceAndNotifications(prisma);
+    await expect(service.decideReview(FEEDBACK, { decision: 'APPROVED', reviewedText: REVIEW }, 'admin-1')).resolves.toEqual({ id: FEEDBACK, status: 'APPROVED' });
+    expect(prisma.bootcampFeedback.updateMany).toHaveBeenCalledWith({
+      where: { id: FEEDBACK, publicReview: REVIEW },
+      data: { publicReviewStatus: 'APPROVED', publicReviewDecidedAt: expect.any(Date), publicReviewDecidedById: 'admin-1' },
+    });
+    expect(notifications.create).toHaveBeenCalledWith(expect.objectContaining({ userId: 'student-1', type: 'SYSTEM' }));
+  });
+
+  it('refuses a decision on a review edited or withdrawn after it was shown', async () => {
+    const prisma = reviewPrisma({ publicReview: 'نص جديد كتبه الطالب بعد التحميل', publicReviewStatus: 'PENDING' });
+    prisma.bootcampFeedback.updateMany.mockResolvedValue({ count: 0 });
+    const { service, notifications } = serviceAndNotifications(prisma);
+    await expect(service.decideReview(FEEDBACK, { decision: 'APPROVED', reviewedText: REVIEW }, 'admin-1')).rejects.toBeInstanceOf(ConflictException);
+    expect(notifications.create).not.toHaveBeenCalled();
+  });
+
+  it('rejecting stays silent and a failed notification never undoes an approval', async () => {
+    const prisma = reviewPrisma({ publicReview: REVIEW, publicReviewStatus: 'PENDING' });
+    const { service, notifications } = serviceAndNotifications(prisma);
+    await service.decideReview(FEEDBACK, { decision: 'REJECTED', reviewedText: REVIEW }, 'admin-1');
+    expect(notifications.create).not.toHaveBeenCalled();
+    notifications.create.mockRejectedValue(new Error('down'));
+    await expect(service.decideReview(FEEDBACK, { decision: 'APPROVED', reviewedText: REVIEW }, 'admin-1')).resolves.toEqual({ id: FEEDBACK, status: 'APPROVED' });
+  });
+});
+
+describe('public review projection', () => {
+  it('publishes the first name only, keeping compound names whole', () => {
+    expect(publicReviewerName('سارة أحمد العتيبي')).toBe('سارة');
+    expect(publicReviewerName('  عبد الله محمد ')).toBe('عبد الله');
+    expect(publicReviewerName('Sara Ahmed')).toBe('Sara');
+  });
+
+  it('never publishes an identifier in place of a name', () => {
+    for (const name of [null, undefined, '', '   ', 'sara@example.com', '0551234567', '---'])
+      expect(publicReviewerName(name)).toBe('خرّيج المعسكر');
+  });
+
+  it('carries only the review, the rating, the first name and the date', () => {
+    const consentAt = new Date('2026-11-10T09:00:00Z');
+    const view = toPublicReview({
+      id: 'fb-1', overallRating: 5, publicReview: 'رأي منشور', publicReviewConsentAt: consentAt,
+      createdAt: new Date('2026-11-01T09:00:00Z'), student: { fullName: 'سارة أحمد' },
+    });
+    expect(view).toEqual({ id: 'fb-1', name: 'سارة', rating: 5, text: 'رأي منشور', writtenAt: consentAt });
+    expect(toPublicReview({ id: 'fb-2', overallRating: 5, publicReview: null, publicReviewConsentAt: null, createdAt: new Date(), student: null })).toBeNull();
   });
 });
 

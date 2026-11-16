@@ -24,6 +24,9 @@ import { TabbyCheckoutService } from './tabby-checkout.service';
 import { PaymentProductRegistry } from './payment-products';
 import { CheckoutSessionsService } from './checkout-sessions.service';
 import { StudentWalletModule } from '../student-wallet/student-wallet.module';
+import { AccessGrantsModule } from '../access-grants/access-grants.module';
+import { BootcampSeatOrdersController } from './bootcamp-seat-orders.controller';
+import { BootcampSeatOrdersService } from './bootcamp-seat-orders.service';
 
 @Module({
   imports: [
@@ -35,10 +38,12 @@ import { StudentWalletModule } from '../student-wallet/student-wallet.module';
     AmbassadorsModule,
     CouponsModule,
     CoursesModule,
+    AccessGrantsModule,
   ],
-  controllers: [PaymentsController, WalletReviewsController],
+  controllers: [PaymentsController, WalletReviewsController, BootcampSeatOrdersController],
   providers: [
     PaymentsService,
+    BootcampSeatOrdersService,
     ManualPaymentsService,
     PaymentLockService,
     CheckoutSessionsService,

@@ -367,6 +367,32 @@ export class OpenRouterClient extends LlmClient {
       1_000,
       30_000,
     );
+    return this.request(messages, tools, toolChoice, {
+      key, model, maxTokens, timeoutMs, title: 'ETRA AI Support (internal test)',
+    }, signal);
+  }
+
+  learningEnabled() {
+    return this.config.get<string>('LEARNING_AI_ENABLED') === 'true' &&
+      Boolean(this.config.get<string>('LEARNING_AI_OPENROUTER_KEY')?.trim());
+  }
+
+  completeLearning(messages: readonly AiChatMessage[]) {
+    const key = this.config.get<string>('LEARNING_AI_OPENROUTER_KEY')?.trim();
+    if (!this.learningEnabled() || !key) throw new LlmTransportException('disabled');
+    return this.request(messages, [], 'none', {
+      key, model: 'openai/gpt-4.1-mini', maxTokens: 650, timeoutMs: 15_000, title: 'ETRA Lesson Tutor',
+    });
+  }
+
+  private async request(
+    messages: readonly AiChatMessage[],
+    tools: readonly AiToolDeclaration[],
+    toolChoice: LlmToolChoice,
+    settings: { key: string; model: string; maxTokens: number; timeoutMs: number; title: string },
+    signal?: AbortSignal,
+  ): Promise<OpenRouterReply> {
+    const { key, model, maxTokens, timeoutMs, title } = settings;
     if (signal?.aborted) throw new LlmTransportException('timeout');
     const controller = new AbortController();
     let rejectDeadline: (error: LlmTransportException) => void = () =>
@@ -390,7 +416,7 @@ export class OpenRouterClient extends LlmClient {
               Authorization: `Bearer ${key}`,
               'Content-Type': 'application/json',
               'HTTP-Referer': 'https://etra.sa',
-              'X-OpenRouter-Title': 'ETRA AI Support (internal test)',
+              'X-OpenRouter-Title': title,
             },
             body: JSON.stringify({
               model,

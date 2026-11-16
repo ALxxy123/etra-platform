@@ -83,6 +83,9 @@ export class InvoicesService {
       where: { id: payment.userId },
       select: { fullName: true, email: true },
     });
+    const seatOrder = metadata.product === 'bootcamp_seats'
+      ? await this.prisma.bootcampSeatOrder.findUnique({ where: { paymentId: payment.id }, select: { organization: true } })
+      : null;
 
     for (let attempt = 0; attempt < 20; attempt += 1) {
       try {
@@ -92,7 +95,7 @@ export class InvoicesService {
             paymentId: payment.id,
             userId: payment.userId,
             sellerName,
-            buyerName: buyer?.fullName ?? null,
+            buyerName: seatOrder?.organization ?? buyer?.fullName ?? null,
             buyerEmail: buyer?.email ?? null,
             // بلا ضريبة يتساوى المجموع الفرعي والإجمالي **حين لا خصم**. ومع خصم
             // يفصل بينهما مقداره، فتقرأ الفاتورة: سعر القائمة، ناقص الخصم،

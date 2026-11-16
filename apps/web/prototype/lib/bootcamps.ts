@@ -32,6 +32,15 @@ export type BootcampMentor = {
   publishedOnLanding?: boolean
 }
 
+export type BootcampReview = {
+  id: string
+  /** الاسم الأول وحده — ما وافق الخرّيج على نشره. */
+  name: string
+  rating: number
+  text: string
+  writtenAt: string
+}
+
 export type Bootcamp = {
   state: BootcampState
   enrollmentOpen: boolean
@@ -61,6 +70,12 @@ export type Bootcamp = {
    * الردود حدّ النشر. غيابه أو `null` = لا يُعرض شيء.
    */
   rating?: { average: number; count: number; skillsFullyPercent: number } | null
+  /**
+   * آراء كتبها الخرّيجون للنشر واعتمدها الأدمن — صفحة التفاصيل فقط. الخادم
+   * يرسل أحدثها بحدّ، و`reviewsTotal` عدد المعتمد كله. غيابها = لا قسم.
+   */
+  reviews?: BootcampReview[]
+  reviewsTotal?: number
   /** لا يصل إلا لمن اشترى */
   discordUrl: string | null
   course: {

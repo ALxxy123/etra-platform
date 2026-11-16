@@ -49,80 +49,7 @@ export class AccessGrantsService {
     let grant: AccessGrant;
     try {
       grant = await this.prisma.$transaction(
-        async (tx) => {
-          // قفل وصول المعسكر (F-03): لا تتشابك المنحة مع تسوية أو استرداد.
-          await lockCourseAccess(tx, input.studentId, input.courseId);
-          const student = await tx.user.findFirst({
-            where: { id: input.studentId, deletedAt: null },
-          });
-          if (!student) throw new NotFoundException("الطالب غير موجود");
-          const course = await tx.course.findFirst({
-            where: { id: input.courseId, deletedAt: null, status: "PUBLISHED" },
-          });
-          if (!course)
-            throw new NotFoundException("المعسكر غير موجود أو غير منشور");
-          const existing = await tx.enrollment.findUnique({
-            where: {
-              studentId_courseId: {
-                studentId: input.studentId,
-                courseId: course.id,
-              },
-            },
-          });
-          if (isActiveEnrollment(existing))
-            throw new BadRequestException("الطالب مسجّل في هذا المعسكر بالفعل");
-          // المنحة تفتح وصولاً ولا تمدّد مدة انتهت — التمديد قرار منتج مستقل.
-          if (hasAccessExpired(existing))
-            throw new BadRequestException(
-              "انتهت مدة وصول الطالب إلى هذا المعسكر — المنحة لا تمدّد المدة",
-            );
-          assertScheduleFitsAccess(course);
-          // نافذة جديدة لمن لا نافذة له (لا تسجيل، أو تسجيل قديم مُلغى)؛
-          // والنافذة المحفوظة تبقى كما هي.
-          const window = needsAccessWindow(existing)
-            ? enrollmentAccessWindow(course)
-            : {};
-          const id = randomUUID();
-          const enrollment = await tx.enrollment.upsert({
-            where: {
-              studentId_courseId: {
-                studentId: input.studentId,
-                courseId: course.id,
-              },
-            },
-            create: {
-              studentId: input.studentId,
-              courseId: course.id,
-              mentorId: course.mentorId,
-              activeGrantId: id,
-              ...window,
-              welcomePending: this.lifecycle.mode === "live" || this.lifecycle.mode === "dry-run",
-            },
-            update: {
-              status: "ACTIVE",
-              deletedAt: null,
-              mentorId: course.mentorId ?? existing?.mentorId,
-              activeGrantId: id,
-              // لا يُكتب إلا فوق تسجيل قرأناه هنا ويحتاج نافذة؛ صفٌّ ظهر في
-              // سباق بعد القراءة يحمل نافذته من مسار تفعيله.
-              ...(existing ? window : {}),
-              welcomePending: this.lifecycle.mode === "live" || this.lifecycle.mode === "dry-run",
-            },
-          });
-          return tx.accessGrant.create({
-            data: {
-              id,
-              studentId: input.studentId,
-              courseId: course.id,
-              grantedById: actorId,
-              reason: input.reason,
-              note: input.note,
-              listPriceSnapshot: course.price,
-              enrollmentId: enrollment.id,
-              syncPending: true,
-            },
-          });
-        },
+        (tx) => this.grantInTransaction(tx, input, actorId),
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );
     } catch (error) {
@@ -136,7 +63,89 @@ export class AccessGrantsService {
     return grant;
   }
 
-  async revoke(grantId: string, actorId: string): Promise<AccessGrant> {
+  /** Used by paid-seat redemption so the enrollment and invite commit together. */
+  async grantInTransaction(
+    tx: Prisma.TransactionClient, input: GrantAccessInput, actorId: string | null,
+    paidSeatPrice?: Prisma.Decimal,
+  ): Promise<AccessGrant> {
+    // قفل وصول المعسكر (F-03): لا تتشابك المنحة مع تسوية أو استرداد.
+    await lockCourseAccess(tx, input.studentId, input.courseId);
+    const student = await tx.user.findFirst({
+      where: { id: input.studentId, deletedAt: null },
+    });
+    if (!student) throw new NotFoundException("الطالب غير موجود");
+    const course = await tx.course.findFirst({
+      where: { id: input.courseId, deletedAt: null, status: "PUBLISHED" },
+    });
+    if (!course)
+      throw new NotFoundException("المعسكر غير موجود أو غير منشور");
+    const existing = await tx.enrollment.findUnique({
+      where: {
+        studentId_courseId: {
+          studentId: input.studentId,
+          courseId: course.id,
+        },
+      },
+    });
+    if (isActiveEnrollment(existing))
+      throw new BadRequestException("الطالب مسجّل في هذا المعسكر بالفعل");
+    // المنحة تفتح وصولاً ولا تمدّد مدة انتهت — التمديد قرار منتج مستقل.
+    if (hasAccessExpired(existing))
+      throw new BadRequestException(
+        "انتهت مدة وصول الطالب إلى هذا المعسكر — المنحة لا تمدّد المدة",
+      );
+    assertScheduleFitsAccess(course);
+    // نافذة جديدة لمن لا نافذة له (لا تسجيل، أو تسجيل قديم مُلغى)؛
+    // والنافذة المحفوظة تبقى كما هي.
+    const window = needsAccessWindow(existing) ? enrollmentAccessWindow(course) : undefined;
+    if (paidSeatPrice && window && window.expiresAt <= new Date())
+      throw new ConflictException("انتهت مدة الوصول إلى هذا المعسكر.");
+    const id = randomUUID();
+    const enrollment = await tx.enrollment.upsert({
+      where: {
+        studentId_courseId: {
+          studentId: input.studentId,
+          courseId: course.id,
+        },
+      },
+      create: {
+        studentId: input.studentId,
+        courseId: course.id,
+        mentorId: course.mentorId,
+        activeGrantId: id,
+        ...window,
+        welcomePending: this.lifecycle.mode === "live" || this.lifecycle.mode === "dry-run",
+      },
+      update: {
+        status: "ACTIVE",
+        deletedAt: null,
+        mentorId: course.mentorId ?? existing?.mentorId,
+        activeGrantId: id,
+        // لا يُكتب إلا فوق تسجيل قرأناه هنا ويحتاج نافذة؛ صفٌّ ظهر في
+        // سباق بعد القراءة يحمل نافذته من مسار تفعيله.
+        ...(existing ? window : {}),
+        welcomePending: this.lifecycle.mode === "live" || this.lifecycle.mode === "dry-run",
+      },
+    });
+    return tx.accessGrant.create({
+      data: {
+        id,
+        studentId: input.studentId,
+        courseId: course.id,
+        grantedById: actorId,
+        reason: input.reason,
+        note: input.note,
+        listPriceSnapshot: paidSeatPrice ?? course.price,
+        enrollmentId: enrollment.id,
+        syncPending: true,
+      },
+    });
+  }
+
+  syncGrantedSeat(grant: AccessGrant) {
+    return this.sync(grant);
+  }
+  async revoke(grantId: string, actorId: string | null): Promise<AccessGrant> {
     const grant = await this.prisma.$transaction(async (tx) => {
       // قفل وصول المعسكر أولاً ثم صفّ المنحة — ترتيب الأقفال نفسه في كل المسارات.
       const target = await tx.accessGrant.findUnique({

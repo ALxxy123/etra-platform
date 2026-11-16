@@ -297,6 +297,9 @@ export function AdminBootcampDetail() {
                 }
                 actions={
                   <>
+                    <Button size="sm" variant="secondary" to={`/admin/bootcamps/${courseId}/funnel`}>
+                      قمع التحويل
+                    </Button>
                     <Button
                       size="sm"
                       variant={closed ? "secondary" : "danger"}

@@ -36,6 +36,21 @@ export function periodBounds(period: string): { start: Date; end: Date } {
   return { start, end };
 }
 
+export function riyadhDayWindow(days: number, now: Date) {
+  const local = new Date(now.getTime() + RIYADH_OFFSET_MS);
+  local.setUTCHours(0, 0, 0, 0);
+  const start = local.getTime() - RIYADH_OFFSET_MS - (days - 1) * DAY_MS;
+  return {
+    start: new Date(start),
+    through: now,
+    previousStart: new Date(start - days * DAY_MS),
+    previousThrough: new Date(now.getTime() - days * DAY_MS),
+    dayKeys: Array.from({ length: days }, (_, i) =>
+      new Date(start + RIYADH_OFFSET_MS + i * DAY_MS).toISOString().slice(0, 10),
+    ),
+  };
+}
+
 /** لحظة استحقاق عمولة الشهر: نهايته + مهلة الاسترداد. */
 export function periodSettlesAt(
   period: string,

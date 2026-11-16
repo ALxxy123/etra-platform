@@ -19,6 +19,7 @@ export type BootcampSession = {
   status?: string | null;
   summary?: string | null;
   recordingUrl?: string | null;
+  hasAutoRecording?: boolean;
   meetingUrl?: string | null;
   /**
    * حضور الطالب نفسه. `null` = لا صفّ مشاركة له في الجلسة. غائب في الردود

@@ -1,9 +1,10 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { mailtoUrl } from '@etra/constants'
 import { normalizeSaudiIban } from '@etra/validators'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   BadgeCheck,
+  Bell,
   CalendarClock,
   Check,
   CircleCheck,
@@ -47,6 +48,7 @@ import {
 import type { Bootcamp } from '../lib/bootcamps'
 import { copyText } from '../lib/clipboard'
 import { formatArNumber } from '../lib/formatAr'
+import { pageItems } from '../lib/pagedResource'
 import { REGISTRATION_GATES, useRegistrationGate } from '../lib/publicSettings'
 import { referralLink } from '../lib/referral'
 import { useBackendResource } from '../lib/useBackendResource'
@@ -67,6 +69,16 @@ import {
   type AmbassadorTier,
 } from './ambassadorModel'
 import { AmbassadorApplicationForm } from './AmbassadorApplicationForm'
+import {
+  AmbassadorCommunity,
+  AmbassadorContact,
+  ChatShortcuts,
+  GiftCard,
+  PersonalDiscountSection,
+  useChatOverview,
+  usePersonalDiscount,
+} from './ambassadorPerks'
+import { badgeCount } from '../lib/ambassadorChat'
 import './ambassador-center.css'
 
 /**
@@ -81,7 +93,20 @@ import './ambassador-center.css'
  * من `/ambassadors/dashboard`.
  */
 
-export type AmbassadorSection = 'overview' | 'links' | 'earnings' | 'settings'
+export type AmbassadorSection =
+  | 'overview'
+  | 'links'
+  | 'earnings'
+  | 'discount'
+  | 'community'
+  | 'contact'
+  | 'settings'
+
+/** أقسام لا تحتاج لوحة الأرقام: تُحمَّل مستقلة عنها. */
+const PERK_SECTIONS: readonly AmbassadorSection[] = ['discount', 'community', 'contact']
+
+const isSection = (value: string | null): value is AmbassadorSection =>
+  Boolean(value) && SECTIONS.some((section) => section.key === value)
 
 type Me = {
   isAmbassador: boolean
@@ -131,6 +156,9 @@ const SECTION_COPY: Record<AmbassadorSection, string> = {
   overview: 'تقدّمك هذا الشهر، ورابطك، ورصيدك — في نظرة واحدة.',
   links: 'روابط جاهزة ورسائل للنسخ لكل معسكر — شارك ما يناسب جمهورك.',
   earnings: 'كل عملية وعمولة وتحويل، شهراً بشهر.',
+  discount: 'هديتك من إترا: كود خصم شخصي لمشترياتك المؤهلة.',
+  community: 'مجموعة السفراء الرسمية — تحدّث مع زملائك وتابع إعلانات إترا.',
+  contact: 'محادثة خاصة بينك وبين فريق إترا.',
   settings: 'الحساب البنكي الذي تُحوَّل إليه عمولاتك.',
 }
 
@@ -138,6 +166,9 @@ const SECTIONS: Array<{ key: AmbassadorSection; label: string }> = [
   { key: 'overview', label: 'نظرة عامة' },
   { key: 'links', label: 'روابطي' },
   { key: 'earnings', label: 'العمولات والصرف' },
+  { key: 'discount', label: 'خصمي الحصري' },
+  { key: 'community', label: 'مجتمع السفراء' },
+  { key: 'contact', label: 'تواصل مع الإدارة' },
   { key: 'settings', label: 'بيانات الصرف' },
 ]
 
@@ -156,8 +187,18 @@ export function AmbassadorCenter({
     errorMessage: 'تعذّر تحميل حالتك في برنامج السفراء',
   })
   const user = useBackendUser()
-  const [active, setActive] = useState<AmbassadorSection>(section ?? 'overview')
-  const current = tabs ? active : section ?? 'overview'
+  // `?section=` يفتح قسماً بعينه (رابط بريد رد الإدارة مثلاً).
+  const [params, setParams] = useSearchParams()
+  const requested = params.get('section')
+  const setActive = (next: AmbassadorSection) => {
+    setParams((previous) => {
+      const params = new URLSearchParams(previous)
+      if (next === 'overview') params.delete('section')
+      else params.set('section', next)
+      return params
+    })
+  }
+  const current = tabs && isSection(requested) ? requested : section ?? 'overview'
   const name = firstName(user?.fullName)
   const title = tabs
     ? 'سفير إترا'
@@ -186,29 +227,58 @@ export function AmbassadorCenter({
         {(status) =>
           status.isAmbassador ? (
             <>
-              {tabs ? (
-                <nav className="amb-tabs" aria-label="أقسام السفير">
-                  {SECTIONS.map((s) => (
-                    <button
-                      key={s.key}
-                      type="button"
-                      aria-pressed={current === s.key}
-                      className={current === s.key ? 'is-active' : undefined}
-                      onClick={() => setActive(s.key)}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
-                </nav>
-              ) : null}
-              <AmbassadorBody section={current} onNavigate={tabs ? setActive : undefined} />
+              {tabs ? <SectionTabs current={current} onSelect={setActive} /> : null}
+              {PERK_SECTIONS.includes(current) ? (
+                <div className="amb-body" key={current}>
+                  {current === 'discount' ? <PersonalDiscountSection /> : null}
+                  {current === 'community' ? <AmbassadorCommunity /> : null}
+                  {current === 'contact' ? <AmbassadorContact /> : null}
+                </div>
+              ) : (
+                <AmbassadorBody section={current} onNavigate={tabs ? setActive : undefined} />
+              )}
             </>
           ) : (
-            <JoinPanel me={status} onApplied={me.retry} />
+            <JoinPanel me={status} section={current} onApplied={me.retry} />
           )
         }
       </DashboardResourceState>
     </section>
+  )
+}
+
+/** تبويبات الأقسام (لوحة الطالب والمرشد) بعدّادات الرسائل غير المقروءة. */
+function SectionTabs({
+  current,
+  onSelect,
+}: {
+  current: AmbassadorSection
+  onSelect: (section: AmbassadorSection) => void
+}) {
+  const overview = useChatOverview()
+  const unread: Partial<Record<AmbassadorSection, number>> = {
+    community: overview.data.group?.unread ?? 0,
+    contact: overview.data.direct?.unread ?? 0,
+  }
+  return (
+    <nav className="amb-tabs amb-tabs--scroll" aria-label="أقسام السفير">
+      {SECTIONS.map((s) => (
+        <button
+          key={s.key}
+          type="button"
+          aria-pressed={current === s.key}
+          className={current === s.key ? 'is-active' : undefined}
+          onClick={() => onSelect(s.key)}
+        >
+          {s.label}
+          {unread[s.key] && current !== s.key ? (
+            <span className="amb-unread" aria-label={`${unread[s.key]} غير مقروءة`}>
+              {badgeCount(unread[s.key]!)}
+            </span>
+          ) : null}
+        </button>
+      ))}
+    </nav>
   )
 }
 
@@ -228,9 +298,11 @@ const BLANK_DASHBOARD: AmbassadorDashboard = {
 function AmbassadorBody({
   section,
   onNavigate,
+  readOnly,
 }: {
   section: AmbassadorSection
   onNavigate?: (section: AmbassadorSection) => void
+  readOnly?: boolean
 }) {
   const dashboard = useBackendResource<AmbassadorDashboard>({
     path: '/ambassadors/dashboard',
@@ -258,11 +330,46 @@ function AmbassadorBody({
             <Overview data={data} onChanged={dashboard.retry} onNavigate={onNavigate} />
           ) : null}
           {section === 'links' ? <Links code={data.code} /> : null}
-          {section === 'earnings' ? <Earnings data={data} onChanged={dashboard.retry} /> : null}
+          {section === 'earnings' ? <Earnings data={data} onChanged={dashboard.retry} readOnly={readOnly} /> : null}
           {section === 'settings' ? <Settings data={data} onSaved={dashboard.retry} /> : null}
         </div>
       )}
     </DashboardResourceState>
+  )
+}
+
+type AmbassadorNotification = { id: string; title: string; createdAt: string; isRead: boolean }
+
+function LatestNotifications() {
+  const role = useBackendUser()?.role
+  const destination = `/${role === 'AMBASSADOR' ? 'ambassador' : role === 'MENTOR' ? 'mentor' : 'student'}/notifications`
+  const notifications = useBackendResource<AmbassadorNotification[]>({
+    path: '/notifications?pageSize=3',
+    initial: [],
+    isEmpty: (items) => items.length === 0,
+    select: pageItems<AmbassadorNotification>,
+    errorMessage: 'تعذّر تحميل آخر التنبيهات',
+  })
+  return (
+    <section className="amb-panel" aria-label="آخر التنبيهات">
+      <div className="amb-panel__head">
+        <h2><Bell size={17} aria-hidden /> آخر التنبيهات</h2>
+        <Link to={destination} className="amb-link-btn">كل الإشعارات</Link>
+      </div>
+      <DashboardResourceState state={notifications} emptyTitle="لا توجد تنبيهات حديثة" onRetry={notifications.retry}>
+        {(items) => (
+          <ul className="amb-notification-preview">
+            {items.map((item) => (
+              <li key={item.id}>
+                <strong>{item.title}</strong>
+                <time dateTime={item.createdAt}>{riyadhDate(item.createdAt)}</time>
+                {!item.isRead ? <Badge tone="warning">جديد</Badge> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </DashboardResourceState>
+    </section>
   )
 }
 
@@ -288,6 +395,11 @@ function Overview({
     isEmpty: () => false,
     errorMessage: 'تعذّر تحميل العمليات',
   })
+  const navigate = useNavigate()
+  const go = (target: AmbassadorSection) =>
+    onNavigate ? onNavigate(target) : navigate(`/ambassador/${target}`)
+  const discount = usePersonalDiscount()
+  const chats = useChatOverview()
   return (
     <>
       {!data.isActive ? (
@@ -295,11 +407,13 @@ function Overview({
           حساب السفير موقوف مؤقتاً: المشتريات الجديدة عبر رابطك لا تُحتسب حتى يُعاد تفعيله.
         </p>
       ) : null}
+      {chats.status === 'success' ? <ChatShortcuts overview={chats.data} onOpen={go} /> : null}
       <div className="amb-hero">
         <div className="amb-hero__share">
           <span className="amb-hero__label">
             <Link2 size={16} aria-hidden /> رابطك الخاص
           </span>
+          {data.isActive ? <Badge tone="success">عضوية نشطة</Badge> : null}
           <CopyField value={link} label="نسخ الرابط" />
           <div className="amb-hero__targets">
             {shareTargets(link).map((target) => (
@@ -384,6 +498,12 @@ function Overview({
       ) : null}
 
       <TierLadder tiers={data.tiers} sales={month.qualifiedSales} />
+
+      {discount.status === 'success' && discount.data.code ? (
+        <GiftCard discount={discount.data} compact onOpen={() => go('discount')} />
+      ) : null}
+
+      <LatestNotifications />
 
       <div className="amb-split">
         <section className="amb-panel" aria-label="أداؤك آخر ستة أشهر">
@@ -803,7 +923,7 @@ function CopyField({ value, label, compact }: { value: string; label: string; co
 
 // ───────────────────────────── العمولات ─────────────────────────────
 
-function Earnings({ data, onChanged }: { data: AmbassadorDashboard; onChanged: () => void }) {
+function Earnings({ data, onChanged, readOnly = false }: { data: AmbassadorDashboard; onChanged: () => void; readOnly?: boolean }) {
   const sales = useBackendResource<Sale[]>({
     path: '/ambassadors/sales',
     initial: [],
@@ -840,11 +960,11 @@ function Earnings({ data, onChanged }: { data: AmbassadorDashboard; onChanged: (
           <strong><SaudiRiyalAmount amount={data.balance.inFlight} /></strong>
         </div>
         <div className="is-primary">
-          <span>متاح للصرف</span>
+          <span>{readOnly ? 'الرصيد المتبقي' : 'متاح للصرف'}</span>
           <strong><SaudiRiyalAmount amount={data.balance.available} /></strong>
         </div>
       </div>
-      <PayoutCard data={data} onChanged={() => { onChanged(); payouts.retry() }} />
+      {!readOnly ? <PayoutCard data={data} onChanged={() => { onChanged(); payouts.retry() }} /> : null}
       <div className="amb-panel">
         <h2>العمولات الشهرية</h2>
         <DashboardResourceState state={earnings} emptyTitle="" onRetry={earnings.retry}>
@@ -924,7 +1044,7 @@ function Earnings({ data, onChanged }: { data: AmbassadorDashboard; onChanged: (
                 ) : null}
               </>
             ) : (
-              <p className="amb-muted">لا عمليات بعد — شارك رابطك لتبدأ.</p>
+              <p className="amb-muted">{readOnly ? 'لا توجد عمليات مسجّلة.' : 'لا عمليات بعد — شارك رابطك لتبدأ.'}</p>
             )
           }}
         </DashboardResourceState>
@@ -1064,18 +1184,33 @@ function Settings({ data, onSaved }: { data: AmbassadorDashboard; onSaved: () =>
 
 // ───────────────────────────── الانضمام ─────────────────────────────
 
-function JoinPanel({ me, onApplied }: { me: Me; onApplied: () => void }) {
+function JoinPanel({ me, section, onApplied }: { me: Me; section: AmbassadorSection; onApplied: () => void }) {
   const user = useBackendUser()
   const gate = useRegistrationGate(REGISTRATION_GATES.ambassador)
+  const [historyOpen, setHistoryOpen] = useState(false)
 
   if (me.suspended) {
     return (
-      <div className="amb-panel amb-status">
-        <h2>حساب السفير موقوف</h2>
-        <p>أُوقف حسابك في البرنامج مؤقتاً. تواصل مع الدعم لمعرفة التفاصيل.</p>
-        <a className="etra-btn etra-btn--secondary etra-btn--md" href={mailtoUrl('استفسار عن حساب السفير')}>
-          تواصل مع الدعم
-        </a>
+      <div className="amb-body">
+        <div className="amb-panel amb-status">
+          <h2>حساب السفير موقوف</h2>
+          <p>
+            أُوقفت عضويتك في البرنامج مؤقتاً: توقّف احتساب المشتريات الجديدة عبر رابطك، ومجتمع السفراء،
+            وخصمك الشخصي. سجلّك المالي محفوظ، ويمكنك مراسلة الإدارة أدناه لمعرفة التفاصيل.
+          </p>
+          <a className="amb-link-btn" href={mailtoUrl('استفسار عن حساب السفير')}>
+            أو راسل الدعم بالبريد
+          </a>
+        </div>
+        <AmbassadorContact suspended />
+        {section !== 'earnings' ? (
+          <section className="amb-panel" aria-label="السجل المالي للسفير">
+            <button className="amb-link-btn" type="button" aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}>
+              {historyOpen ? 'أخفِ سجل العمولات والصرف' : 'اعرض سجل العمولات والصرف'}
+            </button>
+          </section>
+        ) : null}
+        {section === 'earnings' || historyOpen ? <AmbassadorBody section="earnings" readOnly /> : null}
       </div>
     )
   }

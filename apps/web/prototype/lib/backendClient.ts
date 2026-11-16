@@ -344,6 +344,16 @@ async function backendWrite<T>(
 export async function logoutEverywhere(): Promise<void> {
   try {
     const token = readBackendAccessToken()
+    const subscription = await import('./pwa').then(({ browserPushSubscription }) => browserPushSubscription()).catch(() => null)
+    if (subscription) {
+      if (token) await fetch(`${API_URL}/notifications/browser-push/remove`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ endpoint: subscription.endpoint }),
+        signal: AbortSignal.timeout(1500),
+      }).catch(() => undefined)
+      await subscription.unsubscribe().catch(() => false)
+    }
     await fetch(`${API_URL}/auth/logout`, {
       method: 'POST',
       credentials: 'include',

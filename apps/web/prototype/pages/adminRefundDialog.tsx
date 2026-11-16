@@ -34,6 +34,8 @@ export type RefundContext = {
   daysSincePayment: number | null;
   outsideWindow: boolean;
   bootcampStarted: boolean;
+  claimedSeats?: number;
+  totalSeats?: number;
   progress: {
     progressPercent: number;
     lessonsCompleted: number;
@@ -126,7 +128,7 @@ export function RefundDialog({
   }, [paymentId]);
 
   const blocked = Boolean(
-    context && (context.outsideWindow || context.bootcampStarted),
+    context && (context.outsideWindow || context.bootcampStarted || context.claimedSeats),
   );
   // التجاوز بلا ملاحظة يرفضه الخادم؛ تعطيل الزرّ هنا يوفّر رحلة ذهاب وإياب
   // ليقرأ الأدمن ما تقوله الشاشة أصلاً.
@@ -200,7 +202,12 @@ export function RefundDialog({
 
           <section className="refund-dialog__section">
             <h3>أين وصل الطالب؟</h3>
-            {context.progress ? (
+            {context.totalSeats !== undefined ? (
+              <Metric
+                label="المقاعد المستلمة"
+                value={`${formatArNumber(context.claimedSeats ?? 0)} من ${formatArNumber(context.totalSeats)}`}
+              />
+            ) : context.progress ? (
               <div className="refund-dialog__metrics">
                 <Metric
                   label="مضى على الشراء"
@@ -253,6 +260,9 @@ export function RefundDialog({
                   ) : null}
                   {context.bootcampStarted ? (
                     <li>المعسكر انطلق فعلاً — المقعد حُجز وحُرم منه غيره.</li>
+                  ) : null}
+                  {context.claimedSeats ? (
+                    <li>استلم المستفيدون مقاعد من الطلب. الاسترداد يسحب الوصول الممنوح من هذه المقاعد.</li>
                   ) : null}
                 </ul>
                 {allowOverride ? (

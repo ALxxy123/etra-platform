@@ -81,7 +81,8 @@ export function AdminPlatformSettings() {
   const groups = useMemo(() => {
     const byGroup = new Map<string, AdminSetting[]>();
     for (const setting of settings) {
-      if (setting.group === "plans") continue;
+      // سياسة خصم السفراء تُحرَّر من صفحة البرنامج نفسها (بسجل تدقيق).
+      if (setting.group === "plans" || setting.group === "ambassadorPerks") continue;
       const list = byGroup.get(setting.group) ?? [];
       list.push(setting);
       byGroup.set(setting.group, list);

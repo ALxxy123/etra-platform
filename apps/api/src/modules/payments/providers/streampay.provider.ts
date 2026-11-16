@@ -604,7 +604,7 @@ export class StreamPayProvider implements IPaymentProvider {
    * المبيعات لا بعدد الأسعار.
    */
   private productKey(ref: PaymentProductRef, amount: number): string {
-    const kind = ref.kind === 'course' ? 'course' : 'sub';
+    const kind = ref.kind === 'bootcamp_seats' ? 'bootcamp-seats' : ref.kind === 'course' ? 'course' : 'sub';
     return `streampay:product:${kind}:${ref.id}:${amount}`;
   }
 
@@ -612,6 +612,7 @@ export class StreamPayProvider implements IPaymentProvider {
   private async legacyProductIds(
     ref: PaymentProductRef,
   ): Promise<Array<string | null>> {
+    if (ref.kind === 'bootcamp_seats') return [];
     return ref.kind === 'course'
       ? [await this.courseProductId(ref.id)]
       : [await this.settingProductId(`streampay:product:sub:${ref.id}`)];

@@ -57,6 +57,27 @@
   gap: 18px;
 }
 
+.amb-notification-preview {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.amb-notification-preview li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-block: 9px;
+  border-block-start: 1px solid var(--amb-line);
+  overflow-wrap: anywhere;
+}
+
+.amb-notification-preview time {
+  color: var(--amb-muted);
+  font-size: .82rem;
+}
+
 .amb-tabs {
   display: flex;
   width: fit-content;

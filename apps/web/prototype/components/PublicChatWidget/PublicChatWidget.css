@@ -17,6 +17,16 @@
   pointer-events: auto;
 }
 
+.public-layout--dash:has(.amb-performance) > .public-chat {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .public-layout--dash:has(.amb-chat, .aad) > .public-chat {
+    display: none;
+  }
+}
+
 .public-chat__fab {
   width: 56px;
   height: 56px;

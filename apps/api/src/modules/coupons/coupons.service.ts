@@ -4,8 +4,9 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
-import type { Coupon, Prisma } from '@prisma/client';
+import type { Coupon, Payment, Prisma } from '@prisma/client';
 import type {
   CreateCouponInput,
   ListCouponsQuery,
@@ -15,9 +16,13 @@ import type {
 } from '@etra/validators';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { PricingService } from '../settings/pricing.service';
+import { SettingsService } from '../settings/settings.service';
+import { ACTIVE_MEMBERSHIP } from '../ambassadors/ambassador-membership';
+import { PERSONAL_DISCOUNT_REJECTIONS } from '../ambassadors/ambassador-discount';
 import {
   COUPON_REJECTION_MESSAGES,
   computeDiscount,
+  computePersonalDiscount,
   findRejection,
   type DiscountableCoupon,
   type PurchaseContext,
@@ -47,7 +52,70 @@ export class CouponsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly pricing: PricingService,
+    @Optional() private readonly settings?: SettingsService,
   ) {}
+
+  // ─────────────────────── كوبون السفير الشخصي ───────────────────────
+
+  private async personalPolicy(): Promise<{ enabled: boolean; combineWithStudent: boolean }> {
+    const all = this.settings ? await this.settings.getAll() : null;
+    return {
+      enabled: all ? all['ambassadorPerks.personalDiscountEnabled'] : true,
+      combineWithStudent: all
+        ? all['ambassadorPerks.personalDiscountCombineWithStudent']
+        : false,
+    };
+  }
+
+  /**
+   * سبب رفض الكوبون الشخصي لهذا المشتري، أو `null`. **الفحص هنا في الخادم
+   * وعند كل مسار**: المعاينة، إنشاء الدفعة، وإعادة استعمال حجز قائم — فلا
+   * قيمة يرسلها المتصفّح تمنح الخصم لغير صاحبه.
+   *
+   * - الكود لصاحبه وحده (`ownerUserId` من الجلسة لا من الطلب).
+   * - العضوية نشطة الآن: إيقاف السفير يوقف الكود فوراً، وإعادته تعيده.
+   */
+  private async personalRejection(
+    coupon: Coupon,
+    userId: string,
+    db: Prisma.TransactionClient,
+  ): Promise<keyof typeof PERSONAL_DISCOUNT_REJECTIONS | null> {
+    if (coupon.kind !== 'AMBASSADOR_PERSONAL') return null;
+    if ((await this.personalPolicy()).enabled === false) return 'PROGRAM_DISABLED';
+    if (!coupon.ownerUserId || coupon.ownerUserId !== userId) return 'NOT_OWNER';
+    const member = await db.ambassadorProfile.findFirst({
+      where: { AND: [ACTIVE_MEMBERSHIP, { userId }] },
+      select: { id: true },
+    });
+    return member ? null : 'MEMBERSHIP_INACTIVE';
+  }
+
+  /** محاولة استعمال كود سفير من غير صاحبه — تُحفظ لمراجعة الإدارة. */
+  private async recordUnauthorizedAttempt(coupon: Coupon, userId: string) {
+    try {
+      // خارج معاملة الشراء عمداً: الرفض يُلغي المعاملة، والسجل يجب أن يبقى.
+      await this.prisma.ambassadorAuditEvent.create({
+        data: {
+          action: 'discount.unauthorized_attempt',
+          actorId: userId,
+          targetUserId: coupon.ownerUserId,
+          entityType: 'coupon',
+          entityId: coupon.id,
+          metadata: { code: coupon.code },
+        },
+      });
+    } catch (error) {
+      this.logger.error(`تعذّر حفظ محاولة استعمال كود سفير: ${String(error)}`);
+    }
+  }
+
+  private async discountFor(coupon: Coupon, context: PurchaseContext): Promise<number> {
+    if (coupon.kind !== 'AMBASSADOR_PERSONAL') {
+      return computeDiscount(toDiscountable(coupon), context.amount);
+    }
+    const { combineWithStudent } = await this.personalPolicy();
+    return computePersonalDiscount(toDiscountable(coupon), context, combineWithStudent);
+  }
 
   // ─────────────────────────── التطبيق على الشراء ───────────────────────────
 
@@ -67,8 +135,8 @@ export class CouponsService {
     // الباقي. المعاينة التي تحسب على أساس آخر تَعِد العميل بسعر لا يُحاسَب به.
     const cut = studentCut(listPrice, studentPct);
     const context: PurchaseContext = input.courseId
-      ? { kind: 'course', courseId: input.courseId, amount: cut.afterStudent }
-      : { kind: 'subscription', amount: cut.afterStudent };
+      ? { kind: 'course', courseId: input.courseId, amount: cut.afterStudent, listAmount: cut.listPrice }
+      : { kind: 'subscription', amount: cut.afterStudent, listAmount: cut.listPrice };
 
     const { coupon, discount } = await this.resolveForPurchase(
       input.code,
@@ -104,6 +172,12 @@ export class CouponsService {
       where: { code: code.trim().toUpperCase() },
     });
     if (!coupon) throw new NotFoundException('رمز الكوبون غير صحيح');
+
+    const personal = await this.personalRejection(coupon, userId, db);
+    if (personal) {
+      if (personal === 'NOT_OWNER') await this.recordUnauthorizedAttempt(coupon, userId);
+      throw new BadRequestException(PERSONAL_DISCOUNT_REJECTIONS[personal]);
+    }
 
     // A checkout remains a reservation while its provider link can be paid.
     // PAID without a redemption also holds quota during settlement retries.
@@ -160,7 +234,7 @@ export class CouponsService {
     // الكوبون** لا عن المبلغ المستحق. إرجاع مبلغ نهائي من هنا كان يعني رقمين
     // نهائيين — واحداً هنا وآخر في `finalize` — ومن يقرأ الخطأ منهما يعرض
     // للعميل سعراً لا يُحاسَب به.
-    const discount = computeDiscount(toDiscountable(coupon), context.amount);
+    const discount = await this.discountFor(coupon, context);
     return { coupon, discount };
   }
 
@@ -207,18 +281,43 @@ export class CouponsService {
     couponId: string | null,
     context: PurchaseContext,
     db: Prisma.TransactionClient = this.prisma,
+    userId?: string,
   ): Promise<number | null> {
     if (!code) return couponId === null ? 0 : null;
     const coupon = await db.coupon.findUnique({
       where: { code: code.trim().toUpperCase() },
     });
     if (!coupon || coupon.id !== couponId) return null;
+    return this.reservedDiscount(coupon, context, db, userId);
+  }
+
+  /** Existing personal links keep their quoted terms only while still eligible. */
+  async canResumePersonalDiscount(payment: Pick<Payment, 'couponId' | 'courseId' | 'userId' | 'originalAmount' | 'studentDiscountAmount' | 'discountAmount'>): Promise<boolean> {
+    if (!payment.couponId) return true;
+    const coupon = await this.prisma.coupon.findUnique({ where: { id: payment.couponId } });
+    if (coupon?.kind !== 'AMBASSADOR_PERSONAL') return true;
+    if (!payment.courseId || payment.originalAmount === null || payment.discountAmount === null) return false;
+    const listAmount = Number(payment.originalAmount);
+    const discount = await this.reservedDiscount(coupon, {
+      kind: 'course', courseId: payment.courseId, listAmount,
+      amount: listAmount - Number(payment.studentDiscountAmount ?? 0),
+    }, this.prisma, payment.userId);
+    return discount !== null && Math.abs(discount - Number(payment.discountAmount)) < 0.005;
+  }
+
+  private async reservedDiscount(coupon: Coupon, context: PurchaseContext, db: Prisma.TransactionClient, userId?: string) {
+    // A personal ambassador code is re-checked on reuse too: a membership
+    // suspended after the first attempt must not keep its discount alive.
+    // Without a buyer the reservation cannot be proven to be the owner's.
+    if (coupon.kind === 'AMBASSADOR_PERSONAL') {
+      if (!userId || (await this.personalRejection(coupon, userId, db))) return null;
+    }
     const rejection = findRejection(
       { ...toDiscountable(coupon), maxRedemptions: null, maxPerUser: Number.MAX_SAFE_INTEGER },
       context,
       0,
     );
-    return rejection ? null : computeDiscount(toDiscountable(coupon), context.amount);
+    return rejection ? null : this.discountFor(coupon, context);
   }
 
   /**
@@ -331,6 +430,7 @@ export class CouponsService {
   async update(id: string, input: UpdateCouponInput): Promise<Coupon> {
     const current = await this.prisma.coupon.findUnique({ where: { id } });
     if (!current) throw new NotFoundException('الكوبون غير موجود');
+    assertNotPersonal(current);
 
     // القواعد المركّبة (نطاق/تواريخ) تُفحص على الحالة بعد الدمج لا على الحقول
     // المرسلة وحدها، وإلا مرّر تحديث جزئي كوبوناً غير متّسق.
@@ -367,9 +467,10 @@ export class CouponsService {
   async remove(id: string): Promise<{ deleted: boolean; deactivated: boolean }> {
     const coupon = await this.prisma.coupon.findUnique({
       where: { id },
-      select: { id: true, redemptionCount: true },
+      select: { id: true, redemptionCount: true, kind: true },
     });
     if (!coupon) throw new NotFoundException('الكوبون غير موجود');
+    assertNotPersonal(coupon);
 
     if (coupon.redemptionCount > 0) {
       await this.prisma.coupon.update({
@@ -385,6 +486,8 @@ export class CouponsService {
 
   async listForAdmin(query: ListCouponsQuery) {
     const where: Prisma.CouponWhereInput = {
+      // أكواد السفراء الشخصية لها شاشتها في «برنامج السفراء» — لا تُغرق هذه القائمة.
+      kind: 'GENERAL',
       ...(query.isActive === undefined ? {} : { isActive: query.isActive }),
       ...(query.search
         ? {
@@ -458,6 +561,18 @@ function toDiscountable(coupon: Coupon): DiscountableCoupon {
     expiresAt: coupon.expiresAt,
     isActive: coupon.isActive,
   };
+}
+
+/**
+ * كود السفير الشخصي لا يُعدَّل ولا يُحذف من محرّر الكوبونات العام: نسبته
+ * وأهليته تتغيّران من «برنامج السفراء» وحده حيث يُكتب سجل التدقيق.
+ */
+function assertNotPersonal(coupon: { kind?: string | null }): void {
+  if (coupon.kind === 'AMBASSADOR_PERSONAL') {
+    throw new BadRequestException(
+      'هذا كود سفير شخصي — يُدار من «برنامج السفراء ← خصم السفراء» ليُسجَّل التغيير',
+    );
+  }
 }
 
 function isUniqueViolation(error: unknown): boolean {

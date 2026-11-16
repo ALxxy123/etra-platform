@@ -6,7 +6,10 @@ import { Button } from '../components/Button/Button'
 import {
   YouTubeVideo,
   type PlaybackClock,
+  type PlaybackSeek,
 } from '../components/YouTubeVideo/YouTubeVideo'
+import { LessonVideoNotes } from '../components/LessonVideoNotes/LessonVideoNotes'
+import { LessonTutor } from '../components/LessonTutor/LessonTutor'
 import { lessonVideoSource } from '@etra/validators'
 import { BunnyVideo } from '../components/BunnyVideo'
 import { EtraVideoPlayer, type PlaybackSession } from '../components/EtraVideoPlayer/EtraVideoPlayer'
@@ -507,10 +510,12 @@ function LessonMedia({
   lesson,
   videoRef,
   clockRef,
+  seekRef,
 }: {
   lesson: CourseLesson
   videoRef: React.MutableRefObject<HTMLVideoElement | null>
   clockRef: React.MutableRefObject<PlaybackClock | null>
+  seekRef: PlaybackSeek
 }) {
   const playback = useAsync(
     () =>
@@ -562,6 +567,7 @@ function LessonMedia({
           }
           title={lesson.title}
           clockRef={clockRef}
+          seekRef={seekRef}
           resumeKey={lesson.id}
         />
       </div>
@@ -578,7 +584,7 @@ function LessonMedia({
     if (playback.data?.url) {
       return (
         <div className="learn-video-wrapper">
-          <BunnyVideo url={playback.data.url} title={lesson.title} clockRef={clockRef} />
+          <BunnyVideo url={playback.data.url} title={lesson.title} clockRef={clockRef} seekRef={seekRef} />
         </div>
       )
     }
@@ -592,7 +598,7 @@ function LessonMedia({
    */
   if (source?.kind === 'youtube') {
     return (
-      <YouTubeVideo videoId={source.videoId} title={lesson.title} clockRef={clockRef} />
+      <YouTubeVideo videoId={source.videoId} title={lesson.title} clockRef={clockRef} seekRef={seekRef} />
     )
   }
 
@@ -675,6 +681,31 @@ function StudentLessonContent({
     lesson,
     savedProgress?.watchedSeconds ?? 0,
   )
+  const seekRef = useRef<((at: number) => void) | null>(null)
+  const playerPanelRef = useRef<HTMLElement>(null)
+
+  function readVideoTime() {
+    const video = videoRef.current
+    if (video && video.readyState >= HTMLMediaElement.HAVE_METADATA) return video.currentTime
+    return seekRef.current ? clockRef.current?.currentTime ?? null : null
+  }
+
+  function seekVideo(at: number) {
+    const video = videoRef.current
+    try {
+      if (video && video.readyState >= HTMLMediaElement.HAVE_METADATA) {
+        video.currentTime = Math.min(at, video.duration || at)
+      } else if (seekRef.current) {
+        seekRef.current(at)
+      } else {
+        return false
+      }
+      playerPanelRef.current?.scrollIntoView({ block: 'start' })
+      return true
+    } catch {
+      return false
+    }
+  }
 
   /*
    * فتحُ درسٍ ليس تقدّماً: `lesson_progress` لا يُنشأ صفّه إلا بأول حفظ، فدرسٌ
@@ -864,12 +895,18 @@ function StudentLessonContent({
           ))}
         </aside>
 
-        <article className="student-panel student-player-panel">
-          <LessonMedia key={lesson.id} lesson={lesson} videoRef={videoRef} clockRef={clockRef} />
+        <article ref={playerPanelRef} className="student-panel student-player-panel">
+          <LessonMedia key={lesson.id} lesson={lesson} videoRef={videoRef} clockRef={clockRef} seekRef={seekRef} />
+
+          {!preview && lesson.type === 'VIDEO' && (lesson.videoUploadId || lesson.bunnyVideoId || lessonVideoSource(lesson.videoUrl)) ? (
+            <LessonVideoNotes lessonId={lesson.id} readTime={readVideoTime} seek={seekVideo} />
+          ) : null}
 
           {lesson.description ? (
             <p className="learn-lesson__desc">{lesson.description}</p>
           ) : null}
+
+          {!preview ? <LessonTutor lessonId={lesson.id} /> : null}
 
           {lesson.durationSeconds > 0 ? (
             <div className="learn-watch-meter">

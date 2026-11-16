@@ -251,8 +251,8 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/student/certificates",
     role: "STUDENT",
     source: "apps/web/prototype/pages/studentScreens.tsx",
-    reads: ["/certificates/mine"],
-    writes: ["/certificates/feedback"],
+    reads: ["/certificates/mine", "/certificates/reviews/mine"],
+    writes: ["/certificates/feedback", "/certificates/reviews/:enrollmentId"],
   },
   /*
    * الشروط تنصّ أن الفاتورة «تجدها في حسابك»، و`/invoices/mine` كان بلا
@@ -1160,7 +1160,7 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     role: "ADMIN",
     source: "apps/web/prototype/pages/adminBootcampFeedback.tsx",
     reads: ["/certificates/admin/feedback"],
-    writes: [],
+    writes: ["/certificates/admin/feedback/:id/review"],
   },
   {
     route: "/admin/bootcamps/performance",

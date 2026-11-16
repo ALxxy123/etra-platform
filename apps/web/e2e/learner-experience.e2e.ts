@@ -24,6 +24,7 @@ test('الترشيح يتبع الإجابات الحالية والمنهج ي�
   // الوحدة الأولى مفتوحة افتراضياً: الزائر يرى دروسها بلا نقرة، والنقر يطويها.
   await expect(page.getByText('أساسيات الويب', { exact: true })).toBeVisible()
   await expect(page.getByText('بناء الصفحة الأولى', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: /افتح المعاينة|معاينة مجانية/ })).toHaveCount(0)
   const mobileAction = page.locator('.bootcamp-detail__mobile-bar')
   const support = page.getByRole('button', { name: 'فتح نافذة الدعم' })
   if (await mobileAction.isVisible() && await support.isVisible()) {
@@ -32,6 +33,43 @@ test('الترشيح يتبع الإجابات الحالية والمنهج ي�
     expect(chat!.y + chat!.height).toBeLessThanOrEqual(bar!.y)
   }
   await expectNoHorizontalOverflow(page)
+})
+
+test('الزائر يفتح المعاينة المجانية حتى عندما تكون وحدتها مطوية', async ({ page, context }) => {
+  const camp = bootcampFixture()
+  const title = 'مقدمة في الذكاء الاصطناعي'
+  const body = 'تعرّف على أساسيات وكلاء الذكاء الاصطناعي.'
+  await mockApi(context, ({ path }) => {
+    if (path === '/courses/bootcamps/web-bootcamp') return {
+      ...camp,
+      curriculum: [
+        { id: 'intro', title: 'الوحدة الأولى', lessons: [{ id: 'private', title: 'البدء', durationSeconds: 300 }] },
+        { id: 'agents', title: 'وكلاء الذكاء الاصطناعي', lessons: [{ id: 'sample', title, durationSeconds: 1200, isPreview: true }] },
+      ],
+    }
+    if (path === '/lesson-previews/sample') return {
+      lesson: { id: 'sample', title, type: 'TEXT', durationSeconds: 1200, content: body, description: null },
+      course: { slug: camp.course.slug, title: camp.course.title },
+      video: null,
+      videoUrl: null,
+    }
+    return undefined
+  })
+
+  await page.goto('/bootcamps/web-bootcamp')
+  const curriculum = page.getByRole('region', { name: 'منهج المعسكر' })
+  const featured = curriculum.getByRole('link', { name: `افتح المعاينة: ${title}` })
+  const unitPreview = curriculum.getByRole('link', { name: `معاينة مجانية: ${title}` })
+  await expect(featured).toBeVisible()
+  await expect(curriculum.getByText('جرّب الدرس بدون تسجيل')).toBeVisible()
+  await expect(unitPreview).toBeHidden()
+  await curriculum.getByText('وكلاء الذكاء الاصطناعي', { exact: true }).click()
+  await expect(unitPreview).toBeVisible()
+  await expectNoHorizontalOverflow(page)
+  await featured.click()
+  await expect(page).toHaveURL(/\/bootcamps\/web-bootcamp\/preview\/sample$/)
+  await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible()
+  await expect(page.getByText(body, { exact: true })).toBeVisible()
 })
 
 test('الرابط لا يثبت الدفع والخادم يحدد المعسكر المشترى', async ({ page, context }) => {

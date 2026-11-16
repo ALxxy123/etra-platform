@@ -29,6 +29,8 @@ export type RoomApi = {
   status(): Promise<RoomStatus>;
   token(): Promise<RoomCredentials>;
   start(): Promise<RoomStatus>;
+  startWithRecording?(): Promise<RoomStatus>;
+  recordingPart?(id: string): Promise<{ url: string }>;
   end(): Promise<RoomStatus>;
   chat(): Promise<ChatState>;
   post(body: string, kind: ChatMessage["kind"]): Promise<ChatMessage>;
@@ -72,7 +74,12 @@ function authed(base: string): Omit<RoomApi, "kind" | "guest" | "start" | "end">
 }
 
 export function classroomApi(sessionId: string): RoomApi {
-  return { kind: "CLASSROOM", guest: false, ...authed(`/live-classroom/${sessionId}`) };
+  const base = `/live-classroom/${sessionId}`;
+  return {
+    kind: "CLASSROOM", guest: false, ...authed(base),
+    startWithRecording: () => backendPost<RoomStatus>(`${base}/start-with-recording`, {}),
+    recordingPart: (id) => backendGet<{ url: string }>(`${base}/recordings/${encodeURIComponent(id)}`),
+  };
 }
 
 export function meetingApi(meetingId: string): RoomApi {

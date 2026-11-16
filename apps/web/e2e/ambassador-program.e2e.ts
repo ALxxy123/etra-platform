@@ -419,7 +419,7 @@ test("admin runs the program from one screen: summary, filters, export and confi
   await kpis.getByRole("button", { name: /سفراء نشطون/ }).click();
   await page.getByLabel("حالة السفير").selectOption("suspended");
   await expect(page.getByRole("status").filter({ hasText: "سفير" })).toContainText("١");
-  await expect(page.getByRole("cell", { name: /خالد العتيبي/ })).toBeVisible();
+  await expect(page.getByRole("cell", { name: /^خالد العتيبي/ })).toBeVisible();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "تصدير" }).click();
   expect((await download).suggestedFilename()).toMatch(/^etra-ambassadors-/);

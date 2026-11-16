@@ -53,7 +53,10 @@ function service() {
       groupBy: vi.fn().mockResolvedValue([]),
       findFirst: vi.fn().mockResolvedValue(null),
     },
-    bootcampFeedback: { findMany: vi.fn().mockResolvedValue([]) },
+    bootcampFeedback: {
+      findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(0),
+    },
   };
   // إشعار المديرين لا يخصّ هذه الاختبارات (خصوصية الحقول العامة)، لكن الخدمة
   // تعتمده لتنبيه تجاوز السعة عند التسوية.
@@ -598,6 +601,66 @@ describe('BootcampsService.getBySlug — تقييم الخرّيجين العا�
       where: { courseId: expect.any(String) },
       select: { overallRating: true, hadIssues: true, skillsImpact: true },
     });
+  });
+
+  it('ينشر الآراء المعتمدة وحدها، بالاسم الأول، ولا يختار حقول الاستبيان الخاصة', async () => {
+    const { prisma, bootcamps } = service();
+    const consentAt = new Date('2026-11-10T09:00:00Z');
+    prisma.bootcampFeedback.findMany.mockImplementation(
+      async (args: { where: { publicReviewStatus?: string } }) =>
+        args.where.publicReviewStatus === 'APPROVED'
+          ? [
+              {
+                id: 'fb-1',
+                overallRating: 5,
+                publicReview: 'معسكر عملي غيّر طريقتي في بناء المشاريع.',
+                publicReviewConsentAt: consentAt,
+                createdAt: new Date('2026-11-01T09:00:00Z'),
+                student: { fullName: 'سارة أحمد العتيبي' },
+              },
+            ]
+          : [],
+    );
+    prisma.bootcampFeedback.count.mockResolvedValue(1);
+
+    const view = await bootcamps.getBySlug('product-bootcamp');
+
+    expect(view.reviews).toEqual([
+      {
+        id: 'fb-1',
+        name: 'سارة',
+        rating: 5,
+        text: 'معسكر عملي غيّر طريقتي في بناء المشاريع.',
+        writtenAt: consentAt,
+      },
+    ]);
+    expect(view.reviewsTotal).toBe(1);
+    // الرأي المنشور لا يفتح التقييم المجمَّع: ذاك له حدّه.
+    expect(view.rating).toBeNull();
+
+    const approved = {
+      courseId: expect.any(String),
+      publicReviewStatus: 'APPROVED',
+      publicReview: { not: null },
+      enrollment: { deletedAt: null },
+    };
+    const reviewsQuery = prisma.bootcampFeedback.findMany.mock.calls
+      .map(([args]) => args as { where: Record<string, unknown>; select: Record<string, unknown>; take?: number })
+      .find((args) => args.where.publicReviewStatus === 'APPROVED');
+    expect(reviewsQuery).toBeDefined();
+    if (!reviewsQuery) throw new Error('Expected a dedicated published reviews query');
+    expect(reviewsQuery.where).toEqual(approved);
+    expect(reviewsQuery.take).toBe(12);
+    expect(Object.keys(reviewsQuery.select).sort()).toEqual([
+      'createdAt',
+      'id',
+      'overallRating',
+      'publicReview',
+      'publicReviewConsentAt',
+      'student',
+    ]);
+    expect(reviewsQuery.select.student).toEqual({ select: { fullName: true } });
+    expect(prisma.bootcampFeedback.count).toHaveBeenCalledWith({ where: approved });
   });
 
   it('لا يعرض تقييماً قبل بلوغ حدّ الردود', async () => {

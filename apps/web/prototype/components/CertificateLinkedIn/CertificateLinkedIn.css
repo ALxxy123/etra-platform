@@ -1,0 +1,44 @@
+.certificate-linkedin__intro {
+  margin: 0 0 16px;
+  color: var(--color-text-muted, #60566d);
+}
+
+.certificate-linkedin__fields {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.certificate-linkedin__fields > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 12px;
+  border: 1px solid #e7dff2;
+  border-radius: 10px;
+  background: #faf7fd;
+}
+
+.certificate-linkedin__fields dt {
+  font-size: .8rem;
+  color: var(--color-text-muted, #60566d);
+}
+
+.certificate-linkedin__fields dd {
+  grid-area: 2 / 1;
+  margin: 0;
+  font-size: .9rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.certificate-linkedin__fields button {
+  grid-area: 1 / 2 / 3 / 3;
+}
+
+.certificate-linkedin__status {
+  min-block-size: 1.5em;
+  margin: 8px 0 0;
+  font-size: .85rem;
+}

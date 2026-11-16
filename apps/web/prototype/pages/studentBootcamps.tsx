@@ -13,7 +13,8 @@ import { BootcampRoadmap } from "../components/BootcampRoadmap/BootcampRoadmap";
 import { DiscordLiveAccess } from "../components/DiscordLiveAccess/DiscordLiveAccess";
 import { QuizWorkCard } from "../components/StudentWorkCards/StudentWorkCards";
 import type { MyQuiz } from "../lib/studentWork";
-import { backendGet } from "../lib/backendClient";
+import { backendErrorMessage, backendGet } from "../lib/backendClient";
+import { Button } from "../components/Button/Button";
 import { bootcampCover } from "../lib/bootcampMedia";
 import {
   bootcampBadge,
@@ -849,6 +850,49 @@ function CertificatePathCard({
   );
 }
 
+function AutomaticReplay({ sessionId }: { sessionId: string }) {
+  const [parts, setParts] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const path = `/live-classroom/${sessionId}/recordings`;
+  async function open(part?: string) {
+    setBusy(true);
+    setError("");
+    try {
+      let id = part;
+      if (!id) {
+        const result = await backendGet<{ parts: string[] }>(path);
+        if (result.parts.length !== 1) {
+          setParts(result.parts);
+          return;
+        }
+        id = result.parts[0];
+      }
+      const { url } = await backendGet<{ url: string }>(`${path}/${encodeURIComponent(id!)}`);
+      if (new URL(url).protocol !== "https:") throw new Error("Invalid recording URL");
+      window.location.assign(url);
+    } catch (failure) {
+      setError(backendErrorMessage(failure, "تعذّر فتح التسجيل. حاول مجدداً."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="student-bootcamp__replay-parts">
+      {parts?.length ? parts.map((id, index) => (
+        <Button key={id} variant="secondary" size="sm" disabled={busy} onClick={() => void open(id)}>
+          شاهد الجزء {formatArNumber(index + 1)}
+        </Button>
+      )) : (
+        <Button variant="secondary" size="sm" disabled={busy} onClick={() => void open()}>
+          {busy ? "جارٍ فتح التسجيل…" : parts ? "تحقّق من التسجيل مجددًا" : "شاهد تسجيل الفصل"}
+        </Button>
+      )}
+      {error ? <span role="alert">{error}</span> : null}
+    </div>
+  );
+}
+
 function ReplayLibrary({ replays }: { replays: BootcampSession[] }) {
   return (
     <section className="student-bootcamp__replays" id="recordings">
@@ -864,14 +908,14 @@ function ReplayLibrary({ replays }: { replays: BootcampSession[] }) {
                 <Badge tone="warning">لم يُسجَّل حضورك</Badge>
               ) : null}
             </div>
-            <a
+            {session.hasAutoRecording ? <AutomaticReplay sessionId={session.id} /> : <a
               className="etra-btn etra-btn--secondary etra-btn--sm"
               href={safeExternalUrl(session.recordingUrl) ?? undefined}
               target="_blank"
               rel="noreferrer noopener"
             >
               شاهد التسجيل
-            </a>
+            </a>}
           </li>
         ))}
       </ul>

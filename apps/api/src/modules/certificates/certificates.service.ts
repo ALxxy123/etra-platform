@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -25,7 +26,12 @@ import {
   type CertificateDocumentData,
 } from './certificate-document';
 import { renderCertificatePdf } from './certificate-pdf';
-import { bootcampFeedbackSchema } from '@etra/validators';
+import {
+  bootcampFeedbackSchema,
+  bootcampReviewDecisionSchema,
+  bootcampReviewSchema,
+  type BootcampReviewStatus,
+} from '@etra/validators';
 import { summarizeBootcampFeedback } from './bootcamp-feedback';
 import {
   CertificateDisabledError,
@@ -1070,6 +1076,14 @@ export class CertificatesService {
           improvementSuggestions: input.improvementSuggestions,
           skillsImpact: input.skillsImpact,
           etraSuggestions: input.etraSuggestions,
+          // الرأي العام اختياري، ولا يُحفظ إلا مع موافقة صريحة (يفرضها المخطط).
+          ...(input.publicReview && input.publishConsent
+            ? {
+                publicReview: input.publicReview,
+                publicReviewStatus: 'PENDING' as const,
+                publicReviewConsentAt: new Date(),
+              }
+            : {}),
         },
         select: { createdAt: true },
       });
@@ -1106,13 +1120,21 @@ export class CertificatesService {
       );
   }
 
-  /** ردود الاستبيان للأدمن: أحدث ٢٠٠ مع ملخّص محسوب على كل ردود النطاق. */
-  async listFeedbackForAdmin(courseId?: string) {
+  /**
+   * ردود الاستبيان للأدمن: أحدث ٢٠٠ مع ملخّص محسوب على كل ردود النطاق.
+   *
+   * `review` يضيّق القائمة وحدها (لا الملخّص) إلى حالة رأي النشر، فطابور
+   * الاعتماد لا يضيع خلف ٢٠٠ ردّ أحدث منه. و`pendingReviews` عدّاد الطابور
+   * في النطاق كله.
+   */
+  async listFeedbackForAdmin(courseId?: string, review?: BootcampReviewStatus) {
     const where = courseId ? { courseId } : {};
-    const [responses, all] = await Promise.all([
+    const [responses, all, pendingReviews] = await Promise.all([
       this.prisma.bootcampFeedback.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
+        where: review ? { ...where, publicReviewStatus: review } : where,
+        orderBy: review
+          ? [{ publicReviewConsentAt: 'desc' }, { createdAt: 'desc' }]
+          : { createdAt: 'desc' },
         take: 200,
         include: {
           course: { select: { id: true, title: true } },
@@ -1123,8 +1145,127 @@ export class CertificatesService {
         where,
         select: { overallRating: true, hadIssues: true, skillsImpact: true },
       }),
+      this.prisma.bootcampFeedback.count({
+        where: { ...where, publicReviewStatus: 'PENDING' },
+      }),
     ]);
-    return { summary: summarizeBootcampFeedback(all), responses };
+    return { summary: summarizeBootcampFeedback(all), pendingReviews, responses };
+  }
+
+  /**
+   * آراء الطالب العامة: صفّ لكل معسكر أجاب عن استبيانه، كتب رأياً أم لا.
+   * منه تعرف الواجهة أين تعرض «اكتب رأيك» وأين تعرض حالته.
+   */
+  async listMyReviews(studentId: string) {
+    const rows = await this.prisma.bootcampFeedback.findMany({
+      where: { studentId, enrollment: { deletedAt: null } },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        enrollmentId: true,
+        overallRating: true,
+        publicReview: true,
+        publicReviewStatus: true,
+        course: { select: { title: true, slug: true } },
+      },
+    });
+    return rows.map((row) => ({
+      enrollmentId: row.enrollmentId,
+      courseTitle: row.course.title,
+      courseSlug: row.course.slug,
+      overallRating: row.overallRating,
+      text: row.publicReview,
+      status: row.publicReviewStatus,
+    }));
+  }
+
+  /**
+   * كتابة الرأي العام أو تعديله. كل تعديل يعيده إلى `PENDING`: ما اعتمده
+   * الأدمن نصٌّ بعينه، فلا يُنشر نصّ جديد تحت موافقة قديمة.
+   *
+   * إعادة إرسال النص نفسه لا تغيّر شيئاً — فلا يسحب نقرٌ مكرّر رأياً منشوراً
+   * إلى الطابور.
+   */
+  async saveMyReview(studentId: string, enrollmentId: string, raw: unknown) {
+    const input = bootcampReviewSchema.parse(raw);
+    const feedback = await this.prisma.bootcampFeedback.findFirst({
+      where: { enrollmentId, studentId, enrollment: { deletedAt: null } },
+      select: { id: true, publicReview: true, publicReviewStatus: true },
+    });
+    if (!feedback)
+      throw new NotFoundException('أجب عن استبيان ختام المعسكر أولاً');
+    if (feedback.publicReview === input.text && feedback.publicReviewStatus)
+      return { text: feedback.publicReview, status: feedback.publicReviewStatus };
+    const saved = await this.prisma.bootcampFeedback.update({
+      where: { id: feedback.id },
+      data: {
+        publicReview: input.text,
+        publicReviewStatus: 'PENDING',
+        publicReviewConsentAt: new Date(),
+        publicReviewDecidedAt: null,
+        publicReviewDecidedById: null,
+      },
+      select: { publicReview: true, publicReviewStatus: true },
+    });
+    return { text: saved.publicReview, status: saved.publicReviewStatus };
+  }
+
+  /** سحب الموافقة: يُحذف النص نفسه لا يُخفى، ويختفي من الصفحة العامة فوراً. */
+  async withdrawMyReview(studentId: string, enrollmentId: string) {
+    const result = await this.prisma.bootcampFeedback.updateMany({
+      where: { enrollmentId, studentId },
+      data: {
+        publicReview: null,
+        publicReviewStatus: null,
+        publicReviewConsentAt: null,
+        publicReviewDecidedAt: null,
+        publicReviewDecidedById: null,
+      },
+    });
+    if (result.count === 0) throw new NotFoundException('لا رأي لهذا المعسكر');
+    return { text: null, status: null };
+  }
+
+  /**
+   * قرار الأدمن في رأي معدّ للنشر: اعتماد أو رفض، ويُعكس في أي وقت.
+   *
+   * الشرط في `where` نفسه لا في فحص سابق: رأيٌ عدّله صاحبه أو سحبه بين فتح
+   * الأدمن للصفحة ونقره لا يُعتمد — `reviewedText` هو النص الذي رآه الأدمن.
+   */
+  async decideReview(feedbackId: string, raw: unknown, adminId: string) {
+    const { decision, reviewedText } = bootcampReviewDecisionSchema.parse(raw);
+    const result = await this.prisma.bootcampFeedback.updateMany({
+      where: { id: feedbackId, publicReview: reviewedText },
+      data: {
+        publicReviewStatus: decision,
+        publicReviewDecidedAt: new Date(),
+        publicReviewDecidedById: adminId,
+      },
+    });
+    if (result.count === 0)
+      throw new ConflictException(
+        'تغيّر الرأي أو سُحب بعد عرضه. حدّث الصفحة وراجعه من جديد.',
+      );
+    const feedback = await this.prisma.bootcampFeedback.findUnique({
+      where: { id: feedbackId },
+      select: {
+        studentId: true,
+        course: { select: { title: true, slug: true } },
+      },
+    });
+    if (decision === 'APPROVED' && feedback) {
+      try {
+        await this.notifications.create({
+          userId: feedback.studentId,
+          type: 'SYSTEM',
+          title: 'نُشر رأيك في المعسكر',
+          message: `شكراً لمشاركتك! رأيك في "${feedback.course.title}" يظهر الآن في صفحة المعسكر.`,
+          data: { courseSlug: feedback.course.slug },
+        });
+      } catch (error) {
+        this.logger.error(`Review notification failed: ${String(error)}`);
+      }
+    }
+    return { id: feedbackId, status: decision };
   }
 
   listAllForAdmin() {

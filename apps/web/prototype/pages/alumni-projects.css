@@ -1,0 +1,39 @@
+.alumni-gallery { background: #f8f6fb; color: #211933; }
+.alumni-gallery__hero {
+  padding-block: clamp(36px, 6vw, 88px);
+  background: #201538;
+  color: #fff;
+}
+.alumni-gallery__hero h1 { margin: 10px 0; font-size: clamp(1.7rem, 4vw, 3rem); }
+.alumni-gallery__hero p { margin: 0; color: #e4d9f6; }
+.alumni-gallery__hero p:first-child { display: flex; align-items: center; gap: 8px; }
+.alumni-gallery__content { padding-block: 32px 64px; }
+.alumni-gallery__grid, .alumni-workspace__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 14px;
+}
+.alumni-project {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 10px;
+  padding: 20px;
+  border: 1px solid #e5dded;
+  border-radius: 14px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+.alumni-project h2, .alumni-project p { margin: 0; }
+.alumni-project h2 { font-size: 1.12rem; }
+.alumni-project p { color: #473e53; white-space: pre-wrap; }
+.alumni-project .alumni-project__credit { color: #625772; font-size: .85rem; }
+.alumni-project__course { color: #4e31a3; font-size: .85rem; font-weight: 700; }
+.alumni-project__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.alumni-gallery nav.alumni-project__actions { justify-content: center; margin-block-start: 20px; }
+.alumni-project__form { display: grid; gap: 12px; }
+.alumni-project__form p { margin: 0; }
+.alumni-project__form label { display: grid; gap: 6px; font-weight: 600; }
+.alumni-project__form :is(input, textarea) {
+  inline-size: 100%; min-inline-size: 0; padding: 8px 10px; border: 1px solid #bfb1cf; border-radius: 8px; font: inherit;
+}

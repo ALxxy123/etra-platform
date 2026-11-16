@@ -293,6 +293,10 @@ model User {
   status          UserStatus @default(PENDING)
   emailVerifiedAt DateTime?
   lastLoginAt     DateTime?
+  learningLeaderboardOptIn Boolean @default(false)
+  browserPushSubscriptions BrowserPushSubscription[]
+  bootcampSeatOrders BootcampSeatOrder[]
+  learningAiUsage LearningAiUsage[]
 
   /// نشرُ ملفّ المرشد في صفحة «مرشدو إترا» العامة — **قرار أدمن صريح**.
   /// كان القسم يُبنى تلقائياً من كل مرشد مربوط بمعسكر منشور، فظهرت وجوهٌ
@@ -330,6 +334,12 @@ model User {
   mentorProfile          MentorProfile?
   ambassadorProfile      AmbassadorProfile?
   ambassadorApplications AmbassadorApplication[] @relation("AmbassadorApplicant")
+  /// كوبونات شخصية يملكها الحساب (خصم السفير الشخصي).
+  ownedCoupons           Coupon[]                @relation("CouponOwner")
+  ambassadorChatThread   AmbassadorChatThread?   @relation("AmbassadorChatThreadOwner")
+  ambassadorChatMessages AmbassadorChatMessage[] @relation("AmbassadorChatSender")
+  ambassadorChatMembers  AmbassadorChatMember[]  @relation("AmbassadorChatMemberUser")
+  ambassadorChatReports  AmbassadorChatReport[]  @relation("AmbassadorChatReporter")
   wallet                 Wallet?
   studentWallet          StudentWallet?
 
@@ -403,6 +413,8 @@ model User {
   reviewedProofs         StudentProofRequest[]      @relation("StudentProofReviewer")
   lessonVideoUploads     LessonVideoUpload[]        @relation("LessonVideoUploader")
   lessonVideoReviews     LessonVideoUpload[]        @relation("LessonVideoReviewer")
+  videoNotes             LessonVideoNote[]
+  bootcampWaitlist       BootcampWaitlistEntry[]
   verificationAudits     StudentVerificationAudit[]
   refundsPerformed       PaymentRefundAudit[]       @relation("RefundActor")
   manualPaymentsRecorded ManualPaymentAudit[]       @relation("ManualPaymentActor")
@@ -465,6 +477,7 @@ model User {
   guidanceSubscriptionRequests     GuidanceSubscriptionRequest[] @relation("GuidanceSubscriptionRequester")
   guidanceSubscriptionDecisions    GuidanceSubscriptionRequest[] @relation("GuidanceSubscriptionDecider")
   bootcampFeedback          BootcampFeedback[]
+  bootcampReviewDecisions   BootcampFeedback[] @relation("BootcampReviewDecider")
 
   @@index([role])
   @@index([status])
@@ -705,6 +718,8 @@ model Course {
   assignments             Assignment[]
   quizzes                 Quiz[]
   enrollments             Enrollment[]
+  waitlist               BootcampWaitlistEntry[]
+  seatOrders             BootcampSeatOrder[]
   payments                Payment[]
   accessGrants            AccessGrant[]
   certificates            Certificate[]
@@ -832,6 +847,7 @@ model Lesson {
   module       Module              @relation(fields: [moduleId], references: [id], onDelete: Cascade)
   resources    LessonResource[]
   progress     LessonProgress[]
+  videoNotes   LessonVideoNote[]
   assignments  Assignment[]
   quizzes      Quiz[]
   videoUploads LessonVideoUpload[]
@@ -1080,12 +1096,40 @@ model AssignmentSubmission {
   assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
   student    User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
   reviewedBy User?      @relation("SubmissionReviewer", fields: [reviewedById], references: [id])
+  alumniProject AlumniProject?
 
   @@unique([assignmentId, studentId])
   @@index([studentId])
   @@index([status])
   @@index([reviewedById])
   @@map("assignment_submissions")
+}
+
+enum AlumniProjectStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Only fields explicitly submitted for publication. Private submissions stay private.
+model AlumniProject {
+  submissionId  String              @id @db.Uuid
+  certificateId String              @db.Uuid
+  title         String              @db.VarChar(100)
+  summary       String              @db.VarChar(600)
+  publicUrl     String              @db.VarChar(500)
+  credit        String?             @db.VarChar(60)
+  status        AlumniProjectStatus @default(PENDING)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  reviewedAt    DateTime?
+
+  submission  AssignmentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  certificate Certificate          @relation(fields: [certificateId], references: [id], onDelete: Cascade)
+
+  @@index([status, reviewedAt])
+  @@index([certificateId])
+  @@map("alumni_projects")
 }
 
 model Quiz {
@@ -1276,6 +1320,7 @@ model AccessGrant {
   course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
   grantedBy User?  @relation("AccessGrantGranter", fields: [grantedById], references: [id], onDelete: SetNull)
   revokedBy User?  @relation("AccessGrantRevoker", fields: [revokedById], references: [id], onDelete: SetNull)
+  seatInvite BootcampSeatInvite?
 
   @@index([studentId])
   @@index([courseId])
@@ -1304,6 +1349,49 @@ model LessonProgress {
   @@index([lessonId])
   @@index([status])
   @@map("lesson_progress")
+}
+
+/// Private timestamped notes. An empty body is a bookmark.
+model LessonVideoNote {
+  id        String   @id @default(uuid()) @db.Uuid
+  studentId String   @db.Uuid
+  lessonId  String   @db.Uuid
+  atSecond  Int
+  body      String   @db.VarChar(500)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  lesson  Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, lessonId, atSecond])
+  @@index([lessonId])
+  @@map("lesson_video_notes")
+}
+
+model LearningAiUsage {
+  studentId String @db.Uuid
+  day       DateTime @db.Date
+  requests  Int
+  student User @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, day])
+  @@index([day])
+  @@map("learning_ai_usage")
+}
+
+model BootcampWaitlistEntry {
+  studentId String    @db.Uuid
+  courseId  String    @db.Uuid
+  joinedAt  DateTime  @default(now())
+  notifiedAt DateTime?
+
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, courseId])
+  @@index([courseId, notifiedAt, joinedAt])
+  @@map("bootcamp_waitlist")
 }
 
 // ============================================================================
@@ -1418,7 +1506,52 @@ model Payment {
   /// مهمة إغلاق العمليات المنتهية تمسح العمليات غير المغلقة بحالتها
   @@index([status, checkoutClosedAt])
   @@index([status, createdAt(sort: Desc), id(sort: Desc)])
+  bootcampSeatOrder BootcampSeatOrder?
+
   @@map("payments")
+}
+
+model BootcampSeatOrder {
+  id           String    @id @default(uuid()) @db.Uuid
+  buyerId      String    @db.Uuid
+  courseId     String    @db.Uuid
+  paymentId    String    @unique @db.Uuid
+  requestId    String    @db.Uuid
+  organization String?   @db.VarChar(120)
+  courseTitle  String
+  unitMinor    BigInt
+  quantity     Int
+  remaining    Int
+  readyAt      DateTime?
+  createdAt    DateTime  @default(now())
+
+  buyer   User    @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  course  Course  @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  invites BootcampSeatInvite[]
+
+  @@unique([buyerId, requestId])
+  @@index([buyerId, createdAt])
+  @@index([courseId])
+  @@map("bootcamp_seat_orders")
+}
+
+model BootcampSeatInvite {
+  id        String    @id @default(uuid()) @db.Uuid
+  orderId   String    @db.Uuid
+  email     String    @db.VarChar(254)
+  tokenHash String    @unique @db.Char(64)
+  expiresAt DateTime
+  revokedAt DateTime?
+  claimedAt DateTime?
+  grantId   String?   @unique @db.Uuid
+  createdAt DateTime  @default(now())
+
+  order BootcampSeatOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  grant AccessGrant?     @relation(fields: [grantId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+  @@map("bootcamp_seat_invites")
 }
 
 /// سجلّ تدقيق لكل استرداد ينفّذه الأدمن — إلحاقي لا يُعدَّل، على نمط
@@ -1523,6 +1656,13 @@ enum CouponType {
 /// نطاق الكوبون. الأسماء بقيت `COURSES`/`SPECIFIC_COURSES` بعد حذف الدورات
 /// لأنها قيم مخزَّنة في كوبونات قائمة، وإعادة تسميتها تعني هجرة بيانات مقابل
 /// تسمية أجمل. المقصود بها اليوم: المعسكرات.
+/// نوع الكوبون. `AMBASSADOR_PERSONAL` هدية السفير: لا يستعمله إلا صاحبه
+/// (`ownerUserId`) وعضويته نشطة، ولا يُنسب شراؤه لأي سفير.
+enum CouponKind {
+  GENERAL
+  AMBASSADOR_PERSONAL
+}
+
 enum CouponScope {
   /// كل المشتريات
   ALL
@@ -1564,15 +1704,23 @@ model Coupon {
 
   createdById String? @db.Uuid
 
+  kind        CouponKind @default(GENERAL)
+  /// صاحب الكوبون الشخصي. فهرس فريد جزئي في الهجرة يضمن كوداً شخصياً واحداً
+  /// لكل سفير (`coupons_personal_owner_key`).
+  ownerUserId String?    @db.Uuid
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   payments    Payment[]
   redemptions CouponRedemption[]
+  owner       User?              @relation("CouponOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
 
   @@index([code])
   @@index([isActive])
   @@index([expiresAt])
+  @@index([kind])
+  @@index([ownerUserId])
   @@map("coupons")
 }
 
@@ -1825,6 +1973,155 @@ model AmbassadorPayout {
   @@map("ambassador_payouts")
 }
 
+// ───────── محادثات السفراء: المجموعة العامة + المراسلة الخاصة مع الإدارة ─────────
+
+enum AmbassadorChatThreadKind {
+  /// مجتمع سفراء إترا — صفّ واحد فقط (فهرس فريد جزئي في الهجرة).
+  GROUP
+  /// محادثة خاصة بين سفير واحد وصندوق الإدارة الموحّد.
+  DIRECT
+}
+
+enum AmbassadorChatSenderKind {
+  AMBASSADOR
+  /// مسؤول بحسابه الشخصي.
+  ADMIN
+  /// رسالة رسمية باسم «إترا | ETRA»: هوية المسؤول محفوظة في `senderId`
+  /// وسجل التدقيق ولا تُرسل للسفراء أبداً.
+  OFFICIAL
+}
+
+enum AmbassadorChatReportStatus {
+  OPEN
+  ACTIONED
+  DISMISSED
+}
+
+model AmbassadorChatThread {
+  id                String                   @id @default(uuid()) @db.Uuid
+  kind              AmbassadorChatThreadKind
+  /// صاحب المحادثة الخاصة — `null` للمجموعة. فريد: محادثة واحدة لكل سفير.
+  ambassadorUserId  String?                  @unique @db.Uuid
+  /// آخر تسلسل مُسنَد. يُسنَد التسلسل تحت قفل صفّ المحادثة، فترتيب الرسائل هو
+  /// ترتيب الحفظ بلا فجوات ولا تجاوز، و«ما بعد التسلسل N» لا يفوّت رسالة.
+  lastSeq           Int                      @default(0)
+  lastMessageAt     DateTime?
+  /// حالة صندوق الإدارة (للمحادثات الخاصة فقط).
+  lastAmbassadorSeq Int                      @default(0)
+  adminLastReadSeq  Int                      @default(0)
+  needsReply        Boolean                  @default(false)
+  resolvedAt        DateTime?
+  resolvedById      String?                  @db.Uuid
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  ambassador User?                   @relation("AmbassadorChatThreadOwner", fields: [ambassadorUserId], references: [id], onDelete: Cascade)
+  messages   AmbassadorChatMessage[]
+  members    AmbassadorChatMember[]
+
+  @@index([kind, lastMessageAt])
+  @@index([kind, needsReply])
+  @@map("ambassador_chat_threads")
+}
+
+model AmbassadorChatMessage {
+  id              String                   @id @default(uuid()) @db.Uuid
+  threadId        String                   @db.Uuid
+  seq             Int
+  /// الكاتب الفعلي دائماً — حتى في الرسائل الرسمية (للمساءلة الداخلية).
+  senderId        String                   @db.Uuid
+  senderKind      AmbassadorChatSenderKind
+  body            String
+  replyToId       String?                  @db.Uuid
+  /// مفتاح تكرار آمن يولّده العميل: إعادة المحاولة تعيد الرسالة نفسها.
+  clientMessageId String
+  pinnedAt        DateTime?
+  pinnedById      String?                  @db.Uuid
+  /// إخفاء إشرافي (يبقى النص للمراجعة الداخلية).
+  hiddenAt        DateTime?
+  hiddenById      String?                  @db.Uuid
+  hiddenReason    String?
+  /// حذف الكاتب لرسالته.
+  deletedAt       DateTime?
+
+  createdAt DateTime @default(now())
+
+  thread  AmbassadorChatThread    @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  sender  User                    @relation("AmbassadorChatSender", fields: [senderId], references: [id], onDelete: Cascade)
+  replyTo AmbassadorChatMessage?  @relation("AmbassadorChatReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies AmbassadorChatMessage[] @relation("AmbassadorChatReply")
+  reports AmbassadorChatReport[]
+
+  @@unique([threadId, seq])
+  @@unique([senderId, clientMessageId])
+  @@index([threadId, pinnedAt])
+  @@index([senderId, createdAt])
+  @@map("ambassador_chat_messages")
+}
+
+/// حالة القراءة والتقييد لكل مستخدم في محادثة.
+model AmbassadorChatMember {
+  id          String    @id @default(uuid()) @db.Uuid
+  threadId    String    @db.Uuid
+  userId      String    @db.Uuid
+  lastReadSeq Int       @default(0)
+  /// تقييد الكتابة مؤقتاً — ينتهي تلقائياً بانقضاء الوقت.
+  mutedUntil  DateTime?
+  mutedById   String?   @db.Uuid
+  muteReason  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  thread AmbassadorChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  user   User                 @relation("AmbassadorChatMemberUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([threadId, userId])
+  @@index([userId])
+  @@map("ambassador_chat_members")
+}
+
+model AmbassadorChatReport {
+  id          String                     @id @default(uuid()) @db.Uuid
+  messageId   String                     @db.Uuid
+  reporterId  String                     @db.Uuid
+  reason      String
+  status      AmbassadorChatReportStatus @default(OPEN)
+  handledById String?                    @db.Uuid
+  handledAt   DateTime?
+
+  createdAt DateTime @default(now())
+
+  message  AmbassadorChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  reporter User                  @relation("AmbassadorChatReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, reporterId])
+  @@index([status, createdAt])
+  @@map("ambassador_chat_reports")
+}
+
+/// سجل تدقيق برنامج السفراء: الإشراف على المحادثات، الرسائل الرسمية، تغييرات
+/// الخصم الشخصي ومحاولات استعماله غير المصرّح بها، وإيقاف العضويات.
+/// يُلحَق به فقط — لا تعديل ولا حذف من التطبيق.
+model AmbassadorAuditEvent {
+  id           String  @id @default(uuid()) @db.Uuid
+  action       String
+  actorId      String? @db.Uuid
+  targetUserId String? @db.Uuid
+  entityType   String
+  entityId     String?
+  metadata     Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([action, createdAt])
+  @@index([entityType, entityId])
+  @@index([targetUserId, createdAt])
+  @@index([createdAt])
+  @@map("ambassador_audit_events")
+}
+
 // ============================================================================
 // 7) CERTIFICATES
 // ============================================================================
@@ -1862,6 +2159,8 @@ model Certificate {
   @@index([courseId])
   @@index([certificateNumber])
   @@index([verificationCode])
+  alumniProjects AlumniProject[]
+
   @@map("certificates")
 }
 
@@ -2016,6 +2315,7 @@ model Notification {
 
   user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   dedupeKey String? @unique
+  browserPushDueAt DateTime?
 
   /**
    * جدول الإشعارات أسرع الجداول نموّاً: صفٌّ لكل مستخدم لكل حدث. وكل قراءاته
@@ -2031,6 +2331,21 @@ model Notification {
   @@index([isRead])
   @@index([type])
   @@map("notifications")
+}
+
+model BrowserPushSubscription {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  endpoint  String   @unique @db.VarChar(1800)
+  p256dh    String   @db.VarChar(90)
+  auth      String   @db.VarChar(24)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("browser_push_subscriptions")
 }
 
 model Wallet {
@@ -2503,7 +2818,31 @@ model LiveSession {
   @@index([startAt])
   /// كل استعلامات المعسكر ترشّح على `courseId` — جلسات الدفعة وسجلّ مشاركيها.
   @@index([courseId])
+  recordingSegments LiveRecordingSegment[]
+
   @@map("live_sessions")
+}
+
+enum LiveRecordingState {
+  PENDING
+  READY
+  FAILED
+}
+
+model LiveRecordingSegment {
+  id        String             @id @default(uuid()) @db.Uuid
+  sessionId String             @db.Uuid
+  roomName  String             @unique
+  objectKey String             @unique
+  state     LiveRecordingState @default(PENDING)
+  checkedAt DateTime           @default(now())
+  createdAt DateTime           @default(now())
+
+  session LiveSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([state, checkedAt])
+  @@index([sessionId, createdAt])
+  @@map("live_recording_segments")
 }
 
 /// Private LiveKit transport state; scheduling and entitlement remain on LiveSession.
@@ -5665,6 +6004,13 @@ enum BootcampSkillsImpact {
   NOT_REALLY
 }
 
+/// حالة رأي الخرّيج المعدّ للنشر. لا يظهر للعموم إلا `APPROVED`.
+enum BootcampReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 /// استبيان ختام المعسكر: يُعبّأ مرة واحدة لكل تسجيل قبل استلام الشهادة.
 /// لا يُعدَّل بعد الإرسال — هو رأي الطالب لحظة الختام لا سجلٌ متحرّك.
 model BootcampFeedback {
@@ -5682,11 +6028,23 @@ model BootcampFeedback {
   etraSuggestions        String?              @db.VarChar(2000)
   createdAt              DateTime             @default(now())
 
+  /// رأي يكتبه الخرّيج **للنشر** — مستقل عن الإجابات أعلاه التي تبقى للفريق.
+  /// يُعدَّل ويُسحب، وكل تعديل يعيده `PENDING`. `null` = لم يكتب رأياً.
+  publicReview            String?               @db.VarChar(600)
+  /// `null` ما دام `publicReview` فارغاً.
+  publicReviewStatus      BootcampReviewStatus?
+  /// لحظة الموافقة الصريحة على النشر بالاسم الأول (آخر إرسال للنص).
+  publicReviewConsentAt   DateTime?
+  publicReviewDecidedAt   DateTime?
+  publicReviewDecidedById String?               @db.Uuid
+
   enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
   student    User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
   course     Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  publicReviewDecidedBy User? @relation("BootcampReviewDecider", fields: [publicReviewDecidedById], references: [id], onDelete: SetNull)
 
   @@index([courseId, createdAt])
   @@index([studentId])
+  @@index([courseId, publicReviewStatus, publicReviewDecidedAt], map: "bootcamp_feedback_public_review_idx")
   @@map("bootcamp_feedback")
 }

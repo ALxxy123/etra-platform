@@ -118,6 +118,11 @@ export class SettingsService {
     if (Object.keys(input).some((key) => key.startsWith('studentWallet.'))) {
       throw new BadRequestException('عدّل إعدادات المحفظة من قسم سياسات المحفظة الموثق');
     }
+    // Ambassador perk policy changes money owed by buyers; its dedicated
+    // endpoint writes the audit trail this generic editor does not.
+    if (Object.keys(input).some((key) => key.startsWith('ambassadorPerks.'))) {
+      throw new BadRequestException('عدّل سياسة خصم السفراء من «برنامج السفراء ← خصم السفراء» ليُسجَّل التغيير');
+    }
     const entries = Object.entries(input).filter(
       ([key, value]) => isSettingKey(key) && value !== undefined,
     ) as [SettingKey, SettingValues[SettingKey]][];

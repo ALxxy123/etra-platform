@@ -269,6 +269,7 @@ export class CheckoutSessionsService {
       open.couponId,
       input.context,
       tx,
+      input.userId,
     );
     if (discount === null) return false;
     // Same price for the same buyer now: a changed list price, student

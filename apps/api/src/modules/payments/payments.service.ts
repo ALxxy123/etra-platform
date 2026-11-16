@@ -15,6 +15,7 @@ import { ConfigService } from "@nestjs/config";
 import { createHash, randomUUID } from "node:crypto";
 import { Cron } from "@nestjs/schedule";
 import { PaymentLockService } from "./payment-lock.service";
+import { assertBootcampCapacity, lockBootcampCapacity } from "./bootcamp-seat-capacity";
 import { Prisma, type Payment, type PaymentStatus, type SubscriptionPlan } from "@prisma/client";
 import {
   DEFAULT_CURRENCY,
@@ -354,8 +355,8 @@ export class PaymentsService {
     );
 
     const context: PurchaseContext = input.courseId
-      ? { kind: "course", courseId: input.courseId, amount: cut.afterStudent }
-      : { kind: "subscription", amount: cut.afterStudent };
+      ? { kind: "course", courseId: input.courseId, amount: cut.afterStudent, listAmount: cut.listPrice }
+      : { kind: "subscription", amount: cut.afterStudent, listAmount: cut.listPrice };
 
     const applied = await this.applyCoupon(input.couponCode, userId, context);
     const breakdown = finalize(cut, applied?.discountAmount ?? 0);
@@ -482,6 +483,7 @@ export class PaymentsService {
           input.ambassadorCode,
           userId,
           course,
+          input.couponCode,
         )) ?? undefined)
       : undefined;
 
@@ -508,11 +510,15 @@ export class PaymentsService {
       reusable: typeof gateway.deactivatePaymentLink === "function",
       couponCode: input.couponCode,
       ambassadorCode,
-      context: { kind: "course", courseId: course.id, amount: cut.afterStudent },
+      context: { kind: "course", courseId: course.id, amount: cut.afterStudent, listAmount: cut.listPrice },
       now,
       expiresAt,
       expectedTotal: (couponDiscount) => finalize(cut, couponDiscount).total,
       create: async (tx, applied, lifecycle) => {
+        if (course.kind === "BOOTCAMP" && course.seats != null) {
+          await lockBootcampCapacity(tx, course.id);
+          await assertBootcampCapacity(tx, course.id, 1, now, userId);
+        }
         const breakdown = finalize(cut, applied?.discount ?? 0);
         const amount = breakdown.total;
         const payment = await tx.payment.create({
@@ -637,7 +643,7 @@ export class PaymentsService {
     if (course.isFree) throw new BadRequestException('هذا المعسكر مجاني — سجّل مباشرة');
     await this.bootcamps.ensurePurchasable(course.id);
     const ambassadorCode = input.ambassadorCode
-      ? (await this.ambassadors.attributionFor(input.ambassadorCode, userId, course)) ?? undefined : undefined;
+      ? (await this.ambassadors.attributionFor(input.ambassadorCode, userId, course, input.couponCode)) ?? undefined : undefined;
     const policy = await this.checkouts.policy();
     const expiresAt = policy.sendLinkExpiry ? new Date(Date.now() + policy.ttlMs) : null;
     const created = await this.studentWallet.transaction(async tx => {
@@ -662,6 +668,10 @@ export class PaymentsService {
       if (outstanding) throw new ConflictException({ message: 'CHECKOUT_ALREADY_EXISTS', paymentId: outstanding.id });
       if (isActiveEnrollment(enrollment)) throw new ConflictException('CHECKOUT_ALREADY_ENROLLED');
       if (enrollment) throw new ConflictException('CHECKOUT_ALREADY_EXISTS');
+      if (currentCourse.kind === "BOOTCAMP" && currentCourse.seats != null) {
+        await lockBootcampCapacity(tx, course.id);
+        await assertBootcampCapacity(tx, course.id, 1, new Date(), userId);
+      }
       await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(1293, 1)`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`student-wallet:${userId}`}, 0))`;
       const flags = await this.studentWallet!.capabilities(userId, tx);
@@ -678,7 +688,7 @@ export class PaymentsService {
         ? discountResult.success ? discountResult.data : SETTINGS_CATALOG['finance.studentDiscountPct'].default : 0);
       const mentorSharePct = currentCourse.mentorId ? shareResult.success ? shareResult.data : SETTINGS_CATALOG['finance.mentorSharePct'].default : null;
       const applied = input.couponCode ? await this.coupons.reserveInTransaction(tx, input.couponCode, userId,
-        { kind: 'course', courseId: course.id, amount: cut.afterStudent }) : null;
+        { kind: 'course', courseId: course.id, amount: cut.afterStudent, listAmount: cut.listPrice }) : null;
       const breakdown = finalize(cut, applied?.discount ?? 0);
       const totalMinor = decimalSarToMinor(String(breakdown.total));
       if (!totalMinor || totalMinor.toString() !== input.expectedTotalMinor) throw new ConflictException('CHECKOUT_CHANGED');
@@ -813,14 +823,21 @@ export class PaymentsService {
     const cut = studentCut(listPrice, studentPct);
 
     // ربط السفير إن وُجد كود صالح
-    const ambassador = input.ambassadorCode
+    // السفير لا يُحيل نفسه، وشراء بكود السفير الشخصي لا يُنسب لأي سفير.
+    const referrer = input.ambassadorCode
       ? await this.ambassadors.findByCode(input.ambassadorCode)
       : null;
+    const ambassador =
+      referrer &&
+      referrer.userId !== userId &&
+      !(await this.ambassadors.isPersonalDiscountCode(input.couponCode))
+        ? referrer
+        : null;
 
     const payment = await this.createReservedCheckout(
       input.couponCode,
       userId,
-      { kind: "subscription", amount: cut.afterStudent },
+      { kind: "subscription", amount: cut.afterStudent, listAmount: cut.listPrice },
       async (tx, applied) => {
         const breakdown = finalize(cut, applied?.discountAmount ?? 0);
         const amount = breakdown.total;
@@ -982,6 +999,28 @@ export class PaymentsService {
     return amount < gateway.minAmount;
   }
 
+  /** An already reserved order: never open a second gateway link for this payment. */
+  async openBootcampSeatCheckout(payment: Payment, courseId: string, quantity: number) {
+    if (payment.provider !== this.provider.name || !payment.checkoutExpiresAt) {
+      throw new BadRequestException("بوابة شراء المقاعد غير متاحة.");
+    }
+    const amount = Number(payment.amount);
+    if (this.belowGatewayFloor(amount)) throw new BadRequestException("المبلغ أقل من حد بوابة الدفع.");
+    const { providerPaymentId, paymentUrl } = await this.openGateway(payment, {
+      amount,
+      currency: DEFAULT_CURRENCY,
+      description: payment.description ?? "ETRA seat order",
+      callbackUrl: this.callbackUrl(payment.id, "/student/seat-orders"),
+      metadata: { paymentId: payment.id },
+      productRef: { kind: "bootcamp_seats", id: courseId, name: `مقاعد إترا × ${quantity} — ${payment.description ?? ""}`.slice(0, 140) },
+      expiresAt: payment.checkoutExpiresAt,
+    });
+    return this.prisma.payment.update({
+      where: { id: payment.id },
+      data: { moyasarPaymentId: providerPaymentId, checkoutUrl: paymentUrl },
+    });
+  }
+
   /**
    * فتح صفحة الدفع لدى البوابة، وترجمة فشلها إلى ما يُفهم.
    *
@@ -1009,6 +1048,8 @@ export class PaymentsService {
             // لا رابط أُعطي للمشتري، فلا عملية مفتوحة تُعاد له. الحجز (إن
             // كان الطلب ملتبساً) يبقى بـ`couponHoldActive` حتى تنتهي صلاحيته.
             checkoutKey: null,
+            ...(paymentProductKind(payment) === "bootcamp_seats" && error instanceof GatewayRequestRejectedError
+              ? { checkoutClosedAt: new Date() } : {}),
             ...(payment.couponId &&
             !(error instanceof GatewayDeclinedError) &&
             !(error instanceof GatewayRequestRejectedError)
@@ -1148,6 +1189,19 @@ export class PaymentsService {
   ): Promise<void> {
     if (payment.status === "REFUNDED" && verified.status !== "refunded") return;
     const paymentMetadata = (payment.metadata ?? {}) as Record<string, unknown>;
+    const isSeatPack = paymentProductKind(payment) === "bootcamp_seats";
+    if (isSeatPack && (verified.status === "paid" || verified.status === "refunded" || verified.eventType === "PAYMENT_PARTIALLY_REFUNDED")) {
+      if (gateway.name !== payment.provider) return;
+      // A product reference by itself is not financial evidence. The provider
+      // link must match ours; for refunds a previously verified charge also binds it.
+      if (!payment.moyasarPaymentId) throw new ServiceUnavailableException("لم يكتمل ربط رابط دفع المقاعد بعد.");
+      const matchesLink = (verified.providerLinkId ?? verified.providerPaymentId) === payment.moyasarPaymentId;
+      const chargeId = verified.verifiedPaymentId ?? verified.providerPaymentId;
+      const matchesCharge = typeof paymentMetadata.verifiedProviderPaymentId === "string" &&
+        chargeId === paymentMetadata.verifiedProviderPaymentId;
+      if (!matchesLink && !(verified.status !== "paid" && matchesCharge)) return;
+      if (verified.status === "refunded" && await this.amountMismatch(payment, verified)) return;
+    }
     if (payment.status === "REFUNDED" &&
         (paymentMetadata.refundedBeforeSettlementAt || (paymentMetadata.lateRefund as { state?: string } | undefined)?.state === "CONFIRMED")) return;
     /*
@@ -1352,6 +1406,8 @@ export class PaymentsService {
     if (payment.status !== "PAID") return payment.status === "REFUNDED" ? "FULL" : fail(`status ${payment.status}`);
     const gateway = this.providerFor(payment);
     const guidanceIntent = metadata.guidanceRefundIntent as { state?: string; providerPaymentId?: string } | undefined;
+    const seatRefundInFlight = paymentProductKind(payment) === "bootcamp_seats" &&
+      (metadata.walletRefundIntent as { state?: string } | undefined)?.state === "REQUESTED";
     const providerPaymentId = typeof metadata.verifiedProviderPaymentId === "string" ? metadata.verifiedProviderPaymentId
       : typeof guidanceIntent?.providerPaymentId === 'string' ? guidanceIntent.providerPaymentId : null;
     if (!gateway?.inspectPayment || !providerPaymentId) return fail("no verified provider payment id");
@@ -1374,7 +1430,7 @@ export class PaymentsService {
     if (state.refundedMinor <= processed) {
       // A sent guidance refund with no confirmed money movement remains pending.
       // Keep its durable flag so the next reconciliation observes it without resending.
-      if (guidanceIntent && guidanceIntent.state !== 'CONFIRMED') return 'UNCHANGED';
+      if ((guidanceIntent && guidanceIntent.state !== 'CONFIRMED') || seatRefundInFlight) return 'UNCHANGED';
       // Duplicate or out-of-order event: the cumulative figure we already applied covers it.
       await this.prisma.payment.update({ where: { id: payment.id }, data: { metadata: rest } });
       return "UNCHANGED";
@@ -1385,7 +1441,7 @@ export class PaymentsService {
     });
     await this.prisma.payment.update({ where: { id: payment.id }, data: {
       metadata: { ...rest, gatewayRefundedMinor: state.refundedMinor.toString(), gatewayRefundSyncedAt: new Date().toISOString(),
-        ...(guidanceIntent && guidanceIntent.state !== 'CONFIRMED' ? { gatewayRefundSyncNeededAt: metadata.gatewayRefundSyncNeededAt ?? new Date().toISOString() } : {}) },
+        ...((guidanceIntent && guidanceIntent.state !== 'CONFIRMED') || seatRefundInFlight ? { gatewayRefundSyncNeededAt: metadata.gatewayRefundSyncNeededAt ?? new Date().toISOString() } : {}) },
     } });
     await this.notifications.notifyAdmins({
       type: "PAYMENT", title: "استرداد جزئي من لوحة البوابة",
@@ -1425,7 +1481,8 @@ export class PaymentsService {
       !verified.currency ||
       verified.currency.toUpperCase() === payment.currency.toUpperCase();
     const walletOrder = (payment.metadata as Record<string, unknown> | null)?.studentWalletOrderId;
-    const amountOk = walletOrder ? verified.amount === expected : Math.abs(verified.amount - expected) <= 0.01;
+    const amountOk = walletOrder || paymentProductKind(payment) === "bootcamp_seats"
+      ? verified.amount === expected : Math.abs(verified.amount - expected) <= 0.01;
     if (currencyOk && amountOk) return false;
     const got = `${verified.amount} ${verified.currency ?? payment.currency}`;
     const want = `${expected} ${payment.currency}`;
@@ -1600,8 +1657,12 @@ export class PaymentsService {
       );
     }
 
-    const gate = await this.refundGate(payment);
-    const blocked = gate.outsideWindow || gate.bootcampStarted;
+    const { seatOrder, ...gate } = await this.refundGate(payment);
+    const seatClaimed = !!seatOrder && seatOrder.remaining < seatOrder.quantity;
+    const blocked = gate.outsideWindow || gate.bootcampStarted || seatClaimed;
+    if (seatClaimed && !override) {
+      throw new ConflictException("استُلمت مقاعد من الطلب. الاسترداد الكامل يتطلّب مراجعة وتجاوزًا موثّقًا.");
+    }
 
     /*
      * التجاوز يرفع الضابطين معاً (المهلة، وانطلاق المعسكر) لأن الحالة
@@ -1625,7 +1686,7 @@ export class PaymentsService {
             : ` — مضى ${gate.daysSincePayment} يوماً.`),
       );
     } else if (gate.bootcampStarted) {
-      await this.bootcamps.ensureRefundable(payment.courseId);
+      await this.bootcamps.ensureRefundable(seatOrder?.courseId ?? payment.courseId);
     }
 
     if (gateway && paymentProductKind(payment) === 'guidance_package') {
@@ -1644,7 +1705,7 @@ export class PaymentsService {
     }
     if (gateway) {
       const financialMetadata = (payment.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
-      const walletAwareRefund = !!walletOrder || !!financialMetadata.cashback;
+      const walletAwareRefund = !!walletOrder || !!financialMetadata.cashback || !!seatOrder;
       const previousIntent = financialMetadata.walletRefundIntent as { state?: string } | undefined;
       if (walletAwareRefund && previousIntent && previousIntent.state !== 'CONFIRMED') throw new ConflictException('REFUND_UNDER_REVIEW');
       if (walletOrder) {
@@ -1653,10 +1714,18 @@ export class PaymentsService {
         if (walletOrder.status !== 'REFUND_CONFIRMED') await this.prisma.studentWalletOrder.update({ where: { id: walletOrder.id }, data: { status: 'REFUND_REQUESTED' } });
       }
       if (walletAwareRefund && previousIntent?.state !== 'CONFIRMED') await this.prisma.payment.update({ where: { id: payment.id }, data: {
-        metadata: { ...financialMetadata, walletRefundIntent: { state: 'REQUESTED', actorId, reason, requestedAt: new Date().toISOString() } },
+        metadata: {
+          ...financialMetadata,
+          ...(seatOrder ? { gatewayRefundSyncNeededAt: new Date().toISOString() } : {}),
+          walletRefundIntent: {
+            state: 'REQUESTED', actorId, reason, requestedAt: new Date().toISOString(),
+            ...(seatOrder ? { note: note?.trim() || null, overridden: override && blocked, gate } : {}),
+          },
+        },
       } });
       const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
-      try { if (walletOrder?.status !== 'REFUND_CONFIRMED' && previousIntent?.state !== 'CONFIRMED') await gateway.refund({
+      try { if (walletOrder?.status !== 'REFUND_CONFIRMED' && previousIntent?.state !== 'CONFIRMED') {
+        const result = await gateway.refund({
         providerPaymentId: payment.moyasarPaymentId!,
         verifiedPaymentId:
           typeof metadata.verifiedProviderPaymentId === "string"
@@ -1670,7 +1739,14 @@ export class PaymentsService {
         reason,
         note,
         referenceId: payment.id,
-      });
+        });
+        if (seatOrder) {
+          if (result.confirmed !== true) return { status: 'REFUND_PENDING' };
+          const confirmed = await this.prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
+          await this.refundPaymentLocked(confirmed);
+          return { status: 'REFUNDED' };
+        }
+      }
       if (walletOrder) await this.prisma.studentWalletOrder.update({ where: { id: walletOrder.id }, data: { status: 'REFUND_CONFIRMED' } });
       // External money has already been returned. Persist that fact before wallet recovery,
       // so settlement retries cannot send another provider refund after a ledger failure.
@@ -1742,7 +1818,7 @@ export class PaymentsService {
     });
     if (!payment) throw new NotFoundException("الدفعة غير موجودة");
 
-    const gate = await this.refundGate(payment);
+    const { seatOrder, ...gate } = await this.refundGate(payment);
     const progress = await this.enrollments.progressSnapshot(
       payment.userId,
       payment.courseId,
@@ -1754,7 +1830,8 @@ export class PaymentsService {
       status: payment.status,
       paidAt: payment.paidAt,
       customer: payment.user,
-      courseTitle: payment.course?.title ?? null,
+      courseTitle: seatOrder?.courseTitle ?? payment.course?.title ?? null,
+      ...(seatOrder ? { claimedSeats: seatOrder.quantity - seatOrder.remaining, totalSeats: seatOrder.quantity } : {}),
       provider: payment.provider,
       bootcampStartsAt: payment.course?.startsAt ?? null,
       windowDays: REFUND_WINDOW_DAYS,
@@ -1770,11 +1847,18 @@ export class PaymentsService {
   /** الضابطان معاً بقراءة واحدة — يقرؤهما التنفيذُ والعرضُ ودفترُ التدقيق. */
   private async refundGate(payment: Payment) {
     const guidanceGate = await assertGuidanceRefundAuthorization(this.prisma, payment);
-    if (guidanceGate) return guidanceGate;
+    if (guidanceGate) return { ...guidanceGate, seatOrder: null };
     const days = daysSincePayment(payment.paidAt);
-    const course = payment.courseId
+    const seatOrder = paymentProductKind(payment) === "bootcamp_seats"
+      ? await this.prisma.bootcampSeatOrder.findUniqueOrThrow({
+        where: { paymentId: payment.id },
+        select: { courseId: true, courseTitle: true, remaining: true, quantity: true },
+      })
+      : null;
+    const courseId = seatOrder?.courseId ?? payment.courseId;
+    const course = courseId
       ? await this.prisma.course.findUnique({
-          where: { id: payment.courseId },
+          where: { id: courseId },
           select: { kind: true, deliveryMode: true },
         })
       : null;
@@ -1783,7 +1867,8 @@ export class PaymentsService {
     return {
       daysSincePayment: days,
       outsideWindow: !liveBootcamp && !isWithinRefundWindow(payment.paidAt),
-      bootcampStarted: await this.bootcamps.hasStarted(payment.courseId),
+      bootcampStarted: await this.bootcamps.hasStarted(courseId),
+      seatOrder,
     };
   }
 
@@ -1853,7 +1938,27 @@ export class PaymentsService {
         settlementPending: true,
         settlementRetryAt: new Date(),
     };
-    const refundMetadata = (payment.metadata ?? {}) as Record<string, unknown>;
+    const refundMetadata = (payment.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
+    const seatIntent = paymentProductKind(payment) === 'bootcamp_seats'
+      ? refundMetadata.walletRefundIntent as {
+        state: string; actorId: string; reason: RefundReason; note?: string | null; overridden: boolean;
+        gate?: { outsideWindow: boolean; bootcampStarted: boolean; daysSincePayment: number | null };
+      } | undefined
+      : undefined;
+    if (seatIntent?.state === 'REQUESTED' && seatIntent.gate) {
+      const { gatewayRefundSyncNeededAt: _synced, ...rest } = refundMetadata;
+      const actor = await this.prisma.user.findUnique({ where: { id: seatIntent.actorId }, select: { id: true } });
+      refundData.metadata = {
+        ...rest,
+        walletRefundIntent: { ...seatIntent, state: 'CONFIRMED', confirmedAt: new Date().toISOString() },
+      };
+      refundData.refundAudits = { create: {
+        ...(actor ? { actor: { connect: { id: actor.id } } } : {}),
+        reason: seatIntent.reason, note: seatIntent.note, overridden: seatIntent.overridden,
+        outsideWindow: seatIntent.gate.outsideWindow, bootcampStarted: seatIntent.gate.bootcampStarted,
+        daysSincePayment: seatIntent.gate.daysSincePayment, amount: payment.amount,
+      } };
+    }
     if (refundMetadata.studentWalletOrderId || refundMetadata.cashback) {
       if (!this.studentWallet) throw new ConflictException('WALLET_SETTLEMENT_UNAVAILABLE');
       await this.studentWallet.transaction(async tx => {
@@ -2884,7 +2989,7 @@ export class PaymentsService {
             : "دفعة وصلت بعد إغلاق عمليتها",
           message:
             `الدفعة ${payment.id} سُوّيت ${lateSettlement ? "بعد إغلاق عملية الدفع وتحرير حجزها" : ""}` +
-            `${couponOverQuota ? " وتجاوز بها الكوبون حدّه" : ""}. مُنح الوصول لأن المال وصل — راجعها.`,
+            `${couponOverQuota ? " وتجاوز بها الكوبون حدّه" : ""}. راجع حالة العملية والمقاعد المتاحة.`,
           data: { paymentId: payment.id },
           dedupeKey: `payment:${payment.id}:late-settlement`,
         }),

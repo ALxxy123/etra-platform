@@ -5,6 +5,7 @@ import {
   AccessToken,
   DataPacket_Kind,
   RoomConfiguration,
+  type RoomEgress,
   RoomServiceClient,
   TrackSource,
 } from "livekit-server-sdk";
@@ -153,13 +154,14 @@ export class LivekitService {
     }
   }
 
-  async create(room: string, maxParticipants: number) {
+  async create(room: string, maxParticipants: number, egress?: RoomEgress) {
     try {
       return await this.client().createRoom({
         name: room,
         maxParticipants,
         emptyTimeout: 60,
         departureTimeout: 30,
+        ...(egress ? { egress } : {}),
       });
     } catch {
       throw new ServiceUnavailableException("تعذّر الاتصال بخدمة الفصل المباشر");

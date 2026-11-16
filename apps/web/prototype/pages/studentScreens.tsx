@@ -18,6 +18,7 @@ import {
 import { Badge } from '../components/Badge/Badge'
 import { DiscordAccountPanel } from '../components/DiscordAccountPanel/DiscordAccountPanel'
 import { Button } from '../components/Button/Button'
+import { CertificateLinkedIn } from '../components/CertificateLinkedIn/CertificateLinkedIn'
 import { Avatar } from '../components/Avatar/Avatar'
 import { ImageUploader } from '../components/ImageUploader/ImageUploader'
 import { DashboardResourceState } from '../components/ResourceState/ResourceState'
@@ -53,6 +54,7 @@ import type { ResourceState } from '../lib/backendResource'
 import { ETRA_AUTH_CHANGED, readBackendAccessToken, updateBackendUser } from '../lib/cartStorage'
 import { subscribeToCertificateReady } from '../lib/certificateSocket'
 import { BootcampFeedbackForm } from '../components/BootcampFeedbackForm/BootcampFeedbackForm'
+import { BootcampMyReviews } from '../components/BootcampFeedbackForm/BootcampMyReviews'
 import { copyText } from '../lib/clipboard'
 import { formatArNumber, formatArPercent } from '../lib/formatAr'
 import { accessSummary } from '../lib/lifecycleUi'
@@ -117,6 +119,7 @@ type StudentNotification = {
   message: string
   type: string
   createdAt: string
+  data?: { kind?: string; slug?: string; scope?: string; threadId?: string } | null
 }
 
 type StudentCertificate = {
@@ -125,6 +128,7 @@ type StudentCertificate = {
   /** مفتاح مستند الشهادة والتحقق العام — لا يقبل الخادم `certificateNumber`. */
   verificationCode: string
   status: string
+  issuedAt?: string
   course?: { title?: string | null } | null
 }
 
@@ -1142,6 +1146,7 @@ export function StudentCertificates() {
   })
   const [copied, setCopied] = useState('')
   const [refreshedCertificates, setRefreshedCertificates] = useState<StudentCertificate[] | null>(null)
+  const [linkedInCertificateId, setLinkedInCertificateId] = useState<string | null>(null)
 
   useEffect(() => {
     let disposed = false
@@ -1185,6 +1190,9 @@ export function StudentCertificates() {
   }, [])
 
   const visibleCertificates = refreshedCertificates ?? certificates.data
+  const linkedInCertificate = visibleCertificates.find(
+    (row) => row.id === linkedInCertificateId && row.status === 'ISSUED',
+  )
   const certificateState = refreshedCertificates ? { status: refreshedCertificates.length ? 'success' as const : 'empty' as const, data: refreshedCertificates, error: null, errorStatus: null } : certificates
 
   return (
@@ -1256,6 +1264,11 @@ export function StudentCertificates() {
                     >
                       تحميل PDF
                     </a>
+                    {issued && certificate.verificationCode ? (
+                      <Button variant="primary" size="sm" onClick={() => setLinkedInCertificateId(certificate.id)}>
+                        أضف إلى LinkedIn
+                      </Button>
+                    ) : null}
                     <Button
                       variant="ghost"
                       size="sm"
@@ -1278,6 +1291,17 @@ export function StudentCertificates() {
           </div>
         )}
       </DashboardResourceState>
+      {/* رأي الخرّيج المعدّ للنشر: لا يظهر إلا لمن أجاب عن استبيان معسكر. */}
+      <BootcampMyReviews />
+      {linkedInCertificate ? (
+        <CertificateLinkedIn
+          title={linkedInCertificate.course?.title ?? 'شهادة إتمام معسكر'}
+          number={linkedInCertificate.certificateNumber}
+          verificationCode={linkedInCertificate.verificationCode}
+          issuedAt={linkedInCertificate.issuedAt}
+          onClose={() => setLinkedInCertificateId(null)}
+        />
+      ) : null}
     </StudentPage>
   )
 }
@@ -1505,6 +1529,7 @@ export function StudentAchievements() {
 }
 
 export function StudentNotifications() {
+  const role = useBackendUser()?.role
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const notifications = useBackendResource<StudentNotification[]>({
@@ -1530,11 +1555,11 @@ export function StudentNotifications() {
     }
   }
 
-  async function markOneRead(id: string) {
+  async function markOneRead(id: string, refresh = true) {
     setActionError(null)
     try {
       await backendPatch(`/notifications/${id}/read`, {})
-      notifications.retry()
+      if (refresh) notifications.retry()
     } catch (error) {
       setActionError(backendErrorMessage(error, 'تعذّر تحديث الإشعار.'))
     }
@@ -1559,6 +1584,7 @@ export function StudentNotifications() {
           {actionError}
         </p>
       ) : null}
+      <p><Link to="/install-app">إعدادات إشعارات المتصفح</Link></p>
       <DashboardResourceState
         state={notifications}
         emptyTitle="لا توجد إشعارات حالياً"
@@ -1567,40 +1593,61 @@ export function StudentNotifications() {
         {() => (
           <Panel title="الأحدث">
             <div className="student-card-list">
-              {notifications.data.map((notification) => (
-                <button
+              {notifications.data.map((notification) => {
+                const data = notification.data
+                const slug = data?.kind === 'bootcamp_waitlist' && typeof data.slug === 'string' ? data.slug : null
+                let destination = slug ? `/bootcamps/${encodeURIComponent(slug)}` : null
+                let actionLabel = slug ? 'افتح صفحة المعسكر' : null
+                if (data?.kind === 'ambassador-chat') {
+                  if (role === 'ADMIN') {
+                    const thread = typeof data.threadId === 'string' ? `&thread=${encodeURIComponent(data.threadId)}` : ''
+                    destination = data.scope === 'reports' ? '/admin/ambassadors?tab=community' : `/admin/ambassadors?tab=inbox${thread}`
+                  } else if (data.scope === 'group' || data.scope === 'direct') {
+                    const section = data.scope === 'group' ? 'community' : 'contact'
+                    destination = role === 'AMBASSADOR'
+                      ? `/ambassador/${section}`
+                      : `/${role === 'MENTOR' ? 'mentor' : 'student'}/ambassador?section=${section}`
+                  }
+                  actionLabel = data.scope === 'reports' ? 'افتح الإشراف' : 'افتح المحادثة'
+                }
+                const content = (
+                  <>
+                    <span><Bell size={18} strokeWidth={1.8} aria-hidden /></span>
+                    <div>
+                      <strong>{notification.title}</strong>
+                      <p>{notification.message}</p>
+                      <small>
+                        {notificationTypeLabel(notification.type)} ·{' '}
+                        {new Intl.DateTimeFormat('ar-SA', {
+                          dateStyle: 'medium', timeStyle: 'short',
+                        }).format(new Date(notification.createdAt))}
+                      </small>
+                      {destination ? <p><b>{actionLabel} ←</b></p> : null}
+                    </div>
+                    <i />
+                  </>
+                )
+                return destination ? (
+                  <Link
+                    key={notification.id}
+                    className="student-notification student-notification--link"
+                    to={destination}
+                    onClick={() => void markOneRead(notification.id, false)}
+                  >
+                    {content}
+                  </Link>
+                ) : (
+                  <button
                   className="student-notification"
                   key={notification.id}
                   type="button"
                   onClick={() => markOneRead(notification.id)}
                   title="تعليم كمقروء"
-                >
-                  <span>
-                    <Bell size={18} strokeWidth={1.8} aria-hidden />
-                  </span>
-                  <div>
-                    <strong>{notification.title}</strong>
-                    {/*
-                      نصّ الإشعار كان محجوباً: الخادم يرسل `message` ولم تعرضه
-                      الشاشة، فيرى المستخدم عنواناً بلا خبر.
-                    */}
-                    <p>{notification.message}</p>
-                    <small>
-                      {/* كان يُطبع `SYSTEM` خاماً وسط واجهة عربية. */}
-                      {notificationTypeLabel(notification.type)} ·{' '}
-                      {/*
-                        الوقت مع التاريخ: إشعارات اليوم كلها كانت تبدو
-                        بتوقيت واحد فيتعذّر ترتيبها ذهنياً.
-                      */}
-                      {new Intl.DateTimeFormat('ar-SA', {
-                        dateStyle: 'medium',
-                        timeStyle: 'short',
-                      }).format(new Date(notification.createdAt))}
-                    </small>
-                  </div>
-                  <i />
-                </button>
-              ))}
+                  >
+                    {content}
+                  </button>
+                )
+              })}
             </div>
           </Panel>
         )}

@@ -20,9 +20,13 @@ export type DiscountableCoupon = {
   isActive: boolean;
 };
 
+/**
+ * `amount` هو المبلغ **بعد خصم الطالب** (أساس الكوبون). `listAmount` سعر
+ * القائمة قبله — اختياري، ويحتاجه الكوبون الشخصي وحده ليعرف ما خُصم مسبقاً.
+ */
 export type PurchaseContext =
-  | { kind: 'course'; courseId: string; amount: number }
-  | { kind: 'subscription'; amount: number };
+  | { kind: 'course'; courseId: string; amount: number; listAmount?: number }
+  | { kind: 'subscription'; amount: number; listAmount?: number };
 
 export type CouponRejection =
   | 'INACTIVE'
@@ -133,4 +137,28 @@ export function applyDiscount(
 ): { discount: number; finalAmount: number } {
   const discount = computeDiscount(coupon, amount);
   return { discount, finalAmount: roundSar(amount - discount) };
+}
+
+/**
+ * خصم كوبون السفير الشخصي.
+ *
+ * السياسة الافتراضية: **لا يُجمع** مع خصم الطالب الجامعي — يحصل السفير على
+ * الأفضل منهما لا على مجموعهما. فالهدف أن يبلغ إجمالي الخصم نسبة الكوبون من
+ * **سعر القائمة**: ما خصمه الطالب مسبقاً يُطرح من حصّة الكوبون، وإن كان خصم
+ * الطالب أكبر أصلاً فحصّة الكوبون صفر والسعر لا يرتفع.
+ *
+ * `combineWithStudent` (إعداد صريح من الإدارة) يعيد السلوك العام للكوبونات:
+ * النسبة على المبلغ بعد خصم الطالب.
+ */
+export function computePersonalDiscount(
+  coupon: DiscountableCoupon,
+  context: { amount: number; listAmount?: number },
+  combineWithStudent: boolean,
+): number {
+  if (combineWithStudent) return computeDiscount(coupon, context.amount);
+  if (context.amount <= 0) return 0;
+  const list = Math.max(context.listAmount ?? context.amount, context.amount);
+  const alreadyDiscounted = roundSar(list - context.amount);
+  const target = computeDiscount(coupon, list);
+  return roundSar(Math.min(Math.max(0, target - alreadyDiscounted), context.amount));
 }

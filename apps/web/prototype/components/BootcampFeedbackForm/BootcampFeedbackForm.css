@@ -146,3 +146,25 @@
   .bootcamp-feedback__choice { transition: none; }
   .bootcamp-feedback__star:hover svg { transform: none; }
 }
+
+/* الرأي العام: السؤال الوحيد الذي يُنشر، فيتميّز عمّا قبله ولا يُخلط به. */
+.bootcamp-feedback__question--public { border-color: color-mix(in srgb, var(--fb-accent) 35%, transparent); background: linear-gradient(180deg, var(--fb-soft), var(--bg-card, #fff) 72px); }
+.bootcamp-feedback__hint { margin: 0; font-size: 13.5px; line-height: 1.8; color: var(--text-secondary, #4a4458); }
+.bootcamp-feedback__consent { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border-radius: 10px; background: var(--fb-soft); font-size: 14px; line-height: 1.8; color: var(--text-primary, #1d1630); cursor: pointer; }
+.bootcamp-feedback__consent input { flex: none; inline-size: 18px; block-size: 18px; margin: 5px 0 0; accent-color: var(--fb-accent); }
+.bootcamp-feedback__consent input[aria-invalid='true'] { outline: 2px solid var(--color-error, #c62828); outline-offset: 2px; }
+
+/* آراء الطالب في صفحة الشهادات. */
+.bootcamp-my-reviews-section { display: grid; gap: 10px; margin-block-start: 28px; }
+.bootcamp-my-reviews-section > h2 { margin: 0; }
+.bootcamp-my-reviews { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.bootcamp-my-reviews__item { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--border-default, #e6e0f0); border-radius: 14px; background: var(--bg-card, #fff); min-width: 0; }
+.bootcamp-my-reviews__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.bootcamp-my-reviews__head strong { color: var(--text-primary, #1d1630); line-height: 1.7; }
+.bootcamp-my-reviews__status { padding: 2px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.bootcamp-my-reviews__status--pending { background: #fff4d6; color: #7a5200; }
+.bootcamp-my-reviews__status--approved { background: #e2f6ea; color: #17633a; }
+.bootcamp-my-reviews__status--rejected { background: #eeebf3; color: #55506a; }
+.bootcamp-my-reviews__text { margin: 0; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.9; color: var(--text-secondary, #4a4458); }
+.bootcamp-my-reviews__note { margin: 0; font-size: 13.5px; line-height: 1.8; color: var(--text-muted, #7a7389); }
+.bootcamp-my-reviews__actions { display: flex; flex-wrap: wrap; gap: 8px; }

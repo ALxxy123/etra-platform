@@ -96,6 +96,7 @@ export class SessionRemindersService {
             ? `«${label}» تبدأ ${formatAr(session.startAt)}.`
             : `«${label}» تبدأ خلال ربع ساعة — رابط الدخول متاح الآن.`,
           data: { sessionId: session.id, courseId: session.courseId },
+          browserPushDueAt: now,
         },
       );
     }

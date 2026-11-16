@@ -23,3 +23,13 @@
 @media (max-width: 560px) {
   .feedback-admin__response dl > div { grid-template-columns: 1fr; gap: 4px; }
 }
+
+/* رأي النشر داخل بطاقة الرد: يتميّز عن الإجابات الخاصة فوقه. */
+.feedback-admin__review { display: grid; gap: 10px; margin-top: 14px; padding: 14px; border: 1px solid var(--border-default, #e6e0f0); border-inline-start: 3px solid var(--color-primary, #5b2bb5); border-radius: 12px; background: var(--bg-tag-purple, #f6f2fd); }
+.feedback-admin__review header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0; }
+.feedback-admin__review blockquote { margin: 0; padding: 0; border: 0; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.9; color: var(--text-primary, #1d1630); }
+.feedback-admin__review p { margin: 0; }
+.feedback-admin__review-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.feedback-admin__review-error { color: var(--color-error, #c62828); font-size: 14px; }
+.feedback-admin__queue { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 16px; padding: 12px 16px; border-radius: 12px; background: #fff4d6; color: #5c3d00; line-height: 1.8; }
+.feedback-admin__queue button { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 800; text-decoration: underline; cursor: pointer; }

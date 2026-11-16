@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
-import { bootcampFeedbackSchema } from '@etra/validators'
+import { BOOTCAMP_REVIEW_MAX_LENGTH, bootcampFeedbackSchema } from '@etra/validators'
 import { backendErrorMessage, backendPost } from '../../lib/backendClient'
 import { formatArNumber } from '../../lib/formatAr'
 import { Button } from '../Button/Button'
@@ -15,9 +15,9 @@ export const SKILLS_OPTIONS: { value: SkillsImpact; label: string }[] = [
   { value: 'NOT_REALLY', label: 'لا' },
 ]
 
-const LIMITS = { issuesDetails: 1000, improvementSuggestions: 2000, etraSuggestions: 2000 } as const
+const LIMITS = { issuesDetails: 1000, improvementSuggestions: 2000, etraSuggestions: 2000, publicReview: BOOTCAMP_REVIEW_MAX_LENGTH } as const
 
-type Errors = Partial<Record<'overallRating' | 'hadIssues' | 'issuesDetails' | 'skillsImpact' | 'improvementSuggestions' | 'etraSuggestions' | 'form', string>>
+type Errors = Partial<Record<'overallRating' | 'hadIssues' | 'issuesDetails' | 'skillsImpact' | 'improvementSuggestions' | 'etraSuggestions' | 'publicReview' | 'publishConsent' | 'form', string>>
 
 export type BootcampFeedbackFormProps = {
   enrollmentId: string
@@ -44,6 +44,8 @@ export function BootcampFeedbackForm({ enrollmentId, courseTitle, onSubmitted, o
   const [improvementSuggestions, setImprovementSuggestions] = useState('')
   const [skillsImpact, setSkillsImpact] = useState<SkillsImpact | null>(null)
   const [etraSuggestions, setEtraSuggestions] = useState('')
+  const [publicReview, setPublicReview] = useState('')
+  const [publishConsent, setPublishConsent] = useState(false)
   const [errors, setErrors] = useState<Errors>({})
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
@@ -62,6 +64,8 @@ export function BootcampFeedbackForm({ enrollmentId, courseTitle, onSubmitted, o
       improvementSuggestions,
       skillsImpact: skillsImpact ?? undefined,
       etraSuggestions,
+      publicReview,
+      publishConsent,
     })
     if (!parsed.success) {
       const next: Errors = {}
@@ -225,10 +229,46 @@ export function BootcampFeedbackForm({ enrollmentId, courseTitle, onSubmitted, o
         {errors.etraSuggestions ? <p className="bootcamp-feedback__error" role="alert">{errors.etraSuggestions}</p> : null}
       </div>
 
+      {/*
+        السؤال الوحيد الذي يُنشر: مفصول بصرياً عمّا قبله، وموافقته خانة صريحة
+        لا تُعلَّم مسبقاً. تركه فارغاً لا يؤخّر الشهادة.
+      */}
+      <div className="bootcamp-feedback__question bootcamp-feedback__question--public">
+        <label className="bootcamp-feedback__legend" htmlFor={`${id}-review`}><span className="bootcamp-feedback__number">٦</span>شارك تجربتك مع من يفكّر في الانضمام للمعسكر <span className="bootcamp-feedback__optional">(اختياري)</span></label>
+        <p className="bootcamp-feedback__hint">بخلاف إجاباتك السابقة، هذا النص يُنشر في صفحة المعسكر مع اسمك الأول وتقييمك بالنجوم بعد مراجعة فريق إترا.</p>
+        <textarea
+          id={`${id}-review`}
+          rows={4}
+          maxLength={LIMITS.publicReview}
+          value={publicReview}
+          disabled={busy}
+          placeholder="ما الذي تعلّمته؟ وما الذي تغيّر عندك بعد المعسكر؟"
+          aria-invalid={errors.publicReview ? true : undefined}
+          aria-describedby={errors.publicReview ? `${id}-review-error` : undefined}
+          onChange={(event) => { setPublicReview(event.target.value); clear('publicReview') }}
+        />
+        {counter(publicReview, LIMITS.publicReview)}
+        {errors.publicReview ? <p id={`${id}-review-error`} className="bootcamp-feedback__error" role="alert">{errors.publicReview}</p> : null}
+        {publicReview.trim() ? (
+          <label className="bootcamp-feedback__consent">
+            <input
+              type="checkbox"
+              checked={publishConsent}
+              disabled={busy}
+              aria-invalid={errors.publishConsent ? true : undefined}
+              aria-describedby={errors.publishConsent ? `${id}-consent-error` : undefined}
+              onChange={(event) => { setPublishConsent(event.target.checked); clear('publishConsent') }}
+            />
+            <span>أوافق على نشر هذا الرأي في صفحة المعسكر باسمي الأول وتقييمي. أستطيع تعديله أو سحبه في أي وقت من صفحة شهاداتي.</span>
+          </label>
+        ) : null}
+        {errors.publishConsent ? <p id={`${id}-consent-error`} className="bootcamp-feedback__error" role="alert">{errors.publishConsent}</p> : null}
+      </div>
+
       {errors.form ? <p className="bootcamp-feedback__error bootcamp-feedback__error--form" role="alert">{errors.form}</p> : null}
       <div className="bootcamp-feedback__actions">
         <Button type="submit" variant="primary" disabled={busy}>{busy ? 'جارٍ الإرسال…' : 'إرسال والمتابعة لاستلام الشهادة'}</Button>
-        <p className="bootcamp-feedback__privacy">إجاباتك المكتوبة تصل لفريق إترا وحده لتحسين المعسكرات، ولا تؤثر على شهادتك. متوسط التقييم يظهر في صفحة المعسكر رقماً مجمّعاً بلا أسماء.</p>
+        <p className="bootcamp-feedback__privacy">إجاباتك عن الأسئلة ١–٥ تصل لفريق إترا وحده لتحسين المعسكرات، ولا تؤثر على شهادتك. متوسط التقييم يظهر في صفحة المعسكر رقماً مجمّعاً بلا أسماء، ولا يُنشر باسمك إلا ما كتبته في السؤال ٦ بموافقتك.</p>
       </div>
     </form>
   )

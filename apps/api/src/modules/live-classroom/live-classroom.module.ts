@@ -10,6 +10,7 @@ import { LiveMeetingController, LiveMeetingGuestController } from "./live-meetin
 import { LiveReconcilerService } from "./live-reconciler.service";
 import { LiveAdminService } from "./live-admin.service";
 import { LiveAdminController } from "./live-admin.controller";
+import { LiveRecordingService } from "./live-recording.service";
 
 @Module({
   imports: [SessionsModule],
@@ -22,6 +23,7 @@ import { LiveAdminController } from "./live-admin.controller";
     LiveMeetingService,
     LiveReconcilerService,
     LiveAdminService,
+    LiveRecordingService,
   ],
 })
 export class LiveClassroomModule {}

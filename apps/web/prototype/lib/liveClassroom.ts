@@ -23,6 +23,7 @@ export type RoomStatus = {
   state: RoomState;
   endReason?: string | null;
   roomName: string | null;
+  recording?: { available: boolean; enabled: boolean; pending: boolean; failed: boolean; parts: string[] };
   canManage: boolean;
   canPublish: boolean;
   myRole?: RoomRole;

@@ -24,7 +24,7 @@ import {
   nativeFullscreenElement,
   unlockOrientation,
 } from '../../lib/elementFullscreen'
-import type { PlaybackClock } from '../YouTubeVideo/YouTubeVideo'
+import type { PlaybackClock, PlaybackSeek } from '../YouTubeVideo/YouTubeVideo'
 import './EtraVideoPlayer.css'
 
 /** ما يعيده الخادم لجلسة مشاهدة (`POST /lesson-videos/playback-session`). */
@@ -47,6 +47,7 @@ export type EtraVideoPlayerProps = {
   title: string
   /** يُربط بالعنصر نفسه ليقرأ عدّاد المشاهدة وقته الحقيقي. */
   clockRef?: MutableRefObject<PlaybackClock | null>
+  seekRef?: PlaybackSeek
   /** مفتاح حفظ موضع المشاهدة (معرّف الدرس) — بلا مفتاح لا استكمال. */
   resumeKey?: string
 }
@@ -101,7 +102,7 @@ function qualityLabel(level: Level | undefined): string {
  *   الموضع نفسه، فلا يشعر الطالب بشيء.
  * - **الاستكمال**: موضع المشاهدة يُحفظ محلياً ويُعرض «استكملنا من…» مع زرّ البداية.
  */
-export function EtraVideoPlayer({ loadSession, title, clockRef, resumeKey }: EtraVideoPlayerProps) {
+export function EtraVideoPlayer({ loadSession, title, clockRef, seekRef, resumeKey }: EtraVideoPlayerProps) {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const hlsRef = useRef<Hls | null>(null)
@@ -468,6 +469,12 @@ export function EtraVideoPlayer({ loadSession, title, clockRef, resumeKey }: Etr
     video.currentTime = next
     setCurrent(next)
   }, [duration])
+
+  useEffect(() => {
+    if (!seekRef || phase !== 'ready') return
+    seekRef.current = seekTo
+    return () => { seekRef.current = null }
+  }, [phase, seekRef, seekTo])
 
   const seekBy = useCallback((delta: number) => {
     seekTo((videoRef.current?.currentTime ?? 0) + delta)

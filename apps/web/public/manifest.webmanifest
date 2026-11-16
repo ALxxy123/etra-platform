@@ -4,6 +4,8 @@
   "description": "منصة ETRA السعودية للمعسكرات التقنية، الإرشاد العملي، والمشاريع الحقيقية. معسكرات وورش مع شهادات معتمدة ومجتمع تقني. ابدأ مسارك على etra.sa",
   "lang": "ar",
   "dir": "rtl",
+  "id": "/",
+  "scope": "/",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0b0817",

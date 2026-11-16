@@ -1,0 +1,311 @@
+/* مزايا السفير: بطاقة الهدية، اختصارات المحادثات، عدّادات غير المقروء. */
+
+/* ───────────── هدية من إترا لك ───────────── */
+.amb-gift {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: clamp(16px, 3vw, 28px);
+  align-items: center;
+  overflow: hidden;
+  padding: clamp(20px, 3vw, 30px);
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 88% 10%, rgba(255, 255, 255, 0.2), transparent 38%),
+    linear-gradient(125deg, #3f2796 0%, #5234b7 46%, #9e59cd 100%);
+  color: #fff;
+  box-shadow: 0 18px 40px rgba(82, 52, 183, 0.22);
+}
+.amb-gift::after {
+  content: '';
+  position: absolute;
+  inset-block-end: -60px;
+  inset-inline-start: -40px;
+  width: 190px;
+  height: 190px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.07);
+  pointer-events: none;
+}
+.amb-gift.is-off {
+  background: linear-gradient(125deg, #4a4560 0%, #6b6480 100%);
+  box-shadow: none;
+}
+.amb-gift__copy {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+.amb-gift__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 12px;
+  font-weight: 700;
+}
+.amb-gift h2 {
+  margin: 12px 0 8px;
+  font-size: clamp(22px, 2.6vw, 28px);
+  font-weight: 800;
+  line-height: 1.35;
+}
+.amb-gift p {
+  margin: 0;
+  max-width: 56ch;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 14.5px;
+  line-height: 1.9;
+}
+.amb-gift p b {
+  color: #fff;
+  font-weight: 800;
+}
+.amb-gift__note {
+  margin-top: 10px !important;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  font-size: 13px !important;
+}
+.amb-gift__side {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(6px);
+}
+.amb-gift__percent {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.amb-gift__percent strong {
+  font-size: clamp(34px, 4.4vw, 46px);
+  font-weight: 800;
+  line-height: 1;
+}
+.amb-gift__percent span {
+  font-size: 15px;
+  font-weight: 700;
+  opacity: 0.9;
+}
+.amb-gift__code {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.55);
+  border-radius: 14px;
+  background: rgba(20, 12, 54, 0.22);
+}
+.amb-gift__code-label {
+  grid-column: 1 / -1;
+  font-size: 11.5px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+.amb-gift__code strong {
+  min-width: 0;
+  overflow: hidden;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: clamp(15px, 1.9vw, 19px);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+.amb-gift__code button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #fff;
+  color: #5234b7;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.amb-gift__code button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.amb-gift__code button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.amb-gift__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.amb-gift .amb-link-btn {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.amb-gift--compact {
+  padding: clamp(16px, 2.4vw, 22px);
+}
+.amb-gift--compact h2 {
+  margin: 10px 0 6px;
+  font-size: clamp(19px, 2.2vw, 23px);
+}
+.amb-gift--compact p {
+  font-size: 13.5px;
+  line-height: 1.8;
+}
+.amb-gift--compact .amb-gift__percent strong {
+  font-size: clamp(28px, 3.6vw, 36px);
+}
+
+.amb-stats--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.amb-stat__text {
+  font-size: 18px !important;
+}
+.amb-terms {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0 20px 0 0;
+  color: #453d59;
+  font-size: 14px;
+  line-height: 1.85;
+}
+.amb-panel__head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ───────────── اختصارات المحادثات ───────────── */
+.amb-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+.amb-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--amb-line);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--amb-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.amb-shortcut:hover {
+  border-color: #cdbdf2;
+  box-shadow: 0 8px 22px rgba(82, 52, 183, 0.1);
+}
+.amb-shortcut:focus-visible {
+  outline: 2px solid var(--amb-brand);
+  outline-offset: 2px;
+}
+.amb-shortcut__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: #f1ebff;
+  color: var(--amb-brand);
+}
+.amb-shortcut__text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.amb-shortcut__text strong {
+  font-size: 15px;
+}
+.amb-shortcut__text small {
+  overflow: hidden;
+  color: var(--amb-muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ───────────── عدّاد غير المقروء ───────────── */
+.amb-unread {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #d92d20;
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1;
+}
+.amb-tabs .amb-unread {
+  margin-inline-start: 6px;
+}
+.amb-tabs button {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* تبويبات كثيرة على الجوال: تمرير أفقي بدل تكدّس صفوف. */
+@media (max-width: 760px) {
+  .amb-tabs.amb-tabs--scroll {
+    display: flex;
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+  }
+  .amb-tabs.amb-tabs--scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .amb-tabs.amb-tabs--scroll button {
+    flex: none;
+    width: auto;
+    scroll-snap-align: start;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 860px) {
+  .amb-gift {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .amb-stats--three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .amb-shortcut {
+    transition: none;
+  }
+}

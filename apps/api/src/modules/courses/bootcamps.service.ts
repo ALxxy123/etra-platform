@@ -21,8 +21,11 @@ import {
   type PreviewCandidate,
 } from './preview-lesson';
 import {
+  PUBLIC_REVIEWS_LIMIT,
   publicBootcampRating,
+  toPublicReview,
   type PublicBootcampRating,
+  type PublicBootcampReview,
 } from '../certificates/bootcamp-feedback';
 import {
   averageAttendance,
@@ -82,6 +85,12 @@ export interface BootcampView extends BootcampAvailability {
    * و`null` ما لم يبلغ عدد الردود حدّ النشر. أرقام مجمّعة بلا نصّ ولا اسم.
    */
   rating?: PublicBootcampRating | null;
+  /**
+   * آراء الخرّيجين التي كتبوها للنشر واعتمدها الأدمن — الأحدث اعتماداً أولاً،
+   * بحدّ `PUBLIC_REVIEWS_LIMIT`. `reviewsTotal` عدد المعتمد كله.
+   */
+  reviews?: PublicBootcampReview[];
+  reviewsTotal?: number;
 }
 
 export interface PublicCurriculumModule {
@@ -288,7 +297,14 @@ export class BootcampsService {
     });
     if (!bootcamp) throw new NotFoundException('المعسكر غير موجود');
 
-    const [counts, enrolled, feedback] = await Promise.all([
+    // رأي مسحوب التسجيل (استرداد/حذف) لا يبقى شاهداً على معسكر لم يعد صاحبه فيه.
+    const approvedReviews = {
+      courseId: bootcamp.id,
+      publicReviewStatus: 'APPROVED',
+      publicReview: { not: null },
+      enrollment: { deletedAt: null },
+    } as const;
+    const [counts, enrolled, feedback, reviews, reviewsTotal] = await Promise.all([
       this.seatsTakenFor([bootcamp.id]),
       viewerId
         ? this.isEnrolled(viewerId, bootcamp.id)
@@ -298,6 +314,21 @@ export class BootcampsService {
         where: { courseId: bootcamp.id },
         select: { overallRating: true, hadIssues: true, skillsImpact: true },
       }),
+      // الرأي العام وحده مع الاسم الأول: حقول الاستبيان الخاصة لا تُختار هنا.
+      this.prisma.bootcampFeedback.findMany({
+        where: approvedReviews,
+        orderBy: [{ publicReviewDecidedAt: 'desc' }, { id: 'asc' }],
+        take: PUBLIC_REVIEWS_LIMIT,
+        select: {
+          id: true,
+          overallRating: true,
+          publicReview: true,
+          publicReviewConsentAt: true,
+          createdAt: true,
+          student: { select: { fullName: true } },
+        },
+      }),
+      this.prisma.bootcampFeedback.count({ where: approvedReviews }),
     ]);
 
     const { modules, ...course } = bootcamp;
@@ -305,6 +336,8 @@ export class BootcampsService {
       ...this.toView(course, counts.get(bootcamp.id) ?? 0, enrolled),
       curriculum: toPublicCurriculum(modules),
       rating: publicBootcampRating(feedback),
+      reviews: reviews.flatMap((row) => toPublicReview(row) ?? []),
+      reviewsTotal,
     };
   }
 
@@ -574,6 +607,8 @@ export class BootcampsService {
         recordingUrl: true,
         meetingUrl: true,
         delivery: true,
+        recordingSegments: { where: { state: 'READY' }, select: { id: true }, take: 1 },
+        classroom: { select: { state: true, blockedUserIds: true } },
         // حضور الطالب نفسه وحده — تُبنى عليه «جلسات لم يُسجَّل حضورك فيها»
         // فيجد من فاته يومٌ تسجيلَه أولاً.
         participants: {
@@ -584,9 +619,11 @@ export class BootcampsService {
     });
     // `null` = لا صفّ مشاركة (جلسة سبقت اشتراكه) — لا يُقرأ غياباً.
     // والرابط لا يُرسل قبل نافذة الدخول (انظر `redactCourseMeetingUrl`).
-    const sessions = rows.map(({ participants, ...session }) => ({
+    const sessions = rows.map(({ participants, recordingSegments, classroom, ...session }) => ({
       ...redactCourseMeetingUrl({ ...session, courseId }, now),
       attended: participants[0]?.attended ?? null,
+      hasAutoRecording: Boolean(bootcamp.status === 'PUBLISHED' && recordingSegments?.length && classroom && session.status !== 'CANCELLED' &&
+        (classroom.state === 'ENDED' || session.endAt <= now) && !classroom.blockedUserIds.includes(studentId)),
     }));
 
     const taken = (await this.seatsTakenFor([courseId])).get(courseId) ?? 0;

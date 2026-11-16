@@ -97,16 +97,34 @@ export const certificateClaimSchema = z.object({
  * فلا يُحسب «اقتراحٌ» من مسافات. وتفاصيل المشكلة شرطها نفسُ الجواب: إلزامية
  * مع «نعم» ومحذوفة مع «لا»، فلا يبقى وصفُ مشكلةٍ لطالبٍ قال إنه لم يواجه شيئاً.
  */
+const normalizeFeedbackText = (value: string) =>
+  value.normalize('NFC').replace(/[\t ]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+
 const feedbackText = (max: number) =>
   z
     .string()
     .max(max * 2)
-    .transform((value) => value.normalize('NFC').replace(/[\t ]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim())
+    .transform(normalizeFeedbackText)
     .pipe(z.string().max(max, `النص أطول من ${max} حرف`))
     .nullish()
     .transform((value) => (value ? value : null));
 
 export const BOOTCAMP_SKILLS_IMPACT = ['FULLY', 'PARTIALLY', 'NOT_REALLY'] as const;
+
+/**
+ * رأي الخرّيج المعدّ للنشر في صفحة المعسكر العامة.
+ *
+ * حقل مستقل عن إجابات الاستبيان: تلك وُعد الطالب أنها تصل الفريق وحده، وهذا
+ * يكتبه وهو يعلم أنه سيُقرأ. الحدّ الأدنى يمنع «ممتاز» مفردة لا تفيد قارئاً،
+ * والأقصى يُبقي البطاقة مقروءة على الجوال.
+ */
+export const BOOTCAMP_REVIEW_MIN_LENGTH = 20;
+export const BOOTCAMP_REVIEW_MAX_LENGTH = 600;
+export const BOOTCAMP_REVIEW_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const;
+export type BootcampReviewStatus = (typeof BOOTCAMP_REVIEW_STATUSES)[number];
+
+const REVIEW_TOO_SHORT = `اكتب رأيك في ${BOOTCAMP_REVIEW_MIN_LENGTH} حرفاً على الأقل ليفيد من يقرؤه`;
+const REVIEW_CONSENT_REQUIRED = 'وافق على نشر رأيك باسمك الأول، أو اترك الحقل فارغاً';
 
 export const bootcampFeedbackSchema = z
   .object({
@@ -117,12 +135,52 @@ export const bootcampFeedbackSchema = z
     improvementSuggestions: feedbackText(2000),
     skillsImpact: z.enum(BOOTCAMP_SKILLS_IMPACT, { error: 'اختر مدى إسهام المعسكر في مهاراتك' }),
     etraSuggestions: feedbackText(2000),
+    /** اختياري: رأي يُنشر بعد اعتماد الفريق، ولا يُقبل بلا موافقة صريحة. */
+    publicReview: feedbackText(BOOTCAMP_REVIEW_MAX_LENGTH),
+    publishConsent: z.boolean().optional(),
   })
   .superRefine((value, ctx) => {
     if (value.hadIssues && !value.issuesDetails)
       ctx.addIssue({ code: 'custom', path: ['issuesDetails'], message: 'وضّح الصعوبات التي واجهتك باختصار' });
+    if (value.publicReview) {
+      if (value.publicReview.length < BOOTCAMP_REVIEW_MIN_LENGTH)
+        ctx.addIssue({ code: 'custom', path: ['publicReview'], message: REVIEW_TOO_SHORT });
+      if (value.publishConsent !== true)
+        ctx.addIssue({ code: 'custom', path: ['publishConsent'], message: REVIEW_CONSENT_REQUIRED });
+    }
   })
-  .transform((value) => ({ ...value, issuesDetails: value.hadIssues ? value.issuesDetails : null }));
+  .transform((value) => ({
+    ...value,
+    issuesDetails: value.hadIssues ? value.issuesDetails : null,
+    // موافقة بلا نصّ لا معنى لها: لا تُحفظ موافقة على لا شيء.
+    publishConsent: Boolean(value.publicReview) && value.publishConsent === true,
+  }));
 
 export type BootcampFeedbackInput = z.input<typeof bootcampFeedbackSchema>;
 export type BootcampFeedback = z.output<typeof bootcampFeedbackSchema>;
+
+/** كتابة الرأي العام أو تعديله بعد الاستبيان — من صفحة الشهادات. */
+export const bootcampReviewSchema = z.object({
+  text: z
+    .string()
+    .max(BOOTCAMP_REVIEW_MAX_LENGTH * 2)
+    .transform(normalizeFeedbackText)
+    .pipe(
+      z
+        .string()
+        .min(BOOTCAMP_REVIEW_MIN_LENGTH, REVIEW_TOO_SHORT)
+        .max(BOOTCAMP_REVIEW_MAX_LENGTH, `النص أطول من ${BOOTCAMP_REVIEW_MAX_LENGTH} حرف`),
+    ),
+  consent: z.literal(true, { error: 'وافق على نشر رأيك باسمك الأول' }),
+});
+export type BootcampReviewInput = z.input<typeof bootcampReviewSchema>;
+
+/** قرار الأدمن: اعتماد للنشر أو رفض. الإخفاء بعد النشر رفضٌ لاحق. */
+export const bootcampReviewDecisionSchema = z.object({
+  decision: z.enum(['APPROVED', 'REJECTED'], { error: 'اختر الاعتماد أو الرفض' }),
+  /**
+   * النص الذي رآه الأدمن حين قرّر. يُطابَق في الخادم حرفياً: رأيٌ عدّله صاحبه
+   * بعد فتح الصفحة لا يُعتمد بقرارٍ اتُّخذ على نصّ آخر.
+   */
+  reviewedText: z.string().min(1).max(BOOTCAMP_REVIEW_MAX_LENGTH),
+});

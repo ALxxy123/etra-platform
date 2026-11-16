@@ -62,6 +62,28 @@ export class LiveClassroomController {
     return this.classrooms.start(user, id);
   }
 
+  @Post(":id/start-with-recording")
+  @Roles("ADMIN", "MENTOR")
+  startWithRecording(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string) {
+    return this.classrooms.start(user, id, true);
+  }
+
+  @Get(":id/recordings")
+  @Header("Cache-Control", "no-store")
+  recordingList(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string) {
+    return this.classrooms.recordingList(user, id);
+  }
+
+  @Get(":id/recordings/:partId")
+  @Header("Cache-Control", "no-store")
+  recordingPart(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("partId", ParseUUIDPipe) partId: string,
+  ) {
+    return this.classrooms.recordingPart(user, id, partId);
+  }
+
   @Post(":id/end")
   @Roles("ADMIN", "MENTOR")
   end(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string) {

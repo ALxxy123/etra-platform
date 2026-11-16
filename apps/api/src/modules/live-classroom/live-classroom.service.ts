@@ -6,6 +6,7 @@ import {
   HttpException,
   Injectable,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -16,6 +17,7 @@ import { SessionAccessService } from "../sessions/session-access.service";
 import { isSessionJoinable } from "../courses/bootcamp-status";
 import { CLASSROOM_TOKEN_TTL, LivekitService, effectiveSources, type PublishScope } from "./livekit.service";
 import { LiveHealthService } from "./live-health.service";
+import { LiveRecordingService } from "./live-recording.service";
 import { LiveRoomActivityService, type RoomActor } from "./live-room-activity.service";
 import { PROFILE_SELECT, currentProfile, profileAttributes } from "./participant-profile";
 import {
@@ -28,6 +30,8 @@ import {
 export { CLASSROOM_ROOM_PREFIX } from "./live-room.config";
 export const CLASSROOM_RECONCILE_MS = 5_000;
 export const CLASSROOM_ISSUE_INTERVAL_MS = 10_000;
+// LiveKit's ParticipantInfo.Kind.EGRESS (assigned by the SFU, never by a user token).
+const EGRESS_PARTICIPANT_KIND = 2;
 
 type Tx = Prisma.TransactionClient;
 
@@ -67,6 +71,7 @@ export class LiveClassroomService {
     private readonly config: ConfigService,
     private readonly health: LiveHealthService,
     private readonly activity: LiveRoomActivityService,
+    @Optional() private readonly recordings?: LiveRecordingService,
   ) {}
 
   enabled() {
@@ -157,6 +162,10 @@ export class LiveClassroomService {
       user.fullName,
     );
     const myGrant = role === "student" ? await this.activity.grantFor(this.prisma, "CLASSROOM", id, userIdentity(user.id)) : null;
+    const state = this.publicState(session, classroom);
+    const recording = this.recordings && session.delivery === "ETRA_LIVE"
+      ? await this.recordings.status(id, canManage, state === "ENDED")
+      : undefined;
     return {
       kind: "CLASSROOM" as const,
       me,
@@ -171,7 +180,8 @@ export class LiveClassroomService {
       canPublish: effectiveSources(this.scope(role), myGrant).length > 0,
       myRole: role,
       myIdentity: userIdentity(user.id),
-      state: this.publicState(session, classroom),
+      state,
+      recording,
       endReason: classroom?.endReason ?? null,
       chatEnabled: classroom?.chatEnabled ?? true,
       roomName: classroom?.state === "RUNNING" ? classroom.roomName : null,
@@ -189,7 +199,7 @@ export class LiveClassroomService {
     };
   }
 
-  async start(user: AuthUser, id: string) {
+  async start(user: AuthUser, id: string, withRecording = false) {
     await this.session(user, id, true);
     await this.locked(id, async (tx) => {
       const session = await this.session(user, id, true, tx);
@@ -197,11 +207,19 @@ export class LiveClassroomService {
       const existing = await tx.liveClassroom.findUnique({ where: { sessionId: id } });
       if (existing?.state === "ENDED")
         throw new ConflictException("انتهى الفصل ولا يمكن إعادة فتحه");
-      if (existing) return;
+      if (existing) {
+        if (withRecording) throw new ConflictException("بدأ الفصل بالفعل. يُختار التسجيل قبل بدء الفصل.");
+        return;
+      }
       const limits = liveLimits(this.config);
       await assertRoomCapacity(tx, limits.concurrentRooms);
       const roomName = CLASSROOM_ROOM_PREFIX + randomUUID();
-      await this.livekit.create(roomName, limits.classroomParticipants);
+      if (withRecording) {
+        if (!this.recordings || session.delivery !== "ETRA_LIVE") throw new ServiceUnavailableException("التسجيل التلقائي غير متاح لهذه الجلسة.");
+        await this.recordings.createRoom(tx, id, roomName, limits.classroomParticipants);
+      } else {
+        await this.livekit.create(roomName, limits.classroomParticipants);
+      }
       await tx.liveClassroom.create({ data: { sessionId: id, roomName, blockedUserIds: [] } });
       await this.activity.audit(tx, {
         kind: "CLASSROOM",
@@ -212,6 +230,36 @@ export class LiveClassroomService {
       });
     });
     return this.status(user, id);
+  }
+
+  private async endedRecordingAccess(user: AuthUser, id: string) {
+    const session = await this.access.getSessionOrThrow(id);
+    if (!session.courseId || session.delivery !== "ETRA_LIVE")
+      throw new NotFoundException("التسجيل غير متاح.");
+    if (!this.canManage(user, session.mentorId)) {
+      if (user.role !== "STUDENT") throw new ForbiddenException("ليس لديك صلاحية عرض التسجيل.");
+      const course = await this.prisma.course.findFirst({
+        where: { id: session.courseId, status: "PUBLISHED", deletedAt: null }, select: { id: true },
+      });
+      if (!course) throw new NotFoundException("التسجيل غير متاح.");
+      await this.access.ensureCurrentAccess(user.id, session);
+    }
+    const room = await this.prisma.liveClassroom.findUnique({ where: { sessionId: id } });
+    if (room?.blockedUserIds.includes(user.id)) throw new ForbiddenException("تم إيقاف وصولك لهذا الفصل");
+    if (!room || this.publicState(session, room) !== "ENDED" || !this.recordings)
+      throw new NotFoundException("التسجيل غير متاح.");
+    return this.recordings;
+  }
+
+  async recordingList(user: AuthUser, id: string) {
+    const recordings = await this.endedRecordingAccess(user, id);
+    const { parts, pending } = await recordings.status(id, false, true);
+    return { parts, pending };
+  }
+
+  async recordingPart(user: AuthUser, id: string, partId: string) {
+    const recordings = await this.endedRecordingAccess(user, id);
+    return recordings.playback(id, partId);
   }
 
   private requireHealthy() {
@@ -465,7 +513,12 @@ export class LiveClassroomService {
     // subscribe to the replacement room. Re-authorized clients join the new room.
     const roomName = CLASSROOM_ROOM_PREFIX + randomUUID();
     await this.livekit.close(classroom.roomName);
-    await this.livekit.create(roomName, liveLimits(this.config).classroomParticipants);
+    const capacity = liveLimits(this.config).classroomParticipants;
+    if (this.recordings && await this.recordings.optedIn(tx, classroom.sessionId)) {
+      await this.recordings.createRoom(tx, classroom.sessionId, roomName, capacity);
+    } else {
+      await this.livekit.create(roomName, capacity);
+    }
     await tx.liveClassroom.update({
       where: { sessionId: classroom.sessionId },
       data: { roomName, blockedUserIds, retiredRoomNames: { push: classroom.roomName } },
@@ -522,7 +575,10 @@ export class LiveClassroomService {
             throw error;
           }
         }
-        const participants = await this.livekit.participants(classroom.roomName);
+        const connected = await this.livekit.participants(classroom.roomName);
+        const includesRecorder = connected.some((p) => p.kind === EGRESS_PARTICIPANT_KIND);
+        const recordingEnabled = includesRecorder && this.recordings && await this.recordings.optedIn(tx, row.sessionId);
+        const participants = recordingEnabled ? connected.filter((p) => p.kind !== EGRESS_PARTICIPANT_KIND) : connected;
         this.health.observe(classroom.roomName, participants);
         if (
           revoked ||

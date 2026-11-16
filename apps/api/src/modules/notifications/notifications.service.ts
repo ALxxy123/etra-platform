@@ -14,6 +14,7 @@ export interface CreateNotificationParams {
   message: string;
   data?: Prisma.InputJsonValue;
   dedupeKey?: string;
+  browserPushDueAt?: Date;
 }
 
 @Injectable()

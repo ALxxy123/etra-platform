@@ -63,6 +63,9 @@ const AmbassadorEarnings = lazyNamed(ambassadorScreens, 'AmbassadorEarnings')
 const AmbassadorHome = lazyNamed(ambassadorScreens, 'AmbassadorHome')
 const AmbassadorLinks = lazyNamed(ambassadorScreens, 'AmbassadorLinks')
 const AmbassadorProfile = lazyNamed(ambassadorScreens, 'AmbassadorProfile')
+const AmbassadorDiscount = lazyNamed(ambassadorScreens, 'AmbassadorDiscount')
+const AmbassadorCommunityPage = lazyNamed(ambassadorScreens, 'AmbassadorCommunityPage')
+const AmbassadorContactPage = lazyNamed(ambassadorScreens, 'AmbassadorContactPage')
 const MemberAmbassador = lazyNamed(ambassadorScreens, 'MemberAmbassador')
 
 // ── الأدمن ──
@@ -92,6 +95,7 @@ const AdminSupportTickets = lazyNamed(adminOperations, 'AdminSupportTickets')
 const AdminWordFilters = lazyNamed(adminOperations, 'AdminWordFilters')
 const AdminBootcamps = lazyNamed(() => import('./pages/adminBootcamps'), 'AdminBootcamps')
 const AdminBootcampDetail = lazyNamed(() => import('./pages/adminBootcampDetail'), 'AdminBootcampDetail')
+const AdminBootcampFunnel = lazyNamed(() => import('./pages/AdminBootcampFunnel'), 'AdminBootcampFunnel')
 const AdminBootcampEnrollments = lazyNamed(() => import('./pages/adminBootcampEnrollments'), 'AdminBootcampEnrollments')
 const AdminBootcampPerformance = lazyNamed(() => import('./pages/adminBootcampPerformance'), 'AdminBootcampPerformance')
 const AdminCategories = lazyNamed(() => import('./pages/adminCategories'), 'AdminCategories')
@@ -225,6 +229,16 @@ const StudentBootcamps = lazyNamed(studentBootcamps, 'StudentBootcamps')
 const StudentVerification = lazyNamed(() => import('./pages/studentVerification'), 'StudentVerification')
 const StudentInvoices = lazyNamed(() => import('./pages/studentInvoices'), 'StudentInvoices')
 const StudentPortfolio = lazyNamed(() => import('./pages/StudentPortfolio'), 'StudentPortfolio')
+const LearningActivityPage = lazyNamed(() => import('./pages/LearningActivity'), 'LearningActivityPage')
+const alumniProjects = () => import('./pages/AlumniProjects')
+const AlumniProjectsPage = lazyNamed(alumniProjects, 'AlumniProjectsPage')
+const InstallApp = lazyNamed(() => import('./pages/InstallApp'), 'InstallApp')
+const bootcampSeatOrders = () => import('./pages/BootcampSeatOrders')
+const NewBootcampSeatOrder = lazyNamed(bootcampSeatOrders, 'NewBootcampSeatOrder')
+const BootcampSeatOrders = lazyNamed(bootcampSeatOrders, 'BootcampSeatOrders')
+const RedeemBootcampSeat = lazyNamed(bootcampSeatOrders, 'RedeemBootcampSeat')
+const MyAlumniProjectsPage = lazyNamed(alumniProjects, 'MyAlumniProjectsPage')
+const AlumniProjectsAdminPage = lazyNamed(alumniProjects, 'AlumniProjectsAdminPage')
 const collaborationScreens = () => import('./pages/collaborationScreens')
 const StudentChat = lazyNamed(collaborationScreens, 'StudentChat')
 const MentorChat = lazyNamed(collaborationScreens, 'MentorChat')
@@ -318,6 +332,9 @@ export function AppRoutes() {
         <Route path="store/subscriptions" element={<Navigate to="/store/products" replace />} />
         <Route path="store/products" element={<StoreProductsPage />} />
         <Route path="bootcamps" element={<BootcampsPage />} />
+        <Route path="alumni-projects" element={<AlumniProjectsPage />} />
+        <Route path="install-app" element={<InstallApp />} />
+        <Route path="redeem-seat" element={<RedeemBootcampSeat />} />
         {/* «إرشاد إترا» — والمفتاح مطفأ يرى الزائر صفحة 404 العادية (GuidanceGate). */}
         <Route element={<GuidanceGate />}>
           <Route path="guidance" element={<GuidanceLandingPage />} />
@@ -417,6 +434,10 @@ export function AppRoutes() {
           </Route>
           <Route path="achievements" element={<StudentAchievements />} />
           <Route path="portfolio" element={<StudentPortfolio />} />
+          <Route path="learning-activity" element={<LearningActivityPage />} />
+          <Route path="alumni-projects" element={<MyAlumniProjectsPage />} />
+          <Route path="seat-orders" element={<BootcampSeatOrders />} />
+          <Route path="seat-orders/new/:courseId" element={<NewBootcampSeatOrder />} />
           <Route path="verification" element={<StudentVerification />} />
           <Route path="community" element={<StudentCommunity />} />
           <Route path="community/:id" element={<StudentThreadDetail />} />
@@ -477,6 +498,7 @@ export function AppRoutes() {
           <Route path="session-notes" element={<MentorSessionNotes />} />
           <Route path="wallet" element={<MentorWallet />} />
           <Route path="ambassador" element={<MemberAmbassador />} />
+          <Route path="notifications" element={<StudentNotifications />} />
           <Route path="assignments" element={<MentorAssignments />} />
           <Route path="certificates" element={<MentorCertificates />} />
           <Route path="earnings" element={<MentorEarnings />} />
@@ -490,6 +512,10 @@ export function AppRoutes() {
               المسار يُحوَّل للعوائد بدل ٤٠٤ لمن حفظ الرابط. */}
           <Route path="analytics" element={<Navigate to="/ambassador/earnings" replace />} />
           <Route path="earnings" element={<AmbassadorEarnings />} />
+          <Route path="discount" element={<AmbassadorDiscount />} />
+          <Route path="community" element={<AmbassadorCommunityPage />} />
+          <Route path="contact" element={<AmbassadorContactPage />} />
+          <Route path="notifications" element={<StudentNotifications />} />
           <Route path="profile" element={<AmbassadorProfile />} />
         </Route>
 
@@ -532,6 +558,7 @@ export function AppRoutes() {
           <Route path="bootcamps/performance" element={<AdminBootcampPerformance />} />
           <Route path="bootcamps/enrollments" element={<AdminBootcampEnrollments />} />
           <Route path="bootcamps/:courseId" element={<AdminBootcampDetail />} />
+          <Route path="bootcamps/:courseId/funnel" element={<AdminBootcampFunnel />} />
           <Route path="bootcamps/:courseId/certificate-template" element={<AdminCertificateTemplate />} />
           {/*
             فحص المحتوى قبل النشر: الأدمن يفتح المعسكر — ولو مسودّة — بالشاشة
@@ -569,8 +596,10 @@ export function AppRoutes() {
           */}
           <Route path="certificates" element={<AdminCertificates />} />
           <Route path="bootcamp-feedback" element={<AdminBootcampFeedback />} />
+          <Route path="alumni-projects" element={<AlumniProjectsAdminPage />} />
           <Route path="referrals" element={<AdminReferrals />} />
           <Route path="ambassadors" element={<AdminAmbassadorProgram />} />
+          <Route path="notifications" element={<StudentNotifications />} />
           <Route path="comments" element={<AdminComments />} />
           <Route element={<GuidanceGate />}>
             <Route path="guidance" element={<AdminGuidanceCatalog />} />

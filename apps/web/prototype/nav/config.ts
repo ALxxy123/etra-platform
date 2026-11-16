@@ -11,7 +11,9 @@ import {
   FileText,
   Filter,
   Gauge,
+  Gift,
   GraduationCap,
+  Headset,
   Home,
   LifeBuoy,
   Lightbulb,
@@ -86,6 +88,8 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
       { to: "/student/certificates", label: "الشهادات", icon: GraduationCap },
       { to: "/student/achievements", label: "إنجازاتي", icon: Trophy },
       { to: "/student/portfolio", label: "ملف الإنجاز", icon: FileText },
+      { to: "/student/seat-orders", label: "طلبات المقاعد", icon: Users },
+      { to: "/student/learning-activity", label: "نشاط التعلّم", icon: CalendarDays },
       // مدخل مستقلّ: التوثيق فعل يُطلب مرّة ويُجدَّد سنوياً، وإخفاؤه داخل
       // الملف الشخصي كان سيعني خصماً لا يعرف أحد كيف يفعّله.
       { to: "/student/verification", label: "التوثيق الطلابي", icon: BadgeCheck },
@@ -177,6 +181,7 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
       { to: "/mentor/earnings", label: "أرباحي", icon: TrendingUp },
       { to: "/mentor/wallet", label: "محفظتي", icon: Wallet },
       { to: "/mentor/ambassador", label: "سفير إترا", icon: Megaphone },
+      { to: "/mentor/notifications", label: "الإشعارات", icon: Bell },
       { to: "/mentor/profile", label: "الملف الشخصي", icon: UserRound },
     ],
   },
@@ -194,7 +199,16 @@ export const AMBASSADOR_NAV_GROUPS: NavGroup[] = [
     title: "العمولات",
     items: [
       { to: "/ambassador/earnings", label: "العمولات والصرف", icon: Wallet },
+      { to: "/ambassador/discount", label: "خصمي الحصري", icon: Gift },
       { to: "/ambassador/profile", label: "بيانات الصرف", icon: UserRound },
+    ],
+  },
+  {
+    title: "المجتمع والتواصل",
+    items: [
+      { to: "/ambassador/community", label: "مجتمع السفراء", icon: MessagesSquare },
+      { to: "/ambassador/contact", label: "تواصل مع الإدارة", icon: Headset },
+      { to: "/ambassador/notifications", label: "الإشعارات", icon: Bell },
     ],
   },
 ];
@@ -205,6 +219,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/admin", label: "الرئيسية", icon: Home },
       { to: "/admin/reports", label: "التقارير", icon: FileText },
+      { to: "/admin/notifications", label: "الإشعارات", icon: Bell },
     ],
   },
   {
@@ -274,6 +289,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
       },
       { to: "/admin/certificates", label: "الشهادات", icon: Award },
       { to: "/admin/bootcamp-feedback", label: "آراء المعسكرات", icon: MessagesSquare },
+      { to: "/admin/alumni-projects", label: "مشاريع الخريجين", icon: GraduationCap },
       { to: "/admin/badges", label: "الأوسمة", icon: Medal },
       // البرنامج كاملاً؛ إحالات الاشتراكات القديمة رابطٌ من داخله.
       { to: "/admin/ambassadors", label: "برنامج السفراء", icon: Share2 },

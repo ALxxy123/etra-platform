@@ -269,10 +269,11 @@ export function RoomPage({
     };
   }, []);
 
-  async function manage(action: "start" | "end") {
+  async function manage(action: "start" | "end" | "record") {
+    if (action === "record" && !api.startWithRecording) return;
     setBusy(true);
     try {
-      const result = await (action === "start" ? api.start() : api.end());
+      const result = await (action === "start" ? api.start() : action === "record" ? api.startWithRecording!() : api.end());
       if (!mounted.current) return;
       setStatus(result);
       if (action === "end") {
@@ -281,6 +282,21 @@ export function RoomPage({
       }
     } catch (failure) {
       setNotice(backendErrorMessage(failure, "تعذّر تحديث الغرفة."));
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  async function watchRecording(id: string) {
+    if (!api.recordingPart) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const { url } = await api.recordingPart(id);
+      if (new URL(url).protocol !== "https:") throw new Error("Invalid recording URL");
+      window.location.assign(url);
+    } catch (failure) {
+      setNotice(backendErrorMessage(failure, "تعذّر فتح التسجيل. حاول مجدداً."));
     } finally {
       if (mounted.current) setBusy(false);
     }
@@ -394,6 +410,9 @@ export function RoomPage({
       </header>
       <div className="room-lobby-body">
         {notice ? <p className="room-banner room-banner--inline" role="status">{notice}</p> : null}
+        {status?.state === "RUNNING" && status.recording?.enabled ? (
+          <p className="room-banner room-banner--inline" role="status">هذا الفصل مُعدّ للتسجيل. قد يظهر صوتك وصورتك إذا شاركت، ويُتاح التسجيل عند اكتماله بعد انتهاء الفصل.</p>
+        ) : null}
         {!status && !error ? (
           <div className="room-state" role="status"><span className="room-spinner" aria-hidden /> <p>جارٍ تحميل الغرفة…</p></div>
         ) : null}
@@ -405,10 +424,25 @@ export function RoomPage({
                 <button type="button" className="room-btn room-btn--primary" disabled={busy} onClick={() => void manage("start")}>
                   {api.kind === "MEETING" ? "بدء الاجتماع" : "بدء الفصل"}
                 </button>
+                {status.recording?.available && api.startWithRecording ? (
+                  <button type="button" className="room-btn room-btn--secondary" disabled={busy} onClick={() => void manage("record")}>ابدأ الفصل مع التسجيل</button>
+                ) : null}
                 {api.kind === "MEETING" ? (
                   <button type="button" className="room-btn room-btn--ghost" disabled={busy} onClick={() => void manage("end")}>إلغاء الاجتماع</button>
                 ) : null}
               </div>
+            ) : null}
+            {status?.state === "ENDED" && status.recording?.enabled ? (
+              <section className="room-state__actions" aria-label="تسجيلات الفصل">
+                {status.recording.pending ? <p role="status">يُجهَّز التسجيل؛ أعد فتح الصفحة لاحقًا.</p> : null}
+                {status.recording.failed ? <p role="alert">تعذّر حفظ أحد أجزاء التسجيل.</p> : null}
+                {!status.recording.parts.length && !status.recording.pending && !status.recording.failed ? <p>لا يوجد تسجيل متاح.</p> : null}
+                {status.recording.parts.map((part, index) => (
+                  <button type="button" key={part} className="room-btn room-btn--primary" disabled={busy} onClick={() => void watchRecording(part)}>
+                    {status.recording!.parts.length > 1 ? `شاهد الجزء ${index + 1}` : "شاهد التسجيل"}
+                  </button>
+                ))}
+              </section>
             ) : null}
           </>
         ) : status && status.state === "RUNNING" ? (

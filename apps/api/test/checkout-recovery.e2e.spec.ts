@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../src/database/prisma/prisma.service';
+import { AmbassadorDiscountService } from '../src/modules/ambassadors/ambassador-discount.service';
 import { MailService } from '../src/modules/mail/mail.service';
 import { MessagingService } from '../src/modules/notifications/messaging.service';
 import { AbandonedCheckoutService } from '../src/modules/payments/abandoned-checkout.service';
@@ -117,6 +118,35 @@ describeE2E('checkout recovery', () => {
     const own = () => http().get(`/api/payments/mine/${payment.id}/resume`).set('Authorization', `Bearer ${token}`);
     expect(unwrap((await own().expect(200)).body)).toMatchObject({ state: 'payable', paymentUrl: originalUrl });
     expect(await prisma.payment.count({ where: { userId: ownerId, courseId: payment.courseId } })).toBe(1);
+  });
+
+  it('does not reoffer a personal discount link when its price or membership changes', async () => {
+    const owner = await prisma.user.findUniqueOrThrow({ where: { id: ownerId } });
+    const profile = await prisma.ambassadorProfile.create({ data: { userId: ownerId, code: 'ETRARECOVERY' } });
+    await prisma.ambassadorApplication.create({ data: {
+      userId: ownerId, fullName: owner.fullName, email: owner.email,
+      channels: 'Student community', motivation: 'Approved student ambassador', status: 'APPROVED',
+    } });
+    const coupon = await app.get(AmbassadorDiscountService).ensureForActiveMember(ownerId);
+    const payment = await checkout(0.1, {
+      userId: ownerId, couponId: coupon!.id, originalAmount: 499, discountAmount: 124.75, amount: 374.25,
+    });
+    const own = () => http().get(`/api/payments/mine/${payment.id}/resume`).set('Authorization', `Bearer ${token}`);
+    expect(unwrap((await own().expect(200)).body)).toMatchObject({ state: 'payable', paymentUrl: payment.checkoutUrl });
+
+    await prisma.coupon.update({ where: { id: coupon!.id }, data: { value: 20 } });
+    const changed = unwrap((await own().expect(200)).body);
+    expect(changed).toMatchObject({ state: 'unavailable' });
+    expect(changed).not.toHaveProperty('paymentUrl');
+
+    await prisma.coupon.update({ where: { id: coupon!.id }, data: { value: 25 } });
+    await prisma.ambassadorProfile.update({ where: { id: profile.id }, data: { isActive: false } });
+    const suspended = unwrap((await own().expect(200)).body);
+    expect(suspended).toMatchObject({ state: 'unavailable' });
+    expect(suspended).not.toHaveProperty('paymentUrl');
+
+    await prisma.payment.update({ where: { id: payment.id }, data: { status: 'PAID' } });
+    expect(unwrap((await own().expect(200)).body)).toMatchObject({ state: 'finished' });
   });
 
   it('settles a payment already collected by StreamPay when the owner refreshes', async () => {

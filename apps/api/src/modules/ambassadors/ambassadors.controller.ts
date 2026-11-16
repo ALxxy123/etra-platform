@@ -15,9 +15,11 @@ import { ROLES } from '@etra/constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { AmbassadorPerformanceService } from './ambassador-performance.service';
 import { AmbassadorsService } from './ambassadors.service';
 import {
   ApplyAmbassadorDto,
+  AmbassadorPerformanceQueryDto,
   BankDetailsDto,
   CreatePayoutDto,
   PayoutActionDto,
@@ -67,7 +69,10 @@ const MEMBER_ROLES = [ROLES.AMBASSADOR, ROLES.STUDENT, ROLES.MENTOR] as const;
 @Roles(...MEMBER_ROLES)
 @Controller('ambassadors')
 export class AmbassadorsController {
-  constructor(private readonly ambassadors: AmbassadorsService) {}
+  constructor(
+    private readonly ambassadors: AmbassadorsService,
+    private readonly performance: AmbassadorPerformanceService,
+  ) {}
 
   @Get('me')
   me(@CurrentUser('id') userId: string) {
@@ -132,12 +137,19 @@ export class AmbassadorsController {
   }
 
   @Roles(ROLES.ADMIN)
+  @Get('admin/performance')
+  adminPerformance(@Query() query: AmbassadorPerformanceQueryDto) {
+    return this.performance.report(query);
+  }
+
+  @Roles(ROLES.ADMIN)
   @Patch('admin/profiles/:id/active')
   setActive(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ProfileActiveDto,
+    @CurrentUser('id') adminId: string,
   ) {
-    return this.ambassadors.setProfileActive(id, dto.isActive);
+    return this.ambassadors.setProfileActive(id, dto.isActive, adminId, dto.reason);
   }
 
   @Roles(ROLES.ADMIN)

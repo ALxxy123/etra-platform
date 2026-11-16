@@ -337,7 +337,13 @@ export function DashboardLayout() {
           onMore={() => setDrawerOpen((open) => !open)}
         />
       ) : null}
-      {role === 'ambassador' ? <AmbassadorTabBar groups={navGroups} /> : null}
+      {role === 'ambassador' ? (
+        <AmbassadorTabBar
+          groups={navGroups}
+          menuOpen={drawerOpen}
+          onMore={() => setDrawerOpen((open) => !open)}
+        />
+      ) : null}
     </div>
   )
 }

@@ -60,6 +60,11 @@ button.aap-kpi:hover {
 .aap-tabs {
   margin-bottom: 18px;
 }
+.aap-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .aap-count {
   display: inline-grid;
   place-items: center;

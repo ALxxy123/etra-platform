@@ -162,6 +162,7 @@ export function StudentPortfolio() {
             الملف تلقائياً؛ اطبعه أو احفظه PDF عندما تريد مشاركته.
           </p>
         </div>
+        <Button variant="secondary" to="/student/alumni-projects">مشاريعي في المعرض</Button>
         <Button
           variant="primary"
           disabled={

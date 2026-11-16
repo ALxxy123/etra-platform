@@ -4,6 +4,7 @@ import type { Payment } from '@prisma/client';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { PrismaService } from '../src/database/prisma/prisma.service';
+import { AmbassadorDiscountService } from '../src/modules/ambassadors/ambassador-discount.service';
 import { PaymentsService } from '../src/modules/payments/payments.service';
 import { PAYMENT_PROVIDER, type IPaymentProvider, type VerifiedWebhook } from '../src/modules/payments/providers/payment-provider.interface';
 import { StudentWalletService } from '../src/modules/student-wallet/student-wallet.service';
@@ -175,6 +176,40 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
         referenceId: payment.id, wallet: { userId: nextMentor.id }, type: 'CREDIT',
       } })).not.toBeNull();
     } finally { transaction.mockRestore(); }
+  });
+
+  it('settles a personal ambassador coupon with wallet funding and keeps referrals separate', async () => {
+    const [buyer, marketer, camp] = await Promise.all([user(), user(), course()]);
+    await prisma.user.update({ where: { id: marketer.id }, data: { role: 'AMBASSADOR' } });
+    await prisma.ambassadorApplication.create({ data: {
+      userId: buyer.id, fullName: buyer.fullName, email: buyer.email,
+      channels: 'Student community', motivation: 'Approved student ambassador', status: 'APPROVED',
+    } });
+    const profiles = await Promise.all([buyer, marketer].map(({ id }) =>
+      prisma.ambassadorProfile.create({ data: { userId: id, code: `ETRA${randomUUID().slice(0, 8).toUpperCase()}` } }),
+    ));
+    const coupon = await app.get(AmbassadorDiscountService).ensureForActiveMember(buyer.id);
+    expect(coupon).not.toBeNull();
+    await grant(buyer.id, '40000');
+
+    const input = { courseId: camp.id, couponCode: coupon!.code, useWallet: true };
+    const quote = await payments.quote(buyer.id, input);
+    expect(quote).toMatchObject({ total: 300, couponDiscount: 100, funding: { walletMinor: '30000', externalMinor: '0' } });
+    const { payment } = await payments.createCoursePayment(buyer.id, {
+      ...input, ambassadorCode: profiles[1]!.code, expectedTotalMinor: '30000', expectedWalletMinor: '30000',
+    }, null, `wallet-${randomUUID()}`);
+    expect(payment).toMatchObject({ status: 'PAID', provider: 'WALLET', ambassadorCode: null });
+    expect(createAtGateway).not.toHaveBeenCalled();
+    expect(await balance(buyer.id)).toMatchObject({ availableMinor: '10000' });
+    const invoice = await prisma.invoice.findUniqueOrThrow({ where: { paymentId: payment.id } });
+    expect([invoice.subtotal, invoice.discountAmount, invoice.total].map(Number)).toEqual([400, 100, 300]);
+    expect(await prisma.ambassadorSale.count({ where: { paymentId: payment.id } })).toBe(0);
+    expect(await prisma.couponRedemption.count({ where: { paymentId: payment.id } })).toBe(1);
+
+    await refundByAdmin(payment);
+    expect(await balance(buyer.id)).toMatchObject({ availableMinor: '40000' });
+    expect((await enrollment(buyer.id, camp.id))?.status).toBe('CANCELLED');
+    expect(await prisma.ambassadorSale.count({ where: { paymentId: payment.id } })).toBe(0);
   });
 
   it('refunds a full-wallet order back to the wallet once, revokes access and never calls the gateway', async () => {

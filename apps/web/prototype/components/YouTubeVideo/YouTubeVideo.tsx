@@ -35,6 +35,7 @@ type FullscreenMode = 'off' | 'native' | 'window'
 
 /** ساعة تشغيل تقرأها حاسبة زمن المشاهدة — شكل `HTMLVideoElement` نفسه. */
 export type PlaybackClock = { paused: boolean; currentTime: number }
+export type PlaybackSeek = { current: ((seconds: number) => void) | null }
 
 export type YouTubeVideoProps = {
   /** معرّف الفيديو بعد الترشيح (`youtubeVideoId`). */
@@ -43,6 +44,7 @@ export type YouTubeVideoProps = {
   title: string
   /** يُحدَّث كل ربع ثانية ليقرأ منه عدّاد المشاهدة الوقت الحقيقي. */
   clockRef?: React.MutableRefObject<PlaybackClock | null>
+  seekRef?: PlaybackSeek
 }
 
 /**
@@ -97,7 +99,7 @@ const CHROME_IDLE_MS = 2600
  * وملء الشاشة يُطلب على **غلافنا** لا على إطار YouTube: فيتمدّد المشغّل داخل
  * إترا بترويستها وسياستها الأمنية، بدل أن يقفز الطالب إلى youtube.com.
  */
-export function YouTubeVideo({ videoId, title, clockRef }: YouTubeVideoProps) {
+export function YouTubeVideo({ videoId, title, clockRef, seekRef }: YouTubeVideoProps) {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const playerRef = useRef<YouTubePlayerInstance | null>(null)
@@ -315,6 +317,12 @@ export function YouTubeVideo({ videoId, title, clockRef }: YouTubeVideoProps) {
     setCurrent(seconds)
     player.seekTo(seconds, commit)
   }, [])
+
+  useEffect(() => {
+    if (!seekRef || phase !== 'ready') return
+    seekRef.current = (seconds) => seekTo(seconds, true)
+    return () => { seekRef.current = null }
+  }, [phase, seekRef, seekTo])
 
   const toggleMute = useCallback(() => {
     const player = playerRef.current

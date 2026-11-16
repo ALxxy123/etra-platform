@@ -1,0 +1,345 @@
+/*
+ * آراء الخرّيجين في صفحة منتج المعسكر. يرث ألوان الصفحة (`--bp-*`) من
+ * `.bootcamp-product`؛ الذهبي والأحرف الملوّنة وحدها تُعرَّف هنا.
+ */
+
+.bp-reviews {
+  --rv-gold: #e5a823;
+  --rv-gold-off: #e4dfec;
+  --rv-radius: 18px;
+}
+
+/* ── المقدّمة ── */
+
+.bp-reviews__intro h2 {
+  margin-block-end: 6px;
+}
+
+.bp-reviews__intro p {
+  margin: 0 0 22px;
+  color: var(--bp-muted);
+  font-size: 15.5px;
+  line-height: 1.9;
+}
+
+/* ── لوحة الملخّص ── */
+
+.bp-reviews__overview {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 20px 36px;
+  margin-block-end: 26px;
+  padding: 24px 28px;
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgb(82 52 183 / 9%), transparent 60%),
+    #fff;
+  border: 1px solid var(--bp-line);
+  border-radius: var(--rv-radius);
+}
+
+.bp-reviews__overview--plain {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.bp-reviews__score {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-inline-end: 36px;
+  border-inline-end: 1px solid var(--bp-line);
+}
+
+.bp-reviews__score > strong {
+  color: var(--bp-ink);
+  font-size: clamp(44px, 5vw, 56px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+.bp-reviews__score-meta {
+  display: grid;
+  gap: 6px;
+  color: var(--bp-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.bp-reviews__facts {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bp-reviews__facts li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  color: var(--bp-body);
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.bp-reviews__facts strong {
+  flex: none;
+  min-inline-size: 3ch;
+  color: var(--bp-violet);
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.bp-reviews__facts .bp-reviews__trust {
+  align-items: flex-start;
+  color: var(--bp-muted);
+  font-size: 13.5px;
+}
+
+.bp-reviews__trust svg {
+  flex: none;
+  margin-block-start: 2px;
+  color: #1f8a55;
+}
+
+/* ── النجوم ── */
+
+.bp-reviews__stars {
+  display: inline-flex;
+  gap: 2px;
+  color: var(--rv-gold-off);
+}
+
+.bp-reviews__stars svg {
+  fill: currentColor;
+}
+
+.bp-reviews__stars .is-on {
+  color: var(--rv-gold);
+}
+
+/* ── البطاقات ── */
+
+.bp-reviews__grid {
+  columns: 2;
+  column-gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bp-review {
+  break-inside: avoid;
+  margin-block-end: 18px;
+}
+
+.bp-review article {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 22px 18px;
+  background: #fff;
+  border: 1px solid var(--bp-line);
+  border-radius: var(--rv-radius);
+  box-shadow: 0 1px 2px rgb(23 20 31 / 4%);
+  transition: border-color 180ms var(--bp-ease), box-shadow 180ms var(--bp-ease), transform 180ms var(--bp-ease);
+}
+
+.bp-review article:hover {
+  border-color: #d6ccef;
+  box-shadow: 0 14px 32px -18px rgb(82 52 183 / 35%);
+  transform: translateY(-2px);
+}
+
+.bp-review__author {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.bp-review__avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 800;
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 35%);
+}
+
+.bp-review__avatar--0 { background: linear-gradient(135deg, #6a4bd1, #4a2fa8); }
+.bp-review__avatar--1 { background: linear-gradient(135deg, #1f9d77, #137257); }
+.bp-review__avatar--2 { background: linear-gradient(135deg, #e0812f, #b85d17); }
+.bp-review__avatar--3 { background: linear-gradient(135deg, #2f7fd6, #1d5aa6); }
+.bp-review__avatar--4 { background: linear-gradient(135deg, #c54b8c, #962f69); }
+.bp-review__avatar--5 { background: linear-gradient(135deg, #3d4a63, #232b3d); }
+
+.bp-review__who {
+  display: grid;
+  min-inline-size: 0;
+  gap: 2px;
+}
+
+.bp-review__who strong {
+  overflow: hidden;
+  color: var(--bp-ink);
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bp-review__verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #1f8a55;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.bp-review__mark {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--bp-violet-soft);
+  fill: var(--bp-violet-soft);
+}
+
+.bp-review__rating {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--bp-ink);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.bp-review__text {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--bp-body);
+  font-size: 15.5px;
+  line-height: 2;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.bp-review__text.is-clamped {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+
+.bp-review__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--bp-line);
+  color: var(--bp-muted);
+  font-size: 13px;
+}
+
+.bp-review__more {
+  min-block-size: 32px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--bp-violet);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.bp-review__more:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* ── المزيد ── */
+
+.bp-reviews__all {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-block-size: 48px;
+  margin: 6px auto 0;
+  padding: 10px 28px;
+  background: #fff;
+  border: 1px solid var(--bp-line);
+  border-radius: 999px;
+  color: var(--bp-violet);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.bp-reviews__all:hover {
+  background: var(--bp-violet-soft);
+  border-color: var(--bp-violet);
+}
+
+.bp-reviews__note {
+  margin: 14px 0 0;
+  color: var(--bp-muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+/* ── الجوال ── */
+
+@media (max-width: 720px) {
+  .bp-reviews__overview {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 20px;
+  }
+
+  .bp-reviews__score {
+    padding-inline-end: 0;
+    padding-block-end: 18px;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--bp-line);
+  }
+
+  .bp-reviews__grid {
+    columns: 1;
+  }
+
+  .bp-review {
+    margin-block-end: 14px;
+  }
+
+  .bp-review article {
+    padding: 18px 18px 14px;
+  }
+
+  .bp-reviews__all {
+    inline-size: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bp-review article,
+  .bp-reviews__all {
+    transition: none;
+  }
+
+  .bp-review article:hover {
+    transform: none;
+  }
+}

@@ -8,6 +8,7 @@ import {
 import { AppRoutes } from "./AppRoutes";
 import { trackPageview } from "../lib/analytics";
 import { captureReferral } from "./lib/referral";
+import { registerPwa } from "./lib/pwa";
 import { LabConfirmProvider } from "./pages/labs/LabConfirm";
 
 export default function App() {
@@ -20,6 +21,7 @@ export default function App() {
 }
 
 function AppFrame() {
+  useEffect(() => registerPwa(), []);
   return (
     <LabConfirmProvider>
       <PageviewTracker />

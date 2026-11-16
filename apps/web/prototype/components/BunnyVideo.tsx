@@ -1,11 +1,12 @@
 import { useEffect, useRef, type MutableRefObject } from 'react'
-import type { PlaybackClock } from './YouTubeVideo/YouTubeVideo'
+import type { PlaybackClock, PlaybackSeek } from './YouTubeVideo/YouTubeVideo'
 
 /** نفس ساعة YouTube والفيديو المباشر؛ فتح الإطار وحده لا يُحتسب مشاهدة. */
-export function BunnyVideo({ url, title, clockRef }: {
+export function BunnyVideo({ url, title, clockRef, seekRef }: {
   url: string
   title: string
   clockRef: MutableRefObject<PlaybackClock | null>
+  seekRef?: PlaybackSeek
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
   useEffect(() => {
@@ -18,7 +19,7 @@ export function BunnyVideo({ url, title, clockRef }: {
     // removed on navigation; no external script or global player is needed.
     const events = ['ready', 'play', 'pause', 'ended', 'timeupdate', 'error']
     const listener = `etra-${crypto.randomUUID()}`
-    const send = (method: string, value: string) => iframe.contentWindow?.postMessage(
+    const send = (method: string, value: string | number) => iframe.contentWindow?.postMessage(
       JSON.stringify({ context: 'player.js', version: '0.0.11', method, value, listener }), origin,
     )
     const subscribe = () => { for (const event of events) send('addEventListener', event) }
@@ -31,6 +32,7 @@ export function BunnyVideo({ url, title, clockRef }: {
         // Subscribe after readiness too, in case the initial messages arrived
         // before the iframe installed its receiver. Do not resubscribe ready.
         for (const name of events.slice(1)) send('addEventListener', name)
+        if (seekRef) seekRef.current = (seconds) => send('setCurrentTime', seconds)
       } else if (data.listener !== listener) return
       if (data.event === 'play') clock.paused = false
       if (['pause', 'ended', 'error'].includes(data.event)) clock.paused = true
@@ -46,8 +48,9 @@ export function BunnyVideo({ url, title, clockRef }: {
       iframe.removeEventListener('load', subscribe)
       for (const event of events) send('removeEventListener', event)
       if (clockRef.current === clock) clockRef.current = null
+      if (seekRef) seekRef.current = null
     }
-  }, [url, clockRef])
+  }, [url, clockRef, seekRef])
   return <iframe ref={frame} className="learn-video-frame" src={url} title={title}
     allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen />
 }

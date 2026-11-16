@@ -6,12 +6,15 @@ import { WhatsAppCloudChannel } from './channels/whatsapp.channel';
 import { MessagingService } from './messaging.service';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
+import { BrowserPushController } from './browser-push.controller';
+import { BrowserPushService } from './browser-push.service';
 
 @Global()
 @Module({
-  controllers: [NotificationsController],
+  controllers: [NotificationsController, BrowserPushController],
   providers: [
     NotificationsService,
+    BrowserPushService,
     MessagingService,
     NoopMessageChannel,
     WhatsAppCloudChannel,

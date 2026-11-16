@@ -72,6 +72,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
         client.disconnect(true);
         return;
       }
+      client.data.userId = payload.sub;
       client.data.sessionVersion = payload.sessionVersion ?? 0;
       client.data.expiresAt = payload.exp * 1000;
       await client.join(userRoom(payload.sub));
@@ -128,6 +129,43 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
       }
     } catch (error) {
       this.logger.error('تعذّر إرسال حدث لحظي', error);
+    }
+  }
+
+  /**
+   * يبثّ حدثاً لجماعة بحمولة **مخصّصة لكل مستلم** (محادثة مجموعة: «رسالتي»
+   * وحجب هوية المرسل يختلفان من مشاهد لآخر).
+   *
+   * استعلام واحد عن حالة الحسابات مهما بلغ العدد، والحمولة تُبنى لصاحب
+   * المقبس نفسه لا لغرفة — فلا تصل نسخة مستخدم إلى آخر. المقبس الذي لا يحمل
+   * معرّف صاحبه يُتخطّى بدل أن يُخمَّن له.
+   */
+  async emitToUsers(
+    userIds: string[],
+    event: string,
+    payloadFor: (userId: string) => unknown,
+  ): Promise<void> {
+    if (!this.server) return;
+    const unique = [...new Set(userIds)];
+    if (!unique.length) return;
+    try {
+      const users = await this.prisma.user.findMany({
+        where: { id: { in: unique }, status: 'ACTIVE', deletedAt: null },
+        select: { id: true, sessionVersion: true },
+      });
+      const versions = new Map(users.map((user) => [user.id, user.sessionVersion]));
+      const sockets = await this.server.in(unique.map(userRoom)).fetchSockets();
+      for (const socket of sockets) {
+        const userId = socket.data.userId as string | undefined;
+        if (!userId || !unique.includes(userId)) continue;
+        const version = versions.get(userId);
+        if (version === undefined || socket.data.sessionVersion !== version ||
+            !Number.isFinite(socket.data.expiresAt) || socket.data.expiresAt <= Date.now())
+          socket.disconnect(true);
+        else socket.emit(event, payloadFor(userId));
+      }
+    } catch (error) {
+      this.logger.error('تعذّر إرسال حدث لحظي لجماعة', error);
     }
   }
 }

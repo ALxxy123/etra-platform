@@ -21,6 +21,8 @@ const platformLinks = [
   { to: '/about', label: 'عن إترا' },
   { to: '/store/products', label: 'المتجر' },
   { to: '/bootcamps', label: 'المعسكرات' },
+  { to: '/alumni-projects', label: 'مشاريع الخريجين' },
+  { to: '/install-app', label: 'ثبّت تطبيق إترا' },
   { to: '/blog', label: 'المدونة' },
 ] as const
 

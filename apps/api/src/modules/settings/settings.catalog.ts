@@ -268,6 +268,45 @@ export const SETTINGS_CATALOG = {
     publicRead: true,
     label: 'أقل رصيد يمكن طلب صرفه (ر.س)',
   },
+  // مفتاح إيقاف طارئ لمحادثات السفراء (المجموعة والمراسلة الخاصة معاً).
+  'ambassadors.chatEnabled': {
+    schema: z.boolean(),
+    default: true,
+    group: 'ambassadors',
+    publicRead: false,
+    label: 'تفعيل محادثات السفراء (المجموعة والتواصل مع الإدارة)',
+  },
+  // سياسة خصم السفير الشخصي. مجموعة مستقلة لا يحرّرها محرّر الإعدادات العام:
+  // تُعدَّل من «برنامج السفراء ← خصم السفراء» حيث يُسجَّل كل تغيير في سجل
+  // التدقيق (`AmbassadorDiscountService.updatePolicy`).
+  'ambassadorPerks.personalDiscountEnabled': {
+    schema: z.boolean(),
+    default: true,
+    group: 'ambassadorPerks',
+    publicRead: false,
+    label: 'تفعيل خصم السفير الشخصي',
+  },
+  'ambassadorPerks.personalDiscountPercent': {
+    schema: z.number().min(1).max(100),
+    default: 25,
+    group: 'ambassadorPerks',
+    publicRead: false,
+    label: 'نسبة خصم السفير الشخصي (٪) للأكواد الجديدة',
+  },
+  'ambassadorPerks.personalDiscountMaxUses': {
+    schema: z.number().int().min(0).max(10_000),
+    default: 0,
+    group: 'ambassadorPerks',
+    publicRead: false,
+    label: 'أقصى عدد مرات استخدام الكود الشخصي (0 = بلا حدّ أثناء العضوية)',
+  },
+  'ambassadorPerks.personalDiscountCombineWithStudent': {
+    schema: z.boolean(),
+    default: false,
+    group: 'ambassadorPerks',
+    publicRead: false,
+    label: 'جمع خصم السفير الشخصي مع خصم الطالب الجامعي',
+  },
   'finance.mentorSharePct': {
     schema: z.number().min(0).max(100),
     default: 40,

@@ -8,6 +8,10 @@ import { BootcampsService } from './bootcamps.service';
 import { BootcampEnrollmentsService } from './bootcamp-enrollments.service';
 import { COURSES_REPOSITORY } from './courses.repository';
 import { PrismaCoursesRepository } from './courses.prisma.repository';
+import { BootcampWaitlistController } from './bootcamp-waitlist.controller';
+import { BootcampWaitlistService } from './bootcamp-waitlist.service';
+import { BootcampFunnelController } from './bootcamp-funnel.controller';
+import { BootcampFunnelService } from './bootcamp-funnel.service';
 
 /**
  * استيراد `EnrollmentsModule` هنا لا يصنع دورة: تلك تستورد
@@ -16,13 +20,15 @@ import { PrismaCoursesRepository } from './courses.prisma.repository';
  */
 @Module({
   imports: [EnrollmentsModule],
-  controllers: [CoursesController],
+  controllers: [CoursesController, BootcampWaitlistController, BootcampFunnelController],
   providers: [
     CoursesService,
     CourseAccessService,
     BootcampsService,
     BootcampEnrollmentsService,
     BootcampAdminService,
+    BootcampWaitlistService,
+    BootcampFunnelService,
     { provide: COURSES_REPOSITORY, useClass: PrismaCoursesRepository },
   ],
   exports: [

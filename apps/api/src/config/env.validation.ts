@@ -11,6 +11,7 @@ export const envSchema = z.object({
     .default('development'),
   PORT: z.coerce.number().default(4000),
   LIVE_CLASSROOM_ENABLED: z.enum(['true', 'false']).default('false'),
+  BOOTCAMP_SEAT_ORDERS_ENABLED: z.enum(['true', 'false']).default('false'),
   LIVE_CLASSROOM_ACCESS_MODE: z.enum(['allowlist', 'staff']).default('allowlist'),
   LIVE_CLASSROOM_TEST_USER_IDS: z.string().default(''),
   LIVEKIT_URL: z.string().optional(),
@@ -30,6 +31,11 @@ export const envSchema = z.object({
 
   // مساعد خدمة العملاء الداخلي — مغلق افتراضياً ولا يرسل واتساب.
   AI_SUPPORT_MODE: z.enum(['off', 'test']).default('off'),
+  LEARNING_AI_ENABLED: z.enum(['true', 'false']).default('false'),
+  LEARNING_AI_OPENROUTER_KEY: z.preprocess(
+    (value) => (typeof value === 'string' && !value.trim() ? undefined : value),
+    z.string().trim().min(10).optional(),
+  ),
   OPENROUTER_API_KEY: z.preprocess(
     (value) => (typeof value === 'string' && !value.trim() ? undefined : value),
     z.string().trim().min(10).optional(),

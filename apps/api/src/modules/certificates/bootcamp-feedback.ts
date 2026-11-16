@@ -73,3 +73,50 @@ export function publicBootcampRating(
     ),
   };
 }
+
+/** أقصى ما يُعرض من الآراء في صفحة المعسكر؛ العدد الكلي يُرسل معها. */
+export const PUBLIC_REVIEWS_LIMIT = 12;
+
+export type PublicBootcampReview = {
+  id: string;
+  /** الاسم الأول وحده — ما وافق الخرّيج على نشره. */
+  name: string;
+  rating: number;
+  text: string;
+  /** تاريخ كتابة الرأي، لا تاريخ اعتماده. */
+  writtenAt: Date;
+};
+
+const ANONYMOUS_GRADUATE = 'خرّيج المعسكر';
+
+/**
+ * الاسم المنشور مع الرأي: أول كلمة من اسم الحساب.
+ *
+ * اسم حسابٍ على هيئة بريد أو بلا حرف واحد (أرقام، رموز) لا يُنشر كما هو: قد
+ * يكون معرّفاً لا اسماً. والمركّب («عبد الله») يُحفظ كاملاً فلا يُبتر إلى «عبد».
+ */
+export function publicReviewerName(fullName: string | null | undefined): string {
+  const words = (fullName ?? '').normalize('NFC').trim().split(/\s+/u).filter(Boolean);
+  const first = words[0] ?? '';
+  if (!first || first.includes('@') || !/\p{L}/u.test(first)) return ANONYMOUS_GRADUATE;
+  const compound = /^(عبد|عبدال|أبو|ابو|أم|ام)$/u.test(first) && words[1];
+  return (compound ? `${first} ${words[1]}` : first).slice(0, 40);
+}
+
+export function toPublicReview(row: {
+  id: string;
+  overallRating: number;
+  publicReview: string | null;
+  publicReviewConsentAt: Date | null;
+  createdAt: Date;
+  student: { fullName: string | null } | null;
+}): PublicBootcampReview | null {
+  if (!row.publicReview) return null;
+  return {
+    id: row.id,
+    name: publicReviewerName(row.student?.fullName),
+    rating: row.overallRating,
+    text: row.publicReview,
+    writtenAt: row.publicReviewConsentAt ?? row.createdAt,
+  };
+}

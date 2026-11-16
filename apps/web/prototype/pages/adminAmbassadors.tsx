@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { SOCKET_EVENTS } from '@etra/constants'
+import { createAuthenticatedSocket } from '../../lib/socket'
 import {
   Bar,
   BarChart,
@@ -47,6 +49,7 @@ import { DashboardResourceState } from '../components/ResourceState/ResourceStat
 import { SaudiRiyalAmount } from '../components/SaudiRiyalAmount/SaudiRiyalAmount'
 import { Table } from '../components/Table/Table'
 import { backendErrorMessage, backendPatch } from '../lib/backendClient'
+import { readBackendAccessToken } from '../lib/cartStorage'
 import { copyText } from '../lib/clipboard'
 import { datedFileName, downloadCsv } from '../lib/csv'
 import { formatArNumber } from '../lib/formatAr'
@@ -62,6 +65,9 @@ import {
   riyadhDate,
   salesCount,
 } from './ambassadorModel'
+import { AdminAmbassadorAudit, AdminAmbassadorCommunity, AdminAmbassadorInbox } from './adminAmbassadorChat'
+import { AdminAmbassadorDiscounts } from './adminAmbassadorDiscounts'
+import { AdminAmbassadorPerformance } from './adminAmbassadorPerformance'
 import './admin-tables.css'
 import './ambassador-center.css'
 import './admin-ambassadors.css'
@@ -77,7 +83,20 @@ import './admin-ambassadors.css'
  * معسكر في محرّره.
  */
 
-type Tab = 'overview' | 'applications' | 'ambassadors' | 'sales' | 'payouts'
+const TABS = [
+  { key: 'overview', label: 'نظرة عامة' },
+  { key: 'applications', label: 'طلبات الانضمام' },
+  { key: 'ambassadors', label: 'السفراء' },
+  { key: 'performance', label: 'الأداء والتفاعل' },
+  { key: 'sales', label: 'العمليات' },
+  { key: 'payouts', label: 'طلبات الصرف' },
+  { key: 'community', label: 'إشراف المجتمع' },
+  { key: 'inbox', label: 'محادثات السفراء' },
+  { key: 'discounts', label: 'الخصومات الشخصية' },
+  { key: 'audit', label: 'سجل البرنامج' },
+] as const
+
+type Tab = (typeof TABS)[number]['key']
 
 type Application = {
   id: string
@@ -169,6 +188,10 @@ const ROLE_LABEL: Record<string, string> = {
 const isOpenPayout = (p: PayoutRow) => p.status === 'PENDING' || p.status === 'PROCESSING'
 
 export function AdminAmbassadorProgram() {
+  const [params, setParams] = useSearchParams()
+  const tab = TABS.find(({ key }) => key === params.get('tab'))?.key ?? 'overview'
+  const threadId = params.get('thread')
+  const memberCode = params.get('member')?.slice(0, 100) ?? ''
   const applications = useBackendResource<Application[]>({
     path: '/ambassadors/admin/applications',
     initial: [],
@@ -176,13 +199,13 @@ export function AdminAmbassadorProgram() {
     errorMessage: 'تعذّر تحميل الطلبات',
   })
   const ambassadors = useBackendResource<AmbassadorRow[]>({
-    path: '/ambassadors/admin/overview',
+    path: tab === 'performance' ? null : '/ambassadors/admin/overview',
     initial: [],
     isEmpty: () => false,
     errorMessage: 'تعذّر تحميل السفراء',
   })
   const sales = useBackendResource<SaleRow[]>({
-    path: '/ambassadors/admin/sales',
+    path: tab === 'performance' ? null : '/ambassadors/admin/sales',
     initial: [],
     isEmpty: () => false,
     errorMessage: 'تعذّر تحميل العمليات',
@@ -193,7 +216,54 @@ export function AdminAmbassadorProgram() {
     isEmpty: () => false,
     errorMessage: 'تعذّر تحميل طلبات الصرف',
   })
-  const [tab, setTab] = useState<Tab>('overview')
+  function setTab(next: Tab) {
+    setParams((previous) => {
+      const updated = new URLSearchParams(previous)
+      if (next === 'overview') updated.delete('tab')
+      else updated.set('tab', next)
+      if (next !== 'inbox') updated.delete('thread')
+      updated.delete('member')
+      return updated
+    })
+  }
+  const counts = useBackendResource<{ needsReply: number; openReports: number }>({
+    path: '/ambassadors/admin/chat/counts',
+    initial: { needsReply: 0, openReports: 0 },
+    isEmpty: () => false,
+    errorMessage: 'تعذّر تحميل عدّادات المحادثات',
+  })
+  const refreshCounts = counts.retry
+  const [chatRevision, setChatRevision] = useState(0)
+  useEffect(() => {
+    const refresh = () => {
+      refreshCounts()
+      setChatRevision((revision) => revision + 1)
+    }
+    let scheduled: number | undefined
+    const schedule = () => {
+      if (scheduled !== undefined) return
+      scheduled = window.setTimeout(() => {
+        scheduled = undefined
+        refresh()
+      }, 350)
+    }
+    const onMessage = (payload: { scope?: string }) => {
+      if (payload?.scope === 'direct') schedule()
+    }
+    const token = readBackendAccessToken()
+    const connection = token ? createAuthenticatedSocket(token) : null
+    connection?.socket.on('connect', schedule)
+    connection?.socket.on(SOCKET_EVENTS.AMBASSADOR_CHAT_MESSAGE, onMessage)
+    connection?.socket.on(SOCKET_EVENTS.AMBASSADOR_CHAT_STATE, schedule)
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') schedule()
+    }, 30_000)
+    return () => {
+      window.clearTimeout(scheduled)
+      window.clearInterval(timer)
+      connection?.stop()
+    }
+  }, [refreshCounts])
   // حالة التصفية هنا لا في التبويب: القرار يعيد جلب الطلبات فيُعاد تركيب
   // التبويب، ولا يصحّ أن يعود المراجع إلى أول القائمة بعد كل قبول.
   const [appView, setAppView] = useState<AppView>(DEFAULT_APP_VIEW)
@@ -205,13 +275,12 @@ export function AdminAmbassadorProgram() {
   const owed = ambassadors.data.reduce((sum, a) => sum + a.available, 0)
   const openAmount = openPayouts.reduce((sum, p) => sum + Number(p.amount), 0)
 
-  const TABS: Array<{ key: Tab; label: string; count?: number }> = [
-    { key: 'overview', label: 'نظرة عامة' },
-    { key: 'applications', label: 'طلبات الانضمام', count: pendingApps.length },
-    { key: 'ambassadors', label: 'السفراء' },
-    { key: 'sales', label: 'العمليات' },
-    { key: 'payouts', label: 'طلبات الصرف', count: openPayouts.length },
-  ]
+  const tabCounts: Partial<Record<Tab, number>> = {
+    applications: pendingApps.length,
+    payouts: openPayouts.length,
+    community: counts.data.openReports,
+    inbox: counts.data.needsReply,
+  }
 
   return (
     <Container>
@@ -236,13 +305,13 @@ export function AdminAmbassadorProgram() {
         }
       />
 
-      <section className="aap-kpis" aria-label="ملخص البرنامج">
+      {tab !== 'performance' ? <section className="aap-kpis" aria-label="ملخص البرنامج">
         <Kpi icon={<Inbox size={18} />} label="طلبات بانتظار المراجعة" value={formatArNumber(pendingApps.length)} tone={pendingApps.length ? 'warn' : undefined} onClick={() => setTab('applications')} />
         <Kpi icon={<Users size={18} />} label="سفراء نشطون" value={formatArNumber(activeAmbassadors.length)} hint={`من ${formatArNumber(ambassadors.data.length)}`} onClick={() => setTab('ambassadors')} />
         <Kpi icon={<TrendingUp size={18} />} label={`عمليات ${periodLabel(currentRiyadhPeriod())}`} value={formatArNumber(monthSales)} onClick={() => setTab('sales')} />
         <Kpi icon={<Wallet size={18} />} label="مستحقات غير مصروفة" value={<SaudiRiyalAmount amount={owed} />} />
         <Kpi icon={<Landmark size={18} />} label="طلبات صرف مفتوحة" value={<SaudiRiyalAmount amount={openAmount} />} hint={`${formatArNumber(openPayouts.length)} طلب`} tone={openPayouts.length ? 'warn' : undefined} onClick={() => setTab('payouts')} />
-      </section>
+      </section> : null}
 
       <nav className="amb-tabs aap-tabs" aria-label="أقسام البرنامج">
         {TABS.map((t) => (
@@ -254,7 +323,7 @@ export function AdminAmbassadorProgram() {
             onClick={() => setTab(t.key)}
           >
             {t.label}
-            {t.count ? <span className="aap-count">{formatArNumber(t.count)}</span> : null}
+            {tabCounts[t.key] ? <span className="aap-count">{formatArNumber(tabCounts[t.key] ?? 0)}</span> : null}
           </button>
         ))}
       </nav>
@@ -278,6 +347,7 @@ export function AdminAmbassadorProgram() {
           {(rows) => <Ambassadors rows={rows} onChanged={ambassadors.retry} />}
         </DashboardResourceState>
       ) : null}
+      {tab === 'performance' ? <AdminAmbassadorPerformance key={memberCode} initialSearch={memberCode} /> : null}
       {tab === 'sales' ? (
         <DashboardResourceState state={sales} emptyTitle="" onRetry={sales.retry}>
           {(rows) => <Sales rows={rows} />}
@@ -288,6 +358,17 @@ export function AdminAmbassadorProgram() {
           {(rows) => <Payouts rows={rows} onChanged={() => { payouts.retry(); ambassadors.retry() }} />}
         </DashboardResourceState>
       ) : null}
+      {tab === 'community' ? <AdminAmbassadorCommunity revision={chatRevision} onCountsChanged={refreshCounts} /> : null}
+      {tab === 'inbox' ? (
+        <AdminAmbassadorInbox
+          key={threadId}
+          initialThreadId={threadId}
+          revision={chatRevision}
+          onCountsChanged={refreshCounts}
+        />
+      ) : null}
+      {tab === 'discounts' ? <AdminAmbassadorDiscounts /> : null}
+      {tab === 'audit' ? <AdminAmbassadorAudit /> : null}
     </Container>
   )
 }
@@ -1013,9 +1094,12 @@ function Ambassadors({ rows, onChanged }: { rows: AmbassadorRow[]; onChanged: ()
               key: 'actions',
               header: '',
               render: (r) => (
-                <Button size="sm" variant="ghost" disabled={busy === r.id} onClick={() => void toggle(r)}>
-                  {r.isActive ? 'إيقاف' : 'تفعيل'}
-                </Button>
+                <div className="aap-row-actions">
+                  <Button size="sm" variant="secondary" to={`/admin/ambassadors?tab=performance&member=${encodeURIComponent(r.code)}`} aria-label={`عرض أداء ${r.user.fullName}`}>الأداء</Button>
+                  <Button size="sm" variant="ghost" disabled={busy === r.id} onClick={() => void toggle(r)}>
+                    {r.isActive ? 'إيقاف' : 'تفعيل'}
+                  </Button>
+                </div>
               ),
             },
           ]}

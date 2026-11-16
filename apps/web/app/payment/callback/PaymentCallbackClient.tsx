@@ -7,6 +7,7 @@ import { Icon } from '../../../prototype/components/Icon/Icon';
 import { backendGet, backendPost } from '../../../prototype/lib/backendClient';
 import {
   readCart,
+  readBackendUser,
   removeFromCart,
   subscribeCart,
 } from '../../../prototype/lib/cartStorage';
@@ -14,7 +15,7 @@ import {
   TABBY_CANCEL_MESSAGE,
   TABBY_FAILURE_MESSAGE,
 } from '../../../prototype/lib/tabby';
-import { AnalyticsEvent, track } from '../../../lib/analytics';
+import { AnalyticsEvent, identifyUser, initAnalytics, track } from '../../../lib/analytics';
 import { readPaymentId } from './paymentId';
 
 /** ما يعيده `GET /payments/mine/:id` — حالة صفٍّ واحد لا صفّ الدفعة كاملاً. */
@@ -119,16 +120,19 @@ function usePaymentStatus(paymentId: string | null) {
 
 /**
  * حدث الشراء يُسجَّل هنا لا عند الضغط على «ادفع»: هذه أول لحظة نعرف فيها أن
- * البوابة سوّت الدفعة فعلاً. والحارس يمنع تكرار الحدث عند إعادة تحميل الصفحة.
+ * البوابة سوّت الدفعة فعلاً. القمع يحسب متعلّمين فريدين، لا عدد الأحداث.
  */
-function usePurchaseTracking(paid: boolean, paymentId: string | null): void {
-  const reported = useRef(false);
+function usePurchaseTracking(paid: boolean, paymentId: string | null, courseId: string | null): void {
+  const reported = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!paid || !paymentId || reported.current) return;
-    reported.current = true;
-    track(AnalyticsEvent.PURCHASE, { paymentId });
-  }, [paid, paymentId]);
+    if (!paid || !paymentId || reported.current === paymentId) return;
+    reported.current = paymentId;
+    initAnalytics();
+    const user = readBackendUser();
+    if (user) identifyUser(user);
+    track(AnalyticsEvent.PURCHASE, { paymentId, ...(courseId ? { courseId } : {}) });
+  }, [paid, paymentId, courseId]);
 }
 
 /**
@@ -157,7 +161,7 @@ export function PaymentCallbackClient() {
   const outcome = params.get('outcome');
   const { status, courseId, retry } = usePaymentStatus(paymentId);
   const paid = status === 'paid';
-  usePurchaseTracking(paid, paymentId);
+  usePurchaseTracking(paid, paymentId, courseId);
   useClearPurchasedFromCart(paid, courseId);
   /*
    * عودة تابي بإلغاء أو رفض تُعرض رسالتها فوراً ولا ينتظر العميل ٩٠ ثانية:

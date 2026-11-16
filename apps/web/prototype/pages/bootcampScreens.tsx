@@ -59,6 +59,9 @@ import { formatArNumber, formatLessonsCount } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
 import { AnalyticsEvent, track } from "../../lib/analytics";
 import { BootcampFaq } from "../components/BootcampFaq/BootcampFaq";
+import { BootcampWaitlist } from "../components/BootcampWaitlist/BootcampWaitlist";
+import { BootcampSeatPurchaseLink } from "./BootcampSeatOrders";
+import { BootcampReviews } from "../components/BootcampReviews/BootcampReviews";
 import { CampCard } from "../components/CampCard/CampCard";
 import { PlainProse } from "../components/PlainProse/PlainProse";
 import {
@@ -637,6 +640,7 @@ export function BootcampDetailPage() {
   const cover = bootcampCover(bootcamp);
   const pricing = bootcampPricing(bootcamp);
   const action = bootcampPrimaryAction(bootcamp);
+  const canUseWaitlist = !backendUser || backendUser.role === "STUDENT";
   // ما يُدفع الآن: تسعيرة الخادم إن طُبّق كوبون، وإلا سعر المعسكر.
   const checkoutAmount =
     couponFlow.quote?.total ?? (pricing.kind === "paid" ? pricing.price : 0);
@@ -791,6 +795,10 @@ export function BootcampDetailPage() {
     (sum, module) => sum + module.lessons.length,
     0,
   );
+  const featuredPreview = curriculum
+    .flatMap((module) => module.lessons)
+    .find((lesson) => lesson.isPreview);
+  const previewBasePath = `/bootcamps/${course.slug}/preview`;
   const sections = showFullDescription
     ? descriptionSections(fullDescription)
     : [];
@@ -810,6 +818,23 @@ export function BootcampDetailPage() {
             {lessonTotal > 0 ? ` · ${formatLessonsCount(lessonTotal)}` : null}
           </p>
         </div>
+        {featuredPreview ? (
+          <div className="bp-preview-card">
+            <div className="bp-preview-card__copy">
+              <span className="bp-preview-card__label">معاينة مجانية</span>
+              <h3>{featuredPreview.title}</h3>
+              <p>جرّب الدرس بدون تسجيل</p>
+            </div>
+            <Link
+              className="bp-preview-action bp-preview-action--featured"
+              to={`${previewBasePath}/${featuredPreview.id}`}
+              aria-label={`افتح المعاينة: ${featuredPreview.title}`}
+            >
+              <CirclePlay aria-hidden size={20} />
+              افتح المعاينة
+            </Link>
+          </div>
+        ) : null}
         <div className="bp-modules">
           {curriculum.map((module, index) => (
             <details key={module.id} className="bp-module" open={index === 0}>
@@ -837,9 +862,11 @@ export function BootcampDetailPage() {
                           والرابط يفتحه للزائر بلا حساب. */}
                       {lesson.isPreview ? (
                         <Link
-                          className="bp-lessons__preview"
-                          to={`/bootcamps/${course.slug}/preview/${lesson.id}`}
+                          className="bp-preview-action bp-lessons__preview"
+                          to={`${previewBasePath}/${lesson.id}`}
+                          aria-label={`معاينة مجانية: ${lesson.title}`}
                         >
+                          <CirclePlay aria-hidden size={16} />
                           معاينة مجانية
                         </Link>
                       ) : null}
@@ -1157,7 +1184,19 @@ export function BootcampDetailPage() {
               </Button>
             ) : null}
 
-            {!bootcamp.enrollmentOpen ? (
+            {bootcamp.enrollmentOpen && pricing.kind === "paid" && canUseWaitlist ? (
+              <BootcampSeatPurchaseLink courseId={course.id} signedIn={Boolean(backendUser)} />
+            ) : null}
+
+            {!bootcamp.enrollmentOpen && canUseWaitlist ? (
+              <BootcampWaitlist
+                key={`${course.id}:${backendUser?.id ?? ""}`}
+                courseId={course.id}
+                slug={course.slug}
+                signedIn={Boolean(backendUser)}
+                closedLabel={action}
+              />
+            ) : !bootcamp.enrollmentOpen ? (
               <Button
                 className="bootcamp-detail__action"
                 variant="primary"
@@ -1262,6 +1301,9 @@ export function BootcampDetailPage() {
               {curriculumSection ? (
                 <a href="#bootcamp-curriculum-title">المنهج</a>
               ) : null}
+              {bootcamp.reviews?.length ? (
+                <a href="#bootcamp-reviews-title">آراء الخرّيجين</a>
+              ) : null}
               {course.faqs?.length ? (
                 <a href="#bootcamp-faq-title">الأسئلة الشائعة</a>
               ) : null}
@@ -1298,6 +1340,16 @@ export function BootcampDetailPage() {
               </ul>
             </section>
           ) : null}
+
+          {/*
+            آراء كتبها الخرّيجون للنشر واعتمدها الأدمن. بعد المحتوى والمميزات:
+            الزائر يقرأ ما سيتعلّمه ثم من جرّبه قبله. بلا آراء لا قسم.
+          */}
+          <BootcampReviews
+            reviews={bootcamp.reviews ?? []}
+            total={bootcamp.reviewsTotal}
+            rating={bootcamp.rating}
+          />
 
           {bootcamp.partners?.length ? (
             <section
@@ -1481,6 +1533,10 @@ export function BootcampDetailPage() {
                   ? cardFallback ? "متابعة إلى الدفع بالبطاقة" : "متابعة إلى الدفع"
                   : "سجّل الآن"}
           </Button>
+        ) : canUseWaitlist ? (
+          <a className="etra-btn etra-btn--primary etra-btn--md" href="#bootcamp-waitlist">
+            نبّهني عند فتح التسجيل
+          </a>
         ) : (
           <Button
             variant="primary"

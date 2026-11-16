@@ -292,6 +292,12 @@ export const SOCKET_EVENTS = {
   COURSE_PROGRESS_UPDATED: 'course:progress-updated',
   CHAT_MESSAGE_NEW: 'chat:message',
   CHAT_CONVERSATION_NEW: 'chat:conversation',
+  /** رسالة جديدة في محادثات السفراء (المجموعة أو الخاص) — الحمولة مخصّصة لكل مستلم. */
+  AMBASSADOR_CHAT_MESSAGE: 'ambassador-chat:message',
+  /** تغيّرت رسالة قائمة: أُخفيت، أُعيدت، ثُبّتت أو حُذفت. */
+  AMBASSADOR_CHAT_UPDATED: 'ambassador-chat:updated',
+  /** تغيّرت حالة (تقييد، قراءة الصندوق، معالجة) — العميل يعيد جلب الملخّص. */
+  AMBASSADOR_CHAT_STATE: 'ambassador-chat:state',
 } as const;
 
 /** أسماء طوابير BullMQ */

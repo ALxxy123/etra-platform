@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -20,7 +21,10 @@ import { ROLES, BRAND } from '@etra/constants';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { MAX_CERTIFICATE_PDF_BYTES } from './certificate-attachment';
 import {
+  BOOTCAMP_REVIEW_STATUSES,
   bootcampFeedbackSchema,
+  bootcampReviewDecisionSchema,
+  bootcampReviewSchema,
   certificateClaimSchema,
   issueCertificateSchema,
 } from '@etra/validators';
@@ -35,6 +39,10 @@ import { CertificatesService } from './certificates.service';
 
 class ClaimCertificateDto extends createZodDto(certificateClaimSchema) {}
 class BootcampFeedbackDto extends createZodDto(bootcampFeedbackSchema) {}
+class BootcampReviewDto extends createZodDto(bootcampReviewSchema) {}
+class BootcampReviewDecisionDto extends createZodDto(
+  bootcampReviewDecisionSchema,
+) {}
 class IssueCertificateDto extends createZodDto(issueCertificateSchema) {}
 class CertificateTemplateDto extends createZodDto(
   upsertCertificateTemplateSchema,
@@ -73,13 +81,58 @@ export class CertificatesController {
     return this.certificates.submitFeedback(userId, dto);
   }
 
+  /** آراء الطالب المعدّة للنشر — صفّ لكل معسكر أجاب عن استبيانه. */
+  @ApiBearerAuth()
+  @Roles(ROLES.STUDENT)
+  @Get('reviews/mine')
+  myReviews(@CurrentUser('id') userId: string) {
+    return this.certificates.listMyReviews(userId);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.STUDENT)
+  @Put('reviews/:enrollmentId')
+  saveReview(
+    @CurrentUser('id') userId: string,
+    @Param('enrollmentId', ParseUUIDPipe) enrollmentId: string,
+    @Body() dto: BootcampReviewDto,
+  ) {
+    return this.certificates.saveMyReview(userId, enrollmentId, dto);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.STUDENT)
+  @Delete('reviews/:enrollmentId')
+  withdrawReview(
+    @CurrentUser('id') userId: string,
+    @Param('enrollmentId', ParseUUIDPipe) enrollmentId: string,
+  ) {
+    return this.certificates.withdrawMyReview(userId, enrollmentId);
+  }
+
   @ApiBearerAuth()
   @Roles(ROLES.ADMIN)
   @Get('admin/feedback')
   adminFeedback(
     @Query('courseId', new ParseUUIDPipe({ optional: true })) courseId?: string,
+    @Query('review') review?: string,
   ) {
-    return this.certificates.listFeedbackForAdmin(courseId);
+    const status = BOOTCAMP_REVIEW_STATUSES.find((value) => value === review);
+    if (review && !status)
+      throw new BadRequestException('حالة رأي النشر غير معروفة');
+    return this.certificates.listFeedbackForAdmin(courseId, status);
+  }
+
+  /** اعتماد رأي للنشر في صفحة المعسكر أو رفضه. */
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Patch('admin/feedback/:id/review')
+  decideReview(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: BootcampReviewDecisionDto,
+    @CurrentUser('id') adminId: string,
+  ) {
+    return this.certificates.decideReview(id, dto, adminId);
   }
 
   @ApiBearerAuth()

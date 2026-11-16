@@ -98,7 +98,7 @@ export function safeExternalUrl(value: string | null | undefined): string | null
 }
 
 export function replaySessions(sessions: BootcampSession[]): BootcampSession[] {
-  return sessions.filter((session) => safeExternalUrl(session.recordingUrl) !== null)
+  return sessions.filter((session) => session.hasAutoRecording || safeExternalUrl(session.recordingUrl) !== null)
 }
 
 /**
