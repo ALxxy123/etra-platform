@@ -13,6 +13,10 @@ class CreateSeatOrderDto extends createZodDto(z.strictObject({
   requestId: z.uuid(),
   quantity: z.number().int().min(1).max(20),
   organization: z.string().trim().max(120).optional(),
+  gift: z.strictObject({
+    email: z.string().trim().max(254).pipe(z.email()),
+    message: z.string().trim().max(280).optional(),
+  }).optional(),
   expectedTotalMinor: z.string().regex(/^[1-9]\d{0,9}$/),
 })) {}
 

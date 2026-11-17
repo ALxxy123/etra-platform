@@ -6,6 +6,96 @@ const orderId = '22222222-2222-4222-8222-222222222222'
 const paymentId = '33333333-3333-4333-8333-333333333333'
 const token = 'A'.repeat(43)
 
+test('الحملة والإهداء يظهران للزائر عند إيقاف البيع', async ({ page, context }) => {
+  await mockApi(context, ({ path }) => {
+    if (path === `${API}/availability`) return { enabled: false }
+    if (path === '/courses/bootcamps') return [bootcampFixture()]
+    if (path === '/courses/bootcamps/web-bootcamp') return bootcampFixture()
+    return undefined
+  })
+  await page.goto('/')
+  const highlights = page.getByRole('region', { name: 'استكشف تجربة إترا' })
+  await highlights.getByRole('link', { name: /أهدِ مقعدًا في معسكر/ }).click()
+  await expect(page).toHaveURL(/\/gifts$/)
+  await expect(page.getByText('الشراء المباشر للمقاعد غير متاح حاليًا.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'استفسر عن الإهداء' })).toHaveAttribute('href', /^mailto:/)
+  await expect(page.locator('.campaign-gift-hero img')).toHaveJSProperty('complete', true)
+  expect(await page.locator('.campaign-gift-hero img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
+  await expectNoHorizontalOverflow(page)
+
+  await page.goto('/bootcamps/web-bootcamp')
+  await page.getByRole('link', { name: 'خيارات إهداء هذا المعسكر' }).click()
+  const gift = page.getByRole('region', { name: 'أهدِ هذا المعسكر' })
+  await expect(gift.getByRole('link', { name: 'تعرّف على الإهداء' })).toHaveAttribute('href', '/gifts')
+  await expect(gift.getByRole('link', { name: 'أهدِ مقعدًا أو اشترِ لفريقك' })).toHaveCount(0)
+})
+
+test('يختار الفريق معسكرًا مدفوعًا وسعته تكفي لمقعدين', async ({ page, context }) => {
+  await signIn(context, 'STUDENT')
+  const sample = bootcampFixture()
+  await mockApi(context, ({ path, request }) => {
+    if (path === `${API}/availability`) return { enabled: true }
+    if (path === '/courses/bootcamps') return [
+      sample,
+      { ...sample, seatsLeft: 1, course: { ...sample.course, id: 'solo-course', title: 'معسكر بمقعد أخير' } },
+      { ...sample, enrollmentOpen: false, course: { ...sample.course, id: 'closed-course', title: 'معسكر مغلق' } },
+      { ...sample, course: { ...sample.course, id: 'free-course', title: 'معسكر مجاني', price: 0, isFree: true } },
+    ]
+    if (path === `${API}/quote/${COURSE_ID}`) {
+      const quantity = Number(new URL(request.url()).searchParams.get('quantity'))
+      return { courseTitle: sample.course.title, quantity, unitMinor: '33000', totalMinor: String(quantity * 33000) }
+    }
+    return undefined
+  })
+  await page.goto('/gifts')
+  await expect(page.getByRole('link', { name: 'أهدِ مقعدًا في معسكر بمقعد أخير' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'معسكر مغلق' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'معسكر مجاني' })).toHaveCount(0)
+  await page.getByText('مقاعد لفريق', { exact: true }).click()
+  await expect(page.getByRole('radio', { name: 'مقاعد لفريق' })).toBeChecked()
+  await expect(page.getByRole('heading', { name: 'معسكر بمقعد أخير' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'اختر لفريقك في معسكر تطوير الويب' }).click()
+  await expect(page).toHaveURL(/\/seat-orders\/new\/[^/?]+\?quantity=2$/)
+  await expect(page.getByLabel('عدد المقاعد')).toHaveValue('2')
+  await expect(page.getByRole('button', { name: 'تابع إلى الدفع' })).toBeEnabled()
+})
+
+test('تجربة التعلّم تعرض المزايا وتوصل الزائر إلى صفحاتها', async ({ page, context }) => {
+  await mockApi(context, ({ path }) => path === '/courses/bootcamps' ? [bootcampFixture()] : undefined)
+  await page.goto('/')
+  await page.getByRole('link', { name: /كيف تتعلّم في إترا/ }).click()
+  await expect(page).toHaveURL(/\/experience$/)
+  await expect(page.getByRole('heading', { name: 'من أول درس إلى أول مشروع' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'شاهد مشاريع الخريجين' })).toHaveAttribute('href', '/alumni-projects')
+  await expect(page.getByRole('link', { name: 'طريقة التثبيت' })).toHaveAttribute('href', '/install-app')
+  await expectNoHorizontalOverflow(page)
+})
+
+test('الإهداء المباشر يحفظ البريد والرسالة قبل الدفع', async ({ page, context }) => {
+  await signIn(context, 'STUDENT')
+  const calls = await mockApi(context, ({ path, method }) => {
+    if (path === `${API}/availability`) return { enabled: true, directGift: true }
+    if (path === '/courses/bootcamps') return [bootcampFixture()]
+    if (path === `${API}/quote/${COURSE_ID}`) return { courseTitle: 'معسكر تطوير الويب', quantity: 1, unitMinor: '33000', totalMinor: '33000' }
+    if (path === API && method === 'POST') return { id: orderId, paymentUrl: null }
+    return undefined
+  })
+  await page.goto('/gifts')
+  const card = page.getByRole('img', { name: 'بطاقة إهداء تحمل شعار إترا داخل علبة بنفسجية' })
+  await expect(card).toHaveAttribute('src', '/editorial/seat-gift-etra.webp')
+  await page.getByRole('link', { name: 'أهدِ مقعدًا في معسكر تطوير الويب' }).click()
+  await expect(page.getByRole('checkbox', { name: 'أرسل هدية مباشرة بالبريد' })).toBeChecked()
+  await page.getByLabel('بريد المستفيد الموثّق').fill('recipient@example.test')
+  await page.getByLabel('رسالتك للمستفيد (اختياري)').fill('أتمنى لك تجربة جميلة.')
+  await expectNoHorizontalOverflow(page)
+  await page.getByRole('button', { name: 'تابع إلى الدفع' }).click()
+  await expect(page).toHaveURL(/\/student\/seat-orders\?order=/)
+  expect(calls.find((call) => call.path === API && call.method === 'POST')?.body).toMatchObject({
+    quantity: 1,
+    gift: { email: 'recipient@example.test', message: 'أتمنى لك تجربة جميلة.' },
+  })
+})
+
 test('يبدأ طلب الفريق من صفحة المعسكر بالسعر المؤكد من الخادم', async ({ page, context }) => {
   await signIn(context, 'STUDENT')
   const calls = await mockApi(context, ({ path, method, request }) => {

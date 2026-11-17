@@ -30,6 +30,7 @@ export { riyadhDateTime, siteLink };
  */
 export const LIFECYCLE_TEMPLATE_KINDS = [
   'welcome',
+  'seat_gift',
   'no_start',
   'inactive_5',
   'inactive_10',
@@ -152,6 +153,16 @@ function copyFor(kind: LifecycleTemplateKind, data: Record<string, unknown>): Co
   const optionalReason = `تصلك لأنك مشترك في «${course}» وفعّلت هذا النوع من الرسائل.`;
 
   switch (kind) {
+    case 'seat_gift':
+      return {
+        subject: 'وصلتك هدية',
+        title: 'أهداك أحدهم مقعدًا في معسكر من إترا',
+        intro: `أهدى لك ${text(data, 'senderName', 'صديق')} مقعدًا في «${course}». أضفنا المعسكر إلى حسابك، وتقدر تفتحه بالبريد الذي استلمت عليه الهدية.`,
+        facts: [...courseFact, ...riyadhFact('بداية الوصول', data.accessStartsAt)],
+        notice: text(data, 'giftMessage') ? `رسالة من المُهدي — ${text(data, 'giftMessage')}` : undefined,
+        label: 'افتح هديتك',
+        path: campPath,
+      };
     case 'welcome': {
       const live = text(data, 'deliveryMode') !== 'RECORDED';
       return {
@@ -431,6 +442,9 @@ export function lifecycleEmail(
     ? siteLink(String(data.unsubscribeUrl), '/student/email-preferences')
     : null;
   const greeting = name ? `أهلاً ${name}،` : 'أهلاً بك،';
+  const giftCard = kind === 'seat_gift'
+    ? `<img src="${escapeHtml(siteLink(undefined, '/editorial/seat-gift-etra.jpg'))}" alt="أهديتك مقعدًا في معسكر من إترا" width="520" style="display:block;width:100%;max-width:520px;height:auto;border-radius:12px;margin:16px 0">`
+    : '';
 
   const facts = copy.facts.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 0;border-collapse:collapse">
@@ -453,7 +467,7 @@ export function lifecycleEmail(
 
   const html = layout(
     copy.title,
-    `<p style="margin:0 0 6px">${escapeHtml(greeting)}</p>
+    `${giftCard}<p style="margin:0 0 6px">${escapeHtml(greeting)}</p>
      <p style="margin:0;color:#6b7280">${escapeHtml(copy.intro)}</p>
      ${facts}
      ${bullets}

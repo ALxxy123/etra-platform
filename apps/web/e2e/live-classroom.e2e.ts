@@ -406,3 +406,49 @@ test("a pending meeting participant sees the waiting room, not media", async ({ 
   await expectNoHorizontalOverflow(page);
   await shot(page, info, "meeting-lobby");
 });
+
+test("an admin sees a mass drop explained: who dropped, who came back, and that no platform action caused it", async ({ page, context }, info) => {
+  await signIn(context, "ADMIN");
+  const t = (hms: string) => `2026-11-16T${hms}.000Z`;
+  await mockApi(context, ({ path }) => {
+    if (path === "/live-classroom/availability") return { enabled: true, meetings: true, admin: true };
+    if (path === `/live-admin/rooms/meeting/${MEETING}`)
+      return {
+        kind: "MEETING", id: MEETING, title: "لقاء التعريف بالمعسكر", hostName: "أ. خالد المضيف", bootcamp: null,
+        state: "ENDED", startedAt: t("13:48:32"), endedAt: t("14:52:49"), endReason: "HOST", chatEnabled: true, rotations: 0,
+        scheduledStart: t("14:00:00"), scheduledEnd: t("23:59:00"),
+        live: { observedAt: null, participants: [] },
+        presence: [
+          { identity: "guest-1", name: "ضيف ١", role: "guest", joinedAt: t("14:27:04"), leftAt: t("14:45:05"), quality: "excellent", reconnects: 1 },
+          { identity: "guest-1", name: "ضيف ١", role: "guest", joinedAt: t("14:18:52"), leftAt: t("14:26:19"), quality: "excellent", reconnects: 0 },
+          { identity: "etra-host", name: "أ. خالد المضيف", role: "host", joinedAt: t("14:18:53"), leftAt: t("14:33:54"), quality: "excellent", reconnects: 0 },
+        ],
+        audit: [{ id: "a1", action: "ROOM_ENDED", actorName: "أ. خالد المضيف", actorRole: "ADMIN", targetIdentity: null, detail: null, createdAt: t("14:52:49") }],
+        connection: [
+          { id: "c2", event: "REJOINED", identity: "guest-1", name: "ضيف ١", role: "guest", reason: "SIGNAL_CLOSE", downMs: 44_000, online: true, createdAt: t("14:27:05") },
+          { id: "c1", event: "DISCONNECTED", identity: "guest-1", name: "ضيف ١", role: "guest", reason: "SIGNAL_CLOSE", downMs: null, online: true, createdAt: t("14:26:58") },
+          { id: "c0", event: "RECONNECTING", identity: "guest-1", name: "ضيف ١", role: "guest", reason: null, downMs: null, online: true, createdAt: t("14:26:12") },
+        ],
+        incidents: [
+          {
+            startedAt: t("14:26:19"), endedAt: t("14:26:49"), recoveredAt: t("14:27:04"), dropped: 8, rejoined: 7,
+            names: ["ضيف ١", "ضيف ٢", "ضيف ٣", "ضيف ٤", "ضيف ٥", "ضيف ٦", "ضيف ٧", "ضيف ٨"], hostStayed: true, platformActions: [],
+          },
+        ],
+        messages: { MESSAGE: 12 },
+        diagnostics: { roomFingerprint: null, reconciler: { healthy: true, sfuApiLatencyMs: 12, lastSuccessAt: t("14:52:45") } },
+      };
+    return undefined;
+  });
+  await page.goto(`/admin/live/meeting/${MEETING}`);
+  const incidents = page.getByRole("region", { name: "انقطاعات جماعية" });
+  await expect(incidents).toBeVisible();
+  await expect(incidents.getByText(/انقطع 8 مشاركين خلال 30 ثانية، وعاد 7 منهم/)).toBeVisible();
+  await expect(incidents.getByText(/لم تُسجَّل أي إجراءات من المنصة .* وبقي المضيف متصلاً/)).toBeVisible();
+  await expect(page.getByText("أُعيد إدخاله تلقائياً")).toBeVisible();
+  await expect(page.getByText("بعد انقطاع 44 ث")).toBeVisible();
+  await expect(page.getByText("انقطع خط الإشارة مع خادم البث").first()).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await incidents.scrollIntoViewIfNeeded();
+  await shot(page, info, "admin-room-incident");
+});

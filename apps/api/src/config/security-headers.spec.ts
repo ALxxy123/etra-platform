@@ -433,6 +433,8 @@ describe('isCrossOriginAsset', () => {
   it('شعار البريد وحده يُضمَّن من أصول أخرى — والبقية محصورة', () => {
     expect(isCrossOriginAsset('logo-email.png')).toBe(true);
     expect(isCrossOriginAsset('etra-logo.png')).toBe(true);
+    expect(isCrossOriginAsset('seat-gift-etra.jpg')).toBe(true);
+    expect(isCrossOriginAsset('seat-gift-etra.webp')).toBe(false);
     expect(isCrossOriginAsset('private-upload.png')).toBe(false);
     expect(isCrossOriginAsset('index.html')).toBe(false);
   });

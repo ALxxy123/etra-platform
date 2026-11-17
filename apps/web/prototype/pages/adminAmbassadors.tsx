@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { SOCKET_EVENTS } from '@etra/constants'
 import { createAuthenticatedSocket } from '../../lib/socket'
@@ -190,6 +190,12 @@ const isOpenPayout = (p: PayoutRow) => p.status === 'PENDING' || p.status === 'P
 export function AdminAmbassadorProgram() {
   const [params, setParams] = useSearchParams()
   const tab = TABS.find(({ key }) => key === params.get('tab'))?.key ?? 'overview'
+  const communityTab = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (tab === 'community') {
+      communityTab.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+  }, [tab])
   const threadId = params.get('thread')
   const memberCode = params.get('member')?.slice(0, 100) ?? ''
   const applications = useBackendResource<Application[]>({
@@ -283,16 +289,16 @@ export function AdminAmbassadorProgram() {
   }
 
   return (
-    <Container>
+    <Container className={tab === 'community' ? 'aap--community' : undefined}>
       <PageHeader
         title="برنامج السفراء"
-        meta={
+        meta={tab !== 'community' ? (
           <span>
             الطلبات والسفراء والعمليات والصرف في لوحة واحدة ·{' '}
             عضوية البرنامج مستقلة عن دور الحساب؛ الطالب والمرشد ينضمان بعد قبول طلبهما ·{' '}
             <Link to="/admin/referrals">إحالات الاشتراكات القديمة</Link>
           </span>
-        }
+        ) : undefined}
         actions={
           <>
             <Button to="/admin/settings#settings-ambassadors" variant="secondary">
@@ -305,7 +311,7 @@ export function AdminAmbassadorProgram() {
         }
       />
 
-      {tab !== 'performance' ? <section className="aap-kpis" aria-label="ملخص البرنامج">
+      {tab !== 'performance' && tab !== 'community' ? <section className="aap-kpis" aria-label="ملخص البرنامج">
         <Kpi icon={<Inbox size={18} />} label="طلبات بانتظار المراجعة" value={formatArNumber(pendingApps.length)} tone={pendingApps.length ? 'warn' : undefined} onClick={() => setTab('applications')} />
         <Kpi icon={<Users size={18} />} label="سفراء نشطون" value={formatArNumber(activeAmbassadors.length)} hint={`من ${formatArNumber(ambassadors.data.length)}`} onClick={() => setTab('ambassadors')} />
         <Kpi icon={<TrendingUp size={18} />} label={`عمليات ${periodLabel(currentRiyadhPeriod())}`} value={formatArNumber(monthSales)} onClick={() => setTab('sales')} />
@@ -317,6 +323,7 @@ export function AdminAmbassadorProgram() {
         {TABS.map((t) => (
           <button
             key={t.key}
+            ref={t.key === 'community' ? communityTab : undefined}
             type="button"
             aria-pressed={tab === t.key}
             className={tab === t.key ? 'is-active' : undefined}

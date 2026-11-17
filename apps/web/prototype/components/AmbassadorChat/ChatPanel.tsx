@@ -13,6 +13,7 @@ import {
   AlertCircle,
   ArrowDown,
   Check,
+  ChevronDown,
   Clock,
   Copy,
   CornerUpRight,
@@ -80,6 +81,15 @@ export type ChatPanelProps = {
 const NEAR_BOTTOM_PX = 96
 const NEAR_TOP_PX = 72
 
+function revealComposerEnd(composer: HTMLTextAreaElement) {
+  if (document.activeElement !== composer) return
+  const viewport = window.visualViewport
+  const bottom = (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight)
+  if (composer.getBoundingClientRect().bottom > bottom - 12) {
+    composer.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'instant' })
+  }
+}
+
 /** نصّ الرسالة: روابط http/https تُنقر، وكل ما عداها نصّ مهرَّب. */
 function MessageText({ text }: { text: string }) {
   const segments = useMemo(() => linkify(text), [text])
@@ -139,8 +149,11 @@ export function ChatPanel({
   placeholder = 'اكتب رسالتك…',
 }: ChatPanelProps) {
   const inputId = useId()
+  const identityHelpId = useId()
   const scroller = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
+  const menuTrigger = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState('')
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null)
   const [asOfficial, setAsOfficial] = useState(false)
@@ -161,6 +174,13 @@ export function ChatPanel({
   const ready = chat.status === 'ready'
   const length = [...draft].length
   const overLimit = length > MESSAGE_MAX_LENGTH
+
+  useLayoutEffect(() => {
+    const composer = input.current
+    if (!replyTo || !composer) return
+    const frame = requestAnimationFrame(() => revealComposerEnd(composer))
+    return () => cancelAnimationFrame(frame)
+  }, [replyTo])
 
   const scrollToBottom = useCallback((smooth = false) => {
     const el = scroller.current
@@ -233,6 +253,19 @@ export function ChatPanel({
     previousPending.current = pendingCount
   }, [pendingCount, scrollToBottom])
 
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!ready || !atBottom || !el) return
+    let height = el.clientHeight
+    const observer = new ResizeObserver(() => {
+      if (height === el.clientHeight) return
+      height = el.clientHeight
+      scrollToBottom()
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [atBottom, ready, scrollToBottom])
+
   // ───────────── القراءة: حين يُرى آخر الرسائل والتبويب ظاهر ─────────────
   useEffect(() => {
     if (!ready || !atBottom || !last) return
@@ -257,20 +290,62 @@ export function ChatPanel({
   }
 
   // ───────────── قائمة الرسالة ─────────────
-  useEffect(() => {
-    if (!menuFor) return
-    const close = (event: MouseEvent | globalThis.KeyboardEvent) => {
-      if (event instanceof globalThis.KeyboardEvent) {
-        if (event.key === 'Escape') setMenuFor(null)
+  useLayoutEffect(() => {
+    const trigger = menuTrigger.current
+    const panel = menu.current
+    if (!menuFor || !trigger || !panel) return
+
+    const viewport = window.visualViewport
+    const margin = 8
+    const gap = 4
+    const place = () => {
+      const anchor = trigger.getBoundingClientRect()
+      const viewportTop = viewport?.offsetTop ?? 0
+      const viewportLeft = viewport?.offsetLeft ?? 0
+      const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight)
+      const viewportRight = viewportLeft + (viewport?.width ?? window.innerWidth)
+      const history = scroller.current?.getBoundingClientRect()
+      if (history && (anchor.bottom <= Math.max(viewportTop, history.top) || anchor.top >= Math.min(viewportBottom, history.bottom))) {
+        setMenuFor(null)
         return
       }
-      if (!(event.target as HTMLElement | null)?.closest('[data-chat-menu]')) setMenuFor(null)
+      const below = viewportBottom - anchor.bottom - gap - margin
+      const above = anchor.top - viewportTop - gap - margin
+      const openAbove = below < panel.scrollHeight + 2 && above > below
+      panel.style.maxHeight = `${Math.max(0, openAbove ? above : below)}px`
+      const alignRight = getComputedStyle(trigger).direction === 'rtl'
+      const preferredLeft = alignRight ? anchor.right - panel.offsetWidth : anchor.left
+      panel.style.left = `${Math.max(viewportLeft + margin, Math.min(preferredLeft, viewportRight - margin - panel.offsetWidth))}px`
+      panel.style.top = `${openAbove ? anchor.top - gap - panel.offsetHeight : anchor.bottom + gap}px`
     }
-    document.addEventListener('mousedown', close)
+    const outside = (event: PointerEvent) => {
+      const path = event.composedPath()
+      if (!path.includes(panel) && !path.includes(trigger)) setMenuFor(null)
+    }
+    const close = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      setMenuFor(null)
+      trigger.focus({ preventScroll: true })
+    }
+
+    panel.showPopover()
+    place()
+    panel.querySelector('button')?.focus({ preventScroll: true })
+    document.addEventListener('pointerdown', outside)
     document.addEventListener('keydown', close)
+    window.addEventListener('scroll', place, true)
+    window.addEventListener('resize', place)
+    viewport?.addEventListener('resize', place)
+    viewport?.addEventListener('scroll', place)
     return () => {
-      document.removeEventListener('mousedown', close)
+      panel.hidePopover()
+      document.removeEventListener('pointerdown', outside)
       document.removeEventListener('keydown', close)
+      window.removeEventListener('scroll', place, true)
+      window.removeEventListener('resize', place)
+      viewport?.removeEventListener('resize', place)
+      viewport?.removeEventListener('scroll', place)
     }
   }, [menuFor])
 
@@ -343,8 +418,10 @@ export function ChatPanel({
   }
 
   const grow = (el: HTMLTextAreaElement) => {
+    const previousHeight = el.offsetHeight
     el.style.height = ''
     el.style.height = `${Math.min(el.scrollHeight, 148)}px`
+    if (el.offsetHeight > previousHeight) requestAnimationFrame(() => revealComposerEnd(el))
   }
 
   return (
@@ -384,6 +461,7 @@ export function ChatPanel({
               {pinned.length === 1 ? 'رسالة مثبّتة' : `${pinned.length.toLocaleString('ar-SA')} رسائل مثبّتة`}
             </span>
             <em>{pinned[0]!.body.replace(/\s+/g, ' ').slice(0, 80)}</em>
+            <ChevronDown size={16} aria-hidden />
           </summary>
           <ul>
             {pinned.map((message) => (
@@ -520,8 +598,9 @@ export function ChatPanel({
                           ) : null}
                         </div>
                         {actions.length ? (
-                          <div className="amb-chat__menu" data-chat-menu>
+                          <div className="amb-chat__menu">
                             <button
+                              ref={open ? menuTrigger : undefined}
                               type="button"
                               className="amb-chat__more"
                               aria-label="خيارات الرسالة"
@@ -532,7 +611,31 @@ export function ChatPanel({
                               <MoreVertical size={16} aria-hidden />
                             </button>
                             {open ? (
-                              <div className="amb-chat__popover" role="menu">
+                              <div
+                                ref={menu}
+                                className="amb-chat__popover"
+                                popover="manual"
+                                role="menu"
+                                aria-label="خيارات الرسالة"
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Tab') {
+                                    menuTrigger.current?.focus({ preventScroll: true })
+                                    setMenuFor(null)
+                                    return
+                                  }
+                                  const items = Array.from(event.currentTarget.querySelectorAll('button'))
+                                  const current = items.indexOf(event.target as HTMLButtonElement)
+                                  const next = {
+                                    ArrowDown: (current + 1) % items.length,
+                                    ArrowUp: (current - 1 + items.length) % items.length,
+                                    Home: 0,
+                                    End: items.length - 1,
+                                  }[event.key]
+                                  if (next === undefined) return
+                                  event.preventDefault()
+                                  items[next]?.focus()
+                                }}
+                              >
                                 {actions.map((action) => (
                                   <button
                                     key={action.key}
@@ -540,6 +643,7 @@ export function ChatPanel({
                                     role="menuitem"
                                     className={action.danger ? 'is-danger' : undefined}
                                     onClick={() => {
+                                      menuTrigger.current?.focus({ preventScroll: true })
                                       setMenuFor(null)
                                       action.onSelect()
                                     }}
@@ -639,7 +743,7 @@ export function ChatPanel({
                 </div>
               ) : null}
               {allowOfficial ? (
-                <div className="amb-chat__identity" role="radiogroup" aria-label="هوية المرسل">
+                <div className="amb-chat__identity" role="radiogroup" aria-label="هوية المرسل" aria-describedby={identityHelpId}>
                   <button
                     type="button"
                     role="radio"
@@ -658,11 +762,11 @@ export function ChatPanel({
                   >
                     <Megaphone size={14} aria-hidden /> باسم إترا | ETRA
                   </button>
-                  <small>
+                  <p id={identityHelpId} className="amb-chat__identity-help">
                     {asOfficial
-                      ? 'تظهر للسفراء إعلاناً رسمياً بلا اسمك، ويُحفظ اسمك في سجل الإشراف.'
-                      : 'تظهر للسفراء باسمك وصفة «الإدارة».'}
-                  </small>
+                      ? 'يرى السفراء اسم إترا، ويُحفظ اسمك في سجل الإشراف.'
+                      : 'يرى السفراء اسمك وصفة الإدارة.'}
+                  </p>
                 </div>
               ) : null}
               <div className="amb-chat__entry">

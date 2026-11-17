@@ -31,6 +31,7 @@ describe('public header primary navigation', () => {
 
   it('يُعلّم «عن إترا» على صفحتها', () => {
     expect(activePrimaryLinkTo('/about')).toBe('/about')
+    expect(activePrimaryLinkTo('/gifts')).toBe('/gifts')
   })
 
   it('يُعلّم المتجر في صفحته وفي صفحة الدورة المفردة', () => {

@@ -4,8 +4,10 @@ import { Prisma, type Payment } from '@prisma/client';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { AccessGrantsService } from '../access-grants/access-grants.service';
-import { assertScheduleFitsAccess, enrollmentAccessWindow } from '../enrollments/enrollment-access-policy';
+import { assertScheduleFitsAccess, enrollmentAccessWindow, hasAccessExpired } from '../enrollments/enrollment-access-policy';
+import { isActiveEnrollment } from '../enrollments/enrollment-active';
 import { lockCourseAccess } from '../enrollments/course-access-lock';
+import { MailService } from '../mail/mail.service';
 import { PricingService } from '../settings/pricing.service';
 import { assertBootcampCapacity, lockBootcampCapacity } from './bootcamp-seat-capacity';
 import { CheckoutSessionsService } from './checkout-sessions.service';
@@ -20,7 +22,7 @@ const PURCHASED = 'bootcamp_seats';
 const inviteSelect = { id: true, email: true, createdAt: true, expiresAt: true, claimedAt: true, revokedAt: true } as const;
 const orderInclude = { payment: true, invites: { select: inviteSelect, orderBy: { createdAt: 'desc' as const }, take: 100 } };
 type Order = Prisma.BootcampSeatOrderGetPayload<{ include: typeof orderInclude }>;
-type OrderInput = { courseId: string; quantity: number; organization?: string; expectedTotalMinor: string; requestId: string };
+type OrderInput = { courseId: string; quantity: number; organization?: string; expectedTotalMinor: string; requestId: string; gift?: { email: string; message?: string } };
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 const waitingPayment = { status: { in: ['PENDING', 'FAILED'] as ('PENDING' | 'FAILED')[] }, checkoutClosedAt: null };
 
@@ -53,6 +55,7 @@ export class BootcampSeatOrdersService implements OnModuleInit, PaymentProductHa
     private readonly products: PaymentProductRegistry,
     private readonly grants: AccessGrantsService,
     private readonly pricing: PricingService,
+    private readonly mail: MailService,
     @Inject(PAYMENT_PROVIDER) private readonly provider: IPaymentProvider,
   ) {}
 
@@ -62,9 +65,10 @@ export class BootcampSeatOrdersService implements OnModuleInit, PaymentProductHa
 
   async availability() {
     if (this.config.get('BOOTCAMP_SEAT_ORDERS_ENABLED') !== 'true' || this.provider.name !== 'STREAMPAY' ||
-      this.config.get('SCHEDULER_ENABLED') === 'false') return { enabled: false };
+      this.config.get('SCHEDULER_ENABLED') === 'false') return { enabled: false, directGift: false };
     const policy = await this.checkouts.policy();
-    return { enabled: policy.sendLinkExpiry && policy.mode === 'live' };
+    const enabled = policy.sendLinkExpiry && policy.mode === 'live';
+    return { enabled, directGift: enabled && this.mail.isConfigured };
   }
 
   private async sellableCourse(db: Prisma.TransactionClient, courseId: string, now: Date) {
@@ -110,6 +114,8 @@ export class BootcampSeatOrdersService implements OnModuleInit, PaymentProductHa
       totalMinor: (order.unitMinor * BigInt(order.quantity)).toString(),
       unitMinor: order.unitMinor.toString(), currency: 'SAR',
       paymentId: order.paymentId, paymentUrl: status === 'PAYMENT' ? order.payment.checkoutUrl : null,
+      giftRecipientEmail: order.giftRecipientEmail,
+      giftActivated: status === 'READY' && Boolean(order.giftRecipientEmail && invites.some((row) => row.email === order.giftRecipientEmail && row.status === 'CLAIMED')),
       invites,
     };
   }
@@ -133,8 +139,12 @@ export class BootcampSeatOrdersService implements OnModuleInit, PaymentProductHa
 
   async create(buyerId: string, input: OrderInput, now = new Date()) {
     const organization = input.organization?.trim() || null;
+    const giftEmail = input.gift?.email.trim().toLowerCase() ?? null;
+    const giftMessage = input.gift?.message?.trim() || null;
+    if (giftEmail && input.quantity !== 1) throw new BadRequestException('الإهداء المباشر يخص مقعدًا واحدًا.');
     const matches = (order: Order) => order.courseId === input.courseId && order.quantity === input.quantity &&
-      order.organization === organization && (order.unitMinor * BigInt(order.quantity)).toString() === input.expectedTotalMinor;
+      order.organization === organization && order.giftRecipientEmail === giftEmail && order.giftMessage === giftMessage &&
+      (order.unitMinor * BigInt(order.quantity)).toString() === input.expectedTotalMinor;
     const replay = (order: Order) => {
       if (!matches(order)) throw new ConflictException('توجد عملية سابقة لهذا المعسكر بشروط مختلفة. راجع طلبات المقاعد أولًا.');
       return this.view(order);
@@ -142,7 +152,9 @@ export class BootcampSeatOrdersService implements OnModuleInit, PaymentProductHa
     const key = { buyerId_requestId: { buyerId, requestId: input.requestId } };
     const saved = await this.prisma.bootcampSeatOrder.findUnique({ where: key, include: orderInclude });
     if (saved) return replay(saved);
-    if (!(await this.availability()).enabled) throw new NotFoundException('شراء المقاعد غير متاح حاليًا.');
+    const availability = await this.availability();
+    if (!availability.enabled) throw new NotFoundException('شراء المقاعد غير متاح حاليًا.');
+    if (giftEmail && !availability.directGift) throw new ConflictException('الإهداء بالبريد غير متاح حاليًا.');
     const policy = await this.checkouts.policy();
     if (!policy.sendLinkExpiry || policy.mode !== 'live') throw new ConflictException('لا يمكن حجز المقاعد حاليًا.');
     const mentorSharePct = await this.pricing.mentorSharePct();
@@ -159,6 +171,14 @@ export class BootcampSeatOrdersService implements OnModuleInit, PaymentProductHa
       });
       if (open) return { prior: open };
       const course = await this.sellableCourse(tx, input.courseId, now);
+      const recipient = giftEmail ? await tx.user.findUnique({
+        where: { email: giftEmail }, select: { id: true, role: true, status: true, deletedAt: true, emailVerifiedAt: true },
+      }) : null;
+      if (giftEmail && (!recipient || recipient.id === buyerId || recipient.role !== 'STUDENT' ||
+        recipient.status !== 'ACTIVE' || recipient.deletedAt || !recipient.emailVerifiedAt ||
+        !(await this.canGiftSeat(tx, recipient.id, course.id, now)))) {
+        throw new ConflictException('تعذّر تجهيز مقعد لهذا البريد. تأكّد من بريد الطالب الموثّق ومن إتاحة التسجيل له.');
+      }
       const { unitMinor, totalMinor } = this.amounts(course.price, input.quantity);
       if (input.expectedTotalMinor !== totalMinor.toString()) throw new ConflictException('تغيّر السعر. راجع الإجمالي المحدّث قبل الدفع.');
       if (course.seats !== null) await assertBootcampCapacity(tx, course.id, input.quantity, now);
@@ -181,6 +201,7 @@ export class BootcampSeatOrdersService implements OnModuleInit, PaymentProductHa
         data: {
           id, buyerId, courseId: course.id, paymentId: payment.id, requestId: input.requestId,
           organization, courseTitle: course.title, unitMinor, quantity: input.quantity, remaining: input.quantity,
+          giftRecipientId: recipient?.id, giftRecipientEmail: giftEmail, giftMessage,
         },
         include: orderInclude,
       });
@@ -277,7 +298,7 @@ export class BootcampSeatOrdersService implements OnModuleInit, PaymentProductHa
   }
 
   async grant(payment: Payment) {
-    await this.prisma.$transaction(async (tx) => {
+    const grant = await this.prisma.$transaction(async (tx) => {
       const order = await tx.bootcampSeatOrder.findUniqueOrThrow({ where: { paymentId: payment.id } });
       if (order.buyerId !== payment.userId || payment.status !== 'PAID' || payment.currency !== 'SAR' ||
         order.unitMinor * BigInt(order.quantity) !== decimalSarToMinor(payment.amount.toString())) {
@@ -288,7 +309,55 @@ export class BootcampSeatOrdersService implements OnModuleInit, PaymentProductHa
       // A confirmed late payment cannot reclaim seats already sold after the hold ended.
       if (payment.checkoutClosedAt) await assertBootcampCapacity(tx, order.courseId, order.remaining, new Date());
       await tx.bootcampSeatOrder.update({ where: { id: order.id }, data: { readyAt: new Date() } });
+      if (!order.giftRecipientId || !order.giftRecipientEmail) return;
+      const recipient = await tx.user.findFirst({
+        where: { id: order.giftRecipientId, email: order.giftRecipientEmail, role: 'STUDENT', status: 'ACTIVE', deletedAt: null, emailVerifiedAt: { not: null } },
+        select: { id: true },
+      });
+      if (!recipient) return;
+      await lockCourseAccess(tx, recipient.id, order.courseId);
+      if (!(await this.canGiftSeat(tx, recipient.id, order.courseId, new Date()))) return;
+      const course = await tx.course.findFirst({ where: { id: order.courseId, status: 'PUBLISHED', deletedAt: null } });
+      if (!course || (course.deliveryMode === 'LIVE' && course.endsAt && course.endsAt <= new Date())) return;
+      const activated = await this.grants.grantInTransaction(tx, {
+        studentId: recipient.id, courseId: order.courseId, reason: 'مقعد مدفوع من إهداء مباشر',
+      }, null, new Prisma.Decimal(minorToDecimalSar(order.unitMinor)));
+      const enrollment = await tx.enrollment.findUniqueOrThrow({
+        where: { studentId_courseId: { studentId: recipient.id, courseId: order.courseId } },
+        select: { id: true, accessStartsAt: true, expiresAt: true },
+      });
+      const buyer = await tx.user.findUniqueOrThrow({ where: { id: order.buyerId }, select: { fullName: true } });
+      const now = new Date();
+      await tx.bootcampSeatInvite.create({ data: {
+        orderId: order.id, email: order.giftRecipientEmail, tokenHash: tokenHash(randomUUID()),
+        expiresAt: now, claimedAt: now, grantId: activated.id,
+      } });
+      await tx.bootcampSeatOrder.update({ where: { id: order.id }, data: { remaining: 0 } });
+      await tx.lifecycleMessage.create({ data: {
+        userId: recipient.id, enrollmentId: enrollment.id, kind: 'seat_gift', category: 'SERVICE',
+        dedupeKey: `seat-gift:${activated.id}`,
+        data: {
+          courseId: course.id, courseTitle: order.courseTitle, grantId: activated.id,
+          senderName: buyer.fullName, recipientEmail: order.giftRecipientEmail, giftMessage: order.giftMessage,
+          ...(enrollment.expiresAt ? { expiresAt: enrollment.expiresAt.toISOString() } : {}),
+          ...(enrollment.accessStartsAt ? { accessStartsAt: enrollment.accessStartsAt.toISOString() } : {}),
+        },
+      } });
+      return activated;
     });
+    if (grant) await this.grants.syncGrantedSeat(grant);
+  }
+
+  private async canGiftSeat(tx: Prisma.TransactionClient, studentId: string, courseId: string, now: Date) {
+    const enrollment = await tx.enrollment.findUnique({ where: { studentId_courseId: { studentId, courseId } } });
+    if (isActiveEnrollment(enrollment, now) || hasAccessExpired(enrollment, now)) return false;
+    const payment = await tx.payment.findFirst({
+      where: { userId: studentId, courseId, type: 'ONE_TIME', OR: [
+        { status: 'PAID' }, { ...waitingPayment, OR: [{ checkoutKey: { not: null } }, { moyasarPaymentId: { not: null } }] },
+      ] },
+      select: { id: true },
+    });
+    return !payment;
   }
 
   async revoke(payment: Payment) {

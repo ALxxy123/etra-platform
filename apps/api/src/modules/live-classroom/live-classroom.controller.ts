@@ -25,6 +25,7 @@ import {
   MuteDto,
   ParticipantActionDto,
   TelemetryDto,
+  ConnectionEventDto,
   parseIdentity,
 } from "./dto/live-room.dto";
 
@@ -229,5 +230,12 @@ export class LiveClassroomController {
   @Throttle({ default: { limit: 6, ttl: 60_000 } })
   async telemetry(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body() dto: TelemetryDto) {
     return this.activity.telemetry(await this.classrooms.actor(user, id), dto);
+  }
+
+  @Post(":id/connection")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 12, ttl: 60_000 } })
+  async connection(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body() dto: ConnectionEventDto) {
+    return this.activity.connectionEvent(await this.classrooms.actor(user, id), dto);
   }
 }

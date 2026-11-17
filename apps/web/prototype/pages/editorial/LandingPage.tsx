@@ -19,6 +19,7 @@ import { MentorRail, type EditorialMentor } from "./MentorRail";
 import { HeroShowcase } from "./HeroShowcase";
 import { NationalDayBadge } from "../../theme/NationalDayBadge";
 import { ProgrammeFinder } from "./ProgrammeFinder";
+import { LearningHighlights } from "./LearningHighlights";
 import "./landing-editorial.css";
 
 const NO_BOOTCAMPS: Bootcamp[] = [];
@@ -172,6 +173,8 @@ export function LandingPage() {
           />
         </div>
       </section>
+
+      <LearningHighlights />
 
       <ProgrammeFinder
         bootcamps={bootcamps.data}

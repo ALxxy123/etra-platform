@@ -312,7 +312,7 @@ export function AdminAmbassadorCommunity({ revision, onCountsChanged }: { revisi
             <input
               type="search"
               aria-label="ابحث في رسائل المجموعة"
-              placeholder="ابحث في نصوص الرسائل أو أسماء الكاتبين…"
+              placeholder="ابحث عن رسالة أو اسم…"
               value={search}
               maxLength={100}
               onChange={(event) => setSearch(event.target.value)}
@@ -371,8 +371,8 @@ export function AdminAmbassadorCommunity({ revision, onCountsChanged }: { revisi
         ) : (
           <ChatPanel
             chat={chat}
-            heading={chat.meta.title ?? 'مجتمع سفراء إترا | ETRA Ambassadors'}
-            subheading="وضع الإشراف — تقرأ كل الرسائل بما فيها المخفية"
+            heading="مجتمع سفراء إترا"
+            subheading="تظهر لك الرسائل المخفية بصفتك مشرفًا"
             leading={<MessagesSquare size={20} aria-hidden />}
             emptyTitle="لا رسائل في المجموعة بعد"
             emptyHint="أرسل ترحيباً أو إعلاناً رسمياً باسم إترا ليبدأ المجتمع."
@@ -384,6 +384,7 @@ export function AdminAmbassadorCommunity({ revision, onCountsChanged }: { revisi
       </div>
 
       <aside className="aac__side" aria-label="أدوات الإشراف">
+        <h2 className="aac__side-heading"><ShieldAlert size={17} aria-hidden /> أدوات الإشراف</h2>
         <nav className="aac__side-tabs" aria-label="لوحات الإشراف">
           {(
             [

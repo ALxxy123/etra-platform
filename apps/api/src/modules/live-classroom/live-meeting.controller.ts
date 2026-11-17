@@ -36,6 +36,7 @@ import {
   ParticipantActionDto,
   RedeemInviteDto,
   TelemetryDto,
+  ConnectionEventDto,
   parseIdentity,
 } from "./dto/live-room.dto";
 
@@ -302,6 +303,13 @@ export class LiveMeetingController {
   async telemetry(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body() dto: TelemetryDto) {
     return this.activity.telemetry(await this.meetings.actor(this.user(user), id), dto);
   }
+
+  @Post(":id/connection")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 12, ttl: 60_000 } })
+  async connection(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body() dto: ConnectionEventDto) {
+    return this.activity.connectionEvent(await this.meetings.actor(this.user(user), id), dto);
+  }
 }
 
 /**
@@ -402,6 +410,14 @@ export class LiveMeetingGuestController {
   @Throttle({ default: { limit: 6, ttl: 60_000 } })
   async guestTelemetry(@Param("id", ParseUUIDPipe) id: string, @Body() dto: TelemetryDto, @Headers(GUEST_HEADER) key?: string) {
     return this.activity.telemetry(await this.meetings.actor(guest(key), id), dto);
+  }
+
+  @Public()
+  @Post(":id/connection")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 12, ttl: 60_000 } })
+  async guestConnection(@Param("id", ParseUUIDPipe) id: string, @Body() dto: ConnectionEventDto, @Headers(GUEST_HEADER) key?: string) {
+    return this.activity.connectionEvent(await this.meetings.actor(guest(key), id), dto);
   }
 
 }

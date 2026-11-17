@@ -90,6 +90,22 @@ export const telemetrySchema = z
   .strict();
 export class TelemetryDto extends createZodDto(telemetrySchema) {}
 
+/**
+ * A browser's own account of its connection to the media server: when it lost
+ * it, why the SDK says it ended, whether the device believed it was online, and
+ * how long until it was back. Client-reported — never treated as server truth.
+ */
+export const connectionEventSchema = z
+  .object({
+    event: z.enum(["reconnecting", "reconnected", "disconnected", "rejoined"]),
+    /** livekit-client DisconnectReason name, e.g. "SIGNAL_CLOSE". */
+    reason: z.string().regex(/^[A-Z_]{1,40}$/, "سبب غير صالح").optional(),
+    downMs: z.number().int().min(0).max(6 * 3_600_000).optional(),
+    online: z.boolean().optional(),
+  })
+  .strict();
+export class ConnectionEventDto extends createZodDto(connectionEventSchema) {}
+
 const optionalDate = z.coerce.date().optional();
 
 export const createMeetingSchema = z

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Gift, Link2, Ticket, Users } from 'lucide-react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Container } from '../components/Container/Container'
@@ -9,11 +9,11 @@ import { SaudiRiyalAmount } from '../components/SaudiRiyalAmount/SaudiRiyalAmoun
 import { backendDelete, backendErrorMessage, backendPost, useBackendUser } from '../lib/backendClient'
 import { copyText } from '../lib/clipboard'
 import { formatArNumber } from '../lib/formatAr'
+import { useBootcampSeatSales } from '../lib/bootcampSeatSales'
 import { useBackendResource } from '../lib/useBackendResource'
 import './bootcamp-seat-orders.css'
 
 const API = '/bootcamp-seat-orders'
-const OFF = { enabled: false }
 const TOKEN_KEY = 'etra-seat-invite'
 const TOKEN = /^[A-Za-z0-9_-]{43}$/
 const STATUS = {
@@ -31,6 +31,7 @@ type ShareLink = { url: string; email: string }
 type Order = Quote & {
   id: string; paymentId: string; paymentUrl: string | null; status: keyof typeof STATUS;
   remaining: number; availableInvites: number; invites: Invite[]; organization: string | null;
+  giftRecipientEmail?: string | null; giftActivated?: boolean;
 }
 const EMPTY_ORDERS: Order[] = []
 
@@ -44,22 +45,15 @@ function safeCheckout(value: string | null) {
   }
 }
 
-export function BootcampSeatPurchaseLink({ courseId, signedIn }: { courseId: string; signedIn: boolean }) {
-  const resource = useBackendResource({
-    path: `${API}/availability`, initial: OFF, auth: false,
-    isEmpty: (value) => !value.enabled, errorMessage: 'تعذّر التحقق من إتاحة شراء المقاعد.',
-  })
-  if (!resource.data.enabled) return null
-  const destination = `/student/seat-orders/new/${courseId}`
-  return <Link className="seat-orders__product-link" to={signedIn ? destination : `/login?next=${encodeURIComponent(destination)}`}>
-    <Gift size={17} aria-hidden /> أهدِ مقعدًا أو اشترِ لفريقك
-  </Link>
-}
-
 export function NewBootcampSeatOrder() {
   const { courseId } = useParams()
+  const [params] = useSearchParams()
   const navigate = useNavigate()
-  const [quantity, setQuantity] = useState(1)
+  const sales = useBootcampSeatSales()
+  const [quantity, setQuantity] = useState(params.get('quantity') === '2' ? 2 : 1)
+  const [sendDirect, setSendDirect] = useState(params.get('gift') === '1')
+  const [recipientEmail, setRecipientEmail] = useState('')
+  const [giftMessage, setGiftMessage] = useState('')
   const [organization, setOrganization] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -69,13 +63,17 @@ export function NewBootcampSeatOrder() {
     initial: null, auth: false, isEmpty: (value) => !value, errorMessage: 'تعذّر تسعير طلب المقاعد.',
   })
   const current = quote.data?.quantity === quantity ? quote.data : null
+  const direct = quantity === 1 && sendDirect && sales.data.directGift === true
 
   async function buy(event: FormEvent) {
     event.preventDefault()
     if (!current || !courseId || busy) return
     setBusy(true)
     setError('')
-    const input = { courseId, quantity, organization: organization.trim(), expectedTotalMinor: current.totalMinor }
+    const input = {
+      courseId, quantity, organization: organization.trim(), expectedTotalMinor: current.totalMinor,
+      ...(direct ? { gift: { email: recipientEmail.trim(), message: giftMessage.trim() } } : {}),
+    }
     const fingerprint = JSON.stringify(input)
     if (request.current?.fingerprint !== fingerprint) request.current = { fingerprint, id: crypto.randomUUID() }
     try {
@@ -108,6 +106,32 @@ export function NewBootcampSeatOrder() {
         <label>اسم الجهة في الفاتورة (اختياري)
           <input value={organization} maxLength={120} disabled={busy} onChange={(event) => setOrganization(event.target.value)} />
         </label>
+        {quantity === 1 && sales.data.directGift === true ? (
+          <fieldset className="seat-orders__gift">
+            <legend>إهداء المقعد</legend>
+            <label className="seat-orders__gift-toggle">
+              <input type="checkbox" checked={sendDirect} disabled={busy} onChange={(event) => setSendDirect(event.target.checked)} />
+              أرسل هدية مباشرة بالبريد
+            </label>
+            {direct ? (
+              <>
+                <label>بريد المستفيد الموثّق
+                  <input dir="ltr" type="email" required maxLength={254} disabled={busy} value={recipientEmail} onChange={(event) => setRecipientEmail(event.target.value)} />
+                </label>
+                <label>رسالتك للمستفيد (اختياري)
+                  <textarea maxLength={280} disabled={busy} value={giftMessage} onChange={(event) => setGiftMessage(event.target.value)} />
+                </label>
+                <p>بعد تأكيد الدفع، يظهر المعسكر في حساب المستفيد وتُرسل له رسالة إهداء من إترا.</p>
+              </>
+            ) : null}
+          </fieldset>
+        ) : null}
+        {sendDirect && quantity === 1 && sales.status !== 'loading' && !sales.data.directGift ? (
+          <div>
+            <p role="status">الإهداء بالبريد غير متاح الآن.</p>
+            <Button type="button" variant="secondary" onClick={() => setSendDirect(false)}>اختَر التوزيع برابط دعوة</Button>
+          </div>
+        ) : null}
         <DashboardResourceState state={quote} emptyTitle="لا يوجد عرض سعر" onRetry={quote.retry}>
           {() => current ? <dl className="seat-orders__totals">
             <div><dt>سعر المقعد</dt><dd><SaudiRiyalAmount amount={Number(current.unitMinor) / 100} /></dd></div>
@@ -116,7 +140,7 @@ export function NewBootcampSeatOrder() {
         </DashboardResourceState>
         <p>الدفع بالبطاقة عبر بوابة إترا. تحصل على فاتورة واحدة، وتظهر المقاعد في طلباتك بعد التحصيل.</p>
         {error ? <p role="alert">{error} <Button variant="ghost" size="sm" onClick={quote.retry}>حدّث السعر</Button></p> : null}
-        <Button type="submit" disabled={busy || !current || quote.status !== 'success'}>{busy ? 'جارٍ تجهيز الدفع…' : 'تابع إلى الدفع'}</Button>
+        <Button type="submit" disabled={busy || !current || quote.status !== 'success' || (sendDirect && quantity === 1 && !direct)}>{busy ? 'جارٍ تجهيز الدفع…' : 'تابع إلى الدفع'}</Button>
       </form>
     </section>
   )
@@ -175,7 +199,9 @@ function SeatOrderCard({ order, featured, reload, link, setLink }: {
       {order.status === 'REVIEW' ? <p>تحتاج العملية مراجعة. تواصل مع الدعم إذا استمرت هذه الحالة.</p> : null}
       {order.status === 'READY' ? (
         <>
-          <p>يمكنك إنشاء {formatArNumber(order.availableInvites)} دعوة من المقاعد المتبقية. الدعوة لا تُقبل إلا بالبريد المحدد.</p>
+          {order.giftActivated ? <p>تفعّل المقعد في حساب <bdi>{order.giftRecipientEmail}</bdi>.</p> : (
+            <p>{order.giftRecipientEmail ? 'تعذّر التفعيل المباشر. المقعد متاح للتوزيع بدعوة خاصة.' : `يمكنك إنشاء ${formatArNumber(order.availableInvites)} دعوة من المقاعد المتبقية. الدعوة لا تُقبل إلا بالبريد المحدد.`}</p>
+          )}
           {order.availableInvites > 0 ? <form className="seat-orders__form" onSubmit={issue}>
             <label>بريد المستفيد <input dir="ltr" type="email" value={email} maxLength={254} required disabled={busy} onChange={(event) => setEmail(event.target.value)} /></label>
             <Button type="submit" size="sm" disabled={busy}><Link2 size={16} aria-hidden /> أنشئ رابط الدعوة</Button>

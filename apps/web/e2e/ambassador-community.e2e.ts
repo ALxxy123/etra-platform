@@ -345,6 +345,119 @@ test('admin posts an official announcement and opens a private thread from notif
   expect(errors).toEqual([])
 })
 
+test('admin can reach the composer and reply at the end of a long community chat', async ({
+  page,
+  context,
+  isMobile,
+}) => {
+  await signIn(context, 'ADMIN')
+  const errors = collectPageErrors(page)
+  const group = '/ambassadors/admin/chat/group/messages'
+  const messages = Array.from({ length: 32 }, (_, index) => ({
+    id: `community-${index + 1}`,
+    seq: index + 1,
+    body: `نقاش السفراء ${index + 1}`,
+    createdAt: DATE,
+    mine: false,
+    clientMessageId: null,
+    official: false,
+    state: 'VISIBLE',
+    pinned: false,
+    replyTo: null,
+    sender: {
+      kind: 'AMBASSADOR',
+      name: AMBASSADOR.fullName,
+      avatarUrl: null,
+      ref: 'sara',
+      userId: AMBASSADOR.userId,
+    },
+  }))
+  const latest = messages[messages.length - 1]!
+  let pinned = false
+  const calls = await mockApi(context, ({ path, method, body, request }) => {
+    if (path === `/ambassadors/admin/chat/messages/${latest.id}/pin`) {
+      pinned = true
+      return { pinned }
+    }
+    if (path !== group) return undefined
+    if (method === 'POST') {
+      const sent = body as { body: string; clientMessageId: string }
+      return {
+        ...latest,
+        ...sent,
+        id: 'admin-reply',
+        seq: latest.seq + 1,
+        mine: true,
+        replyTo: { id: latest.id, senderName: latest.sender.name, excerpt: latest.body },
+        sender: { kind: 'ADMIN', name: 'مشرف إترا', ref: 'staff', avatarUrl: null },
+      }
+    }
+    const params = new URL(request.url()).searchParams
+    return {
+      ...EMPTY_CHAT,
+      messages: params.has('search') ? [latest] : params.has('after') ? [] : messages,
+      lastSeq: latest.seq,
+      lastReadSeq: latest.seq,
+      pinned: pinned ? [{ ...latest, pinned }] : [],
+    }
+  })
+
+  await page.goto('/admin/ambassadors?tab=community')
+  const panel = page.getByRole('region', { name: 'مجتمع سفراء إترا' })
+  const history = panel.getByRole('log')
+  const composer = panel.getByRole('textbox', { name: /اكتب رسالة أو إعلاناً/ })
+  const send = panel.getByRole('button', { name: 'إرسال', exact: true })
+  const options = history.getByRole('article', { name: /سارة السفيرة/ }).last().getByRole('button', { name: 'خيارات الرسالة' })
+
+  await expect(history.getByText(latest.body, { exact: true })).toBeInViewport()
+  await panel.scrollIntoViewIfNeeded()
+  await expect(composer).toBeInViewport({ ratio: 0.95 })
+  await expect(send).toBeInViewport({ ratio: 0.95 })
+  expect(await panel.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(2)
+  await expect(history.getByText(messages[0]!.body, { exact: true })).not.toBeInViewport()
+
+  if (!isMobile) await options.hover()
+  await options.click()
+  const menu = panel.getByRole('menu', { name: 'خيارات الرسالة' })
+  const reply = menu.getByRole('menuitem', { name: 'رد', exact: true })
+  await expect(reply).toBeFocused()
+  await expect(menu.getByRole('menuitem', { name: 'تقييد الكاتب مؤقتاً' })).toBeInViewport({ ratio: 0.95 })
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(options).toBeFocused()
+
+  await options.click()
+  await reply.click()
+  await expect(composer).toBeFocused()
+  await expect(panel.getByText('رد على سارة السفيرة')).toBeInViewport()
+  await expect(send).toBeInViewport({ ratio: 0.95 })
+  await composer.fill('شكرًا على مشاركتك')
+  await send.click()
+  await expect.poll(() => calls.find(({ path, method }) => path === group && method === 'POST')?.body)
+    .toMatchObject({ body: 'شكرًا على مشاركتك', replyToId: latest.id })
+  await expect(history.getByText('شكرًا على مشاركتك', { exact: true })).toBeInViewport()
+
+  if (!isMobile) await options.hover()
+  await options.click()
+  await menu.getByRole('menuitem', { name: 'تثبيت الرسالة' }).click()
+  await panel.getByText('رسالة مثبّتة', { exact: true }).click()
+  await expect(panel.locator('details[open]')).toBeVisible()
+  if (isMobile) await page.setViewportSize({ width: 320, height: 600 })
+  await composer.fill('سطر من مسودة طويلة\n'.repeat(10))
+  expect(await panel.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(2)
+  await send.evaluate((element) => element.scrollIntoView({ block: 'end', behavior: 'instant' }))
+  await expect(composer).toBeInViewport({ ratio: 0.95 })
+  await expect(send).toBeInViewport({ ratio: 0.95 })
+  await expectNoHorizontalOverflow(page)
+
+  await page.getByRole('searchbox', { name: 'ابحث في رسائل المجموعة' }).fill(latest.body)
+  await page.getByRole('button', { name: 'بحث', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'نتائج البحث' }).getByText(latest.body, { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'عودة للمحادثة' }).click()
+  await expect(composer).toBeVisible()
+  expect(errors).toEqual([])
+})
+
 test('admin searches and edits a personal discount and can read its audit history', async ({
   page,
   context,

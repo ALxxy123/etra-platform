@@ -34,6 +34,7 @@ vi.mock("@livekit/components-react", () => {
 });
 
 const { RoomExperience } = await import("./RoomExperience");
+const { ConnectionTracker } = await import("./roomMedia");
 
 const api = { kind: "CLASSROOM", guest: false, chat: () => new Promise(() => undefined), polls: () => new Promise(() => undefined) } as unknown as RoomApi;
 const status = (overrides: Partial<RoomStatus>): RoomStatus => ({
@@ -49,7 +50,7 @@ const status = (overrides: Partial<RoomStatus>): RoomStatus => ({
 });
 const render = (s: RoomStatus) =>
   renderToStaticMarkup(
-    createElement(RoomExperience, { api, status: s, roomPath: "/live-classroom/x", onStatus: () => undefined, onLeave: () => undefined, onEndForAll: () => undefined, backLabel: "لوحتي" }),
+    createElement(RoomExperience, { api, status: s, roomPath: "/live-classroom/x", onStatus: () => undefined, onLeave: () => undefined, onEndForAll: () => undefined, backLabel: "لوحتي", connection: new ConnectionTracker(), onConnectionEvent: () => undefined }),
   );
 
 describe("Room experience permissions and states", () => {

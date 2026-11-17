@@ -46,6 +46,42 @@ export const AUDIT_LABELS: Record<string, string> = {
   JOIN_REQUEST_REJECTED: "رفض طلب دخول",
 };
 
+/** Browser connection reports (CLIENT_* audit rows), listed apart from moderation. */
+export const CONNECTION_LABELS: Record<string, string> = {
+  RECONNECTING: "انقطع الاتصال — يحاول المتصفح الاستعادة",
+  RECONNECTED: "استعاد الاتصال دون مغادرة",
+  DISCONNECTED: "انفصل عن خادم البث",
+  REJOINED: "أُعيد إدخاله تلقائياً",
+};
+
+const DISCONNECT_REASONS: Record<string, string> = {
+  SIGNAL_CLOSE: "انقطع خط الإشارة مع خادم البث",
+  CONNECTION_TIMEOUT: "انتهت مهلة الاتصال بخادم البث",
+  MEDIA_FAILURE: "تعذّر نقل الصوت/الصورة",
+  JOIN_FAILURE: "تعذّر الدخول",
+  SERVER_SHUTDOWN: "أُعيد تشغيل خادم البث",
+  ROOM_DELETED: "أُغلقت الغرفة على الخادم",
+  ROOM_CLOSED: "أُغلقت الغرفة",
+  ROOM_CHANGED: "تغيّرت الغرفة (تدوير)",
+  PARTICIPANT_REMOVED: "أُخرج من الغرفة",
+  DUPLICATE_IDENTITY: "دخل بالحساب نفسه من جهاز آخر",
+  STATE_MISMATCH: "اختلاف حالة مع الخادم",
+  MIGRATION: "نُقل إلى خادم آخر",
+  UNKNOWN_REASON: "سبب غير معروف",
+};
+export const disconnectReason = (code: string) => DISCONNECT_REASONS[code] ?? code;
+
+export function fmtTime(iso?: string | null) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleTimeString("ar-SA", { hour: "numeric", minute: "2-digit", second: "2-digit" });
+}
+
+/** "30 ثانية" between two instants (never negative). */
+export function seconds(fromIso: string, toIso: string) {
+  const s = Math.max(0, Math.round((new Date(toIso).getTime() - new Date(fromIso).getTime()) / 1000));
+  return s < 1 ? "أقل من ثانية" : `${s} ثانية`;
+}
+
 export function fmt(iso?: string | null, withDate = true) {
   if (!iso) return "—";
   return new Date(iso).toLocaleString("ar-SA", withDate ? { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" } : { hour: "numeric", minute: "2-digit" });

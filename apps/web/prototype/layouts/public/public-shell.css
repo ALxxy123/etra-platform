@@ -63,7 +63,7 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   min-height: 78px;
   align-items: center;
-  gap: clamp(24px, 4vw, 64px);
+  gap: clamp(24px, 3vw, 48px);
   width: min(100%, var(--etra-public-max));
   margin-inline: auto;
   padding-inline: var(--etra-public-gutter);
@@ -88,13 +88,13 @@
 .editorial-header__nav {
   display: flex;
   align-items: center;
-  gap: clamp(18px, 2.2vw, 34px);
+  gap: clamp(8px, 1.3vw, 24px);
 }
 
 .editorial-header__nav-link {
   position: relative;
   min-height: 44px;
-  padding: 10px 16px;
+  padding: 10px 11px;
   color: var(--etra-public-muted);
   font-size: 15px;
   font-weight: 500;

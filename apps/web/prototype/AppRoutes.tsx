@@ -233,6 +233,9 @@ const LearningActivityPage = lazyNamed(() => import('./pages/LearningActivity'),
 const alumniProjects = () => import('./pages/AlumniProjects')
 const AlumniProjectsPage = lazyNamed(alumniProjects, 'AlumniProjectsPage')
 const InstallApp = lazyNamed(() => import('./pages/InstallApp'), 'InstallApp')
+const learningCampaign = () => import('./pages/editorial/LearningCampaign')
+const BootcampGiftsPage = lazyNamed(learningCampaign, 'BootcampGiftsPage')
+const LearningExperiencePage = lazyNamed(learningCampaign, 'LearningExperiencePage')
 const bootcampSeatOrders = () => import('./pages/BootcampSeatOrders')
 const NewBootcampSeatOrder = lazyNamed(bootcampSeatOrders, 'NewBootcampSeatOrder')
 const BootcampSeatOrders = lazyNamed(bootcampSeatOrders, 'BootcampSeatOrders')
@@ -332,6 +335,8 @@ export function AppRoutes() {
         <Route path="store/subscriptions" element={<Navigate to="/store/products" replace />} />
         <Route path="store/products" element={<StoreProductsPage />} />
         <Route path="bootcamps" element={<BootcampsPage />} />
+        <Route path="gifts" element={<BootcampGiftsPage />} />
+        <Route path="experience" element={<LearningExperiencePage />} />
         <Route path="alumni-projects" element={<AlumniProjectsPage />} />
         <Route path="install-app" element={<InstallApp />} />
         <Route path="redeem-seat" element={<RedeemBootcampSeat />} />

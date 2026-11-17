@@ -7,6 +7,24 @@ import { LiveHealthService, type RoomSnapshot } from "./live-health.service";
 import { LiveClassroomService } from "./live-classroom.service";
 import { meetingDeadline } from "./live-meeting.service";
 import { guestsEnabled, liveLimits, type RoomKind } from "./live-room.config";
+import { CONNECTION_EVENT_PREFIX } from "./live-room-activity.service";
+import { connectionIncidents } from "./live-incidents";
+
+/** Parses the bounded JSON a browser connection report was stored with; anything else is dropped. */
+export function connectionDetail(detail: string | null): { reason: string | null; downMs: number | null; online: boolean | null } {
+  let parsed: Record<string, unknown> = {};
+  try {
+    const value: unknown = detail ? JSON.parse(detail) : {};
+    if (value && typeof value === "object") parsed = value as Record<string, unknown>;
+  } catch {
+    /* legacy/free-text detail */
+  }
+  return {
+    reason: typeof parsed.reason === "string" ? parsed.reason : null,
+    downMs: typeof parsed.downMs === "number" ? parsed.downMs : null,
+    online: typeof parsed.online === "boolean" ? parsed.online : null,
+  };
+}
 
 type Alert = { level: "critical" | "warning" | "info"; code: string; message: string };
 type Presence = {
@@ -288,6 +306,7 @@ export class LiveAdminService {
   async room(user: AuthUser, kind: string, id: string) {
     this.require(user);
     let roomName: string | null = null;
+    let endedAt: Date | null = null;
     let base: Record<string, unknown>;
     if (kind === "CLASSROOM") {
       const c = await this.prisma.liveClassroom.findUnique({
@@ -296,6 +315,7 @@ export class LiveAdminService {
       });
       if (!c) throw new NotFoundException("لا توجد غرفة لهذه الجلسة بعد");
       roomName = c.state === "RUNNING" ? c.roomName : null;
+      endedAt = c.endedAt;
       base = {
         kind, id, title: c.session.title, hostName: c.session.mentor.fullName, bootcamp: c.session.course,
         state: c.state, startedAt: c.startedAt.toISOString(), endedAt: c.endedAt?.toISOString() ?? null,
@@ -306,6 +326,7 @@ export class LiveAdminService {
       const m = await this.prisma.liveMeeting.findUnique({ where: { id }, include: { host: { select: { fullName: true } } } });
       if (!m) throw new NotFoundException("الاجتماع غير موجود");
       roomName = m.status === "RUNNING" ? m.roomName : null;
+      endedAt = m.endedAt;
       base = {
         kind, id, title: m.title, hostName: m.host.fullName, bootcamp: null,
         state: m.status, startedAt: m.startedAt?.toISOString() ?? null, endedAt: m.endedAt?.toISOString() ?? null,
@@ -313,9 +334,13 @@ export class LiveAdminService {
         scheduledStart: m.startsAt.toISOString(), scheduledEnd: new Date(meetingDeadline(m)).toISOString(),
       };
     } else throw new NotFoundException("نوع غير معروف");
-    const [presence, audit, messages] = await Promise.all([
-      this.prisma.liveRoomPresence.findMany({ where: { roomKind: kind, roomRef: id }, orderBy: { joinedAt: "desc" }, take: 200 }),
-      this.prisma.liveRoomAudit.findMany({ where: { roomKind: kind, roomRef: id }, orderBy: { createdAt: "desc" }, take: 100 }),
+    const clientEvent = { startsWith: CONNECTION_EVENT_PREFIX };
+    const [presence, audit, connection, messages] = await Promise.all([
+      this.prisma.liveRoomPresence.findMany({ where: { roomKind: kind, roomRef: id }, orderBy: { joinedAt: "desc" }, take: 500 }),
+      // Moderation/lifecycle actions and browser connection reports are listed apart,
+      // so a flapping connection can never push real actions out of view.
+      this.prisma.liveRoomAudit.findMany({ where: { roomKind: kind, roomRef: id, NOT: { action: clientEvent } }, orderBy: { createdAt: "desc" }, take: 100 }),
+      this.prisma.liveRoomAudit.findMany({ where: { roomKind: kind, roomRef: id, action: clientEvent }, orderBy: { createdAt: "desc" }, take: 200 }),
       this.prisma.liveRoomMessage.groupBy({ by: ["kind"], where: { roomKind: kind, roomRef: id, deletedAt: null }, _count: { _all: true } }),
     ]);
     const snapshot = this.health.room(roomName);
@@ -326,6 +351,7 @@ export class LiveAdminService {
       select: { id: true, fullName: true },
     });
     const actorName = new Map(actors.map((a) => [a.id, a.fullName]));
+    const names = new Map(presence.map((row) => [row.identity, row.displayName]));
     return {
       ...base,
       live: {
@@ -368,6 +394,16 @@ export class LiveAdminService {
         detail: row.detail,
         createdAt: row.createdAt.toISOString(),
       })),
+      connection: connection.map((row) => ({
+        id: row.id,
+        event: row.action.slice(CONNECTION_EVENT_PREFIX.length),
+        identity: row.targetIdentity,
+        name: (row.targetIdentity && names.get(row.targetIdentity)) ?? "مشارك",
+        role: row.actorRole,
+        ...connectionDetail(row.detail),
+        createdAt: row.createdAt.toISOString(),
+      })),
+      incidents: connectionIncidents(presence, audit, endedAt),
       messages: Object.fromEntries(messages.map((m) => [m.kind, m._count._all])),
       diagnostics: {
         roomFingerprint: fingerprint(roomName),

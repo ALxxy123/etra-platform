@@ -60,6 +60,25 @@ button.aap-kpi:hover {
 .aap-tabs {
   margin-bottom: 18px;
 }
+.aap--community .etra-page-header {
+  align-items: center;
+  gap: 8px;
+  margin-block-end: 12px;
+}
+.aap--community .aap-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  width: max-content;
+  margin-block-end: 12px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.aap--community .aap-tabs button {
+  flex: none;
+  padding-inline: 12px;
+  font-size: 14px;
+  white-space: nowrap;
+}
 .aap-row-actions {
   display: flex;
   align-items: center;
@@ -353,6 +372,17 @@ button.aap-kpi:hover {
   }
 }
 @media (max-width: 767px) {
+  .aap--community .etra-page-header__actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+  .aap--community .etra-page-header__actions .etra-btn {
+    padding-inline: 8px;
+    font-size: 13px;
+    text-align: center;
+  }
   .aap-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

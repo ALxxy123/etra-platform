@@ -60,7 +60,7 @@ import { useBackendResource } from "../lib/useBackendResource";
 import { AnalyticsEvent, track } from "../../lib/analytics";
 import { BootcampFaq } from "../components/BootcampFaq/BootcampFaq";
 import { BootcampWaitlist } from "../components/BootcampWaitlist/BootcampWaitlist";
-import { BootcampSeatPurchaseLink } from "./BootcampSeatOrders";
+import { BootcampGiftPanel } from "./editorial/LearningHighlights";
 import { BootcampReviews } from "../components/BootcampReviews/BootcampReviews";
 import { CampCard } from "../components/CampCard/CampCard";
 import { PlainProse } from "../components/PlainProse/PlainProse";
@@ -988,6 +988,9 @@ export function BootcampDetailPage() {
                 </li>
               ) : null}
             </ul>
+            {pricing.kind === "paid" ? (
+              <a className="bp-hero__gift-link" href="#bootcamp-gift">خيارات إهداء هذا المعسكر</a>
+            ) : null}
           </div>
         </Container>
       </section>
@@ -1184,10 +1187,6 @@ export function BootcampDetailPage() {
               </Button>
             ) : null}
 
-            {bootcamp.enrollmentOpen && pricing.kind === "paid" && canUseWaitlist ? (
-              <BootcampSeatPurchaseLink courseId={course.id} signedIn={Boolean(backendUser)} />
-            ) : null}
-
             {!bootcamp.enrollmentOpen && canUseWaitlist ? (
               <BootcampWaitlist
                 key={`${course.id}:${backendUser?.id ?? ""}`}
@@ -1206,6 +1205,10 @@ export function BootcampDetailPage() {
               >
                 {action}
               </Button>
+            ) : null}
+
+            {pricing.kind === "paid" ? (
+              <BootcampGiftPanel courseId={course.id} enrollmentOpen={bootcamp.enrollmentOpen} role={backendUser?.role} />
             ) : null}
 
             {currentError ? (

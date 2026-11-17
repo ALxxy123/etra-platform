@@ -42,9 +42,19 @@ describe('SeoService', () => {
     expect(xml).toContain('<loc>https://etra.sa/blog/why-arabic-content</loc>');
     // الصفحات الثابتة تبقى موجودة مع المحتوى الديناميكي
     expect(xml).toContain('<loc>https://etra.sa/store/products</loc>');
+    expect(xml).toContain('<loc>https://etra.sa/gifts</loc>');
+    expect(xml).toContain('<loc>https://etra.sa/experience</loc>');
     // بيع الاشتراك موقوف، فلا تُدعى محرّكات البحث إلى صفحتيه المحذوفتين
     expect(xml).not.toContain('/pricing');
     expect(xml).not.toContain('/store/subscriptions');
+  });
+
+  it('يعرض بطاقة مشاركة الحملة من الرابط العام', async () => {
+    await expect(build().metaFor('/gifts')).resolves.toMatchObject({
+      title: 'إهداء مقاعد المعسكرات — إترا',
+      canonical: 'https://etra.sa/gifts',
+      image: 'https://etra.sa/editorial/seat-gift-etra.jpg',
+    });
   });
 
   it('يهرب المحارف الخاصة في الروابط', async () => {

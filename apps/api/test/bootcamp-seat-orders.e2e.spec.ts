@@ -6,6 +6,10 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../src/database/prisma/prisma.service';
 import { CheckoutSessionsService } from '../src/modules/payments/checkout-sessions.service';
+import { BootcampSeatOrdersService } from '../src/modules/payments/bootcamp-seat-orders.service';
+import { LifecycleDispatcher } from '../src/modules/lifecycle/lifecycle.dispatcher';
+import { LifecycleService } from '../src/modules/lifecycle/lifecycle.service';
+import { MailService } from '../src/modules/mail/mail.service';
 import { PaymentsService } from '../src/modules/payments/payments.service';
 import { PAYMENT_PROVIDER, type IPaymentProvider, type VerifiedWebhook } from '../src/modules/payments/providers/payment-provider.interface';
 import { applyTestEnv, createTestApp, hasTestDatabase, resetTestSchema, unwrap } from './e2e-setup';
@@ -155,5 +159,40 @@ describeE2E('paid bootcamp seat orders', () => {
     const enrollment = await prisma.enrollment.findUniqueOrThrow({ where: { studentId_courseId: { studentId: learner.id, courseId: camp.id } } });
     expect(enrollment).toMatchObject({ activeGrantId: null, status: 'ACTIVE' });
     expect(vi.mocked(provider.refund).mock.calls.length).toBe(before + 1);
+  });
+
+  it('activates the paid gift once and dispatches an escaped, personalized email to the linked account', async () => {
+    const [camp, buyer, learner] = await Promise.all([course(3), student(), student()]);
+    const lifecycleMode = vi.spyOn(app.get(LifecycleService), 'mode', 'get').mockReturnValue('off');
+    const mail = app.get(MailService);
+    const configured = vi.spyOn(mail, 'isConfigured', 'get').mockReturnValue(true);
+    const mailSend = vi.spyOn(mail, 'send').mockResolvedValue(true);
+    try {
+      const service = app.get(BootcampSeatOrdersService);
+      const gift = { email: learner.email.toUpperCase(), message: 'بالتوفيق <b>يا صديقي</b>' };
+      await expect(service.create(buyer.id, { ...orderInput(camp.id), gift: { email: 'unknown@example.test' } })).rejects.toThrow('تعذّر تجهيز مقعد');
+      const order = await service.create(buyer.id, { ...orderInput(camp.id), gift });
+      expect(await prisma.enrollment.count({ where: { studentId: learner.id, courseId: camp.id } })).toBe(0);
+      expect(await prisma.lifecycleMessage.count({ where: { userId: learner.id } })).toBe(0);
+      await send(order);
+      await send(order);
+      expect(await service.detail(buyer.id, order.id)).toMatchObject({ remaining: 0, giftActivated: true });
+      const enrollment = await prisma.enrollment.findUniqueOrThrow({ where: { studentId_courseId: { studentId: learner.id, courseId: camp.id } } });
+      expect(enrollment).toMatchObject({ status: 'ACTIVE' });
+      const notices = await prisma.lifecycleMessage.findMany({ where: { userId: learner.id } });
+      expect(notices).toHaveLength(1);
+      expect(notices[0]).toMatchObject({ kind: 'seat_gift', enrollmentId: enrollment.id, data: { giftMessage: gift.message } });
+      await app.get(LifecycleDispatcher).process();
+      expect(mailSend).toHaveBeenCalledWith(expect.objectContaining({
+        to: learner.email, subject: 'وصلتك هدية | إترا',
+        html: expect.stringContaining('&lt;b&gt;يا صديقي&lt;/b&gt;'),
+        text: expect.stringContaining(gift.message),
+      }), { throwOnUncertain: true });
+      expect(await prisma.lifecycleMessage.findUnique({ where: { id: notices[0]!.id } })).toMatchObject({ status: 'ACCEPTED' });
+    } finally {
+      mailSend.mockRestore();
+      configured.mockRestore();
+      lifecycleMode.mockRestore();
+    }
   });
 });

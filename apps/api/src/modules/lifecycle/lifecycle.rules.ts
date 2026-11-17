@@ -11,6 +11,7 @@ import type { LifecycleCategory } from '@prisma/client';
  */
 export const LIFECYCLE_KINDS = {
   welcome: { category: 'SERVICE', label: 'تأكيد التسجيل وتاريخ نهاية الوصول' },
+  seat_gift: { category: 'SERVICE', label: 'تفعيل هدية معسكر للمستفيد' },
   no_start: { category: 'MOTIVATION', label: 'لم يبدأ التعلّم بعد يومين من الإتاحة' },
   inactive_5: { category: 'MOTIVATION', label: 'توقّف التعلّم ٥ أيام' },
   inactive_10: { category: 'MOTIVATION', label: 'عرض المساعدة بعد ١٠ أيام' },

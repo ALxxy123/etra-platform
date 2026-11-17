@@ -412,8 +412,7 @@ export function AmbassadorCommunity() {
     <>
       <ChatPanel
         chat={chat}
-        heading={chat.meta.title ?? 'مجتمع سفراء إترا | ETRA Ambassadors'}
-        subheading="مجموعة رسمية لسفراء إترا — خاضعة لإشراف الإدارة"
+        heading="مجتمع سفراء إترا"
         leading={<MessagesSquare size={20} aria-hidden />}
         emptyTitle="ابدأ أول محادثة في المجتمع"
         emptyHint="عرّف بنفسك، شارك تجربتك في الترويج، أو اسأل زملاءك السفراء. إعلانات إترا الرسمية تظهر هنا أيضاً."

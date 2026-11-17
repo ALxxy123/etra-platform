@@ -403,6 +403,39 @@ export function galleryGrid(count: number, width: number, height: number) {
   return { columns: best.columns, rows: best.rows };
 }
 
+/**
+ * One page visit's view of its media-server connection. It outlives each
+ * <LiveKitRoom> (a rejoin remounts the room), so a drop that ends in a fresh
+ * connection is still measured from the moment it began, and the reconnect
+ * count keeps adding up instead of restarting at zero with every new session.
+ */
+export class ConnectionTracker {
+  private since: number | null = null;
+  private reason: string | undefined;
+  reconnects = 0;
+
+  /** The connection is gone or degraded; the first loss of an outage sets its start. */
+  lost(reason?: string, now = Date.now()) {
+    if (this.since == null) this.since = now;
+    if (reason) this.reason = reason;
+  }
+
+  /** The SDK began recovering on its own. */
+  reconnecting(now = Date.now()) {
+    this.reconnects += 1;
+    this.lost(undefined, now);
+  }
+
+  /** Back in the room: how long it took and the last reason seen, or null if nothing was lost. */
+  back(now = Date.now()): { downMs: number; reason?: string } | null {
+    if (this.since == null) return null;
+    const result = { downMs: Math.max(0, Math.round(now - this.since)), ...(this.reason ? { reason: this.reason } : {}) };
+    this.since = null;
+    this.reason = undefined;
+    return result;
+  }
+}
+
 /** Bounded reconnect budget: never an infinite loop of automatic re-admissions. */
 export class RejoinBudget {
   private attempts: number[] = [];

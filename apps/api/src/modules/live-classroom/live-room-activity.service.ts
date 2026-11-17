@@ -9,7 +9,7 @@ import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../database/prisma/prisma.service";
 import { LivekitService, effectiveSources, type PublishGrant, type PublishScope } from "./livekit.service";
 import { ROOM_EVENT_TOPIC, type RoomKind, type RoomRole } from "./live-room.config";
-import type { ChatMessageDto, CreatePollDto, TelemetryDto } from "./dto/live-room.dto";
+import type { ChatMessageDto, ConnectionEventDto, CreatePollDto, TelemetryDto } from "./dto/live-room.dto";
 
 const POLL_HISTORY = 20;
 
@@ -63,6 +63,10 @@ const CHAT_MIN_GAP_MS = 1_500;
 const CHAT_PER_MINUTE = 20;
 const TELEMETRY_MIN_GAP_MS = 20_000;
 const PRESENCE_TOUCH_MS = 60_000;
+/** Connection events are diagnostic: bounded per participant so a flapping client cannot flood the audit. */
+const CONNECTION_EVENT_WINDOW_MS = 10 * 60_000;
+const CONNECTION_EVENTS_PER_WINDOW = 24;
+export const CONNECTION_EVENT_PREFIX = "CLIENT_";
 
 function messageView(row: {
   id: string;
@@ -465,6 +469,39 @@ export class LiveRoomActivityService {
         clientReconnects: sample.reconnects,
         sampledAt: new Date(),
       },
+    });
+    return { accepted: true };
+  }
+
+  /**
+   * A browser reports its own connection lifecycle (lost / back / gave up /
+   * re-admitted). Stored in the room audit as CLIENT_* rows so an admin can tell
+   * a network drop on the participants' side from a platform action.
+   */
+  async connectionEvent(actor: RoomActor, event: ConnectionEventDto) {
+    const since = new Date(Date.now() - CONNECTION_EVENT_WINDOW_MS);
+    const recent = await this.prisma.liveRoomAudit.count({
+      where: {
+        roomKind: actor.kind,
+        roomRef: actor.ref,
+        targetIdentity: actor.identity,
+        action: { startsWith: CONNECTION_EVENT_PREFIX },
+        createdAt: { gte: since },
+      },
+    });
+    if (recent >= CONNECTION_EVENTS_PER_WINDOW) return { accepted: false };
+    const detail: Record<string, unknown> = {};
+    if (event.reason) detail.reason = event.reason;
+    if (event.downMs !== undefined) detail.downMs = event.downMs;
+    if (event.online !== undefined) detail.online = event.online;
+    await this.audit(this.prisma, {
+      kind: actor.kind,
+      ref: actor.ref,
+      actorId: actor.userId,
+      actorRole: actor.role,
+      action: CONNECTION_EVENT_PREFIX + event.event.toUpperCase(),
+      targetIdentity: actor.identity,
+      detail: Object.keys(detail).length ? JSON.stringify(detail) : null,
     });
     return { accepted: true };
   }

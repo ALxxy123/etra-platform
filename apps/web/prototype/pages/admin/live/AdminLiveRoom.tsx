@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowRight, MicOff, Monitor, ShieldBan, UserMinus, Video } from "lucide-react";
+import { ArrowRight, MicOff, Monitor, ShieldBan, UserMinus, Video, WifiOff } from "lucide-react";
 import { Container } from "../../../components/Container/Container";
 import { PageHeader } from "../../../components/PageHeader/PageHeader";
 import { Badge } from "../../../components/Badge/Badge";
 import { Modal } from "../../../components/Modal/Modal";
 import { backendErrorMessage, backendGet, backendPost } from "../../../lib/backendClient";
 import { ROLE_LABELS, type RoomStatus } from "../../../lib/liveClassroom";
-import { AUDIT_LABELS, END_REASONS, duration, fmt, roomHref, usePolling, type RoomKind } from "./liveAdminShared";
+import { AUDIT_LABELS, CONNECTION_LABELS, END_REASONS, disconnectReason, duration, fmt, fmtTime, roomHref, seconds, usePolling, type RoomKind } from "./liveAdminShared";
 import "./admin-live.css";
 
 type Track = { sid: string; source: string; muted: boolean; width: number; height: number };
@@ -37,6 +37,10 @@ type Detail = {
   live: { observedAt: string | null; participants: LiveParticipant[] };
   presence: { identity: string; name: string; role: string; joinedAt: string; leftAt: string | null; quality: string | null; reconnects: number }[];
   audit: { id: string; action: string; actorName: string; actorRole: string | null; targetIdentity: string | null; detail: string | null; createdAt: string }[];
+  /** Browser-reported connection lifecycle, newest first. */
+  connection: { id: string; event: string; identity: string | null; name: string; role: string | null; reason: string | null; downMs: number | null; online: boolean | null; createdAt: string }[];
+  /** Several people dropping and reconnecting within a minute, from SFU presence. */
+  incidents: { startedAt: string; endedAt: string; recoveredAt: string | null; dropped: number; rejoined: number; names: string[]; hostStayed: boolean; platformActions: string[] }[];
   messages: Record<string, number>;
   diagnostics: { roomFingerprint: string | null; reconciler: { healthy: boolean; sfuApiLatencyMs: number | null; lastSuccessAt: string | null } };
 };
@@ -178,6 +182,31 @@ export function AdminLiveRoom() {
               )}
             </section>
 
+            {data.incidents.length ? (
+              <section className="live-section live-incidents" aria-labelledby="incidents-title">
+                <h2 id="incidents-title"><WifiOff size={18} aria-hidden /> انقطاعات جماعية</h2>
+                <ul className="live-incident-list">
+                  {data.incidents.map((incident) => (
+                    <li key={incident.startedAt} className="live-incident">
+                      <p className="live-incident__head">
+                        <strong>{fmtTime(incident.startedAt)}</strong>
+                        {" — "}انقطع {incident.dropped} مشاركين خلال {seconds(incident.startedAt, incident.endedAt)}
+                        {incident.recoveredAt ? `، وعاد ${incident.rejoined} منهم بحلول ${fmtTime(incident.recoveredAt)}` : ""}.
+                      </p>
+                      <p className="live-muted">
+                        {incident.platformActions.length
+                          ? `تزامن مع إجراء من المنصة: ${incident.platformActions.map((a) => AUDIT_LABELS[a] ?? a).join("، ")}.`
+                          : incident.hostStayed
+                            ? "لم تُسجَّل أي إجراءات من المنصة (إخراج، إيقاف، تدوير) في هذه الدقيقة، وبقي المضيف متصلاً — فالانقطاع في اتصال المشاركين بخادم البث لا في الغرفة نفسها."
+                            : "لم تُسجَّل أي إجراءات من المنصة (إخراج، إيقاف، تدوير) في هذه الدقيقة."}
+                      </p>
+                      <p className="live-muted live-incident__names">{incident.names.join("، ")}</p>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+
             <div className="live-two">
               <section className="live-section">
                 <h2>سجل الحضور</h2>
@@ -206,6 +235,26 @@ export function AdminLiveRoom() {
                 </ol>
               </section>
             </div>
+
+            <section className="live-section">
+              <h2>سجل الاتصال <span className="live-muted">(كما أبلغت متصفحات المشاركين)</span></h2>
+              {data.connection.length ? (
+                <ol className="live-timeline">
+                  {data.connection.slice(0, 80).map((row) => (
+                    <li key={row.id}>
+                      <strong>{row.name}</strong> <span className="live-muted">({ROLE_LABELS[row.role ?? ""] ?? row.role ?? "مشارك"})</span>
+                      <span> · {CONNECTION_LABELS[row.event] ?? row.event}</span>
+                      {row.reason ? <span className="live-muted"> · {disconnectReason(row.reason)}</span> : null}
+                      {row.downMs != null ? <span className="live-muted"> · بعد انقطاع {Math.round(row.downMs / 1000)} ث</span> : null}
+                      {row.online === false ? <span className="live-muted"> · الجهاز بلا إنترنت</span> : null}
+                      <span className="live-muted"> · {fmtTime(row.createdAt)}</span>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="live-muted">لم يُبلغ أي متصفح عن انقطاع.</p>
+              )}
+            </section>
           </>
         ) : !error ? (
           <p className="live-muted" role="status">جارٍ التحميل…</p>

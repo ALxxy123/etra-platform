@@ -1523,6 +1523,9 @@ model BootcampSeatOrder {
   quantity     Int
   remaining    Int
   readyAt      DateTime?
+  giftRecipientId String? @db.Uuid
+  giftRecipientEmail String? @db.VarChar(254)
+  giftMessage String? @db.VarChar(280)
   createdAt    DateTime  @default(now())
 
   buyer   User    @relation(fields: [buyerId], references: [id], onDelete: Restrict)

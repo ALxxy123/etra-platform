@@ -109,12 +109,16 @@ export class LifecycleService {
           id: true,
           studentId: true,
           courseId: true,
+          activeGrantId: true,
           accessStartsAt: true,
           expiresAt: true,
           course: { select: { title: true, deliveryMode: true } },
         },
       });
       if (!enrollment) return;
+      if (enrollment.activeGrantId && await this.prisma.lifecycleMessage.findUnique({
+        where: { dedupeKey: `seat-gift:${enrollment.activeGrantId}` }, select: { id: true },
+      })) return;
       await this.enqueueMany([
         {
           userId: enrollment.studentId,

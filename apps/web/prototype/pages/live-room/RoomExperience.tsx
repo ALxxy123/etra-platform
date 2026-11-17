@@ -57,7 +57,7 @@ import {
   FULLSCREEN_CHANGE_EVENTS,
   nativeFullscreenElement,
 } from "../../lib/elementFullscreen";
-import type { RoomApi } from "./roomApi";
+import type { ConnectionEvent, RoomApi } from "./roomApi";
 import { RoomStage } from "./RoomStage";
 import { ChatPanel, ParticipantsPanel } from "./RoomPanels";
 import { deviceFailureMessage } from "./PreJoin";
@@ -82,6 +82,7 @@ import {
   savePrefs,
   type AudioProfile,
   type CameraQuality,
+  type ConnectionTracker,
   type LayoutMode,
   type MediaPrefs,
 } from "./roomMedia";
@@ -111,7 +112,7 @@ function useToasts() {
 }
 
 /** Bounded client-reported quality sample every 30 s (server also rate-limits). */
-function useTelemetry(api: RoomApi, reconnects: React.RefObject<number>) {
+function useTelemetry(api: RoomApi, connection: ConnectionTracker) {
   const room = useRoomContext();
   const state = useConnectionState();
   useEffect(() => {
@@ -151,7 +152,7 @@ function useTelemetry(api: RoomApi, reconnects: React.RefObject<number>) {
           packetLossPct: lost + received > 0 ? Math.round((lost / (lost + received)) * 1000) / 10 : undefined,
           jitterMs: jitters.length ? Math.round(jitters.reduce((a, b) => a + b, 0) / jitters.length) : undefined,
           rttMs: rttMs != null ? Math.round(rttMs) : undefined,
-          reconnects: reconnects.current,
+          reconnects: connection.reconnects,
         })
         .catch(() => undefined);
     };
@@ -161,7 +162,7 @@ function useTelemetry(api: RoomApi, reconnects: React.RefObject<number>) {
       clearTimeout(first);
       clearInterval(timer);
     };
-  }, [api, room, state, reconnects]);
+  }, [api, room, state, connection]);
 }
 
 function ToolButton({
@@ -223,6 +224,8 @@ export function RoomExperience({
   onEndForAll,
   backLabel,
   onPrefs,
+  connection,
+  onConnectionEvent,
 }: {
   api: RoomApi;
   status: RoomStatus;
@@ -232,6 +235,9 @@ export function RoomExperience({
   onEndForAll: () => void;
   backLabel: string;
   onPrefs?: (patch: Partial<MediaPrefs>) => void;
+  /** Page-level connection history: outlives this component across rejoins. */
+  connection: ConnectionTracker;
+  onConnectionEvent: (event: ConnectionEvent) => void;
 }) {
   const room = useRoomContext();
   const state = useConnectionState();
@@ -276,7 +282,6 @@ export function RoomExperience({
   );
   const { toasts, notify, dismiss } = useToasts();
   const shell = useRef<HTMLDivElement>(null);
-  const reconnects = useRef(0);
   const selfMute = useRef(false);
 
   const [panel, setPanel] = useState<"people" | "chat" | null>(() =>
@@ -308,7 +313,7 @@ export function RoomExperience({
   const panelRef = useRef(panel);
   panelRef.current = panel;
 
-  useTelemetry(api, reconnects);
+  useTelemetry(api, connection);
   useReceiveMode(room, prefs.receiveMode);
 
   const updatePrefs = useCallback(
@@ -465,7 +470,12 @@ export function RoomExperience({
       if (status.canManage || api.kind === "MEETING") notify(`غادر ${p.name || "مشارك"}`, "info", person(p));
     };
     const onReconnecting = () => {
-      reconnects.current += 1;
+      connection.reconnecting();
+      onConnectionEvent({ event: "reconnecting" });
+    };
+    const onReconnected = () => {
+      const back = connection.back();
+      onConnectionEvent({ event: "reconnected", ...(back ?? {}) });
     };
     const onMuted = (publication: TrackPublication, participant: Participant) => {
       if (participant.isLocal && publication.source === Track.Source.Microphone && !selfMute.current)
@@ -506,6 +516,7 @@ export function RoomExperience({
       .on(RoomEvent.ParticipantConnected, onJoin)
       .on(RoomEvent.ParticipantDisconnected, onLeft)
       .on(RoomEvent.Reconnecting, onReconnecting)
+      .on(RoomEvent.Reconnected, onReconnected)
       .on(RoomEvent.TrackMuted, onMuted)
       .on(RoomEvent.LocalTrackUnpublished, onUnpublished)
       .on(RoomEvent.TrackUnpublished, onRemoteUnpublished)
@@ -516,13 +527,14 @@ export function RoomExperience({
         .off(RoomEvent.ParticipantConnected, onJoin)
         .off(RoomEvent.ParticipantDisconnected, onLeft)
         .off(RoomEvent.Reconnecting, onReconnecting)
+        .off(RoomEvent.Reconnected, onReconnected)
         .off(RoomEvent.TrackMuted, onMuted)
         .off(RoomEvent.LocalTrackUnpublished, onUnpublished)
         .off(RoomEvent.TrackUnpublished, onRemoteUnpublished)
         .off(RoomEvent.MediaDevicesChanged, onDevicesChanged)
         .off(RoomEvent.MediaDevicesError, onDeviceError);
     };
-  }, [room, notify, status.canManage, api.kind]);
+  }, [room, notify, status.canManage, api.kind, connection, onConnectionEvent]);
 
   // Native fullscreen state follows the browser (Escape exits natively).
   useEffect(() => {

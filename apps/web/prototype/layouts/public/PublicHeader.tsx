@@ -13,18 +13,13 @@ import {
   type EtraUserRole,
 } from '../../lib/cartStorage'
 
-/*
- * كان هنا مدخل «تجربة التعلّم» يشير إلى `/about#learning-experience`، أي إلى
- * **الصفحة نفسها** التي يشير إليها «عن إترا» — مدخلان في الشريط لوجهة واحدة.
- * والأسوأ أن المرساة تقع على قسم عنوانه «من نحن»، فالتسمية تناقض وجهتها،
- * ولا يوجد في الموقع محتوى يصف تجربة التعلّم أصلاً ليشير إليه.
- */
 // المتجر قبل المعسكرات: المتجر يعرض الركائز كلّها، والمعسكرات واحدة منها.
 // تقديم المعسكرات كان يقرأ كأن المنصة معسكرات وما عداها تابع.
 const primaryLinks = [
   { to: '/', label: 'الرئيسية', end: true },
   { to: '/store/products', label: 'المتجر' },
   { to: '/bootcamps', label: 'المعسكرات' },
+  { to: '/gifts', label: 'الإهداء' },
   // المدونة كانت في التذييل وحده: محتوىً كامل لا يصل إليه إلا من نزل آخر
   // الصفحة، وهو أوّل ما يقرؤه زائرٌ لم يقرّر الشراء بعد.
   { to: '/blog', label: 'المدونة' },
@@ -39,6 +34,7 @@ type PrimaryLinkTo = (typeof primaryLinks)[number]['to']
  */
 export function activePrimaryLinkTo(pathname: string): PrimaryLinkTo | null {
   if (pathname === '/about') return '/about'
+  if (pathname === '/gifts') return '/gifts'
   if (pathname === '/') return '/'
   // المتجر يشمل صفحة الدورة المفردة `/courses/:slug` — يفتحها الزائر القادم من
   // بحث أو رابط مُشارَك، والمدخل يجب أن يبقى مُعلَّماً وهو فيها.

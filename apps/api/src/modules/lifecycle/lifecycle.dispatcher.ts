@@ -53,13 +53,14 @@ export class LifecycleDispatcher {
 
   @Cron('*/30 * * * * *', { name: 'lifecycle-outbox' })
   async process(): Promise<number> {
-    if (this.lifecycle.mode === 'off' || this.running) return 0;
+    const giftsOnly = this.lifecycle.mode === 'off';
+    if ((giftsOnly && !this.mail.isConfigured) || this.running) return 0;
     this.running = true;
     let handled = 0;
     try {
-      await this.recoverLeases();
+      await this.recoverLeases(giftsOnly);
       for (; handled < BATCH; handled++) {
-        const message = await this.claim();
+        const message = await this.claim(giftsOnly);
         if (!message) break;
         await this.dispatch(message);
       }
@@ -71,10 +72,11 @@ export class LifecycleDispatcher {
     return handled;
   }
 
-  private async recoverLeases(): Promise<void> {
+  private async recoverLeases(giftsOnly: boolean): Promise<void> {
     const now = new Date();
+    const scope = giftsOnly ? { kind: 'seat_gift' } : {};
     await this.prisma.lifecycleMessage.updateMany({
-      where: { status: 'PROCESSING', leaseUntil: { lt: now }, dispatchStartedAt: { not: null } },
+      where: { ...scope, status: 'PROCESSING', leaseUntil: { lt: now }, dispatchStartedAt: { not: null } },
       data: {
         status: 'UNCERTAIN',
         lastError: 'انقطع العامل بعد بدء الإرسال — راجع سجل المزوّد قبل أي إعادة',
@@ -83,12 +85,12 @@ export class LifecycleDispatcher {
       },
     });
     await this.prisma.lifecycleMessage.updateMany({
-      where: { status: 'PROCESSING', leaseUntil: { lt: now }, dispatchStartedAt: null },
+      where: { ...scope, status: 'PROCESSING', leaseUntil: { lt: now }, dispatchStartedAt: null },
       data: { status: 'SCHEDULED', leaseToken: null, leaseUntil: null },
     });
   }
 
-  private async claim(): Promise<LifecycleMessage | null> {
+  private async claim(giftsOnly: boolean): Promise<LifecycleMessage | null> {
     const token = randomUUID();
     const rows = await this.prisma.$queryRaw<LifecycleMessage[]>`
       UPDATE lifecycle_messages
@@ -97,6 +99,7 @@ export class LifecycleDispatcher {
        WHERE id = (
          SELECT id FROM lifecycle_messages
           WHERE status = 'SCHEDULED' AND "scheduledAt" <= NOW()
+            AND (NOT ${giftsOnly} OR kind = 'seat_gift')
           ORDER BY "scheduledAt", id
           FOR UPDATE SKIP LOCKED
           LIMIT 1)
@@ -117,7 +120,7 @@ export class LifecycleDispatcher {
       await finish({ status: 'CANCELLED', lastError: reason });
       return;
     }
-    if (this.lifecycle.mode !== 'live') {
+    if (this.lifecycle.mode !== 'live' && message.kind !== 'seat_gift') {
       await finish({ status: 'DRY_RUN', lastError: null });
       return;
     }
@@ -215,6 +218,9 @@ export class LifecycleDispatcher {
       select: { email: true, fullName: true },
     });
     const data: Data = { ...(message.data as Data), name: user.fullName };
+    if (message.kind === 'seat_gift' && user.email.toLowerCase() !== data.recipientEmail) {
+      throw new Error('تغيّر البريد المرتبط بالهدية');
+    }
 
     if (message.enrollmentId && (INACTIVITY_KINDS.has(message.kind) || EXPIRY_REMINDERS.has(message.kind))) {
       const enrollment = await this.prisma.enrollment.findUnique({
@@ -262,6 +268,11 @@ export class LifecycleDispatcher {
     });
     if (!user || user.deletedAt || user.status !== 'ACTIVE') return 'الحساب غير نشط';
     if (!user.emailVerifiedAt) return 'البريد غير مؤكَّد';
+    if (message.kind === 'seat_gift') {
+      if (typeof data.grantId !== 'string') return 'الهدية بلا صلاحية وصول';
+      const grant = await this.prisma.accessGrant.findUnique({ where: { id: data.grantId }, select: { revokedAt: true, studentId: true } });
+      if (!grant || grant.revokedAt || grant.studentId !== message.userId) return 'لم تعد هدية المعسكر متاحة';
+    }
 
     const key = preferenceKeyFor(message.category);
     if (key) {

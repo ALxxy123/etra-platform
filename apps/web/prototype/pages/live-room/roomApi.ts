@@ -22,6 +22,15 @@ export type TelemetrySample = {
   reconnects: number;
 };
 
+/** A browser's own account of its media-server connection (diagnostics for admins). */
+export type ConnectionEvent = {
+  event: "reconnecting" | "reconnected" | "disconnected" | "rejoined";
+  /** livekit-client DisconnectReason name. */
+  reason?: string;
+  downMs?: number;
+  online?: boolean;
+};
+
 /** The one surface the room UI talks to; classroom, meeting and guest share it. */
 export type RoomApi = {
   kind: "CLASSROOM" | "MEETING";
@@ -42,6 +51,7 @@ export type RoomApi = {
   remove(identity: string): Promise<unknown>;
   mute(identity: string, trackSid: string): Promise<unknown>;
   telemetry(sample: TelemetrySample): Promise<unknown>;
+  connection(event: ConnectionEvent): Promise<unknown>;
   polls(): Promise<RoomPoll[]>;
   createPoll(question: string, options: string[]): Promise<RoomPoll>;
   vote(pollId: string, option: number): Promise<RoomPoll>;
@@ -65,6 +75,7 @@ function authed(base: string): Omit<RoomApi, "kind" | "guest" | "start" | "end">
     remove: (identity) => backendPost(`${base}/participants/remove`, { identity }),
     mute: (identity, trackSid) => backendPost(`${base}/participants/mute`, { identity, trackSid }),
     telemetry: (sample) => backendPost(`${base}/telemetry`, sample),
+    connection: (event) => backendPost(`${base}/connection`, event),
     polls: () => backendGet<RoomPoll[]>(`${base}/polls`),
     createPoll: (question, options) => backendPost<RoomPoll>(`${base}/polls`, { question, options }),
     vote: (pollId, option) => backendPost<RoomPoll>(`${base}/polls/${pollId}/vote`, { option }),
@@ -146,6 +157,7 @@ export function guestMeetingApi(meetingId: string, key: string): RoomApi {
     remove: denied,
     mute: denied,
     telemetry: (sample) => guestCall(`${base}/telemetry`, key, "POST", sample),
+    connection: (event) => guestCall(`${base}/connection`, key, "POST", event),
     polls: () => guestCall<RoomPoll[]>(`${base}/polls`, key, "GET"),
     createPoll: denied,
     vote: (pollId, option) => guestCall<RoomPoll>(`${base}/polls/${pollId}/vote`, key, "POST", { option }),

@@ -10,7 +10,7 @@ import { classroomFailure } from "../live-classroom/classroomFailure";
 import type { RoomApi } from "./roomApi";
 import { PreJoin, type JoinChoices } from "./PreJoin";
 import { RoomExperience } from "./RoomExperience";
-import { RejoinBudget, loadPrefs, mediaSupport, roomOptionsFor, savePrefs, type MediaPrefs } from "./roomMedia";
+import { ConnectionTracker, RejoinBudget, loadPrefs, mediaSupport, roomOptionsFor, savePrefs, type MediaPrefs } from "./roomMedia";
 import "./live-room.css";
 
 // Keep SDK diagnostics (which may include signalling URLs) out of browser logs.
@@ -145,6 +145,15 @@ export function RoomPage({
   credentialsRef.current = credentials;
   const wanted = useRef(false); // the user intends to be in the room
   const budget = useMemo(() => new RejoinBudget(3, 120_000), []);
+  // Survives every <LiveKitRoom> remount, so a drop ending in a rejoin is measured whole.
+  const connection = useMemo(() => new ConnectionTracker(), []);
+  const report = useCallback(
+    (event: Parameters<RoomApi["connection"]>[0]) => {
+      // Diagnostics only: never block or fail the room on it.
+      void api.connection({ ...event, online: typeof navigator === "undefined" ? undefined : navigator.onLine }).catch(() => undefined);
+    },
+    [api],
+  );
   const mounted = useRef(true);
   const apiFailures = useRef(0);
   const previous = useRef<RoomStatus | null>(null);
@@ -213,6 +222,7 @@ export function RoomPage({
         setStatus(fresh);
         const current = credentialsRef.current;
         if (current && (fresh.state !== "RUNNING" || (fresh.roomName && fresh.roomName !== current.roomName))) {
+          if (fresh.state === "RUNNING") connection.lost("ROOM_CHANGED");
           setCredentials(null);
           if (fresh.state === "RUNNING" && budget.take()) void join(undefined, true);
           else if (fresh.state === "RUNNING") setNotice("تم تحديث الغرفة. ادخل مجدداً للمتابعة.");
@@ -311,6 +321,11 @@ export function RoomPage({
   const onDisconnected = (reason?: DisconnectReason) => {
     setCredentials(null);
     if (!wanted.current) return;
+    if (reason !== DisconnectReason.CLIENT_INITIATED) {
+      const name = reason === undefined ? "UNKNOWN_REASON" : DisconnectReason[reason];
+      connection.lost(name);
+      report({ event: "disconnected", reason: name });
+    }
     switch (reason) {
       case DisconnectReason.CLIENT_INITIATED:
         wanted.current = false;
@@ -359,6 +374,8 @@ export function RoomPage({
           onError={(failure) => setNotice(classroomFailure(failure))}
           onConnected={() => {
             setNotice("");
+            const back = connection.back();
+            if (back) report({ event: "rejoined", ...back });
             onConnected?.(status);
           }}
           onDisconnected={onDisconnected}
@@ -373,6 +390,8 @@ export function RoomPage({
             onEndForAll={() => setConfirmEnd(true)}
             backLabel={backLabel}
             onPrefs={updatePrefs}
+            connection={connection}
+            onConnectionEvent={report}
           />
         </LiveKitRoom>
         {notice ? <p className="room-banner" role="status">{notice}</p> : null}

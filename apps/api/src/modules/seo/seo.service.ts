@@ -34,7 +34,7 @@ type LinkedPartner = {
 };
 
 /** الصفحات العامة الثابتة: المسار ← عنوانه ووصفه. */
-const STATIC_PAGES: Record<string, { title: string; description: string; priority: string }> = {
+const STATIC_PAGES: Record<string, { title: string; description: string; priority: string; image?: string }> = {
   // العنوان والوصف من `@etra/constants` لا نصّاً: `apps/web/app/layout.tsx`
   // يعرّفهما أيضاً، وفي الإنتاج هذا الملف هو من يفوز لأن الـAPI يقدّم التصدير
   // الثابت ويستبدل الوسوم. كتابة القيمة في الموضعين أنتجت عنوانين مختلفين،
@@ -65,6 +65,17 @@ const STATIC_PAGES: Record<string, { title: string; description: string; priorit
     description:
       'معسكرات مباشرة مع مرشد بمواعيد محدّدة ومقاعد محدودة، وتسجيلات جلساتها متاحة طوال مدة وصولك: شهران تقويميان.',
     priority: '0.9',
+  },
+  '/gifts': {
+    title: 'إهداء مقاعد المعسكرات — إترا',
+    description: 'اختر معسكرًا تقنيًا بالعربية لهدية فردية أو لفريق. تعرّف على الدعوات الخاصة واطّلع على إتاحة المقاعد.',
+    priority: '0.8',
+    image: '/editorial/seat-gift-etra.jpg',
+  },
+  '/experience': {
+    title: 'تجربة التعلّم في إترا',
+    description: 'من معاينة الدروس إلى ملاحظات الفيديو ومعرض مشاريع الخريجين والشهادات. اكتشف كيف تتعلّم في إترا.',
+    priority: '0.7',
   },
   // يطابق عنوان `PartnersPage` في `partnerScreens.tsx`.
   '/partners': {
@@ -336,6 +347,7 @@ export class SeoService {
         title: staticPage.title,
         description: staticPage.description,
         canonical: `${this.origin}${clean === '/' ? '' : clean}` || this.origin,
+        ...(staticPage.image ? { image: `${this.origin}${staticPage.image}` } : {}),
         type: 'website',
       };
     }

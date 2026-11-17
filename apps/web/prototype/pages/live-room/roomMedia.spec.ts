@@ -3,6 +3,7 @@ import { ConnectionQuality } from "livekit-client";
 import {
   AUDIO_PROFILES,
   CAMERA_QUALITIES,
+  ConnectionTracker,
   DEFAULT_PREFS,
   MutedSpeechDetector,
   RejoinBudget,
@@ -187,5 +188,24 @@ describe("Diagnostics", () => {
     expect(limitationLabel("cpu")).toContain("المعالج");
     expect(limitationLabel("bandwidth")).toContain("الرفع");
     expect(limitationLabel("none")).toBe("بلا قيود");
+  });
+});
+
+describe("connection tracker", () => {
+  it("measures an outage from its first loss to the return, across a full rejoin", () => {
+    const tracker = new ConnectionTracker();
+    expect(tracker.back(1_000)).toBeNull();
+    tracker.reconnecting(10_000); // SDK starts recovering
+    tracker.lost("SIGNAL_CLOSE", 40_000); // SDK gives up; the page re-admits
+    expect(tracker.back(51_000)).toEqual({ downMs: 41_000, reason: "SIGNAL_CLOSE" });
+    expect(tracker.back(52_000)).toBeNull();
+  });
+
+  it("keeps counting reconnects for the whole visit", () => {
+    const tracker = new ConnectionTracker();
+    tracker.reconnecting(1);
+    tracker.back(2);
+    tracker.reconnecting(3);
+    expect(tracker.reconnects).toBe(2);
   });
 });
