@@ -70,6 +70,23 @@ describeE2E('paid bootcamp seat orders', () => {
   });
   afterAll(async () => { vi.restoreAllMocks(); await app?.close(); });
 
+  it('serves availability and the quote to visitors while protecting orders and seat claims', async () => {
+    const camp = await course(3);
+    const visitorAvailability = await http().get(`${path}/availability`).expect('Cache-Control', 'no-store').expect(200);
+    expect(unwrap(visitorAvailability.body)).toMatchObject({ enabled: true });
+    const quote = await http().get(`${path}/quote/${camp.id}?quantity=2`).expect(200);
+    expect(unwrap(quote.body)).toMatchObject({ quantity: 2, totalMinor: '99990' });
+    await http().get(path).expect(401);
+    await http().post(`${path}/claim`).send({ token: 'A'.repeat(43) }).expect(401);
+    const admin = await student('ADMIN');
+    await http().get(path).set('Authorization', auth(admin.id)).expect(403);
+
+    const checkout = app.get(CheckoutSessionsService);
+    vi.mocked(checkout.policy).mockResolvedValueOnce({ ...(await checkout.policy()), mode: 'dry-run' });
+    const paused = await http().get(`${path}/availability`).expect(200);
+    expect(unwrap(paused.body)).toEqual({ enabled: false, directGift: false });
+  });
+
   it('uses one gateway link for retries and reserves the last seat against an individual checkout', async () => {
     const [camp, a, b] = await Promise.all([course(1), student(), student()]);
     const input = orderInput(camp.id);

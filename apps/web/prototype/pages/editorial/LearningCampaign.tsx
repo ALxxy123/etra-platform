@@ -131,7 +131,7 @@ export function BootcampGiftsPage() {
   const contact = mailtoUrl('استفسار عن إهداء مقاعد معسكرات إترا')
   const canBuy = sales.data.enabled === true && (!user || user.role === 'STUDENT')
   const checking = sales.status === 'loading' || (canBuy && catalogue.status === 'loading')
-  const failed = sales.status === 'error' || (canBuy && catalogue.status === 'error')
+  const failed = Boolean(sales.error || (canBuy && catalogue.error))
 
   async function share() {
     const url = new URL('/gifts', window.location.origin).href

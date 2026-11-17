@@ -128,7 +128,8 @@ export function NewBootcampSeatOrder() {
         ) : null}
         {sendDirect && quantity === 1 && sales.status !== 'loading' && !sales.data.directGift ? (
           <div>
-            <p role="status">الإهداء بالبريد غير متاح الآن.</p>
+            <p role="status">{sales.error ? 'تعذّر التحقق من إتاحة الإهداء بالبريد.' : 'الإهداء بالبريد غير متاح الآن.'}</p>
+            {sales.error ? <Button type="button" variant="ghost" onClick={sales.retry}>حاول مرة أخرى</Button> : null}
             <Button type="button" variant="secondary" onClick={() => setSendDirect(false)}>اختَر التوزيع برابط دعوة</Button>
           </div>
         ) : null}

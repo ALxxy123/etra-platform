@@ -6,6 +6,23 @@ const orderId = '22222222-2222-4222-8222-222222222222'
 const paymentId = '33333333-3333-4333-8333-333333333333'
 const token = 'A'.repeat(43)
 
+test('تعرض صفحة الإهداء خطأ التحقق وتعيد المحاولة عند رفض الخادم', async ({ page, context }) => {
+  let failAvailability = true
+  await mockApi(context, () => undefined)
+  await page.route('**/api/bootcamp-seat-orders/availability', async (route) => {
+    await route.fulfill(failAvailability ? {
+      status: 403, json: { success: false, statusCode: 403, error: { message: 'Forbidden' } },
+    } : {
+      json: { success: true, data: { enabled: false, directGift: false } },
+    })
+  })
+  await page.goto('/gifts')
+  await expect(page.getByText('تعذّر التحقق من إتاحة الشراء الآن.')).toBeVisible()
+  failAvailability = false
+  await page.getByRole('button', { name: 'حاول مرة أخرى' }).click()
+  await expect(page.getByText('الشراء المباشر للمقاعد غير متاح حاليًا.')).toBeVisible()
+})
+
 test('الحملة والإهداء يظهران للزائر عند إيقاف البيع', async ({ page, context }) => {
   await mockApi(context, ({ path }) => {
     if (path === `${API}/availability`) return { enabled: false }

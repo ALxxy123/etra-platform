@@ -37,10 +37,13 @@ export class BootcampSeatOrdersController {
 
   @Get('availability')
   @Public()
+  @Roles()
+  @Header('Cache-Control', 'no-store')
   availability() { return this.orders.availability(); }
 
   @Get('quote/:courseId')
   @Public()
+  @Roles()
   @Header('Cache-Control', 'no-store')
   quote(
     @Param('courseId', ParseUUIDPipe) courseId: string,
