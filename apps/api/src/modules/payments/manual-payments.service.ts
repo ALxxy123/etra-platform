@@ -15,6 +15,7 @@ import { roundSar } from "../coupons/coupon-discount";
 import { EnrollmentsService } from "../enrollments/enrollments.service";
 import { PricingService } from "../settings/pricing.service";
 import { studentCut } from "./checkout-pricing";
+import { decimalSarToMinor, mentorShareOnCash } from "./wallet-funding";
 import {
   IN_FLIGHT_MS,
   lockCourseCheckout,
@@ -288,10 +289,11 @@ export class ManualPaymentsService {
             offlineTransferredAt: input.transferredAt,
             earningMentorId: course.mentorId,
             mentorSharePctSnapshot: mentorSharePct,
-            mentorShareAmount:
-              mentorSharePct === null
-                ? null
-                : Math.round(((amount * mentorSharePct) / 100) * 100) / 100,
+            // المبلغ المحوَّل فعلاً هو النقد الذي يُقسَم بين المنصة والمرشد.
+            mentorShareAmount: mentorShareOnCash(
+              decimalSarToMinor(amount.toFixed(2)),
+              mentorSharePct,
+            ),
           },
         });
       });

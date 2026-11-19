@@ -47,10 +47,24 @@ describe('حساب المبلغ المستحق — مصدر واحد', () => {
     expect(manualSubtraction.test(couponsService)).toBe(false);
   });
 
-  it('حصّة المرشد تُحسب على المبلغ النهائي بعد كل خصم', () => {
-    // قرار منتَج صريح: الخصم ينقص حصّة المرشد كما ينقصها الكوبون اليوم.
-    // تثبيته هنا يمنع «تحسيناً» صامتاً يعيدها إلى سعر القائمة.
-    expect(paymentsService).toContain('((amount * mentorSharePct) / 100)');
+  it('حصّة المرشد تُحسب على النقد المدفوع بعد كل خصم — عبر دالة واحدة', () => {
+    // قرار منتَج صريح: الخصم ينقص حصّة المرشد، ورصيد المحفظة لا يدخل فيها
+    // (1.85.0). القسمة على ما سُحب فعلاً من العميل: البطاقة، التحويل، شراء المقاعد.
+    // تثبيته هنا يمنع «تحسيناً» صامتاً يعيدها إلى سعر القائمة أو قيمة البيع.
+    const sources = {
+      'payments.service.ts': paymentsService,
+      'manual-payments.service.ts': readFileSync(join(__dirname, 'manual-payments.service.ts'), 'utf8'),
+      'bootcamp-seat-orders.service.ts': readFileSync(join(__dirname, 'bootcamp-seat-orders.service.ts'), 'utf8'),
+    };
+    for (const [file, source] of Object.entries(sources)) {
+      // كل إنشاء دفعة له حصّة يمرّ عبر mentorShareOnCash…
+      expect(source, file).toContain('mentorShareOnCash(');
+      // …ولا حساب محلّي للنسبة يتجاوزها.
+      expect(/\*\s*mentorSharePct|\.mul\(\s*mentorSharePct/.test(source), file).toBe(false);
+    }
+    // مسار المحفظة يقسم الجزء النقدي (`externalMinor`) لا الإجمالي.
+    expect(paymentsService).toContain('mentorShareOnCash(split.externalMinor');
+    expect(paymentsService).not.toMatch(/breakdown\.total\s*\*\s*mentorSharePct/);
   });
 
   it('خصم الطالب لا يُحشر في عمود خصم الكوبون', () => {

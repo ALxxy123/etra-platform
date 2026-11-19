@@ -141,30 +141,35 @@ function detail(overrides: Partial<AdminPaymentDetail> = {}): AdminPaymentDetail
 }
 
 describe("amountBreakdown — دفعة مموَّلة جزئياً من المحفظة", () => {
-  it("حصة المرشد تُقارَن بقيمة البيع كاملة لا بالنقد وحده", () => {
-    // الحالة الفعلية: ٤٩٫٩٩ − ١٠ خصم طالب = ٣٩٫٩٩؛ ٢٨٫٤٣ من المحفظة و١١٫٥٦ بطاقة.
-    const amounts = amountBreakdown(
-      detail({
-        amount: "11.56",
-        originalAmount: "49.99",
-        discountAmount: "0",
-        studentDiscountAmount: "10.00",
-        mentorShareAmount: "16.00",
-        mentorSharePctSnapshot: "40",
-        walletFunding: { total: "39.99", wallet: "28.43", external: "11.56", status: "FUNDED" },
-      }),
-    );
+  // الحالة الفعلية: ٤٩٫٩٩ − ١٠ خصم طالب = ٣٩٫٩٩؛ ٢٨٫٤٣ من المحفظة و١١٫٥٦ بطاقة.
+  const walletSale = (mentorShareAmount: string) =>
+    detail({
+      amount: "11.56",
+      originalAmount: "49.99",
+      discountAmount: "0",
+      studentDiscountAmount: "10.00",
+      mentorShareAmount,
+      mentorSharePctSnapshot: "40",
+      walletFunding: { total: "39.99", wallet: "28.43", external: "11.56", status: "FUNDED" },
+    });
+
+  it("حصة المرشد ٤٠٪ من النقد المدفوع، والباقي من النقد للمنصة", () => {
+    const amounts = amountBreakdown(walletSale("4.62"));
     expect(amounts).toMatchObject({
       listPrice: 49.99,
       student: 10,
       saleTotal: 39.99,
       wallet: 28.43,
       external: 11.56,
-      mentorShare: 16,
+      mentorShare: 4.62,
       mentorSharePct: 40,
-      platformShare: 23.99,
+      platformShare: 6.94,
     });
-    expect(amounts.mentorShare! + amounts.platformShare!).toBeCloseTo(amounts.saleTotal, 2);
+    expect(amounts.mentorShare! + amounts.platformShare!).toBeCloseTo(amounts.external, 2);
+  });
+
+  it("دفعة قديمة حُسبت على قيمة البيع: حصة المنصة سالبة تكشف الزيادة", () => {
+    expect(amountBreakdown(walletSale("16.00")).platformShare).toBe(-4.44);
   });
 
   it("بلا محفظة: قيمة البيع هي المبلغ المدفوع", () => {

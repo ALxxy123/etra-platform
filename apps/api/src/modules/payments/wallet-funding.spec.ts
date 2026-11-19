@@ -5,6 +5,7 @@ import {
   cumulativeCashbackReversal,
   cumulativeRefundAllocation,
   decimalSarToMinor,
+  mentorShareOnCash,
   minorToDecimalSar,
   parseMinor,
   refundIncrement,
@@ -165,5 +166,49 @@ describe('cashback policy selection and snapshots', () => {
     expect(Object.isFrozen(snapshot)).toBe(true);
     expect(() => JSON.stringify(snapshot)).not.toThrow();
     expect(snapshotCashback(null, 10000n)).toMatchObject({ policyId: null, rateBps: 0, awardMinor: '0' });
+  });
+});
+
+describe('mentorShareOnCash — حصة المرشد على النقد المدفوع لا على رصيد المحفظة', () => {
+  it('الحالة الفعلية: ١١٫٥٦ بطاقة بنسبة ٤٠٪ = ٤٫٦٢', () => {
+    expect(mentorShareOnCash(1156n, 40)).toBe(4.62);
+  });
+
+  it('الدفع كله من المحفظة: لا حصة للمرشد', () => {
+    expect(mentorShareOnCash(0n, 40)).toBe(0);
+  });
+
+  it('الدفع كله بالبطاقة: نفس الحساب السابق على كامل المبلغ', () => {
+    expect(mentorShareOnCash(3999n, 40)).toBe(16);
+    expect(mentorShareOnCash(40000n, 40)).toBe(160);
+  });
+
+  it('النسبة الكسرية تُقرَّب لأقرب هللة', () => {
+    expect(mentorShareOnCash(1000n, 37.5)).toBe(3.75);
+    expect(mentorShareOnCash(333n, 50)).toBe(1.67);
+  });
+
+  it('بلا مرشد تبقى null', () => {
+    expect(mentorShareOnCash(1156n, null)).toBeNull();
+  });
+});
+
+describe('mentorShareOnCash — ضمان القسمة', () => {
+  it('الحصة لا تتجاوز المدفوع، والمرشد + المنصة = المدفوع بالهللة', () => {
+    for (const pct of [0, 12.5, 33.33, 40, 50, 70, 100]) {
+      for (let minor = 0n; minor <= 20_000n; minor += 37n) {
+        const share = mentorShareOnCash(minor, pct)!;
+        const shareMinor = BigInt(Math.round(share * 100));
+        expect(shareMinor).toBeGreaterThanOrEqual(0n);
+        expect(shareMinor).toBeLessThanOrEqual(minor);
+        expect(shareMinor + (minor - shareMinor)).toBe(minor);
+      }
+    }
+  });
+
+  it('يرفض نسبة خارج ٠–١٠٠ بدل أن يقسم أكثر من المدفوع', () => {
+    expect(() => mentorShareOnCash(1000n, 120)).toThrow(RangeError);
+    expect(() => mentorShareOnCash(1000n, -1)).toThrow(RangeError);
+    expect(() => mentorShareOnCash(1000n, Number.NaN)).toThrow(RangeError);
   });
 });

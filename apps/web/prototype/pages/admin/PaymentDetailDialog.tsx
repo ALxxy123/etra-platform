@@ -158,7 +158,7 @@ function PaymentDetailBody({ payment }: { payment: AdminPaymentDetail }) {
               <Row
                 label={
                   amounts.mentorSharePct !== null
-                    ? `حصة المرشد (${amounts.mentorSharePct.toLocaleString("ar-SA")}٪)`
+                    ? `حصة المرشد (${amounts.mentorSharePct.toLocaleString("ar-SA")}٪${usedWallet ? " من المدفوع" : ""})`
                     : "حصة المرشد"
                 }
               >

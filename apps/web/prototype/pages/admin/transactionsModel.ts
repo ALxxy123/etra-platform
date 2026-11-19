@@ -302,21 +302,23 @@ export type AmountBreakdown = {
   external: number;
   mentorShare: number | null;
   mentorSharePct: number | null;
-  /** قيمة البيع ناقص حصة المرشد. */
+  /** النقد المدفوع ناقص حصة المرشد — ما يبقى للمنصة فعلاً (رصيد المحفظة ليس دخلاً). */
   platformShare: number | null;
 };
 
 const toMinor = (value: number) => Math.round(value * 100);
 
 /**
- * تفصيل مبلغ دفعة واحدة. `amount` في الدفعة هو النقد الخارجي وحده، أمّا حصة
- * المرشد فتُحسب على قيمة البيع كاملة (نقد + محفظة)، فلا تُقارَن إلا بها.
- * الحساب بالهللات كي لا يظهر ٢٣٫٩٨٩٩.
+ * تفصيل مبلغ دفعة واحدة. `amount` في الدفعة هو النقد الخارجي وحده، وعليه
+ * تُحسب حصة المرشد منذ 1.85.0 (قبلها كانت على قيمة البيع كاملة، فقد تظهر حصة
+ * المنصة سالبة في دفعات محفظة قديمة — وهذا صحيح ويكشف ما دُفع زيادةً).
+ * الحساب بالهللات كي لا يظهر ٦٫٩٣٩٩.
  */
 export function amountBreakdown(payment: AdminPaymentDetail): AmountBreakdown {
   const cash = toNumber(payment.amount);
   const funding = payment.walletFunding ?? null;
   const saleTotal = funding ? toNumber(funding.total) : cash;
+  const external = funding ? toNumber(funding.external) : cash;
   const mentorShare =
     payment.status === "PAID" &&
     payment.mentorShareAmount !== null &&
@@ -333,11 +335,11 @@ export function amountBreakdown(payment: AdminPaymentDetail): AmountBreakdown {
     student: toNumber(payment.studentDiscountAmount),
     saleTotal,
     wallet: funding ? toNumber(funding.wallet) : 0,
-    external: funding ? toNumber(funding.external) : cash,
+    external,
     mentorShare,
     mentorSharePct: mentorShare === null ? null : pct,
     platformShare:
-      mentorShare === null ? null : (toMinor(saleTotal) - toMinor(mentorShare)) / 100,
+      mentorShare === null ? null : (toMinor(external) - toMinor(mentorShare)) / 100,
   };
 }
 

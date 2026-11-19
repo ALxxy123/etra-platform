@@ -35,7 +35,7 @@ import { SubscriptionsService } from "../subscriptions/subscriptions.service";
 import { InvoicesService } from "../invoices/invoices.service";
 import { WalletService } from "../wallet/wallet.service";
 import { StudentWalletService } from "../student-wallet/student-wallet.service";
-import { decimalSarToMinor, minorToDecimalSar, splitFunding, snapshotCashback } from './wallet-funding';
+import { decimalSarToMinor, mentorShareOnCash, minorToDecimalSar, splitFunding, snapshotCashback } from './wallet-funding';
 import { CASHBACK_RULE_KEYS, cashbackPolicyFor, readCashbackRuleValues } from './cashback-rule';
 import { assessFinality, type FinalityAssessment, type FinalityState } from './wallet-finality';
 import { SETTINGS_CATALOG } from '../settings/settings.catalog';
@@ -537,10 +537,10 @@ export class PaymentsService {
             ...this.discountColumns(breakdown, applied?.coupon.id),
             earningMentorId: course.mentorId,
             mentorSharePctSnapshot: mentorSharePct,
-            mentorShareAmount:
-              mentorSharePct === null
-                ? null
-                : Math.round(((amount * mentorSharePct) / 100) * 100) / 100,
+            mentorShareAmount: mentorShareOnCash(
+              decimalSarToMinor(amount.toFixed(2)),
+              mentorSharePct,
+            ),
             ...lifecycle,
           },
         });
@@ -713,7 +713,8 @@ export class PaymentsService {
           ...(await this.cashbackSnapshot(tx, userId, course.id, split.externalMinor)) },
         ...this.discountColumns(breakdown, applied?.coupon.id), earningMentorId: currentCourse.mentorId,
         mentorSharePctSnapshot: mentorSharePct,
-        mentorShareAmount: mentorSharePct === null ? null : Math.round(breakdown.total * mentorSharePct) / 100,
+        // على النقد المدفوع وحده: جزء المحفظة رصيد تموّله المنصة لا مال وصلها.
+        mentorShareAmount: mentorShareOnCash(split.externalMinor, mentorSharePct === null ? null : Number(mentorSharePct)),
         checkoutKey: `course:${userId}:${course.id}`, checkoutExpiresAt: split.externalMinor ? expiresAt : null,
       } });
       const order = await tx.studentWalletOrder.create({ data: {

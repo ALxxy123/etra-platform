@@ -15,7 +15,7 @@ import { PaymentLockService } from './payment-lock.service';
 import { PaymentProductRegistry, type PaymentProductHandler } from './payment-products';
 import { PaymentsService } from './payments.service';
 import { PAYMENT_PROVIDER, type IPaymentProvider } from './providers/payment-provider.interface';
-import { decimalSarToMinor, minorToDecimalSar } from './wallet-funding';
+import { decimalSarToMinor, mentorShareOnCash, minorToDecimalSar } from './wallet-funding';
 
 const DAY_MS = 86_400_000;
 const PURCHASED = 'bootcamp_seats';
@@ -194,7 +194,7 @@ export class BootcampSeatOrdersService implements OnModuleInit, PaymentProductHa
           checkoutExpiresAt: new Date(now.getTime() + policy.ttlMs),
           earningMentorId: course.mentorId,
           mentorSharePctSnapshot: course.mentorId ? mentorSharePct : null,
-          mentorShareAmount: course.mentorId ? new Prisma.Decimal(amount).mul(mentorSharePct).div(100).toDecimalPlaces(2) : null,
+          mentorShareAmount: mentorShareOnCash(totalMinor, course.mentorId ? mentorSharePct : null),
         },
       });
       const order = await tx.bootcampSeatOrder.create({

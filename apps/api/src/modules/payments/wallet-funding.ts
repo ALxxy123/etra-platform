@@ -35,6 +35,20 @@ export function decimalSarToMinor(value: string): bigint {
   return minor;
 }
 
+/**
+ * حصة المرشد على النقد الذي دفعه العميل فعلاً (بوابة/تحويل)، لا على ما خُصم
+ * من رصيد المحفظة. رصيد المحفظة تمويل من المنصة (كاش باك)، فاحتسابه للمرشد
+ * يجعل المنصة تدفع له أكثر ممّا وصلها. يعيد ريالاً مقرّباً لأقرب هللة.
+ */
+export function mentorShareOnCash(externalMinor: bigint, sharePct: number | null): number | null {
+  if (sharePct === null) return null;
+  assertMinor(externalMinor, 'externalMinor');
+  if (!Number.isFinite(sharePct) || sharePct < 0 || sharePct > 100) {
+    throw new RangeError('sharePct must be between 0 and 100');
+  }
+  return Math.round((Number(externalMinor) * sharePct) / 100) / 100;
+}
+
 export function minorToDecimalSar(minor: bigint): string {
   assertMinor(minor);
   return `${minor / 100n}.${(minor % 100n).toString().padStart(2, '0')}`;
