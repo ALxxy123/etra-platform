@@ -12,25 +12,19 @@
   "theme_color": "#5234b7",
   "icons": [
     {
-      "src": "/icon-etra.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any"
-    },
-    {
-      "src": "/favicon-etra.png",
+      "src": "/favicon-etra.png?v=book",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/apple-touch-icon.png",
+      "src": "/apple-touch-icon.png?v=book",
       "sizes": "180x180",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-maskable-512.png",
+      "src": "/icon-maskable-512.png?v=book",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
