@@ -2681,9 +2681,24 @@ export class PaymentsService {
       },
     });
 
+    // دفعة المحفظة: `amount` هو الجزء النقدي وحده، وحصة المرشد محسوبة على قيمة
+    // البيع كاملة. بلا هذا التفصيل تبدو حصة المرشد أكبر ممّا دفعه العميل.
+    const walletOrder = await this.prisma.studentWalletOrder.findUnique({
+      where: { paymentId: payment.id },
+      select: { totalMinor: true, walletMinor: true, externalMinor: true, status: true },
+    });
+
     return {
       ...payment,
       attempts,
+      walletFunding: walletOrder
+        ? {
+            total: minorToDecimalSar(walletOrder.totalMinor),
+            wallet: minorToDecimalSar(walletOrder.walletMinor),
+            external: minorToDecimalSar(walletOrder.externalMinor),
+            status: walletOrder.status,
+          }
+        : null,
       diagnosis: diagnosePayment(payment, attempts),
     };
   }

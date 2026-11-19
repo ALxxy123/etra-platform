@@ -6,6 +6,7 @@ import { SaudiRiyalAmount } from "../../components/SaudiRiyalAmount/SaudiRiyalAm
 import { formatBootcampDateTime } from "../../lib/bootcamps";
 import { useBackendResource } from "../../lib/useBackendResource";
 import {
+  amountBreakdown,
   providerLabel,
   REFUND_REASON_LABELS,
   statusView,
@@ -78,10 +79,9 @@ export function PaymentDetailDialog({ paymentId, onClose, onRefund }: Props) {
 
 function PaymentDetailBody({ payment }: { payment: AdminPaymentDetail }) {
   const view = statusView(payment);
-  const net = toNumber(payment.amount);
-  const original = toNumber(payment.originalAmount ?? payment.amount);
-  const coupon = toNumber(payment.discountAmount);
-  const student = toNumber(payment.studentDiscountAmount);
+  const amounts = amountBreakdown(payment);
+  const { coupon, student } = amounts;
+  const usedWallet = amounts.wallet > 0;
   const whatsapp = whatsappLink(payment.user?.phone);
 
   return (
@@ -96,7 +96,7 @@ function PaymentDetailBody({ payment }: { payment: AdminPaymentDetail }) {
           </p>
         </div>
         <div className="txn-detail__amount">
-          <SaudiRiyalAmount amount={net} fractionDigits={2} />
+          <SaudiRiyalAmount amount={amounts.saleTotal} fractionDigits={2} />
           <Badge tone={view.tone}>{view.label}</Badge>
         </div>
       </header>
@@ -112,7 +112,7 @@ function PaymentDetailBody({ payment }: { payment: AdminPaymentDetail }) {
       <div className="txn-detail__grid">
         <Section title="المبلغ">
           <Row label="سعر القائمة">
-            <SaudiRiyalAmount amount={original} fractionDigits={2} />
+            <SaudiRiyalAmount amount={amounts.listPrice} fractionDigits={2} />
           </Row>
           {coupon > 0 ? (
             <Row
@@ -134,13 +134,42 @@ function PaymentDetailBody({ payment }: { payment: AdminPaymentDetail }) {
               − <SaudiRiyalAmount amount={student} fractionDigits={2} />
             </Row>
           ) : null}
-          <Row label="المطلوب من العميل" strong>
-            <SaudiRiyalAmount amount={net} fractionDigits={2} />
-          </Row>
-          {payment.mentorShareAmount !== null && payment.status === "PAID" ? (
-            <Row label="حصة المرشد">
-              <SaudiRiyalAmount amount={toNumber(payment.mentorShareAmount)} fractionDigits={2} />
+          {usedWallet ? (
+            <>
+              <Row label="قيمة البيع" strong>
+                <SaudiRiyalAmount amount={amounts.saleTotal} fractionDigits={2} />
+              </Row>
+              <Row label="من رصيد المحفظة">
+                <SaudiRiyalAmount amount={amounts.wallet} fractionDigits={2} />
+              </Row>
+              {amounts.external > 0 ? (
+                <Row label="دُفع عبر البوابة">
+                  <SaudiRiyalAmount amount={amounts.external} fractionDigits={2} />
+                </Row>
+              ) : null}
+            </>
+          ) : (
+            <Row label="المطلوب من العميل" strong>
+              <SaudiRiyalAmount amount={amounts.saleTotal} fractionDigits={2} />
             </Row>
+          )}
+          {amounts.mentorShare !== null ? (
+            <>
+              <Row
+                label={
+                  amounts.mentorSharePct !== null
+                    ? `حصة المرشد (${amounts.mentorSharePct.toLocaleString("ar-SA")}٪)`
+                    : "حصة المرشد"
+                }
+              >
+                <SaudiRiyalAmount amount={amounts.mentorShare} fractionDigits={2} />
+              </Row>
+              {amounts.platformShare !== null ? (
+                <Row label="حصة المنصة">
+                  <SaudiRiyalAmount amount={amounts.platformShare} fractionDigits={2} />
+                </Row>
+              ) : null}
+            </>
           ) : null}
         </Section>
 

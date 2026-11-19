@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  amountBreakdown,
   attemptCounts,
   completionRate,
   CSV_HEADER,
@@ -9,6 +10,7 @@ import {
   EMPTY_FILTERS,
   statusView,
   whatsappLink,
+  type AdminPaymentDetail,
   type AdminPaymentRow,
 } from "./transactionsModel";
 
@@ -116,5 +118,63 @@ describe("whatsappLink", () => {
     expect(whatsappLink("+966 55 123 4567")).toBe("https://wa.me/966551234567");
     expect(whatsappLink("12345")).toBeNull();
     expect(whatsappLink(null)).toBeNull();
+  });
+});
+
+function detail(overrides: Partial<AdminPaymentDetail> = {}): AdminPaymentDetail {
+  return {
+    ...row({ status: "PAID" }),
+    receiptSentAt: null,
+    accessRevokedAt: null,
+    mentorShareAmount: null,
+    mentorSharePctSnapshot: null,
+    walletFunding: null,
+    offlineTransferredAt: null,
+    coupon: null,
+    invoice: null,
+    refundAudits: [],
+    manualAudits: [],
+    attempts: [],
+    diagnosis: { code: "PAID", tone: "success", title: "", detail: "" },
+    ...overrides,
+  } as AdminPaymentDetail;
+}
+
+describe("amountBreakdown — دفعة مموَّلة جزئياً من المحفظة", () => {
+  it("حصة المرشد تُقارَن بقيمة البيع كاملة لا بالنقد وحده", () => {
+    // الحالة الفعلية: ٤٩٫٩٩ − ١٠ خصم طالب = ٣٩٫٩٩؛ ٢٨٫٤٣ من المحفظة و١١٫٥٦ بطاقة.
+    const amounts = amountBreakdown(
+      detail({
+        amount: "11.56",
+        originalAmount: "49.99",
+        discountAmount: "0",
+        studentDiscountAmount: "10.00",
+        mentorShareAmount: "16.00",
+        mentorSharePctSnapshot: "40",
+        walletFunding: { total: "39.99", wallet: "28.43", external: "11.56", status: "FUNDED" },
+      }),
+    );
+    expect(amounts).toMatchObject({
+      listPrice: 49.99,
+      student: 10,
+      saleTotal: 39.99,
+      wallet: 28.43,
+      external: 11.56,
+      mentorShare: 16,
+      mentorSharePct: 40,
+      platformShare: 23.99,
+    });
+    expect(amounts.mentorShare! + amounts.platformShare!).toBeCloseTo(amounts.saleTotal, 2);
+  });
+
+  it("بلا محفظة: قيمة البيع هي المبلغ المدفوع", () => {
+    const amounts = amountBreakdown(detail({ amount: "85.00", mentorShareAmount: "34.00", mentorSharePctSnapshot: "40" }));
+    expect(amounts).toMatchObject({ saleTotal: 85, wallet: 0, external: 85, mentorShare: 34, platformShare: 51 });
+  });
+
+  it("الدفعة غير المدفوعة لا تُظهر حصصاً", () => {
+    const amounts = amountBreakdown(detail({ status: "PENDING", mentorShareAmount: "34.00" }));
+    expect(amounts.mentorShare).toBeNull();
+    expect(amounts.platformShare).toBeNull();
   });
 });

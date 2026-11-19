@@ -119,6 +119,7 @@ export const PROVIDER_LABELS: Record<string, string> = {
   OFFLINE: "تحويل بنكي",
   MOYASAR: "ميسّر",
   MOCK: "تجريبي",
+  WALLET: "رصيد المحفظة",
 };
 
 export function providerLabel(provider: string): string {
@@ -255,6 +256,14 @@ export type AdminPaymentDetail = AdminPaymentRow & {
   receiptSentAt: string | null;
   accessRevokedAt: string | null;
   mentorShareAmount: number | string | null;
+  mentorSharePctSnapshot?: number | string | null;
+  /** طلب المحفظة إن موّلت المحفظةُ جزءاً من البيع؛ `amount` حينها هو الجزء النقدي وحده. */
+  walletFunding?: {
+    total: number | string;
+    wallet: number | string;
+    external: number | string;
+    status: string;
+  } | null;
   offlineTransferredAt: string | null;
   user: (AdminPaymentRow["user"] & { createdAt?: string | null }) | null;
   coupon: { code: string; type: string; value: number | string } | null;
@@ -280,6 +289,57 @@ export type AdminPaymentDetail = AdminPaymentRow & {
   attempts: PaymentAttempt[];
   diagnosis: PaymentDiagnosis;
 };
+
+export type AmountBreakdown = {
+  listPrice: number;
+  coupon: number;
+  student: number;
+  /** قيمة البيع بعد الخصومات: نقد البوابة + رصيد المحفظة. */
+  saleTotal: number;
+  /** ما خُصم من رصيد محفظة الطالب. */
+  wallet: number;
+  /** ما دفعه العميل نقداً عبر البوابة أو التحويل. */
+  external: number;
+  mentorShare: number | null;
+  mentorSharePct: number | null;
+  /** قيمة البيع ناقص حصة المرشد. */
+  platformShare: number | null;
+};
+
+const toMinor = (value: number) => Math.round(value * 100);
+
+/**
+ * تفصيل مبلغ دفعة واحدة. `amount` في الدفعة هو النقد الخارجي وحده، أمّا حصة
+ * المرشد فتُحسب على قيمة البيع كاملة (نقد + محفظة)، فلا تُقارَن إلا بها.
+ * الحساب بالهللات كي لا يظهر ٢٣٫٩٨٩٩.
+ */
+export function amountBreakdown(payment: AdminPaymentDetail): AmountBreakdown {
+  const cash = toNumber(payment.amount);
+  const funding = payment.walletFunding ?? null;
+  const saleTotal = funding ? toNumber(funding.total) : cash;
+  const mentorShare =
+    payment.status === "PAID" &&
+    payment.mentorShareAmount !== null &&
+    payment.mentorShareAmount !== undefined
+      ? toNumber(payment.mentorShareAmount)
+      : null;
+  const pct =
+    payment.mentorSharePctSnapshot === null || payment.mentorSharePctSnapshot === undefined
+      ? null
+      : toNumber(payment.mentorSharePctSnapshot);
+  return {
+    listPrice: toNumber(payment.originalAmount ?? payment.amount),
+    coupon: toNumber(payment.discountAmount),
+    student: toNumber(payment.studentDiscountAmount),
+    saleTotal,
+    wallet: funding ? toNumber(funding.wallet) : 0,
+    external: funding ? toNumber(funding.external) : cash,
+    mentorShare,
+    mentorSharePct: mentorShare === null ? null : pct,
+    platformShare:
+      mentorShare === null ? null : (toMinor(saleTotal) - toMinor(mentorShare)) / 100,
+  };
+}
 
 /** رابط واتساب من رقم محفوظ بأيّ صيغة سعودية (05…، 9665…، +9665…). */
 export function whatsappLink(phone: string | null | undefined): string | null {
