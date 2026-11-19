@@ -265,6 +265,21 @@ export class PaymentsController {
    * (`override`) فيُحرَس داخل الخدمة لا هنا: الديكوريتر يحرس المسار كلّه،
    * والمطلوب حراسة وسيطٍ في جسم الطلب. ومنفّذه يُسجَّل في دفتر التدقيق باسمه.
    */
+  /**
+   * يصحّح حصة مرشد حُسبت على قيمة البيع في دفعة مموّلة من المحفظة (قبل 1.85.0)
+   * إلى النسبة × المدفوع نقداً، ويقيّد الفرق في محفظة المرشد. صلاحية الاسترداد
+   * لأنه يُنقص مال المرشد كالعكس تماماً.
+   */
+  @ApiBearerAuth()
+  @Permissions(PERMISSIONS.FINANCE_REFUND)
+  @Post('admin/:id/mentor-share-correction')
+  adminCorrectMentorShare(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser('id') actorId: string,
+  ) {
+    return this.payments.correctWalletMentorShare(id, actorId);
+  }
+
   @ApiBearerAuth()
   @Permissions(PERMISSIONS.FINANCE_REFUND)
   @Post('admin/:id/refund')

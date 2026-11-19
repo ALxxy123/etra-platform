@@ -5,6 +5,7 @@ import {
   cumulativeCashbackReversal,
   cumulativeRefundAllocation,
   decimalSarToMinor,
+  mentorShareDrift,
   mentorShareOnCash,
   minorToDecimalSar,
   parseMinor,
@@ -210,5 +211,26 @@ describe('mentorShareOnCash — ضمان القسمة', () => {
     expect(() => mentorShareOnCash(1000n, 120)).toThrow(RangeError);
     expect(() => mentorShareOnCash(1000n, -1)).toThrow(RangeError);
     expect(() => mentorShareOnCash(1000n, Number.NaN)).toThrow(RangeError);
+  });
+});
+
+describe('mentorShareDrift — كشف حصص المحفظة القديمة', () => {
+  it('الحالة الفعلية: محفوظ ١٦٫٠٠ والصحيح ٤٫٦٢ ⇒ زيادة ١١٫٣٨', () => {
+    expect(mentorShareDrift({ storedShare: '16', sharePct: '40', externalMinor: 1156n }))
+      .toEqual({ storedMinor: 1600n, expectedMinor: 462n, overpaidMinor: 1138n });
+  });
+
+  it('الحصة المصحَّحة أو الجديدة لا فرق فيها', () => {
+    expect(mentorShareDrift({ storedShare: '4.62', sharePct: '40', externalMinor: 1156n })).toBeNull();
+  });
+
+  it('المحفظة الكاملة: كل الحصة المحفوظة زيادة', () => {
+    expect(mentorShareDrift({ storedShare: '16.00', sharePct: '40.00', externalMinor: 0n }))
+      .toEqual({ storedMinor: 1600n, expectedMinor: 0n, overpaidMinor: 1600n });
+  });
+
+  it('بلا مرشد أو بلا لقطة نسبة: لا يُحكم', () => {
+    expect(mentorShareDrift({ storedShare: null, sharePct: '40', externalMinor: 1156n })).toBeNull();
+    expect(mentorShareDrift({ storedShare: '16', sharePct: null, externalMinor: 1156n })).toBeNull();
   });
 });

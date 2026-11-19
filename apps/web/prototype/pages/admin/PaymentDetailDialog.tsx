@@ -4,9 +4,11 @@ import { Button } from "../../components/Button/Button";
 import { Modal } from "../../components/Modal/Modal";
 import { SaudiRiyalAmount } from "../../components/SaudiRiyalAmount/SaudiRiyalAmount";
 import { formatBootcampDateTime } from "../../lib/bootcamps";
+import { backendErrorMessage, backendPost } from "../../lib/backendClient";
 import { useBackendResource } from "../../lib/useBackendResource";
 import {
   amountBreakdown,
+  SHARE_CORRECTION_BLOCKERS,
   providerLabel,
   REFUND_REASON_LABELS,
   statusView,
@@ -71,17 +73,24 @@ export function PaymentDetailDialog({ paymentId, onClose, onRefund }: Props) {
           </button>
         </div>
       ) : (
-        <PaymentDetailBody payment={payment} />
+        <PaymentDetailBody payment={payment} onChanged={detail.retry} />
       )}
     </Modal>
   );
 }
 
-function PaymentDetailBody({ payment }: { payment: AdminPaymentDetail }) {
+function PaymentDetailBody({
+  payment,
+  onChanged,
+}: {
+  payment: AdminPaymentDetail;
+  onChanged: () => void;
+}) {
   const view = statusView(payment);
   const amounts = amountBreakdown(payment);
   const { coupon, student } = amounts;
   const usedWallet = amounts.wallet > 0;
+  const correction = payment.mentorShareCorrection ?? null;
   const whatsapp = whatsappLink(payment.user?.phone);
 
   return (
@@ -158,7 +167,7 @@ function PaymentDetailBody({ payment }: { payment: AdminPaymentDetail }) {
               <Row
                 label={
                   amounts.mentorSharePct !== null
-                    ? `حصة المرشد (${amounts.mentorSharePct.toLocaleString("ar-SA")}٪${usedWallet ? " من المدفوع" : ""})`
+                    ? `حصة المرشد (${amounts.mentorSharePct.toLocaleString("ar-SA")}٪${usedWallet && !correction ? " من المدفوع" : ""})`
                     : "حصة المرشد"
                 }
               >
@@ -166,10 +175,24 @@ function PaymentDetailBody({ payment }: { payment: AdminPaymentDetail }) {
               </Row>
               {amounts.platformShare !== null ? (
                 <Row label="حصة المنصة">
-                  <SaudiRiyalAmount amount={amounts.platformShare} fractionDigits={2} />
+                  {amounts.platformShare < 0 ? (
+                    <span className="txn-negative">
+                      − <SaudiRiyalAmount amount={-amounts.platformShare} fractionDigits={2} />
+                    </span>
+                  ) : (
+                    <SaudiRiyalAmount amount={amounts.platformShare} fractionDigits={2} />
+                  )}
                 </Row>
               ) : null}
             </>
+          ) : null}
+          {correction ? (
+            <MentorShareCorrection
+              paymentId={payment.id}
+              correction={correction}
+              pct={amounts.mentorSharePct}
+              onCorrected={onChanged}
+            />
           ) : null}
         </Section>
 
@@ -288,6 +311,75 @@ function PaymentDetailBody({ payment }: { payment: AdminPaymentDetail }) {
           </ul>
         </Section>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * دفعة محفظة قديمة حُسبت حصة مرشدها على قيمة البيع كاملة. التصحيح يمرّ
+ * بالخادم (يعيد الحساب بنفسه ويقيّد الفرق في محفظة المرشد) بعد تأكيد صريح.
+ */
+function MentorShareCorrection({
+  paymentId,
+  correction,
+  pct,
+  onCorrected,
+}: {
+  paymentId: string;
+  correction: NonNullable<AdminPaymentDetail["mentorShareCorrection"]>;
+  pct: number | null;
+  onCorrected: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const blocked = correction.blockedReason
+    ? SHARE_CORRECTION_BLOCKERS[correction.blockedReason] ?? correction.blockedReason
+    : null;
+
+  const apply = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await backendPost(`/payments/admin/${paymentId}/mentor-share-correction`, {});
+      onCorrected();
+    } catch (err) {
+      setError(backendErrorMessage(err, "تعذّر تصحيح الحصة."));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="txn-diagnosis txn-diagnosis--warning txn-share-fix" role="note">
+      <strong>حصة المرشد محسوبة على قيمة البيع لا على المدفوع</strong>
+      <p>
+        سُجّلت قبل تعديل القاعدة وتشمل رصيد المحفظة. الصحيح
+        {pct !== null ? ` (${pct.toLocaleString("ar-SA")}٪ من المدفوع)` : ""}:{" "}
+        <SaudiRiyalAmount amount={toNumber(correction.expected)} fractionDigits={2} /> — زيادة{" "}
+        <SaudiRiyalAmount amount={toNumber(correction.overpaid)} fractionDigits={2} />.
+      </p>
+      {blocked ? (
+        <p>لا يُصحَّح آلياً: {blocked}</p>
+      ) : confirming ? (
+        <div className="txn-share-fix__actions">
+          <p>
+            تُخفَّض حصة الدفعة، ويُخصم الفرق من محفظة المرشد بقيد مستقل. لا يمكن التراجع من هنا.
+          </p>
+          <Button variant="primary" size="sm" onClick={apply} disabled={busy}>
+            {busy ? "جارٍ التصحيح…" : "تأكيد التصحيح"}
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => setConfirming(false)} disabled={busy}>
+            إلغاء
+          </Button>
+        </div>
+      ) : (
+        <div className="txn-share-fix__actions">
+          <Button variant="secondary" size="sm" onClick={() => setConfirming(true)}>
+            صحّح الحصة
+          </Button>
+        </div>
+      )}
+      {error ? <p role="alert">{error}</p> : null}
     </div>
   );
 }

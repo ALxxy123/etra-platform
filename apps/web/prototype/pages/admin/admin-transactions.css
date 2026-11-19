@@ -470,3 +470,25 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* حصة المنصة السالبة: دفعة محفظة قديمة حُسبت حصة مرشدها على قيمة البيع. */
+.txn-negative {
+  color: #b91c1c;
+  font-weight: var(--fw-bold, 700);
+}
+
+.txn-share-fix {
+  margin-top: 12px;
+}
+
+.txn-share-fix__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.txn-share-fix__actions p {
+  flex-basis: 100%;
+}

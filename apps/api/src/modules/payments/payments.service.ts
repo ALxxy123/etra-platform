@@ -35,7 +35,7 @@ import { SubscriptionsService } from "../subscriptions/subscriptions.service";
 import { InvoicesService } from "../invoices/invoices.service";
 import { WalletService } from "../wallet/wallet.service";
 import { StudentWalletService } from "../student-wallet/student-wallet.service";
-import { decimalSarToMinor, mentorShareOnCash, minorToDecimalSar, splitFunding, snapshotCashback } from './wallet-funding';
+import { decimalSarToMinor, mentorShareDrift, mentorShareOnCash, minorToDecimalSar, splitFunding, snapshotCashback } from './wallet-funding';
 import { CASHBACK_RULE_KEYS, cashbackPolicyFor, readCashbackRuleValues } from './cashback-rule';
 import { assessFinality, type FinalityAssessment, type FinalityState } from './wallet-finality';
 import { SETTINGS_CATALOG } from '../settings/settings.catalog';
@@ -2689,9 +2689,19 @@ export class PaymentsService {
       select: { totalMinor: true, walletMinor: true, externalMinor: true, status: true },
     });
 
+    const drift = walletOrder ? this.walletShareDrift(payment, walletOrder.externalMinor) : null;
+
     return {
       ...payment,
       attempts,
+      mentorShareCorrection: drift
+        ? {
+            stored: minorToDecimalSar(drift.storedMinor),
+            expected: minorToDecimalSar(drift.expectedMinor),
+            overpaid: minorToDecimalSar(drift.overpaidMinor),
+            blockedReason: this.shareCorrectionBlocker(payment, walletOrder!.status),
+          }
+        : null,
       walletFunding: walletOrder
         ? {
             total: minorToDecimalSar(walletOrder.totalMinor),
@@ -2702,6 +2712,104 @@ export class PaymentsService {
         : null,
       diagnosis: diagnosePayment(payment, attempts),
     };
+  }
+
+  private walletShareDrift(payment: Payment, externalMinor: bigint) {
+    return mentorShareDrift({
+      storedShare: payment.mentorShareAmount?.toString() ?? null,
+      sharePct: payment.mentorSharePctSnapshot?.toString() ?? null,
+      externalMinor,
+    });
+  }
+
+  /**
+   * ما يمنع تصحيح الحصة آلياً. الاسترداد (كلّي أو جزئي) والتسوية الجارية
+   * يقيّدان حصة المرشد بمسارهما، فتعديلها تحتهما يُفسد المقاصّة — تُراجَع يدوياً.
+   */
+  private shareCorrectionBlocker(payment: Payment, orderStatus: string): string | null {
+    const meta = (payment.metadata ?? {}) as Record<string, unknown>;
+    if (payment.status !== "PAID") return "PAYMENT_NOT_PAID";
+    if (!payment.earningMentorId) return "NO_MENTOR";
+    if (payment.settlementPending) return "SETTLEMENT_PENDING";
+    if (orderStatus !== "FUNDED") return "WALLET_ORDER_NOT_FUNDED";
+    const refunded = typeof meta.gatewayRefundedMinor === "string" && meta.gatewayRefundedMinor !== "0";
+    if (refunded || meta.walletRefundIntent || meta.walletFundingRefundAt || meta.walletSettlementReviewAt) {
+      return "REFUND_IN_PROGRESS";
+    }
+    return null;
+  }
+
+  /**
+   * يصحّح حصة مرشد حُفظت على قيمة البيع (قبل 1.85.0) إلى القاعدة: النسبة ×
+   * النقد المدفوع. في معاملة واحدة: تُخفَّض حصة الدفعة، ويُقيَّد الفرق خصماً
+   * في محفظة المرشد بمرجع مستقلّ (`mentor-share-correction:<id>`).
+   *
+   * المرجع المستقل مقصود: عكس الحصة عند الاسترداد يقيّد `DEBIT` بمرجع الدفعة
+   * نفسها وبالحصة المصحَّحة، فيصفو الدفتر صفراً (١٦٫٠٠ − ١١٫٣٨ − ٤٫٦٢).
+   * متكرّر الأمان: الطلب الثاني يجد الحصة صحيحة فيعيد `corrected: false`.
+   */
+  async correctWalletMentorShare(paymentId: string, actorId: string) {
+    return this.paymentLock.run(paymentId, async () => {
+      const payment = await this.prisma.payment.findUnique({ where: { id: paymentId } });
+      if (!payment) throw new NotFoundException("الدفعة غير موجودة");
+      const order = await this.prisma.studentWalletOrder.findUnique({
+        where: { paymentId },
+        select: { externalMinor: true, status: true },
+      });
+      if (!order) throw new BadRequestException("الدفعة غير مموّلة من المحفظة");
+      const drift = this.walletShareDrift(payment, order.externalMinor);
+      if (!drift) return { corrected: false as const, mentorShareAmount: payment.mentorShareAmount?.toString() ?? null };
+      // الحساب لا يُنتج حصة أقل من الصحيح؛ نقصٌ يعني بيانات لا نفهمها فلا نلمسها.
+      if (drift.overpaidMinor < 0n) throw new ConflictException("MENTOR_SHARE_UNDERSTATED");
+      const blocked = this.shareCorrectionBlocker(payment, order.status);
+      if (blocked) throw new ConflictException(blocked);
+
+      const expected = minorToDecimalSar(drift.expectedMinor);
+      const overpaid = minorToDecimalSar(drift.overpaidMinor);
+      await this.prisma.$transaction(async (tx) => {
+        // شرط الحصة القديمة في التحديث نفسه: سباقٌ مع تصحيح آخر لا يخصم مرتين.
+        const updated = await tx.payment.updateMany({
+          where: { id: paymentId, mentorShareAmount: payment.mentorShareAmount },
+          data: {
+            mentorShareAmount: expected,
+            metadata: {
+              ...((payment.metadata ?? {}) as Record<string, Prisma.InputJsonValue>),
+              mentorShareCorrection: {
+                from: minorToDecimalSar(drift.storedMinor),
+                to: expected,
+                rule: "cash-only",
+                actorId,
+                at: new Date().toISOString(),
+              },
+            },
+          },
+        });
+        if (updated.count !== 1) throw new ConflictException("PAYMENT_CHANGED");
+        const wallet = await tx.wallet.findUnique({ where: { userId: payment.earningMentorId! } });
+        const credit = wallet
+          ? await tx.walletTransaction.findFirst({
+              where: { walletId: wallet.id, type: "CREDIT", referenceId: paymentId },
+            })
+          : null;
+        // بلا قيد إيداع (تسوية لم تكتمل) يكفي تصحيح الدفعة: الإيداع اللاحق يقرأ المصحَّح.
+        if (!wallet || !credit) return;
+        await tx.walletTransaction.create({
+          data: {
+            walletId: wallet.id,
+            type: "DEBIT",
+            amount: overpaid,
+            referenceId: `mentor-share-correction:${paymentId}`,
+            description: "تصحيح حصة مرشد: تُحسب على المبلغ المدفوع لا على رصيد المحفظة",
+          },
+        });
+        await tx.wallet.update({
+          where: { id: wallet.id },
+          data: { balance: { decrement: overpaid } },
+        });
+      });
+      this.logger.log(`صُحّحت حصة المرشد للدفعة ${paymentId}: ${minorToDecimalSar(drift.storedMinor)} → ${expected}`);
+      return { corrected: true as const, mentorShareAmount: expected, overpaid };
+    });
   }
 
   /**

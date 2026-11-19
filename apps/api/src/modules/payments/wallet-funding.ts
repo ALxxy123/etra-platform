@@ -49,6 +49,25 @@ export function mentorShareOnCash(externalMinor: bigint, sharePct: number | null
   return Math.round((Number(externalMinor) * sharePct) / 100) / 100;
 }
 
+/**
+ * فرق حصة المرشد المحفوظة عن القاعدة (النسبة × النقد المدفوع). دفعات المحفظة
+ * قبل 1.85.0 حُفظت حصّتها على قيمة البيع كاملة، فتزيد على الصحيح.
+ * يعيد `null` حين لا فرق أو لا حصة أصلاً.
+ */
+export function mentorShareDrift(input: {
+  storedShare: string | null;
+  sharePct: string | null;
+  externalMinor: bigint;
+}): { storedMinor: bigint; expectedMinor: bigint; overpaidMinor: bigint } | null {
+  if (input.storedShare === null || input.sharePct === null) return null;
+  const expected = mentorShareOnCash(input.externalMinor, Number(input.sharePct));
+  if (expected === null) return null;
+  const storedMinor = decimalSarToMinor(input.storedShare);
+  const expectedMinor = decimalSarToMinor(expected.toFixed(2));
+  if (storedMinor === expectedMinor) return null;
+  return { storedMinor, expectedMinor, overpaidMinor: storedMinor - expectedMinor };
+}
+
 export function minorToDecimalSar(minor: bigint): string {
   assertMinor(minor);
   return `${minor / 100n}.${(minor % 100n).toString().padStart(2, '0')}`;

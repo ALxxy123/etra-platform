@@ -264,6 +264,16 @@ export type AdminPaymentDetail = AdminPaymentRow & {
     external: number | string;
     status: string;
   } | null;
+  /**
+   * حصة مرشد حُفظت على قيمة البيع في دفعة محفظة (قبل 1.85.0) فتخالف القاعدة
+   * (النسبة × المدفوع نقداً). `blockedReason` يمنع التصحيح الآلي.
+   */
+  mentorShareCorrection?: {
+    stored: number | string;
+    expected: number | string;
+    overpaid: number | string;
+    blockedReason: string | null;
+  } | null;
   offlineTransferredAt: string | null;
   user: (AdminPaymentRow["user"] & { createdAt?: string | null }) | null;
   coupon: { code: string; type: string; value: number | string } | null;
@@ -342,6 +352,15 @@ export function amountBreakdown(payment: AdminPaymentDetail): AmountBreakdown {
       mentorShare === null ? null : (toMinor(external) - toMinor(mentorShare)) / 100,
   };
 }
+
+/** لماذا لا يُصحَّح الفرق آلياً — بلغة المشرف لا رمز الخادم. */
+export const SHARE_CORRECTION_BLOCKERS: Record<string, string> = {
+  PAYMENT_NOT_PAID: "الدفعة ليست مدفوعة الآن.",
+  NO_MENTOR: "الدفعة بلا مرشد مستحق.",
+  SETTLEMENT_PENDING: "تسوية الدفعة ما زالت جارية — أعد المحاولة بعد اكتمالها.",
+  WALLET_ORDER_NOT_FUNDED: "طلب المحفظة في مرحلة استرداد أو مراجعة.",
+  REFUND_IN_PROGRESS: "على الدفعة استرداد (كلّي أو جزئي) — تُراجَع الحصة يدوياً.",
+};
 
 /** رابط واتساب من رقم محفوظ بأيّ صيغة سعودية (05…، 9665…، +9665…). */
 export function whatsappLink(phone: string | null | undefined): string | null {
